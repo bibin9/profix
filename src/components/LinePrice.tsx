@@ -3,14 +3,16 @@ import { useApp } from '../lib/store'
 import { itemFactsOf } from '../lib/itemFacts'
 import { withTax, withoutTax } from '../lib/priceTax'
 
-/** The second half of a unit price (client, 25 Dec): the same price with tax, under the box for the price without tax. Typing
+/** The second half of a unit price (client, 25 Dec): the same price with tax, beside the box for the price without tax. Typing
  *  in either works out the other. `excl` is the price without tax as the box above shows it. */
-export function WithTax({ sku, excl, rate, onExcl, disabled, testid }: { sku: string; excl: number | undefined; rate: number; onExcl: (excl: number) => void; disabled?: boolean; testid?: string }) {
+export function WithTax({ sku, excl, rate, onExcl, disabled, testid, bare, row }: { /** only the box: on a line it has its own With tax column */ bare?: boolean; /** beside the first box, not under it */ row?: boolean; sku: string; excl: number | undefined; rate: number; onExcl: (excl: number) => void; disabled?: boolean; testid?: string }) {
   const pct = Math.round(rate * 10000) / 100
-  return <span className="amt-tax">
-    <small className="muted" aria-hidden="true">{tr('Without tax')}</small>
-    <input type="number" min={0} step={0.01} inputMode="decimal" className="amt" disabled={disabled} value={excl == null || Number.isNaN(excl) ? '' : withTax(excl, rate)}
+  const box = <input type="number" min={0} step={0.01} inputMode="decimal" className="amt" disabled={disabled} value={excl == null || Number.isNaN(excl) ? '' : withTax(excl, rate)}
       aria-label={`${tr('With tax')} ${sku}`} title={`${tr('With tax')} (${pct}%)`} data-testid={testid ?? `amti-${sku}`} onChange={e => onExcl(withoutTax(Math.max(0, Number(e.target.value)), rate))} />
+  if (bare) return box
+  return <span className={row ? 'amt-tax amt-tax-row' : 'amt-tax'}>
+    {!row && <small className="muted" aria-hidden="true">{tr('Without tax')}</small>}
+    {box}
     <small className="muted" aria-hidden="true">{tr('With tax')} {pct}%</small>
   </span>
 }

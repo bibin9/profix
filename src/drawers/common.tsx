@@ -1,4 +1,4 @@
-import { ItemFacts } from '../components/ItemFacts'
+import { ItemCols, ItemFacts, ItemHeads } from '../components/ItemFacts'
 import { ItemLink } from '../components/ProfileLink'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactElement } from 'react'
 import { MasterSelect, WrapSelect } from '../components/MasterSelect'
@@ -216,6 +216,13 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaul
   const avail = stockAt ? choices.map(i => (i.kind ? undefined : stockAt(i.sku))) : undefined
   // 17 Dec: Add item is where the next item goes in (Insert, Enter on the last line), as the scan box was
   const linesBox = useRef<HTMLDivElement>(null)
+  // 26 Dec: the line grid keeps its heading in view while it fits its card; only a wider one scrolls sideways inside it
+  useEffect(() => {
+    const b = linesBox.current, tb = b?.querySelector(':scope > table'); if (!b || !tb) return
+    const fit = () => { const cs = getComputedStyle(b); b.classList.toggle('lines-wide', tb.getBoundingClientRect().width > b.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) + 1) }
+    const o = new ResizeObserver(fit); o.observe(b); o.observe(tb); fit()
+    return () => o.disconnect()
+  }, [])
   const focusAdd = () => linesBox.current?.querySelector<HTMLSelectElement>('[data-testid="line-add-item"]')?.focus()
   const pickAdd = (v: string, searched?: string) => {
     const it = idx.items.get(v); if (!it) return
@@ -286,9 +293,9 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaul
         const to = (e.shiftKey ? row.previousElementSibling : row.nextElementSibling)?.children[col]?.querySelector('input')
         if (to) { to.focus(); to.select() } else if (!e.shiftKey) focusAdd()
       }}>
-        <thead><tr>{multi && <th className="sel-cell"><SelCheck state={pageState(ticked, skus)} onChange={() => { setUndo(null); setTicked(setMany(ticked, skus, pageState(ticked, skus) !== 'all')) }} label={tr('Select every line')} testid="lines-sel-all" /></th>}<th>{tr('Item')}</th><th className="num lc-qty-h">{tr('Quantity')}</th>{amountLabel && <th className={rateTools ? 'num lh-amt-tools' : 'num'}>{tr(amountLabel)} ({cur})</th>}{withDisc && <th className="num">{tr('Disc %')}</th>}{(withDisc || withNet) && <th className="num">{tr('Net')} ({cur})</th>}{taxCol && <th data-testid="line-tax-head">{tr('Tax code')}</th>}{withVat && <th className="num" data-testid="line-vat-head">{tr('Amount incl. VAT')} ({cur})</th>}{info && <th>{tr(withDisc ? 'Stock, last rate and checks' : 'Availability')}</th>}<th aria-label={tr('Remove')} /></tr></thead>
+        <thead><tr>{multi && <th className="sel-cell"><SelCheck state={pageState(ticked, skus)} onChange={() => { setUndo(null); setTicked(setMany(ticked, skus, pageState(ticked, skus) !== 'all')) }} label={tr('Select every line')} testid="lines-sel-all" /></th>}<th>{tr('Item')}</th><ItemHeads /><th className="num lc-qty-h">{tr('Quantity')}</th>{amountLabel && <th className={rateTools ? 'num lh-amt-tools' : 'num'}>{tr(amountLabel)} ({cur})</th>}{amountLabel && <th className="num">{tr('With tax')} ({cur})</th>}{withDisc && <th className="num">{tr('Disc %')}</th>}{(withDisc || withNet) && <th className="num">{tr('Net')} ({cur})</th>}{taxCol && <th data-testid="line-tax-head">{tr('Tax code')}</th>}{withVat && <th className="num" data-testid="line-vat-head">{tr('Amount incl. VAT')} ({cur})</th>}{info && <th>{tr(withDisc ? 'Stock, last rate and checks' : 'Availability')}</th>}<th aria-label={tr('Remove')} /></tr></thead>
         <tbody>
-          {lines.length === 0 && <tr><td colSpan={(withDisc ? 7 : withNet ? 6 : 5) + (multi ? 1 : 0) + (taxCol ? 1 : 0) + (withVat ? 1 : 0)} className="empty-cell">{tr('No lines yet. Scan a barcode or pick an item above.')}</td></tr>}
+          {lines.length === 0 && <tr><td colSpan={(withDisc ? 9 : withNet ? 8 : 7) + (amountLabel ? 1 : 0) + (multi ? 1 : 0) + (taxCol ? 1 : 0) + (withVat ? 1 : 0)} className="empty-cell">{tr('No lines yet. Scan a barcode or pick an item above.')}</td></tr>}
           {lines.map((l, i) => {
             const it = idx.items.get(l.sku)
             const f = fOf(l)
@@ -298,8 +305,9 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaul
             return (
               <tr key={l.sku} data-line={i} className={[ticked.has(l.sku) && 'row-sel', at === i && 'row-insert-above'].filter(Boolean).join(' ') || undefined}>
                 {multi && <td className="sel-cell">{!lk?.keep && <SelCheck state={ticked.has(l.sku)} onChange={() => { setUndo(null); setTicked(toggle(ticked, l.sku)) }} label={`${tr('Select')} ${l.sku}`} testid={`line-sel-${l.sku}`} />}</td>}
-                <td className="lc-item" title={it ? `${l.sku} · ${it.name}${l.desc || it.description ? `\n${l.desc || it.description}` : ''}` : l.sku}><ItemLink sku={l.sku} bold /> <span className="muted">{it?.name}</span><ItemFacts sku={l.sku} line /><DescInput sku={l.sku} desc={l.desc} disabled={!!lk?.all} onChange={desc => setLine(i, { desc })} />{lk?.note && <div className="small muted line-lock-note" data-testid={`line-lock-${l.sku}`}><Lock size={11} aria-hidden /> {lk.note}</div>}
+                <td className="lc-item" title={it ? `${l.sku} · ${it.name}${l.desc || it.description ? `\n${l.desc || it.description}` : ''}` : l.sku}><ItemLink sku={l.sku} bold /> <span className="muted">{it?.name}</span>{lk?.note && <div className="small muted line-lock-note" data-testid={`line-lock-${l.sku}`}><Lock size={11} aria-hidden /> {lk.note}</div>}
                   {side === 'sell' && (withDisc || priceOf) && l.qty * (l.amount ?? 0) > 0 && namedLikeDiscount(it) && <div className="small warn-text line-disc-note" role="note" data-testid={`line-adds-${l.sku}`}><AlertTriangle size={11} aria-hidden /> {tfsel('This line adds {amount} to the total. It does not take it off.', { amount: money(l.qty * (l.amount ?? 0) * (1 - (l.disc ?? 0) / 100)) })} {tr(withDisc ? 'To give a discount, remove this line and use Disc %, or the discount on the whole document.' : 'To give a discount, remove this line and set the discount on the quotation, order or invoice.')}</div>}</td>
+                <ItemCols sku={l.sku} desc={l.desc} edit={<DescInput sku={l.sku} desc={l.desc} disabled={!!lk?.all} onChange={desc => setLine(i, { desc })} />} />
                 <td className="num lc-qty" data-label={tr('Quantity')}><span className="qty-in">
                   {l.mix && it
                     ? <span className="qty-mix-wrap"><input className="qty-mix" disabled={!!lk?.all} value={draft[l.sku] ?? (l.qty ? compound(it, l.qty) : '')} placeholder={`e.g. 2 ${it.uoms?.[it.uoms.length - 1]?.uom ?? ''} 5 ${it.uom}`} aria-label={`Quantity for ${l.sku} in mixed units`} data-testid={`qty-mix-${l.sku}`}
@@ -325,7 +333,8 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaul
                   {/* 16 Dec: on a touch screen there is no hover, so the same help shows under the box while it is tapped */}
                   {it?.uoms?.length ? <small className="qty-tip" role="note" data-testid={`qty-tip-${l.sku}`}>{qtyTip(it, l.qty, l.mix ? { mix: true } : { uom: l.uom })}</small> : null}</span></td>
                 {amountLabel && <td className="num lc-amt" data-label={`${tr(amountLabel)} (${cur})`}><input type="number" min={0} step={0.01} inputMode="decimal" className="amt" disabled={!!(lk?.all || lk?.price)} value={l.amount != null ? Math.round(l.amount * f / fr * 100) / 100 : ''} aria-label={`${amountLabel} for ${l.sku}`} data-testid={`amt-${l.sku}`}
-                  onChange={e => setLine(i, { amount: Number(e.target.value) * fr / f })} />{rateTools?.(l.sku)}{priceOf && <CustomerPriceTag customerId={priceOf.customerId} date={priceOf.date} sku={l.sku} uom={l.mix ? undefined : l.uom} amount={l.amount} money={money} />}{(f > 1 || l.mix) && <small className="muted uom-eq">{tr('per')} {l.mix ? it?.uom : l.uom}</small>}<WithTax sku={l.sku} excl={l.amount != null ? l.amount * f / fr : undefined} rate={rateFor(l)} disabled={!!(lk?.all || lk?.price)} onExcl={x => setLine(i, { amount: x * fr / f })} /></td>}
+                  onChange={e => setLine(i, { amount: Number(e.target.value) * fr / f })} />{rateTools?.(l.sku)}{priceOf && <CustomerPriceTag customerId={priceOf.customerId} date={priceOf.date} sku={l.sku} uom={l.mix ? undefined : l.uom} amount={l.amount} money={money} />}{(f > 1 || l.mix) && <small className="muted uom-eq">{tr('per')} {l.mix ? it?.uom : l.uom}</small>}</td>}
+                {amountLabel && <td className="num lc-incl" data-label={`${tr('With tax')} (${cur})`}><WithTax bare sku={l.sku} excl={l.amount != null ? l.amount * f / fr : undefined} rate={rateFor(l)} disabled={!!(lk?.all || lk?.price)} onExcl={x => setLine(i, { amount: x * fr / f })} /></td>}
                 {withDisc && <td className="num lc-disc" data-label={tr('Disc %')}><input type="number" min={0} max={99} step={0.5} inputMode="decimal" className="amt disc" disabled={!!(lk?.all || lk?.price)} value={l.disc ?? ''} placeholder="0" aria-label={`Discount % for ${l.sku}`} data-testid={`disc-${l.sku}`}
                   onChange={e => setLine(i, { disc: e.target.value === '' ? undefined : Math.max(0, Math.min(99, Number(e.target.value))) })} /></td>}
                 {(withDisc || withNet) && <td className="num lc-net" data-label={`${tr('Net')} (${cur})`} data-testid={`net-${l.sku}`}>{money(l.qty * (l.amount ?? 0) * (1 - (l.disc ?? 0) / 100))}</td>}
@@ -420,14 +429,12 @@ export function OverpayBox({ excess, due, checked, onChange, testid }: { excess:
   </div>
 }
 
-/** An item on a document line: the name first (it opens the item), with its code underneath in small grey
- *  (review 11 Dec, batch 6: transfer lines showed only codes). A code with no item record shows on its own. */
-export function ItemCell({ sku, name, desc }: { sku: string; name?: string; desc?: string | null }) {
+/** An item on a transfer line: its code (it opens the item) and its name beside it, on one line like every other form
+ *  (review 11 Dec: transfer lines showed only codes; client 26 Dec: lines get wider, not taller). */
+export function ItemCell({ sku, name }: { sku: string; name?: string }) {
   const { idx } = useApp()
   const n = name ?? idx.items.get(sku)?.name
-  return <span className="item-cell" data-testid={`item-cell-${sku}`}>
-    <ItemLink sku={sku} className="item-cell-name">{n || sku}</ItemLink>
-    {n && <span className="item-cell-code muted small">{sku}</span>}
-    <ItemFacts sku={sku} desc={desc} />
+  return <span data-testid={`item-cell-${sku}`}>
+    <ItemLink sku={sku} />{n && <> <span className="muted">{n}</span></>}
   </span>
 }

@@ -1,4 +1,4 @@
-import { ItemFacts } from '../components/ItemFacts'
+import { ItemCols, ItemHeads } from '../components/ItemFacts'
 import { DraftsFrom, useDraftsFrom } from './PostingDraft'
 import { useStartTab } from '../lib/startTab'
 import { ItemOptions } from '../components/LazyOptions'
@@ -129,8 +129,8 @@ export function ServerProjectView({ id }: { id: string }) {
       </Section>
       <Section title="Materials used">
         {mats.length === 0 ? <p className="muted small" data-testid="prj-materials">No goods issued to this project yet.</p>
-          : <div className="dt-wrap"><table className="dt compact" data-testid="prj-materials"><thead><tr><th>{tr('Date')}</th><th>{tr('Stock entry')}</th><th>{tr('Item')}</th><th className="num">{tr('Qty')}</th><th className="num">{tr('Cost')}</th></tr></thead>
-            <tbody>{mats.flatMap(m => m.lines.map((l, i) => <tr key={`${m.id}-${i}`}><td>{fmtDate(m.date)}</td><td>{m.no}{m.purpose === 'receipt' && <span className="muted"> · {tr('returned')}</span>}</td><td>{l.sku} <span className="muted">{l.name}</span><ItemFacts sku={l.sku} /></td><td className="num">{fmtQty(n(String(l.qty)))}</td><td className="num">{l.value == null ? tr(RESTRICTED) : fmtAED(l.value)}</td></tr>))}</tbody></table></div>}
+          : <div className="dt-wrap"><table className="dt compact" data-testid="prj-materials"><thead><tr><th>{tr('Date')}</th><th>{tr('Stock entry')}</th><th>{tr('Item')}</th><ItemHeads /><th className="num">{tr('Qty')}</th><th className="num">{tr('Cost')}</th></tr></thead>
+            <tbody>{mats.flatMap(m => m.lines.map((l, i) => <tr key={`${m.id}-${i}`}><td>{fmtDate(m.date)}</td><td>{m.no}{m.purpose === 'receipt' && <span className="muted"> · {tr('returned')}</span>}</td><td>{l.sku} <span className="muted">{l.name}</span></td><ItemCols sku={l.sku} /><td className="num">{fmtQty(n(String(l.qty)))}</td><td className="num">{l.value == null ? tr(RESTRICTED) : fmtAED(l.value)}</td></tr>))}</tbody></table></div>}
       </Section>
       <History docId={p.id} />
     </Drawer>

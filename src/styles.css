@@ -4214,6 +4214,8 @@ th.lh-amt-tools::after { content: ''; display: inline-block; vertical-align: mid
   .dt[data-qcols~="5"] > thead > tr > th:nth-child(5), .dt[data-qcols~="5"] > tbody > tr > td:nth-child(5),
   .dt[data-qcols~="6"] > thead > tr > th:nth-child(6), .dt[data-qcols~="6"] > tbody > tr > td:nth-child(6),
   .dt[data-qcols~="7"] > thead > tr > th:nth-child(7), .dt[data-qcols~="7"] > tbody > tr > td:nth-child(7),
+  .dt[data-qcols~="8"] > thead > tr > th:nth-child(8), .dt[data-qcols~="8"] > tbody > tr > td:nth-child(8),
+  .dt[data-qcols~="9"] > thead > tr > th:nth-child(9), .dt[data-qcols~="9"] > tbody > tr > td:nth-child(9),
   .dt th.qty-col, .dt td.qty-col { text-align: start; }
   .dt[data-qcols~="2"] > tbody > tr > td:nth-child(2) input,
   .dt[data-qcols~="3"] > tbody > tr > td:nth-child(3) input,
@@ -4221,6 +4223,8 @@ th.lh-amt-tools::after { content: ''; display: inline-block; vertical-align: mid
   .dt[data-qcols~="5"] > tbody > tr > td:nth-child(5) input,
   .dt[data-qcols~="6"] > tbody > tr > td:nth-child(6) input,
   .dt[data-qcols~="7"] > tbody > tr > td:nth-child(7) input,
+  .dt[data-qcols~="8"] > tbody > tr > td:nth-child(8) input,
+  .dt[data-qcols~="9"] > tbody > tr > td:nth-child(9) input,
   .dt td.qty-col input { text-align: start; }
   .dt td.qty-col .qty-inline, .dt[data-qcols] td .qty-inline { align-items: flex-start; }
 }
@@ -4495,19 +4499,67 @@ html:has(.cv-full) .topnav { z-index: 1; }
 .modal:has(.einv-intro) .modal-body { overflow-y: auto; min-height: 0; }
 .einv-api h4 { margin: 12px 0 6px; }
 
-/* 25 Dec (client): the price with tax under the price without tax, and the line's own description under its item */
+/* 25 Dec (client): the price with tax beside the price without tax. In a form the second box sits under the first. */
 .amt-tax { display: grid; justify-items: end; gap: 2px; }
 .amt-tax > small { font-size: 11px; line-height: 1.2; white-space: nowrap; }
 .amt-tax > small:first-child { margin-bottom: 6px; }
-/* the price history button stands beside the first box: the second box lines up under it */
-.line-table > tbody > tr > td:has(> .ph-wrap) > .amt-tax { padding-inline-end: 34px; }
+.amt-tax-row { display: inline-flex; align-items: center; gap: 4px; margin-inline-start: 6px; }
 .field .amt-tax { justify-items: stretch; margin-top: 2px; }
 .field .amt-tax > input { width: 100%; text-align: start; }
-.line-desc { display: block; width: 100%; min-height: 30px; margin-top: 4px; padding: 4px 8px; resize: vertical; field-sizing: content; max-height: 120px; line-height: 1.35; }
+/* 26 Dec (client): a line of items gets wider, not taller: brand, description and the price with tax have their own columns.
+   The description's box is one row high and opens to its whole text while it is being typed in. */
+.line-desc { display: block; width: 100%; height: 30px; min-height: 30px; padding: 5px 8px; resize: none; overflow: hidden; white-space: pre; line-height: 1.35; }
+.line-desc:focus { height: auto; field-sizing: content; max-height: 140px; overflow: auto; white-space: pre-wrap; }
+.dt td.lc-brand, .dt td.lc-desc { overflow-wrap: anywhere; }
+@media (min-width: 761px) {
+  .dt td.lc-brand { min-width: 64px; max-width: 150px; }
+  .dt td.lc-desc { min-width: 150px; max-width: 420px; }
+  .dt td.lc-desc > input { width: 100%; }
+  .line-table > tbody > tr > td.lc-brand { padding-top: 12px; }
+  .line-table > tbody > tr > td.lc-incl { width: 1%; white-space: nowrap; }
+  /* while it is typed in, the description opens over the lines below, so the row keeps its height */
+  .line-table td.lc-desc:has(> .line-desc) { position: relative; }
+  .line-table td.lc-desc > .line-desc:focus { position: absolute; z-index: 4; top: 3px; inset-inline-start: 5px; width: max(calc(100% - 10px), 280px); }
+  /* room for the added columns: narrower boxes and cell padding, and a long heading may wrap */
+  .line-table.line-cards td, .line-table.line-cards th { padding-inline: 5px; }
+  .line-table.line-cards th { white-space: normal; vertical-align: bottom; }
+  .line-table.line-cards td.lc-desc { min-width: 130px; width: 20%; }
+  /* a price shows all its figures: no room kept for the browser's up and down arrows */
+  .line-table.line-cards input.amt { padding-inline: 5px; appearance: textfield; }
+  .line-table.line-cards input.amt::-webkit-inner-spin-button, .line-table.line-cards input.amt::-webkit-outer-spin-button { appearance: none; margin: 0; }
+  /* a grid still wider than its card (large amounts, a small laptop, a tablet) moves sideways inside the card */
+  .lines.lines-wide { overflow-x: auto; }
+  .lines.lines-wide > :not(table) { position: sticky; inset-inline-start: 0; }
+  .lines.lines-wide > table > thead > tr > th:first-child { z-index: 5; }
+  .line-table.line-cards td.lc-remove { min-width: 70px; white-space: nowrap; }
+  .line-table.line-cards td.lc-remove .icon-btn { display: inline-flex; }
+}
+@media (min-width: 761px) and (max-width: 1699px) {
+  .line-table.line-cards > tbody > tr > td.lc-item { min-width: 150px; }
+  .line-table.line-cards td.lc-qty .qty-in { flex-wrap: nowrap; }
+  .line-table.line-cards td.lc-qty .qty-in:has(> .uom-eq, > .line-limit-note, > .qty-tip) { flex-wrap: wrap; width: 164px; }
+  .line-table.line-cards .qty-in input[type=number] { width: 68px; }
+  .line-table.line-cards .qty-in > .uom-sel, .line-table.line-cards .qty-in > span.muted { width: 88px; min-width: 88px; max-width: 88px; }
+  .line-table.line-cards input.amt:not(.disc) { width: 80px; }
+  .line-table.line-cards .tax-sel { max-width: 100px; }
+  .line-table.line-cards td.lc-info { min-width: 120px; }
+}
+@media (min-width: 761px) and (max-width: 1399px) {
+  .line-table.line-cards td, .line-table.line-cards th { padding-inline: 4px; }
+  .line-table.line-cards > tbody > tr > td.lc-item { min-width: 126px; }
+  .line-table.line-cards td.lc-desc { min-width: 112px; }
+  .line-table.line-cards .qty-in input[type=number] { width: 58px; }
+  .line-table.line-cards .qty-in > .uom-sel, .line-table.line-cards .qty-in > span.muted { width: 76px; min-width: 76px; max-width: 76px; }
+  .line-table.line-cards td.lc-qty .qty-in:has(> .uom-eq, > .line-limit-note, > .qty-tip) { width: 142px; }
+  .line-table.line-cards input.amt:not(.disc) { width: 72px; }
+  .line-table.line-cards input.amt.disc { width: 46px; }
+  .line-table.line-cards .tax-sel { max-width: 88px; }
+  .line-table.line-cards td.lc-info { min-width: 104px; }
+}
 @media (max-width: 760px) {
-  .line-cards td.lc-amt > .amt-tax { grid-column: 1 / -1; justify-items: stretch; text-align: start; }
-  .line-cards td.lc-amt > .amt-tax > input { min-height: 44px; width: 100% !important; max-width: none !important; }
-  .line-desc { min-height: 44px; font-size: 16px; }
+  .line-cards td.lc-desc { grid-column: 1 / -1; }
+  .line-cards td.lc-incl > input { min-height: 44px; width: 100% !important; max-width: none !important; }
+  .line-desc { height: 44px; min-height: 44px; font-size: 16px; padding-top: 10px; }
 }
 /* ---- 25 Dec: customer documents and statements, full screen (components/DocumentViewer.tsx) ---- */
 .modal-wrap.doc-view { z-index: 60; }

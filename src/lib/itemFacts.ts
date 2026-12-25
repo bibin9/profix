@@ -11,3 +11,5 @@ export function itemFactsOf(it: Pick<Item, 'sku' | 'name' | 'brand' | 'partNumbe
 /** Delivered lines with the description their order line carries, for the delivery note's paper. */
 export const lineDescs = <T extends { sku: string }>(lines: T[], order: { sku: string; desc?: string }[]): (T & { desc?: string })[] =>
   lines.map(l => ({ ...l, desc: (l as { desc?: string }).desc ?? order.find(o => o.sku === l.sku)?.desc }))
+/** The brand and the description as two columns of a list. */
+export const itemWords = (it: Parameters<typeof itemFactsOf>[0]) => { const f = itemFactsOf(it); return { brand: f.brand || '—', description: f.description || '—' } }

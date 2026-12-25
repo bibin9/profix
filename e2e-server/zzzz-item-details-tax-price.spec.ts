@@ -29,20 +29,24 @@ const row = (page: Page, no: string) => page.locator('main tbody tr').filter({ h
 const T = Date.now().toString(36).toUpperCase().slice(-6)
 const SKU = `DT-${T}`, SVC = `DS-${T}`, DESC = 'Recessed panel, 40W cool white', OWN = 'Recessed panel, warm white for the lobby'
 const SUP = 's2'
-const facts = (page: Page, sku = SKU) => dr(page).getByTestId(`item-facts-${sku}`).first()
+const brandCol = (page: Page, sku = SKU) => dr(page).getByTestId(`item-brand-${sku}`).first()
+/** 26 Dec (client): a line gets wider, not taller: the brand, description and price with tax are columns of the same row. */
+const oneRow = async (page: Page, sku = SKU) => { const b = await dr(page).locator('tr', { has: page.getByTestId(`item-brand-${sku}`) }).first().boundingBox(); expect(b!.height, `line of ${sku}`).toBeLessThanOrEqual(62) }
 
 /** The four details in an editor: code and name on the line, the brand under them, the description in its own box. */
 const fourInEditor = async (page: Page, sku = SKU, desc = DESC, name = 'Panel light 60x60') => {
   await expect(dr(page).getByText(sku, { exact: true }).first()).toBeVisible()
-  await expect(dr(page).locator('td', { has: page.getByTestId(`item-facts-${sku}`) }).first()).toContainText(name)
-  await expect(facts(page, sku)).toContainText('Philips')
+  await expect(dr(page).locator('tr', { has: page.getByTestId(`item-brand-${sku}`) }).first()).toContainText(name)
+  await expect(brandCol(page, sku)).toContainText('Philips')
   await expect(dr(page).getByTestId(`desc-${sku}`)).toHaveValue(desc)
+  if (page.viewportSize()!.width > 760) await oneRow(page, sku)
 }
 /** The four details on a saved document. */
 const fourInView = async (page: Page, desc: string, sku = SKU) => {
   await expect(dr(page).getByText(sku, { exact: true }).first()).toBeVisible()
-  await expect(facts(page, sku)).toContainText('Philips')
-  await expect(facts(page, sku)).toContainText(desc)
+  await expect(brandCol(page, sku)).toContainText('Philips')
+  await expect(dr(page).getByTestId(`item-desc-${sku}`).first()).toContainText(desc)
+  await oneRow(page, sku)
 }
 
 /** The customer's document (full-screen preview) carries the line's own description. */
@@ -258,8 +262,29 @@ test('Arabic: the labels of both prices and the description are in Arabic', asyn
   await page.getByRole('button', { name: /عرض سعر جديد|New quotation/ }).first().click()
   await dr(page).getByTestId('qn-customer').selectOption('c5')
   await dr(page).getByTestId('line-add-item').selectOption(SKU)
-  await expect(dr(page).getByText('بدون الضريبة')).toBeVisible()
-  await expect(dr(page).getByText(/شامل الضريبة 5%/)).toBeVisible()
+  for (const h of ['العلامة التجارية', 'البيان', /^شامل الضريبة/]) await expect(dr(page).locator('table.line-table thead th').filter({ hasText: h }).first()).toBeVisible()
   await shot(page, '17-arabic-quotation-line')
   await page.evaluate(() => localStorage.clear())
+})
+
+for (const [w, h] of [[1920, 1080], [1440, 900], [1280, 800], [820, 1180]] as const) test(`one row for each item at ${w} wide: a sales order and a purchase order, with nothing cut off`, async ({ page }) => {
+  await page.setViewportSize({ width: w, height: h })
+  await signIn(page, 'layla')
+  for (const [list, btn, party, id, name] of [['/sales/orders', /New (sales )?order/, 'so-customer', 'c5', 'sales'], ['/procurement/orders', /New (purchase )?order/, 'po-supplier', SUP, 'purchase']] as const) {
+    await open(page, list)
+    await page.getByRole('button', { name: btn }).first().click()
+    await dr(page).getByTestId(party).selectOption(id)
+    await dr(page).getByTestId('line-add-item').selectOption(SKU)
+    await dr(page).getByTestId('line-add-item').selectOption('LED-12')
+    await dr(page).getByTestId(`amti-${SKU}`).fill('1234.56')
+    await dr(page).getByTestId(`qty-${SKU}`).fill('15')
+    await dr(page).locator('table.line-table').first().scrollIntoViewIfNeeded()
+    await page.waitForTimeout(400)
+    await shot(page, `18-${name}-order-${w}-wide`)
+    for (const sku of [SKU, 'LED-12']) expect((await dr(page).locator('table.line-table tbody tr', { has: page.getByTestId(`item-brand-${sku}`) }).boundingBox())!.height, `${name} ${sku} at ${w}`).toBeLessThanOrEqual(w > 1000 ? 64 : 64)
+    const fit = await dr(page).locator('.lines').first().evaluate(b => ({ wide: b.classList.contains('lines-wide'), over: b.querySelector('table')!.getBoundingClientRect().right > b.getBoundingClientRect().right + 1, table: Math.round(b.querySelector('table')!.getBoundingClientRect().width), box: b.clientWidth }))
+    console.log(name, w, JSON.stringify(fit))
+    expect(fit.over && !fit.wide, 'cut off').toBe(false)
+    await closeAll(page)
+  }
 })
