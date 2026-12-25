@@ -7,7 +7,7 @@ import { nextDocNo } from './numbering.js'
 import { createCompany } from './company.js'
 import { hashPassword } from './password.js'
 import { ensureListValue } from './lists.js'
-import { SAMPLE_ITEMS, SAMPLE_CUSTOMERS, SAMPLE_SUPPLIERS } from './sample-data.js'
+import { SAMPLE_ITEMS, SAMPLE_CUSTOMERS, SAMPLE_CUSTOMER_DETAILS, SAMPLE_SUPPLIERS } from './sample-data.js'
 
 /** Fictional Marwa Coast Trading LLC with Dubai (two warehouses), Sharjah and Abu Dhabi, and one user per role. */
 export async function seedSample(d: Db, password: string) {
@@ -47,8 +47,8 @@ export async function seedSample(d: Db, password: string) {
     await ensureListValue(tx, 'marwa', 'city', 'Shenzhen', 'Shenzhen', 'CN')
     let n = 0
     for (const [code, name, contact, phone, email, city, creditDays, stage] of SAMPLE_CUSTOMERS)
-      await tx.query(`INSERT INTO party (company_id, id, kind, code, name, contact, phone, email, city, credit_days, stage) VALUES ('marwa',$1,'customer',$2,$3,$4,$5,$6,$7,$8,$9)`,
-        [`c${++n}`, code, name, contact, phone, email, city, creditDays, stage])
+      await tx.query(`INSERT INTO party (company_id, id, kind, code, name, contact, phone, email, city, credit_days, stage, address, state, trn) VALUES ('marwa',$1,'customer',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+        [`c${++n}`, code, name, contact, phone, email, city, creditDays, stage, SAMPLE_CUSTOMER_DETAILS[code]?.[0] ?? '', SAMPLE_CUSTOMER_DETAILS[code]?.[1] ?? '', SAMPLE_CUSTOMER_DETAILS[code]?.[2] || null])
     n = 0
     for (const [code, name, contact, phone, email, city, creditDays, vat, country] of SAMPLE_SUPPLIERS)
       await tx.query(`INSERT INTO party (company_id, id, kind, code, name, contact, phone, email, city, credit_days, vat_treatment, country) VALUES ('marwa',$1,'supplier',$2,$3,$4,$5,$6,$7,$8,$9,$10)`,

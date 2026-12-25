@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { throughViewer } from './party-helpers'
 import { mkdirSync } from 'node:fs'
 
 /* BRD v1.3 stream A (BR-73 to BR-78, BR-80 to BR-83): the customer and supplier form on one page.
@@ -49,6 +50,7 @@ const openParty = async (page: Page, kind: 'customers' | 'suppliers', name: stri
 const printed = async (page: Page, click: () => Promise<void>, name: string) => {
   await page.evaluate(() => document.querySelectorAll('[data-testid=print-frame]').forEach(f => f.remove()))
   await click()
+  await throughViewer(page)
   const frame = page.getByTestId('print-frame').last()
   await expect(frame).toHaveCount(1)
   const html = await frame.evaluate(f => (f as HTMLIFrameElement).contentDocument?.documentElement.outerHTML ?? '')
@@ -88,8 +90,8 @@ test('Owner: the new customer form is one page: jump bar, address under the name
   await shotDrawer(page, 'a-01-new-customer-one-page')
   // nothing filled: Save names every required field, and the jump bar counts what is missing in each segment
   await dr(page).getByTestId('party-save').click()
-  await expect(toast(page)).toContainText('Fill in the required fields: Company name, Phone, TRN, Address line 1.')
-  await expect(dr(page).getByTestId('party-jump-basic')).toContainText('3 missing')
+  await expect(toast(page)).toContainText('Fill in the required fields: Company name, Contact person, Phone, Email, TRN, Address line 1.')
+  await expect(dr(page).getByTestId('party-jump-basic')).toContainText('5 missing')
   await expect(dr(page).getByTestId('party-jump-tax')).toContainText('1 missing')
   await shot(page, 'a-02-missing-counted-on-jump-bar')
   // the jump bar goes to a segment
@@ -106,6 +108,7 @@ test('Owner: TRN at most 15 characters typed or pasted; CT number; licence expir
   await dr(page).getByTestId('party-name').fill(CUST)
   await dr(page).getByTestId('party-phone').fill('050 123 4567')
   await dr(page).getByTestId('party-address').fill('Office 14, Al Khan Tower')
+  await dr(page).getByTestId('party-contact').fill('Test Contact'); await dr(page).getByTestId('party-email').fill('contact@customer.example')
   await dr(page).getByTestId('party-address2').fill('Floor 3')
   await dr(page).getByTestId('party-pobox').fill('54321')
   // BR-74: a 16th character cannot be typed, nor pasted
@@ -156,6 +159,7 @@ test('Owner: an individual gets no M/s; a name typed with M/s already is never p
   await dr(page).getByTestId('party-first-name').fill('Rashid')
   await dr(page).getByTestId('party-last-name').fill(INDIV)
   await dr(page).getByTestId('party-phone').fill('055 765 4321')
+  await dr(page).getByTestId('party-email').fill('rashid@customer.example'); await dr(page).getByTestId('party-address').fill('Villa 3, Al Khan')
   await shot(page, 'a-04-individual-no-ms')
   await dr(page).getByTestId('party-save').click()
   await expect(toast(page)).toContainText(`New customer created: Mr Rashid ${INDIV}.`)
@@ -209,7 +213,7 @@ test('Owner: prints carry M/s: invoice, sales order, profile', async ({ page }) 
   expect(prof).not.toContain('M/s M/s')
   // the invoice, from the profile's Transactions
   await dr(page).getByTestId('profile-tx').locator('tbody tr', { hasText: 'Invoice' }).first().click()
-  const invHtml = await printed(page, () => dr(page).getByRole('button', { name: /^Print/ }).first().click(), 'a-11-invoice-printed-ms')
+  const invHtml = await printed(page, () => dr(page).getByTestId('inv-print').click(), 'a-11-invoice-printed-ms')
   expect(invHtml).toContain(`M/s ${CUST}`)
   expect(invHtml).not.toContain('M/s M/s')
 })
@@ -265,6 +269,7 @@ test('Sales: creates a customer on the one page; sees the balance of open invoic
   await dr(page).getByTestId('party-name').fill(`Sales Desk Co ${n}`)
   await dr(page).getByTestId('party-phone').fill('050 222 3344')
   await dr(page).getByTestId('party-address').fill('Bay Square 2')
+  await dr(page).getByTestId('party-contact').fill('Test Contact'); await dr(page).getByTestId('party-email').fill('contact@customer.example')
   await dr(page).getByTestId('party-trn').fill(trnOf(13))
   await dr(page).getByTestId('party-save').click()
   await expect(toast(page)).toContainText(`New customer created: Sales Desk Co ${n}.`)

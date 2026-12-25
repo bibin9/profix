@@ -70,7 +70,21 @@ const ITEMS: Item[] = [
 ]
 const P = (id: string, code: string, name: string, contact: string, phone: string, email: string, city: string, creditDays: number, stage?: Party['stage']): Party =>
   ({ id, code, name, contact, phone, email, city, trn: `1000${code.replace(/\D/g, '')}48270003`, creditDays, stage })
-const CUSTOMERS: Party[] = [
+/** Street address and emirate of the sample customers: every document to a customer prints them (25 Dec). */
+const ADDRESS: Record<string, [string, string]> = {
+  c1: ['Office 1204, Al Khaleej Tower, Business Bay', 'Dubai'],
+  c2: ['Shop 7, Jumeirah Beach Road, Umm Suqeim 2', 'Dubai'],
+  c3: ['Floor 9, Corniche Street, Al Khalidiyah', 'Abu Dhabi'],
+  c4: ['Warehouse 14, Industrial Area 6', 'Sharjah'],
+  c5: ['Level 3, Marina Walk, Dubai Marina', 'Dubai'],
+  c6: ['Plot 88, Street 12, Mussafah M-17', 'Abu Dhabi'],
+  c7: ['Office 402, Oasis Centre, Al Quoz 1', 'Dubai'],
+  c8: ['Unit 21, Al Qasba Canal Road', 'Sharjah'],
+  c9: ['Seaview Campus, Al Wasl Road, Jumeirah 1', 'Dubai'],
+  c10: ['Management Office, Rimal Mall, Al Reem Island', 'Abu Dhabi'],
+  c11: ['Building 212, Way 4015, Ruwi', ''],
+}
+const CUSTOMERS: Party[] = ([
   P('c1', 'C-001', 'Gulf Spark Contracting LLC', 'Rashid Al Amiri', '+971 4 555 0141', 'rashid@gulfspark.example', 'Dubai', 30, 'Customer'),
   P('c2', 'C-002', 'Desert Rose Interiors', 'Mira Kapoor', '+971 4 555 0162', 'mira@desertrose.example', 'Dubai', 45, 'Customer'),
   P('c3', 'C-003', 'Corniche Facilities Management', 'Omar Haddad', '+971 2 555 0113', 'omar@cornichefm.example', 'Abu Dhabi', 60, 'Customer'),
@@ -83,7 +97,7 @@ const CUSTOMERS: Party[] = [
   P('c10', 'C-010', 'Rimal Mall Management', 'Karan Mehta', '+971 2 555 0150', 'karan@rimalmall.example', 'Abu Dhabi', 45, 'Qualified'),
   // export customer: goods leave the UAE, so its invoices are zero-rated
   { ...P('c11', 'C-011', 'Muscat Lighting Trading SPC', 'Salim Al Habsi', '+968 2455 0161', 'salim@muscatlighting.example', 'Muscat', 30, 'Customer'), trn: '', vatTreatment: 'zero', country: 'OM' },
-]
+] as Party[]).map(p => ({ ...p, address: ADDRESS[p.id][0], ...(ADDRESS[p.id][1] ? { state: ADDRESS[p.id][1] } : {}) }))
 const SUPPLIERS: Party[] = [
   // overseas: bills from Shenzhen carry no UAE VAT, so we account for it under the reverse charge
   { ...P('s1', 'S-001', 'Brightway Lighting Manufacturing Co.', 'Li Wei', '+86 755 555 0101', 'export@brightway.example', 'Shenzhen', 60), trn: '', vatTreatment: 'overseas', country: 'CN' },
@@ -389,6 +403,7 @@ export function seedSalesBase(d: Data, T: string, rnd: () => number) {
     if (d.customers.some(c => c.id === id)) continue
     const n = Number(id.slice(1))
     d.customers.push({ ...P(id, `C-${String(n).padStart(3, '0')}`, name, contact, phone(n), `${contact.split(' ')[0].toLowerCase()}@${name.split(' ')[0].toLowerCase()}.example`, city, creditDays, 'Customer'),
+      address: `Office ${n}, ${area}`, ...(country ? {} : { state: city === 'Al Ain' ? 'Abu Dhabi' : city }),
       area, category, customerType, salesRep, ...(city === 'Ajman' || city === 'Ras Al Khaimah' ? { salesmanId: 'sm-004' } : {}), ...(country ? { country, trn: '', vatTreatment: 'zero' as const } : {}) })
     const c = d.customers.at(-1)!
     d.contacts?.push({ id: `con-${id}`, name: contact, partyType: 'customer', partyId: id, role: 'Purchasing', email: c.email, phone: c.phone, primary: true, optIn: true, lastContact: addDays(T, -(n % 9) - 2) })

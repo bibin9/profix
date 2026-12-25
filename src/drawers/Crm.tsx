@@ -276,7 +276,7 @@ export function ActivityPanel({ kind, id, closed }: { kind: RelatedKind; id: str
             </div>
             {a.status === 'Open' && edit && closing !== a.id && <span className="rem-acts">
               <button className="link small" onClick={() => setClosing(a.id)} data-testid={`ap-done-${a.no}`}><CheckCircle2 size={13} /> {tx('Done')}</button>
-              <button className="link small" onClick={() => openDrawer({ kind: 'activity-new', id: a.id })}>{tx('Edit')}</button>
+              <button className="btn btn-sm btn-edit" onClick={() => openDrawer({ kind: 'activity-new', id: a.id })}>{tx('Edit')}</button>
               <ActivityCancel a={a} testid={`ap-cancel-${a.no}`} /></span>}
           </li> })}
         </ul>)}
