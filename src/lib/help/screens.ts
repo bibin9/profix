@@ -1115,6 +1115,12 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Enter the area and monthly target, then click Add salesman.' },
       { do: 'Open a customer and set Salesman so their orders and invoices are tagged automatically.' },
     ] },
+    { title: 'Delete a salesman, or stop using one', clicks: [
+      { do: 'Click the bin at the end of the row, then Delete. The bin shows only while nothing uses the salesman.', see: 'They leave the list. Someone who signs in keeps their login.' },
+      { do: 'To clear several, click Select, tick them (the box in the header ticks every one shown) and click Delete selected.', see: 'Only salesmen nothing uses have a tick box.' },
+      { do: 'No bin? Click the row: the note beside Save names the invoices, orders or customers that use them.' },
+      { do: 'To stop using a salesman who has sales, untick Active and click Save changes.', see: 'They are not offered on new documents, and their past sales stay in the reports.' },
+    ] },
   ], terms: ['Salesman', 'Sales target'] },
   'sales:salesman-reports': report('Sales, gross margin, target achieved, collections, outstanding and overdue by salesman, by customer, by item and by month.', { extra: [{ do: 'Use the tabs for Summary, By customer, By item, By month or the invoice register. Pick one salesman to narrow it.' }], terms: ['Salesman', 'Sales target'] }),
   'sales:cash-collection': report('Every cash sale and how long its money took to come in. A cash sale is due the day it is made. It shows as collected on time, collected late (it took more than the allowed days) or not collected yet, with a summary by salesman so slow payers and slow collectors stand out.', { extra: [{ do: 'Pick the dates and, if you like, one salesman. Use Show to see only the sales still unpaid past the allowed days, or those collected late.' }, { do: 'Click a row to open the invoice and record the payment.' }, { do: 'An administrator can change the allowed days with Change next to the allowed days.' }], terms: ['Salesman'] }),

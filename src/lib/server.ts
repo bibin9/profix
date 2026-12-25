@@ -1320,6 +1320,9 @@ export async function savePartyOnServer(type: 'customers' | 'suppliers', id: str
 }
 
 /** A new salesman by name, who does not sign in (an outside agent, or staff with no login): sales managers only. */
+/** The salesmen nothing uses, so each can be deleted; login: they sign in, and keep their login when taken off the list. */
+export const salesmenDeletableOnServer = () => api<{ id: string; login: boolean }[]>('GET', '/salesmen/deletable')
+export const salesmanDeleteOnServer = (id: string) => api<{ ok: boolean; deleted: string }>('DELETE', `/records/salesman/${encodeURIComponent(id)}`)
 export const salesmanNewOnServer = (p: { name: string; code?: string; area: string; branchId?: string; phone: string; target: number }) =>
   api<{ id: string; code: string; name: string }>('POST', '/salesmen', { name: p.name.trim(), code: p.code ?? '', area: p.area, branchId: p.branchId || null, phone: p.phone, target: dec(p.target, 2) })
 /** A user as a salesman: code, area or route, branch, phone and standing monthly target (sales managers only). */
