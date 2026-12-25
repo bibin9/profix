@@ -1,24 +1,18 @@
 import { test, expect, type Page } from '@playwright/test'
 import { addItem } from './add-item'
 import { forgetBranches } from './branch-memory'
-import { drawer, get, go, kept, ledger, list, onHand, openRow, post, shot, signIn, submit, today, uniq, type Row } from './acceptance-helpers'
+import { KEEPER, KPW, makeKeeper, drawer, get, go, kept, ledger, list, onHand, openRow, post, shot, signIn, submit, today, uniq, type Row } from './acceptance-helpers'
 
 test.describe.configure({ mode: 'serial', timeout: 150_000 })
 test.use({ actionTimeout: 8_000 })
+test.beforeAll(({ browser }) => makeKeeper(browser))
 test.beforeEach(() => forgetBranches())
-const WH = 'WH-DXB-MAIN', KEEPER = 'keeper.dxb@marwacoast.example', KPW = 'Karama-Lorry-2026'
+const WH = 'WH-DXB-MAIN'
 let sku = '', svc = '', nonstock = '', cust: Row = {}, sup: Row = {}, q: Row = {}, so: Row = {}, grni0 = 0
 const sos = (page: Page) => list(page, '/sales-orders')
 
-test('setup (owner): a Dubai storekeeper, a customer, a supplier, a stock item with 18 on hand, a service and a non-stock item', async ({ page }) => {
+test('setup (owner): a customer, a supplier, a stock item with 18 on hand, a service and a non-stock item', async ({ page }) => {
   await signIn(page, 'layla')
-  const u = await page.request.post('/api/users', { data: { email: KEEPER, name: 'Dubai Storekeeper', roleId: 'warehouse', branches: ['BR-DXB'], password: 'Temp-pass-2026' } })
-  if (u.status() === 200) {
-    await page.context().clearCookies()
-    expect((await page.request.post('/api/auth/login', { data: { email: KEEPER, password: 'Temp-pass-2026' } })).status()).toBe(200)
-    expect((await page.request.post('/api/auth/change-password', { data: { current: 'Temp-pass-2026', next: KPW } })).status()).toBe(200)
-    await signIn(page, 'layla')
-  }
   const n = uniq(); sku = `ACC-${n}`; svc = `ACS-${n}`; nonstock = `ACN-${n}`
   const it = (s: string, name: string, kind: string, cost: string, price: string) => post(page, '/items', { sku: s, name: `${name} ${n}`, uom: 'PCS', brand: 'Generic', kind, category: 'Lighting', costPrice: cost, salePrice: price })
   await it(sku, 'Acceptance panel', 'stock', '10', '20'); await it(svc, 'Installation visit', 'service', '0', '100'); await it(nonstock, 'Packing material', 'nonstock', '3', '5')
