@@ -1,6 +1,6 @@
 import { WithTax } from '../components/LinePrice'
 import { useItemRate } from '../lib/priceTax'
-import { ItemFacts } from '../components/ItemFacts'
+import { itemWords } from '../lib/itemFacts'
 import { usePages } from '../components/PagedRows'
 import { useOnRefresh } from '../lib/useOnRefresh'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -33,7 +33,7 @@ const money = (cur: string, v: string | number) => `${cur} ${Number(v).toLocaleS
 const STATUS: Record<Row['status'], string> = { active: 'Active', upcoming: 'Starts later', ended: 'Ended' }
 
 export function CustomerPrices({ customerId }: { customerId?: string }) {
-  const { can } = useApp()
+  const { can, idx } = useApp()
   const edit = can('sales', 'create') || can('finance', 'create')
   const [show, setShow] = useState<Show>('current')
   const [rows, setRows] = useState<Row[] | null>(null)
@@ -62,11 +62,12 @@ export function CustomerPrices({ customerId }: { customerId?: string }) {
         {edit && <Btn variant="primary" icon={<Plus size={15} />} onClick={() => setForm({})} data-testid="cp-new">{t('New customer price')}</Btn>}
       </div>
       {err && <p className="error small">{err}</p>}
-      {rows && <DataTable tools caption={t('Customer prices')} rows={rows.map(r => ({ ...r, _id: r.id, item: `${r.sku} ${r.itemName}`, priceNum: Number(r.price) }))}
+      {rows && <DataTable tools caption={t('Customer prices')} rows={rows.map(r => ({ ...r, ...itemWords(idx.items.get(r.sku)), _id: r.id, item: `${r.sku} ${r.itemName}`, priceNum: Number(r.price) }))}
         empty={<span data-testid="cp-empty">{t(show === 'ended' ? 'No ended customer prices.' : 'No customer prices yet. A customer price is used on their sales lines instead of the price list, for the dates you set.')}</span>}
         cols={[
           ...(customerId ? [] : [{ key: 'customerName', label: 'Customer or group', render: (r: Record<string, unknown>) => <>{String(r.customerName)}{r.customerGroupId ? <> <span className="cp-status cp-group" data-testid={`cp-group-${r.sku}`}>{t('Group')}</span></> : null}</> }]),
-          { key: 'item', label: 'Item', render: r => <><b>{String(r.sku)}</b> <span className="muted small">{String(r.itemName)}</span><ItemFacts sku={String(r.sku)} />{customerId && r.customerGroupId ? <> <span className="cp-status cp-group" data-testid={`cp-group-${r.sku}`}>{tf('Group: {name}', { name: String(r.customerName) })}</span></> : null}</> },
+          { key: 'item', label: 'Item', render: r => <><b>{String(r.sku)}</b> <span className="muted small">{String(r.itemName)}</span>{customerId && r.customerGroupId ? <> <span className="cp-status cp-group" data-testid={`cp-group-${r.sku}`}>{tf('Group: {name}', { name: String(r.customerName) })}</span></> : null}</> },
+          { key: 'brand', label: 'Brand' }, { key: 'description', label: 'Description' },
           { key: 'uom', label: 'Unit' },
           { key: 'priceNum', label: 'Price', render: r => <b data-testid={`cp-price-${r.sku}-${r.uom}`}>{money(String(r.currency), String(r.price))}</b> },
           { key: 'validFrom', label: 'Valid from', type: 'date' },

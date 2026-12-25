@@ -371,6 +371,7 @@ export const FIELD_HELP_M_Z: Record<string, string> = {
   'unit': 'The unit of measure, as printed on documents, such as PCS, CTN or KG.',
   'unit-cost': 'The cost of one unit.',
   'unit-price': 'The price of one unit, before VAT.',
+  'with-tax': 'The price of one unit with VAT. Type it here and the price without VAT is worked out, or the other way round.',
   'unpaid': 'Days of unpaid leave this month. Pay is reduced for them.',
   'unpaid-leave-in-service': 'Days of unpaid leave during the employee\'s service. They are taken off service time for gratuity.',
   'up-to': 'The highest monthly pay offered.',

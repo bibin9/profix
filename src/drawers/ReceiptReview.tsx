@@ -2,7 +2,7 @@ import { WithTax } from '../components/LinePrice'
 import { useItemRate } from '../lib/priceTax'
 import { mayDeliverShort, numbered, shortForDelivery } from '../lib/noStock'
 import { ShortStockNote } from '../components/ShortStock'
-import { ItemFacts } from '../components/ItemFacts'
+import { ItemCols, ItemHeads } from '../components/ItemFacts'
 import { ItemLink } from '../components/ProfileLink'
 import { useEffect, useState } from 'react'
 import { PackageCheck, Plus, Trash2, Truck } from 'lucide-react'
@@ -111,18 +111,18 @@ export function ReviewPost({ kind, title, intro, lines, costEditable, fx, onClos
     actions={<><Btn variant="primary" icon={receipt ? <PackageCheck size={16} /> : <Truck size={16} />} disabled={busy || posting || !any || !!over || !!badCost || !!chargeGap || short.some(x => x.stops)} title={chargeGap || undefined} onClick={() => void post()} data-testid="review-post">Save</Btn>
       <Btn onClick={onClose} data-testid="review-back">Cancel</Btn></>}>
     <p className="muted small" data-testid="review-intro">{intro}</p>
-    <table data-qcols="2 3 4 5" className="dt dt-stack" data-testid="review-lines">
-      <thead><tr><th>{tx('Item')}</th><th className="num">{tx('Ordered')}</th><th className="num">{tx(receipt ? 'Received before' : 'Delivered before')}</th><th className="num">{tx('Still due')}</th>
-        <th className="num">{tx(receipt ? 'Receive now' : 'Deliver now')}</th><th className="num">{tx(receipt ? 'Unit cost' : 'Unit price')}</th><th className="num">{tx('Value')}</th></tr></thead>
+    <table data-qcols="4 5 6 7" className="dt dt-stack" data-testid="review-lines">
+      <thead><tr><th>{tx('Item')}</th><ItemHeads /><th className="num">{tx('Ordered')}</th><th className="num">{tx(receipt ? 'Received before' : 'Delivered before')}</th><th className="num">{tx('Still due')}</th>
+        <th className="num">{tx(receipt ? 'Receive now' : 'Deliver now')}</th><th className="num">{tx(receipt ? 'Unit cost' : 'Unit price')}</th>{costEditable && <th className="num">{tx('With tax')}</th>}<th className="num">{tx('Value')}</th></tr></thead>
       <tbody>{lines.map(l => <tr key={l.key} data-testid={`review-row-${l.sku}`}>
-        <td className="line-item"><ItemLink sku={l.sku} bold /> <span className="muted">{idx.items.get(l.sku)?.name}</span><ItemFacts sku={l.sku} desc={l.desc} />
-          {!!l.fromTransit && q(l) > 0 && <div className="muted small" data-testid={`review-transit-${l.sku}`}>{tf('{n} already billed: they come out of Goods in Transit at the billed cost.', { n: fmtQty(Math.min(q(l), l.fromTransit)) })}</div>}</td>
+        <td className="line-item"><ItemLink sku={l.sku} bold /> <span className="muted">{idx.items.get(l.sku)?.name}</span>
+          {!!l.fromTransit && q(l) > 0 && <div className="muted small" data-testid={`review-transit-${l.sku}`}>{tf('{n} already billed: they come out of Goods in Transit at the billed cost.', { n: fmtQty(Math.min(q(l), l.fromTransit)) })}</div>}</td><ItemCols sku={l.sku} desc={l.desc} />
         <td className="num">{fmtQty(l.ordered)}</td><td className="num">{fmtQty(l.done)}</td><td className="num"><b>{fmtQty(l.left)}</b></td>
         <td className="num">{l.left > 0 ? <QtyInput it={idx.items.get(l.sku)} max={l.left} value={q(l)} label={tf('{what} quantity for {sku}', { what: tx(receipt ? 'Receive' : 'Deliver'), sku: l.sku })} testid={`review-qty-${l.sku}`} onChange={n => setQty(x => ({ ...x, [l.key]: n }))} /> : <span className="muted">{tx('Done')}</span>}
           {q(l) > l.left + 1e-9 && <div className="neg small" role="status">{tf('Only {n} is still due.', { n: fmtQty(l.left) })}</div>}</td>
         <td className="num">{costEditable && l.left > 0
-          ? <><input type="number" className="amt" min={0} step={0.01} value={cost[l.key] ?? ''} placeholder={String(l.price)} onChange={e => setCost(x => ({ ...x, [l.key]: e.target.value }))} aria-label={tf('Unit cost for {sku}', { sku: l.sku })} title={tx('Admin only: the cost these goods come into stock at. The order keeps its own price.')} data-testid={`review-cost-${l.sku}`} /><WithTax sku={l.sku} excl={c(l)} rate={rateFor(l.sku)} onExcl={v => setCost(x => ({ ...x, [l.key]: String(v) }))} testid={`review-cost-tax-${l.sku}`} /></>
-          : <FxAmt aed={l.price} fx={fx} />}</td>
+          ? <><input type="number" className="amt" min={0} step={0.01} value={cost[l.key] ?? ''} placeholder={String(l.price)} onChange={e => setCost(x => ({ ...x, [l.key]: e.target.value }))} aria-label={tf('Unit cost for {sku}', { sku: l.sku })} title={tx('Admin only: the cost these goods come into stock at. The order keeps its own price.')} data-testid={`review-cost-${l.sku}`} /></>
+          : <FxAmt aed={l.price} fx={fx} />}</td>{costEditable && <td className="num lc-incl">{l.left > 0 && <WithTax bare sku={l.sku} excl={c(l)} rate={rateFor(l.sku)} onExcl={v => setCost(x => ({ ...x, [l.key]: String(v) }))} testid={`review-cost-tax-${l.sku}`} />}</td>}
         <td className="num" data-line-amount data-testid={`review-value-${l.sku}`}>{fmtAED(round2(q(l) * c(l)))}</td>
       </tr>)}</tbody>
     </table>

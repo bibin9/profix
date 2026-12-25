@@ -56,5 +56,6 @@ export const DEC25_AR: Record<string, string> = {
   "These hours can't be changed: they are invoiced, came from a site muster, or their project is not open.": 'لا يمكن تعديل هذه الساعات: فقد فُوترت، أو جاءت من كشف حضور الموقع، أو أن مشروعها غير مفتوح.',
   'Without tax': 'بدون الضريبة',
   'With tax': 'شامل الضريبة',
+  'The price of one unit with VAT. Type it here and the price without VAT is worked out, or the other way round.': 'سعر الوحدة شاملاً ضريبة القيمة المضافة. اكتبه هنا فيُحسب السعر بدون الضريبة، أو العكس.',
   'From the item master. Change it here for this document only.': 'من بطاقة الصنف. غيّره هنا لهذا المستند فقط.',
 }
