@@ -54,8 +54,8 @@ test('masters on the server: new item with opening stock split across stores, cu
   await dr.locator('.field', { hasText: 'Item name' }).locator('input').fill('Server Test Lamp')
   // round 3: a new item starts with no stock category chosen
   await dr.getByTestId('item-cat').selectOption({ label: 'Lighting › Indoor Lighting' }); await dr.getByTestId('item-brand').selectOption({ label: 'E2E Brand' })
-  await dr.locator('.field', { hasText: 'Standard cost' }).locator('input').fill('10')
-  await dr.locator('.field', { hasText: 'List price' }).locator('input').fill('18')
+  await dr.locator('.field', { hasText: 'Standard cost' }).locator('input').first().fill('10')
+  await dr.locator('.field', { hasText: 'List price' }).locator('input').first().fill('18')
   // the item form is in tabs (13 Dec): opening stock is on its own tab
   await dr.getByTestId('item-form-tab-opening').click()
   await dr.getByTestId('item-os-total').fill('50')
@@ -1363,8 +1363,8 @@ test('item master on the server: part number and description; batch tracking swi
   await dr.locator('.field', { hasText: 'Item name' }).locator('input').fill('Silicone sealant 300ml')
   // round 3: a new item starts with no stock category chosen
   await dr.getByTestId('item-cat').selectOption({ label: 'Lighting › Indoor Lighting' }); await dr.getByTestId('item-brand').selectOption({ label: 'E2E Brand' })
-  await dr.locator('.field', { hasText: 'Standard cost' }).locator('input').fill('8')
-  await dr.locator('.field', { hasText: 'List price' }).locator('input').fill('15')
+  await dr.locator('.field', { hasText: 'Standard cost' }).locator('input').first().fill('8')
+  await dr.locator('.field', { hasText: 'List price' }).locator('input').first().fill('15')
   // the description is on the first tab (14 Dec)
   await dr.getByTestId('item-desc').fill('Neutral cure weatherproof silicone, 300ml cartridge, white')
   await dr.getByTestId('item-form-tab-more').click()
@@ -1410,7 +1410,7 @@ test('item master on the server: part number and description; batch tracking swi
   await d2.locator('.field', { hasText: 'Item name' }).locator('input').fill('Contact glue 50ml')
   // round 3: a new item starts with no stock category chosen
   await d2.getByTestId('item-cat').selectOption({ label: 'Lighting › Indoor Lighting' }); await d2.getByTestId('item-brand').selectOption({ label: 'E2E Brand' })
-  await d2.locator('.field', { hasText: 'Standard cost' }).locator('input').fill('3')
+  await d2.locator('.field', { hasText: 'Standard cost' }).locator('input').first().fill('3')
   await d2.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.locator('.toast').last()).toContainText('Item GLUE-50 created.')
   await closeAll(page)
@@ -1645,8 +1645,8 @@ test('masters on the server: stock categories and groups, your own list on items
   await dr.getByTestId('item-form-tab-more').click()
   await dr.getByTestId('item-f-u_warranty').selectOption('2 years')
   await dr.getByTestId('item-form-tab-basic').click()
-  await dr.locator('.field', { hasText: 'Standard cost' }).locator('input').fill('420')
-  await dr.locator('.field', { hasText: 'List price' }).locator('input').fill('590')
+  await dr.locator('.field', { hasText: 'Standard cost' }).locator('input').first().fill('420')
+  await dr.locator('.field', { hasText: 'List price' }).locator('input').first().fill('590')
   await shot(page, 'srv-77-item-from-lists')
   await dr.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.locator('.toast').last()).toContainText('Item SOL-550 created.')

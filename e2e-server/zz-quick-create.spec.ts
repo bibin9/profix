@@ -101,7 +101,7 @@ test('purchase order: new supplier and new item open the whole form as a popup s
   await popup(page).getByTestId('item-cat').selectOption({ label: 'Accessories' }); await popup(page).getByTestId('item-brand').selectOption({ label: 'E2E Brand' })
   await expect(page.locator('[data-under] .drawer h2').first()).toHaveText('New purchase order')
   await expect(popup(page).getByPlaceholder('e.g. LED-24')).toHaveValue(`QP-${n}`)
-  await popup(page).locator('.field', { hasText: 'Standard cost' }).locator('input').fill('12.5')
+  await popup(page).locator('.field', { hasText: 'Standard cost' }).locator('input').first().fill('12.5')
   await popup(page).getByTestId('item-barcode').fill(`77${n}`)
   await shot(page, 'qc-05-po-item-more-details-popup')
   // Required fields only still gives the short popup, and More details brings the whole form back, nothing lost

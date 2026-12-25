@@ -3,6 +3,7 @@
  * cost, stock count, expense claim or leave request keeps it here; nothing moves in stock or the ledger. This panel opens in place of the form, with the next step:
  * Submit (posts it once, through all the document's checks), Edit (the maker or the Owner, back in the same form) and
  * Delete (the maker or the Owner). The lists show the drafts under a Draft tab, and Home lists the user's own drafts. */
+import { ItemFacts } from '../components/ItemFacts'
 import { useOnRefresh } from '../lib/useOnRefresh'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Send, Pencil, Trash2, FileClock, Check } from 'lucide-react'
@@ -135,7 +136,7 @@ function CountLines({ payload, system }: { payload: Record<string, unknown>; sys
   return <>
     {moved.length > 0 && <div className="callout warn" data-testid="pdraft-count-moved">{tf('Stock of {skus} has moved since this count was saved. Count them again and edit the draft before you submit it, or the movement is undone by the count.', { skus: moved.join(', ') })}</div>}
     <Section title={tx('Lines')} className="doc-lines"><table className="dt line-cards" data-testid="pdraft-lines"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('System')}</th><th className="num">{tx('Counted')}</th><th className="num">{tx('Difference')}</th></tr></thead>
-      <tbody>{rows.map(r => <tr key={r.sku} className={r.diff ? 'row-warn' : undefined}><td>{r.sku} · {idx.items.get(r.sku)?.name ?? ''}</td><td className="num">{fmtQty(r.sys)}</td><td className="num">{fmtQty(r.counted)}</td><td className="num">{r.diff > 0 ? '+' : ''}{fmtQty(r.diff)}</td></tr>)}</tbody></table></Section>
+      <tbody>{rows.map(r => <tr key={r.sku} className={r.diff ? 'row-warn' : undefined}><td>{r.sku} · {idx.items.get(r.sku)?.name ?? ''}<ItemFacts sku={r.sku} /></td><td className="num">{fmtQty(r.sys)}</td><td className="num">{fmtQty(r.counted)}</td><td className="num">{r.diff > 0 ? '+' : ''}{fmtQty(r.diff)}</td></tr>)}</tbody></table></Section>
   </>
 }
 
@@ -206,7 +207,7 @@ function DraftLines({ payload, path = '', shown }: { payload: Record<string, unk
     return <Section title={tx('Lines')} className="doc-lines"><table className="dt line-cards" data-testid="pdraft-lines"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Quantity')}</th><th className="num">{tx('Price')}</th></tr></thead>
       <tbody>{lines.map((l, i) => { const src = l.sku ? null : sourceOf(l); const sku = String(l.sku ?? src?.line?.sku ?? ''); const it = sku ? idx.items.get(sku) : undefined
         const no = l.poLineNo ?? l.lineNo, account = l.account ? idx.data.accounts.find(a => a.code === l.account)?.name : undefined
-        return <tr key={i}><td>{sku ? <>{`${sku} · ${it?.name ?? ''}`}{src && <span className="muted small"> {src.no}</span>}</> : l.account ? `${String(l.account)} · ${account ?? ''}` : no != null ? tf('Line {n} of the order', { n: String(no) }) : String(l.description ?? '')}</td><td className="num">{fmtQty(n(l.qty))}{it?.uom ? ` ${it.uom}` : ''}</td><td className="num">{price(l) != null ? fmtAED(n(price(l))) : ''}</td></tr> })}</tbody></table></Section>
+        return <tr key={i}><td>{sku ? <>{`${sku} · ${it?.name ?? ''}`}{src && <span className="muted small"> {src.no}</span>}<ItemFacts sku={sku} desc={String(l.description ?? '') || (src?.line as { desc?: string } | undefined)?.desc} /></> : l.account ? `${String(l.account)} · ${account ?? ''}` : no != null ? tf('Line {n} of the order', { n: String(no) }) : String(l.description ?? '')}</td><td className="num">{fmtQty(n(l.qty))}{it?.uom ? ` ${it.uom}` : ''}</td><td className="num">{price(l) != null ? fmtAED(n(price(l))) : ''}</td></tr> })}</tbody></table></Section>
   }
   return <Section title={tx('Against')} className="doc-lines"><table className="dt line-cards" data-testid="pdraft-lines"><thead><tr><th>{tx('Document')}</th><th className="num">{tx('Amount')}</th></tr></thead>
     <tbody>{allocs.map((a, i) => { const id = String(a.invoiceId ?? a.billId ?? ''); const no = idx.data.invoices.find(x => x.id === id)?.no ?? idx.data.bills.find(x => x.id === id)?.no ?? id

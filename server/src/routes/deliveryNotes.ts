@@ -72,7 +72,7 @@ export async function deliveryNoteRoutes(app: FastifyInstance) {
       // each line against what it was for: the order line (ordered, delivered on every note so far, left to deliver)
       // or, for a note made from an invoice, the invoice line (invoiced, delivered, left after credit notes)
       const lines = (await tx.query(
-        `SELECT l.sku, i.name, l.qty, so.doc_no AS "soNo", so.id AS "soId", l.so_line_no AS "soLineNo",
+        `SELECT l.sku, i.name, l.description, l.qty, so.doc_no AS "soNo", so.id AS "soId", l.so_line_no AS "soLineNo",
                 CASE WHEN d.invoice_id IS NOT NULL OR l.so_line_no IS NULL THEN 0 ELSE l.qty - COALESCE((SELECT sum(di.qty) FROM delivery_invoice di
                   WHERE di.company_id=l.company_id AND di.delivery_id=l.delivery_id AND di.so_line_no=l.so_line_no AND di.so_id IS NOT DISTINCT FROM l.so_id), 0) END AS "toInvoice",
                 coalesce(sl.qty, il.qty) AS ordered,

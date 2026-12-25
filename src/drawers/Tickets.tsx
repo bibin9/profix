@@ -1,4 +1,5 @@
 /* CRM stage 3c: one complaint with its next step, and the form for a new one. */
+import { ItemFacts } from '../components/ItemFacts'
 import { useEffect, useState } from 'react'
 import { Ban, Hourglass, MessageSquare, Pencil, Play, RotateCcw, Star, Wrench } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -66,7 +67,7 @@ export function TicketView({ id }: { id: string }) {
       {has('cancel') && <Btn variant="ghost" icon={<Ban size={15} />} disabled={busy} onClick={() => setPop('cancel')} data-testid="tk-cancel">Cancel complaint</Btn>}</Actions> : undefined}>
     {isOpenTicket(t) && <p className={cx('banner small', late ? 'warn' : 'info')} data-testid="tk-time">{t.status === 'Waiting' ? tf('Waiting for the customer since {when}. The time does not run.', { when: companyWhen(t.waitingSince!) }) : <><b>{timeLeft(t, now)}</b> · {tf('resolve by {when}', { when: companyWhen(t.dueAt) })}</>}{t.escalatedAt && <> · {tr('The manager was told')}</>}</p>}
     <KV items={[['Category', tr(categoryName(d, t.category))], ['Handled by', t.owner ? `${t.owner}${t.team ? ` · ${t.team}` : ''}` : t.team ?? tr('Nobody yet')], ['Opened', `${companyWhen(t.openedAt)}${t.reopened ? ` · ${tCount(t.reopened, 'time opened again', 'times opened again')}` : ''}`],
-      ...(t.contact ? [['Contact', t.contact] as [string, string]] : []), ...(t.sku ? [['Item', `${t.sku} · ${idx.items.get(t.sku)?.name ?? ''}`] as [string, string]] : []),
+      ...(t.contact ? [['Contact', t.contact] as [string, string]] : []), ...(t.sku ? [['Item', <>{t.sku} · {idx.items.get(t.sku)?.name ?? ''}<ItemFacts sku={t.sku} /></>] as [string, React.ReactNode]] : []),
       ...(t.serial ? [['Serial number', `${t.serial} · ${t.warrantyNote}`] as [string, string]] : [])]} />
     {(t.invoiceId || t.orderId || t.serviceCallId) && <p className="small" data-testid="tk-links">{tr('About')}: {[t.invoiceId && <span key="i">{tr('Invoice')} {opens('invoice', t.invoiceId, t.invoiceNo, can('sales', 'view') || can('finance', 'view'))}</span>, t.orderId && <span key="o">{tr('Sales order')} {opens('so', t.orderId, t.orderNo, can('sales', 'view'))}</span>,
       t.serviceCallId && <span key="s">{tr('Service call')} {opens('service', t.serviceCallId, t.serviceCallNo, can('projects', 'view'))}</span>].filter(Boolean).flatMap((x, i) => (i ? [' · ', x] : [x]))}</p>}

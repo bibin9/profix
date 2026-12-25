@@ -32,7 +32,7 @@ const AR: Record<string, string> = {
 }
 export interface PrintSpec {
   kind: DocKind; no: string; date: string; customerId: string
-  meta: [string, string][]; lines: { sku: string; qty: number; price?: number; uom?: string; mix?: boolean; /** the line's own net and VAT, where the document keeps them (each at its tax code) */ lineNet?: number; lineVat?: number }[]; note?: string
+  meta: [string, string][]; lines: { sku: string; qty: number; price?: number; uom?: string; mix?: boolean; /** the line's own item description */ desc?: string; /** the line's own net and VAT, where the document keeps them (each at its tax code) */ lineNet?: number; lineVat?: number }[]; note?: string
   /** VAT rate on the document: 0 for a zero-rated export. Defaults to the standard 5%. */
   rate?: number
   /** Billed in a foreign currency: the total is also shown in that currency at the document's rate (VAT stays in AED). */
@@ -86,7 +86,7 @@ function qtyPrint(it: Item | undefined, l: { qty: number; uom?: string; mix?: bo
 }
 /** Client list 23 Dec (CR-07): brand, part number and description under the item name. */
 export function factsPrint(it: Item | undefined, description?: string) {
-  const f = itemFactsOf(it), d = description ?? f.description
+  const f = itemFactsOf(it, description), d = f.description
   const top = [f.brand && `Brand: ${esc(f.brand)}`, f.part && `Part no.: ${esc(f.part)}`].filter(Boolean).join(' · ')
   return `${top ? `<br><span class="m" data-print="facts">${top}</span>` : ''}${d ? `<br><span class="m">${esc(d)}</span>` : ''}`
 }
@@ -107,8 +107,9 @@ export function paperParty(p: Party | undefined, label: string): PaperParty {
 }
 const fact = (label: string, value: string) => ({ label, ar: AR[label], value })
 const ITEM_DETAILS = [{ key: 'code', label: 'Item code' }, { key: 'facts', label: 'Brand and part number' }, { key: 'description', label: 'Item description' }, { key: 'origin', label: 'HS code and origin' }]
-function itemNotes(it: Item | undefined, sku: string): PaperRow['notes'] {
-  const f = itemFactsOf(it)
+/** `desc` is the line's own description; without one the item master's is used. */
+function itemNotes(it: Item | undefined, sku: string, desc?: string): PaperRow['notes'] {
+  const f = itemFactsOf(it, desc)
   return [{ key: 'code', text: it ? sku : '' }, { key: 'facts', text: [f.brand && `Brand: ${f.brand}`, f.part && `Part no.: ${f.part}`].filter(Boolean).join(' · ') }, { key: 'description', text: f.description ?? '' },
     { key: 'origin', text: [it?.hsCode && `HS ${it.hsCode}`, it?.origin && `Origin ${it.origin}`].filter(Boolean).join(' · ') }]
 }
@@ -137,7 +138,7 @@ export function docPaper(d: Data, p: PrintSpec): Paper {
     details: ITEM_DETAILS,
     rows: p.lines.map((l, i) => {
       const it = d.items.find(x => x.sku === l.sku) ?? d.inactiveItems?.find(x => x.sku === l.sku); const ln = l.lineNet ?? l.qty * (l.price ?? 0); const lv = l.lineVat ?? ln * rate, r = l.lineVat != null && ln ? Math.round(lv / ln * 200) / 200 : rate
-      return { line: l.sku, cells: { no: String(i + 1), item: it?.name ?? l.sku, qty: qtyPrint(it, l), price: aed(l.price ?? 0), net: aed(ln), rate: r ? `${Math.round(r * 1000) / 10}%` : '0%', vat: aed(lv), total: aed(ln + lv) }, notes: itemNotes(it, l.sku) }
+      return { line: l.sku, cells: { no: String(i + 1), item: it?.name ?? l.sku, qty: qtyPrint(it, l), price: aed(l.price ?? 0), net: aed(ln), rate: r ? `${Math.round(r * 1000) / 10}%` : '0%', vat: aed(lv), total: aed(ln + lv) }, notes: itemNotes(it, l.sku, l.desc) }
     }),
     empty: 'No lines on this document.',
     totals: priced ? [{ ...fact('Total excluding VAT', `${sign}${cur} ${aed(net)}`) }, { label: `VAT${oneRate ? ` ${rate ? Math.round(rate * 100) : 0}%` : ''}`, ar: AR.VAT, value: `${sign}${cur} ${aed(vat)}` },
@@ -272,6 +273,6 @@ export const packageSlipView = (pk: SlipPackage): PaperView => ({ customerId: pk
   facts: [fact('Date', dmy(pk.date)), fact('Sales order', d.salesOrders.find(x => x.id === pk.soId)?.no ?? ''), fact('Boxes', `${pk.boxes} box${pk.boxes > 1 ? 'es' : ''}`), fact('Weight', `${pk.weightKg} kg`), fact('Size', pk.dims),
     ...(pk.shipment ? [fact('Carrier', `${pk.shipment.carrier} ${pk.shipment.tracking || pk.shipment.driver || ''}`.trim()), fact('Expected', dmy(pk.shipment.expected))] : [])],
   cols: [{ key: 'no', label: '#', optional: true }, { key: 'item', label: 'Item', ar: AR.Item }, { key: 'qty', label: 'Qty', ar: AR.Qty, num: true }], details: ITEM_DETAILS,
-  rows: pk.lines.map((l, i) => { const it = d.items.find(x => x.sku === l.sku); return { line: l.sku, cells: { no: String(i + 1), item: it?.name ?? l.sku, qty: `${l.qty} ${it?.uom ?? ''}` }, notes: itemNotes(it, l.sku) } }),
+  rows: pk.lines.map((l, i) => { const it = d.items.find(x => x.sku === l.sku); return { line: l.sku, cells: { no: String(i + 1), item: it?.name ?? l.sku, qty: `${l.qty} ${it?.uom ?? ''}` }, notes: itemNotes(it, l.sku, d.salesOrders.find(x => x.id === pk.soId)?.lines.find(x => x.sku === l.sku)?.desc) } }),
   totals: [], message: pk.notes, signatures: [fact('Prepared by', ''), fact('Received by (name, signature, date)', '')] }) })
 export const packageSlipHtml = (d: Data, pk: SlipPackage) => viewHtml(d, packageSlipView(pk))

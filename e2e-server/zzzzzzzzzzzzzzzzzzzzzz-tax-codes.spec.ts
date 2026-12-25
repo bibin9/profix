@@ -39,8 +39,9 @@ test('sales: a new sales order shows a Tax code column; a line changed to ZR dro
   await page.getByTestId('qty-LED-12').fill('10'); await page.getByTestId('amt-LED-12').fill('40')
   await page.getByTestId('qty-MCB-32').fill('2'); await page.getByTestId('amt-MCB-32').fill('30')
   await expect(page.getByTestId('line-tax-head')).toBeVisible()
-  // the tax code keeps each line one row high, like every other document line (BR-49)
-  expect((await page.locator('table.line-table tbody tr').first().boundingBox())!.height).toBeLessThanOrEqual(38)
+  // the tax code adds no height of its own (BR-49); since 25 Dec a line also holds the item's description box and the
+  // price with tax under the one without, which is what sets its height now
+  expect((await page.locator('table.line-table tbody tr').first().boundingBox())!.height).toBeLessThanOrEqual(106)
   // each line starts as the item's code, standard rated, as the server would give it
   await expect(page.getByTestId('tax-LED-12')).toHaveValue('SR')
   await expect(page.getByTestId('tax-LED-12').locator('option:checked')).toContainText('VAT 5%')

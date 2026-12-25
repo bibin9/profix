@@ -78,8 +78,8 @@ export function reservedQty(d: Data, sku: string, wh: string, excludeSo?: string
 }
 const item = (d: Data, sku: string): Item => d.items.find(i => i.sku === sku) ?? fail(`Unknown SKU ${sku}`)
 const whName = (d: Data, id: string) => d.warehouses.find(w => w.id === id)?.name ?? fail(`Unknown warehouse`)
-/** Keep the unit a line was entered in (only when it is a pack or mixed units). */
-const unitOf = (l: LineUnit) => (l.mix ? { mix: true } : l.uom ? { uom: l.uom } : {})
+/** Keep the unit a line was entered in (only when it is a pack or mixed units), and the description typed on it. */
+const unitOf = (l: LineUnit) => ({ ...(l.mix ? { mix: true } : l.uom ? { uom: l.uom } : {}), ...(l.desc ? { desc: l.desc } : {}) })
 function cleanLines<T extends DocLine>(lines: T[]): T[] {
   const out = lines.filter(l => l.sku && l.qty > 0)
   if (!out.length) fail('Add at least one line with a quantity above zero.')
@@ -115,7 +115,7 @@ export function updateTransferDraft(d: Data, id: string, p: { fromWh: string; to
   if (p.fromWh === p.toWh) fail('Source and destination must be different warehouses.')
   const lines = cleanLines(p.lines)
   t.fromWh = p.fromWh; t.toWh = p.toWh; t.note = p.note ?? t.note
-  t.lines = lines.map(l => ({ sku: l.sku, qty: l.qty, received: 0 }))
+  t.lines = (lines as (DocLine & LineUnit)[]).map(l => ({ sku: l.sku, qty: l.qty, received: 0, ...(l.desc ? { desc: l.desc } : {}) }))
 }
 export function dispatchTransfer(d: Data, id: string, date = today()) {
   dRef = d
@@ -232,13 +232,13 @@ export function soShippedShare(so: SalesOrder): number | null {
   if (got === 0 && so.status === 'Delivered') return 1
   return Math.max(0, Math.min(1, got / want))
 }
-export const soOutstanding = (so: SalesOrder) => so.lines.map(l => ({ sku: l.sku, qty: l.qty - deliveredQty(so, l.sku), price: l.price })).filter(l => l.qty > 0)
+export const soOutstanding = (so: SalesOrder) => so.lines.map(l => ({ sku: l.sku, qty: l.qty - deliveredQty(so, l.sku), price: l.price, ...(l.desc ? { desc: l.desc } : {}) })).filter(l => l.qty > 0)
 /** Quantity of an order line already on a tax invoice, whether the goods have gone out yet or not. */
 export const invoicedQty = (d: Data, so: SalesOrder, sku: string) => d.invoices.filter(i => billsOrder(i, so.id)).reduce((s, i) => s + invoiceLines(d, i).filter(l => l.sku === sku && (!('soId' in l) || !l.soId || l.soId === so.id)).reduce((a, l) => a + l.qty, 0), 0)
 /** D14: the invoice bills this order: its own, or one of several orders of the customer on it. */
 export const billsOrder = (i: Invoice, soId: string) => i.soId === soId || !!i.soIds?.includes(soId)
 /** What is left on an order to put on an invoice. */
-export const soToInvoice = (d: Data, so: SalesOrder) => so.lines.map(l => ({ sku: l.sku, qty: l.qty - invoicedQty(d, so, l.sku), price: l.price })).filter(l => l.qty > 0)
+export const soToInvoice = (d: Data, so: SalesOrder) => so.lines.map(l => ({ sku: l.sku, qty: l.qty - invoicedQty(d, so, l.sku), price: l.price, ...(l.desc ? { desc: l.desc } : {}) })).filter(l => l.qty > 0)
 /** Invoiced first, goods not gone out yet: the delivery note is still to come. */
 export const awaitingDelivery = (inv: Invoice) => !!inv.deliverLater && !inv.deliveryNo
 /** Workflow Studio 2A: its goods wait for the payment (the company is paid before it delivers). */
