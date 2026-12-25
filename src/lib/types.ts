@@ -100,6 +100,8 @@ export interface Party {
   internal?: string
   /** Billing currency for this party (blank = AED). */
   currency?: string
+  /** Customers only: the currencies they may be sold in, the billing currency among them; blank = any. */
+  allowedCurrencies?: string[]
   /** Customers only: put on stop by a final payment reminder; new orders wait for Finance until it is lifted. */
   onStop?: boolean
   /** The same company on the other side: a customer's supplier record, or a supplier's customer record (Tally keeps two ledgers; linked here for one balance and set-off). */
@@ -175,7 +177,7 @@ export interface Transfer {
   /** Server mode: the next steps this user may take (from the server, which knows the branch rules). */
   actions?: string[]
   /** Server mode: warehouse names, for a branch this user does not have. */
-  fromName?: string; toName?: string
+  fromName?: string; toName?: string; /** and their branches' names, for a user who works in one of the two only */ fromBranchName?: string; toBranchName?: string
   /** Server mode: the value its dispatch posted (sent) and its receipts posted so far (received), to the fils. */
   value?: { sent: number; received: number }
 }
@@ -381,7 +383,7 @@ export interface OpeningDoc { id: string; no: string; date: string }
 /** Stock entry: goods taken out for use (material issue), brought in without a purchase (material receipt), or a physical count. */
 export type StockPurpose = 'Material Issue' | 'Material Receipt' | 'Stock Count' | 'Damage'
 export interface StockEntry {
-  id: string; no: string; date: string; purpose: StockPurpose; wh: string; account: string; reason: string; by: string; projectId?: string
+  id: string; no: string; date: string; purpose: StockPurpose; wh: string; account: string; reason: string; by: string; projectId?: string; projectName?: string
   lines: { sku: string; qty: number; cost?: number; book?: number; counted?: number }[]
   /** Damage entries: what happened (breakage, expiry, water, theft …). */
   damageType?: string

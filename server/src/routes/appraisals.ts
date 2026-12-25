@@ -20,14 +20,14 @@ const weighted = (goals: Goal[], k: 'self' | 'manager') => Math.round(goals.redu
 const dateRe = /^\d{4}-\d{2}-\d{2}$/
 
 interface Cycle { id: string; no: string; name: string; from: string; to: string; status: 'Open' | 'Closed' }
-interface Appr { id: string; cycleId: string; empId: string; empName: string; designation: string; branchId: string; userId: string | null; reviewer: string; goals: Goal[]; status: string
+interface Appr { id: string; cycleId: string; empId: string; empName: string; designation: string; branchId: string; userId: string | null; hasLogin: boolean; reviewer: string; goals: Goal[]; status: string
   selfNote: string | null; managerNote: string | null; score: string | null; rating: string | null; increment: string | null; appliedOn: string | null; basic: string }
 
 const cyclesOf = async (tx: Tx, companyId: string) => (await tx.query<Cycle>(
   `SELECT id, doc_no AS no, name, to_char(from_date,'YYYY-MM-DD') AS "from", to_char(to_date,'YYYY-MM-DD') AS "to", status FROM appraisal_cycle WHERE company_id=$1 ORDER BY from_date DESC`, [companyId])).rows
 const apprsOf = async (tx: Tx, companyId: string, id?: string) => (await tx.query<Appr>(
   `SELECT a.id, a.cycle_id AS "cycleId", a.emp_id AS "empId", e.name AS "empName", e.designation, e.branch_id AS "branchId", e.user_id AS "userId", a.reviewer, a.goals, a.status,
-          a.self_note AS "selfNote", a.manager_note AS "managerNote", a.score, a.rating, a.increment, to_char(a.applied_on,'YYYY-MM-DD') AS "appliedOn", e.basic
+          a.self_note AS "selfNote", a.manager_note AS "managerNote", a.score, a.rating, a.increment, (e.user_id IS NOT NULL) AS "hasLogin", to_char(a.applied_on,'YYYY-MM-DD') AS "appliedOn", e.basic
      FROM appraisal a JOIN employee e ON e.company_id=a.company_id AND e.id=a.emp_id WHERE a.company_id=$1 AND ($2::text IS NULL OR a.id=$2) ORDER BY e.emp_no`, [companyId, id ?? null])).rows
 
 const Scores = z.object({ scores: z.array(z.number().int()).min(1), note: z.string().trim().max(1000).default('') })
@@ -43,10 +43,45 @@ export async function appraisalRoutes(app: FastifyInstance) {
     return a
   }
 
+  /** The self scores, from the person (My Tasks) or entered for them by HR. */
+  const saveSelf = async (tx: Tx, p: Principal, a: Appr, b: z.infer<typeof Scores>, ip: string) => {
+    if (a.status !== 'Goals set') throw conflict('The self review is already done.')
+    scoresOk(b.scores, a.goals.length)
+    const goals = a.goals.map((g, i) => ({ ...g, self: b.scores[i] }))
+    await tx.query(`UPDATE appraisal SET goals=$3, self_note=$4, status='Manager review' WHERE company_id=$1 AND id=$2`, [p.companyId, a.id, JSON.stringify(goals), b.note || null])
+    await audit(tx, p, 'self_review', 'appraisal', a.id, null, { score: weighted(goals, 'self'), by: a.userId === p.userId ? 'employee' : 'HR' }, ip)
+  }
+  /** The bell of the person reviewed, when they sign in to PROfix (not for what they did themselves). */
+  const tell = (tx: Tx, p: Principal, userId: string | null, id: string, title: string, body: string) => userId && userId !== p.userId
+    ? tx.query(`INSERT INTO notification (company_id, user_id, event, doc_type, doc_id, title, body) SELECT $1,u.id,'hr.appraisal','appraisal',$3,$4,$5 FROM app_user u WHERE u.company_id=$1 AND u.id=$2 AND u.active`, [p.companyId, userId, id, title, body]) : null
+
   app.get('/appraisals', async req => {
     const p = me(req)
     requirePerm(p, 'hr', 'view')
     return withCompany(db, p.companyId, async tx => ({ cycles: await cyclesOf(tx, p.companyId), appraisals: (await apprsOf(tx, p.companyId)).filter(a => visible(p, a)), canEdit: can(p, 'hr', 'create') }))
+  })
+
+  /* The person's own reviews, whatever their role: they need only the sign-in that HR linked to their employee record. */
+  const mineOf = async (tx: Tx, p: Principal, id?: string) => {
+    const cycles = new Map((await cyclesOf(tx, p.companyId)).map(c => [c.id, c]))
+    return (await apprsOf(tx, p.companyId, id)).filter(a => a.userId === p.userId).map(a => ({ id: a.id, cycle: cycles.get(a.cycleId)?.name ?? '', to: cycles.get(a.cycleId)?.to ?? null, open: cycles.get(a.cycleId)?.status === 'Open',
+      reviewer: a.reviewer, goals: a.status === 'Completed' ? a.goals : a.goals.map(({ manager: _, ...g }) => g), status: a.status, selfNote: a.selfNote, ...(a.status === 'Completed' ? { managerNote: a.managerNote, score: a.score, rating: a.rating } : {}) }))
+  }
+  app.get('/my-appraisals', async req => {
+    const p = me(req)
+    return withCompany(db, p.companyId, tx => mineOf(tx, p))
+  })
+
+  app.post('/my-appraisals/:id/self', async req => {
+    const p = me(req), { id } = req.params as { id: string }
+    const b = Scores.parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      await tx.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`apr:${p.companyId}:${id}`])
+      const a = (await apprsOf(tx, p.companyId, id)).find(x => x.userId === p.userId)
+      if (!a) throw notFound('Appraisal')
+      await saveSelf(tx, p, a, b, req.ip)
+      return (await mineOf(tx, p, id))[0]
+    })
   })
 
   app.post('/appraisal-cycles', async req => {
@@ -105,7 +140,9 @@ export async function appraisalRoutes(app: FastifyInstance) {
       if (ex) await tx.query('UPDATE appraisal SET goals=$3, reviewer=$4 WHERE company_id=$1 AND id=$2', [p.companyId, id, JSON.stringify(clean), b.reviewer])
       else await tx.query(`INSERT INTO appraisal (company_id, id, cycle_id, emp_id, reviewer, goals, status, created_by) VALUES ($1,$2,$3,$4,$5,$6,'Goals set',$7)`, [p.companyId, id, c.id, e.id, b.reviewer, JSON.stringify(clean), p.userId])
       await audit(tx, p, 'goals', 'appraisal', id, null, { employee: e.name, cycle: c.name, goals: clean.length }, req.ip)
-      return (await apprsOf(tx, p.companyId, id))[0]
+      const now = (await apprsOf(tx, p.companyId, id))[0]!
+      if (!ex) await tell(tx, p, now.userId, id, 'Your self review is waiting', `${c.name}: score your goals in My Tasks. ${b.reviewer} reviews them after you.`)
+      return now
     })
   })
 
@@ -115,11 +152,7 @@ export async function appraisalRoutes(app: FastifyInstance) {
     const b = Scores.parse(req.body)
     return withCompany(db, p.companyId, async tx => {
       const a = await one(tx, p, (req.params as { id: string }).id)
-      if (a.status !== 'Goals set') throw conflict('The self review is already done.')
-      scoresOk(b.scores, a.goals.length)
-      const goals = a.goals.map((g, i) => ({ ...g, self: b.scores[i] }))
-      await tx.query(`UPDATE appraisal SET goals=$3, self_note=$4, status='Manager review' WHERE company_id=$1 AND id=$2`, [p.companyId, a.id, JSON.stringify(goals), b.note || null])
-      await audit(tx, p, 'self_review', 'appraisal', a.id, null, { score: weighted(goals, 'self') }, req.ip)
+      await saveSelf(tx, p, a, b, req.ip)
       return (await apprsOf(tx, p.companyId, a.id))[0]
     })
   })
@@ -138,6 +171,7 @@ export async function appraisalRoutes(app: FastifyInstance) {
       const score = weighted(goals, 'manager'), r = ratingFor(score)
       await tx.query(`UPDATE appraisal SET goals=$3, manager_note=$4, score=$5, rating=$6, increment=$7, status='Completed' WHERE company_id=$1 AND id=$2`, [p.companyId, a.id, JSON.stringify(goals), b.note, score, r.rating, r.rise])
       await audit(tx, p, 'complete', 'appraisal', a.id, null, { score, rating: r.rating }, req.ip)
+      await tell(tx, p, a.userId, a.id, 'Your review is complete', `${a.reviewer} completed your review. Read it in My Tasks.`)
       return (await apprsOf(tx, p.companyId, a.id))[0]
     })
   })

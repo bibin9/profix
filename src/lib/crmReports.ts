@@ -253,7 +253,7 @@ export function campaignTrace(d: Data, c: Campaign) {
   const enq = d.enquiries.filter(e => e.campaignId === c.id), ids = new Set(enq.map(e => e.id)), ls = leads(d).filter(l => l.campaignId === c.id)
   const dealIds = new Set(ls.map(l => l.dealId).filter(Boolean)), deals = d.deals.filter(x => dealIds.has(x.id))
   const quotes = new Set([...d.quotations.filter(q => q.enquiryId && ids.has(q.enquiryId) && q.status !== 'Revised').map(q => q.id), ...deals.map(x => x.quoteId).filter((x): x is string => !!x)])
-  const soIds = new Set(deals.map(x => x.soId).filter(Boolean))
+  const soIds = new Set([...deals.map(x => x.soId), ...d.quotations.filter(q => quotes.has(q.id)).map(q => q.soId)].filter(Boolean))
   const orders = d.salesOrders.filter(s => s.status !== 'Cancelled' && ((s.quoteId && quotes.has(s.quoteId)) || soIds.has(s.id)))
   return { leads: ls.length, enquiries: enq.length, converted: ls.filter(l => l.status === 'Converted').length, quotes: quotes.size, orders: orders.length, won: sum(orders, o => sum(o.lines, l => l.qty * l.price)) }
 }

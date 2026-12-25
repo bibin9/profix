@@ -67,7 +67,7 @@ async function readTemplate(tx: Tx, p: Principal, sku: string, wh?: string) {
   const branches = p.branches === 'all' ? null : p.branches
   const vs = (await tx.query<{ sku: string; name: string; barcode: string | null; cost: string; price: string; values: Record<string, string>; active: boolean; stock: string }>(
     `SELECT i.sku, i.name, i.barcode, i.std_cost AS cost, i.sale_price AS price, i.variant_values AS values, i.active,
-            coalesce((SELECT sum(b.on_hand) FROM stock_balance b JOIN warehouse w ON w.company_id=b.company_id AND w.id=b.wh
+            coalesce((SELECT sum(greatest(b.on_hand,0)) FROM stock_balance b JOIN warehouse w ON w.company_id=b.company_id AND w.id=b.wh
                        WHERE b.company_id=i.company_id AND b.sku=i.sku AND ($3::text IS NULL OR b.wh=$3) AND ($4::text[] IS NULL OR w.branch_id = ANY($4))),0) AS stock
        FROM item i WHERE i.company_id=$1 AND i.variant_of=$2 ORDER BY i.sku`, [p.companyId, sku, wh ?? null, branches])).rows
   const [rowA, colA] = t.attrs

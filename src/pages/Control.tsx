@@ -165,6 +165,9 @@ export function AssetsPage() {
   const [show, setShow] = useStartTab<'Active' | 'Disposed' | 'All'>('Active', ASSET_TABS, tb => assets.filter(a => tb === 'All' || (tb === 'Active' ? !a.disposed : a.disposed)).length)
   const live = assets.filter(a => !a.disposed)
   const due = live.filter(a => a.purchaseDate.slice(0, 7) < month && !a.depreciated.some(x => x.month === month) && depreciationLeft(a) > 0)
+  const posted = live.some(a => a.depreciated.some(x => x.month === month))
+  // an asset is charged from the month after it is bought: say so when that is why the month has nothing to post
+  const tooNew = !posted && !due.length && live.some(a => a.purchaseDate.slice(0, 7) >= month)
   const rows: Row[] = assets.filter(a => show === 'All' || (show === 'Active' ? !a.disposed : a.disposed)).map(a => ({ _id: a.id, no: a.no, name: a.name, category: a.category, branch: idx.data.branches.find(b => b.id === a.branchId)?.name ?? a.branchId,
     bought: a.purchaseDate, cost: a.cost, monthly: monthlyDep(a), acc: accumulated(a), nbv: a.disposed ? 0 : bookValue(a), status: a.disposed ? 'Disposed' : depreciationLeft(a) <= 0 ? 'Fully depreciated' : 'Active' }))
   return (
@@ -175,7 +178,7 @@ export function AssetsPage() {
         <Kpi testid="asset-cost" label="Cost" value={fmtAEDShort(live.reduce((s, a) => s + a.cost, 0))} sub={`${live.length} assets in use`} icon={<Building2 size={18} />} />
         <Kpi testid="asset-nbv" label="Book value" value={fmtAEDShort(live.reduce((s, a) => s + bookValue(a), 0))} sub={`${fmtAEDShort(live.reduce((s, a) => s + accumulated(a), 0))} depreciated so far`} tone="blue" icon={<TrendingDown size={18} />} />
         <Kpi label="Monthly depreciation" value={fmtAEDShort(live.filter(a => depreciationLeft(a) > 0).reduce((s, a) => s + monthlyDep(a), 0))} sub="Charged to 6950" tone="navy" icon={<CalendarCheck size={18} />} />
-        <Kpi testid="asset-due" label={`Due for ${month}`} value={String(due.length)} sub={due.length ? fmtAEDShort(due.reduce((s, a) => s + Math.min(monthlyDep(a), depreciationLeft(a)), 0)) : 'Posted'} tone={due.length ? 'amber' : 'green'} icon={<AlertTriangle size={18} />} />
+        <Kpi testid="asset-due" label={`Due for ${month}`} value={String(due.length)} sub={due.length ? fmtAEDShort(due.reduce((s, a) => s + Math.min(monthlyDep(a), depreciationLeft(a)), 0)) : posted ? 'Posted' : 'Nothing due'} tone={due.length ? 'amber' : 'green'} icon={<AlertTriangle size={18} />} />
       </div>
       <div className="toolbar slim">
         <div className="seg" role="tablist">{ASSET_TABS.map(o => <button key={o} role="tab" aria-selected={show === o} className={show === o ? 'on' : ''} onClick={() => setShow(o)}>{tStatus(o)}</button>)}</div>
@@ -184,7 +187,7 @@ export function AssetsPage() {
         {due.length > 0 && !(server && monthEnd(month) > today()) && <Btn perm={['finance', 'post']} disabled={busy} onClick={() => server
           ? void serverAct(() => depreciateOnServer(month), `Depreciation for ${month} posted on ${fmtDate(monthEnd(month))}.`)
           : act(d => postDepreciation(d, month, user.id), `Depreciation for ${month} posted on ${fmtDate(monthEnd(month))}.`)} data-testid="dep-run">Post depreciation for {month}</Btn>}
-        {due.length === 0 && <span className="muted small" data-testid="dep-none">Nothing to depreciate for {month}.</span>}
+        {due.length === 0 && <span className="muted small" data-testid="dep-none">Nothing to depreciate for {month}.{tooNew && <> Depreciation starts the month after an asset is bought.</>}</span>}
         {server && due.length > 0 && monthEnd(month) > today() && <span className="muted small" data-testid="dep-not-ended">{month} can be posted once the month has ended.</span>}
       </div>
       <div className="card table-card"><DataTable tools rows={rows} onRowClick={r => openDrawer({ kind: 'asset', id: String(r._id) })} empty={<EmptyState title="No assets">Add an asset with the button above.</EmptyState>}

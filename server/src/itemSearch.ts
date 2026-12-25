@@ -162,7 +162,7 @@ async function searchOnce(tx: Tx, p: Principal, inp: SearchIn) {
             COALESCE((SELECT json_agg(json_build_object('uom', u.uom, 'factor', u.factor, 'price', u.price) ORDER BY u.factor)
                         FROM item_unit u WHERE u.company_id = i.company_id AND u.sku = i.sku), '[]') AS units,
             CASE WHEN i.kind <> 'stock' THEN NULL ELSE
-              (SELECT COALESCE(sum(b.on_hand - b.reserved), 0) FROM stock_balance b JOIN warehouse x ON x.company_id = b.company_id AND x.id = b.wh
+              (SELECT COALESCE(sum(greatest(b.on_hand - b.reserved, 0)), 0) FROM stock_balance b JOIN warehouse x ON x.company_id = b.company_id AND x.id = b.wh
                 WHERE b.company_id = i.company_id AND b.sku = i.sku AND (${wh}::text IS NULL OR b.wh = ${wh}) AND (${br}::text[] IS NULL OR x.branch_id = ANY(${br})))
             END AS available,
             (SELECT b.uom FROM item_barcode b WHERE b.company_id = i.company_id AND b.sku = i.sku AND lower(b.barcode) = ${q} LIMIT 1) AS "scannedUom",
@@ -175,7 +175,7 @@ async function searchOnce(tx: Tx, p: Principal, inp: SearchIn) {
             CASE WHEN i.kind <> 'stock' THEN NULL ELSE
               (SELECT COALESCE(json_agg(json_build_object('wh', b.wh, 'name', x.name, 'qty', b.on_hand - b.reserved) ORDER BY x.name), '[]')
                  FROM stock_balance b JOIN warehouse x ON x.company_id = b.company_id AND x.id = b.wh
-                WHERE b.company_id = i.company_id AND b.sku = i.sku AND b.on_hand - b.reserved <> 0 AND (${br}::text[] IS NULL OR x.branch_id = ANY(${br})))
+                WHERE b.company_id = i.company_id AND b.sku = i.sku AND b.on_hand - b.reserved > 0 AND (${br}::text[] IS NULL OR x.branch_id = ANY(${br})))
             END AS "byWh",
             COALESCE(u.n, 0) AS used,
             count(*) OVER () AS total

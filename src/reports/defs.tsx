@@ -8,7 +8,8 @@ import { compound } from '../lib/units'
 import type { ReactNode } from 'react'
 import type { Filters, Item } from '../lib/types'
 import { onOrderQty, openPOLines } from '../lib/onorder'
-import { avgCostAsOf, deliveredLines, invoiceBalance, key, lowStock, stockAsOf, suggestQty, transitLines, whInScope, type Index } from '../lib/engine'
+import { AheadNote } from '../components/StockNotes'
+import { avgCostAsOf, deliveredLines, invoiceBalance, key, lowStock, notBelowZero, stockAsOf, suggestQty, transitLines, whInScope, type Index } from '../lib/engine'
 import type { DrawerSpec } from '../lib/store'
 import type { Col, Row } from '../components/DataTable'
 import { addDays, cx, daysBetween, fmtAED, fmtQty, round2 } from '../lib/util'
@@ -80,14 +81,14 @@ const valuation: ReportDef = {
       const qty = st.get(key(it.sku, w.id)) ?? 0
       if (qty === 0) continue
       const avg = avgCostAsOf(idx, it.sku, f.asOf)
-      rows.push({ _id: key(it.sku, w.id), _uom: it.uom, sku: it.sku, name: it.name, category: it.category, brand: brandOf(it), group: it.group, branch: idx.branches.get(w.branchId)?.name, warehouse: w.name, uom: it.uom, qty, packs: it.uoms?.length ? compound(it, qty) : '', avg, value: round2(qty * avg), reorder: it.reorderLevel, barcode: it.barcode })
+      rows.push({ _id: key(it.sku, w.id), _uom: it.uom, sku: it.sku, name: it.name, category: it.category, brand: brandOf(it), group: it.group, branch: idx.branches.get(w.branchId)?.name, warehouse: w.name, uom: it.uom, qty: notBelowZero(qty), _ahead: notBelowZero(-qty), packs: it.uoms?.length && qty > 0 ? compound(it, qty) : '', avg, value: round2(qty * avg), reorder: it.reorderLevel, barcode: it.barcode })
     }
     return {
       rows, groupable: ['branch', 'warehouse', 'category', 'brand', 'group', 'sku'],
       chart: { title: 'Value by category', kind: 'bar', segmentKey: 'category', valueType: 'aed', data: chartFrom(rows, 'category', r => r.value), whole: chartFrom(rows, 'category', r => r.value, 500) },
       cols: [skuCol(open), { key: 'name', label: 'Item' }, { key: 'barcode', label: 'Barcode', defaultHidden: true }, { key: 'category', label: 'Category', render: r => displayCase(r.category as string) }, { key: 'brand', label: 'Brand', render: r => rw(r.brand) }, { key: 'group', label: 'Stock group' },
         { key: 'branch', label: 'Branch' }, { key: 'warehouse', label: 'Warehouse' }, { key: 'uom', label: 'Unit', defaultHidden: true },
-        { key: 'qty', label: 'On hand', type: 'qty', total: true, render: r => isoLtr(`${fmtQty(r.qty)} ${r.uom}`) }, { key: 'packs', label: 'In packs' }, { key: 'reorder', label: 'Reorder level', type: 'num', defaultHidden: true },
+        { key: 'qty', label: 'On hand', type: 'qty', total: true, render: r => <>{isoLtr(`${fmtQty(r.qty)} ${r.uom}`)}<AheadNote qty={r._ahead} testid={`val-ahead-${r.sku}`} /></> }, { key: 'packs', label: 'In packs' }, { key: 'reorder', label: 'Reorder level', type: 'num', defaultHidden: true },
         { key: 'avg', label: 'Avg cost', type: 'rate' }, { key: 'value', label: 'Value', type: 'aed', total: true }],
       empty: 'No stock on hand for this selection on the as-of date.',
       costCols: ['avg', 'value'], costChart: true, costExtra: true,
@@ -231,7 +232,7 @@ const inTransit: ReportDef = {
 const low: ReportDef = {
   id: 'low-stock', title: 'Low Stock', short: 'Low Stock',
   description: 'Locations where available stock is below the reorder level, with stock at other locations to transfer from.',
-  method: 'Available = on hand − reserved for confirmed sales orders. Suggested quantity brings available to 2× reorder level, rounded up to a carton of 10. Current stock (live).',
+  method: 'Available = on hand − reserved for confirmed sales orders, never below 0; what orders need beyond it is shown as back-ordered. Suggested quantity brings available to 2× reorder level, rounded up to a carton of 10. Current stock (live).',
   filters: ['branch', 'warehouse', 'category', 'brand', 'group', 'sku'],
   build: ({ idx, f, open, can, rfq, scoped }) => {
     const whs = new Set(whInScope(idx, f.branch, f.warehouse).map(w => w.id))
@@ -242,14 +243,14 @@ const low: ReportDef = {
     const rows: Row[] = lowStock(idx, whs).filter(r => itemOk(idx.items.get(r.sku), f)).map(r => {
       const it = idx.items.get(r.sku)!; const w = idx.whs.get(r.wh)!
       return { _id: key(r.sku, r.wh), _uom: it.uom, _wh: r.wh, sku: r.sku, name: it.name, category: it.category, brand: brandOf(it), group: it.group, branch: idx.branches.get(w.branchId)?.name, warehouse: w.name,
-        onHand: r.onHand, reserved: r.reserved, available: r.available, reorder: r.reorder, shortfall: r.shortfall, suggested: suggestQty(r.available, r.reorder), _bo: waiting.get(key(r.sku, r.wh)) ?? 0, _others: r.others, _held: r.held, _bestFrom: r.others[0]?.wh,
+        onHand: r.onHand, reserved: r.reserved, available: r.available, _ahead: r.ahead, reorder: r.reorder, shortfall: r.shortfall, suggested: suggestQty(r.net, r.reorder), _bo: waiting.get(key(r.sku, r.wh)) ?? 0, _others: r.others, _held: r.held, _bestFrom: r.others[0]?.wh,
         others: r.others.map(o => `${idx.whs.get(o.wh)!.name}: ${o.qty}`).join('; '), uom: it.uom,
         onOrder: onOrderQty(idx.data, r.sku, r.wh), _onOrderPOs: openPOLines(idx.data, r.sku, r.wh).map(o => o.no).join(', ') }
     })
     return {
       rows, groupable: ['branch', 'warehouse', 'category', 'brand', 'group'],
       cols: [skuCol(open), { key: 'name', label: 'Item' }, { key: 'category', label: 'Category', defaultHidden: true }, { key: 'brand', label: 'Brand', defaultHidden: true }, { key: 'group', label: 'Stock group', defaultHidden: true }, { key: 'branch', label: 'Branch', defaultHidden: true }, { key: 'warehouse', label: 'Warehouse', render: r => <span title={r.warehouse}>{r.warehouse.replace(/ Warehouse$/, '')}</span> },
-        { key: 'onHand', label: 'On hand', type: 'qty' }, { key: 'reserved', label: 'Reserved', type: 'qty', defaultHidden: true },
+        { key: 'onHand', label: 'On hand', type: 'qty', render: r => <>{isoLtr(`${fmtQty(r.onHand)} ${r.uom}`)}<AheadNote qty={r._ahead} testid={`low-ahead-${r.sku}-${r._wh}`} /></> }, { key: 'reserved', label: 'Reserved', type: 'qty', defaultHidden: true },
         { key: 'available', label: 'Available', type: 'qty', total: true, render: r => <><b className="neg">{isoLtr(`${fmtQty(r.available)} ${r.uom}`)}</b>{r._bo > 0 && <div className="muted small" data-testid={`low-bo-${r.sku}`}>{fmtQty(r._bo)} back-ordered</div>}</> }, { key: 'reorder', label: 'Reorder level', type: 'qty' },
         { key: 'onOrder', label: 'On order', type: 'qty', title: 'Still to come into this warehouse on open purchase orders', render: r => r.onOrder ? <span title={r._onOrderPOs} data-testid={`low-on-order-${r.sku}-${r._wh}`}><b>{fmtQty(r.onOrder)}</b> <span className="muted small">{r._onOrderPOs}</span></span> : <span className="muted">{rw('None')}</span> },
         { key: 'shortfall', label: 'Shortfall', type: 'qty', total: true, defaultHidden: true },
@@ -293,15 +294,16 @@ const stockStatusReport: ReportDef = {
     for (const s of (stock === null ? new Map() : stock ?? stockStatus(idx)).values()) {
       const it = idx.items.get(s.sku), w = idx.whs.get(s.wh)
       if (!w || !whs.has(s.wh) || !itemOk(it, f)) continue
-      if (!s.onHand && !s.committed && !s.backOrder && !s.inTransit && !s.onOrder) continue
+      if (!s.onHand && !s.ahead && !s.committed && !s.backOrder && !s.inTransit && !s.onOrder) continue
       rows.push({ _id: key(s.sku, s.wh), _uom: it!.uom, _wh: s.wh, sku: s.sku, name: it!.name, category: it!.category, brand: brandOf(it), group: it!.group, branch: idx.branches.get(w.branchId)?.name, warehouse: w.name, uom: it!.uom,
-        onHand: s.onHand, committed: s.committed, available: s.available, backOrder: s.backOrder, inTransit: s.inTransit, onOrder: s.onOrder })
+        onHand: s.onHand, _ahead: s.ahead, committed: s.committed, available: s.available, backOrder: s.backOrder, inTransit: s.inTransit, onOrder: s.onOrder })
     }
     const fig = (k: StockFigure | 'onHand' | 'available', label: string): Col => ({ key: k, label, type: 'qty', total: true, title: FIGURE_TIP[k],
       render: r => {
         const v = r[k] as number
         const shown = isoLtr(`${fmtQty(v)} ${r.uom}`)
-        if (!v || k === 'available') return <span className={v ? undefined : 'muted'} data-testid={`ss-${k}-${r.sku}-${r._wh}`}>{shown}</span>
+        const ahead = k === 'onHand' && <AheadNote qty={r._ahead} testid={`ss-ahead-${r.sku}-${r._wh}`} />
+        if (!v || k === 'available') return <><span className={v ? undefined : 'muted'} data-testid={`ss-${k}-${r.sku}-${r._wh}`}>{shown}</span>{ahead}</>
         return <button type="button" className={cx('link', k === 'backOrder' && 'neg')} data-testid={`ss-${k}-${r.sku}-${r._wh}`} title={tAria(k === 'onHand' ? 'Open the item' : 'Show the documents behind this figure')}
           onClick={e => { e.stopPropagation(); open(k === 'onHand' ? { kind: 'item', sku: r.sku } : { kind: 'stock-figure', sku: r.sku, wh: r._wh, figure: k }) }}>{shown}</button>
       } })

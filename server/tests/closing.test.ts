@@ -133,3 +133,19 @@ test('period close: refused while checks fail; once closed nothing can be dated 
   const hist = (await get('/api/period-close', FIN)).json().history
   assert.deepEqual(hist.slice(0, 2).map((h: Row) => h.action), ['reopen', 'close'])
 })
+
+test('period close: depreciation, repeating entries and foreign balances left over are named, and never stop the close (QAF-007)', async () => {
+  const m = day(0).slice(0, 7), last = new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 1, 0)).toISOString().slice(0, 10), lastMonth = last.slice(0, 7)
+  const read = async () => (await get(`/api/period-close?through=${last}`, FIN)).json().checks as Row[]
+  const by = (r: Row[], id: string) => r.find(c => c.id === id) as Row
+
+  const before = await read(); assert.ok(['depreciation', 'recurring', 'revaluation'].every(id => by(before, id).soft === true))
+  const bought = new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 3, 10)).toISOString().slice(0, 10)
+  const a = await send('/api/assets', { name: 'Racking', category: 'Warehouse equipment', account: '1500', branchId: 'BR-DXB', purchaseDate: bought, cost: '1200', salvage: '0', lifeMonths: 12 }, FIN); assert.equal(a.statusCode, 200, a.body)
+  const due = by(await read(), 'depreciation'); assert.equal(due.ok, false); assert.match(due.detail, /^Not posted for /); assert.deepEqual(due.go, ['finance', 'assets'])
+  // months before the last close are not asked for; every open month up to the date is
+  const months = due.detail.replace('Not posted for ', '').split(', '); assert.ok(months.length >= 1 && months.length <= 2, due.detail)
+  for (const x of [...new Set([bought.slice(0, 7), new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 2, 1)).toISOString().slice(0, 7), lastMonth])]) await send('/api/assets/depreciate', { month: x }, FIN)
+  assert.equal(by(await read(), 'depreciation').ok, true)
+  const none = (await get(`/api/period-close?through=2020-10-31`, FIN)).json().checks as Row[]; assert.ok(['depreciation', 'prepaid', 'recurring', 'revaluation'].every(id => by(none, id).ok))
+})

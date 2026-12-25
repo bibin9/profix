@@ -6,7 +6,12 @@ import { Field } from './ui'
 import { MasterSelect, WrapSelect } from './MasterSelect'
 
 /** The store a new sales document starts with: the one picked at the top, the sample company's main store, or the first the user has. */
-export const firstStore = (stores: { id: string }[], picked: string) => (picked !== 'all' ? picked : stores.some(w => w.id === 'WH-DXB-MAIN') ? 'WH-DXB-MAIN' : stores[0]?.id ?? '')
+export const firstStore = (stores: { id: string }[], picked: string) => (picked !== 'all' && stores.some(w => w.id === picked) ? picked : stores.some(w => w.id === 'WH-DXB-MAIN') ? 'WH-DXB-MAIN' : stores[0]?.id ?? '')
+/** The same, from the stores of the user's own branches; a user or company with none of its own starts on the first store there is. */
+export const ownFirstStore = (stores: { id: string; branchId: string }[], picked: string, branches: 'all' | string[]) => {
+  const own = stores.filter(w => branches === 'all' || branches.includes(w.branchId))
+  return firstStore(own.length ? own : stores, picked)
+}
 export interface OwnerPick { owner: string; ownerId?: string }
 const firstName = (n: string) => n.split(' ')[0]
 /** Who a new record starts with: the user, or nobody when the assignment rules pick. */
