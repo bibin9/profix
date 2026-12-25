@@ -339,7 +339,7 @@ export const FIELD_HELP_M_Z: Record<string, string> = {
   'tin': 'The tax identification number.',
   'party-title': 'Mr, Mrs, Ms and so on, from the Titles list. Required for an individual; printed before the name.',
   'state-province': 'The state or province of an address outside the UAE. Optional.',
-  'supplier-is': 'Whether the supplier is an individual or a company. It decides which name fields the form asks for.',
+  'supplier-is': 'Whether the supplier is an individual or a company. It decides which name fields the form asks for. Tax details are required for a company only.',
   'until': 'The last date this journal repeats on. Leave it empty to keep repeating until you pause or stop it.',
   'valid-from': 'The first day this price applies. Sales lines dated on or after it take this price for the customer.',
   'valid-to': 'The last day this price applies. Leave empty for no end date. After it, sales lines start from the customer\'s price list again.',

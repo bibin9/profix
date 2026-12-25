@@ -902,7 +902,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   'crm:customers': { purpose: 'Your customer list with contacts, payment terms, credit limit, price list and balance.', steps: [
     list('customers', 'New customer'),
     { title: 'Add a customer', clicks: [
-      { do: 'Click New customer. Fill in the name, contact, phone, email, city and payment terms. Add the TRN if they are VAT registered.' },
+      { do: 'Click New customer. Fill in the name, contact, phone, email, city and payment terms. Add the TRN if they are a VAT registered company; an individual needs no tax details.' },
       { do: 'Set a credit limit if you give credit. Click Save.' },
     ] },
   ], mistakes: ['Forgetting the customer\'s TRN: business customers need it on their tax invoices.'], terms: ['Credit limit', 'Price list', 'TRN'] },

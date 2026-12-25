@@ -1,3 +1,4 @@
+import { ItemCols, ItemHeads } from '../components/ItemFacts'
 import { SlideSide, useSlide } from '../components/Slide'
 import { ss } from '../lib/tenants'
 import { ItemOptions } from '../components/LazyOptions'
@@ -149,12 +150,12 @@ function EstimateDetail({ e, onSelect }: { e: Estimate; onSelect: (id: string) =
           </div>
           <div className="table-wrap" data-testid="est-boq">
             <table className="dt compact est-boq">
-              <thead><tr><th>BOQ item</th><th>Unit</th><th className="num">Qty</th><th className="num">Material</th><th className="num">Labour</th><th className="num">Plant</th><th>Subcontract</th><th className="num">Cost</th><th className="num">Rate</th><th className="num">Amount</th>{draft && <th />}</tr></thead>
+              <thead><tr><th>BOQ item</th><ItemHeads /><th>Unit</th><th className="num">Qty</th><th className="num">Material</th><th className="num">Labour</th><th className="num">Plant</th><th>Subcontract</th><th className="num">Cost</th><th className="num">Rate</th><th className="num">Amount</th>{draft && <th />}</tr></thead>
               <tbody>
-                {t.bySection.map(s => [<tr key={s.section} className="est-sec"><td colSpan={7}>{s.section}</td><td className="num">{fmtNum(s.cost)}</td><td /><td className="num">{fmtNum(s.sell)}</td>{draft && <td />}</tr>,
+                {t.bySection.map(s => [<tr key={s.section} className="est-sec"><td colSpan={9}>{s.section}</td><td className="num">{fmtNum(s.cost)}</td><td /><td className="num">{fmtNum(s.sell)}</td>{draft && <td />}</tr>,
                   ...t.rows.filter(r => r.l.section === s.section).map(r => { const b = bestOption(r.l, e.supply)
                     return <tr key={r.l.id}>
-                      <td>{r.l.description}{r.l.sku && <span className="muted small"> · {r.l.sku}</span>}</td><td>{r.l.unit}</td><td className="num">{fmtNum(r.l.qty)}</td>
+                      <td>{r.l.description}{r.l.sku && <span className="muted small"> · {r.l.sku}</span>}</td>{r.l.sku ? <ItemCols sku={r.l.sku} /> : <><td className="lc-brand" /><td className="lc-desc" /></>}<td>{r.l.unit}</td><td className="num">{fmtNum(r.l.qty)}</td>
                       <td className="num">{fmtNum(r.c.material)}</td><td className="num">{fmtNum(r.c.labour)}</td><td className="num">{fmtNum(r.c.equipment)}</td>
                       <td className="small">{(r.l.bids ?? []).length ? <WrapSelect value={r.l.subcontract ?? ''} disabled={!draft} onChange={x => void edit(dd => chooseSub(dd, e.id, r.l.id, x.target.value || undefined))} aria-label={`Who does ${r.l.description}`} data-testid={`est-sub-${r.l.id}`}>
                           <option value="">Self: {fmtNum(b.self)}</option>{r.l.bids!.map(bd => <option key={bd.supplierId} value={bd.supplierId}>{d.suppliers.find(s2 => s2.id === bd.supplierId)?.name.split(' ').slice(0, 2).join(' ')}: {fmtNum(bd.rate * r.l.qty)}</option>)}</WrapSelect> : null}

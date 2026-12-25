@@ -52,6 +52,9 @@ test('1 estimate: winning it creates the project with its budget, and it opens f
   await expect(page.getByTestId('est-approve')).toHaveCount(0)
   await signIn(page, 'aisha'); await open()
   await page.getByTestId('est-send').click()
+  // since 25 Dec the proposal opens in the full-screen preview, over the page
+  await expect(page.getByTestId('doc-preview')).toContainText(title)
+  await page.getByTestId('doc-close').click()
   await page.getByTestId('est-win').click()
   await page.getByTestId('estw-po').fill('LPO-7781')
   await shot(page, 'mg-11-estimate-win-form')

@@ -1,3 +1,4 @@
+import { ItemCols, ItemHeads } from '../components/ItemFacts'
 /* Leads, the working tools (CRM stage 1): the products a lead asked about, the warning while a double is typed, bringing
    leads in from a sheet, changing the ticked leads together, and merging two that are the same. */
 import { useEffect, useMemo, useState } from 'react'
@@ -27,9 +28,9 @@ export function LeadItems({ items, onChange }: { items: LeadItem[]; onChange: (f
   const list = idx.data.items.filter(i => !i.inactive)
   const set = (n: number, x: Partial<LeadItem>) => onChange(a => a.map((l, i) => (i === n ? { ...l, ...x } : l)))
   return <Section title="Products of interest" className="lead-items">
-    {items.length > 0 && <div className="table-card"><table className="dt compact-table" data-testid="lead-items"><thead><tr><th>{t('Item')}</th><th className="num">{t('Quantity')}</th><th>{t('Note')}</th><th aria-label={t('Remove')} /></tr></thead>
+    {items.length > 0 && <div className="table-card"><table className="dt compact-table" data-testid="lead-items"><thead><tr><th>{t('Item')}</th><ItemHeads /><th className="num">{t('Quantity')}</th><th>{t('Note')}</th><th aria-label={t('Remove')} /></tr></thead>
       <tbody>{items.map((l, n) => <tr key={n}>
-        <td><MasterSelect kind="item" newOnServer noOpen value={l.sku} onChange={sku => set(n, { sku })} testid={`lead-item-${n}`} aria-label={t('Item')}><option value="">{t('Choose…')}</option><ItemOptions items={list} value={l.sku} /></MasterSelect></td>
+        <td><MasterSelect kind="item" newOnServer noOpen value={l.sku} onChange={sku => set(n, { sku })} testid={`lead-item-${n}`} aria-label={t('Item')}><option value="">{t('Choose…')}</option><ItemOptions items={list} value={l.sku} /></MasterSelect></td>{l.sku ? <ItemCols sku={l.sku} /> : <><td className="lc-brand" /><td className="lc-desc" /></>}
         <td className="num"><input type="number" min={0} step="any" value={l.qty || ''} onChange={e => set(n, { qty: Number(e.target.value) })} aria-label={t('Quantity')} style={{ width: 90 }} data-testid={`lead-item-qty-${n}`} /></td>
         <td><input value={l.note} maxLength={200} onChange={e => set(n, { note: e.target.value })} aria-label={t('Note')} placeholder={t('e.g. for the lobby')} data-testid={`lead-item-note-${n}`} /></td>
         <td><button type="button" className="icon-btn" aria-label={t('Remove')} onClick={() => onChange(a => a.filter((_, i) => i !== n))} data-testid={`lead-item-del-${n}`}><Trash2 size={15} aria-hidden /></button></td></tr>)}</tbody></table></div>}
