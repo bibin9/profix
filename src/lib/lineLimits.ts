@@ -34,6 +34,21 @@ export function verdict(kind: 'qty' | 'price', value: number, lineAmount: number
   return null
 }
 
+/** While a line is over its limit, hides what is inside its amount and inside the window's totals (styles.css shows a dash
+ *  and a note in their place). These two rules end in "any element" after a :has(), which makes the browser restyle the
+ *  whole page at every small change, so they are added only when a line first goes over its limit and not for everyone
+ *  all day (performance report, 25 Dec). */
+let hiding = false
+function hideOverLimitAmounts() {
+  if (hiding) return
+  hiding = true
+  const rules = document.createElement('style')
+  rules.dataset.lineLimits = ''
+  rules.textContent = `tr:has(input[data-limit-bad]) > :is(td.lc-net, td[data-line-amount]) > * { display: none; }
+:is(.drawer, main):has(input[data-limit-bad]) :is(.totals, .paper-totals, [data-line-total]) > * { display: none; }`
+  document.head.appendChild(rules)
+}
+
 let seq = 0
 function noteFor(box: HTMLInputElement, v: Verdict) {
   const id = box.dataset.limitNote
@@ -61,7 +76,7 @@ function noteFor(box: HTMLInputElement, v: Verdict) {
   note.className = `line-limit-note ${v.level === 'error' ? 'line-limit-error' : 'line-limit-check'}`
   note.setAttribute('data-testid', v.level === 'error' ? 'line-limit-error' : 'line-limit-check')
   note.textContent = v.text
-  if (v.level === 'error') { box.setAttribute('aria-invalid', 'true'); box.classList.add('input-bad'); box.dataset.limitBad = '1' }
+  if (v.level === 'error') { hideOverLimitAmounts(); box.setAttribute('aria-invalid', 'true'); box.classList.add('input-bad'); box.dataset.limitBad = '1' }
   else if (box.dataset.limitBad) { delete box.dataset.limitBad; if (!box.dataset.fieldBad) { box.removeAttribute('aria-invalid'); box.classList.remove('input-bad') } }
 }
 

@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { cq, withCompany } from '../db.js'
 import { can, forbidden, requirePerm, type Principal } from '../access.js'
 import { me } from '../app.js'
+import { fewAtOnce, jsonRow, packedAnswer } from '../packed.js'
 
 const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date as YYYY-MM-DD')
 const range = z.object({ from: dateStr.optional(), to: dateStr.optional() })
@@ -21,22 +22,26 @@ const branchesOf = (p: Principal) => (p.branches === 'all' ? null : p.branches)
 export async function reportDataRoutes(app: FastifyInstance) {
   const db = app.db
 
-  app.get('/report-data/sales', async req => {
+  const SALE_LINE: [string, string][] = [['sku', 'l.sku'], ['qty', 'l.qty'], ['unitPrice', 'l.unit_price'], ['discount', 'l.discount'], ['net', 'l.net'], ['vat', 'l.vat'], ['soId', 'l.so_id'], ['uom', 'l.uom'], ['uomFactor', 'l.uom_factor'], ['uomMix', 'l.uom_mix']]
+  const SALE_PACK = { cols: ['id', 'docNo', 'date', 'dueDate', 'customerId', 'branchId', 'soId', 'subtotal', 'vat', 'total', 'paid', 'credited', 'opening', 'saleType', 'salesmanId', 'currency', 'fxRate', 'termsId', 'lines', 'deliveries'],
+    text: ['subtotal', 'vat', 'total', 'paid', 'credited', 'fxRate'], sub: { lines: SALE_LINE.map(f => f[0]), deliveries: ['id', 'docNo'] } }
+  app.get('/report-data/sales', async (req, reply) => {
     const p = me(req)
     if (!can(p, 'sales', 'view') && !can(p, 'finance', 'view')) throw forbidden('Your role cannot see sales.')
-    const q = range.extend(since.shape).parse(req.query)
-    const select = (more = '') =>
+    const q = range.extend({ ...since.shape, pack: z.literal('1').optional() }).parse(req.query)
+    const select = (more = '', packed = false) =>
       `SELECT v.id, v.doc_no AS "docNo", v.doc_date AS date, v.due_date AS "dueDate", v.customer_id AS "customerId", v.branch_id AS "branchId", v.wh,
               v.so_id AS "soId", v.subtotal, v.vat, v.total, v.paid, v.credited, v.opening, v.sale_type AS "saleType", v.salesman_id AS "salesmanId", v.currency, v.fx_rate AS "fxRate", v.fx_total AS "fxTotal", v.terms_id AS "termsId",
-              COALESCE((SELECT json_agg(json_build_object('sku', l.sku, 'qty', l.qty, 'unitPrice', l.unit_price, 'discount', l.discount, 'net', l.net, 'vat', l.vat, 'soId', l.so_id, 'uom', l.uom, 'uomFactor', l.uom_factor, 'uomMix', l.uom_mix) ORDER BY l.line_no)
+              COALESCE((SELECT json_agg(${jsonRow(packed, SALE_LINE)} ORDER BY l.line_no)
                           FROM sales_invoice_line l WHERE l.company_id=v.company_id AND l.invoice_id=v.id), '[]'::json) AS lines,
               -- the delivery notes that took this invoice's goods out: their stock issue carries the cost of these lines
-              COALESCE((SELECT json_agg(json_build_object('id', n.id, 'docNo', n.doc_no) ORDER BY n.doc_no)
+              COALESCE((SELECT json_agg(${jsonRow(packed, [['id', 'n.id'], ['docNo', 'n.doc_no']])} ORDER BY n.doc_no)
                           FROM delivery_note n WHERE n.company_id=v.company_id AND n.invoice_id=v.id), '[]'::json) AS deliveries
          FROM sales_invoice v
         WHERE v.company_id=$1 AND ($2::date IS NULL OR v.doc_date >= $2) AND ($3::date IS NULL OR v.doc_date <= $3) AND ($4::text[] IS NULL OR v.branch_id = ANY($4))${more}
         ORDER BY v.doc_date DESC, v.doc_no DESC`
     const args = [p.companyId, q.from ?? null, q.to ?? null, branchesOf(p)]
+    if (!q.changedSince && q.pack) return fewAtOnce(() => withCompany(db, p.companyId, tx => packedAnswer(reply, tx, select('', true), args, SALE_PACK)))
     if (!q.changedSince) return (await cq(db, p.companyId, select(), args)).rows
     return withCompany(db, p.companyId, async tx => ({
       rows: (await tx.query(select(` AND (${newer('v', '$5')}

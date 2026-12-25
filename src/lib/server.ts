@@ -7,6 +7,7 @@ import type { BranchOrders, SaleOrderId, BuyOrderId } from './docOrder'
 import { tellOtherTabs } from './dataRefresh'
 import type { FollowUp, Outcome } from './outcomes'
 import { KeptBooks, mergeNews, mergeRows, type BookChanges } from './keptBooks'
+import { unpack, type Packed } from './unpack'
 import { seesStockCostPerms, serverWithheldCost } from './costAccess'
 import { pathRefused, permsCan } from './screens'
 import type { ExpenseClaim, PDC, Data, Item, Party, Invoice, SalesOrder, Movement, MovementKind, DocType, AppUser, Role, Account, AccountType, PurchaseOrder, Bill, CompanyProfile, Transfer, TransferStatus, StockEntry, Quotation, QuoteStatus, SalesReturn, ManualJournal, Payment, Enquiry, Deal, DealStage, ListDef, ListValue, BankAccountRec, PurchaseReturn, LandedCost, CustomerPrice } from './types'
@@ -320,7 +321,7 @@ export const groupSummaryOnServer = () => api<{ month: string; companies: SGroup
  * ledger and every stock move came down again after each save, 4.3 MB compressed for a year of a mid-size trader).
  * The server sends the count of all of them too: when the count does not match (anything missed or out of scope), the
  * full list is read again, so the screens always hold exactly what a full read would give, in the same order. */
-const books: { key: string; gl?: { rows: SGl[]; asOf: string }; moves?: SMove[]; items?: HeldItems } = { key: '' }
+const books: { key: string; gl?: { rows: JournalEntry[]; asOf: string }; moves?: HeldMoves; items?: HeldItems } = { key: '' }
 /** Forget what was read (sign-out); a different company, user, role or branch access starts afresh by itself. */
 /** The company and person the books on screen belong to (dataRefresh: a tab takes news only of the same books). */
 export const booksOf = () => books.key
@@ -377,7 +378,7 @@ async function withOlder<T extends { id: string }>(kind: OlderKind, path: string
   return [...newest, ...older.filter(x => !held.has(x.id))]
 }
 /** Documents read whole once, then only those written since, checked against the server's counts of all of them. */
-const keptDocs = <T extends { id: string; date: string; docNo: string }>(path: string, c: BookChanges | null, partsOf: (x: T) => number): Promise<T[]> => {
+const keptDocs = <T extends { id: string; date: string; docNo: string }>(path: string, c: BookChanges | null, partsOf: (x: T) => number, pack = false): Promise<T[]> => {
   if (pathRefused(limitPerms, 'GET', path)) return Promise.reject(new ApiError(403, 'Your role cannot open this screen.', 'forbidden'))
   const had = kept.look<T[]>(path, c)
   return keptAs(path, c, async get => {
@@ -385,7 +386,7 @@ const keptDocs = <T extends { id: string; date: string; docNo: string }>(path: s
       const rows = mergeNews(had.kept.value, await get<{ rows: T[]; total: number; parts: number }>('GET', `${path}?changedSince=${had.kept.at}`), partsOf)
       if (rows) return rows
     }
-    return get<T[]>('GET', path)
+    return pack ? unpack(await get<Packed | T[]>('GET', `${path}?pack=1`)) : get<T[]>('GET', path)
   })
 }
 /** Leads and activities (CRM stage 2e): read whole once, then only what was written since, so a save among 50,000 leads reads one row. */
@@ -453,44 +454,50 @@ async function readItems(api: Read): Promise<HeldItems> {
     return { bySku: new Map((await all<SItem>('/items?active=all')).map(x => [x.sku, x])), asOf: '' }
   }
 }
-const glOrder = (a: SGl, b: SGl) => (a.date < b.date ? 1 : a.date > b.date ? -1 : a.docNo < b.docNo ? 1 : a.docNo > b.docNo ? -1 : 0)
-const moveOrder = (a: SMove, b: SMove) => (a.date < b.date ? -1 : a.date > b.date ? 1 : Number(a.id) - Number(b.id))
+/* The ledger and stock moves are kept only as the screens use them. What the server sent is let go once it is turned into
+ * that, so the two largest lists do not stand in memory twice (performance report, 25 Dec). */
+const glOrder = (a: JournalEntry, b: JournalEntry) => (a.date < b.date ? 1 : a.date > b.date ? -1 : a.docNo < b.docNo ? 1 : a.docNo > b.docNo ? -1 : 0)
 type GlRead = { rows: SGl[]; total: number; asOf: string }
-async function readGl(api: Read): Promise<SGl[]> {
+async function readGl(api: Read): Promise<JournalEntry[]> {
   const held = books.gl
   if (held) {
     // ten minutes back, so a save still being written when the last read ran is picked up too
     const since = new Date(Date.parse(held.asOf) - 10 * 60_000).toISOString()
     const r = await api<GlRead>('GET', `/gl?postedSince=${encodeURIComponent(since)}`)
     const byId = new Map(held.rows.map(j => [j.id, j]))
-    for (const j of r.rows) byId.set(j.id, j)
+    for (const j of r.rows) byId.set(j.id, mapGl(j))
     if (byId.size === r.total) {
       const rows = r.rows.length ? [...byId.values()].sort(glOrder) : held.rows
       books.gl = { rows, asOf: r.asOf }
       return rows
     }
   }
-  const r = await api<GlRead>('GET', '/gl?postedSince=1970-01-01T00:00:00.000Z')
-  books.gl = { rows: r.rows, asOf: r.asOf }
-  return r.rows
+  const r = await api<GlRead | (Packed & { asOf: string })>('GET', '/gl?postedSince=1970-01-01T00:00:00.000Z&pack=1')
+  const rows = unpack<SGl, JournalEntry>('pack' in r ? r : r.rows, mapGl)
+  books.gl = { rows, asOf: r.asOf }
+  return rows
 }
-async function readMoves(api: Read): Promise<SMove[]> {
+interface HeldMoves { rows: Movement[]; /** the server held back the cost of a move: this role may not see it */ noCost: boolean }
+const mapMove = (m: SMove, i: number): Movement => ({ id: `mv-${m.id}`, seq: i + 1, date: m.date, sku: m.sku, wh: m.wh, qty: n(m.qtyIn) - n(m.qtyOut), kind: KIND[m.kind] ?? 'ADJUST_IN', docType: DOC[m.docType] ?? 'STE', docId: m.docId, docNo: m.docNo, refNo: m.docNo, unitCost: n(m.unitCost), srvId: Number(m.id), src: m.docType, ...(m.batchNo ? { batch: m.batchNo } : {}) })
+const moveOrder = (a: Movement, b: Movement) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.srvId! - b.srvId!)
+async function readMoves(api: Read): Promise<HeldMoves> {
   const held = books.moves
-  if (held?.length) {
+  if (held?.rows.length) {
     // the last thousand again as well, for a save that was still being written when the last read ran
-    const after = Math.max(0, held.reduce((m, x) => Math.max(m, Number(x.id)), 0) - 1000)
+    const after = Math.max(0, held.rows.reduce((m, x) => Math.max(m, x.srvId!), 0) - 1000)
     const r = await api<{ rows: SMove[]; total: number }>('GET', `/stock-moves?afterId=${after}`)
-    const byId = new Map(held.map(m => [m.id, m]))
-    for (const m of r.rows) byId.set(m.id, m)
+    const byId = new Map(held.rows.map(m => [m.srvId!, m]))
+    for (const m of r.rows) byId.set(Number(m.id), mapMove(m, 0))
     if (byId.size === r.total) {
-      const rows = [...byId.values()].sort(moveOrder)
-      books.moves = rows
-      return rows
+      // a move's place in the list: only those that got another place are made again, the ones on screen stay as they are
+      const rows = [...byId.values()].sort(moveOrder).map((m, i) => (m.seq === i + 1 ? m : { ...m, seq: i + 1 }))
+      return books.moves = { rows, noCost: held.noCost || serverWithheldCost(null, r.rows) }
     }
   }
-  const rows = (await api<{ rows: SMove[] }>('GET', '/stock-moves')).rows
-  books.moves = rows
-  return rows
+  const r = await api<{ rows: SMove[] } | Packed>('GET', '/stock-moves?pack=1')
+  let noCost = false
+  const rows = unpack<SMove, Movement>('pack' in r ? r : r.rows, (m, i) => { if (m.unitCost === null) noCost = true; return mapMove(m, i) })
+  return books.moves = { rows, noCost }
 }
 
 /** The screens that show nothing from the books themselves (Workflow Studio, My Tasks): opened fresh, they show as soon as the
@@ -524,7 +531,7 @@ export async function loadServerData(me: Me, changes: BookChanges | null = null,
     groups: only(fin, () => api<{ id: string; name: string; parentId: string; type: AccountType }[]>('GET', '/account-groups'), []), compounds: safe(api<{ code: string; first: string; factor: string; second: string }[]>('GET', '/uom-compounds'), []),
     batches: safe(api<{ batchTracking: boolean }>('GET', '/settings/batches'), null),
     pos: only(sal || fin, () => api<{ terminals: PosTerminal[]; shifts: PosShift[]; sales: PosSale[] }>('GET', '/pos'), null),
-    rdata: only(sal || fin, () => keptDocs<SReportInv>('/report-data/sales', changes, i => i.lines.length + (i.deliveries?.length ?? 0)), null), rcpts: only(fin || sal, () => keptDocs<SReceipt>('/customer-receipts', changes, r => r.allocations.length + (r.reversed ? 1 : 0)), []), spays: only(fin, () => keptDocs<SSupPay>('/supplier-payments', changes, r => r.allocations.length + (r.reversed ? 1 : 0)), []),
+    rdata: only(sal || fin, () => keptDocs<SReportInv>('/report-data/sales', changes, i => i.lines.length + (i.deliveries?.length ?? 0), true), null), rcpts: only(fin || sal, () => keptDocs<SReceipt>('/customer-receipts', changes, r => r.allocations.length + (r.reversed ? 1 : 0)), []), spays: only(fin, () => keptDocs<SSupPay>('/supplier-payments', changes, r => r.allocations.length + (r.reversed ? 1 : 0)), []),
     customReports: only(may('reports'), () => api<SCustomReports>('GET', '/custom-reports'), null),
     salesmen: only(sal || fin, () => api<SSalesman[]>('GET', '/salesmen'), []), targets: only(sal || fin, () => api<{ salesmanId: string; month: string; amount: string }[]>('GET', '/salesman-targets'), []),
     enquiries: only(sal || crm, () => api<SEnquiry[]>('GET', '/enquiries'), []), deals: only(crm || sal, () => api<SDeal[]>('GET', '/deals'), []),
@@ -560,7 +567,7 @@ export async function loadServerData(me: Me, changes: BookChanges | null = null,
     only(fin, () => api<{ code: string; name: string; type: AccountType; bank: boolean; system: boolean; groupId?: string | null; purpose?: string | null }[]>('GET', '/accounts'), []),
     only(sets, () => api<{ id: string; email: string | null; username?: string | null; name: string; roleId: string; active: boolean; allBranches: boolean; branches: string[] }[]>('GET', '/users'), []),
     only(sets, () => api<Role[]>('GET', '/roles'), []),
-    only(inv, () => keptAs('moves', changes, readMoves), []),
+    only(inv, () => keptAs('moves', changes, readMoves), null),
     only(sal || fin, () => api<SInvList[]>('GET', '/sales-invoices'), []),
     only(sal || fin, () => withOlder<SSO>('so', '/sales-orders?full=1', api), []),
     only(proc, () => withOlder<SPO>('po', '/purchase-orders?full=1', api), []),
@@ -604,8 +611,8 @@ export async function loadServerData(me: Me, changes: BookChanges | null = null,
   if (!us.some(u => u.id === me.user.id)) us.push({ id: me.user.id, name: me.user.name, email: me.user.email, roleId: me.user.roleId, branches: me.user.branches, active: true })
   d.users = us
   // the role's rule, and the server's own signal (a cost it sent as null): either way no figure is worked out from cost
-  d.costRestricted = !seesStockCostPerms(me.perms) || serverWithheldCost(items ? [...items.bySku.values()] : [], moves)
-  d.movements = made([moves], () => moves.map((m, i): Movement => ({ id: `mv-${m.id}`, seq: i + 1, date: m.date, sku: m.sku, wh: m.wh, qty: n(m.qtyIn) - n(m.qtyOut), kind: KIND[m.kind] ?? 'ADJUST_IN', docType: DOC[m.docType] ?? 'STE', docId: m.docId, docNo: m.docNo, refNo: m.docNo, unitCost: n(m.unitCost), srvId: Number(m.id), src: m.docType, ...(m.batchNo ? { batch: m.batchNo } : {}) })))
+  d.costRestricted = !seesStockCostPerms(me.perms) || serverWithheldCost(items ? [...items.bySku.values()] : [], null) || !!moves?.noCost
+  d.movements = moves?.rows ?? []
   // stock value changed without goods moving (bill price differences, landed charges): the screens' average cost and
   // stock value then match the ledger (retest 11 Dec: Items 3,000 against Inventory 3,024)
   d.costAdjustments = (await early.costAdj).map(a => ({ date: a.date, sku: a.sku, amount: n(a.amount), afterMoveId: Number(a.afterMoveId), source: a.sourceType, docNo: a.docNo }))
@@ -622,7 +629,7 @@ export async function loadServerData(me: Me, changes: BookChanges | null = null,
   // Never worked out again in the browser on the server: without the server's ledger (no finance access) the books are
   // empty rather than a partial copy that leaves out invoices and deliveries (UAT review F02).
   const gl = await early.gl
-  d.serverJournal = gl ? made([gl], () => gl.map(mapGl)) : []
+  d.serverJournal = gl ?? []
   // account groups and compound units kept on the server
   const [grps, cus] = await Promise.all([early.groups, early.compounds])
   d.accountGroups = grps.map(g => ({ id: g.id, name: g.name, type: g.type, parentId: g.parentId }))
