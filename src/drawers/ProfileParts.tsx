@@ -21,6 +21,13 @@ const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&am
 /** The facts that have a value. */
 export const filled = (facts: [string, string | undefined | null | false][]): [string, string][] => facts.filter((f): f is [string, string] => !!f[1])
 
+const LAST: Record<string, string> = { Quotation: 'Last quotation', 'Sales order': 'Last sales order', Invoice: 'Last invoice', Receipt: 'Last receipt', 'Purchase order': 'Last purchase order', Bill: 'Last bill', Payment: 'Last payment' }
+/** The newest document of each kind, with its date and amount, and since when there is business with them. `rows` come newest first. */
+export const latestFacts = (kinds: string[], rows: TxRow[]): FactGroup => ['Latest activity', filled([
+  ...kinds.map((k): [string, string | undefined] => { const r = rows.find(x => x.kind === k); return [LAST[k]!, r && [r.no, fmtDate(r.date), r.amount != null && fmtAED(r.amount)].filter(Boolean).join(' · ')] }),
+  ['First transaction', rows.length > 0 && fmtDate(rows.at(-1)!.date)],
+])]
+
 /** Details that the checks look up by name. */
 const FACT_ID: Record<string, string> = { 'Allowed currencies': 'party-allowed-view' }
 

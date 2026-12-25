@@ -2305,7 +2305,6 @@ main:has(.page-anim .print-header) > .share-print-head { display: none !importan
 
 /* Profile pages (customer, supplier, item): one screen with tiles, details, transactions, documents */
 .profile-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 16px; margin-bottom: 24px; }
-.party-start { border: 1px solid var(--line, #e5e7eb); border-radius: 10px; padding: 10px 12px; margin-bottom: 16px; }
 .profile-tile { background: var(--surface, #fff); border: 1px solid var(--line, #e2e8f0); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 4px; }
 .profile-tile .lbl, .profile-tile small { color: var(--muted, #64748b); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
 .profile-tile strong, .profile-tile .val { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -2329,6 +2328,9 @@ main:has(.page-anim .print-header) > .share-print-head { display: none !importan
 .contact-strip dd { margin: 1px 0 0; font-weight: 600; overflow-wrap: anywhere; }
 .contact-strip dd .muted { font-weight: 400; }
 .drawer-full .drawer-strip { padding-inline: max(18px, calc((100vw - 1180px) / 2)); }
+/* the bottom bar of a customer or supplier: the documents to start, then what is done with the record itself */
+.foot-group { display: flex; flex-wrap: wrap; gap: 8px; flex: 1 1 100%; min-width: 0; }
+@media (max-width: 760px) { .foot-group { display: contents; } }
 .fact-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 18px 32px; padding: 4px 0 6px; }
 .fact-group { min-width: 0; }
 .fact-group h4 { margin: 0 0 8px; font-size: 13px; font-weight: 650; }
@@ -3566,8 +3568,7 @@ button.p360-big { color: var(--teal-2); }
 .p360-meter.danger span { background: var(--red); }
 .p360-warn { color: var(--amber); }
 /* CRM stage 1: the buying pattern and CRM parts, and the other addresses */
-.p360-tags, .p360-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.p360-acts { margin-top: auto; }
+.p360-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .p360-person { display: block; }
 .addr-list { list-style: none; margin: 0; padding: 0; }
 .addr-list li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: start; padding: 8px 0; border-bottom: 1px solid var(--line-2); }

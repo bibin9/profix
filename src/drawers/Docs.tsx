@@ -89,6 +89,7 @@ import { itemAttention, transferable } from '../lib/itemChecks'
 import { RecordInfo } from '../components/RecordPreview'
 import { AheadNote, ShortNote } from '../components/StockNotes'
 import { lineStockBadges } from '../lib/stockstatus'
+import { useStockStatusData } from '../components/StockStatusData'
 import { orderAllocation } from '../lib/backorders'
 import { RecordDetails } from '../components/RecordDetails'
 
@@ -189,6 +190,7 @@ export function ItemDrawer({ sku }: { sku: string }) {
   const moveDoc = (m: Movement): DrawerSpec => serverMoveDoc(d, m) ?? (m.docType === 'TRF' ? { kind: 'transfer', id: m.docId } : m.docType === 'PO' ? { kind: 'po', id: m.docId } : m.docType === 'SO' ? { kind: 'so', id: m.docId } : { kind: 'opening', id: m.docId })
   const moves = useTransactions(idx.sorted.filter(m => m.sku === sku).reverse().map((m): TxRow => ({ date: m.date, kind: MOVE_LABEL[m.kind] ?? m.kind, no: m.docNo, ref: m.refNo, party: idx.whs.get(m.wh)?.name, qty: m.qty, open: moveDoc(m) })))
   const taxCodes = useTaxCodes()
+  const status = useStockStatusData(!!it && !it.kind, sku)
   const [tab, setTab] = useState<'moves' | 'sales' | 'buys'>('moves')
   useEffect(() => { if (sku === 'LED-12') markDemo('item') }, [sku, markDemo])
   if (!it) return <Drawer title="Item not found"><p>This SKU no longer exists.</p></Drawer>
@@ -220,12 +222,23 @@ export function ItemDrawer({ sku }: { sku: string }) {
   const coming = openPOLines(idx.data, sku)
   const cost = noCost ? tx(RESTRICTED) : fmtAED(avg)
   const tiles: [string, string][] = [...(it.kind ? [] : [['On hand', `${fmtQty(totOn)} ${it.uom}`], ['Available', `${fmtQty(totAvail)} ${it.uom}`], ['On order', `${fmtQty(onOrderQty(d, sku))} ${it.uom}`]] as [string, string][]), ['Average cost', cost], ['List price', fmtAED(it.price)], ...(it.kind ? [] : [['Value at cost', noCost ? tx(RESTRICTED) : fmtAED((totOn - totAhead) * avg)] as [string, string]])]
-  const facts = itemFacts(d, it, taxCodes?.find(c => c.code === it.taxCode)?.name)
+  // what open orders still wait for; nothing is shown while it is read, or to a role that may not see it
+  const back = status?.size ? [...status.values()].filter(x => x.sku === sku).reduce((s, x) => s + x.backOrder, 0) : undefined
+  const lastSold = d.invoices.filter(i => i.lines?.some(l => l.sku === sku)).sort((a, b) => b.date.localeCompare(a.date) || b.no.localeCompare(a.no))[0]
+  const lastBought = d.pos.filter(o => !['Draft', 'Cancelled'].includes(String(o.status)) && o.lines.some(l => l.sku === sku)).sort((a, b) => b.date.localeCompare(a.date) || b.no.localeCompare(a.no))[0]
+  const lastMove = moves.rows[0]
+  const facts: FactGroup[] = [...itemFacts(d, it, taxCodes?.find(c => c.code === it.taxCode)?.name), ['Latest activity', filled([
+    ['Last sold', lastSold && [lastSold.no, fmtDate(lastSold.date), idx.customers.get(lastSold.customerId)?.name].filter(Boolean).join(' · ')],
+    ['Last ordered from', lastBought && [idx.suppliers.get(lastBought.supplierId)?.name, lastBought.no, fmtDate(lastBought.date)].filter(Boolean).join(' · ')],
+    ['Last movement', lastMove && [tx(lastMove.kind), lastMove.no, fmtDate(lastMove.date)].filter(Boolean).join(' · ')]])]]
   return (
     <Drawer full del={{ type: 'item', id: it.sku }} title={<>{it.sku} · {it.name}</>} subtitle={[it.barcode && `Barcode ${it.barcode}`, itemCatPath(d, it), it.brand, `Unit ${it.uom}`, it.hsCode && `HS ${it.hsCode}`, it.origin && `Origin ${countryName(it.origin)}`].filter(Boolean).join(' · ')}
       head={<div className="item-head" data-testid="item-head">
         {!it.kind && <><div><span>{tx('On hand')}</span><b data-testid="item-head-onhand">{fmtQty(totOn)} {it.uom}</b></div>
-        <div><span>{tx('Available')}</span><b data-testid="item-head-available">{fmtQty(totAvail)} {it.uom}</b></div></>}
+        <div><span>{tx('Available')}</span><b data-testid="item-head-available">{fmtQty(totAvail)} {it.uom}</b></div>
+        <div><span>{tx('Reserved for orders')}</span><b data-testid="item-head-reserved">{fmtQty(totRes)} {it.uom}</b></div>
+        {back !== undefined && <div><span>{tx('Back order')}</span><b className={back > 0 ? 'neg' : ''} data-testid="item-head-backorder">{fmtQty(back)} {it.uom}</b></div>}
+        <div><span>{tx('On order')}</span><b data-testid="item-head-onorder">{fmtQty(onOrderQty(d, sku))} {it.uom}</b></div></>}
         {/* a withheld cost is not a zero cost: no average cost, margin or value worked out from it (costAccess.ts) */}
         <div><span>Average cost</span>{noCost ? <b className="muted" data-testid="item-avg-restricted">{tx(RESTRICTED)}</b> : <b>{fmtAED(avg)}</b>}</div>
         <div><span>List price</span><b>{fmtAED(it.price)}</b></div>

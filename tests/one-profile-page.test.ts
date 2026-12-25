@@ -57,6 +57,14 @@ test('the item page holds every field of the item master', () => {
     'buyUom', 'sellUom', 'reorderLevel', 'bin', 'batchTracked', 'hasExpiry', 'shelfLifeDays', 'serialTracked']) assert.match(facts, new RegExp(`it\\.${k}\\b`), k)
 })
 
+test('every action of a customer or supplier is in the bottom bar, once (client, 25 Dec: "keep buttons down")', () => {
+  const foot = page.slice(page.indexOf('footer={<Actions>')), strip = (s: string) => s.slice(0, s.indexOf('</Actions>'))
+  assert.match(strip(foot), /<PartyStart type=\{type\}/)
+  assert.equal(page.split('<PartyStart ').length, 2, 'the document buttons are drawn once')
+  assert.doesNotMatch(src('src/drawers/Party360.tsx'), /p360-add-(act|contact|deal)/, 'the 360 card has no copies')
+  assert.match(page, /latestFacts\(/); assert.match(docs, /item-head-backorder/)
+})
+
 test('the new words have Arabic', () => {
   for (const k of ['Tax and licence', 'Terms and pricing', 'Deals and contacts', 'Contact person', 'Salesman', '{amount} available', 'Codes and tax', 'Prices and units', 'Stock rules', 'Movements', 'Not set']) assert.ok(AR[k], k)
 })
