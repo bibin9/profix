@@ -1130,6 +1130,7 @@ html[dir="rtl"] .kpi-sub, html[dir="rtl"] .note-card li button > span, html[dir=
 /* a supplier's total, delivery and score start where their name and prices start (26 Dec) */
 .rfq-matrix tfoot th.num { text-align: start; }
 .rfq-matrix .offer { padding-inline: 0; }
+.rfq-matrix .offer-edit + .offer { margin-inline-start: 12px; }
 /* opening screen setup */
 .login-setup { display: grid; gap: 10px; margin-bottom: 12px; }
 .login-step { display: flex; align-items: baseline; gap: 8px; margin-top: 4px; }
