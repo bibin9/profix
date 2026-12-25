@@ -1127,6 +1127,9 @@ html[dir="rtl"] .kpi-sub, html[dir="rtl"] .note-card li button > span, html[dir=
 .rfq-matrix th:first-child { min-width: 170px; }
 .rfq-matrix .offer { flex-direction: column; align-items: flex-start; gap: 1px; }
 .rfq-matrix .offer .badge { font-size: 10.5px; }
+/* a supplier's total, delivery and score start where their name and prices start (26 Dec) */
+.rfq-matrix tfoot th.num { text-align: start; }
+.rfq-matrix .offer { padding-inline: 0; }
 /* opening screen setup */
 .login-setup { display: grid; gap: 10px; margin-bottom: 12px; }
 .login-step { display: flex; align-items: baseline; gap: 8px; margin-top: 4px; }
@@ -4179,7 +4182,6 @@ th.lh-amt-tools::after { content: ''; display: inline-block; vertical-align: mid
    longer pushes the others down to its middle), and the number columns take only the room they need, the item name the rest */
 @media (min-width: 761px) {
   .line-table > tbody > tr > td { vertical-align: top; }
-  .line-table > tbody > tr > td.lc-item, .line-table > tbody > tr > td.lc-remove, .line-table > tbody > tr > td.num:not(:has(input)) { padding-top: 12px; }
   .line-table > tbody > tr > td.lc-qty, .line-table > tbody > tr > td.lc-amt, .line-table > tbody > tr > td.lc-disc, .line-table > tbody > tr > td.lc-net { width: 1%; white-space: nowrap; }
   .line-table td.lc-item { width: auto; }
 }
@@ -4515,7 +4517,15 @@ html:has(.cv-full) .topnav { z-index: 1; }
   .dt td.lc-brand { min-width: 64px; max-width: 150px; }
   .dt td.lc-desc { min-width: 150px; max-width: 420px; }
   .dt td.lc-desc > input { width: 100%; }
-  .line-table > tbody > tr > td.lc-brand { padding-top: 12px; }
+  /* 26 Dec (client): everything on an item's line sits on one text line: the plain words and amounts level with what is
+     typed in the boxes, also when one cell has a second row (a hint, a stock note, a long name). A description box has
+     no text line the browser can use, so its cell gets an empty one, as high as the box, that the box lies on. */
+  .dt:has(> thead .lc-brand) > thead > tr > th { vertical-align: bottom; }
+  .dt:has(> thead .lc-brand) > tbody > tr > td { vertical-align: baseline; }
+  .dt:has(> thead .lc-brand) > tbody > tr > td.lc-remove .icon-btn { display: inline-flex; vertical-align: middle; }
+  .dt td.lc-desc:has(> .line-desc) { white-space: nowrap; }
+  .dt td.lc-desc:has(> .line-desc)::before { content: '\200b'; display: inline-block; width: 0; height: 30px; line-height: 30px; }
+  .dt td.lc-desc > .line-desc { display: inline-block; vertical-align: top; }
   .line-table > tbody > tr > td.lc-incl { width: 1%; white-space: nowrap; }
   /* while it is typed in, the description opens over the lines below, so the row keeps its height */
   .line-table td.lc-desc:has(> .line-desc) { position: relative; }
@@ -4523,14 +4533,23 @@ html:has(.cv-full) .topnav { z-index: 1; }
   /* room for the added columns: narrower boxes and cell padding, and a long heading may wrap */
   .line-table.line-cards td, .line-table.line-cards th { padding-inline: 5px; }
   .line-table.line-cards th { white-space: normal; vertical-align: bottom; }
+  /* a price heading may take two lines: each of them ends where the price box ends, not over the history button after it */
+  .line-table.line-cards th.lh-amt-tools { padding-inline-end: calc(5px + var(--lh-tools-room)); }
+  .line-table.line-cards th.lh-amt-tools::after { display: none; }
   .line-table.line-cards td.lc-desc { min-width: 130px; width: 20%; }
   /* a price shows all its figures: no room kept for the browser's up and down arrows */
-  .line-table.line-cards input.amt { padding-inline: 5px; appearance: textfield; }
+  .line-table.line-cards input.amt, .line-table.line-cards .qty-in input[type=number] { padding-inline: 5px; appearance: textfield; }
   .line-table.line-cards input.amt::-webkit-inner-spin-button, .line-table.line-cards input.amt::-webkit-outer-spin-button { appearance: none; margin: 0; }
+  .line-table.line-cards .qty-in input[type=number]::-webkit-inner-spin-button, .line-table.line-cards .qty-in input[type=number]::-webkit-outer-spin-button { appearance: none; margin: 0; }
   /* a grid still wider than its card (large amounts, a small laptop, a tablet) moves sideways inside the card */
   .lines.lines-wide { overflow-x: auto; }
   .lines.lines-wide > :not(table) { position: sticky; inset-inline-start: 0; }
   .lines.lines-wide > table > thead > tr > th:first-child { z-index: 5; }
+  /* the columns that stay in view (the item, and on a tablet the row's buttons) stand at the card's very edge, so no
+     figure passes through the card's own margin beside them */
+  .lines.lines-wide { --lines-pad: 16px; }
+  .paper .lines.lines-wide { --lines-pad: 0px; }
+  .lines.lines-wide > table > thead > tr > th:first-child, .lines.lines-wide > table > tbody > tr > td:first-child { inset-inline-start: calc(-1 * var(--lines-pad)); }
   .line-table.line-cards td.lc-remove { min-width: 70px; white-space: nowrap; }
   .line-table.line-cards td.lc-remove .icon-btn { display: inline-flex; }
 }
@@ -4546,11 +4565,12 @@ html:has(.cv-full) .topnav { z-index: 1; }
 }
 @media (min-width: 761px) and (max-width: 1399px) {
   .line-table.line-cards td, .line-table.line-cards th { padding-inline: 4px; }
+  .line-table.line-cards th.lh-amt-tools { padding-inline-end: calc(4px + var(--lh-tools-room)); }
   .line-table.line-cards > tbody > tr > td.lc-item { min-width: 126px; }
-  .line-table.line-cards td.lc-desc { min-width: 112px; }
-  .line-table.line-cards .qty-in input[type=number] { width: 58px; }
+  .line-table.line-cards td.lc-desc { min-width: 106px; }
+  .line-table.line-cards .qty-in input[type=number] { width: 64px; }
   .line-table.line-cards .qty-in > .uom-sel, .line-table.line-cards .qty-in > span.muted { width: 76px; min-width: 76px; max-width: 76px; }
-  .line-table.line-cards td.lc-qty .qty-in:has(> .uom-eq, > .line-limit-note, > .qty-tip) { width: 142px; }
+  .line-table.line-cards td.lc-qty .qty-in:has(> .uom-eq, > .line-limit-note, > .qty-tip) { width: 148px; }
   .line-table.line-cards input.amt:not(.disc) { width: 72px; }
   .line-table.line-cards input.amt.disc { width: 46px; }
   .line-table.line-cards .tax-sel { max-width: 88px; }

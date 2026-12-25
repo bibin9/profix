@@ -295,7 +295,7 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaul
       }}>
         <thead><tr>{multi && <th className="sel-cell"><SelCheck state={pageState(ticked, skus)} onChange={() => { setUndo(null); setTicked(setMany(ticked, skus, pageState(ticked, skus) !== 'all')) }} label={tr('Select every line')} testid="lines-sel-all" /></th>}<th>{tr('Item')}</th><ItemHeads /><th className="num lc-qty-h">{tr('Quantity')}</th>{amountLabel && <th className={rateTools ? 'num lh-amt-tools' : 'num'}>{tr(amountLabel)} ({cur})</th>}{amountLabel && <th className="num">{tr('With tax')} ({cur})</th>}{withDisc && <th className="num">{tr('Disc %')}</th>}{(withDisc || withNet) && <th className="num">{tr('Net')} ({cur})</th>}{taxCol && <th data-testid="line-tax-head">{tr('Tax code')}</th>}{withVat && <th className="num" data-testid="line-vat-head">{tr('Amount incl. VAT')} ({cur})</th>}{info && <th>{tr(withDisc ? 'Stock, last rate and checks' : 'Availability')}</th>}<th aria-label={tr('Remove')} /></tr></thead>
         <tbody>
-          {lines.length === 0 && <tr><td colSpan={(withDisc ? 9 : withNet ? 8 : 7) + (amountLabel ? 1 : 0) + (multi ? 1 : 0) + (taxCol ? 1 : 0) + (withVat ? 1 : 0)} className="empty-cell">{tr('No lines yet. Scan a barcode or pick an item above.')}</td></tr>}
+          {lines.length === 0 && <tr><td colSpan={5 + (amountLabel ? 2 : 0) + (withDisc ? 2 : withNet ? 1 : 0) + (info ? 1 : 0) + (multi ? 1 : 0) + (taxCol ? 1 : 0) + (withVat ? 1 : 0)} className="empty-cell">{tr('No lines yet. Scan a barcode or pick an item above.')}</td></tr>}
           {lines.map((l, i) => {
             const it = idx.items.get(l.sku)
             const f = fOf(l)

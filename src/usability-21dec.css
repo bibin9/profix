@@ -71,7 +71,7 @@ table[data-testid="att-table"] .num-input { width: 7em; max-width: 100%; text-al
   .line-table td.lc-remove { white-space: normal; width: 1%; }
   .line-table td.lc-remove > * { display: flex; margin-inline: auto; }
   .line-table:has(> tbody > tr > td.lc-remove:last-child) > thead > tr > th:last-child, .line-table > tbody > tr > td.lc-remove {
-    position: sticky; inset-inline-end: 0; z-index: 1; }
+    position: sticky; inset-inline-end: calc(-1 * var(--lines-pad, 0px)); z-index: 1; } /* --lines-pad: the card's margin, styles.css 26 Dec */
   .line-table > tbody > tr > td.lc-remove { background: var(--card, #fff); }
   .line-table:has(> tbody > tr > td.lc-remove:last-child) > thead > tr > th:last-child { z-index: 4; }
   .line-table > tbody > tr > td.lc-remove { box-shadow: -6px 0 6px -6px rgb(15 27 45 / .25); }
