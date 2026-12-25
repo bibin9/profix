@@ -67,7 +67,8 @@ test.describe('laptop 1366×768', () => {
         const range = document.createRange(); if (item) range.selectNodeContents(item)
         const lines = item ? new Set([...range.getClientRects()].filter(x => x.width > 1).map(x => Math.round(x.top))).size : 1
         return /Last sold to them/.test(r.textContent || '') || lines > 1 || (item ? item.getBoundingClientRect().height > lh * 1.6 + 24 : false) }))
-      rows.forEach((h, i) => expect(h, `line ${i + 1}`).toBeLessThanOrEqual(notes[i] ? 60 : 40))
+      // since 25 Dec every line also has its brand, its own description box and the price with tax under the price
+      rows.forEach((h, i) => expect(h, `line ${i + 1}`).toBeLessThanOrEqual(notes[i] ? 108 : 88))
       // nothing hidden: quantity, price, discount, net, the stock note and Remove are all on each line
       const first = dr.locator('table.line-table tbody tr').first()
       await expect(first.locator('input[data-testid^="qty-"]')).toBeVisible()
@@ -107,7 +108,7 @@ test.describe('laptop 1366×768', () => {
     await openNew(page, '/#/inventory/transfers', /^\+?\s*New transfer/)
     const n = await addLines(page, 6)
     test.skip(n === 0, 'no transferable stock for this role')
-    for (const h of await lineRows(page)) expect(h).toBeLessThanOrEqual(40)
+    for (const h of await lineRows(page)) expect(h).toBeLessThanOrEqual(84) // with the brand and the description box (25 Dec)
     await shot(page, 'vis-04-transfer-storekeeper')
   })
 
