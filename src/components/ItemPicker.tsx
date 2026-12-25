@@ -1,3 +1,4 @@
+import { ItemFacts } from './ItemFacts'
 import { cx } from '../lib/util'
 import { SlideSide, useSlide } from './Slide'
 import { WrapSelect } from './MasterSelect'
@@ -356,7 +357,7 @@ export function ItemPicker({ ctx, onClose, onAdd, allow, rateOf, stockAt, onDoc,
           {review && count > 0 && <div className="ip-review" data-testid="ip-review-list">
             <table className="dt compact-table"><thead><tr><th>{t('Item')}</th><th className="num">{t('Quantity')}</th><th>{t('Unit')}</th><th>{t('Stock')}</th><th aria-label={t('Remove')} /></tr></thead>
               <tbody>{basket.map(b => <tr key={b.sku} data-testid={`ip-b-${b.sku}`}>
-                <td><b>{b.sku}</b> <span className="muted small">{b.name}</span></td>
+                <td><b>{b.sku}</b> <span className="muted small">{b.name}</span><ItemFacts sku={b.sku} /></td>
                 <td className="num"><input type="number" min={0} step="any" className="amt" value={b.qty || ''} onChange={e => setB(b.sku, { qty: Math.max(0, Number(e.target.value)) })} aria-label={`${t('Quantity for')} ${b.sku}`} data-testid={`ip-bqty-${b.sku}`} /></td>
                 <td>{b.units.length > 1 ? <WrapSelect value={b.uom} data-nosearch onChange={e => setB(b.sku, { uom: e.target.value })} aria-label={`${t('Unit for')} ${b.sku}`} data-testid={`ip-buom-${b.sku}`}>{b.units.map(x => <option key={x.uom} value={x.uom}>{x.uom}</option>)}</WrapSelect> : b.uom}</td>
                 <td>{b.available == null ? <span className="muted">—</span> : short(b) ? <span className="ip-short" data-testid={`ip-bshort-${b.sku}`}>{t('Short')}: {fmtQty(b.available)} {b.stockUom} {t('available')}</span> : <span>{fmtQty(b.available)} {b.stockUom}</span>}</td>
@@ -410,7 +411,7 @@ function PasteRows({ ctx, local, server, allow, onTake }: {
     {rows && <table className="dt compact-table ip-paste-table" data-testid="ip-paste-preview"><thead><tr><th>#</th><th>{t('Pasted')}</th><th className="num">{t('Qty')}</th><th>{t('Unit')}</th><th>{t('Result')}</th></tr></thead>
       <tbody>{rows.map(r => <tr key={r.row} className={`ip-pr ip-pr-${r.status}`} data-testid={`ip-pr-${r.row}`}>
         <td>{r.row}</td><td>{r.code || <span className="muted">—</span>}</td><td className="num">{fmtQty(r.qty)}</td><td>{r.uom ?? <span className="muted">—</span>}</td>
-        <td><b>{t(label[r.status])}</b>{r.sku && <> · {r.sku} <span className="muted">{r.name}</span></>}{r.reason && r.status !== 'matched' && <div className="muted small">{r.reason}</div>}
+        <td><b>{t(label[r.status])}</b>{r.sku && <> · {r.sku} <span className="muted">{r.name}</span><ItemFacts sku={r.sku} /></>}{r.reason && r.status !== 'matched' && <div className="muted small">{r.reason}</div>}
           {r.status === 'several' && <select data-nosearch defaultValue="" onChange={e => choose(r.row, e.target.value)} aria-label={`${t('Choose the item for row')} ${r.row}`} data-testid={`ip-pr-choose-${r.row}`}>
             <option value="">{t('Choose the item…')}</option>{r.candidates?.map(c => <option key={c.sku} value={c.sku}>{c.sku} · {c.name}</option>)}</select>}</td>
       </tr>)}</tbody></table>}

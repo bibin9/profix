@@ -21,7 +21,7 @@ import { printedHtml } from '../lib/printDoc'
 import { ENQUIRY_SOURCES, type EnquirySource, type Quotation } from '../lib/types'
 import { Drawer, Field, Section, StatusBadge, AsideBlock, AsideRow, Modal, Badge } from '../components/ui'
 import { ProcessBox } from '../components/ProcessBox'
-import { Btn, LineEditor, Actions, type EditLine, lineUnit, QtyShown } from './common'
+import { Btn, LineEditor, Actions, type EditLine, lineUnit, QtyShown, lineDesc } from './common'
 import { lineInclVat, lineVatOf, rateOf, saleTaxDefault, taxChoices, taxNameOf, useTaxCodes } from '../lib/taxCodes'
 import { daysBetween, expiryProblem, quoteApproval } from '../lib/quoteStatus'
 import { PriceHistoryButton } from '../components/PriceHistory'
@@ -55,7 +55,7 @@ function Lines({ lines, vat }: { vat?: number; lines: ({ sku: string; qty: numbe
   const withTax = lines.some(l => l.tax)
   return <>
     <table data-qcols="2" className="dt"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Qty')}</th><th className="num">{tx('Unit price')}</th><th className="num">{tx('Line total')}</th>{withTax && <th>{tx('Tax code')}</th>}<th className="num">{tx('Amount incl. VAT')}</th></tr></thead>
-      <tbody>{lines.map(l => <tr key={l.sku}><td><ItemLink sku={l.sku} /> <span className="muted">{idx.items.get(l.sku)?.name}</span><ItemFacts sku={l.sku} /></td><td className="num"><QtyShown sku={l.sku} qty={l.qty} uom={l.uom} mix={l.mix} /></td><td className="num">{fmtAED(l.price)}</td><td className="num">{fmtAED(l.qty * l.price)}</td>{withTax && <td data-testid={`quote-tax-${l.sku}`}>{taxNameOf(codes, l.tax)}</td>}<td className="num" data-testid={`line-incl-${l.sku}`}>{fmtAED(l.lineVat != null ? round2((l.lineNet ?? l.qty * l.price) + l.lineVat) : lineInclVat(l.qty * l.price, rateOf(codes, l.tax)))}</td></tr>)}</tbody></table>
+      <tbody>{lines.map(l => <tr key={l.sku}><td><ItemLink sku={l.sku} /> <span className="muted">{idx.items.get(l.sku)?.name}</span><ItemFacts sku={l.sku} desc={l.desc} /></td><td className="num"><QtyShown sku={l.sku} qty={l.qty} uom={l.uom} mix={l.mix} /></td><td className="num">{fmtAED(l.price)}</td><td className="num">{fmtAED(l.qty * l.price)}</td>{withTax && <td data-testid={`quote-tax-${l.sku}`}>{taxNameOf(codes, l.tax)}</td>}<td className="num" data-testid={`line-incl-${l.sku}`}>{fmtAED(l.lineVat != null ? round2((l.lineNet ?? l.qty * l.price) + l.lineVat) : lineInclVat(l.qty * l.price, rateOf(codes, l.tax)))}</td></tr>)}</tbody></table>
     <div className="totals"><span>{tx('Net')} {fmtAED(net)}</span><span>{vat != null ? tx('VAT') : VAT_LABEL} {fmtAED(vat ?? net * VAT_RATE)}</span><b>{tx('Total')} {fmtAED(net + (vat ?? net * VAT_RATE))}</b></div>
   </>
 }
@@ -115,7 +115,7 @@ export function EnquiryNew({ customerId, editId }: { customerId?: string; editId
   const editing = editId ? idx.data.enquiries.find(x => x.id === editId) : undefined
   const owners = [...new Set(idx.data.enquiries.map(x => x.owner))].sort(), me = useMeAsOwner()
   const [f, setF] = useState<{ customerId: string; source: EnquirySource; subject: string; owner: string; ownerId?: string; branchId?: BranchPick; wh: string; campaignId?: string }>(editing ? { ownerId: editing.ownerId, branchId: editing.branchId ?? null, campaignId: editing.campaignId, customerId: editing.customerId, source: editing.source, subject: editing.subject, owner: editing.owner, wh: editing.wh } : { customerId: customerId ?? '', source: 'Phone' as EnquirySource, subject: '', ...(server ? me : { owner: owners.includes(user.name.split(' ')[0]) ? user.name.split(' ')[0] : owners[0] ?? '' }), wh: firstStore(idx.data.warehouses, prefs.warehouse) })
-  const [lines, setLines] = useState<EditLine[]>(() => (editing?.lines ?? []).map(l => ({ sku: l.sku, qty: l.qty, amount: l.price, ...(l.uom ? { uom: l.uom } : {}), ...(l.mix ? { mix: l.mix } : {}) })))
+  const [lines, setLines] = useState<EditLine[]>(() => (editing?.lines ?? []).map(l => ({ sku: l.sku, qty: l.qty, amount: l.price, ...lineUnit(l) })))
   const [first] = useState(() => JSON.stringify([f, lines]))
   // BR-79: files chosen while the enquiry is entered go up when it is saved
   const att = usePendingFiles()
@@ -172,12 +172,12 @@ export function QuoteNew({ fromEnquiry, customerId, items, editId, reviseId }: {
   // each line starts at the customer's standing discount, as a new line does; not one at their own fixed price (22 Dec)
   const seed = (id: string): EditLine[] => {
     const e = open.find(x => x.id === id), disc = customerDiscount(idx.data, e?.customerId)
-    return (e?.lines ?? []).map(l => ({ sku: l.sku, qty: l.qty, amount: l.price, ...(disc && !customerPriceOn(idx.data, e?.customerId, l.sku, undefined, l.uom) ? { disc } : {}), ...(l.uom ? { uom: l.uom } : {}) }))
+    return (e?.lines ?? []).map(l => ({ sku: l.sku, qty: l.qty, amount: l.price, ...(disc && !customerPriceOn(idx.data, e?.customerId, l.sku, undefined, l.uom) ? { disc } : {}), ...(l.uom ? { uom: l.uom } : {}), ...lineDesc(l) }))
   }
   const [elines, setElines] = useState<EditLine[]>(() => seed(fromEnquiry ?? open[0]?.id ?? ''))
   const setEnq = (id: string) => { setEnqState(id); setElines(seed(id)) }
   const [f, setF] = useState({ customerId: from?.customerId ?? customerId ?? '', source: 'Email' as EnquirySource, wh: from?.wh || (firstStore(idx.data.warehouses, prefs.warehouse)) })
-  const [lines, setLines] = useState<EditLine[]>(() => !from && items && customerId ? items.filter(i => idx.items.get(i.sku)).map(i => { const disc = customerDiscount(idx.data, customerId); return { sku: i.sku, qty: i.qty, amount: priceFor(idx.data, customerId, i.sku), ...(disc && !customerPriceOn(idx.data, customerId, i.sku) ? { disc } : {}) } }) : (from?.lines ?? []).map(l => { const x = l as typeof l & { list?: number; disc?: number }; return { sku: l.sku, qty: l.qty, amount: x.list ?? l.price, ...(x.disc ? { disc: x.disc } : {}), ...(l.uom ? { uom: l.uom } : {}), ...(l.mix ? { mix: l.mix } : {}), ...(l.tax ? { tax: l.tax } : {}) } }))
+  const [lines, setLines] = useState<EditLine[]>(() => !from && items && customerId ? items.filter(i => idx.items.get(i.sku)).map(i => { const disc = customerDiscount(idx.data, customerId); return { sku: i.sku, qty: i.qty, amount: priceFor(idx.data, customerId, i.sku), ...(disc && !customerPriceOn(idx.data, customerId, i.sku) ? { disc } : {}) } }) : (from?.lines ?? []).map(l => { const x = l as typeof l & { list?: number; disc?: number }; return { sku: l.sku, qty: l.qty, amount: x.list ?? l.price, ...(x.disc ? { disc: x.disc } : {}), ...(l.uom ? { uom: l.uom } : {}), ...(l.mix ? { mix: l.mix } : {}), ...lineDesc(l), ...(l.tax ? { tax: l.tax } : {}) } }))
   // what the Edit form opened with, so leaving it unchanged asks nothing
   const [first] = useState(() => JSON.stringify(lines))
   const owner = user.name.split(' ')[0]
@@ -250,7 +250,7 @@ export function QuoteNew({ fromEnquiry, customerId, items, editId, reviseId }: {
           <LineEditor key={enq} side="sell" withDisc withVat defaultDisc={customerDiscount(idx.data, pick.customerId)} lines={elines} onChange={setElines} party={pick.customerId || undefined} amountLabel="Unit price" defaultAmount={(i, u) => priceFor(idx.data, pick.customerId, i.sku, undefined, u)} priceOf={{ customerId: pick.customerId }} fx={lineFx} taxCol={taxColFor(pick.customerId)} rateTools={sku => <PriceHistoryButton sku={sku} side="sales" partyId={pick.customerId || undefined} />} />
           {elines.length > 0 && <QuoteTotals lines={elines} rate={rateFor(pick.customerId)} />}</>}
         {pick && !server && <Section title="Lines from the enquiry"><table data-qcols="2" className="dt"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Qty')}</th><th className="num">{tx('Price')}</th></tr></thead>
-          <tbody>{pick.lines.map(l => <tr key={l.sku}><td><ItemLink sku={l.sku} /> <span className="muted">{idx.items.get(l.sku)?.name}</span><ItemFacts sku={l.sku} /></td><td className="num"><QtyShown sku={l.sku} qty={l.qty} uom={l.uom} mix={l.mix} /></td><td className="num">{fmtAED(l.price)}</td></tr>)}</tbody></table>
+          <tbody>{pick.lines.map(l => <tr key={l.sku}><td><ItemLink sku={l.sku} /> <span className="muted">{idx.items.get(l.sku)?.name}</span><ItemFacts sku={l.sku} desc={l.desc} /></td><td className="num"><QtyShown sku={l.sku} qty={l.qty} uom={l.uom} mix={l.mix} /></td><td className="num">{fmtAED(l.price)}</td></tr>)}</tbody></table>
           <QuoteTotals lines={pick.lines} />
           {fxp.currency !== currencyCode() && <p className="small"><FxTotal fx={fxp} aed={round2(docValue(pick.lines) * (1 + VAT_RATE))} label={`Quotation total in ${fxp.currency}`} testid="qn-fx-total" /></p>}
           <p className="small muted">You can change prices on the draft before sending it.</p></Section>}
@@ -358,7 +358,7 @@ export function QuoteView({ id }: { id: string }) {
       <FxLine fx={q.fx} total={total} what="quotation" />
       {!server && (st === 'Draft' || st === 'Awaiting approval') ? <Section title="Quoted lines">
         <table data-qcols="2" className="dt"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Qty')}</th><th className="num">{tx('List')}</th><th className="num">{tx('Unit price')}</th><th className="num">{tx('Discount')}</th><th className="num">{tx('Margin')}</th><th className="num">{tx('Line total')}</th></tr></thead>
-          <tbody>{q.lines.map(l => { const c = checks.lines.find(x => x.sku === l.sku)!; const lim = mine.limit; return <tr key={l.sku}><td><b><ItemLink sku={l.sku} /></b> <span className="muted">{idx.items.get(l.sku)?.name}</span><ItemFacts sku={l.sku} /></td><td className="num"><QtyShown sku={l.sku} qty={l.qty} uom={l.uom} mix={l.mix} /></td><td className="num">{fmtAED(c.list)}</td>
+          <tbody>{q.lines.map(l => { const c = checks.lines.find(x => x.sku === l.sku)!; const lim = mine.limit; return <tr key={l.sku}><td><b><ItemLink sku={l.sku} /></b> <span className="muted">{idx.items.get(l.sku)?.name}</span><ItemFacts sku={l.sku} desc={l.desc} /></td><td className="num"><QtyShown sku={l.sku} qty={l.qty} uom={l.uom} mix={l.mix} /></td><td className="num">{fmtAED(c.list)}</td>
             <td className="num">{st === 'Draft' ? <InlineNumber value={l.price} money label={`Unit price for ${l.sku}`} testid={`qprice-${l.sku}`} onSave={v => act(d => setQuotePrice(d, q.id, l.sku, v, user.id))} /> : fmtAED(l.price)}</td>
             <td className="num"><span className={`q-disc ${c.disc > lim + 1e-9 ? 'over' : ''}`}>{(c.disc * 100).toFixed(1)}%</span></td><td className="num"><span className={`q-disc ${c.margin < rulesMin(idx.data) ? 'over' : ''}`}>{(c.margin * 100).toFixed(1)}%</span></td><td className="num">{fmtAED(l.qty * l.price)}</td></tr> })}</tbody></table>
         <div className="totals"><span>{tx('Net')} {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>{tx('Total')} {fmtAED(net * (1 + VAT_RATE))}</b></div>
@@ -368,7 +368,7 @@ export function QuoteView({ id }: { id: string }) {
       {!!q.declines?.length && <Section title="Declined by the customer"><div data-testid="quote-declines">
         <p className="small"><Badge tone="amber">{tx('Partly accepted')}</Badge> <span className="muted">{tx('These quantities were left out of the sales order.')}</span></p>
         <table data-qcols="2 3" className="dt dt-stack"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Declined qty')}</th><th className="num">{tx('Value')}</th><th>{tx('Reason')}</th></tr></thead>
-          <tbody>{q.declines.map(x => <tr key={x.lineNo} data-testid={`quote-decline-${x.lineNo}`}><td className="line-item"><ItemLink sku={x.sku} /> <span className="muted">{idx.items.get(x.sku)?.name}</span><ItemFacts sku={x.sku} /></td>
+          <tbody>{q.declines.map(x => <tr key={x.lineNo} data-testid={`quote-decline-${x.lineNo}`}><td className="line-item"><ItemLink sku={x.sku} /> <span className="muted">{idx.items.get(x.sku)?.name}</span><ItemFacts sku={x.sku} desc={x.desc} /></td>
             <td className="num">{fmtQty(x.qty)}</td><td className="num">{fmtAED(x.value)}</td><td>{x.reason}</td></tr>)}</tbody></table></div></Section>}
       {!!q.versions && q.versions.length > 1 && <Section title="Versions"><table className="dt compact-table" data-testid="quote-versions"><thead><tr><th>{tx('Quotation')}</th><th>{tx('Date')}</th><th className="num">{tx('Total')}</th><th>{tx('Status')}</th></tr></thead>
         <tbody>{q.versions.map(v => { const own = v.id === q.id; return <tr key={v.id}><td>{own ? <b>{v.no}</b> : <button type="button" className="link" onClick={() => openDrawer({ kind: 'quote', id: v.id })} data-testid={`quote-version-${v.no}`}>{v.no}</button>}</td><td>{fmtDate(v.date)}</td><td className="num">{fmtAED(own ? total : v.total)}</td><td><StatusBadge status={own ? st : idx.data.quotations.find(x => x.id === v.id)?.status ?? v.status} /></td></tr> })}</tbody></table></Section>}
@@ -387,7 +387,7 @@ export function QuoteView({ id }: { id: string }) {
  */
 export function QuoteAccept({ q, onClose, onContinue }: { q: Quotation; onClose: () => void; onContinue: (declines: { lineNo: number; qty: number; reason: string }[], accepted?: { by?: string; on?: string }) => void }) {
   const { idx } = useApp()
-  const rows = q.lines.map((l, i) => ({ lineNo: l.lineNo ?? i + 1, sku: l.sku, qty: l.qty, price: l.price, uom: l.uom, mix: l.mix }))
+  const rows = q.lines.map((l, i) => ({ lineNo: l.lineNo ?? i + 1, sku: l.sku, qty: l.qty, price: l.price, uom: l.uom, mix: l.mix, desc: l.desc }))
   const [dec, setDec] = useState<Record<number, { qty: number; reason: string }>>({})
   const [by, setBy] = useState(''), [on, setOn] = useState('')
   const lateOn = on > today()
@@ -420,7 +420,7 @@ export function QuoteAccept({ q, onClose, onContinue }: { q: Quotation; onClose:
       <tbody>{rows.map(r => { const dq = Math.min(r.qty, declinedQty(r.lineNo)), acc = r.qty - dq
         return <tr key={r.lineNo} data-testid={`qa-row-${r.lineNo}`} className={dq > 0 ? 'row-muted' : undefined}>
           <td><input type="checkbox" checked={picked.has(r.lineNo)} onChange={() => togglePick(r.lineNo)} aria-label={tf('Tick {sku}', { sku: r.sku })} data-testid={`qa-pick-${r.lineNo}`} /></td>
-          <td className="line-item"><ItemLink sku={r.sku} bold /> <span className="muted">{idx.items.get(r.sku)?.name}</span><ItemFacts sku={r.sku} /></td>
+          <td className="line-item"><ItemLink sku={r.sku} bold /> <span className="muted">{idx.items.get(r.sku)?.name}</span><ItemFacts sku={r.sku} desc={r.desc} /></td>
           <td className="num"><QtyShown sku={r.sku} qty={r.qty} uom={r.uom} mix={r.mix} /></td>
           <td className="num" data-testid={`qa-acc-${r.lineNo}`}><b>{fmtQty(acc)}</b></td>
           <td className="num"><input type="number" className="amt" min={0} max={r.qty} step="any" value={dq || ''} placeholder="0" onChange={e => setLine(r.lineNo, { qty: Math.min(r.qty, Math.max(0, Number(e.target.value) || 0)) })} aria-label={tf('Declined quantity for {sku}', { sku: r.sku })} data-testid={`qa-dec-${r.lineNo}`} /></td>

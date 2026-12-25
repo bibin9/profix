@@ -1,3 +1,5 @@
+import { WithTax } from '../components/LinePrice'
+import { useItemRate } from '../lib/priceTax'
 import { t as tx, tf } from '../lib/i18n'
 import { listHelp } from '../lib/help/fields'
 import { FieldLabel } from '../components/FieldHelp'
@@ -74,6 +76,7 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
   const applySplit = () => { if (!split || splitLeft !== 0) return; const first = os.find(l => l.rate)?.rate ?? ''; const ls = Object.entries(split).filter(([, q]) => Number(q) > 0).map(([wh, qty]) => ({ ...blankOs(), wh, qty, rate: os.find(l => l.wh === wh && l.rate)?.rate ?? first })); setOs(ls.length ? ls : [blankOs()]); setSplit(null) }
   // round 3: a new item starts with no stock category or group chosen (it started on Lighting / Indoor Lighting)
   const [f, setF] = useState<Item>(existing ?? newItemStart({ typed }))
+  const taxRate = useItemRate('sell')('', f.taxCode)
   // item catalogue (BR-16, BR-20): a new item is a simple item or a product family with variants picked on a preview
   const [mode, setMode] = useState<'simple' | 'variants'>(startFamily ? 'variants' : 'simple')
   const [fam, setFam] = useState<FamilyState>({ axes: [], edits: {} })
@@ -191,15 +194,15 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
           <Field label="Category" hint={tx('Optional')}><CategorySelect value={f.catId ?? ''} onChange={v => setF(x => ({ ...x, catId: v }))} /></Field>
           <div className="field field-wide" data-label="Picture"><FieldLabel text="Picture" /><PictureField item={existing} change={pic} onChange={setPic} /></div>
           <Field label="Stock unit" required><MasterSelect kind="unit" noOpen value={f.uom} onChange={v => setF(x => ({ ...x, uom: v }))} testid="item-uom">{simpleUnits(idx.data).map(u => <option key={u.code} value={u.code}>{u.code} · {u.name}</option>)}</MasterSelect></Field>
-          <Field label="Standard cost (AED)"><input type="number" min={0} step={0.01} value={f.cost} onChange={s('cost')} /></Field>
-          <Field label="List price (AED)"><input type="number" min={0} step={0.01} value={f.price} onChange={s('price')} /></Field>
+          <Field label="Standard cost (AED)"><input type="number" min={0} step={0.01} value={f.cost} onChange={s('cost')} /><WithTax sku="cost" excl={f.cost} rate={taxRate} onExcl={v => setF(x => ({ ...x, cost: v }))} testid="item-cost-tax" /></Field>
+          <Field label="List price (AED)"><input type="number" min={0} step={0.01} value={f.price} onChange={s('price')} /><WithTax sku="price" excl={f.price} rate={taxRate} onExcl={v => setF(x => ({ ...x, price: v }))} testid="item-price-tax" /></Field>
         </> : <>
         <Field label="SKU"><input value={f.sku} onChange={s('sku')} placeholder="e.g. LED-24" /></Field>
         <Field label="Stock unit"><MasterSelect kind="unit" noOpen value={f.uom} onChange={v => setF(x => ({ ...x, uom: v }))} testid="item-uom">{simpleUnits(idx.data).map(u => <option key={u.code} value={u.code}>{u.code} · {u.name}</option>)}</MasterSelect></Field>
         <Field label="Item name" wide><input value={f.name} onChange={s('name')} /></Field>
         <Field label="Stock group"><input list="groups" value={f.group} onChange={s('group')} /><datalist id="groups">{groups.map(c => <option key={c} value={c} />)}</datalist></Field>
-        <Field label="Standard cost (AED)"><input type="number" min={0} step={0.01} value={f.cost} onChange={s('cost')} /></Field>
-        <Field label="List price (AED)"><input type="number" min={0} step={0.01} value={f.price} onChange={s('price')} /></Field>
+        <Field label="Standard cost (AED)"><input type="number" min={0} step={0.01} value={f.cost} onChange={s('cost')} /><WithTax sku="cost" excl={f.cost} rate={taxRate} onExcl={v => setF(x => ({ ...x, cost: v }))} testid="item-cost-tax" /></Field>
+        <Field label="List price (AED)"><input type="number" min={0} step={0.01} value={f.price} onChange={s('price')} /><WithTax sku="price" excl={f.price} rate={taxRate} onExcl={v => setF(x => ({ ...x, price: v }))} testid="item-price-tax" /></Field>
         <Field label="Barcode (optional)"><input value={f.barcode} onChange={s('barcode')} placeholder="Type or scan" data-testid="item-barcode" /></Field>
         </>}
       </div>
@@ -225,7 +228,7 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
   const picField = <div className="field field-wide" data-label="Picture"><FieldLabel text="Picture" /><PictureField item={existing} change={pic} onChange={setPic} /></div>
   const reorderField = showsStockFields(f.kind) && <Field label="Reorder level"><input type="number" min={0} step={1} value={f.reorderLevel} onChange={s('reorderLevel')} /></Field>
   const binField = showsStockFields(f.kind) && <Field label="Shelf / bin" hint="Where it sits, e.g. A-02-1; blank: worked out from the category"><input value={f.bin ?? ''} onChange={e => setF(x => ({ ...x, bin: e.target.value.toUpperCase() || undefined }))} data-testid="item-bin" /></Field>
-  const minPriceField = <Field label="Bottom price (AED)" hint="Lowest price per unit it may be sold at; blank = no floor"><input type="number" min={0} step={0.01} value={f.minPrice ?? ''} onChange={e => setF(x => ({ ...x, minPrice: e.target.value === '' ? undefined : Number(e.target.value) }))} data-testid="item-min-price" /></Field>
+  const minPriceField = <Field label="Bottom price (AED)" hint="Lowest price per unit it may be sold at; blank = no floor"><input type="number" min={0} step={0.01} value={f.minPrice ?? ''} onChange={e => setF(x => ({ ...x, minPrice: e.target.value === '' ? undefined : Number(e.target.value) }))} data-testid="item-min-price" /><WithTax sku="bottom" excl={f.minPrice} rate={taxRate} onExcl={v => setF(x => ({ ...x, minPrice: v || undefined }))} testid="item-min-price-tax" /></Field>
   const moreBody = <>
       <h3 className="form-sub">Reporting</h3>
       <p className="small muted">Used to group and filter the sales reports, such as Brand Wise or Department Wise.</p>
@@ -269,7 +272,7 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
             {u.uom && f.uom && packSizes(idx.data, u.uom, f.uom).length > 1 && <><datalist id={`iu-sizes-${i}`}>{packSizes(idx.data, u.uom, f.uom).map(k => <option key={k} value={k} />)}</datalist>
               <span className="pack-sizes" data-testid={`iu-sizes-${i}`}>{packSizes(idx.data, u.uom, f.uom).map(k => <button key={k} type="button" className={`link small${u.factor === k ? ' on' : ''}`} aria-pressed={u.factor === k} onClick={() => setUnit(i, { factor: k })} data-testid={`iu-size-${i}-${k}`}>{k}</button>)}</span></>}</td>
           <td><input value={u.barcode ?? ''} onChange={e => setUnit(i, { barcode: e.target.value })} aria-label={`${u.uom || 'Unit'} barcode`} data-testid={`iu-barcode-${i}`} /></td>
-          <td className="num"><input type="number" min={0} step={0.01} value={u.price ?? ''} placeholder={u.factor ? String(Math.round(f.price * u.factor * 100) / 100) : ''} onChange={e => setUnit(i, { price: e.target.value === '' ? undefined : Number(e.target.value) })} aria-label={`${u.uom || 'Unit'} price`} data-testid={`iu-price-${i}`} /></td>
+          <td className="num"><input type="number" min={0} step={0.01} value={u.price ?? ''} placeholder={u.factor ? String(Math.round(f.price * u.factor * 100) / 100) : ''} onChange={e => setUnit(i, { price: e.target.value === '' ? undefined : Number(e.target.value) })} aria-label={`${u.uom || 'Unit'} price`} data-testid={`iu-price-${i}`} /><WithTax sku={u.uom || 'Unit'} excl={u.price} rate={taxRate} onExcl={v => setUnit(i, { price: v || undefined })} testid={`iu-price-tax-${i}`} /></td>
           <td><button className="icon-btn" aria-label={`Remove ${u.uom || 'unit'}`} onClick={() => setF(x => ({ ...x, uoms: (x.uoms ?? []).filter((_, j) => j !== i) }))}><Trash2 size={15} /></button></td>
         </tr>)}</tbody></table>
       <div className="inline-form"><button className="link small" onClick={() => setF(x => ({ ...x, uoms: [...(x.uoms ?? []), { uom: '', factor: 0 }] }))} data-testid="iu-add">Add a unit</button></div>
@@ -349,8 +352,8 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
             <select value={f.kind ?? ''} disabled={!!existing && stocked} onChange={e => setF(x => ({ ...x, kind: (e.target.value || undefined) as Item['kind'], ...(e.target.value ? { reorderLevel: 0, batchTracked: false, hasExpiry: false, bin: undefined, serialTracked: false, serialPrefix: undefined } : {}) }))} data-testid="item-kind">
               <option value="">Stock item</option><option value="service">Service</option><option value="nonstock">Non-stock item</option>
             </select></Field>
-          <Field label="Standard cost (AED)"><input type="number" min={0} step={0.01} value={f.cost} onChange={s('cost')} /></Field>
-          <Field label="List price (AED)"><input type="number" min={0} step={0.01} value={f.price} onChange={s('price')} /></Field>
+          <Field label="Standard cost (AED)"><input type="number" min={0} step={0.01} value={f.cost} onChange={s('cost')} /><WithTax sku="cost" excl={f.cost} rate={taxRate} onExcl={v => setF(x => ({ ...x, cost: v }))} testid="item-cost-tax" /></Field>
+          <Field label="List price (AED)"><input type="number" min={0} step={0.01} value={f.price} onChange={s('price')} /><WithTax sku="price" excl={f.price} rate={taxRate} onExcl={v => setF(x => ({ ...x, price: v }))} testid="item-price-tax" /></Field>
         </div>
         <ItemAttributes catId={f.catId} spec={f.spec} onChange={spec => setF(x => ({ ...x, spec }))} />
       </FormSeg>
@@ -407,8 +410,8 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
         <Field label="Stock category"><input list="cats" value={f.category} onChange={s('category')} /><datalist id="cats">{cats.map(c => <option key={c} value={c} />)}</datalist></Field>
         <Field label="Stock group"><input list="groups" value={f.group} onChange={s('group')} /><datalist id="groups">{groups.map(c => <option key={c} value={c} />)}</datalist></Field>
         </>}
-        <Field label={family ? 'Standard cost (AED), each' : 'Standard cost (AED)'}><input type="number" min={0} step={0.01} value={f.cost} onChange={s('cost')} /></Field>
-        <Field label={family ? 'List price (AED), each' : 'List price (AED)'}><input type="number" min={0} step={0.01} value={f.price} onChange={s('price')} /></Field>
+        <Field label={family ? 'Standard cost (AED), each' : 'Standard cost (AED)'}><input type="number" min={0} step={0.01} value={f.cost} onChange={s('cost')} /><WithTax sku="cost" excl={f.cost} rate={taxRate} onExcl={v => setF(x => ({ ...x, cost: v }))} testid="item-cost-tax" /></Field>
+        <Field label={family ? 'List price (AED), each' : 'List price (AED)'}><input type="number" min={0} step={0.01} value={f.price} onChange={s('price')} /><WithTax sku="price" excl={f.price} rate={taxRate} onExcl={v => setF(x => ({ ...x, price: v }))} testid="item-price-tax" /></Field>
         {!family && <>
         {reorderField}
         <Field label="Barcode (optional)" hint="Type it or scan with a keyboard-style scanner"><input value={f.barcode} onChange={s('barcode')} placeholder="e.g. 100004" data-testid="item-barcode" /></Field>

@@ -66,7 +66,7 @@ test('items as the Owner: Save and add another keeps a blank form, a 0 is replac
   await dr.locator('.field', { hasText: 'Item name' }).locator('input').fill(`UAT Floodlight ${n}`)
   await dr.getByTestId('item-cat').selectOption({ label: 'Accessories' }); await dr.getByTestId('item-brand').selectOption({ label: 'E2E Brand' })
   // the 0 in Standard cost is replaced by the first key, not typed after
-  const cost = dr.locator('.field', { hasText: 'Standard cost' }).locator('input')
+  const cost = dr.locator('.field', { hasText: 'Standard cost' }).locator('input').first()
   await expect(cost).toHaveValue('0')
   await cost.click()
   await page.keyboard.type('7')

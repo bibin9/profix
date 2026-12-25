@@ -28,7 +28,7 @@ const AR: Record<string, string> = {
 const bi = (en: string) => `${esc(en)}${AR[en] ? `<span class="ar" dir="rtl">${AR[en]}</span>` : ''}`
 export interface PrintSpec {
   kind: DocKind; no: string; date: string; customerId: string
-  meta: [string, string][]; lines: { sku: string; qty: number; price?: number; uom?: string; mix?: boolean; /** the line's own net and VAT, where the document keeps them (each at its tax code) */ lineNet?: number; lineVat?: number }[]; note?: string
+  meta: [string, string][]; lines: { sku: string; qty: number; price?: number; uom?: string; mix?: boolean; /** the line's own item description */ desc?: string; /** the line's own net and VAT, where the document keeps them (each at its tax code) */ lineNet?: number; lineVat?: number }[]; note?: string
   /** VAT rate on the document: 0 for a zero-rated export. Defaults to the standard 5%. */
   rate?: number
   /** Billed in a foreign currency: the total is also shown in that currency at the document's rate (VAT stays in AED). */
@@ -82,7 +82,7 @@ function qtyPrint(it: Item | undefined, l: { qty: number; uom?: string; mix?: bo
 }
 /** Client list 23 Dec (CR-07): brand, part number and description under the item name. */
 export function factsPrint(it: Item | undefined, description?: string) {
-  const f = itemFactsOf(it), d = description ?? f.description
+  const f = itemFactsOf(it, description), d = f.description
   const top = [f.brand && `Brand: ${esc(f.brand)}`, f.part && `Part no.: ${esc(f.part)}`].filter(Boolean).join(' · ')
   return `${top ? `<br><span class="m" data-print="facts">${top}</span>` : ''}${d ? `<br><span class="m">${esc(d)}</span>` : ''}`
 }
@@ -92,7 +92,7 @@ export function docHtml(d: Data, p: PrintSpec): string {
   const rate = p.rate ?? VAT_RATE
   const rows = p.lines.map((l, i) => {
     const it = d.items.find(x => x.sku === l.sku); const net = l.lineNet ?? l.qty * (l.price ?? 0); const vat = l.lineVat ?? net * rate, r = l.lineVat != null && net ? Math.round(vat / net * 200) / 200 : rate
-    return `<tr><td>${i + 1}</td><td><b>${esc(l.sku)}</b><br><span class="m">${esc(it?.name)}</span>${factsPrint(it)}${it?.hsCode || it?.origin ? `<br><span class="m">${it?.hsCode ? 'HS ' + esc(it.hsCode) : ''}${it?.hsCode && it?.origin ? ' · ' : ''}${it?.origin ? 'Origin ' + esc(it.origin) : ''}</span>` : ''}</td><td class="n">${qtyPrint(it, l)}</td>${priced ? `<td class="n">${aed(l.price ?? 0)}</td><td class="n">${aed(net)}</td><td class="n">${r ? `${Math.round(r * 1000) / 10}%` : '0%'}</td><td class="n">${aed(vat)}</td><td class="n">${aed(net + vat)}</td>` : ''}</tr>`
+    return `<tr><td>${i + 1}</td><td><b>${esc(l.sku)}</b><br><span class="m">${esc(it?.name)}</span>${factsPrint(it, l.desc)}${it?.hsCode || it?.origin ? `<br><span class="m">${it?.hsCode ? 'HS ' + esc(it.hsCode) : ''}${it?.hsCode && it?.origin ? ' · ' : ''}${it?.origin ? 'Origin ' + esc(it.origin) : ''}</span>` : ''}</td><td class="n">${qtyPrint(it, l)}</td>${priced ? `<td class="n">${aed(l.price ?? 0)}</td><td class="n">${aed(net)}</td><td class="n">${r ? `${Math.round(r * 1000) / 10}%` : '0%'}</td><td class="n">${aed(vat)}</td><td class="n">${aed(net + vat)}</td>` : ''}</tr>`
   }).join('')
   // the document's own lines carry their net and VAT, so the total is their sum; else one rate over the whole document
   const own = p.lines.length > 0 && p.lines.every(l => l.lineVat != null && l.lineNet != null)
@@ -160,7 +160,7 @@ export const printStatement = (d: Data, kind: 'customer' | 'supplier', partyId: 
 /** Package slip: what is in the boxes, for the driver or courier and the customer's store keeper. */
 export function packageSlipHtml(d: Data, pk: { no: string; date: string; soId: string; customerId: string; lines: { sku: string; qty: number }[]; boxes: number; weightKg: number; dims: string; notes: string; shipment?: { no: string; carrier: string; tracking: string; driver?: string; expected: string } }) {
   const c = d.company, cust = d.customers.find(x => x.id === pk.customerId), so = d.salesOrders.find(x => x.id === pk.soId)
-  const rows = pk.lines.map((l, i) => { const it = d.items.find(x => x.sku === l.sku); return `<tr><td>${i + 1}</td><td><b>${esc(l.sku)}</b><br>${esc(it?.name)}</td><td class="n">${l.qty} ${esc(it?.uom ?? '')}</td></tr>` }).join('')
+  const rows = pk.lines.map((l, i) => { const it = d.items.find(x => x.sku === l.sku); return `<tr><td>${i + 1}</td><td><b>${esc(l.sku)}</b><br>${esc(it?.name)}${factsPrint(it)}</td><td class="n">${l.qty} ${esc(it?.uom ?? '')}</td></tr>` }).join('')
   return `<!doctype html><html><head><meta charset="utf-8"><title>Package slip ${esc(pk.no)}</title><style>${STYLE(c.brandColor ?? '#0f766e')}</style></head><body>
   ${header(d, ['Package Slip', 'قسيمة الطرد'])}
   <div class="grid"><div class="box"><h3>${bi('Deliver to')}</h3><b>${esc(partyShownName(cust))}</b><br>${esc(cust?.contact)} · ${esc(phoneShown(cust?.phone, cust?.phoneCode))}<br>${esc(cust?.city)}</div>

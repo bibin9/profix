@@ -168,7 +168,7 @@ test('opening stock: type the total, Enter splits it across stores; the warehous
   const dr = page.locator('.drawer').last()
   await dr.getByPlaceholder('e.g. LED-24').fill('SPLIT-1')
   await dr.locator('.field', { hasText: 'Item name' }).locator('input').fill('Split Test Lamp')
-  await dr.locator('.field', { hasText: 'Standard cost' }).locator('input').fill('10')
+  await dr.locator('.field', { hasText: 'Standard cost' }).locator('input').first().fill('10')
   await dr.getByTestId('item-os-total').fill('100')
   await dr.getByTestId('item-os-total').press('Enter')
   const sp = page.getByTestId('os-split')
