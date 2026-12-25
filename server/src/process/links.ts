@@ -30,7 +30,7 @@ for (const [net, n] of [['2001::', 23], ['2001:db8::', 32], ['2002::', 16]] as c
 export const isPublic = (ip: string) => isIP(ip) === 4 ? !closed.check(ip, 'ipv4') : isIP(ip) === 6 && open6.check(ip, 'ipv6') && !closed.check(ip, 'ipv6')
 /** The automated tests listen on this machine. Never on a hosted server, whatever is set there. */
 const testing = () => process.env.PROFIX_LINKS_LOCAL === '1' && !process.env.RAILWAY_PUBLIC_DOMAIN && !process.env.RAILWAY_ENVIRONMENT
-const local = (u: URL) => testing() && u.protocol === 'http:' && u.hostname === '127.0.0.1'
+export const local = (u: URL) => testing() && u.protocol === 'http:' && u.hostname === '127.0.0.1'
 
 export function checkAddress(raw: string): URL {
   let u: URL
@@ -49,17 +49,22 @@ export function checkAddress(raw: string): URL {
 export const signature = (key: string, at: number, body: string) => `t=${at},v1=${createHmac('sha256', key).update(`${at}.${body}`).digest('hex')}`
 const WORDS: Record<string, string> = { ENOTFOUND: 'its address was not found', EAI_AGAIN: 'its address was not found', ECONNREFUSED: 'it refused the connection', ECONNRESET: 'it closed the connection', ETIMEDOUT: 'it did not answer' }
 
+/** The addresses a name leads to, all of them public (or this machine, in the tests), fixed for one request: the one checked is the one used. Null: a private network. */
+export async function pin(u: URL): Promise<LookupFunction | null> {
+  let to = [{ address: '127.0.0.1', family: 4 }]
+  if (!local(u)) {
+    to = await dnsLookup(u.hostname, { all: true })
+    if (!to.length || to.some(a => !isPublic(a.address))) return null
+  }
+  return ((_h, o, cb) => { if (o.all) (cb as unknown as (e: null, a: typeof to) => void)(null, to); else cb(null, to[0]!.address, to[0]!.family) }) as LookupFunction
+}
+
 /** Send it. Null when the other side took it; otherwise what went wrong, in words. What the other side answers is not kept. */
 export async function post(url: string, key: string, id: string, body: string): Promise<string | null> {
   try {
     const u = checkAddress(url), at = Math.floor(Date.now() / 1000)
-    let to = [{ address: '127.0.0.1', family: 4 }]
-    if (!local(u)) {
-      to = await dnsLookup(u.hostname, { all: true })
-      // every address it has must be public, and the one checked is the one used
-      if (!to.length || to.some(a => !isPublic(a.address))) return 'its address leads to a private network, where PROfix does not send'
-    }
-    const pinned = ((_h, o, cb) => { if (o.all) (cb as unknown as (e: null, a: typeof to) => void)(null, to); else cb(null, to[0]!.address, to[0]!.family) }) as LookupFunction
+    const pinned = await pin(u)
+    if (!pinned) return 'its address leads to a private network, where PROfix does not send'
     return await new Promise<string | null>(done => {
       const req = (local(u) ? http : https).request(u, { method: 'POST', lookup: pinned, agent: false, signal: AbortSignal.timeout(WAIT_MS),
         headers: { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': Buffer.byteLength(body), 'User-Agent': 'PROfix', 'X-Profix-Id': id, 'X-Profix-Signature': signature(key, at, body) } }, res => {

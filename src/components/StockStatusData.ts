@@ -10,9 +10,9 @@ import { stockStatus, type FigureDoc, type StockStatus } from '../lib/stockstatu
  * undefined while the server's answer is on its way.
  */
 type SDoc = { kind: FigureDoc['kind']; id: string; no: string; date: string; qty: string; party: string | null; expected: string | null }
-type SRow = { sku: string; wh: string; onHand: string; committed: string; available: string; backOrder: string; inTransit: string; onOrder: string; docs: Record<keyof StockStatus['docs'], SDoc[]> }
+type SRow = { sku: string; wh: string; onHand: string; ahead?: string; committed: string; available: string; backOrder: string; inTransit: string; onOrder: string; docs: Record<keyof StockStatus['docs'], SDoc[]> }
 const doc = (d: SDoc): FigureDoc => ({ kind: d.kind, id: d.id, no: d.no, date: d.date, qty: Number(d.qty), ...(d.party ? { party: d.party } : {}), ...(d.expected ? { expected: d.expected } : {}) })
-const fromServer = (r: SRow): StockStatus => ({ sku: r.sku, wh: r.wh, onHand: Number(r.onHand), committed: Number(r.committed), available: Number(r.available), backOrder: Number(r.backOrder), inTransit: Number(r.inTransit), onOrder: Number(r.onOrder),
+const fromServer = (r: SRow): StockStatus => ({ sku: r.sku, wh: r.wh, onHand: Number(r.onHand), ahead: Number(r.ahead ?? 0), committed: Number(r.committed), available: Number(r.available), backOrder: Number(r.backOrder), inTransit: Number(r.inTransit), onOrder: Number(r.onOrder),
   docs: { committed: r.docs.committed.map(doc), backOrder: r.docs.backOrder.map(doc), inTransit: r.docs.inTransit.map(doc), onOrder: r.docs.onOrder.map(doc) } })
 
 export function useStockStatusData(on = true): Map<string, StockStatus> | undefined {

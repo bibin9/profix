@@ -8,7 +8,7 @@ import { insideOf } from '../lib/oneHome'
 import type { Agg, BuilderSpec, Cond, Invoice, ModuleId } from '../lib/types'
 export type { BuilderSpec, Cond, Op } from '../lib/types'
 import type { DrawerSpec } from '../lib/store'
-import { avgCostAsOf, customerExposure, customerPriceList, invoiceBalance, invoiceLines, key, stockAsOf, type Index } from '../lib/engine'
+import { avgCostAsOf, customerExposure, customerPriceList, invoiceBalance, invoiceLines, key, notBelowZero, stockAsOf, type Index } from '../lib/engine'
 import { billBalance, billPoIds, journalFor } from '../lib/accounting'
 import { daysBetween, round2, today } from '../lib/util'
 import { SALES_REPORTS } from './salesReportRows'
@@ -175,7 +175,7 @@ export const SOURCES: Source[] = [
         const qty = st.get(key(it.sku, w.id)) ?? 0; if (!qty) continue
         const reserved = idx.reserved.get(key(it.sku, w.id)) ?? 0; const avg = avgCostAsOf(idx, it.sku, today())
         out.push({ _id: key(it.sku, w.id), _open: { kind: 'item', sku: it.sku }, sku: it.sku, item: it.name, category: it.category, brand: it.brand ?? '', group: it.group, uom: it.uom, branch: idx.branches.get(w.branchId)?.name, warehouse: w.name,
-          qty, reserved, available: qty - reserved, reorder: it.reorderLevel, avg, value: round2(qty * avg), price: it.price, belowReorder: qty - reserved < it.reorderLevel ? 'Yes' : 'No' })
+          qty: notBelowZero(qty), reserved, available: notBelowZero(qty - reserved), reorder: it.reorderLevel, avg, value: round2(qty * avg), price: it.price, belowReorder: qty - reserved < it.reorderLevel ? 'Yes' : 'No' })
       }
       return out
     },
@@ -271,7 +271,7 @@ export const SOURCES: Source[] = [
     fields: [F('sku', 'SKU'), F('name', 'Item'), F('barcode', 'Barcode'), F('category', 'Category'), F('group', 'Stock group'), F('uom', 'Unit'), F('cost', 'Standard cost', 'aed'), F('brand', 'Brand'), F('price', 'Selling price', 'aed'), F('markup', 'Margin %', 'pct'), F('reorder', 'Reorder level', 'qty'), F('onHand', 'On hand, all', 'qty')],
     defaults: ['sku', 'name', 'category', 'cost', 'price', 'markup', 'onHand'],
     rows: idx => idx.data.items.map(i => ({ _id: i.sku, _open: { kind: 'item', sku: i.sku }, sku: i.sku, name: i.name, barcode: i.barcode, category: i.category, brand: i.brand ?? '', group: i.group, uom: i.uom, cost: i.costHidden ? null : i.cost, price: i.price,
-      markup: i.costHidden ? null : i.price ? (i.price - i.cost) / i.price : 0, reorder: i.reorderLevel, onHand: idx.data.warehouses.reduce((s, w) => s + (idx.balance.get(key(i.sku, w.id)) ?? 0), 0) })),
+      markup: i.costHidden ? null : i.price ? (i.price - i.cost) / i.price : 0, reorder: i.reorderLevel, onHand: idx.data.warehouses.reduce((s, w) => s + notBelowZero(idx.balance.get(key(i.sku, w.id)) ?? 0), 0) })),
   },
   {
     id: 'material-requests', label: 'Material request items', module: 'procurement', doc: 'Material Request Item', dateField: 'date',

@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
     "check": "npm run typecheck && npm test",
+    "mock-asp": "tsx mock/asp.ts",
     "compat": "tsx compat/upgrade-check.ts"
   },
   "dependencies": {

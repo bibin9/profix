@@ -2,11 +2,11 @@
    connected to the server yet"). The rows are checked and mapped exactly as in the demo (dataimport.ts, run here on a
    copy of the books), then each record is saved through the same server calls the screens use: items with their
    opening stock, customers and suppliers with their opening invoices and bills, ledger accounts and opening ledger
-   balances. Records are saved one by one; a row the server refuses is reported with the server's reason and the
+   balances, and employees. Records are saved one by one; a row the server refuses is reported with the server's reason and the
    others still go in. Importing the same file again updates what is there by SKU, code or name, so nothing doubles. */
-import type { Data, Item, Party } from './types'
+import type { Data, Employee, Item, Party } from './types'
 import { applyRows, type CheckedRow, type ImportKind, type ImportOptions } from './dataimport'
-import { accountOnServer, openingBalancesOnServer, openingStockOnServer, saveItemOnServer, savePartyOnServer, unitOnServer, unitUpdateOnServer } from './server'
+import { accountOnServer, createEmployeeOnServer, employeeOnServer, employeesOnServer, openingBalancesOnServer, openingStockOnServer, saveItemOnServer, savePartyOnServer, unitOnServer, unitUpdateOnServer, updateEmployeeOnServer, type SEmployee, type SEmployeeIn } from './server'
 import { simpleUnits } from './units'
 import { allGroups } from './coa'
 
@@ -15,10 +15,28 @@ export interface ServerImportResult { created: number; updated: number; skipped:
 const msg = (e: unknown) => (e as Error)?.message ?? String(e)
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
+const num = (s: string | null | undefined) => Number(s ?? 0)
+const asEmployee = (e: SEmployee): Employee => ({
+  id: e.id, no: e.empNo, name: e.name, nationality: e.nationality, department: e.department, designation: e.designation, branchId: e.branchId, joinDate: e.joinDate, status: e.status, email: e.email, phone: e.phone,
+  basic: num(e.basic), housing: num(e.housing), transport: num(e.transport), other: num(e.other), ...(e.eidNo ? { eidNo: e.eidNo } : {}), visaExpiry: e.visaExpiry ?? '', eidExpiry: e.eidExpiry ?? '', passportExpiry: e.passportExpiry ?? '',
+  laborCardNo: e.laborCardNo, bank: e.bankName, iban: e.iban, routingCode: e.routingCode, leaveBalance: num(e.leaveBalance), advance: num(e.advance),
+})
+/** The people already here, to check an employee file against (the screens' own copy of the books does not carry them). */
+export const employeesForImport = async () => (await employeesOnServer('all')).rows.map(asEmployee)
+/** An employee as the file leaves them, as the HR form would send it. `cur`: what the file has no column for is kept. */
+const employeeBody = (e: Employee, cur?: SEmployee): SEmployeeIn => {
+  const iban = e.iban.replace(/\s/g, '')
+  return {
+    name: e.name, nationality: e.nationality === 'Not stated' ? '' : e.nationality, department: e.department, designation: e.designation, branchId: e.branchId, joinDate: e.joinDate, email: e.email, phone: e.phone,
+    basic: String(e.basic), housing: String(e.housing), transport: String(e.transport), other: String(e.other), visaType: cur?.visaType || 'Employment', visaExpiry: e.visaExpiry || null, eidNo: e.eidNo ?? '', eidExpiry: e.eidExpiry || null,
+    passportNo: cur?.passportNo ?? '', passportExpiry: e.passportExpiry || null, laborCardNo: e.laborCardNo, payMethod: cur && (cur.payMethod !== 'cash' || !iban) ? cur.payMethod : iban ? 'bank' : 'cash',
+    bankName: e.bank, iban, routingCode: e.routingCode, leaveBalance: e.leaveBalance, userId: cur?.userId ?? null, ...(cur ? { version: cur.version } : {}),
+  }
+}
+
 export async function importOnServer(d: Data, kind: ImportKind, rows: CheckedRow[], o: ImportOptions, by: string): Promise<ServerImportResult> {
   const out: ServerImportResult = { created: 0, updated: 0, skipped: rows.filter(r => r.status === 'skip').length, failed: [], posted: [] }
   const ok = rows.filter(r => r.status === 'new' || r.status === 'update')
-  if (kind === 'employees') throw new Error('Employees cannot be imported on the server yet. Add them in HR › Employees.')
   // the demo's own mapping, on a copy: what each record would look like once imported
   const c = structuredClone(d)
   applyRows(c, kind, rows, o, by)
@@ -29,6 +47,10 @@ export async function importOnServer(d: Data, kind: ImportKind, rows: CheckedRow
   if (kind === 'items') {
     const before = new Set(d.items.map(i => i.sku.toUpperCase()))
     const openIds = new Set(c.openings.filter(x => !d.openings.some(y => y.id === x.id)).map(x => x.id))
+    // units the file uses that are not here yet, as the check says: they go in before the items that need them
+    for (const u of simpleUnits(c).filter(x => !simpleUnits(d).some(y => y.code === x.code))) {
+      try { await unitOnServer({ code: u.code, name: u.name, whole: u.whole, uqc: u.uqc }) } catch (e) { failRow({ line: 0, label: u.code }, e) }
+    }
     for (const r of ok) {
       const sku = (r.values.sku ?? '').trim().toUpperCase()
       const it = c.items.find(i => i.sku.toUpperCase() === sku)
@@ -76,6 +98,20 @@ export async function importOnServer(d: Data, kind: ImportKind, rows: CheckedRow
           bills: bills.map(x => ({ supplierId: idMap.get(x.supplierId)!, ref: x.supplierRef ?? '', date: x.date, dueDate: x.dueDate, amount: x.total ?? x.net })) })
         out.posted.push(b.no)
       } catch (e) { failRow({ line: 0, label: 'Opening balances' }, e) }
+    }
+  }
+
+  if (kind === 'employees') {
+    for (const r of ok) {
+      const no = (r.values.no ?? '').trim().toLowerCase(), name = (r.values.name ?? '').trim().toLowerCase()
+      const e = (no ? c.employees.find(x => x.no.toLowerCase() === no) : undefined) ?? c.employees.find(x => x.name.toLowerCase() === name)
+      if (!e) continue
+      const old = d.employees.find(x => x.id === e.id)
+      try {
+        if (old && same(old, e)) { out.skipped++; continue }
+        if (old) { const cur = await employeeOnServer(old.id); await updateEmployeeOnServer(old.id, employeeBody(e, cur)); out.updated++ }
+        else { await createEmployeeOnServer({ ...employeeBody(e), ...(no ? { empNo: e.no } : {}) }); out.created++ }
+      } catch (x) { failRow(r, x) }
     }
   }
 

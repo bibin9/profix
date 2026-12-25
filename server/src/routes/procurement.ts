@@ -11,7 +11,7 @@ import { postJournal } from '../ledger.js'
 import { stockItem, warehouse, checkQty, today } from '../stock.js'
 import { me } from '../app.js'
 import * as proc from '../process/engine.js'
-import { baseCurrency } from '../fx.js'
+import { baseCurrency, foreignOpenOf, foreignSettle } from '../fx.js'
 import { createPO, openPOLines } from './purchase.js'
 
 /* Functionality list, item 5: material requests (approve, then transfer what another warehouse can spare or ask
@@ -250,10 +250,10 @@ const LC_COLS = `l.id, l.doc_no AS "docNo", to_char(l.doc_date,'YYYY-MM-DD') AS 
   l.bank_ref AS "bankRef", l.currency, l.amount_fx AS "amountFx", l.rate, l.amount, l.margin_pct AS "marginPct", l.margin, l.charges, l.terms, l.usance_days AS "usanceDays",
   to_char(l.last_shipment,'YYYY-MM-DD') AS "lastShipment", to_char(l.expiry,'YYYY-MM-DD') AS expiry, l.incoterm, l.port, l.status, to_char(l.docs_on,'YYYY-MM-DD') AS "docsOn", l.docs_note AS "docsNote",
   to_char(l.settled_on,'YYYY-MM-DD') AS "settledOn", l.bill_id AS "billId", b.doc_no AS "billNo", l.margin_used AS "marginUsed", l.paid_cash AS "paidCash", l.tr_id AS "trId",
-  to_char(l.cancelled_on,'YYYY-MM-DD') AS "cancelledOn", l.cancel_reason AS "cancelReason"`
+  to_char(l.cancelled_on,'YYYY-MM-DD') AS "cancelledOn", l.cancel_reason AS "cancelReason", l.settle_rate AS "settleRate", l.fx_diff AS "fxDiff"`
 interface LcRow { id: string; docNo: string; date: string; branchId: string; bankAccount: string; supplierId: string; supplierName: string; poId: string | null; bankRef: string; currency: string; amountFx: string; rate: string; amount: string;
   marginPct: string; margin: string; charges: string; terms: 'sight' | 'usance'; usanceDays: number | null; lastShipment: string; expiry: string; incoterm: string; port: string; status: string; docsOn: string | null; docsNote: string | null;
-  settledOn: string | null; billId: string | null; billNo: string | null; marginUsed: string | null; paidCash: string | null; trId: string | null; cancelledOn: string | null; cancelReason: string | null }
+  settledOn: string | null; billId: string | null; billNo: string | null; marginUsed: string | null; paidCash: string | null; trId: string | null; cancelledOn: string | null; cancelReason: string | null; settleRate: string | null; fxDiff: string | null }
 async function readLc(tx: Tx, companyId: string, id: string) {
   return (await tx.query<LcRow>(`SELECT ${LC_COLS} FROM letter_of_credit l JOIN party s ON s.company_id=l.company_id AND s.id=l.supplier_id
     LEFT JOIN purchase_bill b ON b.company_id=l.company_id AND b.id=l.bill_id WHERE l.company_id=$1 AND l.id=$2`, [companyId, id])).rows[0] ?? null
@@ -640,17 +640,17 @@ export async function procurementRoutes(app: FastifyInstance) {
       // open bills from the suppliers of LCs waiting for settlement, for the settle form
       const sups = [...new Set(lcs.filter(l => l.status === 'Documents received').map(l => l.supplierId))]
       // a bill over several orders names all of them (poIds), so an LC on its second order still finds it (15 Dec)
-      const bills = (await tx.query<{ id: string; docNo: string; supplierId: string; supplierRef: string; poId: string | null; poIds: string[]; open: string }>(
+      const bills = (await tx.query<{ id: string; docNo: string; supplierId: string; supplierRef: string; poId: string | null; poIds: string[]; open: string; total: string; currency: string | null; fxRate: string | null; fxTotal: string | null }>(
         `SELECT id, doc_no AS "docNo", supplier_id AS "supplierId", supplier_invoice_no AS "supplierRef", po_id AS "poId",
                 ARRAY(SELECT DISTINCT l.po_id FROM purchase_bill_line l WHERE l.company_id=purchase_bill.company_id AND l.bill_id=purchase_bill.id AND l.po_id IS NOT NULL) AS "poIds",
-                total - paid AS open FROM purchase_bill
+                total - paid AS open, total, currency, fx_rate AS "fxRate", fx_total AS "fxTotal" FROM purchase_bill
           WHERE company_id=$1 AND supplier_id = ANY($2) AND total - paid > 0.005 AND ($3::text[] IS NULL OR branch_id = ANY($3)) ORDER BY doc_date, doc_no`, [p.companyId, sups, br])).rows
       const post = can(p, 'finance', 'post')
       const t = today()
       return {
         lcs: lcs.map(l => ({ ...l, actions: lcActions(p, l) })),
         trs: trs.map(x => ({ ...x, accrued: n2(x.repaidOn ? D(x.interest ?? 0) : trInterest(D(x.amount), D(x.ratePct), daysBetween(x.date, t))), actions: !x.repaidOn && post && canBranch(p, x.branchId) ? ['repay'] : [] })),
-        bills, canOpen: post,
+        bills: bills.map(({ total, fxTotal, ...x }) => ({ ...x, fxOpen: x.currency && x.fxRate ? foreignOpenOf(D(x.open), D(x.fxRate), { total: D(total), fxTotal: fxTotal ? D(fxTotal) : null }).toFixed(2) : null })), canOpen: post,
       }
     })
   })
@@ -720,24 +720,38 @@ export async function procurementRoutes(app: FastifyInstance) {
   })
 
   /** The bank pays the supplier's bill under the LC: the margin first, the rest from our account (sight) or as a trust
-      receipt loan. Dr Accounts Payable / Cr LC Margin, Cr Bank or Cr Trust Receipt Loans; a margin larger than the bill comes back. */
+      receipt loan. Dr Accounts Payable / Cr LC Margin, Cr Bank or Cr Trust Receipt Loans; a margin larger than the bill comes back.
+      In a foreign currency the bank pays at its rate of the day, and the bill clears at its own: the difference is an exchange gain or loss. */
   app.post('/lcs/:id/settle', async req => {
     const p = me(req)
     requirePerm(p, 'finance', 'post')
     const id = (req.params as { id: string }).id
-    const b = z.object({ billId: z.string().min(1), mode: z.enum(['cash', 'tr']), trDays: z.number().int().min(1).max(360).optional(), trRatePct: dec('Interest rate', 2, false, '30').optional() }).parse(req.body)
+    const b = z.object({ billId: z.string().min(1), mode: z.enum(['cash', 'tr']), trDays: z.number().int().min(1).max(360).optional(), trRatePct: dec('Interest rate', 2, false, '30').optional(),
+      /** the bank's rate on the day it pays; left out, the rate the LC was opened at */ rate: dec('Exchange rate', 6, true).optional() }).parse(req.body)
     return withCompany(db, p.companyId, async tx => {
       const lc = await loadLc(tx, p, id)
       if (lc.status === 'Settled' || lc.status === 'Cancelled') throw conflict(`${lc.docNo} is already ${lc.status.toLowerCase()}.`)
       if (lc.status === 'Open') throw conflict(`Record the shipping documents for ${lc.docNo} first.`)
-      const bill = (await tx.query<{ doc_no: string; supplier_id: string; total: string; paid: string; branch_id: string }>('SELECT doc_no, supplier_id, total, paid, branch_id FROM purchase_bill WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, b.billId])).rows[0]
+      const bill = (await tx.query<{ doc_no: string; supplier_id: string; total: string; paid: string; branch_id: string; currency: string | null; fx_rate: string | null; fx_total: string | null }>('SELECT doc_no, supplier_id, total, paid, branch_id, currency, fx_rate, fx_total FROM purchase_bill WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, b.billId])).rows[0]
       if (!bill) throw badRequest('Choose the supplier bill the LC pays.')
       if (bill.supplier_id !== lc.supplierId) throw badRequest(`${bill.doc_no} is from another supplier.`)
       requireBranch(p, bill.branch_id)
       const due = D(bill.total).minus(bill.paid)
       if (!due.gt(0)) throw conflict(`${bill.doc_no} has nothing left to pay.`)
       const t = today()
-      const pay = Decimal.min(due, lc.amount), marginUsed = Decimal.min(D(lc.margin), pay), rest = pay.minus(marginUsed), back = D(lc.margin).minus(marginUsed)
+      const foreign = lc.currency !== await baseCurrency(tx, p.companyId)
+      const bankRate = foreign ? b.rate ?? D(lc.rate) : D(1)
+      const worth = foreign ? D(lc.amountFx).mul(bankRate).toDecimalPlaces(2) : D(lc.amount)
+      // settle: what comes off the bill, at the bill's own rate; pay: what the bank paid, at its rate
+      let settle = Decimal.min(due, worth), pay = settle
+      if (foreign && bill.currency === lc.currency && bill.fx_rate) {
+        const own = { total: D(bill.total), fxTotal: bill.fx_total ? D(bill.fx_total) : null }
+        const st = foreignSettle(due, D(bill.fx_rate), Decimal.min(foreignOpenOf(due, D(bill.fx_rate), own), lc.amountFx), bankRate, lc.currency, bill.doc_no, own)
+        if ('error' in st) throw conflict(st.error!)
+        settle = st.settle; pay = st.cash
+      }
+      const gain = settle.minus(pay)
+      const marginUsed = Decimal.min(D(lc.margin), pay), rest = pay.minus(marginUsed), back = D(lc.margin).minus(marginUsed)
       let trId: string | null = null, trNo: string | null = null
       if (b.mode === 'tr' && rest.gt(0)) {
         const days = b.trDays ?? lc.usanceDays ?? 90, rate = b.trRatePct ?? D(0)
@@ -746,14 +760,14 @@ export async function procurementRoutes(app: FastifyInstance) {
           [p.companyId, trId, trNo, t, lc.branchId, lc.id, lc.bankAccount, lc.supplierId, b.billId, rest.toFixed(2), rate.toFixed(2), days, addDays(t, days), p.userId])
       }
       const paidCash = trId ? D(0) : rest
-      await tx.query(`UPDATE letter_of_credit SET status='Settled', settled_on=$3, bill_id=$4, margin_used=$5, paid_cash=$6, tr_id=$7, version=version+1 WHERE company_id=$1 AND id=$2`,
-        [p.companyId, id, t, b.billId, marginUsed.toFixed(2), paidCash.toFixed(2), trId])
-      await tx.query('UPDATE purchase_bill SET paid = paid + $3 WHERE company_id=$1 AND id=$2', [p.companyId, b.billId, pay.toFixed(2)])
+      await tx.query(`UPDATE letter_of_credit SET status='Settled', settled_on=$3, bill_id=$4, margin_used=$5, paid_cash=$6, tr_id=$7, settle_rate=$8, fx_diff=$9, version=version+1 WHERE company_id=$1 AND id=$2`,
+        [p.companyId, id, t, b.billId, marginUsed.toFixed(2), paidCash.toFixed(2), trId, foreign ? bankRate.toFixed(6) : null, foreign ? gain.toFixed(2) : null])
+      await tx.query('UPDATE purchase_bill SET paid = paid + $3 WHERE company_id=$1 AND id=$2', [p.companyId, b.billId, settle.toFixed(2)])
       const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: t, branchId: bill.branch_id, sourceType: 'lc', sourceId: id,
-        narration: `LC ${lc.docNo} settled: bank paid ${lc.supplierName} for ${bill.doc_no}${trNo ? ` (trust receipt ${trNo})` : ''}`,
-        lines: [{ purpose: 'ap', debit: pay, partyId: lc.supplierId }, { purpose: 'lc_margin', credit: marginUsed.plus(back) }, { account: lc.bankAccount, credit: paidCash }, ...(trId ? [{ purpose: 'tr_loan', credit: rest }] : []),
-          { account: lc.bankAccount, debit: back }] })
-      await audit(tx, p, 'settle', 'letter_of_credit', id, { status: lc.status }, { status: 'Settled', billNo: bill.doc_no, pay: pay.toFixed(2), marginUsed: marginUsed.toFixed(2), paidCash: paidCash.toFixed(2), trNo, marginBack: back.toFixed(2) }, req.ip)
+        narration: `LC ${lc.docNo} settled: bank paid ${lc.supplierName} for ${bill.doc_no}${foreign ? ` at ${bankRate.toFixed()}` : ''}${trNo ? ` (trust receipt ${trNo})` : ''}`,
+        lines: [{ purpose: 'ap', debit: settle, partyId: lc.supplierId }, { purpose: 'lc_margin', credit: marginUsed.plus(back) }, { account: lc.bankAccount, credit: paidCash }, ...(trId ? [{ purpose: 'tr_loan', credit: rest }] : []),
+          { account: lc.bankAccount, debit: back }, gain.gt(0) ? { purpose: 'fx', credit: gain } : { purpose: 'fx', debit: gain.neg() }] })
+      await audit(tx, p, 'settle', 'letter_of_credit', id, { status: lc.status }, { status: 'Settled', billNo: bill.doc_no, pay: pay.toFixed(2), ...(foreign ? { rate: bankRate.toFixed(), diff: gain.toFixed(2) } : {}), marginUsed: marginUsed.toFixed(2), paidCash: paidCash.toFixed(2), trNo, marginBack: back.toFixed(2) }, req.ip)
       const after = (await readLc(tx, p.companyId, id))!
       return { ...after, trNo, pay: n2(pay), journal: j?.docNo ?? null, actions: lcActions(p, after) }
     })

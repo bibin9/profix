@@ -3,8 +3,9 @@
 import { useState } from 'react'
 import { MessageCircle } from 'lucide-react'
 import { useApp } from '../lib/store'
-import { saveWaServerOnServer, useServerRead, waServerOnServer, type WaServer } from '../lib/crmMessages'
+import { saveWaServerOnServer, useServerRead, waMessagesOnServer, waServerOnServer, waTestOnServer, type WaServer } from '../lib/crmMessages'
 import { showNumber } from '../lib/whatsapp'
+import { WaServerStatus, waWhen } from '../components/WaSentBefore'
 import { t as tr, tf } from '../lib/i18n'
 import { fmtDate } from '../lib/util'
 import { Badge, Btn, EmptyState, Field, PageHeader, Section } from '../components/ui'
@@ -33,10 +34,26 @@ function Form({ s, reload }: { s: WaServer; reload: () => Promise<void> }) {
       {s.canManage && <div className="modal-foot"><Btn variant="primary" disabled={busy || !dirty} onClick={() => void save()} data-testid="was-save">Save</Btn></div>}
       {s.updatedAt && <p className="small muted">{tf('Last changed {day} by {name}.', { day: fmtDate(s.updatedAt), name: s.updatedBy ?? '' })}</p>}
     </div></Section>
+    {s.ready && <Sent canTest={s.canManage} />}
     {s.canManage && s.verifyToken && <Section title="Receiving messages"><div className="card pad" data-testid="was-hook">
       <p className="small">{tr('So that answers and delivery reports reach PROfix, enter these two in Meta App Dashboard › WhatsApp › Configuration, and subscribe to messages.')}</p>
       <dl className="kv"><div><dt>{tr('Callback URL')}</dt><dd><code>{s.webhook}</code></dd></div><div><dt>{tr('Verify token')}</dt><dd><code>{s.verifyToken}</code></dd></div><div><dt>{tr('Last heard from WhatsApp')}</dt><dd data-testid="was-heard">{s.heardAt ? `${fmtDate(s.heardAt.slice(0, 10))} ${s.heardAt.slice(11)}` : tr('Not yet')}</dd></div></dl>
       {!s.hasSecret && <p className="small neg">{tr('Enter the app secret as well: without it nothing that comes in is believed.')}</p>}
     </div></Section>}
   </div>
+}
+
+/** A test message to your own phone, and what lately went out from the company number (campaigns are listed in CRM › Campaigns). */
+function Sent({ canTest }: { canTest: boolean }) {
+  const { serverAct, busy, toast } = useApp(), { data, reload } = useServerRead(waMessagesOnServer, 'wa-messages'), [to, setTo] = useState('')
+  const test = async () => {
+    const m = await serverAct(() => waTestOnServer(to))
+    if (m) { if (m.status === 'failed') toast('err', tr(m.error ?? '')); else toast('ok', tf('Test message sent to {number}. It shows under Messages.', { number: showNumber('+' + m.to) })); await reload() }
+  }
+  return <Section title="Messages"><div className="card pad" data-testid="was-messages">
+    {canTest && <div className="inline-form"><Field label="Send a test message to" hint={tr('Your own mobile, to see that it arrives.')}><input value={to} inputMode="tel" placeholder="+971 50 123 4567" onChange={e => setTo(e.target.value)} data-testid="was-test-to" /></Field>
+      <Btn disabled={busy || !to.trim()} onClick={() => void test()} style={{ alignSelf: 'center' }} data-testid="was-test">Send test</Btn></div>}
+    {!data?.length ? <p className="small muted">{tr('Nothing sent yet.')}</p> : <div className="table-wrap"><table className="dt"><thead><tr><th>{tr('Sent')}</th><th>{tr('To')}</th><th>{tr('About')}</th><th>{tr('Message')}</th><th>{tr('Status')}</th><th>{tr('By')}</th></tr></thead>
+      <tbody>{data.map(m => <tr key={m.id} data-testid="was-message"><td>{waWhen(m.at)}</td><td>{m.person}<div className="small muted">{showNumber('+' + m.to)}</div></td><td>{m.docType === 'test' ? tr('Test message') : m.docNo || tr('Message')}</td><td className="msg-cell">{m.body.slice(0, 160)}{m.body.length > 160 ? '…' : ''}{m.file && <div className="small muted">{m.file}</div>}</td><td><WaServerStatus status={m.status} />{m.error && <div className="small bad-text">{tr(m.error)}</div>}</td><td>{m.by}</td></tr>)}</tbody></table></div>}
+  </div></Section>
 }

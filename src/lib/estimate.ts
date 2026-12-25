@@ -5,7 +5,7 @@
    Follows the White & Bright ERP requirements (CRM-05 to CRM-18, PRJ-01); concepts from ERPNext's Opportunity /
    Quotation and Project costing; our own code. */
 import type { Data } from './types'
-import { PostingError, nextNo, balance } from './engine'
+import { PostingError, nextNo, balance, notBelowZero } from './engine'
 import { audit } from './approvals'
 import { createProject, addTask } from './projects'
 import { createMR } from './buying'
@@ -75,7 +75,7 @@ export function takeOff(d: Data, e: Estimate) {
   const need = new Map<string, number>()
   if (e.supply === 'turnkey') for (const l of e.lines) if (l.sku && !l.subcontract) need.set(l.sku, (need.get(l.sku) ?? 0) + l.qty * l.matPer * (1 + l.wastage / 100))
   return [...need].map(([sku, q]) => { const qty = Math.ceil(q - 1e-9); const stock = d.warehouses.reduce((s, w) => s + balance(d, sku, w.id), 0)
-    return { sku, name: d.items.find(i => i.sku === sku)?.name ?? sku, qty, stock, short: Math.max(0, qty - stock) } })
+    return { sku, name: d.items.find(i => i.sku === sku)?.name ?? sku, qty, stock: notBelowZero(stock), short: Math.max(0, qty - stock) } })
 }
 
 /* ---------------- the workflow ---------------- */

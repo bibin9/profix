@@ -2,14 +2,14 @@
  * moving-average cost (stockLineValue), as Stock on Hand & Valuation and the Home inventory card use, and "below reorder
  * level" is exactly the engine's lowStock list for the same warehouses. */
 import type { Index } from '../../lib/engine'
-import { key, lowStock, stockAsOf, stockLineValue, whInScope } from '../../lib/engine'
+import { key, lowStock, notBelowZero, stockAsOf, stockLineValue, whInScope } from '../../lib/engine'
 import { round2 } from '../../lib/util'
 import { tCount, tf } from '../../lib/i18n'
 import { inBranch, type BranchScope } from './scope'
 
 export interface BranchStock {
   branchId: string; name: string
-  /** One item: its quantity on hand, what is reserved for orders and what is free, in the item's stock unit. */
+  /** One item: its quantity on hand, what is reserved for orders and what is free (never below zero, in any warehouse), in the item's stock unit. */
   qty: number; reserved: number; available: number
   /** Value at average cost: all of it, and the part held in locations where the item is below reorder level. */
   value: number; lowValue: number
@@ -39,12 +39,12 @@ export function stockByBranch(idx: Index, asOf: string, s: BranchScope, sku: str
       if (isLow) { b._low.add(it.sku); b._lowWh.add(w.name) }
       if (!q && !res) continue
       const v = stockLineValue(idx, it.sku, q, asOf)
-      b.qty += q; b.reserved += res; b.value += v
+      b.qty += notBelowZero(q); b.reserved += res; b.available += notBelowZero(q - res); b.value += v
       if (isLow) b.lowValue += v
       if (q > 0) b._items.add(it.sku)
     }
   }
-  return [...out.values()].map(({ _items, _low, _lowWh, ...b }) => ({ ...b, qty: round2(b.qty), reserved: round2(b.reserved), available: round2(b.qty - b.reserved),
+  return [...out.values()].map(({ _items, _low, _lowWh, ...b }) => ({ ...b, qty: round2(b.qty), reserved: round2(b.reserved), available: round2(b.available),
     value: round2(b.value), lowValue: round2(b.lowValue), items: _items.size, lowItems: _low.size, okItems: [..._items].filter(k => !_low.has(k)).length, lowWhs: [..._lowWh].sort() }))
     .sort((a, b) => a.name.localeCompare(b.name))
 }

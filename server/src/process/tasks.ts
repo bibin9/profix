@@ -256,7 +256,7 @@ export async function taskDetail(tx: Tx, p: Principal, type: ModuleTask, id: str
   if (type === 'material_request') {
     fact('Warehouse', raw.party); fact('Needed by', raw.due, 'date'); fact('Purpose', x.purpose)
     cols = [{ key: 'sku', label: 'Item code' }, { key: 'name', label: 'Item' }, { key: 'qty', label: 'Quantity', num: true }, { key: 'uom', label: 'Unit' }, { key: 'onHand', label: 'In this warehouse', num: true }]
-    lines = await read(`SELECT l.sku, i.name, l.qty::float::text AS qty, i.uom, coalesce(b.on_hand,0)::float::text AS "onHand" FROM material_request_line l JOIN material_request m ON m.company_id=l.company_id AND m.id=l.mr_id
+    lines = await read(`SELECT l.sku, i.name, l.qty::float::text AS qty, i.uom, greatest(coalesce(b.on_hand,0),0)::float::text AS "onHand" FROM material_request_line l JOIN material_request m ON m.company_id=l.company_id AND m.id=l.mr_id
       JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku LEFT JOIN stock_balance b ON b.company_id=l.company_id AND b.wh=m.wh AND b.sku=l.sku WHERE l.company_id=$1 AND l.mr_id=$2 ORDER BY l.line_no`)
   } else if (type === 'leave') {
     fact('Employee', raw.party); fact('Type', x.type); fact('First day', x.from, 'date'); fact('Last day', x.to, 'date'); fact('Working days', num(x.days))

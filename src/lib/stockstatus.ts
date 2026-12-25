@@ -1,16 +1,17 @@
 /* BRD v1.3, BR-89: the six stock figures of an item at a warehouse, worked out once, from the same figures the Low Stock,
    Back Orders and In Transit screens use, so every screen agrees.
-     On hand     what is in the warehouse (the stock ledger)
+     On hand     what is in the warehouse (the stock ledger), never below 0: goods delivered before they were received
+                 are kept apart as `ahead`
      Committed   held for open sales orders and not yet delivered (what the order could take from stock)
      Available   on hand less committed, never below 0
      Back order  still owed on open sales orders and not covered by stock
      In transit  dispatched on transfers to this warehouse and not yet received (transfers only, open question D)
      On order    still to come into this warehouse on purchase orders that are not cancelled or fully received
    Committed + Back order is what open orders still need from the warehouse, the "Reserved" of the Low Stock report, so
-   Low Stock's Available (which can go below 0) is this Available less Back order. Each figure keeps the documents behind
+   Low Stock lists an item by this Available less Back order, and shows Available itself, never below 0. Each figure keeps the documents behind
    it, so the report can open them. */
 import type { Data } from './types'
-import { key, soReserves, transitLines, type Index } from './engine'
+import { key, notBelowZero, soReserves, transitLines, type Index } from './engine'
 import { demoAllocation, liveSource, orderAllocation } from './backorders'
 import { openPOLines } from './onorder'
 
@@ -19,10 +20,10 @@ export type StockFigure = 'committed' | 'backOrder' | 'inTransit' | 'onOrder'
 export interface FigureDoc { kind: 'so' | 'transfer' | 'po'; id: string; no: string; date: string; qty: number; party?: string; expected?: string }
 export interface StockStatus {
   sku: string; wh: string
-  onHand: number; committed: number; available: number; backOrder: number; inTransit: number; onOrder: number
+  onHand: number; /** went out on deliveries before it was received */ ahead: number; committed: number; available: number; backOrder: number; inTransit: number; onOrder: number
   docs: Record<StockFigure, FigureDoc[]>
 }
-const blank = (sku: string, wh: string): StockStatus => ({ sku, wh, onHand: 0, committed: 0, available: 0, backOrder: 0, inTransit: 0, onOrder: 0, docs: { committed: [], backOrder: [], inTransit: [], onOrder: [] } })
+const blank = (sku: string, wh: string): StockStatus => ({ sku, wh, onHand: 0, ahead: 0, committed: 0, available: 0, backOrder: 0, inTransit: 0, onOrder: 0, docs: { committed: [], backOrder: [], inTransit: [], onOrder: [] } })
 const r4 = (n: number) => Math.round(n * 10000) / 10000
 
 /** Every stock item and warehouse with any of the six figures, keyed `sku|wh` (engine key). Services and non-stock items are left out. */
@@ -32,7 +33,7 @@ export function stockStatus(idx: Index): Map<string, StockStatus> {
   const stock = (sku: string) => { const it = idx.items.get(sku); return !!it && !it.kind }
   const at = (sku: string, wh: string) => { const k = key(sku, wh); let s = out.get(k); if (!s) { s = blank(sku, wh); out.set(k, s) } return s }
   // on hand
-  for (const [k, q] of idx.balance) { if (!q) continue; const [sku, wh] = splitKey(k); if (stock(sku)) at(sku, wh).onHand = q }
+  for (const [k, q] of idx.balance) { if (!q) continue; const [sku, wh] = splitKey(k); if (stock(sku)) { const s = at(sku, wh); s.onHand = notBelowZero(q); s.ahead = notBelowZero(-q) } }
   // committed and back order: the order lines, as the Back Orders screen and the order's own "Waiting for stock" show them
   const demo = demoAllocation(d)
   for (const so of d.salesOrders) {
@@ -69,7 +70,7 @@ export function stockStatus(idx: Index): Map<string, StockStatus> {
     for (const l of ls) { s.onOrder += l.toCome; s.docs.onOrder.push({ kind: 'po', id: l.poId, no: l.no, date: l.date, qty: l.toCome, party: idx.suppliers.get(l.supplierId)?.name ?? l.supplierId, expected: l.expected }) }
   }
   for (const s of out.values()) {
-    s.onHand = r4(s.onHand); s.committed = r4(s.committed); s.backOrder = r4(s.backOrder); s.inTransit = r4(s.inTransit); s.onOrder = r4(s.onOrder)
+    s.onHand = r4(s.onHand); s.ahead = r4(s.ahead); s.committed = r4(s.committed); s.backOrder = r4(s.backOrder); s.inTransit = r4(s.inTransit); s.onOrder = r4(s.onOrder)
     s.available = r4(Math.max(0, s.onHand - s.committed))
   }
   return out

@@ -356,14 +356,18 @@ export async function hrRoutes(app: FastifyInstance) {
   app.post('/employees', async req => {
     const p = me(req)
     requirePerm(p, 'hr', 'create')
-    const b = EmpIn.parse(req.body)
+    // brought in from another system, an employee may keep the number they already have
+    const b = EmpIn.extend({ empNo: z.string().trim().max(20).regex(/^[A-Za-z0-9][A-Za-z0-9/._-]*$/, 'The employee number takes letters, digits, dots and dashes.').optional() }).parse(req.body)
     requireBranch(p, b.branchId)
     checkEmp(b)
     checkFields({ ...b, iban: b.iban.replace(/\s/g, '') }, null, EMP_TEXT)
     return withCompany(db, p.companyId, async tx => {
       if (b.userId && (await tx.query('SELECT 1 FROM employee WHERE company_id=$1 AND user_id=$2', [p.companyId, b.userId])).rowCount) throw conflict('That user is already linked to another employee.')
       const id = randomUUID()
-      const no = await nextCode(tx, p.companyId, 'EMPLOYEE', 'EMP')
+      const taken = async (x: string) => !!(await tx.query('SELECT 1 FROM employee WHERE company_id=$1 AND lower(emp_no)=lower($2)', [p.companyId, x])).rowCount
+      if (b.empNo && await taken(b.empNo)) throw conflict(`Employee number ${b.empNo} is already used.`)
+      let no = b.empNo ?? ''
+      while (!no) { const x = await nextCode(tx, p.companyId, 'EMPLOYEE', 'EMP'); if (!(await taken(x))) no = x }
       await tx.query(`INSERT INTO employee (company_id, id, emp_no, name, nationality, department, designation, branch_id, join_date, email, phone, basic, housing, transport, other, visa_type, visa_expiry, eid_no, eid_expiry,
           passport_no, passport_expiry, labor_card_no, pay_method, bank_name, iban, routing_code, leave_balance, user_id)
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28)`,
@@ -391,6 +395,56 @@ export async function hrRoutes(app: FastifyInstance) {
       await tx.query(`UPDATE employee SET ${col}=$3${noCol && b.number ? `, ${noCol}=$4` : ''}, version=version+1 WHERE company_id=$1 AND id=$2`, noCol && b.number ? [p.companyId, id, b.expiry, b.number] : [p.companyId, id, b.expiry])
       await audit(tx, p, 'renew', 'employee', id, { doc: b.doc, expiry: cur }, { doc: b.doc, expiry: b.expiry, ...(b.number ? { number: b.number } : {}) }, req.ip)
       return { name: e.name, doc: b.doc, expiry: b.expiry }
+    })
+  })
+  /* ---- mission visas (QAF-109): 90 days for one project, renewable once ---- */
+  const MISSION_DAYS = 90
+  const plus = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10)
+  app.get('/mission-visas', async req => {
+    const p = me(req)
+    requirePerm(p, 'hr', 'view')
+    return withCompany(db, p.companyId, async tx => {
+      const rows = (await tx.query<{ branchId: string; until: string | null }>(
+        `SELECT e.id, e.emp_no AS "empNo", e.name, e.branch_id AS "branchId", e.mission_renewed AS renewed, to_char(e.mission_start,'YYYY-MM-DD') AS start, to_char(e.visa_expiry,'YYYY-MM-DD') AS until, pr.doc_no AS "projectNo", pr.name AS "projectName"
+           FROM employee e LEFT JOIN project pr ON pr.company_id=e.company_id AND pr.id=e.mission_project_id WHERE e.company_id=$1 AND e.visa_type='Mission' AND e.status='Active' ORDER BY e.visa_expiry NULLS FIRST, e.emp_no`, [p.companyId])).rows
+      const projects = (await tx.query<{ id: string; no: string; name: string; branchId: string }>(`SELECT id, doc_no AS no, name, branch_id AS "branchId" FROM project WHERE company_id=$1 AND status='Open' ORDER BY doc_no DESC`, [p.companyId])).rows
+      return { rows: rows.filter(r => canBranch(p, r.branchId)), projects: projects.filter(x => canBranch(p, x.branchId)), canEdit: can(p, 'hr', 'create') }
+    })
+  })
+  app.post('/employees/:id/mission', async req => {
+    const p = me(req)
+    requirePerm(p, 'hr', 'create')
+    const { id } = req.params as { id: string }
+    const b = z.object({ projectId: z.string().min(1, 'Choose the project.'), start: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter the start date.') }).parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      const e = await readEmp(tx, p, id, true)
+      if (e.status !== 'Active') throw conflict(`${e.name} has left the company.`)
+      if (e.visaType === 'National') throw badRequest(`${e.name} is a UAE national and needs no mission visa.`)
+      if (e.visaType === 'Mission' && e.visaExpiry) throw conflict(`${e.name} is already on a mission visa.`)
+      const pr = (await tx.query<{ doc_no: string; branch_id: string; status: string }>('SELECT doc_no, branch_id, status FROM project WHERE company_id=$1 AND id=$2', [p.companyId, b.projectId])).rows[0]
+      if (!pr || !canBranch(p, pr.branch_id)) throw badRequest('Choose the project.')
+      if (pr.status !== 'Open') throw conflict(`${pr.doc_no} is not open.`)
+      const until = plus(b.start, MISSION_DAYS - 1)
+      if (until < today()) throw badRequest('A mission visa from that date has already ended.')
+      await tx.query(`UPDATE employee SET visa_type='Mission', visa_expiry=$3, mission_project_id=$4, mission_start=$5, mission_renewed=false, version=version+1 WHERE company_id=$1 AND id=$2`, [p.companyId, id, until, b.projectId, b.start])
+      await audit(tx, p, 'mission_visa', 'employee', id, { visaType: e.visaType, visaExpiry: e.visaExpiry }, { project: pr.doc_no, start: b.start, visaExpiry: until }, req.ip)
+      return { name: e.name, until }
+    })
+  })
+  app.post('/employees/:id/mission/renew', async req => {
+    const p = me(req)
+    requirePerm(p, 'hr', 'create')
+    const { id } = req.params as { id: string }
+    return withCompany(db, p.companyId, async tx => {
+      const e = await readEmp(tx, p, id, true)
+      if (e.status !== 'Active') throw conflict(`${e.name} has left the company.`)
+      if (e.visaType !== 'Mission' || !e.visaExpiry) throw conflict(`${e.name} is not on a mission visa.`)
+      if ((await tx.query<{ r: boolean }>('SELECT mission_renewed AS r FROM employee WHERE company_id=$1 AND id=$2', [p.companyId, id])).rows[0]!.r) throw conflict('A mission visa can be renewed only once. Move the worker to an employment visa or end the assignment.')
+      const until = plus(e.visaExpiry, MISSION_DAYS)
+      if (until < today()) throw badRequest(`This visa ended on ${e.visaExpiry}, too long ago to renew. Start a new one after changing the visa type on the employee.`)
+      await tx.query('UPDATE employee SET visa_expiry=$3, mission_renewed=true, version=version+1 WHERE company_id=$1 AND id=$2', [p.companyId, id, until])
+      await audit(tx, p, 'renew', 'employee', id, { doc: 'Visa', expiry: e.visaExpiry }, { doc: 'Visa', expiry: until, mission: true }, req.ip)
+      return { name: e.name, until }
     })
   })
   app.put('/employees/:id', async req => {

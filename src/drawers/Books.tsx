@@ -3,7 +3,7 @@ import { ItemFacts } from '../components/ItemFacts'
 import { t as tx, tf, tAccount, tMemo } from '../lib/i18n'
 import { draftTitle, keptDate } from '../lib/draftTitle'
 import { billedLines } from '../lib/asReversed'
-import { billPoints, draftBillFile, needsValue, type BillFill, type BillFlag, type BillReading } from '../lib/readBill'
+import { billPoints, draftBillFile, fillFromEInvoice, pdfFile, needsValue, type BillFill, type BillFlag, type BillReading } from '../lib/readBill'
 import { BillPaper, BillPoints, ReadBillButton } from './ReadBill'
 import { PendingForParty } from './CombinePending'
 import { tGoods } from '../lib/goodsWords'
@@ -114,7 +114,7 @@ export function BillView({ id }: { id: string }) {
   )
 }
 
-export function BillNew({ poId, supplierId, draft }: { poId?: string; supplierId?: string; draft?: DraftEdit }) {
+export function BillNew({ poId, supplierId, einv, draft }: { poId?: string; supplierId?: string; einv?: string; draft?: DraftEdit }) {
   const { idx, act, openDrawer, closeDrawer, drawers, server, serverAct, prefs, branchesAllowed, toast, screenOpen, refreshTick } = useApp()
   const att = usePendingFiles('bill')
   // BR-104 stage 3: opened again from a saved draft, the form starts with what was saved
@@ -237,13 +237,25 @@ export function BillNew({ poId, supplierId, draft }: { poId?: string; supplierId
   const cvNoVat = (s => s?.vatTreatment === 'overseas' || s?.vatTreatment === 'zero' || s?.vatStatus === 'unregistered')(idx.data.suppliers.find(x => x.id === cvSup))
   const cvVat = mode === 'po' ? billVat : mode === 'items' ? (fxp.currency === currencyCode() ? gvat : round2(gvat * fr)) : cvNoVat ? 0 : round2(cvNet * VAT_RATE)
   // Phase 5: fill the form from the file read; what the user then changes stays theirs
-  const fillFrom = (f: BillFill, file: File) => {
-    att.put(file, paper); setPaper(file); setReading({ file: file.name, fill: f, ticked: [] })
+  const fillFrom = (f: BillFill, file: File | null, from?: { id: string; name: string }) => {
+    if (file) { att.put(file, paper); setPaper(file) }
+    setReading({ file: file?.name ?? from!.name, fill: f, ticked: [], ...(from ? { einv: from.id } : {}) })
     linesOf.current = ''; restoreLines.current = false; setReadNo(n => n + 1)
     setMode(f.mode === 'po' && !poTab ? 'expense' : f.mode); setPo(f.poId); setSup(f.supplierId); setRef(f.ref); setDate(f.date || today())
     setFxp(fxPick(idx.data, f.currency, f.date || today())); setNet(f.net); setMemo(f.memo); setSupTotal(f.total)
     setGlines(f.items.map(l => ({ sku: l.sku, qty: Number(l.qty), amount: Number(l.price) })))
   }
+  // 25 Dec: made from a supplier's e-invoice (E-Invoicing › Received): filled in the same way, once, when it opens
+  const [einvStop, setEinvStop] = useState<{ text: string; bill?: string } | null>(null)
+  useEffect(() => {
+    if (!einv) return
+    let on = true
+    fillFromEInvoice(einv).then(r => { if (!on) return
+      if (r.fill.duplicate) setEinvStop({ text: tf('This bill is already entered as {no}. Nothing was filled in.', { no: r.fill.duplicate.docNo }), bill: r.fill.duplicate.billId })
+      else fillFrom(r.fill, r.pdf && pdfFile(r.pdf), { id: einv, name: r.name }) }, e => { if (on) setEinvStop({ text: (e as Error).message }) })
+    return () => { on = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [einv])
   const now = { supplier: mode === 'po' && poDoc ? poDoc.supplierId : sup, ref, date, po }
   // the form's own total against the one printed: a changed total asks again
   const formTotal = mode === 'po' ? (poLines ? round2((billNet + billVat) / (poDoc?.fx?.rate ?? 1)) : null) : mode === 'items' ? round2(gnet + gvat) : Number(net) || 0
@@ -284,7 +296,8 @@ export function BillNew({ poId, supplierId, draft }: { poId?: string; supplierId
       <div className={paper ? 'bfile-split' : undefined}>
       {paper && <BillPaper file={paper} />}
       <div>
-      {server && !draft?.amend && <ReadBillButton again={!!reading} onRead={fillFrom} />}
+      {einvStop && <div className="callout warn" role="alert" data-testid="bill-einv-stop">{einvStop.text} {einvStop.bill && <button type="button" className="link" onClick={() => openDrawer({ kind: 'bill', id: einvStop.bill!, keep: true })}>{t('Open the bill')}</button>}</div>}
+      {server && !draft?.amend && !einv && !reading?.einv && <ReadBillButton again={!!reading} onRead={fillFrom} />}
       {reading && <BillPoints rows={points} newSupplier={reading.fill.newSupplier} onTick={tick} onSupplier={setSup} />}
       <div className="seg" role="tablist" style={{ marginBottom: 12 }}>{poTab && <button role="tab" className={mode === 'po' ? 'on' : ''} onClick={() => setMode('po')}>{tx('Match a purchase order')}</button>}{server && <button role="tab" className={mode === 'items' ? 'on' : ''} onClick={() => setMode('items')} data-testid="bill-mode-items">{tx('Items (no PO)')}</button>}<button role="tab" className={mode === 'expense' ? 'on' : ''} onClick={() => setMode('expense')}>{tx('Expense (no PO)')}</button></div>
       {/* 14 Dec (combine pending documents): the supplier's received, unbilled orders on one bill */}

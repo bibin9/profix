@@ -3,12 +3,15 @@ import { useEffect, useMemo, useState } from 'react'
 import { AiBadge, takeFocus } from '../components/AiBadge'
 import { Sparkles, TrendingUp, ShieldAlert, SearchCheck, HardHat, Send } from 'lucide-react'
 import { useApp } from '../lib/store'
-import { runAction, ask, anomalies, companyAssistants, demandForecast, paymentRisk, projectForecast, type Answer } from '../lib/ai'
+import { runAction, ask, anomalies, companyAssistants, demandForecast, paymentRisk, projectForecast, type Action, type Answer } from '../lib/ai'
 import { DataTable } from '../components/DataTable'
 import { Btn, PageHeader, Section, Badge } from '../components/ui'
 import type { ModuleId } from '../lib/types'
 import { DocReader, BankMatchLink, CashForecast } from './AiTools'
-import { SERVER } from '../lib/server'
+import { SERVER, draftSaved, purchaseOrderOnServer, quotationOnServer } from '../lib/server'
+import { ownFirstStore } from '../components/CrmFields'
+import { tf } from '../lib/i18n'
+import { addDays, today } from '../lib/util'
 import { SmartAlerts } from '../components/SmartAlerts'
 import { AskResult, AskUsage, AskOffNote } from '../components/AskAnswer'
 import { aiAskOnServer, aiStatusOnServer, type AiStatus, type AskAnswer } from '../lib/assistServer'
@@ -18,7 +21,7 @@ const AI_SAMPLES = ['Sales last month by customer', 'Who owes us the most?', 'Wh
 const SAMPLES = ['Create a quote for Corniche with last month\'s prices', 'Reorder low stock', 'Who owes us the most?', 'What will run out of stock?', 'Sales last month', 'Which project is over budget?', 'Visas expiring']
 
 export function AssistPage() {
-  const { idx, navigate, act, user, busy, markDemo } = useApp()
+  const { idx, navigate, act, user, busy, markDemo, server, serverAct, openDrawer, can, prefs, branchesAllowed } = useApp()
   const d = idx.data
   const show = companyAssistants(d)
   const [q, setQ] = useState('')
@@ -43,6 +46,23 @@ export function AssistPage() {
   }
   const aiOn = SERVER && !!ai?.enabled && ai.canAsk
   const go = (question: string) => { if (SERVER && ai?.enabled && ai.canAsk) { void goAi(question); return } markDemo('ai:ask'); setQ(question); setA({ ...ask(idx, question), q: question }) }
+  // only for those who may save what it proposes
+  const mayRun = (x: Action) => !server || (x.kind === 'quote' ? can('sales', 'create') : can('procurement', 'create'))
+  /** On the server the proposal is saved as drafts through the same calls as New quotation and New purchase order. */
+  const runOnServer = async (x: Action, question: string) => {
+    if (x.kind === 'quote') {
+      const wh = ownFirstStore(d.warehouses, prefs.warehouse, branchesAllowed), branchId = d.warehouses.find(w => w.id === wh)?.branchId ?? ''
+      const q = await serverAct(() => quotationOnServer({ customerId: x.customerId!, branchId, wh, lines: x.lines, draft: true }), q => draftSaved(q, `Quotation ${q.docNo}`, `Quotation ${q.docNo} saved as a draft.`, `Quotation ${q.docNo} is ready to send.`))
+      if (q) { setA({ q: question, text: tf('Done: {no} created as a draft for you to check and send.', { no: q.docNo }), go: { module: 'sales', page: 'quotations' } }); openDrawer({ kind: 'quote', id: q.id }) }
+      return
+    }
+    const nos: string[] = [], ids: string[] = []
+    const ok = await serverAct(async () => {
+      for (const g of x.groups ?? []) { const po = await purchaseOrderOnServer({ supplierId: g.supplierId, wh: g.wh ?? x.wh, date: today(), expected: addDays(today(), 7), lines: g.lines.map(l => ({ sku: l.sku, qty: l.qty, cost: l.price })) }); nos.push(po.docNo); ids.push(po.id) }
+      return nos
+    }, n => tf('{no} saved as a draft.', { no: n.join(', ') }))
+    if (nos.length) { setA({ q: question, text: ok ? tf('Done: {no} created as a draft for you to check and send.', { no: nos.join(', ') }) : tf('{no} created as a draft, then one could not be saved. Ask again for the rest.', { no: nos.join(', ') }), go: { module: 'procurement', page: 'orders' } }); if (ok && ids.length === 1) openDrawer({ kind: 'po', id: ids[0]! }) }
+  }
   return (
     <div>
       <PageHeader title="PROfix Assist" subtitle={<span className="muted">Forecasts, risks and checks worked out from your own records, chosen for your industry. Ask in plain words and it points you to the screen with the detail.</span>} />
@@ -54,7 +74,7 @@ export function AssistPage() {
         </form>
         <div className="login-chips">{(aiOn ? AI_SAMPLES : SAMPLES).map(s => <button key={s} className="chip-toggle" disabled={asking} onClick={() => go(s)}>{s}</button>)}</div>
         {a && <div className="assist-answer" data-testid="assist-answer"><p><b>{a.q}</b></p><p>{a.text}</p>{a.go && <button className="link small" onClick={() => navigate({ module: a.go!.module as ModuleId, page: a.go!.page })}>Open the detail</button>}
-          {a.action && <Btn variant="primary" disabled={busy} onClick={() => { let r: ReturnType<typeof runAction> | null = null; if (act(dd => { r = runAction(dd, a.action!, user.id, user.name) }, 'Draft created.') && r) { markDemo('ai:cmd') }; if (r) { const rr = r as ReturnType<typeof runAction>; setA({ q: a.q, text: `Done: ${rr.docNo} created as a draft for you to check and send.`, go: { module: rr.module, page: rr.page } }) } }} data-testid="assist-act">{a.action.label}</Btn>}</div>}
+          {a.action && mayRun(a.action) && <Btn variant="primary" disabled={busy} onClick={() => { if (server) { void runOnServer(a.action!, a.q); return } let r: ReturnType<typeof runAction> | null = null; if (act(dd => { r = runAction(dd, a.action!, user.id, user.name) }, 'Draft created.') && r) { markDemo('ai:cmd') }; if (r) { const rr = r as ReturnType<typeof runAction>; setA({ q: a.q, text: `Done: ${rr.docNo} created as a draft for you to check and send.`, go: { module: rr.module, page: rr.page } }) } }} data-testid="assist-act">{a.action.label}</Btn>}</div>}
         {SERVER && ai?.enabled ? <>
           {asking && <p className="small muted" data-testid="ask-busy">Looking through your reports…</p>}
           {srv && !asking && <AskResult q={srv.q} a={srv.a} />}

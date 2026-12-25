@@ -130,3 +130,18 @@ export async function withPartyCurrency(tx: Tx, companyId: string, fx: FxVal | u
   if (!r) throw conflict(`This customer or supplier deals in ${partyCurrency}, and no ${partyCurrency} rate is set on or before ${date}. Enter the exchange rate on the document, or set it under Currencies.`)
   return { currency: partyCurrency, rate: r.rate, pricesIn: 'base' }
 }
+
+/**
+ * 25 Dec: a customer may have a list of allowed currencies; an empty list allows any, and the billing currency always
+ * counts as allowed. Checked where a document is made or its currency changed. `kept`: the currency of the document it
+ * comes from or already has (null for the base currency), so one made before the list was set still goes on.
+ */
+export async function requireAllowedCurrency(tx: Tx, companyId: string, customerId: string, currency: string | null, kept?: string | null) {
+  if (kept !== undefined && kept === currency) return
+  const r = (await tx.query<{ name: string; billing: string; allowed: string[]; base: string }>(
+    `SELECT p.name, p.currency AS billing, p.allowed_currencies AS allowed, c.base_currency AS base FROM party p JOIN company c ON c.id=p.company_id WHERE p.company_id=$1 AND p.id=$2`, [companyId, customerId])).rows[0]
+  const code = currency ?? r?.base
+  if (!r || !r.allowed.length || code === r.billing || r.allowed.includes(code!)) return
+  const list = [...new Set([r.billing, ...r.allowed])].join(', ')
+  throw conflict(`${r.name} is not sold to in ${code}. Allowed currencies: ${list}. Choose one of them, or change the list on the customer.`)
+}

@@ -1,6 +1,7 @@
 /* BRD v1.3, BR-89: Item Stock Status. The six stock figures of each stock item at each warehouse of the user's branches,
    in one query, from the same rows the other screens read, with the documents behind each figure:
-     On hand     stock_balance.on_hand (the stock ledger)
+     On hand     stock_balance.on_hand (the stock ledger), never below 0; goods delivered before their receipt, where the
+                 company allows it, are said beside it as `ahead`
      Committed   held on open sales order lines (sales_line.reserved_qty), as the order and Back Orders show "Held"
      Available   on hand less committed, never below 0
      Back order  sales_line.back_ordered_qty on open orders (the Back Orders screen)
@@ -18,7 +19,7 @@ import { OPEN_SO } from '../backorders.js'
 const canView = (p: Principal) => can(p, 'inventory', 'view') || can(p, 'sales', 'view') || can(p, 'procurement', 'view')
 
 interface Doc { kind: 'so' | 'transfer' | 'po'; id: string; no: string; date: string; qty: string; party: string | null; expected: string | null }
-interface Row { sku: string; wh: string; onHand: string; committed: string; available: string; backOrder: string; inTransit: string; onOrder: string
+interface Row { sku: string; wh: string; onHand: string; ahead: string; committed: string; available: string; backOrder: string; inTransit: string; onOrder: string
   docs: { committed: Doc[]; backOrder: Doc[]; inTransit: Doc[]; onOrder: Doc[] } }
 
 export async function stockStatusRoutes(app: FastifyInstance) {
@@ -63,11 +64,11 @@ export async function stockStatusRoutes(app: FastifyInstance) {
       const at = (s: string, wh: string) => {
         const k = `${s}|${wh}`
         let r = out.get(k)
-        if (!r) { r = { sku: s, wh, onHand: '0', committed: '0', available: '0', backOrder: '0', inTransit: '0', onOrder: '0', docs: { committed: [], backOrder: [], inTransit: [], onOrder: [] } }; out.set(k, r) }
+        if (!r) { r = { sku: s, wh, onHand: '0', ahead: '0', committed: '0', available: '0', backOrder: '0', inTransit: '0', onOrder: '0', docs: { committed: [], backOrder: [], inTransit: [], onOrder: [] } }; out.set(k, r) }
         return r
       }
       const add = (a: string, b: string) => D(a).plus(b).toFixed()
-      for (const r of onHand) at(r.sku, r.wh).onHand = D(r.qty).toFixed()
+      for (const r of onHand) { const row = at(r.sku, r.wh), qty = D(r.qty); if (qty.lt(0)) row.ahead = qty.neg().toFixed(); else row.onHand = qty.toFixed() }
       for (const r of soLines) {
         const row = at(r.sku, r.wh)
         if (D(r.held).gt(0)) { row.committed = add(row.committed, r.held); row.docs.committed.push({ kind: 'so', id: r.id, no: r.no, date: r.date, qty: D(r.held).toFixed(), party: r.party, expected: null }) }

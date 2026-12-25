@@ -76,6 +76,8 @@ import { ctaxRoutes } from './routes/ctax.js'
 import { serviceRoutes } from './routes/service.js'
 import { hrTimeRoutes } from './routes/hrtime.js'
 import { eInvoiceRoutes } from './routes/einvoice.js'
+import { eInvSendRoutes } from './routes/einvSend.js'
+import { eInvReceiveRoutes } from './routes/einvReceive.js'
 import { claimRoutes } from './routes/claims.js'
 import { recruitmentRoutes } from './routes/recruitment.js'
 import { estimateRoutes } from './routes/estimates.js'
@@ -108,6 +110,7 @@ import { lineCostRoutes } from './routes/linecost.js'
 import { assistRoutes } from './routes/assist.js'
 import { readBillRoutes } from './routes/readbill.js'
 import { mailRoutes } from './routes/mail.js'
+import { docWhatsAppRoutes } from './routes/docwhatsapp.js'
 
 declare module 'fastify' {
   interface FastifyRequest { principal: Principal | null }
@@ -312,6 +315,8 @@ export async function buildApp(db: Db, opts: { logger?: boolean; webDir?: string
   await app.register(serviceRoutes, { prefix: '/api' })
   await app.register(hrTimeRoutes, { prefix: '/api' })
   await app.register(eInvoiceRoutes, { prefix: '/api' })
+  await app.register(eInvSendRoutes, { prefix: '/api' })
+  await app.register(eInvReceiveRoutes, { prefix: '/api' })
   await app.register(claimRoutes, { prefix: '/api' })
   await app.register(recruitmentRoutes, { prefix: '/api' })
   await app.register(estimateRoutes, { prefix: '/api' })
@@ -347,6 +352,7 @@ export async function buildApp(db: Db, opts: { logger?: boolean; webDir?: string
   await app.register(assistRoutes, { prefix: '/api' })
   await app.register(readBillRoutes, { prefix: '/api' })
   await app.register(mailRoutes, { prefix: '/api' })
+  await app.register(docWhatsAppRoutes, { prefix: '/api' })
   await app.register(recordRoutes, { prefix: '/api' })
   await app.register(processRoutes, { prefix: '/api' })
   if (opts.webDir ?? process.env.WEB_DIR) serveWeb(app, opts.webDir ?? process.env.WEB_DIR!)

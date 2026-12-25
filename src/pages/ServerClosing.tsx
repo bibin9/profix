@@ -1,6 +1,6 @@
 import { SlideBar, SlideSide, useSlide } from '../components/Slide'
 import { useEffect, useState } from 'react'
-import { AlertTriangle, Ban, BellRing, CalendarCheck, CheckCircle2, Lock, Mail, Printer, Send, Unlock, Users, Wallet } from 'lucide-react'
+import { AlertTriangle, Ban, BellRing, CalendarCheck, CheckCircle2, Lock, Mail, MessageCircle, Printer, Send, Unlock, Users, Wallet } from 'lucide-react'
 import { useApp } from '../lib/store'
 import {
   statementsOnServer, statementOnServer, currencyStatementOnServer, type SCurStatement, monthlyAgeingOnServer, remindersOnServer, sendReminderOnServer, sendDueRemindersOnServer, liftStopOnServer,
@@ -10,13 +10,16 @@ import {
 import { REMINDER_GAP, REMINDER_LEVELS, REMINDER_CHANNELS, levelName, reminderText, type ReminderChannel, type ReminderLevel } from '../lib/reminders'
 import { printHtml, printedHtml } from '../lib/printDoc'
 import { currencyDp } from '../lib/currency'
-import { WhatsAppLinkWithPdf } from '../components/WhatsApp'
+import { WhatsAppButton, WhatsAppLinkWithPdf, WhatsAppSend } from '../components/WhatsApp'
+import { draftForReminder, draftForStatement, type WaDraft } from '../lib/whatsapp'
+import { useOwnWhatsApp } from '../lib/exportActions'
+import { t as tr, tf } from '../lib/i18n'
 import { fiscalYear } from '../lib/tax'
 import type { Invoice } from '../lib/types'
 import { DataTable, type Row } from '../components/DataTable'
 import { Btn, PageHeader, Section, Badge, Field, EmptyState } from '../components/ui'
 import { Kpi } from '../components/Kpi'
-import { addDays, cx, fmtAED, fmtAEDShort, fmtDate, today } from '../lib/util'
+import { addDays, cx, fmtAED, fmtAEDShort, fmtDate, letterDate, today } from '../lib/util'
 import { partyShownName } from '../lib/partyRules'
 import { WrapSelect } from '../components/MasterSelect'
 
@@ -61,8 +64,13 @@ export function ServerStatementsPage() {
 ${cst.entries.map(e => `<tr><td>${fmtDate(e.date)}</td><td>${esc(e.docNo)}</td><td>${esc(e.currency)}</td><td class="n">${e.foreignAmount ?? ''}</td><td class="n">${e.rate}</td><td class="n">${n(e.debit) ? fmtAED(n(e.debit)) : ''}</td><td class="n">${n(e.credit) ? fmtAED(n(e.credit)) : ''}</td><td class="n">${e.exchangeDifference ?? ''}</td><td>${e.dueDate ? fmtDate(e.dueDate) : ''}</td><td class="n">${e.overdueDays || ''}</td><td class="n">${fmtAED(n(e.balance))}</td></tr>`).join('')}</tbody></table>
 <h3>Open in each currency</h3><table><thead><tr><th>Currency</th><th>Open</th><th>Overdue</th><th>${esc(cst.base)} equivalent</th></tr></thead><tbody>${cst.outstandingByCurrency.map(o => `<tr><td>${o.currency}</td><td class="n">${o.amount}</td><td class="n">${o.overdue}</td><td class="n">${fmtAED(n(o.baseEquivalent))}</td></tr>`).join('')}</tbody></table>
 <p><b>Consolidated balance (${esc(cst.base)}): ${fmtAED(n(cst.consolidatedBase))}</b></p></body></html>`, 'statement') }
-  const body = st ? [`Dear ${st.party.contact || 'Sir or Madam'},`, '', `Please find your statement of account from ${fmtDate(from)} to ${fmtDate(to)}.`, `Balance ${kind === 'customer' ? 'due' : 'owed to you'}: ${fmtAED(n(st.closing))}.`, '',
-    ...st.lines.map(l => `${l.date}  ${l.doc}  ${l.memo}  ${n(l.debit) ? fmtAED(n(l.debit)) : ''}${n(l.credit) ? ` (${fmtAED(n(l.credit))})` : ''}`), '', `Accounts team, ${idx.data.company.name}`].join('\n') : ''
+  const body = st ? [`Dear ${st.party.contact || 'Sir or Madam'},`, '', `Please find your statement of account from ${letterDate(from)} to ${letterDate(to)}.`, `Balance ${kind === 'customer' ? 'due' : 'owed to you'}: ${fmtAED(n(st.closing))}.`, '',
+    ...st.lines.map(l => `${letterDate(l.date)}  ${l.doc}  ${l.memo}  ${n(l.debit) ? fmtAED(n(l.debit)) : ''}${n(l.credit) ? ` (${fmtAED(n(l.credit))})` : ''}`), '', `Accounts team, ${idx.data.company.name}`].join('\n') : ''
+  // on WhatsApp: a short message with the balance to the customer's number, and the statement as a PDF
+  const [wa, setWa] = useState(false)
+  const mayWa = kind === 'customer' && !!st && can('finance', 'export') && idx.data.customers.some(c => c.id === cur)
+  useOwnWhatsApp(mayWa ? () => setWa(true) : null)
+  const waDraft = () => draftForStatement(idx.data, cur, from, to, n(st!.closing)), waPdf = () => printedHtml(view === 'currency' ? printCur : print)
   const print = () => { if (st) printHtml(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Statement ${esc(shownParty(st.party))}</title><style>body{font:12px/1.4 system-ui,sans-serif;margin:28px;color:#0f1b2d}table{width:100%;border-collapse:collapse;margin-top:12px}th,td{border:1px solid #ccd3dd;padding:5px;text-align:left}td.n{text-align:right}</style></head><body>
 <p><b>${esc(idx.data.company.legalName ?? idx.data.company.name)}</b><br>TRN ${esc(idx.data.company.trn ?? '')}</p><h2>Statement of account: ${esc(shownParty(st.party))}</h2><p>${fmtDate(from)} to ${fmtDate(to)}</p>
 <table><thead><tr><th>Date</th><th>Document</th><th>Details</th><th>Debit</th><th>Credit</th><th>Balance</th></tr></thead><tbody><tr><td>${fmtDate(from)}</td><td></td><td>Opening balance</td><td></td><td></td><td class="n">${fmtAED(n(st.opening))}</td></tr>
@@ -72,7 +80,9 @@ ${st.lines.map(l => `<tr><td>${fmtDate(l.date)}</td><td>${esc(l.doc)}</td><td>${
     <div>
       <PageHeader title="Statements of Account" subtitle={<span className="muted">Everything in the books with one customer or supplier in date order, with a running balance and ageing. Print it or email it.</span>}
         actions={st ? <><Btn icon={<Printer size={16} />} onClick={view === 'currency' ? printCur : print} data-testid="soa-print">Print statement</Btn>
-          {kind === 'customer' && <a className={cx('btn btn-primary', (!st.party.email || !can('finance', 'export')) && 'btn-denied')} href={`mailto:${encodeURIComponent(st.party.email)}?subject=${encodeURIComponent(`Statement of account · ${idx.data.company.name}`)}&body=${encodeURIComponent(body)}`} data-testid="soa-email" onClick={e => { if (!can('finance', 'export')) e.preventDefault() }}><Mail size={16} /> Email to {st.party.contact || st.party.name}</a>}</> : undefined} />
+          {kind === 'customer' && <a className={cx('btn btn-primary', (!st.party.email || !can('finance', 'export')) && 'btn-denied')} href={`mailto:${encodeURIComponent(st.party.email)}?subject=${encodeURIComponent(`Statement of account · ${idx.data.company.name}`)}&body=${encodeURIComponent(body)}`} data-testid="soa-email" onClick={e => { if (!can('finance', 'export')) e.preventDefault() }}><Mail size={16} /> Email to {st.party.contact || st.party.name}</a>}
+          {mayWa && <WhatsAppButton perm={['finance', 'export']} testid="soa-wa" draft={waDraft} pdf={waPdf} />}</> : undefined} />
+      {wa && mayWa && <WhatsAppSend draft={waDraft()} pdf={waPdf} onClose={() => setWa(false)} />}
       {err && <p className="banner warn small">{err}</p>}
       <SlideBar testid="soa-filters"><div className="toolbar slim">
         <div className="seg" role="tablist">{(['customer', 'supplier'] as const).map(o => <button key={o} role="tab" aria-selected={kind === o} className={kind === o ? 'on' : ''} onClick={() => { setKind(o); setPid('') }}>{o === 'customer' ? 'Customers' : 'Suppliers'}</button>)}</div>
@@ -143,9 +153,11 @@ export function ServerMonthlyAgeingPage() {
 /* ---------------- payment reminders ---------------- */
 const tone = (l: number) => (l === 1 ? 'blue' : l === 2 ? 'amber' : 'red') as 'blue' | 'amber' | 'red'
 export function ServerRemindersPage() {
-  const { idx, busy, serverAct, openDrawer, can } = useApp()
+  const { idx, busy, serverAct, openDrawer, can, toast, reload } = useApp()
   const d = idx.data
   const t = today()
+  // the reminder open in the WhatsApp popup, with its letter as it was when it opened
+  const [wa, setWa] = useState<{ draft: WaDraft; pdf: string; stop: boolean } | null>(null)
   const [data, setData] = useState<{ rows: SDunningRow[]; history: SReminderSent[] } | null>(null)
   useEffect(() => { remindersOnServer().then(setData, () => setData({ rows: [], history: [] })) }, [idx.data])
   const [pick, setPick] = useState<string | null>(null)
@@ -184,13 +196,17 @@ export function ServerRemindersPage() {
           </div>
           <div className="inline-form">
             {channel === 'Email' ? <a className="btn" href={letter.mailto} data-testid="rem-open-email"><Mail size={16} /> Open email draft</a>
-              : channel === 'WhatsApp' ? <WhatsAppLinkWithPdf key={`${sel.customerId}-${sel.next}`} href={letter.whatsapp} pdf={() => printedHtml(printLetter)} name={`Reminder-${sel.name.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '')}-${t}.pdf`} testid="rem-open-wa">Open in WhatsApp</WhatsAppLinkWithPdf>
+              : channel === 'WhatsApp' ? <><Btn variant="primary" icon={<MessageCircle size={16} />} disabled={busy || !sel.due} data-testid="rem-wa-send"
+                  onClick={() => setWa({ draft: { ...draftForReminder(d, sel.customerId, sel.next as ReminderLevel, sel.invoices.map(x => x.docNo), n(sel.amount), addDays(t, 7)), attachment: `Reminder-${sel.name.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '')}-${t}.pdf` }, pdf: printedHtml(printLetter), stop: stop && sel.next === 3 })}>Send on WhatsApp and record</Btn>
+                <WhatsAppLinkWithPdf key={`${sel.customerId}-${sel.next}`} href={letter.whatsapp} pdf={() => printedHtml(printLetter)} name={`Reminder-${sel.name.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '')}-${t}.pdf`} testid="rem-open-wa">Open in WhatsApp</WhatsAppLinkWithPdf></>
               : <Btn icon={<Printer size={16} />} onClick={printLetter} data-testid="rem-print">Print letter</Btn>}
-            <Btn variant="primary" icon={<Send size={16} />} disabled={busy} onClick={record} data-testid="rem-send">Record as sent</Btn>
-            <span className="small muted">Send it first, then record it, so the next step and the history are right.</span>
+            <Btn variant={channel === 'WhatsApp' ? undefined : 'primary'} icon={<Send size={16} />} disabled={busy} onClick={record} data-testid="rem-send">Record as sent</Btn>
+            <span className="small muted">{channel === 'WhatsApp' ? tr('Send on WhatsApp and record does both in one step. If you already sent it some other way, record it here.') : 'Send it first, then record it, so the next step and the history are right.'}</span>
           </div>
         </div>
       </Section>}
+      {wa && <WhatsAppSend draft={wa.draft} pdf={() => wa.pdf} onClose={() => { setWa(null); setPick(null); setStop(false) }}
+        record={{ stop: wa.stop, done: r => { if (r.reminder) toast('ok', `${tf('{step} {no} recorded for {name}.', { step: levelName(r.reminder.level as ReminderLevel), no: r.reminder.docNo, name: r.reminder.name })}${wa.stop ? ' The account is on stop.' : ''}`); void reload() } }} />}
       <Section title="Overdue customers" actions={<span className="small muted">Sorted with reminders due first.</span>}>
         <div data-testid="rem-list"><DataTable tools cols={[
           { key: 'name', label: 'Customer' },

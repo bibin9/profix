@@ -270,6 +270,17 @@ function nextCode(d: Data, type: string, taken: Set<string>) {
   return String(n)
 }
 
+/** A value of one of the company's own lists (item categories, groups, cities), by its code or its name, as the server finds it. */
+const listed = (d: Data, list: string, v: string) => (d.lists?.values ?? []).find(x => x.list === list && x.active && (lc(x.code) === lc(v) || lc(x.name) === lc(v)))
+/** The list values a file uses that are not here yet, so they can be added together from the check. */
+export function missingValues(d: Data, kind: ImportKind, recs: ImportRecord[]): { list: 'item_category' | 'item_group' | 'city'; name: string; parent?: string }[] {
+  const out = new Map<string, { list: 'item_category' | 'item_group' | 'city'; name: string; parent?: string }>()
+  const want = (list: 'item_category' | 'item_group' | 'city', v: string | undefined, parent?: string) => { const name = v?.trim(); if (name && !listed(d, list, name)) out.set(`${list}|${lc(name)}`, { list, name, ...(parent ? { parent } : {}) }) }
+  if (kind === 'items') for (const r of recs) { want('item_category', r.values.category); want('item_group', r.values.group, r.values.category?.trim()) }
+  if (kind === 'customers' || kind === 'suppliers') for (const r of recs) want('city', r.values.city, 'AE')
+  return [...out.values()]
+}
+
 /** Check every row against the company's data. Nothing is changed. */
 export function checkRows(d: Data, kind: ImportKind, recs: ImportRecord[], o: ImportOptions): CheckedRow[] {
   const out: CheckedRow[] = []
@@ -304,6 +315,13 @@ export function checkRows(d: Data, kind: ImportKind, recs: ImportRecord[], o: Im
       }
       for (const [k, l] of [['cost', 'Standard cost'], ['price', 'List price'], ['minPrice', 'Bottom price']] as const) num(c, k, l)
       num(c, 'reorderLevel', 'Reorder level'); num(c, 'shelfLifeDays', 'Shelf life', { int: true })
+      if (o.catalogue) {
+        const cat = v.category?.trim(), grp = v.group?.trim(), known = cat ? listed(d, 'item_category', cat) : undefined, g = grp ? listed(d, 'item_group', grp) : undefined
+        if (cat && !known) c.errors.push(`Category “${cat}” is not in the item categories. Add it, then check again.`)
+        if (grp && !g) c.errors.push(`Stock group “${grp}” is not in the item groups. Add it, then check again.`)
+        else if (g?.parent && known && g.parent !== known.code) c.errors.push(`Stock group ${g.name} is under ${g.parent}, not ${known.code}.`)
+        if (yes(v.batchTracked) && !d.company.batchTracking) c.errors.push('Batch and expiry tracking is off for this company. Turn it on in Settings first.')
+      }
       if (v.origin && !/^[A-Za-z]{2}$/.test(v.origin)) c.errors.push('Country of origin must be a two-letter code such as CN.')
       for (const [k, l] of [['batchTracked', 'Track batch'], ['serialTracked', 'Track serial']] as const) if (v[k] && !yes(v[k]) && !no(v[k])) c.errors.push(`${l} must be Yes or No.`)
       const q = num(c, 'openingQty', 'Opening qty')
@@ -365,6 +383,7 @@ export function checkRows(d: Data, kind: ImportKind, recs: ImportRecord[], o: Im
       if (v.trn && !/^\d{15}$/.test(v.trn.replace(/[\s-]/g, ''))) c.errors.push('TRN must be 15 digits.')
       if (cust && (v.ctNo ?? '').trim().length > 15) c.errors.push('The CT registration number is at most 15 characters.')
       if (cust && (v.tradeLicenceExpiry ?? '').trim() && !/^\d{4}-\d{2}-\d{2}$/.test(v.tradeLicenceExpiry.trim())) c.errors.push('Trade licence expiry must be a date, as YYYY-MM-DD.')
+      if (o.catalogue && v.city?.trim() && !listed(d, 'city', v.city)) c.errors.push(`City “${v.city.trim()}” is not in the cities. Add it, then check again.`)
       if (v.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.email)) c.errors.push(`Email “${v.email}” does not look right.`)
       const bad = textProblem('phone', v.phone, { code: v.phoneCode }); if (bad) c.errors.push(bad)
       if (v.currency && v.currency.toUpperCase() !== currencyCode() && !CURRENCIES.some(x => x.code === v.currency.toUpperCase())) c.errors.push(`Currency ${v.currency} is not set up.`)
@@ -402,6 +421,17 @@ export function checkRows(d: Data, kind: ImportKind, recs: ImportRecord[], o: Im
       for (const [f, k] of [['phone', 'phone'], ['email', 'email'], ['passportNo', 'passport'], ['laborCardNo', 'labourCard'], ['routingCode', 'routing']] as const) { const bad = textProblem(k, v[f]); if (bad) c.errors.push(bad) }
       if (v.eidNo && !/^784-?\d{4}-?\d{7}-?\d$/.test(v.eidNo.trim())) c.errors.push('Emirates ID number should look like 784-1990-1234567-1.')
       if (v.status && !['active', 'on leave', 'left'].includes(lc(v.status))) c.errors.push('Status must be Active, On leave or Left.')
+      // on the server a person is paid by bank with a full IBAN and labour card, or in cash until those are entered
+      if (o.catalogue) {
+        if (e?.status === 'Left') { c.status = 'error'; c.errors.push(`${e.name} has left. The record is closed.`) }
+        if (['left', 'on leave'].includes(lc(v.status ?? ''))) c.errors.push(lc(v.status!) === 'left' ? 'People who have left are not brought in.' : 'Bring them in as Active, then record the leave in HR › Leave.')
+        const joined = parseDate(v.joinDate); if (joined && joined > today()) c.errors.push('The joining date cannot be in the future.')
+        const basic = parseNum(v.basic); if (basic === 0) c.errors.push('Enter the basic salary.')
+        const bank = iban || e?.iban
+        if (bank && !/^AE\d{21}$/.test(bank)) { if (!iban.startsWith('AE')) c.errors.push('Enter the UAE IBAN for salary by bank: AE and 21 digits.') }
+        else if (bank && !v.laborCardNo?.trim() && !e?.laborCardNo) c.errors.push('Enter the labour card no.: the WPS salary file needs it with the IBAN.')
+        else if (!bank && !e) c.notes.push('No IBAN: paid in cash until the bank details are entered.')
+      }
       const vis = parseDate(v.visaExpiry); if (vis && vis < today()) c.notes.push(`Visa expired on ${vis}: shows in Visas & Documents.`)
     }
   }
