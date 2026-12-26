@@ -22,7 +22,7 @@ export interface TradeControls {
   /** Issuing more than is on hand: refused, or allowed so stock goes below zero until the receipt is posted. */
   negativeStock: 'block' | 'allow'
   /** An order that takes the customer over their credit limit: held for Finance, refused, or allowed with a warning. */
-  creditLimit: 'hold' | 'block' | 'warn'
+  creditLimit: 'hold' | 'block' | 'warn' | 'off'
   /** An order for a customer with an invoice past its credit days (plus grace): held, refused, warned or not checked. */
   creditDays: 'hold' | 'block' | 'warn' | 'off'
   graceDays: number
@@ -32,6 +32,10 @@ export interface TradeControls {
   customerRisk?: 'off' | 'warn' | 'block'
   /** Days past the due date after which a customer who has not paid is frozen: no new sale until they are unlocked; 0 = never. */
   freezeAfter?: number
+  /** server: a credit hold goes through the approval flow of Process Setup */
+  creditApproval?: boolean
+  /** server: branches and departments with a rule of their own in Process Setup */
+  own?: { creditLimit?: string[]; negativeStock?: string[] }
 }
 /** Before a company sets its controls: the behaviour the demo always had. */
 export const DEFAULT_CONTROLS: TradeControls = { bottomPrice: 'off', negativeStock: 'block', creditLimit: 'hold', creditDays: 'off', graceDays: 0, maxLineDiscount: 100, customerRisk: 'warn' }

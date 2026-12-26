@@ -633,7 +633,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'To correct something manually, click New journal entry, add lines whose debits equal credits and click Save, then Submit on the draft.' },
     ] },
   ], mistakes: ['Using a manual journal to fix stock or an invoice. Use the right document (return, credit note, count) so stock and customer balances also change.'], terms: ['Journal entry', 'Debit and credit'] },
-  'finance:accounts': { purpose: 'The chart of accounts: the headings money is recorded under, filed in groups and sub-groups as in Tally. Group totals roll up from the accounts and sub-groups beneath them. System accounts are used by automatic postings and cannot be removed.', steps: [
+  'finance:accounts': { purpose: 'The chart of accounts: the headings money is recorded under, filed in groups and sub-groups. Group totals roll up from the accounts and sub-groups beneath them. System accounts are used by automatic postings and cannot be removed.', steps: [
     { title: 'Add a group or sub-group', clicks: [
       { do: 'Click Sub-group on any group row, or click the group name (main groups such as Fixed Assets too) and type in Add a sub-group here.', see: 'It takes the nature of the group above it: a group under Sundry Debtors is an asset group.' },
       { do: 'In a group panel, Move an account here brings an existing account into the group, and New account here adds one.' },
@@ -1190,6 +1190,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     { title: 'Set a control', clicks: [
       { do: 'For each rule choose Refuse, Hold for approval, Warn only or Off.' },
       { do: 'New sales orders, deliveries and stock entries follow the rule from now on.' },
+      { do: 'For Grace days and Highest line discount, type the number, then click Save beside it.' },
     ] },
     { title: 'Freeze customers who do not pay', clicks: [
       { do: 'Beside Freeze customers who don\'t pay, type how many days an invoice may stay unpaid after its due date, then click Save. 0 turns it off.' },
@@ -1373,7 +1374,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Open "Fine-tune modules and screens" to switch single screens on or off.' },
     ] },
   ], terms: ['TRN'] },
-  'settings:organization': { purpose: 'This company\'s workspace and plan, proof that its books are separate, and your other companies. Like Zoho\'s organization settings.', steps: [
+  'settings:organization': { purpose: 'This company\'s workspace and plan, proof that its books are separate, and your other companies.', steps: [
     { title: 'See this company', clicks: [
       { do: 'Read This company: workspace address (?org=…), plan, trial days left, users used of the plan limit, owner.' },
       { do: 'Read Separate books: chart of accounts, currency and fiscal year, stock, parties, documents and users that belong only to this company.' },
