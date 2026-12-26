@@ -38,6 +38,7 @@ import { PurchaseChain } from './Chain'
 import { VAT_RATE } from '../lib/engine'
 import { t } from '../lib/i18n'
 import { billLinesNet, demoBillLines, type BillLineRow } from '../lib/payDue'
+import { CashVatNote, PayMethodSelect, useCashVatSettings, type PayMethod } from '../components/CashVat'
 import { buyTaxDefault, rateOf, taxChoices, taxLabel, useTaxCodes } from '../lib/taxCodes'
 import { FREQUENCIES, nextDate, upcoming, type Frequency } from '../lib/books'
 import { aheadOf, canBillAhead } from '../lib/imports'
@@ -124,7 +125,7 @@ export function BillNew({ poId, supplierId, einv, draft }: { poId?: string; supp
   const { idx, act, openDrawer, closeDrawer, drawers, server, serverAct, prefs, branchesAllowed, toast, screenOpen, refreshTick } = useApp()
   const att = usePendingFiles('bill')
   // BR-104 stage 3: opened again from a saved draft, the form starts with what was saved
-  const df = (draft?.form ?? {}) as Partial<{ mode: 'po' | 'expense' | 'items'; branchId: string; wh: string; glines: EditLine[]; po: string; ref: string; date: string; sup: string; account: string; net: string; memo: string; billCc: string; supTotal: string; fxp: FxPick; billDisc: string; bq: Record<number, string>; bp: Record<number, string>; bt: Record<number, string>; bd: Record<number, string>; bextra: EditLine[]; charges: LandedChargeIn[]; spreadBy: 'value' | 'qty'; aiRead: BillReading; adv: Record<string, string> }>
+  const df = (draft?.form ?? {}) as Partial<{ mode: 'po' | 'expense' | 'items'; branchId: string; wh: string; glines: EditLine[]; po: string; ref: string; date: string; sup: string; account: string; net: string; memo: string; billCc: string; supTotal: string; fxp: FxPick; billDisc: string; bq: Record<number, string>; bp: Record<number, string>; bt: Record<number, string>; bd: Record<number, string>; bextra: EditLine[]; charges: LandedChargeIn[]; spreadBy: 'value' | 'qty'; aiRead: BillReading; adv: Record<string, string>; payIntent: PayMethod | '' }>
   // the order's lines are read again when the draft opens: what was typed on them is put back once, after that read
   const restoreLines = useRef(!!draft)
   // Phase 5: the bill read from its file, the file itself, and a count that draws the order's lines again for each file read
@@ -252,6 +253,12 @@ export function BillNew({ poId, supplierId, einv, draft }: { poId?: string; supp
   const cset = (i: number, patch: Partial<LandedChargeIn>) => setCharges(cs => cs.map((c, j) => j === i ? { ...c, ...patch } : c))
   const chargeNet = round2(charges.reduce((t, c) => t + Number(c.amount || 0), 0))
   const chargeVat = round2(charges.reduce((t, c) => t + (!c.taxCode || c.taxCode === 'SR' ? Number(c.amount || 0) * VAT_RATE : 0), 0))
+  // report step 11 (21 Dec): how the bill will be paid; cash over the limits from 1 Jan 2027 can cost its VAT (warns only)
+  const [payIntent, setPayIntent] = useState<PayMethod | ''>(df.payIntent ?? '')
+  const cvSup = mode === 'po' ? poDoc?.supplierId : sup
+  const cvNet = mode === 'po' ? billNet : mode === 'items' ? (fxp.currency === currencyCode() ? gnet : round2(gnet * fr)) : (fxp.currency === currencyCode() ? Number(net) || 0 : round2((Number(net) || 0) * fr))
+  const cvNoVat = (s => s?.vatTreatment === 'overseas' || s?.vatTreatment === 'zero' || s?.vatStatus === 'unregistered')(idx.data.suppliers.find(x => x.id === cvSup))
+  const cvVat = mode === 'po' ? billVat : mode === 'items' ? (fxp.currency === currencyCode() ? gvat : round2(gvat * fr)) : cvNoVat ? 0 : round2(cvNet * VAT_RATE)
   // Phase 5: fill the form from the file read; what the user then changes stays theirs
   const fillFrom = (f: BillFill, file: File | null, from?: { id: string; name: string }) => {
     if (file) { att.put(file, paper); setPaper(file) }
@@ -298,7 +305,7 @@ export function BillNew({ poId, supplierId, einv, draft }: { poId?: string; supp
       if (adv.problem) { toast('err', adv.problem); return }
       // PROfix save concept (BR-104 stage 3): Save keeps the bill as a draft; Submit posts it
       const billSup = mode === 'po' ? billable.find(p => p.id === po)?.supplierId ?? '' : sup
-      void serverAct(() => asDraft({ docType: 'bill', form: { mode, branchId, wh, glines, po, ref, date, sup, account, net, memo, billCc, supTotal, fxp, billDisc, bq, bp, bt, bd, bextra, charges, spreadBy, adv: adv.typed, ...(aiRead ? { aiRead } : {}) }, summary: { party: idx.data.suppliers.find(x => x.id === billSup)?.name ?? '', amount: mode === 'items' ? round2(gnet + gvat) : mode === 'expense' ? Number(net) || null : round2(billNet + billVat), date, text: [ref.trim(), mode === 'po' ? billable.find(p => p.id === po)?.no : mode === 'items' ? glines.filter(l => l.sku).map(l => `${l.qty} × ${l.sku}`).join(', ') : memo.trim()].filter(Boolean).join(' · ') }, edit: draft, files: id => att.uploadTo('posting_draft', id) }, () => mode === 'items' ? itemBillOnServer({ advances: adv.body, supplierId: sup, supplierRef: ref, wh, date, memo, costCentre: billCc || undefined, lines: glines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...(l.tax && gTaxOk(l.tax) ? { tax: l.tax } : {}), ...lineDesc(l) })) }) : mode === 'po' ? billFromPOOnServer(po, { advances: adv.body, supplierRef: ref, date, charges, allocateBy: spreadBy, ...(ownBillDisc > 0 ? { docDiscount: ownBillDisc } : {}), ...(poLines ? { edit: { lines: poLines.map(l => ({ poLineNo: l.lineNo, qty: billQ(l), price: billP(l), ...(bt[l.lineNo] && bt[l.lineNo] !== l.tax ? { tax: bt[l.lineNo] } : {}), ...lineDesc({ desc: bd[l.lineNo] }) })), extra: bextra.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...(l.tax ? { tax: l.tax } : {}), ...lineDesc(l) })), wh: poDoc?.wh } } : {}) }) : expenseBillOnServer({ advances: adv.body, supplierId: sup, supplierRef: ref, account, net: fxp.currency === currencyCode() ? Number(net) : round2(Number(net) * fr), date, memo, branchId, costCentre: billCc || undefined, fx: fxp.currency === currencyCode() ? undefined : { currency: fxp.currency, rate: pickRate(fxp) } })), r => { const ch = (r as { charges?: { docNo: string; supplierName: string; chargeType: string; total: string }[] }).charges ?? []; return `Bill ${r.docNo} recorded.${advancesTaken(r.advances)}${ch.length ? ` Other suppliers' charges: ${ch.map(c => `${c.docNo} ${c.supplierName} (${c.chargeType}) ${fmtAED(Number(c.total))}`).join(', ')}. They are owed to those suppliers and added to the cost of the goods.` : ''}` })
+      void serverAct(() => asDraft({ docType: 'bill', form: { mode, branchId, wh, glines, po, ref, date, sup, account, net, memo, billCc, supTotal, fxp, billDisc, bq, bp, bt, bd, bextra, charges, spreadBy, payIntent, adv: adv.typed, ...(aiRead ? { aiRead } : {}) }, summary: { party: idx.data.suppliers.find(x => x.id === billSup)?.name ?? '', amount: mode === 'items' ? round2(gnet + gvat) : mode === 'expense' ? Number(net) || null : round2(billNet + billVat), date, text: [ref.trim(), mode === 'po' ? billable.find(p => p.id === po)?.no : mode === 'items' ? glines.filter(l => l.sku).map(l => `${l.qty} × ${l.sku}`).join(', ') : memo.trim()].filter(Boolean).join(' · ') }, edit: draft, files: id => att.uploadTo('posting_draft', id) }, () => mode === 'items' ? itemBillOnServer({ advances: adv.body, supplierId: sup, supplierRef: ref, wh, date, memo, costCentre: billCc || undefined, lines: glines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...(l.tax && gTaxOk(l.tax) ? { tax: l.tax } : {}), ...lineDesc(l) })) }) : mode === 'po' ? billFromPOOnServer(po, { advances: adv.body, supplierRef: ref, date, charges, allocateBy: spreadBy, ...(ownBillDisc > 0 ? { docDiscount: ownBillDisc } : {}), ...(poLines ? { edit: { lines: poLines.map(l => ({ poLineNo: l.lineNo, qty: billQ(l), price: billP(l), ...(bt[l.lineNo] && bt[l.lineNo] !== l.tax ? { tax: bt[l.lineNo] } : {}), ...lineDesc({ desc: bd[l.lineNo] }) })), extra: bextra.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...(l.tax ? { tax: l.tax } : {}), ...lineDesc(l) })), wh: poDoc?.wh } } : {}) }) : expenseBillOnServer({ advances: adv.body, supplierId: sup, supplierRef: ref, account, net: fxp.currency === currencyCode() ? Number(net) : round2(Number(net) * fr), date, memo, branchId, costCentre: billCc || undefined, fx: fxp.currency === currencyCode() ? undefined : { currency: fxp.currency, rate: pickRate(fxp) } })), r => { const ch = (r as { charges?: { docNo: string; supplierName: string; chargeType: string; total: string }[] }).charges ?? []; return `Bill ${r.docNo} recorded.${advancesTaken(r.advances)}${ch.length ? ` Other suppliers' charges: ${ch.map(c => `${c.docNo} ${c.supplierName} (${c.chargeType}) ${fmtAED(Number(c.total))}`).join(', ')}. They are owed to those suppliers and added to the cost of the goods.` : ''}` })
         // UAT 16 Dec: once saved, the user lands on the purchase bills list, where the new bill is listed
         .then(async r => { if (r) { await att.uploadTo('purchase_bill', r.id); if (drawers.length > 1 && !draft?.amend) closeDrawer(); else openDrawer({ kind: 'bill', id: r.id }, true) } })
       return
@@ -322,10 +329,12 @@ export function BillNew({ poId, supplierId, einv, draft }: { poId?: string; supp
       {/* round 3 (13 Dec): a supplier marked "UAE, not VAT registered" charges no VAT, and none on their bill can be claimed */}
       {server && (() => { const sid = mode === 'po' ? billable.find(p => p.id === po)?.supplierId : sup; const sp = sid ? idx.data.suppliers.find(x => x.id === sid) : undefined
         return sp?.vatStatus === 'unregistered' ? <p className="small warn-text" role="note" data-testid="bill-unregistered">{sp.name} is not registered for VAT: their invoice should carry no VAT, and VAT on it cannot be claimed. Check the VAT before saving.</p> : null })()}
+      {server && payIntent && <CashVatNote date={date} method={payIntent} supplierId={cvSup} value={round2(cvNet + cvVat)} net={cvNet} vat={cvVat} testid="bill-cash-vat" />}
       <div className="form-grid">
         {/* client feedback 16 Dec (4b, sheet 4.11): the supplier's own invoice number and the bill date first, at the top of the form */}
         <Field label="Supplier invoice no." required={server} hint={tx("The number printed on the supplier's own invoice")}><input className={amber('ref')} value={ref} onChange={e => setRef(e.target.value)} placeholder="e.g. INV-20931" data-testid="bill-ref" /></Field>
         <Field label="Bill date"><input type="date" className={amber('date')} value={date} {...keptDate(draft)} onChange={e => setDate(e.target.value)} data-testid="bill-date" /></Field>
+        {server && <Field label="How will you pay?" hint={t('Cash over AED 100,000 can cost you its VAT from 1 Jan 2027')}><PayMethodSelect value={payIntent} onChange={setPayIntent} blank="Not decided yet" testid="bill-pay-intent" /></Field>}
         {mode === 'items' ? <>
           {/* 16 Dec (UAT feedback): supplier and store take half a row each, so long names have room; no Open link, as on the PO and SO */}
           <Field label="Supplier" required={server} wide><MasterSelect kind="supplier" noOpen className={amber('supplier')} value={sup} onChange={v => setSup(v)} testid="bill-items-supplier"><option value="">Choose…</option>{idx.data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>{sup && <PartyBalance type="suppliers" id={sup} />}</Field>
@@ -404,7 +413,7 @@ export function BillNew({ poId, supplierId, einv, draft }: { poId?: string; supp
 export function SupplierPay({ supplierId, billId, draft }: { supplierId?: string; billId?: string; draft?: DraftEdit }) {
   const { idx, act, openDrawer, server, serverAct, prefs, branchesAllowed } = useApp()
   // BR-104 stage 3: opened again from a saved draft, the form starts with what was saved
-  const df = (draft?.form ?? {}) as Partial<{ branchId: string; sup: string; ticked: string[]; typed: Record<string, string>; amt: string | null; bank: string; date: string; ref: string; asAdvance: boolean }>
+  const df = (draft?.form ?? {}) as Partial<{ branchId: string; sup: string; ticked: string[]; typed: Record<string, string>; amt: string | null; bank: string; date: string; ref: string; asAdvance: boolean; payM: PayMethod | '' }>
   const myBranches = idx.data.branches.filter(b => branchesAllowed === 'all' || branchesAllowed.includes(b.id))
   const [branchId, setBranchId] = useState(df.branchId ?? (prefs.branch !== 'all' && myBranches.some(b => b.id === prefs.branch) ? prefs.branch : myBranches[0]?.id ?? ''))
   // one switched off is still paid what is owed
@@ -446,13 +455,18 @@ export function SupplierPay({ supplierId, billId, draft }: { supplierId?: string
   const od = bankAfterPayment(bankBefore, payAmt)
   const [odOkFor, setOdOkFor] = useState('')
   const odOk = odOkFor === `${bank}|${payAmt}`
+  // report step 11 (21 Dec): how it was paid, from the account unless chosen (a card from the bank account, say)
+  const cvs = useCashVatSettings()
+  const acctMethod = (cvs?.accountMethods[bank] ?? '') as PayMethod | ''
+  const [payM, setPayM] = useState<PayMethod | ''>(df.payM ?? '')
+  const payMethod = payM || acctMethod
   const saveOnServer = () => {
     // the ticked bills (or all open ones) due first as far as the amount goes, or the amounts typed per bill
     const allocations = plan.rows.map(r => ({ billId: r.id, amount: r.amount }))
     const supName = idx.suppliers.get(sup)?.name ?? ''
     // PROfix save concept (BR-104 stage 3): Save keeps a draft; Submit records the payment
-    void serverAct(() => asDraft({ docType: 'supplier_payment', form: { branchId, sup, ticked, typed, amt: shown, bank, date, ref, asAdvance }, summary: { party: supName, amount: Number(shown || due), date, text: [ref.trim(), plan.rows.map(r => docs.find(x => x.id === r.id)?.no).filter(Boolean).join(', ')].filter(Boolean).join(' · ') }, edit: draft, files: id => att.uploadTo('posting_draft', id) },
-      () => supplierPaymentOnServer({ supplierId: sup, date, bankAccount: bank, amount: Number(shown || due), reference: ref.trim(), allocations, ...(allocations.length ? {} : { branchId }) })), r => `Supplier payment ${r.docNo} recorded.${excess > 0.005 ? ` ${fmtAED(due)} settles the open bills; ${fmtAED(excess)} is kept as an advance to the supplier, set off against their next bill.` : ''}`).then(async r => { if (r) { await att.uploadTo('supplier_payment', r.id); openDrawer({ kind: 'payment', id: r.id }, true) } })
+    void serverAct(() => asDraft({ docType: 'supplier_payment', form: { branchId, sup, ticked, typed, amt: shown, bank, date, ref, asAdvance, payM }, summary: { party: supName, amount: Number(shown || due), date, text: [ref.trim(), plan.rows.map(r => docs.find(x => x.id === r.id)?.no).filter(Boolean).join(', ')].filter(Boolean).join(' · ') }, edit: draft, files: id => att.uploadTo('posting_draft', id) },
+      () => supplierPaymentOnServer({ supplierId: sup, date, bankAccount: bank, amount: Number(shown || due), reference: ref.trim(), allocations, ...(allocations.length ? {} : { branchId }), ...(payM && payM !== acctMethod ? { payMethod: payM } : {}) })), r => `Supplier payment ${r.docNo} recorded.${excess > 0.005 ? ` ${fmtAED(due)} settles the open bills; ${fmtAED(excess)} is kept as an advance to the supplier, set off against their next bill.` : ''}`).then(async r => { if (r) { await att.uploadTo('supplier_payment', r.id); openDrawer({ kind: 'payment', id: r.id }, true) } })
   }
   const save = () => { if (server) return saveOnServer(); let id = ''; if (act(d => { id = paySupplier(d, { supplierId: sup, amount: Number(shown || due), bankAccount: bank, date, ref: ref.trim() || undefined, billIds: billId ? [billId] : ticked.length ? ticked : undefined, ...(plan.byRow ? { allocations: plan.rows } : {}) }).id }, 'Supplier payment recorded.')) openDrawer({ kind: 'payment', id }, true) }
   return (
@@ -460,11 +474,13 @@ export function SupplierPay({ supplierId, billId, draft }: { supplierId?: string
       <div className="form-grid">
         <Field label="Supplier" required={server} wide><WrapSelect value={sup} onChange={e => { setSup(e.target.value); setTicked([]); setTyped({}); setAmt(null); setAsAdvance(false) }} disabled={!!billId} data-testid="pay-supplier">{!sup && <option value="">Choose…</option>}{withOpen.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
           {noBills.length > 0 && <optgroup label="No open bills: pay in advance">{noBills.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</optgroup>}</WrapSelect></Field>
-        <Field label="Pay from"><MasterSelect kind="bank" newOnServer value={bank} onChange={v => setBank(v)} testid="pay-bank">{banks(idx.data.accounts).map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</MasterSelect></Field>
+        <Field label="Pay from"><MasterSelect kind="bank" newOnServer value={bank} onChange={v => { setBank(v); setPayM('') }} testid="pay-bank">{banks(idx.data.accounts).map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</MasterSelect></Field>
         <Field label="Payment date"><input type="date" value={date} {...keptDate(draft)} onChange={e => setDate(e.target.value)} /></Field>
         <Field label="Amount" hint={`Open: ${fmtAED(openDue)}`}><input type="number" min={0} step="0.01" value={shown} placeholder={due.toFixed(2)} onChange={e => { setAmt(e.target.value); setAsAdvance(false) }} data-testid="pay-amount" /></Field>
         <Field label="Reference" hint={t('Cheque no. or transfer reference')}><input value={ref} onChange={e => setRef(e.target.value)} maxLength={60} data-testid="pay-ref" /></Field>
+        {server && cvs && <Field label="Paid by" hint={payM ? undefined : t('From the account it is paid from')}><PayMethodSelect value={payMethod} onChange={setPayM} blank={acctMethod ? undefined : 'Not known'} testid="pay-method" /></Field>}
       </div>
+      {server && payMethod && <CashVatNote date={date} method={payMethod} supplierId={sup} billIds={plan.rows.map(r => r.id)} amount={payAmt} testid="pay-cash-vat" />}
       {excess > 0.005 && <div className="approval-box pending" data-testid="pay-excess"><div className="ab-head"><b>{fmtAED(excess)} more than {picking ? 'the bills picked' : 'the open bills'}</b></div>
         <p className="small">{open.length ? <>{fmtAED(due)} settles {pickedN === 1 ? 'the bill' : `the ${pickedN} bills`}. The rest is paid in advance</> : <>The supplier has no open bill, so all of it is paid in advance</>}: it stays on the supplier's account and is set off against their next bill, or refunded by them.</p>
         <label className="check-row"><input type="checkbox" checked={asAdvance} onChange={e => setAsAdvance(e.target.checked)} data-testid="pay-as-advance" /> Pay {fmtAED(excess)} as an advance to the supplier</label>

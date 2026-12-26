@@ -1,6 +1,7 @@
 import { CrmSettingsPage } from './CrmSettings'
 import { SlideTab, useSlide } from '../components/Slide'
 import { DeleteRecord } from '../components/DeleteRecord'
+import { CashVatPage } from '../components/CashVat'
 import { ReturnRequestList } from '../drawers/ReturnRequest'
 import { NotFoundPage } from '../components/NotFound'
 import { compareRFQ } from '../lib/buying'
@@ -705,6 +706,7 @@ export function ModulePage({ route }: { route: Route }) {
     case 'finance/monthly-ageing': return <MonthlyAgeingPage />
     case 'finance/payables-ageing': return SERVER ? <ServerPayablesAgeingPage /> : <ServerOnlyNote what="Payables Ageing" />
     case 'finance/payables-due': return SERVER ? <ServerPayablesDuePage /> : <ServerOnlyNote what="Payables Due" />
+    case 'finance/cash-vat': return SERVER ? <CashVatPage /> : <ServerOnlyNote what="Cash Purchases & VAT" />
     case 'finance/purchase-register': return SERVER ? <ServerPurchaseRegisterPage /> : <ServerOnlyNote what="Purchase Register" />
     case 'procurement/grn-register': return SERVER ? <ServerGrnRegisterPage /> : <ServerOnlyNote what="Goods Receipt Register" />
     // BR-111: one register per module, every document type as a tab (the two registers above are its bills and receipts tabs)

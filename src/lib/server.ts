@@ -1706,6 +1706,8 @@ export async function receivePOOnServer(poId: string, date: string, qtys: number
 }
 /** The supplier's invoice for everything received and not yet billed on a purchase order. */
 export async function billFromPOOnServer(poId: string, p: { supplierRef: string; date: string; charges?: LandedChargeIn[]; allocateBy?: 'value' | 'qty'; docDiscount?: number; advances?: BillAdvanceIn[]
+  /** report step 11: how the bill will be paid (cash-payment VAT limit), recorded with the bill */
+  payIntent?: string
   /** 10 Dec: the order's lines as changed on the bill (part quantities, another price, lines left out), and items not on the order, received into wh. */
   edit?: { lines: { poLineNo: number; qty: number; price: number; tax?: string; desc?: string }[]; extra: { sku: string; qty: number; price: number; tax?: string; desc?: string }[]; wh?: string } }) {
   const po = await api<Required<SPO>>('GET', `/purchase-orders/${poId}`)
@@ -1716,17 +1718,17 @@ export async function billFromPOOnServer(poId: string, p: { supplierRef: string;
   const charges = (p.charges ?? []).filter(c => c.supplierId && Number(c.amount) > 0).map(c => ({ supplierId: c.supplierId, supplierInvoiceNo: c.supplierRef.trim(), chargeType: c.chargeType,
     amount: dec(Number(c.amount), 2), ...(c.taxCode ? { taxCode: c.taxCode } : {}), ...(c.description?.trim() ? { description: c.description.trim() } : {}) }))
   return api<{ id: string; docNo: string; advances?: BillAdvanceOut[]; charges?: { docNo: string; supplierName: string; chargeType: string; total: string }[] }>('POST', '/purchase-bills',
-    { supplierId: po.supplierId, supplierInvoiceNo: p.supplierRef.trim() || `${po.docNo}-BILL`, date: p.date, poId, lines, ...advBody(p.advances), ...(p.docDiscount && p.docDiscount > 0 ? { docDiscount: dec(p.docDiscount, 2) } : {}), ...(p.edit?.extra.some(l => l.sku && l.qty > 0) && p.edit.wh ? { wh: p.edit.wh } : {}), ...(charges.length ? { charges, allocateBy: p.allocateBy ?? 'value' } : {}) })
+    { supplierId: po.supplierId, supplierInvoiceNo: p.supplierRef.trim() || `${po.docNo}-BILL`, date: p.date, poId, lines, ...advBody(p.advances), ...(p.docDiscount && p.docDiscount > 0 ? { docDiscount: dec(p.docDiscount, 2) } : {}), ...(p.edit?.extra.some(l => l.sku && l.qty > 0) && p.edit.wh ? { wh: p.edit.wh } : {}), ...(charges.length ? { charges, allocateBy: p.allocateBy ?? 'value' } : {}), ...(p.payIntent ? { payIntent: p.payIntent } : {}) })
 }
 /** One charge from another supplier on a bill: their invoice no., what it is, and the amount before VAT. */
 export interface LandedChargeIn { supplierId: string; supplierRef: string; chargeType: string; amount: string; taxCode?: string; description?: string }
 /** A supplier's bill for goods bought without a PO: the bill itself receives them into the store chosen. */
-export async function itemBillOnServer(p: { advances?: BillAdvanceIn[]; supplierId: string; supplierRef: string; wh: string; date: string; memo: string; lines: { sku: string; qty: number; price: number; tax?: string; desc?: string }[]; fx?: DFx; costCentre?: string }) {
-  return api<{ id: string; docNo: string; advances?: BillAdvanceOut[] }>('POST', '/purchase-bills', { supplierId: p.supplierId, supplierInvoiceNo: p.supplierRef.trim(), date: p.date, notes: p.memo, wh: p.wh, ...advBody(p.advances),
+export async function itemBillOnServer(p: { advances?: BillAdvanceIn[]; supplierId: string; supplierRef: string; wh: string; date: string; memo: string; lines: { sku: string; qty: number; price: number; tax?: string; desc?: string }[]; fx?: DFx; costCentre?: string; payIntent?: string }) {
+  return api<{ id: string; docNo: string; advances?: BillAdvanceOut[] }>('POST', '/purchase-bills', { supplierId: p.supplierId, supplierInvoiceNo: p.supplierRef.trim(), date: p.date, notes: p.memo, wh: p.wh, ...advBody(p.advances), ...(p.payIntent ? { payIntent: p.payIntent } : {}),
     lines: p.lines.filter(l => l.sku && l.qty > 0).map(l => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.price), ...(l.tax ? { taxCode: l.tax } : {}), ...descBody(l) })), ...fxBody(p.fx), ...(p.costCentre ? { costCentre: p.costCentre } : {}) })
 }
-export async function expenseBillOnServer(p: { advances?: BillAdvanceIn[]; supplierId: string; supplierRef: string; account: string; net: number; date: string; memo: string; branchId?: string; fx?: DFx; costCentre?: string }) {
-  return api<{ id: string; docNo: string; advances?: BillAdvanceOut[] }>('POST', '/purchase-bills', { supplierId: p.supplierId, supplierInvoiceNo: p.supplierRef.trim(), date: p.date, notes: p.memo, ...advBody(p.advances), ...fxBody(p.fx), ...(p.branchId ? { branchId: p.branchId } : {}), ...(p.costCentre ? { costCentre: p.costCentre } : {}), lines: [{ account: p.account, description: p.memo, qty: '1', unitPrice: dec(p.net) }] })
+export async function expenseBillOnServer(p: { advances?: BillAdvanceIn[]; supplierId: string; supplierRef: string; account: string; net: number; date: string; memo: string; branchId?: string; fx?: DFx; costCentre?: string; payIntent?: string }) {
+  return api<{ id: string; docNo: string; advances?: BillAdvanceOut[] }>('POST', '/purchase-bills', { supplierId: p.supplierId, supplierInvoiceNo: p.supplierRef.trim(), date: p.date, notes: p.memo, ...advBody(p.advances), ...(p.payIntent ? { payIntent: p.payIntent } : {}), ...fxBody(p.fx), ...(p.branchId ? { branchId: p.branchId } : {}), ...(p.costCentre ? { costCentre: p.costCentre } : {}), lines: [{ account: p.account, description: p.memo, qty: '1', unitPrice: dec(p.net) }] })
 }
 /* ---------------- advances applied, purchase returns ---------------- */
 /** What a customer or supplier holds in advance (AED, all branches). */
@@ -1778,8 +1780,8 @@ export const directCreditNoteOnServer = (b: { customerId: string; wh: string; re
 export const purchaseReturnOnServer = (b: { poId: string; reason: string; warranty?: boolean; lines: { lineNo: number; qty: number }[] }) =>
   api<SPReturn & { refundDue: string; journal: string | null }>('POST', '/purchase-returns', { poId: b.poId, reason: b.reason.trim(), lines: b.lines.filter(l => l.qty > 0).map(l => ({ lineNo: l.lineNo, qty: dec(l.qty) })), ...warrantyOf(b.warranty) })
 
-export const supplierPaymentOnServer = (p: { supplierId: string; date: string; bankAccount: string; amount: number; reference?: string; branchId?: string; allocations: { billId: string; amount: number }[] }) =>
-  api<{ id: string; docNo: string }>('POST', '/supplier-payments', { supplierId: p.supplierId, date: p.date, bankAccount: p.bankAccount, amount: dec(p.amount, 2), reference: p.reference ?? '', ...(p.branchId ? { branchId: p.branchId } : {}), allocations: p.allocations.map(a => ({ billId: a.billId, amount: dec(a.amount, 2) })) })
+export const supplierPaymentOnServer = (p: { supplierId: string; date: string; bankAccount: string; amount: number; reference?: string; branchId?: string; allocations: { billId: string; amount: number }[]; payMethod?: string }) =>
+  api<{ id: string; docNo: string }>('POST', '/supplier-payments', { supplierId: p.supplierId, date: p.date, bankAccount: p.bankAccount, amount: dec(p.amount, 2), reference: p.reference ?? '', ...(p.branchId ? { branchId: p.branchId } : {}), ...(p.payMethod ? { payMethod: p.payMethod } : {}), allocations: p.allocations.map(a => ({ billId: a.billId, amount: dec(a.amount, 2) })) })
 
 /* ---------------- value lists, your own lists, bank accounts, cost centres ---------------- */
 /** Add a value to a list from its master screen or a dropdown's "+ New" popup; the code comes back to select it. */

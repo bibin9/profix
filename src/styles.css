@@ -4623,3 +4623,9 @@ html:has(.cv-full) .topnav { z-index: 1; }
   .doc-work { flex-direction: column; } .doc-custom { width: auto; max-height: 48%; border-inline-start: 0; border-top: 1px solid var(--line); order: 2; }
   .doc-bar, .doc-tools { padding-inline: 12px; } .doc-acts .btn { min-height: 40px; }
 }
+/* Report step 11 (21 Dec): Cash Purchases & VAT, the 12-month cash bar with its 80% and 95% marks */
+.cv-bar { position: relative; height: 8px; border-radius: 4px; background: var(--line, #e5e7eb); margin: 4px 0 14px; overflow: hidden; }
+.cv-bar-fill { position: absolute; inset-block: 0; inset-inline-start: 0; background: var(--teal, #0f766e); border-radius: 4px; }
+.cv-bar-fill.p80, .cv-bar-fill.p95 { background: var(--amber, #b45309); }
+.cv-bar-fill.over { background: var(--red, #b91c1c); }
+.cv-bar-mark { position: absolute; inset-block: 0; width: 2px; background: var(--ink-3, #6b7280); opacity: .5; }

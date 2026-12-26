@@ -478,6 +478,7 @@ export const LIBRARY: { area: string; module: ModuleId; reports: LibEntry[] }[] 
     { name: 'Customer Ledger Summary', what: 'Invoiced, paid and outstanding per customer.', target: P('customers', ['name', 'invoiced', 'outstanding', 'overdue', 'invoices', 'lastInvoice'], { sort: { key: 'outstanding', dir: 'desc' } }) },
     { name: 'Supplier Ledger Summary', what: 'Ordered, billed and outstanding per supplier.', target: P('suppliers', ['name', 'ordered', 'billed', 'outstanding'], { sort: { key: 'outstanding', dir: 'desc' } }) },
     { name: 'UAE VAT 201', what: 'All VAT 201 boxes for the return period, with reverse charge and zero-rated exports. File, pay and lock.', target: { page: ['finance', 'vat'] } },
+    { name: 'Cash Purchases & VAT', what: 'Cash purchases in the last 12 months against the AED 100,000 and AED 1,000,000 limits from 1 Jan 2027, the VAT at risk, and bills whose way of paying is not known yet.', target: { page: ['finance', 'cash-vat'] } },
     { name: 'E-Invoicing (PINT AE)', what: 'Invoices and credit notes sent to the ASP, their Peppol delivery and FTA acknowledgement, and supplier e-invoices received.', target: { page: ['finance', 'einvoicing'] } },
     { name: 'FTA Audit File', what: 'Company, purchase, supply and ledger listings in the FAF layout, from the VAT 201 screen.', target: { page: ['finance', 'vat'] } },
     { name: 'UAE Corporate Tax', what: 'Taxable income and 9% corporate tax estimate with small business relief.', target: { page: ['finance', 'corporate-tax'] } },

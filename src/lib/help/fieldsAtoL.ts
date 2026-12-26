@@ -445,4 +445,15 @@ export const FIELD_HELP_A_L: Record<string, string> = {
   'bank-s-rate': 'The rate the bank charged on the day it paid the supplier, in your currency for one unit of the LC\'s currency. The difference to the bill\'s rate is posted as an exchange gain or loss.',
   'for-project': 'The project these goods are used on. Their cost is added to its cost and margin.',
   'goal': 'What the person was asked to achieve in this review period, agreed with HR at the start.',
+  // report step 11 (21 Dec): cash payments and the input VAT limit
+  'a-purchase-s-value-is-measured': "Whether a purchase's value is counted with its VAT or without it when it is held against the limits. With VAT warns earlier. FTA guidance is still to settle which is right.",
+  'applies-to-supplies-from': 'The first date of supply the cash limits apply to. The announced date is 1 Jan 2027.',
+  'cash': 'The part of the bill paid, or still to be paid, in cash or another way a bank cannot verify.',
+  'counts-as': 'Whether this part of the payment counts as cash or as paid through a bank, for the cash VAT limit.',
+  'date-of-supply': 'When the goods or services were supplied. The cash VAT limit goes by this date, not the bill or payment date. Leave it as the bill date unless the supply was on another day.',
+  'evidence': 'Files kept with the payment, such as a transfer advice or receipt, that show how it was paid if the FTA asks.',
+  'how-will-the-rest-be-paid': 'How the part of this bill still to pay will be paid. Cash counts toward the cash VAT limit; a bank transfer, cheque or card does not.',
+  'how-will-you-pay': 'How you plan to pay this bill. From 1 Jan 2027 the VAT on a purchase paid in cash may not be reclaimable when it is over AED 100,000, or once cash purchases pass AED 1,000,000 in 12 months. Leave it blank if not decided.',
+  'limit-for-12-months-in-a-row': 'Cash purchases above this total in any 12 months in a row may lose their VAT. The announced limit is AED 1,000,000.',
+  'limit-for-one-purchase': 'A cash purchase above this value may lose its VAT. The announced limit is AED 100,000.',
 }

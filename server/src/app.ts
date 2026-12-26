@@ -103,6 +103,7 @@ import { registerSaveOnce } from './once.js'
 import { KEEP_HEADER, reading, TABLES_HEADER, tablesRead, type Reading } from './changes.js'
 import { bookRoutes } from './routes/books.js'
 import { procReportRoutes } from './routes/procreports.js'
+import { cashVatRoutes } from './routes/cashVat.js'
 import { registerRoutes } from './routes/registers.js'
 import { catReportRoutes } from './routes/catreports.js'
 import { lineCostRoutes } from './routes/linecost.js'
@@ -345,6 +346,7 @@ export async function buildApp(db: Db, opts: { logger?: boolean; webDir?: string
   await app.register(bankingRoutes, { prefix: '/api' })
   await app.register(factoryResetRoutes, { prefix: '/api' })
   await app.register(procReportRoutes, { prefix: '/api' })
+  await app.register(cashVatRoutes, { prefix: '/api' })
   await app.register(registerRoutes, { prefix: '/api' })
   await app.register(catReportRoutes, { prefix: '/api' })
   await app.register(assistRoutes, { prefix: '/api' })
