@@ -1,3 +1,4 @@
+import { useLoadOnce } from '../lib/useLoadOnce'
 import { t, tf, tAttr } from '../lib/i18n'
 import { FieldLabel } from '../components/FieldHelp'
 import { profileChanges } from '../lib/profileForm'
@@ -10,7 +11,7 @@ import { useTenant } from '../components/Tenancy'
 import { updateTenant } from '../lib/tenants'
 import { SERVER, paperOnServer, saveCompanyOnServer, setValuationOnServer, setBaseCurrencyOnServer, companyFeaturesOnServer, companyThemeOnServer, itemPicturesInReportsOnServer, partyPickOnlyOnServer, planningDaysOnServer, adjustLedgersOnServer, setAdjustLedgersOnServer, type SAdjustLedgers, ApiError } from '../lib/server'
 import { THEMES, isHex, resolveTheme } from '../lib/theme'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
 import { cx, currencyCode } from '../lib/util'
 import { BASE_CURRENCIES } from '../lib/currency'
@@ -419,7 +420,7 @@ function AdjustLedgersSetting() {
   const admin = can('settings', 'create')
   const [saved, setSaved] = useState<Awaited<ReturnType<typeof adjustLedgersOnServer>> | null>(null)
   const [f, setF] = useState<SAdjustLedgers | null>(null)
-  useEffect(() => { let on = true; adjustLedgersOnServer().then(r => { if (on) { setSaved(r); setF({ salesDiscountAccount: r.salesDiscountAccount, purchaseDiscountAccount: r.purchaseDiscountAccount, roundOffAccount: r.roundOffAccount }) } }, () => undefined); return () => { on = false } }, [])
+  useLoadOnce(() => { adjustLedgersOnServer().then(r => { setSaved(r); setF({ salesDiscountAccount: r.salesDiscountAccount, purchaseDiscountAccount: r.purchaseDiscountAccount, roundOffAccount: r.roundOffAccount }) }, () => undefined) }, [])
   if (!saved || !f) return null
   const name = (code: string | null) => { const a = data.accounts.find(x => x.code === code); return a ? `${a.code} · ${t(a.name)}` : code ?? '' }
   const rows = [['salesDiscountAccount', 'salesDiscountStandard', 'Discount on sales documents', 'adj-ledger-sales'], ['purchaseDiscountAccount', 'purchaseDiscountStandard', 'Discount on purchase documents', 'adj-ledger-purchase'], ['roundOffAccount', 'roundOffStandard', 'Round off', 'adj-ledger-round-off']] as const

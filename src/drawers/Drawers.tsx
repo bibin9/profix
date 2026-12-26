@@ -7,6 +7,7 @@ import { BOMView, BOMNew, WOView, WONew } from './Manufacturing'
 import { ProjectView, ProjectNew, TimeNew, ServiceView, ServiceNew } from './Projects'
 import { ServerProjectView, ServerProjectNew, ServerTimeNew, ServerServiceView, ServerServiceNew, ServerTaskEdit } from './ServerProjects'
 import { SERVER } from '../lib/server'
+import { Keep } from '../components/Keep'
 import { ServerMRView, ServerRFQView } from '../pages/ServerProcurement'
 import { AssetView, AssetNew, ClaimView, ClaimNew } from './Control'
 import { PDCView, PDCNew } from './Cheques'
@@ -89,7 +90,6 @@ export function Drawers() {
   let from = drawers.length - 1
   while (from > 0 && drawers[from].keep) from--
   return <>{drawers.map((d, i) => {
-    if (i < from) return null
     const top = i === drawers.length - 1
     // a "+ New …" popup or a linked record opened on top (keep) leaves the document underneath in view, dimmed and
     // inert, so the user still sees the invoice or order they are filling in (8 Dec: "new item not coming properly")
@@ -97,7 +97,7 @@ export function Drawers() {
     const id = i + ':' + JSON.stringify(d)
     const n = resets[id] ?? 0
     const reset = isCreate(d) ? () => setResets(r => ({ ...r, [id]: (r[id] ?? 0) + 1 })) : null
-    return <DrawerTop.Provider key={id} value={top}><DrawerFull.Provider value={isFull(d)}><DrawerTxn.Provider value={TXN.has(d.kind)}><DrawerReset.Provider value={reset}><DrawerSpecOf.Provider value={d}><div style={{ display: top || under ? 'contents' : 'none' }} inert={!top} aria-hidden={top ? undefined : true} data-under={under || undefined}>{one(d, 'd' + i + (n ? 'r' + n : ''))}</div></DrawerSpecOf.Provider></DrawerReset.Provider></DrawerTxn.Provider></DrawerFull.Provider></DrawerTop.Provider>
+    return <DrawerTop.Provider key={id} value={top}><DrawerFull.Provider value={isFull(d)}><DrawerTxn.Provider value={TXN.has(d.kind)}><DrawerReset.Provider value={reset}><DrawerSpecOf.Provider value={d}><Keep panel shown={i >= from}><div style={{ display: top || under ? 'contents' : 'none' }} inert={!top} aria-hidden={top ? undefined : true} data-under={under || undefined}>{one(d, 'd' + i + (n ? 'r' + n : ''))}</div></Keep></DrawerSpecOf.Provider></DrawerReset.Provider></DrawerTxn.Provider></DrawerFull.Provider></DrawerTop.Provider>
   })}</>
 }
 function one(d: DrawerSpec, k: string) {

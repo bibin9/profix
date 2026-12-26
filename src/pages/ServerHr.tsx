@@ -25,6 +25,7 @@ import { markCreated } from '../lib/masterSave'
 import { RecordDetails } from '../components/RecordDetails'
 import { LeaveForm } from '../drawers/LeaveForm'
 import { useDraftTab } from '../drawers/PostingDraft'
+import { useLoadOnce } from '../lib/useLoadOnce'
 
 /* Functionality list item 7 on the server: employees and their documents, attendance, leave, payroll with the WPS
    salary file, gratuity and the final settlement. Each screen does its job in place (forms and details open as panels
@@ -305,7 +306,7 @@ function ServerMissionVisas({ onDone }: { onDone: () => void }) {
 function AttendanceRow({ r, month, canEdit, onSaved }: { r: SAttendanceRow; month: string; canEdit: boolean; onSaved: () => void }) {
   const { busy, serverAct } = useApp()
   const [v, setV] = useState({ absent: String(r.absent), late: String(r.late), otHours: String(r.otHours) })
-  useEffect(() => setV({ absent: String(r.absent), late: String(r.late), otHours: String(r.otHours) }), [r.absent, r.late, r.otHours])
+  useLoadOnce(() => setV({ absent: String(r.absent), late: String(r.late), otHours: String(r.otHours) }), [r.absent, r.late, r.otHours])
   const dirty = Number(v.absent) !== r.absent || Number(v.late) !== r.late || Number(v.otHours) !== r.otHours
   const cell = (k: keyof typeof v) => canEdit ? <input className="num-input" value={v[k]} onChange={e => setV({ ...v, [k]: e.target.value })} inputMode="decimal" aria-label={`${k} for ${r.name}`} data-testid={`att-${k}-${r.empNo}`} /> : <span>{v[k]}</span>
   return (

@@ -4,7 +4,8 @@
 import { tAttr } from '../lib/i18n'
 import { useOnRefresh } from '../lib/useOnRefresh'
 import '../components/smart-alerts.css'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
+import { useLoadOnce } from '../lib/useLoadOnce'
 import { Sparkles, BellRing, KeyRound, BarChart3 } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { tCount } from '../lib/i18n'
@@ -50,7 +51,7 @@ export function AssistSettingsPage() {
     aiSettingsOnServer().then(r => { setAi(r); setForm({ enabled: r.enabled, bills: r.readBills, crm: r.crmHelp, model: r.model, cap: String(r.monthlyTokenCap), key: '' }) }, e => setErr((e as Error).message))
     aiUsageOnServer().then(setUsage, () => undefined)
   }
-  useEffect(load, [])
+  useLoadOnce(load, [])
   const done = (part: 'alerts' | 'ai', ok: boolean, text: string) => { setMsg({ part, ok, text }); if (ok) toast('ok', text) }
   const saveAlerts = async () => {
     if (!al) return

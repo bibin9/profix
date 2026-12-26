@@ -28,6 +28,7 @@ import type { Route } from './lib/store'
 import { roleOpensDrawer, isScreenBased } from './lib/screens'
 import { findItem } from './drawers/common'
 import { t, t as tr, tRole, tAttr } from './lib/i18n'
+import { useBackLayer } from './lib/backLayer'
 import { clearTrail, goBack, previousScreen, useBackTrail } from './lib/backTrail'
 import { RecentButton, useRecordRecent } from './components/Recent'
 import { LogoMark, Tagline, Wordmark } from './components/Art'
@@ -1295,6 +1296,7 @@ export function Breadcrumbs() {
  *  it. A popup opened above it (a drawer, a "leave without saving" question) keeps its own Escape, since its keys never
  *  reach this sheet. */
 export function MobileMenuSheet({ onClose }: { onClose: () => void }) {
+  useBackLayer(onClose)
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null

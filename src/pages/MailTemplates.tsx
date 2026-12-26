@@ -3,11 +3,12 @@
    number and the amount filled in from the document. Without one, PROfix's standard wording is used. An administrator
    changes them; everyone else's Email popup uses them. */
 import { useOnRefresh } from '../lib/useOnRefresh'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { FileText, RotateCcw, Save } from 'lucide-react'
 import { Btn, Field, Section } from '../components/ui'
 import { t as tx } from '../lib/i18n'
 import { fillTemplate, mailTemplatesOnServer, resetMailTemplateOnServer, saveMailTemplateOnServer, TEMPLATE_FIELDS, type MailDocType, type MailTemplate, type TemplateVars } from '../lib/mailServer'
+import { useLoadOnce } from '../lib/useLoadOnce'
 
 const KINDS: { id: MailDocType; label: string }[] = [
   { id: 'quotation', label: 'Quotation' }, { id: 'sales_order', label: 'Sales order' }, { id: 'delivery_note', label: 'Delivery note' },
@@ -35,7 +36,7 @@ export function MailTemplatesSection({ admin }: { admin: boolean }) {
   const [busy, setBusy] = useState(false)
   const own = rows?.find(r => r.docType === kind)
   const startOf = (k: MailDocType, rs: MailTemplate[] | null) => { const o = rs?.find(r => r.docType === k); return o ? { subject: o.subject, body: o.body } : STANDARD[k] }
-  useEffect(() => { mailTemplatesOnServer().then(rs => { setRows(rs); setF(startOf('quotation', rs)) }, () => setRows([])) }, [])
+  useLoadOnce(() => { mailTemplatesOnServer().then(rs => { setRows(rs); setF(startOf('quotation', rs)) }, () => setRows([])) }, [])
   const pick = (k: MailDocType) => { setKind(k); setF(startOf(k, rows)); setMsg(null) }
   const dirty = JSON.stringify(f) !== JSON.stringify(startOf(kind, rows))
   useOnRefresh(() => { if (!dirty) mailTemplatesOnServer().then(rs => { setRows(rs); setF(startOf(kind, rs)) }, () => { /* the last ones stay */ }) })

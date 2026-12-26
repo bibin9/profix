@@ -4,12 +4,13 @@
    The password is write-only: once saved it is never shown again, only that one is saved. */
 import { tAttr } from '../lib/i18n'
 import { useOnRefresh } from '../lib/useOnRefresh'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Mail, Send, KeyRound } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { PageHeader, Section, Btn, Badge, EmptyState, Field } from '../components/ui'
 import { MailTemplatesSection } from './MailTemplates'
 import { mailSettingsOnServer, saveMailSettingsOnServer, testMailOnServer, type MailSettings } from '../lib/mailServer'
+import { useLoadOnce } from '../lib/useLoadOnce'
 
 type Form = { enabled: boolean; host: string; port: string; secure: boolean; username: string; password: string; fromName: string; fromEmail: string; replyTo: string; bcc: string }
 const formOf = (s: MailSettings): Form => ({ enabled: s.enabled, host: s.host, port: String(s.port), secure: s.secure, username: s.username, password: '', fromName: s.fromName, fromEmail: s.fromEmail, replyTo: s.replyTo, bcc: s.bcc })
@@ -30,7 +31,7 @@ export function MailSettingsPage() {
   const [busy, setBusy] = useState(false)
   const [testTo, setTestTo] = useState('')
   const load = () => mailSettingsOnServer().then(r => { setS(r); setF(formOf(r)) }, e => setErr((e as Error).message))
-  useEffect(() => { void load() }, [])
+  useLoadOnce(() => { void load() }, [])
   // typed but not saved yet: the form stays as typed
   useOnRefresh(() => { if (!s || !f || (JSON.stringify({ ...f, password: '' }) === JSON.stringify(formOf(s)) && !f.password)) void load() })
   if (err && !s) return <EmptyState art="lock" title="Email Sending">{err}</EmptyState>

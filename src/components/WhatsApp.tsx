@@ -1,5 +1,6 @@
 import { useEffect, useState, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { useBackLayer } from '../lib/backLayer'
 import { MessageCircle, Send, Paperclip, CheckCheck, Check, AlertTriangle, ExternalLink, X, Eye, Download } from 'lucide-react'
 import { useApp } from '../lib/store'
 import type { ModuleId, PermAction } from '../lib/types'
@@ -62,6 +63,7 @@ export function WhatsAppSend(p: SendProps) {
 }
 /** In the user's own WhatsApp (and the sample company's Cloud API): number, template, message preview, opt-in, then the live status once sent. */
 function WhatsAppOwn({ draft, onClose, onSent, pdf: pdfHtml, record: remind, state, doc }: SendProps & { state: WaDocState | null; doc: { type: WaDocType; id: string } | null }) {
+  useBackLayer(onClose)
   const { idx, act, user, navigate, can, closeAllDrawers, toast } = useApp()
   useWhatsAppPoll()
   const d = idx.data

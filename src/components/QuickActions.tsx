@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { useBackLayer } from '../lib/backLayer'
 import { Zap, X, Search, Star, Plus, ChevronRight } from 'lucide-react'
 import { useApp, MODULES, moduleById, type DrawerSpec, type Route } from '../lib/store'
 import { TRANSACTIONS, TX_GROUPS, REPORT_GROUPS, REPORT_GROUP_MODULES, isReportGroup } from '../lib/transactions'
@@ -82,6 +83,7 @@ export function QuickActions() {
 function QuickPanel({ close }: { close: () => void }) {
   const { prefs, setPrefs, navigate, route } = useApp()
   const { entries, groups } = useQuickEntries(close)
+  useBackLayer(close)
   const [q, setQ] = useState('')
   const [tab, setTab] = useState<string>('All')
   const input = useRef<HTMLInputElement>(null)

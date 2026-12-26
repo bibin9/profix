@@ -3,6 +3,7 @@
    has no /api, so it keeps running on the browser data exactly as before.
    Flow by flow, a screen's save calls the API and then reloads what changed. A screen not moved yet refuses to save
    in server mode (see store.act), so nothing is ever kept only in one browser. */
+import { noteSave } from './saves'
 import type { Freeze } from './freeze'
 import type { BranchOrders, SaleOrderId, BuyOrderId } from './docOrder'
 import { tellOtherTabs } from './dataRefresh'
@@ -72,7 +73,7 @@ export function api<T = unknown>(method: string, path: string, body?: unknown): 
   if (method === 'GET' && pathRefused(limitPerms, method, path)) return Promise.reject(new ApiError(403, 'Your role cannot open this screen.', 'forbidden'))
   if (method === 'GET') return send<T>(method, path, body)
   // BR-104 stage 3: a posting screen's Save, wrapped in asDraft, keeps the posting as a draft instead of sending it
-  if (draftCapture && method === 'POST') { const c = draftCapture; draftCapture = null; return keepAsDraft(c, path, body) as Promise<T> }
+  if (draftCapture && method === 'POST') { const c = draftCapture; draftCapture = null; return keepAsDraft(c, path, body).then(v => { noteSave(path); return v }) as Promise<T> }
   const sig = `${method} ${path} ${body === undefined ? '' : JSON.stringify(body)}`
   const running = inFlight.get(sig)
   if (running) return running as Promise<T>
@@ -80,7 +81,7 @@ export function api<T = unknown>(method: string, path: string, body?: unknown): 
   // never came back (connection lost) keeps its key, so pressing Save again once the connection is back cannot post it
   // twice: the server answers with the first save if it got there (stream J draft protection)
   const key = unanswered.get(sig) ?? newKey()
-  const p = send<T>(method, path, body, key).then(v => { unanswered.delete(sig); return v }, e => {
+  const p = send<T>(method, path, body, key).then(v => { unanswered.delete(sig); noteSave(path); return v }, e => {
     if (e instanceof ApiError && e.code !== 'in_progress') unanswered.delete(sig); else unanswered.set(sig, key)
     throw e
   }).finally(() => inFlight.delete(sig))
