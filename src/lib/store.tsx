@@ -1,12 +1,14 @@
 import { markFromLink, takePanelFromAddress } from './panelLink'
 import { onePage } from './recordPage'
-import { clearTrail, replaceScreen, undoScreen } from './backTrail'
+import { browserSteppedBack, clearTrail, replaceScreen, trailAt, trailPlace, undoScreen } from './backTrail'
+import { closeTopLayer } from './backLayer'
+import { arrive, leaving, openNext, panelsToReopen, type KeptScreen } from './keptScreens'
 import { routeAlias } from './routeAlias'
 import { applyTheme, resolveTheme } from './theme'
 import { setLang, t } from './i18n'
 import { REFRESH_EVENT, onOtherTabSaved } from './dataRefresh'
 import { companyHidesModule, companyHidesPage } from './industry'
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Data, Filters, ModuleId, NavSection, Prefs, SavedView } from './types'
 import { buildIndex, PostingError, type Index } from './engine'
 import { DATA_VERSION, emptyData, seedData } from './seed'
@@ -171,6 +173,8 @@ export const bookMakers = (): BookMakers => ({ seedData, emptyData, industryDefa
 interface Ctx {
   data: Data; idx: Index; prefs: Prefs; views: SavedView[]
   route: Route; navigate: (r: Route) => void
+  /** The screens Back can return to as they were left, oldest first; the last one is the screen shown (26 Dec). */
+  screens: Screen[]
   /** A record made from "+ New …" in a document's list, by the token that list asked with: the list then selects it. */
   picked: Record<string, string>; setPicked: (token: string, id: string) => void
   drawers: DrawerSpec[]; openDrawer: (d: DrawerSpec, replace?: boolean) => void; closeDrawer: () => void; closeAllDrawers: () => void
@@ -211,6 +215,7 @@ interface Ctx {
   /** Goes up on each refresh, for screens that read their own lists. */
   refreshTick: number; refreshing: boolean
 }
+type Screen = KeptScreen<DrawerSpec, ReportState>
 const C = createContext<Ctx | null>(null)
 export const useApp = () => useContext(C)!
 /** The same app over changed books: an amend form sees them as if its document were already reversed (asReversed). */
@@ -220,6 +225,14 @@ export function WithBooks({ change, children }: { change: (d: Data) => Data; chi
   const idx = useMemo(() => buildIndex(change(data)), [data, change])
   const value = useMemo(() => ({ ...app, idx }), [app, idx])
   return <C.Provider value={value}>{children}</C.Provider>
+}
+
+/** A screen kept for Back: while another screen shows, it stays exactly as it was left and takes no part in the app. */
+export function KeptApp({ shown, children }: { shown: boolean; children: ReactNode }) {
+  const app = useApp()
+  const held = useRef(app)
+  useLayoutEffect(() => { if (shown) held.current = app })
+  return <C.Provider value={shown ? app : held.current}>{children}</C.Provider>
 }
 
 function parseHash(landing: ModuleId): Route {
@@ -304,6 +317,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [drawers, setDrawers] = useState<DrawerSpec[]>([])
   const drawersRef = useRef(drawers)
   drawersRef.current = drawers
+  const [screens, setScreensState] = useState<Screen[]>(() => [openNext<DrawerSpec, ReportState>(location.hash, trailPlace())])
+  const screensRef = useRef(screens)
+  const setScreens = useCallback((s: Screen[]) => { screensRef.current = s; setScreensState(s) }, [])
   const [picked, setPickedState] = useState<Record<string, string>>({})
   const setPicked = useCallback((token: string, id: string) => setPickedState(p => ({ ...p, [token]: id })), [])
   const [toasts, setToasts] = useState<Toast[]>([])
@@ -327,6 +343,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => { if (SERVER && mineLoaded && userSettingsOwner() === prefs.currentUser) saveUserSetting('display', JSON.parse(displayJson)) }, [displayJson, prefs.currentUser, mineLoaded])
   useEffect(() => { if (SERVER && mineLoaded && userSettingsOwner() === prefs.currentUser) saveUserSetting('views', views) }, [views, prefs.currentUser, mineLoaded])
   useEffect(() => { save(ss, LS.reports, reportState) }, [reportState])
+  const reportsRef = useRef(reportState)
+  useLayoutEffect(() => { reportsRef.current = reportState }, [reportState])
   useEffect(() => { save(ss, 'qanat.demo', demoProgress) }, [demoProgress])
   // the screen each open panel was opened on, so a change of address closes the panels of the screen before (UX review 11 Dec)
   const drawerOn = useRef(new WeakMap<DrawerSpec, string>())
@@ -338,6 +356,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => { drawersNow.current = drawers }, [drawers])
   useEffect(() => {
     const on = (e: HashChangeEvent) => {
+      // the browser's or the phone's back with a panel or popup open: that closes first, the screen stays (26 Dec). The way
+      // back came from this screen, so it is put back, as for unsaved typing below.
+      if (browserSteppedBack()) {
+        const stay = new URL(e.oldURL).hash || '#/', state = history.state
+        if (closeTopLayer(() => { history.pushState(state, '', stay); undoScreen(stay) })) return
+      }
       const r = parseHash(prefs.landing), k = routeKey(r)
       // a panel with unsaved typing would close: stay on its screen and ask first (stream J draft protection)
       if (hasUnsaved() && keepForRoute(drawersNow.current, d => drawerOn.current.get(d), k) !== drawersNow.current) {
@@ -347,7 +371,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
         return
       }
       setRoute(r)
-      setDrawers(ds => keepForRoute(ds, d => drawerOn.current.get(d), k))
+      const { screens: next, back } = arrive(leaving(screensRef.current, drawersRef.current, reportsRef.current, trailAt), location.hash, trailPlace(), trailAt)
+      if (next.at(-1)!.key !== screensRef.current.at(-1)?.key) setScreens(next)
+      if (back) {
+        // back on a screen as it was left: its open records and its report's filters return with it
+        setDrawers(panelsToReopen(back.panels))
+        const page = r.page, kept = page ? back.reports?.[page] : undefined
+        if (page && kept) setRS(all => (all[page] === kept ? all : { ...all, [page]: kept }))
+      } else setDrawers(ds => keepForRoute(ds, d => drawerOn.current.get(d), k))
       setToasts(withoutErrors)
     }
     window.addEventListener('hashchange', on)
@@ -416,7 +447,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // (UX review 11 Dec, problem 5); going "home" from anywhere in the app still lands on Home
     const r = homeRoute(r0)
     const h = `#/${r.module}${r.page ? '/' + r.page : ''}`
-    if (location.hash !== h) location.hash = h
+    const kept = leaving(screensRef.current, drawersRef.current, reportsRef.current, trailAt)
+    if (location.hash !== h) { location.hash = h; setScreens([...kept.filter(x => x.place <= trailPlace()), openNext<DrawerSpec, ReportState>(h, trailPlace() + 1)]) }
+    else setScreens(arrive(kept, h, trailPlace(), trailAt).screens)
     // round 8: another screen starts without the last screen's error
     setRoute(r); setDrawers([]); setToasts(withoutErrors)
   }, [])
@@ -515,10 +548,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     })
     setSignedIn(true); setDrawers([])
     const h = HOME_HASH(); clearTrail(h); if (location.hash !== h) location.hash = h
+    setScreens([openNext(h, trailPlace())])
     setRoute(homeRoute({ module: 'reports' }))
     if (!prefs.tourDone && !o?.noTour) setTimeout(() => setTour(true), 450)
   }, [data.users, data.branches, prefs.tourDone, signedIn])
-  const signOut = useCallback(() => { if (!SERVER) setPrefsState(p => ({ ...p, branchByUser: { ...p.branchByUser, [p.currentUser]: p.branch } })); setHeldFor(null); if (SERVER) { void flushUserSettings().then(() => serverLogout()).catch(() => {}); forgetUserSettings(); forgetBooks(); readShown.current = ++readSeq.current } ss.remove('qanat.auth'); setSignedIn(false); setDrawers([]); setTour(false) }, [])
+  const signOut = useCallback(() => { if (!SERVER) setPrefsState(p => ({ ...p, branchByUser: { ...p.branchByUser, [p.currentUser]: p.branch } })); setHeldFor(null); if (SERVER) { void flushUserSettings().then(() => serverLogout()).catch(() => {}); forgetUserSettings(); forgetBooks(); readShown.current = ++readSeq.current } ss.remove('qanat.auth'); setSignedIn(false); setDrawers([]); setScreens([openNext(location.hash, trailPlace())]); setTour(false) }, [setScreens])
   // ---- server mode ----
   /** fresh: a sign-in (or a new browser session), which starts on the user's own last branch, kept with their account. */
   const readSeq = useRef(0), readShown = useRef(0)
@@ -616,6 +650,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const h = asked.current ?? HOME_HASH(); asked.current = null
       clearTrail(h)
       if (location.hash !== h) location.hash = h
+      setScreens([openNext(h, trailPlace())])
       setRoute(parseHash('reports'))
       return true
     } catch (e) { toast('err', e instanceof ApiError ? e.message : `Could not reach the server: ${(e as Error).message}`); return false }
@@ -675,7 +710,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setPrefsState(p => ({ ...p, branch: 'all', warehouse: 'all' }))
       await reload()
       const name = dataRef.current?.myCompanies?.find(c => c.id === companyId)?.name ?? dataRef.current?.company.name
-      const h = HOME_HASH(); if (location.hash !== h) location.hash = h
+      const h = HOME_HASH(), moves = location.hash !== h; if (moves) location.hash = h
+      // Back never shows a screen of the other company as it was left
+      setScreens([openNext(h, trailPlace() + (moves ? 1 : 0))])
       setRoute(homeRoute({ module: 'reports' }))
       toast('ok', `Now working in ${name}.`)
       return true
@@ -724,7 +761,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     } finally { setTimeout(() => setBusy(false), 300) }
   }, [reload, toast, openDrawer])
   const value: Ctx = {
-    data, idx, prefs, views, route, navigate, drawers,
+    data, idx, prefs, views, route, navigate, drawers, screens,
     openDrawer, closeDrawer, closeAllDrawers,
     picked, setPicked, act, setPrefs, setViews, reportState, setReportState, toasts, toast, dismissToast: SERVER ? dismissToast : undefined, resetDemo, demoProgress, markDemo, busy, can, user, role, branchesAllowed, shown, pagesOf, defaultPage, available, allPagesOf, screenOpen,
     signedIn, signIn, signOut, tour, setTour,

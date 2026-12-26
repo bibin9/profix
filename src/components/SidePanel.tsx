@@ -1,6 +1,7 @@
 import './Flow.css'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { useBackLayer } from '../lib/backLayer'
 import { X } from 'lucide-react'
 import { t } from '../lib/i18n'
 
@@ -20,6 +21,7 @@ export function SidePanel({ title, sub, anchor, onClose, children, testid, close
   const box = useRef<HTMLDivElement>(null)
   const [host] = useState<HTMLElement>(() => (anchor?.closest('aside.drawer') as HTMLElement | null) ?? document.body)
   const close = useRef(onClose)
+  useBackLayer(onClose)
   useLayoutEffect(() => { close.current = onClose })
   // the panel takes the cursor as it opens; when it closes the cursor goes back to where the user was
   useEffect(() => {

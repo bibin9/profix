@@ -7,6 +7,7 @@ import { AMENDABLE, PostedAmend } from './PostedDelete'
 import { pageIcon } from './PageIcon'
 import { BarChart3, Pencil, X, ExternalLink, ChevronLeft, ChevronRight, CheckCircle2, AlertTriangle, Info, MapPin, Check, Clock3, AlertCircle } from 'lucide-react'
 import { useApp, useScope } from '../lib/store'
+import { useBackLayer } from '../lib/backLayer'
 import { cx, fmtDate } from '../lib/util'
 import { getLang, t, tStatus, tAttr } from '../lib/i18n'
 import { DrawerReset } from './drawerReset'
@@ -233,6 +234,8 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
   // everything typed on it. Elsewhere × still closes every panel.
   const overDoc = !!quick && drawers.length > 1
   const shut = overDoc ? closeDrawer : closeAllDrawers
+  // the browser's or the phone's back does what this panel's own Back does (26 Dec)
+  useBackLayer(closeDrawer, top0)
   const discard = () => { const a = ask; setAsk(null); setTyped(0); if (a === 'all') closeAll(); else closeTop() }
   // stream J: while unsaved, Back, the address bar and a reload ask first (lib/unsavedDrafts)
   useEffect(() => unsaved ? holdUnsaved() : undefined, [unsaved])
@@ -385,6 +388,7 @@ export function Modal({ title, children, onClose, actions, onEscape, wide, testi
   wide?: boolean; testid?: string }) {
   const box = useRef<HTMLDivElement>(null)
   useFocusInside(box)
+  useBackLayer(onClose)
   // what it asked for was kept as a draft that waits for approval: the draft opens, so the popup is done
   const close = useRef(onClose); close.current = onClose
   useEffect(() => { const h = () => close.current(); window.addEventListener('profix-held', h); return () => window.removeEventListener('profix-held', h) }, [])
