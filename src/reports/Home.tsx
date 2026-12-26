@@ -295,6 +295,8 @@ export function HomePage({ search }: { search?: ReactNode }) {
   const phone = usePhone()
   const [openAll, setOpenAll] = useState(() => ({ kpis: readOpen(user.id, 'kpis'), widgets: readOpen(user.id, 'widgets') }))
   const flip = (what: 'kpis' | 'widgets') => setOpenAll(o => { const n = { ...o, [what]: !o[what] }; try { localStorage.setItem(OPEN_KEY(user.id, what), n[what] ? '1' : '0') } catch { /* it still opens */ } return n })
+  // after Customize home is saved, everything the person chose to keep is in view, so an added chart is never behind a button
+  const showAll = () => { for (const what of ['kpis', 'widgets'] as const) try { localStorage.setItem(OPEN_KEY(user.id, what), '1') } catch { /* it still opens */ } setOpenAll({ kpis: true, widgets: true }) }
   // five figures still fit one row, so only a longer board is folded
   const foldKpis = tab === 'overview' && !editing && allBoard.length > FIRST_KPIS + 1
   const board = foldKpis && !openAll.kpis ? allBoard.slice(0, FIRST_KPIS) : allBoard
@@ -330,7 +332,7 @@ export function HomePage({ search }: { search?: ReactNode }) {
   const saveEdit = async () => {
     if (!draft) return
     setSaving(true)
-    try { await saveLayout(data.company.name, user.id, draft); setSaved(draft); setDraft(null); setConfigId(null); toast('ok', tr('Your Home layout is saved.')) }
+    try { await saveLayout(data.company.name, user.id, draft); setSaved(draft); setDraft(null); setConfigId(null); showAll(); toast('ok', tr('Your Home layout is saved.')) }
     catch { toast('err', tr('Your Home layout could not be saved. Your changes are still here; try again.')) }
     finally { setSaving(false) }
   }

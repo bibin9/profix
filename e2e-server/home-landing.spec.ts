@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { showAllHome } from './home-open'
 import { forgetBranches } from './branch-memory'
 
 /*
@@ -34,7 +35,9 @@ test('Owner lands on Home after sign-in: one search, the KPI board and big butto
   // one search on the page: the big box, not the top bar's
   await expect(page.getByTestId('home-search')).toBeVisible()
   await expect(page.locator('.topbar .search:not(.search-home)')).toHaveCount(0)
-  // the whole board for the owner, money first
+  // four figures first; the whole board for the owner, money first, once opened
+  expect(await kpis(page)).toEqual(['sales', 'ar', 'cash', 'low'])
+  await showAllHome(page)
   expect(await kpis(page)).toEqual(['sales', 'ar', 'cash', 'low', 'ap', 'value', 'po', 'transit'])
   expect((await tiles(page)).slice(0, 4)).toEqual(['invoices', 'quotations', 'sales-orders', 'receipts'])
   expect((await tiles(page)).length).toBe(12)
@@ -79,6 +82,8 @@ test('every role gets its own board and buttons, only for what it may open', asy
   // Finance: money and stock value, no settings-only screens
   await signIn(page, 'arjun')
   await expect(page.getByTestId('home-page')).toBeVisible()
+  expect(await kpis(page)).toEqual(['sales', 'ar', 'ap', 'cash'])
+  await showAllHome(page)
   expect(await kpis(page)).toEqual(['sales', 'ar', 'ap', 'cash', 'value', 'po', 'low', 'transit'])
   expect((await tiles(page)).slice(0, 6)).toEqual(['invoices', 'receipts', 'bills', 'supplier-payments', 'bank', 'pnl'])
   await expect(page.getByTestId('home-more-insights')).toBeVisible()

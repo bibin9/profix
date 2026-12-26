@@ -568,11 +568,14 @@ html.dark .hd-checks li > svg { color: #5BC48E; } html.dark .hd-checks li.bad > 
 .hd-calm .home-tile b { margin: 0; font-size: .95em; }
 .hd-calm .home-tile-icon { width: 32px; height: 32px; border-radius: 9px; flex: none; } .hd-calm .home-tile-icon svg { width: 17px; height: 17px; }
 .hd-calm .home-tile-sub { display: none; }
+@media (min-width: 641px) and (max-width: 1100px) { .hd.hd-calm .home-kpis.hd-kpis.kpis-4 { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; } }
 @media (max-width: 1100px) { .hd-kpis.kpis-5 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 640px) {
-  .hd-calm .hd-bar { order: 2 !important; margin-bottom: 12px; }
-  .hd-calm .hd-bar .home-search-wrap { flex-basis: 100%; margin: 0; }
-  .hd-calm .hd-tabs { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)) !important; width: 100%; margin: 0; }
+  /* the tabs, then the figures, then search: the order chosen for phones on 11 Dec */
+  .hd-calm .hd-bar { display: contents; }
+  .hd-calm .hd-bar .home-search-wrap { flex: none; margin: 0 0 16px; }
+  .hd-calm .hd-kpis > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .hd-calm .hd-tabs { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); width: 100%; margin: 0 0 12px; }
   .hd-calm .hd-tabs .seg-btn { flex-direction: column; gap: 2px; padding: 6px 2px; font-size: .84em; }
   .hd-calm .hd-hello { margin-bottom: 4px; }
   .hd-calm .hd-org, .hd-calm .hd-dates, .hd-calm .hd-loaded { display: none; }
