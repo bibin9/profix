@@ -147,7 +147,8 @@ test('Home on a phone: fits the screen, two buttons a row, and the Home tab come
   await signIn(page, 'aisha')
   await expect(page.getByTestId('home-page')).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
-  const a = (await page.getByTestId('home-go-quotations').boundingBox())!, b = (await page.getByTestId('home-go-sales-orders').boundingBox())!
+  // both buttons are measured in one step: the charts above them are still loading, and two steps could straddle that
+  const [a, b] = await page.evaluate(() => ['home-go-quotations', 'home-go-sales-orders'].map(id => { const r = document.querySelector(`[data-testid="${id}"]`)!.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width } }))
   expect(Math.abs(a.y - b.y)).toBeLessThan(2)
   expect(b.x).toBeGreaterThan(a.x + a.width - 1)
   await shot(page, '06-sales-home-390')
