@@ -45,11 +45,11 @@ test('BR-81: the licence expiry warns from 30 days before, and once past', () =>
 
 test('BR-75 and BR-77: what is missing is counted in the segment that holds it; tax identifiers in Tax / E-Invoice', () => {
   const m = partyMissing({ name: '', phone: '', city: 'Dubai', country: 'AE', vatStatus: 'registered' }, 'customers')
-  assert.deepEqual(m.map(x => [x.key, x.tab]), [['name', 'basic'], ['contact', 'basic'], ['phone', 'basic'], ['email', 'basic'], ['trn', 'tax'], ['address', 'basic'], ['state', 'basic']])
+  assert.deepEqual(m.map(x => [x.key, x.tab]), [['name', 'basic'], ['contact', 'basic'], ['phone', 'basic'], ['email', 'basic'], ['trn', 'tax'], ['address', 'basic'], ['state', 'basic'], ['tradeLicenceExpiry', 'tax']])
   const u = partyMissing({ name: 'X', phone: '1', city: 'Dubai', country: 'AE', vatStatus: 'unregistered' }, 'suppliers')
-  assert.deepEqual(u.map(x => [x.key, x.tab]), [['tradeLicenceNo', 'tax']])
+  assert.deepEqual(u.map(x => [x.key, x.tab]), [['tradeLicenceNo', 'tax'], ['tradeLicenceExpiry', 'tax']])
   const z = partyMissing({ name: 'X', phone: '1', city: 'Dubai', country: 'AE', vatStatus: 'designated_zone', trn: '100000000000003', address: 'a', state: 'Dubai', contact: 'Rana', email: 'rana@x.example' }, 'customers')
-  assert.deepEqual(z.map(x => [x.key, x.tab]), [['freeZoneNo', 'tax']])
+  assert.deepEqual(z.map(x => [x.key, x.tab]), [['freeZoneNo', 'tax'], ['tradeLicenceExpiry', 'tax']])
 })
 
 test('BR-76: "Type of party" is no longer asked on the server form; it follows the VAT status', () => {

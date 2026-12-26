@@ -137,7 +137,7 @@ test('+ New supplier on the items tab opens over the bill, is picked after savin
   await page.getByTestId('bill-items-supplier').selectOption('__new__')
   const pop = page.locator('.drawer-quick').last(); await expect(pop).toBeVisible(); await shot(page, '11-new-supplier-popup')
   await pop.getByLabel(/^Company name/).first().fill(`Popup Supplier ${RUN}`); await pop.getByLabel(/^Phone/).first().fill('501234567')
-  await pop.getByTestId('party-trn').fill(`1005000${RUN}00003`.slice(0, 15).padEnd(15, '3'))
+  await pop.getByTestId('party-trn').fill(`1005000${RUN}00003`.slice(0, 15).padEnd(15, '3')); await pop.getByTestId('party-licence-expiry').fill('2099-06-30')
   await pop.getByLabel(/^Address line 1/).first().fill('Warehouse 6, Al Quoz 3')
   await pop.getByRole('button', { name: /^Save/ }).click(); await page.waitForTimeout(800); await shot(page, '11b-supplier-picked')
   await expect(page.locator('.drawer-quick')).toHaveCount(0)

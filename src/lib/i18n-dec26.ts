@@ -26,4 +26,13 @@ export const DEC26_AR: Record<string, string> = {
   'An advance received for this order is set off automatically. To use one received on account, type the amount. Type 0 to keep an advance for later.': 'الدفعة المستلمة لهذا الأمر تُخصم تلقائياً. لاستخدام دفعة مستلمة على الحساب، اكتب المبلغ. اكتب 0 للاحتفاظ بالدفعة لوقت لاحق.',
   'Also held on account: {list}. Click Edit to use it on this invoice.': 'يوجد أيضاً على الحساب: {list}. انقر على تعديل لاستخدامه في هذه الفاتورة.',
   'Also held on account: {list}.': 'يوجد أيضاً على الحساب: {list}.',
+  // total discount and round-off on every document (26 Dec)
+  'Total discount': 'إجمالي الخصم', 'Line discount': 'خصم البند', 'Before discount': 'قبل الخصم', 'Round off': 'التقريب', 'Round off amount': 'مبلغ التقريب', 'To {amt}': 'إلى {amt}',
+  'Total discount in AED': 'إجمالي الخصم بالدرهم', 'Total discount in {cur}': 'إجمالي الخصم بعملة {cur}', 'Total discount as a percentage': 'إجمالي الخصم كنسبة مئوية',
+  'Takes off the total. Press to add instead.': 'يُخصم من الإجمالي. اضغط للإضافة بدلاً من ذلك.', 'Adds to the total. Press to take off instead.': 'يُضاف إلى الإجمالي. اضغط للخصم بدلاً من ذلك.',
+  'Round off: takes off the total': 'التقريب: يُخصم من الإجمالي', 'Round off: adds to the total': 'التقريب: يُضاف إلى الإجمالي', 'Order total': 'إجمالي الأمر', 'Discount given back': 'الخصم المُعاد', 'with VAT': 'شامل الضريبة',
+  "Change the discount or the round-off if the supplier's invoice shows another. A discount typed here replaces the order's; line discounts still come over.": 'غيّر الخصم أو التقريب إذا كانت فاتورة المورد تُظهر غيره. الخصم المُدخل هنا يحل محل خصم الأمر، وتبقى خصومات البنود.',
+  'Total discount and round-off ledgers': 'حسابات إجمالي الخصم والتقريب', 'Discount on sales documents': 'الخصم على مستندات البيع', 'Discount on purchase documents': 'الخصم على مستندات الشراء', 'Standard: {account}': 'القياسي: {account}',
+  'Ledgers saved. Documents posted from now on use them.': 'تم حفظ الحسابات. تستخدمها المستندات المرحّلة من الآن.',
+  'A discount on the whole document and a round-off are each posted as their own ledger entry, to the ledger chosen here. Documents already posted do not change.': 'يُرحّل الخصم على المستند كاملاً والتقريب كلٌّ في قيد مستقل إلى الحساب المختار هنا. المستندات المرحّلة سابقاً لا تتغير.',
 }

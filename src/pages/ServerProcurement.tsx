@@ -343,11 +343,11 @@ export function ServerLcPage() {
           <Field label="Payment"><select value={f.terms} onChange={set('terms')} data-testid="lcf-terms"><option value="sight">At sight</option><option value="usance">Usance (deferred)</option></select></Field>
           {f.terms === 'usance' && <Field label="Usance days"><input type="number" min={1} value={f.usanceDays} onChange={set('usanceDays')} /></Field>}
           <Field label="Latest shipment"><input type="date" value={f.lastShipment} onChange={set('lastShipment')} data-testid="lcf-ship" /></Field>
-          <Field label="Expiry"><input type="date" value={f.expiry} onChange={set('expiry')} data-testid="lcf-expiry" /></Field>
+          <Field label="Expiry" required><input type="date" value={f.expiry} onChange={set('expiry')} data-testid="lcf-expiry" /></Field>
           <Field label="Incoterm"><select value={f.incoterm} onChange={set('incoterm')}>{['FOB', 'CFR', 'CIF', 'EXW', 'FCA'].map(x => <option key={x}>{x}</option>)}</select></Field>
           <Field label="Port of discharge"><input value={f.port} onChange={set('port')} /></Field>
         </div>
-        <div className="inline-form"><Btn variant="primary" disabled={busy || !f.supplierId || !f.bankRef.trim() || !(Number(f.amountFx) > 0)} onClick={ed ? saveEdit : save} data-testid="lcf-save">{ed ? 'Save changes' : 'Open LC'}</Btn><FormCtl dirty={JSON.stringify(f) !== JSON.stringify(first())} onReset={() => setF(first())} onCancel={close} /></div>
+        <div className="inline-form"><Btn variant="primary" disabled={busy || !f.supplierId || !f.bankRef.trim() || !(Number(f.amountFx) > 0) || !f.expiry} onClick={ed ? saveEdit : save} data-testid="lcf-save">{ed ? 'Save changes' : 'Open LC'}</Btn><FormCtl dirty={JSON.stringify(f) !== JSON.stringify(first())} onReset={() => setF(first())} onCancel={close} /></div>
       </Section>}
 
       {settle && lc && <Section title={`Settle ${lc.docNo}: the bank pays ${lc.supplierName}`} actions={<Btn onClick={() => setSettle(null)}>Cancel</Btn>}>

@@ -24,6 +24,7 @@ export interface PosSale {
   id: string; no: string; shiftId: string; date: string; invoiceId: string; customerId: string
   lines: { sku: string; qty: number; price: number; discPct: number; net: number }[]
   net: number; vat: number; total: number; cash: number; card: number; change: number; cardRef?: string; by: string
+  /** Server mode (26 Dec): the discount on the whole bill and the round-off, part of the total */ docDiscount?: number; roundOff?: number
 }
 
 export const terminals = (d: Data) => d.posTerminals ?? []
@@ -40,10 +41,10 @@ export function startShift(d: Data, terminalId: string, float: number, by: strin
 }
 
 /** Line and basket totals with discounts; prices are before VAT, as on the price list. */
-export function basket(lines: PosLine[], vatRate = VAT_RATE) {
+export function basket(lines: PosLine[], vatRate = VAT_RATE, adj: { docDisc?: number; roundOff?: number } = {}) {
   const ls = lines.filter(l => l.qty > 0).map(l => { const disc = Math.min(100, Math.max(0, l.discPct ?? 0)); const unit = round2(l.price * (1 - disc / 100)); return { ...l, discPct: disc, unit, net: round2(unit * l.qty) } })
-  const net = round2(ls.reduce((s, l) => s + l.net, 0)), vat = round2(net * vatRate)
-  return { lines: ls, net, vat, total: round2(net + vat), discount: round2(ls.reduce((s, l) => s + l.qty * l.price - l.net, 0)) }
+  const gross = round2(ls.reduce((s, l) => s + l.net, 0)), net = round2(gross - (adj.docDisc ?? 0)), vat = round2(net * vatRate)
+  return { lines: ls, gross, net, vat, before: round2(net + vat), total: round2(net + vat + (adj.roundOff ?? 0)), discount: round2(ls.reduce((s, l) => s + l.qty * l.price - l.net, 0)) }
 }
 
 export function posSale(d: Data, p: { shiftId: string; lines: PosLine[]; cash: number; card: number; cardRef?: string; customerId?: string; maxDisc?: number; date?: string }, by: string): PosSale {

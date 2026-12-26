@@ -77,16 +77,16 @@ test('alerts: the owner sees overdue invoices, late payers, low margin and short
   // worst first
   const rank = { high: 0, medium: 1, info: 2 } as Record<string, number>
   for (let k = 1; k < a.alerts.length; k++) assert.ok(rank[a.alerts[k - 1]!.severity]! <= rank[a.alerts[k]!.severity]!)
-  // 8 rules, BR-103's customer prices ending (9) and BR-104's drafts not submitted (10)
-  assert.ok(a.rules.length === 10 && a.rules.every(r => r.on))
+  // 8 rules, BR-103's customer prices ending (9) and BR-104's drafts not submitted (10), and six for expiry dates (26 Dec)
+  assert.ok(a.rules.length === 16 && a.rules.every(r => r.on))
 })
 
-test('alerts by role and branch: Sales (Dubai) sees money owed but no margin, bills, expenses or cash; the Sharjah warehouse sees only stock there; HR sees none', async () => {
+test('alerts by role and branch: Sales (Dubai) sees money owed but no margin, bills, expenses or cash; the Sharjah warehouse sees only stock there; HR sees only staff documents', async () => {
   const s = await alerts(SAL)
   assert.ok(s.alerts.some(x => x.id === 'overdueInvoices'))
   for (const id of ['lowMargin', 'billsDue', 'unusualExpenses', 'cashFlow']) assert.ok(!s.alerts.some(x => x.id === id), `sales must not see ${id}`)
   // BR-103: sales staff also see customer prices ending
-  assert.deepEqual(s.rules.map(r => r.id).sort(), ['customerPrices', 'latePayers', 'oldDrafts', 'overdueInvoices', 'shortStock', 'slowStock'])
+  assert.deepEqual(s.rules.map(r => r.id).sort(), ['batchExpiry', 'customerPrices', 'latePayers', 'licenceExpiry', 'missingExpiry', 'oldDrafts', 'overdueInvoices', 'quoteExpiry', 'shortStock', 'slowStock'])
   const w = await alerts(WH)
   assert.ok(!w.alerts.some(x => x.id === 'overdueInvoices' || x.id === 'lowMargin'), 'the warehouse sees no money alerts')
   const short = w.alerts.find(x => x.id === 'shortStock')
@@ -94,7 +94,7 @@ test('alerts by role and branch: Sales (Dubai) sees money owed but no margin, bi
   // slow stock: the warehouse may export inventory, so it sees the value at cost too; sales sees quantities only
   const ss = s.alerts.find(x => x.id === 'slowStock'); if (ss) assert.equal(ss.amount, undefined)
   const h = await alerts(HR)
-  assert.deepEqual(h.alerts, []); assert.deepEqual(h.rules, [])
+  assert.ok(h.alerts.every(x => ['staffDocs', 'missingExpiry'].includes(x.id)), h.alerts.map(x => x.id).join()); assert.deepEqual(h.rules.map(r => r.id).sort(), ['missingExpiry', 'staffDocs'])
 })
 
 test('alerts follow the branch chosen at the top: Dubai shows the overdue Dubai invoice, Sharjah does not; a branch outside the user\'s own is refused', async () => {

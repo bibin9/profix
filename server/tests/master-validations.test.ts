@@ -21,7 +21,7 @@ const no = async (r: Promise<Res>, re: RegExp) => { const x = await r; assert.eq
 
 const LONG = '050123456789012345678'
 const PARTY = { name: 'Gulf Checks LLC', phoneCode: '+971', phone: '50 123 4567', city: 'Dubai' }
-const EMP = { name: 'Nadia Farouk', branchId: 'BR-DXB', joinDate: '2024-01-01', basic: '4000', payMethod: 'bank', bankName: 'ADCB', iban: 'AE070331234567890123456', laborCardNo: '10000000000099', routingCode: '600310101', phone: '0501234567', eidNo: '784-1990-7654321-1', passportNo: 'N1234567' }
+const EMP = { visaExpiry: '2098-01-01', eidExpiry: '2098-01-01', passportExpiry: '2098-01-01', name: 'Nadia Farouk', branchId: 'BR-DXB', joinDate: '2024-01-01', basic: '4000', payMethod: 'bank', bankName: 'ADCB', iban: 'AE070331234567890123456', laborCardNo: '10000000000099', routingCode: '600310101', phone: '0501234567', eidNo: '784-1990-7654321-1', passportNo: 'N1234567' }
 
 for (const kind of ['customers', 'suppliers'] as const) test(`${kind}: phone, email, bank details, PO Box and names are checked on a new record`, async () => {
   const add = (x: object) => send('POST', `/api/${kind}`, { ...PARTY, ...x }, OWN)

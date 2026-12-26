@@ -131,7 +131,8 @@ async function prepare(tx: Tx, companyId: string, kind: 'delivery' | 'invoice', 
   if (!lines.length) return { why: `No draft was prepared: nothing is left on ${so.docNo}.` }
   const share = lines.map(({ l, qty }) => { const net = D(D(l.net).mul(qty).div(l.qty).toFixed(2)); return { sku: l.sku, lineNo: l.lineNo, qty: Number(qty), net, vat: D(net.mul(l.vatRate ?? 0).toFixed(2)), price: D(net.div(qty).toFixed(2)).toNumber() } })
   const shown = share.map(x => ({ lineNo: x.lineNo, sku: x.sku, qty: x.qty, price: x.price, net: x.net.toNumber() }))
-  const amount = share.reduce((s, x) => s.plus(x.net).plus(kind === 'invoice' ? x.vat : 0), D(0)).toFixed(2)
+  const amount = share.reduce((s, x) => s.plus(x.net).plus(kind === 'invoice' ? x.vat : 0), D(0))
+    .plus(kind === 'invoice' && lines.length === so.lines.length && so.lines.every(l => lines.some(x => x.l === l && D(x.qty).eq(D(l.qty).minus(l.invoiced)))) ? so.roundOffLeft : 0).toFixed(2)
   const dn = from === 'delivery_note' ? { id: doc.id, no: doc.no } : null
   const r = await saveDraft(tx, who, {
     docType: kind, path: `/sales-orders/${so.id}/${need}`,
