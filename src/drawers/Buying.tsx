@@ -14,12 +14,12 @@ import { ServerPostings } from './AnyStage'
 import { FxLine } from './Fx'
 import { ItemLink, ProfileLink } from '../components/ProfileLink'
 import { scorecards } from '../lib/quality'
-import { VAT_LABEL, SERVER, purchaseReturnOnServer, createRfqOnServer, isReturnRequest, draftSaved, asDraft, type DraftEdit } from '../lib/server'
+import { VAT_LABEL, SERVER, purchaseReturnOnServer, createRfqOnServer, addRfqSuppliersOnServer, isReturnRequest, draftSaved, asDraft, type DraftEdit } from '../lib/server'
 import { WarrantyTick } from './ReturnRequest'
 import { MasterSelect, WrapSelect } from '../components/MasterSelect'
 import { Attachments, usePendingFiles } from '../components/Attachments'
 import { useState, type ReactElement } from 'react'
-import { ShoppingCart, ArrowLeftRight, FileSearch, Trophy, X, Undo2, Eye, Mail } from 'lucide-react'
+import { ShoppingCart, ArrowLeftRight, FileSearch, Trophy, X, Undo2, Eye, Mail, UserPlus } from 'lucide-react'
 import { ExportButton } from '../components/ExportMenu'
 import { rowsReport } from '../lib/share'
 import { printView } from '../lib/printDoc'
@@ -29,7 +29,7 @@ import { Drawer, Field, Section, StatusBadge, AsideBlock, AsideRow, Badge, DocHe
 import { Btn, LineEditor, Actions, Postings, FootActions, type EditLine, lineDesc } from './common'
 import { PartyBlock } from './Docs'
 import { ApprovalBox, History } from '../components/Approvals'
-import { createMR, mrPlan, mrTransfer, mrToRFQ, mrOutstanding, createRFQ, recordOffer, compareRFQ, awardRFQ, cancelRFQ, returnable, createPurchaseReturn } from '../lib/buying'
+import { createMR, mrPlan, mrTransfer, mrToRFQ, mrOutstanding, createRFQ, recordOffer, addRfqSuppliers, compareRFQ, awardRFQ, cancelRFQ, returnable, createPurchaseReturn } from '../lib/buying'
 import { userName } from '../lib/approvals'
 import { addDays, fmtAED, fmtDate, today, round2, cx, csvEscape } from '../lib/util'
 import { VAT_RATE } from '../lib/engine'
@@ -150,6 +150,37 @@ export function RFQNew({ preset }: { preset?: RfqPreset } = {}) {
   )
 }
 
+/** "Add supplier" on a submitted request (26 Dec, client): a popup with the suppliers not asked yet. The comparison stays
+ *  underneath with the prices typed on it, and the suppliers already asked keep their columns. */
+export function AddSupplierBtn({ id, no, invited }: { id: string; no: string; invited: string[] }) {
+  const { openDrawer } = useApp()
+  return <div className="inline-form rfq-add"><Btn perm={['procurement', 'create']} icon={<UserPlus size={16} />} onClick={() => openDrawer({ kind: 'rfq-suppliers', id, no, invited, keep: true })} data-testid="rfq-add-supplier">{tx('Add supplier')}</Btn></div>
+}
+export function RFQAddSuppliers({ id, no, invited }: { id: string; no: string; invited: string[] }) {
+  const { idx, act, user, server, serverAct, busy, closeDrawer } = useApp()
+  const grades = useSupplierGrades()
+  const [sups, setSups] = useState<string[]>([])
+  const [find, setFind] = useState('')
+  const left = idx.data.suppliers.filter(s => !s.internal && !invited.includes(s.id))
+  const words = find.trim().toLowerCase()
+  // a ticked supplier stays in view whatever is searched
+  const shown = left.filter(s => sups.includes(s.id) || s.name.toLowerCase().includes(words))
+  const said = () => tf('{names} added to {no}.', { names: sups.map(x => idx.suppliers.get(x)?.name ?? '').filter(Boolean).join(', '), no })
+  const save = () => {
+    if (server) { void serverAct(() => addRfqSuppliersOnServer(id, sups), said).then(r => { if (r) closeDrawer() }); return }
+    if (act(d => addRfqSuppliers(d, id, sups, user.id), said())) closeDrawer()
+  }
+  return (
+    <Drawer quick dirty={sups.length > 0} title={tf('Add suppliers to {no}', { no })} subtitle={tx('Each supplier you add gets a column for their prices. Prices already entered stay.')}
+      footer={<Actions><Btn perm={['procurement', 'create']} variant="primary" disabled={busy || !sups.length} onClick={save} data-testid="rfq-add-save">{tx('Add')}</Btn></Actions>}>
+      {left.length > 8 && <input type="search" className="rfq-add-find" value={find} onChange={e => setFind(e.target.value)} placeholder={tAttr('Search suppliers')} aria-label={tAttr('Search suppliers')} data-testid="rfq-add-find" />}
+      <div className="chips" data-testid="rfq-add-sups">{shown.map(s => <label key={s.id} className="check"><input type="checkbox" checked={sups.includes(s.id)} onChange={e => setSups(e.target.checked ? [...sups, s.id] : sups.filter(x => x !== s.id))} data-testid={`rfq-add-${s.id}`} /> {s.name}<GradeMark card={grades.get(s.id)} /></label>)}
+        <NewSupplierLink onAdd={x => setSups(v => v.includes(x) ? v : [...v, x])} testid="rfq-add-new" /></div>
+      {!shown.length && <p className="muted small">{tx(left.length ? 'No supplier matches.' : 'Every supplier is already on this request.')}</p>}
+    </Drawer>
+  )
+}
+
 function OfferCell({ rfq, supplierId, sku, low }: { rfq: RFQ; supplierId: string; sku: string; low?: number }) {
   const { act, user } = useApp()
   const rateFor = useItemRate('buy', supplierId)
@@ -219,6 +250,7 @@ export function RFQView({ id }: { id: string }) {
         <Btn variant="ghost" icon={<Mail size={15} />} onClick={mail}>Email to suppliers</Btn>
       </Actions>}>
       <Section title="Supplier quotes side by side">
+        {rfq.status === 'Open' && <AddSupplierBtn id={rfq.id} no={rfq.no} invited={rfq.supplierIds} />}
         <div className="table-scroll"><table data-qcols="4" className="dt rfq-matrix" data-testid="rfq-matrix">
           <thead><tr><th>{tx('Item')}</th><ItemHeads /><th className="num">{tx('Qty')}</th>{c.suppliers.map(s => <th key={s.supplierId} className={cx(s.supplierId === c.best && 'best-col')}>{s.name}</th>)}</tr></thead>
           <tbody>{rfq.lines.map(l => <tr key={l.sku}><td><b><ItemLink sku={l.sku} /></b> <span className="muted">{idx.items.get(l.sku)?.name}</span><div className="small muted">Last cost {fmtAED(idx.items.get(l.sku)?.cost ?? 0)}</div></td><ItemCols sku={l.sku} desc={l.desc} /><td className="num">{l.qty}</td>

@@ -13,7 +13,7 @@ const ACTION: Record<string, string> = {
   create: 'Created', update: 'Changed', delete: 'Deleted', post: 'Posted', approve: 'Approved', reject: 'Rejected', cancel: 'Cancelled',
   deliver: 'Delivered', receive: 'Received', pay: 'Paid', submit: 'Submitted', close: 'Closed', reopen: 'Reopened', void: 'Voided',
   login: 'Signed in', logout: 'Signed out', login_failed: 'Sign-in failed', change_password: 'Changed password', reset_password: 'Password reset',
-  switch_company: 'Switched company', attach: 'Attached a file', detach: 'Removed a file', decide: 'Decided', award: 'Awarded', open: 'Opened',
+  switch_company: 'Switched company', attach: 'Attached a file', detach: 'Removed a file', decide: 'Decided', award: 'Awarded', add_supplier: 'Supplier added', open: 'Opened',
 }
 /** Words for record types; anything else is shown with its underscores as spaces, first letter capital. */
 const ENTITY: Record<string, string> = {

@@ -452,6 +452,17 @@ export async function procurementRoutes(app: FastifyInstance) {
     })
   })
 
+  /** One request, for its panel opened from another document, the search or the history (26 Dec). */
+  app.get('/rfqs/:id', async req => {
+    const p = me(req)
+    requirePerm(p, 'procurement', 'view')
+    return withCompany(db, p.companyId, async tx => {
+      const q = await readRFQ(tx, p.companyId, (req.params as { id: string }).id)
+      if (!q || !canBranch(p, q.branchId)) throw notFound('Request for quotation')
+      return { ...q, actions: rfqActions(p, q) }
+    })
+  })
+
   app.post('/rfqs', async req => {
     const p = me(req)
     requirePerm(p, 'procurement', 'create')
@@ -503,6 +514,31 @@ export async function procurementRoutes(app: FastifyInstance) {
       if (q.dueDate < today()) throw badRequest('The quotes due date has passed. Change it before sending.')
       await tx.query(`UPDATE rfq SET status='Open', version=version+1 WHERE company_id=$1 AND id=$2`, [p.companyId, id])
       await audit(tx, p, 'submit', 'rfq', id, { status: 'Draft' }, { status: 'Open' }, req.ip)
+      const after = (await readRFQ(tx, p.companyId, id))!
+      return { ...after, actions: rfqActions(p, after) }
+    })
+  })
+
+  /** 26 Dec (client): more suppliers are asked after the request was submitted, while quotes still come in. Those already
+   *  asked keep their prices, and none is taken off. */
+  app.post('/rfqs/:id/suppliers', async req => {
+    const p = me(req)
+    requirePerm(p, 'procurement', 'create')
+    const id = (req.params as { id: string }).id
+    const b = z.object({ supplierIds: z.array(z.string().min(1)).min(1).max(20) }).parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      const q = await loadRFQ(tx, p, id)
+      if (q.status === 'Draft') throw conflict(`${q.docNo} is still a draft. Use Edit to change its suppliers.`)
+      if (q.status !== 'Open') throw conflict(`${q.docNo} is ${q.status.toLowerCase()}. Suppliers can no longer be added.`)
+      const ids = [...new Set(b.supplierIds)]
+      const names = await supplierNames(tx, p.companyId, ids)
+      if (ids.some(x => !names.has(x))) throw notFound('Supplier')
+      const added = ids.filter(x => !q.supplierIds.includes(x))
+      if (!added.length) throw conflict(`${ids.map(x => names.get(x)).join(', ')} ${ids.length > 1 ? 'are' : 'is'} already on ${q.docNo}.`)
+      const all = [...q.supplierIds, ...added]
+      if (all.length > 20) throw badRequest('A request can go to at most 20 suppliers.')
+      await tx.query('UPDATE rfq SET supplier_ids=$3, version=version+1 WHERE company_id=$1 AND id=$2', [p.companyId, id, all])
+      await audit(tx, p, 'add_supplier', 'rfq', id, { suppliers: q.supplierIds }, { suppliers: all }, req.ip)
       const after = (await readRFQ(tx, p.companyId, id))!
       return { ...after, actions: rfqActions(p, after) }
     })

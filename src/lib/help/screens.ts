@@ -452,6 +452,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     list('requests for quotation', 'New request for quotation'),
     { title: 'Compare and award', clicks: [
       { do: 'Click New request for quotation, add items and tick the suppliers. Click Save, then Submit.' },
+      { do: 'To ask one more supplier after Submit, click Add supplier, tick them and click Add.', see: 'They get their own column. Prices already entered stay.' },
       { do: 'Type each supplier\'s prices as they reply.', see: 'The lowest price per item and the lowest total are highlighted.' },
       { do: 'Click Award and raise PO.', see: 'A purchase order is created for the winning supplier.' },
     ] },

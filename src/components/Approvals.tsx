@@ -53,7 +53,7 @@ const ACTION: Record<string, string> = {
   create: 'Created', post: 'Posted', update: 'Changed', confirm: 'Confirmed', invoice: 'Invoiced', deliver: 'Delivered', credit: 'Credit note raised',
   convert: 'Converted to a sales order', lost: 'Marked lost', lose: 'Marked lost', cancel: 'Cancelled', close: 'Closed', reopen: 'Reopened', approve: 'Approved', reject: 'Rejected',
   pay: 'Paid', receive: 'Received', dispatch: 'Dispatched', attach: 'Supporting document added', detach: 'Supporting document removed',
-  apply_advance: 'Advance applied', credit_release: 'Released from credit hold', risk_override: 'Sold despite the credit risk', award: 'Awarded', quote: 'Quoted', open: 'Opened',
+  apply_advance: 'Advance applied', credit_release: 'Released from credit hold', risk_override: 'Sold despite the credit risk', award: 'Awarded', quote: 'Quoted', add_supplier: 'Supplier added', open: 'Opened',
   settle: 'Settled', docs: 'Documents received', stage: 'Stage changed', transfer: 'Transfer raised', recalc: 'Recalculated', export_sif: 'WPS salary file exported',
   submit: 'Submitted', sent: 'Sent to customer', email: 'Emailed', whatsapp: 'Sent on WhatsApp', whatsapp_opened: 'Opened in WhatsApp to send', whatsapp_failed: 'WhatsApp did not deliver it',
   discard: 'Discarded', decide: 'Decided', return: 'Returned', hold: 'Put on hold', release: 'Released',

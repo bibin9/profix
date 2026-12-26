@@ -1122,6 +1122,9 @@ html[dir="rtl"] .kpi-sub, html[dir="rtl"] .note-card li button > span, html[dir=
 .offer { display: inline-flex; align-items: center; gap: 8px; border: 0; background: transparent; padding: 4px 6px; border-radius: 6px; cursor: pointer; color: inherit; font: inherit; }
 .offer:hover:not(:disabled) { background: var(--surface-2); }
 .offer:disabled { cursor: default; }
+.rfq-add { margin-bottom: 10px; }
+[data-testid="rfq-panel"] > .table-scroll + .inline-form { margin: 12px 0 14px; }
+.rfq-add-find { width: 100%; margin-bottom: 12px; }
 .offer-edit { display: inline-flex; gap: 4px; align-items: center; }
 .offer-edit input { width: 78px; }
 .offer-edit input + input { width: 48px; }
