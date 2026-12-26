@@ -4,6 +4,7 @@ import { profileChanges } from '../lib/profileForm'
 import { EditionCompare } from '../components/EditionCompare'
 import { LogoField } from '../components/LogoField'
 import { FactoryReset } from '../components/FactoryReset'
+import { TidyTestData } from '../components/TidyTestData'
 import { useTenant } from '../components/Tenancy'
 import { updateTenant } from '../lib/tenants'
 import { SERVER, saveCompanyOnServer, setValuationOnServer, setBaseCurrencyOnServer, companyFeaturesOnServer, companyThemeOnServer, itemPicturesInReportsOnServer, partyPickOnlyOnServer, planningDaysOnServer, ApiError } from '../lib/server'
@@ -131,6 +132,8 @@ export function DemoSettings() {
       <PageHeader title="Sample Data" subtitle={<span className="muted">{SERVER ? 'The three-minute demo script and sample barcodes. Your real books on the server are never reset from here.' : 'Sample company and transactions for evaluation and client demos, stored in this browser.'}</span>}
         actions={SERVER ? undefined : <Btn variant="danger" icon={<RotateCcw size={16} />} onClick={() => setConfirm(true)} data-testid="reset-demo">Reset demo data</Btn>} />
       <div className="settings-grid">
+        {/* report step 7 (21 Dec): the Owner tidies test branches and users before a client demo; server books only */}
+        {SERVER && <TidyTestData />}
         <Section title="Three-minute client demo" className="span-2">
           <ol className="script">
             <li><b>Spot the issue.</b> Open Reports, choose <b>Sharjah</b> in the branch selector and click the <b>Items low on stock</b> KPI. Click <b>LED-12</b> to see its movement history and 84 units available in Dubai Main.</li>

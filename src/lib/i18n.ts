@@ -49,6 +49,7 @@ import { SETUP_AR, SETUP_COUNT_AR } from './i18n-setup'
 import { CRM_AR } from './i18n-crm'
 import { READ_BILL_AR } from './i18n-readbill'
 import { CLASSIC_AR } from './i18n-classic'
+import { TIDY_AR } from './i18n-tidy'
 export type Lang = 'en' | 'ar'
 let current: Lang = 'en'
 export const getLang = () => current
@@ -249,6 +250,7 @@ for (const [k, v] of Object.entries(CRM_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(EINVSEND_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(EINVPROVIDER_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(DEC25_AR)) if (!(k in AR)) AR[k] = v
+for (const [k, v] of Object.entries(TIDY_AR)) if (!(k in AR)) AR[k] = v
 
 export function t(s: string): string {
   return current === 'ar' ? AR[s] ?? s : s

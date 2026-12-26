@@ -445,4 +445,6 @@ export const FIELD_HELP_A_L: Record<string, string> = {
   'bank-s-rate': 'The rate the bank charged on the day it paid the supplier, in your currency for one unit of the LC\'s currency. The difference to the bill\'s rate is posted as an exchange gain or loss.',
   'for-project': 'The project these goods are used on. Their cost is added to its cost and margin.',
   'goal': 'What the person was asked to achieve in this review period, agreed with HR at the start.',
+  // tidy test branches and users (report step 7, 21 Dec)
+  'last-sign-in': "When this user last signed in. Never means the account was made but not used.",
 }

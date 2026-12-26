@@ -15,7 +15,7 @@ import {
 } from 'lucide-react'
 import { useApp, defaultFilters } from '../lib/store'
 import { isScreenBased } from '../lib/screens'
-import { ChartLoading, ScopeBadge } from '../components/ui'
+import { ScopeBadge } from '../components/ui'
 import { RefreshRound } from '../components/ListTools'
 import { Delta, Spark, type Tone } from '../components/Kpi'
 import { CountUp, parseShown } from '../lib/motion'
@@ -43,6 +43,7 @@ import { useCardTilt, useHostTilt } from './home/tilt'
 import { TAB_KPIS, tabCards } from './home/tabCards'
 import type { TabId } from './home/tabFigures'
 import './home/home.css'
+import { ChartLoading as SlowChartLoading, SlowNote } from '../components/SlowNote'
 
 /**
  * Home: the page every user lands on after signing in (8 Dec request, "like Superfix"), redesigned 10 Dec as a colourful,
@@ -374,7 +375,7 @@ export function HomePage({ search }: { search?: ReactNode }) {
   }
   const kpiCols = tab !== 'overview' && board.length % 3 === 0 ? 'kpis-3' : board.length >= 4 ? 'kpis-4' : `kpis-${Math.max(1, board.length)}`
   const classic = SERVER && can('reports', 'view')
-    ? <DashEmbed.Provider value={true}><HomeAttention.Provider value={layout.widgets.some(w => w.kind === 'attention' && !w.hidden && allowed(w))}><Suspense fallback={<ChartLoading />}><Overview /></Suspense></HomeAttention.Provider></DashEmbed.Provider> : null
+    ? <DashEmbed.Provider value={true}><HomeAttention.Provider value={layout.widgets.some(w => w.kind === 'attention' && !w.hidden && allowed(w))}><Suspense fallback={<SlowChartLoading testid="overview-slow" />}><Overview /></Suspense></HomeAttention.Provider></DashEmbed.Provider> : null
   const anyWidget = widgets.some(w => !w.hidden && allowed(w))
   const company = data.company.name
 
@@ -440,7 +441,7 @@ export function HomePage({ search }: { search?: ReactNode }) {
             <button type="button" className="hd-clear" onClick={() => setSel(null)} data-testid="home-clear-selection"><X size={14} aria-hidden /> {tr('Clear selection')}</button>
           </div>}
         </div>
-        <Suspense fallback={<div className="hd-grid hd-grid-loading" aria-busy="true" role="progressbar" aria-label={tr('Loading charts')}>{widgets.filter(w => !w.hidden && allowed(w)).map(w => <div key={w.id} className={`hw hw-${w.size} hw-skeleton`} />)}</div>}>
+        <Suspense fallback={<div className="hd-grid hd-grid-loading" aria-busy="true" role="progressbar" aria-label={tr('Loading charts')}>{widgets.filter(w => !w.hidden && allowed(w)).map(w => <div key={w.id} className={`hw hw-${w.size} hw-skeleton`} />)}<SlowNote what="Loading the charts." testid="home-charts-slow" /></div>}>
           <HomeDash key={tab} scope={scope} range={range} sel={sel} setSel={setSel} from={from} widgets={widgets} edit={editCtl} allowed={allowed} classic={classic} people={peopleForDash} />
         </Suspense>
       </section>}
