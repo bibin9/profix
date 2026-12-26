@@ -90,7 +90,7 @@ function ShortageTable({ s }: { s: Shortage }) {
   for (const l of s.body?.lines ?? []) by.set(l.supplierId, (by.get(l.supplierId) ?? 0) + 1)
   const value = (s.body?.lines ?? []).reduce((a, l) => a + round2(l.qty * l.unitPrice), 0)
   return <div className="pa-stack short-table">
-    <table className="dt dt-stack" data-testid="short-table"><thead><tr><th>{t('Item')}</th><th className="num">{t('Short')}</th><th className="num">{t('Buy')}</th><th>{t('Supplier')}</th><th className="num">{t('Unit cost')}</th></tr></thead>
+    <table className="dt dt-stack" data-testid="short-table"><thead><tr><th>{t('Item')}</th><th className="num">{t('Short')}</th><th className="num">{t('Qty to buy')}</th><th>{t('Supplier')}</th><th className="num">{t('Unit cost')}</th></tr></thead>
       <tbody>{s.rows.map(r => <ShortRow key={r.sku} r={r} s={s} />)}</tbody></table>
     <div className="short-foot">
       <Field label="Expected on (optional)"><input type="date" min={today()} value={s.expected} onChange={e => s.setExpected(e.target.value)} data-testid="short-expected" /></Field>

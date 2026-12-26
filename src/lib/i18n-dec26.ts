@@ -93,7 +93,7 @@ export const DEC26_AR: Record<string, string> = {
   'Choose a supplier for {sku}, or untick it.': 'اختر مورداً لـ {sku} أو ألغِ تحديده.',
   'Enter how many {sku} to buy, or untick it.': 'أدخل كمية {sku} المطلوب شراؤها أو ألغِ تحديده.',
   'Enter the unit cost of {sku}, or untick it.': 'أدخل تكلفة وحدة {sku} أو ألغِ تحديده.',
-  'Quantity to buy': 'الكمية المطلوب شراؤها',
+  'Qty to buy': 'الكمية للشراء', 'Quantity to buy': 'الكمية المطلوب شراؤها',
   '{n} will still be short': 'سيبقى نقص {n}',
   'Not bought now': 'لن يُشترى الآن',
   'Choose a supplier': 'اختر مورداً',
