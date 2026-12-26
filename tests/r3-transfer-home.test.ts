@@ -57,11 +57,11 @@ test('home grid: a donut card and a short bar list in one row share it equally; 
   // three small compact cards already fill the row equally; one alone takes the row
   assert.deepEqual(fillRows(['s', 's', 's'] as Size[], SPAN_WIDE, 12, [true, true, true]), [4, 4, 4])
   assert.deepEqual(fillRows(['s'] as Size[], SPAN_WIDE, 12, [true]), [12])
-  // the owner's Home: Branch performance and Receivables ageing now pair at 6 and 6; every row still adds up to 12
+  // the owner's Home (26 Dec order): category, ageing and branch share a row at 4 each; every row still adds up to 12
   const owner = STARTER_WIDGETS.owner
   const wide = fillRows(owner.map(w => w.size), SPAN_WIDE, 12, owner.map(w => pairsEvenly(w.kind)))
   const at = (id: string) => wide[owner.findIndex(w => w.id === id)]
-  assert.equal(at('branch'), 6); assert.equal(at('ar-age'), 6)
+  assert.equal(at('category'), 4); assert.equal(at('ar-age'), 4); assert.equal(at('branch'), 4)
   for (const st of Object.keys(STARTER_WIDGETS) as (keyof typeof STARTER_WIDGETS)[]) for (const span of [SPAN_WIDE, SPAN_MID]) {
     const ws = STARTER_WIDGETS[st], out = fillRows(ws.map(w => w.size), span, 12, ws.map(w => pairsEvenly(w.kind)))
     let row = 0

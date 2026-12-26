@@ -1,10 +1,13 @@
 import { versionDeleted } from './quoteversions.js'
+import { unlinkSources } from '../buyshort.js'
 import type { FastifyInstance } from 'fastify'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { withCompany, type Tx } from '../db.js'
 import { audit } from '../audit.js'
 import { forbidden, notFound, conflict, badRequest, can, type Principal } from '../access.js'
+import { changedSince, evenStockAccounts, netOn } from '../itemLedger.js'
+import { LEDGER_RULES } from '../itemLedgerKinds.js'
 import { me } from '../app.js'
 import { D, r2, r4, Decimal } from '../money.js'
 import { nextDocNo } from '../numbering.js'
@@ -281,6 +284,13 @@ async function plan(tx: Tx, p: Principal, type: DocType, id: string, ids: string
     for (const x of r.rows) problems.push({ no: x.bill, text: `${x.bill} was billed ahead of the goods, or at a cost the goods receipt then took, on purchase order ${x.doc_no}. Tick purchase order ${x.doc_no} too, so the whole order goes.` })
   }
 
+  // goods on the way, or received and not billed, on an account the item no longer uses: what opens again would stay there
+  const moved = (await ledgersChanged(tx, p.companyId, { sel, journals })).filter(c => c.kind !== 'inventory')
+  for (const kind of ['transit', 'grni'] as const) {
+    const c = moved.filter(m => m.kind === kind)
+    if (c.length && (await netOn(tx, p.companyId, jIds, kind)).length)
+      problems.push({ text: `The ${LEDGER_RULES[kind].label.toLowerCase()} account of ${[...new Set(c.map(m => m.sku))].join(', ')} was changed after this was posted. Put it back to ${c[0]!.from_account ?? 'the usual account'} on the item first, or delete the whole chain.` })
+  }
   // what changes
   const stock = [...net.values()].filter(x => !x.qty.isZero()).map(x => ({ sku: x.sku, name: names.get(x.sku) ?? x.sku, wh: x.wh, whName: whs.get(x.wh) ?? x.wh, qty: x.qty.toFixed() }))
   const lines = jIds.length ? (await tx.query<{ party_id: string | null; purpose: string | null; debit: string; credit: string }>(
@@ -303,6 +313,15 @@ async function plan(tx: Tx, p: Principal, type: DocType, id: string, ids: string
     journals: journals.map(j => ({ id: j.id, date: j.date })), moves }
 }
 const dedupe = (x: Problem[]) => { const s = new Set<string>(); return x.filter(p => (s.has(p.text) ? false : (s.add(p.text), true))) }
+
+/** The ledgers of the items on these documents that changed after the first of them was posted. */
+async function ledgersChanged(tx: Tx, companyId: string, x: Pick<Plan, 'sel' | 'journals'>) {
+  const ids = x.sel.map(d => d.id)
+  const skus = (await tx.query<{ sku: string }>(
+    `SELECT sku FROM stock_move WHERE company_id=$1 AND doc_id = ANY($2) UNION SELECT sku FROM purchase_bill_line WHERE company_id=$1 AND bill_id = ANY($2) AND sku IS NOT NULL
+     UNION SELECT sku FROM goods_receipt_line WHERE company_id=$1 AND receipt_id = ANY($2) UNION SELECT sku FROM item_cost_adjust WHERE company_id=$1 AND source_id = ANY($2)`, [companyId, ids])).rows.map(r => r.sku)
+  return changedSince(tx, companyId, x.journals.map(j => j.id), skus)
+}
 
 /** Put back what a deleted document's stock moves did: goods that left come back, goods that came in go out, at the same cost. */
 async function undoMoves(tx: Tx, companyId: string, moves: Move[]) {
@@ -382,6 +401,7 @@ async function fixSurvivors(tx: Tx, p: Principal, chain: ChainDoc[], sel: ChainD
   await tx.query(`UPDATE deal SET so_id=NULL WHERE company_id=$1 AND so_id = ANY($2) AND NOT (id = ANY($2))`, [c, ids])
   await tx.query(`UPDATE rfq SET status='Open', po_id=NULL, award_supplier=NULL, award_reason=NULL, awarded_by=NULL, awarded_on=NULL, version=version+1 WHERE company_id=$1 AND po_id = ANY($2) AND NOT (id = ANY($2))`, [c, ids])
   await tx.query(`UPDATE material_request SET rfq_ids = ARRAY(SELECT x FROM unnest(rfq_ids) x WHERE NOT (x = ANY($2))), version=version+1 WHERE company_id=$1 AND rfq_ids && $2::text[] AND NOT (id = ANY($2))`, [c, ids])
+  await unlinkSources(tx, c, ids)
   // orders waiting on a deleted purchase order wait for a new source
   await tx.query(`UPDATE sales_line SET bo_source_type=NULL, bo_source_id=NULL, bo_source_no=NULL, bo_expected=NULL WHERE company_id=$1 AND bo_source_type='po' AND bo_source_id = ANY($2)`, [c, of('purchase_order')])
   // a deleted sales order lets go of the stock it held
@@ -463,6 +483,11 @@ const docOut = (d: ChainDoc) => ({ type: d.type, id: d.id, label: d.label, no: d
 export async function removeDocs(tx: Tx, p: Principal, t: DocType, id: string, x: Plan, reason: string, ip: string, action: 'chain_delete' | 'posted_delete' | 'posted_amend',
   /** BR-105 amend: runs after the reversal and before the documents are hidden (the amended one gives up its number) */
   beforeHide?: (deletionNo: string) => Promise<void>) {
+  // an item's stock account changed since these were posted: what they take off the old account is moved to the new one
+  const jIds = x.journals.map(j => j.id), changed = await ledgersChanged(tx, p.companyId, x)
+  const stockMoved = changed.some(c => c.kind === 'inventory')
+  const books = async () => new Map(stockMoved ? (await tx.query<{ sku: string; v: string }>('SELECT sku, book_value AS v FROM item_cost WHERE company_id=$1', [p.companyId])).rows.map(r => [r.sku, D(r.v)]) : [])
+  const was = await books()
   await undoMoves(tx, p.companyId, x.moves)
   await undoShortfall(tx, p.companyId, x.sel.map(d => d.id))
   await fixSurvivors(tx, p, x.chain, x.sel)
@@ -472,6 +497,7 @@ export async function removeDocs(tx: Tx, p: Principal, t: DocType, id: string, x
     .map(d => ({ type: d.type, label: d.label, id: d.id, no: d.no, date: d.date, amount: d.amount, currency: d.currency, status: d.status, party: d.party }))
   await tx.query(`INSERT INTO chain_deletion (company_id, id, doc_no, deleted_by, reason, docs, impact) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
     [p.companyId, delId, docNo, p.userId, reason, JSON.stringify(docs), JSON.stringify(x.impact)])
+  if (stockMoved) await evenStockAccounts(tx, p, docNo, jIds, new Map([...(await books())].map(([sku, v]) => [sku, v.minus(was.get(sku) ?? 0)] as const).filter(([, v]) => !v.isZero())))
   // a deleted (or amended) bill gives up the supplier's invoice number too: the same invoice is entered again as the correct one
   for (const d of x.sel) if (d.type === 'purchase_bill') await tx.query(`UPDATE purchase_bill SET supplier_invoice_no = supplier_invoice_no || '~' || $3 WHERE company_id=$1 AND id=$2`, [p.companyId, d.id, docNo])
   if (beforeHide) await beforeHide(docNo)

@@ -99,13 +99,24 @@ const QUICK_MORE: Record<string, string[]> = {
 const MORE_LABEL: Record<string, string> = { 'goods-receipt': 'Receive goods', transfer: 'Transfer stock', 'sales-return': 'Sales return', 'purchase-return': 'Purchase return', payment: 'Pay a supplier', 'material-issue': 'Issue material' }
 const MAX_BUTTONS = 12
 /** The Home tabs (dashboard ideas, 23 Dec): Overview is the personal Home as it was; each other tab is one subject. */
-const TABS: { id: TabId; label: string; icon: ReactNode }[] = [
-  { id: 'overview', label: 'Overview', icon: <LayoutDashboard size={15} aria-hidden /> }, { id: 'sales', label: 'Sales and profit', icon: <LineChart size={15} aria-hidden /> },
-  { id: 'cash', label: 'Collections and cash', icon: <HandCoins size={15} aria-hidden /> }, { id: 'stock', label: 'Stock and operations', icon: <Boxes size={15} aria-hidden /> },
+const TABS: { id: TabId; label: string; short: string; icon: ReactNode }[] = [
+  { id: 'overview', label: 'Overview', short: 'Overview', icon: <LayoutDashboard size={15} aria-hidden /> }, { id: 'sales', label: 'Sales and profit', short: 'Sales', icon: <LineChart size={15} aria-hidden /> },
+  { id: 'cash', label: 'Collections and cash', short: 'Cash', icon: <HandCoins size={15} aria-hidden /> }, { id: 'stock', label: 'Stock and operations', short: 'Stock', icon: <Boxes size={15} aria-hidden /> },
 ]
 /** The tab last used, for this person in this browser window, so coming back from a report lands on the same tab. */
 const TAB_KEY = (user: string) => `profix.home.tab.${user}`
 const MAX_KPIS = 8
+/** A calmer Home (26 Dec, the client found it crowded): the Overview opens with this many figures and charts; the rest are
+ *  one tap away and stay open for that person once opened. Nothing is taken off Home. */
+const FIRST_KPIS = 4, FIRST_WIDGETS = 4
+const OPEN_KEY = (user: string, what: 'kpis' | 'widgets') => `profix.home.open.${what}.${user}`
+const readOpen = (user: string, what: 'kpis' | 'widgets') => { try { return localStorage.getItem(OPEN_KEY(user, what)) === '1' } catch { return false } }
+const PHONE = '(max-width: 640px)'
+function usePhone() {
+  const [on, setOn] = useState(() => window.matchMedia(PHONE).matches)
+  useEffect(() => { const m = window.matchMedia(PHONE), f = () => setOn(m.matches); m.addEventListener('change', f); return () => m.removeEventListener('change', f) }, [])
+  return on
+}
 // today's date in the same style as every other date ("Friday, 11 Dec 2026"), in Arabic too (review 11 Dec, batch 6)
 const longDate = () => { const ar = getLang() === 'ar'; return `${new Date().toLocaleDateString(ar ? 'ar-AE' : 'en-GB', { weekday: 'long' })}${ar ? '، ' : ', '}${fmtDate(today())}` }
 const clock = (d: Date) => d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
@@ -132,7 +143,7 @@ function KpiCard({ c, theme, rich }: { c: Card; theme: CardTheme; rich: boolean 
       <span className="hk-basis">{c.basis}</span>
       <span className="hk-row"><span className="hk-value num"><CountUp value={c.value} /></span>{c.spark && c.spark.length > 1 && <Spark values={c.spark} tone={rich ? 'navy' : 'teal'} />}</span>
       {c.delta && <span className="hk-delta">{c.delta}</span>}
-      <span className="hk-sub">{c.sub}</span>
+      <span className="hk-sub" title={c.sub}>{c.sub}</span>
     </button>
   )
 }
@@ -281,14 +292,25 @@ export function HomePage({ search }: { search?: ReactNode }) {
   if (viewOnly) for (const c of cards) delete c.onClick
   const cardById = new Map(cards.map(c => [c.key, c]))
   const kpis: HomeLayout['kpis'] = tab === 'overview' ? layout.kpis : TAB_KPIS[tab].map(id => ({ id }))
-  const board = kpis.filter(x => !x.hidden && cardById.has(x.id)).slice(0, MAX_KPIS).map(x => ({ cfg: x, c: cardById.get(x.id)! }))
+  const allBoard = kpis.filter(x => !x.hidden && cardById.has(x.id)).slice(0, MAX_KPIS).map(x => ({ cfg: x, c: cardById.get(x.id)! }))
+  const phone = usePhone()
+  const [openAll, setOpenAll] = useState(() => ({ kpis: readOpen(user.id, 'kpis'), widgets: readOpen(user.id, 'widgets') }))
+  const flip = (what: 'kpis' | 'widgets') => setOpenAll(o => { const n = { ...o, [what]: !o[what] }; try { localStorage.setItem(OPEN_KEY(user.id, what), n[what] ? '1' : '0') } catch { /* it still opens */ } return n })
+  // after Customize home is saved, everything the person chose to keep is in view, so an added chart is never behind a button
+  const showAll = () => { for (const what of ['kpis', 'widgets'] as const) try { localStorage.setItem(OPEN_KEY(user.id, what), '1') } catch { /* it still opens */ } setOpenAll({ kpis: true, widgets: true }) }
+  // five figures still fit one row, so only a longer board is folded
+  const foldKpis = tab === 'overview' && !editing && allBoard.length > FIRST_KPIS + 1
+  const board = foldKpis && !openAll.kpis ? allBoard.slice(0, FIRST_KPIS) : allBoard
 
   /* ---------- widgets the role may see ---------- */
   const allowed = useCallback((w: WidgetCfg) => {
     const need = kindDef(w.kind)?.need
     return need === 'sales' ? seeSalesValue : need === 'finance' ? seeFin : need === 'stockValue' ? seeStockValue : need === 'stock' ? seeInv : need === 'purchase' ? seePO : need === 'checks' ? SERVER && seeFin : need === 'reports' ? SERVER && can('reports', 'view') : true
   }, [seeSalesValue, seeFin, seeStockValue, seeInv, seePO, can])
-  const widgets = tab === 'overview' ? layout.widgets : TAB_WIDGETS[tab]
+  const allWidgets = tab === 'overview' ? layout.widgets : TAB_WIDGETS[tab]
+  const seen = allWidgets.filter(w => !w.hidden && allowed(w))
+  const foldWidgets = tab === 'overview' && !editing && seen.length > FIRST_WIDGETS
+  const widgets = foldWidgets && !openAll.widgets ? seen.slice(0, FIRST_WIDGETS) : allWidgets
 
   /* ---------- edit mode: drag, keyboard moves, size and hide ---------- */
   const dragFrom = useRef<string | null>(null)
@@ -311,7 +333,7 @@ export function HomePage({ search }: { search?: ReactNode }) {
   const saveEdit = async () => {
     if (!draft) return
     setSaving(true)
-    try { await saveLayout(data.company.name, user.id, draft); setSaved(draft); setDraft(null); setConfigId(null); toast('ok', tr('Your Home layout is saved.')) }
+    try { await saveLayout(data.company.name, user.id, draft); setSaved(draft); setDraft(null); setConfigId(null); showAll(); toast('ok', tr('Your Home layout is saved.')) }
     catch { toast('err', tr('Your Home layout could not be saved. Your changes are still here; try again.')) }
     finally { setSaving(false) }
   }
@@ -335,6 +357,9 @@ export function HomePage({ search }: { search?: ReactNode }) {
   ]
   const quick = viewOnly ? [] : (QUICK[focus] ?? []).map(id => TRANSACTIONS.find(x => x.id === id)).filter(x => !!x && x.create && can(x.create.perm[0], x.create.perm[1]) && opens(x.module, x.page)).slice(0, 4)
   const quickMore = viewOnly ? [] : (QUICK_MORE[focus] ?? []).filter(id => !quick.some(q => q!.id === id)).map(id => TRANSACTIONS.find(x => x.id === id)).filter(x => !!x && x.create && can(x.create.perm[0], x.create.perm[1]) && opens(x.module, x.page))
+  // on a phone the header shows the first start; the others open the More list, so none is lost
+  const onBar = phone ? quick.slice(0, 1) : quick
+  const inMore = phone ? [...quick.slice(1), ...quickMore] : quickMore
   const [moreOpen, setMoreOpen] = useState(false)
   const moreRef = useRef<HTMLDivElement>(null)
   const moreListRef = useRef<HTMLUListElement>(null)
@@ -373,14 +398,15 @@ export function HomePage({ search }: { search?: ReactNode }) {
     else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); items[e.key === 'Home' ? 0 : items.length - 1]?.focus() }
     else if (e.key === 'Tab' && ((!e.shiftKey && i === items.length - 1) || (e.shiftKey && i === 0))) { setMoreOpen(false); btn?.focus(); if (e.shiftKey) e.preventDefault() }
   }
-  const kpiCols = tab !== 'overview' && board.length % 3 === 0 ? 'kpis-3' : board.length >= 4 ? 'kpis-4' : `kpis-${Math.max(1, board.length)}`
+  const kpiCols = tab !== 'overview' && board.length % 3 === 0 ? 'kpis-3' : board.length === 5 ? 'kpis-5' : board.length >= 4 ? 'kpis-4' : `kpis-${Math.max(1, board.length)}`
   const classic = SERVER && can('reports', 'view')
     ? <DashEmbed.Provider value={true}><HomeAttention.Provider value={layout.widgets.some(w => w.kind === 'attention' && !w.hidden && allowed(w))}><Suspense fallback={<ChartLoading />}><Overview /></Suspense></HomeAttention.Provider></DashEmbed.Provider> : null
   const anyWidget = widgets.some(w => !w.hidden && allowed(w))
   const company = data.company.name
+  const customize = !editing && tab === 'overview' ? <button type="button" className="hd-customize" onClick={startEdit} data-testid="home-customize"><SlidersHorizontal size={15} aria-hidden /> {tr('Customize home')}</button> : null
 
   return (
-    <div className={cx('overview home-page hd', editing && 'hd-editing')} data-testid="home-page">
+    <div className={cx('overview home-page hd hd-calm', editing && 'hd-editing')} data-testid="home-page">
       <header className="hd-head hd-has-scene" aria-label={tr('Home')} ref={headRef}>
         <HomeScene />
         <div className="hd-head-main">
@@ -393,24 +419,27 @@ export function HomePage({ search }: { search?: ReactNode }) {
                 {HOME_PERIODS.map(p => <option key={p.id} value={p.id}>{tr(p.label)}</option>)}
               </select></label>
             <span className="hd-dates num" data-testid="home-dates">{fmtRange(range.from, range.to)}</span>
-            <span className="hd-refresh" data-testid="home-refreshed">{longDate()} · {tr('Figures loaded')} {clock(loadedAt)} <Ago at={loadedAt} />
-              <RefreshRound testid="home-refresh" /></span>
+            <span className="hd-refresh" data-testid="home-refreshed"><span className="hd-loaded">{longDate()} · {tr('Figures loaded')} {clock(loadedAt)}</span> <Ago at={loadedAt} />
+              {phone && customize}<RefreshRound testid="home-refresh" /></span>
           </div>
         </div>
         <div className="hd-actions">
-          {quick.map(x => <button key={x!.id} type="button" className="hd-quick" onClick={() => openDrawer(x!.create!.spec)} data-testid={`home-quick-${x!.id}`}><Plus size={15} aria-hidden /> {x!.create!.label ? tr(x!.create!.label) : newLabel(x!.label)}</button>)}
-          {quickMore.length > 0 && <div className="hd-qmore" ref={moreRef}>
+          {onBar.map(x => <button key={x!.id} type="button" className="hd-quick" onClick={() => openDrawer(x!.create!.spec)} data-testid={`home-quick-${x!.id}`}><Plus size={15} aria-hidden /> {x!.create!.label ? tr(x!.create!.label) : newLabel(x!.label)}</button>)}
+          {inMore.length > 0 && <div className="hd-qmore" ref={moreRef}>
             <button type="button" className="hd-quick hd-more-btn" aria-expanded={moreOpen} aria-controls="hd-more-list" onClick={() => setMoreOpen(o => !o)} data-testid="home-quick-more"><Plus size={15} aria-hidden /> {tr('More')}<ChevronDown size={14} aria-hidden /></button>
             {moreOpen && createPortal(<ul id="hd-more-list" ref={moreListRef} className="hd-more-list" aria-label={tr('More ways to start')} onKeyDown={moreKeys} data-testid="home-quick-more-list">
-              {quickMore.map(x => <li key={x!.id}><button type="button" onClick={() => { setMoreOpen(false); openDrawer(x!.create!.spec) }} data-testid={`home-quick-more-${x!.id}`}>{tr(MORE_LABEL[x!.id] ?? (x!.create!.label ?? newLabel(x!.label)))}<span className="muted small">{tr(x!.blurb)}</span></button></li>)}
+              {inMore.map(x => <li key={x!.id}><button type="button" onClick={() => { setMoreOpen(false); openDrawer(x!.create!.spec) }} data-testid={`home-quick-more-${x!.id}`}>{tr(MORE_LABEL[x!.id] ?? (x!.create!.label ?? newLabel(x!.label)))}<span className="muted small">{tr(x!.blurb)}</span></button></li>)}
             </ul>, document.body)}
           </div>}
-          {!editing && tab === 'overview' && <button type="button" className="hd-customize" onClick={startEdit} data-testid="home-customize"><SlidersHorizontal size={15} aria-hidden /> {tr('Customize home')}</button>}
+          {!phone && customize}
         </div>
       </header>
-      {tabs.length > 1 && !editing && <div className="seg hd-tabs" role="tablist" aria-label={tr('Home views')} data-testid="home-tabs"
+      {!editing && (tabs.length > 1 || search) && <div className="hd-bar">
+      {tabs.length > 1 && <div className="seg hd-tabs" role="tablist" aria-label={tr('Home views')} data-testid="home-tabs"
         onKeyDown={e => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (!d) return; e.preventDefault(); const i = tabs.findIndex(x => x.id === tab), rtl = getLang() === 'ar' ? -1 : 1, n = tabs[(i + d * rtl + tabs.length) % tabs.length]; setTab(n.id); e.currentTarget.querySelector<HTMLElement>(`[data-tab="${n.id}"]`)?.focus() }}>
-        {tabs.map(x => <button key={x.id} type="button" role="tab" aria-selected={tab === x.id} tabIndex={tab === x.id ? 0 : -1} className={cx('seg-btn', tab === x.id && 'on')} onClick={() => setTab(x.id)} data-tab={x.id} data-testid={`home-tab-${x.id}`}>{x.icon} {tr(x.label)}</button>)}
+        {tabs.map(x => <button key={x.id} type="button" role="tab" aria-selected={tab === x.id} tabIndex={tab === x.id ? 0 : -1} className={cx('seg-btn', tab === x.id && 'on')} onClick={() => setTab(x.id)} data-tab={x.id} data-testid={`home-tab-${x.id}`} aria-label={tr(x.label)}>{x.icon} {tr(phone ? x.short : x.label)}</button>)}
+      </div>}
+      {search && <div className="home-search-wrap">{search}</div>}
       </div>}
       <TransferRequestsWaiting compact />
       {/* BR-104 stage 3: the signed-in person's own drafts not yet submitted */}
@@ -427,12 +456,12 @@ export function HomePage({ search }: { search?: ReactNode }) {
 
       {/* report step 4: a new company's Owner sees the setup checklist first; every other Home is as before */}
       {!editing && <SetupChecklist />}
-      {search && !editing && <div className="home-search-wrap">{search}</div>}
 
       {board.length > 0 && <section aria-labelledby="home-kpi-h" className="home-sec">
         <div className="hd-sec-head"><h2 id="home-kpi-h" className="home-h">{tr('At a glance')}</h2>
           {sel && <span className="hd-note" data-testid="home-kpi-note">{tr('These cards show the whole period and scope; the selection filters the charts below.')}</span>}</div>
         <div className={`kpis home-kpis hd-kpis ${kpiCols}`} data-testid="home-kpis" ref={kpiRef}>{board.map((x, i) => <Fragment key={x.c.key}><KpiCard c={x.c} rich={i < RICH.length} theme={(x.cfg.theme && x.cfg.theme !== 'auto' ? x.cfg.theme : i < RICH.length ? RICH[i] : x.c.tone === 'red' || x.c.tone === 'amber' ? 'amber' : x.c.tone === 'navy' ? 'navy' : x.c.tone === 'green' ? 'teal' : 'blue') as CardTheme} /></Fragment>)}</div>
+        {foldKpis && <button type="button" className="hd-fold" aria-expanded={openAll.kpis} onClick={() => flip('kpis')} data-testid="home-fold-kpis"><ChevronDown size={16} aria-hidden /> {tr(openAll.kpis ? 'Show fewer figures' : 'Show more figures')}{!openAll.kpis && ` (${allBoard.length - FIRST_KPIS})`}</button>}
       </section>}
 
       {(anyWidget || editing) && <section aria-labelledby="home-an-h" className="home-sec">
@@ -446,12 +475,13 @@ export function HomePage({ search }: { search?: ReactNode }) {
         <Suspense fallback={<div className="hd-grid hd-grid-loading" aria-busy="true" role="progressbar" aria-label={tr('Loading charts')}>{widgets.filter(w => !w.hidden && allowed(w)).map(w => <div key={w.id} className={`hw hw-${w.size} hw-skeleton`} />)}</div>}>
           <HomeDash key={tab} scope={scope} range={range} sel={sel} setSel={setSel} from={from} widgets={widgets} edit={editCtl} allowed={allowed} classic={classic} people={peopleForDash} />
         </Suspense>
+        {foldWidgets && <button type="button" className="hd-fold" aria-expanded={openAll.widgets} onClick={() => flip('widgets')} data-testid="home-fold-widgets"><ChevronDown size={16} aria-hidden /> {tr(openAll.widgets ? 'Show fewer charts' : 'Show more charts')}{!openAll.widgets && ` (${seen.length - FIRST_WIDGETS})`}</button>}
       </section>}
 
       {tab === 'overview' && buttons.length > 0 && <section aria-labelledby="home-go-h" className="home-sec">
         <h2 id="home-go-h" className="home-h">{tr('Go to')}</h2>
         <div className="home-tiles" data-testid="home-tiles">
-          {buttons.map(s => <button key={s.id} className={`home-tile tone-${s.tone}`} onClick={() => navigate({ module: s.module, page: s.page })} data-testid={`home-go-${s.id}`}>
+          {buttons.map(s => <button key={s.id} className={`home-tile tone-${s.tone}`} title={tr(s.sub)} onClick={() => navigate({ module: s.module, page: s.page })} data-testid={`home-go-${s.id}`}>
             <span className="home-tile-icon" aria-hidden>{s.icon}</span><b>{tr(s.label)}</b><span className="home-tile-sub">{tr(s.sub)}</span>
           </button>)}
         </div>

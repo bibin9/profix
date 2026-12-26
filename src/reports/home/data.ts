@@ -13,6 +13,7 @@
  * - A cross-filter (the user's selection on a chart) is applied only where the figure carries that field; every
  *   result says whether the selection applied, so a widget never shows an unfiltered total as if it were filtered.
  */
+import { STD_BOUNDS, lateBand, overdueLabels } from '../../lib/ageBuckets'
 import { costRestricted } from '../../lib/costAccess'
 import type { Index } from '../../lib/engine'
 import { t as tr } from '../../lib/i18n'
@@ -158,7 +159,7 @@ export function openInvoices(s: Scope): OpenInvoice[] {
   }
   return out
 }
-export function receivablesAgeing(s: Scope, sel: Selection | null): { rows: AgeRow[]; total: number; overdue: number; applied: Applied } {
+export function receivablesAgeing(s: Scope, sel: Selection | null, bounds: number[] = STD_BOUNDS): { rows: AgeRow[]; total: number; overdue: number; applied: Applied } {
   let inv = openInvoices(s)
   let applied: Applied = { applied: false }
   if (sel) {
@@ -166,9 +167,8 @@ export function receivablesAgeing(s: Scope, sel: Selection | null): { rows: AgeR
     else if (sel.dim === 'customer') { inv = inv.filter(i => i.customerId === sel.value); applied = { applied: true } }
     else applied = { applied: false, reason: `Receivables are balances today; they are not split by ${SEL_LABEL[sel.dim].toLowerCase()}.` }
   }
-  const b = (late: number) => (late <= 0 ? 0 : late <= 30 ? 1 : late <= 60 ? 2 : late <= 90 ? 3 : 4)
-  const rows: AgeRow[] = AGE_BUCKETS.map(name => ({ name, value: 0, count: 0, share: null }))
-  for (const i of inv) { const r = rows[b(i.late)]; r.value += i.balance; r.count++ }
+  const rows: AgeRow[] = ['Not due', ...overdueLabels(bounds)].map(name => ({ name, value: 0, count: 0, share: null }))
+  for (const i of inv) { const r = rows[lateBand(i.late, bounds)]; r.value += i.balance; r.count++ }
   const total = round2(rows.reduce((a, r) => a + r.value, 0))
   for (const r of rows) { r.value = round2(r.value); r.share = total > 0.005 ? r.value / total : null }
   return { rows, total, overdue: round2(total - rows[0].value), applied }

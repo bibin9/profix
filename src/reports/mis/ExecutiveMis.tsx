@@ -3,6 +3,7 @@
    with the previous period or the same period last year. Balances (receivables, payables, cash, stock) are shown as of
    the period's end date and are labelled as balances. A figure the books cannot support is shown as "Not available",
    never as zero. Nothing here is written back. */
+import { PrintBrand } from '../../components/PrintBrand'
 import { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, ArrowRight, Banknote, Boxes, HandCoins, Printer, Receipt, ShoppingCart, TrendingUp, Wallet } from 'lucide-react'
 import { useApp } from '../../lib/store'
@@ -17,7 +18,9 @@ import type { ShareReport } from '../../lib/share'
 import { avgCostAsOf, invoiceBalance, key, lowStock, stockAsOf, whInScope } from '../../lib/engine'
 import { cashPosition, entriesForBranch, journalFor, payablesFromBills, profitAndLoss } from '../../lib/accounting'
 import { receivables } from '../../lib/metrics'
-import { AR_BUCKETS, arBucket } from '../defs'
+import { arBucketBy, arBucketsFor } from '../defs'
+import { AgeBucketPicker } from '../../components/AgeBucketPicker'
+import { bandName, shortBand, useAgeBounds } from '../../lib/ageBuckets'
 import { addDays, currencyCode, daysBetween, fmtDate, fmtRange, monthLabel, round2, today } from '../../lib/util'
 import { comparePeriod, filterLines, groupBy, marginOf, shareOf, monthsBetween, pointsChange, changeOf, presets, profitLines, total } from './profit'
 import { openMisView } from './catalog'
@@ -106,15 +109,16 @@ export function ExecutiveMis() {
   const ar = useMemo(() => receivables(idx, asOf, branch), [idx, asOf, branch])
   const ap = useMemo(() => payablesFromBills(idx, asOf), [idx, asOf])
   const cash = useMemo(() => cashPosition(idx, je, asOf), [idx, je, asOf])
+  const ages = useAgeBounds('ar')
   const arAge = useMemo(() => {
-    const m = new Map<string, number>(AR_BUCKETS.map(b => [b, 0]))
+    const bands = arBucketsFor(ages.bounds), m = new Map<string, number>(bands.map(b => [b, 0]))
     for (const i of idx.data.invoices) {
       if (i.date > asOf || (branch !== 'all' && i.branchId !== branch)) continue
       const bal = invoiceBalance(i); if (bal <= 0.005) continue
-      const b = arBucket(daysBetween(i.dueDate, asOf)); m.set(b, round2((m.get(b) ?? 0) + bal))
+      const b = arBucketBy(daysBetween(i.dueDate, asOf), ages.bounds); m.set(b, round2((m.get(b) ?? 0) + bal))
     }
-    return AR_BUCKETS.map(b => ({ name: b, value: m.get(b) ?? 0 }))
-  }, [idx, asOf, branch])
+    return bands.map(b => ({ name: b, value: m.get(b) ?? 0 }))
+  }, [idx, asOf, branch, ages.key]) // eslint-disable-line react-hooks/exhaustive-deps
   const stock = useMemo(() => {
     const st = stockAsOf(idx, asOf); const whs = whInScope(idx, branch, 'all')
     const since = addDays(asOf, -SLOW_DAYS); const moved = new Set<string>()
@@ -227,7 +231,7 @@ export function ExecutiveMis() {
         what={<>{t('Sales, margin, profit and expenses for the period from the general ledger, beside receivables, payables, cash and stock on the end date.')} <ScopeBadge /></>}
         actions={<>{exportBtn}<button className="mis-btn" onClick={() => window.print()}><Printer size={15} aria-hidden /> {t('Print')}</button>
           <button className="mis-btn primary" onClick={() => navigate({ module: 'reports', page: 'profitability' })} data-testid="exec-open-profit">{t('Profitability & Margins')} <ArrowRight size={15} aria-hidden /></button></>} />
-      <div className="mis-print-brand"><span>{idx.data.company.legalName} · TRN {idx.data.company.trn}</span><span>{t('Printed')} {fmtDate(today())}</span></div>
+      <PrintBrand className="mis-print-brand">{idx.data.company.legalName} · TRN {idx.data.company.trn}<br />{t('Printed')} {fmtDate(today())}</PrintBrand>
       <PeriodBar p={p} set={x => setP(o => ({ ...o, ...x }))} today={today()} asOf={asOf}>
         {/* Branch: set once, in the Branch picker at the top of the page (UX review 11 Dec, problem 9); the chip below names it */}
       </PeriodBar>
@@ -272,9 +276,9 @@ export function ExecutiveMis() {
           table={{ head: ['Step', 'Amount'], rows: steps.map(s => [s.name, money(s.value)]), numeric: [false, true] }}>
           {posted ? <Waterfall steps={steps} /> : <p className="mis-empty-line">{t('No postings in the period.')}</p>}
         </ChartPanel>
-        <ChartPanel title="Receivables by age" question={`${t('Unpaid customer invoices on')} ${fmtDate(asOf)}, ${t('by days past due')}.`} testid="exec-ar-age"
-          table={{ head: ['Age', 'Outstanding'], rows: arAge.map(b => [t(b.name), money(b.value)]), numeric: [false, true] }}>
-          <BucketBars data={arAge.map(b => ({ name: t(b.name), value: b.value }))} />
+        <ChartPanel title="Receivables by age" question={`${t('Unpaid customer invoices on')} ${fmtDate(asOf)}, ${t('by days past due')}.`} testid="exec-ar-age" tools={<div className="age-pick"><AgeBucketPicker key={ages.key} value={ages.key} onChange={ages.set} testid="exec-age-buckets" /></div>}
+          table={{ head: ['Age', 'Outstanding'], rows: arAge.map(b => [bandName(b.name), money(b.value)]), numeric: [false, true] }}>
+          <BucketBars data={arAge.map(b => ({ name: bandName(b.name), short: t(shortBand(b.name)), value: b.value }))} />
         </ChartPanel>
         <ChartPanel wide title="Gross profit by branch" question="From invoice lines with posted cost; click a branch to open branch profitability." testid="exec-branches"
           table={{ head: ['Branch', 'Net sales', 'Gross profit', 'Gross margin'], rows: byBranch.map(b => [b.label, money(b.net), money(b.gp), pct(marginOf(b))]), numeric: [false, true, true, true] }}>

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { DateSlicer } from '../components/DateSlicer'
 import { FileText, Mail } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { outstandingOnServer, statementOnServer, type SOutstanding, type SStatement } from '../lib/server'
@@ -86,7 +87,8 @@ export function PartyStatement({ side, id, onClose }: { side: 'customer' | 'supp
       {kind === 'ledger' ? <>
         <label className="tf"><span>{tx('From')}</span><input type="date" value={from} max={to} onChange={e => e.target.value && setFrom(e.target.value)} data-testid="st-from" /></label>
         <label className="tf"><span>{tx('To')}</span><input type="date" value={to} max={today()} onChange={e => e.target.value && setTo(e.target.value)} data-testid="st-to" /></label>
-      </> : <label className="tf"><span>{tx('As of')}</span><input type="date" value={asOf} max={today()} onChange={e => e.target.value && setAsOf(e.target.value)} data-testid="st-asof" /></label>}
+        <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} max={today()} />
+      </> : <><label className="tf"><span>{tx('As of')}</span><input type="date" value={asOf} max={today()} onChange={e => e.target.value && setAsOf(e.target.value)} data-testid="st-asof" /></label><DateSlicer from={asOf} onChange={setAsOf} max={today()} /></>}
       <p className="small muted">{kind === 'ledger' ? tx('Every entry with them in the period, with the running balance.') : tx('Only what is still unpaid on the date, with days overdue.')}</p>
       {busy && view && <p className="muted small" aria-busy="true">{tx('Loading…')}</p>}
     </>} />

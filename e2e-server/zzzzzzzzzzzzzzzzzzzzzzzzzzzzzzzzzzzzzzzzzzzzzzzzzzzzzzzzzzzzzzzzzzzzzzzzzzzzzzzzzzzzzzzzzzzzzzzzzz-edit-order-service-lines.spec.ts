@@ -23,7 +23,7 @@ const order = (page: Page, lines: object[], more: object = {}) => send(page, '/s
 const qtys = async (page: Page, id: string) => ((await get(page, `/sales-orders/${id}`)).lines as Row[]).map(l => [l.sku, Number(l.qty), Number(l.unitPrice)])
 test.beforeAll(async ({ browser }) => {
   const page = await browser.newPage(); await signIn(page, 'layla')
-  cust = await send(page, '/customers', { name: `Falcon Fit-Out ${T}`, currency: 'AED', creditDays: 30 })
+  cust = await send(page, '/customers', { name: `Falcon Fit-Out ${T}`, currency: 'AED', allowedCurrencies: ['USD'], creditDays: 30 })
   svc = await send(page, '/items', { name: `Site survey ${T}`, uom: 'PCS', kind: 'service', salePrice: '250' })
   non = await send(page, '/items', { name: `Cable ties ${T}`, uom: 'PCS', kind: 'nonstock', salePrice: '5' })
   await page.close()

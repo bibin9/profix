@@ -1,13 +1,13 @@
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import type { FastifyInstance } from 'fastify'
-import { setup, login } from './helpers.js'
+import { allowCurrencies, setup, login } from './helpers.js'
 
 /* Functionality list item 5: material requests, requests for quotation, supplier scorecards, letters of credit and trust receipts. */
 let app: FastifyInstance, teardown: () => Promise<void>
 let OWN = '', FIN = '', WH = '', SAL = ''
 before(async () => {
-  ({ app, teardown } = await setup())
+  const s = await setup(); ({ app, teardown } = s); await allowCurrencies(s.owner)
   const c = await Promise.all(['layla', 'arjun', 'yousuf', 'aisha'].map(u => login(app, `${u}@marwacoast.example`)))
   OWN = c[0]!; FIN = c[1]!; WH = c[2]!; SAL = c[3]!
 })

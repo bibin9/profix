@@ -1,3 +1,5 @@
+import { useSyncExternalStore } from 'react'
+import { t, tf } from './i18n'
 import { ls } from './tenants'
 
 /**
@@ -51,4 +53,25 @@ export function overdueIndex(late: number, bounds: number[]): number {
 
 /** The user's last choice for a report (receivables or payables), kept in this browser for the next visit. */
 export const lastBounds = (report: 'ar' | 'ap') => ls.get(`qanat.ageBuckets.${report}`) || undefined
-export const keepBounds = (report: 'ar' | 'ap', key: string) => { if (isStd(key)) ls.remove(`qanat.ageBuckets.${report}`); else ls.set(`qanat.ageBuckets.${report}`, key) }
+const watching = new Set<() => void>()
+export const keepBounds = (report: 'ar' | 'ap', key: string) => { if (isStd(key)) ls.remove(`qanat.ageBuckets.${report}`); else ls.set(`qanat.ageBuckets.${report}`, key); watching.forEach(f => f()) }
+const watch = (f: () => void) => { watching.add(f); return () => { watching.delete(f) } }
+/** 26 Dec: the same choice on the dashboards and the customer and supplier pages. Changed in one place, every ageing on the
+ *  screen follows, and the ageing report opens with it. */
+export function useAgeBounds(report: 'ar' | 'ap'): { key: string; bounds: number[]; set: (key: string) => void } {
+  const key = useSyncExternalStore(watch, () => boundsKey(boundsOf(lastBounds(report))))
+  return { key, bounds: boundsOf(key), set: k => keepBounds(report, k) }
+}
+
+/** The band of a balance `late` days past due: 0 when it is not due yet, then 1, 2, … as overdueLabels names them. */
+export const lateBand = (late: number, bounds: number[] = STD_BOUNDS) => late <= 0 ? 0 : 1 + overdueIndex(late, bounds)
+/** Which of the five colours (green to red) a band takes, however many bands there are. */
+export const bandTone = (i: number, count: number) => i <= 0 ? 0 : i >= count - 1 ? 4 : count <= 5 ? i : 1 + Math.round((i - 1) * 3 / (count - 2))
+/** A band's short name for a narrow chart or chip: 31–60, 90+. */
+export const shortBand = (name: string) => name.replace(/^Over (\d+) days$/, '$1+').replace(/ days$/, '')
+/** A band's name in the reader's language, whatever the day limits. */
+export function bandName(name: string): string {
+  const said = t(name); if (said !== name) return said
+  const over = /^Over (\d+) days$/.exec(name), span = /^(\d+)–(\d+) days$/.exec(name)
+  return over ? tf('Over {n} days', { n: over[1]! }) : span ? tf('{a}–{b} days', { a: span[1]!, b: span[2]! }) : name
+}

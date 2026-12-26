@@ -49,7 +49,9 @@ test('2b: Executive MIS names the sales with no salesperson beside the target, i
 test('2c: stock valuation shows its rounding difference to Inventory (1300) only when nothing is filtered; 1 or more is shown as a real difference (round 15)', () => {
   const src = read('src/reports/defs.tsx')
   assert.match(src, /extra: inventoryRounding\(idx, f, rows\)/)
-  assert.match(src, /balances\(idx, journalFor\(idx\), null, f\.asOf\)\.get\(ACC\.inventory\)/)
+  // 26 Dec: Inventory (1300), and the accounts that items keep their stock on
+  assert.match(src, /const b = balances\(idx, journalFor\(idx\), null, f\.asOf\)/)
+  assert.match(src, /a\.code === ACC\.inventory \|\| a\.itemUse\?\.includes\('inventory'\)/)
   // round 15 (15 Dec brief): a gap of 1 or more is no longer hidden; it shows as a difference to check, not rounding
   assert.match(src, /Math\.abs\(d\) < 0\.005 \? null/)
   assert.match(src, /: Math\.abs\(d\) < 1 \? <p className="muted small" data-testid="stock-rounding">/)

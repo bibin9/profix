@@ -5,7 +5,9 @@ import { ItemCols, ItemHeads } from '../components/ItemFacts'
 import { ItemLink } from '../components/ProfileLink'
 import { tStatus, t as tx, tf } from '../lib/i18n'
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
-import { ArrowLeftRight, Award, Check, FileCheck2, FileSearch, Landmark, Plus, ShieldCheck, Ship, Tag, Trophy, Truck, Wallet, X, AlarmClock, Send, Pencil } from 'lucide-react'
+import { printView } from '../lib/printDoc'
+import { materialRequestView, rfqView } from '../lib/officePaper'
+import { Eye, ArrowLeftRight, Award, Check, FileCheck2, FileSearch, Landmark, Plus, ShieldCheck, Ship, Tag, Trophy, Truck, Wallet, X, AlarmClock, Send, Pencil } from 'lucide-react'
 import { useApp } from '../lib/store'
 import {
   materialRequestsOnServer, materialRequestOnServer, createMrOnServer, decideMrOnServer, mrTransferOnServer, mrRfqOnServer, rfqsOnServer, createRfqOnServer, rfqOfferOnServer, awardRfqOnServer, cancelRfqOnServer, updateMrOnServer, submitMrOnServer, updateRfqOnServer, submitRfqOnServer, draftSaved,
@@ -15,9 +17,9 @@ import {
 import { LineEditor, type EditLine, lineDesc } from '../drawers/common'
 import { DataTable } from '../components/DataTable'
 import { Kpi } from '../components/Kpi'
-import { Btn, PageHeader, Section, Field, Badge, StatusBadge, EmptyState, FormCtl, Drawer } from '../components/ui'
+import { Btn, PageHeader, Section, Field, Badge, StatusBadge, EmptyState, FormCtl, Drawer, DocFacts } from '../components/ui'
 import { History } from '../components/Approvals'
-import { rateOn, fmtFx } from '../lib/currency'
+import { allowedCurrencies, currencyChoices, rateOn, fmtFx } from '../lib/currency'
 import { addDays, cx, daysBetween, showForm, round2, fmtAED, fmtAEDShort, fmtDate, today, currencyCode } from '../lib/util'
 import { CurrencySelect } from '../components/CurrencySelect'
 import { MasterSelect, WrapSelect } from '../components/MasterSelect'
@@ -28,6 +30,7 @@ import { RecordDetails } from '../components/RecordDetails'
 import { ProgressButton } from '../drawers/ProgressPanel'
 import { ProcessBox } from '../components/ProcessBox'
 import { procOf } from '../lib/process'
+import { GradeMark, PartyRating, useSupplierGrades } from '../drawers/PartyRating'
 
 /* Functionality list item 5 on the server: material requests, supplier quotes, letters of credit and supplier
    scorecards. Each list opens its document in a panel on the same screen; each button shows only when the server
@@ -35,10 +38,13 @@ import { procOf } from '../lib/process'
 
 const n = (x: string | number | null | undefined) => Number(x ?? 0)
 const q = (x: string | number) => { const v = Number(x); return Number.isInteger(v) ? String(v) : v.toFixed(2) }
+/** The request as a page with the company's heading, on the list's panel and on its own panel alike. */
+const MrPrint = ({ mr }: { mr: SMaterialRequest }) => { const { idx } = useApp(); return <Btn icon={<Eye size={16} />} onClick={() => printView(idx.data, materialRequestView({ no: mr.docNo, date: mr.date, neededBy: mr.neededBy, whName: mr.whName, purpose: mr.purpose, by: mr.requestedByName ?? '', status: mr.status, lines: mr.lines.map(l => ({ sku: l.sku, qty: n(l.qty), desc: l.description })) }))} data-testid="mr-print">{tx('Preview / PDF')}</Btn> }
 const useWhs = () => { const { idx, branchesAllowed } = useApp(); return idx.data.warehouses.filter(w => branchesAllowed === 'all' || branchesAllowed.includes(w.branchId)) }
 const SupplierChips = ({ value, onChange, testid }: { value: string[]; onChange: (v: string[]) => void; testid?: string }) => {
   const { idx } = useApp()
-  return <div className="chips" data-testid={testid}>{idx.data.suppliers.filter(s => !s.internal).map(s => <label key={s.id} className="check"><input type="checkbox" checked={value.includes(s.id)} onChange={e => onChange(e.target.checked ? [...value, s.id] : value.filter(x => x !== s.id))} data-testid={testid ? `${testid}-${s.id}` : undefined} /> {s.name}</label>)}<NewSupplierLink onAdd={id => onChange(value.includes(id) ? value : [...value, id])} testid={testid ? `${testid}-new` : undefined} /></div>
+  const grades = useSupplierGrades()
+  return <div className="chips" data-testid={testid}>{idx.data.suppliers.filter(s => !s.internal).map(s => <label key={s.id} className="check"><input type="checkbox" checked={value.includes(s.id)} onChange={e => onChange(e.target.checked ? [...value, s.id] : value.filter(x => x !== s.id))} data-testid={testid ? `${testid}-${s.id}` : undefined} /> {s.name}<GradeMark card={grades.get(s.id)} /></label>)}<NewSupplierLink onAdd={id => onChange(value.includes(id) ? value : [...value, id])} testid={testid ? `${testid}-new` : undefined} /></div>
 }
 
 /* ---------------- material requests ---------------- */
@@ -65,8 +71,12 @@ function MrFields({ form, setForm, onSaved }: { form: MrForm; setForm: Dispatch<
         <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={save} data-testid="mr-save">Save</Btn>{form.editId ? <Btn onClick={() => setForm(null)} data-testid="mr-edit-cancel">Cancel</Btn> : <FormCtl dirty={JSON.stringify(form) !== JSON.stringify(blank())} onReset={() => setForm(blank())} onCancel={() => setForm(null)} />}</div>
   </>
 }
+function MrFacts({ mr }: { mr: SMaterialRequest }) {
+  return <DocFacts items={[['What for?', mr.purpose], ['Needed at', mr.whName], ['Needed by', fmtDate(mr.neededBy)], ['Requested by', mr.requestedByName ?? ''], ['Requested on', fmtDate(mr.date)],
+            !!mr.decidedByName && [mr.status === 'Rejected' ? 'Rejected by' : 'Approved by', `${mr.decidedByName}${mr.decideNote ? `: ${mr.decideNote}` : ''}`]]} />
+}
 /** What a request holds and its next steps: the same on its list and in the panel that opens it from anywhere else. */
-function MrBody({ mr, after, onEdit }: { mr: SMaterialRequest; after: () => void; onEdit: () => void }) {
+function MrBody({ mr, after, onEdit, inPanel }: { /** the side panel shows the details in its own strip */ inPanel?: boolean; mr: SMaterialRequest; after: () => void; onEdit: () => void }) {
   const { busy, serverAct } = useApp()
   const [note, setNote] = useState('')
   const [sups, setSups] = useState<string[]>([])
@@ -75,7 +85,7 @@ function MrBody({ mr, after, onEdit }: { mr: SMaterialRequest; after: () => void
   const draft = mr.status === 'Draft'
   return (
         <div data-testid="mr-panel">
-          <p className="small muted">{mr.purpose} · for {mr.whName} · needed by {fmtDate(mr.neededBy)} · asked by {mr.requestedByName ?? ''} on {fmtDate(mr.date)}{mr.decidedByName ? ` · ${mr.status === 'Rejected' ? 'rejected' : 'approved'} by ${mr.decidedByName}${mr.decideNote ? `: ${mr.decideNote}` : ''}` : ''}</p>
+          {!inPanel && <MrFacts mr={mr} />}
           {draft && <ProcessBox docType="material_request" id={mr.id} no={mr.docNo} {...procOf(mr)} />}
           <table className="dt line-cards"><thead><tr><th>Item</th><ItemHeads /><th className="num">Requested</th><th className="num">By transfer</th><th className="num">By purchase</th><th className="num">Still open</th>{mr.plan.length > 0 && <th>Suggestion</th>}</tr></thead>
             <tbody>{mr.lines.map(l => { const p = mr.plan.find(x => x.sku === l.sku); return <tr key={l.lineNo}><td className="lc-item"><ItemLink sku={l.sku} bold /> <span className="muted">{l.name}</span></td><ItemCols sku={l.sku} desc={l.description} /><td className="num" data-label={tx('Requested')}>{q(l.qty)}</td><td className="num" data-label={tx('By transfer')}>{n(l.viaTransfer) ? q(l.viaTransfer) : ''}</td><td className="num" data-label={tx('By purchase')}>{n(l.viaPurchase) ? q(l.viaPurchase) : ''}</td><td className="num" data-label={tx('Still open')}><b>{q(l.open)}</b></td>
@@ -104,9 +114,9 @@ export function ServerMRView({ id }: { id: string }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { void load() }, [id, idx.data])
   if (!mr) return <Drawer title="Material request"><p className={err ? 'ps-problems' : 'muted'}>{err || tx('Loading…')}</p></Drawer>
-  return <Drawer wide title={<>{mr.docNo} <StatusBadge status={mr.status} /></>} top={<ProgressButton of={{ type: 'material_request', id: mr.id }} testid="mr-progress" />}>
+  return <Drawer wide title={<>{mr.docNo} <StatusBadge status={mr.status} /></>} top={<><MrPrint mr={mr} /><ProgressButton of={{ type: 'material_request', id: mr.id }} testid="mr-progress" /></>} head={<MrFacts mr={mr} />}>
     {form ? <Section title={`Change ${mr.docNo}`} actions={<Btn onClick={() => setForm(null)}>Cancel</Btn>}><MrFields form={form} setForm={setForm} onSaved={r => { setForm(null); setMr(r) }} /></Section>
-      : <MrBody mr={mr} after={() => void load()} onEdit={() => setForm(formOf(mr))} />}
+      : <MrBody inPanel mr={mr} after={() => void load()} onEdit={() => setForm(formOf(mr))} />}
     <RelatedDocs type="mr" id={mr.id} />
     <RecordDetails ledger={false}><History docId={mr.id} kind="material_request" /></RecordDetails>
   </Drawer>
@@ -136,7 +146,7 @@ export function ServerMaterialRequestsPage() {
       {form && <Section title={form.editNo ? `Change ${form.editNo}` : 'New material request'} actions={<Btn onClick={() => setForm(null)}>Cancel</Btn>}>
         <MrFields form={form} setForm={setForm} onSaved={r => { setForm(null); setOpen(r.id); void reload() }} />
       </Section>}
-      {mr && <Section title={<>{mr.docNo} <StatusBadge status={mr.status} /></>} actions={<><ProgressButton key={mr.id} of={{ type: 'material_request', id: mr.id }} testid="mr-progress" /><Btn onClick={() => setOpen(null)}>Close</Btn></>}>
+      {mr && <Section title={<>{mr.docNo} <StatusBadge status={mr.status} /></>} actions={<><MrPrint mr={mr} /><ProgressButton key={mr.id} of={{ type: 'material_request', id: mr.id }} testid="mr-progress" /><Btn onClick={() => setOpen(null)}>Close</Btn></>}>
         <MrBody key={mr.id} mr={mr} after={() => void reload()} onEdit={() => { setForm(formOf(mr)); setOpen(null) }} />
         <RelatedDocs type="mr" id={mr.id} />
         <RecordDetails ledger={false}><History docId={mr.id} kind="material_request" /></RecordDetails>
@@ -203,9 +213,9 @@ export function ServerSupplierQuotesPage() {
         <LineEditor side="buy" lines={form.lines} onChange={lines => setForm({ ...form, lines })} />
         <div className="inline-form"><Btn variant="primary" disabled={busy || form.sups.length < 2} onClick={save} data-testid="rfq-save">Save</Btn>{form.editId ? <Btn onClick={() => setForm(null)} data-testid="rfq-edit-cancel">Cancel</Btn> : <FormCtl dirty={JSON.stringify(form) !== JSON.stringify(rfqBlank())} onReset={() => setForm(rfqBlank())} onCancel={() => setForm(null)} />}</div>
       </Section>}
-      {rfq && <Section title={<>{rfq.docNo} <StatusBadge status={rfq.status} /></>} actions={<><ProgressButton key={rfq.id} of={{ type: 'rfq', id: rfq.id }} testid="rfq-progress" /><Btn onClick={() => setOpen(null)}>Close</Btn></>}>
+      {rfq && <Section title={<>{rfq.docNo} <StatusBadge status={rfq.status} /></>} actions={<><Btn icon={<Eye size={16} />} onClick={() => printView(idx.data, rfqView({ no: rfq.docNo, date: rfq.date, dueDate: rfq.dueDate, wh: rfq.wh, whName: rfq.whName, lines: rfq.lines.map(l => ({ sku: l.sku, qty: n(l.qty), desc: l.description })) }))} data-testid="rfq-print">{tx('Preview / PDF')}</Btn><ProgressButton key={rfq.id} of={{ type: 'rfq', id: rfq.id }} testid="rfq-progress" /><Btn onClick={() => setOpen(null)}>Close</Btn></>}>
         <div data-testid="rfq-panel">
-          <p className="small muted">Deliver to {rfq.whName} · quotes due {fmtDate(rfq.dueDate)} · {rfq.supplierIds.length} suppliers{rfq.mrNo ? ` · from ${rfq.mrNo}` : ''}{rfq.soNo ? ` · from sales order ${rfq.soNo}` : ''}{n(rfq.saving) > 0 ? ` · saving vs highest ${fmtAED(n(rfq.saving))}` : ''}</p>
+          <DocFacts items={[['Deliver to', rfq.whName], ['Quotes due', fmtDate(rfq.dueDate)], ['Suppliers', rfq.supplierIds.length], !!rfq.mrNo && ['Material request', rfq.mrNo], !!rfq.soNo && ['Sales order', rfq.soNo], n(rfq.saving) > 0 && ['Saving vs highest', fmtAED(n(rfq.saving))]]} />
           {rfq.status === 'Awarded' && <p className="banner ok small" data-testid="rfq-awarded">Awarded to {rfq.suppliers.find(s => s.supplierId === rfq.awardSupplier)?.name} on {fmtDate(rfq.awardedOn ?? '')}{rfq.awardReason ? ` · ${rfq.awardReason}` : ''}. Purchase order <button className="link" onClick={() => navigate({ module: 'procurement', page: 'orders' } as never)}>{rfq.poNo}</button>.</p>}
           <div className="table-scroll"><table className="dt rfq-matrix" data-testid="rfq-matrix">
             <thead><tr><th>Item</th><ItemHeads /><th className="num">Qty</th>{rfq.suppliers.map(s => <th key={s.supplierId} className={cx(s.supplierId === rfq.best && 'best-col')}>{s.name}</th>)}</tr></thead>
@@ -291,12 +301,18 @@ export function ServerLcPage() {
   const [ed, setEd] = useState<SLc | null>(null)
   const lcOf = (l: SLc): LcForm => ({ supplierId: l.supplierId, poId: l.poId ?? '', bankAccount: l.bankAccount, bankRef: l.bankRef, currency: l.currency, amountFx: String(n(l.amountFx)), rate: String(n(l.rate)), marginPct: String(n(l.marginPct)), charges: String(n(l.charges)),
     terms: l.terms, usanceDays: String(l.usanceDays ?? 90), lastShipment: l.lastShipment, expiry: l.expiry, incoterm: l.incoterm, port: l.port })
-  const first = () => ed ? lcOf(ed) : blank()
+  const first = () => ed ? lcOf(ed) : fits(blank())
   const close = () => { setF(null); setEd(null) }
   const saveEdit = () => { if (f && ed) void serverAct(() => lcEditOnServer(ed.id, { rev: ed.rev, bankRef: f.bankRef, terms: f.terms, usanceDays: f.terms === 'usance' ? Number(f.usanceDays) : undefined, lastShipment: f.lastShipment, expiry: f.expiry, incoterm: f.incoterm, port: f.port }), r => tf('{name} saved.', { name: r.docNo })).then(r => { if (r) { close(); void reload() } }) }
   const [settle, setSettle] = useState<{ id: string; billId: string; mode: 'cash' | 'tr'; days: string; rate: string; /** the bank's rate on the day it pays */ fx: string } | null>(null)
   const [cancel, setCancel] = useState<{ id: string; reason: string } | null>(null)
   const lcs = data?.lcs ?? [], trs = data?.trs ?? []
+  // 26 Dec: the supplier's allowed currencies, and the order's own when the LC is for one
+  const lcAllowed = (supplierId: string, poId: string) => { const a = allowedCurrencies(d.suppliers.find(s => s.id === supplierId)), po = poId ? d.pos.find(p => p.id === poId) : undefined
+    return a && [...new Set([...a, ...(po ? [po.fx?.currency ?? currencyCode()] : [])])] }
+  const inCur = (x: LcForm, currency: string): LcForm => ({ ...x, currency, rate: currency === currencyCode() ? '1' : String(rateOn(d, currency, t) || '') })
+  const fits = (x: LcForm): LcForm => { const a = lcAllowed(x.supplierId, x.poId); return !a || a.includes(x.currency) ? x : inCur(x, a[0]) }
+  const lcCurs = f ? lcAllowed(f.supplierId, f.poId) : undefined
   const set = (k: keyof LcForm) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF(x => x && ({ ...x, [k]: e.target.value, ...(k === 'currency' ? { rate: e.target.value === currencyCode() ? '1' : String(rateOn(d, e.target.value, t) || '') } : {}) }))
   const amt = f ? Number(f.amountFx) * (f.currency === currencyCode() ? 1 : Number(f.rate)) : 0
   const open = lcs.filter(l => l.status === 'Open' || l.status === 'Documents received'), owed = trs.filter(x => !x.repaidOn)
@@ -320,7 +336,7 @@ export function ServerLcPage() {
   return (
     <div>
       <PageHeader title="Letters of Credit (LC) & Trust Receipts" subtitle={<span className="muted">Imports paid through the bank. Open a letter of credit for the mill: the bank holds a cash margin. When the shipping documents arrive the bank pays the supplier, from your account or as a trust receipt loan you repay with interest later.</span>}
-        actions={data?.canOpen && !f ? <Btn variant="primary" icon={<Plus size={16} />} onClick={() => { setEd(null); setF(blank()); setSettle(null) }} data-testid="lc-new">Open an LC</Btn> : undefined} />
+        actions={data?.canOpen && !f ? <Btn variant="primary" icon={<Plus size={16} />} onClick={() => { setEd(null); setF(fits(blank())); setSettle(null) }} data-testid="lc-new">Open an LC</Btn> : undefined} />
       <div className="kpis kpis-4">
         <Kpi icon={<Landmark size={18} />} label="Open LCs" value={fmtAEDShort(open.reduce((s, l) => s + n(l.amount), 0))} sub={`${open.length} letter${open.length === 1 ? '' : 's'} of credit`} testid="lc-open" />
         <Kpi icon={<Wallet size={18} />} label="Margin held by banks" value={fmtAEDShort(open.reduce((s, l) => s + n(l.margin), 0))} sub="cash blocked on open LCs" tone="navy" />
@@ -331,11 +347,11 @@ export function ServerLcPage() {
       {f && <Section title={ed ? tf('Edit {name}', { name: ed.docNo }) : 'Open a letter of credit'} actions={<Btn onClick={close}>Cancel</Btn>}>
         {ed && <p className="small muted" data-testid="lcf-held">{tx('The supplier, bank account, amount, margin and charges are already posted, so they stay. To change those, cancel this LC and open it again.')}</p>}
         <div className="form-grid" data-testid="lc-form">
-          <Field label="Supplier (beneficiary)">{ed ? <input value={ed.supplierName} disabled data-testid="lcf-supplier" /> : <MasterSelect kind="supplier" value={f.supplierId} onChange={v => setF(x => x && ({ ...x, supplierId: v, poId: '' }))} testid="lcf-supplier"><option value="">Choose…</option>{d.suppliers.filter(s => !s.internal).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>}</Field>
-          <Field label="Purchase order" hint="Optional"><select value={f.poId} disabled={!!ed} onChange={set('poId')}><option value="">None</option>{d.pos.filter(p => p.supplierId === f.supplierId).map(p => <option key={p.id} value={p.id}>{p.no} · {fmtDate(p.date)}</option>)}</select></Field>
+          <Field label="Supplier (beneficiary)">{ed ? <input value={ed.supplierName} disabled data-testid="lcf-supplier" /> : <><MasterSelect kind="supplier" value={f.supplierId} onChange={v => setF(x => x && fits({ ...x, supplierId: v, poId: '' }))} testid="lcf-supplier"><option value="">Choose…</option>{d.suppliers.filter(s => !s.internal).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>{f.supplierId && <PartyRating type="suppliers" id={f.supplierId} />}</>}</Field>
+          <Field label="Purchase order" hint="Optional"><select value={f.poId} disabled={!!ed} onChange={e => { const poId = e.target.value; setF(x => x && fits({ ...x, poId })) }}><option value="">None</option>{d.pos.filter(p => p.supplierId === f.supplierId).map(p => <option key={p.id} value={p.id}>{p.no} · {fmtDate(p.date)}</option>)}</select></Field>
           <Field label="Issuing bank account">{ed ? <input value={`${f.bankAccount} · ${d.accounts.find(a => a.code === f.bankAccount)?.name ?? ''}`} disabled data-testid="lcf-bank" /> : <MasterSelect kind="bank" value={f.bankAccount} onChange={v => setF(x => x && ({ ...x, bankAccount: v }))} testid="lcf-bank">{banks.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</MasterSelect>}</Field>
           <Field label="Bank's LC number"><input value={f.bankRef} onChange={set('bankRef')} placeholder="e.g. ENBD/ILC/26/05120" data-testid="lcf-ref" /></Field>
-          <Field label="Currency">{ed ? <input value={f.currency} disabled data-testid="lcf-cur" /> : <CurrencySelect value={f.currency} onChange={c => setF(x => x && ({ ...x, currency: c, rate: c === currencyCode() ? '1' : String(rateOn(d, c, t) || '') }))} base={{ value: 'AED', label: 'AED' }} label="code" testid="lcf-cur" />}</Field>
+          <Field label="Currency">{ed ? <input value={f.currency} disabled data-testid="lcf-cur" /> : <><CurrencySelect value={f.currency} onChange={c => setF(x => x && inCur(x, c))} base={!lcCurs || lcCurs.includes(currencyCode()) ? { value: currencyCode(), label: currencyCode() } : undefined} choices={lcCurs && currencyChoices(d, lcCurs)} noNew={!!lcCurs} label="code" testid="lcf-cur" />{lcCurs && <span className="field-hint" data-testid="lcf-allowed">{tf('Allowed for this supplier: {list}', { list: lcCurs.join(', ') })}</span>}</>}</Field>
           <Field label={`Amount (${f.currency})`}><input type="number" min={0} step={0.01} value={f.amountFx} disabled={!!ed} onChange={set('amountFx')} data-testid="lcf-amount" /></Field>
           {f.currency !== currencyCode() && <Field label={`Rate (${currencyCode()} for 1)`}><input type="number" min={0} step={0.0001} value={f.rate} disabled={!!ed} onChange={set('rate')} data-testid="lcf-rate" /></Field>}
           <Field label="Cash margin %" hint={amt > 0 ? `${fmtAED(amt * Number(f.marginPct) / 100)} held from the account` : 'Share of the LC the bank blocks'}><input type="number" min={0} max={100} value={f.marginPct} disabled={!!ed} onChange={set('marginPct')} data-testid="lcf-margin" /></Field>

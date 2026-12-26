@@ -25,10 +25,12 @@ import { categoryOptions, itemRequired, newItemStart, showsStockFields } from '.
 import { FormJump, FormSeg, type JumpSeg } from '../components/FormSegments'
 import { CategorySelect } from '../components/CategorySelect'
 import { ItemAttributes, ItemModeChoice, VariantBuilder } from '../components/ItemCatalogue'
-import { createFamilyOnServer, itemPictureOnServer, removeItemPictureOnServer, unitUpdateOnServer } from '../lib/server'
+import { createFamilyOnServer, itemLedgersOnServer, itemPictureOnServer, removeItemPictureOnServer, unitUpdateOnServer } from '../lib/server'
 import { PictureField, type PictureChange } from '../components/ItemPicture'
-import { familyRows, previewProblems, type FamilyState } from '../lib/catalogue'
+import { familyRows, MAX_VARIANTS, previewProblems, type FamilyState } from '../lib/catalogue'
 import { Btn, Actions } from './common'
+import { ItemLedgerFields, LEDGER_NOTE } from './ItemLedgers'
+import { ledgerChanges, ledgerFieldsFor } from '../lib/itemLedgers'
 import { afterMasterSave, markCreated, nextLine, offersAddAnother } from '../lib/masterSave'
 import { useMasterDone } from '../components/justCreated'
 import { addDays, cx, fmtAED, today } from '../lib/util'
@@ -40,14 +42,15 @@ import { CurrencySelect } from '../components/CurrencySelect'
 import { callingCode, followCallingCode } from '../lib/callingCodes'
 import { CT_MAX, MS_PREFIX, TRN_MAX, licenceExpiryNote, licenceExpiryState } from '../lib/partyRules'
 import { VAT_STATUSES, defaultVatStatus, emailProblem, followCurrency, foreignTaxLabel, partyMissing, partyProblems, phoneWarning, trnProblem, vatStatusOf, vatTreatmentFor, type PartyTab } from '../lib/partyRules'
-import { currencyOptions } from '../lib/currency'
+import { allowedAfterBilling, currencyOptions } from '../lib/currency'
 import { AllowedCurrencies } from '../components/AllowedCurrencies'
 import { currencyCode } from '../lib/util'
 import type { VatStatus } from '../lib/types'
 import { NEW_CUSTOMER_STAGE } from '../lib/partyStage'
 import { nationalPhone } from '../lib/phone'
+import { useCompanyFreezeDays, useMayUnlock } from './PartyRating'
 
-type ItemTab = 'basic' | 'units' | 'tracking' | 'opening' | 'more'
+type ItemTab = 'basic' | 'units' | 'tracking' | 'opening' | 'ledgers' | 'more'
 /** The emirate a UAE city is in, filled in when the city is picked (round 3, 13 Dec). */
 const EMIRATE_OF_CITY: Record<string, string> = { Dubai: 'Dubai', 'Jebel Ali': 'Dubai', 'Abu Dhabi': 'Abu Dhabi', 'Al Ain': 'Abu Dhabi', Sharjah: 'Sharjah', Ajman: 'Ajman',
   'Umm Al Quwain': 'Umm Al Quwain', 'Ras Al Khaimah': 'Ras Al Khaimah', Fujairah: 'Fujairah' }
@@ -94,8 +97,12 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
   const s = (k: keyof Item) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF(x => ({ ...x, [k]: ['cost', 'price', 'reorderLevel'].includes(k) ? Number(e.target.value) : e.target.value }))
   const cats = categoryOptions(idx.data.items), groups = [...new Set(idx.data.items.map(i => i.group))]
   const setUnit = (i: number, p: Partial<ItemUnit>) => setF(x => ({ ...x, uoms: (x.uoms ?? []).map((u, j) => (j === i ? { ...u, ...p } : u)) }))
+  // 26 Dec: the item's own ledger accounts, seen by whoever sees the books and chosen by whoever sets up the chart
+  const showLedgers = server && can('finance', 'view'), setsLedgers = showLedgers && can('finance', 'create')
+  const ledgers = setsLedgers ? ledgerChanges(existing?.ledgers, f.ledgers, f.kind) : undefined
   const showOs = !stocked && !f.hasVariants && !f.kind && can('inventory', 'post')
   const osLines = showOs ? os.filter(l => Number(l.qty) > 0) : []
+  const osQtyHead = `Quantity (${f.uom || 'units'})`, osExpiryHead = tx('Expiry') + (f.hasExpiry ? ' *' : '') // on a phone each box carries its column's name
   const osValue = osLines.reduce((t, l) => t + Number(l.qty) * (Number(l.rate) || 0), 0)
   // the opening rate is typed for each location, never taken from the standard cost unseen (UAT 8 Dec)
   const osNoRate = osLines.filter(l => l.rate.trim() === '')
@@ -126,7 +133,7 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
       if (packBad) { goSeg('units'); toast('err', packBad); return }
       if (family) { saveFamily(again); return }
       const code = (existing?.sku ?? f.sku).trim().toUpperCase()
-      void serverAct(() => saveItemOnServer({ ...f, sku: code }, !existing, osLines.length ? { date: osDate, lines: osLines.map(l => ({ wh: l.wh, qty: Number(l.qty), cost: Number(l.rate) || 0, ...(f.batchTracked ? { batch: l.batch, mfg: l.mfg, expiry: l.expiry } : {}) })) } : undefined)
+      void serverAct(() => saveItemOnServer({ ...f, sku: code }, !existing, osLines.length ? { date: osDate, lines: osLines.map(l => ({ wh: l.wh, qty: Number(l.qty), cost: Number(l.rate) || 0, ...(f.batchTracked ? { batch: l.batch, mfg: l.mfg, expiry: l.expiry } : {}) })) } : undefined, ledgers)
         // paper or board ticked (or unticked): its GSM and sheet size, with REAM and PLT packs, saved on the server too (full test, 9 Dec)
         .then(async r => { if (f.paper || existing?.paper) await itemPaperOnServer(code, f.paper ?? null); return r })
         // BR-88: a UQC typed on the item is saved on its unit, so every item using that unit shows it (and the e-invoice uses it)
@@ -153,19 +160,20 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
   }
   /** A product family and the variants left ticked on the preview, each its own stock item (BR-20). */
   const saveFamily = (again = false) => {
-    const famIn = { sku: f.sku.trim().toUpperCase(), name: f.name.trim(), uom: f.uom, cost: String(f.cost || 0), price: String(f.price || 0) }
+    const famIn = { sku: f.sku.trim().toUpperCase(), name: f.name.trim(), uom: f.uom, cost: String(f.cost || 0), price: String(f.price || 0), description: f.description?.trim() ?? '' }
     const axes = fam.axes.filter(a => a.name.trim() && a.values.length)
     const rows = familyRows(famIn, fam).filter(r => r.on)
     if (!axes.length) { toast('err', 'Pick what varies and at least one value.'); return }
     if (!rows.length) { toast('err', 'Tick at least one variant to make.'); return }
+    if (rows.length > MAX_VARIANTS) { toast('err', tf('{count} variants are ticked. Up to {max} can be made at once.', { count: rows.length, max: MAX_VARIANTS })); return }
     const probs = previewProblems(rows, idx.data, famIn.sku)
     if (Object.keys(probs).length) { toast('err', `Check the variants: ${[...new Set(Object.values(probs))].slice(0, 3).join('; ')}.`); return }
     const varying = axes.map(a => a.name.toLowerCase())
     void serverAct(() => createFamilyOnServer({ ...famIn, brand: f.brand ?? '', catId: f.catId || null, spec: Object.fromEntries(Object.entries(f.spec ?? {}).filter(([k]) => !varying.includes(k.toLowerCase()))),
       attributes: axes.map(a => ({ name: a.name.trim(), values: a.values.map(value => ({ value })) })),
-      variants: rows.map(r => ({ values: r.values, sku: r.sku.trim().toUpperCase(), name: r.name.trim(), ...(r.barcode.trim() ? { barcode: r.barcode.trim() } : {}), uom: r.uom, cost: String(Number(r.cost) || 0), price: String(Number(r.price) || 0) })) })
+      variants: rows.map(r => ({ values: r.values, sku: r.sku.trim().toUpperCase(), name: r.name.trim(), ...(r.barcode.trim() ? { barcode: r.barcode.trim() } : {}), uom: r.uom, cost: String(Number(r.cost) || 0), price: String(Number(r.price) || 0), description: r.description.trim() })) })
       // the family's picture: each variant shows it until it has its own (BR-59)
-      .then(async r => { await applyPicture(famIn.sku); return r }),
+      .then(async r => { if (ledgers) await itemLedgersOnServer(famIn.sku, ledgers, true); await applyPicture(famIn.sku); return r }),
     r => `Family ${famIn.sku} created with ${r.made.length} variant${r.made.length === 1 ? '' : 's'}: ${r.made.join(', ')}.`)
       .then(async r => { if (!r) return; await att.uploadTo('item', famIn.sku); if (again) { setFam({ axes: [], edits: {} }); setMode('simple'); next() } else done('items', famIn.sku) })
   }
@@ -174,7 +182,7 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
   const next = () => {
     setF(x => ({ sku: '', name: '', barcode: '', uom: x.uom, cost: 0, price: 0, reorderLevel: x.kind ? 0 : 10, category: x.category, group: x.group, ...(x.kind ? { kind: x.kind } : {}), ...(x.costCentre ? { costCentre: x.costCentre } : {}),
       // the brand and category stay too (items are usually entered a brand and category at a time)
-      ...(x.brand ? { brand: x.brand } : {}), ...(x.catId ? { catId: x.catId } : {}) }))
+      ...(x.brand ? { brand: x.brand } : {}), ...(x.catId ? { catId: x.catId } : {}), ...(x.ledgers ? { ledgers: x.ledgers } : {}) }))
     setOs([blankOs()]); setOsTotal(''); setSplit(null); setPic({ kind: 'keep' }); setUqcEd({})
     setTimeout(() => (document.querySelector('.drawer:last-of-type .drawer-body') as HTMLElement | null)?.scrollTo({ top: 0 }), 0)
     setTimeout(() => (document.querySelector('.drawer:last-of-type [data-testid="item-sku"]') as HTMLInputElement | null)?.focus(), 0)
@@ -218,19 +226,26 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
   // A product family and the demo build keep their own single page below.
   const paged = server && !family
   const packs = (f.uoms ?? []).filter(u => u.uom).length
+  const ownLedgers = ledgerFieldsFor(f.kind).filter(l => f.ledgers?.[l.kind]).length
   const segNote: Partial<Record<ItemTab, string>> = {
     units: packs ? String(packs) : '',
     tracking: f.batchTracked ? (f.hasExpiry || (f.shelfLifeDays ?? 0) > 0 ? 'Batch + expiry' : 'Batch') : f.serialTracked ? 'Serial' : '',
     opening: osLines.length ? `${osLines.reduce((t, l) => t + Number(l.qty), 0)} ${f.uom}` : '',
+    ledgers: ownLedgers ? String(ownLedgers) : '',
   }
   const showOpeningSeg = showOs || (stocked && !f.hasVariants && !f.kind)
-  const segs: JumpSeg[] = ([['basic', 'Item information'], ['units', 'Unit & Pack'], ['opening', 'Opening stock'], ['tracking', 'Tracking'], ['more', 'More']] as [ItemTab, string][])
-    .filter(([k]) => k !== 'tracking' || showsStockFields(f.kind)).filter(([k]) => k !== 'opening' || showOpeningSeg).map(([k, l]) => [k, l, segNote[k]])
-  const descField = <Field label="Description" wide hint="Longer text for quotations and invoices; the name is used when blank"><textarea rows={2} value={f.description ?? ''} onChange={e => setF(x => ({ ...x, description: e.target.value }))} data-testid="item-desc" /></Field>
+  const segs: JumpSeg[] = ([['basic', 'Item information'], ['units', 'Unit & Pack'], ['opening', 'Opening stock'], ['tracking', 'Tracking'], ['ledgers', 'Ledger accounts'], ['more', 'More']] as [ItemTab, string][])
+    .filter(([k]) => k !== 'tracking' || showsStockFields(f.kind)).filter(([k]) => k !== 'opening' || showOpeningSeg).filter(([k]) => k !== 'ledgers' || showLedgers).map(([k, l]) => [k, l, segNote[k]])
+  const descField = <Field label="Description" wide hint={family || existing?.hasVariants ? tx('The common description: every variant starts with it. One variant can have its own') : 'Longer text for quotations and invoices; the name is used when blank'}><textarea rows={2} maxLength={2000} value={f.description ?? ''} onChange={e => setF(x => ({ ...x, description: e.target.value }))} data-testid="item-desc" /></Field>
   const picField = <div className="field field-wide" data-label="Picture"><FieldLabel text="Picture" /><PictureField item={existing} change={pic} onChange={setPic} /></div>
   const reorderField = showsStockFields(f.kind) && <Field label="Reorder level"><input type="number" min={0} step={1} value={f.reorderLevel} onChange={s('reorderLevel')} /></Field>
   const binField = showsStockFields(f.kind) && <Field label="Shelf / bin" hint="Where it sits, e.g. A-02-1; blank: worked out from the category"><input value={f.bin ?? ''} onChange={e => setF(x => ({ ...x, bin: e.target.value.toUpperCase() || undefined }))} data-testid="item-bin" /></Field>
   const minPriceField = <Field label="Bottom price (AED)" hint="Lowest price per unit it may be sold at; blank = no floor"><input type="number" min={0} step={0.01} value={f.minPrice ?? ''} onChange={e => setF(x => ({ ...x, minPrice: e.target.value === '' ? undefined : Number(e.target.value) }))} data-testid="item-min-price" /><WithTax sku="bottom" excl={f.minPrice} rate={taxRate} onExcl={v => setF(x => ({ ...x, minPrice: v || undefined }))} testid="item-min-price-tax" /></Field>
+  const ledgersBody = <>
+      <p className="small muted">{tx(LEDGER_NOTE)}</p>
+      {family && <p className="small muted" data-testid="item-ledgers-family">{tx('Every variant of this family takes the same accounts.')}</p>}
+      <ItemLedgerFields kind={f.kind} value={f.ledgers} readOnly={!setsLedgers} onChange={ledgers => setF(x => ({ ...x, ledgers }))} />
+  </>
   const moreBody = <>
       <h3 className="form-sub">Reporting</h3>
       <p className="small muted">Used to group and filter the sales reports, such as Brand Wise or Department Wise.</p>
@@ -314,16 +329,16 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
             <p className={cx('small', splitLeft !== 0 && 'neg')} data-testid="os-split-left">{splitLeft === 0 ? 'All allocated. Press Enter or Use this split.' : splitLeft > 0 ? `${splitLeft} ${f.uom} still to place.` : `${-splitLeft} ${f.uom} more than the total.`}</p>
           </div>
         </Modal>}
-        <table className="dt compact-table item-os" data-testid="item-os"><thead><tr><th>{tx('Location')}</th><th className="num">Quantity ({f.uom || 'units'})</th><th className="num">{tx('Rate (AED)')}</th>{f.batchTracked && <><th>{tx('Batch no.')}</th><th>{tx('Made on')}</th><th>{tx('Expiry')}{f.hasExpiry ? ' *' : ''}</th></>}<th className="num">{tx('Value')}</th><th aria-label="Remove" /></tr></thead>
+        <table className="dt compact-table item-os line-cards" data-testid="item-os"><thead><tr><th>{tx('Location')}</th><th className="num">Quantity ({f.uom || 'units'})</th><th className="num">{tx('Rate (AED)')}</th>{f.batchTracked && <><th>{tx('Batch no.')}</th><th>{tx('Made on')}</th><th>{tx('Expiry')}{f.hasExpiry ? ' *' : ''}</th></>}<th className="num">{tx('Value')}</th><th aria-label="Remove" /></tr></thead>
           <tbody>{os.map((l, i) => <tr key={i}>
-            <td><MasterSelect kind="warehouse" newOnServer value={l.wh} onChange={v => setOsLine(i, { wh: v })} aria-label={`Opening location ${i + 1}`} testid={`item-os-wh-${i}`}>{myStores.concat(myStores.some(w => w.id === l.wh) ? [] : idx.data.warehouses.filter(w => w.id === l.wh)).map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></td>
-            <td className="num"><input type="number" min={0} step={1} value={l.qty} onChange={e => setOsLine(i, { qty: e.target.value })} aria-label={`Opening quantity ${i + 1}`} data-testid={`item-os-qty-${i}`} /></td>
-            <td className="num"><input type="number" min={0} step={0.01} value={l.rate} placeholder="Rate" onChange={e => setOsLine(i, { rate: e.target.value })} aria-label={`Opening rate ${i + 1}`} data-testid={`item-os-rate-${i}`} /></td>
-            {f.batchTracked && <><td><input value={l.batch} onChange={e => setOsLine(i, { batch: e.target.value })} placeholder="e.g. LOT-2411" aria-label={`Opening batch ${i + 1}`} data-testid={`item-os-batch-${i}`} /></td>
-              <td><input type="date" value={l.mfg ?? ''} onChange={e => setOsLine(i, { mfg: e.target.value })} aria-label={`Opening manufacturing date ${i + 1}`} data-testid={`item-os-mfg-${i}`} /></td>
-              <td><input type="date" value={l.expiry} onChange={e => setOsLine(i, { expiry: e.target.value })} aria-label={`Opening expiry ${i + 1}`} data-testid={`item-os-exp-${i}`} /></td></>}
-            <td className="num">{Number(l.qty) > 0 && l.rate !== '' ? fmtAED(Number(l.qty) * (Number(l.rate) || 0)) : ''}</td>
-            <td>{os.length > 1 && <button className="icon-btn" aria-label={`Remove opening line ${i + 1}`} onClick={() => setOs(ls => ls.filter((_, j) => j !== i))}><Trash2 size={15} /></button>}</td>
+            <td className="lc-info" data-label={tx('Location')}><MasterSelect kind="warehouse" newOnServer value={l.wh} onChange={v => setOsLine(i, { wh: v })} aria-label={`Opening location ${i + 1}`} testid={`item-os-wh-${i}`}>{myStores.concat(myStores.some(w => w.id === l.wh) ? [] : idx.data.warehouses.filter(w => w.id === l.wh)).map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></td>
+            <td className="num" data-label={osQtyHead}><input type="number" min={0} step={1} value={l.qty} onChange={e => setOsLine(i, { qty: e.target.value })} aria-label={`Opening quantity ${i + 1}`} data-testid={`item-os-qty-${i}`} /></td>
+            <td className="num" data-label={tx('Rate (AED)')}><input type="number" min={0} step={0.01} value={l.rate} placeholder="Rate" onChange={e => setOsLine(i, { rate: e.target.value })} aria-label={`Opening rate ${i + 1}`} data-testid={`item-os-rate-${i}`} /></td>
+            {f.batchTracked && <><td data-label={tx('Batch no.')}><input value={l.batch} onChange={e => setOsLine(i, { batch: e.target.value })} placeholder="e.g. LOT-2411" aria-label={`Opening batch ${i + 1}`} data-testid={`item-os-batch-${i}`} /></td>
+              <td data-label={tx('Made on')}><input type="date" value={l.mfg ?? ''} onChange={e => setOsLine(i, { mfg: e.target.value })} aria-label={`Opening manufacturing date ${i + 1}`} data-testid={`item-os-mfg-${i}`} /></td>
+              <td data-label={osExpiryHead}><input type="date" value={l.expiry} onChange={e => setOsLine(i, { expiry: e.target.value })} aria-label={`Opening expiry ${i + 1}`} data-testid={`item-os-exp-${i}`} /></td></>}
+            <td className="num" data-label={Number(l.qty) > 0 && l.rate !== '' ? tx('Value') : undefined}>{Number(l.qty) > 0 && l.rate !== '' ? fmtAED(Number(l.qty) * (Number(l.rate) || 0)) : ''}</td>
+            <td className="lc-remove">{os.length > 1 && <button className="icon-btn" aria-label={`Remove opening line ${i + 1}`} onClick={() => setOs(ls => ls.filter((_, j) => j !== i))}><Trash2 size={15} /></button>}</td>
           </tr>)}</tbody></table>
         {/* 13 Dec (owner): an ordinary item is split across stores with the total above, so only a batch item adds lines here */}
         <div className="inline-form">{f.batchTracked && <button className="link small" onClick={() => setOs(ls => [...ls, blankOs()])} data-testid="item-os-add">{tx('Add another batch')}</button>}{osLines.length > 0 && <span className="small muted">{f.batchTracked ? ' · ' : ''}Total {fmtAED(osValue)}</span>}</div>
@@ -369,6 +384,7 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
       </FormSeg>
       {showOpeningSeg && <FormSeg id="opening" title="Opening stock">{openingBody}</FormSeg>}
       {showsStockFields(f.kind) && <FormSeg id="tracking" title="Tracking">{trackingBody}</FormSeg>}
+      {showLedgers && <FormSeg id="ledgers" title="Ledger accounts">{ledgersBody}</FormSeg>}
       <FormSeg id="more" title="More" testid="item-more">
         <h3 className="form-sub">Stock and selling</h3>
         <div className="form-grid">{reorderField}{binField}{minPriceField}</div>
@@ -423,7 +439,8 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
         </>}
       </div>
       {server && <ItemAttributes catId={f.catId} spec={f.spec} onChange={spec => setF(x => ({ ...x, spec }))} varying={family ? fam.axes.map(a => a.name) : []} />}
-      {family && <VariantBuilder catId={f.catId} fam={{ sku: f.sku, name: f.name, uom: f.uom, cost: String(f.cost || 0), price: String(f.price || 0) }} state={fam} onChange={setFam} />}
+      {family && showLedgers && <details className="more-details" data-testid="fam-ledgers"><summary data-testid="fam-ledgers-toggle">Ledger accounts <span className="muted small">optional</span></summary>{ledgersBody}</details>}
+      {family && <VariantBuilder catId={f.catId} fam={{ sku: f.sku, name: f.name, uom: f.uom, cost: String(f.cost || 0), price: String(f.price || 0), description: f.description ?? '' }} state={fam} onChange={setFam} />}
       </div>
       {!family && <>
       <>
@@ -489,6 +506,10 @@ export function PartyForm({ type, id, pick, typed, trn }: { type: 'customers' | 
   const [tried, setTried] = useState(!!existing)
   const statusTouched = useRef(false)
   const s = (k: keyof Party) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF(x => ({ ...x, [k]: k === 'creditDays' || k === 'creditLimit' ? Number(e.target.value) : k === 'priceListId' ? (e.target.value || undefined) : e.target.value }))
+  // 26 Dec: after how many days past due this customer is frozen; blank follows the company's number
+  const mayFreeze = useMayUnlock(), companyFreeze = useCompanyFreezeDays(type === 'customers')
+  const freezeField = type === 'customers' && <Field label="Freeze after (days past due)" hint={companyFreeze === undefined ? tx('Blank: the company setting. 0: never.') : companyFreeze > 0 ? tf('Blank: the company setting, {n} days. 0: never.', { n: companyFreeze }) : tx('Blank: the company setting, off. 0: never.')}>
+    <input type="number" min={0} max={3650} step={1} value={f.freezeDays ?? ''} disabled={!mayFreeze} title={mayFreeze ? undefined : tx('An administrator or Finance sets this.')} onChange={e => setF(x => ({ ...x, freezeDays: e.target.value === '' ? undefined : Math.max(0, Math.round(Number(e.target.value))) }))} data-testid="party-freeze-days" /></Field>
   const label = type === 'customers' ? 'customer' : 'supplier'
   const hasOpening = !!existing && (type === 'customers' ? idx.data.invoices.some(i => i.customerId === existing.id && i.opening) : idx.data.bills.some(b => b.supplierId === existing.id && b.opening))
   const [ob, setOb] = useState({ amount: 0, date: idx.data.openingBatches?.[0]?.date ?? today(), ref: '', dueDays: existing?.creditDays ?? 30 })
@@ -647,7 +668,7 @@ export function PartyForm({ type, id, pick, typed, trn }: { type: 'customers' | 
           {licenceOnBasic && srvLicence}{vs !== 'outside' && srvLicenceExpiry}{vs === 'designated_zone' && srvFreeZone}
           {srvContact}{srvEmail}
           <Field label="Credit terms (days)"><input type="number" min={0} value={f.creditDays} onChange={s('creditDays')} /></Field>
-          {type === 'customers' && <Field label="Credit limit (AED, 0 = none)"><input type="number" min={0} step={1000} value={f.creditLimit ?? 0} onChange={s('creditLimit')} data-testid="party-credit-limit" /></Field>}
+          {type === 'customers' && <><Field label="Credit limit (AED, 0 = none)"><input type="number" min={0} step={1000} value={f.creditLimit ?? 0} onChange={s('creditLimit')} data-testid="party-credit-limit" /></Field>{freezeField}</>}
         </> : <>
         <Field label="Phone" required={server}><input value={f.phone} onChange={s('phone')} data-testid="party-phone" /></Field>
         {server ? <Field label="City / emirate" required><ListSelect list="city" parent={f.country ?? 'AE'} value={f.city} onChange={v => setF(x => ({ ...x, city: v }))} testid="party-city" /></Field>
@@ -656,7 +677,7 @@ export function PartyForm({ type, id, pick, typed, trn }: { type: 'customers' | 
         <Field label="Email"><input type="email" value={f.email} onChange={s('email')} data-testid="party-email" /></Field>
         <Field label="TRN (VAT number)"><input value={f.trn} maxLength={TRN_MAX} onChange={s('trn')} className={dupes.trn ? 'input-bad' : undefined} data-testid="party-trn" /></Field>
         <Field label="Credit terms (days)"><input type="number" min={0} value={f.creditDays} onChange={s('creditDays')} /></Field>
-        {type === 'customers' && <Field label="Credit limit (AED, 0 = none)"><input type="number" min={0} step={1000} value={f.creditLimit ?? 0} onChange={s('creditLimit')} data-testid="party-credit-limit" /></Field>}
+        {type === 'customers' && <><Field label="Credit limit (AED, 0 = none)"><input type="number" min={0} step={1000} value={f.creditLimit ?? 0} onChange={s('creditLimit')} data-testid="party-credit-limit" /></Field>{freezeField}</>}
         </>}
       </div>
       {twinNote}
@@ -733,8 +754,9 @@ export function PartyForm({ type, id, pick, typed, trn }: { type: 'customers' | 
     <div className="form-grid">
       <Field label="Credit terms (days)"><input type="number" min={0} value={f.creditDays} onChange={s('creditDays')} /></Field>
       <Field label="Credit limit (AED, 0 = none)"><input type="number" min={0} step={1000} value={f.creditLimit ?? 0} onChange={s('creditLimit')} data-testid="party-credit-limit" /></Field>
-      <Field label="Billing currency" hint="New invoices for this customer carry the day's rate"><CurrencySelect value={f.currency ?? ''} onChange={c => setF(x => ({ ...x, currency: c || undefined }))} base={{ value: '', label: 'AED' }} testid="party-currency" /></Field>
-      <AllowedCurrencies value={f.allowedCurrencies} billing={f.currency || currencyCode()} onChange={v => setF(x => ({ ...x, allowedCurrencies: v }))} />
+      {freezeField}
+      <Field label="Billing currency" hint="New invoices for this customer carry the day's rate"><CurrencySelect value={f.currency ?? ''} onChange={c => setF(x => ({ ...x, currency: c || undefined, ...(x.allowedCurrencies?.length ? { allowedCurrencies: allowedAfterBilling(x, c) } : {}) }))} base={{ value: '', label: 'AED' }} testid="party-currency" /></Field>
+      <AllowedCurrencies side={type} value={f.allowedCurrencies} billing={f.currency || currencyCode()} onChange={v => setF(x => ({ ...x, allowedCurrencies: v }))} />
       <Field label="Price list"><span className="ms-pick"><select ref={plRef} value={f.priceListId ?? ''} onChange={e => {
         if (e.target.value === '__new__') { setNewPl({ typed: e.target.dataset.typed?.trim() }); return }
         s('priceListId')(e)
@@ -830,9 +852,9 @@ export function PartyForm({ type, id, pick, typed, trn }: { type: 'customers' | 
         <FormSeg id="finance" title="Finance" testid="party-seg-finance">
           <div className="form-grid" data-testid="cust-sec-finance">
             <Field label="Credit terms (days)"><input type="number" min={0} value={f.creditDays} onChange={s('creditDays')} data-testid="party-credit-days" /></Field>
-            {cust && <Field label="Credit limit (AED, 0 = none)"><input type="number" min={0} step={1000} value={f.creditLimit ?? 0} onChange={s('creditLimit')} data-testid="party-credit-limit" /></Field>}
-            <Field label="Billing currency" hint={cust ? "New invoices for this customer carry the day's rate" : "New bills for this supplier carry the day's rate"}><CurrencySelect value={f.currency ?? ''} onChange={c => setF(x => ({ ...x, currency: c || undefined }))} base={{ value: '', label: 'AED' }} testid="party-currency" /></Field>
-            {cust && <AllowedCurrencies value={f.allowedCurrencies} billing={f.currency || currencyCode()} onChange={v => setF(x => ({ ...x, allowedCurrencies: v }))} />}
+            {cust && <><Field label="Credit limit (AED, 0 = none)"><input type="number" min={0} step={1000} value={f.creditLimit ?? 0} onChange={s('creditLimit')} data-testid="party-credit-limit" /></Field>{freezeField}</>}
+            <Field label="Billing currency" hint={cust ? "New invoices for this customer carry the day's rate" : "New bills for this supplier carry the day's rate"}><CurrencySelect value={f.currency ?? ''} onChange={c => setF(x => ({ ...x, currency: c || undefined, ...(x.allowedCurrencies?.length ? { allowedCurrencies: allowedAfterBilling(x, c) } : {}) }))} base={{ value: '', label: 'AED' }} testid="party-currency" /></Field>
+            <AllowedCurrencies side={type} value={f.allowedCurrencies} billing={f.currency || currencyCode()} onChange={v => setF(x => ({ ...x, allowedCurrencies: v }))} />
             {cust && <Field label="Price list"><span className="ms-pick"><select ref={plRef} value={f.priceListId ?? ''} onChange={e => {
               if (e.target.value === '__new__') { setNewPl({ typed: e.target.dataset.typed?.trim() }); return }
               s('priceListId')(e)
@@ -896,7 +918,8 @@ export function PartyForm({ type, id, pick, typed, trn }: { type: 'customers' | 
           : <Field label="City / emirate"><input value={f.city} onChange={s('city')} /></Field>}
         <Field label="TRN (VAT number)"><input value={f.trn} maxLength={TRN_MAX} onChange={s('trn')} className={dupes.trn ? 'input-bad' : undefined} data-testid="party-trn" /></Field>
         <Field label="Credit terms (days)"><input type="number" min={0} value={f.creditDays} onChange={s('creditDays')} /></Field>
-        <Field label="Billing currency" hint="New invoices or bills for this party carry the day's rate"><CurrencySelect value={f.currency ?? ''} onChange={c => setF(x => ({ ...x, currency: c || undefined }))} base={{ value: '', label: 'AED' }} testid="party-currency" /></Field>
+        <Field label="Billing currency" hint="New invoices or bills for this party carry the day's rate"><CurrencySelect value={f.currency ?? ''} onChange={c => setF(x => ({ ...x, currency: c || undefined, ...(x.allowedCurrencies?.length ? { allowedCurrencies: allowedAfterBilling(x, c) } : {}) }))} base={{ value: '', label: 'AED' }} testid="party-currency" /></Field>
+        <AllowedCurrencies side={type} value={f.allowedCurrencies} billing={f.currency || currencyCode()} onChange={v => setF(x => ({ ...x, allowedCurrencies: v }))} />
       </div>
       {/* the main details first; optional sales and reporting tags in their own group (usability audit UX-014) */}
       {twinNote}

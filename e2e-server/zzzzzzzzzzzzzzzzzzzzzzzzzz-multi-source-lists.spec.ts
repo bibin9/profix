@@ -86,8 +86,8 @@ test('purchase (owner): a bill over two orders is one row naming both, and every
   await page.keyboard.press('Escape')
   await drawer(page).getByTestId(`bill-order-${s.p2.docNo}`).click()
   await expect(drawer(page)).toContainText(s.p2.docNo)
-  await expect(drawer(page).getByTestId('chain-bill')).toContainText(s.bill.docNo)
-  await expect(drawer(page).getByTestId('chain-bill')).not.toContainText('Next step')
+  await expect(drawer(page).getByTestId('fact-bill')).toContainText(s.bill.docNo)
+  await expect(drawer(page).getByTestId('fact-bill')).not.toContainText('Next step')
   await shot(page, 'ms-04-second-order-bill-step-done')
   const l2 = await linked(page, 'ms-05-second-order-linked-documents')
   await expect(l2.getByTestId(`ld-row-${s.bill.docNo}`)).toHaveCount(1)
@@ -126,7 +126,7 @@ test('sales (owner): an invoice over two orders is one row; its panel names both
   await expect(row(page, s.inv.docNo)).toHaveCount(1)
   await shot(page, 'ms-11-invoices-list-one-row')
   await openRow(page, s.inv.docNo); await expect(drawer(page)).toContainText(s.inv.docNo)
-  await expect(drawer(page).getByTestId('journey-so')).toContainText(`${s.s1.docNo}, ${s.s2.docNo}`)
+  await expect(drawer(page).getByTestId('fact-orders')).toContainText(`${s.s1.docNo}, ${s.s2.docNo}`)
   await shot(page, 'ms-12-invoice-panel-both-orders')
   const li = await linked(page, 'ms-13-invoice-linked-documents')
   await expect(li.getByTestId(`ld-row-${s.s1.docNo}`)).toHaveCount(1); await expect(li.getByTestId(`ld-row-${s.s2.docNo}`)).toHaveCount(1)
@@ -178,8 +178,8 @@ test('warehouse (Sharjah): both orders read alike, one return row, one packing r
   // the warehouse does not see bills: a fully billed order reads Billed, not Next step, on both orders of the bill
   for (const po of [s.p1, s.p2]) {
     await fresh(page, '/#/procurement/orders'); await openRow(page, po.docNo)
-    await expect(drawer(page).getByTestId('chain-bill')).toContainText('Billed')
-    await expect(drawer(page).getByTestId('chain-bill')).not.toContainText('Next step')
+    await expect(drawer(page).getByTestId('fact-bill')).toContainText('Billed')
+    await expect(drawer(page).getByTestId('fact-bill')).not.toContainText('Next step')
   }
   await shot(page, 'ms-21a-warehouse-order-billed-step')
   await linked(page, 'ms-21-warehouse-second-order-linked')

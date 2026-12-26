@@ -6,7 +6,7 @@ import { useSteadyChart } from '../lib/chartData'
 import { chart } from '../lib/theme'
 import { useMemo, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, Cell, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { AGE_BAR, AgeBarLabel } from './charts/AgeBar'
+import { AGE_BAR, AgeBarLabel, slant } from './charts/AgeBar'
 import { Banknote, Boxes, CalendarClock, Handshake, Percent, ReceiptText, ShoppingCart, Target, Trophy, Wallet, Landmark, Users, IdCard, CalendarDays, Plane } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { Btn, PageHeader, ScopeBadge } from '../components/ui'
@@ -17,7 +17,9 @@ import { inventory, monthly, pipeline, receivables, salesBetween, change } from 
 import { payablesFromBills, cashPosition, journalFor, monthName, PAY_DUE_LABEL, payDueText } from '../lib/accounting'
 import { BILLS_TAB_KEY, openTabNext } from '../lib/startTab'
 import { docAlerts, onLeave, monthOf, fixedPay, decideLeave } from '../lib/hr'
-import { AR_BUCKETS, arBucket } from './defs'
+import { arBucketsFor } from './defs'
+import { AgeBucketPicker } from '../components/AgeBucketPicker'
+import { bandName, bandTone, lateBand, useAgeBounds } from '../lib/ageBuckets'
 import { boardStages, stageLabel } from '../lib/stages'
 
 const AXIS = { fontSize: 12, fill: '#4a5568' }
@@ -31,23 +33,24 @@ export function FinanceDash() {
   const emb = useContext(DashEmbed)
   const { idx, prefs, navigate } = useApp()
   const goReport = useGoReport()
+  const ages = useAgeBounds('ar')
   const [catDays, setCatDays] = useState(30)
   const t = today(), from = addDays(t, -29), pFrom = addDays(t, -59), pTo = addDays(t, -30)
   const m = useMemo(() => {
     const cur = salesBetween(idx, from, t, prefs.branch), prev = salesBetween(idx, pFrom, pTo, prefs.branch)
     const ar = receivables(idx, t, prefs.branch), ap = payablesFromBills(idx, t), inv = inventory(idx, t, prefs.branch), cash = cashPosition(idx, journalFor(idx), t)
-    const buckets = AR_BUCKETS.map(b => ({ name: b, value: 0 }))
+    const buckets = arBucketsFor(ages.bounds).map(b => ({ name: b, value: 0 }))
     const byCust = new Map<string, { id: string; v: number; late: number }>()
     for (const i of idx.data.invoices) {
       if (prefs.branch !== 'all' && i.branchId !== prefs.branch) continue
       const bal = invoiceBalance(i); if (bal <= 0) continue
       const late = daysBetween(i.dueDate, t)
-      buckets[AR_BUCKETS.indexOf(arBucket(late))].value += bal
+      buckets[lateBand(late, ages.bounds)].value += bal
       if (late > 0) { const e = byCust.get(i.customerId) ?? { id: i.customerId, v: 0, late: 0 }; e.v += bal; e.late = Math.max(e.late, late); byCust.set(i.customerId, e) }
     }
     const cats = [...salesBetween(idx, addDays(t, -(catDays - 1)), t, prefs.branch).byCat].map(([name, v]) => ({ name, margin: Math.round(v.margin), pct: v.revenue ? v.margin / v.revenue : 0 })).sort((a, b) => b.margin - a.margin)
     return { cash, cur, prev, ar, ap, inv, buckets: buckets.map(b => ({ ...b, value: Math.round(b.value) })), cats, overdueCust: [...byCust.values()].sort((a, b) => b.v - a.v).slice(0, 5), months: monthly(idx, t, 6) }
-  }, [idx, prefs.branch, from, t, pFrom, pTo, catDays])
+  }, [idx, prefs.branch, from, t, pFrom, pTo, catDays, ages.key]) // eslint-disable-line react-hooks/exhaustive-deps
   const tones = [chart.accent, chart.light, '#d9a441', '#d97706', '#b42318']
   // round 6: the draw-in always ends with the chart drawn (hard stop), and starts again only when a figure changes
   const anim = useSteadyChart([m.buckets, m.cats]).anim
@@ -68,12 +71,13 @@ export function FinanceDash() {
       <div className="ov-grid">
         <div className="card">
           <div className="card-head"><h3>{tr('Receivables aging')}</h3><span className="muted small">Unpaid balance by days past due · click to open</span></div>
+          <div className="age-pick"><AgeBucketPicker key={ages.key} value={ages.key} onChange={ages.set} testid="rd-age-buckets" /></div>
           <ResponsiveContainer width="100%" height={250}>
             <BarChart data={m.buckets} margin={{ top: 20, right: 8, left: 4, bottom: 0 }} onClick={() => goReport('receivables-aging')}>
               <CartesianGrid vertical={false} stroke="#e6eaf0" />
-              <XAxis reversed={isRtl()} dataKey="name" tick={AXIS} /><YAxis orientation={isRtl() ? 'right' : 'left'} tick={AXIS} tickFormatter={fmtAxis} width={74} />
+              <XAxis reversed={isRtl()} dataKey="name" tick={AXIS} tickFormatter={bandName} {...(m.buckets.length > 5 ? { interval: 0, ...slant(m.buckets.length) } : {})} /><YAxis orientation={isRtl() ? 'right' : 'left'} tick={AXIS} tickFormatter={fmtAxis} width={74} />
               <Tooltip formatter={v => [fmtAED(Number(v)), 'Balance']} cursor={{ fill: '#eef3f7' }} />
-              <Bar dataKey="value" radius={[6, 6, 0, 0]} maxBarSize={56} cursor="pointer" {...anim} {...AGE_BAR}>{m.buckets.map((b, i) => <Cell key={b.name} fill={tones[i]} />)}<LabelList dataKey="value" content={<AgeBarLabel short={m.buckets.length > 2} />} /></Bar>
+              <Bar dataKey="value" radius={[6, 6, 0, 0]} maxBarSize={56} cursor="pointer" {...anim} {...AGE_BAR}>{m.buckets.map((b, i) => <Cell key={b.name} fill={tones[bandTone(i, m.buckets.length)]} />)}<LabelList dataKey="value" content={<AgeBarLabel short={m.buckets.length > 2} />} /></Bar>
             </BarChart>
           </ResponsiveContainer>
         </div>
