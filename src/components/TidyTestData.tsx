@@ -63,7 +63,7 @@ export function TidyTestData() {
       <div data-testid="tidy">
         <p className="small">{t('Before you show this company to clients, give test branches a proper name and switch off test users. Nothing is deleted, and a switched-off user can be switched back on in Users & Roles. You see every change before it is made.')}</p>
         {err && <p className="hint-note" data-testid="tidy-error">{err}</p>}
-        {!data && !err && <div className="skel-rows" aria-busy="true" aria-label={t('Loading')}><div className="skel" /><div className="skel" /><div className="skel" /></div>}
+        {!data && !err && <div className="skel-rows" aria-busy="true" role="progressbar" aria-label={t('Loading')}><div className="skel" /><div className="skel" /><div className="skel" /></div>}
         {data && <>
           {anyTest
             ? <label className="check" data-testid="tidy-only-test-label"><input type="checkbox" checked={onlyTest} onChange={e => setOnlyTest(e.target.checked)} data-testid="tidy-only-test" /> {t('Show only the ones that look like tests')}</label>
