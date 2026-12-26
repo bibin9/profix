@@ -4629,3 +4629,33 @@ html:has(.cv-full) .topnav { z-index: 1; }
   .doc-work { flex-direction: column; } .doc-custom { width: auto; max-height: 48%; border-inline-start: 0; border-top: 1px solid var(--line); order: 2; }
   .doc-bar, .doc-tools { padding-inline: 12px; } .doc-acts .btn { min-height: 40px; }
 }
+/* ---- 26 Dec: expiry dates and alerts on a phone ("don't congested in phones") ---- */
+/* the batch boxes under a receipt quantity say what each one is; without a name the two dates look the same */
+.po-lot label { display: flex; align-items: center; justify-content: flex-end; gap: 8px; max-width: 100%; color: var(--muted); font-size: 12px; font-weight: 500; white-space: nowrap; }
+@media (max-width: 760px) {
+  /* the batch boxes take the full width of the line's card, under the quantity */
+  td:has(> .po-lot) { flex-wrap: wrap; }
+  td > .po-lot { flex: 1 1 100%; align-items: stretch; gap: 8px; }
+  td > .po-lot label { justify-content: space-between; font-size: 13px; }
+  .drawer td > .po-lot label > input:not([type=checkbox]) { flex: none; width: 60%; max-width: none; }
+  /* opening stock lines read as cards; a batch box an item does not use is left out */
+  .line-cards td.lc-none { display: none; }
+  .line-cards td select, .line-cards td .ms-pick { width: 100%; max-width: none; }
+  /* a panel heading with a line of details: the number and details get a row of their own, the buttons sit above */
+  .drawer-head:is(:has(> .doc-nav), :has(.drawer-sub)) { flex-wrap: wrap; justify-content: flex-end; }
+  .drawer-head:is(:has(> .doc-nav), :has(.drawer-sub)) > .drawer-back { margin-inline-end: auto; }
+  .drawer-head:is(:has(> .doc-nav), :has(.drawer-sub)) > .drawer-titles { order: 5; flex: 1 1 100%; }
+  .drawer-head:is(:has(> .doc-nav), :has(.drawer-sub)) > .drawer-top-actions { order: 6; }
+  /* cards that are ticked: the tick sits beside the name, and "tick every line" stays above the cards */
+  .line-cards.lc-pick thead, .line-cards.lc-pick thead tr, .line-cards.lc-pick thead th.sel-cell { display: block; border: 0; background: none; padding: 0; margin: 0 0 6px; position: static; width: auto; }
+  .line-cards.lc-pick thead th:not(.sel-cell) { display: none; }
+  .line-cards.lc-pick td.sel-cell { position: absolute; top: 8px; inset-inline-start: 10px; width: auto; background: none; }
+  .line-cards.lc-pick td.lc-name { padding-inline-start: 34px; min-height: 24px; font-weight: 600; }
+  /* the alert settings: the days, then On and Off under them, in the same place on every row */
+  .ctl-row > .seg-wrap { flex: 1 1 100%; justify-content: flex-start !important; }
+}
+/* the alerts open across the screen under the top bar; hung from the bell they ran off the left edge */
+.mobile-layout .topbar .notif { position: static; }
+.mobile-layout .topbar .notif-pop { inset-inline: 10px; width: auto; }
+/* a message must not cover the Save of a "+ New" popup */
+.mobile-layout:has(.drawer-quick) .toasts, body:has(.mobile-layout .drawer-quick) .toasts { top: 6px; bottom: auto; }
