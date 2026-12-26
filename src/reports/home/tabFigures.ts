@@ -8,10 +8,10 @@ import { avgCostAsOf, key, stockAsOf, whInScope } from '../../lib/engine'
 import { addMonths, daysInMonth, salesFacts, targetOf } from '../../lib/salesperf'
 import { salesmenOf } from '../../lib/trade'
 import { addDays, daysBetween, monthLabel, round2 } from '../../lib/util'
-import { AGE_BUCKETS, SEL_LABEL, openInvoices, type Applied, type OpenInvoice, type Range, type Scope, type SelDim, type Selection } from './data'
+import { SEL_LABEL, openInvoices, type Applied, type OpenInvoice, type Range, type Scope, type SelDim, type Selection } from './data'
 import type { Bill, PDC, PurchaseOrder, Quotation } from '../../lib/types'
 import { billBalance } from '../../lib/accounting'
-import { ageBand } from '../charts/ageing'
+import { lateBand } from '../../lib/ageBuckets'
 
 const own = (s: Scope) => (b: string | undefined) => (s.branch === 'all' || b === s.branch) && (s.branches === 'all' || (!!b && s.branches.includes(b)))
 /** Which selections a figure can follow; for the others the widget says why it still shows everything. */
@@ -130,21 +130,20 @@ export function chequesBy(s: Scope, r: Range, sel: Selection | null): { rows: Ch
 }
 
 /* ---------- the invoices and bills behind an ageing bar ---------- */
-export function ageingInvoices(s: Scope, sel: Selection | null, band: number): OpenInvoice[] {
+export function ageingInvoices(s: Scope, sel: Selection | null, band: number, bounds?: number[]): OpenInvoice[] {
   const cust = picked(sel, 'customer'), br = picked(sel, 'branch')
-  return openInvoices(s).filter(i => ageBand(i.late) === band && (!cust || i.customerId === cust) && (!br || i.branchId === br)).sort((a, b) => b.balance - a.balance)
+  return openInvoices(s).filter(i => lateBand(i.late, bounds) === band && (!cust || i.customerId === cust) && (!br || i.branchId === br)).sort((a, b) => b.balance - a.balance)
 }
 export interface OpenBill { id: string; no: string; supplier: string; dueDate: string; late: number; balance: number }
-export function ageingBills(s: Scope, branch: string | null, band: number): OpenBill[] {
+export function ageingBills(s: Scope, branch: string | null, band: number, bounds?: number[]): OpenBill[] {
   const ok = own(s), out: OpenBill[] = []
   for (const b of s.idx.data.bills as Bill[]) {
     if (b.date > s.today || !ok(b.branchId) || (branch && b.branchId !== branch)) continue
     const balance = billBalance(b), late = daysBetween(b.dueDate, s.today)
-    if (balance > 0.005 && ageBand(late) === band) out.push({ id: b.id, no: b.no, supplier: s.idx.suppliers.get(b.supplierId)?.name ?? b.supplierId, dueDate: b.dueDate, late, balance })
+    if (balance > 0.005 && lateBand(late, bounds) === band) out.push({ id: b.id, no: b.no, supplier: s.idx.suppliers.get(b.supplierId)?.name ?? b.supplierId, dueDate: b.dueDate, late, balance })
   }
   return out.sort((a, b) => b.balance - a.balance)
 }
-export const bucketIndex = (name: string) => (AGE_BUCKETS as readonly string[]).indexOf(name)
 
 /* ---------- quotations ---------- */
 export const QUOTE_STAGES = ['Ordered', 'With the customer', 'Not sent yet', 'Declined', 'Expired'] as const

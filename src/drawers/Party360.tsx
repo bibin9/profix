@@ -17,10 +17,12 @@ import { facts } from '../reports/home/data'
 import { marginText } from '../reports/mis/fmt'
 import { cx, fmtAED, fmtDate, monthTick, monthYear, round2, today } from '../lib/util'
 import {
-  AGE_BUCKET_NAME, ageSplit, avgDaysToPay, billNext, buyingHabit, billOpen, creditUse, firstOpen, invoiceNext, invoiceOpen, lastActivity, monthSeries,
+  ageSplit, avgDaysToPay, billNext, buyingHabit, billOpen, creditUse, firstOpen, invoiceNext, invoiceOpen, lastActivity, monthSeries,
   monthsWithFigures, NEXT_LABEL, rowKey, owedLabel, payLabel, poNext, poOpen, quoteNext, quoteOpen, seriesTotal, shareOfTotal, soNext, soOpen,
   topItems, trendDrawable, type NextStep, type OpenDoc, type PartySide,
 } from '../lib/party360'
+import { AgeBucketPicker } from '../components/AgeBucketPicker'
+import { bandName, bandTone, useAgeBounds } from '../lib/ageBuckets'
 
 import { customerRating } from '../lib/ratings'
 import { activitiesFor, activityBucket, contacts } from '../lib/crm'
@@ -42,12 +44,13 @@ export function Party360({ side, id, rows, onFilter }: { side: PartySide; id: st
   const { idx, openDrawer, can, server } = useApp()
   const d = idx.data
   const asOf = today()
+  const ages = useAgeBounds(side === 'customers' ? 'ar' : 'ap')
   const p = (side === 'customers' ? idx.customers : idx.suppliers).get(id)
 
   const v = useMemo(() => {
     if (side === 'customers') {
       const invs = d.invoices.filter(i => i.customerId === id)
-      const age = ageSplit(invs.map(i => ({ id: i.id, no: i.no, dueDate: i.dueDate, balance: invoiceBalance(i) })), asOf)
+      const age = ageSplit(invs.map(i => ({ id: i.id, no: i.no, dueDate: i.dueDate, balance: invoiceBalance(i) })), asOf, ages.bounds)
       const pay = avgDaysToPay(invs.map(i => ({ id: i.id, date: i.date, balance: invoiceBalance(i) })), d.payments.filter(x => x.kind === 'receipt' && x.partyId === id), asOf)
       const docs: Doc[] = []
       for (const q of d.quotations.filter(x => x.customerId === id)) {
@@ -79,7 +82,7 @@ export function Party360({ side, id, rows, onFilter }: { side: PartySide; id: st
       return { age, pay, docs, series, top, owed: age.total, monthKeys, ageKind: 'Invoice' }
     }
     const bills = d.bills.filter(b => b.supplierId === id)
-    const age = ageSplit(bills.map(b => ({ id: b.id, no: b.no, dueDate: b.dueDate, balance: billBalance(b) })), asOf)
+    const age = ageSplit(bills.map(b => ({ id: b.id, no: b.no, dueDate: b.dueDate, balance: billBalance(b) })), asOf, ages.bounds)
     const pay = avgDaysToPay(bills.map(b => ({ id: b.id, date: b.date, balance: billBalance(b) })), d.payments.filter(x => x.kind === 'supplier' && x.partyId === id), asOf)
     const docs: Doc[] = []
     for (const po of d.pos.filter(x => x.supplierId === id)) {
@@ -98,7 +101,7 @@ export function Party360({ side, id, rows, onFilter }: { side: PartySide; id: st
     const series = monthSeries(bills.filter(b => !b.opening).map(b => ({ date: b.date, amount: b.net })), asOf)
     const monthKeys = (m: string) => new Set(bills.filter(b => !b.opening && b.date.startsWith(m)).map(b => rowKey('Bill', b.no)))
     return { age, pay, docs, series, top: [], owed: age.total, monthKeys, ageKind: 'Bill' }
-  }, [d, idx, side, id, asOf, can, server])
+  }, [d, idx, side, id, asOf, can, server, ages.key]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!p) return null
   const { age, pay, docs, series, top } = v
@@ -113,7 +116,7 @@ export function Party360({ side, id, rows, onFilter }: { side: PartySide; id: st
   const pickBucket = (i: number) => {
     const s = age.slices[i]
     if (s.docs.length === 1) { openDrawer({ kind: isCust ? 'invoice' : 'bill', id: s.docs[0].id }); return }
-    onFilter(`${tx('Open documents')} · ${tx(AGE_BUCKET_NAME[s.bucket])}`, new Set(s.docs.map(x => rowKey(v.ageKind, x.no))))
+    onFilter(`${tx('Open documents')} · ${bandName(s.name)}`, new Set(s.docs.map(x => rowKey(v.ageKind, x.no))))
   }
   const pickMonth = (m: string) => onFilter(monthYear(m), v.monthKeys(m))
   const chartData = series.map((s, i) => ({ month: s.month, name: monthYear(s.month), tick: monthTick(s.month, i === 0), value: s.value }))
@@ -133,13 +136,14 @@ export function Party360({ side, id, rows, onFilter }: { side: PartySide; id: st
             {age.overdue > 0.005 && <span className="neg small">{tf('{amount} overdue', { amount: fmtAED(age.overdue) })}</span>}
           </div>
           {age.total > 0.005 && <>
-            <div className="p360-bar" role="img" aria-label={age.slices.filter(s => s.amount > 0.005).map(s => `${tx(AGE_BUCKET_NAME[s.bucket])} ${fmtAED(s.amount)}`).join(', ')}>
-              {age.slices.map((s, i) => s.amount > 0.005 && <span key={s.bucket} className={`p360-seg b${i}`} style={{ width: `${shareOfTotal(s.amount, age.total) * 100}%` }} title={`${tx(AGE_BUCKET_NAME[s.bucket])}: ${fmtAED(s.amount)}`} />)}
+            <div className="p360-bar" role="img" aria-label={age.slices.filter(s => s.amount > 0.005).map(s => `${bandName(s.name)} ${fmtAED(s.amount)}`).join(', ')}>
+              {age.slices.map((s, i) => s.amount > 0.005 && <span key={s.bucket} className={`p360-seg b${bandTone(i, age.slices.length)}`} style={{ width: `${shareOfTotal(s.amount, age.total) * 100}%` }} title={`${bandName(s.name)}: ${fmtAED(s.amount)}`} />)}
             </div>
             <div className="p360-chips" data-testid="p360-ageing">
-              {age.slices.map((s, i) => <button key={s.bucket} type="button" className={cx('p360-chip', `b${i}`)} disabled={s.amount <= 0.005} onClick={() => pickBucket(i)} data-testid={`p360-age-${i}`}>
+              {age.slices.map((s, i) => <button key={s.bucket} type="button" className={cx('p360-chip', `b${bandTone(i, age.slices.length)}`)} disabled={s.amount <= 0.005} onClick={() => pickBucket(i)} data-testid={`p360-age-${i}`}>
                 <i aria-hidden /><span>{tx(s.bucket)}</span><b className="num">{fmtAED(s.amount)}</b></button>)}
             </div>
+            <div className="age-pick"><AgeBucketPicker key={ages.key} value={ages.key} onChange={ages.set} testid="p360-age-buckets" /></div>
           </>}
           <p className="p360-pay" data-testid="p360-pay">{pay.days == null
             ? <span className="muted">{tx(isCust ? 'Not enough paid invoices yet' : 'Not enough paid bills yet')}</span>

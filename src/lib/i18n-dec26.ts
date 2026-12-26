@@ -86,4 +86,10 @@ export const DEC26_AR: Record<string, string> = {
   'Search transactions': 'البحث في المعاملات', 'Number, item, reference or amount': 'رقم أو صنف أو مرجع أو مبلغ', 'All statuses': 'كل الحالات',
   'Number, customer, supplier or quantity': 'رقم أو عميل أو مورد أو كمية', 'Number, customer, reference or price': 'رقم أو عميل أو مرجع أو سعر', 'Number, supplier, reference or cost': 'رقم أو مورد أو مرجع أو تكلفة',
   'Nothing matches. Try fewer words or other dates.': 'لا توجد نتائج. جرّب كلمات أقل أو تواريخ أخرى.', 'Against': 'مقابل', 'Customer PO': 'أمر شراء العميل', 'Supplier invoice': 'فاتورة المورد',
+  // the ageing periods, now on dashboards, customer and supplier pages and statements too (26 Dec)
+  'Age buckets': 'فترات الأعمار', 'Day limits': 'حدود الأيام', 'Custom…': 'مخصص…',
+  '30 / 60 / 90 days (standard)': '30 / 60 / 90 يومًا (القياسي)', '30 / 60 / 90 / 120 days': '30 / 60 / 90 / 120 يومًا', '15 / 30 / 45 / 60 / 90 days': '15 / 30 / 45 / 60 / 90 يومًا',
+  '30 / 60 / 90 / 120 / 180 / 365 days': '30 / 60 / 90 / 120 / 180 / 365 يومًا',
+  'Type at least one number of days, such as 30, 60, 90.': 'اكتب عدد أيام واحدًا على الأقل، مثل 30، 60، 90.', 'Each limit is a whole number of days from 1 to 3,650.': 'كل حد عدد صحيح من الأيام من 1 إلى 3,650.',
+  'Type the limits from smallest to largest, each one larger than the last.': 'اكتب الحدود من الأصغر إلى الأكبر، وكل حد أكبر من الذي قبله.', 'At most 10 limits.': '10 حدود على الأكثر.',
 }

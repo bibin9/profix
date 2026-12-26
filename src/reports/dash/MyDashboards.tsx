@@ -2,6 +2,8 @@
    One screen: the dashboard, a side panel to add or change a widget (with a live preview), and small popups for a
    new dashboard and for deleting one. Widgets can be moved, resized and recoloured; everything works by keyboard.
    Figures come from dash/engine.ts; nothing is invented, and a widget the role may not see says so. */
+import { AgeBucketPicker } from '../../components/AgeBucketPicker'
+import { useAgeBounds } from '../../lib/ageBuckets'
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { FieldLabel } from '../../components/FieldHelp'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
@@ -71,7 +73,10 @@ export function MyDashboards() {
   const pickSel = (x: DashSel) => setSelState({ sel: sel && sel.dim === x.dim && sel.value === x.value ? null : x, key: selKey })
   const clearSel = () => setSelState({ sel: null, key: selKey })
 
-  const ctx: DashCtx = useMemo(() => ({ idx, today: today(), branch: prefs.branch, branches: branchesAllowed }), [idx, prefs.branch, branchesAllowed])
+  const ages = useAgeBounds('ar')
+  const ctx: DashCtx = useMemo(() => ({ idx, today: today(), branch: prefs.branch, branches: branchesAllowed, ageBounds: ages.bounds }), [idx, prefs.branch, branchesAllowed, ages.key]) // eslint-disable-line react-hooks/exhaustive-deps
+  // a picked age that the new day limits no longer have would filter everything away
+  const setAges = (key: string) => { ages.set(key); if (sel?.dim === 'age') clearSel() }
   const cache = useMemo<Cache>(() => ({}), [idx]) // eslint-disable-line react-hooks/exhaustive-deps
   const setBoard = (fn: (b: Dashboard) => Dashboard) => setSt(s => ({ ...s, boards: s.boards.map(b => b.id === board.id ? fn(b) : b) }))
   const setWidgets = (fn: (w: Widget[]) => Widget[]) => setBoard(b => ({ ...b, widgets: fn(b.widgets) }))
@@ -139,11 +144,11 @@ export function MyDashboards() {
               onSize={s => setWidgets(ws => ws.map(x => x.id === w.id ? { ...x, size: s } : x))}
               onEdit={() => { setPanelNew(false); setPanel(w) }}
               onRemove={() => { const next = board.widgets[i + 1] ?? board.widgets[i - 1]; setWidgets(ws => ws.filter(x => x.id !== w.id)); if (next) focusLater(`${next.id}-title`) }}
-              sel={sel} onPick={editing ? undefined : pickSel} />
+              sel={sel} onPick={editing ? undefined : pickSel} ages={ages.key} onAges={setAges} />
           })}
         </div></>}
 
-      {panel && <WidgetPanel w={panel} isNew={panelNew} set={setPanel} onSave={savePanel} onClose={() => setPanel(null)} ok={okMeasure} ctx={ctx} cache={cache} />}
+      {panel && <WidgetPanel w={panel} isNew={panelNew} set={setPanel} onSave={savePanel} onClose={() => setPanel(null)} ok={okMeasure} ctx={ctx} cache={cache} ages={ages.key} onAges={setAges} />}
       {creating && <NewBoard templates={templates} onCreate={newBoard} onClose={() => setCreating(false)} count={st.boards.length} />}
       {deleting && <Modal title={t('Delete this dashboard?')} onClose={() => setDeleting(false)}
         actions={<><Btn variant="danger" onClick={removeBoard} data-testid="dash-delete-confirm">Delete</Btn><Btn onClick={() => setDeleting(false)}>Cancel</Btn></>}>
@@ -153,10 +158,10 @@ export function MyDashboards() {
 }
 
 /* ---------- one widget ---------- */
-function WidgetCard({ w, m, allowed, ctx, cache, editing, first, last, onMove, onSize, onEdit, onRemove, preview, sel = null, onPick }: {
+function WidgetCard({ w, m, allowed, ctx, cache, editing, first, last, onMove, onSize, onEdit, onRemove, preview, sel = null, onPick, ages, onAges }: {
   w: Widget; m: MeasureDef; allowed: boolean; ctx: DashCtx; cache: Cache; editing?: boolean; first?: boolean; last?: boolean
   onMove?: (by: -1 | 1) => void; onSize?: (s: SizeId) => void; onEdit?: () => void; onRemove?: () => void; preview?: boolean
-  sel?: DashSel | null; onPick?: (s: DashSel) => void
+  sel?: DashSel | null; onPick?: (s: DashSel) => void; /** the day limits of a breakdown by age */ ages: string; onAges: (key: string) => void
 }) {
   const { navigate } = useApp()
   const r = useMemo<Result | null>(() => (allowed ? compute(w, ctx, cache, sel) : null), [w, ctx, cache, allowed, sel])
@@ -190,7 +195,7 @@ function WidgetCard({ w, m, allowed, ctx, cache, editing, first, last, onMove, o
         ? <p className="dw-filter on" data-testid={`${tid}-filtered`}><Filter size={12} aria-hidden /> {t('Filtered by')} {t(DIMS.find(d => d.id === sel.dim)?.label ?? sel.dim)}: <b>{sel.label}</b></p>
         : <p className="dw-filter off" data-testid={`${tid}-not-filtered`}><Filter size={12} aria-hidden /> {t(r.applied.reason ?? '')} {t('Showing all.')}</p>)}
       {!allowed ? <p className="dw-lock"><Lock size={14} aria-hidden /> {t(m.access === 'finance' ? 'Needs view access to Finance.' : m.access === 'inventory' ? 'Needs view access to Inventory.' : 'Needs view access to Sales.')}</p>
-        : r && <WidgetBody w={w} m={m} r={r} pick={pick} picked={picked} asTable={asTable && live} />}
+        : r && <>{w.dim === 'age' && r.kind === 'series' && <div className="age-pick"><AgeBucketPicker key={ages} value={ages} onChange={onAges} testid={`${tid}-age-buckets`} /></div>}<WidgetBody w={w} m={m} r={r} pick={pick} picked={picked} asTable={asTable && live} /></>}
       {editing && <div className="dw-tools" role="group" aria-label={`${t('Arrange')} ${title}`}>
         {!first && <button type="button" onClick={() => onMove?.(-1)} aria-label={`${t('Move earlier')}: ${title}`} data-wfocus={`${w.id}-up`} data-testid={`${tid}-up`}><ArrowUp size={14} aria-hidden /></button>}
         {!last && <button type="button" onClick={() => onMove?.(1)} aria-label={`${t('Move later')}: ${title}`} data-wfocus={`${w.id}-down`} data-testid={`${tid}-down`}><ArrowDown size={14} aria-hidden /></button>}
@@ -302,7 +307,7 @@ function drillOf(w: Widget, m: MeasureDef, sel: DashSel | null, today: string, n
 }
 
 /* ---------- side panel: add or change a widget, with a live preview ---------- */
-function WidgetPanel({ w, isNew, set, onSave, onClose, ok, ctx, cache }: { w: Widget; isNew: boolean; set: (w: Widget) => void; onSave: () => void; onClose: () => void; ok: (m: MeasureDef) => boolean; ctx: DashCtx; cache: Cache }) {
+function WidgetPanel({ w, isNew, set, onSave, onClose, ok, ctx, cache, ages, onAges }: { ages: string; onAges: (key: string) => void; w: Widget; isNew: boolean; set: (w: Widget) => void; onSave: () => void; onClose: () => void; ok: (m: MeasureDef) => boolean; ctx: DashCtx; cache: Cache }) {
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => { box.current?.querySelector<HTMLElement>('select, input')?.focus() }, [])
   const m = measureById(w.measure)!
@@ -342,7 +347,7 @@ function WidgetPanel({ w, isNew, set, onSave, onClose, ok, ctx, cache }: { w: Wi
           </fieldset>
           <label className="field"><FieldLabel text="Title (optional)" id="dashboard-title" /><input value={w.title ?? ''} maxLength={60} placeholder={t(defaultTitle(w))} onChange={e => set({ ...w, title: e.target.value })} data-testid="dp-title" /></label>
           <div className="dp-preview"><span className="field-label">{t('Preview')}</span>
-            <div className="dash-grid preview"><WidgetCard w={{ ...w, size: 'l' }} m={m} allowed ctx={ctx} cache={cache} preview /></div></div>
+            <div className="dash-grid preview"><WidgetCard w={{ ...w, size: 'l' }} m={m} allowed ctx={ctx} cache={cache} preview ages={ages} onAges={onAges} /></div></div>
         </div>
         <div className="dash-panel-foot"><Btn variant="primary" onClick={onSave} data-testid="dp-save">{isNew ? 'Add to dashboard' : 'Save'}</Btn><Btn onClick={onClose}>Cancel</Btn></div>
       </div>
