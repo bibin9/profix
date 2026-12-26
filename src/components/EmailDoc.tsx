@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Mail, X, Eye, Paperclip, Download, Send } from 'lucide-react'
 import { Btn, Field } from './ui'
-import { usePaperGate } from './DocumentViewer'
 import type { ModuleId, PermAction } from '../lib/types'
 import { useDocPdf } from '../lib/useDocPdf'
 import { canShareFile, pdfFile, viewPdf } from '../lib/docPdf'
@@ -35,11 +34,8 @@ export function EmailButton({ draft, pdf, perm, testid, onSent, doc, vars }: { d
   </>
 }
 
-/** The Email popup; a document whose customer has details missing opens on the viewer instead, to fill them in (25 Dec). */
-export function EmailSend(p: Parameters<typeof EmailForm>[0]) {
-  return usePaperGate(p.pdf, p.onClose) ? null : <EmailForm {...p} />
-}
-function EmailForm({ draft, pdf: pdfHtml, onClose, onSent, doc, vars }: { draft: EmailDraft; pdf?: () => string; onClose: () => void; onSent?: (to: string) => void; doc?: { type: MailDocType; id: string }; vars?: TemplateVars }) {
+/** The Email popup. */
+export function EmailSend({ draft, pdf: pdfHtml, onClose, onSent, doc, vars }: { draft: EmailDraft; pdf?: () => string; onClose: () => void; onSent?: (to: string) => void; doc?: { type: MailDocType; id: string }; vars?: TemplateVars }) {
   const [to, setTo] = useState(draft.to)
   // BR-108: copies to other people at the customer or supplier (sent from PROfix only)
   const [cc, setCc] = useState('')

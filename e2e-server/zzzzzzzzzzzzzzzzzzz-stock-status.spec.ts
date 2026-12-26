@@ -73,8 +73,8 @@ test('Owner: six figures per warehouse, item totals, each column equals its docu
   await signIn(page, 'layla')
   const st = await apiGet<{ rows: Row[] }>(page, `/stock-status?sku=${SKU}`)
   const s = st.rows.find(r => r.wh === SHJ)!, d = st.rows.find(r => r.wh === DXB)!
-  // Sharjah: 6 + 5 received = 11 on hand, all held; 4 still owed; 7 on the road; 7 still to come on the PO
-  expect([s.onHand, s.committed, s.available, s.backOrder, s.inTransit, s.onOrder].map(Number)).toEqual([11, 11, 0, 4, 7, 7])
+  // Sharjah: 6 + 5 received = 11 on hand, 15 sold (10 + 5), so 4 of them on back order; 7 on the road; 7 still to come on the PO
+  expect([s.onHand, s.committed, s.available, s.backOrder, s.inTransit, s.onOrder].map(Number)).toEqual([11, 15, 0, 4, 7, 7])
   // Dubai: 30 less 7 dispatched = 23, 20 held for the order, 3 free, 8 on order
   expect([d.onHand, d.committed, d.available, d.backOrder, d.inTransit, d.onOrder].map(Number)).toEqual([23, 20, 3, 0, 0, 8])
   for (const r of [s, d]) for (const k of ['committed', 'backOrder', 'inTransit', 'onOrder'])
@@ -82,7 +82,7 @@ test('Owner: six figures per warehouse, item totals, each column equals its docu
   // the same figures as Back Orders, In Transit and the PO's own open quantity
   const bo = (await apiGet<Row[]>(page, '/back-orders')).filter(r => r.sku === SKU)
   expect(bo.filter(r => r.wh === SHJ).reduce((a, r) => a + Number(r.backOrdered), 0)).toBe(4)
-  // Committed is what the orders' own lines hold (A filled to 10 by the PO, B holds 1)
+  // the orders' own lines hold what the stock covers (A filled to 10 by the PO, B holds 1)
   const held = async (id: string) => Number((await apiGet<Row>(page, `/sales-orders/${id}`)).lines[0].reserved)
   expect([await held(A.id), await held(B.id), await held(C.id)]).toEqual([10, 1, 20])
   const tr = (await apiGet<Row[]>(page, `/in-transit?sku=${SKU}`)).filter(r => r.toWh === SHJ)
@@ -91,13 +91,13 @@ test('Owner: six figures per warehouse, item totals, each column equals its docu
   await openReport(page, 'All branches')
   await expect(figure(page, 'onHand', SKU, SHJ)).toBeVisible()
   const read = async (wh: string) => Promise.all(['onHand', 'committed', 'available', 'backOrder', 'inTransit', 'onOrder'].map(async k => num(await figure(page, k, SKU, wh).innerText())))
-  expect(await read(SHJ)).toEqual([11, 11, 0, 4, 7, 7])
+  expect(await read(SHJ)).toEqual([11, 15, 0, 4, 7, 7])
   expect(await read(DXB)).toEqual([23, 20, 3, 0, 0, 8])
   // opens grouped by item: the item's row is the total of its warehouses
   const group = page.locator('tr.group-row', { hasText: SKU })
   await expect(group).toBeVisible()
   const cells = await group.locator('td').allInnerTexts()
-  for (const v of ['34', '31', '3', '4', '7', '15']) expect(cells.map(num)).toContain(Number(v))
+  for (const v of ['34', '35', '3', '4', '7', '15']) expect(cells.map(num)).toContain(Number(v))
   await group.scrollIntoViewIfNeeded()
   await shot(page, 'ss-01-owner-report-two-warehouses-item-total')
   // Back order at Sharjah opens the orders behind it; their quantities add up to the figure; a number opens the order
@@ -190,7 +190,7 @@ test('Warehouse (Sharjah): sees Sharjah only, with what orders commit and back-o
   await openReport(page)
   await expect(figure(page, 'onHand', SKU, SHJ)).toBeVisible()
   await expect(figure(page, 'onHand', SKU, DXB)).toHaveCount(0)
-  await expect(figure(page, 'committed', SKU, SHJ)).toContainText('11')
+  await expect(figure(page, 'committed', SKU, SHJ)).toContainText('15')
   await expect(figure(page, 'backOrder', SKU, SHJ)).toContainText('4')
   await shot(page, 'ss-10-warehouse-report-sharjah')
   await figure(page, 'inTransit', SKU, SHJ).click()

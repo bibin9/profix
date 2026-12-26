@@ -1,4 +1,3 @@
-import { requireCustomerDetails } from '../customerDetails.js'
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { withCompany } from '../db.js'
@@ -168,7 +167,6 @@ export async function mailRoutes(app: FastifyInstance) {
         if (!c) throw notFound('Customer or supplier')
         docNo = c.name; partyId = b.docId
       }
-      await requireCustomerDetails(tx, p.companyId, partyId)
       const recent = (await tx.query<{ n: string }>(`SELECT count(*) AS n FROM mail_log WHERE company_id=$1 AND user_id=$2 AND at > now() - interval '1 hour'`, [p.companyId, p.userId])).rows[0]!
       if (Number(recent.n) >= PER_HOUR) throw new HttpError(429, `You have sent ${PER_HOUR} emails in the last hour. Wait a little, then send again.`, 'rate_limited')
       return { s: await mailSettings(tx, p.companyId), docNo }

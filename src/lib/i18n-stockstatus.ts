@@ -4,8 +4,8 @@ export const STOCKSTATUS_AR: Record<string, string> = {
   'Stock Status': 'حالة المخزون',
   'Six stock figures per item and warehouse: on hand, committed, available, back order, in transit and on order, with totals per item.':
     'ستة أرقام مخزون لكل صنف ومستودع: المتوفر فعلياً، والملتزم به، والمتاح، والطلبات المؤجلة، وقيد النقل، وقيد الطلب، مع مجموع لكل صنف.',
-  'Current stock (live). Committed = held for open sales orders and not yet delivered. Available = on hand − committed, never below 0. Back order = still owed on open sales orders and not covered by stock. In transit = dispatched on transfers to this warehouse, not yet received. On order = still to come on purchase orders not cancelled or fully received. Click a figure to see the documents behind it.':
-    'المخزون الحالي (مباشر). الملتزم به = المحجوز لأوامر البيع المفتوحة ولم يُسلَّم بعد. المتاح = المتوفر فعلياً − الملتزم به، ولا يقل عن 0. الطلبات المؤجلة = ما زال مستحقاً على أوامر البيع المفتوحة ولا يغطيه المخزون. قيد النقل = ما أُرسل بتحويلات إلى هذا المستودع ولم يُستلم بعد. قيد الطلب = ما زال قادماً على أوامر شراء غير ملغاة أو غير مستلمة بالكامل. انقر على رقم لعرض المستندات وراءه.',
+  'Current stock (live). Committed = sold on open sales orders and not yet delivered, in stock or not. Available = on hand − committed, never below 0. Back order = the part of committed that stock does not cover. In transit = dispatched on transfers to this warehouse, not yet received. On order = still to come on purchase orders not cancelled or fully received. Click a figure to see the documents behind it.':
+    'المخزون الحالي (مباشر). الملتزم به = المباع على أوامر البيع المفتوحة ولم يُسلَّم بعد، سواء كان في المخزون أم لا. المتاح = المتوفر فعلياً − الملتزم به، ولا يقل عن 0. الطلبات المؤجلة = الجزء من الملتزم به الذي لا يغطيه المخزون. قيد النقل = ما أُرسل بتحويلات إلى هذا المستودع ولم يُستلم بعد. قيد الطلب = ما زال قادماً على أوامر شراء غير ملغاة أو غير مستلمة بالكامل. انقر على رقم لعرض المستندات وراءه.',
   'No stock, orders or transfers for this selection.': 'لا يوجد مخزون أو أوامر أو تحويلات لهذا الاختيار.',
   'Committed': 'ملتزم به',
   'Back order': 'طلبات مؤجلة',
@@ -20,15 +20,15 @@ export const STOCKSTATUS_AR: Record<string, string> = {
   'short by {n}': 'ينقص {n}',
   'Available = on hand − reserved for confirmed sales orders, never below 0; what orders need beyond it is shown as back-ordered. Suggested quantity brings available to 2× reorder level, rounded up to a carton of 10. Current stock (live).':
     'المتاح = الموجود − المحجوز لأوامر البيع المؤكدة، ولا يقل عن 0؛ وما تحتاجه الأوامر فوق ذلك يظهر كطلبات مؤجلة. الكمية المقترحة ترفع المتاح إلى ضعف حد إعادة الطلب، مقربة إلى أعلى لكرتونة من 10. المخزون الحالي (مباشر).',
-  'Held for open sales orders and not yet delivered': 'محجوز لأوامر البيع المفتوحة ولم يُسلَّم بعد',
+  'Sold on open sales orders and not yet delivered, in stock or not': 'مباع على أوامر البيع المفتوحة ولم يُسلَّم بعد، سواء كان في المخزون أم لا',
   'On hand less Committed. Never below 0': 'المتوفر فعلياً ناقص الملتزم به. لا يقل عن 0',
-  'Still owed on open sales orders and not covered by stock': 'ما زال مستحقاً على أوامر البيع المفتوحة ولا يغطيه المخزون',
+  'The part of Committed that stock does not cover': 'الجزء من الملتزم به الذي لا يغطيه المخزون',
   'Dispatched on transfers to this warehouse and not yet received': 'أُرسل بتحويلات إلى هذا المستودع ولم يُستلم بعد',
   'Still to come into this warehouse on purchase orders not cancelled or fully received': 'ما زال قادماً إلى هذا المستودع على أوامر شراء غير ملغاة أو غير مستلمة بالكامل',
   'Open the item': 'فتح الصنف',
   'Show the documents behind this figure': 'عرض المستندات وراء هذا الرقم',
-  'Held for these open sales orders and not yet delivered.': 'محجوز لأوامر البيع المفتوحة هذه ولم يُسلَّم بعد.',
-  'Still owed on these open sales orders, not covered by stock.': 'ما زال مستحقاً على أوامر البيع المفتوحة هذه، ولا يغطيه المخزون.',
+  'Sold on these open sales orders and not yet delivered.': 'مباع على أوامر البيع المفتوحة هذه ولم يُسلَّم بعد.',
+  'The part of these open sales orders that stock does not cover.': 'الجزء من أوامر البيع المفتوحة هذه الذي لا يغطيه المخزون.',
   'Dispatched to this warehouse on these transfers and not yet received.': 'أُرسل إلى هذا المستودع بهذه التحويلات ولم يُستلم بعد.',
   'Still to come into this warehouse on these purchase orders.': 'ما زال قادماً إلى هذا المستودع على أوامر الشراء هذه.',
   'Nothing at the moment.': 'لا شيء حالياً.',
@@ -37,8 +37,8 @@ export const STOCKSTATUS_AR: Record<string, string> = {
   'On hand, committed, available, back order, in transit and on order per item.': 'المتوفر والملتزم به والمتاح والمؤجل وقيد النقل وقيد الطلب لكل صنف.',
   'Six stock figures per item and warehouse, with totals per item: on hand, committed, available, back order, in transit and on order.':
     'ستة أرقام مخزون لكل صنف ومستودع، مع مجموع لكل صنف: المتوفر فعلياً، والملتزم به، والمتاح، والطلبات المؤجلة، وقيد النقل، وقيد الطلب.',
-  'Committed is what open sales orders hold and have not delivered. Available is on hand less committed, never below 0. Back order is what open orders still need that stock does not cover.':
-    'الملتزم به هو ما تحجزه أوامر البيع المفتوحة ولم تُسلّمه. المتاح هو المتوفر فعلياً ناقص الملتزم به، ولا يقل عن 0. الطلبات المؤجلة هي ما تحتاجه الأوامر المفتوحة ولا يغطيه المخزون.',
+  'Committed is everything sold on open sales orders and not yet delivered, in stock or not. Available is on hand less committed, never below 0. Back order is the part of committed that stock does not cover.':
+    'الملتزم به هو كل ما بيع على أوامر البيع المفتوحة ولم يُسلَّم بعد، سواء كان في المخزون أم لا. المتاح هو المتوفر فعلياً ناقص الملتزم به، ولا يقل عن 0. الطلبات المؤجلة هي الجزء من الملتزم به الذي لا يغطيه المخزون.',
   'In transit is dispatched on transfers to the warehouse and not yet received. On order is still to come on purchase orders that are not cancelled or fully received.':
     'قيد النقل هو ما أُرسل بتحويلات إلى المستودع ولم يُستلم بعد. قيد الطلب هو ما زال قادماً على أوامر شراء غير ملغاة أو غير مستلمة بالكامل.',
   "The report opens grouped by item, so the group row is the item's total across warehouses. Pick another grouping in Group by.":
@@ -47,8 +47,8 @@ export const STOCKSTATUS_AR: Record<string, string> = {
     'انقر على رقم لعرض المستندات وراءه في لوحة جانبية، ثم انقر على رقم مستند لفتحه.',
   'The panel lists each sales order, transfer or purchase order with its quantity; they add up to the figure.':
     'تعرض اللوحة كل أمر بيع أو تحويل أو أمر شراء مع كميته؛ ومجموعها يساوي الرقم.',
-  'For each item and warehouse: what is on hand, what open sales orders hold (committed), what is free (available, never below 0), what orders still wait for (back order), what is on the way on transfers (in transit) and what is coming on purchase orders (on order).':
-    'لكل صنف ومستودع: المتوفر فعلياً، وما تحجزه أوامر البيع المفتوحة (الملتزم به)، والحر (المتاح، لا يقل عن 0)، وما تنتظره الأوامر (الطلبات المؤجلة)، وما في الطريق بالتحويلات (قيد النقل)، وما هو قادم على أوامر الشراء (قيد الطلب).',
+  'For each item and warehouse: what is on hand, what is sold on open sales orders and not yet delivered (committed), what is free (available, never below 0), the part of it stock does not cover (back order), what is on the way on transfers (in transit) and what is coming on purchase orders (on order).':
+    'لكل صنف ومستودع: المتوفر فعلياً، وما بيع على أوامر البيع المفتوحة ولم يُسلَّم بعد (الملتزم به)، والحر (المتاح، لا يقل عن 0)، والجزء منه الذي لا يغطيه المخزون (الطلبات المؤجلة)، وما في الطريق بالتحويلات (قيد النقل)، وما هو قادم على أوامر الشراء (قيد الطلب).',
   'Click a figure such as Back order or On order to see the sales orders, transfers or purchase orders behind it, and open one from there.':
     'انقر على رقم مثل الطلبات المؤجلة أو قيد الطلب لعرض أوامر البيع أو التحويلات أو أوامر الشراء وراءه، وافتح أياً منها من هناك.',
   'Stock that has left one warehouse and not yet arrived at the other.': 'مخزون غادر مستودعاً ولم يصل إلى المستودع الآخر بعد.',

@@ -2,9 +2,10 @@
    in one query, from the same rows the other screens read, with the documents behind each figure:
      On hand     stock_balance.on_hand (the stock ledger), never below 0; goods delivered before their receipt, where the
                  company allows it, are said beside it as `ahead`
-     Committed   held on open sales order lines (sales_line.reserved_qty), as the order and Back Orders show "Held"
+     Committed   sold on open sales orders and not yet delivered, in stock or not (client, 26 Dec: committed for selling):
+                 sales_line.reserved_qty ("Held" on the order and Back Orders) plus back_ordered_qty
      Available   on hand less committed, never below 0
-     Back order  sales_line.back_ordered_qty on open orders (the Back Orders screen)
+     Back order  the part of Committed not covered by stock: sales_line.back_ordered_qty (the Back Orders screen)
      In transit  dispatched less received on transfers to the warehouse (the In Transit report)
      On order    still to come on purchase orders awaiting approval, open or partly received (Low Stock's On order)
    Quantities only, no cost. Anyone who sees stock, sales or purchasing may read it, for the warehouses of their branches. */
@@ -70,8 +71,8 @@ export async function stockStatusRoutes(app: FastifyInstance) {
       const add = (a: string, b: string) => D(a).plus(b).toFixed()
       for (const r of onHand) { const row = at(r.sku, r.wh), qty = D(r.qty); if (qty.lt(0)) row.ahead = qty.neg().toFixed(); else row.onHand = qty.toFixed() }
       for (const r of soLines) {
-        const row = at(r.sku, r.wh)
-        if (D(r.held).gt(0)) { row.committed = add(row.committed, r.held); row.docs.committed.push({ kind: 'so', id: r.id, no: r.no, date: r.date, qty: D(r.held).toFixed(), party: r.party, expected: null }) }
+        const row = at(r.sku, r.wh), sold = add(r.held, r.back)
+        if (D(sold).gt(0)) { row.committed = add(row.committed, sold); row.docs.committed.push({ kind: 'so', id: r.id, no: r.no, date: r.date, qty: sold, party: r.party, expected: null }) }
         if (D(r.back).gt(0)) { row.backOrder = add(row.backOrder, r.back); row.docs.backOrder.push({ kind: 'so', id: r.id, no: r.no, date: r.date, qty: D(r.back).toFixed(), party: r.party, expected: r.expected }) }
       }
       for (const r of transit) { const row = at(r.sku, r.wh); row.inTransit = add(row.inTransit, r.qty); row.docs.inTransit.push({ kind: 'transfer', id: r.id, no: r.no, date: r.date, qty: D(r.qty).toFixed(), party: r.party, expected: null }) }
