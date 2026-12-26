@@ -44,6 +44,7 @@ export const DEC26_AR: Record<string, string> = {
   'The value of what is in the stores. An account with no other entries': 'قيمة الموجود في المستودعات. حساب بلا قيود أخرى',
   'Sent to another store, or billed and not here yet': 'مرسل إلى مستودع آخر، أو مفوتر ولم يصل بعد',
   'Owed to the supplier until the bill comes': 'مستحق للمورد حتى تصل الفاتورة',
+  'Written off': 'مشطوب',
   'Count differences, damage and write-offs': 'فروق الجرد والتلف والشطب',
   'A bill dearer or cheaper than the receipt, once the goods are sold': 'فاتورة أعلى أو أقل من الاستلام بعد بيع البضاعة',
   'Choose an account only where this item needs its own. Left on Usual, it posts as every other item does. Entries already posted stay where they are.': 'اختر حساباً فقط حيث يحتاج هذا الصنف إلى حساب خاص به. إذا تُرك على المعتاد فإنه يُرحَّل كبقية الأصناف. القيود المرحَّلة سابقاً تبقى في مكانها.',

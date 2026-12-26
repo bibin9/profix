@@ -210,6 +210,11 @@ test('Finance writes off short goods; Sharjah rejects a request with a reason an
   const d = drawer(page)
   await expect(d.getByTestId('trq-writeoff')).toBeVisible()
   await expect(d.getByTestId('trq-approve')).toHaveCount(0)
+  // the item before: the piece still counts in what the company holds (26 Dec: it went on counting after the write-off)
+  const get = async (path: string) => (await (await page.request.get('/api' + path)).json())
+  const check = async () => ((await get('/home/data-checks')).checks as Row[]).find(c => c.id === 'stock')!
+  const adjusted = async () => ((await get('/stock-cost-adjustments')) as Row[]).filter(a => a.sku === SKU && a.sourceType === 'transfer_write_off').reduce((s, a) => s + Number(a.qty), 0)
+  expect((await check()).ok, JSON.stringify(await check())).toBe(true); expect(await adjusted()).toBe(0)
   await d.getByTestId('trq-writeoff').click()
   await page.getByTestId('trq-reason-text').fill('Lost in transit, driver statement on file')
   await shot(page, 'trq-15-finance-write-off-popup')
@@ -217,6 +222,18 @@ test('Finance writes off short goods; Sharjah rejects a request with a reason an
   await expect(toast(page)).toContainText(/written off/)
   await expect(drawer(page)).toContainText(/Received/i)
   await shot(page, 'trq-16-written-off-closed')
+  // the piece left the item's quantity and value, the stock check still agrees with the ledger, and the button is gone
+  await expect(drawer(page).getByTestId('chain-transit')).not.toContainText('on the way'); await expect(drawer(page).getByTestId('chain-received')).toContainText('5 of 6 units')
+  expect(await adjusted()).toBe(-1); expect((await check()).ok, JSON.stringify(await check())).toBe(true)
+  await expect(drawer(page).getByTestId('trq-writeoff')).toHaveCount(0)
+  for (const who of ['arjun', 'layla', 'yousuf']) {
+    await signIn(page, who)
+    await page.goto('/#/inventory/items'); await ready(page)
+    await page.getByRole('textbox', { name: 'Filter Items' }).fill(SKU)
+    await page.getByRole('button', { name: `Open ${SKU}`, exact: true }).first().click()
+    await expect(drawer(page).getByTestId('item-stock-table')).toBeVisible()
+    await shot(page, `trq-17-item-after-write-off-${who}`)
+  }
 })
 
 test('Q5: Sharjah sends stock unasked; Abu Dhabi refuses it and it goes back', async ({ page }) => {

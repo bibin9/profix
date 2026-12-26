@@ -168,25 +168,31 @@ export interface TransferFacts {
   dispatched?: { date: string }
   cancelled?: boolean
   units: number; received: number
+  /** short units that went back to the sender, or were written off: they are not on the way any more */
+  returned?: number; writtenOff?: number
   receivedOn?: string
   /** how a quantity is written, e.g. 1,250 */
   qty: (n: number) => string
 }
 
 export function transferChain(f: TransferFacts): ChainStep[] {
-  const all = f.received >= f.units && f.units > 0
-  const out = Math.max(0, f.units - f.received)
+  const settled = (f.returned ?? 0) + (f.writtenOff ?? 0)
+  const out = Math.max(0, f.units - f.received - settled)
+  const all = f.units > 0 && out < 0.00001 && (f.received > 0 || !settled)
+  const none = f.units > 0 && out < 0.00001 && !all
   const dispatched: ChainStep = f.dispatched ? { key: 'dispatched', label: 'Dispatched', sub: f.dispatched.date, state: 'done' }
     : { key: 'dispatched', label: 'Dispatched', sub: f.cancelled ? 'Cancelled' : 'Waiting', state: f.cancelled ? 'todo' : 'current' }
   const transit: ChainStep = !f.dispatched ? { key: 'transit', label: 'In transit', sub: '', state: 'todo' }
     : all ? { key: 'transit', label: 'In transit', sub: 'Arrived', state: 'done' }
+    // nothing came in: all of it went back or was written off
+    : none ? { key: 'transit', label: 'In transit', sub: f.returned ? 'Returned' : 'Written off', state: 'done' }
       // round 3: one unit reads "1 unit on the way", not "1 units"
       : { key: 'transit', label: 'In transit', sub: `${f.qty(out)} ${Math.abs(out - 1) < 0.00001 ? 'unit' : 'units'} on the way`, state: 'current' }
-  const received: ChainStep = all ? { key: 'received', label: 'Received', sub: f.receivedOn ?? '', state: 'done' }
+  const received: ChainStep = all ? { key: 'received', label: 'Received', sub: [f.receivedOn, settled ? `${f.qty(f.received)} of ${f.qty(f.units)} units` : ''].filter(Boolean).join(' · '), state: 'done' }
     // round 6: part received and the rest still on the way: In transit is the one current step, and Received says it is in
     // progress with how much is in, so it reads neither as done nor as the step the transfer is on
     : f.received > 0 ? { key: 'received', label: 'Received', sub: `In progress · ${f.qty(f.received)} of ${f.qty(f.units)} ${Math.abs(f.units - 1) < 0.00001 ? 'unit' : 'units'}`, state: 'todo' }
-      : { key: 'received', label: 'Received', sub: f.dispatched ? 'On arrival' : '', state: 'todo' }
+      : { key: 'received', label: 'Received', sub: f.dispatched && !none ? 'On arrival' : '', state: 'todo' }
   return [dispatched, transit, received]
 }
 
