@@ -126,8 +126,7 @@ function KpiCard({ c, theme, rich }: { c: Card; theme: CardTheme; rich: boolean 
   const n = parseShown(c.value)?.n
   const meaning = n == null ? null : n < 0 ? 'loss' : Math.abs(n) < 0.005 ? 'zero' : null
   return (
-    <button type="button" className={cx('hk', rich ? `hk-rich hk-${theme}` : `hk-soft hk-edge-${theme}`, c.alert && 'hk-alert', !c.onClick && 'hk-static', meaning && `hk-is-${meaning}`)} data-meaning={meaning ?? undefined} onClick={c.onClick} data-testid={`home-kpi-${c.key}`} tabIndex={c.onClick ? undefined : -1}
-      aria-label={`${tr(c.label)}: ${c.value}. ${c.sub}. ${c.basis}`}>
+    <button type="button" className={cx('hk', rich ? `hk-rich hk-${theme}` : `hk-soft hk-edge-${theme}`, c.alert && 'hk-alert', !c.onClick && 'hk-static', meaning && `hk-is-${meaning}`)} data-meaning={meaning ?? undefined} onClick={c.onClick} data-testid={`home-kpi-${c.key}`} tabIndex={c.onClick ? undefined : -1}>
       <span className="hk-top"><span className="hk-icon" aria-hidden>{c.icon}</span><span className="hk-label">{tr(c.label)}</span></span>
       <span className="hk-basis">{c.basis}</span>
       <span className="hk-row"><span className="hk-value num"><CountUp value={c.value} /></span>{c.spark && c.spark.length > 1 && <Spark values={c.spark} tone={rich ? 'navy' : 'teal'} />}</span>
@@ -441,7 +440,7 @@ export function HomePage({ search }: { search?: ReactNode }) {
             <button type="button" className="hd-clear" onClick={() => setSel(null)} data-testid="home-clear-selection"><X size={14} aria-hidden /> {tr('Clear selection')}</button>
           </div>}
         </div>
-        <Suspense fallback={<div className="hd-grid hd-grid-loading" aria-busy="true" aria-label={tr('Loading charts')}>{widgets.filter(w => !w.hidden && allowed(w)).map(w => <div key={w.id} className={`hw hw-${w.size} hw-skeleton`} />)}</div>}>
+        <Suspense fallback={<div className="hd-grid hd-grid-loading" aria-busy="true" role="progressbar" aria-label={tr('Loading charts')}>{widgets.filter(w => !w.hidden && allowed(w)).map(w => <div key={w.id} className={`hw hw-${w.size} hw-skeleton`} />)}</div>}>
           <HomeDash key={tab} scope={scope} range={range} sel={sel} setSel={setSel} from={from} widgets={widgets} edit={editCtl} allowed={allowed} classic={classic} people={peopleForDash} />
         </Suspense>
       </section>}

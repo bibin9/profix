@@ -177,7 +177,7 @@ export function ServerRemindersPage() {
         <Kpi icon={<BellRing size={18} />} label="Reminders, 30 days" value={String(history.filter(r => r.date >= addDays(t, -30)).length)} sub={`${history.filter(r => r.date >= addDays(t, -30) && r.level === 3).length} final notices`} />
         <Kpi icon={<Ban size={18} />} label="Accounts on stop" value={String(rows.filter(r => r.onStop).length)} sub="new orders wait for Finance" tone={rows.some(r => r.onStop) ? 'red' : 'teal'} testid="rem-stopped" />
       </div>
-      <div className="rem-steps" aria-label="Reminder steps">
+      <div className="rem-steps" role="group" aria-label="Reminder steps">
         {REMINDER_LEVELS.map(l => <div key={l.level} className={`rem-step l${l.level}`}><b>{l.level}. {l.name}</b><small>From {l.from} day{l.from === 1 ? '' : 's'} late, or after the step before goes unanswered</small><span>{l.tone}</span></div>)}
       </div>
       {sel && letter && <Section title={<>{levelName(sel.next as ReminderLevel)} to {sel.name}</>} actions={<Btn onClick={() => setPick(null)}>Close</Btn>}>

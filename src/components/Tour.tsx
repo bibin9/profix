@@ -72,7 +72,7 @@ export function Tour() {
         <h3>{step.title[ar ? 1 : 0]}</h3>
         <p>{step.body[ar ? 1 : 0]}</p>
         <div className="tour-foot">
-          <span className="tour-dots" aria-label={`${i + 1} / ${steps.length}`}>{steps.map((_, n) => <i key={n} className={n === i ? 'on' : ''} />)}</span>
+          <span className="tour-dots" role="img" aria-label={`${i + 1} / ${steps.length}`}>{steps.map((_, n) => <i key={n} className={n === i ? 'on' : ''} />)}</span>
           {i > 0 && <button className="btn btn-ghost btn-sm" onClick={() => setI(i - 1)}>{t('Back')}</button>}
           <button className="btn btn-primary btn-sm" onClick={() => (last ? end() : setI(i + 1))} data-testid="tour-next">{last ? t('Done') : i === 0 ? t('Start the tour') : t('Next')}</button>
         </div>

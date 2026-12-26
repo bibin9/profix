@@ -113,6 +113,11 @@ test('supplier quotes: Finance types each quote, sees the lowest and the scoreca
   await expect(page.getByTestId('rfq-award')).toHaveCount(0)
   await expect(page.getByTestId('offer-save-s2-LED-12')).toHaveCount(0)
   await shot(page, '465-rfq-awarded')
+  // 26 Dec: a supplier's score sits under that supplier, like their total
+  for (const cell of await page.getByTestId('rfq-matrix').locator('[data-testid^="rfq-grade-"]').all()) {
+    const total = page.getByTestId((await cell.getAttribute('data-testid'))!.replace('grade', 'total'))
+    expect(Math.abs((await cell.boundingBox())!.x - (await total.boundingBox())!.x)).toBeLessThan(2)
+  }
   const after = (await apiGet<{ rows: Row[] }>(page, '/rfqs')).rows.find(r => r.id === rfq.id)!
   const po = await apiGet<Row>(page, `/purchase-orders/${after.poId}`)
   expect(po.status).toBe('draft'); expect(po.supplierId).toBe('s2'); expect(Number(po.lines[0].unitPrice)).toBe(21.5)

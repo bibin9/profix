@@ -85,5 +85,5 @@ export function BillPaper({ file }: { file: File }) {
   useEffect(() => { let on = true; setBad(false); draw(() => on).catch(() => { if (on) setBad(true) }); return () => { on = false } }, [draw])
   return <figure className="bfile-paper" data-testid="bill-paper"><figcaption className="small muted">{file.name}</figcaption>
     {bad && <p className="small muted">{t('This file cannot be shown here. It is still attached.')}</p>}
-    <div ref={box} className="bfile-pages" tabIndex={0} aria-label={t('The bill')} /></figure>
+    <div ref={box} className="bfile-pages" tabIndex={0} role="group" aria-label={t('The bill')} /></figure>
 }

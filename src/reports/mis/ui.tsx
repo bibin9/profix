@@ -69,7 +69,7 @@ export function Select({ label, value, onChange, options, all = 'All', testid }:
 }
 export function ActiveFilters({ chips, onRemove, onReset, count }: { chips: { k: string; label: string; fixed?: boolean }[]; onRemove: (k: string) => void; onReset: () => void; count?: ReactNode }) {
   return (
-    <div className="mis-chips" aria-label={t('Applied filters')}>
+    <div className="mis-chips" role="group" aria-label={t('Applied filters')}>
       {chips.map(c => <span key={c.k} className={cx('mis-chip', c.fixed && 'fixed')}>{c.label}{!c.fixed && <button type="button" aria-label={`${t('Remove filter')} ${c.label}`} onClick={() => onRemove(c.k)}><X size={12} aria-hidden /></button>}</span>)}
       {chips.some(c => !c.fixed) && <button type="button" className="mis-reset" onClick={onReset} data-testid="mis-reset"><RotateCcw size={13} aria-hidden /> {t('Reset filters')}</button>}
       {count && <span className="mis-count">{count}</span>}

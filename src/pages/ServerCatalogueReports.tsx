@@ -169,10 +169,10 @@ export function ServerCatalogueReportsPage() {
       {o && <div className={cx('rb', side.off && 'rb-side-off')}>
         <SlideSide s={side} stack={1000} label="Reports" away="Slide the report list away" back="Slide the report list back" testid="cr-list"><aside className="rb-side card" aria-label="Reports">
           <div className="rb-block"><div className="rb-head"><b>Reports</b></div>
-            <ul className="sr-list" role="radiogroup" aria-label="Reports">
+            <div role="radiogroup" aria-label="Reports"><ul className="sr-list">
               {allowed.map(x => <li key={x.id}><label className={cx('check', x.id === f.report && 'on')} title={x.what}>
                 <input type="radio" name="cr-report" checked={x.id === f.report} onChange={() => set({ report: x.id, by: defaultBy(x.id) })} data-testid={`cr-${x.id}`} /> {x.name}</label></li>)}
-            </ul></div>
+            </ul></div></div>
           <p className="small muted">{def.what}</p>
         </aside></SlideSide>
         <section className="rb-main">

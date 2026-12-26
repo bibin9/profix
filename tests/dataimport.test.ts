@@ -193,3 +193,18 @@ test('a go-live date inside closed books is refused on every row that would post
   assert.deepEqual(rows.map(r => r.status), ['error', 'new'])
   assert.match(rows[0].errors[0], /closed through/)
 })
+
+test('PF8-009: a TRN on an imported customer or supplier is 15 digits starting with 1, unless the record already has it or is abroad', () => {
+  const d = seedData()
+  for (const kind of ['customers', 'suppliers'] as const) {
+    const at = (values: Record<string, string>) => checkRows(d, kind, [{ line: 2, values }], opts(d))[0]!
+    for (const trn of ['200234567890123', '10023456789012', '1002345678901234']) assert.deepEqual([at({ name: 'New Co', trn }).status, at({ name: 'New Co', trn }).errors.join()], ['error', 'A UAE TRN is 15 digits starting with 1.'], trn)
+    assert.equal(at({ name: 'New Co', trn: '1002 3456 7890 123' }).status, 'new')
+    const p = d[kind].find(x => !x.internal && (x.country ?? 'AE') === 'AE')!
+    p.trn = '212345678900003'
+    assert.deepEqual(at({ name: p.name, trn: '212345678900003' }).errors, [])
+    assert.equal(at({ name: p.name, trn: '312345678900003' }).status, 'error')
+    p.country = 'SA'
+    assert.deepEqual(at({ name: p.name, trn: '312345678900003' }).errors, [])
+  }
+})
