@@ -10,6 +10,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { ItemLink, ProfileLink } from '../components/ProfileLink'
 import { Attachments, usePendingFiles } from '../components/Attachments'
 import { MasterSelect, WrapSelect } from '../components/MasterSelect'
+import { useMedia } from '../Shell'
 import { useApp } from '../lib/store'
 import { openProjectsOnServer, stockEntryOnServer, landedCostOnServer, asDraft, type DraftEdit } from '../lib/server'
 import { Drawer, Section, StatusBadge, Field, AsideBlock, AsideRow, DocFacts } from '../components/ui'
@@ -34,7 +35,7 @@ export function STEView({ id }: { id: string }) {
   return (
     <Drawer wide top={<Btn icon={<Eye size={16} />} onClick={() => printView(idx.data, stockEntryView(e))} data-testid="ste-print">{tx('Preview / PDF')}</Btn>} del={{ type: 'stock_adjustment', id: e.id }} title={<>{e.no} <StatusBadge status={e.purpose} /></>} subtitle={<>{e.damageType ? `${e.damageType} · ` : ''}{e.reason}</>}
       head={<DocFacts items={[['Date', fmtDate(e.date)], ['Warehouse', idx.whs.get(e.wh)?.name], [count ? 'Net difference' : 'Stock value', fmtAED(value)], ['Posted to', acc ? `${acc.code} ${acc.name}` : e.account], !!e.projectId && ['Project', <span key="p" data-testid="ste-project-of">{e.projectName ?? (idx.data.projects ?? []).find(p => p.id === e.projectId)?.name ?? ''}</span>], ['By', idx.data.users.find(u => u.id === e.by)?.name ?? '']]} />}>
-      <table data-qcols={count ? '4 5 6' : '4'} className="dt dt-stack"><thead><tr><th>{tx('Item')}</th><ItemHeads />{count && <th className="num">{tx('System')}</th>}{count && <th className="num">{tx('Counted')}</th>}<th className="num">{count ? 'Difference' : 'Quantity'}</th><th className="num">{tx('Unit cost')}</th><th className="num">{tx('Value')}</th><th>{tx('Lots / serials')}</th></tr></thead>
+      <table data-qcols={count ? '4 5 6' : '4'} className="dt dt-stack"><thead><tr><th>{tx('Item')}</th><ItemHeads />{count && <th className="num">{tx('System')}</th>}{count && <th className="num">{tx('Counted')}</th>}<th className="num">{tx(count ? 'Difference' : 'Quantity')}</th><th className="num">{tx('Unit cost')}</th><th className="num">{tx('Value')}</th><th>{tx('Lots / serials')}</th></tr></thead>
         <tbody>{e.lines.map(l => { const m = mv.find(x => x.sku === l.sku); const c = m ? idx.movCost.get(m.id) ?? 0 : 0
           const lots = m ? tr.lotsByMovement.get(m.id)?.map(x => `${x.batch} × ${x.qty}`).join(', ') : ''; const units = m ? tr.unitsByMovement.get(m.id) : undefined
           return <tr key={l.sku} className={count && l.qty ? 'row-warn' : undefined}><td><ItemLink sku={l.sku} /> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><ItemCols sku={l.sku} desc={l.desc} />
@@ -136,6 +137,7 @@ export function LCVView({ id }: { id: string }) {
 
 export function LCVNew({ receiptNo, draft }: { receiptNo?: string; draft?: DraftEdit }) {
   const { idx, act, user, openDrawer, busy, server, serverAct } = useApp()
+  const phone = useMedia('(max-width: 760px)')
   // BR-104 stage 3: opened again from a saved draft, the form starts with what was saved
   const df = (draft?.form ?? {}) as Partial<{ rno: string; sup: string; ref: string; method: 'value' | 'qty'; charges: { label: string; amount: number; vat: boolean }[] }>
   const open = landedReceipts(idx.data)
@@ -163,10 +165,10 @@ export function LCVNew({ receiptNo, draft }: { receiptNo?: string; draft?: Draft
         <Field label="Charges invoice number"><input value={ref} onChange={e => setRef(e.target.value)} data-testid="lcv-ref" /></Field>
         <Field label="Spread the charges by"><select value={method} onChange={e => setMethod(e.target.value as 'value' | 'qty')} data-testid="lcv-method"><option value="value">Value of each item</option><option value="qty">Quantity of each item</option></select></Field>
       </div>
-      <Section title="Charges"><table className="dt line-table"><thead><tr><th>{tx('Charge')}</th><th>{tx('VAT 5%')}</th><th className="num">{tx('Amount (AED)')}</th></tr></thead><tbody>
-        {charges.map((c, i) => <tr key={i}><td><input value={c.label} onChange={e => setCharges(charges.map((x, j) => j === i ? { ...x, label: e.target.value } : x))} /></td>
-          <td><input type="checkbox" checked={c.vat} onChange={e => setCharges(charges.map((x, j) => j === i ? { ...x, vat: e.target.checked } : x))} aria-label={`VAT on ${c.label}`} /></td>
-          <td className="num"><input type="number" className="amt" value={c.amount || ''} onChange={e => setCharges(charges.map((x, j) => j === i ? { ...x, amount: Number(e.target.value) } : x))} data-testid={`lcv-amt-${i}`} /></td></tr>)}
+      <Section title="Charges"><table className={phone ? 'dt line-table line-cards' : 'dt line-table'} data-testid="lcv-charges"><thead><tr><th>{tx('Charge')}</th><th>{tx('VAT 5%')}</th><th className="num">{tx('Amount (AED)')}</th></tr></thead><tbody>
+        {charges.map((c, i) => <tr key={i}><td className="lc-item"><input value={c.label} onChange={e => setCharges(charges.map((x, j) => j === i ? { ...x, label: e.target.value } : x))} /></td>
+          <td className="lc-vat" data-label={tx('VAT 5%')}><input type="checkbox" checked={c.vat} onChange={e => setCharges(charges.map((x, j) => j === i ? { ...x, vat: e.target.checked } : x))} aria-label={`VAT on ${c.label}`} /></td>
+          <td className="num" data-label={tx('Amount (AED)')}><input type="number" className="amt" value={c.amount || ''} onChange={e => setCharges(charges.map((x, j) => j === i ? { ...x, amount: Number(e.target.value) } : x))} data-testid={`lcv-amt-${i}`} /></td></tr>)}
       </tbody></table></Section>
       {sel && <Section title={`Goods on ${sel.r.no}`}><table data-qcols="4" className="dt dt-stack"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th className="num">{tx('Qty')}</th><th className="num">{tx('Unit cost')}</th></tr></thead><tbody>{sel.r.lines.map((l, i) => <tr key={i}><td><ItemLink sku={l.sku} /> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><ItemCols sku={l.sku} /><td data-stack-label={tx('Qty')} className="num">{fmtQty(l.qty)}</td><td data-stack-label={tx('Unit cost')} className="num">{fmtAED(l.cost)}</td></tr>)}</tbody></table></Section>}
     </Drawer>

@@ -55,6 +55,8 @@ const seed = async (page: Page) => {
     return { po, g: all.find(x => x.poId === po.id)! }
   }
   const dxb = await buy(WH), shj = await buy('WH-SHJ')
+  // every test sells from the same shelf: enough comes in first
+  await post(page, '/adjustments', { wh: WH, reason: 'found', lines: lines.map(l => ({ sku: l.sku, qty: 40 })) })
   const o = await post(page, '/sales-orders', { customerId: c.id, wh: WH, date: day, lines }); await post(page, `/sales-orders/${o.id}/confirm`)
   await post(page, `/sales-orders/${o.id}/deliver`, { date: day }); const v = await post(page, `/sales-orders/${o.id}/invoice`, { date: day })
   const prn = await post(page, '/purchase-returns', { poId: dxb.po.id, date: day, reason: 'Damaged in transit', lines: lines.map((_, i) => ({ lineNo: i + 1, qty: '1' })) })
@@ -138,5 +140,44 @@ test('each role reads the cards on its own documents', async ({ browser }) => {
     forgetBranches(); await signIn(page, who)
     for (const [name, kind, id] of own(x)) { await openPanel(page, kind, id); await shoot(page, `390-${who}-${name}`); expect.soft(await wrong(page), `${who} ${name}`).toEqual([]) }
   }
+  await ctx.close()
+})
+
+test('the lists seen only on some documents: project materials, a return request, the landed cost preview', async ({ browser }) => {
+  test.setTimeout(200_000)
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 800 } }), page = await ctx.newPage()
+  await signIn(page, 'layla'); const x = await seed(page), day = today()
+  const see = async (name: string, list: string, words: string[]) => {
+    const t = drawer(page).getByTestId(list); await expect(t).toBeVisible(); await t.evaluate(e => e.scrollIntoView({ block: 'center' })); await page.waitForTimeout(350)
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` })
+    expect(await t.locator('tbody tr').first().evaluate(e => getComputedStyle(e).display), name).toBe('block')
+    for (const w of words) await expect(t.locator(`td[data-stack-label="${w}"]`).first(), name).toBeVisible()
+    expect.soft(await wrong(page), name).toEqual([])
+  }
+  await post(page, '/adjustments', { wh: WH, reason: 'other', purpose: 'issue', projectId: x.prj.id, lines: [{ sku: 'LED-12', qty: -3 }] })
+  const publish = async (definition: object) => { const r = await page.request.put('/api/process/templates/pt-sales/draft', { data: { definition } }); expect(r.status(), await r.text()).toBe(200); await post(page, '/process/templates/pt-sales/publish', { note: 'Phone cards check' }) }
+  await get(page, '/process/setup') // the first look creates the standard flows
+  await publish({ steps: { sales_return_request: 'mandatory' } })
+  const rr = await post(page, `/sales-invoices/${x.v.id}/credit-note`, { reason: 'Damaged in transit', lines: [{ lineNo: 1, qty: '2', returnQty: '1' }] })
+  await publish({}) // the standard flow again
+  for (const lang of ['en', 'ar']) {
+    if (lang === 'ar') { await page.setViewportSize({ width: 1440, height: 900 }); await page.goto('/'); await ready(page); await page.getByTestId('lang-toggle').click(); await expect(page.locator('html')).toHaveAttribute('dir', 'rtl'); await page.setViewportSize({ width: 390, height: 800 }) }
+    const en = (w: string[]) => lang === 'en' ? w : []
+    await openPanel(page, 'project', x.prj.id); await see(`390-${lang}-project-materials`, 'prj-materials', en(['Stock entry', 'Item', 'Qty', 'Cost']))
+    await openPanel(page, 'retreq', rr.returnRequest.id); await see(`390-${lang}-return-request`, 'rr-lines', en(['Credit', 'Back into stock']))
+    if (lang === 'ar') await expect(drawer(page).getByTestId('rr-lines').locator('td[data-stack-label="يعود إلى المخزون"]')).toBeVisible()
+    await openPanel(page, 'po', x.po.id); await drawer(page).getByTestId('po-receive').click()
+    await page.getByTestId('landed-add').click(); await page.getByTestId('landed-supplier-0').selectOption('s1'); await page.getByTestId('landed-label-0').selectOption('Freight'); await page.getByTestId('landed-amt-0').fill('1260.75')
+    const row = page.getByTestId('landed-row-0'); expect(await row.evaluate(e => getComputedStyle(e).display)).toBe('grid')
+    await row.evaluate(e => e.scrollIntoView({ block: 'center' })); await page.waitForTimeout(350); if (SHOTS) await page.screenshot({ path: `${SHOTS}/390-${lang}-landed-charges.png` })
+    await see(`390-${lang}-landed-preview`, 'landed-preview', en(['Goods', 'Landed cost', 'Cost per unit after']))
+  }
+  // the landed cost's own form, and the same charge boxes as a table on a computer
+  await page.goto('/#/procurement/landed-costs'); await page.reload(); await ready(page); await page.getByTestId('lcv-new').click()
+  const form = page.getByTestId('lcv-charges'); await expect(form).toBeVisible(); await form.evaluate(e => e.scrollIntoView({ block: 'center' })); await page.waitForTimeout(350)
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/390-ar-landed-form.png` })
+  expect.soft(await wrong(page), 'landed form').toEqual([])
+  await page.setViewportSize({ width: 1440, height: 900 }); await expect(form.locator('thead')).toBeVisible()
+  expect(await form.locator('tbody tr').first().evaluate(e => getComputedStyle(e).display)).toBe('table-row')
   await ctx.close()
 })

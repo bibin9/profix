@@ -4640,6 +4640,9 @@ html:has(.cv-full) .topnav { z-index: 1; }
   .line-cards tr { gap: 12px; padding: 14px 12px; margin-bottom: 14px; }
   .line-cards td[data-label]::before { margin-bottom: 4px; }
   .line-cards td.lc-amt { align-content: start; }
+  /* landed cost charges: full-width boxes, and the VAT tick at its own size, in line with the amount beside it */
+  .line-cards td:has(+ .lc-vat) > input, .line-cards td.lc-vat + td > input.amt { width: 100% !important; max-width: none !important; min-height: 44px; }
+  .line-cards td.lc-vat > input[type=checkbox] { width: 22px; height: 22px; min-height: 0; margin: 11px 0; }
 }
 /* ---- 25 Dec: customer documents and statements, full screen (components/DocumentViewer.tsx) ---- */
 .modal-wrap.doc-view { z-index: 60; }
