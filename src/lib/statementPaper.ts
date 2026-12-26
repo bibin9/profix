@@ -7,7 +7,7 @@ import type { PaperView } from './paperView'
 
 type Kind = 'customer' | 'supplier'
 const n = (v: string | number | null | undefined) => Number(v ?? 0)
-const TYPE: Record<string, StatementEntry['type']> = { sales_invoice: 'invoice', purchase_bill: 'invoice', opening_balance: 'invoice', customer_receipt: 'payment', supplier_payment: 'payment', pdc: 'payment', credit_note: 'credit', purchase_return: 'credit' }
+const TYPE: Record<string, StatementEntry['type']> = { sales_invoice: 'invoice', purchase_bill: 'invoice', opening_balance: 'invoice', customer_receipt: 'payment', supplier_payment: 'payment', pdc: 'payment', customer_advance: 'payment', supplier_advance: 'payment', credit_note: 'credit', purchase_return: 'credit' }
 const openOf = (os: SOutstanding | null) => (os?.docs ?? []).map(x => ({ days: x.days, amount: n(x.balance) }))
 const whose = (kind: Kind, id: string) => kind === 'customer' ? { customerId: id } : {}
 
@@ -28,7 +28,7 @@ export const currencyView = (d: Data, kind: Kind, st: SStatement, os: SOutstandi
       summary: { ...base.summary!, label: 'Consolidated balance', value: `${cs.base} ${money(cs.consolidatedBase)}` },
       cols: [{ key: 'date', label: 'Date', ar: 'التاريخ' }, { key: 'doc', label: 'Document', ar: 'المستند' }, { key: 'amount', label: 'Amount', ar: 'المبلغ', num: true }, { key: 'rate', label: 'Rate', num: true, optional: true }, { key: 'debit', label: `Debit (${cs.base})`, num: true }, { key: 'credit', label: `Credit (${cs.base})`, num: true },
         { key: 'xd', label: 'Exchange diff.', num: true, optional: true }, { key: 'due', label: 'Due date', optional: true }, { key: 'late', label: 'Days overdue', num: true, optional: true }, { key: 'balance', label: `Balance (${cs.base})`, num: true }],
-      rows: cs.entries.map(e => ({ cells: { date: dmy(e.date), doc: e.docNo, amount: `${e.currency} ${e.foreignAmount == null ? money(n(e.debit) || n(e.credit)) : money(e.foreignAmount)}`, rate: String(e.rate), debit: n(e.debit) ? money(e.debit) : '-', credit: n(e.credit) ? money(e.credit) : '-', xd: money(e.exchangeDifference), due: e.dueDate ? dmy(e.dueDate) : '-', late: e.overdueDays ? String(e.overdueDays) : '-', balance: money(e.balance) } })),
+      rows: cs.entries.map(e => ({ cells: { date: dmy(e.date), doc: e.docNo, amount: `${e.currency} ${e.foreignAmount == null ? money(n(e.debit) || n(e.credit) || n(e.baseAmount)) : money(e.foreignAmount)}`, rate: String(e.rate), debit: n(e.debit) ? money(e.debit) : '-', credit: n(e.credit) ? money(e.credit) : '-', xd: money(e.exchangeDifference), due: e.dueDate ? dmy(e.dueDate) : '-', late: e.overdueDays ? String(e.overdueDays) : '-', balance: money(e.balance) } })),
       empty: 'No entries in this period.',
       extra: [{ title: 'Open in each currency', cols: [{ key: 'cur', label: 'Currency' }, { key: 'open', label: 'Open', num: true }, { key: 'late', label: 'Overdue', num: true }, { key: 'base', label: `In ${cs.base}`, num: true }], rows: cs.outstandingByCurrency.map(o => ({ cells: { cur: o.currency, open: money(o.amount), late: money(o.overdue), base: money(o.baseEquivalent) } })) }],
       totals: [{ label: `Consolidated balance (${cs.base})`, value: `${cs.base} ${money(cs.consolidatedBase)}`, strong: true, id: 'st-consolidated' }], ...agingPart(openOf(os), s.ageing, st.to) }

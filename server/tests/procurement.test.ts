@@ -120,7 +120,7 @@ test('letter of credit: Finance opens it (margin and charges from the bank), rec
   assert.equal((await send('/api/lcs', { ...base, expiry: day(10) }, FIN)).statusCode, 400) // expires before the last shipment
   assert.equal((await send('/api/lcs', { ...base, usanceDays: undefined }, FIN)).statusCode, 400)
   const lc = await ok(send('/api/lcs', base, FIN))
-  assert.equal(lc.status, 'Open'); assert.equal(Number(lc.amount), 36725); assert.equal(Number(lc.margin), 5508.75); assert.deepEqual(lc.actions, ['docs', 'cancel'])
+  assert.equal(lc.status, 'Open'); assert.equal(Number(lc.amount), 36725); assert.equal(Number(lc.margin), 5508.75); assert.deepEqual(lc.actions, ['docs', 'edit', 'cancel'])
   assert.equal((await send('/api/lcs', base, FIN)).statusCode, 409) // the same bank reference twice
   const j1 = await jLines(lc.id)
   assert.equal(j1.filter(l => l.account === '1285').reduce((s, l) => s + Number(l.debit), 0), 5508.75)
