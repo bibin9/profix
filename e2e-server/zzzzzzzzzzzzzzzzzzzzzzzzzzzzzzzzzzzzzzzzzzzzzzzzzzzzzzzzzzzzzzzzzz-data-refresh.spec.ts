@@ -63,6 +63,7 @@ const addCustomer = async (page: Page, name: string) => {
   await d.getByTestId('party-contact').fill('Test Contact'); await d.getByTestId('party-email').fill('contact@customer.example')
   await d.getByTestId('party-vat-status').selectOption('unregistered')
   if (await d.getByTestId('party-trade-licence').count()) await d.getByTestId('party-trade-licence').fill(`TL-${uniq()}`)
+  await d.getByTestId('party-licence-expiry').fill('2099-06-30')
   await d.getByTestId('party-save').click()
   await expect(page.locator('.toast').last()).toContainText(name)
 }

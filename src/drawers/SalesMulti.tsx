@@ -1,5 +1,6 @@
 // D14 (answered yes, customer-wise): several open sales orders of one customer on one delivery note, or billed on one
 // tax invoice, the way several purchase orders of one supplier go on one goods receipt (GRNMulti). Server mode only.
+import { AdjustTotals, adjustSum, useAdjust, type AdjustForm } from '../components/Adjust'
 import { ItemCols, ItemHeads } from '../components/ItemFacts'
 import { draftTitle } from '../lib/draftTitle'
 import { useEffect, useState } from 'react'
@@ -19,7 +20,7 @@ const SO_STATE: Record<string, string> = { confirmed: 'Confirmed', partly_invoic
 
 /** fromForm (14 Dec, combine pending documents): opened from a new invoice or delivery note form after its customer was
  *  chosen; once posted, the form closes too and the new document opens. */
-export interface MultiForm { cust?: string; picked?: string[]; qty?: Record<string, string>; offLines?: string[]; date?: string; vehicle?: string; withGoods?: boolean; dn?: { id: string; no: string }; adv?: AdvanceForm }
+export interface MultiForm { cust?: string; picked?: string[]; qty?: Record<string, string>; offLines?: string[]; date?: string; vehicle?: string; withGoods?: boolean; dn?: { id: string; no: string }; adv?: AdvanceForm; /** the discount and round-off typed on it (26 Dec) */ adj?: AdjustForm }
 export function SalesMulti({ mode, customerId, soId, fromForm, draft, start: pre }: { mode: 'deliver' | 'invoice'; customerId?: string; soId?: string; fromForm?: boolean; draft?: DraftEdit; /** client list 23 Dec (SI-03): what a delivery note of several orders still has to invoice */ start?: MultiForm }) {
   const df = (draft?.form ?? pre ?? {}) as MultiForm
   const { idx, serverAct, openDrawer, closeAllDrawers, busy, can, refreshTick } = useApp()
@@ -59,22 +60,27 @@ export function SalesMulti({ mode, customerId, soId, fromForm, draft, start: pre
   const lineOn = (r: SOpenSOLine) => !offLines.has(k(r))
   const sending = chosen.filter(r => lineOn(r) && q(r) > 0)
   const linesState = pageState(new Set(chosen.filter(lineOn).map(k)), chosen.map(k))
-  // the order's own amounts, in proportion (VAT included on the invoice)
-  const value = round2(sending.reduce((t, r) => t + q(r) / Number(r.qty) * (Number(r.net) + (mode === 'invoice' ? Number(r.vat) : 0)), 0))
   const over = chosen.filter(lineOn).find(r => q(r) > cap(r) + 1e-9 || q(r) < 0)
   const sendingOrders = [...new Set(sending.map(r => r.soId))]
+  // client 26 Dec: the orders' own discounts in proportion, and the round-off left on each order this invoice completes; both can be typed over
+  const part = (r: SOpenSOLine, x: string | undefined) => round2(Number(x ?? 0) * q(r) / Number(r.qty))
+  const completed = sendingOrders.filter(id => { const ls = sending.filter(r => r.soId === id); return ls.length === ls[0]!.openLines && ls.every(r => Math.abs(q(r) - Number(r.ofOrder)) < 1e-9) })
+  const adj = useAdjust(df.adj, { docDisc: round2(sending.reduce((t, r) => t + part(r, r.docDiscount), 0)), roundOff: round2(completed.reduce((t, id) => t + Number(sending.find(r => r.soId === id)!.roundOffLeft ?? 0), 0)) })
+  const sum = adjustSum(sending.map(r => ({ net: round2(part(r, r.net) + part(r, r.docDiscount)), share: part(r, r.docDiscount), rate: Number(r.net) ? Math.round(Number(r.vat) / Number(r.net) * 1000) / 1000 : 0 })), adj)
+  // the order's own amounts, in proportion (VAT included on the invoice)
+  const value = mode === 'invoice' ? sum.total : round2(sending.reduce((t, r) => t + q(r) / Number(r.qty) * Number(r.net), 0))
   // client 26 Dec: the customer's advances on the invoice: each order's own by itself, one on account when it is tagged here
   const adv = useAdvancePick({ on: mode === 'invoice', customerId: cust, soIds: sendingOrders, branchId: first?.branchId ?? '', date, total: value, initial: df.adv })
   const ready = sendingOrders.length >= 2 && !over && !adv.gap
   const body = () => sendingOrders.map(id => ({ soId: id, lines: sending.filter(r => r.soId === id).map(r => ({ lineNo: r.lineNo, qty: q(r) })) }))
   const nos = () => sendingOrders.map(id => orders.find(o => o.soId === id)?.docNo).join(', ')
   // PROfix save concept (BR-104 stage 3): Save keeps the document as a draft; Submit posts it
-  const keep = <T,>(fn: () => Promise<T>) => asDraft({ docType: mode === 'deliver' ? 'delivery' : 'invoice', form: { multi: true, cust, picked, qty, offLines: [...offLines], date, vehicle, withGoods, adv: adv.form, ...(df.dn ? { dn: df.dn } : {}) },
+  const keep = <T,>(fn: () => Promise<T>) => asDraft({ docType: mode === 'deliver' ? 'delivery' : 'invoice', form: { multi: true, cust, picked, qty, offLines: [...offLines], date, vehicle, withGoods, adv: adv.form, ...(mode === 'invoice' ? { adj: adj.form } : {}), ...(df.dn ? { dn: df.dn } : {}) },
     summary: { party: idx.data.customers.find(c => c.id === cust)?.name ?? '', amount: value, date, text: nos() }, edit: draft, closeForm: fromForm }, fn)
   const save = () => mode === 'deliver'
     ? void serverAct(() => keep(() => deliverManyOnServer({ date, vehicle, orders: body() })), r => tf('Delivery note {dn} posted for orders {nos}. Invoice them when you are ready.', { dn: r.docNo, nos: nos() }))
       .then(r => { if (r) { if (fromForm) closeAllDrawers(); openDrawer({ kind: 'so', id: sendingOrders[0]! }, !fromForm) } })
-    : void serverAct(() => keep(() => invoiceManyOnServer({ date, orders: body(), ...(df.dn ? { deliveryId: df.dn.id } : {}), ...(withGoods ? { deliver: true, vehicle } : {}), advances: adv.body })),
+    : void serverAct(() => keep(() => invoiceManyOnServer({ date, orders: body(), ...adj.sent, ...(df.dn ? { deliveryId: df.dn.id } : {}), ...(withGoods ? { deliver: true, vehicle } : {}), advances: adv.body })),
       r => r.delivery ? tf('Tax invoice {inv} raised for orders {nos}; the goods went out on {dn}.', { inv: r.docNo, nos: nos(), dn: r.delivery.docNo }) : tf('Tax invoice {inv} raised for orders {nos}.', { inv: r.docNo, nos: nos() }))
       .then(r => { if (r) { if (fromForm) closeAllDrawers(); openDrawer({ kind: 'invoice', id: r.id }, !fromForm) } })
   const deliver = mode === 'deliver'
@@ -115,7 +121,8 @@ export function SalesMulti({ mode, customerId, soId, fromForm, draft, start: pre
             <td className="num">{fmtQty(Number(r.qty))}</td><td className="num">{fmtQty(Number(deliver ? r.delivered : r.invoiced))}</td><td className="num">{fmtQty(Number(r.left))}{Number(r.ahead ?? 0) > 0 && <div className="small muted" data-testid={`so-multi-ahead-${r.docNo}-${r.lineNo}`}>{tf('{n} not yet sent', { n: fmtQty(Number(r.ahead)) })}</div>}{withGoods && Number(r.undelivered ?? 0) > 0 && <div className="small muted" data-testid={`so-multi-undelivered-${r.docNo}-${r.lineNo}`}>+ {fmtQty(Number(r.undelivered))} {t('not yet sent')}</div>}</td>
             <td className="num"><input type="number" className="amt" min={0} max={cap(r)} disabled={!lineOn(r)} value={qty[k(r)] ?? String(cap(r))} onChange={e => setQty(x => ({ ...x, [k(r)]: e.target.value }))} aria-label={`${deliver ? t('Deliver now') : t('Invoice now')} ${r.docNo} ${t('line')} ${r.lineNo}`} data-testid={`so-multi-qty-${r.docNo}-${r.lineNo}`} /></td>
             <td className="num">{fmtAED(Number(r.unitPrice))}</td></tr>)}</tbody></table>
-        <div className="totals"><b data-testid="so-multi-value">{deliver ? t('Value at order prices') : t('Invoice total with VAT')} {fmtAED(value)}</b></div>
+        {deliver ? <div className="totals"><b data-testid="so-multi-value">{t('Value at order prices')} {fmtAED(value)}</b></div>
+          : <AdjustTotals sum={sum} a={adj} id="so-multi" testid="so-multi-totals" grandId="so-multi-value" grand="Invoice total with VAT" fx={first?.currency ? { currency: first.currency, rate: Number(first.fxRate) } : undefined} />}
         {over && <p className="field-error" data-testid="so-multi-over">{over.sku} on {over.docNo}: only {fmtQty(cap(over))} {deliver ? 'is still to deliver' : 'is ready to invoice'}.</p>}
         {!over && picked.length > 0 && sendingOrders.length < 2 && <p className="muted small" data-testid="so-multi-need-two">{deliver ? 'Tick at least two orders with something to deliver. One order is delivered from its own screen.' : 'Tick at least two orders with something to invoice. One order is invoiced from its own screen.'}</p>}
         <p className="muted small">{deliver ? 'Enter less for a part delivery. The rest stays open on its order. Each order keeps its own delivered quantities and status.' : withGoods ? 'Goods not yet sent go out on one delivery note with this invoice. Each order keeps its own delivered and invoiced quantities and status.' : ahead ? t('Goods not yet sent stay in the store: they go out on a delivery note made from the invoice. Each order keeps its own invoiced quantities and status.') : 'Only what went out on delivery notes, and services, can be invoiced. Each order keeps its own invoiced quantities and status.'}</p>
