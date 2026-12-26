@@ -59,6 +59,18 @@ export const DEC25_AR: Record<string, string> = {
   'With tax': 'شامل الضريبة',
   'The price of one unit with VAT. Type it here and the price without VAT is worked out, or the other way round.': 'سعر الوحدة شاملاً ضريبة القيمة المضافة. اكتبه هنا فيُحسب السعر بدون الضريبة، أو العكس.',
   'From the item master. Change it here for this document only.': 'من بطاقة الصنف. غيّره هنا لهذا المستند فقط.',
+  // 26 Dec: advances on the supplier bill, and the six stock figures on the item page
+  'Back to automatic': 'العودة إلى التلقائي',
+  'Used from advances': 'المستخدم من الدفعات المقدمة', 'Advances set off': 'الدفعات المقدمة المخصومة', '{amt} of advance {no} is set off.': 'خُصم {amt} من الدفعة المقدمة {no}.',
+  'An advance has less left than the amount typed.': 'المتبقي من إحدى الدفعات المقدمة أقل من المبلغ المكتوب.', 'The advances used are more than the bill.': 'الدفعات المقدمة المستخدمة أكبر من الفاتورة.',
+  'Only a user who can post in Finance can change these amounts.': 'لا يغيّر هذه المبالغ إلا من يحق له الترحيل في المالية.',
+  'This supplier has no order with goods received and not yet billed.': 'لا يوجد لهذا المورد أمر استُلمت بضاعته ولم يُفوتر بعد.',
+  // notes behind the i on the six stock figures and on a bill's advances
+  'Everything sold on open sales orders and not yet delivered, whether it is in stock or not.': 'كل ما بيع على أوامر البيع المفتوحة ولم يُسلَّم بعد، سواء كان في المخزون أم لا.',
+  'The part of Committed that the stock here does not cover.': 'الجزء من الملتزم به الذي لا يغطيه المخزون هنا.',
+  'Still to come into this warehouse on open purchase orders.': 'ما زال قادماً إلى هذا المستودع على أوامر الشراء المفتوحة.',
+  'How much of this advance goes against the invoice or bill you are making. Type 0 to keep an advance for later.': 'المبلغ الذي يُستخدم من هذه الدفعة المقدمة في الفاتورة التي تعدّها. اكتب 0 لإبقاء الدفعة لوقت لاحق.',
+  'An advance paid for this order is set off automatically. To use one paid on account, type the amount. Type 0 to keep an advance for later.': 'الدفعة المدفوعة لهذا الأمر تُخصم تلقائياً. لاستخدام دفعة على الحساب، اكتب المبلغ. اكتب 0 لإبقاء الدفعة لوقت لاحق.',
   // 26 Dec: Edit on assets, prepaid schedules, letters of credit, service calls, tasks, estimates, recruitment, goals, compound units, tills and devices
   'Edit asset': 'تعديل الأصل', 'Edit service call': 'تعديل طلب الخدمة', 'Edit task': 'تعديل المهمة', 'Edit till': 'تعديل نقطة البيع', 'Edit goals': 'تعديل الأهداف', 'Edit goals of {name}': 'تعديل أهداف {name}', 'Goals saved.': 'حُفظت الأهداف.',
   "This asset can't be changed: it is sold or scrapped, or in a branch you do not work in.": 'لا يمكن تعديل هذا الأصل: فقد بيع أو أُتلف، أو أنه في فرع لا تعمل فيه.',
