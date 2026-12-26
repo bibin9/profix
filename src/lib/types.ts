@@ -649,6 +649,8 @@ export interface Budget { id: string; year: string; account: string; cc: string;
 export interface Asset {
   id: string; no: string; name: string; category: string; account: string; branchId: string; purchaseDate: string; cost: number; salvage: number; lifeMonths: number
   depreciated: { month: string; amount: number; journalId: string }[]; disposed?: { date: string; proceeds: number; journalId: string; gainLoss: number }
+  /** Server books: the version Edit saves over, whether this user may edit it, and whether its value is fixed by posted depreciation. */
+  rev?: string; canEdit?: boolean; locked?: boolean
 }
 /** Employee expense claim: petty spends paid personally, approved and reimbursed. */
 export interface ExpenseClaim {

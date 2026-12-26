@@ -4,7 +4,7 @@ import { StockFigureDocs } from './StockFigure'
 import { BankDrawer } from '../pages/ServerMasters'
 import { BOMView, BOMNew, WOView, WONew } from './Manufacturing'
 import { ProjectView, ProjectNew, TimeNew, ServiceView, ServiceNew } from './Projects'
-import { ServerProjectView, ServerProjectNew, ServerTimeNew, ServerServiceView, ServerServiceNew } from './ServerProjects'
+import { ServerProjectView, ServerProjectNew, ServerTimeNew, ServerServiceView, ServerServiceNew, ServerTaskEdit } from './ServerProjects'
 import { SERVER } from '../lib/server'
 import { ServerMRView } from '../pages/ServerProcurement'
 import { AssetView, AssetNew, ClaimView, ClaimNew } from './Control'
@@ -68,8 +68,8 @@ const TXN = new Set<DrawerSpec['kind']>([
   // client feedback 16 Dec ("all the screens they want"): every other record and form opens at the full window width as
   // well: masters, CRM, projects, assets, manufacturing, HR. A "+ New" popup over a document stays a popup (quick).
   'item-new', 'item-edit', 'party-new', 'party-edit', 'warehouse-new', 'warehouse-edit', 'unit-new', 'branch-new', 'branch-edit', 'account-new', 'bank-new', 'salesman-new', 'account', 'group',
-  'deal', 'deal-new', 'deal-edit', 'lead', 'lead-new', 'lead-import', 'lead-merge', 'customer-merge', 'campaign-new', 'contact-new', 'activity-new', 'message-new', 'ticket', 'ticket-new', 'wo', 'wo-new', 'bom', 'bom-new', 'project', 'project-new', 'project-edit', 'time-new', 'time-edit', 'service', 'service-new',
-  'asset', 'asset-new', 'grni', 'stock-figure', 'leave-new', 'payroll', 'payslip'])
+  'deal', 'deal-new', 'deal-edit', 'lead', 'lead-new', 'lead-import', 'lead-merge', 'customer-merge', 'campaign-new', 'contact-new', 'activity-new', 'message-new', 'ticket', 'ticket-new', 'wo', 'wo-new', 'bom', 'bom-new', 'project', 'project-new', 'project-edit', 'time-new', 'time-edit', 'service', 'service-new', 'service-edit', 'task-edit',
+  'asset', 'asset-new', 'asset-edit', 'grni', 'stock-figure', 'leave-new', 'payroll', 'payslip'])
 
 /** Screens that create a transaction: Reset (start the form again) and Cancel sit beside Save (9 Dec request).
  *  Masters and their "+ New" popups are not in it; nor are views of saved documents. */
@@ -166,8 +166,11 @@ function one(d: DrawerSpec, k: string) {
     case 'time-edit': return <ServerTimeNew key={k} editId={d.id} />
     case 'service': return SERVER ? <ServerServiceView key={k} id={d.id} /> : <ServiceView key={k} id={d.id} />
     case 'service-new': return SERVER ? <ServerServiceNew key={k} /> : <ServiceNew key={k} />
+    case 'service-edit': return <ServerServiceNew key={k} editId={d.id} />
+    case 'task-edit': return <ServerTaskEdit key={k} id={d.id} />
     case 'asset': return <AssetView key={k} id={d.id} />
     case 'asset-new': return <AssetNew key={k} />
+    case 'asset-edit': return <AssetNew key={k} editId={d.id} />
     case 'claim': return <ClaimView key={k} id={d.id} />
     case 'claim-new': return d.draftOf ? <DraftLoader key={k} id={d.draftOf}>{x => <ClaimNew draft={x} />}</DraftLoader> : <ClaimNew key={k} />
     case 'pdc-new': return d.draftOf ? <DraftLoader key={k} id={d.draftOf} amend={d.amendPosted}>{x => <PDCNew direction={d.direction} draft={x} />}</DraftLoader> : <PDCNew key={k} direction={d.direction} partyId={d.partyId} />

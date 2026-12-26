@@ -71,4 +71,14 @@ export const DEC25_AR: Record<string, string> = {
   'Still to come into this warehouse on open purchase orders.': 'ما زال قادماً إلى هذا المستودع على أوامر الشراء المفتوحة.',
   'How much of this advance goes against the invoice or bill you are making. Type 0 to keep an advance for later.': 'المبلغ الذي يُستخدم من هذه الدفعة المقدمة في الفاتورة التي تعدّها. اكتب 0 لإبقاء الدفعة لوقت لاحق.',
   'An advance paid for this order is set off automatically. To use one paid on account, type the amount. Type 0 to keep an advance for later.': 'الدفعة المدفوعة لهذا الأمر تُخصم تلقائياً. لاستخدام دفعة على الحساب، اكتب المبلغ. اكتب 0 لإبقاء الدفعة لوقت لاحق.',
+  // 26 Dec: Edit on assets, prepaid schedules, letters of credit, service calls, tasks, estimates, recruitment, goals, compound units, tills and devices
+  'Edit asset': 'تعديل الأصل', 'Edit service call': 'تعديل طلب الخدمة', 'Edit task': 'تعديل المهمة', 'Edit till': 'تعديل نقطة البيع', 'Edit goals': 'تعديل الأهداف', 'Edit goals of {name}': 'تعديل أهداف {name}', 'Goals saved.': 'حُفظت الأهداف.',
+  "This asset can't be changed: it is sold or scrapped, or in a branch you do not work in.": 'لا يمكن تعديل هذا الأصل: فقد بيع أو أُتلف، أو أنه في فرع لا تعمل فيه.',
+  "This call can't be changed: it is already resolved.": 'لا يمكن تعديل هذا الطلب: فقد تم حله.',
+  "This task can't be changed: its project is not open.": 'لا يمكن تعديل هذه المهمة: مشروعها غير مفتوح.',
+  'Depreciation is already posted from it, so it stays.': 'رُحّل الإهلاك بناءً عليه، لذا يبقى كما هو.',
+  'Already posted to the books, so it stays.': 'مُرحّل في الدفاتر، لذا يبقى كما هو.', 'A month is already posted, so it stays.': 'رُحّل شهر بالفعل، لذا يبقى كما هو.',
+  'Its BOQ lines are under the sections of this trade, so it stays.': 'بنود جدول الكميات تحت أقسام هذا التخصص، لذا يبقى كما هو.',
+  'Used for the packs added from now on. Items keep the packs already saved on them.': 'يُستخدم للعبوات التي تُضاف من الآن. تحتفظ الأصناف بالعبوات المحفوظة عليها.',
+  'The supplier, bank account, amount, margin and charges are already posted, so they stay. To change those, cancel this LC and open it again.': 'المورد والحساب البنكي والمبلغ والهامش والرسوم مُرحّلة، لذا تبقى كما هي. لتغييرها ألغِ هذا الاعتماد وافتحه من جديد.',
 }

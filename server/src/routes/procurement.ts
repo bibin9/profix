@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { randomUUID } from 'node:crypto'
 import { withCompany, type Tx } from '../db.js'
 import { audit } from '../audit.js'
-import { requirePerm, requireBranch, canBranch, can, HttpError, notFound, badRequest, conflict, forbidden, isScreenBased, screenCan, type Principal } from '../access.js'
+import { requirePerm, requireBranch, canBranch, can, HttpError, notFound, badRequest, conflict, changedSince, forbidden, isScreenBased, screenCan, type Principal } from '../access.js'
 import { nextDocNo } from '../numbering.js'
 import { D, parseDec, Decimal } from '../money.js'
 import { postJournal } from '../ledger.js'
@@ -251,10 +251,10 @@ const LC_COLS = `l.id, l.doc_no AS "docNo", to_char(l.doc_date,'YYYY-MM-DD') AS 
   l.bank_ref AS "bankRef", l.currency, l.amount_fx AS "amountFx", l.rate, l.amount, l.margin_pct AS "marginPct", l.margin, l.charges, l.terms, l.usance_days AS "usanceDays",
   to_char(l.last_shipment,'YYYY-MM-DD') AS "lastShipment", to_char(l.expiry,'YYYY-MM-DD') AS expiry, l.incoterm, l.port, l.status, to_char(l.docs_on,'YYYY-MM-DD') AS "docsOn", l.docs_note AS "docsNote",
   to_char(l.settled_on,'YYYY-MM-DD') AS "settledOn", l.bill_id AS "billId", b.doc_no AS "billNo", l.margin_used AS "marginUsed", l.paid_cash AS "paidCash", l.tr_id AS "trId",
-  to_char(l.cancelled_on,'YYYY-MM-DD') AS "cancelledOn", l.cancel_reason AS "cancelReason", l.settle_rate AS "settleRate", l.fx_diff AS "fxDiff"`
+  to_char(l.cancelled_on,'YYYY-MM-DD') AS "cancelledOn", l.cancel_reason AS "cancelReason", l.settle_rate AS "settleRate", l.fx_diff AS "fxDiff", l.xmin::text AS rev`
 interface LcRow { id: string; docNo: string; date: string; branchId: string; bankAccount: string; supplierId: string; supplierName: string; poId: string | null; bankRef: string; currency: string; amountFx: string; rate: string; amount: string;
   marginPct: string; margin: string; charges: string; terms: 'sight' | 'usance'; usanceDays: number | null; lastShipment: string; expiry: string; incoterm: string; port: string; status: string; docsOn: string | null; docsNote: string | null;
-  settledOn: string | null; billId: string | null; billNo: string | null; marginUsed: string | null; paidCash: string | null; trId: string | null; cancelledOn: string | null; cancelReason: string | null; settleRate: string | null; fxDiff: string | null }
+  settledOn: string | null; billId: string | null; billNo: string | null; marginUsed: string | null; paidCash: string | null; trId: string | null; cancelledOn: string | null; cancelReason: string | null; settleRate: string | null; fxDiff: string | null; rev: string }
 async function readLc(tx: Tx, companyId: string, id: string) {
   return (await tx.query<LcRow>(`SELECT ${LC_COLS} FROM letter_of_credit l JOIN party s ON s.company_id=l.company_id AND s.id=l.supplier_id
     LEFT JOIN purchase_bill b ON b.company_id=l.company_id AND b.id=l.bill_id WHERE l.company_id=$1 AND l.id=$2`, [companyId, id])).rows[0] ?? null
@@ -265,7 +265,7 @@ async function loadLc(tx: Tx, p: Principal, id: string) {
   return (await readLc(tx, p.companyId, id))!
 }
 const lcActions = (p: Principal, l: LcRow) => !can(p, 'finance', 'post') || !canBranch(p, l.branchId) ? [] :
-  l.status === 'Open' ? ['docs', 'cancel'] : l.status === 'Documents received' ? ['settle', 'cancel'] : []
+  l.status === 'Open' ? ['docs', 'edit', 'cancel'] : l.status === 'Documents received' ? ['settle', 'cancel'] : []
 async function bankAccount(tx: Tx, companyId: string, code: string) {
   const a = (await tx.query<{ bank: boolean; active: boolean }>('SELECT bank, active FROM account WHERE company_id=$1 AND code=$2', [companyId, code])).rows[0]
   if (!a || !a.bank || !a.active) throw badRequest('Choose the bank account the LC is opened with.')
@@ -699,6 +699,34 @@ export async function procurementRoutes(app: FastifyInstance) {
       await audit(tx, p, 'open', 'letter_of_credit', id, null, { docNo, bankRef: b.bankRef, supplierId: s.id, currency: b.currency, amountFx: b.amountFx.toFixed(2), amount: amount.toFixed(2), margin: margin.toFixed(2), charges: b.charges.toFixed(2) }, req.ip)
       const lc = (await readLc(tx, p.companyId, id))!
       return { ...lc, journal: j?.docNo ?? null, actions: lcActions(p, lc) }
+    })
+  })
+
+  /** The bank amended it, or it was typed wrong: its number, dates, payment terms and shipping, until the documents are in.
+      The supplier, amount, margin and charges are already posted, so those stay: cancel the LC and open it again to change them. */
+  app.put('/lcs/:id', async req => {
+    const p = me(req)
+    requirePerm(p, 'finance', 'post')
+    const id = (req.params as { id: string }).id
+    const b = z.object({
+      bankRef: z.string().trim().min(1, "Enter the bank's LC number.").max(60), terms: z.enum(['sight', 'usance']), usanceDays: z.number().int().min(1).max(360).optional(),
+      lastShipment: dateStr, expiry: dateStr, incoterm: z.string().trim().max(10).default('CFR'), port: z.string().trim().max(60).default(''), rev: z.string().max(40),
+    }).parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      const lc = await loadLc(tx, p, id)
+      if (lc.status !== 'Open') throw conflict(`${lc.docNo} is ${lc.status.toLowerCase()}, so it can no longer change.`)
+      if (lc.rev !== b.rev) throw changedSince(lc.docNo)
+      if (b.terms === 'usance' && !b.usanceDays) throw badRequest('Enter the usance days, such as 90.')
+      if (b.lastShipment < lc.date) throw badRequest('The latest shipment date is before the LC date.')
+      if (b.expiry < b.lastShipment) throw badRequest('The LC must expire on or after the latest shipment date.')
+      if ((await tx.query(`SELECT 1 FROM letter_of_credit WHERE company_id=$1 AND lower(bank_ref)=lower($2) AND status <> 'Cancelled' AND id <> $3`, [p.companyId, b.bankRef, id])).rowCount) throw conflict(`LC ${b.bankRef} is already recorded.`)
+      const next = { bankRef: b.bankRef, terms: b.terms, usanceDays: b.terms === 'usance' ? b.usanceDays! : null, lastShipment: b.lastShipment, expiry: b.expiry, incoterm: b.incoterm || 'CFR', port: b.port }
+      const was = Object.fromEntries(Object.keys(next).map(k => [k, lc[k as keyof typeof next]]))
+      await tx.query('UPDATE letter_of_credit SET bank_ref=$3, terms=$4, usance_days=$5, last_shipment=$6, expiry=$7, incoterm=$8, port=$9 WHERE company_id=$1 AND id=$2',
+        [p.companyId, id, next.bankRef, next.terms, next.usanceDays, next.lastShipment, next.expiry, next.incoterm, next.port])
+      await audit(tx, p, 'update', 'letter_of_credit', id, was, next, req.ip)
+      const now = (await readLc(tx, p.companyId, id))!
+      return { ...now, actions: lcActions(p, now) }
     })
   })
 

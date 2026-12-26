@@ -2603,6 +2603,30 @@ export async function salesRoutes(app: FastifyInstance) {
     })
   })
 
+  /** Rename a till, or sell from another store, between shifts. A till that has sold stays in its branch, because its shifts are listed there. */
+  app.put('/pos/terminals/:id', async req => {
+    const p = me(req)
+    if (!can(p, 'settings', 'create') && !can(p, 'finance', 'post')) throw forbidden('Only the owner or Finance can set up a till.')
+    const { id } = req.params as { id: string }
+    const b = z.object({ name: z.string().trim().min(1, 'Name the till.').max(80), wh: z.string().min(1, 'Choose the store the till sells from.') }).parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      const t = (await tx.query<{ name: string; wh: string; active: boolean }>('SELECT name, wh, active FROM pos_terminal WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, id])).rows[0]
+      if (!t || !t.active) throw notFound('Till')
+      const old = (await tx.query<{ branch_id: string }>('SELECT branch_id FROM warehouse WHERE company_id=$1 AND id=$2', [p.companyId, t.wh])).rows[0]!.branch_id
+      requireBranch(p, old)
+      if ((await tx.query(`SELECT 1 FROM pos_shift WHERE company_id=$1 AND terminal_id=$2 AND status='Open'`, [p.companyId, id])).rowCount) throw conflict(`${t.name} has an open shift. Close it first.`)
+      if (b.wh !== t.wh) {
+        const w = await warehouse(tx, p.companyId, b.wh)
+        requireBranch(p, w.branchId)
+        if (w.branchId !== old && (await tx.query('SELECT 1 FROM pos_shift WHERE company_id=$1 AND terminal_id=$2 LIMIT 1', [p.companyId, id])).rowCount) throw conflict(`${t.name} has already sold in its branch. Choose a store there, or add another till for the other branch.`)
+      }
+      if ((await tx.query('SELECT 1 FROM pos_terminal WHERE company_id=$1 AND lower(name)=lower($2) AND active AND id <> $3', [p.companyId, b.name, id])).rowCount) throw conflict(`A till called ${b.name} already exists.`)
+      await tx.query('UPDATE pos_terminal SET name=$3, wh=$4 WHERE company_id=$1 AND id=$2', [p.companyId, id, b.name, b.wh])
+      await audit(tx, p, 'update', 'pos_terminal', id, { name: t.name, wh: t.wh }, { name: b.name, wh: b.wh }, req.ip)
+      return { id, name: b.name, wh: b.wh }
+    })
+  })
+
   app.post('/pos/shifts', async req => {
     const p = me(req)
     requireSell(p)
