@@ -4286,6 +4286,15 @@ input.line-box-grown { position: relative; z-index: 3; max-width: none; backgrou
 /* client notes 17 Dec (4.1): custom ageing bucket limits on the ageing reports */
 .age-custom-row { display: flex; gap: 4px; align-items: center }
 .age-custom-row input { width: 160px }
+/* 26 Dec: the same choice on a dashboard card, a chart and the customer and supplier pages, on a line of its own */
+.age-pick { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; margin: 8px 0 10px; }
+.age-pick .tf { min-width: 0; max-width: 100%; }
+.age-pick select { max-width: 100%; }
+@media (min-width: 641px) { .doc-tools .age-set select, [data-testid=soa-filters] .toolbar .age-set select { min-width: 220px; max-width: none; } }
+@media (max-width: 640px) {
+  :is(.age-pick, .doc-tools, [data-testid=soa-filters] .toolbar) > :is(.age-set, .age-custom) { flex: 1 1 100%; } :is(.age-pick, .doc-tools, [data-testid=soa-filters] .toolbar) > .age-set select { width: 100%; max-width: none; }
+  :is(.age-pick, .doc-tools, [data-testid=soa-filters] .toolbar) .age-custom-row input { flex: 1; min-width: 0; width: auto; }
+}
 /* 17 Dec: no scan box on a document's lines; Add item takes the whole row up to Select lines and Find items, on every width */
 .lines > .scan-row > .ms-pick { flex: 1 1 0; min-width: 0; width: auto; }
 .lines > .scan-row > .ms-pick select { width: 100%; }

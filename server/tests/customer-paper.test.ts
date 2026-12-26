@@ -22,7 +22,7 @@ const PAPER = { look: 'band', accent: '#1f3a5f', arabic: false, hide: ['words'],
 test('the owner saves the design for everyone; others cannot; a wrong one is refused; other settings keep it', async () => {
   await ok(req('PUT', '/api/company/paper', OWN, PAPER))
   for (const c of [WH, SAL, FIN]) { assert.deepEqual((await ok(req('GET', '/api/company', c))).features.paper, PAPER); await fails(req('PUT', '/api/company/paper', c, PAPER), 403) }
-  for (const bad of [{ look: 'neon' }, { accent: 'red;}' }, { ageing: [] }, { ageing: [30, 30] }, { ageing: [60, 30] }, { ageing: [1, 2, 3, 4, 5, 6] }, { ageing: [10.5] }, { hide: ['<b>'] }]) await fails(req('PUT', '/api/company/paper', OWN, { ...PAPER, ...bad }), 400)
+  for (const bad of [{ look: 'neon' }, { accent: 'red;}' }, { ageing: [] }, { ageing: [30, 30] }, { ageing: [60, 30] }, { ageing: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] }, { ageing: [30, 3651] }, { ageing: [10.5] }, { hide: ['<b>'] }]) await fails(req('PUT', '/api/company/paper', OWN, { ...PAPER, ...bad }), 400)
   await ok(req('PUT', '/api/company/features', OWN, { industries: ['trading'], hiddenPages: [], hiddenModules: [], edition: 'business' }))
   await ok(req('PUT', '/api/company/theme', OWN, { theme: 'plum' }))
   assert.deepEqual((await ok(req('GET', '/api/company', OWN))).features.paper, PAPER)
