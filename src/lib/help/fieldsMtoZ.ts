@@ -2,6 +2,8 @@
 export const FIELD_HELP_M_Z: Record<string, string> = {
   'provider-name': 'The name of your Accredited Service Provider, as you want to see it on the e-invoicing screens.',
   'provider-system': 'Sandbox is the provider\'s test system: every status is marked as a test. Live sends real tax documents to your customers and the FTA.',
+  'purchase-cost-in-the-item-dropdown': 'Whether this role sees what is left of each purchase, and what it cost, while picking an item on a document. The Owner always sees it.',
+  'qty-left': 'How much of this purchase is still in stock. The oldest stock is counted as sold first.',
   'reached': 'How many got to this step or further, until today.',
   'reason-field': 'The field of the provider\'s answer that says why a document was rejected. Write a field inside another with a dot.',
   'received-confirmation-path': 'The path PROfix calls to tell the provider that an e-invoice was received, with {id} for its ID. Leave it empty if the provider has none.',

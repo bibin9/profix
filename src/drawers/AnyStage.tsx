@@ -147,7 +147,7 @@ export function GRNNew({ supplierId, draft }: { supplierId?: string; draft?: Dra
         <button className="link" onClick={() => openDrawer({ kind: 'bill-new', ...(sup ? { supplierId: sup } : {}) }, true)} data-testid="grn-to-bill">{tx('New supplier bill')}</button></div>}
       {sup && <PendingForParty kind="receive" partyId={sup} />}
       <Section title="Items received">
-        <LineEditor side="buy" party={sup || undefined} lines={lines} onChange={setLines} amountLabel="Cost" defaultAmount={it => it.cost} />
+        <LineEditor wh={wh} side="buy" party={sup || undefined} lines={lines} onChange={setLines} amountLabel="Cost" defaultAmount={it => it.cost} />
         <div className="totals"><b>Net value {fmtAED(net)}</b></div>
       </Section>
       {landed.section()}
@@ -388,7 +388,7 @@ export function DirectReturnNew({ kind, partyId, draft }: { kind: 'prn' | 'srn';
       {/* Phase 3: goods from several invoices or orders of this party go back in one step */}
       {party && <PendingForParty kind={prn ? 'preturn' : 'creturn'} partyId={party} />}
       <Section title={prn ? 'Items going back' : 'Items coming back'}>
-        <LineEditor side={prn ? 'buy' : 'sell'} party={party || undefined} lines={lines} onChange={setLines} amountLabel={prn ? 'Price credited' : 'Price credited'} defaultAmount={it => prn ? it.cost : it.price}
+        <LineEditor wh={wh} side={prn ? 'buy' : 'sell'} party={party || undefined} lines={lines} onChange={setLines} amountLabel={prn ? 'Price credited' : 'Price credited'} defaultAmount={it => prn ? it.cost : it.price}
           taxCol={taxCodes?.length ? { all: taxCodes, choices: taxChoices(taxCodes, side, pv), defaultFor: taxDefault, locked: prn && pv === 'overseas' } : undefined} />
         <AdjustTotals sum={sum} a={adj} id={`${kind}-direct`} testid={`${kind}-direct-totals`} grand={prn ? 'Debit note' : 'Credit note'} />
       </Section>
@@ -456,7 +456,7 @@ function SOInvoiceEditForm({ so, flow, onDone, draft, start }: { so: SalesOrder;
           <td className="num"><input type="number" className="amt" min={0} step={0.01} disabled={gone[r.lineNo]} value={price[r.lineNo] ?? rate0(r)} onChange={e => setPrice(x => ({ ...x, [r.lineNo]: e.target.value }))} aria-label={`Rate for ${r.sku}`} data-testid={`so-inv-price-${r.sku}`} />{offOf(r) > 0 && !gone[r.lineNo] && <div className="muted small" data-testid={`so-inv-off-${r.sku}`}>{tf('less {n}% as on the order', { n: offOf(r) })}</div>}</td><td className="num lc-incl" data-label={tx('With tax')}><WithTax bare sku={r.sku} excl={pOf(r)} rate={rateFor(r.sku, r.line?.tax)} disabled={gone[r.lineNo]} onExcl={v => setPrice(x => ({ ...x, [r.lineNo]: String(v) }))} testid={`so-inv-price-tax-${r.sku}`} /></td></tr>)}</tbody></table>
       {over && <p className="error small">{tf(someAhead ? '{sku}: only {n} is still to invoice.' : '{sku}: only {n} is delivered and not yet invoiced.', { sku: over.sku, n: fmtQty(over.toInvoice) })}</p>}
       <h4 className="small">Items not on the order</h4>
-      <LineEditor side="sell" lines={extra} onChange={setExtra} amountLabel="Rate" withDisc defaultDisc={customerDiscount(idx.data, so.customerId)} defaultAmount={(it, u) => priceFor(idx.data, so.customerId, it.sku, undefined, u)} priceOf={{ customerId: so.customerId }} />
+      <LineEditor wh={so.wh} side="sell" lines={extra} onChange={setExtra} amountLabel="Rate" withDisc defaultDisc={customerDiscount(idx.data, so.customerId)} defaultAmount={(it, u) => priceFor(idx.data, so.customerId, it.sku, undefined, u)} priceOf={{ customerId: so.customerId }} />
       <AdjustTotals sum={sum} a={adj} id="so-inv" testid="so-inv-totals" fx={so.fx} />
       {adv.section}
       <Actions><Btn variant="ghost" onClick={onDone} data-testid="so-inv-edit-cancel">Cancel</Btn><Btn variant="primary" icon={<FileText size={16} />} disabled={busy || !ready} onClick={post} data-testid="so-inv-edit-post">Save</Btn></Actions>
@@ -523,7 +523,7 @@ export function DNNew({ customerId, fromQuote, draft }: { customerId?: string; f
       {cust && alone && <PendingForParty kind="deliver" partyId={cust} />}
       <Section title="Goods going out">
         {quote && <p className="info-note" data-testid="dn-from-quote">{tf('From quotation {no}: change any quantity, deliver part of it, or remove lines. Services on the quotation are not delivered; invoice them from the order.', { no: quote.no })}</p>}
-        <LineEditor side="sell" withDisc defaultDisc={customerDiscount(idx.data, cust)} lines={lines} onChange={setLines} amountLabel="Price" defaultAmount={(it, u) => priceFor(idx.data, cust, it.sku, date, u)} priceOf={{ customerId: cust, date }}
+        <LineEditor wh={wh} side="sell" withDisc defaultDisc={customerDiscount(idx.data, cust)} lines={lines} onChange={setLines} amountLabel="Price" defaultAmount={(it, u) => priceFor(idx.data, cust, it.sku, date, u)} priceOf={{ customerId: cust, date }}
           info={sku => { const it = idx.items.get(sku), x = short.find(y => y.sku === sku); if (!wh || !it || it.kind) return null
             return <span className={x ? (x.stops ? 'neg' : 'warn-text') : 'muted'} data-testid={`dn-avail-${sku}`}>{tf('{n} available', { n: fmtQty(Math.max(0, free(sku))) })}{x ? <> · <b>{tf('short by {n}', { n: fmtQty(x.need - x.avail) })}</b></> : null}</span> }} />
         <ShortStockNote short={short} wh={idx.whs.get(wh)?.name ?? wh} />

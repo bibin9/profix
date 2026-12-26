@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as RKeyboardEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as RKeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { t, tf } from '../lib/i18n'
 import { LAZY_MARK, lazyListOf } from '../lib/lazyList'
 import { setRowPreview } from '../lib/ssPreview'
+import { batchSlot, rowStores, stockReader, type RowStock } from '../lib/ssStock'
+import { fmtQty } from '../lib/util'
 import { allNear, compact, wordFound } from '../lib/searchWords'
 import { choose, copyKey, isAction, isShortcut } from '../lib/selectKeys'
 
@@ -74,6 +76,20 @@ function matches(r: { hay: string; flat: string }, words: string[]) {
  *  more there are; typing narrows it. Drawing every row took over a second to open and slowed each key typed. */
 const SHOW_AT_MOST = 300
 
+/** 26 Dec (client: "in the drop down itself"): an item's row says what is available and in which warehouses. The label's own
+ *  "… available" (the document's store, from Add item) is left out here, as that store is named with its figure. */
+function ItemRow({ label, value, stock, wh }: { label: string; value: string; stock: RowStock; wh?: string }) {
+  const { shown, more } = rowStores(stock, wh)
+  const tail = ` ${t('available')}`, at = label.endsWith(tail) ? label.lastIndexOf(' · ') : -1
+  return <span className="ss-item">
+    <span className="ss-item-top"><span className="ss-item-name">{at > 0 ? label.slice(0, at) : label}</span>
+      <span className={stock.avail > 0 ? 'ss-avail' : 'ss-avail none'} data-testid={`ss-avail-${value}`}>{stock.stocked ? tf('Avail {n}', { n: fmtQty(stock.avail) }) : t('Not kept in stock')}</span></span>
+    {shown.length > 0 && <span className="ss-stores" data-testid={`ss-stores-${value}`}>
+      {shown.map(s => <span key={s.wh} className={s.wh === wh ? 'here' : undefined}>{s.name} <b>{fmtQty(s.avail)}</b></span>)}
+      {more > 0 && <span>{tf('+{n} more', { n: more })}</span>}</span>}
+  </span>
+}
+
 export function SelectSearch() {
   const [el, setEl] = useState<HTMLSelectElement | null>(null)
   const [q, setQ] = useState('')
@@ -84,6 +100,8 @@ export function SelectSearch() {
   const [info, setInfo] = useState<string | null>(null)
   // the app's preview of a row goes when its (i) is closed or the list closes
   useEffect(() => { if (!info || !el) setRowPreview(null) }, [info, el])
+  useEffect(() => { if (!el) batchSlot.set(null) }, [el])
+  const readStock = useSyncExternalStore(stockReader.subscribe, stockReader.get, stockReader.get)
   const box = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
@@ -208,6 +226,12 @@ export function SelectSearch() {
     return cats.filter(c => { const hay = norm(c.label); return matches({ hay, flat: compact(hay) }, words) }).slice(0, 3)
   })()
   const openCat = (c: CatRow) => { const s = el; close(); s.dispatchEvent(new CustomEvent<string>(CATEGORY_EVENT, { detail: c.id, bubbles: true })) }
+  // 26 Dec: a list of items also shows what is left of each purchase of the highlighted one: beside the list, or under its row on a phone
+  const items = el.dataset.recKind === 'item' && !!readStock
+  const itemOf = (r: Row | undefined) => (items && r && !r.pinned && r.value ? r.value : undefined)
+  const wh = el.dataset.wh || undefined
+  const batchAt = itemOf(shown[act]) ? act : shown.findIndex(r => itemOf(r))
+  const batchSku = itemOf(shown[batchAt])
   const canTick = (r: Row | undefined): r is Row => !!r && multi && !r.pinned && !r.disabled && !!r.value
   const toggle = (v: string) => setPicked(p => (p.includes(v) ? p.filter(x => x !== v) : [...p, v]))
   const addPicked = (vals: string[]) => {
@@ -250,13 +274,14 @@ export function SelectSearch() {
   // place it under the field (or above when there is no room); on a phone it is a sheet from the bottom
   const r = el.getBoundingClientRect()
   const vw = window.innerWidth, vh = window.innerHeight
-  const width = Math.min(Math.max(r.width, 320), vw - 16)
+  const width = Math.min(Math.max(r.width, items ? 780 : 320), vw - 16)
   const below = vh - r.bottom - 8, above = r.top - 8
-  const up = below < 220 && above > below
-  const maxH = Math.max(160, Math.min(380, (up ? above : below) - 4))
+  const up = below < (items ? 380 : 220) && above > below
+  const maxH = Math.max(160, Math.min(items ? 480 : 380, (up ? above : below) - 4))
   const rtl = document.documentElement.dir === 'rtl'
   const left = Math.min(Math.max(8, rtl ? r.right - width : r.left), vw - width - 8)
-  const style = phone ? undefined : { left, width, maxHeight: maxH, ...(up ? { bottom: vh - r.top + 4 } : { top: r.bottom + 4 }) }
+  // an item list keeps one height, so it does not jump as the purchases beside it change
+  const style = phone ? undefined : { left, width, maxHeight: maxH, ...(items ? { height: maxH } : {}), ...(up ? { bottom: vh - r.top + 4 } : { top: r.bottom + 4 }) }
   const id = 'ss-opt-'
   const label = nameOf(el)
   const heads = shown.map((row, i) => (row.group && row.group !== shown[i - 1]?.group ? row.group : null))
@@ -271,6 +296,7 @@ export function SelectSearch() {
           data-testid="select-search-input" onKeyDown={onKeyDown}
           onChange={e => { setQ(e.target.value); const first = order(rows, e.target.value).findIndex(x => !x.disabled && !x.pinned); setActive(Math.max(0, first)) }} />
         {shown.some(x => x.close) && <div className="ss-close" role="status" data-testid="select-search-close">{t('No exact match for')} “{q}”. {t('Close matches')}:</div>}
+        <div className="ss-cols">
         <div ref={list} id="ss-list" className="ss-list" role="listbox">
           {catHits.map(c => <button type="button" key={c.id} className="ss-cat" onMouseDown={e => e.preventDefault()} onClick={() => openCat(c)} data-testid={`ss-cat-${c.id}`}>
             <span className="ss-cat-k">{t('Category')}</span> <b>{c.label}</b> <span className="muted">· {tf(c.n === 1 ? '{n} item' : '{n} items', { n: c.n })}</span>
@@ -284,27 +310,33 @@ export function SelectSearch() {
                 const opt = <div id={id + row.key} role="option" aria-selected={row.selected} aria-disabled={row.disabled || undefined} data-active={i === act} data-rec-value={row.pinned || !row.value ? undefined : row.value}
                   className={['ss-opt', row.selected && 'sel', row.disabled && 'off', row.pinned && 'act', i === act && 'hl', row.group && 'in'].filter(Boolean).join(' ')}
                   onMouseDown={e => e.preventDefault()} onMouseMove={() => { if (!row.disabled && i !== act) setActive(i) }} onClick={() => pick(row)}>
-                  {row.label || ' '}
+                  {(() => { const sku = itemOf(row), stock = sku ? readStock?.(sku, wh) : null; return sku && stock ? <ItemRow label={row.label} value={sku} stock={stock} wh={wh} /> : row.label || ' ' })()}
                 </div>
                 if (!canTick(row)) return opt
                 const on = picked.includes(row.value), open = info === row.value
                 return <>
                   <div className={['ss-mrow', on && 'on'].filter(Boolean).join(' ')} data-testid={`ss-row-${row.value}`}>
                     <button type="button" role="checkbox" aria-checked={on} className="ss-tick" tabIndex={-1} aria-label={`${t('Select')} ${row.label}`}
-                      onMouseDown={e => e.preventDefault()} onClick={() => toggle(row.value)} data-testid={`ss-tick-${row.value}`}>{on ? '✓' : ''}</button>
+                      onMouseDown={e => e.preventDefault()} onClick={() => { setActive(i); toggle(row.value) }} data-testid={`ss-tick-${row.value}`}>{on ? '✓' : ''}</button>
                     {opt}
                     <button type="button" className="ss-info" tabIndex={-1} aria-expanded={open} aria-label={`${t('Details of')} ${row.label}`} title={t('Details (Ctrl+I)')}
-                      onMouseDown={e => e.preventDefault()} onClick={() => setInfo(open ? null : row.value)} data-testid={`ss-info-${row.value}`}>i</button>
+                      onMouseDown={e => e.preventDefault()} onClick={() => { setActive(i); setInfo(open ? null : row.value) }} data-testid={`ss-info-${row.value}`}>i</button>
                   </div>
                   {open && <div className="ss-preview" data-testid={`ss-preview-${row.value}`}>
                     <div ref={b => { if (b) setRowPreview({ el: b, sku: row.value, insight: el.dataset.insight || undefined }) }} />
                   </div>}
                 </>
               })()}
+              {phone && i === batchAt && batchSku && <div className="ss-under" data-testid="ss-batches" ref={b => { if (b) batchSlot.set({ el: b, sku: batchSku, wh }) }} />}
             </div>
           })}
           {!shown.some(x => !x.pinned) && <div className="ss-none" data-testid="select-search-none">{t('No match for')} “{q}”</div>}
           {more > 0 && <div className="ss-none" data-testid="select-search-more">{tf('{n} more. Type to narrow the list.', { n: more.toLocaleString('en-US') })}</div>}
+        </div>
+        {items && !phone && <div className="ss-side" data-testid="ss-side" onMouseDown={e => { if (!(e.target as Element).closest('a, button')) e.preventDefault() }}>
+          {batchSku ? <div data-testid="ss-batches" ref={b => { if (b) batchSlot.set({ el: b, sku: batchSku, wh }) }} /> : null}
+          <div className="ss-side-card" data-testid="ss-side-card" />
+        </div>}
         </div>
         {multi && (() => {
           const tickable = shown.filter(canTick).map(r => r.value)

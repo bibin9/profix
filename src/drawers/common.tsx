@@ -56,23 +56,25 @@ export function QtyShown({ sku, qty, uom, mix, unit }: { sku: string; qty: numbe
 const MIX = '__mix__'
 /** The Add item list of a document's lines (stream J, BR-50 and BR-69): every item, with what the chosen store has.
  *  Drawn again only when the items, that stock or the language change, so typing in a 200-line document stays quick. */
-const AddItemSelect = memo(function AddItemSelect({ choices, avail, nodes, onPick, onKeyDown, insight, cats }: { insight?: string; cats?: string; items: Item[]; choices: Item[]; nodes?: CatNode[]; avail?: (number | undefined)[]; availKey: string; lang: string; onPick: { current: (v: string, searched?: string) => void }; onKeyDown: { current: (e: React.KeyboardEvent<HTMLSelectElement>) => void } }) {
+const AddItemSelect = memo(function AddItemSelect({ choices, avail, nodes, onPick, onKeyDown, insight, cats, wh }: { wh?: string; insight?: string; cats?: string; items: Item[]; choices: Item[]; nodes?: CatNode[]; avail?: (number | undefined)[]; availKey: string; lang: string; onPick: { current: (v: string, searched?: string) => void }; onKeyDown: { current: (e: React.KeyboardEvent<HTMLSelectElement>) => void } }) {
   // 17 Dec: the scan box is gone from the lines; Add item takes the whole row. A barcode or SKU typed (or scanned) into it
   // finds the item by its SKU and barcodes (keys); what was typed comes back with the pick, so a carton's barcode adds a carton
   const searched = useRef('')
   return (
-    <MasterSelect kind="item" value="" data-insight={insight || undefined} data-multi="" data-cats={cats || undefined} aria-label={tr('Add item')} title={tr('Pick an item, or type or scan its barcode or SKU and press Enter. F2: Find items')} data-type-opens=""
+    <MasterSelect kind="item" value="" data-wh={wh || undefined} data-insight={insight || undefined} data-multi="" data-cats={cats || undefined} aria-label={tr('Add item')} title={tr('Pick an item, or type or scan its barcode or SKU and press Enter. F2: Find items')} data-type-opens=""
       onInput={e => { searched.current = e.currentTarget.dataset.searched ?? '' }} onKeyDown={e => onKeyDown.current(e)}
       onChange={v => { const q = searched.current; searched.current = ''; onPick.current(v, q) }} testid="line-add-item">
       <option value="">{tr('Add item…')}</option><LazyOptions value="" options={choices.map((i, k) => { const n = avail?.[k]; return { value: i.sku, label: `${i.sku} · ${i.name}${n != null ? ` · ${fmtQty(n)} ${tr('available')}` : ''}`, keys: [i.sku, i.barcode, ...(i.uoms ?? []).map(u => u.barcode)].filter(Boolean).join(' '), find: itemFindText(i, nodes) || undefined } })} />
     </MasterSelect>
   )
-}, (a, b) => a.items === b.items && a.nodes === b.nodes && a.choices.length === b.choices.length && a.availKey === b.availKey && a.lang === b.lang && a.onPick === b.onPick && a.onKeyDown === b.onKeyDown && a.insight === b.insight && a.cats === b.cats)
+}, (a, b) => a.items === b.items && a.nodes === b.nodes && a.choices.length === b.choices.length && a.availKey === b.availKey && a.lang === b.lang && a.onPick === b.onPick && a.onKeyDown === b.onKeyDown && a.insight === b.insight && a.cats === b.cats && a.wh === b.wh)
 /** Line entry. A barcode or SKU typed or scanned into Add item finds the item; Enter adds it (17 Dec: no separate scan box). A carton's own barcode
  *  adds a carton. Each line can be entered in any of the item's units, or as mixed units. */
 /** BR-98: what a line of a saved document may no longer change (see LineEditor's locks). */
 export interface LineLock { keep?: boolean; price?: boolean; unit?: boolean; all?: boolean; minQty?: number; note?: string }
-export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaultDisc, info, side = 'stock', withDisc, withNet, withVat, fx, stockAt, pick, pickRefused, rateTools, taxCol, locks, party, priceOf }: {
+export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaultDisc, info, side = 'stock', withDisc, withNet, withVat, fx, stockAt, pick, pickRefused, rateTools, taxCol, locks, party, priceOf, wh }: {
+  /** The document's own warehouse: named first on each item in Add item (client, 26 Dec). */
+  wh?: string
   lines: EditLine[]; onChange: (l: EditLine[]) => void; amountLabel?: string
   /** The price a new line starts at, per the item's own unit. uom: the unit the line is in (a customer price may be set for it, BR-103). */
   defaultAmount?: (it: Item, uom?: string) => number
@@ -249,7 +251,7 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaul
   return (
     <div className="lines" ref={linesBox}>
       <div className="scan-row">
-        <AddItemSelect items={idx.data.items} nodes={idx.data.catalogue?.nodes} choices={choices} avail={avail} availKey={avail ? avail.join(',') : ''} lang={getLang()} onPick={onAddPick} onKeyDown={onAddKey} cats={server ? cats : ''}
+        <AddItemSelect items={idx.data.items} nodes={idx.data.catalogue?.nodes} choices={choices} avail={avail} availKey={avail ? avail.join(',') : ''} lang={getLang()} onPick={onAddPick} onKeyDown={onAddKey} cats={server ? cats : ''} wh={wh}
           insight={server && (side === 'sell' || side === 'buy') ? `${side === 'sell' ? 'sales' : 'purchase'}:${party ?? ''}` : ''} />
         {skus.length > 1 && <Btn icon={<ListChecks size={16} />} aria-pressed={selMode} onClick={() => { if (selMode) setTicked(new Set()); setSelMode(m => !m) }} title={tr('Tick several lines to remove them together')} data-testid="lines-select">{selMode ? 'Done selecting' : 'Select lines'}</Btn>}
         <Btn className="ip-open" icon={<ListPlus size={16} />} onClick={() => setFinding(true)} title={tr('Search, filter and pick many items at once (F2 in Add item)')} data-testid="line-find-items">Find items</Btn>

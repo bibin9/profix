@@ -90,7 +90,7 @@ export function UsersRoles() {
   const [docsDraft, setDocsDraft] = useState<Record<string, boolean>>({})
   const docsOf = (r: Role) => (r.id in docsDraft ? docsDraft[r.id]! : !!r.roleDocsOnly)
   const setDocs = (r: Role, v: boolean) => setDocsDraft(d => { const out = { ...d }; if (v === !!r.roleDocsOnly) delete out[r.id]; else out[r.id] = v; return out })
-  const dropPerms = (id: string) => { setPermDraft(d => { const out = { ...d }; delete out[id]; return out }); setDocsDraft(d => { const out = { ...d }; delete out[id]; return out }); setNoStockDraft(d => { const out = { ...d }; delete out[id]; return out }); setCrmDraft(d => { const out = { ...d }; delete out[id]; return out }) }
+  const dropPerms = (id: string) => { setPermDraft(d => { const out = { ...d }; delete out[id]; return out }); setDocsDraft(d => { const out = { ...d }; delete out[id]; return out }); setNoStockDraft(d => { const out = { ...d }; delete out[id]; return out }); setCrmDraft(d => { const out = { ...d }; delete out[id]; return out }); setCostDraft(d => { const out = { ...d }; delete out[id]; return out }) }
   // CRM stage 0: which leads, deals, activities and enquiries the role sees; waits for Save role too
   const [crmDraft, setCrmDraft] = useState<Record<string, NonNullable<Role['crmScope']>>>({})
   const crmOf = (r: Role) => crmDraft[r.id] ?? r.crmScope ?? 'all'
@@ -99,7 +99,11 @@ export function UsersRoles() {
   const [noStockDraft, setNoStockDraft] = useState<Record<string, boolean>>({})
   const noStockOf = (r: Role) => r.id === 'owner' || (r.id in noStockDraft ? noStockDraft[r.id]! : !!r.deliverNoStock)
   const setNoStock = (r: Role, v: boolean) => setNoStockDraft(d => { const out = { ...d }; if (v === !!r.deliverNoStock) delete out[r.id]; else out[r.id] = v; return out })
-  const dirty = (r: Role) => !!permDraft[r.id] || r.id in docsDraft || r.id in noStockDraft || r.id in crmDraft
+  // client, 26 Dec: what items were bought for, in the item dropdown; shown to every role until it is hidden here
+  const [costDraft, setCostDraft] = useState<Record<string, boolean>>({})
+  const costOf = (r: Role) => r.id === 'owner' || (costDraft[r.id] ?? r.showItemCost !== false)
+  const setCost = (r: Role, v: boolean) => setCostDraft(d => { const out = { ...d }; if (v === (r.showItemCost !== false)) delete out[r.id]; else out[r.id] = v; return out })
+  const dirty = (r: Role) => !!permDraft[r.id] || r.id in costDraft || r.id in docsDraft || r.id in noStockDraft || r.id in crmDraft
   // screen by screen (16 Dec, like WB ERP): each module opens to its screens, each with its own ticks
   const [openMods, setOpenMods] = useState<ReadonlySet<string>>(new Set())
   const toggleMod = (id: string) => setOpenMods(o => { const n = new Set(o); if (n.has(id)) n.delete(id); else n.add(id); return n })
@@ -117,7 +121,7 @@ export function UsersRoles() {
     return scr ? tf('{name}: {on} of {of} module permissions, and rights on {n} single screens', { name: r.name, on: k.on, of: k.of, n: scr }) : tf('{name}: {on} of {of} permissions', { name: r.name, on: k.on, of: k.of }) }
   const saveRole = (r: Role) => { if (!dirty(r)) return
     const perms = permDraft[r.id] ?? r.perms, roleDocsOnly = docsOf(r)
-    if (server) void serverAct(() => roleOnServer({ ...r, perms, roleDocsOnly, ...(r.id in noStockDraft ? { deliverNoStock: noStockDraft[r.id] } : {}), ...(r.id in crmDraft ? { crmScope: crmDraft[r.id] } : {}) }), `${r.name} saved.`).then(x => { if (x !== undefined) dropPerms(r.id) })
+    if (server) void serverAct(() => roleOnServer({ ...r, perms, roleDocsOnly, ...(r.id in noStockDraft ? { deliverNoStock: noStockDraft[r.id] } : {}), ...(r.id in crmDraft ? { crmScope: crmDraft[r.id] } : {}), ...(r.id in costDraft ? { showItemCost: costDraft[r.id] } : {}) }), `${r.name} saved.`).then(x => { if (x !== undefined) dropPerms(r.id) })
     else if (act(d => { const y = d.roles.find(z => z.id === r.id)!; y.perms = perms; y.roleDocsOnly = roleDocsOnly }, `${r.name} saved.`) !== false) dropPerms(r.id) }
   // a module's screens in the grid: Home and Help always open, so they are not listed
   const screensOfModule = (m: typeof MODULES[number]) => m.pages.filter(pg => !(m.id === 'reports' && (pg.id === 'home' || pg.id === 'help')))
@@ -196,6 +200,15 @@ export function UsersRoles() {
             </select>
           </Field>
           <span className="small muted">{tr('Goods may go out before they are received. It works only where Settings > Workflow Studio > Sales allows delivery without stock. Only the Owner gives this right.')}</span>
+        </div>}
+        {server && <div className="role-docs" data-testid="role-item-cost">
+          <Field label="Purchase cost in the item dropdown">
+            <select value={costOf(role) ? 'yes' : 'no'} disabled={!editable || role.locked || !within(role)} onChange={e => setCost(role, e.target.value === 'yes')} data-testid="role-item-cost-pick">
+              <option value="yes">{tr('Shown')}</option>
+              <option value="no">{tr('Hidden')}</option>
+            </select>
+          </Field>
+          <span className="small muted">{tr('What is left of each purchase and what it cost, beside the item while it is picked. Hidden: the role sees the stock in each warehouse only.')}</span>
         </div>}
         <div className="perm-tools" data-testid="perm-tools">
           <input type="search" className="cell-in" placeholder={tr('Find a screen')} value={screenFind} onChange={e => setScreenFind(e.target.value)} aria-label={tr('Find a screen')} data-testid="perm-find" />

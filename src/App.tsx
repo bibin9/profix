@@ -1,6 +1,7 @@
 import { HelpPage } from './components/Help'
 import { RecordPreviewHost } from './components/RecordPreview'
 import { SelectSearchPreviewHost } from './components/SelectSearchPreview'
+import { SelectSearchBatchesHost } from './components/ItemBatches'
 import { AppProvider, MODULES, askedForReports, useApp, type Route } from './lib/store'
 import { replaceScreen } from './lib/backTrail'
 import { Suspense, lazy, useCallback, useEffect, useState } from 'react'
@@ -224,6 +225,7 @@ function Main({ held }: { held?: boolean } = {}) {
       <DocumentViewerHost />
       <RecordPreviewHost />
       <SelectSearchPreviewHost />
+      <SelectSearchBatchesHost />
       <ProcessFieldAsk />
       <Toasts />
       <FullViewExit />
