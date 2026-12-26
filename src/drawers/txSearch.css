@@ -1,0 +1,26 @@
+/* Search over a customer's or supplier's Transactions (26 Dec): one line of three on a computer; on a phone the search has
+   its own line with the dates and the status in two even columns under it. */
+.tx-find { display: flex; flex-direction: column; gap: 10px; padding: 4px 0 12px; }
+.tx-find-row { display: grid; grid-template-columns: minmax(0, 1fr) 150px 160px; gap: 10px; }
+.tx-find-row > * { box-sizing: border-box; min-width: 0; height: 38px; }
+.tx-find-row .list-search { border-color: var(--field-line); background: var(--card); }
+.tx-find-row .list-search input { min-width: 0; width: 100%; color: var(--text); background: transparent !important; text-overflow: ellipsis; }
+.tx-find-row select { width: 100%; border: 1px solid var(--field-line); border-radius: 8px; padding: 0 8px; background: var(--card); color: var(--text); text-overflow: ellipsis; }
+.tx-find-dates { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; }
+.tx-find-count { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0; font-size: .9em; color: var(--muted); }
+.tx-find-count .link { display: inline-flex; align-items: center; gap: 4px; }
+/* what a document was found by, under its number */
+.tx-why { display: block; max-width: 30ch; overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  .tx-find-row { grid-template-columns: 1fr 1fr; }
+  .tx-find-row > * { height: 44px; }
+  .tx-find-row .list-search { grid-column: 1 / -1; }
+  .tx-find-row select { font-size: 16px; }
+  .tx-find-count .link { min-height: 40px; }
+  /* the number keeps its line, and what it was found by has the whole line under it */
+  .drawer table.dt.dt-stack td:has(> .tx-why) { flex-wrap: wrap; row-gap: 0; }
+  .tx-why { flex: 1 0 100%; max-width: none; text-align: end; }
+  /* the jump bar takes two lines here, so the card stops under both */
+  .profile [data-seg="tx"] { scroll-margin-top: 92px; }
+}
+@media print { .tx-find { display: none; } }
