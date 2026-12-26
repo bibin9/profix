@@ -76,7 +76,8 @@ test('Owner: + New supplier in the popup comes back ticked and is added; cancell
   await expect(page.getByTestId('rfq-add-s1')).toBeChecked()
   await shot(page, '06-owner-new-supplier-ticked')
   await page.getByTestId('rfq-add-save').click(); await okToast(page, name)
-  expect((await names(page)).join('|')).toContain(name)
+  // the message for the supplier saved a moment ago has the same name, so the table is given time to draw again
+  await expect.poll(async () => (await names(page)).join('|')).toContain(name)
   await expect(page.getByTestId('offer-s2-LED-12')).toHaveValue('19')
   await shot(page, '07-owner-four-suppliers')
   await page.getByTestId('rfq-cancel').click(); await okToast(page, 'cancelled')
