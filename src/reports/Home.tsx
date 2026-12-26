@@ -37,6 +37,7 @@ import { TRANSACTIONS } from '../lib/transactions'
 import { openMisView } from './mis/catalog'
 import { HOME_PERIODS, changeOf, loadedTime, periodRange, previousRange, salesIn, totals, type HomePeriod, type Scope, type Selection } from './home/data'
 import { TAB_WIDGETS, clearLayout, kindDef, loadLayout, moveBy, normaliseLayout, saveLayout, starterLayout, type HomeLayout, type Size, type Starter, type ThemeId, type WidgetCfg } from './home/layout'
+import { SetupChecklist } from '../components/SetupChecklist'
 import { SEL_LABEL } from './home/data'
 import { HomeScene } from './home/Home3D'
 import { useCardTilt, useHostTilt } from './home/tilt'
@@ -424,6 +425,8 @@ export function HomePage({ search }: { search?: ReactNode }) {
         </span>
       </div>}
 
+      {/* report step 4: a new company's Owner sees the setup checklist first; every other Home is as before */}
+      {!editing && <SetupChecklist />}
       {search && !editing && <div className="home-search-wrap">{search}</div>}
 
       {board.length > 0 && <section aria-labelledby="home-kpi-h" className="home-sec">
