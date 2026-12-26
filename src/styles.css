@@ -4635,6 +4635,67 @@ html:has(.cv-full) .topnav { z-index: 1; }
   .doc-work { flex-direction: column; } .doc-custom { width: auto; max-height: 48%; border-inline-start: 0; border-top: 1px solid var(--line); order: 2; }
   .doc-bar, .doc-tools { padding-inline: 12px; } .doc-acts .btn { min-height: 40px; }
 }
+
+/* ---- 26 Dec: phones, nothing congested around the total discount and the round-off (client) ---- */
+@media (max-width: 760px) {
+  /* the round-off: its sign and amount on one line, the one-press nearest figure on a line of its own under them */
+  .round-off.pt-row { align-items: flex-start; }
+  .round-off > span:first-child { line-height: 44px; flex: none; }
+  .round-off .pt-in { display: grid; grid-template-columns: 44px auto; justify-content: end; gap: 6px; }
+  .round-off .pt-in > .link { order: 3; grid-column: 1 / -1; justify-self: end; min-height: 36px; padding: 0 2px; font-size: 13.5px; white-space: nowrap; }
+  .round-off .ro-sign { width: 44px; height: 44px; font-size: 20px; }
+  .bill-totals .disc-total, .paper-totals .disc-total, .pos-totals .disc-total, .totals > .disc-total { padding: 3px 0; }
+  .pt-row.disc-total { gap: 8px; }
+  .disc-total input { width: 104px; min-height: 44px; font-size: 16px; }
+  .disc-total input[aria-label*="percentage"], .disc-total input[data-testid$="-pct"] { width: 58px; }
+  .bill-totals.paper-totals.totals { max-width: none; gap: 7px; }
+  .pt-row > span:first-child { white-space: normal; min-width: 0; }
+  .pt-row > :is(b, span):last-child:not(:first-child) { white-space: nowrap; flex: none; }
+  /* a saved document's totals: one figure to a line, the amounts under each other */
+  .drawer .totals:not(.paper-totals) { flex-direction: column; align-items: flex-end; gap: 6px; padding: 10px 4px; }
+  .drawer .totals:not(.paper-totals) > .round-off { align-self: stretch; }
+  /* a form's wide parts stay inside the screen */
+  .drawer .form-grid > *, .drawer .field-wide { min-width: 0; max-width: 100%; }
+  /* a panel's title and party take the full width, under Back, the arrows, refresh and Close */
+  .drawer-head:has(> .drawer-back) { flex-wrap: wrap; row-gap: 6px; }
+  .drawer-head:has(> .drawer-back) > .drawer-titles { order: 5; flex: 1 1 100%; padding-inline: 4px; }
+  .drawer-head > .drawer-back { margin-inline-end: auto; }
+  .drawer-head:has(> .drawer-back) h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; overflow: visible; }
+  .drawer-head:has(> .drawer-back) h2 > :is(b, span, a, button) { min-width: 0; max-width: 100%; }
+  .drawer-head:has(> .drawer-back) h2 .badge { flex: none; }
+  /* a document's next steps: each button in one piece, on a second row when they do not all fit */
+  .drawer-foot.drawer-next:has(.foot-capped) .drawer-actions.foot-capped { flex-wrap: wrap; gap: 8px; }
+  .drawer-foot.drawer-next:has(.foot-capped) .drawer-actions.foot-capped > .btn, .drawer-foot.drawer-next .foot-capped > .foot-more { flex: 1 1 auto; }
+  .drawer-foot.drawer-next:has(.foot-capped) .foot-capped > .btn, .drawer-foot.drawer-next .foot-more > .btn { white-space: nowrap; justify-content: center; width: auto; }
+  .drawer-foot.drawer-next .foot-more > .btn { flex: 1 1 auto; }
+  /* the totals panel in a card keeps the same space on both sides */
+  section.card > .bill-totals.paper-totals.totals { margin-inline: 12px; }
+  /* a line shown as a card: one background, and the item's code and name together at the end */
+  .drawer table.dt.dt-stack tbody td { background: none !important; }
+  .drawer table.dt.dt-stack tbody td:not(:first-child):has(> b + .muted) { justify-content: flex-end; gap: 6px; }
+  .drawer table.dt.dt-stack tbody td:not(:first-child):has(> b + .muted)::before { margin-inline-end: auto; }
+  .ps-check:has(> [data-testid="ret-warranty"]) { display: block; }
+  /* lines to tick (several documents together): the tick beside the document, everything else under its name */
+  .drawer table.dt.dt-stack thead:has(.sel-cell) { position: static; width: auto; height: auto; clip: auto; overflow: visible; display: block; background: none; }
+  .drawer table.dt.dt-stack thead:has(.sel-cell) tr { display: block; }
+  .drawer table.dt.dt-stack thead th { display: none; }
+  .drawer table.dt.dt-stack thead th.sel-cell { display: flex; align-items: center; gap: 10px; width: auto; padding: 4px 11px 10px; background: none; border: 0; }
+  .drawer table.dt.dt-stack thead th.sel-cell::after { content: attr(data-all); font-weight: 600; font-size: 14px; }
+  .drawer table.dt.dt-stack tbody td.sel-cell { float: inline-start; width: 32px; padding: 2px 0 !important; }
+  .drawer table.dt.dt-stack tbody td.sel-cell + td { display: block; text-align: start; font-weight: 600; min-height: 30px; padding-top: 4px !important; }
+  .drawer table.dt.dt-stack tbody td.sel-cell + td::before { content: none; }
+  /* the till's bill: the item on its own line, its quantity, discount and amount under it */
+  .pos-bill table.dt, .pos-bill table.dt tbody { display: block; overflow: visible; }
+  .pos-bill table.dt thead { display: none; }
+  .pos-bill table.dt tr { display: grid; grid-template-columns: auto auto minmax(0, 1fr) 44px; align-items: center; gap: 4px 12px; padding: 10px 14px; border-bottom: 1px solid var(--line-2); }
+  .pos-bill table.dt td { display: block; padding: 0; border: 0; min-width: 0; white-space: normal; }
+  .pos-bill table.dt td:first-child { grid-column: 1 / -1; box-shadow: none; }
+  .pos-bill .pos-disc { min-height: 44px; }
+  .pos-bill table.dt td .link { min-width: 40px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+}
+/* a note under the totals wraps inside the panel, on every screen size */
+.bill-totals .pt-row.muted { white-space: normal; }
+
 /* ---- 26 Dec: expiry dates and alerts on a phone ("don't congested in phones") ---- */
 /* the batch boxes under a receipt quantity say what each one is; without a name the two dates look the same */
 .po-lot label { display: flex; align-items: center; justify-content: flex-end; gap: 8px; max-width: 100%; color: var(--muted); font-size: 12px; font-weight: 500; white-space: nowrap; }

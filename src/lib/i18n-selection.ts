@@ -9,6 +9,7 @@ export const SELECTION_AR: Record<string, string> = {
   'Selected lines': 'البنود المحددة',
   'Select every row on this page': 'تحديد كل صفوف هذه الصفحة',
   'Select every row shown': 'تحديد كل الصفوف المعروضة',
+  'Select all': 'تحديد الكل',
   'Select every line': 'تحديد كل البنود',
   'Select every order that can go on this receipt': 'تحديد كل الأوامر التي يمكن استلامها في هذا الإيصال',
   '{n} selected': '{n} محدد',

@@ -6,7 +6,7 @@ import { test, expect, type Page } from '@playwright/test'
    box ends, a left-aligned one starts where its box starts. Checked on every transaction screen that has a line table,
    in each role that can open it, at a wide screen, a laptop and a tablet, in English and in Arabic. Phones show each
    line as a card with no headings. The bill matched to a purchase order has its own table of received lines with the
-   same price history button; it stays a table on phones, so it is checked there too. */
+   same price history button; on phones its lines are cards, each box under its own label. */
 const PW = 'Profix-e2e-2026'
 const SHOTS = process.env.SHOTS_DIR
 const signIn = async (page: Page, who: string, lang: 'en' | 'ar') => {
@@ -153,6 +153,14 @@ test('bill matched to a purchase order: Unit price sits over the price box, not 
     await expect(top(page).locator('[data-testid="bill-po-lines"] tbody tr').first()).toBeVisible()
     await top(page).locator('[data-testid="bill-po-lines"]').scrollIntoViewIfNeeded()
     const m = await page.evaluate(measure)
+    // a phone shows each line as a card (26 Dec): no heading row, the price box carries its own label and is on the screen
+    if (w < 760) {
+      const cell = top(page).locator('[data-testid="bill-po-lines"] td:has(input[data-testid^="bill-po-price"])').first()
+      await expect(cell).toHaveAttribute('data-stack-label', 'Unit price')
+      const box = (await cell.locator('input').boundingBox())!
+      expect(box.x).toBeGreaterThanOrEqual(0); expect(box.x + box.width).toBeLessThanOrEqual(w)
+      continue
+    }
     expect(m.map(x => x.head), `${w} ${lang}`).toContain(lang === 'ar' ? 'سعر الوحدة' : 'Unit price')
     expect(m.filter(x => Math.abs(x.off) > 2), `${w} ${lang}: ${JSON.stringify(m)}`).toEqual([])
     if (SHOTS) await top(page).screenshot({ path: `${SHOTS}/grid-heads-bill-from-po-${lang}-${w}.png` })
