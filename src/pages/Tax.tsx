@@ -1,4 +1,6 @@
 import { ageingRows } from '../lib/customerPaper'
+import { AgeBucketPicker } from '../components/AgeBucketPicker'
+import { boundsKey, boundsOf } from '../lib/ageBuckets'
 import { DateSlicer } from '../components/DateSlicer'
 import { ageingLabel, companyPaper } from '../lib/paperView'
 import { SlideBar, SlideSide, useSlide } from '../components/Slide'
@@ -83,19 +85,22 @@ function DemoStatementsPage() {
   const cur = pid || summary[0]?.p.id || ''
   const party = parties.find(p => p.id === cur)
   const s = cur ? statementOfAccount(idx.data, kind, cur, from, to) : null
+  const [picked, setPicked] = useState<string | null>(null)
+  const ages = picked ? boundsOf(picked) : companyPaper(idx.data.company).ageing
   const mail = kind === 'customer' && cur ? statementEmail(idx.data, cur, from, to) : null
   return (
     <div>
       <PageHeader title="Statements of Account" subtitle={<span className="muted">Everything with one customer or supplier in date order, with a running balance and ageing. Print it or email it.</span>}
-        actions={s && party ? <><Btn icon={<Eye size={16} />} onClick={() => printStatement(idx.data, kind, cur, from, to)} data-testid="soa-print">Preview / PDF</Btn>
+        actions={s && party ? <><Btn icon={<Eye size={16} />} onClick={() => printStatement(idx.data, kind, cur, from, to, ages)} data-testid="soa-print">Preview / PDF</Btn>
           {mail && <a className={cx('btn btn-primary', !party.email && 'btn-denied')} href={mail.href} data-testid="soa-email" onClick={e => { if (!can('finance', 'export')) e.preventDefault() }}><Mail size={16} /> Email to {party.contact}</a>}
-          {kind === 'customer' && <WhatsAppButton perm={['finance', 'export']} testid="soa-wa" draft={() => draftForStatement(idx.data, cur, from, to, s.closing)} pdf={() => printedHtml(() => printStatement(idx.data, kind, cur, from, to))} />}</> : undefined} />
+          {kind === 'customer' && <WhatsAppButton perm={['finance', 'export']} testid="soa-wa" draft={() => draftForStatement(idx.data, cur, from, to, s.closing)} pdf={() => printedHtml(() => printStatement(idx.data, kind, cur, from, to, ages))} />}</> : undefined} />
       <SlideBar testid="soa-filters"><div className="toolbar slim">
         <div className="seg" role="tablist">{(['customer', 'supplier'] as const).map(o => <button key={o} role="tab" aria-selected={kind === o} className={kind === o ? 'on' : ''} onClick={() => { setKind(o); setPid('') }}>{o === 'customer' ? 'Customers' : 'Suppliers'}</button>)}</div>
         <label className="tf"><span>{kind === 'customer' ? 'Customer' : 'Supplier'}</span><WrapSelect value={cur} onChange={e => setPid(e.target.value)} data-testid="soa-party">{parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</WrapSelect></label>
         <label className="tf"><span>From</span><input type="date" value={from} onChange={e => setFrom(e.target.value)} data-testid="soa-from" /></label>
         <label className="tf"><span>To</span><input type="date" value={to} onChange={e => setTo(e.target.value)} /></label>
         <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} />
+        <AgeBucketPicker key={boundsKey(ages)} value={boundsKey(ages)} onChange={setPicked} testid="soa-age-buckets" />
       </div></SlideBar>
       <div className={cx('soa-layout', accounts.off && 'soa-list-off')}>
         <SlideSide s={accounts} stack={900} label="Open balances" away="Slide the open balances away" back="Slide the open balances back" testid="soa-list"><Section title={`Open balances (${summary.length})`} className="soa-list">
@@ -109,7 +114,7 @@ function DemoStatementsPage() {
             <div className="soa-close"><small>Balance {fmtDate(to)}</small><b data-testid="soa-closing">{fmtAED(s.closing)}</b></div>
             {s.pdcHeld > 0 && <div><small>Post-dated cheques</small><b>{fmtAED(s.pdcHeld)}</b></div>}
           </div>
-          <div className="aging-strip" data-testid="soa-aging" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))' }}>{ageingRows(demoStatement(idx.data, kind, cur, from, to).open, companyPaper(idx.data.company).ageing).map(a => <div key={a.label} className={cx(a.amount > 0 && a.late && 'late')}><small>{ageingLabel(a.label)}</small><b>{fmtAED(a.amount)}</b></div>)}</div>
+          <div className="aging-strip" data-testid="soa-aging" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))' }}>{ageingRows(demoStatement(idx.data, kind, cur, from, to).open, ages).map(a => <div key={a.label} className={cx(a.amount > 0 && a.late && 'late')}><small>{ageingLabel(a.label)}</small><b>{fmtAED(a.amount)}</b></div>)}</div>
           <div className="card table-card"><DataTable tools rows={[{ _id: 'open', date: from, doc: '', ref: '', memo: 'Opening balance', debit: null, credit: null, balance: s.opening }, ...s.lines.map((l, i) => ({ _id: String(i), ...l, debit: l.debit || null, credit: l.credit || null }))]}
             onRowClick={r => { const l = s.lines[Number(r._id)]; if (l?.open) openDrawer({ kind: l.open.kind, id: l.open.id } as never) }}
             cols={[{ key: 'date', label: 'Date', type: 'date' }, { key: 'doc', label: 'Document' }, { key: 'ref', label: 'Reference' }, { key: 'memo', label: 'Details' }, { key: 'debit', label: 'Debit', type: 'aed', total: true }, { key: 'credit', label: 'Credit', type: 'aed', total: true }, { key: 'balance', label: 'Balance', type: 'aed' }]} /></div>

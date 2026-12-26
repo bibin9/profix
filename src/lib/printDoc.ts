@@ -261,7 +261,7 @@ export function printHtml(html: string, kind: string) {
 }
 /** Show a document on the full-screen viewer, where it is saved as PDF or HTML, or printed. */
 export const printDocument = (d: Data, p: PrintSpec) => showPaper(d, docView(p), !!capture)
-export const printStatement = (d: Data, kind: 'customer' | 'supplier', partyId: string, from: string, to: string) => showPaper(d, statementView(d, kind, partyId, from, to), !!capture)
+export const printStatement = (d: Data, kind: 'customer' | 'supplier', partyId: string, from: string, to: string, ageing?: number[]) => showPaper(d, { ...statementView(d, kind, partyId, from, to), ...(ageing ? { ageing } : {}) }, !!capture)
 /** Any other customer page made as a PaperView. */
 export const printView = (d: Data, v: PaperView) => showPaper(d, v, !!capture)
 export const statementFile = fileOf

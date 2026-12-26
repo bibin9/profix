@@ -58,18 +58,19 @@ test('purchase orders: only the supplier\'s currencies, in every branch; the bil
   const { version } = await ok(req('GET', `/purchase-orders/${o.id}`, 'layla'))
   await no(req('PUT', `/purchase-orders/${o.id}`, 'layla', { ...po(s.id, fx('GBP')), version }), 409, REFUSED)
   const free = await party('suppliers')
-  for (const c of ['AED', 'GBP', 'SAR']) assert.equal((await ok(req('POST', '/purchase-orders', 'layla', po(free.id, fx(c))))).currency ?? 'AED', c, 'no list: any')
+  for (const c of ['AED', 'GBP', 'SAR']) await no(req('POST', '/purchase-orders', 'layla', po(free.id, fx(c))), 409, new RegExp(`not bought from in ${c}\\. Allowed currencies: EUR\\.`))
+  assert.equal((await ok(req('POST', '/purchase-orders', 'layla', po(free.id)))).currency, 'EUR', 'no list: the billing currency')
 })
 
 test('an order from before the list goes on in its currency: edited, issued, amended, received in part, billed', async () => {
-  const s = await party('suppliers'), a = await ok(req('POST', '/purchase-orders', 'layla', po(s.id, fx('GBP', '4.7'))))
+  const s = await party('suppliers', { allowedCurrencies: ['GBP'] }), a = await ok(req('POST', '/purchase-orders', 'layla', po(s.id, fx('GBP', '4.7'))))
   await ok(change('suppliers', s.id, { allowedCurrencies: ['USD'] }))
   const v = async () => (await ok(req('GET', `/purchase-orders/${a.id}`, 'layla'))).version
   assert.equal((await ok(req('PUT', `/purchase-orders/${a.id}`, 'layla', { ...po(s.id, fx('GBP', '4.7')), version: await v() }))).currency, 'GBP')
   await ok(req('POST', `/purchase-orders/${a.id}/confirm`, 'layla', {}))
   await no(req('POST', `/purchase-orders/${a.id}/amend`, 'layla', { ...po(s.id, fx('SAR', '0.98')), version: await v() }), 409, /not bought from in SAR/)
   assert.equal((await ok(req('POST', `/purchase-orders/${a.id}/amend`, 'layla', { ...po(s.id, fx('GBP', '4.7')), version: await v() }))).currency, 'GBP')
-  const other = await party('suppliers', { allowedCurrencies: ['USD'] }), d = await ok(req('POST', '/purchase-orders', 'layla', po((await party('suppliers')).id, fx('GBP'))))
+  const other = await party('suppliers', { allowedCurrencies: ['USD'] }), d = await ok(req('POST', '/purchase-orders', 'layla', po((await party('suppliers', { allowedCurrencies: ['GBP'] })).id, fx('GBP'))))
   await no(req('PUT', `/purchase-orders/${d.id}`, 'layla', { ...po(other.id, fx('GBP')), version: d.version }), 409, REFUSED)
   await ok(req('POST', `/purchase-orders/${a.id}/receive`, 'layla', { date: today(), lines: [{ lineNo: 1, qty: '4' }] }))
   const b = await ok(req('POST', '/purchase-bills', 'layla', { supplierId: s.id, supplierInvoiceNo: 'OLD-1', date: today(), poId: a.id, lines: [{ poLineNo: 1, qty: '4' }] }))
@@ -87,7 +88,7 @@ test('bills without an order: expense, service and stock items', async () => {
 })
 
 test('letters of credit follow the supplier\'s list, or the currency of their order', async () => {
-  const s = await party('suppliers', { vatTreatment: 'overseas', country: 'DE' }), old = await ok(req('POST', '/purchase-orders', 'layla', po(s.id, fx('GBP', '4.7'))))
+  const s = await party('suppliers', { vatTreatment: 'overseas', country: 'DE', allowedCurrencies: ['GBP'] }), old = await ok(req('POST', '/purchase-orders', 'layla', po(s.id, fx('GBP', '4.7'))))
   await ok(change('suppliers', s.id, { allowedCurrencies: ['USD'] }))
   const day = (k: number) => new Date(Date.parse(today()) + k * 864e5).toISOString().slice(0, 10)
   const lc = (currency: string, more: object = {}) => ({ supplierId: s.id, bankAccount: '1110', bankRef: `LC-${++n}`, currency, amountFx: '1000', rate: currency === 'AED' ? '1' : '4', marginPct: '10', terms: 'sight', lastShipment: day(20), expiry: day(40), ...more })
@@ -102,11 +103,11 @@ test('a customer\'s price is in one of their currencies; a price from before may
   const e = await ok(req('POST', '/customer-prices', 'layla', price('LED-12'))); assert.equal(e.currency, 'EUR', 'left out: the billing currency, as AED is not on the list')
   await ok(change('customers', c.id, { currency: 'USD', allowedCurrencies: ['USD'] }))
   const p2 = await ok(req('PUT', `/customer-prices/${e.id}`, 'layla', { price: '42', version: e.version })); assert.deepEqual([p2.currency, Number(p2.price)], ['EUR', 42])
-  const any = await party('customers'); assert.equal((await ok(req('POST', '/customer-prices', 'layla', { ...price('LED-12'), customerId: any.id }))).currency, 'AED', 'no list: as before')
+  const any = await party('customers'); assert.equal((await ok(req('POST', '/customer-prices', 'layla', { ...price('LED-12'), customerId: any.id }))).currency, 'EUR', 'no list: the billing currency')
 })
 
 test('a posted bill or invoice from before the list is amended in its own currency, and not into another one', async () => {
-  const s = await party('suppliers'), c = await party('customers')
+  const s = await party('suppliers', { allowedCurrencies: ['GBP'] }), c = await party('customers', { allowedCurrencies: ['GBP'] })
   const cases = [
     { type: 'bill', t: 'purchase_bill', path: '/purchase-bills', body: bill(s.id, { ...fx('GBP', '4.7'), lines: [{ account: EXPENSE, description: 'Rent', qty: '1', unitPrice: '500' }] }), kind: 'suppliers' as const, id: s.id },
     { type: 'invoice', t: 'sales_invoice', path: '/sales-invoices', body: { customerId: c.id, wh: 'WH-DXB-MAIN', date: today(), lines: [{ sku: 'LED-12', qty: '1', unitPrice: '40' }], ...fx('GBP', '4.7') }, kind: 'customers' as const, id: c.id },

@@ -104,8 +104,8 @@ export function CustomerPriceForm({ cur, customerId, onClose, onSaved }: { cur?:
   const it = f.sku ? idx.items.get(f.sku) : undefined
   const units = useMemo(() => it ? [it.uom, ...(it.uoms ?? []).map(u => u.uom)] : [], [it])
   const cust = grp ? undefined : idx.data.customers.find(c => c.id === f.customerId)
-  // 26 Dec: a customer with a list of allowed currencies is priced in one of those only
-  const currencies = [...new Set([...(allowedCurrencies(cust) ?? [currencyCode(), ...(cust?.currency ? [cust.currency] : [])]), ...(cur ? [cur.currency] : [])])]
+  // 26 Dec: a customer is priced only in one of their allowed currencies (a group in the base currency)
+  const currencies = [...new Set([...(allowedCurrencies(cust) ?? [currencyCode()]), ...(cur ? [cur.currency] : [])])]
   const curNow = currencies.includes(f.currency) ? f.currency : currencies[0]
   const rateFor = useItemRate('sell', grp ? undefined : f.customerId)
   const ready = !!(grp ? f.groupId : f.customerId) && !!f.sku && Number(f.price) > 0 && !!f.validFrom && (!f.validTo || f.validTo >= f.validFrom)

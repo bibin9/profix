@@ -212,7 +212,7 @@ const PartyIn = z.object({
   vatTreatment: z.enum(['standard', 'zero', 'overseas']).default('standard'),
   // left out: the company's base currency for a new party, unchanged for an existing one
   currency: z.string().trim().toUpperCase().refine(v => v === '' || v.length === 3, 'Choose a currency.').default(''),
-  // allowed currencies (customers 25 Dec, suppliers 26 Dec): left out = unchanged, empty = any currency; the billing currency is always one of them
+  // allowed currencies (customers 25 Dec, suppliers 26 Dec): left out = unchanged, empty = the billing currency only; the billing currency is always one of them
   allowedCurrencies: z.array(z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/, 'Choose a currency.')).max(200).optional(),
   stage: z.enum(['Lead', 'Qualified', 'Customer', 'Inactive']).nullish(),
   // customers' report attributes: left out = unchanged

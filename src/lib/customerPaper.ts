@@ -25,7 +25,8 @@ export const PAPER_PARTS = [
   ['qr', 'QR code'], ['aging', 'Ageing summary'], ['message', 'Closing message'], ['terms', 'Notes and terms'], ['signature', 'Signatures'],
 ] as const
 export type PartKey = typeof PAPER_PARTS[number][0]
-export const AGEING_MAX = 5
+export const AGEING_MAX = 10
+export const AGEING_LAST = 3650
 
 export interface PaperCol { key: string; label: string; ar?: string; num?: boolean; /** can the user switch it off */ optional?: boolean }
 export interface PaperParty { label: [string, string]; name: string; code?: string; attn: string; phone: string; email: string; address: string[]; trn: string; taxNo?: [string, string] }
@@ -94,7 +95,7 @@ export function paperSettings(saved: Partial<PaperSettings> | undefined, brand?:
 /** Why these ageing periods cannot be used; blank when they can. */
 export function ageingProblem(days: number[]): string {
   if (!days.length || days.length > AGEING_MAX) return `Enter 1 to ${AGEING_MAX} periods.`
-  if (days.some(n => !Number.isInteger(n) || n < 1 || n > 999)) return 'Each period ends on a whole number of days, from 1 to 999.'
+  if (days.some(n => !Number.isInteger(n) || n < 1 || n > AGEING_LAST)) return 'Each period ends on a whole number of days, from 1 to 3,650.'
   return days.some((n, i) => i > 0 && n <= days[i - 1]) ? 'Each period must end later than the one before it.' : ''
 }
 /** What is open, sorted into the ageing periods. days: how many days past the due date (0 or less is not due). */
@@ -224,7 +225,7 @@ ${p.letter ? `<section class="pp-letter"><h2>${esc(p.letter.subject)}</h2><p>${e
 ${(p.extra ?? []).map(t => `${h(t.title)}${table(t)}`).join('')}
 ${side || p.totals.length ? `<section class="pp-end"><div class="pp-side">${side}</div>
 ${p.totals.length ? `<dl class="pp-tot">${p.totals.map(t => `<div${t.strong ? ' class="strong"' : ''}><dt>${esc(t.label)}${ar(t.ar)}</dt><dd><span${id(t.id)}>${esc(t.value)}</span>${t.sub ? `<small>${esc(t.sub)}</small>` : ''}</dd></div>`).join('')}</dl>` : ''}</section>` : ''}
-${p.aging && on('aging') ? `<section class="pp-age"${id('st-aging')}>${h('Outstanding ageing', p.agingNote)}<div class="pp-bar">${p.aging.filter(x => x.share > 0).map(x => `<i style="flex:${x.share}"${x.late ? ' class="late"' : ''}></i>`).join('')}</div><div class="pp-ages" style="grid-template-columns:repeat(${p.aging.length},1fr)">${p.aging.map((x, i) => `<div class="${x.share > 0 ? `a${Math.min(i, 3)}${x.late ? ' late' : ''}` : ''}"><span class="pp-lab">${esc(x.label)}${ar(x.ar)}</span><b>${esc(x.value)}</b></div>`).join('')}</div></section>` : ''}
+${p.aging && on('aging') ? `<section class="pp-age"${id('st-aging')}>${h('Outstanding ageing', p.agingNote)}<div class="pp-bar">${p.aging.filter(x => x.share > 0).map(x => `<i style="flex:${x.share}"${x.late ? ' class="late"' : ''}></i>`).join('')}</div><div class="pp-ages" style="grid-template-columns:repeat(${p.aging.length > 6 ? Math.ceil(p.aging.length / 2) : p.aging.length},1fr)">${p.aging.map((x, i) => `<div class="${x.share > 0 ? `a${Math.min(i, 3)}${x.late ? ' late' : ''}` : ''}"><span class="pp-lab">${esc(x.label)}${ar(x.ar)}</span><b>${esc(x.value)}</b></div>`).join('')}</div></section>` : ''}
 ${notes.length ? `<section class="pp-foot">${notes.map((x, i) => i === notes.length - 1 && notes.length % 2 ? x.replace('<div ', '<div class="wide" ') : x).join('')}</section>` : ''}
 ${p.signatures?.length && on('signature') ? `<section class="pp-sign">${p.signatures.map(x => `<div>${x.image && co.signature && IMAGE.test(co.signature) ? `<img src="${esc(co.signature)}" alt="" data-print="signature">` : ''}${esc(x.label)} ${ar(x.ar)}</div>`).join('')}</section>` : ''}
 <div class="pp-thanks foot">${esc(co.footer)}${co.tagline ?? ''}</div>

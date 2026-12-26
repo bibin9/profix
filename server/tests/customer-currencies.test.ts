@@ -1,4 +1,4 @@
-/* 25 Dec: a customer's list of allowed currencies. An empty list means any currency, as before. With a list, a new quotation,
+/* 25 Dec: a customer's list of allowed currencies. With no list only the billing currency goes (client, 26 Dec). With a list, a new quotation,
  * order, delivery note, direct invoice or deal may only be in one of them (the billing currency always counts); what exists
  * already goes on in the currency it has, to the last receipt.
  * Layla (Owner), Arjun (Finance), Aisha (Sales, Dubai and Abu Dhabi), Yousuf (Warehouse, Sharjah), Omar (Branch Manager, Dubai). */
@@ -35,10 +35,13 @@ before(async () => {
 })
 after(async () => teardown?.())
 
-test('no list: every currency goes, as before, and existing customers have none', async () => {
+test('no list: only the billing currency goes, and existing customers have none', async () => {
   const c = await customer()
   assert.deepEqual(c.allowedCurrencies, [])
-  for (const cur of ['AED', 'USD', 'GBP']) assert.equal((await ok(req('POST', '/sales-orders', 'aisha', doc(c.id, fx(cur))))).currency ?? 'AED', cur)
+  for (const cur of ['AED', 'USD', 'GBP']) await no(req('POST', '/sales-orders', 'aisha', doc(c.id, fx(cur))), 409, new RegExp(`not sold to in ${cur}\\. Allowed currencies: EUR\\.`))
+  for (const more of [fx('EUR'), {}]) assert.equal((await ok(req('POST', '/sales-orders', 'aisha', doc(c.id, more)))).currency, 'EUR')
+  const home = await customer({ currency: 'AED' }); assert.equal((await ok(req('POST', '/sales-orders', 'aisha', doc(home.id)))).currency ?? 'AED', 'AED')
+  await no(req('POST', '/quotations', 'aisha', quote(home.id, fx('USD'))), 409, /not sold to in USD\. Allowed currencies: AED\./)
   assert.equal((await owner.query('SELECT count(*)::int AS n FROM party WHERE cardinality(allowed_currencies) > 0')).rows[0].n, 0)
 })
 
@@ -85,7 +88,7 @@ test('service and non-stock lines, and another branch, follow the same list', as
 })
 
 test('a document made before the list goes on: edit, submit, accept, deliver in part, invoice, receive', async () => {
-  const c = await customer()
+  const c = await customer({ allowedCurrencies: ['GBP'] })
   const q = await ok(req('POST', '/quotations', 'aisha', quote(c.id, { ...fx('GBP', '4.7'), draft: true }))), draft = await ok(req('POST', '/sales-orders', 'aisha', doc(c.id, { ...fx('GBP', '4.7') })))
   const d = await ok(req('POST', '/deals', 'aisha', deal(c.id, fx('GBP'))))
   await ok(change(c.id, { allowedCurrencies: ['USD'] }) as never)
@@ -109,7 +112,7 @@ test('a document made before the list goes on: edit, submit, accept, deliver in 
 })
 
 test('a delivery note from a quotation made before the list; a new version of that quotation', async () => {
-  const c = await customer()
+  const c = await customer({ allowedCurrencies: ['GBP'] })
   const q = await ok(req('POST', '/quotations', 'layla', quote(c.id, fx('GBP')))), v = await ok(req('POST', '/quotations', 'layla', quote(c.id, fx('GBP'))))
   await ok(change(c.id, { allowedCurrencies: ['USD'] }) as never)
   await ok(req('POST', '/delivery-notes', 'layla', doc(c.id, { ...fx('GBP'), quotationId: q.id })))
@@ -119,7 +122,7 @@ test('a delivery note from a quotation made before the list; a new version of th
 })
 
 test('a draft order moved to another customer follows that customer\'s list', async () => {
-  const a = await customer(), b = await customer({ allowedCurrencies: ['USD'] })
+  const a = await customer({ allowedCurrencies: ['GBP'] }), b = await customer({ allowedCurrencies: ['USD'] })
   const so = await ok(req('POST', '/sales-orders', 'aisha', doc(a.id, fx('GBP'))))
   await no(req('PUT', `/sales-orders/${so.id}`, 'aisha', { ...doc(b.id, fx('GBP')), version: so.version }), 409, REFUSED)
   assert.equal((await ok(req('PUT', `/sales-orders/${so.id}`, 'aisha', { ...doc(b.id, fx('USD')), version: so.version }))).currency, 'USD')
@@ -142,7 +145,7 @@ test('where a changed customer needs approval, the list in use stays until then 
   await ok(change(c.id, { allowedCurrencies: ['USD'] }) as never)
   assert.deepEqual((await ok(req('GET', `/customers/${c.id}`, 'aisha'))).allowedCurrencies, [])
   const w = (await ok(req('GET', `/master-approvals/customer/${c.id}`, 'arjun'))).change
-  const l = w.lines.find((x: R) => x.label === 'Allowed currencies'); assert.deepEqual([l.from, l.to], ['Any currency', 'EUR, USD'])
+  const l = w.lines.find((x: R) => x.label === 'Allowed currencies'); assert.deepEqual([l.from, l.to], ['Billing currency only', 'EUR, USD'])
   await ok(req('POST', `/approvals/${w.requestId}/approve`, 'arjun', {}))
   assert.deepEqual((await ok(req('GET', `/customers/${c.id}`, 'aisha'))).allowedCurrencies, ['EUR', 'USD'])
 })

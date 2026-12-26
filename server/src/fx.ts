@@ -134,8 +134,8 @@ export async function withPartyCurrency(tx: Tx, companyId: string, fx: FxVal | u
 /** The most currencies a customer or supplier may have on their list, the billing currency included (26 Dec). */
 export const MAX_ALLOWED = 3
 /**
- * 25 Dec: a customer may have a list of allowed currencies, and from 26 Dec a supplier too; an empty list allows any, and
- * the billing currency always counts as allowed. Checked where a document is made or its currency changed. `kept`: the
+ * 25 Dec: a customer may have a list of allowed currencies, and from 26 Dec a supplier too. The billing currency always
+ * counts as allowed, and with no list it is the only one. Checked where a document is made or its currency changed. `kept`: the
  * currency of the document it comes from or already has (null for the base currency), so one made before the list was set
  * still goes on.
  */
@@ -145,12 +145,12 @@ export async function requireAllowedCurrency(tx: Tx, companyId: string, partyId:
   if (amended && amended.partyId === partyId && amended.currency === currency) return
   const r = await allowedOf(tx, companyId, partyId)
   const code = currency ?? r?.base
-  if (!r || !r.allowed.length || r.allowed.includes(code!)) return
+  if (!r || r.allowed.includes(code!)) return
   throw conflict(`${r.name} is not ${r.kind === 'supplier' ? 'bought from' : 'sold to'} in ${code}. Allowed currencies: ${r.allowed.join(', ')}. Choose one of them, or change the list on the ${r.kind}.`)
 }
-/** A party's allowed currencies, the billing currency first (empty = any), with the company's base currency. */
+/** A party's allowed currencies, the billing currency first (the only one when no list is kept), with the company's base currency. */
 export async function allowedOf(tx: Tx, companyId: string, partyId: string) {
   const r = (await tx.query<{ name: string; kind: 'customer' | 'supplier'; billing: string; allowed: string[]; base: string }>(
     `SELECT p.name, p.kind, p.currency AS billing, p.allowed_currencies AS allowed, c.base_currency AS base FROM party p JOIN company c ON c.id=p.company_id WHERE p.company_id=$1 AND p.id=$2`, [companyId, partyId])).rows[0]
-  return r && { ...r, allowed: r.allowed.length ? [...new Set([r.billing, ...r.allowed])] : [] }
+  return r && { ...r, allowed: [...new Set([r.billing, ...r.allowed])] }
 }

@@ -27,9 +27,9 @@ const po = (page: Page, supplierId: string, more: object = {}) => send(page, 'PO
 test.beforeAll(async ({ browser }) => {
   const page = await browser.newPage(); await signIn(page, 'layla')
   for (const [currency, rate] of [['EUR', '4'], ['USD', '3.6725']]) await send(page, 'PUT', '/fx-rates', { currency, date: today(), rate })
-  eur = await send(page, 'POST', '/customers', { name: `Elbe Lighting ${T}`, currency: 'EUR', vatTreatment: 'zero', country: 'DE', creditDays: 30 })
-  aedSup = await send(page, 'POST', '/suppliers', { name: `Creek Supplies ${T}`, currency: 'AED' })
-  eurSup = await send(page, 'POST', '/suppliers', { name: `Main Supplies ${T}`, currency: 'EUR' })
+  eur = await send(page, 'POST', '/customers', { name: `Elbe Lighting ${T}`, currency: 'EUR', allowedCurrencies: ['USD', 'AED'], vatTreatment: 'zero', country: 'DE', creditDays: 30 })
+  aedSup = await send(page, 'POST', '/suppliers', { name: `Creek Supplies ${T}`, currency: 'AED', allowedCurrencies: ['USD'] })
+  eurSup = await send(page, 'POST', '/suppliers', { name: `Main Supplies ${T}`, currency: 'EUR', allowedCurrencies: ['USD', 'AED'] })
   svc = await send(page, 'POST', '/items', { name: `Site survey ${T}`, uom: 'PCS', kind: 'service', salePrice: '250' })
   non = await send(page, 'POST', '/items', { name: `Cable ties ${T}`, uom: 'PCS', kind: 'nonstock', salePrice: '5' })
   await page.close()

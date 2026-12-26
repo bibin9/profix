@@ -41,7 +41,7 @@ export const PAPER_AR: Record<string, string> = {
   'Remove period {n}': 'إزالة الفترة {n}',
   'Add period': 'إضافة فترة',
   'over {n} days': 'أكثر من {n} يومًا',
-  'Each period ends on a whole number of days, from 1 to 999.': 'تنتهي كل فترة بعدد صحيح من الأيام، من 1 إلى 999.',
+  'Each period ends on a whole number of days, from 1 to 3,650.': 'تنتهي كل فترة بعدد صحيح من الأيام، من 1 إلى 3,650.',
   'Each period must end later than the one before it.': 'يجب أن تنتهي كل فترة بعد الفترة التي تسبقها.',
   'Closing message': 'الرسالة الختامية',
   'Leave it blank to keep each document’s own message.': 'اتركها فارغة للاحتفاظ برسالة كل مستند.',

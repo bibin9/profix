@@ -13,6 +13,8 @@ import { letterView, printView, printedHtml } from '../lib/printDoc'
 import { currencyView, ledgerView } from '../lib/statementPaper'
 import { ageingLabel, companyPaper } from '../lib/paperView'
 import { ageingRows } from '../lib/customerPaper'
+import { AgeBucketPicker } from '../components/AgeBucketPicker'
+import { boundsKey, boundsOf } from '../lib/ageBuckets'
 import { currencyDp } from '../lib/currency'
 import { WhatsAppButton, WhatsAppLinkWithPdf, WhatsAppSend } from '../components/WhatsApp'
 import { draftForReminder, draftForStatement, type WaDraft } from '../lib/whatsapp'
@@ -58,11 +60,14 @@ export function ServerStatementsPage() {
   const cur = pid || list[0]?.partyId || ''
   useEffect(() => { if (cur && from <= to) Promise.all([statementOnServer(kind, cur, from, to), outstandingOnServer(kind, cur, to)]).then(([a, b]) => { setS(a); setOpen(b) }, () => setS(null)); else setS(null) }, [kind, cur, from, to, idx.data])
   const st = s && s.party.id === cur ? s : null, os = open && open.party.id === cur ? open : null
-  const aging = ageingRows((os?.docs ?? []).map(x => ({ days: x.days, amount: n(x.balance) })), companyPaper(idx.data.company).ageing)
+  // 26 Dec: the periods for this statement, on the screen and on its preview, PDF and WhatsApp; the company's own until changed
+  const [picked, setPicked] = useState<string | null>(null)
+  const ages = picked ? boundsOf(picked) : companyPaper(idx.data.company).ageing
+  const aging = ageingRows((os?.docs ?? []).map(x => ({ days: x.days, amount: n(x.balance) })), ages)
   useEffect(() => { if (cur && from <= to) currencyStatementOnServer(kind, cur, from, to, curF || undefined).then(setCs, () => setCs(null)); else setCs(null) }, [kind, cur, from, to, curF, idx.data])
   const cst = cs && cs.party.id === cur ? cs : null
   const foreign = !!cst && (cst.outstandingByCurrency.some(o => o.currency !== cst.base) || cst.entries.some(e => e.currency !== cst.base) || !!curF)
-  const printCur = () => { if (st && cst) printView(idx.data, currencyView(idx.data, kind, st, os, cst, curF)) }
+  const printCur = () => { if (st && cst) printView(idx.data, { ...currencyView(idx.data, kind, st, os, cst, curF), ageing: ages }) }
   const body = st ? [`Dear ${st.party.contact || 'Sir or Madam'},`, '', `Please find your statement of account from ${letterDate(from)} to ${letterDate(to)}.`, `Balance ${kind === 'customer' ? 'due' : 'owed to you'}: ${fmtAED(n(st.closing))}.`, '',
     ...st.lines.map(l => `${letterDate(l.date)}  ${l.doc}  ${l.memo}  ${n(l.debit) ? fmtAED(n(l.debit)) : ''}${n(l.credit) ? ` (${fmtAED(n(l.credit))})` : ''}`), '', `Accounts team, ${idx.data.company.name}`].join('\n') : ''
   // on WhatsApp: a short message with the balance to the customer's number, and the statement as a PDF
@@ -70,7 +75,7 @@ export function ServerStatementsPage() {
   const mayWa = kind === 'customer' && !!st && can('finance', 'export') && idx.data.customers.some(c => c.id === cur)
   useOwnWhatsApp(mayWa ? () => setWa(true) : null)
   const waDraft = () => draftForStatement(idx.data, cur, from, to, n(st!.closing)), waPdf = () => printedHtml(view === 'currency' ? printCur : print)
-  const print = () => { if (st) printView(idx.data, ledgerView(idx.data, kind, st, os)) }
+  const print = () => { if (st) printView(idx.data, { ...ledgerView(idx.data, kind, st, os), ageing: ages }) }
   return (
     <div>
       <PageHeader title="Statements of Account" subtitle={<span className="muted">Everything in the books with one customer or supplier in date order, with a running balance and ageing. Print it or email it.</span>}
@@ -87,6 +92,7 @@ export function ServerStatementsPage() {
         <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} />
         {foreign && <div className="seg" role="tablist" data-testid="soa-view">{(['base', 'currency'] as const).map(o => <button key={o} role="tab" aria-selected={view === o} className={view === o ? 'on' : ''} onClick={() => setView(o)} data-testid={`soa-view-${o}`}>{o === 'base' ? `In ${cst?.base ?? 'base'}` : 'By currency'}</button>)}</div>}
         {foreign && view === 'currency' && <label className="tf"><span>Currency</span><select value={curF} onChange={e => setCurF(e.target.value)} data-testid="soa-currency"><option value="">All currencies</option>{[...new Set([cst!.base, ...cst!.outstandingByCurrency.map(o => o.currency), ...cst!.entries.map(e => e.currency), ...(curF ? [curF] : [])])].map(c => <option key={c} value={c}>{c}</option>)}</select></label>}
+        <AgeBucketPicker key={boundsKey(ages)} value={boundsKey(ages)} onChange={setPicked} testid="soa-age-buckets" />
       </div></SlideBar>
       <div className={cx('soa-layout', accounts.off && 'soa-list-off')}>
         <SlideSide s={accounts} stack={900} label="Open balances" away="Slide the open balances away" back="Slide the open balances back" testid="soa-list"><Section title={`Open balances (${list.length})`} className="soa-list">
