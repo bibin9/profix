@@ -2415,12 +2415,12 @@ export interface SCatGroup { key: string; label: string; customerId?: string; cu
   cost?: string; profit?: string; pending?: string; marginPct?: number | null; onHand?: string | null; stockUom?: string | null; stockUnits?: SCatUnits[]; belowReorder?: number; inStock?: number; value?: string; fast?: number; slow?: number; notMoving?: number }
 export interface SCatItem { sku: string; name: string; uom: string; kind: string; active: boolean; catId: string | null; category: string; brand: string; family: string; familyName: string; values: Record<string, string>; pictureId: string | null; familyPictureId: string | null
   group: string; groupLabel: string; customerId?: string; customer?: string; qty?: string; net?: string; invoices?: number; customers?: number; lastDate?: string; cost?: string; profit?: string; pending?: string; marginPct?: number | null
-  onHand?: string; reserved?: string; available?: string; reorderLevel?: string; belowReorder?: boolean; avgCost?: string; value?: string; movement?: 'fast' | 'slow' | 'not_moving'; perMonth?: string; coverMonths?: number | null; lastSold?: string; daysSinceSale?: number }
+  onHand?: string; committed?: string; available?: string; reorderLevel?: string; belowReorder?: boolean; avgCost?: string; value?: string; movement?: 'fast' | 'slow' | 'not_moving'; perMonth?: string; coverMonths?: number | null; lastSold?: string; daysSinceSale?: number }
 export interface SCatReport { report: CatReportId; by: CatDimension; level: number; attr: string | null; from: string; to: string; months: number; may: { sales: boolean; stock: boolean; cost: boolean }
   groups: SCatGroup[]; items: SCatItem[]; totals: SCatGroup; notes: string[] }
 export interface SCatItemDocs { item: { sku: string; name: string; uom: string }; from: string; to: string; may: { sales: boolean; stock: boolean; cost: boolean }
   docs: { kind: 'invoice' | 'credit_note'; id: string; docNo: string; date: string; customerId: string; customer: string; branch: string; qty: string; net: string; cost?: string }[]
-  stock: { wh: string; whName: string; branch: string; onHand: string; reserved: string; available: string; value?: string }[] }
+  stock: { wh: string; whName: string; branch: string; onHand: string; committed: string; available: string; value?: string }[] }
 const catQs = (q: Record<string, string | number | undefined>) => new URLSearchParams(Object.entries(q).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => [k, String(v)])).toString()
 export const catalogueOptionsOnServer = () => api<SCatOptions>('GET', '/reports/catalogue/options')
 export const catalogueReportOnServer = (q: Record<string, string | number | undefined>) => api<SCatReport>('GET', `/reports/catalogue?${catQs(q)}`)

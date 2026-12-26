@@ -18,6 +18,7 @@ import { z } from 'zod'
 import type { Tx } from './db.js'
 import { can, type Principal } from './access.js'
 import { D, Decimal } from './money.js'
+import { availableTotal, committedAt } from './backorders.js'
 import { smartAlerts } from './alerts.js'
 import { crmSql } from './crmAccess.js'
 import { ticketSetup } from './tickets.js'
@@ -239,14 +240,14 @@ export async function runTool(tx: Tx, p: Principal, name: string, input: Record<
       const cost = can(p, 'finance', 'view') || can(p, 'inventory', 'export')
       const like = q.search.trim() ? `%${q.search.trim().toLowerCase().replace(/[%_\\]/g, m => '\\' + m)}%` : null
       const rows = (await tx.query<{ sku: string; name: string; uom: string; onHand: string; available: string; reorder: string; value: string }>(
-        `SELECT i.sku, i.name, i.uom, coalesce(sum(greatest(b.on_hand,0)),0) AS "onHand", coalesce(sum(greatest(b.on_hand - b.reserved,0)),0) AS available, i.reorder_level AS reorder,
+        `SELECT i.sku, i.name, i.uom, coalesce(sum(greatest(b.on_hand,0)),0) AS "onHand", ${availableTotal('b')} AS available, i.reorder_level AS reorder,
                 round(coalesce(sum(b.on_hand),0) * coalesce(c.avg_cost, i.std_cost), 2) AS value
            FROM item i LEFT JOIN stock_balance b ON b.company_id=i.company_id AND b.sku=i.sku
              AND ($3::text[] IS NULL OR b.wh IN (SELECT w.id FROM warehouse w WHERE w.company_id=i.company_id AND w.branch_id = ANY($3)))
            LEFT JOIN item_cost c ON c.company_id=i.company_id AND c.sku=i.sku
           WHERE i.company_id=$1 AND i.active AND i.kind='stock' AND ($2::text IS NULL OR lower(i.name) LIKE $2 OR lower(i.sku) LIKE $2)
           GROUP BY i.sku, i.name, i.uom, i.reorder_level, c.avg_cost, i.std_cost
-         HAVING NOT $4::boolean OR (i.reorder_level > 0 AND coalesce(sum(b.on_hand),0) - coalesce(sum(b.reserved),0) < i.reorder_level)
+         HAVING NOT $4::boolean OR (i.reorder_level > 0 AND coalesce(sum(b.on_hand - ${committedAt('b')}),0) < i.reorder_level)
           ORDER BY ${cost ? '7 DESC' : '4 DESC'}, i.name LIMIT 200`, [p.companyId, like, br, q.below_reorder_only])).rows
       const cols: Col[] = [{ key: 'name', label: 'Item', type: 'text' }, { key: 'onHand', label: 'On hand', type: 'number' }, { key: 'available', label: 'Available', type: 'number' }, { key: 'reorder', label: 'Reorder level', type: 'number' }]
       if (cost) cols.push({ key: 'value', label: 'Value at cost (AED)', type: 'money' })
