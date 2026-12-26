@@ -9,7 +9,7 @@ import { Attachments, usePendingFiles } from '../components/Attachments'
 import { MasterSelect, WrapSelect } from '../components/MasterSelect'
 import { useApp } from '../lib/store'
 import { openProjectsOnServer, stockEntryOnServer, landedCostOnServer, asDraft, type DraftEdit } from '../lib/server'
-import { Drawer, Section, KV, StatusBadge, Field, AsideBlock, AsideRow } from '../components/ui'
+import { Drawer, Section, StatusBadge, Field, AsideBlock, AsideRow, DocFacts } from '../components/ui'
 import { Btn, LineEditor, Postings, Actions, type EditLine, lineDesc } from './common'
 import { History } from '../components/Approvals'
 import { createStockEntry, createLandedCost, landedAmounts, landedReceipts, tracking, STOCK_ACC } from '../lib/stock'
@@ -29,8 +29,8 @@ export function STEView({ id }: { id: string }) {
   const count = e.purpose === 'Stock Count'
   const acc = idx.data.accounts.find(a => a.code === e.account)
   return (
-    <Drawer wide del={{ type: 'stock_adjustment', id: e.id }} title={<>{e.no} <StatusBadge status={e.purpose} /></>} subtitle={<>{idx.whs.get(e.wh)?.name} · {fmtDate(e.date)} · {e.damageType ? `${e.damageType} · ` : ''}{e.reason}</>}
-      aside={<AsideBlock title="Value"><AsideRow label={count ? 'Net difference' : 'Stock value'}>{fmtAED(value)}</AsideRow><AsideRow label="Posted to">{acc ? `${acc.code} ${acc.name}` : e.account}</AsideRow>{e.projectId && <AsideRow label="Project"><span data-testid="ste-project-of">{e.projectName ?? (idx.data.projects ?? []).find(p => p.id === e.projectId)?.name ?? ''}</span></AsideRow>}<AsideRow label="By">{idx.data.users.find(u => u.id === e.by)?.name ?? ''}</AsideRow></AsideBlock>}>
+    <Drawer wide del={{ type: 'stock_adjustment', id: e.id }} title={<>{e.no} <StatusBadge status={e.purpose} /></>} subtitle={<>{e.damageType ? `${e.damageType} · ` : ''}{e.reason}</>}
+      head={<DocFacts items={[['Date', fmtDate(e.date)], ['Warehouse', idx.whs.get(e.wh)?.name], [count ? 'Net difference' : 'Stock value', fmtAED(value)], ['Posted to', acc ? `${acc.code} ${acc.name}` : e.account], !!e.projectId && ['Project', <span key="p" data-testid="ste-project-of">{e.projectName ?? (idx.data.projects ?? []).find(p => p.id === e.projectId)?.name ?? ''}</span>], ['By', idx.data.users.find(u => u.id === e.by)?.name ?? '']]} />}>
       <table data-qcols={count ? '4 5 6' : '4'} className="dt"><thead><tr><th>{tx('Item')}</th><ItemHeads />{count && <th className="num">{tx('System')}</th>}{count && <th className="num">{tx('Counted')}</th>}<th className="num">{count ? 'Difference' : 'Quantity'}</th><th className="num">{tx('Unit cost')}</th><th className="num">{tx('Value')}</th><th>{tx('Lots / serials')}</th></tr></thead>
         <tbody>{e.lines.map(l => { const m = mv.find(x => x.sku === l.sku); const c = m ? idx.movCost.get(m.id) ?? 0 : 0
           const lots = m ? tr.lotsByMovement.get(m.id)?.map(x => `${x.batch} × ${x.qty}`).join(', ') : ''; const units = m ? tr.unitsByMovement.get(m.id) : undefined
@@ -113,10 +113,10 @@ export function LCVView({ id }: { id: string }) {
   const owedOn = l.payableAccount ? `${l.payableAccount} · ${idx.data.accounts.find(a => a.code === l.payableAccount)?.name ?? ''}` : ''
   return (
     <Drawer wide title={<>{l.no} · Landed cost <StatusBadge status="Posted" /></>} subtitle={<>{l.receiptNo}{orders ? <> on {orders}</> : <> · {tx('Without an order')}</>} · {tx('Goods supplier')}: <ProfileLink type="suppliers" id={goods} /></>}
+      head={<DocFacts items={[['Date', fmtDate(l.date)], ['Goods receipt', l.receiptNo], ['Purchase orders', orders || tx('None: received without an order')], ['Goods supplier', idx.suppliers.get(goods)?.name ?? '—'], l.payableAccount ? ['Charges owed on', owedOn] : ['Charges billed by', idx.suppliers.get(l.supplierId)?.name ?? '—'], [l.payableAccount ? 'Reference' : 'Charges invoice number', l.supplierRef || '—']]} />}
       aside={<AsideBlock title="Charges"><AsideRow label="Total">{fmtAED(total)}</AsideRow><AsideRow label="Spread by">{l.method === 'qty' ? 'Quantity' : 'Value'}</AsideRow>{l.payableAccount
         ? <AsideRow label="Owed on"><span data-testid="lcv-owed-on">{owedOn}</span></AsideRow>
         : <AsideRow label="Charges billed by"><span data-testid="lcv-billed-by">{idx.suppliers.get(l.supplierId)?.name ?? ''}</span></AsideRow>}</AsideBlock>}>
-      <KV items={[['Date', fmtDate(l.date)], ['Goods receipt', l.receiptNo], ['Purchase orders', orders || tx('None: received without an order')], ['Goods supplier', idx.suppliers.get(goods)?.name ?? '—'], l.payableAccount ? ['Charges owed on', owedOn] : ['Charges billed by', idx.suppliers.get(l.supplierId)?.name ?? '—'], [l.payableAccount ? 'Reference' : 'Charges invoice number', l.supplierRef || '—']]} />
       {bill && <p className="muted small" data-testid="lcv-bill-line">{tf('The charges are bill {no}: {total} incl. VAT, owed to {supplier} and due {due}. The goods are billed separately by {goods}.', { no: bill.no, total: fmtAED(bill.total), supplier: idx.suppliers.get(bill.supplierId)?.name ?? '', due: fmtDate(bill.dueDate), goods: idx.suppliers.get(goods)?.name ?? '' })}</p>}
       <p>{po ? <button className="link" onClick={() => openDrawer({ kind: 'po', id: po.id })}>Open {po.no}</button> : l.receiptId && <button className="link" onClick={() => openDrawer({ kind: 'grn', id: l.receiptId! })}>Open {l.receiptNo}</button>}{bill && <> · <button className="link" onClick={() => openDrawer({ kind: 'bill', id: l.billId })} data-testid="lcv-open-bill">{tx('Open the charges bill')}</button></>}</p>
       <Section title="Charges"><table className="dt"><thead><tr><th>{tx('Charge')}</th><th>{tx('VAT')}</th><th className="num">{tx('Amount')}</th></tr></thead><tbody>{l.charges.map((c, i) => <tr key={i}><td>{c.label}</td><td>{c.vat ? '5%' : 'None'}</td><td className="num">{fmtAED(c.amount)}</td></tr>)}</tbody></table></Section>

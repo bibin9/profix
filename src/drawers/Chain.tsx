@@ -1,7 +1,7 @@
 import { grnBilling } from '../lib/grnBilling'
 import type { ReactNode } from 'react'
 import { useApp, type DrawerSpec } from '../lib/store'
-import { DocStepper, type Step } from '../components/ui'
+import { DocHead, stepBarOn, type Fact, type Step } from '../components/ui'
 import { salesChain, purchaseChain, transferChain, type ChainStep, type SalesFacts } from '../lib/chain'
 import { deliveriesOf, invoiceBalance, quoteExpired, soToInvoice, billsOrder } from '../lib/engine'
 import { billsFirst, saleStandard } from '../lib/docOrder'
@@ -16,19 +16,22 @@ import type { Data, PurchaseOrder, SalesOrder, Transfer } from '../lib/types'
 import { ProgressButton, type ProgressOf } from './ProgressPanel'
 import { LinkedDocsButton, salesGroups, purchaseGroups, type LinkedGroup } from './LinkedDocs'
 
+export type Facts = (Fact | false | null | undefined)[]
 /**
  * The one stepper of a document's chain (UAT 11 Dec), in the panel's header strip: the same steps, names and order on every
  * document of the chain, the document on screen marked, each step with a document opening it. src/lib/chain.ts says which
  * step is done, which is next and what the line under each says.
  */
-export function ChainBox({ steps, testid, hint, hintTestid, linked, progress }: { /** Workflow Studio: the document whose progress can be viewed (server) */ progress?: ProgressOf; steps: Step[]; testid: string; hint?: ReactNode; hintTestid?: string
+export function ChainBox({ facts = [], steps, testid, hint, hintTestid, linked, progress }: { /** Workflow Studio: the document whose progress can be viewed (server) */ progress?: ProgressOf
+  /** the document's own details, shown in this strip (client, 26 Dec) */
+  facts?: Facts; steps: Step[]; testid: string; hint?: ReactNode; hintTestid?: string
   /** BRD v1.2, BR-54: the chain's documents, opened in a side panel over this one */
   linked?: LinkedGroup[] }) {
   const { server } = useApp()
   const path = server ? progress : undefined
   return <div className="chain-steps" data-testid={testid}>
-    <DocStepper steps={steps} />
-    {(hint || linked || path) && <p className="chain-hint small" data-testid={hintTestid}>{hint}{linked && <LinkedDocsButton groups={linked} testid={`${testid}-linked`} />}{path && <ProgressButton key={path.id} of={path} testid={`${testid}-progress`} />}</p>}
+    <DocHead steps={steps} items={facts} />
+    {(hint || linked || path) && <p className={cx('chain-hint small', !hint && 'chain-links')} data-testid={hintTestid}>{hint}{linked && <LinkedDocsButton groups={linked} testid={`${testid}-linked`} />}{path && <ProgressButton key={path.id} of={path} testid={`${testid}-progress`} />}</p>}
   </div>
 }
 
@@ -66,9 +69,9 @@ export interface InvoiceDelivery { deliveries: string[]; toDeliver: boolean; rec
   /** something delivered still waits to be signed for, whether or not it is the next step (round 2) */
   receiptDue?: boolean }
 
-export function SalesChain({ here, enquiryId, quoteId, soId, invoiceId, testid, hint, hintTestid, invoiceDelivery }: {
+export function SalesChain({ facts: own = [], here, enquiryId, quoteId, soId, invoiceId, testid, hint, hintTestid, invoiceDelivery }: {
   here: 'enquiry' | 'quote' | 'so' | 'invoice'; enquiryId?: string; quoteId?: string; soId?: string; invoiceId?: string
-  testid: string; hint?: ReactNode; hintTestid?: string; invoiceDelivery?: InvoiceDelivery }) {
+  testid: string; hint?: ReactNode; hintTestid?: string; invoiceDelivery?: InvoiceDelivery; facts?: Facts }) {
   const { idx, openDrawer, server, can } = useApp()
   const d = idx.data
   const { inv, so, q, e } = saleOf(d, { enquiryId, quoteId, soId, invoiceId })
@@ -112,14 +115,20 @@ export function SalesChain({ here, enquiryId, quoteId, soId, invoiceId, testid, 
   ]
   // Workflow Studio 2A: the steps stand in the order this sale's documents come in (the usual one, unless the company chose another)
   const steps = chain.map(c => drawn[['quote', 'order', 'delivery', 'invoice', 'payment'].indexOf(c.key)])
+  // what only the step bar said: the enquiry the sale came from and the state of the delivery receipt
+  const receipt = invoiceDelivery && (invoiceDelivery.receipts.length || invoiceDelivery.receiptNext || invoiceDelivery.receiptDue) ? invoiceDelivery : undefined
+  const all: Facts = [...own,
+    here === 'invoice' && sos.length > 0 && [sos.length > 1 ? 'Sales orders' : 'Sales order', <span key="so" data-testid="fact-orders">{sos.map((o, i) => <span key={o.id}>{i ? ', ' : ''}<button type="button" className="link" onClick={open({ kind: 'so', id: o.id })}>{o.no}</button></span>)}</span>],
+    here !== 'enquiry' && !!e && ['From enquiry', <button key="e" type="button" className="link" onClick={open({ kind: 'enquiry', id: e.id })} data-testid="fact-enquiry">{e.no}</button>],
+    !!receipt && ['Delivery receipt', <span key="r" data-testid="fact-receipt">{receipt.receipts.length ? receipt.receipts.join(', ') + (receipt.toReceive ? ` · ${t('more to sign for')}` : '') : t(receipt.receiptNext ? 'Next step' : 'Waiting to be signed for')}</span>]]
   const hereId = here === 'enquiry' ? enquiryId : here === 'quote' ? quoteId : here === 'so' ? soId : invoiceId
   const linked = salesGroups(d, { e, q, so, sos, invs: invs.length ? invs : inv ? [inv] : [], here, hereId: here === 'invoice' ? inv?.id : undefined }, can)
-  return <ChainBox steps={steps} testid={testid} hint={hint} hintTestid={hintTestid} linked={linked}
+  return <ChainBox facts={all} steps={steps} testid={testid} hint={hint} hintTestid={hintTestid} linked={linked}
     progress={hereId ? { type: here === 'enquiry' ? 'enquiry' : here === 'quote' ? 'quotation' : here === 'so' ? 'sales_order' : 'sales_invoice', id: hereId } : undefined} />
 }
 
 /** Order → Receipt → Bill → Payment, from a purchase order, a goods receipt or a bill. */
-export function PurchaseChain({ here, poId, receiptId, billId, testid, billable, receiptExtra, next }: { here: 'po' | 'receipt' | 'bill'; poId?: string; receiptId?: string; billId?: string; testid: string
+export function PurchaseChain({ facts = [], here, poId, receiptId, billId, testid, billable, receiptExtra, next }: { here: 'po' | 'receipt' | 'bill'; poId?: string; receiptId?: string; billId?: string; testid: string; facts?: Facts
   /** a goods receipt's own lines still to bill (server) */
   billable?: boolean
   /** a line under the Receipt step: on the purchase order, how far its goods have come in (Partly received, Fully received) */
@@ -176,13 +185,18 @@ export function PurchaseChain({ here, poId, receiptId, billId, testid, billable,
   const recDates = new Map([...pos.flatMap(p => p.grns ?? p.receipts), ...(d.grns ?? [])].map(r => [r.id, r.date] as [string, string]))
   const linked = purchaseGroups(d, { po, pos, recs: recs.map(r => ({ ...r, date: recDates.get(r.id) })), bills, here, hereId: here === 'bill' ? bill?.id : here === 'receipt' ? grn?.id : undefined }, can)
   const hereId = here === 'po' ? poId : here === 'receipt' ? receiptId : billId
-  return <ChainBox steps={steps} testid={testid} linked={linked} progress={hereId ? { type: here === 'po' ? 'purchase_order' : here === 'receipt' ? 'goods_receipt' : 'purchase_bill', id: hereId } : undefined} />
+  // the references only the step bar gave: a bill's orders, and on an order its bill (the warehouse reads only that one has come)
+  const billed = here === 'po' && cb.sub && !['Next step', 'After receipt'].includes(cb.sub) ? tSub(cb.sub) : ''
+  return <ChainBox facts={[...facts,
+    here === 'bill' && pos.length > 0 && [pos.length > 1 ? 'Purchase orders' : 'Purchase order', <span key="po" data-testid="fact-orders">{pos.map((p, i) => <span key={p.id}>{i ? ', ' : ''}<button type="button" className="link" onClick={open({ kind: 'po', id: p.id })}>{p.no}</button></span>)}</span>],
+    !!billed && ['Supplier bill', <span key="b" data-testid="fact-bill">{bill1 && can('finance', 'view') ? <button type="button" className="link" onClick={open({ kind: 'bill', id: bill1.id })}>{billed}</button> : billed}</span>],
+    !!receiptExtra && !stepBarOn() && ['Goods received', receiptExtra]]} steps={steps} testid={testid} linked={linked} progress={hereId ? { type: here === 'po' ? 'purchase_order' : here === 'receipt' ? 'goods_receipt' : 'purchase_bill', id: hereId } : undefined} />
 }
 
 /** Dispatched → In transit → Received. */
-export function TransferChain({ t: tr, testid }: { t: Transfer; testid: string }) {
+export function TransferChain({ t: tr, testid, facts }: { t: Transfer; testid: string; facts?: Facts }) {
   const units = tr.lines.reduce((a, l) => a + l.qty, 0), got = tr.lines.reduce((a, l) => a + l.received, 0)
   const sum = (k: 'returned' | 'writtenOff') => tr.lines.reduce((a, l) => a + (l[k] ?? 0), 0)
   const steps = transferChain({ dispatched: tr.dispatch ? { date: fmtDate(tr.dispatch.date) } : undefined, cancelled: (tr.status as string) === 'Cancelled', units, received: got, returned: sum('returned'), writtenOff: sum('writtenOff'), receivedOn: tr.receipts.length ? fmtDate(tr.receipts.at(-1)!.date) : undefined, qty: fmtQty })
-  return <ChainBox steps={steps.map(c => toStep(c, { testid: `chain-${c.key}` }))} testid={testid} progress={{ type: 'transfer', id: tr.id }} />
+  return <ChainBox facts={facts} steps={steps.map(c => toStep(c, { testid: `chain-${c.key}` }))} testid={testid} progress={{ type: 'transfer', id: tr.id }} />
 }

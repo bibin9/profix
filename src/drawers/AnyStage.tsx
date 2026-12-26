@@ -21,7 +21,7 @@ import { PackageCheck, Undo2, FileText, Truck } from 'lucide-react'
 import { useApp } from '../lib/store'
 import type { LineDisc, SalesOrder } from '../lib/types'
 import { PurchaseChain } from './Chain'
-import { StatusBadge, Drawer, Field, Section, KV } from '../components/ui'
+import { StatusBadge, Drawer, Field, Section } from '../components/ui'
 import { Btn, LineEditor, Actions, Postings, type EditLine, lineDesc } from './common'
 import type { DrawerSpec } from '../lib/store'
 import { t as tr, tf } from '../lib/i18n'
@@ -294,9 +294,9 @@ export function GRNView({ id, draft }: { id: string; draft?: DraftEdit }) {
     summary: { party: idx.suppliers.get(g.supplierId)?.name ?? '', amount: billSum.total, date: today(), text: [ref.trim(), g.no].filter(Boolean).join(' · ') } }, () => billReceiptOnServer({ advances: adv.body, supplierId: g.supplierId, supplierInvoiceNo: ref, ...adj.sent, lines: billable.map(l => ({ receiptId: g.id, lineNo: l.lineNo!, qty: q(l.lineNo!, l.toBill), price: pr(l.lineNo!, l.cost) })) })),
     r => `Bill ${r.docNo} posted for ${fmtAED(Number(r.total))}.${advancesTaken(r.advances)}`).then(r => { if (r) { setRef(''); setQty({}); setPrice({}) } })
   return (
-    <Drawer wide del={{ type: 'goods_receipt', id: g.id }} title={<>{g.no} <span data-testid="grn-status"><StatusBadge status={grnBilling(idx.data.grns ?? [], idx.data.pos).get(g.id) ?? 'Received'} /></span></>} subtitle={<><ProfileLink type="suppliers" id={g.supplierId} /> · into {idx.whs.get(g.wh)?.name} · {fmtDate(g.date)}</>}
+    <Drawer wide del={{ type: 'goods_receipt', id: g.id }} title={<>{g.no} <span data-testid="grn-status"><StatusBadge status={grnBilling(idx.data.grns ?? [], idx.data.pos).get(g.id) ?? 'Received'} /></span></>} subtitle={<><ProfileLink type="suppliers" id={g.supplierId} /></>}
       // the same progress steps as the other panels (problem 29); UAT 11 Dec: the purchase chain's one stepper (Order, Receipt, Bill, Payment)
-      head={<PurchaseChain here="receipt" receiptId={g.id} poId={po?.id} billable={billable.length > 0} testid="grn-steps" />}
+      head={<PurchaseChain here="receipt" facts={[['Received on', fmtDate(g.date)], ['Warehouse', idx.whs.get(g.wh)?.name], [g.orders ? 'Purchase orders' : 'Purchase order', g.orders ? <span data-testid="grn-orders">{g.orders.map((o, i) => <span key={o.id}>{i ? ', ' : ''}<button className="link" onClick={() => openDrawer({ kind: 'po', id: o.id })}>{o.docNo}</button></span>)}</span> : po ? po.no : 'None: received without an order'], ['Supplier delivery note', g.deliveryNote || '-']]} receiptId={g.id} poId={po?.id} billable={billable.length > 0} testid="grn-steps" />}
       // BRD v1.2, BR-55: from the goods receipt straight to its supplier bill, while any of its order goods are still to bill (the
       // bill opens with the order's received, unbilled lines); gone once they are billed. Goods off an order bill below.
       footer={po || orderToBill || landedNow ? <Actions>
@@ -304,7 +304,6 @@ export function GRNView({ id, draft }: { id: string; draft?: DraftEdit }) {
         {orderToBill && <Btn perm={['finance', 'create']} variant="primary" icon={<FileText size={16} />} onClick={() => openDrawer(ordersToBill.length > 1 ? { kind: 'bill-multi', supplierId: g.supplierId, poIds: ordersToBill, keep: true } : { kind: 'bill-new', poId: orderToBill, keep: true })} data-testid="grn-bill-order">Record supplier bill</Btn>}
         {po && <Btn onClick={() => openDrawer({ kind: 'po', id: po.id })} data-testid="grn-open-po">Open order {po.no}</Btn>}</Actions> : undefined}>
       {!draft && <DraftsFrom rows={waits} />}
-      <KV items={[[g.orders ? 'Purchase orders' : 'Purchase order', g.orders ? <span data-testid="grn-orders">{g.orders.map((o, i) => <span key={o.id}>{i ? ', ' : ''}<button className="link" onClick={() => openDrawer({ kind: 'po', id: o.id })}>{o.docNo}</button></span>)}</span> : po ? po.no : 'None: received without an order'], ['Supplier delivery note', g.deliveryNote || '-']]} />
       <Section title="Lines">
         <table data-qcols="5" className="dt dt-stack" data-testid="grn-lines"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th>{tx('From')}</th><th className="num">{tx('Qty')}</th><th className="num">{tx('Cost')}</th><th className="num">{tx('Value')}</th>{vouchers.length > 0 && <><th className="num">{tx('Landed cost')}</th><th className="num">{tx('Cost per unit after')}</th></>}<th className="num">{tx('Billed')}</th></tr></thead>
           <tbody>{g.lines.map((l, i) => <tr key={i}><td><b><ItemLink sku={l.sku} /></b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><ItemCols sku={l.sku} desc={l.description} />

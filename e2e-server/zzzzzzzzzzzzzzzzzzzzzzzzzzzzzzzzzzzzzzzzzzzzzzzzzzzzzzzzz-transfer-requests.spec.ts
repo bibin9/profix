@@ -237,7 +237,7 @@ test('Finance writes off short goods; Sharjah rejects a request with a reason an
   await shot(page, 'trq-16-written-off-closed-phone')
   await page.setViewportSize(desk)
   // the piece left the item's quantity and value, the stock check still agrees with the ledger, and the button is gone
-  await expect(drawer(page).getByTestId('chain-transit')).not.toContainText('on the way'); await expect(drawer(page).getByTestId('chain-received')).toContainText('5 of 6 units')
+  await expect(drawer(page).getByTestId('transfer-steps')).toContainText(/Still in transit\s*0/); await expect(drawer(page).getByTestId('tr-route')).toContainText('received 5')
   expect(await adjusted()).toBe(-1); expect((await check()).ok, JSON.stringify(await check())).toBe(true)
   await expect(drawer(page).getByTestId('trq-writeoff')).toHaveCount(0)
   for (const who of ['arjun', 'layla', 'yousuf']) {

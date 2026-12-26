@@ -2538,6 +2538,24 @@ button.party-fin-tile:hover, button.party-fin-tile:focus-visible { border-color:
 .doc-steps li.ds-skip .ds-text b { color: var(--muted); font-weight: 500; }
 .doc-steps li.ds-skip:not(:last-child)::after { background: var(--teal-line); }
 .chain-hint { margin: 8px 2px 0; color: var(--text-2); }
+/* 26 Dec: a document's own details in the strip under its title, one layout on every document; the links stand at its end */
+.doc-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px 20px; margin: 0; min-width: 0; }
+.doc-facts > div { min-width: 0; }
+.doc-facts dt { color: var(--muted); font-size: .8em; line-height: 1.3; }
+.doc-facts dd { margin: 2px 0 0; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.doc-steps + .doc-facts { margin-top: 12px; }
+:is(.section, .card) .doc-facts { margin-bottom: 14px; }
+.chain-hint .ld-open + .ld-open { margin-inline-start: 14px; }
+.doc-facts > div:has(.po-progress) { grid-column: span 2; }
+.doc-facts .ds-from { font-size: inherit; line-height: inherit; }
+.doc-facts button.link { text-align: start; }
+.chain-links { margin-inline: 0; }
+@media (min-width: 901px) {
+  .chain-steps:has(> .chain-links) { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0 24px; }
+  .chain-steps > .doc-steps { flex: 1 1 100%; }
+  .chain-steps:has(> .chain-links) > .doc-facts { flex: 1 1 480px; }
+  .chain-steps > .chain-links { margin: 0; white-space: nowrap; }
+}
 .journey { margin: 0 0 14px; }
 .journey-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
 /* New purchase order: stock already on order or free in another warehouse, under the line */

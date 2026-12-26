@@ -15,7 +15,7 @@ import {
 import { LineEditor, type EditLine, lineDesc } from '../drawers/common'
 import { DataTable } from '../components/DataTable'
 import { Kpi } from '../components/Kpi'
-import { Btn, PageHeader, Section, Field, Badge, StatusBadge, EmptyState, FormCtl, Drawer } from '../components/ui'
+import { Btn, PageHeader, Section, Field, Badge, StatusBadge, EmptyState, FormCtl, Drawer, DocFacts } from '../components/ui'
 import { History } from '../components/Approvals'
 import { rateOn, fmtFx } from '../lib/currency'
 import { addDays, cx, daysBetween, showForm, round2, fmtAED, fmtAEDShort, fmtDate, today, currencyCode } from '../lib/util'
@@ -65,8 +65,12 @@ function MrFields({ form, setForm, onSaved }: { form: MrForm; setForm: Dispatch<
         <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={save} data-testid="mr-save">Save</Btn>{form.editId ? <Btn onClick={() => setForm(null)} data-testid="mr-edit-cancel">Cancel</Btn> : <FormCtl dirty={JSON.stringify(form) !== JSON.stringify(blank())} onReset={() => setForm(blank())} onCancel={() => setForm(null)} />}</div>
   </>
 }
+function MrFacts({ mr }: { mr: SMaterialRequest }) {
+  return <DocFacts items={[['What for?', mr.purpose], ['Needed at', mr.whName], ['Needed by', fmtDate(mr.neededBy)], ['Requested by', mr.requestedByName ?? ''], ['Requested on', fmtDate(mr.date)],
+            !!mr.decidedByName && [mr.status === 'Rejected' ? 'Rejected by' : 'Approved by', `${mr.decidedByName}${mr.decideNote ? `: ${mr.decideNote}` : ''}`]]} />
+}
 /** What a request holds and its next steps: the same on its list and in the panel that opens it from anywhere else. */
-function MrBody({ mr, after, onEdit }: { mr: SMaterialRequest; after: () => void; onEdit: () => void }) {
+function MrBody({ mr, after, onEdit, inPanel }: { /** the side panel shows the details in its own strip */ inPanel?: boolean; mr: SMaterialRequest; after: () => void; onEdit: () => void }) {
   const { busy, serverAct } = useApp()
   const [note, setNote] = useState('')
   const [sups, setSups] = useState<string[]>([])
@@ -75,7 +79,7 @@ function MrBody({ mr, after, onEdit }: { mr: SMaterialRequest; after: () => void
   const draft = mr.status === 'Draft'
   return (
         <div data-testid="mr-panel">
-          <p className="small muted">{mr.purpose} · for {mr.whName} · needed by {fmtDate(mr.neededBy)} · asked by {mr.requestedByName ?? ''} on {fmtDate(mr.date)}{mr.decidedByName ? ` · ${mr.status === 'Rejected' ? 'rejected' : 'approved'} by ${mr.decidedByName}${mr.decideNote ? `: ${mr.decideNote}` : ''}` : ''}</p>
+          {!inPanel && <MrFacts mr={mr} />}
           {draft && <ProcessBox docType="material_request" id={mr.id} no={mr.docNo} {...procOf(mr)} />}
           <table className="dt line-cards"><thead><tr><th>Item</th><ItemHeads /><th className="num">Requested</th><th className="num">By transfer</th><th className="num">By purchase</th><th className="num">Still open</th>{mr.plan.length > 0 && <th>Suggestion</th>}</tr></thead>
             <tbody>{mr.lines.map(l => { const p = mr.plan.find(x => x.sku === l.sku); return <tr key={l.lineNo}><td className="lc-item"><ItemLink sku={l.sku} bold /> <span className="muted">{l.name}</span></td><ItemCols sku={l.sku} desc={l.description} /><td className="num" data-label={tx('Requested')}>{q(l.qty)}</td><td className="num" data-label={tx('By transfer')}>{n(l.viaTransfer) ? q(l.viaTransfer) : ''}</td><td className="num" data-label={tx('By purchase')}>{n(l.viaPurchase) ? q(l.viaPurchase) : ''}</td><td className="num" data-label={tx('Still open')}><b>{q(l.open)}</b></td>
@@ -104,9 +108,9 @@ export function ServerMRView({ id }: { id: string }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { void load() }, [id, idx.data])
   if (!mr) return <Drawer title="Material request"><p className={err ? 'ps-problems' : 'muted'}>{err || tx('Loading…')}</p></Drawer>
-  return <Drawer wide title={<>{mr.docNo} <StatusBadge status={mr.status} /></>} top={<ProgressButton of={{ type: 'material_request', id: mr.id }} testid="mr-progress" />}>
+  return <Drawer wide title={<>{mr.docNo} <StatusBadge status={mr.status} /></>} top={<ProgressButton of={{ type: 'material_request', id: mr.id }} testid="mr-progress" />} head={<MrFacts mr={mr} />}>
     {form ? <Section title={`Change ${mr.docNo}`} actions={<Btn onClick={() => setForm(null)}>Cancel</Btn>}><MrFields form={form} setForm={setForm} onSaved={r => { setForm(null); setMr(r) }} /></Section>
-      : <MrBody mr={mr} after={() => void load()} onEdit={() => setForm(formOf(mr))} />}
+      : <MrBody inPanel mr={mr} after={() => void load()} onEdit={() => setForm(formOf(mr))} />}
     <RelatedDocs type="mr" id={mr.id} />
     <RecordDetails ledger={false}><History docId={mr.id} kind="material_request" /></RecordDetails>
   </Drawer>
@@ -205,7 +209,7 @@ export function ServerSupplierQuotesPage() {
       </Section>}
       {rfq && <Section title={<>{rfq.docNo} <StatusBadge status={rfq.status} /></>} actions={<><ProgressButton key={rfq.id} of={{ type: 'rfq', id: rfq.id }} testid="rfq-progress" /><Btn onClick={() => setOpen(null)}>Close</Btn></>}>
         <div data-testid="rfq-panel">
-          <p className="small muted">Deliver to {rfq.whName} · quotes due {fmtDate(rfq.dueDate)} · {rfq.supplierIds.length} suppliers{rfq.mrNo ? ` · from ${rfq.mrNo}` : ''}{rfq.soNo ? ` · from sales order ${rfq.soNo}` : ''}{n(rfq.saving) > 0 ? ` · saving vs highest ${fmtAED(n(rfq.saving))}` : ''}</p>
+          <DocFacts items={[['Deliver to', rfq.whName], ['Quotes due', fmtDate(rfq.dueDate)], ['Suppliers', rfq.supplierIds.length], !!rfq.mrNo && ['Material request', rfq.mrNo], !!rfq.soNo && ['Sales order', rfq.soNo], n(rfq.saving) > 0 && ['Saving vs highest', fmtAED(n(rfq.saving))]]} />
           {rfq.status === 'Awarded' && <p className="banner ok small" data-testid="rfq-awarded">Awarded to {rfq.suppliers.find(s => s.supplierId === rfq.awardSupplier)?.name} on {fmtDate(rfq.awardedOn ?? '')}{rfq.awardReason ? ` · ${rfq.awardReason}` : ''}. Purchase order <button className="link" onClick={() => navigate({ module: 'procurement', page: 'orders' } as never)}>{rfq.poNo}</button>.</p>}
           <div className="table-scroll"><table className="dt rfq-matrix" data-testid="rfq-matrix">
             <thead><tr><th>Item</th><ItemHeads /><th className="num">Qty</th>{rfq.suppliers.map(s => <th key={s.supplierId} className={cx(s.supplierId === rfq.best && 'best-col')}>{s.name}</th>)}</tr></thead>

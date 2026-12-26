@@ -61,9 +61,8 @@ const expectFits = async (table: Locator) => {
   expect(r.overlap, 'a side card sits over the table').toBe(false)
   expect(r.scroll, 'the table scrolls sideways').toBeLessThanOrEqual(1)
 }
-/** 4: the step names of a stepper, in order. */
-// the step names alone: since round 9 the current step also says " · this one" inside the same label
-const stepNames = async (stepper: Locator) => (await stepper.locator('li .ds-text b').allInnerTexts()).map(s => s.replace(/ · .*$/, ''))
+/** 4 (26 Dec, client): the step bar is hidden; the strip shows the document's details, once. The bar's own steps are checked in phone-stage-bar. */
+const detailsOnly = async (panel: Locator, strip: string, label: string) => { await expect(panel.getByTestId('doc-steps')).toHaveCount(0); await expect(panel.getByTestId('doc-facts')).toHaveCount(1); await expect(panel.getByTestId(strip)).toContainText(label) }
 /** 3: every visible footer button sits on one row. */
 const footerOneRow = async (page: Page) => {
   // client feedback 16 Dec: on a saved document the next-step buttons are a row at the top (drawer-next)
@@ -97,9 +96,8 @@ test('sales (aisha): a part-delivered order fits 1440, says Partly delivered, on
   await expect(dr.locator('.drawer-head h2')).toContainText(/Part(ial)?ly delivered/)
   await expect(dr.locator('.drawer-head h2')).not.toContainText('Delivered')
   await expect(dr.getByTestId('so-invoice-due')).toHaveText('Invoice due for delivered goods')
-  // 4: one stepper, the sales chain's five steps
-  await expect(dr.getByTestId('doc-steps')).toHaveCount(1)
-  expect(await stepNames(dr.getByTestId('so-journey'))).toEqual(['Quotation', 'Order', 'Delivery', 'Invoice', 'Payment'])
+  // 4: the order's details, no step bar
+  await detailsOnly(dr, 'so-journey', 'Order date')
   // 1: the line table, This time column included, clear of the Shipping card
   await expect(dr.getByTestId('so-lines').locator('thead')).toContainText('This time')
   await expectFits(dr.getByTestId('so-lines'))
@@ -144,8 +142,7 @@ test('warehouse (yousuf): the purchase order fits 1440 with Receive now, one pur
   await signIn(page, 'yousuf')
   await openRow(page, '/#/procurement/orders', po.docNo, 'Sharjah')
   const dr = drawer(page)
-  expect(await stepNames(dr.getByTestId('po-steps'))).toEqual(['Order', 'Receipt', 'Bill', 'Payment'])
-  await expect(dr.getByTestId('doc-steps')).toHaveCount(1)
+  await detailsOnly(dr, 'po-steps', 'Expected')
   await expect(dr.getByTestId('po-lines').locator('thead')).toContainText('Receive now')
   await expectFits(dr.getByTestId('po-lines'))
   await footerOneRow(page)
@@ -169,8 +166,7 @@ test('warehouse (yousuf): a dispatched transfer fits 1440 with Receive, one tran
   await signIn(page, 'yousuf')
   await openRow(page, '/#/inventory/transfers', trf.docNo, 'Sharjah')
   const dr = drawer(page)
-  expect(await stepNames(dr.getByTestId('transfer-steps'))).toEqual(['Dispatched', 'In transit', 'Received'])
-  await expect(dr.getByTestId('doc-steps')).toHaveCount(1)
+  await detailsOnly(dr, 'transfer-steps', 'Units')
   await expect(dr.getByTestId('transfer-lines').locator('thead')).toContainText('Receive')
   await expectFits(dr.getByTestId('transfer-lines'))
   await expect(dr).not.toContainText('No finance postings yet')
@@ -213,7 +209,7 @@ test('finance (arjun): a part-paid bill says Partly paid in the list, on the bil
   await shot(page, 't10-08-bills-list-partly-paid-arjun')
   await row.locator('td').first().click()
   await expect(drawer(page).locator('.drawer-head h2')).toContainText('Partly paid')
-  expect(await stepNames(drawer(page).getByTestId('bill-steps'))).toEqual(['Order', 'Receipt', 'Bill', 'Payment'])
+  await detailsOnly(drawer(page), 'bill-steps', 'Due date')
   await shot(page, 't10-09-bill-partly-paid-arjun')
   // its order says the same, and shows the journals of its receipt, bill and payment
   await openRow(page, '/#/procurement/orders', po.docNo, 'Sharjah')
