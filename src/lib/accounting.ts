@@ -384,6 +384,27 @@ export function vatSummary(idx: Index, from: string, to: string) {
   const inNet = round2(box9.net + box10.net), inVat = round2(box9.vat + box10.vat)
   return { emirates, box3, box4, box5, box6, box9, box10, outNet, outVat, inNet, inVat, payable: round2(outVat - inVat) }
 }
+/** The demo's documents behind one box of the return, by the rules of vatSummary above, so they add up to the box (26 Dec). */
+export function vatBoxDocs(idx: Index, from: string, to: string, box: string, emirate?: string): { doc: 'invoice' | 'credit-note' | 'bill' | 'purchase-return'; id: string; no: string; date: string; party: string; branch: string; net: number; vat: number }[] {
+  const out: ReturnType<typeof vatBoxDocs> = []
+  const inP = (dt: string) => dt >= from && dt <= to
+  const brName = (id: string) => idx.data.branches.find(b => b.id === id)?.name ?? ''
+  const sales = (zero: boolean, em: string) => (box === '4' && zero) || (box === '1' && !zero && em === emirate) || box === '8'
+  for (const i of idx.data.invoices) if (inP(i.date) && !i.opening && sales(!!i.zeroRated, DEMO_BRANCH_EMIRATE[i.branchId] ?? 'Dubai'))
+    out.push({ doc: 'invoice', id: i.id, no: i.no, date: i.date, party: idx.customers.get(i.customerId)?.name ?? '', branch: brName(i.branchId), net: i.net, vat: i.zeroRated ? 0 : i.vat })
+  for (const r of idx.data.salesReturns ?? []) {
+    const inv = idx.data.invoices.find(i => i.id === r.invoiceId)
+    if (inP(r.date) && sales(!!inv?.zeroRated, DEMO_BRANCH_EMIRATE[inv?.branchId ?? ''] ?? 'Dubai'))
+      out.push({ doc: 'credit-note', id: r.id, no: r.no, date: r.date, party: idx.customers.get(inv?.customerId ?? '')?.name ?? '', branch: brName(inv?.branchId ?? ''), net: -r.net, vat: inv?.zeroRated ? 0 : -r.vat })
+  }
+  for (const b of idx.data.bills) {
+    const hit = b.rcm === 'services' ? ['3', '8', '10', '11'].includes(box) : b.rcm === 'goods' ? ['6', '8', '10', '11'].includes(box) : box === '9' || box === '11'
+    if (inP(b.date) && !b.opening && hit) out.push({ doc: 'bill', id: b.id, no: b.no, date: b.date, party: idx.suppliers.get(b.supplierId)?.name ?? '', branch: '', net: b.net, vat: b.rcm ? rcmVat(b) : b.vat })
+  }
+  if (box === '9' || box === '11') for (const r of idx.data.purchaseReturns) if (inP(r.date) && r.mode === 'debit-note')
+    out.push({ doc: 'purchase-return', id: r.id, no: r.no, date: r.date, party: idx.suppliers.get(idx.data.pos.find(p => p.id === r.poId)?.supplierId ?? '')?.name ?? '', branch: '', net: -r.net, vat: -r.vat })
+  return out.sort((a, b) => a.date.localeCompare(b.date) || a.no.localeCompare(b.no))
+}
 /** Calendar quarters (demo tax periods) up to today. */
 export function vatPeriods(asOf: string, n = 4) {
   const [y, m] = asOf.split('-').map(Number)

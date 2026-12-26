@@ -3,15 +3,16 @@ import { DateSlicer } from '../components/DateSlicer'
 import { useOnReportBar } from '../lib/exportActions'
 import { useFinancialStatements, useShareDates } from '../components/statementTabs'
 import { usePageExport } from '../lib/exportActions'
-import { t as tr, tAccount, tCount, tf, tMemo, tStatus } from '../lib/i18n'
+import { t as tr, tAccount, tCount, tf, tMemo, tStatus, tAttr } from '../lib/i18n'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 // four charts (12 Dec): the balance-over-time chart loads with the chart library only when Bank & Cash opens
 const BankBalanceChart = lazy(() => import('../reports/charts/BankBalanceChart'))
 import { BankMatch } from './AiTools'
-import { overdrawnAccounts, receiptAdvance } from '../lib/moneyfigures'
+import { fundedAccount, overdrawnAccounts, receiptAdvance, recState } from '../lib/moneyfigures'
 import { takeFocus } from '../components/AiBadge'
 import { Plus, Printer, CheckCircle2, AlertTriangle, Landmark, Wallet, Scale } from 'lucide-react'
 import { useApp, type DrawerSpec } from '../lib/store'
+import { replaceScreen } from '../lib/backTrail'
 import { useDraftTab } from '../drawers/PostingDraft'
 import { SERVER, productWording, bankClearOnServer, bankStatementOnServer } from '../lib/server'
 import { journalFor, entriesForBranch, isOtherIncome, trialBalance, profitAndLoss, balanceSheet, ledgerFor, billBalance, billStatus, billSourceLabel, billPoIds, bankLines, payablesFromBills, toggleCleared, setStatement, type JournalEntry } from '../lib/accounting'
@@ -65,7 +66,7 @@ function useFolds() {
 }
 /** Ledgers / Groups switch shown on the statements. */
 function ViewSwitch({ view, setView }: { view: 'ledgers' | 'groups'; setView: (v: 'ledgers' | 'groups') => void }) {
-  return <div className="seg" role="tablist" aria-label="Show by">{([['ledgers', 'Ledgers'], ['groups', 'Groups']] as const).map(([v, l]) => <button key={v} role="tab" aria-selected={view === v} className={view === v ? 'on' : ''} onClick={() => setView(v)} data-testid={`view-${v}`}>{l}</button>)}</div>
+  return <div className="seg" role="tablist" aria-label={tAttr('Show by')}>{([['ledgers', 'Ledgers'], ['groups', 'Groups']] as const).map(([v, l]) => <button key={v} role="tab" aria-selected={view === v} className={view === v ? 'on' : ''} onClick={() => setView(v)} data-testid={`view-${v}`}>{l}</button>)}</div>
 }
 /** A statement drawn by group: sections of group trees, with subtotal and total lines between them. */
 function GroupStatement({ testid, parts }: { testid: string; parts: ({ title: string; nodes: GroupNode[]; total: number; totalLabel: string } | { line: string; amount: number })[] }) {
@@ -123,7 +124,7 @@ function usePeriod(initial: Preset = 'ytd', share = false) {
   useShareDates(share ? { preset, from: range[0], to: range[1] } : {})
   const choose = (p: Preset) => { setPreset(p); if (p !== 'custom') setRange(presetRange(p, t)) }
   const bar = (
-    <div className="toolbar slim period-bar" role="search" aria-label="Period">
+    <div className="toolbar slim period-bar" role="search" aria-label={tAttr('Period')}>
       <label className="tf"><span>{tr('Period')}</span><select value={preset} onChange={e => choose(e.target.value as Preset)} data-testid="fin-period">
         <option value="month">{tr('This month')}</option><option value="last-month">{tr('Last month')}</option><option value="qtd">{tr('Quarter to date')}</option><option value="ytd">{tr('Year to date')}</option><option value="12m">{tr('Last 12 months')}</option><option value="custom">{tr('Custom')}</option>
       </select></label>
@@ -371,7 +372,7 @@ export function ChartOfAccounts() {
     <div>
       <PageHeader title="Chart of Accounts" subtitle={<span className="muted">{tf('{n} accounts in {g} groups ({own} of your own). Groups and sub-groups work as in Tally: totals roll up from the accounts beneath.', { n: rows.length, g: PRIMARY_COUNT + own, own })}</span>}
         actions={<><Btn perm={['finance', 'create']} icon={<FolderPlus size={16} />} onClick={() => openDrawer({ kind: 'group' })} data-testid="grp-new">New group</Btn><Btn perm={['finance', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'account-new' })} data-testid="acc-new">New account</Btn></>} />
-      <div className="toolbar slim"><div className="seg" role="tablist" aria-label="Show as">
+      <div className="toolbar slim"><div className="seg" role="tablist" aria-label={tAttr('Show as')}>
         <button role="tab" aria-selected={view === 'tree'} className={view === 'tree' ? 'on' : ''} onClick={() => setView('tree')} data-testid="coa-tree"><FolderTree size={14} /> Groups</button>
         <button role="tab" aria-selected={view === 'list'} className={view === 'list' ? 'on' : ''} onClick={() => setView('list')} data-testid="coa-list"><List size={14} /> List</button></div>
         <span className="chips-count">Click a group name to add sub-groups or move accounts into it. Click an account to move it to another group.</span></div>
@@ -396,7 +397,7 @@ function useNewByAddress(page: string, spec: DrawerSpec) {
   useEffect(() => {
     const check = () => {
       if (!new RegExp(`^#/?finance/${page}/new/?$`).test(location.hash)) return
-      history.replaceState(null, '', `${location.pathname}${location.search}#/finance/${page}`)
+      replaceScreen(`#/finance/${page}`)
       openDrawer(spec)
     }
     // when the screen opens from the address, and when /new is typed while the list is already open
@@ -436,16 +437,18 @@ export function Bills() {
       <PageHeader title="Purchase Bills" subtitle={<span className="muted">Supplier invoices matched to goods receipts, plus expense bills.</span>}
         actions={<><Btn perm={['finance', 'post']} icon={<Wallet size={16} />} onClick={() => openDrawer({ kind: 'supplier-pay' })}>Pay supplier</Btn><Btn perm={['finance', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'bill-new' })} data-testid="bill-new">New bill</Btn></>} />
       <div className="mini-stats fin-stats fin-stats-fit" data-testid="ap-stats">
-        <div><small>Open payables</small><b data-testid="ap-total">{fmtAED(ap.total)}</b></div>
+        <div><small>{tr('Open payables')}</small><b data-testid="ap-total">{fmtAED(ap.total)}</b></div>
         <div><small>Overdue</small><b className={ap.overdue ? 'neg' : ''}>{fmtAED(ap.overdue)}</b></div>
-        <div><small>Due in 14 days</small><b>{fmtAED(ap.dueSoon)}</b></div>
+        <div><small>{tr('Due in 14 days')}</small><b>{fmtAED(ap.dueSoon)}</b></div>
         {billTrend.some(v => v > 0) && <div data-testid="ap-billed"><small>{tr('Billed this month')}</small><b>{fmtAED(billTrend[5])}</b><span className="sum-spark" title={tr('Billed, last 6 months')}><Spark values={billTrend} tone="amber" /></span></div>}
-        {ap.grni > 0 ? <button type="button" className="mini-stat-link" onClick={() => openDrawer({ kind: 'grni' })} data-testid="ap-grni" title="See the goods receipts waiting for a bill"><small>Received, not yet billed</small><b>{fmtAED(ap.grni)}</b></button>
-          : <div><small>Received, not yet billed</small><b data-testid="ap-grni">{fmtAED(ap.grni)}</b></div>}
+        {ap.grni > 0 ? <button type="button" className="mini-stat-link" onClick={() => openDrawer({ kind: 'grni' })} data-testid="ap-grni" title={tAttr('See the goods receipts waiting for a bill')}><small>{tr('Received, not yet billed')}</small><b>{fmtAED(ap.grni)}</b></button>
+          : <div><small>{tr('Received, not yet billed')}</small><b data-testid="ap-grni">{fmtAED(ap.grni)}</b></div>}
       </div>
       <div className="toolbar slim">{g.searchBox}<div className="seg" role="tablist">{BILL_TABS.map(o => { const n = idx.data.bills.filter(b => inTab(o, b)).length
         return <button key={o} role="tab" aria-selected={tab === o && !bDrafts.on} className={tab === o && !bDrafts.on ? 'on' : ''} onClick={() => { bDrafts.off(); setTab(o) }} title={tCount(n, 'bill', 'bills')}>{tStatus(o)}<span className="tab-count" aria-hidden="true" data-testid={`tab-count-${o}`}>{n}</span></button> })}{bDrafts.tab}</div>{g.dateBox}<span className="list-tools"><span className="chips-count">{tCount(g.count, 'bill', 'bills')}</span>{g.colFilters.toggle}{g.colFilters.clearButton}<DensityToggle />{lc.chooser}<RefreshButton /><FullViewButton /></span></div>
-      {bDrafts.on ? bDrafts.table : <div className="card table-card bills-fit" data-testid="bills-table"><DataTable rows={g.pageRows} totalsOf={g.filtered} sort={g.sort} onSort={g.setSort} onRowClick={r => openDrawer({ kind: 'bill', id: r._id })} rowName={r => r.no} cols={lc.visibleCols} headFilters={g.colFilters.on ? c => g.colFilters.cell(c) : undefined} />{g.pager}</div>}
+      {bDrafts.on ? bDrafts.table : <div className="card table-card bills-fit" data-testid="bills-table"><DataTable rows={g.pageRows} totalsOf={g.filtered} sort={g.sort} onSort={g.setSort} onRowClick={r => openDrawer({ kind: 'bill', id: r._id })} rowName={r => r.no} cols={lc.visibleCols} headFilters={g.colFilters.on ? c => g.colFilters.cell(c) : undefined}
+        empty={!idx.data.bills.length ? <EmptyState art="receipt" title="No purchase bills yet" action={<Btn perm={['finance', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'bill-new' })} data-testid="bill-first">Record the first bill</Btn>}>{tr('When a supplier sends an invoice, record it here and match it to the goods received.')}</EmptyState>
+          : !rows.length ? <EmptyState art="search" title={tf('Nothing under {tab}', { tab: tStatus(tab) })} action={<Btn onClick={() => setTab('All')} data-testid="bills-show-all">Show all</Btn>}>{tr('Pick another tab, or show every record.')}</EmptyState> : undefined} />{g.pager}</div>}
       <DemoScope />
     </div>
   )
@@ -476,7 +479,9 @@ export function PaymentsList({ kind }: { kind: 'supplier' | 'receipt' }) {
       {pDrafts.bar}
       <div className="toolbar slim">{g.searchBox}{g.dateBox}<span className="list-tools"><span className="chips-count">{kind === 'receipt' ? tCount(g.count, 'receipt', 'receipts') : tCount(g.count, 'payment', 'payments')}</span>{g.colFilters.toggle}{g.colFilters.clearButton}<DensityToggle />{lc.chooser}<RefreshButton /><FullViewButton /></span></div>
       {pDrafts.on ? pDrafts.table : <div className="card table-card"><DataTable rows={g.pageRows} totalsOf={g.filtered} sort={g.sort} onSort={g.setSort} onRowClick={r => openDrawer({ kind: 'payment', id: r._id })} cols={lc.visibleCols} headFilters={g.colFilters.on ? c => g.colFilters.cell(c) : undefined}
-        empty={kind === 'receipt' && !rows.length ? <EmptyState art="receipt" title="No customer receipts yet" action={<Btn perm={['finance', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'receipt-new' })} data-testid="rcpt-first">Record the first receipt</Btn>}>{tr('When a customer pays, record the money here and match it to their invoices.')}</EmptyState> : undefined} />{g.pager}</div>}
+        empty={kind === 'receipt' && !rows.length ? <EmptyState art="receipt" title="No customer receipts yet" action={<Btn perm={['finance', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'receipt-new' })} data-testid="rcpt-first">Record the first receipt</Btn>}>{tr('When a customer pays, record the money here and match it to their invoices.')}</EmptyState>
+          // 26 Dec (UAT): with no payment recorded at all, this said "No records match these filters" with no filter set
+          : kind === 'supplier' && !rows.length ? <EmptyState art="receipt" title="No supplier payments yet" action={<Btn perm={['finance', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'supplier-pay' })} data-testid="pay-first">Record the first payment</Btn>}>{tr('When you pay a supplier, record the money here and match it to their open bills.')}</EmptyState> : undefined} />{g.pager}</div>}
     </div>
   )
 }
@@ -503,20 +508,25 @@ export function BankCash() {
   // "Reconciled" needs a statement to agree with (review 11 Dec, problem 16): with no statement balance entered and
   // nothing ticked there is nothing reconciled yet, even though statement minus cleared is nil
   const outstanding = Math.round((book - clearedBal) * 100) / 100
-  const started = rec.statementBalance !== 0 || cleared.size > 0 || outstanding === 0
+  // 26 Dec: an account with no entries is not "Reconciled", and one the books have below zero is not a plain green one
+  const state = recState({ entries: lines.length, ticked: cleared.size, statement: rec.statementBalance, difference: diff, book })
+  const started = state !== 'empty' && state !== 'todo'
   const shown = (show === 'all' ? lines : open).slice().reverse()
   const editable = can('finance', 'post')
   // every bank and cash account below zero, named with its balance (UAT 11 Dec: 1110 at minus 336.03 with no warning)
   const balOf = (code: string) => bankLines(entries, code).reduce((s, l) => s + l.debit - l.credit, 0)
   const overdrawn = overdrawnAccounts(banks, balOf)
+  // the money may simply sit in another account: name it, so the wrong account is found at once (UAT 26 Dec)
+  const funded = overdrawn.length ? fundedAccount(banks, balOf, overdrawn[0]!.code, -overdrawn[0]!.balance) : null
   useEffect(() => { takeFocus() }, [])
   return (
     <div>
-      <PageHeader title="Bank & Cash" subtitle={<span className="muted">Book balances and a simple statement reconciliation: tick the items that appear on the bank statement.</span>} actions={<Btn onClick={() => navigate({ module: 'finance', page: 'bank-rules' })} data-testid="bank-rules-link">Bank rules ({(idx.data.bankRules ?? []).filter(r => r.active).length})</Btn>} />
+      <PageHeader title="Bank & Cash" subtitle={<span className="muted">{tr('Book balances and a simple statement reconciliation: tick the items that appear on the bank statement.')}</span>} actions={<Btn onClick={() => navigate({ module: 'finance', page: 'bank-rules' })} data-testid="bank-rules-link">{tr('Bank rules')} ({(idx.data.bankRules ?? []).filter(r => r.active).length})</Btn>} />
       {overdrawn.length > 0 && <div className="banner warn bank-overdrawn" role="alert" data-testid="bank-overdrawn">
         <AlertTriangle size={16} aria-hidden /> <span><b>{overdrawn.length === 1 ? tr('A bank or cash account is below zero') : `${overdrawn.length} ${tr('bank and cash accounts are below zero')}`}:</b>{' '}
           {overdrawn.map((a, i) => <span key={a.code}>{i > 0 && ', '}<button type="button" className="link" onClick={() => setAccount(a.code)} data-testid={`bank-overdrawn-${a.code}`}>{a.code} {tAccount(a.name)}</button> <b>{fmtAED(a.balance)}</b></span>)}.
-          {' '}{tr('Money has gone out that the books do not show coming in: record the missing receipt or transfer, or check the overdraft with the bank.')}</span>
+          {' '}{tr('Money has gone out that the books do not show coming in: record the missing receipt or transfer, or check the overdraft with the bank.')}
+          {funded && <> <span data-testid="bank-funded">{tf('{account} holds {amt}: if a payment was recorded from the wrong account, reverse it and pay from there, or record the transfer between the two.', { account: `${funded.code} ${tAccount(funded.name)}`, amt: fmtAED(funded.balance) })}</span></>}</span>
       </div>}
       <div className="bank-cards">
         {banks.map(b => {
@@ -527,31 +537,33 @@ export function BankCash() {
       {canSee('finance') && <Suspense fallback={<ChartLoading />}><BankBalanceChart entries={entries} banks={banks} /></Suspense>}
       <Section title="Reconciliation" className="rec-card">
         <div className="rec-grid">
-          <label className="tf"><span>Statement date</span><input type="date" value={rec.statementDate} disabled={!editable} onChange={e => void saveStatement(e.target.value, rec.statementBalance)} /></label>
-          <label className="tf"><span>Statement balance</span><input type="number" step="0.01" value={typing?.account === account ? typing.v : rec.statementBalance} disabled={!editable}
+          <label className="tf"><span>{tr('Statement date')}</span><input type="date" value={rec.statementDate} disabled={!editable} onChange={e => void saveStatement(e.target.value, rec.statementBalance)} /></label>
+          <label className="tf"><span>{tr('Statement balance')}</span><input type="number" step="0.01" value={typing?.account === account ? typing.v : rec.statementBalance} disabled={!editable}
             onChange={e => server ? setTyping({ account, v: e.target.value }) : void saveStatement(rec.statementDate, Number(e.target.value))}
             onBlur={() => { if (server && typing?.account === account) void saveStatement(rec.statementDate, Number(typing.v || 0)).then(() => setTyping(null)) }} data-testid="stmt-balance" /></label>
-          <div><small>Book balance</small><b>{fmtAED(book)}</b></div>
-          <div><small>Cleared balance</small><b>{fmtAED(clearedBal)}</b></div>
-          <div className={cx('rec-diff', !started ? 'todo' : diff === 0 ? 'ok' : 'bad')} data-testid="rec-diff"><small>Difference</small>
-            <b>{!started ? 'Not started' : diff === 0 ? <><CheckCircle2 size={16} /> Reconciled</> : fmtAED(diff)}</b>
-            {!started ? <small data-testid="rec-hint">Enter the statement balance, then tick the items on the statement.</small>
-              : diff === 0 && outstanding !== 0 ? <small data-testid="rec-outstanding">{fmtAED(outstanding)} in the books is not on the statement yet ({open.length} item{open.length === 1 ? '' : 's'}).</small> : null}</div>
+          <div><small>{tr('Book balance')}</small><b>{fmtAED(book)}</b></div>
+          <div><small>{tr('Cleared balance')}</small><b>{fmtAED(clearedBal)}</b></div>
+          <div className={cx('rec-diff', !started ? 'todo' : state === 'ok' ? 'ok' : 'bad')} data-testid="rec-diff" data-state={state}><small>{tr('Difference')}</small>
+            <b>{state === 'empty' ? tr('Nothing to reconcile') : state === 'todo' ? tr('Not started') : state === 'ok' ? <><CheckCircle2 size={16} aria-hidden /> {tr('Reconciled')}</> : state === 'below' ? <><AlertTriangle size={16} aria-hidden /> {tr('Matched, but below zero')}</> : fmtAED(diff)}</b>
+            {state === 'empty' ? <small data-testid="rec-hint">{tr('This account has no entries yet.')}</small>
+              : state === 'todo' ? <small data-testid="rec-hint">{tr('Enter the statement balance, then tick the items on the statement.')}</small>
+              : diff === 0 && outstanding !== 0 ? <small data-testid="rec-outstanding">{tf('{amt} in the books is not on the statement yet ({items}).', { amt: fmtAED(outstanding), items: tCount(open.length, 'item', 'items') })}</small> : null}
+            {state === 'below' && <small data-testid="rec-below">{tr('The ticked items agree with the statement, but the books have this account overdrawn. Check it before you rely on it.')}</small>}</div>
         </div>
         {lines.length > 0 && (() => {
           // a picture of how far the reconciliation has got (graphics, 11 Dec): items ticked out of all book items
           const done = lines.length - open.length, pc = Math.round(done / lines.length * 100)
-          return <div className={cx('rec-meter', started && diff === 0 && !open.length ? 'ok' : started && diff !== 0 ? 'bad' : '')} data-testid="rec-meter">
+          return <div className={cx('rec-meter', state === 'ok' && !open.length ? 'ok' : started && diff !== 0 ? 'bad' : '')} data-testid="rec-meter">
             <div className="rec-meter-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pc} aria-label={tr('Items cleared')}><span style={{ width: `${pc}%` }} /></div>
             <small><b>{pc}%</b> {tr('of book items cleared')} · {done} / {lines.length}</small>
           </div>
         })()}
       </Section>
       <BankMatch account={account} />
-      <div className="toolbar slim"><div className="seg" role="tablist"><button className={show === 'unreconciled' ? 'on' : ''} onClick={() => setShow('unreconciled')} role="tab" aria-selected={show === 'unreconciled'}>Not yet cleared ({open.length})</button><button className={show === 'all' ? 'on' : ''} onClick={() => setShow('all')} role="tab" aria-selected={show === 'all'}>All ({lines.length})</button></div><DensityToggle /></div>
+      <div className="toolbar slim"><div className="seg" role="tablist"><button className={show === 'unreconciled' ? 'on' : ''} onClick={() => setShow('unreconciled')} role="tab" aria-selected={show === 'unreconciled'}>{tr('Not yet cleared')} ({open.length})</button><button className={show === 'all' ? 'on' : ''} onClick={() => setShow('all')} role="tab" aria-selected={show === 'all'}>{tr('All')} ({lines.length})</button></div><DensityToggle /></div>
       <div className="card table-card"><DataTable tools rows={shown.map(l => ({ _id: l.key, ...l, money_in: l.debit || null, money_out: l.credit || null }))}
-        empty={<EmptyState title="Everything is cleared">Every book entry matches the statement.</EmptyState>}
-        cols={[{ key: 'clr', label: 'Cleared', noSort: true, render: r => <input type="checkbox" checked={cleared.has(r._id)} disabled={!editable} aria-label={`Cleared ${r.docNo}`} onChange={() => tick(r._id)} data-testid={`clr-${r.docNo}`} /> },
+        empty={!lines.length ? <EmptyState title="No entries on this account yet">{tr('Receipts, payments and journals on this account show here.')}</EmptyState> : <EmptyState title="Everything is cleared">{tr('Every book entry matches the statement.')}</EmptyState>}
+        cols={[{ key: 'clr', label: 'Cleared', noSort: true, render: r => <input type="checkbox" checked={cleared.has(r._id)} disabled={!editable} aria-label={`${tAttr('Cleared')} ${r.docNo}`} onChange={() => tick(r._id)} data-testid={`clr-${r.docNo}`} /> },
           { key: 'date', label: 'Date', type: 'date' }, { key: 'docNo', label: 'Document' }, { key: 'memo', label: 'Description' }, { key: 'money_in', label: 'Money in', type: 'aed', total: true }, { key: 'money_out', label: 'Money out', type: 'aed', total: true }, { key: 'balance', label: 'Book balance', type: 'aed' }]} /></div>
     </div>
   )

@@ -3,7 +3,7 @@ import { ownFirstStore } from '../components/CrmFields'
 import { InvoiceSettled } from './InvoiceSettled'
 import { RelatedDocs } from './Related'
 import { ItemCols, ItemHeads } from '../components/ItemFacts'
-import { t as tx, tCount, tf, tStatus } from '../lib/i18n'
+import { t as tx, tCount, tf, tStatus, tAttr } from '../lib/i18n'
 import { draftTitle, keptDate } from '../lib/draftTitle'
 import { PendingForParty } from './CombinePending'
 import { customerStage, stageNote, stagesOf } from '../lib/partyStage'
@@ -266,7 +266,7 @@ export function ItemDrawer({ sku }: { sku: string }) {
         {/* a withheld cost is not a zero cost: no average cost, margin or value worked out from it (costAccess.ts) */}
         <div><span>Average cost</span>{noCost ? <b className="muted" data-testid="item-avg-restricted">{tx(RESTRICTED)}</b> : <b>{fmtAED(avg)}</b>}</div>
         <div><span>List price</span><b>{fmtAED(it.price)}</b></div>
-        <div><span>Margin at list</span>{noCost ? <b className="muted" data-testid="item-margin-restricted">{tx(RESTRICTED)}</b> : it.price ? <b className={margin < 0.15 ? 'neg' : ''}>{(margin * 100).toFixed(1)}%</b> : <b className="muted" title="Set a list price to see the margin" data-testid="item-margin-none">No price</b>}</div>
+        <div><span>Margin at list</span>{noCost ? <b className="muted" data-testid="item-margin-restricted">{tx(RESTRICTED)}</b> : it.price ? <b className={margin < 0.15 ? 'neg' : ''}>{(margin * 100).toFixed(1)}%</b> : <b className="muted" title={tAttr('Set a list price to see the margin')} data-testid="item-margin-none">No price</b>}</div>
         {!it.kind && <div><span>Reorder level</span><b>{it.reorderLevel} {it.uom}</b></div>}
         {it.minPrice ? <div><span>Bottom price</span><b data-testid="item-bottom">{fmtAED(it.minPrice)}</b></div> : null}
         <div className="item-flags">{it.kind ? <span className="flag">{tx(it.kind === 'service' ? 'Service' : 'Non-stock item')}</span> : <>
@@ -354,7 +354,7 @@ export function ItemDrawer({ sku }: { sku: string }) {
       {lots.length > 0 && <Section title={`Batches in stock (${lots.length})`}><table className="dt compact-table" data-testid="item-lots"><thead><tr><th>{tx('Batch')}</th><th>{tx('Warehouse')}</th><th className="num">{tx('Qty')}</th><th>{tx('Expires')}</th></tr></thead>
         <tbody>{lots.sort((a, b) => (a.expiry ?? '9999').localeCompare(b.expiry ?? '9999')).map(l => <tr key={l.batch + l.wh}><td>{l.batch}</td><td>{idx.whs.get(l.wh)?.name}</td><td className="num">{fmtQty(l.qty)}</td><td>{l.expiry ? <>{fmtDate(l.expiry)}{l.expiry < today() ? <span className="bad-text"> · expired</span> : daysBetween(today(), l.expiry) <= 60 ? <span className="bad-text"> · {daysBetween(today(), l.expiry)} days left</span> : null}</> : 'No expiry'}</td></tr>)}</tbody></table></Section>}
       {units.length > 0 && <Section title={`Serial numbers in stock (${units.length})`}><p className="small serial-list" data-testid="item-serials">{units.slice(0, 24).map(u => <span key={u.serial} className="chip">{u.serial} <span className="muted">· {idx.whs.get(u.wh!)?.name}</span></span>)}{units.length > 24 ? <span className="muted"> and {units.length - 24} more</span> : null}</p></Section>}
-      <Section title={tab === 'moves' ? `${tx('Movements')} (${moves.rows.length})` : tabLabel[tab]} actions={<>{tab === 'moves' && <TxFilter of={moves} />}<div className="seg item-acts" role="tablist" aria-label="Item activity">{(['moves', 'sales', 'buys'] as const).map(k => <button key={k} role="tab" aria-selected={tab === k} className={cx('seg-btn', tab === k && 'on')} onClick={() => setTab(k)} data-testid={`item-tab-${k}`}>{tx(tabLabel[k])}</button>)}</div></>}>
+      <Section title={tab === 'moves' ? `${tx('Movements')} (${moves.rows.length})` : tabLabel[tab]} actions={<>{tab === 'moves' && <TxFilter of={moves} />}<div className="seg item-acts" role="tablist" aria-label={tAttr('Item activity')}>{(['moves', 'sales', 'buys'] as const).map(k => <button key={k} role="tab" aria-selected={tab === k} className={cx('seg-btn', tab === k && 'on')} onClick={() => setTab(k)} data-testid={`item-tab-${k}`}>{tx(tabLabel[k])}</button>)}</div></>}>
         {tab === 'moves' && <><TxSearch of={moves} hint="Number, customer, supplier or quantity" /><TxTable of={moves} item /></>}
         {tab === 'sales' && <><TxSearch of={sales} hint="Number, customer, reference or price" /><div className="dt-scroll"><table className="dt dt-stack" data-testid="item-sales">
           <thead><tr><th>{tx('Date')}</th><th>{tx('Order')}</th><th>{tx('Customer')}</th><th className="num">{tx('Qty')}</th><th className="num">{tx('Price')}</th><th>{tx('Status')}</th></tr></thead>
@@ -829,9 +829,9 @@ export function POView({ id, draft }: { id: string; draft?: DraftEdit }) {
                 <td className="num"><FxAmt aed={anyDisc && l.net !== undefined ? l.net : l.qty * l.cost} fx={po.fx} testid={`po-fx-value-${l.sku}`} /></td>
                 {canReceive && <td className="num qty-col">{now > 0 ? <QtyInput it={idx.items.get(l.sku)} max={now} value={q(l.sku, now)} label={`Receive quantity for ${l.sku}`} testid={`po-receive-${l.sku}`} onChange={n => setRec(r => ({ ...r, [l.sku]: n }))} /> : <span className="muted">{tx(rem > 0 ? 'After its bill' : 'Done')}</span>}
                   {server && now > 0 && idx.items.get(l.sku)?.batchTracked && <div className="po-lot" data-testid={`po-lot-${l.sku}`}>
-                    <label><span>{tx('Batch no.')}</span><input value={lots[l.sku]?.batch ?? ''} placeholder="Batch no." aria-label={`Batch for ${l.sku}`} onChange={e => setLots(x => ({ ...x, [l.sku]: { ...x[l.sku], batch: e.target.value } }))} data-testid={`po-batch-${l.sku}`} /></label>
-                    {idx.items.get(l.sku)?.hasExpiry && <><label><span>{tx('Made on')}</span><input type="date" value={lots[l.sku]?.mfg ?? ''} aria-label={`Manufacturing date for ${l.sku}`} title="Made on" onChange={e => setLots(x => ({ ...x, [l.sku]: { ...(x[l.sku] ?? { batch: '' }), mfg: e.target.value } }))} data-testid={`po-mfg-${l.sku}`} /></label>
-                      <label><span>{tx('Expiry')} *</span><input type="date" value={lots[l.sku]?.expiry ?? ''} aria-label={`Expiry for ${l.sku}`} title="Expiry" required className={lots[l.sku]?.batch?.trim() && !lots[l.sku]?.expiry ? 'input-bad' : undefined} onChange={e => setLots(x => ({ ...x, [l.sku]: { ...(x[l.sku] ?? { batch: '' }), expiry: e.target.value } }))} data-testid={`po-exp-${l.sku}`} /></label>
+                    <label><span>{tx('Batch no.')}</span><input value={lots[l.sku]?.batch ?? ''} placeholder={tAttr('Batch no.')} aria-label={`Batch for ${l.sku}`} onChange={e => setLots(x => ({ ...x, [l.sku]: { ...x[l.sku], batch: e.target.value } }))} data-testid={`po-batch-${l.sku}`} /></label>
+                    {idx.items.get(l.sku)?.hasExpiry && <><label><span>{tx('Made on')}</span><input type="date" value={lots[l.sku]?.mfg ?? ''} aria-label={`Manufacturing date for ${l.sku}`} title={tAttr('Made on')} onChange={e => setLots(x => ({ ...x, [l.sku]: { ...(x[l.sku] ?? { batch: '' }), mfg: e.target.value } }))} data-testid={`po-mfg-${l.sku}`} /></label>
+                      <label><span>{tx('Expiry')} *</span><input type="date" value={lots[l.sku]?.expiry ?? ''} aria-label={`Expiry for ${l.sku}`} title={tAttr('Expiry')} required className={lots[l.sku]?.batch?.trim() && !lots[l.sku]?.expiry ? 'input-bad' : undefined} onChange={e => setLots(x => ({ ...x, [l.sku]: { ...(x[l.sku] ?? { batch: '' }), expiry: e.target.value } }))} data-testid={`po-exp-${l.sku}`} /></label>
                       {lots[l.sku]?.batch?.trim() && !lots[l.sku]?.expiry && <span className="field-error-msg" data-testid={`po-exp-missing-${l.sku}`}>{tx('Enter the expiry date of the batch.')}</span>}</>}
                   </div>}</td>}
               </tr>)
@@ -1136,7 +1136,7 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines
         // 10 Dec: an invoice can be raised from a sales order instead (optional): the order opens at Invoice with changes
         const toBill = d.salesOrders.filter(o => (!customerId || o.customerId === customerId) && o.serverFlow?.actions.includes('invoice'))
         return toBill.length > 0 && <div className="info-note" data-testid="inv-copy-so">Invoice a sales order instead (optional):{' '}
-          <select value="" onChange={e => { if (e.target.value) openDrawer({ kind: 'so', id: e.target.value }, true) }} aria-label="Invoice from sales order" data-testid="inv-copy-so-pick">
+          <select value="" onChange={e => { if (e.target.value) openDrawer({ kind: 'so', id: e.target.value }, true) }} aria-label={tAttr('Invoice from sales order')} data-testid="inv-copy-so-pick">
             <option value="">Choose an order…</option>{toBill.map(o => <option key={o.id} value={o.id}>{o.no} · {idx.customers.get(o.customerId)?.name}</option>)}</select>
           <span className="small muted"> It opens with Invoice with changes: change rates, leave lines out or add items.</span></div>
       })()}
@@ -1144,7 +1144,7 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines
       {server && !direct && !quote && !amendSo && can('sales', 'create') && (() => {
         const sent = d.quotations.filter(x => (x.status === 'Sent' || x.status === 'Ready to send') && (!customerId || x.customerId === customerId))
         return sent.length > 0 && <div className="info-note" data-testid="so-copy-quote">Copy from a quotation (optional):{' '}
-          <select value="" onChange={e => { if (e.target.value) openDrawer({ kind: 'so-new', fromQuote: e.target.value }, true) }} aria-label="Copy from quotation" data-testid="so-copy-quote-pick">
+          <select value="" onChange={e => { if (e.target.value) openDrawer({ kind: 'so-new', fromQuote: e.target.value }, true) }} aria-label={tAttr('Copy from quotation')} data-testid="so-copy-quote-pick">
             <option value="">Choose a quotation…</option>{sent.map(x => <option key={x.id} value={x.id}>{x.no} · {idx.customers.get(x.customerId)?.name}</option>)}</select>
           <span className="small muted"> The order opens with its lines; change, add or remove any of them before you confirm.</span></div>
       })()}
@@ -1170,13 +1170,13 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines
             <div className="paper-title">{direct ? 'Tax invoice' : 'Sales order'}</div>
             <dl>
               <dt>Number</dt><dd>{server ? <span className="muted small">Given on saving</span> : <>{direct ? nextDoc('INV') : nextDoc('SO')} <span className="muted small">on saving</span></>}</dd>
-              {direct ? <><dt>Date</dt><dd><input type="date" value={invDate} {...keptDate(postingDraft)} onChange={e => setInvDate(e.target.value)} data-testid="inv-date" aria-label="Invoice date" /></dd></> : <><dt>Date</dt><dd>{fmtDate(today())}</dd></>}
+              {direct ? <><dt>Date</dt><dd><input type="date" value={invDate} {...keptDate(postingDraft)} onChange={e => setInvDate(e.target.value)} data-testid="inv-date" aria-label={tAttr('Invoice date')} /></dd></> : <><dt>Date</dt><dd>{fmtDate(today())}</dd></>}
               <dt>Ship from</dt><dd><MasterSelect kind="warehouse" value={wh} onChange={setWh} testid="so-wh" aria-label="Ship from" disabled={!!amendSo}><option value="">{tx('Choose warehouse…')}</option>{d.branches.map(b => <optgroup key={b.id} label={b.name}>{d.warehouses.filter(w => w.branchId === b.id).map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</optgroup>)}</MasterSelect>{whFrom === 'customer' && cust && <div className="small muted" data-testid="so-wh-from">Usual store for {cust.name}</div>}</dd>
               <dt>Currency</dt><dd>{fxFixed ? <span className="muted" data-testid="so-currency-kept">{lineFx ? <>{lineFx.currency} {lineFx.rate} · {tx(amendSo ? 'rate kept from the order' : 'rate kept from the quotation')}</> : currencyCode()}</span>
                 : <CurrencyPicker compact value={fxp} onChange={setFxp} date={direct ? invDate : today()} partyCurrency={cust?.currency} allowed={allowedCurrencies(cust)} kept={madeFrom ? madeFrom.fx?.currency ?? currencyCode() : postingDraft?.amend && pdf.customerId === customerId ? pdf.fxp?.currency : undefined} testid="so" />}</dd>
-              {!direct && <><dt>{tx('Customer LPO no.')}</dt><dd><input value={lpo} maxLength={60} onChange={e => setLpo(e.target.value)} placeholder={tx('Optional')} aria-label="Customer LPO number" title="The customer's own purchase order number. It prints on the order and goes on its invoices." data-testid="so-lpo" /></dd></>}
+              {!direct && <><dt>{tx('Customer LPO no.')}</dt><dd><input value={lpo} maxLength={60} onChange={e => setLpo(e.target.value)} placeholder={tx('Optional')} aria-label={tAttr('Customer LPO number')} title={tAttr("The customer's own purchase order number. It prints on the order and goes on its invoices.")} data-testid="so-lpo" /></dd></>}
               <dt>Salesman</dt><dd><MasterSelect kind="salesman" noOpen value={salesmanId} onChange={setSalesman} testid="so-salesman" aria-label="Salesman" title="From the customer; change it if someone else made the sale"><option value="">{tx('Not tagged')}</option>{salesmenOf(d).filter(s => s.active || s.id === salesmanId).map(s => <option key={s.id} value={s.id}>{s.name}{s.area ? ` · ${s.area}` : ''}</option>)}</MasterSelect></dd>
-              {direct && <><dt>Sale type</dt><dd><select value={saleType} onChange={e => setSaleType(e.target.value === 'cash' ? 'cash' : 'credit')} data-testid="inv-sale-type" aria-label="Sale type" title="Cash: due today, and tracked on Cash Sales Collection until the money is in. Credit: due after the customer's credit days."><option value="credit">Credit sale{cust ? ` (${cust.creditDays} days)` : ''}</option><option value="cash">Cash sale (due today)</option></select></dd></>}
+              {direct && <><dt>Sale type</dt><dd><select value={saleType} onChange={e => setSaleType(e.target.value === 'cash' ? 'cash' : 'credit')} data-testid="inv-sale-type" aria-label={tAttr('Sale type')} title={tAttr("Cash: due today, and tracked on Cash Sales Collection until the money is in. Credit: due after the customer's credit days.")}><option value="credit">Credit sale{cust ? ` (${cust.creditDays} days)` : ''}</option><option value="cash">Cash sale (due today)</option></select></dd></>}
             </dl>
           </div>
         </div>
@@ -1188,7 +1188,7 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines
         {rating && (rating.grade === 'C' || rating.grade === 'D') && <div className={cx('banner', rating.grade === 'D' ? 'warn' : 'info')} data-testid="so-risk">
           <div><b>{rating.grade === 'D' ? 'High-risk customer (rated D).' : 'Watch this customer (rated C).'}</b> {rating.reasons.join(' ')} {rating.advice}</div>
           {rating.grade === 'D' && policy === 'block' && (risk.canOverride
-            ? <label className="field" style={{ marginTop: 8 }}><span className="field-label">Reason to sell on credit anyway (kept in the audit trail)</span><input value={riskReason} onChange={e => setRiskReason(e.target.value)} placeholder="e.g. Advance cheque received; MD approved" data-testid="so-risk-reason" /></label>
+            ? <label className="field" style={{ marginTop: 8 }}><span className="field-label">Reason to sell on credit anyway (kept in the audit trail)</span><input value={riskReason} onChange={e => setRiskReason(e.target.value)} placeholder={tAttr('e.g. Advance cheque received; MD approved')} data-testid="so-risk-reason" /></label>
             : <div style={{ marginTop: 6 }}>Only Finance can sell to this customer on credit. Take cash at the counter, or ask Finance.</div>)}
         </div>}
         <LineEditor side="sell" withDisc withVat defaultDisc={customerDiscount(d, customerId)} lines={lines} onChange={setLines} party={customerId || undefined} amountLabel="Unit price" defaultAmount={(i, u) => priceFor(d, customerId, i.sku, direct ? invDate : today(), u)} priceOf={{ customerId, date: direct ? invDate : today() }} info={checks}
@@ -1447,7 +1447,7 @@ export function SOView({ id, draft }: { id: string; draft?: DraftEdit }) {
       })()}
       {server && riskAsk && so.status === 'Draft' && <div className="banner warn" data-testid="so-submit-risk">{riskAsk.why}
         <label className="field" style={{ marginTop: 8 }}><span className="field-label">Reason to sell on credit anyway (kept in the audit trail)</span>
-          <input value={riskAsk.reason} onChange={e => setRiskAsk({ ...riskAsk, reason: e.target.value })} placeholder="e.g. Advance cheque received; MD approved" data-testid="so-submit-risk-reason" /></label></div>}
+          <input value={riskAsk.reason} onChange={e => setRiskAsk({ ...riskAsk, reason: e.target.value })} placeholder={tAttr('e.g. Advance cheque received; MD approved')} data-testid="so-submit-risk-reason" /></label></div>}
       {server && procDraft && <ProcessBox docType="sales_order" id={so.id} no={so.no} proc={so.proc} next={so.proc?.actions.includes('confirm') ? { label: 'Confirm sales order', run: () => confirmSOOnServer(so.id), done: `Sales order ${so.no} confirmed. Stock is reserved until delivery.` } : undefined} />}
       <FxLine fx={so.fx} total={round2(net + soVat + (so.roundOff ?? 0))} what="sales order" />
       {invEdit && flow && <SOInvoiceEdit soId={so.id} draft={draft} start={df.inv} onDone={() => draft ? toDraft() : setInvEdit(false)} />}
@@ -1599,7 +1599,7 @@ export function InvoiceView({ id, draft }: { id: string; draft?: DraftEdit }) {
       </Section>}
       {server && <InvoiceSettled inv={inv} bal={bal} />}
       {returns.length > 0 && <Section title="Returns and credit notes">
-        <table className="dt"><tbody>{returns.map(r => <tr key={r.id} className="clickable" onClick={() => openDrawer({ kind: 'srn', id: r.id })}><td className="link">{r.creditNoteNo}</td><td>{fmtDate(r.date)}</td><td>{r.reason}</td><td className="num">{fmtAED(r.total)}</td></tr>)}</tbody></table>
+        <table className="dt dt-stack" data-testid="inv-returns"><tbody>{returns.map(r => <tr key={r.id} className="clickable" onClick={() => openDrawer({ kind: 'srn', id: r.id })}><td className="link">{r.creditNoteNo}</td><td data-stack-label={tx('Date')}>{fmtDate(r.date)}</td><td data-stack-label={tx('Reason')}>{r.reason}</td><td className="num" data-stack-label={tx('Total')}>{fmtAED(r.total)}</td></tr>)}</tbody></table>
       </Section>}
       {detail && <DeliveryReceiptPanel inv={detail} open={drcOpen} setOpen={setDrcOpen} onSaved={putDetail} />}
       {inv.soId && <p><button className="link" onClick={() => openDrawer({ kind: 'so', id: inv.soId! })}>{tx('Open source sales order')}</button>{inv.soIds?.map(id => <span key={id}> · <button className="link" data-testid={`inv-also-so-${id}`} onClick={() => openDrawer({ kind: 'so', id })}>{idx.data.salesOrders.find(s => s.id === id)?.no ?? id}</button></span>)}</p>}
@@ -1612,7 +1612,7 @@ export function InvoiceView({ id, draft }: { id: string; draft?: DraftEdit }) {
       </Section></div>}
       {bal < 0 && <Section title="Refund the customer">
         <p className="small muted">{tx('The customer paid more than they now owe after the credit note. Pay it back, or keep it against their next invoice.')}</p>
-        <div className="inline-form"><input type="number" min={0} step={0.01} value={amt} placeholder={(-bal).toFixed(2)} onChange={e => setAmt(e.target.value)} aria-label="Refund amount" data-testid="refund-amount" />
+        <div className="inline-form"><input type="number" min={0} step={0.01} value={amt} placeholder={(-bal).toFixed(2)} onChange={e => setAmt(e.target.value)} aria-label={tAttr('Refund amount')} data-testid="refund-amount" />
           <Btn perm={['finance', 'post']} variant="primary" data-testid="refund-save" onClick={() => { if (act(d => refundCustomer(d, inv.id, Number(amt || -bal), undefined, user.id), 'Refund recorded from the bank account.')) setAmt('') }}>Record refund</Btn></div>
       </Section>}
       {!inv.opening && !inv.posShiftId && <EInvoicePanel kind="invoice" docId={inv.id} date={inv.date} />}
@@ -1664,10 +1664,10 @@ function DeliveryReceiptPanel({ inv, open, setOpen, onSaved }: { inv: SInvDetail
     .then(r => { if (r) { if (r.lines && r.receipts) onSaved?.(r); setOpen(false); setWho(''); setNote(''); setQty({}) } })
   // Round 2: the step's button is the panel footer's Record delivery receipt (as Receive payment is), so the card does not repeat it
   return <Section title="Delivery receipt">
-    <table data-qcols="4 5 6 7 8" className="dt" data-testid="drc-lines"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th className="num">{tx('Invoiced')}</th><th className="num">{tx('Delivered')}</th><th className="num">{tx('Signed for')}</th><th className="num" title="Still to reach the customer and be signed for">{tx('Waiting')}</th>{open && <th className="num">{tx('Signed for now')}</th>}</tr></thead>
-      <tbody>{stock.map(l => <tr key={l.lineNo}><td><ItemLink sku={l.sku} /> <span className="muted">{l.name}</span></td><ItemCols sku={l.sku} desc={l.description} /><td className="num">{fmtQty(Number(l.qty))}</td><td className="num">{fmtQty(Number(l.delivered) - Number(l.returned))}</td>
-        <td className="num">{fmtQty(Number(l.received))}</td><td className="num"><span data-testid={`drc-wait-${l.sku}`}>{fmtQty(waitingOf(l))}</span>{Number(l.toDeliver) > 0 && <div className="small muted" data-testid={`drc-undelivered-${l.sku}`}>{tf('{n} not delivered yet', { n: fmtQty(Number(l.toDeliver)) })}</div>}</td>
-        {open && <td className="num"><input type="number" min={0} max={Number(l.toReceive)} disabled={!(Number(l.toReceive) > 0)} value={q(l)} onChange={e => setQty({ ...qty, [l.lineNo]: e.target.value })} style={{ width: 76 }} aria-label={`Signed for now ${l.sku}`} data-testid={`drc-qty-${l.sku}`} /></td>}</tr>)}</tbody></table>
+    <table data-qcols="4 5 6 7 8" className="dt dt-stack" data-testid="drc-lines"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th className="num">{tx('Invoiced')}</th><th className="num">{tx('Delivered')}</th><th className="num">{tx('Signed for')}</th><th className="num" title={tAttr('Still to reach the customer and be signed for')}>{tx('Waiting')}</th>{open && <th className="num">{tx('Signed for now')}</th>}</tr></thead>
+      <tbody>{stock.map(l => <tr key={l.lineNo}><td><ItemLink sku={l.sku} /> <span className="muted">{l.name}</span></td><ItemCols sku={l.sku} desc={l.description} /><td data-stack-label={tx('Invoiced')} className="num">{fmtQty(Number(l.qty))}</td><td data-stack-label={tx('Delivered')} className="num">{fmtQty(Number(l.delivered) - Number(l.returned))}</td>
+        <td data-stack-label={tx('Signed for')} className="num">{fmtQty(Number(l.received))}</td><td data-stack-label={tx('Waiting')} className="num"><div><span data-testid={`drc-wait-${l.sku}`}>{fmtQty(waitingOf(l))}</span>{Number(l.toDeliver) > 0 && <div className="small muted" data-testid={`drc-undelivered-${l.sku}`}>{tf('{n} not delivered yet', { n: fmtQty(Number(l.toDeliver)) })}</div>}</div></td>
+        {open && <td data-stack-label={tx('Signed for now')} className="num"><input type="number" min={0} max={Number(l.toReceive)} disabled={!(Number(l.toReceive) > 0)} value={q(l)} onChange={e => setQty({ ...qty, [l.lineNo]: e.target.value })} style={{ width: 76 }} aria-label={`Signed for now ${l.sku}`} data-testid={`drc-qty-${l.sku}`} /></td>}</tr>)}</tbody></table>
     {open && <div className="form-grid" data-testid="drc-form">
       <Field label="Received by" required><input value={who} onChange={e => setWho(e.target.value)} placeholder={tx('Name as on the signed delivery receipt')} data-testid="drc-who" autoFocus /></Field>
       <Field label="Date"><input type="date" value={date} max={today()} min={inv.date} onChange={e => setDate(e.target.value)} data-testid="drc-date" /></Field>
@@ -1678,8 +1678,8 @@ function DeliveryReceiptPanel({ inv, open, setOpen, onSaved }: { inv: SInvDetail
       <Btn variant="ghost" onClick={() => { setOpen(false); setQty({}) }} data-testid="drc-cancel">Cancel</Btn>
       {over && <span className="neg small">{tx('More than is waiting to be signed for.')}</span>}
     </div>}
-    {inv.receipts.length > 0 && <table className="dt" data-testid="drc-list"><thead><tr><th>{tGoods('Receipt')}</th><th>{tx('Date')}</th><th>{tx('Signed by')}</th><th>{tx('Items')}</th><th>{tx('Note')}</th></tr></thead>
-      <tbody>{inv.receipts.map(r => <tr key={r.id}><td>{r.docNo}</td><td>{fmtDate(r.date)}</td><td>{r.receivedBy}</td><td>{r.lines.map(l => `${l.sku} × ${fmtQty(Number(l.qty))}`).join(', ')}</td><td className="muted">{r.note}</td></tr>)}</tbody></table>}
+    {inv.receipts.length > 0 && <table className="dt dt-stack" data-testid="drc-list"><thead><tr><th>{tGoods('Receipt')}</th><th>{tx('Date')}</th><th>{tx('Signed by')}</th><th>{tx('Items')}</th><th>{tx('Note')}</th></tr></thead>
+      <tbody>{inv.receipts.map(r => <tr key={r.id}><td>{r.docNo}</td><td data-stack-label={tx('Date')}>{fmtDate(r.date)}</td><td data-stack-label={tx('Signed by')}>{r.receivedBy}</td><td data-stack-label={tx('Items')}>{r.lines.map(l => `${l.sku} × ${fmtQty(Number(l.qty))}`).join(', ')}</td><td data-stack-label={tx('Note')} className="muted">{r.note}</td></tr>)}</tbody></table>}
     {!inv.actions.includes('delivery_receipt') && !inv.receipts.length && <p className="muted small">{tx('Nothing delivered on this invoice yet.')}</p>}
   </Section>
 }
@@ -1690,8 +1690,8 @@ export function OpeningView({ id }: { id: string }) {
   const mv = idx.sorted.filter(m => m.docId === id)
   return (
     <Drawer wide title={o ? `${o.no} · Opening stock` : 'Opening stock'} head={o ? <DocFacts items={[['Posted', fmtDate(o.date)], ['Lines', mv.length]]} /> : undefined}>
-      <table className="dt"><thead><tr><th>{tx('SKU')}</th><th>{tx('Warehouse')}</th><th className="num">{tx('Qty')}</th><th className="num">{tx('Unit cost')}</th></tr></thead>
-        <tbody>{mv.map(m => <tr key={m.id}><td>{m.sku}</td><td>{idx.whs.get(m.wh)?.name}</td><td className="num">{fmtQty(m.qty)}</td><td className="num">{fmtAED(m.unitCost ?? 0)}</td></tr>)}</tbody></table>
+      <table className="dt dt-stack"><thead><tr><th>{tx('SKU')}</th><th>{tx('Warehouse')}</th><th className="num">{tx('Qty')}</th><th className="num">{tx('Unit cost')}</th></tr></thead>
+        <tbody>{mv.map(m => <tr key={m.id}><td>{m.sku}</td><td data-stack-label={tx('Warehouse')}>{idx.whs.get(m.wh)?.name}</td><td data-stack-label={tx('Qty')} className="num">{fmtQty(m.qty)}</td><td data-stack-label={tx('Unit cost')} className="num">{fmtAED(m.unitCost ?? 0)}</td></tr>)}</tbody></table>
       {/* 17 Dec: opening stock posts to the books too: its ledger entries and system information, as on every document */}
       <RecordDetails><Section title="Finance posting"><Postings sourceId={id} /></Section><History docId={id} /></RecordDetails>
     </Drawer>
@@ -1735,7 +1735,7 @@ function InvoicePayOnServer({ inv, bal, onDone }: { inv: import('../lib/types').
   return <><div className="inline-form pay-form" data-testid="inv-pay">
     <MasterSelect kind="bank" newOnServer noOpen value={bank} onChange={setBank} aria-label={tx('Received into')} testid="inv-pay-bank">{banks.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</MasterSelect>
     <input type="number" min={0} step={0.01} value={shown} placeholder={bal.toFixed(2)} onChange={e => { setAmt(e.target.value); setAsAdvance(false) }} aria-label={tx('Payment amount')} data-testid="inv-pay-amount" />
-    <input value={ref} onChange={e => setRef(e.target.value)} placeholder={tx('Reference (cheque no. or transfer ref)')} aria-label="Payment reference" data-testid="inv-pay-ref" />
+    <input value={ref} onChange={e => setRef(e.target.value)} placeholder={tx('Reference (cheque no. or transfer ref)')} aria-label={tAttr('Payment reference')} data-testid="inv-pay-ref" />
     <Btn perm={['finance', 'post']} variant="primary" disabled={busy || !bank || !(amount > 0) || (excess > 0 && !asAdvance)} onClick={pay} data-testid="inv-pay-save">Save</Btn>
   </div>
   {excess > 0 && <OverpayBox excess={excess} due={bal} checked={asAdvance} onChange={setAsAdvance} testid="inv-pay" />}</>

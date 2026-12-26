@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { DateSlicer } from '../components/DateSlicer'
 import { Banknote, CalendarDays, CreditCard, HandCoins, PackageCheck, PackageX, Truck, Hourglass } from 'lucide-react'
 import { useApp } from '../lib/store'
-import { t } from '../lib/i18n'
+import { t, tAttr } from '../lib/i18n'
 import { key, notBelowZero } from '../lib/engine'
 import { dailySales, pendingDeliveries, type PendingState } from '../lib/dailysales'
 import { DataTable } from '../components/DataTable'
@@ -30,11 +30,11 @@ export function DailySalesPage() {
     <div>
       <PageHeader title="Daily Sales & Collection" subtitle={<><ScopeBadge /> <span className="muted">What was sold and what money came in, for {day}. Cash and credit sales apart; collections by salesman and by the account the money went into.{mineOnly ? ' You see your own sales.' : ''}</span></>}
         actions={<>
-          <button className="btn" onClick={() => shift(-1)} data-testid="ds-prev" aria-label="Previous day">‹</button>
-          <label className="tf"><span>From</span><input type="date" value={from} max={to} onChange={e => setFrom(e.target.value)} data-testid="ds-from" aria-label="From" /></label>
+          <button className="btn" onClick={() => shift(-1)} data-testid="ds-prev" aria-label={tAttr('Previous day')}>‹</button>
+          <label className="tf"><span>From</span><input type="date" value={from} max={to} onChange={e => setFrom(e.target.value)} data-testid="ds-from" aria-label={tAttr('From')} /></label>
           <label className="tf"><span>To</span><input type="date" value={to} min={from} onChange={e => setTo(e.target.value)} data-testid="ds-to" aria-label="To" /></label>
           <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} />
-          <button className="btn" onClick={() => shift(1)} data-testid="ds-next" aria-label="Next day">›</button>
+          <button className="btn" onClick={() => shift(1)} data-testid="ds-next" aria-label={tAttr('Next day')}>›</button>
           {(from !== today() || to !== today()) && <button className="btn" onClick={() => { setFrom(today()); setTo(today()) }} data-testid="ds-today">Today</button>}
         </>} />
       <div className="kpis kpis-4">
@@ -106,14 +106,14 @@ export function PendingDeliveriesPage() {
   return (
     <div>
       <PageHeader title="Pending Deliveries" subtitle={<><ScopeBadge /> <span className="muted">Every confirmed sales order line whose goods have not all gone out yet, oldest first, with the stock on hand in the order's warehouse. Click a line to open the order and deliver it.</span></>}
-        actions={<select value={customer} onChange={e => setCustomer(e.target.value)} aria-label="Customer" data-testid="pd-customer"><option value="">All customers</option>{custs.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select>} />
+        actions={<select value={customer} onChange={e => setCustomer(e.target.value)} aria-label={tAttr('Customer')} data-testid="pd-customer"><option value="">All customers</option>{custs.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select>} />
       <div className="kpis kpis-4">
         <Kpi icon={<Truck size={18} />} label="Still to deliver" value={fmtAED(base.reduce((t, x) => t + x.value, 0))} sub={`${base.length} ${base.length === 1 ? 'line' : 'lines'} on ${orders} ${orders === 1 ? 'order' : 'orders'}`} onClick={() => setShow('all')} testid="pd-kpi-all" />
         <Kpi icon={<PackageCheck size={18} />} label="Ready to send" value={String(count('ready'))} sub="enough stock on hand" tone="green" onClick={() => pick('ready')} testid="pd-kpi-ready" />
         <Kpi icon={<Hourglass size={18} />} label="Part in stock" value={String(count('part'))} sub="some can go now" tone="amber" onClick={() => pick('part')} testid="pd-kpi-part" />
         <Kpi icon={<PackageX size={18} />} label="Waiting for stock" value={String(count('waiting'))} sub={count('hold') ? `${count('hold')} more on credit hold` : 'nothing on hand'} tone="red" onClick={() => pick('waiting')} testid="pd-kpi-waiting" />
       </div>
-      <Section title="Order lines to deliver" actions={<select value={show} onChange={e => setShow(e.target.value as Show)} aria-label="Show" data-testid="pd-show">
+      <Section title="Order lines to deliver" actions={<select value={show} onChange={e => setShow(e.target.value as Show)} aria-label={tAttr('Show')} data-testid="pd-show">
         <option value="all">All lines</option>{(Object.keys(STATE) as PendingState[]).map(k => <option key={k} value={k}>{STATE[k].label}</option>)}</select>}>
         <div data-testid="pd-rows"><DataTable tools cols={[
           { key: 'doc', label: 'Sales order' }, { key: 'age', label: 'Days waiting', type: 'num' }, { key: 'customer', label: 'Customer' },

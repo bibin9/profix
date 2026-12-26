@@ -1,5 +1,6 @@
 /* The parts of a customer's or supplier's page that belong to one side or need their own data: deals, contacts and
  * conversations, the rating from their history, and the link to the same company on the other side. */
+import { tAttr } from '../lib/i18n'
 import { useState } from 'react'
 import { SuggestionPanel } from '../components/Suggestions'
 import { CustomerSummary } from '../components/CrmWriting'
@@ -115,7 +116,7 @@ export function CounterpartSection({ type, id }: { type: 'customers' | 'supplier
       <p className="small">Clears the oldest invoices of {nb.customer.name} against the oldest bills of {nb.supplier.name}, and posts Dr Accounts Payable, Cr Accounts Receivable. At most {fmtAED(nb.canSetOff)}.</p>
       <Field label="Amount (AED)"><input type="number" min={0} max={nb.canSetOff} step={0.01} value={setOff.amount} onChange={e => setSetOff({ ...setOff, amount: e.target.value })} data-testid="cp-contra-amount" /></Field>
       <Field label="Date"><input type="date" value={setOff.date} onChange={e => setSetOff({ ...setOff, date: e.target.value })} /></Field>
-      <Field label="Note"><input value={setOff.note} onChange={e => setSetOff({ ...setOff, note: e.target.value })} placeholder="e.g. Agreed with their accounts team" /></Field>
+      <Field label="Note"><input value={setOff.note} onChange={e => setSetOff({ ...setOff, note: e.target.value })} placeholder={tAttr('e.g. Agreed with their accounts team')} /></Field>
     </Modal>}
   </Section>
 }

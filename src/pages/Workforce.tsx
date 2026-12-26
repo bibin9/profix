@@ -1,3 +1,4 @@
+import { tAttr } from '../lib/i18n'
 import { useState } from 'react'
 import { CreditCard, Plane, FileSignature } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -92,9 +93,9 @@ export function MissionVisas() {
         rows={list.map(m => ({ _id: m.e.id, name: m.e.name, project: m.project ? `${m.project.no} ${m.project.name}` : '—', start: m.e.missionStart ?? '', until: m.e.visaExpiry, left: m.daysLeft, renewed: !!m.e.missionRenewed }))}
         onRowClick={r => openDrawer({ kind: 'employee', id: String(r._id) })} highlight={r => Number(r.left) < 15} empty="No mission visa workers." />
       {can('hr', 'create') && projects.length > 0 && <div className="inline-form mv-form" data-testid="mv-form">
-        <select value={f.empId} onChange={x => setF({ ...f, empId: x.target.value })} aria-label="Worker" data-testid="mv-emp"><option value="">Worker…</option>{d.employees.filter(e => e.status !== 'Left' && e.visaType !== 'Mission' && e.visaType !== 'National').map(e => <option key={e.id} value={e.id}>{e.name}</option>)}</select>
-        <select value={f.projectId} onChange={x => setF({ ...f, projectId: x.target.value })} aria-label="Project">{projects.map(p => <option key={p.id} value={p.id}>{p.no} {p.name}</option>)}</select>
-        <input type="date" value={f.start} onChange={x => setF({ ...f, start: x.target.value })} aria-label="Start" />
+        <select value={f.empId} onChange={x => setF({ ...f, empId: x.target.value })} aria-label={tAttr('Worker')} data-testid="mv-emp"><option value="">Worker…</option>{d.employees.filter(e => e.status !== 'Left' && e.visaType !== 'Mission' && e.visaType !== 'National').map(e => <option key={e.id} value={e.id}>{e.name}</option>)}</select>
+        <select value={f.projectId} onChange={x => setF({ ...f, projectId: x.target.value })} aria-label={tAttr('Project')}>{projects.map(p => <option key={p.id} value={p.id}>{p.no} {p.name}</option>)}</select>
+        <input type="date" value={f.start} onChange={x => setF({ ...f, start: x.target.value })} aria-label={tAttr('Start')} />
         <Btn variant="primary" onClick={() => act(dd => startMission(dd, f.empId, { projectId: f.projectId, start: f.start }, user.id), 'Mission visa recorded for 90 days.')} data-testid="mv-start">Start mission visa</Btn>
       </div>}
     </Section>

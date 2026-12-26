@@ -20,7 +20,7 @@ import { ChevronLeft, Plus, Eye, ArrowLeftRight, ShoppingCart, FileUp, SlidersHo
 import { openImport } from './DataImport'
 import { InlineNumber, DensityToggle } from '../components/TableBits'
 import { useListColumns } from '../components/ColumnChooser'
-import { t, tCount, tf, tStatus } from '../lib/i18n'
+import { t, tCount, tf, tStatus, tAttr } from '../lib/i18n'
 import { Pager } from '../components/Pager'
 import { LAZY_FROM } from '../lib/lazyList'
 import { updateItem } from '../lib/engine'
@@ -208,7 +208,9 @@ function ListPage({ title, sub, cols, rows, onRow, actions, tabs: ownTabs, searc
       </SelectBar>}
       {draftTab && drafts && onServer ? <div className="card table-card" data-testid="list-drafts"><PostingDraftTable rows={draftRows} /></div> :
       <div className={cx('card table-card', flow && 'list-flow')}><DataTable select={bulkOn ? sel : undefined} cols={lc.visibleCols} rows={g.pageRows} totalsOf={g.filtered} sort={g.sort} onSort={g.setSort} onRowClick={onRow} headFilters={!phone && g.colFilters.on ? c => g.colFilters.cell(c) : undefined} empty={firstUse?.none ? <EmptyState art={firstUse.art} title={firstUse.title} action={firstUse.action}>{t(firstUse.text)}</EmptyState>
-        : empty ?? (tabEmpty && tabs ? <EmptyState art="search" title={tf('Nothing under {tab}', { tab: tStatus(tabs.value) })} action={<Btn onClick={() => tabs.set(ALL_TAB)} data-testid="list-show-all">Show all</Btn>}>{t('Pick another tab, or show every record.')}</EmptyState> : undefined)}
+        : empty ?? (tabEmpty && tabs ? <EmptyState art="search" title={tf('Nothing under {tab}', { tab: tStatus(tabs.value) })} action={<Btn onClick={() => tabs.set(ALL_TAB)} data-testid="list-show-all">Show all</Btn>}>{t('Pick another tab, or show every record.')}</EmptyState>
+        // 26 Dec: a list with no records at all is not blamed on filters nobody set (UAT, Supplier Payments)
+        : !rows.length && (!tabs || tabs.value === ALL_TAB) ? <EmptyState title="No records yet">{t(scope ? 'Records show here once they are added. If you expect some, check the branch at the top.' : 'Records show here once they are added.')}</EmptyState> : undefined)}
         rowActions={rowActions ?? (onRow ? [{ label: 'Open', icon: <Eye size={15} />, onClick: onRow }] : undefined)} rowName={r => String(r.no ?? r.sku ?? r.name ?? r.code ?? '')} />{g.pager}</div>}
     </div>
   )
@@ -242,7 +244,7 @@ function Items() {
         { label: 'Purchase order', icon: <ShoppingCart size={15} />, onClick: r => openDrawer({ kind: 'po-new', preset: { sku: r.sku } }), show: r => can('procurement', 'create') && isStockItem(idx.items.get(String(r.sku))) },
       ]}
       actions={<>
-        <label className="scan big"><input value={code} onChange={e => setCode(e.target.value)} placeholder="Scan barcode…" aria-label="Scan barcode to open item"
+        <label className="scan big"><input value={code} onChange={e => setCode(e.target.value)} placeholder={tAttr('Scan barcode…')} aria-label={tAttr('Scan barcode to open item')}
           onKeyDown={e => { if (e.key === 'Enter') { const it = findItem(idx.data.items, code); if (it) { openDrawer({ kind: 'item', sku: it.sku }); setCode('') } else toast('err', `No item with barcode or SKU “${code}”.`) } }} /></label>
         {can('settings', 'view') && <Btn perm={['inventory', 'create']} icon={<FileUp size={16} />} onClick={() => openImport(navigate, 'items')} data-testid="items-import">Import</Btn>}
         <InactiveList kind="items" />
@@ -300,8 +302,8 @@ function StockByLocation() {
       <PageHeader title="Stock by Location" subtitle={<ScopeBadge />} info={t('Available quantity per warehouse: on hand less what is reserved for open sales orders. Where some is reserved, the on hand quantity shows under it. Cells with a warning sign are below reorder level. The total sets free stock in one warehouse against orders in another.')}
         actions={<label className="check-row" style={{ margin: 0 }}><input type="checkbox" checked={packs} onChange={e => setPacks(e.target.checked)} data-testid="stock-packs" /> Show in cartons and boxes</label>} />
       {!whs.length ? <EmptyState title="No warehouses in this branch">Add one under Branches.</EmptyState> : (
-        <div className="card table-card stock-matrix">{long && <div className="dt-tools"><label className="list-search"><Search size={15} aria-hidden /><input value={find} onChange={e => { setFind(e.target.value); setPage(0) }} placeholder={t('Filter this list…')} aria-label="Filter Stock by location" data-testid="stock-find" /></label></div>}
-          <div className="table-wrap" tabIndex={0} role="region" aria-label="Stock by location"><table className="dt matrix">
+        <div className="card table-card stock-matrix">{long && <div className="dt-tools"><label className="list-search"><Search size={15} aria-hidden /><input value={find} onChange={e => { setFind(e.target.value); setPage(0) }} placeholder={t('Filter this list…')} aria-label={tAttr('Filter Stock by location')} data-testid="stock-find" /></label></div>}
+          <div className="table-wrap" tabIndex={0} role="region" aria-label={tAttr('Stock by location')}><table className="dt matrix">
           <thead><tr><th>SKU</th><th>Item</th>{whs.map(w => <th key={w.id} className="num">{w.name.replace(' Warehouse', '')}</th>)}<th className="num">Total</th></tr></thead>
           <tbody>{shownItems.map(i => {
             // a service on an order holds no stock, so it is never short
@@ -613,7 +615,7 @@ function Parties({ type }: { type: 'customers' | 'suppliers' }) {
   const shownRows = type === 'customers' && stage ? rows.filter(r => r.stage === stage) : rows
   return (
     <>
-      {type === 'customers' && <div className="pipeline" role="group" aria-label="Filter by stage">{stages.map(s => <button type="button" key={s} className={cx('pipe', stage === s && 'on')} aria-pressed={stage === s} onClick={() => setStage(x => x === s ? null : s)} data-testid={`stage-filter-${s}`}
+      {type === 'customers' && <div className="pipeline" role="group" aria-label={tAttr('Filter by stage')}>{stages.map(s => <button type="button" key={s} className={cx('pipe', stage === s && 'on')} aria-pressed={stage === s} onClick={() => setStage(x => x === s ? null : s)} data-testid={`stage-filter-${s}`}
         title={stage === s ? 'Show every customer again' : `Show only ${s.toLowerCase()} customers`}><span>{tStatus(s)}</span><b>{idx.data.customers.filter(c => stageOf?.get(c.id) === s).length}</b></button>)}</div>}
       <ListPage scope={false} title={type === 'customers' ? 'Customers' : 'Suppliers'} sub={type === 'customers' ? 'Customer master with contacts and a simple lead stage.' : 'Supplier master with contacts and terms.'} rows={shownRows}
         notice={type === 'customers' && stage ? <p className="small muted" data-testid="stage-filter-note">Showing {stage.toLowerCase()} customers only. <button type="button" className="link" onClick={() => setStage(null)}>Show all</button></p> : undefined}

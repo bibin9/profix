@@ -13,7 +13,7 @@ import { Kpi } from '../components/Kpi'
 import { AiBadge } from '../components/AiBadge'
 import { addDays, fmtAED, fmtDate, showForm, today } from '../lib/util'
 import { MasterSelect } from '../components/MasterSelect'
-import { t as tr, tf } from '../lib/i18n'
+import { t as tr, tf, tAttr } from '../lib/i18n'
 import { jobOnServer, jobEditOnServer, jobStatusOnServer, applicantOnServer, applicantEditOnServer, applicantStepOnServer, appraisalsOnServer, appraisalCycleOnServer, closeAppraisalCycleOnServer, appraisalGoalsOnServer, appraisalSelfOnServer, appraisalManagerOnServer, appraisalRiseOnServer, employeesOnServer, type SApprCycle, type SAppraisal, type SEmployeeRow } from '../lib/server'
 
 const list = (s: string) => s.split(',').map(x => x.trim()).filter(Boolean)
@@ -68,14 +68,14 @@ export function RecruitmentPage() {
 
       {newJob && <Section title={edJob ? tf('Edit {name}', { name: edJob.no }) : 'New job opening'}>
         <div className="form-grid" data-testid="rec-job-form">
-          <Field label="Job title"><input value={jf.title} onChange={e => setJf({ ...jf, title: e.target.value })} placeholder="e.g. Accountant" data-testid="rec-job-title" /></Field>
+          <Field label="Job title"><input value={jf.title} onChange={e => setJf({ ...jf, title: e.target.value })} placeholder={tAttr('e.g. Accountant')} data-testid="rec-job-title" /></Field>
           <Field label="Department"><select value={jf.department} onChange={e => setJf({ ...jf, department: e.target.value })}>{[...new Set([...DEPARTMENTS, jf.department])].map(x => <option key={x}>{x}</option>)}</select></Field>
           <Field label="Branch"><MasterSelect kind="branch" newOnServer value={jf.branchId} onChange={v => setJf({ ...jf, branchId: v })} testid="rec-job-branch">{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect></Field>
           <Field label="People to hire"><input value={jf.positions} onChange={e => setJf({ ...jf, positions: e.target.value })} inputMode="numeric" /></Field>
           <Field label="Monthly package from (AED)" hint="Basic plus allowances"><input value={jf.payMin} onChange={e => setJf({ ...jf, payMin: e.target.value })} inputMode="decimal" data-testid="rec-job-min" /></Field>
           <Field label="Up to (AED)"><input value={jf.payMax} onChange={e => setJf({ ...jf, payMax: e.target.value })} inputMode="decimal" data-testid="rec-job-max" /></Field>
           <Field label="Years of experience needed"><input value={jf.minYears} onChange={e => setJf({ ...jf, minYears: e.target.value })} inputMode="numeric" /></Field>
-          <Field label="Skills (comma separated)" wide><input value={jf.skills} onChange={e => setJf({ ...jf, skills: e.target.value })} placeholder="e.g. VAT, Reconciliations, Excel" data-testid="rec-job-skills" /></Field>
+          <Field label="Skills (comma separated)" wide><input value={jf.skills} onChange={e => setJf({ ...jf, skills: e.target.value })} placeholder={tAttr('e.g. VAT, Reconciliations, Excel')} data-testid="rec-job-skills" /></Field>
           <Field label="About the job" wide><textarea rows={2} value={jf.description} onChange={e => setJf({ ...jf, description: e.target.value })} /></Field>
         </div>
         <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={() => { const p = { title: jf.title, department: jf.department, branchId: jf.branchId, positions: Number(jf.positions), payMin: Number(jf.payMin) || 0, payMax: Number(jf.payMax) || 0, minYears: Number(jf.minYears) || 0, skills: list(jf.skills), description: jf.description }; let id = ''
@@ -84,7 +84,7 @@ export function RecruitmentPage() {
       </Section>}
 
       <div className="toolbar slim">
-        <div className="seg" role="tablist" aria-label="Job openings">{jobs.map(o => <button key={o.id} role="tab" aria-selected={o.id === jobId} className={o.id === jobId ? 'on' : ''} onClick={() => { closeJob(); closeApp(); setJobId(o.id); setSel(null) }} data-testid={`rec-job-${o.no}`}>{o.title} <span className="muted">· {o.status}</span></button>)}</div>
+        <div className="seg" role="tablist" aria-label={tAttr('Job openings')}>{jobs.map(o => <button key={o.id} role="tab" aria-selected={o.id === jobId} className={o.id === jobId ? 'on' : ''} onClick={() => { closeJob(); closeApp(); setJobId(o.id); setSel(null) }} data-testid={`rec-job-${o.no}`}>{o.title} <span className="muted">· {o.status}</span></button>)}</div>
       </div>
 
       {job && <Section title={<>{job.no} · {job.title} <Badge tone={job.status === 'Open' ? 'green' : job.status === 'Filled' ? 'teal' : 'neutral'}>{job.status}</Badge></>}
@@ -113,7 +113,7 @@ export function RecruitmentPage() {
         </div>}
 
         <p className="small muted"><AiBadge label="AI match" /> compares each applicant's skills, experience and expected pay with the job. It helps you sort; you still decide.</p>
-        <div className="board rec-board" role="list" aria-label="Applicant stages" data-testid="rec-board">
+        <div className="board rec-board" role="list" aria-label={tAttr('Applicant stages')} data-testid="rec-board">
           {STAGES.map(st => {
             const col = mine.filter(x => x.stage === st).sort((x, y) => matchScore(job, y).score - matchScore(job, x).score)
             return <div key={st} className={`col col-${st === 'Hired' ? 'won' : st === 'Rejected' ? 'lost' : st === 'Offer' ? 'negotiation' : st === 'Interview' ? 'proposal' : st === 'Screening' ? 'qualified' : 'lead'}`} role="listitem">
@@ -161,7 +161,7 @@ export function RecruitmentPage() {
                 <Btn variant="primary" disabled={busy} onClick={() => void run(dd => makeOffer(dd, a.id, { basic: Number(of.basic), housing: Number(of.housing) || 0, transport: Number(of.transport) || 0, joinDate: of.joinDate }, user.id), () => applicantStepOnServer(a.id, 'offer', { basic: of.basic, housing: of.housing || '0', transport: of.transport || '0', joinDate: of.joinDate }), 'Offer recorded.')} data-testid="rec-offer">Make offer</Btn>
               </>}
               {a.stage === 'Offer' && <Btn variant="primary" disabled={busy} onClick={() => void run(dd => { hire(dd, a.id, user.id) }, () => applicantStepOnServer(a.id, 'hire'), `${a.name} hired and added to Employees.`)} data-testid="rec-hire">Offer accepted: hire</Btn>}
-              <label className="tf"><span>Reason</span><input value={why} onChange={e => setWhy(e.target.value)} placeholder="Why not" data-testid="rec-reject-why" /></label>
+              <label className="tf"><span>Reason</span><input value={why} onChange={e => setWhy(e.target.value)} placeholder={tAttr('Why not')} data-testid="rec-reject-why" /></label>
               <Btn variant="danger" disabled={busy} onClick={() => void run(dd => reject(dd, a.id, why, user.id), () => applicantStepOnServer(a.id, 'reject', { reason: why }), 'Applicant rejected.').then(done => { if (done) setWhy('') })} data-testid="rec-reject">Reject</Btn>
             </div>}
           </div>
@@ -226,7 +226,7 @@ function DemoAppraisalsPage() {
       </Section>}
 
       <div className="toolbar slim">
-        <div className="seg" role="tablist" aria-label="Review cycles">{cyc.map(c => <button key={c.id} role="tab" aria-selected={c.id === cycleId} className={c.id === cycleId ? 'on' : ''} onClick={() => { setCycleId(c.id); setSel(null) }}>{c.name} <span className="muted">· {c.status}</span></button>)}</div>
+        <div className="seg" role="tablist" aria-label={tAttr('Review cycles')}>{cyc.map(c => <button key={c.id} role="tab" aria-selected={c.id === cycleId} className={c.id === cycleId ? 'on' : ''} onClick={() => { setCycleId(c.id); setSel(null) }}>{c.name} <span className="muted">· {c.status}</span></button>)}</div>
         {canEdit && cycle?.status === 'Open' && <Btn onClick={() => act(dd => closeCycle(dd, cycle.id, user.id), 'Review cycle closed.')} data-testid="apr-close">Close cycle</Btn>}
       </div>
 
@@ -264,11 +264,11 @@ function DemoAppraisalsPage() {
             {ap.status === 'Completed' && sug && <p data-testid="apr-result"><b>{ap.score?.toFixed(2)} of 5: {ap.rating}.</b> Suggested pay rise {sug.rise}%{ap.appliedOn ? `; ${ap.increment}% applied on ${fmtDate(ap.appliedOn)}, basic is now ${fmtAED(e?.basic ?? 0)}.` : '.'}</p>}
             {canEdit && ap.status === 'Goals set' && <div className="inline-form">
               <span className="small muted">The employee scores each goal in the Self column above.</span>
-              <input value={note} onChange={ev => setNote(ev.target.value)} placeholder="Their comments (optional)" aria-label="Employee comments" />
+              <input value={note} onChange={ev => setNote(ev.target.value)} placeholder={tAttr('Their comments (optional)')} aria-label={tAttr('Employee comments')} />
               <Btn variant="primary" disabled={busy} onClick={() => act(dd => submitSelf(dd, ap.id, scores, note, user.id), 'Self review saved.')} data-testid="apr-self-save">Save self review</Btn>
             </div>}
             {canEdit && ap.status === 'Manager review' && <div className="inline-form">
-              <input value={note} onChange={ev => setNote(ev.target.value)} placeholder="What went well, and what to work on" aria-label="Manager comments" style={{ flex: 1 }} data-testid="apr-mgr-note" />
+              <input value={note} onChange={ev => setNote(ev.target.value)} placeholder={tAttr('What went well, and what to work on')} aria-label={tAttr('Manager comments')} style={{ flex: 1 }} data-testid="apr-mgr-note" />
               <Btn variant="primary" disabled={busy} onClick={() => act(dd => submitManager(dd, ap.id, scores, note, user.id), 'Review completed.')} data-testid="apr-mgr-save">Complete review</Btn>
             </div>}
             {canEdit && ap.status === 'Completed' && !ap.appliedOn && <div className="inline-form">
@@ -355,7 +355,7 @@ function ServerAppraisalsPage() {
       </Section>}
 
       <div className="toolbar slim">
-        <div className="seg" role="tablist" aria-label="Review cycles">{cyc.map(c => <button key={c.id} role="tab" aria-selected={c.id === cycleId} className={c.id === cycleId ? 'on' : ''} onClick={() => { if (edGoals) closeGoals(); setCycleId(c.id); setSel(null) }}>{c.name} <span className="muted">· {c.status}</span></button>)}</div>
+        <div className="seg" role="tablist" aria-label={tAttr('Review cycles')}>{cyc.map(c => <button key={c.id} role="tab" aria-selected={c.id === cycleId} className={c.id === cycleId ? 'on' : ''} onClick={() => { if (edGoals) closeGoals(); setCycleId(c.id); setSel(null) }}>{c.name} <span className="muted">· {c.status}</span></button>)}</div>
         {canEdit && cycle?.status === 'Open' && <Btn onClick={() => void serverAct(() => closeAppraisalCycleOnServer(cycle.id), 'Review cycle closed.').then(r => { if (r) void reload() })} data-testid="apr-close">Close cycle</Btn>}
       </div>
       {!cyc.length && <p className="muted" data-testid="apr-empty">No review cycle yet.{canEdit ? ' Start one with New review cycle.' : ''}</p>}
@@ -395,11 +395,11 @@ function ServerAppraisalsPage() {
             {ap.status === 'Completed' && sug && <p data-testid="apr-result"><b>{score?.toFixed(2)} of 5: {ap.rating}.</b> Suggested pay rise {sug.rise}%{ap.appliedOn ? `; ${Number(ap.increment)}% applied on ${fmtDate(ap.appliedOn)}, basic is now ${fmtAED(basic)}.` : '.'}</p>}
             {canEdit && cycle?.status === 'Open' && ap.status === 'Goals set' && <div className="inline-form">
               <span className="small muted" data-testid="apr-self-how">{tr(ap.hasLogin ? 'They score themselves in My Tasks on their own sign-in. You can also enter their scores for them in the Self column above.' : 'They have no sign-in, so enter their scores for them in the Self column above.')}</span>
-              <input value={note} onChange={ev => setNote(ev.target.value)} placeholder="Their comments (optional)" aria-label="Employee comments" />
+              <input value={note} onChange={ev => setNote(ev.target.value)} placeholder={tAttr('Their comments (optional)')} aria-label={tAttr('Employee comments')} />
               <Btn variant="primary" disabled={busy} onClick={() => void serverAct(() => appraisalSelfOnServer(ap.id, scores, note), 'Self review saved.').then(after)} data-testid="apr-self-save">Save self review</Btn>
             </div>}
             {canEdit && cycle?.status === 'Open' && ap.status === 'Manager review' && <div className="inline-form">
-              <input value={note} onChange={ev => setNote(ev.target.value)} placeholder="What went well, and what to work on *" aria-label="Manager comments" style={{ flex: 1 }} data-testid="apr-mgr-note" />
+              <input value={note} onChange={ev => setNote(ev.target.value)} placeholder={tAttr('What went well, and what to work on *')} aria-label={tAttr('Manager comments')} style={{ flex: 1 }} data-testid="apr-mgr-note" />
               <Btn variant="primary" disabled={busy || !note.trim()} onClick={() => void serverAct(() => appraisalManagerOnServer(ap.id, scores, note), 'Review completed.').then(after)} data-testid="apr-mgr-save">Complete review</Btn>
             </div>}
             {canEdit && ap.status === 'Completed' && !ap.appliedOn && <div className="inline-form">

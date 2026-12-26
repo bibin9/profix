@@ -4,7 +4,7 @@ import { attrHelp } from '../lib/help/fields'
 import { comboCount, effectiveAttrs, familyRows, MAX_AXES, MAX_PREVIEW, previewProblems, specValue, type FamilyBase, type FamilyState, type VariantAxis, type VariantRow } from '../lib/catalogue'
 import { simpleUnits } from '../lib/units'
 import { Field } from './ui'
-import { t as tx, tf } from '../lib/i18n'
+import { t as tx, tf, tAttr } from '../lib/i18n'
 
 /* The item form's catalogue parts (BR-16, BR-19, BR-20): the attributes its category asks for, the Simple / With variants
    choice, and for a family, what varies and the preview of the variants to make, each ticked, with its own code, name,
@@ -13,7 +13,7 @@ import { t as tx, tf } from '../lib/i18n'
 /** Simple item or item with variants (a new item only). */
 export function ItemModeChoice({ mode, onChange }: { mode: 'simple' | 'variants'; onChange: (m: 'simple' | 'variants') => void }) {
   return <Field label="Create as" wide hint={mode === 'simple' ? 'One item with its own stock and price' : 'A product family: one item for each colour, size or other value you pick, each with its own stock, code and price'}>
-    <span className="seg" role="radiogroup" aria-label="Create as" data-testid="item-mode">
+    <span className="seg" role="radiogroup" aria-label={tAttr('Create as')} data-testid="item-mode">
       {([['simple', 'Simple item'], ['variants', 'Item with variants']] as const).map(([k, l]) =>
         <label key={k} className="check-row inline"><input type="radio" name="item-mode" checked={mode === k} onChange={() => onChange(k)} data-testid={`item-mode-${k}`} /> {tx(l)}</label>)}
     </span>
@@ -72,7 +72,7 @@ export function VariantBuilder({ catId, fam, state, onChange }: { catId?: string
       </div>
     })}
     {own.map((a, i) => <div key={i} className="form-grid var-axis" data-testid={`axis-own-${i}`}>
-      <Field label="Attribute"><input value={a.name} maxLength={30} onChange={e => setAxes(state.axes.map(x => x === a ? { ...x, name: e.target.value } : x))} placeholder="e.g. Pack size" data-testid={`axis-own-name-${i}`} /></Field>
+      <Field label="Attribute"><input value={a.name} maxLength={30} onChange={e => setAxes(state.axes.map(x => x === a ? { ...x, name: e.target.value } : x))} placeholder={tAttr('e.g. Pack size')} data-testid={`axis-own-name-${i}`} /></Field>
       <Field label="Values" wide hint="Separate with commas, e.g. 1x12, 1x50"><input defaultValue={a.values.join(', ')} onBlur={e => setAxes(state.axes.map(x => x === a ? { ...x, values: [...new Set(e.target.value.split(',').map(v => v.trim().slice(0, 30)).filter(Boolean))].slice(0, 20) } : x))} data-testid={`axis-own-values-${i}`} /></Field>
       <button type="button" className="link small" onClick={() => setAxes(state.axes.filter(x => x !== a))}>{tx('Remove')}</button>
     </div>)}

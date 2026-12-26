@@ -1,3 +1,4 @@
+import { tAttr } from '../lib/i18n'
 import { useEffect, useState } from 'react'
 import { Send, FileCode2, Inbox, Users, PlugZap, ScrollText, CheckCircle2, AlertTriangle, Clock, FileText, RefreshCw, Download } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -130,7 +131,7 @@ function Documents() {
   const sel = all.find(r => r._id === open)
   return (
     <>
-      <div className="toolbar slim"><div className="seg" role="tablist" aria-label="Status">{filters.map(f => <button key={f} role="tab" aria-selected={filter === f} className={filter === f ? 'on' : ''} onClick={() => setFilter(f)} data-testid={`einv-filter-${f.replace(' ', '-').toLowerCase()}`}>{f === 'Submitted' ? 'With the ASP' : f === 'Reported' ? 'Reported to FTA' : f} ({all.filter(r => f === 'All' || r.status === f).length})</button>)}</div></div>
+      <div className="toolbar slim"><div className="seg" role="tablist" aria-label={tAttr('Status')}>{filters.map(f => <button key={f} role="tab" aria-selected={filter === f} className={filter === f ? 'on' : ''} onClick={() => setFilter(f)} data-testid={`einv-filter-${f.replace(' ', '-').toLowerCase()}`}>{f === 'Submitted' ? 'With the ASP' : f === 'Reported' ? 'Reported to FTA' : f} ({all.filter(r => f === 'All' || r.status === f).length})</button>)}</div></div>
       <div className="card table-card"><DataTable tools rows={rows} onRowClick={r => setOpen(open === r._id ? null : String(r._id))} highlight={r => r._id === open} empty={<EmptyState title="Nothing here">No documents with this status.</EmptyState>}
         cols={[{ key: 'no', label: 'Document' }, { key: 'type', label: 'Type' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'customer', label: 'Customer' }, { key: 'total', label: 'Total', type: 'aed' },
           { key: 'status', label: 'Status', render: r => <EStatusBadge status={String(r.status)} /> }, { key: 'pdf', label: 'Buyer copy', render: r => r.pdf ? <Badge tone="amber">{String(r.pdf)}</Badge> : r.status === 'Rejected' || r.status === 'Not sent' ? <span className="muted small">—</span> : <span className="muted small">Over Peppol</span> }, { key: 'fta', label: 'FTA acknowledgement', render: r => r.fta ? <code className="small">{String(r.fta)}</code> : '' }]} /></div>
@@ -170,7 +171,7 @@ function Received() {
             <Btn perm={['finance', 'post']} variant="primary" disabled={!sup} onClick={() => act(dd => { bookInbound(dd, x.id, account, user.id) }, 'Booked as a purchase bill.')} data-testid="einv-book">Book as purchase bill</Btn>
             {!sup && <Btn onClick={() => openDrawer({ kind: 'party-new', type: 'suppliers' })}>New supplier</Btn>}
           </div>
-          <div className="inline-form"><input value={reason} onChange={e => setReason(e.target.value)} placeholder="Reason, e.g. price does not match the order" aria-label="Reason for rejecting" />
+          <div className="inline-form"><input value={reason} onChange={e => setReason(e.target.value)} placeholder={tAttr('Reason, e.g. price does not match the order')} aria-label={tAttr('Reason for rejecting')} />
             <Btn perm={['finance', 'post']} variant="danger" onClick={() => { if (act(dd => rejectInbound(dd, x.id, reason, user.id), 'Rejected. The supplier is told through their ASP.')) setReason('') }}>Reject</Btn></div>
         </>}
         {x.billId && <p><button className="link" onClick={() => openDrawer({ kind: 'bill', id: x.billId! })}>Open the purchase bill</button></p>}
@@ -212,7 +213,7 @@ function Connection({ onConnected, admin }: { onConnected: () => void; admin: bo
           <b>{x.name}</b><span className="small muted">{x.price}</span>{!x.ready && <Badge>Production</Badge>}</button>)}</div>
         <p className="small muted">{a.note} API: <code>{a.base}</code></p>
         <div className="form-grid">
-          <Field label="API key" hint={s ? `Current key ${s.keyHint}. Paste a new one to replace it.` : 'From the ASP portal. Any value of 8 or more characters works in the demo sandbox.'}><input type="password" value={key} onChange={e => setKey(e.target.value)} placeholder="sbx_…" disabled={!admin} data-testid="einv-key" autoComplete="off" /></Field>
+          <Field label="API key" hint={s ? `Current key ${s.keyHint}. Paste a new one to replace it.` : 'From the ASP portal. Any value of 8 or more characters works in the demo sandbox.'}><input type="password" value={key} onChange={e => setKey(e.target.value)} placeholder={tAttr('sbx_…')} disabled={!admin} data-testid="einv-key" autoComplete="off" /></Field>
           <Field label="Go-live date" hint="Invoices dated on or after this are sent."><input type="date" value={f.goLive} onChange={e => setF({ ...f, goLive: e.target.value })} disabled={!admin} data-testid="einv-golive" /></Field>
           <Field label="Trade licence number" hint="Legal registration id on every e-invoice."><input value={f.licenceNo} onChange={e => setF({ ...f, licenceNo: e.target.value })} disabled={!admin} data-testid="einv-licence" /></Field>
           <Field label="Registration type"><select value={f.licenceType} onChange={e => setF({ ...f, licenceType: e.target.value as EInvoiceSettings['licenceType'] })} disabled={!admin}><option value="TL">Trade licence (TL)</option><option value="EID">Emirates ID (EID)</option><option value="PAS">Passport (PAS)</option><option value="CD">Cabinet decision (CD)</option></select></Field>

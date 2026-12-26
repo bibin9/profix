@@ -1,4 +1,4 @@
-import { t as tx, tf } from '../lib/i18n'
+import { t as tx, tf, tAttr } from '../lib/i18n'
 import { companyWhen } from '../lib/when'
 import { useEffect, useState } from 'react'
 import { Check, Clock, Send, Undo2, X, ShieldCheck } from 'lucide-react'
@@ -33,10 +33,10 @@ export function ProcessBox({ docType, id, no, proc, next }: { docType: ProcDocTy
       <div><ShieldCheck size={16} aria-hidden /> <b>{HEAD[a.status]}</b> <span data-testid="proc-message">{a.message}</span></div>
       {a.status === 'pending' && a.levels && a.levels > 1 && <div className="small muted">Level {a.level} of {a.levels} · rule: {a.rule}</div>}
       {a.status === 'pending' && a.dueAt && !a.sides && <div className="small muted" data-testid="proc-due">{tf('To be decided by {date}', { date: companyWhen(a.dueAt, { year: false }) })}</div>}
-      {a.status === 'pending' && a.sides && <ul className="proc-sides" aria-label="Asked at the same time" data-testid="proc-sides">{a.sides.map(s => <li key={s.level} className={s.done ? 'done' : ''} data-testid={`proc-side-${s.level}`}>
+      {a.status === 'pending' && a.sides && <ul className="proc-sides" aria-label={tAttr('Asked at the same time')} data-testid="proc-sides">{a.sides.map(s => <li key={s.level} className={s.done ? 'done' : ''} data-testid={`proc-side-${s.level}`}>
         {s.done ? <Check size={14} aria-hidden /> : <Clock size={14} aria-hidden />} <span dir="auto">{s.who}</span> <span className="muted">{s.done ? `${tx('approved')}${s.by && !s.who.includes(s.by) ? ` (${s.by})` : ''}` : s.escalated ? tx('late') : s.dueAt ? tf('waiting, decide by {date}', { date: companyWhen(s.dueAt, { year: false }) }) : tx('waiting')}</span></li>)}</ul>}
       {can('submit_approval') && <div className="inline-form">
-        <input value={note} onChange={e => setNote(e.target.value)} placeholder="Note for the approver (optional)" aria-label="Note for the approver" maxLength={300} style={{ minWidth: 260 }} data-testid="proc-note" />
+        <input value={note} onChange={e => setNote(e.target.value)} placeholder={tAttr('Note for the approver (optional)')} aria-label={tAttr('Note for the approver')} maxLength={300} style={{ minWidth: 260 }} data-testid="proc-note" />
         <Btn variant="primary" icon={<Send size={15} />} disabled={busy} data-testid="proc-submit" onClick={() => void serverAct(() => sendForApprovalOnServer(docType, id, note.trim()), `${no} sent for approval.`).then(r => { if (r) setNote('') })}>{a.status === 'required' ? 'Send for approval' : 'Send for approval again'}</Btn>
       </div>}
       {can('approve') && a.requestId && <div className="inline-form">

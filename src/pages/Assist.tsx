@@ -10,7 +10,7 @@ import type { ModuleId } from '../lib/types'
 import { DocReader, BankMatchLink, CashForecast } from './AiTools'
 import { SERVER, draftSaved, purchaseOrderOnServer, quotationOnServer } from '../lib/server'
 import { ownFirstStore } from '../components/CrmFields'
-import { tf } from '../lib/i18n'
+import { tf, tAttr } from '../lib/i18n'
 import { addDays, today } from '../lib/util'
 import { SmartAlerts } from '../components/SmartAlerts'
 import { AskResult, AskUsage, AskOffNote } from '../components/AskAnswer'
@@ -69,7 +69,7 @@ export function AssistPage() {
       {SERVER && <SmartAlerts />}
       <div id="ai-ask"><Section className="assist-ask" title={<span><Sparkles size={16} aria-hidden /> {aiOn ? 'Ask about your books' : 'Ask, or tell it what to do'} <AiBadge /></span>}>
         <form className="inline-form" onSubmit={e => { e.preventDefault(); if (q.trim()) go(q) }}>
-          <input value={q} onChange={e => setQ(e.target.value)} placeholder={aiOn ? 'Ask about your books in plain words: e.g. sales last month by customer' : "Ask, or tell it what to do: e.g. create a quote for Corniche with last month's prices"} aria-label="Question" data-testid="assist-q" />
+          <input value={q} onChange={e => setQ(e.target.value)} placeholder={aiOn ? 'Ask about your books in plain words: e.g. sales last month by customer' : "Ask, or tell it what to do: e.g. create a quote for Corniche with last month's prices"} aria-label={tAttr('Question')} data-testid="assist-q" />
           <Btn variant="primary" icon={<Send size={15} />} type="submit" disabled={asking} data-testid="assist-ask">{asking ? 'Asking…' : 'Ask'}</Btn>
         </form>
         <div className="login-chips">{(aiOn ? AI_SAMPLES : SAMPLES).map(s => <button key={s} className="chip-toggle" disabled={asking} onClick={() => go(s)}>{s}</button>)}</div>

@@ -3,7 +3,7 @@ import { DateSlicer } from '../components/DateSlicer'
 import { DraftsFrom, useDraftsFrom } from './PostingDraft'
 import { useStartTab } from '../lib/startTab'
 import { ItemOptions } from '../components/LazyOptions'
-import { t as tr, tf, tStatus } from '../lib/i18n'
+import { t as tr, tf, tStatus, tAttr } from '../lib/i18n'
 import { useEffect, useState } from 'react'
 import { Plus, FolderKanban, Clock, Receipt, AlertTriangle, Wrench, ShieldCheck, Pencil } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -115,10 +115,10 @@ export function ServerProjectView({ id }: { id: string }) {
         {p.invoices.length > 0 && <div className="mt" data-testid="prj-invoices">{p.invoices.map(i => <div key={i.invoiceId} className="wh-row small"><button className="link" onClick={() => openDrawer({ kind: 'invoice', id: i.invoiceId })}>{i.invoiceNo}</button><span>{fmtDate(i.date)} · {i.hours ? `${n(i.hours)} h · ` : i.percent ? `${n(i.percent)}% · ` : ''}{fmtAED(n(i.total))}</span></div>)}</div>}
       </Section>}
       <Section title={`Tasks (${tasks.length})`}>
-        <div className="dt-wrap"><table className="dt compact" data-testid="prj-tasks"><thead><tr><th>{tr('Task')}</th><th>{tr('Who')}</th><th>{tr('Due')}</th><th className="num">{tr('Hours')}</th><th>{tr('Status')}</th>{has('add_task') && <th />}</tr></thead>
-          <tbody>{tasks.map(t => <tr key={t.id}><td>{t.title}</td><td>{t.empName ?? 'Unassigned'}</td><td>{fmtDate(t.due)}</td><td className="num">{n(t.hours)}{n(t.estHours) ? ` / ${n(t.estHours)}` : ''}</td><td><StatusBadge status={t.status} /></td>{has('add_task') && <td><button className="btn btn-sm btn-edit" onClick={() => openDrawer({ kind: 'task-edit', id: t.id })} data-testid={`prj-task-edit-${t.no}`}><Pencil size={13} /> {tr('Edit')}</button></td>}</tr>)}</tbody></table></div>
+        <div className="dt-wrap"><table className="dt compact dt-stack" data-testid="prj-tasks"><thead><tr><th>{tr('Task')}</th><th>{tr('Who')}</th><th>{tr('Due')}</th><th className="num">{tr('Hours')}</th><th>{tr('Status')}</th>{has('add_task') && <th />}</tr></thead>
+          <tbody>{tasks.map(t => <tr key={t.id}><td>{t.title}</td><td data-stack-label={tr('Who')}>{t.empName ?? 'Unassigned'}</td><td data-stack-label={tr('Due')}>{fmtDate(t.due)}</td><td data-stack-label={tr('Hours')} className="num">{n(t.hours)}{n(t.estHours) ? ` / ${n(t.estHours)}` : ''}</td><td data-stack-label={tr('Status')}><StatusBadge status={t.status} /></td>{has('add_task') && <td><button className="btn btn-sm btn-edit" onClick={() => openDrawer({ kind: 'task-edit', id: t.id })} data-testid={`prj-task-edit-${t.no}`}><Pencil size={13} /> {tr('Edit')}</button></td>}</tr>)}</tbody></table></div>
         {has('add_task') && <div className="form-grid mt">
-          <Field label="New task *"><input value={task.title} onChange={e => setTask({ ...task, title: e.target.value })} placeholder="e.g. Install emergency lights" data-testid="task-title" /></Field>
+          <Field label="New task *"><input value={task.title} onChange={e => setTask({ ...task, title: e.target.value })} placeholder={tAttr('e.g. Install emergency lights')} data-testid="task-title" /></Field>
           <Field label="Who"><EmployeeSelect value={task.empId} onChange={v => setTask(t => ({ ...t, empId: v }))} none="Unassigned" employees={d.employees} branchId={p.branchId} testid="task-emp" /></Field>
           <Field label="Due *"><input type="date" value={task.due} onChange={e => setTask({ ...task, due: e.target.value })} /></Field>
           <Field label="Estimated hours"><input type="number" min={0} value={task.est} onChange={e => setTask({ ...task, est: e.target.value })} /></Field>
@@ -130,8 +130,8 @@ export function ServerProjectView({ id }: { id: string }) {
       </Section>
       <Section title="Materials used">
         {mats.length === 0 ? <p className="muted small" data-testid="prj-materials">No goods issued to this project yet.</p>
-          : <div className="dt-wrap"><table className="dt compact" data-testid="prj-materials"><thead><tr><th>{tr('Date')}</th><th>{tr('Stock entry')}</th><th>{tr('Item')}</th><ItemHeads /><th className="num">{tr('Qty')}</th><th className="num">{tr('Cost')}</th></tr></thead>
-            <tbody>{mats.flatMap(m => m.lines.map((l, i) => <tr key={`${m.id}-${i}`}><td>{fmtDate(m.date)}</td><td>{m.no}{m.purpose === 'receipt' && <span className="muted"> · {tr('returned')}</span>}</td><td>{l.sku} <span className="muted">{l.name}</span></td><ItemCols sku={l.sku} /><td className="num">{fmtQty(n(String(l.qty)))}</td><td className="num">{l.value == null ? tr(RESTRICTED) : fmtAED(l.value)}</td></tr>))}</tbody></table></div>}
+          : <div className="dt-wrap"><table className="dt compact dt-stack" data-testid="prj-materials"><thead><tr><th>{tr('Date')}</th><th>{tr('Stock entry')}</th><th>{tr('Item')}</th><ItemHeads /><th className="num">{tr('Qty')}</th><th className="num">{tr('Cost')}</th></tr></thead>
+            <tbody>{mats.flatMap(m => m.lines.map((l, i) => <tr key={`${m.id}-${i}`}><td>{fmtDate(m.date)}</td><td data-stack-label={tr('Stock entry')}><span>{m.no}{m.purpose === 'receipt' && <span className="muted"> · {tr('returned')}</span>}</span></td><td data-stack-label={tr('Item')}><span>{l.sku} <span className="muted">{l.name}</span></span></td><ItemCols sku={l.sku} /><td data-stack-label={tr('Qty')} className="num">{fmtQty(n(String(l.qty)))}</td><td data-stack-label={tr('Cost')} className="num">{l.value == null ? tr(RESTRICTED) : fmtAED(l.value)}</td></tr>))}</tbody></table></div>}
       </Section>
       <History docId={p.id} />
     </Drawer>
@@ -168,7 +168,7 @@ function ProjectForm({ d, pr: opened }: { d: SProjects | null; pr?: SProjects['r
     <Drawer title={pr ? tf('Edit {name}', { name: pr.no }) : 'New project'} cancel={!!pr} subtitle="A job for a customer, billed by the hour or as a fixed price in stages."
       footer={<Actions><Btn variant="primary" disabled={busy || !ready} onClick={save} data-testid="project-save">{pr ? 'Save changes' : 'Create project'}</Btn></Actions>}>
       <div className="form-grid">
-        <Field label="Name *"><input value={f.name} onChange={e => set('name')(e.target.value)} placeholder="Office lighting upgrade, JLT" data-testid="project-name" /></Field>
+        <Field label="Name *"><input value={f.name} onChange={e => set('name')(e.target.value)} placeholder={tAttr('Office lighting upgrade, JLT')} data-testid="project-name" /></Field>
         <Field label="Customer *" hint={why('customer')}>{held('customer') ? <input value={pr!.customerName} disabled data-testid="project-customer" /> : <><MasterSelect kind="customer" newOnServer allowNew value={f.customerId} onChange={set('customerId')} testid="project-customer"><option value="">Choose…</option>{pr && !customers.some(c => c.id === pr.customerId) && <option value={pr.customerId}>{pr.customerName}</option>}{customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect>{f.customerId && <PartyRating type="customers" id={f.customerId} />}</>}</Field>
         <Field label="Branch (cost centre) *" hint={why('branch')}>{held('branch') ? <input value={pr!.branchName} disabled data-testid="project-branch" /> : <MasterSelect kind="branch" newOnServer value={branchId} onChange={set('branchId')} testid="project-branch">{branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect>}</Field>
         <Field label="Project manager"><EmployeeSelect value={f.managerId} onChange={set('managerId')} none="Not set" employees={withPerson(d?.employees ?? [], pr?.managerId, pr?.managerName)} branchId={branchId} testid="project-manager" /></Field>
@@ -214,7 +214,7 @@ function TimeForm({ d, projectId, entry }: { d: SProjects | null; projectId?: st
         <Field label="Date *" hint={stays}><input type="date" max={today()} value={f.date} disabled={fromCheckin} onChange={e => setF({ ...f, date: e.target.value })} data-testid="time-date" /></Field>
         <Field label="Hours *"><input type="number" min={0} max={16} step={0.5} value={f.hours} onChange={e => setF({ ...f, hours: e.target.value })} data-testid="time-hours" /></Field>
         <Field label="Billable"><select value={f.billable ? 'y' : 'n'} onChange={e => setF({ ...f, billable: e.target.value === 'y' })} data-testid="time-billable"><option value="y">Billable to the customer</option><option value="n">Internal</option></select></Field>
-        <Field label="Note" wide><input value={f.note} onChange={e => setF({ ...f, note: e.target.value })} placeholder="What was done" data-testid="time-note" /></Field>
+        <Field label="Note" wide><input value={f.note} onChange={e => setF({ ...f, note: e.target.value })} placeholder={tAttr('What was done')} data-testid="time-note" /></Field>
       </div>}
     </Drawer>
   )
@@ -263,7 +263,7 @@ export function ServerTasksPage() {
       {nt && <Section title="New task" className="card pad">
         <div className="form-grid">
           <Field label="Project *"><select value={nt.projectId} onChange={e => setNt({ ...nt, projectId: e.target.value })} data-testid="nt-project">{openProjects.map(p => <option key={p.id} value={p.id}>{p.no} · {p.name}</option>)}</select></Field>
-          <Field label="Task *" wide><input value={nt.title} onChange={e => setNt({ ...nt, title: e.target.value })} placeholder="e.g. Second-fix wiring, block B" data-testid="nt-title" /></Field>
+          <Field label="Task *" wide><input value={nt.title} onChange={e => setNt({ ...nt, title: e.target.value })} placeholder={tAttr('e.g. Second-fix wiring, block B')} data-testid="nt-title" /></Field>
           <Field label="Assigned to"><EmployeeSelect value={nt.empId} onChange={v => setNt(x => x && ({ ...x, empId: v }))} none="Unassigned" employees={d?.employees ?? []} branchId={openProjects.find(p => p.id === nt.projectId)?.branchId} testid="nt-emp" /></Field>
           <Field label="Due *"><input type="date" value={nt.due} onChange={e => setNt({ ...nt, due: e.target.value })} /></Field>
           <Field label="Estimated hours"><input type="number" min={0} value={nt.est} onChange={e => setNt({ ...nt, est: e.target.value })} /></Field>
@@ -397,7 +397,7 @@ export function ServerServiceView({ id }: { id: string }) {
       </Section>}
       {has('resolve') && !waits.length && <Section title="Resolve">
         <div className="form-grid">
-          <Field label="What was done *" wide><input value={resolution} onChange={e => setRes(e.target.value)} placeholder="Replaced the driver, tested OK" data-testid="svc-resolution" /></Field>
+          <Field label="What was done *" wide><input value={resolution} onChange={e => setRes(e.target.value)} placeholder={tAttr('Replaced the driver, tested OK')} data-testid="svc-resolution" /></Field>
           {!free && <Field label="Visit charge (AED, before VAT)" hint="0 for a goodwill visit"><input type="number" min={0} value={charge} onChange={e => setCharge(e.target.value)} data-testid="svc-charge" /></Field>}
         </div>
         {!c.warranty && !c.canCharge && <p className="small muted" data-testid="svc-no-charge">Your role resolves visits at no charge. To invoice the visit, ask Sales or Finance to resolve it.</p>}
@@ -443,7 +443,7 @@ function ServiceForm({ opened }: { opened?: SServiceCall }) {
       <div className="form-grid">
         <Field label="Customer *"><MasterSelect kind="customer" newOnServer allowNew value={f.customerId} onChange={v => setF({ ...f, customerId: v })} testid="svc-customer"><option value="">Choose…</option>{c && !customers.some(x => x.id === c.customerId) && <option value={c.customerId}>{c.customerName}</option>}{customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect>{f.customerId && <PartyRating type="customers" id={f.customerId} />}</Field>
         <Field label="Priority *"><select value={f.priority} onChange={e => setF({ ...f, priority: e.target.value as SServiceCall['priority'] })} data-testid="svc-priority">{(['Urgent', 'High', 'Medium', 'Low'] as const).map(p => <option key={p}>{p}</option>)}</select></Field>
-        <Field label="Problem *" wide><input value={f.issue} onChange={e => setF({ ...f, issue: e.target.value })} placeholder="What the customer reports" data-testid="svc-issue" /></Field>
+        <Field label="Problem *" wide><input value={f.issue} onChange={e => setF({ ...f, issue: e.target.value })} placeholder={tAttr('What the customer reports')} data-testid="svc-issue" /></Field>
         <Field label="Serial number" hint={w ? <span className={w.covered ? 'ok-text' : 'warn-text'} data-testid="svc-warranty">{w.note}{w.party ? ` · sold to ${w.party}` : ''}</span> : 'Optional'}><input value={f.serial} onChange={e => setF({ ...f, serial: e.target.value })} placeholder="DB12-2608-00001" data-testid="svc-serial" /></Field>
         <Field label="Item (if no serial)"><MasterSelect kind="item" newOnServer value={f.sku} onChange={v => setF({ ...f, sku: v })} testid="svc-item"><option value="">—</option><ItemOptions items={idx.data.items} value={f.sku} /></MasterSelect></Field>
       </div>

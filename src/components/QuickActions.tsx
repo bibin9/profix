@@ -51,7 +51,8 @@ export function useQuickEntries(close: () => void): { entries: QaEntry[]; groups
         const k = `${m.id}:${p.id}`; if (seen.has(k)) continue; seen.add(k)
         if (m.id === 'reports' && isReportGroup(p.id)) continue
         const rg = m.id === 'reports' ? REPORT_GROUPS.find(g => g.id === REPORT_PAGE_GROUP[p.id])?.label ?? 'General' : SETUP.includes(m.id) ? undefined : REPORT_GROUPS.find(g => g.id !== 'dashboards' && REPORT_GROUP_MODULES[g.id]?.includes(m.id))?.label ?? moduleById(m.id).label
-        out.push({ key: `page:${k}`, label: p.label, group: SETUP.includes(m.id) ? 'Setup' : 'Reports & Dashboards', part: rg, sub: m.id === 'reports' || SETUP.includes(m.id) ? undefined : moduleById(m.id).label, route: { module: m.id, page: p.id } })
+        // 26 Dec (UAT: two entries with one name): Finance's register is named here as the Report Library names it
+        out.push({ key: `page:${k}`, label: k === 'finance:purchase-register' && out.some(e => e.label === p.label) ? 'Purchase Register with Discounts and Returns' : p.label, group: SETUP.includes(m.id) ? 'Setup' : 'Reports & Dashboards', part: rg, sub: m.id === 'reports' || SETUP.includes(m.id) ? undefined : moduleById(m.id).label, route: { module: m.id, page: p.id } })
       }
     }
     const order = [...TX_GROUPS.map(g => g.label as string), 'Masters', 'Reports & Dashboards', 'Setup']

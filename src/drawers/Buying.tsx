@@ -8,7 +8,7 @@ import { RelatedDocs } from './Related'
 import { ItemCols, ItemHeads } from '../components/ItemFacts'
 import { ReturnedTogether } from './CombinePending'
 import { draftTitle } from '../lib/draftTitle'
-import { tf, t as tx } from '../lib/i18n'
+import { tf, t as tx, tAttr } from '../lib/i18n'
 import { ServerPostings } from './AnyStage'
 import { FxLine } from './Fx'
 import { ItemLink, ProfileLink } from '../components/ProfileLink'
@@ -63,7 +63,7 @@ export function MRNew() {
       <div className="form-grid">
         <Field label="Needed at"><MasterSelect kind="warehouse" value={wh} onChange={v => setWh(v)} testid="mr-wh">{idx.data.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
         <Field label="Needed by"><input type="date" value={neededBy} min={today()} onChange={e => setNeeded(e.target.value)} /></Field>
-        <Field label="What for?" wide><input value={purpose} onChange={e => setPurpose(e.target.value)} placeholder="e.g. Site stock for Al Qasimia school fit-out" data-testid="mr-purpose" /></Field>
+        <Field label="What for?" wide><input value={purpose} onChange={e => setPurpose(e.target.value)} placeholder={tAttr('e.g. Site stock for Al Qasimia school fit-out')} data-testid="mr-purpose" /></Field>
       </div>
       <LineEditor side="buy" lines={lines} onChange={setLines} />
     </Drawer>
@@ -98,9 +98,9 @@ export function MRView({ id }: { id: string }) {
       </Actions> : undefined}>
       {mr.approvalId && <ApprovalBox approvalId={mr.approvalId} />}
       <Section title="Requested items">
-        <table className="dt"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th className="num">{tx('Requested')}</th><th className="num">{tx('By transfer')}</th><th className="num">{tx('By purchase')}</th><th className="num">{tx('Still open')}</th>{actionable && <th>{tx('Suggestion')}</th>}</tr></thead>
-          <tbody>{mr.lines.map(l => { const p = plan.find(x => x.sku === l.sku); return <tr key={l.sku}><td><b><ItemLink sku={l.sku} /></b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><ItemCols sku={l.sku} desc={l.desc} /><td className="num">{l.qty}</td><td className="num">{l.viaTransfer || ''}</td><td className="num">{l.viaPurchase || ''}</td><td className="num"><b>{mrOutstanding(l)}</b></td>
-            {actionable && <td className="small">{p ? <>{p.transfer > 0 && <span>Move <b>{p.transfer}</b> from {p.fromName}. </span>}{p.buy > 0 && <span>Buy <b>{p.buy}</b>.</span>}{p.onOrder > 0 && <div className="bad-text" data-testid={`mr-on-order-${l.sku}`}>Already on order for {idx.whs.get(mr.wh)?.name}: <b>{p.onOrder}</b> ({p.onOrderPOs.join(', ')}).</div>}</> : <span className="muted">Covered</span>}</td>}</tr> })}</tbody></table>
+        <table className="dt dt-stack"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th className="num">{tx('Requested')}</th><th className="num">{tx('By transfer')}</th><th className="num">{tx('By purchase')}</th><th className="num">{tx('Still open')}</th>{actionable && <th>{tx('Suggestion')}</th>}</tr></thead>
+          <tbody>{mr.lines.map(l => { const p = plan.find(x => x.sku === l.sku); return <tr key={l.sku}><td><b><ItemLink sku={l.sku} /></b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><ItemCols sku={l.sku} desc={l.desc} /><td data-stack-label={tx('Requested')} className="num">{l.qty}</td><td data-stack-label={tx('By transfer')} className="num">{l.viaTransfer || ''}</td><td data-stack-label={tx('By purchase')} className="num">{l.viaPurchase || ''}</td><td data-stack-label={tx('Still open')} className="num"><b>{mrOutstanding(l)}</b></td>
+            {actionable && <td data-stack-label={tx('Suggestion')} className="small">{p ? <span>{p.transfer > 0 && <span>Move <b>{p.transfer}</b> from {p.fromName}. </span>}{p.buy > 0 && <span>Buy <b>{p.buy}</b>.</span>}{p.onOrder > 0 && <div className="bad-text" data-testid={`mr-on-order-${l.sku}`}>Already on order for {idx.whs.get(mr.wh)?.name}: <b>{p.onOrder}</b> ({p.onOrderPOs.join(', ')}).</div>}</span> : <span className="muted">Covered</span>}</td>}</tr> })}</tbody></table>
         {actionable && <p className="muted small">Spare stock is what another warehouse holds above its reorder level after open sales orders. Anything it cannot cover goes to suppliers for quotes.</p>}
       </Section>
       {actionable && toBuy > 0 && <Section title="Suppliers to ask for quotes">
@@ -158,9 +158,9 @@ function OfferCell({ rfq, supplierId, sku, low }: { rfq: RFQ; supplierId: string
   const [edit, setEdit] = useState(false)
   if (rfq.status === 'Open' && (edit || !o)) return (
     <span className="offer-edit">
-      <input type="number" min={0} step="0.01" value={price} onChange={e => setPrice(e.target.value)} aria-label={`Price from supplier for ${sku}`} placeholder="Price" data-testid={`offer-${supplierId}-${sku}`} />
+      <input type="number" min={0} step="0.01" value={price} onChange={e => setPrice(e.target.value)} aria-label={`Price from supplier for ${sku}`} placeholder={tAttr('Price')} data-testid={`offer-${supplierId}-${sku}`} />
       <WithTax row sku={sku} excl={price === '' ? undefined : Number(price)} rate={rateFor(sku)} onExcl={v => setPrice(String(v))} testid={`offer-tax-${supplierId}-${sku}`} />
-      <input type="number" min={0} step={1} value={lead} onChange={e => setLead(e.target.value)} aria-label={`Lead days for ${sku}`} title="Lead time in days" />
+      <input type="number" min={0} step={1} value={lead} onChange={e => setLead(e.target.value)} aria-label={`Lead days for ${sku}`} title={tAttr('Lead time in days')} />
       <Btn size="sm" onClick={() => { if (act(d => recordOffer(d, rfq.id, { supplierId, sku, price: Number(price), leadDays: Number(lead) }, user.id), 'Quote recorded.')) setEdit(false) }} data-testid={`offer-save-${supplierId}-${sku}`}>Save</Btn>
     </span>)
   if (!o) return <span className="muted">No quote</span>
@@ -210,7 +210,7 @@ export function RFQView({ id }: { id: string }) {
         {rfq.status === 'Open' && <>
           <WrapSelect value={chosen} onChange={e => setPick(e.target.value)} aria-label="Supplier to award" data-testid="rfq-pick">{c.suppliers.filter(s => s.complete).length === 0 && <option value="">No complete quote yet</option>}
             {c.suppliers.filter(s => s.complete).map(s => <option key={s.supplierId} value={s.supplierId}>{s.name} · {fmtAED(s.total)}</option>)}</WrapSelect>
-          {notBest && <input className="inline-reason" value={reason} onChange={e => setReason(e.target.value)} placeholder="Why not the lowest? e.g. faster delivery" aria-label="Award reason" data-testid="rfq-reason" />}
+          {notBest && <input className="inline-reason" value={reason} onChange={e => setReason(e.target.value)} placeholder={tAttr('Why not the lowest? e.g. faster delivery')} aria-label={tAttr('Award reason')} data-testid="rfq-reason" />}
           <Btn perm={['procurement', 'create']} variant="primary" icon={<Trophy size={16} />} disabled={busy || !chosen} onClick={() => { let pid = ''; if (act(d => { pid = awardRFQ(d, rfq.id, chosen, reason, user.id).id }, 'Awarded. Purchase order raised at the quoted prices.')) openDrawer({ kind: 'po', id: pid }) }} data-testid="rfq-award">Award and raise PO</Btn>
           <Btn variant="ghost" icon={<X size={15} />} onClick={() => act(d => cancelRFQ(d, rfq.id, user.id), `${rfq.no} cancelled.`)}>Cancel RFQ</Btn>
         </>}
@@ -268,7 +268,7 @@ export function PRNNew({ poId, draft }: { poId: string; draft?: DraftEdit }) {
           <td className="num">{r.left > 0 ? <input type="number" className="amt" min={0} max={r.left} value={qty[r.sku] ?? ''} placeholder="0" onChange={e => setQty({ ...qty, [r.sku]: Math.max(0, Math.floor(Number(e.target.value))) })} aria-label={`Return quantity for ${r.sku}`} data-testid={`prn-qty-${r.sku}`} /> : <span className="muted">—</span>}</td></tr>)}</tbody></table>
       {server ? <AdjustTotals sum={sum} a={adj} id="prn" testid="prn-totals" grand="Debit note" noDiscount fx={po.fx} />
         : <div className="totals"><span>{tx('Net')} {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>Debit note {fmtAED(net * (1 + VAT_RATE))}</b></div>}
-      <div className="form-grid"><Field label="Reason" wide><input value={reason} onChange={e => setReason(e.target.value)} placeholder="e.g. Damaged in transit, wrong specification" data-testid="prn-reason" /></Field></div>
+      <div className="form-grid"><Field label="Reason" wide><input value={reason} onChange={e => setReason(e.target.value)} placeholder={tAttr('e.g. Damaged in transit, wrong specification')} data-testid="prn-reason" /></Field></div>
       <WarrantyTick value={warranty} set={setWarranty} />
       {att.picker}
       <p className="muted small">{server ? "Stock leaves at what it cost on this order, so a plain return makes no profit or loss. Goods not billed yet come off the supplier's next bill; goods already billed raise a debit note at the billed price with VAT, set off against the order's open bill (any rest is due back from the supplier)."
@@ -295,8 +295,8 @@ export function PRNView({ id }: { id: string }) {
       <FxLine fx={bill?.fx ?? po?.fx} total={r.total} what="debit note" />
       <ReturnedTogether side="supplier" id={r.id} />
       <Section title="Returned items">
-        <table data-qcols="4" className="dt"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th className="num">{tx('Qty')}</th><th className="num">{tx('Unit cost')}</th><th className="num">{tx('Value')}</th></tr></thead>
-          <tbody>{r.lines.map(l => <tr key={l.sku}><td><b><ItemLink sku={l.sku} /></b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><ItemCols sku={l.sku} desc={l.desc} /><td className="num">{l.qty}</td><td className="num">{fmtAED(l.cost)}</td><td className="num">{fmtAED(l.qty * l.cost)}</td></tr>)}</tbody></table>
+        <table data-qcols="4" className="dt dt-stack"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th className="num">{tx('Qty')}</th><th className="num">{tx('Unit cost')}</th><th className="num">{tx('Value')}</th></tr></thead>
+          <tbody>{r.lines.map(l => <tr key={l.sku}><td><b><ItemLink sku={l.sku} /></b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><ItemCols sku={l.sku} desc={l.desc} /><td data-stack-label={tx('Qty')} className="num">{l.qty}</td><td data-stack-label={tx('Unit cost')} className="num">{fmtAED(l.cost)}</td><td data-stack-label={tx('Value')} className="num">{fmtAED(l.qty * l.cost)}</td></tr>)}</tbody></table>
       </Section>
       {/* BRD v1.3, BR-79: the documents dropbox on the purchase return */}
       <Attachments docType="purchase_return" docId={r.id} canAdd={can('procurement', 'create') || can('procurement', 'post') || can('finance', 'create')} />
@@ -349,8 +349,8 @@ export function SOSupplierQuotes({ so }: { so: SalesOrder }) {
   return (
     <Section title="Supplier quotes">
       {r.canAsk && <p className="small muted" data-testid="so-rfq-hint">{idx.whs.get(so.wh)?.name} is short of {r.short.map(a => `${a.backOrdered} × ${a.sku}`).join(', ')} for this order, and nothing is on order for it yet. Use <b>Request supplier quotes</b> at the top of this order to ask two or more suppliers to price it, then award the best offer.</p>}
-      {r.linked.length > 0 && <table className="dt" data-testid="so-rfqs"><thead><tr><th>{tx('Request')}</th><th>{tx('Status')}</th><th>{tx('Quotes in')}</th><th>{tx('Purchase order')}</th></tr></thead>
-        <tbody>{r.linked.map(q => <tr key={q.id}><td><button className="link" onClick={() => openRfq(q.id)} data-testid={`so-rfq-${q.no}`}>{q.no}</button></td><td><StatusBadge status={q.status} /></td><td>{q.quoted} of {q.suppliers}</td><td>{q.poNo ?? <span className="muted">Not awarded yet</span>}</td></tr>)}</tbody></table>}
+      {r.linked.length > 0 && <table className="dt dt-stack" data-testid="so-rfqs"><thead><tr><th>{tx('Request')}</th><th>{tx('Status')}</th><th>{tx('Quotes in')}</th><th>{tx('Purchase order')}</th></tr></thead>
+        <tbody>{r.linked.map(q => <tr key={q.id}><td><button className="link" onClick={() => openRfq(q.id)} data-testid={`so-rfq-${q.no}`}>{q.no}</button></td><td data-stack-label={tx('Status')}><StatusBadge status={q.status} /></td><td data-stack-label={tx('Quotes in')}>{q.quoted} of {q.suppliers}</td><td data-stack-label={tx('Purchase order')}>{q.poNo ?? <span className="muted">Not awarded yet</span>}</td></tr>)}</tbody></table>}
     </Section>
   )
 }

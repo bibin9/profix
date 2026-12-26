@@ -5,6 +5,7 @@
    is lost when it is closed; once the combined document is posted the form closes and the new document opens.
    Documents go together only from one party, one branch (and store, where goods move) and one currency; the others are
    shown greyed with the reason. Server mode only. */
+import { tAttr } from '../lib/i18n'
 import { AdjustTotals, RoundOff, adjustSum, typed, useAdjust, type AdjustForm } from '../components/Adjust'
 import { creditRoundLeft, debitRoundLeft } from '../lib/docTotals'
 import { VAT_RATE } from '../lib/engine'
@@ -195,7 +196,7 @@ export function BillMulti({ supplierId, poIds, fromForm, draft }: { supplierId?:
       footer={<Actions><Btn perm={['finance', 'create']} variant="primary" icon={<FileText size={16} />} disabled={busy || !ready} onClick={save} data-testid="bill-multi-save">Save</Btn></Actions>}>
       <div className="form-grid">
         <Field label="Supplier" required><MasterSelect kind="supplier" value={sup} onChange={pickSupplier} testid="bill-multi-supplier"><option value="">Choose…</option>{idx.data.suppliers.filter(s => !s.inactive).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>{sup && <PartyRating type="suppliers" id={sup} />}</Field>
-        <Field label="Supplier invoice no." required><input value={ref} onChange={e => setRef(e.target.value)} placeholder="As on the supplier's invoice" data-testid="bill-multi-ref" /></Field>
+        <Field label="Supplier invoice no." required><input value={ref} onChange={e => setRef(e.target.value)} placeholder={tAttr("As on the supplier's invoice")} data-testid="bill-multi-ref" /></Field>
         <Field label="Date"><input type="date" value={date} onChange={e => setDate(e.target.value)} data-testid="bill-multi-date" /></Field>
       </div>
       {sup && rows === null && <p className="muted" aria-busy="true">{t('Loading open orders…')}</p>}
@@ -274,7 +275,7 @@ export function QuoteMulti({ customerId, fromForm }: { customerId?: string; from
       <div className="form-grid">
         <Field label="Customer" required><MasterSelect kind="customer" value={cust} onChange={pickCustomer} testid="quote-multi-customer"><option value="">Choose…</option>{idx.data.customers.filter(c => !c.inactive).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect>{cust && <PartyRating type="customers" id={cust} />}</Field>
         <Field label="Ship from" required><MasterSelect kind="warehouse" value={store} onChange={setWh} testid="quote-multi-wh"><option value="">{first ? 'Choose…' : 'Tick a quotation first'}</option>{stores.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
-        <Field label="Customer reference"><input value={ref} onChange={e => setRef(e.target.value)} placeholder="Optional, e.g. their PO number" data-testid="quote-multi-ref" /></Field>
+        <Field label="Customer reference"><input value={ref} onChange={e => setRef(e.target.value)} placeholder={tAttr('Optional, e.g. their PO number')} data-testid="quote-multi-ref" /></Field>
       </div>
       <FrozenBanner id={cust} />
       {cust && !quotes.length && <p className="muted" data-testid="quote-multi-none">{t('This customer has no open quotation that can still be accepted.')}</p>}
@@ -411,7 +412,7 @@ export function ReturnMulti({ side, partyId, fromForm, draft }: { side: 'custome
           ? <MasterSelect kind="customer" value={party} onChange={pickParty} testid="ret-multi-party"><option value="">Choose…</option>{idx.data.customers.filter(c => !c.inactive).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect>
           : <MasterSelect kind="supplier" value={party} onChange={pickParty} testid="ret-multi-party"><option value="">Choose…</option>{idx.data.suppliers.filter(s => !s.inactive).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>}</Field>
         <Field label="Date"><input type="date" value={date} onChange={e => setDate(e.target.value)} data-testid="ret-multi-date" /></Field>
-        <Field label="Reason" required wide><input value={reason} onChange={e => setReason(e.target.value)} placeholder="e.g. damaged, wrong item, surplus" data-testid="ret-multi-reason" /></Field>
+        <Field label="Reason" required wide><input value={reason} onChange={e => setReason(e.target.value)} placeholder={tAttr('e.g. damaged, wrong item, surplus')} data-testid="ret-multi-reason" /></Field>
         <WarrantyTick value={warranty} set={setWarranty} />
       </div>
       {party && rows === null && <p className="muted" aria-busy="true">{t('Loading documents…')}</p>}

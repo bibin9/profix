@@ -665,7 +665,7 @@ html.presentation .search { max-width: 380px; min-width: 120px; }
 .fn-stats { display: flex; flex-direction: column; gap: 1px; border-inline-start: 2px solid var(--line-2); padding-inline-start: 12px; }
 .fn-stats b { font-variant-numeric: tabular-nums; } .fn-stats small { color: var(--muted); font-size: .8em; }
 .fn-foot { margin: 10px 0 0; text-align: center; }
-@keyframes fn-in { from { opacity: 0; transform: scaleX(.6); } to { opacity: 1; transform: none; } }
+@keyframes fn-in { from { transform: scaleX(.6); } to { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .fn-band { animation: none; } }
 .dense .fn-band { height: 40px; }
 .period-select { border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; background: var(--card); font-size: .88em; color: var(--text-2); cursor: pointer; }
@@ -714,7 +714,9 @@ html.dark .crumbs button:hover { color: #fff; }
 @keyframes pop-in { from { opacity: 0; transform: translateY(-4px) scale(.98); } to { opacity: 1; transform: none; } }
 /* backwards, not both: a transform kept after the animation makes a popup opened from the page sit in the page, not the window */
 .page-anim { animation: page-in .32s cubic-bezier(.2, .7, .2, 1) backwards; }
-.kpis > .kpi { animation: fade-up .45s cubic-bezier(.2, .7, .2, 1) both; }
+/* UAT 26 Dec: figures move in but are never faint. They faded in from nothing, and stayed washed out while the page was busy or the tab was in the background */
+@keyframes rise { from { transform: translateY(10px); } to { transform: none; } }
+.kpis > .kpi { animation: rise .45s cubic-bezier(.2, .7, .2, 1) both; }
 .kpis > .kpi:nth-child(2) { animation-delay: .05s; } .kpis > .kpi:nth-child(3) { animation-delay: .1s; }
 .kpis > .kpi:nth-child(4) { animation-delay: .15s; } .kpis > .kpi:nth-child(5) { animation-delay: .2s; } .kpis > .kpi:nth-child(6) { animation-delay: .25s; }
 .kpi:hover { transform: translateY(-2px); }
@@ -3381,7 +3383,7 @@ html[dir="rtl"] .dt td.acts-cell:has(.row-key-act) { box-shadow: inset -1px 0 0 
 .skel-rows { display: grid; gap: 8px; width: min(520px, 100%); margin-inline: auto; text-align: center; }
 .skel-rows .skel { display: block; height: 12px; border-radius: 6px; }
 .skel-rows .skel:nth-child(2) { width: 85%; } .skel-rows .skel:nth-child(3) { width: 65%; }
-.kpi-value, .ws-card-value { animation: fade-up .35s ease-out both; }
+.kpi-value, .ws-card-value { animation: rise .35s ease-out both; }
 @media (prefers-reduced-motion: reduce) { .skel, .hw-skeleton, .chart-loading, .kpi-value, .ws-card-value { animation: none; } }
 
 /* empty pipeline stages: a small picture and a hint (graphics review 11 Dec) */
@@ -3428,6 +3430,8 @@ html[dir="rtl"] .dt td.acts-cell:has(.row-key-act) { box-shadow: inset -1px 0 0 
   :is(.drawer, .pa-stack) table.dt.dt-stack tbody td:first-child { display: block; text-align: start; font-weight: 600; padding-bottom: 4px !important; }
   :is(.drawer, .pa-stack) table.dt.dt-stack tbody td:first-child::before { content: none; }
   :is(.drawer, .pa-stack) table.dt.dt-stack td:empty { display: none; }
+  :is(.drawer, .pa-stack) table.dt.dt-stack tfoot tr { background: var(--surface-3); }
+  :is(.drawer, .pa-stack) table.dt.dt-stack tfoot tr:not(#_) td { background: none; }
   :is(.drawer, .pa-stack) table.dt.dt-stack td input { max-width: 140px; }
   .drawer .dt-scroll:has(> table.dt-stack) { overflow: visible; }
   /* footer: the blocked-delete note wraps to the screen's width instead of running off it */
@@ -4641,6 +4645,9 @@ html:has(.cv-full) .topnav { z-index: 1; }
   .line-cards tr { gap: 12px; padding: 14px 12px; margin-bottom: 14px; }
   .line-cards td[data-label]::before { margin-bottom: 4px; }
   .line-cards td.lc-amt { align-content: start; }
+  /* landed cost charges: full-width boxes, and the VAT tick at its own size, in line with the amount beside it */
+  .line-cards td:has(+ .lc-vat) > input, .line-cards td.lc-vat + td > input.amt { width: 100% !important; max-width: none !important; min-height: 44px; }
+  .line-cards td.lc-vat > input[type=checkbox] { width: 22px; height: 22px; min-height: 0; margin: 11px 0; }
 }
 /* ---- 25 Dec: customer documents and statements, full screen (components/DocumentViewer.tsx) ---- */
 .modal-wrap.doc-view { z-index: 60; }
@@ -4796,3 +4803,7 @@ html:has(.cv-full) .topnav { z-index: 1; }
   .pa-stack.short-table table.dt.dt-stack td.short-sup { display: block; text-align: start; }
   .pa-stack.short-table table.dt.dt-stack td.short-sup::before { display: block; max-width: none; margin-bottom: 4px; }
 }
+/* UAT 26 Dec: a VAT return line starts with its box number ("1b."), which turned the whole Arabic line left to right */
+html[dir="rtl"] .dt tr[data-testid^="vat-row-"] td:first-child { unicode-bidi: isolate; direction: rtl; }
+/* the tax period is read whole on a phone too */
+.tf select[data-testid="vat-period"] { max-width: 220px; }
