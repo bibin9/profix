@@ -81,3 +81,16 @@ test('finance sees the new fields on the supplier list', async () => {
   const back = await ok(get('/api/suppliers', FIN))
   assert.ok(back.rows.some((r: { title: string }) => r.title === 'Mr'))
 })
+
+test('26 Dec: an individual needs no tax details, whatever the VAT status; a TRN given is still checked; a company turned into one can be saved', async () => {
+  const person = { partyType: 'individual', title: 'Mr', firstName: 'Omar', ...UAE }
+  for (const [i, extra] of [{ vatStatus: 'registered' }, { vatStatus: 'designated_zone', partyZone: 'designated_zone' }, { vatStatus: 'unregistered' }].entries()) {
+    await ok(send('POST', '/api/customers', { ...person, name: `Mr Omar ${'ABC'[i]}`, lastName: 'ABC'[i], address: 'Villa 3', ...extra }, SAL))
+    await ok(send('POST', '/api/suppliers', { ...person, name: `Mr Omar S${'ABC'[i]}`, lastName: `S${'ABC'[i]}`, ...extra }, OWN))
+  }
+  await no(send('POST', '/api/customers', { ...person, name: 'Mr Omar Nine', lastName: 'Nine', address: 'Villa 3', vatStatus: 'registered', trn: '200123456700003' }, SAL), 400, /starting with 1/)
+  await no(send('POST', '/api/customers', { ...person, name: 'Mr Omar Nine', lastName: 'Nine', vatStatus: 'registered' }, SAL), 400, /^(?!.*TRN).*Address line 1/)
+  const c = await ok(send('POST', '/api/customers', { name: 'Was A Company', phone: '0501234567', city: 'Dubai' }, SAL))
+  await no(send('PUT', `/api/customers/${c.id}`, { ...UAE, name: 'Was A Company', address: 'x', vatStatus: 'registered', version: c.version }, SAL), 400, /TRN/)
+  await ok(send('PUT', `/api/customers/${c.id}`, { ...person, name: 'Mr Omar Was', lastName: 'Was', address: 'Villa 3', vatStatus: 'registered', version: c.version }, SAL))
+})

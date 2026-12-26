@@ -73,6 +73,8 @@ export function partyMissing(p: Partial<Party>, kind: 'customers' | 'suppliers')
   const blank = (v: unknown) => !String(v ?? '').trim()
   const s = vatStatusOf(p)
   const indiv = p.partyType === 'individual'
+  // 26 Dec: tax details are asked of companies only. A person may give a TRN (it is still checked), but none is required
+  const taxed = !indiv && (s === 'registered' || s === 'designated_zone')
   if (indiv) { if (blank(p.title)) add('title', 'Title'); if (blank(p.firstName)) add('firstName', 'First name') }
   else if (blank(p.name)) add('name', 'Company name')
   // 25 Dec: a customer's documents name the contact person, phone, email and full address, so none may be left out
@@ -81,14 +83,14 @@ export function partyMissing(p: Partial<Party>, kind: 'customers' | 'suppliers')
   if (kind === 'customers' && blank(p.email)) add('email', 'Email')
   if (s === 'outside' && inUae(p)) add('country', 'Country')
   if (blank(p.city)) add('city', 'City')
-  if (s === 'registered' || s === 'designated_zone') {
+  if (taxed) {
     if (blank(p.trn)) add('trn', 'TRN', 'tax')
     if (blank(p.address)) add('address', 'Address line 1')
     if (blank(p.state)) add('state', 'Emirate')
   }
-  if (s === 'designated_zone' && blank(p.freeZoneNo)) add('freeZoneNo', 'Free Zone Number', 'tax')
+  if (taxed && s === 'designated_zone' && blank(p.freeZoneNo)) add('freeZoneNo', 'Free Zone Number', 'tax')
   if (s === 'unregistered' && !indiv && blank(p.tradeLicenceNo)) add('tradeLicenceNo', 'Trade licence number', 'tax')
-  if ((s === 'outside' || (kind === 'customers' && s === 'unregistered')) && blank(p.address)) add('address', 'Address line 1')
+  if ((s === 'outside' || (kind === 'customers' && !taxed)) && blank(p.address)) add('address', 'Address line 1')
   return out
 }
 /** The counter's walk-in customer has no details to print, and a branch or sister company is not an outside customer. */

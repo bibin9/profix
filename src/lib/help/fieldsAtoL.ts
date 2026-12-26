@@ -190,7 +190,7 @@ export const FIELD_HELP_A_L: Record<string, string> = {
   'customer': 'The customer this document is for. Their price list, credit terms and address are filled in from their record.',
   'customer-asked-by': 'The date the customer needs the quotation or goods by.',
   'contact-title': 'The title of the contact person, such as Mr or Mrs, from the Titles list. Optional.',
-  'customer-is': 'Whether the customer is an individual or a company. It decides which name fields the form asks for.',
+  'customer-is': 'Whether the customer is an individual or a company. It decides which name fields the form asks for. Tax details are required for a company only.',
   'customer-or-lead': 'The customer, or a lead who is not yet a customer, the deal or quotation is for.',
   'customer-over-credit-limit': 'Send a sale for approval when it would take the customer over their credit limit.',
   'customer-po-reference': 'The customer\'s own purchase order number. Printed on the invoice so the customer can match it.',
