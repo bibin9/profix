@@ -507,10 +507,10 @@ export function PartyForm({ type, id, pick, typed, trn }: { type: 'customers' | 
   const [tried, setTried] = useState(!!existing)
   const statusTouched = useRef(false)
   const s = (k: keyof Party) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF(x => ({ ...x, [k]: k === 'creditDays' || k === 'creditLimit' ? Number(e.target.value) : k === 'priceListId' ? (e.target.value || undefined) : e.target.value }))
-  // 26 Dec: after how many days past due this customer is frozen; blank follows the company's number
+  // 26 Dec: after how many days past due this customer is frozen; blank follows the company's number. A figure below zero stays as typed, so the box says it is wrong (turned into 0 it would mean never)
   const mayFreeze = useMayUnlock(), companyFreeze = useCompanyFreezeDays(type === 'customers')
   const freezeField = type === 'customers' && <Field label="Freeze after (days past due)" hint={companyFreeze === undefined ? tx('Blank: the company setting. 0: never.') : companyFreeze > 0 ? tf('Blank: the company setting, {n} days. 0: never.', { n: companyFreeze }) : tx('Blank: the company setting, off. 0: never.')}>
-    <input type="number" min={0} max={3650} step={1} value={f.freezeDays ?? ''} disabled={!mayFreeze} title={mayFreeze ? undefined : tx('An administrator or Finance sets this.')} onChange={e => setF(x => ({ ...x, freezeDays: e.target.value === '' ? undefined : Math.max(0, Math.round(Number(e.target.value))) }))} data-testid="party-freeze-days" /></Field>
+    <input type="number" min={0} max={3650} step={1} value={f.freezeDays ?? ''} disabled={!mayFreeze} title={mayFreeze ? undefined : tx('An administrator or Finance sets this.')} onChange={e => setF(x => ({ ...x, freezeDays: e.target.value === '' ? undefined : Math.round(Number(e.target.value)) }))} data-testid="party-freeze-days" /></Field>
   const label = type === 'customers' ? 'customer' : 'supplier'
   const hasOpening = !!existing && (type === 'customers' ? idx.data.invoices.some(i => i.customerId === existing.id && i.opening) : idx.data.bills.some(b => b.supplierId === existing.id && b.opening))
   const [ob, setOb] = useState({ amount: 0, date: idx.data.openingBatches?.[0]?.date ?? today(), ref: '', dueDays: existing?.creditDays ?? 30 })
