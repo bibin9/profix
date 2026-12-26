@@ -41,7 +41,7 @@ import { seedMusters } from './muster'
 import { createExpenseBill, receiveCustomer } from './accounting'
 import { seedVariants, variantsOf } from './variants'
 import { seedPos } from './pos'
-import { seedTrade, seedTradeBooks } from './trade'
+import { DEFAULT_CONTROLS, seedTrade, seedTradeBooks } from './trade'
 import { seedAccountGroups } from './coa'
 import { seedBankFeed } from './cashai'
 import { addDays, daysBetween, mulberry32, round2, today } from './util'
@@ -136,6 +136,8 @@ export function emptyData(): Data {
 /** Deterministic demo dataset, dated relative to today. */
 export function seedData(): Data {
   const d = emptyData()
+  // the sample history is written with past dates, so nobody is frozen while it is made; after that the default applies
+  d.company.controls = { ...DEFAULT_CONTROLS, freezeAfter: 0 }
   const T = today()
   const rnd = mulberry32(20261128)
   const D0 = addDays(T, -120)
@@ -342,6 +344,9 @@ export function seedData(): Data {
   seedAccountGroups(d)
   seedEInvoice(d, T)
   seedWhatsApp(d, T)
+  delete d.company.controls?.freezeAfter
+  // the two sample customers who owe for longer have a number of their own, so the sample sales and portal go on
+  for (const c of d.customers) if (c.id === 'c4' || c.id === 'c7') c.freezeDays = 120
   return d
 }
 

@@ -39,7 +39,7 @@ test.beforeAll(async ({ browser }) => {
 test('Owner sets the days in Settings; Save shows only while there is something to save', async ({ page }) => {
   await signIn(page, 'layla'); await go(page, '/#/settings/controls')
   const box = page.getByTestId('ctl-freeze-days')
-  await expect(box).toHaveValue('0'); await expect(page.getByTestId('ctl-freeze-save')).toHaveCount(0)
+  await expect(box).toHaveValue('60'); await expect(page.getByTestId('ctl-freeze-save')).toHaveCount(0)
   await box.fill('2.5'); await expect(page.getByTestId('ctl-freeze-save')).toBeDisabled()
   await box.fill('30'); await shot(page, '01-owner-settings-freeze-days')
   await page.getByTestId('ctl-freeze-save').click(); await expect(toast(page)).toContainText('30 days'); await expect(page.getByTestId('ctl-freeze-save')).toHaveCount(0)
