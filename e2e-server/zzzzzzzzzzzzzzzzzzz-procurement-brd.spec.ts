@@ -68,7 +68,7 @@ test('finance raises an order in boxes with 10% off a line and AED 104 off the w
   po1 = (await apiGet<Row[]>(page, '/purchase-orders')).find(p => p.docNo === no)!
   const full = await apiGet<Row>(page, `/purchase-orders/${po1.id}`)
   expect(full.subtotal).toBe('1996.00'); expect(full.vat).toBe('99.80'); expect(full.total).toBe('2095.80')
-  expect(full.lines[0].uom).toBe('BOX'); expect(full.lines[0].netUnit).toBe('17.1086') // (1800 − 89.14 of the order discount) / 100
+  expect(full.lines[0].uom).toBe('BOX'); expect(full.lines[0].netUnit).toBe('18.0000') // the line discount only: the order discount is a ledger entry of its own (client, 26 Dec)
   await expect(drawer(page)).toContainText(po1.docNo)
   await expect(page.getByTestId(`po-disc-${SKU}`)).toContainText('10%')
   await expect(page.getByTestId('po-view-order-disc')).toContainText('104.00')
@@ -103,7 +103,7 @@ test('warehouse, Sharjah: part receipt of 4 of the 10 boxes; stock comes in at t
   const full = await apiGet<Row>(page, `/purchase-orders/${po1.id}`)
   expect(full.status).toBe('partly_received'); expect(full.lines[0].received).toBe('40.0000')
   const grn = (await apiGet<Row[]>(page, '/goods-receipts')).find(g => g.poId === po1.id)!
-  expect(grn.lines[0].unitCost).toBe('17.1086')
+  expect(grn.lines[0].unitCost).toBe('18.0000')
   await shot(page, 'brd-b-05-po-after-part-receipt')
 })
 
@@ -168,7 +168,8 @@ test('finance bills the 4 boxes received: the order discount comes over once, so
   await page.getByText(po1.docNo).first().click()
   await page.getByTestId('po-bill').click()
   await expect(page.getByTestId('bill-po-lines')).toBeVisible()
-  await expect(page.getByTestId(`bill-po-disc-${SKU}`)).toContainText('115.66') // 800 gross − 684.34 received value
+  await expect(page.getByTestId(`bill-po-disc-${SKU}`)).toContainText('80.00') // 10% of 800; the order's own discount shows under the lines
+  await expect(page.getByTestId('bill-doc-discount')).toHaveValue('35.66') // 40 of 100 pieces: 89.14 × 40%
   await expect(page.getByTestId('bill-po-total')).toContainText('684.34')
   await page.getByTestId('bill-ref').fill('NSW-INV-BRD-1')
   await page.getByTestId('bill-po-total').scrollIntoViewIfNeeded()
@@ -231,7 +232,7 @@ test('finance: purchase register, summary and by line, with gross, discounts, ne
   await expect(page.getByTestId('preg-table')).toContainText('NSW-INV-BRD-1')
   await expect(page.getByTestId('preg-control')).toContainText('difference AED 0.00')
   await page.getByTestId('preg-invoice').fill('brd-1')
-  await expect(page.getByTestId('preg-table')).toContainText('115.66')
+  for (const x of ['80.00', '35.66']) await expect(page.getByTestId('preg-table')).toContainText(x) // line discount, bill discount
   await shot(page, 'brd-b-17-purchase-register-summary')
   await page.getByTestId('preg-detail').click()
   await expect(page.getByTestId('preg-lines')).toContainText(SKU)

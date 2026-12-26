@@ -30,7 +30,9 @@ const employeeBody = (e: Employee, cur?: SEmployee): SEmployeeIn => {
     name: e.name, nationality: e.nationality === 'Not stated' ? '' : e.nationality, department: e.department, designation: e.designation, branchId: e.branchId, joinDate: e.joinDate, email: e.email, phone: e.phone,
     basic: String(e.basic), housing: String(e.housing), transport: String(e.transport), other: String(e.other), visaType: cur?.visaType || 'Employment', visaExpiry: e.visaExpiry || null, eidNo: e.eidNo ?? '', eidExpiry: e.eidExpiry || null,
     passportNo: cur?.passportNo ?? '', passportExpiry: e.passportExpiry || null, laborCardNo: e.laborCardNo, payMethod: cur && (cur.payMethod !== 'cash' || !iban) ? cur.payMethod : iban ? 'bank' : 'cash',
-    bankName: e.bank, iban, routingCode: e.routingCode, leaveBalance: e.leaveBalance, userId: cur?.userId ?? null, ...(cur ? { version: cur.version } : {}),
+    bankName: e.bank, iban, routingCode: e.routingCode, leaveBalance: e.leaveBalance, userId: cur?.userId ?? null,
+    // a file without the dates still comes in; Visas & Documents and the alerts ask for them until they are filled in
+    docsLater: true, ...(cur ? { version: cur.version } : {}),
   }
 }
 

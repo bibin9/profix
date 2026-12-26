@@ -185,7 +185,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Scroll down for the cash forecast for the next 13 weeks, the reorder forecast, late-payment risk and checks on the books. Click any line to see the detail.' },
     ] },
     { title: 'Smart alerts (free, no AI)', clicks: [
-      { do: 'At the top, Smart alerts lists what needs attention today for your role and branches: overdue invoices, late payers, bills due soon, short stock, slow stock, unusual expenses, low margins and the cash outlook.', see: 'The worst come first, red then amber. Each card shows the count, the amount and the first lines.' },
+      { do: 'At the top, Smart alerts lists what needs attention today for your role and branches: overdue invoices, late payers, bills due soon, short stock, slow stock, unusual expenses, low margins, the cash outlook, and every expiry date coming up: trade licences, staff documents, stock batches, quotations and letters of credit.', see: 'The worst come first, red then amber. Each card shows the count, the amount and the first lines.' },
       { do: 'Click a chip (All, Money, Sales, Stock) to see one area, click a line to open the invoice, bill, item or customer in a side panel, or click Open the report for the full list.' },
       { do: 'Click Check again after you post something. The Alerts bell at the top also shows the new alert kinds; clicking one brings you to its card.' },
     ] },
@@ -984,6 +984,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   'hr:documents': { purpose: 'Residence visas, Emirates IDs and passports that expire soon, plus mission visas for project staff.', steps: [
     { title: 'Stay ahead', clicks: [
       { do: 'Choose Within 30 days. The most urgent show at the top in red.' },
+      { do: 'A document marked Date missing has no expiry date yet, so no alert can come for it. Click Add date, enter the date and click Save date.' },
       { do: 'Click a person to update their new expiry date after renewal.' },
       { do: 'For mission visas, click Start mission visa and choose the worker, the project and the first day. Renew 90 days works once for each worker.' },
     ] },
@@ -1465,7 +1466,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   ], mistakes: ['Using an address in Send from that the mail account may not send as: most providers refuse it.', 'Using the normal password where the provider asks for an app password.'] },
   'settings:assist': { purpose: 'Choose which smart alerts run and their limits, and set up the paid AI Ask add-on: the API key, the model and a monthly limit. Usage by user is shown here.', steps: [
     { title: 'Smart alerts', clicks: [
-      { do: 'Switch each alert On or Off and change its limits, such as the days before a bill is due or the margin below which a sale is flagged.', see: 'Save and Cancel appear once you change something.' },
+      { do: 'Switch each alert On or Off and change its limits, such as the days before a bill is due, how early to be told of an expiry date, or the margin below which a sale is flagged.', see: 'Save and Cancel appear once you change something.' },
       { do: 'Click Save.', see: 'Everyone\'s Smart alerts use the new settings. The change is in the Audit Log.' },
     ] },
     { title: 'AI Ask (paid add-on, off by default)', clicks: [

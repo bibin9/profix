@@ -1451,7 +1451,7 @@ test('customer and supplier on the server: address and opening balance from the 
   await dr.locator('.field', { hasText: 'Company name' }).locator('input').fill('Gulf Fitout LLC')
   await dr.getByTestId('party-contact').fill('Test Contact'); await dr.getByTestId('party-email').fill('contact@customer.example')
   await dr.getByTestId('party-phone').fill('+971 4 555 0101')
-  await dr.getByTestId('party-trn').fill('100234567800003')
+  await dr.getByTestId('party-trn').fill('100234567800003'); await dr.getByTestId('party-licence-expiry').fill('2099-06-30')
   await dr.getByTestId('party-address').fill('Office 1204, Bay Square 3')
   await dr.getByTestId('party-state').selectOption('Dubai') // round 3: the emirate is picked from the seven
   await partyTab(dr, 'address')

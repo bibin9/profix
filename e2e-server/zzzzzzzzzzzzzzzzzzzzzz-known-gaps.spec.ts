@@ -36,7 +36,7 @@ test('Sales: the price list picked on a new customer is saved, and can be change
   const name = `Price List Gap Trading ${n}`
   await dr(page).getByTestId('party-name').fill(name)
   await dr(page).getByTestId('party-phone').fill('050 123 4567')
-  await dr(page).getByTestId('party-trn').fill(trn)
+  await dr(page).getByTestId('party-trn').fill(trn); await dr(page).getByTestId('party-licence-expiry').fill('2099-06-30')
   await dr(page).getByTestId('party-address').fill('Gap Tower 1, Bay Sq')
   await dr(page).getByTestId('party-contact').fill('Test Contact'); await dr(page).getByTestId('party-email').fill('contact@customer.example')
   await dr(page).getByTestId('party-jump-finance').click()

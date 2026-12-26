@@ -37,7 +37,7 @@ const day = (offset: number) => { const d = new Date(`${today()}T00:00:00Z`); d.
 const TODAY = day(0)
 
 let po1: Row
-test('BR-42/D9: a line % discount, a line amount discount and an order discount; VAT and the unit cost are on what is left', async () => {
+test('BR-42/D9: a line % discount, a line amount discount and an order discount; VAT is on what is left; the unit cost is after the line discount only (client, 26 Dec: the order discount goes to Discount Received)', async () => {
   po1 = await ok(send('POST', '/api/purchase-orders', {
     supplierId: 's3', wh: 'WH-SHJ', supplierRef: 'Q-DISC', docDiscount: '104',
     lines: [{ sku: 'MCB-32', qty: 100, unitPrice: '20', discountPct: '10', uom: 'BOX' }, { sku: 'SWT-1G', qty: 50, unitPrice: '6', discount: '20' }],
@@ -45,9 +45,9 @@ test('BR-42/D9: a line % discount, a line amount discount and an order discount;
   // 2000 − 10% = 1800; 300 − 20 = 280; the 104 order discount by net: 90 and 14 (the last line takes the rest)
   assert.equal(po1.subtotal, '1976.00'); assert.equal(po1.vat, '98.80'); assert.equal(po1.total, '2074.80'); assert.equal(po1.docDiscount, '104.00')
   const [a, b] = po1.lines
-  assert.equal(a.lineDiscount, '200.00'); assert.equal(a.docDiscount, '90.00'); assert.equal(a.net, '1710.00'); assert.equal(a.netUnit, '17.1000')
+  assert.equal(a.lineDiscount, '200.00'); assert.equal(a.docDiscount, '90.00'); assert.equal(a.net, '1710.00'); assert.equal(a.netUnit, '18.0000')
   assert.equal(Number(a.discountPct), 10); assert.equal(a.uom, 'BOX'); assert.equal(Number(a.uomFactor), 10)
-  assert.equal(b.lineDiscount, '20.00'); assert.equal(b.docDiscount, '14.00'); assert.equal(b.net, '266.00'); assert.equal(b.netUnit, '5.3200'); assert.equal(b.uom, null)
+  assert.equal(b.lineDiscount, '20.00'); assert.equal(b.docDiscount, '14.00'); assert.equal(b.net, '266.00'); assert.equal(b.netUnit, '5.6000'); assert.equal(b.uom, null)
 })
 
 test('discount and unit refusals: both % and amount, more than the line, more than the order, a unit the item does not have', async () => {
@@ -61,14 +61,14 @@ test('discount and unit refusals: both % and amount, more than the line, more th
   assert.equal(plain.subtotal, '35.00'); assert.equal(plain.lines[0].netUnit, '17.5000'); assert.equal(plain.lines[0].lineDiscount, '0.00')
 })
 
-test('partial receipt 40 of 100 goes into stock at the discounted cost; the receipt keeps the unit', async () => {
+test('partial receipt 40 of 100 goes into stock at the cost after its line discount; the receipt keeps the unit', async () => {
   await ok(send('POST', `/api/purchase-orders/${po1.id}/confirm`, {}, FIN))
   const g0 = await bal('2150')
   const r = await ok(send('POST', `/api/purchase-orders/${po1.id}/receive`, { deliveryNote: 'DN-D1', lines: [{ lineNo: 1, qty: 40 }] }, WH))
   assert.equal(r.status, 'partly_received')
-  assert.equal(r2(await bal('2150') - g0), -684) // 40 × 17.10, not 40 × 20
+  assert.equal(r2(await bal('2150') - g0), -720) // 40 × 18, after the 10% line discount and before the order discount
   const grn = await ok(get(`/api/goods-receipts/${r.receipt.id}`, WH))
-  assert.equal(grn.lines[0].uom, 'BOX'); assert.equal(Number(grn.lines[0].uomFactor), 10); assert.equal(grn.lines[0].unitCost, '17.1000')
+  assert.equal(grn.lines[0].uom, 'BOX'); assert.equal(Number(grn.lines[0].uomFactor), 10); assert.equal(grn.lines[0].unitCost, '18.0000')
   const po = await ok(get(`/api/purchase-orders/${po1.id}`, WH))
   assert.equal(po.lines[0].toReceive, '60.0000')
 })
@@ -78,7 +78,7 @@ test('a bill for the 40 received carries the order discount once: no price diffe
   const g0 = await bal('2150'), ap0 = await bal('2100')
   bill1 = await ok(send('POST', '/api/purchase-bills', { supplierId: 's3', supplierInvoiceNo: 'NG-D-1', poId: po1.id, date: day(-100), dueDate: day(-95), lines: [{ poLineNo: 1, qty: 40 }] }, FIN))
   assert.equal(bill1.subtotal, '684.00'); assert.equal(bill1.vat, '34.20'); assert.equal(bill1.total, '718.20')
-  assert.equal(r2(await bal('2150') - g0), 684)
+  assert.equal(r2(await bal('2150') - g0), 720) // the order discount's 36 for these 40 is credited to Discount Received
   assert.equal(r2(await bal('2100') - ap0), -718.2)
   const lines = await ok(get(`/api/purchase-bills/${bill1.id}/lines`, FIN))
   const l = (lines.lines ?? lines)[0]
@@ -142,11 +142,11 @@ test('a multi-order receipt is billed one order at a time; the rest of the recei
   assert.equal(b.subtotal, '674.50') // 5 × 142 = 710 less 5% = 674.50, carried from the order
 })
 
-test('a return of unbilled discounted goods takes them back at the discounted cost', async () => {
+test('a return of unbilled discounted goods takes them back at the cost they came in at', async () => {
   // 20 more of po1 line 1 arrive (not billed); 5 go back
   await ok(send('POST', `/api/purchase-orders/${po1.id}/receive`, { lines: [{ lineNo: 1, qty: 20 }] }, WH))
   const r = await ok(send('POST', '/api/purchase-returns', { poId: po1.id, reason: 'Damaged', lines: [{ lineNo: 1, qty: 5 }] }, WH))
-  assert.equal(r.unbilled, '85.50') // 5 × 17.10
+  assert.equal(r.unbilled, '90.00') // 5 × 18
 })
 
 test('BR-43/44: payables ageing as of today, by supplier, with the drill-down and a partial payment', async () => {

@@ -36,7 +36,7 @@ test('UX-003 and UX-004: a typed form asks before closing; a failed save outline
   await expect(name).toHaveAttribute('aria-invalid', 'true')
   await expect(name).toBeFocused()
   // company name, phone, (round 3, 13 Dec) TRN and address line 1 of a VAT-registered company, and (25 Dec) contact person and email; city and emirate start filled in
-  await expect(drawer(page).locator('.field-invalid')).toHaveCount(6)
+  await expect(drawer(page).locator('.field-invalid')).toHaveCount(7) // 26 Dec: the trade licence expiry too
   await shot(page, 'ub-01-required-fields-marked')
   // typing takes the mark away
   await name.fill('Round Two Trading')
