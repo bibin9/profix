@@ -4,6 +4,7 @@ import { withCompany, type Tx } from '../db.js'
 import { badRequest, can, canBranch, forbidden, type Principal } from '../access.js'
 import { D, Decimal } from '../money.js'
 import { today } from '../stock.js'
+import { availableTotal, committedAt } from '../backorders.js'
 import { chain, nodes as catNodes, attrs as catAttrs, pathOf, subtree, type CatNode } from '../catalogue.js'
 import { me } from '../app.js'
 
@@ -129,11 +130,11 @@ async function salesFacts(tx: Tx, p: Principal, f: Filters, skus: string[] | nul
   ]
 }
 
-/** Stock now, per item (`onHand` and `available` never below zero in any warehouse; `net` and `ledger` as they are, for the reorder flag and the value), in the warehouses of the user's branches (or the branch or warehouse chosen). */
+/** Stock now, per item (`onHand` never below zero in any warehouse; `committed` what open orders still take, held or waiting; `available` the one less the other; `net` and `ledger` as they are, for the reorder flag and the value), in the warehouses of the user's branches (or the branch or warehouse chosen). */
 async function stockFacts(tx: Tx, p: Principal, f: Filters) {
-  return (await tx.query<{ sku: string; onHand: string; reserved: string; available: string; ledger: string; net: string; whs: number }>(
-    `SELECT b.sku, sum(greatest(b.on_hand, 0)) AS "onHand", sum(b.reserved) AS reserved, sum(greatest(b.on_hand - b.reserved, 0)) AS available,
-            sum(b.on_hand) AS ledger, sum(b.on_hand - b.reserved) AS net, count(*) FILTER (WHERE b.on_hand <> 0)::int AS whs
+  return (await tx.query<{ sku: string; onHand: string; reserved: string; committed: string; available: string; ledger: string; net: string; whs: number }>(
+    `SELECT b.sku, sum(greatest(b.on_hand, 0)) AS "onHand", sum(b.reserved) AS reserved, sum(${committedAt('b')}) AS committed, ${availableTotal('b')} AS available,
+            sum(b.on_hand) AS ledger, sum(b.on_hand - ${committedAt('b')}) AS net, count(*) FILTER (WHERE b.on_hand <> 0)::int AS whs
        FROM stock_balance b JOIN warehouse w ON w.company_id=b.company_id AND w.id=b.wh
       WHERE b.company_id=$1 AND ($2::text IS NULL OR w.branch_id=$2) AND ($3::text IS NULL OR b.wh=$3) AND ($4::text[] IS NULL OR w.branch_id = ANY($4))
       GROUP BY b.sku`, [p.companyId, f.branchId ?? null, f.wh ?? null, branchesOf(p)])).rows
@@ -255,7 +256,7 @@ export async function catReportRoutes(app: FastifyInstance) {
           if (a?.lastDate) row.lastDate = a.lastDate
         }
         if (stock) {
-          row.onHand = fq(D(s?.onHand ?? 0)); row.reserved = fq(D(s?.reserved ?? 0)); row.available = fq(D(s?.available ?? 0)); row.reorderLevel = fq(D(i.reorderLevel))
+          row.onHand = fq(D(s?.onHand ?? 0)); row.committed = fq(D(s?.committed ?? 0)); row.available = fq(D(s?.available ?? 0)); row.reorderLevel = fq(D(i.reorderLevel))
           row.belowReorder = D(i.reorderLevel).gt(0) && D(s?.net ?? 0).lt(i.reorderLevel)
           if (cost) { row.avgCost = D(i.avgCost).toDecimalPlaces(4).toFixed(); row.value = f2(D(s?.ledger ?? 0).mul(i.avgCost).toDecimalPlaces(2)) }
         }
@@ -266,11 +267,12 @@ export async function catReportRoutes(app: FastifyInstance) {
       } else {
         for (const i of chosen) {
           const a = acc.get(i.sku)
-          const s = st.get(i.sku) as { onHand: string; reserved: string; whs: number } | undefined
+          const s = st.get(i.sku) as { onHand: string; reserved: string; committed: string; whs: number } | undefined
           const moved = !!a, stocked = !!s && (!D(s.onHand).isZero() || !D(s.reserved).isZero())
           // only items with something to show: sold or returned in the period, or with stock (the stock reports), or in a family
           if (r === 'sales' || r === 'profit') { if (!moved) continue }
-          else if (r === 'stock' || r === 'valuation') { if (!stocked) continue }
+          else if (r === 'stock') { if (!stocked && !(s && D(s.committed).gt(0))) continue } // an item all sold out and still waited for is shown too
+          else if (r === 'valuation') { if (!stocked) continue }
           else if (r === 'families') { if (!i.variantOf) continue }
           else if (r === 'movers') { if (!moved && !stocked) continue }
           push(i, a)
@@ -373,12 +375,12 @@ export async function catReportRoutes(app: FastifyInstance) {
         // by date, the invoice before a credit note against it on the same day
         .sort((a, b) => a.date.localeCompare(b.date) || (a.kind === 'invoice' ? 0 : 1) - (b.kind === 'invoice' ? 0 : 1) || a.docNo.localeCompare(b.docNo))
         .map(d => ({ ...d, qty: fq(D(d.qty)), net: f2(D(d.net)), cost: cost ? f2(D(d.cost)) : undefined })) : []
-      const stock = seesStock(p) ? (await tx.query<{ wh: string; whName: string; branch: string; onHand: string; reserved: string; available: string; value: string }>(
-        `SELECT b.wh, w.name AS "whName", br.name AS branch, greatest(b.on_hand, 0) AS "onHand", b.reserved, greatest(b.on_hand - b.reserved, 0) AS available, round(b.on_hand * COALESCE(c.avg_cost, i.std_cost), 2) AS value
+      const stock = seesStock(p) ? (await tx.query<{ wh: string; whName: string; branch: string; onHand: string; committed: string; available: string; value: string }>(
+        `SELECT b.wh, w.name AS "whName", br.name AS branch, greatest(b.on_hand, 0) AS "onHand", ${committedAt('b')} AS committed, greatest(b.on_hand - ${committedAt('b')}, 0) AS available, round(b.on_hand * COALESCE(c.avg_cost, i.std_cost), 2) AS value
            FROM stock_balance b JOIN warehouse w ON w.company_id=b.company_id AND w.id=b.wh JOIN branch br ON br.company_id=w.company_id AND br.id=w.branch_id
            JOIN item i ON i.company_id=b.company_id AND i.sku=b.sku LEFT JOIN item_cost c ON c.company_id=b.company_id AND c.sku=b.sku
-          WHERE b.company_id=$1 AND b.sku=$2 AND (b.on_hand <> 0 OR b.reserved <> 0) AND ($3::text IS NULL OR w.branch_id=$3) AND ($4::text IS NULL OR b.wh=$4) AND ($5::text[] IS NULL OR w.branch_id = ANY($5))
-          ORDER BY br.name, w.name`, [p.companyId, q.sku, q.branchId ?? null, q.wh ?? null, branchesOf(p)])).rows.map(s => ({ ...s, available: fq(D(s.available)), value: cost ? s.value : undefined })) : []
+          WHERE b.company_id=$1 AND b.sku=$2 AND (b.on_hand <> 0 OR ${committedAt('b')} <> 0) AND ($3::text IS NULL OR w.branch_id=$3) AND ($4::text IS NULL OR b.wh=$4) AND ($5::text[] IS NULL OR w.branch_id = ANY($5))
+          ORDER BY br.name, w.name`, [p.companyId, q.sku, q.branchId ?? null, q.wh ?? null, branchesOf(p)])).rows.map(s => ({ ...s, committed: fq(D(s.committed)), available: fq(D(s.available)), value: cost ? s.value : undefined })) : []
       return { item: it, from, to, docs, stock, may: { sales: seesSales(p), stock: seesStock(p), cost } }
     })
   })

@@ -541,3 +541,65 @@ html.dark .hd-checks li > svg { color: #5BC48E; } html.dark .hd-checks li.bad > 
 .hd-list .fc-table-wrap { max-height: none; }
 /* the list is mostly names, dates and words: only the amount, last, stays on the figures' side */
 .hd-list .fc-table th:not(:last-child), .hd-list .fc-table td:not(:last-child) { text-align: start; }
+
+/* ---------- a calmer Home (26 Dec: the client found it crowded) ----------
+   A slim header, tabs and search on one line, shorter cards, and small links under "Go to". Everything Home had is still
+   here: the figures and charts past the first four open from the button under each group. */
+.hd-calm .hd-head { padding: 12px 20px; margin-bottom: 14px; gap: 10px 20px; align-items: center; border-radius: 14px; }
+.hd-calm .hd-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); margin: 0; }
+.hd-calm .hd-hello { margin-bottom: 8px; }
+.hd-calm .hd-quick, .hd-calm .hd-customize { min-height: 36px; padding: 6px 12px; }
+.hd-calm .hd-customize { background: transparent; color: #fff; border-color: transparent; box-shadow: none; text-decoration: underline; text-underline-offset: 3px; }
+.hd-calm .hd-customize:hover { background: rgba(255, 255, 255, .12); }
+.hd-calm .hd-scene { transform: scale(.36); top: 8px; }
+@media (min-width: 1100px) { .hd-calm .hd-has-scene { padding-inline-end: 140px; min-height: 0; } }
+.hd-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-bottom: var(--sp-4); }
+.hd-bar .hd-tabs { margin: 0; }
+.hd-bar .home-search-wrap { flex: 1 1 300px; min-width: 0; margin: 0; }
+.hd-calm .hk { padding: 12px 14px; gap: 3px; }
+.hd-calm .hk-sub { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.hd-kpis.kpis-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.hd-fold { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 40px; margin-top: 12px; border: 1px dashed var(--line-strong); border-radius: 10px; background: transparent; color: var(--select-2); font: inherit; font-weight: 600; cursor: pointer; }
+.hd-fold:hover { background: var(--card); }
+.hd-fold:focus-visible { outline: 2px solid var(--select); outline-offset: 2px; }
+.hd-fold[aria-expanded='true'] svg { transform: rotate(180deg); }
+.hd-calm .home-tiles { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+.hd-calm .home-tile { flex-direction: row; align-items: center; gap: 10px; min-height: 48px; padding: 7px 12px; }
+.hd-calm .home-tile b { margin: 0; font-size: .95em; }
+.hd-calm .home-tile-icon { width: 32px; height: 32px; border-radius: 9px; flex: none; } .hd-calm .home-tile-icon svg { width: 17px; height: 17px; }
+.hd-calm .home-tile-sub { display: none; }
+@media (min-width: 641px) and (max-width: 1100px) { .hd.hd-calm .home-kpis.hd-kpis.kpis-4 { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; } }
+@media (max-width: 1100px) { .hd-kpis.kpis-5 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 640px) {
+  /* the tabs, then the figures, then search: the order chosen for phones on 11 Dec */
+  .hd-calm .hd-bar { display: contents; }
+  .hd-calm .hd-bar .home-search-wrap { flex: none; margin: 0 0 16px; }
+  .hd-calm .hd-kpis > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .hd-calm .hd-tabs { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); width: 100%; margin: 0 0 12px; }
+  .hd-calm .hd-tabs .seg-btn { flex-direction: column; gap: 2px; padding: 6px 2px; font-size: .84em; }
+  .hd-calm .hd-hello { margin-bottom: 4px; }
+  .hd-calm .hd-org, .hd-calm .hd-dates, .hd-calm .hd-loaded { display: none; }
+  .hd-calm .hd-head { position: relative; padding: 10px 12px; }
+  .hd-calm .hd-head-main { width: 100%; }
+  .hd-calm .hd-context { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+  .hd-calm .hd-context > * { min-width: 0; }
+  .hd-calm .hd-context .scope, .hd-calm .hd-period, .hd-calm .hd-period select { width: 100%; max-width: 100%; box-sizing: border-box; margin: 0; }
+  .hd-calm .hd-context .scope select { min-width: 0; width: 100%; max-width: 100%; text-overflow: ellipsis; }
+  .hd-calm .hd-period span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .hd-calm .hd-period select { min-height: 44px; }
+  .hd-calm .hd-refresh { grid-column: 1 / -1; justify-content: space-between; }
+  .hd-calm .hd-customize { padding: 6px 4px; margin-inline-start: auto; }
+  .hd-calm .hd-context .scope { display: flex; flex-wrap: nowrap; align-items: center; min-height: 44px; }
+  .hd-calm .hd-context .scope svg { flex: none; }
+  .hd-calm .hk-sub { -webkit-line-clamp: 4; }
+  .hd.hd-calm .home-kpis.hd-kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px; }
+  .hd-calm .hk-label { white-space: normal; line-height: 1.2; font-size: .88em; }
+  .hd-calm .hk .spark { display: none; }
+  .hd-calm .hk-icon { width: 26px; height: 26px; }
+  .hd-calm .home-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hd-calm .hw-head { flex-wrap: nowrap; }
+  .hd-calm .hw-head .hw-tools { width: auto; }
+  .hd-calm .hw-tools:not(.hw-edit-tools) .hw-tool span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .hd-calm .hw-tools:not(.hw-edit-tools) .hw-tool { min-width: 40px; min-height: 40px; justify-content: center; }
+}
+.hd-bar .home-search-wrap > * { max-width: none; }

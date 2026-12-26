@@ -24,6 +24,7 @@ import { FactGroups, PageOutput, Transactions, filled, latestFacts, useTransacti
 import { retainers, retApplied, retLeft, retRefunded } from '../lib/books'
 import { advances, advLeft, advRecovered, termsList } from '../lib/terms'
 import { depositStatus } from '../lib/deposits'
+import { txDetails } from '../lib/txSearch'
 import { t as tx, tf } from '../lib/i18n'
 import { customerDiscount, customerExposure, customerGroupOf, customerPriceList, invoiceBalance } from '../lib/engine'
 import { purchaseOrderTotal, quotationTotal, salesOrderTotal } from '../lib/docTotals'
@@ -76,7 +77,7 @@ function partyFacts(d: Data, p: Party, side: Side, mayEdit: boolean, server: boo
   const cust = side === 'customers'
   const priced = cust ? customerPriceList(d, p.id) : undefined
   const disc = cust ? customerDiscount(d, p.id) : 0
-  const allowed = cust ? allowedCurrencies(p) : null
+  const allowed = allowedCurrencies(p)
   const list = (l: string, code?: string) => listName(d, l, code)
   return [
     ['Company', filled([
@@ -115,6 +116,7 @@ export function PartyPage({ type, id }: { type: Side; id: string }) {
   const cust = type === 'customers'
   // an inactive one still opens: its documents, balance and history stay
   const p = (cust ? idx.customers : idx.suppliers).get(id)
+  const more = txDetails(d)
   const yearStart = `${today().slice(0, 4)}-01-01`
   let tiles: [string, string, string?][] = [], rows: TxRow[] = [], owed = false
   // round 8: a customer's badge is its stage, by the same rule as the Customers list and the document pickers
@@ -128,12 +130,12 @@ export function PartyPage({ type, id }: { type: Side; id: string }) {
     const ytd = invs.filter(i => i.date >= yearStart).reduce((s, i) => s + i.total, 0)
     tiles = [['Balance due', fmtAED(due)], ['Overdue', fmtAED(overdue), overdue > 0 ? 'neg' : ''], ['Sales this year', fmtAED(ytd)], ['Credit limit', p.creditLimit ? fmtAED(p.creditLimit) : 'No limit']]
     rows = [
-      ...invs.map((i): TxRow => ({ date: i.date, kind: 'Invoice', no: i.no, due: i.dueDate, amount: i.total, balance: invoiceBalance(i), status: invoiceStatus(i), open: { kind: 'invoice', id: i.id } })),
-      ...d.payments.filter(x => x.kind === 'receipt' && x.partyId === p.id).map((x): TxRow => ({ date: x.date, kind: 'Receipt', no: x.no, amount: x.amount, open: { kind: 'payment', id: x.id } })),
+      ...invs.map((i): TxRow => ({ date: i.date, kind: 'Invoice', no: i.no, due: i.dueDate, amount: i.total, balance: invoiceBalance(i), status: invoiceStatus(i), find: () => more.invoice(i), open: { kind: 'invoice', id: i.id } })),
+      ...d.payments.filter(x => x.kind === 'receipt' && x.partyId === p.id).map((x): TxRow => ({ date: x.date, kind: 'Receipt', no: x.no, amount: x.amount, find: () => more.payment(x), open: { kind: 'payment', id: x.id } })),
       // client list 23 Dec (DA-01, DA-05): every deposit held for the customer, with what is still unallocated
-      ...retainers(d).filter(x => x.customerId === p.id).map((x): TxRow => ({ date: x.date, kind: 'Deposit', no: x.no, amount: x.amount, balance: -retLeft(x), status: depositStatus(x.amount, retApplied(x), retRefunded(x)), open: { kind: 'deposit', side: 'customer', id: x.id } })),
-      ...d.salesOrders.filter(o => o.customerId === p.id).map((o): TxRow => ({ date: o.date, kind: 'Sales order', no: o.no, amount: salesOrderTotal(o), status: o.status, open: { kind: 'so', id: o.id } })),
-      ...d.quotations.filter(q => q.customerId === p.id).map((q): TxRow => ({ date: q.date, kind: 'Quotation', no: q.no, amount: quotationTotal(q), status: q.status, open: { kind: 'quote', id: q.id } })),
+      ...retainers(d).filter(x => x.customerId === p.id).map((x): TxRow => ({ date: x.date, kind: 'Deposit', no: x.no, amount: x.amount, balance: -retLeft(x), status: depositStatus(x.amount, retApplied(x), retRefunded(x)), find: () => more.deposit(x), open: { kind: 'deposit', side: 'customer', id: x.id } })),
+      ...d.salesOrders.filter(o => o.customerId === p.id).map((o): TxRow => ({ date: o.date, kind: 'Sales order', no: o.no, amount: salesOrderTotal(o), status: o.status, find: () => more.salesOrder(o), open: { kind: 'so', id: o.id } })),
+      ...d.quotations.filter(q => q.customerId === p.id).map((q): TxRow => ({ date: q.date, kind: 'Quotation', no: q.no, amount: quotationTotal(q), status: q.status, find: () => more.quotation(q), open: { kind: 'quote', id: q.id } })),
     ]
   } else if (p) {
     const bills = d.bills.filter(b => b.supplierId === p.id)
@@ -143,10 +145,10 @@ export function PartyPage({ type, id }: { type: Side; id: string }) {
     const openPos = d.pos.filter(o => o.supplierId === p.id && !['Closed', 'Cancelled', 'Received', 'Billed'].includes(o.status)).length
     tiles = [['Payable', fmtAED(due)], ['Overdue', fmtAED(bills.filter(b => b.dueDate < today()).reduce((s, b) => s + billBalance(b), 0))], ['Purchases this year', fmtAED(ytd)], ['POs to receive', String(openPos)]]
     rows = [
-      ...bills.map((b): TxRow => ({ date: b.date, kind: 'Bill', no: b.no, due: b.dueDate, amount: b.total, balance: billBalance(b), status: billStatus(b, today()), open: { kind: 'bill', id: b.id } })),
-      ...d.payments.filter(x => x.kind === 'supplier' && x.partyId === p.id).map((x): TxRow => ({ date: x.date, kind: 'Payment', no: x.no, amount: x.amount, open: { kind: 'payment', id: x.id } })),
-      ...advances(d).filter(x => x.supplierId === p.id).map((x): TxRow => ({ date: x.date, kind: 'Advance', no: x.no, amount: x.amount, balance: -advLeft(x), status: depositStatus(x.amount, advRecovered(x)), open: { kind: 'deposit', side: 'supplier', id: x.id } })),
-      ...d.pos.filter(o => o.supplierId === p.id).map((o): TxRow => ({ date: o.date, kind: 'Purchase order', no: o.no, amount: purchaseOrderTotal(o), status: poStatusOf(d, o), open: { kind: 'po', id: o.id } })),
+      ...bills.map((b): TxRow => ({ date: b.date, kind: 'Bill', no: b.no, due: b.dueDate, amount: b.total, balance: billBalance(b), status: billStatus(b, today()), find: () => more.bill(b), open: { kind: 'bill', id: b.id } })),
+      ...d.payments.filter(x => x.kind === 'supplier' && x.partyId === p.id).map((x): TxRow => ({ date: x.date, kind: 'Payment', no: x.no, amount: x.amount, find: () => more.payment(x), open: { kind: 'payment', id: x.id } })),
+      ...advances(d).filter(x => x.supplierId === p.id).map((x): TxRow => ({ date: x.date, kind: 'Advance', no: x.no, amount: x.amount, balance: -advLeft(x), status: depositStatus(x.amount, advRecovered(x)), find: () => more.deposit(x), open: { kind: 'deposit', side: 'supplier', id: x.id } })),
+      ...d.pos.filter(o => o.supplierId === p.id).map((o): TxRow => ({ date: o.date, kind: 'Purchase order', no: o.no, amount: purchaseOrderTotal(o), status: poStatusOf(d, o), find: () => more.purchaseOrder(o), open: { kind: 'po', id: o.id } })),
     ]
   }
   const list = useTransactions(rows)
@@ -170,7 +172,7 @@ export function PartyPage({ type, id }: { type: Side; id: string }) {
         <div className="foot-group"><Btn icon={<Pencil size={16} />} perm={own} onClick={() => openDrawer({ kind: 'party-edit', type, id: p.id })} data-testid="profile-edit">Edit details</Btn>
         {cust && <MergeButton p={p} />}
         <StatementButton side={side} id={p.id} />
-        <PageOutput title={title} sub={sub} tiles={tiles} groups={[reach, ...facts, ...(bank.length ? [['Bank details', bank] as FactGroup] : [])]} rows={list.shown} />
+        <PageOutput title={title} sub={sub} tiles={tiles} groups={[reach, ...facts, ...(bank.length ? [['Bank details', bank] as FactGroup] : [])]} rows={list.shown} note={list.note} />
         <ActiveToggle kind={type} id={p.id} name={p.name} inactive={p.inactive} merged={!!p.mergedInto} /></div></Actions>}>
       <div className="profile" data-testid="profile">
         <FormJump segs={jump} testidPrefix="profile-jump" navTestid="profile-jump" />

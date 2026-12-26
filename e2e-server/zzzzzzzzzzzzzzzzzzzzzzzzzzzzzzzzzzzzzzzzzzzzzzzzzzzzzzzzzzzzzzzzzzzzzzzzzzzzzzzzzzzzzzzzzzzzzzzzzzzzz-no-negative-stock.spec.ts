@@ -62,13 +62,13 @@ test('Item Stock Status, Low Stock and Stock Valuation show 0 and say what went 
   }
 })
 
-test('Stock by Location: the short warehouse is 0 with what it is short by, the free stock of the other is still counted', async ({ page }) => {
+test('Stock by Location: the short warehouse is 0 with what it is short by, the total sets the free stock of the other against it', async ({ page }) => {
   for (const who of ['layla', 'yousuf']) {
     await signIn(page, who)
     await open(page, '/inventory/stock')
     await expect(page.getByTestId(`stock-cell-${BACK}-${SHJ}`)).toHaveText(/0.*6 on hand.*short by 9/s)
     await expect(page.getByTestId(`stock-cell-${BACK}-${SHJ}`)).toHaveClass(/cell-low/)
-    if (who === 'layla') { await expect(page.getByTestId(`stock-total-${BACK}`)).toContainText(/^8/); await expect(page.getByTestId(`stock-cell-${OUT}-${DXB}`)).toHaveText(/^0\s*short by 6$/) }
+    if (who === 'layla') { await expect(page.getByTestId(`stock-total-${BACK}`)).toContainText(/^0.*14 on hand.*short by 1$/s); await expect(page.getByTestId(`stock-cell-${OUT}-${DXB}`)).toHaveText(/^0\s*short by 6$/) }
     for (const cell of await page.locator('main table td.num').allInnerTexts()) expect(cell).not.toMatch(/-\d/)
     await page.getByTestId(`stock-cell-${BACK}-${SHJ}`).scrollIntoViewIfNeeded(); await shot(page, `${who}-stock-by-location`)
   }

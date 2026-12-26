@@ -8,7 +8,7 @@ import { insideOf } from '../lib/oneHome'
 import type { Agg, BuilderSpec, Cond, Invoice, ModuleId } from '../lib/types'
 export type { BuilderSpec, Cond, Op } from '../lib/types'
 import type { DrawerSpec } from '../lib/store'
-import { avgCostAsOf, customerExposure, customerPriceList, invoiceBalance, invoiceLines, key, notBelowZero, stockAsOf, type Index } from '../lib/engine'
+import { avgCostAsOf, customerExposure, customerPriceList, invoiceBalance, invoiceLines, key, notBelowZero, stockAsOf, stockTotal, type Index } from '../lib/engine'
 import { billBalance, billPoIds, journalFor } from '../lib/accounting'
 import { daysBetween, round2, today } from '../lib/util'
 import { SALES_REPORTS } from './salesReportRows'
@@ -17,7 +17,8 @@ import { salesmenOf } from '../lib/trade'
 import { poStatusOf } from '../lib/docFacts'
 
 export type FieldType = 'text' | 'date' | 'aed' | 'rate' | 'qty' | 'num' | 'pct'
-export interface Field { key: string; label: string; type?: FieldType; /** A rate or size: never added up. */ noSum?: boolean }
+export interface Field { key: string; label: string; type?: FieldType; /** A rate or size: never added up. */ noSum?: boolean
+  /** Its total is worked out from the records in its own way, not by adding them (a stock item's available, netted over its warehouses). */ totalOf?: (rows: Row[]) => number }
 export type Row = Record<string, any>
 export interface Source {
   id: string; label: string; module: ModuleId; doc: string; dateField?: string
@@ -29,6 +30,12 @@ const month = (d?: string) => (d ? d.slice(0, 7) : '')
 const status = (outstanding: number, total: number, due: string) =>
   outstanding <= 0.005 ? 'Paid' : outstanding < total - 0.005 ? (due < today() ? 'Partly paid, overdue' : 'Partly paid') : due < today() ? 'Overdue' : 'Unpaid'
 const F = (key: string, label: string, type?: FieldType, noSum?: boolean): Field => ({ key, label, type, ...(noSum ? { noSum } : {}) })
+/** Available or back order over several records of the stock balance: each item netted over its warehouses, as its own page does (client, 26 Dec). */
+const nettedStock = (k: 'available' | 'backOrder') => (rows: Row[]) => {
+  const by = new Map<string, { onHand: number; committed: number }[]>()
+  for (const r of rows) { const x = { onHand: Number(r.qty) || 0, committed: Number(r.reserved) || 0 }, a = by.get(r.sku); if (a) a.push(x); else by.set(r.sku, [x]) }
+  return [...by.values()].reduce((s, x) => s + stockTotal(x)[k], 0)
+}
 /** Records by id, the first one kept when an id repeats (as Array.find would pick): looked up per row instead of searched (speed review 9 Dec). */
 function byId<T extends { id: string }>(xs: T[]): Map<string, T> { const m = new Map<string, T>(); for (const x of xs) if (!m.has(x.id)) m.set(x.id, x); return m }
 /** Point of sale or direct invoice, and how it was paid: cash or card at the till, cash the same day, or on credit. */
@@ -167,13 +174,14 @@ export const SOURCES: Source[] = [
   {
     id: 'stock-balance', label: 'Stock balance', module: 'inventory', doc: 'Bin',
     fields: [F('sku', 'SKU'), F('item', 'Item'), F('category', 'Category'), F('group', 'Stock group'), F('uom', 'Unit'), F('branch', 'Branch'), F('warehouse', 'Warehouse'), F('brand', 'Brand'),
-      F('qty', 'On hand', 'qty'), F('reserved', 'Reserved', 'qty'), F('available', 'Available', 'qty'), F('backOrder', 'Back order', 'qty'), F('reorder', 'Reorder level', 'qty'), F('avg', 'Valuation rate', 'rate', true), F('value', 'Stock value', 'aed'), F('price', 'Selling price', 'aed'), F('belowReorder', 'Below reorder')],
+      F('qty', 'On hand', 'qty'), F('reserved', 'Reserved', 'qty'), { ...F('available', 'Available', 'qty'), totalOf: nettedStock('available') }, { ...F('backOrder', 'Back order', 'qty'), totalOf: nettedStock('backOrder') }, F('reorder', 'Reorder level', 'qty'), F('avg', 'Valuation rate', 'rate', true), F('value', 'Stock value', 'aed'), F('price', 'Selling price', 'aed'), F('belowReorder', 'Below reorder')],
     defaults: ['sku', 'item', 'warehouse', 'qty', 'reserved', 'available', 'avg', 'value'],
     rows: idx => {
       const st = stockAsOf(idx, today()); const out: Row[] = []
       for (const w of idx.data.warehouses) for (const it of idx.data.items) {
-        const qty = st.get(key(it.sku, w.id)) ?? 0; if (!qty) continue
-        const reserved = idx.reserved.get(key(it.sku, w.id)) ?? 0; const avg = avgCostAsOf(idx, it.sku, today())
+        const qty = st.get(key(it.sku, w.id)) ?? 0, reserved = idx.reserved.get(key(it.sku, w.id)) ?? 0
+        if (!qty && !reserved) continue // sold out and still waited for is a row too, or an item's total would leave those orders out
+        const avg = avgCostAsOf(idx, it.sku, today())
         out.push({ _id: key(it.sku, w.id), _open: { kind: 'item', sku: it.sku }, sku: it.sku, item: it.name, category: it.category, brand: it.brand ?? '', group: it.group, uom: it.uom, branch: idx.branches.get(w.branchId)?.name, warehouse: w.name,
           qty: notBelowZero(qty), reserved, available: notBelowZero(qty - reserved), backOrder: notBelowZero(reserved - notBelowZero(qty)), reorder: it.reorderLevel, avg, value: round2(qty * avg), price: it.price, belowReorder: qty - reserved < it.reorderLevel ? 'Yes' : 'No' })
       }
@@ -354,7 +362,7 @@ export function runSpec(idx: Index, spec: BuilderSpec): BuilderOut {
   const nums = spec.sumCols?.length ? allNums.filter(f => spec.sumCols!.includes(f.key)) : allNums
   const aggOf = (k: string) => spec.aggs?.[k] ?? 'sum'
   const sum = (rs: Row[]) => Object.fromEntries(nums.map(f => { const a = aggOf(f.key), vs = rs.map(r => Number(r[f.key]) || 0)
-    return [f.key, a === 'count' ? rs.length : !vs.length ? 0 : a === 'avg' ? round2(vs.reduce((s, v) => s + v, 0) / vs.length) : a === 'min' ? vs.reduce((m, v) => Math.min(m, v)) : a === 'max' ? vs.reduce((m, v) => Math.max(m, v)) : round2(vs.reduce((s, v) => s + v, 0))] }))
+    return [f.key, a === 'count' ? rs.length : !vs.length ? 0 : a === 'avg' ? round2(vs.reduce((s, v) => s + v, 0) / vs.length) : a === 'min' ? vs.reduce((m, v) => Math.min(m, v)) : a === 'max' ? vs.reduce((m, v) => Math.max(m, v)) : round2(f.totalOf ? f.totalOf(rs) : vs.reduce((s, v) => s + v, 0))] }))
   let groups: BuilderOut['groups'] = null
   const levels = [spec.groupBy, ...(spec.thenBy ?? [])].filter((k, i, a) => k && fmap.has(k) && a.indexOf(k) === i).map(k => fmap.get(k)!)
   const ordered = (f: Field, m: Map<string, Row[]>) => [...m].sort((a, b) => f.type === 'date' || f.key === 'month' || f.key === 'year' ? a[0].localeCompare(b[0]) : nums[0] ? sum(b[1])[nums[0].key] - sum(a[1])[nums[0].key] : b[1].length - a[1].length)
@@ -410,7 +418,7 @@ export function runSpec(idx: Index, spec: BuilderSpec): BuilderOut {
       if (agg === 'count' || !measure) return rs.length
       const vs = rs.map(r => Number(r[measure.key]) || 0)
       if (!vs.length) return 0
-      return agg === 'avg' ? round2(vs.reduce((t, v) => t + v, 0) / vs.length) : agg === 'min' ? Math.min(...vs) : agg === 'max' ? Math.max(...vs) : round2(vs.reduce((t, v) => t + v, 0))
+      return agg === 'avg' ? round2(vs.reduce((t, v) => t + v, 0) / vs.length) : agg === 'min' ? Math.min(...vs) : agg === 'max' ? Math.max(...vs) : round2(measure.totalOf ? measure.totalOf(rs) : vs.reduce((t, v) => t + v, 0))
     }
     const order = (f: Field, m: Map<string, Row[]>) => [...m].sort((a, b) => f.type === 'date' || f.key === 'month' || f.key === 'year' ? a[0].localeCompare(b[0]) : val(b[1]) - val(a[1]) || a[0].localeCompare(b[0]))
     let colList = order(cf, bucket(rows, cf))

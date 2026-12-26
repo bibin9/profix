@@ -18,7 +18,7 @@ import { WarrantyTick } from './ReturnRequest'
 import { MasterSelect, WrapSelect } from '../components/MasterSelect'
 import { Attachments, usePendingFiles } from '../components/Attachments'
 import { useState, type ReactElement } from 'react'
-import { ArrowLeftRight, FileSearch, Trophy, X, Undo2, Printer, Mail } from 'lucide-react'
+import { ShoppingCart, ArrowLeftRight, FileSearch, Trophy, X, Undo2, Printer, Mail } from 'lucide-react'
 import { ExportButton } from '../components/ExportMenu'
 import { rowsReport } from '../lib/share'
 import { useApp, type RfqPreset } from '../lib/store'
@@ -36,6 +36,7 @@ import { useLinkedRfqs, useOpenRfq, useRfqOk } from '../lib/rfqAsk'
 import { NewSupplierLink } from '../components/NewSupplierLink'
 import { poStatusOf } from '../lib/docFacts'
 import { RecordDetails } from '../components/RecordDetails'
+import { useBuyShortage } from './BuyShort'
 
 const csv = (name: string, rows: (string | number)[][]) => {
   const body = rows.map(r => r.map(c => { const e = csvEscape(c); return e.startsWith('"') ? e : `"${e}"` }).join(',')).join('\n')
@@ -329,8 +330,10 @@ export function SORfqButton({ so }: { so: SalesOrder }) {
 export function SOFootActions({ so, first, rest, after }: { so: SalesOrder; first: (ReactElement | false | undefined | null)[]; rest: (ReactElement | false | undefined | null)[]; after: (ReactElement | false | undefined | null)[] }) {
   const { busy } = useApp()
   const rfq = useSoRfq(so)
+  // 26 Dec: buy what the order is short of, in one popup; it goes once everything short is being bought or quoted
+  const buy = useBuyShortage(so)
   const keep = (xs: (ReactElement | false | undefined | null)[]) => xs.filter((x): x is ReactElement => !!x)
-  return <FootActions first={keep(first)} rest={[...keep(rest), ...(rfq.canAsk ? [<Btn key="rfq" icon={<FileSearch size={16} />} disabled={busy} onClick={rfq.ask} data-testid="so-rfq">Request supplier quotes</Btn>] : []), ...keep(after)]} />
+  return <>{buy.popup}<FootActions first={keep(first)} rest={[...(buy.can ? [<Btn key="buy-short" icon={<ShoppingCart size={16} />} disabled={busy} onClick={buy.open} data-testid="so-buy-short">Buy the shortage</Btn>] : []), ...keep(rest), ...(rfq.canAsk ? [<Btn key="rfq" icon={<FileSearch size={16} />} disabled={busy} onClick={rfq.ask} data-testid="so-rfq">Request supplier quotes</Btn>] : []), ...keep(after)]} /></>
 }
 /** What is short and the quotes asked for from this order. */
 export function SOSupplierQuotes({ so }: { so: SalesOrder }) {

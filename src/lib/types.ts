@@ -104,7 +104,7 @@ export interface Party {
   internal?: string
   /** Billing currency for this party (blank = AED). */
   currency?: string
-  /** Customers only: the currencies they may be sold in, the billing currency among them; blank = any. */
+  /** The currencies a customer may be sold in, or a supplier bought from in (3 at most), the billing currency among them; blank = any. */
   allowedCurrencies?: string[]
   /** Customers only: put on stop by a final payment reminder; new orders wait for Finance until it is lifted. */
   onStop?: boolean

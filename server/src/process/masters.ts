@@ -205,7 +205,7 @@ const WORDS: Record<string, string> = { standard: 'Standard', zero: 'Zero rated'
 /** The fields worth showing of a new record, in this order; the others only when they are filled. */
 const FIRST: Record<MasterKind, string[]> = {
   customer: ['name', 'trn', 'contact', 'phone', 'email', 'city', 'creditLimit', 'creditDays', 'paymentTermsId', 'allowedCurrencies', 'priceListId', 'defaultDiscount', 'customerGroupId', 'salesmanId', 'bankName', 'bankAccountName', 'bankAccountNo', 'iban', 'swift'],
-  supplier: ['name', 'trn', 'contact', 'phone', 'email', 'city', 'creditDays', 'paymentTermsId', 'currency', 'bankName', 'bankAccountName', 'bankAccountNo', 'iban', 'swift'],
+  supplier: ['name', 'trn', 'contact', 'phone', 'email', 'city', 'creditDays', 'paymentTermsId', 'currency', 'allowedCurrencies', 'bankName', 'bankAccountName', 'bankAccountNo', 'iban', 'swift'],
   item: ['name', 'kind', 'uom', 'category', 'brand', 'salePrice', 'minPrice', 'stdCost', 'taxCode', 'units'],
 }
 export interface ChangeLine { label: string; from: string; to: string }

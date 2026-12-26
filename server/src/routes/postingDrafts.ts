@@ -517,6 +517,10 @@ export async function postingDraftRoutes(app: FastifyInstance) {
       const x = await postedPlan(tx, p, b.t, id, b.withIt)
       if (x.problems.length) throw conflict(`It cannot be amended: ${x.problems.map(q => q.text).join(' ')}`)
       const old = { docNo: b.no, date: b.date, amount: b.d.amount, party: b.d.party_name }
+      // a document made before its party's currencies were limited may keep the currency it has
+      const spec = SPECS[b.t]
+      const kept = spec.currency && spec.party
+        ? (await tx.query<{ partyId: string; currency: string | null }>(`SELECT ${spec.party} AS "partyId", currency FROM ${spec.table} WHERE company_id=$1 AND id=$2`, [p.companyId, id])).rows[0] : undefined
       // the old posting reversed; it gives up its number to the amended one and is hidden (kept under Deleted documents)
       await removeDocs(tx, p, b.t, id, x, `Amended: ${body.reason}`, req.ip, 'posted_amend', async del => {
         // the one change a posted row allows (migration 154): its number moves aside, for this row, in this transaction only
@@ -527,7 +531,7 @@ export async function postingDraftRoutes(app: FastifyInstance) {
       // the changed document, through its own posting route, inside this transaction, on the same number and date
       const payload = { ...(body.payload as Record<string, unknown>), date: b.date }
       const forced = { series: b.no.split('-')[0]!, no: b.no, used: false }
-      const res = await ambient.run({ companyId: p.companyId, tx, forced }, () => post(req, body.path, payload, `amend-${randomUUID()}`))
+      const res = await ambient.run({ companyId: p.companyId, tx, forced, kept }, () => post(req, body.path, payload, `amend-${randomUUID()}`))
       if (!res.ok) {
         const e = res.body as { message?: string } | null
         throw Object.assign(badRequest(`${e?.message ?? `It could not be posted (${res.status}).`} Nothing was changed.`), { status: res.status >= 400 && res.status < 500 ? res.status : 400 })

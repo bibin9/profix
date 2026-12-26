@@ -9,9 +9,18 @@ import { D } from './money.js'
  *  are invoiced in full or closed while the goods are still owed. Any other invoiced or closed order has nothing waiting. */
 export const OPEN_SO = ['confirmed', 'partly_invoiced', 'invoiced', 'closed']
 
+/** What open orders still wait for of one stock_balance row's item in its warehouse (SQL; `b` is the row's alias). */
+export const waitingAt = (b: string) => `COALESCE((SELECT sum(wl.back_ordered_qty) FROM sales_line wl JOIN sales_order wo ON wo.company_id=wl.company_id AND wo.id=wl.doc_id
+  WHERE wl.company_id=${b}.company_id AND wl.doc_kind='so' AND wl.sku=${b}.sku AND wl.back_ordered_qty > 0 AND wo.wh=${b}.wh AND wo.status IN (${OPEN_SO.map(x => `'${x}'`).join(', ')})), 0)`
+/** Committed: sold on open orders and not yet delivered, held or waiting, as the item page and Item Stock Status count it (SQL). */
+export const committedAt = (b: string) => `(greatest(${b}.reserved, 0) + ${waitingAt(b)})`
+/** One item's available total over the stock_balance rows of a query (SQL aggregate): on hand less committed, never below zero, so
+ *  free stock in one warehouse is set against what orders wait for in another (client, 26 Dec; stockTotal does the same on the screens). */
+export const availableTotal = (b: string) => `greatest(COALESCE(sum(greatest(${b}.on_hand, 0) - ${committedAt(b)}), 0), 0)`
+
 /** A sourcing document still on its way: a purchase order not cancelled, closed or fully received; a transfer not cancelled or received. */
 export const LIVE_SOURCE = `((l.bo_source_type = 'po' AND EXISTS (SELECT 1 FROM purchase_order po WHERE po.company_id=l.company_id AND po.id=l.bo_source_id AND po.status IN ('draft','open','partly_received')))
-                  OR (l.bo_source_type = 'transfer' AND EXISTS (SELECT 1 FROM transfer t WHERE t.company_id=l.company_id AND t.id=l.bo_source_id AND t.status IN ('draft','dispatched','partly_received'))))`
+                  OR (l.bo_source_type = 'transfer' AND EXISTS (SELECT 1 FROM transfer t WHERE t.company_id=l.company_id AND t.id=l.bo_source_id AND t.status IN ('draft','requested','approved','part_approved','dispatched','partly_received'))))`
 
 /**
  * Give free stock of one item in one warehouse to the orders waiting for it. `prefer` names documents (a purchase order
@@ -22,7 +31,7 @@ export async function fillBackOrders(tx: Tx, companyId: string, sku: string, wh:
     `SELECT l.doc_id, l.line_no, l.back_ordered_qty AS back, l.bo_source_id AS source_id
        FROM sales_line l JOIN sales_order o ON o.company_id=l.company_id AND o.id=l.doc_id
       WHERE l.company_id=$1 AND l.doc_kind='so' AND l.sku=$2 AND o.wh=$3 AND o.status = ANY($4) AND l.back_ordered_qty > 0
-      ORDER BY (l.bo_source_id = ANY($5::text[])) IS TRUE DESC, o.doc_date, o.doc_no, l.line_no
+      ORDER BY ((l.bo_source_id = ANY($5::text[])) IS TRUE OR EXISTS (SELECT 1 FROM sales_order_source x WHERE x.company_id=l.company_id AND x.so_id=l.doc_id AND x.source_id = ANY($5::text[]))) DESC, o.doc_date, o.doc_no, l.line_no
       FOR UPDATE OF l`, [companyId, sku, wh, OPEN_SO, prefer.filter(Boolean)])).rows
   const filled: { soId: string; lineNo: number; qty: Decimal }[] = []
   if (!waiting.length) return filled

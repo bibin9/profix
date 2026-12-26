@@ -13,6 +13,7 @@ import { today } from '../stock.js'
 import { OPEN_SO, LIVE_SOURCE } from '../backorders.js'
 import { createPO, PurchaseOrderIn } from './purchase.js'
 import { createTransferDraft, TransferIn } from './inventory.js'
+import { buyShort, BuyShortIn, linkSource, ordersFor, shortLines, sourcesOf } from '../buyshort.js'
 
 const canView = (p: Principal) => can(p, 'inventory', 'view') || can(p, 'sales', 'view') || can(p, 'procurement', 'view')
 /** The steps this user can take on a back-ordered line, so the screen shows only those. */
@@ -98,6 +99,7 @@ export async function backOrderRoutes(app: FastifyInstance) {
   async function link(tx: Tx, p: Principal, r: BORow, type: 'po' | 'transfer', id: string, no: string, expected: string | null, ip?: string) {
     await tx.query(`UPDATE sales_line SET bo_source_type=$4, bo_source_id=$5, bo_source_no=$6, bo_expected=coalesce($7::date, bo_expected)
                      WHERE company_id=$1 AND doc_kind='so' AND doc_id=$2 AND line_no=$3`, [p.companyId, r.soId, r.lineNo, type, id, no, expected])
+    await linkSource(tx, p.companyId, r.soId, type, id)
     await audit(tx, p, 'back_order_source', 'sales_order', r.soId, null, { soNo: r.soNo, lineNo: r.lineNo, sku: r.sku, qty: D(r.backOrdered).toFixed(), source: type, docNo: no, expected }, ip)
   }
 
@@ -132,6 +134,40 @@ export async function backOrderRoutes(app: FastifyInstance) {
       await link(tx, p, r, 'transfer', t.id, t.docNo, b.expectedDate ?? null, req.ip)
       return { ...(await oneRow(tx, p, b.soId, b.lineNo)), transfer: { id: t.id, docNo: t.docNo } }
     })
+  })
+
+  /** One sales order: what it is short of and not yet buying, and the purchase orders and transfers raised for it. */
+  app.get('/back-orders/order/:id', async req => {
+    const p = me(req)
+    if (!can(p, 'sales', 'view') && !can(p, 'finance', 'view') && !can(p, 'procurement', 'view')) throw forbidden()
+    const id = (req.params as { id: string }).id
+    return withCompany(db, p.companyId, async tx => {
+      const o = (await tx.query<{ branch_id: string; status: string }>('SELECT branch_id, status FROM sales_order WHERE company_id=$1 AND id=$2', [p.companyId, id])).rows[0]
+      if (!o || !canBranch(p, o.branch_id)) throw notFound('Sales order')
+      const lines = await shortLines(tx, p.companyId, id)
+      return { lines, sources: await sourcesOf(tx, p, id), actions: can(p, 'procurement', 'create') && lines.some(l => D(l.toBuy).gt(0)) ? ['buy'] : [] }
+    })
+  })
+
+  /** The sales orders a purchase order or transfer was raised for. */
+  app.get('/back-orders/for/:type/:id', async req => {
+    const p = me(req)
+    const { type, id } = z.object({ type: z.enum(['po', 'transfer']), id: z.string().min(1) }).parse(req.params)
+    if (type === 'po' ? !can(p, 'procurement', 'view') : !can(p, 'inventory', 'view')) throw forbidden()
+    return withCompany(db, p.companyId, async tx => {
+      if (type === 'po') {
+        const po = (await tx.query<{ branch_id: string }>('SELECT branch_id FROM purchase_order WHERE company_id=$1 AND id=$2', [p.companyId, id])).rows[0]
+        if (!po || !canBranch(p, po.branch_id)) throw notFound('Purchase order')
+      }
+      return { orders: await ordersFor(tx, p, type, [id]) }
+    })
+  })
+
+  /** Buy what one order is short of in one step: a draft purchase order for each supplier, linked to the order. */
+  app.post('/back-orders/buy', async req => {
+    const p = me(req)
+    const b = BuyShortIn.extend({ soId: z.string().min(1) }).parse(req.body ?? {})
+    return withCompany(db, p.companyId, async tx => ({ pos: await buyShort(tx, p, b.soId, b, req.ip) }))
   })
 
   /** When the goods are expected, so Sales can tell the customer. */
