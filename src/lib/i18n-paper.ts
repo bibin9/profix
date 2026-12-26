@@ -78,4 +78,5 @@ export const PAPER_AR: Record<string, string> = {
   'Not due': 'غير مستحق',
   'Over {n} days': 'أكثر من {n} يومًا',
   '{a}–{b} days': '{a}–{b} يومًا',
+  "Use the logo's colour on this company's documents": 'استخدم لون الشعار في مستندات هذه الشركة',
 }

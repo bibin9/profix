@@ -17,7 +17,9 @@ import { Attachments, usePendingFiles } from '../components/Attachments'
 // received that way, and returns to a supplier or from a customer without their order or invoice. Server mode only:
 // the demo keeps its documents-from-documents flow.
 import { useEffect, useState } from 'react'
-import { PackageCheck, Undo2, FileText, Truck } from 'lucide-react'
+import { Eye, PackageCheck, Undo2, FileText, Truck } from 'lucide-react'
+import { printView } from '../lib/printDoc'
+import { goodsReceiptView } from '../lib/officePaper'
 import { useApp } from '../lib/store'
 import type { LineDisc, SalesOrder } from '../lib/types'
 import { PurchaseChain } from './Chain'
@@ -294,7 +296,7 @@ export function GRNView({ id, draft }: { id: string; draft?: DraftEdit }) {
     summary: { party: idx.suppliers.get(g.supplierId)?.name ?? '', amount: billSum.total, date: today(), text: [ref.trim(), g.no].filter(Boolean).join(' · ') } }, () => billReceiptOnServer({ advances: adv.body, supplierId: g.supplierId, supplierInvoiceNo: ref, ...adj.sent, lines: billable.map(l => ({ receiptId: g.id, lineNo: l.lineNo!, qty: q(l.lineNo!, l.toBill), price: pr(l.lineNo!, l.cost) })) })),
     r => `Bill ${r.docNo} posted for ${fmtAED(Number(r.total))}.${advancesTaken(r.advances)}`).then(r => { if (r) { setRef(''); setQty({}); setPrice({}) } })
   return (
-    <Drawer wide del={{ type: 'goods_receipt', id: g.id }} title={<>{g.no} <span data-testid="grn-status"><StatusBadge status={grnBilling(idx.data.grns ?? [], idx.data.pos).get(g.id) ?? 'Received'} /></span></>} subtitle={<><ProfileLink type="suppliers" id={g.supplierId} /> · into {idx.whs.get(g.wh)?.name} · {fmtDate(g.date)}</>}
+    <Drawer wide del={{ type: 'goods_receipt', id: g.id }} top={<Btn icon={<Eye size={16} />} onClick={() => printView(idx.data, goodsReceiptView(g))} data-testid="grn-print">{tx('Preview / PDF')}</Btn>} title={<>{g.no} <span data-testid="grn-status"><StatusBadge status={grnBilling(idx.data.grns ?? [], idx.data.pos).get(g.id) ?? 'Received'} /></span></>} subtitle={<><ProfileLink type="suppliers" id={g.supplierId} /> · into {idx.whs.get(g.wh)?.name} · {fmtDate(g.date)}</>}
       // the same progress steps as the other panels (problem 29); UAT 11 Dec: the purchase chain's one stepper (Order, Receipt, Bill, Payment)
       head={<PurchaseChain here="receipt" receiptId={g.id} poId={po?.id} billable={billable.length > 0} testid="grn-steps" />}
       // BRD v1.2, BR-55: from the goods receipt straight to its supplier bill, while any of its order goods are still to bill (the

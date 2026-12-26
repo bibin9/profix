@@ -3,6 +3,7 @@
    with the previous period or the same period last year. Balances (receivables, payables, cash, stock) are shown as of
    the period's end date and are labelled as balances. A figure the books cannot support is shown as "Not available",
    never as zero. Nothing here is written back. */
+import { PrintBrand } from '../../components/PrintBrand'
 import { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, ArrowRight, Banknote, Boxes, HandCoins, Printer, Receipt, ShoppingCart, TrendingUp, Wallet } from 'lucide-react'
 import { useApp } from '../../lib/store'
@@ -227,7 +228,7 @@ export function ExecutiveMis() {
         what={<>{t('Sales, margin, profit and expenses for the period from the general ledger, beside receivables, payables, cash and stock on the end date.')} <ScopeBadge /></>}
         actions={<>{exportBtn}<button className="mis-btn" onClick={() => window.print()}><Printer size={15} aria-hidden /> {t('Print')}</button>
           <button className="mis-btn primary" onClick={() => navigate({ module: 'reports', page: 'profitability' })} data-testid="exec-open-profit">{t('Profitability & Margins')} <ArrowRight size={15} aria-hidden /></button></>} />
-      <div className="mis-print-brand"><span>{idx.data.company.legalName} · TRN {idx.data.company.trn}</span><span>{t('Printed')} {fmtDate(today())}</span></div>
+      <PrintBrand className="mis-print-brand">{idx.data.company.legalName} · TRN {idx.data.company.trn}<br />{t('Printed')} {fmtDate(today())}</PrintBrand>
       <PeriodBar p={p} set={x => setP(o => ({ ...o, ...x }))} today={today()} asOf={asOf}>
         {/* Branch: set once, in the Branch picker at the top of the page (UX review 11 Dec, problem 9); the chip below names it */}
       </PeriodBar>

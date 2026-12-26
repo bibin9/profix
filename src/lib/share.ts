@@ -4,9 +4,10 @@
    gets the same three buttons without each one writing its own export. */
 import { writeSheet, type XCell, type XRow } from './xlsx'
 import { csvEscape } from './util'
+import { logoTag } from './letterhead'
 
 export interface ShareTable { caption: string; header: string[]; rows: { cells: string[]; bold?: boolean }[] }
-export interface ShareReport { title: string; subtitle: string; company: string; tables: ShareTable[] }
+export interface ShareReport { title: string; subtitle: string; company: string; /** the company's logo, on the page and PDF */ logo?: string; tables: ShareTable[] }
 
 /** "AED 1,234.50", "-1,200", "(350.00)", "12 PCS" → a number; "36.3%", dates, names and dashes stay text. */
 export function parseCell(s: string): XCell {
@@ -107,9 +108,9 @@ export function reportHtml(r: ShareReport): string {
     t.rows.map(x => `<tr${x.bold ? ' class="b"' : ''}>${x.cells.map(c => `<td${typeof parseCell(c) === 'number' ? ' class="n"' : ''}>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>${esc(r.title)}</title><style>
 body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#0f1b2d;margin:24px}h1{font-size:20px;margin:0 0 4px}h2{font-size:15px;margin:22px 0 6px}
-.sub{color:#555;font-size:13px;margin-bottom:14px}table{border-collapse:collapse;width:100%;font-size:13px}th,td{border:1px solid #d9dee5;padding:5px 8px;text-align:left}
+.rh{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:14px}.rh .lh-logo{flex:none;max-height:56px;max-width:200px;object-fit:contain}.sub{color:#555;font-size:13px}table{border-collapse:collapse;width:100%;font-size:13px}th,td{border:1px solid #d9dee5;padding:5px 8px;text-align:left}
 th{background:#f3f5f8}td.n{text-align:right;font-variant-numeric:tabular-nums}tr.b td{font-weight:700;background:#fafbfc}</style></head><body>
-<h1>${esc(r.title)}</h1><div class="sub">${esc([r.company, r.subtitle].filter(Boolean).join(' · '))}</div>
+<div class="rh"><div><h1>${esc(r.title)}</h1><div class="sub">${esc([r.company, r.subtitle].filter(Boolean).join(' · '))}</div></div>${logoTag(r.logo)}</div>
 ${r.tables.map((t, i) => table(t, i === 0)).join('\n')}
 </body></html>`
 }

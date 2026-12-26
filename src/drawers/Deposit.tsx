@@ -1,5 +1,7 @@
 import { useState } from 'react'
-import { Undo2 } from 'lucide-react'
+import { Eye, Undo2 } from 'lucide-react'
+import { printView } from '../lib/printDoc'
+import { advanceView } from '../lib/officePaper'
 import { useApp } from '../lib/store'
 import { Btn, Drawer, Field, KV, Section, StatusBadge } from '../components/ui'
 import { Actions } from './common'
@@ -70,6 +72,19 @@ export function DepositUses({ side, id, uses }: { side: Side; id: string; uses: 
   </>
 }
 
+/** The advance as a page with the company's heading: a receipt for the customer, a voucher for the supplier. */
+export function AdvancePrint({ side, id }: { side: Side; id: string }) {
+  const { idx } = useApp(), d = idx.data
+  const c = side === 'customer' ? retainers(d).find(x => x.id === id) : undefined, s = side === 'supplier' ? advances(d).find(x => x.id === id) : undefined
+  const a = c ?? s
+  if (!a) return null
+  const uses = a.uses ? a.uses.filter(u => u.kind === 'apply' && !u.releasedBy).map(u => ({ docId: u.docId, date: u.date, amount: u.amount }))
+    : c ? c.applied.map(u => ({ docId: u.invoiceId, date: u.date, amount: u.amount })) : s!.recoveries.map(u => ({ docId: u.billId, date: u.date, amount: u.amount }))
+  const paper = () => advanceView(side, { ...a, partyId: c ? c.customerId : s!.supplierId, left: c ? retLeft(c) : advLeft(s!), order: c ? d.salesOrders.find(o => o.id === c.soId)?.no : d.pos.find(o => o.id === s!.poId)?.no, vat: c?.vat, ref: c?.ref,
+    uses: uses.map(u => ({ doc: (c ? d.invoices : d.bills).find(x => x.id === u.docId)?.no ?? '', date: u.date, amount: u.amount })) })
+  return <Btn icon={<Eye size={16} />} onClick={() => printView(d, paper())} data-testid="deposit-print">{t('Preview / PDF')}</Btn>
+}
+
 /** A deposit's own panel, opened from its number anywhere (a customer's transactions, a related list, the search). */
 export function DepositView({ side, id }: { side: Side; id: string }) {
   const { idx, can, busy, serverAct, navigate, closeAllDrawers, screenOpen } = useApp()
@@ -84,7 +99,7 @@ export function DepositView({ side, id }: { side: Side; id: string }) {
   const openDocs = left > 0.004 ? (c ? invoicesForAdvance(d, c).map(i => ({ id: i.id, no: i.no, date: i.date, left: invoiceBalance(i) })) : recoverableBills(d, s!).map(b => ({ id: b.id, no: b.no, date: b.date, left: billBalance(b) }))) : []
   const page = cust ? ['finance', 'customer-advances'] as const : ['procurement', 'advances'] as const
   const allocate = (docId: string, no: string, amount: number) => void serverAct(() => applyPartyAdvanceOnServer(side, id, docId, amount), tf('{amt} set against {no}.', { amt: fmtAED(amount), no })).then(r => { if (r) setAmt({}) })
-  return <Drawer wide title={<>{a.no} <StatusBadge status={depositStatus(a.amount, used, refunded)} /></>} subtitle={<><ProfileLink type={cust ? 'customers' : 'suppliers'} id={c ? c.customerId : s!.supplierId} /> · {t(cust ? 'Customer deposit' : 'Supplier advance')} · {fmtDate(a.date)}</>}
+  return <Drawer wide top={<AdvancePrint side={side} id={id} />} title={<>{a.no} <StatusBadge status={depositStatus(a.amount, used, refunded)} /></>} subtitle={<><ProfileLink type={cust ? 'customers' : 'suppliers'} id={c ? c.customerId : s!.supplierId} /> · {t(cust ? 'Customer deposit' : 'Supplier advance')} · {fmtDate(a.date)}</>}
     footer={screenOpen(page[0], page[1]) ? <Actions>{cust && left > 0.004 && can('finance', 'post') && <Btn icon={<Undo2 size={16} />} onClick={() => { closeAllDrawers(); navigate({ module: page[0], page: page[1] }) }} data-testid="deposit-refund">Refund on Customer Advances</Btn>}</Actions> : undefined}>
     <KV items={[['Amount', <b key="a">{fmtAED(a.amount)}</b>], [cust ? 'Allocated to invoices' : 'Recovered from bills', <span key="u" data-testid="deposit-allocated">{fmtAED(used)}</span>], ...(refunded > 0 ? [['Refunded', fmtAED(refunded)] as [string, string]] : []),
       ['Unallocated', <b key="l" data-testid="deposit-left">{fmtAED(left)}</b>], [cust ? 'Received into' : 'Paid from', d.accounts.find(x => x.code === a.bankAccount)?.name ?? (a.bankAccount || t('No bank: a credit held'))],

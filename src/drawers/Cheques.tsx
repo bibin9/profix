@@ -1,6 +1,9 @@
 import { useState } from 'react'
 import { draftTitle } from '../lib/draftTitle'
-import { AlertTriangle } from 'lucide-react'
+import { AlertTriangle, Eye } from 'lucide-react'
+import { printView } from '../lib/printDoc'
+import { chequeView } from '../lib/officePaper'
+import { t as tx } from '../lib/i18n'
 import { useApp } from '../lib/store'
 import { Drawer, Section, KV, StatusBadge, Field, DocStepper, AsideBlock, AsideRow } from '../components/ui'
 import { Btn, Postings, Actions } from './common'
@@ -35,7 +38,7 @@ export function PDCView({ id }: { id: string }) {
   const docs = c.allocations.map(a => inbound ? { a, doc: idx.data.invoices.find(i => i.id === a.docId), kind: 'invoice' as const } : { a, doc: idx.data.bills.find(b => b.id === a.docId), kind: 'bill' as const })
   const live = ['In hand', 'Deposited', 'Issued'].includes(c.status)
   return (
-    <Drawer wide title={<>{c.no} <StatusBadge status={c.status} /></>} subtitle={<>{inbound ? 'Cheque from' : 'Cheque to'} {party?.name} · no. {c.chequeNo} · {c.bankName}</>}
+    <Drawer wide top={<Btn icon={<Eye size={16} />} onClick={() => printView(idx.data, chequeView(c))} data-testid="pdc-print">{tx('Preview / PDF')}</Btn>} title={<>{c.no} <StatusBadge status={c.status} /></>} subtitle={<>{inbound ? 'Cheque from' : 'Cheque to'} {party?.name} · no. {c.chequeNo} · {c.bankName}</>}
       head={<DocStepper steps={steps} />}
       aside={<AsideBlock title="Cheque"><AsideRow label="Amount">{fmtAED(c.amount)}</AsideRow><AsideRow label="Dated">{fmtDate(c.chequeDate)}</AsideRow><AsideRow label={inbound ? 'Deposit to' : 'Drawn on'}>{bank}</AsideRow>{inbound && bouncedCount(idx.data, c.partyId) > 0 ? <AsideRow label="Returned cheques">{bouncedCount(idx.data, c.partyId)}</AsideRow> : null}</AsideBlock>}
       footer={live ? <Actions>

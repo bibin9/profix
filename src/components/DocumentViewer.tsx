@@ -102,7 +102,7 @@ const COLOURS = ['#0f5c63', '#1f3a5f', '#7a2e3a', '#4b3f8f', '#2f5d3a', '#8a4b12
 function Customise({ paper, s, set, onHide, foot }: { paper: Paper; s: PaperSettings; set: (s: PaperSettings) => void; onHide: () => void; foot: ReactNode }) {
   const flip = (list: string[], k: string, on: boolean) => on ? list.filter(x => x !== k) : [...list, k]
   // only what this document has
-  const has: Record<PartKey, boolean> = { logo: !!paper.seller.logo, summary: !!paper.summary, figures: !!paper.figures, words: !!paper.words, bank: !!paper.seller.bank?.trim(), qr: !!paper.qr, aging: !!paper.aging, message: !!(paper.message || s.message.trim()), terms: !!paper.seller.terms?.trim(), signature: !!paper.signatures?.length }
+  const has: Record<PartKey, boolean> = { logo: !!paper.seller.logo, summary: !!paper.summary, figures: !!paper.figures, words: !!paper.words, bank: !!paper.seller.bank?.trim(), qr: !!paper.qr, aging: !!paper.aging, message: !!(paper.message || !paper.office && s.message.trim()), terms: !!paper.seller.terms?.trim(), signature: !!paper.signatures?.length }
   const cols = [...paper.cols.filter(c => c.optional).map(c => ({ key: c.key, label: c.key === 'no' ? 'Line number' : c.label })), ...(paper.details ?? [])]
   // the periods as typed; the page follows once they make sense
   const [days, setDays] = useState(s.ageing.map(String))
