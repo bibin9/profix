@@ -100,9 +100,12 @@ export function setCreditLimit(d: Data, customerId: string, limit: number) {
 /** Proforma invoice: what the customer would be invoiced for the undelivered part of an order. Nothing is posted. */
 export function proformaFor(d: Data, soId: string) {
   const so = d.salesOrders.find(s => s.id === soId) ?? fail('Sales order not found.')
-  const lines = so.lines.map(l => ({ ...l, qty: l.qty - deliveredQty(so, l.sku) })).filter(l => l.qty > 0)
+  // a part of a line takes that part of its amounts too, so the proforma asks only for what is still to come
+  const lines = so.lines.map(l => { const qty = l.qty - deliveredQty(so, l.sku), f = l.qty ? qty / l.qty : 0, x = l as typeof l & { lineNet?: number; lineVat?: number; docShare?: number }
+    return { ...l, qty, ...(x.lineNet != null && x.lineVat != null ? { lineNet: round2(x.lineNet * f), lineVat: round2(x.lineVat * f) } : {}), ...(x.docShare ? { docShare: round2(x.docShare * f) } : {}) } }).filter(l => l.qty > 0)
+  const whole = lines.length === so.lines.length && lines.every((l, i) => l.qty === so.lines[i]!.qty), roundOff = whole ? so.roundOff ?? 0 : 0
   const net = round2(lines.reduce((s, l) => s + l.qty * l.price, 0)), vat = round2(net * VAT_RATE)
-  return { so, lines, net, vat, total: round2(net + vat), validUntil: addDays(today(), 14) }
+  return { so, lines, net, vat, roundOff, total: round2(net + vat + roundOff), validUntil: addDays(today(), 14) }
 }
 
 /** Two price lists, credit limits on a few customers, and one return with a credit note, so the demo shows each. */

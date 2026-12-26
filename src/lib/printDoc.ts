@@ -25,14 +25,16 @@ const TITLE: Record<DocKind, [string, string]> = {
 /** Arabic beside each English label, as UAE tax invoices are usually printed. */
 const AR: Record<string, string> = {
   'Bill to': 'فاتورة إلى', 'Customer LPO no.': 'رقم أمر شراء العميل', 'Deliver to': 'التسليم إلى', Document: 'المستند', Number: 'الرقم', Date: 'التاريخ', Item: 'الصنف', Qty: 'الكمية', 'Unit price': 'سعر الوحدة',
-  'Taxable amount': 'المبلغ الخاضع للضريبة', 'VAT rate': 'نسبة الضريبة', VAT: 'الضريبة', Total: 'الإجمالي', 'Total excluding VAT': 'الإجمالي بدون الضريبة',
+  'Taxable amount': 'المبلغ الخاضع للضريبة', 'VAT rate': 'نسبة الضريبة', VAT: 'الضريبة', Total: 'الإجمالي', 'Total excluding VAT': 'الإجمالي بدون الضريبة', 'Total before discount': 'الإجمالي قبل الخصم', 'Total discount': 'إجمالي الخصم', 'Round off': 'التقريب',
   'Total including VAT': 'الإجمالي شامل الضريبة', 'Prepared by': 'أعدّه', 'Authorised signatory': 'المفوض بالتوقيع', 'Bank details': 'التفاصيل المصرفية', 'Received by (name, signature, date)': 'استلمه (الاسم والتوقيع والتاريخ)',
   'Statement of Account': 'كشف حساب', 'Opening balance': 'الرصيد الافتتاحي', 'Closing balance': 'الرصيد الختامي', Debit: 'مدين', Credit: 'دائن', Balance: 'الرصيد', Details: 'التفاصيل',
   Customer: 'العميل', Supplier: 'المورّد', 'Received from': 'استلمنا من', Currency: 'العملة', 'Due date': 'تاريخ الاستحقاق', 'Valid until': 'صالح حتى', 'Sales order': 'أمر البيع', 'Delivery note': 'إذن التسليم', 'Statement date': 'تاريخ الكشف', 'Payment terms': 'شروط الدفع', Salesman: 'مندوب المبيعات', Reference: 'المرجع', 'VAT treatment': 'المعاملة الضريبية', 'Not due': 'غير مستحق', 'Over 90': 'أكثر من 90', 'Amount due': 'المبلغ المستحق', 'Zero rated (export)': 'خاضع لنسبة الصفر (تصدير)',
 }
 export interface PrintSpec {
   kind: DocKind; no: string; date: string; customerId: string
-  meta: [string, string][]; lines: { sku: string; qty: number; price?: number; uom?: string; mix?: boolean; /** the line's own item description */ desc?: string; /** the line's own net and VAT, where the document keeps them (each at its tax code) */ lineNet?: number; lineVat?: number }[]; note?: string
+  meta: [string, string][]; lines: { sku: string; qty: number; price?: number; uom?: string; mix?: boolean; /** the line's own item description */ desc?: string; /** the line's own net and VAT, where the document keeps them (each at its tax code) */ lineNet?: number; lineVat?: number; /** its share of the discount on the whole document, inside price and lineNet (26 Dec) */ docShare?: number }[]; note?: string
+  /** The round-off, part of the total (26 Dec). */
+  roundOff?: number
   /** VAT rate on the document: 0 for a zero-rated export. Defaults to the standard 5%. */
   rate?: number
   /** Billed in a foreign currency: the total is also shown in that currency at the document's rate (VAT stays in AED). */
@@ -125,7 +127,9 @@ export function docPaper(d: Data, p: PrintSpec): Paper {
   const net = Math.round(p.lines.reduce((s, l) => s + (own ? l.lineNet! : l.qty * (l.price ?? 0)), 0) * 100) / 100
   const vat = own ? Math.round(p.lines.reduce((s, l) => s + l.lineVat!, 0) * 100) / 100 : Math.round(net * rate * 100) / 100
   const oneRate = !own || p.lines.every(l => Math.abs(l.lineVat! - l.lineNet! * rate) < 0.011)
-  const sign = p.kind === 'credit-note' ? '−' : '', cur = c.currency || 'AED', total = net + vat
+  const sign = p.kind === 'credit-note' ? '−' : '', cur = c.currency || 'AED', ro = p.roundOff ?? 0, total = Math.round((net + vat + ro) * 100) / 100
+  // client 26 Dec: a discount on the whole document is shown on its own, so the lines keep their price before it
+  const docDisc = Math.round(p.lines.reduce((s, l) => s + (l.docShare ?? 0), 0) * 100) / 100, unit = (l: PrintSpec['lines'][number]) => (l.price ?? 0) + (l.docShare && l.qty ? l.docShare / l.qty : 0)
   const taxed = p.kind === 'tax-invoice' || p.kind === 'credit-note'
   const col = (key: string, label: string, optional = false, suffix = '') => ({ key, label: label + suffix, ar: AR[label], num: key !== 'no' && key !== 'item', ...(optional ? { optional } : {}) })
   const qr = taxed ? invoiceQrPayload(c.legalName, c.trn, p.date, total, vat) : ''
@@ -138,10 +142,11 @@ export function docPaper(d: Data, p: PrintSpec): Paper {
     details: ITEM_DETAILS,
     rows: p.lines.map((l, i) => {
       const it = d.items.find(x => x.sku === l.sku) ?? d.inactiveItems?.find(x => x.sku === l.sku); const ln = l.lineNet ?? l.qty * (l.price ?? 0); const lv = l.lineVat ?? ln * rate, r = l.lineVat != null && ln ? Math.round(lv / ln * 200) / 200 : rate
-      return { line: l.sku, cells: { no: String(i + 1), item: it?.name ?? l.sku, qty: qtyPrint(it, l), price: aed(l.price ?? 0), net: aed(ln), rate: r ? `${Math.round(r * 1000) / 10}%` : '0%', vat: aed(lv), total: aed(ln + lv) }, notes: itemNotes(it, l.sku, l.desc) }
+      return { line: l.sku, cells: { no: String(i + 1), item: it?.name ?? l.sku, qty: qtyPrint(it, l), price: aed(unit(l)), net: aed(ln), rate: r ? `${Math.round(r * 1000) / 10}%` : '0%', vat: aed(lv), total: aed(ln + lv) }, notes: itemNotes(it, l.sku, l.desc) }
     }),
     empty: 'No lines on this document.',
-    totals: priced ? [{ ...fact('Total excluding VAT', `${sign}${cur} ${aed(net)}`) }, { label: `VAT${oneRate ? ` ${rate ? Math.round(rate * 100) : 0}%` : ''}`, ar: AR.VAT, value: `${sign}${cur} ${aed(vat)}` },
+    totals: priced ? [...(docDisc ? [{ ...fact('Total before discount', `${sign}${cur} ${aed(net + docDisc)}`), id: 'paper-before' }, { ...fact('Total discount', `${sign ? '' : '−'}${cur} ${aed(docDisc)}`), id: 'paper-discount' }] : []), { ...fact('Total excluding VAT', `${sign}${cur} ${aed(net)}`) }, { label: `VAT${oneRate ? ` ${rate ? Math.round(rate * 100) : 0}%` : ''}`, ar: AR.VAT, value: `${sign}${cur} ${aed(vat)}` },
+      ...(ro ? [{ ...fact('Round off', `${(ro < 0) !== !!sign ? '−' : '+'}${cur} ${aed(Math.abs(ro))}`), id: 'paper-round-off' }] : []),
       { ...fact('Total including VAT', `${sign}${cur} ${aed(total)}`), strong: true, id: 'paper-total' },
       ...(p.fx ? [{ label: `Total in ${p.fx.currency}`, value: `${sign}${p.fx.currency} ${aed(Math.round(total / p.fx.rate * 100) / 100)}`, sub: `1 ${p.fx.currency} = ${cur} ${p.fx.rate}`, id: 'paper-fx' }] : [])] : [],
     ...(priced && p.kind !== 'enquiry' && cur === 'AED' ? { words: amountInWords(total) } : {}),
