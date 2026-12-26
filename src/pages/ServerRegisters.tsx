@@ -10,6 +10,7 @@ import { PRINT_TAGLINE } from '../lib/brand'
 import { useEffect, useRef, useState } from 'react'
 import { BookOpen, Printer, Receipt, Scale, Wallet } from 'lucide-react'
 import { useApp } from '../lib/store'
+import { replaceScreen } from '../lib/backTrail'
 import { ls } from '../lib/tenants'
 import { t } from '../lib/i18n'
 import { useOnReportBar, usePageExport } from '../lib/exportActions'
@@ -101,7 +102,7 @@ export function DocRegisterPage({ side }: { side: RegisterSide }) {
     return () => window.removeEventListener('hashchange', on)
   })
   useEffect(() => { try { ls.set(KEY, shown) } catch { /* ignore */ } }, [KEY, shown])
-  const choose = (id: string) => { setTab(id); history.replaceState(null, '', `#/${PAGE[side].join('/')}/${id}`) }
+  const choose = (id: string) => { setTab(id); replaceScreen(`#/${PAGE[side].join('/')}/${id}`) }
   const rowRef = useRef<HTMLDivElement>(null)
   useEffect(() => { rowRef.current?.querySelector<HTMLElement>('button.on')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }) }, [shown])
   const strip = (

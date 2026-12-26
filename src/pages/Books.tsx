@@ -4,7 +4,7 @@ import { useItemRate } from '../lib/priceTax'
 import { useMemo, useState } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
 import { ArrowDown, ArrowUp, CalendarClock, CalendarRange, HandCoins, Landmark, ListChecks, Pause, Play, Plus, Repeat, SkipForward, Trash2, Undo2, Wallet } from 'lucide-react'
-import { t as tx, tf } from '../lib/i18n'
+import { t as tx, tf, tAttr } from '../lib/i18n'
 import { useApp } from '../lib/store'
 import { rateOf, useTaxCodes } from '../lib/taxCodes'
 import { FREQUENCIES, applyAdvance, bankRules, invoicesForAdvance, isDue, moveRule, recurAmount, recurParty, recurring, refundAdvance, retApplied, retLeft, retRefunded, retainers, receiveAdvance, ruleFor, runDue, runNow, saveRecurring, saveRule, setRecurStatus, skipNext, toggleRule, upcoming, schedule, type Frequency, type RecurKind, type RecurLine, type RuleDirection } from '../lib/books'
@@ -134,7 +134,7 @@ function RecurringForm({ id, onClose, onSaved }: { id?: string; onClose: () => v
   return (
     <Section title={id ? `Edit ${ex?.no}` : 'New recurring profile'} actions={<Btn onClick={onClose}>Cancel</Btn>}>
       <div data-testid="rec-form">
-        {!id && <div className="seg" role="tablist" aria-label="What it creates">{(['invoice', 'bill', 'journal'] as RecurKind[]).map(k => <button key={k} role="tab" aria-selected={kind === k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)} data-testid={`rec-kind-${k}`}>{KIND_LABEL[k]}</button>)}</div>}
+        {!id && <div className="seg" role="tablist" aria-label={tAttr('What it creates')}>{(['invoice', 'bill', 'journal'] as RecurKind[]).map(k => <button key={k} role="tab" aria-selected={kind === k} className={kind === k ? 'on' : ''} onClick={() => setKind(k)} data-testid={`rec-kind-${k}`}>{KIND_LABEL[k]}</button>)}</div>}
         <div className="form-grid">
           <Field label="Name"><input value={f.name} onChange={e => set('name', e.target.value)} placeholder={kind === 'invoice' ? 'e.g. AMC: Corniche Facilities' : kind === 'bill' ? 'e.g. Warehouse rent' : 'e.g. Insurance released monthly'} data-testid="rec-name" /></Field>
           <Field label="Repeats"><select value={f.frequency} onChange={e => set('frequency', e.target.value)} data-testid="rec-freq">{FREQUENCIES.map(x => <option key={x}>{x}</option>)}</select></Field>
@@ -148,16 +148,16 @@ function RecurringForm({ id, onClose, onSaved }: { id?: string; onClose: () => v
             <Field label="Amount before VAT (AED)" hint="5% VAT is added, unless the supplier is overseas"><input inputMode="decimal" value={f.net} onChange={e => set('net', e.target.value)} data-testid="rec-net" /></Field>
             <Field label="Supplier reference" hint="The month is added: RENT-AQZ/2026-12"><input value={f.supplierRef} onChange={e => set('supplierRef', e.target.value)} placeholder="e.g. RENT-AQZ" data-testid="rec-ref" /></Field>
           </>}
-          {kind === 'journal' && <Field label="Description" wide><input value={f.memo} onChange={e => set('memo', e.target.value)} placeholder="e.g. Monthly share of the annual insurance premium" /></Field>}
+          {kind === 'journal' && <Field label="Description" wide><input value={f.memo} onChange={e => set('memo', e.target.value)} placeholder={tAttr('e.g. Monthly share of the annual insurance premium')} /></Field>}
         </div>
-        {kind === 'invoice' && <table className="dt line-table" data-testid="rec-lines"><thead><tr>{server && <th>Item or service</th>}{server && <th className="lc-brand">{tx('Brand')}</th>}<th>What is billed</th><th className="num">Qty</th><th className="num">Price (AED)</th><th className="num">{tx('With tax')}</th><th className="num">Amount</th><th aria-label="Remove" /></tr></thead><tbody>
+        {kind === 'invoice' && <table className="dt line-table" data-testid="rec-lines"><thead><tr>{server && <th>Item or service</th>}{server && <th className="lc-brand">{tx('Brand')}</th>}<th>What is billed</th><th className="num">Qty</th><th className="num">Price (AED)</th><th className="num">{tx('With tax')}</th><th className="num">Amount</th><th aria-label={tAttr('Remove')} /></tr></thead><tbody>
           {lines.map((l, i) => <tr key={i}>
             {server && <td><MasterSelect kind="item" newOnServer noOpen value={l.sku ?? ''} onChange={v => { const it = d.items.find(x => x.sku === v); setLines(ls => ls.map((x, j) => j === i ? { ...x, sku: v, description: x.description || it?.description || it?.name || '', price: x.price || it?.price || 0 } : x)) }} testid={`rec-item-${i}`}><option value="">Choose…</option>{sellable.map(it => <option key={it.sku} value={it.sku}>{it.sku} · {it.name}</option>)}</MasterSelect></td>}{server && <td className="lc-brand" data-testid={l.sku ? `item-brand-${l.sku}` : undefined}>{l.sku ? itemWords(d.items.find(x => x.sku === l.sku)).brand : ''}</td>}
-            <td><input value={l.description} onChange={e => setLines(ls => ls.map((x, j) => j === i ? { ...x, description: e.target.value } : x))} placeholder="e.g. Monthly maintenance visit" aria-label={`Line ${i + 1}`} data-testid={`rec-line-${i}`} style={{ width: '100%' }} /></td>
+            <td><input value={l.description} onChange={e => setLines(ls => ls.map((x, j) => j === i ? { ...x, description: e.target.value } : x))} placeholder={tAttr('e.g. Monthly maintenance visit')} aria-label={`Line ${i + 1}`} data-testid={`rec-line-${i}`} style={{ width: '100%' }} /></td>
             <td className="num"><input type="number" min={0} className="amt" value={l.qty} onChange={e => setLines(ls => ls.map((x, j) => j === i ? { ...x, qty: Number(e.target.value) } : x))} aria-label={`Quantity ${i + 1}`} /></td>
             <td className="num"><input type="number" min={0} step={0.01} className="amt" value={l.price || ''} onChange={e => setLines(ls => ls.map((x, j) => j === i ? { ...x, price: Number(e.target.value) } : x))} aria-label={`Price ${i + 1}`} data-testid={`rec-price-${i}`} /></td><td className="num lc-incl"><WithTax bare sku={l.sku || String(i + 1)} excl={l.price || undefined} rate={rateFor(l.sku ?? '')} onExcl={v => setLines(ls => ls.map((x, j) => j === i ? { ...x, price: v } : x))} testid={`rec-price-tax-${i}`} /></td>
             <td className="num">{fmtAED(l.qty * l.price)}</td>
-            <td>{lines.length > 1 && <button className="link small" onClick={() => setLines(ls => ls.filter((_, j) => j !== i))} aria-label="Remove line"><Trash2 size={14} /></button>}</td>
+            <td>{lines.length > 1 && <button className="link small" onClick={() => setLines(ls => ls.filter((_, j) => j !== i))} aria-label={tAttr('Remove line')}><Trash2 size={14} /></button>}</td>
           </tr>)}
           <tr><td colSpan={server ? 8 : 6}><button className="link small" onClick={() => setLines([...lines, { description: '', qty: 1, price: 0 }])}>+ Add line</button></td></tr>
         </tbody></table>}
@@ -227,8 +227,8 @@ export function CustomerAdvancesPage() {
           <Field label="Amount received (AED)"><input inputMode="decimal" value={f.amount} onChange={e => setF({ ...f, amount: e.target.value })} data-testid="cadv-amount" /></Field>
           {server && !f.soId && myBranches.length > 1 && <Field label="Branch"><MasterSelect kind="branch" newOnServer value={f.branchId} onChange={v => setF({ ...f, branchId: v })} testid="cadv-branch">{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect></Field>}
           <Field label="Received into"><MasterSelect kind="bank" newOnServer value={f.bankAccount} onChange={v => setF({ ...f, bankAccount: v })}>{d.accounts.filter(x => x.bank).map(x => <option key={x.code} value={x.code}>{x.name}</option>)}</MasterSelect></Field>
-          <Field label="Reference"><input value={f.ref} onChange={e => setF({ ...f, ref: e.target.value })} placeholder="e.g. TT 88412 or cheque number" data-testid="cadv-ref" /></Field>
-          <Field label="Note" wide><input value={f.note} onChange={e => setF({ ...f, note: e.target.value })} placeholder="e.g. 30% deposit on the hotel order" /></Field>
+          <Field label="Reference"><input value={f.ref} onChange={e => setF({ ...f, ref: e.target.value })} placeholder={tAttr('e.g. TT 88412 or cheque number')} data-testid="cadv-ref" /></Field>
+          <Field label="Note" wide><input value={f.note} onChange={e => setF({ ...f, note: e.target.value })} placeholder={tAttr('e.g. 30% deposit on the hotel order')} /></Field>
         </div>
         <div className="inline-form"><Btn variant="primary" disabled={busy || !f.customerId} onClick={receive} data-testid="cadv-save">Record advance</Btn><FormCtl dirty={JSON.stringify(f) !== JSON.stringify(cadvBlank())} onReset={() => setF(cadvBlank())} /><Btn onClick={() => setAdd(false)}>Cancel</Btn></div>
       </Section>}
@@ -247,9 +247,9 @@ export function CustomerAdvancesPage() {
                 <button className="link small" onClick={() => openDrawer({ kind: 'invoice', id: String(x._id) })}>Open</button></span> : null },
             ]} rows={invoicesForAdvance(d, a).map(i => ({ _id: i.id, no: i.no, date: i.date, total: i.total, left: invoiceBalance(i), sug: Math.min(retLeft(a), invoiceBalance(i)) }))} empty="No open invoices for this customer yet. When their invoice is posted, apply the advance here." />
             {canPost && (refund ? <div className="inline-form" data-testid="cadv-refund-form">
-              <input inputMode="decimal" value={refund.amount} onChange={e => setRefund({ ...refund, amount: e.target.value })} aria-label="Refund amount" style={{ width: 110 }} data-testid="cadv-refund-amt" />
-              <input value={refund.reason} onChange={e => setRefund({ ...refund, reason: e.target.value })} placeholder="Why, e.g. Order cancelled" aria-label="Refund reason" data-testid="cadv-refund-reason" />
-              {!a.bankAccount && <select value={refund.bank ?? ''} onChange={e => setRefund({ ...refund, bank: e.target.value })} aria-label="Pay the refund from" data-testid="cadv-refund-bank">{banks.map(x => <option key={x.code} value={x.code}>{x.code} · {x.name}</option>)}</select>}
+              <input inputMode="decimal" value={refund.amount} onChange={e => setRefund({ ...refund, amount: e.target.value })} aria-label={tAttr('Refund amount')} style={{ width: 110 }} data-testid="cadv-refund-amt" />
+              <input value={refund.reason} onChange={e => setRefund({ ...refund, reason: e.target.value })} placeholder={tAttr('Why, e.g. Order cancelled')} aria-label={tAttr('Refund reason')} data-testid="cadv-refund-reason" />
+              {!a.bankAccount && <select value={refund.bank ?? ''} onChange={e => setRefund({ ...refund, bank: e.target.value })} aria-label={tAttr('Pay the refund from')} data-testid="cadv-refund-bank">{banks.map(x => <option key={x.code} value={x.code}>{x.code} · {x.name}</option>)}</select>}
               <Btn variant="primary" disabled={busy || !(a.bankAccount || refund.bank)} onClick={() => doRefund(a.id, refund, a.bankAccount || refund.bank || '')} data-testid="cadv-refund-save">Refund</Btn>
               <Btn onClick={() => setRefund(null)}>Cancel</Btn></div>
               : <Btn variant="ghost" icon={<Undo2 size={14} />} onClick={() => setRefund({ amount: String(retLeft(a)), reason: '', bank: banks[0]?.code })} data-testid="cadv-refund">Refund unused amount</Btn>)}
@@ -292,12 +292,12 @@ export function BankRulesPage() {
       </div>
       {form && <Section title={form.id ? 'Edit rule' : 'New bank rule'} actions={<Btn onClick={() => setForm(null)}>Cancel</Btn>}>
         <div className="form-grid" data-testid="br-form">
-          <Field label="Rule name"><input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="e.g. DEWA bills" data-testid="br-name" /></Field>
+          <Field label="Rule name"><input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder={tAttr('e.g. DEWA bills')} data-testid="br-name" /></Field>
           <Field label="Narrative contains" hint="Separate words with commas: all must appear (e.g. SALIK, TOP UP)"><input value={form.contains} onChange={e => setForm({ ...form, contains: e.target.value })} placeholder="e.g. DEWA" data-testid="br-contains" /></Field>
           <Field label="Applies to"><select value={form.direction} onChange={e => setForm({ ...form, direction: e.target.value as RuleDirection })} data-testid="br-dir">{(['Money out', 'Money in', 'Either'] as RuleDirection[]).map(x => <option key={x}>{x}</option>)}</select></Field>
           <Field label="Book to account"><MasterSelect kind="account" newOnServer value={form.account} onChange={v => setForm({ ...form, account: v })} testid="br-account">{d.accounts.filter(a => !a.bank).map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</MasterSelect></Field>
           <Field label="VAT"><label className="check"><input type="checkbox" checked={form.vat} onChange={e => setForm({ ...form, vat: e.target.checked })} data-testid="br-vat" /> The amount includes 5% VAT: split it out</label></Field>
-          <Field label="Description on the entry"><input value={form.memo} onChange={e => setForm({ ...form, memo: e.target.value })} placeholder="e.g. DEWA bill" /></Field>
+          <Field label="Description on the entry"><input value={form.memo} onChange={e => setForm({ ...form, memo: e.target.value })} placeholder={tAttr('e.g. DEWA bill')} /></Field>
         </div>
         <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={() => void run(dd => { saveRule(dd, form, user.id) }, () => bankRuleOnServer({ ...form, version: rules.find(r => r.id === form.id)?.version }), form.id ? 'Rule saved.' : 'Rule created. Matching lines on the statement are now offered for booking.').then(done => { if (done) setForm(null) })} data-testid="br-save">{form.id ? 'Save rule' : 'Create rule'}</Btn></div>
       </Section>}
@@ -306,14 +306,14 @@ export function BankRulesPage() {
           { key: 'order', label: '#', type: 'num' }, { key: 'name', label: 'Rule' }, { key: 'contains', label: 'Narrative contains' }, { key: 'dir', label: 'Applies to' }, { key: 'acc', label: 'Books to' },
           { key: 'vat', label: 'VAT' }, { key: 'used', label: 'Used', type: 'num' }, { key: 'active', label: 'Status', render: x => <Badge tone={x.active ? 'green' : 'neutral'}>{x.active ? 'On' : 'Off'}</Badge> },
           { key: 'act', label: '', noSort: true, noCsv: true, render: x => canPost ? <span className="rem-acts">
-            <button className="link small" aria-label="Move up" disabled={busy || x.order === 1} onClick={() => void run(dd => moveRule(dd, String(x._id), -1), () => moveBankRuleOnServer(String(x._id), -1))} data-testid={`br-up-${x.order}`}><ArrowUp size={14} /></button>
-            <button className="link small" aria-label="Move down" disabled={busy || x.order === rules.length} onClick={() => void run(dd => moveRule(dd, String(x._id), 1), () => moveBankRuleOnServer(String(x._id), 1))} data-testid={`br-down-${x.order}`}><ArrowDown size={14} /></button>
+            <button className="link small" aria-label={tAttr('Move up')} disabled={busy || x.order === 1} onClick={() => void run(dd => moveRule(dd, String(x._id), -1), () => moveBankRuleOnServer(String(x._id), -1))} data-testid={`br-up-${x.order}`}><ArrowUp size={14} /></button>
+            <button className="link small" aria-label={tAttr('Move down')} disabled={busy || x.order === rules.length} onClick={() => void run(dd => moveRule(dd, String(x._id), 1), () => moveBankRuleOnServer(String(x._id), 1))} data-testid={`br-down-${x.order}`}><ArrowDown size={14} /></button>
             <button className="btn btn-sm btn-edit" onClick={() => { const r = rules.find(y => y.id === x._id)!; setForm({ id: r.id, name: r.name, contains: r.contains.join(', '), direction: r.direction, account: r.account, vat: r.vat, memo: r.memo }) }} data-testid={`br-edit-${x.order}`}>Edit</button>
             <button className="link small" disabled={busy} onClick={() => void run(dd => toggleRule(dd, String(x._id), user.id), () => toggleBankRuleOnServer(String(x._id)))} data-testid={`br-toggle-${x.order}`}>{x.active ? 'Switch off' : 'Switch on'}</button></span> : null },
         ]} rows={rules.map((r, i) => ({ _id: r.id, order: i + 1, name: r.name, contains: r.contains.join(' + '), dir: r.direction, acc: acc(r.account), vat: r.vat ? '5% split out' : 'No VAT', used: r.used, active: r.active }))} empty="No rules yet." /></div>
       </Section>
       <Section title="Try a narrative">
-        <div className="inline-form"><input value={test} onChange={e => setTest(e.target.value)} style={{ minWidth: 340 }} aria-label="Bank narrative to test" data-testid="br-test" />
+        <div className="inline-form"><input value={test} onChange={e => setTest(e.target.value)} style={{ minWidth: 340 }} aria-label={tAttr('Bank narrative to test')} data-testid="br-test" />
           <span data-testid="br-test-result">{testHit ? <><Badge tone="green">{testHit.name}</Badge> books to {acc(testHit.account)}{testHit.vat ? ', VAT split out' : ''}</> : <Badge tone="neutral">No rule fits: it waits for a person</Badge>}</span></div>
       </Section>
       <Section title="Statement lines a rule will book">

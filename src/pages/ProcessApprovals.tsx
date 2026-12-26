@@ -5,7 +5,7 @@ import { useApp, type DrawerSpec, type Route } from '../lib/store'
 import { Btn, Section, Badge, Field, KV, Modal, EmptyState } from '../components/ui'
 import { fmtAED, fmtDate, today } from '../lib/util'
 import { companyWhen } from '../lib/when'
-import { t as tx, tf } from '../lib/i18n'
+import { t as tx, tf, tAttr } from '../lib/i18n'
 import { whoName } from '../lib/setupWords'
 import { decideClaimOnServer, decideLeaveOnServer, decideMrOnServer, estimateStepOnServer, musterStepOnServer, payrollStepOnServer } from '../lib/server'
 import { usePages } from '../components/PagedRows'
@@ -261,7 +261,7 @@ function Delegates() {
           <Field label="Who decides for them" required><select value={f.delegateId} onChange={e => setF({ ...f, delegateId: e.target.value })} data-testid="pa-delegate-to"><option value="">Choose a person</option>{d.users.filter(u => u.id !== who).map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</select></Field>
           <Field label="First day" required><input type="date" value={f.from} onChange={e => setF({ ...f, from: e.target.value })} data-testid="pa-delegate-from" /></Field>
           <Field label="Last day" required><input type="date" value={f.to} min={f.from} onChange={e => setF({ ...f, to: e.target.value })} data-testid="pa-delegate-until" /></Field>
-          <Field label="Note" wide><input value={f.note} onChange={e => setF({ ...f, note: e.target.value })} placeholder="e.g. Annual leave" maxLength={200} data-testid="pa-delegate-note" /></Field>
+          <Field label="Note" wide><input value={f.note} onChange={e => setF({ ...f, note: e.target.value })} placeholder={tAttr('e.g. Annual leave')} maxLength={200} data-testid="pa-delegate-note" /></Field>
         </div>
       </Modal>}
     </Section>

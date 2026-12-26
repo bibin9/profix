@@ -1,3 +1,4 @@
+import { tAttr } from '../lib/i18n'
 import { DeleteRecord } from '../components/DeleteRecord'
 import { useState } from 'react'
 import { MasterSelect, WrapSelect } from '../components/MasterSelect'
@@ -61,7 +62,7 @@ export function SupplierAdvancesPage() {
           <Field label="Recover from each bill" hint="100% recovers it from the next bill; 20% holds back a fifth of each progress bill"><select value={f.recoveryPct} onChange={e => setF({ ...f, recoveryPct: e.target.value })} data-testid="adv-pct">{[100, 50, 25, 20, 10].map(n => <option key={n} value={n}>{n}%</option>)}</select></Field>
           {server && !f.poId && myBranches.length > 1 && <Field label="Branch"><select value={f.branchId} onChange={e => setF({ ...f, branchId: e.target.value })} data-testid="adv-branch">{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>}
           <Field label="Paid from"><MasterSelect kind="bank" newOnServer value={f.bankAccount} onChange={v => setF({ ...f, bankAccount: v })}>{d.accounts.filter(x => x.bank).map(x => <option key={x.code} value={x.code}>{x.name}</option>)}</MasterSelect></Field>
-          <Field label="Note" wide><input value={f.note} onChange={e => setF({ ...f, note: e.target.value })} placeholder="e.g. Mobilisation advance, 10% of subcontract" /></Field>
+          <Field label="Note" wide><input value={f.note} onChange={e => setF({ ...f, note: e.target.value })} placeholder={tAttr('e.g. Mobilisation advance, 10% of subcontract')} /></Field>
         </div>
         <div className="inline-form"><Btn variant="primary" disabled={busy || !f.supplierId} onClick={pay} data-testid="adv-save">Pay advance</Btn><FormCtl dirty={JSON.stringify(f) !== JSON.stringify(advBlank())} onReset={() => setF(advBlank())} /><Btn onClick={() => setAdd(false)}>Cancel</Btn></div>
       </Section>}
@@ -127,7 +128,7 @@ export function PaymentTermsPage() {
 
       {edit && <Section title={edit.id ? `Edit ${edit.name}` : 'New payment terms'}>
         <div data-testid="pt-form">
-          <div className="inline-form"><label className="tf"><span>Name</span><input value={edit.name} onChange={e => setEdit({ ...edit, name: e.target.value })} placeholder="e.g. Contract 30 / 60 / 10" data-testid="pt-name" /></label></div>
+          <div className="inline-form"><label className="tf"><span>Name</span><input value={edit.name} onChange={e => setEdit({ ...edit, name: e.target.value })} placeholder={tAttr('e.g. Contract 30 / 60 / 10')} data-testid="pt-name" /></label></div>
           {edit.lines.map((l, i) => <div key={i} className="inline-form">
             <label className="tf"><span>Instalment</span><input value={l.label} onChange={e => setEdit({ ...edit, lines: edit.lines.map((x, k) => k === i ? { ...x, label: e.target.value } : x) })} aria-label={`Instalment ${i + 1}`} /></label>
             <label className="tf"><span>%</span><input value={String(l.pct)} onChange={e => setEdit({ ...edit, lines: edit.lines.map((x, k) => k === i ? { ...x, pct: Number(e.target.value) || 0 } : x) })} inputMode="decimal" aria-label={`Percent ${i + 1}`} data-testid={`pt-pct-${i}`} /></label>

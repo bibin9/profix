@@ -162,12 +162,15 @@ test('bank reconciliation: Finance enters the statement balance and ticks entrie
   const amount = Number(cleared.replace(/[^0-9.]/g, '')) * (/[-\u2212(]/.test(cleared) ? -1 : 1)
   await page.getByTestId('stmt-balance').fill(String(amount))
   await page.getByTestId('stmt-balance').blur()
-  await expect(page.getByTestId('rec-diff')).toContainText('Reconciled')
+  // since 26 Dec an account below zero in the books is not plainly "Reconciled", even when the ticked entries match
+  const book = await page.locator('.rec-grid div').nth(0).locator('b').innerText()
+  const agreed = /[-\u2212(]\s*[\d.,]*[1-9]/.test(book) ? 'Matched, but below zero' : 'Reconciled'
+  await expect(page.getByTestId('rec-diff')).toContainText(agreed)
   await shot(page, '428-bank-reconciled')
   await page.reload()
   await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
   await page.goto('/#/finance/bank')
-  await expect(page.getByTestId('rec-diff')).toContainText('Reconciled')
+  await expect(page.getByTestId('rec-diff')).toContainText(agreed)
   const saved = (await apiGet<{ account: string; statementBalance: string }[]>(page, '/bank-recs')).find(r => r.account === '1110')!
   expect(Number(saved.statementBalance)).toBe(amount)
   // the storekeeper: no finance rights, the server refuses
