@@ -20,7 +20,7 @@ import { adjustLedgers, roundOffLine, RoundOffIn, withRoundOff } from '../adjust
 import * as proc from '../process/engine.js'
 import { anOrder } from '../orderWords.js'
 import { partyTerms } from './pricing.js'
-import { FxIn, fxCols, tagFx, pricingRate, withPartyCurrency, currencyDecimals, foreignOpenOf, foreignSettle, ForeignSettleIn, checkBankCurrency, baseCurrency } from '../fx.js'
+import { FxIn, fxCols, tagFx, pricingRate, withPartyCurrency, requireAllowedCurrency, currencyDecimals, foreignOpenOf, foreignSettle, ForeignSettleIn, checkBankCurrency, baseCurrency } from '../fx.js'
 import { checkListValue } from '../lists.js'
 import { BatchInZ } from '../batchz.js'
 import { billAdvances } from './advances.js'
@@ -447,6 +447,7 @@ export async function createPO(tx: Tx, p: Principal, b: z.infer<typeof POIn>, ip
   const s = await supplier(tx, p.companyId, b.supplierId)
   b.fx = await withPartyCurrency(tx, p.companyId, b.fx, s.currency, b.date, s.base)
   const fxc = await fxCols(tx, p.companyId, b.fx)
+  await requireAllowedCurrency(tx, p.companyId, s.id, fxc[0])
   const w = await warehouse(tx, p.companyId, b.wh)
   requireBranch(p, w.branchId)
   // Process Setup: where supplier quotes or a purchase request are mandatory, an order comes from an awarded RFQ
@@ -863,6 +864,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
       if (!r.rowCount) throw conflict('Someone else changed this order after you opened it. Reload and try again.')
       await tx.query('DELETE FROM purchase_order_line WHERE company_id=$1 AND po_id=$2', [p.companyId, id])
       const fxc = await fxCols(tx, p.companyId, b.fx)
+      await requireAllowedCurrency(tx, p.companyId, s.id, fxc[0], s.id === before.supplierId ? before.currency ?? null : undefined)
       const { fxTotal } = await writePOLines(tx, p, id, b, s.vat_treatment, pricingRate(b.fx, fxc))
       await tx.query('UPDATE purchase_order SET currency=$3, fx_rate=$4, fx_total=$5 WHERE company_id=$1 AND id=$2', [p.companyId, id, fxc[0], fxc[1], fxc[0] && fxTotal ? fxTotal.toFixed(4) : null])
       { const { grns: _g, ...was } = before; void _g; await audit(tx, p, 'update', 'purchase_order', id, was, b, req.ip) }
@@ -896,6 +898,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
       if (!r.rowCount) throw conflict('Someone else changed this order after you opened it. Reload and try again.')
       await tx.query('DELETE FROM purchase_order_line WHERE company_id=$1 AND po_id=$2', [p.companyId, id])
       const fxc = await fxCols(tx, p.companyId, b.fx)
+      await requireAllowedCurrency(tx, p.companyId, s.id, fxc[0], s.id === before.supplierId ? before.currency ?? null : undefined)
       const { fxTotal } = await writePOLines(tx, p, id, b, s.vat_treatment, pricingRate(b.fx, fxc))
       await tx.query(`UPDATE purchase_order SET currency=$3, fx_rate=$4, fx_total=$5, version=version+1 WHERE company_id=$1 AND id=$2`, [p.companyId, id, fxc[0], fxc[1], fxc[0] && fxTotal ? fxTotal.toFixed(4) : null])
       // Process Setup: if the changed order now needs approval it stays a draft until it is approved; otherwise it is issued again
@@ -1391,6 +1394,8 @@ export async function purchaseRoutes(app: FastifyInstance) {
       let billDiscount = b.docDiscount ?? D(0)
       if (!po) b.fx = await withPartyCurrency(tx, p.companyId, b.fx, s.currency, b.date, s.base)
       const billFx = po ? [po.currency ?? null, po.fxRate ?? null] as [string | null, string | null] : await fxCols(tx, p.companyId, b.fx)
+      // a bill for an order takes the order's currency
+      if (!po) await requireAllowedCurrency(tx, p.companyId, s.id, billFx[0])
       const fxRate = !po && prepared.every(l => !l.poLine && !l.receipt) ? pricingRate(b.fx, billFx) : undefined
       const calc = calcPurchase(prepared.map((l, i) => ({ key: String(i), qty: l.qty, unitPrice: l.unitPrice, lineDiscount: l.discount.plus(l.carried ?? 0), vatRate: l.tax.rate })), billDiscount, fxRate && billFx[0] ? await currencyDecimals(tx, p.companyId, billFx[0]) : 2)
       for (const [i, l] of prepared.entries()) if (l.carried?.gt(0)) { const c = calc.lines[i]!; c.lineDiscount = c.lineDiscount.minus(l.carried); c.docDiscountShare = c.docDiscountShare.plus(l.carried); billDiscount = billDiscount.plus(l.carried) }

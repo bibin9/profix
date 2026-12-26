@@ -9,7 +9,7 @@ import { parseDec, D } from '../money.js'
 import { me } from '../app.js'
 import { partyGroup } from './customergroups.js'
 import { familyWords } from './variants.js'
-import { baseCurrency } from '../fx.js'
+import { baseCurrency, MAX_ALLOWED } from '../fx.js'
 import { checkListValue, ensureListValue, customDef, type Entity } from '../lists.js'
 import { requireBranch, canBranch, seesStockCost } from '../access.js'
 import { nextDocNo } from '../numbering.js'
@@ -119,12 +119,14 @@ async function partyDiscount(tx: Tx, p: Principal, id: string, want: string | un
   if (!can(p, 'sales', 'create')) throw forbidden('Only sales staff who create quotations and orders can change a customer\'s discount.')
   await tx.query('UPDATE party SET default_discount=$3 WHERE company_id=$1 AND id=$2', [p.companyId, id, want])
 }
-/** The currencies a customer may be sold in (25 Dec): left out = unchanged, empty = any. A list always holds the billing
+/** The currencies a customer may be sold in (25 Dec) or a supplier bought from in (26 Dec), three at most: left out = unchanged, empty = any. A list always holds the billing
  *  currency, also when only that is changed; one since switched off in Currencies may stay where it already was. */
 async function partyCurrencies(tx: Tx, p: Principal, id: string, want: string[] | undefined, billing: string, was: string[] = []) {
   const ask = want ?? was, next: string[] = []
   if (ask.length) for (const c of new Set([billing, ...ask])) next.push(c === billing ? c : (await checkListValue(tx, p.companyId, 'currency', c, was.includes(c) ? c : undefined)).code)
   if (JSON.stringify(next) === JSON.stringify(was)) return
+  // a longer list from before the limit may stay or get shorter, but takes nothing new
+  if (next.length > MAX_ALLOWED && next.some(c => !was.includes(c))) throw badRequest(`Choose at most ${MAX_ALLOWED} allowed currencies, the billing currency included. Remove one first.`)
   await tx.query('UPDATE party SET allowed_currencies=$3 WHERE company_id=$1 AND id=$2', [p.companyId, id, next])
 }
 async function partyAttrs(tx: Tx, companyId: string, id: string, a: { category?: string; customerType?: string; slab?: string; salesmanId?: string | null }) {
@@ -210,7 +212,7 @@ const PartyIn = z.object({
   vatTreatment: z.enum(['standard', 'zero', 'overseas']).default('standard'),
   // left out: the company's base currency for a new party, unchanged for an existing one
   currency: z.string().trim().toUpperCase().refine(v => v === '' || v.length === 3, 'Choose a currency.').default(''),
-  // customers' allowed currencies (25 Dec): left out = unchanged, empty = any currency; the billing currency is always one of them
+  // allowed currencies (customers 25 Dec, suppliers 26 Dec): left out = unchanged, empty = any currency; the billing currency is always one of them
   allowedCurrencies: z.array(z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/, 'Choose a currency.')).max(200).optional(),
   stage: z.enum(['Lead', 'Qualified', 'Customer', 'Inactive']).nullish(),
   // customers' report attributes: left out = unchanged
@@ -608,7 +610,7 @@ async function addParty(tx: Tx, p: Principal, kind: PartyKind, raw: unknown, ip?
   if (kind === 'customer') await partyAttrs(tx, p.companyId, id, b)
   if (kind === 'customer') await partyPriceList(tx, p, id, b.priceListId)
   if (kind === 'customer') await partyDiscount(tx, p, id, b.defaultDiscount)
-  if (kind === 'customer') await partyCurrencies(tx, p, id, b.allowedCurrencies, b.currency)
+  await partyCurrencies(tx, p, id, b.allowedCurrencies, b.currency)
   if (kind === 'customer') await partyGroup(tx, p, id, b.customerGroupId)
   await partyBank(tx, p.companyId, id, b)
   await partyProfile(tx, p.companyId, id, b, kind)
@@ -643,7 +645,7 @@ async function saveParty(tx: Tx, p: Principal, kind: PartyKind, id: string, raw:
   if (kind === 'customer') await partyAttrs(tx, p.companyId, id, b)
   if (kind === 'customer') await partyPriceList(tx, p, id, b.priceListId, before.priceListId)
   if (kind === 'customer') await partyDiscount(tx, p, id, b.defaultDiscount, before.defaultDiscount)
-  if (kind === 'customer') await partyCurrencies(tx, p, id, b.allowedCurrencies, b.currency, before.allowedCurrencies)
+  await partyCurrencies(tx, p, id, b.allowedCurrencies, b.currency, before.allowedCurrencies)
   if (kind === 'customer') await partyGroup(tx, p, id, b.customerGroupId, before.customerGroupId)
   await partyBank(tx, p.companyId, id, b)
   await partyProfile(tx, p.companyId, id, b, kind, before)
