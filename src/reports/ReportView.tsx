@@ -39,7 +39,7 @@ import { FirstHint } from '../components/FirstHint'
 import { splitOutlier } from './outlier'
 import { pieSlices } from './rx/pieSlices'
 import { cellValue } from '../components/DataTable'
-import { t as tr, tf, isRtl, t as tAria, tCount } from '../lib/i18n'
+import { t as tr, tf, isRtl, t as tAria, tCount, tAttr } from '../lib/i18n'
 import { categoryOptions, stockGroupOptions } from '../lib/itemChecks'
 import { LINE_H, mostLines, WrapTick } from './charts/WrapTick'
 import { AGE_BAR, AgeBarLabel } from './charts/AgeBar'
@@ -403,7 +403,7 @@ function SaveViewModal({ initial, onClose, onSave, existing }: { initial: string
     <Modal title="Save this view" onClose={onClose} actions={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" disabled={!name.trim()} onClick={() => onSave(name.trim())}>{clash ? 'Update view' : 'Save view'}</Btn></>}>
       <p className="muted">Saves the current filters, branch, warehouse, columns, sorting and grouping.</p>
       <label className="field"><FieldLabel text="View name" />
-        <input autoFocus value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Sharjah Operations" onKeyDown={e => { if (e.key === 'Enter' && name.trim()) onSave(name.trim()) }} /></label>
+        <input autoFocus value={name} onChange={e => setName(e.target.value)} placeholder={tAttr('e.g. Sharjah Operations')} onKeyDown={e => { if (e.key === 'Enter' && name.trim()) onSave(name.trim()) }} /></label>
       {clash && <p className="field-hint">A view with this name exists and will be updated.</p>}
     </Modal>
   )

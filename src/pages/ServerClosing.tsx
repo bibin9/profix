@@ -19,7 +19,7 @@ import { currencyDp } from '../lib/currency'
 import { WhatsAppButton, WhatsAppLinkWithPdf, WhatsAppSend } from '../components/WhatsApp'
 import { draftForReminder, draftForStatement, type WaDraft } from '../lib/whatsapp'
 import { useOwnWhatsApp } from '../lib/exportActions'
-import { t as tr, tf } from '../lib/i18n'
+import { t as tr, tf, tAttr } from '../lib/i18n'
 import { fiscalYear } from '../lib/tax'
 import type { Invoice } from '../lib/types'
 import { DataTable, type Row } from '../components/DataTable'
@@ -186,7 +186,7 @@ export function ServerRemindersPage() {
         <Kpi icon={<BellRing size={18} />} label="Reminders, 30 days" value={String(history.filter(r => r.date >= addDays(t, -30)).length)} sub={`${history.filter(r => r.date >= addDays(t, -30) && r.level === 3).length} final notices`} />
         <Kpi icon={<Ban size={18} />} label="Accounts on stop" value={String(rows.filter(r => r.onStop).length)} sub="new orders wait for Finance" tone={rows.some(r => r.onStop) ? 'red' : 'teal'} testid="rem-stopped" />
       </div>
-      <div className="rem-steps" role="group" aria-label="Reminder steps">
+      <div className="rem-steps" role="group" aria-label={tAttr('Reminder steps')}>
         {REMINDER_LEVELS.map(l => <div key={l.level} className={`rem-step l${l.level}`}><b>{l.level}. {l.name}</b><small>From {l.from} day{l.from === 1 ? '' : 's'} late, or after the step before goes unanswered</small><span>{l.tone}</span></div>)}
       </div>
       {sel && letter && <Section title={<>{levelName(sel.next as ReminderLevel)} to {sel.name}</>} actions={<Btn onClick={() => setPick(null)}>Close</Btn>}>
@@ -272,7 +272,7 @@ export function ServerPeriodClosePage() {
         <Section title="Reopen">
           <p className="muted small">Reopening lets people post into a closed period again, for example to correct a missed bill. The reason is kept in the audit log.</p>
           {pc?.actions.includes('reopen') ? <>
-            <Field label="Reason"><input value={reason} onChange={e => setReason(e.target.value)} placeholder="Supplier bill for October arrived late" data-testid="close-reason" /></Field>
+            <Field label="Reason"><input value={reason} onChange={e => setReason(e.target.value)} placeholder={tAttr('Supplier bill for October arrived late')} data-testid="close-reason" /></Field>
             <Btn icon={<Unlock size={16} />} disabled={busy || reason.trim().length < 5} onClick={reopen} data-testid="close-reopen">Reopen the last month</Btn>
           </> : <p className="muted small" data-testid="close-nothing-to-reopen">{lock ? 'Only Finance with access to all branches can reopen.' : 'No period is closed.'}</p>}
           <h4 className="mt">History</h4>

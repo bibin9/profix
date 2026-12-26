@@ -1,5 +1,6 @@
 /* CRM stage 1, customer 360: the other addresses of a customer or supplier, added and changed in a popup on their own screen;
  * merging a customer entered twice into the one that stays; and the note that says where a merged customer went. */
+import { tAttr } from '../lib/i18n'
 import { useCallback, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { MapPin, Merge, Pencil, Plus } from 'lucide-react'
@@ -56,10 +57,10 @@ function AddressForm({ side, id, was, first, onClose }: { side: Side; id: string
   const save = () => void serverAct(async () => { await partyAddressSaveOnServer(side, id, { ...f, defaultDelivery: f.defaultDelivery && active }, was && { ...was, active }); return true }, tf('Address {name} saved.', { name: f.label.trim() })).then(ok => { if (ok) onClose(true) })
   return <Modal wide title={was ? 'Edit address' : 'Add address'} onClose={() => onClose()} testid="addr-form" actions={<><Btn onClick={() => onClose()}>Cancel</Btn><Btn variant="primary" disabled={!ready || busy} onClick={save} data-testid="addr-save">Save</Btn></>}>
     <div className="form-grid">
-      <Field label="Address name" required><input value={f.label} maxLength={80} placeholder="e.g. Al Quoz store" onChange={s('label')} data-testid="addr-label" /></Field>
-      <Field label="Area"><input value={f.area} maxLength={80} placeholder="e.g. Al Quoz" onChange={s('area')} data-testid="addr-area" /></Field>
-      <Field label="Address line 1" required wide><input value={f.address} maxLength={400} placeholder="Building, street" onChange={s('address')} data-testid="addr-line1" /></Field>
-      <Field label="Address line 2" wide><input value={f.address2} maxLength={200} placeholder="Office, floor" onChange={s('address2')} /></Field>
+      <Field label="Address name" required><input value={f.label} maxLength={80} placeholder={tAttr('e.g. Al Quoz store')} onChange={s('label')} data-testid="addr-label" /></Field>
+      <Field label="Area"><input value={f.area} maxLength={80} placeholder={tAttr('e.g. Al Quoz')} onChange={s('area')} data-testid="addr-area" /></Field>
+      <Field label="Address line 1" required wide><input value={f.address} maxLength={400} placeholder={tAttr('Building, street')} onChange={s('address')} data-testid="addr-line1" /></Field>
+      <Field label="Address line 2" wide><input value={f.address2} maxLength={200} placeholder={tAttr('Office, floor')} onChange={s('address2')} /></Field>
       <Field label="Country"><ListSelect list="country" blank={false} value={f.country} onChange={v => setF(x => ({ ...x, country: v, city: x.city && listValues(idx.data, 'city', v, '').some(c => c.code === x.city) ? x.city : '' }))} testid="addr-country" /></Field>
       <Field label="City / emirate"><ListSelect list="city" parent={f.country} value={f.city} onChange={v => setF(x => ({ ...x, city: v }))} testid="addr-city" /></Field>
       <Field label="PO Box"><input value={f.poBox} maxLength={20} onChange={s('poBox')} /></Field>

@@ -1,3 +1,4 @@
+import { tAttr } from '../lib/i18n'
 import { useOnRefresh } from '../lib/useOnRefresh'
 import { useCallback, useEffect, useState } from 'react'
 import { Lock, Plus } from 'lucide-react'
@@ -72,15 +73,15 @@ export function ServerCompaniesPage() {
       {adding && <Modal title="Add company" onClose={() => setAdding(false)}
         actions={<><Btn variant="ghost" onClick={() => setAdding(false)}>Cancel</Btn><Btn variant="primary" onClick={() => void save()} data-testid="co-save">Create company</Btn></>}>
         <div className="form-grid flat" data-testid="co-form">
-          <Field label="Company name"><input autoFocus value={f.name} onChange={set('name')} placeholder="e.g. Marwa Coast Electricals" data-testid="co-name" /></Field>
+          <Field label="Company name"><input autoFocus value={f.name} onChange={set('name')} placeholder={tAttr('e.g. Marwa Coast Electricals')} data-testid="co-name" /></Field>
           <Field label="TRN (optional)" hint="15 digits"><input value={f.trn} onChange={set('trn')} inputMode="numeric" data-check={(f.baseCurrency || currencyCode()) === 'AED' ? undefined : 'off'} data-testid="co-trn" /></Field>
           <Field label="Base currency" required hint="The books, reports and every amount are kept in it. Documents and bank accounts can still be in other currencies. It locks after the first posting.">
             <select value={f.baseCurrency || currencyCode()} onChange={set('baseCurrency')} data-testid="co-base-currency">
               {BASE_CURRENCIES.map(c => <option key={c.code} value={c.code}>{c.code} · {c.name}</option>)}</select></Field>
           <Field label="First branch code (optional)"><input value={f.branchCode} onChange={set('branchCode')} placeholder="AJM" data-testid="co-branch-code" /></Field>
-          <Field label="Branch name"><input value={f.branchName} onChange={set('branchName')} placeholder="Ajman" data-testid="co-branch-name" /></Field>
+          <Field label="Branch name"><input value={f.branchName} onChange={set('branchName')} placeholder={tAttr('Ajman')} data-testid="co-branch-name" /></Field>
           <Field label="City"><input value={f.city} onChange={set('city')} data-testid="co-city" /></Field>
-          <Field label="Owner" wide><div className="seg" role="radiogroup" aria-label="Owner">
+          <Field label="Owner" wide><div className="seg" role="radiogroup" aria-label={tAttr('Owner')}>
             <button type="button" role="radio" aria-checked={!f.other} className={!f.other ? 'on' : ''} onClick={() => setF({ ...f, other: false })} data-testid="co-owner-me">Me, with my sign-in</button>
             <button type="button" role="radio" aria-checked={f.other} className={f.other ? 'on' : ''} onClick={() => setF({ ...f, other: true })} data-testid="co-owner-other">Someone else</button></div></Field>
           {f.other && <>

@@ -8,7 +8,7 @@ import { RelatedDocs } from './Related'
 import { ItemCols, ItemHeads } from '../components/ItemFacts'
 import { ReturnedTogether } from './CombinePending'
 import { draftTitle } from '../lib/draftTitle'
-import { t as tx } from '../lib/i18n'
+import { t as tx, tAttr } from '../lib/i18n'
 import { ServerPostings } from './AnyStage'
 import { FxLine } from './Fx'
 import { ItemLink, ProfileLink } from '../components/ProfileLink'
@@ -60,7 +60,7 @@ export function MRNew() {
       <div className="form-grid">
         <Field label="Needed at"><MasterSelect kind="warehouse" value={wh} onChange={v => setWh(v)} testid="mr-wh">{idx.data.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
         <Field label="Needed by"><input type="date" value={neededBy} min={today()} onChange={e => setNeeded(e.target.value)} /></Field>
-        <Field label="What for?" wide><input value={purpose} onChange={e => setPurpose(e.target.value)} placeholder="e.g. Site stock for Al Qasimia school fit-out" data-testid="mr-purpose" /></Field>
+        <Field label="What for?" wide><input value={purpose} onChange={e => setPurpose(e.target.value)} placeholder={tAttr('e.g. Site stock for Al Qasimia school fit-out')} data-testid="mr-purpose" /></Field>
       </div>
       <LineEditor side="buy" lines={lines} onChange={setLines} />
     </Drawer>
@@ -154,9 +154,9 @@ function OfferCell({ rfq, supplierId, sku, low }: { rfq: RFQ; supplierId: string
   const [edit, setEdit] = useState(false)
   if (rfq.status === 'Open' && (edit || !o)) return (
     <span className="offer-edit">
-      <input type="number" min={0} step="0.01" value={price} onChange={e => setPrice(e.target.value)} aria-label={`Price from supplier for ${sku}`} placeholder="Price" data-testid={`offer-${supplierId}-${sku}`} />
+      <input type="number" min={0} step="0.01" value={price} onChange={e => setPrice(e.target.value)} aria-label={`Price from supplier for ${sku}`} placeholder={tAttr('Price')} data-testid={`offer-${supplierId}-${sku}`} />
       <WithTax row sku={sku} excl={price === '' ? undefined : Number(price)} rate={rateFor(sku)} onExcl={v => setPrice(String(v))} testid={`offer-tax-${supplierId}-${sku}`} />
-      <input type="number" min={0} step={1} value={lead} onChange={e => setLead(e.target.value)} aria-label={`Lead days for ${sku}`} title="Lead time in days" />
+      <input type="number" min={0} step={1} value={lead} onChange={e => setLead(e.target.value)} aria-label={`Lead days for ${sku}`} title={tAttr('Lead time in days')} />
       <Btn size="sm" onClick={() => { if (act(d => recordOffer(d, rfq.id, { supplierId, sku, price: Number(price), leadDays: Number(lead) }, user.id), 'Quote recorded.')) setEdit(false) }} data-testid={`offer-save-${supplierId}-${sku}`}>Save</Btn>
     </span>)
   if (!o) return <span className="muted">No quote</span>
@@ -206,7 +206,7 @@ export function RFQView({ id }: { id: string }) {
         {rfq.status === 'Open' && <>
           <WrapSelect value={chosen} onChange={e => setPick(e.target.value)} aria-label="Supplier to award" data-testid="rfq-pick">{c.suppliers.filter(s => s.complete).length === 0 && <option value="">No complete quote yet</option>}
             {c.suppliers.filter(s => s.complete).map(s => <option key={s.supplierId} value={s.supplierId}>{s.name} · {fmtAED(s.total)}</option>)}</WrapSelect>
-          {notBest && <input className="inline-reason" value={reason} onChange={e => setReason(e.target.value)} placeholder="Why not the lowest? e.g. faster delivery" aria-label="Award reason" data-testid="rfq-reason" />}
+          {notBest && <input className="inline-reason" value={reason} onChange={e => setReason(e.target.value)} placeholder={tAttr('Why not the lowest? e.g. faster delivery')} aria-label={tAttr('Award reason')} data-testid="rfq-reason" />}
           <Btn perm={['procurement', 'create']} variant="primary" icon={<Trophy size={16} />} disabled={busy || !chosen} onClick={() => { let pid = ''; if (act(d => { pid = awardRFQ(d, rfq.id, chosen, reason, user.id).id }, 'Awarded. Purchase order raised at the quoted prices.')) openDrawer({ kind: 'po', id: pid }) }} data-testid="rfq-award">Award and raise PO</Btn>
           <Btn variant="ghost" icon={<X size={15} />} onClick={() => act(d => cancelRFQ(d, rfq.id, user.id), `${rfq.no} cancelled.`)}>Cancel RFQ</Btn>
         </>}
@@ -264,7 +264,7 @@ export function PRNNew({ poId, draft }: { poId: string; draft?: DraftEdit }) {
           <td className="num">{r.left > 0 ? <input type="number" className="amt" min={0} max={r.left} value={qty[r.sku] ?? ''} placeholder="0" onChange={e => setQty({ ...qty, [r.sku]: Math.max(0, Math.floor(Number(e.target.value))) })} aria-label={`Return quantity for ${r.sku}`} data-testid={`prn-qty-${r.sku}`} /> : <span className="muted">—</span>}</td></tr>)}</tbody></table>
       {server ? <AdjustTotals sum={sum} a={adj} id="prn" testid="prn-totals" grand="Debit note" noDiscount fx={po.fx} />
         : <div className="totals"><span>{tx('Net')} {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>Debit note {fmtAED(net * (1 + VAT_RATE))}</b></div>}
-      <div className="form-grid"><Field label="Reason" wide><input value={reason} onChange={e => setReason(e.target.value)} placeholder="e.g. Damaged in transit, wrong specification" data-testid="prn-reason" /></Field></div>
+      <div className="form-grid"><Field label="Reason" wide><input value={reason} onChange={e => setReason(e.target.value)} placeholder={tAttr('e.g. Damaged in transit, wrong specification')} data-testid="prn-reason" /></Field></div>
       <WarrantyTick value={warranty} set={setWarranty} />
       {att.picker}
       <p className="muted small">{server ? "Stock leaves at what it cost on this order, so a plain return makes no profit or loss. Goods not billed yet come off the supplier's next bill; goods already billed raise a debit note at the billed price with VAT, set off against the order's open bill (any rest is due back from the supplier)."

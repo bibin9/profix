@@ -1,3 +1,4 @@
+import { tAttr } from '../lib/i18n'
 import { itemFactsOf } from '../lib/itemFacts'
 import { ItemCols, ItemHeads } from '../components/ItemFacts'
 import { DraftsFrom, useDraftsFrom } from '../drawers/PostingDraft'
@@ -49,7 +50,7 @@ function DemoPickLists() {
   return (
     <div>
       <PageHeader title="Pick Lists" subtitle={<span className="muted">Collect the goods for several sales orders in one walk round the warehouse. Lines are merged by item and sorted by shelf, and the batch that expires first is suggested. Delivering the pick list delivers every order on it and invoices it, unless its delivery note comes before its invoice.</span>}
-        actions={<select value={wh} onChange={e => { setWh(e.target.value); setTicked([]) }} aria-label="Warehouse" data-testid="pick-wh">{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select>} />
+        actions={<select value={wh} onChange={e => { setWh(e.target.value); setTicked([]) }} aria-label={tAttr('Warehouse')} data-testid="pick-wh">{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select>} />
       <div className="kpis kpis-4">
         <Kpi icon={<PackageSearch size={18} />} label="Orders ready to pick" value={String(ready.length)} sub={whName(wh)} testid="pick-ready" />
         <Kpi icon={<ClipboardList size={18} />} label="Open pick lists" value={String(lists.filter(p => p.status === 'Open').length)} sub="being picked" />
@@ -141,7 +142,7 @@ function ServerPickLists() {
   return (
     <div>
       <PageHeader title="Pick Lists" subtitle={<span className="muted">Collect the goods for several sales orders in one walk round the warehouse. Lines are merged by item and sorted by shelf, and the batch that expires first is suggested. Delivering the pick list delivers every order on it and invoices it, unless its delivery note comes before its invoice.</span>}
-        actions={<select value={wh} onChange={e => { setWh(e.target.value); setTicked([]); setOpen(null) }} aria-label="Warehouse" data-testid="pick-wh">{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select>} />
+        actions={<select value={wh} onChange={e => { setWh(e.target.value); setTicked([]); setOpen(null) }} aria-label={tAttr('Warehouse')} data-testid="pick-wh">{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select>} />
       <div className="kpis kpis-4">
         <Kpi icon={<PackageSearch size={18} />} label="Orders ready to pick" value={String(ready.length)} sub={whName(wh)} testid="pick-ready" />
         <Kpi icon={<ClipboardList size={18} />} label="Open pick lists" value={String(lists.filter(p => p.status === 'Open').length)} sub="being picked" />

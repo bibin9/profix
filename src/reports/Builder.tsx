@@ -1,4 +1,4 @@
-import { isRtl, t as tAria, tf } from '../lib/i18n'
+import { isRtl, t as tAria, tf, tAttr } from '../lib/i18n'
 import { DateSlicer } from '../components/DateSlicer'
 import { FieldLabel } from '../components/FieldHelp'
 import { ss } from '../lib/tenants'
@@ -11,6 +11,7 @@ import { addReportFolderOnServer, saveCustomReportOnServer } from '../lib/server
 import { foldersFor, seen } from './savedReportList'
 import { openSavedTab } from './mis/catalog'
 import { SavedReports } from './SavedReports'
+import { findReports } from '../lib/reportSearch'
 import { DataTable, toCsv, type Col, type Sort } from '../components/DataTable'
 import { Btn, EmptyState, Modal, PageHeader, Section } from '../components/ui'
 import { downloadText, fmtAED, fmtAEDShort, fmtQty, today, uid, cx } from '../lib/util'
@@ -361,10 +362,10 @@ export function ReportBuilder() {
           </div>}
           <div className="rb-block">
             <div className="rb-head"><b>Fields</b><span className="small muted">Drag, or tick for a column</span></div>
-            <label className="list-search rb-fsearch"><Search size={14} aria-hidden /><input value={fq} onChange={e => setFq(e.target.value)} placeholder="Find a field…" aria-label={tAria('Find a field')} data-testid="rb-field-search" /></label>
+            <label className="list-search rb-fsearch"><Search size={14} aria-hidden /><input value={fq} onChange={e => setFq(e.target.value)} placeholder={tAttr('Find a field…')} aria-label={tAria('Find a field')} data-testid="rb-field-search" /></label>
             <ul className="rb-fields" data-testid="rb-fields">
               {fields.map(f => (
-                <li key={f.key} className={cx('rb-field', spec.columns.includes(f.key) && 'on')} {...chipDrag(f.key)} title="Drag into Columns, Rows, Values, Filters or Sort">
+                <li key={f.key} className={cx('rb-field', spec.columns.includes(f.key) && 'on')} {...chipDrag(f.key)} title={tAttr('Drag into Columns, Rows, Values, Filters or Sort')}>
                   <GripVertical size={12} aria-hidden className="rb-grip" />
                   <label className="check"><input type="checkbox" checked={spec.columns.includes(f.key)} onChange={e => toggleCol(f.key, e.target.checked)} data-testid={`rb-col-${f.key}`} /> {typeIcon(f.type)} {f.label}</label>
                 </li>))}
@@ -513,7 +514,7 @@ function CondValue({ rows, spec, cond, type, onChange, testId }: { rows: Record<
   if (type && type !== 'text') return <input type="number" value={cond.value} onChange={e => onChange(e.target.value)} aria-label={tAria('Value')} data-testid={testId} />
   const opts = [...new Set(rows.map(r => String(r[cond.field] ?? '')).filter(Boolean))].sort().slice(0, 200)
   const id = `dl-${testId}`
-  return <><input list={id} value={cond.value} onChange={e => onChange(e.target.value)} aria-label={tAria('Value')} placeholder="Value" data-testid={testId} /><datalist id={id}>{opts.map(o => <option key={o} value={o} />)}</datalist></>
+  return <><input list={id} value={cond.value} onChange={e => onChange(e.target.value)} aria-label={tAria('Value')} placeholder={tAttr('Value')} data-testid={testId} /><datalist id={id}>{opts.map(o => <option key={o} value={o} />)}</datalist></>
 }
 
 /** The folder a report is saved in: one that exists, or a new one made with it. */
@@ -534,7 +535,7 @@ function SaveModal({ initial, existing, visibility, canShare, folders, folderId,
       <Btn variant="primary" disabled={!ready} onClick={() => go(false)} data-testid="rb-save-confirm">{existing ? 'Update' : 'Save'}</Btn></>}>
       <p className="muted">Saves the source, columns, rows, values and how they are totalled, filters, dates, sort, layout, month-wise or matrix settings, chart and folder.</p>
       <label className="field"><FieldLabel text="Report name" />
-        <input autoFocus value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Overdue invoices by customer" data-testid="rb-name" onKeyDown={e => { if (e.key === 'Enter') go(false) }} /></label>
+        <input autoFocus value={name} onChange={e => setName(e.target.value)} placeholder={tAttr('e.g. Overdue invoices by customer')} data-testid="rb-name" onKeyDown={e => { if (e.key === 'Enter') go(false) }} /></label>
       <fieldset className="rb-vis"><FieldLabel text="Who can open it" as="legend" />
         <label className="check"><input type="radio" name="rb-vis" checked={vis === 'global'} disabled={!canShare} onChange={() => setVis('global')} data-testid="rb-vis-global" /> <span><b>Everyone in the company</b><span className="small muted"> · listed in Report Library › Saved reports for every user</span></span></label>
         <label className="check"><input type="radio" name="rb-vis" checked={vis === 'private'} onChange={() => setVis('private')} data-testid="rb-vis-private" /> <span><b>Only me</b><span className="small muted"> · only in your login</span></span></label>
@@ -563,17 +564,19 @@ export function ReportLibrary() {
     if ('page' in t) navigate({ module: t.page[0], page: t.page[1] })
     else if ('preset' in t) builderLink({ ...t.preset, name: e.name })
   }
-  const match = (e: LibEntry) => !q || `${e.name} ${e.erp ?? ''} ${e.what}`.toLowerCase().includes(q.toLowerCase())
   // counts come from the same areas and entries the page shows: an entry that is "later" or switched off is not ready (UAT-003)
   const isReady = (e: LibEntry) => !('later' in e.target) && !('page' in e.target && !pageOk(e.target.page[0], e.target.page[1]))
   const areas = LIBRARY.filter(a => ok(a.module))
+  // 26 Dec: found word by word (lib/reportSearch), over every area at once
+  const found = new Set(findReports(areas.flatMap(a => a.reports), q, e => ({ name: e.name, rest: `${e.erp ?? ''} ${e.what}` })))
+  const match = (e: LibEntry) => found.has(e)
   const shownAll = areas.flatMap(a => a.reports.filter(match))
   const total = shownAll.length
   const ready = shownAll.filter(isReady).length
   return (
     <div className="report library">
       <PageHeader title="All reports" subtitle={<span className="muted" data-testid="lib-count">{ready} of {total} {q ? 'matching ' : ''}standard reports ready{total > ready ? `, ${total - ready} off` : ''}, by area. Anything not here can be built in the report builder.</span>}
-        actions={<><input className="lib-search" placeholder="Find a report…" value={q} onChange={e => setQ(e.target.value)} aria-label={tAria('Find a report')} data-testid="lib-search" />
+        actions={<><input className="lib-search" placeholder={tAttr('Find a report…')} value={q} onChange={e => setQ(e.target.value)} aria-label={tAria('Find a report')} data-testid="lib-search" />
           <Btn variant="primary" icon={<Wand2 size={16} />} onClick={builderStart} data-testid="lib-builder">Report builder</Btn></>} />
       <SavedReports q={q} ok={ok} />
       <div className="lib-grid">
@@ -620,8 +623,7 @@ export function ReportGroupPage({ group }: { group: string }) {
   const ok = (m: ModuleId) => available(m) && can(m, 'view')
   const pageOk = (m: ModuleId, p: string) => ok(m) || m === 'reports' ? allPagesOf(m).some(x => x.id === p) : false
   const s = q.trim().toLowerCase()
-  const list = reportsInGroup(group).filter(e => ok(e.module) && !('later' in e.target) && !('page' in e.target && !pageOk(e.target.page[0], e.target.page[1])))
-    .filter(e => !s || `${e.name} ${e.erp ?? ''} ${e.what} ${(e.also ?? []).join(' ')}`.toLowerCase().includes(s))
+  const list = findReports(reportsInGroup(group).filter(e => ok(e.module) && !('later' in e.target) && !('page' in e.target && !pageOk(e.target.page[0], e.target.page[1]))), q, e => ({ name: e.name, rest: `${e.erp ?? ''} ${e.what} ${(e.also ?? []).join(' ')}` }))
   const folded = !s && !all && list.length > MAIN_REPORTS + 1
   const shown = folded ? list.slice(0, MAIN_REPORTS) : list
   const open = (e: LibEntry) => { const t = e.target; if ('page' in t) navigate({ module: t.page[0], page: t.page[1] }); else if ('preset' in t) builderLink({ ...t.preset, name: e.name }) }
@@ -636,7 +638,7 @@ export function ReportGroupPage({ group }: { group: string }) {
       <PageHeader title={title}
         subtitle={<span className="muted">The main reports first. Click More for the rest, or search. Anything not here can be built in the report builder.</span>}
         actions={<Btn icon={<Wand2 size={16} />} onClick={() => navigate({ module: 'reports', page: 'builder' })}>Report builder</Btn>} />
-      <div className="toolbar slim"><label className="list-search tx-search"><Search size={15} aria-hidden /><input value={q} onChange={e => setQ(e.target.value)} placeholder="Find a report…" aria-label={tAria('Find a report')} data-testid="rg-search" /></label>
+      <div className="toolbar slim"><label className="list-search tx-search"><Search size={15} aria-hidden /><input value={q} onChange={e => setQ(e.target.value)} placeholder={tAttr('Find a report…')} aria-label={tAria('Find a report')} data-testid="rg-search" /></label>
         <span className="chips-count">{list.length} reports</span></div>
       {list.length === 0 ? <EmptyState title="No report matches">Try another word, or open the Report Library.</EmptyState> : <>
         <Section title={folded ? 'Main reports' : title}><div className="ms-grid tx-grid">{shown.map(card)}</div></Section>

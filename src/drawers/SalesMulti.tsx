@@ -1,5 +1,6 @@
 // D14 (answered yes, customer-wise): several open sales orders of one customer on one delivery note, or billed on one
 // tax invoice, the way several purchase orders of one supplier go on one goods receipt (GRNMulti). Server mode only.
+import { tAttr } from '../lib/i18n'
 import { AdjustTotals, adjustSum, useAdjust, type AdjustForm } from '../components/Adjust'
 import { ItemCols, ItemHeads } from '../components/ItemFacts'
 import { draftTitle } from '../lib/draftTitle'
@@ -96,7 +97,7 @@ export function SalesMulti({ mode, customerId, soId, fromForm, draft, start: pre
       <div className="form-grid">
         <Field label="Customer" required><MasterSelect kind="customer" value={cust} onChange={pickCustomer} testid="so-multi-customer"><option value="">Choose…</option>{idx.data.customers.filter(c => !c.inactive).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect></Field>
         <Field label="Date"><input type="date" value={date} onChange={e => setDate(e.target.value)} data-testid="so-multi-date" /></Field>
-        {(deliver || withGoods) && <Field label="Vehicle"><input value={vehicle} onChange={e => setVehicle(e.target.value)} placeholder="Optional" data-testid="so-multi-vehicle" /></Field>}
+        {(deliver || withGoods) && <Field label="Vehicle"><input value={vehicle} onChange={e => setVehicle(e.target.value)} placeholder={tAttr('Optional')} data-testid="so-multi-vehicle" /></Field>}
       </div>
       {mayDeliver && cust && <label style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '8px 0' }} data-testid="so-multi-with-goods-row"><input type="checkbox" checked={withGoods} onChange={e => { setWithGoods(e.target.checked); setQty({}) }} data-testid="so-multi-with-goods" />
         {' '}{t('Also deliver goods not yet sent: they go out on a delivery note with this invoice')}</label>}

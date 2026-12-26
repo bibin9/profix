@@ -5,7 +5,7 @@ import { RelatedDocs } from './Related'
 import { ItemCols, ItemHeads } from '../components/ItemFacts'
 import { ReturnedTogether } from './CombinePending'
 import { draftTitle } from '../lib/draftTitle'
-import { t as tx } from '../lib/i18n'
+import { t as tx, tAttr } from '../lib/i18n'
 import { ServerPostings } from './AnyStage'
 import { FxLine } from './Fx'
 import { ItemLink, ProfileLink } from '../components/ProfileLink'
@@ -64,7 +64,7 @@ export function SRNNew({ invoiceId, draft }: { invoiceId: string; draft?: DraftE
         {server ? <AdjustTotals sum={sum} a={adj} id="srn" testid="srn-totals" grand="Credit note" noDiscount fx={inv.fx} />
           : <div className="totals"><span>{tx('Net')} {fmtAED(net)}</span><span>VAT 5% {fmtAED(net * VAT_RATE)}</span><b>{tx('Credit note')} {fmtAED(net * (1 + VAT_RATE))}</b></div>}
       </Section>
-      <div className="form-grid"><Field label="Reason" wide><input value={reason} onChange={e => setReason(e.target.value)} placeholder="e.g. damaged in delivery, wrong item, surplus" data-testid="srn-reason" /></Field></div>
+      <div className="form-grid"><Field label="Reason" wide><input value={reason} onChange={e => setReason(e.target.value)} placeholder={tAttr('e.g. damaged in delivery, wrong item, surplus')} data-testid="srn-reason" /></Field></div>
       <WarrantyTick value={warranty} set={setWarranty} />
       {att.picker}
     </Drawer>

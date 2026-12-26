@@ -1,3 +1,4 @@
+import { tAttr } from '../lib/i18n'
 import { useState } from 'react'
 import { HardHat, ClipboardCheck, Users, Wallet, Fingerprint, Plus, Check, Undo2, Send, X } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -99,7 +100,7 @@ function MusterCard({ s }: { s: MusterSheet }) {
       {canEdit && <>
         {punches.length > 0 && <Btn size="sm" icon={<Fingerprint size={14} />} disabled={busy} title={`${punches.length} people ${punches.every(x => x.c.source === 'Device') ? 'punched' : 'checked in'} at this site`}
           onClick={() => { let r = { workers: 0, other: 0 }; act(dd => { r = fillFromSite(dd, s.id, user.id) }, () => filledWords(r)) }} data-testid={`${tid}-fill`}>Fill from punching machine</Btn>}
-        <select value={add} onChange={e => setAdd(e.target.value)} aria-label="Add a worker" data-testid={`${tid}-add-who`}><option value="">Add a worker…</option>{addable.map(e => <option key={e.id} value={e.id}>{e.name} · {e.designation}</option>)}</select>
+        <select value={add} onChange={e => setAdd(e.target.value)} aria-label={tAttr('Add a worker')} data-testid={`${tid}-add-who`}><option value="">Add a worker…</option>{addable.map(e => <option key={e.id} value={e.id}>{e.name} · {e.designation}</option>)}</select>
         {add && <Btn size="sm" disabled={busy} onClick={() => { if (act(dd => { addWorker(dd, s.id, add, user.id) }, 'Added to the muster.')) setAdd('') }} data-testid={`${tid}-add`}>Add</Btn>}
         {s.lines.length > 0 && <Btn size="sm" variant="primary" icon={<Send size={14} />} disabled={busy} onClick={() => act(dd => { submitMuster(dd, s.id, user.id) }, `${s.no} sent to the site engineer for approval.`)} data-testid={`${tid}-submit`}>Submit</Btn>}
       </>}

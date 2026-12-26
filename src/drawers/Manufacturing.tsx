@@ -1,6 +1,6 @@
 import { firstStore } from '../components/CrmFields'
 import { ItemCols, ItemHeads } from '../components/ItemFacts'
-import { t as tx } from '../lib/i18n'
+import { t as tx, tAttr } from '../lib/i18n'
 import { ItemOptions } from '../components/LazyOptions'
 import { useState } from 'react'
 import { ItemLink } from '../components/ProfileLink'
@@ -104,7 +104,7 @@ export function WOView({ id }: { id: string }) {
         <div className="form-grid">
           <Field label="Quantity made" hint={canMake ? `Up to ${left}` : 'Not enough materials for this quantity'}><input type="number" min={1} max={left} value={qty} placeholder={String(left)} onChange={e => setQty(e.target.value)} data-testid="wo-qty" /></Field>
           <Field label="Quality inspection"><select value={passed ? 'pass' : 'fail'} onChange={e => setPassed(e.target.value === 'pass')} data-testid="wo-qc"><option value="pass">Passed</option><option value="fail">Failed</option></select></Field>
-          <Field label="Inspection note"><input value={note} onChange={e => setNote(e.target.value)} placeholder="Insulation test 500V OK" data-testid="wo-qc-note" /></Field>
+          <Field label="Inspection note"><input value={note} onChange={e => setNote(e.target.value)} placeholder={tAttr('Insulation test 500V OK')} data-testid="wo-qc-note" /></Field>
         </div>
         <Btn perm={['manufacturing', 'post']} variant="primary" disabled={busy} onClick={() => { if (act(d => produce(d, wo.id, { qty: q, inspection: { passed, note } }, user.id), `${q} × ${wo.sku} made and received into ${idx.whs.get(wo.fgWh)?.name}.`)) setQty('') }} data-testid="wo-produce">Book {q} made</Btn>
       </Section>}

@@ -8,7 +8,7 @@ import { pageIcon } from './PageIcon'
 import { BarChart3, Pencil, X, ExternalLink, ChevronLeft, ChevronRight, CheckCircle2, AlertTriangle, Info, MapPin, Check, Clock3, AlertCircle } from 'lucide-react'
 import { useApp, useScope } from '../lib/store'
 import { cx, fmtDate } from '../lib/util'
-import { getLang, t, tStatus } from '../lib/i18n'
+import { getLang, t, tStatus, tAttr } from '../lib/i18n'
 import { DrawerReset } from './drawerReset'
 import { DrawerSpecOf } from './drawerSpec'
 import { FieldHelp } from './FieldHelp'
@@ -46,7 +46,7 @@ export function Btn({ variant = 'default', size, icon, children, className, perm
   // on the server a step the role may not take is not offered at all (UI gap audit, check 6): only valid next steps show
   if (denied && server) return null
   const { onClick } = rest
-  return <button type="button" {...rest} onClick={e => { markPressed(token); onClick?.(e) }} aria-busy={waiting || undefined} disabled={rest.disabled || denied || waiting} title={denied ? `The ${role.name} role cannot ${perm![1]} in ${perm![0]}` : rest.title}
+  return <button type="button" {...rest} onClick={e => { markPressed(token); onClick?.(e) }} aria-busy={waiting || undefined} disabled={rest.disabled || denied || waiting} title={denied ? `The ${role.name} role cannot ${perm![1]} in ${perm![0]}` : rest.title && tAttr(rest.title)}
     className={cx('btn', `btn-${variant}`, size === 'sm' && 'btn-sm', denied && 'btn-denied', mine && 'btn-busy', variant !== 'danger' && isEditButton(icon, children) && 'btn-edit', className)}>{mine
       ? <><span className="btn-spin" aria-hidden data-testid="btn-spinner" /><span role="status">{t(busyLabel(typeof children === 'string' ? children : undefined))}</span></>
       : <>{icon}{typeof children === 'string' ? t(children) : children}</>}</button>
@@ -121,7 +121,7 @@ export function PageHeader({ title, subtitle, actions, info }: { title: string; 
   const fs = useFinancialStatements()
   const lk =`${route.module}:${route.page ?? defaultPage(route.module)}`
   const icon = pageIcon(route.module, route.page ?? defaultPage(route.module))
-  const asReport = LIST_SOURCE[lk] && can('reports', 'view') ? <button className="btn btn-ghost" onClick={() => openListAsReport(lk)} title="Open this list in the report builder: pick columns, filter, group, chart and save" data-testid="as-report"><BarChart3 size={16} /> {t('Report view')}</button> : null
+  const asReport = LIST_SOURCE[lk] && can('reports', 'view') ? <button className="btn btn-ghost" onClick={() => openListAsReport(lk)} title={tAttr('Open this list in the report builder: pick columns, filter, group, chart and save')} data-testid="as-report"><BarChart3 size={16} /> {t('Report view')}</button> : null
   return (
     <div className="page-header">
       <div>
@@ -309,7 +309,7 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
         <header className="drawer-head">
           {/* Back on every panel (10 Dec request): over another panel it returns to that one; a panel opened from a
               screen returns to the screen. A small "+ New" popup alone keeps just its Cancel and Close. */}
-          {(drawers.length > 1 || !quick) && <button className="icon-btn drawer-back" onClick={closeDrawer} aria-label="Back" title={t(drawers.length > 1 ? 'Back to the previous panel' : 'Back to the screen')} data-testid="drawer-back"><ChevronLeft size={20} /><span>{t('Back')}</span></button>}
+          {(drawers.length > 1 || !quick) && <button className="icon-btn drawer-back" onClick={closeDrawer} aria-label={tAttr('Back')} title={t(drawers.length > 1 ? 'Back to the previous panel' : 'Back to the screen')} data-testid="drawer-back"><ChevronLeft size={20} /><span>{t('Back')}</span></button>}
           <div className="drawer-titles">
             <h2>{typeof title === 'string' ? t(title) : title}</h2>
             {subtitle && <div className="drawer-sub">{subtitle}</div>}
@@ -427,7 +427,7 @@ export function Field({ label, children, hint, wide, required, help, helpId }: {
     if (!c) return
     if (required) { if (!c.hasAttribute('aria-required')) c.setAttribute('aria-required', 'true') } else if (c.getAttribute('aria-required') === 'true') c.removeAttribute('aria-required')
   })
-  return <label ref={box} className={cx('field', wide && 'field-wide', required && 'field-required')} data-label={label}><span className="field-label">{t(label)}{required && <span className="field-req" aria-hidden="true" title={t('Required')}> *</span>}{fh && <FieldHelp label={t(label)} text={fh.text} hkey={fh.key} />}</span>{children}{dp && <span className="field-hint field-date" data-testid="field-date">{fmtDate(dp)}</span>}{hint && <span className="field-hint">{hint}</span>}</label>
+  return <label ref={box} className={cx('field', wide && 'field-wide', required && 'field-required')} data-label={label}><span className="field-label">{t(label)}{required && <span className="field-req" aria-hidden="true" title={t('Required')}> *</span>}{fh && <FieldHelp label={t(label)} text={fh.text} hkey={fh.key} />}</span>{children}{dp && <span className="field-hint field-date" data-testid="field-date">{fmtDate(dp)}</span>}{hint && <span className="field-hint">{typeof hint === 'string' ? t(hint) : hint}</span>}</label>
 }
 /** The labels of required fields left blank, in form order: [label, value] pairs; a blank string, undefined or null counts as missing. */
 let errSeq = 0
@@ -494,7 +494,7 @@ export function Toasts() {
         <div key={t.id} className={cx('toast', `toast-${t.kind}`)} role={t.kind === 'err' ? 'alert' : 'status'}>
           {t.kind === 'ok' ? <CheckCircle2 size={18} /> : t.kind === 'err' ? <AlertTriangle size={18} /> : <Info size={18} />}
           <span>{t.text}</span>
-          {t.kind === 'err' && dismiss && <button type="button" className="toast-x" aria-label="Dismiss" onClick={() => dismiss(t.id)} data-testid="toast-dismiss">×</button>}
+          {t.kind === 'err' && dismiss && <button type="button" className="toast-x" aria-label={tAttr('Dismiss')} onClick={() => dismiss(t.id)} data-testid="toast-dismiss">×</button>}
         </div>
       ))}
     </div>
