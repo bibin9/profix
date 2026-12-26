@@ -8,7 +8,7 @@ import { printHtml } from './printDoc'
 export interface PaperView {
   /** The document, made from the data as it is now, so details filled in on the viewer show at once */
   make: (d: Data, s: PaperSettings) => Paper
-  /** The customer it goes to: it cannot go out until their details are complete */
+  /** The customer it goes to: details missing on them are listed above the page */
   customerId?: string
   /** File name without the extension */
   file: string
@@ -19,14 +19,8 @@ export const viewHtml = (d: Data, v: PaperView, s = companyPaper(d.company), fon
 let open: ((v: PaperView) => void) | null = null
 /** The viewer listens while it is on the screen. */
 export const onShowPaper = (fn: ((v: PaperView) => void) | null) => { open = fn }
-export const openPaper = (v: PaperView) => { open?.(v) }
-
-let captured: PaperView | null = null
-/** The document behind the page printedHtml has just handed over (none for a page that is not a customer document). */
-export function takeCaptured() { const v = captured; captured = null; return v }
 export function showPaper(d: Data, v: PaperView, capturing: boolean) {
   const s = companyPaper(d.company)
-  if (capturing) captured = v
   if (!capturing && open) open(v)
   else printHtml(viewHtml(d, v, s), v.make(d, s).kind)
 }
