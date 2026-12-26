@@ -15,3 +15,17 @@ export function ItemFacts({ sku, desc, line = false }: { sku: string; desc?: str
     <span>{t('Brand')}: <b>{brand || '—'}</b></span>{part && <span>{t('Part no.')}: <b>{part}</b></span>}{!line && <span className="item-facts-desc" title={description || undefined}>{description || `${t('Description')}: —`}</span>}
   </span>
 }
+
+/** 26 Dec (client): on a table of lines the brand and the description have their own columns, so a line gets wider, not taller.
+ *  ItemHeads goes after the Item heading and ItemCols after the Item cell. */
+export function ItemHeads() {
+  return <><th className="lc-brand">{t('Brand')}</th><th className="lc-desc">{t('Description')}</th></>
+}
+export function ItemCols({ sku, desc, edit }: { sku: string; desc?: string | null; /** the description's own box, where it can be changed */ edit?: React.ReactNode }) {
+  const { idx } = useApp()
+  const { brand, part, description } = itemFactsOf(idx.items.get(sku), desc)
+  return <>
+    <td className="lc-brand small" data-label={t('Brand')} data-testid={`item-brand-${sku}`}><span>{brand || '—'}{part && <span className="muted"> · {t('Part no.')} {part}</span>}</span></td>
+    <td className="lc-desc small" data-label={t('Description')} data-testid={`item-desc-${sku}`} title={description || undefined}>{edit ?? <span>{description || '—'}</span>}</td>
+  </>
+}

@@ -1,7 +1,7 @@
 import { SuggestionPanel } from '../components/Suggestions'
 import { CustomerSummary } from '../components/CrmWriting'
 import { ConversationPanel } from '../components/Conversation'
-import { ItemFacts } from '../components/ItemFacts'
+import { ItemCols, ItemHeads } from '../components/ItemFacts'
 import { ItemLink } from '../components/ProfileLink'
 import { t as tx, tf } from '../lib/i18n'
 import { useState, type ReactNode } from 'react'
@@ -97,8 +97,8 @@ export function DealView({ id }: { id: string }) {
       <ActivityPanel kind="deal" id={d.id} />
       <ConversationPanel about={{ kind: 'deal', id: d.id }} />
       {d.lines.length > 0 ? <Section title="Quoted lines">
-        <table className="dt"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Qty')}</th><th className="num">{tx('Unit price')}</th><th className="num">{tx('Line total')}</th></tr></thead>
-          <tbody>{d.lines.map((l, i) => <tr key={i}><td><ItemLink sku={l.sku} /> <span className="muted">{idx.items.get(l.sku)?.name}</span><ItemFacts sku={l.sku} desc={l.desc} /></td><td className="num"><QtyShown sku={l.sku} qty={l.qty} uom={l.uom} mix={l.mix} /></td><td className="num">{fmtAED(l.price)}</td><td className="num">{fmtAED(l.qty * l.price)}</td></tr>)}</tbody></table>
+        <table className="dt"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th className="num">{tx('Qty')}</th><th className="num">{tx('Unit price')}</th><th className="num">{tx('Line total')}</th></tr></thead>
+          <tbody>{d.lines.map((l, i) => <tr key={i}><td><ItemLink sku={l.sku} /> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><ItemCols sku={l.sku} desc={l.desc} /><td className="num"><QtyShown sku={l.sku} qty={l.qty} uom={l.uom} mix={l.mix} /></td><td className="num">{fmtAED(l.price)}</td><td className="num">{fmtAED(l.qty * l.price)}</td></tr>)}</tbody></table>
         <div className="totals"><span>{tx('Net')} {fmtAED(value)}</span><span>{VAT_LABEL} {fmtAED(value * VAT_RATE)}</span><b>{tx('Total')} {fmtAED(value * (1 + VAT_RATE))}</b></div>
       </Section> : <Section title="Items"><p className="muted small">{server ? tx('No item lines yet: the value is an estimate. Click Edit to add the items, then create the quotation.') : 'No item lines yet: the value is an estimate. Add the items when you prepare the quotation (Sales › Quotations › New quotation for this customer).'}</p></Section>}
       <Section title="Stage history">

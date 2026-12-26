@@ -1,4 +1,4 @@
-import { ItemFacts } from '../components/ItemFacts'
+import { ItemCols, ItemHeads } from '../components/ItemFacts'
 import { t, tCount, tf, tStatus } from '../lib/i18n'
 import { markCreated, nextLine, offersAddAnother } from '../lib/masterSave'
 import { FieldLabel } from '../components/FieldHelp'
@@ -306,10 +306,10 @@ export function OpeningStockPage() {
         <label className="tf"><span>Add item</span><MasterSelect kind="item" value={pick} onChange={v => { add(v); setPick('') }} testid="os-add"><option value="">Choose item…</option>{d.items.filter(i => !i.hasVariants).map(i => <option key={i.sku} value={i.sku}>{i.sku} · {i.name}{i.batchTracked ? ' (batch)' : ''}</option>)}</MasterSelect></label>
         <Btn size="sm" onClick={fill}>Add items with no stock here</Btn>
       </div>
-      <div className="card table-card"><table className="dt line-table" data-testid="os-lines"><thead><tr><th>Item</th><th>Location</th><th>Batch no.</th><th>Made on</th><th>Expiry</th><th className="num">Quantity</th><th className="num">Rate (AED)</th><th className="num">Value (AED)</th><th aria-label="Remove" /></tr></thead><tbody>
-        {!lines.length && <tr><td colSpan={9} className="empty-cell">No lines yet. Pick an item above. Add the same item again for another location or batch.</td></tr>}
+      <div className="card table-card"><table className="dt line-table" data-testid="os-lines"><thead><tr><th>Item</th><ItemHeads /><th>Location</th><th>Batch no.</th><th>Made on</th><th>Expiry</th><th className="num">Quantity</th><th className="num">Rate (AED)</th><th className="num">Value (AED)</th><th aria-label="Remove" /></tr></thead><tbody>
+        {!lines.length && <tr><td colSpan={11} className="empty-cell">No lines yet. Pick an item above. Add the same item again for another location or batch.</td></tr>}
         {lines.map((l, i) => { const it = idx.items.get(l.sku)!; return <tr key={i}>
-          <td><b>{l.sku}</b> <span className="muted">{it.name}</span><ItemFacts sku={l.sku} />{it.batchTracked && <div className="muted small">Batch tracked{it.shelfLifeDays ? ` · ${it.shelfLifeDays} days shelf life` : ''}</div>}</td>
+          <td><b>{l.sku}</b> <span className="muted">{it.name}</span>{it.batchTracked && <div className="muted small">Batch tracked{it.shelfLifeDays ? ` · ${it.shelfLifeDays} days shelf life` : ''}</div>}</td><ItemCols sku={l.sku} />
           <td><MasterSelect kind="warehouse" newOnServer value={l.wh} onChange={v => set(i, { wh: v })} aria-label={`Location for ${l.sku}`} testid={`os-wh-${i}`}>{myStores.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></td>
           <td>{it.batchTracked ? <input value={l.batch ?? ''} onChange={e => set(i, { batch: e.target.value })} placeholder="e.g. LOT-2411" aria-label={`Batch for ${l.sku}`} data-testid={`os-batch-${i}`} /> : <span className="muted">—</span>}</td>
           <td>{it.batchTracked ? <input type="date" value={l.mfg ?? ''} onChange={e => set(i, { mfg: e.target.value || undefined })} aria-label={`Manufacturing date for ${l.sku}`} data-testid={`os-mfg-${i}`} /> : <span className="muted">—</span>}</td>

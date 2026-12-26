@@ -436,7 +436,7 @@ export function ReportBuilder() {
                   <select value={spec.pivot.fromYear ?? ''} onChange={e => setPivot({ fromYear: Number(e.target.value) || undefined })} data-testid="rb-pivot-from"><option value="">Any</option>{years.map(y => <option key={y} value={y}>{y}</option>)}</select></label>
                 <label className="field"><FieldLabel text="To year" />
                   <select value={spec.pivot.toYear ?? ''} onChange={e => setPivot({ toYear: Number(e.target.value) || undefined })} data-testid="rb-pivot-to"><option value="">Any</option>{years.map(y => <option key={y} value={y}>{y}</option>)}</select></label>
-                <div className="rb-months" aria-label={tAria('Months')}>{MONTHS.map((m, i) => {
+                <div className="rb-months" role="group" aria-label={tAria('Months')}>{MONTHS.map((m, i) => {
                   const on = !spec.pivot!.months?.length || spec.pivot!.months.includes(i + 1)
                   return <label key={m} className="check"><input type="checkbox" checked={on} onChange={() => { const cur = spec.pivot!.months?.length ? spec.pivot!.months : MONTHS.map((_, j) => j + 1); const n = on ? cur.filter(x => x !== i + 1) : [...cur, i + 1].sort((a, b) => a - b); setPivot({ months: n.length === 12 ? [] : n }) }} data-testid={`rb-month-${i + 1}`} /> {m}</label>
                 })}</div>
@@ -459,7 +459,7 @@ export function ReportBuilder() {
             </details>}
           </div>}
 
-          <div className="chips" aria-label={tAria('Applied filters')} id="rb-result">
+          <div className="chips" role="group" aria-label={tAria('Applied filters')} id="rb-result">
             <span className="chip">{src.label}</span>
             {(spec.from || spec.to) && <span className="chip">{spec.from ?? '…'} – {spec.to ?? '…'}<button aria-label={tAria('Clear dates')} onClick={() => setSpec(s => ({ ...s, from: undefined, to: undefined }))}><X size={13} /></button></span>}
             {spec.conds.filter(c => c.value !== '' || c.op === '=' || c.op === '!=').map((c, i) => <span key={i} className="chip chip-teal">{fmap.get(c.field)?.label} {OPS.find(o => o.op === c.op)?.label} {c.value || '(blank)'}</span>)}

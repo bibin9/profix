@@ -1,6 +1,6 @@
 import { RelatedDocs } from './Related'
 import { BranchField, firstStore, OwnerField, useBranchName, useMeAsOwner, type BranchPick } from '../components/CrmFields'
-import { ItemFacts } from '../components/ItemFacts'
+import { ItemCols, ItemHeads } from '../components/ItemFacts'
 import { t as tx, tf, tStatus } from '../lib/i18n'
 import { customerStage, stageNote, stagesOf } from '../lib/partyStage'
 import { quoteSalesman } from '../lib/salesmanShown'
@@ -54,8 +54,8 @@ function Lines({ lines, vat }: { vat?: number; lines: ({ sku: string; qty: numbe
   const codes = useTaxCodes()
   const withTax = lines.some(l => l.tax)
   return <>
-    <table data-qcols="2" className="dt"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Qty')}</th><th className="num">{tx('Unit price')}</th><th className="num">{tx('Line total')}</th>{withTax && <th>{tx('Tax code')}</th>}<th className="num">{tx('Amount incl. VAT')}</th></tr></thead>
-      <tbody>{lines.map(l => <tr key={l.sku}><td><ItemLink sku={l.sku} /> <span className="muted">{idx.items.get(l.sku)?.name}</span><ItemFacts sku={l.sku} desc={l.desc} /></td><td className="num"><QtyShown sku={l.sku} qty={l.qty} uom={l.uom} mix={l.mix} /></td><td className="num">{fmtAED(l.price)}</td><td className="num">{fmtAED(l.qty * l.price)}</td>{withTax && <td data-testid={`quote-tax-${l.sku}`}>{taxNameOf(codes, l.tax)}</td>}<td className="num" data-testid={`line-incl-${l.sku}`}>{fmtAED(l.lineVat != null ? round2((l.lineNet ?? l.qty * l.price) + l.lineVat) : lineInclVat(l.qty * l.price, rateOf(codes, l.tax)))}</td></tr>)}</tbody></table>
+    <table data-qcols="4" className="dt"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th className="num">{tx('Qty')}</th><th className="num">{tx('Unit price')}</th><th className="num">{tx('Line total')}</th>{withTax && <th>{tx('Tax code')}</th>}<th className="num">{tx('Amount incl. VAT')}</th></tr></thead>
+      <tbody>{lines.map(l => <tr key={l.sku}><td><ItemLink sku={l.sku} /> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><ItemCols sku={l.sku} desc={l.desc} /><td className="num"><QtyShown sku={l.sku} qty={l.qty} uom={l.uom} mix={l.mix} /></td><td className="num">{fmtAED(l.price)}</td><td className="num">{fmtAED(l.qty * l.price)}</td>{withTax && <td data-testid={`quote-tax-${l.sku}`}>{taxNameOf(codes, l.tax)}</td>}<td className="num" data-testid={`line-incl-${l.sku}`}>{fmtAED(l.lineVat != null ? round2((l.lineNet ?? l.qty * l.price) + l.lineVat) : lineInclVat(l.qty * l.price, rateOf(codes, l.tax)))}</td></tr>)}</tbody></table>
     <div className="totals"><span>{tx('Net')} {fmtAED(net)}</span><span>{vat != null ? tx('VAT') : VAT_LABEL} {fmtAED(vat ?? net * VAT_RATE)}</span><b>{tx('Total')} {fmtAED(net + (vat ?? net * VAT_RATE))}</b></div>
   </>
 }
@@ -249,8 +249,8 @@ export function QuoteNew({ fromEnquiry, customerId, items, editId, reviseId }: {
         {pick && server && <><p className="info-note" data-testid="qn-from-enquiry">From enquiry <b>{pick.no}</b>: change any quantity or price, add items or remove lines. The enquiry stays as it was.</p>
           <LineEditor key={enq} side="sell" withDisc withVat defaultDisc={customerDiscount(idx.data, pick.customerId)} lines={elines} onChange={setElines} party={pick.customerId || undefined} amountLabel="Unit price" defaultAmount={(i, u) => priceFor(idx.data, pick.customerId, i.sku, undefined, u)} priceOf={{ customerId: pick.customerId }} fx={lineFx} taxCol={taxColFor(pick.customerId)} rateTools={sku => <PriceHistoryButton sku={sku} side="sales" partyId={pick.customerId || undefined} />} />
           {elines.length > 0 && <QuoteTotals lines={elines} rate={rateFor(pick.customerId)} />}</>}
-        {pick && !server && <Section title="Lines from the enquiry"><table data-qcols="2" className="dt"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Qty')}</th><th className="num">{tx('Price')}</th></tr></thead>
-          <tbody>{pick.lines.map(l => <tr key={l.sku}><td><ItemLink sku={l.sku} /> <span className="muted">{idx.items.get(l.sku)?.name}</span><ItemFacts sku={l.sku} desc={l.desc} /></td><td className="num"><QtyShown sku={l.sku} qty={l.qty} uom={l.uom} mix={l.mix} /></td><td className="num">{fmtAED(l.price)}</td></tr>)}</tbody></table>
+        {pick && !server && <Section title="Lines from the enquiry"><table data-qcols="4" className="dt"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th className="num">{tx('Qty')}</th><th className="num">{tx('Price')}</th></tr></thead>
+          <tbody>{pick.lines.map(l => <tr key={l.sku}><td><ItemLink sku={l.sku} /> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><ItemCols sku={l.sku} desc={l.desc} /><td className="num"><QtyShown sku={l.sku} qty={l.qty} uom={l.uom} mix={l.mix} /></td><td className="num">{fmtAED(l.price)}</td></tr>)}</tbody></table>
           <QuoteTotals lines={pick.lines} />
           {fxp.currency !== currencyCode() && <p className="small"><FxTotal fx={fxp} aed={round2(docValue(pick.lines) * (1 + VAT_RATE))} label={`Quotation total in ${fxp.currency}`} testid="qn-fx-total" /></p>}
           <p className="small muted">You can change prices on the draft before sending it.</p></Section>}
@@ -357,8 +357,8 @@ export function QuoteView({ id }: { id: string }) {
       {live && <ProcessBox docType="quotation" id={q.id} no={q.no} proc={q.proc} />}
       <FxLine fx={q.fx} total={total} what="quotation" />
       {!server && (st === 'Draft' || st === 'Awaiting approval') ? <Section title="Quoted lines">
-        <table data-qcols="2" className="dt"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Qty')}</th><th className="num">{tx('List')}</th><th className="num">{tx('Unit price')}</th><th className="num">{tx('Discount')}</th><th className="num">{tx('Margin')}</th><th className="num">{tx('Line total')}</th></tr></thead>
-          <tbody>{q.lines.map(l => { const c = checks.lines.find(x => x.sku === l.sku)!; const lim = mine.limit; return <tr key={l.sku}><td><b><ItemLink sku={l.sku} /></b> <span className="muted">{idx.items.get(l.sku)?.name}</span><ItemFacts sku={l.sku} desc={l.desc} /></td><td className="num"><QtyShown sku={l.sku} qty={l.qty} uom={l.uom} mix={l.mix} /></td><td className="num">{fmtAED(c.list)}</td>
+        <table data-qcols="4" className="dt"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th className="num">{tx('Qty')}</th><th className="num">{tx('List')}</th><th className="num">{tx('Unit price')}</th><th className="num">{tx('Discount')}</th><th className="num">{tx('Margin')}</th><th className="num">{tx('Line total')}</th></tr></thead>
+          <tbody>{q.lines.map(l => { const c = checks.lines.find(x => x.sku === l.sku)!; const lim = mine.limit; return <tr key={l.sku}><td><b><ItemLink sku={l.sku} /></b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><ItemCols sku={l.sku} desc={l.desc} /><td className="num"><QtyShown sku={l.sku} qty={l.qty} uom={l.uom} mix={l.mix} /></td><td className="num">{fmtAED(c.list)}</td>
             <td className="num">{st === 'Draft' ? <InlineNumber value={l.price} money label={`Unit price for ${l.sku}`} testid={`qprice-${l.sku}`} onSave={v => act(d => setQuotePrice(d, q.id, l.sku, v, user.id))} /> : fmtAED(l.price)}</td>
             <td className="num"><span className={`q-disc ${c.disc > lim + 1e-9 ? 'over' : ''}`}>{(c.disc * 100).toFixed(1)}%</span></td><td className="num"><span className={`q-disc ${c.margin < rulesMin(idx.data) ? 'over' : ''}`}>{(c.margin * 100).toFixed(1)}%</span></td><td className="num">{fmtAED(l.qty * l.price)}</td></tr> })}</tbody></table>
         <div className="totals"><span>{tx('Net')} {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>{tx('Total')} {fmtAED(net * (1 + VAT_RATE))}</b></div>
@@ -367,8 +367,8 @@ export function QuoteView({ id }: { id: string }) {
       {/* 21 Dec (client): what the customer declined on accepting, line by line with the reason */}
       {!!q.declines?.length && <Section title="Declined by the customer"><div data-testid="quote-declines">
         <p className="small"><Badge tone="amber">{tx('Partly accepted')}</Badge> <span className="muted">{tx('These quantities were left out of the sales order.')}</span></p>
-        <table data-qcols="2 3" className="dt dt-stack"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Declined qty')}</th><th className="num">{tx('Value')}</th><th>{tx('Reason')}</th></tr></thead>
-          <tbody>{q.declines.map(x => <tr key={x.lineNo} data-testid={`quote-decline-${x.lineNo}`}><td className="line-item"><ItemLink sku={x.sku} /> <span className="muted">{idx.items.get(x.sku)?.name}</span><ItemFacts sku={x.sku} desc={x.desc} /></td>
+        <table data-qcols="4 5" className="dt dt-stack"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th className="num">{tx('Declined qty')}</th><th className="num">{tx('Value')}</th><th>{tx('Reason')}</th></tr></thead>
+          <tbody>{q.declines.map(x => <tr key={x.lineNo} data-testid={`quote-decline-${x.lineNo}`}><td className="line-item"><ItemLink sku={x.sku} /> <span className="muted">{idx.items.get(x.sku)?.name}</span></td><ItemCols sku={x.sku} desc={x.desc} />
             <td className="num">{fmtQty(x.qty)}</td><td className="num">{fmtAED(x.value)}</td><td>{x.reason}</td></tr>)}</tbody></table></div></Section>}
       {!!q.versions && q.versions.length > 1 && <Section title="Versions"><table className="dt compact-table" data-testid="quote-versions"><thead><tr><th>{tx('Quotation')}</th><th>{tx('Date')}</th><th className="num">{tx('Total')}</th><th>{tx('Status')}</th></tr></thead>
         <tbody>{q.versions.map(v => { const own = v.id === q.id; return <tr key={v.id}><td>{own ? <b>{v.no}</b> : <button type="button" className="link" onClick={() => openDrawer({ kind: 'quote', id: v.id })} data-testid={`quote-version-${v.no}`}>{v.no}</button>}</td><td>{fmtDate(v.date)}</td><td className="num">{fmtAED(own ? total : v.total)}</td><td><StatusBadge status={own ? st : idx.data.quotations.find(x => x.id === v.id)?.status ?? v.status} /></td></tr> })}</tbody></table></Section>}
@@ -414,13 +414,13 @@ export function QuoteAccept({ q, onClose, onContinue }: { q: Quotation; onClose:
       <Btn size="sm" icon={<X size={14} />} disabled={!picked.size} onClick={declineSel} data-testid="qa-decline-sel">{tf('Decline ticked ({n})', { n: String(picked.size) })}</Btn>
       <Btn size="sm" icon={<CheckCircle2 size={14} />} disabled={!picked.size} onClick={acceptSel} data-testid="qa-accept-sel">{tf('Accept ticked ({n})', { n: String(picked.size) })}</Btn>
     </div>
-    <table data-qcols="3 4 5" className="dt dt-stack" data-testid="qa-lines">
+    <table data-qcols="5 6 7" className="dt dt-stack" data-testid="qa-lines">
       <thead><tr><th><input type="checkbox" checked={allPicked} onChange={() => setPicked(allPicked ? new Set() : new Set(rows.map(r => r.lineNo)))} aria-label={tx('Tick every line')} data-testid="qa-pick-all" /></th>
-        <th>{tx('Item')}</th><th className="num">{tx('Quoted')}</th><th className="num">{tx('Accepted')}</th><th className="num">{tx('Declined')}</th><th>{tx('Reason')}</th><th>{tx('Status')}</th></tr></thead>
+        <th>{tx('Item')}</th><ItemHeads /><th className="num">{tx('Quoted')}</th><th className="num">{tx('Accepted')}</th><th className="num">{tx('Declined')}</th><th>{tx('Reason')}</th><th>{tx('Status')}</th></tr></thead>
       <tbody>{rows.map(r => { const dq = Math.min(r.qty, declinedQty(r.lineNo)), acc = r.qty - dq
         return <tr key={r.lineNo} data-testid={`qa-row-${r.lineNo}`} className={dq > 0 ? 'row-muted' : undefined}>
           <td><input type="checkbox" checked={picked.has(r.lineNo)} onChange={() => togglePick(r.lineNo)} aria-label={tf('Tick {sku}', { sku: r.sku })} data-testid={`qa-pick-${r.lineNo}`} /></td>
-          <td className="line-item"><ItemLink sku={r.sku} bold /> <span className="muted">{idx.items.get(r.sku)?.name}</span><ItemFacts sku={r.sku} desc={r.desc} /></td>
+          <td className="line-item"><ItemLink sku={r.sku} bold /> <span className="muted">{idx.items.get(r.sku)?.name}</span></td><ItemCols sku={r.sku} desc={r.desc} />
           <td className="num"><QtyShown sku={r.sku} qty={r.qty} uom={r.uom} mix={r.mix} /></td>
           <td className="num" data-testid={`qa-acc-${r.lineNo}`}><b>{fmtQty(acc)}</b></td>
           <td className="num"><input type="number" className="amt" min={0} max={r.qty} step="any" value={dq || ''} placeholder="0" onChange={e => setLine(r.lineNo, { qty: Math.min(r.qty, Math.max(0, Number(e.target.value) || 0)) })} aria-label={tf('Declined quantity for {sku}', { sku: r.sku })} data-testid={`qa-dec-${r.lineNo}`} /></td>

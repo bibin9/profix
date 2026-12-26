@@ -7,7 +7,7 @@
    shown greyed with the reason. Server mode only. */
 import { WithTax } from '../components/LinePrice'
 import { useItemRate } from '../lib/priceTax'
-import { ItemFacts } from '../components/ItemFacts'
+import { ItemCols, ItemHeads } from '../components/ItemFacts'
 import { useFindPages } from '../components/PagedRows'
 import { draftTitle } from '../lib/draftTitle'
 import { useEffect, useState } from 'react'
@@ -199,13 +199,12 @@ export function BillMulti({ supplierId, poIds, fromForm, draft }: { supplierId?:
       {chosen.length > 0 && <Section title="Quantities and prices to bill">
         <p className="small" data-testid="bill-multi-lines-count">{tf('{n} of {m} lines selected', { n: chosen.filter(lineOn).length, m: chosen.length })}</p>
         <table className="dt" data-testid="bill-multi-lines"><thead><tr><th className="sel-cell"><SelCheck state={linesState} onChange={() => setOffLines(linesState === 'all' ? new Set(chosen.map(k)) : new Set())} label={t('Select every line')} testid="bill-multi-lines-all" /></th>
-          <th>{t('Purchase order')}</th><th>{t('Item')}</th><th className="num">{t('Received, not billed')}</th><th className="num">{t('Bill now')}</th><th className="num">{t('Unit price')}</th></tr></thead>
+          <th>{t('Purchase order')}</th><th>{t('Item')}</th><ItemHeads /><th className="num">{t('Received, not billed')}</th><th className="num">{t('Bill now')}</th><th className="num">{t('Unit price')}</th><th className="num">{t('With tax')}</th></tr></thead>
           <tbody>{chosen.map(r => <tr key={k(r)} className={lineOn(r) ? undefined : 'muted'} data-testid={`bill-multi-line-${r.docNo}-${r.lineNo}`}>
             <td className="sel-cell"><SelCheck state={lineOn(r)} onChange={() => setOffLines(s => toggleSel(s, k(r)))} label={`${r.docNo} ${t('line')} ${r.lineNo}`} testid={`bill-multi-line-on-${r.docNo}-${r.lineNo}`} /></td>
-            <td>{r.docNo} · {r.lineNo}</td><td><b>{r.sku}</b> <span className="muted">{r.name}</span><ItemFacts sku={r.sku} desc={r.description} /></td><td className="num">{fmtQty(r.toBill)}</td>
+            <td>{r.docNo} · {r.lineNo}</td><td><b>{r.sku}</b> <span className="muted">{r.name}</span></td><ItemCols sku={r.sku} desc={r.description} /><td className="num">{fmtQty(r.toBill)}</td>
             <td className="num"><input type="number" className="amt" min={0} max={r.toBill} disabled={!lineOn(r)} value={qty[k(r)] ?? String(r.toBill)} onChange={e => setQty(x => ({ ...x, [k(r)]: e.target.value }))} aria-label={`${t('Bill now')} ${r.docNo} ${t('line')} ${r.lineNo}`} data-testid={`bill-multi-qty-${r.docNo}-${r.lineNo}`} /></td>
-            <td className="num"><input type="number" className="amt" min={0} step="0.01" disabled={!lineOn(r)} value={price[k(r)] ?? String(r.unitPrice)} onChange={e => setPrice(x => ({ ...x, [k(r)]: e.target.value }))} aria-label={`${t('Unit price')} ${r.docNo} ${t('line')} ${r.lineNo}`} data-testid={`bill-multi-price-${r.docNo}-${r.lineNo}`} />
-              <WithTax sku={r.sku} excl={Number(price[k(r)] ?? r.unitPrice)} rate={rateFor(r.sku, r.taxCode)} disabled={!lineOn(r)} onExcl={v => setPrice(x => ({ ...x, [k(r)]: String(v) }))} testid={`bill-multi-price-tax-${r.docNo}-${r.lineNo}`} /></td></tr>)}</tbody></table>
+            <td className="num"><input type="number" className="amt" min={0} step="0.01" disabled={!lineOn(r)} value={price[k(r)] ?? String(r.unitPrice)} onChange={e => setPrice(x => ({ ...x, [k(r)]: e.target.value }))} aria-label={`${t('Unit price')} ${r.docNo} ${t('line')} ${r.lineNo}`} data-testid={`bill-multi-price-${r.docNo}-${r.lineNo}`} /></td><td className="num lc-incl" data-label={t('With tax')}><WithTax bare sku={r.sku} excl={Number(price[k(r)] ?? r.unitPrice)} rate={rateFor(r.sku, r.taxCode)} disabled={!lineOn(r)} onExcl={v => setPrice(x => ({ ...x, [k(r)]: String(v) }))} testid={`bill-multi-price-tax-${r.docNo}-${r.lineNo}`} /></td></tr>)}</tbody></table>
         <div className="totals"><b data-testid="bill-multi-net">{t('Net after order discounts')} {fmtAED(net)}</b><span className="muted small">{t('VAT is added by each line\'s tax code when the bill is saved.')}</span></div>
         {over && <p className="field-error" data-testid="bill-multi-over">{over.sku} on {over.docNo}: {tf('only {n} is received and not yet billed.', { n: fmtQty(over.toBill) })}</p>}
         {!ref.trim() && sending.length > 0 && <p className="muted small" data-testid="bill-multi-need-ref">{t("Enter the supplier's invoice number to save the bill.")}</p>}
@@ -403,9 +402,9 @@ export function ReturnMulti({ side, partyId, fromForm, draft }: { side: 'custome
         {docList.pager}
       </Section>}
       {chosen.length > 0 && <Section title="What comes back">
-        <table data-qcols="3 4" className="dt" data-testid="ret-multi-lines"><thead><tr><th>{docWord}</th><th>{t('Item')}</th><th className="num">{t('Can come back')}</th><th className="num">{t('Return now')}</th><th className="num">{t('Unit price')}</th><th className="num">{t('Value')}</th></tr></thead>
+        <table data-qcols="5 6" className="dt" data-testid="ret-multi-lines"><thead><tr><th>{docWord}</th><th>{t('Item')}</th><ItemHeads /><th className="num">{t('Can come back')}</th><th className="num">{t('Return now')}</th><th className="num">{t('Unit price')}</th><th className="num">{t('Value')}</th></tr></thead>
           <tbody>{chosen.map(r => <tr key={k(r)} data-testid={`ret-multi-line-${r.docNo}-${r.lineNo}`}>
-            <td>{r.docNo} · {r.lineNo}</td><td><b>{r.sku}</b> <span className="muted">{r.name}</span><ItemFacts sku={r.sku} desc={r.description} />{!r.stock && <div className="muted small" data-testid={`ret-multi-credit-only-${r.docNo}-${r.lineNo}`}>{t('Not kept in stock: credited only')}</div>}</td>
+            <td>{r.docNo} · {r.lineNo}</td><td><b>{r.sku}</b> <span className="muted">{r.name}</span>{!r.stock && <div className="muted small" data-testid={`ret-multi-credit-only-${r.docNo}-${r.lineNo}`}>{t('Not kept in stock: credited only')}</div>}</td><ItemCols sku={r.sku} desc={r.description} />
             <td className="num">{fmtQty(r.max)}</td>
             <td className="num"><input type="number" className="amt" min={0} max={r.max} value={qty[k(r)] ?? ''} placeholder="0" onChange={e => setQty(x => ({ ...x, [k(r)]: e.target.value }))} aria-label={`${t('Return now')} ${r.docNo} ${t('line')} ${r.lineNo}`} data-testid={`ret-multi-qty-${r.docNo}-${r.lineNo}`} /></td>
             <td className="num">{fmtAED(r.unit)}</td><td className="num">{fmtAED(round2(q(r) * r.unit))}</td></tr>)}</tbody></table>

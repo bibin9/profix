@@ -9,7 +9,7 @@ export function Pager({ total, size, page, setSize, setPage, label }: { total: n
   const pages = size ? Math.max(1, Math.ceil(total / size)) : 1
   const at = Math.min(page, pages - 1)
   return (
-    <div className="grid-pager" data-testid="grid-pager" aria-label={`${label} pages`}>
+    <div className="grid-pager" data-testid="grid-pager" role="group" aria-label={`${label} pages`}>
       <span className="muted small">{size ? `${at * size + 1}–${Math.min(total, at * size + size)}` : `1–${total}`} {t('of')} {total}</span>
       <select value={size} onChange={e => setSize(Number(e.target.value))} aria-label={t('Rows per page')} data-testid="grid-size">
         {PAGE_SIZES.map(n => <option key={n} value={n}>{n ? `${n} ${t('per page')}` : t('All rows')}</option>)}

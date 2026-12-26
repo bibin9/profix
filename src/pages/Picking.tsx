@@ -1,5 +1,5 @@
 import { itemFactsOf } from '../lib/itemFacts'
-import { ItemFacts } from '../components/ItemFacts'
+import { ItemCols, ItemHeads } from '../components/ItemFacts'
 import { DraftsFrom, useDraftsFrom } from '../drawers/PostingDraft'
 import { useEffect, useState } from 'react'
 import { ClipboardList, PackageCheck, PackageSearch, Truck, Printer } from 'lucide-react'
@@ -71,8 +71,8 @@ function DemoPickLists() {
       {sel && <Section title={<>{sel.no} · {whName(sel.wh)} <Badge tone={tone(sel.status)}>{sel.status}</Badge></>} actions={<><Btn icon={<Printer size={16} />} onClick={() => printSheet(sel)} data-testid="pick-print">Print pick sheet</Btn><Btn onClick={() => setOpen(null)}>Close</Btn></>}>
         <p className="small muted">Orders: {sel.soIds.map(id => `${soNo(id)} (${cust(id)})`).join(', ')}. Walk the shelves in this order.</p>
         <div className="table-wrap"><table className="dt" data-testid="pick-lines">
-          <thead><tr><th>Shelf</th><th>Item</th><th>Batch</th><th className="num">To pick</th>{sel.status === 'Open' ? <th className="num">Picked</th> : <th className="num">Picked</th>}<th>For orders</th></tr></thead>
-          <tbody>{sel.lines.map(l => <tr key={l.sku}><td><b>{l.bin}</b></td><td>{l.sku} · {item(l.sku)?.name}<ItemFacts sku={l.sku} /></td><td>{l.batch ?? ''}</td>
+          <thead><tr><th>Shelf</th><th>Item</th><ItemHeads /><th>Batch</th><th className="num">To pick</th>{sel.status === 'Open' ? <th className="num">Picked</th> : <th className="num">Picked</th>}<th>For orders</th></tr></thead>
+          <tbody>{sel.lines.map(l => <tr key={l.sku}><td><b>{l.bin}</b></td><td>{l.sku} · {item(l.sku)?.name}</td><ItemCols sku={l.sku} /><td>{l.batch ?? ''}</td>
             <td className="num">{l.qty}{l.short > 0 && <small className="bad-text"> ({l.short} short of stock)</small>}</td>
             <td className="num">{sel.status === 'Open' && canPost ? <input className="amt" value={picked[l.sku] ?? String(l.qty)} onChange={e => setPicked({ ...picked, [l.sku]: e.target.value })} inputMode="numeric" aria-label={`Picked ${l.sku}`} data-testid={`pick-qty-${l.sku}`} /> : l.picked ?? ''}</td>
             <td className="small">{l.orders.filter(o => o.qty).map(o => `${soNo(o.soId)} × ${o.qty}`).join(', ')}</td></tr>)}</tbody>
@@ -162,8 +162,8 @@ function ServerPickLists() {
       {sel && <Section title={<>{sel.docNo} · {sel.whName} <Badge tone={tone(sel.status)}>{sel.status}</Badge></>} actions={<><Btn icon={<Printer size={16} />} onClick={() => printSheet(sel)} data-testid="pick-print">Print pick sheet</Btn><Btn onClick={() => setOpen(null)}>Close</Btn></>}>
         <p className="small muted">Orders: {orders(sel).join(', ')}. Walk the shelves in this order.</p>
         <div className="table-wrap"><table className="dt" data-testid="pick-lines">
-          <thead><tr><th>Shelf</th><th>Item</th><th>Batch</th><th className="num">To pick</th><th className="num">Picked</th><th>For orders</th></tr></thead>
-          <tbody>{bySku(sel).map(l => <tr key={l.sku}><td><b>{l.bin}</b></td><td>{l.sku} · {l.name}<ItemFacts sku={l.sku} /></td><td>{l.batch}</td>
+          <thead><tr><th>Shelf</th><th>Item</th><ItemHeads /><th>Batch</th><th className="num">To pick</th><th className="num">Picked</th><th>For orders</th></tr></thead>
+          <tbody>{bySku(sel).map(l => <tr key={l.sku}><td><b>{l.bin}</b></td><td>{l.sku} · {l.name}</td><ItemCols sku={l.sku} /><td>{l.batch}</td>
             <td className="num">{l.qty}{l.short > 0 && <small className="bad-text"> ({l.short} short of stock)</small>}</td>
             <td className="num">{sel.actions.includes('confirm') ? <input className="amt" value={picked[l.sku] ?? String(l.qty)} onChange={e => setPicked({ ...picked, [l.sku]: e.target.value })} inputMode="numeric" aria-label={`Picked ${l.sku}`} data-testid={`pick-qty-${l.sku}`} /> : l.picked ?? ''}</td>
             <td className="small">{l.orders.join(', ')}</td></tr>)}</tbody>

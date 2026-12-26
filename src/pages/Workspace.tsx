@@ -17,11 +17,12 @@ import type { ModuleId } from '../lib/types'
 import { Btn, PageHeader } from '../components/ui'
 import { addDays, fmtAED, fmtAEDShort, fmtDate, monthLabel, round2, today } from '../lib/util'
 import { useChartMotion } from '../lib/motion'
+import { insideOf } from '../lib/oneHome'
 import { invoiceBalance, key, lowStock, stockAsOf, stockLineValue, type Index } from '../lib/engine'
 import { billBalance, cashPosition, journalFor, vatPeriods, vatSummary } from '../lib/accounting'
 import { pdcMaturity } from '../lib/tax'
 import { dunning } from '../lib/reminders'
-import { LIBRARY, builderLink, LIST_SOURCE, sourceById } from '../reports/reportBuilder'
+import { LIBRARY, builderLink, homeKey, LIST_SOURCE, sourceById } from '../reports/reportBuilder'
 import { RxPie } from '../reports/rx/RxPie'
 
 export { WORKSPACE_MODULES } from './workspaceModules'
@@ -219,6 +220,14 @@ export function Workspace({ module: m }: { module: ModuleId }) {
   const pages = allPagesOf(m).filter(p => p.id !== 'home')
   const ok = (mod: ModuleId, p: string) => available(mod) && can(mod, 'view') && allPagesOf(mod).some(x => x.id === p)
   const lib = LIBRARY.filter(a => a.module === m || (m === 'crm' && a.module === 'sales')).sort((a, b) => Number(b.module === m) - Number(a.module === m)).flatMap(a => a.reports).filter(r => !('later' in r.target) && !('page' in r.target && !ok(r.target.page[0], r.target.page[1])))
+  // PF8-002: one list of destinations. The tiles come first; More screens holds only the screens without a tile, and Reports
+  // only what neither of them opens. A statement lives inside Financial Statements, so it has no entry of its own here.
+  const inside = (p: string) => { const h = insideOf(m, p); return !!h && ok(h.module, h.page) }
+  const shorts = ws.shorts.filter(s => pages.some(p => p.id === s.page) && !inside(s.page))
+  const more = pages.filter(p => !shorts.some(s => s.page === p.id) && !inside(p.id))
+  const here = new Set(pages.filter(p => !inside(p.id)).map(p => `${m}/${p.id}`))
+  const reports = lib.filter((r, i) => { const k = homeKey(r.target); return !here.has(k) && lib.findIndex(x => homeKey(x.target) === k) === i })
+  const asReport = (p: { id: string; label: string }) => LIST_SOURCE[`${m}:${p.id}`] && <button className="icon-btn" title={tr('Open as report')} aria-label={`${tr(p.label)}: ${tr('Open as report')}`} onClick={() => { const s = sourceById(LIST_SOURCE[`${m}:${p.id}`])!; builderLink({ source: s.id, columns: s.defaults, conds: [], groupBy: '', chart: 'none' }) }} data-testid={`ws-report-${p.id}`}><BarChart3 size={13} aria-hidden /></button>
   const go = (c: Card) => { if (c.go && ok(c.go[0], c.go[1])) navigate({ module: c.go[0], page: c.go[1] }) }
   const fmt = (v: number) => ws.chart.aed ? fmtAEDShort(v) : String(v)
   // UAT 11 Dec: Finance's labels wrapped ("AED" above "-6,000") in a fixed 70px axis; size it to the longest label
@@ -241,11 +250,11 @@ export function Workspace({ module: m }: { module: ModuleId }) {
   return (
     <div className={m === 'crm' ? 'ws-page ws-crm' : 'ws-page'} data-testid={`ws-${m}`}>
       <PageHeader title={`${moduleById(m).label} home`} subtitle={<span className="muted">{tr(ws.blurb)}</span>} />
-      <div className="ws-shorts" aria-label="Shortcuts">
-        {ws.shorts.filter(s => pages.some(p => p.id === s.page)).map(s => (
-          <button key={s.page} className="ws-short" onClick={() => navigate({ module: m, page: s.page })} data-testid={`ws-short-${s.page}`}>
-            <b>{tr(pages.find(p => p.id === s.page)!.label)}</b>{s.count && <span className={s.tone === 'warn' ? 'ws-count warn' : 'ws-count'}>{s.count}</span>}<ArrowRight size={14} aria-hidden />
-          </button>))}
+      <div className="ws-shorts" role="group" aria-label={tr('Shortcuts')}>
+        {shorts.map(s => { const p = pages.find(x => x.id === s.page)!; return (
+          <span key={s.page} className="ws-short-pair"><button className="ws-short" onClick={() => navigate({ module: m, page: s.page })} data-testid={`ws-short-${s.page}`}>
+            <b>{tr(p.label)}</b>{s.count && <span className={s.tone === 'warn' ? 'ws-count warn' : 'ws-count'}>{s.count}</span>}<ArrowRight size={14} aria-hidden />
+          </button>{!lite && asReport(p)}</span>) })}
       </div>
       {m === 'crm' ? <CrmDashboard dash={crmDash} more={!lite}>{pie}</CrmDashboard> : <div className="ws-cards">
         {ws.cards.map(c => {
@@ -271,15 +280,14 @@ export function Workspace({ module: m }: { module: ModuleId }) {
         {m !== 'crm' && pie}
         </div>}
         <div className="ws-links">
-          {!lite && <LinkCard icon={<LayoutGrid size={15} />} title="Screens">
-            {pages.map(p => <li key={p.id}><button className="link" onClick={() => navigate({ module: m, page: p.id })}>{tr(p.label)}</button>
-              {LIST_SOURCE[`${m}:${p.id}`] && <button className="icon-btn" title="Open as report" aria-label={`Open ${p.label} as report`} onClick={() => { const s = sourceById(LIST_SOURCE[`${m}:${p.id}`])!; builderLink({ source: s.id, columns: s.defaults, conds: [], groupBy: '', chart: 'none' }) }}><BarChart3 size={13} /></button>}</li>)}
+          {!lite && more.length > 0 && <LinkCard icon={<LayoutGrid size={15} />} title="More screens">
+            {more.map(p => <li key={p.id}><button className="link" onClick={() => navigate({ module: m, page: p.id })}>{tr(p.label)}</button>{asReport(p)}</li>)}
           </LinkCard>}
           {ws.create.some(c => can(c.perm, 'create')) && <LinkCard icon={<FilePlus2 size={15} />} title="Create">
             {ws.create.filter(c => can(c.perm, 'create')).map(c => <li key={c.label}><button className="link" onClick={() => openDrawer(c.spec)} data-testid={`ws-new-${c.label}`}>{tr(`New ${c.label.toLowerCase()}`)}</button></li>)}
           </LinkCard>}
           {!lite && lib.length > 0 && can('reports', 'view') && <LinkCard icon={<Wand2 size={15} />} title="Reports">
-            {lib.slice(0, 12).map(r => <li key={r.name}><button className="link" onClick={() => 'page' in r.target ? navigate({ module: r.target.page[0], page: r.target.page[1] }) : 'preset' in r.target && builderLink({ ...r.target.preset, name: r.name })}>{tr(r.name)}</button></li>)}
+            {reports.slice(0, 12).map(r => <li key={r.name}><button className="link" onClick={() => 'page' in r.target ? navigate({ module: r.target.page[0], page: r.target.page[1] }) : 'preset' in r.target && builderLink({ ...r.target.preset, name: r.name })}>{tr(r.name)}</button></li>)}
             <li><button className="link small" onClick={() => navigate({ module: 'reports', page: 'report-hub' })}>{tr('Report library →')}</button></li>
           </LinkCard>}
         </div>

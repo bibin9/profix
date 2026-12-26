@@ -29,20 +29,45 @@ const row = (page: Page, no: string) => page.locator('main tbody tr').filter({ h
 const T = Date.now().toString(36).toUpperCase().slice(-6)
 const SKU = `DT-${T}`, SVC = `DS-${T}`, DESC = 'Recessed panel, 40W cool white', OWN = 'Recessed panel, warm white for the lobby'
 const SUP = 's2'
-const facts = (page: Page, sku = SKU) => dr(page).getByTestId(`item-facts-${sku}`).first()
+const brandCol = (page: Page, sku = SKU) => dr(page).getByTestId(`item-brand-${sku}`).first()
+/** 26 Dec (client): a line gets wider, not taller: the brand, description and price with tax are columns of the same row. */
+const oneRow = async (page: Page, sku = SKU) => { const b = await dr(page).locator('tr', { has: page.getByTestId(`item-brand-${sku}`) }).first().boundingBox(); expect(b!.height, `line of ${sku}`).toBeLessThanOrEqual(62) }
+
+/** 26 Dec (client): the words, amounts and boxes of an item's row are level with each other, and every row of the table has
+ *  as many columns as its heading, so nothing sits under the wrong heading. */
+const aligned = async (page: Page, what: string, root = '.drawer') => {
+  const off = await page.locator(root).last().locator('table:has(> thead .lc-brand)').filter({ visible: true }).evaluateAll(tables => tables.flatMap(t => {
+    const table = t as HTMLTableElement, span = (r: HTMLTableRowElement) => [...r.cells].reduce((a, c) => a + c.colSpan, 0), head = table.tHead!.rows[0], out: string[] = []
+    for (const r of table.rows) if (span(r) !== span(head)) out.push(`"${r.textContent!.slice(0, 30)}" has ${span(r)} columns of ${span(head)}`)
+    for (const r of table.tBodies[0].rows) {
+      if (!r.querySelector('.lc-brand') || r.cells.length !== head.cells.length) continue
+      const mids = [...r.cells].map(c => {
+        const box = c.querySelector('input, select, textarea')
+        if (box) { const b = box.getBoundingClientRect(); return b.top + b.height / 2 }
+        const walk = document.createTreeWalker(c, NodeFilter.SHOW_TEXT)
+        while (walk.nextNode()) if (walk.currentNode.textContent!.trim()) { const g = document.createRange(); g.selectNodeContents(walk.currentNode); const b = g.getClientRects()[0]; if (b?.width) return b.top + b.height / 2 }
+        return null })
+      const mid = [...mids].filter(x => x != null).sort((a, b) => a! - b!)[Math.floor(mids.filter(x => x != null).length / 2)]!
+      mids.forEach((m, i) => { if (m != null && Math.abs(m - mid) > 3) out.push(`${head.cells[i].textContent}: ${(m - mid).toFixed(1)}px off its row`) })
+    }
+    return out }))
+  expect(off, what).toEqual([])
+}
 
 /** The four details in an editor: code and name on the line, the brand under them, the description in its own box. */
 const fourInEditor = async (page: Page, sku = SKU, desc = DESC, name = 'Panel light 60x60') => {
   await expect(dr(page).getByText(sku, { exact: true }).first()).toBeVisible()
-  await expect(dr(page).locator('td', { has: page.getByTestId(`item-facts-${sku}`) }).first()).toContainText(name)
-  await expect(facts(page, sku)).toContainText('Philips')
+  await expect(dr(page).locator('tr', { has: page.getByTestId(`item-brand-${sku}`) }).first()).toContainText(name)
+  await expect(brandCol(page, sku)).toContainText('Philips')
   await expect(dr(page).getByTestId(`desc-${sku}`)).toHaveValue(desc)
+  if (page.viewportSize()!.width > 760) { await oneRow(page, sku); await aligned(page, `entry form with ${sku}`) }
 }
 /** The four details on a saved document. */
 const fourInView = async (page: Page, desc: string, sku = SKU) => {
   await expect(dr(page).getByText(sku, { exact: true }).first()).toBeVisible()
-  await expect(facts(page, sku)).toContainText('Philips')
-  await expect(facts(page, sku)).toContainText(desc)
+  await expect(brandCol(page, sku)).toContainText('Philips')
+  await expect(dr(page).getByTestId(`item-desc-${sku}`).first()).toContainText(desc)
+  await oneRow(page, sku); await aligned(page, `document with ${sku}`)
 }
 
 /** The customer's document (full-screen preview) carries the line's own description. */
@@ -258,8 +283,35 @@ test('Arabic: the labels of both prices and the description are in Arabic', asyn
   await page.getByRole('button', { name: /عرض سعر جديد|New quotation/ }).first().click()
   await dr(page).getByTestId('qn-customer').selectOption('c5')
   await dr(page).getByTestId('line-add-item').selectOption(SKU)
-  await expect(dr(page).getByText('بدون الضريبة')).toBeVisible()
-  await expect(dr(page).getByText(/شامل الضريبة 5%/)).toBeVisible()
+  for (const h of ['العلامة التجارية', 'البيان', /^شامل الضريبة/]) await expect(dr(page).locator('table.line-table thead th').filter({ hasText: h }).first()).toBeVisible()
   await shot(page, '17-arabic-quotation-line')
   await page.evaluate(() => localStorage.clear())
+})
+
+for (const [w, h] of [[1920, 1080], [1440, 900], [1280, 800], [820, 1180]] as const) test(`one row for each item at ${w} wide: a sales order and a purchase order, with nothing cut off`, async ({ page }) => {
+  await page.setViewportSize({ width: w, height: h })
+  await signIn(page, 'layla')
+  for (const [list, btn, party, id, name] of [['/sales/orders', /New (sales )?order/, 'so-customer', 'c5', 'sales'], ['/procurement/orders', /New (purchase )?order/, 'po-supplier', SUP, 'purchase']] as const) {
+    await open(page, list)
+    await page.getByRole('button', { name: btn }).first().click()
+    await dr(page).getByTestId(party).selectOption(id)
+    await dr(page).getByTestId('line-add-item').selectOption(SKU)
+    await dr(page).getByTestId('line-add-item').selectOption('LED-12')
+    await dr(page).getByTestId(`amti-${SKU}`).fill('1234.56')
+    await dr(page).getByTestId(`qty-${SKU}`).fill('15')
+    await dr(page).locator('table.line-table').first().scrollIntoViewIfNeeded()
+    await page.waitForTimeout(400)
+    await shot(page, `18-${name}-order-${w}-wide`)
+    await aligned(page, `${name} order at ${w}`)
+    for (const sku of [SKU, 'LED-12']) expect((await dr(page).locator('table.line-table tbody tr', { has: page.getByTestId(`item-brand-${sku}`) }).boundingBox())!.height, `${name} ${sku} at ${w}`).toBeLessThanOrEqual(w > 1000 ? 64 : 64)
+    const fit = await dr(page).locator('.lines').first().evaluate(b => ({ wide: b.classList.contains('lines-wide'), over: b.querySelector('table')!.getBoundingClientRect().right > b.getBoundingClientRect().right + 1, table: Math.round(b.querySelector('table')!.getBoundingClientRect().width), box: b.clientWidth }))
+    console.log(name, w, JSON.stringify(fit))
+    expect(fit.over && !fit.wide, 'cut off').toBe(false)
+    if (w === 820) { // the row's buttons stay in view at the card's edge, with no figure showing on their far side
+      const gap = await dr(page).locator('.lines').first().evaluate(b => b.getBoundingClientRect().right - b.querySelector('td.lc-remove')!.getBoundingClientRect().right)
+      expect(Math.abs(gap), `${name}: room beside the buttons`).toBeLessThan(3)
+      await dr(page).locator('.lines').first().evaluate(b => { b.scrollLeft = 9999 }); await shot(page, `19-${name}-order-820-scrolled`)
+    }
+    await closeAll(page)
+  }
 })
