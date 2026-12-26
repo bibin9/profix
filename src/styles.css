@@ -3428,6 +3428,8 @@ html[dir="rtl"] .dt td.acts-cell:has(.row-key-act) { box-shadow: inset -1px 0 0 
   :is(.drawer, .pa-stack) table.dt.dt-stack tbody td:first-child { display: block; text-align: start; font-weight: 600; padding-bottom: 4px !important; }
   :is(.drawer, .pa-stack) table.dt.dt-stack tbody td:first-child::before { content: none; }
   :is(.drawer, .pa-stack) table.dt.dt-stack td:empty { display: none; }
+  :is(.drawer, .pa-stack) table.dt.dt-stack tfoot tr { background: var(--surface-3); }
+  :is(.drawer, .pa-stack) table.dt.dt-stack tfoot tr:not(#_) td { background: none; }
   :is(.drawer, .pa-stack) table.dt.dt-stack td input { max-width: 140px; }
   .drawer .dt-scroll:has(> table.dt-stack) { overflow: visible; }
   /* footer: the blocked-delete note wraps to the screen's width instead of running off it */

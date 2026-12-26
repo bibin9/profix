@@ -89,8 +89,8 @@ export function SRNView({ id }: { id: string }) {
       <FxLine fx={inv?.fx} total={r.total} what="credit note" />
       <ReturnedTogether side="customer" id={r.id} />
       <Section title="Goods back in stock">
-        <table data-qcols="4" className="dt"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th className="num">{tx('Qty')}</th><th className="num">{tx('Price')}</th><th className="num">{tx('Back at cost')}</th></tr></thead>
-          <tbody>{r.lines.map(l => <tr key={l.sku}><td><ItemLink sku={l.sku} /> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><ItemCols sku={l.sku} desc={l.desc} /><td className="num">{fmtQty(l.qty)}</td><td className="num">{fmtAED(l.price)}</td><td className="num">{fmtAED(l.cost)}</td></tr>)}</tbody></table>
+        <table data-qcols="4" className="dt dt-stack"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th className="num">{tx('Qty')}</th><th className="num">{tx('Price')}</th><th className="num">{tx('Back at cost')}</th></tr></thead>
+          <tbody>{r.lines.map(l => <tr key={l.sku}><td><ItemLink sku={l.sku} /> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><ItemCols sku={l.sku} desc={l.desc} /><td data-stack-label={tx('Qty')} className="num">{fmtQty(l.qty)}</td><td data-stack-label={tx('Price')} className="num">{fmtAED(l.price)}</td><td data-stack-label={tx('Back at cost')} className="num">{fmtAED(l.cost)}</td></tr>)}</tbody></table>
       </Section>
       <EInvoicePanel kind="credit-note" docId={r.id} date={r.date} />
       <Attachments docType="credit_note" docId={r.id} canAdd={can('sales', 'create') || can('finance', 'create')} />

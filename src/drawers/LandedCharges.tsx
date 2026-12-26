@@ -77,9 +77,9 @@ export function useLandedCharges({ on, initial, lines }: { on: boolean; initial?
       <datalist id="landed-names">{CHARGE_NAMES.map(n => <option key={n} value={n} />)}</datalist>
       <div className="form-grid"><Field label="Spread the charges by"><select value={spreadBy} onChange={e => setSpreadBy(e.target.value as 'value' | 'qty')} data-testid="landed-spread">
         <option value="value">{tx('Value of each item')}</option><option value="qty">{tx('Quantity of each item')}</option></select></Field></div>
-      {preview && chargeTotal > 0 && taken.length > 0 && <table className="dt" data-testid="landed-preview"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Goods')}</th><th className="num">{tx('Landed cost')}</th><th className="num">{tx('Cost per unit after')}</th></tr></thead>
-        <tbody>{taken.map(l => <tr key={l.key} data-testid={`landed-preview-${l.sku}`}><td><ItemLink sku={l.sku} /></td><td className="num">{fmtAED(round2(l.qty * l.cost))}</td>
-          <td className="num">{fmtAED(share(l.key))}</td><td className="num">{fmtAED(round2((l.qty * l.cost + share(l.key)) / l.qty))}</td></tr>)}</tbody></table>}
+      {preview && chargeTotal > 0 && taken.length > 0 && <table className="dt dt-stack" data-testid="landed-preview"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Goods')}</th><th className="num">{tx('Landed cost')}</th><th className="num">{tx('Cost per unit after')}</th></tr></thead>
+        <tbody>{taken.map(l => <tr key={l.key} data-testid={`landed-preview-${l.sku}`}><td><ItemLink sku={l.sku} /></td><td data-stack-label={tx('Goods')} className="num">{fmtAED(round2(l.qty * l.cost))}</td>
+          <td data-stack-label={tx('Landed cost')} className="num">{fmtAED(share(l.key))}</td><td data-stack-label={tx('Cost per unit after')} className="num">{fmtAED(round2((l.qty * l.cost + share(l.key)) / l.qty))}</td></tr>)}</tbody></table>}
       <p className="muted small" data-testid="landed-note">{chargeGap || tf('{total} of landed costs go into the cost of these goods. Each supplier invoice becomes its own bill, posted with this receipt.', { total: fmtAED(chargeTotal) })}{!chargeGap && typed.some(x => owedOn(x)) ? ` ${tx('A charge owed on an account is posted to that account, with no bill.')}` : ''}</p>
     </>}
     {newType !== null && <ChargeTypeForm onClose={() => setNewType(null)} onSaved={ty => { const at = newType; setNewType(null); setTypes(t => t ? { ...t, rows: [...t.rows, ty] } : t); setCharge(at, { chargeType: ty.code, label: ty.name, vat: ty.vatDefault }) }} />}

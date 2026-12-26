@@ -123,8 +123,8 @@ export function ClaimView({ id }: { id: string }) {
       </Actions> : undefined}>
       <WorkflowBar doctype="claim" id={c.id} />
       {c.status === 'Rejected' && <p className="banner warn small">Rejected: {c.note}</p>}
-      <div className="dt-wrap"><table className="dt"><thead><tr><th>{tx('Expense')}</th><th>{tx('Account')}</th><th className="num">{tx('Amount')}</th><th className="num">{tx('VAT')}</th></tr></thead>
-        <tbody>{c.lines.map((l, i) => <tr key={i}><td>{l.description}</td><td>{l.account} · {idx.data.accounts.find(a => a.code === l.account)?.name}</td><td className="num">{fmtAED(l.amount)}</td><td className="num">{l.vat ? fmtAED(l.vat) : '—'}</td></tr>)}</tbody></table></div>
+      <div className="dt-wrap"><table className="dt dt-stack"><thead><tr><th>{tx('Expense')}</th><th>{tx('Account')}</th><th className="num">{tx('Amount')}</th><th className="num">{tx('VAT')}</th></tr></thead>
+        <tbody>{c.lines.map((l, i) => <tr key={i}><td>{l.description}</td><td data-stack-label={tx('Account')}>{l.account} · {idx.data.accounts.find(a => a.code === l.account)?.name}</td><td data-stack-label={tx('Amount')} className="num">{fmtAED(l.amount)}</td><td data-stack-label={tx('VAT')} className="num">{l.vat ? fmtAED(l.vat) : '—'}</td></tr>)}</tbody></table></div>
       {c.status === 'Submitted' && <Field label="Note (required to reject)"><input value={note} onChange={e => setNote(e.target.value)} placeholder="Receipt missing, not a business expense…" data-testid="claim-note" /></Field>}
       {c.status === 'Approved' && <Field label="Pay from"><MasterSelect kind="bank" newOnServer value={bank} onChange={v => setBank(v)} testid="claim-bank">{idx.data.accounts.filter(a => a.bank).map(a => <option key={a.code} value={a.code}>{a.name}</option>)}</MasterSelect></Field>}
       {c.journalId && <p className="small"><button className="link" onClick={() => openDrawer({ kind: 'journal', id: c.journalId! })}>{tx('See the expense journal')}</button></p>}
