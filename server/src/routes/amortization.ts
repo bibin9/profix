@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { randomUUID } from 'node:crypto'
 import { withCompany, type Tx } from '../db.js'
 import { audit } from '../audit.js'
-import { canBranch, requirePerm, requireBranch, notFound, badRequest, conflict, type Principal } from '../access.js'
+import { can, canBranch, requirePerm, requireBranch, notFound, badRequest, conflict, changedSince, type Principal } from '../access.js'
 import { nextDocNo } from '../numbering.js'
 import { D, r2, parseDec, Decimal } from '../money.js'
 import { postJournal } from '../ledger.js'
@@ -17,13 +17,13 @@ const monthRe = /^\d{4}-(0[1-9]|1[0-2])$/
 const addMonths = (ym: string, n: number) => { const [y, m] = ym.split('-').map(Number) as [number, number]; const t = y * 12 + (m - 1) + n; return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, '0')}` }
 const monthEnd = (ym: string) => { const [y, m] = ym.split('-').map(Number) as [number, number]; return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10) }
 
-interface Row { id: string; no: string; name: string; expenseAccount: string; prepaidAccount: string; amount: string; start: string; months: number; branchId: string; costCentre: string | null; paidFrom: string | null; openJournalNo: string | null; createdOn: string; createdBy: string | null
+interface Row { id: string; no: string; name: string; expenseAccount: string; prepaidAccount: string; amount: string; start: string; months: number; branchId: string; costCentre: string | null; paidFrom: string | null; openJournalNo: string | null; createdOn: string; createdBy: string | null; rev: string
   posted: { month: string; amount: string; journalNo: string | null }[] }
 
 async function read(tx: Tx, companyId: string, id?: string): Promise<Row[]> {
   const a = (await tx.query<Omit<Row, 'posted'>>(
     `SELECT id, doc_no AS no, name, expense_account AS "expenseAccount", prepaid_account AS "prepaidAccount", amount, start_month AS start, months, branch_id AS "branchId", cost_centre AS "costCentre",
-            paid_from AS "paidFrom", open_journal_no AS "openJournalNo", to_char(created_on,'YYYY-MM-DD') AS "createdOn", created_by AS "createdBy"
+            paid_from AS "paidFrom", open_journal_no AS "openJournalNo", to_char(created_on,'YYYY-MM-DD') AS "createdOn", created_by AS "createdBy", xmin::text AS rev
        FROM amortization WHERE company_id=$1 AND ($2::text IS NULL OR id=$2) ORDER BY doc_no`, [companyId, id ?? null])).rows
   if (!a.length) return []
   const p = (await tx.query<{ id: string; month: string; amount: string; journalNo: string | null }>(
@@ -53,27 +53,38 @@ const ccOf = (a: Pick<Row, 'costCentre'>) => a.costCentre ? undefined : 'HO'
 export async function amortizationRoutes(app: FastifyInstance) {
   const db = app.db
   const visible = (p: Principal, a: Row) => canBranch(p, a.branchId)
+  /** Edit until all of it is charged. Once the payment or a month is posted, the amount and where it is booked stay; once a month is posted, so do its months. */
+  const locksOf = (a: Row) => [...(a.openJournalNo || a.posted.length ? ['booked'] : []), ...(a.posted.length ? ['months'] : [])]
+  const shape = (p: Principal, a: Row) => ({ ...a, canEdit: left(a).gt(0) && can(p, 'finance', 'post') && canBranch(p, a.branchId), locks: locksOf(a) })
+  const AmortIn = z.object({
+    name: z.string().trim().min(1, 'Describe what was paid in advance, for example "Warehouse rent 2026".').max(120), expenseAccount: z.string().min(1, 'Choose the expense account the monthly charge goes to.'),
+    amount: z.union([z.string(), z.number()]), start: z.string().regex(monthRe, 'Choose the first month.'), months: z.number().int('Spread it over 2 to 120 whole months.').min(2, 'Spread it over 2 to 120 whole months.').max(120, 'Spread it over 2 to 120 whole months.'),
+    costCentre: z.string().nullish(), branchId: z.string().optional(),
+  })
+  const amountOf = (v: string | number) => {
+    const amount = parseDec(v, 'Amount', { min: 0, dp: 2, max: '999999999999' })
+    if (!amount.gt(0)) throw badRequest('Enter the amount paid in advance.')
+    return amount
+  }
+  const checkExpense = async (tx: Tx, p: Principal, code: string) => {
+    const exp = await account(tx, p.companyId, code)
+    if (!exp || !exp.active || exp.type !== 'Expense' || exp.system) throw badRequest('Choose the expense account the monthly charge goes to.')
+  }
 
   app.get('/amortizations', async req => {
     const p = me(req)
     requirePerm(p, 'finance', 'view')
-    return withCompany(db, p.companyId, async tx => (await read(tx, p.companyId)).filter(a => visible(p, a)))
+    return withCompany(db, p.companyId, async tx => (await read(tx, p.companyId)).filter(a => visible(p, a)).map(a => shape(p, a)))
   })
 
   /** A new schedule. Paid from a bank: Dr Prepaid Expenses, Cr bank now; blank: a bill already put it in Prepaid Expenses. */
   app.post('/amortizations', async req => {
     const p = me(req)
     requirePerm(p, 'finance', 'post')
-    const b = z.object({
-      name: z.string().trim().min(1, 'Describe what was paid in advance, for example "Warehouse rent 2026".').max(120), expenseAccount: z.string().min(1, 'Choose the expense account the monthly charge goes to.'),
-      amount: z.union([z.string(), z.number()]), start: z.string().regex(monthRe, 'Choose the first month.'), months: z.number().int('Spread it over 2 to 120 whole months.').min(2, 'Spread it over 2 to 120 whole months.').max(120, 'Spread it over 2 to 120 whole months.'),
-      costCentre: z.string().nullish(), branchId: z.string().optional(), paidFrom: z.string().nullish(),
-    }).parse(req.body)
-    const amount = parseDec(b.amount, 'Amount', { min: 0, dp: 2, max: '999999999999' })
-    if (!amount.gt(0)) throw badRequest('Enter the amount paid in advance.')
+    const b = AmortIn.extend({ paidFrom: z.string().nullish() }).parse(req.body)
+    const amount = amountOf(b.amount)
     return withCompany(db, p.companyId, async tx => {
-      const exp = await account(tx, p.companyId, b.expenseAccount)
-      if (!exp || !exp.active || exp.type !== 'Expense' || exp.system) throw badRequest('Choose the expense account the monthly charge goes to.')
+      await checkExpense(tx, p, b.expenseAccount)
       if (!(await account(tx, p.companyId, PREPAID))) throw badRequest('The prepaid expenses account (1450) is missing from the chart of accounts.')
       // charged to a branch: its journals post there; Head Office: the branch the user is working in
       const branchId = b.costCentre || b.branchId
@@ -95,7 +106,39 @@ export async function amortizationRoutes(app: FastifyInstance) {
                       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
         [p.companyId, id, no, b.name, b.expenseAccount, PREPAID, amount.toFixed(2), b.start, b.months, branchId, b.costCentre || null, b.paidFrom || null, openNo, date, p.userId])
       await audit(tx, p, 'create', 'amortization', id, null, { no, name: b.name, amount: amount.toFixed(2), start: b.start, months: b.months, paidFrom: b.paidFrom || null }, req.ip)
-      return (await read(tx, p.companyId, id))[0]
+      return shape(p, (await read(tx, p.companyId, id))[0]!)
+    })
+  })
+
+  /** Correct a schedule: its description and the account of the months still to come, and the rest for as long as nothing was posted from it. */
+  app.put('/amortizations/:id', async req => {
+    const p = me(req)
+    requirePerm(p, 'finance', 'post')
+    const { id } = req.params as { id: string }
+    const b = AmortIn.extend({ rev: z.string().max(40) }).parse(req.body)
+    const amount = amountOf(b.amount)
+    return withCompany(db, p.companyId, async tx => {
+      await tx.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`amz:${p.companyId}`])
+      const a = (await read(tx, p.companyId, id))[0]
+      if (!a || !visible(p, a)) throw notFound('Schedule')
+      requireBranch(p, a.branchId)
+      if (!left(a).gt(0)) throw conflict(`${a.no} is completed: every month is already charged.`)
+      if (a.rev !== b.rev) throw changedSince(a.no)
+      const costCentre = b.costCentre || null
+      const next = { name: b.name, expenseAccount: b.expenseAccount, amount: amount.toFixed(2), start: b.start, months: b.months, branchId: costCentre || b.branchId || a.branchId, costCentre }
+      const was = { name: a.name, expenseAccount: a.expenseAccount, amount: D(a.amount).toFixed(2), start: a.start, months: a.months, branchId: a.branchId, costCentre: a.costCentre }
+      const locks = locksOf(a)
+      if (locks.includes('booked') && (['amount', 'branchId', 'costCentre'] as const).some(k => next[k] !== was[k])) throw conflict(`The amount and cost centre of ${a.no} can no longer change: they are already posted to the books.`)
+      if (locks.includes('months') && (next.start !== was.start || next.months !== was.months)) throw conflict(`The months of ${a.no} can no longer change: ${a.posted.length} already posted.`)
+      if (next.expenseAccount !== was.expenseAccount) await checkExpense(tx, p, next.expenseAccount)
+      if (next.branchId !== was.branchId) {
+        requireBranch(p, next.branchId)
+        if (!(await tx.query('SELECT 1 FROM branch WHERE company_id=$1 AND id=$2', [p.companyId, next.branchId])).rowCount) throw notFound('Branch')
+      }
+      await tx.query('UPDATE amortization SET name=$3, expense_account=$4, amount=$5, start_month=$6, months=$7, branch_id=$8, cost_centre=$9 WHERE company_id=$1 AND id=$2',
+        [p.companyId, id, next.name, next.expenseAccount, next.amount, next.start, next.months, next.branchId, next.costCentre])
+      await audit(tx, p, 'update', 'amortization', id, was, next, req.ip)
+      return shape(p, (await read(tx, p.companyId, id))[0]!)
     })
   })
 

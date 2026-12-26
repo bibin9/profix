@@ -113,7 +113,7 @@ export async function relatedOf(tx: Tx, p: Principal, type: RelatedType, id: str
     if (type === 'landed') {
       await find('grn', 'landed', `SELECT receipt_id AS id FROM landed_voucher WHERE company_id=$1 AND id = ANY($2)`)
       await find('bill', 'landed', `SELECT charge_bill_id AS id FROM landed_voucher WHERE company_id=$1 AND id = ANY($2)`)
-      await find('po', 'landed', `SELECT po_id AS id FROM landed_voucher WHERE company_id=$1 AND id = ANY($2)`)
+      await find('po', 'landed', `SELECT po_id AS id FROM landed_voucher WHERE company_id=$1 AND id = ANY($2) UNION SELECT go.po_id FROM landed_voucher v JOIN goods_receipt_order go ON go.company_id=v.company_id AND go.receipt_id=v.receipt_id WHERE v.company_id=$1 AND v.id = ANY($2)`)
     }
     if (type === 'bill') await find('landed', 'bill', `SELECT id FROM landed_voucher WHERE company_id=$1 AND charge_bill_id = ANY($2)`)
     if (type === 'mr') {
