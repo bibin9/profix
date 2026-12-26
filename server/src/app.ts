@@ -110,6 +110,7 @@ import { assistRoutes } from './routes/assist.js'
 import { readBillRoutes } from './routes/readbill.js'
 import { mailRoutes } from './routes/mail.js'
 import { docWhatsAppRoutes } from './routes/docwhatsapp.js'
+import { publicSiteRoutes } from './routes/publicSite.js'
 
 declare module 'fastify' {
   interface FastifyRequest { principal: Principal | null }
@@ -122,7 +123,7 @@ export function me(req: FastifyRequest): Principal {
   return req.principal
 }
 
-export async function buildApp(db: Db, opts: { logger?: boolean; webDir?: string } = {}): Promise<FastifyInstance> {
+export async function buildApp(db: Db, opts: { logger?: boolean; webDir?: string; publicSiteFile?: string } = {}): Promise<FastifyInstance> {
   // every request carries an id (the caller's x-request-id, else a new one), returned in x-request-id and written to the log,
   // so a slow or failed call seen in a browser or a load test can be found in the server log (security and load review L01)
   const app = Fastify({ logger: opts.logger ?? false, trustProxy: true, bodyLimit: 2 * 1024 * 1024, requestIdHeader: 'x-request-id',
@@ -353,6 +354,8 @@ export async function buildApp(db: Db, opts: { logger?: boolean; webDir?: string
   await app.register(docWhatsAppRoutes, { prefix: '/api' })
   await app.register(recordRoutes, { prefix: '/api' })
   await app.register(processRoutes, { prefix: '/api' })
+  // the public pages' settings (step 6): no session, no database, read only
+  await app.register(publicSiteRoutes, { prefix: '/api', file: opts.publicSiteFile })
   if (opts.webDir ?? process.env.WEB_DIR) serveWeb(app, opts.webDir ?? process.env.WEB_DIR!)
   return app
 }
@@ -370,6 +373,11 @@ function serveWeb(app: FastifyInstance, dir: string) {
     if (!file.startsWith(root + path.sep)) return reply.status(404).send()
     let found = false
     try { found = (await stat(file)).isFile() } catch { /* not a file */ }
+    // the public pages (step 6): /site and every address under it get their own page, site.html, which needs no session
+    if (!found && /^\/site(\/[a-z0-9-]+)*\/?$/.test(url)) {
+      const site = path.join(root, 'site.html')
+      try { if ((await stat(site)).isFile()) { file = site; found = true } } catch { /* an older build without the public pages */ }
+    }
     // a screen's address shared as a path (/finance/bills): the screens use #/ routes and relative assets,
     // so send the browser to /#/finance/bills, which also survives sign-in (UAT review F14)
     if (!found && /^\/[a-z][a-z0-9-]*(\/[a-z0-9-]+)*\/?$/.test(url)) return reply.redirect(`/#${url.replace(/\/$/, '')}`, 302)

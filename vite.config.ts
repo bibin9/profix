@@ -1,5 +1,6 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
+import { fileURLToPath } from 'node:url'
 import { scaleText } from './scripts/scale-text.ts'
 
 // Server build (VITE_SERVER=1): /api goes to the PROfix server while developing or previewing; in production the
@@ -16,4 +17,6 @@ const vendor = [
   // html2canvas-pro (the WhatsApp PDF, 13 Dec) loads only when a WhatsApp popup opens, like pdfjs-dist
   { name: 'vendor', test: /node_modules[\\/](?!pdfjs-dist|html2canvas-pro|@xyflow|zustand|classcat|react-compiler-runtime)/ },
 ]
-export default defineConfig({ plugins: [react()], base: './', css: { postcss: { plugins: [scaleText()] } }, build: { chunkSizeWarningLimit: 1200, rolldownOptions: { output: { codeSplitting: { groups: vendor } } } }, server: { proxy }, preview: { proxy } })
+// The public pages (step 6): a second page, site.html, with its own small entry, so /site never loads the signed-in app
+const input = { index: fileURLToPath(new URL('./index.html', import.meta.url)), site: fileURLToPath(new URL('./site.html', import.meta.url)) }
+export default defineConfig({ plugins: [react()], base: './', css: { postcss: { plugins: [scaleText()] } }, build: { chunkSizeWarningLimit: 1200, rolldownOptions: { input, output: { codeSplitting: { groups: vendor } } } }, server: { proxy }, preview: { proxy } })
