@@ -1540,9 +1540,13 @@ export const creditManyOnServer = (b: { customerId: string; date: string; reason
 export const purchaseReturnManyOnServer = (b: { supplierId: string; date: string; reason: string; warranty?: boolean; orders: { poId: string; lines: { lineNo: number; qty: number }[] }[] }) =>
   api<{ group: string; returns: SPReturn[]; total: string; refundDue: string }>('POST', '/purchase-returns/many',
     { supplierId: b.supplierId, date: b.date, reason: b.reason.trim(), orders: b.orders.map(x => ({ poId: x.poId, lines: x.lines.filter(l => l.qty > 0).map(l => ({ lineNo: l.lineNo, qty: dec(l.qty, 4) })) })).filter(x => x.lines.length), ...warrantyOf(b.warranty) })
+/** 26 Dec: supplier advances set off on a bill as it is posted (an order's own advance goes by itself unless named here). */
+export type BillAdvanceIn = { id: string; amount: number }
+export type BillAdvanceOut = { no: string; amount: string }
+const advBody = (a?: BillAdvanceIn[]) => a?.length ? { advances: a.map(x => ({ id: x.id, amount: dec(x.amount, 2) })) } : {}
 /** 14 Dec: one supplier bill for goods received on several orders of the supplier, each line at the price billed. */
-export const billOrdersOnServer = (b: { supplierId: string; supplierInvoiceNo: string; date: string; lines: { poId: string; lineNo: number; qty: number; price: number }[] }) =>
-  api<{ id: string; docNo: string; total: string }>('POST', '/purchase-bills', { supplierId: b.supplierId, supplierInvoiceNo: b.supplierInvoiceNo.trim(), date: b.date,
+export const billOrdersOnServer = (b: { supplierId: string; supplierInvoiceNo: string; date: string; advances?: BillAdvanceIn[]; lines: { poId: string; lineNo: number; qty: number; price: number }[] }) =>
+  api<{ id: string; docNo: string; total: string; advances?: BillAdvanceOut[] }>('POST', '/purchase-bills', { supplierId: b.supplierId, supplierInvoiceNo: b.supplierInvoiceNo.trim(), date: b.date, ...advBody(b.advances),
     poIds: [...new Set(b.lines.map(l => l.poId))], lines: b.lines.filter(l => l.qty > 0).map(l => ({ poId: l.poId, poLineNo: l.lineNo, qty: dec(l.qty, 4), unitPrice: dec(l.price, 4) })) })
 /** A delivery note without a sales order (10 Dec): the goods go out now; an order is kept behind it to invoice them later. */
 export const deliveryNoteOnServer = (b: { customerId: string; wh: string; date: string; vehicle?: string; customerRef?: string; quotationId?: string; lines: { sku: string; qty: number; price?: number; disc?: number; uom?: string; mix?: boolean; tax?: string; desc?: string }[] }) =>
@@ -1708,7 +1712,7 @@ export async function receivePOOnServer(poId: string, date: string, qtys: number
     { date, lines, ...(more?.deliveryNote ? { deliveryNote: more.deliveryNote } : {}), ...landedBody(more?.landed) })
 }
 /** The supplier's invoice for everything received and not yet billed on a purchase order. */
-export async function billFromPOOnServer(poId: string, p: { supplierRef: string; date: string; charges?: LandedChargeIn[]; allocateBy?: 'value' | 'qty'; docDiscount?: number
+export async function billFromPOOnServer(poId: string, p: { supplierRef: string; date: string; charges?: LandedChargeIn[]; allocateBy?: 'value' | 'qty'; docDiscount?: number; advances?: BillAdvanceIn[]
   /** 10 Dec: the order's lines as changed on the bill (part quantities, another price, lines left out), and items not on the order, received into wh. */
   edit?: { lines: { poLineNo: number; qty: number; price: number; tax?: string; desc?: string }[]; extra: { sku: string; qty: number; price: number; tax?: string; desc?: string }[]; wh?: string } }) {
   const po = await api<Required<SPO>>('GET', `/purchase-orders/${poId}`)
@@ -1718,18 +1722,18 @@ export async function billFromPOOnServer(poId: string, p: { supplierRef: string;
   // other suppliers' charges for these goods (freight, customs, clearing): each becomes that supplier's own bill and is added to the items' cost
   const charges = (p.charges ?? []).filter(c => c.supplierId && Number(c.amount) > 0).map(c => ({ supplierId: c.supplierId, supplierInvoiceNo: c.supplierRef.trim(), chargeType: c.chargeType,
     amount: dec(Number(c.amount), 2), ...(c.taxCode ? { taxCode: c.taxCode } : {}), ...(c.description?.trim() ? { description: c.description.trim() } : {}) }))
-  return api<{ id: string; docNo: string; charges?: { docNo: string; supplierName: string; chargeType: string; total: string }[] }>('POST', '/purchase-bills',
-    { supplierId: po.supplierId, supplierInvoiceNo: p.supplierRef.trim() || `${po.docNo}-BILL`, date: p.date, poId, lines, ...(p.docDiscount && p.docDiscount > 0 ? { docDiscount: dec(p.docDiscount, 2) } : {}), ...(p.edit?.extra.some(l => l.sku && l.qty > 0) && p.edit.wh ? { wh: p.edit.wh } : {}), ...(charges.length ? { charges, allocateBy: p.allocateBy ?? 'value' } : {}) })
+  return api<{ id: string; docNo: string; advances?: BillAdvanceOut[]; charges?: { docNo: string; supplierName: string; chargeType: string; total: string }[] }>('POST', '/purchase-bills',
+    { supplierId: po.supplierId, supplierInvoiceNo: p.supplierRef.trim() || `${po.docNo}-BILL`, date: p.date, poId, lines, ...advBody(p.advances), ...(p.docDiscount && p.docDiscount > 0 ? { docDiscount: dec(p.docDiscount, 2) } : {}), ...(p.edit?.extra.some(l => l.sku && l.qty > 0) && p.edit.wh ? { wh: p.edit.wh } : {}), ...(charges.length ? { charges, allocateBy: p.allocateBy ?? 'value' } : {}) })
 }
 /** One charge from another supplier on a bill: their invoice no., what it is, and the amount before VAT. */
 export interface LandedChargeIn { supplierId: string; supplierRef: string; chargeType: string; amount: string; taxCode?: string; description?: string }
 /** A supplier's bill for goods bought without a PO: the bill itself receives them into the store chosen. */
-export async function itemBillOnServer(p: { supplierId: string; supplierRef: string; wh: string; date: string; memo: string; lines: { sku: string; qty: number; price: number; tax?: string; desc?: string }[]; fx?: DFx; costCentre?: string }) {
-  return api<{ id: string; docNo: string }>('POST', '/purchase-bills', { supplierId: p.supplierId, supplierInvoiceNo: p.supplierRef.trim(), date: p.date, notes: p.memo, wh: p.wh,
+export async function itemBillOnServer(p: { advances?: BillAdvanceIn[]; supplierId: string; supplierRef: string; wh: string; date: string; memo: string; lines: { sku: string; qty: number; price: number; tax?: string; desc?: string }[]; fx?: DFx; costCentre?: string }) {
+  return api<{ id: string; docNo: string; advances?: BillAdvanceOut[] }>('POST', '/purchase-bills', { supplierId: p.supplierId, supplierInvoiceNo: p.supplierRef.trim(), date: p.date, notes: p.memo, wh: p.wh, ...advBody(p.advances),
     lines: p.lines.filter(l => l.sku && l.qty > 0).map(l => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.price), ...(l.tax ? { taxCode: l.tax } : {}), ...descBody(l) })), ...fxBody(p.fx), ...(p.costCentre ? { costCentre: p.costCentre } : {}) })
 }
-export async function expenseBillOnServer(p: { supplierId: string; supplierRef: string; account: string; net: number; date: string; memo: string; branchId?: string; fx?: DFx; costCentre?: string }) {
-  return api<{ id: string; docNo: string }>('POST', '/purchase-bills', { supplierId: p.supplierId, supplierInvoiceNo: p.supplierRef.trim(), date: p.date, notes: p.memo, ...fxBody(p.fx), ...(p.branchId ? { branchId: p.branchId } : {}), ...(p.costCentre ? { costCentre: p.costCentre } : {}), lines: [{ account: p.account, description: p.memo, qty: '1', unitPrice: dec(p.net) }] })
+export async function expenseBillOnServer(p: { advances?: BillAdvanceIn[]; supplierId: string; supplierRef: string; account: string; net: number; date: string; memo: string; branchId?: string; fx?: DFx; costCentre?: string }) {
+  return api<{ id: string; docNo: string; advances?: BillAdvanceOut[] }>('POST', '/purchase-bills', { supplierId: p.supplierId, supplierInvoiceNo: p.supplierRef.trim(), date: p.date, notes: p.memo, ...advBody(p.advances), ...fxBody(p.fx), ...(p.branchId ? { branchId: p.branchId } : {}), ...(p.costCentre ? { costCentre: p.costCentre } : {}), lines: [{ account: p.account, description: p.memo, qty: '1', unitPrice: dec(p.net) }] })
 }
 /* ---------------- advances applied, purchase returns ---------------- */
 /** What a customer or supplier holds in advance (AED, all branches). */
@@ -1767,8 +1771,8 @@ export const goodsReceiptOnServer = (b: { poId?: string; supplierId?: string; wh
     lines: [...(b.orderLines ?? []).filter(l => l.qty > 0).map(l => ({ lineNo: l.lineNo, qty: dec(l.qty), ...(l.cost !== undefined ? { unitCost: dec(l.cost) } : {}), ...(l.batch?.batch.trim() ? { batches: [{ batchNo: l.batch.batch.trim().toUpperCase(), qty: dec(l.qty), mfgDate: l.batch.mfg || null, expiryDate: l.batch.expiry || null }] } : {}) })),
       ...b.extra.filter(l => l.sku && l.qty > 0).map(l => ({ sku: l.sku, qty: dec(l.qty), unitCost: dec(l.cost), ...descBody(l) }))], ...landedBody(b.landed) })
 /** The supplier's bill for goods receipt lines that are not on an order. */
-export const billReceiptOnServer = (b: { supplierId: string; supplierInvoiceNo: string; lines: { receiptId: string; lineNo: number; qty: number; price: number }[] }) =>
-  api<{ id: string; docNo: string; total: string }>('POST', '/purchase-bills', { supplierId: b.supplierId, supplierInvoiceNo: b.supplierInvoiceNo.trim(),
+export const billReceiptOnServer = (b: { advances?: BillAdvanceIn[]; supplierId: string; supplierInvoiceNo: string; lines: { receiptId: string; lineNo: number; qty: number; price: number }[] }) =>
+  api<{ id: string; docNo: string; total: string; advances?: BillAdvanceOut[] }>('POST', '/purchase-bills', { supplierId: b.supplierId, supplierInvoiceNo: b.supplierInvoiceNo.trim(), ...advBody(b.advances),
     lines: b.lines.filter(l => l.qty > 0).map(l => ({ receiptId: l.receiptId, receiptLineNo: l.lineNo, qty: dec(l.qty), unitPrice: dec(l.price) })) })
 /** Goods back to a supplier without an order: each item at the price the supplier credits. */
 export const directPurchaseReturnOnServer = (b: { supplierId: string; wh: string; reason: string; warranty?: boolean; lines: { sku: string; qty: number; price: number; tax?: string; desc?: string }[] }) =>

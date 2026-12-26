@@ -47,6 +47,30 @@ export function payAdvance(d: Data, p: { supplierId: string; amount: number; ban
 export function suggestedRecovery(a: SupplierAdvance, b: Bill) {
   return round2(Math.max(0, Math.min(advLeft(a), billLeft(b), a.recoveryPct >= 100 ? Infinity : b.total * a.recoveryPct / 100)))
 }
+/** One advance as the Advances section of a bill form lists it. own: paid on one of the bill's own orders, so it is set off by itself. */
+export interface AdvancePlanRow { adv: SupplierAdvance; own: boolean; left: number; now: number; auto: boolean; over: boolean }
+/**
+ * Client, 26 Dec: the advances a new supplier bill can use, and what each one takes. An advance on one of the bill's orders
+ * is set off by itself (its recovery % of the bill, as much as is left on both); an advance on account only takes what the
+ * user types. What is typed comes first, as on the server (billAdvances in advances.ts). total is in AED with VAT.
+ */
+export function planAdvances(all: SupplierAdvance[], bill: { supplierId: string; poIds: string[]; total: number }, typed: Record<string, string>) {
+  const rows: AdvancePlanRow[] = all.filter(a => a.supplierId === bill.supplierId && advLeft(a) > 0.004 && (!a.poId || bill.poIds.includes(a.poId)))
+    .map(a => ({ adv: a, own: !!a.poId, left: advLeft(a), now: 0, auto: !!a.poId && typed[a.id] === undefined, over: false }))
+    .sort((x, y) => Number(y.own) - Number(x.own) || x.adv.date.localeCompare(y.adv.date) || x.adv.no.localeCompare(y.adv.no))
+  const total = round2(Math.max(0, bill.total))
+  for (const r of rows) if (!r.auto) { r.now = round2(Number(typed[r.adv.id]) || 0); r.over = r.now < 0 || r.now > r.left + 0.004 }
+  const named = round2(rows.reduce((t, r) => t + r.now, 0))
+  let open = round2(total - named)
+  for (const r of rows) if (r.auto) {
+    r.now = round2(Math.max(0, Math.min(r.left, open, r.adv.recoveryPct >= 100 ? Infinity : total * r.adv.recoveryPct / 100)))
+    open = round2(open - r.now)
+  }
+  const used = round2(rows.reduce((t, r) => t + r.now, 0))
+  return { rows, used, toPay: round2(total - used), over: rows.some(r => r.over), tooMuch: used > total + 0.004,
+    /** Sent with the bill: only what the user typed. An order's advance typed as 0 is left alone. */
+    body: rows.filter(r => !r.auto && (r.now > 0 || r.own)).map(r => ({ id: r.adv.id, amount: r.now })) }
+}
 /** Bills of the same supplier an advance can be recovered from. */
 export const recoverableBills = (d: Data, a: SupplierAdvance) =>
   d.bills.filter(b => b.supplierId === a.supplierId && !b.hold && billLeft(b) > 0 && b.date >= a.date && !recoveredFrom(a, b.id) && (!a.poId || !b.poId || b.poId === a.poId))

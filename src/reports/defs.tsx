@@ -278,16 +278,16 @@ const low: ReportDef = {
 /* ---------- Item Stock Status (BRD v1.3, BR-89) ---------- */
 const FIGURE_TIP: Record<string, string> = {
   onHand: 'In the warehouse now (stock ledger). Click to open the item.',
-  committed: 'Held for open sales orders and not yet delivered',
+  committed: 'Sold on open sales orders and not yet delivered, in stock or not',
   available: 'On hand less Committed. Never below 0',
-  backOrder: 'Still owed on open sales orders and not covered by stock',
+  backOrder: 'The part of Committed that stock does not cover',
   inTransit: 'Dispatched on transfers to this warehouse and not yet received',
   onOrder: 'Still to come into this warehouse on purchase orders not cancelled or fully received',
 }
 const stockStatusReport: ReportDef = {
   id: 'stock-status', title: 'Item Stock Status', short: 'Stock Status',
   description: 'Six stock figures per item and warehouse: on hand, committed, available, back order, in transit and on order, with totals per item.',
-  method: 'Current stock (live). Committed = held for open sales orders and not yet delivered. Available = on hand − committed, never below 0. Back order = still owed on open sales orders and not covered by stock. In transit = dispatched on transfers to this warehouse, not yet received. On order = still to come on purchase orders not cancelled or fully received. Click a figure to see the documents behind it.',
+  method: 'Current stock (live). Committed = sold on open sales orders and not yet delivered, in stock or not. Available = on hand − committed, never below 0. Back order = the part of committed that stock does not cover. In transit = dispatched on transfers to this warehouse, not yet received. On order = still to come on purchase orders not cancelled or fully received. Click a figure to see the documents behind it.',
   filters: ['branch', 'warehouse', 'category', 'brand', 'group', 'sku'],
   defaultGroupBy: 'sku',
   build: ({ idx, f, open, stock }) => {

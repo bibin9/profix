@@ -90,7 +90,7 @@ import { useBuyChecks } from '../lib/useBuyChecks'
 import { hasWarning, onOrderQty, openPOLines, type BuyCheck } from '../lib/onorder'
 import { itemAttention, transferable } from '../lib/itemChecks'
 import { RecordInfo } from '../components/RecordPreview'
-import { AheadNote, ShortNote } from '../components/StockNotes'
+import { AheadNote } from '../components/StockNotes'
 import { lineStockBadges } from '../lib/stockstatus'
 import { useStockStatusData } from '../components/StockStatusData'
 import { orderAllocation } from '../lib/backorders'
@@ -197,7 +197,16 @@ export function ItemDrawer({ sku }: { sku: string }) {
   const [tab, setTab] = useState<'moves' | 'sales' | 'buys'>('moves')
   useEffect(() => { if (sku === 'LED-12') markDemo('item') }, [sku, markDemo])
   if (!it) return <Drawer title="Item not found"><p>This SKU no longer exists.</p></Drawer>
-  const rows = idx.data.warehouses.map(w => ({ w, ...stockShown(idx, sku, w.id), transit: st.transitTo(sku, w.id) }))
+  // client, 26 Dec: the six stock figures (Available, On hand, Committed, Back order, In transit, On order) at each location, the
+  // same ones the Item Stock Status report shows, so the page adds up: on hand + back order = committed + available. Until they are read, or
+  // for a role that may not read them, they are worked out from the books on screen.
+  const figures = status?.size ? status : undefined
+  const rows = idx.data.warehouses.map(w => {
+    const s = stockShown(idx, sku, w.id)
+    if (!figures) return { w, ...s, transit: st.transitTo(sku, w.id), onOrder: onOrderQty(d, sku, w.id) }
+    const f = figures.get(key(sku, w.id)), committed = f?.committed ?? 0, available = f?.available ?? 0, backOrder = f?.backOrder ?? 0, ahead = f?.ahead ?? 0
+    return { w, onHand: f?.onHand ?? 0, reserved: committed, committed, available, backOrder, ahead, net: (f?.onHand ?? 0) - committed - ahead, transit: f?.inTransit ?? 0, onOrder: f?.onOrder ?? 0 }
+  })
   const stocked = new Set(idx.sorted.filter(m => m.sku === sku).map(m => m.wh))
   const low = rows.filter(r => stocked.has(r.w.id) && r.net < it.reorderLevel)
   const inScope = (wid: string) => (prefs.branch === 'all' || idx.whs.get(wid)!.branchId === prefs.branch) && (prefs.warehouse === 'all' || prefs.warehouse === wid)
@@ -215,7 +224,7 @@ export function ItemDrawer({ sku }: { sku: string }) {
   const tr = it.batchTracked || it.serialTracked ? tracking(idx) : null
   const lots = tr?.lots.filter(l => l.sku === sku) ?? []
   const units = tr?.units.filter(u => u.sku === sku && u.wh) ?? []
-  const totOn = rows.reduce((s, r) => s + r.onHand, 0), totRes = rows.reduce((s, r) => s + r.reserved, 0), totAvail = rows.reduce((s, r) => s + r.available, 0), totAhead = rows.reduce((s, r) => s + r.ahead, 0), totShort = rows.reduce((s, r) => s + Math.min(0, r.net), 0), totTransit = rows.reduce((s, r) => s + r.transit, 0)
+  const totOn = rows.reduce((s, r) => s + r.onHand, 0), totCommitted = rows.reduce((s, r) => s + r.committed, 0), totBack = rows.reduce((s, r) => s + r.backOrder, 0), totOnOrder = rows.reduce((s, r) => s + r.onOrder, 0), totAvail = rows.reduce((s, r) => s + r.available, 0), totAhead = rows.reduce((s, r) => s + r.ahead, 0), totTransit = rows.reduce((s, r) => s + r.transit, 0)
   const maxOn = Math.max(1, ...rows.map(r => r.onHand))
   const sales = idx.data.salesOrders.filter(so => so.lines.some(l => l.sku === sku)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 12)
   const buys = idx.data.pos.filter(po => po.lines.some(l => l.sku === sku)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 12)
@@ -224,7 +233,7 @@ export function ItemDrawer({ sku }: { sku: string }) {
   const tabLabel = { moves: 'Movements', sales: 'Sales orders', buys: 'Purchase orders' } as const
   const coming = openPOLines(idx.data, sku)
   const cost = noCost ? tx(RESTRICTED) : fmtAED(avg)
-  const tiles: [string, string][] = [...(it.kind ? [] : [['On hand', `${fmtQty(totOn)} ${it.uom}`], ['Available', `${fmtQty(totAvail)} ${it.uom}`], ['On order', `${fmtQty(onOrderQty(d, sku))} ${it.uom}`]] as [string, string][]), ['Average cost', cost], ['List price', fmtAED(it.price)], ...(it.kind ? [] : [['Value at cost', noCost ? tx(RESTRICTED) : fmtAED((totOn - totAhead) * avg)] as [string, string]])]
+  const tiles: [string, string][] = [...(it.kind ? [] : [['Available', `${fmtQty(totAvail)} ${it.uom}`], ['On hand', `${fmtQty(totOn)} ${it.uom}`], ['Committed', `${fmtQty(totCommitted)} ${it.uom}`], ['Back order', `${fmtQty(totBack)} ${it.uom}`], ['On order', `${fmtQty(totOnOrder)} ${it.uom}`]] as [string, string][]), ['Average cost', cost], ['List price', fmtAED(it.price)], ...(it.kind ? [] : [['Value at cost', noCost ? tx(RESTRICTED) : fmtAED((totOn - totAhead) * avg)] as [string, string]])]
   // what open orders still wait for; nothing is shown while it is read, or to a role that may not see it
   const back = status?.size ? [...status.values()].filter(x => x.sku === sku).reduce((s, x) => s + x.backOrder, 0) : undefined
   const lastSold = d.invoices.filter(i => i.lines?.some(l => l.sku === sku)).sort((a, b) => b.date.localeCompare(a.date) || b.no.localeCompare(a.no))[0]
@@ -237,11 +246,12 @@ export function ItemDrawer({ sku }: { sku: string }) {
   return (
     <Drawer full del={{ type: 'item', id: it.sku }} title={<>{it.sku} · {it.name}</>} subtitle={[it.barcode && `Barcode ${it.barcode}`, itemCatPath(d, it), it.brand, `Unit ${it.uom}`, it.hsCode && `HS ${it.hsCode}`, it.origin && `Origin ${countryName(it.origin)}`].filter(Boolean).join(' · ')}
       head={<div className="item-head" data-testid="item-head">
-        {!it.kind && <><div><span>{tx('On hand')}</span><b data-testid="item-head-onhand">{fmtQty(totOn)} {it.uom}</b></div>
-        <div><span>{tx('Available')}</span><b data-testid="item-head-available">{fmtQty(totAvail)} {it.uom}</b></div>
-        <div><span>{tx('Reserved for orders')}</span><b data-testid="item-head-reserved">{fmtQty(totRes)} {it.uom}</b></div>
+        {!it.kind && <><div><span>{tx('Available')}</span><b data-testid="item-head-available">{fmtQty(totAvail)} {it.uom}</b></div>
+        <div><span>{tx('On hand')}</span><b data-testid="item-head-onhand">{fmtQty(totOn)} {it.uom}</b></div>
+        <div><span>{tx('Committed')}</span><b data-testid="item-head-reserved">{fmtQty(totCommitted)} {it.uom}</b></div>
         {back !== undefined && <div><span>{tx('Back order')}</span><b className={back > 0 ? 'neg' : ''} data-testid="item-head-backorder">{fmtQty(back)} {it.uom}</b></div>}
-        <div><span>{tx('On order')}</span><b data-testid="item-head-onorder">{fmtQty(onOrderQty(d, sku))} {it.uom}</b></div></>}
+        <div><span>{tx('In transit')}</span><b data-testid="item-head-transit">{fmtQty(totTransit)} {it.uom}</b></div>
+        <div><span>{tx('On order')}</span><b data-testid="item-head-onorder">{fmtQty(totOnOrder)} {it.uom}</b></div></>}
         {/* a withheld cost is not a zero cost: no average cost, margin or value worked out from it (costAccess.ts) */}
         <div><span>Average cost</span>{noCost ? <b className="muted" data-testid="item-avg-restricted">{tx(RESTRICTED)}</b> : <b>{fmtAED(avg)}</b>}</div>
         <div><span>List price</span><b>{fmtAED(it.price)}</b></div>
@@ -263,11 +273,12 @@ export function ItemDrawer({ sku }: { sku: string }) {
         {/* a service or non-stock item is never counted: no stock position, and no table of zeros below (25 Dec) */}
         {!it.kind && <>
         <AsideBlock title="Stock position">
+          <AsideRow label="Available"><span data-testid="item-available">{fmtQty(totAvail)}</span></AsideRow>
           <AsideRow label="On hand">{fmtQty(totOn)} {it.uom}{compoundHint(it, totOn) && <div className="muted small" data-testid="item-onhand-packs">{compoundHint(it, totOn)}</div>}<AheadNote qty={totAhead} testid="item-ahead" /></AsideRow>
-          <AsideRow label="Reserved for orders">{fmtQty(totRes)}</AsideRow>
-          <AsideRow label="Available"><span data-testid="item-available">{fmtQty(totAvail)}</span><ShortNote net={totShort} testid="item-short" /></AsideRow>
+          <AsideRow label="Committed"><span data-testid="item-committed">{fmtQty(totCommitted)}</span></AsideRow>
+          <AsideRow label="Back order"><span className={totBack > 0 ? 'neg' : ''} data-testid="item-back-order">{fmtQty(totBack)}</span></AsideRow>
           <AsideRow label="Inbound in transit">{fmtQty(totTransit)}</AsideRow>
-          <AsideRow label="On order (open POs)"><span data-testid="item-on-order">{fmtQty(onOrderQty(idx.data, sku))}</span></AsideRow>
+          <AsideRow label="On order (open POs)"><span data-testid="item-on-order">{fmtQty(totOnOrder)}</span></AsideRow>
           {it.paper && <AsideRow label="Weight on hand"><span data-testid="item-weight">{fmtQty(weightKg(it, totOn) ?? 0)} kg</span></AsideRow>}
           <AsideRow label="Value at cost">{noCost ? <span className="muted" data-testid="item-value-restricted">{tx(RESTRICTED)}</span> : fmtAED((totOn - totAhead) * avg)}</AsideRow>
         </AsideBlock>
@@ -296,20 +307,25 @@ export function ItemDrawer({ sku }: { sku: string }) {
       {(() => { const att = it.inactive ? [] : itemAttention(it, idx.data.items); return att.length > 0 && <div className="banner info" data-testid="item-attention"><b>Needs attention</b><ul className="item-checks-list">{att.map(a => <li key={a}>{a}</li>)}</ul>{can('inventory', 'create') && <button type="button" className="btn btn-sm btn-edit" onClick={() => openDrawer({ kind: 'item-edit', sku })}>{tx('Edit item')}</button>}</div> })()}
       <Section title="Details"><FactGroups groups={facts} testid="item-details" /></Section>
       <ItemLedgerSection it={it} />
-      {!it.kind && <Section title="Stock by location" actions={<span className="legend-mini"><i className="lg-avail" />Available <i className="lg-res" />Reserved</span>}>
+      {!it.kind && <Section title="Stock by location" actions={<span className="legend-mini"><i className="lg-avail" />Available <i className="lg-res" />Committed</span>}>
         <table className="dt" data-testid="item-stock-table">
-          <thead><tr><th>{tx('Warehouse')}</th><th className="num">{tx('On hand')}</th><th className="num">{tx('Available')}</th><th className="num">{tx('In transit')}</th>{!!it.uoms?.length && <th className="num">{tx('In packs')}</th>}<th style={{ width: '26%' }}>{tx('Level')}</th><th>{tx('Status')}</th></tr></thead>
+          <thead><tr><th>{tx('Warehouse')}</th><th className="num">{tx('Available')}</th><th className="num">{tx('On hand')}</th><th className="num">{tx('Committed')}</th><th className="num">{tx('Back order')}</th><th className="num">{tx('In transit')}</th><th className="num">{tx('On order')}</th>{!!it.uoms?.length && <th className="num">{tx('In packs')}</th>}<th style={{ width: '16%' }}>{tx('Level')}</th><th>{tx('Status')}</th></tr></thead>
           <tbody>{rows.map(r => {
             const isLow = stocked.has(r.w.id) && r.net < it.reorderLevel
-            const res = r.reserved
+            // the bar is the stock here: what orders take of it, and what is free
+            const res = Math.min(r.onHand, r.committed)
             return (
               <tr key={r.w.id} className={isLow ? 'row-low' : ''} data-wh={r.w.id}>
                 <td>{r.w.name}<div className="muted small">{idx.branches.get(r.w.branchId)?.name}</div></td>
-                <td className="num" data-testid={`onhand-${r.w.id}`}>{fmtQty(r.onHand)}<AheadNote qty={r.ahead} testid={`ahead-${r.w.id}`} /></td><td className="num" data-testid={`available-${r.w.id}`}>{fmtQty(r.available)}<ShortNote net={r.net} testid={`short-${r.w.id}`} /></td><td className="num">{r.transit ? fmtQty(r.transit) : '—'}</td>{!!it.uoms?.length && <td className="num small" data-testid={`packs-${r.w.id}`}>{r.onHand ? compound(it, r.onHand) : '—'}</td>}
-                <td><span className="stock-bar" title={`${r.available} available, ${res} reserved`}><span className="sb-avail" style={{ width: `${(r.available / maxOn) * 100}%` }} /><span className="sb-res" style={{ width: `${(res / maxOn) * 100}%` }} />{stocked.has(r.w.id) && <span className="sb-reorder" style={{ left: `${Math.min(100, (it.reorderLevel / maxOn) * 100)}%` }} title={`Reorder level ${it.reorderLevel}`} />}</span></td>
+                <td className="num" data-testid={`available-${r.w.id}`}>{fmtQty(r.available)}</td><td className="num" data-testid={`onhand-${r.w.id}`}>{fmtQty(r.onHand)}<AheadNote qty={r.ahead} testid={`ahead-${r.w.id}`} /></td>
+                <td className="num" data-testid={`committed-${r.w.id}`}>{r.committed ? fmtQty(r.committed) : '—'}</td><td className={cx('num', r.backOrder > 0 && 'neg')} data-testid={`backorder-${r.w.id}`}>{r.backOrder ? fmtQty(r.backOrder) : '—'}</td>
+                <td className="num" data-testid={`transit-${r.w.id}`}>{r.transit ? fmtQty(r.transit) : '—'}</td><td className="num" data-testid={`onorder-${r.w.id}`}>{r.onOrder ? fmtQty(r.onOrder) : '—'}</td>{!!it.uoms?.length && <td className="num small" data-testid={`packs-${r.w.id}`}>{r.onHand ? compound(it, r.onHand) : '—'}</td>}
+                <td><span className="stock-bar" title={`${r.available} available, ${r.committed} committed`}><span className="sb-avail" style={{ width: `${(r.available / maxOn) * 100}%` }} /><span className="sb-res" style={{ width: `${(res / maxOn) * 100}%` }} />{stocked.has(r.w.id) && <span className="sb-reorder" style={{ left: `${Math.min(100, (it.reorderLevel / maxOn) * 100)}%` }} title={`Reorder level ${it.reorderLevel}`} />}</span></td>
                 <td>{!stocked.has(r.w.id) ? <span className="muted small">Not stocked</span> : isLow ? <StatusBadge status="Low" /> : <StatusBadge status="OK" />}</td>
               </tr>)
           })}</tbody>
+          {/* the same totals as at the top of the page */}
+          <tfoot><tr data-testid="item-stock-total"><td><b>{tx('Total')}</b></td><td className="num"><b>{fmtQty(totAvail)}</b></td><td className="num"><b>{fmtQty(totOn)}</b></td><td className="num"><b>{fmtQty(totCommitted)}</b></td><td className="num"><b>{fmtQty(totBack)}</b></td><td className="num"><b>{fmtQty(totTransit)}</b></td><td className="num"><b>{fmtQty(totOnOrder)}</b></td>{!!it.uoms?.length && <td />}<td /><td /></tr></tfoot>
         </table>
       </Section>}
       {/* client notes 17 Dec (3.1): no stock-by-branch graph on the item profile; the warehouse table above has the figures */}

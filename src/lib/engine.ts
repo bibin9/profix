@@ -62,11 +62,14 @@ export function balance(d: Data, sku: string, wh: string): number {
  *  figure (back order, delivered before receipt) and still counts in full wherever a quantity to buy or move is worked out:
  *  those use the index's balance and reserved as they are. */
 export const notBelowZero = (q: number) => Math.max(0, q)
-/** On hand, reserved and available of an item in one warehouse, to show. `net` is on hand less reserved as it is, for working
+/** On hand, reserved and available of an item in one warehouse, to show. `committed` is all that open sales
+ *  orders still need here, in stock or not (client, 26 Dec: committed means committed for selling), and `backOrder` the part
+ *  of it the stock does not cover, the same as the Item Stock Status figures. `net` is on hand less reserved as it is, for working
  *  out what is short; `ahead` is what went out on deliveries before the stock was received. */
 export function stockShown(idx: Pick<Index, 'balance' | 'reserved'>, sku: string, wh: string) {
   const k = key(sku, wh), held = idx.balance.get(k) ?? 0, reserved = idx.reserved.get(k) ?? 0
-  return { onHand: notBelowZero(held), reserved, available: notBelowZero(held - reserved), net: held - reserved, ahead: notBelowZero(-held) }
+  const onHand = notBelowZero(held), committed = notBelowZero(reserved)
+  return { onHand, reserved, committed, backOrder: notBelowZero(committed - onHand), available: notBelowZero(held - reserved), net: held - reserved, ahead: notBelowZero(-held) }
 }
 export function reservedQty(d: Data, sku: string, wh: string, excludeSo?: string): number {
   let q = 0
