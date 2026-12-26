@@ -27,7 +27,7 @@ export const DEC26_AR: Record<string, string> = {
   'Also held on account: {list}. Click Edit to use it on this invoice.': 'يوجد أيضاً على الحساب: {list}. انقر على تعديل لاستخدامه في هذه الفاتورة.',
   'Also held on account: {list}.': 'يوجد أيضاً على الحساب: {list}.',
   // total discount and round-off on every document (26 Dec)
-  'Total discount': 'إجمالي الخصم', 'Before discount': 'قبل الخصم', 'Round off': 'التقريب', 'Round off amount': 'مبلغ التقريب', 'To {amt}': 'إلى {amt}',
+  'Total discount': 'إجمالي الخصم', 'Line discount': 'خصم البند', 'Before discount': 'قبل الخصم', 'Round off': 'التقريب', 'Round off amount': 'مبلغ التقريب', 'To {amt}': 'إلى {amt}',
   'Total discount in AED': 'إجمالي الخصم بالدرهم', 'Total discount in {cur}': 'إجمالي الخصم بعملة {cur}', 'Total discount as a percentage': 'إجمالي الخصم كنسبة مئوية',
   'Takes off the total. Press to add instead.': 'يُخصم من الإجمالي. اضغط للإضافة بدلاً من ذلك.', 'Adds to the total. Press to take off instead.': 'يُضاف إلى الإجمالي. اضغط للخصم بدلاً من ذلك.',
   'Round off: takes off the total': 'التقريب: يُخصم من الإجمالي', 'Round off: adds to the total': 'التقريب: يُضاف إلى الإجمالي', 'Order total': 'إجمالي الأمر', 'Discount given back': 'الخصم المُعاد', 'with VAT': 'شامل الضريبة',

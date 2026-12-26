@@ -4189,7 +4189,8 @@ th.lh-amt-tools::after { content: ''; display: inline-block; vertical-align: mid
   th.lh-amt-tools::after { display: none; }
 }
 /* the purchase bill with items: its totals panel sits under the lines on the right, as on the sales order */
-.bill-totals { max-width: 400px; margin: 10px 0 0 auto; }
+.bill-totals { max-width: 400px; margin: 10px 0 0; margin-inline-start: auto; }
+section.card > .bill-totals.paper-totals.totals { margin-inline-start: auto; }
 
 /* UAT 17 Dec: the "check the quantity and price" note on a big line goes under the quantity, across the cell, instead of
    squeezing in beside the box and pushing it away from its column; the quantity box holds a 6-digit number on a wide screen */

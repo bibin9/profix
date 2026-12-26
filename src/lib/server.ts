@@ -1096,8 +1096,8 @@ export interface SCredit { id: string; docNo: string; date: string; invoiceId: s
 /** Goods back from the customer and a credit note against the invoice; the goods come back into stock where they were delivered from. */
 export async function creditNoteOnServer(invoiceId: string, lines: { sku: string; qty: number }[], reason: string, warranty = false, roundOff?: number) {
   const inv = await api<SInv>('GET', `/sales-invoices/${invoiceId}`)
-  const want = inv.lines.map((l, i) => ({ lineNo: (l as { lineNo?: number }).lineNo ?? i + 1, q: lines.find(x => x.sku === l.sku)?.qty ?? 0 })).filter(l => l.q > 0)
-  return api<{ creditNote: { id: string; docNo: string; total: string; refundDue?: string } }>('POST', `/sales-invoices/${invoiceId}/credit-note`, { reason, ...adjOver({ roundOff }), lines: want.map(l => ({ lineNo: l.lineNo, qty: dec(l.q), returnQty: dec(l.q) })), ...warrantyOf(warranty) })
+  const want = inv.lines.map((l, i) => ({ lineNo: (l as { lineNo?: number }).lineNo ?? i + 1, service: (l as { stock?: boolean }).stock === false, q: lines.find(x => x.sku === l.sku)?.qty ?? 0 })).filter(l => l.q > 0)
+  return api<{ creditNote: { id: string; docNo: string; total: string; refundDue?: string } }>('POST', `/sales-invoices/${invoiceId}/credit-note`, { reason, ...adjOver({ roundOff }), /* a service is credited only: nothing of it was delivered, so nothing comes back into stock */ lines: want.map(l => ({ lineNo: l.lineNo, qty: dec(l.q), returnQty: l.service ? '0' : dec(l.q) })), ...warrantyOf(warranty) })
 }
 
 /* ---------------- quotations ---------------- */
