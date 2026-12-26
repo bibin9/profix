@@ -351,7 +351,7 @@ test.describe('expense claims on the server', () => {
     await signIn(page, 'mariam')
     const M = new Date().toISOString().slice(0, 7), u = uniq()
     empName = `Ravi Menon ${u}`
-    emp = (await apiPost<{ id: string }>(page, '/employees', { name: empName, nationality: 'Indian', department: 'Sales', designation: 'Sales Executive', branchId: 'BR-DXB', joinDate: `${M}-01`, basic: '4000', housing: '1000', transport: '500',
+    emp = (await apiPost<{ id: string }>(page, '/employees', { docsLater: true, name: empName, nationality: 'Indian', department: 'Sales', designation: 'Sales Executive', branchId: 'BR-DXB', joinDate: `${M}-01`, basic: '4000', housing: '1000', transport: '500',
       visaExpiry: '2027-10-01', eidNo: `784-1991-12${String(Date.now()).slice(-5)}-1`, eidExpiry: '2027-10-01', passportNo: `P1${u}`, passportExpiry: '2030-01-01', laborCardNo: `1000000${String(Date.now()).slice(-7)}`, payMethod: 'cash', leaveBalance: 0 })).id
     await page.goto('/#/hr/claims')
     await page.getByTestId('claim-new').click()
@@ -953,6 +953,7 @@ test.describe('new records from the screens built today', () => {
     await f.getByTestId('emp-designation').fill('Storekeeper')
     await f.getByTestId('emp-basic').fill('3500')
     await f.getByTestId('emp-pay-method').selectOption('cash')
+    await f.getByTestId('emp-docs-later').check()
     await shot(page, 'gap-exc-01-new-employee-in-claim')
     await f.getByTestId('emp-save').click()
     await okToast(page, `Ravi Kumar ${u} added as`)

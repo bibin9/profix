@@ -29,7 +29,7 @@ test('the owner saves the design for everyone; others cannot; a wrong one is ref
   assert.equal((await owner.query(`SELECT count(*)::int AS n FROM audit_log WHERE company_id='marwa' AND entity='company_paper'`)).rows[0].n, 1)
 })
 
-const base = { name: 'Rule Trading LLC', phone: '0501234567', city: 'Dubai', vatStatus: 'unregistered', tradeLicenceNo: 'TL-77' }
+const base = { name: 'Rule Trading LLC', phone: '0501234567', city: 'Dubai', vatStatus: 'unregistered', tradeLicenceNo: 'TL-77', tradeLicenceExpiry: '2099-06-30' }
 test('the form: a customer company gives a contact person, email and address; an individual no contact person; a supplier as before', async () => {
   await fails(req('POST', '/api/customers', SAL, base), 400, /Contact person, Email, Address line 1/)
   await ok(req('POST', '/api/customers', SAL, { ...base, contact: 'Rana', email: 'rana@rule.example', address: 'Shop 1' }))

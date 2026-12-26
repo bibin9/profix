@@ -186,10 +186,11 @@ export async function recruitmentRoutes(app: FastifyInstance) {
     await tx.query('SELECT 1 FROM job_opening WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, j.id])
     const hired = (await tx.query<{ n: number }>(`SELECT count(*)::int AS n FROM job_applicant WHERE company_id=$1 AND job_id=$2 AND stage='Hired'`, [p.companyId, j.id])).rows[0]!.n
     if (hired >= j.positions) throw conflict(`All ${j.positions} position${j.positions > 1 ? 's are' : ' is'} already filled.`)
+    // the visa, Emirates ID and passport dates are not known yet: left blank, so the alerts ask HR for them (the joining date used to stand in for them and read as expired)
     const empId = randomUUID()
     const no = await nextCode(tx, p.companyId, 'EMPLOYEE', 'EMP')
-    await tx.query(`INSERT INTO employee (company_id, id, emp_no, name, nationality, department, designation, branch_id, join_date, email, phone, basic, housing, transport, visa_expiry, eid_expiry, pay_method)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$9,$9,'cash')`,
+    await tx.query(`INSERT INTO employee (company_id, id, emp_no, name, nationality, department, designation, branch_id, join_date, email, phone, basic, housing, transport, pay_method)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,'cash')`,
       [p.companyId, empId, no, a.name, a.nationality || 'Not stated', j.department, j.title, j.branchId, a.offerJoin, a.email, a.phone, a.offerBasic, a.offerHousing ?? '0', a.offerTransport ?? '0'])
     await audit(tx, p, 'create', 'employee', empId, null, { empNo: no, name: a.name, from: j.no })
     return {

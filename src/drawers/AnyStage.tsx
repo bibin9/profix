@@ -190,7 +190,8 @@ export function GRNMulti({ supplierId, poId, fromForm, draft }: { supplierId?: s
   const value = round2(sending.reduce((t, r) => t + q(r) * Number(r.netUnit), 0))
   const over = sending.find(r => q(r) > Number(r.toReceive) + 1e-9 || q(r) < 0)
   const missingBatch = sending.find(r => r.batchTracked && q(r) > 0 && !lots[k(r)]?.batch?.trim())
-  const ready = picked.length > 0 && sending.some(r => q(r) > 0) && !over && !missingBatch
+  const missingExpiry = sending.find(r => r.batchTracked && r.hasExpiry && q(r) > 0 && !lots[k(r)]?.expiry)
+  const ready = picked.length > 0 && sending.some(r => q(r) > 0) && !over && !missingBatch && !missingExpiry
   // PROfix save concept (BR-104 stage 3): Save keeps a draft; Submit brings the stock in
   const save = () => void serverAct(() => asDraft({ docType: 'grn', form: { multi: true, sup, picked, offLines: [...offLines], qty, lots, dn },
     summary: { party: idx.data.suppliers.find(x => x.id === sup)?.name ?? '', amount: value, date: today(), text: [dn.trim(), [...new Set(sending.filter(x => q(x) > 0).map(x => x.docNo))].join(', ')].filter(Boolean).join(' · ') }, edit: draft, files: id => att.uploadTo('posting_draft', id), closeForm: fromForm }, () => multiReceiptOnServer({ deliveryNote: dn, lines: sending.map(r => ({ poId: r.poId, lineNo: r.lineNo, qty: q(r), ...(lots[k(r)]?.batch ? { batch: lots[k(r)]! } : {}) })) })),
@@ -224,11 +225,12 @@ export function GRNMulti({ supplierId, poId, fromForm, draft }: { supplierId?: s
             <td className="num">{fmtQty(Number(r.qty))}</td><td className="num">{fmtQty(Number(r.received))}</td><td className="num">{fmtQty(Number(r.toReceive))}<span className="muted small">{unit(r)}</span></td>
             <td className="num"><input type="number" className="amt" min={0} max={Number(r.toReceive)} disabled={!lineOn(r)} value={qty[k(r)] ?? r.toReceive.replace(/\.?0+$/, '')} onChange={e => setQty(x => ({ ...x, [k(r)]: e.target.value }))} aria-label={`Receive quantity for ${r.docNo} line ${r.lineNo}`} data-testid={`grn-multi-qty-${r.docNo}-${r.lineNo}`} />
               {r.batchTracked && <div className="po-lot"><input value={lots[k(r)]?.batch ?? ''} placeholder="Batch no." aria-label={`Batch for ${r.docNo} line ${r.lineNo}`} onChange={e => setLots(x => ({ ...x, [k(r)]: { ...x[k(r)], batch: e.target.value } }))} data-testid={`grn-multi-batch-${r.docNo}-${r.lineNo}`} />
-                {r.hasExpiry && <input type="date" value={lots[k(r)]?.expiry ?? ''} title="Expiry" aria-label={`Expiry for ${r.docNo} line ${r.lineNo}`} onChange={e => setLots(x => ({ ...x, [k(r)]: { ...(x[k(r)] ?? { batch: '' }), expiry: e.target.value } }))} />}</div>}</td>
+                {r.hasExpiry && <input type="date" value={lots[k(r)]?.expiry ?? ''} title="Expiry" required className={lots[k(r)]?.batch?.trim() && !lots[k(r)]?.expiry ? 'input-bad' : undefined} aria-label={`Expiry for ${r.docNo} line ${r.lineNo}`} onChange={e => setLots(x => ({ ...x, [k(r)]: { ...(x[k(r)] ?? { batch: '' }), expiry: e.target.value } }))} />}</div>}</td>
             <td className="num">{fmtAED(Number(r.netUnit))}</td></tr>)}</tbody></table>
         <div className="totals"><b>Value received {fmtAED(value)}</b></div>
         {over && <p className="field-error" data-testid="grn-multi-over">{over.sku} on {over.docNo}: only {fmtQty(Number(over.toReceive))} is still to receive.</p>}
         {missingBatch && <p className="field-error" data-testid="grn-multi-batch-missing">{missingBatch.sku} on {missingBatch.docNo} is tracked by batch: enter its batch number.</p>}
+        {!missingBatch && missingExpiry && <p className="field-error-msg" data-testid="grn-multi-expiry-missing">{tf('{sku} on {no}: enter the expiry date of its batch.', { sku: missingExpiry.sku, no: missingExpiry.docNo })}</p>}
         <p className="muted small">Enter less for a part delivery, or 0 for a line that did not come. The rest stays open on its order. Stock comes in at each order's cost after discounts.</p>
       </Section>}
       {sup && att.picker}

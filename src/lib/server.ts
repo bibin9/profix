@@ -2016,6 +2016,7 @@ export interface SEmployee {
   email: string; phone: string; basic: string; housing: string; transport: string; other: string; visaType: string; visaExpiry: string | null; eidNo: string; eidExpiry: string | null; passportNo: string; passportExpiry: string | null
   laborCardNo: string; payMethod: 'bank' | 'card' | 'cash'; bankName: string; iban: string; routingCode: string; leaveBalance: string; advance: string; userId: string | null; userName: string | null; version: number
   monthlyPay: string; docs: SDocAlert[]
+  /** documents that should have an expiry date and do not */ missingDocs: SDocAlert['doc'][]
 }
 export interface SEmployeeRow extends SEmployee { onLeave: boolean; gratuity: string }
 export interface SLeave { id: string; docNo: string; empId: string; empNo: string; name: string; branchId: string; balance: string; type: 'Annual' | 'Sick' | 'Unpaid'; from: string; to: string; days: string; status: 'Requested' | 'Approved' | 'Rejected' | 'Cancelled'; note: string; requestedByName: string | null; requested: string; decidedByName: string | null; decideNote: string | null; actions: string[] }
@@ -2024,7 +2025,7 @@ export interface SEmployeeDetail extends SEmployee {
   payslips: { runId: string; docNo: string; month: string; status: string; gross: string; net: string }[]; advances: { docNo: string; date: string; amount: string; note: string }[]
   settlement: { docNo: string; date: string; lastDay: string; reason: string; years: string; gratuityDays: string; gratuity: string; leaveDays: string; leavePay: string; advance: string; net: string } | null; actions: string[]
 }
-export type SEmployeeIn = Omit<SEmployee, 'id' | 'empNo' | 'branchName' | 'status' | 'leftOn' | 'leaveReason' | 'advance' | 'userName' | 'version' | 'monthlyPay' | 'docs' | 'leaveBalance'> & { leaveBalance: number; version?: number }
+export type SEmployeeIn = Omit<SEmployee, 'id' | 'empNo' | 'branchName' | 'status' | 'leftOn' | 'leaveReason' | 'advance' | 'userName' | 'version' | 'monthlyPay' | 'docs' | 'missingDocs' | 'leaveBalance'> & { leaveBalance: number; version?: number; /** an expiry date may stay blank: the document is not issued yet */ docsLater?: boolean }
 export interface SSettlementQuote { years: string; gratuityDays: string; gratuity: string; service: string; leaveDays: string; leavePay: string; advance: string; net: string; accrued: string }
 export interface SPayLine { empId: string; empNo: string; name: string; designation: string; branchName: string; payMethod: string; basic: string; housing: string; transport: string; other: string; overtime: string; commission: string; unpaidDays: string; absenceDeduction: string; advanceDeduction: string; gross: string; net: string; gratuityAccrual: string }
 export interface SPayrollRun {
