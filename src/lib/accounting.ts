@@ -80,13 +80,15 @@ export const CHART: Account[] = [
 export type SourceKind = 'po' | 'transfer' | 'so' | 'srn' | 'bill' | 'payment' | 'payroll' | 'journal' | 'opening' | 'pdc' | 'ste' | 'invoice' | 'wo' | 'sco' | 'advance' | 'cadvance' | 'lc' | 'prn' | 'claim'
 export interface JournalLine { account: string; debit: number; credit: number; cc?: string; br?: string
   /** client notes 17 Dec: the customer or supplier of a receivable or payable line, and the line's own narration (server books) */
-  party?: string; note?: string }
+  party?: string; note?: string
+  /** the amount as typed, on a journal entered in a foreign currency */ fx?: number }
 /** Journal lines of one branch (server books tag each line with its branch); 'all' or untagged books keep every line. */
 export function entriesForBranch(entries: JournalEntry[], branch: string): JournalEntry[] {
   if (!branch || branch === 'all' || !entries.some(e => e.lines.some(l => l.br))) return entries
   return entries.flatMap(e => { const lines = e.lines.filter(l => l.br === branch); return lines.length ? [{ ...e, lines }] : [] })
 }
-export interface JournalEntry { id: string; date: string; docNo: string; ref: string; memo: string; lines: JournalLine[]; source: { kind: SourceKind; id: string } | null; manual?: boolean; cc?: string }
+export interface JournalEntry { id: string; date: string; docNo: string; ref: string; memo: string; lines: JournalLine[]; source: { kind: SourceKind; id: string } | null; manual?: boolean; cc?: string
+  /** entered in this foreign currency (a manual journal) */ currency?: string }
 
 const L = (account: string, debit: number, credit = 0): JournalLine => ({ account, debit: round2(debit), credit: round2(credit) })
 
@@ -219,7 +221,7 @@ export function journalFor(idx: Index): JournalEntry[] {
     out.push({ id: inv.id, date: inv.date, docNo: inv.no, ref: inv.no, memo: `${inv.interco ? 'Inter-company' : inv.projectId ? 'Project' : 'Service'} invoice to ${idx.customers.get(inv.customerId)?.name}`, source: { kind: 'invoice', id: inv.id }, cc: inv.branchId,
       lines: [L(ACC.ar, inv.total), L(inv.interco ? '4060' : '4050', 0, inv.net), ...(inv.vat ? [L(ACC.vatOut, 0, inv.vat)] : [])] })
   for (const e of lcEntries(d)) out.push(e)
-  for (const j of d.journals) out.push({ id: j.id, date: j.date, docNo: j.no, ref: j.no, memo: j.memo, source: { kind: 'journal', id: j.id }, lines: j.lines, manual: !j.auto, cc: j.costCentre })
+  for (const j of d.journals) out.push({ id: j.id, date: j.date, docNo: j.no, ref: j.no, memo: j.memo, source: { kind: 'journal', id: j.id }, ...(j.fx ? { currency: j.fx.currency } : {}), lines: j.fx ? j.lines.map((l, i) => ({ ...l, fx: (j.fx!.lines[i]?.debit ?? 0) + (j.fx!.lines[i]?.credit ?? 0) })) : j.lines, manual: !j.auto, cc: j.costCentre })
   // cost centre of each entry: the branch of the document behind it
   const whBranch = (wh?: string) => d.warehouses.find(w => w.id === wh)?.branchId
   for (const e of out) {

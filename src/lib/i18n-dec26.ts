@@ -1,5 +1,6 @@
 /** Arabic for landed costs on every goods receipt and the customer's advances on a new sales invoice (26 Dec). */
 export const DEC26_AR: Record<string, string> = {
+  'at the rate of the day it is made': 'بسعر صرف يوم إنشائه',
   'With landed costs {amt}': 'مع تكاليف الاستيراد {amt}',
   'Landed costs added: {list}.': 'أضيفت تكاليف الاستيراد: {list}.',
   '{no} (bill {bill})': '{no} (الفاتورة {bill})',
