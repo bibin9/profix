@@ -27,6 +27,7 @@ import { FxIn, fxCols, tagFx, pricingRate, foreignOpenOf, withPartyCurrency, req
 import { requireApproved } from '../process/hold.js'
 import { anItsStatus, anOrder } from '../orderWords.js'
 import * as proc from '../process/engine.js'
+import { adjustLedgers, roundOffLine, RoundOffIn, spreadDiscount, withRoundOff } from '../adjust.js'
 import { lineUnitOf } from './purchase.js'
 import { posters, returnOrRequest, type RetLine } from './returns.js'
 import { invoicesAhead, SALE_DEFAULT, type SaleOrder } from '../process/model.js'
@@ -74,7 +75,8 @@ export const unitOfRow = (r: { uom?: string | null; uomFactor?: string | number 
   ({ uom: r.uom ?? null, factor: D(r.uomFactor ?? 1), mix: !!r.uomMix })
 /** A discount on the whole document, in AED: spread over the lines by their amount after line discounts (the last line takes the fils left). */
 const DocDiscountIn = decIn('Document discount', 2, false).optional()
-type LineInT = z.infer<typeof LineIn>
+/** `docShare`: on a line copied from a saved document, its share of that document's whole-document discount (kept as it was). */
+type LineInT = z.infer<typeof LineIn> & { docShare?: Decimal }
 
 /** Raising or invoicing sales: Sales (create) or Finance (create). Delivering: anyone with sales post (the warehouse). */
 const canSell = (p: Principal) => can(p, 'sales', 'create') || can(p, 'finance', 'create')
@@ -109,15 +111,17 @@ async function taxCode(tx: Tx, companyId: string, code: string) {
   return { code: t.code, rate: D(t.rate).div(100), kind: t.kind }
 }
 
-interface Priced { unit: SaleUnit; sku: string; name: string; description: string; stock: boolean; qty: Decimal; unitPrice: Decimal; discount: Decimal; tax: { code: string; rate: Decimal }; net: Decimal; vat: Decimal }
+interface Priced { unit: SaleUnit; sku: string; name: string; description: string; stock: boolean; qty: Decimal; unitPrice: Decimal; /** the line's whole discount, its share of the document's (docShare) included */ discount: Decimal; docShare: Decimal; tax: { code: string; rate: Decimal }; net: Decimal; vat: Decimal }
+/** roundOff is part of the total: base currency; fxRoundOff as typed in the document's own currency. */
+interface PricedDoc { lines: Priced[]; subtotal: Decimal; vat: Decimal; roundOff: Decimal; total: Decimal; fxTotal?: Decimal; fxRoundOff?: Decimal }
 
 /**
  * Check and price sales lines: active items, whole units where required, the item's minimum price,
  * and VAT (an export customer is zero rated). VAT is rounded per line.
  */
-export async function priceLines(tx: Tx, p: Principal, cust: { vat_treatment: string }, lines: LineInT[], docDiscount?: Decimal, fxRate?: Decimal, noMinPrice = false, dp = 2): Promise<{ lines: Priced[]; subtotal: Decimal; vat: Decimal; total: Decimal; fxTotal?: Decimal }> {
+export async function priceLines(tx: Tx, p: Principal, cust: { vat_treatment: string }, lines: LineInT[], docDiscount?: Decimal, fxRate?: Decimal, noMinPrice = false, dp = 2, roundOff?: Decimal): Promise<PricedDoc> {
   // MC-03: prices given in the document's foreign currency are worked out in that currency, then each line is converted
-  if (fxRate) return priceLinesInCurrency(tx, p, cust, lines, fxRate, docDiscount, dp)
+  if (fxRate) return priceLinesInCurrency(tx, p, cust, lines, fxRate, docDiscount, dp, roundOff)
   const seen = new Set<string>()
   const pre = []
   // the items of all lines at once, and each VAT code once (performance test, 24 Dec: three questions to the database for every line)
@@ -137,14 +141,15 @@ export async function priceLines(tx: Tx, p: Principal, cust: { vat_treatment: st
     if (l.discountPct && l.discount.gt(0)) throw badRequest(`${l.sku}: give the discount as a percentage or as an amount, not both.`)
     // the server is the authority for the amount: a percentage is turned into fils here, never in the browser
     const rd = (v: Decimal) => v.toDecimalPlaces(dp, Decimal.ROUND_HALF_UP)
-    const discount = l.discountPct ? rd(rd(l.qty.mul(unitPrice)).mul(l.discountPct).div(100)) : l.discount
+    const docShare = l.docShare ?? D(0)
+    const discount = (l.discountPct ? rd(rd(l.qty.mul(unitPrice)).mul(l.discountPct).div(100)) : l.discount).plus(docShare)
     const net = rd(l.qty.mul(unitPrice)).minus(discount)
     if (net.isNeg()) throw badRequest(`${l.sku}: the discount is more than the line amount.`)
     let code = l.taxCode ?? it.tax_code
     if (cust.vat_treatment === 'zero' && code === 'SR') code = 'ZR'
     const unit = await saleUnitOf(tx, p.companyId, l.sku, l), tax = taxes.get(code) ?? await taxCode(tx, p.companyId, code)
     taxes.set(code, tax)
-    pre.push({ unit, sku: l.sku, name: it.name, description: l.description || it.description || it.name, stock: it.kind === 'stock', qty: l.qty, unitPrice, discount, minPrice: D(it.min_price), tax })
+    pre.push({ unit, sku: l.sku, name: it.name, description: l.description || it.description || it.name, stock: it.kind === 'stock', qty: l.qty, unitPrice, discount, docShare, minPrice: D(it.min_price), tax })
   }
   let calc
   try { calc = calcDocument(pre.map((l, i) => ({ key: String(i), qty: l.qty, unitPrice: l.unitPrice, lineDiscount: l.discount, vatRate: l.tax.rate })), docDiscount ?? 0, dp) }
@@ -154,9 +159,10 @@ export async function priceLines(tx: Tx, p: Principal, cust: { vat_treatment: st
     const c = calc.lines[i]!
     if (!noMinPrice && minPrice.gt(0) && c.taxable.div(l.qty).lt(minPrice))
       throw conflict(`${l.sku} cannot be sold below AED ${minPrice.toFixed(2)} a unit after discount.`)
-    return { ...l, discount: c.lineDiscount.plus(c.docDiscountShare), net: c.taxable, vat: c.vat }
+    return { ...l, discount: c.lineDiscount.plus(c.docDiscountShare), docShare: l.docShare.plus(c.docDiscountShare), net: c.taxable, vat: c.vat }
   })
-  return { lines: out, subtotal: calc.taxable, vat: calc.vat, total: calc.total }
+  const ro = D(roundOff).toDecimalPlaces(dp, Decimal.ROUND_HALF_UP)
+  return { lines: out, subtotal: calc.taxable, vat: calc.vat, roundOff: ro, total: withRoundOff(calc.total, ro) }
 }
 
 /**
@@ -165,7 +171,7 @@ export async function priceLines(tx: Tx, p: Principal, cust: { vat_treatment: st
  * rate and rounded to fils, and the unit price is kept in the base currency to four decimals. The base lines carry the
  * same checks as any sale (minimum price in base currency after discount).
  */
-async function priceLinesInCurrency(tx: Tx, p: Principal, cust: { vat_treatment: string }, lines: LineInT[], rate: Decimal, docDiscount?: Decimal, dp = 2) {
+async function priceLinesInCurrency(tx: Tx, p: Principal, cust: { vat_treatment: string }, lines: LineInT[], rate: Decimal, docDiscount?: Decimal, dp = 2, roundOff?: Decimal): Promise<PricedDoc> {
   // the item's own price (base currency) when a line gives none, in the document's currency
   const fxLines: LineInT[] = []
   const own = new Map((await tx.query<{ sku: string; sale_price: string; min_price: string }>('SELECT sku, sale_price, min_price FROM item WHERE company_id=$1 AND sku = ANY($2)', [p.companyId, lines.map(l => l.sku)])).rows.map(i => [i.sku, i]))
@@ -175,18 +181,19 @@ async function priceLinesInCurrency(tx: Tx, p: Principal, cust: { vat_treatment:
     fxLines.push({ ...l, unitPrice: sp ? r4(D(sp.sale_price).div(rate)) : undefined } as LineInT)
   }
   // checked and calculated in the document's currency, with no minimum price there (it is checked in base below)
-  const fx = await priceLines(tx, p, cust, fxLines, docDiscount, undefined, true, dp)
-  const out = []
+  const fx = await priceLines(tx, p, cust, fxLines, docDiscount, undefined, true, dp, roundOff)
+  const out: Priced[] = []
   for (const l of fx.lines) {
     const unitPrice = r4(l.unitPrice.mul(rate)), net = r2(l.net.mul(rate)), vat = r2(l.vat.mul(rate))
     const min = own.get(l.sku)?.min_price
     if (min && D(min).gt(0) && net.div(l.qty).lt(min)) throw conflict(`${l.sku} cannot be sold below ${D(min).toFixed(2)} a unit in the base currency after discount.`)
     const gross = r2(l.qty.mul(unitPrice))
     const discount = gross.gt(net) ? gross.minus(net) : D(0)
-    out.push({ ...l, unitPrice, discount, net, vat })
+    out.push({ ...l, unitPrice, discount, docShare: Decimal.min(r2(l.docShare.mul(rate)), discount), net, vat })
   }
   const subtotal = out.reduce((t, l) => t.plus(l.net), D(0)), vat = out.reduce((t, l) => t.plus(l.vat), D(0))
-  return { lines: out, subtotal, vat, total: subtotal.plus(vat), fxTotal: fx.total }
+  const ro = r2(fx.roundOff.mul(rate))
+  return { lines: out, subtotal, vat, roundOff: ro, total: withRoundOff(subtotal.plus(vat), ro), fxTotal: fx.total, fxRoundOff: fx.roundOff }
 }
 
 /** What Process Setup's allowed skips can look at on a sale that is being raised: its total, discount, categories and whether it is services only. */
@@ -199,14 +206,14 @@ async function saleFacts(tx: Tx, companyId: string, priced: Awaited<ReturnType<t
 async function writeLines(tx: Tx, companyId: string, kind: 'q' | 'so', id: string, priced: Awaited<ReturnType<typeof priceLines>>) {
   // all lines in one statement, numbered in the order given
   const col = (f: (l: Priced) => unknown) => priced.lines.map(f)
-  await tx.query(`INSERT INTO sales_line (company_id, doc_kind, doc_id, line_no, sku, description, qty, unit_price, discount, tax_code, vat_rate, net, vat, uom, uom_factor, uom_mix)
-                  SELECT $1, $2, $3, x.n, x.sku, x.description, x.qty, x.unit_price, x.discount, x.tax_code, x.vat_rate, x.net, x.vat, x.uom, x.uom_factor, x.uom_mix
-                    FROM unnest($4::text[], $5::text[], $6::numeric[], $7::numeric[], $8::numeric[], $9::text[], $10::numeric[], $11::numeric[], $12::numeric[], $13::text[], $14::numeric[], $15::boolean[])
-                         WITH ORDINALITY AS x(sku, description, qty, unit_price, discount, tax_code, vat_rate, net, vat, uom, uom_factor, uom_mix, n) ORDER BY x.n`,
+  await tx.query(`INSERT INTO sales_line (company_id, doc_kind, doc_id, line_no, sku, description, qty, unit_price, discount, tax_code, vat_rate, net, vat, uom, uom_factor, uom_mix, doc_discount)
+                  SELECT $1, $2, $3, x.n, x.sku, x.description, x.qty, x.unit_price, x.discount, x.tax_code, x.vat_rate, x.net, x.vat, x.uom, x.uom_factor, x.uom_mix, x.doc_discount
+                    FROM unnest($4::text[], $5::text[], $6::numeric[], $7::numeric[], $8::numeric[], $9::text[], $10::numeric[], $11::numeric[], $12::numeric[], $13::text[], $14::numeric[], $15::boolean[], $16::numeric[])
+                         WITH ORDINALITY AS x(sku, description, qty, unit_price, discount, tax_code, vat_rate, net, vat, uom, uom_factor, uom_mix, doc_discount, n) ORDER BY x.n`,
     [companyId, kind, id, col(l => l.sku), col(l => l.description), col(l => l.qty.toFixed(4)), col(l => l.unitPrice.toFixed(4)), col(l => l.discount.toFixed(2)), col(l => l.tax.code), col(l => l.tax.rate.toFixed(5)),
-      col(l => l.net.toFixed(2)), col(l => l.vat.toFixed(2)), col(l => l.unit.uom), col(l => l.unit.factor.toFixed(6)), col(l => l.unit.mix)])
-  await tx.query(`UPDATE ${kind === 'q' ? 'quotation' : 'sales_order'} SET subtotal=$3, vat=$4, total=$5 WHERE company_id=$1 AND id=$2`,
-    [companyId, id, priced.subtotal.toFixed(2), priced.vat.toFixed(2), priced.total.toFixed(2)])
+      col(l => l.net.toFixed(2)), col(l => l.vat.toFixed(2)), col(l => l.unit.uom), col(l => l.unit.factor.toFixed(6)), col(l => l.unit.mix), col(l => l.docShare.toFixed(2))])
+  await tx.query(`UPDATE ${kind === 'q' ? 'quotation' : 'sales_order'} SET subtotal=$3, vat=$4, total=$5, round_off=$6, fx_round_off=$7 WHERE company_id=$1 AND id=$2`,
+    [companyId, id, priced.subtotal.toFixed(2), priced.vat.toFixed(2), priced.total.toFixed(2), priced.roundOff.toFixed(2), priced.fxRoundOff?.toFixed(4) ?? null])
 }
 
 /* Sales flow (9 Dec): order → delivery note → invoice. What an order line has sent on its own delivery notes (not from an
@@ -232,7 +239,7 @@ const DN_OF_ORDERS = (which: string) => `SELECT delivery_id FROM delivery_note_l
 /** What is still to go out on an order line (a stock line): ordered, less sent from the order, less invoiced the old way (its goods go out from that invoice). */
 export const SO_LINE_LEFT = (l: string) => `(${l}.qty - ${DN_QTY(l)} - (${l}.invoiced_qty - ${DN_INVOICED(l)}))`
 
-interface SLine { uom: string | null; uomFactor: string; uomMix: boolean; lineNo: number; sku: string; name: string; kind: string; description: string; qty: string; unitPrice: string; discount: string; taxCode: string; vatRate: string; net: string; vat: string; reserved: string; invoiced: string; toInvoice: string
+interface SLine { uom: string | null; uomFactor: string; uomMix: boolean; lineNo: number; sku: string; name: string; kind: string; description: string; qty: string; unitPrice: string; discount: string; /** its share of the whole document's discount, inside `discount` */ docDiscount?: string; taxCode: string; vatRate: string; net: string; vat: string; reserved: string; invoiced: string; toInvoice: string
   /** Workflow Studio 2A: goods still in the store that may be invoiced now, where the company invoices before it delivers. */
   toInvoiceAhead?: string
   /** Workflow Studio 2A: goods invoiced ahead and still to go out, on a delivery note from their invoice. */
@@ -241,26 +248,31 @@ interface SLine { uom: string | null; uomFactor: string; uomMix: boolean; lineNo
   delivered: string; toDeliver: string; dnQty?: string; dnInvoiced?: string
   /** Back orders: still waiting for stock, and how it is being sourced (purchase order or transfer) and when it is expected. */
   backOrdered: string; boSourceType: 'po' | 'transfer' | null; boSourceId: string | null; boSourceNo: string | null; boExpected: string | null }
+/** A saved line's discount in its two parts: its own, and (when it has one) its share of the whole document's discount. */
+const ownDiscount = (l: { discount: string; docDiscount?: string }): { discount: Decimal; docShare?: Decimal } => {
+  const share = D(l.docDiscount ?? 0)
+  return share.isZero() ? { discount: D(l.discount) } : { discount: D(l.discount).minus(share), docShare: share }
+}
 /** UAT 21 Dec: one sales order from several quotations that quote the same item. An order keeps one line per item, so
  *  the same item at the same price, tax code and unit goes on one line with the quantities (and line discounts) added.
  *  The same item quoted differently cannot share a line: the user is told which quotations differ and how. */
-export function mergeQuoteLines(qs: { docNo: string; lines: Pick<SLine, 'sku' | 'description' | 'qty' | 'unitPrice' | 'discount' | 'taxCode' | 'uom' | 'uomMix'>[] }[]): LineInT[] {
+export function mergeQuoteLines(qs: { docNo: string; lines: Pick<SLine, 'sku' | 'description' | 'qty' | 'unitPrice' | 'discount' | 'docDiscount' | 'taxCode' | 'uom' | 'uomMix'>[] }[]): LineInT[] {
   const out = new Map<string, LineInT & { from: string; key: string; shown: string }>()
   for (const q of qs) for (const l of q.lines) {
     const unit = l.uomMix ? 'mixed units' : l.uom ?? ''
     const key = [D(l.unitPrice).toFixed(4), l.taxCode, unit].join('|')
     const shown = `${D(l.unitPrice).toFixed(2)}${l.taxCode ? ` ${l.taxCode}` : ''}${unit ? ` per ${unit}` : ''}`
     const had = out.get(l.sku)
-    if (!had) { out.set(l.sku, { sku: l.sku, description: l.description, qty: D(l.qty), unitPrice: D(l.unitPrice), discount: D(l.discount), taxCode: l.taxCode, ...(l.uomMix ? { mix: true } : l.uom ? { uom: l.uom } : {}), from: q.docNo, key, shown }); continue }
+    if (!had) { out.set(l.sku, { sku: l.sku, description: l.description, qty: D(l.qty), unitPrice: D(l.unitPrice), ...ownDiscount(l), taxCode: l.taxCode, ...(l.uomMix ? { mix: true } : l.uom ? { uom: l.uom } : {}), from: q.docNo, key, shown }); continue }
     if (had.key !== key) throw badRequest(`${l.sku} is quoted at ${had.shown} on ${had.from} and at ${shown} on ${q.docNo}. One order has one line per item: make the order from these quotations separately, or edit one so they match.`)
-    had.qty = had.qty.plus(D(l.qty)); had.discount = had.discount.plus(D(l.discount))
+    had.qty = had.qty.plus(D(l.qty)); { const o = ownDiscount(l); had.discount = had.discount.plus(o.discount); if (o.docShare) had.docShare = D(had.docShare).plus(o.docShare) }
   }
   return [...out.values()].map(({ from: _f, key: _k, shown: _s, ...l }) => l)
 }
 
 async function readLines(tx: Tx, companyId: string, kind: 'q' | 'so', id: string) {
   return (await tx.query<SLine>(
-    `SELECT l.line_no AS "lineNo", l.sku, i.name, i.kind, l.description, l.qty, l.unit_price AS "unitPrice", l.discount, l.tax_code AS "taxCode", l.vat_rate AS "vatRate",
+    `SELECT l.line_no AS "lineNo", l.sku, i.name, i.kind, l.description, l.qty, l.unit_price AS "unitPrice", l.discount, l.doc_discount AS "docDiscount", l.tax_code AS "taxCode", l.vat_rate AS "vatRate",
             l.net, l.vat, l.reserved_qty AS reserved, l.invoiced_qty AS invoiced, l.qty - l.invoiced_qty AS "toInvoice",
             l.delivered_qty AS delivered, CASE WHEN l.doc_kind='so' THEN ${DN_QTY('l')} ELSE 0 END AS "dnQty", CASE WHEN l.doc_kind='so' THEN ${DN_INVOICED('l')} ELSE 0 END AS "dnInvoiced",
             l.back_ordered_qty AS "backOrdered", to_char(l.bo_expected, 'YYYY-MM-DD') AS "boExpected",
@@ -314,7 +326,7 @@ async function readLinesMany(tx: Tx, companyId: string, kind: 'q' | 'so', ids: s
   const out = new Map<string, SLine[]>(ids.map(id => [id, []]))
   if (!ids.length) return out
   const r = await tx.query<SLine & { docId: string }>(
-    `SELECT l.doc_id AS "docId", l.line_no AS "lineNo", l.sku, i.name, i.kind, l.description, l.qty, l.unit_price AS "unitPrice", l.discount, l.tax_code AS "taxCode", l.vat_rate AS "vatRate",
+    `SELECT l.doc_id AS "docId", l.line_no AS "lineNo", l.sku, i.name, i.kind, l.description, l.qty, l.unit_price AS "unitPrice", l.discount, l.doc_discount AS "docDiscount", l.tax_code AS "taxCode", l.vat_rate AS "vatRate",
             l.net, l.vat, l.reserved_qty AS reserved, l.invoiced_qty AS invoiced, l.qty - l.invoiced_qty AS "toInvoice",
             l.delivered_qty AS delivered, CASE WHEN l.doc_kind='so' THEN ${DN_QTY('l')} ELSE 0 END AS "dnQty", CASE WHEN l.doc_kind='so' THEN ${DN_INVOICED('l')} ELSE 0 END AS "dnInvoiced",
             l.back_ordered_qty AS "backOrdered", to_char(l.bo_expected, 'YYYY-MM-DD') AS "boExpected",
@@ -325,11 +337,16 @@ async function readLinesMany(tx: Tx, companyId: string, kind: 'q' | 'so', ids: s
   return out
 }
 
-interface SODoc { creditHeld?: boolean; id: string; docNo: string; date: string; customerId: string; customerName: string; wh: string; whName: string; branchId: string; status: string; subtotal: string; vat: string; total: string; customerRef: string; notes: string; quotationId: string | null; version: number; currency: string | null; fxRate: string | null; fxTotal?: string | null; /** Workflow Studio 2A: the orders of documents it follows, when they are not the usual ones */ saleOrder?: SaleOrder[]; lines: SLine[]; deliveries?: { id: string; docNo: string; date: string; invoiceId: string | null; lines: { sku: string; qty: string }[] }[] }
+/** A document's round-off in its own currency: as typed there, else at its rate. */
+const FX_RO = (t: string) => `CASE WHEN ${t}.currency IS NULL THEN NULL ELSE COALESCE(${t}.fx_round_off, round(${t}.round_off / ${t}.fx_rate, 2)) END`
+/** What is left of an order's round-off (o), after the invoices that billed this order alone: the invoice that completes the order takes it. */
+const RO_LEFT = `(o.round_off - COALESCE((SELECT sum(v.round_off) FROM sales_invoice v WHERE v.company_id=o.company_id AND v.so_id=o.id
+   AND NOT EXISTS (SELECT 1 FROM sales_invoice_line il WHERE il.company_id=v.company_id AND il.invoice_id=v.id AND il.so_id <> o.id)), 0))`
+interface SODoc { roundOff: string; fxRoundOff?: string | null; roundOffLeft: string; creditHeld?: boolean; id: string; docNo: string; date: string; customerId: string; customerName: string; wh: string; whName: string; branchId: string; status: string; subtotal: string; vat: string; total: string; customerRef: string; notes: string; quotationId: string | null; version: number; currency: string | null; fxRate: string | null; fxTotal?: string | null; /** Workflow Studio 2A: the orders of documents it follows, when they are not the usual ones */ saleOrder?: SaleOrder[]; lines: SLine[]; deliveries?: { id: string; docNo: string; date: string; invoiceId: string | null; lines: { sku: string; qty: string }[] }[] }
 export async function readSO(tx: Tx, companyId: string, id: string): Promise<SODoc | null> {
   const r = await tx.query(
     `SELECT o.id, o.doc_no AS "docNo", o.doc_date AS date, o.customer_id AS "customerId", c.name AS "customerName", o.wh, w.name AS "whName", o.branch_id AS "branchId",
-            o.status, o.subtotal, o.vat, o.total, o.customer_ref AS "customerRef", o.notes, o.quotation_id AS "quotationId", o.version, o.currency, o.fx_rate AS "fxRate", o.fx_total AS "fxTotal",
+            o.status, o.subtotal, o.vat, o.total, o.customer_ref AS "customerRef", o.notes, o.quotation_id AS "quotationId", o.version, o.currency, o.fx_rate AS "fxRate", o.fx_total AS "fxTotal", o.round_off AS "roundOff", ${FX_RO('o')} AS "fxRoundOff", ${RO_LEFT} AS "roundOffLeft",
             o.salesman_id AS "salesmanId", o.salesman_set AS "salesmanSet", o.credit_held AS "creditHeld"
        FROM sales_order o JOIN party c ON c.company_id=o.company_id AND c.id=o.customer_id JOIN warehouse w ON w.company_id=o.company_id AND w.id=o.wh
       WHERE o.company_id=$1 AND o.id=$2`, [companyId, id])
@@ -357,7 +374,7 @@ async function readSOMany(tx: Tx, companyId: string, ids: string[]): Promise<Map
   if (!ids.length) return out
   const r = await tx.query(
     `SELECT o.id, o.doc_no AS "docNo", o.doc_date AS date, o.customer_id AS "customerId", c.name AS "customerName", o.wh, w.name AS "whName", o.branch_id AS "branchId",
-            o.status, o.subtotal, o.vat, o.total, o.customer_ref AS "customerRef", o.notes, o.quotation_id AS "quotationId", o.version, o.currency, o.fx_rate AS "fxRate", o.fx_total AS "fxTotal",
+            o.status, o.subtotal, o.vat, o.total, o.customer_ref AS "customerRef", o.notes, o.quotation_id AS "quotationId", o.version, o.currency, o.fx_rate AS "fxRate", o.fx_total AS "fxTotal", o.round_off AS "roundOff", ${FX_RO('o')} AS "fxRoundOff", ${RO_LEFT} AS "roundOffLeft",
             o.salesman_id AS "salesmanId", o.salesman_set AS "salesmanSet", o.credit_held AS "creditHeld"
        FROM sales_order o JOIN party c ON c.company_id=o.company_id AND c.id=o.customer_id JOIN warehouse w ON w.company_id=o.company_id AND w.id=o.wh
       WHERE o.company_id=$1 AND o.id = ANY($2)`, [companyId, ids])
@@ -470,16 +487,16 @@ export async function checkCredit(tx: Tx, companyId: string, cust: { id: string;
     throw new HttpError(409, `${cust.name} would be over their credit limit of AED ${D(cust.credit_limit).toFixed(2)}: AED ${owed.toFixed(2)} is already open and this adds AED ${adding.toFixed(2)}.`, 'credit_limit')
 }
 
-interface ILine { uom: string | null; uomFactor: string; uomMix: boolean; lineNo: number; soLineNo: number | null; soId: string | null; sku: string; name: string; description: string; stock: boolean; qty: string; unitPrice: string; discount: string; taxCode: string; net: string; vat: string; delivered: string; credited: string; returned: string; deliveredValue: string; toDeliver: string; toCredit: string
+interface ILine { uom: string | null; uomFactor: string; uomMix: boolean; lineNo: number; soLineNo: number | null; soId: string | null; sku: string; name: string; description: string; stock: boolean; qty: string; unitPrice: string; discount: string; docDiscount: string; taxCode: string; net: string; vat: string; delivered: string; credited: string; returned: string; deliveredValue: string; toDeliver: string; toCredit: string
   /** The customer's delivery receipts: signed for so far, and delivered but not yet signed for. */
   received: string; toReceive: string }
-interface IDoc { id: string; docNo: string; date: string; dueDate: string; customerId: string; customerName: string; customerTrn: string | null; soId: string | null; soNo: string | null; wh: string; whName: string; branchId: string; /** its goods go out only once it is paid */ payFirst: boolean; subtotal: string; vat: string; total: string; paid: string; credited: string; outstanding: string; customerRef: string; currency: string | null; fxRate: string | null; fxTotal?: string | null; lines: ILine[]
+interface IDoc { id: string; docNo: string; date: string; dueDate: string; customerId: string; customerName: string; customerTrn: string | null; soId: string | null; soNo: string | null; wh: string; whName: string; branchId: string; /** its goods go out only once it is paid */ payFirst: boolean; subtotal: string; roundOff: string; fxRoundOff?: string | null; vat: string; total: string; paid: string; credited: string; outstanding: string; customerRef: string; currency: string | null; fxRate: string | null; fxTotal?: string | null; lines: ILine[]
   deliveries: { id: string; docNo: string; date: string; fromOrder: boolean }[]; orders: { id: string; docNo: string }[]; receipts: { id: string; docNo: string; date: string; receivedBy: string; note: string; lines: { sku: string; qty: string }[] }[] }
 export async function readInvoice(tx: Tx, companyId: string, id: string): Promise<IDoc | null> {
   const r = await tx.query(
     `SELECT v.id, v.doc_no AS "docNo", v.doc_date AS date, v.due_date AS "dueDate", v.customer_id AS "customerId", c.name AS "customerName", c.trn AS "customerTrn",
             json_build_object('address', c.address, 'address2', c.address2, 'area', c.area, 'city', c.city, 'state', c.state, 'country', c.country, 'poBox', c.po_box, 'postalCode', c.postal_code) AS "customerAddress",
-            v.so_id AS "soId", o.doc_no AS "soNo", v.wh, w.name AS "whName", v.branch_id AS "branchId", v.subtotal, v.vat, v.total, v.paid, v.credited,
+            v.so_id AS "soId", o.doc_no AS "soNo", v.wh, w.name AS "whName", v.branch_id AS "branchId", v.subtotal, v.vat, v.round_off AS "roundOff", ${FX_RO('v')} AS "fxRoundOff", v.total, v.paid, v.credited,
             v.total - v.paid - v.credited AS outstanding, v.pay_first AS "payFirst", v.customer_ref AS "customerRef", v.sale_type AS "saleType", v.salesman_id AS "salesmanId", v.currency, v.fx_rate AS "fxRate", v.fx_total AS "fxTotal", v.terms_id AS "termsId",
             (SELECT name FROM app_user u WHERE u.company_id=v.company_id AND u.id=v.salesman_id) AS "salesmanName",
             -- its delivery notes: sent from the invoice, or sent from the order before it and billed here (9 Dec)
@@ -497,7 +514,7 @@ export async function readInvoice(tx: Tx, companyId: string, id: string): Promis
       WHERE v.company_id=$1 AND v.id=$2`, [companyId, id])
   if (!r.rows[0]) return null
   const l = await tx.query<ILine>(
-    `SELECT l.line_no AS "lineNo", l.so_line_no AS "soLineNo", COALESCE(l.so_id, (SELECT so_id FROM sales_invoice x WHERE x.company_id=l.company_id AND x.id=l.invoice_id)) AS "soId", l.sku, i.name, l.description, l.stock, l.qty, l.unit_price AS "unitPrice", l.discount, l.tax_code AS "taxCode",
+    `SELECT l.line_no AS "lineNo", l.so_line_no AS "soLineNo", COALESCE(l.so_id, (SELECT so_id FROM sales_invoice x WHERE x.company_id=l.company_id AND x.id=l.invoice_id)) AS "soId", l.sku, i.name, l.description, l.stock, l.qty, l.unit_price AS "unitPrice", l.discount, l.doc_discount AS "docDiscount", l.tax_code AS "taxCode",
             l.net, l.vat, l.delivered_qty AS delivered, l.credited_qty AS credited, l.delivered_value AS "deliveredValue",
             COALESCE((SELECT sum(cl.returned_qty) FROM credit_note_line cl JOIN credit_note cn ON cn.company_id=cl.company_id AND cn.id=cl.credit_id
                        WHERE cl.company_id=l.company_id AND cn.invoice_id=l.invoice_id AND cl.invoice_line_no=l.line_no), 0) AS returned,
@@ -568,8 +585,9 @@ async function creditCheck(tx: Tx, p: Principal, branchId: string, cust: Paramet
 /** Post a tax invoice. Dr Accounts Receivable, Cr Sales and VAT output. Stock stays reserved until delivery. */
 export async function postInvoice(tx: Tx, p: Principal, f: { date: string; cust: { id: string; name: string; credit_days: number }; wh: string; branchId: string; soId?: string; customerRef: string; saleType?: 'cash' | 'credit'; salesmanId?: string | null; fx?: [string | null, string | null]; fxTotal?: Decimal | null;
   /** a counter sale is paid at the counter, so its goods never wait for a payment */ counter?: boolean
-  lines: { soLineNo?: number; soId?: string; sku: string; description: string; stock: boolean; qty: Decimal; unitPrice: Decimal; discount: Decimal; taxCode: string; vatRate: Decimal; net: Decimal; vat: Decimal; unit?: SaleUnit }[] }) {
-  const subtotal = f.lines.reduce((s, l) => s.plus(l.net), D(0)), vat = f.lines.reduce((s, l) => s.plus(l.vat), D(0)), total = subtotal.plus(vat)
+  /** the round-off, part of the total: base currency, and as typed in the document's own currency when it has one */ roundOff?: Decimal; fxRoundOff?: Decimal | null
+  lines: { soLineNo?: number; soId?: string; sku: string; description: string; stock: boolean; qty: Decimal; unitPrice: Decimal; discount: Decimal; docShare?: Decimal; taxCode: string; vatRate: Decimal; net: Decimal; vat: Decimal; unit?: SaleUnit }[] }) {
+  const subtotal = f.lines.reduce((s, l) => s.plus(l.net), D(0)), vat = f.lines.reduce((s, l) => s.plus(l.vat), D(0)), roundOff = f.roundOff ?? D(0), total = withRoundOff(subtotal.plus(vat), roundOff)
   const id = randomUUID()
   const docNo = await proc.docNo(tx, p, 'sales', 'INV', f.date, f.branchId)
   // A cash sale is due the day it is made; a credit sale after the customer's credit days.
@@ -577,9 +595,9 @@ export async function postInvoice(tx: Tx, p: Principal, f: { date: string; cust:
   // a credit sale to a customer with payment terms follows them: due on the last instalment
   const terms = saleType === 'cash' ? null : await partyTerms(tx, p.companyId, f.cust.id, f.date)
   const due = saleType === 'cash' ? f.date : terms ? terms.due : addDays(f.date, f.cust.credit_days)
-  await tx.query(`INSERT INTO sales_invoice (company_id, id, doc_no, doc_date, due_date, customer_id, so_id, wh, branch_id, customer_ref, subtotal, vat, total, posted_by, sale_type, salesman_id, terms_id)
-                  VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
-    [p.companyId, id, docNo, f.date, due, f.cust.id, f.soId ?? null, f.wh, f.branchId, f.customerRef, subtotal.toFixed(2), vat.toFixed(2), total.toFixed(2), p.userId, saleType, f.salesmanId === null ? null : (f.salesmanId ?? p.userId), terms?.termsId ?? null])
+  await tx.query(`INSERT INTO sales_invoice (company_id, id, doc_no, doc_date, due_date, customer_id, so_id, wh, branch_id, customer_ref, subtotal, vat, total, posted_by, sale_type, salesman_id, terms_id, round_off)
+                  VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
+    [p.companyId, id, docNo, f.date, due, f.cust.id, f.soId ?? null, f.wh, f.branchId, f.customerRef, subtotal.toFixed(2), vat.toFixed(2), total.toFixed(2), p.userId, saleType, f.salesmanId === null ? null : (f.salesmanId ?? p.userId), terms?.termsId ?? null, roundOff.toFixed(2)])
   gatePosting(tx, p, 'invoice', id)
   // Workflow Studio 2A: where payment comes before the goods, the invoice says so and keeps it, whatever the setup becomes later
   if (!f.counter && f.lines.some(l => l.stock)) {
@@ -587,31 +605,34 @@ export async function postInvoice(tx: Tx, p: Principal, f: { date: string; cust:
     const chosen = orders.length ? await Promise.all(orders.map(so => proc.saleOrder(tx, p, { so }))) : [await proc.saleOrder(tx, p, { branchId: f.branchId })]
     if (chosen.some(x => x.includes('pay_first'))) await tx.query('UPDATE sales_invoice SET pay_first=true WHERE company_id=$1 AND id=$2', [p.companyId, id])
   }
-  if (f.fx) await tagFx(tx, 'sales_invoice', p.companyId, id, f.fx, f.fxTotal)
+  if (f.fx) await tagFx(tx, 'sales_invoice', p.companyId, id, f.fx, f.fxTotal, f.fxRoundOff)
   let n = 0
   for (const l of f.lines)
-    await tx.query(`INSERT INTO sales_invoice_line (company_id, invoice_id, line_no, so_line_no, sku, description, stock, qty, unit_price, discount, tax_code, vat_rate, net, vat, so_id, uom, uom_factor, uom_mix)
-                    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
+    await tx.query(`INSERT INTO sales_invoice_line (company_id, invoice_id, line_no, so_line_no, sku, description, stock, qty, unit_price, discount, tax_code, vat_rate, net, vat, so_id, uom, uom_factor, uom_mix, doc_discount)
+                    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)`,
       [p.companyId, id, ++n, l.soLineNo ?? null, l.sku, l.description, l.stock, l.qty.toFixed(4), l.unitPrice.toFixed(4), l.discount.toFixed(2), l.taxCode, l.vatRate.toFixed(5), l.net.toFixed(2), l.vat.toFixed(2), l.soId ?? null,
-       (l.unit ?? STOCK_UNIT).uom, (l.unit ?? STOCK_UNIT).factor.toFixed(6), (l.unit ?? STOCK_UNIT).mix])
+       (l.unit ?? STOCK_UNIT).uom, (l.unit ?? STOCK_UNIT).factor.toFixed(6), (l.unit ?? STOCK_UNIT).mix, (l.docShare ?? D(0)).toFixed(2)])
   // sales are split by the cost centre of each item (else the customer's, else the branch's)
   const iccs = await itemCostCentres(tx, p.companyId, f.lines.map(l => l.sku))
+  // client, 26 Dec: a discount on the whole invoice and its round-off are entries of their own, not hidden in Sales
+  const led = await adjustLedgers(tx, p.companyId)
   const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: f.date, branchId: f.branchId, sourceType: 'sales_invoice', sourceId: id,
     narration: `Invoice ${docNo} to ${f.cust.name}`, costCentre: await partyCostCentre(tx, p.companyId, f.cust.id),
-    lines: [{ purpose: 'ar', debit: total, partyId: f.cust.id }, ...f.lines.map((l): PostLine => ({ purpose: 'sales', credit: l.net, ccDefault: iccs.get(l.sku) ?? null })), { purpose: 'vat_out', credit: vat }] })
+    lines: [{ purpose: 'ar', debit: total, partyId: f.cust.id }, ...f.lines.map((l): PostLine => ({ purpose: 'sales', credit: l.net.plus(l.docShare ?? 0), ccDefault: iccs.get(l.sku) ?? null })), { purpose: 'vat_out', credit: vat },
+      ...f.lines.map((l): PostLine => ({ ...led.salesDiscount, debit: l.docShare ?? D(0), ccDefault: iccs.get(l.sku) ?? null, narration: 'Discount on the whole invoice' })), roundOffLine(led, roundOff)] })
   // A lead or qualified prospect becomes a customer with their first invoice.
   await tx.query(`UPDATE party SET stage='Customer' WHERE company_id=$1 AND id=$2 AND stage IN ('Lead','Qualified')`, [p.companyId, f.cust.id])
   return { id, docNo, total, journal: j?.docNo ?? null }
 }
 
-const QuoteIn = z.object({ customerId: z.string().min(1), branchId: z.string().min(1), wh: z.string().min(1).optional(), date: docDate, validDays: z.number().int().min(1).max(365).default(30), notes: z.string().max(1000).default(''), lines: z.array(LineIn).min(1).max(500), docDiscount: DocDiscountIn, fx: FxIn,
+const QuoteIn = z.object({ customerId: z.string().min(1), branchId: z.string().min(1), wh: z.string().min(1).optional(), date: docDate, validDays: z.number().int().min(1).max(365).default(30), notes: z.string().max(1000).default(''), lines: z.array(LineIn).min(1).max(500), docDiscount: DocDiscountIn, roundOff: RoundOffIn, fx: FxIn,
   // BRD 20 Dec (BR-104): true saves it as a draft; left out, it is submitted (ready to send), as a saved quotation was before
   draft: z.boolean().default(false),
   // CRM stage 1: the deal it is made from; the deal keeps it, and is won when it is accepted
   dealId: z.string().min(1).optional(),
   // CRM stage 1: the quotation it is a new version of; that one is closed, and the deal and enquiry go on with this one
   revises: z.string().min(1).optional() })
-const SOIn = z.object({ customerId: z.string().min(1), wh: z.string().min(1), date: docDate, customerRef: z.string().max(60).default(''), notes: z.string().max(1000).default(''), lines: z.array(LineIn).min(1).max(500), docDiscount: DocDiscountIn, fx: FxIn,
+const SOIn = z.object({ customerId: z.string().min(1), wh: z.string().min(1), date: docDate, customerRef: z.string().max(60).default(''), notes: z.string().max(1000).default(''), lines: z.array(LineIn).min(1).max(500), docDiscount: DocDiscountIn, roundOff: RoundOffIn, fx: FxIn,
   // round 8: the salesman on the order (null: Not tagged); left out, the order keeps no choice and its invoice goes as before
   salesmanId: z.string().min(1).nullable().optional(),
   // 21 Dec: the screen saves a draft (its Save); where Process Setup switches the draft off for orders, the order is submitted too
@@ -860,9 +881,23 @@ async function billDelivered(tx: Tx, companyId: string, soId: string, soLineNo: 
     [companyId, invoiceId, invoiceLineNo, qty.toFixed(4), value.toFixed(2)])
 }
 
+/** Put a discount on the whole invoice in place of the shares its lines brought from their orders: spread over the lines by their
+ *  amount after line discounts, with the VAT of each worked out again and each item's minimum price checked again. */
+async function setDocDiscount(tx: Tx, companyId: string, lines: Parameters<typeof postInvoice>[2]['lines'], docDiscount: Decimal | undefined) {
+  if (docDiscount === undefined || docDiscount.eq(lines.reduce((t, l) => t.plus(l.docShare ?? 0), D(0)))) return
+  const before = lines.map(l => l.net.plus(l.docShare ?? 0)), shares = spreadDiscount(before, docDiscount)
+  const min = new Map((await tx.query<{ sku: string; min_price: string }>('SELECT sku, min_price FROM item WHERE company_id=$1 AND sku = ANY($2)', [companyId, lines.map(l => l.sku)])).rows.map(i => [i.sku, D(i.min_price)]))
+  for (const [i, l] of lines.entries()) {
+    const net = before[i]!.minus(shares[i]!), floor = min.get(l.sku) ?? D(0)
+    if (floor.gt(0) && net.lt(l.net) && net.div(l.qty).lt(floor)) throw conflict(`${l.sku} cannot be sold below AED ${floor.toFixed(2)} a unit after discount.`)
+    l.discount = l.discount.minus(l.docShare ?? 0).plus(shares[i]!); l.docShare = shares[i]!; l.net = net; l.vat = r2(net.mul(l.vatRate))
+  }
+}
+
 /** Invoice all or part of a confirmed order (the order's own amounts, in proportion). Used by the order screen and pick lists. */
 export async function invoiceOrder(tx: Tx, p: Principal, id: string, b: { advances?: AdvancePicks; date: string; lines?: { lineNo: number; qty: Decimal; unitPrice?: Decimal; description?: string }[]; saleType?: 'cash' | 'credit'; salesmanId?: string | null;
   payment?: { bankAccount: string; amount: Decimal; reference: string }; extra?: LineInT[];
+  /** a discount on the whole invoice, in place of the order's own share, and the round-off (base currency); left out, the order's */ docDiscount?: Decimal; roundOff?: Decimal
   /** the goods went out in this same step: only what is delivered is invoiced */ delivered?: boolean
   /** created from this delivery note: it is billed first */ deliveryId?: string }, ip?: string) {
   const o0 = await readSO(tx, p.companyId, id)
@@ -891,7 +926,7 @@ export async function invoiceOrder(tx: Tx, p: Principal, id: string, b: { advanc
       ? (D(l.toInvoice).isZero() ? `${l.sku}: nothing is delivered and not yet invoiced. Send the delivery note first, then invoice what went out.`
         : `${l.sku}: only ${D(l.toInvoice).toFixed()} is delivered and not yet invoiced; you entered ${w.qty.toFixed()}. Send the delivery note for the rest first.`)
       : `${l.sku}: only ${canQty(l).toFixed()} is left to invoice; you entered ${w.qty.toFixed()}.`)
-    const prior = (await tx.query(`SELECT COALESCE(sum(il.net),0) AS net, COALESCE(sum(il.vat),0) AS vat, COALESCE(sum(il.discount),0) AS disc FROM sales_invoice_line il JOIN sales_invoice v ON v.company_id=il.company_id AND v.id=il.invoice_id
+    const prior = (await tx.query(`SELECT COALESCE(sum(il.net),0) AS net, COALESCE(sum(il.vat),0) AS vat, COALESCE(sum(il.discount),0) AS disc, COALESCE(sum(il.doc_discount),0) AS doc FROM sales_invoice_line il JOIN sales_invoice v ON v.company_id=il.company_id AND v.id=il.invoice_id
                                      WHERE il.company_id=$1 AND (il.so_id=$2 OR (il.so_id IS NULL AND v.so_id=$2)) AND il.so_line_no=$3`, [p.companyId, id, l.lineNo])).rows[0]
     // the last invoice for the order line takes what is left of its amounts (not just the last of what is delivered),
     // unless an earlier invoice changed the rate: then each invoice is its own share
@@ -901,28 +936,35 @@ export async function invoiceOrder(tx: Tx, p: Principal, id: string, b: { advanc
     let net = last && atOrderRate ? D(l.net).minus(prior.net) : r2(D(l.net).mul(share))
     let vat = last && atOrderRate ? D(l.vat).minus(prior.vat) : r2(D(l.vat).mul(share))
     let discount = last && atOrderRate ? D(l.discount).minus(prior.disc) : r2(D(l.discount).mul(share))
+    let docShare = Decimal.min(last && atOrderRate ? D(l.docDiscount).minus(prior.doc) : r2(D(l.docDiscount).mul(share)), discount)
     let unitPrice = D(l.unitPrice)
     // the rate changed on this invoice (9 Dec: edit items freely when converting): priced afresh, minimum price applies; the order keeps its own
     if (w.unitPrice && !w.unitPrice.eq(l.unitPrice)) {
       const re = (await priceLines(tx, p, c, [{ sku: l.sku, qty: w.qty, unitPrice: w.unitPrice, discount: D(0), taxCode: l.taxCode, description: w.description ?? l.description } as LineInT])).lines[0]!
-      unitPrice = re.unitPrice; net = re.net; vat = re.vat; discount = re.discount
+      unitPrice = re.unitPrice; net = re.net; vat = re.vat; discount = re.discount; docShare = D(0)
     }
     if (l.kind === 'stock') checkQty(w.qty, (await stockItem(tx, p.companyId, l.sku)).decimals, l.sku)
-    lines.push({ soLineNo: l.lineNo, sku: l.sku, description: w.description?.trim() || l.description, stock: l.kind === 'stock', qty: w.qty, unitPrice, discount, taxCode: l.taxCode, vatRate: D(l.vatRate), net, vat, unit: unitOfRow(l) })
+    lines.push({ soLineNo: l.lineNo, sku: l.sku, description: w.description?.trim() || l.description, stock: l.kind === 'stock', qty: w.qty, unitPrice, discount, docShare, taxCode: l.taxCode, vatRate: D(l.vatRate), net, vat, unit: unitOfRow(l) })
     await tx.query(`UPDATE sales_line SET invoiced_qty = invoiced_qty + $4 WHERE company_id=$1 AND doc_kind='so' AND doc_id=$2 AND line_no=$3`, [p.companyId, id, l.lineNo, w.qty.toFixed(4)])
   }
   // items not on the order, added on this invoice: priced like a counter sale; stock ones go out on the invoice's own delivery note
   const extraLines = b.extra?.length ? (await priceLines(tx, p, c, b.extra)).lines : []
   for (const x of extraLines) {
     if (lines.some(l => l.sku === x.sku)) throw badRequest(`${x.sku} is already on the order: change its quantity or rate on its own line.`)
-    lines.push({ sku: x.sku, description: x.description, stock: x.stock, qty: x.qty, unitPrice: x.unitPrice, discount: x.discount, taxCode: x.tax.code, vatRate: x.tax.rate, net: x.net, vat: x.vat, unit: x.unit } as typeof lines[number])
+    lines.push({ sku: x.sku, description: x.description, stock: x.stock, qty: x.qty, unitPrice: x.unitPrice, discount: x.discount, docShare: x.docShare, taxCode: x.tax.code, vatRate: x.tax.rate, net: x.net, vat: x.vat, unit: x.unit } as typeof lines[number])
   }
+  await setDocDiscount(tx, p.companyId, lines, b.docDiscount)
+  // the invoice that completes the order takes what is left of its round-off, unless one was typed
+  const whole = o.lines.every(l => (want.find(w => w.lineNo === l.lineNo)?.qty ?? D(0)).eq(D(l.qty).minus(l.invoiced)))
+  const roundOff = b.roundOff !== undefined ? r2(b.roundOff) : whole ? D(o.roundOffLeft) : D(0)
+  const fxRoundOff = !o.currency ? null : roundOff.eq(o.roundOff) && o.fxRoundOff ? D(o.fxRoundOff) : r2(roundOff.div(D(o.fxRate)))
   const soBy = (await tx.query<{ created_by: string | null }>('SELECT created_by FROM sales_order WHERE company_id=$1 AND id=$2', [p.companyId, id])).rows[0]?.created_by
   // round 8: the order's own salesman (or none) goes on its invoice
   const sm = await soSalesman(tx, p.companyId, id, b.salesmanId, p.userId)
-  const inv = await postInvoice(tx, p, { date: b.date, cust: c, wh: o.wh, branchId: o.branchId, soId: id, customerRef: o.customerRef, lines, saleType: b.saleType, salesmanId: sm, fx: [o.currency ?? null, o.fxRate ?? null],
+  const inv = await postInvoice(tx, p, { date: b.date, cust: c, wh: o.wh, branchId: o.branchId, soId: id, customerRef: o.customerRef, lines, saleType: b.saleType, salesmanId: sm, fx: [o.currency ?? null, o.fxRate ?? null], roundOff, fxRoundOff,
     // MC-03: the invoice's own-currency amount is the order's, in proportion to the part invoiced (all of it: exactly the order's)
-    fxTotal: o.currency && o.fxTotal && D(o.total).gt(0) && !extraLines.length ? r2(D(o.fxTotal).mul(lines.reduce((t, l) => t.plus(l.net).plus(l.vat), D(0))).div(o.total)) : null })
+    // (the round-offs are not in proportion: the order's is left out of it and the invoice's own added)
+    fxTotal: o.currency && o.fxTotal && D(o.total).gt(o.roundOff) && !extraLines.length ? r2(D(o.fxTotal).minus(o.fxRoundOff ?? 0).mul(lines.reduce((t, l) => t.plus(l.net).plus(l.vat), D(0))).div(D(o.total).minus(o.roundOff))).plus(fxRoundOff!) : null })
   // the goods on each stock line went out on the order's delivery notes: the invoice line is delivered, at their cost
   // (an invoice raised ahead of its goods bills what went out first; the rest goes out on the invoice's own delivery note)
   for (const [k, l] of lines.entries()) if (l.stock && l.soLineNo) {
@@ -1046,7 +1088,7 @@ export async function deliverOrders(tx: Tx, p: Principal, b: { date: string; veh
 }
 
 /** One invoice for what was delivered (and services) on several orders of one customer: each order's own amounts, in proportion. */
-export async function invoiceOrders(tx: Tx, p: Principal, b: { advances?: AdvancePicks; date: string; saleType?: 'cash' | 'credit'; salesmanId?: string | null; orders: MultiPick[]; delivered?: boolean; deliveryId?: string }, ip?: string) {
+export async function invoiceOrders(tx: Tx, p: Principal, b: { advances?: AdvancePicks; date: string; saleType?: 'cash' | 'credit'; salesmanId?: string | null; orders: MultiPick[]; delivered?: boolean; deliveryId?: string; docDiscount?: Decimal; roundOff?: Decimal }, ip?: string) {
   const all = await multiOrders(tx, p, b.orders, 'invoiced')
   const base = all[0]!.o
   const c = await customer(tx, p.companyId, base.customerId, 'finish')
@@ -1067,7 +1109,7 @@ export async function invoiceOrders(tx: Tx, p: Principal, b: { advances?: Advanc
       if (w.qty.gt(canQty(l))) throw conflict(l.kind === 'stock' && !(l.toInvoiceAhead !== undefined && !b.delivered)
         ? `${l.sku} on ${o.docNo}: only ${D(l.toInvoice).toFixed()} is delivered and not yet invoiced; you entered ${w.qty.toFixed()}. Send the delivery note for the rest first.`
         : `${l.sku} on ${o.docNo}: only ${canQty(l).toFixed()} is left to invoice; you entered ${w.qty.toFixed()}.`)
-      const prior = (await tx.query(`SELECT COALESCE(sum(il.net),0) AS net, COALESCE(sum(il.vat),0) AS vat, COALESCE(sum(il.discount),0) AS disc FROM sales_invoice_line il JOIN sales_invoice v ON v.company_id=il.company_id AND v.id=il.invoice_id
+      const prior = (await tx.query(`SELECT COALESCE(sum(il.net),0) AS net, COALESCE(sum(il.vat),0) AS vat, COALESCE(sum(il.discount),0) AS disc, COALESCE(sum(il.doc_discount),0) AS doc FROM sales_invoice_line il JOIN sales_invoice v ON v.company_id=il.company_id AND v.id=il.invoice_id
                                        WHERE il.company_id=$1 AND (il.so_id=$2 OR (il.so_id IS NULL AND v.so_id=$2)) AND il.so_line_no=$3`, [p.companyId, o.id, l.lineNo])).rows[0]
       // as invoiceOrder: the last invoice for a line takes what is left of its amounts, so the invoices add up to the order
       const last = w.qty.eq(D(l.qty).minus(l.invoiced))
@@ -1076,15 +1118,20 @@ export async function invoiceOrders(tx: Tx, p: Principal, b: { advances?: Advanc
       const net = last && atOrderRate ? D(l.net).minus(prior.net) : r2(D(l.net).mul(share))
       const vat = last && atOrderRate ? D(l.vat).minus(prior.vat) : r2(D(l.vat).mul(share))
       const discount = last && atOrderRate ? D(l.discount).minus(prior.disc) : r2(D(l.discount).mul(share))
+      const docShare = Decimal.min(last && atOrderRate ? D(l.docDiscount).minus(prior.doc) : r2(D(l.docDiscount).mul(share)), discount)
       if (l.kind === 'stock') checkQty(w.qty, (await stockItem(tx, p.companyId, l.sku)).decimals, l.sku)
-      lines.push({ soId: o.id, soLineNo: l.lineNo, sku: l.sku, description: l.description, stock: l.kind === 'stock', qty: w.qty, unitPrice: D(l.unitPrice), discount, taxCode: l.taxCode, vatRate: D(l.vatRate), net, vat, unit: unitOfRow(l) })
+      lines.push({ soId: o.id, soLineNo: l.lineNo, sku: l.sku, description: l.description, stock: l.kind === 'stock', qty: w.qty, unitPrice: D(l.unitPrice), discount, docShare, taxCode: l.taxCode, vatRate: D(l.vatRate), net, vat, unit: unitOfRow(l) })
       await tx.query(`UPDATE sales_line SET invoiced_qty = invoiced_qty + $4 WHERE company_id=$1 AND doc_kind='so' AND doc_id=$2 AND line_no=$3`, [p.companyId, o.id, l.lineNo, w.qty.toFixed(4)])
     }
   }
+  await setDocDiscount(tx, p.companyId, lines, b.docDiscount)
+  // as invoiceOrder: each order this invoice completes brings what is left of its round-off, unless one was typed
+  const roundOff = b.roundOff !== undefined ? r2(b.roundOff) : all.reduce((t, { pick, o }) =>
+    o.lines.every(l => (pick.lines.find(w => w.lineNo === l.lineNo)?.qty ?? D(0)).eq(D(l.qty).minus(l.invoiced))) ? t.plus(o.roundOffLeft) : t, D(0))
   const soBy = (await tx.query<{ created_by: string | null }>('SELECT created_by FROM sales_order WHERE company_id=$1 AND id=$2', [p.companyId, base.id])).rows[0]?.created_by
   const sm = await soSalesman(tx, p.companyId, base.id, b.salesmanId, p.userId)
   const refs = [...new Set(all.map(x => x.o.customerRef).filter(Boolean))].join(', ').slice(0, 60)
-  const inv = await postInvoice(tx, p, { date: b.date, cust: c, wh: base.wh, branchId: base.branchId, soId: base.id, customerRef: refs, lines, saleType: b.saleType, salesmanId: sm, fx: [base.currency ?? null, base.fxRate ?? null] })
+  const inv = await postInvoice(tx, p, { date: b.date, cust: c, wh: base.wh, branchId: base.branchId, soId: base.id, customerRef: refs, lines, saleType: b.saleType, salesmanId: sm, fx: [base.currency ?? null, base.fxRate ?? null], roundOff })
   for (const [k, l] of lines.entries()) if (l.stock && l.soLineNo && l.soId) {
     const out = Decimal.min(l.qty, sent.get(`${l.soId}:${l.soLineNo}`)!)
     if (out.gt(0)) await billDelivered(tx, p.companyId, l.soId, l.soLineNo, inv.id, k + 1, out, b.deliveryId)
@@ -1108,7 +1155,7 @@ export async function salesRoutes(app: FastifyInstance) {
   const readQuote = async (tx: Tx, companyId: string, id: string) => {
     const r = await tx.query(
       `SELECT q.id, q.doc_no AS "docNo", q.doc_date AS date, q.valid_until AS "validUntil", q.customer_id AS "customerId", c.name AS "customerName", q.branch_id AS "branchId",
-              q.status, q.lost_reason AS "lostReason", q.subtotal, q.vat, q.total, q.notes, q.version, q.currency, q.fx_rate AS "fxRate", q.fx_total AS "fxTotal", q.wh,
+              q.status, q.lost_reason AS "lostReason", q.subtotal, q.vat, q.round_off AS "roundOff", ${FX_RO('q')} AS "fxRoundOff", q.total, q.notes, q.version, q.currency, q.fx_rate AS "fxRate", q.fx_total AS "fxTotal", q.wh,
               q.sent_on AS "sentOn", q.sent_via AS "sentVia", q.sent_to AS "sentTo", q.created_by AS "createdBy",
               q.accepted_by AS "acceptedBy", to_char(q.accepted_on,'YYYY-MM-DD') AS "acceptedOn", ${VERSIONS_SQL} AS versions,
               COALESCE(q.merged_into_so, (SELECT id FROM sales_order o WHERE o.company_id=q.company_id AND o.quotation_id=q.id LIMIT 1)) AS "salesOrderId"
@@ -1133,7 +1180,7 @@ export async function salesRoutes(app: FastifyInstance) {
     if (!ids.length) return out
     const r = await tx.query(
       `SELECT q.id, q.doc_no AS "docNo", q.doc_date AS date, q.valid_until AS "validUntil", q.customer_id AS "customerId", c.name AS "customerName", q.branch_id AS "branchId",
-              q.status, q.lost_reason AS "lostReason", q.subtotal, q.vat, q.total, q.notes, q.version, q.currency, q.fx_rate AS "fxRate", q.fx_total AS "fxTotal", q.wh,
+              q.status, q.lost_reason AS "lostReason", q.subtotal, q.vat, q.round_off AS "roundOff", ${FX_RO('q')} AS "fxRoundOff", q.total, q.notes, q.version, q.currency, q.fx_rate AS "fxRate", q.fx_total AS "fxTotal", q.wh,
               q.sent_on AS "sentOn", q.sent_via AS "sentVia", q.sent_to AS "sentTo", q.created_by AS "createdBy",
               q.accepted_by AS "acceptedBy", to_char(q.accepted_on,'YYYY-MM-DD') AS "acceptedOn", ${VERSIONS_SQL} AS versions,
               COALESCE(q.merged_into_so, (SELECT id FROM sales_order o WHERE o.company_id=q.company_id AND o.quotation_id=q.id LIMIT 1)) AS "salesOrderId"
@@ -1217,13 +1264,13 @@ export async function salesRoutes(app: FastifyInstance) {
       b.fx = await withPartyCurrency(tx, p.companyId, b.fx, c.currency, b.date)
       const fxc = await fxCols(tx, p.companyId, b.fx)
       await requireAllowedCurrency(tx, p.companyId, c.id, fxc[0], await sourceCurrency(tx, p.companyId, b.revises ? ['quotation', b.revises] : b.dealId ? ['deal', b.dealId] : null))
-      const priced = await priceLines(tx, p, c, b.lines, b.docDiscount, pricingRate(b.fx, fxc), false, fxc[0] ? await currencyDecimals(tx, p.companyId, fxc[0]) : 2)
+      const priced = await priceLines(tx, p, c, b.lines, b.docDiscount, pricingRate(b.fx, fxc), false, fxc[0] ? await currencyDecimals(tx, p.companyId, fxc[0]) : 2, b.roundOff)
       const id = randomUUID()
       const docNo = rev?.docNo ?? await proc.docNo(tx, p, 'sales', 'QT', b.date, b.branchId)
       await tx.query(`INSERT INTO quotation (company_id, id, doc_no, doc_date, valid_until, customer_id, branch_id, notes, created_by, wh, status) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
         [p.companyId, id, docNo, b.date, addDays(b.date, b.validDays), c.id, b.branchId, b.notes, p.userId, b.wh ?? null, b.draft ? 'draft' : 'ready'])
       await writeLines(tx, p.companyId, 'q', id, priced)
-      await tagFx(tx, 'quotation', p.companyId, id, fxc, priced.fxTotal)
+      await tagFx(tx, 'quotation', p.companyId, id, fxc, priced.fxTotal, priced.fxRoundOff)
       await audit(tx, p, 'create', 'quotation', id, null, { docNo, customerId: c.id, total: priced.total.toFixed(2) }, req.ip)
       await proc.pin(tx, p, 'quotation', id, b.branchId)
       if (deal) await dealQuoted(tx, p, deal, { id, docNo }, req.ip)
@@ -1301,7 +1348,7 @@ export async function salesRoutes(app: FastifyInstance) {
       b.fx = await withPartyCurrency(tx, p.companyId, b.fx, c.currency, b.date)
       const fxc = await fxCols(tx, p.companyId, b.fx)
       await requireAllowedCurrency(tx, p.companyId, c.id, fxc[0], before.currency ?? null)
-      const priced = await priceLines(tx, p, c, b.lines, b.docDiscount, pricingRate(b.fx, fxc), false, fxc[0] ? await currencyDecimals(tx, p.companyId, fxc[0]) : 2)
+      const priced = await priceLines(tx, p, c, b.lines, b.docDiscount, pricingRate(b.fx, fxc), false, fxc[0] ? await currencyDecimals(tx, p.companyId, fxc[0]) : 2, b.roundOff)
       const status = before.status === 'draft' ? 'draft' : 'ready'
       const r = await tx.query(`UPDATE quotation SET doc_date=$3, valid_until=$4, notes=$5, wh=$6, status=$7, version=version+1 WHERE company_id=$1 AND id=$2 AND status IN ('draft','ready','sent') AND version=$8`,
         [p.companyId, id, b.date, addDays(b.date, b.validDays), b.notes, b.wh ?? null, status, b.version])
@@ -1337,7 +1384,7 @@ export async function salesRoutes(app: FastifyInstance) {
     const id = (req.params as { id: string }).id
     // lines: the order as edited on accepting (quantities, prices and descriptions changed, lines added or left out, 9 Dec);
     // without them the order copies the quotation. The quotation itself is never changed.
-    const b = z.object({ wh: z.string().min(1).optional(), customerRef: z.string().max(60).default(''), lines: z.array(LineIn).min(1).max(500).optional(), docDiscount: DocDiscountIn, notes: z.string().max(1000).default(''),
+    const b = z.object({ wh: z.string().min(1).optional(), customerRef: z.string().max(60).default(''), lines: z.array(LineIn).min(1).max(500).optional(), docDiscount: DocDiscountIn, roundOff: RoundOffIn, notes: z.string().max(1000).default(''),
       salesmanId: z.string().min(1).nullable().optional(), draft: z.boolean().optional(),
       // CRM stage 1: who at the customer said yes and when, if the user noted it
       acceptedBy: z.string().trim().max(120).default(''), acceptedOn: docDate.optional(),
@@ -1376,8 +1423,13 @@ export async function salesRoutes(app: FastifyInstance) {
       }
       const left = (q.lines as SLine[]).map(l => ({ l, qty: D(l.qty).minus(declined.get(l.lineNo)?.qty ?? 0) })).filter(x => x.qty.gt(0))
       if (!left.length) throw badRequest('Every line is declined. Mark the quotation as lost instead.')
-      const priced = b.lines ? await priceLines(tx, p, c, b.lines, b.docDiscount)
-        : await priceLines(tx, p, c, left.map(({ l, qty }) => ({ sku: l.sku, description: l.description, qty, unitPrice: D(l.unitPrice), discount: D(l.discount).mul(qty).div(D(l.qty)).toDecimalPlaces(2), taxCode: l.taxCode, ...(l.uomMix ? { mix: true } : l.uom ? { uom: l.uom } : {}) })))
+      // the order takes the quotation's round-off with it while nothing was changed or declined; else only the one typed
+      const asQuoted = !b.lines && !declined.size && b.roundOff === undefined
+      const part = (v: Decimal, { l, qty }: { l: SLine; qty: Decimal }) => v.mul(qty).div(D(l.qty)).toDecimalPlaces(2)
+      const priced = b.lines ? await priceLines(tx, p, c, b.lines, b.docDiscount, undefined, false, 2, b.roundOff)
+        : await priceLines(tx, p, c, left.map(x => { const { l, qty } = x, whole = part(D(l.discount), x), share = D(l.docDiscount ?? 0).isZero() ? null : Decimal.min(part(D(l.docDiscount), x), whole)
+          return { sku: l.sku, description: l.description, qty, unitPrice: D(l.unitPrice), discount: share ? whole.minus(share) : whole, ...(share ? { docShare: share } : {}), taxCode: l.taxCode, ...(l.uomMix ? { mix: true } : l.uom ? { uom: l.uom } : {}) } }),
+        undefined, undefined, false, 2, asQuoted ? D(q.roundOff) : b.roundOff)
       for (const [lineNo, d] of declined) await tx.query(`INSERT INTO quotation_decline (company_id, quotation_id, line_no, sku, qty, value, reason, declined_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
         ON CONFLICT (company_id, quotation_id, line_no) DO UPDATE SET qty=$5, value=$6, reason=$7, declined_by=$8, declined_at=now()`,
         [p.companyId, id, lineNo, d.line.sku, d.qty.toFixed(4), D(d.line.net).mul(d.qty).div(D(d.line.qty)).toFixed(2), d.reason, p.userId])
@@ -1388,7 +1440,7 @@ export async function salesRoutes(app: FastifyInstance) {
       await tx.query(`INSERT INTO sales_order (company_id, id, doc_no, doc_date, customer_id, wh, branch_id, quotation_id, customer_ref, created_by, notes, salesman_id, salesman_set) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
         [p.companyId, soId, docNo, today(), c.id, w.id, w.branchId, id, b.customerRef, p.userId, b.notes, sm, b.salesmanId !== undefined])
       await writeLines(tx, p.companyId, 'so', soId, priced)
-      await tagFx(tx, 'sales_order', p.companyId, soId, [q.currency ?? null, q.fxRate ?? null], !b.lines && q.fxTotal && priced.total.eq(q.total) ? D(q.fxTotal) : null)
+      await tagFx(tx, 'sales_order', p.companyId, soId, [q.currency ?? null, q.fxRate ?? null], !b.lines && q.fxTotal && priced.total.eq(q.total) ? D(q.fxTotal) : null, asQuoted && q.fxRoundOff ? D(q.fxRoundOff) : null)
       await audit(tx, p, 'convert', 'quotation', id, { status: q.status }, { status: 'accepted', salesOrder: docNo, ...(b.acceptedBy ? { acceptedBy: b.acceptedBy } : {}), ...(b.acceptedOn ? { acceptedOn: b.acceptedOn } : {}), ...(b.lines ? { edited: true } : {}), ...(declined.size ? { declined: [...declined.values()].map(d => ({ sku: d.line.sku, qty: d.qty.toFixed(), reason: d.reason })) } : {}) }, req.ip)
       // the order's own trail starts with its creation, at the time it happened (its history no longer falls back to the
       // order date, which after midnight in Dubai sorted after the later steps)
@@ -1415,7 +1467,7 @@ export async function salesRoutes(app: FastifyInstance) {
     const p = me(req)
     if (!can(p, 'sales', 'create')) throw forbidden()
     const b = z.object({ ids: z.array(z.string().min(1)).min(2).max(30), wh: z.string().min(1).optional(), customerRef: z.string().max(60).default(''),
-      lines: z.array(LineIn).min(1).max(500).optional(), docDiscount: DocDiscountIn, notes: z.string().max(1000).default(''), salesmanId: z.string().min(1).nullable().optional() }).parse(req.body)
+      lines: z.array(LineIn).min(1).max(500).optional(), docDiscount: DocDiscountIn, roundOff: RoundOffIn, notes: z.string().max(1000).default(''), salesmanId: z.string().min(1).nullable().optional() }).parse(req.body)
     if (new Set(b.ids).size !== b.ids.length) throw badRequest('A quotation is listed twice.')
     return withCompany(db, p.companyId, async tx => {
       type Q = NonNullable<Awaited<ReturnType<typeof readQuote>>>
@@ -1447,8 +1499,9 @@ export async function salesRoutes(app: FastifyInstance) {
       const w = await warehouse(tx, p.companyId, whId)
       if (w.branchId !== first.branchId) throw badRequest(`${w.name} is not in the quotations' branch.`)
       requireBranch(p, w.branchId)
-      const priced = b.lines ? await priceLines(tx, p, c, b.lines, b.docDiscount)
-        : await priceLines(tx, p, c, mergeQuoteLines(qs))
+      const asQuoted = !b.lines && b.roundOff === undefined
+      const priced = b.lines ? await priceLines(tx, p, c, b.lines, b.docDiscount, undefined, false, 2, b.roundOff)
+        : await priceLines(tx, p, c, mergeQuoteLines(qs), undefined, undefined, false, 2, asQuoted ? qs.reduce((t, q) => t.plus(D(q.roundOff)), D(0)) : b.roundOff)
       const soId = randomUUID()
       const docNo = await proc.docNo(tx, p, 'sales', 'SO', today(), w.branchId)
       const nos = qs.map(q => q.docNo).join(', ')
@@ -1458,7 +1511,7 @@ export async function salesRoutes(app: FastifyInstance) {
       await writeLines(tx, p.companyId, 'so', soId, priced)
       const fxSum = !b.lines && first.currency && qs.every(q => q.fxTotal) ? qs.reduce((t, q) => t.plus(D(q.fxTotal)), D(0)) : null
       const sumTotal = qs.reduce((t, q) => t.plus(D(q.total)), D(0))
-      await tagFx(tx, 'sales_order', p.companyId, soId, [first.currency ?? null, first.fxRate ?? null], fxSum && priced.total.eq(sumTotal) ? fxSum : null)
+      await tagFx(tx, 'sales_order', p.companyId, soId, [first.currency ?? null, first.fxRate ?? null], fxSum && priced.total.eq(sumTotal) ? fxSum : null, asQuoted && first.currency ? qs.reduce((t, q) => t.plus(D(q.fxRoundOff)), D(0)) : null)
       for (const q of qs) {
         await tx.query(`UPDATE quotation SET status='accepted', merged_into_so=$3, version=version+1 WHERE company_id=$1 AND id=$2 AND status IN ('ready','sent')`, [p.companyId, q.id, soId])
         await audit(tx, p, 'convert', 'quotation', q.id, { status: q.status }, { status: 'accepted', salesOrder: docNo, withQuotations: nos, ...(b.lines ? { edited: true } : {}) }, req.ip)
@@ -1514,7 +1567,7 @@ export async function salesRoutes(app: FastifyInstance) {
       requireBranch(p, w.branchId)
       const fxc = await fxCols(tx, p.companyId, b.fx)
       await requireAllowedCurrency(tx, p.companyId, c.id, fxc[0])
-      const priced = await priceLines(tx, p, c, b.lines, b.docDiscount, pricingRate(b.fx, fxc), false, fxc[0] ? await currencyDecimals(tx, p.companyId, fxc[0]) : 2)
+      const priced = await priceLines(tx, p, c, b.lines, b.docDiscount, pricingRate(b.fx, fxc), false, fxc[0] ? await currencyDecimals(tx, p.companyId, fxc[0]) : 2, b.roundOff)
       // Process Setup: where a quotation is mandatory, an order starts from an accepted quotation (unless a skip allows it)
       await proc.requirePrior(tx, p, 'sales', 'quotation', w.branchId, 'raise the quotation first and accept it to make the sales order', () => saleFacts(tx, p.companyId, priced))
       await proc.requireFields(tx, p, 'sales', 'sales_order', w.branchId, { customerRef: b.customerRef, notes: b.notes })
@@ -1524,7 +1577,7 @@ export async function salesRoutes(app: FastifyInstance) {
       await tx.query(`INSERT INTO sales_order (company_id, id, doc_no, doc_date, customer_id, wh, branch_id, customer_ref, notes, created_by, salesman_id, salesman_set) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
         [p.companyId, id, docNo, b.date, c.id, w.id, w.branchId, b.customerRef, b.notes, p.userId, sm, b.salesmanId !== undefined])
       await writeLines(tx, p.companyId, 'so', id, priced)
-      await tagFx(tx, 'sales_order', p.companyId, id, fxc, priced.fxTotal)
+      await tagFx(tx, 'sales_order', p.companyId, id, fxc, priced.fxTotal, priced.fxRoundOff)
       await audit(tx, p, 'create', 'sales_order', id, null, { docNo, customerId: c.id, total: priced.total.toFixed(2) }, req.ip)
       await proc.pin(tx, p, 'sales_order', id, w.branchId)
       const o = (await readSO(tx, p.companyId, id))!
@@ -1551,7 +1604,7 @@ export async function salesRoutes(app: FastifyInstance) {
       // one sent is checked, unless the order is already in it
       const fxc = !b.fx && c.id === before.customerId ? [before.currency ?? null, before.fxRate ?? null] as [string | null, string | null] : await fxCols(tx, p.companyId, b.fx)
       if (b.fx) await requireAllowedCurrency(tx, p.companyId, c.id, fxc[0], c.id === before.customerId ? before.currency ?? null : undefined)
-      const priced = await priceLines(tx, p, c, b.lines, b.docDiscount, pricingRate(b.fx, fxc), false, fxc[0] ? await currencyDecimals(tx, p.companyId, fxc[0]) : 2)
+      const priced = await priceLines(tx, p, c, b.lines, b.docDiscount, pricingRate(b.fx, fxc), false, fxc[0] ? await currencyDecimals(tx, p.companyId, fxc[0]) : 2, b.roundOff)
       const r = await tx.query(`UPDATE sales_order SET doc_date=$3, customer_id=$4, wh=$5, branch_id=$6, customer_ref=$7, notes=$8, version=version+1 WHERE company_id=$1 AND id=$2 AND status='draft' AND version=$9`,
         [p.companyId, id, b.date, c.id, w.id, w.branchId, b.customerRef, b.notes, b.version])
       if (!r.rowCount) throw conflict('Someone else changed this order after you opened it. Reload and try again.')
@@ -1639,7 +1692,7 @@ export async function salesRoutes(app: FastifyInstance) {
     if (!can(p, 'sales', 'create')) throw forbidden('Your role cannot change sales orders.')
     const id = (req.params as { id: string }).id
     // client feedback 16 Dec (5b): the customer's LPO number can be corrected when the order is changed (left out: kept as it is)
-    const b = z.object({ lines: z.array(LineIn).min(1).max(500), docDiscount: DocDiscountIn, version: z.number().int().positive(), riskReason: RiskZ.optional(), customerRef: z.string().trim().max(60).optional() }).parse(req.body)
+    const b = z.object({ lines: z.array(LineIn).min(1).max(500), docDiscount: DocDiscountIn, roundOff: RoundOffIn, version: z.number().int().positive(), riskReason: RiskZ.optional(), customerRef: z.string().trim().max(60).optional() }).parse(req.body)
     return withCompany(db, p.companyId, async tx => {
       const o = await readSO(tx, p.companyId, id)
       if (!o || !canBranch(p, o.branchId)) throw notFound('Sales order')
@@ -1650,7 +1703,7 @@ export async function salesRoutes(app: FastifyInstance) {
       if (!r.rowCount) throw conflict('Someone else changed this order after you opened it. Reload and try again.')
       await releaseReservations(tx, p.companyId, o)
       const c = await customer(tx, p.companyId, o.customerId, 'finish')
-      const priced = await priceLines(tx, p, c, b.lines, b.docDiscount)
+      const priced = await priceLines(tx, p, c, b.lines, b.docDiscount, undefined, false, 2, b.roundOff)
       await tx.query(`DELETE FROM sales_line WHERE company_id=$1 AND doc_kind='so' AND doc_id=$2`, [p.companyId, id])
       await writeLines(tx, p.companyId, 'so', id, priced)
       await audit(tx, p, 'amend', 'sales_order', id, { lines: o.lines.map(l => ({ sku: l.sku, qty: l.qty, unitPrice: l.unitPrice })), total: o.total }, { lines: b.lines, total: priced.total.toFixed(2) }, req.ip)
@@ -1697,7 +1750,7 @@ export async function salesRoutes(app: FastifyInstance) {
     // deliver: invoice and send the delivery note in one go (Deliver and invoice together). Both are in one transaction,
     // so short stock refuses the whole step and no invoice is left posted without its goods (UAT retest R01).
     const b = z.object({ date: docDate, lines: z.array(z.object({ lineNo: z.number().int().positive(), qty: decIn('Quantity', 4, true), unitPrice: decIn('Unit price', 4, false).optional(), description: z.string().max(2000).optional() })).optional(),
-      extra: z.array(LineIn).max(200).optional(), deliver: z.boolean().default(false), deliveryId: z.string().min(1).max(100).optional(), ...SaleIn }).parse(req.body ?? {})
+      extra: z.array(LineIn).max(200).optional(), deliver: z.boolean().default(false), deliveryId: z.string().min(1).max(100).optional(), docDiscount: DocDiscountIn, roundOff: RoundOffIn, ...SaleIn }).parse(req.body ?? {})
     if (b.deliver && !can(p, 'sales', 'post')) throw forbidden('Your role cannot deliver goods.')
     return withCompany(db, p.companyId, async tx => {
       if (!b.deliver) return invoiceOrder(tx, p, id, b, req.ip)
@@ -1777,7 +1830,7 @@ export async function salesRoutes(app: FastifyInstance) {
     // goes out on one delivery note first (one order: its own), then the invoice bills it with what was already
     // delivered, in one transaction, so short stock refuses the whole step (as Deliver and invoice together on one order).
     const b = z.object({ date: docDate, saleType: z.enum(['cash', 'credit']).default('credit'), salesmanId: z.string().min(1).nullable().optional(), orders: MultiZ,
-      deliver: z.boolean().default(false), deliveryId: z.string().min(1).max(100).optional(), vehicle: z.string().max(40).default(''), advances: AdvancesZ }).parse(req.body ?? {})
+      deliver: z.boolean().default(false), deliveryId: z.string().min(1).max(100).optional(), vehicle: z.string().max(40).default(''), docDiscount: DocDiscountIn, roundOff: RoundOffIn, advances: AdvancesZ }).parse(req.body ?? {})
     if (b.deliver && !can(p, 'sales', 'post')) throw forbidden('Your role cannot deliver goods.')
     return withCompany(db, p.companyId, async tx => {
       if (!b.deliver) return invoiceOrders(tx, p, b, req.ip)
@@ -1834,7 +1887,7 @@ export async function salesRoutes(app: FastifyInstance) {
       requireBranch(p, w.branchId)
       const fxc = await fxCols(tx, p.companyId, b.fx)
       await requireAllowedCurrency(tx, p.companyId, c.id, fxc[0], await sourceCurrency(tx, p.companyId, b.quotationId ? ['quotation', b.quotationId] : null))
-      const priced = await priceLines(tx, p, c, b.lines, b.docDiscount, pricingRate(b.fx, fxc), false, fxc[0] ? await currencyDecimals(tx, p.companyId, fxc[0]) : 2)
+      const priced = await priceLines(tx, p, c, b.lines, b.docDiscount, pricingRate(b.fx, fxc), false, fxc[0] ? await currencyDecimals(tx, p.companyId, fxc[0]) : 2, b.roundOff)
       if (!priced.lines.some(l => l.stock)) throw badRequest('A delivery note carries stock items. For services only, raise an invoice.')
       await proc.requirePrior(tx, p, 'sales', 'sales_order', w.branchId, 'raise the sales order first and deliver from it', () => saleFacts(tx, p.companyId, priced))
       const chosen = await proc.saleOrder(tx, p, { branchId: w.branchId })
@@ -1867,12 +1920,14 @@ export async function salesRoutes(app: FastifyInstance) {
         const onNote = new Map(b.lines.map(l => [l.sku, l]))
         const quoted = (q.lines as SLine[]).map(l => {
           const d = onNote.get(l.sku)
-          return d ? { ...d, qty: (d.qty.gt(l.qty) ? d.qty : D(l.qty)) } : { sku: l.sku, description: l.description, qty: D(l.qty), unitPrice: D(l.unitPrice), discount: D(l.discount), taxCode: l.taxCode, ...(l.uomMix ? { mix: true } : l.uom ? { uom: l.uom } : {}) } as LineInT
+          // with a document discount on the note, it is spread over every line of the order: the quotation's own share is not kept twice
+          const own = b.docDiscount !== undefined ? { discount: ownDiscount(l).discount } : ownDiscount(l)
+          return d ? { ...d, qty: (d.qty.gt(l.qty) ? d.qty : D(l.qty)) } : { sku: l.sku, description: l.description, qty: D(l.qty), unitPrice: D(l.unitPrice), ...own, taxCode: l.taxCode, ...(l.uomMix ? { mix: true } : l.uom ? { uom: l.uom } : {}) } as LineInT
         })
-        ordered = await priceLines(tx, p, c, [...quoted, ...b.lines.filter(l => !(q.lines as SLine[]).some(x => x.sku === l.sku))], b.docDiscount, pricingRate(b.fx, fxc), false, fxc[0] ? await currencyDecimals(tx, p.companyId, fxc[0]) : 2)
+        ordered = await priceLines(tx, p, c, [...quoted, ...b.lines.filter(l => !(q.lines as SLine[]).some(x => x.sku === l.sku))], b.docDiscount, pricingRate(b.fx, fxc), false, fxc[0] ? await currencyDecimals(tx, p.companyId, fxc[0]) : 2, b.roundOff)
       }
       await writeLines(tx, p.companyId, 'so', id, ordered)
-      await tagFx(tx, 'sales_order', p.companyId, id, fxc, ordered.fxTotal)
+      await tagFx(tx, 'sales_order', p.companyId, id, fxc, ordered.fxTotal, ordered.fxRoundOff)
       await audit(tx, p, 'create', 'sales_order', id, null, { docNo: soNo, customerId: c.id, total: ordered.total.toFixed(2), withDeliveryNote: true }, req.ip)
       const o = (await readSO(tx, p.companyId, id))!
       // what goes out now: every stock line as entered on the note (from a quotation, the rest stays on the order)
@@ -1898,7 +1953,7 @@ export async function salesRoutes(app: FastifyInstance) {
       requireBranch(p, w.branchId)
       const fxc = await fxCols(tx, p.companyId, b.fx)
       await requireAllowedCurrency(tx, p.companyId, c.id, fxc[0])
-      const priced = await priceLines(tx, p, c, b.lines, b.docDiscount, pricingRate(b.fx, fxc), false, fxc[0] ? await currencyDecimals(tx, p.companyId, fxc[0]) : 2)
+      const priced = await priceLines(tx, p, c, b.lines, b.docDiscount, pricingRate(b.fx, fxc), false, fxc[0] ? await currencyDecimals(tx, p.companyId, fxc[0]) : 2, b.roundOff)
       // A cash sale paid in full at the counter owes nothing; anything left unpaid counts against the credit limit.
       const unpaid = priced.total.minus(b.payment?.amount ?? 0)
       // Process Setup: where a sales order is mandatory, an invoice comes from an order (unless a skip allows it: cash sales, services…)
@@ -1906,8 +1961,8 @@ export async function salesRoutes(app: FastifyInstance) {
       if (unpaid.gt(0)) await creditCheck(tx, p, w.branchId, c, unpaid)
       const risk = unpaid.gt(0) ? await checkRisk(tx, p, c, unpaid, 'sales invoice', b.riskReason, req.ip) : null
       const sm = b.salesmanId ? await salesman(tx, p.companyId, b.salesmanId) : b.salesmanId === null ? null : p.userId
-      const inv = await postInvoice(tx, p, { date: b.date, cust: c, wh: w.id, branchId: w.branchId, customerRef: b.customerRef, saleType: b.saleType, salesmanId: sm, fx: fxc, fxTotal: priced.fxTotal,
-        lines: priced.lines.map(l => ({ sku: l.sku, description: l.description, stock: l.stock, qty: l.qty, unitPrice: l.unitPrice, discount: l.discount, taxCode: l.tax.code, vatRate: l.tax.rate, net: l.net, vat: l.vat, unit: l.unit })) })
+      const inv = await postInvoice(tx, p, { date: b.date, cust: c, wh: w.id, branchId: w.branchId, customerRef: b.customerRef, saleType: b.saleType, salesmanId: sm, fx: fxc, fxTotal: priced.fxTotal, roundOff: priced.roundOff, fxRoundOff: priced.fxRoundOff,
+        lines: priced.lines.map(l => ({ sku: l.sku, description: l.description, stock: l.stock, qty: l.qty, unitPrice: l.unitPrice, discount: l.discount, docShare: l.docShare, taxCode: l.tax.code, vatRate: l.tax.rate, net: l.net, vat: l.vat, unit: l.unit })) })
       if (b.payment) await receiveWithInvoice(tx, p, { date: b.date, customer: c, invoiceId: inv.id, invoiceNo: inv.docNo, total: inv.total, branchId: w.branchId, payment: b.payment })
       const deposits = !c.held && !b.advances?.length ? [] : await autoDeposits(tx, p, { invoiceId: inv.id, ip: req.ip, picks: b.advances })
       await audit(tx, p, 'post', 'sales_invoice', inv.id, null, { docNo: inv.docNo, customerId: c.id, total: inv.total.toFixed(2) }, req.ip)
@@ -2029,11 +2084,11 @@ export async function salesRoutes(app: FastifyInstance) {
     const branches = p.branches === 'all' ? null : p.branches
     return withCompany(db, p.companyId, async tx => {
       const h = (await tx.query(`SELECT n.id, n.doc_no AS "docNo", n.doc_date AS date, n.invoice_id AS "invoiceId", v.doc_no AS "invoiceNo", n.customer_id AS "customerId",
-              n.reason, n.return_wh AS "returnWh", COALESCE(v.wh, n.return_wh) AS wh, COALESCE(v.branch_id, n.branch_id) AS "branchId", n.subtotal, n.vat, n.total, n.applied, n.posted_by AS "postedBy", n.return_group AS "returnGroup"
+              n.reason, n.return_wh AS "returnWh", COALESCE(v.wh, n.return_wh) AS wh, COALESCE(v.branch_id, n.branch_id) AS "branchId", n.subtotal, n.vat, n.round_off AS "roundOff", n.total, n.applied, n.posted_by AS "postedBy", n.return_group AS "returnGroup"
           FROM credit_note n LEFT JOIN sales_invoice v ON v.company_id=n.company_id AND v.id=n.invoice_id
          WHERE n.company_id=$1 AND ($2::text[] IS NULL OR COALESCE(v.branch_id, n.branch_id) = ANY($2)) AND ($3::text[] IS NULL OR n.id = ANY($3)) ORDER BY n.doc_date DESC, n.doc_no DESC LIMIT 500`, [p.companyId, branches, q.ids ?? null])).rows
       const ids = h.map(x => x.id)
-      const l = ids.length ? (await tx.query(`SELECT credit_id AS "creditId", invoice_line_no AS "lineNo", line_no AS "ownLineNo", sku, description, qty, returned_qty AS "returnedQty", net, vat, unit_price AS "unitPrice", tax_code AS "taxCode" FROM credit_note_line
+      const l = ids.length ? (await tx.query(`SELECT credit_id AS "creditId", invoice_line_no AS "lineNo", line_no AS "ownLineNo", sku, description, qty, returned_qty AS "returnedQty", net, vat, unit_price AS "unitPrice", doc_discount AS "docDiscount", tax_code AS "taxCode" FROM credit_note_line
           WHERE company_id=$1 AND credit_id = ANY($2) ORDER BY invoice_line_no, line_no`, [p.companyId, ids])).rows : []
       return h.map(x => ({ ...x, lines: l.filter(y => y.creditId === x.id).map(({ creditId: _c, ...y }) => y) }))
     })
@@ -2041,7 +2096,7 @@ export async function salesRoutes(app: FastifyInstance) {
 
   /** A credit note on one invoice (lines credited, goods taken back). One return over several invoices (Phase 3) posts
    *  one of these per invoice in the same transaction, linked by return_group. */
-  type CreditIn = { date: string; reason: string; lines: { lineNo: number; qty: Decimal; returnQty: Decimal; returnBatches?: z.infer<typeof BatchInZ>[] }[] }
+  type CreditIn = { date: string; reason: string; /** typed on the credit note; left out, the credit that completes the invoice gives back what is left of the invoice's */ roundOff?: Decimal; lines: { lineNo: number; qty: Decimal; returnQty: Decimal; returnBatches?: z.infer<typeof BatchInZ>[] }[] }
   async function creditInvoice(tx: Tx, p: Principal, id: string, b: CreditIn, ip: string, group?: string) {
     const v0 = await readInvoice(tx, p.companyId, id)
     if (!v0 || !canBranch(p, v0.branchId)) throw notFound('Invoice')
@@ -2051,7 +2106,7 @@ export async function salesRoutes(app: FastifyInstance) {
     // a credit note cannot come before the invoice it reduces (financial review 9 Dec): the customer's balance would dip below what they owed
     if (b.date < v.date) throw badRequest(`The credit note cannot be dated before invoice ${v.docNo} (${v.date}).`)
     const seen = new Set<number>()
-    const rows = []
+    const rows: (IDoc['lines'][number] & { take: Decimal; ret: Decimal; retBatches?: z.infer<typeof BatchInZ>[]; cancelQty: Decimal; netC: Decimal; vatC: Decimal; docC: Decimal })[] = []
     for (const w of b.lines) {
       if (seen.has(w.lineNo)) throw badRequest(`Line ${w.lineNo} is listed twice.`)
       seen.add(w.lineNo)
@@ -2065,26 +2120,31 @@ export async function salesRoutes(app: FastifyInstance) {
       const cancelQty = Decimal.min(w.qty.minus(w.returnQty), D(l.toDeliver))
       const last = w.qty.eq(l.toCredit)
       const share = w.qty.div(l.qty)
-      const prior = (await tx.query(`SELECT COALESCE(sum(cl.net),0) AS net, COALESCE(sum(cl.vat),0) AS vat FROM credit_note_line cl JOIN credit_note cn ON cn.company_id=cl.company_id AND cn.id=cl.credit_id
+      const prior = (await tx.query(`SELECT COALESCE(sum(cl.net),0) AS net, COALESCE(sum(cl.vat),0) AS vat, COALESCE(sum(cl.doc_discount),0) AS doc FROM credit_note_line cl JOIN credit_note cn ON cn.company_id=cl.company_id AND cn.id=cl.credit_id
                                        WHERE cl.company_id=$1 AND cn.invoice_id=$2 AND cl.invoice_line_no=$3`, [p.companyId, id, l.lineNo])).rows[0]
       const net = last ? D(l.net).minus(prior.net) : r2(D(l.net).mul(share))
       const vat = last ? D(l.vat).minus(prior.vat) : r2(D(l.vat).mul(share))
-      rows.push({ ...l, take: w.qty, ret: w.returnQty, retBatches: w.returnBatches, cancelQty, netC: net, vatC: vat })
+      rows.push({ ...l, take: w.qty, ret: w.returnQty, retBatches: w.returnBatches, cancelQty, netC: net, vatC: vat, docC: last ? D(l.docDiscount).minus(prior.doc) : r2(D(l.docDiscount).mul(share)) })
     }
-    const subtotal = rows.reduce((s, r) => s.plus(r.netC), D(0)), vat = rows.reduce((s, r) => s.plus(r.vatC), D(0)), total = subtotal.plus(vat)
+    const subtotal = rows.reduce((s, r) => s.plus(r.netC), D(0)), vat = rows.reduce((s, r) => s.plus(r.vatC), D(0))
+    const before = (await tx.query<{ ro: string; total: string }>('SELECT COALESCE(sum(round_off),0) AS ro, COALESCE(sum(total),0) AS total FROM credit_note WHERE company_id=$1 AND invoice_id=$2', [p.companyId, id])).rows[0]!
+    const whole = v.lines.every(l => (rows.find(r => r.lineNo === l.lineNo)?.take ?? D(0)).eq(l.toCredit))
+    const roundOff = b.roundOff !== undefined ? r2(b.roundOff) : whole ? D(v.roundOff).minus(before.ro) : D(0)
+    const total = withRoundOff(subtotal.plus(vat), roundOff)
+    if (b.roundOff !== undefined && roundOff.gt(0) && D(before.total).plus(total).gt(v.total)) throw badRequest(`The round-off would credit more than invoice ${v.docNo} came to (${D(v.total).toFixed(2)}).`)
     const applied = Decimal.min(total, D(v.outstanding))
     const cid = randomUUID()
     const docNo = await nextDocNo(tx, p.companyId, 'CN', b.date)
     const anyReturn = rows.some(r => r.ret.gt(0))
-    await tx.query(`INSERT INTO credit_note (company_id, id, doc_no, doc_date, invoice_id, customer_id, reason, return_wh, subtotal, vat, total, applied, posted_by, return_group)
-                    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
-      [p.companyId, cid, docNo, b.date, id, v.customerId, b.reason, anyReturn ? v.wh : null, subtotal.toFixed(2), vat.toFixed(2), total.toFixed(2), applied.toFixed(2), p.userId, group ?? null])
+    await tx.query(`INSERT INTO credit_note (company_id, id, doc_no, doc_date, invoice_id, customer_id, reason, return_wh, subtotal, vat, total, applied, posted_by, return_group, round_off)
+                    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+      [p.companyId, cid, docNo, b.date, id, v.customerId, b.reason, anyReturn ? v.wh : null, subtotal.toFixed(2), vat.toFixed(2), total.toFixed(2), applied.toFixed(2), p.userId, group ?? null, roundOff.toFixed(2)])
     const doc = { companyId: p.companyId, userId: p.userId, date: b.date, docType: 'CN', docId: cid, docNo, partyId: v.customerId }
     let returnedValue = D(0)
     const retBySku: { sku: string; value: Decimal }[] = []
     for (const r of rows.sort(bySku)) {
-      await tx.query('INSERT INTO credit_note_line (company_id, credit_id, invoice_line_no, sku, qty, returned_qty, net, vat, description) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)',
-        [p.companyId, cid, r.lineNo, r.sku, r.take.toFixed(4), r.ret.toFixed(4), r.netC.toFixed(2), r.vatC.toFixed(2), r.description])
+      await tx.query('INSERT INTO credit_note_line (company_id, credit_id, invoice_line_no, sku, qty, returned_qty, net, vat, description, doc_discount) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
+        [p.companyId, cid, r.lineNo, r.sku, r.take.toFixed(4), r.ret.toFixed(4), r.netC.toFixed(2), r.vatC.toFixed(2), r.description, r.docC.toFixed(2)])
       await tx.query('UPDATE sales_invoice_line SET credited_qty = credited_qty + $4 WHERE company_id=$1 AND invoice_id=$2 AND line_no=$3', [p.companyId, id, r.lineNo, r.take.toFixed(4)])
       if (r.ret.gt(0)) {
         const unit = r4(D(r.deliveredValue).div(r.delivered))
@@ -2131,8 +2191,11 @@ export async function salesRoutes(app: FastifyInstance) {
     await tx.query('UPDATE sales_invoice SET credited = credited + $3 WHERE company_id=$1 AND id=$2', [p.companyId, id, applied.toFixed(2)])
     // sales and cost of sales are reversed on the cost centre of each item (else the customer's, else the branch's)
     const iccs = await itemCostCentres(tx, p.companyId, rows.map(r => r.sku))
+    // the discount on the whole invoice and its round-off come back out of their own ledgers
+    const led = await adjustLedgers(tx, p.companyId)
     const jl: PostLine[] = [
-      ...rows.map((r): PostLine => ({ purpose: 'sales', debit: r.netC, ccDefault: iccs.get(r.sku) ?? null })), { purpose: 'vat_out', debit: vat },
+      ...rows.map((r): PostLine => ({ purpose: 'sales', debit: r.netC.plus(r.docC), ccDefault: iccs.get(r.sku) ?? null })), { purpose: 'vat_out', debit: vat },
+      ...rows.map((r): PostLine => ({ ...led.salesDiscount, credit: r.docC, ccDefault: iccs.get(r.sku) ?? null, narration: 'Discount on the whole invoice' })), roundOffLine(led, roundOff.neg()),
       { purpose: 'ar', credit: applied, partyId: v.customerId }, { purpose: 'customer_advance', credit: total.minus(applied), partyId: v.customerId },
       { purpose: 'inventory', debit: returnedValue }, ...retBySku.map((x): PostLine => ({ purpose: 'cogs', credit: x.value, ccDefault: iccs.get(x.sku) ?? null })),
     ]
@@ -2142,10 +2205,10 @@ export async function salesRoutes(app: FastifyInstance) {
       ref: `Credit note ${docNo}`, note: `Credit note ${docNo} on invoice ${v.docNo} above what the invoice still owed` })
     await audit(tx, p, 'credit', 'sales_invoice', id, null, { creditNote: docNo, total: total.toFixed(2), reason: b.reason }, ip)
     const after = (await readInvoice(tx, p.companyId, id))!
-    return { ...after, actions: await invActs(tx, p, after), creditNote: { id: cid, docNo, subtotal: subtotal.toFixed(2), vat: vat.toFixed(2), total: total.toFixed(2), refundDue: total.minus(applied).toFixed(2) }, journal: j?.docNo ?? null }
+    return { ...after, actions: await invActs(tx, p, after), creditNote: { id: cid, docNo, subtotal: subtotal.toFixed(2), vat: vat.toFixed(2), roundOff: roundOff.toFixed(2), total: total.toFixed(2), refundDue: total.minus(applied).toFixed(2) }, journal: j?.docNo ?? null }
   }
 
-  const CreditOneZ = z.object({ invoiceId: z.string().min(1), date: docDate, reason: z.string().trim().min(3).max(300),
+  const CreditOneZ = z.object({ invoiceId: z.string().min(1), date: docDate, roundOff: RoundOffIn, reason: z.string().trim().min(3).max(300),
     lines: z.array(z.object({ lineNo: z.number().int().positive(), qty: decIn('Quantity', 4, true), returnQty: decIn('Returned quantity', 4, false).default(D(0)), returnBatches: z.array(BatchInZ).max(200).optional() })).min(1) })
   /* 16 Dec 8.2: the sales returns, callable from a return request once approved (routes/returns.ts) */
   posters.invoice = async (tx, p, raw, ip) => {
@@ -2169,7 +2232,7 @@ export async function salesRoutes(app: FastifyInstance) {
   const creditMany = async (tx: Tx, p: Principal, raw: unknown, ip: string) => {
     const LineZ = z.object({ lineNo: z.number().int().positive(), qty: decIn('Quantity', 4, true), returnQty: decIn('Returned quantity', 4, false).default(D(0)), returnBatches: z.array(BatchInZ).max(200).optional() })
     const b = z.object({ customerId: z.string().min(1, 'Choose the customer.'), date: docDate, reason: z.string().trim().min(3).max(300),
-      invoices: z.array(z.object({ invoiceId: z.string().min(1), lines: z.array(LineZ).min(1).max(500) })).min(2, 'Choose at least two invoices; for one, use the credit note on that invoice.').max(30) }).parse(raw)
+      invoices: z.array(z.object({ invoiceId: z.string().min(1), roundOff: RoundOffIn, lines: z.array(LineZ).min(1).max(500) })).min(2, 'Choose at least two invoices; for one, use the credit note on that invoice.').max(30) }).parse(raw)
     if (new Set(b.invoices.map(x => x.invoiceId)).size !== b.invoices.length) throw badRequest('An invoice is listed twice.')
       // lock in a fixed order so two users returning on the same invoices cannot deadlock
       const ids = b.invoices.map(x => x.invoiceId).sort()
@@ -2186,7 +2249,7 @@ export async function salesRoutes(app: FastifyInstance) {
       const notes: { id: string; docNo: string; invoiceId: string; invoiceNo: string; total: string; refundDue: string }[] = []
       const lines: RetLine[] = []
       for (const x of [...b.invoices].sort((a, c) => a.invoiceId < c.invoiceId ? -1 : 1)) {
-        const r = await creditInvoice(tx, p, x.invoiceId, { date: b.date, reason: b.reason, lines: x.lines }, ip, group)
+        const r = await creditInvoice(tx, p, x.invoiceId, { date: b.date, reason: b.reason, roundOff: x.roundOff, lines: x.lines }, ip, group)
         notes.push({ id: r.creditNote.id, docNo: r.creditNote.docNo, invoiceId: x.invoiceId, invoiceNo: r.docNo, total: r.creditNote.total, refundDue: r.creditNote.refundDue })
         for (const l of x.lines) lines.push({ sku: r.lines.find(y => y.lineNo === l.lineNo)?.sku ?? '', qty: l.qty.toFixed(), back: l.returnQty.toFixed(), ref: r.docNo })
       }
@@ -2210,7 +2273,7 @@ export async function salesRoutes(app: FastifyInstance) {
    * cost: Dr Inventory, Cr Cost of sales. No minimum price applies: it is a credit, not a sale.
    */
   const creditDirect = async (tx: Tx, p: Principal, raw: unknown, ip: string) => {
-    const b = z.object({ customerId: z.string().min(1, 'Choose the customer.'), date: docDate, reason: z.string().trim().min(3).max(300), wh: z.string().optional(), branchId: z.string().optional(),
+    const b = z.object({ customerId: z.string().min(1, 'Choose the customer.'), date: docDate, reason: z.string().trim().min(3).max(300), wh: z.string().optional(), branchId: z.string().optional(), docDiscount: DocDiscountIn, roundOff: RoundOffIn,
       lines: z.array(z.object({ sku: z.string().trim().min(1), description: LineDesc, qty: decIn('Quantity', 4, true), unitPrice: decIn('Price', 4, false),
         taxCode: z.string().trim().toUpperCase().optional(), returnQty: decIn('Returned quantity', 4, false).optional(), returnBatches: z.array(BatchInZ).max(200).optional() })).min(1).max(500) }).parse(raw)
       const c = await customer(tx, p.companyId, b.customerId, true)
@@ -2235,21 +2298,22 @@ export async function salesRoutes(app: FastifyInstance) {
         if (c.vat_treatment === 'zero' && code === 'SR') code = 'ZR'
         rows.push({ sku: l.sku, qty: l.qty, ret, batches: l.returnBatches, unitPrice: l.unitPrice, tax: await taxCode(tx, p.companyId, code), stock, name: l.description || it.name, description: l.description })
       }
-      const calc = calcDocument(rows.map((r, i) => ({ key: String(i), qty: r.qty, unitPrice: r.unitPrice, vatRate: r.tax.rate })))
-      const subtotal = calc.taxable, vat = calc.vat, total = subtotal.plus(vat)
+      let calc: ReturnType<typeof calcDocument>
+      try { calc = calcDocument(rows.map((r, i) => ({ key: String(i), qty: r.qty, unitPrice: r.unitPrice, vatRate: r.tax.rate })), b.docDiscount ?? 0) } catch (e) { throw badRequest((e as Error).message) }
+      const roundOff = r2(b.roundOff ?? 0), subtotal = calc.taxable, vat = calc.vat, total = withRoundOff(subtotal.plus(vat), roundOff)
       const cid = randomUUID()
       const docNo = await nextDocNo(tx, p.companyId, 'CN', b.date)
       const anyReturn = rows.some(r => r.ret.gt(0))
-      await tx.query(`INSERT INTO credit_note (company_id, id, doc_no, doc_date, invoice_id, customer_id, reason, return_wh, subtotal, vat, total, applied, posted_by, branch_id)
-                      VALUES ($1,$2,$3,$4,NULL,$5,$6,$7,$8,$9,$10,0,$11,$12)`,
-        [p.companyId, cid, docNo, b.date, c.id, b.reason, anyReturn ? w!.id : null, subtotal.toFixed(2), vat.toFixed(2), total.toFixed(2), p.userId, branchId])
+      await tx.query(`INSERT INTO credit_note (company_id, id, doc_no, doc_date, invoice_id, customer_id, reason, return_wh, subtotal, vat, total, applied, posted_by, branch_id, round_off)
+                      VALUES ($1,$2,$3,$4,NULL,$5,$6,$7,$8,$9,$10,0,$11,$12,$13)`,
+        [p.companyId, cid, docNo, b.date, c.id, b.reason, anyReturn ? w!.id : null, subtotal.toFixed(2), vat.toFixed(2), total.toFixed(2), p.userId, branchId, roundOff.toFixed(2)])
       const doc = { companyId: p.companyId, userId: p.userId, date: b.date, docType: 'CN', docId: cid, docNo, partyId: c.id }
       let returnedValue = D(0)
       const retBySku: { sku: string; value: Decimal }[] = []
       for (const [i, r] of rows.entries()) {
         const cl = calc.lines[i]!
-        await tx.query('INSERT INTO credit_note_line (company_id, credit_id, line_no, sku, qty, returned_qty, net, vat, tax_code, unit_price, description) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',
-          [p.companyId, cid, i + 1, r.sku, r.qty.toFixed(4), r.ret.toFixed(4), cl.taxable.toFixed(2), cl.vat.toFixed(2), r.tax.code, r.unitPrice.toFixed(4), r.description])
+        await tx.query('INSERT INTO credit_note_line (company_id, credit_id, line_no, sku, qty, returned_qty, net, vat, tax_code, unit_price, description, doc_discount) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)',
+          [p.companyId, cid, i + 1, r.sku, r.qty.toFixed(4), r.ret.toFixed(4), cl.taxable.toFixed(2), cl.vat.toFixed(2), r.tax.code, r.unitPrice.toFixed(4), r.description, cl.docDiscountShare.toFixed(2)])
         if (r.ret.gt(0)) {
           const cost = (await tx.query<{ avg_cost: string }>('SELECT avg_cost FROM item_cost WHERE company_id=$1 AND sku=$2', [p.companyId, r.sku])).rows[0]
           const std = (await tx.query<{ std_cost: string }>('SELECT std_cost FROM item WHERE company_id=$1 AND sku=$2', [p.companyId, r.sku])).rows[0]!
@@ -2260,8 +2324,10 @@ export async function salesRoutes(app: FastifyInstance) {
         }
       }
       const iccs = await itemCostCentres(tx, p.companyId, rows.map(r => r.sku))
+      const led = await adjustLedgers(tx, p.companyId)
       const jl: PostLine[] = [
-        ...rows.map((r, i): PostLine => ({ purpose: 'sales', debit: calc.lines[i]!.taxable, ccDefault: iccs.get(r.sku) ?? null })), { purpose: 'vat_out', debit: vat },
+        ...rows.map((r, i): PostLine => ({ purpose: 'sales', debit: calc.lines[i]!.taxable.plus(calc.lines[i]!.docDiscountShare), ccDefault: iccs.get(r.sku) ?? null })), { purpose: 'vat_out', debit: vat },
+        ...rows.map((r, i): PostLine => ({ ...led.salesDiscount, credit: calc.lines[i]!.docDiscountShare, ccDefault: iccs.get(r.sku) ?? null, narration: 'Discount on the whole credit note' })), roundOffLine(led, roundOff.neg()),
         { purpose: 'customer_advance', credit: total, partyId: c.id },
         { purpose: 'inventory', debit: returnedValue }, ...retBySku.map((x): PostLine => ({ purpose: 'cogs', credit: x.value, ccDefault: iccs.get(x.sku) ?? null })),
       ]
@@ -2270,7 +2336,7 @@ export async function salesRoutes(app: FastifyInstance) {
       await recordHeldCredit(tx, p, { kind: 'customer', partyId: c.id, branchId, date: b.date, amount: total, bankAccount: '',
         ref: `Credit note ${docNo}`, note: `Credit note ${docNo} without an invoice` })
       await audit(tx, p, 'post', 'credit_note', cid, null, { docNo, invoiceId: null, total: total.toFixed(2), reason: b.reason, lines: rows.map(r => ({ sku: r.sku, qty: r.qty.toFixed(), returned: r.ret.toFixed() })) }, ip)
-      return { result: { id: cid, docNo, subtotal: subtotal.toFixed(2), vat: vat.toFixed(2), total: total.toFixed(2), refundDue: total.toFixed(2), journal: j?.docNo ?? null },
+      return { result: { id: cid, docNo, subtotal: subtotal.toFixed(2), vat: vat.toFixed(2), roundOff: roundOff.toFixed(2), total: total.toFixed(2), refundDue: total.toFixed(2), journal: j?.docNo ?? null },
         branchId, partyId: c.id, total: total.toFixed(2), lines: rows.map(r => ({ sku: r.sku, qty: r.qty.toFixed(), back: r.ret.toFixed() })), refs: [], docs: [{ type: 'credit_note', id: cid, docNo }] }
   }
   posters.direct = creditDirect
@@ -2502,6 +2568,33 @@ export async function salesRoutes(app: FastifyInstance) {
     return out
   })
 
+  /** The ledgers the discount on a whole bill and the round-off are posted to (client, 26 Dec), with the standard ones used while none is chosen. */
+  app.get('/settings/bill-adjustments', async req => {
+    const p = me(req)
+    return (await cq(db, p.companyId, `SELECT c.sales_discount_account AS "salesDiscountAccount", c.purchase_discount_account AS "purchaseDiscountAccount", c.round_off_account AS "roundOffAccount",
+        (SELECT code FROM account a WHERE a.company_id=c.id AND a.purpose='discount_allowed') AS "salesDiscountStandard", (SELECT code FROM account a WHERE a.company_id=c.id AND a.purpose='discount_received') AS "purchaseDiscountStandard",
+        (SELECT code FROM account a WHERE a.company_id=c.id AND a.purpose='rounding') AS "roundOffStandard" FROM company c WHERE c.id=$1`, [p.companyId])).rows[0]
+  })
+  app.put('/settings/bill-adjustments', async req => {
+    const p = me(req)
+    if (!can(p, 'settings', 'create')) throw forbidden('Only an administrator can change this setting.')
+    const acc = z.string().trim().min(1).max(20).nullable()
+    const b = z.object({ salesDiscountAccount: acc, purchaseDiscountAccount: acc, roundOffAccount: acc }).parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      for (const [code, purpose, what] of [[b.salesDiscountAccount, 'discount_allowed', 'the sales discount'], [b.purchaseDiscountAccount, 'discount_received', 'the purchase discount'], [b.roundOffAccount, 'rounding', 'the round-off']] as const) {
+        if (!code) continue
+        const a = (await tx.query<{ type: string; bank: boolean; active: boolean; purpose: string | null }>('SELECT type, bank, active, purpose FROM account WHERE company_id=$1 AND code=$2', [p.companyId, code])).rows[0]
+        if (!a || !a.active) throw badRequest(`Account ${code} does not exist or is inactive.`)
+        // an account other postings use for something else (sales, cost of sales, VAT…) would mix the two
+        if (a.bank || !['Income', 'Expense'].includes(a.type) || (a.purpose && a.purpose !== purpose)) throw badRequest(`Account ${code} cannot take ${what}. Choose an income or expense account that is not used for something else.`)
+      }
+      const before = (await tx.query('SELECT sales_discount_account AS "salesDiscountAccount", purchase_discount_account AS "purchaseDiscountAccount", round_off_account AS "roundOffAccount" FROM company WHERE id=$1', [p.companyId])).rows[0]
+      await tx.query('UPDATE company SET sales_discount_account=$2, purchase_discount_account=$3, round_off_account=$4 WHERE id=$1', [p.companyId, b.salesDiscountAccount, b.purchaseDiscountAccount, b.roundOffAccount])
+      await audit(tx, p, 'update', 'company_setting', 'bill_adjustments', before, b, req.ip)
+      return b
+    })
+  })
+
   app.get('/settings/cash-collection', async req => {
     const p = me(req)
     return (await cq(db, p.companyId, 'SELECT cash_collect_days AS "cashCollectDays" FROM company WHERE id=$1', [p.companyId])).rows[0]
@@ -2580,7 +2673,7 @@ export async function salesRoutes(app: FastifyInstance) {
                                         FROM pos_shift WHERE company_id=$1 AND terminal_id = ANY($2) ORDER BY doc_no`, [p.companyId, ids])).rows
       const shiftIds = shifts.map(s => s.id)
       const sales = (await tx.query(`SELECT id, doc_no AS no, shift_id AS "shiftId", sale_date AS date, invoice_id AS "invoiceId", customer_id AS "customerId", net::float8 AS net, vat::float8 AS vat,
-                                            total::float8 AS total, cash::float8 AS cash, card::float8 AS card, change::float8 AS change, card_ref AS "cardRef", sold_by AS by,
+                                            total::float8 AS total, cash::float8 AS cash, card::float8 AS card, change::float8 AS change, card_ref AS "cardRef", sold_by AS by, doc_discount::float8 AS "docDiscount", round_off::float8 AS "roundOff",
                                             COALESCE((SELECT json_agg(json_build_object('sku', l.sku, 'qty', l.qty::float8, 'price', l.price::float8, 'discPct', l.disc_pct::float8, 'net', l.net::float8) ORDER BY l.line_no)
                                                         FROM pos_sale_line l WHERE l.company_id=s.company_id AND l.sale_id=s.id), '[]') AS lines
                                        FROM pos_sale s WHERE company_id=$1 AND shift_id = ANY($2) ORDER BY doc_no`, [p.companyId, shiftIds])).rows
@@ -2628,7 +2721,7 @@ export async function salesRoutes(app: FastifyInstance) {
     const p = me(req)
     requireSell(p)
     const b = z.object({ shiftId: z.string().min(1, 'Open a shift first.'), lines: z.array(PosLineIn).min(1, 'Scan or add at least one item.').max(200), cash: money('Cash'), card: money('Card'),
-      cardRef: z.string().trim().max(10).optional(), customerId: z.string().min(1).optional() }).parse(req.body)
+      cardRef: z.string().trim().max(10).optional(), customerId: z.string().min(1).optional(), docDiscount: DocDiscountIn, roundOff: RoundOffIn }).parse(req.body)
     return withCompany(db, p.companyId, async tx => {
       const sh = await shiftRow(tx, p.companyId, b.shiftId, true)
       requireBranch(p, sh.branch_id)
@@ -2638,20 +2731,23 @@ export async function salesRoutes(app: FastifyInstance) {
       const c = await customer(tx, p.companyId, b.customerId ?? await walkIn(tx, p.companyId))
       // The till prices each line at its discounted unit price, as the receipt shows.
       const units = b.lines.map(l => ({ ...l, unit: r2(l.price.mul(D(100).minus(l.discPct)).div(100)) }))
-      const priced = await priceLines(tx, p, c, units.map(l => ({ sku: l.sku, description: '', qty: l.qty, unitPrice: l.unit, discount: D(0) })))
+      const priced = await priceLines(tx, p, c, units.map(l => ({ sku: l.sku, description: '', qty: l.qty, unitPrice: l.unit, discount: D(0) })), b.docDiscount, undefined, false, 2, b.roundOff)
+      // the till's discount limit holds for the whole bill too; a round-off down counts with it, up to one dirham aside
+      const off = b.lines.reduce((t, l) => t.plus(r2(l.price.mul(l.qty))), D(0)).minus(priced.subtotal), cut = Decimal.max(0, priced.roundOff.neg().minus(1))
+      if (((b.docDiscount?.gt(0)) || cut.gt(0)) && off.plus(cut).gt(r2(priced.subtotal.plus(off).mul(POS_MAX_DISC).div(100)))) throw conflict(`The discount on this bill is above ${POS_MAX_DISC}%. A manager must give it from Sales Orders.`)
       // VAT on the whole bill (as the till shows it) when every line has the same rate; the rounding goes on the last line.
       const rates = new Set(priced.lines.map(l => l.tax.rate.toString()))
       if (rates.size === 1 && priced.lines.length > 1) {
         const want = r2(priced.subtotal.mul(priced.lines[0]!.tax.rate)), diff = want.minus(priced.vat)
-        if (!diff.isZero()) { const last = priced.lines[priced.lines.length - 1]!; last.vat = last.vat.plus(diff); priced.vat = want; priced.total = priced.subtotal.plus(want) }
+        if (!diff.isZero()) { const last = priced.lines[priced.lines.length - 1]!; last.vat = last.vat.plus(diff); priced.vat = want; priced.total = withRoundOff(priced.subtotal.plus(want), priced.roundOff) }
       }
       const total = priced.total
       if (b.card.gt(total)) throw badRequest('The card amount is more than the bill. Put the rest in cash.')
       if (b.cash.plus(b.card).lt(total)) throw badRequest(`Short by ${total.minus(b.cash).minus(b.card).toFixed(2)}. Take more cash or card.`)
       if (b.card.gt(0) && !/^\d{4,6}$/.test(b.cardRef ?? '')) throw badRequest('Enter the card approval code from the terminal slip (4 to 6 digits).')
       const change = b.cash.plus(b.card).minus(total), cashKept = b.cash.minus(change)
-      const inv = await postInvoice(tx, p, { date, cust: c, wh: sh.wh, branchId: sh.branch_id, customerRef: sh.doc_no, saleType: 'cash', salesmanId: p.userId, counter: true,
-        lines: priced.lines.map(l => ({ sku: l.sku, description: l.description, stock: l.stock, qty: l.qty, unitPrice: l.unitPrice, discount: l.discount, taxCode: l.tax.code, vatRate: l.tax.rate, net: l.net, vat: l.vat })) })
+      const inv = await postInvoice(tx, p, { date, cust: c, wh: sh.wh, branchId: sh.branch_id, customerRef: sh.doc_no, saleType: 'cash', salesmanId: p.userId, counter: true, roundOff: priced.roundOff,
+        lines: priced.lines.map(l => ({ sku: l.sku, description: l.description, stock: l.stock, qty: l.qty, unitPrice: l.unitPrice, discount: l.discount, docShare: l.docShare, taxCode: l.tax.code, vatRate: l.tax.rate, net: l.net, vat: l.vat })) })
       // a counter sale waits for no rule, but it cannot use a customer or an item that nobody has approved yet
       await requireApproved(tx, p.companyId, 'invoice', [inv.id])
       if (priced.lines.some(l => l.stock)) await deliverInvoice(tx, p, inv.id, { date, vehicle: 'Counter' }, req.ip)
@@ -2663,9 +2759,9 @@ export async function salesRoutes(app: FastifyInstance) {
       neverWaits(tx, p)
       const id = randomUUID()
       const docNo = await nextDocNo(tx, p.companyId, 'POS', date)
-      await tx.query(`INSERT INTO pos_sale (company_id, id, doc_no, shift_id, sale_date, invoice_id, customer_id, net, vat, total, cash, card, change, card_ref, sold_by)
-                      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
-        [p.companyId, id, docNo, sh.id, date, inv.id, c.id, priced.subtotal.toFixed(2), priced.vat.toFixed(2), total.toFixed(2), cashKept.toFixed(2), b.card.toFixed(2), change.toFixed(2), b.card.gt(0) ? b.cardRef : null, p.userId])
+      await tx.query(`INSERT INTO pos_sale (company_id, id, doc_no, shift_id, sale_date, invoice_id, customer_id, net, vat, total, cash, card, change, card_ref, sold_by, doc_discount, round_off)
+                      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
+        [p.companyId, id, docNo, sh.id, date, inv.id, c.id, priced.subtotal.toFixed(2), priced.vat.toFixed(2), total.toFixed(2), cashKept.toFixed(2), b.card.toFixed(2), change.toFixed(2), b.card.gt(0) ? b.cardRef : null, p.userId, (b.docDiscount ?? D(0)).toFixed(2), priced.roundOff.toFixed(2)])
       let n = 0
       for (const l of units) await tx.query('INSERT INTO pos_sale_line (company_id, sale_id, line_no, sku, qty, price, disc_pct, net) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
         [p.companyId, id, ++n, l.sku, l.qty.toFixed(4), l.price.toFixed(4), l.discPct.toFixed(2), priced.lines[n - 1]!.net.toFixed(2)])
