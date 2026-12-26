@@ -21,18 +21,18 @@ const ok = async (r: Promise<Res>) => { const x = await r; assert.equal(x.status
 const no = async (r: Promise<Res>, code: number, re: RegExp) => { const x = await r; assert.equal(x.statusCode, code, x.body); assert.match(x.body, re) }
 const REG = { contact: 'Huda Salem', email: 'accounts@test.example', phone: '04 555 0100', phoneCode: '+971', city: 'Dubai', country: 'AE', vatStatus: 'registered', address: 'Bay Sq 4', state: 'Dubai' }
 
-test('a customer keeps its CT registration number and trade licence expiry; blank clears the date', async () => {
+test('a customer keeps its CT registration number and trade licence expiry; the date cannot be cleared (26 Dec)', async () => {
   const c = await ok(send('POST', '/api/customers', { name: 'CT Trading', ...REG, trn: '100123456790013', ctNo: '100987654300003', tradeLicenceNo: 'TL-901', tradeLicenceExpiry: '2027-01-10' }, SAL))
   assert.equal(c.ctNo, '100987654300003'); assert.equal(c.tradeLicenceExpiry, '2027-01-10'); assert.equal(c.tradeLicenceNo, 'TL-901')
   const res = await ok(get('/api/customers?q=CT%20Trading', SAL))
   const list = (res.rows ?? res) as { id: string; ctNo: string; tradeLicenceExpiry: string | null }[]
   const row = list.find(x => x.id === c.id)!
   assert.equal(row.ctNo, '100987654300003'); assert.equal(row.tradeLicenceExpiry, '2027-01-10')
-  // a field left out keeps what is stored; a blank date clears it
+  // a field left out keeps what is stored; since 26 Dec a UAE company cannot lose its date
   const kept = await ok(send('PUT', `/api/customers/${c.id}`, { name: 'CT Trading', ...REG, trn: '100123456790013', version: c.version }, SAL))
   assert.equal(kept.ctNo, '100987654300003'); assert.equal(kept.tradeLicenceExpiry, '2027-01-10')
-  const cleared = await ok(send('PUT', `/api/customers/${c.id}`, { name: 'CT Trading', ...REG, trn: '100123456790013', tradeLicenceExpiry: '', version: kept.version }, SAL))
-  assert.equal(cleared.tradeLicenceExpiry, null)
+  await no(send('PUT', `/api/customers/${c.id}`, { name: 'CT Trading', ...REG, trn: '100123456790013', tradeLicenceExpiry: '', version: kept.version }, SAL), 400, /Trade licence expiry/)
+  assert.equal((await owner.query(`SELECT to_char(trade_licence_expiry,'YYYY-MM-DD') AS d FROM party WHERE company_id='marwa' AND id=$1`, [c.id])).rows[0].d, '2027-01-10')
 })
 
 test('the same fields on a supplier', async () => {

@@ -70,7 +70,7 @@ test('setup (owner): an invoice 100 days overdue (Dubai), one sold below cost (D
   // later specs sell to on credit), dated no earlier than this quarter (the VAT spec files the last quarter, which locks its dates)
   const qStart = (() => { const t = today(); const m = Math.floor((Number(t.slice(5, 7)) - 1) / 3) * 3 + 1; return `${t.slice(0, 4)}-${String(m).padStart(2, '0')}-01` })()
   const oldDate = daysAgo(100) < qStart ? qStart : daysAgo(100)
-  const late = await post(page, '/customers', { name: `Smart Alerts Late Payer ${RUN}`, city: 'Dubai', country: 'AE', vatTreatment: 'standard', creditDays: 0 })
+  const late = await post(page, '/customers', { name: `Smart Alerts Late Payer ${RUN}`, tradeLicenceExpiry: '2099-06-30', city: 'Dubai', country: 'AE', vatTreatment: 'standard', creditDays: 0 })
   S.old = await post(page, '/sales-invoices', { customerId: late.id, wh: 'WH-DXB-MAIN', date: oldDate, lines: [{ sku: 'LED-12', qty: 2, unitPrice: '60' }], deliver: true })
   S.low = await post(page, '/sales-invoices', { customerId: 'c1', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: 3, unitPrice: '1' }], deliver: true })
   // a second customer, so the sales answer has more than one bar to draw
@@ -257,12 +257,12 @@ test('Owner: the branch chosen at the top narrows the alerts (Sharjah: the bill,
   await page.getByTestId('branch-select').selectOption('all')
 })
 
-test('HR: no Smart alerts card (nothing for the role); the page still works', async ({ page }) => {
+test('HR: only the staff document expiries (26 Dec), nothing of sales, stock or finance; the page still works', async ({ page }) => {
   await signIn(page, 'mariam')
   await fresh(page, '/#/reports/assist')
   await expect(page.getByRole('heading', { name: 'PROfix Assist' })).toBeVisible()
-  await expect(page.getByTestId('sa-list')).toHaveCount(0)
-  await expect(page.getByTestId('sa-empty')).toHaveCount(0)
+  await expect(page.getByTestId('sa-list').or(page.getByTestId('sa-empty')).first()).toBeVisible()
+  for (const id of ['overdueInvoices', 'billsDue', 'lowMargin', 'unusualExpenses', 'cashFlow', 'latePayers', 'shortStock', 'licenceExpiry', 'batchExpiry', 'quoteExpiry', 'lcExpiry']) await expect(page.getByTestId(`sa-${id}`), id).toHaveCount(0)
   await shot(page, 'a-18-hr-assist', true)
 })
 

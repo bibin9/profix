@@ -105,7 +105,7 @@ test('a quotation made from an enquiry starts at the customer\'s discount, excep
   await expect(page.getByTestId('so-inv-totals')).toContainText('239.40')
   await page.getByTestId('disc-LED-06').scrollIntoViewIfNeeded()
   await shot(page, 'sd-02-invoice-with-changes-extra-item-5pc')
-  const shown = Number(/Total AED ([\d.,]+)/.exec((await page.getByTestId('so-inv-totals').textContent())!)![1]!.replace(',', ''))
+  const shown = Number((await page.getByTestId('so-inv-total').innerText()).replace(/[^\d.]/g, ''))
   await page.getByTestId('so-inv-edit-post').click()
   await expect(page.locator('.toast').last()).toContainText(/Tax invoice INV-\S+ raised/)
   const no = /INV-[^\s.;]+/.exec((await page.locator('.toast').last().textContent())!)![0]

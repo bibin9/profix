@@ -103,6 +103,7 @@ test('HR: "+ New employee" on a leave request opens a popup over it; the note ty
   await pop.getByTestId('emp-name').fill(`Sami Haddad ${u}`)
   await pop.getByTestId('emp-basic').fill('4200')
   await pop.getByTestId('emp-pay-method').selectOption('cash')
+  await pop.getByTestId('emp-docs-later').check()
   await shot(page, 'gapfix-g5-new-employee-popup-on-leave')
   await pop.getByTestId('emp-save').click()
   await okToast(page, `Sami Haddad ${u} added as`)
