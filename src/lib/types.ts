@@ -394,10 +394,10 @@ export interface StockEntry {
 export interface LandedCost {
   id: string; no: string; date: string; poId: string; receiptNo: string; supplierId: string; billId: string; supplierRef: string
   charges: { label: string; amount: number; vat: boolean }[]; method: 'value' | 'qty'
-  alloc: { movementId: string; sku: string; qty: number; perUnit: number; unitCost?: number
+  alloc: { movementId: string; /** on the server: the receipt line it went onto */ poId?: string | null; poLineNo?: number | null; lineNo?: number | null; sku: string; qty: number; perUnit: number; unitCost?: number
     /** the part of the charges this line took; the lines add up to the charges exactly */ amount?: number }[]; by: string
-  /** on the server: the goods receipt's id */
-  receiptId?: string
+  /** on the server: the goods receipt's id, every order on it (none when it came without one) and who the goods came from */
+  receiptId?: string; poNo?: string; goodsSupplierId?: string
   /** 21 Dec: owed on this account (its charge type's), with no supplier bill */
   payableAccount?: string
 }
@@ -459,7 +459,7 @@ export interface Data {
   /** Changes of stock value that moved no goods (bill price differences, landed charges), from the server (retest 11 Dec). */
   costAdjustments?: CostAdjustment[]
   /** on the server: goods receipts that can still take a landed cost */
-  landedReceipts?: { id: string; no: string; date: string; poId: string }[]
+  landedReceipts?: { id: string; no: string; date: string; poId: string; poNo?: string; supplierId?: string }[]
   budgets?: Budget[]; assets?: Asset[]; claims?: ExpenseClaim[]
   projects?: Project[]; tasks?: ProjectTask[]; timesheets?: TimeEntry[]; shiftTypes?: ShiftType[]; shifts?: ShiftAssignment[]; serviceCalls?: ServiceCall[]
   boms?: BOM[]; workOrders?: WorkOrder[]

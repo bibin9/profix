@@ -132,11 +132,11 @@ export const DEC22_WORKFLOWS: Workflow[] = [
         { do: 'Open Masters › Accounts › Landed Cost Charge Types. Freight, customs duty, insurance and others are there. Say whether each is billed by its supplier or owed on an account such as Customs duty payable, and if it has VAT.' },
       ] },
       { title: 'Add charges while receiving', screen: 'procurement:orders', clicks: [
-        { do: 'On the purchase order click Receive goods, then Add landed cost. Choose the charge, its supplier and invoice number, and type the amount.', see: 'A table shows each item\'s share and its new cost per unit.' },
+        { do: 'On the purchase order click Receive goods, then Add landed cost. It is the same when you receive several orders together, or goods without an order. Choose the charge, its supplier and invoice number, and type the amount.', see: 'A table shows each item\'s share and its new cost per unit.' },
         { do: 'Choose how to spread the charges, for example by value, click Save, then Submit on the draft.', see: 'Stock comes in at the full cost and each charge becomes a bill to its own supplier.' },
       ] },
       { title: 'Or add them later', screen: 'procurement:landed-costs', clicks: [
-        { do: 'Click Add landed cost, choose the goods receipt, type the charges, click Save, then Submit on the draft.', see: 'The cost of what is still in stock goes up.' },
+        { do: 'Click Add landed cost, choose the goods receipt (of one order, several, or none), type the charges, click Save, then Submit on the draft.', see: 'The cost of what is still in stock goes up.' },
       ] },
     ],
     mistakes: ['Recording the freight bill as an expense: margins then look better than they are.'] },

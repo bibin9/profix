@@ -1,5 +1,5 @@
 import { NewestNote } from '../components/NewestNote'
-import { tStatus, tf } from '../lib/i18n'
+import { t, tStatus, tf } from '../lib/i18n'
 import { useEffect, useMemo, useState } from 'react'
 import { Plus, Printer, ClipboardCheck, AlertTriangle, Search, PackageMinus, PackagePlus, ShieldCheck } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -126,8 +126,8 @@ export function LandedCostsPage() {
   const lcvDrafts = useDraftTab(['landed_cost'])
   const { idx, openDrawer } = useApp()
   const rows: Row[] = (idx.data.landedCosts ?? []).map(l => { const po = idx.data.pos.find(p => p.id === l.poId)
-    return { _id: l.id, no: l.no, date: l.date, receipt: l.receiptNo, po: po?.no, supplier: idx.suppliers.get(po?.supplierId ?? '')?.name, by: l.payableAccount ? `${l.payableAccount} · ${idx.data.accounts.find(a => a.code === l.payableAccount)?.name ?? ''}` : idx.suppliers.get(l.supplierId)?.name, method: l.method === 'qty' ? 'Quantity' : 'Value', total: round2(l.charges.reduce((s, c) => s + c.amount, 0)), status: 'Posted' } }).reverse()
-  const pending = landedReceipts(idx.data).filter(x => idx.suppliers.get(x.po.supplierId)?.vatTreatment === 'overseas')
+    return { _id: l.id, no: l.no, date: l.date, receipt: l.receiptNo, po: l.poNo || po?.no || t('Without an order'), supplier: idx.suppliers.get(l.goodsSupplierId || (po?.supplierId ?? ''))?.name, by: l.payableAccount ? `${l.payableAccount} · ${idx.data.accounts.find(a => a.code === l.payableAccount)?.name ?? ''}` : idx.suppliers.get(l.supplierId)?.name, method: l.method === 'qty' ? 'Quantity' : 'Value', total: round2(l.charges.reduce((s, c) => s + c.amount, 0)), status: 'Posted' } }).reverse()
+  const pending = landedReceipts(idx.data).filter(x => idx.suppliers.get(x.supplierId)?.vatTreatment === 'overseas')
   return (
     <div>
       <PageHeader title="Landed Costs" subtitle={<span className="muted">Freight, customs duty and clearing added to the cost of the goods they brought in, so margins show the true cost.</span>}
