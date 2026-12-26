@@ -4728,3 +4728,21 @@ html:has(.cv-full) .topnav { z-index: 1; }
 .mobile-layout .topbar .notif-pop { inset-inline: 10px; width: auto; }
 /* a message must not cover the Save of a "+ New" popup */
 .mobile-layout:has(.drawer-quick) .toasts, body:has(.mobile-layout .drawer-quick) .toasts { top: 6px; bottom: auto; }
+
+/* 26 Dec: buying what an order is short of, on a new order and in the Buy the shortage popup */
+.short-box { margin: 12px 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.short-box > .small { margin: 6px 0 0; }
+.short-table { margin-top: 10px; }
+.short-table .dt td { vertical-align: top; }
+.short-table .short-sup { min-width: 240px; white-space: normal; }
+.short-buy { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.short-off td { opacity: .7; }
+.sup-advice { display: flex; flex-direction: column; gap: 3px; margin-top: 5px; line-height: 1.4; }
+.sup-advice svg { vertical-align: -2px; }
+.short-foot { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 18px; margin-top: 10px; }
+.short-foot p { margin: 0; flex: 1 1 260px; }
+.for-orders { margin-inline-end: 12px; }
+@media (max-width: 760px) {
+  .pa-stack.short-table table.dt.dt-stack td.short-sup { display: block; text-align: start; }
+  .pa-stack.short-table table.dt.dt-stack td.short-sup::before { display: block; max-width: none; margin-bottom: 4px; }
+}

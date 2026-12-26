@@ -171,6 +171,7 @@ export const FIELD_HELP_M_Z: Record<string, string> = {
   'purchase-cost': 'What the goods cost from the supplier, before other charges.',
   'purchase-order': 'The purchase order this receipt or bill is for. Optional for a direct bill.',
   'qty': 'The quantity, in the unit shown.',
+  'qty-to-buy': 'How many to put on the purchase order. It starts at the short quantity.',
   'qty-received': 'The quantity actually received.',
   'quality-inspection': 'Whether the goods need a quality check before use.',
   'quantity': 'How many, in the unit shown beside it.',

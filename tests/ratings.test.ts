@@ -4,6 +4,8 @@ import { seedData } from '../src/lib/seed'
 import { addParty, buildIndex, createSO, deliverSO, invoiceBalance } from '../src/lib/engine'
 import { journalFor, trialBalance, billBalance } from '../src/lib/accounting'
 import { customerRating, customerRatings, riskCheck, supplierOptions } from '../src/lib/ratings'
+import { supplierAdvice } from '../src/lib/buyShort'
+import { scorecards } from '../src/lib/quality'
 import { linkCounterpart, netBalance, postContra, syncCounterpart, unlinkCounterpart } from '../src/lib/counterparts'
 import { setControls } from '../src/lib/trade'
 import { addDays, today } from '../src/lib/util'
@@ -54,6 +56,21 @@ test('supplier options: suppliers that sold the item, best value first', () => {
   const o = supplierOptions(d, sku)
   assert.ok(o.length >= 1)
   for (let i = 1; i < o.length; i++) assert.ok(o[i - 1].value >= o[i].value)
+})
+
+test('supplier advice: the best supplier first, the cheapest named only when it is another one, none for an item never bought', () => {
+  const d = seedData()
+  // the same item from a well rated supplier and, 1% cheaper, from a poorly rated one
+  const cards = scorecards(d).filter(c => c.score != null).sort((a, b) => b.score! - a.score!), good = cards[0]!, poor = cards.at(-1)!
+  assert.ok(good.score! - poor.score! > 5)
+  const src = d.pos.find(p => p.supplierId === good.supplierId && !p.cancelled)!, line = src.lines[0]!
+  d.pos.push({ ...src, id: 'po-g', no: 'PO-G', date: today(), lines: [{ ...line, cost: 100 }] }, { ...src, id: 'po-p', no: 'PO-P', supplierId: poor.supplierId, date: today(), lines: [{ ...line, cost: 99 }] })
+  const a = supplierAdvice(d, line.sku)
+  assert.deepEqual([a.best?.supplierId, a.best?.lastPrice], [good.supplierId, 100])
+  assert.deepEqual([a.cheapest?.supplierId, a.cheapest?.lastPrice], [poor.supplierId, 99])
+  d.pos.find(p => p.id === 'po-g')!.lines[0]!.cost = 90
+  assert.equal(supplierAdvice(d, line.sku).cheapest, undefined)
+  assert.deepEqual(supplierAdvice(d, 'never-bought'), { best: undefined, cheapest: undefined, all: [] })
 })
 
 test('counterparts: a customer also a supplier, one balance, contra posts Dr AP Cr AR and clears oldest first', () => {
