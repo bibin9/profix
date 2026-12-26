@@ -12,6 +12,6 @@ export async function requireCustomerDetails(tx: Tx, companyId: string, partyId:
   const person = r.party_type === 'individual', no = (v: string | null) => !v?.trim()
   // a customer saved before the VAT status existed: worked out from what is on it
   const status = r.vat_status || (r.country !== 'AE' || r.vat_treatment !== 'standard' ? 'outside' : r.party_zone === 'designated_zone' ? 'designated_zone' : !no(r.trn) || !person ? 'registered' : 'unregistered')
-  const miss = [!person && no(r.contact) && 'Contact person', no(r.phone) && 'Phone', no(r.email) && 'Email', no(r.address) && 'Address line 1', no(r.city) && 'City', (status === 'registered' || status === 'designated_zone') && no(r.trn) && 'TRN'].filter(Boolean)
+  const miss = [!person && no(r.contact) && 'Contact person', no(r.phone) && 'Phone', no(r.email) && 'Email', no(r.address) && 'Address line 1', no(r.city) && 'City', !person && (status === 'registered' || status === 'designated_zone') && no(r.trn) && 'TRN'].filter(Boolean)
   if (miss.length) throw badRequest(`${r.name} is missing: ${miss.join(', ')}. Fill these in on the customer, then send the document.`)
 }

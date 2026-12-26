@@ -1,4 +1,4 @@
-import { ItemFacts } from '../components/ItemFacts'
+import { ItemCols, ItemHeads } from '../components/ItemFacts'
 import { CustomerSummary } from '../components/CrmWriting'
 import { ConversationPanel } from '../components/Conversation'
 import { t as tx, tf } from '../lib/i18n'
@@ -104,8 +104,8 @@ export function LeadView({ id }: { id: string }) {
         </div>
         <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={convert} data-testid="conv-save">Convert</Btn><Btn variant="ghost" onClick={() => setConv(null)}>Cancel</Btn></div>
       </Section>}
-      {!!l.items?.length && <Section title="Products of interest"><div className="table-card"><table className="dt compact-table" data-testid="lead-products"><thead><tr><th>Item</th><th className="num">Quantity</th><th>Note</th></tr></thead>
-        <tbody>{l.items.map(i => <tr key={i.sku}><td><ProfileLink type="items" id={i.sku}>{idx.items.get(i.sku)?.name ?? i.sku}</ProfileLink> <span className="muted small">{i.sku}</span><ItemFacts sku={i.sku} /></td><td className="num">{fmtQty(i.qty)}</td><td>{i.note}</td></tr>)}</tbody></table></div></Section>}
+      {!!l.items?.length && <Section title="Products of interest"><div className="table-card"><table className="dt compact-table" data-testid="lead-products"><thead><tr><th>Item</th><ItemHeads /><th className="num">Quantity</th><th>Note</th></tr></thead>
+        <tbody>{l.items.map(i => <tr key={i.sku}><td><ProfileLink type="items" id={i.sku}>{idx.items.get(i.sku)?.name ?? i.sku}</ProfileLink> <span className="muted small">{i.sku}</span></td><ItemCols sku={i.sku} /><td className="num">{fmtQty(i.qty)}</td><td>{i.note}</td></tr>)}</tbody></table></div></Section>}
       {l.notes && <Section title="Notes"><p className="small">{l.notes}</p></Section>}
       {!closed && <CustomerSummary about={{ kind: 'lead', id: l.id }} />}
       <ActivityPanel kind="lead" id={l.id} closed={closed} />

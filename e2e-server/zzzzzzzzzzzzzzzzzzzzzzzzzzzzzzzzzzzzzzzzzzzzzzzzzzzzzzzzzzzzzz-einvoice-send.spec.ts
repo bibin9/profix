@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { test, expect, type Page, type BrowserContext, devices } from '@playwright/test'
 import { forgetBranches } from './branch-memory'
 
@@ -12,6 +13,8 @@ import { forgetBranches } from './branch-memory'
    - The switch stops all sending at once. iPhone and Android sizes (Chromium with each phone's size and touch) and Arabic.
    It switches sending off and removes the key at the end, and runs last, because the lists keep their status column. */
 const PW = 'Profix-e2e-2026'
+const DB = `${(process.env.TEST_ADMIN_URL ?? 'postgres://profix:profix@localhost:5432/postgres').replace(/\/[^/]+$/, '')}/${process.env.DB ?? 'profix_e2e'}`
+const sql = (q: string) => execFileSync('psql', [DB, '-qAt', '-v', 'ON_ERROR_STOP=1', '-c', q], { encoding: 'utf8' }).trim()
 const SHOTS = process.env.SHOTS_DIR
 const shot = async (page: Page, name: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: false }) }
 const IPHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, userAgent: devices['iPhone 13'].userAgent }
@@ -62,7 +65,9 @@ test('setup (Owner and Finance, by API): customers, invoices, a credit note, and
   const g = await post(page, '/customers', { name: names.good, trn: trn(1), city: 'Dubai', state: 'Dubai', country: 'AE', vatTreatment: 'standard', address: 'Shop 9, Al Wasl Road' })
   // a Peppol ID typed by hand that is not the one the TRN gives: well formed, so it passes the check, but the network rejects it
   const w = await post(page, '/customers', wrongBody('0235:1777777777'))
-  const b = await post(page, '/customers', { name: names.bad, trn: '212345678900003', city: 'Dubai', state: 'Dubai', country: 'AE', vatTreatment: 'standard', address: 'Unit 8, Al Quoz 1' })
+  const b = await post(page, '/customers', { name: names.bad, city: 'Dubai', state: 'Dubai', country: 'AE', vatTreatment: 'standard', address: 'Unit 8, Al Quoz 1' })
+  // a TRN that is not a UAE one, on a record kept from before it was refused (PF8-009): saving one now is not possible
+  sql(`UPDATE party SET trn='212345678900003' WHERE id='${b.id}'`)
   wrongCust = w.id; goodCust = g.id
   const i1 = await post(page, '/sales-invoices', { customerId: g.id, wh: 'WH-DXB-MAIN', deliver: true, lines: [{ sku, qty: 3 }] })
   const i2 = await post(page, '/sales-invoices', { customerId: g.id, wh: 'WH-DXB-MAIN', lines: [{ sku, qty: 1 }] })

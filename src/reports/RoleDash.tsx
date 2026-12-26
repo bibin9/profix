@@ -224,7 +224,7 @@ export function SalesFunnel({ from, to, branch, testid = 'funnel' }: { from: str
           const inset = Math.max(0, ((w - next) / 2 / w) * 100)
           const prev = steps[i - 1]
           return (
-            <button key={s.id} className="fn-row" onClick={s.go} data-testid={`${testid}-${s.id}`} aria-label={`${tr(s.label)}: ${s.n}, ${fmtAEDShort(s.v)}`}>
+            <button key={s.id} className="fn-row" onClick={s.go} data-testid={`${testid}-${s.id}`}>
               <span className="fn-band-wrap"><span className="fn-band" style={{ width: `${w}%`, clipPath: `polygon(0 0, 100% 0, ${100 - inset}% 100%, ${inset}% 100%)`, ['--i' as string]: i }}>
                 <b>{tr(s.label)}</b><span>{s.n}</span></span></span>
               <span className="fn-stats"><b>{fmtAEDShort(s.v)}</b><small>{i === 0 ? tr(s.note ?? '') : `${prev.n ? Math.round((s.n / prev.n) * 100) : 0}% ${tr('of')} ${tr(prev.label).toLowerCase()}`}</small></span>

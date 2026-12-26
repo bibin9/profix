@@ -97,7 +97,7 @@ export function readTally(xml: string, d: Data): TallyFile {
       bills: kids(l, 'BILLALLOCATIONS.LIST').map(b => ({ ref: txt(b, 'NAME'), date: parseDate(txt(b, 'BILLDATE')) || '', amount: amt(txt(b, 'OPENINGBALANCE')), days: days(txt(b, 'BILLCREDITPERIOD')) })).filter(b => b.amount),
       phone: txt(l, 'LEDGERMOBILE', 'LEDGERPHONE'), email: txt(l, 'EMAIL'), contact: txt(l, 'LEDGERCONTACT'),
       city: txt(mail, 'STATE') || txt(l, 'LEDSTATENAME', 'STATENAME') || addr[addr.length - 1] || '',
-      trn: /^\d{15}$/.test(trn) ? trn : '', creditDays: days(txt(l, 'BILLCREDITPERIOD')), creditLimit: Math.abs(amt(txt(l, 'CREDITLIMIT'))) || undefined,
+      trn: /^1\d{14}$/.test(trn) ? trn : '', creditDays: days(txt(l, 'BILLCREDITPERIOD')), creditLimit: Math.abs(amt(txt(l, 'CREDITLIMIT'))) || undefined,
     }
   }).filter(l => l.name)
   const topGroup = new Map(findAll(root, 'STOCKGROUP').map(g => [names(g).name, txt(g, 'PARENT')]))

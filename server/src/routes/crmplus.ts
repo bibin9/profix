@@ -9,6 +9,7 @@ import { today } from '../stock.js'
 import { me } from '../app.js'
 import { newMaster, type Waiting } from '../process/masters.js'
 import { checkFields } from '../masterFields.js'
+import { uaeTrn } from './masters.js'
 import { newer, since } from './reportData.js'
 import { setConsent } from '../messages.js'
 import { branchFor, crmSql, outcomesOf, crmVisible, ownerFor, requireStage, userByName, type CrmTable, type Owner } from '../crmAccess.js'
@@ -434,6 +435,8 @@ export async function crmPlusRoutes(app: FastifyInstance) {
         const person = l.partyType === 'individual', name = (person ? l.name : l.company || l.name).trim(), [first, ...rest] = l.name.trim().split(/\s+/)
         const same = (await tx.query<{ name: string; code: string }>(`SELECT name, code FROM party WHERE company_id=$1 AND kind='customer' AND lower(name)=lower($2)`, [p.companyId, name])).rows[0]
         if (same) throw conflict(`${same.name} is already a customer (${same.code}). Choose it as the existing customer.`)
+        // PF8-009: a lead kept from before the TRN rule is put right before it becomes a customer
+        await uaeTrn(tx, p.companyId, { country: 'AE', trn: l.trn || null })
         const cid = randomUUID(), code = await nextCode(tx, p.companyId, 'CUSTOMER', 'C')
         await tx.query(`INSERT INTO party (company_id, id, kind, code, name, contact, phone, email, city, credit_days, stage, trn, party_type, first_name, last_name) VALUES ($1,$2,'customer',$3,$4,$5,$6,$7,$8,30,'Qualified',$9,$10,$11,$12)`,
           [p.companyId, cid, code, name, l.name, l.phone, l.email, l.city || 'Dubai', l.trn || null, l.partyType, person ? first : '', person ? rest.join(' ') : ''])

@@ -1,4 +1,4 @@
-import { useMemo, useState, type CSSProperties } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Plus, ChevronLeft, ChevronRight, CalendarClock, FileText, Search } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { dealValue, moveDeal, convertDeal } from '../lib/engine'
@@ -51,6 +51,17 @@ export function Pipeline() {
   const { user } = useApp(), branchName = useBranchName()
   const [show, setShow] = useState<Show>('all')
   const [view, setView] = useState<'board' | 'list'>(savedView)
+  // PF8-007: while the stages are wider than the screen, the board itself takes the keyboard, so its arrows scroll it even with no deal in it
+  const boardRef = useRef<HTMLDivElement>(null)
+  const [boardWide, setBoardWide] = useState(false)
+  useEffect(() => {
+    const el = boardRef.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const check = () => setBoardWide(el.scrollWidth > el.clientWidth + 1)
+    const ro = new ResizeObserver(check)
+    ro.observe(el); check()
+    return () => ro.disconnect()
+  }, [view])
   const pickView = (v: 'board' | 'list') => { setView(v); try { localStorage.setItem(VIEW_KEY, v) } catch { /* private window: not kept */ } }
   const deals = useMemo(() => idx.data.deals.filter(d => (owner === 'all' || d.owner === owner) &&
     (show === 'all' || (show === 'mine' ? isOwn(d, user) || !!d.members?.includes(user.id) : show === 'inactive' ? dealQuietDays(idx.data, d) > 0 : isOpenStage(d.stage) && d.expectedClose < today())) &&
@@ -93,7 +104,7 @@ export function Pipeline() {
           { key: 'close', label: 'Expected close', type: 'date', render: r => <span className={r.late ? 'neg' : ''}>{fmtDate(String(r.close))}</span> }, { key: 'owner', label: 'Owner' }, ...(multi ? [{ key: 'branch', label: 'Branch' }] : []),
           { key: 'next', label: 'Next step' }, { key: 'quote', label: 'Quotation' },
           { key: 'touched', label: 'Last activity', type: 'date', render: r => <>{fmtDate(String(r.touched))}{Number(r.quiet) > 0 && <> <Badge tone="amber">{tf('{n} days quiet', { n: Number(r.quiet) })}</Badge></>}</> }]} /></div>}
-      {view === 'board' && <div className="board" style={{ '--cols': columns.length } as CSSProperties} role="list" aria-label="Pipeline stages">
+      {view === 'board' && <div className="board" ref={boardRef} tabIndex={boardWide ? 0 : undefined} data-testid="pipe-board" style={{ '--cols': columns.length } as CSSProperties} role="list" aria-label={t('Pipeline stages')}>
         {columns.map(({ key: stage, label }, ci) => {
           const col = deals.filter(d => d.stage === stage).sort((a, b) => a.expectedClose.localeCompare(b.expectedClose))
           const total = col.reduce((s, d) => s + dealValue(d), 0)
