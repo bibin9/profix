@@ -1,4 +1,5 @@
 import { costRestricted, RESTRICTED_NOTE } from '../lib/costAccess'
+import { DateSlicer } from '../components/DateSlicer'
 import { AgeBucketPicker } from '../components/AgeBucketPicker'
 import { STD_BOUNDS, boundsKey, isStd, keepBounds, lastBounds, presetLabel } from '../lib/ageBuckets'
 import { DensityToggle } from '../components/TableBits'
@@ -271,10 +272,12 @@ export function ReportView({ id }: { id: string }) {
       {!phone && filtersHidden && <button type="button" className="rv-slide-tab" aria-expanded={false} aria-label={tAria('Slide the filters back')} title={tr('Slide the filters back')} onClick={() => slideFilters(false)} data-testid="report-filters-slide-open">
         <ChevronRight size={15} aria-hidden className="rv-slide-ic" /><SlidersHorizontal size={14} aria-hidden />{chips.length > 0 && <span className="rv-slide-n">{chips.length}</span>}</button>}
       <div className={cx('toolbar', phone && !filtersOpen && 'filters-closed', !phone && filtersHidden && 'rv-filters-off', sliding === 'out' && 'rv-slide-out', sliding === 'in' && 'rv-slide-in')} role="search" aria-label={tAria('Report filters')}>
-        {def.filters.includes('asOf') && <label className="tf"><span>{tr('As of')}</span><input type="date" value={f.asOf} max={today()} onChange={e => e.target.value && setF({ asOf: e.target.value })} /></label>}
+        {def.filters.includes('asOf') && <><label className="tf"><span>{tr('As of')}</span><input type="date" value={f.asOf} max={today()} onChange={e => e.target.value && setF({ asOf: e.target.value })} /></label>
+          <DateSlicer from={f.asOf} onChange={v => setF({ asOf: v })} testid="rv-slicer" /></>}
         {def.filters.includes('range') && <>
           <label className="tf"><span>{tr('From')}</span><input type="date" value={f.from} max={f.to} onChange={e => e.target.value && setF({ from: e.target.value })} /></label>
           <label className="tf"><span>{tr('To')}</span><input type="date" value={f.to} min={f.from} onChange={e => e.target.value && setF({ to: e.target.value })} /></label>
+          <DateSlicer from={f.from} to={f.to} onChange={(a, b) => setF({ from: a, to: b })} testid="rv-slicer" />
           <label className="tf"><span>{tr('Period')}</span><select value="" onChange={e => { const p = rangePresets(today())[Number(e.target.value)]; if (p) setF({ from: p.from, to: p.to }) }}>
             <option value="">{tr('Quick range…')}</option>{rangePresets(today()).map((p, i) => <option key={p.label} value={i}>{tr(p.label)}</option>)}</select></label>
         </>}

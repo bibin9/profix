@@ -1,4 +1,5 @@
 import { ls, ss } from '../lib/tenants'
+import { DateSlicer } from '../components/DateSlicer'
 import { useOnReportBar } from '../lib/exportActions'
 import { useFinancialStatements, useShareDates } from '../components/statementTabs'
 import { usePageExport } from '../lib/exportActions'
@@ -127,6 +128,7 @@ function usePeriod(initial: Preset = 'ytd', share = false) {
       </select></label>
       <label className="tf"><span>{tr('From')}</span><input type="date" value={range[0]} onChange={e => { setPreset('custom'); setRange([e.target.value, range[1]]) }} /></label>
       <label className="tf"><span>{tr('To')}</span><input type="date" value={range[1]} onChange={e => { setPreset('custom'); setRange([range[0], e.target.value]) }} /></label>
+      <DateSlicer from={range[0]} to={range[1]} onChange={(a, b) => { setPreset('custom'); setRange([a, b]) }} testid="fin-slicer" />
     </div>
   )
   return { from: range[0], to: range[1], bar }
@@ -228,6 +230,7 @@ export function BalanceSheetPage() {
     <div>
       <PageHeader title="Balance Sheet" subtitle={<span className="muted">As of {fmtDate(asOf)}<BranchNote /></span>} actions={printBtn} />
       <div className="toolbar slim"><label className="tf"><span>As of</span><input type="date" value={asOf} onChange={e => setAsOf(e.target.value || today())} /></label>
+      <DateSlicer from={asOf} onChange={setAsOf} />
         <span className={cx('balance-chip', b.balanced ? 'ok' : 'bad')} data-testid="bs-check">{b.balanced ? <><CheckCircle2 size={15} /> Assets = Liabilities + Equity</> : <><AlertTriangle size={15} /> Out of balance</>}</span><ViewSwitch view={view} setView={setView} /></div>
       {view === 'groups' ? <div className="two-col">
         <Section title="Assets"><GroupStatement testid="bs-assets-groups" parts={[{ title: '', nodes: groupTree(idx.data, ['Asset'], byAcc), total: b.ta, totalLabel: 'Total assets' }]} /></Section>
@@ -272,6 +275,7 @@ export function TrialBalancePage() {
       <PageHeader title="Trial Balance" subtitle={<span className="muted">Closing balance of every account as of {fmtDate(asOf)}<BranchNote /></span>}
         actions={<>{exportBtn}{printBtn}</>} />
       <div className="toolbar slim"><label className="tf"><span>As of</span><input type="date" value={asOf} onChange={e => setAsOf(e.target.value || today())} /></label>
+      <DateSlicer from={asOf} onChange={setAsOf} />
         <span className={cx('balance-chip', tb.balanced ? 'ok' : 'bad')} data-testid="tb-check">{tb.balanced ? <><CheckCircle2 size={15} /> Debits equal credits · {fmtAED(tb.dr)}</> : <><AlertTriangle size={15} /> Difference {fmtAED(tb.dr - tb.cr)}</>}</span><ViewSwitch view={view} setView={setView} /><DensityToggle /></div>
       {view === 'groups' ? <div className="card table-card"><table className="dt statement grp-tree" data-testid="tb-groups">
         <thead><tr><th>Group / account</th><th className="num">Debit</th><th className="num">Credit</th></tr></thead>

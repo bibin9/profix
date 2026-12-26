@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { DateSlicer } from '../components/DateSlicer'
 import { useOnReportBar } from '../lib/exportActions'
 import { usePageExport } from '../lib/exportActions'
 import { Plus, Building, ArrowRightLeft, Building2, TrendingUp, Scissors, Scale } from 'lucide-react'
@@ -94,7 +95,7 @@ export function GroupPage() {
         </Section>)}
       </div>
 
-      <Section title="Consolidated profit and loss" actions={<span className="inline-form small"><input type="date" value={from} onChange={e => setFrom(e.target.value)} aria-label="From" /> to <input type="date" value={to} onChange={e => setTo(e.target.value)} aria-label="To" /></span>}>
+      <Section title="Consolidated profit and loss" actions={<span className="inline-form small"><input type="date" value={from} onChange={e => setFrom(e.target.value)} aria-label="From" /> to <input type="date" value={to} onChange={e => setTo(e.target.value)} aria-label="To" /> <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} /></span>}>
         <div data-testid="grp-pnl"><DataTable compact cols={[{ key: 'acc', label: 'Account', sticky: true }, ...list.map(e => ({ key: e.id, label: e.name, type: 'aed' as const })), { key: 'elim', label: 'Eliminations', type: 'aed' as const }, { key: 'group', label: 'Group', type: 'aed' as const }]}
           rows={rows} highlight={r => r._id === 'net' || r._id === 'inc'} /></div>
         <p className="small muted">Head Office costs sit with the parent company. Inter-company income (4060) and charges (6970) cancel out in the group column. Companies outside the UAE are consolidated in AED; their own figures are shown in their currency on their card. Charges to or from them carry no UAE VAT.</p>

@@ -54,6 +54,9 @@ export const DEC26_AR: Record<string, string> = {
   'Ledger accounts of {sku} saved. The value of its stock moved to the new account on {no}.': 'حُفظت الحسابات المحاسبية للصنف {sku}. نُقلت قيمة مخزونه إلى الحساب الجديد في {no}.',
   'This item no longer exists.': 'هذا الصنف لم يعد موجوداً.',
   '{skus}: posts to the stock adjustment account chosen on the item.': '{skus}: يُرحَّل إلى حساب تسوية المخزون المحدد في الصنف.',
+  // the date slider beside every From and To
+  'Date slider': 'شريط التواريخ', 'Drag the start date': 'اسحب تاريخ البداية', 'Drag the end date': 'اسحب تاريخ النهاية', 'Drag the date': 'اسحب التاريخ',
+  'Drag to change the date': 'اسحب لتغيير التاريخ', 'Drag an end, or drag the bar to move the whole period': 'اسحب أحد الطرفين، أو اسحب الشريط لتحريك الفترة كلها',
   // total discount and round-off on every document (26 Dec)
   'Total discount': 'إجمالي الخصم', 'Line discount': 'خصم البند', 'Before discount': 'قبل الخصم', 'Round off': 'التقريب', 'Round off amount': 'مبلغ التقريب', 'To {amt}': 'إلى {amt}',
   'Total discount in AED': 'إجمالي الخصم بالدرهم', 'Total discount in {cur}': 'إجمالي الخصم بعملة {cur}', 'Total discount as a percentage': 'إجمالي الخصم كنسبة مئوية',
