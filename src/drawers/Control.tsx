@@ -1,8 +1,9 @@
-import { t as tx } from '../lib/i18n'
+import { t as tx, tf } from '../lib/i18n'
 import { useEffect, useState } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
-import { Plus, Trash2 } from 'lucide-react'
+import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { useApp } from '../lib/store'
+import type { Asset } from '../lib/types'
 import { Drawer, Section, KV, StatusBadge, Field, DocStepper, AsideBlock, AsideRow } from '../components/ui'
 import { Btn, Actions, Postings } from './common'
 import { History } from '../components/Approvals'
@@ -12,7 +13,7 @@ import { ACC } from '../lib/accounting'
 import { fmtAED, fmtDate, today, round2 } from '../lib/util'
 import { EmployeePopup } from '../components/EmployeeSelect'
 import { draftTitle } from '../lib/draftTitle'
-import { asDraft, type DraftEdit, claimEmployeesOnServer, claimOnServer, decideClaimOnServer, payClaimOnServer, assetOnServer, disposeAssetOnServer } from '../lib/server'
+import { asDraft, type DraftEdit, claimEmployeesOnServer, assetEditOnServer, claimOnServer, decideClaimOnServer, payClaimOnServer, assetOnServer, disposeAssetOnServer } from '../lib/server'
 import { RecordDetails } from '../components/RecordDetails'
 import { ServerPostings } from './AnyStage'
 
@@ -31,6 +32,7 @@ export function AssetView({ id }: { id: string }) {
   const gl = round2((Number(proceeds) || 0) - bookValue(a))
   return (
     <Drawer wide title={<>{a.no} <StatusBadge status={status} /></>} subtitle={<>{a.name} · {a.category} · {branch}</>}
+      top={server && a.canEdit ? <Btn icon={<Pencil size={16} />} disabled={busy} onClick={() => openDrawer({ kind: 'asset-edit', id: a.id })} data-testid="asset-edit">Edit</Btn> : undefined}
       aside={<AsideBlock title="Values"><AsideRow label="Cost">{fmtAED(a.cost)}</AsideRow><AsideRow label="Depreciated">{fmtAED(accumulated(a))}</AsideRow><AsideRow label="Book value">{fmtAED(a.disposed ? 0 : bookValue(a))}</AsideRow><AsideRow label="Salvage">{fmtAED(a.salvage)}</AsideRow></AsideBlock>}>
       <KV items={[['Bought', fmtDate(a.purchaseDate)], ['Account', idx.data.accounts.find(x => x.code === a.account)?.name ?? a.account], ['Useful life', `${a.lifeMonths} months`], ['Per month', fmtAED(monthlyDep(a))], ['Months left', a.disposed ? '—' : String(monthsLeft)], ['Cost centre', branch]]} />
       {a.disposed && <p className="banner small" data-testid="asset-disposed">Disposed on {fmtDate(a.disposed.date)} for {fmtAED(a.disposed.proceeds)}: {a.disposed.gainLoss >= 0 ? 'gain' : 'loss'} of {fmtAED(Math.abs(a.disposed.gainLoss))}. <button className="link" onClick={() => openDrawer({ kind: 'journal', id: a.disposed!.journalId })}>{tx('See the journal')}</button></p>}
@@ -56,30 +58,42 @@ export function AssetView({ id }: { id: string }) {
   )
 }
 
-export function AssetNew() {
-  const { idx, act, user, busy, openDrawer, server, serverAct, branchesAllowed, prefs } = useApp()
+/** A new asset, and Edit of one not yet sold or scrapped: once a month is depreciated, only its name and category. */
+export function AssetNew({ editId }: { editId?: string } = {}) {
+  const { idx } = useApp()
+  const a = editId ? (idx.data.assets ?? []).find(x => x.id === editId) : undefined
+  if (editId && !a?.canEdit) return <Drawer title="Edit asset"><p>{tx("This asset can't be changed: it is sold or scrapped, or in a branch you do not work in.")}</p></Drawer>
+  return <AssetForm opened={a} />
+}
+function AssetForm({ opened }: { opened?: Asset }) {
+  const { idx, act, user, busy, openDrawer, closeDrawer, server, serverAct, branchesAllowed, prefs } = useApp()
+  // the copy the form was opened on: a save over someone else's change is refused by the server
+  const [a] = useState(opened)
   // a fixed asset account: an asset account that is not a bank and not one the system posts (on the server, any such account, so a new one can be added)
-  const fixed = idx.data.accounts.filter(a => a.type === 'Asset' && (server ? !a.bank && !a.system : a.code >= '1500' && a.code < '1590'))
+  const fixed = idx.data.accounts.filter(x => x.code === a?.account || (x.type === 'Asset' && (server ? !x.bank && !x.system : x.code >= '1500' && x.code < '1590')))
   const branches = server ? idx.data.branches.filter(b => branchesAllowed === 'all' || branchesAllowed.includes(b.id)) : idx.data.branches
-  const [f, setF] = useState({ name: '', category: 'Equipment', account: fixed.find(a => a.code === '1500')?.code ?? fixed[0]?.code ?? '1500', branchId: (server && prefs.branch !== 'all' ? prefs.branch : branches[0]?.id) ?? '', purchaseDate: today(), cost: '', lifeMonths: '60', salvage: '0' })
+  const [f, setF] = useState(a ? { name: a.name, category: a.category, account: a.account, branchId: a.branchId, purchaseDate: a.purchaseDate, cost: String(a.cost), lifeMonths: String(a.lifeMonths), salvage: String(a.salvage) }
+    : { name: '', category: 'Equipment', account: fixed.find(x => x.code === '1500')?.code ?? fixed[0]?.code ?? '1500', branchId: (server && prefs.branch !== 'all' ? prefs.branch : branches[0]?.id) ?? '', purchaseDate: today(), cost: '', lifeMonths: '60', salvage: '0' })
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF(s => ({ ...s, [k]: e.target.value }))
+  const held = !!a?.locked, stays = held ? tx('Depreciation is already posted from it, so it stays.') : undefined
   const save = () => {
     const input = { ...f, cost: Number(f.cost), lifeMonths: Number(f.lifeMonths), salvage: Number(f.salvage) || 0 }
+    if (a) { void serverAct(() => assetEditOnServer(a.id, a.rev ?? '', input), r => tf('{name} saved.', { name: r.no })).then(r => { if (r) closeDrawer() }); return }
     if (server) { void serverAct(() => assetOnServer(input), r => `${r.no} added. It depreciates from next month.`).then(r => { if (r) openDrawer({ kind: 'asset', id: r.id }, true) }); return }
     let id = ''; if (act(d => { id = addAsset(d, input, user.id).id }, 'Asset added. It depreciates from next month.')) openDrawer({ kind: 'asset', id }, true)
   }
   return (
-    <Drawer title="Add a fixed asset" subtitle="Record something bought to use for years, not to resell. The purchase itself is booked through its bill or a journal."
-      footer={<Actions><Btn perm={['finance', 'post']} variant="primary" disabled={busy} onClick={save} data-testid="asset-save">Add asset</Btn></Actions>}>
+    <Drawer title={a ? tf('Edit {name}', { name: a.no }) : 'Add a fixed asset'} cancel={!!a} subtitle="Record something bought to use for years, not to resell. The purchase itself is booked through its bill or a journal."
+      footer={<Actions><Btn perm={['finance', 'post']} variant="primary" disabled={busy} onClick={save} data-testid="asset-save">{a ? 'Save changes' : 'Add asset'}</Btn></Actions>}>
       <div className="form-grid">
         <Field label="Name" required><input value={f.name} onChange={set('name')} placeholder="Forklift, laptop, delivery van…" data-testid="asset-name" /></Field>
-        <Field label="Category"><select value={f.category} onChange={set('category')} data-testid="asset-category">{['Equipment', 'Warehouse equipment', 'Vehicles', 'Furniture', 'IT equipment', 'Buildings'].map(c => <option key={c}>{c}</option>)}</select></Field>
-        <Field label="Account" required><MasterSelect kind="account" accountType="Asset" newOnServer value={f.account} onChange={v => setF(s => ({ ...s, account: v }))} testid="asset-account">{fixed.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</MasterSelect></Field>
-        <Field label="Cost centre" required><MasterSelect kind="branch" newOnServer value={f.branchId} onChange={v => setF(s => ({ ...s, branchId: v }))} testid="asset-branch">{branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect></Field>
-        <Field label="Bought on" required><input type="date" value={f.purchaseDate} max={server ? today() : undefined} onChange={set('purchaseDate')} data-testid="asset-date" /></Field>
-        <Field label="Cost (AED)" required><input type="number" min={0} value={f.cost} onChange={set('cost')} data-testid="asset-cost-in" /></Field>
-        <Field label="Useful life (months)" required><input type="number" min={1} value={f.lifeMonths} onChange={set('lifeMonths')} data-testid="asset-life" /></Field>
-        <Field label="Salvage value (AED)" hint={Number(f.cost) > 0 ? `${fmtAED(round2((Number(f.cost) - (Number(f.salvage) || 0)) / (Number(f.lifeMonths) || 1)))} a month` : undefined}><input type="number" min={0} value={f.salvage} onChange={set('salvage')} data-testid="asset-salvage" /></Field>
+        <Field label="Category"><select value={f.category} onChange={set('category')} data-testid="asset-category">{[...new Set(['Equipment', 'Warehouse equipment', 'Vehicles', 'Furniture', 'IT equipment', 'Buildings', f.category])].map(c => <option key={c}>{c}</option>)}</select></Field>
+        <Field label="Account" required hint={stays}>{held ? <input value={`${f.account} · ${idx.data.accounts.find(x => x.code === f.account)?.name ?? ''}`} disabled data-testid="asset-account" /> : <MasterSelect kind="account" accountType="Asset" newOnServer value={f.account} onChange={v => setF(s => ({ ...s, account: v }))} testid="asset-account">{fixed.map(x => <option key={x.code} value={x.code}>{x.code} · {x.name}</option>)}</MasterSelect>}</Field>
+        <Field label="Cost centre" required hint={stays}>{held ? <input value={idx.data.branches.find(b => b.id === f.branchId)?.name ?? f.branchId} disabled data-testid="asset-branch" /> : <MasterSelect kind="branch" newOnServer value={f.branchId} onChange={v => setF(s => ({ ...s, branchId: v }))} testid="asset-branch">{branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect>}</Field>
+        <Field label="Bought on" required hint={stays}><input type="date" value={f.purchaseDate} disabled={held} max={server ? today() : undefined} onChange={set('purchaseDate')} data-testid="asset-date" /></Field>
+        <Field label="Cost (AED)" required hint={stays}><input type="number" min={0} value={f.cost} disabled={held} onChange={set('cost')} data-testid="asset-cost-in" /></Field>
+        <Field label="Useful life (months)" required hint={stays}><input type="number" min={1} value={f.lifeMonths} disabled={held} onChange={set('lifeMonths')} data-testid="asset-life" /></Field>
+        <Field label="Salvage value (AED)" hint={stays ?? (Number(f.cost) > 0 ? `${fmtAED(round2((Number(f.cost) - (Number(f.salvage) || 0)) / (Number(f.lifeMonths) || 1)))} a month` : undefined)}><input type="number" min={0} value={f.salvage} disabled={held} onChange={set('salvage')} data-testid="asset-salvage" /></Field>
       </div>
     </Drawer>
   )

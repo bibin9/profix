@@ -158,8 +158,8 @@ export type DrawerSpec = { keep?: boolean; typed?: string
   | { kind: 'bill'; id: string } | { kind: 'bill-new'; poId?: string; supplierId?: string; full?: boolean; /** filled in from a received e-invoice */ einv?: string } | { kind: 'grni' } | { kind: 'stock-figure'; sku: string; wh: string; figure: import('./stockstatus').StockFigure } | { kind: 'payment'; id: string } | { kind: 'supplier-pay'; supplierId?: string; billId?: string; full?: boolean }
   | { kind: 'journal'; id: string } | { kind: 'journal-new' } | { kind: 'pdc'; id: string } | { kind: 'ste'; id: string } | { kind: 'count-new' } | { kind: 'ste-new'; purpose: 'Material Issue' | 'Material Receipt' | 'Damage'; /** the branch whose store it starts on */ branchId?: string; /** the project the goods are for */ projectId?: string } | { kind: 'lcv'; id: string } | { kind: 'lcv-new'; receiptNo?: string } | { kind: 'pdc-new'; direction: 'in' | 'out'; partyId?: string }
   | { kind: 'wo'; id: string } | { kind: 'wo-new'; bomId?: string } | { kind: 'bom'; id: string } | { kind: 'bom-new' }
-  | { kind: 'project'; id: string } | { kind: 'project-new' } | { kind: 'project-edit'; id: string } | { kind: 'time-new'; projectId?: string } | { kind: 'time-edit'; id: string } | { kind: 'service'; id: string } | { kind: 'service-new' }
-  | { kind: 'asset'; id: string } | { kind: 'asset-new' } | { kind: 'claim'; id: string } | { kind: 'claim-new' }
+  | { kind: 'project'; id: string } | { kind: 'project-new' } | { kind: 'project-edit'; id: string } | { kind: 'time-new'; projectId?: string } | { kind: 'time-edit'; id: string } | { kind: 'service'; id: string } | { kind: 'service-new' } | { kind: 'service-edit'; id: string } | { kind: 'task-edit'; id: string }
+  | { kind: 'asset'; id: string } | { kind: 'asset-new' } | { kind: 'asset-edit'; id: string } | { kind: 'claim'; id: string } | { kind: 'claim-new' }
   // client feedback 16 Dec: Pay advance from a purchase order, Collect deposit from a sales order (a popup over the order)
   | { kind: 'order-advance'; side: 'po' | 'so'; id: string }
   // client list 23 Dec: a customer deposit or supplier advance has its own panel, opened from its number

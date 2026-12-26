@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { orHold } from './postingDrafts.js'
 import { withCompany, type Tx } from '../db.js'
 import { audit } from '../audit.js'
-import { can, canBranch, requirePerm, requireBranch, screenCan, seesStockCost, notFound, badRequest, conflict, type Principal } from '../access.js'
+import { can, canBranch, requirePerm, requireBranch, screenCan, seesStockCost, notFound, badRequest, conflict, changedSince, type Principal } from '../access.js'
 import { nextDocNo } from '../numbering.js'
 import { D, r2, parseDecIn, type Decimal } from '../money.js'
 import { today } from '../stock.js'
@@ -24,7 +24,7 @@ const seesCost = (p: Principal) => can(p, 'finance', 'view') || can(p, 'hr', 'vi
 interface PRow { id: string; no: string; name: string; customerId: string; customerName: string; branchId: string; branchName: string; managerId: string | null; managerName: string | null
   start: string; end: string; billing: 'time' | 'fixed'; rate: string; contractValue: string; budgetCost: string; status: 'Open' | 'On hold' | 'Completed'
   /** changes with every save: an edit made on an older copy is refused */ rev: string; /** what can no longer change on it */ locks: ('customer' | 'branch' | 'billing')[] }
-interface TRow { id: string; no: string; projectId: string; title: string; empId: string | null; empName: string | null; due: string; estHours: string; status: 'To do' | 'In progress' | 'Done'; hours: string }
+interface TRow { id: string; no: string; projectId: string; title: string; empId: string | null; empName: string | null; due: string; estHours: string; status: 'To do' | 'In progress' | 'Done'; hours: string; rev: string }
 interface ERow { id: string; projectId: string; taskId: string | null; taskTitle: string | null; empId: string; empName: string; date: string; hours: string; billable: boolean; note: string; invoiceId: string | null; invoiceNo: string | null; hourly: string
   rev: string; /** the check-in or site muster the hours came from */ source: 'checkin' | 'muster' | null }
 
@@ -45,7 +45,7 @@ async function projects(tx: Tx, p: Principal, id?: string): Promise<PRow[]> {
 async function tasks(tx: Tx, companyId: string, ids: string[]): Promise<TRow[]> {
   if (!ids.length) return []
   return (await tx.query<TRow>(
-    `SELECT t.id, t.doc_no AS no, t.project_id AS "projectId", t.title, t.emp_id AS "empId", e.name AS "empName", to_char(t.due_date,'YYYY-MM-DD') AS due, t.est_hours AS "estHours", t.status,
+    `SELECT t.id, t.doc_no AS no, t.project_id AS "projectId", t.title, t.emp_id AS "empId", e.name AS "empName", to_char(t.due_date,'YYYY-MM-DD') AS due, t.est_hours AS "estHours", t.status, t.xmin::text AS rev,
             COALESCE((SELECT sum(hours) FROM time_entry x WHERE x.company_id=t.company_id AND x.task_id=t.id), 0)::text AS hours
        FROM project_task t LEFT JOIN employee e ON e.company_id=t.company_id AND e.id=t.emp_id
       WHERE t.company_id=$1 AND t.project_id = ANY($2) ORDER BY t.due_date, t.doc_no`, [companyId, ids])).rows
@@ -202,7 +202,7 @@ export async function projectRoutes(app: FastifyInstance) {
     return withCompany(db, p.companyId, async tx => {
       const pr = await lockProject(tx, p, id)
       if (pr.status === 'Completed') throw conflict(`${pr.no} is completed.`)
-      if (pr.rev !== b.rev) throw conflict(`${pr.no} was changed by someone else since you opened it. Open it again to see the latest.`)
+      if (pr.rev !== b.rev) throw changedSince(pr.no)
       checkFields(b, pr, { name: 'name' })
       const kept = (what: PRow['locks'][number], changed: boolean, label: string) => { if (changed && pr.locks.includes(what)) throw conflict(`The ${label} of ${pr.no} can no longer change: it is already used on its estimate, invoices or stock entries.`) }
       kept('customer', b.customerId !== pr.customerId, 'customer'); kept('branch', b.branchId !== pr.branchId, 'branch'); kept('billing', b.billing !== pr.billing, 'billing')
@@ -260,6 +260,29 @@ export async function projectRoutes(app: FastifyInstance) {
         [p.companyId, tid, no, id, b.title, b.empId || null, b.due, est.toFixed(2), p.userId])
       await audit(tx, p, 'create', 'project_task', tid, null, { no, project: pr.no, title: b.title }, req.ip)
       return { id: tid, no }
+    })
+  })
+
+  /** Correct a task while its project is open. */
+  app.put('/project-tasks/:id', async req => {
+    const p = me(req)
+    requirePerm(p, 'projects', 'create')
+    const { id } = req.params as { id: string }
+    const b = TaskIn.extend({ rev: z.string().max(40) }).parse(req.body)
+    const est = parseDecIn(b.estHours, 'Estimated hours', { min: 0, dp: 2 })
+    return withCompany(db, p.companyId, async tx => {
+      const of = (await tx.query<{ project_id: string }>('SELECT project_id FROM project_task WHERE company_id=$1 AND id=$2', [p.companyId, id])).rows[0]
+      if (!of) throw notFound('Task')
+      const pr = await lockProject(tx, p, of.project_id)
+      if (pr.status !== 'Open') throw conflict(`${pr.no} is ${pr.status.toLowerCase()}.`)
+      const t = (await tx.query<{ no: string; title: string; empId: string | null; due: string; estHours: string; rev: string }>(
+        `SELECT doc_no AS no, title, emp_id AS "empId", to_char(due_date,'YYYY-MM-DD') AS due, est_hours::text AS "estHours", xmin::text AS rev FROM project_task WHERE company_id=$1 AND id=$2`, [p.companyId, id])).rows[0]!
+      if (t.rev !== b.rev) throw changedSince(t.no)
+      if (b.empId && b.empId !== t.empId) await employee(tx, p.companyId, b.empId)
+      const next = { title: b.title, empId: b.empId || null, due: b.due, estHours: est.toFixed(2) }
+      await tx.query('UPDATE project_task SET title=$3, emp_id=$4, due_date=$5, est_hours=$6 WHERE company_id=$1 AND id=$2', [p.companyId, id, next.title, next.empId, next.due, next.estHours])
+      await audit(tx, p, 'update', 'project_task', id, { title: t.title, empId: t.empId, due: t.due, estHours: t.estHours }, next, req.ip)
+      return { id, no: t.no }
     })
   })
 

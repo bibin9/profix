@@ -1,6 +1,7 @@
+import { t, tf } from '../lib/i18n'
 import { DeleteRecord } from '../components/DeleteRecord'
 import { useEffect, useState } from 'react'
-import { departmentsOnServer, renameDeptOnServer, unitUpdateOnServer, type SDeptRow } from '../lib/server'
+import { departmentsOnServer, renameDeptOnServer, unitUpdateOnServer, compoundUnitEditOnServer, type SDeptRow } from '../lib/server'
 import { Plus } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { DataTable } from '../components/DataTable'
@@ -12,6 +13,9 @@ export function UnitsPage() {
   const { idx, openDrawer, server, can, act, serverAct } = useApp()
   // BRD BR-11: a unit's description and UQC are edited in a popup; its code and conversions stay
   const [ed, setEd] = useState<(UnitDef & { uqcIn: string; nameIn: string }) | null>(null)
+  // a compound unit: its two units and its conversion (items keep the packs saved on them)
+  const [cu, setCu] = useState<{ code: string; first: string; factor: string; second: string } | null>(null)
+  const saveCu = () => { if (cu) void serverAct(() => compoundUnitEditOnServer(cu.code, { first: cu.first, factor: Number(cu.factor), second: cu.second }), r => tf('{name} saved.', { name: r.code })).then(r => { if (r) setCu(null) }) }
   const saveEd = () => {
     if (!ed) return
     const done = () => setEd(null)
@@ -40,8 +44,17 @@ export function UnitsPage() {
       </Section>
       <Section title="Compound units" actions={<Btn perm={['inventory', 'create']} size="sm" icon={<Plus size={14} />} onClick={() => openDrawer({ kind: 'unit-new', compound: true })} data-testid="cu-new">New compound unit</Btn>}>
         <p className="small muted">Two existing units joined by a conversion, such as DZN of 12 PCS. When an item counted in the smaller unit is given the bigger one as a pack, the conversion fills in by itself (chains work too: PLT of 40 CTN and CTN of 10 BOX give a pallet of 400 boxes).</p>
-        <div data-testid="cu-list"><DataTable tools compact cols={[{ key: 'code', label: 'Compound unit' }, { key: 'first', label: 'First unit' }, { key: 'factor', label: 'Conversion', type: 'num' }, { key: 'second', label: 'Second unit' }]}
+        <div data-testid="cu-list"><DataTable tools compact cols={[{ key: 'code', label: 'Compound unit' }, { key: 'first', label: 'First unit' }, { key: 'factor', label: 'Conversion', type: 'num' }, { key: 'second', label: 'Second unit' },
+          ...(server && can('inventory', 'create') ? [{ key: 'edit', label: '', noSort: true, noCsv: true, render: (r: Record<string, unknown>) => <button className="btn btn-sm btn-edit" onClick={e => { e.stopPropagation(); setCu({ code: String(r._id), first: String(r.first), factor: String(r.factor), second: String(r.second) }) }} data-testid={`cu-edit-${r._id}`}>{t('Edit')}</button> }] : [])]}
           rows={compoundUnits(d).map(u => ({ _id: u.code, code: u.code, first: u.compound!.first, factor: u.compound!.factor, second: u.compound!.second }))} empty="No compound units yet." /></div>
+        {cu && <Modal title={tf('Edit {name}', { name: cu.code })} onClose={() => setCu(null)} actions={<><Btn onClick={() => setCu(null)}>Cancel</Btn><Btn variant="primary" disabled={!(Number(cu.factor) > 1) || cu.first === cu.second} onClick={saveCu} data-testid="cu-edit-save">Save</Btn></>}>
+          <div className="form-grid flat" data-testid="cu-edit">
+            <Field label="First unit (bigger)" required><select value={cu.first} onChange={e => setCu({ ...cu, first: e.target.value })} data-testid="cu-edit-first">{simpleUnits(d).filter(u => u.code !== cu.second).map(u => <option key={u.code} value={u.code}>{u.code} · {u.name}</option>)}</select></Field>
+            <Field label="Holds (conversion)" required><input type="number" min={2} value={cu.factor} onChange={e => setCu({ ...cu, factor: e.target.value })} data-testid="cu-edit-factor" /></Field>
+            <Field label="Second unit (smaller)" required><select value={cu.second} onChange={e => setCu({ ...cu, second: e.target.value })} data-testid="cu-edit-second">{simpleUnits(d).filter(u => u.code !== cu.first).map(u => <option key={u.code} value={u.code}>{u.code} · {u.name}</option>)}</select></Field>
+            <p className="small muted">{t('Used for the packs added from now on. Items keep the packs already saved on them.')}</p>
+          </div>
+        </Modal>}
       </Section>
       <Section title="Items packed in more than one unit">
         <div data-testid="unit-items"><DataTable tools compact cols={[{ key: 'sku', label: 'Item' }, { key: 'name', label: 'Name' }, { key: 'base', label: 'Stock unit' }, { key: 'packs', label: 'Packs' }, { key: 'buy', label: 'Buy in' }, { key: 'sell', label: 'Sell in' }]}

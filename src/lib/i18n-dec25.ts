@@ -59,4 +59,14 @@ export const DEC25_AR: Record<string, string> = {
   'With tax': 'شامل الضريبة',
   'The price of one unit with VAT. Type it here and the price without VAT is worked out, or the other way round.': 'سعر الوحدة شاملاً ضريبة القيمة المضافة. اكتبه هنا فيُحسب السعر بدون الضريبة، أو العكس.',
   'From the item master. Change it here for this document only.': 'من بطاقة الصنف. غيّره هنا لهذا المستند فقط.',
+  // 26 Dec: Edit on assets, prepaid schedules, letters of credit, service calls, tasks, estimates, recruitment, goals, compound units, tills and devices
+  'Edit asset': 'تعديل الأصل', 'Edit service call': 'تعديل طلب الخدمة', 'Edit task': 'تعديل المهمة', 'Edit till': 'تعديل نقطة البيع', 'Edit goals': 'تعديل الأهداف', 'Edit goals of {name}': 'تعديل أهداف {name}', 'Goals saved.': 'حُفظت الأهداف.',
+  "This asset can't be changed: it is sold or scrapped, or in a branch you do not work in.": 'لا يمكن تعديل هذا الأصل: فقد بيع أو أُتلف، أو أنه في فرع لا تعمل فيه.',
+  "This call can't be changed: it is already resolved.": 'لا يمكن تعديل هذا الطلب: فقد تم حله.',
+  "This task can't be changed: its project is not open.": 'لا يمكن تعديل هذه المهمة: مشروعها غير مفتوح.',
+  'Depreciation is already posted from it, so it stays.': 'رُحّل الإهلاك بناءً عليه، لذا يبقى كما هو.',
+  'Already posted to the books, so it stays.': 'مُرحّل في الدفاتر، لذا يبقى كما هو.', 'A month is already posted, so it stays.': 'رُحّل شهر بالفعل، لذا يبقى كما هو.',
+  'Its BOQ lines are under the sections of this trade, so it stays.': 'بنود جدول الكميات تحت أقسام هذا التخصص، لذا يبقى كما هو.',
+  'Used for the packs added from now on. Items keep the packs already saved on them.': 'يُستخدم للعبوات التي تُضاف من الآن. تحتفظ الأصناف بالعبوات المحفوظة عليها.',
+  'The supplier, bank account, amount, margin and charges are already posted, so they stay. To change those, cancel this LC and open it again.': 'المورد والحساب البنكي والمبلغ والهامش والرسوم مُرحّلة، لذا تبقى كما هي. لتغييرها ألغِ هذا الاعتماد وافتحه من جديد.',
 }
