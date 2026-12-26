@@ -8,6 +8,7 @@ import { balance, notBelowZero } from '../lib/engine'
 import { basket, closeShift, openShift, posSale, shiftSummary, startShift, terminals, type PosLine } from '../lib/pos'
 import { createTemplate, makeVariants, repriceVariants, stockMatrix, templatesOf, variantsOf } from '../lib/variants'
 import { printHtml } from '../lib/printDoc'
+import { RoundOff, TotalDiscount, useAdjust } from '../components/Adjust'
 import { posTerminalOnServer, posOpenShiftOnServer, posSaleOnServer, posCloseShiftOnServer } from '../lib/server'
 import { DataTable } from '../components/DataTable'
 import { Btn, PageHeader, Section, Field, Badge } from '../components/ui'
@@ -39,7 +40,9 @@ export function PosPage() {
   const [closing, setClosing] = useState(false)
   const [last, setLast] = useState<string | null>(null)
   const canSell = can('sales', 'create')
-  const b = basket(cart)
+  // client 26 Dec: a discount on the whole bill and a round-off, each to its own ledger
+  const adj = useAdjust()
+  const b = basket(cart, undefined, server ? adj : undefined)
   const stock = (sku: string) => (t ? notBelowZero(balance(d, sku, t.wh)) : 0)
   const sellable = d.items.filter(i => !i.hasVariants)
   const hits = useMemo(() => {
@@ -59,8 +62,8 @@ export function PosPage() {
   const charge = () => {
     const okMsg = change ? `Paid. Give change of ${fmtAED(change)}.` : 'Paid.'
     if (server) {
-      if (sh) void serverAct(() => posSaleOnServer({ shiftId: sh.id, lines: cart, cash: Number(cash) || 0, card: Number(card) || 0, cardRef: Number(card) ? cardRef : undefined }), r => Number(r.change) ? `Paid. Give change of ${fmtAED(Number(r.change))}.` : okMsg)
-        .then(r => { if (r) { setCart([]); setCash(''); setCard(''); setCardRef(''); setLast(r.id) } })
+      if (sh) void serverAct(() => posSaleOnServer({ shiftId: sh.id, docDisc: adj.docDisc, roundOff: adj.roundOff, lines: cart, cash: Number(cash) || 0, card: Number(card) || 0, cardRef: Number(card) ? cardRef : undefined }), r => Number(r.change) ? `Paid. Give change of ${fmtAED(Number(r.change))}.` : okMsg)
+        .then(r => { if (r) { setCart([]); adj.setForm({}); setCash(''); setCard(''); setCardRef(''); setLast(r.id) } })
       return
     }
     let no = ''
@@ -70,7 +73,7 @@ export function PosPage() {
   const printReceipt = () => {
     if (!lastSale) return
     const inv = d.invoices.find(i => i.id === lastSale.invoiceId)
-    printHtml(`<div style="font-family:monospace;max-width:300px;margin:auto"><h3 style="text-align:center">${esc(d.company.name)}</h3><p style="text-align:center">${esc(t?.name ?? '')}<br>TRN ${esc(d.company.trn ?? '')}<br>Tax invoice ${esc(inv?.no ?? '')} · ${esc(lastSale.no)}<br>${fmtDate(lastSale.date)}</p><table style="width:100%">${lastSale.lines.map(l => `<tr><td>${l.qty} × ${esc(idx.items.get(l.sku)?.name ?? l.sku)}${l.discPct ? ` (−${l.discPct}%)` : ''}</td><td style="text-align:right">${l.net.toFixed(2)}</td></tr>`).join('')}</table><hr><p>Net ${lastSale.net.toFixed(2)}<br>VAT ${lastSale.vat.toFixed(2)}<br><b>Total ${fmtAED(lastSale.total)}</b><br>Cash ${lastSale.cash.toFixed(2)} · Card ${lastSale.card.toFixed(2)}${lastSale.change ? `<br>Change ${lastSale.change.toFixed(2)}` : ''}</p><p style="text-align:center">Thank you</p></div>`, 'receipt')
+    printHtml(`<div style="font-family:monospace;max-width:300px;margin:auto"><h3 style="text-align:center">${esc(d.company.name)}</h3><p style="text-align:center">${esc(t?.name ?? '')}<br>TRN ${esc(d.company.trn ?? '')}<br>Tax invoice ${esc(inv?.no ?? '')} · ${esc(lastSale.no)}<br>${fmtDate(lastSale.date)}</p><table style="width:100%">${lastSale.lines.map(l => `<tr><td>${l.qty} × ${esc(idx.items.get(l.sku)?.name ?? l.sku)}${l.discPct ? ` (−${l.discPct}%)` : ''}</td><td style="text-align:right">${l.net.toFixed(2)}</td></tr>`).join('')}</table><hr><p>${lastSale.docDiscount ? `Total discount −${lastSale.docDiscount.toFixed(2)}<br>` : ''}Net ${lastSale.net.toFixed(2)}<br>VAT ${lastSale.vat.toFixed(2)}<br>${lastSale.roundOff ? `Round off ${lastSale.roundOff < 0 ? '−' : '+'}${Math.abs(lastSale.roundOff).toFixed(2)}<br>` : ''}<b>Total ${fmtAED(lastSale.total)}</b><br>Cash ${lastSale.cash.toFixed(2)} · Card ${lastSale.card.toFixed(2)}${lastSale.change ? `<br>Change ${lastSale.change.toFixed(2)}` : ''}</p><p style="text-align:center">Thank you</p></div>`, 'receipt')
   }
   const x = sh ? shiftSummary(d, sh.id) : null
   const closed = (d.posShifts ?? []).filter(s => s.terminalId === till && s.status === 'Closed').sort((a, b2) => (b2.closedOn ?? '').localeCompare(a.closedOn ?? '') || b2.no.localeCompare(a.no))
@@ -116,8 +119,10 @@ export function PosPage() {
             : <p className="muted small">Scan or tap an item to start a bill.</p>}
           <div className="pos-totals">
             {b.discount > 0 && <div><span>Discount</span><span>−{fmtAED(b.discount)}</span></div>}
+            {server && cart.length > 0 && <TotalDiscount value={adj.disc} onChange={adj.setDisc} base={b.gross} testid="pos-discount" />}
             <div><span>Net</span><span>{fmtAED(b.net)}</span></div>
             <div><span>VAT</span><span>{fmtAED(b.vat)}</span></div>
+            {server && cart.length > 0 && <RoundOff value={adj.ro} onChange={adj.setRo} before={b.before} testid="pos-round-off" />}
             <div className="pos-total"><span>Total</span><span data-testid="pos-total">{fmtAED(b.total)}</span></div>
           </div>
           <div className="form-grid">

@@ -1506,7 +1506,9 @@ const soIdsOf = (head: string | null, lines: { soId?: string | null }[]) => { co
 export interface SOpenSOLine { soId: string; docNo: string; date: string; customerId: string; customerName: string; branchId: string; wh: string; whName: string; currency: string | null; fxRate: string | null
   customerRef: string; status: string; lineNo: number; sku: string; name: string; description?: string; kind: string; qty: string; delivered: string; invoiced: string; left: string; /** Workflow Studio 2A: of left, goods still in the store */ ahead?: string; unitPrice: string; net: string; vat: string
   /** 14 Dec: stock still to deliver on the line (asked with withUndelivered), and the delivery notes whose goods on it are not yet invoiced */
-  undelivered?: string; deliveryNotes?: string[] }
+  undelivered?: string; deliveryNotes?: string[]
+  /** 26 Dec: the line's share of the order's discount, what is left to invoice of the line, the order's lines not fully invoiced, and the round-off left on it */
+  docDiscount?: string; ofOrder?: string; openLines?: number; roundOffLeft?: string }
 export const openSOLinesOnServer = (q: { customerId: string; for: 'deliver' | 'invoice'; withUndelivered?: boolean }) =>
   api<SOpenSOLine[]>('GET', `/sales-orders/open-lines?customerId=${encodeURIComponent(q.customerId)}&for=${q.for}${q.withUndelivered ? '&withUndelivered=1' : ''}`)
 type MultiSO = { soId: string; lines: { lineNo: number; qty: number }[] }[]
@@ -1520,8 +1522,8 @@ export const invoiceManyOnServer = (b: { date: string; orders: MultiSO; deliver?
 /** 14 Dec: several open quotations of one customer into one sales order. */
 /** Several quotations into one order, then confirmed like any new order, as convertQuoteOnServer does (stock reserved);
  *  only an order over the customer's credit limit stays on credit hold, or one the company holds for approval. */
-export async function quotesToOrderOnServer(b: { ids: string[]; wh?: string; customerRef?: string; roundOff?: number }) {
-  const so = await api<{ id: string; docNo: string }>('POST', '/quotations/convert-many', { ids: b.ids, ...(b.wh ? { wh: b.wh } : {}), customerRef: b.customerRef ?? '', ...adjOver({ roundOff: b.roundOff }) })
+export async function quotesToOrderOnServer(b: { ids: string[]; wh?: string; customerRef?: string } & Adjust) {
+  const so = await api<{ id: string; docNo: string }>('POST', '/quotations/convert-many', { ids: b.ids, ...(b.wh ? { wh: b.wh } : {}), customerRef: b.customerRef ?? '', ...adjOver(b) })
   try { const c = await orApproval('sales_order', so.id, () => api('POST', `/sales-orders/${so.id}/confirm`, {})); if (c.waiting !== undefined) return { ...so, held: undefined as string | undefined, waiting: c.waiting as string | undefined } }
   catch (e) {
     if (e instanceof ApiError && e.code === 'credit_limit') return { ...so, held: e.message, waiting: undefined as string | undefined }
@@ -1539,7 +1541,7 @@ export const purchaseReturnManyOnServer = (b: { supplierId: string; date: string
     { supplierId: b.supplierId, date: b.date, reason: b.reason.trim(), orders: b.orders.map(x => ({ poId: x.poId, ...adjOver({ roundOff: x.roundOff }), lines: x.lines.filter(l => l.qty > 0).map(l => ({ lineNo: l.lineNo, qty: dec(l.qty, 4) })) })).filter(x => x.lines.length), ...warrantyOf(b.warranty) })
 /** 14 Dec: one supplier bill for goods received on several orders of the supplier, each line at the price billed. */
 export const billOrdersOnServer = (b: { supplierId: string; supplierInvoiceNo: string; date: string; lines: { poId: string; lineNo: number; qty: number; price: number }[] } & Adjust) =>
-  api<{ id: string; docNo: string; total: string }>('POST', '/purchase-bills', { supplierId: b.supplierId, supplierInvoiceNo: b.supplierInvoiceNo.trim(), date: b.date, ...adjOver({ docDisc: b.docDisc || undefined, roundOff: b.roundOff }),
+  api<{ id: string; docNo: string; total: string }>('POST', '/purchase-bills', { supplierId: b.supplierId, supplierInvoiceNo: b.supplierInvoiceNo.trim(), date: b.date, ...adjOver(b),
     poIds: [...new Set(b.lines.map(l => l.poId))], lines: b.lines.filter(l => l.qty > 0).map(l => ({ poId: l.poId, poLineNo: l.lineNo, qty: dec(l.qty, 4), unitPrice: dec(l.price, 4) })) })
 /** A delivery note without a sales order (10 Dec): the goods go out now; an order is kept behind it to invoice them later. */
 export const deliveryNoteOnServer = (b: { customerId: string; wh: string; date: string; vehicle?: string; customerRef?: string; quotationId?: string; lines: { sku: string; qty: number; price?: number; disc?: number; uom?: string; mix?: boolean; tax?: string; desc?: string }[] } & Adjust) =>
@@ -1641,6 +1643,11 @@ export interface SRevalRun { runId: string; date: string; journals: string; reve
 /** Revaluation runs, and cancelling one with a reason (MC-09). */
 export const revaluationsOnServer = () => api<SRevalRun[]>('GET', '/fx/revaluations')
 export const cancelRevaluationOnServer = (runId: string, reason: string) => api<{ runId: string; cancelled: boolean; journals: string[] }>('POST', `/fx/revaluations/${runId}/cancel`, { reason })
+/* ---------------- total discount and round-off (26 Dec) ---------------- */
+/** The ledgers the discount on a whole document and the round-off post to; null: the standard one named beside it. */
+export interface SAdjustLedgers { salesDiscountAccount: string | null; purchaseDiscountAccount: string | null; roundOffAccount: string | null }
+export const adjustLedgersOnServer = () => api<SAdjustLedgers & { salesDiscountStandard: string | null; purchaseDiscountStandard: string | null; roundOffStandard: string | null }>('GET', '/settings/bill-adjustments')
+export const setAdjustLedgersOnServer = (b: SAdjustLedgers) => api<SAdjustLedgers>('PUT', '/settings/bill-adjustments', b)
 /* ---------------- point of sale ---------------- */
 export const posTerminalOnServer = (name: string, wh: string) => api<{ id: string }>('POST', '/pos/terminals', { name, wh })
 export const posOpenShiftOnServer = (terminalId: string, float: number) => api<{ id: string; no: string }>('POST', '/pos/shifts', { terminalId, float: String(float) })
@@ -1715,7 +1722,7 @@ export async function billFromPOOnServer(poId: string, p: { supplierRef: string;
   const charges = (p.charges ?? []).filter(c => c.supplierId && Number(c.amount) > 0).map(c => ({ supplierId: c.supplierId, supplierInvoiceNo: c.supplierRef.trim(), chargeType: c.chargeType,
     amount: dec(Number(c.amount), 2), ...(c.taxCode ? { taxCode: c.taxCode } : {}), ...(c.description?.trim() ? { description: c.description.trim() } : {}) }))
   return api<{ id: string; docNo: string; charges?: { docNo: string; supplierName: string; chargeType: string; total: string }[] }>('POST', '/purchase-bills',
-    { supplierId: po.supplierId, supplierInvoiceNo: p.supplierRef.trim() || `${po.docNo}-BILL`, date: p.date, poId, lines, ...adjOver({ docDisc: p.docDiscount || undefined, roundOff: p.roundOff }), ...(p.edit?.extra.some(l => l.sku && l.qty > 0) && p.edit.wh ? { wh: p.edit.wh } : {}), ...(charges.length ? { charges, allocateBy: p.allocateBy ?? 'value' } : {}) })
+    { supplierId: po.supplierId, supplierInvoiceNo: p.supplierRef.trim() || `${po.docNo}-BILL`, date: p.date, poId, lines, ...adjOver({ docDisc: p.docDiscount, roundOff: p.roundOff }), ...(p.edit?.extra.some(l => l.sku && l.qty > 0) && p.edit.wh ? { wh: p.edit.wh } : {}), ...(charges.length ? { charges, allocateBy: p.allocateBy ?? 'value' } : {}) })
 }
 /** One charge from another supplier on a bill: their invoice no., what it is, and the amount before VAT. */
 export interface LandedChargeIn { supplierId: string; supplierRef: string; chargeType: string; amount: string; taxCode?: string; description?: string }

@@ -1499,9 +1499,11 @@ export async function salesRoutes(app: FastifyInstance) {
       const w = await warehouse(tx, p.companyId, whId)
       if (w.branchId !== first.branchId) throw badRequest(`${w.name} is not in the quotations' branch.`)
       requireBranch(p, w.branchId)
-      const asQuoted = !b.lines && b.roundOff === undefined
+      const asQuoted = !b.lines && b.roundOff === undefined && b.docDiscount === undefined
+      // a discount typed on the order takes the place of the quotations' own
+      const own = (l: LineInT): LineInT => b.docDiscount === undefined ? l : { ...l, discount: D(l.discount).minus(l.docShare ?? 0), docShare: undefined }
       const priced = b.lines ? await priceLines(tx, p, c, b.lines, b.docDiscount, undefined, false, 2, b.roundOff)
-        : await priceLines(tx, p, c, mergeQuoteLines(qs), undefined, undefined, false, 2, asQuoted ? qs.reduce((t, q) => t.plus(D(q.roundOff)), D(0)) : b.roundOff)
+        : await priceLines(tx, p, c, mergeQuoteLines(qs).map(own), b.docDiscount, undefined, false, 2, b.roundOff ?? qs.reduce((t, q) => t.plus(D(q.roundOff)), D(0)))
       const soId = randomUUID()
       const docNo = await proc.docNo(tx, p, 'sales', 'SO', today(), w.branchId)
       const nos = qs.map(q => q.docNo).join(', ')
@@ -1807,7 +1809,7 @@ export async function salesRoutes(app: FastifyInstance) {
           if (!D(left).gt(0) && !undelivered.gt(0)) continue
           out.push({ soId: o.id, docNo: o.docNo, date: o.date, customerId: o.customerId, customerName: o.customerName, branchId: o.branchId, wh: o.wh, whName: o.whName, currency: o.currency ?? null, fxRate: o.fxRate ?? null,
             customerRef: o.customerRef, status: o.status, lineNo: l.lineNo, sku: l.sku, name: l.name, description: l.description, kind: l.kind, qty: l.qty, delivered: l.delivered, invoiced: l.invoiced, left: D(left).toFixed(4), unitPrice: l.unitPrice,
-            net: l.net, vat: l.vat, undelivered: undelivered.toFixed(4), ...(!withGoods && q.for === 'invoice' && D(l.toInvoiceAhead ?? 0).gt(0) ? { ahead: l.toInvoiceAhead } : {}), deliveryNotes: q.for === 'invoice' ? dnOpen.get(`${o.id}:${l.lineNo}`) ?? [] : [] })
+            net: l.net, vat: l.vat, docDiscount: l.docDiscount ?? '0', ofOrder: D(l.qty).minus(l.invoiced).toFixed(4), openLines: o.lines.filter(x => D(x.qty).gt(x.invoiced)).length, roundOffLeft: o.roundOffLeft, undelivered: undelivered.toFixed(4), ...(!withGoods && q.for === 'invoice' && D(l.toInvoiceAhead ?? 0).gt(0) ? { ahead: l.toInvoiceAhead } : {}), deliveryNotes: q.for === 'invoice' ? dnOpen.get(`${o.id}:${l.lineNo}`) ?? [] : [] })
         }
       }
       return out

@@ -72,11 +72,12 @@ export function adjustSum(rows: { net: number; rate?: number; /** what the sourc
 
 /** The totals panel of a form with both boxes in it, the same on every sales and purchase form. */
 export function AdjustTotals({ sum, a, id, testid, grand = 'Total', vatLabel, fx, cur, grandId, noDiscount, children }: { sum: ReturnType<typeof adjustSum>; a: AdjustState; /** the boxes are {id}-discount and {id}-round-off */ id: string; testid?: string; grand?: string; vatLabel?: string
-  fx?: { currency: string; rate: number }; /** every amount here is typed in this currency */ cur?: string; /** test id of the total, where it is not {id}-total */ grandId?: string; noDiscount?: boolean; children?: ReactNode }) {
+  fx?: { currency: string; rate: number }; /** every amount here is typed in this currency */ cur?: string; /** test id of the total, where it is not {id}-total */ grandId?: string; /** a return: the discount goes back with the goods, so it is shown and not typed */ noDiscount?: boolean; children?: ReactNode }) {
   const fmtAED = (n: number) => cur ? fmtFx(n, cur) : money(n)
   return <div className="paper-totals totals bill-totals" data-testid={testid}>
     {!noDiscount && <><div className="pt-row"><span>{tx('Before discount')}</span><span>{fmtAED(sum.gross)}</span></div>
       <TotalDiscount value={a.disc} onChange={a.setDisc} base={sum.gross} cur={cur} testid={`${id}-discount`} /></>}
+    {noDiscount && round2(sum.gross - sum.net) > 0 && <div className="pt-row"><span>{tx('Total discount')}</span><span data-testid={`${id}-discount-shown`}>−{fmtAED(round2(sum.gross - sum.net))}</span></div>}
     <div className="pt-row"><span>{tx('Net')}</span><span data-testid={`${id}-net`}>{fmtAED(sum.net)}</span></div>
     <div className="pt-row"><span>{vatLabel ?? tx('VAT')}</span><span data-testid={`${id}-vat`}>{fmtAED(sum.vat)}</span></div>
     <RoundOff value={a.ro} onChange={a.setRo} before={sum.before} testid={`${id}-round-off`} rate={fx?.rate} currency={fx?.currency} cur={cur} />

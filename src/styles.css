@@ -1592,7 +1592,12 @@ h4.mt { margin-top: 14px; }
 .so-totals { align-items: center; }
 .disc-total { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
 .disc-total input { width: 90px; text-align: end; }
-.disc-total input[aria-label*="percentage"] { width: 60px; }
+.disc-total input[aria-label*="percentage"], .disc-total input[data-testid$="-pct"] { width: 60px; }
+/* 26 Dec: the round-off has its sign beside it, pressed to change from taking off to adding */
+.disc-total .pt-in { align-items: center; justify-content: flex-end; flex-wrap: wrap; }
+.ro-sign { width: 30px; height: 30px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: inherit; font-size: 16px; line-height: 1; cursor: pointer; }
+.ro-sign:hover { border-color: var(--teal); }
+.pos-totals .disc-total { display: flex; justify-content: space-between; }
 .line-table input.disc { width: 64px; }
 .banner.info { background: var(--surface-3); }
 #main .banner > div + div, .drawer .banner > div + div { margin-top: 4px; }
@@ -4184,7 +4189,7 @@ th.lh-amt-tools::after { content: ''; display: inline-block; vertical-align: mid
   th.lh-amt-tools::after { display: none; }
 }
 /* the purchase bill with items: its totals panel sits under the lines on the right, as on the sales order */
-.bill-totals { max-width: 340px; margin: 10px 0 0 auto; }
+.bill-totals { max-width: 400px; margin: 10px 0 0 auto; }
 
 /* UAT 17 Dec: the "check the quantity and price" note on a big line goes under the quantity, across the cell, instead of
    squeezing in beside the box and pushing it away from its column; the quantity box holds a 6-digit number on a wide screen */
