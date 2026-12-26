@@ -596,7 +596,7 @@ export function ReportLibrary() {
                   return (
                     <li key={e.name}>
                       <button className={cx('lib-item', (later || blocked) && 'off')} disabled={!!later || blocked} onClick={() => openEntry(e)} data-testid={`lib-${e.name}`}>
-                        <b>{e.name}</b><span className="small muted">{e.what}{e.erp && e.erp !== e.name ? ` ERPNext: ${e.erp}.` : ''}</span>
+                        <b>{e.name}</b><span className="small muted">{e.what}</span>
                       </button>
                       {later ? <span className="tag">{later}</span> : blocked ? <span className="tag">Off</span> : 'preset' in e.target ? <span className="tag tag-teal">Builder</span> : <Download size={0} aria-hidden />}
                     </li>)

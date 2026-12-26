@@ -8,10 +8,10 @@ export function counterpartWords(otherType: 'customers' | 'suppliers') {
   return otherType === 'customers'
     ? { ask: 'Also a customer?', also: 'Also a customer', combined: 'Also a customer: combined balance', linked: 'Linked to the customer',
       same: 'There is a customer with the same name:',
-      why: 'If {name} also buys from you, link a customer record. Both stay separate ledgers, as in Tally, but you see one balance and can set one off against the other.' }
+      why: 'If {name} also buys from you, link a customer record. Both stay separate ledgers, but you see one balance and can set one off against the other.' }
     : { ask: 'Also a supplier?', also: 'Also a supplier', combined: 'Also a supplier: combined balance', linked: 'Linked to the supplier',
       same: 'There is a supplier with the same name:',
-      why: 'If {name} also sells to you, link a supplier record. Both stay separate ledgers, as in Tally, but you see one balance and can set one off against the other.' }
+      why: 'If {name} also sells to you, link a supplier record. Both stay separate ledgers, but you see one balance and can set one off against the other.' }
 }
 
 /** A supplier's scorecard in one line: on time, filled, quality (when known) and price against standard cost. */
