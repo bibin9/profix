@@ -84,5 +84,6 @@ export const DEC26_AR: Record<string, string> = {
   'A discount on the whole document and a round-off are each posted as their own ledger entry, to the ledger chosen here. Documents already posted do not change.': 'يُرحّل الخصم على المستند كاملاً والتقريب كلٌّ في قيد مستقل إلى الحساب المختار هنا. المستندات المرحّلة سابقاً لا تتغير.',
   // search in a customer's or supplier's transactions (26 Dec)
   'Search transactions': 'البحث في المعاملات', 'Number, item, reference or amount': 'رقم أو صنف أو مرجع أو مبلغ', 'All statuses': 'كل الحالات',
+  'Number, customer, supplier or quantity': 'رقم أو عميل أو مورد أو كمية', 'Number, customer, reference or price': 'رقم أو عميل أو مرجع أو سعر', 'Number, supplier, reference or cost': 'رقم أو مورد أو مرجع أو تكلفة',
   'Nothing matches. Try fewer words or other dates.': 'لا توجد نتائج. جرّب كلمات أقل أو تواريخ أخرى.', 'Against': 'مقابل', 'Customer PO': 'أمر شراء العميل', 'Supplier invoice': 'فاتورة المورد',
 }

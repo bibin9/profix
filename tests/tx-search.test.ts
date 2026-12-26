@@ -33,8 +33,8 @@ test('dates: both ends counted, an open end, the wrong way round, and together w
   assert.deepEqual(found({ preset: 'Custom', to: '2026-11-30' }), ['SO-00009'])
   assert.deepEqual(found({ preset: 'Custom' }), found({}))
   assert.equal(queryRange(NO_QUERY), null)
-  assert.deepEqual(found({ status: 'Unpaid' }), ['INV-00007'])
-  assert.deepEqual(found({ status: 'Unpaid', q: 'led', preset: 'Custom', from: '2026-12-21' }), [])
+  assert.deepEqual(found({ pick: 'Unpaid' }), ['INV-00007'])
+  assert.deepEqual(found({ pick: 'Unpaid', q: 'led', preset: 'Custom', from: '2026-12-21' }), [])
 })
 test('a bill is found by its own goods: bought straight, on its receipt, or billed on its order', () => {
   const item = (sku: string) => ({ sku, name: `Name ${sku}`, barcode: '' })
@@ -47,4 +47,12 @@ test('a bill is found by its own goods: bought straight, on its receipt, or bill
   assert.match(bill({ id: 'b1', poId: 'p1', receiptNo: 'GRN-1' }), /GRN-1 \| B2 · Name B2$/)
   assert.match(m.invoice({ id: 'i1', soId: 's1' } as never).join(' | '), /SO-1 \| Customer PO: LPO-5 \| A1/)
   assert.deepEqual(m.payment({ ref: '', allocations: [{ docId: 'b1', amount: 1 }] } as never), ['Against: BILL-1'])
+})
+test("an item's movements: by customer or supplier, quantity with its sign, and the warehouse", () => {
+  const moves = [row({ kind: 'Sales delivery', no: 'DN-1', party: 'Dubai Main', qty: -37, find: () => ['Al Noor'] }), row({ kind: 'Receipt', no: 'GRN-1', party: 'Sharjah', qty: 40, find: () => ['Bright Co.'] })]
+  const at = (x: Partial<TxQuery>) => searchTx(moves, { ...NO_QUERY, ...x }, 'party').rows.map(r => r.no)
+  assert.deepEqual(at({ q: 'noor' }), ['DN-1']); assert.deepEqual(at({ q: '-37' }), ['DN-1']); assert.deepEqual(at({ q: '+40' }), ['GRN-1'])
+  assert.deepEqual(at({ pick: 'Sharjah' }), ['GRN-1'])
+  const d = { customers: [{ id: 'c', name: 'Al Noor' }], suppliers: [{ id: 's', name: 'Bright Co.' }], bills: [], invoices: [{ id: 'i', customerId: 'c', issueDocs: ['dn9'] }], salesOrders: [], pos: [{ id: 'p', supplierId: 's', grns: [{ id: 'g' }] }] } as unknown as Data
+  const m = txDetails(d); assert.deepEqual(m.movement('dn9'), ['Al Noor']); assert.deepEqual(m.movement('g'), ['Bright Co.']); assert.deepEqual(m.movement('x', 'p'), ['Bright Co.']); assert.deepEqual(m.movement('x'), [])
 })

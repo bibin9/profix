@@ -13,6 +13,9 @@
 .tx-why { display: block; max-width: 30ch; overflow-wrap: anywhere; }
 @media (max-width: 760px) {
   .tx-find-row { grid-template-columns: 1fr 1fr; }
+  /* an item's three lists stay on one line, a third each */
+  .seg.item-acts { display: grid; grid-template-columns: repeat(3, 1fr); width: 100%; }
+  .seg.item-acts > .seg-btn { padding: 8px 2px; font-size: 13px; }
   .tx-find-row > * { height: 44px; }
   .tx-find-row .list-search { grid-column: 1 / -1; }
   .tx-find-row select { font-size: 16px; }

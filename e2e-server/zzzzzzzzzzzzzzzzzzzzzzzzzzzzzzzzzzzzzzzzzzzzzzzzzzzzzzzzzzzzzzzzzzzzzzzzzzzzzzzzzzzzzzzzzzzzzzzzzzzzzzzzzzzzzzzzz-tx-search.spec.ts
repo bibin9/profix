@@ -99,6 +99,29 @@ for (const [who, role] of [['arjun', 'finance'], ['aisha', 'sales'], ['yousuf', 
   }
 })
 
+/* 26 Dec (client): "keep the design the same for all the screens": an item's movements and orders have the same search. */
+test('item: movements and orders are searched the same way, by the owner and the warehouse, on a computer and a phone', async ({ page }) => {
+  const rows = (id: string) => t(page, id).locator('tbody tr:has(.link)')
+  const item = async (sku: string) => { await page.goto(`/?panel=${encodeURIComponent(JSON.stringify({ kind: 'item', sku }))}#/home`); await expect(t(page, 'profile-tx')).toBeVisible({ timeout: 20_000 }) }
+  const snap = async (name: string) => { await t(page, 'tx-find').evaluate(e => e.closest('section')!.scrollIntoView({ block: innerWidth < 500 ? 'start' : 'center' })); await page.waitForTimeout(400); await page.screenshot({ path: `${SHOTS}/${name}.png` }) }
+  await signIn(page, 'layla'); await item(A)
+  await expect(rows('profile-tx')).toHaveCount(2); await expect(t(page, 'tx-warehouse')).toBeVisible(); await snap('20-item-movements')
+  await t(page, 'tx-search').fill('noor'); await expect(rows('profile-tx')).toHaveCount(1); await expect(t(page, 'tx-why')).toHaveText(CUST); await snap('21-item-movements-by-customer')
+  await t(page, 'tx-search').fill('bright'); await expect(rows('profile-tx')).toHaveCount(1); await expect(t(page, 'profile-tx')).toContainText('+50')
+  await t(page, 'tx-clear').click(); await t(page, 'tx-warehouse').selectOption({ index: 1 }); await expect(rows('profile-tx')).toHaveCount(2)
+  await t(page, 'item-tab-buys').click(); await expect(rows('item-buys')).toHaveCount(1); await t(page, 'tx-search').fill(`qt-${n}`); await expect(rows('item-buys')).toHaveCount(1); await expect(t(page, 'tx-why')).toHaveText(`Supplier reference: QT-${n}`)
+  await t(page, 'tx-date').selectOption('Last month'); await expect(t(page, 'item-buys')).toContainText('Nothing matches'); await snap('22-item-purchase-orders-none')
+  await item(B); await t(page, 'item-tab-sales').click(); await t(page, 'tx-search').fill(`lpo-${n}`); await expect(rows('item-sales')).toHaveCount(1); await snap('23-item-sales-orders')
+  await rows('item-sales').locator('.link').first().click(); await expect(dr(page).locator('h2')).toContainText(so1)
+  await page.setViewportSize({ width: 390, height: 844 })
+  for (const who of ['layla', 'yousuf']) {
+    await signIn(page, who); await item(who === 'layla' ? B : 'LED-12'); const ys = await dr(page).locator('.item-acts button').evaluateAll(b => b.map(x => Math.round(x.getBoundingClientRect().top))); expect(new Set(ys).size, 'the three tabs on one line').toBe(1)
+    expect(await fits(page)).toBe(true); await snap(`24-item-phone-${who}`)
+    const no = (await rows('profile-tx').first().locator('.link').innerText()).trim(); await t(page, 'tx-search').fill(no); expect(await rows('profile-tx').count()).toBeGreaterThan(0)
+    if (await t(page, 'item-tab-sales').count()) { await t(page, 'item-tab-sales').click(); expect(await fits(page)).toBe(true); if (await t(page, 'tx-find').count()) await snap(`25-item-sales-phone-${who}`) }
+  }
+})
+
 test('phone: search on its own line, dates and status side by side, nothing cut off; Arabic and dark too', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 }); await signIn(page, 'layla'); await open(page, 'customers', cust)
   const box = async (id: string) => (await t(page, id).boundingBox())!

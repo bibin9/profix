@@ -9,7 +9,7 @@ import { Btn } from './common'
 import { Pager } from '../components/Pager'
 import { DateSlicer } from '../components/DateSlicer'
 import { DATE_PRESETS, type DatePreset } from '../components/dateRange'
-import { NO_QUERY, queryRange, searchTx, statusWords, type TxQuery } from '../lib/txSearch'
+import { NO_QUERY, queryRange, searchTx, statusWords, type PickBy, type TxQuery } from '../lib/txSearch'
 import { ExportButton } from '../components/ExportMenu'
 import { rowsReport } from '../lib/share'
 import { rowKey } from '../lib/party360'
@@ -46,7 +46,7 @@ export function FactGroups({ groups, testid }: { groups: FactGroup[]; testid?: s
 }
 
 /** The rows newest first, what the filter leaves of them, and how to narrow them to the documents behind a figure. */
-export function useTransactions(all: TxRow[]) {
+export function useTransactions(all: TxRow[], by: PickBy = 'status') {
   const [filter, setFilter] = useState<string>('All')
   // round 3: the 360 view narrows the Transactions list to the documents behind a figure (open documents, an age band, a month)
   const [only, setOnly] = useState<{ label: string; keys: Set<string> } | null>(null)
@@ -56,17 +56,18 @@ export function useTransactions(all: TxRow[]) {
   const [query, setQuery] = useState<TxQuery>(NO_QUERY)
   const rows = [...all].sort((a, b) => b.date.localeCompare(a.date) || b.no.localeCompare(a.no))
   const ofKind = only ? rows.filter(r => only.keys.has(rowKey(r.kind, r.no))) : rows.filter(r => filter === 'All' || r.kind === filter)
-  const asked = { ...query, status: ofKind.some(r => r.status === query.status) ? query.status : '' }
-  const { rows: shown, why } = searchTx(ofKind, asked)
+  const asked = { ...query, pick: ofKind.some(r => r[by] === query.pick) ? query.pick : '' }
+  const { rows: shown, why } = searchTx(ofKind, asked, by)
   const ask = (x: Partial<TxQuery>) => { setQuery(o => ({ ...o, ...x })); setPg(0) }
   const clear = () => { setQuery(NO_QUERY); setFilter('All'); setOnly(null); setPg(0) }
   const range = queryRange(asked)
   /** The search in words, for the printed and exported list; empty when it holds everything. */
-  const note = [only?.label ?? (filter === 'All' ? '' : tx(filter)), range && (asked.preset === 'Custom' ? [asked.from && `${tx('From')} ${fmtDate(range.from)}`, asked.to && `${tx('To')} ${fmtDate(range.to)}`].filter(Boolean).join(' ') : `${tx(asked.preset)} (${fmtDate(range.from)} – ${fmtDate(range.to)})`), asked.status && statusWords(asked.status), asked.q.trim() && `"${asked.q.trim()}"`].filter(Boolean).join(' · ')
+  const note = [only?.label ?? (filter === 'All' ? '' : tx(filter)), range && (asked.preset === 'Custom' ? [asked.from && `${tx('From')} ${fmtDate(range.from)}`, asked.to && `${tx('To')} ${fmtDate(range.to)}`].filter(Boolean).join(' ') : `${tx(asked.preset)} (${fmtDate(range.from)} – ${fmtDate(range.to)})`), asked.pick && pickWords(by, asked.pick), asked.q.trim() && `"${asked.q.trim()}"`].filter(Boolean).join(' · ')
   // a figure opens every document behind it, whatever was searched before
   const showOnly = (label: string, keys: Set<string>) => { setQuery(NO_QUERY); setOnly({ label, keys }); setPg(0); requestAnimationFrame(() => { const list = document.getElementById('profile-tx'); (list?.closest('[data-seg]') ?? list)?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }) }
-  return { rows, ofKind, shown, why, query: asked, ask, clear, note, showOnly, filter, setFilter, only, setOnly, pg, setPg, pgSize, setPgSize }
+  return { rows, by, ofKind, shown, why, query: asked, ask, clear, note, showOnly, filter, setFilter, only, setOnly, pg, setPg, pgSize, setPgSize }
 }
+const pickWords = (by: PickBy, v: string) => by === 'status' ? statusWords(v) : v
 type Tx = ReturnType<typeof useTransactions>
 
 export function TxFilter({ of: x }: { of: Tx }) {
@@ -77,16 +78,16 @@ export function TxFilter({ of: x }: { of: Tx }) {
 
 /** Search, dates and status in one quiet line over the list; the date boxes and slider come only with Custom, and the count
  *  with Clear only while something is narrowed. */
-export function TxSearch({ of: x }: { of: Tx }) {
-  const { rows, ofKind, shown, query: q, ask, clear, note } = x
-  const statuses = [...new Set(ofKind.flatMap(r => r.status ? [r.status] : []))]
+export function TxSearch({ of: x, hint = 'Number, item, reference or amount' }: { of: Tx; hint?: string }) {
+  const { rows, by, ofKind, shown, query: q, ask, clear, note } = x
+  const picks = [...new Set(ofKind.flatMap(r => r[by] ? [r[by]] : []))]
   // the slider spans this list's own dates; the rows come newest first
   if (!rows.length) return null
   return <div className="tx-find" role="search" aria-label={tx('Search transactions')} data-testid="tx-find">
     <div className="tx-find-row">
-      <label className="list-search"><Search size={15} aria-hidden /><input type="search" value={q.q} onChange={e => ask({ q: e.target.value })} placeholder={tx('Number, item, reference or amount')} aria-label={tx('Search transactions')} data-testid="tx-search" /></label>
+      <label className="list-search"><Search size={15} aria-hidden /><input type="search" value={q.q} onChange={e => ask({ q: e.target.value })} placeholder={tx(hint)} aria-label={tx('Search transactions')} data-testid="tx-search" /></label>
       <select value={q.preset} onChange={e => ask({ preset: e.target.value as DatePreset })} aria-label={tx('Date range')} data-testid="tx-date">{DATE_PRESETS.map(p => <option key={p} value={p}>{tx(p)}</option>)}</select>
-      <select value={q.status} onChange={e => ask({ status: e.target.value })} aria-label={tx('Status')} data-testid="tx-status"><option value="">{tx('All statuses')}</option>{statuses.map(s => <option key={s} value={s}>{statusWords(s)}</option>)}</select>
+      <select value={q.pick} onChange={e => ask({ pick: e.target.value })} aria-label={tx(by === 'status' ? 'Status' : 'Warehouse')} data-testid={by === 'status' ? 'tx-status' : 'tx-warehouse'}><option value="">{tx(by === 'status' ? 'All statuses' : 'All warehouses')}</option>{picks.map(s => <option key={s} value={s}>{pickWords(by, s)}</option>)}</select>
     </div>
     {q.preset === 'Custom' && <div className="tx-find-dates">
       <label className="tf"><span>{tx('From')}</span><input type="date" value={q.from} onChange={e => ask({ from: e.target.value })} data-testid="tx-from" /></label>
@@ -97,19 +98,24 @@ export function TxSearch({ of: x }: { of: Tx }) {
   </div>
 }
 
+/** The page on screen: 25 at a time, like every other grid; Print and PDF take every matching row. */
+export const pageOf = ({ shown, pg, pgSize }: Tx) => shown.slice(pg * pgSize, pg * pgSize + (pgSize || shown.length))
+export const noneWords = (x: Tx, none: string) => tx(x.rows.length ? 'Nothing matches. Try fewer words or other dates.' : none)
+export function TxPager({ of: { shown, pg, setPg, pgSize, setPgSize } }: { of: Tx }) {
+  return shown.length > 25 ? <Pager total={shown.length} size={pgSize} page={pg} setSize={n => { setPgSize(n); setPg(0) }} setPage={setPg} label="Transactions" /> : null
+}
+
 export function TxTable({ of: x, item }: { of: Tx; item?: boolean }) {
   const { openDrawer } = useApp()
-  const { rows, shown, why, pg, setPg, pgSize, setPgSize } = x
-  // pages of 25, like every other grid; Print and PDF take every matching row
-  const pageRows = shown.slice(pg * pgSize, pg * pgSize + (pgSize || shown.length))
+  const { why } = x
   return <>
     <div className="dt-scroll"><table className="dt dt-stack" id="profile-tx" data-testid="profile-tx"><thead><tr><th>{tx('Date')}</th><th>{tx('Type')}</th><th>{tx('Document')}</th>{item ? <><th>{tx('Warehouse')}</th><th className="num">{tx('Qty')}</th></> : <><th>{tx('Due')}</th><th className="num">{tx('Amount')}</th><th className="num">{tx('Balance')}</th><th>{tx('Status')}</th></>}</tr></thead>
-      <tbody>{pageRows.length ? pageRows.map((r, i) => <tr key={r.no + r.kind + i} className="clickable" onClick={() => openDrawer(r.open)}>
+      <tbody>{pageOf(x).length ? pageOf(x).map((r, i) => <tr key={r.no + r.kind + i} className="clickable" onClick={() => openDrawer(r.open)}>
         <td>{fmtDate(r.date)}</td><td>{tx(r.kind)}</td><td><span className="link">{r.no}</span>{r.ref && r.ref !== r.no ? <span className="muted small"> {r.ref}</span> : null}{why.has(r) && <span className="tx-why muted small" data-testid="tx-why"><Iso>{why.get(r)}</Iso></span>}</td>
         {item ? <><td>{r.party}</td><td className={cx('num', (r.qty ?? 0) < 0 ? 'neg' : 'pos')}>{(r.qty ?? 0) > 0 ? '+' : ''}{fmtQty(r.qty ?? 0)}</td></>
           : <><td>{r.due ? fmtDate(r.due) : ''}</td><td className="num">{r.amount != null ? fmtAED(r.amount) : ''}</td><td className="num">{r.balance != null ? fmtAED(r.balance) : ''}</td><td>{r.status ? <StatusBadge status={r.status} /> : null}</td></>}
-      </tr>) : <tr><td colSpan={item ? 5 : 7} className="empty-cell">{tx(rows.length ? 'Nothing matches. Try fewer words or other dates.' : 'No transactions yet.')}</td></tr>}</tbody></table></div>
-    {shown.length > 25 && <Pager total={shown.length} size={pgSize} page={pg} setSize={n => { setPgSize(n); setPg(0) }} setPage={setPg} label="Transactions" />}
+      </tr>) : <tr><td colSpan={item ? 5 : 7} className="empty-cell">{noneWords(x, 'No transactions yet.')}</td></tr>}</tbody></table></div>
+    <TxPager of={x} />
   </>
 }
 

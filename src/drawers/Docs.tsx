@@ -33,7 +33,8 @@ import { CustomFieldsSection, WorkflowBar } from '../components/Customize'
 import { ForeignPanel, CurrencyPicker, FxTotal, FxLine, FxAmt, fxKept, fxPick, pickRate, type FxPick } from './Fx'
 import { allowedCurrencies, fmtFx } from '../lib/currency'
 import { Pencil, ArrowRight, Truck, PackageCheck, FileText, BookOpen, Send, Undo2, Printer, Banknote, Package, Clock, Award, Eye } from 'lucide-react'
-import { FactGroups, PageOutput, TxFilter, TxTable, filled, useTransactions, type FactGroup, type TxRow } from './ProfileParts'
+import { txDetails } from '../lib/txSearch'
+import { FactGroups, PageOutput, TxFilter, TxPager, TxSearch, TxTable, filled, noneWords, pageOf, useTransactions, type FactGroup, type TxRow } from './ProfileParts'
 import { listName } from '../components/ListSelect'
 import type { Data, Item, LineDisc, Movement } from '../lib/types'
 import { useApp, useScope, defaultFilters } from '../lib/store'
@@ -192,7 +193,12 @@ export function ItemDrawer({ sku }: { sku: string }) {
   const d = idx.data
   // every movement of the item, each opening its own document
   const moveDoc = (m: Movement): DrawerSpec => serverMoveDoc(d, m) ?? (m.docType === 'TRF' ? { kind: 'transfer', id: m.docId } : m.docType === 'PO' ? { kind: 'po', id: m.docId } : m.docType === 'SO' ? { kind: 'so', id: m.docId } : { kind: 'opening', id: m.docId })
-  const moves = useTransactions(idx.sorted.filter(m => m.sku === sku).reverse().map((m): TxRow => ({ date: m.date, kind: MOVE_LABEL[m.kind] ?? m.kind, no: m.docNo, ref: m.refNo, party: idx.whs.get(m.wh)?.name, qty: m.qty, open: moveDoc(m) })))
+  // the same search as on a customer's and a supplier's page, over the movements and over each list of orders (26 Dec)
+  const more = txDetails(d)
+  const moves = useTransactions(idx.sorted.filter(m => m.sku === sku).reverse().map((m): TxRow => { const open = moveDoc(m); return { date: m.date, kind: MOVE_LABEL[m.kind] ?? m.kind, no: m.docNo, ref: m.refNo, party: idx.whs.get(m.wh)?.name, qty: m.qty, find: () => more.movement(m.docId, 'id' in open ? open.id : undefined), open } }), 'party')
+  const sales = useTransactions(d.salesOrders.flatMap((o): TxRow[] => { const l = o.lines.find(x => x.sku === sku); return l ? [{ date: o.date, kind: 'Sales order', no: o.no, party: idx.customers.get(o.customerId)?.name, qty: l.qty, amount: l.price, status: o.status, find: () => more.salesOrder({ ...o, lines: [] }), open: { kind: 'so', id: o.id } }] : [] }))
+  const buys = useTransactions(d.pos.flatMap((o): TxRow[] => { const l = o.lines.find(x => x.sku === sku); return l ? [{ date: o.date, kind: 'Purchase order', no: o.no, party: idx.suppliers.get(o.supplierId)?.name, qty: l.qty, amount: l.cost, status: o.status, find: () => more.purchaseOrder({ ...o, lines: [] }), open: { kind: 'po', id: o.id } }] : [] }))
+  const orderOf = <T extends { id: string }>(list: T[], r: TxRow) => list.find(o => 'id' in r.open && o.id === r.open.id)!
   const taxCodes = useTaxCodes()
   const status = useStockStatusData(!!it && !it.kind, sku)
   const [tab, setTab] = useState<'moves' | 'sales' | 'buys'>('moves')
@@ -227,8 +233,6 @@ export function ItemDrawer({ sku }: { sku: string }) {
   const units = tr?.units.filter(u => u.sku === sku && u.wh) ?? []
   const totOn = rows.reduce((s, r) => s + r.onHand, 0), totCommitted = rows.reduce((s, r) => s + r.committed, 0), totBack = rows.reduce((s, r) => s + r.backOrder, 0), totOnOrder = rows.reduce((s, r) => s + r.onOrder, 0), totAvail = rows.reduce((s, r) => s + r.available, 0), totAhead = rows.reduce((s, r) => s + r.ahead, 0), totTransit = rows.reduce((s, r) => s + r.transit, 0)
   const maxOn = Math.max(1, ...rows.map(r => r.onHand))
-  const sales = idx.data.salesOrders.filter(so => so.lines.some(l => l.sku === sku)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 12)
-  const buys = idx.data.pos.filter(po => po.lines.some(l => l.sku === sku)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 12)
   const margin = it.price ? (it.price - avg) / it.price : 0
   const noCost = costRestricted(idx.data)
   const tabLabel = { moves: 'Movements', sales: 'Sales orders', buys: 'Purchase orders' } as const
@@ -300,7 +304,7 @@ export function ItemDrawer({ sku }: { sku: string }) {
         <Btn icon={<BookOpen size={16} />} onClick={openLedger} data-testid="item-open-ledger">Movement ledger (all locations)</Btn>
         {/* round 8: the standard secondary button (border and padding), like the buttons beside it */}
         <Btn icon={<Pencil size={16} />} perm={['inventory', 'create']} onClick={() => openDrawer({ kind: 'item-edit', sku })} data-testid="item-edit-btn">Edit item</Btn>
-        <PageOutput item title={`${it.sku} · ${it.name}`} sub={[itemCatPath(d, it), `Unit ${it.uom}`, it.barcode && `Barcode ${it.barcode}`].filter(Boolean).join(' · ')} tiles={tiles} groups={[...facts, ['Attributes', itemAttrRows(d, it)]]} rows={moves.shown} />
+        <PageOutput item title={`${it.sku} · ${it.name}`} sub={[itemCatPath(d, it), `Unit ${it.uom}`, it.barcode && `Barcode ${it.barcode}`].filter(Boolean).join(' · ')} tiles={tiles} groups={[...facts, ['Attributes', itemAttrRows(d, it)]]} rows={moves.shown} note={moves.note} />
         <ActiveToggle kind="items" id={it.sku} name={it.sku} inactive={it.inactive} />
       </Actions>}>
       <div className="profile" data-testid="profile">
@@ -343,20 +347,20 @@ export function ItemDrawer({ sku }: { sku: string }) {
       {lots.length > 0 && <Section title={`Batches in stock (${lots.length})`}><table className="dt compact-table" data-testid="item-lots"><thead><tr><th>{tx('Batch')}</th><th>{tx('Warehouse')}</th><th className="num">{tx('Qty')}</th><th>{tx('Expires')}</th></tr></thead>
         <tbody>{lots.sort((a, b) => (a.expiry ?? '9999').localeCompare(b.expiry ?? '9999')).map(l => <tr key={l.batch + l.wh}><td>{l.batch}</td><td>{idx.whs.get(l.wh)?.name}</td><td className="num">{fmtQty(l.qty)}</td><td>{l.expiry ? <>{fmtDate(l.expiry)}{l.expiry < today() ? <span className="bad-text"> · expired</span> : daysBetween(today(), l.expiry) <= 60 ? <span className="bad-text"> · {daysBetween(today(), l.expiry)} days left</span> : null}</> : 'No expiry'}</td></tr>)}</tbody></table></Section>}
       {units.length > 0 && <Section title={`Serial numbers in stock (${units.length})`}><p className="small serial-list" data-testid="item-serials">{units.slice(0, 24).map(u => <span key={u.serial} className="chip">{u.serial} <span className="muted">· {idx.whs.get(u.wh!)?.name}</span></span>)}{units.length > 24 ? <span className="muted"> and {units.length - 24} more</span> : null}</p></Section>}
-      <Section title={tab === 'moves' ? `${tx('Movements')} (${moves.rows.length})` : tabLabel[tab]} actions={<>{tab === 'moves' && <TxFilter of={moves} />}<div className="seg" role="tablist" aria-label="Item activity">{(['moves', 'sales', 'buys'] as const).map(k => <button key={k} role="tab" aria-selected={tab === k} className={cx('seg-btn', tab === k && 'on')} onClick={() => setTab(k)} data-testid={`item-tab-${k}`}>{tx(tabLabel[k])}</button>)}</div></>}>
-        {tab === 'moves' && <TxTable of={moves} item />}
-        {tab === 'sales' && <table className="dt">
+      <Section title={tab === 'moves' ? `${tx('Movements')} (${moves.rows.length})` : tabLabel[tab]} actions={<>{tab === 'moves' && <TxFilter of={moves} />}<div className="seg item-acts" role="tablist" aria-label="Item activity">{(['moves', 'sales', 'buys'] as const).map(k => <button key={k} role="tab" aria-selected={tab === k} className={cx('seg-btn', tab === k && 'on')} onClick={() => setTab(k)} data-testid={`item-tab-${k}`}>{tx(tabLabel[k])}</button>)}</div></>}>
+        {tab === 'moves' && <><TxSearch of={moves} hint="Number, customer, supplier or quantity" /><TxTable of={moves} item /></>}
+        {tab === 'sales' && <><TxSearch of={sales} hint="Number, customer, reference or price" /><div className="dt-scroll"><table className="dt dt-stack" data-testid="item-sales">
           <thead><tr><th>{tx('Date')}</th><th>{tx('Order')}</th><th>{tx('Customer')}</th><th className="num">{tx('Qty')}</th><th className="num">{tx('Price')}</th><th>{tx('Status')}</th></tr></thead>
-          <tbody>{sales.length ? sales.map(so => { const l = so.lines.find(x => x.sku === sku)!; return (
-            <tr key={so.id} className="clickable" onClick={() => openDrawer({ kind: 'so', id: so.id })}><td>{fmtDate(so.date)}</td><td><span className="link">{so.no}</span></td><td><ProfileLink type="customers" id={so.customerId} /></td><td className="num">{fmtQty(l.qty)}</td><td className="num">{fmtAED(l.price)}</td><td><StatusBadge status={so.status} /></td></tr>) })
-            : <tr><td colSpan={6} className="empty-cell">No sales orders for this item yet.</td></tr>}</tbody>
-        </table>}
-        {tab === 'buys' && <table className="dt">
+          <tbody>{pageOf(sales).length ? pageOf(sales).map(r => { const so = orderOf(d.salesOrders, r), l = so.lines.find(x => x.sku === sku)!; return (
+            <tr key={so.id} className="clickable" onClick={() => openDrawer({ kind: 'so', id: so.id })}><td>{fmtDate(so.date)}</td><td><span className="link">{so.no}</span>{sales.why.has(r) && <span className="tx-why muted small" data-testid="tx-why">{sales.why.get(r)}</span>}</td><td><ProfileLink type="customers" id={so.customerId} /></td><td className="num">{fmtQty(l.qty)}</td><td className="num">{fmtAED(l.price)}</td><td><StatusBadge status={so.status} /></td></tr>) })
+            : <tr><td colSpan={6} className="empty-cell">{noneWords(sales, 'No sales orders for this item yet.')}</td></tr>}</tbody>
+        </table></div><TxPager of={sales} /></>}
+        {tab === 'buys' && <><TxSearch of={buys} hint="Number, supplier, reference or cost" /><div className="dt-scroll"><table className="dt dt-stack" data-testid="item-buys">
           <thead><tr><th>{tx('Date')}</th><th>{tx('Order')}</th><th>{tx('Supplier')}</th><th className="num">{tx('Ordered')}</th><th className="num">{tx('Received')}</th><th className="num">{tx('Cost')}</th><th>{tx('Status')}</th></tr></thead>
-          <tbody>{buys.length ? buys.map(po => { const l = po.lines.find(x => x.sku === sku)!; return (
-            <tr key={po.id} className="clickable" onClick={() => openDrawer({ kind: 'po', id: po.id })}><td>{fmtDate(po.date)}</td><td><span className="link">{po.no}</span></td><td><ProfileLink type="suppliers" id={po.supplierId} /></td><td className="num">{fmtQty(l.qty)}</td><td className="num">{fmtQty(l.received)}</td><td className="num">{fmtAED(l.cost)}</td><td><StatusBadge status={po.status} /></td></tr>) })
-            : <tr><td colSpan={7} className="empty-cell">No purchase orders for this item yet.</td></tr>}</tbody>
-        </table>}
+          <tbody>{pageOf(buys).length ? pageOf(buys).map(r => { const po = orderOf(d.pos, r), l = po.lines.find(x => x.sku === sku)!; return (
+            <tr key={po.id} className="clickable" onClick={() => openDrawer({ kind: 'po', id: po.id })}><td>{fmtDate(po.date)}</td><td><span className="link">{po.no}</span>{buys.why.has(r) && <span className="tx-why muted small" data-testid="tx-why">{buys.why.get(r)}</span>}</td><td><ProfileLink type="suppliers" id={po.supplierId} /></td><td className="num">{fmtQty(l.qty)}</td><td className="num">{fmtQty(l.received)}</td><td className="num">{fmtAED(l.cost)}</td><td><StatusBadge status={po.status} /></td></tr>) })
+            : <tr><td colSpan={7} className="empty-cell">{noneWords(buys, 'No purchase orders for this item yet.')}</td></tr>}</tbody>
+        </table></div><TxPager of={buys} /></>}
       </Section>
       <Attachments docType="item" docId={it.sku} canAdd={can('inventory', 'create')} />
       <CustomFieldsSection doctype="item" id={it.sku} perm={['inventory', 'create']} />
