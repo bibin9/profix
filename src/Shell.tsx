@@ -61,7 +61,7 @@ interface MegaGroup { id: string; label: string; open: boolean; count: number; t
  */
 function MegaGroups({ variant, top, groups, aside, idle }: { variant: 'sb' | 'tn'; top: React.ReactNode; groups: MegaGroup[]; aside?: (sel?: MegaGroup) => React.ReactNode; idle?: React.ReactNode }) {
   if (variant === 'sb') return <>{top}{groups.map(g => <div key={g.id} className={cx('msub', g.open && 'open')} data-testid={g.testid}>{g.head}
-    {g.open && <div className="msub-list" aria-label={g.label}>{g.all}{g.items}</div>}</div>)}</>
+    {g.open && <div className="msub-list" role="group" aria-label={g.label}>{g.all}{g.items}</div>}</div>)}</>
   const sel = groups.find(g => g.open)
   const side = aside?.(sel)
   return <div className="tn-mega">
@@ -237,12 +237,12 @@ function ReportsMenu({ variant, go, views = [], onView, showHome, edit }: { vari
         <div className={cx(edit && 'sb-subrow', aOff && 'menu-off')}><button className={cx('sb-subitem', 'msub-head', a.id === r.hereArea && 'here')} aria-expanded={o} onClick={() => setOpen(x => ({ ...x, [a.id]: !o }))} data-testid={`rarea-${a.id}`}>
           <ChevronRight size={13} className={cx('msub-chev', o && 'open')} aria-hidden /><span className="msub-label">{t(a.label)}</span></button>
           {edit && keys.length > 0 && <Eye_ hidden={aOff} label={a.label} onClick={() => edit.setGroupHidden(keys, !aOff)} testid={`eye-rarea-${a.id}`} />}</div>
-        {o && <div className="msub-list" aria-label={t(a.label)}>{a.entries.map(entry)}{foot(a)}</div>}</div> })}
+        {o && <div className="msub-list" role="group" aria-label={t(a.label)}>{a.entries.map(entry)}{foot(a)}</div>}</div> })}
     {other.length > 0 && (() => { const o = !!open[OTHER]
       return <div className={cx('msub', o && 'open')}>
         <button className="sb-subitem msub-head" aria-expanded={o} onClick={() => setOpen(x => ({ ...x, [OTHER]: !o }))} data-testid="rarea-other">
           <ChevronRight size={13} className={cx('msub-chev', o && 'open')} aria-hidden /><span className="msub-label">{t('Other report screens')}</span></button>
-        {o && <div className="msub-list" aria-label={t('Other report screens')}>{other.map(p => withEye(p.id, p.label, <button key={p.id} className="sb-subitem msub-item" onClick={() => go({ module: 'reports', page: p.id })} data-testid={`pnav-reports-${p.id}`}>{t(p.label)}</button>))}</div>}</div> })()}
+        {o && <div className="msub-list" role="group" aria-label={t('Other report screens')}>{other.map(p => withEye(p.id, p.label, <button key={p.id} className="sb-subitem msub-item" onClick={() => go({ module: 'reports', page: p.id })} data-testid={`pnav-reports-${p.id}`}>{t(p.label)}</button>))}</div>}</div> })()}
     {saved}</div>
   // the wide top menu, laid out like Masters and Transactions (13 Dec request: "Reports menu also segregate same like
   // Transactions and Master"): Start here at the top of the rail where those menus have All Masters and All Transactions, the
@@ -540,7 +540,7 @@ function TxSubmenu({ variant, onGo, edit, onDone }: { variant: 'sb' | 'tn'; onGo
 export function Logo({ small }: { small?: boolean }) {
   const { data } = useApp()
   return (
-    <span className="logo" aria-label="PROfix">
+    <span className="logo" role="img" aria-label="PROfix">
       <LogoMark size={30} />
       {data.company.logo && !small && <span className="logo-co" data-testid="menu-company"><CompanyLogo logo={data.company.logo} name={data.company.name} size={26} /></span>}
       {!small && <span className="logo-text"><Wordmark height={22} /><Tagline /><span className="logo-org">{data.company.name}</span></span>}
@@ -934,7 +934,7 @@ export function Topbar({ onMenu, hideSearch }: { onMenu?: () => void; hideSearch
     <header ref={headRef} className={cx('topbar', slid && 'tb-slid')} onFocusCapture={slid ? () => setSlid(false) : undefined}>
       {onMenu && <button className="btn btn-ghost layout-toggle mob-menu-btn" onClick={onMenu} aria-label={t('Menu')} data-testid="mobile-menu"><Menu size={20} /></button>}
       {onMenu && <span className="mob-logo">{/* the full name, not the square mark, which read as a cut-off logo on phones (design review 11 Dec, D15). No tagline here: it would push the buttons onto a second row; the menu this bar opens shows it */}<Wordmark height={18} /></span>}
-      <div className="ctx" aria-label="Active location">
+      <div className="ctx" role="group" aria-label="Active location">
         {cos.length > 1 && <label className="ctx-sel ctx-company"><span>{t('Company')}</span>
           <select value={cos.find(c => c.current)?.id ?? ''} disabled={busy} onChange={e => void switchCompany(e.target.value)} data-testid="company-select" aria-label={t('Company')}>
             {cos.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}

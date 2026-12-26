@@ -440,7 +440,7 @@ export function HomePage({ search }: { search?: ReactNode }) {
             <button type="button" className="hd-clear" onClick={() => setSel(null)} data-testid="home-clear-selection"><X size={14} aria-hidden /> {tr('Clear selection')}</button>
           </div>}
         </div>
-        <Suspense fallback={<div className="hd-grid hd-grid-loading" aria-busy="true" aria-label={tr('Loading charts')}>{widgets.filter(w => !w.hidden && allowed(w)).map(w => <div key={w.id} className={`hw hw-${w.size} hw-skeleton`} />)}</div>}>
+        <Suspense fallback={<div className="hd-grid hd-grid-loading" aria-busy="true" role="progressbar" aria-label={tr('Loading charts')}>{widgets.filter(w => !w.hidden && allowed(w)).map(w => <div key={w.id} className={`hw hw-${w.size} hw-skeleton`} />)}</div>}>
           <HomeDash key={tab} scope={scope} range={range} sel={sel} setSel={setSel} from={from} widgets={widgets} edit={editCtl} allowed={allowed} classic={classic} people={peopleForDash} />
         </Suspense>
       </section>}

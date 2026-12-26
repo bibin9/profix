@@ -61,7 +61,7 @@ function DemoRemindersPage() {
         <Kpi icon={<Ban size={18} />} label="Accounts on stop" value={String(stopped.length)} sub="new orders wait for Finance" tone={stopped.length ? 'red' : 'teal'} testid="rem-stopped" />
       </div>
 
-      <div className="rem-steps" aria-label="Reminder steps">
+      <div className="rem-steps" role="group" aria-label="Reminder steps">
         {REMINDER_LEVELS.map(l => <div key={l.level} className={`rem-step l${l.level}`}><b>{l.level}. {l.name}</b><small>From {l.from} day{l.from === 1 ? '' : 's'} late, or after the step before goes unanswered</small><span>{l.tone}</span></div>)}
       </div>
 

@@ -307,7 +307,7 @@ export function ReportView({ id }: { id: string }) {
         {!phone && <button type="button" className="rv-slide-handle" aria-expanded={!filtersHidden} aria-label={tAria('Slide the filters away')} title={tr('Slide the filters away')} onClick={() => slideFilters(true)} data-testid="report-filters-slide"><ChevronLeft size={16} aria-hidden className="rv-slide-ic" /></button>}
       </div>
 
-      <div className="chips" aria-label={tAria('Applied filters')}>
+      <div className="chips" role="group" aria-label={tAria('Applied filters')}>
         {chips.map(c => (
           <span key={c.k} className={cx('chip', c.k === 'segment' && 'chip-teal')}>
             {c.label}{c.removable && <button aria-label={`${tAria('Remove filter')} ${c.label}`} onClick={() => removeChip(c.k)}><X size={13} /></button>}
