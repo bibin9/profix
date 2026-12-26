@@ -101,15 +101,18 @@ export async function itemBatchRoutes(app: FastifyInstance) {
         [p.companyId, q.sku, all.filter(l => l.docType === 'BILL').map(l => l.docId)])).rows.map(r => [r.id, D(r.each)]))
       // a role that sees only its own documents gets the date and cost, not the number of a bill it may not open
       const open = p.roleDocsOnly ? new Set((await tx.query<{ doc_no: string }>(`SELECT b.doc_no FROM purchase_bill b WHERE b.company_id=$1${roleDocsSql(p, 'b')}`, [p.companyId])).rows.map(r => r.doc_no)) : null
+      // who it was bought from (client, 26 Dec); a customer's return has a customer there, who is not named
+      const suppliers = new Map((await tx.query<{ id: string; name: string }>(`SELECT id, name FROM party WHERE company_id=$1 AND kind='supplier' AND id = ANY($2)`,
+        [p.companyId, [...new Set(all.flatMap(l => l.partyId ?? []))]])).rows.map(r => [r.id, r.name]))
       const rows = all.map(l => {
         const b = l.docType === 'GRN' ? billed.get(l.docId) : undefined
         const inQty = b ? moves.filter(m => m.docId === l.docId).reduce((s, m) => s.plus(m.qtyIn), D(0)) : D(0)
         // partly billed: the billed part at the bill's price, the rest at the receipt's
         const cost = b ? b.value.plus(Decimal.max(inQty.minus(b.qty), 0).mul(l.unitCost)).div(Decimal.max(inQty, b.qty)) : direct.get(l.docId) ?? l.unitCost
         const nos = b ? b.bills.filter(n => !open || open.has(n)) : l.docType === 'BILL' && open && !open.has(l.docNo) ? [] : [l.docNo]
-        return { kind: l.kind, date: l.date, docNo: nos.length ? nos.join(', ') : null, batchNo: l.batchNo, qty: l.qty, cost }
+        return { kind: l.kind, date: l.date, docNo: nos.length ? nos.join(', ') : null, supplier: (nos.length && l.partyId && suppliers.get(l.partyId)) || null, batchNo: l.batchNo, qty: l.qty, cost }
       })
-      if (other.gt(0)) rows.unshift({ kind: 'other', date: '', docNo: null, batchNo: null, qty: other, cost: D(it.avg ?? 0) })
+      if (other.gt(0)) rows.unshift({ kind: 'other', date: '', docNo: null, supplier: null, batchNo: null, qty: other, cost: D(it.avg ?? 0) })
       const sum = (x: typeof rows) => { const qty = x.reduce((s, r) => s.plus(r.qty), D(0)); return { qty, average: qty.gt(0) ? x.reduce((s, r) => s.plus(r.qty.mul(r.cost)), D(0)).div(qty) : null } }
       const total = sum(rows), early = rows.slice(0, Math.max(0, rows.length - SHOW)), e = sum(early)
       return { sku: q.sku, uom: it.uom, mayCost: true,

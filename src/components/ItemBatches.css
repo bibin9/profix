@@ -7,6 +7,7 @@
 .ib-table tfoot td { border-top: 1.5px solid var(--line-strong, var(--line)); font-weight: 700; background: var(--surface-2); }
 .ib-table tr.ib-here td { background: var(--teal-soft); }
 .ib-doc { display: block; }
+.ib-sup { display: block; font-size: 12.5px; }
 .ib-sub { display: block; font-size: 12px; color: var(--muted); }
 .ib-note { margin: 6px 0 0; font-size: 12px; color: var(--muted); }
 .ip-detail > .ib { padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px solid var(--line); }

@@ -31,6 +31,7 @@ const sell = async (sku: string, qty: number) => {
   return inv
 }
 const read = (sku: string, who = OWN) => ok(req('GET', `/item-batches?sku=${sku}`, who))
+const supplierName = async (id: string) => (await owner.query(`SELECT name FROM party WHERE company_id='marwa' AND id=$1`, [id])).rows[0].name as string
 /** "10@100 15@112.5": what is left of each purchase, oldest first */
 const short = (r: Row) => (r.batches as Row[]).map(b => `${Number(b.qty)}@${Number(b.cost)}`).join(' ')
 
@@ -40,6 +41,7 @@ test('three purchases are three rows, each with its bill, quantity left and cost
   let r = await read('IB-A')
   assert.equal(short(r), '10@100 15@112.5 5@120')
   assert.deepEqual(r.batches.map((b: Row) => b.docNo), [b1.docNo, b2.docNo, b3.docNo])
+  assert.deepEqual(r.batches.map((b: Row) => b.supplier), Array(3).fill(await supplierName('s2')))
   assert.equal(Number(r.qty), 30); assert.equal(Number(r.average).toFixed(4), '109.5833')
   await sell('IB-A', 12)
   r = await read('IB-A')
@@ -50,7 +52,7 @@ test('goods received are at the receipt cost until billed, then at the bill\'s; 
   await item('IB-B')
   const g = await ok(req('POST', '/goods-receipts', OWN, { supplierId: 's2', wh: DXB, lines: [{ sku: 'IB-B', qty: '10', unitCost: '50' }] }))
   let r = await read('IB-B')
-  assert.equal(short(r), '10@50'); assert.equal(r.batches[0].docNo, g.docNo)
+  assert.equal(short(r), '10@50'); assert.equal(r.batches[0].docNo, g.docNo); assert.equal(r.batches[0].supplier, await supplierName('s2'))
   const half = await ok(req('POST', '/purchase-bills', FIN, { supplierId: 's2', supplierInvoiceNo: `IB-${++tag}`, lines: [{ receiptId: g.id, receiptLineNo: 1, qty: 5, unitPrice: '60' }] }))
   r = await read('IB-B')
   assert.equal(short(r), '10@55'); assert.equal(r.batches[0].docNo, half.docNo)
@@ -97,6 +99,15 @@ test('goods that come back from a customer go back to their purchase; goods sent
   assert.equal(short(await read('IB-F')), '1@100 10@110')
   await ok(req('POST', '/purchase-returns', OWN, { supplierId: 's2', wh: DXB, reason: 'Faulty', lines: [{ sku: 'IB-F', qty: '2', unitPrice: '110' }] }))
   assert.equal(short(await read('IB-F')), '1@100 8@110')
+})
+
+test('each purchase names its own supplier, also from an order; opening stock and goods from a customer name nobody', async () => {
+  await item('IB-V'); await bill('IB-V', '2', '10', { supplierId: 's3' })
+  const po = await ok(req('POST', '/purchase-orders', OWN, { supplierId: 's4', wh: DXB, lines: [{ sku: 'IB-V', qty: 3, unitPrice: '12' }] }))
+  await ok(req('POST', `/purchase-orders/${po.id}/confirm`, OWN, {})); await ok(req('POST', `/purchase-orders/${po.id}/receive`, OWN, {}))
+  await ok(req('POST', '/adjustments', OWN, { wh: DXB, reason: 'found', lines: [{ sku: 'IB-V', qty: '1', unitCost: '9' }] }))
+  await ok(req('POST', '/credit-notes', FIN, { customerId: 'c5', wh: DXB, reason: 'Old goods back', lines: [{ sku: 'IB-V', qty: 1, unitPrice: 18 }] }))
+  assert.deepEqual((await read('IB-V')).batches.map((b: Row) => b.supplier), [await supplierName('s3'), await supplierName('s4'), null, null])
 })
 
 test('more than eight purchases: the latest eight are listed and the older ones added up', async () => {
@@ -146,7 +157,7 @@ test('every role that picks items sees the cost to start with; it can be hidden 
   const put = (over: Row, who = OWN) => req('PUT', '/roles/sales', who, { name: s.name, description: s.description ?? '', perms: s.perms, ...over })
   await ok(put({ showItemCost: false }))
   const r = await read('IB-A', SAL)
-  assert.equal(r.mayCost, false); assert.deepEqual(r.batches, []); assert.equal(r.average, null); assert.doesNotMatch(JSON.stringify(r), /112/)
+  assert.equal(r.mayCost, false); assert.deepEqual(r.batches, []); assert.equal(r.average, null); assert.doesNotMatch(JSON.stringify(r), /112/); assert.equal(JSON.stringify(r).includes(await supplierName('s2')), false)
   assert.equal((await read('IB-A', FIN)).mayCost, true, 'other roles are as they were')
   await ok(put({}))
   assert.equal((await role()).showItemCost, false, 'a save that does not mention it keeps it')
