@@ -65,6 +65,7 @@ test('User Administrator: Home does not offer the Report Library it cannot open'
   await page.goto('/#/reports/home')
   await expect(page.locator('main').getByText('My Tasks').first()).toBeVisible()
   await expect(page.locator('main').getByText('Report Library')).toHaveCount(0)
+  await expect(page.locator('.hw-skeleton'), 'the charts have loaded').toHaveCount(0)
   await shot(page, 'closed-admin-home')
 })
 
