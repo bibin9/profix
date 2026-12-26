@@ -1,3 +1,4 @@
+import { grnBilling } from '../lib/grnBilling'
 import type { ReactNode } from 'react'
 import { useApp, type DrawerSpec } from '../lib/store'
 import { DocStepper, type Step } from '../components/ui'
@@ -147,7 +148,8 @@ export function PurchaseChain({ here, poId, receiptId, billId, testid, billable,
   const ownGrn = here === 'receipt' && !!grn
   // Workflow Studio 2A: where the bill comes before the goods, what is still to bill is what no bill has taken yet
   const billFirst = !!po && po.buyOrder?.[0] === 'bill_first', aheadLeft = billsFirst(po) ? [...aheadOf(d, po).values()].reduce((s, n) => s + n, 0) : 0
-  const toBill = ownGrn ? grn!.lines.some(l => l.toBill > 0.0001) : po ? unbilledReceipts(d, po.id).length > 0 || (billsFirst(po) ? aheadLeft > 0.0001 : toReceive && po.status !== 'Awaiting approval') : !!billable
+  // 26 Dec: the warehouse, which sees no bills, reads the same status as the receipt's badge (it said Billed on a receipt not billed)
+  const toBill = ownGrn ? grn!.lines.some(l => l.toBill > 0.0001) || (!can('finance', 'view') && grnBilling(d.grns ?? [], d.pos).get(grn!.id) !== 'Billed') : po ? unbilledReceipts(d, po.id).length > 0 || (billsFirst(po) ? aheadLeft > 0.0001 : toReceive && po.status !== 'Awaiting approval') : !!billable
   const payDocs = here === 'bill' && bill ? [bill] : bills
   const balance = payDocs.reduce((s, b) => s + billBalance(b), 0), paid = payDocs.reduce((s, b) => s + b.paid, 0)
   const src = bill?.source

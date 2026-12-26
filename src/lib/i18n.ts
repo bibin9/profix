@@ -39,6 +39,7 @@ import { AUDIT_AR } from './i18n-audit'
 import { DN_AR } from './i18n-dn'
 import { DEC22_AR } from './i18n-dec22'
 import { DEC23_AR } from './i18n-dec23'
+import { DEC26_AR } from './i18n-dec26'
 import { DEC24_AR } from './i18n-dec24'
 import { DEC25_AR } from './i18n-dec25'
 import { HOMETABS_AR, HOMETABS_COUNT_AR } from './i18n-hometabs'
@@ -234,6 +235,7 @@ for (const [k, v] of Object.entries(R15_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(AUDIT_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(DN_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(DEC22_AR)) if (!(k in AR)) AR[k] = v
+for (const [k, v] of Object.entries(DEC26_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(DEC23_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(DEC24_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(HOMETABS_AR)) if (!(k in AR)) AR[k] = v

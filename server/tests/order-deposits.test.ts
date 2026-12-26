@@ -42,7 +42,7 @@ test('sales order: the customer LPO number is kept, changed with the order, and 
   assert.equal((await send('/api/sales-orders', { customerId: 'c3', wh: 'WH-DXB-MAIN', customerRef: 'x'.repeat(61), lines: [{ sku: 'LED-12', qty: 1, unitPrice: '100' }] }, SAL)).statusCode, 400)
 })
 
-let so = '', dep = ''
+let so = '', dep = '', plainDep = ''
 test('deposit with VAT on a sales order: Dr bank 1,050, Cr customer advance 1,050; VAT 50 due now (Dr 1415, Cr VAT Output)', async () => {
   const before = await vatReturn()
   so = (await ok(send('/api/sales-orders', { customerId: 'c2', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: 20, unitPrice: '100' }] }, OWN))).id
@@ -60,13 +60,15 @@ test('deposit with VAT on a sales order: Dr bank 1,050, Cr customer advance 1,05
   assert.equal(after.ledger.agrees, before.ledger.agrees)
   // without VAT: as before, no VAT lines
   const plain = await ok(send('/api/customer-advances', { partyId: 'c2', orderId: so, amount: '100', bankAccount: '1110' }, FIN))
+  plainDep = plain.id
   assert.equal(plain.vat, '0.00')
   assert.deepEqual((await linesOf(plain.id)).map(l => l.account), ['1110', '2170'])
 })
 
 test('deposit set against the invoice in part, the rest refunded: its VAT is taken back in proportion, exactly once', async () => {
   const before = await vatReturn()
-  const inv = await ok(send(`/api/sales-orders/${so}/invoice`, { date: today, deliver: true }, OWN)) // 2,000 + 100 VAT
+  // the order's own deposits are kept off this invoice (client 26 Dec: they go against it by themselves otherwise)
+  const inv = await ok(send(`/api/sales-orders/${so}/invoice`, { date: today, deliver: true, advances: [{ id: dep, amount: '0' }, { id: plainDep, amount: 0 }] }, OWN)) // 2,000 + 100 VAT
   const a1 = await ok(send(`/api/customer-advances/${dep}/apply`, { docId: inv.id, amount: '630' }, FIN))
   assert.equal(a1.vatLeft, '20.00') // 50 × 630 / 1050 = 30 taken back
   const app1 = (await owner.query(`SELECT id FROM advance_application WHERE company_id='marwa' AND doc_no=$1`, [a1.applicationNo])).rows[0]!.id as string
@@ -89,7 +91,7 @@ test('"Apply advance" on the invoice takes back the VAT of a deposit with VAT to
   // the earlier plain 100 deposit is used first (oldest first), then this one
   const d = await ok(send('/api/customer-advances', { partyId: 'c2', orderId: s, amount: '210', bankAccount: '1110', withVat: true }, FIN))
   assert.equal(d.vat, '10.00')
-  const inv = await ok(send(`/api/sales-orders/${s}/invoice`, { date: today, deliver: true }, OWN)) // 525
+  const inv = await ok(send(`/api/sales-orders/${s}/invoice`, { date: today, deliver: true, advances: [{ id: d.id, amount: '0' }] }, OWN)) // 525
   const x = await ok(send(`/api/sales-invoices/${inv.id}/apply-advance`, {}, FIN))
   assert.equal(x.amount, '310.00')
   const aid = (await owner.query(`SELECT id FROM advance_application WHERE company_id='marwa' AND doc_no=$1`, [x.docNo])).rows[0]!.id as string
