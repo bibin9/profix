@@ -2,6 +2,7 @@ import { markFromLink, takePanelFromAddress } from './panelLink'
 import { onePage } from './recordPage'
 import { browserSteppedBack, clearTrail, replaceScreen, trailAt, trailPlace, undoScreen } from './backTrail'
 import { closeTopLayer } from './backLayer'
+import { noteSave } from './saves'
 import { arrive, leaving, openNext, panelsToReopen, type KeptScreen } from './keptScreens'
 import { routeAlias } from './routeAlias'
 import { applyTheme, resolveTheme } from './theme'
@@ -436,6 +437,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       return false
     }
     dataRef.current = draft
+    noteSave()
     setData(draft)
     // brief cool-down so a double click cannot hit the next posting button that replaces this one
     if (!opts?.quiet) { setBusy(true); setTimeout(() => setBusy(false), 700) }

@@ -20,8 +20,10 @@ const go = async (page: Page, hash: string) => { await page.evaluate(h => { loca
 const back = (page: Page) => page.getByTestId('page-back')
 const seed = async (page: Page) => {
   const have = await (await page.request.get('/api/customers')).text()
-  if (have.includes('Kept Trading 60')) return
+  const n = (have.match(/"name":"Kept Trading \d+"/g) ?? []).length
+  if (n) return n
   for (let i = 1; i <= 60; i++) expect((await page.request.post('/api/customers', { data: { name: `Kept Trading ${String(i).padStart(2, '0')}`, phone: '+971 4 555 0101', city: 'Dubai', creditDays: 30, creditLimit: '0' } })).ok()).toBeTruthy()
+  return 60
 }
 
 test('a screen opened again by a menu or link is a new step: Back returns to the one just left', async ({ page }) => {
@@ -46,12 +48,12 @@ test('a screen opened again by a menu or link is a new step: Back returns to the
 
 test('a list comes back on its page, with its search and scrolled to where it was; a menu opens it new', async ({ page }) => {
   await signIn(page, 'aisha')
-  await signIn(page, 'layla'); await seed(page); await page.reload()
+  await signIn(page, 'layla'); const n = await seed(page); await page.reload()
   await go(page, '#/crm/customers')
   await page.getByTestId('grid-search').fill('Kept Trading')
   await expect(page.locator('main tr.clickable')).toHaveCount(50)
   await page.locator('main').getByRole('button', { name: /next page/i }).click()
-  await expect(page.locator('main tr.clickable')).toHaveCount(10)
+  await expect(page.locator('main tr.clickable')).toHaveCount(n - 50)
   await page.locator('main').getByRole('button', { name: /previous page/i }).click()
   // the page and the list in it, which scrolls on its own
   const spot = () => page.evaluate(() => `${Math.round(window.scrollY)} ${Math.round(document.querySelector('main .table-wrap')!.scrollTop)}`)
@@ -69,14 +71,14 @@ test('a list comes back on its page, with its search and scrolled to where it wa
   await page.locator('main').getByRole('button', { name: /next page/i }).click()
   await go(page, '#/sales/orders')
   await back(page).click()
-  await expect(page.locator('main tr.clickable')).toHaveCount(10)
+  await expect(page.locator('main tr.clickable')).toHaveCount(n - 50)
   // a record changed meanwhile shows as it is now, not as it was
   const r = await page.request.post('/api/customers', { data: { name: 'Kept Trading 61', phone: '+971 4 555 0101', city: 'Dubai', creditDays: 30, creditLimit: '0' } })
   expect(r.ok()).toBeTruthy()
   await go(page, '#/sales/orders')
   await page.getByTestId('screen-refresh').click()
   await back(page).click()
-  await expect(page.locator('main tr.clickable')).toHaveCount(11)
+  await expect(page.locator('main tr.clickable')).toHaveCount(n - 49)
   // opened from a menu it starts afresh, as before
   await go(page, '#/crm/customers')
   await go(page, '#/sales/orders')
@@ -117,7 +119,10 @@ test('panel over panel: Back returns to the item on the tab and at the place it 
   await expect(panel.getByTestId('item-tab-moves')).toHaveAttribute('aria-selected', 'true')
   const name = await panel.locator('h2').first().innerText()
   const body = () => page.evaluate(() => Math.round(document.querySelector('.drawer .drawer-body')!.scrollTop))
+  // a short window, so the item has somewhere to scroll however few movements it has
+  await page.setViewportSize({ width: 1440, height: 420 })
   await panel.locator('.drawer-body').evaluate(e => { e.scrollTop = 160 })
+  await expect.poll(body).toBeGreaterThan(0)
   await panel.locator('.drawer-body tr.clickable').last().click()
   await expect(panel.locator('h2').first()).not.toHaveText(name)
   const doc = await panel.locator('h2').first().innerText()
