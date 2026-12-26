@@ -11,7 +11,7 @@ const lineRate = (tax?: string) => !tax || tax === 'SR' ? VAT_RATE : 0
 const soldTotal = (lines: { qty: number; price: number; tax?: string; lineNet?: number; lineVat?: number }[]) =>
   round2(lines.reduce((s, l) => s + (l.lineNet != null && l.lineVat != null ? l.lineNet + l.lineVat : l.qty * l.price * (1 + lineRate(l.tax))), 0))
 
-export const salesOrderTotal = (so: Pick<SalesOrder, 'lines'>) => soldTotal(so.lines)
-export const quotationTotal = (q: Pick<Quotation, 'lines'>) => soldTotal(q.lines)
+export const salesOrderTotal = (so: Pick<SalesOrder, 'lines' | 'amounts'>) => so.amounts ? round2(so.amounts.total) : soldTotal(so.lines)
+export const quotationTotal = (q: Pick<Quotation, 'lines' | 'roundOff'>) => round2(soldTotal(q.lines) + (q.roundOff ?? 0))
 export const purchaseOrderTotal = (po: Pick<PurchaseOrder, 'lines' | 'amounts'>) =>
   po.amounts ? round2(po.amounts.total) : round2(po.lines.reduce((s, l) => s + l.qty * l.cost * (1 + lineRate(l.tax)), 0))

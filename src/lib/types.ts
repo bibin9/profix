@@ -202,6 +202,8 @@ export interface PurchaseOrder {
     transitQty?: number; transitValue?: number } & LineUnit & POLineDiscount & LineTax)[]
   /** Server mode, BR-42: a discount on the whole order (spread over the lines by net), and the order's own net, VAT and total */
   docDiscount?: number; amounts?: { net: number; vat: number; total: number }
+  /** Server mode (26 Dec): the round-off typed on the order, part of its total, and what of it no bill has taken yet */
+  roundOff?: number; roundOffLeft?: number
   /** Server mode: the supplier's quotation reference and the order's notes, for the printed order */
   supplierRef?: string; notes?: string
   proc?: import('./process').ProcState
@@ -225,7 +227,7 @@ export type SOStatus = 'Confirmed' | 'Partly delivered' | 'Delivered' | 'On cred
 export interface SODelivery { event: PostingEvent; invoiceId: string }
 /** A sales line's discount: list = unit price before discount, disc = line discount %. price is always the net unit price
  *  after the line discount and its share of the document discount, so every total, margin and ledger figure uses it. */
-export interface LineDisc { list?: number; disc?: number }
+export interface LineDisc { list?: number; disc?: number; /** Server mode: the line's share of the discount on the whole document (26 Dec), inside price */ docShare?: number }
 /** A purchase order or transfer raised for a back-ordered sales order line, and when the goods are expected. */
 export interface BackOrderSource { type?: 'po' | 'transfer'; id?: string; no?: string; expected?: string }
 export interface SalesOrder {
@@ -244,6 +246,10 @@ export interface SalesOrder {
   boSources?: Record<string, BackOrderSource>
   /** Discount on the whole order (AED, before VAT), spread over the lines. */
   discount?: number
+  /** Server mode (26 Dec): the round-off typed on the order, part of its total, and what of it no invoice has taken yet */
+  roundOff?: number; roundOffLeft?: number
+  /** Server mode: the order's own net, VAT and total */
+  amounts?: { net: number; vat: number; total: number }
   /** Salesman tagged on the order; copied to every invoice raised from it. */
   salesmanId?: string
   /** First delivery and its invoice (kept for older saved data); every delivery, including the first, is in deliveries. */
@@ -293,6 +299,8 @@ export interface Quotation {
   sent?: { on: string; via: string; to?: string }; version?: number
   /** Server mode: its VAT, each line at its own tax code. */
   vat?: number
+  /** Server mode (26 Dec): the discount on the whole quotation (spread over the lines) and the round-off, part of its total */
+  discount?: number; roundOff?: number
   /** Server mode: the next steps this user may take. */
   actions?: string[]
   /** 21 Dec (client): lines the customer declined on accepting, in full or in part, with the reason. */
@@ -303,6 +311,8 @@ export interface Quotation {
   inAed?: boolean
 }
 export interface Invoice {
+  /** Server mode (26 Dec): the discount on the whole document and the round-off, part of its total */
+  docDiscount?: number; roundOff?: number
   id: string; no: string; date: string; dueDate: string; customerId: string; branchId: string
   soId?: string; posShiftId?: string; net: number; vat: number; total: number; paid: number
   /** Lines invoiced (from the delivery). Older invoices take them from the sales order. */
@@ -335,6 +345,8 @@ export interface Invoice {
 }
 /** Goods a customer sends back against an invoice, with the credit note that reverses the sale. */
 export interface SalesReturn {
+  /** Server mode (26 Dec): the discount on the whole document and the round-off, part of its total */
+  docDiscount?: number; roundOff?: number
   id: string; no: string; creditNoteNo: string; date: string; invoiceId: string; soId?: string; customerId: string; wh: string; reason: string; by: string
   lines: { sku: string; qty: number; price: number; cost: number; desc?: string }[]; net: number; vat: number; total: number
   /** Phase 3: credit notes posted together in one return over several invoices share this */
@@ -371,6 +383,8 @@ export interface GoodsReceiptDoc {
 }
 
 export interface PurchaseReturn {
+  /** Server mode (26 Dec): the discount on the whole document and the round-off, part of its total */
+  docDiscount?: number; roundOff?: number
   id: string; no: string; date: string; poId: string; supplierId: string; wh: string; reason: string; by: string
   lines: { sku: string; qty: number; cost: number; desc?: string }[]; net: number; vat: number; total: number
   /** Phase 3: returns posted together over several orders share this */
@@ -556,6 +570,8 @@ export interface PayrollRun { id: string; no: string; month: string; created: st
 
 /* ---------- accounts (demo scope) ---------- */
 export interface Bill {
+  /** Server mode (26 Dec): the discount on the whole document and the round-off, part of its total */
+  docDiscount?: number; roundOff?: number
   id: string; no: string; supplierRef: string; date: string; dueDate: string; supplierId: string; branchId: string
   poId?: string
   /** 14 Dec: every order the bill pays for, when it bills several orders of the supplier together (poId is the first) */
