@@ -78,7 +78,7 @@ test('reminders: an invoice 45 days late gets a firm reminder first; the next wa
 
 test('an account on stop cannot take new credit orders until Finance lifts the stop', async () => {
   // a customer 70 days late goes straight to the final notice, which puts them on stop
-  const c = (await send('/api/customers', { name: `QA Stop Co ${Date.now() % 100000}`, creditDays: 0, creditLimit: '0' }, OWN)).json()
+  const c = (await send('/api/customers', { name: `QA Stop Co ${Date.now() % 100000}`, creditDays: 0, freezeDays: 0, creditLimit: '0' }, OWN)).json() // never frozen, so only the stop is tested
   const v = await send('/api/sales-invoices', { customerId: c.id, wh: 'WH-DXB-MAIN', date: day(-70), lines: [{ sku: 'LED-12', qty: 2 }] }, OWN)
   assert.equal(v.statusCode, 200, v.body)
   const row = (await get('/api/reminders', FIN)).json().rows.find((x: Row) => x.customerId === c.id)

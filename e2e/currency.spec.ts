@@ -12,9 +12,19 @@ test.beforeEach(async ({ page }) => {
 })
 const as = async (page: Page, role: string) => { await page.goto('/#/reports'); await page.getByTestId('user-menu').click(); await page.getByTestId('as-' + role).click() }
 const dialog = (page: Page) => page.getByRole('dialog').last()
+/** A document offers only the currencies on the customer or supplier, so the currency is added to theirs first. */
+const allow = async (page: Page, side: 'customers' | 'suppliers', name: string, codes: string[]) => {
+  await as(page, 'owner')
+  await page.goto(side === 'customers' ? '/#/sales/customers' : '/#/procurement/suppliers')
+  await page.getByRole('row', { name: new RegExp(name) }).first().click()
+  await dialog(page).getByTestId('profile-edit').click()
+  for (const c of codes) { await page.getByTestId('party-allowed-add').selectOption(c); await expect(page.getByTestId(`party-allowed-${c}`)).toBeVisible() }
+  await page.getByTestId('party-save').click(); await expect(page.getByTestId('party-save')).toHaveCount(0)
+}
 const addLine = async (page: Page, sku: string) => { await addItem(dialog(page), sku) }
 
 test('sales in USD: order with prices typed in dollars, invoice, part delivery, then Finance receives the dollars from the receipt screen', async ({ page }, info) => {
+  await allow(page, 'customers', 'Gulf Spark Contracting', ['USD'])
   await as(page, 'sales')
   await page.goto('/#/sales/orders')
   await page.getByRole('button', { name: 'New sales order' }).click()
@@ -66,6 +76,7 @@ test('sales in USD: order with prices typed in dollars, invoice, part delivery, 
 })
 
 test('quotation in EUR carries to the sales order; Muscat customer starts in OMR and can be switched to AED', async ({ page }, info) => {
+  await allow(page, 'customers', 'Desert Rose Interiors', ['EUR']); await allow(page, 'customers', 'Muscat Lighting', ['AED'])
   await as(page, 'sales')
   await page.goto('/#/sales/quotations')
   await page.getByRole('button', { name: 'New quotation' }).click()
@@ -101,6 +112,7 @@ test('quotation in EUR carries to the sales order; Muscat customer starts in OMR
 })
 
 test('purchase in GBP: order, receive part, bill from the order, pay in pounds from the supplier payment screen', async ({ page }, info) => {
+  await allow(page, 'suppliers', 'Coralline Cable', ['GBP'])
   await page.goto('/#/procurement/orders')
   await page.getByRole('button', { name: /New purchase order|New PO/ }).first().click()
   await page.getByTestId('po-supplier').selectOption('s2')
@@ -143,6 +155,7 @@ test('purchase in GBP: order, receive part, bill from the order, pay in pounds f
 })
 
 test('finance: expense bill and journal in a foreign currency; warehouse and HR cannot raise them', async ({ page }, info) => {
+  await allow(page, 'suppliers', 'Coralline Cable', ['EUR'])
   await as(page, 'finance')
   await page.goto('/#/finance/bills')
   await page.getByRole('button', { name: /New/ }).first().click()

@@ -6,7 +6,8 @@ import { nextDocNo } from './numbering.js'
 
 /** One ledger line: by purpose (the account automatic postings use, such as 'inventory') or by account code. */
 export interface PostLine { purpose?: string; account?: string; debit?: Decimal | string; credit?: Decimal | string; partyId?: string | null; narration?: string; branchId?: string; costCentre?: string | null; ccDefault?: string | null
-  /** the account is an item's own ledger for this entry (itemLedger.ts) */ item?: boolean }
+  /** the account is an item's own ledger for this entry (itemLedger.ts) */ item?: boolean
+  /** a journal entered in a foreign currency: this line's amount in it, as typed */ fxAmount?: Decimal }
 
 /*
  * The chart of accounts is read once per transaction (one round trip: about 60 rows) for the purposes and types that
@@ -80,7 +81,7 @@ export async function partyCostCentre(tx: Tx, companyId: string, partyId: string
 const VAT_DOCS = new Set(['sales_invoice', 'credit_note', 'purchase_bill', 'purchase_return', 'interco_charge'])
 
 export async function postJournal(tx: Tx, j: { companyId: string; userId: string | null; date: string; branchId: string; sourceType: string; sourceId: string; narration: string; lines: PostLine[]; fx?: { currency: string; rate: string }; costCentre?: string | null; bankCurrency?: string | null }) {
-  const merged = new Map<string, { account: string; debit: Decimal; credit: Decimal; partyId: string | null; branchId: string; narration?: string; costCentre: string | null }>()
+  const merged = new Map<string, { account: string; debit: Decimal; credit: Decimal; partyId: string | null; branchId: string; narration?: string; costCentre: string | null; fxAmount: Decimal | null }>()
   // accounts that may be a bank: named directly, or the bank or cash purpose (other purposes are never banks)
   const maybeBank = new Set<string>()
   for (const l of j.lines) {
@@ -98,8 +99,8 @@ export async function postJournal(tx: Tx, j: { companyId: string; userId: string
     const side = debit.gt(0) ? 'D' : 'C'
     const key = [account, side, l.partyId ?? '', branchId, cc ?? ''].join('|')
     const cur = merged.get(key)
-    if (cur) { cur.debit = cur.debit.plus(debit); cur.credit = cur.credit.plus(credit) }
-    else merged.set(key, { account, debit, credit, partyId: l.partyId ?? null, branchId, narration: l.narration, costCentre: cc })
+    if (cur) { cur.debit = cur.debit.plus(debit); cur.credit = cur.credit.plus(credit); if (l.fxAmount) cur.fxAmount = (cur.fxAmount ?? D(0)).plus(l.fxAmount) }
+    else merged.set(key, { account, debit, credit, partyId: l.partyId ?? null, branchId, narration: l.narration, costCentre: cc, fxAmount: l.fxAmount ?? null })
   }
   const lines = [...merged.values()]
   if (!lines.length) return null
@@ -126,8 +127,8 @@ export async function postJournal(tx: Tx, j: { companyId: string; userId: string
     `INSERT INTO journal (company_id, id, doc_no, journal_date, branch_id, source_type, source_id, narration, posted_by, currency, fx_rate) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
     [j.companyId, id, docNo, j.date, j.branchId, j.sourceType, j.sourceId, j.narration, j.userId, j.fx?.currency ?? null, j.fx?.rate ?? null])
   // every line in one statement (one round trip), in the same order as before
-  const row = (i: number) => '($1,$2,' + [3, 4, 5, 6, 7, 8, 9].map(k => '$' + (k + i * 7)).join(',') + ')'
-  await tx.query(`INSERT INTO journal_line (company_id, journal_id, account, branch_id, debit, credit, party_id, narration, cost_centre) VALUES ${lines.map((_, i) => row(i)).join(',')}`,
-    [j.companyId, id, ...lines.flatMap(l => [l.account, l.branchId, l.debit.toFixed(2), l.credit.toFixed(2), l.partyId, l.narration ?? null, l.costCentre])])
+  const row = (i: number) => '($1,$2,' + [3, 4, 5, 6, 7, 8, 9, 10].map(k => '$' + (k + i * 8)).join(',') + ')'
+  await tx.query(`INSERT INTO journal_line (company_id, journal_id, account, branch_id, debit, credit, party_id, narration, cost_centre, fx_amount) VALUES ${lines.map((_, i) => row(i)).join(',')}`,
+    [j.companyId, id, ...lines.flatMap(l => [l.account, l.branchId, l.debit.toFixed(2), l.credit.toFixed(2), l.partyId, l.narration ?? null, l.costCentre, l.fxAmount?.toFixed(4) ?? null])])
   return { id, docNo }
 }

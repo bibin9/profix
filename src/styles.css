@@ -4128,6 +4128,9 @@ html.dark .role-dot.role-amber { background: #9a5b0c; }
 
 /* client feedback 16 Dec: the foreign amount under an AED amount on a line */
 .fx-amt { display: block; }
+/* the amount in the books and the foreign amount stay one under the other, also in a phone card's row */
+.fx-both { display: inline-block; text-align: end; }
+.fx-nowrap { white-space: nowrap; }
 
 /* client feedback 16 Dec: ledger entries and system information, closed by default at the bottom of a saved document */
 .record-details { margin-top: 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); box-shadow: var(--shadow); }

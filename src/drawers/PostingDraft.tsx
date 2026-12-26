@@ -11,7 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Send, Pencil, Trash2, FileClock, Check } from 'lucide-react'
 import { useApp, WithBooks, type DrawerSpec } from '../lib/store'
 import { asReversed } from '../lib/asReversed'
-import type { Data } from '../lib/types'
+import type { Data, DocFx } from '../lib/types'
 import { t as tx, tf } from '../lib/i18n'
 import { Drawer, Modal, Badge, Section } from '../components/ui'
 import { Btn, Actions } from './common'
@@ -21,11 +21,14 @@ import { History } from '../components/Approvals'
 import { ProcessBox } from '../components/ProcessBox'
 import { procOf, type ProcDocType } from '../lib/process'
 import { useFindPages } from '../components/PagedRows'
-import { fmtAED, fmtDate, fmtQty, round2 } from '../lib/util'
+import { currencyCode, fmtAED, fmtDate, fmtQty, round2 } from '../lib/util'
 import { countSheet } from '../lib/stock'
 import { postingDraftOnServer, postingDraftsOnServer, deletePostingDraftOnServer, submitPostingDraftOnServer, type SPostingDraft, type PostingDocType, type DraftEdit, type PostingSubmitted } from '../lib/server'
 import { frozen } from '../lib/freeze'
 import { FrozenBanner } from './PartyRating'
+import { FxLine } from './Fx'
+import { FxJournalLines } from './JournalLines'
+import { inBooks } from '../lib/currency'
 
 /** The open drafts of one or more document types, read again whenever a draft is saved, submitted or deleted. */
 export function usePostingDrafts(types: PostingDocType[] | null, mine = false): SPostingDraft[] | null {
@@ -194,6 +197,12 @@ function DraftLines({ payload, path = '', shown }: { payload: Record<string, unk
   const allocs = (Array.isArray(payload.allocations) ? payload.allocations : []) as Record<string, unknown>[]
   if (!lines.length && !allocs.length) return null
   const n = (v: unknown) => Number(v ?? 0)
+  const fx = payload.fx as { currency?: string; rate?: string | number } | null | undefined
+  if (fx?.currency && fx.currency !== currencyCode() && Number(fx.rate) > 0 && lines.some(l => 'account' in l && ('debit' in l || 'credit' in l))) {
+    // a journal typed in a foreign currency: what was typed, and what it comes to in the books
+    const books = inBooks(lines.map(l => ({ debit: n(l.debit), credit: n(l.credit) })), Number(fx.rate))
+    return <Section title={tx('Lines')} className="doc-lines"><FxJournalLines currency={fx.currency} testid="pdraft-lines" lines={lines.map((l, i) => ({ account: String(l.account), ...books[i]!, fxDebit: n(l.debit), fxCredit: n(l.credit), note: String(l.narration ?? '') }))} notes /></Section>
+  }
   if (lines.some(l => 'account' in l && ('debit' in l || 'credit' in l))) {
     return <Section title={tx('Lines')} className="doc-lines"><table className="dt line-cards" data-testid="pdraft-lines"><thead><tr><th>{tx('Account')}</th><th>{tx('Narration')}</th><th className="num">{tx('Debit')}</th><th className="num">{tx('Credit')}</th></tr></thead>
       <tbody>{lines.map((l, i) => <tr key={i}><td>{String(l.account)} · {idx.data.accounts.find(a => a.code === l.account)?.name ?? ''}</td><td>{String(l.narration ?? '')}</td><td className="num">{n(l.debit) ? fmtAED(n(l.debit)) : ''}</td><td className="num">{n(l.credit) ? fmtAED(n(l.credit)) : ''}</td></tr>)}</tbody></table></Section>
@@ -258,6 +267,16 @@ const draftSteps = (d: SPostingDraft): OwnStep[] | undefined => {
   return ahead && [{ label: 'Draft', state: 'current', sub: d.approval?.status === 'pending' ? tx('Waiting for approval') : '' }, ...ahead.map(label => ({ label, state: 'todo' as const }))]
 }
 
+/** The foreign currency a draft is in: its own, else that of the order, bill or invoice it is made from (all in one currency). */
+function draftFx(data: Data, d: SPostingDraft): DocFx | undefined {
+  const own = d.payload?.fx as { currency?: string; rate?: string | number } | null | undefined
+  if (own?.currency) return own.currency !== currencyCode() && Number(own.rate) > 0 ? { currency: own.currency, rate: Number(own.rate) } : undefined
+  if (!['invoice', 'bill', 'credit_note', 'purchase_return'].includes(d.docType) || !d.sourceIds?.length) return undefined
+  const from = d.sourceIds.map(id => data.salesOrders.find(x => x.id === id) ?? data.invoices.find(x => x.id === id) ?? data.pos.find(x => x.id === id) ?? data.bills.find(x => x.id === id)).filter(x => !!x)
+  const fx = from[0]?.fx
+  return fx && from.every(x => x.fx?.currency === fx.currency && x.fx.rate === fx.rate) ? { currency: fx.currency, rate: fx.rate } : undefined
+}
+
 /** A saved draft: what it holds, and Submit, Edit and Delete for whoever may take them. */
 export function PostingDraftView({ id }: { id: string }) {
   const { idx, openDrawer, closeDrawer, serverAct, toast, busy } = useApp()
@@ -285,6 +304,10 @@ export function PostingDraftView({ id }: { id: string }) {
   // 26 Dec: a new invoice or delivery note with no order behind it waits while its customer is frozen for not paying
   const custId = /^\/(sales-invoices|delivery-notes)$/.test(d.path ?? '') && may('submit') ? String(d.payload?.customerId ?? '') : ''
   const stopped = !!custId && frozen(idx.data, custId)
+  const fx = d.amount != null ? draftFx(idx.data, d) : undefined
+  // a journal's total as it was typed: the debits of its lines, with the VAT the server adds left to the rate
+  const jl = d.docType === 'journal' ? (d.payload?.lines ?? []) as { debit?: string; taxCode?: string }[] : []
+  const typed = jl.length && !jl.some(l => l.taxCode) ? round2(jl.reduce((s, l) => s + Number(l.debit ?? 0), 0)) : undefined
   return (
     <Drawer wide title={tf('{type} draft {no}', { type: tx(d.typeLabel), no: d.draftNo })} subtitle={<>{status} {d.status === 'draft' && <span className="muted">{tx(staff ? d.approval?.status === 'pending' ? 'It goes on by itself once it is approved.' : 'It is not sent for approval until it is submitted.' : d.approval ? 'Nothing is posted to stock or the books yet.' : 'Nothing is posted to stock or the books until it is submitted.')}</span>}</>}
       top={may('edit') ? <Btn size="sm" icon={<Pencil size={15} />} onClick={edit} data-testid="pdraft-edit">Edit</Btn> : undefined}
@@ -302,6 +325,7 @@ export function PostingDraftView({ id }: { id: string }) {
         {d.lastError && d.status === 'draft' && <div className="callout warn" data-testid="pdraft-error"><b>{tx('The last Submit was refused:')}</b> {d.lastError}</div>}
         {!!d.toCheck && <div className="callout warn" data-testid="pdraft-to-check">{d.toCheck === 1 ? tx('1 point read from the bill is still to check. Click Edit, check it and save. Submit then appears.') : tf('{n} points read from the bill are still to check. Click Edit, check them and save. Submit then appears.', { n: d.toCheck })}</div>}
         {d.docType === 'stock_count' && Array.isArray(d.payload?.counts) && <CountLines payload={d.payload} system={(d.form?.system ?? {}) as Record<string, number>} />}
+        {fx && <FxLine fx={fx} total={Number(d.amount)} own={typed} what={d.docType === 'journal' ? 'journal' : 'document'} />}
         {d.payload && <DraftLines payload={d.payload} path={d.path} shown={d.form?.shown} />}
         {d.docType === 'invoice' && <DraftAdvances d={d} mayEdit={may('edit')} />}
         {d.docType === 'grn' && <DraftLanded landed={d.payload?.landed} />}

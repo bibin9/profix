@@ -27,6 +27,7 @@ import { FullViewButton } from '../components/FullView'
 import { Kpi, Spark } from '../components/Kpi'
 import { NOT_MEANINGFUL, marginMeaningful } from '../reports/mis/fmt'
 import { addDays, downloadText, fmtAED, fmtAEDShort, fmtDate, round2, today, cx, lastMonths, fmtRange } from '../lib/util'
+import { fmtFx } from '../lib/currency'
 import { ChevronRight, FolderPlus, FolderTree, List } from 'lucide-react'
 import { PRIMARY_GROUPS, TYPES, DIRECT_ROOTS, groupOf, groupPath, groupTree, type GroupNode } from '../lib/coa'
 const PRIMARY_COUNT = PRIMARY_GROUPS.length
@@ -328,8 +329,11 @@ export function JournalEntries() {
   const [kind, setKind] = useState('All')
   const acc = new Map(idx.data.accounts.map(a => [a.code, a.name]))
   const kinds: Record<string, string[]> = { All: [], Sales: ['so', 'srn'], Purchases: ['po', 'bill'], Stock: ['transfer', 'opening'], Payments: ['payment'], Payroll: ['payroll'], Manual: ['journal'] }
+  // a journal entered in a foreign currency: each amount in it too, under its value in the books
+  const fxOf = (e: JournalEntry, l: JournalEntry['lines'][number], k: 'debit' | 'credit') => (e.currency && l.fx && l[k] ? fmtFx(l.fx, e.currency) : '')
+  const inBoth = (k: 'debit' | 'credit') => (r: Row) => r[k] ? <span className="fx-both">{fmtAED(Number(r[k]))}{r[`${k}Fx`] ? <span className="muted small fx-amt" data-testid={`je-fx-${r.doc}`}>{String(r[`${k}Fx`])}</span> : null}</span> : ''
   const rows: Row[] = entries.filter(e => e.date >= from && e.date <= to && (kind === 'All' || kinds[kind].includes(e.source?.kind ?? '')))
-    .flatMap(e => e.lines.map((l, i) => ({ _id: e.id + i, _src: e.source, date: e.date, doc: e.docNo, ref: e.ref, memo: i === 0 ? tMemo(e.memo) : '', account: `${l.account} ${tAccount(acc.get(l.account))}`, branch: l.br ? brName.get(l.br) ?? l.br : '', cc: l.cc ?? '', debit: l.debit || null, credit: l.credit || null })))
+    .flatMap(e => e.lines.map((l, i) => ({ _id: e.id + i, _src: e.source, date: e.date, doc: e.docNo, ref: e.ref, memo: i === 0 ? tMemo(e.memo) : '', account: `${l.account} ${tAccount(acc.get(l.account))}`, branch: l.br ? brName.get(l.br) ?? l.br : '', cc: l.cc ?? '', debit: l.debit || null, credit: l.credit || null, debitFx: fxOf(e, l, 'debit'), creditFx: fxOf(e, l, 'credit') })))
   return (
     <div>
       <PageHeader title="Journal Entries" subtitle={<span className="muted">Automatic postings from documents plus manual journals. Click a line to open its source.</span>}
@@ -339,7 +343,7 @@ export function JournalEntries() {
         <span className="chips-count">{tCount(rows.length, 'line', 'lines')}</span><DensityToggle /></div>
       {jDrafts.on ? jDrafts.table : <div className="card table-card"><DataTable tools cols={[{ key: 'date', label: 'Date', type: 'date' }, { key: 'doc', label: 'Document' }, { key: 'ref', label: 'Reference' }, { key: 'memo', label: 'Description' }, { key: 'account', label: 'Account' },
         ...(tagged ? [{ key: 'branch', label: 'Branch' }, { key: 'cc', label: 'Cost centre' }] : []),
-        { key: 'debit', label: 'Debit', type: 'aed', total: true }, { key: 'credit', label: 'Credit', type: 'aed', total: true }] as Col[]} rows={rows} onRowClick={r => openSource(openDrawer, r._src)} /></div>}
+        { key: 'debit', label: 'Debit', type: 'aed', total: true, render: inBoth('debit') }, { key: 'credit', label: 'Credit', type: 'aed', total: true, render: inBoth('credit') }] as Col[]} rows={rows} onRowClick={r => openSource(openDrawer, r._src)} /></div>}
       <DemoScope />
     </div>
   )

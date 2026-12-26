@@ -113,7 +113,7 @@ test('reminders: Finance prepares and records the firm reminder; the button goes
 
 test('final notice puts the account on stop: the order is held until Finance lifts the stop', async ({ page }) => {
   await signIn(page, 'layla')
-  const c = await post(page, '/customers', { name: `Al Noor Contracting ${Date.now() % 100000}`, creditDays: 0, creditLimit: '0', email: 'pay@alnoor.example' })
+  const c = await post(page, '/customers', { name: `Al Noor Contracting ${Date.now() % 100000}`, creditDays: 0, freezeDays: 0, creditLimit: '0', email: 'pay@alnoor.example' }) // never frozen, so only the stop is tested
   await post(page, '/sales-invoices', { customerId: c.id, wh: 'WH-DXB-MAIN', date: day(-70), lines: [{ sku: 'LED-12', qty: 2 }] })
   await signIn(page, 'arjun')
   await page.goto('/#/finance/reminders')
