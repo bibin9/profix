@@ -12,6 +12,10 @@ export const DEC24_AR: Record<string, string> = {
   'Add an allowed currency': 'أضف عملة مسموحًا بها',
   'billing': 'الفوترة',
   'Sales documents for this customer offer only these': 'مستندات المبيعات لهذا العميل تعرض هذه العملات فقط',
-  'Pick currencies to limit what sales documents offer': 'اختر عملات لتحديد ما تعرضه مستندات المبيعات',
+  'Pick up to 3 to limit what sales documents offer': 'اختر حتى 3 عملات لتحديد ما تعرضه مستندات المبيعات',
+  'Purchase documents for this supplier offer only these': 'مستندات المشتريات لهذا المورد تعرض هذه العملات فقط',
+  'Pick up to 3 to limit what purchase documents offer': 'اختر حتى 3 عملات لتحديد ما تعرضه مستندات المشتريات',
+  '3 at most: remove one to add another': '3 كحد أقصى: احذف عملة لإضافة أخرى',
   'Allowed for this customer: {list}': 'المسموح به لهذا العميل: {list}',
+  'Allowed for this supplier: {list}': 'المسموح به لهذا المورد: {list}',
 }
