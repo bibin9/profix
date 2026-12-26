@@ -47,7 +47,7 @@ function DemoProjectsList() {
           { key: 'hours', label: 'Hours', type: 'num', total: true }, { key: 'cost', label: 'Cost', type: 'aed', total: true },
           { key: 'budget', label: 'Budget used', render: r => <span className={cx(Number(r.budget) > Number(r.progress) + 0.15 && 'neg')}>{pct(r.budget as number | null)}</span> },
           { key: 'billed', label: 'Billed', type: 'aed', total: true }, { key: 'toBill', label: 'Still to bill', type: 'aed', total: true }, { key: 'margin', label: 'Margin', type: 'aed', total: true }, { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> }]} /></div>
-      <DemoScope>Follows ERPNext's project costing: labour from timesheets at each person's hourly cost, materials from stock issued to the project, and billing either by the hour or by contract stage.</DemoScope>
+      <DemoScope>Project costing: labour from timesheets at each person's hourly cost, materials from stock issued to the project, and billing either by the hour or by contract stage.</DemoScope>
     </div>
   )
 }
@@ -164,7 +164,7 @@ function DemoServiceCallsPage() {
       <div className="card table-card"><DataTable tools rows={rows} onRowClick={r => openDrawer({ kind: 'service', id: String(r._id) })} highlight={r => (r.status === 'Open' || r.status === 'Scheduled') && String(r.due) < t0} empty={<EmptyState title="No calls here" />}
         cols={[{ key: 'no', label: 'Call' }, { key: 'customer', label: 'Customer' }, { key: 'issue', label: 'Problem' }, { key: 'priority', label: 'Priority', render: r => <StatusBadge status={String(r.priority)} /> }, { key: 'opened', label: 'Opened', type: 'date' },
           { key: 'due', label: 'Respond by', type: 'date' }, { key: 'tech', label: 'Technician' }, { key: 'visit', label: 'Visit', type: 'date' }, { key: 'warranty', label: 'Warranty' }, { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> }]} /></div>
-      <DemoScope>Combines ERPNext's Issue (with response times), Warranty Claim (serial number lookup, 24-month warranty from the delivery date) and Maintenance Visit.</DemoScope>
+      <DemoScope>Covers issues (with response times), warranty claims (serial number lookup, 24-month warranty from the delivery date) and maintenance visits.</DemoScope>
     </div>
   )
 }
@@ -201,7 +201,7 @@ export function ShiftsPage() {
               </td> })}</tr>)}
           {types.map(t => <tr key={t.id} className="st-total"><td>{t.name} headcount</td>{days.map(day => <td key={day} className="num">{count(t.id, day)}</td>)}</tr>)}
         </tbody></table></div></div>
-      <DemoScope>Shift types and assignments follow ERPNext HR. A version for sale can mark attendance from biometric check-ins against the shift times and flag late arrivals.</DemoScope>
+      <DemoScope>Each employee is given a shift type for each day. A version for sale can mark attendance from biometric check-ins against the shift times and flag late arrivals.</DemoScope>
     </div>
   )
 }
