@@ -99,17 +99,22 @@ async function openOn(tx: Tx, companyId: string, sku: string, kind: 'transit' | 
         AND l.qty > COALESCE((SELECT sum(b.qty) FROM goods_receipt_billed b WHERE b.company_id=l.company_id AND b.receipt_id=l.receipt_id AND b.line_no=l.line_no), 0) ORDER BY 1`, [companyId, sku])).rows.map(r => r.no)
 }
 
+/** What transfers hold in Goods in Transit at the value it left the store with, of one item or of all: item_cost counts it, the stock accounts do not. */
+export async function onTheWay(tx: Tx, companyId: string, sku?: string) {
+  return D((await tx.query<{ v: string }>(
+    `SELECT COALESCE((SELECT sum(m.value * CASE WHEN m.kind='transfer_out' THEN 1 ELSE -1 END) FROM stock_move m
+               WHERE m.company_id=$1 AND ($2::text IS NULL OR m.sku=$2) AND m.doc_type='TRF' AND m.kind IN ('transfer_out','transfer_in')), 0)
+          - COALESCE((SELECT sum(l.written_off_value) FROM transfer_line l WHERE l.company_id=$1 AND ($2::text IS NULL OR l.sku=$2)), 0) AS v`, [companyId, sku ?? null])).rows[0]!.v)
+}
+
 /**
  * The value of the item's stock moves from its old stock account to its new one, so the old one is not left holding it and the
  * new one does not go below zero when the goods are sold. Goods that left a store on a transfer and were not received are on Goods
- * in Transit (or written off from it; item_cost still counts those), so they stay out of it. Each branch moves its share, by what its stores hold.
+ * in Transit, so they stay out of it. Each branch moves its share, by what its stores hold.
  */
 async function moveStockValue(tx: Tx, p: Principal, sku: string, from: string | undefined, to: string | undefined) {
   const c = (await tx.query<{ book_value: string }>('SELECT book_value FROM item_cost WHERE company_id=$1 AND sku=$2 FOR UPDATE', [p.companyId, sku])).rows[0]
-  const onWay = (await tx.query<{ v: string }>(
-    `SELECT COALESCE(sum(m.value * CASE WHEN m.kind='transfer_out' THEN 1 ELSE -1 END), 0) AS v
-       FROM stock_move m WHERE m.company_id=$1 AND m.sku=$2 AND m.doc_type='TRF' AND m.kind IN ('transfer_out','transfer_in')`, [p.companyId, sku])).rows[0]!.v
-  const value = r2(D(c?.book_value ?? 0).minus(onWay))
+  const value = r2(D(c?.book_value ?? 0).minus(await onTheWay(tx, p.companyId, sku)))
   if (value.isZero()) return null
   const held = (await tx.query<{ branch: string; qty: string }>(
     `SELECT w.branch_id AS branch, sum(b.on_hand) AS qty FROM stock_balance b JOIN warehouse w ON w.company_id=b.company_id AND w.id=b.wh

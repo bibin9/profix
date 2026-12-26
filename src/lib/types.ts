@@ -156,7 +156,9 @@ export interface Movement {
 
 /** A change of an item's stock value with no goods moving: a supplier bill at a different price from the goods
  *  receipt, a landed charge or a landed cost voucher. The amount is spread over the stock held at the time. */
-export interface CostAdjustment { date: string; sku: string; amount: number; afterMoveId: number; source: 'bill_price' | 'bill_landed' | 'landed_voucher'; docNo: string }
+export interface CostAdjustment { date: string; sku: string; amount: number; afterMoveId: number; source: 'bill_price' | 'bill_landed' | 'landed_voucher' | 'transfer_write_off'; docNo: string
+  /** goods that left the company with the value (written off on a transfer), below zero */
+  qty?: number }
 
 export interface DocLine { sku: string; qty: number }
 /** The unit a line was entered in, for showing it back (3 BOX); mix: entered as mixed units. qty stays in stock units. */

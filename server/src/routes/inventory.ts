@@ -10,7 +10,7 @@ import { nextDocNo } from '../numbering.js'
 import { D, r2, parseDec, Decimal } from '../money.js'
 import { postJournal, type PostLine } from '../ledger.js'
 import { itemPosting } from '../itemLedger.js'
-import { stockIn, stockOut, stockItem, warehouse, checkQty, currentCost, today } from '../stock.js'
+import { stockIn, stockOut, stockItem, warehouse, writeOffInTransit, checkQty, currentCost, today } from '../stock.js'
 import { checkListValue } from '../lists.js'
 import { me } from '../app.js'
 import { LineDesc } from '../lineDesc.js'
@@ -376,7 +376,7 @@ export async function inventoryRoutes(app: FastifyInstance) {
         ORDER BY s.sku, s.seq LIMIT 5000`, [p.companyId, q.sku?.toUpperCase() ?? null, branches, q.q?.trim() || null])).rows }
   })
 
-  /** Changes of stock value that moved no goods (bill price differences, landed charges, landed cost vouchers), in the
+  /** Changes of stock value that moved no goods (bill price differences, landed charges, landed cost vouchers, goods written off on a transfer), in the
    *  order they were posted, so the screens that rebuild the average cost from the stock moves come to the same stock
    *  value as the ledger (retest 11 Dec). Value only, so only for those who may see stock value. */
   app.get('/stock-cost-adjustments', async req => {
@@ -384,7 +384,7 @@ export async function inventoryRoutes(app: FastifyInstance) {
     requirePerm(p, 'inventory', 'view')
     if (!seesCost(p)) return []
     return (await cq(db, p.companyId,
-      `SELECT a.id, to_char(a.adj_date,'YYYY-MM-DD') AS date, a.sku, a.amount, a.after_move_id AS "afterMoveId", a.source_type AS "sourceType", a.source_id AS "sourceId", a.doc_no AS "docNo"
+      `SELECT a.id, to_char(a.adj_date,'YYYY-MM-DD') AS date, a.sku, a.amount, a.qty, a.after_move_id AS "afterMoveId", a.source_type AS "sourceType", a.source_id AS "sourceId", a.doc_no AS "docNo"
          FROM item_cost_adjust a WHERE a.company_id=$1 ORDER BY a.adj_date, a.after_move_id, a.id`, [p.companyId])).rows
   })
 
@@ -891,6 +891,7 @@ export async function inventoryRoutes(app: FastifyInstance) {
       if (action === 'write_off') {
         await tx.query(`UPDATE transfer_line SET written_off_qty = written_off_qty + $4, written_off_value = written_off_value + $5 WHERE company_id=$1 AND transfer_id=$2 AND line_no=$3`,
           [p.companyId, id, l.lineNo, l.take.toFixed(4), value.toFixed(2)])
+        await writeOffInTransit(tx, doc, { sku: l.sku, qty: l.take, value })
         total = total.plus(value)
         moved.push({ sku: l.sku, value })
       } else {

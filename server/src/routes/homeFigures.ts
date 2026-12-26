@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { withCompany, type Tx } from '../db.js'
 import { requireBranch, requirePerm, type Principal } from '../access.js'
 import { IS_STOCK_ACCOUNT } from '../itemLedgerKinds.js'
+import { onTheWay } from '../itemLedger.js'
 import { D } from '../money.js'
 import { today } from '../stock.js'
 import { me } from '../app.js'
@@ -41,8 +42,10 @@ async function stock(tx: Tx, p: Principal): Promise<DataCheck> {
   const r = (await tx.query<{ books: string; ledger: string }>(
     `SELECT (SELECT COALESCE(sum(book_value),0) FROM item_cost WHERE company_id=$1) AS books,
             (SELECT COALESCE(sum(l.debit - l.credit),0) FROM journal_line l JOIN account a ON a.company_id=l.company_id AND a.code=l.account WHERE l.company_id=$1 AND ${IS_STOCK_ACCOUNT}) AS ledger`, [p.companyId])).rows[0]!
-  const diff = D(r.ledger).minus(r.books), ok = diff.abs().lte('0.005')
-  return { id: 'stock', ok, count: ok ? 0 : 1, amount: diff.toFixed(2), books: D(r.books).toFixed(2), ledger: D(r.ledger).toFixed(2), rows: [] }
+  // goods on the way between stores are on Goods in Transit, not on the stock accounts
+  const books = D(r.books).minus(await onTheWay(tx, p.companyId))
+  const diff = D(r.ledger).minus(books), ok = diff.abs().lte('0.005')
+  return { id: 'stock', ok, count: ok ? 0 : 1, amount: diff.toFixed(2), books: books.toFixed(2), ledger: D(r.ledger).toFixed(2), rows: [] }
 }
 
 const listed = (id: string, rows: (CheckRow & { n: string; sum: string })[]): DataCheck => ({ id, ok: !rows.length, count: Number(rows[0]?.n ?? 0), amount: D(rows[0]?.sum ?? 0).toFixed(2),

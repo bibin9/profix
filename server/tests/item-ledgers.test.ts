@@ -37,8 +37,6 @@ const q = async (sql: string, args: unknown[] = []) => (await owner.query(sql, a
 const balance = async (account: string, visible = true) => Number((await q(`SELECT COALESCE(sum(debit - credit),0) AS b FROM journal_line l WHERE company_id='marwa' AND account=$1
   ${visible ? "AND NOT EXISTS (SELECT 1 FROM hidden_doc h WHERE h.company_id=l.company_id AND h.id=l.journal_id)" : ''}`, [account]))[0]!.b)
 const book = async (sku: string) => Number((await q(`SELECT book_value AS b FROM item_cost WHERE company_id='marwa' AND sku=$1`, [sku]))[0]?.b ?? 0)
-/** what the item's stock account must hold: its value less what was written off on the way, which item_cost still counts */
-const lost = async (sku = '%') => Number((await q(`SELECT COALESCE(sum(written_off_value),0) AS v FROM transfer_line WHERE company_id='marwa' AND sku LIKE $1`, [sku]))[0]!.v)
 const near = (a: number, b: number, m = '') => assert.equal(a.toFixed(2), b.toFixed(2), m)
 const lastJournal = async () => Number((await q(`SELECT count(*) AS n FROM journal WHERE company_id='marwa'`))[0]!.n)
 /** the journals posted since, oldest first: [account, debit, credit, branch, party] of each line */
@@ -128,7 +126,7 @@ test('the same documents on an item with its own ledgers and on one without: the
   for (const a of ['4000', '5000', '1300', '1350', '2150', '5050', '5100']) assert.ok(!used.has(a), `the item with its own ledgers still posted to ${a}`)
   assert.deepEqual(own.map(([t, ls]) => [t, ls.map(l => [USUAL[l[0] as string] ?? l[0], ...l.slice(1)])]), plain)
   // the stock account agrees with the value of the item; nothing stays on the way or received and not billed
-  near(await balance('1310'), (await book('TW-OWN')) - (await lost('TW-OWN')))
+  near(await balance('1310'), (await book('TW-OWN')))
   near(await balance('1351'), 0); near(await balance('2151'), 0)
 })
 
@@ -149,13 +147,13 @@ test('the profit and loss, the stock check and the group figures count the items
   assert.ok(codes('Revenue').includes('4110') && codes('Revenue').includes('4111')); assert.ok(codes('Cost of sales').includes('6910'))
   assert.ok(!codes('Other income').includes('4110')); assert.ok(!codes('Expenses').includes('6910'))
   const stock = Number((await q(`SELECT sum(book_value) AS b FROM item_cost WHERE company_id='marwa'`))[0]!.b)
-  near((await balance('1300')) + (await balance('1310')), stock - (await lost()))
+  near((await balance('1300')) + (await balance('1310')), stock)
   const g = await ok(req('GET', '/companies/overview', OWN)).catch(() => null)
   if (g) assert.equal(Number(g.companies[0].stock), stock)
 })
 
 test('changing the stock account moves the value of what is held, branch by branch; later entries follow it', async () => {
-  const held = (await book('TW-OWN')) - (await lost('TW-OWN'))
+  const held = (await book('TW-OWN'))
   const n = await lastJournal()
   const r = await ok(setLed('TW-OWN', { inventory: '1311' }))
   assert.match(r.stockMovedOn, /^JV-/)
@@ -179,9 +177,9 @@ test('goods on the way or received and not billed keep their account until they 
   // the stock account may change: what is on the way is not on it
   const before = await balance('1351')
   await ok(setLed('TW-OWN', { inventory: '1311' })); near(await balance('1310'), 0); near(await balance('1351'), before)
-  near((await balance('1311')) + before, (await book('TW-OWN')) - (await lost('TW-OWN')))
+  near((await balance('1311')) + before, (await book('TW-OWN')))
   await ok(req('POST', `/transfers/${t.id}/receive`, OWN, {}))
-  near(await balance('1311'), (await book('TW-OWN')) - (await lost('TW-OWN'))); await ok(setLed('TW-OWN', { inventory: '1310' }))
+  near(await balance('1311'), (await book('TW-OWN'))); await ok(setLed('TW-OWN', { inventory: '1310' }))
   await ok(setLed('TW-OWN', { transit: null })); await ok(setLed('TW-OWN', { transit: '1351' }))
   const g = await ok(req('POST', '/goods-receipts', OWN, { supplierId: 's2', wh: 'WH-DXB-MAIN', lines: [{ sku: 'TW-OWN', qty: '4', unitCost: '10' }] }))
   await refused(setLed('TW-OWN', { grni: null }), 409, new RegExp(`received and not billed on ${g.docNo}`))
@@ -310,7 +308,7 @@ test('items under approval: a change of ledgers waits, then is made as asked', a
   assert.deepEqual((await ok(req('GET', '/items/TW-PLAIN', OWN))).ledgers, { sales: '4110' })
   // from the item's own page too: a stock account waits, and its value moves when it is approved
   const w = await ok(setLed('TW-PLAIN', { inventory: '1311' }, OWN)); assert.ok(w.waiting); assert.equal(w.stockMovedOn, null); assert.equal(w.ledgers.inventory, undefined)
-  const s0 = await balance('1311'), v = (await book('TW-PLAIN')) - (await lost('TW-PLAIN'))
+  const s0 = await balance('1311'), v = (await book('TW-PLAIN'))
   const b2 = (await ok(req('GET', '/approvals/tasks?box=mine', FIN))).rows as Row[]
   await ok(req('POST', `/approvals/${b2.find(b => b.docType === 'item')!.id}/approve`, FIN, {}))
   assert.equal((await ok(req('GET', '/items/TW-PLAIN', OWN))).ledgers.inventory, '1311'); near((await balance('1311')) - s0, v)
