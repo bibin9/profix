@@ -96,6 +96,7 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
   const setUnit = (i: number, p: Partial<ItemUnit>) => setF(x => ({ ...x, uoms: (x.uoms ?? []).map((u, j) => (j === i ? { ...u, ...p } : u)) }))
   const showOs = !stocked && !f.hasVariants && !f.kind && can('inventory', 'post')
   const osLines = showOs ? os.filter(l => Number(l.qty) > 0) : []
+  const osQtyHead = `Quantity (${f.uom || 'units'})`, osExpiryHead = tx('Expiry') + (f.hasExpiry ? ' *' : '') // on a phone each box carries its column's name
   const osValue = osLines.reduce((t, l) => t + Number(l.qty) * (Number(l.rate) || 0), 0)
   // the opening rate is typed for each location, never taken from the standard cost unseen (UAT 8 Dec)
   const osNoRate = osLines.filter(l => l.rate.trim() === '')
@@ -314,16 +315,16 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
             <p className={cx('small', splitLeft !== 0 && 'neg')} data-testid="os-split-left">{splitLeft === 0 ? 'All allocated. Press Enter or Use this split.' : splitLeft > 0 ? `${splitLeft} ${f.uom} still to place.` : `${-splitLeft} ${f.uom} more than the total.`}</p>
           </div>
         </Modal>}
-        <table className="dt compact-table item-os" data-testid="item-os"><thead><tr><th>{tx('Location')}</th><th className="num">Quantity ({f.uom || 'units'})</th><th className="num">{tx('Rate (AED)')}</th>{f.batchTracked && <><th>{tx('Batch no.')}</th><th>{tx('Made on')}</th><th>{tx('Expiry')}{f.hasExpiry ? ' *' : ''}</th></>}<th className="num">{tx('Value')}</th><th aria-label="Remove" /></tr></thead>
+        <table className="dt compact-table item-os line-cards" data-testid="item-os"><thead><tr><th>{tx('Location')}</th><th className="num">Quantity ({f.uom || 'units'})</th><th className="num">{tx('Rate (AED)')}</th>{f.batchTracked && <><th>{tx('Batch no.')}</th><th>{tx('Made on')}</th><th>{tx('Expiry')}{f.hasExpiry ? ' *' : ''}</th></>}<th className="num">{tx('Value')}</th><th aria-label="Remove" /></tr></thead>
           <tbody>{os.map((l, i) => <tr key={i}>
-            <td><MasterSelect kind="warehouse" newOnServer value={l.wh} onChange={v => setOsLine(i, { wh: v })} aria-label={`Opening location ${i + 1}`} testid={`item-os-wh-${i}`}>{myStores.concat(myStores.some(w => w.id === l.wh) ? [] : idx.data.warehouses.filter(w => w.id === l.wh)).map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></td>
-            <td className="num"><input type="number" min={0} step={1} value={l.qty} onChange={e => setOsLine(i, { qty: e.target.value })} aria-label={`Opening quantity ${i + 1}`} data-testid={`item-os-qty-${i}`} /></td>
-            <td className="num"><input type="number" min={0} step={0.01} value={l.rate} placeholder="Rate" onChange={e => setOsLine(i, { rate: e.target.value })} aria-label={`Opening rate ${i + 1}`} data-testid={`item-os-rate-${i}`} /></td>
-            {f.batchTracked && <><td><input value={l.batch} onChange={e => setOsLine(i, { batch: e.target.value })} placeholder="e.g. LOT-2411" aria-label={`Opening batch ${i + 1}`} data-testid={`item-os-batch-${i}`} /></td>
-              <td><input type="date" value={l.mfg ?? ''} onChange={e => setOsLine(i, { mfg: e.target.value })} aria-label={`Opening manufacturing date ${i + 1}`} data-testid={`item-os-mfg-${i}`} /></td>
-              <td><input type="date" value={l.expiry} onChange={e => setOsLine(i, { expiry: e.target.value })} aria-label={`Opening expiry ${i + 1}`} data-testid={`item-os-exp-${i}`} /></td></>}
-            <td className="num">{Number(l.qty) > 0 && l.rate !== '' ? fmtAED(Number(l.qty) * (Number(l.rate) || 0)) : ''}</td>
-            <td>{os.length > 1 && <button className="icon-btn" aria-label={`Remove opening line ${i + 1}`} onClick={() => setOs(ls => ls.filter((_, j) => j !== i))}><Trash2 size={15} /></button>}</td>
+            <td className="lc-info" data-label={tx('Location')}><MasterSelect kind="warehouse" newOnServer value={l.wh} onChange={v => setOsLine(i, { wh: v })} aria-label={`Opening location ${i + 1}`} testid={`item-os-wh-${i}`}>{myStores.concat(myStores.some(w => w.id === l.wh) ? [] : idx.data.warehouses.filter(w => w.id === l.wh)).map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></td>
+            <td className="num" data-label={osQtyHead}><input type="number" min={0} step={1} value={l.qty} onChange={e => setOsLine(i, { qty: e.target.value })} aria-label={`Opening quantity ${i + 1}`} data-testid={`item-os-qty-${i}`} /></td>
+            <td className="num" data-label={tx('Rate (AED)')}><input type="number" min={0} step={0.01} value={l.rate} placeholder="Rate" onChange={e => setOsLine(i, { rate: e.target.value })} aria-label={`Opening rate ${i + 1}`} data-testid={`item-os-rate-${i}`} /></td>
+            {f.batchTracked && <><td data-label={tx('Batch no.')}><input value={l.batch} onChange={e => setOsLine(i, { batch: e.target.value })} placeholder="e.g. LOT-2411" aria-label={`Opening batch ${i + 1}`} data-testid={`item-os-batch-${i}`} /></td>
+              <td data-label={tx('Made on')}><input type="date" value={l.mfg ?? ''} onChange={e => setOsLine(i, { mfg: e.target.value })} aria-label={`Opening manufacturing date ${i + 1}`} data-testid={`item-os-mfg-${i}`} /></td>
+              <td data-label={osExpiryHead}><input type="date" value={l.expiry} onChange={e => setOsLine(i, { expiry: e.target.value })} aria-label={`Opening expiry ${i + 1}`} data-testid={`item-os-exp-${i}`} /></td></>}
+            <td className="num" data-label={Number(l.qty) > 0 && l.rate !== '' ? tx('Value') : undefined}>{Number(l.qty) > 0 && l.rate !== '' ? fmtAED(Number(l.qty) * (Number(l.rate) || 0)) : ''}</td>
+            <td className="lc-remove">{os.length > 1 && <button className="icon-btn" aria-label={`Remove opening line ${i + 1}`} onClick={() => setOs(ls => ls.filter((_, j) => j !== i))}><Trash2 size={15} /></button>}</td>
           </tr>)}</tbody></table>
         {/* 13 Dec (owner): an ordinary item is split across stores with the total above, so only a batch item adds lines here */}
         <div className="inline-form">{f.batchTracked && <button className="link small" onClick={() => setOs(ls => [...ls, blankOs()])} data-testid="item-os-add">{tx('Add another batch')}</button>}{osLines.length > 0 && <span className="small muted">{f.batchTracked ? ' · ' : ''}Total {fmtAED(osValue)}</span>}</div>
