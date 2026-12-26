@@ -12,6 +12,7 @@ import { createProject, setProjectStatus, addTask, logTime, projectSummary, bill
 import { tracking } from '../lib/stock'
 import type { ServicePriority } from '../lib/types'
 import { addDays, fmtAED, fmtDate, today } from '../lib/util'
+import { PartyRating } from './PartyRating'
 
 export function ProjectView({ id }: { id: string }) {
   const { idx, act, user, busy, openDrawer, can } = useApp()
@@ -73,7 +74,7 @@ export function ProjectNew() {
       footer={<Actions><Btn perm={['projects', 'create']} variant="primary" disabled={busy} onClick={save} data-testid="project-save">Create project</Btn></Actions>}>
       <div className="form-grid">
         <Field label="Name"><input value={f.name} onChange={set('name')} placeholder="Office lighting upgrade, JLT" data-testid="project-name" /></Field>
-        <Field label="Customer"><MasterSelect kind="customer" allowNew value={f.customerId} onChange={v => set('customerId')({ target: { value: v } })}>{idx.data.customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect></Field>
+        <Field label="Customer"><MasterSelect kind="customer" allowNew value={f.customerId} onChange={v => set('customerId')({ target: { value: v } })}>{idx.data.customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect>{f.customerId && <PartyRating type="customers" id={f.customerId} />}</Field>
         <Field label="Branch (cost centre)"><select value={f.branchId} onChange={set('branchId')}>{idx.data.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
         <Field label="Project manager"><select value={f.manager} onChange={set('manager')}>{idx.data.employees.filter(e => e.status !== 'Left').map(e => <option key={e.id} value={e.id}>{e.name}</option>)}</select></Field>
         <Field label="Start"><input type="date" value={f.start} onChange={set('start')} /></Field>
@@ -156,7 +157,7 @@ export function ServiceNew() {
     <Drawer title="New service call" subtitle="A fault or a visit request from a customer. Enter the serial number to check the warranty."
       footer={<Actions><Btn perm={['projects', 'create']} variant="primary" disabled={busy} onClick={save} data-testid="svc-save">Open call</Btn></Actions>}>
       <div className="form-grid">
-        <Field label="Customer"><MasterSelect kind="customer" allowNew value={f.customerId} onChange={v => setF({ ...f, customerId: v })} testid="svc-customer">{idx.data.customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect></Field>
+        <Field label="Customer"><MasterSelect kind="customer" allowNew value={f.customerId} onChange={v => setF({ ...f, customerId: v })} testid="svc-customer">{idx.data.customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect>{f.customerId && <PartyRating type="customers" id={f.customerId} />}</Field>
         <Field label="Priority"><select value={f.priority} onChange={e => setF({ ...f, priority: e.target.value as ServicePriority })} data-testid="svc-priority">{(['Urgent', 'High', 'Medium', 'Low'] as const).map(p => <option key={p}>{p}</option>)}</select></Field>
         <Field label="Problem" wide><input value={f.issue} onChange={e => setF({ ...f, issue: e.target.value })} placeholder="What the customer reports" data-testid="svc-issue" /></Field>
         <Field label="Serial number" hint={w ? <span className={w.covered ? 'ok-text' : 'warn-text'} data-testid="svc-warranty">{w.note}{w.party ? ` · sold to ${w.party}` : ''}</span> : 'Optional'}><input value={f.serial} onChange={e => setF({ ...f, serial: e.target.value })} placeholder="DB12-2608-00001" data-testid="svc-serial" /></Field>

@@ -9,6 +9,7 @@ import { Btn } from './common'
 import { tf } from '../lib/i18n'
 import { PendingStarts } from './CombinePending'
 import { anyBranch, deliversAlone, receivesAlone } from '../lib/docOrder'
+import { frozen } from '../lib/freeze'
 
 interface Start { label: string; spec: DrawerSpec; perm: [ModuleId, PermAction]; icon: React.ReactNode; testid: string; serverOnly?: boolean }
 
@@ -37,9 +38,12 @@ function partyStarts(type: 'customers' | 'suppliers', id: string, server: boolea
 export function PartyStart({ type, id, name, inactive, owed }: { type: 'customers' | 'suppliers'; id: string; name: string; inactive?: boolean; owed: boolean }) {
   const { idx, server, can, openDrawer, branchesAllowed, screenOpen } = useApp()
   const cust = type === 'customers'
+  const stopped = cust && frozen(idx.data, id)
   const isMoney = (s: Start) => s.spec.kind === 'receipt-new' || s.spec.kind === 'supplier-pay'
   const starts = partyStarts(type, id, server).filter(s => can(s.perm[0], s.perm[1]))
     .filter(s => !inactive || (isMoney(s) && owed))
+    // 26 Dec: no new order, delivery note or invoice while the customer is frozen for not paying
+    .filter(s => !stopped || !['so-new', 'dn-new', 'invoice-new'].includes(s.spec.kind))
     .filter(s => s.spec.kind !== 'receipt-new' || screenOpen('finance', 'receipts'))
     // Workflow Studio 2A: a delivery note or a goods receipt of its own only where it may come first
     .filter(s => (s.spec.kind !== 'dn-new' || anyBranch(idx.data, branchesAllowed, deliversAlone)) && (s.spec.kind !== 'grn-new' || anyBranch(idx.data, branchesAllowed, receivesAlone)))
