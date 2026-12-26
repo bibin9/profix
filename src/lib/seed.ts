@@ -45,7 +45,7 @@ import { DEFAULT_CONTROLS, seedTrade, seedTradeBooks } from './trade'
 import { seedAccountGroups } from './coa'
 import { seedBankFeed } from './cashai'
 import { addDays, daysBetween, mulberry32, round2, today } from './util'
-import { buildIndex, createDeal, createEnquiry, quoteEnquiry, createPO, createSO, createTransfer, deliverSO, dispatchTransfer, key, moveDeal, postOpening, receivePO, receiveTransfer } from './engine'
+import { buildIndex, createDeal, createEnquiry, quoteEnquiry, createPO, createSO, createTransfer, deliverSO, dispatchTransfer, key, moveDeal, postOpening, receivePO, receiveTransfer, invoiceBalance } from './engine'
 
 export const DATA_VERSION = 35
 export const DEMO = { sku: 'LED-12', barcode: '100002', fromWh: 'WH-DXB-MAIN', toWh: 'WH-SHJ', branch: 'BR-SHJ' }
@@ -345,8 +345,9 @@ export function seedData(): Data {
   seedEInvoice(d, T)
   seedWhatsApp(d, T)
   delete d.company.controls?.freezeAfter
-  // the two sample customers who owe for longer have a number of their own, so the sample sales and portal go on
-  for (const c of d.customers) if (c.id === 'c4' || c.id === 'c7') c.freezeDays = 120
+  // the sample customers who have owed for long have a number of their own, so the sample sales and portal go on
+  const owes = new Set(d.invoices.filter(i => invoiceBalance(i) > 0.005 && daysBetween(i.dueDate, T) > 30).map(i => i.customerId))
+  for (const c of d.customers) if (owes.has(c.id)) c.freezeDays = 120
   return d
 }
 
