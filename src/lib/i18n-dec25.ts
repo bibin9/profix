@@ -54,6 +54,7 @@ export const DEC25_AR: Record<string, string> = {
   'Used for the hours not yet invoiced.': 'يُستخدم للساعات التي لم تُفوتر بعد.', 'From a check-in, so it stays.': 'من تسجيل حضور، لذا يبقى كما هو.',
   "This project can't be changed: it is completed, or in a branch you do not work in.": 'لا يمكن تعديل هذا المشروع: فهو مكتمل، أو في فرع لا تعمل فيه.',
   "These hours can't be changed: they are invoiced, came from a site muster, or their project is not open.": 'لا يمكن تعديل هذه الساعات: فقد فُوترت، أو جاءت من كشف حضور الموقع، أو أن مشروعها غير مفتوح.',
+  'More screens': 'شاشات أخرى',
   'Without tax': 'بدون الضريبة',
   'With tax': 'شامل الضريبة',
   'The price of one unit with VAT. Type it here and the price without VAT is worked out, or the other way round.': 'سعر الوحدة شاملاً ضريبة القيمة المضافة. اكتبه هنا فيُحسب السعر بدون الضريبة، أو العكس.',

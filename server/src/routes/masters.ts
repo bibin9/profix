@@ -394,6 +394,14 @@ async function trnFree(tx: Tx, companyId: string, kind: string, trn: string | nu
     [companyId, kind, trn, selfId ?? ''])).rows[0]
   if (r) throw conflict(`TRN ${trn} is already on ${kind} ${r.code} · ${r.name}. Open that ${kind} instead of adding it again.`)
 }
+/** PF8-009: a UAE customer or supplier has a UAE TRN (15 digits starting with 1) however it is saved: on its form, by an import
+ *  or through the API. Checked when the number is new or changed, or when the record becomes a UAE one, so a record kept from
+ *  before the rule still saves when something else on it changes. A company outside the UAE keeps its own country's numbers. */
+export async function uaeTrn(tx: Tx, companyId: string, b: { country: string; trn?: string | null }, before?: { country: string; trn: string | null }) {
+  if (!b.trn || b.country !== 'AE') return
+  const home = (await tx.query<{ country: string }>('SELECT country FROM company WHERE id=$1', [companyId])).rows[0]?.country
+  if ((home ?? 'AE').toUpperCase() === 'AE') checkFields({ trn: b.trn }, before?.country === 'AE' ? before : null, { trn: 'trn' })
+}
 const SHARED = ['name', 'contact', 'phone', 'email', 'address', 'address2', 'area', 'city', 'state', 'po_box', 'postal_code', 'country', 'trn'] as const
 
 /** Batch tracking must be on for the company, and can be switched on or off for an item only while it has no stock. */
@@ -573,6 +581,7 @@ async function addParty(tx: Tx, p: Principal, kind: PartyKind, raw: unknown, ip?
   const b = vatFromStatus(kind, PartyIn.parse(raw)), id = randomUUID()
   partyChecks(kind, b)
   checkFields(b, null, PARTY_TEXT)
+  await uaeTrn(tx, p.companyId, b)
   await partyLists(tx, p.companyId, b)
   await trnFree(tx, p.companyId, kind, b.trn)
   const code = b.code || await nextCode(tx, p.companyId, kind.toUpperCase(), kind === 'customer' ? 'C' : 'S')
@@ -603,6 +612,7 @@ async function saveParty(tx: Tx, p: Principal, kind: PartyKind, id: string, raw:
   if (!before) throw notFound(kind === 'customer' ? 'Customer' : 'Supplier')
   if (before.mergedInto && b.active) throw conflict(`${before.name} was merged into another customer, so it stays inactive.`)
   checkFields(b, before, PARTY_TEXT)
+  await uaeTrn(tx, p.companyId, b, before)
   await partyLists(tx, p.companyId, b, before)
   if ((b.trn ?? null) !== (before.trn ?? null)) {
     await trnFree(tx, p.companyId, kind, b.trn, id)

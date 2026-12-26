@@ -510,6 +510,7 @@ html.presentation .search { max-width: 380px; min-width: 120px; }
 @media (max-width: 700px) { .pipe-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pipe-kpis b { overflow-wrap: anywhere; } }
 .stage-table td { vertical-align: middle; }
 .board { display: grid; grid-template-columns: repeat(var(--cols, 6), minmax(180px, 1fr)); gap: 10px; overflow-x: auto; padding-bottom: 6px; align-items: start; }
+.board:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; border-radius: 12px; }
 .col { background: var(--surface-3); border-radius: 12px; min-height: 360px; display: flex; flex-direction: column; border: 2px solid transparent; transition: border-color .1s, background .1s; }
 .col-over { border-color: var(--teal); background: var(--teal-soft); }
 .col-head { padding: 10px 12px 8px; border-top: 4px solid #8aa1bd; border-radius: 12px 12px 0 0; }
@@ -518,9 +519,9 @@ html.presentation .search { max-width: 380px; min-width: 120px; }
 .col-title { display: flex; justify-content: space-between; align-items: center; }
 .col-count { background: var(--card); border-radius: 999px; padding: 0 8px; font-size: .82em; font-weight: 600; color: var(--text-2); }
 .col-total { font-size: 1.15em; font-weight: 700; margin-top: 2px; }
-.col-sub { font-size: .8em; color: var(--muted); }
+.col-sub { font-size: .8em; color: var(--text-2); }
 .col-body { padding: 4px 8px 10px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
-.col-empty { border: 1.5px dashed var(--line-strong); border-radius: 10px; padding: 18px 8px; text-align: center; color: var(--muted); font-size: .88em; }
+.col-empty { border: 1.5px dashed var(--line-strong); border-radius: 10px; padding: 18px 8px; text-align: center; color: var(--text-2); font-size: .88em; }
 .deal { background: var(--card); border-radius: 10px; padding: 10px 11px; box-shadow: 0 1px 2px rgba(15, 27, 45, .1); border: 1px solid var(--line-2); cursor: grab; display: flex; flex-direction: column; gap: 3px; position: relative; }
 .deal:hover { box-shadow: 0 6px 16px rgba(15, 27, 45, .14); }
 .deal.dragging { opacity: .45; }
@@ -1203,6 +1204,7 @@ html[dir="rtl"] .kpi-sub, html[dir="rtl"] .note-card li button > span, html[dir=
 /* module home (workspace) */
 .ws-shorts { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
 .ws-short { display: inline-flex; align-items: center; gap: 10px; padding: 10px 14px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; cursor: pointer; color: var(--text); }
+.ws-short-pair { display: inline-flex; align-items: center; gap: 2px; }
 .ws-short:hover { border-color: var(--teal); box-shadow: 0 6px 16px rgba(15, 27, 45, .08); }
 .ws-short svg { color: var(--muted); }
 .ws-count { font-size: 12px; padding: 1px 8px; border-radius: 999px; background: var(--teal-soft); color: var(--teal); font-weight: 600; }
@@ -2732,6 +2734,7 @@ html.dark .einv-key { background: #2a2007; border-color: #854d0e; }
 .tn-aside-row b { font-variant-numeric: tabular-nums; color: var(--text-2); font-weight: 600; }
 .tn-aside-row.new svg { color: var(--primary, var(--teal)); flex: none; }
 .tn-aside-row:hover { background: var(--teal-soft); }
+.tn-aside-row.plain { cursor: default; } .tn-aside-row.plain:hover { background: none; }
 .tn-aside-link { margin-top: auto; display: inline-flex; align-items: center; gap: 4px; background: none; border: 0; padding: 10px 8px 0; color: var(--teal-2); font-weight: 600; cursor: pointer; text-align: start; }
 .tn-aside-empty { color: var(--muted); font-size: 13px; margin: 0; padding: 0 8px; }
 @media (max-width: 1280px) { .tn-menu.mega .tn-mega:has(> .tn-aside) { grid-template-columns: 220px minmax(0, 1fr) 210px; } }
@@ -3357,7 +3360,8 @@ html[dir="rtl"] .dt td.acts-cell:has(.row-key-act) { box-shadow: inset -1px 0 0 
 
 /* empty pipeline stages: a small picture and a hint (graphics review 11 Dec) */
 .col-empty { display: grid; justify-items: center; gap: 4px; }
-.col-empty small { font-size: .9em; opacity: .85; line-height: 1.35; }
+/* PF8-006: full-strength theme colours on the column's grey; faded, the hint read 3.8:1, and the muted grey fell short in the dark Classic look */
+.col-empty small { font-size: .9em; color: var(--text-2); line-height: 1.35; }
 .col-art-card { fill: var(--teal-soft); stroke: var(--teal-line); stroke-width: 1.5; }
 .col-art-line { fill: var(--teal-line); }
 .col-art-dot { fill: var(--teal); }
@@ -3651,7 +3655,16 @@ html.dark select.profile-filter { background: var(--surface-2); border-color: va
 .app-error-card { max-width: 440px; padding: 24px; text-align: center; }
 .app-error-card h2 { margin: 0 0 8px; font-size: 18px; }
 .app-error-card p { margin: 0 0 16px; }
-/* BRD BR-01: Create and List beside each master in the Masters menu */
+/* PF8-002: the List of a menu row is part of the row's one button (List and Create beside each master, BRD BR-01) */
+.msub-list-tag { color: var(--teal-2); font-size: 12.5px; font-weight: 500; white-space: nowrap; }
+.sb-subitem:has(> .msub-list-tag) { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.sidebar:not(.sb-mobile) .msub-list-tag { color: inherit; }
+.tn-page:hover > .msub-list-tag, .sb-subitem:hover > .msub-list-tag { text-decoration: underline; }
+.tn-menu .tn-grid .tn-page:has(> .msub-list-tag) { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; align-items: center; }
+.tn-grid > .tn-row > .tn-page:has(> .msub-list-tag) { align-self: stretch; }
+.tn-grid .tn-page > .msub-list-tag { grid-column: 2; grid-row: 1 / span 2; }
+.tn-grid .tn-page:has(> .msub-list-tag) > :is(.tn-item-name, .tn-blurb) { grid-column: 1; text-align: start; }
+/* BRD BR-01: Create beside each master in the Masters menu */
 .msub-pair { display: flex; align-items: center; gap: 6px; flex: 1 1 auto; min-width: 0; }
 .msub-pair > .msub-item { flex: 1 1 auto; min-width: 0; }
 .msub-pair .msub-acts { flex: none; display: flex; gap: 10px; align-items: center; padding-inline-end: 8px; }

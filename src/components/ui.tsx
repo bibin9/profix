@@ -315,7 +315,7 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
             {subtitle && <div className="drawer-sub">{subtitle}</div>}
           </div>
           {(topActs || (del && AMENDABLE.has(del.type))) && <div className="drawer-top-actions" data-testid="drawer-top-actions">{del && AMENDABLE.has(del.type) && <PostedAmend type={del.type} id={del.id} />}{topActs}</div>}
-          {nav && <div className="doc-nav" aria-label={`${nav.label} ${nav.pos} of ${nav.total}`}>
+          {nav && <div className="doc-nav" role="group" aria-label={`${nav.label} ${nav.pos} of ${nav.total}`}>
             <span className="doc-pos" data-testid="doc-pos">{t(nav.label)} <b>{nav.pos}</b> {t('of')} {nav.total}</span>
             <button className="icon-btn sm" onClick={nav.prev} disabled={!nav.prev} aria-label={`Previous ${nav.label.toLowerCase()}`} data-testid="doc-prev"><ChevronLeft size={18} /></button>
             <button className="icon-btn sm" onClick={nav.next} disabled={!nav.next} aria-label={`Next ${nav.label.toLowerCase()}`} data-testid="doc-next"><ChevronRight size={18} /></button>

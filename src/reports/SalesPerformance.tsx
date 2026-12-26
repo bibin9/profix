@@ -278,7 +278,7 @@ export function SalesPerformancePage() {
           {preset === 'custom' && <><label className="tf"><span>From</span><input type="date" value={custom.from} onChange={e => setCustom(c => ({ ...c, from: e.target.value || c.from }))} data-testid="sp-from" /></label>
             <label className="tf"><span>To</span><input type="date" value={custom.to} onChange={e => setCustom(c => ({ ...c, to: e.target.value || c.to }))} data-testid="sp-to" /></label></>}
         </> : <label className="tf"><span>Month</span><select value={month} onChange={e => setMonth(e.target.value)} data-testid="sp-month">{months.map(m => <option key={m} value={m}>{monthLabel(m)}</option>)}</select></label>}
-        {tab === 'areas' && <div className="seg" aria-label={tAria('Level')}>{(['region', 'area'] as const).map(l => <button key={l} className={cx('seg-btn', level === l && 'on')} onClick={() => setLevel(l)} data-testid={`sp-level-${l}`}>{l === 'region' ? 'By region' : 'By area'}</button>)}</div>}
+        {tab === 'areas' && <div className="seg" role="group" aria-label={tAria('Level')}>{(['region', 'area'] as const).map(l => <button key={l} className={cx('seg-btn', level === l && 'on')} onClick={() => setLevel(l)} data-testid={`sp-level-${l}`}>{l === 'region' ? 'By region' : 'By area'}</button>)}</div>}
         {tab === 'customers' && <label className="tf"><span>Group customers by</span><select value={dim} onChange={e => setDim(e.target.value as CustomerDim)} data-testid="sp-dim">{CUSTOMER_DIMS.map(x => <option key={x.id} value={x.id}>{x.label}</option>)}</select></label>}
       </div>
       {body}
