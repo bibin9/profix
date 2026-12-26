@@ -43,7 +43,7 @@ async function setup(page: Page, o: { add?: string[]; edition?: string }) {
 async function fullMenu(page: Page) {
   await page.goto('/#/settings/navigation')
   await page.getByTestId('menu-full').click()
-  await expect(page.locator('nav.topnav .tn-btn', { hasText: 'Operations' })).toBeVisible()
+  await expect(page.locator('nav.topnav .tn-btn', { hasText: 'Sell, Buy & Stock' })).toBeVisible()
 }
 async function selectBranch(page: Page, label: string) { await page.getByTestId('branch-select').selectOption({ label }) }
 
@@ -877,7 +877,7 @@ test('saved menus from an older version gain the People group', async ({ page })
   await page.evaluate(() => { const p = JSON.parse(localStorage.getItem('qanat.prefs') || '{}'); p.v = 2; p.sections = p.sections.filter((s: { modules: string[] }) => !s.modules.includes('hr')); localStorage.setItem('qanat.prefs', JSON.stringify(p)) })
   await page.reload()
   // older saved menus open on every module menu, the default since 13 Dec, so the new People group shows straight away
-  await expect(page.locator('nav.topnav .tn-btn', { hasText: 'Transactions' })).toBeVisible()
+  await expect(page.locator('nav.topnav .tn-btn', { hasText: 'All documents' })).toBeVisible()
   await fullMenu(page)
   await expect(page.locator('nav.topnav .tn-btn', { hasText: 'HR & Payroll' })).toBeVisible()
   await menu(page, 'HR & Payroll', 'Payroll')
@@ -2339,7 +2339,7 @@ test('check-in: clock in and out today, update attendance for payroll, add a sit
 test('masters: one menu for master data; add a customer and an item from inside a sales order without losing it', async ({ page }, info) => {
   await fullMenu(page)
   await page.goto('/#/masters')
-  await expect(page.getByRole('heading', { name: 'All Masters', level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'All lists', level: 1 })).toBeVisible()
   await page.getByTestId('help-btn').click()
   await expect(page.getByTestId('help-panel')).toContainText('+ New customer')
   await page.getByTestId('help-close').click()
@@ -2353,7 +2353,7 @@ test('masters: one menu for master data; add a customer and an item from inside 
   await page.locator('.tn-menu').getByRole('button', { name: /^Accounts( \d+)?$/ }).click() // the group shows its count
   await page.locator('.tn-menu').getByRole('button', { name: 'Customers', exact: true }).click()
   await expect(page).toHaveURL(/#\/crm\/customers/)
-  await expect(page.getByTestId('breadcrumbs')).toContainText('Masters')
+  await expect(page.getByTestId('breadcrumbs')).toContainText('Lists')
   await page.getByTestId('topnav-money').click()
   await expect(page.locator('.tn-menu').getByRole('button', { name: 'Customers', exact: true })).toHaveCount(0)
   await expect(page.locator('.tn-menu').getByRole('button', { name: 'Sales Pipeline', exact: true })).toBeVisible()
@@ -2465,7 +2465,7 @@ test('four menus by default: Masters, Transactions, Reports and Settings reach e
   await page.getByTestId('menu-simple').click()
   await page.goto('/')
   const btns = page.locator('nav.topnav .tn-btn')
-  await expect(page.locator('nav.topnav [data-testid^="topnav-"]')).toHaveText(['Masters', 'Transactions', 'Reports', 'Settings'].map(x => new RegExp(x)))
+  await expect(page.locator('nav.topnav [data-testid^="topnav-"]')).toHaveText(['Lists', 'All documents', 'Reports', 'Settings'].map(x => new RegExp(x)))
   await shot(page, `190-four-menus-${info.project.name}`)
   // an entry screen through Transactions, and the menu stays lit while on it
   await page.getByTestId('topnav-transactions').click()
@@ -2481,16 +2481,16 @@ test('four menus by default: Masters, Transactions, Reports and Settings reach e
   await page.getByTestId('hub-panel').getByTestId('hub-lib-dashboards-finance-dashboard').click()
   await expect(page).toHaveURL(/#\/finance/)
   // branches and warehouses are master data
-  await menu(page, 'Masters', 'Inventory')
+  await menu(page, 'Lists', 'Inventory')
   await page.getByTestId('mnav-item-locations').click()
   await expect(page).toHaveURL(/#\/branches/)
   // every module menu back on, then off again from Edit menu
   await page.goto('/#/settings/navigation')
   await page.getByTestId('menu-full').click()
-  await expect(btns.filter({ hasText: 'Operations' })).toBeVisible()
+  await expect(btns.filter({ hasText: 'Sell, Buy & Stock' })).toBeVisible()
   await page.getByTestId('menu-edit').click()
   await page.getByTestId('menu-mode').click()
-  await expect(btns.filter({ hasText: 'Operations' })).toHaveCount(0)
+  await expect(btns.filter({ hasText: 'Sell, Buy & Stock' })).toHaveCount(0)
 })
 
 test('chart of accounts in groups, the Tally way: sub-groups as deep as needed, accounts under any group, group-wise statements', async ({ page }, info) => {

@@ -10,15 +10,15 @@ test('quick actions panel lists every main screen, searches, starts records and 
   const panel = page.getByRole('dialog', { name: 'Quick Actions' })
   await expect(panel).toBeVisible()
   await expect(page.getByTestId('quick-search')).toBeFocused()
-  // grouped like the menus, including the newer screens
-  for (const g of ['Sales', 'Purchase', 'Inventory', 'Finance', 'HR & Payroll', 'Masters', 'Reports & Dashboards', 'Setup']) await expect(panel.getByRole('region', { name: g, exact: true })).toBeVisible()
+  // grouped as Sell, Buy, Stock, Money and Reports first (report step 5), then the other areas, including the newer screens
+  for (const g of ['Sell', 'Buy', 'Stock', 'Money', 'Reports', 'HR & Payroll', 'Lists', 'Setup']) await expect(panel.getByRole('region', { name: g, exact: true })).toBeVisible()
   await expect(page.getByTestId('quick-open-tx:letter-of-credit')).toBeVisible()
   await expect(page.getByTestId('quick-open-master:paper')).toBeVisible()
   await expect(panel.getByRole('region', { name: 'Favourites' }).getByTestId('quick-open-tx:quotation')).toBeVisible()
   if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/qa-panel-${info.project.name}.png` })
 
   // a tab narrows to one area
-  await page.getByTestId('quick-tab-Purchase').click()
+  await page.getByTestId('quick-tab-Buy').click()
   await expect(panel.getByRole('region')).toHaveCount(1)
   await expect(page.getByTestId('quick-open-tx:purchase-order')).toBeVisible()
 

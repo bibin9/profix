@@ -265,7 +265,7 @@ test('full-width screens keep the top menu bar in view and usable; every other r
   const nb = (await page.locator('.topnav').boundingBox())!, db = (await drawer(page).boundingBox())!
   expect(db.y).toBeGreaterThanOrEqual(nb.y + nb.height - 1)
   expect(Math.round(db.width)).toBe(vw)
-  await page.locator('.topnav').getByRole('button', { name: /Masters/ }).first().click()
+  await page.locator('.topnav').getByRole('button', { name: /Lists/ }).first().click()
   await expect(page.locator('.topnav [aria-expanded="true"]').first()).toBeVisible()
   await shot(page, '29-topbar-menu-over-panel')
   await page.locator('.tn-menu').getByRole('button', { name: /^Items/ }).first().click()

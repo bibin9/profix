@@ -63,6 +63,35 @@ export function useQuickEntries(close: () => void): { entries: QaEntry[]; groups
   }, [pagesOf, shown, can, navigate, openDrawer, close])
 }
 
+/* Report step 5 (21 Dec): the panel groups screens as Sell, Buy, Stock, Money and Reports, with the most used first in
+   each; the rest follow in their usual areas. Only the panel's grouping changes: every screen, its star and its New
+   button are as before, and Find a process keeps its own wording. */
+const QA_GROUP_NAME: Record<string, string> = { Sales: 'Sell', Purchase: 'Buy', Inventory: 'Stock', Finance: 'Money', Masters: 'Lists', 'Reports & Dashboards': 'Reports' }
+/** A few screens sit with the work they belong to: the customer's receipt with selling, the supplier's payment with buying. */
+const QA_MOVE: Record<string, string> = { 'tx:receipt': 'Sell', 'tx:payment': 'Buy', 'master:items': 'Stock', 'tx:claim': 'Money' }
+const QA_ORDER = ['Sell', 'Buy', 'Stock', 'Money', 'Reports', 'HR & Payroll', 'Production & Projects', 'CRM', 'Lists', 'Setup']
+/** The most used screens of each group, first and in this order. */
+const QA_FIRST: Record<string, string[]> = {
+  Sell: ['tx:delivery-invoice', 'tx:sales-order', 'tx:quotation', 'tx:receipt'],
+  Buy: ['tx:purchase-order', 'tx:goods-receipt', 'tx:purchase-bill', 'tx:payment'],
+  Stock: ['tx:transfer', 'tx:stock-count', 'master:items'],
+  Money: ['tx:journal', 'tx:claim'],
+}
+// oxlint-disable-next-line react/only-export-components -- tested on its own
+export function quickGroups(entries: QaEntry[]): { entries: QaEntry[]; groups: string[] } {
+  const named = entries.map(e => {
+    const g = QA_MOVE[e.key] ?? QA_GROUP_NAME[e.group] ?? e.group
+    return QA_MOVE[e.key] ? { ...e, group: g, part: undefined } : { ...e, group: g }
+  })
+  const rank = (e: QaEntry) => { const i = (QA_FIRST[e.group] ?? []).indexOf(e.key); return i < 0 ? 99 : i }
+  const sorted = named.map((e, i) => ({ e, i })).sort((a, b) => {
+    const ga = QA_ORDER.indexOf(a.e.group), gb = QA_ORDER.indexOf(b.e.group)
+    return (ga < 0 ? 99 : ga) - (gb < 0 ? 99 : gb) || rank(a.e) - rank(b.e) || a.i - b.i
+  }).map(x => x.e)
+  const groups = [...QA_ORDER.filter(g => sorted.some(e => e.group === g)), ...[...new Set(sorted.map(e => e.group))].filter(g => !QA_ORDER.includes(g))]
+  return { entries: sorted, groups }
+}
+
 /** Top-bar Quick Actions: a lightning button that slides in a panel from the right with every main screen, searchable, with favourites. */
 export function QuickActions() {
   const [open, setOpen] = useState(false)
@@ -80,7 +109,8 @@ export function QuickActions() {
 
 function QuickPanel({ close }: { close: () => void }) {
   const { prefs, setPrefs, navigate, route } = useApp()
-  const { entries, groups } = useQuickEntries(close)
+  const all = useQuickEntries(close)
+  const { entries, groups } = useMemo(() => quickGroups(all.entries), [all.entries])
   const [q, setQ] = useState('')
   const [tab, setTab] = useState<string>('All')
   const input = useRef<HTMLInputElement>(null)
@@ -132,7 +162,7 @@ function QuickPanel({ close }: { close: () => void }) {
                   const head = g !== 'Favourites' && e.part && e.part !== list[i - 1]?.part ? <li key={`h-${e.part}`} className="qa-part" aria-hidden>{t(e.part)}</li> : null
                   return <Fragment key={e.key}>{head}<li className={cx('qa-row', here(e) && 'here')}>
                     <button className="qa-open" onClick={() => go(e)} data-testid={`quick-open-${e.key}`} title={e.sub}>
-                      <span className="qa-label">{t(e.label)}</span>{e.sub && g !== 'Favourites' && e.group === 'Reports & Dashboards' && <span className="qa-sub">{t(e.sub)}</span>}
+                      <span className="qa-label">{t(e.label)}</span>{e.sub && g !== 'Favourites' && e.group === 'Reports' && <span className="qa-sub">{t(e.sub)}</span>}
                       <ChevronRight size={14} className="qa-chev" aria-hidden />
                     </button>
                     {e.onNew && <button className="qa-new" onClick={e.onNew} title={t(e.newLabel ?? 'New')} data-testid={`quick-new-${e.key}`}><Plus size={13} aria-hidden /><span>{t(e.newLabel === 'New' || !e.newLabel ? 'New' : e.newLabel)}</span></button>}

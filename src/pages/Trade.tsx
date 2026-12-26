@@ -43,7 +43,7 @@ export function TransactionsHub({ group }: { group?: string }) {
   const title = group && group !== 'home' ? TX_GROUPS.find(g => g.id === group)?.label ?? 'Transactions' : 'Transactions'
   return (
     <div className="ws-page" data-testid="tx-home">
-      <PageHeader title={title === 'Transactions' ? 'All Transactions' : t(`${title} transactions`)} subtitle={<span className="muted">{t("Every entry screen in one place, grouped by area. Each one opens the same screen as its own module's menu, with the same permissions. Click a name to open the list, or New to start one.")}</span>} />
+      <PageHeader title={title === 'Transactions' ? 'All documents' : t(`${title} transactions`)} subtitle={<span className="muted">{t("Every entry screen in one place, grouped by area. Each one opens the same screen as its own module's menu, with the same permissions. Click a name to open the list, or New to start one.")}</span>} />
       <div className="toolbar slim"><label className="list-search tx-search"><Search size={15} aria-hidden /><input value={q} onChange={e => setQ(e.target.value)} placeholder={t('Find a transaction')} aria-label={t('Find a transaction')} data-testid="tx-search" autoFocus /></label>
         <span className="chips-count">{tCount(groups.reduce((n, g) => n + hits(g.id).length, 0), 'screen', 'screens')}</span></div>
       {groups.map(g => { const list = hits(g.id); if (!list.length) return null; return (

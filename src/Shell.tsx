@@ -12,7 +12,7 @@ import { TriangleAlert, Database, LayoutGrid, BarChart3, Gauge, Percent, Truck, 
 import { Notifications } from './components/Notifications'
 import { companyHidesPage, editionHidesPage, isAdvanced, serverLacksPage } from './lib/industry'
 import { DEFAULT_FONT, FONTS, loadAllFonts } from './lib/fonts'
-import { useApp, MODULES, SHORTCUTS, QUICK_ACTIONS, moduleById, menuSections, SIMPLE_SECTIONS, defaultPrefs, type DrawerSpec } from './lib/store'
+import { useApp, MODULES, SHORTCUTS, QUICK_ACTIONS, moduleById, menuSections, SIMPLE_SECTIONS, defaultPrefs, GROUP_LINE, type DrawerSpec } from './lib/store'
 import type { ModuleId } from './lib/types'
 import { cx, fmtDate, newLabel } from './lib/util'
 import { api, SERVER } from './lib/server'
@@ -425,8 +425,8 @@ function MasterSubmenu({ variant, here, onGo, edit, onDone }: { variant: 'sb' | 
   const item = variant === 'sb' ? 'sb-subitem' : 'tn-page'
   const row = variant === 'sb' ? 'sb-subrow' : 'tn-row'
   return <MegaGroups variant={variant} top={homeShown && <div className={cx(row, off('home') && 'menu-off')}>
-      <button className={cx(item, here === 'home' && 'active')} onClick={() => onGo({ module: 'masters', page: 'home' })} title={t('Every master list on one page, by area.')} data-testid="mnav-home">{t('All Masters')}</button>
-      {edit && <Eye_ hidden={off('home')} label="All Masters" onClick={() => edit.togglePage('masters', 'home')} testid="eye-masters-home" />}
+      <button className={cx(item, here === 'home' && 'active')} onClick={() => onGo({ module: 'masters', page: 'home' })} title={t('Every master list on one page, by area.')} data-testid="mnav-home">{t('All lists')}</button>
+      {edit && <Eye_ hidden={off('home')} label="All lists" onClick={() => edit.togglePage('masters', 'home')} testid="eye-masters-home" />}
     </div>} groups={groups.map(g => {
       const o = isOpen(g.id)
       const mine = masters.filter(m => m.group === g.id)
@@ -493,8 +493,8 @@ function TxSubmenu({ variant, onGo, edit, onDone }: { variant: 'sb' | 'tn'; onGo
   const row = variant === 'sb' ? 'sb-subrow' : 'tn-row'
   return <MegaGroups variant={variant} top={<>
     {homeShown && <div className={cx(row, off('transactions', 'home') && 'menu-off')}>
-      <button className={cx(item, here === 'home' && 'active')} onClick={() => onGo({ module: 'transactions', page: 'home' })} title={t('Every entry screen on one page, by area.')} data-testid="tnav-home">{t('All Transactions')}</button>
-      {edit && <Eye_ hidden={off('transactions', 'home')} label="All Transactions" onClick={() => edit.togglePage('transactions', 'home')} testid="eye-transactions-home" />}
+      <button className={cx(item, here === 'home' && 'active')} onClick={() => onGo({ module: 'transactions', page: 'home' })} title={t('Every entry screen on one page, by area.')} data-testid="tnav-home">{t('All documents')}</button>
+      {edit && <Eye_ hidden={off('transactions', 'home')} label="All documents" onClick={() => edit.togglePage('transactions', 'home')} testid="eye-transactions-home" />}
     </div>}
     {approvals && <div className={cx(row, off('reports', 'approvals') && 'menu-off')}>
       <button className={cx(item, app.route.module === 'reports' && rp === 'approvals' && 'active')} onClick={() => onGo({ module: 'reports', page: 'approvals' })} title={t('Every approval in one list: yours to decide, sent, returned and done.')} data-testid="tnav-approvals">{t('My Tasks')}<TaskCount /></button>
@@ -1133,7 +1133,7 @@ export function TopNav() {
           const isOpen = open === sec.id
           return (
             <div key={sec.id} className="tn-group">
-              <button className={cx('tn-btn', active && 'active', isOpen && 'open')} aria-expanded={isOpen} aria-controls={isOpen ? `tn-panel-${sec.id}` : undefined} onClick={() => { opener.current = null; setOpen(isOpen ? null : sec.id) }} data-testid={`topnav-${sec.id}`}
+              <button className={cx('tn-btn', active && 'active', isOpen && 'open')} aria-expanded={isOpen} aria-controls={isOpen ? `tn-panel-${sec.id}` : undefined} title={GROUP_LINE[sec.id] ? t(GROUP_LINE[sec.id]) : undefined} onClick={() => { opener.current = null; setOpen(isOpen ? null : sec.id) }} data-testid={`topnav-${sec.id}`}
                 onKeyDown={e => { if (e.key === 'ArrowDown') { e.preventDefault(); opener.current = null; setOpen(sec.id); setTimeout(() => (ref.current?.querySelector('.tn-menu button') as HTMLElement | null)?.focus(), 0) } else sideStep(e, sec.id) }}>
                 {single ? MODULE_ICON[single.id] : null}{label}<ChevronDown size={14} aria-hidden />
               </button>
@@ -1149,6 +1149,8 @@ export function TopNav() {
                     e.preventDefault()
                     items[n]!.focus()
                   }}>
+                  {/* report step 5 (21 Dec): one plain line on what lives in this menu */}
+                  {GROUP_LINE[sec.id] && <p className="tn-line" data-testid={`tn-line-${sec.id}`}>{t(GROUP_LINE[sec.id])}</p>}
                   {!(mods.length === 1 && (mods[0] === 'masters' || mods[0] === 'transactions' || mods[0] === 'reports' || (!me.editing && mods[0] === 'settings')))
                     ? <div className="tn-col"><ModulesPanel mods={mods} me={me} go={go} onView={v => { setOpen(null); openSavedView(app, v) }} onDone={() => setOpen(null)} /></div>
                     : mods.map(id => {
@@ -1246,7 +1248,7 @@ export function Breadcrumbs() {
     <nav className="crumbs" aria-label={t('Breadcrumb')} data-testid="breadcrumbs">
       <PageBack />
       <button onClick={() => navigate({ module: 'reports' })} aria-label={t('Home')}><Home size={14} /></button>
-      <ChevronRight size={13} aria-hidden /><button onClick={() => navigate({ module: 'masters' })}>{t('Masters')}</button>
+      <ChevronRight size={13} aria-hidden /><button onClick={() => navigate({ module: 'masters' })}>{t('Lists')}</button>
       {/* the menu group the master sits under (Accounts, Inventory, HR & Payroll, CRM), so the trail follows the menu path
           Masters › Accounts › Customers even on a screen another module keeps (review 11 Dec, naming) */}
       {MASTER_GROUPS.some(g => g.id === mx.group) && <><ChevronRight size={13} aria-hidden /><button onClick={() => navigate({ module: 'masters', page: mx.group })} data-testid="crumb-master-group">{t(MASTER_GROUPS.find(g => g.id === mx.group)!.label)}</button></>}
@@ -1272,7 +1274,7 @@ export function Breadcrumbs() {
         : sec && sec.modules.length > 1 && <><ChevronRight size={13} aria-hidden /><span>{t(sec.label)}</span></>
         // the four-menu layout has no "Operations" or "Finance & Relationships" menu: the trail names the menu the screen
         // is reached from, Transactions, and opens its area (usability audit 9 Dec)
-        : tx ? <><ChevronRight size={13} aria-hidden /><button onClick={() => navigate({ module: 'transactions', page: tx.group })}>{t('Transactions')}</button></>
+        : tx ? <><ChevronRight size={13} aria-hidden /><button onClick={() => navigate({ module: 'transactions', page: tx.group })}>{t('All documents')}</button></>
         // a screen that is neither a transaction nor a master lights the Reports tab in the four-menu layout, so the trail
         // names Reports too and the two always agree (design review 11 Dec, D3)
         : !SIMPLE_SECTIONS.some(x => x.modules.includes(route.module)) && <><ChevronRight size={13} aria-hidden /><button data-testid="crumb-reports" onClick={() => navigate({ module: 'reports', page: pagesOf('reports').some(p => p.id === 'report-hub') ? 'report-hub' : undefined })}>{t('Reports')}</button></>}

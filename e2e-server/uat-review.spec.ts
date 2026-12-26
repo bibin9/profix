@@ -636,7 +636,7 @@ test('F16: in Arabic the General Ledger shows its controls, headings and empty s
   await expect(main.locator('h1')).toHaveText('دفتر الأستاذ العام')
   for (const ar of ['الحساب', 'الفترة', 'منذ بداية السنة', 'الرصيد الافتتاحي', 'المستند', 'البيان', 'مدين', 'دائن', 'الرصيد']) await expect(main).toContainText(ar)
   for (const en of ['Every posting', 'Period', 'Opening AED', 'Description', 'Year to date']) await expect(main).not.toContainText(en)
-  await expect(page.getByText('المعاملات').first()).toBeVisible()
+  await expect(page.getByText('كل المستندات').first()).toBeVisible()
   await shot(page, 'uat-f16-general-ledger-arabic')
   await page.getByTestId('lang-toggle').click()
   await expect(page.locator('html')).toHaveAttribute('dir', 'ltr')

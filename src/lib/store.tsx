@@ -57,8 +57,8 @@ export const MODULES: { id: ModuleId; label: string; optional: boolean; pages: {
     { id: 'leave', label: 'Leave' }, { id: 'payroll', label: 'Payroll' }, { id: 'claims', label: 'Expense Claims' }, { id: 'shifts', label: 'Shift Roster' }, { id: 'recruitment', label: 'Recruitment' }, { id: 'appraisals', label: 'Appraisals' }, { id: 'gratuity', label: 'End of Service' }] },
   { id: 'manufacturing', label: 'Manufacturing', optional: true, pages: [{ id: 'home', label: 'Manufacturing Home' }, { id: 'boms', label: 'Bills of Materials (BOM)' }, { id: 'work-orders', label: 'Work Orders' }, { id: 'plan', label: 'Production Plan' }, { id: 'subcontracting', label: 'Subcontracting' }] },
   { id: 'projects', label: 'Projects', optional: true, pages: [{ id: 'home', label: 'Projects Home' }, { id: 'estimates', label: 'Estimates & Bills of Quantities (BOQ)' }, { id: 'list', label: 'Projects' }, { id: 'tasks', label: 'Tasks' }, { id: 'timesheets', label: 'Timesheets' }, { id: 'service', label: 'Service Calls' }] },
-  { id: 'transactions', label: 'Transactions', optional: false, pages: [{ id: 'home', label: 'All Transactions' }, ...TX_GROUPS.map(g => ({ id: g.id, label: g.label }))] },
-  { id: 'masters', label: 'Masters', optional: false, pages: [{ id: 'home', label: 'All Masters' }, ...MASTER_GROUPS.map(g => ({ id: g.id, label: g.label })), ...MASTERS.map(m => ({ id: m.id, label: m.label }))] },
+  { id: 'transactions', label: 'All documents', optional: false, pages: [{ id: 'home', label: 'All documents' }, ...TX_GROUPS.map(g => ({ id: g.id, label: g.label }))] },
+  { id: 'masters', label: 'Lists', optional: false, pages: [{ id: 'home', label: 'All lists' }, ...MASTER_GROUPS.map(g => ({ id: g.id, label: g.label })), ...MASTERS.map(m => ({ id: m.id, label: m.label }))] },
   { id: 'branches', label: 'Branches', optional: true, pages: [{ id: 'locations', label: 'Branches & Warehouses' }] },
   { id: 'settings', label: 'Settings', optional: false, pages: [{ id: 'company', label: 'Company Profile' }, { id: 'organization', label: 'Organization & Plan' }, { id: 'users', label: 'Users & Roles' }, { id: 'controls', label: 'Sales & Stock Controls' }, { id: 'import', label: 'Data Import' }, { id: 'navigation', label: 'Navigation' }, { id: 'custom-fields', label: 'Custom Fields' }, { id: 'workflows', label: 'Workflows' }, { id: 'process', label: 'Workflow Studio' }, { id: 'api', label: 'API & Webhooks' }, { id: 'web-shop', label: 'Web Shop (WooCommerce)' }, { id: 'whatsapp', label: 'WhatsApp' }, { id: 'email', label: 'Email Sending' }, { id: 'assist', label: 'Smart Alerts & AI Ask' }, { id: 'country', label: 'Country & Compliance' }, { id: 'audit', label: 'Audit Log' }, { id: 'deleted', label: 'Deleted Documents' }, { id: 'demo', label: 'Sample Data' }, { id: 'danger', label: 'Danger zone' }] },
 ]
@@ -91,26 +91,43 @@ export function defaultPrefs(): Prefs {
     // every-module menus in the order the user asked for (13 Dec): Masters, Transactions, Operations, Finance &
     // Relationships, HR & Payroll, Reports, Settings, so the four main menus keep their order with the module menus between
     sections: [
-      { id: 'masters', label: 'Masters', modules: ['masters'] },
-      { id: 'transactions', label: 'Transactions', modules: ['transactions'] },
-      { id: 'operations', label: 'Operations', modules: ['inventory', 'procurement', 'sales', 'projects', 'manufacturing'] },
-      { id: 'money', label: 'Finance & Relationships', modules: ['finance', 'crm'] },
+      // plain names (report step 5, 21 Dec): the ids stay, so saved menus, pins and addresses keep working
+      { id: 'masters', label: 'Lists', modules: ['masters'] },
+      { id: 'transactions', label: 'All documents', modules: ['transactions'] },
+      { id: 'operations', label: 'Sell, Buy & Stock', modules: ['inventory', 'procurement', 'sales', 'projects', 'manufacturing'] },
+      { id: 'money', label: 'Money & Contacts', modules: ['finance', 'crm'] },
       { id: 'people', label: 'People', modules: ['hr'] },
       { id: 'insights', label: 'Insights', modules: ['reports'] },
       { id: 'setup', label: 'Setup', modules: ['branches', 'settings'] },
     ],
     hidden: [], pinned: [], quickCreate: ['transfer', 'po', 'enquiry', 'so', 'invoice', 'bill', 'item'],
-    defaultBranch: 'all', landing: 'reports', sidebarCollapsed: false, presentation: false, branch: 'all', warehouse: 'all', demoGuide: true, navLayout: 'top', currentUser: 'u1', v: 6, menu: 'full',
+    defaultBranch: 'all', landing: 'reports', sidebarCollapsed: false, presentation: false, branch: 'all', warehouse: 'all', demoGuide: true, navLayout: 'top', currentUser: 'u1', v: 7, menu: 'full',
   }
 }
 /** The four menus: four entries that together reach every screen (see tests/menu.test.ts). Since 13 Dec the every-module
  *  menus are the default and these four are the choice in Edit menu and Settings › Navigation. */
 export const SIMPLE_SECTIONS: NavSection[] = [
-  { id: 'masters', label: 'Masters', modules: ['masters'] },
-  { id: 'transactions', label: 'Transactions', modules: ['transactions'] },
+  { id: 'masters', label: 'Lists', modules: ['masters'] },
+  { id: 'transactions', label: 'All documents', modules: ['transactions'] },
   { id: 'insights', label: 'Reports', modules: ['reports'] },
   { id: 'setup', label: 'Settings', modules: ['settings', 'branches'] },
 ]
+/** One plain line for each menu group (report step 5, 21 Dec): what lives there, shown at the top of its menu. */
+export const GROUP_LINE: Record<string, string> = {
+  masters: 'Customers, suppliers, items, accounts and staff',
+  transactions: 'Find any document or start a new one',
+  operations: 'Quotes, orders, invoices, purchases and stock',
+  money: 'Receipts, payments, bank, VAT and follow-ups',
+  people: 'Staff, attendance, leave and salaries',
+}
+/** The names the menu groups had before step 5. A saved group still called this takes the new name once; a name the
+ *  user chose is kept. */
+export const OLD_GROUP_LABEL: Record<string, string> = { masters: 'Masters', transactions: 'Transactions', operations: 'Operations', money: 'Finance & Relationships' }
+/** Saved menu groups after step 5: each group still carrying its old default name gets the new plain name. */
+export function renameDefaultGroups(sections: NavSection[]): NavSection[] {
+  const next = Object.fromEntries(defaultPrefs().sections.map(x => [x.id, x.label]))
+  return sections.map(x => OLD_GROUP_LABEL[x.id] !== undefined && x.label === OLD_GROUP_LABEL[x.id] && next[x.id] ? { ...x, label: next[x.id] } : x)
+}
 /** The menu groups to draw: the simple four, or the user's own groups with every module. */
 export const menuSections = (p: Prefs) => (p.menu === 'full' ? p.sections : SIMPLE_SECTIONS)
 export function defaultFilters(): Omit<Filters, 'branch' | 'warehouse'> {
@@ -274,9 +291,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!p.sections.some(x => x.modules.includes('projects'))) { const ppl = p.sections.find(x => x.modules.includes('hr')) ?? p.sections[p.sections.length - 1]; ppl.modules = [...ppl.modules, 'projects'] }
     if (!p.sections.some(x => x.modules.includes('hr'))) { const at = Math.max(0, p.sections.findIndex(x => x.id === 'setup')); p.sections = [...p.sections.slice(0, at), { id: 'people', label: 'People', modules: ['hr'] }, ...p.sections.slice(at)] }
     // Masters arrived later: one menu for all master data, just before Setup
-    if (!p.sections.some(x => x.modules.includes('masters'))) { const at = p.sections.findIndex(x => x.id === 'setup'); const i = at < 0 ? p.sections.length : at; p.sections = [...p.sections.slice(0, i), { id: 'masters', label: 'Masters', modules: ['masters'] }, ...p.sections.slice(i)] }
+    if (!p.sections.some(x => x.modules.includes('masters'))) { const at = p.sections.findIndex(x => x.id === 'setup'); const i = at < 0 ? p.sections.length : at; p.sections = [...p.sections.slice(0, i), { id: 'masters', label: 'Lists', modules: ['masters'] }, ...p.sections.slice(i)] }
     // Transactions arrived later: one menu for every entry screen, just before Masters
-    if (!p.sections.some(x => x.modules.includes('transactions'))) { const at = p.sections.findIndex(x => x.modules.includes('masters')); const i = at < 0 ? p.sections.length : at; p.sections = [...p.sections.slice(0, i), { id: 'transactions', label: 'Transactions', modules: ['transactions'] }, ...p.sections.slice(i)] }
+    if (!p.sections.some(x => x.modules.includes('transactions'))) { const at = p.sections.findIndex(x => x.modules.includes('masters')); const i = at < 0 ? p.sections.length : at; p.sections = [...p.sections.slice(0, i), { id: 'transactions', label: 'All documents', modules: ['transactions'] }, ...p.sections.slice(i)] }
     // v4: the menu starts with just Masters, Transactions, Reports and Settings; module menus can be switched back on
     if ((saved.v ?? 1) < 4) p.menu = 'simple'
     // v5: the Low Stock and Transfers shortcuts are no longer pinned to the top bar by default (both stay in the menus);
@@ -291,7 +308,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // v6 (13 Dec request): the every-module menus are the default; everyone moves to them once and can go back to the four
     // menus in Edit menu or Settings › Navigation (a choice made after this is kept)
     if ((saved.v ?? 1) < 6) p.menu = 'full'
-    p.v = 6
+    // v7 (report step 5, 21 Dec): groups still called by their old default names take the plain names once; a group the
+    // user renamed keeps its name, and nothing else (order, hidden screens, pins, Quick Create) changes
+    if ((saved.v ?? 1) < 7) p.sections = renameDefaultGroups(p.sections)
+    p.v = 7
     // A new browser session starts on the user's default branch; reloads keep the active one.
     try {
       if (!ss.get('qanat.session')) { p.branch = p.defaultBranch; p.warehouse = 'all'; ss.set('qanat.session', '1') }
