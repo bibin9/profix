@@ -50,6 +50,8 @@ export interface ReportDef {
   filters: FilterKey[]; build: (c: BuildCtx) => ReportOut; rowOpen?: (r: Row) => DrawerSpec | null
   /** Grouping the report opens with, until the user picks another (BR-89: Item Stock Status opens grouped by item, so each item has its total). */
   defaultGroupBy?: string
+  /** On a phone each row, group and total is a block with every figure named (DataTable phoneStack), so nothing is off screen. */
+  phoneStack?: boolean
   /** Days back the report opens with instead of the last 30, for figures that need a longer look (CRM stage 2c). */
   defaultDays?: number
   /** Its records are not kept by warehouse, so no warehouse is offered or named. */
@@ -289,7 +291,7 @@ const stockStatusReport: ReportDef = {
   description: 'Six stock figures per item and warehouse: on hand, committed, available, back order, in transit and on order, with totals per item.',
   method: 'Current stock (live). Committed = sold on open sales orders and not yet delivered, in stock or not. Available = on hand − committed, never below 0. Back order = the part of committed that stock does not cover. In transit = dispatched on transfers to this warehouse, not yet received. On order = still to come on purchase orders not cancelled or fully received. Click a figure to see the documents behind it. A total sets free stock in one warehouse against orders for the same item in another.',
   filters: ['branch', 'warehouse', 'category', 'brand', 'group', 'sku'],
-  defaultGroupBy: 'sku',
+  defaultGroupBy: 'sku', phoneStack: true,
   build: ({ idx, f, open, stock }) => {
     const whs = new Set(whInScope(idx, f.branch, f.warehouse).map(w => w.id))
     const rows: Row[] = []

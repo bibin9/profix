@@ -6,6 +6,8 @@ import { backOrderRows, backOrderedByLocation } from '../src/lib/backorders'
 import { onOrderQty } from '../src/lib/onorder'
 import { lineStockBadges, stockStatus } from '../src/lib/stockstatus'
 import { reportById } from '../src/reports/defs'
+import { runSpec } from '../src/reports/reportBuilder'
+import { stockByBranch } from '../src/reports/charts/stockBranch'
 import { defaultFilters } from '../src/lib/store'
 import { addDays, today } from '../src/lib/util'
 
@@ -114,4 +116,23 @@ test('the report total nets each item on its own: one item never covers another'
   assert.equal(total('available', mine), Math.max(0, sum('onHand') - sum('committed'))); assert.equal(total('backOrder', mine), Math.max(0, sum('committed') - sum('onHand')))
   const skus = [...new Set(out.rows.map(r => r.sku))]
   assert.equal(total('available'), skus.reduce((s, k) => s + total('available', out.rows.filter(r => r.sku === k)), 0))
+})
+test('the report builder\'s Stock balance totals net each item too, in groups, totals and the matrix; warehouse rows stay as they are', () => {
+  const d = seedData(); so(d, 10, SHJ) // Sharjah has 6 and sells 10; Dubai has plenty
+  const idx = buildIndex(d), cond = [{ field: 'sku', op: '=', value: SKU }]
+  const base = { id: 'x', name: 'x', source: 'stock-balance', columns: ['sku', 'warehouse', 'qty', 'reserved', 'available', 'backOrder'], conds: cond, chart: 'none' }
+  const out = runSpec(idx, { ...base, groupBy: 'sku' } as never), t = out.totals as Record<string, number>
+  const shj = out.rows.find(r => r._id === key(SKU, SHJ))!
+  assert.deepEqual([shj.qty, shj.reserved, shj.available, shj.backOrder], [6, 10, 0, 4])
+  assert.equal(t.available, t.qty! - t.reserved!); assert.equal(t.backOrder, 0)
+  assert.equal(out.groups![0]!.sums.available, t.available)
+  const m = runSpec(idx, { ...base, groupBy: '', matrix: { rows: 'sku', cols: 'warehouse', measure: 'available', agg: 'sum' } } as never).matrix!
+  assert.equal(m.totals.total, t.available)
+})
+test('stock by branch, one item: what one Dubai warehouse has free covers what the other owes', () => {
+  const d = seedData(), AQZ = 'WH-DXB-AQZ'
+  const before = stockByBranch(buildIndex(d), today(), { branch: 'all', branches: 'all' }, SKU).find(b => b.branchId === 'BR-DXB')!
+  so(d, 7, AQZ)
+  const b = stockByBranch(buildIndex(d), today(), { branch: 'all', branches: 'all' }, SKU).find(x => x.branchId === 'BR-DXB')!
+  assert.equal(b.reserved, before.reserved + 7); assert.equal(b.available, Math.max(0, b.qty - b.reserved))
 })

@@ -132,7 +132,20 @@ html.dark .seg-btn.on { color: var(--text); }
   table.dt[data-phone="stack"] tr td.isl-status { grid-column: 3; grid-row: 1; text-align: end; }
   table.dt[data-phone="stack"] tr td.isl-bar { grid-column: 1 / -1; }
   table.dt[data-phone="stack"] tr td.isl-none { display: none; }
+  table.dt[data-phone="stack"] tr td.st-text { grid-column: 1 / -1; }
+  table.dt[data-phone="stack"] tr td.st-text::before { content: none; }
+  table.dt[data-phone="stack"] tbody tr:not(.group-row) td.st-text { font-weight: 600; }
+  table.dt[data-phone="stack"] tr td:is(.st-head, .st-text:empty, .num:empty) { display: none; }
+  table.dt[data-phone="stack"] tr.group-row { background: var(--surface-3); }
+  table.dt[data-phone="stack"] tbody td.st-text:not(.st-head) ~ td.st-text { font-weight: 400; color: var(--muted); }
+  /* the report look stripes cells, marks a group's first cell and writes its total in white on navy: here the block carries the colour */
+  :is(.rx, .table-card) table.dt[data-phone="stack"] :is(tbody, tfoot) tr:not(#_) td { background: none; box-shadow: none; }
+  :is(.rx, .table-card) table.dt[data-phone="stack"] tfoot tr:not(#_) td { color: var(--text); }
+  table.dt[data-phone="stack"] tr td.empty-cell { grid-column: 1 / -1; }
+  table.dt[data-phone="stack"] .st-name { display: block; margin-top: 2px; }
 }
+
+.st-name { display: none; }
 
 /* ---------- D15 and D16: the phone's top bar. The full PROfix name, and the branch and search share one row ---------- */
 .mob-logo .wordmark { color: var(--navy); }
@@ -208,3 +221,7 @@ html.dark .pg-actions-quiet .btn-primary { color: var(--text); }
 /* 17 Dec: amount box per open invoice or bill on Receive payment and Pay supplier */
 .dt input.pick-amt { width: 120px; text-align: right; }
 .item-stock-note { margin: 0; padding: 10px 14px 0; }
+
+/* 26 Dec: a stock figure in several units (420 BOX · 2,100 LEN · …) wraps inside its card instead of running under the next one */
+[data-testid="cr-kpis"] .kpi-value { white-space: normal; overflow-wrap: anywhere; }
+[data-testid="cr-kpi-stock"] .kpi-value, [data-testid="cr-kpi-qty"] .kpi-value { font-size: 1.2em; }

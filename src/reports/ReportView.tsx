@@ -360,7 +360,7 @@ export function ReportView({ id }: { id: string }) {
       ) : null}
 
       <div className="card table-card" data-report={id}>
-        <DataTable tools searchScope onMatch={onMatch} cols={cols} rows={rows} sort={rs.sort} onSort={s => set(st => ({ ...st, sort: s }))} groupBy={rs.groupBy || undefined}
+        <DataTable tools searchScope onMatch={onMatch} cols={cols} rows={rows} sort={rs.sort} onSort={s => set(st => ({ ...st, sort: s }))} groupBy={rs.groupBy || undefined} phoneStack={def.phoneStack}
           onRowClick={def.rowOpen ? r => { const d = def.rowOpen!(r); if (d) openDrawer(d) } : undefined} empty={emptyNode} caption={def.title} />
       </div>
       {def.method && <p className="method"><Info size={14} aria-hidden /> <span><b>{tr('Method.')}</b> {tr(productWording(def.method))}{productWording(' Accounting entries and VAT are illustrative demo scope.') && ` ${tr('Accounting entries and VAT are illustrative demo scope.')}`}</span></p>}
