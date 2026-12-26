@@ -42,7 +42,7 @@ import { CurrencySelect } from '../components/CurrencySelect'
 import { callingCode, followCallingCode } from '../lib/callingCodes'
 import { CT_MAX, MS_PREFIX, TRN_MAX, licenceExpiryNote, licenceExpiryState } from '../lib/partyRules'
 import { VAT_STATUSES, defaultVatStatus, emailProblem, followCurrency, foreignTaxLabel, partyMissing, partyProblems, phoneWarning, trnProblem, vatStatusOf, vatTreatmentFor, type PartyTab } from '../lib/partyRules'
-import { currencyOptions } from '../lib/currency'
+import { allowedAfterBilling, currencyOptions } from '../lib/currency'
 import { AllowedCurrencies } from '../components/AllowedCurrencies'
 import { currencyCode } from '../lib/util'
 import type { VatStatus } from '../lib/types'
@@ -749,8 +749,8 @@ export function PartyForm({ type, id, pick, typed, trn }: { type: 'customers' | 
     <div className="form-grid">
       <Field label="Credit terms (days)"><input type="number" min={0} value={f.creditDays} onChange={s('creditDays')} /></Field>
       <Field label="Credit limit (AED, 0 = none)"><input type="number" min={0} step={1000} value={f.creditLimit ?? 0} onChange={s('creditLimit')} data-testid="party-credit-limit" /></Field>
-      <Field label="Billing currency" hint="New invoices for this customer carry the day's rate"><CurrencySelect value={f.currency ?? ''} onChange={c => setF(x => ({ ...x, currency: c || undefined }))} base={{ value: '', label: 'AED' }} testid="party-currency" /></Field>
-      <AllowedCurrencies value={f.allowedCurrencies} billing={f.currency || currencyCode()} onChange={v => setF(x => ({ ...x, allowedCurrencies: v }))} />
+      <Field label="Billing currency" hint="New invoices for this customer carry the day's rate"><CurrencySelect value={f.currency ?? ''} onChange={c => setF(x => ({ ...x, currency: c || undefined, ...(x.allowedCurrencies?.length ? { allowedCurrencies: allowedAfterBilling(x, c) } : {}) }))} base={{ value: '', label: 'AED' }} testid="party-currency" /></Field>
+      <AllowedCurrencies side={type} value={f.allowedCurrencies} billing={f.currency || currencyCode()} onChange={v => setF(x => ({ ...x, allowedCurrencies: v }))} />
       <Field label="Price list"><span className="ms-pick"><select ref={plRef} value={f.priceListId ?? ''} onChange={e => {
         if (e.target.value === '__new__') { setNewPl({ typed: e.target.dataset.typed?.trim() }); return }
         s('priceListId')(e)
@@ -847,8 +847,8 @@ export function PartyForm({ type, id, pick, typed, trn }: { type: 'customers' | 
           <div className="form-grid" data-testid="cust-sec-finance">
             <Field label="Credit terms (days)"><input type="number" min={0} value={f.creditDays} onChange={s('creditDays')} data-testid="party-credit-days" /></Field>
             {cust && <Field label="Credit limit (AED, 0 = none)"><input type="number" min={0} step={1000} value={f.creditLimit ?? 0} onChange={s('creditLimit')} data-testid="party-credit-limit" /></Field>}
-            <Field label="Billing currency" hint={cust ? "New invoices for this customer carry the day's rate" : "New bills for this supplier carry the day's rate"}><CurrencySelect value={f.currency ?? ''} onChange={c => setF(x => ({ ...x, currency: c || undefined }))} base={{ value: '', label: 'AED' }} testid="party-currency" /></Field>
-            {cust && <AllowedCurrencies value={f.allowedCurrencies} billing={f.currency || currencyCode()} onChange={v => setF(x => ({ ...x, allowedCurrencies: v }))} />}
+            <Field label="Billing currency" hint={cust ? "New invoices for this customer carry the day's rate" : "New bills for this supplier carry the day's rate"}><CurrencySelect value={f.currency ?? ''} onChange={c => setF(x => ({ ...x, currency: c || undefined, ...(x.allowedCurrencies?.length ? { allowedCurrencies: allowedAfterBilling(x, c) } : {}) }))} base={{ value: '', label: 'AED' }} testid="party-currency" /></Field>
+            <AllowedCurrencies side={type} value={f.allowedCurrencies} billing={f.currency || currencyCode()} onChange={v => setF(x => ({ ...x, allowedCurrencies: v }))} />
             {cust && <Field label="Price list"><span className="ms-pick"><select ref={plRef} value={f.priceListId ?? ''} onChange={e => {
               if (e.target.value === '__new__') { setNewPl({ typed: e.target.dataset.typed?.trim() }); return }
               s('priceListId')(e)
@@ -912,7 +912,8 @@ export function PartyForm({ type, id, pick, typed, trn }: { type: 'customers' | 
           : <Field label="City / emirate"><input value={f.city} onChange={s('city')} /></Field>}
         <Field label="TRN (VAT number)"><input value={f.trn} maxLength={TRN_MAX} onChange={s('trn')} className={dupes.trn ? 'input-bad' : undefined} data-testid="party-trn" /></Field>
         <Field label="Credit terms (days)"><input type="number" min={0} value={f.creditDays} onChange={s('creditDays')} /></Field>
-        <Field label="Billing currency" hint="New invoices or bills for this party carry the day's rate"><CurrencySelect value={f.currency ?? ''} onChange={c => setF(x => ({ ...x, currency: c || undefined }))} base={{ value: '', label: 'AED' }} testid="party-currency" /></Field>
+        <Field label="Billing currency" hint="New invoices or bills for this party carry the day's rate"><CurrencySelect value={f.currency ?? ''} onChange={c => setF(x => ({ ...x, currency: c || undefined, ...(x.allowedCurrencies?.length ? { allowedCurrencies: allowedAfterBilling(x, c) } : {}) }))} base={{ value: '', label: 'AED' }} testid="party-currency" /></Field>
+        <AllowedCurrencies side={type} value={f.allowedCurrencies} billing={f.currency || currencyCode()} onChange={v => setF(x => ({ ...x, allowedCurrencies: v }))} />
       </div>
       {/* the main details first; optional sales and reporting tags in their own group (usability audit UX-014) */}
       {twinNote}

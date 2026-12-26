@@ -1430,7 +1430,7 @@ const lineTotals = (l: { net?: string; vat?: string }) => (l.net != null && l.va
 type DFx = { currency: string; rate: number } | undefined
 /** A document's currency for the server: nothing for AED. */
 const fxBody = (fx: DFx) => (fx && fx.currency !== currencyCode() && fx.rate > 0 ? { fx: { currency: fx.currency, rate: String(fx.rate) } } : {})
-/** The same on a sale, where the home currency picked on the form is sent too: left out, the server takes the customer's
+/** The same on a sale, purchase order or expense bill, where the home currency picked on the form is sent too: left out, the server takes the party's
  *  billing currency, so AED picked for a customer billed in EUR was saved in EUR (25 Dec). */
 const saleFx = (fx: DFx) => (fx?.currency === currencyCode() ? { fx: { currency: fx.currency, rate: '1' } } : fxBody(fx))
 /** The same on a change: the currency on the form is always said, and one left without a rate is refused by the server rather
@@ -1698,7 +1698,7 @@ const poDiscBody = (docDisc?: number, roundOff?: number) => adjBody({ docDisc, r
  *  the draft off, the server submits it as soon as it is saved (autoSubmit says how that went). */
 export async function purchaseOrderOnServer(p: { supplierId: string; wh: string; date: string; expected: string; lines: POLineIn[]; fx?: DFx; docDiscount?: number; roundOff?: number }) {
   const forTests = autoSubmitForTests()
-  const po = await withFields(x => api<{ id: string; docNo: string; status?: string; autoSubmit?: AutoSubmit }>('POST', '/purchase-orders', { ...(forTests ? {} : { draft: true }), supplierId: p.supplierId, wh: p.wh, date: p.date, expectedDate: p.expected, lines: p.lines.map(poLineBody), ...poDiscBody(p.docDiscount, p.roundOff), ...fxBody(p.fx), ...x }))
+  const po = await withFields(x => api<{ id: string; docNo: string; status?: string; autoSubmit?: AutoSubmit }>('POST', '/purchase-orders', { ...(forTests ? {} : { draft: true }), supplierId: p.supplierId, wh: p.wh, date: p.date, expectedDate: p.expected, lines: p.lines.map(poLineBody), ...poDiscBody(p.docDiscount, p.roundOff), ...saleFx(p.fx), ...x }))
   if (!forTests) return { ...po, waiting: undefined as string | undefined }
   // browser tests written before drafts: Save, then Submit in one step
   return { ...await submitPOOnServer(po.id), id: po.id, docNo: po.docNo, autoSubmit: undefined as AutoSubmit | undefined }
@@ -1751,7 +1751,7 @@ export async function itemBillOnServer(p: { advances?: BillAdvanceIn[]; supplier
     lines: p.lines.filter(l => l.sku && l.qty > 0).map(l => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.price), ...(l.tax ? { taxCode: l.tax } : {}), ...descBody(l) })), ...fxBody(p.fx), ...(p.costCentre ? { costCentre: p.costCentre } : {}) })
 }
 export async function expenseBillOnServer(p: { advances?: BillAdvanceIn[]; supplierId: string; supplierRef: string; account: string; net: number; date: string; memo: string; branchId?: string; fx?: DFx; costCentre?: string } & Adjust) {
-  return api<{ id: string; docNo: string; advances?: BillAdvanceOut[] }>('POST', '/purchase-bills', { ...adjBody(p), supplierId: p.supplierId, supplierInvoiceNo: p.supplierRef.trim(), date: p.date, notes: p.memo, ...advBody(p.advances), ...fxBody(p.fx), ...(p.branchId ? { branchId: p.branchId } : {}), ...(p.costCentre ? { costCentre: p.costCentre } : {}), lines: [{ account: p.account, description: p.memo, qty: '1', unitPrice: dec(p.net) }] })
+  return api<{ id: string; docNo: string; advances?: BillAdvanceOut[] }>('POST', '/purchase-bills', { ...adjBody(p), supplierId: p.supplierId, supplierInvoiceNo: p.supplierRef.trim(), date: p.date, notes: p.memo, ...advBody(p.advances), ...saleFx(p.fx), ...(p.branchId ? { branchId: p.branchId } : {}), ...(p.costCentre ? { costCentre: p.costCentre } : {}), lines: [{ account: p.account, description: p.memo, qty: '1', unitPrice: dec(p.net) }] })
 }
 /* ---------------- advances applied, purchase returns ---------------- */
 /** What a customer or supplier holds in advance (AED, all branches). */

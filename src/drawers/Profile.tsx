@@ -77,7 +77,7 @@ function partyFacts(d: Data, p: Party, side: Side, mayEdit: boolean, server: boo
   const cust = side === 'customers'
   const priced = cust ? customerPriceList(d, p.id) : undefined
   const disc = cust ? customerDiscount(d, p.id) : 0
-  const allowed = cust ? allowedCurrencies(p) : null
+  const allowed = allowedCurrencies(p)
   const list = (l: string, code?: string) => listName(d, l, code)
   return [
     ['Company', filled([
