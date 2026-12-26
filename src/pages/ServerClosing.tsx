@@ -16,6 +16,7 @@ import { ageingRows } from '../lib/customerPaper'
 import { AgeBucketPicker } from '../components/AgeBucketPicker'
 import { boundsKey, boundsOf } from '../lib/ageBuckets'
 import { currencyDp } from '../lib/currency'
+import { useExcelBar } from '../components/ReportShare'
 import { WhatsAppButton, WhatsAppLinkWithPdf, WhatsAppSend } from '../components/WhatsApp'
 import { draftForReminder, draftForStatement, type WaDraft } from '../lib/whatsapp'
 import { useOwnWhatsApp } from '../lib/exportActions'
@@ -74,6 +75,8 @@ export function ServerStatementsPage() {
   const [wa, setWa] = useState(false)
   const mayWa = kind === 'customer' && !!st && can('finance', 'export') && idx.data.customers.some(c => c.id === cur)
   useOwnWhatsApp(mayWa ? () => setWa(true) : null)
+  // 26 Dec: one WhatsApp button. The one beside Export above the page sends this statement; without that bar the page has its own
+  const bar = useExcelBar()
   const waDraft = () => draftForStatement(idx.data, cur, from, to, n(st!.closing)), waPdf = () => printedHtml(view === 'currency' ? printCur : print)
   const print = () => { if (st) printView(idx.data, { ...ledgerView(idx.data, kind, st, os), ageing: ages }) }
   return (
@@ -81,7 +84,7 @@ export function ServerStatementsPage() {
       <PageHeader title="Statements of Account" subtitle={<span className="muted">Everything in the books with one customer or supplier in date order, with a running balance and ageing. Print it or email it.</span>}
         actions={st ? <><Btn icon={<Eye size={16} />} onClick={view === 'currency' ? printCur : print} data-testid="soa-print">Preview / PDF</Btn>
           {kind === 'customer' && <a className={cx('btn btn-primary', (!st.party.email || !can('finance', 'export')) && 'btn-denied')} href={`mailto:${encodeURIComponent(st.party.email)}?subject=${encodeURIComponent(`Statement of account · ${idx.data.company.name}`)}&body=${encodeURIComponent(body)}`} data-testid="soa-email" onClick={e => { if (!can('finance', 'export')) e.preventDefault() }}><Mail size={16} /> Email to {st.party.contact || st.party.name}</a>}
-          {mayWa && <WhatsAppButton perm={['finance', 'export']} testid="soa-wa" draft={waDraft} pdf={waPdf} />}</> : undefined} />
+          {mayWa && !bar && <WhatsAppButton perm={['finance', 'export']} testid="soa-wa" draft={waDraft} pdf={waPdf} />}</> : undefined} />
       {wa && mayWa && <WhatsAppSend draft={waDraft()} pdf={waPdf} onClose={() => setWa(false)} />}
       {err && <p className="banner warn small">{err}</p>}
       <SlideBar testid="soa-filters"><div className="toolbar slim">
