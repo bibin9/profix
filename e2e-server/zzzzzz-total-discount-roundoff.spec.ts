@@ -358,3 +358,41 @@ test('on a phone the boxes fit', async ({ browser }) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
   await ctx.close()
 })
+
+/** Client, 26 Dec: nothing congested on phones. Every box, button and figure in the panel is on the screen and none lies on another. */
+const congested = (at: Locator) => at.evaluate(e => {
+  const panel = (e.closest('.paper-totals, .totals, .postings, .drawer-next, .drawer-head') ?? e.parentElement!) as HTMLElement, bad: string[] = []
+  const els = [...panel.querySelectorAll<HTMLElement>('input, button, span, b, td')].filter(x => !x.children.length && x.offsetWidth)
+  const name = (x: HTMLElement) => x.dataset.testid || x.textContent || x.tagName
+  const box = els.map(x => x.getBoundingClientRect())
+  els.forEach((x, i) => {
+    const a = box[i]!
+    if (a.left < -1 || a.right > innerWidth + 1) bad.push(`off the screen: ${name(x)}`)
+    els.slice(i + 1).forEach((y, j) => { const b = box[i + 1 + j]!; if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) bad.push(`${name(x)} on ${name(y)}`) })
+  })
+  return bad
+})
+test('on a small phone every form and document has room (Sales, Purchase, Finance)', async ({ browser }) => {
+  test.setTimeout(120_000)
+  const ctx = await browser.newContext({ viewport: { width: 360, height: 800 }, storageState: { cookies: [], origins: [] } }), page = await ctx.newPage()
+  const roomy = async (id: string, shown: string) => { await expect(page.getByTestId(id).first()).toBeVisible(); await shot(page, `td-91-phone-${shown}`, page.getByTestId(id).first()); expect(await congested(page.getByTestId(id).first()), shown).toEqual([]) }
+  await signIn(page, 'layla'); const c = await customer(page), s = await supplier(page)
+  const big = { docDiscount: '1234.5', roundOff: '-11.25', lines: [{ sku: 'LED-12', qty: '10', unitPrice: '1234.56' }] }
+  const o = await order(page, c.id, big), po = await buy(page, s.id, big)
+  await openRow(page, '/#/sales/orders', o.docNo)
+  await roomy('so-view-round-off', 'order')
+  // the next steps keep their names in one piece
+  expect(await page.getByTestId('drawer-next').locator('.btn:visible').evaluateAll(b => b.filter(x => x.getBoundingClientRect().height > 50 || x.scrollWidth > x.clientWidth + 1).length)).toBe(0)
+  await post(page, `/sales-orders/${o.id}/deliver`, { date: today() })
+  const v = await post(page, `/sales-orders/${o.id}/invoice`, { date: today() })
+  await openRow(page, '/#/sales/invoices', v.docNo)
+  await roomy('inv-round-off', 'invoice'); await entries(page); await roomy('server-postings', 'ledger')
+  await post(page, `/purchase-orders/${po.id}/receive`, { date: today() })
+  await openRow(page, '/#/procurement/orders', po.docNo); await page.getByTestId('po-bill').first().click()
+  await roomy('bill-doc-round-off', 'bill-from-order')
+  await page.getByTestId('bill-ref').fill(`TD-${uniq()}`); await page.getByTestId('bill-save').click(); await expect(page.getByTestId('bill-save')).toHaveCount(0)
+  // Save keeps a draft, as for every user; Submit posts it
+  await page.getByTestId('pdraft-submit').click(); await expect(page.getByTestId('pdraft-submit')).toHaveCount(0)
+  await openRow(page, '/#/finance/bills', (await newest(page, `/purchase-bills?supplierId=${s.id}`)).docNo); await roomy('bill-view-round-off', 'bill')
+  await ctx.close()
+})
