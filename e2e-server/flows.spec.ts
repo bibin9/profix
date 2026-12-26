@@ -1258,6 +1258,7 @@ test('multi-currency on the server: finance sets a rate; an invoice in USD with 
   await expect(page.getByTestId('fx-settle')).toHaveCount(0)
   await closeAll(page)
   // an expense bill in EUR, then the EUR rate moves: the revaluation restates it, and reverses the next day
+  const maker = await apiGet<object>(page, '/suppliers/s4'); expect((await page.request.put('/api/suppliers/s4', { data: { ...maker, allowedCurrencies: ['EUR'] } })).ok()).toBe(true)
   expect((await page.request.post('/api/purchase-bills', { data: { supplierId: 's4', supplierInvoiceNo: `EU-${Date.now() % 100000}`, branchId: 'BR-DXB', fx: { currency: 'EUR', rate: '4.05' }, lines: [{ account: '6200', unitPrice: '405' }] } })).ok()).toBe(true)
   const t = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dubai' }).format(new Date())
   expect((await page.request.put('/api/fx-rates', { data: { currency: 'EUR', date: t, rate: '4.10' } })).ok()).toBe(true)

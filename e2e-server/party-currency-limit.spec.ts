@@ -110,6 +110,7 @@ for (const phone of [false, true]) test(`${phone ? 'phone: ' : ''}no allowed lis
 })
 
 test('phone: customer, supplier, purchase order, bill, price and letter of credit fit the screen', async ({ page }) => {
+  test.setTimeout(120_000) // eight screens in one go
   await page.setViewportSize({ width: 390, height: 844 }); await signIn(page, 'layla')
   for (const [side, name] of [['customers', CUST], ['suppliers', SUP]] as const) {
     await page.goto(`/#/masters/${side}/${side === 'customers' ? c.id : s.id}`)

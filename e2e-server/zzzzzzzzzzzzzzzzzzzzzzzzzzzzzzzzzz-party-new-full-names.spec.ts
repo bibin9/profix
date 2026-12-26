@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { addItem } from './add-item'
 import { completeTax } from './party-helpers'
+import { showAllHome } from './home-open'
 
 /* 20 Dec (client): "customer/supplier don't have +new button in any of the forms" and "in every screen customers/supplier
    name should show complete".
@@ -202,7 +203,7 @@ test('long names in full: Home top customers, a phone invoice and customer panel
   await expect(page.locator('.toast').last()).toContainText(/Sales invoice INV-\d{4}-\d{5} raised/)
   await closeAll(page)
   // Home, Top customers: the whole name on the chart, wrapped onto lines
-  await page.goto('/#/reports/home')
+  await page.goto('/#/reports/home'); await showAllHome(page)
   const tick = page.locator(`svg text[data-full-name="${LONG_C(n)}"]`).first()
   await tick.scrollIntoViewIfNeeded()
   await expect(tick).toBeVisible()
