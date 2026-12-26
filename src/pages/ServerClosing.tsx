@@ -1,4 +1,5 @@
 import { SlideBar, SlideSide, useSlide } from '../components/Slide'
+import { DateSlicer } from '../components/DateSlicer'
 import { useEffect, useState } from 'react'
 import { AlertTriangle, Ban, BellRing, CalendarCheck, CheckCircle2, Lock, Mail, MessageCircle, Printer, Send, Unlock, Users, Wallet, Eye } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -83,6 +84,7 @@ export function ServerStatementsPage() {
         <label className="tf"><span>{kind === 'customer' ? 'Customer' : 'Supplier'}</span><WrapSelect value={cur} onChange={e => setPid(e.target.value)} data-testid="soa-party">{parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</WrapSelect></label>
         <label className="tf"><span>From</span><input type="date" value={from} onChange={e => setFrom(e.target.value)} data-testid="soa-from" /></label>
         <label className="tf"><span>To</span><input type="date" value={to} onChange={e => setTo(e.target.value)} /></label>
+        <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} />
         {foreign && <div className="seg" role="tablist" data-testid="soa-view">{(['base', 'currency'] as const).map(o => <button key={o} role="tab" aria-selected={view === o} className={view === o ? 'on' : ''} onClick={() => setView(o)} data-testid={`soa-view-${o}`}>{o === 'base' ? `In ${cst?.base ?? 'base'}` : 'By currency'}</button>)}</div>}
         {foreign && view === 'currency' && <label className="tf"><span>Currency</span><select value={curF} onChange={e => setCurF(e.target.value)} data-testid="soa-currency"><option value="">All currencies</option>{[...new Set([cst!.base, ...cst!.outstandingByCurrency.map(o => o.currency), ...cst!.entries.map(e => e.currency), ...(curF ? [curF] : [])])].map(c => <option key={c} value={c}>{c}</option>)}</select></label>}
       </div></SlideBar>
@@ -136,6 +138,7 @@ export function ServerMonthlyAgeingPage() {
       <div className="toolbar slim">
         <div className="seg" role="tablist">{(['customer', 'supplier'] as const).map(o => <button key={o} role="tab" aria-selected={kind === o} className={kind === o ? 'on' : ''} onClick={() => setKind(o)} data-testid={`ma-${o}`}>{o === 'customer' ? 'Receivables' : 'Payables'}</button>)}</div>
         <label className="tf"><span>As of</span><input type="date" value={asOf} onChange={e => setAsOf(e.target.value)} /></label>
+        <DateSlicer from={asOf} onChange={setAsOf} />
         <label className="tf"><span>Months</span><select value={months} onChange={e => setMonths(Number(e.target.value))} data-testid="ma-months">{[3, 6, 12].map(x => <option key={x} value={x}>{x}</option>)}</select></label>
       </div>
       <div className="card table-card" data-testid="ma-table"><DataTable tools searchScope caption="Monthly Ageing" rows={rows} onRowClick={x => openDrawer({ kind: 'party', type: kind === 'customer' ? 'customers' : 'suppliers', id: String(x._id) })} empty={r === undefined ? 'Loading…' : <EmptyState title="Nothing open">Every {kind === 'customer' ? 'invoice' : 'bill'} is settled.</EmptyState>}

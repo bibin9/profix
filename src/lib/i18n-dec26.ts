@@ -26,6 +26,9 @@ export const DEC26_AR: Record<string, string> = {
   'An advance received for this order is set off automatically. To use one received on account, type the amount. Type 0 to keep an advance for later.': 'الدفعة المستلمة لهذا الأمر تُخصم تلقائياً. لاستخدام دفعة مستلمة على الحساب، اكتب المبلغ. اكتب 0 للاحتفاظ بالدفعة لوقت لاحق.',
   'Also held on account: {list}. Click Edit to use it on this invoice.': 'يوجد أيضاً على الحساب: {list}. انقر على تعديل لاستخدامه في هذه الفاتورة.',
   'Also held on account: {list}.': 'يوجد أيضاً على الحساب: {list}.',
+  // the date slider beside every From and To
+  'Date slider': 'شريط التواريخ', 'Drag the start date': 'اسحب تاريخ البداية', 'Drag the end date': 'اسحب تاريخ النهاية', 'Drag the date': 'اسحب التاريخ',
+  'Drag to change the date': 'اسحب لتغيير التاريخ', 'Drag an end, or drag the bar to move the whole period': 'اسحب أحد الطرفين، أو اسحب الشريط لتحريك الفترة كلها',
   // total discount and round-off on every document (26 Dec)
   'Total discount': 'إجمالي الخصم', 'Line discount': 'خصم البند', 'Before discount': 'قبل الخصم', 'Round off': 'التقريب', 'Round off amount': 'مبلغ التقريب', 'To {amt}': 'إلى {amt}',
   'Total discount in AED': 'إجمالي الخصم بالدرهم', 'Total discount in {cur}': 'إجمالي الخصم بعملة {cur}', 'Total discount as a percentage': 'إجمالي الخصم كنسبة مئوية',

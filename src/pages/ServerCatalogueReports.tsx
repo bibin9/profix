@@ -4,6 +4,7 @@
 // opens in its own panel on top. Figures come from the server (posted documents and the stock ledger) for the branches
 // the user works in. Each item is counted once and quantities are only added within one unit.
 import { PRINT_TAGLINE } from '../lib/brand'
+import { DateSlicer } from '../components/DateSlicer'
 import { useEffect, useState } from 'react'
 import { BarChart3, Boxes, ChevronRight, Layers, Printer, TrendingUp, Users } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -180,6 +181,7 @@ export function ServerCatalogueReportsPage() {
             {def.dated && <>
               <label className="field"><span className="field-label">From</span><input type="date" value={f.from} max={f.to} onChange={e => set({ from: e.target.value || firstOfYear() })} data-testid="cr-from" /></label>
               <label className="field"><span className="field-label">To</span><input type="date" value={f.to} min={f.from} onChange={e => set({ to: e.target.value || today() })} data-testid="cr-to" /></label>
+              <DateSlicer from={f.from} to={f.to} onChange={(a, b) => set({ from: a, to: b })} />
             </>}
             {def.by && <label className="field"><span className="field-label">Group by</span>
               <select value={f.by} onChange={e => set({ by: e.target.value as CatDimension, attr: e.target.value === 'attribute' ? f.attr || o.attributes[0]?.name || '' : f.attr })} data-testid="cr-by">

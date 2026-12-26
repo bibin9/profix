@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { DateSlicer } from '../components/DateSlicer'
 import { AlertTriangle, CheckCircle2, FileCode2, PlugZap, Users, FileText, KeyRound, Download, Copy } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { eInvoicingOnServer, eInvSettingsOnServer, customerPeppolOnServer, eInvDocOnServer, eInvXmlOnServer, tallyKeyOnServer, revokeTallyKeyOnServer, tallyVouchersOnServer, type SEInvoicing, type SEInvSettings } from '../lib/server'
@@ -142,6 +143,7 @@ function TallyDownload({ d }: { d: SEInvoicing }) {
       <div className="toolbar slim" data-testid="einv-tally-range">
         <Field label="From"><input type="date" value={from} min={d.from} onChange={e => setFrom(e.target.value || d.from)} data-testid="einv-tally-from" /></Field>
         <Field label="To"><input type="date" value={to} onChange={e => setTo(e.target.value || today())} data-testid="einv-tally-to" /></Field>
+        <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} min={d.from} />
       </div>
       <p className="small muted">{ready ? `${ready} ready invoice${ready === 1 ? '' : 's'} and credit notes in these dates, as TallyPrime Sales and Credit Note vouchers. In Tally: Import › Transactions, then send them from Tally's e-invoicing.` : 'No ready documents in these dates. Fix the documents below first.'}</p>
     </Section>
