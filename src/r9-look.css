@@ -40,7 +40,7 @@
   .drawer .chain-hint { margin: 4px 2px 0; font-size: .8em; line-height: 1.35; }
   /* the two links line up with the details above them */
   .drawer .chain-steps > .chain-links { margin: 8px 0 0; }
-  .drawer .chain-links .ld-open:first-child { padding-inline-start: 0; }
+  .drawer .chain-links .ld-open:first-child { margin-inline-start: 0; padding-inline-start: 0; }
 
   /* footer: smaller buttons, so the main step, one more and More share one row (a long name wraps inside its button) */
   .drawer-foot { padding: 6px 10px calc(6px + env(safe-area-inset-bottom, 0px)); row-gap: 4px; }
