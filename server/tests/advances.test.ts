@@ -56,7 +56,8 @@ test('supplier advances list: finance and warehouse (procurement view, own branc
 
 test('supplier advance recovered from their bill: Dr Payables, Cr Advances to Suppliers; never more than left on either; once per bill', async () => {
   await ok(send(`/api/purchase-orders/${po}/receive`, {}, WH))
-  const bill = await ok(send('/api/purchase-bills', { supplierId: 's3', supplierInvoiceNo: `ADV-T-${Date.now()}`, poId: po, lines: [{ poLineNo: 1, qty: 40 }] }, FIN))
+  const bill = await ok(send('/api/purchase-bills', { supplierId: 's3', supplierInvoiceNo: `ADV-T-${Date.now()}`, poId: po, lines: [{ poLineNo: 1, qty: 40 }],
+    advances: [{ id: sadv, amount: '0' }] /* 26 Dec: left alone on the bill, so it is set off by hand below */ }, FIN))
   assert.equal(bill.total, '1050.00')
   assert.equal((await send(`/api/supplier-advances/${sadv}/apply`, { docId: bill.id, amount: '400.01' }, FIN)).statusCode, 409)
   assert.equal((await send(`/api/supplier-advances/${sadv}/apply`, { docId: bill.id, amount: '100' }, SAL)).statusCode, 403)

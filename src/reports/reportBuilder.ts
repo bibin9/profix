@@ -167,7 +167,7 @@ export const SOURCES: Source[] = [
   {
     id: 'stock-balance', label: 'Stock balance', module: 'inventory', doc: 'Bin',
     fields: [F('sku', 'SKU'), F('item', 'Item'), F('category', 'Category'), F('group', 'Stock group'), F('uom', 'Unit'), F('branch', 'Branch'), F('warehouse', 'Warehouse'), F('brand', 'Brand'),
-      F('qty', 'On hand', 'qty'), F('reserved', 'Reserved', 'qty'), F('available', 'Available', 'qty'), F('reorder', 'Reorder level', 'qty'), F('avg', 'Valuation rate', 'rate', true), F('value', 'Stock value', 'aed'), F('price', 'Selling price', 'aed'), F('belowReorder', 'Below reorder')],
+      F('qty', 'On hand', 'qty'), F('reserved', 'Reserved', 'qty'), F('available', 'Available', 'qty'), F('backOrder', 'Back order', 'qty'), F('reorder', 'Reorder level', 'qty'), F('avg', 'Valuation rate', 'rate', true), F('value', 'Stock value', 'aed'), F('price', 'Selling price', 'aed'), F('belowReorder', 'Below reorder')],
     defaults: ['sku', 'item', 'warehouse', 'qty', 'reserved', 'available', 'avg', 'value'],
     rows: idx => {
       const st = stockAsOf(idx, today()); const out: Row[] = []
@@ -175,7 +175,7 @@ export const SOURCES: Source[] = [
         const qty = st.get(key(it.sku, w.id)) ?? 0; if (!qty) continue
         const reserved = idx.reserved.get(key(it.sku, w.id)) ?? 0; const avg = avgCostAsOf(idx, it.sku, today())
         out.push({ _id: key(it.sku, w.id), _open: { kind: 'item', sku: it.sku }, sku: it.sku, item: it.name, category: it.category, brand: it.brand ?? '', group: it.group, uom: it.uom, branch: idx.branches.get(w.branchId)?.name, warehouse: w.name,
-          qty: notBelowZero(qty), reserved, available: notBelowZero(qty - reserved), reorder: it.reorderLevel, avg, value: round2(qty * avg), price: it.price, belowReorder: qty - reserved < it.reorderLevel ? 'Yes' : 'No' })
+          qty: notBelowZero(qty), reserved: Math.min(notBelowZero(qty), reserved), available: notBelowZero(qty - reserved), backOrder: notBelowZero(reserved - notBelowZero(qty)), reorder: it.reorderLevel, avg, value: round2(qty * avg), price: it.price, belowReorder: qty - reserved < it.reorderLevel ? 'Yes' : 'No' })
       }
       return out
     },

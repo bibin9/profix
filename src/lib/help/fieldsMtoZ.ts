@@ -100,6 +100,8 @@ export const FIELD_HELP_M_Z: Record<string, string> = {
   'notice-period': 'The notice period in the contract, in days.',
   'old-code': 'The item\'s code in your old system, such as Tally. Search still finds it by this code.',
   'on-this-note': 'On a delivery note: the quantity this note delivered.',
+  'on-order': 'Still to come into this warehouse on open purchase orders.',
+  'use-now': 'How much of this advance the bill uses. The order\'s own advance is filled in; type the amount for one on account.',
   'on-hand': 'The quantity physically in the warehouse now.',
   'only-if-it-changed': 'Fill only if the value changed.',
   'only-in-branch': 'Apply the rule only to documents of these branches. None ticked means every branch.',

@@ -59,4 +59,10 @@ export const DEC25_AR: Record<string, string> = {
   'With tax': 'شامل الضريبة',
   'The price of one unit with VAT. Type it here and the price without VAT is worked out, or the other way round.': 'سعر الوحدة شاملاً ضريبة القيمة المضافة. اكتبه هنا فيُحسب السعر بدون الضريبة، أو العكس.',
   'From the item master. Change it here for this document only.': 'من بطاقة الصنف. غيّره هنا لهذا المستند فقط.',
+  // 26 Dec: advances on the supplier bill, and the six stock figures on the item page
+  'Advances': 'الدفعات المقدمة', 'Use now': 'المستخدم الآن', 'On account': 'على الحساب', 'Set off automatically': 'تُخصم تلقائياً', 'Back to automatic': 'العودة إلى التلقائي',
+  'Used from advances': 'المستخدم من الدفعات المقدمة', 'Advances set off': 'الدفعات المقدمة المخصومة', '{amt} of advance {no} is set off.': 'خُصم {amt} من الدفعة المقدمة {no}.',
+  'An advance has less left than the amount typed.': 'المتبقي من إحدى الدفعات المقدمة أقل من المبلغ المكتوب.', 'The advances used are more than the bill.': 'الدفعات المقدمة المستخدمة أكبر من الفاتورة.',
+  'Only a user who can post in Finance can change these amounts.': 'لا يغيّر هذه المبالغ إلا من يحق له الترحيل في المالية.',
+  'This supplier has no order with goods received and not yet billed.': 'لا يوجد لهذا المورد أمر استُلمت بضاعته ولم يُفوتر بعد.',
 }

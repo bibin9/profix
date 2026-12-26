@@ -39,7 +39,7 @@ export function stockByBranch(idx: Index, asOf: string, s: BranchScope, sku: str
       if (isLow) { b._low.add(it.sku); b._lowWh.add(w.name) }
       if (!q && !res) continue
       const v = stockLineValue(idx, it.sku, q, asOf)
-      b.qty += notBelowZero(q); b.reserved += res; b.available += notBelowZero(q - res); b.value += v
+      b.qty += notBelowZero(q); b.reserved += Math.min(notBelowZero(q), res); b.available += notBelowZero(q - res); b.value += v
       if (isLow) b.lowValue += v
       if (q > 0) b._items.add(it.sku)
     }

@@ -21,6 +21,7 @@ import { partyTerms } from './pricing.js'
 import { FxIn, fxCols, tagFx, pricingRate, withPartyCurrency, currencyDecimals, foreignOpenOf, foreignSettle, ForeignSettleIn, checkBankCurrency, baseCurrency } from '../fx.js'
 import { checkListValue } from '../lists.js'
 import { BatchInZ } from '../batchz.js'
+import { billAdvances } from './advances.js'
 
 const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date as YYYY-MM-DD')
 const docDate = dateStr.optional().transform((v, ctx) => {
@@ -1227,6 +1228,9 @@ export async function purchaseRoutes(app: FastifyInstance) {
       docDiscount: decIn('Bill discount', 2, false).optional(),
       // the cost centre for the whole bill (a line's own wins; else the item's, the supplier's, then the branch's)
       costCentre: z.string().trim().max(40).nullish(),
+      // 26 Dec: supplier advances set off on this bill. The order's own advance is set off by itself unless named here
+      // (another amount, or 0 for none); an advance on account only when named
+      advances: z.array(z.object({ id: z.string().min(1), amount: decIn('Advance', 2, false) })).max(50).default([]),
       // Landed cost: other suppliers' charges for these goods, each owed to its own supplier and added to item cost.
       allocateBy: z.enum(['value', 'qty']).default('value'),
       charges: z.array(z.object({
@@ -1484,7 +1488,8 @@ export async function purchaseRoutes(app: FastifyInstance) {
             items: prepared.flatMap((l, i) => l.poLine ? [{ lineNo: i + 1, sku: l.poLine.sku, qty: l.qty, net: calc.lines[i]!.taxable }] : []) })
         : null
       if (landed) await tx.query('UPDATE purchase_bill SET allocate_by=$3 WHERE company_id=$1 AND id=$2', [p.companyId, id, b.allocateBy])
-      return { id, docNo, dueDate: due, gross: calc.gross.toFixed(2), discount: calc.discount.toFixed(2), subtotal: calc.taxable.toFixed(2), vat: calc.vat.toFixed(2), reverseChargeVat: rcVat.toFixed(2), total: payable.toFixed(2), journal: j?.docNo ?? null,
+      const advances = await billAdvances(tx, p, { billId: id, named: b.advances, ip: req.ip })
+      return { id, docNo, ...(advances.length ? { advances } : {}), dueDate: due, gross: calc.gross.toFixed(2), discount: calc.discount.toFixed(2), subtotal: calc.taxable.toFixed(2), vat: calc.vat.toFixed(2), reverseChargeVat: rcVat.toFixed(2), total: payable.toFixed(2), journal: j?.docNo ?? null,
         ...(landed ? { charges: landed.charges, landedCost: landed.lines } : {}) }
     })
   })

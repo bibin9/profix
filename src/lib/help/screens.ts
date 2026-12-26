@@ -643,6 +643,8 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     list('bills', 'New bill'),
     { title: 'Record a bill', clicks: [
       { do: 'For goods, open the purchase order and click Record supplier bill. For goods bought without an order, click New bill and fill in Items (no PO). For an expense, click New bill, then Expense (no PO).' },
+      { do: 'On Match a purchase order, choose the supplier first: Purchase order then lists only their orders. Choose one order, or click Bill received orders together for several.' },
+      { do: 'Under Advances, money paid in advance on the order is set off by itself. To use an advance on account, type how much under Use now.', see: 'Left to pay shows what the supplier is still owed.' },
       { do: 'Type the supplier\'s invoice number, date and amounts from their paper and click Save, then Submit on the draft.', see: 'The supplier is owed the amount. A price that differs from the order is posted as a price difference.' },
       { do: 'Click Pay this bill to pay it now.' },
     ] },
