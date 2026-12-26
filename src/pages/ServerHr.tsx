@@ -1,4 +1,5 @@
 import { t as tr, tCount, tf } from '../lib/i18n'
+import { DateSlicer } from '../components/DateSlicer'
 import { createPortal } from 'react-dom'
 import { useEffect, useState } from 'react'
 import { AlertTriangle, Banknote, CalendarDays, Check, Download, FileText, IdCard, Pencil, Plus, RefreshCw, Trash2, UserMinus, Users, Wallet, X } from 'lucide-react'
@@ -16,7 +17,7 @@ import { Kpi } from '../components/Kpi'
 import { Btn, PageHeader, Section, Field, Badge, StatusBadge, EmptyState, FocusBox, Modal } from '../components/ui'
 import { History } from '../components/Approvals'
 import { addDays, cx, fmtAED, fmtAEDShort, fmtDate, today, fmtRange } from '../lib/util'
-import { blankEmp, type EmpForm } from '../lib/empform'
+import { blankEmp, empDocsMissing, type DocName, type EmpForm } from '../lib/empform'
 import { EmployeePopup, EmployeeSelect } from '../components/EmployeeSelect'
 import { MasterSelect } from '../components/MasterSelect'
 import { markCreated } from '../lib/masterSave'
@@ -47,7 +48,12 @@ export function EmployeeForm({ initial, id, users, onClose, onSaved, onAnother }
   const [f, setF] = useState(initial)
   const set = (k: keyof EmpForm) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value })
   const branches = idx.data.branches.filter(b => branchesAllowed === 'all' || branchesAllowed.includes(b.id))
-  const save = (again = false) => void serverAct(() => id ? updateEmployeeOnServer(id, toIn(f)).then(() => ({ id, empNo: '' })) : createEmployeeOnServer(toIn(f)), r => id ? tf('{name} saved.', { name: f.name }) : tf('{name} added as {no}.', { name: f.name, no: r.empNo })).then(r => { if (!r) return; if (again && onAnother) { setF(initial); onAnother(r.id) } else onSaved(r.id) })
+  // 26 Dec: the expiry dates are required. A UAE national has no visa, and a mission visa gets its dates when the mission starts
+  const noDate = empDocsMissing(f)
+  const held = !!noDate.length && !f.docsLater
+  const [tried, setTried] = useState(false)
+  const bad = (doc: DocName) => tried && held && noDate.includes(doc) ? 'input-bad' : undefined
+  const save = (again = false) => held ? setTried(true) : void serverAct(() => id ? updateEmployeeOnServer(id, toIn(f)).then(() => ({ id, empNo: '' })) : createEmployeeOnServer(toIn(f)), r => id ? tf('{name} saved.', { name: f.name }) : tf('{name} added as {no}.', { name: f.name, no: r.empNo })).then(r => { if (!r) return; if (again && onAnother) { setF(initial); setTried(false); onAnother(r.id) } else onSaved(r.id) })
   return (
     <Section title={id ? `Edit ${initial.name}` : 'New employee'} actions={<Btn onClick={onClose}>Cancel</Btn>}>
       <div data-testid="emp-form">
@@ -66,11 +72,11 @@ export function EmployeeForm({ initial, id, users, onClose, onSaved, onAnother }
           <Field label="Signs in as (for commission)"><select value={f.userId ?? ''} onChange={e => setF({ ...f, userId: e.target.value || null })} data-testid="emp-user"><option value="">Not a system user</option>
             {[...(initial.userId && !users.some(u => u.id === initial.userId) ? [{ id: initial.userId, name: initial.userId }] : []), ...users].map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</select></Field>
           <Field label="Visa"><select value={f.visaType} onChange={set('visaType')} data-testid="emp-visa-type">{['Employment', 'Mission', 'Own visa', 'National'].map(v => <option key={v}>{v}</option>)}</select></Field>
-          <Field label="Visa expiry"><input type="date" value={f.visaExpiry ?? ''} onChange={set('visaExpiry')} data-testid="emp-visa" /></Field>
+          <Field label="Visa expiry" required={f.visaType !== 'National' && f.visaType !== 'Mission' && !f.docsLater} hint={f.visaType === 'National' ? 'A UAE national needs no visa' : f.visaType === 'Mission' ? 'Filled in when the mission visa is started' : undefined}><input type="date" value={f.visaExpiry ?? ''} onChange={set('visaExpiry')} className={bad('Visa')} data-testid="emp-visa" /></Field>
           <Field label="Emirates ID number"><input value={f.eidNo} onChange={set('eidNo')} placeholder="784-…" data-testid="emp-eid" /></Field>
-          <Field label="Emirates ID expiry"><input type="date" value={f.eidExpiry ?? ''} onChange={set('eidExpiry')} data-testid="emp-eid-expiry" /></Field>
+          <Field label="Emirates ID expiry" required={!f.docsLater}><input type="date" value={f.eidExpiry ?? ''} onChange={set('eidExpiry')} className={bad('Emirates ID')} data-testid="emp-eid-expiry" /></Field>
           <Field label="Passport number"><input value={f.passportNo} onChange={set('passportNo')} data-testid="emp-passport" /></Field>
-          <Field label="Passport expiry"><input type="date" value={f.passportExpiry ?? ''} onChange={set('passportExpiry')} data-testid="emp-passport-expiry" /></Field>
+          <Field label="Passport expiry" required={!f.docsLater}><input type="date" value={f.passportExpiry ?? ''} onChange={set('passportExpiry')} className={bad('Passport')} data-testid="emp-passport-expiry" /></Field>
           <Field label="Salary paid by"><select value={f.payMethod} onChange={set('payMethod')} data-testid="emp-pay-method"><option value="bank">Bank account (WPS)</option><option value="card">Payroll card (WPS agent)</option><option value="cash">Cash (not in the WPS file)</option></select></Field>
           {f.payMethod !== 'cash' && <Field label="Labour card (MOHRE person) number" required><input value={f.laborCardNo} onChange={set('laborCardNo')} data-testid="emp-labour" /></Field>}
           {f.payMethod !== 'cash' && <Field label={f.payMethod === 'card' ? 'Card provider' : 'Bank'}><input value={f.bankName} onChange={set('bankName')} data-testid="emp-bank" /></Field>}
@@ -79,6 +85,8 @@ export function EmployeeForm({ initial, id, users, onClose, onSaved, onAnother }
           <Field label="Email"><input value={f.email} onChange={set('email')} data-testid="emp-email" /></Field>
           <Field label="Mobile"><input value={f.phone} onChange={set('phone')} data-testid="emp-phone" /></Field>
         </div>
+        {(noDate.length > 0 || f.docsLater) && <label className="check"><input type="checkbox" checked={!!f.docsLater} onChange={e => setF({ ...f, docsLater: e.target.checked })} data-testid="emp-docs-later" /> {tr('Some documents are not issued yet. Alert me until their dates are filled in.')}</label>}
+        {tried && held && <p className="small bad-text" role="alert" data-testid="emp-docs-missing">{tf('Enter the expiry date of: {list}. If one is not issued yet, tick the box above.', { list: noDate.map(d => tr(d)).join(', ') })}</p>}
         <datalist id="hr-depts">{['Management', 'Sales', 'Warehouse', 'Logistics', 'Finance', 'HR & Admin'].map(d => <option key={d} value={d} />)}</datalist>
         <div className="inline-form"><span className="small muted">Monthly pay: <b data-testid="emp-total">{fmtAED(n(f.basic) + n(f.housing) + n(f.transport) + n(f.other))}</b></span>
           {!id && onAnother && <Btn disabled={busy || f.name.trim().length < 2 || !(n(f.basic) > 0)} onClick={() => save(true)} data-testid="emp-save-again">Save and add another</Btn>}
@@ -146,6 +154,7 @@ function EmployeePanel({ id, users, onClose, onChanged, onEdit }: { id: string; 
         {/* phones (known gap, 14 Dec): the expiry note and the salary line wrap instead of running past the screen edge */}
         <table className="dt compact emp-docs" data-testid="emp-docs"><tbody>
           {e.docs.map(d => <tr key={d.doc}><td>{d.doc}</td><td>{fmtDate(d.date)}</td><td className="wrap">{d.days < 60 ? <Badge tone={d.days < 15 ? 'red' : 'amber'}>{docText(d)}</Badge> : <span className="muted">{docText(d)}</span>}</td></tr>)}
+          {e.missingDocs.map(d => <tr key={d} data-testid={`emp-doc-missing-${d.replace(' ', '-')}`}><td>{d}</td><td></td><td className="wrap"><Badge tone="amber">{tr('Date missing')}</Badge></td></tr>)}
           <tr><td>Salary by</td><td colSpan={2} className="wrap">{e.payMethod === 'bank' ? `${e.bankName} ${e.iban}` : e.payMethod === 'card' ? `Payroll card, ${e.bankName}` : 'Cash'}{e.laborCardNo ? ` · labour card ${e.laborCardNo}` : ''}</td></tr>
         </tbody></table>
         {e.settlement && <div className="callout" data-testid="emp-settlement">Final settlement {e.settlement.docNo} on {fmtDate(e.settlement.date)}: gratuity {fmtAED(n(e.settlement.gratuity))}, leave {fmtAED(n(e.settlement.leavePay))}{n(e.settlement.advance) ? `, less advance ${fmtAED(n(e.settlement.advance))}` : ''}; paid {fmtAED(n(e.settlement.net))}.</div>}
@@ -212,7 +221,7 @@ export function ServerEmployeesPage() {
         <div className="seg" role="tablist">{depts.map(d => <button key={d} role="tab" aria-selected={dept === d} className={dept === d ? 'on' : ''} onClick={() => setDept(d)}>{d}</button>)}</div>
       </div>
       <div className="card table-card" data-testid="emp-list"><DataTable tools rows={shown.map(e => ({ _id: e.id, no: e.empNo, name: e.name, designation: e.designation, department: e.department, branch: e.branchName, nationality: e.nationality, joinDate: e.joinDate,
-          pay: n(e.monthlyPay), status: e.status === 'Left' ? 'Left' : e.onLeave ? 'On leave' : 'Active', docs: e.docs[0] ? docText(e.docs[0]) : '', urgent: !!e.docs[0] && e.docs[0].days < 15 }))}
+          pay: n(e.monthlyPay), status: e.status === 'Left' ? 'Left' : e.onLeave ? 'On leave' : 'Active', docs: e.docs[0] ? docText(e.docs[0]) : e.missingDocs.length ? tf('{list}: date missing', { list: e.missingDocs.map(d => tr(d)).join(', ') }) : '', urgent: !!e.docs[0] && e.docs[0].days < 15 }))}
         onRowClick={r => { setOpen(String(r._id)); setForm(null) }} empty={data ? 'No employees here.' : 'Loading…'}
         cols={[{ key: 'no', label: 'No.' }, { key: 'name', label: 'Name', render: r => <span data-rec={`employee:${r._id}`}>{String(r.name)}</span> }, { key: 'designation', label: 'Designation' }, { key: 'department', label: 'Department' }, { key: 'branch', label: 'Branch' }, { key: 'nationality', label: 'Nationality' },
           { key: 'joinDate', label: 'Joined', type: 'date' }, { key: 'pay', label: 'Monthly pay', type: 'aed', total: true }, { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> },
@@ -229,29 +238,32 @@ export function ServerDocumentsPage() {
   const [rows, setRows] = useState<SEmployeeRow[] | null>(null)
   const [canEdit, setCanEdit] = useState(false), [again, setAgain] = useState(0)
   // renewing happens here, in a small form above the list: no need to open the whole employee record (full test, 9 Dec)
-  const [rn, setRn] = useState<null | { empId: string; name: string; doc: 'Visa' | 'Emirates ID' | 'Passport'; current: string; expiry: string; number: string }>(null)
+  const [rn, setRn] = useState<null | { empId: string; name: string; doc: DocName; current: string; expiry: string; number: string }>(null)
   useEffect(() => { employeesOnServer('Active', within).then(r => { setRows(r.rows); setCanEdit(r.canCreate) }, () => setRows([])) }, [within, idx.data, again])
   const list = (rows ?? []).flatMap(e => e.docs.map(d => ({ e, ...d }))).sort((a, b) => a.days - b.days)
+  // 26 Dec: a document with no date can never be alerted, so it is listed first, whatever the window
+  const undated = (rows ?? []).flatMap(e => e.missingDocs.map(doc => ({ e, doc })))
   return (
     <div>
-      <PageHeader title="Visas & Documents" subtitle={<span className="muted">Residence visas, Emirates IDs and passports that expire soon. Start renewals at least 30 days ahead.</span>} />
-      <div className="toolbar slim"><div className="seg" role="tablist">{[30, 60, 90, 180].map(k => <button key={k} role="tab" aria-selected={within === k} className={within === k ? 'on' : ''} onClick={() => setWithin(k)}>Within {k} days</button>)}</div><span className="chips-count">{tCount(list.length, 'document', 'documents')}</span></div>
-      {rn && <Section title={`Renew ${rn.doc}: ${rn.name}`} className="card pad">
+      <PageHeader title="Visas & Documents" subtitle={<span className="muted">Residence visas, Emirates IDs and passports that expire soon. Start renewals at least 30 days ahead. A document with no expiry date is listed first.</span>} />
+      <div className="toolbar slim"><div className="seg" role="tablist">{[30, 60, 90, 180].map(k => <button key={k} role="tab" aria-selected={within === k} className={within === k ? 'on' : ''} onClick={() => setWithin(k)}>Within {k} days</button>)}</div><span className="chips-count">{tCount(list.length + undated.length, 'document', 'documents')}</span></div>
+      {rn && <Section title={rn.current ? `Renew ${rn.doc}: ${rn.name}` : tf('{doc} expiry: {name}', { doc: tr(rn.doc), name: rn.name })} className="card pad">
         <div className="form-grid" data-testid="doc-renew">
-          <Field label="Current expiry"><input value={fmtDate(rn.current)} readOnly /></Field>
-          <Field label="New expiry" required><input type="date" value={rn.expiry} min={addDays(today(), 1)} onChange={e => setRn({ ...rn, expiry: e.target.value })} data-testid="doc-renew-expiry" /></Field>
-          {rn.doc !== 'Visa' && <Field label={`New ${rn.doc} number`} hint="Only if it changed"><input value={rn.number} onChange={e => setRn({ ...rn, number: e.target.value })} data-testid="doc-renew-number" /></Field>}
+          {rn.current && <Field label="Current expiry"><input value={fmtDate(rn.current)} readOnly /></Field>}
+          <Field label={rn.current ? 'New expiry' : 'Expires on'} required><input type="date" value={rn.expiry} min={addDays(today(), 1)} onChange={e => setRn({ ...rn, expiry: e.target.value })} data-testid="doc-renew-expiry" /></Field>
+          {rn.doc !== 'Visa' && rn.current && <Field label={`New ${rn.doc} number`} hint="Only if it changed"><input value={rn.number} onChange={e => setRn({ ...rn, number: e.target.value })} data-testid="doc-renew-number" /></Field>}
+          {rn.doc !== 'Visa' && !rn.current && <Field label="Number on the document" hint="Leave blank to keep the number on file"><input value={rn.number} onChange={e => setRn({ ...rn, number: e.target.value })} data-testid="doc-renew-number" /></Field>}
         </div>
         <div className="inline-form">
-          {rn.expiry > rn.current && <Btn variant="primary" disabled={busy} onClick={() => void serverAct(() => renewDocOnServer(rn.empId, { doc: rn.doc, expiry: rn.expiry, ...(rn.number.trim() ? { number: rn.number.trim() } : {}) }), r => `${r.doc} for ${r.name} renewed to ${fmtDate(r.expiry)}.`).then(r => { if (r) setRn(null) })} data-testid="doc-renew-save">Save renewal</Btn>}
+          {rn.expiry > rn.current && <Btn variant="primary" disabled={busy} onClick={() => void serverAct(() => renewDocOnServer(rn.empId, { doc: rn.doc, expiry: rn.expiry, ...(rn.number.trim() ? { number: rn.number.trim() } : {}) }), r => rn.current ? `${r.doc} for ${r.name} renewed to ${fmtDate(r.expiry)}.` : tf('{doc} for {name}: expiry {date} saved.', { doc: tr(r.doc), name: r.name, date: fmtDate(r.expiry) })).then(r => { if (r) setRn(null) })} data-testid="doc-renew-save">{rn.current ? 'Save renewal' : 'Save date'}</Btn>}
           <Btn variant="ghost" onClick={() => setRn(null)}>Cancel</Btn>
         </div>
       </Section>}
-      <div className="card table-card" data-testid="doc-list"><DataTable tools rows={list.map((a, i) => ({ _id: `${a.e.id}-${i}`, empId: a.e.id, no: a.e.empNo, name: a.e.name, doc: a.doc, date: a.date, days: a.days, branch: a.e.branchName, nationality: a.e.nationality }))}
-        highlight={r => n(r.days) < 15} onRowClick={() => navigate({ module: 'hr', page: 'employees' })} empty={rows ? 'No document expires in this window.' : 'Loading…'}
+      <div className="card table-card" data-testid="doc-list"><DataTable tools rows={[...undated.map(a => ({ _id: `${a.e.id}-${a.doc}`, empId: a.e.id, no: a.e.empNo, name: a.e.name, doc: a.doc, date: null, days: null, branch: a.e.branchName, nationality: a.e.nationality })), ...list.map((a, i) => ({ _id: `${a.e.id}-${i}`, empId: a.e.id, no: a.e.empNo, name: a.e.name, doc: a.doc, date: a.date, days: a.days, branch: a.e.branchName, nationality: a.e.nationality }))]}
+        highlight={r => r.days !== null && n(r.days) < 15} onRowClick={() => navigate({ module: 'hr', page: 'employees' })} empty={rows ? 'No document expires in this window.' : 'Loading…'}
         cols={[{ key: 'no', label: 'No.' }, { key: 'name', label: 'Employee' }, { key: 'doc', label: 'Document' }, { key: 'date', label: 'Expires', type: 'date' },
-          { key: 'days', label: 'Days left', type: 'num', render: r => <b className={n(r.days) < 15 ? 'neg' : ''}>{n(r.days) < 0 ? `Expired (${-n(r.days)})` : n(r.days)}</b> }, { key: 'nationality', label: 'Nationality' }, { key: 'branch', label: 'Branch' },
-          ...(canEdit ? [{ key: 'act', label: '', noSort: true, noCsv: true, render: (r: Row) => rn && rn.empId === r.empId && rn.doc === r.doc ? null : <Btn size="sm" onClick={e => { e.stopPropagation(); setRn({ empId: String(r.empId), name: String(r.name), doc: r.doc as 'Visa' | 'Emirates ID' | 'Passport', current: String(r.date), expiry: '', number: '' }) }} data-testid={`doc-renew-${r.no}-${String(r.doc).replace(' ', '-')}`}>Renew</Btn> }] : [])]} /></div>
+          { key: 'days', label: 'Days left', type: 'num', render: r => r.days === null ? <Badge tone="amber">{tr('Date missing')}</Badge> : <b className={n(r.days) < 15 ? 'neg' : ''}>{n(r.days) < 0 ? `Expired (${-n(r.days)})` : n(r.days)}</b> }, { key: 'nationality', label: 'Nationality' }, { key: 'branch', label: 'Branch' },
+          ...(canEdit ? [{ key: 'act', label: '', noSort: true, noCsv: true, render: (r: Row) => rn && rn.empId === r.empId && rn.doc === r.doc ? null : <Btn size="sm" onClick={e => { e.stopPropagation(); setRn({ empId: String(r.empId), name: String(r.name), doc: r.doc as DocName, current: r.date ? String(r.date) : '', expiry: '', number: '' }) }} data-testid={`doc-renew-${r.no}-${String(r.doc).replace(' ', '-')}`}>{r.date ? 'Renew' : tr('Add date')}</Btn> }] : [])]} /></div>
       <ServerMissionVisas onDone={() => setAgain(x => x + 1)} />
     </div>
   )
@@ -455,7 +467,7 @@ export function ServerGratuityPage() {
   return (
     <div>
       <PageHeader title="Gratuity (End of Service)" subtitle={<span className="muted">21 days of basic pay a year for the first five years, 30 days after; nothing under one year; days absent without pay do not count; at most two years of basic. Payroll provides for it every month; the final settlement pays it.</span>}
-        actions={<label className="tf"><span>As of</span><input type="date" value={asOf} max={today()} onChange={e => setAsOf(e.target.value)} data-testid="gr-asof" /></label>} />
+        actions={<><label className="tf"><span>As of</span><input type="date" value={asOf} max={today()} onChange={e => setAsOf(e.target.value)} data-testid="gr-asof" /></label><DateSlicer from={asOf} onChange={setAsOf} /></>} />
       <div className="kpis kpis-4">
         <Kpi icon={<Banknote size={18} />} label="Gratuity earned" value={fmtAED(n(d?.total))} sub={`${d?.rows.length ?? 0} employees, as of ${fmtDate(asOf)}`} testid="gr-total" />
         <Kpi icon={<Wallet size={18} />} label="Provided through payroll" value={fmtAED(n(d?.accrued))} sub="accrued on approved payrolls" />

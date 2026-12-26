@@ -90,6 +90,8 @@ export function partyMissing(p: Partial<Party>, kind: 'customers' | 'suppliers')
   }
   if (taxed && s === 'designated_zone' && blank(p.freeZoneNo)) add('freeZoneNo', 'Free Zone Number', 'tax')
   if (s === 'unregistered' && !indiv && blank(p.tradeLicenceNo)) add('tradeLicenceNo', 'Trade licence number', 'tax')
+  // 26 Dec: every UAE company's trade licence ends on a day, and the expiry alert needs it
+  if (s !== 'outside' && !indiv && blank(p.tradeLicenceExpiry)) add('tradeLicenceExpiry', 'Trade licence expiry', 'tax')
   if ((s === 'outside' || (kind === 'customers' && !taxed)) && blank(p.address)) add('address', 'Address line 1')
   return out
 }

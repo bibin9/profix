@@ -1,4 +1,5 @@
 import { ageingRows } from '../lib/customerPaper'
+import { DateSlicer } from '../components/DateSlicer'
 import { ageingLabel, companyPaper } from '../lib/paperView'
 import { SlideBar, SlideSide, useSlide } from '../components/Slide'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -94,6 +95,7 @@ function DemoStatementsPage() {
         <label className="tf"><span>{kind === 'customer' ? 'Customer' : 'Supplier'}</span><WrapSelect value={cur} onChange={e => setPid(e.target.value)} data-testid="soa-party">{parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</WrapSelect></label>
         <label className="tf"><span>From</span><input type="date" value={from} onChange={e => setFrom(e.target.value)} data-testid="soa-from" /></label>
         <label className="tf"><span>To</span><input type="date" value={to} onChange={e => setTo(e.target.value)} /></label>
+        <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} />
       </div></SlideBar>
       <div className={cx('soa-layout', accounts.off && 'soa-list-off')}>
         <SlideSide s={accounts} stack={900} label="Open balances" away="Slide the open balances away" back="Slide the open balances back" testid="soa-list"><Section title={`Open balances (${summary.length})`} className="soa-list">
@@ -233,6 +235,7 @@ function ServerCorporateTaxPage() {
     <div>
       <PageHeader title="Corporate Tax" subtitle={<span className="muted">UAE corporate tax estimate for FY {c.year}: 0% on the first AED 375,000 of taxable income and 9% above it.</span>} actions={<Btn icon={<Printer size={16} />} onClick={() => window.print()}>Print</Btn>} />
       <div className="toolbar slim"><label className="tf"><span>Profit up to</span><input type="date" value={to} min={c.from} max={c.end < t ? c.end : t} onChange={e => e.target.value && setTo(e.target.value)} data-testid="ct-to" /></label>
+      <DateSlicer from={to} onChange={setTo} min={c.from} max={c.end < t ? c.end : t} />
         <span className="muted small">Tax period {fmtRange(c.from, c.end)} · return and payment due {fmtDate(c.due)}</span></div>
       <div className="kpis kpis-4">
         <Kpi testid="ct-revenue" label="Revenue" value={fmtAEDShort(n(c.revenue))} sub={n(c.revenue) <= SBR_REVENUE ? 'Under AED 3m: small business relief possible' : 'Over AED 3m: no small business relief'} icon={<Landmark size={18} />} />
@@ -289,6 +292,7 @@ function DemoCorporateTaxPage() {
     <div>
       <PageHeader title="Corporate Tax" subtitle={<span className="muted">UAE corporate tax estimate for {fy.label}: 0% on the first AED 375,000 of taxable income and 9% above it.</span>} actions={<Btn icon={<Printer size={16} />} onClick={() => window.print()}>Print</Btn>} />
       <div className="toolbar slim"><label className="tf"><span>Profit up to</span><input type="date" value={to} min={fy.from} max={fy.to} onChange={e => setTo(e.target.value)} /></label>
+      <DateSlicer from={to} onChange={setTo} min={fy.from} max={fy.to} />
         <span className="muted small">Tax period {fmtRange(fy.from, fy.to)} · return and payment due {fmtDate(ct.due)}</span></div>
       <div className="kpis kpis-4">
         <Kpi testid="ct-revenue" label="Revenue" value={fmtAEDShort(ct.revenue)} sub={ct.revenue <= SBR_REVENUE ? 'Under AED 3m: small business relief possible' : 'Over AED 3m: no small business relief'} icon={<Landmark size={18} />} onClick={() => {}} />

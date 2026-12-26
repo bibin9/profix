@@ -6,9 +6,10 @@ import { LogoField } from '../components/LogoField'
 import { FactoryReset } from '../components/FactoryReset'
 import { useTenant } from '../components/Tenancy'
 import { updateTenant } from '../lib/tenants'
-import { SERVER, saveCompanyOnServer, setValuationOnServer, setBaseCurrencyOnServer, companyFeaturesOnServer, companyThemeOnServer, itemPicturesInReportsOnServer, partyPickOnlyOnServer, planningDaysOnServer, ApiError } from '../lib/server'
+import { SERVER, saveCompanyOnServer, setValuationOnServer, setBaseCurrencyOnServer, companyFeaturesOnServer, companyThemeOnServer, itemPicturesInReportsOnServer, partyPickOnlyOnServer, planningDaysOnServer, adjustLedgersOnServer, setAdjustLedgersOnServer, type SAdjustLedgers, ApiError } from '../lib/server'
 import { THEMES, isHex, resolveTheme } from '../lib/theme'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { MasterSelect } from '../components/MasterSelect'
 import { cx, currencyCode } from '../lib/util'
 import { BASE_CURRENCIES } from '../lib/currency'
 import { ArrowDown, ArrowUp, RotateCcw, Pin, Eye, EyeOff, Lock, Info } from 'lucide-react'
@@ -219,6 +220,7 @@ export function CompanySettings() {
         </Section>
         {server && <ItemPicturesSetting />}
         <PartyNewSetting />
+        {server && <AdjustLedgersSetting />}
         {server && <PlanningDaysSetting />}
         <ThemePicker />
         <IndustryFeatures />
@@ -401,6 +403,28 @@ function PartyNewSetting() {
       <label className="check"><input type="checkbox" checked={on} disabled={!admin} data-testid="company-party-new"
         onChange={e => { const v = e.target.checked; if (server) void serverAct(() => partyPickOnlyOnServer(!v), msg(v)); else act(d => { d.company.partyPickOnly = !v || undefined }, msg(v)) }} /> {t('Allow "+ New customer" and "+ New supplier" on documents')}</label>
       <p className="muted small">{t('Lets a user who may create customers or suppliers add one in a popup without leaving the invoice, order or bill. Switch it off to have them set up only in Masters.')}{!admin && ` ${t('Only an administrator can change this.')}`}</p>
+    </Section>
+  )
+}
+
+/** Client, 26 Dec: the ledgers the discount on a whole document and the round-off are posted to. Blank: the standard one. */
+function AdjustLedgersSetting() {
+  const { data, serverAct, can } = useApp()
+  const admin = can('settings', 'create')
+  const [saved, setSaved] = useState<Awaited<ReturnType<typeof adjustLedgersOnServer>> | null>(null)
+  const [f, setF] = useState<SAdjustLedgers | null>(null)
+  useEffect(() => { let on = true; adjustLedgersOnServer().then(r => { if (on) { setSaved(r); setF({ salesDiscountAccount: r.salesDiscountAccount, purchaseDiscountAccount: r.purchaseDiscountAccount, roundOffAccount: r.roundOffAccount }) } }, () => undefined); return () => { on = false } }, [])
+  if (!saved || !f) return null
+  const name = (code: string | null) => { const a = data.accounts.find(x => x.code === code); return a ? `${a.code} · ${t(a.name)}` : code ?? '' }
+  const rows = [['salesDiscountAccount', 'salesDiscountStandard', 'Discount on sales documents', 'adj-ledger-sales'], ['purchaseDiscountAccount', 'purchaseDiscountStandard', 'Discount on purchase documents', 'adj-ledger-purchase'], ['roundOffAccount', 'roundOffStandard', 'Round off', 'adj-ledger-round-off']] as const
+  const changed = rows.some(([k]) => f[k] !== saved[k])
+  return (
+    <Section title="Total discount and round-off ledgers">
+      <div className="form-grid">{rows.map(([k, std, label, id]) => <Field key={k} label={label} wide><MasterSelect kind="account" newOnServer accountType={k === 'purchaseDiscountAccount' ? 'Income' : 'Expense'} value={f[k] ?? ''} disabled={!admin} onChange={v => setF({ ...f, [k]: v || null })} testid={id}>
+        <option value="">{tf('Standard: {account}', { account: name(saved[std]) })}</option>
+        {data.accounts.filter(a => ['Income', 'Expense'].includes(a.type) && !a.bank && (!a.system || a.code === f[k]) && a.code !== saved[std]).map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</MasterSelect></Field>)}</div>
+      {admin && <Btn variant="primary" disabled={!changed} onClick={() => void serverAct(() => setAdjustLedgersOnServer(f), 'Ledgers saved. Documents posted from now on use them.').then(r => { if (r) setSaved({ ...saved, ...f }) })} data-testid="adj-ledger-save">{t('Save')}</Btn>}
+      <p className="muted small">{t('A discount on the whole document and a round-off are each posted as their own ledger entry, to the ledger chosen here. Documents already posted do not change.')}{!admin && ` ${t('Only an administrator can change this.')}`}</p>
     </Section>
   )
 }

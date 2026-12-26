@@ -1,4 +1,5 @@
 import { ItemCols, ItemHeads } from '../components/ItemFacts'
+import { DateSlicer } from '../components/DateSlicer'
 import { DraftsFrom, useDraftsFrom } from './PostingDraft'
 import { useStartTab } from '../lib/startTab'
 import { ItemOptions } from '../components/LazyOptions'
@@ -312,6 +313,7 @@ export function ServerTimesheetsPage() {
       </div>
       <div className="toolbar slim">
         <Field label="From"><input type="date" value={from} onChange={e => setFrom(e.target.value)} data-testid="ts-from" /></Field>
+        <DateSlicer from={from} onChange={setFrom} since />
         <Field label="Person"><select value={emp} onChange={e => setEmp(e.target.value)}><option value="">Everyone</option>{[...new Map((d?.entries ?? []).map(t => [t.empId, t.empName]))].map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></Field>
       </div>
       <div className="card table-card" data-testid="ts-list"><DataTable tools rows={rows} onRowClick={r => openDrawer({ kind: 'project', id: String(r._p) })} empty={<EmptyState title={d ? 'No time logged in this period' : 'Loading…'} />}

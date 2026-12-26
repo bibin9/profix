@@ -1,4 +1,5 @@
 import { ItemCols, ItemHeads } from '../components/ItemFacts'
+import { DateSlicer } from '../components/DateSlicer'
 import { t, tCount, tf, tStatus } from '../lib/i18n'
 import { markCreated, nextLine, offersAddAnother } from '../lib/masterSave'
 import { FieldLabel } from '../components/FieldHelp'
@@ -222,6 +223,7 @@ export function SalesmanReportsPage() {
         <label className="tf"><span>Salesman</span><select value={sm} onChange={e => setSm(e.target.value)} data-testid="smr-salesman"><option value="all">All salesmen</option>{salesmenOf(d).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}<option value={UNTAGGED}>Not tagged</option></select></label>
         <label className="tf"><span>From</span><input type="date" value={from} onChange={e => setFrom(e.target.value)} /></label>
         <label className="tf"><span>To</span><input type="date" value={to} onChange={e => setTo(e.target.value)} /></label>
+        <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} />
       </div>
       <div className="card table-card" data-testid="smr-table"><DataTable rows={rows} cols={cols} onRowClick={tab === 'Invoices' ? r => openDrawer({ kind: 'invoice', id: r._id }) : undefined} empty={<EmptyState title="No sales in this period">Widen the dates or choose all salesmen.</EmptyState>} /></div>
       <DemoScope>Margin is net sales less the cost of the goods delivered (average cost). Targets are monthly, multiplied by the months in the period. Sales are credited to the salesman on the invoice, which comes from the sales order and can be changed on the invoice.</DemoScope>
@@ -289,7 +291,8 @@ export function OpeningStockPage() {
   const docs = [...d.openings].reverse()
   // every line with a quantity needs its rate typed in: it is not filled from the standard cost (UAT 8 Dec)
   const noRate = lines.filter(l => Number(l.qty) > 0 && l.cost.trim() === '')
-  const save = () => noRate.length ? toast('err', `Enter the rate for ${noRate.map(l => l.sku).join(', ')}.`) : server
+  const noExpiry = server ? lines.filter(l => Number(l.qty) > 0 && idx.items.get(l.sku)?.batchTracked && idx.items.get(l.sku)?.hasExpiry && !l.expiry) : []
+  const save = () => noRate.length ? toast('err', `Enter the rate for ${noRate.map(l => l.sku).join(', ')}.`) : noExpiry.length ? toast('err', tf('Enter the expiry date of: {list}.', { list: noExpiry.map(l => l.sku).join(', ') })) : server
     ? void serverAct(() => openingStockOnServer(date, lines.map(l => ({ sku: l.sku, wh: l.wh, qty: Number(l.qty) || 0, cost: Number(l.cost) || 0, batch: l.batch, mfg: l.mfg, expiry: l.expiry }))),
       r => `Opening stock posted (${r.docs.map(x => x.docNo).join(', ')}): stock is in each location at its valuation, against Opening Balance Equity.`).then(r => { if (r) setLines([]) })
     : act(dd => { const r = postOpeningStock(dd, { date, lines: lines.map(l => ({ ...l, qty: Number(l.qty) || 0, cost: Number(l.cost) || 0 })) }, user.id); return r }, () => 'Opening stock posted: stock is in each location at its valuation, against Opening Balance Equity.') && setLines([])
@@ -312,7 +315,7 @@ export function OpeningStockPage() {
           <td><MasterSelect kind="warehouse" newOnServer value={l.wh} onChange={v => set(i, { wh: v })} aria-label={`Location for ${l.sku}`} testid={`os-wh-${i}`}>{myStores.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></td>
           <td>{it.batchTracked ? <input value={l.batch ?? ''} onChange={e => set(i, { batch: e.target.value })} placeholder="e.g. LOT-2411" aria-label={`Batch for ${l.sku}`} data-testid={`os-batch-${i}`} /> : <span className="muted">—</span>}</td>
           <td>{it.batchTracked ? <input type="date" value={l.mfg ?? ''} onChange={e => set(i, { mfg: e.target.value || undefined })} aria-label={`Manufacturing date for ${l.sku}`} data-testid={`os-mfg-${i}`} /> : <span className="muted">—</span>}</td>
-          <td>{it.batchTracked ? <input type="date" value={l.expiry ?? ''} onChange={e => set(i, { expiry: e.target.value || undefined })} aria-label={`Expiry for ${l.sku}`} data-testid={`os-exp-${i}`} /> : <span className="muted">—</span>}</td>
+          <td>{it.batchTracked ? <input type="date" value={l.expiry ?? ''} onChange={e => set(i, { expiry: e.target.value || undefined })} aria-label={`Expiry for ${l.sku}`} required={!!it.hasExpiry} className={server && it.hasExpiry && Number(l.qty) > 0 && !l.expiry ? 'input-bad' : undefined} data-testid={`os-exp-${i}`} /> : <span className="muted">—</span>}</td>
           <td className="num"><input type="number" min={0} className="amt" value={l.qty} onChange={e => set(i, { qty: e.target.value, ...(l.value && Number(e.target.value) > 0 ? { cost: String(Math.round(Number(l.value) / Number(e.target.value) * 10000) / 10000) } : {}) })} aria-label={`Quantity for ${l.sku}`} data-testid={`os-qty-${i}`} /> <span className="muted small">{it.uom}</span></td>
           <td className="num"><input type="number" min={0} step={0.01} className="amt" value={l.cost} placeholder="Rate" onChange={e => set(i, { cost: e.target.value, value: undefined })} aria-label={`Rate for ${l.sku}`} data-testid={`os-cost-${i}`} /></td>
           <td className="num"><input type="number" min={0} step={0.01} className="amt" disabled={!(Number(l.qty) > 0)} value={l.value ?? (Number(l.qty) > 0 && l.cost !== '' ? String(round2(Number(l.qty) * (Number(l.cost) || 0))) : '')} placeholder={Number(l.qty) > 0 ? '0.00' : 'Qty first'}
@@ -393,6 +396,7 @@ function DemoMonthlyAgeingPage() {
       <div className="toolbar slim">
         <div className="seg" role="tablist">{(['customer', 'supplier'] as const).map(o => <button key={o} role="tab" aria-selected={kind === o} className={kind === o ? 'on' : ''} onClick={() => setKind(o)} data-testid={`ma-${o}`}>{o === 'customer' ? 'Receivables' : 'Payables'}</button>)}</div>
         <label className="tf"><span>As of</span><input type="date" value={asOf} onChange={e => setAsOf(e.target.value)} /></label>
+        <DateSlicer from={asOf} onChange={setAsOf} />
         <label className="tf"><span>Months</span><select value={months} onChange={e => setMonths(Number(e.target.value))} data-testid="ma-months">{[3, 6, 12].map(n => <option key={n} value={n}>{n}</option>)}</select></label>
       </div>
       <div className="card table-card" data-testid="ma-table"><DataTable rows={rows} onRowClick={x => openDrawer({ kind: 'party', type: kind === 'customer' ? 'customers' : 'suppliers', id: x._id })} empty={<EmptyState title="Nothing open">Every {kind === 'customer' ? 'invoice' : 'bill'} is settled.</EmptyState>}

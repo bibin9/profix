@@ -14,11 +14,11 @@ const see = async (page: Page, name: string) => shot(page, name)
 
 test('QAF-091, 095, 098, 101: overtime from check-in, absence from the muster, a joiner in mid month and the commission are in the pay', async ({ page }) => {
   await signIn(page, 'mariam')
-  const emp = (name: string, join: string) => post(page, '/employees', { name: `${name} ${n}`, designation: 'Technician', department: 'Operations', branchId: 'BR-DXB', joinDate: join, basic: '3000', housing: '0', transport: '0', other: '0', payMethod: 'cash' })
+  const emp = (name: string, join: string) => post(page, '/employees', { docsLater: true, name: `${name} ${n}`, designation: 'Technician', department: 'Operations', branchId: 'BR-DXB', joinDate: join, basic: '3000', housing: '0', transport: '0', other: '0', payMethod: 'cash' })
   const a = await emp('Overtime Person', day(-400)), b = await emp('Absent Person', day(-400)), join = `${month}-11`, c = await emp('New Joiner', join)
   // 101: the visa and Emirates ID dates on the new joiner
   await go(page, '/#/hr/employees'); await page.getByPlaceholder(/Filter this list|Search/).last().fill(c.name ?? 'New Joiner'); await page.getByText(`New Joiner ${n}`).first().click()
-  await page.getByTestId('emp-edit').click(); await page.getByTestId('emp-visa').fill(day(700)); await page.getByTestId('emp-eid-expiry').fill(day(700)); await see(page, 'QAF-101-01-visa-dates'); await page.getByTestId('emp-save').click(); await expect(page.getByTestId('emp-form')).toHaveCount(0)
+  await page.getByTestId('emp-edit').click(); await page.getByTestId('emp-visa').fill(day(700)); await page.getByTestId('emp-eid-expiry').fill(day(700)); await page.getByTestId('emp-passport-expiry').fill(day(700)); await see(page, 'QAF-101-01-visa-dates'); await page.getByTestId('emp-save').click(); await expect(page.getByTestId('emp-form')).toHaveCount(0)
   // 098: check in and out by hand
   await go(page, '/#/hr/checkins'); await page.getByTestId(`chk-time-${a.id}`).fill('09:00'); await page.getByTestId(`chk-in-${a.id}`).click(); await expect(page.getByTestId(`chk-in-${a.id}`)).toHaveCount(0)
   await page.getByTestId(`chk-time-${a.id}`).fill('20:00'); await page.getByTestId(`chk-out-${a.id}`).click(); await expect(page.getByTestId(`chk-out-${a.id}`)).toHaveCount(0)

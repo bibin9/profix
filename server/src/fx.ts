@@ -48,10 +48,10 @@ export async function fxCols(tx: Tx, companyId: string, fx: FxVal): Promise<[str
   return [fx.currency, fx.rate.toFixed(6)]
 }
 /** Set a saved document's currency (tables whose rows may be updated). `fxTotal`: its own-currency total when it was
- *  priced in that currency; left out, the database works it out as base total / rate. */
-export async function tagFx(tx: Tx, table: 'quotation' | 'sales_order' | 'sales_invoice' | 'purchase_order' | 'purchase_bill', companyId: string, id: string, cols: [string | null, string | null], fxTotal?: Decimal | null) {
+ *  priced in that currency, and `fxRoundOff` the round-off in it; left out, the database works it out as base total / rate. */
+export async function tagFx(tx: Tx, table: 'quotation' | 'sales_order' | 'sales_invoice' | 'purchase_order' | 'purchase_bill', companyId: string, id: string, cols: [string | null, string | null], fxTotal?: Decimal | null, fxRoundOff?: Decimal | null) {
   if (!cols[0]) return
-  await tx.query(`UPDATE ${table} SET currency=$3, fx_rate=$4, fx_total=COALESCE($5::numeric, fx_total) WHERE company_id=$1 AND id=$2`, [companyId, id, cols[0], cols[1], fxTotal ? fxTotal.toFixed(4) : null])
+  await tx.query(`UPDATE ${table} SET currency=$3, fx_rate=$4, fx_total=COALESCE($5::numeric, fx_total), fx_round_off=$6 WHERE company_id=$1 AND id=$2`, [companyId, id, cols[0], cols[1], fxTotal ? fxTotal.toFixed(4) : null, fxRoundOff ? fxRoundOff.toFixed(4) : null])
 }
 /** The rate to price a document in its own currency: the one given, when the document is in a foreign currency and its prices are in it. */
 export function pricingRate(fx: FxVal, cols: [string | null, string | null]): Decimal | undefined {

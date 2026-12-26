@@ -1,0 +1,16 @@
+/* The date slider beside From and To (26 Dec). It lines up with the date boxes: the dates on top, the bar at box height. */
+.date-slicer { display: inline-flex; flex-direction: column; gap: 3px; flex: 1 1 230px; min-width: 210px; max-width: 340px; font-size: .78em; font-weight: 600; color: var(--muted); }
+.ds-days { display: flex; justify-content: space-between; gap: 8px; white-space: nowrap; }
+.ds-hit { min-height: 34px; padding-inline: 10px; display: flex; align-items: center; cursor: pointer; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.ds-track { position: relative; flex: 1; height: 6px; border-radius: 3px; background: var(--line-strong); }
+.ds-fill { position: absolute; inset-block: 0; border-radius: 3px; background: var(--teal); cursor: grab; }
+.ds-fill::after { content: ''; position: absolute; inset-block: -12px; inset-inline: 0; }
+.ds-handle { position: absolute; top: 50%; width: 18px; height: 18px; margin-block-start: -9px; margin-inline-start: -9px; border-radius: 50%; background: var(--card); border: 3px solid var(--teal); box-shadow: 0 1px 3px rgba(16, 24, 40, .3); cursor: ew-resize; }
+.ds-handle:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+.ds-moving .ds-days { color: var(--teal); }
+.ds-moving .ds-fill { cursor: grabbing; }
+/* where the slider stands in a heading, a popup or a side list rather than a filter bar */
+.page-actions .date-slicer, .inline-form .date-slicer, .grid-dates .date-slicer { flex: 0 1 230px; }
+.rb-dates .date-slicer, .rb-s-dates .date-slicer, .ph-controls .date-slicer { grid-column: 1 / -1; flex: 1 1 100%; max-width: 420px; }
+@media (max-width: 760px) { .date-slicer { flex: 1 1 100%; max-width: none; } .ds-hit { min-height: 44px; } .ds-handle { width: 24px; height: 24px; margin-block-start: -12px; margin-inline-start: -12px; } }
+@media print { .date-slicer { display: none !important; } }

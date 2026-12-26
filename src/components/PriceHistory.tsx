@@ -1,4 +1,5 @@
 import { onDataRefresh } from '../lib/dataRefresh'
+import { DateSlicer } from './DateSlicer'
 import { useEffect, useRef, useState } from 'react'
 import { History } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -229,6 +230,7 @@ export function PriceHistoryPanel({ sku, side: side0, partyId, party, anchor, on
         <button type="button" className={cx(scope === 'all' && 'on')} aria-pressed={scope === 'all'} onClick={() => setScope('all')} data-testid="ph-scope-all">{t(`All ${partyWord}s`)}</button></div>}
       <label className="ph-date">{t('From')} <input type="date" value={from} max={to || undefined} onChange={e => setFrom(e.target.value)} data-testid="ph-from" /></label>
       <label className="ph-date">{t('To')} <input type="date" value={to} min={from || undefined} onChange={e => setTo(e.target.value)} data-testid="ph-to" /></label>
+      <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} />
     </div>
     {d?.item && <p className="small muted ph-item" data-testid="ph-item">{t('List price')} {fmtAED(num(d.item.price))}{num(d.item.minPrice) > 0 ? <> · {t('bottom')} {fmtAED(num(d.item.minPrice))}</> : null}{d.item.cost != null ? <> · {t('average cost')} {fmtAED(num(d.item.cost))}</> : null}</p>}
     {s && <div className="ph-stats" data-testid="ph-stats">

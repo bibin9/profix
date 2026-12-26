@@ -14,7 +14,7 @@ interface PLine { sku: string; name: string; description: string; qty: number; u
   mixText?: string }
 
 /** The lines and totals: from the server's own order when there is one (its tax codes, discounts and rounding), else from the screen's order. */
-function linesOf(d: Data, po: PurchaseOrder, s?: SPOPrint): { lines: PLine[]; docDiscount: number; net: number; vat: number; total: number } {
+function linesOf(d: Data, po: PurchaseOrder, s?: SPOPrint): { lines: PLine[]; docDiscount: number; net: number; vat: number; roundOff: number; total: number } {
   const item = (sku: string) => d.items.find(i => i.sku === sku)
   if (s) {
     const lines = s.lines.map(l => {
@@ -22,7 +22,7 @@ function linesOf(d: Data, po: PurchaseOrder, s?: SPOPrint): { lines: PLine[]; do
       return { sku: l.sku, name: l.name, description: l.description, qty, uom: l.uom ?? it?.uom ?? '', stockUom: it?.uom ?? '', factor, price, gross: Math.round(qty * price * 100) / 100,
         discPct: l.discountPct ? Number(l.discountPct) : null, discount: Number(l.lineDiscount), net: Number(l.net), rate: Number(l.vatRate), vat: Number(l.vat), ...(l.uomMix ? { mixText: compound(it, qty) } : {}) }
     })
-    return { lines, docDiscount: Number(s.docDiscount ?? 0), net: Number(s.subtotal), vat: Number(s.vat), total: Number(s.total) }
+    return { lines, docDiscount: Number(s.docDiscount ?? 0), net: Number(s.subtotal), vat: Number(s.vat), roundOff: Number(s.roundOff ?? 0), total: Number(s.total) }
   }
   const lines = po.lines.map(l => {
     const it = item(l.sku), gross = Math.round(l.qty * l.cost * 100) / 100, net = l.net ?? gross
@@ -30,12 +30,12 @@ function linesOf(d: Data, po: PurchaseOrder, s?: SPOPrint): { lines: PLine[]; do
       discPct: l.discPct ?? null, discount: l.lineDiscount ?? 0, net, rate: VAT_RATE, vat: Math.round(net * VAT_RATE * 100) / 100, ...(l.mix ? { mixText: compound(it, l.qty) } : {}) }
   })
   const net = po.amounts?.net ?? lines.reduce((t, l) => t + l.net, 0), vat = po.amounts?.vat ?? lines.reduce((t, l) => t + l.vat, 0)
-  return { lines, docDiscount: po.docDiscount ?? 0, net, vat, total: po.amounts?.total ?? net + vat }
+  return { lines, docDiscount: po.docDiscount ?? 0, net, vat, roundOff: po.roundOff ?? 0, total: po.amounts?.total ?? net + vat }
 }
 
 export function purchaseOrderHtml(d: Data, po: PurchaseOrder, s?: SPOPrint): string {
   const c = d.company, sup = d.suppliers.find(x => x.id === po.supplierId), wh = d.warehouses.find(w => w.id === po.wh), br = d.branches.find(b => b.id === wh?.branchId)
-  const { lines, docDiscount, net, vat, total } = linesOf(d, po, s)
+  const { lines, docDiscount, net, vat, roundOff, total } = linesOf(d, po, s)
   const anyDisc = lines.some(l => l.discount > 0) || docDiscount > 0
   const gross = lines.reduce((t, l) => t + l.gross, 0), lineDisc = lines.reduce((t, l) => t + l.discount, 0)
   const fx = po.fx, cur = 'AED'
@@ -61,7 +61,7 @@ export function purchaseOrderHtml(d: Data, po: PurchaseOrder, s?: SPOPrint): str
   <table><thead><tr><th>#</th><th>Item</th><th class="n">Qty</th><th class="n">Unit price (${cur})</th>${anyDisc ? '<th class="n">Line discount</th>' : ''}<th class="n">Net</th><th class="n">VAT rate</th><th class="n">VAT</th><th class="n">Total (${cur})</th></tr></thead><tbody>${rows}</tbody></table>
   <div class="end"><div></div><table class="tot">
     ${anyDisc ? `<tr><td>Gross</td><td class="n">${cur} ${aed(gross)}</td></tr>${lineDisc > 0 ? `<tr><td>Line discounts</td><td class="n" data-print="line-discount">−${cur} ${aed(lineDisc)}</td></tr>` : ''}${docDiscount > 0 ? `<tr><td>Order discount</td><td class="n" data-print="order-discount">−${cur} ${aed(docDiscount)}</td></tr>` : ''}` : ''}
-    <tr><td>Total excluding VAT</td><td class="n">${cur} ${aed(net)}</td></tr><tr><td>VAT</td><td class="n">${cur} ${aed(vat)}</td></tr><tr><td>Total including VAT</td><td class="n" data-print="total">${cur} ${aed(total)}</td></tr></table></div>
+    <tr><td>Total excluding VAT</td><td class="n">${cur} ${aed(net)}</td></tr><tr><td>VAT</td><td class="n">${cur} ${aed(vat)}</td></tr>${roundOff ? `<tr><td>Round off</td><td class="n" data-print="round-off">${roundOff < 0 ? '−' : '+'}${cur} ${aed(Math.abs(roundOff))}</td></tr>` : ''}<tr><td>Total including VAT</td><td class="n" data-print="total">${cur} ${aed(total)}</td></tr></table></div>
   ${fx ? `<div class="fxp" style="text-align:right;margin-top:4px">Total in ${esc(fx.currency)}: <b>${esc(fx.currency)} ${aed(Math.round(total / fx.rate * 100) / 100)}</b></div>` : ''}
   <div class="note">Please quote ${esc(po.no)} on your delivery note and invoice. Deliver to ${esc(wh?.name)} by ${dmy(po.expected)}. Goods are received against this order; anything over the ordered quantity is not accepted.${notes ? `<br>${esc(notes)}` : ''}</div>
   ${c.printNotes?.trim() ? `<div class="note" data-print="notes">${esc(c.printNotes.trim()).replace(/\n/g, '<br>')}</div>` : ''}

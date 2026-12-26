@@ -22,8 +22,11 @@ interface Note { id: string; icon: React.ReactNode; tone: string; title: string;
 const PROC_DRAWER: Record<Exclude<ProcRecordType, 'payroll' | MasterKind>, 'quote' | 'so' | 'po' | 'transfer' | 'retreq' | 'mr'> = { material_request: 'mr', quotation: 'quote', sales_order: 'so', purchase_order: 'po', transfer: 'transfer', sales_return: 'retreq', purchase_return: 'retreq' }
 const SEEN = 'qanat.seenAlerts'
 /** Smart alerts the bell lists (overdue invoices, overdue bills and low stock are listed one by one already). */
-const BELL_RULES = new Set(['latePayers', 'slowStock', 'unusualExpenses', 'lowMargin', 'cashFlow'])
-const SMART_ICON: Record<string, React.ReactNode> = { latePayers: <UserX size={16} />, slowStock: <Hourglass size={16} />, unusualExpenses: <TrendingDown size={16} />, lowMargin: <Percent size={16} />, cashFlow: <Banknote size={16} /> }
+const BELL_RULES = new Set(['latePayers', 'slowStock', 'unusualExpenses', 'lowMargin', 'cashFlow',
+  // 26 Dec: every expiry date, and the records with none
+  'licenceExpiry', 'staffDocs', 'batchExpiry', 'quoteExpiry', 'lcExpiry', 'missingExpiry'])
+const SMART_ICON: Record<string, React.ReactNode> = { latePayers: <UserX size={16} />, slowStock: <Hourglass size={16} />, unusualExpenses: <TrendingDown size={16} />, lowMargin: <Percent size={16} />, cashFlow: <Banknote size={16} />,
+  staffDocs: <IdCard size={16} />, licenceExpiry: <CalendarClock size={16} />, batchExpiry: <CalendarClock size={16} />, quoteExpiry: <CalendarClock size={16} />, lcExpiry: <CalendarClock size={16} />, missingExpiry: <CalendarClock size={16} /> }
 
 /** Alerts worked out from the records, filtered by what the signed-in role may see. */
 export function Notifications() {
@@ -81,7 +84,10 @@ export function Notifications() {
       const kind = s.docType && s.docId ? PROC_DRAWER[s.docType as Exclude<ProcRecordType, 'payroll' | MasterKind>] ?? 'posting-draft' : undefined
       if (kind && s.docId) openDrawer({ kind, id: s.docId }); else if (s.event === 'task.made') { showTodos(); navigate({ module: 'reports', page: 'approvals' } as Route) } else if (s.event === 'setup.scheduled') navigate({ module: 'settings', page: 'process' } as Route); else navigate({ module: 'reports', page: 'approvals' } as Route) } })
     for (const a of smart) out.push({ id: `smart-${a.id}-${a.count}-${a.amount ?? ''}`, icon: SMART_ICON[a.id] ?? <Bell size={16} />, tone: a.severity === 'high' ? 'red' : a.severity === 'medium' ? 'amber' : 'blue',
-      title: a.title, detail: a.detail, go: () => { focusAlert(a.id); navigate({ module: 'reports', page: 'assist' } as Route) } })
+      title: a.title, detail: a.detail, go: () => {
+        // a role with no Reports cannot open PROfix Assist: the list behind the alert opens instead
+        if (!can('reports', 'view') && a.report) return navigate(a.report as Route)
+        focusAlert(a.id); navigate({ module: 'reports', page: 'assist' } as Route) } })
     const whs = new Set(whInScope(idx, prefs.branch, 'all').map(w => w.id))
     for (const a of pendingFor(idx.data, user)) out.push({ id: `apr-${a.id}`, icon: <ShieldCheck size={16} />, tone: 'blue', title: `${a.docNo} needs your approval`, detail: `${userName(idx.data, a.requestedBy)} · ${a.reasons[0]}`, go: () => openDrawer(approvalTarget(a)) })
     if (can('inventory', 'view')) {

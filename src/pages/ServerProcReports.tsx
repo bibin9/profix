@@ -2,6 +2,7 @@
 // goods receipt register (BR-46). Server books only: each figure is read from the server, in base currency, for the
 // branches the user works in. Each report filters, drills to its documents, prints (or saves as PDF) and exports CSV.
 import { SlideBar } from '../components/Slide'
+import { DateSlicer } from '../components/DateSlicer'
 import { PRINT_TAGLINE } from '../lib/brand'
 import { useEffect, useMemo, useState } from 'react'
 import { ItemOptions } from '../components/LazyOptions'
@@ -101,6 +102,7 @@ export function ServerPayablesAgeingPage() {
       </div>}
       <div className="toolbar slim">
         <label className="tf"><span>As of</span><input type="date" value={asOf} max={today()} onChange={e => setAsOf(e.target.value || today())} data-testid="pa-asof" /></label>
+        <DateSlicer from={asOf} onChange={setAsOf} />
         <PartyFilters sup={sup} setSup={v => { setSup(v); setDrill(null) }} branch={branch} setBranch={setBranch} cur={cur} setCur={setCur} />
         <AgeBucketPicker key={ageing ?? ''} value={ageing} onChange={k => { keepBounds('ap', k); setAgeing(k); setBucket('') }} testid="pa-age-buckets" />
         <label className="tf"><span>Age</span><select value={bucket} onChange={e => setBucket(e.target.value)} data-testid="pa-bucket"><option value="">All</option>{buckets.map(b => <option key={b.id} value={b.id}>{b.label}</option>)}</select></label>
@@ -166,6 +168,7 @@ export function ServerPayablesDuePage() {
       <div className="toolbar slim">
         <div className="seg" role="tablist">{([['due', 'Due and overdue'], ['overdue', 'Overdue only'], ['all', 'All open']] as const).map(([k, l]) => <button key={k} role="tab" aria-selected={show === k} className={show === k ? 'on' : ''} onClick={() => setShow(k)} data-testid={`pd-${k}`}>{l}</button>)}</div>
         <label className="tf"><span>As of</span><input type="date" value={asOf} max={today()} onChange={e => setAsOf(e.target.value || today())} data-testid="pd-asof" /></label>
+        <DateSlicer from={asOf} onChange={setAsOf} />
         <PartyFilters sup={sup} setSup={setSup} branch={branch} setBranch={setBranch} />
       </div>
       {err && <p className="field-error" data-testid="pd-error">{err}</p>}
@@ -188,18 +191,18 @@ export function ServerPurchaseRegisterPage() {
   const [detail, setDetail] = useState(false)
   const { data: r, err } = useLoad<SPurchaseRegister>(() => purchaseRegisterOnServer(qs({ from, to, supplierId: sup, branchId: branch, currency: cur, status, returns, invoice: invoice.trim(), sku, detail: detail ? '1' : '' })), [from, to, sup, branch, cur, status, returns, invoice, sku, detail, idx.data])
   const rows: Row[] = (r?.rows ?? []).map(x => ({ _id: x.id, _kind: x.kind, no: x.docNo, date: x.date, ref: x.supplierRef, supplier: x.supplierName, trn: x.supplierTrn ?? '', branch: x.branchName, po: x.poNo ?? '', grn: x.receiptNos.join(', '),
-    gross: n(x.gross), lineDisc: n(x.lineDiscount), docDisc: n(x.docDiscount), net: n(x.net), vat: n(x.vat), total: n(x.total), outstanding: n(x.outstanding), status: x.status, cur: x.currency ?? '' }))
+    gross: n(x.gross), lineDisc: n(x.lineDiscount), docDisc: n(x.docDiscount), net: n(x.net), vat: n(x.vat), ro: n(x.roundOff), total: n(x.total), outstanding: n(x.outstanding), status: x.status, cur: x.currency ?? '' }))
   const lines: Row[] = (r?.lines ?? []).map((l, i) => ({ _id: `${l.billId}:${l.lineNo}:${i}`, _bill: l.billId, no: l.docNo, date: l.date, supplier: l.supplierName, item: l.sku ? `${l.sku} ${l.itemName ?? ''}` : l.accountName ?? l.chargeType ?? l.description, category: l.category ?? '',
     unit: l.uom ?? l.stockUom ?? '', qty: n(l.qty), rate: n(l.unitPrice), gross: n(l.gross), disc: n(l.lineDiscount) + n(l.docDiscount), net: n(l.net), vat: n(l.vat), grn: l.receiptNo ?? '', po: l.poNo ?? '' }))
   const open = (x: Row) => openDrawer(x._kind === 'return' ? { kind: 'prn', id: String(x._id) } : { kind: 'bill', id: String(x._bill ?? x._id) })
   const exportCsv = () => r && (detail
     ? csv(`purchase-register-lines-${from}-${to}.csv`, ['Bill', 'Date', 'Supplier', 'Item or account', 'Category', 'Unit', 'Qty', 'Rate', 'Gross', 'Discount', 'Net', 'VAT', 'GRN', 'PO'], lines.map(l => [l.no, l.date, l.supplier, l.item, l.category, l.unit, l.qty, l.rate, l.gross, l.disc, l.net, l.vat, l.grn, l.po] as (string | number)[]))
-    : csv(`purchase-register-${from}-${to}.csv`, ['Document', 'Date', 'Supplier invoice', 'Supplier', 'Supplier TRN', 'Branch', 'PO', 'GRN', 'Gross', 'Line discount', 'Bill discount', 'Net', 'VAT', 'Total', 'Outstanding', 'Status', 'Currency'],
-      r.rows.map(x => [x.docNo, x.date, x.supplierRef, x.supplierName, x.supplierTrn ?? '', x.branchName, x.poNo ?? '', x.receiptNos.join(' '), x.gross, x.lineDiscount, x.docDiscount, x.net, x.vat, x.total, x.outstanding, STATUS_LABEL[x.status] ?? x.status, x.currency ?? ''])))
+    : csv(`purchase-register-${from}-${to}.csv`, ['Document', 'Date', 'Supplier invoice', 'Supplier', 'Supplier TRN', 'Branch', 'PO', 'GRN', 'Gross', 'Line discount', 'Bill discount', 'Net', 'VAT', 'Round off', 'Total', 'Outstanding', 'Status', 'Currency'],
+      r.rows.map(x => [x.docNo, x.date, x.supplierRef, x.supplierName, x.supplierTrn ?? '', x.branchName, x.poNo ?? '', x.receiptNos.join(' '), x.gross, x.lineDiscount, x.docDiscount, x.net, x.vat, x.roundOff, x.total, x.outstanding, STATUS_LABEL[x.status] ?? x.status, x.currency ?? ''])))
   const print = () => r && printPage(idx.data, ['Purchase Register', 'سجل المشتريات'], `${fmtDate(from)} to ${fmtDate(to)}${sup ? ` · ${idx.suppliers.get(sup)?.name}` : ''}${branch ? ` · ${idx.branches.get(branch)?.name}` : ''} · purchase returns shown negative`,
-    `<table><thead><tr><th>Document</th><th>Date</th><th>Supplier invoice</th><th>Supplier</th><th class="n">Gross</th><th class="n">Discounts</th><th class="n">Net</th><th class="n">VAT</th><th class="n">Total</th><th>Status</th></tr></thead><tbody>
-    ${r.rows.map(x => `<tr><td>${esc(x.docNo)}</td><td>${dmy(x.date)}</td><td>${esc(x.supplierRef)}</td><td>${esc(x.supplierName)}</td><td class="n">${aed(n(x.gross))}</td><td class="n">${aed(n(x.lineDiscount) + n(x.docDiscount))}</td><td class="n">${aed(n(x.net))}</td><td class="n">${aed(n(x.vat))}</td><td class="n">${aed(n(x.total))}</td><td>${STATUS_LABEL[x.status] ?? esc(x.status)}</td></tr>`).join('')}
-    <tr class="grand"><td colspan="4">Total</td><td class="n">${aed(n(r.totals.gross))}</td><td class="n">${aed(n(r.totals.lineDiscount) + n(r.totals.docDiscount))}</td><td class="n">${aed(n(r.totals.net))}</td><td class="n">${aed(n(r.totals.vat))}</td><td class="n">${aed(n(r.totals.total))}</td><td></td></tr></tbody></table>`)
+    `<table><thead><tr><th>Document</th><th>Date</th><th>Supplier invoice</th><th>Supplier</th><th class="n">Gross</th><th class="n">Discounts</th><th class="n">Net</th><th class="n">VAT</th><th class="n">Round off</th><th class="n">Total</th><th>Status</th></tr></thead><tbody>
+    ${r.rows.map(x => `<tr><td>${esc(x.docNo)}</td><td>${dmy(x.date)}</td><td>${esc(x.supplierRef)}</td><td>${esc(x.supplierName)}</td><td class="n">${aed(n(x.gross))}</td><td class="n">${aed(n(x.lineDiscount) + n(x.docDiscount))}</td><td class="n">${aed(n(x.net))}</td><td class="n">${aed(n(x.vat))}</td><td class="n">${aed(n(x.roundOff))}</td><td class="n">${aed(n(x.total))}</td><td>${STATUS_LABEL[x.status] ?? esc(x.status)}</td></tr>`).join('')}
+    <tr class="grand"><td colspan="4">Total</td><td class="n">${aed(n(r.totals.gross))}</td><td class="n">${aed(n(r.totals.lineDiscount) + n(r.totals.docDiscount))}</td><td class="n">${aed(n(r.totals.net))}</td><td class="n">${aed(n(r.totals.vat))}</td><td class="n">${aed(n(r.totals.roundOff))}</td><td class="n">${aed(n(r.totals.total))}</td><td></td></tr></tbody></table>`)
   // one Export button (9 Dec rule): the report's own CSV sits in the Export menu with Excel, PDF and HTML
   const exportBtn = usePageExport({ own: { csv: () => { exportCsv() } }, allow: !!r, onBar, testid: 'preg-export' })
   return (
@@ -215,6 +218,7 @@ export function ServerPurchaseRegisterPage() {
       <SlideBar testid="preg-bar"><div className="toolbar slim">
         <label className="tf"><span>From</span><input type="date" value={from} onChange={e => setFrom(e.target.value || from)} data-testid="preg-from" /></label>
         <label className="tf"><span>To</span><input type="date" value={to} onChange={e => setTo(e.target.value || to)} data-testid="preg-to" /></label>
+        <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} />
         <PartyFilters sup={sup} setSup={setSup} branch={branch} setBranch={setBranch} cur={cur} setCur={setCur} />
         <label className="tf"><span>Item</span><select value={sku} onChange={e => setSku(e.target.value)} data-testid="preg-sku"><option value="">All items</option><ItemOptions items={idx.data.items} value={sku} format="space" /></select></label>
         <label className="tf"><span>Status</span><select value={status} onChange={e => setStatus(e.target.value)} data-testid="preg-status"><option value="">Any</option><option value="unpaid">Unpaid</option><option value="partly_paid">Partly paid</option><option value="paid">Paid</option></select></label>
@@ -226,7 +230,7 @@ export function ServerPurchaseRegisterPage() {
       {!detail ? <div className="card table-card" data-testid="preg-table"><DataTable rows={rows} onRowClick={open} empty={r || err ? <EmptyState title="No purchases">No supplier bill or return in this period for this choice.</EmptyState> : 'Loading…'}
         cols={[{ key: 'no', label: 'Document', sticky: true }, { key: 'date', label: 'Date', type: 'date' }, { key: 'ref', label: 'Supplier invoice' }, { key: 'supplier', label: 'Supplier', noProfile: true }, { key: 'trn', label: 'Supplier TRN', defaultHidden: true }, { key: 'branch', label: 'Branch', defaultHidden: true },
           { key: 'po', label: 'PO' }, { key: 'grn', label: 'GRN' }, { key: 'gross', label: 'Gross', type: 'aed', total: true }, { key: 'lineDisc', label: 'Line discount', type: 'aed', total: true }, { key: 'docDisc', label: 'Bill discount', type: 'aed', total: true },
-          { key: 'net', label: 'Net', type: 'aed', total: true }, { key: 'vat', label: 'VAT', type: 'aed', total: true }, { key: 'total', label: 'Total', type: 'aed', total: true }, { key: 'outstanding', label: 'Outstanding', type: 'aed', total: true },
+          { key: 'net', label: 'Net', type: 'aed', total: true }, { key: 'vat', label: 'VAT', type: 'aed', total: true }, { key: 'ro', label: 'Round off', type: 'aed', total: true }, { key: 'total', label: 'Total', type: 'aed', total: true }, { key: 'outstanding', label: 'Outstanding', type: 'aed', total: true },
           { key: 'status', label: 'Status', render: x => <Badge tone={tone(String(x.status))}>{STATUS_LABEL[String(x.status)] ?? String(x.status)}</Badge>, value: x => STATUS_LABEL[String(x.status)] ?? '' }, { key: 'cur', label: 'Currency', defaultHidden: true }]} /></div>
         : <div className="card table-card" data-testid="preg-lines"><DataTable rows={lines} onRowClick={open} empty={r || err ? <EmptyState title="No lines">No bill line in this period for this choice.</EmptyState> : 'Loading…'}
           cols={[{ key: 'no', label: 'Bill', sticky: true }, { key: 'date', label: 'Date', type: 'date' }, { key: 'supplier', label: 'Supplier', noProfile: true }, { key: 'item', label: 'Item or account' }, { key: 'category', label: 'Category', defaultHidden: true }, { key: 'unit', label: 'Unit' },
@@ -271,6 +275,7 @@ export function ServerGrnRegisterPage() {
       <SlideBar testid="greg-bar"><div className="toolbar slim">
         <label className="tf"><span>From</span><input type="date" value={from} onChange={e => setFrom(e.target.value || from)} data-testid="greg-from" /></label>
         <label className="tf"><span>To</span><input type="date" value={to} onChange={e => setTo(e.target.value || to)} data-testid="greg-to" /></label>
+        <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} />
         <PartyFilters sup={sup} setSup={setSup} branch={branch} setBranch={v => { setBranch(v); setWh('') }} />
         <label className="tf"><span>Warehouse</span><select value={wh} onChange={e => setWh(e.target.value)} data-testid="greg-wh"><option value="">All</option>{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
         <label className="tf"><span>Item</span><select value={sku} onChange={e => setSku(e.target.value)} data-testid="greg-sku"><option value="">All items</option><ItemOptions items={idx.data.items} value={sku} format="space" /></select></label>

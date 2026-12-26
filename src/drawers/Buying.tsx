@@ -1,3 +1,6 @@
+import { AdjustTotals, adjustSum, roundShown, useAdjust, type AdjustForm } from '../components/Adjust'
+import { debitRoundLeft } from '../lib/docTotals'
+import { billPoIds } from '../lib/accounting'
 import { WithTax } from '../components/LinePrice'
 import { useItemRate } from '../lib/priceTax'
 import { firstStore } from '../components/CrmFields'
@@ -230,19 +233,25 @@ export function RFQView({ id }: { id: string }) {
 export function PRNNew({ poId, draft }: { poId: string; draft?: DraftEdit }) {
   const { idx, act, openDrawer, user, server, serverAct, busy } = useApp()
   // BR-104 stage 3: opened again from a saved draft, the form starts with what was saved
-  const df = (draft?.form ?? {}) as Partial<{ poId: string; qty: Record<string, number>; warranty: boolean; reason: string }>
+  const df = (draft?.form ?? {}) as Partial<{ poId: string; qty: Record<string, number>; warranty: boolean; reason: string; adj: AdjustForm }>
   const po = idx.data.pos.find(p => p.id === (df.poId ?? poId))
   const [qty, setQty] = useState<Record<string, number>>(df.qty ?? {})
   const [warranty, setWarranty] = useState(df.warranty ?? false)
   const [reason, setReason] = useState(df.reason ?? '')
   // BRD v1.3, BR-79: the supplier's return authorisation or photos, attached while returning
   const att = usePendingFiles('buy')
+  // client 26 Dec: the round-off of the debit note, typed freely; until then the return of everything billed gives back what is left of the bills'
+  const rateFor = useItemRate('buy', po?.supplierId)
+  const rows = po ? returnable(idx.data, po.id) : []
+  const billed = !!po && idx.data.bills.some(b => billPoIds(b).includes(po.id))
+  const adj = useAdjust(df.adj, { roundOff: po && billed && rows.every(r => (qty[r.sku] ?? 0) === r.left) ? debitRoundLeft(idx.data, po.id) : 0 })
+  const sum = adjustSum(rows.map(r => { const l = po?.lines.find(x => x.sku === r.sku), n = qty[r.sku] ?? 0
+    return { net: n * (l?.netUnit ?? r.cost), share: billed && l?.qty ? round2((l.docShare ?? 0) * n / l.qty) : 0, rate: rateFor(r.sku, l?.tax) } }), adj)
   if (!po) return <Drawer title="Purchase order not found"><p>This order no longer exists.</p></Drawer>
-  const rows = returnable(idx.data, po.id)
   const net = round2(rows.reduce((s, r) => s + (qty[r.sku] ?? 0) * r.cost, 0))
   // PROfix save concept (BR-104 stage 3): Save keeps the return as a draft; Submit sends the goods back and raises the debit note
-  const saveOnServer = () => void serverAct(() => asDraft({ docType: 'purchase_return', form: { poId: po.id, qty, warranty, reason }, summary: { party: idx.suppliers.get(po.supplierId)?.name ?? '', amount: net, date: today(), text: [po.no, reason.trim(), rows.filter(r => (qty[r.sku] ?? 0) > 0).map(r => `${qty[r.sku]} × ${r.sku}`).join(', ')].filter(Boolean).join(' · ') }, edit: draft, files: id => att.uploadTo('posting_draft', id) },
-    () => purchaseReturnOnServer({ poId: po.id, reason, warranty, lines: rows.map((r, i) => ({ lineNo: i + 1, qty: qty[r.sku] ?? 0 })) })),
+  const saveOnServer = () => void serverAct(() => asDraft({ docType: 'purchase_return', form: { poId: po.id, qty, warranty, reason, adj: adj.form }, summary: { party: idx.suppliers.get(po.supplierId)?.name ?? '', amount: net, date: today(), text: [po.no, reason.trim(), rows.filter(r => (qty[r.sku] ?? 0) > 0).map(r => `${qty[r.sku]} × ${r.sku}`).join(', ')].filter(Boolean).join(' · ') }, edit: draft, files: id => att.uploadTo('posting_draft', id) },
+    () => purchaseReturnOnServer({ poId: po.id, reason, warranty, roundOff: adj.sent.roundOff, lines: rows.map((r, i) => ({ lineNo: i + 1, qty: qty[r.sku] ?? 0 })) })),
     r => `Return ${r.docNo} posted with debit note ${r.debitNoteNo}.${Number(r.unbilled) > 0 ? ` ${fmtAED(Number(r.unbilled))} comes off the bill still to come.` : ''}${Number(r.applied) > 0 ? ` ${fmtAED(Number(r.applied))} is set off against ${r.billNo}.` : ''}${Number(r.refundDue) > 0 ? ` ${fmtAED(Number(r.refundDue))} is due back from the supplier.` : ''}`)
     .then(async r => { if (r && isReturnRequest(r)) { await att.uploadTo('return_request', r.returnRequest.id); openDrawer({ kind: 'retreq', id: r.returnRequest.id }, true); return } if (r) { await att.uploadTo('purchase_return', r.id); openDrawer({ kind: 'prn', id: r.id }, true) } })
   const save = () => { if (server) return saveOnServer(); let id = ''; if (act(d => { id = createPurchaseReturn(d, { poId: po.id, reason, lines: rows.map(r => ({ sku: r.sku, qty: qty[r.sku] ?? 0 })) }, user.id).id }, 'Goods returned and debit note raised.')) openDrawer({ kind: 'prn', id }, true) }
@@ -252,7 +261,8 @@ export function PRNNew({ poId, draft }: { poId: string; draft?: DraftEdit }) {
       <table data-qcols="4 5 7" className="dt"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th className="num">{tx('Received')}</th><th className="num">{tx('Already returned')}</th><th className="num">{tx('Unit cost')}</th><th className="num">{tx('Return now')}</th></tr></thead>
         <tbody>{rows.map(r => <tr key={r.sku}><td><b><ItemLink sku={r.sku} /></b> <span className="muted">{idx.items.get(r.sku)?.name}</span></td><ItemCols sku={r.sku} desc={r.desc} /><td className="num">{r.received}</td><td className="num">{r.returned || ''}</td><td className="num">{fmtAED(r.cost)}</td>
           <td className="num">{r.left > 0 ? <input type="number" className="amt" min={0} max={r.left} value={qty[r.sku] ?? ''} placeholder="0" onChange={e => setQty({ ...qty, [r.sku]: Math.max(0, Math.floor(Number(e.target.value))) })} aria-label={`Return quantity for ${r.sku}`} data-testid={`prn-qty-${r.sku}`} /> : <span className="muted">—</span>}</td></tr>)}</tbody></table>
-      <div className="totals"><span>{tx('Net')} {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>Debit note {fmtAED(net * (1 + VAT_RATE))}</b></div>
+      {server ? <AdjustTotals sum={sum} a={adj} id="prn" testid="prn-totals" grand="Debit note" noDiscount fx={po.fx} />
+        : <div className="totals"><span>{tx('Net')} {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>Debit note {fmtAED(net * (1 + VAT_RATE))}</b></div>}
       <div className="form-grid"><Field label="Reason" wide><input value={reason} onChange={e => setReason(e.target.value)} placeholder="e.g. Damaged in transit, wrong specification" data-testid="prn-reason" /></Field></div>
       <WarrantyTick value={warranty} set={setWarranty} />
       {att.picker}
@@ -273,7 +283,7 @@ export function PRNView({ id }: { id: string }) {
   return (
     <Drawer wide del={{ type: 'purchase_return', id: r.id }} top={<Btn icon={<Printer size={16} />} onClick={() => window.print()} data-testid="prn-print">Print / PDF</Btn>} title={<>{r.no} <StatusBadge status="Returned" /> <Badge tone="amber">Debit note {r.debitNoteNo}</Badge></>} subtitle={<>{sup?.name} · {fmtDate(r.date)} · {r.reason}</>}
       aside={<><PartyBlock title="Supplier" id={r.supplierId} type="suppliers" />
-        <AsideBlock title="Debit note"><AsideRow label="Net">{fmtAED(r.net)}</AsideRow><AsideRow label="VAT 5%">{fmtAED(r.vat)}</AsideRow><AsideRow label="Total">{fmtAED(r.total)}</AsideRow>
+        <AsideBlock title="Debit note"><AsideRow label="Net">{fmtAED(r.net)}</AsideRow><AsideRow label="VAT 5%">{fmtAED(r.vat)}</AsideRow>{r.docDiscount ? <AsideRow label="Discount given back"><span data-testid="prn-view-discount">{fmtAED(r.docDiscount)}</span></AsideRow> : null}{r.roundOff ? <AsideRow label="Round off"><span data-testid="prn-view-round-off">{roundShown(r.roundOff)}</span></AsideRow> : null}<AsideRow label="Total">{fmtAED(r.total)}</AsideRow>
           <AsideRow label="Treatment">{r.mode === 'debit-note' ? `Set off against ${bill?.no ?? 'supplier account'}` : bill ? `Taken off ${bill.no}` : 'Comes off the next bill'}</AsideRow>
           {po && <AsideRow label="Purchase order"><button className="link" onClick={() => openDrawer({ kind: 'po', id: po.id })}>{po.no}</button></AsideRow>}
           {bill && <AsideRow label="Bill"><button className="link" onClick={() => openDrawer({ kind: 'bill', id: bill.id })}>{bill.no}</button></AsideRow>}</AsideBlock></>}
