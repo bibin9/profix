@@ -1,3 +1,4 @@
+import { tAttr } from '../lib/i18n'
 import { useEffect, useMemo, useState } from 'react'
 import { ItemOptions } from '../components/LazyOptions'
 import { MasterSelect } from '../components/MasterSelect'
@@ -50,7 +51,7 @@ export function PortalPage() {
             {canManage && <div className="inline-form portal-invite" data-testid="portal-invite">
               <MasterSelect kind="customer" newOnServer allowNew noOpen value={inv.customerId} onChange={v => setInv(x => ({ ...x, customerId: v }))} aria-label="Customer" testid="pi-customer"><option value="">Customer…</option>
                 {d.customers.filter(c => !c.internal && (server || c.stage === 'Customer') && !hasAccess(c.id)).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect>
-              <input value={inv.email} onChange={e => setInv({ ...inv, email: e.target.value })} placeholder="buyer@customer.com" aria-label="Email" data-testid="pi-email" />
+              <input value={inv.email} onChange={e => setInv({ ...inv, email: e.target.value })} placeholder={tAttr('buyer@customer.com')} aria-label={tAttr('Email')} data-testid="pi-email" />
               <Btn variant="primary" icon={<UserPlus size={16} />} disabled={busy} onClick={invite} data-testid="pi-send">Invite</Btn>
             </div>}
           </Section>
@@ -95,7 +96,7 @@ function PortalPreview({ customerId }: { customerId: string }) {
       <div className="portal-head">
         <b>{d.company.name}</b><span className="muted small">Signed in as {u.email}</span>
       </div>
-      <nav className="portal-tabs" aria-label="Portal">
+      <nav className="portal-tabs" aria-label={tAttr('Portal')}>
         {TABS.map(t => <button key={t.id} className={cx(tab === t.id && 'on')} onClick={() => setTab(t.id)} data-testid={`pt-${t.id}`}><t.icon size={14} aria-hidden /> {t.label}{t.id === 'quotes' && v.quotes.length ? ` (${v.quotes.length})` : ''}</button>)}
       </nav>
       <div className="portal-body">
@@ -114,10 +115,10 @@ function PortalPreview({ customerId }: { customerId: string }) {
         {tab === 'invoices' && <>
           {paying && <div className="portal-pay" data-testid="portal-pay">
             <CreditCard size={18} aria-hidden /> <b>Pay {d.invoices.find(i => i.id === paying.id)?.no}</b>
-            <input type="number" value={paying.amount} onChange={e => setPaying({ ...paying, amount: e.target.value })} aria-label="Amount" data-testid="pp-amount" />
-            <input value={paying.card} onChange={e => setPaying({ ...paying, card: e.target.value })} placeholder="Card last 4 digits" maxLength={4} inputMode="numeric" aria-label="Card last four digits" data-testid="pp-card" />
+            <input type="number" value={paying.amount} onChange={e => setPaying({ ...paying, amount: e.target.value })} aria-label={tAttr('Amount')} data-testid="pp-amount" />
+            <input value={paying.card} onChange={e => setPaying({ ...paying, card: e.target.value })} placeholder={tAttr('Card last 4 digits')} maxLength={4} inputMode="numeric" aria-label={tAttr('Card last four digits')} data-testid="pp-card" />
             <Btn variant="primary" disabled={busy} onClick={() => { if (act(dd => portalPay(dd, customerId, paying.id, Number(paying.amount), paying.card), 'Payment received. Thank you.')) setPaying(null) }} data-testid="pp-pay">Pay now</Btn>
-            <button className="icon-btn" onClick={() => setPaying(null)} aria-label="Cancel"><X size={16} /></button>
+            <button className="icon-btn" onClick={() => setPaying(null)} aria-label={tAttr('Cancel')}><X size={16} /></button>
             <p className="small muted">Demo: no card is charged. The receipt is posted to the bank and matched to the invoice.</p>
           </div>}
           <DataTable compact cols={[{ key: 'no', label: 'Invoice' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'due', label: 'Due', type: 'date' }, { key: 'total', label: 'Total', type: 'aed' }, { key: 'balance', label: 'Balance', type: 'aed' },
@@ -132,7 +133,7 @@ function PortalPreview({ customerId }: { customerId: string }) {
         </div>) : <p className="muted">No quotations waiting for you.</p>)}
         {tab === 'request' && <>
           <div className="form-grid" data-testid="portal-request">
-            <Field label="What do you need?"><input value={req.subject} onChange={e => setReq({ ...req, subject: e.target.value })} placeholder="e.g. Lighting for new villa project" data-testid="pr-subject" /></Field>
+            <Field label="What do you need?"><input value={req.subject} onChange={e => setReq({ ...req, subject: e.target.value })} placeholder={tAttr('e.g. Lighting for new villa project')} data-testid="pr-subject" /></Field>
             <Field label="Item"><select value={req.sku} onChange={e => setReq({ ...req, sku: e.target.value })} data-testid="pr-sku"><option value="">Choose…</option>{d.items.filter(i => i.price > 0).map(i => <option key={i.sku} value={i.sku}>{i.sku} · {i.name}</option>)}</select></Field>
             <Field label="Quantity"><input type="number" min={1} value={req.qty} onChange={e => setReq({ ...req, qty: e.target.value })} data-testid="pr-qty" /></Field>
           </div>
@@ -141,7 +142,7 @@ function PortalPreview({ customerId }: { customerId: string }) {
         </>}
         {tab === 'support' && <>
           <div className="form-grid" data-testid="portal-ticket">
-            <Field label="What is wrong?" wide><input value={tk.issue} onChange={e => setTk({ ...tk, issue: e.target.value })} placeholder="e.g. Floodlight flickers after rain" data-testid="pt-issue" /></Field>
+            <Field label="What is wrong?" wide><input value={tk.issue} onChange={e => setTk({ ...tk, issue: e.target.value })} placeholder={tAttr('e.g. Floodlight flickers after rain')} data-testid="pt-issue" /></Field>
             <Field label="Product (optional)"><select value={tk.sku} onChange={e => setTk({ ...tk, sku: e.target.value })}><option value="">—</option><ItemOptions items={d.items} value={tk.sku} /></select></Field>
             <Field label="Serial number (optional)"><input value={tk.serial} onChange={e => setTk({ ...tk, serial: e.target.value })} /></Field>
             <Field label="Urgent"><label className="check"><input type="checkbox" checked={tk.urgent} onChange={e => setTk({ ...tk, urgent: e.target.checked })} /> Site is affected</label></Field>

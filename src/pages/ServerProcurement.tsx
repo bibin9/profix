@@ -3,7 +3,7 @@ import { useItemRate } from '../lib/priceTax'
 import { RelatedDocs } from '../drawers/Related'
 import { ItemCols, ItemHeads } from '../components/ItemFacts'
 import { ItemLink } from '../components/ProfileLink'
-import { tStatus, t as tx, tf } from '../lib/i18n'
+import { tStatus, t as tx, tf, tAttr } from '../lib/i18n'
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
 import { printView } from '../lib/printDoc'
 import { materialRequestView, rfqView } from '../lib/officePaper'
@@ -65,7 +65,7 @@ function MrFields({ form, setForm, onSaved }: { form: MrForm; setForm: Dispatch<
         <div className="form-grid">
           <Field label="Needed at"><MasterSelect kind="warehouse" value={form.wh} onChange={v => setForm(x => x && ({ ...x, wh: v }))} testid="mr-wh">{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
           <Field label="Needed by"><input type="date" value={form.neededBy} min={today()} onChange={e => setForm({ ...form, neededBy: e.target.value })} data-testid="mr-needed" /></Field>
-          <Field label="What for?" wide><input value={form.purpose} onChange={e => setForm({ ...form, purpose: e.target.value })} placeholder="e.g. Site stock for Al Qasimia school fit-out" data-testid="mr-purpose" /></Field>
+          <Field label="What for?" wide><input value={form.purpose} onChange={e => setForm({ ...form, purpose: e.target.value })} placeholder={tAttr('e.g. Site stock for Al Qasimia school fit-out')} data-testid="mr-purpose" /></Field>
         </div>
         <LineEditor side="stock" lines={form.lines} onChange={lines => setForm({ ...form, lines })} />
         <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={save} data-testid="mr-save">Save</Btn>{form.editId ? <Btn onClick={() => setForm(null)} data-testid="mr-edit-cancel">Cancel</Btn> : <FormCtl dirty={JSON.stringify(form) !== JSON.stringify(blank())} onReset={() => setForm(blank())} onCancel={() => setForm(null)} />}</div>
@@ -96,7 +96,7 @@ function MrBody({ mr, after, onEdit, inPanel }: { /** the side panel shows the d
             {mr.actions.includes('submit') && <Btn variant="primary" icon={<Send size={16} />} disabled={busy} onClick={() => void serverAct(() => submitMrOnServer(mr.id), r => r.approval?.status === 'pending' ? `${r.docNo} sent for approval. ${r.approval.message}.` : `${r.docNo} submitted and sent for approval.`).then(done)} data-testid="mr-submit">Submit</Btn>}
             {mr.actions.includes('edit') && <Btn icon={<Pencil size={16} />} disabled={busy} onClick={onEdit} data-testid="mr-edit">Edit</Btn>}
             {!draft && mr.actions.includes('approve') && <Btn variant="primary" icon={<Check size={16} />} disabled={busy} onClick={() => void serverAct(() => decideMrOnServer(mr.id, 'approve', note), `${mr.docNo} approved.`).then(done)} data-testid="mr-approve">Approve</Btn>}
-            {!draft && mr.actions.includes('reject') && <><input className="inline-reason" value={note} onChange={e => setNote(e.target.value)} placeholder="Reason, needed to reject" aria-label="Reason" data-testid="mr-note" />
+            {!draft && mr.actions.includes('reject') && <><input className="inline-reason" value={note} onChange={e => setNote(e.target.value)} placeholder={tAttr('Reason, needed to reject')} aria-label={tAttr('Reason')} data-testid="mr-note" />
               <Btn variant="ghost" icon={<X size={15} />} disabled={busy || note.trim().length < 3} onClick={() => void serverAct(() => decideMrOnServer(mr.id, 'reject', note), `${mr.docNo} rejected.`).then(done)} data-testid="mr-reject">Reject</Btn></>}
             {mr.actions.includes('transfer') && <Btn variant="primary" icon={<ArrowLeftRight size={16} />} disabled={busy} onClick={() => void serverAct(() => mrTransferOnServer(mr.id), r => `Draft transfer ${r.made.join(', ')} raised. Dispatch it from Transfers.`).then(done)} data-testid="mr-transfer">Transfer what's spare</Btn>}
             {mr.actions.includes('rfq') && <Btn variant={mr.actions.includes('transfer') ? 'default' : 'primary'} icon={<FileSearch size={16} />} disabled={busy || sups.length < 2} onClick={() => void serverAct(() => mrRfqOnServer(mr.id, sups), r => `Request for quotation ${r.rfq.docNo} sent to ${r.rfq.supplierIds.length} suppliers.`).then(r => { if (r) after() })} data-testid="mr-rfq">Request quotes for the rest</Btn>}
@@ -168,9 +168,9 @@ function OfferInput({ rfq, supplierId, sku, onSaved }: { rfq: SRfq; supplierId: 
   const [price, setPrice] = useState(o ? String(n(o.price)) : '')
   const [lead, setLead] = useState(o ? String(o.leadDays) : '7')
   return <span className="offer-edit">
-    <input type="number" min={0} step="0.01" value={price} onChange={e => setPrice(e.target.value)} aria-label={`Price for ${sku}`} placeholder="Price" data-testid={`offer-${supplierId}-${sku}`} />
+    <input type="number" min={0} step="0.01" value={price} onChange={e => setPrice(e.target.value)} aria-label={`Price for ${sku}`} placeholder={tAttr('Price')} data-testid={`offer-${supplierId}-${sku}`} />
       <WithTax row sku={sku} excl={price === '' ? undefined : Number(price)} rate={rateFor(sku)} onExcl={v => setPrice(String(v))} testid={`offer-tax-${supplierId}-${sku}`} />
-    <input type="number" min={0} step={1} value={lead} onChange={e => setLead(e.target.value)} aria-label={`Lead days for ${sku}`} title="Lead time in days" data-testid={`offer-lead-${supplierId}-${sku}`} />
+    <input type="number" min={0} step={1} value={lead} onChange={e => setLead(e.target.value)} aria-label={`Lead days for ${sku}`} title={tAttr('Lead time in days')} data-testid={`offer-lead-${supplierId}-${sku}`} />
     <Btn size="sm" disabled={busy || !(Number(price) > 0)} onClick={() => void serverAct(() => rfqOfferOnServer(rfq.id, { supplierId, sku, price, leadDays: Math.floor(Number(lead) || 0) }), 'Quote recorded.').then(r => { if (r) onSaved() })} data-testid={`offer-save-${supplierId}-${sku}`}>Save</Btn>
   </span>
 }
@@ -232,7 +232,7 @@ export function ServerSupplierQuotesPage() {
           </div>}
           {rfq.actions.includes('award') && <div className="inline-form">
             <WrapSelect value={chosen} onChange={e => setPick(e.target.value)} aria-label="Supplier to award" data-testid="rfq-pick">{!full.length && <option value="">No complete quote yet</option>}{full.map(s => <option key={s.supplierId} value={s.supplierId}>{s.name} · {fmtAED(n(s.total))}</option>)}</WrapSelect>
-            {notBest && <input className="inline-reason" value={reason} onChange={e => setReason(e.target.value)} placeholder="Why not the lowest? e.g. faster delivery" aria-label="Award reason" data-testid="rfq-reason" />}
+            {notBest && <input className="inline-reason" value={reason} onChange={e => setReason(e.target.value)} placeholder={tAttr('Why not the lowest? e.g. faster delivery')} aria-label={tAttr('Award reason')} data-testid="rfq-reason" />}
             <Btn variant="primary" icon={<Trophy size={16} />} disabled={busy || !chosen || (notBest && reason.trim().length < 3)} onClick={award} data-testid="rfq-award">Award and raise PO</Btn>
             {rfq.actions.includes('cancel') && <Btn variant="ghost" icon={<X size={15} />} disabled={busy} onClick={() => void serverAct(() => cancelRfqOnServer(rfq.id), `${rfq.docNo} cancelled.`).then(r => { if (r) void reload() })} data-testid="rfq-cancel">Cancel RFQ</Btn>}
           </div>}
@@ -261,7 +261,7 @@ export function ServerScorecardsPage() {
   return (
     <div>
       <PageHeader title="Supplier Scorecards" subtitle={<span className="muted">Each supplier scored out of 100: on time {W.onTime}, quality {W.quality}, quantity filled {W.fill}, price against cost {W.price}. A supplier with no inspections yet is scored on the rest.</span>}
-        actions={<select value={days} onChange={e => setDays(Number(e.target.value))} aria-label="Period" data-testid="sc-period"><option value={90}>Last 90 days</option><option value={180}>Last 6 months</option><option value={365}>Last 12 months</option></select>} />
+        actions={<select value={days} onChange={e => setDays(Number(e.target.value))} aria-label={tAttr('Period')} data-testid="sc-period"><option value={90}>Last 90 days</option><option value={180}>Last 6 months</option><option value={365}>Last 12 months</option></select>} />
       <div className="kpis kpis-4">
         <Kpi icon={<Award size={18} />} label="Grade A suppliers" value={`${sc.filter(s => s.grade === 'A').length} of ${sc.length}`} sub="score 85 or more" />
         <Kpi icon={<Truck size={18} />} label="On time" value={`${(avg('onTime') * 100).toFixed(0)}%`} sub="receipts on or before the expected date" />
@@ -381,7 +381,7 @@ export function ServerLcPage() {
       </Section>}
 
       {cancel && <Section title={`Cancel ${lcs.find(l => l.id === cancel.id)?.docNo}: the margin comes back`} actions={<Btn onClick={() => setCancel(null)}>Keep it</Btn>}>
-        <div className="inline-form"><input className="inline-reason" value={cancel.reason} onChange={e => setCancel({ ...cancel, reason: e.target.value })} placeholder="Why? e.g. Order cancelled, or expired unused" data-testid="lc-cancel-reason" />
+        <div className="inline-form"><input className="inline-reason" value={cancel.reason} onChange={e => setCancel({ ...cancel, reason: e.target.value })} placeholder={tAttr('Why? e.g. Order cancelled, or expired unused')} data-testid="lc-cancel-reason" />
           <Btn variant="danger" disabled={busy || cancel.reason.trim().length < 3} onClick={() => void serverAct(() => cancelLcOnServer(cancel.id, cancel.reason), r => `${r.docNo} cancelled: margin returned to the account.`).then(r => { if (r) { setCancel(null); void reload() } })} data-testid="lc-cancel-save">Cancel the LC</Btn></div>
       </Section>}
 

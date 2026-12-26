@@ -1,5 +1,6 @@
 /* Multi-company (multi-tenant) screens: the company switcher, sign-up for a new company, the
    suspended / trial-ended screen, the Organization & Plan settings page and the platform Admin console. */
+import { tAttr } from '../lib/i18n'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { FieldHelp, FieldLabel } from './FieldHelp'
 import { FIELD_HELP } from '../lib/help/fields'
@@ -81,7 +82,7 @@ function OrgSwitcherDemo({ compact }: { compact?: boolean }) {
   const list = open ? listTenants() : []
   return (
     <div className="popover-anchor">
-      <button className={cx('org-btn', compact && 'org-btn-c')} onClick={() => setOpen(o => !o)} aria-expanded={open} data-testid="org-switcher" title="Switch company: each company has its own separate books">
+      <button className={cx('org-btn', compact && 'org-btn-c')} onClick={() => setOpen(o => !o)} aria-expanded={open} data-testid="org-switcher" title={tAttr('Switch company: each company has its own separate books')}>
         <OrgAvatar t={tenant} size={26} /><span className="org-btn-name hide-sm">{tenant.name}</span><ChevronDown size={14} />
       </button>
       {open && <>
@@ -135,16 +136,16 @@ export function SignupWizard({ onClose, onCreated }: { onClose: () => void; onCr
   return (
     <div className="modal-wrap" onKeyDown={e => { if (e.key === 'Escape') onClose() }}>
       <div className="drawer-backdrop" onClick={onClose} />
-      <div className="modal signup" role="dialog" aria-modal="true" aria-label="Create a new company" data-testid="signup">
+      <div className="modal signup" role="dialog" aria-modal="true" aria-label={tAttr('Create a new company')} data-testid="signup">
         <div className="signup-head">
           <div><h2>Create a new company</h2><p className="muted small">It gets its own separate books: chart of accounts, ledgers, stock, customers, suppliers, users and document numbers. Nothing is shared with your other companies.</p></div>
-          <button className="btn btn-ghost btn-sm" onClick={onClose} aria-label="Close"><X size={18} /></button>
+          <button className="btn btn-ghost btn-sm" onClick={onClose} aria-label={tAttr('Close')}><X size={18} /></button>
         </div>
         <ol className="signup-steps">{STEPS.map((s, i) => <li key={s} className={cx(i === step && 'on', i < step && 'done')}><span>{i < step ? <Check size={12} /> : i + 1}</span>{s}</li>)}</ol>
         <div className="signup-body">
           {step === 0 && <div className="signup-grid">
             <label className="field"><FieldLabel text="Company name" />
-              <input autoFocus value={f.name} placeholder="e.g. Blue Dune Trading" data-testid="su-name" onChange={e => set({ name: e.target.value, ...(slugEdited ? {} : { slug: slugify(e.target.value) }) })} /></label>
+              <input autoFocus value={f.name} placeholder={tAttr('e.g. Blue Dune Trading')} data-testid="su-name" onChange={e => set({ name: e.target.value, ...(slugEdited ? {} : { slug: slugify(e.target.value) }) })} /></label>
             <label className="field"><FieldLabel text="Legal name (optional)" />
               <input value={f.legalName} placeholder={f.name ? `${f.name} LLC` : 'As on the trade licence'} onChange={e => set({ legalName: e.target.value })} /></label>
             <label className="field field-wide"><FieldLabel text="Workspace address" />
@@ -168,8 +169,8 @@ export function SignupWizard({ onClose, onCreated }: { onClose: () => void; onCr
             <p className="muted small">Prices are illustrative for the demo. Change plan any time in Settings › Organization & plan.</p>
           </>}
           {step === 2 && <div className="signup-grid">
-            <label className="field"><FieldLabel text="Owner's name" /><input autoFocus value={f.owner.name} data-testid="su-owner" placeholder="Full name" onChange={e => set({ owner: { ...f.owner, name: e.target.value } })} /></label>
-            <label className="field"><FieldLabel text="Owner's email" /><input type="email" value={f.owner.email} data-testid="su-email" placeholder="name@company.com" onChange={e => set({ owner: { ...f.owner, email: e.target.value } })} /></label>
+            <label className="field"><FieldLabel text="Owner's name" /><input autoFocus value={f.owner.name} data-testid="su-owner" placeholder={tAttr('Full name')} onChange={e => set({ owner: { ...f.owner, name: e.target.value } })} /></label>
+            <label className="field"><FieldLabel text="Owner's email" /><input type="email" value={f.owner.email} data-testid="su-email" placeholder={tAttr('name@company.com')} onChange={e => set({ owner: { ...f.owner, email: e.target.value } })} /></label>
             <div className="field field-wide"><span className="field-label"><Palette size={13} /> Brand colour: used for the menu, buttons and printed documents<FieldHelp label="Brand colour" hkey="brand-colour" text={FIELD_HELP['brand-colour']} /></span>
               <div className="swatches">{SWATCHES.map(c => <button key={c} type="button" className={cx('swatch', f.brandColor === c && 'on')} style={{ background: c }} aria-label={`Colour ${c}`} aria-pressed={f.brandColor === c} onClick={() => set({ brandColor: c })} />)}</div></div>
             <div className="field field-wide"><FieldLabel text="Company logo (optional): you can add or change it later in Settings › Company Profile" />
@@ -236,11 +237,11 @@ export function LoginOrgBar() {
     <div className="login-org-bar" data-testid="login-org-bar">
       <OrgAvatar t={tenant} size={34} />
       <label className="login-org-sel"><span className="muted small">Company</span>
-        <select value={tenant.id} onChange={e => switchTo(e.target.value)} data-testid="login-org-select" aria-label="Company">
+        <select value={tenant.id} onChange={e => switchTo(e.target.value)} data-testid="login-org-select" aria-label={tAttr('Company')}>
           {list.map(t => <option key={t.id} value={t.id}>{t.name}{t.status === 'suspended' ? ' (suspended)' : t.status === 'trial' ? ' (trial)' : ''}</option>)}
         </select></label>
       <button className="btn btn-default btn-sm" onClick={() => setSignup(true)} data-testid="login-new-company"><Plus size={14} /> New company</button>
-      <button className="btn btn-ghost btn-sm" onClick={openAdmin} title="Platform admin: every company, plans, trials and suspensions" data-testid="login-admin"><ShieldCheck size={14} /> Admin</button>
+      <button className="btn btn-ghost btn-sm" onClick={openAdmin} title={tAttr('Platform admin: every company, plans, trials and suspensions')} data-testid="login-admin"><ShieldCheck size={14} /> Admin</button>
       {signup && <SignupWizard onClose={() => setSignup(false)} />}
     </div>
   )
@@ -283,7 +284,7 @@ export function OrganizationPage() {
         <Section title="This company">
           <div className="org-ident"><OrgAvatar t={tenant} size={48} /><div><h2>{tenant.name}</h2><div className="muted small">{data.company.legalName}</div></div><StatusChip t={tenant} /></div>
           <KV items={[
-            ['Workspace address', <span className="org-addr"><code>?org={tenant.slug}</code><button className="btn btn-ghost btn-sm" title="Copy link" onClick={() => navigator.clipboard?.writeText(addr)}><Copy size={13} /></button></span>],
+            ['Workspace address', <span className="org-addr"><code>?org={tenant.slug}</code><button className="btn btn-ghost btn-sm" title={tAttr('Copy link')} onClick={() => navigator.clipboard?.writeText(addr)}><Copy size={13} /></button></span>],
             ['Plan', <span>{planName(tenant.plan)} · AED {PLAN_PRICE[tenant.plan].toLocaleString()} / month <span className="muted small">(illustrative)</span></span>],
             ['Status', tenant.status === 'trial' ? `Free trial, ${left} day${left === 1 ? '' : 's'} left (ends ${fmtDate(tenant.trialEnds!)})` : tenant.status === 'active' ? 'Active, paid' : 'Suspended'],
             ['Users', `${st.users} of ${limit === Infinity ? 'unlimited' : limit} on this plan`],
@@ -370,9 +371,9 @@ export function AdminConsole() {
           <div className="akpi"><span>Monthly revenue (illustrative)</span><b>AED {monthlyRevenue(list).toLocaleString()}</b></div>
         </div>
         <div className="admin-filters">
-          <label className="admin-search"><Search size={15} /><input placeholder="Search company, address or owner" value={q} onChange={e => setQ(e.target.value)} data-testid="admin-search" /></label>
-          <select value={status} onChange={e => setStatus(e.target.value as typeof status)} aria-label="Status"><option value="all">All statuses</option><option value="active">Active</option><option value="trial">Trial</option><option value="suspended">Suspended</option></select>
-          <select value={plan} onChange={e => setPlan(e.target.value as typeof plan)} aria-label="Plan"><option value="all">All plans</option>{EDITIONS.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}</select>
+          <label className="admin-search"><Search size={15} /><input placeholder={tAttr('Search company, address or owner')} value={q} onChange={e => setQ(e.target.value)} data-testid="admin-search" /></label>
+          <select value={status} onChange={e => setStatus(e.target.value as typeof status)} aria-label={tAttr('Status')}><option value="all">All statuses</option><option value="active">Active</option><option value="trial">Trial</option><option value="suspended">Suspended</option></select>
+          <select value={plan} onChange={e => setPlan(e.target.value as typeof plan)} aria-label={tAttr('Plan')}><option value="all">All plans</option>{EDITIONS.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}</select>
         </div>
         <div className={cx('admin-body', s && 'with-detail')}>
           <div className="card table-card"><div className="table-wrap"><table className="dt" data-testid="admin-table">
@@ -391,7 +392,7 @@ export function AdminConsole() {
               {!rows.length && <tr><td colSpan={10} className="muted">No companies match.</td></tr>}
             </tbody></table></div></div>
           {s && <aside className="card admin-detail" data-testid="admin-detail">
-            <div className="admin-dhead"><OrgAvatar t={s} size={40} /><div><h2>{s.name}</h2><span className="muted small">?org={s.slug}</span></div><button className="btn btn-ghost btn-sm" onClick={() => setSel(null)} aria-label="Close"><X size={16} /></button></div>
+            <div className="admin-dhead"><OrgAvatar t={s} size={40} /><div><h2>{s.name}</h2><span className="muted small">?org={s.slug}</span></div><button className="btn btn-ghost btn-sm" onClick={() => setSel(null)} aria-label={tAttr('Close')}><X size={16} /></button></div>
             <StatusChip t={s} />
             <KV items={[
               ['Owner', `${s.owner.name} · ${s.owner.email}`],

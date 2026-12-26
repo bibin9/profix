@@ -10,7 +10,7 @@ import { xlsxRows } from '../lib/bankformats'
 import { employeesForImport, importOnServer } from '../lib/importServer'
 import { api, listValueOnServer, SERVER } from '../lib/server'
 import type { Employee } from '../lib/types'
-import { t as tx, tf } from '../lib/i18n'
+import { t as tx, tf, tAttr } from '../lib/i18n'
 import { TallySalesImport } from '../components/TallySalesImport'
 import { downloadBytes, writeSheet } from '../lib/xlsx'
 import { csvEscape, cx, downloadText, fmtAED, fmtDate, today } from '../lib/util'
@@ -36,7 +36,7 @@ export function DataImportPage() {
     <div data-testid="import-page">
       <PageHeader title="Data Import" subtitle={<span className="muted">Moving from Tally, another system or spreadsheets? Bring in your items, opening stock, customers, suppliers, employees, ledgers and opening balances in bulk. Every row is checked first: you see what will be added, what will be updated and what needs fixing, and nothing is saved until you click Import.</span>} />
       <div className="toolbar slim">
-        <div className="seg" role="tablist" aria-label="Import from">
+        <div className="seg" role="tablist" aria-label={tAttr('Import from')}>
           <button role="tab" aria-selected={source === 'file'} className={source === 'file' ? 'on' : ''} onClick={() => setSource('file')} data-testid="imp-src-file">From Excel or CSV</button>
           <button role="tab" aria-selected={source === 'tally'} className={source === 'tally' ? 'on' : ''} onClick={() => setSource('tally')} data-testid="imp-src-tally">From Tally</button>
         </div>
@@ -150,7 +150,7 @@ function FileImport({ kind, setKind }: { kind: ImportKind; setKind: (k: ImportKi
         {fileName && <span className="small muted">Loaded: <b>{fileName}</b></span>}
       </div>
       <details className="imp-paste"><summary className="small">Or paste rows copied from Excel, with the header row</summary>
-        <textarea rows={5} value={paste} onChange={e => setPaste(e.target.value)} placeholder={templateHeader(kind).slice(0, 5).join('\t') + '\t…'} aria-label="Pasted rows" data-testid="imp-paste" />
+        <textarea rows={5} value={paste} onChange={e => setPaste(e.target.value)} placeholder={templateHeader(kind).slice(0, 5).join('\t') + '\t…'} aria-label={tAttr('Pasted rows')} data-testid="imp-paste" />
         <Btn size="sm" disabled={!paste.trim()} onClick={() => load(parseDelimited(paste), 'Pasted rows')} data-testid="imp-paste-read">Read pasted rows</Btn>
       </details>
       <div className="toolbar slim imp-opts">
@@ -167,7 +167,7 @@ function FileImport({ kind, setKind }: { kind: ImportKind; setKind: (k: ImportKi
           {cm.missing.length > 0 && <span className="imp-err"> Missing: {cm.missing.join(', ')}.</span>}</p>
         <div className="imp-counts" data-testid="imp-counts">
           <Badge tone="green">{n.new} new</Badge> <Badge tone="blue">{n.update} to update</Badge> {n.skip > 0 && <Badge>{n.skip} skipped</Badge>} <Badge tone={n.error ? 'red' : 'neutral'}>{n.error} with errors</Badge>
-          <div className="seg" role="tablist" aria-label="Show rows">{(['all', 'error', 'ok'] as const).map(s => <button key={s} className={show === s ? 'on' : ''} onClick={() => setShow(s)}>{s === 'all' ? 'All rows' : s === 'error' ? 'Errors' : 'Ready'}</button>)}</div>
+          <div className="seg" role="tablist" aria-label={tAttr('Show rows')}>{(['all', 'error', 'ok'] as const).map(s => <button key={s} className={show === s ? 'on' : ''} onClick={() => setShow(s)}>{s === 'all' ? 'All rows' : s === 'error' ? 'Errors' : 'Ready'}</button>)}</div>
         </div>
         {missing.length > 0 && <div className="approval-box pending" data-testid="imp-missing"><div className="ab-head"><b>{tx('Not on your lists yet')}</b></div>
           <p className="small">{missing.map(m => `${m.list === 'item_category' ? tx('Category') : m.list === 'item_group' ? tx('Stock group') : tx('City')}: ${m.name}`).join(' · ')}</p>

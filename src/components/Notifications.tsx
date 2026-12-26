@@ -3,7 +3,7 @@ import { ls } from '../lib/tenants'
 import { showConversation } from '../lib/crmMessages'
 import { showReceivedEInvoices } from '../lib/einvReceived'
 import { Art } from './Art'
-import { t, tf } from '../lib/i18n'
+import { t, tf, tAttr } from '../lib/i18n'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Bell, Lock, PackageSearch, Truck, Clock, Wallet, Trophy, CalendarClock, IdCard, Plane, Banknote, Receipt } from 'lucide-react'
 import { docAlerts, monthOf } from '../lib/hr'
@@ -132,7 +132,7 @@ export function Notifications() {
         <Bell size={18} /><span className="hide-sm">{label}</span>{unread > 0 && <> <span className="notif-count" data-testid="notif-count">{count}</span></>}
       </button>
       {open && (
-        <div className="notif-pop" role="dialog" aria-label="Notifications">
+        <div className="notif-pop" role="dialog" aria-label={tAttr('Notifications')}>
           <div className="notif-head"><b>{t('Notifications')}</b><span className="muted small">{notes.length} alert{notes.length === 1 ? '' : 's'}</span>{unread > 0 && <button className="link small" onClick={markAll} data-testid="notif-read">{t('Mark all as read')}</button>}</div>
           {notes.length === 0 ? <div className="notif-empty"><Art name="bell" size={110} /><p className="muted">Nothing needs attention.</p></div> : (
             <ul>{notes.slice(0, 30).map(n => (

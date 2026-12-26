@@ -1,4 +1,4 @@
-import { tStatus } from '../lib/i18n'
+import { tStatus, tAttr } from '../lib/i18n'
 import { useState } from 'react'
 import { MessageCircle, PlugZap, ScrollText, FileText, Users, Send, CheckCheck, AlertTriangle, Smartphone, Cloud, Plus, Trash2 } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -80,7 +80,7 @@ function Connection({ admin, onDone }: { admin: boolean; onDone: () => void }) {
       </Section>
       <Section title="Send a test message">
         <p className="small muted">{s.mode === 'cloud' ? 'Sends the hello_world template to a number, usually your own phone, to check that everything works.' : 'Opens WhatsApp with a test message to a number, usually your own phone.'}</p>
-        <div className="inline-form"><input value={testTo} onChange={e => setTestTo(e.target.value)} placeholder="+971 50 123 4567" aria-label="Test number" data-testid="wa-test-to" />
+        <div className="inline-form"><input value={testTo} onChange={e => setTestTo(e.target.value)} placeholder="+971 50 123 4567" aria-label={tAttr('Test number')} data-testid="wa-test-to" />
           <Btn perm={['settings', 'create']} variant="primary" icon={<Send size={15} />} disabled={!testTo.trim()} onClick={() => { let ok = false; let txt = ''; let to = ''
             if (act(dd => { const m = sendTest(dd, testTo, user.id); ok = m.status !== 'Failed'; txt = m.text; to = m.to }, () => ok ? (s.mode === 'cloud' ? 'Test message sent. Watch it turn Delivered and Read under Messages.' : 'WhatsApp opened with the test message.') : 'The test failed: see Messages.')) {
               if (s.mode === 'manual') window.open(`https://wa.me/${to}?text=${encodeURIComponent(txt)}`, '_blank', 'noopener'); setTestTo('') } }} data-testid="wa-test-send">Send test</Btn></div>
@@ -91,7 +91,7 @@ function Connection({ admin, onDone }: { admin: boolean; onDone: () => void }) {
   return (
     <>
       <Section title="How do you want to send?">
-        <div className="einv-asps" role="radiogroup" aria-label="Way of sending">
+        <div className="einv-asps" role="radiogroup" aria-label={tAttr('Way of sending')}>
           <button role="radio" aria-checked={mode === 'manual'} disabled={!admin} className={cx('country-card', mode === 'manual' && 'on')} onClick={() => setMode('manual')} data-testid="wa-mode-manual">
             <b><Smartphone size={15} aria-hidden /> Manual: your own WhatsApp</b><span className="small muted">No Meta account needed. PROfix fills in the message and opens WhatsApp; you press Send. Free.</span></button>
           <button role="radio" aria-checked={mode === 'cloud'} disabled={!admin} className={cx('country-card', mode === 'cloud' && 'on')} onClick={() => setMode('cloud')} data-testid="wa-mode-cloud">
@@ -181,7 +181,7 @@ function Templates({ admin }: { admin: boolean }) {
     </Section>
     {adding && <Section title="New template">
       <div className="form-grid">
-        <Field label="Name"><input value={f.label} onChange={e => setF({ ...f, label: e.target.value })} placeholder="Order confirmation" data-testid="wa-tpl-label" /></Field>
+        <Field label="Name"><input value={f.label} onChange={e => setF({ ...f, label: e.target.value })} placeholder={tAttr('Order confirmation')} data-testid="wa-tpl-label" /></Field>
         <Field label="Used for"><select value={f.kind} onChange={e => setF({ ...f, kind: e.target.value as WaKind })} data-testid="wa-tpl-kind">{(['invoice', 'quotation', 'statement', 'reminder'] as WaKind[]).map(k => <option key={k} value={k}>{WA_KIND_LABEL[k]}</option>)}</select></Field>
         <Field label="Language"><select value={f.language} onChange={e => setF({ ...f, language: e.target.value as 'en' | 'ar' })}><option value="en">English</option><option value="ar">Arabic</option></select></Field>
         <Field label="Attachment"><label className="check"><input type="checkbox" checked={f.pdf} onChange={e => setF({ ...f, pdf: e.target.checked })} /> Send the PDF with it</label></Field>

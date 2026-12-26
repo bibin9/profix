@@ -1,4 +1,4 @@
-import { t as tr, tStatus } from '../lib/i18n'
+import { t as tr, tStatus, tAttr } from '../lib/i18n'
 import { DateSlicer } from '../components/DateSlicer'
 import { useMemo, useState } from 'react'
 import { Plus, FolderKanban, Clock, Receipt, AlertTriangle, Wrench, ShieldCheck, Copy, ChevronLeft, ChevronRight } from 'lucide-react'
@@ -73,7 +73,7 @@ function DemoTasksPage() {
       {nt && <Section title="New task" className="card pad">
         <div className="form-grid">
           <Field label="Project"><select value={nt.projectId} onChange={e => setNt({ ...nt, projectId: e.target.value })} data-testid="nt-project">{openProjects.map(p => <option key={p.id} value={p.id}>{p.no} · {p.name}</option>)}</select></Field>
-          <Field label="Task" wide><input value={nt.title} onChange={e => setNt({ ...nt, title: e.target.value })} placeholder="e.g. Second-fix wiring, block B" data-testid="nt-title" /></Field>
+          <Field label="Task" wide><input value={nt.title} onChange={e => setNt({ ...nt, title: e.target.value })} placeholder={tAttr('e.g. Second-fix wiring, block B')} data-testid="nt-title" /></Field>
           <Field label="Assigned to"><select value={nt.empId} onChange={e => setNt({ ...nt, empId: e.target.value })}><option value="">Unassigned</option>{idx.data.employees.filter(e => e.status !== 'Left').map(e => <option key={e.id} value={e.id}>{e.name}</option>)}</select></Field>
           <Field label="Due"><input type="date" value={nt.due} onChange={e => setNt({ ...nt, due: e.target.value })} /></Field>
           <Field label="Estimated hours"><input type="number" min={0} value={nt.est} onChange={e => setNt({ ...nt, est: e.target.value })} /></Field>
@@ -184,9 +184,9 @@ export function ShiftsPage() {
       <PageHeader title="Shift Roster" subtitle={<span className="muted">Who works which shift each day. Warehouse and delivery teams run morning and evening shifts; the office works day hours.</span>}
         actions={<Btn perm={['hr', 'create']} icon={<Copy size={16} />} disabled={busy} onClick={() => act(d => copyWeek(d, ws, user.id), `Roster copied to the week of ${fmtDate(addDays(ws, 7))}.`)} data-testid="roster-copy">Copy this week to next week</Btn>} />
       <div className="toolbar slim">
-        <button className="icon-btn" onClick={() => setWs(addDays(ws, -7))} aria-label="Previous week"><ChevronLeft size={18} /></button>
+        <button className="icon-btn" onClick={() => setWs(addDays(ws, -7))} aria-label={tAttr('Previous week')}><ChevronLeft size={18} /></button>
         <b data-testid="roster-week">Week of {fmtDate(ws)}</b>
-        <button className="icon-btn" onClick={() => setWs(addDays(ws, 7))} aria-label="Next week" data-testid="roster-next"><ChevronRight size={18} /></button>
+        <button className="icon-btn" onClick={() => setWs(addDays(ws, 7))} aria-label={tAttr('Next week')} data-testid="roster-next"><ChevronRight size={18} /></button>
         <span className="muted small">{types.map(t => `${t.name} ${t.start}–${t.end}`).join(' · ')}</span>
       </div>
       <div className="card table-card"><div className="dt-wrap"><table className="dt roster" data-testid="roster">

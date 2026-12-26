@@ -1,3 +1,4 @@
+import { tAttr } from '../lib/i18n'
 import { ArrowRight, Briefcase, Check, Factory, Globe2, HardHat, Store, Truck } from 'lucide-react'
 import { useState } from 'react'
 import { useApp } from '../lib/store'
@@ -46,7 +47,7 @@ export function IndustryPick({ onDone }: { onDone: () => void }) {
     <div className="ipick" data-testid="industry-pick" dir={ar ? 'rtl' : undefined}>
       <header className="ipick-top">
         <div className="ipick-logo logo-tagged"><Wordmark height={32} /><Tagline /></div>
-        <ol className="ipick-steps" aria-label="Setup steps">
+        <ol className="ipick-steps" aria-label={tAttr('Setup steps')}>
           <li className="on"><span>1</span>{ar ? 'النشاط' : 'Industry'}</li>
           <li><span>2</span>{ar ? 'الباقة والدخول' : 'Edition and sign in'}</li>
         </ol>
@@ -55,7 +56,7 @@ export function IndustryPick({ onDone }: { onDone: () => void }) {
       <main className="ipick-main">
         <h1>{ar ? 'ما نوع نشاط هذه الشركة؟' : 'What kind of business is this?'}</h1>
         <p className="ipick-sub">{ar ? 'اختر نشاطًا واحدًا أو أكثر. ستظهر فقط الشاشات والقوائم التي يستخدمها.' : 'Pick one, or several if the company does more than one thing. You will only see the menus and forms it uses.'}</p>
-        <div className="ipick-grid" role="group" aria-label="Industries">
+        <div className="ipick-grid" role="group" aria-label={tAttr('Industries')}>
           {INDUSTRIES.map((i, n) => { const on = sel.includes(i.id); return (
             <button key={i.id} type="button" className={`ipick-card${on ? ' on' : ''}${i.id === 'trading' ? ' lead' : ''}`} aria-pressed={on} onClick={() => toggle(i.id)}
               data-testid={`ipick-${i.id}`} style={{ animationDelay: `${n * 50}ms` }}>

@@ -5,7 +5,7 @@ import { Btn } from './common'
 import { advancesOnServer, applyAdvanceOnServer, type BillAdvanceOut } from '../lib/server'
 import { fmtAED, fmtDate, round2 } from '../lib/util'
 import { advances, planAdvances } from '../lib/terms'
-import { t, tf } from '../lib/i18n'
+import { t, tf, tfParts, tAttr } from '../lib/i18n'
 
 /**
  * On the server: a customer's advance (an overpayment or a refund kept on account) applied to this open invoice, or our
@@ -28,10 +28,9 @@ export function ApplyAdvancePanel({ kind, id, partyId, bal }: { kind: 'invoice' 
   const apply = () => void serverAct(() => applyAdvanceOnServer(kind, id, amt ? amount : undefined),
     r => `Advance ${r.docNo} of ${fmtAED(Number(r.amount))} applied. ${Number(r.outstanding) > 0 ? `${fmtAED(Number(r.outstanding))} is still open.` : `The ${kind} is settled.`}`).then(r => { if (r) setAmt('') })
   return <Section title="Apply advance">
-    <p className="small" data-testid="adv-held">{kind === 'invoice' ? <>{who} has <b>{fmtAED(held)}</b> paid in advance. Apply it to this invoice instead of asking for payment.</>
-      : <>{who} holds <b>{fmtAED(held)}</b> of our advance payments. Set it against this bill instead of paying again.</>}</p>
+    <p className="small" data-testid="adv-held">{tfParts(kind === 'invoice' ? '{who} has {amt} paid in advance. Apply it to this invoice instead of asking for payment.' : '{who} holds {amt} of our advance payments. Set it against this bill instead of paying again.', { who: <span key="who">{who}</span>, amt: <b key="amt">{fmtAED(held)}</b> })}</p>
     <div className="inline-form" data-testid="adv-apply-form">
-      <input type="number" min={0} max={max} step={0.01} value={amt} placeholder={max.toFixed(2)} onChange={e => setAmt(e.target.value)} aria-label="Advance to apply" data-testid="adv-amount" />
+      <input type="number" min={0} max={max} step={0.01} value={amt} placeholder={max.toFixed(2)} onChange={e => setAmt(e.target.value)} aria-label={tAttr('Advance to apply')} data-testid="adv-amount" />
       <Btn perm={['finance', 'post']} variant="primary" disabled={busy || !(amount > 0) || amount > max + 0.004} onClick={apply} data-testid="adv-apply">Apply advance</Btn>
     </div>
   </Section>

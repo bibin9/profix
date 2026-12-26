@@ -11,6 +11,8 @@ import { Plus, Printer, Download, Mail, CheckCircle2, Lock, Landmark, Wallet, Al
 import { useApp } from '../lib/store'
 import { useDraftTab } from '../drawers/PostingDraft'
 import { ServerStatementsPage } from './ServerClosing'
+import { t as tr, tf, tAttr } from '../lib/i18n'
+import { tIssue } from '../lib/einvWords'
 import { journalFor, vatSummary, vatPeriods, ACC } from '../lib/accounting'
 import { pdcMaturity, statementOfAccount, statementEmail, fileVatReturn, payVatReturn, vatReturnFor, ftaAuditFile, corporateTax, fiscalYear, bookCorporateTax, ctDefaults, CT_THRESHOLD, SBR_REVENUE, postOpeningBalances, openingCheck, parseOpeningRows, bouncedCount, type OpeningInput } from '../lib/tax'
 import { invoiceBalance } from '../lib/engine'
@@ -133,7 +135,7 @@ function DemoStatementsPage() {
 
 /* ---------------- VAT 201 ---------------- */
 export function Vat201Page() {
-  const { idx, act, user, busy, toast, server, serverAct } = useApp()
+  const { idx, act, user, busy, toast, server, serverAct, openDrawer } = useApp()
   const t = today()
   const periods = vatPeriods(t, 4)
   const [pid, setPid] = useState(periods[0].id)
@@ -145,7 +147,7 @@ export function Vat201Page() {
   const srv = server && sv?.id === p.id ? sv.r : undefined
   const N = (x: string | undefined) => Number(x ?? 0)
   const v = srv ? {
-    emirates: srv.box1.map(e => ({ emirate: e.name, net: N(e.amount), vat: N(e.vat), branches: e.branches?.map(b => ({ name: b.name, net: N(b.amount) })) })),
+    emirates: srv.box1.map(e => ({ code: e.emirate, emirate: e.name, net: N(e.amount), vat: N(e.vat), branches: e.branches?.map(b => ({ name: b.name, net: N(b.amount) })) })),
     box3: { net: N(srv.box3.amount), vat: N(srv.box3.vat) }, box4: N(srv.box4.amount), box5: N(srv.box5.amount), box6: { net: N(srv.box6.amount), vat: N(srv.box6.vat) },
     box9: { net: N(srv.box9.amount), vat: N(srv.box9.vat) }, box10: { net: N(srv.box10.amount), vat: N(srv.box10.vat) },
     outNet: N(srv.box8.amount), outVat: N(srv.box8.vat), inNet: N(srv.box11.amount), inVat: N(srv.box11.vat), payable: N(srv.box14),
@@ -157,57 +159,68 @@ export function Vat201Page() {
   const banks = idx.data.accounts.filter(a => a.bank)
   const [bank, setBank] = useState(banks[0]?.code ?? ACC.bank)
   const faf = () => { const f = ftaAuditFile(idx, p.from, p.to); downloadText(`FAF_${idx.data.company.trn}_${p.id}.csv`, f.csv); toast('ok', `FTA audit file downloaded: ${f.counts.supplies} supply lines, ${f.counts.purchases} purchase lines, ${f.counts.gl} ledger lines.`) }
-  const row = (box: string, label: string, net: number | null, vat: number | null, testid?: string) => <tr><td>{box}. {label}</td><td className="num">{net === null ? '' : fmtAED(net)}</td><td className="num" data-testid={testid}>{vat === null ? '' : fmtAED(vat)}</td></tr>
+  // 26 Dec (UAT: no way from a box to its documents): the figures of a box that has any open its documents in a side panel
+  const docsOf = (box: string, label: string, emirate?: string) => () => openDrawer({ kind: 'vat-box', from: p.from, to: p.to, box, emirate, label })
+  const fig = (n: number | null, open: (() => void) | null, label: string, testid?: string) => <td className="num" data-testid={testid}>{n === null ? '' : open ? <button type="button" className="link vat-fig" onClick={open} title={tr('See the documents in this box')} aria-label={`${label}: ${fmtAED(n)}. ${tr('See the documents in this box')}`}>{fmtAED(n)}</button> : fmtAED(n)}</td>
+  const row = (box: string, name: string, net: number | null, vat: number | null, testid?: string) => {
+    const label = `${box}. ${tr(name)}`, open = net || vat ? docsOf(box, label) : null
+    return <tr data-testid={`vat-row-${box}`}><td>{label}</td>{fig(net, open, label)}{fig(vat, open, label, testid)}</tr>
+  }
+  const total = (box: string, name: string, net: number, vat: number, testid: string) => { const label = `${box}. ${tr(name)}`, open = net || vat ? docsOf(box, label) : null
+    return <tr className="st-total" data-testid={`vat-row-${box}`}><td>{label}</td>{fig(net, open, label)}{fig(vat, open, label, testid)}</tr> }
   return (
     <div>
-      <PageHeader title="VAT Return (VAT 201)" subtitle={<span className="muted">The FTA's VAT 201 boxes, filled from posted invoices, credit notes and bills. File it here to lock the period.</span>}
-        actions={<><Btn icon={<Download size={16} />} onClick={faf} data-testid="vat-faf">FTA audit file</Btn><Btn icon={<Printer size={16} />} onClick={() => window.print()}>Print</Btn></>} />
-      <div className="toolbar slim"><label className="tf"><span>Tax period</span><select value={pid} onChange={e => setPid(e.target.value)} data-testid="vat-period">{periods.map(x => <option key={x.id} value={x.id}>{x.label}{vatReturnFor(idx.data, x.id) ? ' · filed' : ''}</option>)}</select></label>
-        <StatusBadge status={state} /><span className="muted small">{filed ? `Filed ${fmtDate(filed.filedOn)} as ${filed.no}${filed.paidOn ? `, paid ${fmtDate(filed.paidOn)}` : ''}` : `Filing and payment due ${fmtDate(due)}${daysBetween(t, due) >= 0 ? ` (in ${daysBetween(t, due)} days)` : ` (${-daysBetween(t, due)} days ago)`}`}</span></div>
+      <PageHeader title="VAT Return (VAT 201)" subtitle={<span className="muted">{tr("The FTA's VAT 201 boxes, filled from posted invoices, credit notes and bills. Click a figure to see its documents. File it here to lock the period.")}</span>}
+        actions={<><Btn icon={<Download size={16} />} onClick={faf} data-testid="vat-faf">{tr('FTA audit file')}</Btn><Btn icon={<Printer size={16} />} onClick={() => window.print()}>{tr('Print')}</Btn></>} />
+      <div className="toolbar slim"><label className="tf"><span>{tr('Tax period')}</span><select value={pid} onChange={e => setPid(e.target.value)} data-testid="vat-period">{periods.map(x => <option key={x.id} value={x.id}>{x.label}{vatReturnFor(idx.data, x.id) ? ` · ${tr('filed')}` : ''}</option>)}</select></label>
+        <StatusBadge status={state} /><span className="muted small">{filed ? filed.paidOn ? tf('Filed {date} as {no}, paid {paid}', { date: fmtDate(filed.filedOn), no: filed.no, paid: fmtDate(filed.paidOn) }) : tf('Filed {date} as {no}', { date: fmtDate(filed.filedOn), no: filed.no })
+          : daysBetween(t, due) >= 0 ? tf('Filing and payment due {date} (in {n} days)', { date: fmtDate(due), n: daysBetween(t, due) }) : tf('Filing and payment due {date} ({n} days ago)', { date: fmtDate(due), n: -daysBetween(t, due) })}</span></div>
       {server && sv?.id === p.id && sv.err && <p className="banner warn small" data-testid="vat-server-err">{sv.err}</p>}
-      {srv && <p className={cx('banner small', srv.ledger.agrees ? '' : 'warn')} data-testid="vat-ledger">{srv.ledger.agrees ? 'From the posted documents on the server; the VAT accounts in the ledger agree.' : 'From the posted documents on the server.'}{srv.warnings.map(w => <span key={w}> {w}</span>)}</p>}
-      {filed && <p className="banner small" data-testid="vat-locked"><Lock size={15} aria-hidden /> {p.label} is filed and locked. Invoices, credit notes and bills can no longer be dated inside it.</p>}
+      {srv && <p className={cx('banner small', srv.ledger.agrees ? '' : 'warn')} data-testid="vat-ledger">{tr(srv.ledger.agrees ? 'From the posted documents on the server; the VAT accounts in the ledger agree.' : 'From the posted documents on the server.')}{srv.warnings.map(w => <span key={w}> {tIssue(w)}</span>)}</p>}
+      {filed && <p className="banner small" data-testid="vat-locked"><Lock size={15} aria-hidden /> {tf('{period} is filed and locked. Invoices, credit notes and bills can no longer be dated inside it.', { period: p.label })}</p>}
       <div className="two-col">
         <Section title="VAT on sales and all other outputs">
-          <table className="dt statement"><thead><tr><th>Box</th><th className="num">Amount (AED)</th><th className="num">VAT (AED)</th></tr></thead><tbody>
+          <table className="dt statement"><thead><tr><th>{tr('Box')}</th><th className="num">{tr('Amount (AED)')}</th><th className="num">{tr('VAT (AED)')}</th></tr></thead><tbody>
             {v.emirates.map((e, i) => {
               // the server says what each branch in the emirate sold (before VAT, less credit notes), so box 1 can be matched
               // to a branch's sales on Home figure by figure; the demo names the branches only
               const sold = (e as { branches?: { name: string; net: number }[] }).branches
               const brs = sold?.length ? sold.map(b => `${b.name} ${fmtAED(b.net)}`) : idx.data.branches.filter(b => branchEmirate(b, !!server) === e.emirate).map(b => b.name)
-              return <tr key={e.emirate}><td>1{String.fromCharCode(97 + i)}. Standard rated supplies in {e.emirate}{brs.length > 0 && <div className="muted small" data-testid={`vat-box1-branches-${i}`}>{brs.length === 1 ? 'Branch' : 'Branches'}: {brs.join(', ')}</div>}</td><td className="num">{fmtAED(e.net)}</td><td className="num">{fmtAED(e.vat)}</td></tr> })}
+              const label = `1${String.fromCharCode(97 + i)}. ${tf('Standard rated supplies in {emirate}', { emirate: tr(e.emirate) })}`
+              const open = e.net || e.vat ? docsOf('1', label, (e as { code?: string }).code ?? e.emirate) : null
+              return <tr key={e.emirate} data-testid={`vat-row-1${String.fromCharCode(97 + i)}`}><td>{label}{brs.length > 0 && <div className="muted small" data-testid={`vat-box1-branches-${i}`}>{tr(brs.length === 1 ? 'Branch' : 'Branches')}: {brs.join(', ')}</div>}</td>{fig(e.net, open, label)}{fig(e.vat, open, label)}</tr> })}
             {row('2', 'Tax refunds provided to tourists', 0, 0)}
             {row('3', 'Supplies subject to the reverse charge', v.box3.net, v.box3.vat, 'vat-box3')}
             {row('4', 'Zero rated supplies (exports)', v.box4, null, 'vat-box4')}
             {row('5', 'Exempt supplies', v.box5, null)}
             {row('6', 'Goods imported into the UAE', v.box6.net, v.box6.vat, 'vat-box6')}
             {row('7', 'Adjustments to goods imported', 0, 0)}
-            <tr className="st-total"><td>8. Totals</td><td className="num">{fmtAED(v.outNet)}</td><td className="num" data-testid="vat-out">{fmtAED(v.outVat)}</td></tr>
+            {total('8', 'Totals', v.outNet, v.outVat, 'vat-out')}
           </tbody></table>
-          <p className="muted small" data-testid="vat-basis">Box 1 adds up every branch in the same emirate, before VAT, for the whole tax period {fmtRange(p.from, p.to)}, less credit notes dated in it. Sales on Home are per branch for the period chosen there, so the two differ unless both cover the same branches and dates.</p>
+          <p className="muted small" data-testid="vat-basis">{tf('Box 1 adds up every branch in the same emirate, before VAT, for the whole tax period {range}, less credit notes dated in it. Sales on Home are per branch for the period chosen there, so the two differ unless both cover the same branches and dates.', { range: fmtRange(p.from, p.to) })}</p>
         </Section>
         <Section title="VAT on expenses and all other inputs">
-          <table className="dt statement"><thead><tr><th>Box</th><th className="num">Amount (AED)</th><th className="num">Recoverable VAT</th></tr></thead><tbody>
+          <table className="dt statement"><thead><tr><th>{tr('Box')}</th><th className="num">{tr('Amount (AED)')}</th><th className="num">{tr('Recoverable VAT')}</th></tr></thead><tbody>
             {row('9', 'Standard rated expenses', v.box9.net, v.box9.vat)}
             {row('10', 'Supplies subject to the reverse charge', v.box10.net, v.box10.vat, 'vat-box10')}
-            <tr className="st-total"><td>11. Totals</td><td className="num">{fmtAED(v.inNet)}</td><td className="num" data-testid="vat-in">{fmtAED(v.inVat)}</td></tr>
+            {total('11', 'Totals', v.inNet, v.inVat, 'vat-in')}
           </tbody></table>
           <div className="vat-net">
-            <div><span>12. Total value of due tax for the period</span><b>{fmtAED(v.outVat)}</b></div>
-            <div><span>13. Total value of recoverable tax for the period</span><b>{fmtAED(v.inVat)}</b></div>
-            <div className="vat-pay"><span>14. {v.payable >= 0 ? 'Payable tax for the period' : 'Refundable tax for the period'}</span><b data-testid="vat-payable">{fmtAED(Math.abs(v.payable))}</b></div>
+            <div><span>12. {tr('Total value of due tax for the period')}</span><b>{fmtAED(v.outVat)}</b></div>
+            <div><span>13. {tr('Total value of recoverable tax for the period')}</span><b>{fmtAED(v.inVat)}</b></div>
+            <div className="vat-pay"><span>14. {tr(v.payable >= 0 ? 'Payable tax for the period' : 'Refundable tax for the period')}</span><b data-testid="vat-payable">{fmtAED(Math.abs(v.payable))}</b></div>
           </div>
           <div className="vat-actions">
-            {!filed && <Btn perm={['finance', 'post']} variant="primary" disabled={busy || !ended} title={!ended ? 'The period has not ended yet' : undefined} icon={<FileText size={16} />} onClick={() => { const msg = `${p.label} filed. The period is locked and AED ${fmtAED(v.payable)} moved to VAT due to the FTA.`; if (server) void serverAct(() => fileVatReturnOnServer({ periodId: p.id, label: p.label, from: p.from, to: p.to }), msg); else act(d => fileVatReturn(d, p.id, user.id), msg) }} data-testid="vat-file">{ended ? 'Mark as filed with the FTA' : 'File after the period ends'}</Btn>}
+            {!filed && <Btn perm={['finance', 'post']} variant="primary" disabled={busy || !ended} title={!ended ? tr('The period has not ended yet') : undefined} icon={<FileText size={16} />} onClick={() => { const msg = `${p.label} filed. The period is locked and AED ${fmtAED(v.payable)} moved to VAT due to the FTA.`; if (server) void serverAct(() => fileVatReturnOnServer({ periodId: p.id, label: p.label, from: p.from, to: p.to }), msg); else act(d => fileVatReturn(d, p.id, user.id), msg) }} data-testid="vat-file">{tr(ended ? 'Mark as filed with the FTA' : 'File after the period ends')}</Btn>}
             {filed && !filed.paidOn && filed.payable > 0 && <><MasterSelect kind="bank" newOnServer value={bank} onChange={v => setBank(v)} aria-label="Pay from">{banks.map(b => <option key={b.code} value={b.code}>{b.name}</option>)}</MasterSelect>
-              <Btn perm={['finance', 'post']} variant="primary" disabled={busy} onClick={() => server ? void serverAct(() => payVatReturnOnServer(filed.id, bank), `VAT for ${p.label} paid to the FTA.`) : act(d => payVatReturn(d, filed.id, bank, user.id), `VAT for ${p.label} paid to the FTA.`)} data-testid="vat-pay">Pay {fmtAED(filed.payable)} to the FTA</Btn></>}
-            {filed?.paidOn && <span className="ok-text"><CheckCircle2 size={15} /> Paid {fmtDate(filed.paidOn)}</span>}
+              <Btn perm={['finance', 'post']} variant="primary" disabled={busy} onClick={() => server ? void serverAct(() => payVatReturnOnServer(filed.id, bank), `VAT for ${p.label} paid to the FTA.`) : act(d => payVatReturn(d, filed.id, bank, user.id), `VAT for ${p.label} paid to the FTA.`)} data-testid="vat-pay">{tf('Pay {amt} to the FTA', { amt: fmtAED(filed.payable) })}</Btn></>}
+            {filed?.paidOn && <span className="ok-text"><CheckCircle2 size={15} /> {tr('Paid')} {fmtDate(filed.paidOn)}</span>}
           </div>
         </Section>
       </div>
       <Section title="Filed returns">
-        <table className="dt"><thead><tr><th>Return</th><th>Period</th><th>Filed</th><th className="num">Output VAT</th><th className="num">Input VAT</th><th className="num">Payable</th><th>Paid</th></tr></thead><tbody>
-          {(idx.data.vatReturns ?? []).length === 0 && <tr><td colSpan={7} className="empty-cell">No returns filed yet.</td></tr>}
+        <table className="dt"><thead><tr><th>{tr('Return')}</th><th>{tr('Period')}</th><th>{tr('Filed')}</th><th className="num">{tr('Output VAT')}</th><th className="num">{tr('Input VAT')}</th><th className="num">{tr('Payable')}</th><th>{tr('Paid')}</th></tr></thead><tbody>
+          {(idx.data.vatReturns ?? []).length === 0 && <tr><td colSpan={7} className="empty-cell">{tr('No returns filed yet.')}</td></tr>}
           {[...(idx.data.vatReturns ?? [])].reverse().map(r => <tr key={r.id}><td><b>{r.no}</b></td><td>{r.label}</td><td>{fmtDate(r.filedOn)}</td><td className="num">{fmtAED(r.outVat)}</td><td className="num">{fmtAED(r.inVat)}</td><td className="num">{fmtAED(r.payable)}</td><td>{r.paidOn ? fmtDate(r.paidOn) : <StatusBadge status="Unpaid" />}</td></tr>)}
         </tbody></table>
       </Section>
@@ -374,7 +387,7 @@ export function OpeningBalancesPage() {
     const parties = kind === 'customer' ? idx.data.customers : idx.data.suppliers
     const upd = (i: number, patch: Record<string, unknown>) => setP(x => kind === 'customer' ? { ...x, invoices: x.invoices.map((r, j) => j === i ? { ...r, ...patch } : r) } : { ...x, bills: x.bills.map((r, j) => j === i ? { ...r, ...patch } : r) })
     return (
-      <table className="dt line-table"><thead><tr><th>{kind === 'customer' ? 'Customer' : 'Supplier'}</th><th>{kind === 'customer' ? 'Invoice no.' : 'Supplier invoice no.'} <span className="muted small">(optional)</span></th><th>Date</th><th>Due</th><th className="num">{kind === 'customer' ? 'Receivable, Dr (AED)' : 'Payable, Cr (AED)'}</th><th aria-label="Remove" /></tr></thead><tbody>
+      <table className="dt line-table"><thead><tr><th>{kind === 'customer' ? 'Customer' : 'Supplier'}</th><th>{kind === 'customer' ? 'Invoice no.' : 'Supplier invoice no.'} <span className="muted small">(optional)</span></th><th>Date</th><th>Due</th><th className="num">{kind === 'customer' ? 'Receivable, Dr (AED)' : 'Payable, Cr (AED)'}</th><th aria-label={tAttr('Remove')} /></tr></thead><tbody>
         {list.length === 0 && <tr><td colSpan={6} className="empty-cell">None yet. Add a row, add every {kind} at once, or paste from a spreadsheet.</td></tr>}
         {list.map((r, i) => { const pid = 'customerId' in r ? r.customerId : (r as { supplierId: string }).supplierId; return <tr key={i}>
           <td><MasterSelect kind={kind} newOnServer noOpen value={pid} onChange={v => upd(i, kind === 'customer' ? { customerId: v } : { supplierId: v })} testid={`ob-${kind}-party-${i}`} className={cx(!pid && 'bad')}><option value="">Choose…</option>{parties.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</MasterSelect></td>
@@ -382,7 +395,7 @@ export function OpeningBalancesPage() {
           <td><input type="date" value={r.date} onChange={e => upd(i, { date: e.target.value })} /></td>
           <td><input type="date" value={r.dueDate} onChange={e => upd(i, { dueDate: e.target.value })} /></td>
           <td className="num"><input type="number" className="amt" value={r.amount || ''} onChange={e => upd(i, { amount: Number(e.target.value) })} data-testid={`ob-${kind}-amt-${i}`} /></td>
-          <td><button className="link small" aria-label="Remove row" onClick={() => setP(x => kind === 'customer' ? { ...x, invoices: x.invoices.filter((_, j) => j !== i) } : { ...x, bills: x.bills.filter((_, j) => j !== i) })}>Remove</button></td></tr> })}
+          <td><button className="link small" aria-label={tAttr('Remove row')} onClick={() => setP(x => kind === 'customer' ? { ...x, invoices: x.invoices.filter((_, j) => j !== i) } : { ...x, bills: x.bills.filter((_, j) => j !== i) })}>Remove</button></td></tr> })}
       </tbody></table>
     )
   }

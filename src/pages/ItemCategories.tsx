@@ -5,7 +5,7 @@ import { catAttrNewOnServer, catAttrUpdateOnServer, catDeleteOnServer, catNewOnS
 import { catNodes, effectiveAttrs, itemsToReview, subtreeIds, treeOrder } from '../lib/catalogue'
 import type { CatAttr, CatNode } from '../lib/types'
 import { Btn, Field, Modal, Section } from '../components/ui'
-import { t as tx, tf } from '../lib/i18n'
+import { t as tx, tf, tAttr } from '../lib/i18n'
 
 /**
  * Masters › Item Categories (BR-18, BR-19): the nested category tree on the left; the one picked on the right, in the same
@@ -153,7 +153,7 @@ export function CategoryTree() {
       {attr && cur && <Modal title={attr.id ? `Edit ${attr.name}` : `New attribute for ${cur.path}`} onClose={() => setAttr(null)} actions={<>
         <Btn onClick={() => setAttr(null)}>Cancel</Btn><Btn variant="primary" disabled={!attr.name.trim() || (attr.kind === 'list' && !attr.optionsText.trim())} onClick={saveAttr} data-testid="cat-attr-save">Save</Btn></>}>
         <div className="form-grid flat" data-testid="cat-attr-form">
-          <Field label="Name" required><input autoFocus value={attr.name} onChange={e => setAttr({ ...attr, name: e.target.value })} placeholder="e.g. Tip size" data-testid="cat-attr-name" /></Field>
+          <Field label="Name" required><input autoFocus value={attr.name} onChange={e => setAttr({ ...attr, name: e.target.value })} placeholder={tAttr('e.g. Tip size')} data-testid="cat-attr-name" /></Field>
           <Field label="Unit" hint="Optional, e.g. mm, GSM"><input value={attr.unit} onChange={e => setAttr({ ...attr, unit: e.target.value })} data-testid="cat-attr-unit" /></Field>
           <Field label="Type"><select value={attr.kind} onChange={e => setAttr({ ...attr, kind: e.target.value as CatAttr['kind'] })} data-testid="cat-attr-kind"><option value="text">Text</option><option value="number">Number</option><option value="list">Dropdown (pick from values)</option></select></Field>
           {attr.kind === 'list' && <Field label="Values" required wide hint="Separate with commas, e.g. Black, Blue, Red"><input value={attr.optionsText} onChange={e => setAttr({ ...attr, optionsText: e.target.value })} data-testid="cat-attr-options" /></Field>}

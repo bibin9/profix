@@ -1,5 +1,6 @@
 /* Export (Excel, PDF, CSV, HTML in one menu) and WhatsApp on every report, next to Help above the page. */
 import { PrintBrand } from './PrintBrand'
+import { tAttr } from '../lib/i18n'
 import { t } from '../lib/i18n'
 import { useState } from 'react'
 import { FieldLabel } from './FieldHelp'
@@ -71,7 +72,7 @@ export function ReportShare() {
   return (
     <span className="report-share" role="group" aria-label={t('Share this report')} data-testid="report-share">
       <ExportMenu bar formats={files ? ['excel', 'pdf', 'csv', 'html'] : ['pdf']} onPick={pick} testid="share-export" />
-      {canExport && <button onClick={ownWa ?? openWa} className="wa" title="Send on WhatsApp" data-testid="share-whatsapp"><MessageCircle size={14} /> WhatsApp</button>}
+      {canExport && <button onClick={ownWa ?? openWa} className="wa" title={tAttr('Send on WhatsApp')} data-testid="share-whatsapp"><MessageCircle size={14} /> WhatsApp</button>}
       {wa && <Modal title={`Send "${wa.r.title}" on WhatsApp`} onClose={() => setWa(null)} actions={<>
         <Btn onClick={() => setWa(null)}>Cancel</Btn>
         <Btn variant="primary" icon={<Send size={15} />} onClick={send} disabled={!!wa.attachPdf && pdf.state === 'making'} data-testid="wa-send">Open WhatsApp</Btn></>}>

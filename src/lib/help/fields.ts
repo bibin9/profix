@@ -88,4 +88,7 @@ export const NOT_A_FIELD: Record<string, string> = {
   'dear-1': 'A sample line of a WhatsApp template, not a field.',
   'aed': 'A currency code shown beside an amount, not a field.',
   'doc': 'A short column heading for the document number; the document has its own help.',
+  'box': 'A column heading on the VAT return: the FTA box number and name.', 'recoverable-vat': 'A column heading on the VAT return: the VAT in boxes 9 to 11.',
+  'return': 'A column heading on the VAT return: the number of a filed return.', 'filed': 'A column heading on the VAT return: when it was filed.', 'paid': 'A column heading on the VAT return: when the tax was paid.',
+  'output-vat': 'A column heading on the VAT return: VAT on sales.', 'input-vat': 'A column heading on the VAT return: VAT on purchases.', 'payable': 'A column heading on the VAT return: output less input VAT.',
 }

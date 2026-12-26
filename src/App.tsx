@@ -12,7 +12,7 @@ import { Drawers } from './drawers/Drawers'
 import { DocumentViewerHost } from './components/DocumentViewer'
 import { Btn, Toasts, EmptyState, FocusBox } from './components/ui'
 import { FullViewExit } from './components/FullView'
-import { t, tf } from './lib/i18n'
+import { t, tf, tAttr } from './lib/i18n'
 // screens with charts load when first opened, so the chart code is not in the first download (redesign 9 Dec)
 const Overview = lazy(() => import('./reports/Overview').then(m => ({ default: m.Overview })))
 const Insights = lazy(() => import('./reports/Insights').then(m => ({ default: m.Insights })))
@@ -217,7 +217,7 @@ function Main({ held }: { held?: boolean } = {}) {
       <div className="workspace" inert={(compactNav && menu) || undefined}>
         {!compactNav && prefs.navLayout === 'top' && <TopNav />}
         <Topbar onMenu={compactNav ? () => setMenu(m => !m) : undefined} hideSearch={homeSearch} />
-        <main id="main" className={cx('content', route.module === 'reports' && (route.page ?? defaultPage('reports')) !== 'home' && 'rx')} tabIndex={-1}><Breadcrumbs />{!wrongAddress && (!route.page || screenOpen(route.module, route.page)) && (route.module === 'reports' || shown(route.module)) && <ReportPrintHead />}<div className="page-anim" key={route.module + '/' + (route.page ?? '')}><AppErrorBoundary inline><Suspense fallback={<div className="page-loading" aria-busy="true" role="progressbar" aria-label="Loading" />}>{page}</Suspense></AppErrorBoundary></div></main>
+        <main id="main" className={cx('content', route.module === 'reports' && (route.page ?? defaultPage('reports')) !== 'home' && 'rx')} tabIndex={-1}><Breadcrumbs />{!wrongAddress && (!route.page || screenOpen(route.module, route.page)) && (route.module === 'reports' || shown(route.module)) && <ReportPrintHead />}<div className="page-anim" key={route.module + '/' + (route.page ?? '')}><AppErrorBoundary inline><Suspense fallback={<div className="page-loading" aria-busy="true" role="progressbar" aria-label={tAttr('Loading')} />}>{page}</Suspense></AppErrorBoundary></div></main>
       </div>
       {mobile && <MobileBar onMenu={() => setMenu(m => !m)} inert={menu} />}
       {booksReady ? <Drawers /> : drawers.length > 0 && <div className="books-wait-over" onClick={closeAllDrawers}><div className="card"><BooksWait /></div></div>}

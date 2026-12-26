@@ -1,3 +1,4 @@
+import { tAttr } from '../lib/i18n'
 import { ItemCols, ItemHeads } from '../components/ItemFacts'
 import { useState } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
@@ -78,7 +79,7 @@ export function WebShopPage() {
       </Section>
 
       {admin && <Section title="Publish items">
-        <div className="inline-form"><input value={q} onChange={e => setQ(e.target.value)} placeholder="Search items" aria-label="Search items" data-testid="woo-search" />
+        <div className="inline-form"><input value={q} onChange={e => setQ(e.target.value)} placeholder={tAttr('Search items')} aria-label={tAttr('Search items')} data-testid="woo-search" />
           <Btn variant="primary" disabled={busy || !pick.length} onClick={() => act(dd => pushProducts(dd, pick, user.id), `${pick.length} item${pick.length === 1 ? '' : 's'} published.`) && setPick([])} data-testid="woo-publish">Publish {pick.length || ''}</Btn>
           <Btn variant="ghost" onClick={() => setPick(cands.map(i => i.sku))}>Tick all shown</Btn></div>
         {cands.length ? <table className="dt compact-table" data-testid="woo-cands"><thead><tr><th /><th>SKU</th><th>Item</th><ItemHeads /><th className="num">Price</th><th className="num">Free stock</th></tr></thead>

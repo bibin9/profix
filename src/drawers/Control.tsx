@@ -1,4 +1,4 @@
-import { t as tx, tf } from '../lib/i18n'
+import { t as tx, tf, tAttr } from '../lib/i18n'
 import { useEffect, useState } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
@@ -86,7 +86,7 @@ function AssetForm({ opened }: { opened?: Asset }) {
     <Drawer title={a ? tf('Edit {name}', { name: a.no }) : 'Add a fixed asset'} cancel={!!a} subtitle="Record something bought to use for years, not to resell. The purchase itself is booked through its bill or a journal."
       footer={<Actions><Btn perm={['finance', 'post']} variant="primary" disabled={busy} onClick={save} data-testid="asset-save">{a ? 'Save changes' : 'Add asset'}</Btn></Actions>}>
       <div className="form-grid">
-        <Field label="Name" required><input value={f.name} onChange={set('name')} placeholder="Forklift, laptop, delivery van…" data-testid="asset-name" /></Field>
+        <Field label="Name" required><input value={f.name} onChange={set('name')} placeholder={tAttr('Forklift, laptop, delivery van…')} data-testid="asset-name" /></Field>
         <Field label="Category"><select value={f.category} onChange={set('category')} data-testid="asset-category">{[...new Set(['Equipment', 'Warehouse equipment', 'Vehicles', 'Furniture', 'IT equipment', 'Buildings', f.category])].map(c => <option key={c}>{c}</option>)}</select></Field>
         <Field label="Account" required hint={stays}>{held ? <input value={`${f.account} · ${idx.data.accounts.find(x => x.code === f.account)?.name ?? ''}`} disabled data-testid="asset-account" /> : <MasterSelect kind="account" accountType="Asset" newOnServer value={f.account} onChange={v => setF(s => ({ ...s, account: v }))} testid="asset-account">{fixed.map(x => <option key={x.code} value={x.code}>{x.code} · {x.name}</option>)}</MasterSelect>}</Field>
         <Field label="Cost centre" required hint={stays}>{held ? <input value={idx.data.branches.find(b => b.id === f.branchId)?.name ?? f.branchId} disabled data-testid="asset-branch" /> : <MasterSelect kind="branch" newOnServer value={f.branchId} onChange={v => setF(s => ({ ...s, branchId: v }))} testid="asset-branch">{branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect>}</Field>
@@ -125,7 +125,7 @@ export function ClaimView({ id }: { id: string }) {
       {c.status === 'Rejected' && <p className="banner warn small">Rejected: {c.note}</p>}
       <div className="dt-wrap"><table className="dt"><thead><tr><th>{tx('Expense')}</th><th>{tx('Account')}</th><th className="num">{tx('Amount')}</th><th className="num">{tx('VAT')}</th></tr></thead>
         <tbody>{c.lines.map((l, i) => <tr key={i}><td>{l.description}</td><td>{l.account} · {idx.data.accounts.find(a => a.code === l.account)?.name}</td><td className="num">{fmtAED(l.amount)}</td><td className="num">{l.vat ? fmtAED(l.vat) : '—'}</td></tr>)}</tbody></table></div>
-      {c.status === 'Submitted' && <Field label="Note (required to reject)"><input value={note} onChange={e => setNote(e.target.value)} placeholder="Receipt missing, not a business expense…" data-testid="claim-note" /></Field>}
+      {c.status === 'Submitted' && <Field label="Note (required to reject)"><input value={note} onChange={e => setNote(e.target.value)} placeholder={tAttr('Receipt missing, not a business expense…')} data-testid="claim-note" /></Field>}
       {c.status === 'Approved' && <Field label="Pay from"><MasterSelect kind="bank" newOnServer value={bank} onChange={v => setBank(v)} testid="claim-bank">{idx.data.accounts.filter(a => a.bank).map(a => <option key={a.code} value={a.code}>{a.name}</option>)}</MasterSelect></Field>}
       {c.journalId && <p className="small"><button className="link" onClick={() => openDrawer({ kind: 'journal', id: c.journalId! })}>{tx('See the expense journal')}</button></p>}
       <RecordDetails ledger={server && can('finance', 'view') && c.status !== 'Submitted' && c.status !== 'Rejected'}>{server && can('finance', 'view') && c.status !== 'Submitted' && c.status !== 'Rejected' && <Postings sourceId={c.id} />}
