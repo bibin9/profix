@@ -65,4 +65,9 @@ export const DEC25_AR: Record<string, string> = {
   'An advance has less left than the amount typed.': 'المتبقي من إحدى الدفعات المقدمة أقل من المبلغ المكتوب.', 'The advances used are more than the bill.': 'الدفعات المقدمة المستخدمة أكبر من الفاتورة.',
   'Only a user who can post in Finance can change these amounts.': 'لا يغيّر هذه المبالغ إلا من يحق له الترحيل في المالية.',
   'This supplier has no order with goods received and not yet billed.': 'لا يوجد لهذا المورد أمر استُلمت بضاعته ولم يُفوتر بعد.',
+  // notes behind the i on the six stock figures and on a bill's advances
+  'Everything sold on open sales orders and not yet delivered, whether it is in stock or not.': 'كل ما بيع على أوامر البيع المفتوحة ولم يُسلَّم بعد، سواء كان في المخزون أم لا.',
+  'The part of Committed that the stock here does not cover.': 'الجزء من الملتزم به الذي لا يغطيه المخزون هنا.',
+  'Still to come into this warehouse on open purchase orders.': 'ما زال قادماً إلى هذا المستودع على أوامر الشراء المفتوحة.',
+  'How much of this advance the bill uses. The order\'s own advance is filled in; type the amount for one on account.': 'المبلغ الذي تستخدمه الفاتورة من هذه الدفعة المقدمة. دفعة الأمر نفسه تُملأ تلقائياً؛ واكتب المبلغ لدفعة على الحساب.',
 }

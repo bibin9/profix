@@ -175,7 +175,7 @@ export const SOURCES: Source[] = [
         const qty = st.get(key(it.sku, w.id)) ?? 0; if (!qty) continue
         const reserved = idx.reserved.get(key(it.sku, w.id)) ?? 0; const avg = avgCostAsOf(idx, it.sku, today())
         out.push({ _id: key(it.sku, w.id), _open: { kind: 'item', sku: it.sku }, sku: it.sku, item: it.name, category: it.category, brand: it.brand ?? '', group: it.group, uom: it.uom, branch: idx.branches.get(w.branchId)?.name, warehouse: w.name,
-          qty: notBelowZero(qty), reserved: Math.min(notBelowZero(qty), reserved), available: notBelowZero(qty - reserved), backOrder: notBelowZero(reserved - notBelowZero(qty)), reorder: it.reorderLevel, avg, value: round2(qty * avg), price: it.price, belowReorder: qty - reserved < it.reorderLevel ? 'Yes' : 'No' })
+          qty: notBelowZero(qty), reserved, available: notBelowZero(qty - reserved), backOrder: notBelowZero(reserved - notBelowZero(qty)), reorder: it.reorderLevel, avg, value: round2(qty * avg), price: it.price, belowReorder: qty - reserved < it.reorderLevel ? 'Yes' : 'No' })
       }
       return out
     },

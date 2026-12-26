@@ -36,11 +36,11 @@ test('more than is left on the advance, or than the bill, stops the save', () =>
 })
 
 const shown = (held: number, need: number) => stockShown({ balance: new Map([[key('A', 'W'), held]]), reserved: new Map([[key('A', 'W'), need]]) }, 'A', 'W')
-test("client's sheet: nothing on hand and an order for 5 is a back order of 5", () => {
-  const s = shown(0, 5); assert.deepEqual([s.available, s.onHand, s.committed, s.backOrder], [0, 0, 0, 5])
+test("client's sheet: nothing on hand and an order for 5 is 5 committed, all of it on back order", () => {
+  const s = shown(0, 5); assert.deepEqual([s.available, s.onHand, s.committed, s.backOrder], [0, 0, 5, 5])
 })
-test('PART1: 10 on hand and an order for 30 is 10 committed and 20 back order, so on hand = committed + available', () => {
-  const s = shown(10, 30); assert.deepEqual([s.available, s.onHand, s.committed, s.backOrder], [0, 10, 10, 20])
+test('PART1: 10 on hand and an order for 30 is 30 committed and 20 back order, so on hand + back order = committed + available', () => {
+  const s = shown(10, 30); assert.deepEqual([s.available, s.onHand, s.committed, s.backOrder], [0, 10, 30, 20])
   const f = shown(20, 0); assert.deepEqual([f.available, f.onHand, f.committed, f.backOrder], [20, 20, 0, 0])
   const p = shown(20, 5); assert.deepEqual([p.available, p.onHand, p.committed, p.backOrder], [15, 20, 5, 0])
 })

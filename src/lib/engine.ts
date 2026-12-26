@@ -62,14 +62,14 @@ export function balance(d: Data, sku: string, wh: string): number {
  *  figure (back order, delivered before receipt) and still counts in full wherever a quantity to buy or move is worked out:
  *  those use the index's balance and reserved as they are. */
 export const notBelowZero = (q: number) => Math.max(0, q)
-/** On hand, reserved and available of an item in one warehouse, to show. `reserved` is all that open orders still need here;
- *  client, 26 Dec: of it, `committed` is what the stock covers (so on hand = committed + available, always) and `backOrder`
- *  the rest, the same split as the Item Stock Status figures. `net` is on hand less reserved as it is, for working
+/** On hand, reserved and available of an item in one warehouse, to show. `committed` is all that open sales
+ *  orders still need here, in stock or not (client, 26 Dec: committed means committed for selling), and `backOrder` the part
+ *  of it the stock does not cover, the same as the Item Stock Status figures. `net` is on hand less reserved as it is, for working
  *  out what is short; `ahead` is what went out on deliveries before the stock was received. */
 export function stockShown(idx: Pick<Index, 'balance' | 'reserved'>, sku: string, wh: string) {
   const k = key(sku, wh), held = idx.balance.get(k) ?? 0, reserved = idx.reserved.get(k) ?? 0
-  const onHand = notBelowZero(held), committed = Math.min(onHand, notBelowZero(reserved))
-  return { onHand, reserved, committed, backOrder: notBelowZero(reserved - committed), available: notBelowZero(held - reserved), net: held - reserved, ahead: notBelowZero(-held) }
+  const onHand = notBelowZero(held), committed = notBelowZero(reserved)
+  return { onHand, reserved, committed, backOrder: notBelowZero(committed - onHand), available: notBelowZero(held - reserved), net: held - reserved, ahead: notBelowZero(-held) }
 }
 export function reservedQty(d: Data, sku: string, wh: string, excludeSo?: string): number {
   let q = 0
@@ -654,7 +654,7 @@ export function whInScope(idx: Index, branch: string, warehouse: string): Wareho
 }
 export function invoiceBalance(inv: Invoice) { return round2(inv.total - inv.paid - (inv.credits ?? 0)) }
 
-export interface LowStockRow { sku: string; wh: string; onHand: number; /** of the stock here, what open orders hold: on hand less this is available */ reserved: number; available: number; /** on hand less reserved as it is, below zero when orders or deliveries go beyond the stock: for quantities to buy or move */ net: number; /** went out on deliveries before it was received */ ahead: number; reorder: number; shortfall: number; others: { wh: string; qty: number }[]
+export interface LowStockRow { sku: string; wh: string; onHand: number; reserved: number; available: number; /** on hand less reserved as it is, below zero when orders or deliveries go beyond the stock: for quantities to buy or move */ net: number; /** went out on deliveries before it was received */ ahead: number; reorder: number; shortfall: number; others: { wh: string; qty: number }[]
   /** other locations that hold the item but have none free: all of it is reserved for orders */
   held: { wh: string; onHand: number; reserved: number }[] }
 /** Low stock: per warehouse that has stocked the SKU, available (on hand − reserved) below the item's reorder level. */
@@ -664,7 +664,7 @@ export function lowStock(idx: Index, whIds: Set<string>): LowStockRow[] {
   const rows: LowStockRow[] = []
   for (const it of idx.data.items) if (idx.avgTimeline.has(it.sku)) for (const w of idx.data.warehouses) {
     if (w.subcontractor || !whIds.has(w.id) || !idx.balance.has(key(it.sku, w.id))) continue
-    const { onHand, committed: reserved, available, net, ahead } = stockShown(idx, it.sku, w.id)
+    const { onHand, reserved, available, net, ahead } = stockShown(idx, it.sku, w.id)
     if (net >= it.reorderLevel) continue
     const elsewhere = idx.data.warehouses.filter(o => o.id !== w.id && !o.subcontractor).map(o => ({ wh: o.id, onHand: idx.balance.get(key(it.sku, o.id)) ?? 0, reserved: idx.reserved.get(key(it.sku, o.id)) ?? 0 }))
     const others = elsewhere.map(o => ({ wh: o.wh, qty: o.onHand - o.reserved })).filter(o => o.qty > 0).sort((a, b) => b.qty - a.qty)

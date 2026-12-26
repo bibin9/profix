@@ -133,7 +133,7 @@ test('Warehouse and sales: no New bill button', async ({ page }) => {
   for (const [who, i] of [['yousuf', 16], ['aisha', 17]] as const) { await signIn(page, who); await page.goto('/#/finance/bills'); await page.waitForTimeout(800); await expect(page.getByTestId('bill-new').and(page.locator(':enabled'))).toHaveCount(0); await page.screenshot({ path: `${SHOTS}/${i}-${who}-no-new-bill.png` }) }
 })
 
-test('Stock figures: PART1 and the sheet: on hand = committed + available, the rest is back order, at every location', async ({ page }) => {
+test('Stock figures: PART1 and the sheet: committed is all that is sold, back order the part stock does not cover, at every location', async ({ page }) => {
   await signIn(page, 'layla')
   for (const [sku, name] of [[PART, 'Part one'], [SHEET, 'Sheet example']]) await post(page, '/items', { sku, name: `${name} ${n}`, uom: 'PCS', category: 'Lighting', stdCost: '20', salePrice: '55', reorderLevel: '5' })
   await post(page, '/items', { sku: SVC, name: `Fitting ${n}`, uom: 'PCS', kind: 'service', salePrice: '150' })
@@ -144,20 +144,20 @@ test('Stock figures: PART1 and the sheet: on hand = committed + available, the r
   const cells = async (wh: string) => Promise.all(['available', 'onhand', 'committed', 'backorder', 'transit', 'onorder'].map(k => t(page, `${k}-${wh}`).innerText()))
   const head = async () => Promise.all(['available', 'onhand', 'reserved', 'backorder', 'transit', 'onorder'].map(async k => Number.parseFloat(await t(page, `item-head-${k}`).innerText())))
   await panel(page, { kind: 'item', sku: PART }); await expect(t(page, 'item-head-backorder')).toHaveText('20 PCS')
-  expect(await head()).toEqual([20, 30, 10, 20, 0, 0]); expect(await cells('WH-DXB-MAIN')).toEqual(['0', '10', '10', '20', '—', '—']); expect(await cells('WH-SHJ')).toEqual(['20', '20', '—', '—', '—', '—'])
-  expect((await t(page, 'item-stock-total').innerText()).trim().split(/\s+/)).toEqual(['Total', '20', '30', '10', '20', '0', '0']); await shot(page, '18-owner-part1-stock-by-location', true)
-  await panel(page, { kind: 'item', sku: SHEET }); await expect(t(page, 'item-head-backorder')).toHaveText('5 PCS'); expect(await head()).toEqual([0, 0, 0, 5, 0, 0]); await shot(page, '19-owner-sheet-example-back-order-5', true)
+  expect(await head()).toEqual([20, 30, 30, 20, 0, 0]); expect(await cells('WH-DXB-MAIN')).toEqual(['0', '10', '30', '20', '—', '—']); expect(await cells('WH-SHJ')).toEqual(['20', '20', '—', '—', '—', '—'])
+  expect((await t(page, 'item-stock-total').innerText()).trim().split(/\s+/)).toEqual(['Total', '20', '30', '30', '20', '0', '0']); await shot(page, '18-owner-part1-stock-by-location', true)
+  await panel(page, { kind: 'item', sku: SHEET }); await expect(t(page, 'item-head-backorder')).toHaveText('5 PCS'); expect(await head()).toEqual([0, 0, 5, 5, 0, 0]); await shot(page, '19-owner-sheet-example-back-order-5', true)
   // goods on the way: on order, then on a transfer from Sharjah
-  await buy(SHEET, 'WH-DXB-MAIN', 7, 3); await panel(page, { kind: 'item', sku: SHEET }); await expect(t(page, 'item-head-onorder')).toHaveText('4 PCS'); expect(await head()).toEqual([0, 3, 3, 2, 0, 4]); await shot(page, '20-owner-part-received-on-order', true)
+  await buy(SHEET, 'WH-DXB-MAIN', 7, 3); await panel(page, { kind: 'item', sku: SHEET }); await expect(t(page, 'item-head-onorder')).toHaveText('4 PCS'); expect(await head()).toEqual([0, 3, 5, 2, 0, 4]); await shot(page, '20-owner-part-received-on-order', true)
   const trf = await post(page, '/transfers', { fromWh: 'WH-SHJ', toWh: 'WH-DXB-MAIN', lines: [{ sku: PART, qty: 6 }] })
   await page.request.post(`/api/transfers/${trf.id}/submit`, { data: {} }); await page.request.post(`/api/transfers/${trf.id}/approve`, { data: {} }); await post(page, `/transfers/${trf.id}/dispatch`, {})
-  await panel(page, { kind: 'item', sku: PART }); await expect(t(page, 'item-head-transit')).toHaveText('6 PCS'); expect(await head()).toEqual([14, 24, 10, 20, 6, 0]); expect(await cells('WH-DXB-MAIN')).toEqual(['0', '10', '10', '20', '6', '—']); await shot(page, '21-owner-transfer-in-transit', true)
+  await panel(page, { kind: 'item', sku: PART }); await expect(t(page, 'item-head-transit')).toHaveText('6 PCS'); expect(await head()).toEqual([14, 24, 30, 20, 6, 0]); expect(await cells('WH-DXB-MAIN')).toEqual(['0', '10', '30', '20', '6', '—']); await shot(page, '21-owner-transfer-in-transit', true)
   // the matrix says the same
   await page.goto('/#/inventory/stock'); await expect(page.getByTestId(`stock-cell-${PART}-WH-DXB-MAIN`)).toContainText('short by 20', { timeout: 15_000 }); await expect(page.getByTestId(`stock-total-short-${PART}`)).toContainText('short by 20')
-  expect(await page.getByTestId(`stock-cell-${PART}-WH-DXB-MAIN`).getAttribute('title')).toBe('On hand 10, committed 10, available 0, back order 20'); await page.getByTestId(`stock-cell-${PART}-WH-DXB-MAIN`).scrollIntoViewIfNeeded(); await page.screenshot({ path: `${SHOTS}/21b-owner-stock-by-location-screen.png` })
+  expect(await page.getByTestId(`stock-cell-${PART}-WH-DXB-MAIN`).getAttribute('title')).toBe('On hand 10, committed 30, available 0, back order 20'); await page.getByTestId(`stock-cell-${PART}-WH-DXB-MAIN`).scrollIntoViewIfNeeded(); await page.screenshot({ path: `${SHOTS}/21b-owner-stock-by-location-screen.png` })
 })
 
 test('Stock figures for the warehouse (Sharjah) and sales (Dubai, Abu Dhabi): the same figures for their locations', async ({ page }) => {
   await signIn(page, 'yousuf'); await panel(page, { kind: 'item', sku: PART }); await expect(t(page, 'item-head-onhand')).toHaveText('14 PCS'); await expect(t(page, 'item-head-available')).toHaveText('14 PCS'); await expect(t(page, 'onhand-WH-DXB-MAIN')).toHaveCount(0); await shot(page, '22-warehouse-sharjah-part1', true)
-  await signIn(page, 'aisha'); await panel(page, { kind: 'item', sku: PART }); await expect(t(page, 'item-head-backorder')).toHaveText('20 PCS'); await expect(t(page, 'item-head-reserved')).toHaveText('10 PCS'); await expect(t(page, 'item-head-available')).toHaveText('0 PCS'); await shot(page, '23-sales-dubai-part1', true)
+  await signIn(page, 'aisha'); await panel(page, { kind: 'item', sku: PART }); await expect(t(page, 'item-head-backorder')).toHaveText('20 PCS'); await expect(t(page, 'item-head-reserved')).toHaveText('30 PCS'); await expect(t(page, 'item-head-available')).toHaveText('0 PCS'); await shot(page, '23-sales-dubai-part1', true)
 })

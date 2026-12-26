@@ -196,14 +196,14 @@ export function ItemDrawer({ sku }: { sku: string }) {
   useEffect(() => { if (sku === 'LED-12') markDemo('item') }, [sku, markDemo])
   if (!it) return <Drawer title="Item not found"><p>This SKU no longer exists.</p></Drawer>
   // client, 26 Dec: the six stock figures (Available, On hand, Committed, Back order, In transit, On order) at each location, the
-  // same ones the Item Stock Status report shows, so the page adds up: on hand = committed + available. Until they are read, or
+  // same ones the Item Stock Status report shows, so the page adds up: on hand + back order = committed + available. Until they are read, or
   // for a role that may not read them, they are worked out from the books on screen.
   const figures = status?.size ? status : undefined
   const rows = idx.data.warehouses.map(w => {
     const s = stockShown(idx, sku, w.id)
     if (!figures) return { w, ...s, transit: st.transitTo(sku, w.id), onOrder: onOrderQty(d, sku, w.id) }
     const f = figures.get(key(sku, w.id)), committed = f?.committed ?? 0, available = f?.available ?? 0, backOrder = f?.backOrder ?? 0, ahead = f?.ahead ?? 0
-    return { w, onHand: f?.onHand ?? 0, reserved: committed + backOrder, committed, available, backOrder, ahead, net: available - backOrder - ahead, transit: f?.inTransit ?? 0, onOrder: f?.onOrder ?? 0 }
+    return { w, onHand: f?.onHand ?? 0, reserved: committed, committed, available, backOrder, ahead, net: (f?.onHand ?? 0) - committed - ahead, transit: f?.inTransit ?? 0, onOrder: f?.onOrder ?? 0 }
   })
   const stocked = new Set(idx.sorted.filter(m => m.sku === sku).map(m => m.wh))
   const low = rows.filter(r => stocked.has(r.w.id) && r.net < it.reorderLevel)
@@ -309,14 +309,15 @@ export function ItemDrawer({ sku }: { sku: string }) {
           <thead><tr><th>{tx('Warehouse')}</th><th className="num">{tx('Available')}</th><th className="num">{tx('On hand')}</th><th className="num">{tx('Committed')}</th><th className="num">{tx('Back order')}</th><th className="num">{tx('In transit')}</th><th className="num">{tx('On order')}</th>{!!it.uoms?.length && <th className="num">{tx('In packs')}</th>}<th style={{ width: '16%' }}>{tx('Level')}</th><th>{tx('Status')}</th></tr></thead>
           <tbody>{rows.map(r => {
             const isLow = stocked.has(r.w.id) && r.net < it.reorderLevel
-            const res = r.committed
+            // the bar is the stock here: what orders take of it, and what is free
+            const res = Math.min(r.onHand, r.committed)
             return (
               <tr key={r.w.id} className={isLow ? 'row-low' : ''} data-wh={r.w.id}>
                 <td>{r.w.name}<div className="muted small">{idx.branches.get(r.w.branchId)?.name}</div></td>
                 <td className="num" data-testid={`available-${r.w.id}`}>{fmtQty(r.available)}</td><td className="num" data-testid={`onhand-${r.w.id}`}>{fmtQty(r.onHand)}<AheadNote qty={r.ahead} testid={`ahead-${r.w.id}`} /></td>
                 <td className="num" data-testid={`committed-${r.w.id}`}>{r.committed ? fmtQty(r.committed) : '—'}</td><td className={cx('num', r.backOrder > 0 && 'neg')} data-testid={`backorder-${r.w.id}`}>{r.backOrder ? fmtQty(r.backOrder) : '—'}</td>
                 <td className="num" data-testid={`transit-${r.w.id}`}>{r.transit ? fmtQty(r.transit) : '—'}</td><td className="num" data-testid={`onorder-${r.w.id}`}>{r.onOrder ? fmtQty(r.onOrder) : '—'}</td>{!!it.uoms?.length && <td className="num small" data-testid={`packs-${r.w.id}`}>{r.onHand ? compound(it, r.onHand) : '—'}</td>}
-                <td><span className="stock-bar" title={`${r.available} available, ${res} committed`}><span className="sb-avail" style={{ width: `${(r.available / maxOn) * 100}%` }} /><span className="sb-res" style={{ width: `${(res / maxOn) * 100}%` }} />{stocked.has(r.w.id) && <span className="sb-reorder" style={{ left: `${Math.min(100, (it.reorderLevel / maxOn) * 100)}%` }} title={`Reorder level ${it.reorderLevel}`} />}</span></td>
+                <td><span className="stock-bar" title={`${r.available} available, ${r.committed} committed`}><span className="sb-avail" style={{ width: `${(r.available / maxOn) * 100}%` }} /><span className="sb-res" style={{ width: `${(res / maxOn) * 100}%` }} />{stocked.has(r.w.id) && <span className="sb-reorder" style={{ left: `${Math.min(100, (it.reorderLevel / maxOn) * 100)}%` }} title={`Reorder level ${it.reorderLevel}`} />}</span></td>
                 <td>{!stocked.has(r.w.id) ? <span className="muted small">Not stocked</span> : isLow ? <StatusBadge status="Low" /> : <StatusBadge status="OK" />}</td>
               </tr>)
           })}</tbody>
