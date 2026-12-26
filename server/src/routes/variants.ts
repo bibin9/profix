@@ -86,6 +86,8 @@ async function makeVariants(tx: Tx, p: Principal, sku: string, reorderLevel: Dec
       [p.companyId, vs, `${t.name} ${combo.map(v => v.value).join(' ')}`.slice(0, 200), barcode, t.uom, t.category, t.item_group, vcost.toFixed(4), price.toFixed(4), reorderLevel.toFixed(4), t.tax_code, t.sku, JSON.stringify(values),
         brandFor(values, t.brand), t.description, t.cat_id, JSON.stringify(t.cat_id || Object.keys(t.spec ?? {}).length ? { ...(t.spec ?? {}), ...values } : {})])
     await tx.query('INSERT INTO item_barcode (company_id, barcode, sku, uom) VALUES ($1,$2,$3,$4)', [p.companyId, barcode, vs, t.uom])
+    // a new variant starts with the family's own ledger accounts
+    await tx.query('UPDATE item v SET ledgers=t.ledgers FROM item t WHERE v.company_id=$1 AND v.sku=$2 AND t.company_id=$1 AND t.sku=$3', [p.companyId, vs, t.sku])
     made.push(vs)
   }
   if (!made.length) throw conflict('All the variants already exist.')

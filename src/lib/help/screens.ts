@@ -335,6 +335,10 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Click Save.' },
     ] },
     { title: 'Change a price or reorder level', clicks: [{ do: 'Double-click the price or reorder level in the list, type the new value and press Enter.' }] },
+    { title: 'Give an item its own ledger accounts (Owner and Finance)', clicks: [
+      { do: 'Open the item and click Change under Ledger accounts, or go to Ledger accounts on the item form.' },
+      { do: 'Choose an account only for the entries that need their own, such as sales, cost or stock. + New makes one without leaving the form.', see: 'Entries posted from now on go there. Everything left on Usual posts as before.' },
+    ] },
   ], mistakes: ['Two items with the same product under different codes. Search before you add.', 'Leaving the reorder level at 0: the item will never show as low stock.'], terms: ['SKU', 'Barcode', 'Unit (UOM)', 'Reorder level'] },
   'inventory:stock': { purpose: 'A grid of every item against every warehouse. Red cells are below the reorder level.', steps: [
     { title: 'Read the grid', clicks: [

@@ -342,7 +342,7 @@ export function OpeningBalancesPage() {
   const [srvBatches, setSrvBatches] = useState<SOpeningBatch[]>([])
   useEffect(() => { if (server) openingBatchesOnServer().then(setSrvBatches, () => setSrvBatches([])) }, [server, idx.data])
   const [paste, setPaste] = useState<{ kind: 'customer' | 'supplier'; text: string } | null>(null)
-  const accounts = idx.data.accounts.filter(a => ![ACC.ar, ACC.ap, ACC.inventory, ACC.opening, ACC.grni, ACC.transit].includes(a.code as '1200'))
+  const accounts = idx.data.accounts.filter(a => ![ACC.ar, ACC.ap, ACC.inventory, ACC.opening, ACC.grni, ACC.transit].includes(a.code as '1200') && !a.itemUse?.includes('inventory'))
   const chk = openingCheck(p)
   const amt = (code: string, side: 'debit' | 'credit') => p.accounts.find(l => l.account === code)?.[side] ?? 0
   const setAmt = (code: string, side: 'debit' | 'credit', v: number) => setP(x => {

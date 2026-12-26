@@ -279,7 +279,7 @@ test('Sales and Finance read the tree with no buttons; HR has no inventory scree
     await expect(page.getByTestId('cat-actions')).toHaveCount(0)
     await expect(page.getByTestId('cat-attr-add')).toHaveCount(0)
     await shot(page, `cat-18-${who === 'aisha' ? 'sales' : 'finance'}-read-only`)
-    await page.getByTestId('user-menu').click(); await page.getByTestId('sign-out-top').click()
+    const heard = page.waitForResponse('**/api/auth/logout'); await page.getByTestId('user-menu').click(); await page.getByTestId('sign-out-top').click(); await heard
   }
   await signIn(page, 'mariam')
   expect((await page.request.get('/api/item-categories')).status()).toBe(403)

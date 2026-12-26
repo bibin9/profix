@@ -3926,6 +3926,8 @@ html[data-theme="midnight"] .lv-eyebrow { color: #d6ccff; }
 /* Master forms on one page with headed segments (BRD v1.3: BR-75 customers and suppliers, BR-85 to BR-87 items): a short
    jump bar stays at the top while the page scrolls; a segment holding a field to fix is marked red on the bar */
 .form-jump { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; position: sticky; top: -16px; z-index: 3; margin: -16px -18px 12px; padding: 10px 18px; background: var(--card); border-bottom: 1px solid var(--line); }
+/* on a phone everything in a panel is held to the panel's inner width: the bar goes edge to edge, or what scrolls under it shows beside it */
+.drawer .drawer-body > nav.form-jump { max-width: none; }
 .drawer-full .form-jump { margin-inline: calc(-1 * max(18px, calc((100vw - 1180px) / 2))); padding-inline: max(18px, calc((100vw - 1180px) / 2)); }
 .form-jump-label { margin-inline-end: 4px; }
 .form-jump-btn { border: 1px solid var(--line); background: transparent; border-radius: 999px; padding: 4px 12px; font: inherit; font-size: 13px; cursor: pointer; color: var(--text); }
@@ -4660,7 +4662,7 @@ html:has(.cv-full) .topnav { z-index: 1; }
   .drawer-head:has(> .drawer-back) { flex-wrap: wrap; row-gap: 6px; }
   .drawer-head:has(> .drawer-back) > .drawer-titles { order: 5; flex: 1 1 100%; padding-inline: 4px; }
   .drawer-head > .drawer-back { margin-inline-end: auto; }
-  .drawer-head:has(> .drawer-back) h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; overflow: visible; }
+  .drawer-head:has(> .drawer-back) h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; overflow: visible; white-space: normal; overflow-wrap: anywhere; }
   .drawer-head:has(> .drawer-back) h2 > :is(b, span, a, button) { min-width: 0; max-width: 100%; }
   .drawer-head:has(> .drawer-back) h2 .badge { flex: none; }
   /* a document's next steps: each button in one piece, on a second row when they do not all fit */
