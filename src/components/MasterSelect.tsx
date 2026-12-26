@@ -107,8 +107,8 @@ export function WrapSelect({ children, style, selRef, ...rest }: SelectHTMLAttri
 
 /** A list that picks master data in a document. "+ New …" at the bottom adds a record without leaving the document
  *  (it opens on top, and is selected once saved); Open shows the chosen record's full details. */
-export function MasterSelect({ kind, value, onChange, children, testid, accountType, noOpen, newOnServer, allowNew, partyId, ...rest }: Omit<SelectHTMLAttributes<HTMLSelectElement>, 'onChange' | 'value'> & {
-  kind: MasterKind; value: string; onChange: (v: string) => void; testid?: string; accountType?: AccountType; noOpen?: boolean
+export function MasterSelect({ kind, value, onChange, children, testid, accountType, groupId, noOpen, newOnServer, allowNew, partyId, ...rest }: Omit<SelectHTMLAttributes<HTMLSelectElement>, 'onChange' | 'value'> & {
+  kind: MasterKind; value: string; onChange: (v: string) => void; testid?: string; accountType?: AccountType; /** The group a new ledger account starts under. */ groupId?: string; noOpen?: boolean
   /** "+ New" and Open only in the server build; the demo keeps the plain list it always had. */
   newOnServer?: boolean
   /** BR-07 limits pick-only to documents: a CRM record (contact, task) keeps "+ New" for customers and suppliers. */
@@ -139,13 +139,13 @@ export function MasterSelect({ kind, value, onChange, children, testid, accountT
     <span className="ms-pick">
       <span className={long ? 'ms-sel ms-long' : 'ms-sel'}>
       <select ref={selRef} title={can(k.perm[0], k.perm[1]) ? tf('Alt+C: create a new {what}', { what: tr(k.label) }) : undefined} {...rest} value={value} data-testid={testid} data-rec-kind={PREVIEW[kind]} onKeyDown={e => {
-        if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyC' && can(k.perm[0], k.perm[1])) { e.preventDefault(); const t = uid('pick'); setToken(t); depth.current = drawers.length + 1; openDrawer({ ...k.make(t, accountType, partyId), keep: true }) }
+        if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyC' && can(k.perm[0], k.perm[1])) { e.preventDefault(); const t = uid('pick'); setToken(t); depth.current = drawers.length + 1; openDrawer({ ...k.make(t, accountType, partyId), ...(groupId ? { groupId } : {}), keep: true }) }
         rest.onKeyDown?.(e)
       }} onChange={e => {
         if (e.target.value !== NEW) { onChange(e.target.value); return }
         // the dropdown search leaves what was typed on the list (data-typed): the new record starts with it
         const typed = e.target.dataset.typed?.trim()
-        const t = uid('pick'); setToken(t); depth.current = drawers.length + 1; openDrawer({ ...k.make(t, accountType, partyId), keep: true, ...(typed ? { typed } : {}) })
+        const t = uid('pick'); setToken(t); depth.current = drawers.length + 1; openDrawer({ ...k.make(t, accountType, partyId), ...(groupId ? { groupId } : {}), keep: true, ...(typed ? { typed } : {}) })
       }}>
         {/* "+ New …" right under the blank "Choose …" line, so a long list never buries it (8 Dec) */}
         {withNewFirst(children, can(k.perm[0], k.perm[1]) ? <option key={NEW} value={NEW}>{newOptionText(k.label)}</option> : null)}

@@ -34,7 +34,8 @@ async function signIn(page: Page, who: string) {
   const me = await apiGet<{ company?: { id: string } }>(page, '/auth/me')
   if (me.company?.id !== 'marwa') { expect((await page.request.post('/api/auth/switch', { data: { companyId: 'marwa' } })).ok()).toBe(true); await page.reload() }
 }
-async function signOut(page: Page) { await closeAll(page); await page.getByTestId('user-menu').click(); await page.getByTestId('sign-out-top').click(); await expect(page.getByTestId('server-login')).toBeVisible() }
+// the sign-in page shows before the server has heard of the sign-out: opening the app in between would still be the old user
+async function signOut(page: Page) { await closeAll(page); const heard = page.waitForResponse('**/api/auth/logout'); await page.getByTestId('user-menu').click(); await page.getByTestId('sign-out-top').click(); await expect(page.getByTestId('server-login')).toBeVisible(); await heard }
 const onHand = async (page: Page, sku: string, wh: string) => Number((await apiGet<{ sku: string; wh: string; onHand: string }[]>(page, '/stock')).find(r => r.sku === sku && r.wh === wh)?.onHand ?? 0)
 const T = String(Date.now() % 100000)
 const NEW_SKU = `FLD-30-${T}`, SVC_SKU = `INST-${T}`

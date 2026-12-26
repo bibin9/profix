@@ -7,6 +7,7 @@ import { can, canBranch, forbidden, badRequest, conflict, type Principal } from 
 import { nextDocNo, nextCode } from '../numbering.js'
 import { D, r2, r4, Decimal } from '../money.js'
 import { postJournal, type PostLine } from '../ledger.js'
+import { itemPosting } from '../itemLedger.js'
 import { stockIn, today } from '../stock.js'
 import { ensureListValue } from '../lists.js'
 import { readTally, readTallySales, TALLY_ROOTS, TALLY_UNITS, type TallyFile, type TallySalesFile } from '../tally.js'
@@ -248,14 +249,17 @@ async function execute(tx: Tx, p: Principal, pl: Plan, hash: string, ip?: string
     const docNo = await nextDocNo(tx, p.companyId, 'OPN', date)
     await tx.query(`INSERT INTO stock_adjustment (company_id, id, doc_no, doc_date, wh, reason, notes, posted_by) VALUES ($1,$2,$3,$4,$5,'opening','Opening stock imported from Tally',$6)`, [p.companyId, id, docNo, date, wh, p.userId])
     let total = D(0), n = 0
+    const came: { sku: string; value: Decimal }[] = []
     for (const r of rows.sort((a, b) => a.sku < b.sku ? -1 : 1)) {
       const unit = r.qty.gt(0) ? r4(r.value.div(r.qty)) : D(0)
       const res = await stockIn(tx, { companyId: p.companyId, userId: p.userId, date, docType: 'OPN', docId: id, docNo }, { sku: r.sku, wh, qty: r.qty, unitCost: unit, kind: 'opening', newStock: true, batches: r.batches.length ? r.batches : undefined })
       await tx.query('INSERT INTO stock_adjustment_line (company_id, adjustment_id, line_no, sku, qty, unit_cost) VALUES ($1,$2,$3,$4,$5,$6)', [p.companyId, id, ++n, r.sku, r.qty.toFixed(4), unit.toFixed(4)])
       total = total.plus(res.value)
+      came.push({ sku: r.sku, value: res.value })
     }
+    const led = await itemPosting(tx, p.companyId, came.map(x => x.sku))
     await postJournal(tx, { companyId: p.companyId, userId: p.userId, date, branchId: w.branch_id, sourceType: 'stock_adjustment', sourceId: id,
-      narration: `Opening stock ${docNo} at ${w.name}, imported from Tally`, lines: [{ purpose: 'inventory', debit: total }, { purpose: 'opening', credit: total }] })
+      narration: `Opening stock ${docNo} at ${w.name}, imported from Tally`, lines: [...led.split('inventory', 'debit', came), { purpose: 'opening', credit: total }] })
     stockDocs++
   }
   // Open bills: an opening invoice or bill per bill, so receipts and payments settle them as usual.

@@ -182,6 +182,7 @@ export function PurchaseChain({ here, poId, receiptId, billId, testid, billable,
 /** Dispatched → In transit → Received. */
 export function TransferChain({ t: tr, testid }: { t: Transfer; testid: string }) {
   const units = tr.lines.reduce((a, l) => a + l.qty, 0), got = tr.lines.reduce((a, l) => a + l.received, 0)
-  const steps = transferChain({ dispatched: tr.dispatch ? { date: fmtDate(tr.dispatch.date) } : undefined, cancelled: (tr.status as string) === 'Cancelled', units, received: got, receivedOn: tr.receipts.length ? fmtDate(tr.receipts.at(-1)!.date) : undefined, qty: fmtQty })
+  const sum = (k: 'returned' | 'writtenOff') => tr.lines.reduce((a, l) => a + (l[k] ?? 0), 0)
+  const steps = transferChain({ dispatched: tr.dispatch ? { date: fmtDate(tr.dispatch.date) } : undefined, cancelled: (tr.status as string) === 'Cancelled', units, received: got, returned: sum('returned'), writtenOff: sum('writtenOff'), receivedOn: tr.receipts.length ? fmtDate(tr.receipts.at(-1)!.date) : undefined, qty: fmtQty })
   return <ChainBox steps={steps.map(c => toStep(c, { testid: `chain-${c.key}` }))} testid={testid} progress={{ type: 'transfer', id: tr.id }} />
 }
