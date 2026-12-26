@@ -163,35 +163,67 @@ async function releaseUse(tx: Tx, p: Principal, kind: Kind, a: Adv, x: { useId: 
   return { docNo, journal: j?.docNo ?? null, amount, date }
 }
 
+/** Advances named on an invoice as it is made: how much of each to use on it. 0 keeps an order's own advance off it. */
+export const AdvancesZ = z.array(z.object({ id: z.string().min(1).max(100), amount: z.union([z.string(), z.number()]).transform((v, ctx) => {
+  try { return parseDec(v, 'Amount from the advance', { min: 0, dp: 2, max: '999999999999' }) } catch (e) { ctx.addIssue({ code: 'custom', message: (e as Error).message }); return z.NEVER }
+}) })).max(100).optional()
+export type AdvancePicks = z.infer<typeof AdvancesZ>
+
+/** The deposit rule of a branch: an order's own advances go against its invoice unless the company says by hand, or all. */
+const depositRule = async (tx: Tx, p: Principal, branchId: string) => (await currentDef(tx, p, 'sales', branchId))?.rules.depositAuto ?? 'order'
+
+/** The advances of a customer that an invoice may use: not one kept for another order that is still open. */
+async function advancesFor(tx: Tx, p: Principal, x: { customerId: string; branchId: string; soIds: string[] }) {
+  const mode = await depositRule(tx, p, x.branchId)
+  const open = (await readAdvances(tx, p.companyId, 'customer')).filter(a => a.partyId === x.customerId && D(a.left).gt(0))
+  const others = [...new Set(open.filter(a => a.orderId && !x.soIds.includes(a.orderId)).map(a => a.orderId!))]
+  const closed = new Set(others.length ? (await tx.query<{ id: string }>(`SELECT id FROM sales_order WHERE company_id=$1 AND id = ANY($2) AND status IN ('invoiced','closed','cancelled')`, [p.companyId, others])).rows.map(r => r.id) : [])
+  return open.map(a => {
+    const own = !!a.orderId && x.soIds.includes(a.orderId)
+    return { a, own, kept: !!a.orderId && !own && !closed.has(a.orderId), auto: own ? mode !== 'off' : mode === 'all' && !a.orderId && a.branchId === x.branchId }
+  })
+}
+
 /**
  * Client list 23 Dec (DA-02): when an invoice is posted, set the customer's deposits against it by the rule of the
  * branch: 'order' uses the deposits taken on the invoice's own sales order; 'all' uses those first, then the customer's
  * general deposits held at the same branch, oldest first. A deposit kept for another open order is never touched. Never
  * more than the invoice still owes or the deposit has left.
+ * Client 26 Dec: 'order' is how it works unless the company chose otherwise, and an advance received on account is used
+ * only when it is named on the invoice (`picks`), for the amount given. What is named goes first.
  */
-export async function autoDeposits(tx: Tx, p: Principal, x: { invoiceId: string; ip?: string }): Promise<{ no: string; amount: string }[]> {
-  const inv = (await tx.query<{ customer_id: string; branch_id: string; so_id: string | null; date: string; open: string }>(
-    `SELECT customer_id, branch_id, so_id, doc_date::text AS date, total - paid - credited AS open FROM sales_invoice WHERE company_id=$1 AND id=$2`, [p.companyId, x.invoiceId])).rows[0]
-  if (!inv || !D(inv.open).gt(0)) return []
-  const mode = (await currentDef(tx, p, 'sales', inv.branch_id))?.rules.depositAuto ?? 'off'
-  if (mode === 'off') return []
+export async function autoDeposits(tx: Tx, p: Principal, x: { invoiceId: string; ip?: string; picks?: AdvancePicks }): Promise<{ no: string; amount: string }[]> {
+  const inv = (await tx.query<{ doc_no: string; customer_id: string; branch_id: string; so_id: string | null; date: string; open: string }>(
+    `SELECT doc_no, customer_id, branch_id, so_id, doc_date::text AS date, total - paid - credited AS open FROM sales_invoice WHERE company_id=$1 AND id=$2`, [p.companyId, x.invoiceId])).rows[0]
+  const named = new Map((x.picks ?? []).map(k => [k.id, k.amount]))
+  if (named.size !== (x.picks ?? []).length) throw badRequest('An advance is listed twice on this invoice.')
+  const use = [...named].filter(([, q]) => q.gt(0))
+  if (!inv || (!D(inv.open).gt(0) && !use.length)) return []
   const orders = (await tx.query<{ so: string }>('SELECT DISTINCT so_id AS so FROM sales_invoice_line WHERE company_id=$1 AND invoice_id=$2 AND so_id IS NOT NULL', [p.companyId, x.invoiceId])).rows.map(r => r.so)
   if (inv.so_id) orders.push(inv.so_id)
   // the same lock as Apply advance, taken before the balances are read
   await lockAdvance(tx, p.companyId, inv.customer_id, 'customer')
-  const mine = (await readAdvances(tx, p.companyId, 'customer')).filter(a => a.partyId === inv.customer_id && D(a.left).gt(0) && a.date <= inv.date)
-  const own = mine.filter(a => a.orderId && orders.includes(a.orderId))
-  const general = mode === 'all' ? mine.filter(a => !a.orderId && a.branchId === inv.branch_id) : []
+  const mine = await advancesFor(tx, p, { customerId: inv.customer_id, branchId: inv.branch_id, soIds: orders })
   let open = D(inv.open)
   const done: { no: string; amount: string }[] = []
-  for (const a of [...own, ...general]) {
+  for (const [id, q] of use) {
+    const f = mine.find(m => m.a.id === id)
+    if (!f || !canBranch(p, f.a.branchId)) throw conflict('An advance chosen on this invoice has nothing left, or is another customer\'s. Open the invoice again and choose from what is left.')
+    if (f.kept) throw conflict(`${f.a.docNo} was received for ${f.a.orderNo}, which is still open, so it is kept for that order.`)
+    if (q.gt(open)) throw conflict(`The advances chosen are more than ${inv.doc_no} has left to pay (AED ${open.toFixed(2)}).`)
+    await applyTo(tx, p, 'customer', f.a, { docId: x.invoiceId, amount: q, date: inv.date, ip: x.ip })
+    open = open.minus(q)
+    done.push({ no: f.a.docNo, amount: q.toFixed(2) })
+  }
+  const auto = mine.filter(m => m.auto && !named.has(m.a.id) && m.a.date <= inv.date)
+  for (const { a } of [...auto.filter(m => m.own), ...auto.filter(m => !m.own)]) {
+    if (!open.gt(0)) break
     const held = (await advanceByBranch(tx, p.companyId, a.partyId, 'customer')).reduce((s, h) => s.plus(h.amount), D(0))
     const q = Decimal.min(open, D(a.left), held)
     if (!q.gt(0)) continue
     await applyTo(tx, p, 'customer', a, { docId: x.invoiceId, amount: q, date: inv.date, ip: x.ip, auto: true })
     open = open.minus(q)
     done.push({ no: a.docNo, amount: q.toFixed(2) })
-    if (!open.gt(0)) break
   }
   return done
 }
@@ -237,6 +269,12 @@ export async function billAdvances(tx: Tx, p: Principal, x: { billId: string; na
     done.push({ no: u.a.docNo, amount: q.toFixed(2) })
   }
   return done
+}
+
+/** What the invoice forms list, for whoever may raise the invoice: the advances it can use, and which of them it takes by itself. */
+export async function usableAdvances(tx: Tx, p: Principal, x: { customerId: string; branchId: string; soIds: string[] }) {
+  return (await advancesFor(tx, p, x)).filter(m => !m.kept && canBranch(p, m.a.branchId)).sort((m, k) => Number(k.own) - Number(m.own))
+    .map(({ a, own, auto }) => ({ id: a.id, docNo: a.docNo, date: a.date, left: a.left, branchId: a.branchId, orderNo: a.orderNo, own, auto }))
 }
 
 /** Only the user's branches; the list a role may see: supplier advances for finance or procurement, customer advances for finance. */

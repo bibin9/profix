@@ -415,7 +415,7 @@ export const FIELD_HELP_A_L: Record<string, string> = {
   'allocate': 'How much of this deposit or advance to set against the invoice or bill on the line.',
   'allocated': 'How much of the deposit or advance is already set against invoices or bills.',
   'amount-incl-vat': 'The amount of the line with its VAT, after discounts.',
-  'customer-deposits-on-a-new-invoice': 'Whether deposits a customer paid earlier are set against a new invoice by hand, or automatically when it is posted.',
+  'customer-deposits-on-a-new-invoice': 'Whether deposits a customer paid earlier are set against a new invoice by hand, or automatically when it is posted. Unless you change it, the deposit received for an order is used on that order\'s invoice. A deposit on account is used when you type an amount beside it under Advances on the invoice.',
   'delivery-without-stock': 'Whether goods may go out before the store holds them. The Owner may always do it once this is allowed; other roles need the right in Users & Permissions.',
   'expiry-date': 'The last day the quotation can be accepted. After it the quotation shows as Expired until a later date is set.',
   'left-to-pay': 'What is still owed on the invoice or bill after payments, deposits and credit notes.',

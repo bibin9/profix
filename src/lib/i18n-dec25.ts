@@ -60,7 +60,7 @@ export const DEC25_AR: Record<string, string> = {
   'The price of one unit with VAT. Type it here and the price without VAT is worked out, or the other way round.': 'سعر الوحدة شاملاً ضريبة القيمة المضافة. اكتبه هنا فيُحسب السعر بدون الضريبة، أو العكس.',
   'From the item master. Change it here for this document only.': 'من بطاقة الصنف. غيّره هنا لهذا المستند فقط.',
   // 26 Dec: advances on the supplier bill, and the six stock figures on the item page
-  'Advances': 'الدفعات المقدمة', 'Use now': 'المستخدم الآن', 'On account': 'على الحساب', 'Set off automatically': 'تُخصم تلقائياً', 'Back to automatic': 'العودة إلى التلقائي',
+  'Back to automatic': 'العودة إلى التلقائي',
   'Used from advances': 'المستخدم من الدفعات المقدمة', 'Advances set off': 'الدفعات المقدمة المخصومة', '{amt} of advance {no} is set off.': 'خُصم {amt} من الدفعة المقدمة {no}.',
   'An advance has less left than the amount typed.': 'المتبقي من إحدى الدفعات المقدمة أقل من المبلغ المكتوب.', 'The advances used are more than the bill.': 'الدفعات المقدمة المستخدمة أكبر من الفاتورة.',
   'Only a user who can post in Finance can change these amounts.': 'لا يغيّر هذه المبالغ إلا من يحق له الترحيل في المالية.',
@@ -69,5 +69,6 @@ export const DEC25_AR: Record<string, string> = {
   'Everything sold on open sales orders and not yet delivered, whether it is in stock or not.': 'كل ما بيع على أوامر البيع المفتوحة ولم يُسلَّم بعد، سواء كان في المخزون أم لا.',
   'The part of Committed that the stock here does not cover.': 'الجزء من الملتزم به الذي لا يغطيه المخزون هنا.',
   'Still to come into this warehouse on open purchase orders.': 'ما زال قادماً إلى هذا المستودع على أوامر الشراء المفتوحة.',
-  'How much of this advance the bill uses. The order\'s own advance is filled in; type the amount for one on account.': 'المبلغ الذي تستخدمه الفاتورة من هذه الدفعة المقدمة. دفعة الأمر نفسه تُملأ تلقائياً؛ واكتب المبلغ لدفعة على الحساب.',
+  'How much of this advance goes against the invoice or bill you are making. Type 0 to keep an advance for later.': 'المبلغ الذي يُستخدم من هذه الدفعة المقدمة في الفاتورة التي تعدّها. اكتب 0 لإبقاء الدفعة لوقت لاحق.',
+  'An advance paid for this order is set off automatically. To use one paid on account, type the amount. Type 0 to keep an advance for later.': 'الدفعة المدفوعة لهذا الأمر تُخصم تلقائياً. لاستخدام دفعة على الحساب، اكتب المبلغ. اكتب 0 لإبقاء الدفعة لوقت لاحق.',
 }

@@ -101,7 +101,6 @@ export const FIELD_HELP_M_Z: Record<string, string> = {
   'old-code': 'The item\'s code in your old system, such as Tally. Search still finds it by this code.',
   'on-this-note': 'On a delivery note: the quantity this note delivered.',
   'on-order': 'Still to come into this warehouse on open purchase orders.',
-  'use-now': 'How much of this advance the bill uses. The order\'s own advance is filled in; type the amount for one on account.',
   'on-hand': 'The quantity physically in the warehouse now.',
   'only-if-it-changed': 'Fill only if the value changed.',
   'only-in-branch': 'Apply the rule only to documents of these branches. None ticked means every branch.',
@@ -491,5 +490,7 @@ export const FIELD_HELP_M_Z: Record<string, string> = {
   'pdf': 'Tick this when Meta approved the template with a document in its heading. The PDF of the document is then sent with the message.',
   'send-a-test-message-to': 'A mobile number of your own. PROfix sends one message there from the company number, so you see that it arrives.',
   'start-date': 'The day the 90-day mission visa starts. The last day is worked out from it.',
+  'use-now': 'How much of this advance goes against the invoice or bill you are making. Type 0 to keep an advance for later.',
+  'used-on-this-invoice': 'The part of the advance that goes against this invoice when it is posted.',
   'worker': 'The employee who comes in, or moves, to a mission visa for this project. UAE nationals and those already on one are not listed.',
 }
