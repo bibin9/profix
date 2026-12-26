@@ -701,7 +701,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       // saved: a slow or failed refresh afterwards must not read as a failed save (the user might save it again)
       // a return kept as a return request (Process Setup): say so, not that the return was posted
-      const said = isReturnRequest(r) ? () => r.returnRequest.message : typeof ok === 'function' ? () => ok(r) : () => ok ?? ''
+      // Sales & Stock Controls set to warn: the sale went ahead, and the message says what to watch
+      const caution = (r as { creditWarning?: string } | undefined)?.creditWarning
+      const said0 = isReturnRequest(r) ? () => r.returnRequest.message : typeof ok === 'function' ? () => ok(r) : () => ok ?? ''
+      const said = caution ? () => `${said0()} ${t('Warning:')} ${caution}` : said0
       // a customer, supplier or item that waits for approval says so; a change that waits was not saved yet, so only that is said
       const w = (r as { waiting?: { action?: string; message?: string } } | undefined)?.waiting
       if (w?.message) { try { await reload() } catch { /* the notice below still stands */ } toast('ok', w.action === 'new' && ok ? `${said()} ${w.message}` : w.message); return r }

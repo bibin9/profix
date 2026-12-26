@@ -297,7 +297,7 @@ function poReceipts(p: SPO) {
 
 /** The company row on the server: profile, letterhead and its group. */
 export type CompanyFeatures = Required<Pick<CompanyProfile, 'industries' | 'hiddenPages' | 'hiddenModules' | 'edition'>>
-export interface SCompany { noStockAt?: string[]; id: string; name: string; legalName: string; trn: string; address: string; phone: string; email: string; logoUrl: string; baseCurrency: string; baseCurrencyLocked?: boolean; groupId: string; docOrders?: BranchOrders; version: number; valuation: 'average' | 'fifo'; valuationFrom: string | null; features?: (CompanyFeatures & { theme?: string; brandColor?: string; partyPickOnly?: boolean; planningDays?: number }) | null; printBank?: string; printNotes?: string; signatureUrl?: string; docFooter?: string; itemPicturesInReports?: boolean }
+export interface SCompany { noStockAt?: string[]; controls?: import('./trade').TradeControls; id: string; name: string; legalName: string; trn: string; address: string; phone: string; email: string; logoUrl: string; baseCurrency: string; baseCurrencyLocked?: boolean; groupId: string; docOrders?: BranchOrders; version: number; valuation: 'average' | 'fifo'; valuationFrom: string | null; features?: (CompanyFeatures & { theme?: string; brandColor?: string; partyPickOnly?: boolean; planningDays?: number }) | null; printBank?: string; printNotes?: string; signatureUrl?: string; docFooter?: string; itemPicturesInReports?: boolean }
 
 /** Save the company profile and logo (the Owner). */
 export async function saveCompanyOnServer(c: Pick<CompanyProfile, 'name' | 'legalName' | 'trn' | 'address' | 'phone' | 'email' | 'logo'> & Partial<Pick<CompanyProfile, 'printBank' | 'printNotes' | 'signature' | 'docFooter'>>) {
@@ -616,7 +616,7 @@ export async function loadServerData(me: Me, changes: BookChanges | null = null,
   ])
   d.company = { ...d.company, name: me.company.name.replace(/ LLC$/, ''), legalName: me.company.name, currency: me.company.base_currency }
   if (co) {
-    d.company = { ...d.company, currency: co.baseCurrency || d.company.currency, baseCurrencyLocked: co.baseCurrencyLocked ?? true, legalName: co.legalName || co.name, trn: co.trn, address: co.address, phone: co.phone, email: co.email, ...(co.docOrders ? { docOrders: co.docOrders } : {}), noStockAt: co.noStockAt, ...(co.logoUrl ? { logo: co.logoUrl } : {}), valuation: co.valuation, ...(co.features ?? {}),
+    d.company = { ...d.company, currency: co.baseCurrency || d.company.currency, baseCurrencyLocked: co.baseCurrencyLocked ?? true, legalName: co.legalName || co.name, trn: co.trn, address: co.address, phone: co.phone, email: co.email, ...(co.docOrders ? { docOrders: co.docOrders } : {}), noStockAt: co.noStockAt, ...(co.logoUrl ? { logo: co.logoUrl } : {}), valuation: co.valuation, ...(co.features ?? {}), ...(co.controls ? { controls: co.controls } : {}),
       printBank: co.printBank ?? '', printNotes: co.printNotes ?? '', ...(co.signatureUrl ? { signature: co.signatureUrl } : {}), ...(co.docFooter ? { docFooter: co.docFooter } : {}), itemPicturesInReports: !!co.itemPicturesInReports }
   }
   d.branches = branches.map(b => ({ id: b.id, code: b.code, name: b.name, city: b.city }))
@@ -1502,9 +1502,9 @@ export async function directInvoiceOnServer(p: { customerId: string; wh: string;
  *  order stays on credit hold for Finance or the Owner to release; a customer rated D needs a reason (riskReason). */
 export async function submitSOOnServer(id: string, riskReason?: string) {
   try {
-    const g = await orApproval('sales_order', id, () => api<{ id: string; status: string; docNo: string }>('POST', `/sales-orders/${id}/confirm`, riskReason ? { riskReason } : {}))
+    const g = await orApproval('sales_order', id, () => api<{ id: string; status: string; docNo: string; creditWarning?: string }>('POST', `/sales-orders/${id}/confirm`, riskReason ? { riskReason } : {}))
     if (g.waiting !== undefined) return { status: 'draft', waiting: g.waiting as string | undefined, held: undefined as string | undefined }
-    return { status: g.done.status, waiting: undefined as string | undefined, held: undefined as string | undefined }
+    return { status: g.done.status, waiting: undefined as string | undefined, held: undefined as string | undefined, creditWarning: g.done.creditWarning }
   } catch (e) {
     if (e instanceof ApiError && e.code === 'credit_limit') return { status: 'draft', waiting: undefined as string | undefined, held: e.message }
     throw e
@@ -1693,6 +1693,8 @@ export const partyPickOnlyOnServer = (pickOnly: boolean) => api<{ partyPickOnly:
 export const planningDaysOnServer = (days: number) => api<{ planningDays: number }>('PUT', '/company/planning-days', { days })
 
 /** Theme and brand colour, kept for the whole company on the server (UAT 14 Dec). */
+/** 26 Dec: Sales & Stock Controls. Only what changed is sent; the answer is every control as it now is. */
+export const controlsOnServer = (c: Partial<import('./trade').TradeControls>) => api<import('./trade').TradeControls>('PUT', '/company/controls', c)
 export const companyThemeOnServer = (theme: string, brandColor?: string) => api<{ theme: string; brandColor?: string }>('PUT', '/company/theme', { theme, ...(brandColor ? { brandColor } : {}) })
 
 export const fxRateOnServer = (currency: string, date: string, rate: number) => api('PUT', '/fx-rates', { currency, date, rate: String(rate) })

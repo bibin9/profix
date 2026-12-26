@@ -12,6 +12,7 @@ import { today, valuationName } from '../stock.js'
 import { D } from '../money.js'
 import { branchOrders, noStockBranches } from '../process/engine.js'
 import { currencyName } from '../fx.js'
+import { creditRuleOf, publishSalesRules, readControls } from '../controls.js'
 import { ensureListValue } from '../lists.js'
 import { checkFields } from '../masterFields.js'
 
@@ -56,11 +57,11 @@ export async function companyRoutes(app: FastifyInstance) {
   /** The signed-in company's profile and letterhead. */
   app.get('/company', async req => {
     const p = me(req)
-    const [r, docOrders, noStockAt] = await withCompany(db, p.companyId, async tx => [await tx.query<Row & { posted: boolean }>(
-      'SELECT c.*, EXISTS (SELECT 1 FROM journal j WHERE j.company_id=c.id) AS posted FROM company c WHERE c.id=$1', [p.companyId]), await branchOrders(tx, p.companyId), await noStockBranches(tx, p)] as const)
+    const [r, docOrders, noStockAt, controls] = await withCompany(db, p.companyId, async tx => [await tx.query<Row & { posted: boolean }>(
+      'SELECT c.*, EXISTS (SELECT 1 FROM journal j WHERE j.company_id=c.id) AS posted FROM company c WHERE c.id=$1', [p.companyId]), await branchOrders(tx, p.companyId), await noStockBranches(tx, p), await readControls(tx, p.companyId)] as const)
     if (!r.rows[0]) throw notFound('Company')
     // Workflow Studio 2A: only where a branch chose its own order of documents, so the screens offer the right first document
-    return { ...out(r.rows[0]), baseCurrencyLocked: r.rows[0].posted, ...(docOrders ? { docOrders } : {}),
+    return { ...out(r.rows[0]), baseCurrencyLocked: r.rows[0].posted, ...(docOrders ? { docOrders } : {}), controls,
       // client list 23 Dec (DN-04): the branches where this user may deliver goods the store does not hold
       ...(noStockAt ? { noStockAt } : {}) }
   })
@@ -146,6 +147,32 @@ export async function companyRoutes(app: FastifyInstance) {
       await tx.query(`UPDATE company SET features=COALESCE(features, '{}'::jsonb) || $2::jsonb WHERE id=$1`, [p.companyId, JSON.stringify({ partyPickOnly: b.pickOnly })])
       await audit(tx, p, 'update', 'company_party_new', p.companyId, { partyPickOnly: was }, { partyPickOnly: b.pickOnly }, req.ip)
       return { partyPickOnly: b.pickOnly }
+    })
+  })
+
+  /** 26 Dec (UAT: "not connected to the server yet"): Sales & Stock Controls. What is left out stays as it is. */
+  app.put('/company/controls', async req => {
+    const p = me(req)
+    requirePerm(p, 'settings', 'create')
+    const parsed = z.object({
+      bottomPrice: z.enum(['block', 'warn', 'off']), creditDays: z.enum(['hold', 'block', 'warn', 'off']),
+      graceDays: z.number('Enter the grace days as a number.').int('Enter the grace days as a whole number.').min(0, 'Grace days must be zero or more.').max(120, 'Grace days can be 120 at most.'),
+      maxLineDiscount: z.number('Enter the discount as a number.').min(0, 'The highest line discount must be between 0 and 100%.').max(100, 'The highest line discount must be between 0 and 100%.'),
+      customerRisk: z.enum(['off', 'warn', 'block']), creditLimit: z.enum(['hold', 'block', 'warn', 'off']), negativeStock: z.enum(['block', 'allow']),
+    }).partial().strict().safeParse(req.body)
+    if (!parsed.success) throw badRequest(parsed.error.issues[0]?.message ?? 'Check the control.')
+    const { customerRisk, creditLimit, negativeStock, ...own } = parsed.data
+    return withCompany(db, p.companyId, async tx => {
+      await tx.query('SELECT 1 FROM company WHERE id=$1 FOR UPDATE', [p.companyId])
+      const was = await readControls(tx, p.companyId)
+      if (Object.keys(own).length) await tx.query(`UPDATE company SET features=COALESCE(features, '{}'::jsonb) || jsonb_build_object('controls', COALESCE(features->'controls', '{}'::jsonb) || $2::jsonb) WHERE id=$1`, [p.companyId, JSON.stringify(own)])
+      if (customerRisk) await tx.query('UPDATE company SET customer_risk_policy=$2 WHERE id=$1', [p.companyId, customerRisk])
+      const rules = { ...(creditLimit && creditLimit !== was.creditLimit ? { creditLimit: creditRuleOf(creditLimit) } : {}), ...(negativeStock && negativeStock !== was.negativeStock ? { deliverNoStock: negativeStock === 'allow' } : {}) }
+      if (Object.keys(rules).length) await publishSalesRules(tx, p, rules, req.ip)
+      const now = await readControls(tx, p.companyId)
+      const changed = (c: typeof was) => Object.fromEntries(Object.keys(parsed.data).map(k => [k, c[k as keyof typeof c]]))
+      await audit(tx, p, 'update', 'company_controls', p.companyId, changed(was), changed(now), req.ip)
+      return now
     })
   })
 

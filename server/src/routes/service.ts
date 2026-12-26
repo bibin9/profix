@@ -10,7 +10,7 @@ import { D, parseDecIn } from '../money.js'
 import { today } from '../stock.js'
 import { autoDeposits } from './advances.js'
 import { me } from '../app.js'
-import { customer, priceLines, postInvoice, checkCredit } from './sales.js'
+import { customer, priceLines, postInvoice, creditCheck } from './sales.js'
 import { refuseFrozen } from '../freeze.js'
 
 /* Service calls on the server (full test 9 Dec). Response time: Urgent 4 h, High 1 day, Medium 3 days, Low 7 days.
@@ -162,7 +162,7 @@ export async function serviceRoutes(app: FastifyInstance) {
                        WHERE NOT EXISTS (SELECT 1 FROM item WHERE company_id=$1 AND sku=$2)`, [p.companyId, SERVICE_SKU])
       const priced = await priceLines(tx, p, cust, [{ sku: SERVICE_SKU, description: `Service visit ${c.no}: ${c.issue}`.slice(0, 200), qty: D(1), unitPrice: charge, discount: D(0) } as Parameters<typeof priceLines>[3][number]])
       refuseFrozen(cust)
-      await checkCredit(tx, p.companyId, cust, priced.total)
+      await creditCheck(tx, p, wh.branch_id, cust, priced.total)
       const inv = await postInvoice(tx, p, { date, cust, wh: wh.id, branchId: wh.branch_id, customerRef: c.no,
         lines: priced.lines.map(l => ({ sku: l.sku, description: l.description, stock: l.stock, qty: l.qty, unitPrice: l.unitPrice, discount: l.discount, taxCode: l.tax.code, vatRate: l.tax.rate, net: l.net, vat: l.vat })) })
       await autoDeposits(tx, p, { invoiceId: inv.id, ip: ip }) // by the deposit rule of the branch (23 Dec)
