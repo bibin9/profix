@@ -2649,7 +2649,7 @@ export async function salesRoutes(app: FastifyInstance) {
   }
   async function walkIn(tx: Tx, companyId: string) {
     const r = await tx.query<{ id: string }>(`SELECT id FROM party WHERE company_id=$1 AND id='c-walkin'`, [companyId])
-    if (!r.rows[0]) await tx.query(`INSERT INTO party (company_id, id, kind, code, name, city, credit_days) VALUES ($1,'c-walkin','customer','C-WALK','Walk-in customer','',0) ON CONFLICT DO NOTHING`, [companyId])
+    if (!r.rows[0]) await tx.query(`INSERT INTO party (company_id, id, kind, code, name, city, credit_days, currency) VALUES ($1,'c-walkin','customer','C-WALK','Walk-in customer','',0,(SELECT base_currency FROM company WHERE id=$1)) ON CONFLICT DO NOTHING`, [companyId])
     return 'c-walkin'
   }
   async function shiftRow(tx: Tx, companyId: string, id: string, lock = false) {

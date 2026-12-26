@@ -1222,7 +1222,9 @@ test('multi-currency on the server: finance sets a rate; an invoice in USD with 
   await expect(page.locator('.toast').last()).toContainText('1 EUR = AED 4.05')
   expect((await apiGet<{ currency: string; rate: number }[]>(page, '/fx-rates')).some(r => r.currency === 'EUR' && r.rate === 4.05)).toBe(true)
   await shot(page, 'srv-56-currency-rates')
-  // a USD invoice: the pegged rate fills in; prices are typed in dollars and kept in AED
+  // a USD invoice: the customer may be sold in dollars, the pegged rate fills in; prices are typed in dollars and kept in AED
+  const buyer = await apiGet<object>(page, '/customers/c2'), allow = await page.request.put('/api/customers/c2', { data: { ...buyer, allowedCurrencies: ['USD'] } }); expect(allow.status(), await allow.text()).toBe(200)
+  await page.reload()
   await page.goto('/#/sales/invoices')
   await page.getByTestId('inv-new').click()
   await page.getByTestId('so-customer').selectOption({ label: 'Desert Rose Interiors' })

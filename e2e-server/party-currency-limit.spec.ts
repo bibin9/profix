@@ -31,7 +31,7 @@ test.beforeAll(async ({ browser }) => {
   const base = { vatStatus: 'outside', phoneCode: '+49', phone: '3012345678', contact: 'Anna Weber', email: 'anna@buyer.example', address: 'Hafenstrasse 1', creditDays: 30, currency: 'EUR' }
   c = await send(page, 'POST', '/customers', { ...base, vatTreatment: 'zero', name: CUST, country: 'DE', city: de })
   s = await send(page, 'POST', '/suppliers', { ...base, vatTreatment: 'overseas', name: SUP, country: 'DE', city: de })
-  old = await send(page, 'POST', '/suppliers', { ...base, vatTreatment: 'overseas', name: OLD, country: 'GB', city: gb })
+  old = await send(page, 'POST', '/suppliers', { ...base, vatTreatment: 'overseas', name: OLD, country: 'GB', city: gb, allowedCurrencies: ['GBP'] })
   oldPo = await send(page, 'POST', '/purchase-orders', { supplierId: old.id, wh: 'WH-DXB-MAIN', date: today(), draft: true, lines: [{ sku: 'LED-12', qty: '5', unitPrice: '9' }], fx: { currency: 'GBP', rate: '4.7' } })
   await send(page, 'PUT', `/suppliers/${old.id}`, { ...old, allowedCurrencies: ['USD'] })
   await page.close()
@@ -40,7 +40,7 @@ test.beforeAll(async ({ browser }) => {
 for (const [who, side, name] of [['aisha', 'customers', CUST], ['arjun', 'suppliers', SUP]] as const) test(`${who}: ${side}: three at most, a new billing currency takes the old one's place`, async ({ page }) => {
   await signIn(page, who); await open(page, side, name); await dr(page).getByTestId('profile-edit').click()
   const box = page.getByTestId('party-allowed'), add = page.getByTestId('party-allowed-add'), list = page.getByTestId('party-allowed-list')
-  await expect(box).toContainText('Pick up to 3'); await add.selectOption('USD'); await add.selectOption('AED')
+  await expect(list).toHaveText(/^EUR\s*billing$/); await expect(page.getByTestId('party-allowed-remove-EUR')).toHaveCount(0); await shot(page, `00-${who}-${side}-billing-only`, box); await add.selectOption('USD'); await add.selectOption('AED')
   await expect(list).toHaveText(/EUR.*USD.*AED/); await expect(add).toHaveCount(0); await expect(page.getByTestId('party-allowed-full')).toBeVisible()
   await shot(page, `01-${who}-${side}-three-of-three`, box)
   await page.getByTestId('party-currency').selectOption('GBP'); await expect(list).toHaveText(/GBP.*USD.*AED/); await expect(page.getByTestId('party-allowed-EUR')).toHaveCount(0)
@@ -54,7 +54,7 @@ for (const [who, side, name] of [['aisha', 'customers', CUST], ['arjun', 'suppli
 test('owner: a purchase order offers only the supplier\'s currencies, and is saved in the one picked', async ({ page }) => {
   await signIn(page, 'layla'); await page.goto('/#/procurement/orders'); await page.getByRole('button', { name: 'New purchase order' }).first().click()
   const cur = page.getByTestId('po-currency')
-  await page.getByTestId('po-supplier').selectOption('s4'); expect((await codes(cur)).length).toBeGreaterThan(8)
+  await page.getByTestId('po-supplier').selectOption('s4'); expect(await codes(cur), 'no list: the billing currency only').toEqual(['AED'])
   await page.getByTestId('po-supplier').selectOption(s.id); await expect(cur).toHaveValue('EUR'); expect(await codes(cur)).toEqual(['EUR', 'USD'])
   await expect(page.getByTestId('po-allowed')).toHaveText('Allowed for this supplier: EUR, USD'); await cur.selectOption('USD')
   await page.getByTestId('line-add-item').first().selectOption('LED-12'); await page.getByTestId('qty-LED-12').fill('7'); await shot(page, '03-owner-purchase-order', cur)
@@ -91,6 +91,22 @@ test('owner: a customer\'s own price is in one of their currencies', async ({ pa
   await page.getByTestId('cp-customer').selectOption(c.id); await page.getByTestId('cp-item').selectOption('LED-12'); const cur = page.getByTestId('cp-currency')
   expect(await codes(cur)).toEqual(['EUR', 'USD']); await cur.selectOption('USD'); await page.getByTestId('cp-price').fill('14'); await shot(page, '09-owner-customer-price', cur)
   await page.getByTestId('cp-save').click(); await saved(page, 'LED-12'); expect((await get<Row>(page, `/customer-prices?customerId=${c.id}`)).rows?.[0]?.currency ?? (await get(page, `/customer-prices?customerId=${c.id}`))[0]?.currency).toBe('USD')
+})
+
+for (const phone of [false, true]) test(`${phone ? 'phone: ' : ''}no allowed list: every document offers only the billing currency`, async ({ page }) => {
+  if (phone) await page.setViewportSize({ width: 390, height: 844 })
+  const p = phone ? '2' : '1'
+  await signIn(page, 'aisha'); await page.goto('/#/sales/orders'); await page.getByRole('button', { name: 'New sales order' }).first().click()
+  await page.getByTestId('so-customer').selectOption('c2'); expect(await codes(page.getByTestId('so-currency'))).toEqual(['AED'])
+  await expect(page.getByTestId('so-allowed')).toHaveText('Allowed for this customer: AED'); await noSideScroll(page); await shot(page, `${p}5-sales-order-billing-only`, page.getByTestId('so-currency'))
+  await page.goto('/#/sales/invoices'); await page.reload(); await page.getByTestId('inv-new').first().click()
+  await page.getByTestId('so-customer').selectOption('c2'); expect(await codes(page.getByTestId('so-currency'))).toEqual(['AED']); await noSideScroll(page); await shot(page, `${p}6-invoice-billing-only`, page.getByTestId('so-currency'))
+  await signIn(page, 'arjun'); await page.goto('/#/finance/bills'); await page.reload(); await page.getByTestId('bill-new').first().click(); await page.getByRole('tab', { name: 'Expense (no PO)' }).click()
+  await page.getByTestId('bill-supplier').selectOption('s4'); expect(await codes(page.getByTestId('bill-currency'))).toEqual(['AED']); await noSideScroll(page); await shot(page, `${p}7-bill-billing-only`, page.getByTestId('bill-currency'))
+  await page.goto('/#/procurement/lcs'); await page.reload(); await page.getByTestId('lc-new').click(); await page.getByTestId('lcf-supplier').selectOption('s4')
+  expect(await codes(page.getByTestId('lcf-cur'))).toEqual(['AED']); await noSideScroll(page); await shot(page, `${p}8-lc-billing-only`, page.getByTestId('lcf-cur'))
+  await signIn(page, 'layla'); await page.goto('/#/procurement/orders'); await page.getByRole('button', { name: 'New purchase order' }).first().click()
+  await page.getByTestId('po-supplier').selectOption('s4'); expect(await codes(page.getByTestId('po-currency'))).toEqual(['AED']); await noSideScroll(page); await shot(page, `${p}9-purchase-order-billing-only`, page.getByTestId('po-currency'))
 })
 
 test('phone: customer, supplier, purchase order, bill, price and letter of credit fit the screen', async ({ page }) => {

@@ -2,7 +2,7 @@ import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import type { FastifyInstance } from 'fastify'
 import type { Db } from '../src/db.js'
-import { setup, login } from './helpers.js'
+import { allowCurrencies, setup, login } from './helpers.js'
 import { validate, pintAeXml, figures, buyerEmirate, categoryOf, type Payload } from '../src/routes/einvoice.js'
 import { checkPintAe } from '../src/pintCheck.js'
 
@@ -13,7 +13,7 @@ import { checkPintAe } from '../src/pintCheck.js'
 let app: FastifyInstance, owner: Db, teardown: () => Promise<void>
 let FIN = '', LAYLA = ''
 before(async () => {
-  ({ app, owner, teardown } = await setup())
+  ({ app, owner, teardown } = await setup()); await allowCurrencies(owner)
   ;[FIN, LAYLA] = await Promise.all(['arjun', 'layla'].map(u => login(app, `${u}@marwacoast.example`))) as [string, string]
   await owner.query(`UPDATE company SET trn='100111222300003' WHERE id='marwa'`)
   await owner.query(`UPDATE party SET trn='100234567800003', city='Dubai', state='', country='AE', vat_treatment='standard', peppol=NULL, peppol_id='', address='', address2='', area='', postal_code='' WHERE company_id='marwa' AND id='c2'`)
