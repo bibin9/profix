@@ -10,8 +10,8 @@ import { t as tx } from '../lib/i18n'
  *  number opens it, for a user who may open that kind of document; others see the number only. */
 const TITLE: Record<StockFigure, string> = { committed: 'Committed', backOrder: 'Back order', inTransit: 'In transit', onOrder: 'On order' }
 const WHAT: Record<StockFigure, string> = {
-  committed: 'Held for these open sales orders and not yet delivered.',
-  backOrder: 'Still owed on these open sales orders, not covered by stock.',
+  committed: 'Sold on these open sales orders and not yet delivered.',
+  backOrder: 'The part of these open sales orders that stock does not cover.',
   inTransit: 'Dispatched to this warehouse on these transfers and not yet received.',
   onOrder: 'Still to come into this warehouse on these purchase orders.',
 }

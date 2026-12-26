@@ -38,7 +38,8 @@ test('each column equals the sum of its source documents, and totals equal the s
   for (const f of ['committed', 'backOrder', 'inTransit', 'onOrder'] as const)
     assert.equal(s.docs[f].reduce((x, y) => x + y.qty, 0), s[f], f)
   assert.equal(s.onHand, 11)
-  assert.equal(s.committed, 11)
+  // client, 26 Dec: committed is all that is sold and not delivered (10 + 5), back order the part stock does not cover
+  assert.equal(s.committed, 15)
   assert.equal(s.available, 0)
   assert.equal(s.backOrder, 4)
   assert.equal(s.inTransit, 7); assert.equal(s.docs.inTransit[0].no, t.no)

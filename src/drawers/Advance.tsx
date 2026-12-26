@@ -2,8 +2,10 @@ import { useEffect, useState } from 'react'
 import { useApp } from '../lib/store'
 import { Section } from '../components/ui'
 import { Btn } from './common'
-import { advancesOnServer, applyAdvanceOnServer } from '../lib/server'
-import { fmtAED, round2 } from '../lib/util'
+import { advancesOnServer, applyAdvanceOnServer, type BillAdvanceOut } from '../lib/server'
+import { fmtAED, fmtDate, round2 } from '../lib/util'
+import { advances, planAdvances } from '../lib/terms'
+import { t, tf } from '../lib/i18n'
 
 /**
  * On the server: a customer's advance (an overpayment or a refund kept on account) applied to this open invoice, or our
@@ -33,4 +35,34 @@ export function ApplyAdvancePanel({ kind, id, partyId, bal }: { kind: 'invoice' 
       <Btn perm={['finance', 'post']} variant="primary" disabled={busy || !(amount > 0) || amount > max + 0.004} onClick={apply} data-testid="adv-apply">Apply advance</Btn>
     </div>
   </Section>
+}
+
+/** What a posted bill took from the supplier's advances, for its confirmation message. */
+export const advancesTaken = (list?: BillAdvanceOut[]) => (list ?? []).map(a => ` ${tf('{amt} of advance {no} is set off.', { amt: fmtAED(Number(a.amount)), no: a.no })}`).join('')
+
+/**
+ * Client, 26 Dec: the Advances section of a supplier bill form. An advance paid on the bill's own order is set off by
+ * itself and can be changed; an advance on account is tagged here by typing how much of it the bill uses. The same
+ * section stands on the sales invoice forms. total: the bill with VAT, in AED.
+ */
+export function useBillAdvances({ supplierId, poIds, total, saved }: { supplierId: string; poIds: string[]; total: number; saved?: Record<string, string> }) {
+  const { idx, server, can } = useApp()
+  const [typed, setTyped] = useState<Record<string, string>>(saved ?? {})
+  const plan = planAdvances(server && supplierId ? advances(idx.data) : [], { supplierId, poIds, total }, typed)
+  const may = can('finance', 'post')
+  const problem = plan.over ? t('An advance has less left than the amount typed.') : plan.tooMuch ? t('The advances used are more than the bill.') : ''
+  const panel = plan.rows.length === 0 ? null : <Section title="Advances">
+    <div data-testid="bill-advances">
+      <table className="dt line-table"><thead><tr><th>{t('Advance')}</th><th>{t('Date')}</th><th>{t('For')}</th><th className="num">{t('Left')}</th><th className="num">{t('Use now')}</th></tr></thead>
+        <tbody>{plan.rows.map(r => <tr key={r.adv.id} data-testid={`bill-adv-${r.adv.no}`}>
+          <td><b>{r.adv.no}</b></td><td>{fmtDate(r.adv.date)}</td><td>{r.adv.poId ? idx.data.pos.find(p => p.id === r.adv.poId)?.no ?? '' : t('On account')}{r.auto && <div className="muted small">{t('Set off automatically')}</div>}</td><td className="num">{fmtAED(r.left)}</td>
+          <td className="num"><input type="number" className="amt" min={0} max={r.left} step="0.01" disabled={!may} placeholder="0.00" value={r.auto ? r.now.toFixed(2) : typed[r.adv.id] ?? ''} aria-label={`${t('Use now')} ${r.adv.no}`} aria-invalid={r.over || undefined}
+            onChange={e => setTyped(x => ({ ...x, [r.adv.id]: e.target.value }))} data-testid={`bill-adv-use-${r.adv.no}`} />
+            {!r.auto && r.own && <button type="button" className="link small" onClick={() => setTyped(x => { const n = { ...x }; delete n[r.adv.id]; return n })} data-testid={`bill-adv-auto-${r.adv.no}`}>{t('Back to automatic')}</button>}</td></tr>)}</tbody></table>
+      <div className="totals"><span>{t('Used from advances')} <b data-testid="bill-adv-used">{fmtAED(plan.used)}</b></span><span>{t('Left to pay')} <b data-testid="bill-adv-topay">{fmtAED(plan.toPay)}</b></span></div>
+      {problem && <p className="field-error" data-testid="bill-adv-error">{problem}</p>}
+      {!problem && <p className="muted small" data-testid={may ? 'bill-adv-hint' : 'bill-adv-readonly'}>{may ? t('An advance paid for this order is set off automatically. To use one paid on account, type the amount. Type 0 to keep an advance for later.') : t('Only a user who can post in Finance can change these amounts.')}</p>}
+    </div>
+  </Section>
+  return { panel, problem, typed, body: may ? plan.body : [] }
 }
