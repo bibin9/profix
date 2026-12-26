@@ -146,7 +146,7 @@ export function CategoryTree() {
       {moving !== null && cur && <Modal title={`Move ${cur.path}`} onClose={() => setMoving(null)} actions={<>
         <Btn onClick={() => setMoving(null)}>Cancel</Btn><Btn variant="primary" onClick={() => update(cur, { parentId: moving || null }, `${cur.name} moved.`)} data-testid="cat-move-save">Move</Btn></>}>
         <Field label="Under" hint="Its subcategories and items move with it"><select value={moving} onChange={e => setMoving(e.target.value)} data-testid="cat-move-to">
-          <option value="">Top level</option>
+          <option value="">{tx('Top level')}</option>
           {treeOrder(all).filter(n => !subtreeIds(all, cur.id).includes(n.id)).map(n => <option key={n.id} value={n.id}>{n.path}</option>)}
         </select></Field>
       </Modal>}

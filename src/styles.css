@@ -339,6 +339,8 @@ html.presentation .dt { font-size: 1em; }
 .modal.modal-wide { width: min(980px, 94vw); margin-top: 6vh; }
 .modal.modal-wide .dt input.amt { width: 96px; }
 .modal-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+/* 26 Dec: a popup taller than the screen scrolls under its buttons, so Save is always in view */
+.modal > .modal-actions { position: sticky; bottom: 0; z-index: 3; margin: 0 -22px -20px; padding: 10px 22px 20px; background: var(--card); border-radius: 0 0 12px 12px; }
 .kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; margin: 0 0 14px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; }
 .kv dt { color: var(--muted); font-size: .84em; } .kv dd { margin: 2px 0 0; font-weight: 600; overflow-wrap: anywhere; }
 .form-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-bottom: 14px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; }
@@ -2553,7 +2555,9 @@ button.party-fin-tile:hover, button.party-fin-tile:focus-visible { border-color:
 .doc-facts dd { margin: 2px 0 0; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
 .doc-steps + .doc-facts { margin-top: 12px; }
 :is(.section, .card) .doc-facts { margin-bottom: 14px; }
-.chain-hint .ld-open + .ld-open { margin-inline-start: 14px; }
+.chain-hint:has(> .ld-open) { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+.chain-hint > .ld-open { display: inline-flex; align-items: center; gap: 4px; margin-inline-start: 0; }
+.chain-hint > .ld-open svg { flex: none; }
 .doc-facts > div:has(.po-progress) { grid-column: span 2; }
 .doc-facts .ds-from { font-size: inherit; line-height: inherit; }
 .doc-facts button.link { text-align: start; }

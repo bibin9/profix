@@ -768,14 +768,7 @@ export async function loadServerData(me: Me, changes: BookChanges | null = null,
   d.contras = ctrs.map((c): Contra => ({ id: c.id, no: c.docNo, date: String(c.date).slice(0, 10), customerId: c.customerId, supplierId: c.supplierId, amount: n(c.amount), journalId: '', invoices: [], bills: [], by: '',
     ...(c.notes ? { note: c.notes } : {}), ...(c.journalNo ? { journalNo: c.journalNo } : {}) }))
   // manual journals (documents post their own entries, which the screens work out from the documents)
-  const byJv = new Map<string, ManualJournal>()
-  for (const r of mjs) { // newest journal first, each one's lines in the order they were entered
-    const j = byJv.get(r.docNo) ?? { id: r.sourceId, no: r.docNo, date: String(r.date).slice(0, 10), memo: r.narration, lines: [], ...(r.currency && r.fxRate ? { fx: { currency: r.currency, rate: n(r.fxRate), lines: [] } } : {}) }
-    j.lines.push({ account: r.account, debit: n(r.debit), credit: n(r.credit) })
-    j.fx?.lines.push({ debit: n(r.debit) ? n(r.fxAmount) : 0, credit: n(r.credit) ? n(r.fxAmount) : 0 })
-    byJv.set(r.docNo, j)
-  }
-  d.journals = [...byJv.values()].reverse()
+  d.journals = journalsFrom(mjs).reverse()
   // units: the standard list, plus any the company added on the server
   const extra = uoms.filter(u => u.active !== false && !DEFAULT_UNITS.some(x => x.code === u.code))
   // the starter units the company still has: one deleted, or cleared by a factory reset, is not offered (23 Dec); all of them if the list could not be read
@@ -1054,6 +1047,23 @@ const mapGl = (j: SGl): JournalEntry => ({ id: j.id, date: String(j.date).slice(
 /* ---------------- manual journals ---------------- */
 interface SJournalRow { docNo: string; date: string; sourceType: string; sourceId: string; narration: string; account: string; debit: string; credit: string; branchId: string
   /** entered in a foreign currency: the currency, its rate and the line's amount in it */ currency?: string | null; fxRate?: string | null; fxAmount?: string | null }
+/** The journals behind the ledger's rows, in the order they came, each one's lines in the order they were entered. */
+function journalsFrom(rows: SJournalRow[]): ManualJournal[] {
+  const byJv = new Map<string, ManualJournal>()
+  for (const r of rows) {
+    const j = byJv.get(r.docNo) ?? { id: r.sourceId, no: r.docNo, date: String(r.date).slice(0, 10), memo: r.narration, lines: [], ...(r.currency && r.fxRate ? { fx: { currency: r.currency, rate: n(r.fxRate), lines: [] } } : {}) }
+    j.lines.push({ account: r.account, debit: n(r.debit), credit: n(r.credit) })
+    j.fx?.lines.push({ debit: n(r.debit) ? n(r.fxAmount) : 0, credit: n(r.credit) ? n(r.fxAmount) : 0 })
+    byJv.set(r.docNo, j)
+  }
+  return [...byJv.values()]
+}
+/** One journal by its number or id: an older one, or one a document or a month's depreciation posted, is not in the list kept on this screen. */
+export const oneJournalOnServer = async (ref: string): Promise<(ManualJournal & { manual: boolean }) | null> => {
+  const rows = await api<SJournalRow[]>('GET', `/journals?ref=${encodeURIComponent(ref)}&limit=500`)
+  const j = journalsFrom(rows)[0]
+  return j ? { ...j, manual: rows[0].sourceType === 'manual' } : null
+}
 /** A manual journal: debits must equal credits; the branch is the one in view, else the user's first. */
 export const journalOnServer = (j: { date: string; narration: string; branchId?: string; costCentre?: string; lines: { account: string; debit: number; credit: number; partyId?: string; taxCode?: string; narration?: string }[]; fx?: { currency: string; rate: number } }) =>
   api<{ id: string; docNo: string; sourceId: string; total: string }>('POST', '/journals', { date: j.date, narration: j.narration.trim(), ...(j.branchId ? { branchId: j.branchId } : {}), ...(j.costCentre ? { costCentre: j.costCentre } : {}),

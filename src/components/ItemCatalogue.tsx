@@ -39,7 +39,7 @@ export function ItemAttributes({ catId, spec, onChange, varying = [] }: { catId?
         const label = a.unit ? `${a.name} (${a.unit})` : a.name
         return <Field key={a.id} label={label} required={a.required} hint={a.from ? `From ${a.from}` : undefined} helpId={`attr:${a.name}`} help={attrHelp(a)}>
           {a.kind === 'list'
-            ? <select value={v} onChange={e => set(a.name, e.target.value)} data-testid={`item-attr-${a.name}`}><option value="">Not set</option>{a.options.map(o => <option key={o}>{o}</option>)}</select>
+            ? <select value={v} onChange={e => set(a.name, e.target.value)} data-testid={`item-attr-${a.name}`}><option value="">{tx('Not set')}</option>{a.options.map(o => <option key={o}>{o}</option>)}</select>
             : <input type={a.kind === 'number' ? 'number' : 'text'} step="any" value={v} onChange={e => set(a.name, e.target.value)} data-testid={`item-attr-${a.name}`} />}
         </Field>
       })}

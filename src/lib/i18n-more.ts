@@ -375,6 +375,8 @@ export const MORE_AR: Record<string, string> = {
   "Only part of the order this time? Enter the quantities, then invoice them. The warehouse sends the delivery note.": "جزء من الأمر فقط هذه المرة؟ أدخل الكميات ثم فوترها. يرسل المستودع إشعار التسليم.",
   "Only part of the order this time? Enter the quantities, then send them on a delivery note. Invoice what went out after.": "جزء من الأمر فقط هذه المرة؟ أدخل الكميات ثم أرسلها بإشعار تسليم. فوتر ما خرج بعد ذلك.",
   "Only part this time? Enter the quantities to invoice: up to what was delivered and not yet invoiced (services: what is left).": "جزء فقط هذه المرة؟ أدخل الكميات للفوترة: حتى ما سُلّم ولم يُفوتر بعد (الخدمات: ما تبقى).",
+  "Open order {no}": "فتح الأمر {no}", "Open the visit invoice {no}": "فتح فاتورة الزيارة {no}",
+  "covers {n} goods receipt": "يغطي {n} إيصال استلام بضاعة", "covers {n} goods receipts": "يغطي {n} من إيصالات استلام البضاعة",
   "Open invoice {no}": "فتح الفاتورة {no}",
   "Open payroll run": "فتح مسير الرواتب",
   "Open purchase orders": "أوامر الشراء المفتوحة",

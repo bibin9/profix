@@ -1,3 +1,4 @@
+import { t as tx } from '../lib/i18n'
 import { tAttr } from '../lib/i18n'
 import { useEffect, useMemo, useState } from 'react'
 import { ItemOptions } from '../components/LazyOptions'
@@ -49,7 +50,7 @@ export function PortalPage() {
               ...(canManage ? [{ key: 'x', label: '', noSort: true, noCsv: true, render: (r: Row) => <button className="link small" onClick={e => { e.stopPropagation(); revoke(String(r._id)) }} aria-label={`Remove access for ${r.cust}`}>Remove</button> }] : [])]}
               rows={rows} onRowClick={r => setWho(String(r._id))} highlight={r => r._id === who} empty="Nobody has portal access yet." />
             {canManage && <div className="inline-form portal-invite" data-testid="portal-invite">
-              <MasterSelect kind="customer" newOnServer allowNew noOpen value={inv.customerId} onChange={v => setInv(x => ({ ...x, customerId: v }))} aria-label="Customer" testid="pi-customer"><option value="">Customer…</option>
+              <MasterSelect kind="customer" newOnServer allowNew noOpen value={inv.customerId} onChange={v => setInv(x => ({ ...x, customerId: v }))} aria-label="Customer" testid="pi-customer"><option value="">{tx('Customer…')}</option>
                 {d.customers.filter(c => !c.internal && (server || c.stage === 'Customer') && !hasAccess(c.id)).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect>
               <input value={inv.email} onChange={e => setInv({ ...inv, email: e.target.value })} placeholder={tAttr('buyer@customer.com')} aria-label={tAttr('Email')} data-testid="pi-email" />
               <Btn variant="primary" icon={<UserPlus size={16} />} disabled={busy} onClick={invite} data-testid="pi-send">Invite</Btn>
@@ -134,7 +135,7 @@ function PortalPreview({ customerId }: { customerId: string }) {
         {tab === 'request' && <>
           <div className="form-grid" data-testid="portal-request">
             <Field label="What do you need?"><input value={req.subject} onChange={e => setReq({ ...req, subject: e.target.value })} placeholder={tAttr('e.g. Lighting for new villa project')} data-testid="pr-subject" /></Field>
-            <Field label="Item"><select value={req.sku} onChange={e => setReq({ ...req, sku: e.target.value })} data-testid="pr-sku"><option value="">Choose…</option>{d.items.filter(i => i.price > 0).map(i => <option key={i.sku} value={i.sku}>{i.sku} · {i.name}</option>)}</select></Field>
+            <Field label="Item"><select value={req.sku} onChange={e => setReq({ ...req, sku: e.target.value })} data-testid="pr-sku"><option value="">{tx('Choose…')}</option>{d.items.filter(i => i.price > 0).map(i => <option key={i.sku} value={i.sku}>{i.sku} · {i.name}</option>)}</select></Field>
             <Field label="Quantity"><input type="number" min={1} value={req.qty} onChange={e => setReq({ ...req, qty: e.target.value })} data-testid="pr-qty" /></Field>
           </div>
           <Btn variant="primary" disabled={busy} onClick={() => { if (act(dd => portalRequestQuote(dd, customerId, { subject: req.subject, lines: [{ sku: req.sku, qty: Number(req.qty) }] }), 'Request sent. The sales team will reply with a quotation.')) setReq({ subject: '', sku: '', qty: '' }) }} data-testid="pr-send">Send request</Btn>

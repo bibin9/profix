@@ -354,7 +354,7 @@ export function ReportBuilder() {
             </select></label>
           {saved.length > 0 && <label className="field"><FieldLabel text="Open a saved report" />
             <select value={spec.id} onChange={e => { const r = saved.find(x => x.id === e.target.value); if (r) setSpec(() => r) }} data-testid="rb-open">
-              <option value="">Choose…</option>{saved.filter(r => sources.some(s => s.id === r.source)).map(r => <option key={r.id} value={r.id}>{r.name}{r.visibility === 'private' ? ' (only me)' : ''}</option>)}
+              <option value="">{tAria('Choose…')}</option>{saved.filter(r => sources.some(s => s.id === r.source)).map(r => <option key={r.id} value={r.id}>{r.name}{r.visibility === 'private' ? ' (only me)' : ''}</option>)}
             </select></label>}
           {src.dateField && <div className="rb-dates">
             <label className="field"><FieldLabel text="From" /><input type="date" value={spec.from ?? ''} onChange={e => setSpec(s => ({ ...s, from: e.target.value || undefined }))} data-testid="rb-from" /></label>
@@ -434,13 +434,13 @@ export function ReportBuilder() {
               <summary className="rb-zone-head"><CalendarRange size={14} aria-hidden /><label className="check" onClick={e => e.stopPropagation()}><input type="checkbox" checked={!!spec.pivot} onChange={e => setPivot(e.target.checked ? {} : null)} data-testid="rb-pivot" /> <b>Month wise</b></label><span className="small muted">one column per month</span></summary>
               {spec.pivot && <div className="rb-mw-body">
                 <label className="field"><FieldLabel text="Rows" />
-                  <select value={spec.pivot.by} onChange={e => setPivot({ by: e.target.value })} data-testid="rb-pivot-by"><option value="">All records</option>{groupable.map(f => <option key={f.key} value={f.key}>{f.label}</option>)}</select></label>
+                  <select value={spec.pivot.by} onChange={e => setPivot({ by: e.target.value })} data-testid="rb-pivot-by"><option value="">{tAria('All records')}</option>{groupable.map(f => <option key={f.key} value={f.key}>{f.label}</option>)}</select></label>
                 <label className="field"><FieldLabel text="Value" />
                   <select value={spec.pivot.measure} onChange={e => setPivot({ measure: e.target.value })} data-testid="rb-pivot-measure">{numCols.map(f => <option key={f.key} value={f.key}>{f.label}</option>)}</select></label>
                 <label className="field"><FieldLabel text="From year" />
-                  <select value={spec.pivot.fromYear ?? ''} onChange={e => setPivot({ fromYear: Number(e.target.value) || undefined })} data-testid="rb-pivot-from"><option value="">Any</option>{years.map(y => <option key={y} value={y}>{y}</option>)}</select></label>
+                  <select value={spec.pivot.fromYear ?? ''} onChange={e => setPivot({ fromYear: Number(e.target.value) || undefined })} data-testid="rb-pivot-from"><option value="">{tAria('Any')}</option>{years.map(y => <option key={y} value={y}>{y}</option>)}</select></label>
                 <label className="field"><FieldLabel text="To year" />
-                  <select value={spec.pivot.toYear ?? ''} onChange={e => setPivot({ toYear: Number(e.target.value) || undefined })} data-testid="rb-pivot-to"><option value="">Any</option>{years.map(y => <option key={y} value={y}>{y}</option>)}</select></label>
+                  <select value={spec.pivot.toYear ?? ''} onChange={e => setPivot({ toYear: Number(e.target.value) || undefined })} data-testid="rb-pivot-to"><option value="">{tAria('Any')}</option>{years.map(y => <option key={y} value={y}>{y}</option>)}</select></label>
                 <div className="rb-months" role="group" aria-label={tAria('Months')}>{MONTHS.map((m, i) => {
                   const on = !spec.pivot!.months?.length || spec.pivot!.months.includes(i + 1)
                   return <label key={m} className="check"><input type="checkbox" checked={on} onChange={() => { const cur = spec.pivot!.months?.length ? spec.pivot!.months : MONTHS.map((_, j) => j + 1); const n = on ? cur.filter(x => x !== i + 1) : [...cur, i + 1].sort((a, b) => a - b); setPivot({ months: n.length === 12 ? [] : n }) }} data-testid={`rb-month-${i + 1}`} /> {m}</label>

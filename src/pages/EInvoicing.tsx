@@ -1,3 +1,4 @@
+import { t as tx } from '../lib/i18n'
 import { tAttr } from '../lib/i18n'
 import { useEffect, useState } from 'react'
 import { Send, FileCode2, Inbox, Users, PlugZap, ScrollText, CheckCircle2, AlertTriangle, Clock, FileText, RefreshCw, Download } from 'lucide-react'
@@ -193,7 +194,7 @@ function Readiness() {
           { key: 'emirate', label: 'Emirate', render: r => r.emirateOk ? String(r.emirate) : <span className="bad-text">Unknown city</span> }, { key: 'endpoint', label: 'Peppol id', render: r => <code className="small">{String(r.endpoint)}</code> },
           { key: 'peppol', label: 'On Peppol', render: r => r.peppol === 'Export' ? <span className="muted small">Export</span> : can('finance', 'post')
             ? <select value={r.peppol === 'Registered' ? 'yes' : r.peppol === 'Not yet' ? 'no' : ''} onClick={e => e.stopPropagation()} onChange={e => act(dd => setCustomerPeppol(dd, String(r._id), (e.target.value || undefined) as 'yes' | 'no' | undefined, user.id))} aria-label={`Peppol status of ${r.name}`}>
-              <option value="">Not checked</option><option value="yes">Registered</option><option value="no">Not yet</option></select> : String(r.peppol) },
+              <option value="">{tx('Not checked')}</option><option value="yes">Registered</option><option value="no">Not yet</option></select> : String(r.peppol) },
           { key: 'ready', label: 'Ready', render: r => r.ready ? <Badge tone="green">Ready</Badge> : <Badge tone="red">Fix first</Badge> }]} /></div>
     </>
   )
