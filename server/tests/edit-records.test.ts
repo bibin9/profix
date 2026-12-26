@@ -2,7 +2,7 @@ import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import type { FastifyInstance } from 'fastify'
 import type { Db } from '../src/db.js'
-import { setup, login } from './helpers.js'
+import { allowCurrencies, setup, login } from './helpers.js'
 import { today } from '../src/stock.js'
 
 /* 26 Dec: Edit on the records that had none. Each is corrected by the role that may create it, in its own branch, for as long as
@@ -10,7 +10,7 @@ import { today } from '../src/stock.js'
 let app: FastifyInstance, owner: Db, teardown: () => Promise<void>
 let OWN = '', FIN = '', SAL = '', WH = '', HR = '', CUST = '', CUST2 = ''
 before(async () => {
-  ({ app, owner, teardown } = await setup())
+  ({ app, owner, teardown } = await setup()); await allowCurrencies(owner)
   const c = await Promise.all(['layla', 'arjun', 'aisha', 'yousuf', 'mariam'].map(u => login(app, `${u}@marwacoast.example`)))
   OWN = c[0]!; FIN = c[1]!; SAL = c[2]!; WH = c[3]!; HR = c[4]!
   const cs = (await owner.query(`SELECT id FROM party WHERE company_id='marwa' AND kind='customer' AND active AND currency='AED' ORDER BY id LIMIT 2`)).rows

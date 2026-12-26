@@ -27,6 +27,16 @@ export async function setup(): Promise<{ app: FastifyInstance; db: Db; owner: Db
   }
 }
 
+/**
+ * For tests about documents in several currencies, not about who may use them: every customer and supplier, those made
+ * later too, has these on their allowed list. Without a list only the billing currency goes (26 Dec).
+ */
+export async function allowCurrencies(owner: Db, list = ['AED', 'USD', 'EUR', 'GBP', 'KWD', 'JPY', 'OMR', 'SAR', 'CNY']) {
+  const v = `'{${list.join(',')}}'`
+  await owner.query(`UPDATE party SET allowed_currencies=${v}`)
+  await owner.query(`ALTER TABLE party ALTER COLUMN allowed_currencies SET DEFAULT ${v}`)
+}
+
 /** Sign in and return the session cookie header. */
 export async function login(app: FastifyInstance, email: string, password = PW): Promise<string> {
   const r = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { email, password } })

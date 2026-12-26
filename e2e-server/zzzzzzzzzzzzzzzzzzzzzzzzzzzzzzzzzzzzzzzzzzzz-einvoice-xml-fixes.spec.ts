@@ -49,7 +49,7 @@ test('setup (Owner and Finance, by API): two customers, a mixed-rate invoice, a 
   for (const k of ['A', 'B', 'C', 'D']) await post(page, '/items', { brand: 'Generic', sku: sku(k), name: `E-invoice check item ${k}`, uom: 'PCS', salePrice: '40', reorderLevel: '1' })
   const po = await post(page, '/purchase-orders', { supplierId: 's3', wh: 'WH-DXB-MAIN', lines: ['A', 'B', 'C', 'D'].map(k => ({ sku: sku(k), qty: 30, unitPrice: 10 })) })
   await post(page, `/purchase-orders/${po.id}/confirm`, {}); await post(page, `/purchase-orders/${po.id}/receive`, {})
-  const good = await post(page, '/customers', { name: names.good, trn: trn(1), city: 'Dubai', state: 'Sharjah', country: 'AE', vatTreatment: 'standard', address: 'Shop 4, Al Wahda Street', address2: 'Block B', area: 'Al Nahda 2', peppolId: '0235:1555555555' })
+  const good = await post(page, '/customers', { name: names.good, allowedCurrencies: ['USD'], trn: trn(1), city: 'Dubai', state: 'Sharjah', country: 'AE', vatTreatment: 'standard', address: 'Shop 4, Al Wahda Street', address2: 'Block B', area: 'Al Nahda 2', peppolId: '0235:1555555555' })
   const badC = await post(page, '/customers', { name: names.bad, trn: trn(2), city: 'Dubai', state: 'Dubai', country: 'AE', vatTreatment: 'standard', address: 'Unit 7, Al Quoz 3', peppolId: 'abc def' })
   const m = await post(page, '/sales-invoices', { customerId: good.id, wh: 'WH-DXB-MAIN', deliver: true, lines: [{ sku: sku('A'), qty: 2 }, { sku: sku('B'), qty: 3, taxCode: 'ZR' }, { sku: sku('C'), qty: 1, taxCode: 'EX' }, { sku: sku('D'), qty: 1, taxCode: 'OS' }] })
   const u = await post(page, '/sales-invoices', { customerId: good.id, wh: 'WH-DXB-MAIN', lines: [{ sku: sku('A'), qty: 3 }], fx: { currency: 'USD', rate: '3.6725' } })
