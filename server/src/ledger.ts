@@ -5,21 +5,22 @@ import { badRequest, HttpError } from './access.js'
 import { nextDocNo } from './numbering.js'
 
 /** One ledger line: by purpose (the account automatic postings use, such as 'inventory') or by account code. */
-export interface PostLine { purpose?: string; account?: string; debit?: Decimal | string; credit?: Decimal | string; partyId?: string | null; narration?: string; branchId?: string; costCentre?: string | null; ccDefault?: string | null }
+export interface PostLine { purpose?: string; account?: string; debit?: Decimal | string; credit?: Decimal | string; partyId?: string | null; narration?: string; branchId?: string; costCentre?: string | null; ccDefault?: string | null
+  /** the account is an item's own ledger for this entry (itemLedger.ts) */ item?: boolean }
 
 /*
  * The chart of accounts is read once per transaction (one round trip: about 60 rows) for the purposes and types that
  * postings look up line by line; anything not found there (an account added later in the same transaction) is still
  * looked up on its own.
  */
-const chartCache = new WeakMap<Tx, Promise<{ purpose: Map<string, string>; type: Map<string, string> }>>()
+const chartCache = new WeakMap<Tx, Promise<{ purpose: Map<string, string>; type: Map<string, string>; stock: Map<string, string> }>>()
 function chart(tx: Tx, companyId: string) {
   let c = chartCache.get(tx)
   if (!c) {
-    c = tx.query<{ code: string; purpose: string | null; type: string; active: boolean }>('SELECT code, purpose, type, active FROM account WHERE company_id=$1', [companyId]).then(r => {
-      const purpose = new Map<string, string>(), type = new Map<string, string>()
-      for (const a of r.rows) { type.set(companyId + '|' + a.code, a.type); if (a.purpose && a.active) purpose.set(companyId + '|' + a.purpose, a.code) }
-      return { purpose, type }
+    c = tx.query<{ code: string; name: string; purpose: string | null; type: string; active: boolean; stock: boolean }>(`SELECT code, name, purpose, type, active, 'inventory' = ANY(item_use) AS stock FROM account WHERE company_id=$1`, [companyId]).then(r => {
+      const purpose = new Map<string, string>(), type = new Map<string, string>(), stock = new Map<string, string>()
+      for (const a of r.rows) { type.set(companyId + '|' + a.code, a.type); if (a.stock) stock.set(companyId + '|' + a.code, a.name); if (a.purpose && a.active) purpose.set(companyId + '|' + a.purpose, a.code) }
+      return { purpose, type, stock }
     })
     chartCache.set(tx, c)
   }
@@ -87,7 +88,10 @@ export async function postJournal(tx: Tx, j: { companyId: string; userId: string
     if (debit.isZero() && credit.isZero()) continue
     if (debit.isNeg() || credit.isNeg()) throw new Error('Journal amounts must not be negative')
     const account = l.account ?? await accountFor(tx, j.companyId, l.purpose!)
-    if (l.account || l.purpose === 'bank' || l.purpose === 'cash' || l.purpose === 'till') maybeBank.add(account)
+    // a stock account of an item's own holds only what its documents put there, like the company's Inventory
+    const stockName = l.account && !l.item ? (await chart(tx, j.companyId)).stock.get(j.companyId + '|' + l.account) : undefined
+    if (stockName) throw badRequest(`${account} · ${stockName} holds the stock of items and is kept by their own documents (stock entries). Choose another account.`)
+    if ((l.account && !l.item) || l.purpose === 'bank' || l.purpose === 'cash' || l.purpose === 'till') maybeBank.add(account)
     const branchId = l.branchId ?? j.branchId
     // a cost centre given on the line is kept; an income or expense line otherwise takes its item's, the journal's (customer or supplier), then its branch's
     const cc = l.costCentre ?? (await isPl(tx, j.companyId, account) ? (l.ccDefault ?? j.costCentre ?? await branchCostCentre(tx, j.companyId, branchId)) : null)

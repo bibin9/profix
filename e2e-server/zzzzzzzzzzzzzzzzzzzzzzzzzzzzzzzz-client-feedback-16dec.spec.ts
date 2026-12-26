@@ -179,6 +179,7 @@ test('phone: the next-step buttons wrap at the top of the order, More opens unde
 
 test('a USD order: the dollar amount shows under the AED amount on the order, receipt, bill and payment lines, and on the printed order', async ({ page }) => {
   await signIn(page, 'layla')
+  const s2 = await api(page, 'GET', '/suppliers/s2'), allow = await page.request.put('/api/suppliers/s2', { data: { ...s2, allowedCurrencies: ['USD'] } }); expect(allow.ok(), await allow.text()).toBeTruthy()
   // 10 × USD 4.00 at 3.6725 = AED 14.69 a unit, AED 146.90 a line
   const usd = await api(page, 'POST', '/purchase-orders', { supplierId: 's2', wh: 'WH-DXB-MAIN', date: today(), fx: { currency: 'USD', rate: '3.6725', pricesIn: 'currency' }, lines: [{ sku: 'LED-06', qty: '10', unitPrice: '4' }] })
   await api(page, 'POST', `/purchase-orders/${usd.id}/confirm`)

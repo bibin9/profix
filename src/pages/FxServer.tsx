@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { DateSlicer } from '../components/DateSlicer'
 import { Pencil, Ban, Printer, Plus } from 'lucide-react'
 import { useApp } from '../lib/store'
 import {
@@ -8,6 +9,7 @@ import {
 import { DataTable, type Row } from '../components/DataTable'
 import { Btn, Section, Field, Modal, EmptyState, Badge } from '../components/ui'
 import { printHtml } from '../lib/printDoc'
+import { docColour, headCss, letterhead } from '../lib/letterhead'
 import { t } from '../lib/i18n'
 import { currencyDp, rateOn } from '../lib/currency'
 import { addDays, fmtAED, fmtDate, today, cx } from '../lib/util'
@@ -89,8 +91,9 @@ export function FxGainLossSection() {
   const rows: Row[] = (r?.rows ?? []).map((x: SFxGainRow, i) => ({ _id: `${x.journal}-${i}`, date: x.date, kind: x.kind === 'realised' ? 'Realised' : 'Unrealised', journal: x.journal, party: x.party, currency: x.currency ?? '',
     foreign: x.foreign ? `${x.currency} ${n(x.foreign).toLocaleString('en-US', { minimumFractionDigits: 2 })}` : '', rate: x.rate ?? '', docs: x.documents.map(d => `${d.docNo} at ${d.docRate}`).join(', '), memo: x.memo, gain: n(x.gain) }))
   const currencies = [...new Set((r?.rows ?? []).map(x => x.currency).filter(Boolean) as string[])]
-  const print = () => { if (r) printHtml(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Exchange gain and loss</title><style>body{font:12px/1.4 system-ui,sans-serif;margin:28px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #ccd3dd;padding:4px}td.n{text-align:right}</style></head><body>
-<h2>Exchange gain and loss, ${fmtDate(from)} to ${fmtDate(to)}${cur ? ` (${esc(cur)})` : ''}</h2><table><thead><tr><th>Date</th><th>Type</th><th>Journal</th><th>Party</th><th>Amount</th><th>Rate</th><th>Documents</th><th>Gain / (loss) ${esc(r.base)}</th></tr></thead><tbody>
+  const print = () => { if (r) printHtml(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Exchange gain and loss</title><style>body{font:12px/1.4 system-ui,sans-serif;margin:28px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #ccd3dd;padding:4px}td.n{text-align:right}${headCss(docColour(idx.data.company))}</style></head><body>
+${letterhead(idx.data.company, ['Exchange gain and loss', 'أرباح وخسائر فروق العملة'])}
+<h2>${fmtDate(from)} to ${fmtDate(to)}${cur ? ` (${esc(cur)})` : ''}</h2><table><thead><tr><th>Date</th><th>Type</th><th>Journal</th><th>Party</th><th>Amount</th><th>Rate</th><th>Documents</th><th>Gain / (loss) ${esc(r.base)}</th></tr></thead><tbody>
 ${rows.map(x => `<tr><td>${fmtDate(String(x.date))}</td><td>${x.kind}</td><td>${esc(String(x.journal))}</td><td>${esc(String(x.party))}</td><td>${esc(String(x.foreign))}</td><td>${esc(String(x.rate))}</td><td>${esc(String(x.docs))}</td><td class="n">${fmtAED(Number(x.gain))}</td></tr>`).join('')}</tbody></table>
 <p>Realised ${fmtAED(n(r.realised))} · Unrealised ${fmtAED(n(r.unrealised))} · <b>Net ${fmtAED(n(r.net))}</b></p></body></html>`, 'fx-gain-loss') }
   return (
@@ -98,6 +101,7 @@ ${rows.map(x => `<tr><td>${fmtDate(String(x.date))}</td><td>${x.kind}</td><td>${
       <div className="toolbar slim">
         <label className="tf"><span>From</span><input type="date" value={from} onChange={e => setFrom(e.target.value)} data-testid="fxr-from" /></label>
         <label className="tf"><span>To</span><input type="date" value={to} onChange={e => setTo(e.target.value)} data-testid="fxr-to" /></label>
+        <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} />
         <label className="tf"><span>Currency</span><select value={cur} onChange={e => setCur(e.target.value)} data-testid="fxr-currency"><option value="">All currencies</option>{[...new Set([...currencies, ...(cur ? [cur] : [])])].map(c => <option key={c} value={c}>{c}</option>)}</select></label>
         {r && <Btn icon={<Printer size={16} />} onClick={print} data-testid="fxr-print">Print</Btn>}
       </div>

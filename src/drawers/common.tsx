@@ -367,7 +367,7 @@ export function Postings({ sourceId, sourceIds, empty, lineDetails }: { sourceId
       {entries.map(e => (
         <div key={e.id} className="posting">
           <div className="posting-head"><b>{e.ref}</b> · {fmtDate(e.date)} · {tMemo(e.memo)}</div>
-          <table className="dt compact-table">
+          <table className="dt compact-table dt-stack">
             <thead><tr><th>{tr('Account')}</th><th className="num">{tr('Debit')}</th><th className="num">{tr('Credit')}</th></tr></thead>
             <tbody>{e.lines.map((l, i) => <tr key={i}><td>{l.account} {tAccount(acc.get(l.account))}{lineDetails && (l.party || l.note) ? <div className="small muted" data-testid={`jv-line-detail-${i}`}>{[l.party ? (idx.customers.get(l.party)?.name ?? idx.suppliers.get(l.party)?.name ?? l.party) : '', l.note ?? ''].filter(Boolean).join(' · ')}</div> : null}</td><td className="num">{l.debit ? fmtAED(l.debit) : ''}</td><td className="num">{l.credit ? fmtAED(l.credit) : ''}</td></tr>)}</tbody>
           </table>

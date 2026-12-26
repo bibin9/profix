@@ -147,7 +147,7 @@ export type DrawerSpec = { keep?: boolean; typed?: string
   /** BR-105: with draftOf, the form reopened to amend the posted document it was submitted as */
   amendPosted?: { type: string; id: string; no?: string; reason: string } } & (
   | { kind: 'posting-draft'; id: string }
-  | { kind: 'item'; sku: string } | { kind: 'item-new'; pick?: string; /** item catalogue: open on Item with variants */ family?: boolean } | { kind: 'item-edit'; sku: string }
+  | { kind: 'item'; sku: string } | { kind: 'item-new'; pick?: string; /** item catalogue: open on Item with variants */ family?: boolean } | { kind: 'item-edit'; sku: string } | { kind: 'item-ledgers'; sku: string; family?: boolean }
   | { kind: 'transfer'; id: string } | { kind: 'transfer-new'; preset?: { sku?: string; toWh?: string; fromWh?: string; qty?: number; reason?: string }; /** change this draft */ edit?: string }
   | { kind: 'transfer-request-new'; preset?: { sku?: string; toWh?: string; fromWh?: string; qty?: number }; edit?: string }
   | { kind: 'po'; id: string } | { kind: 'po-new'; preset?: { sku?: string; wh?: string; qty?: number; supplierId?: string }; amend?: string }

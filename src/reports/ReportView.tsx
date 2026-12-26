@@ -1,4 +1,6 @@
+import { PrintBrand } from '../components/PrintBrand'
 import { costRestricted, RESTRICTED_NOTE } from '../lib/costAccess'
+import { DateSlicer } from '../components/DateSlicer'
 import { AgeBucketPicker } from '../components/AgeBucketPicker'
 import { STD_BOUNDS, boundsKey, isStd, keepBounds, lastBounds, presetLabel } from '../lib/ageBuckets'
 import { DensityToggle } from '../components/TableBits'
@@ -179,7 +181,7 @@ export function ReportView({ id }: { id: string }) {
     return { title, subtitle: [chips.map(c => c.label).join(' · '), scope, `printed ${fmtDate(today())}`].filter(Boolean).join(' · '), company: idx.data.company.legalName, tables: [toShareTable(title, cols, use), ...more] }
   }
   const exportXlsx = () => { const n = fileName('xlsx'); downloadBytes(n, reportXlsx(shareOf())); toast('ok', `Exported ${n}${match ? ', the rows matching the table search' : ''}.`) }
-  const exportHtml = () => { const n = fileName('html'); downloadText(n, reportHtml(shareOf()), 'text/html;charset=utf-8'); toast('ok', `Exported ${n}${match ? ', the rows matching the table search' : ''}.`) }
+  const exportHtml = () => { const n = fileName('html'); downloadText(n, reportHtml({ ...shareOf(), logo: idx.data.company.logo }), 'text/html;charset=utf-8'); toast('ok', `Exported ${n}${match ? ', the rows matching the table search' : ''}.`) }
   const exportBtn = usePageExport({ own: rows.length ? { csv: exportCsv, excel: exportXlsx, html: exportHtml } : {}, allow: app.can('reports', 'export'), onBar, testid: 'rv-export' })
   const saveView = (name: string) => {
     const existing = views.find(v => v.report === id && v.name.toLowerCase() === name.toLowerCase())
@@ -257,7 +259,7 @@ export function ReportView({ id }: { id: string }) {
         </>} />
 
       <div className="print-header">
-        <div className="print-brand">{idx.data.company.legalName} · TRN {idx.data.company.trn} · prepared in PROfix</div>
+        <PrintBrand>{idx.data.company.legalName} · TRN {idx.data.company.trn} · prepared in PROfix</PrintBrand>
         <h1>{view ? `${view.name} — ${def.title}` : def.title}</h1>
         <div>Filters: {chips.map(c => c.label).join(' · ') || 'None'}</div>
         <div>Printed {new Date().toLocaleString('en-GB')} · {match ? `${match.rows.length} of ${rows.length} rows, table search "${match.q || 'date range'}"` : `${rows.length} rows`} · Values in AED</div>
@@ -271,10 +273,12 @@ export function ReportView({ id }: { id: string }) {
       {!phone && filtersHidden && <button type="button" className="rv-slide-tab" aria-expanded={false} aria-label={tAria('Slide the filters back')} title={tr('Slide the filters back')} onClick={() => slideFilters(false)} data-testid="report-filters-slide-open">
         <ChevronRight size={15} aria-hidden className="rv-slide-ic" /><SlidersHorizontal size={14} aria-hidden />{chips.length > 0 && <span className="rv-slide-n">{chips.length}</span>}</button>}
       <div className={cx('toolbar', phone && !filtersOpen && 'filters-closed', !phone && filtersHidden && 'rv-filters-off', sliding === 'out' && 'rv-slide-out', sliding === 'in' && 'rv-slide-in')} role="search" aria-label={tAria('Report filters')}>
-        {def.filters.includes('asOf') && <label className="tf"><span>{tr('As of')}</span><input type="date" value={f.asOf} max={today()} onChange={e => e.target.value && setF({ asOf: e.target.value })} /></label>}
+        {def.filters.includes('asOf') && <><label className="tf"><span>{tr('As of')}</span><input type="date" value={f.asOf} max={today()} onChange={e => e.target.value && setF({ asOf: e.target.value })} /></label>
+          <DateSlicer from={f.asOf} onChange={v => setF({ asOf: v })} testid="rv-slicer" /></>}
         {def.filters.includes('range') && <>
           <label className="tf"><span>{tr('From')}</span><input type="date" value={f.from} max={f.to} onChange={e => e.target.value && setF({ from: e.target.value })} /></label>
           <label className="tf"><span>{tr('To')}</span><input type="date" value={f.to} min={f.from} onChange={e => e.target.value && setF({ to: e.target.value })} /></label>
+          <DateSlicer from={f.from} to={f.to} onChange={(a, b) => setF({ from: a, to: b })} testid="rv-slicer" />
           <label className="tf"><span>{tr('Period')}</span><select value="" onChange={e => { const p = rangePresets(today())[Number(e.target.value)]; if (p) setF({ from: p.from, to: p.to }) }}>
             <option value="">{tr('Quick range…')}</option>{rangePresets(today()).map((p, i) => <option key={p.label} value={i}>{tr(p.label)}</option>)}</select></label>
         </>}
@@ -357,7 +361,7 @@ export function ReportView({ id }: { id: string }) {
       ) : null}
 
       <div className="card table-card" data-report={id}>
-        <DataTable tools searchScope onMatch={onMatch} cols={cols} rows={rows} sort={rs.sort} onSort={s => set(st => ({ ...st, sort: s }))} groupBy={rs.groupBy || undefined}
+        <DataTable tools searchScope onMatch={onMatch} cols={cols} rows={rows} sort={rs.sort} onSort={s => set(st => ({ ...st, sort: s }))} groupBy={rs.groupBy || undefined} phoneStack={def.phoneStack}
           onRowClick={def.rowOpen ? r => { const d = def.rowOpen!(r); if (d) openDrawer(d) } : undefined} empty={emptyNode} caption={def.title} />
       </div>
       {def.method && <p className="method"><Info size={14} aria-hidden /> <span><b>{tr('Method.')}</b> {tr(productWording(def.method))}{productWording(' Accounting entries and VAT are illustrative demo scope.') && ` ${tr('Accounting entries and VAT are illustrative demo scope.')}`}</span></p>}

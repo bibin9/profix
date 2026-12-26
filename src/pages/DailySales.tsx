@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { DateSlicer } from '../components/DateSlicer'
 import { Banknote, CalendarDays, CreditCard, HandCoins, PackageCheck, PackageX, Truck, Hourglass } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { t } from '../lib/i18n'
@@ -32,6 +33,7 @@ export function DailySalesPage() {
           <button className="btn" onClick={() => shift(-1)} data-testid="ds-prev" aria-label="Previous day">‹</button>
           <label className="tf"><span>From</span><input type="date" value={from} max={to} onChange={e => setFrom(e.target.value)} data-testid="ds-from" aria-label="From" /></label>
           <label className="tf"><span>To</span><input type="date" value={to} min={from} onChange={e => setTo(e.target.value)} data-testid="ds-to" aria-label="To" /></label>
+          <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} />
           <button className="btn" onClick={() => shift(1)} data-testid="ds-next" aria-label="Next day">›</button>
           {(from !== today() || to !== today()) && <button className="btn" onClick={() => { setFrom(today()); setTo(today()) }} data-testid="ds-today">Today</button>}
         </>} />

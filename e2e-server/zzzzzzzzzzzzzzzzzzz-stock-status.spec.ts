@@ -97,7 +97,10 @@ test('Owner: six figures per warehouse, item totals, each column equals its docu
   const group = page.locator('tr.group-row', { hasText: SKU })
   await expect(group).toBeVisible()
   const cells = await group.locator('td').allInnerTexts()
-  for (const v of ['34', '35', '3', '4', '7', '15']) expect(cells.map(num)).toContain(Number(v))
+  // 3 free in Dubai are set against the 4 Sharjah waits for: 34 on hand less 35 committed
+  for (const v of ['34', '35', '0', '1', '7', '15']) expect(cells.map(num)).toContain(Number(v))
+  expect(cells.filter(c => /^\W*\d[\d,]* PCS\W*$/.test(c))).toHaveLength(6) // every total keeps its unit
+  await expect(page.locator('tfoot')).toContainText(/BOX/); expect((await page.locator('tfoot .qty-parts').count())).toBeGreaterThanOrEqual(2) // on hand and available, each by unit
   await group.scrollIntoViewIfNeeded()
   await shot(page, 'ss-01-owner-report-two-warehouses-item-total')
   // Back order at Sharjah opens the orders behind it; their quantities add up to the figure; a number opens the order

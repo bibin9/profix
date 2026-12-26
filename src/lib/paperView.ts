@@ -10,17 +10,21 @@ export interface PaperView {
   make: (d: Data, s: PaperSettings) => Paper
   /** The customer it goes to: details missing on them are listed above the page */
   customerId?: string
+  /** Ageing periods chosen for this statement only; unset, the company's own */
+  ageing?: number[]
   /** File name without the extension */
   file: string
 }
 export const companyPaper = (c: CompanyProfile) => paperSettings(c.paper, c.brandColor)
-export const viewHtml = (d: Data, v: PaperView, s = companyPaper(d.company), fonts = paperFonts()) => paperHtml(v.make(d, s), s, fonts)
+/** The company's design, with the ageing periods chosen for this one document. */
+export const paperFor = (c: CompanyProfile, v?: PaperView | null): PaperSettings => ({ ...companyPaper(c), ...(v?.ageing ? { ageing: v.ageing } : {}) })
+export const viewHtml = (d: Data, v: PaperView, s = paperFor(d.company, v), fonts = paperFonts()) => paperHtml(v.make(d, s), s, fonts)
 
 let open: ((v: PaperView) => void) | null = null
 /** The viewer listens while it is on the screen. */
 export const onShowPaper = (fn: ((v: PaperView) => void) | null) => { open = fn }
 export function showPaper(d: Data, v: PaperView, capturing: boolean) {
-  const s = companyPaper(d.company)
+  const s = paperFor(d.company, v)
   if (!capturing && open) open(v)
   else printHtml(viewHtml(d, v, s), v.make(d, s).kind)
 }

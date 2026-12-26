@@ -19,6 +19,8 @@ import { QtyInput } from '../components/QtyInput'
 import { transferable } from '../lib/itemChecks'
 import { fmtDate, fmtQty, today, addDays } from '../lib/util'
 import { printHtml, factsPrint } from '../lib/printDoc'
+import { docColour, headCss, letterhead } from '../lib/letterhead'
+import type { CompanyProfile } from '../lib/types'
 import { transferLeft } from '../lib/docFacts'
 import type { Transfer } from '../lib/types'
 import {
@@ -113,14 +115,14 @@ export function TransferRequestAside({ t }: { t: Transfer }) {
 }
 
 /** The dispatch note: what left, from where to where, on which vehicle with which driver, signed on both ends. */
-export function printTransferNote(t: Transfer, names: { from: string; to: string; company: string }, itemName: (sku: string) => string, facts?: (sku: string, desc?: string) => string) {
+export function printTransferNote(t: Transfer, names: { from: string; to: string; company: CompanyProfile }, itemName: (sku: string) => string, facts?: (sku: string, desc?: string) => string) {
   const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!))
   const rows = t.lines.filter(l => l.qty > 0).map((l, i) => `<tr><td>${i + 1}</td><td><b>${esc(l.sku)}</b><br>${esc(itemName(l.sku))}${facts?.(l.sku, l.desc) ?? ''}</td><td class="n">${fmtQty(l.qty)}</td><td></td></tr>`).join('')
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>Dispatch note ${esc(t.no)}</title><style>
-    body{font:13px/1.45 system-ui,Segoe UI,Arial,sans-serif;color:#111;margin:28px}h1{font-size:20px;margin:0 0 4px}.ar{display:block;color:#555;font-size:12px}
+    body{font:13px/1.45 system-ui,Segoe UI,Arial,sans-serif;color:#111;margin:28px}${headCss(docColour(names.company))}
     .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:16px 0}.box{border:1px solid #ccc;border-radius:6px;padding:10px}.box h3{margin:0 0 6px;font-size:12px;text-transform:uppercase;color:#555}
     table{width:100%;border-collapse:collapse;margin-top:8px}th,td{border:1px solid #ccc;padding:6px 8px;text-align:left}td.n,th.n{text-align:right}.foot{margin-top:24px;color:#666;font-size:11px}</style></head><body>
-    <h1>Stock Transfer Dispatch Note<span class="ar" dir="rtl">إذن صرف تحويل مخزون</span></h1><div>${esc(names.company)}</div>
+    ${letterhead(names.company, ['Stock Transfer Dispatch Note', 'إذن صرف تحويل مخزون'])}
     <div class="grid"><div class="box"><h3>From</h3><b>${esc(names.from)}</b></div><div class="box"><h3>To</h3><b>${esc(names.to)}</b></div>
     <div class="box"><h3>Document</h3>Transfer <b>${esc(t.no)}</b><br>Dispatched ${esc(t.dispatch ? fmtDate(t.dispatch.date) : fmtDate(today()))}${t.reason ? `<br>Reason: ${esc(t.reason)}` : ''}</div>
     <div class="box"><h3>Vehicle and driver</h3>${esc(t.vehicle || '—')}<br>${esc(t.driver || '—')}</div></div>
@@ -143,7 +145,7 @@ export function TransferRequestButtons({ t, fromName, toName, ask: [, setAsk] }:
   const { idx, serverAct, busy, closeDrawer } = useApp()
   const may = (a: string) => !!t.actions?.includes(a)
   const open = (a: Ask) => setAsk(a)
-  const note = () => printTransferNote(t, { from: fromName, to: toName, company: idx.data.company.legalName ?? idx.data.company.name }, sku => idx.items.get(sku)?.name ?? sku, (sku, desc) => factsPrint(idx.items.get(sku), desc))
+  const note = () => printTransferNote(t, { from: fromName, to: toName, company: idx.data.company }, sku => idx.items.get(sku)?.name ?? sku, (sku, desc) => factsPrint(idx.items.get(sku), desc))
   return <>
     {may('submit_request') && <Btn perm={['inventory', 'create']} variant="primary" icon={<Send size={16} />} disabled={busy} data-testid="trq-submit"
       onClick={() => void serverAct(() => submitTransferRequestOnServer(t.id), r => tf('Request {no} sent to {wh}. They approve it and dispatch the stock.', { no: r.docNo, wh: fromName }))}>{tx('Submit')}</Btn>}

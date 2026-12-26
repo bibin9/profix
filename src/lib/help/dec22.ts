@@ -58,7 +58,7 @@ export const DEC22_WORKFLOWS: Workflow[] = [
     intro: 'Every document of a sale, a purchase or a stock transfer shows how far it has come: what is done, who it waits for and what comes next.',
     steps: [
       { title: 'Open the progress', screen: 'sales:orders', clicks: [
-        { do: 'Open the document and click View progress under its steps.', see: 'A side panel lists every step in order. The line at the top says what is next, or who has to approve.' },
+        { do: 'Open the document and click View progress at the top, under its details.', see: 'A side panel lists every step in order. The line at the top says what is next, or who has to approve.' },
         { do: 'Click a document number in the list to open it.', see: 'It opens on top; close it to come back.' },
       ] },
       { title: 'Read a step', screen: 'sales:orders', clicks: [

@@ -139,6 +139,7 @@ test('supplier scorecards: each supplier is graded out of 100; Sales cannot see 
 
 test('letters of credit: Finance opens an LC, records the documents, settles the mill bill by trust receipt, repays it; cancels another; the storekeeper is refused', async ({ page }) => {
   await signIn(page, 'arjun')
+  const mill = await apiGet<object>(page, '/suppliers/s4'), allow = await page.request.put('/api/suppliers/s4', { data: { ...mill, allowedCurrencies: ['USD'] } }); expect(allow.status(), await allow.text()).toBe(200); await page.reload()
   const ref = `ENBD/ILC/${Date.now() % 100000}`
   await page.goto('/#/procurement/lcs')
   await page.getByTestId('lc-new').click()

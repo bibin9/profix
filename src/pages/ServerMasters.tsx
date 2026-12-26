@@ -1,4 +1,5 @@
 import { CategoryTree } from './ItemCategories'
+import { DateSlicer } from '../components/DateSlicer'
 import { FieldLabel } from '../components/FieldHelp'
 import { DeleteRecord } from '../components/DeleteRecord'
 import { useEffect, useState } from 'react'
@@ -166,7 +167,7 @@ export function CostCentresMaster() {
     <div>
       <PageHeader title="Cost Centres" subtitle={<span className="muted">Head office and each branch to start with; add projects, divisions or departments. Set one on items, customers, suppliers and bank accounts, and on each journal line, to see income and expense by cost centre.</span>} />
       <ListMaster list="cost_centre" counts={used} />
-      {fin && <Section title="Income and expense by cost centre" actions={<span className="inline-form"><input type="date" value={from} onChange={e => setFrom(e.target.value)} aria-label="From" /><input type="date" value={to} onChange={e => setTo(e.target.value)} aria-label="To" /></span>}>
+      {fin && <Section title="Income and expense by cost centre" actions={<span className="inline-form"><input type="date" value={from} onChange={e => setFrom(e.target.value)} aria-label="From" /><input type="date" value={to} onChange={e => setTo(e.target.value)} aria-label="To" /><DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} /></span>}>
         <div data-testid="cc-report"><DataTable tools compact cols={[{ key: 'cc', label: 'Cost centre' }, { key: 'income', label: 'Income', type: 'aed' }, { key: 'expense', label: 'Expense', type: 'aed' }, { key: 'net', label: 'Net', type: 'aed' }]}
           rows={(rep ?? []).map(r => ({ _id: r.costCentre ?? '-', cc: r.costCentre ? `${r.name ?? r.costCentre} (${r.costCentre})` : 'Unassigned', income: Number(r.income), expense: Number(r.expense), net: Number(r.net) }))}
           empty={rep ? 'Nothing posted in this period.' : 'Loading…'} /></div>

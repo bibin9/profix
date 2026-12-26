@@ -82,3 +82,16 @@ export async function nextLedgerCodeIn(tx: Tx, companyId: string, groupId: strin
   const groups = (await tx.query<CodeGroup>('SELECT id, name, parent_id AS "parentId", type FROM account_group WHERE company_id=$1', [companyId])).rows
   return nextLedgerCode(accounts, groups, groupId)
 }
+
+/** The main group (Sales Accounts, Direct Expenses …) an account is filed under, following its sub-groups up. */
+export async function ledgerRoots(tx: Tx, companyId: string) {
+  const own = new Map((await tx.query<CodeGroup>('SELECT id, name, parent_id AS "parentId", type FROM account_group WHERE company_id=$1', [companyId])).rows.map(g => [g.id, g]))
+  return {
+    of(code: string, type: string, groupId: string | null): string {
+      let id = groupId && (PRIMARY_GROUPS[groupId] ?? own.get(groupId)?.type) === type ? groupId
+        : DEFAULT_BY_CODE.find(([re, g]) => re.test(code) && PRIMARY_GROUPS[g] === type)?.[1] ?? FALLBACK[type]!
+      for (const seen = new Set<string>(); !seen.has(id);) { seen.add(id); id = PRIMARY_PARENT[id] ?? own.get(id)?.parentId ?? id }
+      return id
+    },
+  }
+}

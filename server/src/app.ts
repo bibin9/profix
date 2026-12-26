@@ -47,6 +47,7 @@ import { bankRoutes } from './routes/banks.js'
 import { coaRoutes } from './routes/coa.js'
 import { importRoutes } from './routes/imports.js'
 import { insightRoutes } from './routes/insights.js'
+import { freezeRoutes } from './routes/freeze.js'
 import { attachmentRoutes } from './routes/attachments.js'
 import { pictureRoutes } from './routes/pictures.js'
 import { reportDataRoutes } from './routes/reportData.js'
@@ -294,6 +295,7 @@ export async function buildApp(db: Db, opts: { logger?: boolean; webDir?: string
   await app.register(coaRoutes, { prefix: '/api' })
   await app.register(importRoutes, { prefix: '/api' })
   await app.register(insightRoutes, { prefix: '/api' })
+  await app.register(freezeRoutes, { prefix: '/api' })
   await app.register(contraRoutes, { prefix: '/api' })
   await app.register(intercoRoutes, { prefix: '/api' })
   await app.register(settleRoutes, { prefix: '/api' })

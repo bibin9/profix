@@ -16,6 +16,7 @@ import { customerPricesOnServer, customerPriceNewOnServer, customerPriceEditOnSe
 import { xlsxRows } from '../lib/bankformats'
 import { parseDelimited } from '../lib/dataimport'
 import { downloadBytes, writeSheet } from '../lib/xlsx'
+import { allowedCurrencies } from '../lib/currency'
 import { t, tf } from '../lib/i18n'
 import { cx, fmtDate, today, currencyCode } from '../lib/util'
 import '../components/CustomerPrices.css'
@@ -103,14 +104,16 @@ export function CustomerPriceForm({ cur, customerId, onClose, onSaved }: { cur?:
   const it = f.sku ? idx.items.get(f.sku) : undefined
   const units = useMemo(() => it ? [it.uom, ...(it.uoms ?? []).map(u => u.uom)] : [], [it])
   const cust = grp ? undefined : idx.data.customers.find(c => c.id === f.customerId)
-  const currencies = [...new Set([currencyCode(), ...(cust?.currency && cust.currency !== currencyCode() ? [cust.currency] : []), ...(cur ? [cur.currency] : [])])]
+  // 26 Dec: a customer is priced only in one of their allowed currencies (a group in the base currency)
+  const currencies = [...new Set([...(allowedCurrencies(cust) ?? [currencyCode()]), ...(cur ? [cur.currency] : [])])]
+  const curNow = currencies.includes(f.currency) ? f.currency : currencies[0]
   const rateFor = useItemRate('sell', grp ? undefined : f.customerId)
   const ready = !!(grp ? f.groupId : f.customerId) && !!f.sku && Number(f.price) > 0 && !!f.validFrom && (!f.validTo || f.validTo >= f.validFrom)
   const save = async () => {
     setBusy(true)
     const r = await serverAct(() => cur
       ? customerPriceEditOnServer(cur.id, { price: f.price, validFrom: f.validFrom, validTo: f.validTo || null, note: f.note, version: cur.version })
-      : customerPriceNewOnServer({ ...(grp ? { customerGroupId: f.groupId } : { customerId: f.customerId }), sku: f.sku, uom: f.uom || undefined, price: f.price, currency: f.currency || undefined, validFrom: f.validFrom, validTo: f.validTo || null, note: f.note }),
+      : customerPriceNewOnServer({ ...(grp ? { customerGroupId: f.groupId } : { customerId: f.customerId }), sku: f.sku, uom: f.uom || undefined, price: f.price, currency: curNow, validFrom: f.validFrom, validTo: f.validTo || null, note: f.note }),
     x => cur ? tf('Customer price for {sku} saved.', { sku: x.sku }) : x.customerGroupId ? tf('Everyone in {group} now buys {sku} at {price}.', { group: x.customerName, sku: x.sku, price: money(x.currency, x.price) }) : tf('{customer} now buys {sku} at {price}.', { customer: x.customerName, sku: x.sku, price: money(x.currency, x.price) }))
     setBusy(false)
     if (r) onSaved(r)
@@ -137,7 +140,7 @@ export function CustomerPriceForm({ cur, customerId, onClose, onSaved }: { cur?:
           <select value={f.uom || it?.uom || ''} onChange={e => setF({ ...f, uom: e.target.value })} disabled={!!cur || !it} data-testid="cp-uom">
             {units.length ? units.map(u => <option key={u} value={u}>{u}</option>) : <option value="">—</option>}</select></Field>
         <Field label="Currency">
-          <select value={f.currency || currencies[0]} onChange={e => setF({ ...f, currency: e.target.value })} disabled={!!cur || currencies.length < 2} data-testid="cp-currency">
+          <select value={curNow} onChange={e => setF({ ...f, currency: e.target.value })} disabled={!!cur || currencies.length < 2} data-testid="cp-currency">
             {currencies.map(c => <option key={c} value={c}>{c}</option>)}</select></Field>
         <Field label="Price" required><input type="number" min={0} step={0.01} inputMode="decimal" value={f.price} onChange={e => setF({ ...f, price: e.target.value })} data-testid="cp-price" autoFocus={!!cur} /><WithTax sku={f.sku} excl={f.price === '' ? undefined : Number(f.price)} rate={rateFor(f.sku)} onExcl={v => setF({ ...f, price: String(v) })} testid="cp-price-tax" /></Field>
         <Field label="Valid from" required><input type="date" value={f.validFrom} onChange={e => setF({ ...f, validFrom: e.target.value })} data-testid="cp-from" /></Field>

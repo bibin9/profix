@@ -210,13 +210,44 @@ test('Finance writes off short goods; Sharjah rejects a request with a reason an
   const d = drawer(page)
   await expect(d.getByTestId('trq-writeoff')).toBeVisible()
   await expect(d.getByTestId('trq-approve')).toHaveCount(0)
+  // the item before: the piece still counts in what the company holds (26 Dec: it went on counting after the write-off)
+  const get = async (path: string) => (await (await page.request.get('/api' + path)).json())
+  const check = async () => ((await get('/home/data-checks')).checks as Row[]).find(c => c.id === 'stock')!
+  const adjusted = async () => ((await get('/stock-cost-adjustments')) as Row[]).filter(a => a.sku === SKU && a.sourceType === 'transfer_write_off').reduce((s, a) => s + Number(a.qty), 0)
+  expect((await check()).ok, JSON.stringify(await check())).toBe(true); expect(await adjusted()).toBe(0)
   await d.getByTestId('trq-writeoff').click()
   await page.getByTestId('trq-reason-text').fill('Lost in transit, driver statement on file')
   await shot(page, 'trq-15-finance-write-off-popup')
+  // the same popup and the transfer behind it on a phone: nothing wider than the screen, the button in reach
+  const desk = page.viewportSize()!
+  await page.setViewportSize({ width: 360, height: 740 })
+  await expect(page.getByTestId('trq-reason-save')).toBeInViewport()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
+  await shot(page, 'trq-15-finance-write-off-popup-phone')
+  await page.setViewportSize(desk)
   await page.getByTestId('trq-reason-save').click()
   await expect(toast(page)).toContainText(/written off/)
   await expect(drawer(page)).toContainText(/Received/i)
   await shot(page, 'trq-16-written-off-closed')
+  await page.setViewportSize({ width: 360, height: 740 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
+  // the number and the two stores have the width of the phone, not a column between the buttons
+  const head = await drawer(page).locator('.drawer-head').evaluate(h => { const t = h.querySelector<HTMLElement>('.drawer-titles')!, n = t.querySelector('h2')!; return { width: t.offsetWidth, tall: h.offsetHeight, cut: n.scrollWidth - n.clientWidth } })
+  expect(head.width).toBeGreaterThan(320); expect(head.tall).toBeLessThan(130); expect(head.cut).toBeLessThanOrEqual(1)
+  await shot(page, 'trq-16-written-off-closed-phone')
+  await page.setViewportSize(desk)
+  // the piece left the item's quantity and value, the stock check still agrees with the ledger, and the button is gone
+  await expect(drawer(page).getByTestId('transfer-steps')).toContainText(/Still in transit\s*0/); await expect(drawer(page).getByTestId('tr-route')).toContainText('received 5')
+  expect(await adjusted()).toBe(-1); expect((await check()).ok, JSON.stringify(await check())).toBe(true)
+  await expect(drawer(page).getByTestId('trq-writeoff')).toHaveCount(0)
+  for (const who of ['arjun', 'layla', 'yousuf']) {
+    await signIn(page, who)
+    await page.goto('/#/inventory/items'); await ready(page)
+    await page.getByRole('textbox', { name: 'Filter Items' }).fill(SKU)
+    await page.getByRole('button', { name: `Open ${SKU}`, exact: true }).first().click()
+    await expect(drawer(page).getByTestId('item-stock-table')).toBeVisible()
+    await shot(page, `trq-17-item-after-write-off-${who}`)
+  }
 })
 
 test('Q5: Sharjah sends stock unasked; Abu Dhabi refuses it and it goes back', async ({ page }) => {

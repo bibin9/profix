@@ -41,10 +41,10 @@ test('start screen promotes multi-company and signs up a new company with empty 
   await page.getByTestId('org-switcher').click()
   await shot(page, `183-org-switcher-${info.project.name}`)
   await page.getByTestId('org-marwa-coast').click()
-  await expect(page.getByTestId('org-switcher')).toContainText('Marwa Coast Trading')
+  await expect(page.getByTestId('org-switcher')).toContainText('Delmon Trading')
   await page.goto('/?org=marwa-coast#/settings/organization')
   await expect(page.getByTestId('iso-list')).not.toContainText('0 items')
-  await expect(page.locator('.logo-org, .org-btn-name').first()).toContainText('Marwa Coast')
+  await expect(page.locator('.logo-org, .org-btn-name').first()).toContainText('Delmon')
 })
 
 test('records stay in their own company', async ({ page }) => {
@@ -52,7 +52,7 @@ test('records stay in their own company', async ({ page }) => {
   await page.getByTestId('login-owner').click()
   await page.goto('/?org=marwa-coast#/settings/company')
   const name = page.getByLabel('Company name').first()
-  if (await name.count()) { await name.fill('Marwa Coast Trading Renamed'); await page.getByRole('button', { name: /save profile/i }).click() }
+  if (await name.count()) { await name.fill('Delmon Trading Renamed'); await page.getByRole('button', { name: /save profile/i }).click() }
   // open another company: its own name, items and users
   await page.goto('/?org=gulf-build')
   await expect(page.getByTestId('login-org-select')).toHaveValue('gulfbuild')

@@ -27,19 +27,18 @@ const uniq = () => Date.now().toString(36).slice(-4).toUpperCase()
 /** n random capital letters starting with X (no real currency or country uses those), not one of `taken`. */
 const letters = (n: number, taken: Set<string>) => { for (;;) { const c = 'X' + Array.from({ length: n - 1 }, () => String.fromCharCode(65 + Math.floor(Math.random() * 26))).join(''); if (!taken.has(c)) return c } }
 
-test('owner: "+ New currency" on an invoice opens a popup over it; the currency is added, picked, the note kept, no reload, cursor back', async ({ page }) => {
+test('owner: "+ New currency" on an invoice opens a popup over it; the currency is added, picked, no reload, cursor back', async ({ page }) => {
   await signIn(page, 'layla')
   await page.goto('/#/sales/invoices')
   await page.getByRole('button', { name: 'New invoice' }).first().click()
   await expect(page.getByTestId('so-paper')).toBeVisible()
-  await page.getByTestId('so-customer').selectOption({ label: 'Al Majaz Electrical Works' })
+  // before a customer is chosen every currency is offered; with one, only theirs (26 Dec)
   await markPage(page)
   const cur = page.getByTestId('so-currency')
   await expect(cur.locator('option').first()).toHaveText('+ New currency…')
   await cur.selectOption('__new__')
   await expect(modal(page)).toContainText('New currency')
   await expect(page.getByTestId('so-paper')).toBeVisible() // the invoice stays in view under the popup
-  await expect(page.getByTestId('so-customer').locator('option:checked')).toHaveText('Al Majaz Electrical Works')
   // a code the company does not have yet (KWD, BHD and JPY come with every new company), new on every run
   const have = new Set((await apiGet<{ list: string; code: string }[]>(page, '/list-values')).filter(v => v.list === 'currency').map(v => v.code))
   const code = letters(3, have), curName = `Gap audit dinar ${code}`
@@ -50,10 +49,10 @@ test('owner: "+ New currency" on an invoice opens a popup over it; the currency 
   await okToast(page, `${curName} (${code}) added to currencies`)
   await expect(modal(page)).toHaveCount(0)
   await expect(cur).toHaveValue(code)
-  await expect(page.getByTestId('so-customer').locator('option:checked')).toHaveText('Al Majaz Electrical Works')
   await notReloaded(page)
   expect(await focused(page)).toBe('so-currency')
   await shot(page, 'gap-02-new-currency-picked')
+  await page.getByTestId('so-customer').selectOption({ label: 'Al Majaz Electrical Works' }); await expect(cur).toHaveValue('AED'); await expect(cur.locator('option')).toHaveCount(1)
   // the Currencies & Rates master lists it, so it can be given a rate
   await page.keyboard.press('Escape')
   await page.goto('/#/finance/currencies')

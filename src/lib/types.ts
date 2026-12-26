@@ -17,6 +17,8 @@ export interface Item {
   pictureId?: string; familyPictureId?: string
   /** Server only: a service (labour, installation) or a non-stock item (bought and sold, never counted). Blank: a stock item. */
   kind?: 'service' | 'nonstock'
+  /** Server only (26 Dec): the item's own ledger accounts, by kind of entry; one left out posts to the usual account. */
+  ledgers?: import('./itemLedgers').ItemLedgers
   sku: string; name: string; barcode: string; uom: Uom
   /** Server: the cost centre its postings default to, and the company's own list fields ({ u_warranty: '1 year' }). */
   costCentre?: string; fields?: Record<string, string>
@@ -65,7 +67,9 @@ export interface Account { code: string; name: string; type: AccountType; bank?:
   groupId?: string
   /** server books: what the system keeps the account for (ar, ap, inventory, vat_in …); client notes 17 Dec, the journal
    *  asks for the customer on a receivable line and the supplier on a payable line */
-  purpose?: string }
+  purpose?: string
+  /** server books: the kinds of entry items have posted to it as their own ledger account (26 Dec) */
+  itemUse?: string[] }
 
 export type LeadStage = 'Lead' | 'Qualified' | 'Customer' | 'Inactive'
 /** A special rate for one customer and one item (21 Dec, stationery checklist 2.2). */
@@ -100,10 +104,16 @@ export interface Party {
   internal?: string
   /** Billing currency for this party (blank = AED). */
   currency?: string
-  /** Customers only: the currencies they may be sold in, the billing currency among them; blank = any. */
+  /** The currencies a customer may be sold in, or a supplier bought from in (3 at most), the billing currency among them; blank = any. */
   allowedCurrencies?: string[]
   /** Customers only: put on stop by a final payment reminder; new orders wait for Finance until it is lifted. */
   onStop?: boolean
+  /** Customers only (26 Dec): days past due after which they are frozen; blank = the company's setting, 0 = never. */
+  freezeDays?: number | null
+  /** Customers only: what makes them frozen for not paying, as the server worked it out. */
+  freeze?: import('./freeze').Freeze
+  /** Customers only, the demo's own records of the same: frozen by hand, unlocked until a day, and a salesman's request. */
+  frozen?: { reason: string; by: string; on: string }; unlocked?: { reason: string; by: string; until: string }; unlockAsk?: { reason: string; by: string; on: string }
   /** The same company on the other side: a customer's supplier record, or a supplier's customer record (Tally keeps two ledgers; linked here for one balance and set-off). */
   counterpartId?: string
   /** Customers only: the salesperson (employee) who looks after them and earns commission on what they pay. */
@@ -152,7 +162,9 @@ export interface Movement {
 
 /** A change of an item's stock value with no goods moving: a supplier bill at a different price from the goods
  *  receipt, a landed charge or a landed cost voucher. The amount is spread over the stock held at the time. */
-export interface CostAdjustment { date: string; sku: string; amount: number; afterMoveId: number; source: 'bill_price' | 'bill_landed' | 'landed_voucher'; docNo: string }
+export interface CostAdjustment { date: string; sku: string; amount: number; afterMoveId: number; source: 'bill_price' | 'bill_landed' | 'landed_voucher' | 'transfer_write_off'; docNo: string
+  /** goods that left the company with the value (written off on a transfer), below zero */
+  qty?: number }
 
 export interface DocLine { sku: string; qty: number }
 /** The unit a line was entered in, for showing it back (3 BOX); mix: entered as mixed units. qty stays in stock units. */

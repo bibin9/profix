@@ -124,7 +124,7 @@ test('Warehouse, Sharjah: a small purchase request goes to the buyers; a large o
 
 test('the buyers approve it as before; the request opens in place from My Tasks and from search', async ({ page }) => {
   await signIn(page, 'layla'); await inbox(page); await page.getByTestId(`pa-approve-${mrNo}`).click(); await expect(toast(page)).toContainText('approved')
-  await go(page, 'procurement/requests'); await page.getByTestId('mr-list').locator('tr', { hasText: mrNo }).click(); await none(page, 'mr-approve', 'proc-box'); await expect(page.getByTestId('mr-panel')).toContainText('approved by'); await expect(page.getByTestId('mr-rfq').or(page.getByTestId('mr-transfer')).first()).toBeVisible(); await shot(page, '19-buyers-next-step')
+  await go(page, 'procurement/requests'); await page.getByTestId('mr-list').locator('tr', { hasText: mrNo }).click(); await none(page, 'mr-approve', 'proc-box'); await expect(page.getByTestId('mr-panel')).toContainText('Approved by'); await expect(page.getByTestId('mr-rfq').or(page.getByTestId('mr-transfer')).first()).toBeVisible(); await shot(page, '19-buyers-next-step')
 })
 
 test('phone and Arabic: My Tasks, the request and the ready-made approvals fit and read well', async ({ page }) => {

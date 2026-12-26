@@ -8,8 +8,9 @@ import { audit } from '../audit.js'
 import { requirePerm, requireBranch, canBranch, can, screenCan, seesStockCost, notFound, badRequest, conflict, forbidden, type Principal } from '../access.js'
 import { nextDocNo } from '../numbering.js'
 import { D, r2, parseDec, Decimal } from '../money.js'
-import { postJournal, itemCostCentres, type PostLine } from '../ledger.js'
-import { stockIn, stockOut, stockItem, warehouse, checkQty, currentCost, today } from '../stock.js'
+import { postJournal, type PostLine } from '../ledger.js'
+import { itemPosting } from '../itemLedger.js'
+import { stockIn, stockOut, stockItem, warehouse, writeOffInTransit, checkQty, currentCost, today } from '../stock.js'
 import { checkListValue } from '../lists.js'
 import { me } from '../app.js'
 import { LineDesc } from '../lineDesc.js'
@@ -146,7 +147,9 @@ const seesCost = seesStockCost
 const AdjIn = z.object({
     date: docDate, wh: z.string().min(1), reason: z.enum(['opening', 'count', 'damage', 'write_off', 'found', 'other']), notes: z.string().max(500).default(''),
     // optional: the account the value goes to instead of Stock Adjustments (an expense for goods used, an income for goods received free)
-    account: z.string().trim().max(20).optional(), purpose: z.enum(['issue', 'receipt', 'damage', 'count']).optional(), damageType: z.string().trim().max(60).optional(),
+    account: z.string().trim().max(20).optional(),
+    /** the account is only the one the form starts with, nobody chose it: an item with its own stock adjustment ledger uses that */
+    accountDefault: z.boolean().optional(), purpose: z.enum(['issue', 'receipt', 'damage', 'count']).optional(), damageType: z.string().trim().max(60).optional(),
     /** the project the goods were issued to, or brought back from */ projectId: z.string().max(60).optional(),
     lines: z.array(z.object({ sku: z.string().trim().toUpperCase().min(1), qty: qtyIn(true), unitCost: costIn.optional(), batches: z.array(BatchInZ).max(200).optional(), description: LineDesc.optional() })).min(1).max(1000),
   })
@@ -157,12 +160,13 @@ export async function postAdjustment(tx: Tx, p: Principal, b: AdjBody, ip: strin
   requireBranch(p, w.branchId)
   const id = randomUUID()
   const docNo = await nextDocNo(tx, p.companyId, b.reason === 'opening' ? 'OPN' : 'ADJ', b.date)
-  let contraAcc: string | undefined
+  let contraAcc: string | undefined, chosen = false
   if (b.account && b.reason !== 'opening') {
     const a = (await tx.query<{ type: string; active: boolean; purpose: string | null }>('SELECT type, active, purpose FROM account WHERE company_id=$1 AND code=$2', [p.companyId, b.account])).rows[0]
     if (!a || !a.active) throw badRequest(`Account ${b.account} does not exist.`)
     if (!['Expense', 'Income', 'Equity'].includes(a.type) || ['inventory', 'cogs', 'sales'].includes(a.purpose ?? '')) throw badRequest(`Account ${b.account} cannot take a stock adjustment; choose an expense or income account.`)
     contraAcc = b.account
+    chosen = !b.accountDefault && a.purpose !== 'stock_adjust'
   }
   if (b.projectId) {
     if (b.purpose !== 'issue' && b.purpose !== 'receipt') throw badRequest('Only a material issue or a material receipt can name a project.')
@@ -175,8 +179,14 @@ export async function postAdjustment(tx: Tx, p: Principal, b: AdjBody, ip: strin
   if (gate) gatePosting(tx, p, 'stock_entry', id)
   const doc = { companyId: p.companyId, userId: p.userId, date: b.date, docType: b.reason === 'opening' ? 'OPN' : 'ADJ', docId: id, docNo }
   const contra = b.reason === 'opening' ? 'opening' : 'stock_adjust'
-  const side = (x: PostLine): PostLine => (contraAcc && x.purpose === contra ? { account: contraAcc, debit: x.debit, credit: x.credit, ccDefault: x.ccDefault } : x)
-  const iccs = await itemCostCentres(tx, p.companyId, b.lines.map(l => l.sku))
+  const led = await itemPosting(tx, p.companyId, b.lines.map(l => l.sku))
+  // the account chosen on the entry comes first, then the item's own, then the usual one
+  const other = (sku: string): PostLine => {
+    if (contra === 'opening') return { purpose: contra }
+    const own = led.to('stock_adjust', sku)
+    return contraAcc && (chosen || !own.account) ? { account: contraAcc } : own
+  }
+  const iccs = led.costCentres
   const jl: PostLine[] = []
   let n = 0
   for (const l of [...b.lines].sort(bySku)) {
@@ -186,19 +196,19 @@ export async function postAdjustment(tx: Tx, p: Principal, b: AdjBody, ip: strin
     if (l.qty.isPos()) {
       unit = l.unitCost ?? await currentCost(tx, p.companyId, l.sku)
       value = (await stockIn(tx, doc, { sku: l.sku, wh: b.wh, qty: l.qty, unitCost: unit, kind: b.reason === 'opening' ? 'opening' : 'adjust_in', newStock: true, batches: l.batches })).value
-      jl.push({ purpose: 'inventory', debit: value }, { purpose: contra, credit: value, ccDefault: iccs.get(l.sku) ?? null })
+      jl.push({ ...led.to('inventory', l.sku), debit: value }, { ...other(l.sku), credit: value, ccDefault: iccs.get(l.sku) ?? null })
     } else {
       // Removing stock may name batches (by default earliest expiry first); expired stock can be written off.
       const out = await stockOut(tx, doc, { sku: l.sku, wh: b.wh, qty: l.qty.abs(), kind: 'adjust_out', leavesCompany: true, whName: w.name, allowExpired: true,
         batches: l.batches?.map(x => ({ batchNo: x.batchNo, qty: x.qty })) })
       value = out.value; unit = out.unitCost
-      jl.push({ purpose: contra, debit: value, ccDefault: iccs.get(l.sku) ?? null }, { purpose: 'inventory', credit: value })
+      jl.push({ ...other(l.sku), debit: value, ccDefault: iccs.get(l.sku) ?? null }, { ...led.to('inventory', l.sku), credit: value })
     }
     await tx.query('INSERT INTO stock_adjustment_line (company_id, adjustment_id, line_no, sku, qty, unit_cost, description) VALUES ($1,$2,$3,$4,$5,$6,$7)',
       [p.companyId, id, ++n, l.sku, l.qty.toFixed(4), unit.toFixed(4), l.description ?? ''])
   }
   const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId: w.branchId, sourceType: 'adjustment', sourceId: id,
-    narration: `${b.reason === 'opening' ? 'Opening stock' : 'Stock adjustment'} ${docNo} at ${w.name}`, lines: jl.map(side) })
+    narration: `${b.reason === 'opening' ? 'Opening stock' : 'Stock adjustment'} ${docNo} at ${w.name}`, lines: jl })
   await audit(tx, p, 'post', 'adjustment', id, null, { docNo, wh: b.wh, reason: b.reason, lines: b.lines.map(l => ({ sku: l.sku, qty: l.qty.toFixed() })) }, ip)
   return { id, docNo, journal: j?.docNo ?? null }
 }
@@ -271,6 +281,7 @@ async function dispatchTransfer(tx: Tx, p: Principal, id: string, lines: { lineN
   const date = today() < t.date ? t.date : today()
   const doc = { companyId: p.companyId, userId: p.userId, date, docType: 'TRF', docId: id, docNo: t.docNo }
   let total = D(0)
+  const moved: { sku: string; value: Decimal }[] = []
   for (const l of [...t.lines].sort(bySku)) {
     // BR-109: a requested line the sender approved none of has nothing to send
     if (D(l.qty).isZero()) continue
@@ -283,9 +294,11 @@ async function dispatchTransfer(tx: Tx, p: Principal, id: string, lines: { lineN
     for (const x of out.batches)
       await tx.query('INSERT INTO transfer_batch (company_id, transfer_id, line_no, batch_no, dispatched) VALUES ($1,$2,$3,$4,$5)', [p.companyId, id, l.lineNo, x.batchNo, x.qty.toFixed(4)])
     total = total.plus(out.value)
+    moved.push({ sku: l.sku, value: out.value })
   }
+  const led = await itemPosting(tx, p.companyId, moved.map(x => x.sku))
   const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date, branchId: t.fromBranch, sourceType: 'transfer_dispatch', sourceId: id,
-    narration: `Transfer ${t.docNo} dispatched from ${t.fromName} to ${t.toName}`, lines: [{ purpose: 'transit', debit: total }, { purpose: 'inventory', credit: total }] })
+    narration: `Transfer ${t.docNo} dispatched from ${t.fromName} to ${t.toName}`, lines: [...led.split('transit', 'debit', moved), ...led.split('inventory', 'credit', moved)] })
   await audit(tx, p, 'dispatch', 'transfer', id, { status: t.status }, { status: 'dispatched', value: total.toFixed(2), ...(carrier?.vehicle ? { vehicle: carrier.vehicle } : {}), ...(carrier?.driver ? { driver: carrier.driver } : {}) }, ip)
   if (t.kind === 'request') await tellRequester(tx, p.companyId, t, 'transfer.dispatched', `Transfer ${t.docNo} is on its way`, `${p.name} dispatched your request ${t.docNo} from ${t.fromName}.`)
   await proc.event(tx, p, 'transfer', 'transfer.dispatched', { docType: 'transfer', docId: id, docNo: t.docNo, branchId: t.toBranch, title: `Transfer ${t.docNo} is on its way`, body: `${p.name} dispatched ${t.docNo} from ${t.fromName} to ${t.toName}.` })
@@ -363,7 +376,7 @@ export async function inventoryRoutes(app: FastifyInstance) {
         ORDER BY s.sku, s.seq LIMIT 5000`, [p.companyId, q.sku?.toUpperCase() ?? null, branches, q.q?.trim() || null])).rows }
   })
 
-  /** Changes of stock value that moved no goods (bill price differences, landed charges, landed cost vouchers), in the
+  /** Changes of stock value that moved no goods (bill price differences, landed charges, landed cost vouchers, goods written off on a transfer), in the
    *  order they were posted, so the screens that rebuild the average cost from the stock moves come to the same stock
    *  value as the ledger (retest 11 Dec). Value only, so only for those who may see stock value. */
   app.get('/stock-cost-adjustments', async req => {
@@ -371,7 +384,7 @@ export async function inventoryRoutes(app: FastifyInstance) {
     requirePerm(p, 'inventory', 'view')
     if (!seesCost(p)) return []
     return (await cq(db, p.companyId,
-      `SELECT a.id, to_char(a.adj_date,'YYYY-MM-DD') AS date, a.sku, a.amount, a.after_move_id AS "afterMoveId", a.source_type AS "sourceType", a.source_id AS "sourceId", a.doc_no AS "docNo"
+      `SELECT a.id, to_char(a.adj_date,'YYYY-MM-DD') AS date, a.sku, a.amount, a.qty, a.after_move_id AS "afterMoveId", a.source_type AS "sourceType", a.source_id AS "sourceId", a.doc_no AS "docNo"
          FROM item_cost_adjust a WHERE a.company_id=$1 ORDER BY a.adj_date, a.after_move_id, a.id`, [p.companyId])).rows
   })
 
@@ -656,6 +669,7 @@ export async function inventoryRoutes(app: FastifyInstance) {
       const seen = new Set<number>()
       const doc = { companyId: p.companyId, userId: p.userId, date: b.date < t.date ? t.date : b.date, docType: 'TRF', docId: id, docNo: t.docNo }
       let total = D(0)
+      const moved: { sku: string; value: Decimal }[] = []
       const rows = want.map(w => {
         if (seen.has(w.lineNo)) throw badRequest(`Line ${w.lineNo} is listed twice.`)
         seen.add(w.lineNo)
@@ -687,6 +701,7 @@ export async function inventoryRoutes(app: FastifyInstance) {
         const r = await stockIn(tx, doc, { sku: l.sku, wh: t.toWh, qty: l.take, unitCost: D(l.unitCost), kind: 'transfer_in', newStock: false, batches: batches.length ? batches : undefined, value })
         await tx.query('UPDATE transfer_line SET received_qty = received_qty + $4 WHERE company_id=$1 AND transfer_id=$2 AND line_no=$3', [p.companyId, id, l.lineNo, l.take.toFixed(4)])
         total = total.plus(r.value)
+        moved.push({ sku: l.sku, value: r.value })
       }
       for (const w of shorts)
         await tx.query(`UPDATE transfer_line SET short_qty = short_qty + $4, short_reason = CASE WHEN short_reason IS NULL OR short_reason = '' THEN $5 ELSE short_reason || '; ' || $5 END
@@ -698,14 +713,15 @@ export async function inventoryRoutes(app: FastifyInstance) {
       // Between two branches each branch gets its own journal, each balanced in that branch, so no journal carries an
       // Inter-branch debit and credit that cancel out (UAT 11 Dec): the receiver posts Dr Inventory, Cr Inter-branch; the
       // sender posts Dr Inter-branch, Cr Goods in transit. Across the company Inter-branch nets to zero, as before.
+      const led = await itemPosting(tx, p.companyId, moved.map(x => x.sku))
       const j = total.isZero() ? null : await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: doc.date, branchId: t.toBranch, sourceType: 'transfer_receipt', sourceId: id,
         narration: `Transfer ${t.docNo} received at ${t.toName}`,
-        lines: t.fromBranch === t.toBranch ? [{ purpose: 'inventory', debit: total }, { purpose: 'transit', credit: total }]
-          : [{ purpose: 'inventory', debit: total }, { purpose: 'inter_branch', credit: total }] })
+        lines: t.fromBranch === t.toBranch ? [...led.split('inventory', 'debit', moved), ...led.split('transit', 'credit', moved)]
+          : [...led.split('inventory', 'debit', moved), { purpose: 'inter_branch', credit: total }] })
       if (t.fromBranch !== t.toBranch && !total.isZero())
         await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: doc.date, branchId: t.fromBranch, sourceType: 'transfer_receipt', sourceId: id,
           narration: `Transfer ${t.docNo} received at ${t.toName}: goods in transit cleared at ${t.fromName}`,
-          lines: [{ purpose: 'inter_branch', debit: total }, { purpose: 'transit', credit: total }] })
+          lines: [{ purpose: 'inter_branch', debit: total }, ...led.split('transit', 'credit', moved)] })
       await audit(tx, p, 'receive', 'transfer', id, { status }, { status: newStatus, lines: rows.map(l => ({ sku: l.sku, qty: l.take.toFixed() })),
         ...(shorts.length ? { short: shorts.map(w => ({ lineNo: w.lineNo, qty: w.short!.toFixed(), reason: w.shortReason })) } : {}) }, req.ip)
       await proc.event(tx, p, 'transfer', 'transfer.received', { docType: 'transfer', docId: id, docNo: t.docNo, branchId: t.fromBranch, title: `Transfer ${t.docNo} received`, body: `${p.name} received ${t.docNo} at ${t.toName}.` })
@@ -866,6 +882,7 @@ export async function inventoryRoutes(app: FastifyInstance) {
     const date = today() < t.date ? t.date : today()
     const doc = { companyId: p.companyId, userId: p.userId, date, docType: 'TRF', docId: id, docNo: t.docNo }
     let total = D(0)
+    const moved: { sku: string; value: Decimal }[] = []
     for (const l of lines) {
       const settled = D(l.received).plus(l.returned).plus(l.writtenOff).plus(l.take)
       const closes = settled.eq(l.dispatched)
@@ -874,7 +891,9 @@ export async function inventoryRoutes(app: FastifyInstance) {
       if (action === 'write_off') {
         await tx.query(`UPDATE transfer_line SET written_off_qty = written_off_qty + $4, written_off_value = written_off_value + $5 WHERE company_id=$1 AND transfer_id=$2 AND line_no=$3`,
           [p.companyId, id, l.lineNo, l.take.toFixed(4), value.toFixed(2)])
+        await writeOffInTransit(tx, doc, { sku: l.sku, qty: l.take, value })
         total = total.plus(value)
+        moved.push({ sku: l.sku, value })
       } else {
         // the same batches that left come back, earliest expiry first
         const tb = (await tx.query<{ batch_no: string; left: string }>(
@@ -892,6 +911,7 @@ export async function inventoryRoutes(app: FastifyInstance) {
         const r = await stockIn(tx, doc, { sku: l.sku, wh: t.fromWh, qty: l.take, unitCost: D(l.unitCost), kind: 'transfer_in', newStock: false, batches: batches.length ? batches : undefined, value })
         await tx.query(`UPDATE transfer_line SET returned_qty = returned_qty + $4 WHERE company_id=$1 AND transfer_id=$2 AND line_no=$3`, [p.companyId, id, l.lineNo, l.take.toFixed(4)])
         total = total.plus(r.value)
+        moved.push({ sku: l.sku, value: r.value })
       }
     }
     const rest = await tx.query(`SELECT COALESCE(sum(dispatched_qty - received_qty - returned_qty - written_off_qty), 0) AS left, COALESCE(sum(received_qty), 0) AS got FROM transfer_line WHERE company_id=$1 AND transfer_id=$2`, [p.companyId, id])
@@ -901,8 +921,9 @@ export async function inventoryRoutes(app: FastifyInstance) {
       action === 'refuse' ? [p.companyId, id, status, reason, p.userId] : [p.companyId, id, status])
     const narr = action === 'write_off' ? `Transfer ${t.docNo}: short or damaged goods in transit written off (${reason})`
       : action === 'refuse' ? `Transfer ${t.docNo} refused at ${t.toName}: goods returned to ${t.fromName}` : `Transfer ${t.docNo}: short or damaged goods returned to ${t.fromName}`
+    const led = await itemPosting(tx, p.companyId, moved.map(x => x.sku))
     const j = total.isZero() ? null : await postJournal(tx, { companyId: p.companyId, userId: p.userId, date, branchId: t.fromBranch, sourceType: action === 'write_off' ? 'transfer_write_off' : 'transfer_return', sourceId: id,
-      narration: narr, lines: action === 'write_off' ? [{ purpose: 'stock_adjust', debit: total }, { purpose: 'transit', credit: total }] : [{ purpose: 'inventory', debit: total }, { purpose: 'transit', credit: total }] })
+      narration: narr, lines: [...led.split(action === 'write_off' ? 'stock_adjust' : 'inventory', 'debit', moved), ...led.split('transit', 'credit', moved)] })
     await audit(tx, p, action, 'transfer', id, { status: t.status }, { status, reason, value: total.toFixed(2), lines: lines.map(l => ({ sku: l.sku, qty: l.take.toFixed() })) }, ip)
     if (action === 'refuse') await tellRequester(tx, p.companyId, t, 'transfer.rejected', `Transfer ${t.docNo} refused`, `${p.name} at ${t.toName} refused ${t.docNo}: ${reason}. The goods are back in ${t.fromName}.`)
     const after = (await readTransfer(tx, p.companyId, id))!

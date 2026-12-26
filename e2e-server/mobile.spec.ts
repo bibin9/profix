@@ -39,7 +39,7 @@ for (const [w, h] of [[390, 844], [360, 800]] as const) {
         const wide: string[] = []
         for (const r of ROUTES) { await go(page, r); const pw = await pageWidth(page); if (pw > w) wide.push(`${r} (${pw}px)`) }
         expect(wide, `${who}: screens wider than the phone`).toEqual([])
-        await page.getByTestId('user-menu').click(); await page.getByTestId('sign-out-top').click()
+        const heard = page.waitForResponse('**/api/auth/logout'); await page.getByTestId('user-menu').click(); await page.getByTestId('sign-out-top').click(); await heard
         await expect(page.getByTestId('server-login')).toBeVisible()
       }
     })

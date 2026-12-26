@@ -3,10 +3,12 @@ import { FieldLabel } from '../components/FieldHelp'
 import { profileChanges } from '../lib/profileForm'
 import { EditionCompare } from '../components/EditionCompare'
 import { LogoField } from '../components/LogoField'
+import { logoColour } from '../lib/logoColour'
+import { paperSettings } from '../lib/customerPaper'
 import { FactoryReset } from '../components/FactoryReset'
 import { useTenant } from '../components/Tenancy'
 import { updateTenant } from '../lib/tenants'
-import { SERVER, saveCompanyOnServer, setValuationOnServer, setBaseCurrencyOnServer, companyFeaturesOnServer, companyThemeOnServer, itemPicturesInReportsOnServer, partyPickOnlyOnServer, planningDaysOnServer, adjustLedgersOnServer, setAdjustLedgersOnServer, type SAdjustLedgers, ApiError } from '../lib/server'
+import { SERVER, paperOnServer, saveCompanyOnServer, setValuationOnServer, setBaseCurrencyOnServer, companyFeaturesOnServer, companyThemeOnServer, itemPicturesInReportsOnServer, partyPickOnlyOnServer, planningDaysOnServer, adjustLedgersOnServer, setAdjustLedgersOnServer, type SAdjustLedgers, ApiError } from '../lib/server'
 import { THEMES, isHex, resolveTheme } from '../lib/theme'
 import { useEffect, useState } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
@@ -170,11 +172,14 @@ export function CompanySettings() {
   // what was last saved, so the foot's Save bar shows only while the form holds a change (retest review 11 Dec)
   const [saved, setSaved] = useState(data.company)
   const changed = profileChanges(saved, f)
+  // a new logo's own colour, offered for this company's documents and saved with the profile (26 Dec)
+  const [tint, setTint] = useState<{ colour: string; on: boolean } | null>(null)
+  const pickLogo = (v: string) => { setF(x => ({ ...x, logo: v || undefined })); setTint(null); if (v) void logoColour(v).then(colour => { if (colour) setTint({ colour, on: true }) }) }
   const saveProfile = () => {
-    const sent = f
-    if (server) { void serverAct(() => saveCompanyOnServer(sent), 'Company profile saved.').then(r => { if (r !== undefined) setSaved(sent) }); return }
+    const sent = f, paper = tint?.on && f.logo ? { ...paperSettings(data.company.paper, data.company.brandColor), accent: tint.colour } : undefined
+    if (server) { void serverAct(async () => { const r = await saveCompanyOnServer(sent); if (paper) await paperOnServer(paper); return r }, 'Company profile saved.').then(r => { if (r !== undefined) { setSaved(sent); setTint(null) } }); return }
     const { theme: _t, brandColor: _b, ...rest } = f; void _t; void _b
-    if (act(d => { updateCompany(d, rest); if (!rest.logo) delete d.company.logo }, 'Company profile saved.')) { updateTenant(tenantId, { logo: rest.logo || undefined }); refresh(); setSaved(sent) }
+    if (act(d => { updateCompany(d, rest); if (!rest.logo) delete d.company.logo; if (paper) d.company.paper = paper }, 'Company profile saved.')) { updateTenant(tenantId, { logo: rest.logo || undefined }); refresh(); setSaved(sent); setTint(null) }
   }
   const s = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setF({ ...f, [k]: e.target.value })
   const enabled = MODULES.filter(m => m.optional)
@@ -205,7 +210,8 @@ export function CompanySettings() {
             : <><Info size={14} aria-hidden className="hint-note-mark" /> {tf('Example only: this demo shows amounts in {cc} and VAT at {pct}%. It is not a setting. VAT returns, corporate tax and post-dated cheques are under Finance.', { cc: currencyCode(), pct: Math.round(data.company.vatRate * 100) })}</>}</p>
         </Section>
         <Section title="Company logo">
-          <LogoField value={f.logo} name={f.name} onChange={v => setF({ ...f, logo: v || undefined })} testid="company-logo" />
+          <LogoField value={f.logo} name={f.name} onChange={pickLogo} testid="company-logo" />
+          {tint && f.logo && <label className="check" data-testid="logo-colour"><input type="checkbox" checked={tint.on} onChange={e => setTint({ ...tint, on: e.target.checked })} data-testid="logo-colour-on" /> <span aria-hidden style={{ display: 'inline-block', width: 14, height: 14, borderRadius: 4, background: tint.colour, verticalAlign: '-2px' }} /> {t("Use the logo's colour on this company's documents")}</label>}
           <p className="muted small">Save the profile to keep the logo.</p>
         </Section>
         <Section title="On printed documents" className="span-2">
