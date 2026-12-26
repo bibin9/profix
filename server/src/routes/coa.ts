@@ -114,20 +114,45 @@ export async function coaRoutes(app: FastifyInstance) {
     return (await cq(db, p.companyId, 'SELECT code, first, factor, second FROM uom_compound WHERE company_id=$1 ORDER BY first, second, factor', [p.companyId])).rows
   })
 
+  const CompoundIn = z.object({ first: z.string().trim().toUpperCase().min(1), second: z.string().trim().toUpperCase().min(1), factor: z.union([z.number(), z.string()]).transform(Number) })
+  const compoundOf = (body: unknown) => {
+    const b = CompoundIn.parse(body)
+    if (!Number.isFinite(b.factor) || b.factor <= 1 || Math.round(b.factor * 1e6) !== b.factor * 1e6) throw badRequest('The conversion must be more than 1, such as 12.')
+    if (b.first === b.second) throw badRequest('Pick two different units.')
+    return { ...b, code: `${b.first} of ${b.factor} ${b.second}` }
+  }
+  const ownUnits = async (tx: Tx, companyId: string, want: string[]) => {
+    const us = (await tx.query<{ code: string }>('SELECT code FROM uom WHERE company_id=$1 AND code = ANY($2) AND active', [companyId, want])).rows.map(r => r.code)
+    for (const u of want) if (!us.includes(u)) throw badRequest(`${u} is not one of your units. Add it as a simple unit first.`)
+  }
+
   /** BOX of 12 PCS: two units the company has, and how many of the second make one of the first. */
   app.post('/uom-compounds', async req => {
     const p = me(req)
     requirePerm(p, 'inventory', 'create')
-    const b = z.object({ first: z.string().trim().toUpperCase().min(1), second: z.string().trim().toUpperCase().min(1), factor: z.union([z.number(), z.string()]).transform(Number) }).parse(req.body)
-    if (!Number.isFinite(b.factor) || b.factor <= 1 || Math.round(b.factor * 1e6) !== b.factor * 1e6) throw badRequest('The conversion must be more than 1, such as 12.')
-    if (b.first === b.second) throw badRequest('Pick two different units.')
-    const code = `${b.first} of ${b.factor} ${b.second}`
+    const { code, ...b } = compoundOf(req.body)
     return withCompany(db, p.companyId, async tx => {
-      const us = (await tx.query<{ code: string }>('SELECT code FROM uom WHERE company_id=$1 AND code = ANY($2) AND active', [p.companyId, [b.first, b.second]])).rows.map(r => r.code)
-      for (const u of [b.first, b.second]) if (!us.includes(u)) throw badRequest(`${u} is not one of your units. Add it as a simple unit first.`)
+      await ownUnits(tx, p.companyId, [b.first, b.second])
       if ((await tx.query('SELECT 1 FROM uom_compound WHERE company_id=$1 AND code=$2', [p.companyId, code])).rowCount) throw conflict(`${code} already exists.`)
       await tx.query('INSERT INTO uom_compound (company_id, code, first, factor, second) VALUES ($1,$2,$3,$4,$5)', [p.companyId, code, b.first, b.factor, b.second])
       await audit(tx, p, 'create', 'uom_compound', code, null, b, req.ip)
+      return { code, first: b.first, factor: b.factor, second: b.second }
+    })
+  })
+
+  /** Correct a compound unit. It only fills in a new pack's conversion: items keep the packs saved on them. */
+  app.put('/uom-compounds/:code', async req => {
+    const p = me(req)
+    requirePerm(p, 'inventory', 'create')
+    const was = (req.params as { code: string }).code
+    const { code, ...b } = compoundOf(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      const c = (await tx.query<{ first: string; factor: string; second: string }>('SELECT first, factor, second FROM uom_compound WHERE company_id=$1 AND code=$2 FOR UPDATE', [p.companyId, was])).rows[0]
+      if (!c) throw notFound('Compound unit')
+      await ownUnits(tx, p.companyId, [b.first, b.second].filter(u => u !== c.first && u !== c.second))
+      if (code !== was && (await tx.query('SELECT 1 FROM uom_compound WHERE company_id=$1 AND code=$2', [p.companyId, code])).rowCount) throw conflict(`${code} already exists.`)
+      await tx.query('UPDATE uom_compound SET code=$3, first=$4, factor=$5, second=$6 WHERE company_id=$1 AND code=$2', [p.companyId, was, code, b.first, b.factor, b.second])
+      await audit(tx, p, 'update', 'uom_compound', code, { ...c, factor: Number(c.factor) }, b, req.ip)
       return { code, first: b.first, factor: b.factor, second: b.second }
     })
   })
