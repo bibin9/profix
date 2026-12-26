@@ -192,7 +192,7 @@ export const loadChange = async (tx: Tx, companyId: string, id: string) => (awai
 
 /* ---- for the screens ------------------------------------------------------------------------------------- */
 const LABELS: Record<string, string> = {
-  name: 'Name', code: 'Code', sku: 'Item code', creditLimit: 'Credit limit', creditDays: 'Payment days', paymentTermsId: 'Payment terms', bankName: 'Bank', bankAccountName: 'Bank account name', bankAccountNo: 'Bank account number', iban: 'IBAN', swift: 'SWIFT',
+  name: 'Name', code: 'Code', sku: 'Item code', creditLimit: 'Credit limit', creditDays: 'Payment days', freezeDays: 'Freeze after (days past due)', paymentTermsId: 'Payment terms', bankName: 'Bank', bankAccountName: 'Bank account name', bankAccountNo: 'Bank account number', iban: 'IBAN', swift: 'SWIFT',
   priceListId: 'Price list', defaultDiscount: 'Default discount', customerGroupId: 'Customer group', trn: 'TRN', vatTreatment: 'VAT treatment', vatStatus: 'VAT status', partyType: 'Type', currency: 'Currency', allowedCurrencies: 'Allowed currencies', active: 'Active', salesmanId: 'Salesman',
   contact: 'Contact', phone: 'Phone', email: 'Email', address: 'Address', address2: 'Address line 2', city: 'City', state: 'State', country: 'Country', poBox: 'PO box', postalCode: 'Postal code', stage: 'Stage', costCentre: 'Cost centre', ledgers: 'Ledger accounts', attrs: 'Your own fields',
   salePrice: 'Selling price', minPrice: 'Lowest price', stdCost: 'Standard cost', units: 'Packs', uom: 'Stock unit', kind: 'What it is', taxCode: 'Tax code', category: 'Category', group: 'Group', barcode: 'Barcode', reorderLevel: 'Reorder level', brand: 'Brand', description: 'Description',
@@ -204,7 +204,7 @@ const BANK = new Set(['bankName', 'bankAccountName', 'bankAccountNo', 'iban', 's
 const WORDS: Record<string, string> = { standard: 'Standard', zero: 'Zero rated', overseas: 'Overseas', stock: 'Stock item', service: 'Service', nonstock: 'Non-stock item', company: 'Company', individual: 'Individual' }
 /** The fields worth showing of a new record, in this order; the others only when they are filled. */
 const FIRST: Record<MasterKind, string[]> = {
-  customer: ['name', 'trn', 'contact', 'phone', 'email', 'city', 'creditLimit', 'creditDays', 'paymentTermsId', 'allowedCurrencies', 'priceListId', 'defaultDiscount', 'customerGroupId', 'salesmanId', 'bankName', 'bankAccountName', 'bankAccountNo', 'iban', 'swift'],
+  customer: ['name', 'trn', 'contact', 'phone', 'email', 'city', 'creditLimit', 'creditDays', 'freezeDays', 'paymentTermsId', 'allowedCurrencies', 'priceListId', 'defaultDiscount', 'customerGroupId', 'salesmanId', 'bankName', 'bankAccountName', 'bankAccountNo', 'iban', 'swift'],
   supplier: ['name', 'trn', 'contact', 'phone', 'email', 'city', 'creditDays', 'paymentTermsId', 'currency', 'bankName', 'bankAccountName', 'bankAccountNo', 'iban', 'swift'],
   item: ['name', 'kind', 'uom', 'category', 'brand', 'salePrice', 'minPrice', 'stdCost', 'taxCode', 'units'],
 }
@@ -222,6 +222,7 @@ export async function changeLines(tx: Tx, p: Principal, c: Pick<Change, 'kind' |
     if (k === 'creditLimit' && !Number(v)) return 'No limit'
     if (MONEY.has(k)) return `AED ${Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`
     if (k === 'defaultDiscount') return `${Number(v)}%`
+    if (k === 'freezeDays') return Number(v) ? `${Number(v)} days` : 'Never'
     if (k === 'creditDays') return `${Number(v)} days`
     if (typeof v === 'boolean') return v ? 'Yes' : 'No'
     if (k === 'allowedCurrencies') return (v as string[]).join(', ') || (c.action === 'change' ? 'Any currency' : '')

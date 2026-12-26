@@ -30,6 +30,8 @@ import { returnableOnInvoice } from '../lib/selling'
 import { invoicesFirst } from '../lib/docOrder'
 import { unbilledReceipts } from '../lib/accounting'
 import { fmtAED, fmtDate, fmtQty, round2, today } from '../lib/util'
+import { frozen } from '../lib/freeze'
+import { FrozenBanner, PartyRating } from './PartyRating'
 
 type Kind = 'invoice' | 'deliver' | 'receive' | 'bill' | 'quotes' | 'creturn' | 'preturn'
 
@@ -192,7 +194,7 @@ export function BillMulti({ supplierId, poIds, fromForm, draft }: { supplierId?:
     <Drawer xwide dirty={picked.length > 0 || !!ref} title={draftTitle(draft, 'purchase bill', 'Bill several orders together')} subtitle="One supplier bill for goods received on several orders of one supplier: tick the orders, change any quantity or price, and save."
       footer={<Actions><Btn perm={['finance', 'create']} variant="primary" icon={<FileText size={16} />} disabled={busy || !ready} onClick={save} data-testid="bill-multi-save">Save</Btn></Actions>}>
       <div className="form-grid">
-        <Field label="Supplier" required><MasterSelect kind="supplier" value={sup} onChange={pickSupplier} testid="bill-multi-supplier"><option value="">Choose…</option>{idx.data.suppliers.filter(s => !s.inactive).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect></Field>
+        <Field label="Supplier" required><MasterSelect kind="supplier" value={sup} onChange={pickSupplier} testid="bill-multi-supplier"><option value="">Choose…</option>{idx.data.suppliers.filter(s => !s.inactive).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>{sup && <PartyRating type="suppliers" id={sup} />}</Field>
         <Field label="Supplier invoice no." required><input value={ref} onChange={e => setRef(e.target.value)} placeholder="As on the supplier's invoice" data-testid="bill-multi-ref" /></Field>
         <Field label="Date"><input type="date" value={date} onChange={e => setDate(e.target.value)} data-testid="bill-multi-date" /></Field>
       </div>
@@ -268,12 +270,13 @@ export function QuoteMulti({ customerId, fromForm }: { customerId?: string; from
   const t = (x: string) => tr(x)
   return (
     <Drawer xwide dirty={picked.length > 0} title="One sales order from several quotations" subtitle="Tick the customer's open quotations; their lines go on one sales order and each quotation is marked accepted."
-      footer={<Actions><Btn perm={['sales', 'create']} variant="primary" icon={<ClipboardList size={16} />} disabled={busy || !ready} onClick={save} data-testid="quote-multi-save">Make sales order</Btn></Actions>}>
+      footer={<Actions><Btn perm={['sales', 'create']} variant="primary" icon={<ClipboardList size={16} />} disabled={busy || !ready || (!!cust && frozen(idx.data, cust))} onClick={save} data-testid="quote-multi-save">Make sales order</Btn></Actions>}>
       <div className="form-grid">
-        <Field label="Customer" required><MasterSelect kind="customer" value={cust} onChange={pickCustomer} testid="quote-multi-customer"><option value="">Choose…</option>{idx.data.customers.filter(c => !c.inactive).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect></Field>
+        <Field label="Customer" required><MasterSelect kind="customer" value={cust} onChange={pickCustomer} testid="quote-multi-customer"><option value="">Choose…</option>{idx.data.customers.filter(c => !c.inactive).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect>{cust && <PartyRating type="customers" id={cust} />}</Field>
         <Field label="Ship from" required><MasterSelect kind="warehouse" value={store} onChange={setWh} testid="quote-multi-wh"><option value="">{first ? 'Choose…' : 'Tick a quotation first'}</option>{stores.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
         <Field label="Customer reference"><input value={ref} onChange={e => setRef(e.target.value)} placeholder="Optional, e.g. their PO number" data-testid="quote-multi-ref" /></Field>
       </div>
+      <FrozenBanner id={cust} />
       {cust && !quotes.length && <p className="muted" data-testid="quote-multi-none">{t('This customer has no open quotation that can still be accepted.')}</p>}
       {quotes.length > 0 && <Section title="Open quotations of this customer">
         <p className="muted small">{t('Quotations go on one order only when they are for the same branch and in the same currency. The first one ticked decides. Tick at least two.')}</p>

@@ -48,6 +48,7 @@ import { currencyCode } from '../lib/util'
 import type { VatStatus } from '../lib/types'
 import { NEW_CUSTOMER_STAGE } from '../lib/partyStage'
 import { nationalPhone } from '../lib/phone'
+import { useCompanyFreezeDays, useMayUnlock } from './PartyRating'
 
 type ItemTab = 'basic' | 'units' | 'tracking' | 'opening' | 'ledgers' | 'more'
 /** The emirate a UAE city is in, filled in when the city is picked (round 3, 13 Dec). */
@@ -505,6 +506,10 @@ export function PartyForm({ type, id, pick, typed, trn }: { type: 'customers' | 
   const [tried, setTried] = useState(!!existing)
   const statusTouched = useRef(false)
   const s = (k: keyof Party) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF(x => ({ ...x, [k]: k === 'creditDays' || k === 'creditLimit' ? Number(e.target.value) : k === 'priceListId' ? (e.target.value || undefined) : e.target.value }))
+  // 26 Dec: after how many days past due this customer is frozen; blank follows the company's number
+  const mayFreeze = useMayUnlock(), companyFreeze = useCompanyFreezeDays(type === 'customers')
+  const freezeField = type === 'customers' && <Field label="Freeze after (days past due)" hint={companyFreeze === undefined ? tx('Blank: the company setting. 0: never.') : companyFreeze > 0 ? tf('Blank: the company setting, {n} days. 0: never.', { n: companyFreeze }) : tx('Blank: the company setting, off. 0: never.')}>
+    <input type="number" min={0} max={3650} step={1} value={f.freezeDays ?? ''} disabled={!mayFreeze} title={mayFreeze ? undefined : tx('An administrator or Finance sets this.')} onChange={e => setF(x => ({ ...x, freezeDays: e.target.value === '' ? undefined : Math.max(0, Math.round(Number(e.target.value))) }))} data-testid="party-freeze-days" /></Field>
   const label = type === 'customers' ? 'customer' : 'supplier'
   const hasOpening = !!existing && (type === 'customers' ? idx.data.invoices.some(i => i.customerId === existing.id && i.opening) : idx.data.bills.some(b => b.supplierId === existing.id && b.opening))
   const [ob, setOb] = useState({ amount: 0, date: idx.data.openingBatches?.[0]?.date ?? today(), ref: '', dueDays: existing?.creditDays ?? 30 })
@@ -663,7 +668,7 @@ export function PartyForm({ type, id, pick, typed, trn }: { type: 'customers' | 
           {licenceOnBasic && srvLicence}{vs !== 'outside' && srvLicenceExpiry}{vs === 'designated_zone' && srvFreeZone}
           {srvContact}{srvEmail}
           <Field label="Credit terms (days)"><input type="number" min={0} value={f.creditDays} onChange={s('creditDays')} /></Field>
-          {type === 'customers' && <Field label="Credit limit (AED, 0 = none)"><input type="number" min={0} step={1000} value={f.creditLimit ?? 0} onChange={s('creditLimit')} data-testid="party-credit-limit" /></Field>}
+          {type === 'customers' && <><Field label="Credit limit (AED, 0 = none)"><input type="number" min={0} step={1000} value={f.creditLimit ?? 0} onChange={s('creditLimit')} data-testid="party-credit-limit" /></Field>{freezeField}</>}
         </> : <>
         <Field label="Phone" required={server}><input value={f.phone} onChange={s('phone')} data-testid="party-phone" /></Field>
         {server ? <Field label="City / emirate" required><ListSelect list="city" parent={f.country ?? 'AE'} value={f.city} onChange={v => setF(x => ({ ...x, city: v }))} testid="party-city" /></Field>
@@ -672,7 +677,7 @@ export function PartyForm({ type, id, pick, typed, trn }: { type: 'customers' | 
         <Field label="Email"><input type="email" value={f.email} onChange={s('email')} data-testid="party-email" /></Field>
         <Field label="TRN (VAT number)"><input value={f.trn} maxLength={TRN_MAX} onChange={s('trn')} className={dupes.trn ? 'input-bad' : undefined} data-testid="party-trn" /></Field>
         <Field label="Credit terms (days)"><input type="number" min={0} value={f.creditDays} onChange={s('creditDays')} /></Field>
-        {type === 'customers' && <Field label="Credit limit (AED, 0 = none)"><input type="number" min={0} step={1000} value={f.creditLimit ?? 0} onChange={s('creditLimit')} data-testid="party-credit-limit" /></Field>}
+        {type === 'customers' && <><Field label="Credit limit (AED, 0 = none)"><input type="number" min={0} step={1000} value={f.creditLimit ?? 0} onChange={s('creditLimit')} data-testid="party-credit-limit" /></Field>{freezeField}</>}
         </>}
       </div>
       {twinNote}
@@ -749,6 +754,7 @@ export function PartyForm({ type, id, pick, typed, trn }: { type: 'customers' | 
     <div className="form-grid">
       <Field label="Credit terms (days)"><input type="number" min={0} value={f.creditDays} onChange={s('creditDays')} /></Field>
       <Field label="Credit limit (AED, 0 = none)"><input type="number" min={0} step={1000} value={f.creditLimit ?? 0} onChange={s('creditLimit')} data-testid="party-credit-limit" /></Field>
+      {freezeField}
       <Field label="Billing currency" hint="New invoices for this customer carry the day's rate"><CurrencySelect value={f.currency ?? ''} onChange={c => setF(x => ({ ...x, currency: c || undefined }))} base={{ value: '', label: 'AED' }} testid="party-currency" /></Field>
       <AllowedCurrencies value={f.allowedCurrencies} billing={f.currency || currencyCode()} onChange={v => setF(x => ({ ...x, allowedCurrencies: v }))} />
       <Field label="Price list"><span className="ms-pick"><select ref={plRef} value={f.priceListId ?? ''} onChange={e => {
@@ -846,7 +852,7 @@ export function PartyForm({ type, id, pick, typed, trn }: { type: 'customers' | 
         <FormSeg id="finance" title="Finance" testid="party-seg-finance">
           <div className="form-grid" data-testid="cust-sec-finance">
             <Field label="Credit terms (days)"><input type="number" min={0} value={f.creditDays} onChange={s('creditDays')} data-testid="party-credit-days" /></Field>
-            {cust && <Field label="Credit limit (AED, 0 = none)"><input type="number" min={0} step={1000} value={f.creditLimit ?? 0} onChange={s('creditLimit')} data-testid="party-credit-limit" /></Field>}
+            {cust && <><Field label="Credit limit (AED, 0 = none)"><input type="number" min={0} step={1000} value={f.creditLimit ?? 0} onChange={s('creditLimit')} data-testid="party-credit-limit" /></Field>{freezeField}</>}
             <Field label="Billing currency" hint={cust ? "New invoices for this customer carry the day's rate" : "New bills for this supplier carry the day's rate"}><CurrencySelect value={f.currency ?? ''} onChange={c => setF(x => ({ ...x, currency: c || undefined }))} base={{ value: '', label: 'AED' }} testid="party-currency" /></Field>
             {cust && <AllowedCurrencies value={f.allowedCurrencies} billing={f.currency || currencyCode()} onChange={v => setF(x => ({ ...x, allowedCurrencies: v }))} />}
             {cust && <Field label="Price list"><span className="ms-pick"><select ref={plRef} value={f.priceListId ?? ''} onChange={e => {

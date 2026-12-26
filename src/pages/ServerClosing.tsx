@@ -25,6 +25,7 @@ import { Btn, PageHeader, Section, Badge, Field, EmptyState } from '../component
 import { Kpi } from '../components/Kpi'
 import { addDays, cx, fmtAED, fmtAEDShort, fmtDate, letterDate, today } from '../lib/util'
 import { WrapSelect } from '../components/MasterSelect'
+import { FrozenList } from '../drawers/PartyRating'
 
 /* Functionality list item 4 on the server: statements of account and monthly ageing read from the server's books,
    payment reminders and period close save there. The screens keep the demo's layout and test ids; each action
@@ -218,6 +219,7 @@ export function ServerRemindersPage() {
             <button className="link small" onClick={() => openDrawer({ kind: 'party', type: 'customers', id: String(r._id) })}>Customer</button></span> } },
         ]} rows={rows.map(r => ({ _id: r.customerId, name: r.name + (r.onStop ? ' · on stop' : ''), stopped: r.onStop, amount: n(r.amount), n: r.invoices.length, oldest: r.oldest, lastLevel: r.last?.level, lastDate: r.last?.date, next: r.next, nextName: r.next ? levelName(r.next) : '', due: r.due, from: r.from }))} empty={data ? 'Nothing is overdue. Every customer is paid up.' : 'Loading…'} /></div>
       </Section>
+      <FrozenList />
       <Section title="Reminders sent">
         <div data-testid="rem-history"><DataTable compact cols={[
           { key: 'no', label: 'Reminder' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'cust', label: 'Customer' },

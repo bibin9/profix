@@ -16,7 +16,9 @@ import { returnable } from '../lib/buying'
 import { serverMoveDoc } from '../lib/movedoc'
 import { ItemLink, ProfileLink } from '../components/ProfileLink'
 import { ApplyAdvancePanel } from './Advance'
-import { customerRating, riskPolicyOf, supplierOptions, type CustomerRating } from '../lib/ratings'
+import { riskPolicyOf, supplierOptions } from '../lib/ratings'
+import { frozen } from '../lib/freeze'
+import { BestSupplier, FrozenBanner, GradeChip, PartyRating, useCustomerRating } from './PartyRating'
 import { Attachments, usePendingFiles, DeliveryNoteDocs } from '../components/Attachments'
 import { ActiveToggle } from '../components/ActiveState'
 import { MasterApproval } from '../components/MasterApproval'
@@ -144,12 +146,12 @@ export function PartyBalance({ type, id }: { type: 'customers' | 'suppliers'; id
   const bal = round2(open.reduce((t, x) => t + x.bal, 0))
   const overdue = round2(open.filter(x => x.bal > 0.005 && x.due && x.due < now).reduce((t, x) => t + x.bal, 0))
   const limit = type === 'customers' ? p.creditLimit ?? 0 : 0
-  return <div className="party-bal small" data-testid={`party-balance-${type}`}>
+  return <><div className="party-bal small" data-testid={`party-balance-${type}`}>
     <span>{tx(type === 'customers' ? (bal < 0 ? 'In credit' : 'Owes you') : (bal < 0 ? 'Owes you' : 'You owe'))} <b data-testid="party-balance-amt">{fmtAED(Math.abs(bal))}</b></span>
     {overdue > 0 && <span className="warn-text">{tStatus('Overdue')} <b>{fmtAED(overdue)}</b></span>}
     {limit > 0 && <span>{tx('Credit limit')} <b>{fmtAED(limit)}</b></span>}
     <span className="muted">{tf('{n} days credit', { n: p.creditDays })}</span>
-  </div>
+  </div><PartyRating type={type} id={id} /></>
 }
 function ScopeLine() { const s = useScope(); return <span className="muted small scope-line">{tx('Working in')} <b>{tx(s.branch)}</b> · {tx(s.warehouse)}</span> }
 const WhSelect = ({ value, onChange, label, exclude, testid, disabled, others = [] }: { value: string; onChange: (v: string) => void; label: string; exclude?: string; testid?: string; disabled?: boolean; /** warehouses of branches this user does not work in, where the choice reaches them */ others?: TransferSource[] }) => {
@@ -621,6 +623,12 @@ export function PONew({ preset, amend }: { preset?: { sku?: string; wh?: string;
   }, 0)) : net * VAT_RATE
   const [fxp, setFxp] = useState<FxPick>(() => amendPo ? fxKept(amendPo.fx) : fxPick(idx.data, idx.data.suppliers.find(s => s.id === supplierId)?.currency, today()))
   const pickSupplier = (v: string) => { setSup(v); setFxp(fxPick(idx.data, idx.data.suppliers.find(s => s.id === v)?.currency, today())) }
+  // 26 Dec: taking the suggested supplier also takes their last price, on lines still at the price filled in for the one before
+  const useBest = (v: string) => {
+    const filled = (id: string, sku: string) => (id ? lastPurchaseRate(idx.data, id, sku)?.price : undefined) ?? cost(sku)
+    setLines(lines.map(l => (l.sku && l.amount === filled(supplierId, l.sku) ? { ...l, amount: filled(v, l.sku) } : l)))
+    pickSupplier(v)
+  }
   // stock already on order or free in another warehouse: shown under each line, and asked about before the order is issued
   const buy = useBuyChecks(wh, lines.map(l => l.sku))
   // round 7: an order being changed is not "already on order" for itself (it warned about its own lines before)
@@ -666,7 +674,7 @@ export function PONew({ preset, amend }: { preset?: { sku?: string; wh?: string;
       {amendPo && !afterReceipt && <p className="info-note" data-testid="po-amend-note">Changing <b>{amendPo.no}</b>: change any quantity or cost, add items or remove lines. Nothing has been received on it yet.</p>}
       {amendPo && afterReceipt && <p className="info-note" data-testid="po-amend-note">Changing <b>{amendPo.no}</b> after goods came in: add items, raise quantities, change the expected date, and change lines with nothing received yet. A received line keeps its price, unit{showTax ? <> and tax code</> : null} and cannot go below what came in; a line on a supplier bill is locked. The supplier, warehouse and currency stay.</p>}
       <div className="form-grid">
-        <Field label="Supplier"><MasterSelect kind="supplier" value={supplierId} onChange={pickSupplier} testid="po-supplier" disabled={afterReceipt}><option value="">{tx('Choose supplier…')}</option>{idx.data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>{supplierId && <PartyBalance type="suppliers" id={supplierId} />}</Field>
+        <Field label="Supplier"><MasterSelect kind="supplier" value={supplierId} onChange={pickSupplier} testid="po-supplier" disabled={afterReceipt}><option value="">{tx('Choose supplier…')}</option>{idx.data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>{supplierId && <PartyBalance type="suppliers" id={supplierId} />}{!afterReceipt && <BestSupplier skus={lines.map(l => l.sku)} current={supplierId} onUse={useBest} testid="po-best" />}</Field>
         <WhSelect label="Deliver to" value={wh} onChange={setWh} disabled={afterReceipt} />
         <Field label="Expected delivery"><input type="date" value={expected} min={today()} onChange={e => setExp(e.target.value)} /></Field>
         {afterReceipt ? <Field label="Currency"><div className="muted" data-testid="po-currency-kept">{amendPo!.fx ? `${amendPo!.fx.currency} · ${tx('rate kept from the order')}` : currencyCode()}</div></Field>
@@ -991,7 +999,9 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines
   const limit = cust?.creditLimit ?? 0
   const over = limit > 0 && exposure + (net + vatAmt + ro) > limit + 0.005
   const policy = riskPolicyOf(d)
-  const rating = cust && policy !== 'off' ? customerRating(d, cust.id) : undefined
+  const rated = useCustomerRating(policy !== 'off' ? cust?.id : undefined), rating = cust ? rated : undefined
+  // 26 Dec: a customer frozen for not paying gets no new order or invoice; a confirmed order may still be changed to the same or less
+  const stopped = !!customerId && !amendSo && !postingDraft?.amend && frozen(d, customerId)
   const risk = { canOverride: can('finance', 'post'), reason: riskReason }
   const save = () => {
     let id = '', held = false, invId = '', invNo = ''
@@ -1100,11 +1110,12 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines
   return (
     <Drawer wide xwide dirty={linesEntered(startLines, lines) || typed(discount) !== typed(pdf.discount ?? startDisc) || typed(roundOff) !== typed(pdf.roundOff ?? startRo)} title={direct ? draftTitle(postingDraft, 'sales invoice', 'New sales invoice') : amendSo ? `Change sales order ${amendSo.no}` : 'New sales order'} subtitle={direct ? <><span className="sub-explain" data-testid="inv-explain">{tx(!server || can('sales', 'post') ? 'Bill and deliver in one step: stock leaves the warehouse and the tax invoice is posted.' : 'The tax invoice is posted. The goods stay in the warehouse until the warehouse sends the delivery note.')}</span> <ScopeLine /></> : <ScopeLine />}
       footer={<Actions>
-        {missing.length > 0 && <span className="small muted save-missing" data-testid="save-missing">Add {missing.join(' and ')} to {direct ? 'post the invoice' : 'confirm the order'}.</span>}
+        {missing.length > 0 && !stopped && <span className="small muted save-missing" data-testid="save-missing">Add {missing.join(' and ')} to {direct ? 'post the invoice' : 'confirm the order'}.</span>}
         {/* round 3: the reason sits on its own line above the buttons (styles.css), so the buttons stay on one row */}
-        {!missing.length && shortWhy && <span className="small neg save-missing foot-reason" title={shortWhy} data-testid="save-short">{shortWhy} <button type="button" className="link small" onClick={() => jumpToLine(shortLines[0]!.sku)} data-testid="save-short-jump">{tx('Go to the line')}</button></span>}
-        {!missing.length && !shortWhy && zeroWarn && <span className="small warn-text save-missing foot-reason" role="status" data-testid="save-zero-price">{tf(zeroWarn.key, zeroWarn.vars)}</span>}
-        <Btn perm={postingDraft?.amend ? undefined : ['sales', 'create']} variant="primary" disabled={missing.length > 0 || shortLines.length > 0 || !!adv.gap} title={missing.length ? `Add ${missing.join(' and ')} first` : shortWhy || adv.gap || undefined} onClick={post} data-testid={direct ? 'inv-save' : amendSo ? 'so-amend-save' : 'so-save'}>{direct ? (server ? 'Save' : 'Post sales invoice') : amendSo ? (amendSo.status === 'Draft' ? 'Save changes' : 'Save changes and confirm') : server ? 'Save' : 'Confirm sales order'}</Btn>
+        {stopped && <span className="small neg save-missing foot-reason" role="status" data-testid="save-frozen">{tx('This customer is frozen. Unlock them first.')}</span>}
+        {!missing.length && !stopped && shortWhy && <span className="small neg save-missing foot-reason" title={shortWhy} data-testid="save-short">{shortWhy} <button type="button" className="link small" onClick={() => jumpToLine(shortLines[0]!.sku)} data-testid="save-short-jump">{tx('Go to the line')}</button></span>}
+        {!missing.length && !stopped && !shortWhy && zeroWarn && <span className="small warn-text save-missing foot-reason" role="status" data-testid="save-zero-price">{tf(zeroWarn.key, zeroWarn.vars)}</span>}
+        <Btn perm={postingDraft?.amend ? undefined : ['sales', 'create']} variant="primary" disabled={missing.length > 0 || shortLines.length > 0 || !!adv.gap || stopped} title={missing.length ? `Add ${missing.join(' and ')} first` : stopped ? tx('This customer is frozen. Unlock them first.') : shortWhy || adv.gap || undefined} onClick={post} data-testid={direct ? 'inv-save' : amendSo ? 'so-amend-save' : 'so-save'}>{direct ? (server ? 'Save' : 'Post sales invoice') : amendSo ? (amendSo.status === 'Draft' ? 'Save changes' : 'Save changes and confirm') : server ? 'Save' : 'Confirm sales order'}</Btn>
         {!server && !direct && !quote && !amendSo && <Btn perm={['sales', 'post']} icon={<FileText size={16} />} disabled={missing.length > 0} onClick={postAndInvoice} data-testid="so-save-invoice">{server ? 'Confirm, deliver and invoice' : 'Confirm and create invoice'}</Btn>}
         <span className="paper-foot-total" aria-hidden>{lines.length ? <>Total <b>{fmtAED((net + vatAmt + ro))}</b></> : null}</span>
       </Actions>}>
@@ -1165,6 +1176,7 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines
             </dl>
           </div>
         </div>
+        {!amendSo && <FrozenBanner id={customerId} />}
         {cust && (late.length > 0 || over) && <div className={cx('banner', (over && ctl.creditLimit !== 'warn') || (late.length && (ctl.creditDays === 'hold' || ctl.creditDays === 'block')) ? 'warn' : 'info')} data-testid="so-credit-check">
           {over && <div><b>Over credit limit.</b> Owes and has on order {fmtAED(exposure)}; with this order {fmtAED(exposure + (net + vatAmt + ro))} against a limit of {fmtAED(limit)}. {ctl.creditLimit === 'block' ? 'The order will be refused.' : ctl.creditLimit === 'hold' ? 'The order will wait for Finance to release it.' : 'Warning only.'}</div>}
           {late.length > 0 && <div><b>Past credit days.</b> {late.length} invoice{late.length > 1 ? 's' : ''} unpaid beyond {cust.creditDays} days{ctl.graceDays ? ` + ${ctl.graceDays} grace` : ''}: {late.slice(0, 3).map(x => `${x.inv.no} (${x.late} days, ${fmtAED(x.balance)})`).join(', ')}{late.length > 3 ? '…' : ''}. {ctl.creditDays === 'block' ? 'The order will be refused.' : ctl.creditDays === 'hold' ? 'The order will wait for Finance to release it.' : 'Warning only.'}</div>}
@@ -1238,6 +1250,8 @@ export function SOView({ id, draft }: { id: string; draft?: DraftEdit }) {
   const hasDisc = !!so.discount || so.lines.some(l => l.disc || (l.list != null && l.list !== l.price))
   const ds = discountSummary(so.lines, so.discount)
   const hold = so.status === 'On credit hold'
+  // 26 Dec: an order not confirmed yet waits while its customer is frozen for not paying
+  const stopped = (hold || so.status === 'Draft' || so.status === 'Awaiting approval') && frozen(idx.data, so.customerId)
   // Process Setup: a draft the company holds for approval (not yet confirmed, nothing reserved)
   const procDraft = so.status === 'Draft' || so.status === 'Awaiting approval'
   const allInvs = idx.data.invoices.filter(i => billsOrder(i, so.id))
@@ -1385,7 +1399,7 @@ export function SOView({ id, draft }: { id: string; draft?: DraftEdit }) {
       // UAT 11 Dec: at most three steps in view; the delivery and invoice steps stay in view, the rest go under More
       footer={<SOFootActions so={so} first={[
         // 20 Dec (client): a saved order is a draft; Submit confirms it (stock held, credit check), through the approval flow where one applies
-        server && so.status === 'Draft' && !!flow?.actions.includes('confirm') && !so.proc?.actions.includes('submit_approval') && <Btn key="submit" perm={['sales', 'create']} variant="primary" icon={<Send size={16} />} data-testid="so-submit"
+        server && so.status === 'Draft' && !!flow?.actions.includes('confirm') && !stopped && !so.proc?.actions.includes('submit_approval') && <Btn key="submit" perm={['sales', 'create']} variant="primary" icon={<Send size={16} />} data-testid="so-submit"
           disabled={busy || (!!riskAsk && riskAsk.reason.trim().length < 3)} onClick={submitSo}>Submit</Btn>,
         ...(dnOk ? pendingDn.filter(i => !waitingDrafts.some(d => d.docType === 'delivery' && d.sourceIds?.includes(i.id))).map(i => <Btn key={i.id} perm={pp(['sales', 'post'])} variant="primary" icon={<Truck size={16} />} disabled={busy} data-testid={`so-send-dn-${i.no}`} onClick={() => sendDn(i.id)}>{tf('Send delivery note for {no}', { no: i.no })}</Btn>) : []),
         flow && dnNext && dnOk && !partOn && <Btn key="dn" variant={primary === 'deliver' ? 'primary' : undefined} icon={<Truck size={16} />} disabled={busy} data-testid="so-send-dn" onClick={() => sendOrderDn()}>{dels.length ? 'Deliver the rest' : 'Create delivery note'}</Btn>,
@@ -1437,9 +1451,10 @@ export function SOView({ id, draft }: { id: string; draft?: DraftEdit }) {
       {server && procDraft && <ProcessBox docType="sales_order" id={so.id} no={so.no} proc={so.proc} next={so.proc?.actions.includes('confirm') ? { label: 'Confirm sales order', run: () => confirmSOOnServer(so.id), done: `Sales order ${so.no} confirmed. Stock is reserved until delivery.` } : undefined} />}
       <FxLine fx={so.fx} total={round2(net + soVat + (so.roundOff ?? 0))} what="sales order" />
       {invEdit && flow && <SOInvoiceEdit soId={so.id} draft={draft} start={df.inv} onDone={() => draft ? toDraft() : setInvEdit(false)} />}
+      {stopped && <FrozenBanner id={so.customerId} />}
       {hold && <div className="banner warn" data-testid="so-hold"><b>{tx('On credit hold.')}</b> {tx('This order takes the customer over their credit limit. The Owner or Finance Manager can release it below; until then it cannot be delivered.')}</div>}
       {hold && !server && <ApprovalBox approvalId={so.approvalId} />}
-      {hold && server && (can('finance', 'post') ? <div className="inline-form" data-testid="so-release-box">
+      {hold && server && !stopped && (can('finance', 'post') ? <div className="inline-form" data-testid="so-release-box">
         <input value={relReason} onChange={e => setRelReason(e.target.value)} placeholder={tx('Why release it, e.g. cheque received, owner approved')} aria-label={tx('Reason to release the credit hold')} data-testid="so-release-reason" style={{ minWidth: 320 }} />
         <Btn variant="primary" disabled={relReason.trim().length < 5} onClick={() => void serverAct(() => releaseCreditHoldOnServer(so.id, relReason), `Credit hold released on ${so.no}. Stock is reserved until delivery.`).then(r => { if (r) setRelReason('') })} data-testid="so-release">Release credit hold</Btn>
       </div> : <p className="small muted" data-testid="so-hold-wait">{tx('Waiting for Finance or the Owner to release it.')}</p>)}
@@ -1681,12 +1696,6 @@ export function OpeningView({ id }: { id: string }) {
       <RecordDetails><Section title="Finance posting"><Postings sourceId={id} /></Section><History docId={id} /></RecordDetails>
     </Drawer>
   )
-}
-
-/** Customer grade from their own history (A best, D high risk, NEW too little history). */
-export function GradeChip({ r }: { r: CustomerRating }) {
-  const tone = r.grade === 'D' ? 'neg' : r.grade === 'C' ? 'warn' : r.grade === 'NEW' ? '' : 'pos'
-  return <span className={cx('pchip grade-chip', tone && `grade-${tone}`)} title={`Score ${r.score} of 100. ${r.advice}`} data-testid="grade-chip">{tf('Rated {grade}', { grade: r.grade })}{r.grade !== 'NEW' ? ` · ${r.score}` : ''}</span>
 }
 
 /** On a purchase line: who to buy the item from, by last price and the supplier's rating (50/50). */

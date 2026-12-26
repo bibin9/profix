@@ -3,6 +3,7 @@
    has no /api, so it keeps running on the browser data exactly as before.
    Flow by flow, a screen's save calls the API and then reloads what changed. A screen not moved yet refuses to save
    in server mode (see store.act), so nothing is ever kept only in one browser. */
+import type { Freeze } from './freeze'
 import type { BranchOrders, SaleOrderId, BuyOrderId } from './docOrder'
 import { tellOtherTabs } from './dataRefresh'
 import type { FollowUp, Outcome } from './outcomes'
@@ -188,7 +189,8 @@ const safe = async <T>(p: Promise<T>, fallback: T): Promise<T> => { try { return
 
 interface SItem { unapproved?: boolean; ledgers?: import('./itemLedgers').ItemLedgers | null; hasVariants?: boolean; pictureId?: string | null; familyPictureId?: string | null; catId?: string | null; spec?: Record<string, string> | null; paper?: import('./paper').PaperSpec | null; costCentre?: string | null; attrs?: Record<string, string> | null; oldCode?: string | null; partNumber?: string; description?: string; shelfLifeDays?: number; serialTracked?: boolean; serialPrefix?: string; buyUom?: string | null; sellUom?: string | null; bin?: string; color?: string; finish?: string; size?: string; hasExpiry?: boolean
   units?: { uom: string; factor: string | number; barcode: string | null; price: string | number | null }[]; sku: string; name: string; barcode: string | null; uom: string; category: string; group: string; stdCost: string | null; salePrice: string; minPrice: string; reorderLevel: string; hsCode: string | null; origin: string | null; batchTracked: boolean; active: boolean; kind: string; taxCode?: string | null; brand?: string; division?: string; department?: string; itemType?: string }
-interface SParty extends Partial<Record<typeof PARTY_PROFILE_KEYS[number], string>> { unapproved?: boolean; mergedInto?: string | null; mergedOn?: string | null; priceListId?: string | null; defaultDiscount?: string | null; customerGroupId?: string | null; paymentTermsId?: string | null; salesmanId?: string | null; costCentre?: string | null; attrs?: Record<string, string> | null; address?: string; address2?: string; state?: string; poBox?: string; postalCode?: string; id: string; code: string; name: string; contact: string; phone: string; email: string; city: string; trn: string | null; creditDays: number; creditLimit: string; vatTreatment: 'standard' | 'zero' | 'overseas'; currency: string; allowedCurrencies?: string[]; stage: string | null; country: string; counterpartId: string | null; active: boolean; category?: string; customerType?: string; slab?: string; area?: string; bankName?: string; bankAccountName?: string; bankAccountNo?: string; iban?: string; swift?: string }
+type SFreeze = Omit<Freeze, 'late'> & { late?: { days: number; count: number; amount: string; docNo: string } }
+interface SParty extends Partial<Record<typeof PARTY_PROFILE_KEYS[number], string>> { freezeDays?: number | null; onStop?: boolean; freeze?: SFreeze | null; unapproved?: boolean; mergedInto?: string | null; mergedOn?: string | null; priceListId?: string | null; defaultDiscount?: string | null; customerGroupId?: string | null; paymentTermsId?: string | null; salesmanId?: string | null; costCentre?: string | null; attrs?: Record<string, string> | null; address?: string; address2?: string; state?: string; poBox?: string; postalCode?: string; id: string; code: string; name: string; contact: string; phone: string; email: string; city: string; trn: string | null; creditDays: number; creditLimit: string; vatTreatment: 'standard' | 'zero' | 'overseas'; currency: string; allowedCurrencies?: string[]; stage: string | null; country: string; counterpartId: string | null; active: boolean; category?: string; customerType?: string; slab?: string; area?: string; bankName?: string; bankAccountName?: string; bankAccountNo?: string; iban?: string; swift?: string }
 interface SBranch { id: string; code: string; name: string; city: string; active: boolean; warehouses: { id: string; code: string; name: string; branchId: string; active: boolean }[] }
 interface SCostAdj { id: string; date: string; sku: string; amount: string; qty?: string; afterMoveId: string; sourceType: CostAdjustment['source']; docNo: string }
 interface SMove { id: string; date: string; sku: string; wh: string; kind: string; qtyIn: string; qtyOut: string; unitCost: string; docType: string; docId: string; docNo: string; batchNo: string | null }
@@ -238,7 +240,9 @@ export const mapItem = (i: SItem): Item => ({ sku: i.sku, name: i.name, barcode:
   // BR-59: the item's own picture, and its family's (shown when a variant has none of its own)
   ...(i.pictureId ? { pictureId: i.pictureId } : {}), ...(i.familyPictureId ? { familyPictureId: i.familyPictureId } : {}),
   ...(i.units?.length ? { uoms: i.units.map(u => ({ uom: u.uom, factor: n(u.factor), ...(u.barcode ? { barcode: u.barcode } : {}), ...(u.price != null ? { price: n(u.price) } : {}) })) } : {}) })
+const mapFreeze = (f: SFreeze): Freeze => ({ ...f, late: f.late && { ...f.late, amount: n(f.late.amount) } })
 export const mapParty = (p: SParty): Party => ({ id: p.id, code: p.code, name: p.name, contact: p.contact, phone: p.phone, email: p.email, city: p.city, trn: p.trn ?? '', creditDays: p.creditDays, ...(p.unapproved ? { unapproved: true } : {}), ...(p.mergedInto ? { mergedInto: p.mergedInto, ...(p.mergedOn ? { mergedOn: p.mergedOn } : {}) } : {}),
+  ...(p.freezeDays != null ? { freezeDays: p.freezeDays } : {}), ...(p.onStop ? { onStop: true } : {}), ...(p.freeze ? { freeze: mapFreeze(p.freeze) } : {}),
   ...(n(p.creditLimit) > 0 ? { creditLimit: n(p.creditLimit) } : {}), vatTreatment: p.vatTreatment, ...(p.country ? { country: p.country } : {}), ...(p.currency && p.currency !== currencyCode() ? { currency: p.currency } : {}), ...(p.allowedCurrencies?.length ? { allowedCurrencies: p.allowedCurrencies } : {}),
   ...(p.stage ? { stage: p.stage as Party['stage'] } : {}), ...(p.counterpartId ? { counterpartId: p.counterpartId } : {}),
   ...(p.category ? { category: p.category } : {}), ...(p.customerType ? { customerType: p.customerType } : {}), ...(p.slab ? { slab: p.slab } : {}), ...(p.area ? { area: p.area } : {}),
@@ -259,7 +263,7 @@ const over = <T extends object>(form: T, was: object, mine: string[]): T => {
   return out as T
 }
 export const keptItem = (form: Item, row: Record<string, unknown>): Item => over(form, mapItem(row as unknown as SItem), ['sku', 'reserved', 'unapproved', 'inactive', 'pictureId', 'familyPictureId', ...('stdCost' in row ? [] : ['cost', 'costHidden'])])
-export const keptParty = <T extends Omit<Party, 'id' | 'code'>>(form: T, row: Record<string, unknown>): T => over(form, mapParty(row as unknown as SParty), ['id', 'code', 'counterpartId', 'unapproved', 'onStop', ...(['bankName', 'bankAccountName', 'bankAccountNo', 'iban', 'swift'].filter(k => !(k in row)))])
+export const keptParty = <T extends Omit<Party, 'id' | 'code'>>(form: T, row: Record<string, unknown>): T => over(form, mapParty(row as unknown as SParty), ['id', 'code', 'counterpartId', 'unapproved', 'onStop', 'freeze', ...(['bankName', 'bankAccountName', 'bankAccountNo', 'iban', 'swift'].filter(k => !(k in row)))])
 /** UAT 14 Dec: how a saved line was entered, as the screens keep it: mixed units, or a pack bigger than the stock unit; nothing for the stock unit. */
 export const unitIn = (l: { uom?: string | null; uomFactor?: string | number | null; uomMix?: boolean | null; description?: string | null }) =>
   ({ ...(l.uomMix ? { mix: true } : l.uom && n(l.uomFactor ?? 1) !== 1 ? { uom: l.uom } : {}), ...descIn(l) })
@@ -1302,6 +1306,7 @@ export function itemBody(i: Item) {
 }
 export function partyBody(p: Omit<Party, 'id' | 'code'>) {
   return { name: p.name.trim(), contact: p.contact, phone: p.phone, email: p.email, city: p.city, trn: p.trn?.trim() || null, creditDays: p.creditDays,
+    ...('freezeDays' in p ? { freezeDays: p.freezeDays ?? null } : {}),
     ...(p.creditLimit !== undefined ? { creditLimit: dec(p.creditLimit, 2) } : {}), ...(p.vatTreatment ? { vatTreatment: p.vatTreatment } : {}), ...(p.stage ? { stage: p.stage } : {}),
     category: p.category ?? '', customerType: p.customerType ?? '', slab: p.slab ?? '', ...(p.area !== undefined ? { area: p.area } : {}),
     // the billing currency picked on the form (round 3, 13 Dec: it was not sent, so a new party always got the base currency)
@@ -2121,6 +2126,13 @@ export interface SCashSalesman { salesmanId: string; salesmanName: string; cashS
 export interface SCashCollection { allowedDays: number; salesmen: SCashSalesman[]; rows: SCashRow[] }
 export const cashCollectionOnServer = (q: { from?: string; to?: string; salesmanId?: string; asOf?: string }) =>
   api<SCashCollection>('GET', `/sales/cash-collection?${new URLSearchParams(Object.entries(q).filter(([, v]) => !!v) as [string, string][]).toString()}`)
+/** Customers frozen for not paying (26 Dec): the company's days, and freezing, unlocking or asking for it. */
+export const freezeAfterOnServer = () => api<{ freezeAfterDays: number }>('GET', '/settings/customer-freeze')
+export const setFreezeAfterOnServer = (freezeAfterDays: number) => api<{ freezeAfterDays: number }>('PUT', '/settings/customer-freeze', { freezeAfterDays })
+export const customerFreezeOnServer = (id: string, act: 'freeze' | 'unlock' | 'ask' | 'decline', b: { reason: string; until?: string }) => api<{ id: string }>('POST', `/customer-freeze/${encodeURIComponent(id)}/${act}`, b)
+/** The rating the server gives a customer, over every branch: the one it checks when a sale is saved. */
+export const customerRatingOnServer = (id: string) => api<{ customerId: string; grade: 'A' | 'B' | 'C' | 'D' | 'NEW'; score: number | null; advice: string; reasons: string[]; parts: { part: string; points: number; outOf: number; note: string }[]
+  stats: { invoices: number; onTimeRate: number | null; avgDaysLate: number | null; overdue: string; maxDaysOverdue: number; marginPct: number | null; returnRate: number } }>('GET', `/customers/${encodeURIComponent(id)}/rating`)
 export const cashCollectDaysOnServer = () => api<{ cashCollectDays: number }>('GET', '/settings/cash-collection')
 export const setCashCollectDaysOnServer = (cashCollectDays: number) => api<{ cashCollectDays: number }>('PUT', '/settings/cash-collection', { cashCollectDays })
 

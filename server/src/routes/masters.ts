@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { withCompany, cq, type Tx } from '../db.js'
 import { audit } from '../audit.js'
 import { requirePerm, can, forbidden, notFound, badRequest, conflict, type Principal } from '../access.js'
+import { freezeSql, mayUnlock } from '../freeze.js'
 import { nextCode } from '../numbering.js'
 import { parseDec, D } from '../money.js'
 import { me } from '../app.js'
@@ -127,6 +128,13 @@ async function partyCurrencies(tx: Tx, p: Principal, id: string, want: string[] 
   if (JSON.stringify(next) === JSON.stringify(was)) return
   await tx.query('UPDATE party SET allowed_currencies=$3 WHERE company_id=$1 AND id=$2', [p.companyId, id, next])
 }
+/** The customer's own days before they are frozen for not paying (26 Dec): left out = unchanged. Only those who may unlock
+ *  customers change it, so a salesman cannot lift a freeze from the customer form; the form saves with it unchanged. */
+async function partyFreezeDays(tx: Tx, p: Principal, id: string, want: number | null | undefined, was: number | null = null) {
+  if (want === undefined || want === was) return
+  if (!mayUnlock(p)) throw forbidden('Only an administrator or Finance can change when a customer is frozen.')
+  await tx.query('UPDATE party SET freeze_days=$3 WHERE company_id=$1 AND id=$2', [p.companyId, id, want])
+}
 async function partyAttrs(tx: Tx, companyId: string, id: string, a: { category?: string; customerType?: string; slab?: string; salesmanId?: string | null }) {
   // the customer's own salesman: left out = unchanged, null = none; only an active user of this company
   if (a.salesmanId !== undefined) {
@@ -207,6 +215,8 @@ const PartyIn = z.object({
   city: z.string().trim().max(80).default(''), state: z.string().trim().max(80).default(''), poBox: z.string().trim().max(20).default(''), postalCode: z.string().trim().max(20).default(''),
   country: z.string().trim().toUpperCase().length(2).default('AE'), trn: trn.nullish().or(z.literal('').transform(() => null)),
   creditDays: z.number().int().min(0).max(365).default(0), creditLimit: dec('Credit limit', 2).default('0'),
+  // customers: days past due after which they are frozen (26 Dec): left out = unchanged, null = the company's setting, 0 = never
+  freezeDays: z.number().int().min(0).max(3650).nullish(),
   vatTreatment: z.enum(['standard', 'zero', 'overseas']).default('standard'),
   // left out: the company's base currency for a new party, unchanged for an existing one
   currency: z.string().trim().toUpperCase().refine(v => v === '' || v.length === 3, 'Choose a currency.').default(''),
@@ -377,7 +387,7 @@ function vatFromStatus<T extends { vatStatus?: string; vatTreatment: 'standard' 
   return { ...b, vatTreatment: b.vatStatus === 'outside' ? (kind === 'customer' ? 'zero' : 'overseas') : 'standard' }
 }
 
-const PARTY_COLS = `id, kind, code, name, contact, phone, email, address, address2, area, city, state, po_box AS "poBox", postal_code AS "postalCode", country, trn, credit_days AS "creditDays", credit_limit AS "creditLimit",
+const PARTY_COLS = `id, kind, code, name, contact, phone, email, address, address2, area, city, state, po_box AS "poBox", postal_code AS "postalCode", country, trn, credit_days AS "creditDays", credit_limit AS "creditLimit", freeze_days AS "freezeDays",
   vat_treatment AS "vatTreatment", currency, allowed_currencies AS "allowedCurrencies", stage, active, version, counterpart_id AS "counterpartId", category, customer_type AS "customerType", slab, salesman_id AS "salesmanId", cost_centre AS "costCentre", attrs, price_list_id AS "priceListId", default_discount AS "defaultDiscount", customer_group_id AS "customerGroupId", payment_terms_id AS "paymentTermsId",
   bank_name AS "bankName", bank_account_name AS "bankAccountName", bank_account_no AS "bankAccountNo", iban, swift,
   party_type AS "partyType", first_name AS "firstName", last_name AS "lastName", legal_name AS "legalName", phone_code AS "phoneCode",
@@ -608,6 +618,7 @@ async function addParty(tx: Tx, p: Principal, kind: PartyKind, raw: unknown, ip?
   if (kind === 'customer') await partyAttrs(tx, p.companyId, id, b)
   if (kind === 'customer') await partyPriceList(tx, p, id, b.priceListId)
   if (kind === 'customer') await partyDiscount(tx, p, id, b.defaultDiscount)
+  if (kind === 'customer') await partyFreezeDays(tx, p, id, b.freezeDays)
   if (kind === 'customer') await partyCurrencies(tx, p, id, b.allowedCurrencies, b.currency)
   if (kind === 'customer') await partyGroup(tx, p, id, b.customerGroupId)
   await partyBank(tx, p.companyId, id, b)
@@ -643,6 +654,7 @@ async function saveParty(tx: Tx, p: Principal, kind: PartyKind, id: string, raw:
   if (kind === 'customer') await partyAttrs(tx, p.companyId, id, b)
   if (kind === 'customer') await partyPriceList(tx, p, id, b.priceListId, before.priceListId)
   if (kind === 'customer') await partyDiscount(tx, p, id, b.defaultDiscount, before.defaultDiscount)
+  if (kind === 'customer') await partyFreezeDays(tx, p, id, b.freezeDays, before.freezeDays)
   if (kind === 'customer') await partyCurrencies(tx, p, id, b.allowedCurrencies, b.currency, before.allowedCurrencies)
   if (kind === 'customer') await partyGroup(tx, p, id, b.customerGroupId, before.customerGroupId)
   await partyBank(tx, p.companyId, id, b)
@@ -947,7 +959,7 @@ export async function masterRoutes(app: FastifyInstance) {
       partyPerm(p, kind, 'view')
       const q = PartyListQ.parse(req.query)
       const r = await cq(db, p.companyId,
-        `SELECT ${PARTY_COLS}, count(*) OVER() AS total FROM party
+        `SELECT ${PARTY_COLS}, on_stop AS "onStop", ${freezeSql()} AS freeze, count(*) OVER() AS total FROM party
           WHERE company_id=$1 AND kind=$2 AND ${activeSql(q.active)}
             AND ($3::text IS NULL OR name ILIKE '%'||$3||'%' OR code ILIKE '%'||$3||'%' OR phone LIKE '%'||$3||'%' OR trn = $3)
           ORDER BY name, id LIMIT $4 OFFSET $5`, [p.companyId, kind, q.q ?? null, q.limit, q.offset])
@@ -957,7 +969,7 @@ export async function masterRoutes(app: FastifyInstance) {
     app.get(`${path}/:id`, async req => {
       const p = me(req)
       partyPerm(p, kind, 'view')
-      const r = await cq(db, p.companyId, `SELECT ${PARTY_COLS} FROM party WHERE company_id=$1 AND kind=$2 AND id=$3`, [p.companyId, kind, (req.params as { id: string }).id])
+      const r = await cq(db, p.companyId, `SELECT ${PARTY_COLS}, on_stop AS "onStop", ${freezeSql()} AS freeze FROM party WHERE company_id=$1 AND kind=$2 AND id=$3`, [p.companyId, kind, (req.params as { id: string }).id])
       if (!r.rows[0]) throw notFound(kind === 'customer' ? 'Customer' : 'Supplier')
       return maskBank(p, r.rows[0])
     })

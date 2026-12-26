@@ -1185,12 +1185,17 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Type the payee and amount and click Print cheque, or click Print cheque on a cheque already issued to a supplier.' },
     ] },
   ], flows: ['pdc'] },
-  'settings:controls': { purpose: 'Company-wide rules for selling and stock: bottom price, negative stock, credit limit, credit days with grace, and the highest line discount.', steps: [
+  'settings:controls': { purpose: 'Company-wide rules for selling and stock: bottom price, negative stock, credit limit, credit days with grace, freezing customers who do not pay, and the highest line discount.', steps: [
     { title: 'Set a control', clicks: [
       { do: 'For each rule choose Refuse, Hold for approval, Warn only or Off.' },
       { do: 'New sales orders, deliveries and stock entries follow the rule from now on.' },
     ] },
-  ], terms: ['Bottom price', 'Negative stock', 'Credit days', 'Credit limit'] },
+    { title: 'Freeze customers who do not pay', clicks: [
+      { do: 'Beside Freeze customers who don\'t pay, type how many days an invoice may stay unpaid after its due date, then click Save. 0 turns it off.' },
+      { do: 'For one customer, type a different number in Freeze after (days past due) on their form.' },
+      { do: 'To let a frozen customer buy again, open them, or any new sale for them, and click Unlock: give a reason and the last day it holds.', see: 'A salesman sees Ask to unlock instead, and administrators and Finance are told.' },
+    ] },
+  ], terms: ['Bottom price', 'Negative stock', 'Credit days', 'Credit limit', 'Frozen customer'] },
   'settings:import': { purpose: 'Bring your old data in when you move from Tally, another system or spreadsheets: items, opening stock, customers, suppliers, employees, ledger accounts and opening balances, in bulk. Every row is checked before anything is saved.', steps: [
     { title: 'Import from Excel or CSV', clicks: [
       { do: 'Choose what you are bringing in, such as Items or Customers.' },

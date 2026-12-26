@@ -108,6 +108,12 @@ export interface Party {
   allowedCurrencies?: string[]
   /** Customers only: put on stop by a final payment reminder; new orders wait for Finance until it is lifted. */
   onStop?: boolean
+  /** Customers only (26 Dec): days past due after which they are frozen; blank = the company's setting, 0 = never. */
+  freezeDays?: number | null
+  /** Customers only: what makes them frozen for not paying, as the server worked it out. */
+  freeze?: import('./freeze').Freeze
+  /** Customers only, the demo's own records of the same: frozen by hand, unlocked until a day, and a salesman's request. */
+  frozen?: { reason: string; by: string; on: string }; unlocked?: { reason: string; by: string; until: string }; unlockAsk?: { reason: string; by: string; on: string }
   /** The same company on the other side: a customer's supplier record, or a supplier's customer record (Tally keeps two ledgers; linked here for one balance and set-off). */
   counterpartId?: string
   /** Customers only: the salesperson (employee) who looks after them and earns commission on what they pay. */

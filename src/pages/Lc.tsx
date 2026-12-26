@@ -10,6 +10,7 @@ import { DataTable } from '../components/DataTable'
 import { Kpi } from '../components/Kpi'
 import { Btn, PageHeader, Section, Field, Badge, FormCtl } from '../components/ui'
 import { addDays, daysBetween, fmtAED, fmtAEDShort, fmtDate, today, currencyCode } from '../lib/util'
+import { PartyRating } from '../drawers/PartyRating'
 
 type Form = { supplierId: string; poId: string; bankAccount: string; bankRef: string; currency: string; amountFx: string; rate: string; marginPct: string; charges: string; terms: 'sight' | 'usance'; usanceDays: string; lastShipment: string; expiry: string; incoterm: string; port: string }
 const tone = (s: LetterOfCredit['status']) => (s === 'Open' ? 'blue' : s === 'Documents received' ? 'amber' : s === 'Settled' ? 'green' : 'neutral') as 'blue' | 'amber' | 'green' | 'neutral'
@@ -49,7 +50,7 @@ function DemoLcPage() {
 
       {f && <Section title="Open a letter of credit">
         <div className="form-grid" data-testid="lc-form">
-          <Field label="Supplier (beneficiary)"><MasterSelect kind="supplier" newOnServer value={f.supplierId} onChange={v => setF(x => x && ({ ...x, supplierId: v }))} testid="lcf-supplier"><option value="">Choose…</option>{d.suppliers.filter(s => !s.internal).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect></Field>
+          <Field label="Supplier (beneficiary)"><MasterSelect kind="supplier" newOnServer value={f.supplierId} onChange={v => setF(x => x && ({ ...x, supplierId: v }))} testid="lcf-supplier"><option value="">Choose…</option>{d.suppliers.filter(s => !s.internal).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>{f.supplierId && <PartyRating type="suppliers" id={f.supplierId} />}</Field>
           <Field label="Purchase order" hint="Optional"><select value={f.poId} onChange={set('poId')}><option value="">None</option>{d.pos.filter(p => p.supplierId === f.supplierId).map(p => <option key={p.id} value={p.id}>{p.no} · {fmtDate(p.date)}</option>)}</select></Field>
           <Field label="Issuing bank account"><select value={f.bankAccount} onChange={set('bankAccount')} data-testid="lcf-bank">{banks.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></Field>
           <Field label="Bank's LC number"><input value={f.bankRef} onChange={set('bankRef')} placeholder="e.g. ENBD/ILC/26/05120" data-testid="lcf-ref" /></Field>

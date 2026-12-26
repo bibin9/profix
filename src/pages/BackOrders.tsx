@@ -13,6 +13,7 @@ import { Btn, PageHeader, Section, Badge, Modal, Field } from '../components/ui'
 import { Kpi } from '../components/Kpi'
 import { fmtDate, today } from '../lib/util'
 import { MasterSelect } from '../components/MasterSelect'
+import { BestSupplier, PartyRating } from '../drawers/PartyRating'
 
 const short = (wh: string) => wh.replace(/ (Branch )?Warehouse$/, '')
 /** One back-ordered order line, the same on the server and in the demo. */
@@ -137,7 +138,7 @@ function SourcePopup({ pop, busy, onClose, onDone, save }: { pop: NonNullable<Po
       <p><ItemFacts sku={r.sku} /></p>
       <div className="form-grid">
         {pop.kind === 'po' && <>
-          <Field label="Supplier" required hint={r.lastSupplier ? 'Last bought from this supplier.' : undefined}><MasterSelect kind="supplier" noOpen value={supplierId} onChange={setSupplierId} testid="bo-supplier"><option value="">Choose a supplier</option>{d.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect></Field>
+          <Field label="Supplier" required hint={r.lastSupplier ? 'Last bought from this supplier.' : undefined}><MasterSelect kind="supplier" noOpen value={supplierId} onChange={setSupplierId} testid="bo-supplier"><option value="">Choose a supplier</option>{d.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>{supplierId && <PartyRating type="suppliers" id={supplierId} />}<BestSupplier skus={[r.sku]} current={supplierId} onUse={setSupplierId} testid="bo-best" /></Field>
           <Field label="Unit cost (AED)" required><input value={cost} onChange={e => setCost(e.target.value)} inputMode="decimal" data-testid="bo-cost" /><WithTax sku={r.sku} excl={cost.trim() === '' ? undefined : Number(cost)} rate={rateFor(r.sku)} onExcl={v => setCost(String(v))} testid="bo-cost-tax" /></Field>
           <Field label="Quantity"><input value={`${r.backOrdered} ${r.uom}`} readOnly /></Field>
         </>}

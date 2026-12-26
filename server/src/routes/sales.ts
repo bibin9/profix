@@ -21,6 +21,7 @@ import { LineDesc } from '../lineDesc.js'
 import { partyTerms } from './pricing.js'
 import { BatchInZ, BatchOutZ } from '../batchz.js'
 import { customerRatings } from '../insights.js'
+import { freezeSql, refuseFrozen, type FreezeFacts } from '../freeze.js'
 import { HttpError } from '../access.js'
 import { recordHeldCredit } from './settle.js'
 import { autoDeposits, usableAdvances, AdvancesZ, type AdvancePicks } from './advances.js'
@@ -87,8 +88,8 @@ function requireSalesView(p: Principal) { if (!can(p, 'sales', 'view') && !can(p
 /** A customer to sell to. `settle`: an inactive customer may still pay what they owe. `finish`: a document that exists already
  *  goes on, also where its customer was merged into another one since; only new documents go to the other one. */
 export async function customer(tx: Tx, companyId: string, id: string, settle: boolean | 'finish' = false) {
-  const r = await tx.query<{ id: string; name: string; active: boolean; merged: string | null; credit_days: number; credit_limit: string; vat_treatment: string; currency: string; stage: string | null; trn: string | null; on_stop: boolean; base: string; /** has deposits with something left on them */ held: boolean }>(
-    `SELECT id, name, active, (SELECT m.code || ' · ' || m.name FROM party m WHERE m.company_id=$1 AND m.id=party.merged_into) AS merged, credit_days, credit_limit, vat_treatment, currency, stage, trn, on_stop, (SELECT base_currency FROM company WHERE id=$1) AS base,
+  const r = await tx.query<{ id: string; name: string; active: boolean; merged: string | null; credit_days: number; credit_limit: string; vat_treatment: string; currency: string; stage: string | null; trn: string | null; on_stop: boolean; /** what makes them frozen for not paying, if anything */ freeze: FreezeFacts; base: string; /** has deposits with something left on them */ held: boolean }>(
+    `SELECT id, name, active, (SELECT m.code || ' · ' || m.name FROM party m WHERE m.company_id=$1 AND m.id=party.merged_into) AS merged, credit_days, credit_limit, vat_treatment, currency, stage, trn, on_stop, ${freezeSql()} AS freeze, (SELECT base_currency FROM company WHERE id=$1) AS base,
             EXISTS (SELECT 1 FROM party_advance a WHERE a.company_id=$1 AND a.kind='customer' AND a.party_id=party.id AND a.amount > COALESCE((SELECT sum(u.amount) FROM party_advance_use u WHERE u.company_id=$1 AND u.advance_id=a.id), 0)) AS held FROM party WHERE company_id=$1 AND id=$2 AND kind='customer'`, [companyId, id])
   const c = r.rows[0]
   if (!c) throw notFound('Customer')
@@ -1407,6 +1408,7 @@ export async function salesRoutes(app: FastifyInstance) {
       if (!claim.rowCount) throw conflict(`This quotation is already ${q.status}.`)
       if (b.acceptedBy || b.acceptedOn) await tx.query('UPDATE quotation SET accepted_by=$3, accepted_on=$4 WHERE company_id=$1 AND id=$2', [p.companyId, id, b.acceptedBy || null, b.acceptedOn ?? null])
       const c = await customer(tx, p.companyId, q.customerId, 'finish')
+      refuseFrozen(c)
       // ships from the warehouse quoted (UAT review F03); another only when the user picks it on accepting
       const whId = b.wh ?? q.wh
       if (!whId) throw badRequest('Choose the warehouse to ship from.')
@@ -1495,6 +1497,7 @@ export async function salesRoutes(app: FastifyInstance) {
       const qDef = await proc.docDef(tx, p.companyId, 'quotation', first.id)
       await proc.requireFields(tx, p, 'sales', 'sales_order', first.branchId, { customerRef: b.customerRef, notes: b.notes || 'from quotations' }, qDef)
       const c = await customer(tx, p.companyId, first.customerId, 'finish')
+      refuseFrozen(c)
       const whId = b.wh ?? first.wh ?? qs.find(q => q.wh)?.wh
       if (!whId) throw badRequest('Choose the warehouse to ship from.')
       const w = await warehouse(tx, p.companyId, whId)
@@ -1565,6 +1568,7 @@ export async function salesRoutes(app: FastifyInstance) {
     const b = SOIn.parse(req.body)
     const saved = await withCompany(db, p.companyId, async tx => {
       const c = await customer(tx, p.companyId, b.customerId)
+      refuseFrozen(c)
       b.fx = await withPartyCurrency(tx, p.companyId, b.fx, c.currency, b.date, c.base)
       const w = await warehouse(tx, p.companyId, b.wh)
       requireBranch(p, w.branchId)
@@ -1598,6 +1602,7 @@ export async function salesRoutes(app: FastifyInstance) {
       if (!before || !canBranch(p, before.branchId)) throw notFound('Sales order')
       if (before.status !== 'draft') throw conflict('Only a draft order can be edited.')
       const c = await customer(tx, p.companyId, b.customerId, b.customerId === before.customerId && 'finish')
+      if (b.customerId !== before.customerId) refuseFrozen(c)
       const w = await warehouse(tx, p.companyId, b.wh)
       requireBranch(p, w.branchId)
       await proc.requireFields(tx, p, 'sales', 'sales_order', w.branchId, { customerRef: b.customerRef, notes: b.notes }, await proc.docDef(tx, p.companyId, 'sales_order', id))
@@ -1627,7 +1632,7 @@ export async function salesRoutes(app: FastifyInstance) {
    * available; the rest waits). Reserved stock cannot be transferred or sold to someone else.
    */
   /** Confirm a draft order: the credit check, then stock reserved (as much as is free). Shared by Confirm and by Change order. */
-  async function confirmOrder(tx: Tx, p: Principal, id: string, body: { riskReason?: string; release?: string }, ip?: string) {
+  async function confirmOrder(tx: Tx, p: Principal, id: string, body: { riskReason?: string; release?: string; /** a confirmed order changed to the same amount or less is not a new sale */ notMore?: boolean }, ip?: string) {
       const o = await readSO(tx, p.companyId, id)
       if (!o || !canBranch(p, o.branchId)) throw notFound('Sales order')
       // Process Setup: an order held for approval is confirmed only once approved (checked here, on the server, whatever the screen shows)
@@ -1636,6 +1641,7 @@ export async function salesRoutes(app: FastifyInstance) {
       const claim = await tx.query(`UPDATE sales_order SET status='confirmed', credit_held=false, version=version+1 WHERE company_id=$1 AND id=$2 AND status='draft'`, [p.companyId, id])
       if (!claim.rowCount) throw conflict(`This order is already ${o.status.replace('_', ' ')}.`)
       const c = await customer(tx, p.companyId, o.customerId, 'finish')
+      if (!body.notMore) refuseFrozen(c)
       if (body.release) await audit(tx, p, 'credit_release', 'sales_order', id, { creditLimit: c.credit_limit }, { reason: body.release, total: D(o.total).toFixed(2) }, ip)
       else if (gate.creditApproved) await audit(tx, p, 'credit_release', 'sales_order', id, { creditLimit: c.credit_limit }, { reason: 'Approved through Workflow Studio', total: D(o.total).toFixed(2) }, ip)
       else await checkCredit(tx, p.companyId, creditMode === 'off' ? { ...c, credit_limit: '0' } : c, D(o.total), id)
@@ -1716,7 +1722,7 @@ export async function salesRoutes(app: FastifyInstance) {
         const draft = (await readSO(tx, p.companyId, id))!
         return { ...await proc.decorateOne(tx, p, 'sales_order', { ...draft, actions: soActions(p, draft) }), shortages: [], approvalNeeded: g.needs.message }
       }
-      return confirmOrder(tx, p, id, { riskReason: b.riskReason }, req.ip)
+      return confirmOrder(tx, p, id, { riskReason: b.riskReason, notMore: priced.total.lte(o.total) }, req.ip)
     })
   })
 
@@ -1885,6 +1891,7 @@ export async function salesRoutes(app: FastifyInstance) {
     if (b.quotationId && !can(p, 'sales', 'create')) throw forbidden('Your role cannot accept quotations.')
     return withCompany(db, p.companyId, async tx => {
       const c = await customer(tx, p.companyId, b.customerId)
+      refuseFrozen(c)
       b.fx = await withPartyCurrency(tx, p.companyId, b.fx, c.currency, b.date, c.base)
       const w = await warehouse(tx, p.companyId, b.wh)
       requireBranch(p, w.branchId)
@@ -1951,6 +1958,7 @@ export async function salesRoutes(app: FastifyInstance) {
     const b = SOIn.extend(SaleIn).extend({ deliver: z.boolean().default(false) }).parse(req.body)
     return withCompany(db, p.companyId, async tx => {
       const c = await customer(tx, p.companyId, b.customerId)
+      refuseFrozen(c)
       b.fx = await withPartyCurrency(tx, p.companyId, b.fx, c.currency, b.date, c.base)
       const w = await warehouse(tx, p.companyId, b.wh)
       requireBranch(p, w.branchId)
@@ -2756,6 +2764,7 @@ export async function salesRoutes(app: FastifyInstance) {
       for (const l of b.lines) if (l.discPct.gt(POS_MAX_DISC)) throw conflict(`Discount on ${l.sku} is above ${POS_MAX_DISC}%. A manager must give it from Sales Orders.`)
       const date = today()
       const c = await customer(tx, p.companyId, b.customerId ?? await walkIn(tx, p.companyId))
+      if (b.customerId) refuseFrozen(c)
       // The till prices each line at its discounted unit price, as the receipt shows.
       const units = b.lines.map(l => ({ ...l, unit: r2(l.price.mul(D(100).minus(l.discPct)).div(100)) }))
       const priced = await priceLines(tx, p, c, units.map(l => ({ sku: l.sku, description: '', qty: l.qty, unitPrice: l.unit, discount: D(0) })), b.docDiscount, undefined, false, 2, b.roundOff)

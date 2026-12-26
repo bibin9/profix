@@ -345,6 +345,7 @@ export const FIELD_HELP_M_Z: Record<string, string> = {
   'until': 'The last date this journal repeats on. Leave it empty to keep repeating until you pause or stop it.',
   'valid-from': 'The first day this price applies. Sales lines dated on or after it take this price for the customer.',
   'valid-to': 'The last day this price applies. Leave empty for no end date. After it, sales lines start from the customer\'s price list again.',
+  'unlocked-until': 'The last day new sales are allowed for this customer. After it they are frozen again if the money is still not paid.',
   'valid-until': 'The last day the prices on the quotation hold. An expired quotation cannot become an order.',
   'vat-status': 'Whether the party is VAT registered in the UAE, not registered, in a designated zone, or outside the UAE. It decides which tax and address fields are required and how VAT is charged.',
   'title': 'A short name for the deal, so your team can tell it apart in lists and the pipeline.',
