@@ -51,13 +51,14 @@ export function currencyOptions(d: Data): { code: string; name: string }[] {
 export const MAX_ALLOWED = 3
 /** The list after the billing currency changes: the new one takes the old one's place when the list is full, so it never passes the limit. */
 export function allowedAfterBilling(p: Pick<Party, 'currency' | 'allowedCurrencies'>, next?: string): string[] | undefined {
-  const list = allowedCurrencies(p), to = next || currencyCode()
-  if (!list) return p.allowedCurrencies
+  if (!p.allowedCurrencies?.length) return p.allowedCurrencies
+  const list = allowedCurrencies(p)!, to = next || currencyCode()
   return [...new Set([to, ...(list.length >= MAX_ALLOWED && !list.includes(to) ? list.slice(1) : list)])]
 }
-/** The currencies a customer may be sold in, or a supplier bought from in, billing currency first; undefined when any currency may be used. */
+/** The currencies a customer may be sold in, or a supplier bought from in, billing currency first and the only one when no list
+ *  is kept; undefined while nobody is chosen. */
 export function allowedCurrencies(p?: Pick<Party, 'currency' | 'allowedCurrencies'>): string[] | undefined {
-  return p?.allowedCurrencies?.length ? [...new Set([p.currency || currencyCode(), ...p.allowedCurrencies])] : undefined
+  return p && [...new Set([p.currency || currencyCode(), ...(p.allowedCurrencies ?? [])])]
 }
 /** These currencies with their names, for a dropdown that lists the home currency on its own. */
 export function currencyChoices(d: Data, codes: string[]): { code: string; name: string }[] {

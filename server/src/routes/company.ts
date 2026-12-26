@@ -182,7 +182,7 @@ export async function companyRoutes(app: FastifyInstance) {
       look: z.enum(['cards', 'band', 'letterhead', 'plain']),
       accent: z.string().trim().regex(/^#[0-9a-fA-F]{6}$/, 'The colour must be a hex code such as #0f5c63.'),
       arabic: z.boolean(), hide: z.array(key).max(20), hideCols: z.array(key).max(200), message: text(1000),
-      ageing: z.array(z.number().int().min(1).max(999)).min(1, 'Enter at least one ageing period.').max(5, 'Enter at most five ageing periods.')
+      ageing: z.array(z.number().int().min(1).max(3650)).min(1, 'Enter at least one ageing period.').max(10, 'Enter at most ten ageing periods.')
         .refine(a => a.every((n, i) => !i || n > a[i - 1]!), 'Each ageing period must end later than the one before it.'),
     }).strict().safeParse(req.body)
     if (!parsed.success) throw badRequest(parsed.error.issues[0]?.message ?? 'Check the document design.')

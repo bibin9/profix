@@ -103,7 +103,7 @@ export const FIELD_HELP_A_L: Record<string, string> = {
   'billable': 'Tick if this time or cost is charged to the customer. Only billable lines go on the project invoice.',
   'billed': 'How much of this line has already been billed by the supplier.',
   'billing': 'How the project is invoiced: a fixed price in stages, or time and materials as the work is done.',
-  'allowed-currencies': 'Up to three currencies this customer may be sold in, or this supplier bought from in, the billing currency included. New documents and customer prices offer only these, starting with the billing currency. Leave it empty to allow any currency.',
+  'allowed-currencies': 'Up to three currencies this customer may be sold in, or this supplier bought from in, the billing currency included. New documents and customer prices offer only these, starting with the billing currency. Until you add another, only the billing currency is offered.',
   'billing-currency': 'The currency invoices to this customer are made in. The amount in dirhams uses the rate of the invoice date.',
   'body': 'The data sent with this API request, as JSON.',
   'book-to-account': 'The ledger account this bank line is booked to when the rule matches, for example Bank charges for every SALIK top-up.',
