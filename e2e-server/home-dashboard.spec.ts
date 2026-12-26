@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { showAllHome } from './home-open'
 import { forgetBranches } from './branch-memory'
 
 /*
@@ -68,6 +69,7 @@ test('Owner: a colourful header, labelled cards, a dominant trend and the old bo
   await expect(page.getByTestId('home-kpi-sales')).toContainText('gross profit')
   // widgets the owner may see; the role dashboard is still part of Home (the charts load after the page)
   await expect(page.getByTestId('home-widgets')).toBeVisible({ timeout: 20_000 })
+  await showAllHome(page)
   for (const w of ['hw-trend', 'hw-attention', 'hw-category', 'hw-branch', 'hw-ar-age', 'hw-customers', 'hw-products', 'hw-inventory', 'hw-stock-flow', 'home-dash']) await expect(page.getByTestId(w)).toBeVisible()
   // pie charts where a whole splits into parts: sales by category, money owed by age, stock value by category
   for (const w of ['hw-category', 'hw-ar-age', 'hw-inventory']) await expect(page.getByTestId(`${w}-donut`)).toBeVisible()
@@ -115,6 +117,7 @@ test('selecting a category filters the compatible widgets, says where it cannot,
   await signIn(page, 'layla')
   // the branch is kept per user since 14 Dec (Codex audit): an earlier test may have left the Owner in one branch
   await page.getByTestId('branch-select').selectOption('all')
+  await showAllHome(page)
   const cat = page.getByTestId('hw-category')
   await expect(cat.getByTestId('hw-category-donut')).toBeVisible()
   // the donut's centre shows the total; its legend shows each slice's value and share
@@ -174,6 +177,7 @@ test('Customize home: hide, move, resize, change chart and colour with the keybo
   await signIn(page, 'arjun')
   // the widgets draw after the figures load: read the layout once they are there, not before (an empty list matched nothing)
   await expect(page.locator('[data-testid="home-widgets"] > section').first()).toBeVisible({ timeout: 20_000 })
+  await showAllHome(page)
   const before = await page.locator('[data-testid="home-widgets"] > section').evaluateAll(es => es.map(e => e.getAttribute('data-testid')))
   await page.getByTestId('home-customize').click()
   await expect(page.getByTestId('home-customize-panel')).toBeVisible()
@@ -238,6 +242,7 @@ test('every role sees only what it may: no sales value for the storekeeper, no m
   await expect(page.getByTestId('hw-ar-age')).toHaveCount(0)
   await page.getByTestId('home-cancel').click()
   // her branches only: the branch chart never shows Sharjah
+  await showAllHome(page)
   await expect(page.getByTestId('hw-branch')).not.toContainText('Sharjah')
   await shot(page, 'hd-06-sales-desktop', true)
   await signOut(page)
@@ -262,6 +267,7 @@ test('phone: one column, readable, tap to select, no sideways scroll; dark mode 
   const ctx = await browser.newContext({ baseURL, hasTouch: true, viewport: { width: 390, height: 844 } })
   const page = await ctx.newPage(); page.on('pageerror', e => { throw e })
   await signIn(page, 'layla')
+  await showAllHome(page)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
   const a = (await page.getByTestId('hw-category').boundingBox())!, b = (await page.getByTestId('hw-branch').boundingBox())!
   expect(Math.abs(a.width - b.width)).toBeLessThan(2) // stacked, full width each
@@ -287,4 +293,41 @@ test('phone: one column, readable, tap to select, no sideways scroll; dark mode 
   await shot(page, 'hd-12-arabic-rtl', true)
   await page.getByTestId('lang-toggle').click()
   await ctx.close()
+})
+
+test('a calm Home: four figures and four charts first, the rest one click away and remembered; a saved layout shows everything', async ({ browser, baseURL }) => {
+  const count = (page: Page) => page.evaluate(() => [document.querySelectorAll('.home-page .hk').length, document.querySelectorAll('.hd-grid > .hw').length])
+  for (const [width, height] of [[1440, 900], [390, 844]]) {
+    const ctx = await browser.newContext({ baseURL, viewport: { width, height } }), page = await ctx.newPage(); page.on('pageerror', e => { throw e })
+    await signIn(page, 'layla')
+    await expect(page.getByTestId('hw-attention')).toBeVisible({ timeout: 20_000 })
+    expect(await count(page)).toEqual([4, 4])
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+    await expect(page.getByTestId('home-fold-kpis')).toHaveText(/Show more figures \(4\)/)
+    await expect(page.getByTestId('home-fold-widgets')).toHaveText(/Show more charts \(8\)/)
+    await showAllHome(page)
+    expect(await count(page)).toEqual([8, 12])
+    await page.reload(); await expect(page.getByTestId('home-dash')).toBeVisible({ timeout: 20_000 })
+    expect(await count(page)).toEqual([8, 12])
+    await page.getByTestId('home-fold-kpis').click(); await page.getByTestId('home-fold-widgets').click()
+    expect(await count(page)).toEqual([4, 4])
+    // every quick start is still on Home: on the header, or in its More list (a phone keeps one on the header)
+    // the list closes when the page scrolls, so the page is at rest at the top before it opens
+    await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(400)
+    await page.getByTestId('home-quick-more').click()
+    for (const id of ['delivery-invoice', 'quotation', 'receipt', 'purchase-order', 'goods-receipt', 'transfer', 'sales-return', 'purchase-return', 'sales-order', 'payment'])
+      await expect(page.locator(`[data-testid="home-quick-${id}"], [data-testid="home-quick-more-${id}"]`)).toHaveCount(1)
+    await page.keyboard.press('Escape')
+    if (width > 1000) {
+      // a chart added in Customize home is in view once saved
+      await page.getByTestId('home-customize').click()
+      await page.getByTestId('home-add-channel').click()
+      await page.getByTestId('home-save').click()
+      await expect(page.getByTestId('home-editbar')).toHaveCount(0)
+      await expect(page.getByTestId('hw-channel')).toBeVisible()
+      await page.getByTestId('home-customize').click(); await page.getByTestId('home-restore').click()
+      await expect(page.getByTestId('home-editbar')).toHaveCount(0)
+    }
+    await ctx.close()
+  }
 })
