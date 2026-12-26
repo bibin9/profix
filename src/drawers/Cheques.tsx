@@ -1,5 +1,5 @@
 import { ProgressStrip, type OwnStep } from './ProgressPanel'
-import { tAttr } from '../lib/i18n'
+import { tAttr, tf } from '../lib/i18n'
 import { useState } from 'react'
 import { draftTitle } from '../lib/draftTitle'
 import { AlertTriangle, Eye } from 'lucide-react'
@@ -107,17 +107,17 @@ export function PDCNew({ direction, partyId, draft }: { direction: 'in' | 'out';
   }
   return (
     <Drawer title={draftTitle(draft, 'post-dated cheque', inbound ? 'Receive a post-dated cheque' : 'Issue a post-dated cheque')} subtitle={inbound ? 'Customer pays with a cheque dated in the future' : 'Pay a supplier with a cheque dated in the future'}
-      footer={<Actions><Btn perm={['finance', 'post']} variant="primary" disabled={busy || !party} onClick={save} data-testid="pdc-save">{server ? 'Save' : inbound ? 'Record cheque' : 'Issue cheque'}</Btn></Actions>}>
+      footer={<Actions><Btn perm={['finance', 'post']} variant="primary" disabled={busy || !party} onClick={save} data-testid="pdc-save">{tx(server ? 'Save' : inbound ? 'Record cheque' : 'Issue cheque')}</Btn></Actions>}>
       <div className="form-grid">
-        <Field label={inbound ? 'Customer' : 'Supplier'}><WrapSelect value={party} onChange={e => { setParty(e.target.value); setPicked(null) }} data-testid="pdc-party"><option value="">Choose…</option>{parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</WrapSelect></Field>
+        <Field label={inbound ? 'Customer' : 'Supplier'}><WrapSelect value={party} onChange={e => { setParty(e.target.value); setPicked(null) }} data-testid="pdc-party"><option value="">{tx('Choose…')}</option>{parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</WrapSelect></Field>
         <Field label="Cheque number"><input value={chequeNo} onChange={e => setChequeNo(e.target.value)} data-testid="pdc-no" /></Field>
         {inbound && <Field label="Drawn on (bank)"><input value={bankName} onChange={e => setBankName(e.target.value)} placeholder={tAttr('Emirates NBD, ADCB, FAB…')} data-testid="pdc-bank" /></Field>}
         <Field label="Cheque date"><input type="date" value={chequeDate} onChange={e => setChequeDate(e.target.value)} data-testid="pdc-date" /></Field>
-        <Field label="Amount (AED)" hint={`Selected ${inbound ? 'invoices' : 'bills'}: ${fmtAED(total)}`}><input type="number" min={0} step={0.01} value={amount} placeholder={String(total)} onChange={e => setAmount(e.target.value)} data-testid="pdc-amount" /></Field>
+        <Field label="Amount (AED)" hint={tf(inbound ? 'Selected invoices: {amt}' : 'Selected bills: {amt}', { amt: fmtAED(total) })}><input type="number" min={0} step={0.01} value={amount} placeholder={String(total)} onChange={e => setAmount(e.target.value)} data-testid="pdc-amount" /></Field>
       </div>
       <Section title={inbound ? 'Open invoices' : 'Open bills'}>
-        {open.length === 0 && <p className="muted small">Nothing open.</p>}
-        {open.map(o => <label key={o.id} className="wh-row"><span><input type="checkbox" checked={sel.includes(o.id)} onChange={() => setPicked(sel.includes(o.id) ? sel.filter(x => x !== o.id) : [...sel, o.id])} /> <b>{o.no}</b> · due {fmtDate(o.due)}</span><span>{fmtAED(o.bal)}</span></label>)}
+        {open.length === 0 && <p className="muted small">{tx('Nothing open.')}</p>}
+        {open.map(o => <label key={o.id} className="wh-row"><span><input type="checkbox" checked={sel.includes(o.id)} onChange={() => setPicked(sel.includes(o.id) ? sel.filter(x => x !== o.id) : [...sel, o.id])} /> <b>{o.no}</b> · {tx('due')} {fmtDate(o.due)}</span><span>{fmtAED(o.bal)}</span></label>)}
       </Section>
     </Drawer>
   )

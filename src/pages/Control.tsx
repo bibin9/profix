@@ -61,7 +61,7 @@ export function CostCentresPage() {
       </div>
       <div className="card table-card" data-testid="cc-table"><DataTable tools rows={rows}
         cols={[{ key: 'acc', label: 'Account', render: x => x.acc }, ...r.ccs.map(c => ({ key: c.id, label: c.name, type: 'aed' as const })), { key: 'total', label: 'Total', type: 'aed' as const }]} /></div>
-      <DemoScope>Cost centres follow ERPNext's idea of a dimension on every ledger line. Here each branch is one; a journal can name its cost centre, and payroll is split by where each employee works.</DemoScope>
+      <DemoScope>Each branch is a cost centre, kept on every ledger line; a journal can name its cost centre, and payroll is split by where each employee works.</DemoScope>
     </div>
   )
 }
@@ -105,7 +105,7 @@ export function BudgetsPage() {
           { key: 'variance', label: 'Variance', type: 'aed', render: r => <span className={Number(r.variance) < 0 ? 'neg' : 'pos'}>{fmtAED(Number(r.variance))}</span> },
           { key: 'used', label: 'Used', render: r => r.used == null ? '' : <span className="bar-cell"><span className={cx('bar-fill', r.over && 'bar-red')} style={{ width: `${Math.min(100, Number(r.used) * 100)}%` }} /> {Math.round(Number(r.used) * 100)}%</span> },
           { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> }]} /></div>
-      <DemoScope>Like ERPNext budgets, a figure is set per account and cost centre for the fiscal year. Here an expense more than 5% above its share of the year to date is flagged. A version for sale can also warn or stop a purchase order that would break the budget.</DemoScope>
+      <DemoScope>A figure is set per account and cost centre for the fiscal year. An expense more than 5% above its share of the year to date is flagged. A version for sale can also warn or stop a purchase order that would break the budget.</DemoScope>
     </div>
   )
 }
@@ -152,7 +152,7 @@ function DemoPeriodClosePage() {
           {history.length === 0 ? <p className="muted small">No closes yet.</p> : history.map(h => <div key={h.id} className="wh-row small"><span>{h.action} · {h.detail}</span><span className="muted">{fmtDate(h.at.slice(0, 10))}</span></div>)}
         </Section>
       </div>
-      <DemoScope>Closing works like ERPNext's "accounts frozen till" date with a period closing checklist in front of it. Filing a VAT return also locks its quarter.</DemoScope>
+      <DemoScope>Closing locks the books up to a date, with a period closing checklist in front of it. Filing a VAT return also locks its quarter.</DemoScope>
     </div>
   )
 }
@@ -195,7 +195,7 @@ export function AssetsPage() {
       <div className="card table-card"><DataTable tools rows={rows} onRowClick={r => openDrawer({ kind: 'asset', id: String(r._id) })} empty={<EmptyState title="No assets">Add an asset with the button above.</EmptyState>}
         cols={[{ key: 'no', label: 'Asset' }, { key: 'name', label: 'Name' }, { key: 'category', label: 'Category' }, { key: 'branch', label: 'Cost centre' }, { key: 'bought', label: 'Bought', type: 'date' },
           { key: 'cost', label: 'Cost', type: 'aed', total: true }, { key: 'monthly', label: 'Per month', type: 'aed' }, { key: 'acc', label: 'Depreciated', type: 'aed', total: true }, { key: 'nbv', label: 'Book value', type: 'aed', total: true }, { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> }]} /></div>
-      <DemoScope>Follows ERPNext's asset register: straight-line monthly depreciation by cost centre, and disposal that books the gain or loss against book value. Written-down-value methods and asset movements between branches are next.</DemoScope>
+      <DemoScope>Straight-line monthly depreciation by cost centre, and disposal that books the gain or loss against book value. Written-down-value methods and asset movements between branches are next.</DemoScope>
     </div>
   )
 }
@@ -226,7 +226,7 @@ export function ClaimsPage() {
       <div className="toolbar slim"><div className="seg" role="tablist">{CLAIM_TABS.map(o => <button key={o} role="tab" aria-selected={status === o && !drafts.on} className={status === o && !drafts.on ? 'on' : ''} onClick={() => { drafts.off(); setStatus(o) }}>{tx(o === 'Open' ? 'Not yet paid' : o)}</button>)}{drafts.tab}</div></div>
       {drafts.on ? drafts.table : <div className="card table-card"><DataTable tools rows={rows} onRowClick={r => openDrawer({ kind: 'claim', id: String(r._id) })} empty={<EmptyState title="No claims here">Add one with the button above.</EmptyState>}
         cols={[{ key: 'no', label: 'Claim' }, { key: 'emp', label: 'Employee' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'what', label: 'Expenses' }, { key: 'vat', label: 'VAT', type: 'aed' }, { key: 'total', label: 'Total', type: 'aed', total: true }, { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> }]} /></div>}
-      <DemoScope>Mirrors ERPNext's expense claim: approval books the cost to the employee's branch and recovers VAT on tax invoices; payment clears what is owed to the employee. A version for sale can also pay claims through the next payroll.</DemoScope>
+      <DemoScope>Approval books the cost to the employee's branch and recovers VAT on tax invoices; payment clears what is owed to the employee. A version for sale can also pay claims through the next payroll.</DemoScope>
     </div>
   )
 }

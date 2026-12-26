@@ -6,7 +6,7 @@ import { NotFoundPage } from '../components/NotFound'
 import { compareRFQ } from '../lib/buying'
 import { InactiveList } from '../components/ActiveState'
 import { DepartmentsPage, ItemClassesPage, UnitsPage } from './MasterLists'
-import { SERVER, productWording, type PostingDocType } from '../lib/server'
+import { SERVER, saveItemOnServer, productWording, type PostingDocType } from '../lib/server'
 import { PostingDraftTable, usePostingDrafts } from '../drawers/PostingDraft'
 import { BankAccountsPage, CostCentresMaster, CustomerTypesPage, TitlesPage, IntercoServerPage, ItemListsPage, PlacesPage, StockClassesServer } from './ServerMasters'
 import { compound, compoundHint } from '../lib/units'
@@ -223,11 +223,16 @@ const useWhScope = () => { const { idx, prefs } = useApp(); return new Set(whInS
 const notApproved = (r: Row) => r.unapproved ? <> <span className="badge badge-amber" data-testid="not-approved">{t('Not approved yet')}</span></> : null
 /* ---------------- Inventory ---------------- */
 function Items() {
-  const { idx, openDrawer, toast, act, can, navigate } = useApp()
+  const { idx, openDrawer, toast, act, can, navigate, server, serverAct } = useApp()
   const scope = useWhScope()
   const [code, setCode] = useState('')
   const editable = can('inventory', 'create')
-  const saveNum = (sku: string, field: 'price' | 'reorderLevel', label: string) => (v: number) => act(d => updateItem(d, sku, { [field]: v }), `${sku}: ${label} updated.`)
+  const saveNum = (sku: string, field: 'price' | 'reorderLevel', label: string) => (v: number) => {
+    const it = idx.items.get(sku)
+    // UAT 26 Dec: typed in the list, it said "not connected to the server yet"; it is the same save as the item form
+    if (server && it) return void serverAct(() => saveItemOnServer({ ...it, [field]: v }, false), r => (r as { waiting?: { message: string } }).waiting?.message ?? `${sku}: ${label} updated.`)
+    act(d => updateItem(d, sku, { [field]: v }), `${sku}: ${label} updated.`)
+  }
   const rows: Row[] = idx.data.items.map(i => {
     let total = 0, here = 0
     for (const w of idx.data.warehouses) { const q = notBelowZero(idx.balance.get(key(i.sku, w.id)) ?? 0); total += q; if (scope.has(w.id)) here += q }

@@ -89,7 +89,7 @@ export function HelpButton() {
             {/* round 12: a report lists its own keys first; the voucher keys still open on top of any screen (UAT 15 Dec) */}
             {h.keys?.length ? <><h4>{t('Keys on this screen')}</h4>
               <ul className="plain small" data-testid="help-screen-keys">{h.keys.map(k => <li key={k.key}><kbd>{k.key}</kbd> {t(k.label)}</li>)}</ul></> : null}
-            <h4>{t(h.keys?.length ? 'From any screen (as in Tally)' : 'Keyboard shortcuts (as in Tally)')}</h4>
+            <h4>{t(h.keys?.length ? 'From any screen' : 'Keyboard shortcuts')}</h4>
             <ul className="plain small">{TALLY_KEYS.map(k => <li key={k.key}><kbd>{k.key}</kbd> {t(k.label)}</li>)}</ul></div>
         </div>
         <div className="drawer-foot"><button className="btn" onClick={() => manual('screen-' + key)} data-testid="help-manual"><BookOpen size={16} /> {t('Open the full user manual')}</button></div>

@@ -139,7 +139,7 @@ function WhatsAppOwn({ draft, onClose, onSent, pdf: pdfHtml, record: remind, sta
               <input value={to} onChange={e => setTo(e.target.value)} placeholder="+971 50 123 4567" data-testid="wa-to" inputMode="tel" autoFocus /></Field>
             <Field label={cloud ? 'Approved template' : 'Template'}>
               <select value={tid} onChange={e => pick(e.target.value)} data-testid="wa-template">
-                {!cloud && <option value="">No template (type your own)</option>}
+                {!cloud && <option value="">{tx('No template (type your own)')}</option>}
                 {choices.map(x => <option key={x.id} value={x.id} disabled={cloud && x.status !== 'Approved'}>{x.label}{x.language === 'ar' ? ' · العربية' : ''}{x.status !== 'Approved' ? ` (${x.status.toLowerCase()})` : ''}</option>)}
               </select></Field>
           </div>

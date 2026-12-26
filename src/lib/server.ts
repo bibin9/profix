@@ -298,7 +298,7 @@ function poReceipts(p: SPO) {
 
 /** The company row on the server: profile, letterhead and its group. */
 export type CompanyFeatures = Required<Pick<CompanyProfile, 'industries' | 'hiddenPages' | 'hiddenModules' | 'edition'>>
-export interface SCompany { noStockAt?: string[]; id: string; name: string; legalName: string; trn: string; address: string; phone: string; email: string; logoUrl: string; baseCurrency: string; baseCurrencyLocked?: boolean; groupId: string; docOrders?: BranchOrders; version: number; valuation: 'average' | 'fifo'; valuationFrom: string | null; features?: (CompanyFeatures & { theme?: string; brandColor?: string; partyPickOnly?: boolean; planningDays?: number }) | null; printBank?: string; printNotes?: string; signatureUrl?: string; docFooter?: string; itemPicturesInReports?: boolean }
+export interface SCompany { noStockAt?: string[]; controls?: import('./trade').TradeControls; id: string; name: string; legalName: string; trn: string; address: string; phone: string; email: string; logoUrl: string; baseCurrency: string; baseCurrencyLocked?: boolean; groupId: string; docOrders?: BranchOrders; version: number; valuation: 'average' | 'fifo'; valuationFrom: string | null; features?: (CompanyFeatures & { theme?: string; brandColor?: string; partyPickOnly?: boolean; planningDays?: number }) | null; printBank?: string; printNotes?: string; signatureUrl?: string; docFooter?: string; itemPicturesInReports?: boolean }
 
 /** Save the company profile and logo (the Owner). */
 export async function saveCompanyOnServer(c: Pick<CompanyProfile, 'name' | 'legalName' | 'trn' | 'address' | 'phone' | 'email' | 'logo'> & Partial<Pick<CompanyProfile, 'printBank' | 'printNotes' | 'signature' | 'docFooter'>>) {
@@ -617,7 +617,7 @@ export async function loadServerData(me: Me, changes: BookChanges | null = null,
   ])
   d.company = { ...d.company, name: me.company.name.replace(/ LLC$/, ''), legalName: me.company.name, currency: me.company.base_currency }
   if (co) {
-    d.company = { ...d.company, currency: co.baseCurrency || d.company.currency, baseCurrencyLocked: co.baseCurrencyLocked ?? true, legalName: co.legalName || co.name, trn: co.trn, address: co.address, phone: co.phone, email: co.email, ...(co.docOrders ? { docOrders: co.docOrders } : {}), noStockAt: co.noStockAt, ...(co.logoUrl ? { logo: co.logoUrl } : {}), valuation: co.valuation, ...(co.features ?? {}),
+    d.company = { ...d.company, currency: co.baseCurrency || d.company.currency, baseCurrencyLocked: co.baseCurrencyLocked ?? true, legalName: co.legalName || co.name, trn: co.trn, address: co.address, phone: co.phone, email: co.email, ...(co.docOrders ? { docOrders: co.docOrders } : {}), noStockAt: co.noStockAt, ...(co.logoUrl ? { logo: co.logoUrl } : {}), valuation: co.valuation, ...(co.features ?? {}), ...(co.controls ? { controls: co.controls } : {}),
       printBank: co.printBank ?? '', printNotes: co.printNotes ?? '', ...(co.signatureUrl ? { signature: co.signatureUrl } : {}), ...(co.docFooter ? { docFooter: co.docFooter } : {}), itemPicturesInReports: !!co.itemPicturesInReports }
   }
   d.branches = branches.map(b => ({ id: b.id, code: b.code, name: b.name, city: b.city }))
@@ -769,14 +769,7 @@ export async function loadServerData(me: Me, changes: BookChanges | null = null,
   d.contras = ctrs.map((c): Contra => ({ id: c.id, no: c.docNo, date: String(c.date).slice(0, 10), customerId: c.customerId, supplierId: c.supplierId, amount: n(c.amount), journalId: '', invoices: [], bills: [], by: '',
     ...(c.notes ? { note: c.notes } : {}), ...(c.journalNo ? { journalNo: c.journalNo } : {}) }))
   // manual journals (documents post their own entries, which the screens work out from the documents)
-  const byJv = new Map<string, ManualJournal>()
-  for (const r of mjs) { // newest journal first, each one's lines in the order they were entered
-    const j = byJv.get(r.docNo) ?? { id: r.sourceId, no: r.docNo, date: String(r.date).slice(0, 10), memo: r.narration, lines: [], ...(r.currency && r.fxRate ? { fx: { currency: r.currency, rate: n(r.fxRate), lines: [] } } : {}) }
-    j.lines.push({ account: r.account, debit: n(r.debit), credit: n(r.credit) })
-    j.fx?.lines.push({ debit: n(r.debit) ? n(r.fxAmount) : 0, credit: n(r.credit) ? n(r.fxAmount) : 0 })
-    byJv.set(r.docNo, j)
-  }
-  d.journals = [...byJv.values()].reverse()
+  d.journals = journalsFrom(mjs).reverse()
   // units: the standard list, plus any the company added on the server
   const extra = uoms.filter(u => u.active !== false && !DEFAULT_UNITS.some(x => x.code === u.code))
   // the starter units the company still has: one deleted, or cleared by a factory reset, is not offered (23 Dec); all of them if the list could not be read
@@ -1055,6 +1048,23 @@ const mapGl = (j: SGl): JournalEntry => ({ id: j.id, date: String(j.date).slice(
 /* ---------------- manual journals ---------------- */
 interface SJournalRow { docNo: string; date: string; sourceType: string; sourceId: string; narration: string; account: string; debit: string; credit: string; branchId: string
   /** entered in a foreign currency: the currency, its rate and the line's amount in it */ currency?: string | null; fxRate?: string | null; fxAmount?: string | null }
+/** The journals behind the ledger's rows, in the order they came, each one's lines in the order they were entered. */
+function journalsFrom(rows: SJournalRow[]): ManualJournal[] {
+  const byJv = new Map<string, ManualJournal>()
+  for (const r of rows) {
+    const j = byJv.get(r.docNo) ?? { id: r.sourceId, no: r.docNo, date: String(r.date).slice(0, 10), memo: r.narration, lines: [], ...(r.currency && r.fxRate ? { fx: { currency: r.currency, rate: n(r.fxRate), lines: [] } } : {}) }
+    j.lines.push({ account: r.account, debit: n(r.debit), credit: n(r.credit) })
+    j.fx?.lines.push({ debit: n(r.debit) ? n(r.fxAmount) : 0, credit: n(r.credit) ? n(r.fxAmount) : 0 })
+    byJv.set(r.docNo, j)
+  }
+  return [...byJv.values()]
+}
+/** One journal by its number or id: an older one, or one a document or a month's depreciation posted, is not in the list kept on this screen. */
+export const oneJournalOnServer = async (ref: string): Promise<(ManualJournal & { manual: boolean }) | null> => {
+  const rows = await api<SJournalRow[]>('GET', `/journals?ref=${encodeURIComponent(ref)}&limit=500`)
+  const j = journalsFrom(rows)[0]
+  return j ? { ...j, manual: rows[0].sourceType === 'manual' } : null
+}
 /** A manual journal: debits must equal credits; the branch is the one in view, else the user's first. */
 export const journalOnServer = (j: { date: string; narration: string; branchId?: string; costCentre?: string; lines: { account: string; debit: number; credit: number; partyId?: string; taxCode?: string; narration?: string }[]; fx?: { currency: string; rate: number } }) =>
   api<{ id: string; docNo: string; sourceId: string; total: string }>('POST', '/journals', { date: j.date, narration: j.narration.trim(), ...(j.branchId ? { branchId: j.branchId } : {}), ...(j.costCentre ? { costCentre: j.costCentre } : {}),
@@ -1503,9 +1513,9 @@ export async function directInvoiceOnServer(p: { customerId: string; wh: string;
  *  order stays on credit hold for Finance or the Owner to release; a customer rated D needs a reason (riskReason). */
 export async function submitSOOnServer(id: string, riskReason?: string) {
   try {
-    const g = await orApproval('sales_order', id, () => api<{ id: string; status: string; docNo: string }>('POST', `/sales-orders/${id}/confirm`, riskReason ? { riskReason } : {}))
+    const g = await orApproval('sales_order', id, () => api<{ id: string; status: string; docNo: string; creditWarning?: string }>('POST', `/sales-orders/${id}/confirm`, riskReason ? { riskReason } : {}))
     if (g.waiting !== undefined) return { status: 'draft', waiting: g.waiting as string | undefined, held: undefined as string | undefined }
-    return { status: g.done.status, waiting: undefined as string | undefined, held: undefined as string | undefined }
+    return { status: g.done.status, waiting: undefined as string | undefined, held: undefined as string | undefined, creditWarning: g.done.creditWarning }
   } catch (e) {
     if (e instanceof ApiError && e.code === 'credit_limit') return { status: 'draft', waiting: undefined as string | undefined, held: e.message }
     throw e
@@ -1694,6 +1704,8 @@ export const partyPickOnlyOnServer = (pickOnly: boolean) => api<{ partyPickOnly:
 export const planningDaysOnServer = (days: number) => api<{ planningDays: number }>('PUT', '/company/planning-days', { days })
 
 /** Theme and brand colour, kept for the whole company on the server (UAT 14 Dec). */
+/** 26 Dec: Sales & Stock Controls. Only what changed is sent; the answer is every control as it now is. */
+export const controlsOnServer = (c: Partial<import('./trade').TradeControls>) => api<import('./trade').TradeControls>('PUT', '/company/controls', c)
 export const companyThemeOnServer = (theme: string, brandColor?: string) => api<{ theme: string; brandColor?: string }>('PUT', '/company/theme', { theme, ...(brandColor ? { brandColor } : {}) })
 
 export const fxRateOnServer = (currency: string, date: string, rate: number) => api('PUT', '/fx-rates', { currency, date, rate: String(rate) })
@@ -2007,10 +2019,13 @@ export const decideMrOnServer = (id: string, decision: 'approve' | 'reject', not
 export const mrTransferOnServer = (id: string) => api<SMaterialRequest & { made: string[] }>('POST', `/material-requests/${id}/transfer`, {})
 export const mrRfqOnServer = (id: string, supplierIds: string[]) => api<{ mr: SMaterialRequest; rfq: SRfq }>('POST', `/material-requests/${id}/rfq`, { supplierIds })
 export const rfqsOnServer = (soId?: string) => api<{ rows: SRfq[]; canCreate: boolean }>('GET', soId ? `/rfqs?soId=${encodeURIComponent(soId)}` : '/rfqs')
+export const rfqOnServer = (id: string) => api<SRfq>('GET', `/rfqs/${encodeURIComponent(id)}`)
 export const createRfqOnServer = (b: { wh: string; dueDate: string; supplierIds: string[]; lines: QtyLine[]; soId?: string; draft?: boolean }) => api<SRfq & { autoSubmit?: AutoSubmit }>('POST', '/rfqs', { ...b, lines: qtyLines(b.lines) })
 /** 20 Dec (client): a saved request for quotation is a draft; it is changed while a draft, and Submit sends it to the suppliers. */
 export const updateRfqOnServer = (id: string, b: { wh: string; dueDate: string; supplierIds: string[]; lines: QtyLine[]; version: number }) => api<SRfq>('PUT', `/rfqs/${id}`, { ...b, lines: qtyLines(b.lines) })
 export const submitRfqOnServer = (id: string) => api<SRfq>('POST', `/rfqs/${id}/submit`, {})
+/** More suppliers on a request already submitted (26 Dec). */
+export const addRfqSuppliersOnServer = (id: string, supplierIds: string[]) => api<SRfq>('POST', `/rfqs/${id}/suppliers`, { supplierIds })
 export const rfqOfferOnServer = (id: string, b: { supplierId: string; sku: string; price: string; leadDays: number }) => api<SRfq>('POST', `/rfqs/${id}/offers`, b)
 export const awardRfqOnServer = (id: string, supplierId: string, reason: string) => api<{ rfq: SRfq; po: { id: string; docNo: string } }>('POST', `/rfqs/${id}/award`, { supplierId, reason })
 export const cancelRfqOnServer = (id: string) => api<SRfq>('POST', `/rfqs/${id}/cancel`, {})

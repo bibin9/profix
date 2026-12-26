@@ -4,6 +4,7 @@
    overdue is NEW. Suppliers use the scorecard (Procurement › Supplier Scorecards); for an item the options weigh the
    supplier's last price 50/50 with its score. */
 import type { Data } from './types'
+import { tf } from './i18n'
 import { invoiceBalance, invoiceLines } from './engine'
 import { controlsOf, lastRateTable } from './trade'
 import { scorecards } from './quality'
@@ -48,25 +49,25 @@ export function customerRating(d: Data, customerId: string, asOf = today(), avgM
   const onTimeRatio = lates.length ? lates.filter(x => x <= 0).length / lates.length : null
   const avgLate = lates.length ? round2(lates.reduce((a, b) => a + b, 0) / lates.length) : null
   const onTime = onTimeRatio === null ? 30 : Math.round(40 * clamp(onTimeRatio - (avgLate ?? 0) / 120))
-  if (onTimeRatio !== null && onTimeRatio < 0.6) reasons.push(`Paid only ${Math.round(onTimeRatio * 100)}% of invoices on time${avgLate ? `, on average ${Math.round(avgLate)} days late` : ''}.`)
+  if (onTimeRatio !== null && onTimeRatio < 0.6) reasons.push(avgLate ? tf('Paid only {p}% of invoices on time, on average {n} days late.', { p: Math.round(onTimeRatio * 100), n: Math.round(avgLate) }) : tf('Paid only {p}% of invoices on time.', { p: Math.round(onTimeRatio * 100) }))
   // 2. overdue now
   const open = invs.filter(i => invoiceBalance(i) > 0.005 && i.dueDate < asOf)
   const overdueAmount = round2(open.reduce((s, i) => s + invoiceBalance(i), 0))
   const oldest = open.reduce((m, i) => Math.max(m, daysBetween(i.dueDate, asOf)), 0)
   const overdue = Math.round(25 * clamp(1 - oldest / 90))
-  if (oldest > 0) reasons.push(`${open.length} invoice${open.length > 1 ? 's' : ''} overdue now, AED ${overdueAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })}, the oldest ${oldest} days past due.`)
+  if (oldest > 0) reasons.push(tf(open.length > 1 ? '{n} invoices overdue now, {amt}, the oldest {d} days past due.' : '{n} invoice overdue now, {amt}, the oldest {d} days past due.', { n: open.length, amt: `AED ${overdueAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })}`, d: oldest }))
   // 3. margin against the company's average
   let rev = 0, cost = 0
   for (const inv of invs) for (const l of invoiceLines(d, inv)) { const it = d.items.find(x => x.sku === l.sku); if (!it) continue; rev += l.qty * l.price; cost += l.qty * it.cost }
   const m = rev ? (rev - cost) / rev : null
   const margin = m === null ? 10 : avgMargin > 0 ? Math.round(20 * clamp(m / avgMargin)) : 10
-  if (m !== null && avgMargin > 0 && m < avgMargin * 0.5) reasons.push(`Low margin: ${Math.round(m * 100)}% against the company's ${Math.round(avgMargin * 100)}%.`)
+  if (m !== null && avgMargin > 0 && m < avgMargin * 0.5) reasons.push(tf("Low margin: {a}% against the company's {b}%.", { a: Math.round(m * 100), b: Math.round(avgMargin * 100) }))
   // 4. returns
   const sales = invs.reduce((s, i) => s + i.net, 0)
   const ret = (d.salesReturns ?? []).filter(r => r.customerId === customerId && r.date <= asOf).reduce((s, r) => s + r.net, 0)
   const rp = sales ? ret / sales : 0
   const returns = Math.round(10 * clamp(1 - rp / 0.2))
-  if (rp > 0.1) reasons.push(`Returns ${Math.round(rp * 100)}% of sales.`)
+  if (rp > 0.1) reasons.push(tf('Returns {p}% of sales.', { p: Math.round(rp * 100) }))
   // 5. buys regularly: invoices in the last six months
   const recent = invs.filter(i => i.date >= addDays(asOf, -180)).length
   const regular = Math.round(5 * clamp(recent / 3))

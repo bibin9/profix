@@ -226,8 +226,8 @@ function Reassign({ row, onClose }: { row: TaskRow; onClose: () => void }) {
       <Btn variant="primary" disabled={busy || !to || (sides.length > 0 && !from) || why.trim().length < 3} onClick={() => void serverAct(() => reassignApprovalOnServer(row.id, to, why.trim(), from?.level), r => `${row.docNo} now waits for ${r.waitingFor}. They have been told.`).then(r => { if (r) onClose() })} data-testid="pa-reassign-save">Reassign</Btn>
       <Btn onClick={onClose}>Cancel</Btn></>}>
       <p className="small muted">It waits for {row.waitingFor ?? 'an approver'} now. The person you choose decides {sides.length ? 'that approval' : 'this level'} alone; the next levels stay as they are set up.</p>
-      {sides.length > 1 && <Field label="Which approval is moved" required wide hint="The other stays with the people who have it now"><select value={side} onChange={e => setSide(e.target.value)} data-testid="pa-reassign-side"><option value="">Choose an approval</option>{sides.map(s => <option key={s.level} value={s.level}>{s.who}</option>)}</select></Field>}
-      <Field label="Who should decide it" required wide><select value={to} onChange={e => setTo(e.target.value)} data-testid="pa-reassign-to"><option value="">Choose a person</option>{users.filter(u => u.name !== row.requestedBy).map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</select></Field>
+      {sides.length > 1 && <Field label="Which approval is moved" required wide hint="The other stays with the people who have it now"><select value={side} onChange={e => setSide(e.target.value)} data-testid="pa-reassign-side"><option value="">{tx('Choose an approval')}</option>{sides.map(s => <option key={s.level} value={s.level}>{s.who}</option>)}</select></Field>}
+      <Field label="Who should decide it" required wide><select value={to} onChange={e => setTo(e.target.value)} data-testid="pa-reassign-to"><option value="">{tx('Choose a person')}</option>{users.filter(u => u.name !== row.requestedBy).map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</select></Field>
       <Field label="Why is it moved?" required wide hint="Kept in the audit log"><textarea rows={2} value={why} onChange={e => setWhy(e.target.value)} maxLength={300} data-testid="pa-reassign-why" /></Field>
     </Modal>
   )
@@ -258,7 +258,7 @@ function Delegates() {
         <Btn onClick={() => setAdd(false)}>Cancel</Btn></>}>
         <div className="form-grid">
           {d.canSetForOthers && <Field label="Approver who is away"><select value={who} onChange={e => setF({ ...f, userId: e.target.value })} data-testid="pa-delegate-user">{d.users.map(u => <option key={u.id} value={u.id}>{u.name}{u.id === d.me ? ' (me)' : ''}</option>)}</select></Field>}
-          <Field label="Who decides for them" required><select value={f.delegateId} onChange={e => setF({ ...f, delegateId: e.target.value })} data-testid="pa-delegate-to"><option value="">Choose a person</option>{d.users.filter(u => u.id !== who).map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</select></Field>
+          <Field label="Who decides for them" required><select value={f.delegateId} onChange={e => setF({ ...f, delegateId: e.target.value })} data-testid="pa-delegate-to"><option value="">{tx('Choose a person')}</option>{d.users.filter(u => u.id !== who).map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</select></Field>
           <Field label="First day" required><input type="date" value={f.from} onChange={e => setF({ ...f, from: e.target.value })} data-testid="pa-delegate-from" /></Field>
           <Field label="Last day" required><input type="date" value={f.to} min={f.from} onChange={e => setF({ ...f, to: e.target.value })} data-testid="pa-delegate-until" /></Field>
           <Field label="Note" wide><input value={f.note} onChange={e => setF({ ...f, note: e.target.value })} placeholder={tAttr('e.g. Annual leave')} maxLength={200} data-testid="pa-delegate-note" /></Field>

@@ -3,7 +3,7 @@ import { ZodError } from 'zod'
 import type { Tx } from '../db.js'
 import { audit } from '../audit.js'
 import { badRequest, conflict, HttpError, notFound, permsCan, type Perms } from '../access.js'
-import { applyOverride, canonical, defaultDef, parseOverride, testsOf, type Automation, type FieldId, type Flow, type Override } from './model.js'
+import { applyOverride, canonical, defaultDef, FLOWS, parseOverride, testsOf, type Automation, type FieldId, type Flow, type Override } from './model.js'
 import { forget } from './engine.js'
 import { dubai } from './calendar.js'
 
@@ -16,6 +16,17 @@ export async function loadTemplate(tx: Tx, companyId: string, id: string, lock =
   const t = (await tx.query<TplRow>(`SELECT id, flow, scope_kind, branch_id, department FROM process_template WHERE company_id=$1 AND id=$2${lock ? ' FOR UPDATE' : ''}`, [companyId, id])).rows[0]
   if (!t) throw notFound('Template')
   return t
+}
+
+/** Every company has its company-level template per flow; one created after the migration gets them on first read. */
+export async function ensureTemplates(tx: Tx, companyId: string) {
+  const have = new Set((await tx.query<{ flow: string }>(`SELECT flow FROM process_template WHERE company_id=$1 AND scope_kind='company'`, [companyId])).rows.map(r => r.flow))
+  for (const flow of FLOWS) {
+    if (have.has(flow)) continue
+    await tx.query(`INSERT INTO process_template (company_id, id, flow, scope_kind) VALUES ($1,$2,$3,'company') ON CONFLICT DO NOTHING`, [companyId, `pt-${flow}`, flow])
+    await tx.query(`INSERT INTO process_version (company_id, id, template_id, version_no, status, definition, note, published_at) VALUES ($1,$2,$3,1,'published','{}'::jsonb,'Default: the flows as they worked before Process Setup', now()) ON CONFLICT DO NOTHING`,
+      [companyId, `pv-${flow}-1`, `pt-${flow}`])
+  }
 }
 
 /** Check that every role, user, branch and category a definition names exists in this company. */

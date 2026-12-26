@@ -56,7 +56,7 @@ export function BOMNew() {
       </div>
       <Section title="Components">
         <table className="dt jv-table"><tbody>{lines.map((l, i) => <tr key={i}>
-          <td><WrapSelect value={l.sku} onChange={e => setLines(ls => ls.map((x, j) => j === i ? { ...x, sku: e.target.value } : x))} aria-label={`Component ${i + 1}`} data-testid={`bom-line-${i}`}><option value="">Choose…</option>{items.filter(x => x.sku !== sku).map(x => <option key={x.sku} value={x.sku}>{x.sku} · {x.name}</option>)}</WrapSelect></td>
+          <td><WrapSelect value={l.sku} onChange={e => setLines(ls => ls.map((x, j) => j === i ? { ...x, sku: e.target.value } : x))} aria-label={`Component ${i + 1}`} data-testid={`bom-line-${i}`}><option value="">{tx('Choose…')}</option>{items.filter(x => x.sku !== sku).map(x => <option key={x.sku} value={x.sku}>{x.sku} · {x.name}</option>)}</WrapSelect></td>
           <td className="num"><input type="number" min={0} className="amt" value={l.qty} onChange={e => setLines(ls => ls.map((x, j) => j === i ? { ...x, qty: e.target.value } : x))} aria-label={`Quantity ${i + 1}`} data-testid={`bom-qty-${i}`} /></td>
           <td>{lines.length > 1 && <button className="icon-btn" onClick={() => setLines(ls => ls.filter((_, j) => j !== i))} aria-label={`Remove component ${i + 1}`}><Trash2 size={16} /></button>}</td></tr>)}</tbody></table>
         <button className="link small" onClick={() => setLines(ls => [...ls, { sku: '', qty: '1' }])} data-testid="bom-add-line"><Plus size={13} /> Add component</button>

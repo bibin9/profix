@@ -47,7 +47,7 @@ function DemoProjectsList() {
           { key: 'hours', label: 'Hours', type: 'num', total: true }, { key: 'cost', label: 'Cost', type: 'aed', total: true },
           { key: 'budget', label: 'Budget used', render: r => <span className={cx(Number(r.budget) > Number(r.progress) + 0.15 && 'neg')}>{pct(r.budget as number | null)}</span> },
           { key: 'billed', label: 'Billed', type: 'aed', total: true }, { key: 'toBill', label: 'Still to bill', type: 'aed', total: true }, { key: 'margin', label: 'Margin', type: 'aed', total: true }, { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> }]} /></div>
-      <DemoScope>Follows ERPNext's project costing: labour from timesheets at each person's hourly cost, materials from stock issued to the project, and billing either by the hour or by contract stage.</DemoScope>
+      <DemoScope>Project costing: labour from timesheets at each person's hourly cost, materials from stock issued to the project, and billing either by the hour or by contract stage.</DemoScope>
     </div>
   )
 }
@@ -74,7 +74,7 @@ function DemoTasksPage() {
         <div className="form-grid">
           <Field label="Project"><select value={nt.projectId} onChange={e => setNt({ ...nt, projectId: e.target.value })} data-testid="nt-project">{openProjects.map(p => <option key={p.id} value={p.id}>{p.no} · {p.name}</option>)}</select></Field>
           <Field label="Task" wide><input value={nt.title} onChange={e => setNt({ ...nt, title: e.target.value })} placeholder={tAttr('e.g. Second-fix wiring, block B')} data-testid="nt-title" /></Field>
-          <Field label="Assigned to"><select value={nt.empId} onChange={e => setNt({ ...nt, empId: e.target.value })}><option value="">Unassigned</option>{idx.data.employees.filter(e => e.status !== 'Left').map(e => <option key={e.id} value={e.id}>{e.name}</option>)}</select></Field>
+          <Field label="Assigned to"><select value={nt.empId} onChange={e => setNt({ ...nt, empId: e.target.value })}><option value="">{tr('Unassigned')}</option>{idx.data.employees.filter(e => e.status !== 'Left').map(e => <option key={e.id} value={e.id}>{e.name}</option>)}</select></Field>
           <Field label="Due"><input type="date" value={nt.due} onChange={e => setNt({ ...nt, due: e.target.value })} /></Field>
           <Field label="Estimated hours"><input type="number" min={0} value={nt.est} onChange={e => setNt({ ...nt, est: e.target.value })} /></Field>
         </div>
@@ -126,7 +126,7 @@ function DemoTimesheetsPage() {
       <div className="toolbar slim">
         <Field label="From"><input type="date" value={from} onChange={e => setFrom(e.target.value)} /></Field>
         <DateSlicer from={from} onChange={setFrom} since />
-        <Field label="Person"><select value={emp} onChange={e => setEmp(e.target.value)}><option value="">Everyone</option>{[...new Set((idx.data.timesheets ?? []).map(t => t.empId))].map(id => <option key={id} value={id}>{emps.get(id)?.name}</option>)}</select></Field>
+        <Field label="Person"><select value={emp} onChange={e => setEmp(e.target.value)}><option value="">{tr('Everyone')}</option>{[...new Set((idx.data.timesheets ?? []).map(t => t.empId))].map(id => <option key={id} value={id}>{emps.get(id)?.name}</option>)}</select></Field>
       </div>
       <div className="card table-card"><DataTable tools rows={rows} onRowClick={r => openDrawer({ kind: 'project', id: String(r._p) })} empty={<EmptyState title="No time logged in this period" />}
         cols={[{ key: 'date', label: 'Date', type: 'date' }, { key: 'emp', label: 'Person' }, { key: 'project', label: 'Project' }, { key: 'task', label: 'Task' }, { key: 'hours', label: 'Hours', type: 'num', total: true }, { key: 'billable', label: 'Type' }, { key: 'cost', label: 'Cost', type: 'aed', total: true }, { key: 'billed', label: 'Invoice' }]} /></div>
@@ -164,7 +164,7 @@ function DemoServiceCallsPage() {
       <div className="card table-card"><DataTable tools rows={rows} onRowClick={r => openDrawer({ kind: 'service', id: String(r._id) })} highlight={r => (r.status === 'Open' || r.status === 'Scheduled') && String(r.due) < t0} empty={<EmptyState title="No calls here" />}
         cols={[{ key: 'no', label: 'Call' }, { key: 'customer', label: 'Customer' }, { key: 'issue', label: 'Problem' }, { key: 'priority', label: 'Priority', render: r => <StatusBadge status={String(r.priority)} /> }, { key: 'opened', label: 'Opened', type: 'date' },
           { key: 'due', label: 'Respond by', type: 'date' }, { key: 'tech', label: 'Technician' }, { key: 'visit', label: 'Visit', type: 'date' }, { key: 'warranty', label: 'Warranty' }, { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> }]} /></div>
-      <DemoScope>Combines ERPNext's Issue (with response times), Warranty Claim (serial number lookup, 24-month warranty from the delivery date) and Maintenance Visit.</DemoScope>
+      <DemoScope>Covers issues (with response times), warranty claims (serial number lookup, 24-month warranty from the delivery date) and maintenance visits.</DemoScope>
     </div>
   )
 }
@@ -196,12 +196,12 @@ export function ShiftsPage() {
             {days.map(day => { const v = get(e.id, day), lv = onLeave(e.id, day)
               return <td key={day} className={cx('roster-cell', v && `shift-${types.find(t => t.id === v)?.color}`)}>
                 {lv ? <span className="muted small">On leave</span> : edit
-                  ? <select value={v} aria-label={`${e.name} ${day}`} onChange={ev => act(d => assignShift(d, { empId: e.id, date: day, shiftId: ev.target.value }, user.id))} data-testid={`shift-${e.id}-${day}`}><option value="">Off</option>{types.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
+                  ? <select value={v} aria-label={`${e.name} ${day}`} onChange={ev => act(d => assignShift(d, { empId: e.id, date: day, shiftId: ev.target.value }, user.id))} data-testid={`shift-${e.id}-${day}`}><option value="">{tr('Off')}</option>{types.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
                   : (types.find(t => t.id === v)?.name ?? 'Off')}
               </td> })}</tr>)}
           {types.map(t => <tr key={t.id} className="st-total"><td>{t.name} headcount</td>{days.map(day => <td key={day} className="num">{count(t.id, day)}</td>)}</tr>)}
         </tbody></table></div></div>
-      <DemoScope>Shift types and assignments follow ERPNext HR. A version for sale can mark attendance from biometric check-ins against the shift times and flag late arrivals.</DemoScope>
+      <DemoScope>Each employee is given a shift type for each day. A version for sale can mark attendance from biometric check-ins against the shift times and flag late arrivals.</DemoScope>
     </div>
   )
 }

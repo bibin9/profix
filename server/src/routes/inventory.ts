@@ -992,7 +992,8 @@ export async function inventoryRoutes(app: FastifyInstance) {
   app.get('/journals', async req => {
     const p = me(req)
     requirePerm(p, 'finance', 'view')
-    const q = z.object({ sourceId: z.string().optional(), sourceType: z.string().optional(), account: z.string().optional(), limit: z.coerce.number().int().min(1).max(500).default(100) }).parse(req.query)
+    const q = z.object({ sourceId: z.string().optional(), sourceType: z.string().optional(), account: z.string().optional(), ref: z.string().optional(), limit: z.coerce.number().int().min(1).max(500).default(100) }).parse(req.query)
+    // ref: one journal, by its number, its own id, or (entered by hand) the id its page uses
     return (await cq(db, p.companyId,
       `SELECT j.doc_no AS "docNo", j.journal_date AS date, j.source_type AS "sourceType", j.source_id AS "sourceId", j.narration,
               l.account, a.name AS "accountName", l.debit, l.credit, l.branch_id AS "branchId", l.cost_centre AS "costCentre",
@@ -1000,7 +1001,8 @@ export async function inventoryRoutes(app: FastifyInstance) {
               j.currency, j.fx_rate AS "fxRate", CASE WHEN j.currency IS NOT NULL THEN COALESCE(l.fx_amount, round((l.debit + l.credit) / NULLIF(j.fx_rate, 0), 2)) END AS "fxAmount"
          FROM journal j JOIN journal_line l ON l.company_id=j.company_id AND l.journal_id=j.id JOIN account a ON a.company_id=l.company_id AND a.code=l.account
         WHERE j.company_id=$1 AND ($2::text IS NULL OR j.source_id=$2) AND ($3::text IS NULL OR l.account=$3) AND ($5::text IS NULL OR j.source_type=$5)
-        ORDER BY j.posted_at DESC, j.doc_no, l.id LIMIT $4`, [p.companyId, q.sourceId ?? null, q.account ?? null, q.limit, q.sourceType ?? null])).rows
+          AND ($6::text IS NULL OR j.doc_no=$6 OR j.id::text=$6 OR (j.source_type='manual' AND j.source_id=$6))
+        ORDER BY j.posted_at DESC, j.doc_no, l.id LIMIT $4`, [p.companyId, q.sourceId ?? null, q.account ?? null, q.limit, q.sourceType ?? null, q.ref ?? null])).rows
   })
 
   /**

@@ -232,7 +232,7 @@ function DemoAppraisalsPage() {
 
       {canEdit && cycle?.status === 'Open' && without.length > 0 && <Section title="Set goals">
         <div className="inline-form">
-          <label className="tf"><span>Employee</span><select value={gEmp} onChange={e => startGoals(e.target.value)} data-testid="apr-goal-emp"><option value="">Choose…</option>{without.map(e => <option key={e.id} value={e.id}>{e.name}, {e.designation}</option>)}</select></label>
+          <label className="tf"><span>Employee</span><select value={gEmp} onChange={e => startGoals(e.target.value)} data-testid="apr-goal-emp"><option value="">{tr('Choose…')}</option>{without.map(e => <option key={e.id} value={e.id}>{e.name}, {e.designation}</option>)}</select></label>
           <label className="tf"><span>Reviewed by</span><input value={reviewer} onChange={e => setReviewer(e.target.value)} /></label>
         </div>
         {gEmp && <div data-testid="apr-goal-form">

@@ -125,6 +125,17 @@ export function createRFQ(d: Data, p: { wh: string; lines: { sku: string; qty: n
   return rfq
 }
 
+/** More suppliers on an open request (26 Dec): those already asked keep their prices. */
+export function addRfqSuppliers(d: Data, rfqId: string, supplierIds: string[], userId: string) {
+  const rfq = d.rfqs.find(x => x.id === rfqId) ?? fail('RFQ not found.')
+  if (rfq.status !== 'Open') fail(`${rfq.no} is ${rfq.status.toLowerCase()}. Suppliers can no longer be added.`)
+  const added = [...new Set(supplierIds)].filter(id => !rfq.supplierIds.includes(id) && d.suppliers.some(s => s.id === id))
+  if (!added.length) fail('Tick at least one supplier to add.')
+  if (rfq.supplierIds.length + added.length > 20) fail('A request can go to at most 20 suppliers.')
+  rfq.supplierIds.push(...added)
+  audit(d, userId, rfq.id, rfq.no, 'Supplier added', added.map(s => supName(d, s)).join(', '))
+}
+
 export function recordOffer(d: Data, rfqId: string, o: { supplierId: string; sku: string; price: number; leadDays: number }, userId: string) {
   const rfq = d.rfqs.find(x => x.id === rfqId) ?? fail('RFQ not found.')
   if (rfq.status !== 'Open') fail(`${rfq.no} is ${rfq.status.toLowerCase()}. Quotes can no longer change.`)
