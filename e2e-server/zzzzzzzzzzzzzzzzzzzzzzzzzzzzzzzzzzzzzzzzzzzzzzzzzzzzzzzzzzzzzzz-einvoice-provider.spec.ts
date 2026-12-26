@@ -192,7 +192,7 @@ test('the Owner adds the unknown supplier in a popup over the bill, and it is ch
   await page.getByTestId('bill-new-supplier').click()
   await expect(page.getByTestId('party-name')).toHaveValue(CLEAN)
   await shot(page, '17-new-supplier-popup')
-  const form = page.getByRole('dialog').last(); await form.getByLabel(/^Phone/).first().fill('501234567'); await form.getByLabel(/^Address line 1/).first().fill('Office 4, Deira')
+  const form = page.getByRole('dialog').last(); await form.getByLabel(/^Phone/).first().fill('501234567'); await form.getByLabel(/^Address line 1/).first().fill('Office 4, Deira'); await form.getByTestId('party-licence-expiry').fill('2099-06-30')
   await page.getByTestId('party-save').click()
   await expect(page.getByTestId('bill-point-supplier_new')).toHaveAttribute('data-done', 'true'); await expect(page.getByTestId('bill-ref')).toHaveValue(`DB-${RUN}`)
 })

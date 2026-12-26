@@ -4,9 +4,11 @@
 import { api } from './server'
 
 export type AlertRule = 'overdueInvoices' | 'latePayers' | 'billsDue' | 'shortStock' | 'slowStock' | 'unusualExpenses' | 'lowMargin' | 'cashFlow' | 'customerPrices' | 'oldDrafts'
-export type AlertArea = 'money_in' | 'money_out' | 'stock' | 'margin' | 'expenses' | 'cash' | 'drafts'
+  | 'licenceExpiry' | 'staffDocs' | 'batchExpiry' | 'quoteExpiry' | 'lcExpiry' | 'missingExpiry'
+export type AlertArea = 'money_in' | 'money_out' | 'stock' | 'margin' | 'expenses' | 'cash' | 'drafts' | 'expiry'
 export type AlertOpen = { kind: 'invoice'; id: string } | { kind: 'bill'; id: string } | { kind: 'item'; sku: string } | { kind: 'draft'; id: string }
   | { kind: 'party'; type: 'customers' | 'suppliers'; id: string } | { kind: 'account'; code: string }
+  | { kind: 'quote'; id: string } | { kind: 'page'; module: string; page: string }
 export interface SmartAlert {
   id: AlertRule; area: AlertArea; severity: 'high' | 'medium' | 'info'; title: string; detail: string; count: number; amount?: string
   rows: { key: string; label: string; sub: string; amount?: string; days?: number; open?: AlertOpen }[]; more: number; report?: { module: string; page: string }
@@ -21,6 +23,9 @@ export interface AlertSettings {
   /** BR-103: customer prices ending within these days */
   customerPrices?: { on: boolean; days: number }
   oldDrafts?: { on: boolean; days: number }
+  /** 26 Dec: expiry dates ahead of the day, and the records that should have one and do not */
+  licenceExpiry?: { on: boolean; days: number }; staffDocs?: { on: boolean; days: number }; batchExpiry?: { on: boolean; days: number }
+  quoteExpiry?: { on: boolean; days: number }; lcExpiry?: { on: boolean; days: number }; missingExpiry?: { on: boolean }
 }
 export const alertSettingsOnServer = () => api<{ settings: AlertSettings; defaults: AlertSettings; labels: Record<AlertRule, string> }>('GET', '/settings/alerts')
 export const saveAlertSettingsOnServer = (s: AlertSettings) => api<{ settings: AlertSettings }>('PUT', '/settings/alerts', s)

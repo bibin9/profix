@@ -54,7 +54,7 @@ test('QAF-115 and 116: a service call, not under warranty: visit booked, resolve
 
 test('QAF-102 to 104: goals that must add up to 100, self then manager review, and the pay rise in the salary', async ({ page }) => {
   await signIn(page, 'mariam')
-  const n = uniq(), e = await post(page, '/employees', { name: `Review Person ${n}`, designation: 'Technician', department: 'Operations', branchId: 'BR-DXB', joinDate: day(-400), basic: '4000', housing: '1000', transport: '500', other: '0', payMethod: 'cash' }).catch(async x => { return null as unknown as Row })
+  const n = uniq(), e = await post(page, '/employees', { docsLater: true, name: `Review Person ${n}`, designation: 'Technician', department: 'Operations', branchId: 'BR-DXB', joinDate: day(-400), basic: '4000', housing: '1000', transport: '500', other: '0', payMethod: 'cash' }).catch(async x => { return null as unknown as Row })
   await go(page, '/#/hr/appraisals')
   if (await page.getByTestId('apr-new-cycle').isVisible()) { await page.getByTestId('apr-new-cycle').click(); await page.getByTestId('apr-cycle-name').fill(`Yearly ${n}`); await page.getByTestId('apr-cycle-save').click(); await expect(toast(page)).toContainText('started') }
   await page.getByTestId('apr-goal-emp').selectOption((await page.getByTestId('apr-goal-emp').locator('option', { hasText: n }).getAttribute('value'))!)
@@ -74,7 +74,7 @@ test('QAF-102 to 104: goals that must add up to 100, self then manager review, a
 
 test('QAF-109: HR sees what expires within 30 and 60 days and renews from the list', async ({ page }) => {
   await signIn(page, 'mariam'); const n = uniq()
-  const e = await post(page, '/employees', { name: `Expiring Person ${n}`, designation: 'Driver', department: 'Operations', branchId: 'BR-DXB', joinDate: day(-400), basic: '3000', housing: '0', transport: '0', other: '0', payMethod: 'cash', visaExpiry: day(20), eidExpiry: day(50) })
+  const e = await post(page, '/employees', { passportExpiry: day(900), name: `Expiring Person ${n}`, designation: 'Driver', department: 'Operations', branchId: 'BR-DXB', joinDate: day(-400), basic: '3000', housing: '0', transport: '0', other: '0', payMethod: 'cash', visaExpiry: day(20), eidExpiry: day(50) })
   await go(page, '/#/hr/documents'); const row = page.getByRole('row', { name: new RegExp(n) })
   await page.getByRole('button', { name: 'Within 30 days' }).or(page.getByRole('tab', { name: 'Within 30 days' })).first().click(); await expect(row).toHaveCount(1); await shot(page, 'QAF-109-01-within-30')
   await page.getByRole('button', { name: 'Within 60 days' }).or(page.getByRole('tab', { name: 'Within 60 days' })).first().click(); await expect(row).toHaveCount(2); await shot(page, 'QAF-109-02-within-60')

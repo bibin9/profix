@@ -4,7 +4,7 @@
 import { useOnRefresh } from '../lib/useOnRefresh'
 import './smart-alerts.css'
 import { useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, Banknote, Boxes, Percent, ReceiptText, Wallet, Settings as Cog, ArrowRight, BellRing, FileClock } from 'lucide-react'
+import { AlertTriangle, Banknote, Boxes, Percent, ReceiptText, Wallet, Settings as Cog, ArrowRight, BellRing, FileClock, CalendarClock } from 'lucide-react'
 import { useApp, type Route } from '../lib/store'
 import { Section, Badge } from './ui'
 import { smartAlertsOnServer, takeAlertFocus, type SmartAlert, type SmartAlerts as Data, type AlertArea, type AlertOpen } from '../lib/assistServer'
@@ -15,6 +15,7 @@ const AREAS: { id: AlertArea; label: string; icon: React.ReactNode }[] = [
   { id: 'stock', label: 'Stock', icon: <Boxes size={15} /> }, { id: 'margin', label: 'Margin', icon: <Percent size={15} /> },
   { id: 'expenses', label: 'Expenses', icon: <AlertTriangle size={15} /> }, { id: 'cash', label: 'Cash', icon: <Banknote size={15} /> },
   { id: 'drafts', label: 'Drafts', icon: <FileClock size={15} /> },
+  { id: 'expiry', label: 'Expiry dates', icon: <CalendarClock size={15} /> },
 ]
 const SEV: Record<SmartAlert['severity'], { tone: 'red' | 'amber' | 'blue'; label: string }> = { high: { tone: 'red', label: 'Act now' }, medium: { tone: 'amber', label: 'Soon' }, info: { tone: 'blue', label: 'For information' } }
 const aed = (v?: string) => v == null ? '' : 'AED ' + Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -41,7 +42,7 @@ export function SmartAlerts() {
   const areas = useMemo(() => AREAS.filter(a => data?.alerts.some(x => x.area === a.id)), [data])
   const list = (data?.alerts ?? []).filter(a => area === 'all' || a.area === area)
   const open = (o: AlertOpen) => o.kind === 'item' ? openDrawer({ kind: 'item', sku: o.sku }) : o.kind === 'party' ? openDrawer({ kind: 'party', type: o.type, id: o.id })
-    : o.kind === 'account' ? openDrawer({ kind: 'account', code: o.code }) : o.kind === 'draft' ? openDrawer({ kind: 'posting-draft', id: o.id }) : o.kind === 'bill' ? openDrawer({ kind: 'bill', id: o.id }) : openDrawer({ kind: 'invoice', id: o.id })
+    : o.kind === 'account' ? openDrawer({ kind: 'account', code: o.code }) : o.kind === 'draft' ? openDrawer({ kind: 'posting-draft', id: o.id }) : o.kind === 'quote' ? openDrawer({ kind: 'quote', id: o.id }) : o.kind === 'page' ? navigate({ module: o.module, page: o.page } as Route) : o.kind === 'bill' ? openDrawer({ kind: 'bill', id: o.id }) : openDrawer({ kind: 'invoice', id: o.id })
   const canOpen = (r?: { module: string; page: string }) => !!r && shown(r.module as Route['module']) && allPagesOf(r.module as Route['module']).some(p => p.id === r.page)
   const admin = can('settings', 'create')
   if (data && !data.rules.length) return null
@@ -69,7 +70,7 @@ export function SmartAlerts() {
           <p className="small">{a.detail}</p>
           <ul>{a.rows.map(r => {
             const body = <><span className="sa-row-t"><span>{r.label}</span><small className="muted">{r.sub}</small></span>{r.amount != null && <span className={cx('sa-row-a', Number(r.amount) < 0 && 'neg')}>{aed(r.amount)}</span>}</>
-            return <li key={r.key}>{r.open ? <button onClick={() => open(r.open!)} data-testid={`sa-row-${a.id}`}>{body}</button> : <div className="sa-row-static">{body}</div>}</li>
+            return <li key={r.key}>{r.open && (r.open.kind !== 'page' || canOpen(r.open)) ? <button onClick={() => open(r.open!)} data-testid={`sa-row-${a.id}`}>{body}</button> : <div className="sa-row-static">{body}</div>}</li>
           })}</ul>
           {(a.more > 0 || canOpen(a.report)) && <footer>{a.more > 0 && <span className="small muted">{a.more} more</span>}
             {canOpen(a.report) && <button className="link small" onClick={() => navigate(a.report as Route)} data-testid={`sa-report-${a.id}`}>Open the report <ArrowRight size={13} /></button>}</footer>}
