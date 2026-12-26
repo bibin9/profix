@@ -76,7 +76,7 @@ export function PaperPage() {
           rows={items.map(i => { const p = i.paper!; const oh = total(i.sku); const fx = paperFacts(p)
             return { _id: i.sku, sku: i.sku, name: i.name, gsm: p.gsm, size: `${p.widthCm} × ${p.lengthCm}`, ream: p.sheetsPerReam, reamKg: fx.reamKg, onHand: oh, reams: Math.round(oh / p.sheetsPerReam * 100) / 100, kg: Math.round(oh * fx.sheetKg * 10) / 10, perKg: pricesFrom(p, i.price).kg } })}
           onRowClick={r => openDrawer({ kind: 'item', sku: String(r._id) })}
-          empty="No paper items yet. Tick “Paper or board” on an item, or add the sample paper items." />
+          empty="No items are set up with paper weight and sheet size. The converter above works for any size and weight." />
         <p className="small muted">On any order, receipt or transfer line for a paper item you can type the quantity as “10 REAM”, “2 PLT”, “250 KG” or “1.5 MT”; it is turned into whole sheets.</p>
       </Section>
     </div>
