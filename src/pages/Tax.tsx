@@ -21,7 +21,9 @@ import { Btn, PageHeader, Section, StatusBadge, EmptyState, Field } from '../com
 import { Kpi } from '../components/Kpi'
 import { DemoScope } from './Finance'
 import { printStatement, demoStatement, printedHtml } from '../lib/printDoc'
-import { WhatsAppButton } from '../components/WhatsApp'
+import { WhatsAppButton, WhatsAppSend } from '../components/WhatsApp'
+import { useExcelBar } from '../components/ReportShare'
+import { useOwnWhatsApp } from '../lib/exportActions'
 import { draftForStatement } from '../lib/whatsapp'
 import { addDays, daysBetween, downloadText, fmtAED, fmtAEDShort, fmtDate, today, round2, cx, fmtRange } from '../lib/util'
 
@@ -88,12 +90,17 @@ function DemoStatementsPage() {
   const [picked, setPicked] = useState<string | null>(null)
   const ages = picked ? boundsOf(picked) : companyPaper(idx.data.company).ageing
   const mail = kind === 'customer' && cur ? statementEmail(idx.data, cur, from, to) : null
+  // 26 Dec: one WhatsApp button. The one beside Export above the page sends this statement; without that bar the page has its own
+  const [wa, setWa] = useState(false), bar = useExcelBar(), mayWa = kind === 'customer' && !!s && can('finance', 'export')
+  useOwnWhatsApp(mayWa ? () => setWa(true) : null)
+  const waDraft = () => draftForStatement(idx.data, cur, from, to, s!.closing), waPdf = () => printedHtml(() => printStatement(idx.data, kind, cur, from, to, ages))
   return (
     <div>
       <PageHeader title="Statements of Account" subtitle={<span className="muted">Everything with one customer or supplier in date order, with a running balance and ageing. Print it or email it.</span>}
         actions={s && party ? <><Btn icon={<Eye size={16} />} onClick={() => printStatement(idx.data, kind, cur, from, to, ages)} data-testid="soa-print">Preview / PDF</Btn>
           {mail && <a className={cx('btn btn-primary', !party.email && 'btn-denied')} href={mail.href} data-testid="soa-email" onClick={e => { if (!can('finance', 'export')) e.preventDefault() }}><Mail size={16} /> Email to {party.contact}</a>}
-          {kind === 'customer' && <WhatsAppButton perm={['finance', 'export']} testid="soa-wa" draft={() => draftForStatement(idx.data, cur, from, to, s.closing)} pdf={() => printedHtml(() => printStatement(idx.data, kind, cur, from, to, ages))} />}</> : undefined} />
+          {mayWa && !bar && <WhatsAppButton perm={['finance', 'export']} testid="soa-wa" draft={waDraft} pdf={waPdf} />}</> : undefined} />
+      {wa && mayWa && <WhatsAppSend draft={waDraft()} pdf={waPdf} onClose={() => setWa(false)} />}
       <SlideBar testid="soa-filters"><div className="toolbar slim">
         <div className="seg" role="tablist">{(['customer', 'supplier'] as const).map(o => <button key={o} role="tab" aria-selected={kind === o} className={kind === o ? 'on' : ''} onClick={() => { setKind(o); setPid('') }}>{o === 'customer' ? 'Customers' : 'Suppliers'}</button>)}</div>
         <label className="tf"><span>{kind === 'customer' ? 'Customer' : 'Supplier'}</span><WrapSelect value={cur} onChange={e => setPid(e.target.value)} data-testid="soa-party">{parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</WrapSelect></label>

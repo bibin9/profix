@@ -4311,7 +4311,7 @@ input.line-box-grown { position: relative; z-index: 3; max-width: none; backgrou
 .age-pick { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; margin: 8px 0 10px; }
 .age-pick .tf { min-width: 0; max-width: 100%; }
 .age-pick select { max-width: 100%; }
-@media (min-width: 641px) { .doc-tools .age-set select, [data-testid=soa-filters] .toolbar .age-set select { min-width: 220px; max-width: none; } }
+@media (min-width: 641px) { .age-set select { min-width: 225px; max-width: none; } }
 @media (max-width: 640px) {
   :is(.age-pick, .doc-tools, [data-testid=soa-filters] .toolbar) > :is(.age-set, .age-custom) { flex: 1 1 100%; } :is(.age-pick, .doc-tools, [data-testid=soa-filters] .toolbar) > .age-set select { width: 100%; max-width: none; }
   :is(.age-pick, .doc-tools, [data-testid=soa-filters] .toolbar) .age-custom-row input { flex: 1; min-width: 0; width: auto; }
