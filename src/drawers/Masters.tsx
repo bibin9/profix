@@ -27,7 +27,7 @@ import { CategorySelect } from '../components/CategorySelect'
 import { ItemAttributes, ItemModeChoice, VariantBuilder } from '../components/ItemCatalogue'
 import { createFamilyOnServer, itemLedgersOnServer, itemPictureOnServer, removeItemPictureOnServer, unitUpdateOnServer } from '../lib/server'
 import { PictureField, type PictureChange } from '../components/ItemPicture'
-import { familyRows, previewProblems, type FamilyState } from '../lib/catalogue'
+import { familyRows, MAX_VARIANTS, previewProblems, type FamilyState } from '../lib/catalogue'
 import { Btn, Actions } from './common'
 import { ItemLedgerFields, LEDGER_NOTE } from './ItemLedgers'
 import { ledgerChanges, ledgerFieldsFor } from '../lib/itemLedgers'
@@ -101,6 +101,7 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
   const ledgers = setsLedgers ? ledgerChanges(existing?.ledgers, f.ledgers, f.kind) : undefined
   const showOs = !stocked && !f.hasVariants && !f.kind && can('inventory', 'post')
   const osLines = showOs ? os.filter(l => Number(l.qty) > 0) : []
+  const osQtyHead = `Quantity (${f.uom || 'units'})`, osExpiryHead = tx('Expiry') + (f.hasExpiry ? ' *' : '') // on a phone each box carries its column's name
   const osValue = osLines.reduce((t, l) => t + Number(l.qty) * (Number(l.rate) || 0), 0)
   // the opening rate is typed for each location, never taken from the standard cost unseen (UAT 8 Dec)
   const osNoRate = osLines.filter(l => l.rate.trim() === '')
@@ -158,17 +159,18 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
   }
   /** A product family and the variants left ticked on the preview, each its own stock item (BR-20). */
   const saveFamily = (again = false) => {
-    const famIn = { sku: f.sku.trim().toUpperCase(), name: f.name.trim(), uom: f.uom, cost: String(f.cost || 0), price: String(f.price || 0) }
+    const famIn = { sku: f.sku.trim().toUpperCase(), name: f.name.trim(), uom: f.uom, cost: String(f.cost || 0), price: String(f.price || 0), description: f.description?.trim() ?? '' }
     const axes = fam.axes.filter(a => a.name.trim() && a.values.length)
     const rows = familyRows(famIn, fam).filter(r => r.on)
     if (!axes.length) { toast('err', 'Pick what varies and at least one value.'); return }
     if (!rows.length) { toast('err', 'Tick at least one variant to make.'); return }
+    if (rows.length > MAX_VARIANTS) { toast('err', tf('{count} variants are ticked. Up to {max} can be made at once.', { count: rows.length, max: MAX_VARIANTS })); return }
     const probs = previewProblems(rows, idx.data, famIn.sku)
     if (Object.keys(probs).length) { toast('err', `Check the variants: ${[...new Set(Object.values(probs))].slice(0, 3).join('; ')}.`); return }
     const varying = axes.map(a => a.name.toLowerCase())
     void serverAct(() => createFamilyOnServer({ ...famIn, brand: f.brand ?? '', catId: f.catId || null, spec: Object.fromEntries(Object.entries(f.spec ?? {}).filter(([k]) => !varying.includes(k.toLowerCase()))),
       attributes: axes.map(a => ({ name: a.name.trim(), values: a.values.map(value => ({ value })) })),
-      variants: rows.map(r => ({ values: r.values, sku: r.sku.trim().toUpperCase(), name: r.name.trim(), ...(r.barcode.trim() ? { barcode: r.barcode.trim() } : {}), uom: r.uom, cost: String(Number(r.cost) || 0), price: String(Number(r.price) || 0) })) })
+      variants: rows.map(r => ({ values: r.values, sku: r.sku.trim().toUpperCase(), name: r.name.trim(), ...(r.barcode.trim() ? { barcode: r.barcode.trim() } : {}), uom: r.uom, cost: String(Number(r.cost) || 0), price: String(Number(r.price) || 0), description: r.description.trim() })) })
       // the family's picture: each variant shows it until it has its own (BR-59)
       .then(async r => { if (ledgers) await itemLedgersOnServer(famIn.sku, ledgers, true); await applyPicture(famIn.sku); return r }),
     r => `Family ${famIn.sku} created with ${r.made.length} variant${r.made.length === 1 ? '' : 's'}: ${r.made.join(', ')}.`)
@@ -233,7 +235,7 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
   const showOpeningSeg = showOs || (stocked && !f.hasVariants && !f.kind)
   const segs: JumpSeg[] = ([['basic', 'Item information'], ['units', 'Unit & Pack'], ['opening', 'Opening stock'], ['tracking', 'Tracking'], ['ledgers', 'Ledger accounts'], ['more', 'More']] as [ItemTab, string][])
     .filter(([k]) => k !== 'tracking' || showsStockFields(f.kind)).filter(([k]) => k !== 'opening' || showOpeningSeg).filter(([k]) => k !== 'ledgers' || showLedgers).map(([k, l]) => [k, l, segNote[k]])
-  const descField = <Field label="Description" wide hint="Longer text for quotations and invoices; the name is used when blank"><textarea rows={2} value={f.description ?? ''} onChange={e => setF(x => ({ ...x, description: e.target.value }))} data-testid="item-desc" /></Field>
+  const descField = <Field label="Description" wide hint={family || existing?.hasVariants ? tx('The common description: every variant starts with it. One variant can have its own') : 'Longer text for quotations and invoices; the name is used when blank'}><textarea rows={2} maxLength={2000} value={f.description ?? ''} onChange={e => setF(x => ({ ...x, description: e.target.value }))} data-testid="item-desc" /></Field>
   const picField = <div className="field field-wide" data-label="Picture"><FieldLabel text="Picture" /><PictureField item={existing} change={pic} onChange={setPic} /></div>
   const reorderField = showsStockFields(f.kind) && <Field label="Reorder level"><input type="number" min={0} step={1} value={f.reorderLevel} onChange={s('reorderLevel')} /></Field>
   const binField = showsStockFields(f.kind) && <Field label="Shelf / bin" hint="Where it sits, e.g. A-02-1; blank: worked out from the category"><input value={f.bin ?? ''} onChange={e => setF(x => ({ ...x, bin: e.target.value.toUpperCase() || undefined }))} data-testid="item-bin" /></Field>
@@ -326,16 +328,16 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
             <p className={cx('small', splitLeft !== 0 && 'neg')} data-testid="os-split-left">{splitLeft === 0 ? 'All allocated. Press Enter or Use this split.' : splitLeft > 0 ? `${splitLeft} ${f.uom} still to place.` : `${-splitLeft} ${f.uom} more than the total.`}</p>
           </div>
         </Modal>}
-        <table className="dt compact-table item-os" data-testid="item-os"><thead><tr><th>{tx('Location')}</th><th className="num">Quantity ({f.uom || 'units'})</th><th className="num">{tx('Rate (AED)')}</th>{f.batchTracked && <><th>{tx('Batch no.')}</th><th>{tx('Made on')}</th><th>{tx('Expiry')}{f.hasExpiry ? ' *' : ''}</th></>}<th className="num">{tx('Value')}</th><th aria-label="Remove" /></tr></thead>
+        <table className="dt compact-table item-os line-cards" data-testid="item-os"><thead><tr><th>{tx('Location')}</th><th className="num">Quantity ({f.uom || 'units'})</th><th className="num">{tx('Rate (AED)')}</th>{f.batchTracked && <><th>{tx('Batch no.')}</th><th>{tx('Made on')}</th><th>{tx('Expiry')}{f.hasExpiry ? ' *' : ''}</th></>}<th className="num">{tx('Value')}</th><th aria-label="Remove" /></tr></thead>
           <tbody>{os.map((l, i) => <tr key={i}>
-            <td><MasterSelect kind="warehouse" newOnServer value={l.wh} onChange={v => setOsLine(i, { wh: v })} aria-label={`Opening location ${i + 1}`} testid={`item-os-wh-${i}`}>{myStores.concat(myStores.some(w => w.id === l.wh) ? [] : idx.data.warehouses.filter(w => w.id === l.wh)).map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></td>
-            <td className="num"><input type="number" min={0} step={1} value={l.qty} onChange={e => setOsLine(i, { qty: e.target.value })} aria-label={`Opening quantity ${i + 1}`} data-testid={`item-os-qty-${i}`} /></td>
-            <td className="num"><input type="number" min={0} step={0.01} value={l.rate} placeholder="Rate" onChange={e => setOsLine(i, { rate: e.target.value })} aria-label={`Opening rate ${i + 1}`} data-testid={`item-os-rate-${i}`} /></td>
-            {f.batchTracked && <><td><input value={l.batch} onChange={e => setOsLine(i, { batch: e.target.value })} placeholder="e.g. LOT-2411" aria-label={`Opening batch ${i + 1}`} data-testid={`item-os-batch-${i}`} /></td>
-              <td><input type="date" value={l.mfg ?? ''} onChange={e => setOsLine(i, { mfg: e.target.value })} aria-label={`Opening manufacturing date ${i + 1}`} data-testid={`item-os-mfg-${i}`} /></td>
-              <td><input type="date" value={l.expiry} onChange={e => setOsLine(i, { expiry: e.target.value })} aria-label={`Opening expiry ${i + 1}`} data-testid={`item-os-exp-${i}`} /></td></>}
-            <td className="num">{Number(l.qty) > 0 && l.rate !== '' ? fmtAED(Number(l.qty) * (Number(l.rate) || 0)) : ''}</td>
-            <td>{os.length > 1 && <button className="icon-btn" aria-label={`Remove opening line ${i + 1}`} onClick={() => setOs(ls => ls.filter((_, j) => j !== i))}><Trash2 size={15} /></button>}</td>
+            <td className="lc-info" data-label={tx('Location')}><MasterSelect kind="warehouse" newOnServer value={l.wh} onChange={v => setOsLine(i, { wh: v })} aria-label={`Opening location ${i + 1}`} testid={`item-os-wh-${i}`}>{myStores.concat(myStores.some(w => w.id === l.wh) ? [] : idx.data.warehouses.filter(w => w.id === l.wh)).map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></td>
+            <td className="num" data-label={osQtyHead}><input type="number" min={0} step={1} value={l.qty} onChange={e => setOsLine(i, { qty: e.target.value })} aria-label={`Opening quantity ${i + 1}`} data-testid={`item-os-qty-${i}`} /></td>
+            <td className="num" data-label={tx('Rate (AED)')}><input type="number" min={0} step={0.01} value={l.rate} placeholder="Rate" onChange={e => setOsLine(i, { rate: e.target.value })} aria-label={`Opening rate ${i + 1}`} data-testid={`item-os-rate-${i}`} /></td>
+            {f.batchTracked && <><td data-label={tx('Batch no.')}><input value={l.batch} onChange={e => setOsLine(i, { batch: e.target.value })} placeholder="e.g. LOT-2411" aria-label={`Opening batch ${i + 1}`} data-testid={`item-os-batch-${i}`} /></td>
+              <td data-label={tx('Made on')}><input type="date" value={l.mfg ?? ''} onChange={e => setOsLine(i, { mfg: e.target.value })} aria-label={`Opening manufacturing date ${i + 1}`} data-testid={`item-os-mfg-${i}`} /></td>
+              <td data-label={osExpiryHead}><input type="date" value={l.expiry} onChange={e => setOsLine(i, { expiry: e.target.value })} aria-label={`Opening expiry ${i + 1}`} data-testid={`item-os-exp-${i}`} /></td></>}
+            <td className="num" data-label={Number(l.qty) > 0 && l.rate !== '' ? tx('Value') : undefined}>{Number(l.qty) > 0 && l.rate !== '' ? fmtAED(Number(l.qty) * (Number(l.rate) || 0)) : ''}</td>
+            <td className="lc-remove">{os.length > 1 && <button className="icon-btn" aria-label={`Remove opening line ${i + 1}`} onClick={() => setOs(ls => ls.filter((_, j) => j !== i))}><Trash2 size={15} /></button>}</td>
           </tr>)}</tbody></table>
         {/* 13 Dec (owner): an ordinary item is split across stores with the total above, so only a batch item adds lines here */}
         <div className="inline-form">{f.batchTracked && <button className="link small" onClick={() => setOs(ls => [...ls, blankOs()])} data-testid="item-os-add">{tx('Add another batch')}</button>}{osLines.length > 0 && <span className="small muted">{f.batchTracked ? ' · ' : ''}Total {fmtAED(osValue)}</span>}</div>
@@ -437,7 +439,7 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
       </div>
       {server && <ItemAttributes catId={f.catId} spec={f.spec} onChange={spec => setF(x => ({ ...x, spec }))} varying={family ? fam.axes.map(a => a.name) : []} />}
       {family && showLedgers && <details className="more-details" data-testid="fam-ledgers"><summary data-testid="fam-ledgers-toggle">Ledger accounts <span className="muted small">optional</span></summary>{ledgersBody}</details>}
-      {family && <VariantBuilder catId={f.catId} fam={{ sku: f.sku, name: f.name, uom: f.uom, cost: String(f.cost || 0), price: String(f.price || 0) }} state={fam} onChange={setFam} />}
+      {family && <VariantBuilder catId={f.catId} fam={{ sku: f.sku, name: f.name, uom: f.uom, cost: String(f.cost || 0), price: String(f.price || 0), description: f.description ?? '' }} state={fam} onChange={setFam} />}
       </div>
       {!family && <>
       <>

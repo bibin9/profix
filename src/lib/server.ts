@@ -186,7 +186,7 @@ async function all<T>(path: string, read: <R>(method: 'GET', path: string) => Pr
 }
 const safe = async <T>(p: Promise<T>, fallback: T): Promise<T> => { try { return await p } catch (e) { if (e instanceof ApiError && (e.status === 403 || e.status === 404)) return fallback; throw e } }
 
-interface SItem { unapproved?: boolean; ledgers?: import('./itemLedgers').ItemLedgers | null; pictureId?: string | null; familyPictureId?: string | null; catId?: string | null; spec?: Record<string, string> | null; paper?: import('./paper').PaperSpec | null; costCentre?: string | null; attrs?: Record<string, string> | null; oldCode?: string | null; partNumber?: string; description?: string; shelfLifeDays?: number; serialTracked?: boolean; serialPrefix?: string; buyUom?: string | null; sellUom?: string | null; bin?: string; color?: string; finish?: string; size?: string; hasExpiry?: boolean
+interface SItem { unapproved?: boolean; ledgers?: import('./itemLedgers').ItemLedgers | null; hasVariants?: boolean; pictureId?: string | null; familyPictureId?: string | null; catId?: string | null; spec?: Record<string, string> | null; paper?: import('./paper').PaperSpec | null; costCentre?: string | null; attrs?: Record<string, string> | null; oldCode?: string | null; partNumber?: string; description?: string; shelfLifeDays?: number; serialTracked?: boolean; serialPrefix?: string; buyUom?: string | null; sellUom?: string | null; bin?: string; color?: string; finish?: string; size?: string; hasExpiry?: boolean
   units?: { uom: string; factor: string | number; barcode: string | null; price: string | number | null }[]; sku: string; name: string; barcode: string | null; uom: string; category: string; group: string; stdCost: string | null; salePrice: string; minPrice: string; reorderLevel: string; hsCode: string | null; origin: string | null; batchTracked: boolean; active: boolean; kind: string; taxCode?: string | null; brand?: string; division?: string; department?: string; itemType?: string }
 interface SParty extends Partial<Record<typeof PARTY_PROFILE_KEYS[number], string>> { unapproved?: boolean; mergedInto?: string | null; mergedOn?: string | null; priceListId?: string | null; defaultDiscount?: string | null; customerGroupId?: string | null; paymentTermsId?: string | null; salesmanId?: string | null; costCentre?: string | null; attrs?: Record<string, string> | null; address?: string; address2?: string; state?: string; poBox?: string; postalCode?: string; id: string; code: string; name: string; contact: string; phone: string; email: string; city: string; trn: string | null; creditDays: number; creditLimit: string; vatTreatment: 'standard' | 'zero' | 'overseas'; currency: string; allowedCurrencies?: string[]; stage: string | null; country: string; counterpartId: string | null; active: boolean; category?: string; customerType?: string; slab?: string; area?: string; bankName?: string; bankAccountName?: string; bankAccountNo?: string; iban?: string; swift?: string }
 interface SBranch { id: string; code: string; name: string; city: string; active: boolean; warehouses: { id: string; code: string; name: string; branchId: string; active: boolean }[] }
@@ -225,7 +225,7 @@ export function soDeliveryStatus(so: Pick<SalesOrder, 'status' | 'serverFlow' | 
   return so.serverDeliveries?.length ? 'Partly delivered' : 'Confirmed'
 }
 
-export const mapItem = (i: SItem): Item => ({ sku: i.sku, name: i.name, barcode: i.barcode ?? '', uom: i.uom, category: i.category, group: i.group, cost: n(i.stdCost), price: n(i.salePrice), reorderLevel: n(i.reorderLevel), ...(i.stdCost === null ? { costHidden: true } : {}), ...(i.unapproved ? { unapproved: true } : {}),
+export const mapItem = (i: SItem): Item => ({ sku: i.sku, name: i.name, barcode: i.barcode ?? '', uom: i.uom, category: i.category, group: i.group, cost: n(i.stdCost), price: n(i.salePrice), reorderLevel: n(i.reorderLevel), ...(i.stdCost === null ? { costHidden: true } : {}), ...(i.unapproved ? { unapproved: true } : {}), ...(i.hasVariants ? { hasVariants: true } : {}),
   ...(n(i.minPrice) > 0 ? { minPrice: n(i.minPrice) } : {}), ...(i.taxCode ? { taxCode: i.taxCode } : {}), ...(i.hsCode ? { hsCode: i.hsCode } : {}), ...(i.origin ? { origin: i.origin } : {}), ...(i.batchTracked ? { batchTracked: true } : {}),
   ...(i.brand ? { brand: i.brand } : {}), ...(i.division ? { division: i.division } : {}), ...(i.department ? { department: i.department } : {}), ...(i.itemType ? { itemType: i.itemType } : {}),
   ...(i.oldCode ? { oldCode: i.oldCode } : {}), ...(i.partNumber ? { partNumber: i.partNumber } : {}), ...(i.description ? { description: i.description } : {}), ...(i.hasExpiry ? { hasExpiry: true } : {}),
@@ -2010,14 +2010,14 @@ export const repayTrOnServer = (id: string) => api<{ docNo: string; interest: st
 
 /* ---- functionality list item 6: item variants, sales commissions, packages and shipments ---- */
 export interface SVariantAttr { name: string; values: { value: string; code: string; priceDelta?: string }[] }
-export interface SVariant { sku: string; name: string; barcode: string | null; cost: string; price: string; values: Record<string, string>; active: boolean; stock: string }
+export interface SVariant { sku: string; name: string; barcode: string | null; cost: string; price: string; values: Record<string, string>; active: boolean; stock: string; brand: string; description: string }
 export interface STemplate {
-  sku: string; name: string; price: string; cost: string; attributes: SVariantAttr[]; variants: SVariant[]; rowName: string; colName: string; cols: string[]
+  sku: string; name: string; brand: string; description: string; price: string; cost: string; attributes: SVariantAttr[]; variants: SVariant[]; rowName: string; colName: string; cols: string[]
   rows: { value: string; cells: ({ qty: number; skus: string[] } | null)[] }[]; total: number; missing: number; canEdit: boolean; made?: string[]
 }
 export const templatesOnServer = () => api<{ rows: { sku: string; name: string; price: string; variants: number }[]; canCreate: boolean }>('GET', '/item-templates')
 export const templateOnServer = (sku: string, wh = '') => api<STemplate>('GET', `/item-templates/${encodeURIComponent(sku)}${wh ? `?wh=${encodeURIComponent(wh)}` : ''}`)
-export const createTemplateOnServer = (b: { sku: string; name: string; category?: string; cost: string; price: string; reorderLevel?: string; attributes: { name: string; values: { value: string; code?: string; priceDelta?: string }[] }[] }) => api<STemplate>('POST', '/item-templates', b)
+export const createTemplateOnServer = (b: { sku: string; name: string; brand?: string; description?: string; category?: string; cost: string; price: string; reorderLevel?: string; attributes: { name: string; values: { value: string; code?: string; priceDelta?: string }[] }[] }) => api<STemplate>('POST', '/item-templates', b)
 export const makeVariantsOnServer = (sku: string) => api<STemplate>('POST', `/item-templates/${encodeURIComponent(sku)}/variants`, {})
 /* ---------------- item catalogue: category tree, attributes, product families (BR-16 to BR-20) ---------------- */
 export const catNewOnServer = (name: string, parentId: string | null) => api<CatNode>('POST', '/item-categories', { name: name.trim(), parentId })
@@ -2028,9 +2028,9 @@ export type CatAttrIn = { name: string; unit: string; kind: CatAttr['kind']; opt
 export const catAttrNewOnServer = (catId: string, a: CatAttrIn) => api<CatAttr>('POST', `/item-categories/${encodeURIComponent(catId)}/attributes`, a)
 export const catAttrUpdateOnServer = (a: CatAttr, ch: Partial<CatAttrIn> & { active?: boolean }) =>
   api<CatAttr>('PUT', `/item-category-attributes/${encodeURIComponent(a.id)}`, { name: a.name, unit: a.unit, kind: a.kind, options: a.options, required: a.required, filterable: a.filterable, sort: a.sort, active: a.active, ...ch, version: a.version })
-export interface FamilyIn { sku: string; name: string; brand: string; catId: string | null; spec: Record<string, string>; uom: string; cost: string; price: string; category?: string
+export interface FamilyIn { sku: string; name: string; brand: string; description: string; catId: string | null; spec: Record<string, string>; uom: string; cost: string; price: string; category?: string
   attributes: { name: string; values: { value: string }[] }[]
-  variants: { values: Record<string, string>; sku: string; name: string; barcode?: string; uom?: string; cost?: string; price?: string }[] }
+  variants: { values: Record<string, string>; sku: string; name: string; barcode?: string; uom?: string; cost?: string; price?: string; description?: string }[] }
 export const createFamilyOnServer = (b: FamilyIn) => api<STemplate & { made: string[] }>('POST', '/item-templates', b)
 export const repriceTemplateOnServer = (sku: string, price: string) => api<STemplate>('POST', `/item-templates/${encodeURIComponent(sku)}/reprice`, { price })
 

@@ -47,7 +47,7 @@ export function makeVariants(d: Data, sku: string, by: string, only?: string[], 
     if (only && !only.includes(vs)) continue
     if (d.items.some(i => i.sku === vs)) continue
     const price = round2(t.price + combo.reduce((s, v) => s + (v.priceDelta ?? 0), 0))
-    const it: Item = { sku: vs, name: `${t.name} ${combo.map(v => v.value).join(' ')}`, barcode: nextBarcode(d), uom: t.uom, category: t.category, group: t.group, cost: round2(t.cost * price / t.price), price, reorderLevel, variantOf: t.sku, attrs: Object.fromEntries((t.attributes ?? []).map((a, i) => [a.name, combo[i].value])) }
+    const it: Item = { sku: vs, name: `${t.name} ${combo.map(v => v.value).join(' ')}`, barcode: nextBarcode(d), uom: t.uom, category: t.category, group: t.group, ...(t.brand ? { brand: t.brand } : {}), ...(t.description ? { description: t.description } : {}), cost: round2(t.cost * price / t.price), price, reorderLevel, variantOf: t.sku, attrs: Object.fromEntries((t.attributes ?? []).map((a, i) => [a.name, combo[i].value])) }
     d.items.push(it); made.push(it)
   }
   if (!made.length) fail('All the variants already exist.')

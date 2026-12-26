@@ -66,6 +66,7 @@ export const FIELD_HELP_A_L: Record<string, string> = {
   'assigned-to': 'The person responsible for this task or call. It appears in their list of work to do.',
   'attachment': 'A file or picture sent with the message, such as the invoice PDF.',
   'attachments': 'Files sent with the message. Customers receive them on WhatsApp.',
+  'another-attribute': 'One more property the variants differ by, such as Beam angle or Pack size. Optional; up to ten in all.',
   'attribute': 'A property that tells variants apart, such as Colour or Size. Each value of it becomes a separate variant with its own code and stock.',
   'attribute-1': 'The first property that tells variants apart, such as Colour.',
   'attribute-2': 'A second property, such as Size, if the product varies in two ways. Optional.',

@@ -91,6 +91,8 @@ export function scanFields(root = 'src'): FoundField[] {
       for (const m of src.matchAll(/<dt>([A-Z][^<{]*)<\/dt>/g)) out.push({ file: rel, line: lineOf(m.index!), kind: 'label', raw: m[1], labels: [m[1]], dynamic: false })
       for (const m of src.matchAll(/className="paper-lbl">([A-Z][^<{]*)</g)) out.push({ file: rel, line: lineOf(m.index!), kind: 'label', raw: m[1], labels: [m[1]], dynamic: false })
     }
+    // the opening stock boxes of a new item are named by what a screen reader says: aria-label={`Opening expiry ${i + 1}`}
+    for (const m of src.matchAll(/aria-label=\{`(Opening [a-z ]+?) \$\{/g)) out.push({ file: rel, line: lineOf(m.index!), kind: 'grid', raw: m[1], labels: [m[1]], dynamic: false })
     // the line grids of documents: column headings written as <th>{tr('Quantity')}</th> (or tGoods, round 8: a goods "Receipt")
     for (const m of src.matchAll(/<th[^>]*>\{(?:t[rx]?|tGoods)\('([^']+)'\)\}/g)) out.push({ file: rel, line: lineOf(m.index!), kind: 'grid', raw: m[1], labels: [m[1]], dynamic: false })
   }

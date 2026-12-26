@@ -1,7 +1,7 @@
 import { useItemRate } from '../lib/priceTax'
 import { WithTax } from '../components/LinePrice'
-import { useEffect, useState } from 'react'
-import { BadgePercent, Box, CheckCircle2, Layers, PackageCheck, Plus, Tag, Target, Truck, Undo2, Wallet, AlertTriangle } from 'lucide-react'
+import { Fragment, useEffect, useState } from 'react'
+import { BadgePercent, Box, CheckCircle2, Layers, PackageCheck, Pencil, Plus, Tag, Target, Truck, Undo2, Wallet, AlertTriangle } from 'lucide-react'
 import { useApp } from '../lib/store'
 import {
   templatesOnServer, templateOnServer, createTemplateOnServer, makeVariantsOnServer, repriceTemplateOnServer,
@@ -12,7 +12,9 @@ import {
 import { DataTable } from '../components/DataTable'
 import { Kpi } from '../components/Kpi'
 import { Btn, PageHeader, Section, Field, Badge, FormCtl, Modal } from '../components/ui'
-import { t, tCount, tf } from '../lib/i18n'
+import { t, t as tr, tCount, tf } from '../lib/i18n'
+import { MAX_AXES, MAX_PREVIEW, MAX_VARIANTS } from '../lib/catalogue'
+import { ListSelect } from '../components/ListSelect'
 import { addDays, fmtAED, fmtDate, today } from '../lib/util'
 
 /* Functionality list item 6 on the server: item variants, sales commissions, packages and shipments. Each screen
@@ -23,7 +25,7 @@ const n = (x: string | number | null | undefined) => Number(x ?? 0)
 const q = (x: string | number) => { const v = Number(x); return Number.isInteger(v) ? String(v) : v.toFixed(2) }
 
 /* ---------------- item variants ---------------- */
-type TplForm = { sku: string; name: string; cost: string; price: string; reorderLevel: string; a1: string; v1: string; a2: string; v2: string }
+type TplForm = { sku: string; name: string; cost: string; price: string; reorderLevel: string; brand: string; description: string; attrs: { name: string; values: string }[] }
 /** "12W, 18W +6" → values, with the surcharge after a plus sign. */
 const parseValues = (s: string) => s.split(',').map(x => x.trim()).filter(Boolean).map(x => {
   const [value, delta] = x.split('+').map(y => y.trim())
@@ -45,9 +47,11 @@ export function ServerVariantsPage() {
   useEffect(() => { if (sel) templateOnServer(sel, wh).then(setT, () => setT(null)); else setT(null) }, [sel, wh, idx.data])
   const save = () => form && void serverAct(() => createTemplateOnServer({
     sku: form.sku, name: form.name, cost: form.cost, price: form.price, reorderLevel: form.reorderLevel || '0',
-    attributes: [{ name: form.a1, values: parseValues(form.v1) }, ...(form.a2.trim() ? [{ name: form.a2, values: parseValues(form.v2) }] : [])],
+    brand: form.brand, description: form.description.trim(),
+    attributes: form.attrs.filter((a, i) => i === 0 || a.name.trim()).map(a => ({ name: a.name.trim(), values: parseValues(a.values) })),
   }), r => `${r.sku} created with ${r.made?.length ?? 0} variants.`).then(r => { if (r) { setForm(null); setSel(r.sku); setT(r); void reloadList() } })
-  const combos = form ? Math.max(1, parseValues(form.v1).length) * (form.a2.trim() ? Math.max(1, parseValues(form.v2).length) : 1) : 0
+  const combos = form ? form.attrs.reduce((c, a, i) => c * (i === 0 || a.name.trim() ? Math.max(1, parseValues(a.values).length) : 1), 1) : 0
+  const setAttr = (i: number, p: Partial<TplForm['attrs'][number]>) => setForm(f => f && { ...f, attrs: f.attrs.map((a, j) => j === i ? { ...a, ...p } : a) })
 
   return (
     <div>
@@ -55,21 +59,26 @@ export function ServerVariantsPage() {
         actions={list?.canCreate && !form ? <span className="inline-form">
           {/* item catalogue (BR-16, BR-20): a family with brand and category, made from a preview of the variants ticked */}
           <Btn variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'item-new', family: true })} data-testid="var-new-family">New product family</Btn>
-          <Btn icon={<Plus size={16} />} onClick={() => setForm({ sku: '', name: '', cost: '', price: '', reorderLevel: '', a1: 'Wattage', v1: '', a2: 'Colour', v2: '' })} data-testid="var-new">New template</Btn></span> : undefined} />
+          <Btn icon={<Plus size={16} />} onClick={() => setForm({ sku: '', name: '', cost: '', price: '', reorderLevel: '', brand: '', description: '', attrs: [{ name: 'Wattage', values: '' }, { name: 'Colour', values: '' }] })} data-testid="var-new">New template</Btn></span> : undefined} />
       {form && <Section title="New item template" actions={<Btn onClick={() => setForm(null)}>Cancel</Btn>}>
         <div className="form-grid">
           <Field label="Template code" required><input value={form.sku} onChange={e => setForm({ ...form, sku: e.target.value.toUpperCase() })} placeholder="e.g. LSP" data-testid="var-sku" /></Field>
           <Field label="Name" required><input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="e.g. LED slim panel" data-testid="var-name" /></Field>
+          <Field label="Brand" hint={tr('Optional. Every variant takes it')}><ListSelect list="brand" noun="brand" value={form.brand} onChange={v => setForm(f => f && { ...f, brand: v || '' })} testid="var-brand" /></Field>
+          <Field label="Description" wide hint={tr('The common description: every variant starts with it. One variant can have its own')}><textarea rows={2} maxLength={2000} value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} data-testid="var-desc" /></Field>
           <Field label="Base cost (AED)" required><input value={form.cost} onChange={e => setForm({ ...form, cost: e.target.value })} inputMode="decimal" data-testid="var-cost" /><WithTax sku="cost" excl={form.cost.trim() === '' ? undefined : Number(form.cost)} rate={rateFor('')} onExcl={v => setForm({ ...form, cost: String(v) })} testid="var-cost-tax" /></Field>
           <Field label="Base selling price (AED)" required><input value={form.price} onChange={e => setForm({ ...form, price: e.target.value })} inputMode="decimal" data-testid="var-price" /><WithTax sku="price" excl={form.price.trim() === '' ? undefined : Number(form.price)} rate={rateFor('')} onExcl={v => setForm({ ...form, price: String(v) })} testid="var-price-tax" /></Field>
           <Field label="Reorder level per variant"><input value={form.reorderLevel} onChange={e => setForm({ ...form, reorderLevel: e.target.value })} inputMode="decimal" data-testid="var-reorder" /></Field>
-          <Field label="First attribute" required><input value={form.a1} onChange={e => setForm({ ...form, a1: e.target.value })} data-testid="var-a1" /></Field>
-          <Field label="Its values" wide hint="Separate with commas. Add a surcharge after a plus sign, e.g. 12W, 18W +6"><input value={form.v1} onChange={e => setForm({ ...form, v1: e.target.value })} placeholder="12W, 18W +6, 24W +12" data-testid="var-v1" /></Field>
-          <Field label="Second attribute (optional)"><input value={form.a2} onChange={e => setForm({ ...form, a2: e.target.value })} data-testid="var-a2" /></Field>
-          <Field label="Its values" wide><input value={form.v2} onChange={e => setForm({ ...form, v2: e.target.value })} placeholder="Warm white, Cool white, Daylight +2" data-testid="var-v2" /></Field>
+          <Field label="First attribute" required><input value={form.attrs[0].name} onChange={e => setAttr(0, { name: e.target.value })} data-testid="var-a1" /></Field>
+          <Field label="Its values" wide hint="Separate with commas. Add a surcharge after a plus sign, e.g. 12W, 18W +6"><input value={form.attrs[0].values} onChange={e => setAttr(0, { values: e.target.value })} placeholder="12W, 18W +6, 24W +12" data-testid="var-v1" /></Field>
+          {form.attrs.slice(1).map((a, k) => { const i = k + 1; return <Fragment key={i}>
+            <Field label={i === 1 ? 'Second attribute (optional)' : 'Another attribute (optional)'}><input value={a.name} maxLength={30} onChange={e => setAttr(i, { name: e.target.value })} placeholder={i === 1 ? undefined : 'e.g. Beam angle'} data-testid={`var-a${i + 1}`} /></Field>
+            <Field label="Its values" wide><input value={a.values} onChange={e => setAttr(i, { values: e.target.value })} placeholder={i === 1 ? 'Warm white, Cool white, Daylight +2' : undefined} data-testid={`var-v${i + 1}`} /></Field>
+          </Fragment> })}
         </div>
-        <div className="inline-form"><span className="small muted" data-testid="var-count">{combos} variant{combos === 1 ? '' : 's'} will be made.</span>
-          <Btn variant="primary" disabled={busy || !form.sku || !form.name || !form.v1.trim()} onClick={save} data-testid="var-save">Create template and variants</Btn></div>
+        {form.attrs.length < MAX_AXES && <p><button type="button" className="link small" onClick={() => setForm(f => f && { ...f, attrs: [...f.attrs, { name: '', values: '' }] })} data-testid="var-add-attr">{tr('Add another attribute')}</button></p>}
+        <div className="inline-form"><span className="small muted" data-testid="var-count">{combos} variant{combos === 1 ? '' : 's'} will be made.{combos > MAX_VARIANTS ? ` ${tf('Up to {max} at once: take out some values.', { max: MAX_VARIANTS })}` : ''}</span>
+          <Btn variant="primary" disabled={busy || !form.sku || !form.name || !form.attrs[0].values.trim() || combos > MAX_VARIANTS} onClick={save} data-testid="var-save">Create template and variants</Btn></div>
       </Section>}
 
       <div className="toolbar slim">
@@ -88,21 +97,23 @@ export function ServerVariantsPage() {
           <Kpi icon={<CheckCircle2 size={18} />} label="Attributes" value={String(t.attributes.length)} sub={t.attributes.map(a => a.name).join(' × ')} />
         </div>
         <Section title={`${t.sku} · ${t.name}: stock by ${t.rowName}${t.colName ? ` and ${t.colName}` : ''}`}
-          actions={t.canEdit && t.missing > 0 ? <Btn variant="primary" disabled={busy} onClick={() => void serverAct(() => makeVariantsOnServer(t.sku), r => `${r.made?.length ?? 0} variants made.`).then(r => r && setT(r))} data-testid="var-make">Make the {t.missing} missing</Btn> : undefined}>
+          actions={t.canEdit && t.missing > 0 && t.missing + t.variants.length <= MAX_PREVIEW ? <Btn variant="primary" disabled={busy} onClick={() => void serverAct(() => makeVariantsOnServer(t.sku), r => `${r.made?.length ?? 0} variants made.`).then(r => r && setT(r))} data-testid="var-make">Make the {t.missing} missing</Btn> : undefined}>
           <table className="dt" data-testid="var-matrix"><thead><tr><th>{t.rowName}</th>{t.cols.map(c => <th key={c} className="num">{c}</th>)}</tr></thead>
             <tbody>{t.rows.map(r => <tr key={r.value}><td><b>{r.value}</b></td>{r.cells.map((c, i) => <td key={i} className="num">{c ? <span title={c.skus.join(', ')}>{q(c.qty)}</span> : <span className="muted">–</span>}</td>)}</tr>)}</tbody></table>
         </Section>
         <Section title="Variants" actions={t.canEdit || can('finance', 'create') ? <div className="inline-form">
           {can('finance', 'create') && <Btn onClick={() => openDrawer({ kind: 'item-ledgers', sku: t.sku, family: true, keep: true })} data-testid="var-ledgers">Ledger accounts</Btn>}
           {t.canEdit && <>
+          <Btn icon={<Pencil size={16} />} onClick={() => openDrawer({ kind: 'item-edit', sku: t.sku })} data-testid="var-edit-family">{tr('Edit common details')}</Btn>
           <input value={base} onChange={e => setBase(e.target.value)} placeholder={`New base price (now ${q(t.price)})`} inputMode="decimal" aria-label="New base price" data-testid="var-base" /><WithTax sku="base price" excl={base.trim() === '' ? undefined : Number(base)} rate={rateFor(t.sku)} onExcl={v => setBase(String(v))} testid="var-base-tax" />
           <Btn disabled={busy || !(n(base) > 0)} onClick={() => void serverAct(() => repriceTemplateOnServer(t.sku, base), `New base price set on all ${t.variants.length} variants; each surcharge kept.`).then(r => { if (r) { setT(r); setBase('') } })} data-testid="var-reprice">Reprice all</Btn>
           </>}
         </div> : undefined}>
           <div data-testid="var-list"><DataTable tools cols={[
-            { key: 'sku', label: 'Item code' }, { key: 'name', label: 'Name' }, ...t.attributes.map(a => ({ key: `a_${a.name}`, label: a.name })),
+            { key: 'sku', label: 'Item code' }, { key: 'name', label: 'Name' }, { key: 'brand', label: 'Brand' }, { key: 'description', label: 'Description' }, ...t.attributes.map(a => ({ key: `a_${a.name}`, label: a.name })),
             { key: 'barcode', label: 'Barcode' }, { key: 'cost', label: 'Cost', type: 'aed' as const }, { key: 'price', label: 'Price', type: 'aed' as const }, { key: 'stock', label: 'Stock', type: 'num' as const },
-          ]} rows={t.variants.map(v => ({ _id: v.sku, sku: v.sku, name: v.name, barcode: v.barcode ?? '', cost: n(v.cost), price: n(v.price), stock: n(v.stock), ...Object.fromEntries(t.attributes.map(a => [`a_${a.name}`, v.values[a.name] ?? ''])) }))} empty="No variants yet." /></div>
+          ]} rows={t.variants.map(v => ({ _id: v.sku, sku: v.sku, name: v.name, brand: v.brand || '—', description: v.description || '—', barcode: v.barcode ?? '', cost: n(v.cost), price: n(v.price), stock: n(v.stock), ...Object.fromEntries(t.attributes.map(a => [`a_${a.name}`, v.values[a.name] ?? ''])) }))} onRowClick={r => openDrawer({ kind: 'item', sku: r._id })} empty="No variants yet." /></div>
+          <p className="small muted">{tr('Click a variant to open it; its brand and description can be its own. A new common brand or description on the family goes to every variant that has not been given its own.')}</p>
           <p className="small muted">Each variant is an ordinary item: buy it, transfer it, count it and sell it by its own code or barcode.</p>
         </Section>
       </>}
