@@ -12,5 +12,26 @@
 /* where the slider stands in a heading, a popup or a side list rather than a filter bar */
 .page-actions .date-slicer, .inline-form .date-slicer, .grid-dates .date-slicer { flex: 0 1 230px; }
 .rb-dates .date-slicer, .rb-s-dates .date-slicer, .ph-controls .date-slicer { grid-column: 1 / -1; flex: 1 1 100%; max-width: 420px; }
-@media (max-width: 760px) { .date-slicer { flex: 1 1 100%; max-width: none; } .ds-hit { min-height: 44px; } .ds-handle { width: 24px; height: 24px; margin-block-start: -12px; margin-inline-start: -12px; } }
+/* on a phone (26 Dec, the user: not congested on phones): the slider has its own line, From and To stand side by side above it,
+   the other filters fall in two even columns, and the handles stand outside the period so they never cover each other */
+@media (max-width: 760px) {
+  .date-slicer, .page-actions .date-slicer, .inline-form .date-slicer, .grid-dates .date-slicer { flex: 1 1 100%; max-width: none; }
+  .ds-hit { min-height: 44px; padding-inline: 12px; }
+  .ds-handle { width: 24px; height: 24px; margin-block-start: -12px; margin-inline-start: -12px; }
+  .ds-two .ds-hit { padding-inline: 24px; }
+  .ds-two .ds-handle.ds-start { margin-inline-start: -24px; }
+  .ds-two .ds-handle.ds-end { margin-inline-start: 0; }
+  :has(> .date-slicer) > label { flex: 1 1 calc(50% - 8px); min-width: 0; }
+  :has(> .date-slicer) > label:not(:has(input[type=date])):has(+ label input[type=date]) { flex-basis: 100%; }
+  :has(> .date-slicer) > label input:not([type=checkbox], [type=radio]), :has(> .date-slicer) > label select { width: 100%; max-width: none; min-width: 0; }
+  .rb-s-dates:has(> .date-slicer) .field { min-width: 0; }
+  .inline-form:has(> .date-slicer) > input[type=date] { flex: 1 1 calc(50% - 22px); }
+  .page-actions:has(> .date-slicer) > select { flex: 1 1 100%; }
+  .grid-dates:has(> .date-slicer) { display: flex; flex-wrap: wrap; width: 100%; }
+  .grid-dates:has(> .date-slicer) > select { flex: 1 1 100%; }
+  .grid-dates:has(> .date-slicer) > input { flex: 1 1 0; min-width: 0; }
+  /* Daily Sales: the day before and the day after stay on the line of the dates */
+  .page-actions > .date-slicer:has(+ .btn) { order: 1; }
+  .page-actions:has(> .date-slicer + .btn) > label { flex-basis: 110px; }
+}
 @media print { .date-slicer { display: none !important; } }
