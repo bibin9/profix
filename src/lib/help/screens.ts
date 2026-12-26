@@ -1190,6 +1190,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     { title: 'Set a control', clicks: [
       { do: 'For each rule choose Refuse, Hold for approval, Warn only or Off.' },
       { do: 'New sales orders, deliveries and stock entries follow the rule from now on.' },
+      { do: 'For Grace days and Highest line discount, type the number, then click Save beside it.' },
     ] },
     { title: 'Freeze customers who do not pay', clicks: [
       { do: 'Beside Freeze customers who don\'t pay, type how many days an invoice may stay unpaid after its due date, then click Save. 0 turns it off.' },

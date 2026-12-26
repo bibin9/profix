@@ -997,7 +997,7 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines
   const late = customerId && ctl.creditDays !== 'off' ? overdueInvoices(d, customerId) : []
   const exposure = customerId ? customerExposure(d, customerId) : 0
   const limit = cust?.creditLimit ?? 0
-  const over = limit > 0 && exposure + (net + vatAmt + ro) > limit + 0.005
+  const over = ctl.creditLimit !== 'off' && limit > 0 && exposure + (net + vatAmt + ro) > limit + 0.005
   const policy = riskPolicyOf(d)
   const rated = useCustomerRating(policy !== 'off' ? cust?.id : undefined), rating = cust ? rated : undefined
   // 26 Dec: a customer frozen for not paying gets no new order or invoice; a confirmed order may still be changed to the same or less
