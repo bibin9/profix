@@ -141,7 +141,7 @@ export function EnquiryNew({ customerId, editId }: { customerId?: string; editId
         <BranchField value={f.branchId} onChange={v => setF(x => ({ ...x, branchId: v }))} testid="enq-branch" />
         <Field label="Ship from"><MasterSelect kind="warehouse" value={f.wh} onChange={v => setF({ ...f, wh: v })}>{idx.data.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
       </div>
-      <LineEditor side="sell" lines={lines} onChange={setLines} amountLabel="List price" defaultAmount={(i, u) => priceFor(idx.data, f.customerId, i.sku, undefined, u)} priceOf={{ customerId: f.customerId }} />
+      <LineEditor wh={f.wh} side="sell" lines={lines} onChange={setLines} amountLabel="List price" defaultAmount={(i, u) => priceFor(idx.data, f.customerId, i.sku, undefined, u)} priceOf={{ customerId: f.customerId }} />
       {att.picker}
     </Drawer>
   )
@@ -265,7 +265,7 @@ export function QuoteNew({ fromEnquiry, customerId, items, editId, reviseId }: {
           <Field label="Enquiry" wide><select value={enq} onChange={e => { setEnq(e.target.value); resetFx(custOf('enquiry', e.target.value, f.customerId)) }} data-testid="qn-enquiry">{open.map(e => <option key={e.id} value={e.id}>{e.no} · {idx.customers.get(e.customerId)?.name} · {e.subject}</option>)}</select></Field>
         </div>
         {pick && server && <><p className="info-note" data-testid="qn-from-enquiry">From enquiry <b>{pick.no}</b>: change any quantity or price, add items or remove lines. The enquiry stays as it was.</p>
-          <LineEditor key={enq} side="sell" withDisc withVat defaultDisc={customerDiscount(idx.data, pick.customerId)} lines={elines} onChange={setElines} party={pick.customerId || undefined} amountLabel="Unit price" defaultAmount={(i, u) => priceFor(idx.data, pick.customerId, i.sku, undefined, u)} priceOf={{ customerId: pick.customerId }} fx={lineFx} taxCol={taxColFor(pick.customerId)} rateTools={sku => <PriceHistoryButton sku={sku} side="sales" partyId={pick.customerId || undefined} />} />
+          <LineEditor wh={pick.wh} key={enq} side="sell" withDisc withVat defaultDisc={customerDiscount(idx.data, pick.customerId)} lines={elines} onChange={setElines} party={pick.customerId || undefined} amountLabel="Unit price" defaultAmount={(i, u) => priceFor(idx.data, pick.customerId, i.sku, undefined, u)} priceOf={{ customerId: pick.customerId }} fx={lineFx} taxCol={taxColFor(pick.customerId)} rateTools={sku => <PriceHistoryButton sku={sku} side="sales" partyId={pick.customerId || undefined} />} />
           {elines.length > 0 && <QuoteTotals lines={elines} rate={rateFor(pick.customerId)} adjust={{ disc, setDisc, ro: roundOff, setRo: setRoundOff, fx: lineFx }} />}</>}
         {pick && !server && <Section title="Lines from the enquiry"><table data-qcols="4" className="dt dt-stack"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th className="num">{tx('Qty')}</th><th className="num">{tx('Price')}</th></tr></thead>
           <tbody>{pick.lines.map(l => <tr key={l.sku}><td><ItemLink sku={l.sku} /> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><ItemCols sku={l.sku} desc={l.desc} /><td className="num"><QtyShown sku={l.sku} qty={l.qty} uom={l.uom} mix={l.mix} /></td><td className="num">{fmtAED(l.price)}</td></tr>)}</tbody></table>
@@ -281,7 +281,7 @@ export function QuoteNew({ fromEnquiry, customerId, items, editId, reviseId }: {
           <CurrencyPicker value={fxp} onChange={setFxp} date={today()} partyCurrency={idx.data.customers.find(c => c.id === f.customerId)?.currency} allowed={allowedCurrencies(idx.data.customers.find(c => c.id === f.customerId))} kept={from ? from.fx?.currency ?? currencyCode() : undefined} testid="qn" />
           {expiryField}
         </div>
-        <LineEditor side="sell" withDisc withVat defaultDisc={customerDiscount(idx.data, f.customerId)} lines={lines} onChange={setLines} party={f.customerId || undefined} amountLabel="Unit price" defaultAmount={(i, u) => priceFor(idx.data, f.customerId, i.sku, undefined, u)} priceOf={{ customerId: f.customerId }} fx={lineFx} taxCol={taxColFor(f.customerId)} rateTools={sku => <PriceHistoryButton sku={sku} side="sales" partyId={f.customerId || undefined} />} />
+        <LineEditor wh={f.wh} side="sell" withDisc withVat defaultDisc={customerDiscount(idx.data, f.customerId)} lines={lines} onChange={setLines} party={f.customerId || undefined} amountLabel="Unit price" defaultAmount={(i, u) => priceFor(idx.data, f.customerId, i.sku, undefined, u)} priceOf={{ customerId: f.customerId }} fx={lineFx} taxCol={taxColFor(f.customerId)} rateTools={sku => <PriceHistoryButton sku={sku} side="sales" partyId={f.customerId || undefined} />} />
         {lines.length > 0 && <QuoteTotals lines={lines} rate={rateFor(f.customerId)} adjust={server ? { disc, setDisc, ro: roundOff, setRo: setRoundOff, fx: lineFx } : undefined} />}
         {!server && fxp.currency !== currencyCode() && lines.length > 0 && <p className="small"><FxTotal fx={fxp} aed={round2(docValue(lines.map(l => ({ qty: l.qty, price: l.amount ?? 0 }))) * (1 + VAT_RATE))} label={`Quotation total in ${fxp.currency}`} testid="qn-fx-total" /></p>}
       </>}

@@ -96,7 +96,7 @@ export function STENew({ purpose, draft, projectId, branchId }: { purpose: 'Mate
       </div>
       {damage && <p className="small muted">Posting: debit {account} {idx.data.accounts.find(a => a.code === account)?.name}, credit 1300 Inventory, at average cost. If an insurer or supplier will pay for it, book their claim later with a journal.</p>}
       {server && account === usual && lines.some(l => idx.items.get(l.sku)?.ledgers?.stock_adjust) && <p className="small muted" data-testid="ste-own-ledger">{tf('{skus}: posts to the stock adjustment account chosen on the item.', { skus: [...new Set(lines.filter(l => idx.items.get(l.sku)?.ledgers?.stock_adjust).map(l => l.sku))].join(', ') })}</p>}
-      <LineEditor lines={lines} onChange={setLines} amountLabel={issue ? undefined : 'Unit cost'} defaultAmount={it => it.cost}
+      <LineEditor wh={wh} lines={lines} onChange={setLines} amountLabel={issue ? undefined : 'Unit cost'} defaultAmount={it => it.cost}
         info={(sku, qty) => { const onHand = notBelowZero(balance(idx.data, sku, wh)); const free = damage ? onHand : notBelowZero(balance(idx.data, sku, wh) - reservedQty(idx.data, sku, wh)); return issue ? <span className={qty > free ? 'bad-text' : 'muted'}>{free} {damage ? 'on hand' : 'free here'}{qty > free && neg ? ' · stock will go negative' : ''}</span> : <span className="muted">{onHand} on hand</span> }} />
       {att.picker}
     </Drawer>

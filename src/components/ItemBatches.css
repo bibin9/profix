@@ -1,0 +1,35 @@
+/* What is left of each purchase (26 Dec): beside the item dropdown's list, under the row on a phone, and in Find items */
+.ib h4 { margin: 0 0 6px; font-size: 13px; overflow-wrap: anywhere; }
+.ib-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.ib-table th { text-align: start; font-weight: 600; font-size: 12px; color: var(--muted); padding: 4px 6px; background: var(--surface-2); white-space: nowrap; }
+.ib-table td { padding: 5px 6px; border-top: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
+.ib-table th.num, .ib-table td.num { text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ib-table tfoot td { border-top: 1.5px solid var(--line-strong, var(--line)); font-weight: 700; background: var(--surface-2); }
+.ib-table tr.ib-here td { background: var(--teal-soft); }
+.ib-doc { display: block; }
+.ib-sub { display: block; font-size: 12px; color: var(--muted); }
+.ib-note { margin: 6px 0 0; font-size: 12px; color: var(--muted); }
+.ip-detail > .ib { padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px solid var(--line); }
+.ip-row > .ib { grid-column: 1 / -1; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
+
+/* an item's row in the dropdown: name and total on one line, each warehouse under it */
+.ss-item { display: flex; flex-direction: column; gap: 3px; width: 100%; min-width: 0; }
+.ss-item-top { display: flex; align-items: baseline; gap: 10px; }
+.ss-item-name { flex: 1; min-width: 0; }
+.ss-avail { flex: none; font-weight: 700; font-size: 13px; color: var(--green); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ss-avail.none { color: var(--muted); font-weight: 600; }
+.ss-stores { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 12.5px; font-weight: 400; color: var(--muted); }
+.ss-stores b { color: var(--text); font-variant-numeric: tabular-nums; }
+.ss-stores .here { color: var(--teal); font-weight: 600; }
+
+/* the list and the purchases side by side */
+.ss-cols { display: flex; flex: 1; min-height: 0; }
+.ss-cols > .ss-list { flex: 1; min-width: 0; }
+.ss-side { flex: 0 0 44%; min-width: 300px; max-width: 460px; overflow-y: auto; overscroll-behavior: contain; padding: 8px 12px 12px; border-inline-start: 1px solid var(--line-2, var(--line)); }
+.ss-side-card:not(:empty) { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.ss-under { margin: 2px 6px 10px; padding: 10px; border: 1px solid var(--line-2, var(--line)); border-radius: 8px; background: var(--bg); }
+.ss-under:empty { display: none; }
+.ss-sheet .ib-table { font-size: 14px; }
+.ss-sheet:has(.ss-under) { max-height: 85vh; }
+/* the item's own card, drawn under its purchases instead of over the list */
+.rp-card.rp-in-list, .rp-card.rp-card-insight.rp-in-list { position: static; width: auto; max-height: none; overflow: visible; border: 0; border-radius: 0; box-shadow: none; padding: 0; animation: none; background: none; }

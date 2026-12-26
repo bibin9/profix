@@ -428,7 +428,7 @@ export function TransferNew({ preset, edit }: { preset?: { sku?: string; toWh?: 
         <WhSelect label="To (destination)" value={toWh} onChange={setTo} exclude={fromWh} testid="transfer-to" others={others} />
         <Field label="Note" wide><input value={note} onChange={e => setNote(e.target.value)} placeholder={tx('Optional reason or reference')} /></Field>
       </div>
-      <LineEditor lines={lines} onChange={setLines} pick={transferable} pickRefused={i => tf('{sku} is a service or non-stock item: it is never in a warehouse, so it cannot be transferred.', { sku: i.sku })} info={(sku, qty) => {
+      <LineEditor wh={fromWh} lines={lines} onChange={setLines} pick={transferable} pickRefused={i => tf('{sku} is a service or non-stock item: it is never in a warehouse, so it cannot be transferred.', { sku: i.sku })} info={(sku, qty) => {
         if (!fromWh) return null
         const a = st.avail(sku, fromWh)
         return <span className={qty > a ? 'neg' : ''}>{idx.whs.get(fromWh)?.name.replace(' Warehouse', '')}: <b>{a}</b> available{toWh && idx.whs.has(toWh) ? <> · {idx.whs.get(toWh)?.name.replace(' Warehouse', '')}: {st.onHand(sku, toWh)} on hand</> : null}{qty > a ? ' · not enough stock' : ''}</span>
@@ -685,7 +685,7 @@ export function PONew({ preset, amend }: { preset?: { sku?: string; wh?: string;
         {afterReceipt ? <Field label="Currency"><div className="muted" data-testid="po-currency-kept">{amendPo!.fx ? `${amendPo!.fx.currency} · ${tx('rate kept from the order')}` : currencyCode()}</div></Field>
           : <CurrencyPicker value={fxp} onChange={setFxp} date={today()} partyCurrency={idx.data.suppliers.find(s => s.id === supplierId)?.currency} side="suppliers" allowed={allowedCurrencies(idx.data.suppliers.find(s => s.id === supplierId))} kept={amendPo && amendPo.supplierId === supplierId ? amendPo.fx?.currency ?? currencyCode() : undefined} testid="po" />}
       </div>
-      <LineEditor side="buy" withDisc={server} pick={server ? transferable : undefined} pickRefused={i => notOnPO(i.sku)} party={supplierId || undefined} locks={afterReceipt ? lockOf : undefined} fx={fxp.currency === currencyCode() ? undefined : { currency: fxp.currency, rate: pickRate(fxp) }} lines={lines} onChange={setLines} amountLabel="Unit cost" defaultAmount={i => (supplierId ? lastPurchaseRate(idx.data, supplierId, i.sku)?.price : undefined) ?? cost(i.sku)} taxCol={showTax && taxCodes ? { all: taxCodes, choices: taxChoices(taxCodes, 'buy', supVat), defaultFor: buyTax } : undefined}
+      <LineEditor side="buy" withDisc={server} pick={server ? transferable : undefined} pickRefused={i => notOnPO(i.sku)} wh={wh} party={supplierId || undefined} locks={afterReceipt ? lockOf : undefined} fx={fxp.currency === currencyCode() ? undefined : { currency: fxp.currency, rate: pickRate(fxp) }} lines={lines} onChange={setLines} amountLabel="Unit cost" defaultAmount={i => (supplierId ? lastPurchaseRate(idx.data, supplierId, i.sku)?.price : undefined) ?? cost(i.sku)} taxCol={showTax && taxCodes ? { all: taxCodes, choices: taxChoices(taxCodes, 'buy', supVat), defaultFor: buyTax } : undefined}
         info={sku => { const last = supplierId ? lastPurchaseRate(idx.data, supplierId, sku) : undefined; const it = idx.items.get(sku)
         // BRD v1.2, BR-49: one compact row of flags per line; each flag's detail opens over the line on hover, focus or tap
         return <>{badLines.includes(sku) && <span className="neg" role="status" data-testid={`po-nonstock-${sku}`}>{notOnPO(sku)}</span>}<LineFlags className="so-checks" testid={`line-flags-${sku}`}>
@@ -842,7 +842,7 @@ export function POView({ id, draft }: { id: string; draft?: DraftEdit }) {
       </Section>
       {server && canReceive && !billsOnlyFirst(po) && can('procurement', 'post') && <Section title="Also delivered: items not on the order">
         <p className="muted small" data-testid="po-extra-note">{tx('Add anything the supplier sent that this order does not have. It comes in on the same goods receipt at the cost you enter; the order stays as it is. Bill it from the goods receipt.')}</p>
-        <LineEditor side="buy" party={po.supplierId} lines={extra} onChange={setExtra} amountLabel="Cost" defaultAmount={it => it.cost} />
+        <LineEditor wh={po.wh} side="buy" party={po.supplierId} lines={extra} onChange={setExtra} amountLabel="Cost" defaultAmount={it => it.cost} />
       </Section>}
       {po.grns?.length ? <Section title={tf('Goods receipts ({n})', { n: po.grns.length })}>
         <table className="dt dt-stack" data-testid="po-grns"><thead><tr><th>{tx('Goods receipt')}</th><th>{tx('Date')}</th><th>{tx('Received into')}</th><th>{tx('Items')}</th><th>{tx('Supplier delivery note')}</th></tr></thead>
@@ -1191,7 +1191,7 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines
             ? <label className="field" style={{ marginTop: 8 }}><span className="field-label">Reason to sell on credit anyway (kept in the audit trail)</span><input value={riskReason} onChange={e => setRiskReason(e.target.value)} placeholder={tAttr('e.g. Advance cheque received; MD approved')} data-testid="so-risk-reason" /></label>
             : <div style={{ marginTop: 6 }}>Only Finance can sell to this customer on credit. Take cash at the counter, or ask Finance.</div>)}
         </div>}
-        <LineEditor side="sell" withDisc withVat defaultDisc={customerDiscount(d, customerId)} lines={lines} onChange={setLines} party={customerId || undefined} amountLabel="Unit price" defaultAmount={(i, u) => priceFor(d, customerId, i.sku, direct ? invDate : today(), u)} priceOf={{ customerId, date: direct ? invDate : today() }} info={checks}
+        <LineEditor wh={wh} side="sell" withDisc withVat defaultDisc={customerDiscount(d, customerId)} lines={lines} onChange={setLines} party={customerId || undefined} amountLabel="Unit price" defaultAmount={(i, u) => priceFor(d, customerId, i.sku, direct ? invDate : today(), u)} priceOf={{ customerId, date: direct ? invDate : today() }} info={checks}
           taxCol={showTax && taxCodes ? { all: taxCodes, choices: taxChoices(taxCodes, 'sell', custVat), defaultFor: saleTax } : undefined} fx={lineFx} stockAt={wh ? sku => st.avail(sku, wh) : undefined} rateTools={sku => <PriceHistoryButton sku={sku} side="sales" partyId={customerId || undefined} />} />
         <ShortageBox s={buying} />
         <div className="paper-foot">

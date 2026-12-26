@@ -163,7 +163,7 @@ export function DealNew({ preset, editId }: { preset?: { stage?: string; custome
         <button role="radio" aria-checked={mode === 'amount'} className={`seg-btn${mode === 'amount' ? ' on' : ''}`} onClick={() => setMode('amount')} data-testid="deal-mode-amount">{tx('Estimated amount only')}</button>
       </div>
       {mode === 'amount' ? <div className="form-grid"><Field label={`Estimated amount (${fxp.currency}, before VAT)`}><input type="number" min={0} step={500} value={amount} onChange={e => setAmount(Number(e.target.value))} data-testid="deal-amount" /></Field></div>
-        : <LineEditor side="sell" lines={lines} onChange={setLines} amountLabel="Quoted price" defaultAmount={(i, u) => priceFor(idx.data, f.customerId, i.sku, undefined, u)} priceOf={{ customerId: f.customerId }} fx={foreign ? { currency: fxp.currency, rate } : undefined} />}
+        : <LineEditor wh={f.wh} side="sell" lines={lines} onChange={setLines} amountLabel="Quoted price" defaultAmount={(i, u) => priceFor(idx.data, f.customerId, i.sku, undefined, u)} priceOf={{ customerId: f.customerId }} fx={foreign ? { currency: fxp.currency, rate } : undefined} />}
       <div className="totals"><b>Deal value {fmtAED(value)}</b>{foreign && <FxTotal fx={fxp} aed={value} label={`Deal value in ${fxp.currency}`} testid="deal-fx-total" />}</div>
     </Drawer>
   )

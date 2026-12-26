@@ -66,7 +66,7 @@ export function MRNew() {
         <Field label="Needed by"><input type="date" value={neededBy} min={today()} onChange={e => setNeeded(e.target.value)} /></Field>
         <Field label="What for?" wide><input value={purpose} onChange={e => setPurpose(e.target.value)} placeholder={tAttr('e.g. Site stock for Al Qasimia school fit-out')} data-testid="mr-purpose" /></Field>
       </div>
-      <LineEditor side="buy" lines={lines} onChange={setLines} />
+      <LineEditor wh={wh} side="buy" lines={lines} onChange={setLines} />
     </Drawer>
   )
 }
@@ -145,7 +145,7 @@ export function RFQNew({ preset }: { preset?: RfqPreset } = {}) {
         <Field label="Suppliers" wide><div className="chips" data-testid="rfq-sups">{supList.map(s => <label key={s.id} className="check"><input type="checkbox" checked={sups.includes(s.id)} onChange={e => setSups(e.target.checked ? [...sups, s.id] : sups.filter(x => x !== s.id))} data-testid={`rfq-sups-${s.id}`} /> {s.name}<GradeMark card={grades.get(s.id)} /></label>)}<NewSupplierLink onAdd={id => setSups(x => x.includes(id) ? x : [...x, id])} testid="rfq-new-supplier" /></div>
           {sups.length < 2 && <p className="small bad-text" data-testid="rfq-sups-hint">Tick at least two suppliers so their prices can be compared.</p>}</Field>
       </div>
-      <LineEditor side="buy" lines={lines} onChange={setLines} />
+      <LineEditor wh={wh} side="buy" lines={lines} onChange={setLines} />
     </Drawer>
   )
 }

@@ -90,7 +90,7 @@ export function TransferRequestNew({ preset, edit }: { preset?: { sku?: string; 
         <Field label={tx('Note')} wide><input value={note} onChange={e => setNote(e.target.value)} maxLength={500} placeholder={tx('Optional reference')} data-testid="trq-note" /></Field>
       </div>
       {from && from.branchId === toBranch && <p className="callout small" data-testid="trq-same-branch">{tx('Both warehouses are in the same branch, so no approval is needed: this is saved as an ordinary draft transfer.')}</p>}
-      <LineEditor lines={lines} onChange={setLines} pick={transferable} pickRefused={i => tf('{sku} is a service or non-stock item: it is never in a warehouse, so it cannot be transferred.', { sku: i.sku })} info={(sku, qty) => {
+      <LineEditor wh={fromWh} lines={lines} onChange={setLines} pick={transferable} pickRefused={i => tf('{sku} is a service or non-stock item: it is never in a warehouse, so it cannot be transferred.', { sku: i.sku })} info={(sku, qty) => {
         if (!fromWh) return null
         const a = avail?.get(sku)
         return <span className={a !== undefined && qty > a ? 'neg' : ''} data-testid={`trq-avail-${sku}`}>{from?.name.replace(' Warehouse', '')}: <b>{avail ? fmtQty(a ?? 0) : '…'}</b> {tx('available')}{a !== undefined && qty > a ? ` · ${tx('more than they have')}` : ''}</span>

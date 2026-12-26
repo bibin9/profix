@@ -110,7 +110,7 @@ export function RecordPreviewHost() {
     let showT = 0, hideT = 0, tipT = 0, holdT = 0, heldT = 0, held = false, keyboard = false
     let pending: HTMLElement | null = null
     let tipFor: HTMLElement | null = null
-    const inOverlay = (el: Element | null) => !!el?.closest('.rp-card, .rp-panel, .rp-tip')
+    const inOverlay = (el: Element | null) => !!el?.closest('.rp-card, .rp-panel, .rp-tip, .ss-side')
     /** The record behind an element: its own mark, a dropdown row, or a link whose words name a record. */
     const recOf = (el: HTMLElement): { anchor: HTMLElement; kind: RecKind; id: string } | null => {
       if (el.closest(EDITABLE)) return null
@@ -359,15 +359,17 @@ function PreviewCard({ c, ctx, cache, server, onDetails }: { c: Card; ctx: Previ
   // an item in a document's Add item list: the smart preview for that document's customer or supplier (21 Dec)
   const ins = c.kind === 'item' ? c.anchor.closest<HTMLElement>('.ss-pop[data-insight]')?.dataset.insight : undefined
   const [insMode, insParty] = ins ? ins.split(':') as [InsightMode, string] : []
+  // 26 Dec: on an item list the card goes under the item's purchases, beside the list, so it never covers the rows
+  const slot = c.kind === 'item' ? c.anchor.closest('.ss-pop')?.querySelector('.ss-side-card') : null
   return createPortal(
-    <div ref={ref} className={cx(c.pinned ? 'rp-card pinned' : 'rp-card', insMode && 'rp-card-insight')} style={style} role="dialog" aria-label={`${res.ok ? t(res.rec.kindLabel) : ''} ${name}`.trim()}
+    <div ref={ref} className={cx(c.pinned ? 'rp-card pinned' : 'rp-card', insMode && 'rp-card-insight', slot && 'rp-in-list')} style={slot ? undefined : style} role="dialog" aria-label={`${res.ok ? t(res.rec.kindLabel) : ''} ${name}`.trim()}
       data-testid="record-preview" data-rec={recAttr(c.kind, c.id)} data-pinned={c.pinned || undefined}
-      onPointerLeave={e => { if (e.pointerType === 'mouse' && !c.pinned) { const to = e.relatedTarget as Node | null; if (!(to && c.anchor.contains(to))) window.setTimeout(() => { if (getCard() === c) hidePreview(true) }, GRACE_MS) } }}
+      onPointerLeave={e => { if (e.pointerType === 'mouse' && !c.pinned) { const to = e.relatedTarget as Node | null; if (!(to && (c.anchor.contains(to) || slot?.parentElement?.contains(to)))) window.setTimeout(() => { if (getCard() === c) hidePreview(true) }, GRACE_MS) } }}
       onKeyDown={trap}>
       {(c.pinned || (!res.ok && res.reason !== 'loading')) && <button ref={closeRef} type="button" className="rp-close" onClick={() => { hidePreview(); if (c.anchor.isConnected && c.anchor.matches('button')) c.anchor.focus({ preventScroll: true }) }} aria-label={t('Close preview')} data-testid="rp-close"><X size={16} aria-hidden /></button>}
       {body}
       {insMode && res.ok && <ItemInsight sku={c.id} mode={insMode} party={insParty || undefined} compact />}
-    </div>, document.body)
+    </div>, slot ?? document.body)
 }
 
 function CardBody({ rec, server, onDetails, viewRef }: { rec: RecordPreview; server: boolean; onDetails: () => void; viewRef: React.RefObject<(HTMLButtonElement & HTMLAnchorElement) | null> }) {

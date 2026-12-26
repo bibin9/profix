@@ -813,6 +813,8 @@ export interface Role { id: string; name: string; description: string; locked?: 
   roleDocsOnly?: boolean
   /** May send goods out on a delivery note before the store holds them, where Workflow Studio allows it (client list 23 Dec, DN-04). */
   deliverNoStock?: boolean
+  /** false: what items were bought for is left out of the item dropdown for this role (client, 26 Dec). Shown unless switched off. */
+  showItemCost?: boolean
   /** The CRM records the role sees: of its branches (unset or all), of the teams the user manages, or their own (CRM stage 0). */
   crmScope?: 'all' | 'team' | 'own' }
 export interface AppUser { id: string; name: string; email: string; username?: string; roleId: string; branches: 'all' | string[]; active: boolean }

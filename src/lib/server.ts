@@ -632,7 +632,7 @@ export async function loadServerData(me: Me, changes: BookChanges | null = null,
   d.inactiveCustomers = customers.filter(c => !c.active).map(c => ({ ...mapParty(c), inactive: true as const }))
   d.inactiveSuppliers = suppliers.filter(c => !c.active).map(c => ({ ...mapParty(c), inactive: true as const }))
   if (accounts.length) d.accounts = accounts.map((a): Account => ({ code: a.code, name: a.name, type: a.type, ...(a.bank ? { bank: true } : {}), ...(a.system ? { system: true } : {}), ...(a.groupId ? { groupId: a.groupId } : {}), ...(a.purpose ? { purpose: a.purpose } : {}), ...(a.itemUse?.length ? { itemUse: a.itemUse } : {}) }))
-  if (roles.length) d.roles = roles.map(r => ({ id: r.id, name: r.name, description: r.description ?? '', locked: r.locked, perms: r.perms, ...(r.roleDocsOnly ? { roleDocsOnly: true } : {}), ...(r.deliverNoStock ? { deliverNoStock: true } : {}), ...(r.crmScope && r.crmScope !== 'all' ? { crmScope: r.crmScope } : {}) }))
+  if (roles.length) d.roles = roles.map(r => ({ id: r.id, name: r.name, description: r.description ?? '', locked: r.locked, perms: r.perms, ...(r.roleDocsOnly ? { roleDocsOnly: true } : {}), ...(r.deliverNoStock ? { deliverNoStock: true } : {}), ...(r.showItemCost === false ? { showItemCost: false } : {}), ...(r.crmScope && r.crmScope !== 'all' ? { crmScope: r.crmScope } : {}) }))
   else d.roles = d.roles.map(r => (r.id === me.user.roleId ? { ...r, ...(me.user.roleName ? { name: me.user.roleName } : {}), perms: me.perms, ...(me.user.roleDocsOnly ? { roleDocsOnly: true } : {}) } : r))
   // a role made in this company (not one of the starting roles) is not in the list a user without Settings gets: add it from
   // the session, so the screens follow that role's own rights and screens and never fall back to another role's
@@ -1097,7 +1097,7 @@ export const patchUserOnServer = (id: string, patch: { roleId?: string; active?:
 export const roleOnServer = (r: Role) => api('PUT', `/roles/${r.id}`, { name: r.name.trim() || 'Role', description: r.description ?? '',
   perms: { ...Object.fromEntries(SERVER_MODULES.map(m => [m, r.perms[m as keyof Role['perms']] ?? []])),
     ...Object.fromEntries(Object.entries(r.perms).filter(([k, v]) => k.includes(':') && (SERVER_MODULES as readonly string[]).includes(k.split(':')[0]!) && (v ?? []).length > 0)) },
-  ...(r.roleDocsOnly !== undefined ? { roleDocsOnly: r.roleDocsOnly } : {}), ...(r.deliverNoStock !== undefined ? { deliverNoStock: r.deliverNoStock } : {}), ...(r.crmScope !== undefined ? { crmScope: r.crmScope } : {}) })
+  ...(r.roleDocsOnly !== undefined ? { roleDocsOnly: r.roleDocsOnly } : {}), ...(r.deliverNoStock !== undefined ? { deliverNoStock: r.deliverNoStock } : {}), ...(r.showItemCost !== undefined ? { showItemCost: r.showItemCost } : {}), ...(r.crmScope !== undefined ? { crmScope: r.crmScope } : {}) })
 /** A customer's lead stage. */
 export async function partyStageOnServer(id: string, stage: NonNullable<Party['stage']>) {
   const cur = await api<Record<string, unknown> & { version: number }>('GET', `/customers/${id}`)
