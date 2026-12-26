@@ -12,7 +12,7 @@ import { useApp, WithBooks, type DrawerSpec } from '../lib/store'
 import { asReversed } from '../lib/asReversed'
 import type { Data } from '../lib/types'
 import { t as tx, tf } from '../lib/i18n'
-import { Drawer, Field, Modal, AsideBlock, AsideRow, Badge, Section } from '../components/ui'
+import { Drawer, Modal, Badge, Section, DocFacts } from '../components/ui'
 import { Btn, Actions } from './common'
 import { Attachments } from '../components/Attachments'
 import { RecordDetails } from '../components/RecordDetails'
@@ -279,14 +279,10 @@ export function PostingDraftView({ id }: { id: string }) {
   return (
     <Drawer wide title={tf('{type} draft {no}', { type: tx(d.typeLabel), no: d.draftNo })} subtitle={<>{status} {d.status === 'draft' && <span className="muted">{tx(staff ? d.approval?.status === 'pending' ? 'It goes on by itself once it is approved.' : 'It is not sent for approval until it is submitted.' : d.approval ? 'Nothing is posted to stock or the books yet.' : 'Nothing is posted to stock or the books until it is submitted.')}</span>}</>}
       top={may('edit') ? <Btn size="sm" icon={<Pencil size={15} />} onClick={edit} data-testid="pdraft-edit">Edit</Btn> : undefined}
-      aside={<AsideBlock title="Draft">
-        <AsideRow label="Saved by">{d.createdByName || '—'}</AsideRow>
-        <AsideRow label="Saved on">{fmtDate(d.createdAt.slice(0, 10))}</AsideRow>
-        {d.updatedByName && d.updatedAt !== d.createdAt && <AsideRow label="Last changed by">{d.updatedByName}</AsideRow>}
-        {branch && <AsideRow label="Branch">{branch}</AsideRow>}
-        <AsideRow label="Age">{tf('{n} days', { n: d.ageDays })}</AsideRow>
-        {d.submittedDocNo && <AsideRow label={staff ? 'Submitted as' : 'Posted as'}>{d.submittedDocNo}</AsideRow>}
-      </AsideBlock>}
+      head={<DocFacts items={[['Document', tx(d.typeLabel)], !!d.party && [PARTY_WORDS[d.docType] ?? 'Customer or supplier', <span key="p" data-testid="pdraft-party">{d.party}</span>], !!d.date && ['Date', fmtDate(d.date)],
+        d.amount != null && ['Amount', <b key="a" data-testid="pdraft-amount">{fmtAED(Number(d.amount))}</b>], !!branch && ['Branch', branch],
+        ['Saved by', d.createdByName || '—'], ['Saved on', fmtDate(d.createdAt.slice(0, 10))], !!d.updatedByName && d.updatedAt !== d.createdAt && ['Last changed by', d.updatedByName], ['Age', tf('{n} days', { n: d.ageDays })],
+        !!d.submittedDocNo && [staff ? 'Submitted as' : 'Posted as', d.submittedDocNo], !!d.summary && ['Details', d.summary]]} />}
       footer={<Actions>
         {may('delete') && <Btn variant="danger" icon={<Trash2 size={15} />} disabled={busy} onClick={() => setAsk(true)} data-testid="pdraft-delete">Delete draft</Btn>}
         {may('submit') && !stopped && <Btn variant="primary" icon={approved ? <Check size={15} /> : <Send size={15} />} disabled={busy} onClick={submit} data-testid="pdraft-submit">{approved && !staff ? 'Post' : 'Submit'}</Btn>}
@@ -296,13 +292,6 @@ export function PostingDraftView({ id }: { id: string }) {
         <FrozenBanner id={custId || undefined} />
         {d.lastError && d.status === 'draft' && <div className="callout warn" data-testid="pdraft-error"><b>{tx('The last Submit was refused:')}</b> {d.lastError}</div>}
         {!!d.toCheck && <div className="callout warn" data-testid="pdraft-to-check">{d.toCheck === 1 ? tx('1 point read from the bill is still to check. Click Edit, check it and save. Submit then appears.') : tf('{n} points read from the bill are still to check. Click Edit, check them and save. Submit then appears.', { n: d.toCheck })}</div>}
-        <div className="form-grid">
-          <Field label="Document">{tx(d.typeLabel)}</Field>
-          {d.party && <Field label={PARTY_WORDS[d.docType] ?? 'Customer or supplier'}><span data-testid="pdraft-party">{d.party}</span></Field>}
-          {d.date && <Field label="Date">{fmtDate(d.date)}</Field>}
-          {d.amount != null && <Field label="Amount"><b data-testid="pdraft-amount">{fmtAED(Number(d.amount))}</b></Field>}
-          {d.summary && <Field label="Details" wide>{d.summary}</Field>}
-        </div>
         {d.docType === 'stock_count' && Array.isArray(d.payload?.counts) && <CountLines payload={d.payload} system={(d.form?.system ?? {}) as Record<string, number>} />}
         {d.payload && <DraftLines payload={d.payload} path={d.path} shown={d.form?.shown} />}
         {d.docType === 'invoice' && <DraftAdvances d={d} mayEdit={may('edit')} />}

@@ -1,5 +1,6 @@
 /* Client, 26 Dec ("Don't congested in phones"): the Quotation, Order, Delivery bar on top of every document was cut off at the
-   right edge of a phone. Every step must be on the screen, whole, without sliding, on every document that has the bar. */
+   right edge of a phone. Every step must be on the screen, whole, without sliding, on every document that has the bar.
+   Later the same day the client hid the bar for now: this file switches it on in its own browser, so it is right when it is shown again. */
 import { test, expect, type Locator, type Page } from '@playwright/test'
 import { addItem } from './add-item'
 import { forgetBranches } from './branch-memory'
@@ -56,6 +57,7 @@ const cut = (page: Page) => page.getByTestId('doc-steps').last().evaluate(ol => 
 for (const [width, lang] of [[360, 'en'], [390, 'ar'], [700, 'en'], [1280, 'en']] as const) test(`every step of the document bar is whole at ${width} px (${lang})`, async ({ browser }) => {
   test.setTimeout(150_000)
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } }), page = await ctx.newPage()
+  await page.addInitScript(() => localStorage.setItem('profix.e2e.stepBar', '1'))
   await signIn(page, 'layla')
   const c = await customer(page), s = await supplier(page), line = [{ sku: 'LED-12', qty: '10', unitPrice: '40' }]
   const q = await post(page, '/quotations', { customerId: c.id, branchId: 'BR-DXB', wh: WH, lines: line })
@@ -76,6 +78,9 @@ for (const [width, lang] of [[360, 'en'], [390, 'ar'], [700, 'en'], [1280, 'en']
     await openRow(page, url, no); await expect(page.getByTestId('doc-steps').last()).toBeVisible()
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/bar-${width}-${lang}-${name}.png` })
     expect(await cut(page), `${name} at ${width}`).toEqual([])
+    // one bar, with the steps of its own chain in order
+    await expect(drawer(page).getByTestId('doc-steps')).toHaveCount(1)
+    if (lang === 'en') expect((await drawer(page).locator('.doc-steps li .ds-text b').allTextContents()).map(s => s.replace(/ · .*$/, ''))).toEqual(name === 'transfer' ? ['Dispatched', 'In transit', 'Received'] : ['quotation', 'order', 'invoice'].includes(name) ? ['Quotation', 'Order', 'Delivery', 'Invoice', 'Payment'] : ['Order', 'Receipt', 'Bill', 'Payment'])
   }
   await ctx.close()
 })

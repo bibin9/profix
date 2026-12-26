@@ -3,7 +3,7 @@ import { Eye, Undo2 } from 'lucide-react'
 import { printView } from '../lib/printDoc'
 import { advanceView } from '../lib/officePaper'
 import { useApp } from '../lib/store'
-import { Btn, Drawer, Field, KV, Section, StatusBadge } from '../components/ui'
+import { Btn, Drawer, Field, Section, StatusBadge, DocFacts } from '../components/ui'
 import { Actions } from './common'
 import { ProfileLink } from '../components/ProfileLink'
 import { RecordDetails } from '../components/RecordDetails'
@@ -99,11 +99,11 @@ export function DepositView({ side, id }: { side: Side; id: string }) {
   const openDocs = left > 0.004 ? (c ? invoicesForAdvance(d, c).map(i => ({ id: i.id, no: i.no, date: i.date, left: invoiceBalance(i) })) : recoverableBills(d, s!).map(b => ({ id: b.id, no: b.no, date: b.date, left: billBalance(b) }))) : []
   const page = cust ? ['finance', 'customer-advances'] as const : ['procurement', 'advances'] as const
   const allocate = (docId: string, no: string, amount: number) => void serverAct(() => applyPartyAdvanceOnServer(side, id, docId, amount), tf('{amt} set against {no}.', { amt: fmtAED(amount), no })).then(r => { if (r) setAmt({}) })
-  return <Drawer wide top={<AdvancePrint side={side} id={id} />} title={<>{a.no} <StatusBadge status={depositStatus(a.amount, used, refunded)} /></>} subtitle={<><ProfileLink type={cust ? 'customers' : 'suppliers'} id={c ? c.customerId : s!.supplierId} /> · {t(cust ? 'Customer deposit' : 'Supplier advance')} · {fmtDate(a.date)}</>}
-    footer={screenOpen(page[0], page[1]) ? <Actions>{cust && left > 0.004 && can('finance', 'post') && <Btn icon={<Undo2 size={16} />} onClick={() => { closeAllDrawers(); navigate({ module: page[0], page: page[1] }) }} data-testid="deposit-refund">Refund on Customer Advances</Btn>}</Actions> : undefined}>
-    <KV items={[['Amount', <b key="a">{fmtAED(a.amount)}</b>], [cust ? 'Allocated to invoices' : 'Recovered from bills', <span key="u" data-testid="deposit-allocated">{fmtAED(used)}</span>], ...(refunded > 0 ? [['Refunded', fmtAED(refunded)] as [string, string]] : []),
+  return <Drawer wide top={<AdvancePrint side={side} id={id} />} title={<>{a.no} <StatusBadge status={depositStatus(a.amount, used, refunded)} /></>} subtitle={<><ProfileLink type={cust ? 'customers' : 'suppliers'} id={c ? c.customerId : s!.supplierId} /> · {t(cust ? 'Customer deposit' : 'Supplier advance')}</>}
+    head={<DocFacts items={[['Date', fmtDate(a.date)], ['Amount', <b key="a">{fmtAED(a.amount)}</b>], [cust ? 'Allocated to invoices' : 'Recovered from bills', <span key="u" data-testid="deposit-allocated">{fmtAED(used)}</span>], ...(refunded > 0 ? [['Refunded', fmtAED(refunded)] as [string, string]] : []),
       ['Unallocated', <b key="l" data-testid="deposit-left">{fmtAED(left)}</b>], [cust ? 'Received into' : 'Paid from', d.accounts.find(x => x.code === a.bankAccount)?.name ?? (a.bankAccount || t('No bank: a credit held'))],
-      ...(order ? [[cust ? 'Sales order' : 'Purchase order', order] as [string, string]] : []), ...(c?.vat ? [['VAT inside', fmtAED(c.vat)] as [string, string]] : []), ...(c?.ref ? [['Reference', c.ref] as [string, string]] : []), ...(a.note ? [['Note', a.note] as [string, string]] : [])]} />
+      ...(order ? [[cust ? 'Sales order' : 'Purchase order', order] as [string, string]] : []), ...(c?.vat ? [['VAT inside', fmtAED(c.vat)] as [string, string]] : []), ...(c?.ref ? [['Reference', c.ref] as [string, string]] : []), ...(a.note ? [['Note', a.note] as [string, string]] : [])]} />}
+    footer={screenOpen(page[0], page[1]) ? <Actions>{cust && left > 0.004 && can('finance', 'post') && <Btn icon={<Undo2 size={16} />} onClick={() => { closeAllDrawers(); navigate({ module: page[0], page: page[1] }) }} data-testid="deposit-refund">Refund on Customer Advances</Btn>}</Actions> : undefined}>
     <Section title="Allocations"><DepositUses side={side} id={id} uses={a.uses ?? []} /></Section>
     {left > 0.004 && can('finance', 'post') && <Section title={cust ? 'Set it against an open invoice' : 'Set it against an open bill'}>
       {openDocs.length ? <table className="dt dt-stack" data-testid="deposit-open"><thead><tr><th>{t(cust ? 'Invoice' : 'Bill')}</th><th>{t('Date')}</th><th className="num">{t('Left to pay')}</th><th className="num">{t('Allocate')}</th></tr></thead>

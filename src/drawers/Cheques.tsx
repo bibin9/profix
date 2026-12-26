@@ -5,7 +5,7 @@ import { printView } from '../lib/printDoc'
 import { chequeView } from '../lib/officePaper'
 import { t as tx } from '../lib/i18n'
 import { useApp } from '../lib/store'
-import { Drawer, Section, KV, StatusBadge, Field, DocStepper, AsideBlock, AsideRow } from '../components/ui'
+import { Drawer, Section, StatusBadge, Field, AsideBlock, AsideRow, DocHead } from '../components/ui'
 import { Btn, Postings, Actions } from './common'
 import { History } from '../components/Approvals'
 import { receivePDC, issuePDC, depositPDC, clearPDC, bouncePDC, cancelPDC, bouncedCount } from '../lib/tax'
@@ -38,16 +38,15 @@ export function PDCView({ id }: { id: string }) {
   const docs = c.allocations.map(a => inbound ? { a, doc: idx.data.invoices.find(i => i.id === a.docId), kind: 'invoice' as const } : { a, doc: idx.data.bills.find(b => b.id === a.docId), kind: 'bill' as const })
   const live = ['In hand', 'Deposited', 'Issued'].includes(c.status)
   return (
-    <Drawer wide top={<Btn icon={<Eye size={16} />} onClick={() => printView(idx.data, chequeView(c))} data-testid="pdc-print">{tx('Preview / PDF')}</Btn>} title={<>{c.no} <StatusBadge status={c.status} /></>} subtitle={<>{inbound ? 'Cheque from' : 'Cheque to'} {party?.name} · no. {c.chequeNo} · {c.bankName}</>}
-      head={<DocStepper steps={steps} />}
-      aside={<AsideBlock title="Cheque"><AsideRow label="Amount">{fmtAED(c.amount)}</AsideRow><AsideRow label="Dated">{fmtDate(c.chequeDate)}</AsideRow><AsideRow label={inbound ? 'Deposit to' : 'Drawn on'}>{bank}</AsideRow>{inbound && bouncedCount(idx.data, c.partyId) > 0 ? <AsideRow label="Returned cheques">{bouncedCount(idx.data, c.partyId)}</AsideRow> : null}</AsideBlock>}
+    <Drawer wide top={<Btn icon={<Eye size={16} />} onClick={() => printView(idx.data, chequeView(c))} data-testid="pdc-print">{tx('Preview / PDF')}</Btn>} title={<>{c.no} <StatusBadge status={c.status} /></>} subtitle={<>{inbound ? 'Cheque from' : 'Cheque to'} {party?.name}</>}
+      head={<DocHead steps={steps} items={[['Received from / paid to', party?.name ?? ''], ['Cheque number', c.chequeNo], ['Drawn on', c.bankName], ['Cheque date', fmtDate(c.chequeDate)], [inbound ? 'Received on' : 'Issued on', fmtDate(c.receivedOn)], ['Amount', fmtAED(c.amount)], !!c.depositedOn && ['Deposited on', fmtDate(c.depositedOn)], !!c.clearedOn && [inbound ? 'Cleared on' : 'Paid by bank on', fmtDate(c.clearedOn)], !!c.bouncedOn && ['Returned on', fmtDate(c.bouncedOn)], !!c.cancelledOn && ['Cancelled on', fmtDate(c.cancelledOn)]]} />}
+      aside={<AsideBlock title="Cheque"><AsideRow label={inbound ? 'Deposit to' : 'Drawn on'}>{bank}</AsideRow>{inbound && bouncedCount(idx.data, c.partyId) > 0 ? <AsideRow label="Returned cheques">{bouncedCount(idx.data, c.partyId)}</AsideRow> : null}</AsideBlock>}
       footer={live ? <Actions>
         {c.status === 'In hand' && <Btn perm={['finance', 'post']} variant="primary" disabled={busy || early} title={early ? `Dated ${fmtDate(c.chequeDate)}: the bank will not take it before then` : undefined} onClick={() => step('deposit', d => depositPDC(d, c.id, t, user.id), `${c.no} deposited to ${bank}.`)} data-testid="pdc-deposit">Deposit</Btn>}
         {(c.status === 'Deposited' || c.status === 'Issued') && <Btn perm={['finance', 'post']} variant="primary" disabled={busy || early} onClick={() => step('clear', d => clearPDC(d, c.id, t, user.id), inbound ? `${c.no} cleared. The money is in ${bank}.` : `${c.no} paid by the bank.`)} data-testid="pdc-clear">{inbound ? 'Mark cleared' : 'Mark paid by bank'}</Btn>}
       </Actions> : undefined}>
       {early && live && <p className="banner warn small" data-testid="pdc-early"><AlertTriangle size={15} aria-hidden /> Dated {fmtDate(c.chequeDate)}. It can be {inbound ? 'deposited' : 'presented'} from that day, in {Math.max(0, Math.round((new Date(c.chequeDate).getTime() - new Date(t).getTime()) / 86400000))} days.</p>}
       {c.status === 'Bounced' && <p className="banner warn small" data-testid="pdc-bounced"><AlertTriangle size={15} aria-hidden /> Returned unpaid on {fmtDate(c.bouncedOn!)}: {c.reason}. The invoices it settled are open again.</p>}
-      <KV items={[['Received from / paid to', party?.name ?? ''], ['Cheque number', c.chequeNo], ['Drawn on', c.bankName], ['Cheque date', fmtDate(c.chequeDate)], [inbound ? 'Received on' : 'Issued on', fmtDate(c.receivedOn)], ['Amount', fmtAED(c.amount)]]} />
       <Section title={inbound ? 'Invoices it settles' : 'Bills it settles'}>
         {docs.map(({ a, doc, kind }) => <div key={a.docId} className="wh-row"><span><button className="link" onClick={() => doc && openDrawer({ kind, id: doc.id })}>{doc ? ('supplierRef' in doc ? `${doc.no} · ${doc.supplierRef}` : doc.no) : a.docId}</button></span><span>{fmtAED(a.amount)}</span></div>)}
       </Section>

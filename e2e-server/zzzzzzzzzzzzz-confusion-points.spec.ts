@@ -53,8 +53,9 @@ test('sales order: one stepper, and part-delivery buttons only once a part quant
   test.skip((await first.locator('.empty-cell').count()) > 0, 'no sales order in this data')
   await first.click()
   const journey = top(page).getByTestId('so-journey')
-  // UAT 11 Dec: the one stepper is the shared chain inside the journey box
-  if (await journey.count()) { await expect(top(page).getByTestId('doc-steps')).toHaveCount(1); await expect(journey.getByTestId('doc-steps')).toHaveCount(1) }
+  // 26 Dec (client): no step bar; the journey box holds the order's details once
+  await expect(top(page).getByTestId('doc-steps')).toHaveCount(0)
+  if (await journey.count()) { await expect(top(page).getByTestId('doc-facts')).toHaveCount(1); await expect(journey.getByTestId('doc-facts')).toHaveCount(1) }
   await expect(top(page).getByTestId('so-dn-part')).toHaveCount(0)
   await shot(page, 'c-so-one-stepper')
 })

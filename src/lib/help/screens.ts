@@ -1695,8 +1695,8 @@ const DEC15_HELP: Record<string, Pick<ScreenHelp, 'steps'> & Partial<ScreenHelp>
   'finance:bills': { steps: [
     { title: 'A bill that covers several purchase orders', clicks: [
       { do: 'In the Purchase Bills list, read the Source column.', see: 'A bill made from several orders is one row, and Source names every order.' },
-      { do: 'Open the bill.', see: '"Covers PO-…, PO-…" names each order; click a number to open it. The order step and Linked documents show every order, the goods receipt once, and any return made on either order.' },
-      { do: 'Open the second order of that bill.', see: 'Its Bill step shows the bill as done and its Linked documents list the bill.' },
+      { do: 'Open the bill.', see: '"Covers PO-…, PO-…" names each order; click a number to open it. The details at the top and Linked documents show every order, the goods receipt once, and any return made on either order.' },
+      { do: 'Open the second order of that bill.', see: 'Its details at the top name the bill, and its Linked documents list it.' },
     ] },
   ], terms: ['Linked documents'] },
   'procurement:orders': { steps: [
@@ -1714,7 +1714,7 @@ const DEC15_HELP: Record<string, Pick<ScreenHelp, 'steps'> & Partial<ScreenHelp>
     { title: 'See how much of each line is billed (Billed column)', clicks: [
       { do: 'Open a purchase order.', see: 'Each line shows Ordered, Received, Remaining and Billed.' },
       { do: 'Read Billed: how much of the line is already on a supplier bill.', see: 'Underneath, in orange, "… to bill" is what was received and still waits for the supplier\'s bill. Nothing is shown when everything received is billed.' },
-      { do: 'Who sees it: the buyer, Finance and the Owner. The warehouse sees no Billed column and no bills; on a fully billed order its Bill step simply reads Billed.' },
+      { do: 'Who sees it: the buyer, Finance and the Owner. The warehouse sees no Billed column and no bills; on a fully billed order the details at the top simply read Billed.' },
     ] },
     { title: 'Order in cartons and packets (mixed units)', clicks: [
       { do: 'Click New purchase order and add the item.', see: 'The unit box lists the item\'s packs, for example CTN = 20 PKT, and Mixed units….' },
@@ -1747,8 +1747,8 @@ const DEC15_HELP: Record<string, Pick<ScreenHelp, 'steps'> & Partial<ScreenHelp>
   ], mistakes: ['Promising a date to the customer from Available alone: point at the stock flag to see what other orders hold and what is coming in.', 'Reading No cost as a 100% margin: the item has no cost yet. Receive it, or give it a standard cost, and the margin appears.'], terms: ['To deliver', 'Line margin', 'No cost', 'Held for open orders', 'Coming in', 'Mixed units'] },
   'sales:invoices': { steps: [
     { title: 'An invoice made from several orders', clicks: [
-      { do: 'Open the invoice.', see: 'The order step and Linked documents name every order on it, and each delivery note once.' },
-      { do: 'Click one of the orders.', see: 'The order opens; its invoice step shows this invoice.' },
+      { do: 'Open the invoice.', see: 'The details at the top and Linked documents name every order on it, and each delivery note once.' },
+      { do: 'Click one of the orders.', see: 'The order opens; its Linked documents list this invoice.' },
     ] },
     { title: 'Stock and margin on a direct invoice', clicks: [
       { do: 'On New invoice, each line has the same flags as a new sales order.', see: 'Stock available with what other orders hold and what is coming in. Owner, Finance and Branch Manager also see the margin per line and for the invoice under the total.' },

@@ -44,7 +44,6 @@ export const FIELD_HELP_A_L: Record<string, string> = {
   'already-returned': 'How much of this line has already been returned on earlier returns. You cannot return more than was delivered or received.',
   'advance-amount': 'The money paid to the supplier now, ahead of the goods, against this purchase order. It cannot take the advances above the order total with VAT, and is set against the bill for this order.',
   'age': 'How many days ago the draft was saved. A draft older than 30 days is flagged in red and in Smart alerts.',
-  'customer-or-supplier': 'Who the document is for: the customer on a sale or receipt, the supplier on a purchase or payment.',
   'draft': 'Saved but not submitted. Nothing is posted to stock or the books until it is submitted.',
   'amount': 'The money amount of this line or document. Check whether the screen says before or after VAT, and in which currency.',
   'amount-to-pay': 'How much of this bill to pay now. Leave it blank to pay the ticked bill in full, or the bills due first when none is ticked. It cannot be more than the bill still owes.',

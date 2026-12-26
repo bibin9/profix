@@ -697,7 +697,7 @@ addClick('procure-to-pay', 'Receive the goods (GRN)', { do: 'Purchase › Goods 
 addClick('procure-to-pay', 'Record the supplier\'s bill', { do: 'A goods receipt that covers several orders: open the receipt and click Record supplier bill.', see: 'One bill opens with every order of that receipt ticked. Save it and the button disappears from the receipt.' })
 addClick('procure-to-pay', 'Record the supplier\'s bill', { do: 'On the purchase order, the Billed column shows how much of each line is billed and, underneath, what is still to bill.' })
 addClick('combine-buying', 'Several orders or goods receipts on one bill (Finance, Owner)', { do: 'Quicker from the receipt: open the goods receipt that took several orders and click Record supplier bill.', see: 'Bill several orders together opens with all its orders ticked. The bill list then shows one row naming every order.' })
-addClick('combine-selling', 'Several orders or delivery notes on one tax invoice (Sales, Finance, Owner)', { do: 'Open the invoice afterwards.', see: 'Its order step and Linked documents name every order, and each delivery note once.' })
+addClick('combine-selling', 'Several orders or delivery notes on one tax invoice (Sales, Finance, Owner)', { do: 'Open the invoice afterwards.', see: 'The details at its top and Linked documents name every order, and each delivery note once.' })
 addClick('transfer', 'Receive at the other end', { do: 'In the Transfers list each transfer is one row: Lines says how many items it moves, Received when it arrived. Click a row to see the items.' })
 
 /* 22 Dec: how every document moves, approvals, stock requests between branches, corrections, landed cost, write-offs, users
