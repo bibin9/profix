@@ -270,9 +270,9 @@ export function BillNew({ poId, supplierId, einv, draft }: { poId?: string; supp
   // report step 11 (21 Dec): how the bill will be paid; cash over the limits from 1 Jan 2027 can cost its VAT (warns only)
   const [payIntent, setPayIntent] = useState<PayMethod | ''>(df.payIntent ?? '')
   const cvSup = mode === 'po' ? poDoc?.supplierId : sup
-  const cvNet = mode === 'po' ? billNet : mode === 'items' ? (fxp.currency === currencyCode() ? gnet : round2(gnet * fr)) : (fxp.currency === currencyCode() ? Number(net) || 0 : round2((Number(net) || 0) * fr))
+  const cvNet = mode === 'po' ? billNet : mode === 'items' ? (fxp.currency === currencyCode() ? gsum.net : round2(gsum.net * fr)) : (fxp.currency === currencyCode() ? Number(net) || 0 : round2((Number(net) || 0) * fr))
   const cvNoVat = (s => s?.vatTreatment === 'overseas' || s?.vatTreatment === 'zero' || s?.vatStatus === 'unregistered')(idx.data.suppliers.find(x => x.id === cvSup))
-  const cvVat = mode === 'po' ? billVat : mode === 'items' ? (fxp.currency === currencyCode() ? gvat : round2(gvat * fr)) : cvNoVat ? 0 : round2(cvNet * VAT_RATE)
+  const cvVat = mode === 'po' ? billVat : mode === 'items' ? (fxp.currency === currencyCode() ? gsum.vat : round2(gsum.vat * fr)) : cvNoVat ? 0 : round2(cvNet * VAT_RATE)
   // Phase 5: fill the form from the file read; what the user then changes stays theirs
   const fillFrom = (f: BillFill, file: File | null, from?: { id: string; name: string }) => {
     if (file) { att.put(file, paper); setPaper(file) }
