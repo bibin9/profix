@@ -3,6 +3,7 @@
 // click a group to see its items and an item to see the invoices, credit notes and stock behind its figures; a document
 // opens in its own panel on top. Figures come from the server (posted documents and the stock ledger) for the branches
 // the user works in. Each item is counted once and quantities are only added within one unit.
+import { docColour } from '../lib/letterhead'
 import { PRINT_TAGLINE } from '../lib/brand'
 import { DateSlicer } from '../components/DateSlicer'
 import { useEffect, useState } from 'react'
@@ -145,7 +146,7 @@ export function ServerCatalogueReportsPage() {
     if (!tbl.rows.length) return
     const cols = shown(tbl.cols), num = (c: Col) => c.type === 'aed' || c.type === 'rate' || c.type === 'qty' || c.type === 'num' || c.type === 'pct'
     const tot = (c: Col) => (c.total && c.type === 'aed' ? aed(tbl.rows.reduce((t, x) => t + n(x[c.key]), 0)) : '')
-    printHtml(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(def.name)}</title><style>${STYLE(idx.data.company.brandColor ?? '#0f766e')} .grand td{font-weight:700;border-top:2px solid #111827}</style></head><body>
+    printHtml(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(def.name)}</title><style>${STYLE(docColour(idx.data.company))} .grand td{font-weight:700;border-top:2px solid #111827}</style></head><body>
       ${header(idx.data, [def.name, 'تقارير الفئات والعلامات التجارية'])}<p class="m" style="margin:10px 0">${esc(filterText)} · amounts in base currency, net of VAT</p>
       <table><thead><tr>${cols.map(c => `<th${num(c) ? ' class="n"' : ''}>${esc(c.label)}</th>`).join('')}</tr></thead><tbody>
       ${tbl.rows.map(x => `<tr>${cols.map(c => `<td${num(c) ? ' class="n"' : ''}>${esc(c.type === 'aed' ? aed(n(x[c.key])) : c.type === 'rate' ? fmtRate(n(x[c.key])) : c.type === 'date' ? fmtDate(String(x[c.key] ?? '')) : cell(c, x))}</td>`).join('')}</tr>`).join('')}

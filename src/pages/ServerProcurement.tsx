@@ -5,7 +5,9 @@ import { ItemCols, ItemHeads } from '../components/ItemFacts'
 import { ItemLink } from '../components/ProfileLink'
 import { tStatus, t as tx, tf } from '../lib/i18n'
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
-import { ArrowLeftRight, Award, Check, FileCheck2, FileSearch, Landmark, Plus, ShieldCheck, Ship, Tag, Trophy, Truck, Wallet, X, AlarmClock, Send, Pencil } from 'lucide-react'
+import { printView } from '../lib/printDoc'
+import { materialRequestView, rfqView } from '../lib/officePaper'
+import { Eye, ArrowLeftRight, Award, Check, FileCheck2, FileSearch, Landmark, Plus, ShieldCheck, Ship, Tag, Trophy, Truck, Wallet, X, AlarmClock, Send, Pencil } from 'lucide-react'
 import { useApp } from '../lib/store'
 import {
   materialRequestsOnServer, materialRequestOnServer, createMrOnServer, decideMrOnServer, mrTransferOnServer, mrRfqOnServer, rfqsOnServer, createRfqOnServer, rfqOfferOnServer, awardRfqOnServer, cancelRfqOnServer, updateMrOnServer, submitMrOnServer, updateRfqOnServer, submitRfqOnServer, draftSaved,
@@ -36,6 +38,8 @@ import { GradeMark, PartyRating, useSupplierGrades } from '../drawers/PartyRatin
 
 const n = (x: string | number | null | undefined) => Number(x ?? 0)
 const q = (x: string | number) => { const v = Number(x); return Number.isInteger(v) ? String(v) : v.toFixed(2) }
+/** The request as a page with the company's heading, on the list's panel and on its own panel alike. */
+const MrPrint = ({ mr }: { mr: SMaterialRequest }) => { const { idx } = useApp(); return <Btn icon={<Eye size={16} />} onClick={() => printView(idx.data, materialRequestView({ no: mr.docNo, date: mr.date, neededBy: mr.neededBy, whName: mr.whName, purpose: mr.purpose, by: mr.requestedByName ?? '', status: mr.status, lines: mr.lines.map(l => ({ sku: l.sku, qty: n(l.qty), desc: l.description })) }))} data-testid="mr-print">{tx('Preview / PDF')}</Btn> }
 const useWhs = () => { const { idx, branchesAllowed } = useApp(); return idx.data.warehouses.filter(w => branchesAllowed === 'all' || branchesAllowed.includes(w.branchId)) }
 const SupplierChips = ({ value, onChange, testid }: { value: string[]; onChange: (v: string[]) => void; testid?: string }) => {
   const { idx } = useApp()
@@ -110,7 +114,7 @@ export function ServerMRView({ id }: { id: string }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { void load() }, [id, idx.data])
   if (!mr) return <Drawer title="Material request"><p className={err ? 'ps-problems' : 'muted'}>{err || tx('Loading…')}</p></Drawer>
-  return <Drawer wide title={<>{mr.docNo} <StatusBadge status={mr.status} /></>} top={<ProgressButton of={{ type: 'material_request', id: mr.id }} testid="mr-progress" />} head={<MrFacts mr={mr} />}>
+  return <Drawer wide title={<>{mr.docNo} <StatusBadge status={mr.status} /></>} top={<><MrPrint mr={mr} /><ProgressButton of={{ type: 'material_request', id: mr.id }} testid="mr-progress" /></>} head={<MrFacts mr={mr} />}>
     {form ? <Section title={`Change ${mr.docNo}`} actions={<Btn onClick={() => setForm(null)}>Cancel</Btn>}><MrFields form={form} setForm={setForm} onSaved={r => { setForm(null); setMr(r) }} /></Section>
       : <MrBody inPanel mr={mr} after={() => void load()} onEdit={() => setForm(formOf(mr))} />}
     <RelatedDocs type="mr" id={mr.id} />
@@ -142,7 +146,7 @@ export function ServerMaterialRequestsPage() {
       {form && <Section title={form.editNo ? `Change ${form.editNo}` : 'New material request'} actions={<Btn onClick={() => setForm(null)}>Cancel</Btn>}>
         <MrFields form={form} setForm={setForm} onSaved={r => { setForm(null); setOpen(r.id); void reload() }} />
       </Section>}
-      {mr && <Section title={<>{mr.docNo} <StatusBadge status={mr.status} /></>} actions={<><ProgressButton key={mr.id} of={{ type: 'material_request', id: mr.id }} testid="mr-progress" /><Btn onClick={() => setOpen(null)}>Close</Btn></>}>
+      {mr && <Section title={<>{mr.docNo} <StatusBadge status={mr.status} /></>} actions={<><MrPrint mr={mr} /><ProgressButton key={mr.id} of={{ type: 'material_request', id: mr.id }} testid="mr-progress" /><Btn onClick={() => setOpen(null)}>Close</Btn></>}>
         <MrBody key={mr.id} mr={mr} after={() => void reload()} onEdit={() => { setForm(formOf(mr)); setOpen(null) }} />
         <RelatedDocs type="mr" id={mr.id} />
         <RecordDetails ledger={false}><History docId={mr.id} kind="material_request" /></RecordDetails>
@@ -209,7 +213,7 @@ export function ServerSupplierQuotesPage() {
         <LineEditor side="buy" lines={form.lines} onChange={lines => setForm({ ...form, lines })} />
         <div className="inline-form"><Btn variant="primary" disabled={busy || form.sups.length < 2} onClick={save} data-testid="rfq-save">Save</Btn>{form.editId ? <Btn onClick={() => setForm(null)} data-testid="rfq-edit-cancel">Cancel</Btn> : <FormCtl dirty={JSON.stringify(form) !== JSON.stringify(rfqBlank())} onReset={() => setForm(rfqBlank())} onCancel={() => setForm(null)} />}</div>
       </Section>}
-      {rfq && <Section title={<>{rfq.docNo} <StatusBadge status={rfq.status} /></>} actions={<><ProgressButton key={rfq.id} of={{ type: 'rfq', id: rfq.id }} testid="rfq-progress" /><Btn onClick={() => setOpen(null)}>Close</Btn></>}>
+      {rfq && <Section title={<>{rfq.docNo} <StatusBadge status={rfq.status} /></>} actions={<><Btn icon={<Eye size={16} />} onClick={() => printView(idx.data, rfqView({ no: rfq.docNo, date: rfq.date, dueDate: rfq.dueDate, wh: rfq.wh, whName: rfq.whName, lines: rfq.lines.map(l => ({ sku: l.sku, qty: n(l.qty), desc: l.description })) }))} data-testid="rfq-print">{tx('Preview / PDF')}</Btn><ProgressButton key={rfq.id} of={{ type: 'rfq', id: rfq.id }} testid="rfq-progress" /><Btn onClick={() => setOpen(null)}>Close</Btn></>}>
         <div data-testid="rfq-panel">
           <DocFacts items={[['Deliver to', rfq.whName], ['Quotes due', fmtDate(rfq.dueDate)], ['Suppliers', rfq.supplierIds.length], !!rfq.mrNo && ['Material request', rfq.mrNo], !!rfq.soNo && ['Sales order', rfq.soNo], n(rfq.saving) > 0 && ['Saving vs highest', fmtAED(n(rfq.saving))]]} />
           {rfq.status === 'Awarded' && <p className="banner ok small" data-testid="rfq-awarded">Awarded to {rfq.suppliers.find(s => s.supplierId === rfq.awardSupplier)?.name} on {fmtDate(rfq.awardedOn ?? '')}{rfq.awardReason ? ` · ${rfq.awardReason}` : ''}. Purchase order <button className="link" onClick={() => navigate({ module: 'procurement', page: 'orders' } as never)}>{rfq.poNo}</button>.</p>}

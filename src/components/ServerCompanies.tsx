@@ -72,7 +72,7 @@ export function ServerCompaniesPage() {
       {adding && <Modal title="Add company" onClose={() => setAdding(false)}
         actions={<><Btn variant="ghost" onClick={() => setAdding(false)}>Cancel</Btn><Btn variant="primary" onClick={() => void save()} data-testid="co-save">Create company</Btn></>}>
         <div className="form-grid flat" data-testid="co-form">
-          <Field label="Company name"><input autoFocus value={f.name} onChange={set('name')} placeholder="e.g. Marwa Coast Electricals" data-testid="co-name" /></Field>
+          <Field label="Company name"><input autoFocus value={f.name} onChange={set('name')} placeholder="e.g. Delmon Electricals" data-testid="co-name" /></Field>
           <Field label="TRN (optional)" hint="15 digits"><input value={f.trn} onChange={set('trn')} inputMode="numeric" data-check={(f.baseCurrency || currencyCode()) === 'AED' ? undefined : 'off'} data-testid="co-trn" /></Field>
           <Field label="Base currency" required hint="The books, reports and every amount are kept in it. Documents and bank accounts can still be in other currencies. It locks after the first posting.">
             <select value={f.baseCurrency || currencyCode()} onChange={set('baseCurrency')} data-testid="co-base-currency">

@@ -330,7 +330,7 @@ export function waSummary(d: Data, days = 30, now = Date.now()) {
   }
 }
 
-/** Seed: Marwa Coast is connected to the Cloud API sandbox, five customers have WhatsApp numbers and agreed to messages, and a few weeks of messages are in the log. */
+/** Seed: Delmon is connected to the Cloud API sandbox, five customers have WhatsApp numbers and agreed to messages, and a few weeks of messages are in the log. */
 export function seedWhatsApp(d: Data, T: string) {
   d.waTemplates = defaultTemplates(); d.waMessages = []; d.waLog = []
   const base = Date.parse(`${T}T00:00:00Z`)

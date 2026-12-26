@@ -1,6 +1,9 @@
 import { useState } from 'react'
 import { draftTitle } from '../lib/draftTitle'
-import { AlertTriangle } from 'lucide-react'
+import { AlertTriangle, Eye } from 'lucide-react'
+import { printView } from '../lib/printDoc'
+import { chequeView } from '../lib/officePaper'
+import { t as tx } from '../lib/i18n'
 import { useApp } from '../lib/store'
 import { Drawer, Section, StatusBadge, Field, AsideBlock, AsideRow, DocHead } from '../components/ui'
 import { Btn, Postings, Actions } from './common'
@@ -35,7 +38,7 @@ export function PDCView({ id }: { id: string }) {
   const docs = c.allocations.map(a => inbound ? { a, doc: idx.data.invoices.find(i => i.id === a.docId), kind: 'invoice' as const } : { a, doc: idx.data.bills.find(b => b.id === a.docId), kind: 'bill' as const })
   const live = ['In hand', 'Deposited', 'Issued'].includes(c.status)
   return (
-    <Drawer wide title={<>{c.no} <StatusBadge status={c.status} /></>} subtitle={<>{inbound ? 'Cheque from' : 'Cheque to'} {party?.name}</>}
+    <Drawer wide top={<Btn icon={<Eye size={16} />} onClick={() => printView(idx.data, chequeView(c))} data-testid="pdc-print">{tx('Preview / PDF')}</Btn>} title={<>{c.no} <StatusBadge status={c.status} /></>} subtitle={<>{inbound ? 'Cheque from' : 'Cheque to'} {party?.name}</>}
       head={<DocHead steps={steps} items={[['Received from / paid to', party?.name ?? ''], ['Cheque number', c.chequeNo], ['Drawn on', c.bankName], ['Cheque date', fmtDate(c.chequeDate)], [inbound ? 'Received on' : 'Issued on', fmtDate(c.receivedOn)], ['Amount', fmtAED(c.amount)], !!c.depositedOn && ['Deposited on', fmtDate(c.depositedOn)], !!c.clearedOn && [inbound ? 'Cleared on' : 'Paid by bank on', fmtDate(c.clearedOn)], !!c.bouncedOn && ['Returned on', fmtDate(c.bouncedOn)], !!c.cancelledOn && ['Cancelled on', fmtDate(c.cancelledOn)]]} />}
       aside={<AsideBlock title="Cheque"><AsideRow label={inbound ? 'Deposit to' : 'Drawn on'}>{bank}</AsideRow>{inbound && bouncedCount(idx.data, c.partyId) > 0 ? <AsideRow label="Returned cheques">{bouncedCount(idx.data, c.partyId)}</AsideRow> : null}</AsideBlock>}
       footer={live ? <Actions>

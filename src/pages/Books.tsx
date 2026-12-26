@@ -13,7 +13,7 @@ import { bankRuleOnServer, moveBankRuleOnServer, toggleBankRuleOnServer, partyAd
 import { useRun } from '../lib/useRun'
 import { DataTable } from '../components/DataTable'
 import { Btn, PageHeader, Section, Badge, Field, FormCtl, StatusBadge } from '../components/ui'
-import { DepositUses } from '../drawers/Deposit'
+import { AdvancePrint, DepositUses } from '../drawers/Deposit'
 import { depositStatus } from '../lib/deposits'
 import { Kpi } from '../components/Kpi'
 import { fmtAED, fmtDate, today } from '../lib/util'
@@ -232,7 +232,7 @@ export function CustomerAdvancesPage() {
         </div>
         <div className="inline-form"><Btn variant="primary" disabled={busy || !f.customerId} onClick={receive} data-testid="cadv-save">Record advance</Btn><FormCtl dirty={JSON.stringify(f) !== JSON.stringify(cadvBlank())} onReset={() => setF(cadvBlank())} /><Btn onClick={() => setAdd(false)}>Cancel</Btn></div>
       </Section>}
-      {a && <Section title={<>{a.no} · {cust(a.customerId)} <Badge tone={retLeft(a) > 0 ? 'amber' : 'green'}>{retLeft(a) > 0 ? `${fmtAED(retLeft(a))} unused` : 'Used up'}</Badge></>} actions={<Btn onClick={() => { setSel(null); setRefund(null) }}>Close</Btn>}>
+      {a && <Section title={<>{a.no} · {cust(a.customerId)} <Badge tone={retLeft(a) > 0 ? 'amber' : 'green'}>{retLeft(a) > 0 ? `${fmtAED(retLeft(a))} unused` : 'Used up'}</Badge></>} actions={<><AdvancePrint side="customer" id={a.id} /><Btn onClick={() => { setSel(null); setRefund(null) }}>Close</Btn></>}>
         <div data-testid="cadv-detail">
           <p className="small muted">Received {fmtDate(a.date)} · {fmtAED(a.amount)}{a.ref ? ` · ${a.ref}` : ''}{a.soId ? ` · for ${d.salesOrders.find(s => s.id === a.soId)?.no}` : ''}{a.note ? ` · ${a.note}` : ''}</p>
           {server && a.uses ? <DepositUses side="customer" id={a.id} uses={a.uses} /> : <DataTable compact cols={[{ key: 'date', label: 'Date', type: 'date' }, { key: 'what', label: 'Used for' }, { key: 'amount', label: 'Amount', type: 'aed', total: true }]}

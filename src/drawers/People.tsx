@@ -4,6 +4,8 @@ import { t as tx, tf } from '../lib/i18n'
 import { useState } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
 import { CustomFieldsSection } from '../components/Customize'
+import { printView } from '../lib/printDoc'
+import { payslipView } from '../lib/officePaper'
 import { Download, Printer, CheckCircle2, Send, RefreshCw } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { Drawer, Section, KV, StatusBadge, Field, AsideBlock, AsideRow, Badge, DocHead } from '../components/ui'
@@ -114,7 +116,7 @@ export function Payslip({ runId, empId }: { runId: string; empId: string }) {
   const earn: [string, number][] = [['Basic salary', l.basic], ['Housing allowance', l.housing], ['Transport allowance', l.transport], ['Other allowance', l.other], ['Overtime', l.overtime], ...(l.commission ? [['Sales commission', l.commission] as [string, number]] : [])]
   const ded: [string, number][] = [[`Unpaid absence (${l.unpaidDays} days)`, l.absenceDeduction], ['Salary advance recovery', l.advanceDeduction]]
   return (
-    <Drawer title={`Payslip · ${monthName(r.month)}`} subtitle={`${e.name} · ${e.no}`} footer={<Actions><Btn icon={<Printer size={16} />} onClick={() => window.print()}>Print payslip</Btn></Actions>}>
+    <Drawer title={`Payslip · ${monthName(r.month)}`} subtitle={`${e.name} · ${e.no}`} footer={<Actions><Btn icon={<Printer size={16} />} onClick={() => printView(idx.data, payslipView(r, l, monthName(r.month)))} data-testid="payslip-print">Print payslip</Btn></Actions>}>
       <div className="payslip" data-testid="payslip">
         <div className="ps-head"><div><b>{data.company.legalName}</b><small>{data.company.address}</small></div><div className="ps-title">PAYSLIP<small>{monthName(r.month)}</small></div></div>
         <div className="ps-grid"><span>Employee</span><b>{e.name}</b><span>Designation</span><b>{e.designation}</b><span>Employee no.</span><b>{e.no}</b><span>Bank / IBAN</span><b>{e.bank} · {e.iban}</b></div>

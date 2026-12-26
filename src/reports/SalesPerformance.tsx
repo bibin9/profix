@@ -1,3 +1,4 @@
+import { PrintBrand } from '../components/PrintBrand'
 import { isRtl, t, t as tAria } from '../lib/i18n'
 import { DateSlicer } from '../components/DateSlicer'
 /* Sales Performance: targets and achievement, who sold the most, which region and area the revenue came from and
@@ -270,7 +271,7 @@ export function SalesPerformancePage() {
           <Btn icon={<Printer size={16} />} onClick={() => window.print()}>Print</Btn>
           <Btn icon={<Wand2 size={16} />} variant="primary" onClick={() => builderLink(spec)} data-testid="sp-builder">Open in report builder</Btn>
         </>} />
-      <div className="print-header"><div className="print-brand">{d.company.legalName} · prepared in PROfix</div><h1>Sales Performance: {TABS.find(x => x.id === tab)!.label}</h1><div>{usesPeriod ? periodText : monthLabel(month)}</div></div>
+      <div className="print-header"><PrintBrand>{d.company.legalName} · prepared in PROfix</PrintBrand><h1>Sales Performance: {TABS.find(x => x.id === tab)!.label}</h1><div>{usesPeriod ? periodText : monthLabel(month)}</div></div>
       <div className="toolbar slim sp-bar">
         <div className="seg" role="tablist" aria-label={tAria('Report')}>{TABS.map(x => <button key={x.id} role="tab" aria-selected={tab === x.id} className={cx('seg-btn', tab === x.id && 'on')} onClick={() => setTab(x.id)} data-testid={`sp-tab-${x.id}`}>{x.icon} {x.label}</button>)}</div>
         <span className="toolbar-spacer" />

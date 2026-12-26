@@ -1,3 +1,4 @@
+import { PrintBrand } from '../components/PrintBrand'
 import { isRtl, t as tAria, tf } from '../lib/i18n'
 import { DateSlicer } from '../components/DateSlicer'
 import { FieldLabel } from '../components/FieldHelp'
@@ -336,7 +337,7 @@ export function ReportBuilder() {
           <FullViewButton testid="rb-full-view" />
         </>} />
       <div className="print-header">
-        <div className="print-brand">{idx.data.company.legalName} · TRN {idx.data.company.trn} · prepared in PROfix</div>
+        <PrintBrand>{idx.data.company.legalName} · TRN {idx.data.company.trn} · prepared in PROfix</PrintBrand>
         <h1>{title}</h1>
         <div>{subtitle}</div>
         <div>Printed {new Date().toLocaleString('en-GB')} · {tableRows.length} rows · Values in AED</div>

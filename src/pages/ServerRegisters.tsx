@@ -3,6 +3,7 @@
 // tabs: the purchase register with discounts and returns (BR-45) is the Purchase bills tab, the goods receipt register
 // (BR-46) the Goods receipts tab. Their old menu entries open this page at that tab (lib/oneHome.ts).
 // Server books only: every figure is read from the server, in base currency, for the branches and documents the role has.
+import { docColour } from '../lib/letterhead'
 import { SlideBar } from '../components/Slide'
 import { DateSlicer } from '../components/DateSlicer'
 import { PRINT_TAGLINE } from '../lib/brand'
@@ -183,7 +184,7 @@ function RegisterView({ side, type, from, to, setFrom, setTo }: { side: Register
   const title = TITLE[side]
   const typeLabel = type ? r?.types.find(x => x.id === type)?.label ?? '' : 'All documents'
   const sub = `${fmtDate(from)} to ${fmtDate(to)} · ${t(typeLabel)}${party ? ` · ${parties.find(p => p.id === party)?.name ?? ''}` : ''}${branch ? ` · ${idx.branches.get(branch)?.name ?? ''}` : ''}${prices ? ' · amounts in base currency, returns negative' : ''}`
-  const printRows = (list: Row[]) => printHtml(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(title[0])}</title><style>${STYLE(idx.data.company.brandColor ?? '#0f766e')} .grand td{font-weight:700;border-top:2px solid #111827}</style></head><body>
+  const printRows = (list: Row[]) => printHtml(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(title[0])}</title><style>${STYLE(docColour(idx.data.company))} .grand td{font-weight:700;border-top:2px solid #111827}</style></head><body>
     ${header(idx.data, title)}<p class="m" style="margin:10px 0">${esc(sub)}</p>
     <table><thead><tr><th>Number</th>${type ? '' : '<th>Type</th>'}<th>Date</th><th>${side === 'sales' ? 'Customer' : 'Supplier'}</th><th>Branch</th><th>Reference</th><th>Status</th>${prices ? '<th class="n">Net</th><th class="n">VAT</th><th class="n">Total</th><th class="n">Balance</th>' : ''}</tr></thead><tbody>
     ${list.map(x => `<tr><td>${esc(String(x.no))}</td>${type ? '' : `<td>${esc(String(x.type))}</td>`}<td>${dmy(String(x.date))}</td><td>${esc(String(x.party ?? ''))}</td><td>${esc(String(x.branch ?? ''))}</td><td>${esc(String(x.ref ?? ''))}</td><td>${esc(String(x.status ?? ''))}</td>${prices ? `<td class="n">${x.net === null ? '' : aed(n(x.net as number))}</td><td class="n">${x.vat === null ? '' : aed(n(x.vat as number))}</td><td class="n">${x.total === null ? '' : aed(n(x.total as number))}</td><td class="n">${x.balance === null ? '' : aed(n(x.balance as number))}</td>` : ''}</tr>`).join('')}
