@@ -4639,6 +4639,7 @@ html:has(.cv-full) .topnav { z-index: 1; }
   .round-off .pt-in > .link { order: 3; grid-column: 1 / -1; justify-self: end; min-height: 36px; padding: 0 2px; font-size: 13.5px; white-space: nowrap; }
   .round-off .ro-sign { width: 44px; height: 44px; font-size: 20px; }
   .bill-totals .disc-total, .paper-totals .disc-total, .pos-totals .disc-total, .totals > .disc-total { padding: 3px 0; }
+  .pt-row.disc-total { gap: 8px; }
   .disc-total input { width: 104px; min-height: 44px; font-size: 16px; }
   .disc-total input[aria-label*="percentage"], .disc-total input[data-testid$="-pct"] { width: 58px; }
   .bill-totals.paper-totals.totals { max-width: none; gap: 7px; }
