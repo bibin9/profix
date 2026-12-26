@@ -27,7 +27,7 @@ import { CategorySelect } from '../components/CategorySelect'
 import { ItemAttributes, ItemModeChoice, VariantBuilder } from '../components/ItemCatalogue'
 import { createFamilyOnServer, itemPictureOnServer, removeItemPictureOnServer, unitUpdateOnServer } from '../lib/server'
 import { PictureField, type PictureChange } from '../components/ItemPicture'
-import { familyRows, previewProblems, type FamilyState } from '../lib/catalogue'
+import { familyRows, MAX_VARIANTS, previewProblems, type FamilyState } from '../lib/catalogue'
 import { Btn, Actions } from './common'
 import { afterMasterSave, markCreated, nextLine, offersAddAnother } from '../lib/masterSave'
 import { useMasterDone } from '../components/justCreated'
@@ -151,17 +151,18 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
   }
   /** A product family and the variants left ticked on the preview, each its own stock item (BR-20). */
   const saveFamily = (again = false) => {
-    const famIn = { sku: f.sku.trim().toUpperCase(), name: f.name.trim(), uom: f.uom, cost: String(f.cost || 0), price: String(f.price || 0) }
+    const famIn = { sku: f.sku.trim().toUpperCase(), name: f.name.trim(), uom: f.uom, cost: String(f.cost || 0), price: String(f.price || 0), description: f.description?.trim() ?? '' }
     const axes = fam.axes.filter(a => a.name.trim() && a.values.length)
     const rows = familyRows(famIn, fam).filter(r => r.on)
     if (!axes.length) { toast('err', 'Pick what varies and at least one value.'); return }
     if (!rows.length) { toast('err', 'Tick at least one variant to make.'); return }
+    if (rows.length > MAX_VARIANTS) { toast('err', tf('{count} variants are ticked. Up to {max} can be made at once.', { count: rows.length, max: MAX_VARIANTS })); return }
     const probs = previewProblems(rows, idx.data, famIn.sku)
     if (Object.keys(probs).length) { toast('err', `Check the variants: ${[...new Set(Object.values(probs))].slice(0, 3).join('; ')}.`); return }
     const varying = axes.map(a => a.name.toLowerCase())
     void serverAct(() => createFamilyOnServer({ ...famIn, brand: f.brand ?? '', catId: f.catId || null, spec: Object.fromEntries(Object.entries(f.spec ?? {}).filter(([k]) => !varying.includes(k.toLowerCase()))),
       attributes: axes.map(a => ({ name: a.name.trim(), values: a.values.map(value => ({ value })) })),
-      variants: rows.map(r => ({ values: r.values, sku: r.sku.trim().toUpperCase(), name: r.name.trim(), ...(r.barcode.trim() ? { barcode: r.barcode.trim() } : {}), uom: r.uom, cost: String(Number(r.cost) || 0), price: String(Number(r.price) || 0) })) })
+      variants: rows.map(r => ({ values: r.values, sku: r.sku.trim().toUpperCase(), name: r.name.trim(), ...(r.barcode.trim() ? { barcode: r.barcode.trim() } : {}), uom: r.uom, cost: String(Number(r.cost) || 0), price: String(Number(r.price) || 0), description: r.description.trim() })) })
       // the family's picture: each variant shows it until it has its own (BR-59)
       .then(async r => { await applyPicture(famIn.sku); return r }),
     r => `Family ${famIn.sku} created with ${r.made.length} variant${r.made.length === 1 ? '' : 's'}: ${r.made.join(', ')}.`)
@@ -224,7 +225,7 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
   const showOpeningSeg = showOs || (stocked && !f.hasVariants && !f.kind)
   const segs: JumpSeg[] = ([['basic', 'Item information'], ['units', 'Unit & Pack'], ['opening', 'Opening stock'], ['tracking', 'Tracking'], ['more', 'More']] as [ItemTab, string][])
     .filter(([k]) => k !== 'tracking' || showsStockFields(f.kind)).filter(([k]) => k !== 'opening' || showOpeningSeg).map(([k, l]) => [k, l, segNote[k]])
-  const descField = <Field label="Description" wide hint="Longer text for quotations and invoices; the name is used when blank"><textarea rows={2} value={f.description ?? ''} onChange={e => setF(x => ({ ...x, description: e.target.value }))} data-testid="item-desc" /></Field>
+  const descField = <Field label="Description" wide hint={family || existing?.hasVariants ? tx('The common description: every variant starts with it. One variant can have its own') : 'Longer text for quotations and invoices; the name is used when blank'}><textarea rows={2} maxLength={2000} value={f.description ?? ''} onChange={e => setF(x => ({ ...x, description: e.target.value }))} data-testid="item-desc" /></Field>
   const picField = <div className="field field-wide" data-label="Picture"><FieldLabel text="Picture" /><PictureField item={existing} change={pic} onChange={setPic} /></div>
   const reorderField = showsStockFields(f.kind) && <Field label="Reorder level"><input type="number" min={0} step={1} value={f.reorderLevel} onChange={s('reorderLevel')} /></Field>
   const binField = showsStockFields(f.kind) && <Field label="Shelf / bin" hint="Where it sits, e.g. A-02-1; blank: worked out from the category"><input value={f.bin ?? ''} onChange={e => setF(x => ({ ...x, bin: e.target.value.toUpperCase() || undefined }))} data-testid="item-bin" /></Field>
@@ -421,7 +422,7 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
         </>}
       </div>
       {server && <ItemAttributes catId={f.catId} spec={f.spec} onChange={spec => setF(x => ({ ...x, spec }))} varying={family ? fam.axes.map(a => a.name) : []} />}
-      {family && <VariantBuilder catId={f.catId} fam={{ sku: f.sku, name: f.name, uom: f.uom, cost: String(f.cost || 0), price: String(f.price || 0) }} state={fam} onChange={setFam} />}
+      {family && <VariantBuilder catId={f.catId} fam={{ sku: f.sku, name: f.name, uom: f.uom, cost: String(f.cost || 0), price: String(f.price || 0), description: f.description ?? '' }} state={fam} onChange={setFam} />}
       </div>
       {!family && <>
       <>

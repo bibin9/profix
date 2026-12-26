@@ -173,7 +173,10 @@ html.dark .pg-actions-quiet .btn-primary { color: var(--text); }
 .var-axis .chips { display: flex; flex-wrap: wrap; gap: 4px 14px; padding-inline-start: 26px; }
 /* the variant preview: the name column takes the spare width, so a full name such as "Hammermill Copy Paper 80 A3" shows uncut */
 [data-testid="variant-preview"] .var-name { width: 100%; min-width: 260px; }
-[data-testid="variant-preview"] .var-name input { width: 100%; }
+[data-testid="variant-preview"] .var-name input, [data-testid="variant-preview"] .var-desc input { width: 100%; }
+[data-testid="variant-preview"] .var-desc { min-width: 240px; }
+/* a code made from four or five attributes (up to 30 characters) shows whole */
+[data-testid="variant-preview"] .var-sku input { width: 100%; min-width: 250px; }
 .check-row.inline { display: inline-flex; margin-inline-end: 14px; }
 
 /* 17 Dec: amount box per open invoice or bill on Receive payment and Pay supplier */
