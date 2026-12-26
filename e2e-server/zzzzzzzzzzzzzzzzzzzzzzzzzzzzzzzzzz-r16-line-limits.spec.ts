@@ -138,3 +138,19 @@ test('the server refuses the same lines by itself, in every role that can send t
   r = await post('/transfers', { fromWh: 'WH-SHJ', toWh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: '10000000' }] })
   expect(r.status, r.text).toBe(400); expect(r.text).toMatch(/too large/)
 })
+
+test('the server stops at 9,999,999 exactly, as the screen does: a part above it is refused on every document', async ({ page }) => {
+  const over = [{ sku: 'LED-12', qty: '9999999.5', unitPrice: '1' }]
+  const refused = async (path: string, data: unknown) => { const r = await page.request.post(`/api${path}`, { data }); expect(r.status(), path).toBe(400); expect(await r.text(), path).toMatch(/uantity is too large: one line can hold at most 9,999,999/) }
+  await signIn(page, 'layla')
+  const sup = (await list<{ id: string }>(page, '/suppliers'))[0]!, cus = (await list<{ id: string }>(page, '/customers'))[0]!
+  await refused('/purchase-orders', { supplierId: sup.id, wh: 'WH-DXB-MAIN', lines: over })
+  await refused('/sales-invoices', { customerId: cus.id, wh: 'WH-DXB-MAIN', deliver: true, lines: over })
+  await signIn(page, 'arjun')
+  await refused('/purchase-bills', { supplierId: sup.id, supplierInvoiceNo: 'R16-PART', wh: 'WH-DXB-MAIN', lines: over })
+  await signIn(page, 'aisha')
+  await refused('/quotations', { customerId: cus.id, lines: over })
+  await refused('/sales-orders', { customerId: cus.id, wh: 'WH-DXB-MAIN', lines: over })
+  await signIn(page, 'yousuf')
+  await refused('/transfers', { fromWh: 'WH-SHJ', toWh: 'WH-DXB-MAIN', lines: over })
+})

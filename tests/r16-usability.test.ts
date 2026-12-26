@@ -5,10 +5,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { verdict, QTY_MAX, LINE_MAX } from '../src/lib/lineLimits'
-import { parseDec, calcDocument, QTY_MAX as S_QTY, LINE_MAX as S_LINE } from '../server/src/money'
+import { parseDec, calcDocument, Decimal, QTY_MAX as S_QTY, LINE_MAX as S_LINE } from '../server/src/money'
+import { checkQty } from '../server/src/stock'
 
 test('the screen and the server use the same limits', () => {
-  assert.equal(Math.floor(S_QTY.toNumber()), QTY_MAX)
+  assert.equal(S_QTY.toNumber(), QTY_MAX)
   assert.equal(S_LINE.toNumber(), LINE_MAX)
 })
 
@@ -27,6 +28,16 @@ test('the screen: the quantity in the user\'s bill is refused, ordinary lines pa
 test('the server: a quantity over the limit is refused in plain words; one at the limit is kept', () => {
   assert.throws(() => parseDec('232222222222', 'Quantity', { min: 0, dp: 4, max: '999999999999' }), /Quantity is too large: one line can hold at most 9,999,999/)
   assert.equal(parseDec('9999999', 'Quantity', { min: 0, dp: 4, max: '999999999999' }).toString(), '9999999')
+  // a part above the limit is over it too, as on the screen (the server once took up to 9,999,999.9999)
+  for (const over of ['9999999.0001', '9999999.5', '9999999.9999']) {
+    assert.equal(verdict('qty', Number(over), null)?.level, 'error', `screen ${over}`)
+    assert.throws(() => parseDec(over, 'Quantity', { min: 0, dp: 4 }), /at most 9,999,999$/, `document line ${over}`)
+    assert.match(bodyProblem({ lines: [{ qty: '1' }, { qty: over }] })!, /^Line 2: Quantity is too large: one line can hold at most 9,999,999\.$/, `any save ${over}`)
+    assert.match(bodyProblem({ qty: `-${over}` })!, /at most 9,999,999\.$/, `a deduction of ${over}`)
+    assert.throws(() => checkQty(new Decimal(over), 4, 'KG-1'), /at most 9,999,999\.$/, `stock movement ${over}`)
+  }
+  assert.equal(bodyProblem({ lines: [{ qty: '9999999' }] }), null)
+  assert.doesNotThrow(() => checkQty(new Decimal('9999999'), 0, 'PCS-1'))
   // other fields keep their own limits
   assert.equal(parseDec('232222222222', 'Unit price', { min: 0, dp: 4, max: '999999999999' }).toString(), '232222222222')
 })
