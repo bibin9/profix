@@ -140,7 +140,7 @@ test('sales role sees the same help on its own screens; warehouse role on a tran
   await shot(page, 'fh-09-sales-role-order-help')
   await page.mouse.move(5, 5)
   await page.keyboard.press('Escape'); await page.keyboard.press('Escape')
-  await page.getByTestId('user-menu').click(); await page.getByTestId('sign-out-top').click()
+  const heard = page.waitForResponse('**/api/auth/logout'); await page.getByTestId('user-menu').click(); await page.getByTestId('sign-out-top').click(); await heard
   await signIn(page, 'yousuf')
   await page.goto('/#/inventory/transfers')
   await page.getByTestId('new-transfer').click()

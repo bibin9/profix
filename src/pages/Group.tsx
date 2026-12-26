@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { DateSlicer } from '../components/DateSlicer'
 import { useOnReportBar } from '../lib/exportActions'
 import { usePageExport } from '../lib/exportActions'
 import { Plus, Building, ArrowRightLeft, Building2, TrendingUp, Scissors, Scale } from 'lucide-react'
@@ -70,7 +71,7 @@ export function GroupPage() {
 
       {nc && <Section title="Add a company to the group">
         <div className="form-grid" data-testid="grp-form">
-          <Field label="Short name"><input value={nc.name} onChange={e => setNc({ ...nc, name: e.target.value })} placeholder="e.g. Marwa Coast Sharjah" data-testid="grpf-name" /></Field>
+          <Field label="Short name"><input value={nc.name} onChange={e => setNc({ ...nc, name: e.target.value })} placeholder="e.g. Delmon Sharjah" data-testid="grpf-name" /></Field>
           <Field label="Legal name"><input value={nc.legalName} onChange={e => setNc({ ...nc, legalName: e.target.value })} placeholder="As on the trade licence" /></Field>
           <Field label="Country" hint="Its country pack sets the tax number, VAT and currency"><select value={nc.country} onChange={e => setNc({ ...nc, country: e.target.value as CountryId })} data-testid="grpf-country">{COUNTRY_PACKS.filter(x => x.id !== 'other').map(x => <option key={x.id} value={x.id}>{x.flag} {x.name} ({x.currency})</option>)}</select></Field>
           {(() => { const pk = COUNTRY_PACKS.find(x => x.id === nc.country)!; return <Field label={pk.tax.idLabel} hint={pk.tax.idHint}><input value={nc.trn} onChange={e => setNc({ ...nc, trn: e.target.value })} inputMode="numeric" data-testid="grpf-trn" /></Field> })()}
@@ -94,7 +95,7 @@ export function GroupPage() {
         </Section>)}
       </div>
 
-      <Section title="Consolidated profit and loss" actions={<span className="inline-form small"><input type="date" value={from} onChange={e => setFrom(e.target.value)} aria-label="From" /> to <input type="date" value={to} onChange={e => setTo(e.target.value)} aria-label="To" /></span>}>
+      <Section title="Consolidated profit and loss" actions={<span className="inline-form small"><input type="date" value={from} onChange={e => setFrom(e.target.value)} aria-label="From" /> to <input type="date" value={to} onChange={e => setTo(e.target.value)} aria-label="To" /> <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} /></span>}>
         <div data-testid="grp-pnl"><DataTable compact cols={[{ key: 'acc', label: 'Account', sticky: true }, ...list.map(e => ({ key: e.id, label: e.name, type: 'aed' as const })), { key: 'elim', label: 'Eliminations', type: 'aed' as const }, { key: 'group', label: 'Group', type: 'aed' as const }]}
           rows={rows} highlight={r => r._id === 'net' || r._id === 'inc'} /></div>
         <p className="small muted">Head Office costs sit with the parent company. Inter-company income (4060) and charges (6970) cancel out in the group column. Companies outside the UAE are consolidated in AED; their own figures are shown in their currency on their card. Charges to or from them carry no UAE VAT.</p>

@@ -2,14 +2,15 @@
  * moving-average cost (stockLineValue), as Stock on Hand & Valuation and the Home inventory card use, and "below reorder
  * level" is exactly the engine's lowStock list for the same warehouses. */
 import type { Index } from '../../lib/engine'
-import { key, lowStock, notBelowZero, stockAsOf, stockLineValue, whInScope } from '../../lib/engine'
+import { key, lowStock, notBelowZero, stockAsOf, stockLineValue, stockTotal, whInScope } from '../../lib/engine'
 import { round2 } from '../../lib/util'
 import { tCount, tf } from '../../lib/i18n'
 import { inBranch, type BranchScope } from './scope'
 
 export interface BranchStock {
   branchId: string; name: string
-  /** One item: its quantity on hand, what is reserved for orders and what is free (never below zero, in any warehouse), in the item's stock unit. */
+  /** One item: its quantity on hand, what is reserved for orders and what is free (never below zero, in any warehouse), in the item's stock unit.
+   *  Free is on hand less reserved over the branch, as the item page's total: spare in one of its warehouses covers another's orders. */
   qty: number; reserved: number; available: number
   /** Value at average cost: all of it, and the part held in locations where the item is below reorder level. */
   value: number; lowValue: number
@@ -44,7 +45,7 @@ export function stockByBranch(idx: Index, asOf: string, s: BranchScope, sku: str
       if (q > 0) b._items.add(it.sku)
     }
   }
-  return [...out.values()].map(({ _items, _low, _lowWh, ...b }) => ({ ...b, qty: round2(b.qty), reserved: round2(b.reserved), available: round2(b.available),
+  return [...out.values()].map(({ _items, _low, _lowWh, ...b }) => ({ ...b, qty: round2(b.qty), reserved: round2(b.reserved), available: round2(sku ? stockTotal([{ onHand: b.qty, committed: b.reserved }]).available : b.available),
     value: round2(b.value), lowValue: round2(b.lowValue), items: _items.size, lowItems: _low.size, okItems: [..._items].filter(k => !_low.has(k)).length, lowWhs: [..._lowWh].sort() }))
     .sort((a, b) => a.name.localeCompare(b.name))
 }

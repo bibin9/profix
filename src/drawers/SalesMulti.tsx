@@ -15,6 +15,7 @@ import { MasterSelect } from '../components/MasterSelect'
 import { openSOLinesOnServer, deliverManyOnServer, invoiceManyOnServer, asDraft, type DraftEdit, type SOpenSOLine } from '../lib/server'
 import { useAdvancePick, type AdvanceForm } from './AdvancePick'
 import { fmtAED, fmtDate, fmtQty, round2, today } from '../lib/util'
+import { PartyRating } from './PartyRating'
 
 const SO_STATE: Record<string, string> = { confirmed: 'Confirmed', partly_invoiced: 'Partly delivered' }
 
@@ -94,7 +95,7 @@ export function SalesMulti({ mode, customerId, soId, fromForm, draft, start: pre
         ? <Btn perm={['sales', 'post']} variant="primary" icon={<Truck size={16} />} disabled={busy || !ready} onClick={save} data-testid="so-multi-save">Save</Btn>
         : <Btn variant="primary" icon={<FileText size={16} />} disabled={busy || !ready} onClick={save} data-testid="so-multi-save">Save</Btn>}</Actions>}>
       <div className="form-grid">
-        <Field label="Customer" required><MasterSelect kind="customer" value={cust} onChange={pickCustomer} testid="so-multi-customer"><option value="">Choose…</option>{idx.data.customers.filter(c => !c.inactive).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect></Field>
+        <Field label="Customer" required><MasterSelect kind="customer" value={cust} onChange={pickCustomer} testid="so-multi-customer"><option value="">Choose…</option>{idx.data.customers.filter(c => !c.inactive).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect>{cust && <PartyRating type="customers" id={cust} />}</Field>
         <Field label="Date"><input type="date" value={date} onChange={e => setDate(e.target.value)} data-testid="so-multi-date" /></Field>
         {(deliver || withGoods) && <Field label="Vehicle"><input value={vehicle} onChange={e => setVehicle(e.target.value)} placeholder="Optional" data-testid="so-multi-vehicle" /></Field>}
       </div>
@@ -104,7 +105,7 @@ export function SalesMulti({ mode, customerId, soId, fromForm, draft, start: pre
       {cust && rows && !orders.length && <p className="muted" data-testid="so-multi-none">{deliver ? 'No confirmed order of this customer has goods still to deliver in your branches.' : 'No confirmed order of this customer has anything delivered and not yet invoiced in your branches.'}</p>}
       {orders.length > 0 && <Section title="Open orders of this customer">
         <p className="muted small">Orders go together only when they are for the same branch and store and in the same currency. The first order ticked decides. Tick at least two.</p>
-        <table data-qcols="7" className="dt" data-testid="so-multi-orders"><thead><tr><th className="sel-cell"><SelCheck state={ordersState} onChange={pickAll} disabled={!fits.length} label={t('Select every order that can go together')} testid="so-multi-pick-all" /></th><th>{t('Sales order')}</th><th>{t('Date')}</th><th>{t('Customer ref')}</th><th>{t('Ship from')}</th><th>{t('Status')}</th><th>{deliver ? t('Still to deliver') : t('Ready to invoice')}</th></tr></thead>
+        <table data-qcols="7" className="dt dt-stack" data-testid="so-multi-orders"><thead><tr><th className="sel-cell" data-all={t('Select all')}><SelCheck state={ordersState} onChange={pickAll} disabled={!fits.length} label={t('Select every order that can go together')} testid="so-multi-pick-all" /></th><th>{t('Sales order')}</th><th>{t('Date')}</th><th>{t('Customer ref')}</th><th>{t('Ship from')}</th><th>{t('Status')}</th><th>{deliver ? t('Still to deliver') : t('Ready to invoice')}</th></tr></thead>
           <tbody>{orders.map(o => { const off = why(o); return <tr key={o.soId} className={off ? 'muted' : undefined} data-testid={`so-multi-so-${o.docNo}`}>
             <td className="sel-cell"><input type="checkbox" className="sel-check" checked={picked.includes(o.soId)} disabled={!!off && !picked.includes(o.soId)} onChange={() => toggle(o.soId)} aria-label={`${deliver ? t('Deliver') : t('Invoice')} ${o.docNo}`} data-testid={`so-multi-pick-${o.docNo}`} /></td>
             <td><button className="link" onClick={() => openDrawer({ kind: 'so', id: o.soId })}>{o.docNo}</button>{off && <div className="small" data-testid={`so-multi-off-${o.docNo}`}>{t('Not with')} {first?.docNo}: {off}</div>}
@@ -114,7 +115,7 @@ export function SalesMulti({ mode, customerId, soId, fromForm, draft, start: pre
       </Section>}
       {chosen.length > 0 && <Section title={deliver ? 'Quantities to deliver' : 'Quantities to invoice'}>
         <p className="small" data-testid="so-multi-lines-count">{tf('{n} of {m} lines selected', { n: chosen.filter(lineOn).length, m: chosen.length })}</p>
-        <table data-qcols="6 7 8 9" className="dt" data-testid="so-multi-lines"><thead><tr><th className="sel-cell"><SelCheck state={linesState} onChange={() => setOffLines(linesState === 'all' ? new Set(chosen.map(k)) : new Set())} label={t('Select every line')} testid="so-multi-lines-all" /></th><th>{t('Sales order')}</th><th>{t('Item')}</th><ItemHeads /><th className="num">{t('Ordered')}</th><th className="num">{deliver ? t('Delivered') : t('Invoiced')}</th><th className="num">{deliver ? t('Still to deliver') : t('Ready to invoice')}</th><th className="num">{deliver ? t('Deliver now') : t('Invoice now')}</th><th className="num">{t('Price')}</th></tr></thead>
+        <table data-qcols="6 7 8 9" className="dt dt-stack" data-testid="so-multi-lines"><thead><tr><th className="sel-cell" data-all={t('Select all')}><SelCheck state={linesState} onChange={() => setOffLines(linesState === 'all' ? new Set(chosen.map(k)) : new Set())} label={t('Select every line')} testid="so-multi-lines-all" /></th><th>{t('Sales order')}</th><th>{t('Item')}</th><ItemHeads /><th className="num">{t('Ordered')}</th><th className="num">{deliver ? t('Delivered') : t('Invoiced')}</th><th className="num">{deliver ? t('Still to deliver') : t('Ready to invoice')}</th><th className="num">{deliver ? t('Deliver now') : t('Invoice now')}</th><th className="num">{t('Price')}</th></tr></thead>
           <tbody>{chosen.map(r => <tr key={k(r)} className={lineOn(r) ? undefined : 'muted'} data-testid={`so-multi-line-${r.docNo}-${r.lineNo}`}>
             <td className="sel-cell"><SelCheck state={lineOn(r)} onChange={() => setOffLines(s => toggleSel(s, k(r)))} label={`${r.docNo} ${t('line')} ${r.lineNo}`} testid={`so-multi-line-on-${r.docNo}-${r.lineNo}`} /></td>
             <td>{r.docNo} · {r.lineNo}</td><td><b>{r.sku}</b> <span className="muted">{r.name}</span></td><ItemCols sku={r.sku} desc={r.description} />

@@ -83,7 +83,7 @@ test('Warehouse, Sharjah: two orders on one receipt, with the landed cost column
   await expect(page.getByTestId('grn-landed-0')).toBeVisible()
   await expect(page.getByTestId('grn-landed-list')).toContainText('140.00')
   await expect(page.getByTestId('grn-landed-cost')).toHaveCount(0)
-  // the stepper agrees with the badge: not billed yet
+  // the strip agrees with the badge: not billed yet
   await expect(page.getByTestId('grn-status')).toContainText('Not billed')
   await expect(page.getByTestId('grn-steps')).not.toContainText('Billed')
   await shot(page, '04-posted-receipt-landed-cost', 'grn-lines')

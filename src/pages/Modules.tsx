@@ -33,7 +33,7 @@ import { soProgress } from '../lib/soProgress'
 import { useApp, moduleById, type Route } from '../lib/store'
 import { anyBranch, deliversAlone } from '../lib/docOrder'
 import { useMedia } from '../Shell'
-import { key, invoiceBalance, avgCostAsOf, stockLineValue, stockShown, notBelowZero, whInScope, docValue, soShippedShare, lastDeliveryDate } from '../lib/engine'
+import { key, invoiceBalance, avgCostAsOf, stockLineValue, stockShown, stockTotal, notBelowZero, whInScope, docValue, soShippedShare, lastDeliveryDate } from '../lib/engine'
 import { invoiceStatus } from '../lib/selling'
 import { billBalance } from '../lib/accounting'
 import { quoteApprovalOf, quoteStatus } from '../drawers/Quotes'
@@ -298,7 +298,7 @@ function StockByLocation() {
   const shownItems = long && size ? found.slice(at * size, at * size + size) : found
   return (
     <div>
-      <PageHeader title="Stock by Location" subtitle={<ScopeBadge />} info={t('Available quantity per warehouse: on hand less what is reserved for open sales orders. Where some is reserved, the on hand quantity shows under it. Cells with a warning sign are below reorder level.')}
+      <PageHeader title="Stock by Location" subtitle={<ScopeBadge />} info={t('Available quantity per warehouse: on hand less what is reserved for open sales orders. Where some is reserved, the on hand quantity shows under it. Cells with a warning sign are below reorder level. The total sets free stock in one warehouse against orders in another.')}
         actions={<label className="check-row" style={{ margin: 0 }}><input type="checkbox" checked={packs} onChange={e => setPacks(e.target.checked)} data-testid="stock-packs" /> Show in cartons and boxes</label>} />
       {!whs.length ? <EmptyState title="No warehouses in this branch">Add one under Branches.</EmptyState> : (
         <div className="card table-card stock-matrix">{long && <div className="dt-tools"><label className="list-search"><Search size={15} aria-hidden /><input value={find} onChange={e => { setFind(e.target.value); setPage(0) }} placeholder={t('Filter this list…')} aria-label="Filter Stock by location" data-testid="stock-find" /></label></div>}
@@ -309,8 +309,8 @@ function StockByLocation() {
             const vals = whs.map(w => { const s = stockShown(idx, i.sku, w.id); return { w, q: s.onHand, a: i.kind ? s.onHand : s.available, res: s.committed, back: i.kind ? 0 : s.backOrder, net: i.kind ? 0 : s.net } })
             return <tr key={i.sku} className="clickable" onClick={() => openDrawer({ kind: 'item', sku: i.sku })}><td className="sbl-sku"><b>{i.sku}</b></td><td className="sbl-name">{i.name}</td>
               {vals.map(v => <td key={v.w.id} className={cx('num sbl-wh', !stocked.has(key(i.sku, v.w.id)) && 'sbl-none', stocked.has(key(i.sku, v.w.id)) && v.net < i.reorderLevel && 'cell-low')} data-wh={v.w.name.replace(' Warehouse', '')} data-testid={`stock-cell-${i.sku}-${v.w.id}`} title={stocked.has(key(i.sku, v.w.id)) && (v.q !== v.a || v.net < 0) ? `On hand ${fmtQty(v.q)}, committed ${fmtQty(v.res)}, available ${fmtQty(v.a)}${v.back ? `, back order ${fmtQty(v.back)}` : ''}` : undefined}>{stocked.has(key(i.sku, v.w.id)) ? <>{q(i, v.a)}{v.q !== v.a && <div className="muted small" aria-hidden="true" data-testid={`stock-onhand-${i.sku}-${v.w.id}`}>{q(i, v.q)} on hand</div>}<ShortNote net={v.net} testid={`stock-short-${i.sku}-${v.w.id}`} /></> : <span className="muted">—</span>}</td>)}
-              {(() => { const onHand = vals.reduce((s, v) => s + v.q, 0), avail = vals.reduce((s, v) => s + v.a, 0)
-                return <td className="num sbl-total" data-testid={`stock-total-${i.sku}`}><b>{q(i, avail)}</b>{!(packs && i.uoms?.length) && <> <span className="muted small">{i.uom}</span></>}{!packs && compoundHint(i, avail) && <div className="muted small">{compoundHint(i, avail)}</div>}{onHand !== avail && <div className="muted small" aria-hidden="true" data-testid={`stock-total-onhand-${i.sku}`}>{q(i, onHand)} on hand</div>}<ShortNote net={vals.reduce((s, v) => s + Math.min(0, v.net), 0)} testid={`stock-total-short-${i.sku}`} /></td> })()}</tr>
+              {(() => { const sum = stockTotal(vals.map(v => ({ onHand: v.q, committed: i.kind ? 0 : v.res }))), onHand = sum.onHand, avail = sum.available
+                return <td className="num sbl-total" data-testid={`stock-total-${i.sku}`}><b>{q(i, avail)}</b>{!(packs && i.uoms?.length) && <> <span className="muted small">{i.uom}</span></>}{!packs && compoundHint(i, avail) && <div className="muted small">{compoundHint(i, avail)}</div>}{onHand !== avail && <div className="muted small" aria-hidden="true" data-testid={`stock-total-onhand-${i.sku}`}>{q(i, onHand)} on hand</div>}<ShortNote net={-sum.backOrder} testid={`stock-total-short-${i.sku}`} /></td> })()}</tr>
           })}</tbody></table></div>{long && <Pager total={found.length} size={size} page={at} setSize={n => { setSize(n); setPage(0) }} setPage={setPage} label="Stock by location" />}</div>
       )}
     </div>

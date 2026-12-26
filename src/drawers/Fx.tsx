@@ -132,17 +132,17 @@ export const fxOfPick = (p: FxPick): DocFx | undefined => (p.currency === curren
 export const pickRate = (p: FxPick) => (p.currency === currencyCode() ? 1 : Number(p.rate) > 0 ? Number(p.rate) : 0)
 
 /** Currency and exchange rate on a new transaction. The books stay in AED; amounts typed in the currency are converted at the rate. */
-export function CurrencyPicker({ value, onChange, date, partyCurrency, testid = 'doc', compact, allowed, kept }: {
+export function CurrencyPicker({ value, onChange, date, partyCurrency, testid = 'doc', compact, allowed, kept, side = 'customers' }: {
   value: FxPick; onChange: (p: FxPick) => void; date: string; partyCurrency?: string; testid?: string; compact?: boolean
-  /** The customer's allowed currencies (undefined = any), and the currency the document already has, which it may keep. */
-  allowed?: string[]; kept?: string
+  /** The customer's or supplier's (`side`) allowed currencies (undefined = any), and the currency the document already has, which it may keep. */
+  allowed?: string[]; kept?: string; side?: 'customers' | 'suppliers'
 }) {
   const { idx } = useApp()
   const pick = (c: string) => onChange(fxPick(idx.data, c, date))
   const ok = (c: string) => !allowed || allowed.includes(c) || c === kept
   const sel = <CurrencySelect value={value.currency} onChange={pick} base={ok(currencyCode()) ? { value: currencyCode(), label: currencyCode() === 'AED' ? 'AED · UAE Dirham' : currencyCode() } : undefined}
     choices={allowed && currencyChoices(idx.data, [...allowed, ...(kept ? [kept] : [])])} noNew={!!allowed} aria-label="Currency" testid={`${testid}-currency`} />
-  const only = allowed && <span className="field-hint" data-testid={`${testid}-allowed`}>{tf('Allowed for this customer: {list}', { list: allowed.join(', ') })}</span>
+  const only = allowed && <span className="field-hint" data-testid={`${testid}-allowed`}>{tf(side === 'suppliers' ? 'Allowed for this supplier: {list}' : 'Allowed for this customer: {list}', { list: allowed.join(', ') })}</span>
   const rate = value.currency !== currencyCode() && <input type="number" min={0} step={0.0001} value={value.rate} onChange={e => onChange({ ...value, rate: e.target.value })} aria-label={`${currencyCode()} for 1 ${value.currency}`} data-testid={`${testid}-rate`} />
   const note = value.currency !== currencyCode() && partyCurrency && partyCurrency !== value.currency ? <span className="field-hint">Party bills in {partyCurrency || currencyCode()}</span> : null
   if (compact) return <span className="fx-pick" data-testid={`${testid}-fx`}>{sel}{rate && <span className="fx-rate">{rate}<small className="muted">{currencyCode()} for 1 {value.currency}</small></span>}{only}</span>

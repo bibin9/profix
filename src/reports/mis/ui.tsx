@@ -1,6 +1,7 @@
 /* Shared pieces of the MIS report screens: header, period and filters, metric cards, chart panels with a table
    alternative, observations, definitions and data-requirement notes. Every number shown comes from the caller. */
 import { useState, type ReactNode } from 'react'
+import { DateSlicer } from '../../components/DateSlicer'
 import { BarChart3, ChevronDown, ChevronUp, CircleHelp, Info, RotateCcw, Table2, X, AlertTriangle, Lightbulb, Database } from 'lucide-react'
 import { cx, fmtDate, fmtRange, fmtQty } from '../../lib/util'
 import { t } from '../../lib/i18n'
@@ -48,6 +49,7 @@ export function PeriodBar({ p, set, today, children, more, moreCount = 0, asOf }
           </select></label>
         <label className="mis-f"><span>{t('From')}</span><input type="date" value={p.from} max={p.to} onChange={e => e.target.value && set({ from: e.target.value, preset: 'custom' })} data-testid="mis-from" /></label>
         <label className="mis-f"><span>{t('To')}</span><input type="date" value={p.to} min={p.from} onChange={e => e.target.value && set({ to: e.target.value, preset: 'custom' })} data-testid="mis-to" /></label>
+        <DateSlicer from={p.from} to={p.to} onChange={(a, b) => set({ from: a, to: b, preset: 'custom' })} />
         <label className="mis-f"><span>{t('Compare with')}</span>
           <select value={p.compare} onChange={e => set({ compare: e.target.value as CompareMode })} data-testid="mis-compare">
             <option value="previous">{t('Previous period')}</option><option value="last-year">{t('Same period last year')}</option><option value="none">{t('No comparison')}</option>
@@ -119,8 +121,8 @@ export function Metric({ label, value, kind = 'aed', prev, fav = 'up', basis = '
 
 /* ---------- chart panel with a table alternative ---------- */
 export interface MiniTable { head: string[]; rows: (string | number)[][]; numeric?: boolean[] }
-export function ChartPanel({ title, question, children, table, selection, onReset, legend, wide, testid, height = 260 }: {
-  title: string; question?: string; children: ReactNode; table: MiniTable; selection?: string; onReset?: () => void; legend?: { color: string; label: string; dashed?: boolean }[]; wide?: boolean; testid?: string; height?: number
+export function ChartPanel({ title, question, children, tools, table, selection, onReset, legend, wide, testid, height = 260 }: {
+  title: string; question?: string; children: ReactNode; /** a choice for this chart alone, above it */ tools?: ReactNode; table: MiniTable; selection?: string; onReset?: () => void; legend?: { color: string; label: string; dashed?: boolean }[]; wide?: boolean; testid?: string; height?: number
 }) {
   const [asTable, setAsTable] = useState(false)
   return (
@@ -132,6 +134,7 @@ export function ChartPanel({ title, question, children, table, selection, onRese
           <button type="button" aria-pressed={asTable} onClick={() => setAsTable(true)} data-testid={testid ? `${testid}-table` : undefined}><Table2 size={14} aria-hidden /> {t('Table')}</button>
         </div>
       </div>
+      {tools}
       {selection && <div className="mis-selection"><span>{t('Selected')}: <b>{selection}</b></span>{onReset && <button type="button" className="mis-reset" onClick={onReset}><RotateCcw size={13} aria-hidden /> {t('Clear selection')}</button>}</div>}
       {legend && !asTable && <ul className="mis-legend">{legend.map(l => <li key={l.label}><span className={cx('sw', l.dashed && 'dashed')} style={{ background: l.dashed ? 'transparent' : l.color, borderColor: l.color }} aria-hidden />{t(l.label)}</li>)}</ul>}
       {asTable || !table.rows.length ? <MiniTableView t={table} /> : <div className="mis-plot" style={{ minHeight: height }} role="img" aria-label={`${t(title)}. ${t('Switch to Table for the exact values.')}`}>{children}</div>}

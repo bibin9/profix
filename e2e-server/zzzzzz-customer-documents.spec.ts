@@ -217,7 +217,7 @@ for (const who of ['layla', 'arjun']) test(`${who}: the statement of a customer 
   for (const b of ['doc-pdf', 'doc-html', 'doc-print']) await expect(page.getByTestId(b)).toBeEnabled()
   expect((await saved(page, 'doc-pdf')).bytes.subarray(0, 5).toString()).toBe('%PDF-')
   await page.getByTestId('doc-close').click()
-  await page.getByTestId('soa-wa').click(); await expect(page.getByTestId('wa-modal')).toBeVisible()
+  await page.getByTestId('share-whatsapp').click(); await expect(page.getByTestId('wa-modal')).toBeVisible()
 })
 
 test('sales: a document with details missing goes out by email and WhatsApp too; the details can still be filled in on it', async ({ page }) => {

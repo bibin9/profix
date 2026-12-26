@@ -5,13 +5,13 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import type { FastifyInstance } from 'fastify'
 import type { Db } from '../src/db.js'
-import { setup, login } from './helpers.js'
+import { allowCurrencies, setup, login } from './helpers.js'
 
 let app: FastifyInstance, owner: Db, teardown: () => Promise<void>
 let SAL = '', FIN = '', OWN = '', PUR = '', WHM = ''
 const T = new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 10)
 before(async () => {
-  ({ app, owner, teardown } = await setup())
+  ({ app, owner, teardown } = await setup()); await allowCurrencies(owner)
   const users = (await owner.query<{ email: string; role: string }>('SELECT u.email, r.name AS role FROM app_user u JOIN role r ON r.company_id=u.company_id AND r.id=u.role_id')).rows
   const by = (re: RegExp) => { const u = users.find(x => re.test(x.role)); assert.ok(u, `no user with role ${re}: ${users.map(x => x.role).join(', ')}`); return u!.email }
   SAL = await login(app, 'aisha@marwacoast.example'); FIN = await login(app, 'arjun@marwacoast.example')

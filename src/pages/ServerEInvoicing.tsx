@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { DateSlicer } from '../components/DateSlicer'
 import { AlertTriangle, CheckCircle2, FileCode2, PlugZap, Users, FileText, KeyRound, Download, Copy } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { eInvoicingOnServer, eInvSettingsOnServer, customerPeppolOnServer, eInvDocOnServer, eInvXmlOnServer, tallyKeyOnServer, revokeTallyKeyOnServer, tallyVouchersOnServer, type SEInvoicing, type SEInvSettings } from '../lib/server'
@@ -114,7 +115,7 @@ function Setup({ d, onSaved }: { d: SEInvoicing; onSaved: () => void }) {
         <Field label="Emirate" required><select value={f.emirate} disabled={ro} onChange={e => set({ emirate: e.target.value })} data-testid="einv-emirate"><option value="">Choose…</option>{d.emirates.map(x => <option key={x.code} value={x.code}>{x.name}</option>)}</select></Field>
         <Field label="Go-live date" hint="Invoices dated from this day are checked, and sent once the ASP is connected."><input type="date" value={f.goLive ?? ''} disabled={ro} min="2020-01-01" onChange={e => set({ goLive: e.target.value || null })} data-testid="einv-golive" /></Field>
         {f.asp === 'tally' && <>
-          <Field label="Tally company name" hint="The company in TallyPrime the vouchers go into. Blank uses the one open in Tally."><input value={f.tallyCompany} disabled={ro} onChange={e => set({ tallyCompany: e.target.value })} placeholder="Marwa Coast Trading LLC" data-testid="einv-tally-company" /></Field>
+          <Field label="Tally company name" hint="The company in TallyPrime the vouchers go into. Blank uses the one open in Tally."><input value={f.tallyCompany} disabled={ro} onChange={e => set({ tallyCompany: e.target.value })} placeholder="Delmon Trading LLC" data-testid="einv-tally-company" /></Field>
           <Field label="Tally sales ledger" required hint="Spelt as in Tally."><input value={f.tallySalesLedger} disabled={ro} onChange={e => set({ tallySalesLedger: e.target.value })} data-testid="einv-tally-sales" /></Field>
           <Field label="Tally output VAT ledger" required hint="Spelt as in Tally."><input value={f.tallyVatLedger} disabled={ro} onChange={e => set({ tallyVatLedger: e.target.value })} data-testid="einv-tally-vat" /></Field>
         </>}
@@ -142,6 +143,7 @@ function TallyDownload({ d }: { d: SEInvoicing }) {
       <div className="toolbar slim" data-testid="einv-tally-range">
         <Field label="From"><input type="date" value={from} min={d.from} onChange={e => setFrom(e.target.value || d.from)} data-testid="einv-tally-from" /></Field>
         <Field label="To"><input type="date" value={to} onChange={e => setTo(e.target.value || today())} data-testid="einv-tally-to" /></Field>
+        <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} min={d.from} />
       </div>
       <p className="small muted">{ready ? `${ready} ready invoice${ready === 1 ? '' : 's'} and credit notes in these dates, as TallyPrime Sales and Credit Note vouchers. In Tally: Import › Transactions, then send them from Tally's e-invoicing.` : 'No ready documents in these dates. Fix the documents below first.'}</p>
     </Section>

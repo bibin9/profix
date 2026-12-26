@@ -355,6 +355,7 @@ export const CRM_AR: Record<string, string> = {
   'CRM dashboard': 'لوحة متابعة العملاء',
   'Product': 'المنتج',
   'All products': 'كل المنتجات',
+  'Cash': 'النقد', 'Show more figures': 'عرض المزيد من المؤشرات', 'Show fewer figures': 'عرض مؤشرات أقل', 'Show more charts': 'عرض المزيد من الرسوم', 'Show fewer charts': 'عرض رسوم أقل',
   'Show more figures, charts and reports': 'عرض المزيد من المؤشرات والرسوم والتقارير', 'Show less': 'عرض أقل',
   'Choose figures': 'اختيار المؤشرات',
   '{period}, compared with {before}': '{period}، مقارنة مع {before}',

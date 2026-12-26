@@ -7,7 +7,7 @@ import { AR, setLang, t, tCount, tf } from '../src/lib/i18n'
 import { monthLabel } from '../src/lib/util'
 import { bankBalanceSeries, plotPoints } from '../src/reports/charts/bankBalance'
 import type { JournalEntry } from '../src/lib/accounting'
-import { fillRows, SPAN_MID, SPAN_WIDE, STARTER_WIDGETS, type Size } from '../src/reports/home/layout'
+import { fillRows, pairsEvenly, SPAN_MID, SPAN_WIDE, STARTER_WIDGETS, type Size } from '../src/reports/home/layout'
 import { keepForRoute, routeKey } from '../src/lib/drawerRoute'
 import { QUOTE_START_TAB, startTab } from '../src/lib/startTab'
 
@@ -45,10 +45,12 @@ test('bank chart: the zero line has no label of its own, so the value axis shows
 
 test('home grid: the last widget in a row widens to the row end; order and sizes stay', () => {
   const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0)
-  // owner: trend (8) attention (4) | margin (6) category (4) -> category widens to 6
+  // owner (26 Dec): Home opens with four, trend (8) attention (4) | category and ageing at 6 each; with every chart shown,
+  // category, ageing and branch (4 each) share the second row
   const owner = STARTER_WIDGETS.owner.map(w => w.size)
   const wide = fillRows(owner, SPAN_WIDE)
-  assert.deepEqual(wide.slice(0, 4), [8, 4, 6, 6])
+  assert.deepEqual(fillRows(owner.slice(0, 4), SPAN_WIDE, 12, STARTER_WIDGETS.owner.slice(0, 4).map(w => pairsEvenly(w.kind))), [8, 4, 6, 6])
+  assert.deepEqual(wide.slice(0, 7), [8, 4, 4, 4, 4, 6, 6])
   // every row adds up to 12, and no widget gets narrower than its size
   let row = 0
   wide.forEach((n, i) => { assert.ok(n >= SPAN_WIDE[owner[i]]); row += n; assert.ok(row <= 12); if (row === 12) row = 0 })

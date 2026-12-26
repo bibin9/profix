@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { DateSlicer } from './DateSlicer'
 import { Filter, Search, X } from 'lucide-react'
 import { Pager, usePrinting } from './Pager'
 import { sortRows, cellValue, type Col, type Row, type Sort } from './DataTable'
@@ -39,6 +40,12 @@ export function useGridControls(rows: Row[], cols: Col[], o: { title: string; se
   const [size, setSize] = useState<number>(50)
   const [page, setPage] = useState(0)
   const range = preset === 'Custom' ? (from || to ? { from: from || '0000-01-01', to: to || '9999-12-31' } : null) : presetRange(preset)
+  // the slider spans the list's own dates, due dates ahead included
+  const extent = useMemo(() => {
+    if (preset !== 'Custom' || !dateCol) return null
+    const days = rows.map(r => String(r[dateCol] ?? '').slice(0, 10)).filter(v => /^\d{4}-\d\d-\d\d$/.test(v)).sort()
+    return days.length ? { min: days[0]!, max: days[days.length - 1]! } : null
+  }, [rows, dateCol, preset])
   const filtered = useMemo(() => {
     const matches = rowMatcher(cols, q)
     return rows.filter(r => {
@@ -87,6 +94,7 @@ export function useGridControls(rows: Row[], cols: Col[], o: { title: string; se
         <input type="date" value={from} onChange={e => setFrom(e.target.value)} aria-label={t('From')} data-testid="grid-from" />
         <span className="muted">–</span>
         <input type="date" value={to} onChange={e => setTo(e.target.value)} aria-label={t('To')} data-testid="grid-to" />
+        <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} min={extent?.min} max={extent?.max} testid="grid-slicer" />
       </>}
     </span>
   ) : null

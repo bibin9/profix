@@ -15,7 +15,8 @@ const signIn = async (page: Page, who: string) => {
   await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
 }
 const closeAll = async (page: Page) => { for (let k = 0; k < 5 && await page.locator('.drawer').count(); k++) await page.keyboard.press('Escape') }
-const signOut = async (page: Page) => { await closeAll(page); await page.getByTestId('user-menu').click(); await page.getByTestId('sign-out-top').click(); await expect(page.getByTestId('server-login')).toBeVisible() }
+// the sign-in page shows before the server has heard of the sign-out: opening the app in between would still be the old user
+const signOut = async (page: Page) => { await closeAll(page); const heard = page.waitForResponse('**/api/auth/logout'); await page.getByTestId('user-menu').click(); await page.getByTestId('sign-out-top').click(); await expect(page.getByTestId('server-login')).toBeVisible(); await heard }
 type Q = { id: string; docNo: string; status: string; version: number; sentVia: string | null; sentTo: string | null; lines: { sku: string; qty: string }[] }
 const apiQ = async (page: Page, no: string) => { const id = ((await (await page.request.get('/api/quotations')).json()) as Q[]).find(q => q.docNo === no)!.id; return (await (await page.request.get(`/api/quotations/${id}`)).json()) as Q }
 const drawer = (page: Page) => page.locator('.drawer').last()

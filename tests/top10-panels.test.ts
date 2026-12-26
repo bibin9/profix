@@ -90,6 +90,13 @@ test('4: transfers show Dispatched, In transit, Received', () => {
   const part = transferChain({ dispatched: { date: '10 Dec 2026' }, units: 10, received: 4, qty })
   // round 6: part received, the rest still on the way: In transit is the one current step; Received says it is in progress
   assert.equal(states(part), 'done current todo'); assert.equal(part[2].sub, 'In progress · 4 of 10 units')
+  // 26 Dec: short units written off or sent back are not on the way any more
+  const lost = transferChain({ dispatched: { date: '10 Dec 2026' }, units: 6, received: 5, writtenOff: 1, receivedOn: '11 Dec 2026', qty })
+  assert.deepEqual(lost.map(s => [s.state, s.sub]), [['done', '10 Dec 2026'], ['done', 'Arrived'], ['done', '11 Dec 2026 · 5 of 6 units']])
+  const some = transferChain({ dispatched: { date: '10 Dec 2026' }, units: 6, received: 3, writtenOff: 1, returned: 1, qty })
+  assert.equal(some[1]!.sub, '1 unit on the way')
+  const refused = transferChain({ dispatched: { date: '10 Dec 2026' }, units: 6, received: 0, returned: 6, qty })
+  assert.deepEqual(refused.map(s => [s.state, s.sub]), [['done', '10 Dec 2026'], ['done', 'Returned'], ['todo', '']])
   const done = transferChain({ dispatched: { date: '10 Dec 2026' }, units: 10, received: 10, receivedOn: '11 Dec 2026', qty })
   assert.equal(states(done), 'done done done'); assert.equal(done[2].sub, '11 Dec 2026')
 })

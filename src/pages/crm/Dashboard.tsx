@@ -1,6 +1,7 @@
 /* CRM stage 2d: the dashboard on CRM Home (BRD CRM-12). One row of filters for everything on the page, the figures this person
    chose (or the usual ones for an owner, a manager or a salesperson) with the period before, and what is behind them. */
 import { useMemo, useState, type ReactNode } from 'react'
+import { DateSlicer } from '../../components/DateSlicer'
 import { ArrowRight, Filter, SlidersHorizontal } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useApp } from '../../lib/store'
@@ -63,7 +64,8 @@ export function CrmDashboard({ dash, more, children }: { dash: Dash; more: boole
           {DASH_PERIODS.map(p => <option key={p} value={p}>{tr(p)}</option>)}<option value="Custom">{tr('Custom')}</option></select></label>
         {picks.period === 'Custom' && <>
           <label className="tf"><span>{tr('From')}</span><input type="date" value={f.from} max={f.to} onChange={e => e.target.value && set({ from: e.target.value })} data-testid="cd-from" /></label>
-          <label className="tf"><span>{tr('To')}</span><input type="date" value={f.to} min={f.from} onChange={e => e.target.value && set({ to: e.target.value })} data-testid="cd-to" /></label></>}
+          <label className="tf"><span>{tr('To')}</span><input type="date" value={f.to} min={f.from} onChange={e => e.target.value && set({ to: e.target.value })} data-testid="cd-to" /></label>
+          <DateSlicer from={f.from} to={f.to} onChange={(a, b) => set({ from: a, to: b })} /></>}
         <label className="tf"><span>{tr('Salesperson')}</span><select value={f.person} onChange={e => set({ person: e.target.value })} data-testid="cd-person">
           <option value="all">{tr('All salespeople')}</option>{crmPeople(d).map(n => <option key={n} value={n}>{n}</option>)}</select></label>
         {filters && <>

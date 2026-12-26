@@ -62,19 +62,38 @@ export function valueCode(value: string): string {
   return (words.length > 1 ? words.map(w => /^\d/.test(w) ? w : w[0]).join('') : (words[0] ?? '')).slice(0, words.length > 1 ? 6 : 4)
 }
 export interface VariantAxis { name: string; values: string[] }
-export interface VariantRow { key: string; values: Record<string, string>; on: boolean; sku: string; name: string; barcode: string; uom: string; cost: string; price: string }
+export interface VariantRow { key: string; values: Record<string, string>; on: boolean; sku: string; name: string; barcode: string; uom: string; cost: string; price: string; description: string }
+/** What a family gives every variant to start with. */
+export interface FamilyBase { sku: string; name: string; uom: string; cost: string; price: string; description?: string }
+/** The most a family can vary by, the combinations a preview lists, the variants made at once, and the longest code. The same on the server. */
+export const MAX_AXES = 10, MAX_PREVIEW = 1000, MAX_VARIANTS = 200, MAX_SKU = 30
+/** How many combinations the chosen values make, without listing them. */
+export const comboCount = (axes: VariantAxis[]): number => { const use = axes.filter(a => a.name.trim() && a.values.length); return use.length ? use.reduce((n, a) => n * a.values.length, 1) : 0 }
+/** The code of each value of each attribute. With many attributes the codes are shortened until every variant's code fits. */
+function axisCodes(use: VariantAxis[], sku: string): string[][] {
+  const full = use.map(a => a.values.map(valueCode))
+  let codes = full
+  const longest = () => sku.length + codes.reduce((n, c) => n + 1 + Math.max(...c.map(x => x.length)), 0)
+  for (let len = 5; len >= 1 && longest() > MAX_SKU; len--)
+    codes = full.map(vals => {
+      const seen = new Set<string>()
+      return vals.map(v => { let c = v.slice(0, len), k = 2; while (c && seen.has(c)) c = `${v.slice(0, Math.max(1, len - String(k).length))}${k++}`; seen.add(c); return c })
+    })
+  return codes
+}
 /** Every combination of the chosen values, each a row of the preview (ticked, with a suggested code and name). Rows already
  *  edited keep their edits. Nothing is saved until the preview is confirmed (BR-20: no uncontrolled combinations). */
-export function previewRows(axes: VariantAxis[], fam: { sku: string; name: string; uom: string; cost: string; price: string }, prev: VariantRow[] = []): VariantRow[] {
+export function previewRows(axes: VariantAxis[], fam: FamilyBase, prev: VariantRow[] = []): VariantRow[] {
   const use = axes.filter(a => a.name.trim() && a.values.length)
-  if (!use.length) return []
+  if (!use.length || comboCount(use) > MAX_PREVIEW) return []
+  const code = fam.sku.trim().toUpperCase(), codes = axisCodes(use, code)
   const combos = use.reduce<Record<string, string>[]>((acc, a) => acc.flatMap(c => a.values.map(v => ({ ...c, [a.name]: v }))), [{}])
   return combos.map(values => {
     const key = use.map(a => `${a.name}=${values[a.name]}`).join('|')
     const old = prev.find(r => r.key === key)
     if (old) return old
     const vals = use.map(a => values[a.name]!)
-    return { key, values, on: true, sku: [fam.sku.trim().toUpperCase(), ...vals.map(valueCode)].filter(Boolean).join('-'), name: [fam.name.trim(), ...vals].filter(Boolean).join(' '), barcode: '', uom: fam.uom, cost: fam.cost, price: fam.price }
+    return { key, values, on: true, sku: [code, ...vals.map((v, i) => codes[i]![use[i]!.values.indexOf(v)]!)].filter(Boolean).join('-'), name: [fam.name.trim(), ...vals].filter(Boolean).join(' ').slice(0, 200), barcode: '', uom: fam.uom, cost: fam.cost, price: fam.price, description: fam.description ?? '' }
   })
 }
 /** Problems on the preview before saving: missing codes or names, codes or barcodes used twice or already taken. */
@@ -87,6 +106,7 @@ export function previewProblems(rows: VariantRow[], d: Data, familySku: string):
     const s = r.sku.trim().toUpperCase()
     if (!s) out[r.key] = 'Needs its SKU / Part Number'
     else if (!/^[A-Z0-9][A-Z0-9._/-]*$/.test(s)) out[r.key] = 'Letters, digits, dot, dash or slash only'
+    else if (s.length > MAX_SKU) out[r.key] = `Longer than ${MAX_SKU} characters`
     else if (taken.has(s)) out[r.key] = `${s} already exists`
     else if (s === familySku.trim().toUpperCase()) out[r.key] = 'Same as the family code'
     else if (on.filter(x => x.sku.trim().toUpperCase() === s).length > 1) out[r.key] = `${s} is used twice`
@@ -99,6 +119,6 @@ export function previewProblems(rows: VariantRow[], d: Data, familySku: string):
 
 export interface FamilyState { axes: VariantAxis[]; edits: Record<string, Partial<VariantRow>> }
 /** The preview rows with the edits made on them (an edit stays with its combination while values are ticked and unticked). */
-export function familyRows(fam: { sku: string; name: string; uom: string; cost: string; price: string }, state: FamilyState): VariantRow[] {
+export function familyRows(fam: FamilyBase, state: FamilyState): VariantRow[] {
   return previewRows(state.axes, fam).map(r => ({ ...r, ...state.edits[r.key] }))
 }
