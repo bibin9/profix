@@ -66,8 +66,8 @@
 
 /* 25 Dec: every Edit button is in the theme colour, the same on every screen, footer, table and theme */
 html { --edit: var(--action); --edit-2: var(--action-2); --on-edit: var(--on-action); }
-/* Classic's main buttons are grey with a black edge, so Edit takes its title-bar blue */
-html[data-theme="classic"] { --edit: var(--title); --edit-2: #3a5f9f; --on-edit: #fff; }
+/* Classic's Edit takes its accent blue */
+html[data-theme="classic"] { --edit: var(--title); --edit-2: var(--title-2); --on-edit: #fff; }
 html .btn.btn-edit.btn-edit.btn-edit { background: var(--edit); border-color: var(--edit); color: var(--on-edit); text-decoration: none; }
 html .btn.btn-edit.btn-edit.btn-edit:hover:not(:disabled) { background: var(--edit-2); border-color: var(--edit-2); color: var(--on-edit); }
 html .btn.btn-edit.btn-edit.btn-edit svg { color: inherit; }
