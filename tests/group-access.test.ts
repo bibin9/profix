@@ -19,7 +19,7 @@ test('group pages close when the role has nothing in them, and stay open otherwi
   assert.equal(groupClosed('masters', 'home', warehouse, all), false)
   for (const g of ['sales', 'purchase', 'finance', 'crm']) assert.equal(groupClosed('transactions', g, hr, all), true, `hr transactions/${g}`)
   assert.equal(groupClosed('transactions', 'hr', hr, all), false)
-  assert.equal(groupClosed('reports', 'category-brand', hr, all), true)
+  assert.equal(groupClosed('reports', 'category-brand', hr, all), false, 'it says Not for your role itself')
 })
 
 test('a role with no business records gets no reports, but keeps Home, Help and My Tasks', () => {

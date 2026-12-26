@@ -20,7 +20,7 @@ const shot = async (page: Page, name: string) => { if (SHOTS) await page.screens
 const ROLES: { who: string; closed: string[]; open: string[] }[] = [
   { who: 'yousuf', closed: ['reports/finance', 'reports/hr', 'reports/crm', 'masters/hr', 'masters/crm', 'masters/general', 'transactions/hr', 'transactions/crm'], open: ['reports/inventory', 'reports/purchase', 'masters/inventory', 'transactions/inventory', 'reports/stock-valuation'] },
   { who: 'aisha', closed: ['reports/finance', 'reports/hr', 'reports/purchase', 'masters/hr', 'transactions/finance', 'transactions/hr'], open: ['reports/sales', 'reports/crm', 'masters/crm', 'transactions/sales', 'reports/category-brand'] },
-  { who: 'mariam', closed: ['reports/finance', 'reports/sales', 'reports/inventory', 'reports/category-brand', 'masters/finance', 'transactions/sales', 'transactions/inventory'], open: ['reports/hr', 'masters/hr', 'transactions/hr'] },
+  { who: 'mariam', closed: ['reports/finance', 'reports/sales', 'reports/inventory', 'masters/finance', 'transactions/sales', 'transactions/inventory'], open: ['reports/hr', 'masters/hr', 'transactions/hr'] },
   { who: 'arjun', closed: [], open: ['reports/finance', 'masters/finance', 'transactions/finance', 'reports/receivables-aging'] },
   { who: 'layla', closed: [], open: ['reports/finance', 'reports/hr', 'reports/crm', 'masters/general', 'masters/hr', 'transactions/crm', 'reports/category-brand', 'settings/deleted'] },
   { who: 'closed.buyer', closed: ['reports/finance', 'reports/sales', 'masters/crm', 'transactions/sales'], open: ['reports/purchase', 'reports/inventory', 'transactions/purchase'] },

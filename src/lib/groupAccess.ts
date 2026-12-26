@@ -14,9 +14,9 @@ export function groupClosed(m: ModuleId | string, page: string, view: (m: Module
   if (m === 'transactions') return TX_GROUPS.some(g => g.id === page) && !TRANSACTIONS.some(x => x.group === page && view(x.module) && open(x.module, x.page))
   // Deleted Documents names customers and amounts: Finance and the Owner only, as its menu entry already is
   if (m === 'settings' && page === 'deleted') return !view('finance')
-  if (m !== 'reports' || FOR_EVERYONE.has(page)) return false
+  // Category & Brand Reports has its own words for a role it is not for
+  if (m !== 'reports' || page === 'category-brand' || FOR_EVERYONE.has(page)) return false
   if (!RECORD_MODULES.some(view)) return true
-  if (page === 'category-brand') return !view('sales') && !view('finance') && !view('inventory')
   const mods = REPORT_GROUP_MODULES[page]
   return !!mods && !mods.some(x => x === 'reports' || view(x))
 }
