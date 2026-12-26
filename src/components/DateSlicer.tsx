@@ -46,9 +46,14 @@ export function DateSlicer({ from, to, onChange, min, max, since, testid = 'date
     track.current!.setPointerCapture(e.pointerId)
     const px = track.current!.getBoundingClientRect().width || 1, a = at(e.clientX), lo = share(shown.from, span), hi = share(shown.to, span)
     let part: Part | null, now = shown
+    // on a phone the two handles stand outside the period, so the side touched says which is meant
+    const outside = !single && matchMedia('(max-width: 760px)').matches
     if (single) { part = 'both'; const day = dayAt(a, span); if (Math.abs(a - lo) * px > 14) now = { from: day, to: day } }
     else if ((a - lo) * px > 7 && (hi - a) * px > 7) part = 'both'
-    else {
+    else if (outside) {
+      part = a - lo < hi - a ? 'from' : 'to'
+      if ((part === 'from' ? lo - a : a - hi) * px > 30) now = { ...shown, [part]: dayAt(a, span) }
+    } else {
       // both handles on one day: the first move says which one is meant
       part = (hi - lo) * px < 1 && Math.abs(a - lo) * px <= 14 ? null : Math.abs(a - lo) <= Math.abs(a - hi) ? 'from' : 'to'
       if (part && Math.min(Math.abs(a - lo), Math.abs(a - hi)) * px > 14) now = { ...shown, [part]: dayAt(a, span) }
@@ -83,12 +88,12 @@ export function DateSlicer({ from, to, onChange, min, max, since, testid = 'date
   }
   const handle = (part: Part, label: string) => {
     const day = part === 'to' ? shown.to : shown.from
-    return <span ref={part === 'to' ? last : first} role="slider" tabIndex={0} className="ds-handle" style={{ insetInlineStart: `${share(day, span) * 100}%` }}
+    return <span ref={part === 'to' ? last : first} role="slider" tabIndex={0} className={cx('ds-handle', part === 'from' && 'ds-start', part === 'to' && 'ds-end')} style={{ insetInlineStart: `${share(day, span) * 100}%` }}
       aria-label={t(label)} aria-valuemin={0} aria-valuemax={daysBetween(span.min, span.max)} aria-valuenow={daysBetween(span.min, day)} aria-valuetext={fmtDate(day)}
       onKeyDown={key(part)} onBlur={() => flush.current()} data-testid={`${testid}-${single ? 'day' : part}`} />
   }
   const lo = share(shown.from, span) * 100, hi = share(shown.to, span) * 100
-  return <div className={cx('date-slicer', draft && 'ds-moving')} role="group" aria-label={t('Date slider')} data-testid={testid}>
+  return <div className={cx('date-slicer', !single && 'ds-two', draft && 'ds-moving')} role="group" aria-label={t('Date slider')} data-testid={testid}>
     <span className="ds-days" aria-hidden><span>{fmtDate(shown.from)}</span>{!single && <span>{fmtDate(shown.to)}</span>}</span>
     <div className="ds-hit" onPointerDown={down} onPointerMove={slide} onPointerUp={up} onPointerCancel={cancel} title={t(single ? 'Drag to change the date' : 'Drag an end, or drag the bar to move the whole period')}>
       <div className="ds-track" ref={track}>

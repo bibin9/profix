@@ -145,6 +145,19 @@ test('a list: Custom dates span the list, and an end not moved stays open', asyn
   await shot(page, 'slicer-invoice-list')
 })
 
+/** What is crowded about a slider on a phone: something beside it, From and To on different lines, handles on each other, or a box cut short. */
+const crowded = (s: Locator) => s.evaluate(el => {
+  const out: string[] = [], box = (x: Element) => x.getBoundingClientRect(), me = box(el), kids = [...el.parentElement!.children].filter(x => x !== el && box(x).width > 0)
+  for (const k of kids) { const b = box(k); if (b.top < me.bottom - 1 && b.bottom > me.top + 1) out.push(`${(k as HTMLElement).innerText.slice(0, 20) || k.tagName} is on the slider's line`) }
+  const [a, b] = [...el.querySelectorAll('.ds-handle')].map(box)
+  if (a && b && a.left < b.right - 0.5 && b.left < a.right - 0.5) out.push('the handles cover each other')
+  for (const h of [a, b]) if (h && (h.left < me.left - 1 || h.right > me.right + 1)) out.push('a handle runs out of the slider')
+  const dates = [...el.parentElement!.querySelectorAll('input[type=date]')].map(box)
+  if (b && dates.length === 2 && Math.abs(dates[0]!.top - dates[1]!.top) > 2) out.push('From and To are on different lines')
+  for (const d of dates) if (d.width < 118) out.push(`a date box is only ${Math.round(d.width)} wide`)
+  return out
+})
+
 /** A screen, who opens it, and what to do first where the dates show only once asked for. */
 const SCREENS: [string, string, ((page: Page) => Promise<unknown>)?][] = [
   ['reports/ledger', 'layla'], ['reports/stock-valuation', 'layla'], ['reports/receivables-aging', 'layla'], ['reports/sales-margin', 'layla'], ['reports/mis', 'layla'], ['reports/profitability', 'layla'],
@@ -153,7 +166,7 @@ const SCREENS: [string, string, ((page: Page) => Promise<unknown>)?][] = [
   ['finance/ledger', 'arjun'], ['finance/cash-flow', 'arjun'], ['finance/cost-centres', 'arjun'], ['finance/corporate-tax', 'arjun'], ['sales/daily-sales', 'arjun'], ['sales/cash-collection', 'arjun'], ['finance/currencies', 'arjun'], ['finance/cost-centre-master', 'arjun'],
   ['settings/audit', 'layla'], ['hr/gratuity', 'mariam'], ['projects/timesheets', 'layla'],
 ]
-for (const [w, h] of [[1440, 900], [390, 844]] as const) test(`every screen with a date range has it, inside the page at ${w} wide`, async ({ page }) => {
+for (const [w, h] of [[1440, 900], [390, 844], [360, 740]] as const) test(`every screen with a date range has it, inside the page at ${w} wide`, async ({ page }) => {
   test.setTimeout(240_000)
   await page.setViewportSize({ width: w, height: h })
   let who = ''
@@ -166,6 +179,7 @@ for (const [w, h] of [[1440, 900], [390, 844]] as const) test(`every screen with
     const s = page.locator('main .date-slicer').first(), more = page.getByTestId('report-filters-toggle')
     if (w < 500 && await more.waitFor({ timeout: 700 }).then(() => true, () => false) && await more.getAttribute('aria-expanded') === 'false') await more.click()
     if (!await s.waitFor({ timeout: 4_000 }).then(() => true, () => false)) { bad.push(`${url}: no slider (${page.url().split('#')[1]})`); await shot(page, `missing-${w}-${url.replace('/', '-')}`); continue }
+    if (w < 500) { bad.push(...(await crowded(s)).map(x => `${url}: ${x}`)); await s.evaluate(el => el.scrollIntoView({ block: 'center' })) }
     const b = (await s.boundingBox())!, wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
     if (b.x < 0 || b.x + b.width > w + 1) bad.push(`${url}: runs off the page (${Math.round(b.x)} to ${Math.round(b.x + b.width)})`)
     if (wide > 1) bad.push(`${url}: the page scrolls sideways by ${wide}`)
@@ -213,4 +227,44 @@ test('a storekeeper in another branch has it on the stock reports they may open'
   expect((await box.inputValue()) < was).toBe(true)
   await expect(page.locator('main')).toContainText(/\d+ rows/)
   await shot(page, 'slicer-storekeeper')
+})
+
+test('on a phone: two days next to each other are still two handles, and the lists, popups and CRM dashboard are not crowded', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await signIn(page, 'arjun')
+  await page.goto('/#/sales/register')
+  const from = page.getByTestId('reg-from'), to = page.getByTestId('reg-to'), s = page.getByTestId('date-slicer')
+  await from.fill('2026-06-10'); await to.fill('2026-06-10')
+  await s.evaluate(el => el.scrollIntoView({ block: 'center' }))
+  expect(await crowded(s)).toEqual([])
+  await drag(page, await centre(s.getByTestId('date-slicer-to')), 40)
+  await expect(from).toHaveValue('2026-06-10'); expect((await to.inputValue()) > '2026-06-10').toBe(true)
+  await drag(page, await centre(s.getByTestId('date-slicer-from')), -40)
+  expect((await from.inputValue()) < '2026-06-10').toBe(true)
+  const was = [await from.inputValue(), await to.inputValue()]
+  await drag(page, await centre(s.locator('.ds-fill')), 30)
+  expect(days(await from.inputValue(), await to.inputValue())).toBe(days(was[0]!, was[1]!))
+  await shot(page, 'phone-sales-register')
+  await page.goto('/#/masters/customers')
+  await page.locator('main').getByText('Desert Rose Interiors').filter({ visible: true }).first().click()
+  // on a phone the less used actions are under More
+  if (!await page.getByTestId('party-statement').isVisible()) await page.getByTestId('foot-more').or(page.getByTestId('drawer-foot-more')).filter({ visible: true }).first().click()
+  await page.getByTestId('party-statement').click()
+  const pop = page.getByTestId('party-statement-popup')
+  await expect(pop.getByTestId('date-slicer')).toBeVisible()
+  await shot(page, 'phone-statement-popup')
+  expect(await crowded(pop.getByTestId('date-slicer'))).toEqual([])
+  await signIn(page, 'aisha')
+  await page.goto('/#/sales/invoices')
+  await page.locator('main').getByRole('button', { name: 'Filters', exact: true }).click()
+  await page.getByTestId('grid-date').first().selectOption('Custom')
+  await page.getByTestId('grid-slicer').evaluate(el => el.scrollIntoView({ block: 'center' }))
+  await shot(page, 'phone-invoice-list')
+  expect(await crowded(page.getByTestId('grid-slicer'))).toEqual([])
+  await page.goto('/#/crm/home')
+  await page.getByTestId('crm-dash').getByRole('combobox', { name: 'Period' }).selectOption('Custom')
+  const crm = page.getByTestId('crm-dash').getByTestId('date-slicer')
+  await crm.evaluate(el => el.scrollIntoView({ block: 'center' }))
+  await shot(page, 'phone-crm-dashboard')
+  expect(await crowded(crm)).toEqual([])
 })
