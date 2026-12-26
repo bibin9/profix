@@ -36,7 +36,7 @@ test.beforeAll(async ({ browser }) => {
   const de = await city('Hamburg', 'DE'), gb = await city('London', 'GB'); await send(page, 'POST', '/lists/country', { name: 'France', code: 'FR' }); await city('Paris', 'FR')
   const base = { vatStatus: 'outside', vatTreatment: 'zero', phoneCode: '+49', phone: '3012345678', contact: 'Anna Weber', email: 'anna@buyer.example', address: 'Hafenstrasse 1', creditDays: 30 }
   c = await send(page, 'POST', '/customers', { ...base, name: NAME, country: 'DE', city: de, currency: 'EUR' })
-  old = await send(page, 'POST', '/customers', { ...base, name: OLD, country: 'GB', city: gb, currency: 'EUR' })
+  old = await send(page, 'POST', '/customers', { ...base, name: OLD, country: 'GB', city: gb, currency: 'EUR', allowedCurrencies: ['GBP'] })
   oldQuote = await send(page, 'POST', '/quotations', { customerId: old.id, branchId: 'BR-AUH', wh: 'WH-AUH-MUS', date: today(), validDays: 30, draft: true, lines: [{ sku: 'LED-12', qty: '5', unitPrice: '47' }], fx: { currency: 'GBP', rate: '4.7' } })
   await send(page, 'PUT', `/customers/${old.id}`, { ...old, allowedCurrencies: ['USD'] })
   await page.close()
@@ -44,11 +44,11 @@ test.beforeAll(async ({ browser }) => {
 
 test('sales: allowed currencies are picked on the customer; the billing currency joins and stays; saved and shown', async ({ page }) => {
   await signIn(page, 'aisha'); await openCustomer(page, NAME)
-  await expect(page.getByTestId('party-allowed-view')).toHaveCount(0)
+  await expect(page.getByTestId('party-allowed-view')).toHaveText('EUR')
   await page.getByRole('button', { name: 'Edit details' }).click()
   const box = dr(page).getByTestId('party-allowed'), add = page.getByTestId('party-allowed-add')
-  await expect(add.locator('option:checked')).toHaveText('Any currency')
-  await shot(page, '01-sales-customer-any-currency', box)
+  await expect(page.getByTestId('party-allowed-list')).toHaveText(/^EUR\s*billing$/)
+  await shot(page, '01-sales-customer-billing-only', box)
   await add.selectOption('USD')
   await expect(page.getByTestId('party-allowed-list')).toHaveText(/EURbilling\s*USD/)
   await expect(page.getByTestId('party-allowed-remove-EUR')).toHaveCount(0)
@@ -69,8 +69,8 @@ for (const [doc, hash, open, cust, cur] of [['quotation', 'sales/quotations', 'q
     if (open) await page.getByTestId(open).first().click(); else await page.getByRole('button', { name: 'New sales order' }).first().click()
     const sel = page.getByTestId(cur)
     if (doc === 'quotation' && await page.getByTestId('qn-mode-direct').count()) await page.getByTestId('qn-mode-direct').click()
-    // another customer, with no list: everything is offered, as before
-    await page.getByTestId(cust).selectOption('c2'); expect((await codes(sel)).length).toBeGreaterThan(8)
+    // another customer, with no list: the billing currency only (26 Dec)
+    await page.getByTestId(cust).selectOption('c2'); expect(await codes(sel)).toEqual(['AED'])
     await page.getByTestId(cust).selectOption(c.id)
     await expect(sel).toHaveValue('EUR'); expect(await codes(sel)).toEqual(['EUR', 'USD'])
     await expect(page.getByTestId(`${cur.split('-')[0]}-allowed`)).toHaveText('Allowed for this customer: EUR, USD')

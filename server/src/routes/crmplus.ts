@@ -438,7 +438,7 @@ export async function crmPlusRoutes(app: FastifyInstance) {
         // PF8-009: a lead kept from before the TRN rule is put right before it becomes a customer
         await uaeTrn(tx, p.companyId, { country: 'AE', trn: l.trn || null })
         const cid = randomUUID(), code = await nextCode(tx, p.companyId, 'CUSTOMER', 'C')
-        await tx.query(`INSERT INTO party (company_id, id, kind, code, name, contact, phone, email, city, credit_days, stage, trn, party_type, first_name, last_name) VALUES ($1,$2,'customer',$3,$4,$5,$6,$7,$8,30,'Qualified',$9,$10,$11,$12)`,
+        await tx.query(`INSERT INTO party (company_id, id, kind, code, name, contact, phone, email, city, credit_days, stage, trn, party_type, first_name, last_name, currency) VALUES ($1,$2,'customer',$3,$4,$5,$6,$7,$8,30,'Qualified',$9,$10,$11,$12,(SELECT base_currency FROM company WHERE id=$1))`,
           [p.companyId, cid, code, name, l.name, l.phone, l.email, l.city || 'Dubai', l.trn || null, l.partyType, person ? first : '', person ? rest.join(' ') : ''])
         // the lead's owner stays with the new customer: they are its salesman on the orders and invoices that follow
         if (l.ownerId) await tx.query('UPDATE party SET salesman_id=$3 WHERE company_id=$1 AND id=$2 AND EXISTS (SELECT 1 FROM app_user u WHERE u.company_id=$1 AND u.id=$3 AND u.active)', [p.companyId, cid, l.ownerId])

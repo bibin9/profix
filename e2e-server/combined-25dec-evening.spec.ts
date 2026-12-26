@@ -40,6 +40,7 @@ test('Sales: "+ New customer" on an order asks for every printed detail, keeps t
   await pop.getByTestId('party-contact').fill('Rana Aziz'); await pop.getByTestId('party-email').fill('rana@marina.example'); await pop.getByTestId('party-phone').fill('501112255')
   await pop.getByTestId('party-trn').fill(`1${n.padStart(9, '5').slice(-9)}30003`); await pop.getByTestId('party-licence-expiry').fill('2099-06-30'); await pop.getByTestId('party-address').fill('Marina Walk 3'); await pop.getByTestId('party-state').selectOption('Dubai')
   await pop.getByTestId('party-city').selectOption('Dubai')
+  await pop.getByTestId('party-allowed-add').selectOption('USD') // without it only the billing currency goes (26 Dec)
   await pop.getByTestId('party-save').click(); await expect(pop).toHaveCount(0)
   await expect(page.getByTestId('so-customer').locator('option:checked')).toContainText(NAME)
   await expect(page.getByTestId('so-lpo')).toHaveValue('LPO-EVE-1'); await expect(page.getByTestId(`desc-${SKU}`)).toHaveValue(OWN)

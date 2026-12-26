@@ -206,8 +206,8 @@ async function execute(tx: Tx, p: Principal, pl: Plan, hash: string, ip?: string
       if (city) await ensureListValue(tx, p.companyId, 'city', city, city, 'AE')
       const id = randomUUID()
       const code = await nextCode(tx, p.companyId, kind.toUpperCase(), kind === 'customer' ? 'C' : 'S')
-      await tx.query(`INSERT INTO party (company_id, id, kind, code, name, contact, phone, email, address, address2, city, trn, credit_days, credit_limit, stage)
-                      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+      await tx.query(`INSERT INTO party (company_id, id, kind, code, name, contact, phone, email, address, address2, city, trn, credit_days, credit_limit, stage, currency)
+                      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,(SELECT base_currency FROM company WHERE id=$1))`,
         [p.companyId, id, kind, code, c.name, l.contact, l.phone, l.email, l.address[0] ?? '', l.address.slice(1).join(', '), city,
           l.trn || null, Math.min(l.creditDays ?? 0, 365), kind === 'customer' ? (l.creditLimit ?? 0).toFixed(2) : '0', kind === 'customer' ? 'Customer' : null])
       partyId.set(`${kind}:${lc(c.name)}`, id)
