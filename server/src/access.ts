@@ -211,6 +211,8 @@ export const forbidden = (msg = 'You do not have permission for this.') => new H
 export const notFound = (what = 'Record') => new HttpError(404, `${what} not found.`, 'not_found')
 export const badRequest = (msg: string) => new HttpError(400, msg, 'bad_request')
 export const conflict = (msg: string) => new HttpError(409, msg, 'conflict')
+/** An edit saved over someone else's: `rev` is the version the form was opened on. */
+export const changedSince = (what: string) => conflict(`${what} was changed by someone else since you opened it. Open it again to see the latest.`)
 
 /** Who may see what stock cost (standard cost, average cost, stock value): finance viewers, and those who may export
  *  inventory (they adjust and value stock). The same rule as the stock screens (security review B18, BRD BR-33). */

@@ -39,9 +39,10 @@ import { AUDIT_AR } from './i18n-audit'
 import { DN_AR } from './i18n-dn'
 import { DEC22_AR } from './i18n-dec22'
 import { DEC23_AR } from './i18n-dec23'
+import { DEC26_AR } from './i18n-dec26'
 import { DEC24_AR } from './i18n-dec24'
 import { DEC25_AR } from './i18n-dec25'
-import { DEC26_AR } from './i18n-dec26'
+import { EXPIRY_AR } from './i18n-expiry'
 import { HOMETABS_AR, HOMETABS_COUNT_AR } from './i18n-hometabs'
 import { DRAFTS_AR } from './i18n-drafts'
 import { STUDIO_AR } from './i18n-studio'
@@ -235,6 +236,7 @@ for (const [k, v] of Object.entries(R15_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(AUDIT_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(DN_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(DEC22_AR)) if (!(k in AR)) AR[k] = v
+for (const [k, v] of Object.entries(DEC26_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(DEC23_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(DEC24_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(HOMETABS_AR)) if (!(k in AR)) AR[k] = v
@@ -248,7 +250,7 @@ for (const [k, v] of Object.entries(CRM_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(EINVSEND_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(EINVPROVIDER_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(DEC25_AR)) if (!(k in AR)) AR[k] = v
-for (const [k, v] of Object.entries(DEC26_AR)) if (!(k in AR)) AR[k] = v
+for (const [k, v] of Object.entries(EXPIRY_AR)) if (!(k in AR)) AR[k] = v
 
 export function t(s: string): string {
   return current === 'ar' ? AR[s] ?? s : s

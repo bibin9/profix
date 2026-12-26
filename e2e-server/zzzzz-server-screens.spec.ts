@@ -111,8 +111,10 @@ test.describe('supplier advance on the server', () => {
     await expect(page.getByTestId('adv-detail')).toContainText(`against ${poNo}`)
     await expect(page.getByTestId('adv-detail')).toContainText('50% of each bill')
     await shot(page, 'srv-sadv-02-paid')
-    // the goods are billed (by API), then the advance is recovered on the screen
-    billNo = (await apiPost<{ docNo: string }>(page, '/purchase-bills', { supplierId: 's3', supplierInvoiceNo: `E2E-ADV-${uniq()}`, poId: po, lines: [{ poLineNo: 1, qty: 20 }] })).docNo
+    // an advance on the order is set off by itself when the goods are billed (26 Dec, bill-supplier-advance.spec.ts); here the
+    // bill is told to use none of it, and the advance is recovered on this screen
+    const adv = (await apiGet<{ id: string; orderNo: string | null }[]>(page, '/supplier-advances')).find(a => a.orderNo === poNo)!
+    billNo = (await apiPost<{ docNo: string }>(page, '/purchase-bills', { supplierId: 's3', supplierInvoiceNo: `E2E-ADV-${uniq()}`, poId: po, lines: [{ poLineNo: 1, qty: 20 }], advances: [{ id: adv.id, amount: '0' }] })).docNo
     await page.reload()
     await page.getByTestId('adv-list').getByText(poNo).first().click()
     await expect(page.getByTestId(`adv-amt-${billNo}`)).toHaveValue('200')

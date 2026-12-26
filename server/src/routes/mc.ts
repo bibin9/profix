@@ -7,6 +7,7 @@ import { withCompany, type Tx } from '../db.js'
 import { audit } from '../audit.js'
 import { can, requirePerm, requireBranch, forbidden, notFound, badRequest, conflict, type Principal } from '../access.js'
 import { nextDocNo } from '../numbering.js'
+import { oneRowPerAdvance } from '../statement.js'
 import { D, Decimal, r2, parseDec } from '../money.js'
 import { postJournal, type PostLine } from '../ledger.js'
 import { today } from '../stock.js'
@@ -293,11 +294,11 @@ export async function mcRoutes(app: FastifyInstance) {
       const base = await baseCurrency(tx, p.companyId)
       const sign = q.kind === 'customer' ? 1 : -1
       const purposes = q.kind === 'customer' ? ['ar', 'customer_advance'] : ['ap', 'supplier_advance']
-      const rows = (await tx.query<{ date: string; jv: string; source_type: string; source_id: string; narration: string; debit: string; credit: string }>(
-        `SELECT to_char(j.journal_date,'YYYY-MM-DD') AS date, j.doc_no AS jv, j.source_type, j.source_id, COALESCE(NULLIF(l.narration,''), j.narration) AS narration, l.debit, l.credit
+      const rows = oneRowPerAdvance((await tx.query<{ date: string; jv: string; source_type: string; source_id: string; purpose: string; narration: string; debit: string; credit: string }>(
+        `SELECT to_char(j.journal_date,'YYYY-MM-DD') AS date, j.doc_no AS jv, j.source_type, j.source_id, a.purpose, COALESCE(NULLIF(l.narration,''), j.narration) AS narration, l.debit, l.credit
            FROM journal_line l JOIN journal j ON j.company_id=l.company_id AND j.id=l.journal_id JOIN account a ON a.company_id=l.company_id AND a.code=l.account
           WHERE l.company_id=$1 AND l.party_id=$2 AND a.purpose = ANY($3) AND j.journal_date <= $4 AND ($5::text[] IS NULL OR l.branch_id = ANY($5))
-          ORDER BY j.journal_date, j.doc_no, l.id`, [p.companyId, partyId, purposes, q.to, branchesOf(p)])).rows
+          ORDER BY j.journal_date, j.doc_no, l.id`, [p.companyId, partyId, purposes, q.to, branchesOf(p)])).rows, q.kind, base)
       // the document behind each entry, with its currency
       const ids = (t: string) => [...new Set(rows.filter(r => r.source_type === t).map(r => r.source_id))]
       type Src = { doc_no: string; currency: string | null; fx_rate: string | null; fx: string | null; base: string; due?: string | null; open?: string | null; fx_diff?: string | null; doc_rate?: string | null }
@@ -333,7 +334,7 @@ export async function mcRoutes(app: FastifyInstance) {
         const late = s?.due && D(s.open ?? 0).gt(0.005) ? daysBetween(s.due, t) : null
         return { date: r.date, docNo: s?.doc_no ?? /(?:[A-Z]{2,5}-)?[A-Z]{2,5}-\d{4}-\d{3,}/.exec(r.narration)?.[0] ?? r.jv, journal: r.jv, sourceType: r.source_type, memo: r.narration,
           currency: isFx ? s!.currency! : base, foreignAmount: fxAmt ? f2(fxAmt) : null, rate: isFx ? D(s!.fx_rate!).toFixed() : '1', docRate: s?.doc_rate ?? null,
-          baseAmount: f2(amount.abs()), debit: f2(D(r.debit)), credit: f2(D(r.credit)), exchangeDifference: s?.fx_diff && !D(s.fx_diff).isZero() ? D(s.fx_diff).toFixed(2) : null,
+          baseAmount: r.applied ?? f2(amount.abs()), debit: f2(D(r.debit)), credit: f2(D(r.credit)), exchangeDifference: s?.fx_diff && !D(s.fx_diff).isZero() ? D(s.fx_diff).toFixed(2) : null,
           exchangeAdjustment: revalue, dueDate: s?.due ?? null, overdueDays: late !== null && late > 0 ? late : 0, _amt: amount }
       })
       let opening = D(0)

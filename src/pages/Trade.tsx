@@ -8,7 +8,7 @@ import { usePageExport } from '../lib/exportActions'
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 // four charts (12 Dec): the ageing chart loads with the chart library only when Monthly Ageing opens
 const AgeingCard = lazy(() => import('../reports/charts/AgeingChart'))
-import { ArrowRight, Plus, Search, Printer, Trash2, PackagePlus, PackageX, CalendarCheck, Users, Wallet, AlertTriangle, TrendingUp, ShieldCheck, CircleDollarSign, FileUp, ListChecks } from 'lucide-react'
+import { ArrowRight, Plus, Pencil, Search, Printer, Trash2, PackagePlus, PackageX, CalendarCheck, Users, Wallet, AlertTriangle, TrendingUp, ShieldCheck, CircleDollarSign, FileUp, ListChecks } from 'lucide-react'
 import { openImport } from './DataImport'
 import { useApp } from '../lib/store'
 import { ServerMonthlyAgeingPage } from './ServerClosing'
@@ -23,13 +23,13 @@ import { DemoScope } from './Finance'
 import { avgCostAsOf, key } from '../lib/engine'
 import { printHtml } from '../lib/printDoc'
 import {
-  CHEQUE_LAYOUTS, DAMAGE_TYPES, PREPAID_ACC, UNTAGGED, addMonths, amortDue, amortEnd, amortFor, amortLeft, amountInWords, chequeHtml, controlsOf, createAmortization, lastRateTable,
+  type Amortization, CHEQUE_LAYOUTS, DAMAGE_TYPES, PREPAID_ACC, UNTAGGED, addMonths, amortDue, amortEnd, amortFor, amortLeft, amountInWords, chequeHtml, controlsOf, createAmortization, lastRateTable,
   monthKey, monthlyAgeing, openingByLocation, postAmortization, postOpeningStock, purchaseHistory, salesHistory, salesmanByMonth, salesmanSummary, salesmenOf, saveSalesman, setControls,
   type OpeningLine, type Salesman, type TradeControls,
 } from '../lib/trade'
 import { monthName } from '../lib/accounting'
-import { SERVER, salesmanOnServer, salesmanNewOnServer, salesmenDeletableOnServer, salesmanDeleteOnServer, openingStockOnServer, amortizationOnServer, postAmortizationOnServer } from '../lib/server'
-import { addDays, csvEscape, cx, fmtAED, fmtAEDShort, fmtDate, fmtQty, round2, today, fmtRange } from '../lib/util'
+import { SERVER, salesmanOnServer, salesmanNewOnServer, salesmenDeletableOnServer, salesmanDeleteOnServer, openingStockOnServer, amortizationOnServer, amortizationEditOnServer, postAmortizationOnServer } from '../lib/server'
+import { addDays, csvEscape, cx, fmtAED, fmtAEDShort, fmtDate, fmtQty, round2, today, fmtRange, showForm } from '../lib/util'
 
 /* =================== Transactions hub =================== */
 export function TransactionsHub({ group }: { group?: string }) {
@@ -410,43 +410,52 @@ export function AmortizationPage() {
   const prev = addMonths(monthKey(today()), -1)
   const [month, setMonth] = useState(prev)
   const [f, setF] = useState<{ name: string; expenseAccount: string; amount: string; start: string; months: string; cc: string; paidFrom: string; branchId: string } | null>(null)
+  // Edit: the schedule the form was opened on (a save over someone else's change is refused by the server)
+  const [ed, setEd] = useState<Amortization | null>(null)
+  const close = () => { setF(null); setEd(null) }
+  const held = (k: string) => !!ed?.locks?.includes(k)
   const list = d.amortizations ?? []
   const due = amortDue(d, month)
   // the server books a month only once it has ended
   const notEnded = server && month >= monthKey(today())
   const rows: Row[] = list.map(a => ({ _id: a.id, no: a.no, name: a.name, account: `${a.expenseAccount} ${d.accounts.find(x => x.code === a.expenseAccount)?.name ?? ''}`, cc: d.branches.find(b => b.id === a.cc)?.name ?? 'Head office', period: `${a.start} to ${amortEnd(a)}`, amount: a.amount, monthly: round2(a.amount / a.months), done: a.posted.length, months: a.months, left: amortLeft(a), status: amortLeft(a) <= 0 ? 'Completed' : 'Active' })).reverse()
   const amzBlank = () => ({ name: '', expenseAccount: '6100', amount: '', start: monthKey(today()), months: '12', cc: '', paidFrom: '1110', branchId: prefs.branch !== 'all' ? prefs.branch : myBranches[0]?.id ?? '' })
+  const amzOf = (a: Amortization) => ({ name: a.name, expenseAccount: a.expenseAccount, amount: String(a.amount), start: a.start, months: String(a.months), cc: a.cc ?? '', paidFrom: a.paidFrom ?? '', branchId: a.branchId ?? '' })
+  const first = () => ed ? amzOf(ed) : amzBlank()
   const create = () => {
     if (!f) return
+    if (ed) { void serverAct(() => amortizationEditOnServer(ed.id, ed.rev ?? '', { name: f.name, expenseAccount: f.expenseAccount, amount: Number(f.amount), start: f.start, months: Number(f.months), costCentre: f.cc || undefined, branchId: f.cc || f.branchId }), r => tf('{name} saved.', { name: r.no })).then(r => { if (r) close() }); return }
     const ok = f.paidFrom ? 'Schedule created and the payment booked to Prepaid Expenses.' : 'Schedule created.'
     if (server) { void serverAct(() => amortizationOnServer({ name: f.name, expenseAccount: f.expenseAccount, amount: Number(f.amount), start: f.start, months: Number(f.months), costCentre: f.cc || undefined, branchId: f.cc || f.branchId, paidFrom: f.paidFrom || undefined }), ok).then(r => { if (r) setF(null) }); return }
     if (act(dd => createAmortization(dd, { name: f.name, expenseAccount: f.expenseAccount, amount: Number(f.amount), start: f.start, months: Number(f.months), cc: f.cc || undefined, paidFrom: f.paidFrom || undefined }, user.id), ok)) setF(null)
   }
   const runMonth = () => server ? void serverAct(() => postAmortizationOnServer(month), `Amortization for ${month} posted.`) : act(dd => postAmortization(dd, month, user.id), `Amortization for ${month} posted.`)
-  const expenses = d.accounts.filter(a => a.type === 'Expense' && !a.system)
+  const expenses = d.accounts.filter(a => (a.type === 'Expense' && !a.system) || a.code === ed?.expenseAccount)
+  const booked = held('booked') ? t('Already posted to the books, so it stays.') : undefined, monthly = held('months') ? t('A month is already posted, so it stays.') : undefined
+  const ccName = f ? d.branches.find(b => b.id === f.cc)?.name ?? t('Head office') : ''
   return (
     <div>
       <PageHeader title="Spread Prepaid Costs (Amortization)" subtitle={<span className="muted">Costs paid in advance (rent, insurance, licences, annual software) sit in {PREPAID_ACC} Prepaid Expenses and are charged to the P&L month by month.</span>}
-        actions={<Btn perm={['finance', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => setF(amzBlank())} data-testid="amz-new">New schedule</Btn>} />
+        actions={<Btn perm={['finance', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => { setEd(null); setF(amzBlank()) }} data-testid="amz-new">New schedule</Btn>} />
       <div className="kpis kpis-4">
         <Kpi label="Prepaid balance" value={fmtAEDShort(list.reduce((s, a) => s + amortLeft(a), 0))} sub={`In ${PREPAID_ACC} Prepaid Expenses`} icon={<Wallet size={18} />} />
         <Kpi label="Charged so far" value={fmtAEDShort(list.reduce((s, a) => s + a.amount - amortLeft(a), 0))} sub={`${list.length} schedules`} tone="blue" icon={<TrendingUp size={18} />} />
         <Kpi label="Monthly charge" value={fmtAEDShort(list.filter(a => amortLeft(a) > 0).reduce((s, a) => s + a.amount / a.months, 0))} sub="Active schedules" tone="navy" icon={<CalendarCheck size={18} />} />
         <Kpi testid="amz-due" label={`Due for ${month}`} value={String(due.length)} sub={due.length ? fmtAEDShort(due.reduce((s, a) => s + amortFor(a, month), 0)) : 'Posted'} tone={due.length ? 'amber' : 'green'} icon={<AlertTriangle size={18} />} />
       </div>
-      {f && <Section title="New amortization schedule" className="card pad">
-        <div className="form-grid">
+      {f && <Section title={ed ? tf('Edit {name}', { name: ed.no }) : 'New amortization schedule'} className="card pad">
+        <div className="form-grid" data-testid="amz-form">
           <Field label="What was paid in advance" wide><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} placeholder="Warehouse rent Jan–Dec 2027" data-testid="amz-name" /></Field>
-          <Field label="Amount (AED, before VAT)"><input type="number" min={0} step={100} value={f.amount} onChange={e => setF({ ...f, amount: e.target.value })} data-testid="amz-amount" /></Field>
+          <Field label="Amount (AED, before VAT)" hint={booked}><input type="number" min={0} step={100} value={f.amount} disabled={!!booked} onChange={e => setF({ ...f, amount: e.target.value })} data-testid="amz-amount" /></Field>
           <Field label="Charge each month to"><MasterSelect kind="account" value={f.expenseAccount} onChange={v => setF({ ...f, expenseAccount: v })} testid="amz-account">{expenses.map(a => <option key={a.code} value={a.code}>{a.code} {a.name}</option>)}</MasterSelect></Field>
-          <Field label="First month"><input type="month" value={f.start} onChange={e => setF({ ...f, start: e.target.value })} data-testid="amz-start" /></Field>
-          <Field label="Months"><input type="number" min={2} max={120} value={f.months} onChange={e => setF({ ...f, months: e.target.value })} data-testid="amz-months" /></Field>
-          <Field label="Cost centre"><MasterSelect kind="branch" newOnServer value={f.cc} onChange={v => setF({ ...f, cc: v })} testid="amz-cc"><option value="">Head office</option>{(server ? myBranches : d.branches).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect></Field>
-          {server && !f.cc && myBranches.length > 1 && <Field label="Booked in branch" hint="Head office costs are recorded in the branch you work in"><MasterSelect kind="branch" newOnServer value={f.branchId} onChange={v => setF({ ...f, branchId: v })} testid="amz-branch">{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect></Field>}
-          <Field label="Paid from" hint="Blank if a purchase bill already booked it to Prepaid Expenses"><MasterSelect kind="bank" newOnServer value={f.paidFrom} onChange={v => setF({ ...f, paidFrom: v })} testid="amz-paid"><option value="">Already booked (from a bill)</option>{d.accounts.filter(a => a.bank).map(a => <option key={a.code} value={a.code}>{a.code} {a.name}</option>)}</MasterSelect></Field>
+          <Field label="First month" hint={monthly}><input type="month" value={f.start} disabled={!!monthly} onChange={e => setF({ ...f, start: e.target.value })} data-testid="amz-start" /></Field>
+          <Field label="Months" hint={monthly}><input type="number" min={2} max={120} value={f.months} disabled={!!monthly} onChange={e => setF({ ...f, months: e.target.value })} data-testid="amz-months" /></Field>
+          <Field label="Cost centre" hint={booked}>{booked ? <input value={ccName} disabled data-testid="amz-cc" /> : <MasterSelect kind="branch" newOnServer value={f.cc} onChange={v => setF({ ...f, cc: v })} testid="amz-cc"><option value="">Head office</option>{(server ? myBranches : d.branches).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect>}</Field>
+          {server && !f.cc && !booked && myBranches.length > 1 && <Field label="Booked in branch" hint="Head office costs are recorded in the branch you work in"><MasterSelect kind="branch" newOnServer value={f.branchId} onChange={v => setF({ ...f, branchId: v })} testid="amz-branch">{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect></Field>}
+          {!ed && <Field label="Paid from" hint="Blank if a purchase bill already booked it to Prepaid Expenses"><MasterSelect kind="bank" newOnServer value={f.paidFrom} onChange={v => setF({ ...f, paidFrom: v })} testid="amz-paid"><option value="">Already booked (from a bill)</option>{d.accounts.filter(a => a.bank).map(a => <option key={a.code} value={a.code}>{a.code} {a.name}</option>)}</MasterSelect></Field>}
         </div>
         {Number(f.amount) > 0 && Number(f.months) > 1 && <p className="small muted">{fmtAED(Number(f.amount) / Number(f.months))} a month from {f.start} to {addMonths(f.start, Number(f.months) - 1)}: debit {f.expenseAccount}, credit {PREPAID_ACC}, on the last day of each month.</p>}
-        <div className="inline-form"><Btn variant="primary" onClick={create} data-testid="amz-save">Create schedule</Btn><FormCtl dirty={JSON.stringify(f) !== JSON.stringify(amzBlank())} onReset={() => setF(amzBlank())} /><Btn variant="ghost" onClick={() => setF(null)}>Cancel</Btn></div>
+        <div className="inline-form"><Btn variant="primary" onClick={create} data-testid="amz-save">{ed ? 'Save changes' : 'Create schedule'}</Btn><FormCtl dirty={JSON.stringify(f) !== JSON.stringify(first())} onReset={() => setF(first())} /><Btn variant="ghost" onClick={close}>Cancel</Btn></div>
       </Section>}
       <div className="toolbar slim">
         <Field label="Month"><input type="month" value={month} onChange={e => setMonth(e.target.value)} data-testid="amz-month" /></Field>
@@ -456,7 +465,8 @@ export function AmortizationPage() {
       </div>
       <div className="card table-card"><DataTable rows={rows} empty={<EmptyState title="No schedules">Add rent, insurance or a licence paid in advance.</EmptyState>}
         cols={[{ key: 'no', label: 'Schedule' }, { key: 'name', label: 'Description' }, { key: 'account', label: 'Charged to' }, { key: 'cc', label: 'Cost centre' }, { key: 'period', label: 'Period' }, { key: 'amount', label: 'Amount', type: 'aed', total: true }, { key: 'monthly', label: 'Per month', type: 'aed' },
-          { key: 'done', label: 'Months posted', render: r => `${r.done} of ${r.months}` }, { key: 'left', label: 'Still prepaid', type: 'aed', total: true }, { key: 'status', label: 'Status', render: r => <StatusBadge status={r.status} /> }]} /></div>
+          { key: 'done', label: 'Months posted', render: r => `${r.done} of ${r.months}` }, { key: 'left', label: 'Still prepaid', type: 'aed', total: true }, { key: 'status', label: 'Status', render: r => <StatusBadge status={r.status} /> },
+          ...(list.some(a => a.canEdit) ? [{ key: 'edit', label: '', noSort: true, noCsv: true, render: (r: Row) => { const a = list.find(x => x.id === r._id); return a?.canEdit ? <button className="btn btn-sm btn-edit" onClick={e => { e.stopPropagation(); setEd(a); setF(amzOf(a)); showForm('amz-form') }} data-testid={`amz-edit-${a.no}`}><Pencil size={13} /> {t('Edit')}</button> : null } }] : [])]} /></div>
       <DemoScope>Each month's charge is an automatic journal (Finance › Journal Entries) dated the last day of the month, split by cost centre. Deferred income (money received in advance) works the same way in reverse and is next.</DemoScope>
     </div>
   )

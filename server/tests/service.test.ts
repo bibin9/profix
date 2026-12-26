@@ -24,7 +24,7 @@ test('a call with an unknown serial is not under warranty; the respond-by date f
   assert.equal((await req('POST', '/api/service-calls', SAL, { customerId: CUST, issue: '', priority: 'High' })).statusCode, 400)
   const c = await ok(req('POST', '/api/service-calls', SAL, { customerId: CUST, issue: 'Downlight flickers', serial: 'NOPE-1', priority: 'High' }))
   assert.match(c.no, /^SVC-/); assert.equal(c.warranty, false); assert.equal(c.warrantyNote, 'Serial number not found')
-  assert.deepEqual(c.actions, ['schedule', 'resolve'])
+  assert.deepEqual(c.actions, ['edit', 'schedule', 'resolve'])
   const due = new Date(new Date(t + 'T09:00:00Z').getTime() + 24 * 3600000).toISOString().slice(0, 10); assert.equal(c.due, due)
 })
 

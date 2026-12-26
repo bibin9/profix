@@ -4,20 +4,19 @@ import { ss } from '../lib/tenants'
 import { ItemOptions } from '../components/LazyOptions'
 import { useEffect, useMemo, useState } from 'react'
 import { MasterSelect, WrapSelect } from '../components/MasterSelect'
-import { Plus, Calculator, Send, CheckCircle2, Copy, Trophy, XCircle, Printer, Trash2, Package } from 'lucide-react'
+import { Plus, Calculator, Send, CheckCircle2, Copy, Trophy, XCircle, Printer, Trash2, Package, Pencil } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { TRADES, UNITS, CREW_RATES, estimateTotals, takeOff, bestOption, createEstimate, addLine, removeLine, setTerms, addBid, chooseSub, submitEstimate, approveEstimate, markSent, reviseEstimate, winEstimate, loseEstimate, type Estimate, type Trade } from '../lib/estimate'
 import { paperParty, paperSeller, printView } from '../lib/printDoc'
 import type { Paper } from '../lib/customerPaper'
-import { documentMissing } from '../lib/partyRules'
 import { suggestRates } from '../lib/ai'
 import { DrawingTakeoff } from './AiTools'
 import { AiBadge, takeFocus } from '../components/AiBadge'
 import { DataTable, type Row } from '../components/DataTable'
 import { Btn, PageHeader, Section, Field, StatusBadge, EmptyState, FormCtl } from '../components/ui'
 import { Kpi } from '../components/Kpi'
-import { addDays, fmtAED, fmtAEDShort, fmtDate, fmtNum, today, cx } from '../lib/util'
-import { estimateOnServer, saveEstimateOnServer, estimateStepOnServer, type SEstimate } from '../lib/server'
+import { addDays, fmtAED, fmtAEDShort, fmtDate, fmtNum, today, cx, showForm } from '../lib/util'
+import { estimateOnServer, estimateEditOnServer, saveEstimateOnServer, estimateStepOnServer, type SEstimate } from '../lib/server'
 import { PostingError } from '../lib/engine'
 import { costRestricted } from '../lib/costAccess'
 import type { Data } from '../lib/types'
@@ -30,6 +29,11 @@ export function EstimatesPage() {
   const list = [...(d.estimates ?? [])].filter(e => e.status !== 'Superseded').sort((a, b) => b.date.localeCompare(a.date))
   const [sel, setSel] = useState<string | null>(list[0]?.id ?? null)
   const [nw, setNw] = useState<{ customerId: string; title: string; trade: Trade; site: string } | null>(null)
+  /** Edit: the draft the form was opened on. */
+  const [ed, setEd] = useState<Estimate | null>(null)
+  const blank = () => ed ? { customerId: ed.customerId, title: ed.title, trade: ed.trade, site: ed.site } : { customerId: '', title: '', trade: 'mep' as Trade, site: '' }
+  const close = () => { setNw(null); setEd(null) }
+  const startEdit = (x: Estimate) => { setEd(x); setNw({ customerId: x.customerId, title: x.title, trade: x.trade, site: x.site }); showForm('est-form') }
   const cust = (id: string) => d.customers.find(c => c.id === id)?.name ?? id
   const open = list.filter(e => ['Draft', 'Submitted', 'Approved', 'Sent'].includes(e.status))
   const pipe = open.reduce((s, e) => s + estimateTotals(e).sell, 0)
@@ -48,6 +52,7 @@ export function EstimatesPage() {
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const create = () => {
     if (!nw) return
+    if (ed) { void serverAct(() => estimateEditOnServer(ed, nw), r => tf('{name} saved.', { name: r.no })).then(r => { if (r) close() }); return }
     if (server) { void serverAct(() => estimateOnServer({ ...nw, ...(prefs.branch !== 'all' ? { branchId: prefs.branch } : {}) }), 'Estimate started: add the BOQ.').then(r => { if (r) { setSel(r.id); setNw(null) } }); return }
     let id = ''; if (act(dd => { id = createEstimate(dd, nw, user.id).id }, 'Estimate started: add the BOQ.')) { setSel(id); setNw(null) }
   }
@@ -62,25 +67,25 @@ export function EstimatesPage() {
         <Kpi icon={<Trophy size={18} />} label="Win rate" value={decided.length ? `${Math.round(won.length / decided.length * 100)}%` : '—'} sub={`${won.length} won of ${decided.length} decided`} />
         <Kpi icon={<CheckCircle2 size={18} />} label="Average margin" value={list.length ? `${Math.round(list.reduce((s, x) => s + estimateTotals(x).marginPct, 0) / list.length * 10) / 10}%` : '—'} sub={`minimum ${d.company.approvals?.minMarginPct ?? 15}% before owner approval`} />
       </div>
-      {nw && <Section title="New estimate">
+      {nw && <Section title={ed ? tf('Edit {name}', { name: ed.no }) : 'New estimate'}>
         <div className="form-grid" id="est-form" data-testid="est-form">
-          <Field label="Customer"><MasterSelect kind="customer" value={nw.customerId} onChange={v => setNw({ ...nw, customerId: v })} testid="estf-customer"><option value="">Choose…</option>{d.customers.filter(c => !c.internal).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect></Field>
+          <Field label="Customer"><MasterSelect kind="customer" value={nw.customerId} onChange={v => setNw({ ...nw, customerId: v })} testid="estf-customer"><option value="">Choose…</option>{d.customers.filter(c => !c.internal || c.id === ed?.customerId).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect></Field>
           <Field label="Job"><input value={nw.title} onChange={x => setNw({ ...nw, title: x.target.value })} placeholder="e.g. Warehouse lighting upgrade" data-testid="estf-title" /></Field>
-          <Field label="Trade"><select value={nw.trade} onChange={x => setNw({ ...nw, trade: x.target.value as Trade })} data-testid="estf-trade">{TRADES.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}</select></Field>
+          <Field label="Trade" hint={ed?.lines.length ? 'Its BOQ lines are under the sections of this trade, so it stays.' : undefined}><select value={nw.trade} disabled={!!ed?.lines.length} onChange={x => setNw({ ...nw, trade: x.target.value as Trade })} data-testid="estf-trade">{TRADES.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}</select></Field>
           <Field label="Site"><input value={nw.site} onChange={x => setNw({ ...nw, site: x.target.value })} /></Field>
         </div>
-        <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={create} data-testid="estf-save">Start estimate</Btn><FormCtl dirty={!!(nw.customerId || nw.title || nw.site || nw.trade !== 'mep')} onReset={() => setNw({ customerId: '', title: '', trade: 'mep', site: '' })} /><Btn onClick={() => setNw(null)}>Cancel</Btn></div>
+        <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={create} data-testid="estf-save">{ed ? 'Save changes' : 'Start estimate'}</Btn><FormCtl dirty={JSON.stringify(nw) !== JSON.stringify(blank())} onReset={() => setNw(blank())} /><Btn onClick={close}>Cancel</Btn></div>
       </Section>}
       <Section title="Estimates">
         <DataTable compact cols={[{ key: 'no', label: 'Estimate' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'cust', label: 'Customer' }, { key: 'title', label: 'Job' }, { key: 'trade', label: 'Trade' }, { key: 'sell', label: 'Price', type: 'aed' }, { key: 'margin', label: 'Margin %', type: 'pct' }, { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> }]}
-          rows={rows} onRowClick={r => setSel(String(r._id))} highlight={r => r._id === sel} empty="No estimates yet." />
+          rows={rows} onRowClick={r => { if (ed) close(); setSel(String(r._id)) }} highlight={r => r._id === sel} empty="No estimates yet." />
       </Section>
-      {e ? <EstimateDetail e={e} onSelect={setSel} key={e.id} /> : <EmptyState title="Choose an estimate" />}
+      {e ? <EstimateDetail e={e} onSelect={id => { close(); setSel(id) }} onEdit={ed ? undefined : () => startEdit(e)} key={e.id} /> : <EmptyState title="Choose an estimate" />}
     </div>
   )
 }
 
-function EstimateDetail({ e, onSelect }: { e: Estimate; onSelect: (id: string) => void }) {
+function EstimateDetail({ e, onSelect, onEdit }: { e: Estimate; onSelect: (id: string) => void; /** its form is not already open */ onEdit?: () => void }) {
   const sum = useSlide('profix.estimates.sum')
   const { idx, act, user, busy, openDrawer, server, serverAct, toast, can } = useApp()
   const d = idx.data
@@ -121,9 +126,10 @@ function EstimateDetail({ e, onSelect }: { e: Estimate; onSelect: (id: string) =
   return (
     <Section className="est-detail" title={<span>{e.no} rev {e.rev} · {e.title} <StatusBadge status={e.status} /></span>}
       actions={<span className="inline-form">
+        {draft && server && onEdit && <Btn icon={<Pencil size={15} />} disabled={busy} onClick={onEdit} data-testid="est-edit">Edit</Btn>}
         {draft && <Btn perm={['projects', 'create']} disabled={busy} onClick={() => void stepTo(dd => submitEstimate(dd, e.id, user.id), 'submit', {}, 'Submitted for approval.')} data-testid="est-submit" icon={<Send size={15} />}>Submit</Btn>}
         {e.status === 'Submitted' && <Btn perm={['projects', 'post']} variant="primary" disabled={busy} onClick={() => void stepTo(dd => approveEstimate(dd, e.id, user.id), 'approve', {}, 'Estimate approved.')} data-testid="est-approve" icon={<CheckCircle2 size={15} />}>Approve</Btn>}
-        {e.status === 'Approved' && <Btn perm={['projects', 'create']} variant="primary" disabled={busy} onClick={() => { proposal(); if (!documentMissing(d.customers.find(x => x.id === e.customerId)).length) void stepTo(dd => markSent(dd, e.id, user.id), 'send', {}, 'Proposal opened and marked as sent.') }} data-testid="est-send" icon={<Printer size={15} />}>Preview and send proposal</Btn>}
+        {e.status === 'Approved' && <Btn perm={['projects', 'create']} variant="primary" disabled={busy} onClick={() => { proposal(); void stepTo(dd => markSent(dd, e.id, user.id), 'send', {}, 'Proposal opened and marked as sent.') }} data-testid="est-send" icon={<Printer size={15} />}>Preview and send proposal</Btn>}
         {e.status === 'Sent' && <><Btn perm={['projects', 'create']} variant="primary" onClick={() => setWin({ po: '', start: today(), end: addDays(today(), 60) })} data-testid="est-win" icon={<Trophy size={15} />}>Won</Btn><Btn perm={['projects', 'create']} onClick={() => setLost('')} icon={<XCircle size={15} />} data-testid="est-lost">Lost</Btn></>}
         {!['Won', 'Superseded', 'Draft'].includes(e.status) && <Btn perm={['projects', 'create']} disabled={busy} onClick={() => { let id = ''; void stepTo(dd => { id = reviseEstimate(dd, e.id, user.id, 'Customer comments').id }, 'revise', { note: 'Customer comments' }, 'Revision created.').then(r => { if (r) onSelect(r === true ? id : r.id) }) }} data-testid="est-revise" icon={<Copy size={15} />}>Revise</Btn>}
         {e.projectId && <Btn onClick={() => openDrawer({ kind: 'project', id: e.projectId! })} data-testid="est-open-project">Open project</Btn>}

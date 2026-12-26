@@ -161,7 +161,8 @@ test('delivery without stock: the settings, and the storekeeper with the right d
   await open(page, '/settings/process')
   await page.getByTestId('ps-rule-deliverNoStock').scrollIntoViewIfNeeded()
   await expect(page.getByTestId('ps-rule-deliverNoStock')).toHaveValue('no')
-  await expect(page.getByTestId('ps-rule-depositAuto')).toHaveValue('off')
+  // client 26 Dec: an order's own deposit goes against its invoice unless the company chooses otherwise
+  await expect(page.getByTestId('ps-rule-depositAuto')).toHaveValue('order')
   await shot(page, '15-workflow-studio-rules')
   const o = await order(page, [{ sku: LOW, qty: 5, unitPrice: '100' }])
   await signIn(page, 'dina')

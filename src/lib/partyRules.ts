@@ -97,7 +97,7 @@ export function partyMissing(p: Partial<Party>, kind: 'customers' | 'suppliers')
 }
 /** The counter's walk-in customer has no details to print, and a branch or sister company is not an outside customer. */
 const NO_DETAILS = 'c-walkin'
-/** What a document to this customer still needs before it may go out: everything printed on it about them (25 Dec). */
+/** What a document to this customer has blank about them, listed above it as a reminder (25 Dec; it never stops the document, 26 Dec). */
 export function documentMissing(p: Partial<Party> | undefined): MissingField[] {
   if (!p || p.id === NO_DETAILS || p.internal) return []
   const printed = ['name', 'title', 'firstName', 'contact', 'phone', 'email', 'address', 'city', 'country', 'trn']

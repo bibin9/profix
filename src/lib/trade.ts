@@ -241,6 +241,8 @@ export interface Amortization {
   cc?: string
   /** Paid from this bank account when the schedule was set up (blank: already in the prepaid account from a bill). */
   paidFrom?: string; openJournalId?: string
+  /** Server books: the branch it is booked in, the version Edit saves over, whether this user may edit it, and what is already posted. */
+  branchId?: string; rev?: string; canEdit?: boolean; locks?: string[]
   posted: { month: string; amount: number; journalId: string }[]; by: string; createdOn: string
 }
 export const amortLeft = (a: Amortization) => round2(a.amount - a.posted.reduce((s, p) => s + p.amount, 0))

@@ -1,3 +1,4 @@
+import { advancesTaken, useBillAdvances } from './Advance'
 import { WithTax } from '../components/LinePrice'
 import { useItemRate } from '../lib/priceTax'
 import { itemFactsOf } from '../lib/itemFacts'
@@ -17,6 +18,7 @@ import { Attachments, usePendingFiles } from '../components/Attachments'
 import { useEffect, useState } from 'react'
 import { PackageCheck, Undo2, FileText, Truck } from 'lucide-react'
 import { useApp } from '../lib/store'
+import type { SalesOrder } from '../lib/types'
 import { PurchaseChain } from './Chain'
 import { StatusBadge, Drawer, Field, Section, KV } from '../components/ui'
 import { Btn, LineEditor, Actions, Postings, type EditLine, lineDesc } from './common'
@@ -28,8 +30,10 @@ import { pageState, toggle as toggleSel } from '../lib/selection'
 const PO_STATE: Record<string, string> = { open: 'Pending receipt', partly_received: 'Partly received', draft: 'Draft' }
 import { MasterSelect } from '../components/MasterSelect'
 import { FxAmt } from './Fx'
+import { useAdvancePick, type AdvanceForm } from './AdvancePick'
+import { useLandedCharges, type LandedValue } from './LandedCharges'
 import { ItemLink, ProfileLink } from '../components/ProfileLink'
-import { api, deliveryNoteOnServer, goodsReceiptOnServer, openPOLinesOnServer, multiReceiptOnServer, type SOpenPOLine, billReceiptOnServer, directPurchaseReturnOnServer, directCreditNoteOnServer, invoiceSOEditedOnServer, VAT_LABEL, isReturnRequest, asDraft, type DraftEdit } from '../lib/server'
+import { api, deliveryNoteOnServer, goodsReceiptOnServer, openPOLinesOnServer, multiReceiptOnServer, type LandedMade, type SOpenPOLine, billReceiptOnServer, directPurchaseReturnOnServer, directCreditNoteOnServer, invoiceSOEditedOnServer, VAT_LABEL, isReturnRequest, asDraft, type DraftEdit } from '../lib/server'
 import { WarrantyTick } from './ReturnRequest'
 import { fmtAED, fmtDate, fmtQty, round2, today } from '../lib/util'
 import { VAT_RATE, customerDiscount, key, priceFor } from '../lib/engine'
@@ -99,12 +103,15 @@ function useMyStores() {
   return { whs, first }
 }
 
+/** The landed costs a receipt brought with it, for the message after posting. */
+export const landedSaid = (v?: LandedMade[]) => v?.length ? ` ${tf('Landed costs added: {list}.', { list: v.map(x => x.chargeBillNo ? tf('{no} (bill {bill})', { no: x.docNo, bill: x.chargeBillNo }) : tf('{no} (owed on {account})', { no: x.docNo, account: x.payableAccount ?? '' })).join(', ') })}` : ''
+
 /** A goods receipt without a purchase order: the supplier, the store, and the items at their cost. */
 export function GRNNew({ supplierId, draft }: { supplierId?: string; draft?: DraftEdit } = {}) {
   const { idx, serverAct, openDrawer, busy } = useApp()
   const { whs, first } = useMyStores()
   // BR-104 stage 3: opened again from a saved draft, the form starts with what was saved
-  const df = (draft?.form ?? {}) as Partial<{ sup: string; wh: string; dn: string; lines: EditLine[] }>
+  const df = (draft?.form ?? {}) as Partial<{ sup: string; wh: string; dn: string; lines: EditLine[]; landed: LandedValue }>
   // raised from the supplier's screen (10 Dec): the supplier is filled in
   const [sup, setSup] = useState(df.sup ?? supplierId ?? '')
   const [wh, setWh] = useState(df.wh ?? first)
@@ -113,17 +120,19 @@ export function GRNNew({ supplierId, draft }: { supplierId?: string; draft?: Dra
   // BR-79: the supplier's delivery note or invoice, attached while receiving
   const att = usePendingFiles('buy')
   const net = round2(lines.reduce((s, l) => s + l.qty * (l.amount ?? 0), 0))
+  // client 26 Dec: freight, customs and clearing go with this receipt too, as on a receipt of an order
+  const landed = useLandedCharges({ on: true, initial: df.landed, lines: lines.map((l, i) => ({ key: String(i), sku: l.sku, qty: l.qty, cost: l.amount ?? 0 })) })
   // Workflow Studio 2A: a branch that takes the bill first receives nothing before it
   const alone = receivesAlone(idx.data, idx.whs.get(wh)?.branchId)
-  const ready = !!sup && !!wh && lines.some(l => l.sku && l.qty > 0) && alone
+  const ready = !!sup && !!wh && lines.some(l => l.sku && l.qty > 0) && alone && !landed.gap
   // PROfix save concept (BR-104 stage 3): Save keeps a draft; Submit brings the stock in
-  const save = () => void serverAct(() => asDraft({ docType: 'grn', form: { sup, wh, dn, lines }, summary: { party: idx.data.suppliers.find(x => x.id === sup)?.name ?? '', amount: net, date: today(), text: [dn.trim(), lines.filter(l => l.sku).map(l => `${l.qty} × ${l.sku}`).join(', ')].filter(Boolean).join(' · ') }, edit: draft, files: id => att.uploadTo('posting_draft', id) },
-    () => goodsReceiptOnServer({ supplierId: sup, wh, deliveryNote: dn, extra: lines.map(l => ({ sku: l.sku, qty: l.qty, cost: l.amount ?? 0, ...lineDesc(l) })) })),
-    r => `Goods received into ${idx.whs.get(wh)?.name} (${r.docNo}). Bill them from the receipt when the supplier's invoice comes.`)
+  const save = () => void serverAct(() => asDraft({ docType: 'grn', form: { sup, wh, dn, lines, landed: landed.value }, summary: { party: idx.data.suppliers.find(x => x.id === sup)?.name ?? '', amount: net, date: today(), text: [dn.trim(), lines.filter(l => l.sku).map(l => `${l.qty} × ${l.sku}`).join(', ')].filter(Boolean).join(' · ') }, edit: draft, files: id => att.uploadTo('posting_draft', id) },
+    () => goodsReceiptOnServer({ supplierId: sup, wh, deliveryNote: dn, extra: lines.map(l => ({ sku: l.sku, qty: l.qty, cost: l.amount ?? 0, ...lineDesc(l) })), landed: landed.value })),
+    r => `Goods received into ${idx.whs.get(wh)?.name} (${r.docNo}).${landedSaid(r.landed)} Bill them from the receipt when the supplier's invoice comes.`)
     .then(async r => { if (r) { await att.uploadTo('goods_receipt', r.id); openDrawer({ kind: 'grn', id: r.id }, true) } })
   return (
     <Drawer wide title={draftTitle(draft, 'goods receipt', 'New goods receipt without a purchase order')} subtitle="For goods that arrive with no order behind them. The stock comes in at the cost entered; bill it from the receipt later."
-      footer={<Actions><Btn perm={draft?.amend ? undefined : ['procurement', 'post']} variant="primary" icon={<PackageCheck size={16} />} disabled={busy || !ready} onClick={save} data-testid="grn-save">Save</Btn></Actions>}>
+      footer={<Actions><Btn perm={draft?.amend ? undefined : ['procurement', 'post']} variant="primary" icon={<PackageCheck size={16} />} title={landed.gap || undefined} disabled={busy || !ready} onClick={save} data-testid="grn-save">Save</Btn></Actions>}>
       <div className="form-grid">
         <Field label="Supplier" required><MasterSelect kind="supplier" value={sup} onChange={setSup} testid="grn-supplier"><option value="">Choose…</option>{idx.data.suppliers.filter(s => !s.inactive).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect></Field>
         <Field label="Received into" required><MasterSelect kind="warehouse" value={wh} onChange={setWh} testid="grn-wh">{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
@@ -136,6 +145,7 @@ export function GRNNew({ supplierId, draft }: { supplierId?: string; draft?: Dra
         <LineEditor side="buy" party={sup || undefined} lines={lines} onChange={setLines} amountLabel="Cost" defaultAmount={it => it.cost} />
         <div className="totals"><b>Net value {fmtAED(net)}</b></div>
       </Section>
+      {landed.section()}
       {att.picker}
       <p className="muted small">Services and non-stock items are recorded as received and go straight to cost; stock items come into the store.</p>
     </Drawer>
@@ -149,7 +159,7 @@ export function GRNNew({ supplierId, draft }: { supplierId?: string; draft?: Dra
  * with the reason. Each order keeps its own received quantities and status.
  */
 export function GRNMulti({ supplierId, poId, fromForm, draft }: { supplierId?: string; poId?: string; fromForm?: boolean; draft?: DraftEdit } = {}) {
-  const df = (draft?.form ?? {}) as { sup?: string; picked?: string[]; offLines?: string[]; qty?: Record<string, string>; lots?: Record<string, { batch: string; expiry?: string }>; dn?: string }
+  const df = (draft?.form ?? {}) as { sup?: string; picked?: string[]; offLines?: string[]; qty?: Record<string, string>; lots?: Record<string, { batch: string; expiry?: string }>; dn?: string; landed?: LandedValue }
   const { idx, serverAct, openDrawer, closeAllDrawers, busy, refreshTick } = useApp()
   const start = poId ? idx.data.pos.find(p => p.id === poId) : undefined
   const [sup, setSup] = useState(df.sup ?? start?.supplierId ?? supplierId ?? '')
@@ -188,19 +198,21 @@ export function GRNMulti({ supplierId, poId, fromForm, draft }: { supplierId?: s
   const sending = chosen.filter(lineOn)
   const linesState = pageState(new Set(sending.map(k)), chosen.map(k))
   const value = round2(sending.reduce((t, r) => t + q(r) * Number(r.netUnit), 0))
+  // client 26 Dec: "multi PO to single GRN: landed cost column is missing": the charges, and each line's share of them
+  const landed = useLandedCharges({ on: true, initial: df.landed, lines: sending.map(r => ({ key: k(r), sku: r.sku, qty: q(r), cost: Number(r.netUnit) })) })
   const over = sending.find(r => q(r) > Number(r.toReceive) + 1e-9 || q(r) < 0)
   const missingBatch = sending.find(r => r.batchTracked && q(r) > 0 && !lots[k(r)]?.batch?.trim())
   const missingExpiry = sending.find(r => r.batchTracked && r.hasExpiry && q(r) > 0 && !lots[k(r)]?.expiry)
-  const ready = picked.length > 0 && sending.some(r => q(r) > 0) && !over && !missingBatch && !missingExpiry
+  const ready = picked.length > 0 && sending.some(r => q(r) > 0) && !over && !missingBatch && !missingExpiry && !landed.gap
   // PROfix save concept (BR-104 stage 3): Save keeps a draft; Submit brings the stock in
-  const save = () => void serverAct(() => asDraft({ docType: 'grn', form: { multi: true, sup, picked, offLines: [...offLines], qty, lots, dn },
-    summary: { party: idx.data.suppliers.find(x => x.id === sup)?.name ?? '', amount: value, date: today(), text: [dn.trim(), [...new Set(sending.filter(x => q(x) > 0).map(x => x.docNo))].join(', ')].filter(Boolean).join(' · ') }, edit: draft, files: id => att.uploadTo('posting_draft', id), closeForm: fromForm }, () => multiReceiptOnServer({ deliveryNote: dn, lines: sending.map(r => ({ poId: r.poId, lineNo: r.lineNo, qty: q(r), ...(lots[k(r)]?.batch ? { batch: lots[k(r)]! } : {}) })) })),
-    r => `Goods received into ${first?.whName ?? ''} (${r.docNo}) against ${[...new Set(sending.filter(x => q(x) > 0).map(x => x.docNo))].join(', ')}.`)
+  const save = () => void serverAct(() => asDraft({ docType: 'grn', form: { multi: true, sup, picked, offLines: [...offLines], qty, lots, dn, landed: landed.value },
+    summary: { party: idx.data.suppliers.find(x => x.id === sup)?.name ?? '', amount: value, date: today(), text: [dn.trim(), [...new Set(sending.filter(x => q(x) > 0).map(x => x.docNo))].join(', ')].filter(Boolean).join(' · ') }, edit: draft, files: id => att.uploadTo('posting_draft', id), closeForm: fromForm }, () => multiReceiptOnServer({ deliveryNote: dn, lines: sending.map(r => ({ poId: r.poId, lineNo: r.lineNo, qty: q(r), ...(lots[k(r)]?.batch ? { batch: lots[k(r)]! } : {}) })), landed: landed.value })),
+    r => `Goods received into ${first?.whName ?? ''} (${r.docNo}) against ${[...new Set(sending.filter(x => q(x) > 0).map(x => x.docNo))].join(', ')}.${landedSaid(r.landed)}`)
     .then(async r => { if (r) { await att.uploadTo('goods_receipt', r.id); if (fromForm) closeAllDrawers(); openDrawer({ kind: 'grn', id: r.id }, !fromForm) } })
   const unit = (r: SOpenPOLine) => r.uom && Number(r.uomFactor) !== 1 ? ` (${+(Number(r.toReceive) / Number(r.uomFactor)).toFixed(4)} ${r.uom})` : ''
   return (
     <Drawer xwide dirty={picked.length > 0} title={draftTitle(draft, 'goods receipt', 'Receive several orders together')} subtitle="One delivery with goods of several open orders of one supplier: tick the orders, change any quantity, and save one goods receipt."
-      footer={<Actions><Btn perm={['procurement', 'post']} variant="primary" icon={<PackageCheck size={16} />} disabled={busy || !ready} onClick={save} data-testid="grn-multi-save">Save</Btn></Actions>}>
+      footer={<Actions><Btn perm={['procurement', 'post']} variant="primary" icon={<PackageCheck size={16} />} title={landed.gap || undefined} disabled={busy || !ready} onClick={save} data-testid="grn-multi-save">Save</Btn></Actions>}>
       <div className="form-grid">
         <Field label="Supplier" required><MasterSelect kind="supplier" value={sup} onChange={pickSupplier} testid="grn-multi-supplier"><option value="">Choose…</option>{idx.data.suppliers.filter(s => !s.inactive).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect></Field>
         <Field label="Supplier delivery note"><input value={dn} onChange={e => setDn(e.target.value)} placeholder="Optional" data-testid="grn-multi-dn" /></Field>
@@ -218,7 +230,7 @@ export function GRNMulti({ supplierId, poId, fromForm, draft }: { supplierId?: s
       </Section>}
       {chosen.length > 0 && <Section title="Quantities received">
         <p className="small" data-testid="grn-multi-lines-count">{tf('{n} of {m} lines selected for this receipt', { n: sending.length, m: chosen.length })}</p>
-        <table data-qcols="6 7 8 9" className="dt" data-testid="grn-multi-lines"><thead><tr><th className="sel-cell"><SelCheck state={linesState} onChange={() => setOffLines(linesState === 'all' ? new Set(chosen.map(k)) : new Set())} label={tr('Select every line')} testid="grn-multi-lines-all" /></th><th>{tr('Purchase order')}</th><th>{tr('Item')}</th><ItemHeads /><th className="num">{tr('Ordered')}</th><th className="num">{tr('Received')}</th><th className="num">{tr('Still to receive')}</th><th className="num">{tr('Receive now')}</th><th className="num">{tr('Cost')}</th></tr></thead>
+        <table data-qcols="6 7 8 9" className="dt" data-testid="grn-multi-lines"><thead><tr><th className="sel-cell"><SelCheck state={linesState} onChange={() => setOffLines(linesState === 'all' ? new Set(chosen.map(k)) : new Set())} label={tr('Select every line')} testid="grn-multi-lines-all" /></th><th>{tr('Purchase order')}</th><th>{tr('Item')}</th><ItemHeads /><th className="num">{tr('Ordered')}</th><th className="num">{tr('Received')}</th><th className="num">{tr('Still to receive')}</th><th className="num">{tr('Receive now')}</th><th className="num">{tr('Cost')}</th><th className="num">{tr('Landed cost')}</th><th className="num">{tr('Cost per unit after')}</th></tr></thead>
           <tbody>{chosen.map(r => <tr key={k(r)} className={lineOn(r) ? undefined : 'muted'} data-testid={`grn-multi-line-${r.docNo}-${r.lineNo}`}>
             <td className="sel-cell"><SelCheck state={lineOn(r)} onChange={() => setOffLines(s => toggleSel(s, k(r)))} label={`${tr('Receive')} ${r.docNo} ${tr('line')} ${r.lineNo}`} testid={`grn-multi-line-on-${r.docNo}-${r.lineNo}`} /></td>
             <td>{r.docNo} · {r.lineNo}</td><td><b>{r.sku}</b> <span className="muted">{r.name}</span></td><ItemCols sku={r.sku} desc={r.description} />
@@ -226,12 +238,15 @@ export function GRNMulti({ supplierId, poId, fromForm, draft }: { supplierId?: s
             <td className="num"><input type="number" className="amt" min={0} max={Number(r.toReceive)} disabled={!lineOn(r)} value={qty[k(r)] ?? r.toReceive.replace(/\.?0+$/, '')} onChange={e => setQty(x => ({ ...x, [k(r)]: e.target.value }))} aria-label={`Receive quantity for ${r.docNo} line ${r.lineNo}`} data-testid={`grn-multi-qty-${r.docNo}-${r.lineNo}`} />
               {r.batchTracked && <div className="po-lot"><input value={lots[k(r)]?.batch ?? ''} placeholder="Batch no." aria-label={`Batch for ${r.docNo} line ${r.lineNo}`} onChange={e => setLots(x => ({ ...x, [k(r)]: { ...x[k(r)], batch: e.target.value } }))} data-testid={`grn-multi-batch-${r.docNo}-${r.lineNo}`} />
                 {r.hasExpiry && <input type="date" value={lots[k(r)]?.expiry ?? ''} title="Expiry" required className={lots[k(r)]?.batch?.trim() && !lots[k(r)]?.expiry ? 'input-bad' : undefined} aria-label={`Expiry for ${r.docNo} line ${r.lineNo}`} onChange={e => setLots(x => ({ ...x, [k(r)]: { ...(x[k(r)] ?? { batch: '' }), expiry: e.target.value } }))} />}</div>}</td>
-            <td className="num">{fmtAED(Number(r.netUnit))}</td></tr>)}</tbody></table>
-        <div className="totals"><b>Value received {fmtAED(value)}</b></div>
+            <td className="num">{fmtAED(Number(r.netUnit))}</td>
+            <td className="num" data-testid={`grn-multi-landed-${r.docNo}-${r.lineNo}`}>{fmtAED(landed.share(k(r)))}</td>
+            <td className="num" data-testid={`grn-multi-after-${r.docNo}-${r.lineNo}`}>{fmtAED(lineOn(r) && q(r) > 0 ? round2(Number(r.netUnit) + landed.share(k(r)) / q(r)) : Number(r.netUnit))}</td></tr>)}</tbody></table>
+        <div className="totals"><b>Value received {fmtAED(value)}</b>{landed.total > 0 && <> <b data-testid="grn-multi-with-landed">{tf('With landed costs {amt}', { amt: fmtAED(round2(value + landed.total)) })}</b></>}</div>
         {over && <p className="field-error" data-testid="grn-multi-over">{over.sku} on {over.docNo}: only {fmtQty(Number(over.toReceive))} is still to receive.</p>}
         {missingBatch && <p className="field-error" data-testid="grn-multi-batch-missing">{missingBatch.sku} on {missingBatch.docNo} is tracked by batch: enter its batch number.</p>}
         {!missingBatch && missingExpiry && <p className="field-error-msg" data-testid="grn-multi-expiry-missing">{tf('{sku} on {no}: enter the expiry date of its batch.', { sku: missingExpiry.sku, no: missingExpiry.docNo })}</p>}
-        <p className="muted small">Enter less for a part delivery, or 0 for a line that did not come. The rest stays open on its order. Stock comes in at each order's cost after discounts.</p>
+        <p className="muted small">Enter less for a part delivery, or 0 for a line that did not come. The rest stays open on its order. Stock comes in at each order's cost after discounts, with its share of any landed costs.</p>
+        {landed.section(false)}
       </Section>}
       {sup && att.picker}
     </Drawer>
@@ -243,12 +258,15 @@ export function GRNView({ id, draft }: { id: string; draft?: DraftEdit }) {
   const { idx, serverAct, openDrawer, busy, can } = useApp()
   const g = idx.data.grns?.find(x => x.id === id)
   // 22 Dec: the receipt's own bill is saved as a draft; Edit on that draft opens the receipt again, with what was typed
-  const df = (draft?.form ?? {}) as Partial<{ ref: string; qty: Record<number, string>; price: Record<number, string> }>
+  const df = (draft?.form ?? {}) as Partial<{ ref: string; qty: Record<number, string>; price: Record<number, string>; adv: Record<string, string> }>
   const waits = useDraftsFrom(id, draft?.id)
   const [ref, setRef] = useState(df.ref ?? '')
   const [qty, setQty] = useState<Record<number, string>>(df.qty ?? {})
   const [price, setPrice] = useState<Record<number, string>>(df.price ?? {})
   const rateFor = useItemRate('buy', g?.supplierId)
+  // client, 26 Dec: an advance on account can be tagged on this bill too (its goods are on no order, so nothing goes by itself)
+  const adv = useBillAdvances({ supplierId: g?.supplierId ?? '', poIds: [], saved: df.adv,
+    total: round2((g?.lines ?? []).filter(l => l.poLineNo === null && l.toBill > 0).reduce((t, l) => t + (qty[l.lineNo!] !== undefined ? Number(qty[l.lineNo!]) || 0 : l.toBill) * (price[l.lineNo!] !== undefined ? Number(price[l.lineNo!]) || 0 : l.cost), 0) * (1 + VAT_RATE)) })
   if (!g) return <Drawer title="Goods receipt not found"><p>This receipt no longer exists.</p></Drawer>
   const po = g.poId ? idx.data.pos.find(p => p.id === g.poId) : undefined
   // client feedback 16 Dec (3a/3b): each line's amount also in the currency of the order it came in on
@@ -261,14 +279,17 @@ export function GRNView({ id, draft }: { id: string; draft?: DraftEdit }) {
   const ordersToBill = g.lines.some(l => l.poLineNo !== null) ? [...new Set([g.poId, ...(g.orders ?? []).map(o => o.id)].filter((x): x is string => !!x))].filter(pid => unbilledReceipts(idx.data, pid).length > 0) : []
   const orderToBill = ordersToBill[0]
   // client feedback 16 Dec (2.4): freight, customs duty and clearing are added from the receipt itself, while it has none yet
-  // (a receipt of several orders takes its charges on the bill instead, as the server says)
+  // (26 Dec: also on a receipt of several orders, and on one without an order)
   const landedNow = !!idx.data.landedReceipts?.some(x => x.id === g.id) && (can('procurement', 'post') || can('procurement', 'create'))
+  // what each line took of the landed costs already on this receipt
+  const vouchers = (idx.data.landedCosts ?? []).filter(v => v.receiptId === g.id)
+  const landedOf = (l: typeof g.lines[number]) => round2(vouchers.flatMap(v => v.alloc).filter(a => a.sku === l.sku && (l.poLineNo !== null ? a.poLineNo === l.poLineNo && (a.poId ?? g.poId) === (l.poId ?? g.poId) : a.poLineNo == null && a.lineNo === l.lineNo)).reduce((t, a) => t + (a.amount ?? 0), 0))
   const q = (n: number, left: number) => qty[n] !== undefined ? Number(qty[n]) || 0 : left
   const pr = (n: number, cost: number) => price[n] !== undefined ? Number(price[n]) || 0 : cost
   const billNet = round2(billable.reduce((s, l) => s + q(l.lineNo!, l.toBill) * pr(l.lineNo!, l.cost), 0))
-  const bill = () => void serverAct(() => asDraft({ docType: 'bill', form: { from: 'grn', fromId: g.id, ref, qty, price, shown: billable.map(l => ({ sku: l.sku, qty: q(l.lineNo!, l.toBill), price: pr(l.lineNo!, l.cost) })).filter(l => l.qty > 0) }, edit: draft, over: !draft,
-    summary: { party: idx.suppliers.get(g.supplierId)?.name ?? '', amount: round2(billNet * (1 + VAT_RATE)), date: today(), text: [ref.trim(), g.no].filter(Boolean).join(' · ') } }, () => billReceiptOnServer({ supplierId: g.supplierId, supplierInvoiceNo: ref, lines: billable.map(l => ({ receiptId: g.id, lineNo: l.lineNo!, qty: q(l.lineNo!, l.toBill), price: pr(l.lineNo!, l.cost) })) })),
-    r => `Bill ${r.docNo} posted for ${fmtAED(Number(r.total))}.`).then(r => { if (r) { setRef(''); setQty({}); setPrice({}) } })
+  const bill = () => void serverAct(() => asDraft({ docType: 'bill', form: { from: 'grn', fromId: g.id, ref, qty, price, adv: adv.typed, shown: billable.map(l => ({ sku: l.sku, qty: q(l.lineNo!, l.toBill), price: pr(l.lineNo!, l.cost) })).filter(l => l.qty > 0) }, edit: draft, over: !draft,
+    summary: { party: idx.suppliers.get(g.supplierId)?.name ?? '', amount: round2(billNet * (1 + VAT_RATE)), date: today(), text: [ref.trim(), g.no].filter(Boolean).join(' · ') } }, () => billReceiptOnServer({ advances: adv.body, supplierId: g.supplierId, supplierInvoiceNo: ref, lines: billable.map(l => ({ receiptId: g.id, lineNo: l.lineNo!, qty: q(l.lineNo!, l.toBill), price: pr(l.lineNo!, l.cost) })) })),
+    r => `Bill ${r.docNo} posted for ${fmtAED(Number(r.total))}.${advancesTaken(r.advances)}`).then(r => { if (r) { setRef(''); setQty({}); setPrice({}) } })
   return (
     <Drawer wide del={{ type: 'goods_receipt', id: g.id }} title={<>{g.no} <span data-testid="grn-status"><StatusBadge status={grnBilling(idx.data.grns ?? [], idx.data.pos).get(g.id) ?? 'Received'} /></span></>} subtitle={<><ProfileLink type="suppliers" id={g.supplierId} /> · into {idx.whs.get(g.wh)?.name} · {fmtDate(g.date)}</>}
       // the same progress steps as the other panels (problem 29); UAT 11 Dec: the purchase chain's one stepper (Order, Receipt, Bill, Payment)
@@ -282,10 +303,12 @@ export function GRNView({ id, draft }: { id: string; draft?: DraftEdit }) {
       {!draft && <DraftsFrom rows={waits} />}
       <KV items={[[g.orders ? 'Purchase orders' : 'Purchase order', g.orders ? <span data-testid="grn-orders">{g.orders.map((o, i) => <span key={o.id}>{i ? ', ' : ''}<button className="link" onClick={() => openDrawer({ kind: 'po', id: o.id })}>{o.docNo}</button></span>)}</span> : po ? po.no : 'None: received without an order'], ['Supplier delivery note', g.deliveryNote || '-']]} />
       <Section title="Lines">
-        <table data-qcols="5" className="dt" data-testid="grn-lines"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th>{tx('From')}</th><th className="num">{tx('Qty')}</th><th className="num">{tx('Cost')}</th><th className="num">{tx('Value')}</th><th className="num">{tx('Billed')}</th></tr></thead>
+        <table data-qcols="5" className="dt" data-testid="grn-lines"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th>{tx('From')}</th><th className="num">{tx('Qty')}</th><th className="num">{tx('Cost')}</th><th className="num">{tx('Value')}</th>{vouchers.length > 0 && <><th className="num">{tx('Landed cost')}</th><th className="num">{tx('Cost per unit after')}</th></>}<th className="num">{tx('Billed')}</th></tr></thead>
           <tbody>{g.lines.map((l, i) => <tr key={i}><td><b><ItemLink sku={l.sku} /></b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><ItemCols sku={l.sku} desc={l.description} />
             <td>{l.poLineNo !== null ? (g.orders && l.poNo ? `${l.poNo} · line ${l.poLineNo}` : 'Order line') : <span className="muted">Not on an order</span>}{l.uom && l.uomFactor ? <div className="muted small">{tr('Counted in')} {l.uom} ({l.uomFactor} {idx.items.get(l.sku)?.uom ?? ''})</div> : null}{l.mix ? <div className="muted small" data-testid={`grn-mix-${l.sku}`}>{tr('Mixed units')}: {compound(idx.items.get(l.sku), l.qty)}</div> : null}</td><td className="num">{fmtQty(l.qty)}</td><td className="num"><FxAmt aed={l.cost} fx={lineFx(l.poId)} testid={`grn-fx-cost-${l.sku}`} /></td><td className="num"><FxAmt aed={l.value} fx={lineFx(l.poId)} testid={`grn-fx-value-${l.sku}`} /></td>
+            {vouchers.length > 0 && <><td className="num" data-testid={`grn-landed-${i}`}>{fmtAED(landedOf(l))}</td><td className="num" data-testid={`grn-after-${i}`}>{fmtAED(l.qty > 0 ? round2(l.cost + landedOf(l) / l.qty) : l.cost)}</td></>}
             <td className="num">{l.poLineNo !== null ? <span className="muted">on the order</span> : fmtQty(l.billed)}</td></tr>)}</tbody></table>
+        {vouchers.length > 0 && <p className="small" data-testid="grn-landed-list">{tx('Landed costs')}: {vouchers.map((v, i) => <span key={v.id}>{i ? ', ' : ''}<button className="link" onClick={() => openDrawer({ kind: 'lcv', id: v.id })}>{v.no}</button> {fmtAED(round2(v.charges.reduce((t, c) => t + c.amount, 0)))}</span>)}</p>}
       </Section>
       {canBill && <Section title="Bill the supplier for these goods">
         {/* client feedback 16 Dec (4b): the supplier's invoice number first, above the lines */}
@@ -295,7 +318,8 @@ export function GRNView({ id, draft }: { id: string; draft?: DraftEdit }) {
             <td className="num"><input type="number" className="amt" min={0} max={l.toBill} value={qty[l.lineNo!] ?? l.toBill} onChange={e => setQty(x => ({ ...x, [l.lineNo!]: e.target.value }))} aria-label={`Bill quantity for ${l.sku}`} data-testid={`grn-bill-qty-${l.sku}`} /></td>
             <td className="num"><input type="number" className="amt" min={0} step={0.01} value={price[l.lineNo!] ?? l.cost} onChange={e => setPrice(x => ({ ...x, [l.lineNo!]: e.target.value }))} aria-label={`Bill price for ${l.sku}`} data-testid={`grn-bill-price-${l.sku}`} /></td><td className="num lc-incl" data-label={tx('With tax')}><WithTax bare sku={l.sku} excl={Number(price[l.lineNo!] ?? l.cost)} rate={rateFor(l.sku)} onExcl={v => setPrice(x => ({ ...x, [l.lineNo!]: String(v) }))} testid={`grn-bill-price-tax-${l.sku}`} /></td></tr>)}</tbody></table>
         <div className="totals"><span>{tx('Net')} {fmtAED(billNet)}</span><span>{VAT_LABEL} {fmtAED(billNet * VAT_RATE)}</span></div>
-        <Actions><Btn perm={['finance', 'create']} variant="primary" icon={<FileText size={16} />} disabled={busy || !ref.trim() || billNet <= 0} onClick={bill} data-testid="grn-bill-post">Save</Btn></Actions>
+        {adv.panel}
+        <Actions><Btn perm={['finance', 'create']} variant="primary" icon={<FileText size={16} />} disabled={busy || !ref.trim() || billNet <= 0 || !!adv.problem} onClick={bill} data-testid="grn-bill-post">Save</Btn></Actions>
         <p className="muted small">A price above or below the receipt cost is posted as a price difference.</p>
       </Section>}
       {/* BRD v1.3, BR-79: the documents dropbox on the goods receipt (the supplier's delivery note, photos) */}
@@ -371,20 +395,22 @@ export function DirectReturnNew({ kind, partyId, draft }: { kind: 'prn' | 'srn';
  * invoiced at the quantity, rate and description wanted, lines left out, and items the order did not have. The order
  * itself is unchanged; what is left to invoice on it stays right.
  */
-export interface InvEditForm { qty?: Record<number, string>; price?: Record<number, string>; desc?: Record<number, string>; gone?: Record<number, boolean>; extra?: EditLine[]
+export interface InvEditForm { qty?: Record<number, string>; price?: Record<number, string>; desc?: Record<number, string>; gone?: Record<number, boolean>; extra?: EditLine[]; /** the customer's advances used on it (26 Dec) */ adv?: AdvanceForm
   /** client list 23 Dec (SI-03): created from this delivery note, which it bills first */ dn?: { id: string; no: string } }
-export function SOInvoiceEdit({ soId, onDone, draft, start }: { soId: string; onDone: () => void; draft?: DraftEdit; start?: InvEditForm }) {
-  const { idx, serverAct, openDrawer, busy } = useApp()
+export function SOInvoiceEdit({ soId, ...rest }: { soId: string; onDone: () => void; draft?: DraftEdit; start?: InvEditForm }) {
+  const { idx } = useApp()
   const so = idx.data.salesOrders.find(s => s.id === soId)
-  const flow = so?.serverFlow
-  const rows = (flow?.lines ?? []).filter(l => l.toInvoice > 0).map(l => ({ ...l, line: so!.lines.find(x => x.sku === l.sku) }))
+  return so?.serverFlow ? <SOInvoiceEditForm so={so} flow={so.serverFlow} {...rest} /> : null
+}
+function SOInvoiceEditForm({ so, flow, onDone, draft, start }: { so: SalesOrder; flow: NonNullable<SalesOrder['serverFlow']>; onDone: () => void; draft?: DraftEdit; start?: InvEditForm }) {
+  const { idx, serverAct, openDrawer, busy } = useApp()
+  const rows = flow.lines.filter(l => l.toInvoice > 0).map(l => ({ ...l, line: so.lines.find(x => x.sku === l.sku) }))
   const [qty, setQty] = useState<Record<number, string>>(start?.qty ?? {})
   const [price, setPrice] = useState<Record<number, string>>(start?.price ?? {})
   const [desc, setDesc] = useState<Record<number, string>>(start?.desc ?? {})
   const [gone, setGone] = useState<Record<number, boolean>>(start?.gone ?? {})
   const [extra, setExtra] = useState<EditLine[]>(start?.extra ?? [])
-  const rateFor = useItemRate('sell', so?.customerId)
-  if (!so || !flow) return null
+  const rateFor = useItemRate('sell', so.customerId)
   const qOf = (r: typeof rows[number]) => gone[r.lineNo] ? 0 : qty[r.lineNo] !== undefined ? Number(qty[r.lineNo]) || 0 : r.toInvoice
   const pOf = (r: typeof rows[number]) => price[r.lineNo] !== undefined ? Number(price[r.lineNo]) || 0 : r.line?.price ?? 0
   // as the server works it out: at the order's rate a line keeps its share of the order's net, discount included; a rate typed here is the price itself
@@ -397,11 +423,13 @@ export function SOInvoiceEdit({ soId, onDone, draft, start }: { soId: string; on
   const over = rows.find(r => qOf(r) > r.toInvoice)
   // Workflow Studio 2A: goods still in the store may be invoiced where the invoice comes first
   const someAhead = rows.some(r => (r.ahead ?? 0) > 0)
-  const ready = !over && net > 0
+  // client 26 Dec: the advance of this order by itself, one received on account when it is tagged here
+  const adv = useAdvancePick({ customerId: so.customerId, soIds: [so.id], branchId: idx.whs.get(so.wh)?.branchId ?? '', date: today(), total: round2(net + vat), initial: start?.adv })
+  const ready = !over && net > 0 && !adv.gap
   // 22 Dec (PROfix save concept): kept as a draft; Submit raises the invoice
-  const post = () => void serverAct(() => asDraft({ docType: 'invoice', form: { from: 'so', fromId: so.id, mode: 'inv', inv: { qty, price, desc, gone, extra, ...(start?.dn ? { dn: start.dn } : {}) }, shown: [...rows, ...extra].map((r, i) => { const q = 'lineNo' in r ? qOf(r) : r.qty; return { sku: r.sku, qty: q, price: q ? round2(nets[i] / q) : 0 } }).filter(l => l.sku && l.qty > 0) }, edit: draft, over: !draft,
+  const post = () => void serverAct(() => asDraft({ docType: 'invoice', form: { from: 'so', fromId: so.id, mode: 'inv', inv: { qty, price, desc, gone, extra, adv: adv.form, ...(start?.dn ? { dn: start.dn } : {}) }, shown: [...rows, ...extra].map((r, i) => { const q = 'lineNo' in r ? qOf(r) : r.qty; return { sku: r.sku, qty: q, price: q ? round2(nets[i] / q) : 0 } }).filter(l => l.sku && l.qty > 0) }, edit: draft, over: !draft,
     summary: { party: idx.customers.get(so.customerId)?.name ?? '', amount: round2(net + vat), date: today(), text: [so.no, ...(start?.dn ? [start.dn.no] : []), [...rows.map(r => ({ sku: r.sku, qty: qOf(r) })), ...extra].filter(l => l.sku && l.qty > 0).map(l => `${l.qty} × ${l.sku}`).join(', ')].join(' · ') } }, () => invoiceSOEditedOnServer(so.id, today(), rows.map(r => ({ lineNo: r.lineNo, qty: qOf(r), ...(price[r.lineNo] !== undefined ? { price: pOf(r) } : {}), ...(desc[r.lineNo] ? { description: desc[r.lineNo] } : {}) })),
-    extra.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...(l.disc ? { disc: l.disc } : {}), ...lineDesc(l) })), start?.dn?.id)),
+    extra.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...(l.disc ? { disc: l.disc } : {}), ...lineDesc(l) })), start?.dn?.id, adv.body)),
     r => `Tax invoice ${r.docNo} raised from ${so.no} with your changes${r.delivery ? `; items not on the order went out on ${r.delivery.docNo}` : ''}. The order is unchanged.`)
     .then(r => { if (r) { onDone(); openDrawer({ kind: 'invoice', id: r.id }) } })
   return (
@@ -415,6 +443,7 @@ export function SOInvoiceEdit({ soId, onDone, draft, start }: { soId: string; on
       <h4 className="small">Items not on the order</h4>
       <LineEditor side="sell" lines={extra} onChange={setExtra} amountLabel="Rate" withDisc defaultDisc={customerDiscount(idx.data, so.customerId)} defaultAmount={(it, u) => priceFor(idx.data, so.customerId, it.sku, undefined, u)} priceOf={{ customerId: so.customerId }} />
       <div className="totals" data-testid="so-inv-totals"><span>{tx('Net')} {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(vat)}</span><b>{tx('Total')} {fmtAED(net + vat)}</b></div>
+      {adv.section}
       <Actions><Btn variant="ghost" onClick={onDone} data-testid="so-inv-edit-cancel">Cancel</Btn><Btn perm={['sales', 'create']} variant="primary" icon={<FileText size={16} />} disabled={busy || !ready} onClick={post} data-testid="so-inv-edit-post">Save</Btn></Actions>
     </Section>
   )

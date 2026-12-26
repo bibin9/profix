@@ -22,7 +22,7 @@ import { BatchInZ, BatchOutZ } from '../batchz.js'
 import { customerRatings } from '../insights.js'
 import { HttpError } from '../access.js'
 import { recordHeldCredit } from './settle.js'
-import { autoDeposits } from './advances.js'
+import { autoDeposits, usableAdvances, AdvancesZ, type AdvancePicks } from './advances.js'
 import { FxIn, fxCols, tagFx, pricingRate, foreignOpenOf, withPartyCurrency, requireAllowedCurrency, currencyDecimals, foreignSettle, ForeignSettleIn, checkBankCurrency, baseCurrency } from '../fx.js'
 import { requireApproved } from '../process/hold.js'
 import { anItsStatus, anOrder } from '../orderWords.js'
@@ -643,6 +643,8 @@ const SaleIn = {
   payment: z.object({ bankAccount: z.string().min(1), amount: decIn('Amount received', 2, true), reference: z.string().max(60).default('') }).optional(),
   // Why the salesman goes ahead on credit with a customer rated D.
   riskReason: RiskZ.optional(),
+  // client 26 Dec: advances named on the invoice (on account), or an order's own kept off it with 0
+  advances: AdvancesZ,
 }
 async function salesman(tx: Tx, companyId: string, id: string) {
   const u = (await tx.query<{ id: string; active: boolean }>('SELECT id, active FROM app_user WHERE company_id=$1 AND id=$2', [companyId, id])).rows[0]
@@ -859,7 +861,7 @@ async function billDelivered(tx: Tx, companyId: string, soId: string, soLineNo: 
 }
 
 /** Invoice all or part of a confirmed order (the order's own amounts, in proportion). Used by the order screen and pick lists. */
-export async function invoiceOrder(tx: Tx, p: Principal, id: string, b: { date: string; lines?: { lineNo: number; qty: Decimal; unitPrice?: Decimal; description?: string }[]; saleType?: 'cash' | 'credit'; salesmanId?: string | null;
+export async function invoiceOrder(tx: Tx, p: Principal, id: string, b: { advances?: AdvancePicks; date: string; lines?: { lineNo: number; qty: Decimal; unitPrice?: Decimal; description?: string }[]; saleType?: 'cash' | 'credit'; salesmanId?: string | null;
   payment?: { bankAccount: string; amount: Decimal; reference: string }; extra?: LineInT[];
   /** the goods went out in this same step: only what is delivered is invoiced */ delivered?: boolean
   /** created from this delivery note: it is billed first */ deliveryId?: string }, ip?: string) {
@@ -929,7 +931,7 @@ export async function invoiceOrder(tx: Tx, p: Principal, id: string, b: { date: 
   }
   if (b.payment) await receiveWithInvoice(tx, p, { date: b.date, customer: c, invoiceId: inv.id, invoiceNo: inv.docNo, total: inv.total, branchId: o.branchId, payment: b.payment })
   // client list 23 Dec (DA-02): the customer's deposits go against it, by the rule of the branch
-  const deposits = !c.held ? [] : await autoDeposits(tx, p, { invoiceId: inv.id, ip })
+  const deposits = !c.held && !b.advances?.length ? [] : await autoDeposits(tx, p, { invoiceId: inv.id, ip, picks: b.advances })
   const left = (await tx.query(`SELECT COALESCE(sum(qty - invoiced_qty),0) AS left FROM sales_line WHERE company_id=$1 AND doc_kind='so' AND doc_id=$2`, [p.companyId, id])).rows[0].left
   await tx.query(`UPDATE sales_order SET status=$3, version=version+1 WHERE company_id=$1 AND id=$2`, [p.companyId, id, D(left).isZero() ? 'invoiced' : 'partly_invoiced'])
   await audit(tx, p, 'invoice', 'sales_order', id, { status: st }, { invoice: inv.docNo, total: inv.total.toFixed(2) }, ip)
@@ -1044,7 +1046,7 @@ export async function deliverOrders(tx: Tx, p: Principal, b: { date: string; veh
 }
 
 /** One invoice for what was delivered (and services) on several orders of one customer: each order's own amounts, in proportion. */
-export async function invoiceOrders(tx: Tx, p: Principal, b: { date: string; saleType?: 'cash' | 'credit'; salesmanId?: string | null; orders: MultiPick[]; delivered?: boolean; deliveryId?: string }, ip?: string) {
+export async function invoiceOrders(tx: Tx, p: Principal, b: { advances?: AdvancePicks; date: string; saleType?: 'cash' | 'credit'; salesmanId?: string | null; orders: MultiPick[]; delivered?: boolean; deliveryId?: string }, ip?: string) {
   const all = await multiOrders(tx, p, b.orders, 'invoiced')
   const base = all[0]!.o
   const c = await customer(tx, p.companyId, base.customerId, 'finish')
@@ -1087,7 +1089,7 @@ export async function invoiceOrders(tx: Tx, p: Principal, b: { date: string; sal
     const out = Decimal.min(l.qty, sent.get(`${l.soId}:${l.soLineNo}`)!)
     if (out.gt(0)) await billDelivered(tx, p.companyId, l.soId, l.soLineNo, inv.id, k + 1, out, b.deliveryId)
   }
-  const deposits = !c.held ? [] : await autoDeposits(tx, p, { invoiceId: inv.id, ip })
+  const deposits = !c.held && !b.advances?.length ? [] : await autoDeposits(tx, p, { invoiceId: inv.id, ip, picks: b.advances })
   const nos = all.map(x => x.o.docNo).join(', ')
   for (const { o, status } of all) {
     const left = (await tx.query(`SELECT COALESCE(sum(qty - invoiced_qty),0) AS left FROM sales_line WHERE company_id=$1 AND doc_kind='so' AND doc_id=$2`, [p.companyId, o.id])).rows[0].left
@@ -1775,7 +1777,7 @@ export async function salesRoutes(app: FastifyInstance) {
     // goes out on one delivery note first (one order: its own), then the invoice bills it with what was already
     // delivered, in one transaction, so short stock refuses the whole step (as Deliver and invoice together on one order).
     const b = z.object({ date: docDate, saleType: z.enum(['cash', 'credit']).default('credit'), salesmanId: z.string().min(1).nullable().optional(), orders: MultiZ,
-      deliver: z.boolean().default(false), deliveryId: z.string().min(1).max(100).optional(), vehicle: z.string().max(40).default('') }).parse(req.body ?? {})
+      deliver: z.boolean().default(false), deliveryId: z.string().min(1).max(100).optional(), vehicle: z.string().max(40).default(''), advances: AdvancesZ }).parse(req.body ?? {})
     if (b.deliver && !can(p, 'sales', 'post')) throw forbidden('Your role cannot deliver goods.')
     return withCompany(db, p.companyId, async tx => {
       if (!b.deliver) return invoiceOrders(tx, p, b, req.ip)
@@ -1907,7 +1909,7 @@ export async function salesRoutes(app: FastifyInstance) {
       const inv = await postInvoice(tx, p, { date: b.date, cust: c, wh: w.id, branchId: w.branchId, customerRef: b.customerRef, saleType: b.saleType, salesmanId: sm, fx: fxc, fxTotal: priced.fxTotal,
         lines: priced.lines.map(l => ({ sku: l.sku, description: l.description, stock: l.stock, qty: l.qty, unitPrice: l.unitPrice, discount: l.discount, taxCode: l.tax.code, vatRate: l.tax.rate, net: l.net, vat: l.vat, unit: l.unit })) })
       if (b.payment) await receiveWithInvoice(tx, p, { date: b.date, customer: c, invoiceId: inv.id, invoiceNo: inv.docNo, total: inv.total, branchId: w.branchId, payment: b.payment })
-      const deposits = !c.held ? [] : await autoDeposits(tx, p, { invoiceId: inv.id, ip: req.ip })
+      const deposits = !c.held && !b.advances?.length ? [] : await autoDeposits(tx, p, { invoiceId: inv.id, ip: req.ip, picks: b.advances })
       await audit(tx, p, 'post', 'sales_invoice', inv.id, null, { docNo: inv.docNo, customerId: c.id, total: inv.total.toFixed(2) }, req.ip)
       await proc.event(tx, p, 'sales', 'invoice.posted', { docId: inv.id, docNo: inv.docNo, branchId: w.branchId, title: `Invoice ${inv.docNo} posted`, body: `${p.name} invoiced ${c.name}: AED ${inv.total.toFixed(2)}.` })
       let delivery: { id: string; docNo: string } | undefined
@@ -1916,8 +1918,17 @@ export async function salesRoutes(app: FastifyInstance) {
         delivery = { id: dn.id, docNo: dn.docNo }
       }
       const v = (await readInvoice(tx, p.companyId, inv.id))!
-      return { ...v, actions: await invActs(tx, p, v), journal: inv.journal, ...(delivery ? { delivery } : {}), ...(risk ? { riskWarning: risk } : {}) }
+      return { ...v, actions: await invActs(tx, p, v), journal: inv.journal, ...(deposits.length ? { deposits } : {}), ...(delivery ? { delivery } : {}), ...(risk ? { riskWarning: risk } : {}) }
     })
+  })
+
+  /** The customer's advances a new invoice can use, for the forms that raise one (client, 26 Dec). */
+  app.get('/sales-invoices/usable-advances', async req => {
+    const p = me(req)
+    requireSell(p)
+    const q = z.object({ customerId: z.string().min(1), branchId: z.string().min(1), soIds: z.string().max(5000).default('') }).parse(req.query)
+    requireBranch(p, q.branchId)
+    return withCompany(db, p.companyId, async tx => ({ rows: await usableAdvances(tx, p, { customerId: q.customerId, branchId: q.branchId, soIds: q.soIds.split(',').filter(Boolean) }) }))
   })
 
   app.get('/sales-invoices', async req => {
@@ -2589,6 +2600,30 @@ export async function salesRoutes(app: FastifyInstance) {
       await tx.query('INSERT INTO pos_terminal (company_id, id, name, wh) VALUES ($1,$2,$3,$4)', [p.companyId, id, b.name, w.id])
       await audit(tx, p, 'create', 'pos_terminal', id, null, { name: b.name, wh: w.id }, req.ip)
       return { id, name: b.name, wh: w.id }
+    })
+  })
+
+  /** Rename a till, or sell from another store, between shifts. A till that has sold stays in its branch, because its shifts are listed there. */
+  app.put('/pos/terminals/:id', async req => {
+    const p = me(req)
+    if (!can(p, 'settings', 'create') && !can(p, 'finance', 'post')) throw forbidden('Only the owner or Finance can set up a till.')
+    const { id } = req.params as { id: string }
+    const b = z.object({ name: z.string().trim().min(1, 'Name the till.').max(80), wh: z.string().min(1, 'Choose the store the till sells from.') }).parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      const t = (await tx.query<{ name: string; wh: string; active: boolean }>('SELECT name, wh, active FROM pos_terminal WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, id])).rows[0]
+      if (!t || !t.active) throw notFound('Till')
+      const old = (await tx.query<{ branch_id: string }>('SELECT branch_id FROM warehouse WHERE company_id=$1 AND id=$2', [p.companyId, t.wh])).rows[0]!.branch_id
+      requireBranch(p, old)
+      if ((await tx.query(`SELECT 1 FROM pos_shift WHERE company_id=$1 AND terminal_id=$2 AND status='Open'`, [p.companyId, id])).rowCount) throw conflict(`${t.name} has an open shift. Close it first.`)
+      if (b.wh !== t.wh) {
+        const w = await warehouse(tx, p.companyId, b.wh)
+        requireBranch(p, w.branchId)
+        if (w.branchId !== old && (await tx.query('SELECT 1 FROM pos_shift WHERE company_id=$1 AND terminal_id=$2 LIMIT 1', [p.companyId, id])).rowCount) throw conflict(`${t.name} has already sold in its branch. Choose a store there, or add another till for the other branch.`)
+      }
+      if ((await tx.query('SELECT 1 FROM pos_terminal WHERE company_id=$1 AND lower(name)=lower($2) AND active AND id <> $3', [p.companyId, b.name, id])).rowCount) throw conflict(`A till called ${b.name} already exists.`)
+      await tx.query('UPDATE pos_terminal SET name=$3, wh=$4 WHERE company_id=$1 AND id=$2', [p.companyId, id, b.name, b.wh])
+      await audit(tx, p, 'update', 'pos_terminal', id, { name: t.name, wh: t.wh }, { name: b.name, wh: b.wh }, req.ip)
+      return { id, name: b.name, wh: b.wh }
     })
   })
 
