@@ -98,9 +98,9 @@ export function MRView({ id }: { id: string }) {
       </Actions> : undefined}>
       {mr.approvalId && <ApprovalBox approvalId={mr.approvalId} />}
       <Section title="Requested items">
-        <table className="dt"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th className="num">{tx('Requested')}</th><th className="num">{tx('By transfer')}</th><th className="num">{tx('By purchase')}</th><th className="num">{tx('Still open')}</th>{actionable && <th>{tx('Suggestion')}</th>}</tr></thead>
-          <tbody>{mr.lines.map(l => { const p = plan.find(x => x.sku === l.sku); return <tr key={l.sku}><td><b><ItemLink sku={l.sku} /></b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><ItemCols sku={l.sku} desc={l.desc} /><td className="num">{l.qty}</td><td className="num">{l.viaTransfer || ''}</td><td className="num">{l.viaPurchase || ''}</td><td className="num"><b>{mrOutstanding(l)}</b></td>
-            {actionable && <td className="small">{p ? <>{p.transfer > 0 && <span>Move <b>{p.transfer}</b> from {p.fromName}. </span>}{p.buy > 0 && <span>Buy <b>{p.buy}</b>.</span>}{p.onOrder > 0 && <div className="bad-text" data-testid={`mr-on-order-${l.sku}`}>Already on order for {idx.whs.get(mr.wh)?.name}: <b>{p.onOrder}</b> ({p.onOrderPOs.join(', ')}).</div>}</> : <span className="muted">Covered</span>}</td>}</tr> })}</tbody></table>
+        <table className="dt dt-stack"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th className="num">{tx('Requested')}</th><th className="num">{tx('By transfer')}</th><th className="num">{tx('By purchase')}</th><th className="num">{tx('Still open')}</th>{actionable && <th>{tx('Suggestion')}</th>}</tr></thead>
+          <tbody>{mr.lines.map(l => { const p = plan.find(x => x.sku === l.sku); return <tr key={l.sku}><td><b><ItemLink sku={l.sku} /></b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><ItemCols sku={l.sku} desc={l.desc} /><td data-stack-label={tx('Requested')} className="num">{l.qty}</td><td data-stack-label={tx('By transfer')} className="num">{l.viaTransfer || ''}</td><td data-stack-label={tx('By purchase')} className="num">{l.viaPurchase || ''}</td><td data-stack-label={tx('Still open')} className="num"><b>{mrOutstanding(l)}</b></td>
+            {actionable && <td data-stack-label={tx('Suggestion')} className="small">{p ? <span>{p.transfer > 0 && <span>Move <b>{p.transfer}</b> from {p.fromName}. </span>}{p.buy > 0 && <span>Buy <b>{p.buy}</b>.</span>}{p.onOrder > 0 && <div className="bad-text" data-testid={`mr-on-order-${l.sku}`}>Already on order for {idx.whs.get(mr.wh)?.name}: <b>{p.onOrder}</b> ({p.onOrderPOs.join(', ')}).</div>}</span> : <span className="muted">Covered</span>}</td>}</tr> })}</tbody></table>
         {actionable && <p className="muted small">Spare stock is what another warehouse holds above its reorder level after open sales orders. Anything it cannot cover goes to suppliers for quotes.</p>}
       </Section>
       {actionable && toBuy > 0 && <Section title="Suppliers to ask for quotes">
@@ -295,8 +295,8 @@ export function PRNView({ id }: { id: string }) {
       <FxLine fx={bill?.fx ?? po?.fx} total={r.total} what="debit note" />
       <ReturnedTogether side="supplier" id={r.id} />
       <Section title="Returned items">
-        <table data-qcols="4" className="dt"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th className="num">{tx('Qty')}</th><th className="num">{tx('Unit cost')}</th><th className="num">{tx('Value')}</th></tr></thead>
-          <tbody>{r.lines.map(l => <tr key={l.sku}><td><b><ItemLink sku={l.sku} /></b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><ItemCols sku={l.sku} desc={l.desc} /><td className="num">{l.qty}</td><td className="num">{fmtAED(l.cost)}</td><td className="num">{fmtAED(l.qty * l.cost)}</td></tr>)}</tbody></table>
+        <table data-qcols="4" className="dt dt-stack"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th className="num">{tx('Qty')}</th><th className="num">{tx('Unit cost')}</th><th className="num">{tx('Value')}</th></tr></thead>
+          <tbody>{r.lines.map(l => <tr key={l.sku}><td><b><ItemLink sku={l.sku} /></b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><ItemCols sku={l.sku} desc={l.desc} /><td data-stack-label={tx('Qty')} className="num">{l.qty}</td><td data-stack-label={tx('Unit cost')} className="num">{fmtAED(l.cost)}</td><td data-stack-label={tx('Value')} className="num">{fmtAED(l.qty * l.cost)}</td></tr>)}</tbody></table>
       </Section>
       {/* BRD v1.3, BR-79: the documents dropbox on the purchase return */}
       <Attachments docType="purchase_return" docId={r.id} canAdd={can('procurement', 'create') || can('procurement', 'post') || can('finance', 'create')} />
@@ -349,8 +349,8 @@ export function SOSupplierQuotes({ so }: { so: SalesOrder }) {
   return (
     <Section title="Supplier quotes">
       {r.canAsk && <p className="small muted" data-testid="so-rfq-hint">{idx.whs.get(so.wh)?.name} is short of {r.short.map(a => `${a.backOrdered} × ${a.sku}`).join(', ')} for this order, and nothing is on order for it yet. Use <b>Request supplier quotes</b> at the top of this order to ask two or more suppliers to price it, then award the best offer.</p>}
-      {r.linked.length > 0 && <table className="dt" data-testid="so-rfqs"><thead><tr><th>{tx('Request')}</th><th>{tx('Status')}</th><th>{tx('Quotes in')}</th><th>{tx('Purchase order')}</th></tr></thead>
-        <tbody>{r.linked.map(q => <tr key={q.id}><td><button className="link" onClick={() => openRfq(q.id)} data-testid={`so-rfq-${q.no}`}>{q.no}</button></td><td><StatusBadge status={q.status} /></td><td>{q.quoted} of {q.suppliers}</td><td>{q.poNo ?? <span className="muted">Not awarded yet</span>}</td></tr>)}</tbody></table>}
+      {r.linked.length > 0 && <table className="dt dt-stack" data-testid="so-rfqs"><thead><tr><th>{tx('Request')}</th><th>{tx('Status')}</th><th>{tx('Quotes in')}</th><th>{tx('Purchase order')}</th></tr></thead>
+        <tbody>{r.linked.map(q => <tr key={q.id}><td><button className="link" onClick={() => openRfq(q.id)} data-testid={`so-rfq-${q.no}`}>{q.no}</button></td><td data-stack-label={tx('Status')}><StatusBadge status={q.status} /></td><td data-stack-label={tx('Quotes in')}>{q.quoted} of {q.suppliers}</td><td data-stack-label={tx('Purchase order')}>{q.poNo ?? <span className="muted">Not awarded yet</span>}</td></tr>)}</tbody></table>}
     </Section>
   )
 }

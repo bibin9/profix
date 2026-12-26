@@ -285,8 +285,12 @@ test('Arabic and a phone: the landed cost column and the advances read well', as
   await page.getByTestId(`grn-multi-pick-${b.docNo}`).check()
   await charge(page, 0, 'Freight', '8')
   await expect(page.getByTestId(`grn-multi-landed-${a.docNo}-1`)).toContainText('6.00')
-  // the charge row stays one line tall, whatever the width
-  expect((await page.getByTestId('landed-row-0').boundingBox())!.height).toBeLessThan(130)
+  // the charge is a card on a phone, with nothing to slide to (client, 26 Dec: landed costs as cards on phones); on a wider screen it stays one line tall
+  const chargeRow = page.getByTestId('landed-row-0'), size = page.viewportSize()!
+  expect(await page.getByTestId('landed-lines').evaluate(e => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1)
+  expect(await chargeRow.evaluate(e => getComputedStyle(e).display)).toBe('grid')
+  for (const width of [820, 1440]) { await page.setViewportSize({ width, height: 900 }); await expect.poll(async () => (await chargeRow.boundingBox())!.height, { message: `${width}` }).toBeLessThan(130) }
+  await page.setViewportSize(size)
   await shot(page, '20-phone-landed-cost', `grn-multi-landed-${a.docNo}-1`)
   await shot(page, '21-phone-charges', 'landed-note')
 })

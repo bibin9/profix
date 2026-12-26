@@ -3300,4 +3300,5 @@ export const MORE_AR: Record<string, string> = {
   'activity': 'نشاط',
   'open quotation': 'عرض سعر مفتوح',
   'open order': 'أمر مفتوح',
+  'Back into stock': 'يعود إلى المخزون',
 }
