@@ -125,5 +125,7 @@ export const DEC26_AR: Record<string, string> = {
   '30 / 60 / 90 days (standard)': '30 / 60 / 90 يومًا (القياسي)', '30 / 60 / 90 / 120 days': '30 / 60 / 90 / 120 يومًا', '15 / 30 / 45 / 60 / 90 days': '15 / 30 / 45 / 60 / 90 يومًا',
   '30 / 60 / 90 / 120 / 180 / 365 days': '30 / 60 / 90 / 120 / 180 / 365 يومًا',
   'Type at least one number of days, such as 30, 60, 90.': 'اكتب عدد أيام واحدًا على الأقل، مثل 30، 60، 90.', 'Each limit is a whole number of days from 1 to 3,650.': 'كل حد عدد صحيح من الأيام من 1 إلى 3,650.',
-  'Type the limits from smallest to largest, each one larger than the last.': 'اكتب الحدود من الأصغر إلى الأكبر، وكل حد أكبر من الذي قبله.', 'At most 10 limits.': '10 حدود على الأكثر.',
+  'Type the limits from smallest to largest, each one larger than the last.': 'اكتب الحدود من الأصغر إلى الأكبر، وكل حد أكبر من الذي قبله.', 'Add supplier': 'إضافة مورد', 'Add suppliers to {no}': 'إضافة موردين إلى {no}', 'Each supplier you add gets a column for their prices. Prices already entered stay.': 'يحصل كل مورد تضيفه على عمود لأسعاره. الأسعار المُدخلة تبقى كما هي.',
+  'Search suppliers': 'البحث في الموردين', 'No supplier matches.': 'لا يوجد مورد مطابق.', 'Every supplier is already on this request.': 'كل الموردين موجودون في هذا الطلب.', '{names} added to {no}.': 'أُضيف {names} إلى {no}.', 'Supplier added': 'أُضيف مورد',
+  'At most 10 limits.': '10 حدود على الأكثر.',
 }

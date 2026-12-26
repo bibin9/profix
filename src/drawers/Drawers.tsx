@@ -7,7 +7,7 @@ import { BOMView, BOMNew, WOView, WONew } from './Manufacturing'
 import { ProjectView, ProjectNew, TimeNew, ServiceView, ServiceNew } from './Projects'
 import { ServerProjectView, ServerProjectNew, ServerTimeNew, ServerServiceView, ServerServiceNew, ServerTaskEdit } from './ServerProjects'
 import { SERVER } from '../lib/server'
-import { ServerMRView } from '../pages/ServerProcurement'
+import { ServerMRView, ServerRFQView } from '../pages/ServerProcurement'
 import { AssetView, AssetNew, ClaimView, ClaimNew } from './Control'
 import { PDCView, PDCNew } from './Cheques'
 import { STEView, STENew, LCVView, LCVNew } from './StockDocs'
@@ -33,7 +33,7 @@ import { SalesMulti } from './SalesMulti'
 import { DNView } from '../pages/DeliveryNotes'
 import { BillMulti, QuoteMulti, ReturnMulti } from './CombinePending'
 import { EnquiryView, EnquiryNew, QuoteNew, QuoteView } from './Quotes'
-import { MRView, MRNew, RFQView, RFQNew, PRNView, PRNNew } from './Buying'
+import { MRView, MRNew, RFQView, RFQNew, RFQAddSuppliers, PRNView, PRNNew } from './Buying'
 import { ReturnRequestView } from './ReturnRequest'
 import { BillView, BillNew, SupplierPay, PaymentView, JournalView, JournalNew, WaitingReceipts } from './Books'
 import { VatBox } from './VatBox'
@@ -148,9 +148,10 @@ function one(d: DrawerSpec, k: string) {
     case 'quote': return <OlderDoc key={k} kind="quote" id={d.id}><QuoteView id={d.id} /></OlderDoc>
     case 'mr': return SERVER ? <ServerMRView key={k} id={d.id} /> : <MRView key={k} id={d.id} />
     case 'mr-new': return <MRNew key={k} />
-    case 'rfq': return <RFQView key={k} id={d.id} />
+    case 'rfq': return SERVER ? <ServerRFQView key={k} id={d.id} /> : <RFQView key={k} id={d.id} />
     case 'rfq-new': return <RFQNew key={k} />
     case 'rfq-ask': return <RFQNew key={k} preset={d.preset} />
+    case 'rfq-suppliers': return <RFQAddSuppliers key={k} id={d.id} no={d.no} invited={d.invited} />
     case 'prn': return <PRNView key={k} id={d.id} />
     case 'retreq': return <ReturnRequestView key={k} id={d.id} />
     case 'ste': return <OlderDoc key={k} kind="ste" id={d.id}><STEView id={d.id} /></OlderDoc>

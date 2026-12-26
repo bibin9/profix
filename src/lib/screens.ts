@@ -46,7 +46,7 @@ export const DRAWER_SCREEN: Record<string, string> = {
   'so': 'sales:orders', 'so-new': 'sales:orders', 'so-multi': 'sales:orders', 'dn-new': 'sales:orders', 'dn': 'sales:orders',
   'invoice': 'sales:invoices', 'invoice-new': 'sales:invoices', 'srn': 'sales:returns', 'srn-new': 'sales:returns', 'return-multi': 'sales:returns', 'ret-direct': 'sales:returns', 'salesman-new': 'sales:salesmen',
   'po': 'procurement:orders', 'po-new': 'procurement:orders', 'mr': 'procurement:requests', 'mr-new': 'procurement:requests',
-  'rfq': 'procurement:rfqs', 'rfq-new': 'procurement:rfqs', 'rfq-ask': 'procurement:rfqs', 'grn': 'procurement:receipts', 'grn-new': 'procurement:receipts', 'grn-multi': 'procurement:receipts', 'grni': 'procurement:receipts',
+  'rfq': 'procurement:rfqs', 'rfq-new': 'procurement:rfqs', 'rfq-ask': 'procurement:rfqs', 'rfq-suppliers': 'procurement:rfqs', 'grn': 'procurement:receipts', 'grn-new': 'procurement:receipts', 'grn-multi': 'procurement:receipts', 'grni': 'procurement:receipts',
   'prn': 'procurement:returns', 'prn-new': 'procurement:returns', 'lcv': 'procurement:landed-costs', 'lcv-new': 'procurement:landed-costs',
   'bill': 'finance:bills', 'bill-new': 'finance:bills', 'bill-multi': 'finance:bills', 'supplier-pay': 'finance:supplier-payments', 'payment': 'finance:supplier-payments',
   'receipt-new': 'finance:receipts', 'pdc': 'finance:cheques', 'pdc-new': 'finance:cheques',
