@@ -4600,6 +4600,12 @@ html:has(.cv-full) .topnav { z-index: 1; }
   .line-cards td.lc-desc { grid-column: 1 / -1; }
   .line-cards td.lc-incl > input { min-height: 44px; width: 100% !important; max-width: none !important; }
   .line-desc { height: 44px; min-height: 44px; font-size: 16px; padding-top: 10px; }
+  /* 26 Dec (client: not congested on phones): the whole description shows, and a line's boxes have room between them */
+  .line-cards .line-desc { height: auto; min-height: 66px; max-height: 140px; field-sizing: content; white-space: pre-wrap; overflow: auto; }
+  @supports (field-sizing: content) { .line-cards .line-desc { min-height: 44px; } }
+  .line-cards tr { gap: 12px; padding: 14px 12px; margin-bottom: 14px; }
+  .line-cards td[data-label]::before { margin-bottom: 4px; }
+  .line-cards td.lc-amt { align-content: start; }
 }
 /* ---- 25 Dec: customer documents and statements, full screen (components/DocumentViewer.tsx) ---- */
 .modal-wrap.doc-view { z-index: 60; }

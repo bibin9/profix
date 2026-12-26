@@ -1,10 +1,10 @@
 import { WrapSelect } from './MasterSelect'
 import { useApp } from '../lib/store'
 import { attrHelp } from '../lib/help/fields'
-import { effectiveAttrs, familyRows, previewProblems, specValue, type FamilyState, type VariantAxis, type VariantRow } from '../lib/catalogue'
+import { comboCount, effectiveAttrs, familyRows, MAX_AXES, MAX_PREVIEW, previewProblems, specValue, type FamilyBase, type FamilyState, type VariantAxis, type VariantRow } from '../lib/catalogue'
 import { simpleUnits } from '../lib/units'
 import { Field } from './ui'
-import { t as tx } from '../lib/i18n'
+import { t as tx, tf } from '../lib/i18n'
 
 /* The item form's catalogue parts (BR-16, BR-19, BR-20): the attributes its category asks for, the Simple / With variants
    choice, and for a family, what varies and the preview of the variants to make, each ticked, with its own code, name,
@@ -48,7 +48,7 @@ export function ItemAttributes({ catId, spec, onChange, varying = [] }: { catId?
 }
 
 /** What the family varies by, and the preview of its variants. */
-export function VariantBuilder({ catId, fam, state, onChange }: { catId?: string; fam: { sku: string; name: string; uom: string; cost: string; price: string }; state: FamilyState; onChange: (s: FamilyState) => void }) {
+export function VariantBuilder({ catId, fam, state, onChange }: { catId?: string; fam: FamilyBase; state: FamilyState; onChange: (s: FamilyState) => void }) {
   const { idx } = useApp()
   const d = idx.data
   const lists = effectiveAttrs(d, catId).filter(a => a.kind === 'list')
@@ -60,10 +60,10 @@ export function VariantBuilder({ catId, fam, state, onChange }: { catId?: string
   const toggleValue = (name: string, v: string, on: boolean) => setAxes(state.axes.map(a => a.name.toLowerCase() === name.toLowerCase() ? { ...a, values: on ? [...a.values, v] : a.values.filter(x => x !== v) } : a))
   const own = state.axes.filter(a => !lists.some(l => l.name.toLowerCase() === a.name.toLowerCase()))
   const edit = (key: string, p: Partial<VariantRow>) => onChange({ ...state, edits: { ...state.edits, [key]: { ...state.edits[key], ...p } } })
-  const full = state.axes.length >= 3
+  const full = state.axes.length >= MAX_AXES, count = comboCount(state.axes)
   return <div data-testid="variant-builder">
-    <h3 className="form-sub">What varies</h3>
-    <p className="small muted">Tick what changes from one variant to the next and the values that exist (up to three attributes). Only the combinations you leave ticked in the preview are made.</p>
+    <h3 className="form-sub">{tx('What varies')}</h3>
+    <p className="small muted">{tx('Tick what changes from one variant to the next and the values that exist. Add as many attributes as you need, up to ten. Only the combinations you leave ticked in the preview are made.')}</p>
     {lists.map(a => {
       const ax = axis(a.name)
       return <div key={a.id} className="var-axis" data-testid={`axis-${a.name}`}>
@@ -77,22 +77,23 @@ export function VariantBuilder({ catId, fam, state, onChange }: { catId?: string
       <button type="button" className="link small" onClick={() => setAxes(state.axes.filter(x => x !== a))}>{tx('Remove')}</button>
     </div>)}
     {!full && <button type="button" className="link small" onClick={() => setAxes([...state.axes, { name: '', values: [] }])} data-testid="axis-add">{tx('Add another attribute')}</button>}
-    <h3 className="form-sub">Variants to make <span className="muted small">{rows.filter(r => r.on).length} of {rows.length} ticked</span></h3>
-    {rows.length === 0 ? <p className="small muted" data-testid="variant-preview-empty">Pick at least one value above to see the variants.</p> :
+    <h3 className="form-sub">{tx('Variants to make')} <span className="muted small">{tf('{n} of {all} ticked', { n: rows.filter(r => r.on).length, all: rows.length })}</span></h3>
+    {count > MAX_PREVIEW ? <p className="small field-error-msg" role="note" data-testid="variant-too-many">{tf('These values make {count} combinations. Untick some values so there are {max} or fewer, then tick the ones to make.', { count: count.toLocaleString('en-US'), max: MAX_PREVIEW.toLocaleString('en-US') })}</p> : rows.length === 0 ? <p className="small muted" data-testid="variant-preview-empty">{tx('Pick at least one value above to see the variants.')}</p> :
       <div className="table-wrap"><table className="dt compact-table" data-testid="variant-preview"><thead><tr>
-        <th><input type="checkbox" aria-label="Tick all" checked={rows.every(r => r.on)} onChange={e => onChange({ ...state, edits: Object.fromEntries(rows.map(r => [r.key, { ...state.edits[r.key], on: e.target.checked }])) })} data-testid="variant-all" /></th>
+        <th data-label={tx('Tick all')}><input type="checkbox" aria-label={tx('Tick all')} checked={rows.every(r => r.on)} onChange={e => onChange({ ...state, edits: Object.fromEntries(rows.map(r => [r.key, { ...state.edits[r.key], on: e.target.checked }])) })} data-testid="variant-all" /></th>
         {state.axes.filter(a => a.values.length).map(a => <th key={a.name}>{a.name}</th>)}
-        <th>{tx('SKU / Part Number')}</th><th className="var-name">{tx('Item name')}</th><th>{tx('Barcode')}</th><th>{tx('Unit')}</th><th className="num">{tx('Cost')}</th><th className="num">{tx('Price')}</th></tr></thead>
+        <th>{tx('SKU / Part Number')}</th><th className="var-name">{tx('Item name')}</th><th className="var-desc">{tx('Description')}</th><th>{tx('Barcode')}</th><th>{tx('Unit')}</th><th className="num">{tx('Cost')}</th><th className="num">{tx('Price')}</th></tr></thead>
         <tbody>{rows.map((r, i) => <tr key={r.key} className={r.on ? undefined : 'muted'} data-testid={`variant-row-${i}`}>
           <td><input type="checkbox" checked={r.on} onChange={e => edit(r.key, { on: e.target.checked })} aria-label={`Make ${r.name}`} data-testid={`variant-on-${i}`} /></td>
-          {state.axes.filter(a => a.values.length).map(a => <td key={a.name}>{r.values[a.name]}</td>)}
-          <td><input value={r.sku} disabled={!r.on} onChange={e => edit(r.key, { sku: e.target.value.toUpperCase() })} aria-label={`SKU of ${r.name}`} data-testid={`variant-sku-${i}`} />
+          {state.axes.filter(a => a.values.length).map(a => <td key={a.name} className="var-val" data-label={a.name}>{r.values[a.name]}</td>)}
+          <td className="var-sku" data-label={tx('SKU / Part Number')}><input value={r.sku} title={r.sku} disabled={!r.on} onChange={e => edit(r.key, { sku: e.target.value.toUpperCase() })} aria-label={`SKU of ${r.name}`} data-testid={`variant-sku-${i}`} />
             {r.on && problems[r.key] && <span className="field-error-msg" role="note" data-testid={`variant-problem-${i}`}>{problems[r.key]}</span>}</td>
-          <td className="var-name"><input value={r.name} title={r.name} disabled={!r.on} onChange={e => edit(r.key, { name: e.target.value })} aria-label={`Name of ${r.key}`} data-testid={`variant-name-${i}`} /></td>
-          <td><input value={r.barcode} disabled={!r.on} onChange={e => edit(r.key, { barcode: e.target.value })} aria-label={`Barcode of ${r.name}`} data-testid={`variant-barcode-${i}`} style={{ width: 110 }} /></td>
-          <td><WrapSelect value={r.uom} disabled={!r.on} onChange={e => edit(r.key, { uom: e.target.value })} aria-label={`Unit of ${r.name}`} data-testid={`variant-uom-${i}`}>{simpleUnits(d).map(u => <option key={u.code} value={u.code}>{u.code}</option>)}</WrapSelect></td>
-          <td className="num"><input type="number" min={0} step={0.01} value={r.cost} disabled={!r.on} onChange={e => edit(r.key, { cost: e.target.value })} aria-label={`Cost of ${r.name}`} data-testid={`variant-cost-${i}`} style={{ width: 80 }} /></td>
-          <td className="num"><input type="number" min={0} step={0.01} value={r.price} disabled={!r.on} onChange={e => edit(r.key, { price: e.target.value })} aria-label={`Price of ${r.name}`} data-testid={`variant-price-${i}`} style={{ width: 80 }} /></td>
+          <td className="var-name" data-label={tx('Item name')}><input value={r.name} title={r.name} disabled={!r.on} onChange={e => edit(r.key, { name: e.target.value })} aria-label={`Name of ${r.key}`} data-testid={`variant-name-${i}`} /></td>
+          <td className="var-desc" data-label={tx('Description')}><input value={r.description} title={r.description} maxLength={2000} disabled={!r.on} onChange={e => edit(r.key, { description: e.target.value })} aria-label={`${tx('Description')}: ${r.name}`} data-testid={`variant-desc-${i}`} /></td>
+          <td data-label={tx('Barcode')}><input value={r.barcode} disabled={!r.on} onChange={e => edit(r.key, { barcode: e.target.value })} aria-label={`Barcode of ${r.name}`} data-testid={`variant-barcode-${i}`} style={{ width: 110 }} /></td>
+          <td data-label={tx('Unit')}><WrapSelect value={r.uom} disabled={!r.on} onChange={e => edit(r.key, { uom: e.target.value })} aria-label={`Unit of ${r.name}`} data-testid={`variant-uom-${i}`}>{simpleUnits(d).map(u => <option key={u.code} value={u.code}>{u.code}</option>)}</WrapSelect></td>
+          <td className="num" data-label={tx('Cost')}><input type="number" min={0} step={0.01} value={r.cost} disabled={!r.on} onChange={e => edit(r.key, { cost: e.target.value })} aria-label={`Cost of ${r.name}`} data-testid={`variant-cost-${i}`} style={{ width: 80 }} /></td>
+          <td className="num" data-label={tx('Price')}><input type="number" min={0} step={0.01} value={r.price} disabled={!r.on} onChange={e => edit(r.key, { price: e.target.value })} aria-label={`Price of ${r.name}`} data-testid={`variant-price-${i}`} style={{ width: 80 }} /></td>
         </tr>)}</tbody></table></div>}
   </div>
 }

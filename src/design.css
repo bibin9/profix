@@ -173,7 +173,24 @@ html.dark .pg-actions-quiet .btn-primary { color: var(--text); }
 .var-axis .chips { display: flex; flex-wrap: wrap; gap: 4px 14px; padding-inline-start: 26px; }
 /* the variant preview: the name column takes the spare width, so a full name such as "Hammermill Copy Paper 80 A3" shows uncut */
 [data-testid="variant-preview"] .var-name { width: 100%; min-width: 260px; }
-[data-testid="variant-preview"] .var-name input { width: 100%; }
+[data-testid="variant-preview"] .var-name input, [data-testid="variant-preview"] .var-desc input { width: 100%; }
+[data-testid="variant-preview"] .var-desc { min-width: 240px; }
+/* a code made from four or five attributes (up to 30 characters) shows whole */
+[data-testid="variant-preview"] .var-sku input { width: 100%; min-width: 250px; }
+/* on a phone each variant is its own card: its values on top, then one labelled box after another, instead of a table that
+   runs off the side of the screen (26 Dec) */
+@media (max-width: 760px) {
+  table.dt[data-testid="variant-preview"], [data-testid="variant-preview"] > :is(thead, tbody) { display: block; width: 100%; }
+  [data-testid="variant-preview"] thead tr { display: block; }
+  [data-testid="variant-preview"] thead th:not(:first-child) { display: none; }
+  [data-testid="variant-preview"] thead th:first-child { display: flex; align-items: center; gap: 10px; border: 0; }
+  [data-testid="variant-preview"] thead th:first-child::after { content: attr(data-label); }
+  [data-testid="variant-preview"] tbody tr { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 14px 12px; margin-top: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+  [data-testid="variant-preview"] tbody td, [data-testid="variant-preview"] tbody tr:hover td { display: block; padding: 0; border: 0; min-width: 0; text-align: start; position: static; background: none; box-shadow: none; }
+  [data-testid="variant-preview"] tbody td:first-child, [data-testid="variant-preview"] tbody td:is(.var-sku, .var-name, .var-desc) { grid-column: 1 / -1; }
+  [data-testid="variant-preview"] tbody td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 4px; font-size: 12px; font-weight: 600; color: var(--muted); text-align: start; }
+  [data-testid="variant-preview"] tbody td :is(input:not([type="checkbox"]), select) { width: 100% !important; min-width: 0; }
+}
 .check-row.inline { display: inline-flex; margin-inline-end: 14px; }
 
 /* 17 Dec: amount box per open invoice or bill on Receive payment and Pay supplier */

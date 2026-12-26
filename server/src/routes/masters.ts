@@ -8,6 +8,7 @@ import { nextCode } from '../numbering.js'
 import { parseDec, D } from '../money.js'
 import { me } from '../app.js'
 import { partyGroup } from './customergroups.js'
+import { familyWords } from './variants.js'
 import { baseCurrency } from '../fx.js'
 import { checkListValue, ensureListValue, customDef, type Entity } from '../lists.js'
 import { requireBranch, canBranch, seesStockCost } from '../access.js'
@@ -567,6 +568,7 @@ async function saveItem(tx: Tx, p: Principal, s: string, raw: unknown, ip?: stri
   for (const u of it.units)
     await tx.query('INSERT INTO item_unit (company_id, sku, uom, factor, barcode, price) VALUES ($1,$2,$3,$4,$5,$6)', [p.companyId, s, u.uom, u.factor, u.barcode ?? null, u.price ?? null])
   await writeBarcodes(tx, p.companyId, it)
+  await familyWords(tx, p.companyId, s, before as { brand?: string | null; description?: string | null })
   await audit(tx, p, 'update', 'item', s, before, { ...it, openingStock: undefined }, ip)
   // opening stock entered on an item set up earlier: posted with the change, or neither is saved
   const opening = it.openingStock ? await postOpening(tx, p, s, it.openingStock, ip) : undefined
