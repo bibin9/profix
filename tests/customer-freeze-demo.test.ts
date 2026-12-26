@@ -15,9 +15,14 @@ const start = () => {
   return { d, c, order }
 }
 
-test('freeze: off by default; the company number freezes a late payer, an unlock holds to its day', () => {
+test('freeze: after 60 days by default, 0 is off; the company number freezes a late payer, an unlock holds to its day', () => {
   const { d, c, order } = start()
   assert.equal(frozen(d, c.id), false)
+  const due = d.invoices.find(i => i.customerId === c.id)!, was = due.dueDate
+  due.dueDate = addDays(today(), -59); assert.equal(frozen(d, c.id), false)
+  due.dueDate = addDays(today(), -60); assert.equal(frozen(d, c.id), true)
+  setControls(d, { freezeAfter: 0 }, 'u1'); assert.equal(frozen(d, c.id), false)
+  due.dueDate = was
   setControls(d, { freezeAfter: 41 }, 'u1'); assert.equal(frozen(d, c.id), false)
   setControls(d, { freezeAfter: 40 }, 'u1'); assert.equal(frozen(d, c.id), true)
   assert.match(frozenWhy(freezeOf(d, c.id)), /40 days past its due date/)
