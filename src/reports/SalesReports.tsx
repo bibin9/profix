@@ -83,9 +83,9 @@ export function SalesReportsPage() {
             </div>}
             {monthWise ? <>
               <label className="field"><FieldLabel text="From year" />
-                <select value={f.fromYear ?? ''} onChange={e => set({ fromYear: Number(e.target.value) || undefined })} data-testid="sr-from-year"><option value="">Any</option>{years.map(y => <option key={y}>{y}</option>)}</select></label>
+                <select value={f.fromYear ?? ''} onChange={e => set({ fromYear: Number(e.target.value) || undefined })} data-testid="sr-from-year"><option value="">{tAria('Any')}</option>{years.map(y => <option key={y}>{y}</option>)}</select></label>
               <label className="field"><FieldLabel text="To year" />
-                <select value={f.toYear ?? ''} onChange={e => set({ toYear: Number(e.target.value) || undefined })} data-testid="sr-to-year"><option value="">Any</option>{years.map(y => <option key={y}>{y}</option>)}</select></label>
+                <select value={f.toYear ?? ''} onChange={e => set({ toYear: Number(e.target.value) || undefined })} data-testid="sr-to-year"><option value="">{tAria('Any')}</option>{years.map(y => <option key={y}>{y}</option>)}</select></label>
               <div className="rb-months sr-months" role="group" aria-label={tAria('Months')}>{MONTHS.map((m, i) => {
                 const on = !f.months?.length || f.months.includes(i + 1)
                 return <label key={m} className="check"><input type="checkbox" checked={on} onChange={() => { const cur = f.months?.length ? f.months : MONTHS.map((_, j) => j + 1); const n = on ? cur.filter(x => x !== i + 1) : [...cur, i + 1].sort((a, b) => a - b); set({ months: n.length === 12 ? [] : n }) }} data-testid={`sr-month-${i + 1}`} /> {m}</label>
@@ -96,7 +96,7 @@ export function SalesReportsPage() {
               <DateSlicer from={f.from ?? ''} to={f.to ?? ''} onChange={(a, b) => set({ from: a || undefined, to: b || undefined })} />
             </>}
             {isSales && <label className="field"><FieldLabel text="Transaction code" />
-              <select value={f.code ?? ''} onChange={e => set({ code: e.target.value as SalesFilters['code'] })} data-testid="sr-code"><option value="">All</option><option value="POS">POS (till)</option><option value="SI">SI (direct invoice)</option></select></label>}
+              <select value={f.code ?? ''} onChange={e => set({ code: e.target.value as SalesFilters['code'] })} data-testid="sr-code"><option value="">{tAria('All')}</option><option value="POS">POS (till)</option><option value="SI">SI (direct invoice)</option></select></label>}
             {isTargets ? text('salesman', 'Salesman', 'salesman') : <>{text('docNo', 'Doc no', isSales ? 'invoice' : 'no')}
             {text('customer', 'Customer name', 'customer')}</>}
             {isSales && <>{text('salesman', 'Salesman', 'salesman')}{text('item', 'Item name', 'item')}{text('department', 'Department', 'department')}{text('category', 'Category', 'category')}{text('brand', 'Brand', 'brand')}</>}

@@ -1,3 +1,4 @@
+import { t as tx } from '../lib/i18n'
 import { ItemCols, ItemHeads } from '../components/ItemFacts'
 import { SlideSide, useSlide } from '../components/Slide'
 import { ss } from '../lib/tenants'
@@ -69,7 +70,7 @@ export function EstimatesPage() {
       </div>
       {nw && <Section title={ed ? tf('Edit {name}', { name: ed.no }) : 'New estimate'}>
         <div className="form-grid" id="est-form" data-testid="est-form">
-          <Field label="Customer"><MasterSelect kind="customer" value={nw.customerId} onChange={v => setNw({ ...nw, customerId: v })} testid="estf-customer"><option value="">Choose…</option>{d.customers.filter(c => !c.internal || c.id === ed?.customerId).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect></Field>
+          <Field label="Customer"><MasterSelect kind="customer" value={nw.customerId} onChange={v => setNw({ ...nw, customerId: v })} testid="estf-customer"><option value="">{tx('Choose…')}</option>{d.customers.filter(c => !c.internal || c.id === ed?.customerId).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect></Field>
           <Field label="Job"><input value={nw.title} onChange={x => setNw({ ...nw, title: x.target.value })} placeholder={tAttr('e.g. Warehouse lighting upgrade')} data-testid="estf-title" /></Field>
           <Field label="Trade" hint={ed?.lines.length ? 'Its BOQ lines are under the sections of this trade, so it stays.' : undefined}><select value={nw.trade} disabled={!!ed?.lines.length} onChange={x => setNw({ ...nw, trade: x.target.value as Trade })} data-testid="estf-trade">{TRADES.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}</select></Field>
           <Field label="Site"><input value={nw.site} onChange={x => setNw({ ...nw, site: x.target.value })} /></Field>
@@ -173,7 +174,7 @@ function EstimateDetail({ e, onSelect, onEdit }: { e: Estimate; onSelect: (id: s
             </table>
           </div>
           {bid && <div className="inline-form est-bidform" data-testid="est-bid-form">
-            <MasterSelect kind="supplier" value={bid.supplierId} onChange={v => setBid({ ...bid, supplierId: v })} aria-label="Subcontractor" testid="estb-supplier"><option value="">Subcontractor…</option>{d.suppliers.filter(s => !s.internal).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>
+            <MasterSelect kind="supplier" value={bid.supplierId} onChange={v => setBid({ ...bid, supplierId: v })} aria-label="Subcontractor" testid="estb-supplier"><option value="">{tx('Subcontractor…')}</option>{d.suppliers.filter(s => !s.internal).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>
             <input type="number" value={bid.rate} onChange={x => setBid({ ...bid, rate: x.target.value })} placeholder={tAttr('Rate per unit')} aria-label={tAttr('Rate')} data-testid="estb-rate" />
             <Btn variant="primary" onClick={() => void edit(dd => addBid(dd, e.id, bid.lineId, { supplierId: bid.supplierId, rate: Number(bid.rate) }), 'Bid recorded.').then(done => { if (done) setBid(null) })} data-testid="estb-save">Add bid</Btn><Btn onClick={() => setBid(null)}>Cancel</Btn>
           </div>}
@@ -182,7 +183,7 @@ function EstimateDetail({ e, onSelect, onEdit }: { e: Estimate; onSelect: (id: s
             <input value={ln.description} onChange={x => setLn({ ...ln, description: x.target.value })} placeholder={tAttr('BOQ item description')} aria-label={tAttr('Description')} data-testid="estl-desc" />
             <select value={ln.unit} onChange={x => setLn({ ...ln, unit: x.target.value })} aria-label={tAttr('Unit')}>{UNITS.map(u => <option key={u}>{u}</option>)}</select>
             <input type="number" value={ln.qty} onChange={x => setLn({ ...ln, qty: x.target.value })} placeholder="Qty" aria-label={tAttr('Quantity')} data-testid="estl-qty" />
-            <MasterSelect kind="item" value={ln.sku} onChange={v => setLn({ ...ln, sku: v, matRate: '' })} aria-label="Stock item" testid="estl-sku"><option value="">Material not stocked</option><ItemOptions items={d.items} value={ln.sku} format="sku" /></MasterSelect>
+            <MasterSelect kind="item" value={ln.sku} onChange={v => setLn({ ...ln, sku: v, matRate: '' })} aria-label="Stock item" testid="estl-sku"><option value="">{tx('Material not stocked')}</option><ItemOptions items={d.items} value={ln.sku} format="sku" /></MasterSelect>
             <input type="number" value={ln.matRate} onChange={x => setLn({ ...ln, matRate: x.target.value })} placeholder={!item ? 'Material / unit' : costRestricted(d) ? 'From the item list' : `Cost ${item.cost}`} aria-label={tAttr('Material cost per unit')} data-testid="estl-mat" />
             <input type="number" value={ln.wastage} onChange={x => setLn({ ...ln, wastage: x.target.value })} placeholder={tAttr('Waste %')} aria-label={tAttr('Wastage percent')} />
             <input type="number" value={ln.labourHrs} onChange={x => setLn({ ...ln, labourHrs: x.target.value })} placeholder={tAttr('Hrs / unit')} aria-label={tAttr('Labour hours per unit')} data-testid="estl-hrs" />

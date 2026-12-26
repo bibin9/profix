@@ -195,7 +195,7 @@ export function BillMulti({ supplierId, poIds, fromForm, draft }: { supplierId?:
     <Drawer xwide dirty={picked.length > 0 || !!ref} title={draftTitle(draft, 'purchase bill', 'Bill several orders together')} subtitle="One supplier bill for goods received on several orders of one supplier: tick the orders, change any quantity or price, and save."
       footer={<Actions><Btn perm={['finance', 'create']} variant="primary" icon={<FileText size={16} />} disabled={busy || !ready} onClick={save} data-testid="bill-multi-save">Save</Btn></Actions>}>
       <div className="form-grid">
-        <Field label="Supplier" required><MasterSelect kind="supplier" value={sup} onChange={pickSupplier} testid="bill-multi-supplier"><option value="">Choose…</option>{idx.data.suppliers.filter(s => !s.inactive).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>{sup && <PartyRating type="suppliers" id={sup} />}</Field>
+        <Field label="Supplier" required><MasterSelect kind="supplier" value={sup} onChange={pickSupplier} testid="bill-multi-supplier"><option value="">{tr('Choose…')}</option>{idx.data.suppliers.filter(s => !s.inactive).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>{sup && <PartyRating type="suppliers" id={sup} />}</Field>
         <Field label="Supplier invoice no." required><input value={ref} onChange={e => setRef(e.target.value)} placeholder={tAttr("As on the supplier's invoice")} data-testid="bill-multi-ref" /></Field>
         <Field label="Date"><input type="date" value={date} onChange={e => setDate(e.target.value)} data-testid="bill-multi-date" /></Field>
       </div>
@@ -273,7 +273,7 @@ export function QuoteMulti({ customerId, fromForm }: { customerId?: string; from
     <Drawer xwide dirty={picked.length > 0} title="One sales order from several quotations" subtitle="Tick the customer's open quotations; their lines go on one sales order and each quotation is marked accepted."
       footer={<Actions><Btn perm={['sales', 'create']} variant="primary" icon={<ClipboardList size={16} />} disabled={busy || !ready || (!!cust && frozen(idx.data, cust))} onClick={save} data-testid="quote-multi-save">Make sales order</Btn></Actions>}>
       <div className="form-grid">
-        <Field label="Customer" required><MasterSelect kind="customer" value={cust} onChange={pickCustomer} testid="quote-multi-customer"><option value="">Choose…</option>{idx.data.customers.filter(c => !c.inactive).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect>{cust && <PartyRating type="customers" id={cust} />}</Field>
+        <Field label="Customer" required><MasterSelect kind="customer" value={cust} onChange={pickCustomer} testid="quote-multi-customer"><option value="">{tr('Choose…')}</option>{idx.data.customers.filter(c => !c.inactive).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect>{cust && <PartyRating type="customers" id={cust} />}</Field>
         <Field label="Ship from" required><MasterSelect kind="warehouse" value={store} onChange={setWh} testid="quote-multi-wh"><option value="">{first ? 'Choose…' : 'Tick a quotation first'}</option>{stores.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
         <Field label="Customer reference"><input value={ref} onChange={e => setRef(e.target.value)} placeholder={tAttr('Optional, e.g. their PO number')} data-testid="quote-multi-ref" /></Field>
       </div>
@@ -409,8 +409,8 @@ export function ReturnMulti({ side, partyId, fromForm, draft }: { side: 'custome
       footer={<Actions><Btn perm={cust ? ['finance', 'create'] : ['procurement', 'post']} variant="primary" icon={<Undo2 size={16} />} disabled={busy || !ready} onClick={save} data-testid="ret-multi-save">Save</Btn></Actions>}>
       <div className="form-grid">
         <Field label={cust ? 'Customer' : 'Supplier'} required>{cust
-          ? <MasterSelect kind="customer" value={party} onChange={pickParty} testid="ret-multi-party"><option value="">Choose…</option>{idx.data.customers.filter(c => !c.inactive).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect>
-          : <MasterSelect kind="supplier" value={party} onChange={pickParty} testid="ret-multi-party"><option value="">Choose…</option>{idx.data.suppliers.filter(s => !s.inactive).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>}</Field>
+          ? <MasterSelect kind="customer" value={party} onChange={pickParty} testid="ret-multi-party"><option value="">{tr('Choose…')}</option>{idx.data.customers.filter(c => !c.inactive).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect>
+          : <MasterSelect kind="supplier" value={party} onChange={pickParty} testid="ret-multi-party"><option value="">{tr('Choose…')}</option>{idx.data.suppliers.filter(s => !s.inactive).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>}</Field>
         <Field label="Date"><input type="date" value={date} onChange={e => setDate(e.target.value)} data-testid="ret-multi-date" /></Field>
         <Field label="Reason" required wide><input value={reason} onChange={e => setReason(e.target.value)} placeholder={tAttr('e.g. damaged, wrong item, surplus')} data-testid="ret-multi-reason" /></Field>
         <WarrantyTick value={warranty} set={setWarranty} />

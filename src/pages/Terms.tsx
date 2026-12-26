@@ -1,3 +1,4 @@
+import { t as tx } from '../lib/i18n'
 import { tAttr } from '../lib/i18n'
 import { DeleteRecord } from '../components/DeleteRecord'
 import { useState } from 'react'
@@ -56,8 +57,8 @@ export function SupplierAdvancesPage() {
 
       {add && <Section title="Pay an advance">
         <div className="form-grid" data-testid="adv-form">
-          <Field label="Supplier"><MasterSelect kind="supplier" newOnServer noOpen value={f.supplierId} onChange={v => setF(x => ({ ...x, supplierId: v, poId: '' }))} testid="adv-supplier"><option value="">Choose…</option>{sups.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect></Field>
-          <Field label="Against order (optional)"><select value={f.poId} onChange={e => setF({ ...f, poId: e.target.value })} data-testid="adv-po"><option value="">No order: a contract or mobilisation advance</option>{pos.map(p => <option key={p.id} value={p.id}>{p.no} · {fmtAED(p.lines.reduce((s, l) => s + l.qty * l.cost, 0))}</option>)}</select></Field>
+          <Field label="Supplier"><MasterSelect kind="supplier" newOnServer noOpen value={f.supplierId} onChange={v => setF(x => ({ ...x, supplierId: v, poId: '' }))} testid="adv-supplier"><option value="">{tx('Choose…')}</option>{sups.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect></Field>
+          <Field label="Against order (optional)"><select value={f.poId} onChange={e => setF({ ...f, poId: e.target.value })} data-testid="adv-po"><option value="">{tx('No order: a contract or mobilisation advance')}</option>{pos.map(p => <option key={p.id} value={p.id}>{p.no} · {fmtAED(p.lines.reduce((s, l) => s + l.qty * l.cost, 0))}</option>)}</select></Field>
           <Field label="Amount (AED)"><input value={f.amount} onChange={e => setF({ ...f, amount: e.target.value })} inputMode="decimal" data-testid="adv-amount" /></Field>
           <Field label="Recover from each bill" hint="100% recovers it from the next bill; 20% holds back a fifth of each progress bill"><select value={f.recoveryPct} onChange={e => setF({ ...f, recoveryPct: e.target.value })} data-testid="adv-pct">{[100, 50, 25, 20, 10].map(n => <option key={n} value={n}>{n}%</option>)}</select></Field>
           {server && !f.poId && myBranches.length > 1 && <Field label="Branch"><select value={f.branchId} onChange={e => setF({ ...f, branchId: e.target.value })} data-testid="adv-branch">{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>}
@@ -151,7 +152,7 @@ export function PaymentTermsPage() {
         {canEdit && <div className="inline-form" data-testid="pt-assign">
           <label className="tf"><span>Give</span><select value={who.kind} onChange={e => { const k = e.target.value as 'customer' | 'supplier'; setWho({ ...who, kind: k, partyId: (k === 'customer' ? d.customers.filter(c => !c.internal) : d.suppliers.filter(s => !s.internal))[0]?.id ?? '' }) }}><option value="customer">customer</option><option value="supplier">supplier</option></select></label>
           <label className="tf"><span>Company</span><WrapSelect value={who.partyId} onChange={e => setWho({ ...who, partyId: e.target.value })} data-testid="pt-party">{parties.map(p => <option key={p.id} value={p.id}>{p.name}{p.paymentTermsId ? ` (${terms.find(x => x.id === p.paymentTermsId)?.name})` : ''}</option>)}</WrapSelect></label>
-          <label className="tf"><span>Terms</span><select value={who.termsId} onChange={e => setWho({ ...who, termsId: e.target.value })} data-testid="pt-party-terms"><option value="">None: use their credit days</option>{terms.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
+          <label className="tf"><span>Terms</span><select value={who.termsId} onChange={e => setWho({ ...who, termsId: e.target.value })} data-testid="pt-party-terms"><option value="">{tx('None: use their credit days')}</option>{terms.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
           <Btn disabled={busy} onClick={() => server ? void serverAct(() => partyTermsOnServer(who.kind, who.partyId, who.termsId), 'Saved. Their new invoices or bills follow these terms.') : act(dd => assignTerms(dd, who.kind, who.partyId, who.termsId, user.id), 'Saved. Their new invoices or bills follow these terms.')} data-testid="pt-assign-save">Save</Btn>
         </div>}
       </Section>

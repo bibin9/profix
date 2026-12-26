@@ -1,3 +1,4 @@
+import { t as tx } from '../lib/i18n'
 import { ItemFacts } from '../components/ItemFacts'
 import { useMemo, useState } from 'react'
 import { tf, tAttr } from '../lib/i18n'
@@ -96,7 +97,7 @@ export function PosPage() {
       {server && !tills.length && <Section title="Set up a till">
         {canSetUpTill ? <div className="inline-form" data-testid="pos-newtill">
           <Field label="Till name"><input value={newTill.name} onChange={e => setNewTill(v => ({ ...v, name: e.target.value }))} placeholder={tAttr('e.g. Showroom till')} data-testid="pos-till-name" /></Field>
-          <Field label="Sells from"><MasterSelect kind="warehouse" newOnServer value={newTill.wh} onChange={x => setNewTill(v => ({ ...v, wh: x }))} testid="pos-till-wh"><option value="">Choose a store</option>{d.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
+          <Field label="Sells from"><MasterSelect kind="warehouse" newOnServer value={newTill.wh} onChange={x => setNewTill(v => ({ ...v, wh: x }))} testid="pos-till-wh"><option value="">{tx('Choose a store')}</option>{d.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
           <Btn variant="primary" icon={<Store size={16} />} disabled={busy || !newTill.name.trim() || !newTill.wh} onClick={() => void serverAct(() => posTerminalOnServer(newTill.name.trim(), newTill.wh), 'Till ready. Open a shift to start selling.').then(r => { if (r) { setNewTill({ name: '', wh: '' }); setTill(r.id) } })} data-testid="pos-till-add">Add till</Btn>
         </div> : <p className="muted">No till is set up for your branches yet. Ask the owner or Finance to add one.</p>}
       </Section>}
@@ -218,7 +219,7 @@ export function VariantsPage() {
       </div>
       {m && <Section title={<>Stock by {m.rowName}{m.colName ? ` and ${m.colName}` : ''}</>} actions={<>
         <select value={sel} onChange={e => setSel(e.target.value)} aria-label={tAttr('Template')} data-testid="var-template">{tpls.map(x => <option key={x.sku} value={x.sku}>{x.sku} · {x.name}</option>)}</select>
-        <select value={wh} onChange={e => setWh(e.target.value)} aria-label={tAttr('Warehouse')}><option value="">All warehouses</option>{d.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></>}>
+        <select value={wh} onChange={e => setWh(e.target.value)} aria-label={tAttr('Warehouse')}><option value="">{tx('All warehouses')}</option>{d.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></>}>
         <table className="dt var-matrix" data-testid="var-matrix"><thead><tr><th>{m.rowName}</th>{m.cols.map(c => <th key={c} className="num">{c}</th>)}</tr></thead>
           <tbody>{m.rows.map(r => <tr key={r.value}><th>{r.value}</th>{r.cells.map((c, i) => <td key={i} className={cx('num', c && c.qty === 0 && 'var-zero')} title={c?.skus.join(', ')}>{c ? c.qty : <span className="muted">—</span>}</td>)}</tr>)}</tbody></table>
         <p className="small muted">A zero is a variant with no stock; a dash is a combination not set up.</p>

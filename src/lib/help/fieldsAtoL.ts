@@ -10,6 +10,7 @@ export const FIELD_HELP_A_L: Record<string, string> = {
   'how-the-xml-is-sent': 'Whether the provider takes the XML inside a JSON message or as the message itself. Its API documentation shows an example of the send call.',
   'key-header': 'The name of the header the provider expects its key in, such as X-Api-Key.',
   'kind-of-follow-up': 'What is planned for the salesperson: a call, a visit, a meeting, an email or another task. They can change it.',
+  'customer-lpo-no': "The customer's own purchase order number. It prints on the order and goes on its invoices.",
   'customer-rating': 'How happy the customer is with the way the complaint was handled, from 1 to 5 stars. Leave it empty if you could not ask.',
   'hours-after-its-time': 'How many hours after the time to resolve has passed the manager gets the message. 0 is at once.',
   'compare': 'The version to start from. The list below says what changed from this one to the other.',

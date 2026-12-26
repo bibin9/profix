@@ -1,3 +1,4 @@
+import { t as tx } from '../lib/i18n'
 import { tAttr } from '../lib/i18n'
 import { useState } from 'react'
 import { ItemOptions } from '../components/LazyOptions'
@@ -42,10 +43,10 @@ export function PaperPage() {
 
       <Section title={<span><Calculator size={16} aria-hidden /> Converter</span>}>
         <div className="form-grid" data-testid="paper-calc">
-          <Field label="Paper"><select value={sku} onChange={e => pick(e.target.value)} data-testid="pc-item"><option value="">Custom size and weight</option><ItemOptions items={items} value={sku} /></select></Field>
+          <Field label="Paper"><select value={sku} onChange={e => pick(e.target.value)} data-testid="pc-item"><option value="">{tx('Custom size and weight')}</option><ItemOptions items={items} value={sku} /></select></Field>
           {!it && <>
             <Field label="GSM"><input type="number" min={20} value={custom.gsm || ''} onChange={setC('gsm')} data-testid="pc-gsm" /></Field>
-            <Field label="Standard size"><select value={SHEET_SIZES.find(z => z.w === custom.widthCm && z.l === custom.lengthCm)?.name ?? ''} onChange={e => { const z = SHEET_SIZES.find(x => x.name === e.target.value); if (z) setCustom(c => ({ ...c, widthCm: z.w, lengthCm: z.l })) }}><option value="">Custom</option>{SHEET_SIZES.map(z => <option key={z.name}>{z.name}</option>)}</select></Field>
+            <Field label="Standard size"><select value={SHEET_SIZES.find(z => z.w === custom.widthCm && z.l === custom.lengthCm)?.name ?? ''} onChange={e => { const z = SHEET_SIZES.find(x => x.name === e.target.value); if (z) setCustom(c => ({ ...c, widthCm: z.w, lengthCm: z.l })) }}><option value="">{tx('Custom')}</option>{SHEET_SIZES.map(z => <option key={z.name}>{z.name}</option>)}</select></Field>
             <Field label="Width (cm)"><input type="number" min={1} step={0.1} value={custom.widthCm || ''} onChange={setC('widthCm')} data-testid="pc-w" /></Field>
             <Field label="Length (cm)"><input type="number" min={1} step={0.1} value={custom.lengthCm || ''} onChange={setC('lengthCm')} data-testid="pc-l" /></Field>
             <Field label="Sheets a ream"><input type="number" min={1} value={custom.sheetsPerReam || ''} onChange={setC('sheetsPerReam')} data-testid="pc-ream" /></Field>
