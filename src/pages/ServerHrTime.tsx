@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import { AlarmClock, Check, ClipboardCheck, Clock, FileText, Fingerprint, HardHat, History, LogIn, Plus, Send, Timer, Undo2, Upload, Users, Wallet, X, AlertTriangle } from 'lucide-react'
+import { AlarmClock, Check, ClipboardCheck, Clock, FileText, Fingerprint, HardHat, History, LogIn, Pencil, Plus, Send, Timer, Undo2, Upload, Users, Wallet, X, AlertTriangle } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { checkinsOnServer, checkInOnServer, checkOutOnServer, checkinTimesheetOnServer, syncAttendanceOnServer, mustersOnServer, startMusterOnServer, musterAddOnServer, musterRemoveOnServer, musterMarkOnServer, musterStepOnServer,
-  punchDevicesOnServer, addPunchDeviceOnServer, movePunchDeviceOnServer, punchIdOnServer, planPunchesOnServer, importPunchesOnServer,
+  punchDevicesOnServer, addPunchDeviceOnServer, editPunchDeviceOnServer, movePunchDeviceOnServer, punchIdOnServer, planPunchesOnServer, importPunchesOnServer,
   type SCheckins, type SMusters, type SMusterSheet, type SPunchDevices, type SPunchRow } from '../lib/server'
 import { EmployeeSelect } from '../components/EmployeeSelect'
 import { DataTable } from '../components/DataTable'
@@ -11,7 +11,8 @@ import { Btn, PageHeader, Section, StatusBadge, Badge, Field } from '../componen
 import { Kpi } from '../components/Kpi'
 import { filledWords } from '../lib/muster'
 import { monthName } from '../lib/accounting'
-import { fmtAED, fmtDate, cx } from '../lib/util'
+import { fmtAED, fmtDate, cx, showForm } from '../lib/util'
+import { t as tx, tf } from '../lib/i18n'
 
 /* The server versions of HR › Check-in, Site Muster and Punching Machines (full test 9 Dec). Everything is read from and
    saved on the server; each button shows only when it is the next step the role may take. */
@@ -182,6 +183,9 @@ export function ServerPunchMachinesPage() {
   const [file, setFile] = useState('')
   const [form, setForm] = useState({ name: '', model: 'ZKTeco K40', serial: '', ip: '', where: '' })
   const [showAdd, setShowAdd] = useState(false)
+  /** Edit: the device the form was opened on. */
+  const [ed, setEd] = useState<SPunchDevices['devices'][number] | null>(null)
+  const closeForm = () => { setShowAdd(false); setSitesBefore(null); setForm(f => ({ ...f, name: '', serial: '', ip: '', ...(ed ? { model: 'ZKTeco K40', where: '' } : {}) })); setEd(null) }
   const [q, setQ] = useState('')
   const [plan, setPlan] = useState<{ format: string; errors: string[]; punches: number; rows: SPunchRow[]; err?: string } | null>(null)
   useEffect(() => { punchDevicesOnServer().then(r => { setD(r); setDev(x => x && r.devices.some(v => v.id === x) ? x : r.devices[0]?.id ?? '') }, () => setD(null)) }, [idx.data])
@@ -212,18 +216,19 @@ export function ServerPunchMachinesPage() {
         <Kpi icon={<AlertTriangle size={18} />} label="IDs to sort out" value={String(d.unknown.length + d.clashes.length)} sub={`${d.unknown.length} unknown on devices · ${d.clashes.length} shared`} tone={d.unknown.length + d.clashes.length ? 'amber' : 'teal'} />
       </div>
 
-      {showAdd && d.canEdit && <Section title="Add a punching machine">
+      {showAdd && d.canEdit && <Section title={ed ? tf('Edit {name}', { name: ed.name }) : 'Add a punching machine'}>
         <div className="form-grid" data-testid="dev-form">
           <Field label="Name" required><input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="Jebel Ali site gate" data-testid="dev-name" /></Field>
           <Field label="Model" required><select value={form.model} onChange={e => setForm({ ...form, model: e.target.value })} data-testid="dev-model">{d.models.map(m => <option key={m}>{m}</option>)}</select></Field>
           <Field label="Serial number" required><input value={form.serial} onChange={e => setForm({ ...form, serial: e.target.value })} data-testid="dev-serial" /></Field>
           <Field label="IP address" hint="Optional. For devices on the office network."><input value={form.ip} onChange={e => setForm({ ...form, ip: e.target.value })} placeholder="192.168.1.201" data-testid="dev-ip" /></Field>
           <Field label="Where it stands" required><select value={where} onChange={e => { if (e.target.value === '__new_project') { setSitesBefore(d.where.map(o => o.v)); openDrawer({ kind: 'project-new' }) } else { setSitesBefore(null); setForm({ ...form, where: e.target.value }) } }} data-testid="dev-where">
-            {d.where.map(o => <option key={o.v} value={o.v}>{o.l}</option>)}{can('projects', 'create') && <option value="__new_project">+ New project site…</option>}</select></Field>
+            {ed && !d.where.some(o => o.v === ed.where) && <option value={ed.where}>{ed.whereText}</option>}{d.where.map(o => <option key={o.v} value={o.v}>{o.l}</option>)}{can('projects', 'create') && <option value="__new_project">+ New project site…</option>}</select></Field>
         </div>
         <span className="rem-acts">
-          <Btn variant="primary" disabled={busy} onClick={() => void serverAct(() => addPunchDeviceOnServer({ name: form.name, model: form.model, serial: form.serial, ip: form.ip, ...toWhere(where) }), 'Device added. Enrol staff on it under their device user ID.').then(r => { if (r) { setDev(r.id); setShowAdd(false); setForm({ ...form, name: '', serial: '', ip: '' }) } })} data-testid="dev-save">Save device</Btn>
-          <Btn onClick={() => setShowAdd(false)}>Cancel</Btn>
+          {ed ? <Btn variant="primary" disabled={busy} onClick={() => void serverAct(() => editPunchDeviceOnServer(ed.id, { name: form.name, model: form.model, serial: form.serial, ip: form.ip, ...toWhere(where) }), tf('{name} saved.', { name: form.name.trim() })).then(r => { if (r) closeForm() })} data-testid="dev-save">Save changes</Btn>
+          : <Btn variant="primary" disabled={busy} onClick={() => void serverAct(() => addPunchDeviceOnServer({ name: form.name, model: form.model, serial: form.serial, ip: form.ip, ...toWhere(where) }), 'Device added. Enrol staff on it under their device user ID.').then(r => { if (r) { setDev(r.id); setShowAdd(false); setForm({ ...form, name: '', serial: '', ip: '' }) } })} data-testid="dev-save">Save device</Btn>}
+          <Btn onClick={() => ed ? closeForm() : setShowAdd(false)}>Cancel</Btn>
         </span>
       </Section>}
 
@@ -232,7 +237,8 @@ export function ServerPunchMachinesPage() {
           cols={[{ key: 'name', label: 'Device' }, { key: 'model', label: 'Model' }, { key: 'serial', label: 'Serial no.' }, { key: 'ip', label: 'IP address' },
             { key: 'whereText', label: 'Where', render: r => d.canEdit ? <select value={String(r.where)} aria-label={`Where ${r.name} stands`} disabled={busy} onChange={e => void serverAct(() => movePunchDeviceOnServer(String(r._id), toWhere(e.target.value)), `${r.name} moved.`)}>
               {d.where.some(o => o.v === r.where) ? null : <option value={String(r.where)}>{String(r.whereText)}</option>}{d.where.map(o => <option key={o.v} value={o.v}>{o.l}</option>)}</select> : String(r.whereText) },
-            { key: 'last', label: 'Last import', type: 'date' }, { key: 'days', label: 'Days imported', type: 'num', total: true }]} empty={d.canEdit ? 'No devices yet. Add one with the button above.' : 'No devices yet.'} /></div>
+            { key: 'last', label: 'Last import', type: 'date' }, { key: 'days', label: 'Days imported', type: 'num', total: true },
+            ...(d.canEdit ? [{ key: 'edit', label: '', noSort: true, noCsv: true, render: (r: Record<string, unknown>) => { const x = d.devices.find(v => v.id === r._id)!; return <button className="btn btn-sm btn-edit" onClick={() => { setSitesBefore(null); setEd(x); setForm({ name: x.name, model: x.model, serial: x.serial, ip: x.ip ?? '', where: x.where }); setShowAdd(true); showForm('dev-form') }} data-testid={`dev-edit-${x.serial}`}><Pencil size={13} /> {tx('Edit')}</button> } }] : [])]} empty={d.canEdit ? 'No devices yet. Add one with the button above.' : 'No devices yet.'} /></div>
       </Section>
 
       {d.canEdit && d.devices.length > 0 && <Section title="Import a punch log" actions={<span className="rem-acts">
