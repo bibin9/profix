@@ -1,3 +1,4 @@
+import { ProgressStrip } from './ProgressPanel'
 import { AdjustTotals, adjustSum, roundShown, useAdjust, type AdjustForm } from '../components/Adjust'
 import { debitRoundLeft } from '../lib/docTotals'
 import { billPoIds } from '../lib/accounting'
@@ -24,7 +25,7 @@ import { rowsReport } from '../lib/share'
 import { printView } from '../lib/printDoc'
 import { debitNoteView, materialRequestView, rfqView } from '../lib/officePaper'
 import { useApp, type RfqPreset } from '../lib/store'
-import { Drawer, Field, Section, StatusBadge, AsideBlock, AsideRow, Badge, DocFacts, DocHead } from '../components/ui'
+import { Drawer, Field, Section, StatusBadge, AsideBlock, AsideRow, Badge, DocHead } from '../components/ui'
 import { Btn, LineEditor, Actions, Postings, FootActions, type EditLine, lineDesc } from './common'
 import { PartyBlock } from './Docs'
 import { ApprovalBox, History } from '../components/Approvals'
@@ -287,7 +288,7 @@ export function PRNView({ id }: { id: string }) {
   const mail = () => { openMail(`mailto:${sup?.email ?? ''}?subject=${encodeURIComponent(`Debit note ${r.debitNoteNo} against ${po?.no}`)}&body=${encodeURIComponent(`Dear ${sup?.contact ?? 'team'},\n\nWe have returned the following goods (${r.reason}):\n${r.lines.map(l => `${l.qty} x ${l.sku} @ ${l.cost.toFixed(2)}`).join('\n')}\n\nDebit note ${r.debitNoteNo}: AED ${r.total.toFixed(2)} incl. VAT.\n\nRegards,\n${idx.data.company.name}`)}`) }
   return (
     <Drawer wide del={{ type: 'purchase_return', id: r.id }} top={<Btn icon={<Eye size={16} />} onClick={() => printView(idx.data, debitNoteView(r))} data-testid="prn-print">{tx('Preview / PDF')}</Btn>} title={<>{r.no} <StatusBadge status="Returned" /> <Badge tone="amber">Debit note {r.debitNoteNo}</Badge></>} subtitle={<ProfileLink type="suppliers" id={r.supplierId} />}
-      head={<DocFacts items={[['Date', fmtDate(r.date)], ['Reason', r.reason], ['Total', fmtAED(r.total)], ['Treatment', r.mode === 'debit-note' ? `Set off against ${bill?.no ?? 'supplier account'}` : bill ? `Taken off ${bill.no}` : 'Comes off the next bill'], !!po && ['Purchase order', <button key="po" className="link" onClick={() => openDrawer({ kind: 'po', id: po.id })}>{po.no}</button>], !!bill && ['Bill', <button key="b" className="link" onClick={() => openDrawer({ kind: 'bill', id: bill.id })}>{bill.no}</button>]]} />}
+      head={<ProgressStrip items={[['Date', fmtDate(r.date)], ['Reason', r.reason], ['Total', fmtAED(r.total)], ['Treatment', r.mode === 'debit-note' ? `Set off against ${bill?.no ?? 'supplier account'}` : bill ? `Taken off ${bill.no}` : 'Comes off the next bill'], !!po && ['Purchase order', <button key="po" className="link" onClick={() => openDrawer({ kind: 'po', id: po.id })}>{po.no}</button>], !!bill && ['Bill', <button key="b" className="link" onClick={() => openDrawer({ kind: 'bill', id: bill.id })}>{bill.no}</button>]]} of={(!!r.poId || !!r.billId) && { type: 'purchase_return', id: r.id }} testid="prn-progress" />}
       aside={<><PartyBlock title="Supplier" id={r.supplierId} type="suppliers" />
         <AsideBlock title="Debit note"><AsideRow label="Net">{fmtAED(r.net)}</AsideRow><AsideRow label="VAT 5%">{fmtAED(r.vat)}</AsideRow>{r.docDiscount ? <AsideRow label="Discount given back"><span data-testid="prn-view-discount">{fmtAED(r.docDiscount)}</span></AsideRow> : null}{r.roundOff ? <AsideRow label="Round off"><span data-testid="prn-view-round-off">{roundShown(r.roundOff)}</span></AsideRow> : null}<AsideRow label="Total">{fmtAED(r.total)}</AsideRow>
 </AsideBlock></>}

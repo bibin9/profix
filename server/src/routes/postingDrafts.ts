@@ -217,7 +217,8 @@ function out(p: Principal, r: Row, who: Map<string, string>, full: boolean, st?:
 
 const states = (tx: Tx, p: Principal, rows: Row[]) => draftStates(tx, p, rows, id => actionsFor(p, rows.find(r => r.id === id)!))
 
-async function load(tx: Tx, p: Principal, id: string, lock = false): Promise<Row> {
+/** A draft its reader may open: whoever may open the posted document, the maker of one kept from another screen, and whoever decides it. */
+export async function load(tx: Tx, p: Principal, id: string, lock = false): Promise<Row> {
   const r = (await tx.query<Row>(`SELECT ${COLS} FROM posting_draft WHERE company_id=$1 AND id=$2${lock ? ' FOR UPDATE' : ''}`, [p.companyId, id])).rows[0]
   if (!r) throw notFound('Draft')
   const t = POSTING_TYPES[r.doc_type]

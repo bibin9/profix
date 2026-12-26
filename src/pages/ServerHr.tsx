@@ -1,3 +1,4 @@
+import { ProgressButton, payrollSteps } from '../drawers/ProgressPanel'
 import { t as tr, tCount, tf, tAttr } from '../lib/i18n'
 import { DateSlicer } from '../components/DateSlicer'
 import { createPortal } from 'react-dom'
@@ -415,7 +416,7 @@ export function ServerPayrollPage() {
         <Kpi icon={<Banknote size={18} />} label="Net salaries" value={fmtAED(n(latest?.net))} sub="paid by WPS" tone="blue" />
         <Kpi icon={<FileText size={18} />} label="Waiting for Finance" value={String(d?.rows.filter(r => r.status !== 'Paid').length ?? 0)} sub="runs not yet paid" />
       </div>
-      {run && <Section title={<>{run.docNo} · {monthLabel(run.month)} <StatusBadge status={run.status} /></>} actions={<Btn onClick={() => setOpen(null)}>Close</Btn>}>
+      {run && <Section title={<>{run.docNo} · {monthLabel(run.month)} <StatusBadge status={run.status} /></>} actions={<><ProgressButton key={run.id} steps={payrollSteps(run, run.createdByName ?? '', run.approvedByName ?? '')} testid="payroll-progress" /><Btn onClick={() => setOpen(null)}>Close</Btn></>}>
         <div data-testid="pr-panel">
           <p className="small muted">Prepared by {run.createdByName ?? ''}{run.approvedByName ? ` · approved by ${run.approvedByName} on ${fmtDate(run.approvedOn ?? '')}` : ''}{run.paidOn ? ` · paid ${fmtDate(run.paidOn)} from ${run.bankAccount}` : ''}{run.journals.length ? ` · journals ${run.journals.map(j => j.docNo).join(', ')}` : ''}</p>
           <div className="kpis kpis-4">

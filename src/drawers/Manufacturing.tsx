@@ -1,3 +1,4 @@
+import { ProgressStrip, type OwnStep } from './ProgressPanel'
 import { firstStore } from '../components/CrmFields'
 import { ItemCols, ItemHeads } from '../components/ItemFacts'
 import { tf, t as tx, tAttr } from '../lib/i18n'
@@ -7,7 +8,7 @@ import { ItemLink } from '../components/ProfileLink'
 import { MasterSelect, WrapSelect } from '../components/MasterSelect'
 import { Plus, Trash2 } from 'lucide-react'
 import { useApp } from '../lib/store'
-import { Drawer, Section, StatusBadge, Field, AsideBlock, AsideRow, DocHead } from '../components/ui'
+import { Drawer, Section, StatusBadge, Field, AsideBlock, AsideRow } from '../components/ui'
 import { Btn, Actions, Postings } from './common'
 import { History } from '../components/Approvals'
 import { addBOM, setDefaultBOM, bomCost, opsMinutes, createWorkOrder, woNeeds, produced, produce, requestShortages, cancelWorkOrder, closeShort } from '../lib/manufacturing'
@@ -85,10 +86,12 @@ export function WOView({ id }: { id: string }) {
   const short = needs.filter(n => n.short > 0)
   const live = wo.status === 'Not started' || wo.status === 'In process'
   const q = Number(qty || left)
+  const path: OwnStep[] = [{ label: 'Planned', sub: fmtDate(wo.planned), state: 'done' }, { label: 'Materials', sub: live ? short.length ? tf('{n} short', { n: short.length }) : tx('In stock') : '', state: short.length && live ? 'current' : 'done' },
+    wo.status === 'Cancelled' ? { label: 'Cancelled', state: 'stopped' } : { label: 'Made', sub: tf('{done} of {all} units', { done: made, all: wo.qty }), state: live ? short.length && !made ? 'todo' : 'current' : 'done' }]
   const canMake = woNeeds(idx.data, wo, q).every(n => n.short === 0)
   return (
     <Drawer wide title={<>{wo.no} <StatusBadge status={wo.status} /></>} subtitle={<>{wo.qty} × {wo.sku} · {idx.items.get(wo.sku)?.name}</>}
-      head={<DocHead items={[['Planned', fmtDate(wo.planned)], ['Made', tf('{done} of {all} units', { done: made, all: wo.qty })], live && ['Materials', short.length ? `${short.length} short` : tx('In stock')], ['Materials from', idx.whs.get(wo.wh)?.name], ['Finished goods to', idx.whs.get(wo.fgWh)?.name], ['BOM', <button key="b" className="link" onClick={() => openDrawer({ kind: 'bom', id: b.id })}>{b.no}</button>]]} steps={[{ label: 'Planned', sub: fmtDate(wo.planned), state: 'done' }, { label: 'Materials', sub: short.length && live ? `${short.length} short` : 'In stock', state: short.length && live ? 'current' : 'done' }, { label: `Made ${made} of ${wo.qty}`, state: wo.status === 'Completed' ? 'done' : made ? 'current' : 'todo' }]} />}
+      head={<ProgressStrip items={[['Planned', fmtDate(wo.planned)], ['Made', tf('{done} of {all} units', { done: made, all: wo.qty })], live && ['Materials', short.length ? `${short.length} short` : tx('In stock')], ['Materials from', idx.whs.get(wo.wh)?.name], ['Finished goods to', idx.whs.get(wo.fgWh)?.name], ['BOM', <button key="b" className="link" onClick={() => openDrawer({ kind: 'bom', id: b.id })}>{b.no}</button>]]} bar={[{ label: 'Planned', sub: fmtDate(wo.planned), state: 'done' }, { label: 'Materials', sub: short.length && live ? `${short.length} short` : 'In stock', state: short.length && live ? 'current' : 'done' }, { label: `Made ${made} of ${wo.qty}`, state: wo.status === 'Completed' ? 'done' : made ? 'current' : 'todo' }]} steps={path} testid="wo-progress" />}
       aside={<AsideBlock title="Order"><AsideRow label="Cost per unit now">{fmtAED(bomCost(idx, b).unit)}</AsideRow></AsideBlock>}
       footer={live ? <Actions>
         {!wo.entries.length && <Btn perm={['manufacturing', 'post']} variant="danger" disabled={busy} onClick={() => act(d => cancelWorkOrder(d, wo.id, user.id), `${wo.no} cancelled.`)}>Cancel</Btn>}

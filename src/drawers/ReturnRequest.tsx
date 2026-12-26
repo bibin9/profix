@@ -1,3 +1,4 @@
+import { ProgressStrip } from './ProgressPanel'
 import { ItemCols, ItemHeads } from '../components/ItemFacts'
 import { useCallback, useEffect, useState } from 'react'
 import { Check, X } from 'lucide-react'
@@ -59,6 +60,7 @@ export function ReturnRequestView({ id }: { id: string }) {
   const lines = r.summary.lines ?? []
   return (
     <Drawer wide title={<>{r.docNo} <Badge tone={st.tone}>{st.label}</Badge>{r.warranty && <> <Badge tone="blue">Warranty case</Badge></>}</>}
+      head={<ProgressStrip items={[]} of={!!r.summary.refs?.length && { type: 'return_request', id: r.id }} testid="rr-progress" />}
       subtitle={<>{WORD[r.kind]} · <ProfileLink type={sales ? 'customers' : 'suppliers'} id={r.partyId}>{r.partyName}</ProfileLink> · {fmtDate(r.date)} · {r.reason}</>}
       aside={<AsideBlock title={sales ? 'Credit note' : 'Debit note'}>
         <AsideRow label="Total (incl. VAT)">{fmtAED(Number(r.amount))}</AsideRow>

@@ -1,3 +1,4 @@
+import { ProgressStrip, type OwnStep } from './ProgressPanel'
 import { tAttr } from '../lib/i18n'
 import { useState } from 'react'
 import { draftTitle } from '../lib/draftTitle'
@@ -6,7 +7,7 @@ import { printView } from '../lib/printDoc'
 import { chequeView } from '../lib/officePaper'
 import { t as tx } from '../lib/i18n'
 import { useApp } from '../lib/store'
-import { Drawer, Section, StatusBadge, Field, AsideBlock, AsideRow, DocHead } from '../components/ui'
+import { Drawer, Section, StatusBadge, Field, AsideBlock, AsideRow } from '../components/ui'
 import { Btn, Postings, Actions } from './common'
 import { History } from '../components/Approvals'
 import { receivePDC, issuePDC, depositPDC, clearPDC, bouncePDC, cancelPDC, bouncedCount } from '../lib/tax'
@@ -36,11 +37,13 @@ export function PDCView({ id }: { id: string }) {
        { label: c.status === 'Bounced' ? 'Returned unpaid' : 'Cleared', sub: c.clearedOn ? fmtDate(c.clearedOn) : c.bouncedOn ? fmtDate(c.bouncedOn) : '', state: c.clearedOn || c.bouncedOn ? 'done' as const : c.depositedOn ? 'current' as const : 'todo' as const }]
     : [{ label: 'Issued', sub: fmtDate(c.receivedOn), state: 'done' as const }, { label: 'Cheque date', sub: fmtDate(c.chequeDate), state: early ? 'current' as const : 'done' as const },
        { label: c.status === 'Cancelled' ? 'Cancelled' : 'Paid by bank', sub: c.clearedOn ? fmtDate(c.clearedOn) : c.cancelledOn ? fmtDate(c.cancelledOn) : '', state: c.clearedOn || c.cancelledOn ? 'done' as const : early ? 'todo' as const : 'current' as const }]
+  const off = c.status === 'Bounced' ? 'Returned unpaid' : c.status === 'Cancelled' ? 'Cancelled' : '', offOn = c.bouncedOn ?? c.cancelledOn
+  const path: OwnStep[] = steps.map((s, i) => off && i === steps.length - 1 ? { label: off, state: 'stopped', sub: offOn ? fmtDate(offOn) : '' } : { ...s, ...(s.label === 'Cheque date' ? {} : { who: 'Finance' }) })
   const docs = c.allocations.map(a => inbound ? { a, doc: idx.data.invoices.find(i => i.id === a.docId), kind: 'invoice' as const } : { a, doc: idx.data.bills.find(b => b.id === a.docId), kind: 'bill' as const })
   const live = ['In hand', 'Deposited', 'Issued'].includes(c.status)
   return (
     <Drawer wide top={<Btn icon={<Eye size={16} />} onClick={() => printView(idx.data, chequeView(c))} data-testid="pdc-print">{tx('Preview / PDF')}</Btn>} title={<>{c.no} <StatusBadge status={c.status} /></>} subtitle={<>{inbound ? 'Cheque from' : 'Cheque to'} {party?.name}</>}
-      head={<DocHead steps={steps} items={[['Received from / paid to', party?.name ?? ''], ['Cheque number', c.chequeNo], ['Drawn on', c.bankName], ['Cheque date', fmtDate(c.chequeDate)], [inbound ? 'Received on' : 'Issued on', fmtDate(c.receivedOn)], ['Amount', fmtAED(c.amount)], !!c.depositedOn && ['Deposited on', fmtDate(c.depositedOn)], !!c.clearedOn && [inbound ? 'Cleared on' : 'Paid by bank on', fmtDate(c.clearedOn)], !!c.bouncedOn && ['Returned on', fmtDate(c.bouncedOn)], !!c.cancelledOn && ['Cancelled on', fmtDate(c.cancelledOn)]]} />}
+      head={<ProgressStrip bar={steps} items={[['Received from / paid to', party?.name ?? ''], ['Cheque number', c.chequeNo], ['Drawn on', c.bankName], ['Cheque date', fmtDate(c.chequeDate)], [inbound ? 'Received on' : 'Issued on', fmtDate(c.receivedOn)], ['Amount', fmtAED(c.amount)], !!c.depositedOn && ['Deposited on', fmtDate(c.depositedOn)], !!c.clearedOn && [inbound ? 'Cleared on' : 'Paid by bank on', fmtDate(c.clearedOn)], !!c.bouncedOn && ['Returned on', fmtDate(c.bouncedOn)], !!c.cancelledOn && ['Cancelled on', fmtDate(c.cancelledOn)]]} steps={path} testid="pdc-progress" />}
       aside={<AsideBlock title="Cheque"><AsideRow label={inbound ? 'Deposit to' : 'Drawn on'}>{bank}</AsideRow>{inbound && bouncedCount(idx.data, c.partyId) > 0 ? <AsideRow label="Returned cheques">{bouncedCount(idx.data, c.partyId)}</AsideRow> : null}</AsideBlock>}
       footer={live ? <Actions>
         {c.status === 'In hand' && <Btn perm={['finance', 'post']} variant="primary" disabled={busy || early} title={early ? `Dated ${fmtDate(c.chequeDate)}: the bank will not take it before then` : undefined} onClick={() => step('deposit', d => depositPDC(d, c.id, t, user.id), `${c.no} deposited to ${bank}.`)} data-testid="pdc-deposit">Deposit</Btn>}
