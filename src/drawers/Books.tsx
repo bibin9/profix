@@ -1,6 +1,7 @@
 import { DescInput, WithTax } from '../components/LinePrice'
 import { useItemRate } from '../lib/priceTax'
-import { printReceipt } from '../lib/printDoc'
+import { printReceipt, printView } from '../lib/printDoc'
+import { billView, journalView, paymentVoucherView } from '../lib/officePaper'
 import { RelatedDocs } from './Related'
 import { ItemCols, ItemHeads } from '../components/ItemFacts'
 import { t as tx, tf, tAccount, tMemo } from '../lib/i18n'
@@ -25,7 +26,7 @@ import { ListSelect } from '../components/ListSelect'
 import { ForeignPanel, CurrencyPicker, FxTotal, FxLine, FxAmt, fxPick, pickRate, type FxPick } from './Fx'
 import { allowedCurrencies, fmtFx } from '../lib/currency'
 import { useApp } from '../lib/store'
-import { Drawer, Section, KV, StatusBadge, Field, AsideBlock, AsideRow, missingFields } from '../components/ui'
+import { Drawer, Section, StatusBadge, Field, AsideBlock, AsideRow, missingFields, DocFacts } from '../components/ui'
 import { Btn, Postings, Actions, LineEditor, QtyShown, lineDesc, type EditLine } from './common'
 import { PriceHistoryButton } from '../components/PriceHistory'
 import { billBalance, billStatus, waitingReceipts, createBillFromPO, createExpenseBill, paySupplier, unbilledReceipts, billPoIds, addJournal, ACC, balances, journalFor } from '../lib/accounting'
@@ -83,20 +84,20 @@ export function BillView({ id }: { id: string }) {
   const billPos = billPoIds(b).map(id => idx.data.pos.find(p => p.id === id)).filter((p): p is NonNullable<typeof p> => !!p)
   const pays = idx.data.payments.filter(p => p.allocations.some(a => a.docId === b.id))
   const setOff = advances(idx.data).map(a => ({ a, amount: round2(a.recoveries.filter(r => r.billId === b.id).reduce((t, r) => t + r.amount, 0)) })).filter(x => x.amount > 0.004)
+  const lines: BillLineRow[] | null = server ? serverLines && serverLines.map(l => ({ key: String(l.lineNo), sku: l.sku ?? undefined, account: l.account ?? undefined,
+        label: l.sku ? l.itemName ?? l.sku : l.chargeType ?? l.accountName ?? l.account ?? '', note: [l.sku ? '' : l.description, l.receiptNo].filter(x => x && x !== l.itemName).join(' · ') || undefined,
+        qty: Number(l.qty), price: Number(l.unitPrice), net: Number(l.net), vat: Number(l.vat), ...unitIn(l) })) : demoBillLines(b, po)
   return (
-    <Drawer wide del={{ type: 'purchase_bill', id: b.id }} title={<>{b.no} <StatusBadge status={b.hold ? 'On hold' : billStatus(b, today())} /></>} subtitle={<><ProfileLink type="suppliers" id={b.supplierId} /> · supplier invoice {b.supplierRef}</>}
+    <Drawer wide top={<Btn icon={<Eye size={16} />} onClick={() => printView(idx.data, billView(b, lines ?? []))} data-testid="bill-print" disabled={!lines}>{tx('Preview / PDF')}</Btn>} del={{ type: 'purchase_bill', id: b.id }} title={<>{b.no} <StatusBadge status={b.hold ? 'On hold' : billStatus(b, today())} /></>} subtitle={<><ProfileLink type="suppliers" id={b.supplierId} /></>}
       // UAT 11 Dec: the purchase chain's one stepper (Order, Receipt, Bill, Payment), as on the purchase order
-      head={<PurchaseChain here="bill" billId={b.id} testid="bill-steps" />}
+      head={<PurchaseChain here="bill" facts={[['Supplier invoice number', b.supplierRef], ['Bill date', fmtDate(b.date)], ['Due date', fmtDate(b.dueDate)], ['Branch', idx.branches.get(b.branchId)?.name ?? ''], ['Description', b.memo || '—'], ['Total', fmtAED(b.total)], ['Balance', fmtAED(bal)]]} billId={b.id} testid="bill-steps" />}
       aside={<AsideBlock title="Amounts"><AsideRow label="Net">{fmtAED(b.net)}</AsideRow><AsideRow label="VAT 5%">{fmtAED(b.vat)}</AsideRow>{b.roundOff ? <AsideRow label="Round off">{roundShown(b.roundOff)}</AsideRow> : null}<AsideRow label="Total">{fmtAED(b.total)}</AsideRow><AsideRow label="Paid">{fmtAED(b.paid)}</AsideRow>{b.credits ? <AsideRow label="Debit notes">{fmtAED(b.credits)}</AsideRow> : null}{b.supplierTotal ? <AsideRow label="Supplier's invoice">{fmtAED(b.supplierTotal)}</AsideRow> : null}<AsideRow label="Balance">{fmtAED(bal)}</AsideRow></AsideBlock>}
       footer={bal > 0 && !b.hold && screenOpen('finance', 'supplier-payments') ? <Actions><Btn perm={['finance', 'post']} variant="primary" onClick={() => openDrawer({ kind: 'supplier-pay', supplierId: b.supplierId, billId: b.id })} data-testid="bill-pay">Pay this bill</Btn></Actions> : undefined}>
       {b.hold && <div className="approval-box pending" data-testid="bill-hold"><div className="ab-head"><ShieldAlert size={17} aria-hidden /><b>On hold: three-way match failed</b></div>
         <p className="small">{b.hold}. It cannot be paid until Finance checks the supplier's invoice against the PO and the goods received.</p>
         <div className="ab-actions"><input value={note} onChange={e => setNote(e.target.value)} placeholder="Why the difference is acceptable" aria-label="Release note" data-testid="hold-note" />
           <Btn perm={['finance', 'post']} variant="primary" disabled={busy} onClick={() => act(d => releaseHold(d, b.id, user, note), `${b.no} released for payment.`)} data-testid="hold-release">Release for payment</Btn></div></div>}
-      <KV items={[['Bill date', fmtDate(b.date)], ['Due date', fmtDate(b.dueDate)], ['Branch', idx.branches.get(b.branchId)?.name ?? ''], ['Description', b.memo || '—']]} />
-      <BillLines net={b.net} vat={b.vat} total={b.total} discount={b.docDiscount} roundOff={b.roundOff} fx={b.fx} rows={server ? serverLines && serverLines.map(l => ({ key: String(l.lineNo), sku: l.sku ?? undefined, account: l.account ?? undefined,
-        label: l.sku ? l.itemName ?? l.sku : l.chargeType ?? l.accountName ?? l.account ?? '', note: [l.sku ? '' : l.description, l.receiptNo].filter(x => x && x !== l.itemName).join(' · ') || undefined,
-        qty: Number(l.qty), price: Number(l.unitPrice), net: Number(l.net), vat: Number(l.vat), ...unitIn(l) })) : demoBillLines(b, po)} />
+      <BillLines net={b.net} vat={b.vat} total={b.total} discount={b.docDiscount} roundOff={b.roundOff} fx={b.fx} rows={lines} />
       {/* 15 Dec: a bill over several orders opens each of them */}
       {po && (billPos.length > 1 ? <p data-testid="bill-orders">{tx('Covers')} {billPos.map((p, i) => <span key={p.id}>{i ? ', ' : ''}<button className="link" onClick={() => openDrawer({ kind: 'po', id: p.id })} data-testid={`bill-order-${p.no}`}>{p.no}</button></span>)}</p>
         : <p><button className="link" onClick={() => openDrawer({ kind: 'po', id: po.id })}>Open {po.no}</button> · covers {b.receiptIds.length} goods receipt{b.receiptIds.length === 1 ? '' : 's'}</p>)}
@@ -507,8 +508,8 @@ export function PaymentView({ id }: { id: string }) {
   const acc = idx.data.accounts.find(a => a.code === p.bankAccount)
   const party = p.kind === 'receipt' ? idx.customers.get(p.partyId)?.name : p.kind === 'supplier' ? idx.suppliers.get(p.partyId)?.name : 'Employees (WPS salary transfer)'
   return (
-    <Drawer wide top={p.kind === 'receipt' ? <Btn icon={<Eye size={16} />} onClick={() => printReceipt(idx.data, p.id)} data-testid="receipt-print">Preview / PDF</Btn> : undefined} del={p.kind === 'receipt' ? { type: 'customer_receipt', id: p.id } : p.kind === 'supplier' ? { type: 'supplier_payment', id: p.id } : undefined} title={<>{p.no} <StatusBadge status={p.reversed ? 'Reversed' : 'Paid'} /></>} subtitle={<>{p.kind === 'receipt' ? 'Customer receipt' : p.kind === 'supplier' ? 'Supplier payment' : 'Salary payment'} · {party}</>}>
-      <KV items={[['Date', fmtDate(p.date)], ['Amount', <span key="a"><b>{fmtAED(p.amount)}</b>{p.fx && p.fx.currency !== currencyCode() && <span className="muted small" data-testid="pay-fx-amount"> · {fmtFx(p.fx.amount, p.fx.currency)} at {p.fx.rate}</span>}</span>], [p.kind === 'receipt' ? 'Received into' : 'Paid from', `${acc?.code} · ${acc?.name}`], ['Reference', p.ref]]} />
+    <Drawer wide top={p.kind === 'receipt' ? <Btn icon={<Eye size={16} />} onClick={() => printReceipt(idx.data, p.id)} data-testid="receipt-print">Preview / PDF</Btn> : p.kind === 'supplier' ? <Btn icon={<Eye size={16} />} onClick={() => printView(idx.data, paymentVoucherView(p))} data-testid="payment-print">{tx('Preview / PDF')}</Btn> : undefined} del={p.kind === 'receipt' ? { type: 'customer_receipt', id: p.id } : p.kind === 'supplier' ? { type: 'supplier_payment', id: p.id } : undefined} title={<>{p.no} <StatusBadge status={p.reversed ? 'Reversed' : 'Paid'} /></>} subtitle={<>{p.kind === 'receipt' ? 'Customer receipt' : p.kind === 'supplier' ? 'Supplier payment' : 'Salary payment'} · {party}</>}
+      head={<DocFacts items={[['Date', fmtDate(p.date)], ['Amount', <span key="a"><b>{fmtAED(p.amount)}</b>{p.fx && p.fx.currency !== currencyCode() && <span className="muted small" data-testid="pay-fx-amount"> · {fmtFx(p.fx.amount, p.fx.currency)} at {p.fx.rate}</span>}</span>], [p.kind === 'receipt' ? 'Received into' : 'Paid from', `${acc?.code} · ${acc?.name}`], ['Reference', p.ref]]} />}>
       {p.allocations.length > 0 && <Section title="Allocated to">{p.allocations.map(a => {
         const inv = idx.data.invoices.find(i => i.id === a.docId), bill = idx.data.bills.find(b => b.id === a.docId)
         return <div key={a.docId} className="wh-row"><button className="link" onClick={() => openDrawer(inv ? { kind: 'invoice', id: inv.id } : { kind: 'bill', id: a.docId })}>{inv?.no ?? bill?.no}</button><span><FxAmt aed={a.amount} fx={(inv ?? bill)?.fx} testid={`pay-fx-alloc-${inv?.no ?? bill?.no}`} /></span></div>
@@ -532,7 +533,8 @@ export function JournalView({ id }: { id: string }) {
   const { idx, can } = useApp()
   const j = idx.data.journals.find(x => x.id === id)
   if (!j) return <Drawer title="Journal not found"><p>This journal no longer exists.</p></Drawer>
-  return <Drawer wide del={{ type: 'journal', id: j.id }} title={j.no} subtitle={<>{fmtDate(j.date)} · {tMemo(j.memo)} · {j.auto ? 'recurring / opening entry' : 'manual journal'}</>}>
+  return <Drawer wide top={<Btn icon={<Eye size={16} />} onClick={() => printView(idx.data, journalView(j))} data-testid="journal-print">{tx('Preview / PDF')}</Btn>} del={{ type: 'journal', id: j.id }} title={j.no} subtitle={tMemo(j.memo)}
+    head={<DocFacts items={[['Date', fmtDate(j.date)], ['Type', j.auto ? tx('Recurring or opening entry') : tx('Manual journal')], ['Lines', j.lines.length], ['Total', fmtAED(round2(j.lines.reduce((s, l) => s + l.debit, 0)))]]} />}>
     {j.fx && <><FxLine fx={j.fx} total={round2(j.lines.reduce((s, l) => s + l.debit, 0))} what="journal" />
       <table className="dt compact-table" data-testid="jv-fx-lines"><thead><tr><th>{tx('Account')}</th><th className="num">Debit ({j.fx.currency})</th><th className="num">Credit ({j.fx.currency})</th><th className="num">{tx('Debit (AED)')}</th><th className="num">{tx('Credit (AED)')}</th></tr></thead>
         <tbody>{j.lines.map((l, i) => <tr key={i}><td>{l.account} {tAccount(idx.data.accounts.find(a => a.code === l.account)?.name)}</td><td className="num">{j.fx!.lines[i]?.debit ? fmtFx(j.fx!.lines[i].debit, j.fx!.currency) : ''}</td><td className="num">{j.fx!.lines[i]?.credit ? fmtFx(j.fx!.lines[i].credit, j.fx!.currency) : ''}</td><td className="num">{l.debit ? fmtAED(l.debit) : ''}</td><td className="num">{l.credit ? fmtAED(l.credit) : ''}</td></tr>)}</tbody></table></>}

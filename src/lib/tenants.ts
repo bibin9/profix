@@ -3,7 +3,7 @@
    stock, customers, suppliers, users and roles, document numbering, fiscal year, saved views and preferences.
    Nothing is shared between tenants. In this browser build each tenant's records live under their own
    storage keys (`t.<tenantId>.<key>`); in production each tenant would get its own database or schema.
-   The first company, Marwa Coast Trading, keeps the original unprefixed keys so data saved before
+   The first company, Delmon Trading, keeps the original unprefixed keys so data saved before
    multi-tenancy arrived is kept. */
 import { strFromU8, strToU8, unzlibSync, zlibSync } from 'fflate'
 import type { Data, Prefs } from './types'
@@ -89,7 +89,7 @@ const plusDays = (n: number) => { const d = new Date(); d.setDate(d.getDate() + 
 /** Companies a new browser starts with, so the admin console has something to manage. Their books are created the first time each is opened. */
 export function starterTenants(): Tenant[] {
   return [
-    { id: DEFAULT_TENANT_ID, name: 'Marwa Coast Trading', slug: 'marwa-coast', plan: 'business', status: 'active', industries: ['trading', 'contracting'], country: 'ae', owner: { name: 'Layla Haddad', email: 'layla@marwacoast.example' }, start: 'sample', createdOn: plusDays(-120) },
+    { id: DEFAULT_TENANT_ID, name: 'Delmon Trading', slug: 'marwa-coast', plan: 'business', status: 'active', industries: ['trading', 'contracting'], country: 'ae', owner: { name: 'Layla Haddad', email: 'layla@marwacoast.example' }, start: 'sample', createdOn: plusDays(-120) },
     { id: 'alnoor', name: 'Al Noor Home Retail', slug: 'al-noor-retail', plan: 'starter', status: 'trial', industries: ['retail'], country: 'ae', brandColor: '#7c3aed', owner: { name: 'Huda Salem', email: 'huda@alnoor.example' }, start: 'sample', createdOn: plusDays(-5), trialEnds: plusDays(TRIAL_DAYS - 5) },
     { id: 'gulfbuild', name: 'Gulf Build Contracting', slug: 'gulf-build', plan: 'enterprise', status: 'active', industries: ['contracting', 'manufacturing'], country: 'ae', brandColor: '#b45309', owner: { name: 'Omar Farouk', email: 'omar@gulfbuild.example' }, start: 'sample', createdOn: plusDays(-60) },
     { id: 'desertbloom', name: 'Desert Bloom Services', slug: 'desert-bloom', plan: 'starter', status: 'suspended', industries: ['services'], country: 'sa', brandColor: '#be185d', owner: { name: 'Noura Al Qahtani', email: 'noura@desertbloom.example' }, start: 'blank', createdOn: plusDays(-40), suspendedReason: 'Subscription unpaid since last month.' },

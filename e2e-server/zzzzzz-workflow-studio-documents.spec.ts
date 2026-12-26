@@ -212,7 +212,7 @@ test('bill, then goods receipt: the warehouse waits for the bill, then receives 
   await page.getByTestId('po-bill').click(); await expect(page.getByTestId('bill-po-ahead-LED-12')).toContainText('10 not received yet')
   await page.getByTestId('bill-ref').fill(`BF-${Date.now() % 100000}`); await page.getByTestId('bill-po-qty-LED-12').fill('6'); await shot(page, 'finance-bill-before-goods'); await page.getByTestId('bill-save').click()
   await expect.poll(async () => (await get(page, `/purchase-orders/${o.id}`)).lines[0].transitQty * 1).toBe(6)
-  await signIn(page, 'zayd'); await openPO(page, o.docNo); await lead(page, 'po-receive'); await expect(page.getByTestId('po-receive-LED-12')).toHaveValue('6'); await expect(drawer(page)).not.toContainText(`${o.docNo} received`); await expect(page.getByTestId('chain-bill')).toContainText('Partly billed'); await shot(page, 'warehouse-receives-what-is-billed')
+  await signIn(page, 'zayd'); await openPO(page, o.docNo); await lead(page, 'po-receive'); await expect(page.getByTestId('po-receive-LED-12')).toHaveValue('6'); await expect(drawer(page)).not.toContainText(`${o.docNo} received`); await expect(page.getByTestId('fact-bill')).toContainText('Partly billed'); await shot(page, 'warehouse-receives-what-is-billed')
   await page.getByTestId('po-receive').click(); await review(page)
   await expect.poll(async () => (await get(page, `/purchase-orders/${o.id}`)).lines[0].received * 1).toBe(6)
   await openPO(page, o.docNo); await none(page, 'po-receive'); await expect(drawer(page)).not.toContainText('No bill yet'); await shot(page, 'warehouse-rest-waits-for-its-bill')

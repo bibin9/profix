@@ -60,6 +60,7 @@ const ACTION: Record<string, string> = {
   'draft.save': 'Saved as draft', 'draft.edit': 'Draft changed', 'draft.delete': 'Draft deleted', 'draft.submit': 'Submitted', 'draft.submit_refused': 'Submit refused, kept as draft', amend: 'Amended',
   start: 'Started', wait: 'Waiting for customer', resume: 'Continued', resolve: 'Resolved', visit: 'Service call made', hand_over: 'Given to someone else', schedule: 'Scheduled', log: 'Logged', complete: 'Marked done', status: 'Status changed', merge: 'Merged',
   approval_request: 'Sent for approval', send_back: 'Sent back for revision', approval_cancel: 'Approval request cancelled', publish: 'Published', retire: 'Retired',
+  freeze: 'Frozen', unlock: 'Unlocked', ask_unlock: 'Asked to unlock', decline_unlock: 'Kept frozen',
 }
 const DOC_LABEL: Record<HistoryKind, string> = {
   sales_invoice: 'invoice', sales_order: 'sales order', quotation: 'quotation', credit_note: 'credit note', customer_receipt: 'receipt', enquiry: 'enquiry', deal: 'deal', lead: 'lead', activity: 'activity', ticket: 'complaint',

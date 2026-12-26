@@ -24,12 +24,11 @@ import {
 import { AgeBucketPicker } from '../components/AgeBucketPicker'
 import { bandName, bandTone, useAgeBounds } from '../lib/ageBuckets'
 
-import { customerRating } from '../lib/ratings'
 import { activitiesFor, activityBucket, contacts } from '../lib/crm'
 import { stageLabel } from '../lib/stages'
 import { customerGroupOf, dealValue } from '../lib/engine'
 import { ActivityDone } from './Crm'
-import { GradeChip } from './Docs'
+import { GradeChip, useCustomerRating } from './PartyRating'
 
 const Party360Chart = lazy(() => import('./Party360Chart'))
 
@@ -220,7 +219,7 @@ function Buying({ id }: { id: string }) {
   const classed = [c.category, c.customerType, c.slab && tf('Slab {slab}', { slab: c.slab }), customerGroupOf(d, id)?.name].filter(Boolean) as string[]
   return <div className="p360-part" data-testid="p360-buying">
     <h4>{tx('Buying pattern')}</h4>
-    <div className="p360-tags" data-testid="p360-class"><GradeChip r={customerRating(d, id, asOf)} />{classed.map(x => <span key={x} className="pchip">{tx(x)}</span>)}</div>
+    <div className="p360-tags" data-testid="p360-class"><CustomerGrade id={id} />{classed.map(x => <span key={x} className="pchip">{tx(x)}</span>)}</div>
     <p className="small" data-testid="p360-every">{h.every === null
       ? <span className="muted">{tx(h.last ? 'Not enough purchases yet to say how often they buy' : 'No purchases yet')}</span>
       : tf('Buys about every {days}', { days: tCount(h.every, 'day', 'days') })}</p>
@@ -250,3 +249,5 @@ function CrmPart({ id }: { id: string }) {
     {next && closing === next.id && <ActivityDone a={next} onDone={() => setClosing(null)} />}
   </div>
 }
+
+function CustomerGrade({ id }: { id: string }) { const r = useCustomerRating(id); return r ? <GradeChip r={r} /> : null }

@@ -45,6 +45,8 @@ export interface PaperRow {
 export interface PaperTable { cols: PaperCol[]; rows: PaperRow[] }
 export interface Paper extends PaperTable {
   kind: string
+  /** For a supplier or the office: the closing message written for customers is not printed on it */
+  office?: boolean
   title: [string, string]; no: string
   /** Under the title: the period of a statement */
   period?: string
@@ -197,7 +199,7 @@ export function paperBody(p: Paper, s: PaperSettings, ids = false): string {
   const co = p.seller, w = p.party
   const logo = on('logo') && co.logo && IMAGE.test(co.logo) ? `<img class="pp-logo" src="${esc(co.logo)}" alt="">` : ''
   const seller = `<b>${esc(co.name)}</b><p>${esc(co.address)}</p><p>${[co.phone, co.email].filter(Boolean).map(esc).join('<br>')}</p>${co.trn ? `<p>TRN ${esc(co.trn)}</p>` : ''}`
-  const kv = ([['Customer code', w.code ?? ''], ['Attention', w.attn], ['Phone', w.phone], ['Email', w.email], ['Address', w.address.filter(Boolean).join(', ')], ['TRN', w.trn], ...(w.taxNo?.[1] ? [w.taxNo] : [])] as [string, string][]).filter(([, v]) => v)
+  const kv = ([[w.label[0] === 'Supplier' ? 'Supplier code' : 'Customer code', w.code ?? ''], ['Attention', w.attn], ['Phone', w.phone], ['Email', w.email], ['Address', w.address.filter(Boolean).join(', ')], ['TRN', w.trn], ...(w.taxNo?.[1] ? [w.taxNo] : [])] as [string, string][]).filter(([, v]) => v)
   const who = `<p class="pp-lab">${esc(w.label[0])}${ar(w.label[1])}</p><h2 data-print="party">${esc(w.name)}</h2><dl class="pp-kv">${kv.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`
   const facts = p.facts.filter(f => f.value)
   // beside the title: three when that is all there is, else two and the rest in a row under the customer
@@ -214,7 +216,7 @@ ${facts.length > top ? `<dl class="pp-strip">${facts.slice(top).map(f => `<div><
 ${sum ? `<section class="pp-sum"><div><p>${esc(sum.label)} ${ar(sum.ar)}</p>${sum.sub ? `<p class="${sum.late ? 'late' : 'pp-lab'}">${esc(sum.sub)}</p>` : ''}</div><strong>${esc(sum.value)}</strong></section>` : ''}`
   const h = (title: string, note = '') => `<h3 class="pp-h"><span>${esc(title)}</span>${note ? `<small>${esc(note)}</small>` : ''}</h3>`
   const note = (title: string, text: string | undefined, mark: string) => text?.trim() ? `<div data-print="${mark}"><h2>${title}</h2><p class="pp-pre">${esc(text.trim())}</p></div>` : ''
-  const notes = [on('bank') ? note(p.aging || p.letter ? 'Payment instructions' : 'Bank details', co.bank, 'bank') : '', on('message') ? note('Please note', s.message.trim() || p.message, 'message') : '', on('terms') ? note('Notes and terms', co.terms, 'notes') : ''].filter(Boolean)
+  const notes = [on('bank') ? note(p.aging || p.letter ? 'Payment instructions' : 'Bank details', co.bank, 'bank') : '', on('message') ? note('Please note', (p.office ? '' : s.message.trim()) || p.message, 'message') : '', on('terms') ? note('Notes and terms', co.terms, 'notes') : ''].filter(Boolean)
   const side = `${p.qr && on('qr') ? `<div class="pp-qr" data-qr="${esc(p.qr.text)}">${p.qr.svg}</div>` : ''}${p.words && on('words') ? `<div><p class="pp-lab">Amount in words</p><p>${esc(p.words)}</p></div>` : ''}`
   return `<div class="pp ${s.look}" data-doc="${esc(p.kind)}" dir="ltr">
 ${head}

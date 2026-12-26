@@ -349,8 +349,8 @@ test('enquiry to invoice as the Owner: items with quantities on the list, the pa
   await expect(toast(page)).toContainText(/Enquiry ENQ-.+ submitted/)
   const enqNo = (await toast(page).innerText()).match(/(ENQ-[\w-]+)/)![1]!
   // the steps, and the enquiry printed
-  await expect(page.getByTestId('journey-enquiry')).toHaveClass(/ds-here/)
-  await expect(page.getByTestId('journey-quote')).toContainText('To prepare')
+  await expect(page.getByTestId('doc-steps')).toHaveCount(0) // 26 Dec (client): the step bar is hidden, the details stand there
+  await expect(page.getByTestId('doc-facts')).toContainText('Ship from')
   const enqHtml = await printed(page, () => page.getByTestId('enq-print').click())
   expect(enqHtml).toContain('Customer Enquiry'); expect(enqHtml).toContain(enqNo); expect(enqHtml).toContain('LED-12')
   await shot(page, 'uat-19-enquiry-steps')
@@ -372,8 +372,7 @@ test('enquiry to invoice as the Owner: items with quantities on the list, the pa
   await expect(toast(page)).toContainText(`saved as a draft from ${enqNo}`)
   await page.getByTestId('quote-submit').click() // PROfix concept: Save makes a draft, Submit moves it on
   await expect(toast(page)).toContainText(/Quotation QT-\S+ submitted/)
-  await expect(page.getByTestId('journey-quote')).toHaveClass(/ds-here/)
-  await expect(page.getByTestId('journey-enquiry')).toContainText(enqNo)
+  await expect(page.getByTestId('fact-enquiry')).toHaveText(enqNo)
   const qHtml = await printed(page, () => page.getByTestId('quote-print').click())
   expect(qHtml).toContain('Quotation'); expect(qHtml).toContain(enqNo)
   // send and accept: the sales order
@@ -390,9 +389,9 @@ test('enquiry to invoice as the Owner: items with quantities on the list, the pa
   // the sales order opens straight away, with the steps it came through
   await expect(page.getByTestId('so-journey')).toBeVisible()
   await expect(page.getByTestId('so-journey')).toContainText(enqNo)
-  await expect(page.getByTestId('journey-so')).toContainText(soNo)
+  await expect(page.locator('.drawer h2').last()).toContainText(soNo)
   // 9 Dec: the delivery note is the next step after the order; the invoice follows it
-  await expect(page.getByTestId('journey-delivery')).toHaveClass(/ds-current/)
+  await expect(page.getByTestId('so-journey-hint')).toContainText('Next: the delivery note')
   await stepInView(page, 'so-print')
   const soHtml = await printed(page, () => page.getByTestId('so-print').click())
   expect(soHtml).toContain('Sales Order'); expect(soHtml).toContain(soNo)
@@ -408,10 +407,9 @@ test('enquiry to invoice as the Owner: items with quantities on the list, the pa
   await page.locator('table.dt tbody tr').first().locator('td').first().click()
   await expect(page.getByTestId('inv-journey')).toContainText(enqNo)
   await expect(page.getByTestId('inv-journey')).toContainText(soNo)
-  await expect(page.getByTestId('journey-invoice')).toHaveClass(/done/)
-  await expect(page.getByTestId('journey-delivery')).toHaveClass(/done/)
+  await expect(page.getByTestId('inv-deliver')).toHaveCount(0) // the goods are out
   await shot(page, 'uat-24-invoice-steps')
-  await page.getByTestId('journey-enquiry').getByRole('button', { name: enqNo }).click()
+  await page.getByTestId('fact-enquiry').click()
   await expect(page.locator('.drawer h2').last()).toContainText(enqNo)
   await closeAll(page)
 })

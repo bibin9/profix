@@ -563,6 +563,23 @@ export function DocStepper({ steps }: { steps: Step[] }) {
     </ol>
   )
 }
+/*
+ * Client, 26 Dec: the numbered step bar on top of every document (Quotation, Order, Delivery, Invoice, Payment) is hidden for
+ * now, so the screen looks neat; View progress and Linked documents stay. To show it again, set SHOW_STEP_BAR to true. The
+ * browser tests of the bar itself switch it on for their own browser, so the hidden code keeps working.
+ */
+const SHOW_STEP_BAR = false
+export const stepBarOn = () => { try { return SHOW_STEP_BAR || localStorage.getItem('profix.e2e.stepBar') === '1' } catch { return SHOW_STEP_BAR } }
+export type Fact = [string, ReactNode]
+/** The document's own details (dates, references, places) in the strip under its title, laid out the same on every document. */
+export function DocFacts({ items }: { items: (Fact | false | null | undefined)[] }) {
+  const shown = items.filter((x): x is Fact => !!x)
+  return shown.length ? <dl className="doc-facts" data-testid="doc-facts">{shown.map(([k, v]) => <div key={k}><dt>{t(k)}</dt><dd>{valueOf(v)}</dd></div>)}</dl> : null
+}
+/** The strip of a document that has steps: the step bar (while it is shown) and the details. */
+export function DocHead({ steps, items }: { steps?: Step[]; items: (Fact | false | null | undefined)[] }) {
+  return <>{steps && stepBarOn() && <DocStepper steps={steps} />}<DocFacts items={items} /></>
+}
 export function AsideBlock({ title, children }: { title: string; children: ReactNode }) {
   return <section className="aside-block"><h4>{t(title)}</h4>{children}</section>
 }

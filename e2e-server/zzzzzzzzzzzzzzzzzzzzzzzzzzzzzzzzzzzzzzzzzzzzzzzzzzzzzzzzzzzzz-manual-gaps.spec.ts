@@ -297,7 +297,7 @@ test('4 leave: HR saves a Draft, edits it in the panel, submits it, and it waits
   await shot(page, 'mg-70-leave-new')
   await page.getByTestId('lv-save').click()
   await expect(toast(page)).toContainText(/Leave request saved as draft DRF-/)
-  await expect(page.getByTestId('pdraft-view')).toContainText('Employee')
+  await expect(page.getByTestId('doc-facts')).toContainText('Employee')
   await shot(page, 'mg-71-leave-draft')
   await page.getByTestId('pdraft-edit').click()
   await expect(drawer(page).getByTestId('lv-note')).toHaveValue('Family visit')

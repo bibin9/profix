@@ -4,9 +4,11 @@ import { t as tx, tf } from '../lib/i18n'
 import { useState } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
 import { CustomFieldsSection } from '../components/Customize'
+import { printView } from '../lib/printDoc'
+import { payslipView } from '../lib/officePaper'
 import { Download, Printer, CheckCircle2, Send, RefreshCw } from 'lucide-react'
 import { useApp } from '../lib/store'
-import { Drawer, Section, KV, StatusBadge, Field, DocStepper, AsideBlock, AsideRow, Badge } from '../components/ui'
+import { Drawer, Section, KV, StatusBadge, Field, AsideBlock, AsideRow, Badge, DocHead } from '../components/ui'
 import { Btn, Postings, Actions } from './common'
 import { gratuity, fixedPay, requestLeave, approvePayroll, payPayroll, recalcPayroll, runTotals, sifFile, docAlerts, workingDays } from '../lib/hr'
 import { ACC, monthName } from '../lib/accounting'
@@ -80,8 +82,8 @@ export function PayrollView({ id }: { id: string }) {
   const emp = new Map(idx.data.employees.map(e => [e.id, e]))
   const expiring = docAlerts(idx.data, today(), 0).filter(a => r.lines.some(l => l.empId === a.emp.id))
   return (
-    <Drawer wide title={<>{r.no} · {monthName(r.month)} <StatusBadge status={r.status === 'Approved' ? 'Confirmed' : r.status} /></>} subtitle={<>{r.lines.length} employees · net pay {fmtAED(t.net)}</>}
-      head={<DocStepper steps={[{ label: 'Prepared', sub: fmtDate(r.created), state: 'done' }, { label: 'Approved', sub: r.approvedOn ? fmtDate(r.approvedOn) : 'Finance', state: r.status === 'Draft' ? 'current' : 'done' }, { label: 'Paid via WPS', sub: r.paidOn ? fmtDate(r.paidOn) : 'Salary transfer', state: r.status === 'Paid' ? 'done' : r.status === 'Approved' ? 'current' : 'todo' }]} />}
+    <Drawer wide title={<>{r.no} · {monthName(r.month)} <StatusBadge status={r.status === 'Approved' ? 'Confirmed' : r.status} /></>} 
+      head={<DocHead items={[['Prepared', fmtDate(r.created)], ['Approved', r.approvedOn ? fmtDate(r.approvedOn) : tx('Not yet')], ['Paid via WPS', r.paidOn ? fmtDate(r.paidOn) : tx('Not yet')], ['Employees', r.lines.length], ['Net pay', fmtAED(t.net)]]} steps={[{ label: 'Prepared', sub: fmtDate(r.created), state: 'done' }, { label: 'Approved', sub: r.approvedOn ? fmtDate(r.approvedOn) : 'Finance', state: r.status === 'Draft' ? 'current' : 'done' }, { label: 'Paid via WPS', sub: r.paidOn ? fmtDate(r.paidOn) : 'Salary transfer', state: r.status === 'Paid' ? 'done' : r.status === 'Approved' ? 'current' : 'todo' }]} />}
       aside={<AsideBlock title="Totals"><AsideRow label="Gross pay">{fmtAED(t.gross)}</AsideRow><AsideRow label="Overtime">{fmtAED(t.overtime)}</AsideRow>{t.commission > 0 && <AsideRow label="Sales commission">{fmtAED(t.commission)}</AsideRow>}<AsideRow label="Deductions">{fmtAED(t.deductions)}</AsideRow><AsideRow label="Net pay">{fmtAED(t.net)}</AsideRow><AsideRow label="Gratuity accrued">{fmtAED(t.gratuity)}</AsideRow></AsideBlock>}
       footer={<Actions>
         {r.status === 'Draft' && <Btn perm={['hr', 'create']} icon={<RefreshCw size={15} />} onClick={() => act(d => recalcPayroll(d, r.id), 'Payroll recalculated from attendance and leave.')}>Recalculate</Btn>}
@@ -114,7 +116,7 @@ export function Payslip({ runId, empId }: { runId: string; empId: string }) {
   const earn: [string, number][] = [['Basic salary', l.basic], ['Housing allowance', l.housing], ['Transport allowance', l.transport], ['Other allowance', l.other], ['Overtime', l.overtime], ...(l.commission ? [['Sales commission', l.commission] as [string, number]] : [])]
   const ded: [string, number][] = [[`Unpaid absence (${l.unpaidDays} days)`, l.absenceDeduction], ['Salary advance recovery', l.advanceDeduction]]
   return (
-    <Drawer title={`Payslip · ${monthName(r.month)}`} subtitle={`${e.name} · ${e.no}`} footer={<Actions><Btn icon={<Printer size={16} />} onClick={() => window.print()}>Print payslip</Btn></Actions>}>
+    <Drawer title={`Payslip · ${monthName(r.month)}`} subtitle={`${e.name} · ${e.no}`} footer={<Actions><Btn icon={<Printer size={16} />} onClick={() => printView(idx.data, payslipView(r, l, monthName(r.month)))} data-testid="payslip-print">Print payslip</Btn></Actions>}>
       <div className="payslip" data-testid="payslip">
         <div className="ps-head"><div><b>{data.company.legalName}</b><small>{data.company.address}</small></div><div className="ps-title">PAYSLIP<small>{monthName(r.month)}</small></div></div>
         <div className="ps-grid"><span>Employee</span><b>{e.name}</b><span>Designation</span><b>{e.designation}</b><span>Employee no.</span><b>{e.no}</b><span>Bank / IBAN</span><b>{e.bank} · {e.iban}</b></div>

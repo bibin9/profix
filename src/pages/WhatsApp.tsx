@@ -13,7 +13,7 @@ import { Badge, Btn, EmptyState, Field, PageHeader, Section } from '../component
 import { cx, fmtDate } from '../lib/util'
 
 type Tab = 'connection' | 'messages' | 'templates' | 'customers' | 'log'
-const SAMPLE: Record<WaVar, string> = { customer: 'Al Noor Contracting', contact: 'Omar', company: 'Marwa Coast Trading', docNo: 'INV-0123', date: '2026-12-01', amount: 'AED 4,200.00', dueDate: '2026-12-31', balance: 'AED 4,200.00', validUntil: '2026-12-15', overdue: 'AED 9,850.00', invoices: 'invoices INV-0101, INV-0107', from: '2026-01-01', to: '2026-12-05', payBy: '2026-12-12' }
+const SAMPLE: Record<WaVar, string> = { customer: 'Al Noor Contracting', contact: 'Omar', company: 'Delmon Trading', docNo: 'INV-0123', date: '2026-12-01', amount: 'AED 4,200.00', dueDate: '2026-12-31', balance: 'AED 4,200.00', validUntil: '2026-12-15', overdue: 'AED 9,850.00', invoices: 'invoices INV-0101, INV-0107', from: '2026-01-01', to: '2026-12-05', payBy: '2026-12-12' }
 
 /** Settings › WhatsApp: connect (manual or Meta Cloud API), templates, customers' numbers and opt-in, and the log. */
 export function WhatsAppPage() {

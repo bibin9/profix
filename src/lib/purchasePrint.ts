@@ -1,5 +1,6 @@
 // BR-36: the purchase order as the supplier receives it, on the same A4 letterhead as the sales documents. Printed
 // through the browser's print dialog, where "Save as PDF" gives the PDF. Sending it by email waits for a mail provider (D7).
+import { docColour } from './letterhead'
 import { PRINT_TAGLINE } from './brand'
 import { STYLE, factsPrint, header, esc, aed, dmy, printHtml } from './printDoc'
 import { compound, factorOf } from './units'
@@ -52,7 +53,7 @@ export function purchaseOrderHtml(d: Data, po: PurchaseOrder, s?: SPOPrint): str
   const meta: [string, string][] = [['Number', po.no], ['Date', dmy(po.date)], ['Delivery by', dmy(po.expected)], ...(po.supplierRef || s?.supplierRef ? [['Your quotation', s?.supplierRef || po.supplierRef || ''] as [string, string]] : []),
     ['Payment terms', terms], ['Currency', fx ? `${fx.currency} (1 ${fx.currency} = AED ${fx.rate})` : cur]]
   const notes = s?.notes || po.notes
-  return `<!doctype html><html><head><meta charset="utf-8"><title>Purchase Order ${esc(po.no)}</title><style>${STYLE(c.brandColor ?? '#0f766e')}</style></head><body data-doc="purchase-order">
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Purchase Order ${esc(po.no)}</title><style>${STYLE(docColour(c))}</style></head><body data-doc="purchase-order">
   ${header(d, ['Purchase Order', 'أمر شراء'])}
   <div class="grid"><div class="box"><h3>Supplier <span class="ar" dir="rtl">المورد</span></h3><b>${esc(partyShownName(sup))}</b>${sup?.code ? ` <span class="m">(${esc(sup.code)})</span>` : ''}<br>${esc(sup?.contact)}${sup?.phone ? ` · ${esc(phoneShown(sup.phone, sup.phoneCode))}` : ''}${sup?.email ? `<br>${esc(sup.email)}` : ''}
     ${sup?.address ? `<br>${esc(sup.address)}` : ''}${sup?.city ? `<br>${esc(sup.city)}` : ''}${sup?.trn ? `<br>TRN ${esc(sup.trn)}` : ''}</div>

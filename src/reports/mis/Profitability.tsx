@@ -1,3 +1,4 @@
+import { PrintBrand } from '../../components/PrintBrand'
 import { SlideSide, useSlide } from '../../components/Slide'
 import { tGoods } from '../../lib/goodsWords'
 /* Profitability & Margins: one workspace for every profitability report (families A to I).
@@ -131,7 +132,7 @@ export function ProfitabilityPage() {
         what={<>{t(view.what)} <ScopeBadge /></>}
         actions={<>{s.trail.length > 0 && <button className="mis-btn" onClick={back} data-testid="mis-back"><ArrowLeft size={15} aria-hidden /> {t('Back to')} {t(s.trail.at(-1)!.label)}</button>}
           {exportBtn}<button className="mis-btn" onClick={() => window.print()}><Printer size={15} aria-hidden /> {t('Print')}</button></>} />
-      <div className="mis-print-brand"><span>{idx.data.company.legalName} · TRN {idx.data.company.trn}</span><span>{t('Printed')} {fmtDate(today())} · {t('Values in')} {currencyCode()}, {t('excluding VAT')}</span></div>
+      <PrintBrand className="mis-print-brand">{idx.data.company.legalName} · TRN {idx.data.company.trn}<br />{t('Printed')} {fmtDate(today())} · {t('Values in')} {currencyCode()}, {t('excluding VAT')}</PrintBrand>
       <PeriodBar p={s.p} set={p => set({ p: { ...s.p, ...p } })} today={today()} more={more} moreCount={s.where.filter(w => ['customerId', 'salesmanId', 'category', 'brand', 'sku', 'channel', 'customerType'].includes(w.field)).length}>
         {/* Branch: set once, in the Branch picker at the top of the page (UX review 11 Dec, problem 9); the chip below names it */}
       </PeriodBar>

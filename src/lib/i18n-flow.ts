@@ -22,8 +22,12 @@ export const FLOW_AR: Record<string, string> = {
   'No earlier price for this {party} in these dates.': 'لا يوجد سعر سابق لهذا {party} في هذه التواريخ.', 'No earlier price in these dates.': 'لا يوجد سعر سابق في هذه التواريخ.',
   '{n} more on this line': '{n} إضافية على هذا السطر', 'Gross rate': 'السعر الإجمالي', 'Net rate': 'السعر الصافي', 'less': 'ناقص', 'Purchase prices are not shown to your role.': 'أسعار الشراء لا تظهر لدورك.',
   'Your role cannot see selling prices.': 'لا يمكن لدورك رؤية أسعار البيع.', 'Your role cannot see purchase prices.': 'لا يمكن لدورك رؤية أسعار الشراء.',
-  "Your role sees only the current customer's prices.": 'يرى دورك أسعار العميل الحالي فقط.', 'Supplier bill': 'فاتورة المورد', 'customer': 'عميل', 'supplier': 'مورد',
+  "Your role sees only the current customer's prices.": 'يرى دورك أسعار العميل الحالي فقط.', 'Waiting to be signed for': 'بانتظار التوقيع على الاستلام', 'Supplier bill': 'فاتورة المورد', 'customer': 'عميل', 'supplier': 'مورد',
   // linked documents (BR-54)
+  // 26 Dec: the details strip on top of every document
+  'Received on': 'تاريخ الاستلام', 'Recurring or opening entry': 'قيد متكرر أو افتتاحي', 'Manual journal': 'قيد يدوي', 'Requested on': 'تاريخ الطلب', '{n} suppliers': 'عدد الموردين {n}', 'Quotes due': 'آخر موعد للعروض', '{done} of {all}': '{done} من {all}',
+  'Comes off the next bill': 'يُخصم من الفاتورة التالية', 'Cheque number': 'رقم الشيك', 'Drawn on': 'مسحوب على', 'Issued on': 'تاريخ الإصدار', 'Deposited on': 'تاريخ الإيداع', 'Cleared on': 'تاريخ التحصيل', 'Paid by bank on': 'صرفه البنك في', 'Returned on': 'تاريخ الإرجاع', 'Cancelled on': 'تاريخ الإلغاء',
+  'Received from / paid to': 'مستلم من / مدفوع إلى', 'Allocated to invoices': 'مخصص للفواتير', 'Recovered from bills': 'مسترد من فواتير الموردين', 'Materials from': 'المواد من', 'Posted as': 'رُحّل برقم', 'None: returned without an invoice': 'لا يوجد: إرجاع بلا فاتورة',
   'Linked documents ({n})': 'المستندات المرتبطة ({n})', 'Linked documents': 'المستندات المرتبطة', 'this document': 'هذا المستند',
   'Every document of this process, before and after this one. Open one to work on it; this document stays open.': 'كل مستندات هذه العملية قبل هذا المستند وبعده. افتح أياً منها للعمل عليه؛ يبقى هذا المستند مفتوحاً.',
   'None yet': 'لا يوجد بعد', 'Direct sale, no quotation': 'بيع مباشر بدون عرض سعر', 'Not quoted yet': 'لم يُسعّر بعد', 'Direct invoice, no order': 'فاتورة مباشرة بدون أمر',
