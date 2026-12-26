@@ -546,12 +546,12 @@ export interface Step { label: string; sub?: ReactNode; state: 'done' | 'current
   extra?: ReactNode
   /** the step does not apply to this document (a direct sale has no quotation): shown passed, in a lighter style */
   skip?: boolean }
-/** Horizontal status tracker for documents. */
+/** Horizontal status tracker for documents. --steps and --step place each step in its column on a phone (r9-look.css). */
 export function DocStepper({ steps }: { steps: Step[] }) {
   return (
-    <ol className="doc-steps" aria-label={t('Document progress')} data-testid="doc-steps">
+    <ol className="doc-steps" aria-label={t('Document progress')} data-testid="doc-steps" style={{ '--steps': steps.length } as React.CSSProperties}>
       {steps.map((s, i) => (
-        <li key={s.label} className={`ds-${s.state}${s.here ? ' ds-here' : ''}${s.skip ? ' ds-skip' : ''}`} aria-current={s.state === 'current' ? 'step' : undefined} data-testid={s.testid}>
+        <li key={s.label} className={`ds-${s.state}${s.here ? ' ds-here' : ''}${s.skip ? ' ds-skip' : ''}`} aria-current={s.state === 'current' ? 'step' : undefined} data-testid={s.testid} style={{ '--step': i + 1 } as React.CSSProperties}>
           <span className="ds-dot" aria-hidden>{s.state === 'done' ? (s.skip ? '–' : '✓') : i + 1}</span>
           {(() => {
             const text = s.onClick && !s.here ? <button type="button" className="ds-text ds-link" onClick={s.onClick} title={t(`Open the ${s.label.toLowerCase()}`)}><b>{tStatus(s.label)}</b>{s.sub && <small>{typeof s.sub === 'string' ? t(s.sub) : s.sub}</small>}</button>

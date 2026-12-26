@@ -3,7 +3,7 @@
 
 /* ---------- 1. Phones up to 600px: a document panel (sales order and every other document) gives the lines more room.
    The header is the title row and one subtitle line; the "Document progress" steps are one row of small steps that
-   scrolls sideways; the "Next:" line is smaller; the footer's buttons are smaller so they share one row; the long
+   all fit the screen; the "Next:" line is smaller; the footer's buttons are smaller so they share one row; the long
    "Can't delete" note folds behind one short line (DeleteRecord). Computers and tablets are unchanged. ---------- */
 .del-blocked .del-why-btn.link.small { display: none; }
 @media (max-width: 600px) {
@@ -19,17 +19,21 @@
   .drawer-sub > .scope-line { flex: 0 0 auto; flex-basis: auto; white-space: nowrap; }
   .drawer-sub > .sub-explain { flex: 1 1 0; flex-basis: 0; }
 
-  /* Document progress: one row of small steps that scrolls sideways; each step keeps its name and one short line */
-  .drawer .drawer-strip { padding: 6px 10px; }
-  .drawer .doc-steps { flex-wrap: nowrap; row-gap: 0; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; padding-block: 2px; }
-  .drawer .doc-steps::-webkit-scrollbar { display: none; }
-  .drawer .doc-steps li { flex: 0 0 auto; gap: 5px; min-width: 0; }
-  .drawer .doc-steps li:not(:last-child)::after { display: block; flex: 0 0 10px; min-width: 10px; margin: 0 6px; }
+  /* Document progress (client, 26 Dec: nothing cut off on a phone): every step fits the screen in one row of equal columns,
+     its dot above its name and what is said about it, which wrap instead of running off the edge. A longer remark on a
+     step (units received, the delivery receipt, the enquiry it came from) has a line of its own under them all. */
+  .drawer .drawer-strip { padding: 8px 6px; }
+  .drawer .doc-steps { display: grid; grid-template-columns: repeat(var(--steps), minmax(0, 1fr)); gap: 4px 0; }
+  .drawer .doc-steps li, .drawer .doc-steps .ds-body { display: contents; }
   .drawer .ds-dot { width: 20px; height: 20px; font-size: .7em; }
+  .drawer .doc-steps .ds-dot { grid-area: 1 / var(--step); justify-self: center; }
+  .drawer .doc-steps li:not(:last-child)::after { display: block; grid-area: 1 / var(--step); align-self: center; width: calc(100% - 28px); min-width: 0; margin: 0; margin-inline-start: calc(50% + 14px); }
   .drawer .ds-current .ds-dot { box-shadow: 0 0 0 3px var(--teal-soft); }
-  .drawer .doc-steps .ds-text, .drawer .doc-steps .ds-body { white-space: nowrap; min-width: 0; }
-  .drawer .doc-steps .ds-text b { font-size: .8em; }
-  .drawer .doc-steps .ds-text small, .drawer .doc-steps .ds-from { display: block; max-width: 9.5em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .7em; }
+  .drawer .doc-steps .ds-text { grid-area: 2 / var(--step); align-items: center; justify-content: flex-start; padding-inline: 2px; white-space: normal; min-width: 0; overflow-wrap: anywhere; text-align: center; }
+  .drawer .doc-steps .ds-text b { font-size: 12px; }
+  .drawer .doc-steps .ds-here .ds-this { display: block; }
+  .drawer .doc-steps .ds-text small { display: block; font-size: 11px; line-height: 1.25; }
+  .drawer .doc-steps .ds-body > :not(.ds-text) { grid-column: 1 / -1; padding-inline: 6px; font-size: 12px; line-height: 1.35; text-align: center; }
   /* the "Next: ..." line under the steps */
   .drawer .chain-hint { margin: 4px 2px 0; font-size: .8em; line-height: 1.35; }
 
