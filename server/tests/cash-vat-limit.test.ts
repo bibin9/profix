@@ -152,6 +152,8 @@ test('older bills start as method unknown: shown as unclassified, never in the c
 })
 
 test('a foreign-currency bill counts at its AED value, with its own currency and amount beside it', async () => {
+  // since 26 Dec a supplier is bought from only in the currencies on its record: this one is allowed USD, as a user would set it
+  await owner.query(`UPDATE party SET allowed_currencies='{USD}' WHERE id='s4' AND kind='supplier'`)
   const b = await ok(req('POST', '/api/purchase-bills', FIN, { supplierId: 's4', supplierInvoiceNo: `CV-USD-${Date.now() % 100000}`, branchId: 'BR-DXB', fx: { currency: 'USD', rate: '3.6725', pricesIn: 'currency' },
     lines: [{ account: '6200', description: 'Freight', unitPrice: '30000', taxCode: 'SR' }], payIntent: 'cash' }))
   const x = (await ok(req('GET', `/api/cash-vat/bills/${b.id}`, FIN))).bill
