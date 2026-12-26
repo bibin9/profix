@@ -14,6 +14,7 @@ import { ORIGINS, amountInWords } from './trade'
 import { SERVER } from './server'
 import { ageingRows, type Paper, type PaperParty, type PaperRow } from './customerPaper'
 import { showPaper, viewHtml, type PaperView } from './paperView'
+import { headCss, letterhead } from './letterhead'
 
 export type DocKind = 'tax-invoice' | 'proforma' | 'credit-note' | 'delivery-note' | 'enquiry' | 'quotation' | 'sales-order'
 const TITLE: Record<DocKind, [string, string]> = {
@@ -58,10 +59,8 @@ export function qrSvg(text: string, cell = 3) {
 
 export const STYLE = (brand: string) => `
   @page { size: A4; margin: 14mm }
-  .lh-logo { max-height: 56px; max-width: 200px; object-fit: contain; margin-bottom: 6px }
   body { font: 12px/1.45 system-ui, -apple-system, "Segoe UI", Tahoma, Arial, sans-serif; color: #111827; margin: 0 }
-  .top { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 3px solid ${esc(brand)}; padding-bottom: 10px; gap: 16px }
-  .co b { font-size: 16px } .m { color: #6b7280 } h1 { margin: 0; font-size: 20px; text-align: right } h1 span { display: block; font-size: 16px; font-weight: 600; color: #374151 }
+  .m { color: #6b7280 }${headCss(brand)}
   .ar { display: block; font-size: 10px; color: #6b7280; font-weight: 500 } th .ar { font-size: 9.5px }
   .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 14px 0 }
   .box { border: 1px solid #e5e7eb; border-radius: 6px; padding: 8px 10px } .box h3 { margin: 0 0 4px; font-size: 11px; text-transform: uppercase; color: #6b7280; letter-spacing: .04em } .box h3 .ar { display: inline; margin-left: 6px; text-transform: none }
@@ -73,14 +72,10 @@ export const STYLE = (brand: string) => `
   .aging { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 14px } .aging div { border: 1px solid #e5e7eb; border-radius: 6px; padding: 6px 8px } .aging b { display: block; font-size: 13px }
   .foot { margin-top: 20px; font-size: 10px; color: #9ca3af; text-align: center }`
 
-export const header = (d: Data, title: [string, string]) => {
-  const c = d.company
-  return `<div class="top"><div class="co">${c.logo && /^(data:image\/(png|jpeg|gif|webp|svg\+xml);base64,|https:\/\/)/.test(c.logo) ? `<img class="lh-logo" src="${esc(c.logo)}" alt=""><br>` : ''}<b>${esc(c.legalName)}</b><br>${esc(c.address)}<br>${esc(c.phone)} · ${esc(c.email)}<br><b>TRN ${esc(c.trn)}</b> <span class="m" dir="rtl">الرقم الضريبي</span></div>
-  <h1>${esc(title[0])}<span dir="rtl">${title[1]}</span></h1></div>`
-}
+export const header = (d: Data, title: [string, string]) => letterhead(d.company, title)
 
 /** "3 BOX" (or mixed units) with the pieces underneath, for lines entered in packs. */
-function qtyPrint(it: Item | undefined, l: { qty: number; uom?: string; mix?: boolean }) {
+export function qtyPrint(it: Item | undefined, l: { qty: number; uom?: string; mix?: boolean }) {
   const f = factorOf(it, l.uom)
   if (!it || (!l.mix && f === 1)) return `${l.qty} ${it?.uom ?? ''}`.trim()
   const main = !l.mix && l.qty % f === 0 ? `${l.qty / f} ${l.uom}` : compound(it, l.qty)
@@ -92,7 +87,7 @@ export function factsPrint(it: Item | undefined, description?: string) {
   const top = [f.brand && `Brand: ${esc(f.brand)}`, f.part && `Part no.: ${esc(f.part)}`].filter(Boolean).join(' · ')
   return `${top ? `<br><span class="m" data-print="facts">${top}</span>` : ''}${d ? `<br><span class="m">${esc(d)}</span>` : ''}`
 }
-const customerOf = (d: Data, id: string) => d.customers.find(x => x.id === id) ?? d.inactiveCustomers?.find(x => x.id === id)
+export const customerOf = (d: Data, id: string) => d.customers.find(x => x.id === id) ?? d.inactiveCustomers?.find(x => x.id === id)
 /** The company's side of every customer document. */
 export function paperSeller(d: Data, money = true): Paper['seller'] {
   const c = d.company
@@ -107,10 +102,10 @@ export function paperParty(p: Party | undefined, label: string): PaperParty {
     address: [p?.address, p?.address2, p?.area, p?.city, p?.state && p.state !== p.city ? p.state : '', p?.poBox ? `PO Box ${p.poBox}` : '', p?.postalCode, uae ? 'United Arab Emirates' : ORIGINS.find(o => o[0] === p?.country)?.[1] ?? p?.country].map(x => (x ?? '').trim()).filter(Boolean),
     trn: p?.trn ?? '', ...(p?.foreignTaxNo ? { taxNo: ['Tax number', p.foreignTaxNo] as [string, string] } : {}) }
 }
-const fact = (label: string, value: string) => ({ label, ar: AR[label], value })
-const ITEM_DETAILS = [{ key: 'code', label: 'Item code' }, { key: 'facts', label: 'Brand and part number' }, { key: 'description', label: 'Item description' }, { key: 'origin', label: 'HS code and origin' }]
+export const fact = (label: string, value: string) => ({ label, ar: AR[label], value })
+export const ITEM_DETAILS = [{ key: 'code', label: 'Item code' }, { key: 'facts', label: 'Brand and part number' }, { key: 'description', label: 'Item description' }, { key: 'origin', label: 'HS code and origin' }]
 /** `desc` is the line's own description; without one the item master's is used. */
-function itemNotes(it: Item | undefined, sku: string, desc?: string): PaperRow['notes'] {
+export function itemNotes(it: Item | undefined, sku: string, desc?: string): PaperRow['notes'] {
   const f = itemFactsOf(it, desc)
   return [{ key: 'code', text: it ? sku : '' }, { key: 'facts', text: [f.brand && `Brand: ${f.brand}`, f.part && `Part no.: ${f.part}`].filter(Boolean).join(' · ') }, { key: 'description', text: f.description ?? '' },
     { key: 'origin', text: [it?.hsCode && `HS ${it.hsCode}`, it?.origin && `Origin ${it.origin}`].filter(Boolean).join(' · ') }]
@@ -266,7 +261,7 @@ export function printHtml(html: string, kind: string) {
 }
 /** Show a document on the full-screen viewer, where it is saved as PDF or HTML, or printed. */
 export const printDocument = (d: Data, p: PrintSpec) => showPaper(d, docView(p), !!capture)
-export const printStatement = (d: Data, kind: 'customer' | 'supplier', partyId: string, from: string, to: string) => showPaper(d, statementView(d, kind, partyId, from, to), !!capture)
+export const printStatement = (d: Data, kind: 'customer' | 'supplier', partyId: string, from: string, to: string, ageing?: number[]) => showPaper(d, { ...statementView(d, kind, partyId, from, to), ...(ageing ? { ageing } : {}) }, !!capture)
 /** Any other customer page made as a PaperView. */
 export const printView = (d: Data, v: PaperView) => showPaper(d, v, !!capture)
 export const statementFile = fileOf

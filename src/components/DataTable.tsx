@@ -17,7 +17,8 @@ export type Row = Record<string, any> & { _id: string }
 export interface Col {
   /** rate: a unit rate (average cost, unit cost, price per unit): up to 4 decimals on screen, the full rate in exports (round 15) */
   key: string; label: string; type?: 'text' | 'qty' | 'aed' | 'rate' | 'date' | 'pct' | 'num'
-  total?: boolean; totalFn?: (rows: Row[]) => number; defaultHidden?: boolean; locked?: boolean; sparse?: boolean
+  /** totalByUnit: a quantity whose totalFn is worked out for each unit on its own, so pieces and boxes are never added together */
+  total?: boolean; totalFn?: (rows: Row[]) => number; totalByUnit?: boolean; defaultHidden?: boolean; locked?: boolean; sparse?: boolean
   render?: (r: Row) => ReactNode; value?: (r: Row) => string | number; noSort?: boolean; noCsv?: boolean; title?: string; sticky?: boolean
   /** A customer, supplier or SKU column links to the profile by default; true leaves it as plain text. */
   noProfile?: boolean
@@ -46,7 +47,11 @@ export function fmtCell(c: Col, v: any): ReactNode {
 }
 function qtyTotal(rows: Row[], c: Col): ReactNode {
   const by = new Map<string, number>()
-  for (const r of rows) { const u = r._uom ?? ''; by.set(u, (by.get(u) ?? 0) + (Number(cellValue(c, r)) || 0)) }
+  if (c.totalFn) {
+    const units = new Map<string, Row[]>()
+    for (const r of rows) { const u = r._uom ?? ''; const g = units.get(u); if (g) g.push(r); else units.set(u, [r]) }
+    for (const [u, rs] of units) by.set(u, c.totalFn(rs))
+  } else for (const r of rows) { const u = r._uom ?? ''; by.set(u, (by.get(u) ?? 0) + (Number(cellValue(c, r)) || 0)) }
   const parts = [...by].filter(([, v]) => v !== 0 || by.size === 1)
   if (!parts.length) return '0'
   if (parts.length === 1) return parts.map(([u, v]) => isoLtr(`${fmtQty(v)}${u ? ' ' + u : ''}`)).join('')
@@ -57,7 +62,7 @@ function qtyTotal(rows: Row[], c: Col): ReactNode {
   return <span className="qty-parts">{parts.map(([u, v], i) => <span key={u || i} className="qty-part">{i > 0 && <span className="qty-sep"> · </span>}{isoLtr(`${fmtQty(v)}${u ? ' ' + u : ''}`)}</span>)}</span>
 }
 function totalOf(c: Col, rows: Row[]): ReactNode {
-  if (c.totalFn) return fmtCell(c, c.totalFn(rows))
+  if (c.totalFn && !(c.type === 'qty' && c.totalByUnit)) return fmtCell(c, c.totalFn(rows))
   if (c.type === 'qty') return qtyTotal(rows, c)
   return fmtCell(c, rows.reduce((s, r) => s + (Number(cellValue(c, r)) || 0), 0))
 }
@@ -89,7 +94,7 @@ export interface RowAction { label: string; icon: ReactNode; onClick: (r: Row) =
 /** An empty message that brings its own picture (an EmptyState: a list's first-use or tab message), so the table's small
  *  picture steps aside without relying on :has() (round 8: two pictures showed where :has() is not supported). */
 const hasArt = (empty: ReactNode) => isValidElement(empty) && empty.type === EmptyState
-export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty, highlight, caption, compact, rowActions, rowName, totalsOf, tools, select, selectable, onMatch, searchScope, headFilters }: {
+export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty, highlight, caption, compact, rowActions, rowName, totalsOf, tools, select, selectable, onMatch, searchScope, headFilters, phoneStack }: {
   cols: Col[]; rows: Row[]; sort?: Sort; onSort?: (s: Sort) => void; groupBy?: string
   onRowClick?: (r: Row) => void; empty?: ReactNode; highlight?: (r: Row) => boolean; caption?: string; compact?: boolean
   rowActions?: RowAction[]; rowName?: (r: Row) => string
@@ -108,6 +113,9 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
   searchScope?: boolean
   /** 20 Dec: a row of filter boxes under the headings, one per column (lib/colFilter); left out, the table is as before. */
   headFilters?: (c: Col) => ReactNode
+  /** 26 Dec: on a phone each row is a block with every figure under its own name (three across), as on the item page, instead of a
+   *  table that scrolls sideways; groups and totals too. For tables whose figures must all be read together. */
+  phoneStack?: boolean
 }) {
   // every table sorts by its headers (8 Dec request): by the page's own sort when it keeps one, else here
   const [ownSort, setOwnSort] = useState<Sort>(null)
@@ -160,7 +168,7 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
   // and a long table shows 50 rows a page, unless the page pages it itself (totalsOf) or it is grouped
   const [size, setSize] = useState(50)
   // compact phone cards: rows opened to show every column
-  const rowCards = !!onRowClick && !groupBy && cols.some(c => c.card)
+  const rowCards = !!onRowClick && !groupBy && !phoneStack && cols.some(c => c.card)
   const [openCards, setOpenCards] = useState<Set<string>>(() => new Set())
   // the row whose other actions are pinned open by its ⋯ button (touch screens have no hover; review 11 Dec, batch 6)
   const [actsOpen, setActsOpen] = useState<string | null>(null)
@@ -211,11 +219,14 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
   // round 8: the row's actions are known on the row too, so the phone card can keep the More link and the open (eye) button
   // on one line without :has(), which some browsers still lack
   const actsOf = (r: Row) => rowActions?.filter(a => !a.show || a.show(r)) ?? []
+  // stacked on a phone and grouped by item: the group's heading names the item once, so its rows start at the warehouse
+  const inHead = (c: Col) => !!phoneStack && !!groupBy && (c.key === groupBy || (groupBy === 'sku' && c.key === 'name'))
+  const groupName = (rs: Row[]) => phoneStack && groupBy === 'sku' && rs[0]?.name ? <span className="st-name">{rs[0].name}</span> : null
   const renderRow = (r: Row) => (
     <tr key={r._id} className={cx(onRowClick && 'clickable', highlight?.(r) && 'row-hl', fresh === r._id && 'row-new', rowCards && openCards.has(r._id) && 'card-open', select?.has(r._id) && 'row-sel', actsOf(r).length > 1 && 'row-acts-more')} onClick={onRowClick ? () => onRowClick(r) : undefined} data-new={fresh === r._id || undefined}
       tabIndex={onRowClick ? 0 : undefined} onKeyDown={onRowClick ? e => { if (e.key === 'Enter') onRowClick(r) } : undefined}>
       {select && <td className="sel-cell" onClick={e => e.stopPropagation()}>{(!selectable || selectable(r)) && <SelCheck state={select.has(r._id)} onChange={() => select.toggle(r._id)} label={`${t('Select')} ${rowName ? rowName(r) : String(r.no ?? r.name ?? r._id)}`} testid={`sel-${r._id}`} />}</td>}
-      {cols.map(c => <td key={c.key} data-label={t(c.label)} data-card={rowCards ? c.card ?? 'more' : undefined} className={cx(isNum(c) && 'num', c.sticky && 'sticky-r', c.wrap && 'wrap', c.cls)}>{cell(c, r)}</td>)}
+      {cols.map(c => <td key={c.key} data-label={t(c.label)} data-card={rowCards ? c.card ?? 'more' : undefined} className={cx(isNum(c) && 'num', c.sticky && 'sticky-r', c.wrap && 'wrap', phoneStack && !isNum(c) && 'st-text', inHead(c) && 'st-head', c.cls)}>{cell(c, r)}</td>)}
       {rowCards && <td className="card-more-cell"><button type="button" className="link small" aria-expanded={openCards.has(r._id)} data-testid="card-more"
         onClick={e => { e.stopPropagation(); toggleCard(r._id) }}>{openCards.has(r._id) ? t('Less') : t('More')}</button></td>}
       {rowActions && (() => {
@@ -238,8 +249,8 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
       {searchScope ? <span className="muted small" data-testid="dt-scope" aria-live="polite">{narrowed ? `${tCount(sorted.length, 'matching row', 'matching rows')} ${t('of')} ${rows.length} · ${t('Search table only')}` : t('Search table only')}</span>
         : (q || preset !== 'All dates') && <span className="muted small">{sorted.length} {t('of')} {rows.length}</span>}
     </div>}
-    <div ref={wrapRef} className={cx('table-wrap', compact && 'compact', onRowClick && !groupBy && 'dt-cardable', rowCards && 'dt-rowcards')}>
-      <table className="dt">
+    <div ref={wrapRef} className={cx('table-wrap', compact && 'compact', onRowClick && !groupBy && !phoneStack && 'dt-cardable', rowCards && 'dt-rowcards')}>
+      <table className="dt" data-phone={phoneStack ? 'stack' : undefined}>
         {caption && <caption className="sr-only">{t(caption)}</caption>}
         <thead>
           <tr>
@@ -275,7 +286,7 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
             <Fragment key={g}>
               <tr className="group-row">
                 {select && <td className="sel-cell" />}
-                {cols.map((c, i) => <td key={c.key} className={cx(isNum(c) && 'num')}>{i === 0 ? <><b>{g}</b> <span className="muted">({rs.length})</span></> : c.total ? <b>{totalOf(c, rs)}</b> : null}</td>)}
+                {cols.map((c, i) => <td key={c.key} data-label={phoneStack && c.total ? t(c.label) : undefined} className={cx(isNum(c) && 'num', phoneStack && !isNum(c) && 'st-text')}>{i === 0 ? <><b>{g}</b> <span className="muted">({rs.length})</span>{groupName(rs)}</> : c.total ? <b>{totalOf(c, rs)}</b> : null}</td>)}
                 {rowActions && <td className="acts-cell" />}
               </tr>
               {(cutGroups ? rs.slice(0, groupShown[g] ?? 50) : rs).map(renderRow)}
@@ -288,7 +299,7 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
           <tfoot>
             <tr>
               {select && <td className="sel-cell" />}
-              {cols.map((c, i) => <td key={c.key} className={cx(isNum(c) && 'num')}>{c.total ? totalOf(c, totalsOf ?? sorted) : i === 0 ? tTotalRows((totalsOf ?? sorted).length) : null}</td>)}
+              {cols.map((c, i) => <td key={c.key} data-label={phoneStack && c.total ? t(c.label) : undefined} className={cx(isNum(c) && 'num', phoneStack && !isNum(c) && 'st-text')}>{c.total ? totalOf(c, totalsOf ?? sorted) : i === 0 ? tTotalRows((totalsOf ?? sorted).length) : null}</td>)}
               {rowCards && <td className="card-more-cell" />}
               {rowActions && <td className="acts-cell" />}
             </tr>

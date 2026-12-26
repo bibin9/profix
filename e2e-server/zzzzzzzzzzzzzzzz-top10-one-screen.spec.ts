@@ -25,7 +25,8 @@ const apiGet = async <T,>(page: Page, path: string) => (await page.request.get('
 const top = (page: Page) => page.locator('aside.drawer').last()
 const toast = (page: Page) => page.locator('.toast').last()
 const closeAll = async (page: Page) => { for (let i = 0; i < 4 && await page.locator('aside.drawer').count(); i++) await page.keyboard.press('Escape') }
-const signOut = async (page: Page) => { await closeAll(page); await page.getByTestId('user-menu').click(); await page.getByTestId('sign-out-top').click(); await expect(page.getByTestId('server-login')).toBeVisible() }
+// the sign-in page shows before the server has heard of the sign-out: opening the app in between would still be the old user
+const signOut = async (page: Page) => { await closeAll(page); const heard = page.waitForResponse('**/api/auth/logout'); await page.getByTestId('user-menu').click(); await page.getByTestId('sign-out-top').click(); await expect(page.getByTestId('server-login')).toBeVisible(); await heard }
 const TAG = String(Date.now() % 1000000)
 const today = () => new Date(Date.now() + 4 * 3600_000).toISOString().slice(0, 10) // Dubai date, as the server
 

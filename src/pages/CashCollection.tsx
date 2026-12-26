@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { DateSlicer } from '../components/DateSlicer'
 import { AlarmClock, Banknote, CheckCircle2, Hourglass, Timer } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { t } from '../lib/i18n'
@@ -65,6 +66,7 @@ export function CashCollectionPage() {
         actions={<>
           <label className="tf"><span>From</span><input type="date" value={from} max={to} onChange={e => setFrom(e.target.value)} data-testid="cc-from" aria-label="From" /></label>
           <label className="tf"><span>To</span><input type="date" value={to} min={from} onChange={e => setTo(e.target.value)} data-testid="cc-to" aria-label="To" /></label>
+          <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} />
           {!mineOnly && <select value={salesman} onChange={e => setSalesman(e.target.value)} aria-label="Salesman" data-testid="cc-salesman"><option value="">All salesmen</option>{people.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select>}
         </>} />
       {err && <div className="banner warn" data-testid="cc-error">{err}</div>}

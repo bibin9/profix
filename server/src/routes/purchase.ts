@@ -10,6 +10,7 @@ import { requirePerm, requireBranch, canBranch, can, roleDocsSql, docVisible, no
 import { nextDocNo } from '../numbering.js'
 import { D, r2, parseDec, calcDocument, Decimal, r4 } from '../money.js'
 import { postJournal, itemCostCentres, partyCostCentre, type PostLine } from '../ledger.js'
+import { itemPosting, type ItemPosting } from '../itemLedger.js'
 import { stockIn, stockItem, warehouse, checkQty, today, valuationOf, addCostToLayers, addBookValue, recordCostAdjust } from '../stock.js'
 import { me } from '../app.js'
 import { LineDesc } from '../lineDesc.js'
@@ -19,7 +20,7 @@ import { adjustLedgers, roundOffLine, RoundOffIn, withRoundOff } from '../adjust
 import * as proc from '../process/engine.js'
 import { anOrder } from '../orderWords.js'
 import { partyTerms } from './pricing.js'
-import { FxIn, fxCols, tagFx, pricingRate, withPartyCurrency, currencyDecimals, foreignOpenOf, foreignSettle, ForeignSettleIn, checkBankCurrency, baseCurrency } from '../fx.js'
+import { FxIn, fxCols, tagFx, pricingRate, withPartyCurrency, requireAllowedCurrency, currencyDecimals, foreignOpenOf, foreignSettle, ForeignSettleIn, checkBankCurrency, baseCurrency } from '../fx.js'
 import { checkListValue } from '../lists.js'
 import { BatchInZ } from '../batchz.js'
 import { billAdvances } from './advances.js'
@@ -129,13 +130,13 @@ async function receiveCost(tx: Tx, companyId: string, poId: string, pl: POLine, 
 }
 /** The journal lines of one received order line: Dr Inventory at the value it came in at; Cr Goods in Transit for the part
  *  billed ahead and Cr GRNI for the rest. When all of it came from transit, a fils of rounding goes to price difference. */
-function receiveLines(value: Decimal, c: { transitVal: Decimal; rest: Decimal }, supplierId: string): PostLine[] {
+function receiveLines(led: ItemPosting, sku: string, value: Decimal, c: { transitVal: Decimal; rest: Decimal }, supplierId: string): PostLine[] {
   const out: PostLine[] = []
-  if (c.transitVal.gt(0)) out.push({ purpose: 'transit', credit: c.transitVal })
+  if (c.transitVal.gt(0)) out.push({ ...led.to('transit', sku), credit: c.transitVal })
   const left = value.minus(c.transitVal)
-  if (c.rest.gt(0)) { if (left.gt(0)) out.push({ purpose: 'grni', credit: left, partyId: supplierId }); if (left.lt(0)) out.push({ purpose: 'grni', debit: left.neg(), partyId: supplierId }) }
-  else if (left.gt(0)) out.push({ purpose: 'price_diff', credit: left })
-  else if (left.lt(0)) out.push({ purpose: 'price_diff', debit: left.neg() })
+  if (c.rest.gt(0)) { if (left.gt(0)) out.push({ ...led.to('grni', sku), credit: left, partyId: supplierId }); if (left.lt(0)) out.push({ ...led.to('grni', sku), debit: left.neg(), partyId: supplierId }) }
+  else if (left.gt(0)) out.push({ ...led.to('price_diff', sku), credit: left })
+  else if (left.lt(0)) out.push({ ...led.to('price_diff', sku), debit: left.neg() })
   return out
 }
 /** 2.3: a cost typed on the goods receipt that is not the order's own is for an Admin only. */
@@ -402,6 +403,7 @@ async function postLandedCharges(tx: Tx, p: Principal, f: { billId: string; bill
     const jl: PostLine[] = []
     const fifo = (await valuationOf(tx, p.companyId)).method === 'fifo'
     let left = net
+    const led = await itemPosting(tx, p.companyId, f.items.map(x => x.sku))
     for (const [k, it] of f.items.entries()) {
       const share = k === f.items.length - 1 ? left : r2(net.mul(basis[k]!).div(base))
       left = left.minus(share)
@@ -419,7 +421,7 @@ async function postLandedCharges(tx: Tx, p: Principal, f: { billId: string; bill
       await tx.query(`INSERT INTO landed_cost_alloc (company_id, bill_id, charge_bill_id, bill_line_no, sku, qty, amount, to_stock, to_cogs, avg_before, avg_after)
                       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
         [p.companyId, f.billId, id, it.lineNo, it.sku, it.qty.toFixed(4), share.toFixed(2), toStock.toFixed(2), toCogs.toFixed(2), D(cost.avg_cost).toFixed(4), avgAfter.toFixed(4)])
-      jl.push({ purpose: 'inventory', debit: toStock }, { purpose: 'cogs', debit: toCogs })
+      jl.push({ ...led.to('inventory', it.sku), debit: toStock }, { ...led.to('cogs', it.sku), debit: toCogs })
       perLine.get(it.lineNo)!.charges = perLine.get(it.lineNo)!.charges.plus(share)
     }
     if (vat.gt(0)) {
@@ -445,6 +447,7 @@ export async function createPO(tx: Tx, p: Principal, b: z.infer<typeof POIn>, ip
   const s = await supplier(tx, p.companyId, b.supplierId)
   b.fx = await withPartyCurrency(tx, p.companyId, b.fx, s.currency, b.date, s.base)
   const fxc = await fxCols(tx, p.companyId, b.fx)
+  await requireAllowedCurrency(tx, p.companyId, s.id, fxc[0])
   const w = await warehouse(tx, p.companyId, b.wh)
   requireBranch(p, w.branchId)
   // Process Setup: where supplier quotes or a purchase request are mandatory, an order comes from an awarded RFQ
@@ -589,6 +592,7 @@ async function spreadLanded(tx: Tx, p: Principal, lines: LandedLine[], basis: De
       const alloc = []
       // what is still held of an item is counted once, also when it is on two lines (the same item on two orders)
       const counted = new Map<string, Decimal>()
+      const led = await itemPosting(tx, p.companyId, lines.map(l => l.sku))
       for (const [k, l] of [...lines].sort(bySku).entries()) {
         const at = lines.indexOf(l)
         const share = k === lines.length - 1 ? left : r2(net.mul(basis[at]!).div(base))
@@ -607,8 +611,8 @@ async function spreadLanded(tx: Tx, p: Principal, lines: LandedLine[], basis: De
         await recordCostAdjust(tx, p.companyId, { sku: l.sku, date, amount: toStock, sourceType: 'landed_voucher', sourceId: id, docNo })
         await tx.query(`INSERT INTO landed_voucher_alloc (company_id, voucher_id, po_line_no, sku, qty, unit_cost, amount, to_stock, to_cogs, avg_before, avg_after, po_id, line_no) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
           [p.companyId, id, l.poLineNo, l.sku, qty.toFixed(4), D(l.unitCost).toFixed(4), share.toFixed(2), toStock.toFixed(2), toCogs.toFixed(2), D(cost.avg_cost).toFixed(4), avgAfter.toFixed(4), l.poId, l.lineNo])
-        if (toStock.gt(0)) jl.push({ purpose: 'inventory', debit: toStock })
-        if (toCogs.gt(0)) jl.push({ purpose: 'cogs', debit: toCogs })
+        if (toStock.gt(0)) jl.push({ ...led.to('inventory', l.sku), debit: toStock })
+        if (toCogs.gt(0)) jl.push({ ...led.to('cogs', l.sku), debit: toCogs })
         alloc.push({ poId: l.poId, poLineNo: l.poLineNo, lineNo: l.lineNo, sku: l.sku, qty: qty.toFixed(4), unitCost: D(l.unitCost).toFixed(4), amount: share.toFixed(2), toStock: toStock.toFixed(2), toCogs: toCogs.toFixed(2), avgBefore: D(cost.avg_cost).toFixed(4), avgAfter: avgAfter.toFixed(4) })
       }
       return { jl, alloc }
@@ -860,6 +864,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
       if (!r.rowCount) throw conflict('Someone else changed this order after you opened it. Reload and try again.')
       await tx.query('DELETE FROM purchase_order_line WHERE company_id=$1 AND po_id=$2', [p.companyId, id])
       const fxc = await fxCols(tx, p.companyId, b.fx)
+      await requireAllowedCurrency(tx, p.companyId, s.id, fxc[0], s.id === before.supplierId ? before.currency ?? null : undefined)
       const { fxTotal } = await writePOLines(tx, p, id, b, s.vat_treatment, pricingRate(b.fx, fxc))
       await tx.query('UPDATE purchase_order SET currency=$3, fx_rate=$4, fx_total=$5 WHERE company_id=$1 AND id=$2', [p.companyId, id, fxc[0], fxc[1], fxc[0] && fxTotal ? fxTotal.toFixed(4) : null])
       { const { grns: _g, ...was } = before; void _g; await audit(tx, p, 'update', 'purchase_order', id, was, b, req.ip) }
@@ -893,6 +898,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
       if (!r.rowCount) throw conflict('Someone else changed this order after you opened it. Reload and try again.')
       await tx.query('DELETE FROM purchase_order_line WHERE company_id=$1 AND po_id=$2', [p.companyId, id])
       const fxc = await fxCols(tx, p.companyId, b.fx)
+      await requireAllowedCurrency(tx, p.companyId, s.id, fxc[0], s.id === before.supplierId ? before.currency ?? null : undefined)
       const { fxTotal } = await writePOLines(tx, p, id, b, s.vat_treatment, pricingRate(b.fx, fxc))
       await tx.query(`UPDATE purchase_order SET currency=$3, fx_rate=$4, fx_total=$5, version=version+1 WHERE company_id=$1 AND id=$2`, [p.companyId, id, fxc[0], fxc[1], fxc[0] && fxTotal ? fxTotal.toFixed(4) : null])
       // Process Setup: if the changed order now needs approval it stays a draft until it is approved; otherwise it is issued again
@@ -966,7 +972,8 @@ export async function purchaseRoutes(app: FastifyInstance) {
         [p.companyId, rid, docNo, b.date, id, o.supplierId, o.wh, b.deliveryNote, p.userId])
       gatePosting(tx, p, 'grn', rid)
       const doc = { companyId: p.companyId, userId: p.userId, date: b.date, docType: 'GRN', docId: rid, docNo, partyId: o.supplierId, sourceId: id }
-      let total = D(0)
+      const led = await itemPosting(tx, p.companyId, rows.map(l => l.sku))
+      const debits: { sku: string; value: Decimal }[] = []
       const credits: PostLine[] = []
       for (const l of rows) {
         const it = await stockItem(tx, p.companyId, l.sku)
@@ -978,14 +985,14 @@ export async function purchaseRoutes(app: FastifyInstance) {
         await tx.query('INSERT INTO goods_receipt_line (company_id, receipt_id, po_line_no, sku, qty, unit_cost, value, po_id, uom, uom_factor, uom_mix, description) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)',
           [p.companyId, rid, l.lineNo, l.sku, l.take.toFixed(4), c.unitCost.toFixed(4), r.value.toFixed(2), id, l.uom, D(l.uomFactor).toFixed(6), !!l.uomMix, l.description])
         await tx.query('UPDATE purchase_order_line SET received_qty = received_qty + $4 WHERE company_id=$1 AND po_id=$2 AND line_no=$3', [p.companyId, id, l.lineNo, l.take.toFixed(4)])
-        total = total.plus(r.value)
-        credits.push(...receiveLines(r.value, c, o.supplierId))
+        debits.push({ sku: l.sku, value: r.value })
+        credits.push(...receiveLines(led, l.sku, r.value, c, o.supplierId))
       }
       const left = (await tx.query(`SELECT COALESCE(sum(qty - received_qty),0) AS left FROM purchase_order_line WHERE company_id=$1 AND po_id=$2`, [p.companyId, id])).rows[0].left
       await tx.query(`UPDATE purchase_order SET status=$3, version=version+1 WHERE company_id=$1 AND id=$2`, [p.companyId, id, D(left).isZero() ? 'received' : 'partly_received'])
       const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId: o.branchId, sourceType: 'goods_receipt', sourceId: rid,
         narration: `Goods received ${docNo} against ${o.docNo} from ${o.supplierName}`,
-        lines: [{ purpose: 'inventory', debit: total }, ...credits] })
+        lines: [...led.split('inventory', 'debit', debits), ...credits] })
       await audit(tx, p, 'receive', 'purchase_order', id, { status: st }, { receipt: docNo, lines: rows.map(l => ({ sku: l.sku, qty: l.take.toFixed() })) }, req.ip)
       await proc.event(tx, p, 'purchase', 'goods_receipt.posted', { docType: 'purchase_order', docId: id, docNo, branchId: o.branchId, makerId: o.createdBy, title: `Goods received on ${o.docNo}`, body: `${p.name} received goods from ${o.supplierName} on ${docNo}.` })
       const landed = await landedOnReceipt(tx, p, { id: rid, docNo, poId: id, poNo: o.docNo, wh: o.wh, branchId: o.branchId }, b.landed, b.date, req.ip)
@@ -1093,10 +1100,11 @@ export async function purchaseRoutes(app: FastifyInstance) {
         [p.companyId, rid, docNo, b.date, o?.id ?? null, s.id, whId, b.deliveryNote, p.userId, branchId])
       gatePosting(tx, p, 'grn', rid)
       const doc = { companyId: p.companyId, userId: p.userId, date: b.date, docType: 'GRN', docId: rid, docNo, partyId: s.id, ...(o ? { sourceId: o.id } : {}) }
-      let stockTotal = D(0), costTotal = D(0), own = 0
+      const led = await itemPosting(tx, p.companyId, rows.map(l => l.sku))
+      const stockIns: { sku: string; value: Decimal }[] = [], direct: { sku: string; value: Decimal }[] = []
+      let own = 0
       // order lines: Goods in Transit for units billed before they arrived (15 Dec 3.1), GRNI for the rest
       const orderCredits: PostLine[] = []
-      let orderValue = D(0)
       for (const l of rows) {
         let value: Decimal
         if (l.poLine) {
@@ -1104,16 +1112,16 @@ export async function purchaseRoutes(app: FastifyInstance) {
           l.cost = c.unitCost
           const r = await stockIn(tx, { ...doc, sourceId: l.po!.id }, { sku: l.sku, wh: whId, qty: l.qty, unitCost: l.cost, kind: 'receipt', newStock: true, batches: l.batches })
           value = r.value
-          stockTotal = stockTotal.plus(value)
-          orderValue = orderValue.plus(value)
-          orderCredits.push(...receiveLines(value, c, s.id))
+          stockIns.push({ sku: l.sku, value })
+          orderCredits.push(...receiveLines(led, l.sku, value, c, s.id))
         } else if (l.stock) {
           const r = await stockIn(tx, { ...doc, ...(l.po ? { sourceId: l.po.id } : {}) }, { sku: l.sku, wh: whId, qty: l.qty, unitCost: l.cost, kind: 'receipt', newStock: true, batches: l.batches })
           value = r.value
-          stockTotal = stockTotal.plus(value)
+          stockIns.push({ sku: l.sku, value })
+          direct.push({ sku: l.sku, value })
         } else {
           value = r2(l.qty.mul(l.cost))
-          costTotal = costTotal.plus(value)
+          direct.push({ sku: l.sku, value })
         }
         if (l.poLine) {
           await tx.query('INSERT INTO goods_receipt_line (company_id, receipt_id, po_line_no, sku, qty, unit_cost, value, po_id, uom, uom_factor, uom_mix, description) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)',
@@ -1131,14 +1139,13 @@ export async function purchaseRoutes(app: FastifyInstance) {
         const left = (await tx.query(`SELECT COALESCE(sum(qty - received_qty),0) AS left FROM purchase_order_line WHERE company_id=$1 AND po_id=$2`, [p.companyId, x.id])).rows[0].left
         await tx.query(`UPDATE purchase_order SET status=$3, version=version+1 WHERE company_id=$1 AND id=$2`, [p.companyId, x.id, D(left).isZero() ? 'received' : 'partly_received'])
       }
-      const total = stockTotal.plus(costTotal)
       const iccs = await itemCostCentres(tx, p.companyId, rows.filter(l => !l.stock).map(l => l.sku))
       const onOrders = [...orders.values()].filter(x => rows.some(l => l.po?.id === x.id)).map(x => x.docNo)
       const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId, sourceType: 'goods_receipt', sourceId: rid,
         narration: `Goods received ${docNo}${onOrders.length ? ` against ${onOrders.join(', ')}` : o ? ` against ${o.docNo}` : ''} from ${s.name}`,
-        lines: [{ purpose: 'inventory', debit: stockTotal },
-          ...rows.filter(l => !l.stock).map((l): PostLine => ({ purpose: 'cogs', debit: r2(l.qty.mul(l.cost)), narration: l.description, ccDefault: iccs.get(l.sku) ?? null })),
-          ...orderCredits, { purpose: 'grni', credit: total.minus(orderValue), partyId: s.id }] })
+        lines: [...led.split('inventory', 'debit', stockIns),
+          ...rows.filter(l => !l.stock).map((l): PostLine => ({ ...led.to('cogs', l.sku), debit: r2(l.qty.mul(l.cost)), narration: l.description, ccDefault: iccs.get(l.sku) ?? null })),
+          ...orderCredits, ...led.split('grni', 'credit', direct, { partyId: s.id })] })
       await audit(tx, p, 'post', 'goods_receipt', rid, null, { docNo, poId: o?.id ?? null, ...(orders.size > 1 ? { orders: onOrders } : {}), lines: rows.map(l => ({ sku: l.sku, qty: l.qty.toFixed(), onOrder: !!l.poLine, ...(l.po && orders.size > 1 ? { po: l.po.docNo } : {}) })) }, req.ip)
       // the landed costs typed with the receipt: one voucher and bill per supplier invoice, in the same transaction, so the
       // receipt and its costs are saved together or not at all
@@ -1387,6 +1394,8 @@ export async function purchaseRoutes(app: FastifyInstance) {
       let billDiscount = b.docDiscount ?? D(0)
       if (!po) b.fx = await withPartyCurrency(tx, p.companyId, b.fx, s.currency, b.date, s.base)
       const billFx = po ? [po.currency ?? null, po.fxRate ?? null] as [string | null, string | null] : await fxCols(tx, p.companyId, b.fx)
+      // a bill for an order takes the order's currency
+      if (!po) await requireAllowedCurrency(tx, p.companyId, s.id, billFx[0])
       const fxRate = !po && prepared.every(l => !l.poLine && !l.receipt) ? pricingRate(b.fx, billFx) : undefined
       const calc = calcPurchase(prepared.map((l, i) => ({ key: String(i), qty: l.qty, unitPrice: l.unitPrice, lineDiscount: l.discount.plus(l.carried ?? 0), vatRate: l.tax.rate })), billDiscount, fxRate && billFx[0] ? await currencyDecimals(tx, p.companyId, billFx[0]) : 2)
       for (const [i, l] of prepared.entries()) if (l.carried?.gt(0)) { const c = calc.lines[i]!; c.lineDiscount = c.lineDiscount.minus(l.carried); c.docDiscountShare = c.docDiscountShare.plus(l.carried); billDiscount = billDiscount.plus(l.carried) }
@@ -1437,11 +1446,11 @@ export async function purchaseRoutes(app: FastifyInstance) {
       const ccs = new Map<string, string>()
       for (const c of new Set([b.costCentre, ...b.lines.map(l => l.costCentre)].filter((x): x is string => !!x)))
         ccs.set(c, (await checkListValue(tx, p.companyId, 'cost_centre', c)).code)
-      const iccs = await itemCostCentres(tx, p.companyId, prepared.flatMap(l => l.poLine?.sku ?? l.receipt?.line.sku ?? l.item?.sku ?? []))
+      const led = await itemPosting(tx, p.companyId, prepared.flatMap(l => l.poLine?.sku ?? l.receipt?.line.sku ?? l.item?.sku ?? [])), iccs = led.costCentres
       const fifo = (await valuationOf(tx, p.companyId)).method === 'fifo'
       // client, 26 Dec: the discount on the whole bill is income of its own (Discount Received), so each line's goods or
       // expense are booked at their amount before it (`cost`); the round-off goes to its own ledger too
-      const led = await adjustLedgers(tx, p.companyId)
+      const adjLed = await adjustLedgers(tx, p.companyId)
       const cost = calc.lines.map(c => c.taxable.plus(c.docDiscountShare))
       for (const [i, l] of prepared.entries()) {
         const c = calc.lines[i]!, goods = cost[i]!
@@ -1454,27 +1463,27 @@ export async function purchaseRoutes(app: FastifyInstance) {
           [p.companyId, id, i + 1, l.poLine?.lineNo ?? null, sku ?? null, l.account ?? null, l.description, l.qty.toFixed(4), l.unitPrice.toFixed(4), l.tax.code, c.taxable.toFixed(2), c.vat.toFixed(2),
             l.receipt?.id ?? null, l.receipt?.line.lineNo ?? null, l.discountPct?.toFixed(4) ?? null, c.lineDiscount.toFixed(2), c.docDiscountShare.toFixed(2), l.unit.uom, l.unit.factor.toFixed(6),
             multi && l.poDoc ? l.poDoc.id : null, !!l.unit.mix, c.docDiscountShare.toFixed(2)])
-        jl.push({ ...led.purchaseDiscount, credit: c.docDiscountShare, narration: 'Discount on the whole bill', ...cc })
+        jl.push({ ...adjLed.purchaseDiscount, credit: c.docDiscountShare, narration: 'Discount on the whole bill', ...cc })
         if (l.receipt) await tx.query('INSERT INTO goods_receipt_billed (company_id, receipt_id, line_no, bill_id, bill_line_no, qty) VALUES ($1,$2,$3,$4,$5,$6)',
           [p.companyId, l.receipt.id, l.receipt.line.lineNo, id, i + 1, l.qty.toFixed(4)])
         if (l.item?.stock) {
           // the goods come into stock at their net cost on this bill
           const r = await stockIn(tx, { companyId: p.companyId, userId: p.userId, date: b.date, docType: 'BILL', docId: id, docNo, partyId: s.id },
             { sku: l.item.sku, wh: goodsWh!, qty: l.qty, unitCost: goods.div(l.qty), kind: 'receipt', newStock: true, batches: l.item.batches })
-          jl.push({ purpose: 'inventory', debit: r.value })
+          jl.push({ ...led.to('inventory', l.item.sku), debit: r.value })
           const diff = goods.minus(r.value)
-          if (diff.gt(0)) jl.push({ purpose: 'price_diff', debit: diff, ...cc })
-          if (diff.lt(0)) jl.push({ purpose: 'price_diff', credit: diff.neg(), ...cc })
+          if (diff.gt(0)) jl.push({ ...led.to('price_diff', l.item.sku), debit: diff, ...cc })
+          if (diff.lt(0)) jl.push({ ...led.to('price_diff', l.item.sku), credit: diff.neg(), ...cc })
         } else if (l.item) {
           // a service or non-stock item is a cost straight away
-          jl.push({ purpose: 'cogs', debit: goods, narration: l.description, ...cc })
+          jl.push({ ...led.to('cogs', l.item.sku), debit: goods, narration: l.description, ...cc })
         } else if (l.receipt && !l.receipt.stock) {
           // a service or non-stock item received on a goods receipt: its cost was booked then; clear GRNI, the rest is a price difference
           const received = r2(l.qty.mul(l.receipt.line.unitCost))
-          jl.push({ purpose: 'grni', debit: received, partyId: s.id })
+          jl.push({ ...led.to('grni', l.receipt.line.sku), debit: received, partyId: s.id })
           const diff = goods.minus(received)
-          if (diff.gt(0)) jl.push({ purpose: 'cogs', debit: diff, narration: l.description, ...cc })
-          if (diff.lt(0)) jl.push({ purpose: 'cogs', credit: diff.neg(), narration: l.description, ...cc })
+          if (diff.gt(0)) jl.push({ ...led.to('cogs', l.receipt.line.sku), debit: diff, narration: l.description, ...cc })
+          if (diff.lt(0)) jl.push({ ...led.to('cogs', l.receipt.line.sku), credit: diff.neg(), narration: l.description, ...cc })
         } else if (l.poLine || l.receipt) {
           // Clear GRNI at the value the goods were received at; the rest is a price difference.
           // the order line's goods were received at its net cost (after discounts: BR-42), so GRNI clears at that
@@ -1483,13 +1492,13 @@ export async function purchaseRoutes(app: FastifyInstance) {
           const fromRecv = l.poLine ? Decimal.min(l.qty, Decimal.max(D(l.poLine.toBill), 0)) : l.qty
           const ahead = l.qty.minus(fromRecv)
           const aheadVal = ahead.isZero() ? D(0) : fromRecv.isZero() ? goods : r2(goods.mul(ahead).div(l.qty))
-          if (aheadVal.gt(0)) jl.push({ purpose: 'transit', debit: aheadVal })
+          if (aheadVal.gt(0)) jl.push({ ...led.to('transit', rl.sku), debit: aheadVal })
           // 16 Dec 2.3: units an Admin costed differently on the receipt clear GRNI at that cost, their share of the difference
           const adj = D(l.poLine?.recvCostAdj ?? 0)
           const adjShare = adj.isZero() || fromRecv.isZero() ? D(0) : fromRecv.eq(D(l.poLine!.toBill)) ? adj : r2(adj.mul(fromRecv).div(l.poLine!.toBill))
           const received = r2(fromRecv.mul(rl.unitCost)).plus(adjShare)
-          if (received.gt(0)) jl.push({ purpose: 'grni', debit: received, partyId: s.id })
-          if (received.lt(0)) jl.push({ purpose: 'grni', credit: received.neg(), partyId: s.id })
+          if (received.gt(0)) jl.push({ ...led.to('grni', rl.sku), debit: received, partyId: s.id })
+          if (received.lt(0)) jl.push({ ...led.to('grni', rl.sku), credit: received.neg(), partyId: s.id })
           const diff = fromRecv.isZero() ? D(0) : goods.minus(aheadVal).minus(received)
           // IAS 2: the price actually paid is the cost of the goods. The part of a price difference on goods still
           // in stock goes into their cost (average or FIFO layers); only the part on goods already sold or used is
@@ -1509,11 +1518,11 @@ export async function purchaseRoutes(app: FastifyInstance) {
               await recordCostAdjust(tx, p.companyId, { sku: rl.sku, date: b.date, amount: toStock, sourceType: 'bill_price', sourceId: id, docNo })
             }
           }
-          if (toStock.gt(0)) jl.push({ purpose: 'inventory', debit: toStock })
-          if (toStock.lt(0)) jl.push({ purpose: 'inventory', credit: toStock.neg() })
+          if (toStock.gt(0)) jl.push({ ...led.to('inventory', rl.sku), debit: toStock })
+          if (toStock.lt(0)) jl.push({ ...led.to('inventory', rl.sku), credit: toStock.neg() })
           const pd = diff.minus(toStock)
-          if (pd.gt(0)) jl.push({ purpose: 'price_diff', debit: pd, ...cc })
-          if (pd.lt(0)) jl.push({ purpose: 'price_diff', credit: pd.neg(), ...cc })
+          if (pd.gt(0)) jl.push({ ...led.to('price_diff', rl.sku), debit: pd, ...cc })
+          if (pd.lt(0)) jl.push({ ...led.to('price_diff', rl.sku), credit: pd.neg(), ...cc })
           if (l.poLine) await tx.query('UPDATE purchase_order_line SET billed_qty = billed_qty + $4, transit_qty = transit_qty + $5, transit_value = transit_value + $6, recv_cost_adj = recv_cost_adj - $7 WHERE company_id=$1 AND po_id=$2 AND line_no=$3',
             [p.companyId, (l.poDoc ?? po)!.id, l.poLine.lineNo, l.qty.toFixed(4), ahead.toFixed(4), aheadVal.toFixed(2), adjShare.toFixed(2)])
         } else {
@@ -1524,7 +1533,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
           if (l.tax.kind === 'reverse') jl.push({ purpose: 'vat_out', credit: c.vat })
         }
       }
-      jl.push({ purpose: 'ap', credit: payable, partyId: s.id }, roundOffLine(led, roundOff.neg()))
+      jl.push({ purpose: 'ap', credit: payable, partyId: s.id }, roundOffLine(adjLed, roundOff.neg()))
       const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId, sourceType: 'purchase_bill', sourceId: id,
         narration: `Bill ${docNo} (${b.supplierInvoiceNo}) from ${s.name}`, costCentre: await partyCostCentre(tx, p.companyId, s.id), lines: jl })
       await audit(tx, p, 'post', 'purchase_bill', id, null, { docNo, supplierInvoiceNo: b.supplierInvoiceNo, supplierId: s.id, total: payable.toFixed(2), ...(multi ? { orders: [...orders.values()].map(o => o.docNo).join(', ') } : {}) }, req.ip)

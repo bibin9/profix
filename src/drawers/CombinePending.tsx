@@ -30,6 +30,8 @@ import { returnableOnInvoice } from '../lib/selling'
 import { invoicesFirst } from '../lib/docOrder'
 import { unbilledReceipts } from '../lib/accounting'
 import { fmtAED, fmtDate, fmtQty, round2, today } from '../lib/util'
+import { frozen } from '../lib/freeze'
+import { FrozenBanner, PartyRating } from './PartyRating'
 
 type Kind = 'invoice' | 'deliver' | 'receive' | 'bill' | 'quotes' | 'creturn' | 'preturn'
 
@@ -192,7 +194,7 @@ export function BillMulti({ supplierId, poIds, fromForm, draft }: { supplierId?:
     <Drawer xwide dirty={picked.length > 0 || !!ref} title={draftTitle(draft, 'purchase bill', 'Bill several orders together')} subtitle="One supplier bill for goods received on several orders of one supplier: tick the orders, change any quantity or price, and save."
       footer={<Actions><Btn perm={['finance', 'create']} variant="primary" icon={<FileText size={16} />} disabled={busy || !ready} onClick={save} data-testid="bill-multi-save">Save</Btn></Actions>}>
       <div className="form-grid">
-        <Field label="Supplier" required><MasterSelect kind="supplier" value={sup} onChange={pickSupplier} testid="bill-multi-supplier"><option value="">Choose…</option>{idx.data.suppliers.filter(s => !s.inactive).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect></Field>
+        <Field label="Supplier" required><MasterSelect kind="supplier" value={sup} onChange={pickSupplier} testid="bill-multi-supplier"><option value="">Choose…</option>{idx.data.suppliers.filter(s => !s.inactive).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>{sup && <PartyRating type="suppliers" id={sup} />}</Field>
         <Field label="Supplier invoice no." required><input value={ref} onChange={e => setRef(e.target.value)} placeholder="As on the supplier's invoice" data-testid="bill-multi-ref" /></Field>
         <Field label="Date"><input type="date" value={date} onChange={e => setDate(e.target.value)} data-testid="bill-multi-date" /></Field>
       </div>
@@ -200,7 +202,7 @@ export function BillMulti({ supplierId, poIds, fromForm, draft }: { supplierId?:
       {sup && rows && !orders.length && <p className="muted" data-testid="bill-multi-none">{t('No order of this supplier has goods received and not yet billed in your branches.')}</p>}
       {orders.length > 0 && <Section title="Orders with goods received and not yet billed">
         <p className="muted small">{t('Orders go on one bill only when they are for the same branch and in the same currency. The first order ticked decides.')}</p>
-        <table className="dt" data-testid="bill-multi-orders"><thead><tr><th className="sel-cell"><SelCheck state={ordersState} onChange={pickAll} disabled={!fits.length} label={t('Select every order that can go on this bill')} testid="bill-multi-pick-all" /></th>
+        <table className="dt dt-stack" data-testid="bill-multi-orders"><thead><tr><th className="sel-cell" data-all={t('Select all')}><SelCheck state={ordersState} onChange={pickAll} disabled={!fits.length} label={t('Select every order that can go on this bill')} testid="bill-multi-pick-all" /></th>
           <th>{t('Purchase order')}</th><th>{t('Date')}</th><th>{t('Store')}</th><th>{t('Received, not billed')}</th></tr></thead>
           <tbody>{orders.map(o => { const off = clash(o, first); return <tr key={o.poId} className={off ? 'muted' : undefined} data-testid={`bill-multi-po-${o.docNo}`}>
             <td className="sel-cell"><input type="checkbox" className="sel-check" checked={picked.includes(o.poId)} disabled={!!off && !picked.includes(o.poId)} onChange={() => toggle(o.poId)} aria-label={`${t('Bill')} ${o.docNo}`} data-testid={`bill-multi-pick-${o.docNo}`} /></td>
@@ -210,7 +212,7 @@ export function BillMulti({ supplierId, poIds, fromForm, draft }: { supplierId?:
       </Section>}
       {chosen.length > 0 && <Section title="Quantities and prices to bill">
         <p className="small" data-testid="bill-multi-lines-count">{tf('{n} of {m} lines selected', { n: chosen.filter(lineOn).length, m: chosen.length })}</p>
-        <table className="dt" data-testid="bill-multi-lines"><thead><tr><th className="sel-cell"><SelCheck state={linesState} onChange={() => setOffLines(linesState === 'all' ? new Set(chosen.map(k)) : new Set())} label={t('Select every line')} testid="bill-multi-lines-all" /></th>
+        <table className="dt dt-stack" data-testid="bill-multi-lines"><thead><tr><th className="sel-cell" data-all={t('Select all')}><SelCheck state={linesState} onChange={() => setOffLines(linesState === 'all' ? new Set(chosen.map(k)) : new Set())} label={t('Select every line')} testid="bill-multi-lines-all" /></th>
           <th>{t('Purchase order')}</th><th>{t('Item')}</th><ItemHeads /><th className="num">{t('Received, not billed')}</th><th className="num">{t('Bill now')}</th><th className="num">{t('Unit price')}</th><th className="num">{t('With tax')}</th></tr></thead>
           <tbody>{chosen.map(r => <tr key={k(r)} className={lineOn(r) ? undefined : 'muted'} data-testid={`bill-multi-line-${r.docNo}-${r.lineNo}`}>
             <td className="sel-cell"><SelCheck state={lineOn(r)} onChange={() => setOffLines(s => toggleSel(s, k(r)))} label={`${r.docNo} ${t('line')} ${r.lineNo}`} testid={`bill-multi-line-on-${r.docNo}-${r.lineNo}`} /></td>
@@ -268,16 +270,17 @@ export function QuoteMulti({ customerId, fromForm }: { customerId?: string; from
   const t = (x: string) => tr(x)
   return (
     <Drawer xwide dirty={picked.length > 0} title="One sales order from several quotations" subtitle="Tick the customer's open quotations; their lines go on one sales order and each quotation is marked accepted."
-      footer={<Actions><Btn perm={['sales', 'create']} variant="primary" icon={<ClipboardList size={16} />} disabled={busy || !ready} onClick={save} data-testid="quote-multi-save">Make sales order</Btn></Actions>}>
+      footer={<Actions><Btn perm={['sales', 'create']} variant="primary" icon={<ClipboardList size={16} />} disabled={busy || !ready || (!!cust && frozen(idx.data, cust))} onClick={save} data-testid="quote-multi-save">Make sales order</Btn></Actions>}>
       <div className="form-grid">
-        <Field label="Customer" required><MasterSelect kind="customer" value={cust} onChange={pickCustomer} testid="quote-multi-customer"><option value="">Choose…</option>{idx.data.customers.filter(c => !c.inactive).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect></Field>
+        <Field label="Customer" required><MasterSelect kind="customer" value={cust} onChange={pickCustomer} testid="quote-multi-customer"><option value="">Choose…</option>{idx.data.customers.filter(c => !c.inactive).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect>{cust && <PartyRating type="customers" id={cust} />}</Field>
         <Field label="Ship from" required><MasterSelect kind="warehouse" value={store} onChange={setWh} testid="quote-multi-wh"><option value="">{first ? 'Choose…' : 'Tick a quotation first'}</option>{stores.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
         <Field label="Customer reference"><input value={ref} onChange={e => setRef(e.target.value)} placeholder="Optional, e.g. their PO number" data-testid="quote-multi-ref" /></Field>
       </div>
+      <FrozenBanner id={cust} />
       {cust && !quotes.length && <p className="muted" data-testid="quote-multi-none">{t('This customer has no open quotation that can still be accepted.')}</p>}
       {quotes.length > 0 && <Section title="Open quotations of this customer">
         <p className="muted small">{t('Quotations go on one order only when they are for the same branch and in the same currency. The first one ticked decides. Tick at least two.')}</p>
-        <table className="dt" data-testid="quote-multi-list"><thead><tr><th className="sel-cell"><SelCheck state={state} onChange={pickAll} disabled={!fits.length} label={t('Select every quotation that can go on this order')} testid="quote-multi-pick-all" /></th>
+        <table className="dt dt-stack" data-testid="quote-multi-list"><thead><tr><th className="sel-cell" data-all={t('Select all')}><SelCheck state={state} onChange={pickAll} disabled={!fits.length} label={t('Select every quotation that can go on this order')} testid="quote-multi-pick-all" /></th>
           <th>{t('Quotation')}</th><th>{t('Date')}</th><th>{t('Valid until')}</th><th>{t('Items')}</th><th className="num">{t('Net')}</th></tr></thead>
           <tbody>{quotes.map(q => { const off = clash(q, first); return <tr key={q.id} className={off ? 'muted' : undefined} data-testid={`quote-multi-q-${q.no}`}>
             <td className="sel-cell"><input type="checkbox" className="sel-check" checked={picked.includes(q.id)} disabled={!!off && !picked.includes(q.id)} onChange={() => toggle(q.id)} aria-label={`${t('Order')} ${q.no}`} data-testid={`quote-multi-pick-${q.no}`} /></td>
@@ -416,7 +419,7 @@ export function ReturnMulti({ side, partyId, fromForm, draft }: { side: 'custome
       {sources.length > 0 && <Section title={cust ? 'Invoices with goods that can come back' : 'Orders with goods that can go back'}>
         <p className="muted small">{t('Documents go on one return only when they are for the same branch and in the same currency. The first one ticked decides.')}</p>
         {docList.box}{docList.none}
-        {!docList.none && <table className="dt" data-testid="ret-multi-docs"><thead><tr><th className="sel-cell"><SelCheck state={docsState} onChange={pickAll} disabled={!fits.length} label={t('Select every document that can go on this return')} testid="ret-multi-pick-all" /></th>
+        {!docList.none && <table className="dt dt-stack" data-testid="ret-multi-docs"><thead><tr><th className="sel-cell" data-all={t('Select all')}><SelCheck state={docsState} onChange={pickAll} disabled={!fits.length} label={t('Select every document that can go on this return')} testid="ret-multi-pick-all" /></th>
           <th>{docWord}</th><th>{t('Date')}</th><th>{t('Store')}</th><th>{t('Can come back')}</th></tr></thead>
           <tbody>{docList.rows.map(o => { const off = clash(o, first); return <tr key={o.docId} className={off ? 'muted' : undefined} data-testid={`ret-multi-doc-${o.docNo}`}>
             <td className="sel-cell"><input type="checkbox" className="sel-check" checked={picked.includes(o.docId)} disabled={!!off && !picked.includes(o.docId)} onChange={() => toggle(o.docId)} aria-label={`${t('Return on')} ${o.docNo}`} data-testid={`ret-multi-pick-${o.docNo}`} /></td>
@@ -426,7 +429,7 @@ export function ReturnMulti({ side, partyId, fromForm, draft }: { side: 'custome
         {docList.pager}
       </Section>}
       {chosen.length > 0 && <Section title="What comes back">
-        <table data-qcols="5 6" className="dt" data-testid="ret-multi-lines"><thead><tr><th>{docWord}</th><th>{t('Item')}</th><ItemHeads /><th className="num">{t('Can come back')}</th><th className="num">{t('Return now')}</th><th className="num">{t('Unit price')}</th><th className="num">{t('Value')}</th></tr></thead>
+        <table data-qcols="5 6" className="dt dt-stack" data-testid="ret-multi-lines"><thead><tr><th>{docWord}</th><th>{t('Item')}</th><ItemHeads /><th className="num">{t('Can come back')}</th><th className="num">{t('Return now')}</th><th className="num">{t('Unit price')}</th><th className="num">{t('Value')}</th></tr></thead>
           <tbody>{chosen.map(r => <tr key={k(r)} data-testid={`ret-multi-line-${r.docNo}-${r.lineNo}`}>
             <td>{r.docNo} · {r.lineNo}</td><td><b>{r.sku}</b> <span className="muted">{r.name}</span>{!r.stock && <div className="muted small" data-testid={`ret-multi-credit-only-${r.docNo}-${r.lineNo}`}>{t('Not kept in stock: credited only')}</div>}</td><ItemCols sku={r.sku} desc={r.description} />
             <td className="num">{fmtQty(r.max)}</td>

@@ -83,7 +83,7 @@ test('R01 sales role: nothing to invoice until the goods go out; then invoices w
   expect(o.lines.find(l => l.sku === 'SWT-1G')!.invoiced).toBe('0.0000')
   // the invoice opens: the journey shows order, delivery note, invoice, and the delivery receipt as the next step
   const inv = drawer(page)
-  await expect(inv.getByTestId('journey-receipt')).toBeVisible()
+  await expect(inv.getByTestId('fact-receipt')).toBeVisible()
   await inv.getByTestId('inv-drc').click()
   await inv.getByTestId('drc-who').fill('Rashid (site store)')
   await shot(page, '722-invoice-delivery-receipt-form')

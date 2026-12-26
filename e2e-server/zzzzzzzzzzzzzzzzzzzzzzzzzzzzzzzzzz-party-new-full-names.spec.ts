@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { addItem } from './add-item'
 import { completeTax } from './party-helpers'
+import { showAllHome } from './home-open'
 
 /* 20 Dec (client): "customer/supplier don't have +new button in any of the forms" and "in every screen customers/supplier
    name should show complete".
@@ -22,7 +23,8 @@ const signIn = async (page: Page, who: string) => {
   await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
 }
 const closeAll = async (page: Page) => { for (let k = 0; k < 6 && await page.locator('.drawer').count(); k++) { await page.keyboard.press('Escape'); const d = page.getByRole('button', { name: /^Discard/ }); if (await d.count()) await d.first().click() } }
-const signOut = async (page: Page) => { await closeAll(page); await page.getByTestId('user-menu').click(); await page.getByTestId('sign-out-top').click(); await expect(page.getByTestId('server-login')).toBeVisible() }
+// the sign-in page shows before the server has heard of the sign-out: opening the app in between would still be the old user
+const signOut = async (page: Page) => { await closeAll(page); const heard = page.waitForResponse('**/api/auth/logout'); await page.getByTestId('user-menu').click(); await page.getByTestId('sign-out-top').click(); await expect(page.getByTestId('server-login')).toBeVisible(); await heard }
 const popup = (page: Page) => page.locator('.drawer.drawer-quick').last()
 /** the switch, as the Owner sets it (the API the Settings checkbox calls) */
 const setPickOnly = async (page: Page, on: boolean) => expect((await page.request.put('/api/company/party-new', { data: { pickOnly: on } })).ok()).toBe(true)
@@ -201,7 +203,7 @@ test('long names in full: Home top customers, a phone invoice and customer panel
   await expect(page.locator('.toast').last()).toContainText(/Sales invoice INV-\d{4}-\d{5} raised/)
   await closeAll(page)
   // Home, Top customers: the whole name on the chart, wrapped onto lines
-  await page.goto('/#/reports/home')
+  await page.goto('/#/reports/home'); await showAllHome(page)
   const tick = page.locator(`svg text[data-full-name="${LONG_C(n)}"]`).first()
   await tick.scrollIntoViewIfNeeded()
   await expect(tick).toBeVisible()

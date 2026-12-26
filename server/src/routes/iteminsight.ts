@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { withCompany, type Tx } from '../db.js'
 import { can, forbidden, notFound, requirePerm, type Principal } from '../access.js'
 import { audit } from '../audit.js'
+import { availableTotal, committedAt } from '../backorders.js'
 import { me } from '../app.js'
 import { seesSales, seesAllCustomers, seesPurchase } from './pricehistory.js'
 
@@ -60,13 +61,13 @@ export async function itemInsightRoutes(app: FastifyInstance) {
 
       // stock in the user's warehouses, and what open orders still bring
       const st = (await tx.query<{ avail: string; net: string }>(
-        `SELECT COALESCE(sum(greatest(b.on_hand - b.reserved, 0)), 0)::text AS avail, COALESCE(sum(b.on_hand - b.reserved), 0)::text AS net FROM stock_balance b JOIN warehouse w ON w.company_id=b.company_id AND w.id=b.wh
+        `SELECT ${availableTotal('b')}::text AS avail, COALESCE(sum(b.on_hand - ${committedAt('b')}), 0)::text AS net FROM stock_balance b JOIN warehouse w ON w.company_id=b.company_id AND w.id=b.wh
           WHERE b.company_id=$1 AND b.sku=$2 AND ($3::text[] IS NULL OR w.branch_id = ANY($3))`, [p.companyId, q.sku, br])).rows[0]!
       const inbound = Number((await tx.query<{ q: string }>(
         `SELECT COALESCE(sum(l.qty - l.received_qty), 0)::text AS q FROM purchase_order_line l JOIN purchase_order o ON o.company_id=l.company_id AND o.id=l.po_id
           WHERE l.company_id=$1 AND l.sku=$2 AND o.status NOT IN ('draft','cancelled','closed') AND l.qty > l.received_qty AND ($3::text[] IS NULL OR o.branch_id = ANY($3))`,
         [p.companyId, q.sku, br])).rows[0]!.q)
-      // shown never below zero in any warehouse; what to buy is worked out from the net, so a shortage is still bought
+      // on hand less committed over the warehouses, shown never below zero; what to buy is worked out from the net, so a shortage is still bought
       const available = Number(st.avail), net = Number(st.net)
 
       // the latest posted purchase from each supplier (the bill, or the order while not billed), newest first

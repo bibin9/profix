@@ -3,6 +3,7 @@ import { D, r2, r4, Decimal, QTY_MAX, qtyTooLarge } from './money.js'
 import { badRequest, conflict, notFound } from './access.js'
 import { fillBackOrders } from './backorders.js'
 import { postJournal } from './ledger.js'
+import { itemPosting } from './itemLedger.js'
 
 /** The stock engine: one ledger, company-wide moving average cost, no negative stock (unless a delivery is allowed to go
  *  out without it: client list 23 Dec, DN-04). */
@@ -51,11 +52,13 @@ export async function addBookValue(tx: Tx, companyId: string, sku: string, delta
 /** Record a change of stock value that moved no goods (a bill price difference, a landed charge, a landed cost
  *  voucher) so the screens, which rebuild the average cost from the stock moves, apply it too (retest 11 Dec: Items
  *  showed 3,000 while the ledger held 3,024). It changes no posting; the caller has already posted and moved the cost. */
-export async function recordCostAdjust(tx: Tx, companyId: string, f: { sku: string; date: string; amount: Decimal; sourceType: 'bill_price' | 'bill_landed' | 'landed_voucher'; sourceId: string; docNo: string }) {
-  if (r2(f.amount).isZero()) return
-  await tx.query(`INSERT INTO item_cost_adjust (company_id, sku, adj_date, amount, after_move_id, source_type, source_id, doc_no)
-                  VALUES ($1,$2,$3,$4,COALESCE((SELECT max(id) FROM stock_move WHERE company_id=$1), 0),$5,$6,$7)`,
-    [companyId, f.sku, f.date, r2(f.amount).toFixed(2), f.sourceType, f.sourceId, f.docNo])
+export async function recordCostAdjust(tx: Tx, companyId: string, f: { sku: string; date: string; amount: Decimal; sourceType: 'bill_price' | 'bill_landed' | 'landed_voucher' | 'transfer_write_off'; sourceId: string; docNo: string;
+  /** goods that left with the value (a write-off on a transfer), below zero */
+  qty?: Decimal }) {
+  if (r2(f.amount).isZero() && !f.qty) return
+  await tx.query(`INSERT INTO item_cost_adjust (company_id, sku, adj_date, amount, after_move_id, source_type, source_id, doc_no, qty)
+                  VALUES ($1,$2,$3,$4,COALESCE((SELECT max(id) FROM stock_move WHERE company_id=$1), 0),$5,$6,$7,$8)`,
+    [companyId, f.sku, f.date, r2(f.amount).toFixed(2), f.sourceType, f.sourceId, f.docNo, (f.qty ?? D(0)).toFixed(4)])
 }
 async function lockBalance(tx: Tx, companyId: string, sku: string, wh: string) {
   await tx.query('INSERT INTO stock_balance (company_id, sku, wh) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', [companyId, sku, wh])
@@ -293,9 +296,10 @@ async function settleShortfall(tx: Tx, d: MoveDoc, f: { sku: string; wh: string;
   await tx.query('UPDATE item_cost SET book_value = book_value - $3 WHERE company_id=$1 AND sku=$2', [d.companyId, f.sku, amount.toFixed(2)])
   await tx.query('INSERT INTO stock_shortfall_cost (company_id, sku, doc_id, doc_no, qty, amount) VALUES ($1,$2,$3,$4,$5,$6)',
     [d.companyId, f.sku, d.docId, d.docNo, Decimal.min(s.owed, f.qty).toFixed(4), amount.toFixed(2)])
+  const led = await itemPosting(tx, d.companyId, [f.sku]), cogs = led.to('cogs', f.sku), inv = led.to('inventory', f.sku)
   await postJournal(tx, { companyId: d.companyId, userId: d.userId, date: d.date, branchId: w.branchId, sourceType: 'stock_shortfall', sourceId: d.docId,
     narration: `${f.sku}: cost of goods delivered before ${d.docNo} received them`,
-    lines: amount.gt(0) ? [{ purpose: 'cogs', debit: amount }, { purpose: 'inventory', credit: amount }] : [{ purpose: 'inventory', debit: amount.neg() }, { purpose: 'cogs', credit: amount.neg() }] })
+    lines: amount.gt(0) ? [{ ...cogs, debit: amount }, { ...inv, credit: amount }] : [{ ...inv, debit: amount.neg() }, { ...cogs, credit: amount.neg() }] })
 }
 
 /**
@@ -389,6 +393,31 @@ export async function stockOut(tx: Tx, d: MoveDoc, f: { sku: string; wh: string;
     await writeMove(tx, d, { sku: f.sku, wh: f.wh, kind: f.kind, qtyOut: b.qty, unitCost: unit, value: v, balance: running, batchNo: b.batchNo })
   }
   return { value, unitCost: unit, batches: picked }
+}
+
+/**
+ * Goods lost on a transfer and written off. They left their store at the dispatch (no store holds them, so no stock move), but the
+ * company still counted them: here they leave its quantity and value too, at the value taken off Goods in transit. Any gap
+ * between that and today's cost stays with the stock still held, so the item's value and the ledger go on agreeing.
+ */
+export async function writeOffInTransit(tx: Tx, d: MoveDoc, f: { sku: string; qty: Decimal; value: Decimal }) {
+  const v = await valuationOf(tx, d.companyId)
+  guardDate(v, d.date)
+  const cost = await lockCost(tx, d.companyId, f.sku), left = D(cost.qty).minus(f.qty)
+  if (v.method === 'fifo') {
+    const took = await consumeLayers(tx, d.companyId, f.sku, f.qty, D(cost.avg_cost))
+    if (left.gt(0)) await addCostToLayers(tx, d.companyId, f.sku, took.minus(f.value), left)
+    await refreshFifoAverage(tx, d.companyId, f.sku)
+  }
+  const avg = v.method === 'fifo' || left.lte(0) ? null : Decimal.max(r4(D(cost.qty).mul(cost.avg_cost).minus(f.value).div(left)), 0).toFixed(4)
+  await tx.query('UPDATE item_cost SET qty = qty - $3, book_value = book_value - $4, avg_cost = COALESCE($5::numeric, avg_cost) WHERE company_id=$1 AND sku=$2',
+    [d.companyId, f.sku, f.qty.toFixed(4), f.value.toFixed(2), avg])
+  await recordCostAdjust(tx, d.companyId, { sku: f.sku, date: d.date, amount: f.value.neg(), qty: f.qty.neg(), sourceType: 'transfer_write_off', sourceId: d.docId, docNo: d.docNo })
+  // numbered units are gone, not on the way for good
+  if ((await batchInfo(tx, d.companyId, f.sku)).serial)
+    await tx.query(`UPDATE item_serial SET status='out', out_date=$4, out_kind='adjust_out', out_doc_type=$5, out_doc_id=$3, out_doc_no=$6, transit_doc=NULL
+                     WHERE company_id=$1 AND serial_no IN (SELECT serial_no FROM item_serial WHERE company_id=$1 AND sku=$2 AND status='in_transit' AND transit_doc=$3 ORDER BY seq LIMIT $7)`,
+      [d.companyId, f.sku, d.docId, d.date, d.docType, d.docNo, wholeUnits(f.sku, f.qty)])
 }
 
 /** Split chosen batches into the first `qty` and the rest (a delivery taken partly from its reservation). */

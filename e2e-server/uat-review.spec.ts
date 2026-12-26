@@ -437,11 +437,12 @@ test('UX review 11 Dec, problem 7: an unpaid invoice has one stepper and Receive
   await page.getByTestId('inv-save').click()
   await expect(page.locator('.toast').last()).toContainText(/Sales invoice INV-\d{4}-\d{5} raised/)
   const dr = page.locator('.drawer').last()
-  // one stepper: the shared chain (UAT 11 Dec) carries the payment step, and no second stepper is drawn
+  // 26 Dec (client): the step bar is hidden; the strip shows the invoice's own details instead
   // a direct invoice (no sales order) shows the same chain as its steps (inv-steps); one from an order shows inv-journey
   await expect(dr.locator('[data-testid="inv-journey"], [data-testid="inv-steps"]').first()).toBeVisible()
-  await expect(dr.getByTestId('doc-steps')).toHaveCount(1)
-  await expect(dr.getByTestId('journey-paid')).toContainText('open')
+  await expect(dr.getByTestId('doc-steps')).toHaveCount(0)
+  await expect(dr.getByTestId('doc-facts')).toContainText('Balance due')
+  await expect(dr.getByTestId('inv-balance')).not.toHaveText('AED 0.00')
   // Receive payment is in the footer, in view without scrolling, and takes you to the form
   await expect(dr.getByTestId('inv-receive')).toBeInViewport()
   await shot(page, 'ux7-unpaid-invoice-footer')
@@ -453,9 +454,9 @@ test('UX review 11 Dec, problem 7: an unpaid invoice has one stepper and Receive
   await shot(page, 'ux7-payment-form')
   await dr.getByTestId('inv-pay-save').click()
   await expect(page.locator('.toast').last()).toContainText(/Receipt \S+ of .* recorded against INV-/)
-  // paid: the step is done and its button goes
+  // paid: nothing is left and its button goes
   await expect(dr.getByTestId('inv-receive')).toHaveCount(0)
-  await expect(dr.getByTestId('journey-paid')).toContainText('Settled')
+  await expect(dr.getByTestId('inv-balance')).toHaveText('AED 0.00')
   await shot(page, 'ux7-paid')
 })
 

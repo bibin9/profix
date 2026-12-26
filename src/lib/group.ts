@@ -129,7 +129,7 @@ export function interBalances(d: Data) {
 
 /* ---------------- demo data ---------------- */
 export function seedGroup(d: Data, T: string) {
-  d.entities = [{ id: 'ent-main', name: 'Marwa Coast Trading', legalName: d.company.legalName, trn: d.company.trn, branches: [], head: true, customerId: '', supplierId: '' }]
+  d.entities = [{ id: 'ent-main', name: 'Delmon Trading', legalName: d.company.legalName, trn: d.company.trn, branches: [], head: true, customerId: '', supplierId: '' }]
   d.interCos = []
   // the head company trades with the others through its own customer / supplier records too
   const head = d.entities[0]
@@ -138,7 +138,7 @@ export function seedGroup(d: Data, T: string) {
   d.suppliers.push({ id: 's-grp1', code: `S-${String(d.suppliers.length + 1).padStart(3, '0')}`, ...party })
   head.customerId = 'c-grp1'; head.supplierId = 's-grp1'
   head.branches = d.branches.map(b => b.id)
-  const auh = addEntity(d, { name: 'Marwa Coast Abu Dhabi', legalName: 'Marwa Coast Electrical Abu Dhabi LLC', trn: '100458270400003', branches: ['BR-AUH'], id: 'ent-auh' }, 'u1')
+  const auh = addEntity(d, { name: 'Delmon Abu Dhabi', legalName: 'Delmon Electrical Abu Dhabi LLC', trn: '100458270400003', branches: ['BR-AUH'], id: 'ent-auh' }, 'u1')
   // a monthly shared-services fee from head office to Abu Dhabi
   for (const back of [62, 32, 2]) {
     const date = addDays(T, -back)

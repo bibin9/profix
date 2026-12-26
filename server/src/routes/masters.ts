@@ -4,15 +4,19 @@ import { randomUUID } from 'node:crypto'
 import { withCompany, cq, type Tx } from '../db.js'
 import { audit } from '../audit.js'
 import { requirePerm, can, forbidden, notFound, badRequest, conflict, type Principal } from '../access.js'
+import { freezeSql, mayUnlock } from '../freeze.js'
 import { nextCode } from '../numbering.js'
 import { parseDec, D } from '../money.js'
 import { me } from '../app.js'
 import { partyGroup } from './customergroups.js'
-import { baseCurrency } from '../fx.js'
+import { familyWords } from './variants.js'
+import { baseCurrency, MAX_ALLOWED } from '../fx.js'
 import { checkListValue, ensureListValue, customDef, type Entity } from '../lists.js'
 import { requireBranch, canBranch, seesStockCost } from '../access.js'
 import { nextDocNo } from '../numbering.js'
 import { postJournal } from '../ledger.js'
+import { itemPosting, setItemLedgers, itemsOnAccount, maySetLedgers } from '../itemLedger.js'
+import { LEDGER_KINDS, type LedgerKind } from '../itemLedgerKinds.js'
 import { stockIn, stockItem, warehouse, checkQty, today } from '../stock.js'
 import { BatchInZ } from '../batchz.js'
 import { groupType } from './coa.js'
@@ -59,6 +63,8 @@ async function itemDetails(tx: Tx, companyId: string, sku: string, a: { uom: str
   if (!set.length) return
   await tx.query(`UPDATE item SET ${set.map(([c], i) => `${c}=${c === 'buy_uom' || c === 'sell_uom' ? `NULLIF($${i + 3}::text,'')` : `$${i + 3}`}`).join(', ')} WHERE company_id=$1 AND sku=$2`, [companyId, sku, ...set.map(([, v]) => v)])
 }
+/** An item's own ledger accounts, by kind of entry. Left out = unchanged; '' or null = the company's usual account. */
+const LedgersIn = z.object(Object.fromEntries(LEDGER_KINDS.map(k => [k, z.string().trim().max(20).nullish()])) as Record<LedgerKind, z.ZodOptional<z.ZodNullable<z.ZodString>>>).partial().optional()
 /**
  * Cost centre and the company's own list fields on an item or a party. Left out = unchanged; '' clears.
  * Each value must be on its list and active; a record may keep a value since deactivated.
@@ -114,13 +120,22 @@ async function partyDiscount(tx: Tx, p: Principal, id: string, want: string | un
   if (!can(p, 'sales', 'create')) throw forbidden('Only sales staff who create quotations and orders can change a customer\'s discount.')
   await tx.query('UPDATE party SET default_discount=$3 WHERE company_id=$1 AND id=$2', [p.companyId, id, want])
 }
-/** The currencies a customer may be sold in (25 Dec): left out = unchanged, empty = any. A list always holds the billing
+/** The currencies a customer may be sold in (25 Dec) or a supplier bought from in (26 Dec), three at most: left out = unchanged, empty = any. A list always holds the billing
  *  currency, also when only that is changed; one since switched off in Currencies may stay where it already was. */
 async function partyCurrencies(tx: Tx, p: Principal, id: string, want: string[] | undefined, billing: string, was: string[] = []) {
   const ask = want ?? was, next: string[] = []
   if (ask.length) for (const c of new Set([billing, ...ask])) next.push(c === billing ? c : (await checkListValue(tx, p.companyId, 'currency', c, was.includes(c) ? c : undefined)).code)
   if (JSON.stringify(next) === JSON.stringify(was)) return
+  // a longer list from before the limit may stay or get shorter, but takes nothing new
+  if (next.length > MAX_ALLOWED && next.some(c => !was.includes(c))) throw badRequest(`Choose at most ${MAX_ALLOWED} allowed currencies, the billing currency included. Remove one first.`)
   await tx.query('UPDATE party SET allowed_currencies=$3 WHERE company_id=$1 AND id=$2', [p.companyId, id, next])
+}
+/** The customer's own days before they are frozen for not paying (26 Dec): left out = unchanged. Only those who may unlock
+ *  customers change it, so a salesman cannot lift a freeze from the customer form; the form saves with it unchanged. */
+async function partyFreezeDays(tx: Tx, p: Principal, id: string, want: number | null | undefined, was: number | null = null) {
+  if (want === undefined || want === was) return
+  if (!mayUnlock(p)) throw forbidden('Only an administrator or Finance can change when a customer is frozen.')
+  await tx.query('UPDATE party SET freeze_days=$3 WHERE company_id=$1 AND id=$2', [p.companyId, id, want])
 }
 async function partyAttrs(tx: Tx, companyId: string, id: string, a: { category?: string; customerType?: string; slab?: string; salesmanId?: string | null }) {
   // the customer's own salesman: left out = unchanged, null = none; only an active user of this company
@@ -166,6 +181,7 @@ const ItemIn = z.object({
   // item catalogue (BR-17 to BR-19): its place in the category tree and its attribute values; left out = unchanged
   catId: z.string().trim().max(40).nullish(), spec: z.record(z.string().trim().min(1).max(40), z.string().trim().max(200)).optional(),
   ...ExtrasIn,
+  ledgers: LedgersIn,
 })
 type ItemInT = z.infer<typeof ItemIn>
 
@@ -201,10 +217,12 @@ const PartyIn = z.object({
   city: z.string().trim().max(80).default(''), state: z.string().trim().max(80).default(''), poBox: z.string().trim().max(20).default(''), postalCode: z.string().trim().max(20).default(''),
   country: z.string().trim().toUpperCase().length(2).default('AE'), trn: trn.nullish().or(z.literal('').transform(() => null)),
   creditDays: z.number().int().min(0).max(365).default(0), creditLimit: dec('Credit limit', 2).default('0'),
+  // customers: days past due after which they are frozen (26 Dec): left out = unchanged, null = the company's setting, 0 = never
+  freezeDays: z.number().int().min(0).max(3650).nullish(),
   vatTreatment: z.enum(['standard', 'zero', 'overseas']).default('standard'),
   // left out: the company's base currency for a new party, unchanged for an existing one
   currency: z.string().trim().toUpperCase().refine(v => v === '' || v.length === 3, 'Choose a currency.').default(''),
-  // customers' allowed currencies (25 Dec): left out = unchanged, empty = any currency; the billing currency is always one of them
+  // allowed currencies (customers 25 Dec, suppliers 26 Dec): left out = unchanged, empty = the billing currency only; the billing currency is always one of them
   allowedCurrencies: z.array(z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/, 'Choose a currency.')).max(200).optional(),
   stage: z.enum(['Lead', 'Qualified', 'Customer', 'Inactive']).nullish(),
   // customers' report attributes: left out = unchanged
@@ -281,7 +299,7 @@ function checkItem(it: ItemInT) {
 const ITEM_COLS = `i.sku, i.name, i.barcode, i.uom, i.category, i.item_group AS "group", i.kind, i.std_cost AS "stdCost", i.sale_price AS "salePrice",
   i.min_price AS "minPrice", i.reorder_level AS "reorderLevel", i.tax_code AS "taxCode", i.hs_code AS "hsCode", i.origin, i.old_code AS "oldCode", i.batch_tracked AS "batchTracked", i.has_expiry AS "hasExpiry", i.active, i.version, i.unapproved,
   i.brand, i.division, i.department, i.item_type AS "itemType", i.part_number AS "partNumber", i.description, i.shelf_life_days AS "shelfLifeDays", i.serial_tracked AS "serialTracked",
-  i.serial_prefix AS "serialPrefix", i.buy_uom AS "buyUom", i.sell_uom AS "sellUom", i.bin, i.color, i.finish, i.size, i.cost_centre AS "costCentre", i.attrs, i.paper,
+  i.serial_prefix AS "serialPrefix", i.buy_uom AS "buyUom", i.sell_uom AS "sellUom", i.bin, i.color, i.finish, i.size, i.cost_centre AS "costCentre", i.attrs, i.paper, i.ledgers,
   i.cat_id AS "catId", i.spec, i.has_variants AS "hasVariants", i.variant_of AS "variantOf",
   (SELECT pp.id FROM item_picture pp WHERE pp.company_id=i.company_id AND pp.sku=i.sku AND pp.removed_at IS NULL) AS "pictureId",
   (SELECT pp.id FROM item_picture pp WHERE pp.company_id=i.company_id AND pp.sku=i.variant_of AND pp.removed_at IS NULL) AS "familyPictureId"`
@@ -371,7 +389,7 @@ function vatFromStatus<T extends { vatStatus?: string; vatTreatment: 'standard' 
   return { ...b, vatTreatment: b.vatStatus === 'outside' ? (kind === 'customer' ? 'zero' : 'overseas') : 'standard' }
 }
 
-const PARTY_COLS = `id, kind, code, name, contact, phone, email, address, address2, area, city, state, po_box AS "poBox", postal_code AS "postalCode", country, trn, credit_days AS "creditDays", credit_limit AS "creditLimit",
+const PARTY_COLS = `id, kind, code, name, contact, phone, email, address, address2, area, city, state, po_box AS "poBox", postal_code AS "postalCode", country, trn, credit_days AS "creditDays", credit_limit AS "creditLimit", freeze_days AS "freezeDays",
   vat_treatment AS "vatTreatment", currency, allowed_currencies AS "allowedCurrencies", stage, active, version, counterpart_id AS "counterpartId", category, customer_type AS "customerType", slab, salesman_id AS "salesmanId", cost_centre AS "costCentre", attrs, price_list_id AS "priceListId", default_discount AS "defaultDiscount", customer_group_id AS "customerGroupId", payment_terms_id AS "paymentTermsId",
   bank_name AS "bankName", bank_account_name AS "bankAccountName", bank_account_no AS "bankAccountNo", iban, swift,
   party_type AS "partyType", first_name AS "firstName", last_name AS "lastName", legal_name AS "legalName", phone_code AS "phoneCode",
@@ -488,8 +506,9 @@ export async function postOpening(tx: Tx, p: Principal, sku: string, o: z.infer<
     const rate = D(st.unitCost ?? o.unitCost)
     const r = await stockIn(tx, { companyId: p.companyId, userId: p.userId, date, docType: 'OPN', docId: id, docNo }, { sku, wh: w.id, qty: st.qty, unitCost: rate, kind: 'opening', newStock: true, batches: st.batches })
     await tx.query('INSERT INTO stock_adjustment_line (company_id, adjustment_id, line_no, sku, qty, unit_cost) VALUES ($1,$2,1,$3,$4,$5)', [p.companyId, id, sku, st.qty.toFixed(4), rate.toFixed(4)])
+    const led = await itemPosting(tx, p.companyId, [sku])
     await postJournal(tx, { companyId: p.companyId, userId: p.userId, date, branchId: w.branchId, sourceType: 'stock_adjustment', sourceId: id,
-      narration: `Opening stock ${docNo}: ${sku} at ${w.name}`, lines: [{ purpose: 'inventory', debit: r.value }, { purpose: 'opening', credit: r.value }] })
+      narration: `Opening stock ${docNo}: ${sku} at ${w.name}`, lines: [{ ...led.to('inventory', sku), debit: r.value }, { purpose: 'opening', credit: r.value }] })
     await audit(tx, p, 'opening', 'item', sku, null, { docNo, wh: w.id, qty: st.qty.toFixed(), unitCost: rate.toFixed(4) }, ip)
     docs.push({ id, docNo, wh: w.id, whName: w.name, qty: st.qty.toFixed(4), value: r.value.toFixed(2) })
   }
@@ -520,6 +539,7 @@ async function addItem(tx: Tx, p: Principal, body: ItemInT, ip?: string) {
   await itemAttrs(tx, p.companyId, it.sku, it)
   await itemDetails(tx, p.companyId, it.sku, it)
   await masterExtras(tx, p.companyId, 'item', ['sku', it.sku], 'item', it)
+  await setItemLedgers(tx, p, it.sku, it.ledgers)
   if (it.catId !== undefined || it.spec) await fileItem(tx, p.companyId, it.sku, it.catId ?? null, it.spec, { isNew: true })
   else { const n = await nodeFor(tx, p.companyId, it.category, it.group); if (n) await tx.query('UPDATE item SET cat_id=$3 WHERE company_id=$1 AND sku=$2', [p.companyId, it.sku, n]) }
   for (const u of it.units)
@@ -533,7 +553,7 @@ async function addItem(tx: Tx, p: Principal, body: ItemInT, ip?: string) {
 }
 const ItemEdit = ItemIn.omit({ sku: true }).extend({ version, active: z.boolean().default(true) })
 /** The whole change of an item, with every check of its form. Also run when an approved change is put to use. */
-async function saveItem(tx: Tx, p: Principal, s: string, raw: unknown, ip?: string) {
+async function saveItem(tx: Tx, p: Principal, s: string, raw: unknown, ip?: string, approved = false) {
   const it = { ...ItemEdit.parse(raw), sku: s }
   checkItem(it)
   const before = await readItem(tx, p.companyId, s)
@@ -556,6 +576,8 @@ async function saveItem(tx: Tx, p: Principal, s: string, raw: unknown, ip?: stri
   await itemAttrs(tx, p.companyId, s, it)
   await itemDetails(tx, p.companyId, s, it)
   await masterExtras(tx, p.companyId, 'item', ['sku', s], 'item', it, before)
+  // before any opening stock on the same save, so that goes to the account chosen
+  await setItemLedgers(tx, p, s, it.ledgers, { approved })
   const was = before as { catId?: string | null; spec?: Record<string, string> | null }
   if (it.catId !== undefined || it.spec) await fileItem(tx, p.companyId, s, it.catId === undefined ? was.catId ?? null : it.catId, it.spec, { isNew: false, before: was })
   else if ((before as { category: string }).category !== it.category || (before as { group: string }).group !== it.group) {
@@ -567,6 +589,7 @@ async function saveItem(tx: Tx, p: Principal, s: string, raw: unknown, ip?: stri
   for (const u of it.units)
     await tx.query('INSERT INTO item_unit (company_id, sku, uom, factor, barcode, price) VALUES ($1,$2,$3,$4,$5,$6)', [p.companyId, s, u.uom, u.factor, u.barcode ?? null, u.price ?? null])
   await writeBarcodes(tx, p.companyId, it)
+  await familyWords(tx, p.companyId, s, before as { brand?: string | null; description?: string | null })
   await audit(tx, p, 'update', 'item', s, before, { ...it, openingStock: undefined }, ip)
   // opening stock entered on an item set up earlier: posted with the change, or neither is saved
   const opening = it.openingStock ? await postOpening(tx, p, s, it.openingStock, ip) : undefined
@@ -597,7 +620,8 @@ async function addParty(tx: Tx, p: Principal, kind: PartyKind, raw: unknown, ip?
   if (kind === 'customer') await partyAttrs(tx, p.companyId, id, b)
   if (kind === 'customer') await partyPriceList(tx, p, id, b.priceListId)
   if (kind === 'customer') await partyDiscount(tx, p, id, b.defaultDiscount)
-  if (kind === 'customer') await partyCurrencies(tx, p, id, b.allowedCurrencies, b.currency)
+  if (kind === 'customer') await partyFreezeDays(tx, p, id, b.freezeDays)
+  await partyCurrencies(tx, p, id, b.allowedCurrencies, b.currency)
   if (kind === 'customer') await partyGroup(tx, p, id, b.customerGroupId)
   await partyBank(tx, p.companyId, id, b)
   await partyProfile(tx, p.companyId, id, b, kind)
@@ -632,7 +656,8 @@ async function saveParty(tx: Tx, p: Principal, kind: PartyKind, id: string, raw:
   if (kind === 'customer') await partyAttrs(tx, p.companyId, id, b)
   if (kind === 'customer') await partyPriceList(tx, p, id, b.priceListId, before.priceListId)
   if (kind === 'customer') await partyDiscount(tx, p, id, b.defaultDiscount, before.defaultDiscount)
-  if (kind === 'customer') await partyCurrencies(tx, p, id, b.allowedCurrencies, b.currency, before.allowedCurrencies)
+  if (kind === 'customer') await partyFreezeDays(tx, p, id, b.freezeDays, before.freezeDays)
+  await partyCurrencies(tx, p, id, b.allowedCurrencies, b.currency, before.allowedCurrencies)
   if (kind === 'customer') await partyGroup(tx, p, id, b.customerGroupId, before.customerGroupId)
   await partyBank(tx, p.companyId, id, b)
   await partyProfile(tx, p.companyId, id, b, kind, before)
@@ -653,7 +678,7 @@ export async function readMaster(tx: Tx, companyId: string, kind: MasterKind, ke
 /** Save an approved change. `only`: one field set from its own screen (the payment terms or price list of a party). */
 export async function writeMaster(tx: Tx, p: Principal, kind: MasterKind, key: string, raw: Record<string, unknown>, ip?: string) {
   if (raw.only) return partyLink(tx, p, kind as PartyKind, key, raw.only as PartyLink, (raw.value as string | null) ?? null, ip)
-  return kind === 'item' ? saveItem(tx, p, key, raw, ip) : saveParty(tx, p, kind, key, raw, ip)
+  return kind === 'item' ? saveItem(tx, p, key, raw, ip, true) : saveParty(tx, p, kind, key, raw, ip)
 }
 
 export async function masterRoutes(app: FastifyInstance) {
@@ -720,6 +745,31 @@ export async function masterRoutes(app: FastifyInstance) {
     // standard cost only for those who may see stock cost; Sales sees prices and stock, not cost (BRD BR-33)
     const cost = seesStockCost(p)
     return { total: Number(r.rows[0]?.total ?? 0), rows: r.rows.map(({ total: _t, ...x }) => cost ? x : { ...x, stdCost: null }) }
+  })
+
+  /** An item's own ledger accounts, set on their own by whoever keeps the chart of accounts (Finance does not edit items). */
+  app.put('/items/:sku/ledgers', async req => {
+    const p = me(req)
+    if (!maySetLedgers(p)) throw forbidden('Only the Owner and Finance choose the ledger accounts of an item.')
+    const s = (req.params as { sku: string }).sku.toUpperCase()
+    const b = z.object({ ledgers: LedgersIn.unwrap(), /** a family: its variants take the same change */ variants: z.boolean().default(false) }).parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      if (!(await tx.query('SELECT 1 FROM item WHERE company_id=$1 AND sku=$2 FOR UPDATE', [p.companyId, s])).rowCount) throw notFound('Item')
+      const set = async (s: string) => {
+        const { version: _v, unapproved: _u, ...now } = (await readItem(tx, p.companyId, s))! as Record<string, unknown>
+        return changeMaster(tx, p, 'item', s, { payload: { ...now, ledgers: b.ledgers }, ip: req.ip }, async () => {
+          const c = await setItemLedgers(tx, p, s, b.ledgers)
+          if (c) {
+            await tx.query('UPDATE item SET version=version+1 WHERE company_id=$1 AND sku=$2', [p.companyId, s])
+            await audit(tx, p, 'update', 'item', s, { ledgers: c.before }, { ledgers: c.after, ...(c.moved ? { stockMovedOn: c.moved } : {}) }, req.ip)
+          }
+          return c?.moved ?? null
+        })
+      }
+      const r = await set(s)
+      if (b.variants) for (const v of (await tx.query<{ sku: string }>('SELECT sku FROM item WHERE company_id=$1 AND variant_of=$2 ORDER BY sku', [p.companyId, s])).rows) await set(v.sku)
+      return { ...(await readItem(tx, p.companyId, s)), stockMovedOn: r.done, ...(r.waiting ? { waiting: r.waiting } : {}) }
+    })
   })
 
   /** The whole item list for the screens, in sku order, a page at a time by the last sku read (stream J, BR-35 and BR-69).
@@ -911,7 +961,7 @@ export async function masterRoutes(app: FastifyInstance) {
       partyPerm(p, kind, 'view')
       const q = PartyListQ.parse(req.query)
       const r = await cq(db, p.companyId,
-        `SELECT ${PARTY_COLS}, count(*) OVER() AS total FROM party
+        `SELECT ${PARTY_COLS}, on_stop AS "onStop", ${freezeSql()} AS freeze, count(*) OVER() AS total FROM party
           WHERE company_id=$1 AND kind=$2 AND ${activeSql(q.active)}
             AND ($3::text IS NULL OR name ILIKE '%'||$3||'%' OR code ILIKE '%'||$3||'%' OR phone LIKE '%'||$3||'%' OR trn = $3)
           ORDER BY name, id LIMIT $4 OFFSET $5`, [p.companyId, kind, q.q ?? null, q.limit, q.offset])
@@ -921,7 +971,7 @@ export async function masterRoutes(app: FastifyInstance) {
     app.get(`${path}/:id`, async req => {
       const p = me(req)
       partyPerm(p, kind, 'view')
-      const r = await cq(db, p.companyId, `SELECT ${PARTY_COLS} FROM party WHERE company_id=$1 AND kind=$2 AND id=$3`, [p.companyId, kind, (req.params as { id: string }).id])
+      const r = await cq(db, p.companyId, `SELECT ${PARTY_COLS}, on_stop AS "onStop", ${freezeSql()} AS freeze FROM party WHERE company_id=$1 AND kind=$2 AND id=$3`, [p.companyId, kind, (req.params as { id: string }).id])
       if (!r.rows[0]) throw notFound(kind === 'customer' ? 'Customer' : 'Supplier')
       return maskBank(p, r.rows[0])
     })
@@ -1072,7 +1122,7 @@ export async function masterRoutes(app: FastifyInstance) {
   app.get('/accounts', async req => {
     const p = me(req)
     requirePerm(p, 'finance', 'view')
-    return (await cq(db, p.companyId, 'SELECT code, name, type, bank, system, purpose, active, version, group_id AS "groupId" FROM account WHERE company_id=$1 ORDER BY code', [p.companyId])).rows
+    return (await cq(db, p.companyId, 'SELECT code, name, type, bank, system, purpose, active, version, group_id AS "groupId", item_use AS "itemUse" FROM account WHERE company_id=$1 ORDER BY code', [p.companyId])).rows
   })
 
   app.post('/accounts', async req => {
@@ -1105,9 +1155,15 @@ export async function masterRoutes(app: FastifyInstance) {
     const b = AccountIn.omit({ code: true }).extend({ version, active: z.boolean().default(true) }).parse(req.body)
     if (b.bank && b.type !== 'Asset') throw badRequest('A bank or cash account must be an Asset.')
     return withCompany(db, p.companyId, async tx => {
-      const before = (await tx.query('SELECT code, name, type, bank, system, active, version FROM account WHERE company_id=$1 AND code=$2', [p.companyId, code])).rows[0]
+      const before = (await tx.query('SELECT code, name, type, bank, system, active, version, item_use AS "itemUse" FROM account WHERE company_id=$1 AND code=$2', [p.companyId, code])).rows[0]
       if (!before) throw notFound('Account')
       checkFields(b, before, { name: 'name' })
+      // an item posts to it: it stays open and of its kind (whoever would change it is told which items)
+      if (b.type !== before.type || !b.active || b.bank !== before.bank) {
+        const used = await itemsOnAccount(tx, p.companyId, code)
+        if (used) throw conflict(`${code} ${before.name} is the ledger of ${used}. Choose another account on the item first.`)
+        if (before.itemUse.length && (b.type !== before.type || b.bank !== before.bank)) throw conflict(`${code} ${before.name} holds entries of items, so its type stays as it is.`)
+      }
       if (before.system && (b.type !== before.type || !b.active || b.bank !== before.bank))
         throw conflict('This account is used by automatic postings. You can rename it, but not change its type or deactivate it.')
       const r = await tx.query('UPDATE account SET name=$3, type=$4, bank=$5, active=$6, version=version+1 WHERE company_id=$1 AND code=$2 AND version=$7',

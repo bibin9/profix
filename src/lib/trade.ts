@@ -30,6 +30,8 @@ export interface TradeControls {
   maxLineDiscount: number
   /** Selling to a customer rated C or D from their own history: off, warn the salesman, or refuse grade D unless Finance gives a reason. */
   customerRisk?: 'off' | 'warn' | 'block'
+  /** Days past the due date after which a customer who has not paid is frozen: no new sale until they are unlocked; 0 = never. */
+  freezeAfter?: number
 }
 /** Before a company sets its controls: the behaviour the demo always had. */
 export const DEFAULT_CONTROLS: TradeControls = { bottomPrice: 'off', negativeStock: 'block', creditLimit: 'hold', creditDays: 'off', graceDays: 0, maxLineDiscount: 100, customerRisk: 'warn' }
@@ -38,6 +40,7 @@ export function setControls(d: Data, patch: Partial<TradeControls>, by: string) 
   const c = { ...controlsOf(d), ...patch }
   if (!(c.graceDays >= 0)) fail('Grace days must be zero or more.')
   if (!(c.maxLineDiscount >= 0 && c.maxLineDiscount <= 100)) fail('Maximum line discount must be between 0 and 100%.')
+  if (c.freezeAfter !== undefined && !(Number.isInteger(c.freezeAfter) && c.freezeAfter >= 0 && c.freezeAfter <= 3650)) fail('Enter the days before a customer is frozen as a whole number, 0 for never.')
   d.company.controls = c
   audit(d, by, 'controls', 'Controls', 'Selling and stock controls changed', Object.entries(patch).map(([k, v]) => `${k}: ${v}`).join(', '))
 }

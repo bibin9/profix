@@ -1,4 +1,5 @@
 import { SlideBar, SlideSide, useSlide } from '../components/Slide'
+import { DateSlicer } from '../components/DateSlicer'
 import { useEffect, useState } from 'react'
 import { AlertTriangle, Ban, BellRing, CalendarCheck, CheckCircle2, Lock, Mail, MessageCircle, Printer, Send, Unlock, Users, Wallet, Eye } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -12,7 +13,10 @@ import { letterView, printView, printedHtml } from '../lib/printDoc'
 import { currencyView, ledgerView } from '../lib/statementPaper'
 import { ageingLabel, companyPaper } from '../lib/paperView'
 import { ageingRows } from '../lib/customerPaper'
+import { AgeBucketPicker } from '../components/AgeBucketPicker'
+import { boundsKey, boundsOf } from '../lib/ageBuckets'
 import { currencyDp } from '../lib/currency'
+import { useExcelBar } from '../components/ReportShare'
 import { WhatsAppButton, WhatsAppLinkWithPdf, WhatsAppSend } from '../components/WhatsApp'
 import { draftForReminder, draftForStatement, type WaDraft } from '../lib/whatsapp'
 import { useOwnWhatsApp } from '../lib/exportActions'
@@ -24,6 +28,7 @@ import { Btn, PageHeader, Section, Badge, Field, EmptyState } from '../component
 import { Kpi } from '../components/Kpi'
 import { addDays, cx, fmtAED, fmtAEDShort, fmtDate, letterDate, today } from '../lib/util'
 import { WrapSelect } from '../components/MasterSelect'
+import { FrozenList } from '../drawers/PartyRating'
 
 /* Functionality list item 4 on the server: statements of account and monthly ageing read from the server's books,
    payment reminders and period close save there. The screens keep the demo's layout and test ids; each action
@@ -57,25 +62,30 @@ export function ServerStatementsPage() {
   const cur = pid || list[0]?.partyId || ''
   useEffect(() => { if (cur && from <= to) Promise.all([statementOnServer(kind, cur, from, to), outstandingOnServer(kind, cur, to)]).then(([a, b]) => { setS(a); setOpen(b) }, () => setS(null)); else setS(null) }, [kind, cur, from, to, idx.data])
   const st = s && s.party.id === cur ? s : null, os = open && open.party.id === cur ? open : null
-  const aging = ageingRows((os?.docs ?? []).map(x => ({ days: x.days, amount: n(x.balance) })), companyPaper(idx.data.company).ageing)
+  // 26 Dec: the periods for this statement, on the screen and on its preview, PDF and WhatsApp; the company's own until changed
+  const [picked, setPicked] = useState<string | null>(null)
+  const ages = picked ? boundsOf(picked) : companyPaper(idx.data.company).ageing
+  const aging = ageingRows((os?.docs ?? []).map(x => ({ days: x.days, amount: n(x.balance) })), ages)
   useEffect(() => { if (cur && from <= to) currencyStatementOnServer(kind, cur, from, to, curF || undefined).then(setCs, () => setCs(null)); else setCs(null) }, [kind, cur, from, to, curF, idx.data])
   const cst = cs && cs.party.id === cur ? cs : null
   const foreign = !!cst && (cst.outstandingByCurrency.some(o => o.currency !== cst.base) || cst.entries.some(e => e.currency !== cst.base) || !!curF)
-  const printCur = () => { if (st && cst) printView(idx.data, currencyView(idx.data, kind, st, os, cst, curF)) }
+  const printCur = () => { if (st && cst) printView(idx.data, { ...currencyView(idx.data, kind, st, os, cst, curF), ageing: ages }) }
   const body = st ? [`Dear ${st.party.contact || 'Sir or Madam'},`, '', `Please find your statement of account from ${letterDate(from)} to ${letterDate(to)}.`, `Balance ${kind === 'customer' ? 'due' : 'owed to you'}: ${fmtAED(n(st.closing))}.`, '',
     ...st.lines.map(l => `${letterDate(l.date)}  ${l.doc}  ${l.memo}  ${n(l.debit) ? fmtAED(n(l.debit)) : ''}${n(l.credit) ? ` (${fmtAED(n(l.credit))})` : ''}`), '', `Accounts team, ${idx.data.company.name}`].join('\n') : ''
   // on WhatsApp: a short message with the balance to the customer's number, and the statement as a PDF
   const [wa, setWa] = useState(false)
   const mayWa = kind === 'customer' && !!st && can('finance', 'export') && idx.data.customers.some(c => c.id === cur)
   useOwnWhatsApp(mayWa ? () => setWa(true) : null)
+  // 26 Dec: one WhatsApp button. The one beside Export above the page sends this statement; without that bar the page has its own
+  const bar = useExcelBar()
   const waDraft = () => draftForStatement(idx.data, cur, from, to, n(st!.closing)), waPdf = () => printedHtml(view === 'currency' ? printCur : print)
-  const print = () => { if (st) printView(idx.data, ledgerView(idx.data, kind, st, os)) }
+  const print = () => { if (st) printView(idx.data, { ...ledgerView(idx.data, kind, st, os), ageing: ages }) }
   return (
     <div>
       <PageHeader title="Statements of Account" subtitle={<span className="muted">Everything in the books with one customer or supplier in date order, with a running balance and ageing. Print it or email it.</span>}
         actions={st ? <><Btn icon={<Eye size={16} />} onClick={view === 'currency' ? printCur : print} data-testid="soa-print">Preview / PDF</Btn>
           {kind === 'customer' && <a className={cx('btn btn-primary', (!st.party.email || !can('finance', 'export')) && 'btn-denied')} href={`mailto:${encodeURIComponent(st.party.email)}?subject=${encodeURIComponent(`Statement of account · ${idx.data.company.name}`)}&body=${encodeURIComponent(body)}`} data-testid="soa-email" onClick={e => { if (!can('finance', 'export')) e.preventDefault() }}><Mail size={16} /> Email to {st.party.contact || st.party.name}</a>}
-          {mayWa && <WhatsAppButton perm={['finance', 'export']} testid="soa-wa" draft={waDraft} pdf={waPdf} />}</> : undefined} />
+          {mayWa && !bar && <WhatsAppButton perm={['finance', 'export']} testid="soa-wa" draft={waDraft} pdf={waPdf} />}</> : undefined} />
       {wa && mayWa && <WhatsAppSend draft={waDraft()} pdf={waPdf} onClose={() => setWa(false)} />}
       {err && <p className="banner warn small">{err}</p>}
       <SlideBar testid="soa-filters"><div className="toolbar slim">
@@ -83,8 +93,10 @@ export function ServerStatementsPage() {
         <label className="tf"><span>{kind === 'customer' ? 'Customer' : 'Supplier'}</span><WrapSelect value={cur} onChange={e => setPid(e.target.value)} data-testid="soa-party">{parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</WrapSelect></label>
         <label className="tf"><span>From</span><input type="date" value={from} onChange={e => setFrom(e.target.value)} data-testid="soa-from" /></label>
         <label className="tf"><span>To</span><input type="date" value={to} onChange={e => setTo(e.target.value)} /></label>
+        <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} />
         {foreign && <div className="seg" role="tablist" data-testid="soa-view">{(['base', 'currency'] as const).map(o => <button key={o} role="tab" aria-selected={view === o} className={view === o ? 'on' : ''} onClick={() => setView(o)} data-testid={`soa-view-${o}`}>{o === 'base' ? `In ${cst?.base ?? 'base'}` : 'By currency'}</button>)}</div>}
         {foreign && view === 'currency' && <label className="tf"><span>Currency</span><select value={curF} onChange={e => setCurF(e.target.value)} data-testid="soa-currency"><option value="">All currencies</option>{[...new Set([cst!.base, ...cst!.outstandingByCurrency.map(o => o.currency), ...cst!.entries.map(e => e.currency), ...(curF ? [curF] : [])])].map(c => <option key={c} value={c}>{c}</option>)}</select></label>}
+        <AgeBucketPicker key={boundsKey(ages)} value={boundsKey(ages)} onChange={setPicked} testid="soa-age-buckets" />
       </div></SlideBar>
       <div className={cx('soa-layout', accounts.off && 'soa-list-off')}>
         <SlideSide s={accounts} stack={900} label="Open balances" away="Slide the open balances away" back="Slide the open balances back" testid="soa-list"><Section title={`Open balances (${list.length})`} className="soa-list">
@@ -136,6 +148,7 @@ export function ServerMonthlyAgeingPage() {
       <div className="toolbar slim">
         <div className="seg" role="tablist">{(['customer', 'supplier'] as const).map(o => <button key={o} role="tab" aria-selected={kind === o} className={kind === o ? 'on' : ''} onClick={() => setKind(o)} data-testid={`ma-${o}`}>{o === 'customer' ? 'Receivables' : 'Payables'}</button>)}</div>
         <label className="tf"><span>As of</span><input type="date" value={asOf} onChange={e => setAsOf(e.target.value)} /></label>
+        <DateSlicer from={asOf} onChange={setAsOf} />
         <label className="tf"><span>Months</span><select value={months} onChange={e => setMonths(Number(e.target.value))} data-testid="ma-months">{[3, 6, 12].map(x => <option key={x} value={x}>{x}</option>)}</select></label>
       </div>
       <div className="card table-card" data-testid="ma-table"><DataTable tools searchScope caption="Monthly Ageing" rows={rows} onRowClick={x => openDrawer({ kind: 'party', type: kind === 'customer' ? 'customers' : 'suppliers', id: String(x._id) })} empty={r === undefined ? 'Loading…' : <EmptyState title="Nothing open">Every {kind === 'customer' ? 'invoice' : 'bill'} is settled.</EmptyState>}
@@ -215,6 +228,7 @@ export function ServerRemindersPage() {
             <button className="link small" onClick={() => openDrawer({ kind: 'party', type: 'customers', id: String(r._id) })}>Customer</button></span> } },
         ]} rows={rows.map(r => ({ _id: r.customerId, name: r.name + (r.onStop ? ' · on stop' : ''), stopped: r.onStop, amount: n(r.amount), n: r.invoices.length, oldest: r.oldest, lastLevel: r.last?.level, lastDate: r.last?.date, next: r.next, nextName: r.next ? levelName(r.next) : '', due: r.due, from: r.from }))} empty={data ? 'Nothing is overdue. Every customer is paid up.' : 'Loading…'} /></div>
       </Section>
+      <FrozenList />
       <Section title="Reminders sent">
         <div data-testid="rem-history"><DataTable compact cols={[
           { key: 'no', label: 'Reminder' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'cust', label: 'Customer' },

@@ -216,7 +216,7 @@ test.describe('recurring on the server', () => {
     expect(bills.filter(b => b.supplierInvoiceNo.startsWith('RENT-AQZ/')).map(b => b.total)).toEqual(['5250.00', '5250.00'])
     // the created bill opens from the profile
     await page.getByTestId('rec-detail').getByRole('button', { name: /^BILL-/ }).first().click()
-    await expect(page.getByText(/supplier invoice RENT-AQZ\//)).toBeVisible()
+    await expect(page.getByTestId('doc-facts').getByText(/^RENT-AQZ\//)).toBeVisible()
     await shot(page, 'srv-rec-03-bill-opened')
     await page.keyboard.press('Escape')
     // pause: only Resume and Stop are offered; resume brings the rest back

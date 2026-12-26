@@ -3,7 +3,8 @@
  * twelve months of sales or purchases, the top items with their gross margin, and how much of a credit limit is used.
  * Customers and suppliers use the same rules from their own side: a customer owes us (invoices, receipts), we owe a supplier
  * (bills, payments). */
-import { ageBand, AGE_BANDS } from '../reports/charts/ageing'
+import { AGE_BANDS } from '../reports/charts/ageing'
+import { STD_BOUNDS, lateBand, overdueLabels, shortBand } from './ageBuckets'
 import { invoiceNextStep } from './docFacts'
 import { poSteps } from './postatus'
 import type { POStatus } from './types'
@@ -18,15 +19,15 @@ export type AgeBucket = typeof AGE_BUCKETS[number]
 /** The full band name of each bucket, as the ageing chart names it. */
 export const AGE_BUCKET_NAME: Record<AgeBucket, string> = Object.fromEntries(AGE_BUCKETS.map((b, i) => [b, AGE_BANDS[i]])) as Record<AgeBucket, string>
 export interface OpenBalanceDoc { id: string; no: string; dueDate: string; balance: number }
-export interface AgeSlice { bucket: AgeBucket; amount: number; docs: OpenBalanceDoc[] }
+export interface AgeSlice { /** short name, such as 31–60 */ bucket: string; /** in full, such as 31–60 days */ name: string; amount: number; docs: OpenBalanceDoc[] }
 export interface AgeSplit { total: number; overdue: number; slices: AgeSlice[] }
 /** Open balances (invoices for a customer, bills for a supplier) split by days past their due date on `asOf`. A document with
  *  nothing left to pay, or a credit balance, is left out (it is not owed). */
-export function ageSplit(docs: OpenBalanceDoc[], asOf: string): AgeSplit {
-  const slices: AgeSlice[] = AGE_BUCKETS.map(bucket => ({ bucket, amount: 0, docs: [] }))
+export function ageSplit(docs: OpenBalanceDoc[], asOf: string, bounds: number[] = STD_BOUNDS): AgeSplit {
+  const slices: AgeSlice[] = ['Current', ...overdueLabels(bounds)].map(name => ({ bucket: shortBand(name), name, amount: 0, docs: [] }))
   for (const d of docs) {
     if (!(d.balance > 0.005)) continue
-    const s = slices[ageBand(daysBetween(d.dueDate, asOf))]
+    const s = slices[lateBand(daysBetween(d.dueDate, asOf), bounds)]
     s.amount += d.balance; s.docs.push(d)
   }
   for (const s of slices) s.amount = round2(s.amount)

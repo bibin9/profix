@@ -88,7 +88,9 @@ export function withTx<T>(db: Db, fn: (tx: Tx) => Promise<T>): Promise<T> {
  * set (only in that call), a company transaction asked for by the route joins the open one as a savepoint, and the
  * document number of the amended document is given back once (numbering.ts). Nothing else ever sets it.
  */
-export interface Ambient { companyId: string; tx: Tx; forced?: { series: string; no: string; used: boolean } }
+export interface Ambient { companyId: string; tx: Tx; forced?: { series: string; no: string; used: boolean }
+  /** The party and currency of the document being amended (null = the base currency): it may keep that currency. */
+  kept?: { partyId: string; currency: string | null } }
 export const ambient = new AsyncLocalStorage<Ambient>()
 async function nested<T>(tx: Tx, fn: (tx: Tx) => Promise<T>): Promise<T> {
   const sp = `sp_${randomUUID().replace(/-/g, '')}`

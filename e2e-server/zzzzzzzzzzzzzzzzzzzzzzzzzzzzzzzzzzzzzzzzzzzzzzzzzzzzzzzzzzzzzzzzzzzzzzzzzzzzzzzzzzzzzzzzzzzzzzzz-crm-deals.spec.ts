@@ -23,6 +23,7 @@ test.afterAll(async () => { await api.dispose() })
 const make = async (data: object) => { const r = await api.post('/api/deals', { data: { customerId: 'c5', expectedClose: '2027-02-28', wh: 'WH-DXB-MAIN', amount: '9000', ...data } }); expect(r.ok(), await r.text()).toBe(true); return deal((data as { title: string }).title) }
 
 test('sales: a deal in US dollars with a new contact, a competitor and a colleague', async ({ page }) => {
+  const hotel = await (await api.get('/api/customers/c5')).json(), allow = await api.put('/api/customers/c5', { data: { ...hotel, allowedCurrencies: ['USD'] } }); expect(allow.ok(), await allow.text()).toBe(true)
   await signIn(page, 'aisha'); await go(page, 'crm/pipeline'); await page.getByTestId('new-deal').click()
   await page.getByTestId('deal-title').fill(TITLE)
   await page.getByTestId('deal-customer').selectOption('c5')

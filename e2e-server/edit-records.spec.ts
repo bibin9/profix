@@ -48,6 +48,7 @@ test('Finance edits a prepaid cost schedule; what is posted stays', async ({ pag
 
 test('Finance edits a letter of credit until the documents are in', async ({ page }) => {
   await signIn(page, 'arjun')
+  const mill = await (await page.request.get('/api/suppliers/s4')).json(), allow = await page.request.put('/api/suppliers/s4', { data: { ...mill, allowedCurrencies: ['USD'] } }); expect(allow.status(), await allow.text()).toBe(200)
   const lc = await post(page, '/lcs', { supplierId: 's4', bankAccount: '1110', bankRef: `ILC/${n}`, currency: 'USD', amountFx: '1000', rate: '3.6725', marginPct: '10', charges: '50', terms: 'sight', lastShipment: day(20), expiry: day(40), incoterm: 'CFR', port: 'Jebel Ali' })
   await go(page, '/#/procurement/lcs'); await themed(at(page, `lc-edit-${lc.docNo}`)); await shot(page, 'lc-1-list'); await at(page, `lc-edit-${lc.docNo}`).click()
   for (const f of ['lcf-supplier', 'lcf-bank', 'lcf-cur', 'lcf-amount', 'lcf-rate', 'lcf-margin', 'lcf-charges']) await expect(at(page, f)).toBeDisabled()

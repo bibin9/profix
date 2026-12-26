@@ -32,7 +32,7 @@ const AREAS: [string, RegExp][] = [
   ['Item categories', /^item_cat(_attr|egory_list)?$/],
   ['Brands, units and lists', /^(uom|uom_compound|list_def|list_value)$/],
   ['Items and stock', /^(item|stock_|cost_layer|transfer|landed_|pick_list|package|qc_|ncr)/],
-  ['Sales', /^(enquiry|quotation|sales_|delivery_note|credit_note|customer_receipt|deal|estimate|pos_|commission_|payment_reminder|crm_)/],
+  ['Sales', /^(enquiry|quotation|sales_|delivery_note|credit_note|customer_receipt|deal|estimate|pos_|commission_|payment_reminder|customer_unlock_request|crm_)/],
   ['Purchases', /^(purchase_|goods_receipt|supplier_payment|material_request|rfq|letter_of_credit|trust_receipt)/],
   ['Accounts and banking', /^(journal|chain_deletion|hidden_doc|pdc|bank_|vat_return|contra|advance_application|amortization|recurring_|budget|fixed_asset|asset_|interco_|fx_rate|fx_revaluation|settlement_reversal|opening_batch|data_import)/],
   ['People and payroll', /^(employee|attendance|leave_request|payroll_|final_settlement|staff_advance|expense_claim|appraisal|job_|muster_|checkin|punch_|time_entry)/],

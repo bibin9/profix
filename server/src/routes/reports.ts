@@ -9,16 +9,19 @@ import { me } from '../app.js'
 const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date as YYYY-MM-DD')
 const f2 = (d: Decimal) => d.toFixed(2)
 
-interface Bal { code: string; name: string; type: string; purpose: string | null; amount: Decimal }
+interface Bal { code: string; name: string; type: string; purpose: string | null; itemUse?: string[]; amount: Decimal }
+/** Below the usual code range but an item's own sales or cost of sales ledger: it belongs above gross profit all the same. */
+const itemSales = (x: Bal) => !!x.itemUse?.some(k => k === 'sales' || k === 'sales_return')
+const itemCost = (x: Bal) => !!x.itemUse?.includes('cogs')
 /** Account balances from the ledger: debit minus credit, for a date range (or up to a date) and one branch or all. */
 async function balances(tx: Tx, companyId: string, from: string | null, to: string, branch: string | null): Promise<Bal[]> {
-  const r = await tx.query<{ code: string; name: string; type: string; purpose: string | null; net: string }>(
-    `SELECT a.code, a.name, a.type, a.purpose, COALESCE(sum(l.debit - l.credit), 0) AS net
+  const r = await tx.query<{ code: string; name: string; type: string; purpose: string | null; item_use: string[]; net: string }>(
+    `SELECT a.code, a.name, a.type, a.purpose, a.item_use, COALESCE(sum(l.debit - l.credit), 0) AS net
        FROM account a LEFT JOIN (journal_line l JOIN journal j ON j.company_id=l.company_id AND j.id=l.journal_id
                                   AND ($2::date IS NULL OR j.journal_date >= $2) AND j.journal_date <= $3)
          ON l.company_id=a.company_id AND l.account=a.code AND ($4::text IS NULL OR l.branch_id=$4)
-      WHERE a.company_id=$1 GROUP BY a.code, a.name, a.type, a.purpose ORDER BY a.code`, [companyId, from, to, branch])
-  return r.rows.map(x => ({ code: x.code, name: x.name, type: x.type, purpose: x.purpose, amount: D(x.net) }))
+      WHERE a.company_id=$1 GROUP BY a.code, a.name, a.type, a.purpose, a.item_use ORDER BY a.code`, [companyId, from, to, branch])
+  return r.rows.map(x => ({ code: x.code, name: x.name, type: x.type, purpose: x.purpose, itemUse: x.item_use, amount: D(x.net) }))
 }
 const section = (title: string, rows: { code: string; name: string; amount: Decimal }[]) => {
   const shown = rows.filter(r => !r.amount.isZero())
@@ -58,11 +61,11 @@ export async function reportRoutes(app: FastifyInstance) {
     return withCompany(db, p.companyId, async tx => {
       const b = await balances(tx, p.companyId, from, to, branch)
       const income = (x: Bal) => ({ ...x, amount: x.amount.neg() })
-      const revenue = section('Revenue', b.filter(x => x.type === 'Income' && x.code < '4100').map(income))
-      const cos = section('Cost of sales', b.filter(x => x.type === 'Expense' && x.code < '6000'))
+      const revenue = section('Revenue', b.filter(x => x.type === 'Income' && (x.code < '4100' || itemSales(x))).map(income))
+      const cos = section('Cost of sales', b.filter(x => x.type === 'Expense' && (x.code < '6000' || itemCost(x))))
       const gross = revenue._t.minus(cos._t)
-      const other = section('Other income', b.filter(x => x.type === 'Income' && x.code >= '4100').map(income))
-      const exp = section('Expenses', b.filter(x => x.type === 'Expense' && x.code >= '6000'))
+      const other = section('Other income', b.filter(x => x.type === 'Income' && x.code >= '4100' && !itemSales(x)).map(income))
+      const exp = section('Expenses', b.filter(x => x.type === 'Expense' && x.code >= '6000' && !itemCost(x)))
       const net = gross.plus(other._t).minus(exp._t)
       return {
         from, to, branch, sections: [revenue, cos, other, exp].map(strip),

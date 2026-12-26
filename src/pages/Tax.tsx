@@ -1,4 +1,7 @@
 import { ageingRows } from '../lib/customerPaper'
+import { AgeBucketPicker } from '../components/AgeBucketPicker'
+import { boundsKey, boundsOf } from '../lib/ageBuckets'
+import { DateSlicer } from '../components/DateSlicer'
 import { ageingLabel, companyPaper } from '../lib/paperView'
 import { SlideBar, SlideSide, useSlide } from '../components/Slide'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -18,7 +21,9 @@ import { Btn, PageHeader, Section, StatusBadge, EmptyState, Field } from '../com
 import { Kpi } from '../components/Kpi'
 import { DemoScope } from './Finance'
 import { printStatement, demoStatement, printedHtml } from '../lib/printDoc'
-import { WhatsAppButton } from '../components/WhatsApp'
+import { WhatsAppButton, WhatsAppSend } from '../components/WhatsApp'
+import { useExcelBar } from '../components/ReportShare'
+import { useOwnWhatsApp } from '../lib/exportActions'
 import { draftForStatement } from '../lib/whatsapp'
 import { addDays, daysBetween, downloadText, fmtAED, fmtAEDShort, fmtDate, today, round2, cx, fmtRange } from '../lib/util'
 
@@ -82,18 +87,27 @@ function DemoStatementsPage() {
   const cur = pid || summary[0]?.p.id || ''
   const party = parties.find(p => p.id === cur)
   const s = cur ? statementOfAccount(idx.data, kind, cur, from, to) : null
+  const [picked, setPicked] = useState<string | null>(null)
+  const ages = picked ? boundsOf(picked) : companyPaper(idx.data.company).ageing
   const mail = kind === 'customer' && cur ? statementEmail(idx.data, cur, from, to) : null
+  // 26 Dec: one WhatsApp button. The one beside Export above the page sends this statement; without that bar the page has its own
+  const [wa, setWa] = useState(false), bar = useExcelBar(), mayWa = kind === 'customer' && !!s && can('finance', 'export')
+  useOwnWhatsApp(mayWa ? () => setWa(true) : null)
+  const waDraft = () => draftForStatement(idx.data, cur, from, to, s!.closing), waPdf = () => printedHtml(() => printStatement(idx.data, kind, cur, from, to, ages))
   return (
     <div>
       <PageHeader title="Statements of Account" subtitle={<span className="muted">Everything with one customer or supplier in date order, with a running balance and ageing. Print it or email it.</span>}
-        actions={s && party ? <><Btn icon={<Eye size={16} />} onClick={() => printStatement(idx.data, kind, cur, from, to)} data-testid="soa-print">Preview / PDF</Btn>
+        actions={s && party ? <><Btn icon={<Eye size={16} />} onClick={() => printStatement(idx.data, kind, cur, from, to, ages)} data-testid="soa-print">Preview / PDF</Btn>
           {mail && <a className={cx('btn btn-primary', !party.email && 'btn-denied')} href={mail.href} data-testid="soa-email" onClick={e => { if (!can('finance', 'export')) e.preventDefault() }}><Mail size={16} /> Email to {party.contact}</a>}
-          {kind === 'customer' && <WhatsAppButton perm={['finance', 'export']} testid="soa-wa" draft={() => draftForStatement(idx.data, cur, from, to, s.closing)} pdf={() => printedHtml(() => printStatement(idx.data, kind, cur, from, to))} />}</> : undefined} />
+          {mayWa && !bar && <WhatsAppButton perm={['finance', 'export']} testid="soa-wa" draft={waDraft} pdf={waPdf} />}</> : undefined} />
+      {wa && mayWa && <WhatsAppSend draft={waDraft()} pdf={waPdf} onClose={() => setWa(false)} />}
       <SlideBar testid="soa-filters"><div className="toolbar slim">
         <div className="seg" role="tablist">{(['customer', 'supplier'] as const).map(o => <button key={o} role="tab" aria-selected={kind === o} className={kind === o ? 'on' : ''} onClick={() => { setKind(o); setPid('') }}>{o === 'customer' ? 'Customers' : 'Suppliers'}</button>)}</div>
         <label className="tf"><span>{kind === 'customer' ? 'Customer' : 'Supplier'}</span><WrapSelect value={cur} onChange={e => setPid(e.target.value)} data-testid="soa-party">{parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</WrapSelect></label>
         <label className="tf"><span>From</span><input type="date" value={from} onChange={e => setFrom(e.target.value)} data-testid="soa-from" /></label>
         <label className="tf"><span>To</span><input type="date" value={to} onChange={e => setTo(e.target.value)} /></label>
+        <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} />
+        <AgeBucketPicker key={boundsKey(ages)} value={boundsKey(ages)} onChange={setPicked} testid="soa-age-buckets" />
       </div></SlideBar>
       <div className={cx('soa-layout', accounts.off && 'soa-list-off')}>
         <SlideSide s={accounts} stack={900} label="Open balances" away="Slide the open balances away" back="Slide the open balances back" testid="soa-list"><Section title={`Open balances (${summary.length})`} className="soa-list">
@@ -107,7 +121,7 @@ function DemoStatementsPage() {
             <div className="soa-close"><small>Balance {fmtDate(to)}</small><b data-testid="soa-closing">{fmtAED(s.closing)}</b></div>
             {s.pdcHeld > 0 && <div><small>Post-dated cheques</small><b>{fmtAED(s.pdcHeld)}</b></div>}
           </div>
-          <div className="aging-strip" data-testid="soa-aging" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))' }}>{ageingRows(demoStatement(idx.data, kind, cur, from, to).open, companyPaper(idx.data.company).ageing).map(a => <div key={a.label} className={cx(a.amount > 0 && a.late && 'late')}><small>{ageingLabel(a.label)}</small><b>{fmtAED(a.amount)}</b></div>)}</div>
+          <div className="aging-strip" data-testid="soa-aging" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))' }}>{ageingRows(demoStatement(idx.data, kind, cur, from, to).open, ages).map(a => <div key={a.label} className={cx(a.amount > 0 && a.late && 'late')}><small>{ageingLabel(a.label)}</small><b>{fmtAED(a.amount)}</b></div>)}</div>
           <div className="card table-card"><DataTable tools rows={[{ _id: 'open', date: from, doc: '', ref: '', memo: 'Opening balance', debit: null, credit: null, balance: s.opening }, ...s.lines.map((l, i) => ({ _id: String(i), ...l, debit: l.debit || null, credit: l.credit || null }))]}
             onRowClick={r => { const l = s.lines[Number(r._id)]; if (l?.open) openDrawer({ kind: l.open.kind, id: l.open.id } as never) }}
             cols={[{ key: 'date', label: 'Date', type: 'date' }, { key: 'doc', label: 'Document' }, { key: 'ref', label: 'Reference' }, { key: 'memo', label: 'Details' }, { key: 'debit', label: 'Debit', type: 'aed', total: true }, { key: 'credit', label: 'Credit', type: 'aed', total: true }, { key: 'balance', label: 'Balance', type: 'aed' }]} /></div>
@@ -233,6 +247,7 @@ function ServerCorporateTaxPage() {
     <div>
       <PageHeader title="Corporate Tax" subtitle={<span className="muted">UAE corporate tax estimate for FY {c.year}: 0% on the first AED 375,000 of taxable income and 9% above it.</span>} actions={<Btn icon={<Printer size={16} />} onClick={() => window.print()}>Print</Btn>} />
       <div className="toolbar slim"><label className="tf"><span>Profit up to</span><input type="date" value={to} min={c.from} max={c.end < t ? c.end : t} onChange={e => e.target.value && setTo(e.target.value)} data-testid="ct-to" /></label>
+      <DateSlicer from={to} onChange={setTo} min={c.from} max={c.end < t ? c.end : t} />
         <span className="muted small">Tax period {fmtRange(c.from, c.end)} · return and payment due {fmtDate(c.due)}</span></div>
       <div className="kpis kpis-4">
         <Kpi testid="ct-revenue" label="Revenue" value={fmtAEDShort(n(c.revenue))} sub={n(c.revenue) <= SBR_REVENUE ? 'Under AED 3m: small business relief possible' : 'Over AED 3m: no small business relief'} icon={<Landmark size={18} />} />
@@ -289,6 +304,7 @@ function DemoCorporateTaxPage() {
     <div>
       <PageHeader title="Corporate Tax" subtitle={<span className="muted">UAE corporate tax estimate for {fy.label}: 0% on the first AED 375,000 of taxable income and 9% above it.</span>} actions={<Btn icon={<Printer size={16} />} onClick={() => window.print()}>Print</Btn>} />
       <div className="toolbar slim"><label className="tf"><span>Profit up to</span><input type="date" value={to} min={fy.from} max={fy.to} onChange={e => setTo(e.target.value)} /></label>
+      <DateSlicer from={to} onChange={setTo} min={fy.from} max={fy.to} />
         <span className="muted small">Tax period {fmtRange(fy.from, fy.to)} · return and payment due {fmtDate(ct.due)}</span></div>
       <div className="kpis kpis-4">
         <Kpi testid="ct-revenue" label="Revenue" value={fmtAEDShort(ct.revenue)} sub={ct.revenue <= SBR_REVENUE ? 'Under AED 3m: small business relief possible' : 'Over AED 3m: no small business relief'} icon={<Landmark size={18} />} onClick={() => {}} />
@@ -338,7 +354,7 @@ export function OpeningBalancesPage() {
   const [srvBatches, setSrvBatches] = useState<SOpeningBatch[]>([])
   useEffect(() => { if (server) openingBatchesOnServer().then(setSrvBatches, () => setSrvBatches([])) }, [server, idx.data])
   const [paste, setPaste] = useState<{ kind: 'customer' | 'supplier'; text: string } | null>(null)
-  const accounts = idx.data.accounts.filter(a => ![ACC.ar, ACC.ap, ACC.inventory, ACC.opening, ACC.grni, ACC.transit].includes(a.code as '1200'))
+  const accounts = idx.data.accounts.filter(a => ![ACC.ar, ACC.ap, ACC.inventory, ACC.opening, ACC.grni, ACC.transit].includes(a.code as '1200') && !a.itemUse?.includes('inventory'))
   const chk = openingCheck(p)
   const amt = (code: string, side: 'debit' | 'credit') => p.accounts.find(l => l.account === code)?.[side] ?? 0
   const setAmt = (code: string, side: 'debit' | 'credit', v: number) => setP(x => {

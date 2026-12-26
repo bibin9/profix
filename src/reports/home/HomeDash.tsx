@@ -26,17 +26,19 @@ import { ThinTrend, tooThinForTrend } from '../rx/ThinTrend'
 import {
   SEL_LABEL, inventoryBy, lowStockRows, openInvoices, receivablesAgeing, salesBy, salesTrend, stockFlow,
   type Applied, type Range, type Scope, type SelDim, type Selection, type Slice,
-  AGE_BUCKETS,
 } from './data'
 import { fewBars, fillRows, kindDef, pairsEvenly, rankBarsHeight, SIZE_LABEL, SPAN_MID, SPAN_WIDE, type Size, type WidgetCfg } from './layout'
 import { select, transitAttention } from './data'
 import { apDueDetail, apDueTitle, attTitle, lowDetail, overdrawnDetail, overdueDetail, poDetail, transitDetail } from './attentionText'
 import { salesMarginMonths, salesMarginTotal } from '../charts/salesMargin'
+import { AgeBucketPicker } from '../../components/AgeBucketPicker'
+import { bandName, bandTone, useAgeBounds } from '../../lib/ageBuckets'
+import { slant } from '../charts/AgeBar'
 import { ageingBoth } from '../charts/ageing'
 import { LINE_H, mostLines, WrapTick } from '../charts/WrapTick'
 import { AgeingBars, AgeingLegend, AgeingStats, AgeingTable } from '../charts/AgeingChart'
 import { CheckW, ChequeW, CollectW, DailyW, QuoteW, SlowW, SupplierW, billList, invoiceList, useList } from './TabWidgets'
-import { ageingBills, ageingInvoices, bucketIndex } from './tabFigures'
+import { ageingBills, ageingInvoices } from './tabFigures'
 
 /* ---------- formatting ---------- */
 export const money = (v: number) => (v < -0.004 ? `−${fmtAED(-v)}` : fmtAED(v))
@@ -355,44 +357,50 @@ function Donut({ rows, total, label, tip, pick, isSel, anySel, testid, colors = 
   )
 }
 
+/** The day limits of an ageing widget, the same choice as on the ageing reports. */
+const AgePick = ({ ages, testid }: { ages: ReturnType<typeof useAgeBounds>; testid: string }) => <div className="age-pick"><AgeBucketPicker key={ages.key} value={ages.key} onChange={ages.set} testid={testid} /></div>
+
 /* Receivables by days past due: ordered bars, or a donut of how the money owed splits by age. */
 function AgeW(p: WP) {
+  const ages = useAgeBounds('ar')
   const goReport = useGoReport()
   const [table, setTable] = useState(p.cfg.viz === 'table')
-  const r = useMemo(() => receivablesAgeing(p.scope, p.sel), [p.scope, p.sel])
-  const slices = useMemo(() => r.rows.filter(d => d.value > 0.004).map((d): Slice => ({ key: d.name, name: tr(d.name), value: d.value, net: d.value, gp: 0, margin: null, share: d.share, prev: null, count: d.count })), [r, getLang()]) // eslint-disable-line react-hooks/exhaustive-deps
-  const lateColor = (name: string) => C.late[AGE_BUCKETS.indexOf(name as typeof AGE_BUCKETS[number])] ?? '#9AA8BC'
+  const r = useMemo(() => receivablesAgeing(p.scope, p.sel, ages.bounds), [p.scope, p.sel, ages.key]) // eslint-disable-line react-hooks/exhaustive-deps
+  const bucketIndex = (name: string) => r.rows.findIndex(d => d.name === name)
+  const slices = useMemo(() => r.rows.filter(d => d.value > 0.004).map((d): Slice => ({ key: d.name, name: bandName(d.name), value: d.value, net: d.value, gp: 0, margin: null, share: d.share, prev: null, count: d.count })), [r, getLang()]) // eslint-disable-line react-hooks/exhaustive-deps
+  const lateColor = (name: string) => C.late[bandTone(bucketIndex(name), r.rows.length)]
   const go = () => goReport('receivables-aging', { branch: p.scope.branch })
   // a bar or slice lists the invoices in it, beside the chart (dashboard ideas, 23 Dec); the report keeps its own button
   const [panel, show] = useList(), { openDrawer } = useApp()
-  const list = (name: string) => show(invoiceList(ageingInvoices(p.scope, p.sel, bucketIndex(name)), `${tr('Receivables')}: ${tr(name)}`, openDrawer))
+  const list = (name: string) => show(invoiceList(ageingInvoices(p.scope, p.sel, bucketIndex(name), ages.bounds), `${tr('Receivables')}: ${bandName(name)}`, openDrawer))
   const tip = ({ active, payload }: TipProps) => { const d = active ? payload?.[0]?.payload as typeof r.rows[number] | undefined : undefined
-    return d ? <TipBox title={tr(d.name)} rows={[{ label: tr('Balance due'), value: money(d.value) }, { label: tr('Share of receivables'), value: pct(d.share) }, { label: tr('Invoices'), value: String(d.count) }]} hint={tr('Click to list the invoices')} /> : null }
+    return d ? <TipBox title={bandName(d.name)} rows={[{ label: tr('Balance due'), value: money(d.value) }, { label: tr('Share of receivables'), value: pct(d.share) }, { label: tr('Invoices'), value: String(d.count) }]} hint={tr('Click to list the invoices')} /> : null }
   // round 6: the draw-in always ends with the chart drawn (hard stop), and starts again only when a figure changes
   const anim = useChartMotion(r.rows)
   return (
     <Frame cfg={p.cfg} title="Receivables ageing" meta={`${tr('Unpaid invoices incl. VAT')}${listComma()}${currencyCode()} · ${money(r.total)} ${tr('open')}${listComma()}${money(r.overdue)} ${tr('overdue')}`} basis="balance" applied={r.applied} sel={p.sel} edit={p.edit} testid="hw-ar-age"
       tools={<><ViewToggle table={table} set={setTable} testid="hw-ar-age" /><OpenLink label="Open Receivables Ageing" go={go} testid="hw-ar-age" /></>}>
+      {r.total > 0.004 && <AgePick ages={ages} testid="hw-ar-age-buckets" />}
       {r.total <= 0.004 ? <Empty kind="zero">{tr('Nothing is owed by customers today. Every invoice in this scope is paid.')}</Empty> : table
-        ? <DataTable testid="hw-ar-age-tbl" caption={tr('Receivables ageing')} cols={[tr('Days past due'), tr('Balance'), tr('Share'), tr('Invoices')]} rows={r.rows.map(d => ({ key: d.name, cells: [tr(d.name), money(d.value), pct(d.share), String(d.count)], on: d.count ? () => list(d.name) : undefined }))} />
+        ? <DataTable testid="hw-ar-age-tbl" caption={tr('Receivables ageing')} cols={[tr('Days past due'), tr('Balance'), tr('Share'), tr('Invoices')]} rows={r.rows.map(d => ({ key: d.name, cells: [bandName(d.name), money(d.value), pct(d.share), String(d.count)], on: d.count ? () => list(d.name) : undefined }))} />
         : p.cfg.viz === 'donut'
         ? <Donut rows={slices} total={r.total} label={tr('Owed')} tip={({ active, payload }: TipProps) => { const d = active ? payload?.[0]?.payload as Slice | undefined : undefined
             return d ? <TipBox title={d.name} rows={[{ label: tr('Balance due'), value: money(d.value) }, { label: tr('Share of receivables'), value: pct(d.share) }, { label: tr('Invoices'), value: String(d.count) }]} hint={tr('Click to list the invoices')} /> : null }}
             pick={s => list(s.key)} isSel={() => false} anySel={false} testid="hw-ar-age" colors={slices.map(x => lateColor(x.key))} />
-        : <div className="hw-chart" style={{ height: 210 }}>
+        : <div className="hw-chart" style={{ height: r.rows.length > 5 ? 250 : 210 }}>
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={r.rows} margin={{ top: 22, right: 8, bottom: 0, left: 0 }} accessibilityLayer>
               <CartesianGrid vertical={false} stroke={C.grid} />
-              <XAxis reversed={isRtl()} dataKey="name" tick={{ ...axisTick, fontSize: 11 }} tickLine={false} interval={0} tickFormatter={(v: string) => isRtl() ? tr(v) : v.replace(' days', 'd')} />
+              <XAxis reversed={isRtl()} dataKey="name" tick={{ ...axisTick, fontSize: 11 }} tickLine={false} interval={0} {...slant(r.rows.length)} tickFormatter={(v: string) => isRtl() ? bandName(v) : v.replace(' days', 'd')} />
               <YAxis orientation={isRtl() ? 'right' : 'left'} tick={axisTick} tickFormatter={axisNum} width={44} axisLine={false} tickLine={false} />
               <Tooltip content={tip} cursor={{ fill: 'rgba(181,118,22,.08)' }} />
               <Bar dataKey="value" radius={[6, 6, 0, 0]} maxBarSize={40} cursor="pointer" onClick={(d: { payload?: { name: string } }) => d.payload && list(d.payload.name)} {...anim}>
-                {r.rows.map((d, i) => <Cell key={d.name} fill={C.late[i]} />)}
+                {r.rows.map((d, i) => <Cell key={d.name} fill={C.late[bandTone(i, r.rows.length)]} />)}
                 <LabelList dataKey="value" position="top" formatter={(v: unknown) => (Number(v) ? compact(Number(v)) : '')} className="hw-barlabel" />
               </Bar>
             </BarChart>
           </ResponsiveContainer>
-          <ul className="hw-srlist" aria-label={tr('Select a bar')}>{r.rows.filter(d => d.count).map(d => <li key={d.name}><button type="button" onClick={() => list(d.name)} data-testid={`hw-ar-age-pick-${bucketIndex(d.name)}`}>{tr(d.name)}: {money(d.value)}</button></li>)}</ul>
+          <ul className="hw-srlist" aria-label={tr('Select a bar')}>{r.rows.filter(d => d.count).map(d => <li key={d.name}><button type="button" onClick={() => list(d.name)} data-testid={`hw-ar-age-pick-${bucketIndex(d.name)}`}>{bandName(d.name)}: {money(d.value)}</button></li>)}</ul>
         </div>}
       {panel}
     </Frame>
@@ -647,17 +655,18 @@ function MarginW(p: WP) {
 /* Receivables and payables side by side in the same bands of days past due (four charts, 12 Dec). Balances today, with
  * VAT, for the branches in scope; a branch selected on another widget narrows it, other selections do not apply. */
 function AgeBothW(p: WP) {
+  const ages = useAgeBounds('ar')
   const [table, setTable] = useState(p.cfg.viz === 'table')
   const byBranch = p.sel?.dim === 'branch' ? p.sel.value : null
-  const a = useMemo(() => ageingBoth(p.scope.idx, p.scope.today, { branch: byBranch ?? p.scope.branch, branches: p.scope.branches }), [p.scope, byBranch])
+  const a = useMemo(() => ageingBoth(p.scope.idx, p.scope.today, { branch: byBranch ?? p.scope.branch, branches: p.scope.branches }, ages.bounds), [p.scope, byBranch, ages.key]) // eslint-disable-line react-hooks/exhaustive-deps
   const applied: Applied = !p.sel ? { applied: false } : byBranch ? { applied: true } : { applied: false, reason: `Receivables and payables are balances today; they are not split by ${SEL_LABEL[p.sel.dim].toLowerCase()}.` }
   const empty = a.receivable < 0.005 && a.payable < 0.005
   const goReport = useGoReport()
   const go = () => goReport('receivables-aging', { branch: p.scope.branch })
   const [panel, show] = useList(), { openDrawer } = useApp()
   const pick = (band: number, side: 'receivable' | 'payable') => show(side === 'receivable'
-    ? invoiceList(ageingInvoices(p.scope, byBranch ? p.sel : null, band), `${tr('Customers owe us')}: ${tr(a.rows[band].band)}`, openDrawer)
-    : billList(ageingBills(p.scope, byBranch, band), `${tr('We owe suppliers')}: ${tr(a.rows[band].band)}`, openDrawer))
+    ? invoiceList(ageingInvoices(p.scope, byBranch ? p.sel : null, band, ages.bounds), `${tr('Customers owe us')}: ${bandName(a.rows[band].band)}`, openDrawer)
+    : billList(ageingBills(p.scope, byBranch, band, ages.bounds), `${tr('We owe suppliers')}: ${bandName(a.rows[band].band)}`, openDrawer))
   return (
     <Frame cfg={p.cfg} title="Receivables and payables by age" basis="balance" applied={applied} sel={p.sel} edit={p.edit} testid="hw-ageing-both"
       meta={`${tr('days past the due date')}${listComma()}${currencyCode()} ${tr('incl. VAT')}`}
@@ -665,6 +674,7 @@ function AgeBothW(p: WP) {
       foot={!empty && <span className="hw-legend fc-vars fc-legend"><AgeingLegend /></span>}>
       {empty ? <Empty>{tr('Nothing is owed either way: every invoice and bill is settled.')}</Empty> : <>
         <AgeingStats a={a} />
+        <AgePick ages={ages} testid="hw-ageing-both-buckets" />
         {table ? <AgeingTable a={a} testid="hw-ageing-both-tbl" onPick={pick} /> : <AgeingBars a={a} height={p.cfg.size === 's' ? 210 : 240} showSmall onPick={pick} />}
       </>}
       {panel}
