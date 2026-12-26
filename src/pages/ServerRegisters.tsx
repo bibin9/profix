@@ -4,6 +4,7 @@
 // (BR-46) the Goods receipts tab. Their old menu entries open this page at that tab (lib/oneHome.ts).
 // Server books only: every figure is read from the server, in base currency, for the branches and documents the role has.
 import { SlideBar } from '../components/Slide'
+import { DateSlicer } from '../components/DateSlicer'
 import { PRINT_TAGLINE } from '../lib/brand'
 import { useEffect, useRef, useState } from 'react'
 import { BookOpen, Printer, Receipt, Scale, Wallet } from 'lucide-react'
@@ -214,6 +215,7 @@ function RegisterView({ side, type, from, to, setFrom, setTo }: { side: Register
       <SlideBar testid="reg-bar"><div className="toolbar slim" data-testid="reg-filters">
         <label className="tf"><span>From</span><input type="date" value={from} onChange={e => setFrom(e.target.value || from)} data-testid="reg-from" /></label>
         <label className="tf"><span>To</span><input type="date" value={to} onChange={e => setTo(e.target.value || to)} data-testid="reg-to" /></label>
+        <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} />
         <label className="tf"><span>{side === 'sales' ? 'Customer' : 'Supplier'}</span><WrapSelect value={party} onChange={e => setParty(e.target.value)} data-testid="reg-party"><option value="">{side === 'sales' ? t('All customers') : t('All suppliers')}</option>{parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</WrapSelect></label>
         <label className="tf"><span>Branch</span><select value={branch} onChange={e => { setBranch(e.target.value); setWh('') }} data-testid="reg-branch"><option value="">{t('All my branches')}</option>{branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
         <label className="tf"><span>Warehouse</span><select value={wh} onChange={e => setWh(e.target.value)} data-testid="reg-wh"><option value="">{t('All warehouses')}</option>{whs.filter(w => !branch || w.branchId === branch).map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>

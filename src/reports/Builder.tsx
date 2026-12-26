@@ -1,4 +1,5 @@
 import { isRtl, t as tAria, tf } from '../lib/i18n'
+import { DateSlicer } from '../components/DateSlicer'
 import { FieldLabel } from '../components/FieldHelp'
 import { ss } from '../lib/tenants'
 import { useEffect, useMemo, useState } from 'react'
@@ -252,7 +253,8 @@ export function ReportBuilder() {
         {openSteps.includes(2) && <div id="rb-step-2" className="rb-step-body">
           {src.dateField && <div className="rb-s-dates">
             <label className="field"><FieldLabel text="From" /><input type="date" value={spec.from ?? ''} max={spec.to} onChange={e => setSpec(s2 => ({ ...s2, from: e.target.value || undefined }))} data-testid="rb-s-from" /></label>
-            <label className="field"><FieldLabel text="To" /><input type="date" value={spec.to ?? ''} min={spec.from} onChange={e => setSpec(s2 => ({ ...s2, to: e.target.value || undefined }))} data-testid="rb-s-to" /></label></div>}
+            <label className="field"><FieldLabel text="To" /><input type="date" value={spec.to ?? ''} min={spec.from} onChange={e => setSpec(s2 => ({ ...s2, to: e.target.value || undefined }))} data-testid="rb-s-to" /></label>
+            <DateSlicer from={spec.from ?? ''} to={spec.to ?? ''} onChange={(a, b) => setSpec(s2 => ({ ...s2, from: a || undefined, to: b || undefined }))} /></div>}
           {!spec.conds.length && <p className="rb-hint">{tAria('Every record is included now. Add a filter to keep only the records that match.')}</p>}
           {spec.conds.map((c, i) => (
             <div key={i} className="rb-cond">
@@ -355,6 +357,7 @@ export function ReportBuilder() {
           {src.dateField && <div className="rb-dates">
             <label className="field"><FieldLabel text="From" /><input type="date" value={spec.from ?? ''} onChange={e => setSpec(s => ({ ...s, from: e.target.value || undefined }))} data-testid="rb-from" /></label>
             <label className="field"><FieldLabel text="To" /><input type="date" value={spec.to ?? ''} onChange={e => setSpec(s => ({ ...s, to: e.target.value || undefined }))} data-testid="rb-to" /></label>
+            <DateSlicer from={spec.from ?? ''} to={spec.to ?? ''} onChange={(a, b) => setSpec(s2 => ({ ...s2, from: a || undefined, to: b || undefined }))} />
           </div>}
           <div className="rb-block">
             <div className="rb-head"><b>Fields</b><span className="small muted">Drag, or tick for a column</span></div>

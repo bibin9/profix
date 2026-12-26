@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { DateSlicer } from '../components/DateSlicer'
 import { Pencil, Ban, Printer, Plus } from 'lucide-react'
 import { useApp } from '../lib/store'
 import {
@@ -98,6 +99,7 @@ ${rows.map(x => `<tr><td>${fmtDate(String(x.date))}</td><td>${x.kind}</td><td>${
       <div className="toolbar slim">
         <label className="tf"><span>From</span><input type="date" value={from} onChange={e => setFrom(e.target.value)} data-testid="fxr-from" /></label>
         <label className="tf"><span>To</span><input type="date" value={to} onChange={e => setTo(e.target.value)} data-testid="fxr-to" /></label>
+        <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} />
         <label className="tf"><span>Currency</span><select value={cur} onChange={e => setCur(e.target.value)} data-testid="fxr-currency"><option value="">All currencies</option>{[...new Set([...currencies, ...(cur ? [cur] : [])])].map(c => <option key={c} value={c}>{c}</option>)}</select></label>
         {r && <Btn icon={<Printer size={16} />} onClick={print} data-testid="fxr-print">Print</Btn>}
       </div>

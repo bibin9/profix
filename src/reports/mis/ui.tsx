@@ -1,6 +1,7 @@
 /* Shared pieces of the MIS report screens: header, period and filters, metric cards, chart panels with a table
    alternative, observations, definitions and data-requirement notes. Every number shown comes from the caller. */
 import { useState, type ReactNode } from 'react'
+import { DateSlicer } from '../../components/DateSlicer'
 import { BarChart3, ChevronDown, ChevronUp, CircleHelp, Info, RotateCcw, Table2, X, AlertTriangle, Lightbulb, Database } from 'lucide-react'
 import { cx, fmtDate, fmtRange, fmtQty } from '../../lib/util'
 import { t } from '../../lib/i18n'
@@ -48,6 +49,7 @@ export function PeriodBar({ p, set, today, children, more, moreCount = 0, asOf }
           </select></label>
         <label className="mis-f"><span>{t('From')}</span><input type="date" value={p.from} max={p.to} onChange={e => e.target.value && set({ from: e.target.value, preset: 'custom' })} data-testid="mis-from" /></label>
         <label className="mis-f"><span>{t('To')}</span><input type="date" value={p.to} min={p.from} onChange={e => e.target.value && set({ to: e.target.value, preset: 'custom' })} data-testid="mis-to" /></label>
+        <DateSlicer from={p.from} to={p.to} onChange={(a, b) => set({ from: a, to: b, preset: 'custom' })} />
         <label className="mis-f"><span>{t('Compare with')}</span>
           <select value={p.compare} onChange={e => set({ compare: e.target.value as CompareMode })} data-testid="mis-compare">
             <option value="previous">{t('Previous period')}</option><option value="last-year">{t('Same period last year')}</option><option value="none">{t('No comparison')}</option>

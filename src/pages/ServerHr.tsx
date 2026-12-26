@@ -1,4 +1,5 @@
 import { t as tr, tCount, tf } from '../lib/i18n'
+import { DateSlicer } from '../components/DateSlicer'
 import { createPortal } from 'react-dom'
 import { useEffect, useState } from 'react'
 import { AlertTriangle, Banknote, CalendarDays, Check, Download, FileText, IdCard, Pencil, Plus, RefreshCw, Trash2, UserMinus, Users, Wallet, X } from 'lucide-react'
@@ -455,7 +456,7 @@ export function ServerGratuityPage() {
   return (
     <div>
       <PageHeader title="Gratuity (End of Service)" subtitle={<span className="muted">21 days of basic pay a year for the first five years, 30 days after; nothing under one year; days absent without pay do not count; at most two years of basic. Payroll provides for it every month; the final settlement pays it.</span>}
-        actions={<label className="tf"><span>As of</span><input type="date" value={asOf} max={today()} onChange={e => setAsOf(e.target.value)} data-testid="gr-asof" /></label>} />
+        actions={<><label className="tf"><span>As of</span><input type="date" value={asOf} max={today()} onChange={e => setAsOf(e.target.value)} data-testid="gr-asof" /></label><DateSlicer from={asOf} onChange={setAsOf} /></>} />
       <div className="kpis kpis-4">
         <Kpi icon={<Banknote size={18} />} label="Gratuity earned" value={fmtAED(n(d?.total))} sub={`${d?.rows.length ?? 0} employees, as of ${fmtDate(asOf)}`} testid="gr-total" />
         <Kpi icon={<Wallet size={18} />} label="Provided through payroll" value={fmtAED(n(d?.accrued))} sub="accrued on approved payrolls" />

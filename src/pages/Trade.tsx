@@ -1,4 +1,5 @@
 import { ItemCols, ItemHeads } from '../components/ItemFacts'
+import { DateSlicer } from '../components/DateSlicer'
 import { t, tCount, tf, tStatus } from '../lib/i18n'
 import { markCreated, nextLine, offersAddAnother } from '../lib/masterSave'
 import { FieldLabel } from '../components/FieldHelp'
@@ -222,6 +223,7 @@ export function SalesmanReportsPage() {
         <label className="tf"><span>Salesman</span><select value={sm} onChange={e => setSm(e.target.value)} data-testid="smr-salesman"><option value="all">All salesmen</option>{salesmenOf(d).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}<option value={UNTAGGED}>Not tagged</option></select></label>
         <label className="tf"><span>From</span><input type="date" value={from} onChange={e => setFrom(e.target.value)} /></label>
         <label className="tf"><span>To</span><input type="date" value={to} onChange={e => setTo(e.target.value)} /></label>
+        <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} />
       </div>
       <div className="card table-card" data-testid="smr-table"><DataTable rows={rows} cols={cols} onRowClick={tab === 'Invoices' ? r => openDrawer({ kind: 'invoice', id: r._id }) : undefined} empty={<EmptyState title="No sales in this period">Widen the dates or choose all salesmen.</EmptyState>} /></div>
       <DemoScope>Margin is net sales less the cost of the goods delivered (average cost). Targets are monthly, multiplied by the months in the period. Sales are credited to the salesman on the invoice, which comes from the sales order and can be changed on the invoice.</DemoScope>
@@ -393,6 +395,7 @@ function DemoMonthlyAgeingPage() {
       <div className="toolbar slim">
         <div className="seg" role="tablist">{(['customer', 'supplier'] as const).map(o => <button key={o} role="tab" aria-selected={kind === o} className={kind === o ? 'on' : ''} onClick={() => setKind(o)} data-testid={`ma-${o}`}>{o === 'customer' ? 'Receivables' : 'Payables'}</button>)}</div>
         <label className="tf"><span>As of</span><input type="date" value={asOf} onChange={e => setAsOf(e.target.value)} /></label>
+        <DateSlicer from={asOf} onChange={setAsOf} />
         <label className="tf"><span>Months</span><select value={months} onChange={e => setMonths(Number(e.target.value))} data-testid="ma-months">{[3, 6, 12].map(n => <option key={n} value={n}>{n}</option>)}</select></label>
       </div>
       <div className="card table-card" data-testid="ma-table"><DataTable rows={rows} onRowClick={x => openDrawer({ kind: 'party', type: kind === 'customer' ? 'customers' : 'suppliers', id: x._id })} empty={<EmptyState title="Nothing open">Every {kind === 'customer' ? 'invoice' : 'bill'} is settled.</EmptyState>}

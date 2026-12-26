@@ -1,6 +1,7 @@
 /* Sales Reports: every sales report on one screen, the way the old ERP lists them.
    Pick a report on the left, Detailed or Summary, dates and filters at the top. */
 import { useMemo, useState } from 'react'
+import { DateSlicer } from '../components/DateSlicer'
 import { FieldLabel } from '../components/FieldHelp'
 import { filterHelp } from '../lib/help/fields'
 import { Printer, Wand2 } from 'lucide-react'
@@ -91,6 +92,7 @@ export function SalesReportsPage() {
             </> : <>
               <label className="field"><FieldLabel text="From" /><input type="date" value={f.from ?? ''} onChange={e => set({ from: e.target.value || undefined })} data-testid="sr-from" /></label>
               <label className="field"><FieldLabel text="To" /><input type="date" value={f.to ?? ''} onChange={e => set({ to: e.target.value || undefined })} data-testid="sr-to" /></label>
+              <DateSlicer from={f.from ?? ''} to={f.to ?? ''} onChange={(a, b) => set({ from: a || undefined, to: b || undefined })} />
             </>}
             {isSales && <label className="field"><FieldLabel text="Transaction code" />
               <select value={f.code ?? ''} onChange={e => set({ code: e.target.value as SalesFilters['code'] })} data-testid="sr-code"><option value="">All</option><option value="POS">POS (till)</option><option value="SI">SI (direct invoice)</option></select></label>}

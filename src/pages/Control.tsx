@@ -1,4 +1,5 @@
 import { useDraftTab } from '../drawers/PostingDraft'
+import { DateSlicer } from '../components/DateSlicer'
 import { t as tx, tStatus } from '../lib/i18n'
 import { useMemo, useState } from 'react'
 import { useOnReportBar } from '../lib/exportActions'
@@ -56,6 +57,7 @@ export function CostCentresPage() {
       <div className="toolbar slim">
         <Field label="From"><input type="date" value={from} onChange={e => setFrom(e.target.value)} data-testid="cc-from" /></Field>
         <Field label="To"><input type="date" value={to} onChange={e => setTo(e.target.value)} data-testid="cc-to" /></Field>
+        <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} />
       </div>
       <div className="card table-card" data-testid="cc-table"><DataTable tools rows={rows}
         cols={[{ key: 'acc', label: 'Account', render: x => x.acc }, ...r.ccs.map(c => ({ key: c.id, label: c.name, type: 'aed' as const })), { key: 'total', label: 'Total', type: 'aed' as const }]} /></div>
@@ -257,6 +259,7 @@ export function CashFlowPage() {
       <div className="toolbar slim">
         <Field label="From"><input type="date" value={from} onChange={e => setFrom(e.target.value)} /></Field>
         <Field label="To"><input type="date" value={to} onChange={e => setTo(e.target.value)} /></Field>
+        <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} />
       </div>
       <div className="card statement-card"><table className="dt statement" data-testid="cf-table"><tbody>
         <tr className="st-total"><td>Cash and bank at {fmtDate(from)}</td><td className="num">{fmtAED(cf.opening)}</td></tr>
