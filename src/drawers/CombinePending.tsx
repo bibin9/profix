@@ -19,6 +19,7 @@ import { t as tr, tf } from '../lib/i18n'
 import { SelCheck } from '../components/Selection'
 import { pageState, toggle as toggleSel } from '../lib/selection'
 import { MasterSelect } from '../components/MasterSelect'
+import { advancesTaken, useBillAdvances } from './Advance'
 import { api, billOrdersOnServer, openPOLinesOnServer, openSOLinesOnServer, quotesToOrderOnServer, creditManyOnServer, purchaseReturnManyOnServer, isReturnRequest, asDraft, type DraftEdit } from '../lib/server'
 import { WarrantyTick } from './ReturnRequest'
 import { returnable } from '../lib/buying'
@@ -119,7 +120,7 @@ export function PendingStarts({ type, id }: { type: 'customers' | 'suppliers'; i
  * the quantity billed, as on a bill for one order. The orders go together only from one branch and in one currency.
  */
 export function BillMulti({ supplierId, poIds, fromForm, draft }: { supplierId?: string; poIds?: string[]; fromForm?: boolean; draft?: DraftEdit }) {
-  const df = (draft?.form ?? {}) as { sup?: string; picked?: string[]; offLines?: string[]; qty?: Record<string, string>; price?: Record<string, string>; ref?: string; date?: string }
+  const df = (draft?.form ?? {}) as { sup?: string; picked?: string[]; offLines?: string[]; qty?: Record<string, string>; price?: Record<string, string>; ref?: string; date?: string; adv?: Record<string, string> }
   const { idx, serverAct, openDrawer, closeAllDrawers, busy, refreshTick } = useApp()
   const [sup, setSup] = useState(df.sup ?? supplierId ?? '')
   const rateFor = useItemRate('buy', sup)
@@ -165,15 +166,18 @@ export function BillMulti({ supplierId, poIds, fromForm, draft }: { supplierId?:
   const sending = chosen.filter(r => lineOn(r) && q(r) > 0)
   const linesState = pageState(new Set(chosen.filter(lineOn).map(k)), chosen.map(k))
   // at the order's price the order's discounts come over (net unit); at another price the server spreads them likewise
-  const net = round2(sending.reduce((t, r) => t + q(r) * (pr(r) === r.unitPrice ? r.netUnit : pr(r) * (r.unitPrice ? r.netUnit / r.unitPrice : 1)), 0))
+  const lineNet = (r: BillRow) => q(r) * (pr(r) === r.unitPrice ? r.netUnit : pr(r) * (r.unitPrice ? r.netUnit / r.unitPrice : 1))
+  const net = round2(sending.reduce((t, r) => t + lineNet(r), 0))
+  // client, 26 Dec: the advances paid on these orders are set off by themselves; one on account is tagged here
+  const adv = useBillAdvances({ supplierId: sup, poIds: [...new Set(sending.map(r => r.poId))], saved: df.adv, total: round2(sending.reduce((t, r) => t + round2(lineNet(r)) * (1 + rateFor(r.sku, r.taxCode)), 0)) })
   const over = chosen.filter(lineOn).find(r => q(r) > r.toBill + 1e-9 || q(r) < 0)
   const sendingOrders = [...new Set(sending.map(r => r.poId))]
-  const ready = sendingOrders.length >= 1 && !over && !!ref.trim()
+  const ready = sendingOrders.length >= 1 && !over && !!ref.trim() && !adv.problem
   const nos = () => sendingOrders.map(id => orders.find(o => o.poId === id)?.docNo).join(', ')
   // PROfix save concept (BR-104 stage 3): Save keeps the bill as a draft; Submit posts it
-  const save = () => void serverAct(() => asDraft({ docType: 'bill', form: { multi: true, sup, picked, offLines: [...offLines], qty, price, ref, date },
-    summary: { party: idx.data.suppliers.find(x => x.id === sup)?.name ?? '', amount: net, date, text: [ref.trim(), nos()].filter(Boolean).join(' · ') }, edit: draft, closeForm: fromForm }, () => billOrdersOnServer({ supplierId: sup, supplierInvoiceNo: ref, date, lines: sending.map(r => ({ poId: r.poId, lineNo: r.lineNo, qty: q(r), price: pr(r) })) })),
-    r => tf('Bill {bill} posted for orders {nos}: {total}.', { bill: r.docNo, nos: nos(), total: fmtAED(Number(r.total)) }))
+  const save = () => void serverAct(() => asDraft({ docType: 'bill', form: { multi: true, sup, picked, offLines: [...offLines], qty, price, ref, date, adv: adv.typed },
+    summary: { party: idx.data.suppliers.find(x => x.id === sup)?.name ?? '', amount: net, date, text: [ref.trim(), nos()].filter(Boolean).join(' · ') }, edit: draft, closeForm: fromForm }, () => billOrdersOnServer({ supplierId: sup, supplierInvoiceNo: ref, date, advances: adv.body, lines: sending.map(r => ({ poId: r.poId, lineNo: r.lineNo, qty: q(r), price: pr(r) })) })),
+    r => tf('Bill {bill} posted for orders {nos}: {total}.', { bill: r.docNo, nos: nos(), total: fmtAED(Number(r.total)) }) + advancesTaken(r.advances))
     .then(r => { if (r) { if (fromForm) closeAllDrawers(); openDrawer({ kind: 'bill', id: r.id }, !fromForm) } })
   const t = (x: string) => tr(x)
   return (
@@ -210,6 +214,7 @@ export function BillMulti({ supplierId, poIds, fromForm, draft }: { supplierId?:
         {!ref.trim() && sending.length > 0 && <p className="muted small" data-testid="bill-multi-need-ref">{t("Enter the supplier's invoice number to save the bill.")}</p>}
         <p className="muted small">{t('Enter less to bill part of what came; the rest stays to bill later on its order. A price other than the order\'s is posted as a price difference.')}</p>
       </Section>}
+      {sending.length > 0 && adv.panel}
     </Drawer>
   )
 }
