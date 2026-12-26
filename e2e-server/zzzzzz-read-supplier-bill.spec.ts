@@ -123,7 +123,7 @@ test('a photo from a new supplier, stock and fee lines: "+ New supplier" opens f
   await page.getByTestId('bill-new-supplier').click()
   const form = page.getByRole('dialog').last(); await expect(form.locator('input').first()).toBeVisible(); await shot(page, '10-new-supplier-popup')
   await expect(form.locator(`input[value="Al Noor Hardware ${RUN} LLC"]`)).toHaveCount(1)
-  await form.getByLabel(/^Phone/).first().fill('501234567'); await form.getByLabel(/^Address line 1/).first().fill('Warehouse 6, Al Quoz 3')
+  await form.getByLabel(/^Phone/).first().fill('501234567'); await form.getByLabel(/^Address line 1/).first().fill('Warehouse 6, Al Quoz 3'); await form.getByLabel(/^Trade licence expiry/).first().fill('2028-12-31')
   await form.getByRole('button', { name: /^Save/ }).click()
   await page.waitForTimeout(800); await shot(page, '11-after-new-supplier')
   await expect(page.getByTestId('bill-point-supplier_new')).toHaveAttribute('data-done', 'true'); await expect(page.getByTestId('bill-ref')).toHaveValue(`AN-${RUN}`)

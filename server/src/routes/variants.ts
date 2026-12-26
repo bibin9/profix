@@ -30,9 +30,31 @@ const autoCode = (value: string) => {
 function combos(attrs: Attr[]): AttrValue[][] {
   return attrs.reduce<AttrValue[][]>((acc, a) => acc.flatMap(c => a.values.map(v => [...c, v])), [[]])
 }
+/** How many combinations the values make, without listing them (ten attributes can make millions). */
+const comboCount = (attrs: Attr[]) => attrs.reduce((n, a) => n * a.values.length, 1)
+/** The most a family can vary by, and the longest SKU / Part Number an item can have. */
+const MAX_ATTRS = 10, MAX_SKU = 30
+/** The longest code a family's variants can get from its values. */
+const longestSku = (sku: string, attrs: Attr[]) => sku.length + attrs.reduce((n, a) => n + 1 + Math.max(...a.values.map(v => v.code.length)), 0)
+/** With many attributes the codes made from the values are shortened until every variant's code fits; a code typed in is kept. */
+function fitCodes(sku: string, attrs: Attr[], typed: (a: number, v: number) => boolean) {
+  const full = attrs.map(a => a.values.map(v => v.code))
+  for (let len = 5; len >= 1 && longestSku(sku, attrs) > MAX_SKU; len--)
+    attrs.forEach((a, i) => {
+      const seen = new Set(a.values.filter((_, j) => typed(i, j)).map(v => v.code))
+      a.values.forEach((v, j) => {
+        if (typed(i, j)) return
+        let c = full[i]![j]!.slice(0, len), k = 2
+        while (seen.has(c)) c = `${full[i]![j]!.slice(0, Math.max(1, len - String(k).length))}${k++}`
+        v.code = c; seen.add(c)
+      })
+    })
+}
+/** A variant's brand: its own value when the family varies by Brand, else the family's. */
+const brandFor = (values: Record<string, string>, common: string | undefined) => Object.entries(values).find(([k]) => k.toLowerCase() === 'brand')?.[1] ?? common ?? ''
 async function template(tx: Tx, companyId: string, sku: string) {
-  const t = (await tx.query<{ sku: string; name: string; uom: string; category: string; item_group: string; std_cost: string; sale_price: string; tax_code: string; attrs: Attr[] }>(
-    `SELECT sku, name, uom, category, item_group, std_cost, sale_price, tax_code, variant_attributes AS attrs FROM item WHERE company_id=$1 AND sku=$2 AND has_variants`, [companyId, sku])).rows[0]
+  const t = (await tx.query<{ sku: string; name: string; uom: string; category: string; item_group: string; std_cost: string; sale_price: string; tax_code: string; attrs: Attr[]; brand: string; description: string; cat_id: string | null; spec: Record<string, string> | null }>(
+    `SELECT sku, name, uom, category, item_group, std_cost, sale_price, tax_code, variant_attributes AS attrs, brand, description, cat_id, spec FROM item WHERE company_id=$1 AND sku=$2 AND has_variants`, [companyId, sku])).rows[0]
   if (!t) throw notFound('Variant template')
   return t
 }
@@ -45,17 +67,27 @@ async function makeVariants(tx: Tx, p: Principal, sku: string, reorderLevel: Dec
   const t = await template(tx, p.companyId, sku)
   const base = D(t.sale_price), cost = D(t.std_cost)
   const made: string[] = []
+  if (comboCount(t.attrs) > 1000) throw badRequest('That makes more than 1,000 variants. Make the ones you need as a new product family.')
+  // a combination made earlier with its own code (edited on the preview) is not made again under the automatic one
+  const keyOf = (values: Record<string, string>) => t.attrs.map(a => (values[a.name] ?? '').toLowerCase()).join('|')
+  const have = new Set((await tx.query<{ values: Record<string, string> | null }>('SELECT variant_values AS values FROM item WHERE company_id=$1 AND variant_of=$2', [p.companyId, t.sku])).rows.map(v => keyOf(v.values ?? {})))
   for (const combo of combos(t.attrs)) {
     const vs = [t.sku, ...combo.map(v => v.code)].join('-')
+    const values = Object.fromEntries(t.attrs.map((a, i) => [a.name, combo[i]!.value]))
+    if (have.has(keyOf(values))) continue
+    if (vs.length > MAX_SKU) throw badRequest(`${vs} is longer than ${MAX_SKU} characters. Use a shorter template code or shorter codes for the values.`)
     if ((await tx.query('SELECT 1 FROM item WHERE company_id=$1 AND sku=$2', [p.companyId, vs])).rowCount) continue
     const price = r2(base.plus(combo.reduce((s, v) => s.plus(v.priceDelta ?? 0), D(0))))
     const vcost = base.isZero() ? cost : r2(cost.mul(price).div(base))
     const barcode = await nextBarcode(tx, p.companyId)
-    const values = Object.fromEntries(t.attrs.map((a, i) => [a.name, combo[i]!.value]))
-    await tx.query(`INSERT INTO item (company_id, sku, name, barcode, uom, category, item_group, kind, std_cost, sale_price, reorder_level, tax_code, variant_of, variant_values)
-                    VALUES ($1,$2,$3,$4,$5,$6,$7,'stock',$8,$9,$10,$11,$12,$13)`,
-      [p.companyId, vs, `${t.name} ${combo.map(v => v.value).join(' ')}`.slice(0, 200), barcode, t.uom, t.category, t.item_group, vcost.toFixed(4), price.toFixed(4), reorderLevel.toFixed(4), t.tax_code, t.sku, JSON.stringify(values)])
+    // the family's brand, description, place in the category tree and shared values, so each variant is complete on a document
+    await tx.query(`INSERT INTO item (company_id, sku, name, barcode, uom, category, item_group, kind, std_cost, sale_price, reorder_level, tax_code, variant_of, variant_values, brand, description, cat_id, spec)
+                    VALUES ($1,$2,$3,$4,$5,$6,$7,'stock',$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
+      [p.companyId, vs, `${t.name} ${combo.map(v => v.value).join(' ')}`.slice(0, 200), barcode, t.uom, t.category, t.item_group, vcost.toFixed(4), price.toFixed(4), reorderLevel.toFixed(4), t.tax_code, t.sku, JSON.stringify(values),
+        brandFor(values, t.brand), t.description, t.cat_id, JSON.stringify(t.cat_id || Object.keys(t.spec ?? {}).length ? { ...(t.spec ?? {}), ...values } : {})])
     await tx.query('INSERT INTO item_barcode (company_id, barcode, sku, uom) VALUES ($1,$2,$3,$4)', [p.companyId, barcode, vs, t.uom])
+    // a new variant starts with the family's own ledger accounts
+    await tx.query('UPDATE item v SET ledgers=t.ledgers FROM item t WHERE v.company_id=$1 AND v.sku=$2 AND t.company_id=$1 AND t.sku=$3', [p.companyId, vs, t.sku])
     made.push(vs)
   }
   if (!made.length) throw conflict('All the variants already exist.')
@@ -65,8 +97,8 @@ async function makeVariants(tx: Tx, p: Principal, sku: string, reorderLevel: Dec
 async function readTemplate(tx: Tx, p: Principal, sku: string, wh?: string) {
   const t = await template(tx, p.companyId, sku)
   const branches = p.branches === 'all' ? null : p.branches
-  const vs = (await tx.query<{ sku: string; name: string; barcode: string | null; cost: string; price: string; values: Record<string, string>; active: boolean; stock: string }>(
-    `SELECT i.sku, i.name, i.barcode, i.std_cost AS cost, i.sale_price AS price, i.variant_values AS values, i.active,
+  const vs = (await tx.query<{ sku: string; name: string; barcode: string | null; cost: string; price: string; values: Record<string, string>; active: boolean; stock: string; brand: string; description: string }>(
+    `SELECT i.sku, i.name, i.barcode, i.std_cost AS cost, i.sale_price AS price, i.variant_values AS values, i.active, i.brand, i.description,
             coalesce((SELECT sum(greatest(b.on_hand,0)) FROM stock_balance b JOIN warehouse w ON w.company_id=b.company_id AND w.id=b.wh
                        WHERE b.company_id=i.company_id AND b.sku=i.sku AND ($3::text IS NULL OR b.wh=$3) AND ($4::text[] IS NULL OR w.branch_id = ANY($4))),0) AS stock
        FROM item i WHERE i.company_id=$1 AND i.variant_of=$2 ORDER BY i.sku`, [p.companyId, sku, wh ?? null, branches])).rows
@@ -76,17 +108,24 @@ async function readTemplate(tx: Tx, p: Principal, sku: string, wh?: string) {
     const m = vs.filter(v => v.values[rowA!.name] === rv.value && (!colA || v.values[colA.name] === c))
     return m.length ? { qty: m.reduce((s, v) => s + Number(v.stock), 0), skus: m.map(v => v.sku) } : null
   }) }))
-  return { sku: t.sku, name: t.name, price: t.sale_price, cost: t.std_cost, attributes: t.attrs, variants: vs, rowName: rowA?.name ?? '', colName: colA?.name ?? '', cols, rows,
-    total: vs.reduce((s, v) => s + Number(v.stock), 0), missing: combos(t.attrs).length - vs.length, canEdit: can(p, 'inventory', 'create') }
+  return { sku: t.sku, name: t.name, brand: t.brand, description: t.description, price: t.sale_price, cost: t.std_cost, attributes: t.attrs, variants: vs, rowName: rowA?.name ?? '', colName: colA?.name ?? '', cols, rows,
+    total: vs.reduce((s, v) => s + Number(v.stock), 0), missing: Math.max(0, comboCount(t.attrs) - vs.length), canEdit: can(p, 'inventory', 'create') }
 }
 
-type Chosen = { sku: string; name: string; barcode?: string; uom?: string; cost?: Decimal; price?: Decimal; values: Record<string, string> }
+/** The common brand, and each brand a family varies by, on the Brands list. */
+async function brandsListed(tx: Tx, companyId: string, brand: string | undefined, attrs: Attr[]) {
+  for (const b of new Set([...(brand ? [brand] : []), ...attrs.filter(a => a.name.toLowerCase() === 'brand').flatMap(a => a.values.map(v => v.value))]))
+    await ensureListValue(tx, companyId, 'brand', b, b)
+}
+/** A description, as long as on the item itself. */
+const DescIn = z.string().trim().max(2000)
+type Chosen = { sku: string; name: string; barcode?: string; uom?: string; cost?: Decimal; price?: Decimal; description?: string; values: Record<string, string> }
 /**
  * A product family with only the variants picked on the preview (BR-20): each checked for its values, a free SKU and
  * barcode, a name and a known unit, all before anything is saved. The family itself is a template: never stocked or sold.
  */
 async function familyWithChosen(tx: Tx, p: Principal, b: { sku: string; name: string; category: string; uom: string; cost: Decimal; price: Decimal; reorderLevel?: Decimal; taxCode: string;
-  brand?: string; catId?: string | null; spec?: Record<string, string>; variants: Chosen[] }, attrs: Attr[], ip?: string) {
+  brand?: string; description?: string; catId?: string | null; spec?: Record<string, string>; variants: Chosen[] }, attrs: Attr[], ip?: string) {
   const skus = new Set<string>(), bars = new Set<string>(), combosSeen = new Set<string>()
   const problems: string[] = []
   for (const v of b.variants) {
@@ -111,25 +150,25 @@ async function familyWithChosen(tx: Tx, p: Principal, b: { sku: string; name: st
   if (!units.has(b.uom)) problems.push(`Unit ${b.uom} is not in Units of Measure.`)
   if (problems.length) throw badRequest(problems.slice(0, 8).join(' '))
   const category = b.category ? (await checkListValue(tx, p.companyId, 'item_category', b.category)).code : ''
-  await tx.query(`INSERT INTO item (company_id, sku, name, uom, category, kind, std_cost, sale_price, tax_code, active, has_variants, variant_attributes, brand)
-                  VALUES ($1,$2,$3,$4,$5,'stock',$6,$7,$8,false,true,$9,$10)`,
-    [p.companyId, b.sku, b.name, b.uom, category, r2(b.cost).toFixed(4), r2(b.price).toFixed(4), b.taxCode, JSON.stringify(attrs), b.brand ?? ''])
+  await tx.query(`INSERT INTO item (company_id, sku, name, uom, category, kind, std_cost, sale_price, tax_code, active, has_variants, variant_attributes, brand, description)
+                  VALUES ($1,$2,$3,$4,$5,'stock',$6,$7,$8,false,true,$9,$10,$11)`,
+    [p.companyId, b.sku, b.name, b.uom, category, r2(b.cost).toFixed(4), r2(b.price).toFixed(4), b.taxCode, JSON.stringify(attrs), b.brand ?? '', b.description ?? ''])
   // Brand is optional (owner's ask, 14 Dec): only a brand given goes on the Brands list
-  if (b.brand) await ensureListValue(tx, p.companyId, 'brand', b.brand, b.brand)
+  await brandsListed(tx, p.companyId, b.brand, attrs)
   if (b.catId !== undefined || b.spec) await fileItem(tx, p.companyId, b.sku, b.catId ?? null, b.spec, { isNew: true, skip: attrs.map(a => a.name) })
   const made: string[] = []
   for (const v of b.variants) {
     const values = Object.fromEntries(attrs.map(a => { const val = Object.entries(v.values).find(([k]) => k.toLowerCase() === a.name.toLowerCase())![1]; return [a.name, a.values.find(x => x.value.toLowerCase() === val.toLowerCase())!.value] }))
     const uom = v.uom || b.uom
-    await tx.query(`INSERT INTO item (company_id, sku, name, barcode, uom, category, kind, std_cost, sale_price, reorder_level, tax_code, variant_of, variant_values, brand)
-                    VALUES ($1,$2,$3,$4,$5,$6,'stock',$7,$8,$9,$10,$11,$12,$13)`,
-      [p.companyId, v.sku, v.name, v.barcode || null, uom, category, r2(v.cost ?? b.cost).toFixed(4), r2(v.price ?? b.price).toFixed(4), (b.reorderLevel ?? D(0)).toFixed(4), b.taxCode, b.sku, JSON.stringify(values), b.brand ?? ''])
+    await tx.query(`INSERT INTO item (company_id, sku, name, barcode, uom, category, kind, std_cost, sale_price, reorder_level, tax_code, variant_of, variant_values, brand, description)
+                    VALUES ($1,$2,$3,$4,$5,$6,'stock',$7,$8,$9,$10,$11,$12,$13,$14)`,
+      [p.companyId, v.sku, v.name, v.barcode || null, uom, category, r2(v.cost ?? b.cost).toFixed(4), r2(v.price ?? b.price).toFixed(4), (b.reorderLevel ?? D(0)).toFixed(4), b.taxCode, b.sku, JSON.stringify(values), brandFor(values, b.brand), v.description ?? b.description ?? ''])
     if (v.barcode) await tx.query('INSERT INTO item_barcode (company_id, barcode, sku, uom) VALUES ($1,$2,$3,$4)', [p.companyId, v.barcode, v.sku, uom])
     // the family's place in the tree and shared values, with the variant's own values (so search and filters find them)
     if (b.catId !== undefined || b.spec) await fileItem(tx, p.companyId, v.sku, b.catId ?? null, { ...(b.spec ?? {}), ...values }, { isNew: true })
     made.push(v.sku)
   }
-  await audit(tx, p, 'create', 'item_template', b.sku, null, { name: b.name, attributes: attrs, brand: b.brand, catId: b.catId ?? null, made }, ip)
+  await audit(tx, p, 'create', 'item_template', b.sku, null, { name: b.name, attributes: attrs, brand: b.brand, description: b.description, catId: b.catId ?? null, made }, ip)
   const waiting = await newMaster(tx, p, 'item', b.sku, { variants: [b.sku, ...made], ip })
   return { ...(await readTemplate(tx, p, b.sku)), made, ...(waiting ? { waiting } : {}) }
 }
@@ -160,7 +199,9 @@ export async function variantRoutes(app: FastifyInstance) {
     requirePerm(p, 'inventory', 'create')
     const b = z.object({ sku: z.string().trim().toUpperCase().min(2).max(30).regex(/^[A-Z0-9-]+$/, 'Template SKU: letters, digits and dashes'), name: z.string().trim().min(2).max(160), category: z.string().trim().default(''),
       uom: z.string().trim().toUpperCase().default('PCS'), cost: dec('Base cost'), price: dec('Base price'), reorderLevel: dec('Reorder level').optional(), taxCode: z.string().trim().toUpperCase().default('SR'),
-      attributes: z.array(AttrIn).min(1).max(3),
+      attributes: z.array(AttrIn).min(1).max(MAX_ATTRS, `Up to ${MAX_ATTRS} attributes.`),
+      // the description every variant starts with; one variant can have its own
+      description: DescIn.optional(),
       // item catalogue (BR-16, BR-20): brand, place in the tree and shared attribute values, and the variants chosen on the
       // preview (each with its own code, name, barcode, unit, cost and price). Given: only these are made, never every
       // combination. Left out: every combination, as before.
@@ -170,7 +211,7 @@ export async function variantRoutes(app: FastifyInstance) {
         sku: z.string().trim().toUpperCase().min(1, 'Each variant needs its SKU / Part Number.').max(30).regex(/^[A-Z0-9][A-Z0-9._/-]*$/, 'SKU: letters, digits, dot, dash, slash'),
         name: z.string().trim().min(1, 'Each variant needs a name.').max(200),
         barcode: z.string().trim().max(40).regex(/^[A-Za-z0-9-]*$/, 'Barcode: letters, digits and dashes').optional(),
-        uom: z.string().trim().toUpperCase().max(10).optional(), cost: dec('Cost').optional(), price: dec('Price').optional(),
+        uom: z.string().trim().toUpperCase().max(10).optional(), cost: dec('Cost').optional(), price: dec('Price').optional(), description: DescIn.optional(),
       })).min(1, 'Tick at least one variant to make.').max(200).optional() }).parse(req.body)
     checkFields(b, null, { name: 'name' })
     if (!b.cost.gt(0) || !b.price.gt(0)) throw badRequest('Enter the base cost and price; variants start from them.')
@@ -186,17 +227,20 @@ export async function variantRoutes(app: FastifyInstance) {
       if (new Set(a.values.map(v => v.code)).size !== a.values.length) throw badRequest(`Two values of ${a.name} have the same code.`)
     }
     if (new Set(attrs.map(a => a.name.toLowerCase())).size !== attrs.length) throw badRequest('Each attribute name can appear once.')
-    if (!b.variants && combos(attrs).length > 200) throw badRequest('That makes more than 200 variants. Split it into smaller templates.')
+    fitCodes(b.sku, attrs, (i, j) => !!b.attributes[i]!.values[j]!.code)
+    if (!b.variants && comboCount(attrs) > 200) throw badRequest('That makes more than 200 variants. Split it into smaller templates.')
     // Brand is optional for a product family too (owner's choice, 22 Dec; changes BRD v1.3 BR-84); its variants take it when set
     return withCompany(db, p.companyId, async tx => {
       if (b.variants) return familyWithChosen(tx, p, b as typeof b & { variants: NonNullable<typeof b.variants> }, attrs, req.ip)
       if ((await tx.query('SELECT 1 FROM item WHERE company_id=$1 AND sku=$2', [p.companyId, b.sku])).rowCount) throw conflict(`Item ${b.sku} already exists.`)
       const category = b.category ? (await checkListValue(tx, p.companyId, 'item_category', b.category)).code : ''
       // the template is inactive: it is never stocked or sold, only its variants are
-      await tx.query(`INSERT INTO item (company_id, sku, name, uom, category, kind, std_cost, sale_price, tax_code, active, has_variants, variant_attributes)
-                      VALUES ($1,$2,$3,$4,$5,'stock',$6,$7,$8,false,true,$9)`,
-        [p.companyId, b.sku, b.name, b.uom, category, r2(b.cost).toFixed(4), r2(b.price).toFixed(4), b.taxCode, JSON.stringify(attrs)])
-      await audit(tx, p, 'create', 'item_template', b.sku, null, { name: b.name, attributes: attrs }, req.ip)
+      await tx.query(`INSERT INTO item (company_id, sku, name, uom, category, kind, std_cost, sale_price, tax_code, active, has_variants, variant_attributes, brand, description)
+                      VALUES ($1,$2,$3,$4,$5,'stock',$6,$7,$8,false,true,$9,$10,$11)`,
+        [p.companyId, b.sku, b.name, b.uom, category, r2(b.cost).toFixed(4), r2(b.price).toFixed(4), b.taxCode, JSON.stringify(attrs), b.brand ?? '', b.description ?? ''])
+      await brandsListed(tx, p.companyId, b.brand, attrs)
+      if (b.catId || b.spec) await fileItem(tx, p.companyId, b.sku, b.catId ?? null, b.spec, { isNew: true, skip: attrs.map(a => a.name) })
+      await audit(tx, p, 'create', 'item_template', b.sku, null, { name: b.name, attributes: attrs, brand: b.brand, description: b.description }, req.ip)
       const made = await makeVariants(tx, p, b.sku, b.reorderLevel ?? D(0)), waiting = await newMaster(tx, p, 'item', b.sku, { variants: [b.sku, ...made], ip: req.ip })
       return { ...(await readTemplate(tx, p, b.sku)), made, ...(waiting ? { waiting } : {}) }
     })
@@ -235,4 +279,20 @@ export async function variantRoutes(app: FastifyInstance) {
       return readTemplate(tx, p, sku)
     })
   })
+}
+
+/**
+ * The family's brand or description changed on its own form: every variant still showing the old one (or none) takes the new
+ * one. A variant given its own keeps it. A variant whose own change waits for approval keeps its version, so that change can
+ * still be approved.
+ */
+export async function familyWords(tx: Tx, companyId: string, sku: string, was: { brand?: string | null; description?: string | null }) {
+  const t = (await tx.query<{ brand: string; description: string; attrs: Attr[] | null }>('SELECT brand, description, variant_attributes AS attrs FROM item WHERE company_id=$1 AND sku=$2 AND has_variants', [companyId, sku])).rows[0]
+  if (!t) return
+  const byBrand = (t.attrs ?? []).some(a => a.name.toLowerCase() === 'brand')
+  for (const col of ['brand', 'description'] as const) {
+    if (t[col] === (was[col] ?? '') || (col === 'brand' && byBrand)) continue
+    await tx.query(`UPDATE item v SET ${col}=$3, version=version + CASE WHEN EXISTS (SELECT 1 FROM master_change m WHERE m.company_id=v.company_id AND m.kind='item' AND m.record_id=v.sku AND m.status='draft') THEN 0 ELSE 1 END
+                     WHERE company_id=$1 AND variant_of=$2 AND ${col} IN ('', $4)`, [companyId, sku, t[col], was[col] ?? ''])
+  }
 }

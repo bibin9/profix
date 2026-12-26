@@ -3,6 +3,7 @@
    receivables and payables lists, the ledger's cash accounts and the stock movements). A widget whose figure the
    books cannot give, or that the role may not see, says so instead of showing a number. Dashboards are saved per user
    and per company in this browser. */
+import { STD_BOUNDS, lateBand, overdueLabels } from '../../lib/ageBuckets'
 import type { Index } from '../../lib/engine'
 import { invoiceBalance, key, lowStock, stockAsOf, stockLineValue, whInScope } from '../../lib/engine'
 import { cashPosition, entriesForBranch, journalFor, payablesFromBills } from '../../lib/accounting'
@@ -106,7 +107,7 @@ export function fromTemplate(t: Template, name = t.name): Dashboard {
 }
 
 /* ---------- figures ---------- */
-export interface DashCtx { idx: Index; today: string; branch: string; branches: 'all' | string[] }
+export interface DashCtx { idx: Index; today: string; branch: string; branches: 'all' | string[]; /** the day limits of an ageing breakdown; unset, 30, 60, 90 */ ageBounds?: number[] }
 export type Result =
   | { kind: 'value'; value: number | null; prev: number | null; spark: number[]; note?: string; missing?: string; applied?: Applied }
   | { kind: 'series'; data: { name: string; value: number; key?: string }[]; more: number; missing?: string; applied?: Applied }
@@ -134,9 +135,9 @@ const dimKey: Partial<Record<DimId, (l: ProfitLine) => string>> = {
   customer: l => l.customer, item: l => `${l.sku} ${l.item}`.trim(), category: l => l.category, brand: l => l.brand, branch: l => l.branch,
   salesman: l => l.salesman, channel: l => l.channel, region: l => l.region, month: l => l.month,
 }
-function topList(m: Map<string, number>, top: number, sortByName = false) {
+function topList(m: Map<string, number>, top: number) {
   const all = [...m].map(([name, value]) => ({ name: name || '(blank)', value: round2(value) })).filter(x => Math.abs(x.value) > 0.004)
-  all.sort(sortByName ? (a, b) => a.name.localeCompare(b.name) : (a, b) => b.value - a.value)
+  all.sort((a, b) => b.value - a.value)
   return { data: all.slice(0, top), more: Math.max(0, all.length - top) }
 }
 
@@ -197,12 +198,13 @@ export function compute(w0: Widget, ctx: DashCtx, cache: Cache = {}, sel0: DashS
   if (m.id === 'ar' || m.id === 'ar-overdue') {
     const can = sel && (sel.dim === 'branch' || sel.dim === 'customer' || sel.dim === 'age')
     const applied: Applied | undefined = own ?? (!sel ? undefined : same ? HIGHLIGHT : can ? { applied: true } : notSplit(m.label, sel.dim))
+    const bounds = ctx.ageBounds ?? STD_BOUNDS, bands = ['Not due', ...overdueLabels(bounds)]
     const vals = new Map<string, number>(); let total = 0
     for (const i of idx.data.invoices) {
       if (i.date > today || !branchOk(i.branchId)) continue
       const bal = invoiceBalance(i); if (bal <= 0.005) continue
       const late = daysBetween(i.dueDate, today); if (m.id === 'ar-overdue' && late <= 0) continue
-      const age = late <= 0 ? 'Not due' : late <= 30 ? '1–30 days' : late <= 60 ? '31–60 days' : late <= 90 ? '61–90 days' : 'Over 90 days'
+      const age = bands[lateBand(late, bounds)]!
       const br = idx.branches.get(i.branchId)?.name ?? i.branchId
       const cu = idx.data.customers.find(c => c.id === i.customerId)?.name ?? i.customerId
       if (can && !same && sel && (sel.dim === 'branch' ? br : sel.dim === 'customer' ? cu : age) !== sel.value) continue
@@ -211,7 +213,9 @@ export function compute(w0: Widget, ctx: DashCtx, cache: Cache = {}, sel0: DashS
       vals.set(k, (vals.get(k) ?? 0) + bal)
     }
     if (w.viz === 'kpi') return { kind: 'value', value: round2(total), prev: null, spark: [], applied }
-    return { kind: 'series', ...topList(vals, isPart(w.viz) ? PART_MAX : w.top ?? 8, w.dim === 'age'), applied }
+    // every age, from not due to the oldest
+    if (w.dim === 'age') return { kind: 'series', data: bands.map(name => ({ name, value: round2(vals.get(name) ?? 0) })).filter(x => Math.abs(x.value) > 0.004), more: 0, applied }
+    return { kind: 'series', ...topList(vals, isPart(w.viz) ? PART_MAX : w.top ?? 8), applied }
   }
   if (m.id === 'ap') return { kind: 'value', value: ctx.branch === 'all' && !owned ? payablesFromBills(idx, today).total : null, prev: null, spark: [], missing: 'Supplier bills are not split by branch.', applied: own ?? (sel ? notSplit(m.label, sel.dim) : undefined) }
   if (m.id === 'cash') {

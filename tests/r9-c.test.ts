@@ -75,14 +75,14 @@ test('1: the header is the title row and one subtitle line', () => {
   assert.match(decl(phone, '.drawer-sub:has(> .scope-line)'), /flex-wrap: nowrap/, 'the Working in line shares the one line with the explanation')
 })
 
-test('1: Document progress is one row of small steps that scrolls sideways', () => {
+// client, 26 Dec: the steps were cut off at the screen's edge; they now all fit, in equal columns, with nothing shortened
+test('1: Document progress is one row of small steps that all fit the screen', () => {
   const ol = decl(phone, '.drawer .doc-steps')
-  assert.match(ol, /flex-wrap: nowrap/); assert.match(ol, /overflow-x: auto/)
-  assert.match(decl(phone, '.drawer .doc-steps li'), /flex: 0 0 auto/)
-  assert.match(decl(phone, '.drawer .doc-steps li:not(:last-child)::after'), /display: block/, 'the line between steps is back, short')
+  assert.match(ol, /display: grid; grid-template-columns: repeat\(var\(--steps\), minmax\(0, 1fr\)\)/); assert.doesNotMatch(ol, /overflow-x: auto/)
+  assert.match(decl(phone, '.drawer .doc-steps li:not(:last-child)::after'), /display: block/, 'the line between steps is there')
   assert.match(decl(phone, '.drawer .ds-dot'), /width: 20px; height: 20px/)
-  const sub = decl(phone, '.drawer .doc-steps .ds-text small')
-  assert.match(sub, /white-space: nowrap/); assert.match(sub, /text-overflow: ellipsis/)
+  assert.match(decl(phone, '.drawer .doc-steps .ds-text'), /white-space: normal/)
+  assert.doesNotMatch(decl(phone, '.drawer .doc-steps .ds-text small'), /ellipsis|nowrap/)
   assert.match(decl(phone, '.drawer .chain-hint'), /font-size: \.8em/)
   // the stepper itself is the shared one every document uses
   assert.match(read('src/components/ui.tsx'), /<ol className="doc-steps" aria-label=\{t\('Document progress'\)\}/)

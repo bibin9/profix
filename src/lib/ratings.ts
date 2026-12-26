@@ -116,3 +116,17 @@ export function supplierOptions(d: Data, sku: string) {
     return { supplierId: r.partyId, name: d.suppliers.find(s => s.id === r.partyId)?.name ?? r.partyId, lastPrice: r.last.price, lastDate: r.last.date, doc: r.last.doc, grade: c?.grade ?? null, rating, value: Math.round(priceScore * 0.5 + rating * 0.5) }
   }).sort((a, b) => b.value - a.value || a.lastPrice - b.lastPrice)
 }
+
+/** The best supplier for several items together: best (as supplierOptions ranks them) for the most of them, then the better
+ *  value on average. Undefined when none of the items was ever bought. */
+export function bestForItems(d: Data, skus: string[]) {
+  const by = new Map<string, { supplierId: string; name: string; grade: string | null; items: number; value: number; options: ReturnType<typeof supplierOptions> }>()
+  for (const sku of skus) {
+    const o = supplierOptions(d, sku)[0]
+    if (!o) continue
+    const x = by.get(o.supplierId) ?? { supplierId: o.supplierId, name: o.name, grade: o.grade, items: 0, value: 0, options: [] }
+    x.items++; x.value += o.value; x.options.push(o)
+    by.set(o.supplierId, x)
+  }
+  return [...by.values()].sort((a, b) => b.items - a.items || b.value / b.items - a.value / a.items)[0]
+}

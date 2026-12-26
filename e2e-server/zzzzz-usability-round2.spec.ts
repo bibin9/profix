@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { showAllHome } from './home-open'
 import { partyTab } from './party-helpers'
 import { addItem } from './add-item'
 
@@ -136,6 +137,7 @@ test('UX-015 and UX-014 (owner\'s choice 9 Dec): the role dashboard is part of H
   for (const who of ['arjun', 'aisha', 'yousuf']) {
     await signIn(page, who)
     await page.goto('/#/reports/home')
+    await showAllHome(page)
     await expect(page.getByTestId('home-dash')).toBeVisible()
     await expect(page.getByTestId('home-more-overview')).toHaveCount(0)
     await page.goto('/#/reports/overview')

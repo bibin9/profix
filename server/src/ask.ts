@@ -18,6 +18,7 @@ import { z } from 'zod'
 import type { Tx } from './db.js'
 import { can, type Principal } from './access.js'
 import { D, Decimal } from './money.js'
+import { availableTotal, committedAt } from './backorders.js'
 import { smartAlerts } from './alerts.js'
 import { crmSql } from './crmAccess.js'
 import { ticketSetup } from './tickets.js'
@@ -227,7 +228,7 @@ export async function runTool(tx: Tx, p: Principal, name: string, input: Record<
       const rows = (await tx.query<{ label: string; amount: string }>(
         `SELECT ${q.group_by === 'account' ? "a.code || ' ' || a.name" : "to_char(j.journal_date,'YYYY-MM')"} AS label, sum(l.debit - l.credit) AS amount
            FROM journal_line l JOIN journal j ON j.company_id=l.company_id AND j.id=l.journal_id JOIN account a ON a.company_id=l.company_id AND a.code=l.account
-          WHERE l.company_id=$1 AND a.type='Expense' AND a.code >= '6000' AND j.journal_date BETWEEN $2::date AND $3::date AND ($4::text[] IS NULL OR l.branch_id = ANY($4))
+          WHERE l.company_id=$1 AND a.type='Expense' AND a.code >= '6000' AND NOT 'cogs' = ANY(a.item_use) AND j.journal_date BETWEEN $2::date AND $3::date AND ($4::text[] IS NULL OR l.branch_id = ANY($4))
           GROUP BY 1 HAVING sum(l.debit - l.credit) <> 0 ORDER BY ${q.group_by === 'month' ? '1' : '2 DESC'}`, [p.companyId, from, to, br])).rows
       const total = rows.reduce((t, r) => t.plus(r.amount), D(0))
       return { ref, title: `Expenses ${from} to ${to} by ${q.group_by}`, columns: [{ key: 'name', label: q.group_by === 'account' ? 'Account' : 'Month', type: 'text' }, { key: 'amount', label: 'AED', type: 'money' }],
@@ -239,14 +240,14 @@ export async function runTool(tx: Tx, p: Principal, name: string, input: Record<
       const cost = can(p, 'finance', 'view') || can(p, 'inventory', 'export')
       const like = q.search.trim() ? `%${q.search.trim().toLowerCase().replace(/[%_\\]/g, m => '\\' + m)}%` : null
       const rows = (await tx.query<{ sku: string; name: string; uom: string; onHand: string; available: string; reorder: string; value: string }>(
-        `SELECT i.sku, i.name, i.uom, coalesce(sum(greatest(b.on_hand,0)),0) AS "onHand", coalesce(sum(greatest(b.on_hand - b.reserved,0)),0) AS available, i.reorder_level AS reorder,
+        `SELECT i.sku, i.name, i.uom, coalesce(sum(greatest(b.on_hand,0)),0) AS "onHand", ${availableTotal('b')} AS available, i.reorder_level AS reorder,
                 round(coalesce(sum(b.on_hand),0) * coalesce(c.avg_cost, i.std_cost), 2) AS value
            FROM item i LEFT JOIN stock_balance b ON b.company_id=i.company_id AND b.sku=i.sku
              AND ($3::text[] IS NULL OR b.wh IN (SELECT w.id FROM warehouse w WHERE w.company_id=i.company_id AND w.branch_id = ANY($3)))
            LEFT JOIN item_cost c ON c.company_id=i.company_id AND c.sku=i.sku
           WHERE i.company_id=$1 AND i.active AND i.kind='stock' AND ($2::text IS NULL OR lower(i.name) LIKE $2 OR lower(i.sku) LIKE $2)
           GROUP BY i.sku, i.name, i.uom, i.reorder_level, c.avg_cost, i.std_cost
-         HAVING NOT $4::boolean OR (i.reorder_level > 0 AND coalesce(sum(b.on_hand),0) - coalesce(sum(b.reserved),0) < i.reorder_level)
+         HAVING NOT $4::boolean OR (i.reorder_level > 0 AND coalesce(sum(b.on_hand - ${committedAt('b')}),0) < i.reorder_level)
           ORDER BY ${cost ? '7 DESC' : '4 DESC'}, i.name LIMIT 200`, [p.companyId, like, br, q.below_reorder_only])).rows
       const cols: Col[] = [{ key: 'name', label: 'Item', type: 'text' }, { key: 'onHand', label: 'On hand', type: 'number' }, { key: 'available', label: 'Available', type: 'number' }, { key: 'reorder', label: 'Reorder level', type: 'number' }]
       if (cost) cols.push({ key: 'value', label: 'Value at cost (AED)', type: 'money' })

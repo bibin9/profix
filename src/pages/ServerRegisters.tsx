@@ -3,7 +3,9 @@
 // tabs: the purchase register with discounts and returns (BR-45) is the Purchase bills tab, the goods receipt register
 // (BR-46) the Goods receipts tab. Their old menu entries open this page at that tab (lib/oneHome.ts).
 // Server books only: every figure is read from the server, in base currency, for the branches and documents the role has.
+import { docColour } from '../lib/letterhead'
 import { SlideBar } from '../components/Slide'
+import { DateSlicer } from '../components/DateSlicer'
 import { PRINT_TAGLINE } from '../lib/brand'
 import { useEffect, useRef, useState } from 'react'
 import { BookOpen, Printer, Receipt, Scale, Wallet } from 'lucide-react'
@@ -182,7 +184,7 @@ function RegisterView({ side, type, from, to, setFrom, setTo }: { side: Register
   const title = TITLE[side]
   const typeLabel = type ? r?.types.find(x => x.id === type)?.label ?? '' : 'All documents'
   const sub = `${fmtDate(from)} to ${fmtDate(to)} · ${t(typeLabel)}${party ? ` · ${parties.find(p => p.id === party)?.name ?? ''}` : ''}${branch ? ` · ${idx.branches.get(branch)?.name ?? ''}` : ''}${prices ? ' · amounts in base currency, returns negative' : ''}`
-  const printRows = (list: Row[]) => printHtml(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(title[0])}</title><style>${STYLE(idx.data.company.brandColor ?? '#0f766e')} .grand td{font-weight:700;border-top:2px solid #111827}</style></head><body>
+  const printRows = (list: Row[]) => printHtml(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(title[0])}</title><style>${STYLE(docColour(idx.data.company))} .grand td{font-weight:700;border-top:2px solid #111827}</style></head><body>
     ${header(idx.data, title)}<p class="m" style="margin:10px 0">${esc(sub)}</p>
     <table><thead><tr><th>Number</th>${type ? '' : '<th>Type</th>'}<th>Date</th><th>${side === 'sales' ? 'Customer' : 'Supplier'}</th><th>Branch</th><th>Reference</th><th>Status</th>${prices ? '<th class="n">Net</th><th class="n">VAT</th><th class="n">Total</th><th class="n">Balance</th>' : ''}</tr></thead><tbody>
     ${list.map(x => `<tr><td>${esc(String(x.no))}</td>${type ? '' : `<td>${esc(String(x.type))}</td>`}<td>${dmy(String(x.date))}</td><td>${esc(String(x.party ?? ''))}</td><td>${esc(String(x.branch ?? ''))}</td><td>${esc(String(x.ref ?? ''))}</td><td>${esc(String(x.status ?? ''))}</td>${prices ? `<td class="n">${x.net === null ? '' : aed(n(x.net as number))}</td><td class="n">${x.vat === null ? '' : aed(n(x.vat as number))}</td><td class="n">${x.total === null ? '' : aed(n(x.total as number))}</td><td class="n">${x.balance === null ? '' : aed(n(x.balance as number))}</td>` : ''}</tr>`).join('')}
@@ -214,6 +216,7 @@ function RegisterView({ side, type, from, to, setFrom, setTo }: { side: Register
       <SlideBar testid="reg-bar"><div className="toolbar slim" data-testid="reg-filters">
         <label className="tf"><span>From</span><input type="date" value={from} onChange={e => setFrom(e.target.value || from)} data-testid="reg-from" /></label>
         <label className="tf"><span>To</span><input type="date" value={to} onChange={e => setTo(e.target.value || to)} data-testid="reg-to" /></label>
+        <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} />
         <label className="tf"><span>{side === 'sales' ? 'Customer' : 'Supplier'}</span><WrapSelect value={party} onChange={e => setParty(e.target.value)} data-testid="reg-party"><option value="">{side === 'sales' ? t('All customers') : t('All suppliers')}</option>{parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</WrapSelect></label>
         <label className="tf"><span>Branch</span><select value={branch} onChange={e => { setBranch(e.target.value); setWh('') }} data-testid="reg-branch"><option value="">{t('All my branches')}</option>{branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
         <label className="tf"><span>Warehouse</span><select value={wh} onChange={e => setWh(e.target.value)} data-testid="reg-wh"><option value="">{t('All warehouses')}</option>{whs.filter(w => !branch || w.branchId === branch).map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>

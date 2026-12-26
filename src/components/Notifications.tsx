@@ -5,7 +5,7 @@ import { showReceivedEInvoices } from '../lib/einvReceived'
 import { Art } from './Art'
 import { t, tf } from '../lib/i18n'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Bell, PackageSearch, Truck, Clock, Wallet, Trophy, CalendarClock, IdCard, Plane, Banknote, Receipt } from 'lucide-react'
+import { Bell, Lock, PackageSearch, Truck, Clock, Wallet, Trophy, CalendarClock, IdCard, Plane, Banknote, Receipt } from 'lucide-react'
 import { docAlerts, monthOf } from '../lib/hr'
 import { billBalance, monthName } from '../lib/accounting'
 import { useApp, type Route } from '../lib/store'
@@ -68,6 +68,8 @@ export function Notifications() {
       if (s.event === 'crm.message') { navigate({ module: 'crm', page: 'conversations' } as Route); showConversation(s.docType && s.docId ? `${s.docType}:${s.docId}` : null); return }
       // payroll has no panel of its own: who decides goes to My Tasks, who prepared it to the Payroll screen
       // a customer, supplier or item: My Tasks shows what is new or changed, and opens the record from there
+      // a frozen customer somebody asked to unlock, or the answer: the customer's own page says it and has the buttons
+      if (/^customer\.unlock\./.test(s.event) && s.docId) { openDrawer({ kind: 'party', type: 'customers', id: s.docId }); return }
       if (s.docType && isMaster(s.docType)) { navigate({ module: 'reports', page: 'approvals' } as Route); return }
       if (s.event === 'hr.appraisal') { navigate({ module: 'reports', page: 'approvals' } as Route); return }
       if (s.docType === 'payroll') { navigate((/^approval\.(approved|rejected|sent_back)$/.test(s.event) ? { module: 'hr', page: 'payroll' } : { module: 'reports', page: 'approvals' }) as Route); return }
@@ -90,6 +92,8 @@ export function Notifications() {
         focusAlert(a.id); navigate({ module: 'reports', page: 'assist' } as Route) } })
     const whs = new Set(whInScope(idx, prefs.branch, 'all').map(w => w.id))
     for (const a of pendingFor(idx.data, user)) out.push({ id: `apr-${a.id}`, icon: <ShieldCheck size={16} />, tone: 'blue', title: `${a.docNo} needs your approval`, detail: `${userName(idx.data, a.requestedBy)} · ${a.reasons[0]}`, go: () => openDrawer(approvalTarget(a)) })
+    if (!srv.length && (can('finance', 'post') || can('settings', 'create'))) for (const c of idx.data.customers) if (c.unlockAsk)
+      out.push({ id: `unlock-${c.id}-${c.unlockAsk.on}`, icon: <Lock size={16} />, tone: 'red', title: tf('Unlock {name}?', { name: c.name }), detail: `${userName(idx.data, c.unlockAsk.by)}: ${c.unlockAsk.reason}`, go: () => openDrawer({ kind: 'party', type: 'customers', id: c.id }) })
     if (can('inventory', 'view')) {
       for (const l of lowStock(idx, whs)) out.push({ id: `low-${l.sku}-${l.wh}`, icon: <PackageSearch size={16} />, tone: 'red', title: `${idx.items.get(l.sku)?.name ? `${idx.items.get(l.sku)!.name} (${l.sku})` : l.sku} low at ${idx.whs.get(l.wh)?.name.replace(' Warehouse', '')}`, detail: `${l.available} available, reorder level ${l.reorder}${onOrderQty(idx.data, l.sku, l.wh) ? `, ${onOrderQty(idx.data, l.sku, l.wh)} on order` : ''}`, go: () => report('low-stock') })
       for (const tr of idx.data.transfers) if (tr.dispatch && tr.status !== 'Received' && (whs.has(tr.toWh) || whs.has(tr.fromWh)) && daysBetween(tr.dispatch.date, t) >= 2)

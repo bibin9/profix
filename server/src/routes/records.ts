@@ -1,8 +1,10 @@
 import { versionDeleted } from './quoteversions.js'
+import { unlinkSources } from '../buyshort.js'
 import type { FastifyInstance } from 'fastify'
 import { withCompany, type Tx } from '../db.js'
 import { audit } from '../audit.js'
 import { can, canBranch, forbidden, notFound, conflict, badRequest, HttpError, type Principal, type ModuleId } from '../access.js'
+import { itemsOnAccount } from '../itemLedger.js'
 import { me } from '../app.js'
 import { isCustom } from '../lists.js'
 import { crmVisible } from '../crmAccess.js'
@@ -93,13 +95,18 @@ const party = (kind: 'customer' | 'supplier'): MasterSpec => ({
 })
 const MASTERS: Record<string, MasterSpec> = {
   item: { table: 'item', key: 'sku', what: 'item', nameSql: "sku || ' · ' || name", may: p => can(p, 'inventory', 'create'),
-    refCols: ['sku', 'variant_of'], own: ['item_unit', 'item_barcode', 'item_picture'], zeroRows: [{ table: 'stock_balance', zero: 'on_hand = 0 AND reserved = 0' }, { table: 'item_cost', zero: 'qty = 0' }] },
+    refCols: ['sku', 'variant_of'], own: ['item_unit', 'item_barcode', 'item_picture', 'item_ledger_change'], zeroRows: [{ table: 'stock_balance', zero: 'on_hand = 0 AND reserved = 0' }, { table: 'item_cost', zero: 'qty = 0' }] },
   customer: party('customer'), supplier: party('supplier'),
   warehouse: { table: 'warehouse', key: 'id', what: 'warehouse', nameSql: 'name', may: p => can(p, 'branches', 'create'),
     refCols: ['wh', 'from_wh', 'to_wh', 'return_wh', 'last_wh'], own: [], zeroRows: [{ table: 'stock_balance', zero: 'on_hand = 0 AND reserved = 0' }] },
   account: { table: 'account', key: 'code', what: 'account', nameSql: "code || ' · ' || name", may: p => can(p, 'finance', 'create'),
     refCols: ['account', 'bank_account', 'expense_account', 'prepaid_account'], own: [],
-    check: async (_tx, _p, row) => row.system ? 'A system account the books post to cannot be deleted.' : row.purpose ? 'The books post to this account automatically, so it cannot be deleted.' : null },
+    check: async (tx, p, row) => {
+      if (row.system) return 'A system account the books post to cannot be deleted.'
+      if (row.purpose) return 'The books post to this account automatically, so it cannot be deleted.'
+      const used = await itemsOnAccount(tx, p.companyId, String(row.code))
+      return used ? `It is the ledger of ${used}. Choose another account on the item first.` : null
+    } },
   uom: { table: 'uom', key: 'code', what: 'unit', nameSql: "code || ' · ' || name", may: p => can(p, 'inventory', 'create'), refCols: ['uom', 'buy_uom', 'sell_uom', 'first', 'second'], own: [] },
   price_list: { table: 'price_list', key: 'id', what: 'price list', nameSql: 'name', may: p => can(p, 'sales', 'create') || can(p, 'finance', 'create'), refCols: ['price_list_id'], own: ['price_list_price'] },
   customer_group: { table: 'customer_group', key: 'id', what: 'customer group', nameSql: 'name', may: p => can(p, 'sales', 'create'), refCols: ['customer_group_id'], own: ['customer_price'] },
@@ -170,6 +177,7 @@ const DOCS: Record<string, DocSpec> = {
       { table: 'delivery_note_line', col: 'so_id', label: 'Delivery note' }, { table: 'sales_invoice_line', col: 'so_id', label: 'Sales invoice', kind: 'invoice' }],
     remove: async (tx, p, row) => {
       await tx.query(`UPDATE deal SET so_id=NULL WHERE company_id=$1 AND so_id=$2`, [p.companyId, row.id])
+      await unlinkSources(tx, p.companyId, [String(row.id)])
       await tx.query(`UPDATE sales_order SET status='draft' WHERE company_id=$1 AND id=$2`, [p.companyId, row.id])
       await tx.query(`DELETE FROM sales_line WHERE company_id=$1 AND doc_kind='so' AND doc_id=$2`, [p.companyId, row.id])
     } },
@@ -195,6 +203,7 @@ const DOCS: Record<string, DocSpec> = {
       // an awarded request for quotation is open again; back orders it was to fill wait for a new source
       await tx.query(`UPDATE rfq SET status='Open', po_id=NULL, award_supplier=NULL, award_reason=NULL, awarded_by=NULL, awarded_on=NULL, version=version+1 WHERE company_id=$1 AND po_id=$2`, [p.companyId, row.id])
       await tx.query(`UPDATE sales_line SET bo_source_type=NULL, bo_source_id=NULL, bo_source_no=NULL, bo_expected=NULL WHERE company_id=$1 AND bo_source_type='po' AND bo_source_id=$2`, [p.companyId, row.id])
+      await unlinkSources(tx, p.companyId, [String(row.id)])
       await tx.query(`UPDATE purchase_order SET status='draft' WHERE company_id=$1 AND id=$2`, [p.companyId, row.id])
       await tx.query('DELETE FROM purchase_order_line WHERE company_id=$1 AND po_id=$2', [p.companyId, row.id])
     } },
@@ -237,6 +246,7 @@ const DOCS: Record<string, DocSpec> = {
     remove: async (tx, p, row) => {
       await tx.query(`UPDATE material_request SET transfer_ids = array_remove(transfer_ids, $2), version=version+1 WHERE company_id=$1 AND $2 = ANY(transfer_ids)`, [p.companyId, row.id])
       await tx.query(`UPDATE sales_line SET bo_source_type=NULL, bo_source_id=NULL, bo_source_no=NULL, bo_expected=NULL WHERE company_id=$1 AND bo_source_type='transfer' AND bo_source_id=$2`, [p.companyId, row.id])
+      await unlinkSources(tx, p.companyId, [String(row.id)])
       await tx.query('DELETE FROM transfer_line WHERE company_id=$1 AND transfer_id=$2', [p.companyId, row.id])
     } },
   deal: { table: 'deal', label: 'Deal', module: 'crm',

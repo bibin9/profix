@@ -8,7 +8,7 @@ import { RelatedDocs } from './Related'
 import { ItemCols, ItemHeads } from '../components/ItemFacts'
 import { ReturnedTogether } from './CombinePending'
 import { draftTitle } from '../lib/draftTitle'
-import { t as tx } from '../lib/i18n'
+import { tf, t as tx } from '../lib/i18n'
 import { ServerPostings } from './AnyStage'
 import { FxLine } from './Fx'
 import { ItemLink, ProfileLink } from '../components/ProfileLink'
@@ -18,11 +18,13 @@ import { WarrantyTick } from './ReturnRequest'
 import { MasterSelect, WrapSelect } from '../components/MasterSelect'
 import { Attachments, usePendingFiles } from '../components/Attachments'
 import { useState, type ReactElement } from 'react'
-import { ArrowLeftRight, FileSearch, Trophy, X, Undo2, Printer, Mail } from 'lucide-react'
+import { ShoppingCart, ArrowLeftRight, FileSearch, Trophy, X, Undo2, Eye, Mail } from 'lucide-react'
 import { ExportButton } from '../components/ExportMenu'
 import { rowsReport } from '../lib/share'
+import { printView } from '../lib/printDoc'
+import { debitNoteView, materialRequestView, rfqView } from '../lib/officePaper'
 import { useApp, type RfqPreset } from '../lib/store'
-import { Drawer, Field, Section, StatusBadge, DocStepper, AsideBlock, AsideRow, Badge } from '../components/ui'
+import { Drawer, Field, Section, StatusBadge, AsideBlock, AsideRow, Badge, DocFacts, DocHead } from '../components/ui'
 import { Btn, LineEditor, Actions, Postings, FootActions, type EditLine, lineDesc } from './common'
 import { PartyBlock } from './Docs'
 import { ApprovalBox, History } from '../components/Approvals'
@@ -36,6 +38,8 @@ import { useLinkedRfqs, useOpenRfq, useRfqOk } from '../lib/rfqAsk'
 import { NewSupplierLink } from '../components/NewSupplierLink'
 import { poStatusOf } from '../lib/docFacts'
 import { RecordDetails } from '../components/RecordDetails'
+import { GradeMark, useSupplierGrades } from './PartyRating'
+import { useBuyShortage } from './BuyShort'
 
 const csv = (name: string, rows: (string | number)[][]) => {
   const body = rows.map(r => r.map(c => { const e = csvEscape(c); return e.startsWith('"') ? e : `"${e}"` }).join(',')).join('\n')
@@ -68,6 +72,7 @@ export function MRNew() {
 
 export function MRView({ id }: { id: string }) {
   const { idx, act, openDrawer, busy, user } = useApp()
+  const grades = useSupplierGrades()
   const mr = idx.data.materialRequests.find(x => x.id === id)
   const [sups, setSups] = useState<string[]>(idx.data.suppliers.slice(0, 3).map(s => s.id))
   if (!mr) return <Drawer title="Material request not found"><p>This request no longer exists.</p></Drawer>
@@ -78,15 +83,14 @@ export function MRView({ id }: { id: string }) {
   const trfs = idx.data.transfers.filter(t => mr.transferIds.includes(t.id))
   const rfqs = idx.data.rfqs.filter(r => mr.rfqIds.includes(r.id))
   return (
-    <Drawer wide del={{ type: 'material_request', id: mr.id }} title={<>{mr.no} <StatusBadge status={mr.status} /></>} subtitle={<>{mr.purpose} · for {idx.whs.get(mr.wh)?.name} · needed by {fmtDate(mr.neededBy)}</>}
-      head={<DocStepper steps={[
+    <Drawer wide top={<Btn icon={<Eye size={16} />} onClick={() => printView(idx.data, materialRequestView({ ...mr, whName: idx.whs.get(mr.wh)?.name ?? '', by: userName(idx.data, mr.requestedBy) }))} data-testid="mr-print">{tx('Preview / PDF')}</Btn>} del={{ type: 'material_request', id: mr.id }} title={<>{mr.no} <StatusBadge status={mr.status} /></>} subtitle={<>{mr.purpose}</>}
+      head={<DocHead items={[['Needed at', idx.whs.get(mr.wh)?.name], ['Needed by', fmtDate(mr.neededBy)], ['Requested by', userName(idx.data, mr.requestedBy)], ['Requested on', fmtDate(mr.date)]]} steps={[
         { label: 'Requested', sub: `${userName(idx.data, mr.requestedBy)} · ${fmtDate(mr.date)}`, state: 'done' },
         { label: 'Approved', sub: mr.status === 'Awaiting approval' ? 'Waiting' : mr.status === 'Rejected' ? 'Rejected' : 'Done', state: mr.status === 'Awaiting approval' ? 'current' : mr.status === 'Rejected' ? 'todo' : 'done' },
         { label: 'Transfer or buy', sub: trfs.length || rfqs.length ? [...trfs.map(t => t.no), ...rfqs.map(r => r.no)].join(', ') : 'Next', state: mr.status === 'Fulfilled' ? 'done' : actionable ? 'current' : 'todo' },
         { label: 'Fulfilled', sub: mr.status === 'Fulfilled' ? 'All lines covered' : '', state: mr.status === 'Fulfilled' ? 'done' : 'todo' },
       ]} />}
-      aside={<AsideBlock title="Request"><AsideRow label="Needed at">{idx.whs.get(mr.wh)?.name}</AsideRow><AsideRow label="Needed by">{fmtDate(mr.neededBy)}</AsideRow><AsideRow label="Requested by">{userName(idx.data, mr.requestedBy)}</AsideRow>
-        {trfs.map(t => <AsideRow key={t.id} label="Transfer"><button className="link" onClick={() => openDrawer({ kind: 'transfer', id: t.id })}>{t.no}</button> <StatusBadge status={t.status} /></AsideRow>)}
+      aside={trfs.length + rfqs.length > 0 && <AsideBlock title="Request">{trfs.map(t => <AsideRow key={t.id} label="Transfer"><button className="link" onClick={() => openDrawer({ kind: 'transfer', id: t.id })}>{t.no}</button> <StatusBadge status={t.status} /></AsideRow>)}
         {rfqs.map(r => <AsideRow key={r.id} label="Quotes"><button className="link" onClick={() => openDrawer({ kind: 'rfq', id: r.id })}>{r.no}</button> <StatusBadge status={r.status} /></AsideRow>)}</AsideBlock>}
       footer={actionable ? <Actions>
         <Btn perm={['inventory', 'create']} variant={canMove ? 'primary' : 'default'} icon={<ArrowLeftRight size={16} />} disabled={busy || !canMove} onClick={() => act(d => { mrTransfer(d, mr.id, user.id) }, 'Draft transfer raised from the warehouse with spare stock. Dispatch it from Transfers.')} data-testid="mr-transfer">Transfer what's spare</Btn>
@@ -100,7 +104,7 @@ export function MRView({ id }: { id: string }) {
         {actionable && <p className="muted small">Spare stock is what another warehouse holds above its reorder level after open sales orders. Anything it cannot cover goes to suppliers for quotes.</p>}
       </Section>
       {actionable && toBuy > 0 && <Section title="Suppliers to ask for quotes">
-        <div className="chips">{idx.data.suppliers.map(s => <label key={s.id} className="check"><input type="checkbox" checked={sups.includes(s.id)} onChange={e => setSups(e.target.checked ? [...sups, s.id] : sups.filter(x => x !== s.id))} /> {s.name}</label>)}<NewSupplierLink onAdd={id => setSups(x => x.includes(id) ? x : [...x, id])} testid="mr-new-supplier" /></div>
+        <div className="chips">{idx.data.suppliers.map(s => <label key={s.id} className="check"><input type="checkbox" checked={sups.includes(s.id)} onChange={e => setSups(e.target.checked ? [...sups, s.id] : sups.filter(x => x !== s.id))} /> {s.name}<GradeMark card={grades.get(s.id)} /></label>)}<NewSupplierLink onAdd={id => setSups(x => x.includes(id) ? x : [...x, id])} testid="mr-new-supplier" /></div>
       </Section>}
       <RelatedDocs type="mr" id={mr.id} />
       <RecordDetails ledger={false}><History docId={mr.id} kind="material_request" /></RecordDetails>
@@ -114,6 +118,7 @@ export function RFQNew({ preset }: { preset?: RfqPreset } = {}) {
   // on the server, only warehouses of the user's branches, and no internal (inter-branch) suppliers
   const whs = idx.data.warehouses.filter(w => !server || branchesAllowed === 'all' || branchesAllowed.includes(w.branchId))
   const supList = idx.data.suppliers.filter(s => !s.internal)
+  const grades = useSupplierGrades()
   const [wh, setWh] = useState(preset?.wh ?? (prefs.warehouse !== 'all' && whs.some(w => w.id === prefs.warehouse) ? prefs.warehouse : whs.some(w => w.id === 'WH-DXB-MAIN') ? 'WH-DXB-MAIN' : whs[0]?.id ?? ''))
   const [sups, setSups] = useState<string[]>([])
   const [due, setDue] = useState(addDays(today(), 3))
@@ -136,7 +141,7 @@ export function RFQNew({ preset }: { preset?: RfqPreset } = {}) {
       <div className="form-grid">
         <Field label="Deliver to"><MasterSelect kind="warehouse" value={wh} onChange={v => setWh(v)} testid="rfq-wh">{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
         <Field label="Quotes due by"><input type="date" value={due} min={today()} onChange={e => setDue(e.target.value)} data-testid="rfq-due" /></Field>
-        <Field label="Suppliers" wide><div className="chips" data-testid="rfq-sups">{supList.map(s => <label key={s.id} className="check"><input type="checkbox" checked={sups.includes(s.id)} onChange={e => setSups(e.target.checked ? [...sups, s.id] : sups.filter(x => x !== s.id))} data-testid={`rfq-sups-${s.id}`} /> {s.name}</label>)}<NewSupplierLink onAdd={id => setSups(x => x.includes(id) ? x : [...x, id])} testid="rfq-new-supplier" /></div>
+        <Field label="Suppliers" wide><div className="chips" data-testid="rfq-sups">{supList.map(s => <label key={s.id} className="check"><input type="checkbox" checked={sups.includes(s.id)} onChange={e => setSups(e.target.checked ? [...sups, s.id] : sups.filter(x => x !== s.id))} data-testid={`rfq-sups-${s.id}`} /> {s.name}<GradeMark card={grades.get(s.id)} /></label>)}<NewSupplierLink onAdd={id => setSups(x => x.includes(id) ? x : [...x, id])} testid="rfq-new-supplier" /></div>
           {sups.length < 2 && <p className="small bad-text" data-testid="rfq-sups-hint">Tick at least two suppliers so their prices can be compared.</p>}</Field>
       </div>
       <LineEditor side="buy" lines={lines} onChange={setLines} />
@@ -186,8 +191,8 @@ export function RFQView({ id }: { id: string }) {
   const comparisonReport = () => rowsReport(`${rfq.no} comparison`, `Deliver to ${idx.whs.get(rfq.wh)?.name ?? ''} · quotes due ${fmtDate(rfq.dueDate)}`, idx.data.company.legalName, comparison())
   const mail = () => { openMail(`mailto:?subject=${encodeURIComponent(`Request for quotation ${rfq.no}`)}&body=${encodeURIComponent(`Please quote your best price and lead time for delivery to ${idx.whs.get(rfq.wh)?.name} by ${fmtDate(rfq.dueDate)}:\n\n${rfq.lines.map(l => `${l.qty} x ${l.sku} ${idx.items.get(l.sku)?.name}`).join('\n')}\n\nThank you,\n${idx.data.company.name}`)}`) }
   return (
-    <Drawer wide del={{ type: 'rfq', id: rfq.id }} top={<Btn icon={<Printer size={16} />} onClick={() => window.print()} data-testid="rfq-print">Print</Btn>} title={<>{rfq.no} <StatusBadge status={rfq.status} /></>} subtitle={<>Deliver to {idx.whs.get(rfq.wh)?.name} · quotes due {fmtDate(rfq.dueDate)} · {rfq.supplierIds.length} suppliers</>}
-      head={<DocStepper steps={[
+    <Drawer wide del={{ type: 'rfq', id: rfq.id }} top={<Btn icon={<Eye size={16} />} onClick={() => printView(idx.data, rfqView(rfq))} data-testid="rfq-print">{tx('Preview / PDF')}</Btn>} title={<>{rfq.no} <StatusBadge status={rfq.status} /></>} subtitle={tf('{n} suppliers', { n: rfq.supplierIds.length })}
+      head={<DocHead items={[['Requested on', fmtDate(rfq.date)], ['Quotes due', fmtDate(rfq.dueDate)], ['Deliver to', idx.whs.get(rfq.wh)?.name], ['Quotes in', tf('{done} of {all}', { done: new Set(rfq.offers.map(o => o.supplierId)).size, all: rfq.supplierIds.length })], !!rfq.award && ['Awarded to', idx.suppliers.get(rfq.award.supplierId)?.name]]} steps={[
         ...(mr ? [{ label: 'Material request', sub: mr.no, state: 'done' as const }] : []),
         { label: 'Quotes requested', sub: fmtDate(rfq.date), state: 'done' },
         { label: 'Quotes in', sub: `${new Set(rfq.offers.map(o => o.supplierId)).size} of ${rfq.supplierIds.length}`, state: rfq.status === 'Open' ? 'current' : 'done' },
@@ -258,7 +263,7 @@ export function PRNNew({ poId, draft }: { poId: string; draft?: DraftEdit }) {
   return (
     <Drawer wide title={draftTitle(draft, 'purchase return', `Return goods on ${po.no}`)} subtitle={<><ProfileLink type="suppliers" id={po.supplierId} /> · from {idx.whs.get(po.wh)?.name}</>}
       footer={<Actions><Btn perm={['procurement', 'post']} variant="primary" icon={<Undo2 size={16} />} disabled={busy} onClick={save} data-testid="prn-save">{server ? 'Save' : 'Return and raise debit note'}</Btn></Actions>}>
-      <table data-qcols="4 5 7" className="dt"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th className="num">{tx('Received')}</th><th className="num">{tx('Already returned')}</th><th className="num">{tx('Unit cost')}</th><th className="num">{tx('Return now')}</th></tr></thead>
+      <table data-qcols="4 5 7" className="dt dt-stack"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th className="num">{tx('Received')}</th><th className="num">{tx('Already returned')}</th><th className="num">{tx('Unit cost')}</th><th className="num">{tx('Return now')}</th></tr></thead>
         <tbody>{rows.map(r => <tr key={r.sku}><td><b><ItemLink sku={r.sku} /></b> <span className="muted">{idx.items.get(r.sku)?.name}</span></td><ItemCols sku={r.sku} desc={r.desc} /><td className="num">{r.received}</td><td className="num">{r.returned || ''}</td><td className="num">{fmtAED(r.cost)}</td>
           <td className="num">{r.left > 0 ? <input type="number" className="amt" min={0} max={r.left} value={qty[r.sku] ?? ''} placeholder="0" onChange={e => setQty({ ...qty, [r.sku]: Math.max(0, Math.floor(Number(e.target.value))) })} aria-label={`Return quantity for ${r.sku}`} data-testid={`prn-qty-${r.sku}`} /> : <span className="muted">—</span>}</td></tr>)}</tbody></table>
       {server ? <AdjustTotals sum={sum} a={adj} id="prn" testid="prn-totals" grand="Debit note" noDiscount fx={po.fx} />
@@ -281,12 +286,11 @@ export function PRNView({ id }: { id: string }) {
   const sup = idx.suppliers.get(r.supplierId)
   const mail = () => { openMail(`mailto:${sup?.email ?? ''}?subject=${encodeURIComponent(`Debit note ${r.debitNoteNo} against ${po?.no}`)}&body=${encodeURIComponent(`Dear ${sup?.contact ?? 'team'},\n\nWe have returned the following goods (${r.reason}):\n${r.lines.map(l => `${l.qty} x ${l.sku} @ ${l.cost.toFixed(2)}`).join('\n')}\n\nDebit note ${r.debitNoteNo}: AED ${r.total.toFixed(2)} incl. VAT.\n\nRegards,\n${idx.data.company.name}`)}`) }
   return (
-    <Drawer wide del={{ type: 'purchase_return', id: r.id }} top={<Btn icon={<Printer size={16} />} onClick={() => window.print()} data-testid="prn-print">Print / PDF</Btn>} title={<>{r.no} <StatusBadge status="Returned" /> <Badge tone="amber">Debit note {r.debitNoteNo}</Badge></>} subtitle={<>{sup?.name} · {fmtDate(r.date)} · {r.reason}</>}
+    <Drawer wide del={{ type: 'purchase_return', id: r.id }} top={<Btn icon={<Eye size={16} />} onClick={() => printView(idx.data, debitNoteView(r))} data-testid="prn-print">{tx('Preview / PDF')}</Btn>} title={<>{r.no} <StatusBadge status="Returned" /> <Badge tone="amber">Debit note {r.debitNoteNo}</Badge></>} subtitle={<ProfileLink type="suppliers" id={r.supplierId} />}
+      head={<DocFacts items={[['Date', fmtDate(r.date)], ['Reason', r.reason], ['Total', fmtAED(r.total)], ['Treatment', r.mode === 'debit-note' ? `Set off against ${bill?.no ?? 'supplier account'}` : bill ? `Taken off ${bill.no}` : 'Comes off the next bill'], !!po && ['Purchase order', <button key="po" className="link" onClick={() => openDrawer({ kind: 'po', id: po.id })}>{po.no}</button>], !!bill && ['Bill', <button key="b" className="link" onClick={() => openDrawer({ kind: 'bill', id: bill.id })}>{bill.no}</button>]]} />}
       aside={<><PartyBlock title="Supplier" id={r.supplierId} type="suppliers" />
         <AsideBlock title="Debit note"><AsideRow label="Net">{fmtAED(r.net)}</AsideRow><AsideRow label="VAT 5%">{fmtAED(r.vat)}</AsideRow>{r.docDiscount ? <AsideRow label="Discount given back"><span data-testid="prn-view-discount">{fmtAED(r.docDiscount)}</span></AsideRow> : null}{r.roundOff ? <AsideRow label="Round off"><span data-testid="prn-view-round-off">{roundShown(r.roundOff)}</span></AsideRow> : null}<AsideRow label="Total">{fmtAED(r.total)}</AsideRow>
-          <AsideRow label="Treatment">{r.mode === 'debit-note' ? `Set off against ${bill?.no ?? 'supplier account'}` : bill ? `Taken off ${bill.no}` : 'Comes off the next bill'}</AsideRow>
-          {po && <AsideRow label="Purchase order"><button className="link" onClick={() => openDrawer({ kind: 'po', id: po.id })}>{po.no}</button></AsideRow>}
-          {bill && <AsideRow label="Bill"><button className="link" onClick={() => openDrawer({ kind: 'bill', id: bill.id })}>{bill.no}</button></AsideRow>}</AsideBlock></>}
+</AsideBlock></>}
       footer={<Actions><Btn variant="ghost" icon={<Mail size={15} />} onClick={mail}>Email debit note</Btn></Actions>}>
       <FxLine fx={bill?.fx ?? po?.fx} total={r.total} what="debit note" />
       <ReturnedTogether side="supplier" id={r.id} />
@@ -331,8 +335,10 @@ export function SORfqButton({ so }: { so: SalesOrder }) {
 export function SOFootActions({ so, first, rest, after }: { so: SalesOrder; first: (ReactElement | false | undefined | null)[]; rest: (ReactElement | false | undefined | null)[]; after: (ReactElement | false | undefined | null)[] }) {
   const { busy } = useApp()
   const rfq = useSoRfq(so)
+  // 26 Dec: buy what the order is short of, in one popup; it goes once everything short is being bought or quoted
+  const buy = useBuyShortage(so)
   const keep = (xs: (ReactElement | false | undefined | null)[]) => xs.filter((x): x is ReactElement => !!x)
-  return <FootActions first={keep(first)} rest={[...keep(rest), ...(rfq.canAsk ? [<Btn key="rfq" icon={<FileSearch size={16} />} disabled={busy} onClick={rfq.ask} data-testid="so-rfq">Request supplier quotes</Btn>] : []), ...keep(after)]} />
+  return <>{buy.popup}<FootActions first={keep(first)} rest={[...(buy.can ? [<Btn key="buy-short" icon={<ShoppingCart size={16} />} disabled={busy} onClick={buy.open} data-testid="so-buy-short">Buy the shortage</Btn>] : []), ...keep(rest), ...(rfq.canAsk ? [<Btn key="rfq" icon={<FileSearch size={16} />} disabled={busy} onClick={rfq.ask} data-testid="so-rfq">Request supplier quotes</Btn>] : []), ...keep(after)]} /></>
 }
 /** What is short and the quotes asked for from this order. */
 export function SOSupplierQuotes({ so }: { so: SalesOrder }) {

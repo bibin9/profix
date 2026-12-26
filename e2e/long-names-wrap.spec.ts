@@ -5,7 +5,7 @@ import { test, expect, type Page } from '@playwright/test'
 const SHOTS = process.env.SHOTS_DIR
 const shot = async (page: Page, name: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }) }
 test.beforeEach(async ({ page }) => { await page.addInitScript(() => { try { sessionStorage.setItem('qanat.auth', 'u1') } catch { /* ignore */ } }) })
-const LONG = 'Marwa Coast Electrical Abu Dhabi LLC (group)'
+const LONG = 'Delmon Electrical Abu Dhabi LLC (group)'
 
 for (const [w, h] of [[390, 844], [1000, 900], [1280, 900]] as const) test(`long names show in full at ${w}px: customer box and item line wrap, short names stay one line`, async ({ page }) => {
   await page.setViewportSize({ width: w, height: h })
@@ -39,8 +39,9 @@ for (const [w, h] of [[390, 844], [1000, 900], [1280, 900]] as const) test(`long
   await shot(page, `long-names-wrap-${w}`)
 })
 
+// (since Calibri became the standard font the text wraps at every width)
 // the unit box beside a quantity wraps the same way, keeps its place and width, and stays centred on the quantity row
-for (const [w, h, wraps] of [[390, 844, true], [1000, 900, true], [1440, 900, false]] as const) test(`a long unit (BOX = 2400 PCS) shows in full at ${w}px without moving the quantity row`, async ({ page }) => {
+for (const [w, h, wraps] of [[390, 844, true], [1000, 900, true], [1440, 900, true]] as const) test(`a long unit (BOX = 2400 PCS) shows in full at ${w}px without moving the quantity row`, async ({ page }) => {
   await page.setViewportSize({ width: w, height: h })
   await page.goto('/#/sales/orders')
   await page.getByRole('button', { name: 'New sales order' }).click()

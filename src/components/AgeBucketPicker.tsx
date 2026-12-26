@@ -18,7 +18,7 @@ export function AgeBucketPicker({ value, onChange, testid = 'age-buckets' }: { v
     setErr(''); onChange(boundsKey(p.bounds))
   }
   return <>
-    <label className="tf"><span>{tr('Age buckets')}</span>
+    <label className="tf age-set"><span>{tr('Age buckets')}</span>
       <select value={custom ? 'custom' : key} data-testid={testid} onChange={e => {
         if (e.target.value === 'custom') { setCustom(true); setText(boundsOf(value).join(', ')); return }
         setCustom(false); setErr(''); onChange(e.target.value)
@@ -28,7 +28,7 @@ export function AgeBucketPicker({ value, onChange, testid = 'age-buckets' }: { v
       </select></label>
     {custom && <label className="tf age-custom"><span>{tr('Day limits')}</span>
       <span className="age-custom-row">
-        <input value={text} onChange={e => { setText(e.target.value); setErr('') }} onKeyDown={e => { if (e.key === 'Enter') apply() }} placeholder="15, 30, 45, 60, 90" aria-invalid={!!err} data-testid={`${testid}-custom`} />
+        <input dir="ltr" value={text} onChange={e => { setText(e.target.value); setErr('') }} onKeyDown={e => { if (e.key === 'Enter') apply() }} placeholder="15, 30, 45, 60, 90" aria-invalid={!!err} data-testid={`${testid}-custom`} />
         <button type="button" className="btn btn-sm" onClick={apply} data-testid={`${testid}-apply`}>{tr('Apply')}</button>
       </span>
       {err && <small className="field-error" data-testid={`${testid}-error`}>{err}</small>}

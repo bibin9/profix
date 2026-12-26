@@ -7,11 +7,10 @@ import { ContactEdit } from '../components/ContactFields'
 import { ConversationPanel } from '../components/Conversation'
 import { CustomerTickets } from './Tickets'
 import { ActivityPanel } from './Crm'
-import { GradeChip } from './Docs'
+import { GradeChip, useCustomerRating } from './PartyRating'
 import { stageLabel } from '../lib/stages'
 import { t as tx, tf } from '../lib/i18n'
 import { counterpartWords, supplierRatingLine } from '../lib/partyWords'
-import { customerRating } from '../lib/ratings'
 import { linkPartyOnServer, unlinkPartyOnServer, contraOnServer } from '../lib/server'
 import { linkCounterpart, netBalance, postContra, unlinkCounterpart } from '../lib/counterparts'
 import { scorecards } from '../lib/quality'
@@ -48,13 +47,13 @@ export function CustomerCrm({ id }: { id: string }) {
 }
 /** Customer rating from their own history: grade, score parts and what to do. */
 export function CustomerRatingSection({ id }: { id: string }) {
-  const { idx } = useApp()
-  const r = customerRating(idx.data, id)
+  const r = useCustomerRating(id)
+  if (!r) return null
   const parts: [string, number, number][] = [['Pays on time', r.parts.onTime, 40], ['Nothing long overdue', r.parts.overdue, 25], ['Margin', r.parts.margin, 20], ['Few returns', r.parts.returns, 10], ['Buys regularly', r.parts.regular, 5]]
   return <Section title="Rating from their history">
     <div data-testid="party-rating">
       <p><GradeChip r={r} /> <span className="small">{r.advice}</span></p>
-      <table className="dt compact-table"><tbody>{parts.map(([l, v, max]) => <tr key={l}><td>{l}</td><td className="num">{v} / {max}</td></tr>)}<tr><td><b>Score</b></td><td className="num"><b>{r.score} / 100</b></td></tr></tbody></table>
+      {r.invoices > 0 && r.parts.onTime + r.parts.overdue + r.parts.regular > 0 && <table className="dt compact-table"><tbody>{parts.map(([l, v, max]) => <tr key={l}><td>{l}</td><td className="num">{v} / {max}</td></tr>)}<tr><td><b>Score</b></td><td className="num"><b>{r.score} / 100</b></td></tr></tbody></table>}
       <p className="small muted">{r.invoices} invoice{r.invoices === 1 ? '' : 's'}{r.paidOnTimePct !== null ? ` · ${r.paidOnTimePct}% paid on time` : ''}{r.avgDaysLate ? ` · on average ${Math.round(r.avgDaysLate)} days late` : ''}{r.marginPct !== null ? ` · margin ${r.marginPct}%` : ''}{r.returnsPct ? ` · returns ${r.returnsPct}%` : ''}</p>
       {r.reasons.length > 0 && <ul className="plain small">{r.reasons.map(x => <li key={x}>{x}</li>)}</ul>}
     </div>

@@ -3,8 +3,10 @@ import { createPortal } from 'react-dom'
 import { Download, FileCode2, Plus, Printer, SlidersHorizontal, X } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { paperOnServer, savePartyOnServer } from '../lib/server'
-import { AGEING_MAX, PAPER_LOOKS, PAPER_PARTS, ageingProblem, paperBody, paperCss, paperHtml, type Paper, type PaperSettings, type PartKey } from '../lib/customerPaper'
-import { companyPaper, embeddedFonts, onShowPaper, paperFonts, type PaperView } from '../lib/paperView'
+import { AGEING_LAST, AGEING_MAX, PAPER_LOOKS, PAPER_PARTS, ageingProblem, paperBody, paperCss, paperHtml, type Paper, type PaperSettings, type PartKey } from '../lib/customerPaper'
+import { AgeBucketPicker } from './AgeBucketPicker'
+import { boundsKey, boundsOf } from '../lib/ageBuckets'
+import { companyPaper, paperFor, embeddedFonts, onShowPaper, paperFonts, type PaperView } from '../lib/paperView'
 import { printHtml } from '../lib/printDoc'
 import { htmlToPdf } from '../lib/docPdf'
 import { downloadBytes } from '../lib/xlsx'
@@ -33,7 +35,7 @@ export function PaperScreen({ view, onClose, title, toolbar, actions, waiting, t
   const box = useRef<HTMLDivElement>(null)
   useFocusInside(box)
   const company = companyPaper(idx.data.company)
-  const [s, setS] = useState<PaperSettings>(company)
+  const [s, setS] = useState<PaperSettings>(() => paperFor(idx.data.company, view))
   const [customise, setCustomise] = useState(false)
   const [making, setMaking] = useState<'' | 'pdf' | 'html'>('')
   const paper = useMemo(() => view?.make(idx.data, s) ?? null, [view, idx.data, s])
@@ -67,7 +69,9 @@ export function PaperScreen({ view, onClose, title, toolbar, actions, waiting, t
             <button type="button" className="icon-btn" aria-label={tx('Close')} onClick={onClose} data-testid="doc-close"><X size={18} /></button>
           </div>
         </header>
-        {toolbar && <div className="doc-tools">{toolbar}</div>}
+        {(toolbar || paper?.aging) && <div className="doc-tools">{toolbar}
+          {/* 26 Dec: the ageing reports' own choice, on the statement itself; the same periods as under Customise */}
+          {paper?.aging && !s.hide.includes('aging') && <AgeBucketPicker key={s.ageing.join()} value={boundsKey(s.ageing)} onChange={k => setS(x => ({ ...x, ageing: boundsOf(k) }))} testid="doc-age-buckets" />}</div>}
         <div className="doc-work">
           <div className="doc-desk">
             {paper && missing.length > 0 && customer && <MissingDetails key={customer.id} party={customer} close={onClose} />}
@@ -102,7 +106,7 @@ const COLOURS = ['#0f5c63', '#1f3a5f', '#7a2e3a', '#4b3f8f', '#2f5d3a', '#8a4b12
 function Customise({ paper, s, set, onHide, foot }: { paper: Paper; s: PaperSettings; set: (s: PaperSettings) => void; onHide: () => void; foot: ReactNode }) {
   const flip = (list: string[], k: string, on: boolean) => on ? list.filter(x => x !== k) : [...list, k]
   // only what this document has
-  const has: Record<PartKey, boolean> = { logo: !!paper.seller.logo, summary: !!paper.summary, figures: !!paper.figures, words: !!paper.words, bank: !!paper.seller.bank?.trim(), qr: !!paper.qr, aging: !!paper.aging, message: !!(paper.message || s.message.trim()), terms: !!paper.seller.terms?.trim(), signature: !!paper.signatures?.length }
+  const has: Record<PartKey, boolean> = { logo: !!paper.seller.logo, summary: !!paper.summary, figures: !!paper.figures, words: !!paper.words, bank: !!paper.seller.bank?.trim(), qr: !!paper.qr, aging: !!paper.aging, message: !!(paper.message || !paper.office && s.message.trim()), terms: !!paper.seller.terms?.trim(), signature: !!paper.signatures?.length }
   const cols = [...paper.cols.filter(c => c.optional).map(c => ({ key: c.key, label: c.key === 'no' ? 'Line number' : c.label })), ...(paper.details ?? [])]
   // the periods as typed; the page follows once they make sense
   const [days, setDays] = useState(s.ageing.map(String))
@@ -122,7 +126,7 @@ function Customise({ paper, s, set, onHide, foot }: { paper: Paper; s: PaperSett
     {paper.aging && <fieldset data-testid="doc-ageing"><legend>{tx('Ageing periods')}</legend>
       <p className="small muted">{tx('The last day of each period, counted from the due date.')}</p>
       {wrong && <p className="small bad-text" role="alert" data-testid="doc-age-error">{tx(wrong)}</p>}
-      <div className="doc-days">{days.map((v, i) => <span key={i}><input type="number" min={1} max={999} aria-label={tf('Period {n} ends on day', { n: i + 1 })} value={v} onChange={e => typed(days.map((x, j) => j === i ? e.target.value : x))} data-testid={`doc-age-${i}`} />
+      <div className="doc-days">{days.map((v, i) => <span key={i}><input type="number" min={1} max={AGEING_LAST} aria-label={tf('Period {n} ends on day', { n: i + 1 })} value={v} onChange={e => typed(days.map((x, j) => j === i ? e.target.value : x))} data-testid={`doc-age-${i}`} />
         {days.length > 1 && <button type="button" className="icon-btn" aria-label={tf('Remove period {n}', { n: i + 1 })} onClick={() => typed(days.filter((_, j) => j !== i))} data-testid={`doc-age-remove-${i}`}><X size={14} /></button>}</span>)}
         {days.length < AGEING_MAX && <Btn size="sm" icon={<Plus size={14} />} onClick={() => typed([...days, String((Number(days[days.length - 1]) || 0) + 30)])} data-testid="doc-age-add">Add period</Btn>}</div>
       {!wrong && <p className="small" data-testid="doc-age-shows">{[...s.ageing.map((n, i) => `${(s.ageing[i - 1] ?? 0) + 1}–${n}`), tf('over {n} days', { n: s.ageing[s.ageing.length - 1] })].join(', ')}</p>}</fieldset>}

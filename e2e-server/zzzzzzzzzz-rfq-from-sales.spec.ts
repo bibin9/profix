@@ -106,7 +106,7 @@ test('owner: an order Sharjah cannot cover asks suppliers for quotes from the or
 
   // the link opens the comparison on Supplier Quotes; prices go in and the best is awarded
   await page.getByTestId(`so-rfq-${rfqs[0].docNo}`).click()
-  await expect(page.getByTestId('rfq-panel')).toContainText(`from sales order ${so1.docNo}`)
+  await expect(page.getByTestId('rfq-panel')).toContainText(new RegExp(`Sales order\\s*${so1.docNo}`))
   await expect(page.getByTestId('rfq-panel')).toBeVisible()
   await page.getByTestId('rfq-submit').click()
   await okToast(page, /submitted and sent to 3 suppliers/)

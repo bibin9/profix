@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { withCompany, withTx } from '../db.js'
 import { audit } from '../audit.js'
 import { requirePerm, notFound, conflict, forbidden, badRequest } from '../access.js'
+import { IS_STOCK_ACCOUNT } from '../itemLedgerKinds.js'
 import { me } from '../app.js'
 import { createGroupCompany } from '../company.js'
 import { chosenPasswordProblem, sha256 } from '../password.js'
@@ -181,7 +182,7 @@ export async function companyRoutes(app: FastifyInstance) {
       look: z.enum(['cards', 'band', 'letterhead', 'plain']),
       accent: z.string().trim().regex(/^#[0-9a-fA-F]{6}$/, 'The colour must be a hex code such as #0f5c63.'),
       arabic: z.boolean(), hide: z.array(key).max(20), hideCols: z.array(key).max(200), message: text(1000),
-      ageing: z.array(z.number().int().min(1).max(999)).min(1, 'Enter at least one ageing period.').max(5, 'Enter at most five ageing periods.')
+      ageing: z.array(z.number().int().min(1).max(3650)).min(1, 'Enter at least one ageing period.').max(10, 'Enter at most ten ageing periods.')
         .refine(a => a.every((n, i) => !i || n > a[i - 1]!), 'Each ageing period must end later than the one before it.'),
     }).strict().safeParse(req.body)
     if (!parsed.success) throw badRequest(parsed.error.issues[0]?.message ?? 'Check the document design.')
@@ -261,7 +262,7 @@ export async function companyRoutes(app: FastifyInstance) {
            (SELECT COALESCE(sum(v.total - v.paid - v.credited), 0) FROM sales_invoice v WHERE v.company_id=$1) AS receivable,
            (SELECT COALESCE(sum(b.total - b.paid), 0) FROM purchase_bill b WHERE b.company_id=$1) AS payable,
            COALESCE(sum(l.debit - l.credit) FILTER (WHERE a.bank), 0) AS cash,
-           COALESCE(sum(l.debit - l.credit) FILTER (WHERE a.purpose = 'inventory'), 0) AS stock,
+           COALESCE(sum(l.debit - l.credit) FILTER (WHERE ${IS_STOCK_ACCOUNT}), 0) AS stock,
            COALESCE(sum(l.credit - l.debit) FILTER (WHERE a.type = 'Income' AND to_char(j.journal_date, 'YYYY-MM') = $2), 0) AS "monthIncome",
            COALESCE(sum(l.debit - l.credit) FILTER (WHERE a.type = 'Expense' AND to_char(j.journal_date, 'YYYY-MM') = $2), 0) AS "monthExpense"
          FROM journal_line l JOIN journal j ON j.company_id=l.company_id AND j.id=l.journal_id

@@ -147,7 +147,7 @@ test('quotation on WhatsApp only once it is sent to the customer; statement and 
   // statement of account: customers only
   await page.goto('/#/finance/statements')
   await page.getByTestId('soa-party').selectOption('c2')
-  await page.getByTestId('soa-wa').click()
+  await page.getByTestId('share-whatsapp').click()
   await expect(page.getByTestId('wa-text')).toContainText('statement of account')
   await expect(page.getByTestId('wa-attach')).toContainText('Statement-')
   await shot(page, `246-statement-whatsapp-${info.project.name}`)
@@ -156,6 +156,8 @@ test('quotation on WhatsApp only once it is sent to the customer; statement and 
   await page.getByTestId('wa-close').click()
   await page.getByRole('tab', { name: /Supplier/ }).click()
   await expect(page.getByTestId('soa-wa')).toHaveCount(0)
+  // one WhatsApp button only: for a supplier it sends the page as a report, as before
+  await page.getByTestId('share-whatsapp').click(); await expect(page.getByTestId('wa-phone')).toBeVisible(); await page.getByRole('button', { name: 'Cancel' }).click()
 
   // payment reminder: sent and recorded in one step; the Prepare link goes once done
   await page.goto('/#/finance/reminders')
@@ -238,7 +240,7 @@ test('roles: Sales sends an invoice, Finance a statement, Warehouse and HR see n
 
   await as(page, 'finance')
   await page.goto('/#/finance/statements')
-  await expect(page.getByTestId('soa-wa')).toBeEnabled()
+  await expect(page.getByTestId('share-whatsapp')).toBeEnabled()
   await openInvoiceOf(page, 'Corniche')
 
   await as(page, 'hr')

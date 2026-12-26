@@ -1,5 +1,6 @@
 import { transitLineLeft } from './moneyfigures'
 import { riskCheck } from './ratings'
+import { refuseFrozen } from './freeze'
 import { termsOnCreate } from './terms'
 import { CURRENCIES, fxTag, rateOn } from './currency'
 import { wfGuard } from './customize'
@@ -70,6 +71,13 @@ export function stockShown(idx: Pick<Index, 'balance' | 'reserved'>, sku: string
   const k = key(sku, wh), held = idx.balance.get(k) ?? 0, reserved = idx.reserved.get(k) ?? 0
   const onHand = notBelowZero(held), committed = notBelowZero(reserved)
   return { onHand, reserved, committed, backOrder: notBelowZero(committed - onHand), available: notBelowZero(held - reserved), net: held - reserved, ahead: notBelowZero(-held) }
+}
+/** An item's total over several warehouses (client, 26 Dec): free stock in one is set against what orders wait for in another, so
+ *  the total reads on hand less committed, as each row does, and is not the rows' available and back order added up. */
+export function stockTotal(rows: { onHand: number; committed: number }[]) {
+  const onHand = rows.reduce((s, r) => s + r.onHand, 0), committed = rows.reduce((s, r) => s + r.committed, 0)
+  const net = Math.round((onHand - committed) * 10000) / 10000
+  return { onHand, committed, available: notBelowZero(net), backOrder: notBelowZero(-net) }
 }
 export function reservedQty(d: Data, sku: string, wh: string, excludeSo?: string): number {
   let q = 0
@@ -307,6 +315,7 @@ export function customerExposure(d: Data, customerId: string, excludeSo?: string
 export function createSO(d: Data, p: { customerId: string; wh: string; lines: ({ sku: string; qty: number; price: number } & LineUnit & LineDisc)[]; date?: string; by?: string; salesmanId?: string | null; discount?: number; fx?: { currency: string; rate?: number }; risk?: { canOverride: boolean; reason?: string }; customerRef?: string }): SalesOrder {
   dRef = d
   const cust = d.customers.find(c => c.id === p.customerId) ?? fail('Choose a customer.')
+  refuseFrozen(d, cust)
   // the customer's rating from their own history: grade D under the block policy needs Finance and a reason
   const risk = p.risk ? riskCheck(d, cust.id, p.risk) : undefined
   if (risk && !risk.ok) fail(risk.message)
@@ -547,8 +556,16 @@ export function buildIndex(data: Data): Index {
   let ai = 0
   const applyAdj = (a: CostAdjustment) => {
     const st = state.get(a.sku)
-    if (!st || st.qty <= 0 || !a.amount) return
-    if (fifo) {
+    if (!st || st.qty <= 0 || (!a.amount && !a.qty)) return
+    if (a.qty) {
+      // goods written off on a transfer: they leave at the value they had on the way; any gap to today's cost stays with the rest
+      const left = st.qty + a.qty
+      if (fifo) {
+        const gap = take(st, -a.qty, st.avg) * -a.qty + a.amount, q = st.layers.reduce((s, l) => s + l.qty, 0)
+        if (q > 0) { for (const l of st.layers) l.cost += gap / q; st.avg = st.layers.reduce((s, l) => s + l.qty * l.cost, 0) / q }
+      } else if (left > 0) st.avg = (st.qty * st.avg + a.amount) / left
+      st.qty = left
+    } else if (fifo) {
       const q = st.layers.reduce((s, l) => s + l.qty, 0)
       if (q > 0) { for (const l of st.layers) l.cost += a.amount / q; st.avg = st.layers.reduce((s, l) => s + l.qty * l.cost, 0) / q }
       else st.avg += a.amount / st.qty
