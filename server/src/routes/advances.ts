@@ -62,6 +62,12 @@ async function readAdvances(tx: Tx, companyId: string, kind: Kind, id?: string) 
 
 type Adv = Awaited<ReturnType<typeof readAdvances>>[number]
 
+/** The purchase orders a supplier bill is for: the one on its header, and those its lines name (a bill over several orders). */
+async function billOrders(tx: Tx, companyId: string, billId: string): Promise<string[]> {
+  return (await tx.query<{ po: string }>(`SELECT po_id AS po FROM purchase_bill WHERE company_id=$1 AND id=$2 AND po_id IS NOT NULL
+      UNION SELECT po_id FROM purchase_bill_line WHERE company_id=$1 AND bill_id=$2 AND po_id IS NOT NULL`, [companyId, billId])).rows.map(r => r.po)
+}
+
 /** Set part of an advance against one of the party's open bills or invoices: the checks, the records and the journal. */
 async function applyTo(tx: Tx, p: Principal, kind: Kind, a: Adv, x: { docId: string; amount: Decimal; date: string; ip?: string; auto?: boolean }) {
   const table = kind === 'supplier' ? 'purchase_bill' : 'sales_invoice'
@@ -72,7 +78,8 @@ async function applyTo(tx: Tx, p: Principal, kind: Kind, a: Adv, x: { docId: str
   if (!doc) throw notFound(kind === 'supplier' ? 'Bill' : 'Invoice')
   if (!x.auto) requireBranch(p, doc.branch_id)
   if (doc.party !== a.partyId) throw badRequest(`${doc.doc_no} is not for this ${kind}.`)
-  if (kind === 'supplier' && a.orderId && doc.po_id && doc.po_id !== a.orderId) throw badRequest(`This advance is for ${a.orderNo}; ${doc.doc_no} is for another order.`)
+  // a bill over several orders takes the advance of any of them (its header names only the first)
+  if (kind === 'supplier' && a.orderId && doc.po_id && doc.po_id !== a.orderId && !(await billOrders(tx, p.companyId, x.docId)).includes(a.orderId)) throw badRequest(`This advance is for ${a.orderNo}; ${doc.doc_no} is for another order.`)
   if (a.uses.some(u => u.kind === 'apply' && u.docId === x.docId && !a.uses.some(r => r.reverses === u.id))) throw conflict(`${a.docNo} was already set against ${doc.doc_no}.`)
   const open = D(doc.total).minus(doc.paid).minus(doc.credited)
   if (!open.gt(0)) throw conflict(`${doc.doc_no} has nothing left to pay.`)
@@ -217,6 +224,49 @@ export async function autoDeposits(tx: Tx, p: Principal, x: { invoiceId: string;
     await applyTo(tx, p, 'customer', a, { docId: x.invoiceId, amount: q, date: inv.date, ip: x.ip, auto: true })
     open = open.minus(q)
     done.push({ no: a.docNo, amount: q.toFixed(2) })
+  }
+  return done
+}
+
+/**
+ * Client, 26 Dec: the advances on a supplier bill, in the same step that posts it. An advance paid on one of the bill's
+ * own purchase orders is set off by itself (as much as its recovery % takes of this bill). An advance on account is never
+ * taken by itself: the bill names it with the amount. An order's advance named with an amount takes that amount, or none
+ * at 0. Never more than the bill owes.
+ */
+export async function billAdvances(tx: Tx, p: Principal, x: { billId: string; named: { id: string; amount: Decimal }[]; ip?: string }): Promise<{ no: string; amount: string }[]> {
+  const bill = (await tx.query<{ supplier_id: string; date: string; total: string; open: string }>(
+    `SELECT supplier_id, doc_date::text AS date, total, total - paid AS open FROM purchase_bill WHERE company_id=$1 AND id=$2`, [p.companyId, x.billId])).rows[0]
+  if (!bill) return []
+  if (x.named.some(n => n.amount.gt(0))) requirePerm(p, 'finance', 'post')
+  if (new Set(x.named.map(n => n.id)).size !== x.named.length) throw badRequest('An advance is named twice on this bill.')
+  const orders = await billOrders(tx, p.companyId, x.billId)
+  if (!orders.length && !x.named.length) return []
+  // the same lock as Apply advance, taken before the balances are read
+  await lockAdvance(tx, p.companyId, bill.supplier_id, 'supplier')
+  const all = await readAdvances(tx, p.companyId, 'supplier')
+  const own = all.filter(a => a.partyId === bill.supplier_id && a.orderId && orders.includes(a.orderId) && D(a.left).gt(0) && !x.named.some(n => n.id === a.id))
+  const use: { a: Adv; amount: Decimal; auto: boolean }[] = own.map(a => {
+    const pct = D(a.recoveryPct ?? 100)
+    return { a, auto: true, amount: Decimal.min(D(a.left), pct.gte(100) ? D(a.left) : r2(D(bill.total).mul(pct).div(100))) }
+  })
+  for (const n of x.named) {
+    if (!n.amount.gt(0)) continue
+    const a = all.find(y => y.id === n.id)
+    if (!a || !canBranch(p, a.branchId)) throw notFound('Advance')
+    if (n.amount.gt(a.left)) throw conflict(`Only AED ${D(a.left).toFixed(2)} of ${a.docNo} is left. Change the amount set off on the bill.`)
+    // what the user named comes first: the automatic ones take what the bill still owes after it
+    use.unshift({ a, amount: n.amount, auto: false })
+  }
+  let open = D(bill.open)
+  const done: { no: string; amount: string }[] = []
+  for (const u of use) {
+    const held = u.auto ? (await advanceByBranch(tx, p.companyId, u.a.partyId, 'supplier')).reduce((s, h) => s.plus(h.amount), D(0)) : u.amount
+    const q = Decimal.min(open, u.amount, held)
+    if (!q.gt(0)) continue
+    await applyTo(tx, p, 'supplier', u.a, { docId: x.billId, amount: q, date: bill.date, ip: x.ip, auto: u.auto })
+    open = open.minus(q)
+    done.push({ no: u.a.docNo, amount: q.toFixed(2) })
   }
   return done
 }

@@ -71,6 +71,8 @@ export const FIELD_HELP_A_L: Record<string, string> = {
   'attribute-1': 'The first property that tells variants apart, such as Colour.',
   'attribute-2': 'A second property, such as Size, if the product varies in two ways. Optional.',
   'authorization': 'The access key sent with this API request. Keep it private.',
+  'back-order': 'The part of Committed that the stock here does not cover.',
+  'committed': 'Everything sold on open sales orders and not yet delivered, whether it is in stock or not.',
   'available': 'Stock you can still sell or move: on hand less what is already promised to orders.',
   'back-at-cost': 'The value the returned goods go back into stock at: their original cost, not the selling price.',
   'back-ordered': 'Quantity a customer ordered that could not be delivered yet because it was out of stock. It is delivered when stock arrives.',

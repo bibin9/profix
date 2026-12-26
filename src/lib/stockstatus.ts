@@ -2,13 +2,13 @@
    Back Orders and In Transit screens use, so every screen agrees.
      On hand     what is in the warehouse (the stock ledger), never below 0: goods delivered before they were received
                  are kept apart as `ahead`
-     Committed   held for open sales orders and not yet delivered (what the order could take from stock)
+     Committed   sold on open sales orders and not yet delivered, in stock or not (client, 26 Dec: committed for selling)
      Available   on hand less committed, never below 0
-     Back order  still owed on open sales orders and not covered by stock
+     Back order  the part of Committed that stock does not cover
      In transit  dispatched on transfers to this warehouse and not yet received (transfers only, open question D)
      On order    still to come into this warehouse on purchase orders that are not cancelled or fully received
-   Committed + Back order is what open orders still need from the warehouse, the "Reserved" of the Low Stock report, so
-   Low Stock lists an item by this Available less Back order, and shows Available itself, never below 0. Each figure keeps the documents behind
+   Committed is what open orders still need from the warehouse, the "Reserved" of the Low Stock report, so Low Stock
+   lists an item by On hand less Committed, and shows Available itself, never below 0. Each figure keeps the documents behind
    it, so the report can open them. */
 import type { Data } from './types'
 import { key, notBelowZero, soReserves, transitLines, type Index } from './engine'
@@ -42,7 +42,8 @@ export function stockStatus(idx: Index): Map<string, StockStatus> {
     for (const a of orderAllocation(d, so, demo)) {
       if (!stock(a.sku)) continue
       const s = at(a.sku, so.wh)
-      if (a.allocated > 0) { s.committed += a.allocated; s.docs.committed.push({ kind: 'so', id: so.id, no: so.no, date: so.date, qty: a.allocated, party }) }
+      const sold = r4(a.allocated + a.backOrdered)
+      if (sold > 0) { s.committed += sold; s.docs.committed.push({ kind: 'so', id: so.id, no: so.no, date: so.date, qty: sold, party }) }
       if (a.backOrdered > 0) {
         const line = so.lines.find(l => l.sku === a.sku)
         const src = liveSource(d, line?.boSource ?? so.boSources?.[a.sku])
