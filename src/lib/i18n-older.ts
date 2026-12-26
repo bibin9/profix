@@ -52,8 +52,8 @@ export const OLDER_AR: Record<string, string> = {
   'Linked to the supplier': 'مرتبط بالمورّد',
   'There is a customer with the same name:': 'يوجد عميل بالاسم نفسه:',
   'There is a supplier with the same name:': 'يوجد مورّد بالاسم نفسه:',
-  'If {name} also buys from you, link a customer record. Both stay separate ledgers, as in Tally, but you see one balance and can set one off against the other.': 'إذا كان {name} يشتري منك أيضاً، اربط سجل عميل. يبقى كل منهما دفتراً مستقلاً، كما في Tally، لكنك ترى رصيداً واحداً ويمكنك مقاصة أحدهما بالآخر.',
-  'If {name} also sells to you, link a supplier record. Both stay separate ledgers, as in Tally, but you see one balance and can set one off against the other.': 'إذا كان {name} يبيع لك أيضاً، اربط سجل مورّد. يبقى كل منهما دفتراً مستقلاً، كما في Tally، لكنك ترى رصيداً واحداً ويمكنك مقاصة أحدهما بالآخر.',
+  'If {name} also buys from you, link a customer record. Both stay separate ledgers, but you see one balance and can set one off against the other.': 'إذا كان {name} يشتري منك أيضاً، اربط سجل عميل. يبقى كل منهما دفتراً مستقلاً، لكنك ترى رصيداً واحداً ويمكنك مقاصة أحدهما بالآخر.',
+  'If {name} also sells to you, link a supplier record. Both stay separate ledgers, but you see one balance and can set one off against the other.': 'إذا كان {name} يبيع لك أيضاً، اربط سجل مورّد. يبقى كل منهما دفتراً مستقلاً، لكنك ترى رصيداً واحداً ويمكنك مقاصة أحدهما بالآخر.',
 }
 
 /** Arabic count forms (one, two, 3 to 10, 11 and up) for the nouns the list counts use (round 8: "1 records"). */

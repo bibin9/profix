@@ -1112,7 +1112,7 @@ export function GroupForm({ id, parentId }: { id?: string; parentId?: string }) 
   }
   if (id && !g) return <Drawer title="Group not found"><p className="muted">This group was deleted.</p></Drawer>
   if (!g) return (
-    <Drawer cancel title="New account group" subtitle="A group or sub-group to file ledger accounts under, as in Tally"
+    <Drawer cancel title="New account group" subtitle="A group or sub-group to file ledger accounts under"
       footer={<Actions><Btn perm={['finance', 'create']} onClick={() => createGrp(true)} data-testid="grp-save-again">Save and add another</Btn><Btn perm={['finance', 'create']} variant="primary" onClick={() => createGrp()} data-testid="grp-save">Create group</Btn></Actions>}>
       <div className="form-grid">
         <Field label="Group name" required={server}><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} placeholder={tAttr('e.g. Dubai Debtors')} data-testid="grp-name" /></Field>
@@ -1154,7 +1154,7 @@ export function GroupForm({ id, parentId }: { id?: string; parentId?: string }) 
           <Btn perm={['finance', 'create']} onClick={() => openDrawer({ kind: 'account-new', groupId: g.id })} data-testid="grp-new-acc">New account here</Btn>
         </div>
       </Section>
-      {fixed ? <p className="small muted">Main groups such as {g.name} are fixed, as in Tally: they can't be renamed or moved, but you can add as many sub-groups and accounts under them as you like.</p> : (
+      {fixed ? <p className="small muted">Main groups such as {g.name} are fixed: they can't be renamed or moved, but you can add as many sub-groups and accounts under them as you like.</p> : (
         <Section title="Name and place">
           <div className="form-grid">
             <Field label="Group name" required={server}><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} disabled={!edit} data-testid="grp-name" /></Field>

@@ -1,4 +1,4 @@
-import { tAttr } from '../lib/i18n'
+import { t, tAttr } from '../lib/i18n'
 import { CheckCircle2, Globe2 } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { COUNTRY_PACKS, countryOf, setCountry } from '../lib/country'
@@ -6,21 +6,24 @@ import { PageHeader, Section, KV, Badge } from '../components/ui'
 import { cx } from '../lib/util'
 
 export function CountryPage() {
-  const { idx, act, can } = useApp()
+  const { idx, act, can, server } = useApp()
   const c = idx.data.company
   const p = countryOf(c)
   const edit = can('settings', 'create')
+  // UAT 26 Dec: the server's tax, customer and payroll rules are the UAE's, so another country cannot be switched on there yet
+  const ready = (id: string) => !server || id === p.id
   return (
     <div>
       <PageHeader title="Country & Compliance" subtitle={<span className="muted">The core is the same everywhere; a country pack adds the local tax, payroll and compliance rules. Change it and new documents follow the new rules; documents already issued keep theirs.</span>} />
       <div className="country-grid" role="radiogroup" aria-label={tAttr('Country')}>
-        {COUNTRY_PACKS.map(x => <button key={x.id} role="radio" aria-checked={p.id === x.id} disabled={!edit} className={cx('country-card', p.id === x.id && 'on')} data-testid={`country-${x.id}`}
-          onClick={() => act(d => setCountry(d, x.id), `${x.name} pack switched on.`)}>
+        {COUNTRY_PACKS.map(x => <button key={x.id} role="radio" aria-checked={p.id === x.id} disabled={!edit || !ready(x.id)} className={cx('country-card', p.id === x.id && 'on')} data-testid={`country-${x.id}`}
+          onClick={() => { if (!server) act(d => setCountry(d, x.id), `${x.name} pack switched on.`) }}>
           <span className="country-flag" aria-hidden>{x.flag}</span><b>{x.name}</b>
           <span className="small muted">{x.currency} · {x.tax.rate ? `${x.tax.name} ${Math.round(x.tax.rate * 100)}%` : 'No VAT'}</span>
-          {x.depth === 'full' ? <Badge tone="teal">Full pack</Badge> : <Badge>Core pack</Badge>}
+          {!ready(x.id) ? <Badge>{t('Not available yet')}</Badge> : x.depth === 'full' ? <Badge tone="teal">Full pack</Badge> : <Badge>Core pack</Badge>}
         </button>)}
       </div>
+      {server && <p className="small muted" data-testid="country-ready">{t('Tax, customer and payroll rules are ready for the United Arab Emirates. The other countries can be chosen here once their rules are built.')}</p>}
       <Section title={<span><Globe2 size={16} aria-hidden /> {p.flag} {p.name}</span>}>
         <div data-testid="country-pack"><KV items={[
           ['Currency', p.currency],

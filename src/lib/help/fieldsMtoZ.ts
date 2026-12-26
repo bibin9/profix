@@ -297,7 +297,7 @@ export const FIELD_HELP_M_Z: Record<string, string> = {
   'still-to-receive': 'Ordered quantity not yet received.',
   'stock': 'The quantity in stock.',
   'stock-category': 'The stock category the item is grouped under for valuation reports.',
-  'stock-group': 'The stock group the item belongs to, as in Tally.',
+  'stock-group': 'The stock group the item belongs to.',
   'stock-unit': 'The smallest unit you count stock in, such as PCS. Every quantity is kept in it.',
   'stock-valuation': 'How stock is costed: FIFO or weighted average. Changing it recosts every movement from the first, and the books follow.',
   'store': 'The store the stock is kept in.',

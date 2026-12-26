@@ -32,7 +32,7 @@ import { monthName } from '../lib/accounting'
 import { SERVER, salesmanOnServer, salesmanNewOnServer, salesmenDeletableOnServer, salesmanDeleteOnServer, openingStockOnServer, amortizationOnServer, amortizationEditOnServer, postAmortizationOnServer } from '../lib/server'
 import { addDays, csvEscape, cx, fmtAED, fmtAEDShort, fmtDate, fmtQty, round2, today, fmtRange, showForm } from '../lib/util'
 import { useCompanyFreezeDays } from '../drawers/PartyRating'
-import { setFreezeAfterOnServer } from '../lib/server'
+import { controlsOnServer, setFreezeAfterOnServer } from '../lib/server'
 
 /* =================== Transactions hub =================== */
 export function TransactionsHub({ group }: { group?: string }) {
@@ -542,26 +542,39 @@ function FreezeRow({ ro, set }: { ro: boolean; set: (n: number) => boolean | voi
       <span className="small muted">{tx(now === 0 && typed === undefined ? 'days (off)' : 'days')}</span>
       {!ro && typed !== undefined && n !== now && <Btn variant="primary" size="sm" disabled={!ok || busy} onClick={save} data-testid="ctl-freeze-save">{tx('Save')}</Btn>}</div></div>
 }
+/** A number of the controls: typed first, then saved with its own button, as the freeze days are. */
+function NumberRow({ label, hint, unit, value, max, step, whole, ro, onSave, testid }: { label: string; hint: string; unit: string; value: number; max: number; step?: number; whole?: boolean; ro: boolean; onSave: (n: number) => Promise<boolean>; testid: string }) {
+  const { busy } = useApp()
+  const [typed, setTyped] = useState<string>()
+  const v = typed ?? String(value), n = Number(v), ok = v.trim() !== '' && n >= 0 && n <= max && (!whole || Number.isInteger(n))
+  return <div className="ctl-row" data-testid={`${testid}-row`}><div><b>{tx(label)}</b><p className="small muted">{tx(hint)}</p>{!ok && <p className="small bad-text" role="alert">{tf(whole ? 'Enter a whole number from 0 to {max}.' : 'Enter a number from 0 to {max}.', { max })}</p>}</div>
+    <div className="freeze-set"><input type="number" aria-label={tx(label)} aria-invalid={!ok} min={0} max={max} step={step} value={v} disabled={ro} onChange={e => setTyped(e.target.value)} data-testid={testid} style={{ width: 90 }} />
+      <span className="small muted">{tx(unit)}</span>
+      {!ro && typed !== undefined && n !== value && <Btn variant="primary" size="sm" disabled={!ok || busy} onClick={() => void onSave(n).then(r => { if (r) setTyped(undefined) })} data-testid={`${testid}-save`}>{tx('Save')}</Btn>}</div></div>
+}
 export function ControlsPage() {
-  const { data, act, user, can } = useApp()
+  const { data, act, user, can, server, serverAct, busy, navigate } = useApp()
   const c = controlsOf(data)
-  const set = (p: Partial<TradeControls>) => act(d => setControls(d, p, user.id), 'Control saved. It applies to new documents from now on.')
+  // the freeze days save themselves (FreezeRow); the rest is saved here, on the server for the whole company
+  const set = async (p: Partial<TradeControls>): Promise<boolean> => { const said = tx('Control saved. It applies to new documents from now on.')
+    return server ? !!await serverAct(() => controlsOnServer(p), said) : !!act(d => setControls(d, p, user.id), said) }
+  const elsewhere = (k: 'creditLimit' | 'negativeStock') => server && c.own?.[k]?.length ? <p className="small muted" data-testid={`ctl-${k}-own`}>{tf('{names} has its own rule in Process Setup, which applies there.', { names: c.own[k]!.join(', ') })} {can('settings', 'view') && <button type="button" className="link small" onClick={() => navigate({ module: 'settings', page: 'process' })}>{tx('Open Process Setup')}</button>}</p> : null
   const ro = !can('settings', 'create')
-  const opt = <K extends keyof TradeControls>({ k, label, hint, options }: { k: K; label: string; hint: string; options: [TradeControls[K], string][] }) => (
-    <div className="ctl-row" data-testid={`ctl-${String(k)}`}><div><b>{label}</b><p className="small muted">{hint}</p></div>
-      <div className="seg" role="group" aria-label={label}>{options.map(([v, l]) => <button key={String(v)} className={c[k] === v ? 'on' : ''} disabled={ro} onClick={() => set({ [k]: v } as Partial<TradeControls>)} data-testid={`ctl-${String(k)}-${String(v)}`}>{l}</button>)}</div></div>)
+  const opt = <K extends keyof TradeControls>({ k, label, hint, options, more }: { k: K; label: string; hint: string; options: [TradeControls[K], string][]; more?: React.ReactNode }) => (
+    <div className="ctl-row" data-testid={`ctl-${String(k)}`}><div><b>{tx(label)}</b><p className="small muted">{tx(hint)}</p>{more}</div>
+      <div className="seg" role="group" aria-label={label}>{options.map(([v, l]) => <button key={String(v)} className={c[k] === v ? 'on' : ''} aria-pressed={c[k] === v} disabled={ro || (server && busy)} onClick={() => { if (c[k] !== v) void set({ [k]: v } as Partial<TradeControls>) }} data-testid={`ctl-${String(k)}-${String(v)}`}>{tx(l)}</button>)}</div></div>)
   return (
     <div>
       <PageHeader title="Sales & Stock Controls" subtitle={<span className="muted">Company-wide rules checked on every sales order, delivery and stock entry. Changes apply to new documents; documents already posted keep what they were posted with.</span>} />
       <div className="card pad ctl-list">
         {opt({ k: "bottomPrice", label: "Bottom price", hint: "Each item can have a bottom price in the item master. Selling below it (after discounts) is refused, flagged, or not checked.", options: [['block', 'Refuse'], ['warn', 'Warn only'], ['off', 'Off']] })}
-        {opt({ k: "negativeStock", label: "Negative stock", hint: "Deliveries, material issues and damage entries for more than is on hand are refused, or allowed so stock goes below zero until the receipt is posted.", options: [['block', 'Refuse'], ['allow', 'Allow']] })}
-        {opt({ k: "creditLimit", label: "Credit limit", hint: "An order that takes the customer over their credit limit (owed + on order + this order + cheques not cleared) is held for Finance to release, refused, or allowed with a warning.", options: [['hold', 'Hold for approval'], ['block', 'Refuse'], ['warn', 'Warn only']] })}
+        {opt({ k: "negativeStock", label: "Negative stock", hint: server ? "Deliveries for more than is on hand are refused, or allowed so stock goes below zero until the receipt is posted. When allowed, the Owner may do it, and the roles given the right in Users & Roles. Material issues and damage entries are always refused." : "Deliveries, material issues and damage entries for more than is on hand are refused, or allowed so stock goes below zero until the receipt is posted.", options: [['block', 'Refuse'], ['allow', 'Allow']], more: elsewhere('negativeStock') })}
+        {opt({ k: "creditLimit", label: "Credit limit", hint: "An order that takes the customer over their credit limit (owed + on order + this order + cheques not cleared) is held for Finance to release, refused, or allowed with a warning.", options: [['hold', 'Hold for approval'], ['block', 'Refuse'], ['warn', 'Warn only'], ...(server ? [['off', 'Off'] as [TradeControls['creditLimit'], string]] : [])], more: <>{server && c.creditApproval && <p className="small muted" data-testid="ctl-creditLimit-flow">{tx('Held orders go through the approval flow set in Process Setup.')}</p>}{elsewhere('creditLimit')}</> })}
         {opt({ k: "creditDays", label: "Credit days", hint: "An order for a customer who has an invoice unpaid beyond their credit days (plus grace days) is held, refused, warned, or not checked.", options: [['hold', 'Hold for approval'], ['block', 'Refuse'], ['warn', 'Warn only'], ['off', 'Off']] })}
         {opt({ k: "customerRisk", label: "Customer rating", hint: "Each customer is rated A to D from their own history: paying on time, what is overdue, margin, returns and how often they buy. Selling to a customer rated C or D warns the salesman; Refuse also stops a sale on credit to a D customer unless Finance gives a reason.", options: [['block', 'Refuse D'], ['warn', 'Warn only'], ['off', 'Off']] })}
-        <FreezeRow ro={ro} set={n => set({ freezeAfter: n })} />
-        <div className="ctl-row"><div><b>Grace days</b><p className="small muted">Days after the due date before the credit days control applies.</p></div><input type="number" aria-label={tAttr('Grace days')} min={0} max={120} value={c.graceDays} disabled={ro} onChange={e => set({ graceDays: Math.max(0, Number(e.target.value) || 0) })} data-testid="ctl-grace" style={{ width: 90 }} /></div>
-        <div className="ctl-row"><div><b>Highest line discount</b><p className="small muted">The most a salesperson can give on one sales order line, in %. A discount on the whole order is checked against the bottom price.</p></div><input type="number" aria-label={tAttr('Highest line discount (%)')} min={0} max={100} value={c.maxLineDiscount} disabled={ro} onChange={e => set({ maxLineDiscount: Math.min(100, Math.max(0, Number(e.target.value) || 0)) })} data-testid="ctl-maxdisc" style={{ width: 90 }} /></div>
+        <FreezeRow ro={ro} set={n => void set({ freezeAfter: n })} />
+        <NumberRow label="Grace days" hint="Days after the due date before the credit days control applies." unit="days" value={c.graceDays} max={120} whole ro={ro} onSave={n => set({ graceDays: n })} testid="ctl-grace" />
+        <NumberRow label="Highest line discount" hint="The most a salesperson can give on one sales order line, in %. A discount on the whole order is checked against the bottom price." unit="%" value={c.maxLineDiscount} max={100} step={0.5} ro={ro} onSave={n => set({ maxLineDiscount: n })} testid="ctl-maxdisc" />
       </div>
       <DemoScope>User access (who can see, create, post and export in each module, and which branches) is set per role in Settings › Users & Roles; approval limits for discounts, margin and purchase orders are under Settings › Company Profile.</DemoScope>
     </div>

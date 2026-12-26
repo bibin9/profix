@@ -370,7 +370,7 @@ export function ChartOfAccounts() {
   }, [fresh, view])
   return (
     <div>
-      <PageHeader title="Chart of Accounts" subtitle={<span className="muted">{tf('{n} accounts in {g} groups ({own} of your own). Groups and sub-groups work as in Tally: totals roll up from the accounts beneath.', { n: rows.length, g: PRIMARY_COUNT + own, own })}</span>}
+      <PageHeader title="Chart of Accounts" subtitle={<span className="muted">{tf('{n} accounts in {g} groups ({own} of your own). Totals of groups and sub-groups roll up from the accounts beneath.', { n: rows.length, g: PRIMARY_COUNT + own, own })}</span>}
         actions={<><Btn perm={['finance', 'create']} icon={<FolderPlus size={16} />} onClick={() => openDrawer({ kind: 'group' })} data-testid="grp-new">New group</Btn><Btn perm={['finance', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'account-new' })} data-testid="acc-new">New account</Btn></>} />
       <div className="toolbar slim"><div className="seg" role="tablist" aria-label={tAttr('Show as')}>
         <button role="tab" aria-selected={view === 'tree'} className={view === 'tree' ? 'on' : ''} onClick={() => setView('tree')} data-testid="coa-tree"><FolderTree size={14} /> Groups</button>
