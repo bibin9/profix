@@ -26,6 +26,7 @@ import { TRANSACTIONS, TX_GROUPS, REPORT_GROUPS, REPORT_GROUP_MODULES, reportGro
 import { can as canFn, allowedBranches, currentUser as curUser, roleOf } from './access'
 import type { AppUser, PermAction, Role } from './types'
 import { roleHidesPage, roleOpensDrawer, isScreenBased, permsCan } from './screens'
+import { groupClosed } from './groupAccess'
 import { applyFont } from './fonts'
 import { loadUserSettings, forgetUserSettings, flushUserSettings, saveUserSetting, userSettingsOwner, pickDisplay, useUserSettings, userSettingsApplied, DISPLAY_KEYS } from './userSettings'
 import { SERVER, ApiError, type AskedFor, booksChanged, booksOf, forgetBooks, isLightScreen, loadServerData, loadStats, serverChangePassword, serverLogin, serverLogout, serverMe, serverSaveBranch, switchCompanyOnServer, isReturnRequest, isDraftSaved } from './server'
@@ -504,8 +505,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   roleRef.current = role
   // the CRM reports follow the CRM module, in the menu and by their address alike
   const crmReports = !companyHidesModule(data.company, 'crm') && canFn(data, prefs.currentUser, 'crm', 'view')
-  const screenOpen = useCallback((m: ModuleId | string, page: string) => !roleHidesPage(role, m, page) && (m !== 'reports' || !page.startsWith('crm-') || crmReports), [role, crmReports])
   const can = useCallback((m: ModuleId, a: PermAction) => (m === 'masters' ? MASTERS.some(x => canFn(data, prefs.currentUser, x.module, a)) : m === 'transactions' ? TRANSACTIONS.some(x => canFn(data, prefs.currentUser, x.module, a)) : canFn(data, prefs.currentUser, m, a)), [data, prefs.currentUser])
+  // a group page (Masters, Transactions, Reports) with nothing in it for the role, and a report for a role with no business
+  // records at all (User Administrator), say No access by their address too, not an empty list (24 Dec test run)
+  const screenOpen = useCallback((m: ModuleId | string, page: string) => !roleHidesPage(role, m, page) && (m !== 'reports' || !page.startsWith('crm-') || crmReports)
+    && !groupClosed(m, page, x => can(x, 'view'), (x, p) => !roleHidesPage(role, x, p)), [role, crmReports, can])
   const branchesAllowed = allowedBranches(data, prefs.currentUser)
   const co = data.company
   // Masters: a master screen shows when its own module and screen are open to this user and company

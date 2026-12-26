@@ -1228,7 +1228,7 @@ function PageBack() {
 }
 
 export function Breadcrumbs() {
-  const { route, prefs, navigate, pagesOf, defaultPage, shown } = useApp()
+  const { route, prefs, navigate, pagesOf, defaultPage, shown, screenOpen } = useApp()
   const sec = prefs.sections.find(x => x.modules.includes(route.module))
   const m = moduleById(route.module)
   const pid = route.page ?? defaultPage(route.module)
@@ -1286,7 +1286,7 @@ export function Breadcrumbs() {
         : <button onClick={() => navigate({ module: route.module, page: reportsHome })}>{t(m.label)}</button>}</>}
       {page && <><ChevronRight size={13} aria-hidden /><span aria-current="page"><b>{t(page.label)}</b></span></>}
       {/* round 14: a role that cannot open the module sees "No access", so the report's Export and WhatsApp step aside (15 Dec role review) */}
-      <span className="crumbs-help">{isReportPage(route.module, pid) && (route.module === 'reports' || shown(route.module)) && <ReportShare />}<RefreshRound testid="screen-refresh" /><HelpButton /></span>
+      <span className="crumbs-help">{(!pid || screenOpen(route.module, pid)) && isReportPage(route.module, pid) && (route.module === 'reports' || shown(route.module)) && <ReportShare />}<RefreshRound testid="screen-refresh" /><HelpButton /></span>
     </nav>
   )
 }
