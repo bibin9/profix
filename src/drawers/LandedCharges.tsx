@@ -6,6 +6,7 @@ import { Plus, Trash2 } from 'lucide-react'
 import { MasterSelect } from '../components/MasterSelect'
 import { ItemLink } from '../components/ProfileLink'
 import { Btn, Field } from '../components/ui'
+import { useMedia } from '../Shell'
 import { useApp } from '../lib/store'
 import { t as tx, tf } from '../lib/i18n'
 import { fmtAED, round2 } from '../lib/util'
@@ -32,6 +33,7 @@ export interface LandedOn { key: string; sku: string; qty: number; cost: number 
 
 export function useLandedCharges({ on, initial, lines }: { on: boolean; initial?: LandedValue; lines: LandedOn[] }) {
   const { idx, server } = useApp()
+  const phone = useMedia('(max-width: 760px)')
   const [charges, setCharges] = useState<ReviewCharge[]>(initial?.charges ?? [])
   const [spreadBy, setSpreadBy] = useState<'value' | 'qty'>(initial?.allocateBy ?? 'value')
   // 21 Dec: the charge types master: each type's account (owed on it, no supplier needed) and VAT default
@@ -60,26 +62,26 @@ export function useLandedCharges({ on, initial, lines }: { on: boolean; initial?
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginTop: 12 }}><h3 style={{ margin: 0, fontSize: 15 }}>{tx('Landed costs')} <span className="muted small">{tx('if any: freight, customs duty, clearing… each from its own supplier')}</span></h3>
       <Btn size="sm" icon={<Plus size={14} />} onClick={() => setCharges(cs => { const act = (types?.rows ?? []).filter(r => r.active), ty = act[cs.length]; return [...cs, ty ? { supplierId: '', supplierInvoiceNo: '', label: ty.name, chargeType: ty.code, amount: '', vat: ty.vatDefault } : { supplierId: '', supplierInvoiceNo: '', label: types ? '' : CHARGE_NAMES[cs.length] ?? '', amount: '', vat: false }] })} data-testid="landed-add">{tx('Add landed cost')}</Btn></div>
     {charges.length > 0 && <>
-      <table className="dt line-table landed-lines" data-testid="landed-lines"><thead><tr><th>{tx('Charge')}</th><th>{tx('Charges billed by')}</th><th>{tx('Their invoice no.')}</th><th>{tx('VAT 5%')}</th><th className="num">{tx('Amount (AED)')}</th><th /></tr></thead>
+      <table className={phone ? 'dt line-table line-cards landed-lines' : 'dt line-table landed-lines'} data-testid="landed-lines"><thead><tr><th>{tx('Charge')}</th><th>{tx('Charges billed by')}</th><th>{tx('Their invoice no.')}</th><th>{tx('VAT 5%')}</th><th className="num">{tx('Amount (AED)')}</th><th /></tr></thead>
         <tbody>{charges.map((x, i) => <tr key={i} data-testid={`landed-row-${i}`}>
-          <td>{types ? <select value={x.chargeType ?? ''} onChange={e => { if (e.target.value === '__new') setNewType(i); else pickType(i, e.target.value) }} aria-label={tx('Charge')} data-testid={`landed-label-${i}`}>
+          <td className="lc-item">{types ? <select value={x.chargeType ?? ''} onChange={e => { if (e.target.value === '__new') setNewType(i); else pickType(i, e.target.value) }} aria-label={tx('Charge')} data-testid={`landed-label-${i}`}>
               <option value="">{tx('Choose…')}</option>
               {types.canEdit && <option value="__new">{tx('+ New charge type…')}</option>}
               {types.rows.filter(r => r.active || r.code === x.chargeType).map(r => <option key={r.code} value={r.code}>{r.name}</option>)}</select>
             : <input value={x.label} maxLength={80} list="landed-names" onChange={e => setCharge(i, { label: e.target.value })} aria-label={tx('Charge')} data-testid={`landed-label-${i}`} />}</td>
-          <td>{owedOn(x) ? <span className="muted small" data-testid={`landed-owed-${i}`}>{tf('Owed on {account}: no supplier bill', { account: `${owedOn(x)} ${idx.data.accounts.find(a => a.code === owedOn(x))?.name ?? ''}` })}</span>
+          <td className="lc-info" data-label={tx('Charges billed by')}>{owedOn(x) ? <span className="muted small" data-testid={`landed-owed-${i}`}>{tf('Owed on {account}: no supplier bill', { account: `${owedOn(x)} ${idx.data.accounts.find(a => a.code === owedOn(x))?.name ?? ''}` })}</span>
             : <MasterSelect kind="supplier" value={x.supplierId} onChange={v => setCharge(i, { supplierId: v })} testid={`landed-supplier-${i}`}><option value="">{tx('Choose…')}</option>{idx.data.suppliers.filter(s => !s.internal).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>}</td>
-          <td><input value={x.supplierInvoiceNo} maxLength={60} onChange={e => setCharge(i, { supplierInvoiceNo: e.target.value })} placeholder={owedOn(x) ? tx('Reference, optional') : undefined} aria-label={tx(owedOn(x) ? 'Reference' : 'Their invoice no.')} data-testid={`landed-inv-${i}`} /></td>
-          <td><input type="checkbox" checked={x.vat} onChange={e => setCharge(i, { vat: e.target.checked })} aria-label={tf('VAT on {what}', { what: x.label || tx('this charge') })} data-testid={`landed-vat-${i}`} /></td>
-          <td className="num"><input type="number" className="amt" min={0} step={0.01} value={x.amount} onChange={e => setCharge(i, { amount: e.target.value })} aria-label={tx('Amount')} data-testid={`landed-amt-${i}`} /></td>
-          <td><Btn size="sm" variant="ghost" icon={<Trash2 size={14} />} aria-label={tx('Remove this charge')} onClick={() => setCharges(cs => cs.filter((_x, j) => j !== i))} data-testid={`landed-remove-${i}`} /></td>
+          <td data-label={tx('Their invoice no.')}><input value={x.supplierInvoiceNo} maxLength={60} onChange={e => setCharge(i, { supplierInvoiceNo: e.target.value })} placeholder={owedOn(x) ? tx('Reference, optional') : undefined} aria-label={tx(owedOn(x) ? 'Reference' : 'Their invoice no.')} data-testid={`landed-inv-${i}`} /></td>
+          <td className="lc-vat" data-label={tx('VAT 5%')}><input type="checkbox" checked={x.vat} onChange={e => setCharge(i, { vat: e.target.checked })} aria-label={tf('VAT on {what}', { what: x.label || tx('this charge') })} data-testid={`landed-vat-${i}`} /></td>
+          <td className="num" data-label={tx('Amount (AED)')}><input type="number" className="amt" min={0} step={0.01} value={x.amount} onChange={e => setCharge(i, { amount: e.target.value })} aria-label={tx('Amount')} data-testid={`landed-amt-${i}`} /></td>
+          <td className="lc-remove"><Btn size="sm" variant="ghost" icon={<Trash2 size={14} />} aria-label={tx('Remove this charge')} onClick={() => setCharges(cs => cs.filter((_x, j) => j !== i))} data-testid={`landed-remove-${i}`} /></td>
         </tr>)}</tbody></table>
       <datalist id="landed-names">{CHARGE_NAMES.map(n => <option key={n} value={n} />)}</datalist>
       <div className="form-grid"><Field label="Spread the charges by"><select value={spreadBy} onChange={e => setSpreadBy(e.target.value as 'value' | 'qty')} data-testid="landed-spread">
         <option value="value">{tx('Value of each item')}</option><option value="qty">{tx('Quantity of each item')}</option></select></Field></div>
-      {preview && chargeTotal > 0 && taken.length > 0 && <table className="dt" data-testid="landed-preview"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Goods')}</th><th className="num">{tx('Landed cost')}</th><th className="num">{tx('Cost per unit after')}</th></tr></thead>
-        <tbody>{taken.map(l => <tr key={l.key} data-testid={`landed-preview-${l.sku}`}><td><ItemLink sku={l.sku} /></td><td className="num">{fmtAED(round2(l.qty * l.cost))}</td>
-          <td className="num">{fmtAED(share(l.key))}</td><td className="num">{fmtAED(round2((l.qty * l.cost + share(l.key)) / l.qty))}</td></tr>)}</tbody></table>}
+      {preview && chargeTotal > 0 && taken.length > 0 && <table className="dt dt-stack" data-testid="landed-preview"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Goods')}</th><th className="num">{tx('Landed cost')}</th><th className="num">{tx('Cost per unit after')}</th></tr></thead>
+        <tbody>{taken.map(l => <tr key={l.key} data-testid={`landed-preview-${l.sku}`}><td><ItemLink sku={l.sku} /></td><td data-stack-label={tx('Goods')} className="num">{fmtAED(round2(l.qty * l.cost))}</td>
+          <td data-stack-label={tx('Landed cost')} className="num">{fmtAED(share(l.key))}</td><td data-stack-label={tx('Cost per unit after')} className="num">{fmtAED(round2((l.qty * l.cost + share(l.key)) / l.qty))}</td></tr>)}</tbody></table>}
       <p className="muted small" data-testid="landed-note">{chargeGap || tf('{total} of landed costs go into the cost of these goods. Each supplier invoice becomes its own bill, posted with this receipt.', { total: fmtAED(chargeTotal) })}{!chargeGap && typed.some(x => owedOn(x)) ? ` ${tx('A charge owed on an account is posted to that account, with no bill.')}` : ''}</p>
     </>}
     {newType !== null && <ChargeTypeForm onClose={() => setNewType(null)} onSaved={ty => { const at = newType; setNewType(null); setTypes(t => t ? { ...t, rows: [...t.rows, ty] } : t); setCharge(at, { chargeType: ty.code, label: ty.name, vat: ty.vatDefault }) }} />}

@@ -995,7 +995,9 @@ export async function inventoryRoutes(app: FastifyInstance) {
     const q = z.object({ sourceId: z.string().optional(), sourceType: z.string().optional(), account: z.string().optional(), limit: z.coerce.number().int().min(1).max(500).default(100) }).parse(req.query)
     return (await cq(db, p.companyId,
       `SELECT j.doc_no AS "docNo", j.journal_date AS date, j.source_type AS "sourceType", j.source_id AS "sourceId", j.narration,
-              l.account, a.name AS "accountName", l.debit, l.credit, l.branch_id AS "branchId", l.cost_centre AS "costCentre"
+              l.account, a.name AS "accountName", l.debit, l.credit, l.branch_id AS "branchId", l.cost_centre AS "costCentre",
+              -- entered in a foreign currency: the currency, the rate and the line's amount in it (worked out from the rate where it was not kept)
+              j.currency, j.fx_rate AS "fxRate", CASE WHEN j.currency IS NOT NULL THEN COALESCE(l.fx_amount, round((l.debit + l.credit) / NULLIF(j.fx_rate, 0), 2)) END AS "fxAmount"
          FROM journal j JOIN journal_line l ON l.company_id=j.company_id AND l.journal_id=j.id JOIN account a ON a.company_id=l.company_id AND a.code=l.account
         WHERE j.company_id=$1 AND ($2::text IS NULL OR j.source_id=$2) AND ($3::text IS NULL OR l.account=$3) AND ($5::text IS NULL OR j.source_type=$5)
         ORDER BY j.posted_at DESC, j.doc_no, l.id LIMIT $4`, [p.companyId, q.sourceId ?? null, q.account ?? null, q.limit, q.sourceType ?? null])).rows
@@ -1044,6 +1046,8 @@ export async function inventoryRoutes(app: FastifyInstance) {
       const fdr = b.lines.reduce((s, l) => s.plus(l.debit), D(0)).plus(vatDr), fcr = b.lines.reduce((s, l) => s.plus(l.credit), D(0)).plus(vatCr)
       if (!fdr.eq(fcr)) throw badRequest(`Debits (${b.fx ? b.fx.currency + ' ' : ''}${fdr.toFixed(2)}${vatDr.gt(0) ? `, VAT included` : ''}) must equal credits (${b.fx ? b.fx.currency + ' ' : ''}${fcr.toFixed(2)}${vatCr.gt(0) ? `, VAT included` : ''}).`)
       const fx = await fxCols(tx, p.companyId, b.fx)
+      // what was typed, in the journal's own currency, is kept on each line beside its value in the books
+      const typed = fx[0] ? b.lines.map(l => l.debit.plus(l.credit)) : null, typedVat = fx[0] ? [...lineVat] : null
       if (fx[0]) {
         // convert each line at the rate; a fils or two of rounding goes on the largest line of the short side
         const rate = D(fx[1]!)
@@ -1089,8 +1093,8 @@ export async function inventoryRoutes(app: FastifyInstance) {
       const ccOf = (l: { costCentre?: string | null }) => { const c = l.costCentre || b.costCentre; return c ? ccs.get(c)! : null }
       const id = randomUUID()
       const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId, sourceType: 'manual', sourceId: id, narration: b.narration,
-        lines: [...b.lines.map(l => ({ account: l.account, debit: l.debit, credit: l.credit, costCentre: ccOf(l), ...(l.partyId ? { partyId: l.partyId } : {}), ...(l.narration ? { narration: l.narration } : {}) })),
-          ...b.lines.flatMap((l, i) => lineVat[i]!.gt(0) ? [{ purpose: 'vat_in', ...(l.debit.gt(0) ? { debit: lineVat[i]! } : { credit: lineVat[i]! }), narration: `VAT ${l.taxCode} on ${l.narration || b.narration}`.slice(0, 300) }] : [])],
+        lines: [...b.lines.map((l, i) => ({ account: l.account, debit: l.debit, credit: l.credit, costCentre: ccOf(l), ...(typed ? { fxAmount: typed[i]! } : {}), ...(l.partyId ? { partyId: l.partyId } : {}), ...(l.narration ? { narration: l.narration } : {}) })),
+          ...b.lines.flatMap((l, i) => lineVat[i]!.gt(0) ? [{ purpose: 'vat_in', ...(l.debit.gt(0) ? { debit: lineVat[i]! } : { credit: lineVat[i]! }), ...(typedVat ? { fxAmount: typedVat[i]! } : {}), narration: `VAT ${l.taxCode} on ${l.narration || b.narration}`.slice(0, 300) }] : [])],
         ...(fx[0] ? { fx: { currency: fx[0], rate: fx[1]! } } : {}) })
       // the VAT return reads these rows (box 9), one per line with a tax code, in AED
       for (const [i, l] of b.lines.entries()) if (l.taxCode)
@@ -1134,8 +1138,8 @@ export async function inventoryRoutes(app: FastifyInstance) {
   const sourceNos = (only = '') => SOURCE_DOCS.map(([t, table, col]) => `SELECT '${t}'::text AS source_type, x.id, x.${col} AS no FROM ${table} x WHERE x.company_id=$1${only.replace('?', t)}`).join(' UNION ALL ')
   // for the few journals posted since the last read, only their own documents are looked up (performance test, 24 Dec: 3 s for one new journal)
   const SOURCE_NOS = sourceNos(), SOURCE_NOS_NEW = sourceNos(` AND x.id = ANY(ARRAY(SELECT f.source_id FROM fresh f WHERE f.source_type='?'))`)
-  const GL_LINE: [string, string][] = [['account', 'l.account'], ['debit', 'l.debit'], ['credit', 'l.credit'], ['costCentre', 'l.cost_centre'], ['partyId', 'l.party_id'], ['branchId', 'l.branch_id'], ['narration', "NULLIF(l.narration,'')"]]
-  const GL_PACK = { cols: ['id', 'docNo', 'date', 'sourceType', 'sourceId', 'narration', 'branchId', 'sourceNo', 'lines'], sub: { lines: GL_LINE.map(f => f[0]) } }
+  const GL_LINE: [string, string][] = [['account', 'l.account'], ['debit', 'l.debit'], ['credit', 'l.credit'], ['costCentre', 'l.cost_centre'], ['partyId', 'l.party_id'], ['branchId', 'l.branch_id'], ['narration', "NULLIF(l.narration,'')"], ['fxAmount', 'l.fx_amount']]
+  const GL_PACK = { cols: ['id', 'docNo', 'date', 'sourceType', 'sourceId', 'narration', 'branchId', 'sourceNo', 'currency', 'fxRate', 'lines'], sub: { lines: GL_LINE.map(f => f[0]) } }
   app.get('/gl', async (req, reply) => {
     const p = me(req)
     requirePerm(p, 'finance', 'view')
@@ -1149,7 +1153,7 @@ export async function inventoryRoutes(app: FastifyInstance) {
             ln AS (SELECT l.journal_id, json_agg(${jsonRow(packed, GL_LINE)} ORDER BY l.id) AS lines
                      FROM journal_line l WHERE l.company_id=$1 AND ${news ? 'l.journal_id = ANY(ARRAY(SELECT f.id FROM fresh f))' : '($4::timestamptz IS NULL OR l.journal_id IN (SELECT id FROM journal WHERE company_id=$1 AND posted_at >= $4))'} GROUP BY l.journal_id)
        SELECT j.id, j.doc_no AS "docNo", j.journal_date AS date, j.source_type AS "sourceType", j.source_id AS "sourceId", j.narration, j.branch_id AS "branchId",
-              s.no AS "sourceNo", ln.lines
+              s.no AS "sourceNo", j.currency, j.fx_rate AS "fxRate", ln.lines
          FROM journal j JOIN ln ON ln.journal_id=j.id LEFT JOIN src s ON s.source_type=j.source_type AND s.id=j.source_id
         WHERE j.company_id=$1 AND ($2::date IS NULL OR j.journal_date >= $2) AND ($3::date IS NULL OR j.journal_date <= $3)
           AND ($4::timestamptz IS NULL OR j.posted_at >= $4)

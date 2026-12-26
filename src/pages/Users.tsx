@@ -9,7 +9,7 @@ import { patchUserOnServer, resetUserPasswordOnServer, roleOnServer, SERVER_MODU
 import { uid } from '../lib/util'
 import { PLAN_USERS } from '../lib/tenants'
 import { editionName, editionOf } from '../lib/industry'
-import { t as tr, tf } from '../lib/i18n'
+import { t as tr, tf, tAttr } from '../lib/i18n'
 import { permGroups, permTally, roleUserCount } from '../lib/roleSummary'
 import { mergeUserPatch, serverUserPatch, toggleBranch, type UserPatch } from '../lib/userEdit'
 
@@ -164,11 +164,11 @@ export function UsersRoles() {
         {userList.pager}
       </Section>
       <Section title="Role permissions" actions={<Btn size="sm" perm={['settings', 'create']} data-testid="role-add" onClick={() => { const id = uid('role'); if (server) { void serverAct(() => roleOnServer({ id, name: 'New role', description: 'Custom role', locked: false, perms: { reports: ['view'] } as Role['perms'] }), 'Role added. Name it and tick what it may do.').then(r => { if (r) setRoleId(id) }); return } act(d => { d.roles.push({ id, name: 'New role', description: 'Custom role', perms: Object.fromEntries(MODULES.map(m => [m.id, m.id === 'reports' ? ['view'] : []])) as Role['perms'] }) }); setRoleId(id) }}>Add role</Btn>}>
-        <div className="seg role-tabs" role="tablist">{data.roles.map(r => <button key={r.id} role="tab" aria-selected={r.id === role.id} className={r.id === role.id ? 'on' : ''} onClick={() => setRoleId(r.id)} title={tallyText(r)}>{r.name} <span className="muted small">{data.users.filter(u => u.roleId === r.id).length}</span>{roleUserCount(data.users, r.id) === 0 && <span className="role-unused small" data-testid={`role-unused-${r.id}`}>{tr('Not in use')}</span>}{dirty(r) && <span className="unsaved-dot" title="Changes not saved yet" role="img" aria-label="not saved"> •</span>}</button>)}</div>
+        <div className="seg role-tabs" role="tablist">{data.roles.map(r => <button key={r.id} role="tab" aria-selected={r.id === role.id} className={r.id === role.id ? 'on' : ''} onClick={() => setRoleId(r.id)} title={tallyText(r)}>{r.name} <span className="muted small">{data.users.filter(u => u.roleId === r.id).length}</span>{roleUserCount(data.users, r.id) === 0 && <span className="role-unused small" data-testid={`role-unused-${r.id}`}>{tr('Not in use')}</span>}{dirty(r) && <span className="unsaved-dot" title={tAttr('Changes not saved yet')} role="img" aria-label={tAttr('not saved')}> •</span>}</button>)}</div>
         <div className="role-head">
           {server ? <input className="cell-in role-name" value={roleName?.id === role.id ? roleName.name : role.name} disabled={!editable || role.locked || !within(role)} onChange={e => setRoleName({ id: role.id, name: e.target.value })}
-            onBlur={() => { if (roleName?.id === role.id && roleName.name.trim() && roleName.name !== role.name) void serverAct(() => roleOnServer({ ...role, name: roleName.name }), 'Role renamed.').then(() => setRoleName(null)) }} aria-label="Role name" data-testid="role-name" />
-            : <input className="cell-in role-name" value={role.name} disabled={!editable || role.locked} onChange={e => act(d => { d.roles.find(r => r.id === role.id)!.name = e.target.value })} aria-label="Role name" />}
+            onBlur={() => { if (roleName?.id === role.id && roleName.name.trim() && roleName.name !== role.name) void serverAct(() => roleOnServer({ ...role, name: roleName.name }), 'Role renamed.').then(() => setRoleName(null)) }} aria-label={tAttr('Role name')} data-testid="role-name" />
+            : <input className="cell-in role-name" value={role.name} disabled={!editable || role.locked} onChange={e => act(d => { d.roles.find(r => r.id === role.id)!.name = e.target.value })} aria-label={tAttr('Role name')} />}
           {role.locked && <Badge tone="navy"><Lock size={11} /> Full access, not editable</Badge>}
           <span className="muted small">{role.description}</span>
         </div>
@@ -258,8 +258,8 @@ export function UsersRoles() {
           <Btn variant="primary" disabled={busy || !ch.length} data-testid={`user-save-${u0.id}`} onClick={() => saveUser(u0, p)}>Save</Btn>
           <Btn data-testid={`user-cancel-${u0.id}`} onClick={() => setEditing(null)}>Cancel</Btn></>}>
           <div className="form-grid" data-testid="user-edit">
-            <Field label="Name"><input value={u.name} disabled={!editable || server} onChange={e => edit({ name: e.target.value })} aria-label="User name" data-testid="user-edit-name" /></Field>
-            <Field label="Email"><input type="email" value={u.email} disabled={!editable || server} onChange={e => edit({ email: e.target.value })} aria-label="Email" data-testid="user-edit-email" /></Field>
+            <Field label="Name"><input value={u.name} disabled={!editable || server} onChange={e => edit({ name: e.target.value })} aria-label={tAttr('User name')} data-testid="user-edit-name" /></Field>
+            <Field label="Email"><input type="email" value={u.email} disabled={!editable || server} onChange={e => edit({ email: e.target.value })} aria-label={tAttr('Email')} data-testid="user-edit-email" /></Field>
             <Field label="Role"><select disabled={!rowEditable(u0)} value={u.roleId} onChange={e => edit({ roleId: e.target.value })} aria-label={`Role for ${u0.name}`} data-testid="user-edit-role">{data.roles.filter(r => r.id === u0.roleId || within(r)).map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</select></Field>
             <Field label="Branch access"><div className="branch-checks">
               <label className="check"><input type="checkbox" disabled={!rowEditable(u0)} checked={u.branches === 'all'} onChange={e => edit({ branches: e.target.checked ? 'all' : [data.branches[0].id] })} data-testid="user-edit-all-branches" /> {tr('All')}</label>

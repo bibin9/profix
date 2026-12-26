@@ -1,6 +1,7 @@
 /* Settings › Smart Alerts & AI Ask (15 Dec). One place for both: which alerts are checked and their limits, and the AI
    Ask add-on (off by default): the company's own Anthropic API key, the model, the monthly token cap and what has been
    used. Only an administrator changes anything; the key is never shown again after it is saved. */
+import { tAttr } from '../lib/i18n'
 import { useOnRefresh } from '../lib/useOnRefresh'
 import '../components/smart-alerts.css'
 import { useEffect, useState } from 'react'
@@ -109,23 +110,23 @@ export function AssistSettingsPage() {
           <div className="ctl-row"><div><b><KeyRound size={14} aria-hidden /> Anthropic API key</b><p className="small muted">Create one in the Claude Console (console.anthropic.com › API keys). It is kept encrypted on the server and never shown again{ai.hasKey ? '; enter a new one only to replace it' : ''}.</p></div>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
               {ai.hasKey && <span className="small" data-testid="ai-key-hint">Saved key ending …{ai.keyHint}</span>}
-              {admin && <input type="password" autoComplete="off" spellCheck={false} placeholder={ai.hasKey ? 'New key (optional)' : 'sk-ant-…'} value={form.key} onChange={e => setForm(f => ({ ...f, key: e.target.value }))} aria-label="Anthropic API key" style={{ width: 260 }} data-testid="ai-key" />}
+              {admin && <input type="password" autoComplete="off" spellCheck={false} placeholder={ai.hasKey ? 'New key (optional)' : 'sk-ant-…'} value={form.key} onChange={e => setForm(f => ({ ...f, key: e.target.value }))} aria-label={tAttr('Anthropic API key')} style={{ width: 260 }} data-testid="ai-key" />}
               {admin && ai.hasKey && <Btn size="sm" variant="danger" disabled={busy} onClick={() => saveAi(true)} data-testid="ai-key-remove">Remove key</Btn>}
             </div></div>
           <div className="ctl-row"><div><b>Model</b><p className="small muted">Claude Opus 5.5 gives the best answers. Sonnet and Haiku cost less per question.</p></div>
-            <select value={form.model} disabled={!admin} onChange={e => setForm(f => ({ ...f, model: e.target.value }))} aria-label="Model" data-testid="ai-model">{ai.models.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}</select></div>
+            <select value={form.model} disabled={!admin} onChange={e => setForm(f => ({ ...f, model: e.target.value }))} aria-label={tAttr('Model')} data-testid="ai-model">{ai.models.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}</select></div>
           <div className="ctl-row"><div><b>Monthly token cap</b><p className="small muted">For the whole company, each calendar month. A typical question uses 2,000 to 10,000 tokens.</p></div>
-            <input type="number" min={1000} step={1000} value={form.cap} disabled={!admin} onChange={e => setForm(f => ({ ...f, cap: e.target.value }))} aria-label="Monthly token cap" style={{ width: 140 }} data-testid="ai-cap" /></div>
+            <input type="number" min={1000} step={1000} value={form.cap} disabled={!admin} onChange={e => setForm(f => ({ ...f, cap: e.target.value }))} aria-label={tAttr('Monthly token cap')} style={{ width: 140 }} data-testid="ai-cap" /></div>
           <div className="ctl-row"><div><b>AI Ask</b><p className="small muted">{ai.hasKey || form.key.trim() ? 'Turn on to let users ask questions.' : 'Enter the API key first.'}</p></div>
             <div className="seg" role="group" aria-label="AI Ask">
               <button className={form.enabled ? 'on' : ''} disabled={!admin || (!ai.hasKey && !form.key.trim())} onClick={() => setForm(f => ({ ...f, enabled: true }))} data-testid="ai-on">On</button>
               <button className={!form.enabled ? 'on' : ''} disabled={!admin} onClick={() => setForm(f => ({ ...f, enabled: false }))} data-testid="ai-off">Off</button></div></div>
           <div className="ctl-row"><div><b>Read supplier bills from a file</b><p className="small muted">{ai.hasKey || form.key.trim() ? 'Adds Read from file to New purchase bill, for those who enter bills. The PDF or photo is sent to Claude with the key above and counts towards the same monthly cap: usually 5,000 to 10,000 tokens a page.' : 'Enter the API key first.'}</p></div>
-            <div className="seg" role="group" aria-label="Read supplier bills from a file">
+            <div className="seg" role="group" aria-label={tAttr('Read supplier bills from a file')}>
               <button className={form.bills ? 'on' : ''} disabled={!admin || (!ai.hasKey && !form.key.trim())} onClick={() => setForm(f => ({ ...f, bills: true }))} data-testid="ai-bills-on">On</button>
               <button className={!form.bills ? 'on' : ''} disabled={!admin} onClick={() => setForm(f => ({ ...f, bills: false }))} data-testid="ai-bills-off">Off</button></div></div>
           <div className="ctl-row"><div><b>Customer summaries and message drafts</b><p className="small muted">{ai.hasKey || form.key.trim() ? 'For those who work in the CRM: a short summary of a customer, deal or lead before a meeting, and a first draft of a message. Claude gets what that person may open, without phone numbers and email addresses. Nothing is sent by itself.' : 'Enter the API key first.'}</p></div>
-            <div className="seg" role="group" aria-label="Customer summaries and message drafts">
+            <div className="seg" role="group" aria-label={tAttr('Customer summaries and message drafts')}>
               <button className={form.crm ? 'on' : ''} disabled={!admin || (!ai.hasKey && !form.key.trim())} onClick={() => setForm(f => ({ ...f, crm: true }))} data-testid="ai-crm-on">On</button>
               <button className={!form.crm ? 'on' : ''} disabled={!admin} onClick={() => setForm(f => ({ ...f, crm: false }))} data-testid="ai-crm-off">Off</button></div></div>
         </div>}

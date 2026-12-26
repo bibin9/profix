@@ -10,6 +10,7 @@ import { ProcessBox } from '../components/ProcessBox'
 import { Attachments } from '../components/Attachments'
 import { History } from '../components/Approvals'
 import { RecordDetails } from '../components/RecordDetails'
+import { t as tx } from '../lib/i18n'
 import { procOf } from '../lib/process'
 import { useFindPages } from '../components/PagedRows'
 import { nodeText } from '../lib/rowSearch'
@@ -75,8 +76,8 @@ export function ReturnRequestView({ id }: { id: string }) {
       {r.status === 'draft' && !r.approval && r.actions.includes('post') && <p className="small muted" data-testid="rr-ready">Nothing waits for approval. Post it when the goods are {sales ? 'back' : 'ready to go back'}; it is dated the day it is posted.</p>}
       <Section title={sales ? 'Goods coming back' : 'Goods going back'}>
         {!lines.length ? <EmptyState title="No lines">This request has no item lines.</EmptyState> :
-          <table className="dt" data-testid="rr-lines"><thead><tr><th>Item</th><ItemHeads />{!!r.summary.refs?.length && <th>{sales ? 'Invoice' : 'Order'}</th>}<th className="num">{sales ? 'Credit' : 'Return'}</th>{sales && <th className="num">Back into stock</th>}</tr></thead>
-            <tbody>{lines.map((l, i) => <tr key={i}><td><b><ItemLink sku={l.sku} /></b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><ItemCols sku={l.sku} />{!!r.summary.refs?.length && <td>{l.ref ?? ''}</td>}<td className="num">{Number(l.qty)}</td>{sales && <td className="num">{Number(l.back)}</td>}</tr>)}</tbody></table>}
+          <table className="dt dt-stack" data-testid="rr-lines"><thead><tr><th>{tx('Item')}</th><ItemHeads />{!!r.summary.refs?.length && <th>{tx(sales ? 'Invoice' : 'Order')}</th>}<th className="num">{tx(sales ? 'Credit' : 'Return')}</th>{sales && <th className="num">{tx('Back into stock')}</th>}</tr></thead>
+            <tbody>{lines.map((l, i) => <tr key={i}><td><b><ItemLink sku={l.sku} /></b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><ItemCols sku={l.sku} />{!!r.summary.refs?.length && <td data-stack-label={tx(sales ? 'Invoice' : 'Order')}>{l.ref ?? ''}</td>}<td data-stack-label={tx(sales ? 'Credit' : 'Return')} className="num">{Number(l.qty)}</td>{sales && <td data-stack-label={tx('Back into stock')} className="num">{Number(l.back)}</td>}</tr>)}</tbody></table>}
       </Section>
       <Attachments docType="return_request" docId={r.id} canAdd={mayPost(can, r.kind) || r.createdBy !== null} />
       <RecordDetails ledger={false}><History docId={r.id} kind="return_request" /></RecordDetails>

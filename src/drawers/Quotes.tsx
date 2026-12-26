@@ -1,7 +1,7 @@
 import { RelatedDocs } from './Related'
 import { BranchField, firstStore, OwnerField, useBranchName, useMeAsOwner, type BranchPick } from '../components/CrmFields'
 import { ItemCols, ItemHeads } from '../components/ItemFacts'
-import { t as tx, tf, tStatus } from '../lib/i18n'
+import { t as tx, tf, tStatus, tAttr } from '../lib/i18n'
 import { customerStage, stageNote, stagesOf } from '../lib/partyStage'
 import { quoteSalesman } from '../lib/salesmanShown'
 import { salesmanForCustomer, salesmanName } from '../lib/trade'
@@ -135,7 +135,7 @@ export function EnquiryNew({ customerId, editId }: { customerId?: string; editId
         <Field label="Customer or lead"><MasterSelect kind="customer" disabled={!!editing} value={f.customerId} onChange={v => setF({ ...f, customerId: v })} testid="enq-customer"><option value="">Choose…</option>{(() => { const st = stagesOf(idx.data); return idx.data.customers.map(c => <option key={c.id} value={c.id}>{c.name}{stageNote(st.get(c.id) ?? customerStage(c), tStatus)}</option>) })()}</MasterSelect>{f.customerId && <PartyBalance type="customers" id={f.customerId} />}</Field>
         {f.customerId && <div className="wide"><FrozenBanner id={f.customerId} quote /></div>}
         <Field label="Received via"><select value={f.source} onChange={e => setF({ ...f, source: e.target.value as EnquirySource })}>{ENQUIRY_SOURCES.map(s => <option key={s}>{s}</option>)}</select></Field>
-        <Field label="What do they need?" wide><input value={f.subject} onChange={e => setF({ ...f, subject: e.target.value })} placeholder="e.g. LED panels for a new office floor" data-testid="enq-subject" /></Field>
+        <Field label="What do they need?" wide><input value={f.subject} onChange={e => setF({ ...f, subject: e.target.value })} placeholder={tAttr('e.g. LED panels for a new office floor')} data-testid="enq-subject" /></Field>
         {(idx.data.campaigns ?? []).some(c => c.start <= today()) && <Field label="From campaign"><select value={f.campaignId ?? ''} onChange={e => setF({ ...f, campaignId: e.target.value || undefined })} data-testid="enq-campaign"><option value="">None</option>{(idx.data.campaigns ?? []).filter(c => c.start <= today()).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>}
         <OwnerField value={f} onChange={o => setF(x => ({ ...x, owner: o.owner, ownerId: o.ownerId }))} testid="enq-owner" />
         <BranchField value={f.branchId} onChange={v => setF(x => ({ ...x, branchId: v }))} testid="enq-branch" />
@@ -254,7 +254,7 @@ export function QuoteNew({ fromEnquiry, customerId, items, editId, reviseId }: {
       footer={<Actions>{editing ? <Btn perm={['sales', 'create']} variant="primary" disabled={!!badExpiry} title={badExpiry ? tx(badExpiry) : undefined} onClick={() => save()} data-testid="qn-save-changes">Save changes</Btn>
         // 20 Dec (client): one Save, always a draft; Submit on the saved quotation moves it on
         : <Btn perm={['sales', 'create']} variant="primary" disabled={!!badExpiry} onClick={() => save(server)} data-testid="qn-save" title={badExpiry ? tx(badExpiry) : server ? tx('Saves the quotation as a draft. Submit it from the quotation when it is ready.') : undefined}>{server ? 'Save' : 'Prepare quotation'}</Btn>}</Actions>}>
-      {!from && <div className="seg" role="radiogroup" aria-label="Start from">
+      {!from && <div className="seg" role="radiogroup" aria-label={tAttr('Start from')}>
         <button role="radio" aria-checked={mode === 'enquiry'} className={`seg-btn${mode === 'enquiry' ? ' on' : ''}`} disabled={!open.length} onClick={() => { setMode('enquiry'); resetFx(custOf('enquiry', enq, f.customerId)) }} data-testid="qn-mode-enquiry">{open.length ? `From an enquiry (${open.length} waiting for a quote)` : 'From an enquiry (none waiting for a quote)'}</button>
         <button role="radio" aria-checked={mode === 'direct'} className={`seg-btn${mode === 'direct' ? ' on' : ''}`} onClick={() => { setMode('direct'); resetFx(f.customerId) }} data-testid="qn-mode-direct">{tx('Direct quote')}</button>
       </div>}
@@ -387,8 +387,8 @@ export function QuoteView({ id }: { id: string }) {
         <table data-qcols="4 5" className="dt dt-stack"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th className="num">{tx('Declined qty')}</th><th className="num">{tx('Value')}</th><th>{tx('Reason')}</th></tr></thead>
           <tbody>{q.declines.map(x => <tr key={x.lineNo} data-testid={`quote-decline-${x.lineNo}`}><td className="line-item"><ItemLink sku={x.sku} /> <span className="muted">{idx.items.get(x.sku)?.name}</span></td><ItemCols sku={x.sku} desc={x.desc} />
             <td className="num">{fmtQty(x.qty)}</td><td className="num">{fmtAED(x.value)}</td><td>{x.reason}</td></tr>)}</tbody></table></div></Section>}
-      {!!q.versions && q.versions.length > 1 && <Section title="Versions"><table className="dt compact-table" data-testid="quote-versions"><thead><tr><th>{tx('Quotation')}</th><th>{tx('Date')}</th><th className="num">{tx('Total')}</th><th>{tx('Status')}</th></tr></thead>
-        <tbody>{q.versions.map(v => { const own = v.id === q.id; return <tr key={v.id}><td>{own ? <b>{v.no}</b> : <button type="button" className="link" onClick={() => openDrawer({ kind: 'quote', id: v.id })} data-testid={`quote-version-${v.no}`}>{v.no}</button>}</td><td>{fmtDate(v.date)}</td><td className="num">{fmtAED(own ? total : v.total)}</td><td><StatusBadge status={own ? st : idx.data.quotations.find(x => x.id === v.id)?.status ?? v.status} /></td></tr> })}</tbody></table></Section>}
+      {!!q.versions && q.versions.length > 1 && <Section title="Versions"><table className="dt compact-table dt-stack" data-testid="quote-versions"><thead><tr><th>{tx('Quotation')}</th><th>{tx('Date')}</th><th className="num">{tx('Total')}</th><th>{tx('Status')}</th></tr></thead>
+        <tbody>{q.versions.map(v => { const own = v.id === q.id; return <tr key={v.id}><td>{own ? <b>{v.no}</b> : <button type="button" className="link" onClick={() => openDrawer({ kind: 'quote', id: v.id })} data-testid={`quote-version-${v.no}`}>{v.no}</button>}</td><td data-stack-label={tx('Date')}>{fmtDate(v.date)}</td><td data-stack-label={tx('Total')} className="num">{fmtAED(own ? total : v.total)}</td><td data-stack-label={tx('Status')}><StatusBadge status={own ? st : idx.data.quotations.find(x => x.id === v.id)?.status ?? v.status} /></td></tr> })}</tbody></table></Section>}
       <Attachments docType="quotation" docId={q.id} canAdd={can('sales', 'create')} />
       <RelatedDocs type="quote" id={q.id} />
       <RecordDetails ledger={false}><History docId={q.id} kind="quotation" /></RecordDetails>

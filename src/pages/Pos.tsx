@@ -1,6 +1,6 @@
 import { ItemFacts } from '../components/ItemFacts'
 import { useMemo, useState } from 'react'
-import { tf } from '../lib/i18n'
+import { tf, tAttr } from '../lib/i18n'
 import { MasterSelect } from '../components/MasterSelect'
 import { factorOf, findByCode, unitPrice } from '../lib/units'
 import { ScanLine, Minus, Plus, Trash2, Banknote, CreditCard, Lock, Unlock, Receipt, Store, Printer, Layers, Pencil } from 'lucide-react'
@@ -85,7 +85,7 @@ export function PosPage() {
   return (
     <div>
       <PageHeader title="Point of Sale" subtitle={<span className="muted">Scan or tap items, take cash or card, and close the shift by counting the drawer. Every sale is a tax invoice to the walk-in customer, so stock and VAT update straight away.</span>}
-        actions={tills.length > 1 ? <select value={till} onChange={e => { setTill(e.target.value); setEdTill(null) }} aria-label="Till">{tills.map(x2 => <option key={x2.id} value={x2.id}>{x2.name}</option>)}</select> : undefined} />
+        actions={tills.length > 1 ? <select value={till} onChange={e => { setTill(e.target.value); setEdTill(null) }} aria-label={tAttr('Till')}>{tills.map(x2 => <option key={x2.id} value={x2.id}>{x2.name}</option>)}</select> : undefined} />
       <div className="kpis kpis-4">
         <Kpi icon={<Store size={18} />} label="Till" value={t?.name ?? 'None'} sub={d.warehouses.find(w => w.id === t?.wh)?.name ?? ''} />
         <Kpi icon={sh ? <Unlock size={18} /> : <Lock size={18} />} label="Shift" value={sh ? sh.no : 'Closed'} sub={sh ? `opened ${fmtDate(sh.openedOn)} · float ${fmtAED(sh.float)}` : 'open a shift to sell'} testid="pos-shift" />
@@ -95,7 +95,7 @@ export function PosPage() {
 
       {server && !tills.length && <Section title="Set up a till">
         {canSetUpTill ? <div className="inline-form" data-testid="pos-newtill">
-          <Field label="Till name"><input value={newTill.name} onChange={e => setNewTill(v => ({ ...v, name: e.target.value }))} placeholder="e.g. Showroom till" data-testid="pos-till-name" /></Field>
+          <Field label="Till name"><input value={newTill.name} onChange={e => setNewTill(v => ({ ...v, name: e.target.value }))} placeholder={tAttr('e.g. Showroom till')} data-testid="pos-till-name" /></Field>
           <Field label="Sells from"><MasterSelect kind="warehouse" newOnServer value={newTill.wh} onChange={x => setNewTill(v => ({ ...v, wh: x }))} testid="pos-till-wh"><option value="">Choose a store</option>{d.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
           <Btn variant="primary" icon={<Store size={16} />} disabled={busy || !newTill.name.trim() || !newTill.wh} onClick={() => void serverAct(() => posTerminalOnServer(newTill.name.trim(), newTill.wh), 'Till ready. Open a shift to start selling.').then(r => { if (r) { setNewTill({ name: '', wh: '' }); setTill(r.id) } })} data-testid="pos-till-add">Add till</Btn>
         </div> : <p className="muted">No till is set up for your branches yet. Ask the owner or Finance to add one.</p>}
@@ -120,16 +120,16 @@ export function PosPage() {
 
       {sh && <div className="pos-grid">
         <Section title="Items">
-          <div className="pos-search"><ScanLine size={18} aria-hidden /><input autoFocus value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') scan() }} placeholder="Scan a barcode or type a name" aria-label="Scan or search" data-testid="pos-scan" /></div>
+          <div className="pos-search"><ScanLine size={18} aria-hidden /><input autoFocus value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') scan() }} placeholder={tAttr('Scan a barcode or type a name')} aria-label={tAttr('Scan or search')} data-testid="pos-scan" /></div>
           <div className="pos-tiles" data-testid="pos-tiles">{hits.map(i => <button key={i.sku} className={cx('pos-tile', stock(i.sku) <= 0 && 'pos-out')} onClick={() => add(i)} disabled={stock(i.sku) <= 0} data-testid={`pos-tile-${i.sku}`}>
             <b>{i.name}</b><span className="small muted">{i.sku}</span><span>{fmtAED(i.price)}</span><span className="small muted">{stock(i.sku)} in stock</span></button>)}</div>
         </Section>
         <Section title="Bill" className="pos-bill">
           {cart.length ? <table className="dt compact" data-testid="pos-cart"><thead><tr><th>Item</th><th className="num">Qty</th><th className="num">Disc %</th><th className="num">Amount</th><th /></tr></thead>
             <tbody>{b.lines.map(l => <tr key={l.sku}><td><b>{l.sku}</b><div className="small muted">{idx.items.get(l.sku)?.name} · {fmtAED(l.price)}</div><ItemFacts sku={l.sku} /></td>
-              <td className="num"><span className="pos-qty"><button className="link" aria-label="Less" onClick={() => setLine(l.sku, { qty: l.qty - 1 })}><Minus size={14} /></button>{l.qty}<button className="link" aria-label="More" onClick={() => setLine(l.sku, { qty: l.qty + 1 })} data-testid={`pos-more-${l.sku}`}><Plus size={14} /></button></span></td>
+              <td className="num"><span className="pos-qty"><button className="link" aria-label={tAttr('Less')} onClick={() => setLine(l.sku, { qty: l.qty - 1 })}><Minus size={14} /></button>{l.qty}<button className="link" aria-label={tAttr('More')} onClick={() => setLine(l.sku, { qty: l.qty + 1 })} data-testid={`pos-more-${l.sku}`}><Plus size={14} /></button></span></td>
               <td className="num"><input className="pos-disc" value={String(l.discPct ?? 0)} onChange={e => setLine(l.sku, { discPct: Number(e.target.value) || 0 })} inputMode="decimal" aria-label={`Discount on ${l.sku}`} data-testid={`pos-disc-${l.sku}`} /></td>
-              <td className="num">{fmtAED(l.net)}</td><td><button className="link" aria-label="Remove" onClick={() => setLine(l.sku, { qty: 0 })}><Trash2 size={14} /></button></td></tr>)}</tbody></table>
+              <td className="num">{fmtAED(l.net)}</td><td><button className="link" aria-label={tAttr('Remove')} onClick={() => setLine(l.sku, { qty: 0 })}><Trash2 size={14} /></button></td></tr>)}</tbody></table>
             : <p className="muted small">Scan or tap an item to start a bill.</p>}
           <div className="pos-totals">
             {b.discount > 0 && <div><span>Discount</span><span>−{fmtAED(b.discount)}</span></div>}
@@ -142,7 +142,7 @@ export function PosPage() {
           <div className="form-grid">
             <Field label="Cash tendered"><input value={cash} onChange={e => setCash(e.target.value)} inputMode="decimal" data-testid="pos-cash" /></Field>
             <Field label="Card"><input value={card} onChange={e => setCard(e.target.value)} inputMode="decimal" data-testid="pos-card" /></Field>
-            {Number(card) > 0 && <Field label="Approval code"><input value={cardRef} onChange={e => setCardRef(e.target.value)} inputMode="numeric" placeholder="from the slip" data-testid="pos-cardref" /></Field>}
+            {Number(card) > 0 && <Field label="Approval code"><input value={cardRef} onChange={e => setCardRef(e.target.value)} inputMode="numeric" placeholder={tAttr('from the slip')} data-testid="pos-cardref" /></Field>}
           </div>
           <div className="inline-form">
             <Btn icon={<Banknote size={15} />} onClick={() => { setCard(''); setCash(String(b.total)) }} disabled={!cart.length}>Exact cash</Btn>
@@ -157,8 +157,8 @@ export function PosPage() {
       {sh && x && canSell && <Section title="Close the shift" actions={!closing && <Btn icon={<Lock size={15} />} onClick={() => setClosing(true)} data-testid="pos-close">Count the drawer</Btn>}>
         {closing && <div className="inline-form" data-testid="pos-close-form">
           <span className="small">Expected in the drawer: <b data-testid="pos-expected">{fmtAED(x.expected)}</b> (float {fmtAED(sh.float)} + cash sales {fmtAED(x.cash)})</span>
-          <input value={counted} onChange={e => setCounted(e.target.value)} placeholder="Cash counted" inputMode="decimal" aria-label="Cash counted" data-testid="pos-counted" />
-          <input value={note} onChange={e => setNote(e.target.value)} placeholder="Note if over or short" aria-label="Note" />
+          <input value={counted} onChange={e => setCounted(e.target.value)} placeholder={tAttr('Cash counted')} inputMode="decimal" aria-label={tAttr('Cash counted')} data-testid="pos-counted" />
+          <input value={note} onChange={e => setNote(e.target.value)} placeholder={tAttr('Note if over or short')} aria-label={tAttr('Note')} />
           <Btn variant="primary" disabled={busy} onClick={() => { const done = () => { setClosing(false); setCounted(''); setNote('') }
             if (server) { void serverAct(() => posCloseShiftOnServer(sh.id, counted, note), 'Shift closed. Takings banked.').then(r => { if (r) done() }); return }
             if (act(dd => closeShift(dd, sh.id, Number(counted), user.id, note), 'Shift closed. Takings banked.')) done() }} data-testid="pos-close-save">Close shift</Btn>
@@ -201,7 +201,7 @@ export function VariantsPage() {
       {nt && <Section title="New template">
         <div className="form-grid" data-testid="var-form">
           <Field label="Template SKU"><input value={nt.sku} onChange={e => setNt({ ...nt, sku: e.target.value })} placeholder="e.g. COV-PRO" data-testid="varf-sku" /></Field>
-          <Field label="Name"><input value={nt.name} onChange={e => setNt({ ...nt, name: e.target.value })} placeholder="e.g. Work coverall" data-testid="varf-name" /></Field>
+          <Field label="Name"><input value={nt.name} onChange={e => setNt({ ...nt, name: e.target.value })} placeholder={tAttr('e.g. Work coverall')} data-testid="varf-name" /></Field>
           <Field label="Category"><input value={nt.category} onChange={e => setNt({ ...nt, category: e.target.value })} /></Field>
           <Field label="Base cost"><input value={nt.cost} onChange={e => setNt({ ...nt, cost: e.target.value })} inputMode="decimal" data-testid="varf-cost" /></Field>
           <Field label="Base price"><input value={nt.price} onChange={e => setNt({ ...nt, price: e.target.value })} inputMode="decimal" data-testid="varf-price" /></Field>
@@ -217,13 +217,13 @@ export function VariantsPage() {
         <Kpi icon={<Store size={18} />} label="In stock" value={m ? String(m.total) : '—'} sub={m ? `${m.template.name}, ${wh ? d.warehouses.find(w => w.id === wh)?.name : 'all warehouses'}` : ''} testid="var-total" />
       </div>
       {m && <Section title={<>Stock by {m.rowName}{m.colName ? ` and ${m.colName}` : ''}</>} actions={<>
-        <select value={sel} onChange={e => setSel(e.target.value)} aria-label="Template" data-testid="var-template">{tpls.map(x => <option key={x.sku} value={x.sku}>{x.sku} · {x.name}</option>)}</select>
-        <select value={wh} onChange={e => setWh(e.target.value)} aria-label="Warehouse"><option value="">All warehouses</option>{d.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></>}>
+        <select value={sel} onChange={e => setSel(e.target.value)} aria-label={tAttr('Template')} data-testid="var-template">{tpls.map(x => <option key={x.sku} value={x.sku}>{x.sku} · {x.name}</option>)}</select>
+        <select value={wh} onChange={e => setWh(e.target.value)} aria-label={tAttr('Warehouse')}><option value="">All warehouses</option>{d.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></>}>
         <table className="dt var-matrix" data-testid="var-matrix"><thead><tr><th>{m.rowName}</th>{m.cols.map(c => <th key={c} className="num">{c}</th>)}</tr></thead>
           <tbody>{m.rows.map(r => <tr key={r.value}><th>{r.value}</th>{r.cells.map((c, i) => <td key={i} className={cx('num', c && c.qty === 0 && 'var-zero')} title={c?.skus.join(', ')}>{c ? c.qty : <span className="muted">—</span>}</td>)}</tr>)}</tbody></table>
         <p className="small muted">A zero is a variant with no stock; a dash is a combination not set up.</p>
       </Section>}
-      {sel && <Section title="Variants" actions={canEdit && <span className="inline-form"><input value={base} onChange={e => setBase(e.target.value)} placeholder={`Base price ${m?.template.price ?? ''}`} inputMode="decimal" aria-label="New base price" data-testid="var-base" /><Btn disabled={busy || !base} onClick={() => { if (act(dd => repriceVariants(dd, sel, Number(base), user.id), 'Variant prices updated, keeping each surcharge.')) setBase('') }} data-testid="var-reprice">Reprice all</Btn></span>}>
+      {sel && <Section title="Variants" actions={canEdit && <span className="inline-form"><input value={base} onChange={e => setBase(e.target.value)} placeholder={`Base price ${m?.template.price ?? ''}`} inputMode="decimal" aria-label={tAttr('New base price')} data-testid="var-base" /><Btn disabled={busy || !base} onClick={() => { if (act(dd => repriceVariants(dd, sel, Number(base), user.id), 'Variant prices updated, keeping each surcharge.')) setBase('') }} data-testid="var-reprice">Reprice all</Btn></span>}>
         <DataTable compact cols={[{ key: 'sku', label: 'SKU' }, { key: 'name', label: 'Name' }, ...(m?.template.attributes ?? []).map(a => ({ key: `a:${a.name}`, label: a.name })), { key: 'barcode', label: 'Barcode' }, { key: 'cost', label: 'Cost', type: 'aed' as const }, { key: 'price', label: 'Price', type: 'aed' as const }, { key: 'stock', label: 'Stock', type: 'qty' as const }]}
           rows={vs.map(v => ({ _id: v.sku, sku: v.sku, name: v.name, barcode: v.barcode, cost: v.cost, price: v.price, stock: d.warehouses.reduce((s, w) => s + notBelowZero(balance(d, v.sku, w.id)), 0), ...Object.fromEntries(Object.entries(v.attrs ?? {}).map(([k, val]) => [`a:${k}`, val])) }))} />
       </Section>}

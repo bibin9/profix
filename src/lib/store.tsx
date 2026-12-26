@@ -1,6 +1,6 @@
 import { markFromLink, takePanelFromAddress } from './panelLink'
 import { onePage } from './recordPage'
-import { clearTrail, replaceScreen } from './backTrail'
+import { clearTrail, replaceScreen, undoScreen } from './backTrail'
 import { routeAlias } from './routeAlias'
 import { applyTheme, resolveTheme } from './theme'
 import { setLang, t } from './i18n'
@@ -138,7 +138,7 @@ export type DrawerSpec = { keep?: boolean; typed?: string
   | { kind: 'invoice'; id: string } | { kind: 'srn'; id: string } | { kind: 'srn-new'; invoiceId: string } | { kind: 'refund'; invoiceId: string } | { kind: 'mr'; id: string } | { kind: 'mr-new' } | { kind: 'rfq'; id: string } | { kind: 'rfq-new' } | { kind: 'rfq-ask'; preset: RfqPreset } | { kind: 'prn'; id: string } | { kind: 'prn-new'; poId: string } | { kind: 'retreq'; id: string } | { kind: 'enquiry'; id: string } | { kind: 'enquiry-new'; customerId?: string } | { kind: 'enquiry-edit'; id: string } | { kind: 'quote-new'; /** a new version of this quotation */ revise?: string; fromEnquiry?: string; customerId?: string; /** items to start with, at the customer's own prices */ items?: { sku: string; qty: number }[] } | { kind: 'quote-edit'; id: string } | { kind: 'quote'; id: string }
   | { kind: 'party'; type: 'customers' | 'suppliers'; id: string } | { kind: 'profile'; of: import('../drawers/Profile').ProfileOf } | { kind: 'party-new'; type: 'customers' | 'suppliers'; pick?: string; /** with typed: the TRN read from the supplier's bill */ trn?: string } | { kind: 'party-edit'; type: 'customers' | 'suppliers'; id: string }
   | { kind: 'warehouse-new'; pick?: string } | { kind: 'unit-new'; pick?: string; compound?: boolean } | { kind: 'branch-new'; pick?: string } | { kind: 'branch-edit'; id: string } | { kind: 'warehouse-edit'; id: string } | { kind: 'account-new'; pick?: string; type?: import('./types').AccountType; groupId?: string } | { kind: 'bank-new'; pick?: string } | { kind: 'salesman-new'; pick?: string } | { kind: 'account'; code: string } | { kind: 'group'; id?: string; parentId?: string } | { kind: 'opening'; id: string }
-  | { kind: 'bill'; id: string } | { kind: 'bill-new'; poId?: string; supplierId?: string; full?: boolean; /** filled in from a received e-invoice */ einv?: string } | { kind: 'grni' } | { kind: 'stock-figure'; sku: string; wh: string; figure: import('./stockstatus').StockFigure } | { kind: 'payment'; id: string } | { kind: 'supplier-pay'; supplierId?: string; billId?: string; full?: boolean }
+  | { kind: 'bill'; id: string } | { kind: 'bill-new'; poId?: string; supplierId?: string; full?: boolean; /** filled in from a received e-invoice */ einv?: string } | { kind: 'grni' } | { kind: 'vat-box'; from: string; to: string; box: string; /** box 1: the emirate's code on the server, its name in the demo */ emirate?: string; label: string } | { kind: 'stock-figure'; sku: string; wh: string; figure: import('./stockstatus').StockFigure } | { kind: 'payment'; id: string } | { kind: 'supplier-pay'; supplierId?: string; billId?: string; full?: boolean }
   | { kind: 'journal'; id: string } | { kind: 'journal-new' } | { kind: 'pdc'; id: string } | { kind: 'ste'; id: string } | { kind: 'count-new' } | { kind: 'ste-new'; purpose: 'Material Issue' | 'Material Receipt' | 'Damage'; /** the branch whose store it starts on */ branchId?: string; /** the project the goods are for */ projectId?: string } | { kind: 'lcv'; id: string } | { kind: 'lcv-new'; receiptNo?: string } | { kind: 'pdc-new'; direction: 'in' | 'out'; partyId?: string }
   | { kind: 'wo'; id: string } | { kind: 'wo-new'; bomId?: string } | { kind: 'bom'; id: string } | { kind: 'bom-new' }
   | { kind: 'project'; id: string } | { kind: 'project-new' } | { kind: 'project-edit'; id: string } | { kind: 'time-new'; projectId?: string } | { kind: 'time-edit'; id: string } | { kind: 'service'; id: string } | { kind: 'service-new' } | { kind: 'service-edit'; id: string } | { kind: 'task-edit'; id: string }
@@ -341,7 +341,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const r = parseHash(prefs.landing), k = routeKey(r)
       // a panel with unsaved typing would close: stay on its screen and ask first (stream J draft protection)
       if (hasUnsaved() && keepForRoute(drawersNow.current, d => drawerOn.current.get(d), k) !== drawersNow.current) {
-        history.pushState(history.state, '', new URL(e.oldURL).hash || '#/')
+        const stay = new URL(e.oldURL).hash || '#/'
+        history.pushState(history.state, '', stay); undoScreen(stay)
         window.dispatchEvent(new Event(LEAVE_STOPPED))
         return
       }

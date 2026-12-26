@@ -61,6 +61,8 @@ let inv: { late: number; amount: number }[] = []
 test.beforeAll(async ({ browser }) => {
   const page = await browser.newPage(); await signIn(page, 'layla')
   const post = async (url: string, data: object) => { const r = await page.request.post(`/api${url}`, { data, headers: { 'x-requested-with': 'profix' } }); expect(r.ok(), `${url}: ${await r.text()}`).toBe(true) }
+  // old unpaid invoices are entered one after another, which the 60-day freeze would stop
+  expect((await page.request.put('/api/settings/customer-freeze', { data: { freezeAfterDays: 0 }, headers: { 'x-requested-with': 'profix' } })).ok()).toBe(true)
   for (const [i, back] of [0, 12, 25, 38, 47, 61, 75, 93, 118, 135, 160, 200].entries()) {
     await post('/sales-invoices', { date: day(back), customerId: 'c1', wh: i % 3 ? 'WH-DXB-MAIN' : 'WH-AUH-MUS', deliver: false, riskReason: 'Ageing test', lines: [{ sku: 'LED-12', qty: 1, unitPrice: String(1000 + i * 100) }] })
     await post('/purchase-bills', { supplierId: 's1', supplierInvoiceNo: `AGE-${i}-${Date.now()}`, date: day(back), branchId: i % 3 ? 'BR-DXB' : 'BR-AUH', lines: [{ account: '6200', description: 'Freight', unitPrice: String(2000 + i * 100) }] })

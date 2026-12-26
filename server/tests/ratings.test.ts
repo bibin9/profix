@@ -42,7 +42,8 @@ test('the credit-risk policy is a company setting only an administrator changes'
   assert.equal((await get('/api/settings/ratings', SAL)).json().customerRiskPolicy, 'warn')
   assert.equal((await send('PUT', '/api/settings/ratings', { customerRiskPolicy: 'block' }, SAL)).statusCode, 403)
   assert.equal((await send('PUT', '/api/settings/ratings', { customerRiskPolicy: 'maybe' }, OWN)).statusCode, 400)
-  // History is entered with the policy off, as a company loading its past would.
+  // History is entered with the policy and the 60-day freeze off, as a company loading its past would.
+  assert.equal((await send('PUT', '/api/settings/customer-freeze', { freezeAfterDays: 0 }, OWN)).statusCode, 200)
   assert.equal((await send('PUT', '/api/settings/ratings', { customerRiskPolicy: 'off' }, OWN)).statusCode, 200)
 })
 

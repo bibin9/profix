@@ -2,6 +2,7 @@
 // goods receipt register (BR-46). Server books only: each figure is read from the server, in base currency, for the
 // branches the user works in. Each report filters, drills to its documents, prints (or saves as PDF) and exports CSV.
 import { docColour } from '../lib/letterhead'
+import { tAttr } from '../lib/i18n'
 import { SlideBar } from '../components/Slide'
 import { DateSlicer } from '../components/DateSlicer'
 import { PRINT_TAGLINE } from '../lib/brand'
@@ -224,7 +225,7 @@ export function ServerPurchaseRegisterPage() {
         <label className="tf"><span>Item</span><select value={sku} onChange={e => setSku(e.target.value)} data-testid="preg-sku"><option value="">All items</option><ItemOptions items={idx.data.items} value={sku} format="space" /></select></label>
         <label className="tf"><span>Status</span><select value={status} onChange={e => setStatus(e.target.value)} data-testid="preg-status"><option value="">Any</option><option value="unpaid">Unpaid</option><option value="partly_paid">Partly paid</option><option value="paid">Paid</option></select></label>
         <label className="tf"><span>Returns</span><select value={returns} onChange={e => setReturns(e.target.value)} data-testid="preg-returns"><option value="include">Include</option><option value="exclude">Leave out</option><option value="only">Only returns</option></select></label>
-        <label className="tf"><span>Invoice no.</span><input value={invoice} onChange={e => setInvoice(e.target.value)} placeholder="Any part of it" data-testid="preg-invoice" /></label>
+        <label className="tf"><span>Invoice no.</span><input value={invoice} onChange={e => setInvoice(e.target.value)} placeholder={tAttr('Any part of it')} data-testid="preg-invoice" /></label>
         <div className="seg" role="tablist">{([[false, 'Summary'], [true, 'Detail by line']] as const).map(([v, l]) => <button key={l} role="tab" aria-selected={detail === v} className={detail === v ? 'on' : ''} onClick={() => setDetail(v)} data-testid={`preg-${v ? 'detail' : 'summary'}`}>{l}</button>)}</div>
       </div></SlideBar>
       {err && <p className="field-error" data-testid="preg-error">{err}</p>}
@@ -281,8 +282,8 @@ export function ServerGrnRegisterPage() {
         <label className="tf"><span>Warehouse</span><select value={wh} onChange={e => setWh(e.target.value)} data-testid="greg-wh"><option value="">All</option>{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
         <label className="tf"><span>Item</span><select value={sku} onChange={e => setSku(e.target.value)} data-testid="greg-sku"><option value="">All items</option><ItemOptions items={idx.data.items} value={sku} format="space" /></select></label>
         <label className="tf"><span>Billing</span><select value={billing} onChange={e => setBilling(e.target.value)} data-testid="greg-billing"><option value="">Any</option><option value="unbilled">Not billed</option><option value="partly_billed">Partly billed</option><option value="billed">Billed</option></select></label>
-        <label className="tf"><span>GRN no.</span><input value={grn} onChange={e => setGrn(e.target.value)} placeholder="Any part of it" data-testid="greg-grn" /></label>
-        <label className="tf"><span>Batch</span><input value={batch} onChange={e => setBatch(e.target.value)} placeholder="Any part of it" data-testid="greg-batch" /></label>
+        <label className="tf"><span>GRN no.</span><input value={grn} onChange={e => setGrn(e.target.value)} placeholder={tAttr('Any part of it')} data-testid="greg-grn" /></label>
+        <label className="tf"><span>Batch</span><input value={batch} onChange={e => setBatch(e.target.value)} placeholder={tAttr('Any part of it')} data-testid="greg-batch" /></label>
         <div className="seg" role="tablist">{([[false, 'Summary'], [true, 'Detail by line']] as const).map(([v, l]) => <button key={l} role="tab" aria-selected={detail === v} className={detail === v ? 'on' : ''} onClick={() => setDetail(v)} data-testid={`greg-${v ? 'detail' : 'summary'}`}>{l}</button>)}</div>
       </div></SlideBar>
       {err && <p className="field-error" data-testid="greg-error">{err}</p>}

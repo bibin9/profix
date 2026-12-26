@@ -1,6 +1,6 @@
 import { WithTax } from '../components/LinePrice'
 import { useItemRate } from '../lib/priceTax'
-import { t as tx, tf } from '../lib/i18n'
+import { t as tx, tf, tAttr } from '../lib/i18n'
 import { listHelp } from '../lib/help/fields'
 import { FieldLabel } from '../components/FieldHelp'
 import { usePendingFiles } from '../components/Attachments'
@@ -199,7 +199,7 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
               stock unit and prices. Brand (22 Dec) and Category are optional */}
           <Field label="SKU / Part Number" required><input value={f.sku} onChange={s('sku')} placeholder="e.g. LED-24" data-testid="item-sku" /></Field>
           <Field label="Item name" wide required><input value={f.name} onChange={s('name')} /></Field>
-          <Field label="Barcode (optional)"><input value={f.barcode} onChange={s('barcode')} placeholder="Type or scan" data-testid="item-barcode" /></Field>
+          <Field label="Barcode (optional)"><input value={f.barcode} onChange={s('barcode')} placeholder={tAttr('Type or scan')} data-testid="item-barcode" /></Field>
           <Field label="Brand" hint={tx('Optional. From the Brands list; + New adds one')}><ListSelect list="brand" noun="brand" value={f.brand ?? ''} onChange={v => setF(x => ({ ...x, brand: v || undefined }))} testid="item-brand" /></Field>
           <Field label="Category" hint={tx('Optional')}><CategorySelect value={f.catId ?? ''} onChange={v => setF(x => ({ ...x, catId: v }))} /></Field>
           <div className="field field-wide" data-label="Picture"><FieldLabel text="Picture" /><PictureField item={existing} change={pic} onChange={setPic} /></div>
@@ -213,7 +213,7 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
         <Field label="Stock group"><input list="groups" value={f.group} onChange={s('group')} /><datalist id="groups">{groups.map(c => <option key={c} value={c} />)}</datalist></Field>
         <Field label="Standard cost (AED)"><input type="number" min={0} step={0.01} value={f.cost} onChange={s('cost')} /><WithTax sku="cost" excl={f.cost} rate={taxRate} onExcl={v => setF(x => ({ ...x, cost: v }))} testid="item-cost-tax" /></Field>
         <Field label="List price (AED)"><input type="number" min={0} step={0.01} value={f.price} onChange={s('price')} /><WithTax sku="price" excl={f.price} rate={taxRate} onExcl={v => setF(x => ({ ...x, price: v }))} testid="item-price-tax" /></Field>
-        <Field label="Barcode (optional)"><input value={f.barcode} onChange={s('barcode')} placeholder="Type or scan" data-testid="item-barcode" /></Field>
+        <Field label="Barcode (optional)"><input value={f.barcode} onChange={s('barcode')} placeholder={tAttr('Type or scan')} data-testid="item-barcode" /></Field>
         </>}
       </div>
       {server && <ItemAttributes catId={f.catId} spec={f.spec} onChange={spec => setF(x => ({ ...x, spec }))} />}
@@ -281,7 +281,7 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
   const unitsBody = <>
       <h3 className="form-sub">Units: bigger packs it is bought, sold or counted in</h3>
       <p className="small muted">Stock is always kept in {f.uom || 'the stock unit'}. Add each pack with how many {f.uom} it holds, for example BOX of 24 and CTN of 240 (a carton of 10 boxes). A pack can have its own barcode and its own selling price.</p>
-      <table className="dt compact-table unit-edit" data-testid="item-units"><thead><tr><th>{tx('Unit')}</th>{paged && <th>{tx('UQC')}</th>}<th className="num">Holds ({f.uom})</th><th>{tx('Barcode')}</th><th className="num">{tx('Price (AED)')}</th><th aria-label="Remove" /></tr></thead>
+      <table className="dt compact-table unit-edit" data-testid="item-units"><thead><tr><th>{tx('Unit')}</th>{paged && <th>{tx('UQC')}</th>}<th className="num">Holds ({f.uom})</th><th>{tx('Barcode')}</th><th className="num">{tx('Price (AED)')}</th><th aria-label={tAttr('Remove')} /></tr></thead>
         <tbody>{(f.uoms ?? []).map((u, i) => <tr key={i}>
           <td><MasterSelect kind="unit" noOpen value={u.uom} onChange={v => setUnit(i, { uom: v, ...(!u.factor && resolveFactor(idx.data, v, f.uom) ? { factor: resolveFactor(idx.data, v, f.uom)! } : {}) })} aria-label={`Unit ${i + 1}`} testid={`iu-uom-${i}`}><option value="">Choose…</option>{simpleUnits(idx.data).filter(x => x.code !== f.uom).map(x => { const ks = packSizes(idx.data, x.code, f.uom); return <option key={x.code} value={x.code}>{x.code} · {x.name}{ks.length ? ` (compound: ${ks.join(' or ')} ${f.uom})` : ''}</option> })}</MasterSelect></td>
           {paged && <td><input value={u.uom ? uqcOf(u.uom) : ''} disabled={!u.uom} maxLength={10} placeholder={u.uom ? 'e.g. BX' : ''} onChange={e => setUqcEd(x => ({ ...x, [u.uom]: e.target.value.toUpperCase().slice(0, 10) }))} aria-label={`${u.uom || 'Unit'} UQC`} data-testid={`iu-uqc-${i}`} /></td>}
@@ -329,11 +329,11 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
             <p className={cx('small', splitLeft !== 0 && 'neg')} data-testid="os-split-left">{splitLeft === 0 ? 'All allocated. Press Enter or Use this split.' : splitLeft > 0 ? `${splitLeft} ${f.uom} still to place.` : `${-splitLeft} ${f.uom} more than the total.`}</p>
           </div>
         </Modal>}
-        <table className="dt compact-table item-os line-cards" data-testid="item-os"><thead><tr><th>{tx('Location')}</th><th className="num">Quantity ({f.uom || 'units'})</th><th className="num">{tx('Rate (AED)')}</th>{f.batchTracked && <><th>{tx('Batch no.')}</th><th>{tx('Made on')}</th><th>{tx('Expiry')}{f.hasExpiry ? ' *' : ''}</th></>}<th className="num">{tx('Value')}</th><th aria-label="Remove" /></tr></thead>
+        <table className="dt compact-table item-os line-cards" data-testid="item-os"><thead><tr><th>{tx('Location')}</th><th className="num">Quantity ({f.uom || 'units'})</th><th className="num">{tx('Rate (AED)')}</th>{f.batchTracked && <><th>{tx('Batch no.')}</th><th>{tx('Made on')}</th><th>{tx('Expiry')}{f.hasExpiry ? ' *' : ''}</th></>}<th className="num">{tx('Value')}</th><th aria-label={tAttr('Remove')} /></tr></thead>
           <tbody>{os.map((l, i) => <tr key={i}>
             <td className="lc-info" data-label={tx('Location')}><MasterSelect kind="warehouse" newOnServer value={l.wh} onChange={v => setOsLine(i, { wh: v })} aria-label={`Opening location ${i + 1}`} testid={`item-os-wh-${i}`}>{myStores.concat(myStores.some(w => w.id === l.wh) ? [] : idx.data.warehouses.filter(w => w.id === l.wh)).map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></td>
             <td className="num" data-label={osQtyHead}><input type="number" min={0} step={1} value={l.qty} onChange={e => setOsLine(i, { qty: e.target.value })} aria-label={`Opening quantity ${i + 1}`} data-testid={`item-os-qty-${i}`} /></td>
-            <td className="num" data-label={tx('Rate (AED)')}><input type="number" min={0} step={0.01} value={l.rate} placeholder="Rate" onChange={e => setOsLine(i, { rate: e.target.value })} aria-label={`Opening rate ${i + 1}`} data-testid={`item-os-rate-${i}`} /></td>
+            <td className="num" data-label={tx('Rate (AED)')}><input type="number" min={0} step={0.01} value={l.rate} placeholder={tAttr('Rate')} onChange={e => setOsLine(i, { rate: e.target.value })} aria-label={`Opening rate ${i + 1}`} data-testid={`item-os-rate-${i}`} /></td>
             {f.batchTracked && <><td data-label={tx('Batch no.')}><input value={l.batch} onChange={e => setOsLine(i, { batch: e.target.value })} placeholder="e.g. LOT-2411" aria-label={`Opening batch ${i + 1}`} data-testid={`item-os-batch-${i}`} /></td>
               <td data-label={tx('Made on')}><input type="date" value={l.mfg ?? ''} onChange={e => setOsLine(i, { mfg: e.target.value })} aria-label={`Opening manufacturing date ${i + 1}`} data-testid={`item-os-mfg-${i}`} /></td>
               <td data-label={osExpiryHead}><input type="date" value={l.expiry} onChange={e => setOsLine(i, { expiry: e.target.value })} aria-label={`Opening expiry ${i + 1}`} data-testid={`item-os-exp-${i}`} /></td></>}
@@ -616,7 +616,7 @@ export function PartyForm({ type, id, pick, typed, trn }: { type: 'customers' | 
   const srvState = uae
     ? <Field key="state" label="Emirate" required={needsTrn}><select value={f.state ?? ''} onChange={e => setF(x => ({ ...x, state: e.target.value }))} data-testid="party-state"><option value="">Choose</option>{EMIRATES.map(e => <option key={e} value={e}>{e}</option>)}{f.state && !(EMIRATES as readonly string[]).includes(f.state) && <option value={f.state}>{f.state}</option>}</select></Field>
     : <Field key="state" label="State / province"><input value={f.state ?? ''} onChange={e => setF(x => ({ ...x, state: e.target.value }))} data-testid="party-state" /></Field>
-  const srvAddr1 = <Field key="address" label="Address line 1" wide required={type === 'customers' || vs === 'outside' || needsTrn}><input value={f.address ?? ''} onChange={e => setF(x => ({ ...x, address: e.target.value }))} placeholder="Building, street" data-testid="party-address" /></Field>
+  const srvAddr1 = <Field key="address" label="Address line 1" wide required={type === 'customers' || vs === 'outside' || needsTrn}><input value={f.address ?? ''} onChange={e => setF(x => ({ ...x, address: e.target.value }))} placeholder={tAttr('Building, street')} data-testid="party-address" /></Field>
   const srvStatus = <Field key="vatStatus" label="VAT status" required={!indivP} hint={statusHint}><select value={vs} disabled={!uae} title={uae ? undefined : 'A party in another country is outside the UAE for VAT'} onChange={e => setStatus(e.target.value as VatStatus)} data-testid="party-vat-status">
     {VAT_STATUSES.filter(([k]) => uae ? k !== 'outside' || vs === 'outside' : k === 'outside').map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
   const srvTrn = (vs === 'registered' || vs === 'designated_zone' || !!f.trn?.trim()) && vs !== 'outside' && <Field key="trn" label="TRN" required={needsTrn} hint="15 digits, starting with 1"><input value={f.trn} inputMode="numeric" data-check="off" maxLength={TRN_MAX} onChange={s('trn')} className={dupes.trn || trnMsg ? 'input-bad' : undefined} data-testid="party-trn" />{fieldNote(trnMsg, 'party-trn-check')}</Field>
@@ -645,7 +645,7 @@ export function PartyForm({ type, id, pick, typed, trn }: { type: 'customers' | 
   })
   // a segment stays marked on the jump bar only while a field in it is
   useEffect(() => { document.querySelectorAll<HTMLElement>('.form-jump-btn[data-invalid]').forEach(b => { if (!b.closest('.drawer')?.querySelector(`[data-seg="${b.dataset.tabFor}"] .field-invalid`)) delete b.dataset.invalid }) }, [f.partyType, f.vatStatus])
-  const srvType = <Field key="partyType" label={type === 'customers' ? 'Customer is' : 'Supplier is'} wide><div className="seg" role="group" aria-label="Company or individual" data-testid="party-type">
+  const srvType = <Field key="partyType" label={type === 'customers' ? 'Customer is' : 'Supplier is'} wide><div className="seg" role="group" aria-label={tAttr('Company or individual')} data-testid="party-type">
     {(['company', 'individual'] as const).map(t => <button key={t} type="button" className={(f.partyType ?? 'company') === t ? 'on' : ''} onClick={() => setPartyType(t)} data-testid={`party-type-${t}`}>{t === 'company' ? 'Company' : 'Individual'}</button>)}</div></Field>
   const srvPerson = <>
     <Field label="Title" helpId="party-title" required><ListSelect list="title" noun="title" blank="Choose" value={f.title ?? ''} onChange={v => setF(x => { const y = { ...x, title: v || undefined }; return { ...y, name: fullName(y) } })} testid="party-title" /></Field>
@@ -708,7 +708,7 @@ export function PartyForm({ type, id, pick, typed, trn }: { type: 'customers' | 
   const customerBody = <div data-testid="cust-form">
     <h3 className="form-sub" data-testid="cust-sec-info">Customer information</h3>
     <div className="form-grid">
-      <Field label="Customer is" wide><div className="seg" role="group" aria-label="Company or individual" data-testid="party-type">
+      <Field label="Customer is" wide><div className="seg" role="group" aria-label={tAttr('Company or individual')} data-testid="party-type">
         {(['company', 'individual'] as const).map(t => <button key={t} type="button" className={(f.partyType ?? 'company') === t ? 'on' : ''} onClick={() => setF(x => {
           if (t === 'individual' && !x.firstName && !x.lastName && x.name.trim()) { const [first, ...rest] = x.name.trim().split(/\s+/); return { ...x, partyType: t, firstName: first, lastName: rest.join(' ') } }
           return { ...x, partyType: t }
@@ -743,10 +743,10 @@ export function PartyForm({ type, id, pick, typed, trn }: { type: 'customers' | 
         : <Field label="Country"><select value={f.country ?? 'AE'} onChange={e => { const v = e.target.value; setF(x => ({ ...x, country: v, phoneCode: followCallingCode(x.phoneCode, x.country ?? 'AE', v) })) }} data-testid="party-country">{f.country && !ORIGINS.some(o => o[0] === f.country) && <option value={f.country}>{f.country}</option>}{ORIGINS.map(([c, n]) => <option key={c} value={c}>{n} ({c})</option>)}</select></Field>}
       {server ? <Field label="City / emirate" required><ListSelect list="city" parent={f.country ?? 'AE'} value={f.city} onChange={v => setF(x => ({ ...x, city: v }))} testid="party-city" /></Field>
         : <Field label="City / emirate"><input value={f.city} onChange={s('city')} /></Field>}
-      <Field label="Area"><input list="party-area-list" value={f.area ?? ''} placeholder="e.g. Al Quoz" onChange={e => setF(x => ({ ...x, area: e.target.value.trim() ? e.target.value : undefined }))} data-testid="party-area" /><datalist id="party-area-list">{[...new Set(idx.data.customers.map(c => c.area).filter(Boolean))].map(o => <option key={o} value={o} />)}</datalist></Field>
-      <Field label="Address line 1" wide><input value={f.address ?? ''} onChange={e => setF(x => ({ ...x, address: e.target.value }))} placeholder="Building, street" data-testid="party-address" /></Field>
-      <Field label="Address line 2" wide><input value={f.address2 ?? ''} onChange={e => setF(x => ({ ...x, address2: e.target.value }))} placeholder="Office, floor" data-testid="party-address2" /></Field>
-      <Field label="Emirate / state"><input value={f.state ?? ''} onChange={e => setF(x => ({ ...x, state: e.target.value }))} placeholder="e.g. Dubai" data-testid="party-state" /></Field>
+      <Field label="Area"><input list="party-area-list" value={f.area ?? ''} placeholder={tAttr('e.g. Al Quoz')} onChange={e => setF(x => ({ ...x, area: e.target.value.trim() ? e.target.value : undefined }))} data-testid="party-area" /><datalist id="party-area-list">{[...new Set(idx.data.customers.map(c => c.area).filter(Boolean))].map(o => <option key={o} value={o} />)}</datalist></Field>
+      <Field label="Address line 1" wide><input value={f.address ?? ''} onChange={e => setF(x => ({ ...x, address: e.target.value }))} placeholder={tAttr('Building, street')} data-testid="party-address" /></Field>
+      <Field label="Address line 2" wide><input value={f.address2 ?? ''} onChange={e => setF(x => ({ ...x, address2: e.target.value }))} placeholder={tAttr('Office, floor')} data-testid="party-address2" /></Field>
+      <Field label="Emirate / state"><input value={f.state ?? ''} onChange={e => setF(x => ({ ...x, state: e.target.value }))} placeholder={tAttr('e.g. Dubai')} data-testid="party-state" /></Field>
       <Field label="PO Box"><input value={f.poBox ?? ''} onChange={e => setF(x => ({ ...x, poBox: e.target.value }))} data-testid="party-pobox" /></Field>
       <Field label="Postal code"><input value={f.postalCode ?? ''} onChange={e => setF(x => ({ ...x, postalCode: e.target.value }))} /></Field>
     </div>
@@ -809,7 +809,7 @@ export function PartyForm({ type, id, pick, typed, trn }: { type: 'customers' | 
             {srvType}
             {indivP ? srvPerson : <>
               {/* BR-73: a company shows and prints as M/s; the name itself is kept without it */}
-              <Field label="Company name" wide required hint="Shown and printed as M/s followed by the name"><span className="party-ms"><span className="party-ms-prefix" aria-hidden="true" data-testid="party-ms">{MS_PREFIX}</span><input value={f.name} onChange={s('name')} aria-label="Company name (printed after M/s)" data-testid="party-name" /></span></Field>
+              <Field label="Company name" wide required hint="Shown and printed as M/s followed by the name"><span className="party-ms"><span className="party-ms-prefix" aria-hidden="true" data-testid="party-ms">{MS_PREFIX}</span><input value={f.name} onChange={s('name')} aria-label={tAttr('Company name (printed after M/s)')} data-testid="party-name" /></span></Field>
               {txt('legalName', 'Legal name', 'party-legal-name', 'As on the trade licence; leave blank when it is the same')}
             </>}
             <Field label="Contact title"><ListSelect list="title" noun="title" value={f.contactTitle ?? ''} onChange={v => setF(x => ({ ...x, contactTitle: v || undefined }))} testid="party-contact-title" /></Field>
@@ -822,9 +822,9 @@ export function PartyForm({ type, id, pick, typed, trn }: { type: 'customers' | 
           <h4 className="form-sub party-addr-head" data-testid="cust-sec-address">{tx('Address')}</h4>
           <div className="form-grid" data-testid="party-address-block">
             {srvCountry}{srvState}{srvCity}
-            <Field label="Area"><input list="party-area-list" value={f.area ?? ''} placeholder="e.g. Al Quoz" onChange={e => setF(x => ({ ...x, area: e.target.value.trim() ? e.target.value : undefined }))} data-testid="party-area" /><datalist id="party-area-list">{[...new Set(idx.data[type].map(c => c.area).filter(Boolean))].map(o => <option key={o} value={o} />)}</datalist></Field>
+            <Field label="Area"><input list="party-area-list" value={f.area ?? ''} placeholder={tAttr('e.g. Al Quoz')} onChange={e => setF(x => ({ ...x, area: e.target.value.trim() ? e.target.value : undefined }))} data-testid="party-area" /><datalist id="party-area-list">{[...new Set(idx.data[type].map(c => c.area).filter(Boolean))].map(o => <option key={o} value={o} />)}</datalist></Field>
             {srvAddr1}
-            <Field label="Address line 2" wide><input value={f.address2 ?? ''} onChange={e => setF(x => ({ ...x, address2: e.target.value }))} placeholder="Office, floor" data-testid="party-address2" /></Field>
+            <Field label="Address line 2" wide><input value={f.address2 ?? ''} onChange={e => setF(x => ({ ...x, address2: e.target.value }))} placeholder={tAttr('Office, floor')} data-testid="party-address2" /></Field>
             <Field label="PO Box"><input value={f.poBox ?? ''} onChange={e => setF(x => ({ ...x, poBox: e.target.value }))} data-testid="party-pobox" /></Field>
             <Field label="Postal code"><input value={f.postalCode ?? ''} onChange={e => setF(x => ({ ...x, postalCode: e.target.value }))} data-testid="party-postal" /></Field>
           </div>
@@ -870,7 +870,7 @@ export function PartyForm({ type, id, pick, typed, trn }: { type: 'customers' | 
           <h4 className="form-sub">{tx('Bank details')}</h4>
           <p className="small muted">{cust ? 'Their bank: used for refunds.' : 'Where you pay them: printed on payment vouchers and used for bank transfers.'}</p>
           <div className="form-grid" data-testid="party-bank">
-            <Field label="Bank name"><input value={f.bankName ?? ''} onChange={e => setF(x => ({ ...x, bankName: e.target.value }))} placeholder="e.g. Emirates NBD" data-testid="party-bank-name" /></Field>
+            <Field label="Bank name"><input value={f.bankName ?? ''} onChange={e => setF(x => ({ ...x, bankName: e.target.value }))} placeholder={tAttr('e.g. Emirates NBD')} data-testid="party-bank-name" /></Field>
             <Field label="Account name"><input value={f.bankAccountName ?? ''} onChange={e => setF(x => ({ ...x, bankAccountName: e.target.value }))} data-testid="party-bank-acname" /></Field>
             <Field label="Account number"><input value={f.bankAccountNo ?? ''} onChange={e => setF(x => ({ ...x, bankAccountNo: e.target.value }))} data-testid="party-bank-acno" /></Field>
             <Field label="IBAN" hint="AE followed by 21 digits for a UAE account"><input value={f.iban ?? ''} onChange={e => setF(x => ({ ...x, iban: e.target.value.toUpperCase().replace(/\s+/g, '') }))} placeholder="AE07 0331 2345 6789 0123 456" data-testid="party-iban" /></Field>
@@ -935,16 +935,16 @@ export function PartyForm({ type, id, pick, typed, trn }: { type: 'customers' | 
       </div>
       <h3 className="form-sub">Address</h3>
       <div className="form-grid">
-        <Field label="Address line 1" wide><input value={f.address ?? ''} onChange={e => setF(x => ({ ...x, address: e.target.value }))} placeholder="Building, street" data-testid="party-address" /></Field>
-        <Field label="Address line 2" wide><input value={f.address2 ?? ''} onChange={e => setF(x => ({ ...x, address2: e.target.value }))} placeholder="Office, floor" data-testid="party-address2" /></Field>
-        <Field label="Emirate / state"><input value={f.state ?? ''} onChange={e => setF(x => ({ ...x, state: e.target.value }))} placeholder="e.g. Dubai" data-testid="party-state" /></Field>
+        <Field label="Address line 1" wide><input value={f.address ?? ''} onChange={e => setF(x => ({ ...x, address: e.target.value }))} placeholder={tAttr('Building, street')} data-testid="party-address" /></Field>
+        <Field label="Address line 2" wide><input value={f.address2 ?? ''} onChange={e => setF(x => ({ ...x, address2: e.target.value }))} placeholder={tAttr('Office, floor')} data-testid="party-address2" /></Field>
+        <Field label="Emirate / state"><input value={f.state ?? ''} onChange={e => setF(x => ({ ...x, state: e.target.value }))} placeholder={tAttr('e.g. Dubai')} data-testid="party-state" /></Field>
         <Field label="PO Box"><input value={f.poBox ?? ''} onChange={e => setF(x => ({ ...x, poBox: e.target.value }))} data-testid="party-pobox" /></Field>
         <Field label="Postal code"><input value={f.postalCode ?? ''} onChange={e => setF(x => ({ ...x, postalCode: e.target.value }))} /></Field>
       </div>
       <h3 className="form-sub">Bank details</h3>
       <p className="small muted">Where you pay them: printed on payment vouchers and used for bank transfers.</p>
       <div className="form-grid" data-testid="party-bank">
-        <Field label="Bank name"><input value={f.bankName ?? ''} onChange={e => setF(x => ({ ...x, bankName: e.target.value }))} placeholder="e.g. Emirates NBD" data-testid="party-bank-name" /></Field>
+        <Field label="Bank name"><input value={f.bankName ?? ''} onChange={e => setF(x => ({ ...x, bankName: e.target.value }))} placeholder={tAttr('e.g. Emirates NBD')} data-testid="party-bank-name" /></Field>
         <Field label="Account name"><input value={f.bankAccountName ?? ''} onChange={e => setF(x => ({ ...x, bankAccountName: e.target.value }))} data-testid="party-bank-acname" /></Field>
         <Field label="Account number"><input value={f.bankAccountNo ?? ''} onChange={e => setF(x => ({ ...x, bankAccountNo: e.target.value }))} data-testid="party-bank-acno" /></Field>
         <Field label="IBAN" hint="AE followed by 21 digits for a UAE account"><input value={f.iban ?? ''} onChange={e => setF(x => ({ ...x, iban: e.target.value.toUpperCase().replace(/\s+/g, '') }))} placeholder="AE07 0331 2345 6789 0123 456" data-testid="party-iban" /></Field>
@@ -974,7 +974,7 @@ export function WarehouseForm({ pick, typed }: { pick?: string; typed?: string }
       <div className="form-grid">
         <Field label="Branch" required={server}><MasterSelect kind="branch" newOnServer value={f.branchId} onChange={v => setF(x => ({ ...x, branchId: v }))} testid="wh-branch">{idx.data.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect></Field>
         <Field label="Warehouse code" required={server}><input value={f.code} onChange={e => setF({ ...f, code: e.target.value })} placeholder="e.g. SHJ-IND" data-testid="wh-code" /></Field>
-        <Field label="Warehouse name" wide required={server}><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} placeholder="e.g. Sharjah Industrial Area Store" data-testid="wh-name" /></Field>
+        <Field label="Warehouse name" wide required={server}><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} placeholder={tAttr('e.g. Sharjah Industrial Area Store')} data-testid="wh-name" /></Field>
       </div>
     </Drawer>
   )
@@ -1019,7 +1019,7 @@ export function BranchForm({ pick, typed }: { pick?: string; typed?: string } = 
     <Drawer full={!pick} quick={!!pick} cancel={!pick} title="New branch" subtitle={pick ? 'Fill in the required fields; the branch is picked on your document as soon as it is created.' : undefined} footer={<Actions>{offersAddAnother({ pick }) && <Btn perm={server ? ['branches', 'create'] : undefined} data-testid="br-save-again" onClick={() => save(true)}>Save and add another</Btn>}<Btn variant="primary" perm={server ? ['branches', 'create'] : undefined} data-testid="br-save" onClick={() => save()}>Create branch</Btn></Actions>}>
       <div className="form-grid">
         <Field label="Branch code" required={server}><input value={f.code} onChange={e => setF({ ...f, code: e.target.value })} placeholder="e.g. RAK" data-testid="br-code" /></Field>
-        <Field label="Branch name" required={server}><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} placeholder="e.g. Ras Al Khaimah" data-testid="br-name" /></Field>
+        <Field label="Branch name" required={server}><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} placeholder={tAttr('e.g. Ras Al Khaimah')} data-testid="br-name" /></Field>
         <Field label="City / emirate" required={server}><input value={f.city} onChange={e => setF({ ...f, city: e.target.value })} data-testid="br-city" /></Field>
       </div>
     </Drawer>
@@ -1115,7 +1115,7 @@ export function GroupForm({ id, parentId }: { id?: string; parentId?: string }) 
     <Drawer cancel title="New account group" subtitle="A group or sub-group to file ledger accounts under, as in Tally"
       footer={<Actions><Btn perm={['finance', 'create']} onClick={() => createGrp(true)} data-testid="grp-save-again">Save and add another</Btn><Btn perm={['finance', 'create']} variant="primary" onClick={() => createGrp()} data-testid="grp-save">Create group</Btn></Actions>}>
       <div className="form-grid">
-        <Field label="Group name" required={server}><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} placeholder="e.g. Dubai Debtors" data-testid="grp-name" /></Field>
+        <Field label="Group name" required={server}><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} placeholder={tAttr('e.g. Dubai Debtors')} data-testid="grp-name" /></Field>
         <Field label="Under" required={server} hint={parent ? `${groupPath(data, parent.id).join(' › ')}. Accounts in it will be ${parent.type.toLowerCase()} accounts.` : undefined}>
           <GroupSelect opts={groupOptions(data)} value={f.parentId} onChange={v => setF({ ...f, parentId: v })} testid="grp-parent" /></Field>
       </div>
@@ -1147,7 +1147,7 @@ export function GroupForm({ id, parentId }: { id?: string; parentId?: string }) 
       <Section title={`Accounts directly in ${g.name}`}>
         {accounts.length ? <ul className="grp-list">{accounts.map(a => <li key={a.code}><button className="link" onClick={() => openDrawer({ kind: 'account', code: a.code })}>{a.code} · {a.name}</button></li>)}</ul> : <p className="small muted">None yet.</p>}
         <div className="grp-inline">
-          <select value={bring} onChange={e => setBring(e.target.value)} disabled={!edit || !others.length} data-testid="grp-bring" aria-label="Account to move here">
+          <select value={bring} onChange={e => setBring(e.target.value)} disabled={!edit || !others.length} data-testid="grp-bring" aria-label={tAttr('Account to move here')}>
             <option value="">Move an account here…</option>
             {others.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name} ({groupOf(data, a).name})</option>)}</select>
           <Btn perm={['finance', 'create']} disabled={!bring} onClick={() => { if (server) { const a = data.accounts.find(x => x.code === bring); if (a) void serverAct(() => renameAccountOnServer(a.code, a.name, g.id), 'Account moved.').then(r => { if (r) setBring('') }); return } if (act(d => updateAccount(d, bring, { groupId: g.id }), 'Account moved.')) setBring('') }} data-testid="grp-bring-go">Move here</Btn>
@@ -1210,13 +1210,13 @@ export function UnitForm({ pick, compound, typed }: { pick?: string; compound?: 
   const preview = c.first && c.second && c.factor > 1 ? compoundName(c) : ''
   return (
     <Drawer quick={!!pick} full={!pick} cancel={!pick} title="New unit" subtitle="A simple unit is one you count in, such as PCS, BOX or KG. A compound unit is made of two of them, such as BOX of 12 PCS." footer={<Actions>{offersAddAnother({ pick }) && <Btn onClick={() => save(true)} data-testid="unit-save-again">Save and add another</Btn>}<Btn variant="primary" onClick={() => save()} data-testid="unit-save">Create unit</Btn></Actions>}>
-      <div className="seg" role="radiogroup" aria-label="Unit type">
+      <div className="seg" role="radiogroup" aria-label={tAttr('Unit type')}>
         <button role="radio" aria-checked={type === 'simple'} className={`seg-btn${type === 'simple' ? ' on' : ''}`} onClick={() => setType('simple')} data-testid="unit-type-simple">{tx('Simple unit')}</button>
         <button role="radio" aria-checked={type === 'compound'} className={`seg-btn${type === 'compound' ? ' on' : ''}`} onClick={() => setType('compound')} data-testid="unit-type-compound">{tx('Compound unit')}</button>
       </div>
       {type === 'simple' ? <div className="form-grid">
         <Field label="Unit" required={server} hint="As printed on documents: BOX, CTN, KG, SQM"><input value={f.symbol} onChange={e => setF({ ...f, symbol: e.target.value.toUpperCase().replace(/\s+/g, '') })} placeholder="e.g. PLT" data-testid="unit-symbol" /></Field>
-        <Field label="Description (optional)"><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} placeholder="e.g. Pallet" data-testid="unit-name" /></Field>
+        <Field label="Description (optional)"><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} placeholder={tAttr('e.g. Pallet')} data-testid="unit-name" /></Field>
         <Field label="UQC (optional)" hint="Unit Quantity Code for e-invoices"><input value={f.uqc} onChange={e => setF({ ...f, uqc: e.target.value.toUpperCase().slice(0, 10) })} placeholder="e.g. BX" data-testid="unit-uqc" /></Field>
         <label className="check-row"><input type="checkbox" checked={f.whole} onChange={e => setF({ ...f, whole: e.target.checked })} /> Whole units only (no 2.5 of it)</label>
       </div> : <>
@@ -1256,7 +1256,7 @@ export function SalesmanForm({ pick, typed }: { pick?: string; typed?: string })
       <div className="form-grid flat" data-testid="smn-form">
         <Field label="Name" required wide><input autoFocus value={f.name} onChange={e => setF({ ...f, name: e.target.value })} onKeyDown={e => { if (e.key === 'Enter') save() }} data-testid="smn-name" /></Field>
         <Field label="Phone"><input value={f.phone} onChange={e => setF({ ...f, phone: e.target.value })} data-testid="smn-phone" /></Field>
-        <Field label="Area / route"><input value={f.area} onChange={e => setF({ ...f, area: e.target.value })} placeholder="e.g. Dubai projects" data-testid="smn-area" /></Field>
+        <Field label="Area / route"><input value={f.area} onChange={e => setF({ ...f, area: e.target.value })} placeholder={tAttr('e.g. Dubai projects')} data-testid="smn-area" /></Field>
         <Field label="Branch"><select value={f.branchId} onChange={e => setF({ ...f, branchId: e.target.value })} data-testid="smn-branch"><option value="">All branches</option>{idx.data.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
         <Field label="Monthly target (AED)"><input type="number" min={0} step={1000} value={f.target} onChange={e => setF({ ...f, target: Number(e.target.value) || 0 })} data-testid="smn-target" /></Field>
       </div>

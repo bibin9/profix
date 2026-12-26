@@ -1,7 +1,7 @@
 import { useItemRate } from '../lib/priceTax'
 import { WithTax } from '../components/LinePrice'
 import { ItemCols, ItemFacts, ItemHeads } from '../components/ItemFacts'
-import { t as tx } from '../lib/i18n'
+import { t as tx, tAttr } from '../lib/i18n'
 import { useEffect, useMemo, useState } from 'react'
 import { CalendarClock, PackageX, ShoppingCart, Truck, ClipboardList } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -74,7 +74,7 @@ export function BackOrdersPage() {
   return (
     <div>
       <PageHeader title="Back Orders" subtitle={<span className="muted">Sales order lines still waiting for stock. A confirmed order holds what is free in its warehouse and the rest waits here. Stock that comes in goes to the line it was bought or moved for first, then to the oldest order. Raise a purchase order or ask another warehouse in one step, and record when the goods are expected so Sales can tell the customer.</span>}
-        actions={<select value={wh} onChange={e => setWh(e.target.value)} aria-label="Warehouse" data-testid="bo-wh"><option value="all">All warehouses</option>{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select>} />
+        actions={<select value={wh} onChange={e => setWh(e.target.value)} aria-label={tAttr('Warehouse')} data-testid="bo-wh"><option value="all">All warehouses</option>{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select>} />
       <div className="kpis kpis-4">
         <Kpi icon={<PackageX size={18} />} label="Lines waiting" value={String(shown.length)} sub={(n => `${n} ${n === 1 ? 'order' : 'orders'}`)(new Set(shown.map(r => r.soId)).size)} tone={shown.length ? 'amber' : 'teal'} testid="bo-lines" />
         <Kpi icon={<ClipboardList size={18} />} label="Units back-ordered" value={String(units)} sub="still to come in" />

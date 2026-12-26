@@ -769,12 +769,13 @@ export async function loadServerData(me: Me, changes: BookChanges | null = null,
     ...(c.notes ? { note: c.notes } : {}), ...(c.journalNo ? { journalNo: c.journalNo } : {}) }))
   // manual journals (documents post their own entries, which the screens work out from the documents)
   const byJv = new Map<string, ManualJournal>()
-  for (const r of [...mjs].reverse()) {
-    const j = byJv.get(r.docNo) ?? { id: r.sourceId, no: r.docNo, date: String(r.date).slice(0, 10), memo: r.narration, lines: [] }
+  for (const r of mjs) { // newest journal first, each one's lines in the order they were entered
+    const j = byJv.get(r.docNo) ?? { id: r.sourceId, no: r.docNo, date: String(r.date).slice(0, 10), memo: r.narration, lines: [], ...(r.currency && r.fxRate ? { fx: { currency: r.currency, rate: n(r.fxRate), lines: [] } } : {}) }
     j.lines.push({ account: r.account, debit: n(r.debit), credit: n(r.credit) })
+    j.fx?.lines.push({ debit: n(r.debit) ? n(r.fxAmount) : 0, credit: n(r.credit) ? n(r.fxAmount) : 0 })
     byJv.set(r.docNo, j)
   }
-  d.journals = [...byJv.values()]
+  d.journals = [...byJv.values()].reverse()
   // units: the standard list, plus any the company added on the server
   const extra = uoms.filter(u => u.active !== false && !DEFAULT_UNITS.some(x => x.code === u.code))
   // the starter units the company still has: one deleted, or cleared by a factory reset, is not offered (23 Dec); all of them if the list could not be read
@@ -958,9 +959,9 @@ export const postAmortizationOnServer = (month: string) => api<{ month: string; 
 /* ---------------- recurring invoices, bills and journals ---------------- */
 export interface SRecurring { id: string; no: string; name: string; kind: RecurKind; frequency: Frequency; start: string; end: string | null; nextRun: string; status: RecurringProfile['status']; branchId: string; memo: string
   customerId: string | null; supplierId: string | null; account: string | null; net: string | null; supplierRef: string; lines: { sku: string; description: string; qty: string; price: string }[] | null
-  journal: { account: string; debit: string; credit: string; partyId?: string; taxCode?: string; narration?: string }[] | null; createdBy: string | null; created: { forDate: string; date: string; docId: string; docNo: string; total: string }[]; waiting?: { forDate: string; draftId: string; draftNo: string }[] }
+  journal: { account: string; debit: string; credit: string; partyId?: string; taxCode?: string; narration?: string }[] | null; currency?: string | null; fxRate?: string | null; createdBy: string | null; created: { forDate: string; date: string; docId: string; docNo: string; total: string }[]; waiting?: { forDate: string; draftId: string; draftNo: string }[] }
 export const mapRecurring = (r: SRecurring): RecurringProfile => ({ id: r.id, no: r.no, name: r.name, kind: r.kind, frequency: r.frequency, start: r.start, ...(r.end ? { end: r.end } : {}), nextRun: r.nextRun, status: r.status, branchId: r.branchId,
-  memo: r.memo, by: r.createdBy ?? '', ...(r.customerId ? { customerId: r.customerId } : {}), ...(r.lines ? { lines: r.lines.map(l => ({ sku: l.sku, description: l.description, qty: n(l.qty), price: n(l.price) })) } : {}),
+  memo: r.memo, by: r.createdBy ?? '', ...(r.currency && r.fxRate ? { fx: { currency: r.currency, rate: n(r.fxRate) } } : {}), ...(r.customerId ? { customerId: r.customerId } : {}), ...(r.lines ? { lines: r.lines.map(l => ({ sku: l.sku, description: l.description, qty: n(l.qty), price: n(l.price) })) } : {}),
   ...(r.supplierId ? { supplierId: r.supplierId, account: r.account ?? '', net: n(r.net), supplierRef: r.supplierRef } : {}), ...(r.journal ? { journal: r.journal.map(l => ({ account: l.account, debit: n(l.debit), credit: n(l.credit), ...(l.partyId ? { partyId: l.partyId } : {}), ...(l.taxCode ? { taxCode: l.taxCode } : {}), ...(l.narration ? { narration: l.narration } : {}) })) } : {}),
   ...(r.waiting?.length ? { waiting: r.waiting.map(w => ({ date: w.forDate, draftId: w.draftId, draftNo: w.draftNo })) } : {}),
   created: r.created.map(c => ({ date: c.forDate, docId: c.docId, docNo: c.docNo, total: n(c.total) })) })
@@ -968,7 +969,7 @@ export const recurringOnServer = (id: string | undefined, b: RecurInput & { bran
   name: b.name.trim(), kind: b.kind, frequency: b.frequency, start: b.start, end: b.end || null, branchId: b.branchId, memo: (b.memo ?? '').trim(),
   ...(b.kind === 'invoice' ? { customerId: b.customerId, lines: (b.lines ?? []).filter(l => l.description.trim() || l.price || l.sku).map(l => ({ ...(l.sku ? { sku: l.sku } : {}), description: l.description.trim(), qty: dec(l.qty), price: dec(l.price, 4) })) } : {}),
   ...(b.kind === 'bill' ? { supplierId: b.supplierId, account: b.account, net: dec(b.net ?? 0, 2), supplierRef: (b.supplierRef ?? '').trim() } : {}),
-  ...(b.kind === 'journal' ? { journal: (b.journal ?? []).filter(l => l.account && (l.debit || l.credit)).map(l => ({ account: l.account, debit: dec(l.debit || 0, 2), credit: dec(l.credit || 0, 2), ...(l.partyId ? { partyId: l.partyId } : {}), ...(l.taxCode ? { taxCode: l.taxCode } : {}), ...(l.narration ? { narration: l.narration } : {}) })) } : {}) })
+  ...(b.kind === 'journal' ? { fx: b.fx ? { currency: b.fx.currency, rate: String(b.fx.rate) } : null, journal: (b.journal ?? []).filter(l => l.account && (l.debit || l.credit)).map(l => ({ account: l.account, debit: dec(l.debit || 0, 2), credit: dec(l.credit || 0, 2), ...(l.partyId ? { partyId: l.partyId } : {}), ...(l.taxCode ? { taxCode: l.taxCode } : {}), ...(l.narration ? { narration: l.narration } : {}) })) } : {}) })
 type RecurMade = { made: { profile: string; forDate: string; date: string; docId: string; docNo: string; total: string; /** kept as a draft that waits for approval */ waiting?: string }[] }
 export const runRecurringOnServer = (id?: string, mode: 'due' | 'now' = 'due') => api<RecurMade>('POST', id ? `/recurring/${id}/run` : '/recurring/run-due', id ? { mode } : {})
 export const recurringStatusOnServer = (id: string, status: RecurringProfile['status']) => api<SRecurring>('POST', `/recurring/${id}/status`, { status })
@@ -1041,15 +1042,18 @@ export async function setActiveOnServer(kind: 'items' | 'customers' | 'suppliers
 }
 
 /* ---------------- the general ledger ---------------- */
-interface SGl { id: string; docNo: string; date: string; sourceType: string; sourceId: string; sourceNo?: string | null; narration: string; branchId: string; lines: { account: string; debit: string | number; credit: string | number; costCentre: string | null; partyId: string | null; branchId: string; narration?: string | null }[] }
+interface SGl { id: string; docNo: string; date: string; sourceType: string; sourceId: string; sourceNo?: string | null; narration: string; branchId: string; currency?: string | null; fxRate?: string | number | null; lines: { account: string; debit: string | number; credit: string | number; costCentre: string | null; partyId: string | null; branchId: string; narration?: string | null; fxAmount?: string | number | null }[] }
 const GL_SOURCE: Record<string, SourceKind> = { sales_invoice: 'invoice', purchase_bill: 'bill', customer_receipt: 'payment', supplier_payment: 'payment', manual: 'journal', purchase_return: 'prn', pdc: 'pdc', supplier_advance: 'advance', customer_advance: 'cadvance', expense_claim: 'claim' }
 /** A server journal as the finance screens use it; the cost centre of a line is its own, else its branch. */
 const mapGl = (j: SGl): JournalEntry => ({ id: j.id, date: String(j.date).slice(0, 10), docNo: j.docNo, ref: j.sourceNo || j.docNo, memo: j.narration,
   source: GL_SOURCE[j.sourceType] ? { kind: GL_SOURCE[j.sourceType]!, id: j.sourceId } : null, ...(j.sourceType === 'manual' ? { manual: true } : {}), cc: j.branchId,
-  lines: j.lines.map(l => ({ account: l.account, debit: n(l.debit), credit: n(l.credit), ...(l.costCentre ? { cc: l.costCentre } : {}), ...(l.branchId ? { br: l.branchId } : {}), ...(l.partyId ? { party: l.partyId } : {}), ...(l.narration ? { note: l.narration } : {}) })) })
+  // a journal entered in a foreign currency: each line's amount as typed, or worked out from the rate where it was not kept
+  ...(j.sourceType === 'manual' && j.currency && n(j.fxRate) > 0 ? { currency: j.currency } : {}),
+  lines: j.lines.map(l => ({ account: l.account, debit: n(l.debit), credit: n(l.credit), ...(j.sourceType === 'manual' && j.currency && n(j.fxRate) > 0 ? { fx: l.fxAmount != null ? n(l.fxAmount) : round2((n(l.debit) + n(l.credit)) / n(j.fxRate)) } : {}), ...(l.costCentre ? { cc: l.costCentre } : {}), ...(l.branchId ? { br: l.branchId } : {}), ...(l.partyId ? { party: l.partyId } : {}), ...(l.narration ? { note: l.narration } : {}) })) })
 
 /* ---------------- manual journals ---------------- */
-interface SJournalRow { docNo: string; date: string; sourceType: string; sourceId: string; narration: string; account: string; debit: string; credit: string; branchId: string }
+interface SJournalRow { docNo: string; date: string; sourceType: string; sourceId: string; narration: string; account: string; debit: string; credit: string; branchId: string
+  /** entered in a foreign currency: the currency, its rate and the line's amount in it */ currency?: string | null; fxRate?: string | null; fxAmount?: string | null }
 /** A manual journal: debits must equal credits; the branch is the one in view, else the user's first. */
 export const journalOnServer = (j: { date: string; narration: string; branchId?: string; costCentre?: string; lines: { account: string; debit: number; credit: number; partyId?: string; taxCode?: string; narration?: string }[]; fx?: { currency: string; rate: number } }) =>
   api<{ id: string; docNo: string; sourceId: string; total: string }>('POST', '/journals', { date: j.date, narration: j.narration.trim(), ...(j.branchId ? { branchId: j.branchId } : {}), ...(j.costCentre ? { costCentre: j.costCentre } : {}),
@@ -1843,6 +1847,11 @@ export const intercoNetOnServer = (b: { companyId: string; date?: string; amount
 /** The VAT 201 return from the server's posted invoices, credit notes and bills, with the ledger check. */
 export interface SVatReturn { box1: { emirate: string; name: string; amount: string; vat: string; branches?: { id: string; name: string; amount: string; vat: string }[] }[]; box3: { amount: string; vat: string }; box4: { amount: string }; box5: { amount: string }; box6: { amount: string; vat: string }
   box8: { amount: string; vat: string }; box9: { amount: string; vat: string }; box10: { amount: string; vat: string }; box11: { amount: string; vat: string }; box14: string; ledger: { agrees: boolean }; warnings: string[] }
+/** The documents behind one box of the return; they add up to the box. */
+export interface VatDoc { doc: 'invoice' | 'credit-note' | 'bill' | 'purchase-return' | 'deposit' | 'deposit-used' | 'interco' | 'journal'; id: string; no: string; date: string; party: string; branch: string; net: number; vat: number }
+export const vatBoxOnServer = (from: string, to: string, box: string, emirate?: string) =>
+  api<{ documents: { doc: VatDoc['doc']; id: string; docNo: string; date: string; party: string; branch: string; amount: string; vat: string }[] }>('GET', `/reports/vat-return/documents?${new URLSearchParams({ from, to, box, ...(emirate !== undefined ? { emirate } : {}) })}`)
+    .then(r => r.documents.map((d): VatDoc => ({ doc: d.doc, id: d.id, no: d.docNo, date: d.date, party: d.party, branch: d.branch, net: Number(d.amount), vat: Number(d.vat) })))
 export const vatReturnOnServer = (from: string, to: string) => api<SVatReturn>('GET', `/reports/vat-return?from=${from}&to=${to}`)
 
 /* ---------------- price lists and payment terms ---------------- */

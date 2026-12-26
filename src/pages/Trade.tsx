@@ -1,6 +1,6 @@
 import { ItemCols, ItemHeads } from '../components/ItemFacts'
 import { DateSlicer } from '../components/DateSlicer'
-import { t, t as tx, tCount, tf, tStatus } from '../lib/i18n'
+import { t, t as tx, tCount, tf, tStatus, tAttr } from '../lib/i18n'
 import { markCreated, nextLine, offersAddAnother } from '../lib/masterSave'
 import { FieldLabel } from '../components/FieldHelp'
 import { ls } from '../lib/tenants'
@@ -255,7 +255,7 @@ export function LastRatesPage({ kind }: { kind: 'customer' | 'supplier' }) {
       <div className="toolbar slim">
         <label className="tf"><span>{kind === 'customer' ? 'Customer' : 'Supplier'}</span><MasterSelect kind={kind} value={party} onChange={setParty} testid="lr-party"><option value="">All</option>{parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</MasterSelect></label>
         <label className="tf"><span>Item</span><select value={sku} onChange={e => setSku(e.target.value)} data-testid="lr-item"><option value="">All items</option>{d.items.filter(i => !i.hasVariants).map(i => <option key={i.sku} value={i.sku}>{i.sku} · {i.name}</option>)}</select></label>
-        <label className="list-search"><Search size={15} aria-hidden /><input value={q} onChange={e => setQ(e.target.value)} placeholder="Filter…" aria-label="Filter last rates" /></label>
+        <label className="list-search"><Search size={15} aria-hidden /><input value={q} onChange={e => setQ(e.target.value)} placeholder={tAttr('Filter…')} aria-label={tAttr('Filter last rates')} /></label>
         <span className="chips-count">{tCount(rows.length, 'rate', 'rates')}</span>
       </div>
       <div className="card table-card" data-testid="lr-table"><DataTable rows={rows} onRowClick={r => { if (r.docId) openDrawer(kind === 'customer' ? { kind: 'invoice', id: r.docId } : { kind: 'po', id: r.docId }) }}
@@ -310,7 +310,7 @@ export function OpeningStockPage() {
         <label className="tf"><span>Add item</span><MasterSelect kind="item" value={pick} onChange={v => { add(v); setPick('') }} testid="os-add"><option value="">Choose item…</option>{d.items.filter(i => !i.hasVariants).map(i => <option key={i.sku} value={i.sku}>{i.sku} · {i.name}{i.batchTracked ? ' (batch)' : ''}</option>)}</MasterSelect></label>
         <Btn size="sm" onClick={fill}>Add items with no stock here</Btn>
       </div>
-      <div className="card table-card"><table className="dt line-table line-cards" data-testid="os-lines"><thead><tr><th>Item</th><ItemHeads /><th>Location</th><th>Batch no.</th><th>Made on</th><th>Expiry</th><th className="num">Quantity</th><th className="num">Rate (AED)</th><th className="num">Value (AED)</th><th aria-label="Remove" /></tr></thead><tbody>
+      <div className="card table-card"><table className="dt line-table line-cards" data-testid="os-lines"><thead><tr><th>Item</th><ItemHeads /><th>Location</th><th>Batch no.</th><th>Made on</th><th>Expiry</th><th className="num">Quantity</th><th className="num">Rate (AED)</th><th className="num">Value (AED)</th><th aria-label={tAttr('Remove')} /></tr></thead><tbody>
         {!lines.length && <tr><td colSpan={11} className="empty-cell">No lines yet. Pick an item above. Add the same item again for another location or batch.</td></tr>}
         {lines.map((l, i) => { const it = idx.items.get(l.sku)!; return <tr key={i}>
           <td className="lc-item"><b>{l.sku}</b> <span className="muted">{it.name}</span>{it.batchTracked && <div className="muted small">Batch tracked{it.shelfLifeDays ? ` · ${it.shelfLifeDays} days shelf life` : ''}</div>}</td><ItemCols sku={l.sku} />
@@ -319,7 +319,7 @@ export function OpeningStockPage() {
           <td data-label={tx('Made on')} className={it.batchTracked ? undefined : 'lc-none'}>{it.batchTracked ? <input type="date" value={l.mfg ?? ''} onChange={e => set(i, { mfg: e.target.value || undefined })} aria-label={`Manufacturing date for ${l.sku}`} data-testid={`os-mfg-${i}`} /> : <span className="muted">—</span>}</td>
           <td data-label={tx('Expiry') + (it.hasExpiry ? ' *' : '')} className={it.batchTracked ? undefined : 'lc-none'}>{it.batchTracked ? <input type="date" value={l.expiry ?? ''} onChange={e => set(i, { expiry: e.target.value || undefined })} aria-label={`Expiry for ${l.sku}`} required={!!it.hasExpiry} className={server && it.hasExpiry && Number(l.qty) > 0 && !l.expiry ? 'input-bad' : undefined} data-testid={`os-exp-${i}`} /> : <span className="muted">—</span>}</td>
           <td className="num" data-label={tx('Quantity')}><input type="number" min={0} className="amt" value={l.qty} onChange={e => set(i, { qty: e.target.value, ...(l.value && Number(e.target.value) > 0 ? { cost: String(Math.round(Number(l.value) / Number(e.target.value) * 10000) / 10000) } : {}) })} aria-label={`Quantity for ${l.sku}`} data-testid={`os-qty-${i}`} /> <span className="muted small">{it.uom}</span></td>
-          <td className="num" data-label={tx('Rate (AED)')}><input type="number" min={0} step={0.01} className="amt" value={l.cost} placeholder="Rate" onChange={e => set(i, { cost: e.target.value, value: undefined })} aria-label={`Rate for ${l.sku}`} data-testid={`os-cost-${i}`} /></td>
+          <td className="num" data-label={tx('Rate (AED)')}><input type="number" min={0} step={0.01} className="amt" value={l.cost} placeholder={tAttr('Rate')} onChange={e => set(i, { cost: e.target.value, value: undefined })} aria-label={`Rate for ${l.sku}`} data-testid={`os-cost-${i}`} /></td>
           <td className="num" data-label={tx('Value (AED)')}><input type="number" min={0} step={0.01} className="amt" disabled={!(Number(l.qty) > 0)} value={l.value ?? (Number(l.qty) > 0 && l.cost !== '' ? String(round2(Number(l.qty) * (Number(l.cost) || 0))) : '')} placeholder={Number(l.qty) > 0 ? '0.00' : 'Qty first'}
             onChange={e => { const q = Number(l.qty) || 0; if (q > 0) set(i, { value: e.target.value, cost: e.target.value === '' ? '' : String(Math.round(Number(e.target.value) / q * 10000) / 10000) }) }} aria-label={`Value for ${l.sku}`} data-testid={`os-value-${i}`} /></td>
           <td className="lc-remove"><button className="icon-btn" aria-label={`Remove ${l.sku}`} onClick={() => setLines(ls => ls.filter((_, j) => j !== i))}><Trash2 size={15} /></button></td></tr> })}
@@ -450,7 +450,7 @@ export function AmortizationPage() {
       </div>
       {f && <Section title={ed ? tf('Edit {name}', { name: ed.no }) : 'New amortization schedule'} className="card pad">
         <div className="form-grid" data-testid="amz-form">
-          <Field label="What was paid in advance" wide><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} placeholder="Warehouse rent Jan–Dec 2027" data-testid="amz-name" /></Field>
+          <Field label="What was paid in advance" wide><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} placeholder={tAttr('Warehouse rent Jan–Dec 2027')} data-testid="amz-name" /></Field>
           <Field label="Amount (AED, before VAT)" hint={booked}><input type="number" min={0} step={100} value={f.amount} disabled={!!booked} onChange={e => setF({ ...f, amount: e.target.value })} data-testid="amz-amount" /></Field>
           <Field label="Charge each month to"><MasterSelect kind="account" value={f.expenseAccount} onChange={v => setF({ ...f, expenseAccount: v })} testid="amz-account">{expenses.map(a => <option key={a.code} value={a.code}>{a.code} {a.name}</option>)}</MasterSelect></Field>
           <Field label="First month" hint={monthly}><input type="month" value={f.start} disabled={!!monthly} onChange={e => setF({ ...f, start: e.target.value })} data-testid="amz-start" /></Field>
@@ -505,7 +505,7 @@ export function ChequePrintingPage() {
         </Section>
         <Section title="Write a cheque" className="card pad">
           <div className="form-grid">
-            <Field label="Pay to" wide><input list="chq-payees" value={f.payee} onChange={e => setF({ ...f, payee: e.target.value })} placeholder="Supplier or payee name" data-testid="chq-payee" /><datalist id="chq-payees">{d.suppliers.map(s => <option key={s.id} value={s.name} />)}</datalist></Field>
+            <Field label="Pay to" wide><input list="chq-payees" value={f.payee} onChange={e => setF({ ...f, payee: e.target.value })} placeholder={tAttr('Supplier or payee name')} data-testid="chq-payee" /><datalist id="chq-payees">{d.suppliers.map(s => <option key={s.id} value={s.name} />)}</datalist></Field>
             <Field label="Amount (AED)"><input type="number" min={0} step={0.01} value={f.amount} onChange={e => setF({ ...f, amount: e.target.value })} data-testid="chq-amount" /></Field>
             <Field label="Cheque date"><input type="date" value={f.date} onChange={e => setF({ ...f, date: e.target.value })} /></Field>
             <label className="check-row"><input type="checkbox" checked={f.acPayee} onChange={e => setF({ ...f, acPayee: e.target.checked })} /> Cross "A/C Payee Only"</label>
@@ -560,8 +560,8 @@ export function ControlsPage() {
         {opt({ k: "creditDays", label: "Credit days", hint: "An order for a customer who has an invoice unpaid beyond their credit days (plus grace days) is held, refused, warned, or not checked.", options: [['hold', 'Hold for approval'], ['block', 'Refuse'], ['warn', 'Warn only'], ['off', 'Off']] })}
         {opt({ k: "customerRisk", label: "Customer rating", hint: "Each customer is rated A to D from their own history: paying on time, what is overdue, margin, returns and how often they buy. Selling to a customer rated C or D warns the salesman; Refuse also stops a sale on credit to a D customer unless Finance gives a reason.", options: [['block', 'Refuse D'], ['warn', 'Warn only'], ['off', 'Off']] })}
         <FreezeRow ro={ro} set={n => set({ freezeAfter: n })} />
-        <div className="ctl-row"><div><b>Grace days</b><p className="small muted">Days after the due date before the credit days control applies.</p></div><input type="number" aria-label="Grace days" min={0} max={120} value={c.graceDays} disabled={ro} onChange={e => set({ graceDays: Math.max(0, Number(e.target.value) || 0) })} data-testid="ctl-grace" style={{ width: 90 }} /></div>
-        <div className="ctl-row"><div><b>Highest line discount</b><p className="small muted">The most a salesperson can give on one sales order line, in %. A discount on the whole order is checked against the bottom price.</p></div><input type="number" aria-label="Highest line discount (%)" min={0} max={100} value={c.maxLineDiscount} disabled={ro} onChange={e => set({ maxLineDiscount: Math.min(100, Math.max(0, Number(e.target.value) || 0)) })} data-testid="ctl-maxdisc" style={{ width: 90 }} /></div>
+        <div className="ctl-row"><div><b>Grace days</b><p className="small muted">Days after the due date before the credit days control applies.</p></div><input type="number" aria-label={tAttr('Grace days')} min={0} max={120} value={c.graceDays} disabled={ro} onChange={e => set({ graceDays: Math.max(0, Number(e.target.value) || 0) })} data-testid="ctl-grace" style={{ width: 90 }} /></div>
+        <div className="ctl-row"><div><b>Highest line discount</b><p className="small muted">The most a salesperson can give on one sales order line, in %. A discount on the whole order is checked against the bottom price.</p></div><input type="number" aria-label={tAttr('Highest line discount (%)')} min={0} max={100} value={c.maxLineDiscount} disabled={ro} onChange={e => set({ maxLineDiscount: Math.min(100, Math.max(0, Number(e.target.value) || 0)) })} data-testid="ctl-maxdisc" style={{ width: 90 }} /></div>
       </div>
       <DemoScope>User access (who can see, create, post and export in each module, and which branches) is set per role in Settings › Users & Roles; approval limits for discounts, margin and purchase orders are under Settings › Company Profile.</DemoScope>
     </div>

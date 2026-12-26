@@ -1,7 +1,7 @@
 import { ItemCols, ItemHeads } from '../components/ItemFacts'
 import { CustomerSummary } from '../components/CrmWriting'
 import { ConversationPanel } from '../components/Conversation'
-import { t as tx, tf } from '../lib/i18n'
+import { t as tx, tf, tAttr } from '../lib/i18n'
 /* CRM drawers: a lead (with conversion), a task / call / meeting, and the activity panel shown on leads, deals and customers. */
 import { MasterSelect } from '../components/MasterSelect'
 import { useMemo, useState } from 'react'
@@ -79,13 +79,13 @@ export function LeadView({ id }: { id: string }) {
         </div>
       </Section> })()}
       {!closed && l.status !== 'Unqualified' && <Section title="Status">
-        <div className="stepper" role="group" aria-label="Lead status">
+        <div className="stepper" role="group" aria-label={tAttr('Lead status')}>
           {(['New', 'Contacted', 'Qualified'] as const).map(s => <button key={s} disabled={busy || !can('crm', 'create')} className={cx(l.status === s && 'on')} aria-pressed={l.status === s} onClick={() => status(s)} data-testid={`lead-status-${s}`}>{s}</button>)}
           <button disabled className="">{tx('Converted')}</button>
         </div>
       </Section>}
       {unq !== null && <Section title="Why is this lead not qualified?">
-        <div className="inline-form"><input value={unq} onChange={e => setUnq(e.target.value)} placeholder="e.g. No budget this year, wrong contact, only buys abroad" aria-label="Reason" data-testid="lead-unq-reason" style={{ minWidth: 320 }} />
+        <div className="inline-form"><input value={unq} onChange={e => setUnq(e.target.value)} placeholder={tAttr('e.g. No budget this year, wrong contact, only buys abroad')} aria-label={tAttr('Reason')} data-testid="lead-unq-reason" style={{ minWidth: 320 }} />
           <Btn variant="primary" disabled={busy} onClick={() => void run(x => setLeadStatus(x, l.id, 'Unqualified', user.id, unq), () => leadStatusOnServer(l.id, 'Unqualified', unq), `${l.no} marked not qualified.`).then(done => { if (done) setUnq(null) })} data-testid="lead-unq-save">Save</Btn><Btn variant="ghost" onClick={() => setUnq(null)}>Cancel</Btn></div>
       </Section>}
       {conv && <Section title="Convert lead" className="card pad">
@@ -104,8 +104,8 @@ export function LeadView({ id }: { id: string }) {
         </div>
         <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={convert} data-testid="conv-save">Convert</Btn><Btn variant="ghost" onClick={() => setConv(null)}>Cancel</Btn></div>
       </Section>}
-      {!!l.items?.length && <Section title="Products of interest"><div className="table-card"><table className="dt compact-table" data-testid="lead-products"><thead><tr><th>Item</th><ItemHeads /><th className="num">Quantity</th><th>Note</th></tr></thead>
-        <tbody>{l.items.map(i => <tr key={i.sku}><td><ProfileLink type="items" id={i.sku}>{idx.items.get(i.sku)?.name ?? i.sku}</ProfileLink> <span className="muted small">{i.sku}</span></td><ItemCols sku={i.sku} /><td className="num">{fmtQty(i.qty)}</td><td>{i.note}</td></tr>)}</tbody></table></div></Section>}
+      {!!l.items?.length && <Section title="Products of interest"><div className="table-card"><table className="dt compact-table dt-stack" data-testid="lead-products"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th className="num">{tx('Quantity')}</th><th>{tx('Note')}</th></tr></thead>
+        <tbody>{l.items.map(i => <tr key={i.sku}><td><ProfileLink type="items" id={i.sku}>{idx.items.get(i.sku)?.name ?? i.sku}</ProfileLink> <span className="muted small">{i.sku}</span></td><ItemCols sku={i.sku} /><td data-stack-label={tx('Quantity')} className="num">{fmtQty(i.qty)}</td><td data-stack-label={tx('Note')}>{i.note}</td></tr>)}</tbody></table></div></Section>}
       {l.notes && <Section title="Notes"><p className="small">{l.notes}</p></Section>}
       {!closed && <CustomerSummary about={{ kind: 'lead', id: l.id }} />}
       <ActivityPanel kind="lead" id={l.id} closed={closed} />
@@ -141,9 +141,9 @@ export function LeadForm({ id }: { id?: string }) {
       <LeadTwin f={f} id={existing?.id} />
       <div className="form-grid">
         <Field label="Type"><select value={f.partyType ?? 'company'} onChange={e => set('partyType', e.target.value as Lead['partyType'])} data-testid="lead-type"><option value="company">Company</option><option value="individual">Individual</option></select></Field>
-        <Field label="Name"><input value={f.name} onChange={e => set('name', e.target.value)} placeholder="e.g. Omar Haddad" data-testid="lead-name" /></Field>
-        <Field label="Company"><input value={f.company} onChange={e => set('company', e.target.value)} placeholder="e.g. Sky Towers Facilities LLC" data-testid="lead-company" /></Field>
-        <Field label="Job title"><input value={f.designation ?? ''} onChange={e => set('designation', e.target.value)} placeholder="e.g. Facilities Manager" /></Field>
+        <Field label="Name"><input value={f.name} onChange={e => set('name', e.target.value)} placeholder={tAttr('e.g. Omar Haddad')} data-testid="lead-name" /></Field>
+        <Field label="Company"><input value={f.company} onChange={e => set('company', e.target.value)} placeholder={tAttr('e.g. Sky Towers Facilities LLC')} data-testid="lead-company" /></Field>
+        <Field label="Job title"><input value={f.designation ?? ''} onChange={e => set('designation', e.target.value)} placeholder={tAttr('e.g. Facilities Manager')} /></Field>
         <Field label="Email"><input type="email" value={f.email} onChange={e => set('email', e.target.value)} data-testid="lead-email" /></Field>
         <Field label="Mobile / WhatsApp"><input value={f.phone} onChange={e => set('phone', e.target.value)} data-testid="lead-phone" /></Field>
         <Field label="TRN" hint="15 digits, if they are registered for VAT"><input value={f.trn ?? ''} inputMode="numeric" maxLength={15} onChange={e => set('trn', e.target.value.trim())} data-testid="lead-trn" /></Field>
@@ -157,7 +157,7 @@ export function LeadForm({ id }: { id?: string }) {
         <BranchField value={f.branchId} onChange={v => setF(x => ({ ...x, branchId: v }))} testid="lead-branch" />
         <Field label="Estimated value (AED)"><input type="number" min={0} step={500} value={f.estValue} onChange={e => set('estValue', Number(e.target.value))} data-testid="lead-value" /></Field>
         {!existing && <Field label="Next follow-up" hint="Books a call on this day for the owner"><input type="date" value={f.followUp ?? ''} min={today()} onChange={e => set('followUp', e.target.value)} data-testid="lead-followup" /></Field>}
-        <Field label="Notes" wide><textarea rows={3} value={f.notes ?? ''} onChange={e => set('notes', e.target.value)} placeholder="What they need, budget, timing, who decides" /></Field>
+        <Field label="Notes" wide><textarea rows={3} value={f.notes ?? ''} onChange={e => set('notes', e.target.value)} placeholder={tAttr('What they need, budget, timing, who decides')} /></Field>
       </div>
       <LeadItems items={f.items ?? []} onChange={fn => setF(x => ({ ...x, items: fn(x.items ?? []) }))} />
     </Drawer>
@@ -191,7 +191,7 @@ export function ActivityForm({ id, type, related, due, time, subject }: { id?: s
   return (
     <Drawer title={existing ? `Edit ${existing.no}` : f.done ? `Log ${f.type === 'Email' ? 'an' : 'a'} ${verb}` : `New ${verb}`} subtitle="Every follow-up has a date and an owner, so nothing slips."
       footer={<Actions><Btn perm={['crm', 'create']} variant="primary" disabled={busy || (f.done && !cameReady(came))} onClick={save} data-testid="act-save">{existing ? 'Save' : f.done ? `Log ${verb}` : `Schedule ${verb}`}</Btn></Actions>}>
-      {!existing && <div className="seg" role="radiogroup" aria-label="Type">{ACTIVITY_TYPES.map(t => <button key={t} role="radio" aria-checked={f.type === t} className={cx('seg-btn', f.type === t && 'on')} onClick={() => setF(x => ({ ...x, type: t, minutes: usualMinutes(t) }))} data-testid={`act-type-${t}`}>{typeIcon(t)} {t}</button>)}</div>}
+      {!existing && <div className="seg" role="radiogroup" aria-label={tAttr('Type')}>{ACTIVITY_TYPES.map(t => <button key={t} role="radio" aria-checked={f.type === t} className={cx('seg-btn', f.type === t && 'on')} onClick={() => setF(x => ({ ...x, type: t, minutes: usualMinutes(t) }))} data-testid={`act-type-${t}`}>{typeIcon(t)} {t}</button>)}</div>}
       <div className="form-grid">
         <Field label="Subject" wide><input value={f.subject} onChange={e => set('subject', e.target.value)} placeholder={f.type === 'Call' ? 'e.g. Follow up on the quotation' : f.type === 'Meeting' ? 'e.g. Site visit' : f.type === 'Visit' ? 'e.g. Measure the site' : f.type === 'Email' ? 'e.g. Send the revised offer' : 'e.g. Send the datasheets'} data-testid="act-subject" /></Field>
         <Field label="About"><select value={f.related.kind} onChange={e => set('related', { kind: e.target.value as RelatedKind, id: '' })} data-testid="act-rel-kind" disabled={!!related && !existing}><option value="lead">A lead</option><option value="customer">A customer</option><option value="deal">A deal</option></select></Field>
@@ -205,7 +205,7 @@ export function ActivityForm({ id, type, related, due, time, subject }: { id?: s
         {(f.type === 'Call' || f.type === 'Email') && <Field label="Direction"><select value={f.direction} onChange={e => set('direction', e.target.value as 'Outbound' | 'Inbound')}><option>Outbound</option><option>Inbound</option></select></Field>}
         {<BranchField value={f.branchId} onChange={v => setF(x => ({ ...x, branchId: v }))} testid="act-branch" />}
         {timed && <Field label="Minutes"><input type="number" min={0} value={f.minutes} onChange={e => set('minutes', Number(e.target.value))} /></Field>}
-        {placed && <Field label="Where" wide><input data-testid="act-where" value={f.location} onChange={e => set('location', e.target.value)} placeholder="Client office, site, showroom or video call" /></Field>}
+        {placed && <Field label="Where" wide><input data-testid="act-where" value={f.location} onChange={e => set('location', e.target.value)} placeholder={tAttr('Client office, site, showroom or video call')} /></Field>}
         <Field label="Notes" wide><textarea rows={2} value={f.notes} onChange={e => set('notes', e.target.value)} /></Field>
         {!f.done && <Field label="Repeat"><select value={f.repeat ?? ''} onChange={e => set('repeat', (e.target.value || undefined) as Repeat | undefined)} data-testid="act-repeat"><option value="">{tx('Does not repeat')}</option>{REPEATS.map(r => <option key={r} value={r}>{tx(r)}</option>)}</select></Field>}
         {!f.done && f.repeat && <Field label="Repeat until" hint={tx('Leave empty to go on until you cancel it')}><input type="date" min={f.due} value={f.repeatUntil} onChange={e => set('repeatUntil', e.target.value)} data-testid="act-repeat-until" /></Field>}

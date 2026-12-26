@@ -41,6 +41,7 @@ import { DEC22_AR } from './i18n-dec22'
 import { DEC23_AR } from './i18n-dec23'
 import { DEC26_AR } from './i18n-dec26'
 import { FREEZE_AR } from './i18n-freeze'
+import { UAT26_AR } from './i18n-uat26'
 import { DEC24_AR } from './i18n-dec24'
 import { DEC25_AR } from './i18n-dec25'
 import { EXPIRY_AR } from './i18n-expiry'
@@ -239,6 +240,7 @@ for (const [k, v] of Object.entries(DN_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(DEC22_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(DEC26_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(FREEZE_AR)) if (!(k in AR)) AR[k] = v
+for (const [k, v] of Object.entries(UAT26_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(DEC23_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(DEC24_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(HOMETABS_AR)) if (!(k in AR)) AR[k] = v
@@ -292,6 +294,15 @@ export function iso(v: string | number): string {
 /** Always left to right inside Arabic text: a phone number, an IBAN, a TRN. */
 export function isoLtr(v: string | number): string {
   return current === 'ar' && v !== '' ? LRI + v + PDI : String(v)
+}
+/** 26 Dec (UAT, Arabic: boxes in tooltips): the marks above are invisible in the page, but a browser's own tooltip may draw them
+ *  as small boxes, so text for a title, placeholder or aria-label carries none. */
+export const plainAttr = (s: string): string => s.replace(/[\u2066-\u2069]/g, '')
+/** A tooltip, a placeholder or a spoken name, in the screen's language. */
+export const tAttr = (s: string): string => {
+  const out = plainAttr(t(s))
+  // a sample such as "e.g. Al Quoz" keeps the sample as it would be typed; only the words around it are translated
+  return current === 'ar' && out === s && s.startsWith('e.g. ') ? `مثال: ${s.slice(5)}` : out
 }
 /** The same, for a sentence whose values are elements (a bold amount, a link): the translated words and the values in order. */
 export function tfParts<T>(template: string, vals: Record<string, T>): (string | T)[] {
