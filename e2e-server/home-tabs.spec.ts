@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { showAllHome } from './home-open'
 import { forgetBranches } from './branch-memory'
 
 /*
@@ -61,6 +62,7 @@ test('setup: sales by two salespeople in two branches, receipts, cheques, quotat
 test('Owner: Overview is the Home of before; Sales and profit shows each day against its target and opens the invoices behind it', async ({ page }) => {
   await signIn(page, 'layla')
   await expect(page.getByTestId('home-tab-overview')).toHaveAttribute('aria-selected', 'true')
+  await showAllHome(page)
   for (const w of ['hw-trend', 'hw-attention', 'hw-category', 'hw-branch', 'hw-ar-age', 'hw-customers', 'hw-products', 'hw-inventory', 'hw-stock-flow', 'home-dash']) await expect(page.getByTestId(w)).toBeVisible({ timeout: 20_000 })
   await expect(page.getByTestId('hw-daily-sales')).toHaveCount(0)
   await shot(page, '01-owner-overview')

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { showAllHome } from './home-open'
 import { forgetBranches } from './branch-memory'
 
 /*
@@ -34,7 +35,9 @@ test('Owner lands on Home after sign-in: one search, the KPI board and big butto
   // one search on the page: the big box, not the top bar's
   await expect(page.getByTestId('home-search')).toBeVisible()
   await expect(page.locator('.topbar .search:not(.search-home)')).toHaveCount(0)
-  // the whole board for the owner, money first
+  // four figures first; the whole board for the owner, money first, once opened
+  expect(await kpis(page)).toEqual(['sales', 'ar', 'cash', 'low'])
+  await showAllHome(page)
   expect(await kpis(page)).toEqual(['sales', 'ar', 'cash', 'low', 'ap', 'value', 'po', 'transit'])
   expect((await tiles(page)).slice(0, 4)).toEqual(['invoices', 'quotations', 'sales-orders', 'receipts'])
   expect((await tiles(page)).length).toBe(12)
@@ -79,6 +82,8 @@ test('every role gets its own board and buttons, only for what it may open', asy
   // Finance: money and stock value, no settings-only screens
   await signIn(page, 'arjun')
   await expect(page.getByTestId('home-page')).toBeVisible()
+  expect(await kpis(page)).toEqual(['sales', 'ar', 'ap', 'cash'])
+  await showAllHome(page)
   expect(await kpis(page)).toEqual(['sales', 'ar', 'ap', 'cash', 'value', 'po', 'low', 'transit'])
   expect((await tiles(page)).slice(0, 6)).toEqual(['invoices', 'receipts', 'bills', 'supplier-payments', 'bank', 'pnl'])
   await expect(page.getByTestId('home-more-insights')).toBeVisible()
@@ -142,7 +147,8 @@ test('Home on a phone: fits the screen, two buttons a row, and the Home tab come
   await signIn(page, 'aisha')
   await expect(page.getByTestId('home-page')).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
-  const a = (await page.getByTestId('home-go-quotations').boundingBox())!, b = (await page.getByTestId('home-go-sales-orders').boundingBox())!
+  // both buttons are measured in one step: the charts above them are still loading, and two steps could straddle that
+  const [a, b] = await page.evaluate(() => ['home-go-quotations', 'home-go-sales-orders'].map(id => { const r = document.querySelector(`[data-testid="${id}"]`)!.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width } }))
   expect(Math.abs(a.y - b.y)).toBeLessThan(2)
   expect(b.x).toBeGreaterThan(a.x + a.width - 1)
   await shot(page, '06-sales-home-390')

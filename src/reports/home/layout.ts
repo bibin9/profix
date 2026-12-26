@@ -66,9 +66,9 @@ export const KPI_ORDER: Record<Starter, string[]> = {
 const w = (kind: WidgetKind, o: Partial<WidgetCfg> = {}): WidgetCfg => ({ id: kind, kind, size: kindDef(kind)!.size, viz: kindDef(kind)!.viz[0], theme: 'auto', ...o })
 export const STARTER_WIDGETS: Record<Starter, WidgetCfg[]> = {
   // pie charts (donuts) where the figure is a whole that splits into parts: sales by category, money owed by age, stock value by category (10 Dec)
-  owner: [w('trend'), w('attention'), w('margin-6m'), w('category'), w('branch'), w('ar-age', { viz: 'donut' }), w('ageing-both'), w('customers'), w('products'), w('inventory', { dim: 'category', viz: 'donut' }), w('stock-flow'), w('classic')],
-  finance: [w('trend'), w('attention'), w('margin-6m'), w('ar-age', { viz: 'donut' }), w('ageing-both'), w('branch'), w('category'), w('customers', { measure: 'gp' }), w('inventory', { dim: 'category', viz: 'donut' }), w('classic')],
-  sales: [w('trend'), w('attention'), w('margin-6m'), w('category'), w('branch', { viz: 'donut' }), w('customers'), w('products'), w('classic')],
+  owner: [w('trend'), w('attention'), w('category'), w('ar-age', { viz: 'donut' }), w('branch'), w('margin-6m'), w('ageing-both'), w('customers'), w('products'), w('inventory', { dim: 'category', viz: 'donut' }), w('stock-flow'), w('classic')],
+  finance: [w('trend'), w('attention'), w('ar-age', { viz: 'donut' }), w('category'), w('ageing-both'), w('margin-6m'), w('branch'), w('customers', { measure: 'gp' }), w('inventory', { dim: 'category', viz: 'donut' }), w('classic')],
+  sales: [w('trend'), w('attention'), w('category'), w('customers'), w('margin-6m'), w('branch', { viz: 'donut' }), w('products'), w('classic')],
   warehouse: [w('inventory', { size: 'l' }), w('attention'), w('stock-flow'), w('inventory', { id: 'inventory-cat', dim: 'category', viz: 'donut' }), w('classic')],
   hr: [w('attention', { size: 'm' }), w('classic')],
 }
