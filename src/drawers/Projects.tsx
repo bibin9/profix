@@ -43,8 +43,8 @@ export function ProjectView({ id }: { id: string }) {
         {s.invoices.length > 0 && <div className="mt">{s.invoices.map(i => <div key={i.id} className="wh-row small"><button className="link" onClick={() => openDrawer({ kind: 'invoice', id: i.id })}>{i.no}</button><span>{fmtDate(i.date)} · {fmtAED(i.total)}</span></div>)}</div>}
       </Section>}
       <Section title={`Tasks (${tasks.length})`}>
-        <div className="dt-wrap"><table className="dt compact"><thead><tr><th>{tx('Task')}</th><th>{tx('Who')}</th><th>{tx('Due')}</th><th className="num">{tx('Hours')}</th><th>{tx('Status')}</th></tr></thead>
-          <tbody>{tasks.map(t => <tr key={t.id}><td>{t.title}</td><td>{emp(t.empId)}</td><td>{fmtDate(t.due)}</td><td className="num">{ts.filter(x => x.taskId === t.id).reduce((a, x) => a + x.hours, 0)}{t.estHours ? ` / ${t.estHours}` : ''}</td><td><StatusBadge status={t.status} /></td></tr>)}</tbody></table></div>
+        <div className="dt-wrap"><table className="dt compact dt-stack"><thead><tr><th>{tx('Task')}</th><th>{tx('Who')}</th><th>{tx('Due')}</th><th className="num">{tx('Hours')}</th><th>{tx('Status')}</th></tr></thead>
+          <tbody>{tasks.map(t => <tr key={t.id}><td>{t.title}</td><td data-stack-label={tx('Who')}>{emp(t.empId)}</td><td data-stack-label={tx('Due')}>{fmtDate(t.due)}</td><td data-stack-label={tx('Hours')} className="num">{ts.filter(x => x.taskId === t.id).reduce((a, x) => a + x.hours, 0)}{t.estHours ? ` / ${t.estHours}` : ''}</td><td data-stack-label={tx('Status')}><StatusBadge status={t.status} /></td></tr>)}</tbody></table></div>
         {p.status === 'Open' && can('projects', 'create') && <div className="form-grid mt">
           <Field label="New task"><input value={task.title} onChange={e => setTask({ ...task, title: e.target.value })} placeholder={tAttr('e.g. Install emergency lights')} data-testid="task-title" /></Field>
           <Field label="Who"><select value={task.empId} onChange={e => setTask({ ...task, empId: e.target.value })}><option value="">Unassigned</option>{idx.data.employees.filter(e => e.status !== 'Left').map(e => <option key={e.id} value={e.id}>{e.name}</option>)}</select></Field>

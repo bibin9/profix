@@ -26,12 +26,12 @@ export function BOMView({ id }: { id: string }) {
       footer={<Actions>{!b.isDefault && <Btn perm={['manufacturing', 'post']} disabled={busy} onClick={() => act(d => setDefaultBOM(d, b.id, user.id), `${b.no} is now the default for ${b.sku}.`)}>Make default</Btn>}
         <Btn perm={['manufacturing', 'create']} variant="primary" onClick={() => openDrawer({ kind: 'wo-new', bomId: b.id })} data-testid="bom-make">Make this</Btn></Actions>}>
       <Section title="Components">
-        <table className="dt"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th className="num">{tx('Qty')}</th><th className="num">{tx('Unit cost')}</th><th className="num">{tx('Cost per unit made')}</th></tr></thead>
-          <tbody>{c.lines.map(l => <tr key={l.sku}><td><b><ItemLink sku={l.sku} /></b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><ItemCols sku={l.sku} /><td className="num">{l.qty}</td><td className="num">{fmtAED(l.unit)}</td><td className="num">{fmtAED(l.cost)}</td></tr>)}</tbody></table>
+        <table className="dt dt-stack"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th className="num">{tx('Qty')}</th><th className="num">{tx('Unit cost')}</th><th className="num">{tx('Cost per unit made')}</th></tr></thead>
+          <tbody>{c.lines.map(l => <tr key={l.sku}><td><b><ItemLink sku={l.sku} /></b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><ItemCols sku={l.sku} /><td data-stack-label={tx('Qty')} className="num">{l.qty}</td><td data-stack-label={tx('Unit cost')} className="num">{fmtAED(l.unit)}</td><td data-stack-label={tx('Cost per unit made')} className="num">{fmtAED(l.cost)}</td></tr>)}</tbody></table>
       </Section>
       <Section title={`Operations (${opsMinutes(b)} minutes)`}>
-        <table className="dt"><thead><tr><th>{tx('Step')}</th><th className="num">{tx('Minutes')}</th><th className="num">{tx('Rate per hour')}</th><th className="num">{tx('Cost')}</th></tr></thead>
-          <tbody>{b.operations.map(o => <tr key={o.name}><td>{o.name}</td><td className="num">{o.minutes}</td><td className="num">{fmtAED(o.ratePerHour)}</td><td className="num">{fmtAED(o.minutes / 60 * o.ratePerHour)}</td></tr>)}</tbody></table>
+        <table className="dt dt-stack"><thead><tr><th>{tx('Step')}</th><th className="num">{tx('Minutes')}</th><th className="num">{tx('Rate per hour')}</th><th className="num">{tx('Cost')}</th></tr></thead>
+          <tbody>{b.operations.map(o => <tr key={o.name}><td>{o.name}</td><td data-stack-label={tx('Minutes')} className="num">{o.minutes}</td><td data-stack-label={tx('Rate per hour')} className="num">{fmtAED(o.ratePerHour)}</td><td data-stack-label={tx('Cost')} className="num">{fmtAED(o.minutes / 60 * o.ratePerHour)}</td></tr>)}</tbody></table>
       </Section>
       <History docId={b.id} />
     </Drawer>
@@ -96,8 +96,8 @@ export function WOView({ id }: { id: string }) {
         {short.length > 0 && <Btn perm={['manufacturing', 'create']} disabled={busy} onClick={() => act(d => requestShortages(d, wo.id, user.id), 'Material request raised for the shortages.')} data-testid="wo-request">{wo.mrIds?.length ? 'Request again' : 'Request missing materials'}</Btn>}
       </Actions> : undefined}>
       <Section title={live ? `Materials for the ${left} still to make` : 'Materials'}>
-        <table className="dt" data-testid="wo-needs"><thead><tr><th>{tx('Component')}</th><ItemHeads /><th className="num">{tx('Needed')}</th><th className="num">{tx('Free in stock')}</th><th className="num">{tx('Short')}</th></tr></thead>
-          <tbody>{needs.map(n => <tr key={n.sku}><td><b>{n.sku}</b> <span className="muted">{idx.items.get(n.sku)?.name}</span></td><ItemCols sku={n.sku} /><td className="num">{n.need}</td><td className="num">{n.free}</td><td className="num">{n.short ? <b className="neg">{n.short}</b> : '—'}</td></tr>)}</tbody></table>
+        <table className="dt dt-stack" data-testid="wo-needs"><thead><tr><th>{tx('Component')}</th><ItemHeads /><th className="num">{tx('Needed')}</th><th className="num">{tx('Free in stock')}</th><th className="num">{tx('Short')}</th></tr></thead>
+          <tbody>{needs.map(n => <tr key={n.sku}><td><b>{n.sku}</b> <span className="muted">{idx.items.get(n.sku)?.name}</span></td><ItemCols sku={n.sku} /><td data-stack-label={tx('Needed')} className="num">{n.need}</td><td data-stack-label={tx('Free in stock')} className="num">{n.free}</td><td data-stack-label={tx('Short')} className="num">{n.short ? <b className="neg">{n.short}</b> : '—'}</td></tr>)}</tbody></table>
       </Section>
       {(wo.mrIds ?? []).length > 0 && <p className="small" data-testid="wo-mrs">Materials requested: {(wo.mrIds ?? []).map(id => idx.data.materialRequests.find(m => m.id === id)).filter(Boolean).map(m => <button key={m!.id} className="link" onClick={() => openDrawer({ kind: 'mr', id: m!.id })}>{m!.no} ({m!.status})</button>)}</p>}
       {live && <Section title="Book production">

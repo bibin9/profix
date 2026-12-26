@@ -1599,7 +1599,7 @@ export function InvoiceView({ id, draft }: { id: string; draft?: DraftEdit }) {
       </Section>}
       {server && <InvoiceSettled inv={inv} bal={bal} />}
       {returns.length > 0 && <Section title="Returns and credit notes">
-        <table className="dt"><tbody>{returns.map(r => <tr key={r.id} className="clickable" onClick={() => openDrawer({ kind: 'srn', id: r.id })}><td className="link">{r.creditNoteNo}</td><td>{fmtDate(r.date)}</td><td>{r.reason}</td><td className="num">{fmtAED(r.total)}</td></tr>)}</tbody></table>
+        <table className="dt dt-stack" data-testid="inv-returns"><tbody>{returns.map(r => <tr key={r.id} className="clickable" onClick={() => openDrawer({ kind: 'srn', id: r.id })}><td className="link">{r.creditNoteNo}</td><td data-stack-label={tx('Date')}>{fmtDate(r.date)}</td><td data-stack-label={tx('Reason')}>{r.reason}</td><td className="num" data-stack-label={tx('Total')}>{fmtAED(r.total)}</td></tr>)}</tbody></table>
       </Section>}
       {detail && <DeliveryReceiptPanel inv={detail} open={drcOpen} setOpen={setDrcOpen} onSaved={putDetail} />}
       {inv.soId && <p><button className="link" onClick={() => openDrawer({ kind: 'so', id: inv.soId! })}>{tx('Open source sales order')}</button>{inv.soIds?.map(id => <span key={id}> · <button className="link" data-testid={`inv-also-so-${id}`} onClick={() => openDrawer({ kind: 'so', id })}>{idx.data.salesOrders.find(s => s.id === id)?.no ?? id}</button></span>)}</p>}
@@ -1664,10 +1664,10 @@ function DeliveryReceiptPanel({ inv, open, setOpen, onSaved }: { inv: SInvDetail
     .then(r => { if (r) { if (r.lines && r.receipts) onSaved?.(r); setOpen(false); setWho(''); setNote(''); setQty({}) } })
   // Round 2: the step's button is the panel footer's Record delivery receipt (as Receive payment is), so the card does not repeat it
   return <Section title="Delivery receipt">
-    <table data-qcols="4 5 6 7 8" className="dt" data-testid="drc-lines"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th className="num">{tx('Invoiced')}</th><th className="num">{tx('Delivered')}</th><th className="num">{tx('Signed for')}</th><th className="num" title={tAttr('Still to reach the customer and be signed for')}>{tx('Waiting')}</th>{open && <th className="num">{tx('Signed for now')}</th>}</tr></thead>
-      <tbody>{stock.map(l => <tr key={l.lineNo}><td><ItemLink sku={l.sku} /> <span className="muted">{l.name}</span></td><ItemCols sku={l.sku} desc={l.description} /><td className="num">{fmtQty(Number(l.qty))}</td><td className="num">{fmtQty(Number(l.delivered) - Number(l.returned))}</td>
-        <td className="num">{fmtQty(Number(l.received))}</td><td className="num"><span data-testid={`drc-wait-${l.sku}`}>{fmtQty(waitingOf(l))}</span>{Number(l.toDeliver) > 0 && <div className="small muted" data-testid={`drc-undelivered-${l.sku}`}>{tf('{n} not delivered yet', { n: fmtQty(Number(l.toDeliver)) })}</div>}</td>
-        {open && <td className="num"><input type="number" min={0} max={Number(l.toReceive)} disabled={!(Number(l.toReceive) > 0)} value={q(l)} onChange={e => setQty({ ...qty, [l.lineNo]: e.target.value })} style={{ width: 76 }} aria-label={`Signed for now ${l.sku}`} data-testid={`drc-qty-${l.sku}`} /></td>}</tr>)}</tbody></table>
+    <table data-qcols="4 5 6 7 8" className="dt dt-stack" data-testid="drc-lines"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th className="num">{tx('Invoiced')}</th><th className="num">{tx('Delivered')}</th><th className="num">{tx('Signed for')}</th><th className="num" title={tAttr('Still to reach the customer and be signed for')}>{tx('Waiting')}</th>{open && <th className="num">{tx('Signed for now')}</th>}</tr></thead>
+      <tbody>{stock.map(l => <tr key={l.lineNo}><td><ItemLink sku={l.sku} /> <span className="muted">{l.name}</span></td><ItemCols sku={l.sku} desc={l.description} /><td data-stack-label={tx('Invoiced')} className="num">{fmtQty(Number(l.qty))}</td><td data-stack-label={tx('Delivered')} className="num">{fmtQty(Number(l.delivered) - Number(l.returned))}</td>
+        <td data-stack-label={tx('Signed for')} className="num">{fmtQty(Number(l.received))}</td><td data-stack-label={tx('Waiting')} className="num"><div><span data-testid={`drc-wait-${l.sku}`}>{fmtQty(waitingOf(l))}</span>{Number(l.toDeliver) > 0 && <div className="small muted" data-testid={`drc-undelivered-${l.sku}`}>{tf('{n} not delivered yet', { n: fmtQty(Number(l.toDeliver)) })}</div>}</div></td>
+        {open && <td data-stack-label={tx('Signed for now')} className="num"><input type="number" min={0} max={Number(l.toReceive)} disabled={!(Number(l.toReceive) > 0)} value={q(l)} onChange={e => setQty({ ...qty, [l.lineNo]: e.target.value })} style={{ width: 76 }} aria-label={`Signed for now ${l.sku}`} data-testid={`drc-qty-${l.sku}`} /></td>}</tr>)}</tbody></table>
     {open && <div className="form-grid" data-testid="drc-form">
       <Field label="Received by" required><input value={who} onChange={e => setWho(e.target.value)} placeholder={tx('Name as on the signed delivery receipt')} data-testid="drc-who" autoFocus /></Field>
       <Field label="Date"><input type="date" value={date} max={today()} min={inv.date} onChange={e => setDate(e.target.value)} data-testid="drc-date" /></Field>
@@ -1678,8 +1678,8 @@ function DeliveryReceiptPanel({ inv, open, setOpen, onSaved }: { inv: SInvDetail
       <Btn variant="ghost" onClick={() => { setOpen(false); setQty({}) }} data-testid="drc-cancel">Cancel</Btn>
       {over && <span className="neg small">{tx('More than is waiting to be signed for.')}</span>}
     </div>}
-    {inv.receipts.length > 0 && <table className="dt" data-testid="drc-list"><thead><tr><th>{tGoods('Receipt')}</th><th>{tx('Date')}</th><th>{tx('Signed by')}</th><th>{tx('Items')}</th><th>{tx('Note')}</th></tr></thead>
-      <tbody>{inv.receipts.map(r => <tr key={r.id}><td>{r.docNo}</td><td>{fmtDate(r.date)}</td><td>{r.receivedBy}</td><td>{r.lines.map(l => `${l.sku} × ${fmtQty(Number(l.qty))}`).join(', ')}</td><td className="muted">{r.note}</td></tr>)}</tbody></table>}
+    {inv.receipts.length > 0 && <table className="dt dt-stack" data-testid="drc-list"><thead><tr><th>{tGoods('Receipt')}</th><th>{tx('Date')}</th><th>{tx('Signed by')}</th><th>{tx('Items')}</th><th>{tx('Note')}</th></tr></thead>
+      <tbody>{inv.receipts.map(r => <tr key={r.id}><td>{r.docNo}</td><td data-stack-label={tx('Date')}>{fmtDate(r.date)}</td><td data-stack-label={tx('Signed by')}>{r.receivedBy}</td><td data-stack-label={tx('Items')}>{r.lines.map(l => `${l.sku} × ${fmtQty(Number(l.qty))}`).join(', ')}</td><td data-stack-label={tx('Note')} className="muted">{r.note}</td></tr>)}</tbody></table>}
     {!inv.actions.includes('delivery_receipt') && !inv.receipts.length && <p className="muted small">{tx('Nothing delivered on this invoice yet.')}</p>}
   </Section>
 }
@@ -1690,8 +1690,8 @@ export function OpeningView({ id }: { id: string }) {
   const mv = idx.sorted.filter(m => m.docId === id)
   return (
     <Drawer wide title={o ? `${o.no} · Opening stock` : 'Opening stock'} head={o ? <DocFacts items={[['Posted', fmtDate(o.date)], ['Lines', mv.length]]} /> : undefined}>
-      <table className="dt"><thead><tr><th>{tx('SKU')}</th><th>{tx('Warehouse')}</th><th className="num">{tx('Qty')}</th><th className="num">{tx('Unit cost')}</th></tr></thead>
-        <tbody>{mv.map(m => <tr key={m.id}><td>{m.sku}</td><td>{idx.whs.get(m.wh)?.name}</td><td className="num">{fmtQty(m.qty)}</td><td className="num">{fmtAED(m.unitCost ?? 0)}</td></tr>)}</tbody></table>
+      <table className="dt dt-stack"><thead><tr><th>{tx('SKU')}</th><th>{tx('Warehouse')}</th><th className="num">{tx('Qty')}</th><th className="num">{tx('Unit cost')}</th></tr></thead>
+        <tbody>{mv.map(m => <tr key={m.id}><td>{m.sku}</td><td data-stack-label={tx('Warehouse')}>{idx.whs.get(m.wh)?.name}</td><td data-stack-label={tx('Qty')} className="num">{fmtQty(m.qty)}</td><td data-stack-label={tx('Unit cost')} className="num">{fmtAED(m.unitCost ?? 0)}</td></tr>)}</tbody></table>
       {/* 17 Dec: opening stock posts to the books too: its ledger entries and system information, as on every document */}
       <RecordDetails><Section title="Finance posting"><Postings sourceId={id} /></Section><History docId={id} /></RecordDetails>
     </Drawer>

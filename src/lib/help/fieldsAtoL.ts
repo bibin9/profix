@@ -74,6 +74,7 @@ export const FIELD_HELP_A_L: Record<string, string> = {
   'committed': 'Everything sold on open sales orders and not yet delivered, whether it is in stock or not.',
   'available': 'Stock you can still sell or move: on hand less what is already promised to orders.',
   'back-at-cost': 'The value the returned goods go back into stock at: their original cost, not the selling price.',
+  'back-into-stock': 'How many of the returned pieces go back on the shelf to be sold again. The rest are credited only.',
   'back-ordered': 'Quantity a customer ordered that could not be delivered yet because it was out of stock. It is delivered when stock arrives.',
   'can-come-back': 'What can still be returned on this line: for goods, what was delivered (or received) and not yet returned; for a service, what is not yet credited.',
   'balance': 'What is still outstanding: for a customer what they owe, for a supplier what you owe, for a leave type the days left.',
