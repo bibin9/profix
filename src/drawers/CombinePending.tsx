@@ -5,6 +5,9 @@
    is lost when it is closed; once the combined document is posted the form closes and the new document opens.
    Documents go together only from one party, one branch (and store, where goods move) and one currency; the others are
    shown greyed with the reason. Server mode only. */
+import { AdjustTotals, RoundOff, adjustSum, typed, useAdjust, type AdjustForm } from '../components/Adjust'
+import { creditRoundLeft, debitRoundLeft } from '../lib/docTotals'
+import { VAT_RATE } from '../lib/engine'
 import { WithTax } from '../components/LinePrice'
 import { useItemRate } from '../lib/priceTax'
 import { ItemCols, ItemHeads } from '../components/ItemFacts'
@@ -32,9 +35,9 @@ type Kind = 'invoice' | 'deliver' | 'receive' | 'bill' | 'quotes' | 'creturn' | 
 
 /** A purchase order's lines received and not yet billed, as the bill panel lists them. */
 interface BillRow { poId: string; docNo: string; date: string; branchId: string; whName: string; currency: string | null; fxRate: string | null
-  lineNo: number; sku: string; name: string; description?: string; taxCode?: string; toBill: number; unitPrice: number; netUnit: number }
-interface SPOFull { id: string; docNo: string; date: string; branchId: string; whName?: string; currency?: string | null; fxRate?: string | null
-  lines: { lineNo: number; sku: string; name: string; description?: string; taxCode?: string; toBill: string; unitPrice: string; netUnit?: string }[] }
+  lineNo: number; sku: string; name: string; description?: string; taxCode?: string; toBill: number; unitPrice: number; netUnit: number; /** the line's share of the order's discount, where that has its own ledger (26 Dec) */ docShare: number; qty: number; /** left to bill of the order line */ ofOrder: number; openLines: number; roundOffLeft: number }
+interface SPOFull { roundOffLeft?: string; id: string; docNo: string; date: string; branchId: string; whName?: string; currency?: string | null; fxRate?: string | null
+  lines: { lineNo: number; sku: string; name: string; description?: string; taxCode?: string; toBill: string; unitPrice: string; netUnit?: string; qty: string; billed?: string; docDiscount?: string; discountApart?: boolean }[] }
 
 /** How many documents of this party are pending for the kind of document being made (null while it is worked out). */
 function usePendingCount(kind: Kind, partyId: string): number | null {
@@ -120,7 +123,7 @@ export function PendingStarts({ type, id }: { type: 'customers' | 'suppliers'; i
  * the quantity billed, as on a bill for one order. The orders go together only from one branch and in one currency.
  */
 export function BillMulti({ supplierId, poIds, fromForm, draft }: { supplierId?: string; poIds?: string[]; fromForm?: boolean; draft?: DraftEdit }) {
-  const df = (draft?.form ?? {}) as { sup?: string; picked?: string[]; offLines?: string[]; qty?: Record<string, string>; price?: Record<string, string>; ref?: string; date?: string; adv?: Record<string, string> }
+  const df = (draft?.form ?? {}) as { sup?: string; picked?: string[]; offLines?: string[]; qty?: Record<string, string>; price?: Record<string, string>; ref?: string; date?: string; adj?: AdjustForm; adv?: Record<string, string> }
   const { idx, serverAct, openDrawer, closeAllDrawers, busy, refreshTick } = useApp()
   const [sup, setSup] = useState(df.sup ?? supplierId ?? '')
   const rateFor = useItemRate('buy', sup)
@@ -137,7 +140,8 @@ export function BillMulti({ supplierId, poIds, fromForm, draft }: { supplierId?:
       const out: BillRow[] = []
       for (const o of list) if (o) for (const l of o.lines) if (Number(l.toBill) > 0)
         out.push({ poId: o.id, docNo: o.docNo, date: String(o.date).slice(0, 10), branchId: o.branchId, whName: o.whName ?? '', currency: o.currency ?? null, fxRate: o.fxRate ?? null,
-          lineNo: l.lineNo, sku: l.sku, name: l.name, description: l.description, taxCode: l.taxCode, toBill: Number(l.toBill), unitPrice: Number(l.unitPrice), netUnit: Number(l.netUnit ?? l.unitPrice) })
+          lineNo: l.lineNo, sku: l.sku, name: l.name, description: l.description, taxCode: l.taxCode, toBill: Number(l.toBill), unitPrice: Number(l.unitPrice), netUnit: Number(l.netUnit ?? l.unitPrice), docShare: l.discountApart ? Number(l.docDiscount ?? 0) : 0, qty: Number(l.qty),
+          ofOrder: Number(l.qty) - Number(l.billed ?? 0), openLines: o.lines.filter(x => Number(x.qty) > Number(x.billed ?? 0)).length, roundOffLeft: Number(o.roundOffLeft ?? 0) })
       setGot({ key, rows: out })
     })
     return () => { on = false }
@@ -166,17 +170,21 @@ export function BillMulti({ supplierId, poIds, fromForm, draft }: { supplierId?:
   const sending = chosen.filter(r => lineOn(r) && q(r) > 0)
   const linesState = pageState(new Set(chosen.filter(lineOn).map(k)), chosen.map(k))
   // at the order's price the order's discounts come over (net unit); at another price the server spreads them likewise
-  const lineNet = (r: BillRow) => q(r) * (pr(r) === r.unitPrice ? r.netUnit : pr(r) * (r.unitPrice ? r.netUnit / r.unitPrice : 1))
-  const net = round2(sending.reduce((t, r) => t + lineNet(r), 0))
-  // client, 26 Dec: the advances paid on these orders are set off by themselves; one on account is tagged here
-  const adv = useBillAdvances({ supplierId: sup, poIds: [...new Set(sending.map(r => r.poId))], saved: df.adv, total: round2(sending.reduce((t, r) => t + round2(lineNet(r)) * (1 + rateFor(r.sku, r.taxCode)), 0)) })
+  const lineNet = (r: BillRow) => round2(q(r) * (pr(r) === r.unitPrice ? r.netUnit : pr(r) * (r.unitPrice ? r.netUnit / r.unitPrice : 1)))
+  // client 26 Dec: the orders' discounts for the quantity billed and the round-off left on each order this bill completes; both can be typed over
+  const share = (r: BillRow) => r.qty ? round2(pr(r) === r.unitPrice ? r.docShare * q(r) / r.qty : round2(q(r) * pr(r)) * r.docShare / (r.qty * r.unitPrice || 1)) : 0
   const over = chosen.filter(lineOn).find(r => q(r) > r.toBill + 1e-9 || q(r) < 0)
   const sendingOrders = [...new Set(sending.map(r => r.poId))]
+  const completed = sendingOrders.filter(id => { const ls = sending.filter(r => r.poId === id); return ls.length === ls[0]!.openLines && ls.every(r => Math.abs(q(r) - r.ofOrder) < 1e-9) })
+  const adj = useAdjust(df.adj, { docDisc: round2(sending.reduce((t, r) => t + share(r), 0)), roundOff: round2(completed.reduce((t, id) => t + sending.find(r => r.poId === id)!.roundOffLeft, 0)) })
+  const sum = adjustSum(sending.map(r => ({ net: lineNet(r), share: share(r), rate: rateFor(r.sku, r.taxCode) })), adj), net = sum.net
+  // client, 26 Dec: the advances paid on these orders are set off by themselves; one on account is tagged here
+  const adv = useBillAdvances({ supplierId: sup, poIds: [...new Set(sending.map(r => r.poId))], saved: df.adv, total: sum.total })
   const ready = sendingOrders.length >= 1 && !over && !!ref.trim() && !adv.problem
   const nos = () => sendingOrders.map(id => orders.find(o => o.poId === id)?.docNo).join(', ')
   // PROfix save concept (BR-104 stage 3): Save keeps the bill as a draft; Submit posts it
-  const save = () => void serverAct(() => asDraft({ docType: 'bill', form: { multi: true, sup, picked, offLines: [...offLines], qty, price, ref, date, adv: adv.typed },
-    summary: { party: idx.data.suppliers.find(x => x.id === sup)?.name ?? '', amount: net, date, text: [ref.trim(), nos()].filter(Boolean).join(' · ') }, edit: draft, closeForm: fromForm }, () => billOrdersOnServer({ supplierId: sup, supplierInvoiceNo: ref, date, advances: adv.body, lines: sending.map(r => ({ poId: r.poId, lineNo: r.lineNo, qty: q(r), price: pr(r) })) })),
+  const save = () => void serverAct(() => asDraft({ docType: 'bill', form: { multi: true, sup, picked, offLines: [...offLines], qty, price, ref, date, adj: adj.form, adv: adv.typed },
+    summary: { party: idx.data.suppliers.find(x => x.id === sup)?.name ?? '', amount: net, date, text: [ref.trim(), nos()].filter(Boolean).join(' · ') }, edit: draft, closeForm: fromForm }, () => billOrdersOnServer({ supplierId: sup, supplierInvoiceNo: ref, date, ...adj.sent, advances: adv.body, lines: sending.map(r => ({ poId: r.poId, lineNo: r.lineNo, qty: q(r), price: pr(r) })) })),
     r => tf('Bill {bill} posted for orders {nos}: {total}.', { bill: r.docNo, nos: nos(), total: fmtAED(Number(r.total)) }) + advancesTaken(r.advances))
     .then(r => { if (r) { if (fromForm) closeAllDrawers(); openDrawer({ kind: 'bill', id: r.id }, !fromForm) } })
   const t = (x: string) => tr(x)
@@ -209,7 +217,7 @@ export function BillMulti({ supplierId, poIds, fromForm, draft }: { supplierId?:
             <td>{r.docNo} · {r.lineNo}</td><td><b>{r.sku}</b> <span className="muted">{r.name}</span></td><ItemCols sku={r.sku} desc={r.description} /><td className="num">{fmtQty(r.toBill)}</td>
             <td className="num"><input type="number" className="amt" min={0} max={r.toBill} disabled={!lineOn(r)} value={qty[k(r)] ?? String(r.toBill)} onChange={e => setQty(x => ({ ...x, [k(r)]: e.target.value }))} aria-label={`${t('Bill now')} ${r.docNo} ${t('line')} ${r.lineNo}`} data-testid={`bill-multi-qty-${r.docNo}-${r.lineNo}`} /></td>
             <td className="num"><input type="number" className="amt" min={0} step="0.01" disabled={!lineOn(r)} value={price[k(r)] ?? String(r.unitPrice)} onChange={e => setPrice(x => ({ ...x, [k(r)]: e.target.value }))} aria-label={`${t('Unit price')} ${r.docNo} ${t('line')} ${r.lineNo}`} data-testid={`bill-multi-price-${r.docNo}-${r.lineNo}`} /></td><td className="num lc-incl" data-label={t('With tax')}><WithTax bare sku={r.sku} excl={Number(price[k(r)] ?? r.unitPrice)} rate={rateFor(r.sku, r.taxCode)} disabled={!lineOn(r)} onExcl={v => setPrice(x => ({ ...x, [k(r)]: String(v) }))} testid={`bill-multi-price-tax-${r.docNo}-${r.lineNo}`} /></td></tr>)}</tbody></table>
-        <div className="totals"><b data-testid="bill-multi-net">{t('Net after order discounts')} {fmtAED(net)}</b><span className="muted small">{t('VAT is added by each line\'s tax code when the bill is saved.')}</span></div>
+        <AdjustTotals sum={sum} a={adj} id="bill-multi" testid="bill-multi-totals" fx={first?.currency ? { currency: first.currency, rate: Number(first.fxRate) } : undefined} />
         {over && <p className="field-error" data-testid="bill-multi-over">{over.sku} on {over.docNo}: {tf('only {n} is received and not yet billed.', { n: fmtQty(over.toBill) })}</p>}
         {!ref.trim() && sending.length > 0 && <p className="muted small" data-testid="bill-multi-need-ref">{t("Enter the supplier's invoice number to save the bill.")}</p>}
         <p className="muted small">{t('Enter less to bill part of what came; the rest stays to bill later on its order. A price other than the order\'s is posted as a price difference.')}</p>
@@ -245,8 +253,12 @@ export function QuoteMulti({ customerId, fromForm }: { customerId?: string; from
   const store = wh && stores.some(w => w.id === wh) ? wh : first?.wh ?? ''
   // a sales line's price is its net unit price (after the line discount)
   const valueOf = (q: typeof quotes[number]) => round2(q.lines.reduce((t, l) => t + l.qty * l.price, 0))
+  // client 26 Dec: the quotations' discounts and round-offs added up; either can be typed over for the order
+  const chosen = picked.map(id => quotes.find(q => q.id === id)).filter((q): q is typeof quotes[number] => !!q)
+  const adj = useAdjust(undefined, { docDisc: round2(chosen.reduce((t, q) => t + (q.discount ?? 0), 0)), roundOff: round2(chosen.reduce((t, q) => t + (q.roundOff ?? 0), 0)) })
+  const sum = adjustSum(chosen.flatMap(q => q.lines.map(l => { const s = (l as { docShare?: number }).docShare ?? 0, net = round2(l.lineNet ?? l.qty * l.price); return { net: round2(net + s), share: s, rate: l.lineVat != null && net ? Math.round(l.lineVat / net * 1000) / 1000 : VAT_RATE } })), adj)
   const ready = picked.length >= 2 && !!store
-  const save = () => void serverAct(() => quotesToOrderOnServer({ ids: picked, wh: store, customerRef: ref }),
+  const save = () => void serverAct(() => quotesToOrderOnServer({ ids: picked, wh: store, customerRef: ref, ...adj.sent }),
     r => {
       const made = tf('Sales order {so} made from quotations {nos}.', { so: r.docNo, nos: picked.map(id => quotes.find(q => q.id === id)?.no).join(', ') })
       // confirmed like an order from one quotation; only credit hold or an approval step stops it, and says so
@@ -271,7 +283,7 @@ export function QuoteMulti({ customerId, fromForm }: { customerId?: string; from
             <td className="sel-cell"><input type="checkbox" className="sel-check" checked={picked.includes(q.id)} disabled={!!off && !picked.includes(q.id)} onChange={() => toggle(q.id)} aria-label={`${t('Order')} ${q.no}`} data-testid={`quote-multi-pick-${q.no}`} /></td>
             <td><button className="link" onClick={() => openDrawer({ kind: 'quote', id: q.id })}>{q.no}</button>{off && <div className="small" data-testid={`quote-multi-off-${q.no}`}>{t('Not with')} {first?.no}: {off}</div>}</td>
             <td>{fmtDate(q.date)}</td><td>{fmtDate(q.validUntil)}</td><td className="small">{q.lines.map(l => `${fmtQty(l.qty)} × ${l.sku}`).join(', ')}</td><td className="num">{fmtAED(valueOf(q))}</td></tr> })}</tbody></table>
-        {picked.length > 0 && <div className="totals"><b data-testid="quote-multi-value">{t('Order net')} {fmtAED(round2(picked.reduce((s, id) => s + valueOf(quotes.find(q => q.id === id)!), 0)))}</b></div>}
+        {picked.length > 0 && <AdjustTotals sum={sum} a={adj} id="quote-multi" testid="quote-multi-value" grand="Order total" fx={first?.fx} />}
         {picked.length === 1 && <p className="muted small" data-testid="quote-multi-need-two">{t('Tick at least two quotations. One quotation is accepted from its own screen.')}</p>}
       </Section>}
     </Drawer>
@@ -280,11 +292,11 @@ export function QuoteMulti({ customerId, fromForm }: { customerId?: string; from
 
 /** One row of the return panel: a line of an invoice (customer) or a purchase order (supplier) that can still come back. */
 interface RetRow { docId: string; docNo: string; date: string; branchId: string; currency: string | null; fxRate: string | null; place: string
-  lineNo: number; sku: string; name: string; description?: string; stock: boolean; max: number; unit: number }
+  lineNo: number; sku: string; name: string; description?: string; stock: boolean; max: number; unit: number; rate: number; /** units that can still come back or be credited, all of them */ all: number; tax?: string }
 interface SInvFull { id: string; docNo: string; date: string; branchId: string; whName?: string; currency?: string | null; fxRate?: string | null
-  lines: { lineNo: number; sku: string; name: string; description?: string; stock: boolean; qty: string; net: string; toCredit: string; delivered: string; returned: string }[] }
+  lines: { lineNo: number; sku: string; name: string; description?: string; stock: boolean; qty: string; net: string; vat?: string; toCredit: string; delivered: string; returned: string }[] }
 interface SPORet { id: string; docNo: string; date: string; branchId: string; whName?: string; currency?: string | null; fxRate?: string | null
-  lines: { lineNo: number; sku: string; name: string; description?: string; received: string; returned: string; unitPrice: string; netUnit?: string }[] }
+  lines: { lineNo: number; sku: string; name: string; description?: string; received: string; returned: string; unitPrice: string; netUnit?: string; taxCode?: string }[] }
 
 /** Credit notes or returns posted together with this one (Phase 3): shown on each, so the set opens from any of them. */
 export function ReturnedTogether({ side, id }: { side: 'customer' | 'supplier'; id: string }) {
@@ -313,7 +325,7 @@ async function inTurn<T>(ids: string[], get: (id: string) => Promise<T>): Promis
  * only. Supplier side: goods go back from the order's store; what was billed raises a debit note set off on its bills.
  */
 export function ReturnMulti({ side, partyId, fromForm, draft }: { side: 'customer' | 'supplier'; partyId?: string; fromForm?: boolean; draft?: DraftEdit }) {
-  const df = (draft?.form ?? {}) as { party?: string; picked?: string[]; qty?: Record<string, string>; warranty?: boolean; reason?: string; date?: string }
+  const df = (draft?.form ?? {}) as { party?: string; picked?: string[]; qty?: Record<string, string>; warranty?: boolean; reason?: string; date?: string; ro?: Record<string, string> }
   const { idx, serverAct, openDrawer, closeAllDrawers, busy, refreshTick } = useApp()
   const cust = side === 'customer'
   const [party, setParty] = useState(df.party ?? partyId ?? '')
@@ -333,11 +345,11 @@ export function ReturnMulti({ side, partyId, fromForm, draft }: { side: 'custome
         const back = Math.max(0, Number(l.delivered) - Number(l.returned))
         const max = l.stock ? Math.min(Number(l.toCredit), back) : Number(l.toCredit)
         return { docId: v.id, docNo: v.docNo, date: String(v.date).slice(0, 10), branchId: v.branchId, currency: v.currency ?? null, fxRate: v.fxRate ?? null, place: v.whName ?? '',
-          lineNo: l.lineNo, sku: l.sku, name: l.name, description: l.description, stock: l.stock, max, unit: Number(l.qty) ? Number(l.net) / Number(l.qty) : 0 }
+          lineNo: l.lineNo, sku: l.sku, name: l.name, description: l.description, stock: l.stock, max, all: Number(l.toCredit), unit: Number(l.qty) ? Number(l.net) / Number(l.qty) : 0, rate: Number(l.net) ? Math.round(Number(l.vat ?? 0) / Number(l.net) * 1000) / 1000 : 0 }
       })))
       : inTurn(list, id => api<SPORet>('GET', `/purchase-orders/${id}`).catch(() => null)).then(xs => xs.flatMap(o => !o ? [] : o.lines.map(l => ({
         docId: o.id, docNo: o.docNo, date: String(o.date).slice(0, 10), branchId: o.branchId, currency: o.currency ?? null, fxRate: o.fxRate ?? null, place: o.whName ?? '',
-        lineNo: l.lineNo, sku: l.sku, name: l.name, description: l.description, stock: true, max: Math.max(0, Number(l.received) - Number(l.returned)), unit: Number(l.netUnit ?? l.unitPrice) }))))
+        lineNo: l.lineNo, sku: l.sku, name: l.name, description: l.description, stock: true, max: Math.max(0, Number(l.received) - Number(l.returned)), all: Math.max(0, Number(l.received) - Number(l.returned)), unit: Number(l.netUnit ?? l.unitPrice), rate: NaN, tax: l.taxCode }))))
     load.then(r => { if (on) setGot({ key, rows: r.filter(x => x.max > 0) }) })
     return () => { on = false }
   }, [party, ids, key, cust, refreshTick])
@@ -364,18 +376,25 @@ export function ReturnMulti({ side, partyId, fromForm, draft }: { side: 'custome
   const over = chosen.find(r => q(r) > r.max + 1e-9 || q(r) < 0)
   const value = round2(sending.reduce((t, r) => t + q(r) * r.unit, 0))
   const sendingDocs = [...new Set(sending.map(r => r.docId))]
+  // client 26 Dec: each note's round-off, typed freely; until then the note that takes everything back gives back its document's own
+  const [ro, setRo] = useState<Record<string, string>>(df.ro ?? {})
+  const buyRate = useItemRate('buy', cust ? undefined : party)
+  const noteOf = (id: string) => { const ls = sending.filter(r => r.docId === id), all = (rows ?? []).filter(r => r.docId === id).every(r => Math.abs(q(r) - r.all) < 1e-9)
+    const auto = all ? (cust ? creditRoundLeft : debitRoundLeft)(idx.data, id) : 0
+    const before = round2(ls.reduce((t, r) => t + round2(q(r) * r.unit) + round2(round2(q(r) * r.unit) * (cust ? r.rate : buyRate(r.sku, r.tax))), 0)), value = ro[id] ?? String(auto || '')
+    return { before, value, total: round2(before + typed(value)) } }
   const ready = sendingDocs.length >= 2 && !over && reason.trim().length >= 3
   const t = (x: string) => tr(x)
   const save = () => {
     // PROfix save concept (BR-104 stage 3): Save keeps the return as one draft; Submit posts a note for each document
-    const keep = <T,>(fn: () => Promise<T>) => asDraft({ docType: cust ? 'credit_note' : 'purchase_return', form: { multi: true, party, picked, qty, warranty, reason, date },
+    const keep = <T,>(fn: () => Promise<T>) => asDraft({ docType: cust ? 'credit_note' : 'purchase_return', form: { multi: true, party, picked, qty, warranty, reason, date, ro },
       summary: { party: (cust ? idx.data.customers : idx.data.suppliers).find(x => x.id === party)?.name ?? '', amount: value, date, text: [sendingDocs.map(id => sources.find(o => o.docId === id)?.docNo).join(', '), reason.trim()].filter(Boolean).join(' · ') }, edit: draft, closeForm: fromForm }, fn)
     const by = sendingDocs.map(id => ({ id, lines: sending.filter(r => r.docId === id) }))
-    if (cust) void serverAct(() => keep(() => creditManyOnServer({ customerId: party, date, reason, warranty, invoices: by.map(x => ({ invoiceId: x.id, lines: x.lines.map(r => ({ lineNo: r.lineNo, qty: q(r), back: r.stock ? q(r) : 0 })) })) })),
+    if (cust) void serverAct(() => keep(() => creditManyOnServer({ customerId: party, date, reason, warranty, invoices: by.map(x => ({ invoiceId: x.id, ...(ro[x.id] !== undefined ? { roundOff: typed(ro[x.id]) } : {}), lines: x.lines.map(r => ({ lineNo: r.lineNo, qty: q(r), back: r.stock ? q(r) : 0 })) })) })),
       r => tf('Goods received back on {n} invoices. Credit notes {nos} issued: {total}.', { n: r.creditNotes.length, nos: r.creditNotes.map(c => c.docNo).join(', '), total: fmtAED(Number(r.total)) })
         + (Number(r.refundDue) > 0 ? ' ' + tf("{amt} more than the invoices still owed is held as the customer's credit.", { amt: fmtAED(Number(r.refundDue)) }) : ''))
       .then(r => { if (r && isReturnRequest(r)) { if (fromForm) closeAllDrawers(); openDrawer({ kind: 'retreq', id: r.returnRequest.id }, !fromForm); return } if (r) { if (fromForm) closeAllDrawers(); openDrawer({ kind: 'srn', id: r.creditNotes[0]!.id }, !fromForm) } })
-    else void serverAct(() => keep(() => purchaseReturnManyOnServer({ supplierId: party, date, reason, warranty, orders: by.map(x => ({ poId: x.id, lines: x.lines.map(r => ({ lineNo: r.lineNo, qty: q(r) })) })) })),
+    else void serverAct(() => keep(() => purchaseReturnManyOnServer({ supplierId: party, date, reason, warranty, orders: by.map(x => ({ poId: x.id, ...(ro[x.id] !== undefined ? { roundOff: typed(ro[x.id]) } : {}), lines: x.lines.map(r => ({ lineNo: r.lineNo, qty: q(r) })) })) })),
       r => tf('Goods sent back on {n} orders. Returns {nos} posted with their debit notes: {total}.', { n: r.returns.length, nos: r.returns.map(c => c.docNo).join(', '), total: fmtAED(Number(r.total)) }))
       .then(r => { if (r && isReturnRequest(r)) { if (fromForm) closeAllDrawers(); openDrawer({ kind: 'retreq', id: r.returnRequest.id }, !fromForm); return } if (r) { if (fromForm) closeAllDrawers(); openDrawer({ kind: 'prn', id: r.returns[0]!.id }, !fromForm) } })
   }
@@ -414,6 +433,10 @@ export function ReturnMulti({ side, partyId, fromForm, draft }: { side: 'custome
             <td className="num"><input type="number" className="amt" min={0} max={r.max} value={qty[k(r)] ?? ''} placeholder="0" onChange={e => setQty(x => ({ ...x, [k(r)]: e.target.value }))} aria-label={`${t('Return now')} ${r.docNo} ${t('line')} ${r.lineNo}`} data-testid={`ret-multi-qty-${r.docNo}-${r.lineNo}`} /></td>
             <td className="num">{fmtAED(r.unit)}</td><td className="num">{fmtAED(round2(q(r) * r.unit))}</td></tr>)}</tbody></table>
         <div className="totals"><b data-testid="ret-multi-net">{t('Net')} {fmtAED(value)}</b><span className="muted small">{t('VAT is added by each line\'s tax code.')}</span></div>
+        {sendingDocs.map(id => { const x = noteOf(id), no = sources.find(o => o.docId === id)?.docNo ?? ''; return <div key={id} className="paper-totals totals bill-totals" data-testid={`ret-multi-note-${no}`}>
+          <div className="pt-row"><span>{no} · {t('with VAT')}</span><span>{fmtAED(x.before)}</span></div>
+          <RoundOff value={x.value} onChange={v => setRo(s => ({ ...s, [id]: v }))} before={x.before} testid={`ret-multi-round-off-${no}`} />
+          <div className="pt-row pt-grand"><span>{t(cust ? 'Credit note' : 'Debit note')}</span><b>{fmtAED(x.total)}</b></div></div> })}
         {over && <p className="field-error" data-testid="ret-multi-over">{over.sku} on {over.docNo}: {tf('only {n} can come back.', { n: fmtQty(over.max) })}</p>}
         {!over && sending.length > 0 && sendingDocs.length < 2 && <p className="muted small" data-testid="ret-multi-need-two">{t('Enter quantities on at least two documents. For one, use the return on that document.')}</p>}
         {sending.length > 0 && reason.trim().length < 3 && <p className="muted small" data-testid="ret-multi-need-reason">{t('Say why the goods are coming back to save.')}</p>}

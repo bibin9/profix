@@ -102,7 +102,8 @@ export function checkPintAe(xml: string): PintIssue[] {
   const mainTax = main[0] ? num(text(main[0].body.replace(/<cac:TaxSubtotal>[\s\S]*<\/cac:TaxSubtotal>/, ''), 'cbc:TaxAmount')) : NaN
   if (n2(taxIncl) !== n2(taxExcl + mainTax)) add('BR-CO-15 Total with VAT', `The total with VAT (${taxIncl}) is not the total without VAT plus the VAT (${n2(taxExcl + mainTax).toFixed(2)}).`)
   if (n2(payable) !== n2(taxIncl + rounding)) add('BR-CO-16 Amount due', `The amount due (${payable}) is not the total with VAT${rounding ? ' plus the rounding' : ''} (${n2(taxIncl + rounding).toFixed(2)}).`)
-  if (Math.abs(rounding) > 0.05) add('BT-114 Rounding amount', `The rounding amount ${rounding} is more than 0.05.`)
+  // the standard sets no limit on the rounding (BT-114): a round-off typed on the document is stated there. A difference nobody
+  // typed is caught before this, when the document's own totals are checked (einvoice.ts, validate)
 
   if (main[0]) {
     const subs = all(main[0].body, 'cac:TaxSubtotal').map(s => {

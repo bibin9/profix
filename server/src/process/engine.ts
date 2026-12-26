@@ -360,6 +360,14 @@ export async function docRows(tx: Tx, companyId: string, docType: DocType, ids: 
   return out
 }
 
+/** A round-off that takes more than a dirham off is a discount by another name: the whole document's discount with it, as a
+ *  percentage, so that a rule on discounts cannot be passed by with it. Ordinary rounding is left out. */
+async function cutPct(tx: Tx, companyId: string, table: 'quotation' | 'sales_order' | 'sales_invoice', id: string, lines: { gross: number; discount: number }[]) {
+  const cut = -Number((await tx.query<{ ro: string }>(`SELECT round_off AS ro FROM ${table} WHERE company_id=$1 AND id=$2`, [companyId, id])).rows[0]?.ro ?? 0)
+  const gross = lines.reduce((t, l) => t + l.gross, 0)
+  return cut > 1 && gross > 0 ? (lines.reduce((t, l) => t + l.discount, 0) + cut) / gross * 100 : 0
+}
+
 /** What the rules can look at on a document: its total, discounts, margin, item categories and the customer's credit. */
 export async function factsOf(tx: Tx, companyId: string, docType: DocType, d: DocRow, wantCredit: boolean, uses: Set<FieldId> = new Set(), makerId?: string): Promise<Facts> {
   const f: Facts = { amount: Number(d.amount), maxDiscountPct: 0, minMarginPct: null, overCreditLimit: false, categories: [], branchId: d.branchId, serviceOnly: false, cashSale: false }
@@ -375,6 +383,7 @@ export async function factsOf(tx: Tx, companyId: string, docType: DocType, d: Do
       if (gross > 0) f.maxDiscountPct = Math.max(f.maxDiscountPct, Number(l.discount) / gross * 100)
       if (l.kind === 'stock' && net > 0) { const m = (net - Number(l.qty) * Number(l.cost)) / net * 100; f.minMarginPct = f.minMarginPct === null ? m : Math.min(f.minMarginPct, m) }
     }
+    f.maxDiscountPct = Math.max(f.maxDiscountPct, await cutPct(tx, companyId, docType === 'quotation' ? 'quotation' : 'sales_order', d.id, lines.map(l => ({ gross: Number(l.qty) * Number(l.unit_price), discount: Number(l.discount) }))))
     f.categories = [...new Set(lines.map(l => l.category).filter(Boolean))]
     f.serviceOnly = lines.length > 0 && lines.every(l => l.kind !== 'stock')
     if (wantCredit && d.partyId) {
@@ -423,6 +432,7 @@ async function postedFacts(tx: Tx, companyId: string, docType: DocType, d: DocRo
     if (gross > 0) f.maxDiscountPct = Math.max(f.maxDiscountPct, Number(l.discount) / gross * 100)
     if (it?.kind === 'stock' && net > 0) { const m = (net - Number(l.qty) * Number(it.cost)) / net * 100; f.minMarginPct = f.minMarginPct === null ? m : Math.min(f.minMarginPct, m) }
   }
+  f.maxDiscountPct = Math.max(f.maxDiscountPct, await cutPct(tx, companyId, 'sales_invoice', d.id, x.lines.map(l => ({ gross: Number(l.qty) * Number(l.unitPrice), discount: Number(l.discount) }))))
   if (wantCredit && d.partyId) {
     const c = (await tx.query<{ credit_limit: string; on_stop: boolean }>(`SELECT credit_limit, on_stop FROM party WHERE company_id=$1 AND id=$2`, [companyId, d.partyId])).rows[0]
     const { exposure } = await import('../routes/sales.js')

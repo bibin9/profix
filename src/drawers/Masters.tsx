@@ -112,6 +112,8 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
   /** again: "Save and add another" (round 7); Save itself closes onto the list, or puts the item on the document it was asked from. */
   const save = (again = false) => {
     if (osNoRate.length) { goSeg('opening'); toast('err', `Enter the opening rate for ${osNoRate.map(l => idx.whs.get(l.wh)?.name ?? l.wh).join(', ')}.`); return }
+    const osNoExpiry = server && f.batchTracked && f.hasExpiry ? osLines.filter(l => !l.expiry) : []
+    if (osNoExpiry.length) { goSeg('opening'); toast('err', tf('Enter the expiry date of: {list}.', { list: osNoExpiry.map(l => l.batch.trim() || idx.whs.get(l.wh)?.name || l.wh).join(', ') })); return }
     if (server) {
       // required on the server build: a code, a name, the stock unit and, for a stock item, its stock category (round 2: a
       // service or non-stock item is never in stock, so its category is optional)
@@ -312,7 +314,7 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
             <p className={cx('small', splitLeft !== 0 && 'neg')} data-testid="os-split-left">{splitLeft === 0 ? 'All allocated. Press Enter or Use this split.' : splitLeft > 0 ? `${splitLeft} ${f.uom} still to place.` : `${-splitLeft} ${f.uom} more than the total.`}</p>
           </div>
         </Modal>}
-        <table className="dt compact-table item-os" data-testid="item-os"><thead><tr><th>{tx('Location')}</th><th className="num">Quantity ({f.uom || 'units'})</th><th className="num">{tx('Rate (AED)')}</th>{f.batchTracked && <><th>{tx('Batch no.')}</th><th>{tx('Made on')}</th><th>{tx('Expiry')}</th></>}<th className="num">{tx('Value')}</th><th aria-label="Remove" /></tr></thead>
+        <table className="dt compact-table item-os" data-testid="item-os"><thead><tr><th>{tx('Location')}</th><th className="num">Quantity ({f.uom || 'units'})</th><th className="num">{tx('Rate (AED)')}</th>{f.batchTracked && <><th>{tx('Batch no.')}</th><th>{tx('Made on')}</th><th>{tx('Expiry')}{f.hasExpiry ? ' *' : ''}</th></>}<th className="num">{tx('Value')}</th><th aria-label="Remove" /></tr></thead>
           <tbody>{os.map((l, i) => <tr key={i}>
             <td><MasterSelect kind="warehouse" newOnServer value={l.wh} onChange={v => setOsLine(i, { wh: v })} aria-label={`Opening location ${i + 1}`} testid={`item-os-wh-${i}`}>{myStores.concat(myStores.some(w => w.id === l.wh) ? [] : idx.data.warehouses.filter(w => w.id === l.wh)).map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></td>
             <td className="num"><input type="number" min={0} step={1} value={l.qty} onChange={e => setOsLine(i, { qty: e.target.value })} aria-label={`Opening quantity ${i + 1}`} data-testid={`item-os-qty-${i}`} /></td>
@@ -576,16 +578,16 @@ export function PartyForm({ type, id, pick, typed, trn }: { type: 'customers' | 
   const setStatus = (v: VatStatus) => { statusTouched.current = true; setF(x => ({ ...x, vatStatus: v, vatTreatment: vatTreatmentFor(v, type), partyZone: v === 'designated_zone' ? 'designated_zone' : x.partyZone === 'designated_zone' ? '' : x.partyZone })) }
   const statusHint = vs === 'outside' ? (type === 'customers' ? 'Invoices to them are zero-rated (export). UAE tax fields are optional.' : 'Their bills are reverse charge. UAE tax fields are optional.')
     : indivP ? 'Tax details are optional for an individual'
-    : vs === 'registered' ? 'TRN, address line 1 and emirate are required'
-    : vs === 'designated_zone' ? 'TRN, free zone number, address line 1 and emirate are required'
-    : 'No TRN; the trade licence number is required'
+    : vs === 'registered' ? 'TRN, address line 1, emirate and trade licence expiry are required'
+    : vs === 'designated_zone' ? 'TRN, free zone number, address line 1, emirate and trade licence expiry are required'
+    : 'No TRN; the trade licence number and expiry are required'
   // why a field is required on this record: it follows the VAT status and company or individual (SME brief P6, 14 Dec); the rules stay as they are
   const custNote = type !== 'customers' ? '' : indivP ? 'Phone, email and address are printed on every document.' : 'A customer also needs a contact person, phone, email and address: they are printed on every document.'
   const reqNote = indivP ? 'An individual needs no tax details: everything in Tax / E-Invoice is optional.'
     : vs === 'outside' ? 'Outside the UAE: UAE tax fields are optional.'
-    : vs === 'registered' ? 'VAT registered: TRN, address line 1 and emirate are required. If they are not VAT registered, choose that status and the trade licence number is asked for instead.'
-    : vs === 'designated_zone' ? 'Designated zone: TRN, free zone number, address line 1 and emirate are required.'
-    : 'Not VAT registered: the trade licence number is required instead of a TRN.'
+    : vs === 'registered' ? 'VAT registered: TRN, address line 1, emirate and trade licence expiry are required. If they are not VAT registered, choose that status and the trade licence number is asked for instead.'
+    : vs === 'designated_zone' ? 'Designated zone: TRN, free zone number, address line 1, emirate and trade licence expiry are required.'
+    : 'Not VAT registered: the trade licence number and its expiry are required, and no TRN.'
   const fieldNote = (text: string, testid: string, tone: 'bad' | 'warn' = 'bad') => text ? <span className={cx('small', tone === 'bad' ? 'bad-text' : 'warn-text')} role="note" data-testid={testid}>{text}</span> : null
   const trnMsg = trnProblem(f.trn) && (tried || (f.trn ?? '').replace(/\s/g, '').length >= 15) ? trnProblem(f.trn) : vs === 'unregistered' && f.trn?.trim() ? 'Not registered for VAT: clear the TRN, or choose "UAE, VAT registered".' : ''
   const srvCountry = <Field key="country" label="Country" required><ListSelect list="country" blank={false} value={f.country ?? 'AE'} onChange={setCountry} testid="party-country" /></Field>
@@ -600,6 +602,9 @@ export function PartyForm({ type, id, pick, typed, trn }: { type: 'customers' | 
   const srvForeignTax = vs === 'outside' && <Field key="foreignTaxNo" label={foreignTaxLabel(f.country)} helpId="foreign-tax-number" hint="Their tax number in their own country; optional"><input value={f.foreignTaxNo ?? ''} onChange={e => setF(x => ({ ...x, foreignTaxNo: e.target.value }))} data-testid="party-foreign-tax" /></Field>
   const licenceOnBasic = vs === 'unregistered' && !indivP
   const srvLicence = <Field key="tradeLicenceNo" label="Trade licence number" required={licenceOnBasic}><input value={f.tradeLicenceNo ?? ''} onChange={e => setF(x => ({ ...x, tradeLicenceNo: e.target.value }))} data-testid="party-trade-licence" /></Field>
+  // BR-81: the licence expiry sits beside the licence number and warns from 30 days before it ends. 26 Dec: required for a UAE company
+  const expiryNote = licenceExpiryNote(f.tradeLicenceExpiry, today())
+  const srvLicenceExpiry = !indivP && <Field key="tradeLicenceExpiry" label="Trade licence expiry" required={vs !== 'outside'} hint={vs === 'outside' ? 'Optional outside the UAE' : 'You are alerted before it ends'}><input type="date" value={f.tradeLicenceExpiry ?? ''} onChange={e => setF(x => ({ ...x, tradeLicenceExpiry: e.target.value || undefined }))} className={tried && vs !== 'outside' && !f.tradeLicenceExpiry ? 'input-bad' : undefined} data-testid="party-licence-expiry" />{fieldNote(expiryNote, 'party-licence-expiry-note', licenceExpiryState(f.tradeLicenceExpiry, today()).state === 'expired' ? 'bad' : 'warn')}</Field>
   const srvFreeZone = <Field key="freeZoneNo" label="Free Zone Number" required={vs === 'designated_zone' && !indivP}><input value={f.freeZoneNo ?? ''} onChange={e => setF(x => ({ ...x, freeZoneNo: e.target.value }))} data-testid="party-free-zone-no" /></Field>
   const srvPhoneCode = <Field key="phoneCode" label="Calling code" hint="Filled from the country; change it for a number from elsewhere"><input value={f.phoneCode ?? ''} onChange={e => setF(x => ({ ...x, phoneCode: e.target.value.replace(/[^+\d]/g, '').slice(0, 5) }))} placeholder="+971" data-testid="party-phone-code" /></Field>
   const srvPhone = <Field key="phone" label="Phone" required><input value={f.phone} inputMode="tel" onChange={s('phone')} data-testid="party-phone" />{fieldNote(existing && f.phone === existing.phone ? phoneWarning(f.phone, f.phoneCode) : '', 'party-phone-check', 'warn')}</Field>
@@ -639,7 +644,7 @@ export function PartyForm({ type, id, pick, typed, trn }: { type: 'customers' | 
         {server ? <>
           {srvPhoneCode}{srvPhone}{srvCountry}{srvCity}{srvStatus}{srvTrn}{srvForeignTax}
           {vs !== 'unregistered' ? <>{srvState}{srvAddr1}</> : type === 'customers' && srvAddr1}
-          {licenceOnBasic && srvLicence}{vs === 'designated_zone' && srvFreeZone}
+          {licenceOnBasic && srvLicence}{vs !== 'outside' && srvLicenceExpiry}{vs === 'designated_zone' && srvFreeZone}
           {srvContact}{srvEmail}
           <Field label="Credit terms (days)"><input type="number" min={0} value={f.creditDays} onChange={s('creditDays')} /></Field>
           {type === 'customers' && <Field label="Credit limit (AED, 0 = none)"><input type="number" min={0} step={1000} value={f.creditLimit ?? 0} onChange={s('creditLimit')} data-testid="party-credit-limit" /></Field>}
@@ -768,9 +773,6 @@ export function PartyForm({ type, id, pick, typed, trn }: { type: 'customers' | 
     const uaeOnly = (el: React.ReactNode) => uae ? el : <div className="party-uae-only" data-testid="party-uae-only">{el}</div>
     const oldGaps = existing && missing.length > 0 && <p className="small warn-text" role="note" data-testid="party-old-gaps">This {label} was saved before these fields were needed. Fill in {[...new Set(missing.map(m => m.label))].join(', ')} to save changes. Its invoices and bills still post.</p>
     const ccField = <Field label="Cost centre" hint={`Where this ${label}'s ${cust ? 'sales' : 'purchases'} are reported`}><ListSelect list="cost_centre" value={f.costCentre ?? ''} onChange={v => setF(x => ({ ...x, costCentre: v }))} testid="party-cc" /></Field>
-    // BR-81: the licence expiry sits beside the licence number and warns from 30 days before it ends
-    const expiryNote = licenceExpiryNote(f.tradeLicenceExpiry, today())
-    const srvLicenceExpiry = !indivP && <Field key="tradeLicenceExpiry" label="Trade licence expiry" hint="Optional. A warning shows from 30 days before it ends"><input type="date" value={f.tradeLicenceExpiry ?? ''} onChange={e => setF(x => ({ ...x, tradeLicenceExpiry: e.target.value || undefined }))} data-testid="party-licence-expiry" />{fieldNote(expiryNote, 'party-licence-expiry-note', licenceExpiryState(f.tradeLicenceExpiry, today()).state === 'expired' ? 'bad' : 'warn')}</Field>
     // BR-80: the CT registration number beside the TRN
     const srvCt = <Field key="ctNo" label="CT registration number" hint="Corporate Tax; optional"><input value={f.ctNo ?? ''} maxLength={CT_MAX} onChange={e => setF(x => ({ ...x, ctNo: e.target.value }))} data-testid="party-ct-no" /></Field>
     return (
