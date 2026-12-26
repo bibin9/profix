@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
-import { Award, Briefcase, CalendarCheck, ClipboardCheck, TrendingUp, UserPlus, Users } from 'lucide-react'
+import { Award, Briefcase, CalendarCheck, ClipboardCheck, Pencil, TrendingUp, UserPlus, Users } from 'lucide-react'
 import { useApp } from '../lib/store'
 import {
   SOURCES, STAGES, addApplicant, addOpening, applicants, appraisals, applyIncrement, closeCycle, createCycle, cycles, goalsFor, hire, hiredFor, makeOffer, matchScore, openings,
-  ratingFor, reject, scheduleInterview, scoreInterview, selfScore, setGoals, setOpeningStatus, shortlist, submitManager, submitSelf, type Applicant, type ApplicantStage, type Goal,
+  ratingFor, reject, scheduleInterview, scoreInterview, selfScore, setGoals, setOpeningStatus, shortlist, submitManager, submitSelf, type Applicant, type ApplicantStage, type Goal, type JobOpening,
 } from '../lib/talent'
 import { DEPARTMENTS } from '../lib/hr'
 import { EmployeeSelect } from '../components/EmployeeSelect'
@@ -11,10 +11,10 @@ import { DataTable } from '../components/DataTable'
 import { Btn, PageHeader, Section, Badge, Field } from '../components/ui'
 import { Kpi } from '../components/Kpi'
 import { AiBadge } from '../components/AiBadge'
-import { addDays, fmtAED, fmtDate, today } from '../lib/util'
+import { addDays, fmtAED, fmtDate, showForm, today } from '../lib/util'
 import { MasterSelect } from '../components/MasterSelect'
-import { t as tr } from '../lib/i18n'
-import { jobOnServer, jobStatusOnServer, applicantOnServer, applicantStepOnServer, appraisalsOnServer, appraisalCycleOnServer, closeAppraisalCycleOnServer, appraisalGoalsOnServer, appraisalSelfOnServer, appraisalManagerOnServer, appraisalRiseOnServer, employeesOnServer, type SApprCycle, type SAppraisal, type SEmployeeRow } from '../lib/server'
+import { t as tr, tf } from '../lib/i18n'
+import { jobOnServer, jobEditOnServer, jobStatusOnServer, applicantOnServer, applicantEditOnServer, applicantStepOnServer, appraisalsOnServer, appraisalCycleOnServer, closeAppraisalCycleOnServer, appraisalGoalsOnServer, appraisalSelfOnServer, appraisalManagerOnServer, appraisalRiseOnServer, employeesOnServer, type SApprCycle, type SAppraisal, type SEmployeeRow } from '../lib/server'
 
 const list = (s: string) => s.split(',').map(x => x.trim()).filter(Boolean)
 const stageTone = (s: ApplicantStage) => (s === 'Hired' ? 'green' : s === 'Rejected' ? 'red' : s === 'Offer' ? 'teal' : s === 'Interview' ? 'blue' : 'neutral') as 'green' | 'red' | 'teal' | 'blue' | 'neutral'
@@ -35,6 +35,15 @@ export function RecruitmentPage() {
   const [newJob, setNewJob] = useState(false)
   const [jf, setJf] = useState({ title: '', department: 'Sales', branchId: myBranches[0]?.id ?? '', positions: '1', payMin: '', payMax: '', minYears: '2', skills: '', description: '' })
   const [newApp, setNewApp] = useState(false)
+  // Edit: the opening or applicant its form was opened on (a save over someone else's change is refused by the server)
+  const [edJob, setEdJob] = useState<JobOpening | null>(null)
+  const [edApp, setEdApp] = useState<Applicant | null>(null)
+  const blankJob = { title: '', department: 'Sales', branchId: myBranches[0]?.id ?? '', positions: '1', payMin: '', payMax: '', minYears: '2', skills: '', description: '' }
+  const blankApp = { name: '', nationality: '', email: '', phone: '', source: 'LinkedIn' as Applicant['source'], years: '', skills: '', expected: '' }
+  const closeJob = () => { setNewJob(false); if (edJob) { setEdJob(null); setJf(blankJob) } }
+  const closeApp = () => { setNewApp(false); if (edApp) { setEdApp(null); setAf(blankApp) } }
+  const editJob = (o: JobOpening) => { setEdJob(o); setJf({ title: o.title, department: o.department, branchId: o.branchId, positions: String(o.positions), payMin: String(o.payMin), payMax: String(o.payMax), minYears: String(o.minYears), skills: o.skills.join(', '), description: o.description }); setNewJob(true); showForm('rec-job-form') }
+  const editApp = (o: Applicant) => { setEdApp(o); setAf({ name: o.name, nationality: o.nationality, email: o.email, phone: o.phone, source: o.source, years: String(o.years), skills: o.skills.join(', '), expected: o.expected ? String(o.expected) : '' }); setNewApp(true); showForm('rec-app-form') }
   const [af, setAf] = useState({ name: '', nationality: '', email: '', phone: '', source: 'LinkedIn' as Applicant['source'], years: '', skills: '', expected: '' })
   const [iv, setIv] = useState({ date: addDays(t, 3), with: user.name })
   const [sc, setSc] = useState({ score: '4', note: '' })
@@ -49,7 +58,7 @@ export function RecruitmentPage() {
   return (
     <div>
       <PageHeader title="Recruitment" subtitle={<span className="muted">Post a job, collect applicants and move each one from applied to interview, offer and hired. Hiring adds them to Employees with the pay you offered.</span>}
-        actions={canEdit ? <Btn variant="primary" onClick={() => setNewJob(!newJob)} data-testid="rec-new-job">New job opening</Btn> : undefined} />
+        actions={canEdit ? <Btn variant="primary" onClick={() => { if (edJob) { setEdJob(null); setJf(blankJob) } else setNewJob(!newJob) }} data-testid="rec-new-job">New job opening</Btn> : undefined} />
       <div className="kpis kpis-4">
         <Kpi icon={<Briefcase size={18} />} label="Open positions" value={String(jobs.filter(o => o.status === 'Open').reduce((s, o) => s + o.positions - hiredFor(d, o.id), 0))} sub={`${jobs.filter(o => o.status === 'Open').length} job openings`} />
         <Kpi icon={<Users size={18} />} label="Applicants in progress" value={String(live.length)} sub={`${all.length} applied in total`} />
@@ -57,10 +66,10 @@ export function RecruitmentPage() {
         <Kpi icon={<UserPlus size={18} />} label="Hired" value={String(all.filter(x => x.stage === 'Hired').length)} sub="now in Employees" tone="green" />
       </div>
 
-      {newJob && <Section title="New job opening">
+      {newJob && <Section title={edJob ? tf('Edit {name}', { name: edJob.no }) : 'New job opening'}>
         <div className="form-grid" data-testid="rec-job-form">
           <Field label="Job title"><input value={jf.title} onChange={e => setJf({ ...jf, title: e.target.value })} placeholder="e.g. Accountant" data-testid="rec-job-title" /></Field>
-          <Field label="Department"><select value={jf.department} onChange={e => setJf({ ...jf, department: e.target.value })}>{DEPARTMENTS.map(x => <option key={x}>{x}</option>)}</select></Field>
+          <Field label="Department"><select value={jf.department} onChange={e => setJf({ ...jf, department: e.target.value })}>{[...new Set([...DEPARTMENTS, jf.department])].map(x => <option key={x}>{x}</option>)}</select></Field>
           <Field label="Branch"><MasterSelect kind="branch" newOnServer value={jf.branchId} onChange={v => setJf({ ...jf, branchId: v })} testid="rec-job-branch">{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect></Field>
           <Field label="People to hire"><input value={jf.positions} onChange={e => setJf({ ...jf, positions: e.target.value })} inputMode="numeric" /></Field>
           <Field label="Monthly package from (AED)" hint="Basic plus allowances"><input value={jf.payMin} onChange={e => setJf({ ...jf, payMin: e.target.value })} inputMode="decimal" data-testid="rec-job-min" /></Field>
@@ -70,16 +79,18 @@ export function RecruitmentPage() {
           <Field label="About the job" wide><textarea rows={2} value={jf.description} onChange={e => setJf({ ...jf, description: e.target.value })} /></Field>
         </div>
         <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={() => { const p = { title: jf.title, department: jf.department, branchId: jf.branchId, positions: Number(jf.positions), payMin: Number(jf.payMin) || 0, payMax: Number(jf.payMax) || 0, minYears: Number(jf.minYears) || 0, skills: list(jf.skills), description: jf.description }; let id = ''
-          void run(dd => { id = addOpening(dd, p, user.id).id }, async () => { id = (await jobOnServer(p)).id }, 'Job opening created.').then(done => { if (done) { setNewJob(false); setJobId(id); setSel(null) } }) }} data-testid="rec-job-save">Create opening</Btn><Btn onClick={() => setNewJob(false)}>Cancel</Btn></div>
+          if (edJob) { void serverAct(() => jobEditOnServer(edJob.id, edJob.rev ?? '', p), r => tf('{name} saved.', { name: r.no })).then(r => { if (r) closeJob() }); return }
+          void run(dd => { id = addOpening(dd, p, user.id).id }, async () => { id = (await jobOnServer(p)).id }, 'Job opening created.').then(done => { if (done) { setNewJob(false); setJobId(id); setSel(null) } }) }} data-testid="rec-job-save">{edJob ? 'Save changes' : 'Create opening'}</Btn><Btn onClick={closeJob}>Cancel</Btn></div>
       </Section>}
 
       <div className="toolbar slim">
-        <div className="seg" role="tablist" aria-label="Job openings">{jobs.map(o => <button key={o.id} role="tab" aria-selected={o.id === jobId} className={o.id === jobId ? 'on' : ''} onClick={() => { setJobId(o.id); setSel(null) }} data-testid={`rec-job-${o.no}`}>{o.title} <span className="muted">· {o.status}</span></button>)}</div>
+        <div className="seg" role="tablist" aria-label="Job openings">{jobs.map(o => <button key={o.id} role="tab" aria-selected={o.id === jobId} className={o.id === jobId ? 'on' : ''} onClick={() => { closeJob(); closeApp(); setJobId(o.id); setSel(null) }} data-testid={`rec-job-${o.no}`}>{o.title} <span className="muted">· {o.status}</span></button>)}</div>
       </div>
 
       {job && <Section title={<>{job.no} · {job.title} <Badge tone={job.status === 'Open' ? 'green' : job.status === 'Filled' ? 'teal' : 'neutral'}>{job.status}</Badge></>}
         actions={canEdit ? <>
-          {job.status === 'Open' && <Btn onClick={() => setNewApp(!newApp)} data-testid="rec-new-app">Add applicant</Btn>}
+          {server && !edJob && (job.status === 'Open' || job.status === 'On hold') && <Btn icon={<Pencil size={15} />} onClick={() => editJob(job)} data-testid="rec-job-edit">Edit</Btn>}
+          {job.status === 'Open' && <Btn onClick={() => { if (edApp) { setEdApp(null); setAf(blankApp) } else setNewApp(!newApp) }} data-testid="rec-new-app">Add applicant</Btn>}
           {job.status === 'Open' && <Btn onClick={() => void run(dd => setOpeningStatus(dd, job.id, 'On hold', user.id), () => jobStatusOnServer(job.id, 'On hold'), 'Opening on hold.')} data-testid="rec-job-hold">Put on hold</Btn>}
           {(job.status === 'On hold' || job.status === 'Closed') && <Btn onClick={() => void run(dd => setOpeningStatus(dd, job.id, 'Open', user.id), () => jobStatusOnServer(job.id, 'Open'), 'Opening reopened.')} data-testid="rec-job-reopen">Reopen</Btn>}
           {job.status !== 'Closed' && job.status !== 'Filled' && <Btn onClick={() => void run(dd => setOpeningStatus(dd, job.id, 'Closed', user.id), () => jobStatusOnServer(job.id, 'Closed'), 'Opening closed.')} data-testid="rec-job-close">Close</Btn>}
@@ -87,6 +98,7 @@ export function RecruitmentPage() {
         <p className="small muted" data-testid="rec-job-info">{job.department} · {d.branches.find(b => b.id === job.branchId)?.name} · {hiredFor(d, job.id)} of {job.positions} hired · {fmtAED(job.payMin)} to {fmtAED(job.payMax)} a month · {job.minYears}+ years · skills: {job.skills.join(', ') || 'none listed'}{job.description ? ` · ${job.description}` : ''}</p>
 
         {newApp && <div className="form-grid" data-testid="rec-app-form">
+          {edApp && <h4 className="wide">{tf('Edit {name}', { name: edApp.name })}</h4>}
           <Field label="Name"><input value={af.name} onChange={e => setAf({ ...af, name: e.target.value })} data-testid="rec-app-name" /></Field>
           <Field label="Nationality"><input value={af.nationality} onChange={e => setAf({ ...af, nationality: e.target.value })} /></Field>
           <Field label="Email"><input value={af.email} onChange={e => setAf({ ...af, email: e.target.value })} data-testid="rec-app-email" /></Field>
@@ -96,7 +108,8 @@ export function RecruitmentPage() {
           <Field label="Expected monthly package (AED)"><input value={af.expected} onChange={e => setAf({ ...af, expected: e.target.value })} inputMode="decimal" data-testid="rec-app-expected" /></Field>
           <Field label="Skills (comma separated)" wide><input value={af.skills} onChange={e => setAf({ ...af, skills: e.target.value })} placeholder={job.skills.join(', ')} data-testid="rec-app-skills" /></Field>
           <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={() => { const p = { name: af.name, nationality: af.nationality, email: af.email, phone: af.phone, source: af.source, years: Number(af.years) || 0, skills: list(af.skills), expected: Number(af.expected) || 0 }; let id = ''
-            void run(dd => { id = addApplicant(dd, { jobId: job.id, ...p }, user.id).id }, async () => { id = (await applicantOnServer(job.id, p)).id }, 'Applicant added.').then(done => { if (done) { setNewApp(false); setSel(id); setAf({ ...af, name: '', email: '', phone: '', skills: '', years: '', expected: '' }) } }) }} data-testid="rec-app-save">Save applicant</Btn><Btn onClick={() => setNewApp(false)}>Cancel</Btn></div>
+            if (edApp) { void serverAct(() => applicantEditOnServer(edApp.id, edApp.rev ?? '', p), r => tf('{name} saved.', { name: r.name })).then(r => { if (r) closeApp() }); return }
+            void run(dd => { id = addApplicant(dd, { jobId: job.id, ...p }, user.id).id }, async () => { id = (await applicantOnServer(job.id, p)).id }, 'Applicant added.').then(done => { if (done) { setNewApp(false); setSel(id); setAf({ ...af, name: '', email: '', phone: '', skills: '', years: '', expected: '' }) } }) }} data-testid="rec-app-save">{edApp ? 'Save changes' : 'Save applicant'}</Btn><Btn onClick={closeApp}>Cancel</Btn></div>
         </div>}
 
         <p className="small muted"><AiBadge label="AI match" /> compares each applicant's skills, experience and expected pay with the job. It helps you sort; you still decide.</p>
@@ -108,7 +121,7 @@ export function RecruitmentPage() {
               <div className="col-body">
                 {col.length === 0 && <div className="col-empty">Nobody here</div>}
                 {col.map(x => { const m = matchScore(job, x); return (
-                  <button key={x.id} className={`deal closed${x.id === sel ? ' on' : ''}`} onClick={() => setSel(x.id)} data-testid={`rec-card-${x.name.split(' ')[0]}`}>
+                  <button key={x.id} className={`deal closed${x.id === sel ? ' on' : ''}`} onClick={() => { if (edApp) closeApp(); setSel(x.id) }} data-testid={`rec-card-${x.name.split(' ')[0]}`}>
                     <div className="deal-top"><span className="deal-no">{x.source}</span><Badge tone={matchTone(m.score)}>{m.score}%</Badge></div>
                     <div className="deal-title">{x.name}</div>
                     <div className="small muted">{x.years} yrs · expects {x.expected ? fmtAED(x.expected) : '—'}</div>
@@ -120,7 +133,7 @@ export function RecruitmentPage() {
       </Section>}
 
       {job && a && (() => { const m = matchScore(job, a); return (
-        <Section title={<>{a.name} <Badge tone={stageTone(a.stage)}>{a.stage}</Badge></>} actions={<Btn onClick={() => setSel(null)}>Close</Btn>}>
+        <Section title={<>{a.name} <Badge tone={stageTone(a.stage)}>{a.stage}</Badge></>} actions={<>{server && canEdit && !edApp && a.stage !== 'Hired' && a.stage !== 'Rejected' && <Btn icon={<Pencil size={15} />} onClick={() => editApp(a)} data-testid="rec-app-edit">Edit</Btn>}<Btn onClick={() => { if (edApp) closeApp(); setSel(null) }}>Close</Btn></>}>
           <div data-testid="rec-detail">
             <p className="small muted">{a.nationality || 'Nationality not given'} · {a.email} · {a.phone} · applied {fmtDate(a.applied)} via {a.source} · skills: {a.skills.join(', ') || 'none listed'}</p>
             <p data-testid="rec-match"><AiBadge label="AI match" /> <b>{m.score}%</b> <span className="small muted">{m.reasons.join(' · ')}</span></p>
@@ -298,6 +311,10 @@ function ServerAppraisalsPage() {
   const [cf, setCf] = useState({ name: `${Number(t.slice(0, 4)) + 1} annual review`, from: `${Number(t.slice(0, 4)) + 1}-01-01`, to: `${Number(t.slice(0, 4)) + 1}-12-31` })
   const without = emps.filter(e => e.status !== 'Left' && !rows.some(a => a.empId === e.id))
   const [gEmp, setGEmp] = useState('')
+  /** Edit: the review whose goals are open in the form. */
+  const [edGoals, setEdGoals] = useState<SAppraisal | null>(null)
+  const closeGoals = () => { setGEmp(''); setEdGoals(null); setReviewer(user.name) }
+  const editGoals = (a: SAppraisal) => { setEdGoals(a); setGEmp(a.empId); setReviewer(a.reviewer); setGoalsF(a.goals.map(g => ({ title: g.title, weight: g.weight }))); showForm('apr-goal-form') }
   const [goals, setGoalsF] = useState<Goal[]>([])
   const [reviewer, setReviewer] = useState(user.name)
   const [scores, setScores] = useState<number[]>([])
@@ -338,14 +355,14 @@ function ServerAppraisalsPage() {
       </Section>}
 
       <div className="toolbar slim">
-        <div className="seg" role="tablist" aria-label="Review cycles">{cyc.map(c => <button key={c.id} role="tab" aria-selected={c.id === cycleId} className={c.id === cycleId ? 'on' : ''} onClick={() => { setCycleId(c.id); setSel(null) }}>{c.name} <span className="muted">· {c.status}</span></button>)}</div>
+        <div className="seg" role="tablist" aria-label="Review cycles">{cyc.map(c => <button key={c.id} role="tab" aria-selected={c.id === cycleId} className={c.id === cycleId ? 'on' : ''} onClick={() => { if (edGoals) closeGoals(); setCycleId(c.id); setSel(null) }}>{c.name} <span className="muted">· {c.status}</span></button>)}</div>
         {canEdit && cycle?.status === 'Open' && <Btn onClick={() => void serverAct(() => closeAppraisalCycleOnServer(cycle.id), 'Review cycle closed.').then(r => { if (r) void reload() })} data-testid="apr-close">Close cycle</Btn>}
       </div>
       {!cyc.length && <p className="muted" data-testid="apr-empty">No review cycle yet.{canEdit ? ' Start one with New review cycle.' : ''}</p>}
 
-      {canEdit && cycle?.status === 'Open' && (without.length > 0 || can('hr', 'create')) && <Section title="Set goals">
+      {canEdit && cycle?.status === 'Open' && (without.length > 0 || can('hr', 'create')) && <Section title={edGoals ? tf('Edit goals of {name}', { name: edGoals.empName }) : 'Set goals'}>
         <div className="inline-form">
-          <label className="tf"><span>Employee *</span><EmployeeSelect value={gEmp} onChange={startGoals} none="Choose…" employees={without.map(e => ({ id: e.id, name: e.name, detail: e.designation || undefined }))} testid="apr-goal-emp" /></label>
+          <label className="tf"><span>Employee *</span>{edGoals ? <input value={edGoals.empName} disabled data-testid="apr-goal-emp" /> : <EmployeeSelect value={gEmp} onChange={startGoals} none="Choose…" employees={without.map(e => ({ id: e.id, name: e.name, detail: e.designation || undefined }))} testid="apr-goal-emp" />}</label>
           <label className="tf"><span>Reviewed by *</span><input value={reviewer} onChange={e => setReviewer(e.target.value)} /></label>
         </div>
         {gEmp && <div data-testid="apr-goal-form">
@@ -357,13 +374,14 @@ function ServerAppraisalsPage() {
           <div className="inline-form">
             <button className="link small" onClick={() => setGoalsF([...goals, { title: '', weight: 0 }])}>Add a goal</button>
             <span className={`small ${sum === 100 ? 'muted' : 'text-red'}`}>Weights add up to {sum}%{sum === 100 ? '' : ' (must be 100%)'}</span>
-            <Btn variant="primary" disabled={busy || sum !== 100 || !reviewer.trim() || goals.some(g => !g.title.trim())} onClick={() => void serverAct(() => appraisalGoalsOnServer({ cycleId, empId: gEmp, reviewer, goals: goals.map(g => ({ title: g.title, weight: Number(g.weight) })) }), 'Goals set.').then(r => { if (r) { setGEmp(''); after(r) } })} data-testid="apr-goal-save">Save goals</Btn>
+            <Btn variant="primary" disabled={busy || sum !== 100 || !reviewer.trim() || goals.some(g => !g.title.trim())} onClick={() => void serverAct(() => appraisalGoalsOnServer({ cycleId, empId: gEmp, reviewer, goals: goals.map(g => ({ title: g.title, weight: Number(g.weight) })) }), edGoals ? 'Goals saved.' : 'Goals set.').then(r => { if (r) { closeGoals(); after(r) } })} data-testid="apr-goal-save">{edGoals ? 'Save changes' : 'Save goals'}</Btn>
+            {edGoals && <Btn onClick={closeGoals}>Cancel</Btn>}
           </div>
         </div>}
       </Section>}
 
       {ap && (() => { const e = emp(ap.empId); const self = selfOf(ap); const score = num(ap.score); const sug = score !== undefined ? ratingFor(score) : null; const basic = Number(ap.basic) || (e ? Number(e.basic) : 0); return (
-        <Section title={<>{ap.empName} · {ap.designation} <Badge tone={tone(ap.status)}>{ap.status}</Badge></>} actions={<Btn onClick={() => setSel(null)}>Close</Btn>}>
+        <Section title={<>{ap.empName} · {ap.designation} <Badge tone={tone(ap.status)}>{ap.status}</Badge></>} actions={<>{canEdit && cycle?.status === 'Open' && ap.status === 'Goals set' && !edGoals && <Btn icon={<Pencil size={15} />} onClick={() => editGoals(ap)} data-testid="apr-goal-edit">Edit goals</Btn>}<Btn onClick={() => { if (edGoals) closeGoals(); setSel(null) }}>Close</Btn></>}>
           <div data-testid="apr-detail">
             <p className="small muted">Reviewed by {ap.reviewer} · {cycle?.name}</p>
             <DataTable compact cols={[
@@ -399,7 +417,7 @@ function ServerAppraisalsPage() {
           { key: 'rise', label: 'Pay rise', render: r => r.rise === '' ? '—' : <span>{String(r.rise)}%{r.applied ? ' applied' : ' suggested'}</span> },
           { key: 'status', label: 'Status', render: r => <Badge tone={tone(String(r.status))}>{String(r.status)}</Badge> },
         ]} rows={rows.map(a => ({ _id: a.id, name: a.empName, dept: emp(a.empId)?.department ?? '', reviewer: a.reviewer, self: selfOf(a) ?? '', score: num(a.score) ?? '', rating: a.rating ?? '', rise: num(a.increment) ?? '', applied: !!a.appliedOn, status: a.status }))}
-          onRowClick={r => pick(String(r._id))} empty="No reviews in this cycle yet. Set goals for each person above." /></div>
+          onRowClick={r => { if (edGoals) closeGoals(); pick(String(r._id)) }} empty="No reviews in this cycle yet. Set goals for each person above." /></div>
       </Section>
     </div>
   )

@@ -14,7 +14,7 @@ export interface JobOpening {
   id: string; no: string; title: string; department: string; branchId: string; positions: number
   /** Monthly package range (basic + allowances) the role can pay. */
   payMin: number; payMax: number; minYears: number; skills: string[]; description: string
-  status: OpeningStatus; opened: string; by: string
+  status: OpeningStatus; opened: string; by: string; /** server books: the version Edit saves over */ rev?: string
 }
 export const STAGES = ['Applied', 'Screening', 'Interview', 'Offer', 'Hired', 'Rejected'] as const
 export type ApplicantStage = typeof STAGES[number]
@@ -24,7 +24,7 @@ export interface Applicant {
   applied: string; years: number; skills: string[]; expected: number; stage: ApplicantStage
   interview?: { date: string; with: string; score?: number; note?: string }
   offer?: { basic: number; housing: number; transport: number; joinDate: string; sentOn: string }
-  rejectReason?: string; empId?: string
+  rejectReason?: string; empId?: string; rev?: string
 }
 export const openings = (d: Data) => d.jobOpenings ?? []
 export const applicants = (d: Data) => d.applicants ?? []

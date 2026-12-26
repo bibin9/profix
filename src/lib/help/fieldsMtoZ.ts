@@ -489,6 +489,8 @@ export const FIELD_HELP_M_Z: Record<string, string> = {
   'pdf': 'Tick this when Meta approved the template with a document in its heading. The PDF of the document is then sent with the message.',
   'send-a-test-message-to': 'A mobile number of your own. PROfix sends one message there from the company number, so you see that it arrives.',
   'start-date': 'The day the 90-day mission visa starts. The last day is worked out from it.',
+  'use-now': 'How much of this advance goes against the invoice you are making. Type 0 to keep an advance for later.',
+  'used-on-this-invoice': 'The part of the advance that goes against this invoice when it is posted.',
   'worker': 'The employee who comes in, or moves, to a mission visa for this project. UAE nationals and those already on one are not listed.',
   // tidy test branches and users (report step 7, 21 Dec)
   'name-now': "The branch name as it is today.",

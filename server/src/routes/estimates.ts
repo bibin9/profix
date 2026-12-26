@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { randomUUID } from 'node:crypto'
 import { withCompany, type Tx } from '../db.js'
 import { audit } from '../audit.js'
-import { can, canBranch, requirePerm, requireBranch, seesStockCost, notFound, badRequest, conflict, forbidden, type Principal } from '../access.js'
+import { can, canBranch, requirePerm, requireBranch, seesStockCost, notFound, badRequest, conflict, changedSince, forbidden, type Principal } from '../access.js'
 import { nextDocNo } from '../numbering.js'
 import { today } from '../stock.js'
 import { me } from '../app.js'
@@ -127,6 +127,27 @@ export async function estimateRoutes(app: FastifyInstance) {
       const r = await tx.query(`UPDATE estimate SET lines=$3, overhead_pct=$4, contingency_pct=$5, markup_pct=$6, supply=$7, valid_days=$8, version=version+1 WHERE company_id=$1 AND id=$2 AND version=$9 AND status='Draft'`,
         [p.companyId, id, JSON.stringify(b.lines), b.overheadPct, b.contingencyPct, b.markupPct, b.supply, b.validDays, b.version])
       if (!r.rowCount) throw conflict('Someone else changed this estimate. Reload and try again.')
+      return (await read(tx, p.companyId, id))[0]
+    })
+  })
+
+  /** Correct what a draft is for: its customer, job, site, and its trade until a BOQ line is under the trade's sections. */
+  app.put('/estimates/:id/details', async req => {
+    const p = me(req)
+    requirePerm(p, 'projects', 'create')
+    const { id } = req.params as { id: string }
+    const b = z.object({ customerId: z.string().min(1, 'Choose the customer.'), title: z.string().trim().min(1, 'Name the job.').max(200), trade: z.enum(['mep', 'fitout', 'fabrication']), site: z.string().trim().max(200).default(''), version: z.number().int() }).parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      const e = (await read(tx, p.companyId, id))[0]
+      if (!e) throw notFound('Estimate')
+      requireBranch(p, e.branchId)
+      if (e.status !== 'Draft') throw conflict(`${e.no} rev ${e.rev} is ${e.status.toLowerCase()}. Make a revision to change it.`)
+      if (b.trade !== e.trade && e.lines.length) throw conflict(`The trade of ${e.no} can no longer change: its BOQ lines are under that trade's sections.`)
+      if (b.customerId !== e.customerId && !(await tx.query(`SELECT 1 FROM party WHERE company_id=$1 AND id=$2 AND kind='customer'`, [p.companyId, b.customerId])).rowCount) throw badRequest('Choose the customer.')
+      const next = { customerId: b.customerId, title: b.title, trade: b.trade, site: b.site }
+      const r = await tx.query(`UPDATE estimate SET customer_id=$3, title=$4, trade=$5, site=$6, version=version+1 WHERE company_id=$1 AND id=$2 AND version=$7 AND status='Draft'`, [p.companyId, id, next.customerId, next.title, next.trade, next.site, b.version])
+      if (!r.rowCount) throw changedSince(e.no)
+      await audit(tx, p, 'update', 'estimate', id, { customerId: e.customerId, title: e.title, trade: e.trade, site: e.site }, next, req.ip)
       return (await read(tx, p.companyId, id))[0]
     })
   })

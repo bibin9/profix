@@ -920,9 +920,10 @@ function LandedViewBody({ ctx }: { ctx: Ctx }) {
   const lcs = (idx.data.landedCosts ?? []).filter(l => { const d = (l as { date?: string }).date ?? ''; return !d || (d >= s.p.from && d <= s.p.to) })
   const rows: Row[] = []
   for (const lc of lcs) for (const a of lc.alloc) {
-    const m = idx.data.movements.find(x => x.id === a.movementId); if (!m || (branch !== 'all' && idx.whs.get(m.wh)?.branchId !== branch)) continue
-    const unit = (m as { unitCost?: number }).unitCost || idx.movCost.get(m.id) || 0
-    rows.push({ _id: `${(lc as { id: string }).id}-${a.movementId}`, voucher: (lc as { no?: string }).no ?? '', date: (lc as { date?: string }).date ?? m.date, receipt: m.docNo, sku: m.sku, item: idx.items.get(m.sku)?.name ?? m.sku, qty: m.qty, perUnit: a.perUnit, added: round2(a.perUnit * m.qty), share: unit > 0 ? a.perUnit / unit : null })
+    // on the server the voucher names the receipt and the item, not the demo's movement (26 Dec: the view was always empty there)
+    const own = idx.data.movements.find(x => x.id === a.movementId), m = own ?? idx.data.movements.find(x => x.docNo === lc.receiptNo && x.sku === a.sku); if (!m || (branch !== 'all' && idx.whs.get(m.wh)?.branchId !== branch)) continue
+    const unit = own ? (m as { unitCost?: number }).unitCost || idx.movCost.get(m.id) || 0 : (a.unitCost ?? 0) + a.perUnit, qty = own ? m.qty : a.qty
+    rows.push({ _id: `${(lc as { id: string }).id}-${a.movementId}`, voucher: (lc as { no?: string }).no ?? '', date: (lc as { date?: string }).date ?? m.date, receipt: m.docNo, sku: m.sku, item: idx.items.get(m.sku)?.name ?? m.sku, qty, perUnit: a.perUnit, added: own || a.amount === undefined ? round2(a.perUnit * qty) : a.amount, share: unit > 0 ? a.perUnit / unit : null })
   }
   const cols: Col[] = [{ key: 'voucher', label: 'Voucher' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'receipt', label: tGoods('Receipt') }, { key: 'sku', label: 'SKU', noProfile: true }, { key: 'item', label: 'Item' }, { key: 'qty', label: 'Qty received', type: 'qty', total: true },
     { key: 'perUnit', label: 'Added per unit', type: 'aed' }, { key: 'added', label: 'Added in total', type: 'aed', total: true }, { key: 'share', label: 'Share of landed unit cost', type: 'pct', value: r => r.share ?? -999, render: r => pct(r.share) }]

@@ -133,3 +133,6 @@ export const lastMonths = (n: number): string[] => {
   for (let i = n - 1; i >= 0; i--) out.push(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - i, 1)).toISOString().slice(0, 7))
   return out
 }
+
+/** A form that opens above the row or card it was opened from: bring it into view. */
+export const showForm = (testid: string) => { requestAnimationFrame(() => document.querySelector(`[data-testid="${testid}"]`)?.scrollIntoView({ block: 'center' })) }
