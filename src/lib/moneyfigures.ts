@@ -81,6 +81,23 @@ export function overdrawnAccounts(accounts: { code: string; name: string; bank?:
     .filter(a => a.balance < 0).sort((a, b) => a.balance - b.balance || a.code.localeCompare(b.code))
 }
 
+/** 26 Dec: of the other bank and cash accounts, the one holding the most money, when it holds at least `amount`: named where
+ *  an account is, or would go, below zero while the money sits in another account. Null when none holds enough. */
+export function fundedAccount(accounts: { code: string; name: string; bank?: boolean }[], balanceOf: (code: string) => number, not: string, amount: number): { code: string; name: string; balance: number } | null {
+  const best = accounts.filter(a => a.bank && a.code !== not).map(a => ({ code: a.code, name: a.name, balance: round2(balanceOf(a.code)) })).sort((a, b) => b.balance - a.balance || a.code.localeCompare(b.code))[0]
+  return best && amount > 0 && best.balance >= round2(amount) ? best : null
+}
+
+/** 26 Dec (UAT: an account at minus 40.00 showed a plain green Reconciled): what the Difference box of a bank reconciliation
+ *  says. empty: no book entries and no statement balance, so nothing to match; todo: not started; off: the ticked items and the
+ *  statement differ; below: they agree, but the books have the account below zero; ok: they agree. */
+export function recState(x: { entries: number; ticked: number; statement: number; difference: number; book: number }): 'empty' | 'todo' | 'off' | 'below' | 'ok' {
+  if (!x.entries && !x.statement) return 'empty'
+  if (!x.statement && !x.ticked) return 'todo'
+  if (round2(x.difference) !== 0) return 'off'
+  return round2(x.book) < 0 ? 'below' : 'ok'
+}
+
 /** Review item 6: how much of a customer receipt went to the customer's advance. The server stores it when the receipt is posted;
  * the demo works it out as the money not matched to an invoice. A foreign-currency receipt never leaves an advance. 0 means none. */
 export function receiptAdvance(p: Pick<Payment, 'amount' | 'allocations' | 'advance' | 'fx'>): number {

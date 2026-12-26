@@ -36,6 +36,7 @@ import { EnquiryView, EnquiryNew, QuoteNew, QuoteView } from './Quotes'
 import { MRView, MRNew, RFQView, RFQNew, PRNView, PRNNew } from './Buying'
 import { ReturnRequestView } from './ReturnRequest'
 import { BillView, BillNew, SupplierPay, PaymentView, JournalView, JournalNew, WaitingReceipts } from './Books'
+import { VatBox } from './VatBox'
 import { EmployeeView, LeaveNew, PayrollView, Payslip } from './People'
 import { DepositView } from './Deposit'
 import { OrderAdvanceNew } from './OrderAdvance'
@@ -70,7 +71,7 @@ const TXN = new Set<DrawerSpec['kind']>([
   // well: masters, CRM, projects, assets, manufacturing, HR. A "+ New" popup over a document stays a popup (quick).
   'item-new', 'item-edit', 'party-new', 'party-edit', 'warehouse-new', 'warehouse-edit', 'unit-new', 'branch-new', 'branch-edit', 'account-new', 'bank-new', 'salesman-new', 'account', 'group',
   'deal', 'deal-new', 'deal-edit', 'lead', 'lead-new', 'lead-import', 'lead-merge', 'customer-merge', 'campaign-new', 'contact-new', 'activity-new', 'message-new', 'ticket', 'ticket-new', 'wo', 'wo-new', 'bom', 'bom-new', 'project', 'project-new', 'project-edit', 'time-new', 'time-edit', 'service', 'service-new', 'service-edit', 'task-edit',
-  'asset', 'asset-new', 'asset-edit', 'grni', 'stock-figure', 'leave-new', 'payroll', 'payslip'])
+  'asset', 'asset-new', 'asset-edit', 'grni', 'vat-box', 'stock-figure', 'leave-new', 'payroll', 'payslip'])
 
 /** Screens that create a transaction: Reset (start the form again) and Cancel sit beside Save (9 Dec request).
  *  Masters and their "+ New" popups are not in it; nor are views of saved documents. */
@@ -199,6 +200,7 @@ function one(d: DrawerSpec, k: string) {
     case 'bill': return <BillView key={k} id={d.id} />
     case 'bill-new': return d.draftOf ? <DraftLoader key={k} id={d.draftOf} amend={d.amendPosted}>{x => <BillNew draft={x} />}</DraftLoader> : <BillNew key={k} poId={d.poId} supplierId={d.supplierId} einv={d.einv} />
     case 'grni': return <WaitingReceipts key={k} />
+    case 'vat-box': return <VatBox key={k} {...d} />
     case 'stock-figure': return <StockFigureDocs key={k} sku={d.sku} wh={d.wh} figure={d.figure} />
     case 'supplier-pay': return d.draftOf ? <DraftLoader key={k} id={d.draftOf} amend={d.amendPosted}>{x => <SupplierPay draft={x} />}</DraftLoader> : <SupplierPay key={k} supplierId={d.supplierId} billId={d.billId} />
     case 'payment': return <PaymentView key={k} id={d.id} />

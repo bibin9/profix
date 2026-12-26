@@ -5,7 +5,7 @@ import { Pager, usePrinting } from './Pager'
 import { sortRows, cellValue, type Col, type Row, type Sort } from './DataTable'
 import { DATE_PRESETS, presetRange, type DatePreset } from './dateRange'
 export { DATE_PRESETS, presetRange, type DatePreset }
-import { t, tf } from '../lib/i18n'
+import { plainAttr, t, tf } from '../lib/i18n'
 import { kindOf, matchCell, pickValues } from '../lib/colFilter'
 import { fmtAED, fmtDate, fmtQty } from '../lib/util'
 import { useJustCreated } from './justCreated'
@@ -83,7 +83,7 @@ export function useGridControls(rows: Row[], cols: Col[], o: { title: string; se
   const id = o.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')
 
   const searchBox: ReactNode = o.search === false ? null : (
-    <label className="list-search"><Search size={15} aria-hidden /><input value={q} onChange={e => setQ(e.target.value)} placeholder={t('Filter this list…')} aria-label={`Filter ${o.title}`} data-testid="grid-search" /></label>
+    <label className="list-search"><Search size={15} aria-hidden /><input value={q} onChange={e => setQ(e.target.value)} placeholder={t('Filter this list…')} aria-label={plainAttr(tf('Filter {col}', { col: t(o.title) }))} data-testid="grid-search" /></label>
   )
   const dateBox: ReactNode = dateCol ? (
     <span className="grid-dates">

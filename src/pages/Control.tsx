@@ -1,6 +1,6 @@
 import { useDraftTab } from '../drawers/PostingDraft'
 import { DateSlicer } from '../components/DateSlicer'
-import { t as tx, tStatus } from '../lib/i18n'
+import { t as tx, tStatus, tAttr } from '../lib/i18n'
 import { useMemo, useState } from 'react'
 import { useOnReportBar } from '../lib/exportActions'
 import { usePageExport } from '../lib/exportActions'
@@ -146,7 +146,7 @@ function DemoPeriodClosePage() {
         </Section>
         <Section title="Reopen">
           <p className="muted small">Reopening lets people post into a closed period again, for example to correct a missed bill. The reason is kept in the audit log.</p>
-          <Field label="Reason"><input value={reason} onChange={e => setReason(e.target.value)} placeholder="Supplier bill for October arrived late" data-testid="close-reason" /></Field>
+          <Field label="Reason"><input value={reason} onChange={e => setReason(e.target.value)} placeholder={tAttr('Supplier bill for October arrived late')} data-testid="close-reason" /></Field>
           <Btn perm={['finance', 'post']} icon={<Unlock size={16} />} disabled={busy || !lock || !can('finance', 'post')} onClick={() => act(d => reopenBooks(d, lock ? monthEnd(addDays(`${lock.slice(0, 7)}-01`, -1).slice(0, 7)) : undefined, user.id, reason), 'Reopened one month.')} data-testid="close-reopen">Reopen the last month</Btn>
           <h4 className="mt">History</h4>
           {history.length === 0 ? <p className="muted small">No closes yet.</p> : history.map(h => <div key={h.id} className="wh-row small"><span>{h.action} · {h.detail}</span><span className="muted">{fmtDate(h.at.slice(0, 10))}</span></div>)}

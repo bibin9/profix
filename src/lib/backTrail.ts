@@ -22,21 +22,28 @@ function write(next: string[]) {
 /** True while our own Back is moving to the previous screen, so that move is not added to the list again. */
 let goingBack = false
 
-/** Marks the browser's history entry with its place in the list, so Back can tell the entry before it is the
- *  previous screen and step the browser back (its forward button then works as usual). */
-function tag() { try { history.replaceState({ ...(history.state ?? {}), qbt: trail.length }, '') } catch { /* ignore */ } }
+/** Marks the browser's history entry with its place in the list (qbt) and, once, the screen of the browser entry before
+ *  it (qbp), so Back steps the browser back only when that really lands on the screen it names (its forward button then
+ *  works as usual). An entry without qbt is one just opened, not one the browser returned to. */
+type Mark = { qbt?: number; qbp?: string }
+const mark = () => (history.state ?? {}) as Mark
+function tag(from?: string) { try { const s = mark(); history.replaceState({ ...s, qbt: trail.length, ...(from !== undefined && s.qbp === undefined ? { qbp: from } : {}) }, '') } catch { /* ignore */ } }
 /** Set while Back waits for the browser to step back. */
 let pending: string | null = null
 
-function onHash() {
+function onHash(e: HashChangeEvent) {
   const h = norm(location.hash)
+  const from = norm(new URL(e.oldURL).hash)
   pending = null
-  if (goingBack) { goingBack = false; tag(); return }
+  if (goingBack) { goingBack = false; tag(from); return }
   const last = trail.at(-1)
-  if (last === h) { tag(); return }
+  if (last === h) { tag(from); return }
+  // the browser went back several screens at once to one still in the list: the later ones come off with it
+  const at = mark().qbt
+  if (at && at < trail.length && trail[at - 1] === h) { write(trail.slice(0, at)); tag(); return }
   // the browser's back button (or ours): the screen before the current one
-  if (trail.length > 1 && trail.at(-2) === h) { write(trail.slice(0, -1)); tag(); return }
-  write([...trail, h]); tag()
+  if (trail.length > 1 && trail.at(-2) === h) { write(trail.slice(0, -1)); tag(from); return }
+  write([...trail, h]); tag(from)
 }
 
 if (typeof window !== 'undefined') {
@@ -64,7 +71,7 @@ export function goBack(): boolean {
   if (!prev) return false
   const jump = () => { goingBack = true; write(t); location.hash = prev }
   // the browser's previous entry is that screen: step the browser back, so its own back and forward stay in step
-  if (trail.at(-1) === cur && t.length === trail.length - 1 && (history.state as { qbt?: number } | null)?.qbt === trail.length) {
+  if (trail.at(-1) === cur && t.length === trail.length - 1 && mark().qbt === trail.length && mark().qbp === prev) {
     pending = prev
     history.back()
     // the entry before was not ours after all (nothing happened): go there directly
@@ -82,9 +89,20 @@ export function clearTrail(start?: string) { write(start ? [norm(start)] : []); 
  *  the list's newest screen become the new address, without a step of their own. */
 export function replaceScreen(h: string) {
   const to = norm(h)
+  // a link inside the app changes the address before the browser reports it: that screen is not in the list yet, so the
+  // new address is added after the screen the link was on instead of taking its place
+  const from = trail.at(-1), listed = from === norm(location.hash)
   try { history.replaceState(history.state, '', to) } catch { /* ignore */ }
-  write(trail.length ? [...trail.slice(0, -1), to].filter((x, i, a) => i === 0 || a[i - 1] !== x) : [to])
-  tag()
+  write([...(listed ? trail.slice(0, -1) : trail), to].filter((x, i, a) => i === 0 || a[i - 1] !== x))
+  tag(listed ? undefined : from)
+}
+
+/** The user stayed on a screen with unsaved typing, so the address was put back to it: the screen that never opened comes
+ *  off the list (26 Dec, or Back would lead to it). */
+export function undoScreen(h: string) {
+  const at = norm(h), left = trail.at(-1)
+  if (left !== at) write(trail.at(-2) === at ? trail.slice(0, -1) : [...trail, at])
+  try { history.replaceState({ ...mark(), qbt: trail.length, qbp: left }, '') } catch { /* ignore */ }
 }
 
 /** Re-renders when the list changes. */

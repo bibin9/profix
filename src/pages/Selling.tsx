@@ -18,7 +18,7 @@ import { CustomerPrices } from './CustomerPrices'
 import { useEInvStatuses, einvTone } from '../components/EInvSend'
 import { CustomerGroups } from './CustomerGroups'
 import { customerPriceList } from '../lib/engine'
-import { t, tf } from '../lib/i18n'
+import { t, tf, tAttr } from '../lib/i18n'
 
 export function SalesReturns() {
   const { idx, openDrawer, prefs, server } = useApp()
@@ -98,7 +98,7 @@ export function NewList({ onClose, onCreated, typed }: { onClose: () => void; on
   }
   return (
     <Modal title="New price list" onClose={onClose} actions={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" icon={<Tag size={16} />} data-testid="pl-create" disabled={busy} onClick={create}>Create</Btn></>}>
-      <label className="field field-required"><FieldLabel text="Name" required /><input autoFocus value={name} onChange={e => setName(e.target.value)} placeholder="e.g. VIP customers" data-testid="pl-name" /></label>
+      <label className="field field-required"><FieldLabel text="Name" required /><input autoFocus value={name} onChange={e => setName(e.target.value)} placeholder={tAttr('e.g. VIP customers')} data-testid="pl-name" /></label>
       <label className="field"><FieldLabel text="Start from" /><select value={base} onChange={e => setBase(e.target.value)}><option value="">Standard selling</option>{(idx.data.priceLists ?? []).map(l => <option key={l.id} value={l.id}>{l.name}</option>)}</select></label>
       <label className="field"><FieldLabel text="Adjust every price by (%)" /><input type="number" step={0.5} value={pct} onChange={e => setPct(e.target.value)} data-testid="pl-pct" /></label>
       <p className="small muted">For example −8 for 8% under. You can change single prices afterwards.</p>

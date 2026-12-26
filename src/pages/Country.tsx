@@ -1,3 +1,4 @@
+import { tAttr } from '../lib/i18n'
 import { CheckCircle2, Globe2 } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { COUNTRY_PACKS, countryOf, setCountry } from '../lib/country'
@@ -12,7 +13,7 @@ export function CountryPage() {
   return (
     <div>
       <PageHeader title="Country & Compliance" subtitle={<span className="muted">The core is the same everywhere; a country pack adds the local tax, payroll and compliance rules. Change it and new documents follow the new rules; documents already issued keep theirs.</span>} />
-      <div className="country-grid" role="radiogroup" aria-label="Country">
+      <div className="country-grid" role="radiogroup" aria-label={tAttr('Country')}>
         {COUNTRY_PACKS.map(x => <button key={x.id} role="radio" aria-checked={p.id === x.id} disabled={!edit} className={cx('country-card', p.id === x.id && 'on')} data-testid={`country-${x.id}`}
           onClick={() => act(d => setCountry(d, x.id), `${x.name} pack switched on.`)}>
           <span className="country-flag" aria-hidden>{x.flag}</span><b>{x.name}</b>

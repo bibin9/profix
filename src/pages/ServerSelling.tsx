@@ -12,7 +12,7 @@ import {
 import { DataTable } from '../components/DataTable'
 import { Kpi } from '../components/Kpi'
 import { Btn, PageHeader, Section, Field, Badge, FormCtl, Modal } from '../components/ui'
-import { t, t as tr, tCount, tf } from '../lib/i18n'
+import { t, t as tr, tCount, tf, tAttr } from '../lib/i18n'
 import { MAX_AXES, MAX_PREVIEW, MAX_VARIANTS } from '../lib/catalogue'
 import { ListSelect } from '../components/ListSelect'
 import { addDays, fmtAED, fmtDate, today } from '../lib/util'
@@ -63,7 +63,7 @@ export function ServerVariantsPage() {
       {form && <Section title="New item template" actions={<Btn onClick={() => setForm(null)}>Cancel</Btn>}>
         <div className="form-grid">
           <Field label="Template code" required><input value={form.sku} onChange={e => setForm({ ...form, sku: e.target.value.toUpperCase() })} placeholder="e.g. LSP" data-testid="var-sku" /></Field>
-          <Field label="Name" required><input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="e.g. LED slim panel" data-testid="var-name" /></Field>
+          <Field label="Name" required><input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder={tAttr('e.g. LED slim panel')} data-testid="var-name" /></Field>
           <Field label="Brand" hint={tr('Optional. Every variant takes it')}><ListSelect list="brand" noun="brand" value={form.brand} onChange={v => setForm(f => f && { ...f, brand: v || '' })} testid="var-brand" /></Field>
           <Field label="Description" wide hint={tr('The common description: every variant starts with it. One variant can have its own')}><textarea rows={2} maxLength={2000} value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} data-testid="var-desc" /></Field>
           <Field label="Base cost (AED)" required><input value={form.cost} onChange={e => setForm({ ...form, cost: e.target.value })} inputMode="decimal" data-testid="var-cost" /><WithTax sku="cost" excl={form.cost.trim() === '' ? undefined : Number(form.cost)} rate={rateFor('')} onExcl={v => setForm({ ...form, cost: String(v) })} testid="var-cost-tax" /></Field>
@@ -82,11 +82,11 @@ export function ServerVariantsPage() {
       </Section>}
 
       <div className="toolbar slim">
-        <select value={sel} onChange={e => setSel(e.target.value)} aria-label="Template" data-testid="var-template">
+        <select value={sel} onChange={e => setSel(e.target.value)} aria-label={tAttr('Template')} data-testid="var-template">
           {!list?.rows.length && <option value="">No templates yet</option>}
           {list?.rows.map(r => <option key={r.sku} value={r.sku}>{r.sku} · {r.name} ({r.variants} variants)</option>)}
         </select>
-        <select value={wh} onChange={e => setWh(e.target.value)} aria-label="Warehouse" data-testid="var-wh"><option value="">All my warehouses</option>{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select>
+        <select value={wh} onChange={e => setWh(e.target.value)} aria-label={tAttr('Warehouse')} data-testid="var-wh"><option value="">All my warehouses</option>{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select>
       </div>
 
       {t && <>
@@ -105,7 +105,7 @@ export function ServerVariantsPage() {
           {can('finance', 'create') && <Btn onClick={() => openDrawer({ kind: 'item-ledgers', sku: t.sku, family: true, keep: true })} data-testid="var-ledgers">Ledger accounts</Btn>}
           {t.canEdit && <>
           <Btn icon={<Pencil size={16} />} onClick={() => openDrawer({ kind: 'item-edit', sku: t.sku })} data-testid="var-edit-family">{tr('Edit common details')}</Btn>
-          <input value={base} onChange={e => setBase(e.target.value)} placeholder={`New base price (now ${q(t.price)})`} inputMode="decimal" aria-label="New base price" data-testid="var-base" /><WithTax sku="base price" excl={base.trim() === '' ? undefined : Number(base)} rate={rateFor(t.sku)} onExcl={v => setBase(String(v))} testid="var-base-tax" />
+          <input value={base} onChange={e => setBase(e.target.value)} placeholder={`New base price (now ${q(t.price)})`} inputMode="decimal" aria-label={tAttr('New base price')} data-testid="var-base" /><WithTax sku="base price" excl={base.trim() === '' ? undefined : Number(base)} rate={rateFor(t.sku)} onExcl={v => setBase(String(v))} testid="var-base-tax" />
           <Btn disabled={busy || !(n(base) > 0)} onClick={() => void serverAct(() => repriceTemplateOnServer(t.sku, base), `New base price set on all ${t.variants.length} variants; each surcharge kept.`).then(r => { if (r) { setT(r); setBase('') } })} data-testid="var-reprice">Reprice all</Btn>
           </>}
         </div> : undefined}>
@@ -152,7 +152,7 @@ export function ServerCommissionsPage() {
   return (
     <div>
       <PageHeader title="Sales Commissions" subtitle={<span className="muted">Each salesperson earns a share of what their customers actually pay, VAT taken out, with a higher rate above their monthly target. Approve a month once: it is booked as owed to the salespeople and paid with payroll.</span>}
-        actions={<select value={month} onChange={e => { setMonth(e.target.value); setOpen(null) }} aria-label="Month" data-testid="com-month">{months.map(m => <option key={m} value={m}>{monthLabel(m)}{m === cur ? ' (so far)' : ''}</option>)}</select>} />
+        actions={<select value={month} onChange={e => { setMonth(e.target.value); setOpen(null) }} aria-label={tAttr('Month')} data-testid="com-month">{months.map(m => <option key={m} value={m}>{monthLabel(m)}{m === cur ? ' (so far)' : ''}</option>)}</select>} />
       <div className="kpis kpis-4">
         <Kpi icon={<Wallet size={18} />} label={other ? 'Earned on' : 'Collected'} value={fmtAED(collected)} sub={other ? 'collected, invoiced or profit, as each plan says' : `on salespeople's invoices, ${monthLabel(month)}`} />
         <Kpi icon={<BadgePercent size={18} />} label="Commission" value={fmtAED(n(c?.total))} sub={(k => `${k} ${k === 1 ? 'salesperson' : 'salespeople'}`)(lines.filter(l => n(l.commission) > 0).length)} testid="com-total" />
@@ -191,10 +191,10 @@ export function ServerCommissionsPage() {
       <Section title="Commission plans" actions={canPlans && !edit && noPlan.length ? <Btn icon={<Plus size={15} />} onClick={() => setEdit({ userId: noPlan[0]!.id, rate: '2', target: '0', bonusRate: '', basis: 'collections', newCustomer: '' })} data-testid="com-plan-new">Add a salesperson</Btn> : undefined}>
         {edit && <div className="inline-form" style={{ flexWrap: 'wrap' }} data-testid="com-plan-edit">
           {c?.plans.some(p => p.userId === edit.userId) ? <b>{plan(edit.userId)?.name}</b>
-            : <select value={edit.userId} onChange={e => setEdit({ ...edit, userId: e.target.value })} aria-label="Salesperson" data-testid="com-plan-user">{noPlan.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</select>}
+            : <select value={edit.userId} onChange={e => setEdit({ ...edit, userId: e.target.value })} aria-label={tAttr('Salesperson')} data-testid="com-plan-user">{noPlan.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</select>}
           <label className="tf"><span>Rate %</span><input value={edit.rate} onChange={e => setEdit({ ...edit, rate: e.target.value })} inputMode="decimal" data-testid="com-rate" /></label>
           <label className="tf"><span>Monthly target</span><input value={edit.target} onChange={e => setEdit({ ...edit, target: e.target.value })} inputMode="decimal" data-testid="com-target" /></label>
-          <label className="tf"><span>Rate above target %</span><input value={edit.bonusRate} onChange={e => setEdit({ ...edit, bonusRate: e.target.value })} inputMode="decimal" placeholder="same as rate" data-testid="com-bonus" /></label>
+          <label className="tf"><span>Rate above target %</span><input value={edit.bonusRate} onChange={e => setEdit({ ...edit, bonusRate: e.target.value })} inputMode="decimal" placeholder={tAttr('same as rate')} data-testid="com-bonus" /></label>
           <label className="tf"><span>Paid on</span><select value={edit.basis} onChange={e => setEdit({ ...edit, basis: e.target.value as CommissionBasis })} data-testid="com-basis">{(Object.keys(BASIS) as CommissionBasis[]).map(b => <option key={b} value={b}>{t(BASIS[b])}</option>)}</select></label>
           <label className="tf"><span>For each new customer (AED)</span><input value={edit.newCustomer} onChange={e => setEdit({ ...edit, newCustomer: e.target.value })} inputMode="decimal" placeholder="0" data-testid="com-new-customer" /></label>
           <Btn variant="primary" disabled={busy || !(n(edit.rate) >= 0) || !edit.rate} onClick={savePlan} data-testid="com-plan-save">Save plan</Btn>
@@ -261,7 +261,7 @@ export function ServerPackagesPage() {
             <Field label="Boxes or pallets" required><input value={pf.boxes} onChange={e => setPf({ ...pf, boxes: e.target.value })} inputMode="numeric" data-testid="pkg-boxes" /></Field>
             <Field label="Total weight (kg)" required><input value={pf.weightKg} onChange={e => setPf({ ...pf, weightKg: e.target.value })} inputMode="decimal" data-testid="pkg-weight" /></Field>
             <Field label="Size"><input value={pf.dims} onChange={e => setPf({ ...pf, dims: e.target.value })} placeholder="e.g. 60 × 40 × 30 cm" data-testid="pkg-dims" /></Field>
-            <Field label="Notes" wide><input value={pf.notes} onChange={e => setPf({ ...pf, notes: e.target.value })} placeholder="e.g. Fragile, keep upright" data-testid="pkg-notes" /></Field>
+            <Field label="Notes" wide><input value={pf.notes} onChange={e => setPf({ ...pf, notes: e.target.value })} placeholder={tAttr('e.g. Fragile, keep upright')} data-testid="pkg-notes" /></Field>
           </div>
           <div className="inline-form"><Btn variant="primary" icon={<Box size={15} />} disabled={busy || !(Number(pf.boxes) >= 1) || !(Number(pf.weightKg) > 0)} onClick={pack} data-testid="pkg-save">Pack</Btn><FormCtl dirty={JSON.stringify(pf) !== JSON.stringify(pfBlank)} onReset={() => setPf(pfBlank)} onCancel={() => setPackFor(null)} /></div>
         </div>
@@ -276,12 +276,12 @@ export function ServerPackagesPage() {
           {pk.actions.includes('ship') && <div className="form-grid">
             <Field label="Carrier"><select value={sf.carrier} onChange={e => setSf({ ...sf, carrier: e.target.value })} data-testid="pkg-carrier">{data?.carriers.map(c => <option key={c}>{c}</option>)}</select></Field>
             {courier && <Field label="Tracking (airway bill) number" required><input value={sf.tracking} onChange={e => setSf({ ...sf, tracking: e.target.value })} data-testid="pkg-tracking" /></Field>}
-            {sf.carrier === 'Own van' && <Field label="Driver or van" required><input value={sf.driver} onChange={e => setSf({ ...sf, driver: e.target.value })} placeholder="e.g. Rafiq / SHJ-3391" data-testid="pkg-driver" /></Field>}
+            {sf.carrier === 'Own van' && <Field label="Driver or van" required><input value={sf.driver} onChange={e => setSf({ ...sf, driver: e.target.value })} placeholder={tAttr('e.g. Rafiq / SHJ-3391')} data-testid="pkg-driver" /></Field>}
             <Field label="Shipping charge (AED)"><input value={sf.charge} onChange={e => setSf({ ...sf, charge: e.target.value })} inputMode="decimal" data-testid="pkg-charge" /></Field>
             <Field label="Expected delivery"><input type="date" value={sf.expected} min={T} onChange={e => setSf({ ...sf, expected: e.target.value })} data-testid="pkg-expected" /></Field>
           </div>}
           {pk.actions.includes('deliver') && <div className="form-grid">
-            <Field label="Received by" required><input value={df.receivedBy} onChange={e => setDf({ ...df, receivedBy: e.target.value })} placeholder="Name as on the signed delivery note" data-testid="pkg-received-by" /></Field>
+            <Field label="Received by" required><input value={df.receivedBy} onChange={e => setDf({ ...df, receivedBy: e.target.value })} placeholder={tAttr('Name as on the signed delivery note')} data-testid="pkg-received-by" /></Field>
             <Field label="Note" wide><input value={df.note} onChange={e => setDf({ ...df, note: e.target.value })} data-testid="pkg-delivered-note" /></Field>
           </div>}
           {pk.actions.length > 0 && <div className="inline-form">
@@ -293,7 +293,7 @@ export function ServerPackagesPage() {
       </Section>}
 
       <div className="toolbar slim">
-        <div className="seg" role="tablist" aria-label="Show">{([['queue', `To pack (${queue.length})`], ['Packed', 'Packed'], ['Shipped', 'Shipped'], ['Delivered', 'Delivered'], ['all', 'All packages']] as [PTab, string][]).map(([k, l]) =>
+        <div className="seg" role="tablist" aria-label={tAttr('Show')}>{([['queue', `To pack (${queue.length})`], ['Packed', 'Packed'], ['Shipped', 'Shipped'], ['Delivered', 'Delivered'], ['all', 'All packages']] as [PTab, string][]).map(([k, l]) =>
           <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)} data-testid={`pkg-tab-${k}`}>{l}</button>)}</div>
       </div>
       {tab === 'queue' ? <Section title="Deliveries waiting to be packed">

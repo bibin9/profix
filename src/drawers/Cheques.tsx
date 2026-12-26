@@ -1,3 +1,4 @@
+import { tAttr } from '../lib/i18n'
 import { useState } from 'react'
 import { draftTitle } from '../lib/draftTitle'
 import { AlertTriangle, Eye } from 'lucide-react'
@@ -52,13 +53,13 @@ export function PDCView({ id }: { id: string }) {
       </Section>
       {inbound && live && <Section title="Bank returned it unpaid?">
         <div className="form-grid">
-          <Field label="Reason"><input value={reason} onChange={e => setReason(e.target.value)} placeholder="Insufficient funds, signature mismatch…" data-testid="pdc-reason" /></Field>
+          <Field label="Reason"><input value={reason} onChange={e => setReason(e.target.value)} placeholder={tAttr('Insufficient funds, signature mismatch…')} data-testid="pdc-reason" /></Field>
           <Field label="Bank charge (AED)"><input type="number" min={0} value={charge} onChange={e => setCharge(e.target.value)} data-testid="pdc-charge" /></Field>
         </div>
         <Btn perm={['finance', 'post']} variant="danger" disabled={busy} onClick={() => step('bounce', d => bouncePDC(d, c.id, reason, t, user.id, Number(charge) || 0), `${c.no} marked as returned. The invoices are open again.`, { reason, charge: Number(charge) || 0 })} data-testid="pdc-bounce">Mark returned unpaid</Btn>
       </Section>}
       {!inbound && c.status === 'Issued' && <Section title="Stop this cheque?">
-        <Field label="Reason"><input value={reason} onChange={e => setReason(e.target.value)} placeholder="Replaced by a bank transfer…" data-testid="pdc-reason" /></Field>
+        <Field label="Reason"><input value={reason} onChange={e => setReason(e.target.value)} placeholder={tAttr('Replaced by a bank transfer…')} data-testid="pdc-reason" /></Field>
         <Btn perm={['finance', 'post']} variant="danger" disabled={busy} onClick={() => step('cancel', d => cancelPDC(d, c.id, reason, t, user.id), `${c.no} cancelled. The bills are open again.`, { reason })} data-testid="pdc-cancel">Cancel cheque</Btn>
       </Section>}
       <RecordDetails><Section title="Finance posting"><Postings sourceId={c.id} /></Section>
@@ -107,7 +108,7 @@ export function PDCNew({ direction, partyId, draft }: { direction: 'in' | 'out';
       <div className="form-grid">
         <Field label={inbound ? 'Customer' : 'Supplier'}><WrapSelect value={party} onChange={e => { setParty(e.target.value); setPicked(null) }} data-testid="pdc-party"><option value="">Choose…</option>{parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</WrapSelect></Field>
         <Field label="Cheque number"><input value={chequeNo} onChange={e => setChequeNo(e.target.value)} data-testid="pdc-no" /></Field>
-        {inbound && <Field label="Drawn on (bank)"><input value={bankName} onChange={e => setBankName(e.target.value)} placeholder="Emirates NBD, ADCB, FAB…" data-testid="pdc-bank" /></Field>}
+        {inbound && <Field label="Drawn on (bank)"><input value={bankName} onChange={e => setBankName(e.target.value)} placeholder={tAttr('Emirates NBD, ADCB, FAB…')} data-testid="pdc-bank" /></Field>}
         <Field label="Cheque date"><input type="date" value={chequeDate} onChange={e => setChequeDate(e.target.value)} data-testid="pdc-date" /></Field>
         <Field label="Amount (AED)" hint={`Selected ${inbound ? 'invoices' : 'bills'}: ${fmtAED(total)}`}><input type="number" min={0} step={0.01} value={amount} placeholder={String(total)} onChange={e => setAmount(e.target.value)} data-testid="pdc-amount" /></Field>
       </div>

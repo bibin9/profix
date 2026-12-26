@@ -1,4 +1,4 @@
-import { t as tr, tf } from '../lib/i18n'
+import { t as tr, tf, tAttr } from '../lib/i18n'
 import { useMemo, useRef, useState } from 'react'
 import { SERVER } from '../lib/server'
 import type { Data } from '../lib/types'
@@ -110,7 +110,7 @@ export function DocReader({ bills }: { /** Phase 5: supplier bills are read on t
       </div>
       {preview && <img src={preview} alt="Uploaded document" className="doc-preview" />}
       <div className="doc-read">
-        <textarea value={text} onChange={e => setText(e.target.value)} rows={8} placeholder="…or paste the document text here" aria-label="Document text" data-testid="doc-text" />
+        <textarea value={text} onChange={e => setText(e.target.value)} rows={8} placeholder={tAttr('…or paste the document text here')} aria-label={tAttr('Document text')} data-testid="doc-text" />
         <div>
           {text && !draft && <Btn variant="primary" onClick={() => read(text)} data-testid="doc-read">Read</Btn>}
           {note && <p className="small muted" data-testid="doc-note">{note}</p>}
@@ -140,7 +140,7 @@ export function DocReader({ bills }: { /** Phase 5: supplier bills are read on t
             <Field label="Nationality"><input className={sureCls(draft.nationality.sure)} value={draft.nationality.value} onChange={e => set<EidDraft>({ nationality: { value: e.target.value, sure: true } })} /></Field>
             <Field label="Date of birth"><input value={draft.dob.value ? fmtDate(draft.dob.value) : ''} readOnly /></Field>
             <Field label="ID expiry"><input className={sureCls(draft.expiry.sure)} value={draft.expiry.value ? fmtDate(draft.expiry.value) : ''} readOnly /></Field>
-            <Field label="Job title"><input value={emp.designation} onChange={e => setEmp({ ...emp, designation: e.target.value })} placeholder="Not on the card" data-testid="doce-title" /></Field>
+            <Field label="Job title"><input value={emp.designation} onChange={e => setEmp({ ...emp, designation: e.target.value })} placeholder={tAttr('Not on the card')} data-testid="doce-title" /></Field>
             <Field label="Department"><input value={emp.department} onChange={e => setEmp({ ...emp, department: e.target.value })} /></Field>
             <Field label="Branch"><select value={emp.branchId} onChange={e => setEmp({ ...emp, branchId: e.target.value })}>{(server ? branches : d.branches).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
             <Field label="Basic salary"><input value={emp.basic} onChange={e => setEmp({ ...emp, basic: e.target.value })} inputMode="decimal" data-testid="doce-basic" /></Field>
@@ -235,22 +235,22 @@ export function BankMatch({ account = '1110' }: { account?: string }) {
     await bring(name, bytes)
   }
   return (
-    <Section className="bank-ai" title={<span id="ai-bank"><Landmark size={16} aria-hidden /> Statement lines and suggested matches <AiBadge /></span>}
+    <Section className="bank-ai" title={<span id="ai-bank"><Landmark size={16} aria-hidden /> {tr('Statement lines and suggested matches')} <AiBadge /></span>}
       actions={editable && <>
-        <label className="btn btn-sm"><Upload size={14} aria-hidden /> Import bank statement<input type="file" accept={ACCEPT} hidden onChange={e => { void onFile(e.target.files?.[0]); e.target.value = '' }} data-testid="bank-import" /></label>
-        <select className="btn btn-sm" value="" onChange={e => void trySample(e.target.value)} aria-label="Try a sample statement" data-testid="bm-sample"><option value="">Try a sample file…</option>{STATEMENT_FORMATS.map(f => <option key={f.id} value={f.id}>{f.label}</option>)}</select>
+        <label className="btn btn-sm"><Upload size={14} aria-hidden /> {tr('Import bank statement')}<input type="file" accept={ACCEPT} hidden onChange={e => { void onFile(e.target.files?.[0]); e.target.value = '' }} data-testid="bank-import" /></label>
+        <select className="btn btn-sm" value="" onChange={e => void trySample(e.target.value)} aria-label={tAttr('Try a sample statement')} data-testid="bm-sample"><option value="">{tr('Try a sample file…')}</option>{STATEMENT_FORMATS.map(f => <option key={f.id} value={f.id}>{f.label}</option>)}</select>
         {sure > 0 && <Btn size="sm" variant="primary" disabled={busy} onClick={() => { const items = list.filter(x => (x.best?.kind === 'ledger' || x.best?.kind === 'rule') && x.best.score >= 0.9).map(x => ({ lineId: x.line.id, s: x.best! }))
-          void run(dd => acceptSure(dd, buildIndex(dd), account, user.id), () => matchFeedOnServer(items), `${sure} sure matches accepted and ticked.`).then(ok => { if (ok) markDemo('ai:bank') }) }} data-testid="bm-accept-sure">Accept {sure} sure matches</Btn>}
+          void run(dd => acceptSure(dd, buildIndex(dd), account, user.id), () => matchFeedOnServer(items), `${sure} sure matches accepted and ticked.`).then(ok => { if (ok) markDemo('ai:bank') }) }} data-testid="bm-accept-sure">{tf('Accept {n} sure matches', { n: sure })}</Btn>}
       </>}>
       {/* one line, with the full explanation folded under "How this works" (UAT 11 Dec: the page was dense with text) */}
       <p className="small muted" data-testid="bm-summary">{tr('Import the statement your bank gives you (CSV, Excel or PDF): each line is paired with a book entry, and accepting ticks it as cleared above.')}{sample && <> Sample used: <a href={sample.url} download={sample.name} data-testid="bm-sample-download">{sample.name}</a>.</>}</p>
       <details className="how-toggle" data-testid="bm-how"><summary>{tr('How this works')}</summary>
-        <p className="small muted">Each line from the bank is paired with a book entry by amount, date and the words in the narrative. A line with nothing in the books gets a proposed entry: record the customer's transfer against the invoice it quotes, or book the bank charge. Accepting ticks the entry as cleared in the reconciliation above.</p>
-        <p className="small muted" data-testid="bm-formats">Import the statement file your bank gives you: <b>CSV</b>, <b>Excel</b> or <b>PDF</b>. The files banks send between systems are read too (SWIFT MT940 and MT950, ISO 20022 camt). PDFs that hold real text are read here; {SERVER ? 'a scanned or photographed PDF cannot be read, so ask the bank for the CSV or Excel version.' : 'a scanned or photographed PDF needs the AI document reader, which runs in production, not in this demo.'}</p>
+        <p className="small muted">{tr("Each line from the bank is paired with a book entry by amount, date and the words in the narrative. A line with nothing in the books gets a proposed entry: record the customer's transfer against the invoice it quotes, or book the bank charge. Accepting ticks the entry as cleared in the reconciliation above.")}</p>
+        <p className="small muted" data-testid="bm-formats">{tr('Import the statement file your bank gives you: CSV, Excel or PDF. The files banks send between systems are read too (SWIFT MT940 and MT950, ISO 20022 camt).')} {tr(SERVER ? 'PDFs that hold real text are read here; a scanned or photographed PDF cannot be read, so ask the bank for the CSV or Excel version.' : 'PDFs that hold real text are read here; a scanned or photographed PDF needs the AI document reader, which runs in production, not in this demo.')}</p>
       </details>
       <div data-testid="bank-match"><DataTable compact cols={[
         { key: 'narrative', label: 'Bank narrative' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'amount', label: 'Amount', type: 'aed' },
-        { key: 'sug', label: 'Suggestion', render: r => r.kind ? <span><Badge tone={r.kind === 'ledger' ? 'green' : 'blue'}>{r.kind === 'ledger' ? 'Match' : r.kind === 'receipt' ? 'Record receipt' : r.kind === 'rule' ? 'Book by rule' : 'Book charge'}</Badge> <b>{String(r.doc)}</b> <span className="small muted bm-why">{String(r.why)}</span></span> : <span className="muted small">No suggestion; tick the book entry below by hand</span> },
+        { key: 'sug', label: 'Suggestion', render: r => r.kind ? <span><Badge tone={r.kind === 'ledger' ? 'green' : 'blue'}>{tr(r.kind === 'ledger' ? 'Match' : r.kind === 'receipt' ? 'Record receipt' : r.kind === 'rule' ? 'Book by rule' : 'Book charge')}</Badge> <b>{String(r.doc)}</b> <span className="small muted bm-why">{String(r.why)}</span></span> : <span className="muted small">{tr('No suggestion; tick the book entry below by hand')}</span> },
         { key: 'score', label: 'How sure', render: r => r.kind ? `${Math.round(Number(r.score) * 100)}%` : '' },
         { key: 'go', label: '', noSort: true, render: r => r.kind && editable ? <button className="link small" disabled={busy} onClick={() => { const x = list.find(l => l.line.id === r._id)!; void run(dd => acceptMatch(dd, x.line.id, x.best!, user.id), () => matchFeedOnServer([{ lineId: x.line.id, s: x.best! }]), x.best!.kind === 'ledger' ? 'Matched and ticked as cleared.' : x.best!.kind === 'receipt' ? 'Receipt recorded and ticked as cleared.' : x.best!.kind === 'rule' ? 'Booked by the rule and ticked as cleared.' : 'Bank charge booked and ticked as cleared.').then(ok => { if (ok) markDemo('ai:bank') }) }} data-testid={`bm-accept-${r.i}`}>{r.kind === 'ledger' ? 'Accept' : 'Record and match'}</button> : null },
       ]} rows={list.map((x, i) => ({ _id: x.line.id, i, date: x.line.date, narrative: x.line.narrative, amount: x.line.amount, kind: x.best?.kind ?? '', doc: x.best?.docNo ?? '', why: x.best?.why ?? '', score: x.best?.score ?? 0 }))} empty={(idx.data.bankFeed ?? []).some(f => (f.account ?? '1110') === account) ? 'Every statement line is matched.' : 'No statement lines yet for this account. Import the bank statement file.'} /></div>
@@ -290,7 +290,7 @@ export function CashForecast() {
         <div className="cf-k"><span>Lowest point</span><b data-testid="cf-low" className={cx(f.low.closing < 0 && 'neg')}>{fmtAEDShort(f.low.closing)}</b><span className="small muted">week of {fmtDate(f.low.start)}</span></div>
         <div className="cf-k"><span>In 13 weeks</span><b data-testid="cf-end">{fmtAEDShort(f.end)}</b></div>
       </div>
-      <svg viewBox={`0 0 ${W} ${H + 18}`} className="cf-chart" data-testid="cf-chart" role="img" aria-label="Weekly money in and out with the running balance">
+      <svg viewBox={`0 0 ${W} ${H + 18}`} className="cf-chart" data-testid="cf-chart" role="img" aria-label={tAttr('Weekly money in and out with the running balance')}>
         {f.weeks.map((w, i) => { const x = i * (bw + gap); return <g key={i} onClick={() => setOpen(open === i ? null : i)} style={{ cursor: 'pointer' }}>
           <rect x={x} y={yb(w.inflow)} width={bw / 2 - 1} height={H - yb(w.inflow)} fill="#0d9488" rx={2}><title>In {fmtAED(w.inflow)}</title></rect>
           <rect x={x + bw / 2} y={yb(w.outflow)} width={bw / 2 - 1} height={H - yb(w.outflow)} fill="#f59e0b" rx={2}><title>Out {fmtAED(w.outflow)}</title></rect>
@@ -321,7 +321,7 @@ export function AiHighlights() {
     { id: 'ai-checks', title: 'Checks on the books', sub: 'Duplicate bills and unusual entries', page: 'assist', show: true },
   ].filter(x => x.show && (x.page !== 'estimates' || can('projects', 'view')) && (x.page !== 'bank' || can('finance', 'view')))
   return (
-    <section className="ai-highlights" data-testid="ai-highlights" aria-label="AI highlights">
+    <section className="ai-highlights" data-testid="ai-highlights" aria-label={tAttr('AI highlights')}>
       <div className="aih-head"><AiBadge label="AI highlights" /><span className="small muted">Built in and chosen for {inds.length ? INDUSTRIES.filter(i => inds.includes(i.id)).map(i => i.name.toLowerCase()).join(' and ') : 'your business'}. Click one to see it.</span></div>
       <div className="aih-list">{all.map(x => <button key={x.id} className="aih-item" onClick={() => { focusNext(x.id); navigate(x.page === 'estimates' ? { module: 'projects', page: 'estimates' } : x.page === 'bank' ? { module: 'finance', page: 'bank' } : { module: 'reports', page: 'assist' }) }} data-testid={`aih-${x.id}`}>
         <b>{x.title}</b><span className="small muted">{x.sub}</span></button>)}</div>

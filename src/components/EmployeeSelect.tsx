@@ -1,3 +1,4 @@
+import { tAttr } from '../lib/i18n'
 import { WrapSelect } from './MasterSelect'
 import { useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -39,7 +40,7 @@ export function EmployeePopup({ branch, testid, onClose, onSaved }: { branch: st
   return createPortal(
     <div className="modal-wrap" onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onClose() } }}>
       <div className="drawer-backdrop" onClick={onClose} />
-      <div className="modal emp-modal" role="dialog" aria-modal="true" aria-label="New employee" data-testid={testid} ref={box} tabIndex={-1}>
+      <div className="modal emp-modal" role="dialog" aria-modal="true" aria-label={tAttr('New employee')} data-testid={testid} ref={box} tabIndex={-1}>
         <EmployeeForm initial={blankEmp(branch)} users={[]} onClose={onClose} onSaved={onSaved} />
       </div>
     </div>, document.body)

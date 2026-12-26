@@ -27,7 +27,7 @@ import { misView, openMisView, setLibraryTab } from './reports/mis/catalog'
 import type { Route } from './lib/store'
 import { roleOpensDrawer, isScreenBased } from './lib/screens'
 import { findItem } from './drawers/common'
-import { t, t as tr, tRole } from './lib/i18n'
+import { t, t as tr, tRole, tAttr } from './lib/i18n'
 import { clearTrail, goBack, previousScreen, useBackTrail } from './lib/backTrail'
 import { RecentButton, useRecordRecent } from './components/Recent'
 import { LogoMark, Tagline, Wordmark } from './components/Art'
@@ -565,8 +565,8 @@ export function Sidebar({ mobile, onNavigate }: { mobile?: boolean; onNavigate?:
   const fold = useFold()
   const editing = me.editing && !collapsed
   return (
-    <nav className={cx('sidebar', collapsed && 'collapsed', mobile && 'sb-mobile', editing && 'menu-editing')} aria-label="Main menu">
-      <button className="sb-logo" onClick={() => navigate({ module: 'reports' })} title="Go to Reports"><Logo small={collapsed} /></button>
+    <nav className={cx('sidebar', collapsed && 'collapsed', mobile && 'sb-mobile', editing && 'menu-editing')} aria-label={tAttr('Main menu')}>
+      <button className="sb-logo" onClick={() => navigate({ module: 'reports' })} title={tAttr('Go to Home')}><Logo small={collapsed} /></button>
       {mobile && <button type="button" className="sb-close" onClick={() => onNavigate?.()} aria-label={t('Close menu')} data-testid="sb-close"><X size={20} aria-hidden /></button>}
       <div className="sb-scroll">
         {editing && <div className="menu-edit-note">Tap the eye to hide what you don't use. Only your menu changes. <button className="link" onClick={() => setPrefs(p => ({ ...p, menu: p.menu === 'full' ? 'simple' : 'full' }))} data-testid="menu-mode">{prefs.menu === 'full' ? 'Four menus only' : 'Show all module menus'}</button></div>}
@@ -661,7 +661,7 @@ function useMenuEdit() {
 }
 type MenuEdit = ReturnType<typeof useMenuEdit>
 function Eye_({ hidden, label, onClick, testid }: { hidden: boolean; label: string; onClick: () => void; testid?: string }) {
-  return <button className={cx('menu-eye', hidden && 'off')} onClick={e => { e.stopPropagation(); onClick() }} aria-pressed={!hidden} aria-label={`${hidden ? 'Show' : 'Hide'} ${label}`} title={`${hidden ? 'Show' : 'Hide'} ${label}`} data-testid={testid}>{hidden ? <EyeOff size={14} /> : <Eye size={14} />}</button>
+  return <button className={cx('menu-eye', hidden && 'off')} onClick={e => { e.stopPropagation(); onClick() }} aria-pressed={!hidden} aria-label={`${hidden ? 'Show' : 'Hide'} ${label}`} title={`${tAttr(hidden ? 'Show' : 'Hide')} ${tAttr(label)}`} data-testid={testid}>{hidden ? <EyeOff size={14} /> : <Eye size={14} />}</button>
 }
 
 /** Everyday screens first; rarely used ones folded under "More" (open when you are on one of them). */
@@ -763,7 +763,7 @@ export function GlobalSearch({ home }: { home?: boolean } = {}) {
           else if (e.key === 'Enter') { e.preventDefault(); enter() }
           else if (e.key === 'Escape') { setQ(''); setOpen(false) }
         }} />
-      {!home && <kbd title="Press Ctrl+K (or /) to search">Ctrl K</kbd>}
+      {!home && <kbd title={tAttr('Press Ctrl+K (or /) to search')}>Ctrl K</kbd>}
       {open && q.trim() && (
         <div className="search-pop" role="listbox">
           {hits.length === 0 && (!booksReady || server && remote?.q !== q.trim()) && <div className="search-empty" data-testid="search-pending">Searching…</div>}
@@ -847,7 +847,7 @@ function UserMenu() {
   return (
     <div className="popover-anchor" ref={ref}>
       <InstallSteps />
-      <button className="user-btn" onClick={() => setOpen(o => !o)} aria-expanded={open} data-testid="user-menu" title="Your account: display, help and sign out">
+      <button className="user-btn" onClick={() => setOpen(o => !o)} aria-expanded={open} data-testid="user-menu" title={tAttr('Your account: display, help and sign out')}>
         <span className="avatar big">{user.name.split(' ').map(x => x[0]).join('').slice(0, 2)}</span>
         <span className="user-meta hide-sm"><b>{user.name.split(' ')[0]}</b><span>{tRole(role.name)}</span></span>
       </button>
@@ -865,9 +865,9 @@ function UserMenu() {
           <div className="menu-sep" />
           <div className="popover-title small muted">{t('Display')}</div>
           <button role="menuitem" onClick={() => { setOpen(false); setPrefs(p => ({ ...p, navLayout: p.navLayout === 'top' ? 'sidebar' : 'top' })) }} data-testid="layout-toggle"
-            title={prefs.navLayout === 'top' ? 'Switch to left menu' : 'Switch to top menu'}>{prefs.navLayout === 'top' ? <PanelLeft size={15} /> : <PanelTop size={15} />} {t(prefs.navLayout === 'top' ? 'Use left menu' : 'Use top menu')}</button>
+            title={tAttr(prefs.navLayout === 'top' ? 'Switch to left menu' : 'Switch to top menu')}>{prefs.navLayout === 'top' ? <PanelLeft size={15} /> : <PanelTop size={15} />} {t(prefs.navLayout === 'top' ? 'Use left menu' : 'Use top menu')}</button>
           <button role="menuitemcheckbox" onClick={() => { setOpen(false); setPrefs(p => ({ ...p, dark: !p.dark })) }} aria-checked={!!prefs.dark} data-testid="dark-toggle"
-            title={prefs.dark ? 'Switch to light mode' : 'Switch to dark mode'} aria-label={prefs.dark ? 'Switch to light mode' : 'Switch to dark mode'}>{prefs.dark ? <Sun size={15} /> : <Moon size={15} />} {t(prefs.dark ? 'Light mode' : 'Dark mode')}</button>
+            title={tAttr(prefs.dark ? 'Switch to light mode' : 'Switch to dark mode')} aria-label={prefs.dark ? 'Switch to light mode' : 'Switch to dark mode'}>{prefs.dark ? <Sun size={15} /> : <Moon size={15} />} {t(prefs.dark ? 'Light mode' : 'Dark mode')}</button>
           <div className="look-pick" role="group" aria-label={t('Look')} data-testid="look-pick">
             {([['company', 'Company theme'], ['daylight', 'Daylight'], ['midnight', 'Midnight'], ['classic', 'Classic']] as const).map(([id, name]) => <button key={name} role="menuitemradio" aria-checked={(prefs.look ?? 'daylight') === id} className={cx('look-opt', `look-${id}`, (prefs.look ?? 'daylight') === id && 'on')}
               onClick={() => { setOpen(false); setPrefs(p => ({ ...p, look: id })) }} data-testid={`look-${id}`}><i aria-hidden />{t(name)}</button>)}
@@ -934,7 +934,7 @@ export function Topbar({ onMenu, hideSearch }: { onMenu?: () => void; hideSearch
     <header ref={headRef} className={cx('topbar', slid && 'tb-slid')} onFocusCapture={slid ? () => setSlid(false) : undefined}>
       {onMenu && <button className="btn btn-ghost layout-toggle mob-menu-btn" onClick={onMenu} aria-label={t('Menu')} data-testid="mobile-menu"><Menu size={20} /></button>}
       {onMenu && <span className="mob-logo">{/* the full name, not the square mark, which read as a cut-off logo on phones (design review 11 Dec, D15). No tagline here: it would push the buttons onto a second row; the menu this bar opens shows it */}<Wordmark height={18} /></span>}
-      <div className="ctx" role="group" aria-label="Active location">
+      <div className="ctx" role="group" aria-label={tAttr('Active location')}>
         {cos.length > 1 && <label className="ctx-sel ctx-company"><span>{t('Company')}</span>
           <select value={cos.find(c => c.current)?.id ?? ''} disabled={busy} onChange={e => void switchCompany(e.target.value)} data-testid="company-select" aria-label={t('Company')}>
             {cos.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
@@ -956,7 +956,7 @@ export function Topbar({ onMenu, hideSearch }: { onMenu?: () => void; hideSearch
               <button type="button" className="btn btn-ghost btn-sm ctx-setup" onClick={() => openDrawer({ kind: 'warehouse-new' })} data-testid="warehouse-setup"><Plus size={14} aria-hidden /> {t('Add a warehouse')}</button></div>}
       </div>
       {!hideSearch && <GlobalSearch />}
-      <div className="pins" role="group" aria-label="Pinned shortcuts">
+      <div className="pins" role="group" aria-label={tAttr('Pinned shortcuts')}>
         {pins.map(s => {
           const active = route.module === s.route.module && (!s.route.page || s.route.page === route.page)
           return <button key={s.id} className={cx('pin', active && 'active')} onClick={() => navigate(s.route)} data-testid={`pin-${s.id}`}><Pin size={13} aria-hidden />{t(s.label)}</button>
@@ -979,7 +979,7 @@ export function Topbar({ onMenu, hideSearch }: { onMenu?: () => void; hideSearch
         {onMenu && <QuickCreate />}
         <OrgSwitcher compact={!!onMenu} />
         <UserMenu />
-        <button className={cx('btn', prefs.presentation ? 'btn-on' : 'btn-ghost')} aria-pressed={prefs.presentation} onClick={() => setPrefs(p => ({ ...p, presentation: !p.presentation }))} title="Presentation Mode: larger text and collapsed menu" data-testid="presentation-toggle">
+        <button className={cx('btn', prefs.presentation ? 'btn-on' : 'btn-ghost')} aria-pressed={prefs.presentation} onClick={() => setPrefs(p => ({ ...p, presentation: !p.presentation }))} title={tAttr('Presentation Mode: larger text and collapsed menu')} data-testid="presentation-toggle">
           <Presentation size={17} /> <span className="hide-sm">{t(prefs.presentation ? 'Exit presenting' : 'Present')}</span>
         </button>
       </div>
@@ -1119,8 +1119,8 @@ export function TopNav() {
   const notFound = useNotFoundShown()
   const go = (r: Parameters<typeof navigate>[0]) => { setOpen(null); navigate(r) }
   return (
-    <nav className={cx('topnav', prefs.menu === 'full' && 'tn-full')} aria-label="Main menu" ref={ref}>
-      <button className="tn-logo" onClick={() => go({ module: 'reports' })} title="Go to Reports"><Logo /></button>
+    <nav className={cx('topnav', prefs.menu === 'full' && 'tn-full')} aria-label={tAttr('Main menu')} ref={ref}>
+      <button className="tn-logo" onClick={() => go({ module: 'reports' })} title={tAttr('Go to Home')}><Logo /></button>
       <div className="tn-items">
         {menuSections(prefs).map(sec => {
           const mods = me.mods(sec.modules).filter(m => navPages(isScreenBased(app.role.perms), m, me.pages(m), prefs.menu === 'full').length > 0)
@@ -1181,9 +1181,9 @@ export function TopNav() {
         {!me.editing && <div className="tn-group"><DemoGuide collapsed={false} nav /></div>}
       </div>
       <div className="tn-right">
-        {me.editing && <button className="menu-edit-btn tn-edit" onClick={() => app.setPrefs(p => ({ ...p, menu: p.menu === 'full' ? 'simple' : 'full' }))} data-testid="menu-mode" title={prefs.menu === 'full' ? 'Show only Masters, Transactions, Reports and Settings' : 'Show every module menu too'}>
+        {me.editing && <button className="menu-edit-btn tn-edit" onClick={() => app.setPrefs(p => ({ ...p, menu: p.menu === 'full' ? 'simple' : 'full' }))} data-testid="menu-mode" title={tAttr(prefs.menu === 'full' ? 'Show only Masters, Transactions, Reports and Settings' : 'Show every module menu too')}>
           <LayoutGrid size={15} aria-hidden /><span>{prefs.menu === 'full' ? '4 menus' : 'All menus'}</span></button>}
-        <button className={cx('menu-edit-btn tn-edit', me.editing && 'on')} onClick={() => me.setEditing(!me.editing)} data-testid="menu-edit" title="Hide modules and screens you don't use">
+        <button className={cx('menu-edit-btn tn-edit', me.editing && 'on')} onClick={() => me.setEditing(!me.editing)} data-testid="menu-edit" title={tAttr("Hide modules and screens you don't use")}>
           <PencilLine size={15} /><span>{me.editing ? t('Done') : me.hiddenCount ? `${t('Edit menu')} · ${me.hiddenCount} ${t('hidden')}` : t('Edit menu')}</span></button>
 </div>
     </nav>
@@ -1194,6 +1194,8 @@ export function TopNav() {
 /** Back, at the start of every screen's top line (10 Dec request): returns to the screen the user came from, or,
  *  on the first screen of the tab, one level up (a master list to Masters, an entry list to its Transactions area,
  *  a module screen to the module's home, a module home to Home). Not shown on Home when there is nowhere to go back to. */
+// 26 Dec (UAT: Back went round in circles): going up starts an empty list, and the screen that opens records its own
+// address. Naming it here put #/reports in the list where Home is #/reports/home, so Home offered Back to Home.
 function PageBack() {
   const { route, navigate, pagesOf, defaultPage } = useApp()
   useBackTrail()
@@ -1220,7 +1222,7 @@ function PageBack() {
   if (!prev && !up) return null
   const target = prev ? nameOf(prev) : up ? nameOf(`#/${up.module}${up.page ? '/' + up.page : ''}`) : ''
   const label = target ? `${t('Back to')} ${t(target)}` : t('Back')
-  return <button type="button" className="page-back" onClick={() => { if (!goBack() && up) { clearTrail(`#/${up.module}${up.page ? '/' + up.page : ''}`); navigate(up) } }} title={label} aria-label={t('Back')} aria-description={label} data-testid="page-back" data-to={target}>
+  return <button type="button" className="page-back" onClick={() => { if (!goBack() && up) { clearTrail(); navigate(up) } }} title={label} aria-label={t('Back')} aria-description={label} data-testid="page-back" data-to={target}>
     <ArrowLeft size={15} aria-hidden /> <span>{t('Back')}</span></button>
 }
 
@@ -1342,7 +1344,7 @@ export function MobileBar({ onMenu, inert }: { onMenu: () => void; inert?: boole
     { id: 'menu', label: 'Menu', icon: <Menu size={20} />, on: false, go: onMenu, show: true },
   ]
   return (
-    <nav className="mob-bar" aria-label="Quick tabs" data-testid="mobile-bar" inert={inert || undefined}>
+    <nav className="mob-bar" aria-label={tAttr('Quick tabs')} data-testid="mobile-bar" inert={inert || undefined}>
       {tabs.filter(x => x.show).map(x => <button key={x.id} className={cx('mob-tab', x.on && 'on', x.main && 'main')} onClick={x.go} data-testid={`mtab-${x.id}`}>{x.icon}<span>{t(x.label)}</span></button>)}
     </nav>
   )

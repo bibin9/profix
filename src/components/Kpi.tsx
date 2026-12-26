@@ -46,7 +46,7 @@ export function Kpi({ label, value, sub, icon, onClick, tone = 'teal', testid, d
       <span className="kpi-top"><span className="kpi-icon" aria-hidden>{icon}</span><span className="kpi-label">{t(label)}</span>{spark && <Spark values={spark} tone={tone} />}</span>
       <span className="kpi-value"><CountUp value={value} /></span>
       {delta && <span className="kpi-delta">{delta}</span>}
-      <span className="kpi-sub">{sub} {onClick && <ArrowRight size={14} aria-hidden />}</span>
+      <span className="kpi-sub">{t(sub)} {onClick && <ArrowRight size={14} aria-hidden />}</span>
     </button>
   )
 }

@@ -4,6 +4,7 @@
 // opens in its own panel on top. Figures come from the server (posted documents and the stock ledger) for the branches
 // the user works in. Each item is counted once and quantities are only added within one unit.
 import { docColour } from '../lib/letterhead'
+import { tAttr } from '../lib/i18n'
 import { PRINT_TAGLINE } from '../lib/brand'
 import { DateSlicer } from '../components/DateSlicer'
 import { useEffect, useState } from 'react'
@@ -170,9 +171,9 @@ export function ServerCatalogueReportsPage() {
         </>} />
       {opts.err && <EmptyState art="lock" title="Not for your role">{opts.err}</EmptyState>}
       {o && <div className={cx('rb', side.off && 'rb-side-off')}>
-        <SlideSide s={side} stack={1000} label="Reports" away="Slide the report list away" back="Slide the report list back" testid="cr-list"><aside className="rb-side card" aria-label="Reports">
+        <SlideSide s={side} stack={1000} label="Reports" away="Slide the report list away" back="Slide the report list back" testid="cr-list"><aside className="rb-side card" aria-label={tAttr('Reports')}>
           <div className="rb-block"><div className="rb-head"><b>Reports</b></div>
-            <div role="radiogroup" aria-label="Reports"><ul className="sr-list">
+            <div role="radiogroup" aria-label={tAttr('Reports')}><ul className="sr-list">
               {allowed.map(x => <li key={x.id}><label className={cx('check', x.id === f.report && 'on')} title={x.what}>
                 <input type="radio" name="cr-report" checked={x.id === f.report} onChange={() => set({ report: x.id, by: defaultBy(x.id) })} data-testid={`cr-${x.id}`} /> {x.name}</label></li>)}
             </ul></div></div>
@@ -224,7 +225,7 @@ export function ServerCatalogueReportsPage() {
             {f.report === 'customers' && <Kpi label="Customers" value={String(t.customers ?? 0)} sub={`${r!.groups.length} customer and group rows`} tone="blue" icon={<Users size={18} />} testid="cr-kpi-customers" />}
           </div>}
 
-          <nav className="chips cr-trail" aria-label="Drill-down" data-testid="cr-trail">
+          <nav className="chips cr-trail" aria-label={tAttr('Drill-down')} data-testid="cr-trail">
             <button type="button" className={cx('chip', level === 'groups' && 'on')} onClick={() => { setGroup(null); setSku(null) }} data-testid="cr-trail-all">{flat ? 'All items' : (f.report === 'customers' ? 'All customers' : ALL_LABEL[grouping])}</button>
             {group && <><ChevronRight size={14} aria-hidden /><button type="button" className={cx('chip', level === 'items' && 'on')} onClick={() => setSku(null)} data-testid="cr-trail-group">{group.customer ? `${group.customer} · ` : ''}{group.label}</button></>}
             {sku && <><ChevronRight size={14} aria-hidden /><span className="chip on" data-testid="cr-trail-item">{sku.name} ({sku.sku})</span></>}

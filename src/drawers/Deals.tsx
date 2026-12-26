@@ -3,7 +3,7 @@ import { CustomerSummary } from '../components/CrmWriting'
 import { ConversationPanel } from '../components/Conversation'
 import { ItemCols, ItemHeads } from '../components/ItemFacts'
 import { ItemLink } from '../components/ProfileLink'
-import { t as tx, tf } from '../lib/i18n'
+import { t as tx, tf, tAttr } from '../lib/i18n'
 import { useState, type ReactNode } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
 import { VAT_LABEL } from '../lib/server'
@@ -82,12 +82,12 @@ export function DealView({ id }: { id: string }) {
           <Field label="Expected close"><input type="date" value={edit.expectedClose} onChange={e => setEdit({ ...edit, expectedClose: e.target.value })} /></Field>
           {!d.lines.length && <Field label="Estimated amount (AED)"><input type="number" min={0} step={500} value={edit.amount} onChange={e => setEdit({ ...edit, amount: Number(e.target.value) })} data-testid="deal-edit-amount" /></Field>}
           <Field label="Contact"><select value={edit.contactId} onChange={e => setEdit({ ...edit, contactId: e.target.value })}><option value="">None</option>{people.map(c => <option key={c.id} value={c.id}>{c.name}{c.role ? `, ${c.role}` : ''}</option>)}</select></Field>
-          <Field label="Next step" wide><input value={edit.nextStep} onChange={e => setEdit({ ...edit, nextStep: e.target.value })} placeholder="e.g. Send revised quote by Thursday" data-testid="deal-edit-next" /></Field>
+          <Field label="Next step" wide><input value={edit.nextStep} onChange={e => setEdit({ ...edit, nextStep: e.target.value })} placeholder={tAttr('e.g. Send revised quote by Thursday')} data-testid="deal-edit-next" /></Field>
         </div>
         <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={() => { if (act(x => updateDeal(x, d.id, edit, user.id), 'Deal saved.')) setEdit(null) }} data-testid="deal-edit-save">Save</Btn><Btn variant="ghost" onClick={() => setEdit(null)}>Cancel</Btn></div>
       </Section>}
       <Section title="Stage">
-        <div className="stepper" role="group" aria-label="Deal stage">
+        <div className="stepper" role="group" aria-label={tAttr('Deal stage')}>
           {[...boardStages(idx.data), ...(boardStages(idx.data).some(x => x.key === d.stage) ? [] : [{ key: d.stage, label: stageLabel(idx.data, d.stage) }])].map(({ key: s, label }) => <button key={s} disabled={!!d.soId || busy || !can('crm', 'post')} className={cx(d.stage === s && 'on', s === 'Lost' && 'lost')} aria-pressed={d.stage === s}
             onClick={() => server ? void serverAct(() => dealStageOnServer(d.id, s), `${d.no} moved to ${label}.`) : act(x => moveDeal(x, d.id, s), `${d.no} moved to ${label}.`)}>{label}</button>)}
         </div>
@@ -141,7 +141,7 @@ export function DealNew({ preset, editId }: { preset?: { stage?: string; custome
     <Drawer wide title={was ? <>Edit {was.no}</> : 'New pipeline deal'} subtitle={was ? idx.customers.get(was.customerId)?.name : undefined}
       footer={<Actions><Btn perm={['crm', 'create']} variant="primary" disabled={busy} onClick={save} data-testid="deal-save">{was ? 'Save deal' : 'Add to pipeline'}</Btn>{was && <Btn variant="ghost" onClick={() => openDrawer({ kind: 'deal', id: was.id }, true)}>Cancel</Btn>}</Actions>}>
       <div className="form-grid">
-        <Field label="Deal title" wide><input value={f.title} onChange={e => setF({ ...f, title: e.target.value })} placeholder="e.g. Office tower lighting upgrade" data-testid="deal-title" /></Field>
+        <Field label="Deal title" wide><input value={f.title} onChange={e => setF({ ...f, title: e.target.value })} placeholder={tAttr('e.g. Office tower lighting upgrade')} data-testid="deal-title" /></Field>
         <Field label="Customer or lead"><MasterSelect kind="customer" allowNew value={f.customerId} disabled={!!was} onChange={setCustomer} testid="deal-customer"><option value="">Choose…</option>{idx.data.customers.map(c => <option key={c.id} value={c.id}>{c.name} ({c.stage})</option>)}</MasterSelect>{f.customerId && <PartyRating type="customers" id={f.customerId} />}</Field>
         <OwnerField value={f} onChange={o => setF(x => ({ ...x, owner: o.owner, ownerId: o.ownerId }))} testid="deal-owner" />
         <BranchField value={f.branchId} onChange={v => setF(x => ({ ...x, branchId: v }))} testid="deal-branch" />
@@ -152,13 +152,13 @@ export function DealNew({ preset, editId }: { preset?: { stage?: string; custome
         {f.customerId ? <Field label="Contact"><MasterSelect kind="contact" partyId={f.customerId} value={f.contactId} onChange={v => setF(x => ({ ...x, contactId: v }))} testid="deal-contact"><option value="">{people.length ? 'Choose…' : 'No contact yet'}</option>{people.map(c => <option key={c.id} value={c.id}>{c.name}{c.role ? `, ${c.role}` : ''}</option>)}</MasterSelect></Field>
           : <Field label="Contact"><select disabled value="" data-testid="deal-contact"><option value="">Pick the customer first</option></select></Field>}
         <CurrencyPicker value={fxp} onChange={setFxp} date={today()} partyCurrency={idx.data.customers.find(c => c.id === f.customerId)?.currency} allowed={allowedCurrencies(idx.data.customers.find(c => c.id === f.customerId))} kept={was ? was.fx?.currency ?? currencyCode() : undefined} testid="deal" />
-        <Field label="Competitor"><input value={f.competitor} maxLength={120} onChange={e => setF({ ...f, competitor: e.target.value })} placeholder="Who else is quoting" data-testid="deal-competitor" /></Field>
-        <Field label="Next step" wide><input value={f.nextStep} onChange={e => setF({ ...f, nextStep: e.target.value })} placeholder="e.g. Site visit on Monday" data-testid="deal-next" /></Field>
+        <Field label="Competitor"><input value={f.competitor} maxLength={120} onChange={e => setF({ ...f, competitor: e.target.value })} placeholder={tAttr('Who else is quoting')} data-testid="deal-competitor" /></Field>
+        <Field label="Next step" wide><input value={f.nextStep} onChange={e => setF({ ...f, nextStep: e.target.value })} placeholder={tAttr('e.g. Site visit on Monday')} data-testid="deal-next" /></Field>
         {server && colleagues.length > 0 && <div className="field field-wide" role="group" aria-label={tx('Also working on it')}><span className="field-label">{tx('Also working on it')}</span>
           <div className="chips" data-testid="deal-members">{colleagues.map(p => <label key={p.id} className="check"><input type="checkbox" checked={members.includes(p.id)} onChange={() => setMembers(m => (m.includes(p.id) ? m.filter(x => x !== p.id) : [...m, p.id]))} data-testid={`deal-member-${p.name}`} /> {p.name}</label>)}</div>
           <span className="field-hint">{tx('They see this deal and its activities, also from another team or branch.')}</span></div>}
       </div>
-      <div className="seg" role="radiogroup" aria-label="Value">
+      <div className="seg" role="radiogroup" aria-label={tAttr('Value')}>
         <button role="radio" aria-checked={mode === 'items'} className={`seg-btn${mode === 'items' ? ' on' : ''}`} onClick={() => setMode('items')} data-testid="deal-mode-items">{tx('Item lines')}</button>
         <button role="radio" aria-checked={mode === 'amount'} className={`seg-btn${mode === 'amount' ? ' on' : ''}`} onClick={() => setMode('amount')} data-testid="deal-mode-amount">{tx('Estimated amount only')}</button>
       </div>

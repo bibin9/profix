@@ -20,7 +20,7 @@ import { estimateOnServer, estimateEditOnServer, saveEstimateOnServer, estimateS
 import { PostingError } from '../lib/engine'
 import { costRestricted } from '../lib/costAccess'
 import type { Data } from '../lib/types'
-import { tf } from '../lib/i18n'
+import { tf, tAttr } from '../lib/i18n'
 
 
 export function EstimatesPage() {
@@ -70,7 +70,7 @@ export function EstimatesPage() {
       {nw && <Section title={ed ? tf('Edit {name}', { name: ed.no }) : 'New estimate'}>
         <div className="form-grid" id="est-form" data-testid="est-form">
           <Field label="Customer"><MasterSelect kind="customer" value={nw.customerId} onChange={v => setNw({ ...nw, customerId: v })} testid="estf-customer"><option value="">Choose…</option>{d.customers.filter(c => !c.internal || c.id === ed?.customerId).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect></Field>
-          <Field label="Job"><input value={nw.title} onChange={x => setNw({ ...nw, title: x.target.value })} placeholder="e.g. Warehouse lighting upgrade" data-testid="estf-title" /></Field>
+          <Field label="Job"><input value={nw.title} onChange={x => setNw({ ...nw, title: x.target.value })} placeholder={tAttr('e.g. Warehouse lighting upgrade')} data-testid="estf-title" /></Field>
           <Field label="Trade" hint={ed?.lines.length ? 'Its BOQ lines are under the sections of this trade, so it stays.' : undefined}><select value={nw.trade} disabled={!!ed?.lines.length} onChange={x => setNw({ ...nw, trade: x.target.value as Trade })} data-testid="estf-trade">{TRADES.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}</select></Field>
           <Field label="Site"><input value={nw.site} onChange={x => setNw({ ...nw, site: x.target.value })} /></Field>
         </div>
@@ -136,13 +136,13 @@ function EstimateDetail({ e, onSelect, onEdit }: { e: Estimate; onSelect: (id: s
       </span>}>
       <p className="small muted" data-testid="est-info">{d.customers.find(c => c.id === e.customerId)?.name} · {e.site} · {TRADES.find(x => x.id === e.trade)?.label}{e.lostReason ? ` · lost: ${e.lostReason}` : ''}{e.customerPo ? ` · won on ${e.customerPo}` : ''}{e.projectNo ? ` · project ${e.projectNo}` : ''}{e.mrNo ? ` · material request ${e.mrNo}` : ''}</p>
       {win && <div className="inline-form est-win" data-testid="est-win-form">
-        <input value={win.po} onChange={x => setWin({ ...win, po: x.target.value })} placeholder="Customer PO / LOA no." aria-label="Customer PO" data-testid="estw-po" />
+        <input value={win.po} onChange={x => setWin({ ...win, po: x.target.value })} placeholder={tAttr('Customer PO / LOA no.')} aria-label={tAttr('Customer PO')} data-testid="estw-po" />
         <label className="small">Start <input type="date" value={win.start} onChange={x => setWin({ ...win, start: x.target.value })} /></label>
         <label className="small">Finish <input type="date" value={win.end} onChange={x => setWin({ ...win, end: x.target.value })} /></label>
         <Btn variant="primary" disabled={busy} onClick={() => void stepTo(dd => winEstimate(dd, e.id, { start: win.start, end: win.end, customerPo: win.po }, user.id), 'win', { customerPo: win.po, start: win.start, end: win.end },
           server ? e2 => e2.mrNo ? tf('Won: project {no} created with the estimate as its budget, and material request {mr} for what is short.', { no: e2.projectNo ?? '', mr: e2.mrNo }) : tf('Won: project {no} created with the estimate as its budget.', { no: e2.projectNo ?? '' }) : 'Won: project created with the estimate as its budget.').then(r => { if (r) setWin(null) })} data-testid="estw-save">Create project</Btn>
       </div>}
-      {lost !== null && <div className="inline-form"><input value={lost} onChange={x => setLost(x.target.value)} placeholder="Why was it lost? e.g. price, programme" aria-label="Reason" /><Btn variant="danger" onClick={() => void stepTo(dd => loseEstimate(dd, e.id, lost, user.id), 'lose', { reason: lost }, 'Marked as lost.').then(r => { if (r) setLost(null) })} data-testid="est-lost-save">Mark lost</Btn></div>}
+      {lost !== null && <div className="inline-form"><input value={lost} onChange={x => setLost(x.target.value)} placeholder={tAttr('Why was it lost? e.g. price, programme')} aria-label={tAttr('Reason')} /><Btn variant="danger" onClick={() => void stepTo(dd => loseEstimate(dd, e.id, lost, user.id), 'lose', { reason: lost }, 'Marked as lost.').then(r => { if (r) setLost(null) })} data-testid="est-lost-save">Mark lost</Btn></div>}
       {e.status === 'Submitted' && t.marginPct < min && <p className="warn-text small" data-testid="est-margin-warn">Margin {t.marginPct}% is under the {min}% minimum: only the owner can approve.</p>}
 
       <div className={cx('est-grid', sum.off && 'est-sum-off')}>
@@ -174,19 +174,19 @@ function EstimateDetail({ e, onSelect, onEdit }: { e: Estimate; onSelect: (id: s
           </div>
           {bid && <div className="inline-form est-bidform" data-testid="est-bid-form">
             <MasterSelect kind="supplier" value={bid.supplierId} onChange={v => setBid({ ...bid, supplierId: v })} aria-label="Subcontractor" testid="estb-supplier"><option value="">Subcontractor…</option>{d.suppliers.filter(s => !s.internal).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>
-            <input type="number" value={bid.rate} onChange={x => setBid({ ...bid, rate: x.target.value })} placeholder="Rate per unit" aria-label="Rate" data-testid="estb-rate" />
+            <input type="number" value={bid.rate} onChange={x => setBid({ ...bid, rate: x.target.value })} placeholder={tAttr('Rate per unit')} aria-label={tAttr('Rate')} data-testid="estb-rate" />
             <Btn variant="primary" onClick={() => void edit(dd => addBid(dd, e.id, bid.lineId, { supplierId: bid.supplierId, rate: Number(bid.rate) }), 'Bid recorded.').then(done => { if (done) setBid(null) })} data-testid="estb-save">Add bid</Btn><Btn onClick={() => setBid(null)}>Cancel</Btn>
           </div>}
           {draft && <div className="est-add" data-testid="est-add">
-            <select value={ln.section} onChange={x => setLn({ ...ln, section: x.target.value })} aria-label="Section">{sections.map(s => <option key={s}>{s}</option>)}</select>
-            <input value={ln.description} onChange={x => setLn({ ...ln, description: x.target.value })} placeholder="BOQ item description" aria-label="Description" data-testid="estl-desc" />
-            <select value={ln.unit} onChange={x => setLn({ ...ln, unit: x.target.value })} aria-label="Unit">{UNITS.map(u => <option key={u}>{u}</option>)}</select>
-            <input type="number" value={ln.qty} onChange={x => setLn({ ...ln, qty: x.target.value })} placeholder="Qty" aria-label="Quantity" data-testid="estl-qty" />
+            <select value={ln.section} onChange={x => setLn({ ...ln, section: x.target.value })} aria-label={tAttr('Section')}>{sections.map(s => <option key={s}>{s}</option>)}</select>
+            <input value={ln.description} onChange={x => setLn({ ...ln, description: x.target.value })} placeholder={tAttr('BOQ item description')} aria-label={tAttr('Description')} data-testid="estl-desc" />
+            <select value={ln.unit} onChange={x => setLn({ ...ln, unit: x.target.value })} aria-label={tAttr('Unit')}>{UNITS.map(u => <option key={u}>{u}</option>)}</select>
+            <input type="number" value={ln.qty} onChange={x => setLn({ ...ln, qty: x.target.value })} placeholder="Qty" aria-label={tAttr('Quantity')} data-testid="estl-qty" />
             <MasterSelect kind="item" value={ln.sku} onChange={v => setLn({ ...ln, sku: v, matRate: '' })} aria-label="Stock item" testid="estl-sku"><option value="">Material not stocked</option><ItemOptions items={d.items} value={ln.sku} format="sku" /></MasterSelect>
-            <input type="number" value={ln.matRate} onChange={x => setLn({ ...ln, matRate: x.target.value })} placeholder={!item ? 'Material / unit' : costRestricted(d) ? 'From the item list' : `Cost ${item.cost}`} aria-label="Material cost per unit" data-testid="estl-mat" />
-            <input type="number" value={ln.wastage} onChange={x => setLn({ ...ln, wastage: x.target.value })} placeholder="Waste %" aria-label="Wastage percent" />
-            <input type="number" value={ln.labourHrs} onChange={x => setLn({ ...ln, labourHrs: x.target.value })} placeholder="Hrs / unit" aria-label="Labour hours per unit" data-testid="estl-hrs" />
-            <select value={ln.crew} onChange={x => setLn({ ...ln, crew: x.target.value })} aria-label="Trade">{Object.entries(CREW_RATES).map(([k, v]) => <option key={k} value={k}>{k} {v}/h</option>)}</select>
+            <input type="number" value={ln.matRate} onChange={x => setLn({ ...ln, matRate: x.target.value })} placeholder={!item ? 'Material / unit' : costRestricted(d) ? 'From the item list' : `Cost ${item.cost}`} aria-label={tAttr('Material cost per unit')} data-testid="estl-mat" />
+            <input type="number" value={ln.wastage} onChange={x => setLn({ ...ln, wastage: x.target.value })} placeholder={tAttr('Waste %')} aria-label={tAttr('Wastage percent')} />
+            <input type="number" value={ln.labourHrs} onChange={x => setLn({ ...ln, labourHrs: x.target.value })} placeholder={tAttr('Hrs / unit')} aria-label={tAttr('Labour hours per unit')} data-testid="estl-hrs" />
+            <select value={ln.crew} onChange={x => setLn({ ...ln, crew: x.target.value })} aria-label={tAttr('Trade')}>{Object.entries(CREW_RATES).map(([k, v]) => <option key={k} value={k}>{k} {v}/h</option>)}</select>
             <Btn variant="primary" icon={<Plus size={15} />} disabled={busy} onClick={add} data-testid="estl-add">Add</Btn>
             {ln.description.trim().length > 3 && (() => { const sg = suggestRates(d, ln.description, ln.unit).filter(x => x.score >= 0.3); return sg.length ? <div className="est-suggest" data-testid="est-suggest"><AiBadge /> From past estimates: {sg.map((x, i) =>
               <button key={i} className="link small" onClick={() => setLn({ ...ln, unit: x.unit, matRate: String(x.matRate), labourHrs: String(x.labourHrs), crew: x.crew })} data-testid={`est-use-${i}`}>{x.description} ({x.est}): material {fmtNum(x.matRate)}, {x.labourHrs} h/{x.unit}</button>)}</div> : null })()}

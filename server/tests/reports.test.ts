@@ -87,6 +87,22 @@ test('VAT return (VAT 201): box 1 by emirate, zero-rated, reverse charge, expens
   assert.equal((await get(`/api/reports/vat-return?from=${today}&to=${from}`, FIN)).statusCode, from === today ? 200 : 400)
 })
 
+// UAT 26 Dec: a figure on the return opens the documents behind it
+test('VAT return: the documents behind every box add up to the box, and only the user who may see the return can read them', async () => {
+  const v = await ok(get(`/api/reports/vat-return?from=${from}&to=${today}`, FIN))
+  const docs = async (q: string) => (await ok(get(`/api/reports/vat-return/documents?from=${from}&to=${today}&${q}`, FIN))).documents as { docNo: string; doc: string; amount: string; vat: string }[]
+  const sum = (d: { amount: string; vat: string }[], k: 'amount' | 'vat') => (d.reduce((s, x) => s + Math.round(Number(x[k]) * 100), 0) / 100).toFixed(2)
+  for (const e of v.box1 as Row[]) {
+    const d = await docs(`box=1&emirate=${e.emirate}`)
+    assert.deepEqual([sum(d, 'amount'), sum(d, 'vat')], [e.amount, e.vat], `box 1 ${e.emirate}`)
+  }
+  assert.deepEqual([...new Set((await docs('box=1&emirate=DU')).map(d => d.doc))].sort(), ['credit-note', 'invoice'], 'a credit note is listed and taken off')
+  for (const b of ['3', '9', '10']) { const d = await docs(`box=${b}`); assert.deepEqual([sum(d, 'amount'), sum(d, 'vat')], [v[`box${b}`].amount, v[`box${b}`].vat], `box ${b}`); assert.ok(d.every(x => x.docNo)) }
+  assert.equal(sum(await docs('box=4'), 'amount'), v.box4.amount)
+  assert.equal((await get(`/api/reports/vat-return/documents?from=${from}&to=${today}&box=99`, FIN)).statusCode, 400)
+  for (const c of [SAL, WH, HR]) assert.equal((await get(`/api/reports/vat-return/documents?from=${from}&to=${today}&box=9`, c)).statusCode, 403)
+})
+
 test('only finance sees financial statements; a user limited to some branches must pick one, and cannot run the VAT return', async () => {
   for (const c of [SAL, WH, HR]) {
     assert.equal((await get('/api/reports/profit-loss', c)).statusCode, 403)
@@ -99,4 +115,5 @@ test('only finance sees financial statements; a user limited to some branches mu
   assert.equal((await get('/api/reports/profit-loss?branch=BR-DXB', WH)).statusCode, 403)
   assert.equal((await get('/api/reports/profit-loss?branch=BR-SHJ', WH)).statusCode, 200)
   assert.equal((await get(`/api/reports/vat-return?from=${from}&to=${today}`, WH)).statusCode, 403)
+  assert.equal((await get(`/api/reports/vat-return/documents?from=${from}&to=${today}&box=9`, WH)).statusCode, 403)
 })

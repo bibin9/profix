@@ -51,7 +51,7 @@ export const DRAWER_SCREEN: Record<string, string> = {
   'bill': 'finance:bills', 'bill-new': 'finance:bills', 'bill-multi': 'finance:bills', 'supplier-pay': 'finance:supplier-payments', 'payment': 'finance:supplier-payments',
   'receipt-new': 'finance:receipts', 'pdc': 'finance:cheques', 'pdc-new': 'finance:cheques',
   'journal': 'finance:journal', 'journal-new': 'finance:journal', 'account': 'finance:accounts', 'account-new': 'finance:accounts', 'bank-new': 'finance:bank',
-  'asset': 'finance:assets', 'asset-new': 'finance:assets', 'opening': 'finance:opening',
+  'asset': 'finance:assets', 'asset-new': 'finance:assets', 'opening': 'finance:opening', 'vat-box': 'finance:vat',
 }
 
 /** The screen of a panel: a customer or supplier panel follows which of the two it shows. */
