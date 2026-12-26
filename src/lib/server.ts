@@ -1543,7 +1543,7 @@ export const billOrdersOnServer = (b: { supplierId: string; supplierInvoiceNo: s
     poIds: [...new Set(b.lines.map(l => l.poId))], lines: b.lines.filter(l => l.qty > 0).map(l => ({ poId: l.poId, poLineNo: l.lineNo, qty: dec(l.qty, 4), unitPrice: dec(l.price, 4) })) })
 /** A delivery note without a sales order (10 Dec): the goods go out now; an order is kept behind it to invoice them later. */
 export const deliveryNoteOnServer = (b: { customerId: string; wh: string; date: string; vehicle?: string; customerRef?: string; quotationId?: string; lines: { sku: string; qty: number; price?: number; disc?: number; uom?: string; mix?: boolean; tax?: string; desc?: string }[] } & Adjust) =>
-  api<{ id: string; docNo: string; soId: string; soNo: string; journal: string | null }>('POST', '/delivery-notes', { ...adjBody(b), customerId: b.customerId, wh: b.wh, date: b.date, vehicle: b.vehicle ?? '', customerRef: b.customerRef ?? '',
+  api<{ id: string; docNo: string; soId: string; soNo: string; journal: string | null }>('POST', '/delivery-notes', { ...adjOver(b), customerId: b.customerId, wh: b.wh, date: b.date, vehicle: b.vehicle ?? '', customerRef: b.customerRef ?? '',
     // 21 Dec (stationery checklist 1.1): straight from a submitted quotation, which is accepted with it
     ...(b.quotationId ? { quotationId: b.quotationId } : {}),
     lines: b.lines.filter(l => l.sku && l.qty > 0).map(l => ({ sku: l.sku, qty: dec(l.qty, 4), ...(l.price != null ? { unitPrice: dec(l.price, 4) } : {}), ...(l.disc ? { discountPct: dec(l.disc, 4) } : {}), ...unitBody(l), ...(l.tax ? { taxCode: l.tax } : {}) })) })
