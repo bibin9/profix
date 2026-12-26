@@ -24,3 +24,11 @@ html .rx-pie-legend .nm { display: block; -webkit-line-clamp: unset; line-clamp:
   html .drawer-head h2:has(> .party-title-name) { display: block; white-space: normal; overflow: visible; overflow-wrap: anywhere; -webkit-line-clamp: unset; }
   html .drawer-head h2 > .party-title-name { overflow: visible; text-overflow: clip; white-space: normal; }
 }
+
+/* 26 Dec, client: "not congested in phones". Back, the arrows, refresh and Close share the first row of the header; the number,
+   the status and the details take the full width under them, instead of a narrow column between the buttons. */
+@media (max-width: 600px) {
+  .drawer-head:has(> .drawer-back):has(> .drawer-titles > .drawer-sub) { flex-wrap: wrap; row-gap: 0; padding-bottom: 8px; }
+  .drawer-head:has(> .drawer-titles > .drawer-sub) > .drawer-back { margin-inline-end: auto; }
+  .drawer-head:has(> .drawer-back) > .drawer-titles:has(> .drawer-sub) { order: 5; flex: 1 0 100%; padding-inline: 8px; }
+}

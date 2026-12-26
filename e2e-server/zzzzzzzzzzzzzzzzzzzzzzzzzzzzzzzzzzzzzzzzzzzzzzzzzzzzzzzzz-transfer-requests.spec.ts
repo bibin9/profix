@@ -218,10 +218,24 @@ test('Finance writes off short goods; Sharjah rejects a request with a reason an
   await d.getByTestId('trq-writeoff').click()
   await page.getByTestId('trq-reason-text').fill('Lost in transit, driver statement on file')
   await shot(page, 'trq-15-finance-write-off-popup')
+  // the same popup and the transfer behind it on a phone: nothing wider than the screen, the button in reach
+  const desk = page.viewportSize()!
+  await page.setViewportSize({ width: 360, height: 740 })
+  await expect(page.getByTestId('trq-reason-save')).toBeInViewport()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
+  await shot(page, 'trq-15-finance-write-off-popup-phone')
+  await page.setViewportSize(desk)
   await page.getByTestId('trq-reason-save').click()
   await expect(toast(page)).toContainText(/written off/)
   await expect(drawer(page)).toContainText(/Received/i)
   await shot(page, 'trq-16-written-off-closed')
+  await page.setViewportSize({ width: 360, height: 740 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
+  // the number and the two stores have the width of the phone, not a column between the buttons
+  const head = await drawer(page).locator('.drawer-head').evaluate(h => { const t = h.querySelector<HTMLElement>('.drawer-titles')!, n = t.querySelector('h2')!; return { width: t.offsetWidth, tall: h.offsetHeight, cut: n.scrollWidth - n.clientWidth } })
+  expect(head.width).toBeGreaterThan(320); expect(head.tall).toBeLessThan(130); expect(head.cut).toBeLessThanOrEqual(1)
+  await shot(page, 'trq-16-written-off-closed-phone')
+  await page.setViewportSize(desk)
   // the piece left the item's quantity and value, the stock check still agrees with the ledger, and the button is gone
   await expect(drawer(page).getByTestId('chain-transit')).not.toContainText('on the way'); await expect(drawer(page).getByTestId('chain-received')).toContainText('5 of 6 units')
   expect(await adjusted()).toBe(-1); expect((await check()).ok, JSON.stringify(await check())).toBe(true)

@@ -14,7 +14,8 @@ const signIn = async (page: Page, who: string) => {
   await page.getByTestId('login-submit').click()
   await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
 }
-const signOut = async (page: Page) => { await page.getByTestId('user-menu').click(); await page.getByTestId('sign-out-top').click(); await expect(page.getByTestId('server-login')).toBeVisible() }
+// the sign-in page shows before the server has heard of the sign-out: opening the app in between would still be the old user
+const signOut = async (page: Page) => { const heard = page.waitForResponse('**/api/auth/logout'); await page.getByTestId('user-menu').click(); await page.getByTestId('sign-out-top').click(); await expect(page.getByTestId('server-login')).toBeVisible(); await heard }
 const toast = (page: Page) => page.locator('.toast').last()
 const features = async (page: Page) => ((await (await page.request.get('/api/company')).json()) as { features: Record<string, unknown> | null }).features ?? {}
 const openThemes = async (page: Page) => { await page.goto('/#/settings/company'); await page.getByTestId('theme-plum').scrollIntoViewIfNeeded() }

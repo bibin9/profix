@@ -50,7 +50,6 @@ export const DEC26_AR: Record<string, string> = {
   'Choose an account only where this item needs its own. Left on Usual, it posts as every other item does. Entries already posted stay where they are.': 'اختر حساباً فقط حيث يحتاج هذا الصنف إلى حساب خاص به. إذا تُرك على المعتاد فإنه يُرحَّل كبقية الأصناف. القيود المرحَّلة سابقاً تبقى في مكانها.',
   'What you change here changes on every variant of this family too.': 'ما تغيّره هنا يتغيّر أيضاً في كل متغيرات هذه العائلة.',
   'Every variant of this family takes the same accounts.': 'تأخذ كل متغيرات هذه العائلة الحسابات نفسها.',
-  'Ledger accounts of {sku}': 'الحسابات المحاسبية للصنف {sku}',
   'Ledger accounts of {sku} saved.': 'حُفظت الحسابات المحاسبية للصنف {sku}.',
   'Ledger accounts of {sku} saved. The value of its stock moved to the new account on {no}.': 'حُفظت الحسابات المحاسبية للصنف {sku}. نُقلت قيمة مخزونه إلى الحساب الجديد في {no}.',
   'This item no longer exists.': 'هذا الصنف لم يعد موجوداً.',

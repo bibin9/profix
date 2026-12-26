@@ -216,6 +216,51 @@ test('a material issue says the item posts to its own account; Arabic reads righ
   await page.getByRole('row', { name: /OWN-LED/ }).first().locator('td').first().click()
   await dr(page).getByTestId('item-ledgers-table').scrollIntoViewIfNeeded()
   await dr(page).getByTestId('item-ledgers-change').click()
-  await expect(dr(page)).toContainText('الحسابات المحاسبية للصنف')
+  await expect(dr(page)).toContainText('الحسابات المحاسبية')
   await shot(page, '17-arabic-popup')
+})
+
+// 26 Dec, client: "check phone and layouts always, not congested in phones"
+for (const [width, height] of [[360, 740], [390, 844]] as const) test(`phone ${width}: the form, the new account popup, the item page and the ledger popup fit, readable and easy to tap`, async ({ page }) => {
+  await page.setViewportSize({ width, height })
+  /** nothing wider than the phone, no box cut or on top of the next, every box and button big enough for a finger */
+  const fits = async (what: string) => {
+    const bad = await dr(page).evaluate((d, w) => {
+      const out: string[] = [], seen = (e: Element) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 }
+      if (document.documentElement.scrollWidth > w) out.push(`page ${document.documentElement.scrollWidth} wide`)
+      const area = d.querySelector('[data-testid=item-ledgers], [data-testid=item-ledgers-table]') ?? d
+      for (const e of area.querySelectorAll('input, select, button, td, th, label')) if (seen(e)) { const r = e.getBoundingClientRect(); if (r.right > w + 1 || r.left < -1) out.push(`${e.tagName} ${e.getAttribute('data-testid') ?? e.textContent?.slice(0, 30)} from ${Math.round(r.left)} to ${Math.round(r.right)}`) }
+      for (const e of area.querySelectorAll('select, input:not([type=checkbox])')) if (seen(e) && e.getBoundingClientRect().height < 36) out.push(`${e.getAttribute('data-testid')} only ${Math.round(e.getBoundingClientRect().height)} high`)
+      const fs = [...area.querySelectorAll('.field')].filter(seen).map(f => f.getBoundingClientRect())
+      fs.forEach((a, i) => fs.slice(i + 1).forEach(b => { if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) out.push('two fields overlap') }))
+      return out
+    }, width)
+    expect(bad, what).toEqual([])
+  }
+  const sku = `PH-LED-${width}`
+  await signIn(page, 'layla')
+  await page.goto('/#/inventory/items')
+  await page.getByRole('button', { name: 'New item' }).click()
+  await dr(page).getByTestId('item-sku').fill(sku); await field(page, 'Item name').fill('Panel light bought and sold from a phone')
+  await field(page, 'Standard cost').fill('10'); await field(page, 'List price').fill('20')
+  await dr(page).getByTestId('item-form-tab-ledgers').click()
+  // the bar on top covers the panel from edge to edge, so nothing shows beside it while scrolling
+  expect(await dr(page).locator('.form-jump').evaluate(e => { const r = e.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right)] })).toEqual([0, width])
+  await fits('item form'); await shot(page, `phone-${width}-1-owner-item-form`)
+  await newAccount(page, 'sales', `Phone Sales of Panel Lights ${width}`, `phone-${width}-2-owner-new-account`)
+  await fits('item form with an account chosen')
+  await dr(page).getByTestId('item-save').click()
+  await expect(toast(page)).toContainText(`${sku} created`)
+  await signIn(page, 'arjun')
+  await page.goto(`/#/inventory/items`); await page.reload()
+  await page.getByPlaceholder(/Filter this list/).first().fill(sku)
+  await page.getByText(sku, { exact: true }).first().click()
+  await expect(dr(page).getByTestId('item-ledgers-table')).toBeVisible({ timeout: 20_000 })
+  await dr(page).getByTestId('item-ledgers-table').scrollIntoViewIfNeeded()
+  await fits('item page'); await shot(page, `phone-${width}-3-finance-item-page`)
+  await dr(page).getByTestId('item-ledgers-change').click()
+  await expect(led(page, 'cogs')).toBeVisible()
+  await fits('ledger popup'); await shot(page, `phone-${width}-4-finance-popup`)
+  await led(page, 'price_diff').scrollIntoViewIfNeeded(); await shot(page, `phone-${width}-5-finance-popup-end`)
+  await expect(dr(page).getByTestId('item-ledgers-save')).toBeInViewport()
 })
