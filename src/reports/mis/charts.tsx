@@ -1,7 +1,7 @@
 import { isRtl, t } from '../../lib/i18n'
 /* Chart wrappers for the MIS screens (Recharts, two-dimensional, zero-based value axes). Loaded with the lazy screens. */
 import { Bar, BarChart, CartesianGrid, Cell, LabelList, Line, LineChart, ReferenceLine, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis, ZAxis } from 'recharts'
-import { AGE_BAR, AgeBarLabel } from '../charts/AgeBar'
+import { AGE_BAR, AgeBarLabel, slant } from '../charts/AgeBar'
 import { useSteadyChart } from '../../lib/chartData'
 import { currencyCode } from '../../lib/util'
 import { MEASURE, money, pct } from './fmt'
@@ -163,18 +163,19 @@ export function MarginScatter({ data, onPick, height = 300 }: { data: { name: st
 }
 
 /** Ordered buckets (receivables and payables ageing). */
-export function BucketBars({ data, height = 220, color = MEASURE.net }: { data: { name: string; value: number }[]; height?: number; color?: string }) {
-  const { data: plot, anim } = useSteadyChart(data)
+export function BucketBars({ data, height = 220, color = MEASURE.net }: { data: { name: string; /** the name on the axis when there are many bars */ short?: string; value: number }[]; height?: number; color?: string }) {
+  const { data: plot, anim } = useSteadyChart(data), many = plot.length > 5
   return (
     <ResponsiveContainer width="100%" height={height}>
       <BarChart data={plot} margin={{ top: 22, right: 12, bottom: 4, left: 4 }}>
         <CartesianGrid vertical={false} stroke={MEASURE.grid} />
-        <XAxis reversed={isRtl()} dataKey="name" tick={<WrapTick width={9} />} interval={0} height={40} />
+        {many ? <XAxis reversed={isRtl()} dataKey="name" tick={axis} tickFormatter={(v: string) => plot.find(d => d.name === v)?.short ?? v} interval={0} {...slant(plot.length)} />
+          : <XAxis reversed={isRtl()} dataKey="name" tick={<WrapTick width={9} />} interval={0} height={40} />}
         <YAxis orientation={isRtl() ? 'right' : 'left'} tick={axis} tickFormatter={axisNum} width={52} label={unitTop()} />
         <Tooltip content={<Tip f={{ value: 'aed' }} labels={{ value: 'Outstanding' }} />} cursor={{ fill: 'rgba(97,70,217,.06)' }} />
         <Bar dataKey="value" name="Outstanding" radius={[4, 4, 0, 0]} maxBarSize={56} {...anim} {...AGE_BAR}>
           {plot.map((d, i) => <Cell key={d.name} fill={color} fillOpacity={0.45 + (0.55 * i) / Math.max(1, plot.length - 1)} />)}
-          <LabelList dataKey="value" content={<AgeBarLabel short={plot.length > 2} />} />
+          <LabelList dataKey="value" content={<AgeBarLabel short={plot.length > 2} fmt={many ? axisNum : undefined} />} />
         </Bar>
       </BarChart>
     </ResponsiveContainer>

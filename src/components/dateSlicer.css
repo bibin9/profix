@@ -23,6 +23,9 @@
   .ds-two .ds-handle.ds-end { margin-inline-start: 0; }
   :has(> .date-slicer) > label { flex: 1 1 calc(50% - 8px); min-width: 0; }
   :has(> .date-slicer) > label:not(:has(input[type=date])):has(+ label input[type=date]) { flex-basis: 100%; }
+  /* the day limits of an ageing are long: the whole line, so all of them show */
+  :has(> .date-slicer) > label:is(.age-set, .age-custom) { flex-basis: 100%; }
+  .age-custom .age-custom-row input { flex: 1; }
   :has(> .date-slicer) > label input:not([type=checkbox], [type=radio]), :has(> .date-slicer) > label select { width: 100%; max-width: none; min-width: 0; }
   .rb-s-dates:has(> .date-slicer) .field { min-width: 0; }
   .inline-form:has(> .date-slicer) > input[type=date] { flex: 1 1 calc(50% - 22px); }

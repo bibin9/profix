@@ -16,9 +16,9 @@ test('ageing periods: each document falls in one, on the last day of a period an
   assert.deepEqual(ageingRows(docs, [30, 60, 90, 120]).length, 6)
   assert.deepEqual(ageingRows([], [30]).map(r => r.amount), [0, 0, 0])
 })
-test('ageing periods must be whole days going up, one to five of them', () => {
-  for (const ok of [[30, 60, 90], [15], [15, 30, 45, 60, 90]]) assert.equal(ageingProblem(ok), '')
-  for (const bad of [[], [30, 30], [60, 30], [0, 30], [10.5], [NaN, 30], [1, 2, 3, 4, 5, 6]]) assert.ok(ageingProblem(bad), String(bad))
+test('ageing periods must be whole days going up, one to ten of them', () => {
+  for (const ok of [[30, 60, 90], [15], [15, 30, 45, 60, 90], [30, 60, 90, 120, 180, 365], [1, 2, 3, 4, 5, 6, 7, 8, 9, 3650]]) assert.equal(ageingProblem(ok), '')
+  for (const bad of [[], [30, 30], [60, 30], [0, 30], [10.5], [NaN, 30], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], [30, 3651]]) assert.ok(ageingProblem(bad), String(bad))
 })
 test('saved settings that are damaged or from an older version fall back to the standard', () => {
   assert.deepEqual(paperSettings(undefined).look, 'cards')
