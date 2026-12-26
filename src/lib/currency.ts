@@ -47,7 +47,15 @@ export function currencyOptions(d: Data): { code: string; name: string }[] {
   for (const v of d.lists?.values ?? []) if (v.list === 'currency' && v.active && v.code !== currencyCode() && !out.some(c => c.code === v.code)) out.push({ code: v.code, name: v.name })
   return out
 }
-/** The currencies a customer may be sold in, billing currency first; undefined when any currency may be used. */
+/** The most currencies a customer or supplier may have on their list, the billing currency included (the server's rule too). */
+export const MAX_ALLOWED = 3
+/** The list after the billing currency changes: the new one takes the old one's place when the list is full, so it never passes the limit. */
+export function allowedAfterBilling(p: Pick<Party, 'currency' | 'allowedCurrencies'>, next?: string): string[] | undefined {
+  const list = allowedCurrencies(p), to = next || currencyCode()
+  if (!list) return p.allowedCurrencies
+  return [...new Set([to, ...(list.length >= MAX_ALLOWED && !list.includes(to) ? list.slice(1) : list)])]
+}
+/** The currencies a customer may be sold in, or a supplier bought from in, billing currency first; undefined when any currency may be used. */
 export function allowedCurrencies(p?: Pick<Party, 'currency' | 'allowedCurrencies'>): string[] | undefined {
   return p?.allowedCurrencies?.length ? [...new Set([p.currency || currencyCode(), ...p.allowedCurrencies])] : undefined
 }

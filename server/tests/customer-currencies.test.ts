@@ -42,7 +42,7 @@ test('no list: every currency goes, as before, and existing customers have none'
   assert.equal((await owner.query('SELECT count(*)::int AS n FROM party WHERE cardinality(allowed_currencies) > 0')).rows[0].n, 0)
 })
 
-test('the list: billing currency first and always in it, no doubles, only currencies on the master, suppliers have none', async () => {
+test('the list: billing currency first and always in it, no doubles, only currencies on the master, suppliers have one too', async () => {
   const c = await customer({ allowedCurrencies: ['usd', 'USD'] })
   assert.deepEqual(c.allowedCurrencies, ['EUR', 'USD'])
   await no(change(c.id, { allowedCurrencies: ['XXZ'] }), 400)
@@ -53,7 +53,7 @@ test('the list: billing currency first and always in it, no doubles, only curren
   assert.deepEqual((await ok(change(c.id, { allowedCurrencies: [] }) as never)).allowedCurrencies, [])
   assert.deepEqual((await ok(change(c.id, { allowedCurrencies: ['SAR'] }) as never)).allowedCurrencies, ['SAR'], 'the billing currency alone')
   const s = await ok(req('POST', '/suppliers', 'layla', { name: 'Supplier with a list', currency: 'EUR', allowedCurrencies: ['USD'] }))
-  assert.deepEqual(s.allowedCurrencies, [])
+  assert.deepEqual(s.allowedCurrencies, ['EUR', 'USD'])
 })
 
 test('every role that may save a customer may set it; the storekeeper may not', async () => {

@@ -7,6 +7,7 @@ import { can, forbidden, notFound, conflict, badRequest, type Principal } from '
 import { me } from '../app.js'
 import { today } from '../stock.js'
 import { D, r2 } from '../money.js'
+import { allowedOf, baseCurrency, requireAllowedCurrency } from '../fx.js'
 
 /*
  * Fixed customer prices (BR-103). A customer buys an item, in one unit, at a set price from a date and, if given, to a
@@ -66,8 +67,12 @@ async function checked(tx: Tx, p: Principal, b: { customerId?: string; customerG
   for (const u of (await tx.query<{ uom: string; factor: string }>('SELECT uom, factor FROM item_unit WHERE company_id=$1 AND sku=$2', [p.companyId, b.sku])).rows) units.set(u.uom, Number(u.factor))
   const uom = b.uom || it.uom
   if (!units.has(uom)) throw badRequest(`${b.sku} is not sold in ${uom}. Its units: ${[...units.keys()].join(', ')}.`)
-  const base = (await tx.query<{ base: string }>('SELECT base_currency AS base FROM company WHERE id=$1', [p.companyId])).rows[0]?.base ?? 'AED'
-  const currency = b.currency || base
+  const base = await baseCurrency(tx, p.companyId)
+  // 26 Dec: a customer's own price is in one of their allowed currencies (left out: the base currency, or the billing one
+  // where the base is not on the list). A price that exists keeps its currency; a group's price may be in any.
+  const allowed = b.customerId && !selfId ? (await allowedOf(tx, p.companyId, b.customerId))?.allowed ?? [] : []
+  const currency = b.currency || (allowed.length && !allowed.includes(base) ? allowed[0]! : base)
+  if (allowed.length) await requireAllowedCurrency(tx, p.companyId, b.customerId!, currency === base ? null : currency)
   if (b.validTo && b.validTo < b.validFrom) throw badRequest('Valid to must be on or after valid from.')
   // never below cost, as on a price list (in the base currency, for the item's own unit)
   if (currency === base) {

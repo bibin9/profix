@@ -13,7 +13,7 @@ import { stockItem, warehouse, checkQty, today } from '../stock.js'
 import { me } from '../app.js'
 import { LineDesc } from '../lineDesc.js'
 import * as proc from '../process/engine.js'
-import { baseCurrency, foreignOpenOf, foreignSettle } from '../fx.js'
+import { baseCurrency, foreignOpenOf, foreignSettle, requireAllowedCurrency } from '../fx.js'
 import { createPO, openPOLines } from './purchase.js'
 
 /* Functionality list, item 5: material requests (approve, then transfer what another warehouse can spare or ask
@@ -681,13 +681,15 @@ export async function procurementRoutes(app: FastifyInstance) {
       if (b.terms === 'usance' && !b.usanceDays) throw badRequest('Enter the usance days, such as 90.')
       if (b.lastShipment < t) throw badRequest('The latest shipment date is before the LC date.')
       if (b.expiry < b.lastShipment) throw badRequest('The LC must expire on or after the latest shipment date.')
-      let branchId = b.branchId
+      let branchId = b.branchId, poCurrency: string | null | undefined
       if (b.poId) {
-        const po = (await tx.query<{ supplier_id: string; doc_no: string; branch_id: string }>('SELECT supplier_id, doc_no, branch_id FROM purchase_order WHERE company_id=$1 AND id=$2', [p.companyId, b.poId])).rows[0]
+        const po = (await tx.query<{ supplier_id: string; doc_no: string; branch_id: string; currency: string | null }>('SELECT supplier_id, doc_no, branch_id, currency FROM purchase_order WHERE company_id=$1 AND id=$2', [p.companyId, b.poId])).rows[0]
         if (!po || !canBranch(p, po.branch_id)) throw notFound('Purchase order')
         if (po.supplier_id !== s.id) throw badRequest(`${po.doc_no} is with another supplier.`)
-        branchId = po.branch_id
+        branchId = po.branch_id; poCurrency = po.currency
       }
+      // the supplier's allowed currencies; the LC of an order may be in the order's own
+      await requireAllowedCurrency(tx, p.companyId, s.id, b.currency === base ? null : b.currency, poCurrency)
       branchId ??= p.branches === 'all' ? (await tx.query<{ id: string }>('SELECT id FROM branch WHERE company_id=$1 ORDER BY id LIMIT 1', [p.companyId])).rows[0]!.id : p.branches[0]!
       requireBranch(p, branchId)
       const amount = b.amountFx.mul(rate).toDecimalPlaces(2), margin = amount.mul(b.marginPct).div(100).toDecimalPlaces(2)
