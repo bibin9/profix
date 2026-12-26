@@ -1,15 +1,16 @@
 import { ItemFacts } from '../components/ItemFacts'
 import { useMemo, useState } from 'react'
+import { tf } from '../lib/i18n'
 import { MasterSelect } from '../components/MasterSelect'
 import { factorOf, findByCode, unitPrice } from '../lib/units'
-import { ScanLine, Minus, Plus, Trash2, Banknote, CreditCard, Lock, Unlock, Receipt, Store, Printer, Layers } from 'lucide-react'
+import { ScanLine, Minus, Plus, Trash2, Banknote, CreditCard, Lock, Unlock, Receipt, Store, Printer, Layers, Pencil } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { balance, notBelowZero } from '../lib/engine'
 import { basket, closeShift, openShift, posSale, shiftSummary, startShift, terminals, type PosLine } from '../lib/pos'
 import { createTemplate, makeVariants, repriceVariants, stockMatrix, templatesOf, variantsOf } from '../lib/variants'
 import { printHtml } from '../lib/printDoc'
 import { RoundOff, TotalDiscount, useAdjust } from '../components/Adjust'
-import { posTerminalOnServer, posOpenShiftOnServer, posSaleOnServer, posCloseShiftOnServer } from '../lib/server'
+import { posTerminalOnServer, posTerminalEditOnServer, posOpenShiftOnServer, posSaleOnServer, posCloseShiftOnServer } from '../lib/server'
 import { DataTable } from '../components/DataTable'
 import { Btn, PageHeader, Section, Field, Badge } from '../components/ui'
 import { Kpi } from '../components/Kpi'
@@ -27,6 +28,8 @@ export function PosPage() {
   const till = tills.some(x => x.id === tillPick) ? tillPick : tills[0]?.id ?? ''
   const t = tills.find(x => x.id === till)
   const [newTill, setNewTill] = useState({ name: '', wh: '' })
+  /** Edit of the till shown, between its shifts. */
+  const [edTill, setEdTill] = useState<{ id: string; name: string; wh: string } | null>(null)
   const canSetUpTill = can('settings', 'create') || can('finance', 'post')
   const sh = t ? openShift(d, t.id) : undefined
   const [float, setFloat] = useState('500')
@@ -81,7 +84,7 @@ export function PosPage() {
   return (
     <div>
       <PageHeader title="Point of Sale" subtitle={<span className="muted">Scan or tap items, take cash or card, and close the shift by counting the drawer. Every sale is a tax invoice to the walk-in customer, so stock and VAT update straight away.</span>}
-        actions={tills.length > 1 ? <select value={till} onChange={e => setTill(e.target.value)} aria-label="Till">{tills.map(x2 => <option key={x2.id} value={x2.id}>{x2.name}</option>)}</select> : undefined} />
+        actions={tills.length > 1 ? <select value={till} onChange={e => { setTill(e.target.value); setEdTill(null) }} aria-label="Till">{tills.map(x2 => <option key={x2.id} value={x2.id}>{x2.name}</option>)}</select> : undefined} />
       <div className="kpis kpis-4">
         <Kpi icon={<Store size={18} />} label="Till" value={t?.name ?? 'None'} sub={d.warehouses.find(w => w.id === t?.wh)?.name ?? ''} />
         <Kpi icon={sh ? <Unlock size={18} /> : <Lock size={18} />} label="Shift" value={sh ? sh.no : 'Closed'} sub={sh ? `opened ${fmtDate(sh.openedOn)} · float ${fmtAED(sh.float)}` : 'open a shift to sell'} testid="pos-shift" />
@@ -96,6 +99,16 @@ export function PosPage() {
           <Btn variant="primary" icon={<Store size={16} />} disabled={busy || !newTill.name.trim() || !newTill.wh} onClick={() => void serverAct(() => posTerminalOnServer(newTill.name.trim(), newTill.wh), 'Till ready. Open a shift to start selling.').then(r => { if (r) { setNewTill({ name: '', wh: '' }); setTill(r.id) } })} data-testid="pos-till-add">Add till</Btn>
         </div> : <p className="muted">No till is set up for your branches yet. Ask the owner or Finance to add one.</p>}
       </Section>}
+
+      {edTill && t && !sh && <Section title={tf('Edit {name}', { name: t.name })}>
+        <div className="inline-form" data-testid="pos-edittill">
+          <Field label="Till name" required><input value={edTill.name} onChange={e => setEdTill({ ...edTill, name: e.target.value })} data-testid="pos-edit-name" /></Field>
+          <Field label="Sells from" required><MasterSelect kind="warehouse" newOnServer value={edTill.wh} onChange={x => setEdTill(v => v && ({ ...v, wh: x }))} testid="pos-edit-wh">{d.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
+          <Btn variant="primary" disabled={busy || !edTill.name.trim() || !edTill.wh} onClick={() => void serverAct(() => posTerminalEditOnServer(edTill.id, edTill.name.trim(), edTill.wh), tf('{name} saved.', { name: edTill.name.trim() })).then(r => { if (r) setEdTill(null) })} data-testid="pos-edit-save">Save changes</Btn>
+          <Btn onClick={() => setEdTill(null)}>Cancel</Btn>
+        </div>
+      </Section>}
+      {server && t && !sh && canSetUpTill && !edTill && <div className="toolbar slim"><Btn icon={<Pencil size={15} />} onClick={() => setEdTill({ id: t.id, name: t.name, wh: t.wh })} data-testid="pos-till-edit">Edit till</Btn></div>}
 
       {t && !sh && canSell && <Section title="Open a shift">
         <div className="inline-form">

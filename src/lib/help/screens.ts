@@ -316,7 +316,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   'reports:ledger': report('Every stock movement (receipts, deliveries, transfers, counts) in date order, with the running balance. Use it to answer "where did this stock go?"', { extra: [{ do: 'Click a document number such as SO-0104 or TRF-0042 to open what caused the movement.' }] }),
   'reports:in-transit': report('Transfers that have left one warehouse but are not yet received at the other, and how many days they have been on the road.', { flows: ['transfer'], terms: ['In transit'] }),
   'reports:low-stock': report('Items where available stock is below the reorder level, with stock at other locations you could transfer from.', { extra: [{ do: 'Click Transfer on a row to move stock from another warehouse, or Purchase to buy more.', see: 'The new document opens with the item and warehouses already filled in.' }], flows: ['low-stock'], terms: ['Reorder level', 'Available'] }),
-  'reports:stock-status': report('For each item and warehouse: what is on hand, what open sales orders hold (committed), what is free (available, never below 0), what orders still wait for (back order), what is on the way on transfers (in transit) and what is coming on purchase orders (on order).', { extra: [{ do: 'Click a figure such as Back order or On order to see the sales orders, transfers or purchase orders behind it, and open one from there.' }], terms: ['Available', 'Back order', 'In transit'] }),
+  'reports:stock-status': report('For each item and warehouse: what is on hand, what is sold on open sales orders and not yet delivered (committed), what is free (available, never below 0), the part of it stock does not cover (back order), what is on the way on transfers (in transit) and what is coming on purchase orders (on order).', { extra: [{ do: 'Click a figure such as Back order or On order to see the sales orders, transfers or purchase orders behind it, and open one from there.' }], terms: ['Available', 'Back order', 'In transit'] }),
   'reports:procurement-status': report('Every open purchase order line: what was ordered, what has arrived and what is still to come, with late orders flagged.', { flows: ['procure-to-pay'] }),
   'reports:receivables-aging': report('Unpaid customer invoices grouped by how late they are. Chase the oldest first.', { extra: [{ do: 'Click a customer name to see all their invoices, or an invoice number to record a payment.' }], flows: ['quote-to-cash'], terms: ['Receivables', 'Ageing'] }),
   'reports:stock-aging': report('How long your current stock has been sitting, in age bands. Old stock ties up money: consider a discount or a transfer to a busier branch.'),
@@ -477,6 +477,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     { title: 'Open an LC', clicks: [
       { do: 'Click Open an LC. Choose the supplier, the bank account, and type the bank\'s LC number, the amount and currency.' },
       { do: 'Enter the cash margin %, the bank charges, the latest shipment date and the expiry. Click Open LC.', see: 'The margin moves to LC Margin Deposits and the charges to Bank Charges.' },
+      { do: 'If the bank amends it, click Edit on the LC to change its number, dates, payment terms or port. The amount, margin and charges are already posted, so they stay.' },
     ] },
     { title: 'Documents in, then settle', clicks: [
       { do: 'When the bank calls with the bill of lading and invoice, click Documents in on the LC.' },
@@ -501,7 +502,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   // ---------- Sales ----------
   'sales:home': home('selling', ['quote-to-cash', 'quick-sale']),
   'sales:pos': { purpose: 'The shop till. Scan or tap items, take cash or card, and close the shift by counting the drawer. Every sale is a tax invoice.', steps: [
-    { title: 'Start the day', clicks: [{ do: 'Type the starting cash (float) and click Open shift.' }] },
+    { title: 'Start the day', clicks: [{ do: 'Type the starting cash (float) and click Open shift.' }, { do: 'To rename a till or sell from another store, click Edit till while no shift is open (Owner and Finance).' }] },
     { title: 'Sell', clicks: [
       { do: 'Scan items or tap them. Change quantities in the basket.' },
       { do: 'Take cash, or click All on card and type the approval code. Click Charge.', see: 'The sale is saved and the basket clears.' },
@@ -643,6 +644,8 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     list('bills', 'New bill'),
     { title: 'Record a bill', clicks: [
       { do: 'For goods, open the purchase order and click Record supplier bill. For goods bought without an order, click New bill and fill in Items (no PO). For an expense, click New bill, then Expense (no PO).' },
+      { do: 'On Match a purchase order, choose the supplier first: Purchase order then lists only their orders. Choose one order, or click Bill received orders together for several.' },
+      { do: 'Under Advances, money paid in advance on the order is set off by itself. To use an advance on account, type how much under Use now.', see: 'Left to pay shows what the supplier is still owed.' },
       { do: 'Type the supplier\'s invoice number, date and amounts from their paper and click Save, then Submit on the draft.', see: 'The supplier is owed the amount. A price that differs from the order is posted as a price difference.' },
       { do: 'Click Pay this bill to pay it now.' },
     ] },
@@ -794,6 +797,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   'finance:assets': { purpose: 'Equipment, furniture and vehicles, depreciated straight-line each month.', steps: [
     { title: 'Add and depreciate', clicks: [
       { do: 'Click Add asset: name, cost, date bought, useful life and salvage value. Click Add asset.' },
+      { do: 'To correct an asset, open it and click Edit. Once a month of depreciation is posted, only its name and category can change.' },
       { do: 'Each month, click Post depreciation.' },
       { do: 'When sold or scrapped, open the asset and dispose of it.' },
     ] },
@@ -1002,6 +1006,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   'hr:devices': { purpose: 'Fingerprint and face attendance devices at the warehouses and on project sites. Import a device\'s punch log and each person\'s day becomes a check-in, first punch in and last punch out, feeding late arrivals, overtime, the site muster and payroll.', steps: [
     { title: 'Set up a device', clicks: [
       { do: 'Click Add device. Give its name, model, serial number and where it stands: a branch, or a project site.', see: 'Punches from a device on a project site are tagged to that project.' },
+      { do: 'Click Edit beside a device to correct its name, model, serial number or address.' },
       { do: 'Under Device user IDs, check each person\'s ID matches the number they are enrolled under on the device. It defaults to the number in their employee number.' },
     ] },
     { title: 'Import the punch log', clicks: [
@@ -1045,6 +1050,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Click New compound unit (or New unit, then Compound unit).' },
       { do: 'Choose the first (bigger) unit from the list, type how many it holds, and choose the second (smaller) unit, for example BOX, 12, PCS.', see: 'The preview reads BOX of 12 PCS.' },
       { do: 'Click Create unit.', see: 'It is listed under Compound units. Chains work: PLT of 40 CTN plus CTN of 10 BOX means a pallet is 400 boxes.' },
+      { do: 'Click Edit beside a compound unit to correct it. Items keep the packs already saved on them.' },
       { do: 'Now when an item counted in PCS gets a BOX pack, the 12 is filled in for you. You can still change it for that item.' },
     ] },
     { title: 'Pack an item in boxes and cartons', clicks: [
@@ -1164,6 +1170,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   'finance:amortization': { purpose: 'Spread costs paid in advance (rent, insurance, licences) over the months they cover.', steps: [
     { title: 'Set up and post', clicks: [
       { do: 'Click New schedule: what it is, amount, expense account, first month and number of months, and the bank it was paid from.' },
+      { do: 'Click Edit beside a schedule to correct it. What is already posted, such as the amount paid from the bank, stays.' },
       { do: 'Each month, click Post amortization for the month.', see: 'A journal charges the expense and reduces Prepaid Expenses.' },
     ] },
   ], terms: ['Amortization', 'Prepaid expense'] },
@@ -1231,10 +1238,12 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   'hr:recruitment': { purpose: 'Hiring a new person: post a job opening with its pay range and skills, collect applicants, and move each one through screening, interview and offer. Hiring them adds them to Employees.', steps: [
     { title: 'Open a job', clicks: [
       { do: 'Click New job opening. Enter the title, department, branch, how many people, the monthly package range and the skills you need. Click Create opening.' },
+      { do: 'To change an opening, pick it from the tabs and click Edit. A filled or closed opening has no Edit.' },
     ] },
     { title: 'Add applicants', clicks: [
       { do: 'Pick the job from the tabs, then click Add applicant and enter their details, experience, skills and expected pay.', see: 'They appear in the Applied column with an AI match score.' },
       { do: 'Click a card to open it. The AI match explains the score: skills they have and lack, years of experience and expected pay.' },
+      { do: 'Click Edit on the open card to correct their details, until they are hired or rejected.' },
     ] },
     { title: 'Screen and interview', clicks: [
       { do: 'Click Shortlist for the ones worth talking to.', see: 'They move to Screening.' },
@@ -1250,6 +1259,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     { title: 'Set goals', clicks: [
       { do: 'In Set goals, choose the employee and who reviews them.', see: 'Starter goals for their department fill in. Change the wording and weights.' },
       { do: 'Make sure the weights add up to 100%, then click Save goals.' },
+      { do: 'To change the goals later, click the person in Reviews in this cycle, then Edit goals. They stay once the self review is in.' },
     ] },
     { title: 'Self review', clicks: [
       { do: 'Click the person in Reviews in this cycle. Score each goal from 1 to 5 in the Self column, add a comment and click Save self review.' },
@@ -1303,6 +1313,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   'projects:estimates': { purpose: 'Price a job from its bill of quantities: materials with wastage, labour by trade, equipment or a subcontractor, then overheads and markup. When it is won, start the project with its price and cost.', steps: [
     { title: 'Build an estimate', clicks: [
       { do: 'Click New estimate and add the BOQ lines.' },
+      { do: 'Click Edit on a draft to change its customer, job name or site.' },
       { do: 'For MEP drawings, use Drawing take-off to count points from a DXF plan.' },
       { do: 'Click Submit; a manager clicks Approve. Click Print and send proposal for the customer.' },
       { do: 'Click Won when awarded, or Revise to make a new revision.', see: 'Won asks for the customer\'s PO number and the dates. Create project then makes the project, with the price as contract value and the cost as budget, and raises a material request for stock items that are short.' },
@@ -1322,7 +1333,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Click New task. Choose the project, type the task, who does it, the due date and estimated hours.' },
       { do: 'Click Add task.', see: 'It appears under To do.' },
     ] },
-    { title: 'Move work', clicks: [{ do: 'Click → In progress or → Done on a card.' }] },
+    { title: 'Move work', clicks: [{ do: 'Click → In progress or → Done on a card.' }, { do: 'Click Edit on a card to change the task, who does it, its due date or hours.' }] },
   ] },
   'projects:timesheets': { purpose: 'Hours people spend on projects. Billable hours are invoiced from the project.', steps: [
     { title: 'Log time', clicks: [{ do: 'Click Log time, choose the project and task, type the hours and click Save.' }] },
@@ -1331,6 +1342,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   'projects:service': { purpose: 'Customer faults and maintenance visits, with warranty checked from the serial number.', steps: [
     { title: 'Handle a call', clicks: [
       { do: 'Click New service call, fill in the customer, fault and serial number, and click Open call.' },
+      { do: 'Click Edit to correct the call until it is resolved. The warranty is checked again if the serial number or customer changes.' },
       { do: 'Click Book visit, then Mark resolved, and Close call when done.' },
     ] },
   ], flows: ['service-call'], terms: ['Serial number'] },

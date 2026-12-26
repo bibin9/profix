@@ -56,6 +56,8 @@ END $$;
 REVOKE UPDATE, DELETE ON landed_voucher, landed_voucher_charge, landed_voucher_alloc, party_advance, party_advance_use FROM profix_app;
 REVOKE DELETE ON recurring_profile FROM profix_app;
 REVOKE UPDATE, DELETE ON amortization, amortization_post FROM profix_app;
+-- 26 Dec: an open schedule can be edited; its trigger (migration 298) keeps what is already posted
+GRANT UPDATE (name, expense_account, amount, start_month, months, branch_id, cost_centre) ON amortization TO profix_app;
 REVOKE DELETE ON expense_claim FROM profix_app;
 REVOKE UPDATE, DELETE ON expense_claim_line FROM profix_app;
 REVOKE DELETE ON job_opening, job_applicant FROM profix_app;
@@ -64,6 +66,8 @@ REVOKE DELETE ON crm_contact, crm_campaign, crm_lead, crm_activity FROM profix_a
 REVOKE DELETE ON bank_rule, bank_feed_line FROM profix_app;
 REVOKE UPDATE, DELETE ON opening_batch FROM profix_app;
 REVOKE UPDATE, DELETE ON fixed_asset, asset_depreciation, asset_disposal FROM profix_app;
+-- 26 Dec: an open asset can be edited; its trigger (migration 298) keeps what is already depreciated
+GRANT UPDATE (name, category, account, branch_id, purchase_date, cost, salvage, life_months) ON fixed_asset TO profix_app;
 REVOKE DELETE ON portal_access FROM profix_app;
 REVOKE DELETE ON appraisal_cycle, appraisal FROM profix_app;
 REVOKE DELETE ON project, project_task FROM profix_app;
