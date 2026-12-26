@@ -1332,6 +1332,8 @@ type LedgerWant = Partial<Record<import('./itemLedgers').LedgerKind, string | nu
 /** An item's own ledger accounts from its page (26 Dec): only the kinds that change, null for the usual account. */
 export const itemLedgersOnServer = (sku: string, ledgers: LedgerWant, variants = false) =>
   api<{ sku: string; stockMovedOn: string | null; waiting?: { message: string } }>('PUT', `/items/${encodeURIComponent(sku)}/ledgers`, { ledgers, ...(variants ? { variants: true } : {}) })
+/** A product family, for the accounts its variants share. */
+export const familyItemOnServer = async (sku: string): Promise<Item> => ({ ...mapItem(await api<SItem>('GET', `/items/${encodeURIComponent(sku)}`)), hasVariants: true })
 /** ledgers: only the kinds of entry whose account was changed on the form, so any other save leaves them alone. */
 export async function saveItemOnServer(i: Item, isNew: boolean, opening?: { date: string; lines: OpeningLine[] }, ledgers?: LedgerWant) {
   const body = { ...itemBody(i), ...(ledgers ? { ledgers } : {}) }

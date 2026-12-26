@@ -31,7 +31,7 @@ const parseValues = (s: string) => s.split(',').map(x => x.trim()).filter(Boolea
 })
 
 export function ServerVariantsPage() {
-  const { idx, busy, serverAct, branchesAllowed, openDrawer } = useApp()
+  const { idx, busy, serverAct, branchesAllowed, openDrawer, can } = useApp()
   const whs = idx.data.warehouses.filter(w => branchesAllowed === 'all' || branchesAllowed.includes(w.branchId))
   const [list, setList] = useState<{ rows: { sku: string; name: string; price: string; variants: number }[]; canCreate: boolean } | null>(null)
   const [sel, setSel] = useState('')
@@ -92,9 +92,12 @@ export function ServerVariantsPage() {
           <table className="dt" data-testid="var-matrix"><thead><tr><th>{t.rowName}</th>{t.cols.map(c => <th key={c} className="num">{c}</th>)}</tr></thead>
             <tbody>{t.rows.map(r => <tr key={r.value}><td><b>{r.value}</b></td>{r.cells.map((c, i) => <td key={i} className="num">{c ? <span title={c.skus.join(', ')}>{q(c.qty)}</span> : <span className="muted">–</span>}</td>)}</tr>)}</tbody></table>
         </Section>
-        <Section title="Variants" actions={t.canEdit ? <div className="inline-form">
+        <Section title="Variants" actions={t.canEdit || can('finance', 'create') ? <div className="inline-form">
+          {can('finance', 'create') && <Btn onClick={() => openDrawer({ kind: 'item-ledgers', sku: t.sku, family: true, keep: true })} data-testid="var-ledgers">Ledger accounts</Btn>}
+          {t.canEdit && <>
           <input value={base} onChange={e => setBase(e.target.value)} placeholder={`New base price (now ${q(t.price)})`} inputMode="decimal" aria-label="New base price" data-testid="var-base" /><WithTax sku="base price" excl={base.trim() === '' ? undefined : Number(base)} rate={rateFor(t.sku)} onExcl={v => setBase(String(v))} testid="var-base-tax" />
           <Btn disabled={busy || !(n(base) > 0)} onClick={() => void serverAct(() => repriceTemplateOnServer(t.sku, base), `New base price set on all ${t.variants.length} variants; each surcharge kept.`).then(r => { if (r) { setT(r); setBase('') } })} data-testid="var-reprice">Reprice all</Btn>
+          </>}
         </div> : undefined}>
           <div data-testid="var-list"><DataTable tools cols={[
             { key: 'sku', label: 'Item code' }, { key: 'name', label: 'Name' }, ...t.attributes.map(a => ({ key: `a_${a.name}`, label: a.name })),

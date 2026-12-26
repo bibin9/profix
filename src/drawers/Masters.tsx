@@ -129,9 +129,7 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
       if (packBad) { goSeg('units'); toast('err', packBad); return }
       if (family) { saveFamily(again); return }
       const code = (existing?.sku ?? f.sku).trim().toUpperCase()
-      void serverAct(() => saveItemOnServer({ ...f, sku: code }, !existing, osLines.length ? { date: osDate, lines: osLines.map(l => ({ wh: l.wh, qty: Number(l.qty), cost: Number(l.rate) || 0, ...(f.batchTracked ? { batch: l.batch, mfg: l.mfg, expiry: l.expiry } : {}) })) } : undefined, existing?.hasVariants ? undefined : ledgers)
-        // a family's accounts are changed on its variants too
-        .then(async r => { if (ledgers && existing?.hasVariants) await itemLedgersOnServer(code, ledgers, true); return r })
+      void serverAct(() => saveItemOnServer({ ...f, sku: code }, !existing, osLines.length ? { date: osDate, lines: osLines.map(l => ({ wh: l.wh, qty: Number(l.qty), cost: Number(l.rate) || 0, ...(f.batchTracked ? { batch: l.batch, mfg: l.mfg, expiry: l.expiry } : {}) })) } : undefined, ledgers)
         // paper or board ticked (or unticked): its GSM and sheet size, with REAM and PLT packs, saved on the server too (full test, 9 Dec)
         .then(async r => { if (f.paper || existing?.paper) await itemPaperOnServer(code, f.paper ?? null); return r })
         // BR-88: a UQC typed on the item is saved on its unit, so every item using that unit shows it (and the e-invoice uses it)
@@ -240,7 +238,7 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
   const minPriceField = <Field label="Bottom price (AED)" hint="Lowest price per unit it may be sold at; blank = no floor"><input type="number" min={0} step={0.01} value={f.minPrice ?? ''} onChange={e => setF(x => ({ ...x, minPrice: e.target.value === '' ? undefined : Number(e.target.value) }))} data-testid="item-min-price" /><WithTax sku="bottom" excl={f.minPrice} rate={taxRate} onExcl={v => setF(x => ({ ...x, minPrice: v || undefined }))} testid="item-min-price-tax" /></Field>
   const ledgersBody = <>
       <p className="small muted">{tx(LEDGER_NOTE)}</p>
-      {(family || existing?.hasVariants) && <p className="small muted" data-testid="item-ledgers-family">{tx('What you change here is changed on every variant of this family too.')}</p>}
+      {family && <p className="small muted" data-testid="item-ledgers-family">{tx('Every variant of this family takes the same accounts.')}</p>}
       <ItemLedgerFields kind={f.kind} value={f.ledgers} readOnly={!setsLedgers} onChange={ledgers => setF(x => ({ ...x, ledgers }))} />
   </>
   const moreBody = <>

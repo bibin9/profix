@@ -1,9 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useApp } from '../lib/store'
 import { t as tx, tf } from '../lib/i18n'
 import type { Item } from '../lib/types'
 import { ledgerChanges, ledgerChoices, ledgerFieldsFor, usualLedger, type ItemLedgers } from '../lib/itemLedgers'
-import { itemLedgersOnServer } from '../lib/server'
+import { familyItemOnServer, itemLedgersOnServer } from '../lib/server'
 import { MasterSelect } from '../components/MasterSelect'
 import { Drawer, Field, Section } from '../components/ui'
 import { Actions, Btn } from './common'
@@ -18,7 +18,7 @@ export function ItemLedgerFields({ kind, value, onChange, readOnly }: { kind: It
       // a return goes against the item's own sales account unless it names one for returns
       const own = f.kind === 'sales_return' && value?.sales ? data.accounts.find(a => a.code === value.sales) : undefined
       const blank = own ? tf('Same as sales: {account}', { account: `${own.code} ${own.name}` }) : usual ? tf('Usual: {account}', { account: `${usual.code} ${usual.name}` }) : tx('Usual account')
-      return <Field key={f.kind} label={f.label} hint={f.hint} helpId={`item-ledger:${f.kind}`} help={f.help}>
+      return <Field key={f.kind} label={f.label} hint={tx(f.hint)} helpId={`item-ledger:${f.kind}`} help={f.help}>
         <MasterSelect kind="account" newOnServer noOpen accountType={f.types.length === 1 ? f.types[0] : undefined} groupId={f.group} value={now} disabled={readOnly} testid={`il-${f.kind}`}
           onChange={v => { const { [f.kind]: _was, ...rest } = value ?? {}; onChange(v ? { ...rest, [f.kind]: v } : rest) }}>
           <option value="">{blank}</option>
@@ -44,11 +44,20 @@ export function ItemLedgerSection({ it }: { it: Item }) {
   </Section>
 }
 
-export function ItemLedgersForm({ sku }: { sku: string }) {
-  const { idx, serverAct, closeDrawer } = useApp()
-  const it = idx.items.get(sku)
-  const [v, setV] = useState<ItemLedgers>(it?.ledgers ?? {})
-  if (!it) return <Drawer title="Item not found"><p className="muted">{tx('This item no longer exists.')}</p></Drawer>
+export function ItemLedgersForm({ sku, family: isFamily }: { sku: string; family?: boolean }) {
+  const { idx } = useApp()
+  // a product family is read on its own: the item list has it without saying that it has variants
+  const listed = isFamily ? undefined : idx.items.get(sku)
+  const [family, setFamily] = useState<Item | null | undefined>()
+  useEffect(() => { if (!listed) familyItemOnServer(sku).then(setFamily, () => setFamily(null)) }, [listed, sku])
+  const it = listed ?? family
+  if (it === undefined) return <Drawer quick title={tf('Ledger accounts of {sku}', { sku })}><p className="muted">{tx('Loading…')}</p></Drawer>
+  return it ? <LedgersOf it={it} /> : <Drawer title="Item not found"><p className="muted">{tx('This item no longer exists.')}</p></Drawer>
+}
+function LedgersOf({ it }: { it: Item }) {
+  const { serverAct, closeDrawer } = useApp()
+  const sku = it.sku
+  const [v, setV] = useState<ItemLedgers>(it.ledgers ?? {})
   const ledgers = ledgerChanges(it.ledgers, v, it.kind)
   const save = () => {
     if (!ledgers) { closeDrawer(); return }
@@ -59,7 +68,7 @@ export function ItemLedgersForm({ sku }: { sku: string }) {
   return <Drawer quick title={tf('Ledger accounts of {sku}', { sku })} subtitle={it.name}
     footer={<Actions><Btn perm={['finance', 'create']} variant="primary" disabled={!ledgers} onClick={save} data-testid="item-ledgers-save">Save</Btn></Actions>}>
     <p className="small muted">{tx(LEDGER_NOTE)}</p>
-    {it.hasVariants && <p className="small muted" data-testid="item-ledgers-family">{tx('What you change here is changed on every variant of this family too.')}</p>}
+    {it.hasVariants && <p className="small muted" data-testid="item-ledgers-family">{tx('What you change here changes on every variant of this family too.')}</p>}
     <ItemLedgerFields kind={it.kind} value={v} onChange={setV} />
   </Drawer>
 }
