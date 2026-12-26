@@ -18,8 +18,8 @@ import { weekStart } from '../lib/projects'
 import { addDays, fmtAED, fmtAEDShort, fmtDate, fmtQty, today, cx } from '../lib/util'
 import { RESTRICTED } from '../lib/costAccess'
 import {
-  projectsOnServer, projectOnServer, projectEditOnServer, timeEditOnServer, projectStatusOnServer, projectTaskOnServer, taskStatusOnServer, logTimeOnServer, billProjectOnServer, type SProjects,
-  serviceCallsOnServer, warrantyOnServer, serviceCallOnServer, serviceStepOnServer, type SServiceCalls, type SServiceCall,
+  projectsOnServer, projectOnServer, projectEditOnServer, timeEditOnServer, projectStatusOnServer, projectTaskOnServer, taskEditOnServer, taskStatusOnServer, logTimeOnServer, billProjectOnServer, type SProjects,
+  serviceCallsOnServer, warrantyOnServer, serviceCallOnServer, serviceEditOnServer, serviceStepOnServer, type SServiceCalls, type SServiceCall,
 } from '../lib/server'
 
 /* Projects, tasks and timesheets on the server (full test, 9 Dec). Same screens and steps as the demo; each saves on the
@@ -114,8 +114,8 @@ export function ServerProjectView({ id }: { id: string }) {
         {p.invoices.length > 0 && <div className="mt" data-testid="prj-invoices">{p.invoices.map(i => <div key={i.invoiceId} className="wh-row small"><button className="link" onClick={() => openDrawer({ kind: 'invoice', id: i.invoiceId })}>{i.invoiceNo}</button><span>{fmtDate(i.date)} · {i.hours ? `${n(i.hours)} h · ` : i.percent ? `${n(i.percent)}% · ` : ''}{fmtAED(n(i.total))}</span></div>)}</div>}
       </Section>}
       <Section title={`Tasks (${tasks.length})`}>
-        <div className="dt-wrap"><table className="dt compact" data-testid="prj-tasks"><thead><tr><th>{tr('Task')}</th><th>{tr('Who')}</th><th>{tr('Due')}</th><th className="num">{tr('Hours')}</th><th>{tr('Status')}</th></tr></thead>
-          <tbody>{tasks.map(t => <tr key={t.id}><td>{t.title}</td><td>{t.empName ?? 'Unassigned'}</td><td>{fmtDate(t.due)}</td><td className="num">{n(t.hours)}{n(t.estHours) ? ` / ${n(t.estHours)}` : ''}</td><td><StatusBadge status={t.status} /></td></tr>)}</tbody></table></div>
+        <div className="dt-wrap"><table className="dt compact" data-testid="prj-tasks"><thead><tr><th>{tr('Task')}</th><th>{tr('Who')}</th><th>{tr('Due')}</th><th className="num">{tr('Hours')}</th><th>{tr('Status')}</th>{has('add_task') && <th />}</tr></thead>
+          <tbody>{tasks.map(t => <tr key={t.id}><td>{t.title}</td><td>{t.empName ?? 'Unassigned'}</td><td>{fmtDate(t.due)}</td><td className="num">{n(t.hours)}{n(t.estHours) ? ` / ${n(t.estHours)}` : ''}</td><td><StatusBadge status={t.status} /></td>{has('add_task') && <td><button className="btn btn-sm btn-edit" onClick={() => openDrawer({ kind: 'task-edit', id: t.id })} data-testid={`prj-task-edit-${t.no}`}><Pencil size={13} /> {tr('Edit')}</button></td>}</tr>)}</tbody></table></div>
         {has('add_task') && <div className="form-grid mt">
           <Field label="New task *"><input value={task.title} onChange={e => setTask({ ...task, title: e.target.value })} placeholder="e.g. Install emergency lights" data-testid="task-title" /></Field>
           <Field label="Who"><EmployeeSelect value={task.empId} onChange={v => setTask(t => ({ ...t, empId: v }))} none="Unassigned" employees={d.employees} branchId={p.branchId} testid="task-emp" /></Field>
@@ -219,6 +219,32 @@ function TimeForm({ d, projectId, entry }: { d: SProjects | null; projectId?: st
   )
 }
 
+/** Edit of a task while its project is open: what it is, who does it, when it is due and the hours expected. */
+export function ServerTaskEdit({ id }: { id: string }) {
+  const d = useProjects()
+  const t = d?.tasks.find(x => x.id === id), pr = d?.rows.find(p => p.id === t?.projectId)
+  if (!d) return <Drawer title="Edit task"><p className="muted">Loading…</p></Drawer>
+  if (!t || !pr?.actions.includes('add_task')) return <Drawer title="Edit task"><p>This task can't be changed: its project is not open.</p></Drawer>
+  return <TaskForm t={t} pr={pr} employees={d.employees} />
+}
+function TaskForm({ t: opened, pr, employees }: { t: SProjects['tasks'][number]; pr: SProjects['rows'][number]; employees: SProjects['employees'] }) {
+  const { busy, serverAct, closeDrawer } = useApp()
+  const [t] = useState(opened)
+  const [f, setF] = useState({ title: t.title, empId: t.empId ?? '', due: t.due, est: n(t.estHours) ? String(n(t.estHours)) : '' })
+  const save = () => void serverAct(() => taskEditOnServer(t.id, { rev: t.rev, title: f.title, empId: f.empId || undefined, due: f.due, estHours: f.est || '0' }), r => tf('{name} saved.', { name: r.no })).then(r => { if (r) closeDrawer() })
+  return (
+    <Drawer title={tf('Edit {name}', { name: t.no })} cancel subtitle={`${pr.no} · ${pr.name}`}
+      footer={<Actions><Btn variant="primary" disabled={busy || !f.title.trim() || !f.due} onClick={save} data-testid="te-save">Save changes</Btn></Actions>}>
+      <div className="form-grid">
+        <Field label="Task *" wide><input value={f.title} onChange={e => setF({ ...f, title: e.target.value })} data-testid="te-title" /></Field>
+        <Field label="Assigned to"><EmployeeSelect value={f.empId} onChange={v => setF(x => ({ ...x, empId: v }))} none="Unassigned" employees={withPerson(employees, t.empId, t.empName)} branchId={pr.branchId} testid="te-emp" /></Field>
+        <Field label="Due *"><input type="date" value={f.due} onChange={e => setF({ ...f, due: e.target.value })} data-testid="te-due" /></Field>
+        <Field label="Estimated hours"><input type="number" min={0} value={f.est} onChange={e => setF({ ...f, est: e.target.value })} data-testid="te-est" /></Field>
+      </div>
+    </Drawer>
+  )
+}
+
 export function ServerTasksPage() {
   const { busy, serverAct, openDrawer } = useApp()
   const d = useProjects()
@@ -254,7 +280,7 @@ export function ServerTasksPage() {
               <b>{t.title}</b>
               <span className="muted small">{t.empName ?? 'Unassigned'} · due {fmtDate(t.due)}{late ? ' · late' : ''}</span>
               <span className="muted small">{n(t.hours)} h logged{n(t.estHours) ? ` of ${n(t.estHours)} estimated` : ''}</span>
-              {d!.canCreate && <div className="kanban-move">{cols.filter(x => x !== c).map(x => <button key={x} className="link small" disabled={busy} onClick={() => void serverAct(() => taskStatusOnServer(t.id, x), `${t.title}: ${x.toLowerCase()}.`)} data-testid={`move-${t.no}-${x}`}>→ {x}</button>)}</div>}
+              {d!.canCreate && <div className="kanban-move"><button className="btn btn-sm btn-edit" onClick={() => openDrawer({ kind: 'task-edit', id: t.id })} data-testid={`task-edit-${t.no}`}><Pencil size={13} /> {tr('Edit')}</button>{cols.filter(x => x !== c).map(x => <button key={x} className="link small" disabled={busy} onClick={() => void serverAct(() => taskStatusOnServer(t.id, x), `${t.title}: ${x.toLowerCase()}.`)} data-testid={`move-${t.no}-${x}`}>→ {x}</button>)}</div>}
             </div>
           })}
         </div>)}
@@ -355,6 +381,7 @@ export function ServerServiceView({ id }: { id: string }) {
   return (
     <Drawer wide title={<>{c.no} <StatusBadge status={c.status} /> <StatusBadge status={c.priority} /></>} subtitle={<>{c.customerName} · opened {fmtDate(c.opened)}</>} head={<DocStepper steps={steps} />}
       aside={<AsideBlock title="Response"><AsideRow label="Respond by">{fmtDate(c.due)}</AsideRow><AsideRow label="Warranty">{c.warranty ? 'Covered' : c.warranty === false ? 'Not covered' : 'Not checked'}</AsideRow>{n(c.charge) ? <AsideRow label="Charged">{fmtAED(n(c.charge))}</AsideRow> : null}</AsideBlock>}
+      top={has('edit') && !waits.length ? <Btn icon={<Pencil size={16} />} disabled={busy} onClick={() => openDrawer({ kind: 'service-edit', id: c.id })} data-testid="svc-edit">Edit</Btn> : undefined}
       footer={has('close') ? <Actions><Btn variant="primary" disabled={busy} onClick={() => step('close', {}, r => `${r.no} closed.`)} data-testid="svc-close">Close call</Btn></Actions> : undefined}>
       {late && <p className="banner warn small" data-testid="svc-late">Past the response time for a {c.priority.toLowerCase()} call ({fmtDate(c.due)}).</p>}
       <KV items={[['Problem', c.issue], ['Item', c.sku ?? '—'], ['Serial number', c.serial ?? '—'], ['Warranty check', c.warrantyNote ?? '—'], ['Technician', c.empName ?? '—'], ['Visit', c.visitDate ? fmtDate(c.visitDate) : '—'], ['Resolution', c.resolution ?? '—']]} />
@@ -380,9 +407,21 @@ export function ServerServiceView({ id }: { id: string }) {
   )
 }
 
-export function ServerServiceNew() {
-  const { idx, busy, serverAct, openDrawer } = useApp()
-  const [f, setF] = useState({ customerId: '', issue: '', serial: '', sku: '', priority: 'Medium' as SServiceCall['priority'] })
+/** New service call, and Edit of one not yet resolved. The form opens once the call is read, so nothing typed is overwritten. */
+export function ServerServiceNew({ editId }: { editId?: string } = {}) {
+  return editId ? <ServiceEdit id={editId} /> : <ServiceForm />
+}
+function ServiceEdit({ id }: { id: string }) {
+  const d = useServiceCalls()
+  const c = d?.rows.find(x => x.id === id)
+  if (!d) return <Drawer title="Edit service call"><p className="muted">Loading…</p></Drawer>
+  if (!c?.actions.includes('edit')) return <Drawer title="Edit service call"><p>This call can't be changed: it is already resolved.</p></Drawer>
+  return <ServiceForm opened={c} />
+}
+function ServiceForm({ opened }: { opened?: SServiceCall }) {
+  const { idx, busy, serverAct, openDrawer, closeDrawer } = useApp()
+  const [c] = useState(opened)
+  const [f, setF] = useState(c ? { customerId: c.customerId, issue: c.issue, serial: c.serial ?? '', sku: c.sku ?? '', priority: c.priority } : { customerId: '', issue: '', serial: '', sku: '', priority: 'Medium' as SServiceCall['priority'] })
   const [chk, setChk] = useState<{ serial: string; r: { covered: boolean; note: string; sku?: string; party?: string | null } | null } | null>(null)
   useEffect(() => {
     const serial = f.serial.trim()
@@ -393,12 +432,15 @@ export function ServerServiceNew() {
   // the warranty answer shown is only ever the one for the serial typed now
   const w = chk && chk.serial === f.serial.trim() ? chk.r : null
   const ready = f.customerId && f.issue.trim()
-  const save = () => void serverAct(() => serviceCallOnServer({ customerId: f.customerId, issue: f.issue, priority: f.priority, ...(f.serial.trim() ? { serial: f.serial.trim() } : {}), ...(f.sku ? { sku: f.sku } : {}) }), r => `Service call ${r.no} opened.`).then(r => { if (r) openDrawer({ kind: 'service', id: r.id }, true) })
+  const body = { customerId: f.customerId, issue: f.issue, priority: f.priority, ...(f.serial.trim() ? { serial: f.serial.trim() } : {}), ...(f.sku ? { sku: f.sku } : {}) }
+  const customers = idx.data.customers.filter(x => !x.inactive)
+  const save = () => c ? void serverAct(() => serviceEditOnServer(c.id, { ...body, rev: c.rev }), r => tf('{name} saved.', { name: r.no })).then(r => { if (r) closeDrawer() })
+    : void serverAct(() => serviceCallOnServer(body), r => `Service call ${r.no} opened.`).then(r => { if (r) openDrawer({ kind: 'service', id: r.id }, true) })
   return (
-    <Drawer title="New service call" subtitle="A fault or a visit request from a customer. Enter the serial number to check the warranty."
-      footer={<Actions><Btn variant="primary" disabled={busy || !ready} onClick={save} data-testid="svc-save">Open call</Btn></Actions>}>
+    <Drawer title={c ? tf('Edit {name}', { name: c.no }) : 'New service call'} cancel={!!c} subtitle="A fault or a visit request from a customer. Enter the serial number to check the warranty."
+      footer={<Actions><Btn variant="primary" disabled={busy || !ready} onClick={save} data-testid="svc-save">{c ? 'Save changes' : 'Open call'}</Btn></Actions>}>
       <div className="form-grid">
-        <Field label="Customer *"><MasterSelect kind="customer" newOnServer allowNew value={f.customerId} onChange={v => setF({ ...f, customerId: v })} testid="svc-customer"><option value="">Choose…</option>{idx.data.customers.filter(c => !c.inactive).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect></Field>
+        <Field label="Customer *"><MasterSelect kind="customer" newOnServer allowNew value={f.customerId} onChange={v => setF({ ...f, customerId: v })} testid="svc-customer"><option value="">Choose…</option>{c && !customers.some(x => x.id === c.customerId) && <option value={c.customerId}>{c.customerName}</option>}{customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect></Field>
         <Field label="Priority *"><select value={f.priority} onChange={e => setF({ ...f, priority: e.target.value as SServiceCall['priority'] })} data-testid="svc-priority">{(['Urgent', 'High', 'Medium', 'Low'] as const).map(p => <option key={p}>{p}</option>)}</select></Field>
         <Field label="Problem *" wide><input value={f.issue} onChange={e => setF({ ...f, issue: e.target.value })} placeholder="What the customer reports" data-testid="svc-issue" /></Field>
         <Field label="Serial number" hint={w ? <span className={w.covered ? 'ok-text' : 'warn-text'} data-testid="svc-warranty">{w.note}{w.party ? ` · sold to ${w.party}` : ''}</span> : 'Optional'}><input value={f.serial} onChange={e => setF({ ...f, serial: e.target.value })} placeholder="DB12-2608-00001" data-testid="svc-serial" /></Field>

@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { randomUUID } from 'node:crypto'
 import { withCompany, type Tx } from '../db.js'
 import { audit } from '../audit.js'
-import { canBranch, requirePerm, requireBranch, notFound, badRequest, conflict, type Principal } from '../access.js'
+import { canBranch, requirePerm, requireBranch, notFound, badRequest, conflict, changedSince, type Principal } from '../access.js'
 import { nextDocNo, nextCode } from '../numbering.js'
 import { D, parseDec } from '../money.js'
 import { today } from '../stock.js'
@@ -24,16 +24,16 @@ const skills = z.array(z.string().trim().max(60)).max(40).default([]).transform(
 const emailOk = (e: string) => !e || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)
 
 interface Job { id: string; no: string; title: string; department: string; branchId: string; positions: number; payMin: string; payMax: string; minYears: number; skills: string[]; description: string
-  status: 'Open' | 'On hold' | 'Filled' | 'Closed'; opened: string; createdBy: string | null; hired: number }
+  status: 'Open' | 'On hold' | 'Filled' | 'Closed'; opened: string; createdBy: string | null; hired: number; rev: string }
 interface Apl { id: string; jobId: string; name: string; nationality: string; email: string; phone: string; source: string; applied: string; years: number; skills: string[]; expected: string
   stage: 'Applied' | 'Screening' | 'Interview' | 'Offer' | 'Hired' | 'Rejected'; ivDate: string | null; ivWith: string | null; ivScore: number | null; ivNote: string | null
-  offerBasic: string | null; offerHousing: string | null; offerTransport: string | null; offerJoin: string | null; offerSent: string | null; rejectReason: string | null; empId: string | null; empNo: string | null }
+  offerBasic: string | null; offerHousing: string | null; offerTransport: string | null; offerJoin: string | null; offerSent: string | null; rejectReason: string | null; empId: string | null; empNo: string | null; rev: string }
 
 async function jobs(tx: Tx, companyId: string, id?: string) {
   return (await tx.query<Job>(
     `SELECT j.id, j.doc_no AS no, j.title, j.department, j.branch_id AS "branchId", j.positions, j.pay_min AS "payMin", j.pay_max AS "payMax", j.min_years AS "minYears", j.skills, j.description, j.status,
             to_char(j.opened,'YYYY-MM-DD') AS opened, j.created_by AS "createdBy",
-            (SELECT count(*)::int FROM job_applicant a WHERE a.company_id=j.company_id AND a.job_id=j.id AND a.stage='Hired') AS hired
+            (SELECT count(*)::int FROM job_applicant a WHERE a.company_id=j.company_id AND a.job_id=j.id AND a.stage='Hired') AS hired, j.xmin::text AS rev
        FROM job_opening j WHERE j.company_id=$1 AND ($2::text IS NULL OR j.id=$2) ORDER BY j.opened, j.doc_no`, [companyId, id ?? null])).rows
 }
 async function applicants(tx: Tx, companyId: string, where: { id?: string; jobIds?: string[] }) {
@@ -41,10 +41,21 @@ async function applicants(tx: Tx, companyId: string, where: { id?: string; jobId
     `SELECT a.id, a.job_id AS "jobId", a.name, a.nationality, a.email, a.phone, a.source, to_char(a.applied,'YYYY-MM-DD') AS applied, a.years, a.skills, a.expected, a.stage,
             to_char(a.iv_date,'YYYY-MM-DD') AS "ivDate", a.iv_with AS "ivWith", a.iv_score AS "ivScore", a.iv_note AS "ivNote",
             a.offer_basic AS "offerBasic", a.offer_housing AS "offerHousing", a.offer_transport AS "offerTransport", to_char(a.offer_join,'YYYY-MM-DD') AS "offerJoin", to_char(a.offer_sent,'YYYY-MM-DD') AS "offerSent",
-            a.reject_reason AS "rejectReason", a.emp_id AS "empId", e.emp_no AS "empNo"
+            a.reject_reason AS "rejectReason", a.emp_id AS "empId", e.emp_no AS "empNo", a.xmin::text AS rev
        FROM job_applicant a LEFT JOIN employee e ON e.company_id=a.company_id AND e.id=a.emp_id
       WHERE a.company_id=$1 AND ($2::text IS NULL OR a.id=$2) AND ($3::text[] IS NULL OR a.job_id = ANY($3)) ORDER BY a.applied, a.name`, [companyId, where.id ?? null, where.jobIds ?? null])).rows
 }
+
+const JobIn = z.object({
+  title: z.string().trim().min(1, 'Enter the job title.').max(120), department: z.string().trim().max(60).default(''), branchId: z.string().min(1, 'Choose the branch.'),
+  positions: z.coerce.number().int().min(1, 'Hire at least one person.').max(500), payMin: amount('Least pay'), payMax: amount('Most pay'), minYears: z.coerce.number().int().min(0).max(60).default(0),
+  skills, description: z.string().trim().max(2000).default(''),
+})
+const payRange = (b: z.infer<typeof JobIn>) => { if (!b.payMax.gt(0) || b.payMin.gt(b.payMax)) throw badRequest('Enter the pay range: the most must be above zero and not below the least.') }
+const ApplicantIn = z.object({
+  name: z.string().trim().min(1, 'Enter the applicant\'s name.').max(120), nationality: z.string().trim().max(60).default(''), email: z.string().trim().max(120).default(''), phone: z.string().trim().max(40).default(''),
+  source: z.enum(SOURCES).default('LinkedIn'), years: z.coerce.number().int().min(0).max(60).default(0), skills, expected: amount('Expected pay'),
+})
 
 export async function recruitmentRoutes(app: FastifyInstance) {
   const db = app.db
@@ -61,12 +72,8 @@ export async function recruitmentRoutes(app: FastifyInstance) {
   app.post('/job-openings', async req => {
     const p = me(req)
     requirePerm(p, 'hr', 'create')
-    const b = z.object({
-      title: z.string().trim().min(1, 'Enter the job title.').max(120), department: z.string().trim().max(60).default(''), branchId: z.string().min(1, 'Choose the branch.'),
-      positions: z.coerce.number().int().min(1, 'Hire at least one person.').max(500), payMin: amount('Least pay'), payMax: amount('Most pay'), minYears: z.coerce.number().int().min(0).max(60).default(0),
-      skills, description: z.string().trim().max(2000).default(''),
-    }).parse(req.body)
-    if (!b.payMax.gt(0) || b.payMin.gt(b.payMax)) throw badRequest('Enter the pay range: the most must be above zero and not below the least.')
+    const b = JobIn.parse(req.body)
+    payRange(b)
     requireBranch(p, b.branchId)
     return withCompany(db, p.companyId, async tx => {
       if (!(await tx.query('SELECT 1 FROM branch WHERE company_id=$1 AND id=$2', [p.companyId, b.branchId])).rowCount) throw notFound('Branch')
@@ -75,6 +82,32 @@ export async function recruitmentRoutes(app: FastifyInstance) {
       await tx.query(`INSERT INTO job_opening (company_id, id, doc_no, title, department, branch_id, positions, pay_min, pay_max, min_years, skills, description, opened, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
         [p.companyId, id, no, b.title, b.department, b.branchId, b.positions, b.payMin.toFixed(2), b.payMax.toFixed(2), b.minYears, b.skills, b.description, date, p.userId])
       await audit(tx, p, 'create', 'job_opening', id, null, { docNo: no, title: b.title, positions: b.positions }, req.ip)
+      return (await jobs(tx, p.companyId, id))[0]
+    })
+  })
+
+  /** Correct an opening until it is filled or closed. Those already hired still fit in it. */
+  app.put('/job-openings/:id', async req => {
+    const p = me(req)
+    requirePerm(p, 'hr', 'create')
+    const { id } = req.params as { id: string }
+    const b = JobIn.extend({ rev: z.string().max(40) }).parse(req.body)
+    payRange(b)
+    return withCompany(db, p.companyId, async tx => {
+      await tx.query('SELECT 1 FROM job_opening WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, id])
+      const j = (await jobs(tx, p.companyId, id))[0]
+      if (!j) throw notFound('Job opening')
+      requireBranch(p, j.branchId)
+      if (j.status === 'Filled' || j.status === 'Closed') throw conflict(`${j.no} is ${j.status.toLowerCase()}.`)
+      if (j.rev !== b.rev) throw changedSince(j.no)
+      if (b.positions <= j.hired) throw badRequest(`${j.hired} already hired, so it needs more people than that. Close the opening to stop hiring.`)
+      if (b.branchId !== j.branchId) {
+        requireBranch(p, b.branchId)
+        if (!(await tx.query('SELECT 1 FROM branch WHERE company_id=$1 AND id=$2', [p.companyId, b.branchId])).rowCount) throw notFound('Branch')
+      }
+      const next = { title: b.title, department: b.department, branchId: b.branchId, positions: b.positions, payMin: b.payMin.toFixed(2), payMax: b.payMax.toFixed(2), minYears: b.minYears, skills: b.skills, description: b.description }
+      await tx.query('UPDATE job_opening SET title=$3, department=$4, branch_id=$5, positions=$6, pay_min=$7, pay_max=$8, min_years=$9, skills=$10, description=$11, version=version+1 WHERE company_id=$1 AND id=$2', [p.companyId, id, ...Object.values(next)])
+      await audit(tx, p, 'update', 'job_opening', id, Object.fromEntries(Object.keys(next).map(k => [k, j[k as keyof typeof next]])), next, req.ip)
       return (await jobs(tx, p.companyId, id))[0]
     })
   })
@@ -102,10 +135,7 @@ export async function recruitmentRoutes(app: FastifyInstance) {
     const p = me(req)
     requirePerm(p, 'hr', 'create')
     const { id } = req.params as { id: string }
-    const b = z.object({
-      name: z.string().trim().min(1, 'Enter the applicant\'s name.').max(120), nationality: z.string().trim().max(60).default(''), email: z.string().trim().max(120).default(''), phone: z.string().trim().max(40).default(''),
-      source: z.enum(SOURCES).default('LinkedIn'), years: z.coerce.number().int().min(0).max(60).default(0), skills, expected: amount('Expected pay'),
-    }).parse(req.body)
+    const b = ApplicantIn.parse(req.body)
     if (!b.email && !b.phone) throw badRequest('Enter an email or a phone number.')
     if (!emailOk(b.email)) throw badRequest('That email address does not look right.')
     checkFields(b, null, { name: 'person', nationality: 'person', email: 'email', phone: 'phone' })
@@ -125,6 +155,35 @@ export async function recruitmentRoutes(app: FastifyInstance) {
       }
       await audit(tx, p, 'add_applicant', 'job_opening', id, null, { applicant: b.name }, req.ip)
       return (await applicants(tx, p.companyId, { id: aid }))[0]
+    })
+  })
+
+  /** Correct an applicant's details until they are hired (their employee record is then the one to change) or rejected. */
+  app.put('/applicants/:id', async req => {
+    const p = me(req)
+    requirePerm(p, 'hr', 'create')
+    const { id } = req.params as { id: string }
+    const b = ApplicantIn.extend({ rev: z.string().max(40) }).parse(req.body)
+    if (!b.email && !b.phone) throw badRequest('Enter an email or a phone number.')
+    if (!emailOk(b.email)) throw badRequest('That email address does not look right.')
+    return withCompany(db, p.companyId, async tx => {
+      await tx.query('SELECT 1 FROM job_applicant WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, id])
+      const a = (await applicants(tx, p.companyId, { id }))[0]
+      if (!a) throw notFound('Applicant')
+      requireBranch(p, (await jobs(tx, p.companyId, a.jobId))[0]!.branchId)
+      if (a.stage === 'Hired' || a.stage === 'Rejected') throw conflict(`${a.name} is already ${a.stage.toLowerCase()}.`)
+      if (a.rev !== b.rev) throw changedSince(a.name)
+      checkFields(b, a, { name: 'person', nationality: 'person', email: 'email', phone: 'phone' })
+      const next = { name: b.name, nationality: b.nationality, email: b.email, phone: b.phone, source: b.source, years: b.years, skills: b.skills, expected: b.expected.toFixed(2) }
+      try {
+        await tx.query('SAVEPOINT apl')
+        await tx.query('UPDATE job_applicant SET name=$3, nationality=$4, email=$5, phone=$6, source=$7, years=$8, skills=$9, expected=$10, version=version+1 WHERE company_id=$1 AND id=$2', [p.companyId, id, ...Object.values(next)])
+      } catch (e) {
+        if ((e as { code?: string }).code === '23505') { await tx.query('ROLLBACK TO SAVEPOINT apl'); throw conflict(`${b.email} already applied for this job.`) }
+        throw e
+      }
+      await audit(tx, p, 'update', 'job_applicant', id, Object.fromEntries(Object.keys(next).map(k => [k, a[k as keyof typeof next]])), next, req.ip)
+      return (await applicants(tx, p.companyId, { id }))[0]
     })
   })
 
