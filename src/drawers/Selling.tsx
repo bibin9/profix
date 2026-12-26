@@ -1,3 +1,4 @@
+import { ProgressStrip } from './ProgressPanel'
 import { AdjustTotals, adjustSum, roundShown, useAdjust, type AdjustForm } from '../components/Adjust'
 import { creditRoundLeft } from '../lib/docTotals'
 import { useItemRate } from '../lib/priceTax'
@@ -15,7 +16,7 @@ import { Undo2, Eye } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { creditNoteOnServer, productWording, isReturnRequest, asDraft, type DraftEdit } from '../lib/server'
 import { WarrantyTick } from './ReturnRequest'
-import { Drawer, Field, Section, StatusBadge, DocFacts } from '../components/ui'
+import { Drawer, Field, Section, StatusBadge } from '../components/ui'
 import { Actions, Btn, Postings } from './common'
 import { History } from '../components/Approvals'
 import { createSalesReturn, returnableOnInvoice } from '../lib/selling'
@@ -79,7 +80,7 @@ export function SRNView({ id }: { id: string }) {
   const print = () => printDocument(idx.data, { kind: 'credit-note', no: r.creditNoteNo, date: r.date, customerId: r.customerId, lines: r.lines, roundOff: r.roundOff, meta: [['Against invoice', inv?.no ?? ''], ['Invoice date', inv ? fmtDate(inv.date) : ''], ['Return note', r.no]], note: inv ? `Reason: ${r.reason}. This credit note reduces the amount due on ${inv.no}.` : `Reason: ${r.reason}. This credit is held on the customer's account against future invoices or for refund.`, rate: inv?.zeroRated ? 0 : undefined, ...(inv?.fx ? { fx: inv.fx } : {}) })
   return (
     <Drawer wide del={{ type: 'credit_note', id: r.id }} title={<>{r.creditNoteNo} <StatusBadge status="Credited" /></>} subtitle={<>{r.no} · <ProfileLink type="customers" id={r.customerId} /></>}
-      head={<DocFacts items={[['Date', fmtDate(r.date)], ['Received into', idx.whs.get(r.wh)?.name], ['Reason', r.reason], ['Net', fmtAED(r.net)], ['VAT 5%', fmtAED(r.vat)], ...(r.docDiscount ? [['Discount given back', <span key="d" data-testid="srn-view-discount">{fmtAED(r.docDiscount)}</span>] as [string, React.ReactNode]] : []), ...(r.roundOff ? [['Round off', <span key="r" data-testid="srn-view-round-off">{roundShown(r.roundOff)}</span>] as [string, React.ReactNode]] : []), ['Credit note total', <b key="t">{fmtAED(r.total)}</b>], ['Against invoice', inv?.no ?? 'None: returned without an invoice']]} />}
+      head={<ProgressStrip items={[['Date', fmtDate(r.date)], ['Received into', idx.whs.get(r.wh)?.name], ['Reason', r.reason], ['Net', fmtAED(r.net)], ['VAT 5%', fmtAED(r.vat)], ...(r.docDiscount ? [['Discount given back', <span key="d" data-testid="srn-view-discount">{fmtAED(r.docDiscount)}</span>] as [string, React.ReactNode]] : []), ...(r.roundOff ? [['Round off', <span key="r" data-testid="srn-view-round-off">{roundShown(r.roundOff)}</span>] as [string, React.ReactNode]] : []), ['Credit note total', <b key="t">{fmtAED(r.total)}</b>], ['Against invoice', inv?.no ?? 'None: returned without an invoice']]} of={!!r.invoiceId && { type: 'credit_note', id: r.id }} testid="srn-progress" />}
       top={<><Btn icon={<Eye size={16} />} onClick={print} data-testid="srn-print">Preview / PDF</Btn>
         {/* BR-108 (20 Dec): Email with the credit note's PDF */}
         <EmailButton perm={['sales', 'view']} testid="srn-email" vars={() => { const c = idx.customers.get(r.customerId); return { party: c?.name ?? '', contact: c?.contact ?? '', docNo: r.creditNoteNo, date: fmtDate(r.date), amount: fmtAED(r.total), company: idx.data.company.name } }} pdf={() => printedHtml(print)} doc={server ? { type: 'credit_note', id: r.id } : undefined}

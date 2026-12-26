@@ -3,6 +3,7 @@
  * cost, stock count, expense claim or leave request keeps it here; nothing moves in stock or the ledger. This panel opens in place of the form, with the next step:
  * Submit (posts it once, through all the document's checks), Edit (the maker or the Owner, back in the same form) and
  * Delete (the maker or the Owner). The lists show the drafts under a Draft tab, and Home lists the user's own drafts. */
+import { ProgressStrip, type OwnStep } from './ProgressPanel'
 import { useAdvancePick } from './AdvancePick'
 import { ItemCols, ItemHeads } from '../components/ItemFacts'
 import { useOnRefresh } from '../lib/useOnRefresh'
@@ -12,7 +13,7 @@ import { useApp, WithBooks, type DrawerSpec } from '../lib/store'
 import { asReversed } from '../lib/asReversed'
 import type { Data, DocFx } from '../lib/types'
 import { t as tx, tf } from '../lib/i18n'
-import { Drawer, Modal, Badge, Section, DocFacts } from '../components/ui'
+import { Drawer, Modal, Badge, Section } from '../components/ui'
 import { Btn, Actions } from './common'
 import { Attachments } from '../components/Attachments'
 import { RecordDetails } from '../components/RecordDetails'
@@ -258,6 +259,14 @@ function DraftAdvances({ d, mayEdit }: { d: SPostingDraft; mayEdit: boolean }) {
   </Section>
 }
 
+/** A draft on the way of a sale or a purchase: from the document it is made from, or one that starts a sale or a purchase itself. A payment or return on nothing has no steps. */
+const draftHasSteps = (d: SPostingDraft) => ['invoice', 'delivery', 'grn', 'bill'].includes(d.docType) || ['receipt', 'credit_note', 'supplier_payment', 'purchase_return'].includes(d.docType) && !!d.sourceIds?.length
+/** A cheque or an expense claim not submitted yet: the steps it will take. */
+const draftSteps = (d: SPostingDraft): OwnStep[] | undefined => {
+  const ahead = d.status === 'submitted' ? undefined : d.docType === 'expense_claim' ? ['Submitted', 'Approved', 'Reimbursed'] : d.docType === 'pdc' ? /receive/.test(d.path ?? '') ? ['Received', 'Deposited', 'Cleared'] : ['Issued', 'Paid by bank'] : undefined
+  return ahead && [{ label: 'Draft', state: 'current', sub: d.approval?.status === 'pending' ? tx('Waiting for approval') : '' }, ...ahead.map(label => ({ label, state: 'todo' as const }))]
+}
+
 /** The foreign currency a draft is in: its own, else that of the order, bill or invoice it is made from (all in one currency). */
 function draftFx(data: Data, d: SPostingDraft): DocFx | undefined {
   const own = d.payload?.fx as { currency?: string; rate?: string | number } | null | undefined
@@ -302,10 +311,10 @@ export function PostingDraftView({ id }: { id: string }) {
   return (
     <Drawer wide title={tf('{type} draft {no}', { type: tx(d.typeLabel), no: d.draftNo })} subtitle={<>{status} {d.status === 'draft' && <span className="muted">{tx(staff ? d.approval?.status === 'pending' ? 'It goes on by itself once it is approved.' : 'It is not sent for approval until it is submitted.' : d.approval ? 'Nothing is posted to stock or the books yet.' : 'Nothing is posted to stock or the books until it is submitted.')}</span>}</>}
       top={may('edit') ? <Btn size="sm" icon={<Pencil size={15} />} onClick={edit} data-testid="pdraft-edit">Edit</Btn> : undefined}
-      head={<DocFacts items={[['Document', tx(d.typeLabel)], !!d.party && [PARTY_WORDS[d.docType] ?? 'Customer or supplier', <span key="p" data-testid="pdraft-party">{d.party}</span>], !!d.date && ['Date', fmtDate(d.date)],
+      head={<ProgressStrip items={[['Document', tx(d.typeLabel)], !!d.party && [PARTY_WORDS[d.docType] ?? 'Customer or supplier', <span key="p" data-testid="pdraft-party">{d.party}</span>], !!d.date && ['Date', fmtDate(d.date)],
         d.amount != null && ['Amount', <b key="a" data-testid="pdraft-amount">{fmtAED(Number(d.amount))}</b>], !!branch && ['Branch', branch],
         ['Saved by', d.createdByName || '—'], ['Saved on', fmtDate(d.createdAt.slice(0, 10))], !!d.updatedByName && d.updatedAt !== d.createdAt && ['Last changed by', d.updatedByName], ['Age', tf('{n} days', { n: d.ageDays })],
-        !!d.submittedDocNo && [staff ? 'Submitted as' : 'Posted as', d.submittedDocNo], !!d.summary && ['Details', d.summary]]} />}
+        !!d.submittedDocNo && [staff ? 'Submitted as' : 'Posted as', d.submittedDocNo], !!d.summary && ['Details', d.summary]]} of={draftHasSteps(d) && { type: 'draft', id: d.id }} steps={draftSteps(d)} testid="pdraft-progress" />}
       footer={<Actions>
         {may('delete') && <Btn variant="danger" icon={<Trash2 size={15} />} disabled={busy} onClick={() => setAsk(true)} data-testid="pdraft-delete">Delete draft</Btn>}
         {may('submit') && !stopped && <Btn variant="primary" icon={approved ? <Check size={15} /> : <Send size={15} />} disabled={busy} onClick={submit} data-testid="pdraft-submit">{approved && !staff ? 'Post' : 'Submit'}</Btn>}

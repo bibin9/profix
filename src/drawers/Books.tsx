@@ -1,3 +1,4 @@
+import { ProgressStrip } from './ProgressPanel'
 import { DescInput, WithTax } from '../components/LinePrice'
 import { useItemRate } from '../lib/priceTax'
 import { printReceipt, printView } from '../lib/printDoc'
@@ -514,10 +515,12 @@ export function PaymentView({ id }: { id: string }) {
   const p = idx.data.payments.find(x => x.id === id)
   if (!p) return <Drawer title="Payment not found"><p>This payment no longer exists.</p></Drawer>
   const acc = idx.data.accounts.find(a => a.code === p.bankAccount)
+  // a deposit or a payment on account belongs to no sale or purchase yet, so it has no steps to follow
+  const progressOf = p.allocations.length > 0 && p.kind !== 'payroll' && can('finance', 'view') && { type: p.kind === 'receipt' ? 'customer_receipt' as const : 'supplier_payment' as const, id: p.id }
   const party = p.kind === 'receipt' ? idx.customers.get(p.partyId)?.name : p.kind === 'supplier' ? idx.suppliers.get(p.partyId)?.name : 'Employees (WPS salary transfer)'
   return (
     <Drawer wide top={p.kind === 'receipt' ? <Btn icon={<Eye size={16} />} onClick={() => printReceipt(idx.data, p.id)} data-testid="receipt-print">Preview / PDF</Btn> : p.kind === 'supplier' ? <Btn icon={<Eye size={16} />} onClick={() => printView(idx.data, paymentVoucherView(p))} data-testid="payment-print">{tx('Preview / PDF')}</Btn> : undefined} del={p.kind === 'receipt' ? { type: 'customer_receipt', id: p.id } : p.kind === 'supplier' ? { type: 'supplier_payment', id: p.id } : undefined} title={<>{p.no} <StatusBadge status={p.reversed ? 'Reversed' : 'Paid'} /></>} subtitle={<>{p.kind === 'receipt' ? 'Customer receipt' : p.kind === 'supplier' ? 'Supplier payment' : 'Salary payment'} · {party}</>}
-      head={<DocFacts items={[['Date', fmtDate(p.date)], ['Amount', <span key="a"><b>{fmtAED(p.amount)}</b>{p.fx && p.fx.currency !== currencyCode() && <span className="muted small" data-testid="pay-fx-amount"> · {fmtFx(p.fx.amount, p.fx.currency)} at {p.fx.rate}</span>}</span>], [p.kind === 'receipt' ? 'Received into' : 'Paid from', `${acc?.code} · ${acc?.name}`], ['Reference', p.ref]]} />}>
+      head={<ProgressStrip items={[['Date', fmtDate(p.date)], ['Amount', <span key="a"><b>{fmtAED(p.amount)}</b>{p.fx && p.fx.currency !== currencyCode() && <span className="muted small" data-testid="pay-fx-amount"> · {fmtFx(p.fx.amount, p.fx.currency)} at {p.fx.rate}</span>}</span>], [p.kind === 'receipt' ? 'Received into' : 'Paid from', `${acc?.code} · ${acc?.name}`], ['Reference', p.ref]]} of={progressOf} testid="payment-progress" />}>
       {p.allocations.length > 0 && <Section title="Allocated to">{p.allocations.map(a => {
         const inv = idx.data.invoices.find(i => i.id === a.docId), bill = idx.data.bills.find(b => b.id === a.docId)
         return <div key={a.docId} className="wh-row"><button className="link" onClick={() => openDrawer(inv ? { kind: 'invoice', id: inv.id } : { kind: 'bill', id: a.docId })}>{inv?.no ?? bill?.no}</button><span><FxAmt aed={a.amount} fx={(inv ?? bill)?.fx} testid={`pay-fx-alloc-${inv?.no ?? bill?.no}`} /></span></div>

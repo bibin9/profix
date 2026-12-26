@@ -1,10 +1,11 @@
+import { ProgressStrip, type OwnStep } from './ProgressPanel'
 import { t as tx, tf, tAttr } from '../lib/i18n'
 import { useEffect, useState } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { useApp } from '../lib/store'
 import type { Asset } from '../lib/types'
-import { Drawer, Section, KV, StatusBadge, Field, AsideBlock, AsideRow, DocHead } from '../components/ui'
+import { Drawer, Section, KV, StatusBadge, Field, AsideBlock, AsideRow } from '../components/ui'
 import { Btn, Actions, Postings } from './common'
 import { History } from '../components/Approvals'
 import { WorkflowBar } from '../components/Customize'
@@ -113,8 +114,9 @@ export function ClaimView({ id }: { id: string }) {
   const steps = [{ label: 'Submitted', sub: fmtDate(c.date), state: 'done' as const },
     { label: c.status === 'Rejected' ? 'Rejected' : 'Approved', sub: c.decidedOn ? fmtDate(c.decidedOn) : '', state: c.decidedOn ? 'done' as const : 'current' as const },
     { label: 'Reimbursed', sub: c.paidOn ? fmtDate(c.paidOn) : '', state: c.paidOn ? 'done' as const : c.status === 'Approved' ? 'current' as const : 'todo' as const }]
+  const path: OwnStep[] = steps.slice(0, c.status === 'Rejected' ? 2 : 3).map((s, i) => ({ ...s, who: 'Finance', ...(i === 1 && c.decidedOn ? { sub: [fmtDate(c.decidedOn), c.decidedBy ? name(c.decidedBy) : ''].filter(Boolean).join(' · ') } : {}), ...(i === 1 && c.status === 'Rejected' ? { state: 'stopped' as const } : {}) }))
   return (
-    <Drawer wide title={<>{c.no} <StatusBadge status={c.status} /></>} subtitle={emp?.name} head={<DocHead steps={c.status === 'Rejected' ? undefined : steps} items={[['Submitted', fmtDate(c.date)], !!c.decidedOn && [c.status === 'Rejected' ? 'Rejected' : 'Approved', fmtDate(c.decidedOn)], !!c.paidOn && ['Reimbursed', fmtDate(c.paidOn)], ['Total', fmtAED(claimTotal(c))], ['Branch', idx.data.branches.find(b => b.id === emp?.branchId)?.name ?? ''], ['Reimbursed from', c.bankAccount ? idx.data.accounts.find(a => a.code === c.bankAccount)?.name ?? '' : '—']]} />}
+    <Drawer wide title={<>{c.no} <StatusBadge status={c.status} /></>} subtitle={emp?.name} head={<ProgressStrip bar={c.status === 'Rejected' ? undefined : steps} items={[['Submitted', fmtDate(c.date)], !!c.decidedOn && [c.status === 'Rejected' ? 'Rejected' : 'Approved', fmtDate(c.decidedOn)], !!c.paidOn && ['Reimbursed', fmtDate(c.paidOn)], ['Total', fmtAED(claimTotal(c))], ['Branch', idx.data.branches.find(b => b.id === emp?.branchId)?.name ?? ''], ['Reimbursed from', c.bankAccount ? idx.data.accounts.find(a => a.code === c.bankAccount)?.name ?? '' : '—']]} steps={path} testid="claim-progress" />}
       aside={<AsideBlock title="Claim"><AsideRow label="Expenses">{fmtAED(claimTotal(c) - vat)}</AsideRow><AsideRow label="VAT recoverable">{fmtAED(vat)}</AsideRow><AsideRow label="Total">{fmtAED(claimTotal(c))}</AsideRow>{c.decidedBy ? <AsideRow label="Decided by">{name(c.decidedBy)}</AsideRow> : null}</AsideBlock>}
       footer={c.status === 'Submitted' || c.status === 'Approved' ? <Actions>
         {c.status === 'Submitted' && <><Btn perm={['finance', 'post']} variant="danger" disabled={busy} onClick={() => decide(false, `${c.no} rejected.`)} data-testid="claim-reject">Reject</Btn>
