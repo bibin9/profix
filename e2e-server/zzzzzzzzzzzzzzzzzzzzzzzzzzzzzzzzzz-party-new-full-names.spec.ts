@@ -203,6 +203,7 @@ test('long names in full: Home top customers, a phone invoice and customer panel
   await closeAll(page)
   // Home, Top customers: the whole name on the chart, wrapped onto lines
   await page.goto('/#/reports/home')
+  await page.getByRole('tab', { name: 'Sales and profit' }).click()
   const tick = page.locator(`svg text[data-full-name="${LONG_C(n)}"]`).first()
   await tick.scrollIntoViewIfNeeded()
   await expect(tick).toBeVisible()
