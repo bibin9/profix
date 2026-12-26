@@ -17,6 +17,7 @@ import { AdvancePrint, DepositUses } from '../drawers/Deposit'
 import { depositStatus } from '../lib/deposits'
 import { Kpi } from '../components/Kpi'
 import { fmtAED, fmtDate, today } from '../lib/util'
+import { fmtFx } from '../lib/currency'
 import { PartyRating } from '../drawers/PartyRating'
 
 const KIND_LABEL: Record<RecurKind, string> = { invoice: 'Sales invoice', bill: 'Supplier bill', journal: 'Journal' }
@@ -68,11 +69,11 @@ export function RecurringPage() {
             <div><span className="muted small">Creates</span><b>{KIND_LABEL[r.kind]}</b></div>
             <div><span className="muted small">{r.kind === 'invoice' ? 'Customer' : r.kind === 'bill' ? 'Supplier' : 'Posting'}</span><b>{recurParty(d, r)}</b></div>
             <div><span className="muted small">Repeats</span><b>{r.frequency}, from {fmtDate(r.start)}{r.end ? ` to ${fmtDate(r.end)}` : ', no end date'}</b></div>
-            <div><span className="muted small">Each time</span><b>{fmtAED(recurAmount(d, r, vatRate))}</b></div>
+            <div><span className="muted small">Each time</span><b>{fmtAED(recurAmount(d, r, vatRate))}</b>{r.fx && <span className="muted small" data-testid="rec-fx"> {fmtFx(recurAmount(d, { ...r, fx: undefined }, vatRate), r.fx.currency)} · {tx('at the rate of the day it is made')}</span>}</div>
           </div>
           {r.kind === 'invoice' && <DataTable compact cols={[{ key: 'description', label: 'Line' }, { key: 'qty', label: 'Qty', type: 'num' }, { key: 'price', label: 'Price', type: 'aed' }, { key: 'amt', label: 'Amount', type: 'aed', total: true }]} rows={(r.lines ?? []).map((l, i) => ({ _id: String(i), ...l, amt: l.qty * l.price }))} />}
           {r.kind === 'bill' && <p className="small">Booked to <b>{r.account} {d.accounts.find(a => a.code === r.account)?.name}</b> · {fmtAED(r.net ?? 0)} before VAT · supplier reference <b>{r.supplierRef || r.no}/YYYY-MM</b></p>}
-          {r.kind === 'journal' && <DataTable compact cols={[{ key: 'acc', label: 'Account' }, { key: 'debit', label: 'Debit', type: 'aed', total: true }, { key: 'credit', label: 'Credit', type: 'aed', total: true }]} rows={(r.journal ?? []).map((l, i) => ({ _id: String(i), acc: `${l.account} ${d.accounts.find(a => a.code === l.account)?.name ?? ''}`, debit: l.debit, credit: l.credit }))} />}
+          {r.kind === 'journal' && <DataTable compact phoneStack cols={[{ key: 'acc', label: 'Account' }, ...(['debit', 'credit'] as const).map(k => r.fx ? { key: k, label: `${tx(k === 'debit' ? 'Debit' : 'Credit')} (${r.fx.currency})`, type: 'num' as const, render: (x: Record<string, unknown>) => x[k] ? fmtFx(Number(x[k]), r.fx!.currency) : '' } : { key: k, label: k === 'debit' ? 'Debit' : 'Credit', type: 'aed' as const, total: true })]} rows={(r.journal ?? []).map((l, i) => ({ _id: String(i), acc: `${l.account} ${d.accounts.find(a => a.code === l.account)?.name ?? ''}`, debit: l.debit, credit: l.credit }))} />}
           <h4>Next dates</h4>
           <p data-testid="rec-upcoming">{upcoming(r).length ? upcoming(r).map(x => <Badge key={x} tone={x <= T ? 'amber' : 'blue'}>{fmtDate(x)}</Badge>) : <span className="muted">No more dates: the profile has ended.</span>}</p>
           {/* client notes 17 Dec (6.5): every date from the first to the end date, not only the next few */}
@@ -126,7 +127,7 @@ function RecurringForm({ id, onClose, onSaved }: { id?: string; onClose: () => v
   const [branchId, setBranchId] = useState(ex?.branchId ?? (prefs.branch !== 'all' ? prefs.branch : myBranches[0]?.id ?? ''))
   const sellable = d.items.filter(i => !i.hasVariants)
   const save = () => {
-    const input = { id, name: f.name, kind, frequency: f.frequency, start: f.start, end: f.end || undefined, memo: f.memo, customerId: f.customerId, lines, supplierId: f.supplierId, account: f.account, net: Number(f.net), supplierRef: f.supplierRef, journal: jl }
+    const input = { id, name: f.name, kind, frequency: f.frequency, start: f.start, end: f.end || undefined, memo: f.memo, customerId: f.customerId, lines, supplierId: f.supplierId, account: f.account, net: Number(f.net), supplierRef: f.supplierRef, journal: jl, ...(kind === 'journal' && ex?.fx ? { fx: ex.fx } : {}) }
     if (server) { void serverAct(() => recurringOnServer(id, { ...input, branchId }), id ? 'Profile saved.' : 'Recurring profile created. It runs on each date from the first one.').then(r => { if (r) onSaved(r.id) }); return }
     let nid = ''; if (act(dd => { nid = saveRecurring(dd, input, user.id).id }, id ? 'Profile saved.' : 'Recurring profile created. It runs on each date from the first one.')) onSaved(nid)
   }
@@ -161,7 +162,7 @@ function RecurringForm({ id, onClose, onSaved }: { id?: string; onClose: () => v
           </tr>)}
           <tr><td colSpan={server ? 8 : 6}><button className="link small" onClick={() => setLines([...lines, { description: '', qty: 1, price: 0 }])}>+ Add line</button></td></tr>
         </tbody></table>}
-        {kind === 'journal' && <table className="dt line-table" data-testid="rec-journal"><thead><tr><th>Account</th><th className="num">Debit</th><th className="num">Credit</th></tr></thead><tbody>
+        {kind === 'journal' && <table className="dt line-table" data-testid="rec-journal"><thead><tr><th>Account</th><th className="num">Debit{ex?.fx ? ` (${ex.fx.currency})` : ''}</th><th className="num">Credit{ex?.fx ? ` (${ex.fx.currency})` : ''}</th></tr></thead><tbody>
           {jl.map((l, i) => <tr key={i}>
             <td><MasterSelect kind="account" newOnServer value={l.account} onChange={v => setJl(ls => ls.map((x, j) => j === i ? { ...x, account: v } : x))} aria-label={`Account ${i + 1}`}>{d.accounts.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</MasterSelect></td>
             <td className="num"><input type="number" min={0} className="amt" value={l.debit || ''} onChange={e => setJl(ls => ls.map((x, j) => j === i ? { ...x, debit: Number(e.target.value) } : x))} aria-label={`Debit ${i + 1}`} data-testid={`rec-dr-${i}`} /></td>

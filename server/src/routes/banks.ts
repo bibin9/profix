@@ -134,7 +134,7 @@ export async function bankRoutes(app: FastifyInstance) {
         opening = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date, branchId: obBranch, sourceType: 'bank_opening', sourceId: randomUUID(),
           ...(foreign ? { fx: { currency: b.currency, rate: b.openingRate!.toFixed(6) } } : {}),
           narration: `Opening balance ${b.bankName}${b.accountNo ? ' ' + b.accountNo : ''}${foreign ? `: ${b.currency} ${fxAmt.toFixed(2)} at ${b.openingRate!.toFixed()}` : ''}`,
-          lines: [{ account: code!, debit: dr ? amt : D(0), credit: dr ? D(0) : amt, costCentre: b.costCentre }, { purpose: 'opening', debit: dr ? D(0) : amt, credit: dr ? amt : D(0) }] })
+          lines: [{ account: code!, debit: dr ? amt : D(0), credit: dr ? D(0) : amt, costCentre: b.costCentre, ...(foreign ? { fxAmount: fxAmt } : {}) }, { purpose: 'opening', debit: dr ? D(0) : amt, credit: dr ? amt : D(0), ...(foreign ? { fxAmount: fxAmt } : {}) }] })
       }
       await audit(tx, p, 'create', 'bank_account', id, null, { ...b, account: code, openingBalance: b.openingBalance?.toFixed(2) }, req.ip)
       const row = (await tx.query(`SELECT ${COLS} FROM bank_account b JOIN account a ON a.company_id=b.company_id AND a.code=b.account WHERE b.company_id=$1 AND b.id=$2`, [p.companyId, id])).rows[0]
