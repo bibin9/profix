@@ -14,6 +14,7 @@ import { postJournal, partyCostCentre, type PostLine } from '../ledger.js'
 import { itemPosting } from '../itemLedger.js'
 import { stockIn, stockOut, stockItem, warehouse, checkQty, today, splitBatches } from '../stock.js'
 import { fillBackOrders, clearBackOrder, reduceBackOrder, LIVE_SOURCE } from '../backorders.js'
+import { buyShort, BuyShortIn, keepSources } from '../buyshort.js'
 import { canRevise, versionMade, versionToRevise, VERSIONS_SQL } from './quoteversions.js'
 import { dealQuoted, dealToQuote, dealsWonBy } from './dealtools.js'
 import { me } from '../app.js'
@@ -633,11 +634,22 @@ const QuoteIn = z.object({ customerId: z.string().min(1), branchId: z.string().m
   dealId: z.string().min(1).optional(),
   // CRM stage 1: the quotation it is a new version of; that one is closed, and the deal and enquiry go on with this one
   revises: z.string().min(1).optional() })
+/** Fields Process Setup may ask for on the purchase orders of a save that also buys (they come beside the order's own). */
+const BuyFields = { expectedDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), supplierRef: z.string().max(60).optional() }
+type Buying = { buyShort?: z.infer<typeof BuyShortIn>; expectedDate?: string; supplierRef?: string }
+/** The purchase orders saved with a sales order: both, or neither. */
+async function buyWith(tx: Tx, p: Principal, soId: string, b: Buying, ip?: string) {
+  if (!b.buyShort) return {}
+  const more = { ...b.buyShort, ...(b.expectedDate && !b.buyShort.expectedDate ? { expectedDate: b.expectedDate } : {}), ...(b.supplierRef ? { supplierRef: b.supplierRef } : {}) }
+  return { bought: await buyShort(tx, p, soId, more, ip) }
+}
 const SOIn = z.object({ customerId: z.string().min(1), wh: z.string().min(1), date: docDate, customerRef: z.string().max(60).default(''), notes: z.string().max(1000).default(''), lines: z.array(LineIn).min(1).max(500), docDiscount: DocDiscountIn, roundOff: RoundOffIn, fx: FxIn,
   // round 8: the salesman on the order (null: Not tagged); left out, the order keeps no choice and its invoice goes as before
   salesmanId: z.string().min(1).nullable().optional(),
   // 21 Dec: the screen saves a draft (its Save); where Process Setup switches the draft off for orders, the order is submitted too
-  draft: z.boolean().optional() })
+  draft: z.boolean().optional(),
+  // 26 Dec: what the order is short of, bought in the same save: a draft purchase order for each supplier, linked to the order
+  buyShort: BuyShortIn.optional(), ...BuyFields })
 
 /**
  * Round 8: who an invoice raised from a sales order is credited to. A salesman (or none) chosen on the invoice wins; then
@@ -1386,7 +1398,7 @@ export async function salesRoutes(app: FastifyInstance) {
     // lines: the order as edited on accepting (quantities, prices and descriptions changed, lines added or left out, 9 Dec);
     // without them the order copies the quotation. The quotation itself is never changed.
     const b = z.object({ wh: z.string().min(1).optional(), customerRef: z.string().max(60).default(''), lines: z.array(LineIn).min(1).max(500).optional(), docDiscount: DocDiscountIn, roundOff: RoundOffIn, notes: z.string().max(1000).default(''),
-      salesmanId: z.string().min(1).nullable().optional(), draft: z.boolean().optional(),
+      salesmanId: z.string().min(1).nullable().optional(), draft: z.boolean().optional(), buyShort: BuyShortIn.optional(), ...BuyFields,
       // CRM stage 1: who at the customer said yes and when, if the user noted it
       acceptedBy: z.string().trim().max(120).default(''), acceptedOn: docDate.optional(),
       // 21 Dec (client): lines the customer declined, in full or in part, with the reason; the order is made from the rest
@@ -1450,11 +1462,14 @@ export async function salesRoutes(app: FastifyInstance) {
       // the order follows the setup its quotation started with
       await proc.pin(tx, p, 'sales_order', soId, w.branchId, { snapshotId: qSnap })
       await proc.event(tx, p, 'sales', 'quotation.accepted', { docType: 'quotation', docId: id, docNo: q.docNo, branchId: q.branchId, title: `Quotation ${q.docNo} accepted`, body: `${p.name} accepted ${q.docNo} for ${c.name}: sales order ${docNo}.` })
+      const bought = await buyWith(tx, p, soId, b, req.ip)
       const o = (await readSO(tx, p.companyId, soId))!
-      return proc.decorateOne(tx, p, 'sales_order', { ...o, actions: soActions(p, o) })
+      return proc.decorateOne(tx, p, 'sales_order', { ...o, ...bought, actions: soActions(p, o) })
     })
     // 21 Dec: the order made on accepting is a draft; where Process Setup switches the order's draft off, it is submitted too
-    return !b.draft ? saved : afterDraftSave(app, req, { flow: 'sales', step: 'sales_order', branchId: saved.branchId, saved, submit: `/api/sales-orders/${saved.id}/confirm`, read: `/api/sales-orders/${saved.id}`, gate: 'sales_order' })
+    if (!b.draft) return saved
+    const kept = await afterDraftSave(app, req, { flow: 'sales', step: 'sales_order', branchId: saved.branchId, saved, submit: `/api/sales-orders/${saved.id}/confirm`, read: `/api/sales-orders/${saved.id}`, gate: 'sales_order' })
+    return { ...kept, ...('bought' in saved ? { bought: saved.bought } : {}) }
   })
 
   /**
@@ -1583,10 +1598,13 @@ export async function salesRoutes(app: FastifyInstance) {
       await tagFx(tx, 'sales_order', p.companyId, id, fxc, priced.fxTotal, priced.fxRoundOff)
       await audit(tx, p, 'create', 'sales_order', id, null, { docNo, customerId: c.id, total: priced.total.toFixed(2) }, req.ip)
       await proc.pin(tx, p, 'sales_order', id, w.branchId)
+      const bought = await buyWith(tx, p, id, b, req.ip)
       const o = (await readSO(tx, p.companyId, id))!
-      return proc.decorateOne(tx, p, 'sales_order', { ...o, actions: soActions(p, o) })
+      return proc.decorateOne(tx, p, 'sales_order', { ...o, ...bought, actions: soActions(p, o) })
     })
-    return !b.draft ? saved : afterDraftSave(app, req, { flow: 'sales', step: 'sales_order', branchId: saved.branchId, saved, submit: `/api/sales-orders/${saved.id}/confirm`, read: `/api/sales-orders/${saved.id}`, gate: 'sales_order' })
+    if (!b.draft) return saved
+    const kept = await afterDraftSave(app, req, { flow: 'sales', step: 'sales_order', branchId: saved.branchId, saved, submit: `/api/sales-orders/${saved.id}/confirm`, read: `/api/sales-orders/${saved.id}`, gate: 'sales_order' })
+    return { ...kept, ...('bought' in saved ? { bought: saved.bought } : {}) }
   })
   app.put('/sales-orders/:id', async req => {
     const p = me(req)
@@ -1608,6 +1626,7 @@ export async function salesRoutes(app: FastifyInstance) {
       const fxc = !b.fx && c.id === before.customerId ? [before.currency ?? null, before.fxRate ?? null] as [string | null, string | null] : await fxCols(tx, p.companyId, b.fx)
       if (b.fx) await requireAllowedCurrency(tx, p.companyId, c.id, fxc[0], c.id === before.customerId ? before.currency ?? null : undefined)
       const priced = await priceLines(tx, p, c, b.lines, b.docDiscount, pricingRate(b.fx, fxc), false, fxc[0] ? await currencyDecimals(tx, p.companyId, fxc[0]) : 2, b.roundOff)
+      const keep = await keepSources(tx, p.companyId, id)
       const r = await tx.query(`UPDATE sales_order SET doc_date=$3, customer_id=$4, wh=$5, branch_id=$6, customer_ref=$7, notes=$8, version=version+1 WHERE company_id=$1 AND id=$2 AND status='draft' AND version=$9`,
         [p.companyId, id, b.date, c.id, w.id, w.branchId, b.customerRef, b.notes, b.version])
       if (!r.rowCount) throw conflict('Someone else changed this order after you opened it. Reload and try again.')
@@ -1615,6 +1634,7 @@ export async function salesRoutes(app: FastifyInstance) {
       if (b.salesmanId !== undefined) await tx.query('UPDATE sales_order SET salesman_id=$3, salesman_set=true WHERE company_id=$1 AND id=$2', [p.companyId, id, b.salesmanId ? await salesman(tx, p.companyId, b.salesmanId) : null])
       await tx.query(`DELETE FROM sales_line WHERE company_id=$1 AND doc_kind='so' AND doc_id=$2`, [p.companyId, id])
       await writeLines(tx, p.companyId, 'so', id, priced)
+      await keep()
       await tx.query('UPDATE sales_order SET currency=$3, fx_rate=$4, fx_total=$5 WHERE company_id=$1 AND id=$2', [p.companyId, id, fxc[0], fxc[1], fxc[0] && priced.fxTotal ? priced.fxTotal.toFixed(4) : null])
       { const { deliveries: _d, ...was } = before; void _d; await audit(tx, p, 'update', 'sales_order', id, was, b, req.ip) }
       const o = (await readSO(tx, p.companyId, id))!
@@ -1657,7 +1677,9 @@ export async function salesRoutes(app: FastifyInstance) {
         }
         const taken = [...held].filter(([, q]) => q.gt(0))
         if (taken.length) await tx.query('UPDATE stock_balance b SET reserved = b.reserved + x.qty FROM unnest($2::text[], $4::numeric[]) AS x(sku, qty) WHERE b.company_id=$1 AND b.sku=x.sku AND b.wh=$3', [p.companyId, taken.map(([k]) => k), o.wh, taken.map(([, q]) => q.toFixed(4))])
-        await tx.query(`UPDATE sales_line l SET reserved_qty=x.take, back_ordered_qty=x.back FROM unnest($3::int[], $4::numeric[], $5::numeric[]) AS x(no, take, back) WHERE l.company_id=$1 AND l.doc_kind='so' AND l.doc_id=$2 AND l.line_no=x.no`,
+        await tx.query(`UPDATE sales_line l SET reserved_qty=x.take, back_ordered_qty=x.back,
+                                 bo_source_type=CASE WHEN x.back > 0 THEN l.bo_source_type END, bo_source_id=CASE WHEN x.back > 0 THEN l.bo_source_id END, bo_source_no=CASE WHEN x.back > 0 THEN l.bo_source_no END, bo_expected=CASE WHEN x.back > 0 THEN l.bo_expected END
+                            FROM unnest($3::int[], $4::numeric[], $5::numeric[]) AS x(no, take, back) WHERE l.company_id=$1 AND l.doc_kind='so' AND l.doc_id=$2 AND l.line_no=x.no`,
           [p.companyId, id, lines.map(l => l.no), lines.map(l => l.take.toFixed(4)), lines.map(l => l.back.toFixed(4))])
       }
       await audit(tx, p, 'confirm', 'sales_order', id, { status: 'draft' }, { status: 'confirmed', short }, ip)
@@ -1704,11 +1726,13 @@ export async function salesRoutes(app: FastifyInstance) {
       if (o.lines.some(l => D(l.delivered).gt(0) || D(l.invoiced).gt(0))) throw conflict('Goods on this order have been delivered or invoiced. Add items on its invoice instead (Invoice with changes).')
       const r = await tx.query(`UPDATE sales_order SET status='draft', version=version+1, customer_ref=COALESCE($4, customer_ref) WHERE company_id=$1 AND id=$2 AND status='confirmed' AND version=$3`, [p.companyId, id, b.version, b.customerRef ?? null])
       if (!r.rowCount) throw conflict('Someone else changed this order after you opened it. Reload and try again.')
+      const keep = await keepSources(tx, p.companyId, id)
       await releaseReservations(tx, p.companyId, o)
       const c = await customer(tx, p.companyId, o.customerId, 'finish')
       const priced = await priceLines(tx, p, c, b.lines, b.docDiscount, undefined, false, 2, b.roundOff)
       await tx.query(`DELETE FROM sales_line WHERE company_id=$1 AND doc_kind='so' AND doc_id=$2`, [p.companyId, id])
       await writeLines(tx, p.companyId, 'so', id, priced)
+      await keep()
       await audit(tx, p, 'amend', 'sales_order', id, { lines: o.lines.map(l => ({ sku: l.sku, qty: l.qty, unitPrice: l.unitPrice })), total: o.total }, { lines: b.lines, total: priced.total.toFixed(2) }, req.ip)
       // Process Setup: if the changed order now needs approval it stays a draft (nothing held) until it is approved
       const g = await proc.gateState(tx, p, 'sales_order', id)
