@@ -83,10 +83,10 @@ export function ServerVariantsPage() {
 
       <div className="toolbar slim">
         <select value={sel} onChange={e => setSel(e.target.value)} aria-label={tAttr('Template')} data-testid="var-template">
-          {!list?.rows.length && <option value="">No templates yet</option>}
+          {!list?.rows.length && <option value="">{tr('No templates yet')}</option>}
           {list?.rows.map(r => <option key={r.sku} value={r.sku}>{r.sku} · {r.name} ({r.variants} variants)</option>)}
         </select>
-        <select value={wh} onChange={e => setWh(e.target.value)} aria-label={tAttr('Warehouse')} data-testid="var-wh"><option value="">All my warehouses</option>{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select>
+        <select value={wh} onChange={e => setWh(e.target.value)} aria-label={tAttr('Warehouse')} data-testid="var-wh"><option value="">{tr('All my warehouses')}</option>{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select>
       </div>
 
       {t && <>

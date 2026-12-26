@@ -1,3 +1,4 @@
+import { t as tx } from '../lib/i18n'
 import { CategoryTree } from './ItemCategories'
 import { DateSlicer } from '../components/DateSlicer'
 import { FieldLabel } from '../components/FieldHelp'
@@ -285,11 +286,11 @@ function BankFields({ f, set, setF, isNew, unlinked, closed, setClosed, required
       <Field label="Account name" required><input value={f.accountName} onChange={set('accountName')} placeholder={tAttr('As the bank has it')} data-testid="bank-acc-name" /></Field>
       <Field label="Account number" required><input value={f.accountNo} onChange={set('accountNo')} data-testid="bank-acc-no" /></Field>
       <Field label="IBAN" hint="UAE: AE and 21 more characters"><input value={f.iban} onChange={set('iban')} placeholder="AE07 0331 2345 6789 0123 456" data-testid="bank-iban" /></Field>
-      <Field label="SWIFT (BIC)"><input value={f.swift} onChange={set('swift')} placeholder="e.g. EBILAEAD" data-testid="bank-swift" /></Field>
+      <Field label="SWIFT (BIC)"><input value={f.swift} onChange={set('swift')} placeholder={tAttr('e.g. EBILAEAD')} data-testid="bank-swift" /></Field>
       <Field label="Currency" required><ListSelect list="currency" blank={false} value={f.currency} onChange={v => setF({ currency: v })} testid="bank-currency" /></Field>
-      <Field label="Branch"><MasterSelect kind="branch" value={f.branchId} onChange={v => setF({ branchId: v })} testid="bank-br"><option value="">Any branch</option>{d.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect></Field>
+      <Field label="Branch"><MasterSelect kind="branch" value={f.branchId} onChange={v => setF({ branchId: v })} testid="bank-br"><option value="">{tx('Any branch')}</option>{d.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect></Field>
       <Field label="Cost centre"><ListSelect list="cost_centre" value={f.costCentre} onChange={v => setF({ costCentre: v })} testid="bank-cc" /></Field>
-      {isNew && <Field label="Ledger account" hint="Blank: a new one is made"><select value={f.account} onChange={set('account')} data-testid="bank-ledger"><option value="">New ledger account</option>{unlinked.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></Field>}
+      {isNew && <Field label="Ledger account" hint="Blank: a new one is made"><select value={f.account} onChange={set('account')} data-testid="bank-ledger"><option value="">{tx('New ledger account')}</option>{unlinked.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></Field>}
       {isNew && can('finance', 'post') && <>
         <Field label={f.currency && f.currency !== currencyCode() ? `Opening balance (${f.currency})` : 'Opening balance'} hint="Overdrawn: enter it as minus"><input type="number" step={0.01} value={f.openingBalance} onChange={set('openingBalance')} data-testid="bank-ob" /></Field>
         {Number(f.openingBalance) !== 0 && f.currency && f.currency !== currencyCode() && <Field label={`Rate (${currencyCode()} for 1 ${f.currency})`} required hint={Number(f.openingRate) > 0 ? `Booked as ${fmtAED(Math.round(Number(f.openingBalance) * Number(f.openingRate) * 100) / 100)}` : 'The rate on the opening date'}><input type="number" min={0} step={0.0001} value={f.openingRate} onChange={set('openingRate')} data-testid="bank-ob-rate" /></Field>}

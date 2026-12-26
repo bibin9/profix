@@ -67,7 +67,7 @@ export function CashCollectionPage() {
           <label className="tf"><span>From</span><input type="date" value={from} max={to} onChange={e => setFrom(e.target.value)} data-testid="cc-from" aria-label={tAttr('From')} /></label>
           <label className="tf"><span>To</span><input type="date" value={to} min={from} onChange={e => setTo(e.target.value)} data-testid="cc-to" aria-label="To" /></label>
           <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} />
-          {!mineOnly && <select value={salesman} onChange={e => setSalesman(e.target.value)} aria-label={tAttr('Salesman')} data-testid="cc-salesman"><option value="">All salesmen</option>{people.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select>}
+          {!mineOnly && <select value={salesman} onChange={e => setSalesman(e.target.value)} aria-label={tAttr('Salesman')} data-testid="cc-salesman"><option value="">{t('All salesmen')}</option>{people.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select>}
         </>} />
       {err && <div className="banner warn" data-testid="cc-error">{err}</div>}
       <div className="kpis kpis-4">

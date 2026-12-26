@@ -95,7 +95,7 @@ export function ServerStatementsPage() {
         <label className="tf"><span>To</span><input type="date" value={to} onChange={e => setTo(e.target.value)} /></label>
         <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} />
         {foreign && <div className="seg" role="tablist" data-testid="soa-view">{(['base', 'currency'] as const).map(o => <button key={o} role="tab" aria-selected={view === o} className={view === o ? 'on' : ''} onClick={() => setView(o)} data-testid={`soa-view-${o}`}>{o === 'base' ? `In ${cst?.base ?? 'base'}` : 'By currency'}</button>)}</div>}
-        {foreign && view === 'currency' && <label className="tf"><span>Currency</span><select value={curF} onChange={e => setCurF(e.target.value)} data-testid="soa-currency"><option value="">All currencies</option>{[...new Set([cst!.base, ...cst!.outstandingByCurrency.map(o => o.currency), ...cst!.entries.map(e => e.currency), ...(curF ? [curF] : [])])].map(c => <option key={c} value={c}>{c}</option>)}</select></label>}
+        {foreign && view === 'currency' && <label className="tf"><span>Currency</span><select value={curF} onChange={e => setCurF(e.target.value)} data-testid="soa-currency"><option value="">{tr('All currencies')}</option>{[...new Set([cst!.base, ...cst!.outstandingByCurrency.map(o => o.currency), ...cst!.entries.map(e => e.currency), ...(curF ? [curF] : [])])].map(c => <option key={c} value={c}>{c}</option>)}</select></label>}
         <AgeBucketPicker key={boundsKey(ages)} value={boundsKey(ages)} onChange={setPicked} testid="soa-age-buckets" />
       </div></SlideBar>
       <div className={cx('soa-layout', accounts.off && 'soa-list-off')}>

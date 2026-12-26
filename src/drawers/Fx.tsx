@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState, type ReactNode } from 'react'
-import { t as tr, tf, tfParts } from '../lib/i18n'
+import { t as tr, tf, tfParts, tAttr } from '../lib/i18n'
 import { MasterSelect } from '../components/MasterSelect'
 import { Globe2 } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -141,7 +141,7 @@ export function CurrencyPicker({ value, onChange, date, partyCurrency, testid = 
   const pick = (c: string) => onChange(fxPick(idx.data, c, date))
   const ok = (c: string) => !allowed || allowed.includes(c) || c === kept
   const sel = <CurrencySelect value={value.currency} onChange={pick} base={ok(currencyCode()) ? { value: currencyCode(), label: currencyCode() === 'AED' ? 'AED · UAE Dirham' : currencyCode() } : undefined}
-    choices={allowed && currencyChoices(idx.data, [...allowed, ...(kept ? [kept] : [])])} noNew={!!allowed} aria-label="Currency" testid={`${testid}-currency`} />
+    choices={allowed && currencyChoices(idx.data, [...allowed, ...(kept ? [kept] : [])])} noNew={!!allowed} aria-label={tAttr('Currency')} testid={`${testid}-currency`} />
   const only = allowed && <span className="field-hint" data-testid={`${testid}-allowed`}>{tf(side === 'suppliers' ? 'Allowed for this supplier: {list}' : 'Allowed for this customer: {list}', { list: allowed.join(', ') })}</span>
   const rate = value.currency !== currencyCode() && <input type="number" min={0} step={0.0001} value={value.rate} onChange={e => onChange({ ...value, rate: e.target.value })} aria-label={`${currencyCode()} for 1 ${value.currency}`} data-testid={`${testid}-rate`} />
   const note = value.currency !== currencyCode() && partyCurrency && partyCurrency !== value.currency ? <span className="field-hint">Party bills in {partyCurrency || currencyCode()}</span> : null

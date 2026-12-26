@@ -180,7 +180,7 @@ const VAT_BUYS = `
        SELECT 'standard', c.net, c.vat, c.branch_id, 'interco', c.id, c.doc_no, c.doc_date, NULL, c.peer_name FROM interco_charge c WHERE c.company_id=$1 AND c.direction='in' AND c.vat > 0 AND c.doc_date BETWEEN $2 AND $3
        UNION ALL
        -- client notes 17 Dec (6.1): expense lines of manual journals with a tax code (box 9 when VAT is charged)
-       SELECT t.kind, x.net, x.vat, x.branch_id, 'journal', j.id, j.doc_no, x.doc_date, NULL, NULL FROM journal_tax_line x JOIN journal j ON j.company_id=x.company_id AND j.id=x.journal_id JOIN tax_code t ON t.company_id=x.company_id AND t.code=x.tax_code
+       SELECT t.kind, x.net, x.vat, x.branch_id, 'journal', j.source_id, j.doc_no, x.doc_date, NULL, NULL FROM journal_tax_line x JOIN journal j ON j.company_id=x.company_id AND j.id=x.journal_id JOIN tax_code t ON t.company_id=x.company_id AND t.code=x.tax_code
         WHERE x.company_id=$1 AND x.doc_date BETWEEN $2 AND $3`
 
 /** The boxes that come from documents. Box 1 is asked for with an emirate; 8 and 11 are the totals. */

@@ -10,7 +10,7 @@ import { DataTable, type Row } from '../components/DataTable'
 import { Btn, Section, Field, Modal, EmptyState, Badge } from '../components/ui'
 import { printHtml } from '../lib/printDoc'
 import { docColour, headCss, letterhead } from '../lib/letterhead'
-import { t } from '../lib/i18n'
+import { t, t as tx } from '../lib/i18n'
 import { currencyDp, rateOn } from '../lib/currency'
 import { addDays, fmtAED, fmtDate, today, cx } from '../lib/util'
 
@@ -102,7 +102,7 @@ ${rows.map(x => `<tr><td>${fmtDate(String(x.date))}</td><td>${x.kind}</td><td>${
         <label className="tf"><span>From</span><input type="date" value={from} onChange={e => setFrom(e.target.value)} data-testid="fxr-from" /></label>
         <label className="tf"><span>To</span><input type="date" value={to} onChange={e => setTo(e.target.value)} data-testid="fxr-to" /></label>
         <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} />
-        <label className="tf"><span>Currency</span><select value={cur} onChange={e => setCur(e.target.value)} data-testid="fxr-currency"><option value="">All currencies</option>{[...new Set([...currencies, ...(cur ? [cur] : [])])].map(c => <option key={c} value={c}>{c}</option>)}</select></label>
+        <label className="tf"><span>Currency</span><select value={cur} onChange={e => setCur(e.target.value)} data-testid="fxr-currency"><option value="">{tx('All currencies')}</option>{[...new Set([...currencies, ...(cur ? [cur] : [])])].map(c => <option key={c} value={c}>{c}</option>)}</select></label>
         {r && <Btn icon={<Printer size={16} />} onClick={print} data-testid="fxr-print">Print</Btn>}
       </div>
       {err && <p className="banner warn small">{err}</p>}

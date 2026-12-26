@@ -50,9 +50,8 @@ for (const name of ['iphone', 'android'] as const) {
     expect(fi && sc && fi.y < sc.y).toBeTruthy()
     expect(fi!.width).toBeGreaterThan(opt.viewport.width * .7)
     expect(fi!.height).toBeGreaterThanOrEqual(44)
-    // the order strip is one short row
-    const fs = await dr.locator('.flow-strip').boundingBox()
-    expect(fs!.height).toBeLessThan(130)
+    // the step strip is hidden, as on the saved documents (26 Dec)
+    await expect(dr.locator('.flow-strip')).toHaveCount(0)
     await shot(page, `r13-${name}-so-top`)
     // Find items: + Add, then + and −
     await dr.getByTestId('line-find-items').click()

@@ -18,6 +18,8 @@ const signIn = async (page: Page, who: string) => {
 const get = async (page: Page, path: string) => (await page.request.get('/api' + path)).json() as Promise<Row>
 const post = async (page: Page, path: string, data: object = {}) => { const r = await page.request.post('/api' + path, { data }); expect(r.status(), `${path} ${await r.text()}`).toBe(200); return r.json() as Promise<Row> }
 const go = async (page: Page, hash: string) => { await page.evaluate(h => { location.hash = h }, hash) }
+/** Home starts light since 25 Dec: the stock in transit and payables tiles are under Show more figures. */
+const moreFigures = async (page: Page) => { const b = page.getByTestId('home-fold-kpis'); await expect(b).toBeVisible({ timeout: 15_000 }); if (await b.getAttribute('aria-expanded') === 'false') await b.click() }
 const aed = (s: string) => Number((s.match(/AED\s*([\d,]+\.\d\d)/)?.[1] ?? '0').replace(/,/g, ''))
 
 test('Audit Log: loading shows until the entries do, never "No activity yet" first', async ({ page }) => {
@@ -36,6 +38,7 @@ test('Low Stock: opens by its address with the levels per location, and agrees w
   await expect(page.locator('main')).toContainText('Reorder level')
   const rows = Number((await page.locator('.chips-count').first().innerText()).replace(/\D/g, ''))
   await go(page, '#/reports/home')
+  await moreFigures(page)
   await expect(page.locator('main')).toContainText(new RegExp(`${rows} locations? below reorder`), { timeout: 15_000 })
 })
 
@@ -88,12 +91,14 @@ test('Stock in transit: list, report and Home agree after a part receipt and a d
   await go(page, '#/reports/in-transit')
   await expect(page.locator('tfoot').last()).toContainText(list.toLocaleString('en-US', { minimumFractionDigits: 2 }), { timeout: 10_000 })
   await go(page, '#/reports/home')
+  await moreFigures(page)
   await expect(page.locator('main')).toContainText(new RegExp(`Stock in transit[\\s\\S]{0,40}AED ${Math.round(list).toLocaleString('en-US')}`, 'i'), { timeout: 10_000 })
 })
 
 test('Payables: the tile names what is overdue and opens those bills', async ({ page }) => {
   await signIn(page, 'layla')
   await go(page, '#/reports/home')
+  await moreFigures(page)
   const tile = page.locator('main').getByText('Payables overdue or due in 14 days').first()
   await expect(tile).toBeVisible({ timeout: 15_000 })
   const card = tile.locator('xpath=ancestor-or-self::*[self::button or self::a or @role="button"][1]')

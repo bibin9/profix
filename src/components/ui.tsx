@@ -312,7 +312,7 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
           {(drawers.length > 1 || !quick) && <button className="icon-btn drawer-back" onClick={closeDrawer} aria-label={tAttr('Back')} title={t(drawers.length > 1 ? 'Back to the previous panel' : 'Back to the screen')} data-testid="drawer-back"><ChevronLeft size={20} /><span>{t('Back')}</span></button>}
           <div className="drawer-titles">
             <h2>{typeof title === 'string' ? t(title) : title}</h2>
-            {subtitle && <div className="drawer-sub">{subtitle}</div>}
+            {subtitle && <div className="drawer-sub">{subtitleText(subtitle)}</div>}
           </div>
           {(topActs || (del && AMENDABLE.has(del.type))) && <div className="drawer-top-actions" data-testid="drawer-top-actions">{del && AMENDABLE.has(del.type) && <PostedAmend type={del.type} id={del.id} />}{topActs}</div>}
           {nav && <div className="doc-nav" role="group" aria-label={`${nav.label} ${nav.pos} of ${nav.total}`}>

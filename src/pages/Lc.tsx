@@ -1,3 +1,4 @@
+import { t as tx } from '../lib/i18n'
 import { useState } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
 import { Plus, Landmark, FileCheck2, Wallet, AlarmClock, Ship } from 'lucide-react'
@@ -50,8 +51,8 @@ function DemoLcPage() {
 
       {f && <Section title="Open a letter of credit">
         <div className="form-grid" data-testid="lc-form">
-          <Field label="Supplier (beneficiary)"><MasterSelect kind="supplier" newOnServer value={f.supplierId} onChange={v => setF(x => x && ({ ...x, supplierId: v }))} testid="lcf-supplier"><option value="">Choose…</option>{d.suppliers.filter(s => !s.internal).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>{f.supplierId && <PartyRating type="suppliers" id={f.supplierId} />}</Field>
-          <Field label="Purchase order" hint="Optional"><select value={f.poId} onChange={set('poId')}><option value="">None</option>{d.pos.filter(p => p.supplierId === f.supplierId).map(p => <option key={p.id} value={p.id}>{p.no} · {fmtDate(p.date)}</option>)}</select></Field>
+          <Field label="Supplier (beneficiary)"><MasterSelect kind="supplier" newOnServer value={f.supplierId} onChange={v => setF(x => x && ({ ...x, supplierId: v }))} testid="lcf-supplier"><option value="">{tx('Choose…')}</option>{d.suppliers.filter(s => !s.internal).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>{f.supplierId && <PartyRating type="suppliers" id={f.supplierId} />}</Field>
+          <Field label="Purchase order" hint="Optional"><select value={f.poId} onChange={set('poId')}><option value="">{tx('None')}</option>{d.pos.filter(p => p.supplierId === f.supplierId).map(p => <option key={p.id} value={p.id}>{p.no} · {fmtDate(p.date)}</option>)}</select></Field>
           <Field label="Issuing bank account"><select value={f.bankAccount} onChange={set('bankAccount')} data-testid="lcf-bank">{banks.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></Field>
           <Field label="Bank's LC number"><input value={f.bankRef} onChange={set('bankRef')} placeholder="e.g. ENBD/ILC/26/05120" data-testid="lcf-ref" /></Field>
           <Field label="Currency"><select value={f.currency} onChange={set('currency')} data-testid="lcf-cur"><option>AED</option>{CURRENCIES.map(c => <option key={c.code}>{c.code}</option>)}</select></Field>
@@ -72,7 +73,7 @@ function DemoLcPage() {
       {settle && (() => { const lc = lcFor(settle.id); const bs = billsFor(lc); const b = d.bills.find(x => x.id === settle.billId); const pay = b ? Math.min(billBalance(b), lc.amount) : 0; const rest = Math.max(0, pay - Math.min(lc.margin, pay))
         return <Section title={`Settle ${lc.no}: the bank pays ${sup(lc.supplierId)}`}>
           <div className="form-grid" data-testid="lc-settle">
-            <Field label="Supplier bill"><select value={settle.billId} onChange={e => setSettle({ ...settle, billId: e.target.value })} data-testid="lcs-bill"><option value="">Choose…</option>{bs.map(x => <option key={x.id} value={x.id}>{x.no} · {x.supplierRef} · {fmtAED(billBalance(x))} open</option>)}</select></Field>
+            <Field label="Supplier bill"><select value={settle.billId} onChange={e => setSettle({ ...settle, billId: e.target.value })} data-testid="lcs-bill"><option value="">{tx('Choose…')}</option>{bs.map(x => <option key={x.id} value={x.id}>{x.no} · {x.supplierRef} · {fmtAED(billBalance(x))} open</option>)}</select></Field>
             <Field label="Balance after the margin"><select value={settle.mode} onChange={e => setSettle({ ...settle, mode: e.target.value as 'cash' | 'tr' })} data-testid="lcs-mode"><option value="tr">Trust receipt loan from the bank</option><option value="cash">Paid from our account now</option></select></Field>
             {settle.mode === 'tr' && <><Field label="Loan term (days)"><input type="number" min={1} max={360} value={settle.days} onChange={e => setSettle({ ...settle, days: e.target.value })} data-testid="lcs-days" /></Field>
               <Field label="Interest % a year"><input type="number" min={0} step={0.01} value={settle.rate} onChange={e => setSettle({ ...settle, rate: e.target.value })} data-testid="lcs-rate" /></Field></>}
