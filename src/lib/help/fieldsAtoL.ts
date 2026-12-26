@@ -184,6 +184,7 @@ export const FIELD_HELP_A_L: Record<string, string> = {
   'country-sets-the-currency-tax-and-payroll-rules': 'The country the company works in. It sets the currency, the VAT rules and the payroll rules.',
   'create-as': 'Simple makes one item. With variants makes a product family: one item for each colour, size or other value you pick.',
   'credit': 'The amount credited on this line. In a journal, total credits must equal total debits.',
+  'freeze-after': 'How many days an invoice may stay unpaid after its due date before this customer is frozen and no new sale can be saved. Blank follows the company setting. 0 means they are never frozen by themselves.',
   'credit-limit': 'The most this customer may owe at one time. A sale that takes them over it needs approval. 0 means no limit.',
   'credit-terms': 'How many days after the invoice the customer has to pay. Due dates and overdue reports use it.',
   'ct-registration-number': 'The customer\'s or supplier\'s Corporate Tax (CT) registration number, kept beside the TRN. Optional, at most 15 characters.',

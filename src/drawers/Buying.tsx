@@ -36,6 +36,7 @@ import { useLinkedRfqs, useOpenRfq, useRfqOk } from '../lib/rfqAsk'
 import { NewSupplierLink } from '../components/NewSupplierLink'
 import { poStatusOf } from '../lib/docFacts'
 import { RecordDetails } from '../components/RecordDetails'
+import { GradeMark, useSupplierGrades } from './PartyRating'
 import { useBuyShortage } from './BuyShort'
 
 const csv = (name: string, rows: (string | number)[][]) => {
@@ -69,6 +70,7 @@ export function MRNew() {
 
 export function MRView({ id }: { id: string }) {
   const { idx, act, openDrawer, busy, user } = useApp()
+  const grades = useSupplierGrades()
   const mr = idx.data.materialRequests.find(x => x.id === id)
   const [sups, setSups] = useState<string[]>(idx.data.suppliers.slice(0, 3).map(s => s.id))
   if (!mr) return <Drawer title="Material request not found"><p>This request no longer exists.</p></Drawer>
@@ -100,7 +102,7 @@ export function MRView({ id }: { id: string }) {
         {actionable && <p className="muted small">Spare stock is what another warehouse holds above its reorder level after open sales orders. Anything it cannot cover goes to suppliers for quotes.</p>}
       </Section>
       {actionable && toBuy > 0 && <Section title="Suppliers to ask for quotes">
-        <div className="chips">{idx.data.suppliers.map(s => <label key={s.id} className="check"><input type="checkbox" checked={sups.includes(s.id)} onChange={e => setSups(e.target.checked ? [...sups, s.id] : sups.filter(x => x !== s.id))} /> {s.name}</label>)}<NewSupplierLink onAdd={id => setSups(x => x.includes(id) ? x : [...x, id])} testid="mr-new-supplier" /></div>
+        <div className="chips">{idx.data.suppliers.map(s => <label key={s.id} className="check"><input type="checkbox" checked={sups.includes(s.id)} onChange={e => setSups(e.target.checked ? [...sups, s.id] : sups.filter(x => x !== s.id))} /> {s.name}<GradeMark card={grades.get(s.id)} /></label>)}<NewSupplierLink onAdd={id => setSups(x => x.includes(id) ? x : [...x, id])} testid="mr-new-supplier" /></div>
       </Section>}
       <RelatedDocs type="mr" id={mr.id} />
       <RecordDetails ledger={false}><History docId={mr.id} kind="material_request" /></RecordDetails>
@@ -114,6 +116,7 @@ export function RFQNew({ preset }: { preset?: RfqPreset } = {}) {
   // on the server, only warehouses of the user's branches, and no internal (inter-branch) suppliers
   const whs = idx.data.warehouses.filter(w => !server || branchesAllowed === 'all' || branchesAllowed.includes(w.branchId))
   const supList = idx.data.suppliers.filter(s => !s.internal)
+  const grades = useSupplierGrades()
   const [wh, setWh] = useState(preset?.wh ?? (prefs.warehouse !== 'all' && whs.some(w => w.id === prefs.warehouse) ? prefs.warehouse : whs.some(w => w.id === 'WH-DXB-MAIN') ? 'WH-DXB-MAIN' : whs[0]?.id ?? ''))
   const [sups, setSups] = useState<string[]>([])
   const [due, setDue] = useState(addDays(today(), 3))
@@ -136,7 +139,7 @@ export function RFQNew({ preset }: { preset?: RfqPreset } = {}) {
       <div className="form-grid">
         <Field label="Deliver to"><MasterSelect kind="warehouse" value={wh} onChange={v => setWh(v)} testid="rfq-wh">{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
         <Field label="Quotes due by"><input type="date" value={due} min={today()} onChange={e => setDue(e.target.value)} data-testid="rfq-due" /></Field>
-        <Field label="Suppliers" wide><div className="chips" data-testid="rfq-sups">{supList.map(s => <label key={s.id} className="check"><input type="checkbox" checked={sups.includes(s.id)} onChange={e => setSups(e.target.checked ? [...sups, s.id] : sups.filter(x => x !== s.id))} data-testid={`rfq-sups-${s.id}`} /> {s.name}</label>)}<NewSupplierLink onAdd={id => setSups(x => x.includes(id) ? x : [...x, id])} testid="rfq-new-supplier" /></div>
+        <Field label="Suppliers" wide><div className="chips" data-testid="rfq-sups">{supList.map(s => <label key={s.id} className="check"><input type="checkbox" checked={sups.includes(s.id)} onChange={e => setSups(e.target.checked ? [...sups, s.id] : sups.filter(x => x !== s.id))} data-testid={`rfq-sups-${s.id}`} /> {s.name}<GradeMark card={grades.get(s.id)} /></label>)}<NewSupplierLink onAdd={id => setSups(x => x.includes(id) ? x : [...x, id])} testid="rfq-new-supplier" /></div>
           {sups.length < 2 && <p className="small bad-text" data-testid="rfq-sups-hint">Tick at least two suppliers so their prices can be compared.</p>}</Field>
       </div>
       <LineEditor side="buy" lines={lines} onChange={setLines} />

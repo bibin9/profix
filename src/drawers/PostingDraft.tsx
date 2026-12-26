@@ -23,6 +23,8 @@ import { useFindPages } from '../components/PagedRows'
 import { fmtAED, fmtDate, fmtQty, round2 } from '../lib/util'
 import { countSheet } from '../lib/stock'
 import { postingDraftOnServer, postingDraftsOnServer, deletePostingDraftOnServer, submitPostingDraftOnServer, type SPostingDraft, type PostingDocType, type DraftEdit, type PostingSubmitted } from '../lib/server'
+import { frozen } from '../lib/freeze'
+import { FrozenBanner } from './PartyRating'
 
 /** The open drafts of one or more document types, read again whenever a draft is saved, submitted or deleted. */
 export function usePostingDrafts(types: PostingDocType[] | null, mine = false): SPostingDraft[] | null {
@@ -271,6 +273,9 @@ export function PostingDraftView({ id }: { id: string }) {
   const branch = d.branchId ? idx.branches.get(d.branchId)?.name ?? d.branchId : ''
   const status = <DraftStatus d={d} />
   const approved = d.approval?.status === 'approved'
+  // 26 Dec: a new invoice or delivery note with no order behind it waits while its customer is frozen for not paying
+  const custId = /^\/(sales-invoices|delivery-notes)$/.test(d.path ?? '') && may('submit') ? String(d.payload?.customerId ?? '') : ''
+  const stopped = !!custId && frozen(idx.data, custId)
   return (
     <Drawer wide title={tf('{type} draft {no}', { type: tx(d.typeLabel), no: d.draftNo })} subtitle={<>{status} {d.status === 'draft' && <span className="muted">{tx(staff ? d.approval?.status === 'pending' ? 'It goes on by itself once it is approved.' : 'It is not sent for approval until it is submitted.' : d.approval ? 'Nothing is posted to stock or the books yet.' : 'Nothing is posted to stock or the books until it is submitted.')}</span>}</>}
       top={may('edit') ? <Btn size="sm" icon={<Pencil size={15} />} onClick={edit} data-testid="pdraft-edit">Edit</Btn> : undefined}
@@ -280,10 +285,11 @@ export function PostingDraftView({ id }: { id: string }) {
         !!d.submittedDocNo && [staff ? 'Submitted as' : 'Posted as', d.submittedDocNo], !!d.summary && ['Details', d.summary]]} />}
       footer={<Actions>
         {may('delete') && <Btn variant="danger" icon={<Trash2 size={15} />} disabled={busy} onClick={() => setAsk(true)} data-testid="pdraft-delete">Delete draft</Btn>}
-        {may('submit') && <Btn variant="primary" icon={approved ? <Check size={15} /> : <Send size={15} />} disabled={busy} onClick={submit} data-testid="pdraft-submit">{approved && !staff ? 'Post' : 'Submit'}</Btn>}
+        {may('submit') && !stopped && <Btn variant="primary" icon={approved ? <Check size={15} /> : <Send size={15} />} disabled={busy} onClick={submit} data-testid="pdraft-submit">{approved && !staff ? 'Post' : 'Submit'}</Btn>}
       </Actions>}>
       <div data-testid="pdraft-view" data-status={d.status} data-no={d.draftNo}>
         {d.status === 'draft' && <ProcessBox docType={d.docType as ProcDocType} id={d.id} no={d.draftNo} {...procOf(d)} />}
+        <FrozenBanner id={custId || undefined} />
         {d.lastError && d.status === 'draft' && <div className="callout warn" data-testid="pdraft-error"><b>{tx('The last Submit was refused:')}</b> {d.lastError}</div>}
         {!!d.toCheck && <div className="callout warn" data-testid="pdraft-to-check">{d.toCheck === 1 ? tx('1 point read from the bill is still to check. Click Edit, check it and save. Submit then appears.') : tf('{n} points read from the bill are still to check. Click Edit, check them and save. Submit then appears.', { n: d.toCheck })}</div>}
         {d.docType === 'stock_count' && Array.isArray(d.payload?.counts) && <CountLines payload={d.payload} system={(d.form?.system ?? {}) as Record<string, number>} />}

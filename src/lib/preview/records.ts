@@ -11,6 +11,7 @@ import { phoneShown } from '../phone'
 import { itemAttrRows, itemCatPath } from '../catalogue'
 import type { DrawerSpec } from '../store'
 import type { Employee, Item, ModuleId, Party, PermAction } from '../types'
+import { frozen } from '../freeze'
 
 export type RecKind = 'item' | 'customer' | 'supplier' | 'employee' | 'warehouse'
 export const REC_KINDS: RecKind[] = ['item', 'customer', 'supplier', 'employee', 'warehouse']
@@ -155,7 +156,7 @@ function partyPreview(c: PreviewCtx, side: 'customer' | 'supplier', id: string):
   if (!p) return null
   const cust = side === 'customer'
   const seesContacts = cust ? SEES.customerContacts(c) : SEES.supplierContacts(c)
-  const status: RecordPreview['status'] = p.inactive ? { label: 'Inactive', tone: 'off' } : cust && p.onStop ? { label: 'On stop', tone: 'warn' } : { label: 'Active', tone: 'ok' }
+  const status: RecordPreview['status'] = p.inactive ? { label: 'Inactive', tone: 'off' } : cust && frozen(c.idx.data, id) ? { label: 'Frozen', tone: 'warn' } : cust && p.onStop ? { label: 'On stop', tone: 'warn' } : { label: 'Active', tone: 'ok' }
   const fields: PreviewField[] = []
   if (cust) fields.push({ label: 'Company name', value: p.name })
   if (seesContacts) fields.push({ label: 'Primary contact', value: v(p.contact) }, { label: 'Email', value: v(p.email) }, { label: 'Phone', value: v(phoneShown(p.phone, p.phoneCode)) })

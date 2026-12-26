@@ -38,6 +38,7 @@ import { phoneShown } from '../lib/phone'
 import { partyShownName, vatStatusLabel, vatStatusOf } from '../lib/partyRules'
 import { poStatusOf } from '../lib/docFacts'
 import type { Data, Party } from '../lib/types'
+import { FreezeButton, FrozenBanner } from './PartyRating'
 
 export type ProfileOf = { type: 'customers' | 'suppliers'; id: string } | { type: 'items'; id: string }
 type Side = 'customers' | 'suppliers'
@@ -171,12 +172,14 @@ export function PartyPage({ type, id }: { type: Side; id: string }) {
       footer={<Actions><PartyStart type={type} id={p.id} name={p.name} inactive={p.inactive} owed={owed} />
         <div className="foot-group"><Btn icon={<Pencil size={16} />} perm={own} onClick={() => openDrawer({ kind: 'party-edit', type, id: p.id })} data-testid="profile-edit">Edit details</Btn>
         {cust && <MergeButton p={p} />}
+        {cust && !p.inactive && <FreezeButton id={p.id} />}
         <StatementButton side={side} id={p.id} />
         <PageOutput title={title} sub={sub} tiles={tiles} groups={[reach, ...facts, ...(bank.length ? [['Bank details', bank] as FactGroup] : [])]} rows={list.shown} note={list.note} />
         <ActiveToggle kind={type} id={p.id} name={p.name} inactive={p.inactive} merged={!!p.mergedInto} /></div></Actions>}>
       <div className="profile" data-testid="profile">
         <FormJump segs={jump} testidPrefix="profile-jump" navTestid="profile-jump" />
         {server && <MasterApproval kind={side} id={p.id} />}
+        {cust && !p.inactive && <FrozenBanner id={p.id} page />}
         {cust && <MergedNote p={p} />}
         <LicenceWarning expiry={p.tradeLicenceExpiry} />
         {/* everything on file comes first, as on the item page: the client asked for the complete details to be easy to see (25 Dec) */}

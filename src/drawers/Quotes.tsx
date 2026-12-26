@@ -41,6 +41,8 @@ import { EmailButton } from '../components/EmailDoc'
 import { draftForQuote } from '../lib/whatsapp'
 import { round2 } from '../lib/util'
 import { RecordDetails } from '../components/RecordDetails'
+import { frozen } from '../lib/freeze'
+import { FrozenBanner } from './PartyRating'
 
 export const quoteStatus = (q: Quotation) => (quoteExpired(q) ? 'Expired' : q.status)
 /** Client list 23 Dec (QT-01): Pending Approval, Approved, Rejected or Expired (lib/quoteStatus.ts). */
@@ -131,6 +133,7 @@ export function EnquiryNew({ customerId, editId }: { customerId?: string; editId
         : <Btn perm={['sales', 'create']} variant="primary" onClick={() => save(server)} data-testid="enq-save" title={server ? tx('Saves the enquiry as a draft. Submit it from the enquiry when it is ready.') : undefined}>{server ? 'Save' : 'Save enquiry'}</Btn>}</Actions>}>
       <div className="form-grid">
         <Field label="Customer or lead"><MasterSelect kind="customer" disabled={!!editing} value={f.customerId} onChange={v => setF({ ...f, customerId: v })} testid="enq-customer"><option value="">Choose…</option>{(() => { const st = stagesOf(idx.data); return idx.data.customers.map(c => <option key={c.id} value={c.id}>{c.name}{stageNote(st.get(c.id) ?? customerStage(c), tStatus)}</option>) })()}</MasterSelect>{f.customerId && <PartyBalance type="customers" id={f.customerId} />}</Field>
+        {f.customerId && <div className="wide"><FrozenBanner id={f.customerId} quote /></div>}
         <Field label="Received via"><select value={f.source} onChange={e => setF({ ...f, source: e.target.value as EnquirySource })}>{ENQUIRY_SOURCES.map(s => <option key={s}>{s}</option>)}</select></Field>
         <Field label="What do they need?" wide><input value={f.subject} onChange={e => setF({ ...f, subject: e.target.value })} placeholder="e.g. LED panels for a new office floor" data-testid="enq-subject" /></Field>
         {(idx.data.campaigns ?? []).some(c => c.start <= today()) && <Field label="From campaign"><select value={f.campaignId ?? ''} onChange={e => setF({ ...f, campaignId: e.target.value || undefined })} data-testid="enq-campaign"><option value="">None</option>{(idx.data.campaigns ?? []).filter(c => c.start <= today()).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>}
@@ -272,6 +275,7 @@ export function QuoteNew({ fromEnquiry, customerId, items, editId, reviseId }: {
       </> : <>
         <div className="form-grid" style={{ marginTop: 12 }}>
           <Field label="Customer"><MasterSelect kind="customer" value={f.customerId} onChange={v => { setF({ ...f, customerId: v }); resetFx(v) }} testid="qn-customer" disabled={!!from}><option value="">Choose…</option>{idx.data.customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect>{f.customerId && <PartyBalance type="customers" id={f.customerId} />}</Field>
+        {f.customerId && <div className="wide"><FrozenBanner id={f.customerId} quote /></div>}
           <Field label="Customer asked by"><select value={f.source} onChange={e => setF({ ...f, source: e.target.value as EnquirySource })}>{ENQUIRY_SOURCES.map(s => <option key={s}>{s}</option>)}</select></Field>
           <Field label="Ship from"><MasterSelect kind="warehouse" value={f.wh} onChange={v => setF({ ...f, wh: v })} testid="qn-wh">{idx.data.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
           <CurrencyPicker value={fxp} onChange={setFxp} date={today()} partyCurrency={idx.data.customers.find(c => c.id === f.customerId)?.currency} allowed={allowedCurrencies(idx.data.customers.find(c => c.id === f.customerId))} kept={from ? from.fx?.currency ?? currencyCode() : undefined} testid="qn" />
@@ -320,6 +324,8 @@ export function QuoteView({ id }: { id: string }) {
   // only once it goes out: by Email, by WhatsApp, or marked as sent by hand
   const live = server && (st === 'Ready to send' || st === 'Sent')
   const cust = idx.customers.get(q.customerId)
+  // 26 Dec: no sales order or delivery from it while the customer is frozen for not paying
+  const stopped = frozen(idx.data, q.customerId)
   const total = round2(net + quoteVat(q) + (q.roundOff ?? 0))
   const pdf = () => printedHtml(() => printQuote(idx.data, q))
   const markSent = (how: 'email' | 'whatsapp' | 'hand' | 'phone' | 'other', to = '') => { if (q.status === 'Ready to send') void serverAct(() => markQuoteSentOnServer(q.id, how, to), `${q.no} marked as sent to the customer.`) }
@@ -346,13 +352,13 @@ export function QuoteView({ id }: { id: string }) {
           <Btn perm={['sales', 'create']} icon={<CheckCircle2 size={15} />} disabled={busy} onClick={() => markSent(via)} data-testid="quote-mark-sent">Mark as sent</Btn></span>}
         {!server && st === 'Draft' && <><input className="inline-reason" value={note} onChange={ev => setNote(ev.target.value)} placeholder={tx(mine.reasons.length ? 'Why this price? (for the approver)' : 'Note (optional)')} aria-label={tx('Note')} />
           <Btn perm={['sales', 'create']} variant="primary" icon={<Send size={15} />} disabled={busy} onClick={send} data-testid="quote-send">{mine.reasons.length ? 'Send for approval' : 'Send to customer'}</Btn></>}
-        {(st === 'Sent' || live) && may('convert') && <Btn perm={['sales', 'create']} variant="primary" icon={<CheckCircle2 size={16} />} disabled={busy} onClick={accept} data-testid="quote-accept"
+        {(st === 'Sent' || live) && may('convert') && !stopped && <Btn perm={['sales', 'create']} variant="primary" icon={<CheckCircle2 size={16} />} disabled={busy} onClick={accept} data-testid="quote-accept"
           // the button says what it does (review 11 Dec, batch 6): on the server it opens the order form with the quoted lines,
           // and the quotation is marked accepted when that order is saved; the demo accepts and makes the order at once
           title={server ? tx('Opens the sales order form with the quoted lines. The quotation is marked accepted when you save the order.') : undefined}>{server ? 'Make sales order' : 'Accept and create sales order'}</Btn>}
         {/* 21 Dec (stationery checklist 1.1): the quoted goods go out straight away, without a separate sales order step.
             Shown only where the quotation could be accepted and the user may deliver goods; the quotation is accepted with the note */}
-        {server && live && may('convert') && can('sales', 'post') && deliversAlone(idx.data, q.wh ? idx.whs.get(q.wh)?.branchId : undefined) && q.lines.some(l => !idx.items.get(l.sku)?.kind) && <Btn perm={['sales', 'post']} icon={<Truck size={16} />} disabled={busy} onClick={() => openDrawer({ kind: 'dn-new', customerId: q.customerId, fromQuote: q.id })} data-testid="quote-deliver"
+        {server && live && may('convert') && !stopped && can('sales', 'post') && deliversAlone(idx.data, q.wh ? idx.whs.get(q.wh)?.branchId : undefined) && q.lines.some(l => !idx.items.get(l.sku)?.kind) && <Btn perm={['sales', 'post']} icon={<Truck size={16} />} disabled={busy} onClick={() => openDrawer({ kind: 'dn-new', customerId: q.customerId, fromQuote: q.id })} data-testid="quote-deliver"
           title={tx('Opens a delivery note with the quoted goods. The quotation is accepted when the goods go out, and an order is kept behind the note to invoice from.')}>Deliver now</Btn>}
         {(st === 'Sent' || live) && may('lost') && <Btn perm={['sales', 'create']} variant="ghost" icon={<X size={15} />} onClick={() => server
           ? void serverAct(() => lostQuoteOnServer(q.id, note.trim() || 'Customer declined'), `${q.no} marked as declined.`)
@@ -362,6 +368,7 @@ export function QuoteView({ id }: { id: string }) {
         {st === 'Expired' && <span className="muted small"><MessageSquareText size={14} /> {tf(server && may('edit') ? 'Expired on {date}. Set a later expiry date to use it again, or make a new quotation.' : 'Expired on {date}. Record a new enquiry to quote again.', { date: fmtDate(q.validUntil) })}</span>}
       </Actions>}>
       {q.status === 'Revised' && latest && latest.id !== q.id && <p className="info-note" data-testid="quote-newer">{tx('A newer version of this quotation was made, so this one can no longer be accepted.')} <button type="button" className="link" onClick={() => openDrawer({ kind: 'quote', id: latest.id }, true)}>{tf('Open {no}', { no: latest.no })}</button></p>}
+      {(st === 'Draft' || st === 'Sent' || live) && <FrozenBanner id={q.customerId} quote />}
       {accepting && <QuoteAccept q={q} onClose={() => setAccepting(false)} onContinue={(declines, accepted) => { setAccepting(false); openDrawer({ kind: 'so-new', fromQuote: q.id, ...(accepted ? { accepted } : {}), ...(declines.length ? { declines } : {}) }) }} />}
       {q.approvalId && <ApprovalBox approvalId={q.approvalId} />}
       {live && <ProcessBox docType="quotation" id={q.id} no={q.no} proc={q.proc} />}
