@@ -622,6 +622,26 @@ export async function hrTimeRoutes(app: FastifyInstance) {
     })
   })
 
+  /** Correct a device: its name, model, serial number, address and where it stands. Its imports stay with it. */
+  app.put('/punch-devices/:id', async req => {
+    const p = me(req)
+    requirePerm(p, 'hr', 'create')
+    const { id } = z.object({ id: z.string() }).parse(req.params)
+    const b = DeviceIn.parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      await tx.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`punch-device:${p.companyId}`])
+      const d = await devOf(tx, p, id)
+      checkFields(b, { ...d, ip: d.ip ?? '' }, { name: 'name', ip: 'ip' })
+      const same = (b.projectId || null) === d.projectId && (b.projectId ? null : b.branchId || null) === d.branchId
+      const w = same ? { branchId: d.branchId, projectId: d.projectId } : await where(tx, p, b)
+      if ((await tx.query('SELECT 1 FROM punch_device WHERE company_id=$1 AND lower(serial)=lower($2) AND id <> $3', [p.companyId, b.serial, id])).rowCount) throw conflict(`A device with serial ${b.serial} is already set up.`)
+      const next = { name: b.name, model: b.model, serial: b.serial, ip: b.ip || null, branchId: w.branchId, projectId: w.projectId }
+      await tx.query('UPDATE punch_device SET name=$3, model=$4, serial=$5, ip=$6, branch_id=$7, project_id=$8 WHERE company_id=$1 AND id=$2', [p.companyId, id, ...Object.values(next)])
+      await audit(tx, p, 'update', 'punch_device', id, Object.fromEntries(Object.keys(next).map(k => [k, d[k as keyof typeof next]])), next, req.ip)
+      return { id }
+    })
+  })
+
   app.post('/punch-devices/:id/move', async req => {
     const p = me(req)
     requirePerm(p, 'hr', 'create')

@@ -451,7 +451,7 @@ export function defaultDef(flow: Flow): Def {
   for (const s of CATALOG[flow].steps) steps[s.id] = s.locked ? 'mandatory' : 'optional'
   return {
     steps, skips: [],
-    rules: { creditLimit: 'block', partialDelivery: true, partialInvoice: true, partialReceipt: true, deliverNoStock: false, depositAuto: 'off', numbering: 'company', mandatoryFields: {}, draft: {}, posted: {}, saleOrder: [...SALE_DEFAULT], buyOrder: [...BUY_DEFAULT] },
+    rules: { creditLimit: 'block', partialDelivery: true, partialInvoice: true, partialReceipt: true, deliverNoStock: false, depositAuto: 'order', numbering: 'company', mandatoryFields: {}, draft: {}, posted: {}, saleOrder: [...SALE_DEFAULT], buyOrder: [...BUY_DEFAULT] },
     approvals: [], notifications: APPROVAL_NOTIFY.map(n => ({ ...n })),
   }
 }

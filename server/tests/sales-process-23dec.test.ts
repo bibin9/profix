@@ -133,7 +133,8 @@ test('an invoice created from the second delivery note bills that note, not the 
   await sound()
 })
 
-test('deposits are set against an invoice by hand until the company says otherwise', async () => {
+test('deposits are set against an invoice by hand where the company chose so in Workflow Studio', async () => {
+  await publish({ depositAuto: 'off' })
   const o = await so([{ sku: 'LED-12', qty: 2, unitPrice: '100' }])
   const a = await deposit('50', { orderId: o.id })
   const i = await invoice(o.id, { deliver: true })
