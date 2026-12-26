@@ -25,10 +25,12 @@ import { categoryOptions, itemRequired, newItemStart, showsStockFields } from '.
 import { FormJump, FormSeg, type JumpSeg } from '../components/FormSegments'
 import { CategorySelect } from '../components/CategorySelect'
 import { ItemAttributes, ItemModeChoice, VariantBuilder } from '../components/ItemCatalogue'
-import { createFamilyOnServer, itemPictureOnServer, removeItemPictureOnServer, unitUpdateOnServer } from '../lib/server'
+import { createFamilyOnServer, itemLedgersOnServer, itemPictureOnServer, removeItemPictureOnServer, unitUpdateOnServer } from '../lib/server'
 import { PictureField, type PictureChange } from '../components/ItemPicture'
 import { familyRows, previewProblems, type FamilyState } from '../lib/catalogue'
 import { Btn, Actions } from './common'
+import { ItemLedgerFields, LEDGER_NOTE } from './ItemLedgers'
+import { ledgerChanges, ledgerFieldsFor } from '../lib/itemLedgers'
 import { afterMasterSave, markCreated, nextLine, offersAddAnother } from '../lib/masterSave'
 import { useMasterDone } from '../components/justCreated'
 import { addDays, cx, fmtAED, today } from '../lib/util'
@@ -47,7 +49,7 @@ import type { VatStatus } from '../lib/types'
 import { NEW_CUSTOMER_STAGE } from '../lib/partyStage'
 import { nationalPhone } from '../lib/phone'
 
-type ItemTab = 'basic' | 'units' | 'tracking' | 'opening' | 'more'
+type ItemTab = 'basic' | 'units' | 'tracking' | 'opening' | 'ledgers' | 'more'
 /** The emirate a UAE city is in, filled in when the city is picked (round 3, 13 Dec). */
 const EMIRATE_OF_CITY: Record<string, string> = { Dubai: 'Dubai', 'Jebel Ali': 'Dubai', 'Abu Dhabi': 'Abu Dhabi', 'Al Ain': 'Abu Dhabi', Sharjah: 'Sharjah', Ajman: 'Ajman',
   'Umm Al Quwain': 'Umm Al Quwain', 'Ras Al Khaimah': 'Ras Al Khaimah', Fujairah: 'Fujairah' }
@@ -94,6 +96,9 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
   const s = (k: keyof Item) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF(x => ({ ...x, [k]: ['cost', 'price', 'reorderLevel'].includes(k) ? Number(e.target.value) : e.target.value }))
   const cats = categoryOptions(idx.data.items), groups = [...new Set(idx.data.items.map(i => i.group))]
   const setUnit = (i: number, p: Partial<ItemUnit>) => setF(x => ({ ...x, uoms: (x.uoms ?? []).map((u, j) => (j === i ? { ...u, ...p } : u)) }))
+  // 26 Dec: the item's own ledger accounts, seen by whoever sees the books and chosen by whoever sets up the chart
+  const showLedgers = server && can('finance', 'view'), setsLedgers = showLedgers && can('finance', 'create')
+  const ledgers = setsLedgers ? ledgerChanges(existing?.ledgers, f.ledgers, f.kind) : undefined
   const showOs = !stocked && !f.hasVariants && !f.kind && can('inventory', 'post')
   const osLines = showOs ? os.filter(l => Number(l.qty) > 0) : []
   const osValue = osLines.reduce((t, l) => t + Number(l.qty) * (Number(l.rate) || 0), 0)
@@ -124,7 +129,9 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
       if (packBad) { goSeg('units'); toast('err', packBad); return }
       if (family) { saveFamily(again); return }
       const code = (existing?.sku ?? f.sku).trim().toUpperCase()
-      void serverAct(() => saveItemOnServer({ ...f, sku: code }, !existing, osLines.length ? { date: osDate, lines: osLines.map(l => ({ wh: l.wh, qty: Number(l.qty), cost: Number(l.rate) || 0, ...(f.batchTracked ? { batch: l.batch, mfg: l.mfg, expiry: l.expiry } : {}) })) } : undefined)
+      void serverAct(() => saveItemOnServer({ ...f, sku: code }, !existing, osLines.length ? { date: osDate, lines: osLines.map(l => ({ wh: l.wh, qty: Number(l.qty), cost: Number(l.rate) || 0, ...(f.batchTracked ? { batch: l.batch, mfg: l.mfg, expiry: l.expiry } : {}) })) } : undefined, existing?.hasVariants ? undefined : ledgers)
+        // a family's accounts are changed on its variants too
+        .then(async r => { if (ledgers && existing?.hasVariants) await itemLedgersOnServer(code, ledgers, true); return r })
         // paper or board ticked (or unticked): its GSM and sheet size, with REAM and PLT packs, saved on the server too (full test, 9 Dec)
         .then(async r => { if (f.paper || existing?.paper) await itemPaperOnServer(code, f.paper ?? null); return r })
         // BR-88: a UQC typed on the item is saved on its unit, so every item using that unit shows it (and the e-invoice uses it)
@@ -163,7 +170,7 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
       attributes: axes.map(a => ({ name: a.name.trim(), values: a.values.map(value => ({ value })) })),
       variants: rows.map(r => ({ values: r.values, sku: r.sku.trim().toUpperCase(), name: r.name.trim(), ...(r.barcode.trim() ? { barcode: r.barcode.trim() } : {}), uom: r.uom, cost: String(Number(r.cost) || 0), price: String(Number(r.price) || 0) })) })
       // the family's picture: each variant shows it until it has its own (BR-59)
-      .then(async r => { await applyPicture(famIn.sku); return r }),
+      .then(async r => { if (ledgers) await itemLedgersOnServer(famIn.sku, ledgers, true); await applyPicture(famIn.sku); return r }),
     r => `Family ${famIn.sku} created with ${r.made.length} variant${r.made.length === 1 ? '' : 's'}: ${r.made.join(', ')}.`)
       .then(async r => { if (!r) return; await att.uploadTo('item', famIn.sku); if (again) { setFam({ axes: [], edits: {} }); setMode('simple'); next() } else done('items', famIn.sku) })
   }
@@ -172,7 +179,7 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
   const next = () => {
     setF(x => ({ sku: '', name: '', barcode: '', uom: x.uom, cost: 0, price: 0, reorderLevel: x.kind ? 0 : 10, category: x.category, group: x.group, ...(x.kind ? { kind: x.kind } : {}), ...(x.costCentre ? { costCentre: x.costCentre } : {}),
       // the brand and category stay too (items are usually entered a brand and category at a time)
-      ...(x.brand ? { brand: x.brand } : {}), ...(x.catId ? { catId: x.catId } : {}) }))
+      ...(x.brand ? { brand: x.brand } : {}), ...(x.catId ? { catId: x.catId } : {}), ...(x.ledgers ? { ledgers: x.ledgers } : {}) }))
     setOs([blankOs()]); setOsTotal(''); setSplit(null); setPic({ kind: 'keep' }); setUqcEd({})
     setTimeout(() => (document.querySelector('.drawer:last-of-type .drawer-body') as HTMLElement | null)?.scrollTo({ top: 0 }), 0)
     setTimeout(() => (document.querySelector('.drawer:last-of-type [data-testid="item-sku"]') as HTMLInputElement | null)?.focus(), 0)
@@ -216,19 +223,26 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
   // A product family and the demo build keep their own single page below.
   const paged = server && !family
   const packs = (f.uoms ?? []).filter(u => u.uom).length
+  const ownLedgers = ledgerFieldsFor(f.kind).filter(l => f.ledgers?.[l.kind]).length
   const segNote: Partial<Record<ItemTab, string>> = {
     units: packs ? String(packs) : '',
     tracking: f.batchTracked ? (f.hasExpiry || (f.shelfLifeDays ?? 0) > 0 ? 'Batch + expiry' : 'Batch') : f.serialTracked ? 'Serial' : '',
     opening: osLines.length ? `${osLines.reduce((t, l) => t + Number(l.qty), 0)} ${f.uom}` : '',
+    ledgers: ownLedgers ? String(ownLedgers) : '',
   }
   const showOpeningSeg = showOs || (stocked && !f.hasVariants && !f.kind)
-  const segs: JumpSeg[] = ([['basic', 'Item information'], ['units', 'Unit & Pack'], ['opening', 'Opening stock'], ['tracking', 'Tracking'], ['more', 'More']] as [ItemTab, string][])
-    .filter(([k]) => k !== 'tracking' || showsStockFields(f.kind)).filter(([k]) => k !== 'opening' || showOpeningSeg).map(([k, l]) => [k, l, segNote[k]])
+  const segs: JumpSeg[] = ([['basic', 'Item information'], ['units', 'Unit & Pack'], ['opening', 'Opening stock'], ['tracking', 'Tracking'], ['ledgers', 'Ledger accounts'], ['more', 'More']] as [ItemTab, string][])
+    .filter(([k]) => k !== 'tracking' || showsStockFields(f.kind)).filter(([k]) => k !== 'opening' || showOpeningSeg).filter(([k]) => k !== 'ledgers' || showLedgers).map(([k, l]) => [k, l, segNote[k]])
   const descField = <Field label="Description" wide hint="Longer text for quotations and invoices; the name is used when blank"><textarea rows={2} value={f.description ?? ''} onChange={e => setF(x => ({ ...x, description: e.target.value }))} data-testid="item-desc" /></Field>
   const picField = <div className="field field-wide" data-label="Picture"><FieldLabel text="Picture" /><PictureField item={existing} change={pic} onChange={setPic} /></div>
   const reorderField = showsStockFields(f.kind) && <Field label="Reorder level"><input type="number" min={0} step={1} value={f.reorderLevel} onChange={s('reorderLevel')} /></Field>
   const binField = showsStockFields(f.kind) && <Field label="Shelf / bin" hint="Where it sits, e.g. A-02-1; blank: worked out from the category"><input value={f.bin ?? ''} onChange={e => setF(x => ({ ...x, bin: e.target.value.toUpperCase() || undefined }))} data-testid="item-bin" /></Field>
   const minPriceField = <Field label="Bottom price (AED)" hint="Lowest price per unit it may be sold at; blank = no floor"><input type="number" min={0} step={0.01} value={f.minPrice ?? ''} onChange={e => setF(x => ({ ...x, minPrice: e.target.value === '' ? undefined : Number(e.target.value) }))} data-testid="item-min-price" /><WithTax sku="bottom" excl={f.minPrice} rate={taxRate} onExcl={v => setF(x => ({ ...x, minPrice: v || undefined }))} testid="item-min-price-tax" /></Field>
+  const ledgersBody = <>
+      <p className="small muted">{tx(LEDGER_NOTE)}</p>
+      {(family || existing?.hasVariants) && <p className="small muted" data-testid="item-ledgers-family">{tx('What you change here is changed on every variant of this family too.')}</p>}
+      <ItemLedgerFields kind={f.kind} value={f.ledgers} readOnly={!setsLedgers} onChange={ledgers => setF(x => ({ ...x, ledgers }))} />
+  </>
   const moreBody = <>
       <h3 className="form-sub">Reporting</h3>
       <p className="small muted">Used to group and filter the sales reports, such as Brand Wise or Department Wise.</p>
@@ -367,6 +381,7 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
       </FormSeg>
       {showOpeningSeg && <FormSeg id="opening" title="Opening stock">{openingBody}</FormSeg>}
       {showsStockFields(f.kind) && <FormSeg id="tracking" title="Tracking">{trackingBody}</FormSeg>}
+      {showLedgers && <FormSeg id="ledgers" title="Ledger accounts">{ledgersBody}</FormSeg>}
       <FormSeg id="more" title="More" testid="item-more">
         <h3 className="form-sub">Stock and selling</h3>
         <div className="form-grid">{reorderField}{binField}{minPriceField}</div>
@@ -421,6 +436,7 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
         </>}
       </div>
       {server && <ItemAttributes catId={f.catId} spec={f.spec} onChange={spec => setF(x => ({ ...x, spec }))} varying={family ? fam.axes.map(a => a.name) : []} />}
+      {family && showLedgers && <details className="more-details" data-testid="fam-ledgers"><summary data-testid="fam-ledgers-toggle">Ledger accounts <span className="muted small">optional</span></summary>{ledgersBody}</details>}
       {family && <VariantBuilder catId={f.catId} fam={{ sku: f.sku, name: f.name, uom: f.uom, cost: String(f.cost || 0), price: String(f.price || 0) }} state={fam} onChange={setFam} />}
       </div>
       {!family && <>

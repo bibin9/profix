@@ -3,6 +3,7 @@ import { D, r2, r4, Decimal, QTY_MAX, qtyTooLarge } from './money.js'
 import { badRequest, conflict, notFound } from './access.js'
 import { fillBackOrders } from './backorders.js'
 import { postJournal } from './ledger.js'
+import { itemPosting } from './itemLedger.js'
 
 /** The stock engine: one ledger, company-wide moving average cost, no negative stock (unless a delivery is allowed to go
  *  out without it: client list 23 Dec, DN-04). */
@@ -287,9 +288,10 @@ async function settleShortfall(tx: Tx, d: MoveDoc, f: { sku: string; wh: string;
   await tx.query('UPDATE item_cost SET book_value = book_value - $3 WHERE company_id=$1 AND sku=$2', [d.companyId, f.sku, amount.toFixed(2)])
   await tx.query('INSERT INTO stock_shortfall_cost (company_id, sku, doc_id, doc_no, qty, amount) VALUES ($1,$2,$3,$4,$5,$6)',
     [d.companyId, f.sku, d.docId, d.docNo, Decimal.min(s.owed, f.qty).toFixed(4), amount.toFixed(2)])
+  const led = await itemPosting(tx, d.companyId, [f.sku]), cogs = led.to('cogs', f.sku), inv = led.to('inventory', f.sku)
   await postJournal(tx, { companyId: d.companyId, userId: d.userId, date: d.date, branchId: w.branchId, sourceType: 'stock_shortfall', sourceId: d.docId,
     narration: `${f.sku}: cost of goods delivered before ${d.docNo} received them`,
-    lines: amount.gt(0) ? [{ purpose: 'cogs', debit: amount }, { purpose: 'inventory', credit: amount }] : [{ purpose: 'inventory', debit: amount.neg() }, { purpose: 'cogs', credit: amount.neg() }] })
+    lines: amount.gt(0) ? [{ ...cogs, debit: amount }, { ...inv, credit: amount }] : [{ ...inv, debit: amount.neg() }, { ...cogs, credit: amount.neg() }] })
 }
 
 /**

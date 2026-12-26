@@ -10,7 +10,8 @@ import { audit } from '../audit.js'
 import { requireBranch, canBranch, can, roleDocsSql, docVisible, forbidden, notFound, badRequest, conflict, type Principal } from '../access.js'
 import { nextDocNo } from '../numbering.js'
 import { D, r2, r4, parseDec, calcDocument, Decimal } from '../money.js'
-import { postJournal, itemCostCentres, partyCostCentre, type PostLine } from '../ledger.js'
+import { postJournal, partyCostCentre, type PostLine } from '../ledger.js'
+import { itemPosting } from '../itemLedger.js'
 import { stockIn, stockOut, stockItem, warehouse, checkQty, today, splitBatches } from '../stock.js'
 import { fillBackOrders, clearBackOrder, reduceBackOrder, LIVE_SOURCE } from '../backorders.js'
 import { canRevise, versionMade, versionToRevise, VERSIONS_SQL } from './quoteversions.js'
@@ -595,10 +596,10 @@ export async function postInvoice(tx: Tx, p: Principal, f: { date: string; cust:
       [p.companyId, id, ++n, l.soLineNo ?? null, l.sku, l.description, l.stock, l.qty.toFixed(4), l.unitPrice.toFixed(4), l.discount.toFixed(2), l.taxCode, l.vatRate.toFixed(5), l.net.toFixed(2), l.vat.toFixed(2), l.soId ?? null,
        (l.unit ?? STOCK_UNIT).uom, (l.unit ?? STOCK_UNIT).factor.toFixed(6), (l.unit ?? STOCK_UNIT).mix])
   // sales are split by the cost centre of each item (else the customer's, else the branch's)
-  const iccs = await itemCostCentres(tx, p.companyId, f.lines.map(l => l.sku))
+  const led = await itemPosting(tx, p.companyId, f.lines.map(l => l.sku)), iccs = led.costCentres
   const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: f.date, branchId: f.branchId, sourceType: 'sales_invoice', sourceId: id,
     narration: `Invoice ${docNo} to ${f.cust.name}`, costCentre: await partyCostCentre(tx, p.companyId, f.cust.id),
-    lines: [{ purpose: 'ar', debit: total, partyId: f.cust.id }, ...f.lines.map((l): PostLine => ({ purpose: 'sales', credit: l.net, ccDefault: iccs.get(l.sku) ?? null })), { purpose: 'vat_out', credit: vat }] })
+    lines: [{ purpose: 'ar', debit: total, partyId: f.cust.id }, ...f.lines.map((l): PostLine => ({ ...led.to('sales', l.sku), credit: l.net, ccDefault: iccs.get(l.sku) ?? null })), { purpose: 'vat_out', credit: vat }] })
   // A lead or qualified prospect becomes a customer with their first invoice.
   await tx.query(`UPDATE party SET stage='Customer' WHERE company_id=$1 AND id=$2 AND stage IN ('Lead','Qualified')`, [p.companyId, f.cust.id])
   return { id, docNo, total, journal: j?.docNo ?? null }
@@ -741,10 +742,10 @@ export async function deliverInvoice(tx: Tx, p: Principal, id: string, b: { date
     cogsBySku.push({ sku: l.sku, value })
     void unitCost
   }
-  const iccs = await itemCostCentres(tx, p.companyId, cogsBySku.map(x => x.sku))
+  const led = await itemPosting(tx, p.companyId, cogsBySku.map(x => x.sku)), iccs = led.costCentres
   const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId: v.branchId, sourceType: 'delivery_note', sourceId: did,
     narration: `Delivery ${docNo} for invoice ${v.docNo} to ${v.customerName}`, costCentre: await partyCostCentre(tx, p.companyId, v.customerId),
-    lines: [...cogsBySku.map((x): PostLine => ({ purpose: 'cogs', debit: x.value, ccDefault: iccs.get(x.sku) ?? null })), { purpose: 'inventory', credit: total }] })
+    lines: [...cogsBySku.map((x): PostLine => ({ ...led.to('cogs', x.sku), debit: x.value, ccDefault: iccs.get(x.sku) ?? null })), ...led.split('inventory', 'credit', cogsBySku)] })
   await audit(tx, p, 'deliver', 'sales_invoice', id, null, { delivery: docNo, lines: rows.map(l => ({ sku: l.sku, qty: l.take.toFixed() })) }, ip)
   await proc.event(tx, p, 'sales', 'delivery.posted', { docId: did, docNo, branchId: v.branchId, title: `Delivery ${docNo} posted for ${v.customerName}` })
   const after = (await readInvoice(tx, p.companyId, id))!
@@ -824,10 +825,10 @@ export async function deliverOrder(tx: Tx, p: Principal, id: string, b: { date: 
     total = total.plus(value)
     cogsBySku.push({ sku: l.sku, value })
   }
-  const iccs = await itemCostCentres(tx, p.companyId, cogsBySku.map(x => x.sku))
+  const led = await itemPosting(tx, p.companyId, cogsBySku.map(x => x.sku)), iccs = led.costCentres
   const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId: o.branchId, sourceType: 'delivery_note', sourceId: did,
     narration: `Delivery ${docNo} for order ${o.docNo} to ${o.customerName}`, costCentre: await partyCostCentre(tx, p.companyId, o.customerId),
-    lines: [...cogsBySku.map((x): PostLine => ({ purpose: 'cogs', debit: x.value, ccDefault: iccs.get(x.sku) ?? null })), { purpose: 'inventory', credit: total }] })
+    lines: [...cogsBySku.map((x): PostLine => ({ ...led.to('cogs', x.sku), debit: x.value, ccDefault: iccs.get(x.sku) ?? null })), ...led.split('inventory', 'credit', cogsBySku)] })
   await audit(tx, p, 'deliver', 'sales_order', id, null, { delivery: docNo, lines: rows.map(l => ({ sku: l.sku, qty: l.take.toFixed() })) }, ip)
   await proc.event(tx, p, 'sales', 'delivery.posted', { docId: did, docNo, branchId: o.branchId, title: `Delivery ${docNo} posted for ${o.customerName}` })
   return { id: did, docNo, journal: j?.docNo ?? null }
@@ -1036,10 +1037,10 @@ export async function deliverOrders(tx: Tx, p: Principal, b: { date: string; veh
     }
   }
   const nos = plan.map(x => x.o.docNo).join(', ')
-  const iccs = await itemCostCentres(tx, p.companyId, cogsBySku.map(x => x.sku))
+  const led = await itemPosting(tx, p.companyId, cogsBySku.map(x => x.sku)), iccs = led.costCentres
   const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId: base.branchId, sourceType: 'delivery_note', sourceId: did,
     narration: `Delivery ${docNo} for orders ${nos} to ${base.customerName}`, costCentre: await partyCostCentre(tx, p.companyId, base.customerId),
-    lines: [...cogsBySku.map((x): PostLine => ({ purpose: 'cogs', debit: x.value, ccDefault: iccs.get(x.sku) ?? null })), { purpose: 'inventory', credit: total }] })
+    lines: [...cogsBySku.map((x): PostLine => ({ ...led.to('cogs', x.sku), debit: x.value, ccDefault: iccs.get(x.sku) ?? null })), ...led.split('inventory', 'credit', cogsBySku)] })
   for (const { o, rows } of plan) await audit(tx, p, 'deliver', 'sales_order', o.id, null, { delivery: docNo, withOrders: nos, lines: rows.map(l => ({ sku: l.sku, qty: l.take.toFixed() })) }, ip)
   await proc.event(tx, p, 'sales', 'delivery.posted', { docId: did, docNo, branchId: base.branchId, title: `Delivery ${docNo} posted for ${base.customerName} (orders ${nos})` })
   return { id: did, docNo, journal: j?.docNo ?? null, orders: plan.map(x => ({ id: x.o.id, docNo: x.o.docNo })) }
@@ -2130,11 +2131,11 @@ export async function salesRoutes(app: FastifyInstance) {
     }
     await tx.query('UPDATE sales_invoice SET credited = credited + $3 WHERE company_id=$1 AND id=$2', [p.companyId, id, applied.toFixed(2)])
     // sales and cost of sales are reversed on the cost centre of each item (else the customer's, else the branch's)
-    const iccs = await itemCostCentres(tx, p.companyId, rows.map(r => r.sku))
+    const led = await itemPosting(tx, p.companyId, rows.map(r => r.sku)), iccs = led.costCentres
     const jl: PostLine[] = [
-      ...rows.map((r): PostLine => ({ purpose: 'sales', debit: r.netC, ccDefault: iccs.get(r.sku) ?? null })), { purpose: 'vat_out', debit: vat },
+      ...rows.map((r): PostLine => ({ ...led.to('sales_return', r.sku), debit: r.netC, ccDefault: iccs.get(r.sku) ?? null })), { purpose: 'vat_out', debit: vat },
       { purpose: 'ar', credit: applied, partyId: v.customerId }, { purpose: 'customer_advance', credit: total.minus(applied), partyId: v.customerId },
-      { purpose: 'inventory', debit: returnedValue }, ...retBySku.map((x): PostLine => ({ purpose: 'cogs', credit: x.value, ccDefault: iccs.get(x.sku) ?? null })),
+      ...led.split('inventory', 'debit', retBySku), ...retBySku.map((x): PostLine => ({ ...led.to('cogs', x.sku), credit: x.value, ccDefault: iccs.get(x.sku) ?? null })),
     ]
     const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId: v.branchId, sourceType: 'credit_note', sourceId: cid,
       narration: `Credit note ${docNo} on invoice ${v.docNo}: ${b.reason}`, costCentre: await partyCostCentre(tx, p.companyId, v.customerId), lines: jl })
@@ -2259,11 +2260,11 @@ export async function salesRoutes(app: FastifyInstance) {
           retBySku.push({ sku: r.sku, value: res.value })
         }
       }
-      const iccs = await itemCostCentres(tx, p.companyId, rows.map(r => r.sku))
+      const led = await itemPosting(tx, p.companyId, rows.map(r => r.sku)), iccs = led.costCentres
       const jl: PostLine[] = [
-        ...rows.map((r, i): PostLine => ({ purpose: 'sales', debit: calc.lines[i]!.taxable, ccDefault: iccs.get(r.sku) ?? null })), { purpose: 'vat_out', debit: vat },
+        ...rows.map((r, i): PostLine => ({ ...led.to('sales_return', r.sku), debit: calc.lines[i]!.taxable, ccDefault: iccs.get(r.sku) ?? null })), { purpose: 'vat_out', debit: vat },
         { purpose: 'customer_advance', credit: total, partyId: c.id },
-        { purpose: 'inventory', debit: returnedValue }, ...retBySku.map((x): PostLine => ({ purpose: 'cogs', credit: x.value, ccDefault: iccs.get(x.sku) ?? null })),
+        ...led.split('inventory', 'debit', retBySku), ...retBySku.map((x): PostLine => ({ ...led.to('cogs', x.sku), credit: x.value, ccDefault: iccs.get(x.sku) ?? null })),
       ]
       const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId, sourceType: 'credit_note', sourceId: cid,
         narration: `Credit note ${docNo} for ${c.name} (no invoice): ${b.reason}`, costCentre: await partyCostCentre(tx, p.companyId, c.id), lines: jl })

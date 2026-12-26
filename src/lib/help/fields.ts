@@ -57,6 +57,7 @@ export const NOT_A_FIELD: Record<string, string> = {
   'reviewer': 'A column heading: the score the reviewer gave.',
   'sent': 'A column heading: when the message went out.',
   'stock-entry': 'A column heading: the number of the stock entry.',
+  'entry': 'A column heading: the kind of entry an item posts.', 'posts-to': 'A column heading: the account that kind of entry goes to.',
   'the-lc-was-opened-at-rate': 'A note under the rate box.',
   'weight-pct': 'A column heading: how much a goal counts.',
   'field': 'A column heading of what is new or changed on a record.',

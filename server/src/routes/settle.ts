@@ -7,6 +7,7 @@ import { requirePerm, requireBranch, notFound, badRequest, conflict, type Princi
 import { nextDocNo } from '../numbering.js'
 import { D, r2, parseDec, Decimal } from '../money.js'
 import { postJournal, partyCostCentre, type PostLine } from '../ledger.js'
+import { itemPosting } from '../itemLedger.js'
 import { stockOut, warehouse, checkQty, stockItem, today, valuationOf, addCostToLayers, addBookValue } from '../stock.js'
 import { me } from '../app.js'
 import { LineDesc } from '../lineDesc.js'
@@ -203,8 +204,9 @@ export async function postPurchaseReturn(tx: Tx, p: Principal, b: { poId: string
   // IAS 2: a return reverses the purchase at its cost. The gap between that cost and the average the goods left at
   // belongs to the stock still held (it was averaged into it on receipt), never below nil; any rest is a price difference.
   const fifo = (await valuationOf(tx, p.companyId)).method === 'fifo'
-  let adjust = D(0)
-  for (const r of rows) {
+  // what each line takes off the stock account: the cost it left at, and the part of the gap its remaining stock carries
+  const off = rows.map(r => ({ sku: r.l.sku, value: r.value }))
+  for (const [i, r] of rows.entries()) {
     const gap = r2(r.unbilled.mul(r.l.unitPrice)).plus(r.net).minus(r.value)
     if (gap.isZero()) continue
     const cost = (await tx.query<{ qty: string; avg_cost: string }>('SELECT qty, avg_cost FROM item_cost WHERE company_id=$1 AND sku=$2 FOR UPDATE', [p.companyId, r.l.sku])).rows[0]
@@ -212,19 +214,19 @@ export async function postPurchaseReturn(tx: Tx, p: Principal, b: { poId: string
     if (fifo) await addCostToLayers(tx, p.companyId, r.l.sku, gap.neg(), D(cost.qty))
     else await tx.query('UPDATE item_cost SET avg_cost=$3 WHERE company_id=$1 AND sku=$2', [p.companyId, r.l.sku, D(cost.avg_cost).minus(gap.div(cost.qty)).toDecimalPlaces(4).toFixed(4)])
     await addBookValue(tx, p.companyId, r.l.sku, gap.neg())
-    adjust = adjust.plus(gap)
+    off[i]!.value = off[i]!.value.plus(gap)
   }
-  const stockValue = rows.reduce((s, r) => s.plus(r.value), D(0)).plus(adjust)
   // price difference: what the supplier credits (at the price) less the stock taken out (at cost)
-  const diff = grniValue.plus(net).minus(stockValue)
+  const diff = rows.map((r, i) => ({ sku: r.l.sku, value: r2(r.unbilled.mul(r.l.unitPrice)).plus(r.net).minus(off[i]!.value) }))
+  const led = await itemPosting(tx, p.companyId, rows.map(r => r.l.sku))
   const jl: PostLine[] = [
-    { purpose: 'grni', debit: grniValue, partyId: po.supplier_id },
+    ...led.split('grni', 'debit', rows.map(r => ({ sku: r.l.sku, value: r2(r.unbilled.mul(r.l.unitPrice)) })), { partyId: po.supplier_id }),
     { purpose: 'ap', debit: applied, partyId: po.supplier_id },
     { purpose: 'supplier_advance', debit: left, partyId: po.supplier_id },
-    { purpose: 'inventory', credit: stockValue },
+    ...led.split('inventory', 'credit', off),
     { purpose: 'vat_in', credit: vat },
     { purpose: 'vat_out', debit: rcVat },
-    diff.gt(0) ? { purpose: 'price_diff', credit: diff } : { purpose: 'price_diff', debit: diff.neg() },
+    ...led.split('price_diff', 'credit', diff),
   ]
   const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: doc.date, branchId: po.branch_id, sourceType: 'purchase_return', sourceId: id,
     narration: `Purchase return ${docNo} (debit note ${dnNo}) to ${sup.name} on ${po.doc_no}: ${b.reason}`, costCentre: await partyCostCentre(tx, p.companyId, po.supplier_id), lines: jl })
@@ -278,14 +280,13 @@ export async function postDirectPurchaseReturn(tx: Tx, p: Principal, b: { suppli
   for (const [i, r] of rows.entries())
     await tx.query(`INSERT INTO purchase_return_line (company_id, return_id, line_no, sku, qty, unbilled_qty, unit_price, unit_cost, value, net, vat, tax_code, description) VALUES ($1,$2,$3,$4,$5,0,$6,$7,$8,$9,$10,$11,$12)`,
       [p.companyId, id, i + 1, r.sku, r.qty.toFixed(4), r.price.toFixed(4), r.unitCost.toFixed(4), r.value.toFixed(2), r.net.toFixed(2), r.vat.toFixed(2), r.taxCode, r.description])
-  const stockValue = rows.reduce((s, r) => s.plus(r.value), D(0))
-  const diff = net.minus(stockValue)
+  const led = await itemPosting(tx, p.companyId, rows.map(r => r.sku))
   const jl: PostLine[] = [
     { purpose: 'supplier_advance', debit, partyId: b.supplierId },
-    { purpose: 'inventory', credit: stockValue },
+    ...led.split('inventory', 'credit', rows),
     { purpose: 'vat_in', credit: vat },
     { purpose: 'vat_out', debit: rcVat },
-    diff.gt(0) ? { purpose: 'price_diff', credit: diff } : { purpose: 'price_diff', debit: diff.neg() },
+    ...led.split('price_diff', 'credit', rows.map(r => ({ sku: r.sku, value: r.net.minus(r.value) }))),
   ]
   const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId: w.branchId, sourceType: 'purchase_return', sourceId: id,
     narration: `Purchase return ${docNo} (debit note ${dnNo}) to ${sup.name}: ${b.reason}`, costCentre: await partyCostCentre(tx, p.companyId, b.supplierId), lines: jl })
