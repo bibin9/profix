@@ -4,12 +4,12 @@ import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import type { FastifyInstance } from 'fastify'
 import type { Db } from '../src/db.js'
-import { setup, login } from './helpers.js'
+import { allowCurrencies, setup, login } from './helpers.js'
 
 let app: FastifyInstance, owner: Db, teardown: () => Promise<void>
 let OWN = '', FIN = '', WH = '', SAL = ''
 before(async () => {
-  ({ app, owner, teardown } = await setup())
+  ({ app, owner, teardown } = await setup()); await allowCurrencies(owner)
   const c = await Promise.all(['layla', 'arjun', 'yousuf', 'aisha'].map(u => login(app, `${u}@marwacoast.example`)))
   OWN = c[0]!; FIN = c[1]!; WH = c[2]!; SAL = c[3]!
 })

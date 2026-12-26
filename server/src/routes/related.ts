@@ -97,6 +97,12 @@ export async function relatedOf(tx: Tx, p: Principal, type: RelatedType, id: str
     }
     if (type !== 'credit') await find('credit', 'invoice', `SELECT id FROM credit_note WHERE company_id=$1 AND invoice_id = ANY($2)`)
     if (type === 'so') await find('rfq', 'so', `SELECT id FROM rfq WHERE company_id=$1 AND so_id = ANY($2)`)
+    // 26 Dec: what was bought or moved for the order, and the goods receipts of those purchase orders
+    if (['enquiry', 'quote', 'so'].includes(type)) {
+      await find('po', 'so', `SELECT source_id AS id FROM sales_order_source WHERE company_id=$1 AND source_type='po' AND so_id = ANY($2)`)
+      await find('transfer', 'so', `SELECT source_id AS id FROM sales_order_source WHERE company_id=$1 AND source_type='transfer' AND so_id = ANY($2)`)
+      await find('grn', 'po', `SELECT id FROM goods_receipt WHERE company_id=$1 AND po_id = ANY($2) UNION SELECT receipt_id FROM goods_receipt_line WHERE company_id=$1 AND po_id = ANY($2)`)
+    }
   } else {
     const POGRN = `SELECT po_id AS id FROM goods_receipt WHERE company_id=$1 AND id = ANY($2) UNION SELECT po_id FROM goods_receipt_line WHERE company_id=$1 AND receipt_id = ANY($2)`
     if (type === 'transfer') await find('mr', 'transfer', `SELECT m.id FROM material_request m WHERE m.company_id=$1 AND EXISTS (SELECT 1 FROM unnest($2::text[]) x WHERE x = ANY(m.transfer_ids))`)
@@ -126,6 +132,9 @@ export async function relatedOf(tx: Tx, p: Principal, type: RelatedType, id: str
     await find('rfq', 'po', `SELECT id FROM rfq WHERE company_id=$1 AND po_id = ANY($2)`)
     await find('mr', 'rfq', `SELECT mr_id AS id FROM rfq WHERE company_id=$1 AND id = ANY($2)`)
     if (type === 'rfq') await find('so', 'rfq', `SELECT so_id AS id FROM rfq WHERE company_id=$1 AND id = ANY($2)`)
+    // 26 Dec: the sales orders the goods were bought or moved for
+    if (['rfq', 'po', 'grn'].includes(type)) await find('so', 'po', `SELECT so_id AS id FROM sales_order_source WHERE company_id=$1 AND source_type='po' AND source_id = ANY($2)`)
+    if (type === 'transfer') await find('so', 'transfer', `SELECT so_id AS id FROM sales_order_source WHERE company_id=$1 AND source_type='transfer' AND source_id = ANY($2)`)
     if (['mr', 'rfq', 'po', 'advance', 'return'].includes(type)) await find('grn', 'po', `SELECT id FROM goods_receipt WHERE company_id=$1 AND po_id = ANY($2) UNION SELECT receipt_id FROM goods_receipt_line WHERE company_id=$1 AND po_id = ANY($2)`)
     // a bill's own receipts; a bill that covers its whole order names every receipt of it
     if (type === 'bill' || type === 'payment') await find('grn', 'bill', `SELECT receipt_id AS id FROM purchase_bill_line WHERE company_id=$1 AND bill_id = ANY($2) UNION SELECT receipt_id FROM goods_receipt_billed WHERE company_id=$1 AND bill_id = ANY($2)`)

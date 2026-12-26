@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import type { FastifyInstance } from 'fastify'
 import type { Db } from '../src/db.js'
 import { today } from '../src/stock.js'
-import { setup, login, PW } from './helpers.js'
+import { allowCurrencies, setup, login, PW } from './helpers.js'
 
 let app: FastifyInstance, owner: Db, teardown: () => Promise<void>
 type R = Record<string, any>
@@ -22,7 +22,7 @@ const put = (so: R, more: object = {}, who = 'aisha') => req('PUT', `/sales-orde
 const money = (o: R) => [o.currency ?? null, o.fxRate == null ? null : Number(o.fxRate), o.fxTotal == null ? null : Number(o.fxTotal), Number(o.total)]
 
 before(async () => {
-  ({ app, owner, teardown } = await setup())
+  ({ app, owner, teardown } = await setup()); await allowCurrencies(owner)
   for (const u of ['layla', 'arjun', 'aisha', 'yousuf']) C[u] = await login(app, `${u}@marwacoast.example`)
   const r = await ok(req('POST', '/users', 'layla', { email: 'omar@marwacoast.example', name: 'Omar Farouk', roleId: 'branch_manager', branches: ['BR-DXB'], password: PW }))
   await owner.query('UPDATE app_user SET must_change_pw=false WHERE id=$1', [r.id]); C.omar = await login(app, 'omar@marwacoast.example')

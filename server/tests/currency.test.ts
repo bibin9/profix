@@ -1,14 +1,14 @@
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import type { FastifyInstance } from 'fastify'
-import { setup, login } from './helpers.js'
+import { allowCurrencies, setup, login } from './helpers.js'
 
 /* Multi-currency on the server: AED books; documents in other currencies keep their currency and rate;
    receipts and payments in that currency book the realised difference; month-end revaluation is posted and reversed. */
 let app: FastifyInstance, teardown: () => Promise<void>
 let OWN = '', FIN = '', WH = '', SAL = '', HR = ''
 before(async () => {
-  ({ app, teardown } = await setup())
+  const s = await setup(); ({ app, teardown } = s); await allowCurrencies(s.owner)
   const c = await Promise.all(['layla', 'arjun', 'yousuf', 'aisha', 'mariam'].map(u => login(app, `${u}@marwacoast.example`)))
   OWN = c[0]!; FIN = c[1]!; WH = c[2]!; SAL = c[3]!; HR = c[4]!
 })

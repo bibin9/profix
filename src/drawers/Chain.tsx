@@ -14,6 +14,7 @@ import { t, tf, tStatus } from '../lib/i18n'
 import { tGoods } from '../lib/goodsWords'
 import type { Data, PurchaseOrder, SalesOrder, Transfer } from '../lib/types'
 import { ProgressButton, type ProgressOf } from './ProgressPanel'
+import { useOrderBuying, useOrdersFor } from '../lib/buyShort'
 import { LinkedDocsButton, salesGroups, purchaseGroups, type LinkedGroup } from './LinkedDocs'
 
 /**
@@ -72,6 +73,8 @@ export function SalesChain({ here, enquiryId, quoteId, soId, invoiceId, testid, 
   const { idx, openDrawer, server, can } = useApp()
   const d = idx.data
   const { inv, so, q, e } = saleOf(d, { enquiryId, quoteId, soId, invoiceId })
+  // 26 Dec: what was bought or moved for the order (its own panel, and the enquiry and quotation it came from)
+  const bought = useOrderBuying(so && here !== 'invoice' ? so.id : undefined)?.sources
   const open = (spec: DrawerSpec) => () => openDrawer({ ...spec, keep: true } as DrawerSpec)
   // 15 Dec: an invoice over several orders shows them all, and each delivery note once (it may carry goods of more than one)
   const sos = so ? uniqueById([so, ...(!soId && inv?.soIds ? inv.soIds.map(id => d.salesOrders.find(x => x.id === id)).filter((x): x is SalesOrder => !!x) : [])]) : []
@@ -113,13 +116,13 @@ export function SalesChain({ here, enquiryId, quoteId, soId, invoiceId, testid, 
   // Workflow Studio 2A: the steps stand in the order this sale's documents come in (the usual one, unless the company chose another)
   const steps = chain.map(c => drawn[['quote', 'order', 'delivery', 'invoice', 'payment'].indexOf(c.key)])
   const hereId = here === 'enquiry' ? enquiryId : here === 'quote' ? quoteId : here === 'so' ? soId : invoiceId
-  const linked = salesGroups(d, { e, q, so, sos, invs: invs.length ? invs : inv ? [inv] : [], here, hereId: here === 'invoice' ? inv?.id : undefined }, can)
+  const linked = salesGroups(d, { e, q, so, sos, invs: invs.length ? invs : inv ? [inv] : [], here, hereId: here === 'invoice' ? inv?.id : undefined, bought }, can)
   return <ChainBox steps={steps} testid={testid} hint={hint} hintTestid={hintTestid} linked={linked}
     progress={hereId ? { type: here === 'enquiry' ? 'enquiry' : here === 'quote' ? 'quotation' : here === 'so' ? 'sales_order' : 'sales_invoice', id: hereId } : undefined} />
 }
 
 /** Order → Receipt → Bill → Payment, from a purchase order, a goods receipt or a bill. */
-export function PurchaseChain({ here, poId, receiptId, billId, testid, billable, receiptExtra, next }: { here: 'po' | 'receipt' | 'bill'; poId?: string; receiptId?: string; billId?: string; testid: string
+export function PurchaseChain({ here, poId, receiptId, billId, testid, billable, receiptExtra, next, hint }: { /** beside Linked documents: what the order was raised for */ hint?: ReactNode; here: 'po' | 'receipt' | 'bill'; poId?: string; receiptId?: string; billId?: string; testid: string
   /** a goods receipt's own lines still to bill (server) */
   billable?: boolean
   /** a line under the Receipt step: on the purchase order, how far its goods have come in (Partly received, Fully received) */
@@ -173,16 +176,17 @@ export function PurchaseChain({ here, poId, receiptId, billId, testid, billable,
     toStep(cp, { testid: 'chain-payment' }),
   ]
   const steps = chain.map(c => drawn[['order', 'receipt', 'bill', 'payment'].indexOf(c.key)])
+  const forOrders = useOrdersFor('po', po?.id)
   const recDates = new Map([...pos.flatMap(p => p.grns ?? p.receipts), ...(d.grns ?? [])].map(r => [r.id, r.date] as [string, string]))
-  const linked = purchaseGroups(d, { po, pos, recs: recs.map(r => ({ ...r, date: recDates.get(r.id) })), bills, here, hereId: here === 'bill' ? bill?.id : here === 'receipt' ? grn?.id : undefined }, can)
+  const linked = purchaseGroups(d, { po, pos, recs: recs.map(r => ({ ...r, date: recDates.get(r.id) })), bills, here, hereId: here === 'bill' ? bill?.id : here === 'receipt' ? grn?.id : undefined, forOrders }, can)
   const hereId = here === 'po' ? poId : here === 'receipt' ? receiptId : billId
-  return <ChainBox steps={steps} testid={testid} linked={linked} progress={hereId ? { type: here === 'po' ? 'purchase_order' : here === 'receipt' ? 'goods_receipt' : 'purchase_bill', id: hereId } : undefined} />
+  return <ChainBox steps={steps} testid={testid} hint={hint} linked={linked} progress={hereId ? { type: here === 'po' ? 'purchase_order' : here === 'receipt' ? 'goods_receipt' : 'purchase_bill', id: hereId } : undefined} />
 }
 
 /** Dispatched → In transit → Received. */
-export function TransferChain({ t: tr, testid }: { t: Transfer; testid: string }) {
+export function TransferChain({ t: tr, testid, hint }: { t: Transfer; testid: string; hint?: ReactNode }) {
   const units = tr.lines.reduce((a, l) => a + l.qty, 0), got = tr.lines.reduce((a, l) => a + l.received, 0)
   const sum = (k: 'returned' | 'writtenOff') => tr.lines.reduce((a, l) => a + (l[k] ?? 0), 0)
   const steps = transferChain({ dispatched: tr.dispatch ? { date: fmtDate(tr.dispatch.date) } : undefined, cancelled: (tr.status as string) === 'Cancelled', units, received: got, returned: sum('returned'), writtenOff: sum('writtenOff'), receivedOn: tr.receipts.length ? fmtDate(tr.receipts.at(-1)!.date) : undefined, qty: fmtQty })
-  return <ChainBox steps={steps.map(c => toStep(c, { testid: `chain-${c.key}` }))} testid={testid} progress={{ type: 'transfer', id: tr.id }} />
+  return <ChainBox steps={steps.map(c => toStep(c, { testid: `chain-${c.key}` }))} testid={testid} hint={hint} progress={{ type: 'transfer', id: tr.id }} />
 }

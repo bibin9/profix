@@ -1,7 +1,7 @@
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import type { FastifyInstance } from 'fastify'
-import { setup, login, PW } from './helpers.js'
+import { allowCurrencies, setup, login, PW } from './helpers.js'
 import type { Db } from '../src/db.js'
 
 /* CRM stage 1, deals: a deal is changed on the server, may be in another currency, is shared with colleagues who then see
@@ -15,7 +15,7 @@ const refused = async (r: ReturnType<typeof req>, re: RegExp) => { const x = awa
 const deals = (who: string) => ok(req('GET', '/api/deals', who)) as Promise<any[]>
 const dealOf = async (who: string, id: string) => (await deals(who)).find(d => d.id === id)
 before(async () => {
-  ({ app, owner, teardown } = await setup())
+  ({ app, owner, teardown } = await setup()); await allowCurrencies(owner)
   for (const u of ['layla', 'yousuf', 'aisha', 'mariam', 'arjun']) { C[u] = await login(app, `${u}@marwacoast.example`); U[u] = (await ok(req('GET', '/api/auth/me', u))).user.id }
   await ok(req('PUT', '/api/roles/rep', 'layla', { name: 'Sales rep', perms: { sales: ['view', 'create', 'post'], crm: ['view', 'create', 'post'], inventory: ['view'] }, crmScope: 'own' }))
   for (const [k, name, br] of [['sara', 'Sara Khalil', 'BR-SHJ'], ['bilal', 'Bilal Ahmed', 'BR-DXB']] as const) {

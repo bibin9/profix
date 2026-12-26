@@ -1183,12 +1183,12 @@ export async function convertDealOnServer(x: { id: string; customerId: string; w
  *  limit is never held. */
 /** 21 Dec (client): a quoted line the customer declined on accepting: its line number, the quantity declined and why. */
 export type QuoteDeclineIn = { lineNo: number; qty: number; reason: string }
-export async function convertQuoteOnServer(id: string, wh?: string, edited?: { lines: SaleLine[]; docDisc?: number; roundOff?: number }, salesman?: { salesmanId?: string; customerRef?: string }, draft = false, declines: QuoteDeclineIn[] = [], accepted?: { by?: string; on?: string }) {
+export async function convertQuoteOnServer(id: string, wh?: string, edited?: { lines: SaleLine[]; docDisc?: number; roundOff?: number }, salesman?: { salesmanId?: string; customerRef?: string }, draft = false, declines: QuoteDeclineIn[] = [], accepted?: { by?: string; on?: string }, buyShort?: BuyShortBody) {
   // edited: the order as changed on accepting (lines edited, added or left out); the quotation stays as it was
   // Process Setup: where the company holds this step for approval, the document is sent for approval and says what it waits for
-  const made = await orApproval('quotation', id, () => withFields(x => api<{ id: string; docNo: string; autoSubmit?: AutoSubmit }>('POST', `/quotations/${id}/convert`, { ...(accepted?.by?.trim() ? { acceptedBy: accepted.by.trim() } : {}), ...(accepted?.on ? { acceptedOn: accepted.on } : {}), ...(draft ? { draft: true } : {}), ...(wh ? { wh } : {}), ...(edited ? saleBody(edited.lines, edited.docDisc, edited.roundOff) : {}),
+  const made = await orApproval('quotation', id, () => withFields(x => api<{ id: string; docNo: string; autoSubmit?: AutoSubmit; bought?: BoughtPO[] }>('POST', `/quotations/${id}/convert`, { ...(buyShort ? { buyShort } : {}), ...(accepted?.by?.trim() ? { acceptedBy: accepted.by.trim() } : {}), ...(accepted?.on ? { acceptedOn: accepted.on } : {}), ...(draft ? { draft: true } : {}), ...(wh ? { wh } : {}), ...(edited ? saleBody(edited.lines, edited.docDisc, edited.roundOff) : {}),
     ...(declines.length ? { declines: declines.map(x => ({ lineNo: x.lineNo, qty: dec(x.qty, 4), reason: x.reason.trim() })) } : {}), ...(salesman ? { salesmanId: salesman.salesmanId || null } : {}), ...(salesman?.customerRef?.trim() ? { customerRef: salesman.customerRef.trim() } : {}), ...x })))
-  if (made.waiting !== undefined) return { id: '', docNo: '', held: undefined as string | undefined, waiting: made.waiting as string | undefined }
+  if (made.waiting !== undefined) return { id: '', docNo: '', bought: undefined as BoughtPO[] | undefined, held: undefined as string | undefined, waiting: made.waiting as string | undefined }
   const so = made.done
   // 20 Dec (client): the order is saved as a draft; Confirm on the order submits it
   if (draft) return { ...so, held: undefined as string | undefined, waiting: undefined as string | undefined }
@@ -1435,7 +1435,7 @@ const lineTotals = (l: { net?: string; vat?: string }) => (l.net != null && l.va
 type DFx = { currency: string; rate: number } | undefined
 /** A document's currency for the server: nothing for AED. */
 const fxBody = (fx: DFx) => (fx && fx.currency !== currencyCode() && fx.rate > 0 ? { fx: { currency: fx.currency, rate: String(fx.rate) } } : {})
-/** The same on a sale, where the home currency picked on the form is sent too: left out, the server takes the customer's
+/** The same on a sale, purchase order or expense bill, where the home currency picked on the form is sent too: left out, the server takes the party's
  *  billing currency, so AED picked for a customer billed in EUR was saved in EUR (25 Dec). */
 const saleFx = (fx: DFx) => (fx?.currency === currencyCode() ? { fx: { currency: fx.currency, rate: '1' } } : fxBody(fx))
 /** The same on a change: the currency on the form is always said, and one left without a rate is refused by the server rather
@@ -1593,13 +1593,13 @@ export const draftSaved = (r: object, label: string, asDraft: string, submitted:
   const a = (r as { autoSubmit?: AutoSubmit }).autoSubmit
   return !a ? asDraft : a.ok ? (a.approval ? `${label} saved and sent for approval.` : submitted) : `${label} was not submitted: ${a.message ?? ''}`
 }
-export async function salesOrderOnServer(p: { customerId: string; wh: string; date: string; lines: SaleLine[]; docDisc?: number; roundOff?: number; riskReason?: string; invoice?: boolean; salesmanId?: string; fx?: DFx; customerRef?: string; draft?: boolean }) {
+export async function salesOrderOnServer(p: { customerId: string; wh: string; date: string; lines: SaleLine[]; docDisc?: number; roundOff?: number; riskReason?: string; invoice?: boolean; salesmanId?: string; fx?: DFx; customerRef?: string; draft?: boolean; buyShort?: BuyShortBody }) {
   // round 8: the salesman (or Not tagged, as null) is kept with the order, so its invoice carries the same
   // client feedback 16 Dec (5b): the customer's LPO number, when typed (a Process Setup rule asking for it can still fill it)
   const ref = (p.customerRef ?? '').trim()
-  const so = await withFields(x => api<{ id: string; docNo: string; status?: string; autoSubmit?: AutoSubmit }>('POST', '/sales-orders', { customerId: p.customerId, wh: p.wh, date: p.date, ...saleBody(p.lines, p.docDisc, p.roundOff), ...saleFx(p.fx), salesmanId: p.salesmanId || null, ...(ref ? { customerRef: ref } : {}), ...(p.draft ? { draft: true } : {}), ...x }))
+  const so = await withFields(x => api<{ id: string; docNo: string; status?: string; autoSubmit?: AutoSubmit; bought?: BoughtPO[] }>('POST', '/sales-orders', { ...(p.buyShort ? { buyShort: p.buyShort } : {}), customerId: p.customerId, wh: p.wh, date: p.date, ...saleBody(p.lines, p.docDisc, p.roundOff), ...saleFx(p.fx), salesmanId: p.salesmanId || null, ...(ref ? { customerRef: ref } : {}), ...(p.draft ? { draft: true } : {}), ...x }))
   // BRD 20 Dec (BR-104): Save draft keeps the order as a draft; Confirm on the order submits it later (21 Dec: unless Process Setup switches the draft off)
-  if (p.draft) return { so: { ...so, status: so.status ?? 'draft' }, inv: undefined, held: undefined as string | undefined, waiting: undefined as string | undefined, autoSubmit: so.autoSubmit }
+  if (p.draft) return { so: { ...so, status: so.status ?? 'draft' }, inv: undefined, held: undefined as string | undefined, waiting: undefined as string | undefined, autoSubmit: so.autoSubmit, bought: so.bought }
   let c: { status: string }
   try {
     const g = await orApproval('sales_order', so.id, () => api<{ id: string; status: string; docNo: string }>('POST', `/sales-orders/${so.id}/confirm`, p.riskReason ? { riskReason: p.riskReason } : {}))
@@ -1703,7 +1703,7 @@ const poDiscBody = (docDisc?: number, roundOff?: number) => adjBody({ docDisc, r
  *  the draft off, the server submits it as soon as it is saved (autoSubmit says how that went). */
 export async function purchaseOrderOnServer(p: { supplierId: string; wh: string; date: string; expected: string; lines: POLineIn[]; fx?: DFx; docDiscount?: number; roundOff?: number }) {
   const forTests = autoSubmitForTests()
-  const po = await withFields(x => api<{ id: string; docNo: string; status?: string; autoSubmit?: AutoSubmit }>('POST', '/purchase-orders', { ...(forTests ? {} : { draft: true }), supplierId: p.supplierId, wh: p.wh, date: p.date, expectedDate: p.expected, lines: p.lines.map(poLineBody), ...poDiscBody(p.docDiscount, p.roundOff), ...fxBody(p.fx), ...x }))
+  const po = await withFields(x => api<{ id: string; docNo: string; status?: string; autoSubmit?: AutoSubmit }>('POST', '/purchase-orders', { ...(forTests ? {} : { draft: true }), supplierId: p.supplierId, wh: p.wh, date: p.date, expectedDate: p.expected, lines: p.lines.map(poLineBody), ...poDiscBody(p.docDiscount, p.roundOff), ...saleFx(p.fx), ...x }))
   if (!forTests) return { ...po, waiting: undefined as string | undefined }
   // browser tests written before drafts: Save, then Submit in one step
   return { ...await submitPOOnServer(po.id), id: po.id, docNo: po.docNo, autoSubmit: undefined as AutoSubmit | undefined }
@@ -1756,7 +1756,7 @@ export async function itemBillOnServer(p: { advances?: BillAdvanceIn[]; supplier
     lines: p.lines.filter(l => l.sku && l.qty > 0).map(l => ({ sku: l.sku, qty: dec(l.qty), unitPrice: dec(l.price), ...(l.tax ? { taxCode: l.tax } : {}), ...descBody(l) })), ...fxBody(p.fx), ...(p.costCentre ? { costCentre: p.costCentre } : {}) })
 }
 export async function expenseBillOnServer(p: { advances?: BillAdvanceIn[]; supplierId: string; supplierRef: string; account: string; net: number; date: string; memo: string; branchId?: string; fx?: DFx; costCentre?: string } & Adjust) {
-  return api<{ id: string; docNo: string; advances?: BillAdvanceOut[] }>('POST', '/purchase-bills', { ...adjBody(p), supplierId: p.supplierId, supplierInvoiceNo: p.supplierRef.trim(), date: p.date, notes: p.memo, ...advBody(p.advances), ...fxBody(p.fx), ...(p.branchId ? { branchId: p.branchId } : {}), ...(p.costCentre ? { costCentre: p.costCentre } : {}), lines: [{ account: p.account, description: p.memo, qty: '1', unitPrice: dec(p.net) }] })
+  return api<{ id: string; docNo: string; advances?: BillAdvanceOut[] }>('POST', '/purchase-bills', { ...adjBody(p), supplierId: p.supplierId, supplierInvoiceNo: p.supplierRef.trim(), date: p.date, notes: p.memo, ...advBody(p.advances), ...saleFx(p.fx), ...(p.branchId ? { branchId: p.branchId } : {}), ...(p.costCentre ? { costCentre: p.costCentre } : {}), lines: [{ account: p.account, description: p.memo, qty: '1', unitPrice: dec(p.net) }] })
 }
 /* ---------------- advances applied, purchase returns ---------------- */
 /** What a customer or supplier holds in advance (AED, all branches). */
@@ -2153,6 +2153,18 @@ export const backOrdersOnServer = (wh?: string) => api<SBackOrder[]>('GET', `/ba
 export const backOrderCountOnServer = () => api<{ lines: number; orders: number }>('GET', '/back-orders/count')
 export const backOrderPoOnServer = (b: { soId: string; lineNo: number; supplierId: string; unitPrice?: number; expectedDate?: string }) => api<SBackOrder & { po: { id: string; docNo: string } }>('POST', '/back-orders/po', b)
 export const backOrderTransferOnServer = (b: { soId: string; lineNo: number; fromWh: string; expectedDate?: string }) => api<SBackOrder & { transfer: { id: string; docNo: string } }>('POST', '/back-orders/transfer', b)
+/** 26 Dec: what one order is short of and not yet buying, the purchase orders and transfers raised for it, and buying the shortage in one step. */
+export interface SOrderBuying {
+  lines: { lineNo: number; sku: string; name: string; uom: string; qty: string; short: string; coming: string; asked: string | null; toBuy: string }[]
+  sources: { type: 'po' | 'transfer'; id: string; docNo: string; date: string; expected: string | null; status: string; supplierId: string | null; supplierName: string | null; total: string | null; lines: { sku: string; qty: string; received: string }[]; open: boolean }[]
+  actions: string[]
+}
+export interface SForOrder { id: string; docNo: string; date: string; status: string; customerName: string | null; open: boolean }
+export interface BuyShortBody { expectedDate?: string; lines: { sku: string; supplierId: string; qty: number; unitPrice: number }[] }
+export interface BoughtPO { id: string; docNo: string; supplierId: string; supplierName: string; items: number }
+export const orderBuyingOnServer = (soId: string) => api<SOrderBuying>('GET', `/back-orders/order/${encodeURIComponent(soId)}`)
+export const ordersForOnServer = (type: 'po' | 'transfer', id: string) => api<{ orders: SForOrder[] }>('GET', `/back-orders/for/${type}/${encodeURIComponent(id)}`)
+export const buyShortOnServer = (soId: string, b: BuyShortBody) => withFields(x => api<{ pos: BoughtPO[] }>('POST', '/back-orders/buy', { soId, ...b, ...x }))
 export const backOrderExpectedOnServer = (b: { soId: string; lineNo: number; date: string }) => api<SBackOrder>('POST', '/back-orders/expected', b)
 
 /* ---------------- bank rules and bank statement lines ---------------- */
@@ -2415,12 +2427,12 @@ export interface SCatGroup { key: string; label: string; customerId?: string; cu
   cost?: string; profit?: string; pending?: string; marginPct?: number | null; onHand?: string | null; stockUom?: string | null; stockUnits?: SCatUnits[]; belowReorder?: number; inStock?: number; value?: string; fast?: number; slow?: number; notMoving?: number }
 export interface SCatItem { sku: string; name: string; uom: string; kind: string; active: boolean; catId: string | null; category: string; brand: string; family: string; familyName: string; values: Record<string, string>; pictureId: string | null; familyPictureId: string | null
   group: string; groupLabel: string; customerId?: string; customer?: string; qty?: string; net?: string; invoices?: number; customers?: number; lastDate?: string; cost?: string; profit?: string; pending?: string; marginPct?: number | null
-  onHand?: string; reserved?: string; available?: string; reorderLevel?: string; belowReorder?: boolean; avgCost?: string; value?: string; movement?: 'fast' | 'slow' | 'not_moving'; perMonth?: string; coverMonths?: number | null; lastSold?: string; daysSinceSale?: number }
+  onHand?: string; committed?: string; available?: string; reorderLevel?: string; belowReorder?: boolean; avgCost?: string; value?: string; movement?: 'fast' | 'slow' | 'not_moving'; perMonth?: string; coverMonths?: number | null; lastSold?: string; daysSinceSale?: number }
 export interface SCatReport { report: CatReportId; by: CatDimension; level: number; attr: string | null; from: string; to: string; months: number; may: { sales: boolean; stock: boolean; cost: boolean }
   groups: SCatGroup[]; items: SCatItem[]; totals: SCatGroup; notes: string[] }
 export interface SCatItemDocs { item: { sku: string; name: string; uom: string }; from: string; to: string; may: { sales: boolean; stock: boolean; cost: boolean }
   docs: { kind: 'invoice' | 'credit_note'; id: string; docNo: string; date: string; customerId: string; customer: string; branch: string; qty: string; net: string; cost?: string }[]
-  stock: { wh: string; whName: string; branch: string; onHand: string; reserved: string; available: string; value?: string }[] }
+  stock: { wh: string; whName: string; branch: string; onHand: string; committed: string; available: string; value?: string }[] }
 const catQs = (q: Record<string, string | number | undefined>) => new URLSearchParams(Object.entries(q).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => [k, String(v)])).toString()
 export const catalogueOptionsOnServer = () => api<SCatOptions>('GET', '/reports/catalogue/options')
 export const catalogueReportOnServer = (q: Record<string, string | number | undefined>) => api<SCatReport>('GET', `/reports/catalogue?${catQs(q)}`)

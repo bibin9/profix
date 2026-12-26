@@ -9,7 +9,7 @@ import type { ReactNode } from 'react'
 import type { Filters, Item } from '../lib/types'
 import { onOrderQty, openPOLines } from '../lib/onorder'
 import { AheadNote } from '../components/StockNotes'
-import { avgCostAsOf, deliveredLines, invoiceBalance, key, lowStock, notBelowZero, stockAsOf, suggestQty, transitLines, whInScope, type Index } from '../lib/engine'
+import { avgCostAsOf, deliveredLines, invoiceBalance, key, lowStock, notBelowZero, stockAsOf, stockTotal, suggestQty, transitLines, whInScope, type Index } from '../lib/engine'
 import type { DrawerSpec } from '../lib/store'
 import type { Col, Row } from '../components/DataTable'
 import { addDays, cx, daysBetween, fmtAED, fmtQty, round2 } from '../lib/util'
@@ -50,6 +50,8 @@ export interface ReportDef {
   filters: FilterKey[]; build: (c: BuildCtx) => ReportOut; rowOpen?: (r: Row) => DrawerSpec | null
   /** Grouping the report opens with, until the user picks another (BR-89: Item Stock Status opens grouped by item, so each item has its total). */
   defaultGroupBy?: string
+  /** On a phone each row, group and total is a block with every figure named (DataTable phoneStack), so nothing is off screen. */
+  phoneStack?: boolean
   /** Days back the report opens with instead of the last 30, for figures that need a longer look (CRM stage 2c). */
   defaultDays?: number
   /** Its records are not kept by warehouse, so no warehouse is offered or named. */
@@ -287,9 +289,9 @@ const FIGURE_TIP: Record<string, string> = {
 const stockStatusReport: ReportDef = {
   id: 'stock-status', title: 'Item Stock Status', short: 'Stock Status',
   description: 'Six stock figures per item and warehouse: on hand, committed, available, back order, in transit and on order, with totals per item.',
-  method: 'Current stock (live). Committed = sold on open sales orders and not yet delivered, in stock or not. Available = on hand − committed, never below 0. Back order = the part of committed that stock does not cover. In transit = dispatched on transfers to this warehouse, not yet received. On order = still to come on purchase orders not cancelled or fully received. Click a figure to see the documents behind it.',
+  method: 'Current stock (live). Committed = sold on open sales orders and not yet delivered, in stock or not. Available = on hand − committed, never below 0. Back order = the part of committed that stock does not cover. In transit = dispatched on transfers to this warehouse, not yet received. On order = still to come on purchase orders not cancelled or fully received. Click a figure to see the documents behind it. A total sets free stock in one warehouse against orders for the same item in another.',
   filters: ['branch', 'warehouse', 'category', 'brand', 'group', 'sku'],
-  defaultGroupBy: 'sku',
+  defaultGroupBy: 'sku', phoneStack: true,
   build: ({ idx, f, open, stock }) => {
     const whs = new Set(whInScope(idx, f.branch, f.warehouse).map(w => w.id))
     const rows: Row[] = []
@@ -300,7 +302,13 @@ const stockStatusReport: ReportDef = {
       rows.push({ _id: key(s.sku, s.wh), _uom: it!.uom, _wh: s.wh, sku: s.sku, name: it!.name, category: it!.category, brand: brandOf(it), group: it!.group, branch: idx.branches.get(w.branchId)?.name, warehouse: w.name, uom: it!.uom,
         onHand: s.onHand, _ahead: s.ahead, committed: s.committed, available: s.available, backOrder: s.backOrder, inTransit: s.inTransit, onOrder: s.onOrder })
     }
-    const fig = (k: StockFigure | 'onHand' | 'available', label: string): Col => ({ key: k, label, type: 'qty', total: true, title: FIGURE_TIP[k],
+    // a total nets each item over its warehouses, as its own page does; different items never cover each other
+    const netted = (k: 'available' | 'backOrder') => (rs: Row[]) => {
+      const by = new Map<string, { onHand: number; committed: number }[]>()
+      for (const r of rs) by.set(r.sku, [...(by.get(r.sku) ?? []), { onHand: r.onHand, committed: r.committed }])
+      return [...by.values()].reduce((s, x) => s + stockTotal(x)[k], 0)
+    }
+    const fig = (k: StockFigure | 'onHand' | 'available', label: string): Col => ({ key: k, label, type: 'qty', total: true, ...(k === 'available' || k === 'backOrder' ? { totalFn: netted(k), totalByUnit: true } : {}), title: FIGURE_TIP[k],
       render: r => {
         const v = r[k] as number
         const shown = isoLtr(`${fmtQty(v)} ${r.uom}`)

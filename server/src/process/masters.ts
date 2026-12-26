@@ -205,7 +205,7 @@ const WORDS: Record<string, string> = { standard: 'Standard', zero: 'Zero rated'
 /** The fields worth showing of a new record, in this order; the others only when they are filled. */
 const FIRST: Record<MasterKind, string[]> = {
   customer: ['name', 'trn', 'contact', 'phone', 'email', 'city', 'creditLimit', 'creditDays', 'freezeDays', 'paymentTermsId', 'allowedCurrencies', 'priceListId', 'defaultDiscount', 'customerGroupId', 'salesmanId', 'bankName', 'bankAccountName', 'bankAccountNo', 'iban', 'swift'],
-  supplier: ['name', 'trn', 'contact', 'phone', 'email', 'city', 'creditDays', 'paymentTermsId', 'currency', 'bankName', 'bankAccountName', 'bankAccountNo', 'iban', 'swift'],
+  supplier: ['name', 'trn', 'contact', 'phone', 'email', 'city', 'creditDays', 'paymentTermsId', 'currency', 'allowedCurrencies', 'bankName', 'bankAccountName', 'bankAccountNo', 'iban', 'swift'],
   item: ['name', 'kind', 'uom', 'category', 'brand', 'salePrice', 'minPrice', 'stdCost', 'taxCode', 'units'],
 }
 export interface ChangeLine { label: string; from: string; to: string }
@@ -225,7 +225,7 @@ export async function changeLines(tx: Tx, p: Principal, c: Pick<Change, 'kind' |
     if (k === 'freezeDays') return Number(v) ? `${Number(v)} days` : 'Never'
     if (k === 'creditDays') return `${Number(v)} days`
     if (typeof v === 'boolean') return v ? 'Yes' : 'No'
-    if (k === 'allowedCurrencies') return (v as string[]).join(', ') || (c.action === 'change' ? 'Any currency' : '')
+    if (k === 'allowedCurrencies') return (v as string[]).join(', ') || (c.action === 'change' ? 'Billing currency only' : '')
     if (k === 'ledgers') return Object.entries(v as Record<string, string>).map(([a, x]) => `${LEDGER_RULES[a as LedgerKind]?.label ?? a}: ${x}`).join(', ') || 'Usual accounts'
     if (k === 'units') return (v as { uom: string; factor: string; price: string | null }[]).map(u => `${u.uom} of ${Number(u.factor)}${u.price != null ? ` at AED ${Number(u.price).toFixed(2)}` : ''}`).join(', ')
     if (typeof v === 'object') return Object.entries(v as Record<string, unknown>).filter(([, x]) => x !== '' && x !== null).map(([a, x]) => `${a.replace(/^u_/, '')}: ${typeof x === 'object' ? JSON.stringify(x) : String(x)}`).join(', ')

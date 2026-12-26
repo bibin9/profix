@@ -156,7 +156,7 @@ export function BestSupplier({ skus, current, onUse, testid = 'best-supplier' }:
   const why = n === 1 ? tf('last price {amt}', { amt: fmtAED(best.options[0]!.lastPrice) }) : tf('best for {n} of {all} items', { n: best.items, all: n })
   const said = best.grade ? `${tf('rated {grade}', { grade: best.grade })}, ${why}` : why
   return best.supplierId === current ? <div className="best-sup small pos" data-testid={testid}><Award size={13} aria-hidden /> {tf('Best supplier for this order: {why}', { why: said })}</div>
-    : <div className="best-sup small" data-testid={testid}><Award size={13} aria-hidden /> <span>{tx('Suggested')}: <b>{best.name}</b> ({said})</span> <button type="button" className="link small" onClick={() => onUse(best.supplierId)} data-testid={`${testid}-use`}>{tx('Use them')}</button></div>
+    : <div className="best-sup small" data-testid={testid}><Award size={13} aria-hidden /> <span>{tx('Best')}: <b>{best.name}</b> ({said})</span> <button type="button" className="link small" onClick={() => onUse(best.supplierId)} data-testid={`${testid}-use`}>{tx('Use them')}</button></div>
 }
 
 /** Payment Reminders: every frozen customer in one list, the ones somebody asked to unlock first. Hidden when nobody is frozen. */

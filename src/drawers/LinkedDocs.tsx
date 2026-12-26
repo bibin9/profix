@@ -8,7 +8,8 @@ import { invoiceStatus } from '../lib/selling'
 import { poUnitsLeft, poStatusOf } from '../lib/docFacts'
 import { retainers, retApplied, retRefunded } from '../lib/books'
 import { depositStatus } from '../lib/deposits'
-import { SERVER } from '../lib/server'
+import { SERVER, type SForOrder, type SOrderBuying } from '../lib/server'
+import { rawStatus, sourceSpec } from './BuyShort'
 import { t, tf, tStatus } from '../lib/i18n'
 import { cx, fmtAED, fmtDate, fmtQty, today } from '../lib/util'
 import type { Data, Invoice, Bill, PurchaseOrder, SalesOrder, Quotation, Enquiry } from '../lib/types'
@@ -60,7 +61,9 @@ const billRow = (b: Bill, here: boolean, may: boolean): LinkedRow => {
 /** The sale's documents: enquiry, quotation, order, deliveries, invoices, receipts and returns. */
 export function salesGroups(d: Data, x: { e?: Enquiry; q?: Quotation; so?: SalesOrder; invs: Invoice[]; here: 'enquiry' | 'quote' | 'so' | 'invoice'; hereId?: string
   /** 15 Dec: every order behind an invoice that bills several orders; each is listed once, and each delivery note once */
-  sos?: SalesOrder[] },
+  sos?: SalesOrder[]
+  /** 26 Dec: the purchase orders and transfers raised for the order (server) */
+  bought?: SOrderBuying['sources'] },
   can: (m: 'sales' | 'finance' | 'crm', a: 'view') => boolean): LinkedGroup[] {
   const sales = can('sales', 'view'), fin = can('finance', 'view')
   const so = x.so
@@ -79,6 +82,9 @@ export function salesGroups(d: Data, x: { e?: Enquiry; q?: Quotation; so?: Sales
   groups.push({ stage: 'Sales order', none: x.invs.length ? 'Direct invoice, no order' : 'No order yet', rows: sos.map(o => { const left = leftOf(o)
     return { key: o.id, no: o.no, what: 'Sales order', date: o.date, status: o.status, here: x.here === 'so' && o.id === so?.id, open: sales ? { kind: 'so', id: o.id } : undefined,
       pending: left && left > 0 ? tf('{n} units still to deliver', { n: fmtQty(left) }) : undefined } }) })
+  if (x.bought?.length) groups.push({ stage: 'Bought for this order', rows: x.bought.map(s => { const po = d.pos.find(p => p.id === s.id)
+    return { key: s.id, no: s.docNo, what: `${t(s.type === 'po' ? 'Purchase order' : 'Transfer')}${s.supplierName ? ` · ${s.supplierName}` : ''}`, date: s.date, status: po ? poStatusOf(d, po) : rawStatus(s.status), amount: s.total != null ? Number(s.total) : undefined, open: sourceSpec(s),
+      pending: s.expected && ['draft', 'open', 'partly_received'].includes(s.status) ? tf('Expected {date}', { date: fmtDate(s.expected) }) : undefined } }) })
   groups.push({ stage: 'Delivery', none: 'Nothing delivered yet', rows: dels.map((dv, i) => ({ key: `del-${i}-${dv.event.no}`, no: dv.event.no, what: 'Delivery note', date: dv.event.date, status: 'Delivered',
     // client list 23 Dec (CR-05): the delivery note opens its own panel (server)
     pending: undefined, open: SERVER && sales ? { kind: 'dn', id: dv.event.id } : undefined })) })
@@ -94,7 +100,9 @@ export function salesGroups(d: Data, x: { e?: Enquiry; q?: Quotation; so?: Sales
 /** The purchase's documents: order, goods receipts, bills, payments and returns. */
 export function purchaseGroups(d: Data, x: { po?: PurchaseOrder; recs: { id: string; no: string; date?: string }[]; bills: Bill[]; here: 'po' | 'receipt' | 'bill'; hereId?: string
   /** 15 Dec: every order behind a bill or goods receipt that covers several orders; each is listed once, with its returns */
-  pos?: PurchaseOrder[] },
+  pos?: PurchaseOrder[]
+  /** 26 Dec: the sales orders the purchase order was raised for (server) */
+  forOrders?: SForOrder[] },
   can: (m: 'procurement' | 'finance' | 'inventory', a: 'view') => boolean): LinkedGroup[] {
   const proc = can('procurement', 'view'), fin = can('finance', 'view')
   const pos = x.pos?.length ? x.pos : x.po ? [x.po] : []
@@ -103,6 +111,7 @@ export function purchaseGroups(d: Data, x: { po?: PurchaseOrder; recs: { id: str
   const pays = d.payments.filter(p => p.kind === 'supplier' && p.allocations.some(a => billIds.has(a.docId)))
   const rets = d.purchaseReturns.filter(r => !!r.poId && poIds.has(r.poId))
   const groups: LinkedGroup[] = []
+  if (x.forOrders?.length) groups.push({ stage: 'For sales order', rows: x.forOrders.map(o => ({ key: o.id, no: o.docNo, what: `${t('Sales order')}${o.customerName ? ` · ${o.customerName}` : ''}`, date: o.date, status: rawStatus(o.status), open: o.open ? { kind: 'so', id: o.id } : undefined })) })
   groups.push({ stage: 'Purchase order', none: 'Received without an order', rows: pos.map(po => { const u = poUnitsLeft(d, po)
     return { key: po.id, no: po.no, what: 'Purchase order', date: po.date, status: poStatusOf(d, po), here: x.here === 'po' && po.id === x.po?.id, open: proc ? { kind: 'po', id: po.id } : undefined,
       pending: [u.toCome > 0 ? tf('{n} units still to come', { n: fmtQty(u.toCome) }) : '', u.unbilled > 0 ? tf('{n} units received, not billed', { n: fmtQty(u.unbilled) }) : ''].filter(Boolean).join(' · ') || undefined } }) })

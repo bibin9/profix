@@ -72,6 +72,13 @@ export function stockShown(idx: Pick<Index, 'balance' | 'reserved'>, sku: string
   const onHand = notBelowZero(held), committed = notBelowZero(reserved)
   return { onHand, reserved, committed, backOrder: notBelowZero(committed - onHand), available: notBelowZero(held - reserved), net: held - reserved, ahead: notBelowZero(-held) }
 }
+/** An item's total over several warehouses (client, 26 Dec): free stock in one is set against what orders wait for in another, so
+ *  the total reads on hand less committed, as each row does, and is not the rows' available and back order added up. */
+export function stockTotal(rows: { onHand: number; committed: number }[]) {
+  const onHand = rows.reduce((s, r) => s + r.onHand, 0), committed = rows.reduce((s, r) => s + r.committed, 0)
+  const net = Math.round((onHand - committed) * 10000) / 10000
+  return { onHand, committed, available: notBelowZero(net), backOrder: notBelowZero(-net) }
+}
 export function reservedQty(d: Data, sku: string, wh: string, excludeSo?: string): number {
   let q = 0
   for (const so of d.salesOrders) {
