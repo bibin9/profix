@@ -72,7 +72,7 @@ export function GroupPage() {
 
       {nc && <Section title="Add a company to the group">
         <div className="form-grid" data-testid="grp-form">
-          <Field label="Short name"><input value={nc.name} onChange={e => setNc({ ...nc, name: e.target.value })} placeholder={tAttr('e.g. Marwa Coast Sharjah')} data-testid="grpf-name" /></Field>
+          <Field label="Short name"><input value={nc.name} onChange={e => setNc({ ...nc, name: e.target.value })} placeholder={tAttr('e.g. Delmon Sharjah')} data-testid="grpf-name" /></Field>
           <Field label="Legal name"><input value={nc.legalName} onChange={e => setNc({ ...nc, legalName: e.target.value })} placeholder={tAttr('As on the trade licence')} /></Field>
           <Field label="Country" hint="Its country pack sets the tax number, VAT and currency"><select value={nc.country} onChange={e => setNc({ ...nc, country: e.target.value as CountryId })} data-testid="grpf-country">{COUNTRY_PACKS.filter(x => x.id !== 'other').map(x => <option key={x.id} value={x.id}>{x.flag} {x.name} ({x.currency})</option>)}</select></Field>
           {(() => { const pk = COUNTRY_PACKS.find(x => x.id === nc.country)!; return <Field label={pk.tax.idLabel} hint={pk.tax.idHint}><input value={nc.trn} onChange={e => setNc({ ...nc, trn: e.target.value })} inputMode="numeric" data-testid="grpf-trn" /></Field> })()}

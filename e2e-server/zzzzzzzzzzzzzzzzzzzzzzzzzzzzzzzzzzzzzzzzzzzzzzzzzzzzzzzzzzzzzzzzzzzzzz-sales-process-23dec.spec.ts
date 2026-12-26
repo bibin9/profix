@@ -250,6 +250,7 @@ test('the search finds a delivery note and a deposit by number and opens the doc
     await hit.click()
     await expect(drawer(page).getByTestId(id)).toBeVisible()
     await closeAll(page)
+    await page.waitForTimeout(300) // the box closes its list a moment after the click that left it
   }
 })
 

@@ -23,6 +23,7 @@ import { type DealStage } from '../lib/types'
 import { Drawer, Field, KV, Section, Badge } from '../components/ui'
 import { Btn, LineEditor, Actions, type EditLine, lineUnit, QtyShown } from './common'
 import { addDays, currencyCode, fmtAED, fmtDate, round2, today, cx } from '../lib/util'
+import { PartyRating } from './PartyRating'
 
 export function DealView({ id }: { id: string }) {
   const { idx, act, openDrawer, busy, user, server, serverAct, can } = useApp()
@@ -141,7 +142,7 @@ export function DealNew({ preset, editId }: { preset?: { stage?: string; custome
       footer={<Actions><Btn perm={['crm', 'create']} variant="primary" disabled={busy} onClick={save} data-testid="deal-save">{was ? 'Save deal' : 'Add to pipeline'}</Btn>{was && <Btn variant="ghost" onClick={() => openDrawer({ kind: 'deal', id: was.id }, true)}>Cancel</Btn>}</Actions>}>
       <div className="form-grid">
         <Field label="Deal title" wide><input value={f.title} onChange={e => setF({ ...f, title: e.target.value })} placeholder={tAttr('e.g. Office tower lighting upgrade')} data-testid="deal-title" /></Field>
-        <Field label="Customer or lead"><MasterSelect kind="customer" allowNew value={f.customerId} disabled={!!was} onChange={setCustomer} testid="deal-customer"><option value="">Choose…</option>{idx.data.customers.map(c => <option key={c.id} value={c.id}>{c.name} ({c.stage})</option>)}</MasterSelect></Field>
+        <Field label="Customer or lead"><MasterSelect kind="customer" allowNew value={f.customerId} disabled={!!was} onChange={setCustomer} testid="deal-customer"><option value="">Choose…</option>{idx.data.customers.map(c => <option key={c.id} value={c.id}>{c.name} ({c.stage})</option>)}</MasterSelect>{f.customerId && <PartyRating type="customers" id={f.customerId} />}</Field>
         <OwnerField value={f} onChange={o => setF(x => ({ ...x, owner: o.owner, ownerId: o.ownerId }))} testid="deal-owner" />
         <BranchField value={f.branchId} onChange={v => setF(x => ({ ...x, branchId: v }))} testid="deal-branch" />
         {!was && <Field label="Stage"><select value={f.stage} onChange={e => setF({ ...f, stage: e.target.value })} data-testid="deal-stage">{stages.map(s => <option key={s.key} value={s.key}>{s.label}</option>)}</select></Field>}

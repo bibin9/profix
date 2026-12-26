@@ -31,6 +31,8 @@ import {
 import { monthName } from '../lib/accounting'
 import { SERVER, salesmanOnServer, salesmanNewOnServer, salesmenDeletableOnServer, salesmanDeleteOnServer, openingStockOnServer, amortizationOnServer, amortizationEditOnServer, postAmortizationOnServer } from '../lib/server'
 import { addDays, csvEscape, cx, fmtAED, fmtAEDShort, fmtDate, fmtQty, round2, today, fmtRange, showForm } from '../lib/util'
+import { useCompanyFreezeDays } from '../drawers/PartyRating'
+import { setFreezeAfterOnServer } from '../lib/server'
 
 /* =================== Transactions hub =================== */
 export function TransactionsHub({ group }: { group?: string }) {
@@ -523,6 +525,23 @@ export function ChequePrintingPage() {
 }
 
 /* =================== Controls =================== */
+/** Client, 26 Dec: after how many days past due a customer who has not paid is frozen by itself. Saved with its own button, on the server too. */
+function FreezeRow({ ro, set }: { ro: boolean; set: (n: number) => boolean | void }) {
+  const { server, serverAct, busy } = useApp()
+  const kept = useCompanyFreezeDays()
+  const [typed, setTyped] = useState<string>(), [saved, setSaved] = useState<number>()
+  const now = saved ?? kept, v = typed ?? String(now ?? ''), n = Number(v)
+  const ok = /^\d+$/.test(v.trim()) && n <= 3650
+  const save = () => {
+    const said = n > 0 ? tf('Saved. A customer with an invoice {n} days past its due date is now frozen by itself.', { n }) : tx('Saved. Customers are no longer frozen by themselves.')
+    if (server) return void serverAct(() => setFreezeAfterOnServer(n), said).then(r => { if (r) { setSaved(r.freezeAfterDays); setTyped(undefined) } })
+    set(n); setSaved(n); setTyped(undefined)
+  }
+  return <div className="ctl-row" data-testid="ctl-freezeAfter"><div><b>{tx("Freeze customers who don't pay")}</b><p className="small muted">{tx('Days an invoice may stay unpaid after its due date. From that day the customer is frozen: no new sales order, delivery note or invoice until they pay, or until an administrator or Finance unlocks them. The credit period stays as it is. 0 = off. A customer can have a number of their own on their form.')}</p></div>
+    <div className="freeze-set"><input type="number" aria-label={tx('Days past due before a customer is frozen')} min={0} max={3650} value={v} disabled={ro || now === undefined} onChange={e => setTyped(e.target.value)} data-testid="ctl-freeze-days" style={{ width: 90 }} />
+      <span className="small muted">{tx(now === 0 && typed === undefined ? 'days (off)' : 'days')}</span>
+      {!ro && typed !== undefined && n !== now && <Btn variant="primary" size="sm" disabled={!ok || busy} onClick={save} data-testid="ctl-freeze-save">{tx('Save')}</Btn>}</div></div>
+}
 export function ControlsPage() {
   const { data, act, user, can } = useApp()
   const c = controlsOf(data)
@@ -540,6 +559,7 @@ export function ControlsPage() {
         {opt({ k: "creditLimit", label: "Credit limit", hint: "An order that takes the customer over their credit limit (owed + on order + this order + cheques not cleared) is held for Finance to release, refused, or allowed with a warning.", options: [['hold', 'Hold for approval'], ['block', 'Refuse'], ['warn', 'Warn only']] })}
         {opt({ k: "creditDays", label: "Credit days", hint: "An order for a customer who has an invoice unpaid beyond their credit days (plus grace days) is held, refused, warned, or not checked.", options: [['hold', 'Hold for approval'], ['block', 'Refuse'], ['warn', 'Warn only'], ['off', 'Off']] })}
         {opt({ k: "customerRisk", label: "Customer rating", hint: "Each customer is rated A to D from their own history: paying on time, what is overdue, margin, returns and how often they buy. Selling to a customer rated C or D warns the salesman; Refuse also stops a sale on credit to a D customer unless Finance gives a reason.", options: [['block', 'Refuse D'], ['warn', 'Warn only'], ['off', 'Off']] })}
+        <FreezeRow ro={ro} set={n => set({ freezeAfter: n })} />
         <div className="ctl-row"><div><b>Grace days</b><p className="small muted">Days after the due date before the credit days control applies.</p></div><input type="number" aria-label={tAttr('Grace days')} min={0} max={120} value={c.graceDays} disabled={ro} onChange={e => set({ graceDays: Math.max(0, Number(e.target.value) || 0) })} data-testid="ctl-grace" style={{ width: 90 }} /></div>
         <div className="ctl-row"><div><b>Highest line discount</b><p className="small muted">The most a salesperson can give on one sales order line, in %. A discount on the whole order is checked against the bottom price.</p></div><input type="number" aria-label={tAttr('Highest line discount (%)')} min={0} max={100} value={c.maxLineDiscount} disabled={ro} onChange={e => set({ maxLineDiscount: Math.min(100, Math.max(0, Number(e.target.value) || 0)) })} data-testid="ctl-maxdisc" style={{ width: 90 }} /></div>
       </div>

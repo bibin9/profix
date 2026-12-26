@@ -10,6 +10,7 @@ import { DataTable } from '../components/DataTable'
 import { Btn, PageHeader, Section, Badge, Field, FormCtl } from '../components/ui'
 import { Kpi } from '../components/Kpi'
 import { addDays, fmtAED, fmtDate, today } from '../lib/util'
+import { PartyRating } from '../drawers/PartyRating'
 
 const tone = (s: string) => (s === 'Received' ? 'green' : s === 'Cancelled' ? 'neutral' : s === 'To send' ? 'amber' : 'blue') as 'green' | 'neutral' | 'amber' | 'blue'
 
@@ -44,7 +45,7 @@ export function SubcontractingPage() {
 
       {canPost && <Section title="New subcontract order">
         <div className="form-grid" data-testid="sco-form">
-          <Field label="Subcontractor"><MasterSelect kind="supplier" value={f.supplierId} onChange={v => setF({ ...f, supplierId: v })} testid="sco-supplier">{d.suppliers.filter(s => !s.internal).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect></Field>
+          <Field label="Subcontractor"><MasterSelect kind="supplier" value={f.supplierId} onChange={v => setF({ ...f, supplierId: v })} testid="sco-supplier">{d.suppliers.filter(s => !s.internal).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>{f.supplierId && <PartyRating type="suppliers" id={f.supplierId} />}</Field>
           <Field label="Item to make (bill of materials)"><select value={f.bomId} onChange={e => setF({ ...f, bomId: e.target.value })} data-testid="sco-bom">{boms.map(b => <option key={b.id} value={b.id}>{b.sku} · {d.items.find(i => i.sku === b.sku)?.name} ({b.no})</option>)}</select></Field>
           <Field label="Quantity"><input value={f.qty} onChange={e => setF({ ...f, qty: e.target.value })} inputMode="numeric" data-testid="sco-qty" /></Field>
           <Field label="Their charge per unit (AED)"><input value={f.rate} onChange={e => setF({ ...f, rate: e.target.value })} inputMode="decimal" data-testid="sco-rate" /></Field>

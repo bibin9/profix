@@ -9,6 +9,7 @@ import { balance, notBelowZero } from '../lib/engine'
 import { basket, closeShift, openShift, posSale, shiftSummary, startShift, terminals, type PosLine } from '../lib/pos'
 import { createTemplate, makeVariants, repriceVariants, stockMatrix, templatesOf, variantsOf } from '../lib/variants'
 import { printHtml } from '../lib/printDoc'
+import { logoTag } from '../lib/letterhead'
 import { RoundOff, TotalDiscount, useAdjust } from '../components/Adjust'
 import { posTerminalOnServer, posTerminalEditOnServer, posOpenShiftOnServer, posSaleOnServer, posCloseShiftOnServer } from '../lib/server'
 import { DataTable } from '../components/DataTable'
@@ -76,7 +77,7 @@ export function PosPage() {
   const printReceipt = () => {
     if (!lastSale) return
     const inv = d.invoices.find(i => i.id === lastSale.invoiceId)
-    printHtml(`<div style="font-family:monospace;max-width:300px;margin:auto"><h3 style="text-align:center">${esc(d.company.name)}</h3><p style="text-align:center">${esc(t?.name ?? '')}<br>TRN ${esc(d.company.trn ?? '')}<br>Tax invoice ${esc(inv?.no ?? '')} · ${esc(lastSale.no)}<br>${fmtDate(lastSale.date)}</p><table style="width:100%">${lastSale.lines.map(l => `<tr><td>${l.qty} × ${esc(idx.items.get(l.sku)?.name ?? l.sku)}${l.discPct ? ` (−${l.discPct}%)` : ''}</td><td style="text-align:right">${l.net.toFixed(2)}</td></tr>`).join('')}</table><hr><p>${lastSale.docDiscount ? `Total discount −${lastSale.docDiscount.toFixed(2)}<br>` : ''}Net ${lastSale.net.toFixed(2)}<br>VAT ${lastSale.vat.toFixed(2)}<br>${lastSale.roundOff ? `Round off ${lastSale.roundOff < 0 ? '−' : '+'}${Math.abs(lastSale.roundOff).toFixed(2)}<br>` : ''}<b>Total ${fmtAED(lastSale.total)}</b><br>Cash ${lastSale.cash.toFixed(2)} · Card ${lastSale.card.toFixed(2)}${lastSale.change ? `<br>Change ${lastSale.change.toFixed(2)}` : ''}</p><p style="text-align:center">Thank you</p></div>`, 'receipt')
+    printHtml(`<div style="font-family:monospace;max-width:300px;margin:auto">${logoTag(d.company.logo, 'display:block;margin:0 auto 8px;max-height:70px;max-width:200px;object-fit:contain')}<h3 style="text-align:center">${esc(d.company.name)}</h3><p style="text-align:center">${esc(t?.name ?? '')}<br>TRN ${esc(d.company.trn ?? '')}<br>Tax invoice ${esc(inv?.no ?? '')} · ${esc(lastSale.no)}<br>${fmtDate(lastSale.date)}</p><table style="width:100%">${lastSale.lines.map(l => `<tr><td>${l.qty} × ${esc(idx.items.get(l.sku)?.name ?? l.sku)}${l.discPct ? ` (−${l.discPct}%)` : ''}</td><td style="text-align:right">${l.net.toFixed(2)}</td></tr>`).join('')}</table><hr><p>${lastSale.docDiscount ? `Total discount −${lastSale.docDiscount.toFixed(2)}<br>` : ''}Net ${lastSale.net.toFixed(2)}<br>VAT ${lastSale.vat.toFixed(2)}<br>${lastSale.roundOff ? `Round off ${lastSale.roundOff < 0 ? '−' : '+'}${Math.abs(lastSale.roundOff).toFixed(2)}<br>` : ''}<b>Total ${fmtAED(lastSale.total)}</b><br>Cash ${lastSale.cash.toFixed(2)} · Card ${lastSale.card.toFixed(2)}${lastSale.change ? `<br>Change ${lastSale.change.toFixed(2)}` : ''}</p><p style="text-align:center">Thank you</p></div>`, 'receipt')
   }
   const x = sh ? shiftSummary(d, sh.id) : null
   const closed = (d.posShifts ?? []).filter(s => s.terminalId === till && s.status === 'Closed').sort((a, b2) => (b2.closedOn ?? '').localeCompare(a.closedOn ?? '') || b2.no.localeCompare(a.no))

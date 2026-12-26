@@ -10,7 +10,7 @@ import { useApp } from '../lib/store'
 import { noteRecent } from '../lib/recentNoted'
 import { MasterSelect } from '../components/MasterSelect'
 import { EmployeeSelect } from '../components/EmployeeSelect'
-import { Drawer, Section, KV, StatusBadge, Field, DocStepper, AsideBlock, AsideRow, PageHeader, EmptyState } from '../components/ui'
+import { Drawer, Section, StatusBadge, Field, AsideBlock, AsideRow, PageHeader, EmptyState, DocHead } from '../components/ui'
 import { Btn, Actions } from './common'
 import { DataTable, type Row } from '../components/DataTable'
 import { Kpi } from '../components/Kpi'
@@ -18,6 +18,7 @@ import { History } from '../components/Approvals'
 import { weekStart } from '../lib/projects'
 import { addDays, fmtAED, fmtAEDShort, fmtDate, fmtQty, today, cx } from '../lib/util'
 import { RESTRICTED } from '../lib/costAccess'
+import { PartyRating } from './PartyRating'
 import {
   projectsOnServer, projectOnServer, projectEditOnServer, timeEditOnServer, projectStatusOnServer, projectTaskOnServer, taskEditOnServer, taskStatusOnServer, logTimeOnServer, billProjectOnServer, type SProjects,
   serviceCallsOnServer, warrantyOnServer, serviceCallOnServer, serviceEditOnServer, serviceStepOnServer, type SServiceCalls, type SServiceCall,
@@ -91,7 +92,7 @@ export function ServerProjectView({ id }: { id: string }) {
   const status = (s: 'Open' | 'On hold' | 'Completed', msg: string) => void serverAct(() => projectStatusOnServer(p.id, s), msg)
   return (
     <Drawer wide title={<>{p.no} <StatusBadge status={p.status} /></>} subtitle={<>{p.name} · {p.customerName} · {p.branchName}{p.managerName ? ` · managed by ${p.managerName}` : ''}</>}
-      head={<DocStepper steps={[{ label: 'Started', sub: fmtDate(p.start), state: 'done' }, { label: `${Math.round(p.progress * 100)}% of tasks done`, sub: `${p.done} of ${p.tasks}`, state: p.progress >= 1 ? 'done' : 'current' }, { label: 'Due', sub: fmtDate(p.end), state: p.status === 'Completed' ? 'done' : 'todo' }]} />}
+      head={<DocHead items={[['Started', fmtDate(p.start)], ['Due', fmtDate(p.end)], ['Tasks done', `${p.done} / ${p.tasks} · ${Math.round(p.progress * 100)}%`], ['Hours logged', `${n(p.hours)} (${n(p.billableHours)} billable)`], ['Billing', p.billing === 'time' ? 'Time and materials' : 'Fixed price, by stage'], ['Branch (cost centre)', p.branchName], ['Still to bill', fmtAED(n(p.toBill))]]} steps={[{ label: 'Started', sub: fmtDate(p.start), state: 'done' }, { label: `${Math.round(p.progress * 100)}% of tasks done`, sub: `${p.done} of ${p.tasks}`, state: p.progress >= 1 ? 'done' : 'current' }, { label: 'Due', sub: fmtDate(p.end), state: p.status === 'Completed' ? 'done' : 'todo' }]} />}
       aside={<AsideBlock title="Money"><AsideRow label={p.billing === 'time' ? 'Rate' : 'Contract'}>{p.billing === 'time' ? `${fmtAED(n(p.rate))} / h` : fmtAED(n(p.contractValue))}</AsideRow><AsideRow label="Billed">{fmtAED(n(p.billed))}</AsideRow>
         {d.seesCost && <><AsideRow label="Labour">{fmtAED(n(p.labour))}</AsideRow><AsideRow label="Materials"><span data-testid="prj-materials-cost">{p.materials == null ? tr(RESTRICTED) : fmtAED(n(p.materials))}</span></AsideRow><AsideRow label="Margin"><span data-testid="prj-margin-so-far">{p.margin == null ? tr(RESTRICTED) : fmtAED(n(p.margin))}</span></AsideRow><AsideRow label="Budget used">{p.budgetUsed == null ? '—' : `${Math.round(p.budgetUsed * 100)}% of ${fmtAED(n(p.budgetCost))}`}</AsideRow></>}</AsideBlock>}
       top={has('edit') ? <Btn icon={<Pencil size={16} />} disabled={busy} onClick={() => openDrawer({ kind: 'project-edit', id: p.id })} data-testid="prj-edit">Edit</Btn> : undefined}
@@ -104,7 +105,6 @@ export function ServerProjectView({ id }: { id: string }) {
       </Actions> : undefined}>
       {d.seesCost && (p.budgetUsed ?? 0) > p.progress + 0.15 && <p className="banner warn small" data-testid="prj-over">Cost is at {Math.round((p.budgetUsed ?? 0) * 100)}% of budget with {Math.round(p.progress * 100)}% of the tasks done.</p>}
       {p.status === 'Open' && p.tasks > p.done && d.canPost && <p className="small muted" data-testid="prj-why-open">Mark completed shows once every task is done.</p>}
-      <KV items={[['Hours logged', `${n(p.hours)} (${n(p.billableHours)} billable)`], ['Billing', p.billing === 'time' ? 'Time and materials' : 'Fixed price, by stage'], ['Branch (cost centre)', p.branchName], ['Still to bill', fmtAED(n(p.toBill))]]} />
       {(has('bill') || p.invoices.length > 0 || waits.length > 0) && <Section title="Bill the customer">
         <DraftsFrom rows={waits} />
         {has('bill') && !waits.length && (p.billing === 'time'
@@ -169,7 +169,7 @@ function ProjectForm({ d, pr: opened }: { d: SProjects | null; pr?: SProjects['r
       footer={<Actions><Btn variant="primary" disabled={busy || !ready} onClick={save} data-testid="project-save">{pr ? 'Save changes' : 'Create project'}</Btn></Actions>}>
       <div className="form-grid">
         <Field label="Name *"><input value={f.name} onChange={e => set('name')(e.target.value)} placeholder={tAttr('Office lighting upgrade, JLT')} data-testid="project-name" /></Field>
-        <Field label="Customer *" hint={why('customer')}>{held('customer') ? <input value={pr!.customerName} disabled data-testid="project-customer" /> : <MasterSelect kind="customer" newOnServer allowNew value={f.customerId} onChange={set('customerId')} testid="project-customer"><option value="">Choose…</option>{pr && !customers.some(c => c.id === pr.customerId) && <option value={pr.customerId}>{pr.customerName}</option>}{customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect>}</Field>
+        <Field label="Customer *" hint={why('customer')}>{held('customer') ? <input value={pr!.customerName} disabled data-testid="project-customer" /> : <><MasterSelect kind="customer" newOnServer allowNew value={f.customerId} onChange={set('customerId')} testid="project-customer"><option value="">Choose…</option>{pr && !customers.some(c => c.id === pr.customerId) && <option value={pr.customerId}>{pr.customerName}</option>}{customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect>{f.customerId && <PartyRating type="customers" id={f.customerId} />}</>}</Field>
         <Field label="Branch (cost centre) *" hint={why('branch')}>{held('branch') ? <input value={pr!.branchName} disabled data-testid="project-branch" /> : <MasterSelect kind="branch" newOnServer value={branchId} onChange={set('branchId')} testid="project-branch">{branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect>}</Field>
         <Field label="Project manager"><EmployeeSelect value={f.managerId} onChange={set('managerId')} none="Not set" employees={withPerson(d?.employees ?? [], pr?.managerId, pr?.managerName)} branchId={branchId} testid="project-manager" /></Field>
         <Field label="Start *"><input type="date" value={f.start} onChange={e => set('start')(e.target.value)} data-testid="project-start" /></Field>
@@ -381,12 +381,11 @@ export function ServerServiceView({ id }: { id: string }) {
     { label: 'Resolved', sub: c.resolvedOn ? fmtDate(c.resolvedOn) : '', state: c.resolvedOn ? 'done' as const : c.visitDate ? 'current' as const : 'todo' as const }, { label: 'Closed', state: c.status === 'Closed' ? 'done' as const : 'todo' as const }]
   const step = (s: 'schedule' | 'resolve' | 'close', body: object, msg: (r: SServiceCall) => string) => void serverAct(() => serviceStepOnServer(c.id, s, body), msg)
   return (
-    <Drawer wide title={<>{c.no} <StatusBadge status={c.status} /> <StatusBadge status={c.priority} /></>} subtitle={<>{c.customerName} · opened {fmtDate(c.opened)}</>} head={<DocStepper steps={steps} />}
+    <Drawer wide title={<>{c.no} <StatusBadge status={c.status} /> <StatusBadge status={c.priority} /></>} subtitle={<>{c.customerName}</>} head={<DocHead steps={steps} items={[['Opened', fmtDate(c.opened)], ['Problem', c.issue], ['Item', c.sku ?? '—'], ['Serial number', c.serial ?? '—'], ['Warranty check', c.warrantyNote ?? '—'], ['Technician', c.empName ?? '—'], ['Visit', c.visitDate ? fmtDate(c.visitDate) : '—'], ['Resolution', c.resolution ?? '—'], !!c.resolvedOn && ['Resolved', fmtDate(c.resolvedOn)]]} />}
       aside={<AsideBlock title="Response"><AsideRow label="Respond by">{fmtDate(c.due)}</AsideRow><AsideRow label="Warranty">{c.warranty ? 'Covered' : c.warranty === false ? 'Not covered' : 'Not checked'}</AsideRow>{n(c.charge) ? <AsideRow label="Charged">{fmtAED(n(c.charge))}</AsideRow> : null}</AsideBlock>}
       top={has('edit') && !waits.length ? <Btn icon={<Pencil size={16} />} disabled={busy} onClick={() => openDrawer({ kind: 'service-edit', id: c.id })} data-testid="svc-edit">Edit</Btn> : undefined}
       footer={has('close') ? <Actions><Btn variant="primary" disabled={busy} onClick={() => step('close', {}, r => `${r.no} closed.`)} data-testid="svc-close">Close call</Btn></Actions> : undefined}>
       {late && <p className="banner warn small" data-testid="svc-late">Past the response time for a {c.priority.toLowerCase()} call ({fmtDate(c.due)}).</p>}
-      <KV items={[['Problem', c.issue], ['Item', c.sku ?? '—'], ['Serial number', c.serial ?? '—'], ['Warranty check', c.warrantyNote ?? '—'], ['Technician', c.empName ?? '—'], ['Visit', c.visitDate ? fmtDate(c.visitDate) : '—'], ['Resolution', c.resolution ?? '—']]} />
       {c.invoiceId && <p className="small"><button className="link" onClick={() => openDrawer({ kind: 'invoice', id: c.invoiceId! })} data-testid="svc-invoice">Open the visit invoice {c.invoiceNo}</button></p>}
       <DraftsFrom rows={waits} />
       {has('schedule') && !waits.length && <Section title={c.status === 'Open' ? 'Book a visit' : 'Change the visit'}>
@@ -442,7 +441,7 @@ function ServiceForm({ opened }: { opened?: SServiceCall }) {
     <Drawer title={c ? tf('Edit {name}', { name: c.no }) : 'New service call'} cancel={!!c} subtitle="A fault or a visit request from a customer. Enter the serial number to check the warranty."
       footer={<Actions><Btn variant="primary" disabled={busy || !ready} onClick={save} data-testid="svc-save">{c ? 'Save changes' : 'Open call'}</Btn></Actions>}>
       <div className="form-grid">
-        <Field label="Customer *"><MasterSelect kind="customer" newOnServer allowNew value={f.customerId} onChange={v => setF({ ...f, customerId: v })} testid="svc-customer"><option value="">Choose…</option>{c && !customers.some(x => x.id === c.customerId) && <option value={c.customerId}>{c.customerName}</option>}{customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect></Field>
+        <Field label="Customer *"><MasterSelect kind="customer" newOnServer allowNew value={f.customerId} onChange={v => setF({ ...f, customerId: v })} testid="svc-customer"><option value="">Choose…</option>{c && !customers.some(x => x.id === c.customerId) && <option value={c.customerId}>{c.customerName}</option>}{customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect>{f.customerId && <PartyRating type="customers" id={f.customerId} />}</Field>
         <Field label="Priority *"><select value={f.priority} onChange={e => setF({ ...f, priority: e.target.value as SServiceCall['priority'] })} data-testid="svc-priority">{(['Urgent', 'High', 'Medium', 'Low'] as const).map(p => <option key={p}>{p}</option>)}</select></Field>
         <Field label="Problem *" wide><input value={f.issue} onChange={e => setF({ ...f, issue: e.target.value })} placeholder={tAttr('What the customer reports')} data-testid="svc-issue" /></Field>
         <Field label="Serial number" hint={w ? <span className={w.covered ? 'ok-text' : 'warn-text'} data-testid="svc-warranty">{w.note}{w.party ? ` · sold to ${w.party}` : ''}</span> : 'Optional'}><input value={f.serial} onChange={e => setF({ ...f, serial: e.target.value })} placeholder="DB12-2608-00001" data-testid="svc-serial" /></Field>

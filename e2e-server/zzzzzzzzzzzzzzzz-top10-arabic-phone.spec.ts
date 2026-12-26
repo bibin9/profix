@@ -66,8 +66,8 @@ test('Arabic sales order panel: stepper, column headings and footer are in Arabi
   try {
     test.skip(!(await openFirst(page, 'sales/orders')), 'no sales order in this data')
     const d = top(page)
-    // stepper (the order's journey strip, or the step list on an older order)
-    const steps = d.locator('[data-testid="so-journey"], [data-testid="doc-steps"]').first()
+    // the strip under the title (the order's details, and the hint and links with them)
+    const steps = d.locator('[data-testid="so-journey"], [data-testid="doc-facts"]').first()
     if (await steps.count()) { await noEnglish(steps, 'stepper'); expect(await steps.innerText()).toMatch(ARABIC) }
     // column headings of the Lines and Deliveries tables
     for (const id of ['so-lines', 'so-deliveries']) {

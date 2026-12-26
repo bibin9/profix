@@ -14,6 +14,7 @@ import { AiBadge } from '../components/AiBadge'
 import { addDays, fmtAED, fmtDate, today } from '../lib/util'
 import { WhatsAppLinkWithPdf, WhatsAppSend } from '../components/WhatsApp'
 import { draftForReminder, type WaDraft } from '../lib/whatsapp'
+import { FrozenList } from '../drawers/PartyRating'
 
 const tone = (l: ReminderLevel) => (l === 1 ? 'blue' : l === 2 ? 'amber' : 'red') as 'blue' | 'amber' | 'red'
 
@@ -103,6 +104,7 @@ function DemoRemindersPage() {
         ]} rows={rows.map(r => ({ _id: r.customer.id, name: r.customer.name + (r.customer.onStop ? ' · on stop' : ''), stopped: !!r.customer.onStop, amount: r.amount, n: r.invoices.length, oldest: r.oldest, lastLevel: r.last?.level, lastDate: r.last?.date, risk: risk.get(r.customer.id)?.level, next: r.next, nextName: r.next ? levelName(r.next) : '', due: r.due, from: r.from }))} empty="Nothing is overdue. Every customer is paid up." /></div>
       </Section>
 
+      <FrozenList />
       <Section title="Reminders sent">
         <div data-testid="rem-history"><DataTable compact cols={[
           { key: 'no', label: 'Reminder' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'cust', label: 'Customer' },

@@ -15,6 +15,7 @@ import { ExportButton } from '../components/ExportMenu'
 import { rowsReport } from '../lib/share'
 import { rowKey } from '../lib/party360'
 import { printHtml } from '../lib/printDoc'
+import { docColour, headCss, letterhead } from '../lib/letterhead'
 import { t as tx, tf } from '../lib/i18n'
 import { cx, downloadText, fmtAED, fmtDate, fmtQty, today } from '../lib/util'
 
@@ -133,11 +134,11 @@ export function PageOutput({ title, sub, tiles, groups, rows, item, note }: { ti
   const cells = (r: TxRow) => item ? [fmtDate(r.date), r.kind, r.no, r.party ?? '', fmtQty(r.qty ?? 0)]
     : [fmtDate(r.date), r.kind, r.no, r.due ? fmtDate(r.due) : '', r.amount != null ? fmtAED(r.amount) : '', r.balance != null ? fmtAED(r.balance) : '', r.status ?? '']
   const right = (i: number) => (item ? i === 4 : i === 4 || i === 5) ? ' class="n"' : ''
-  const sheet = () => `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>body{font:12px/1.45 system-ui,sans-serif;color:#1e293b;margin:28px}h1{font-size:20px;margin:0}h2{font-size:13px;margin:0 0 4px}
+  const sheet = () => `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>body{font:12px/1.45 system-ui,sans-serif;color:#1e293b;margin:28px}${headCss(docColour(idx.data.company))}h2{font-size:13px;margin:0 0 4px}
     .sub{color:#64748b;margin:2px 0 14px}.tiles{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}.tiles div{border:1px solid #cbd5e1;border-radius:8px;padding:8px 12px}.tiles span{display:block;color:#64748b;font-size:11px}
     .groups{columns:2;column-gap:28px;margin-bottom:8px}.groups section{break-inside:avoid;margin-bottom:12px}
     dl{display:grid;grid-template-columns:140px 1fr;gap:4px 12px;margin:0}dt{color:#64748b}dd{margin:0;overflow-wrap:anywhere}table{width:100%;border-collapse:collapse}th,td{border-bottom:1px solid #e2e8f0;padding:5px 6px;text-align:left}td.n,th.n{text-align:right}</style></head><body>
-    <div style="color:#64748b">${esc(company)}</div><h1>${esc(title)}</h1><div class="sub">${esc(sub)}</div>
+    ${letterhead(idx.data.company, [title, ''])}<div class="sub">${esc(sub)}</div>
     <div class="tiles">${tiles.map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div>
     <div class="groups">${groups.filter(g => g[1].length).map(([h, facts]) => `<section><h2>${esc(h)}</h2><dl>${facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl></section>`).join('')}</div>
     ${note ? `<p><b>${esc(tx('Transactions'))}:</b> ${esc(note)}</p>` : ''}<table><thead><tr>${heads.map((h, i) => `<th${right(i)}>${h}</th>`).join('')}</tr></thead><tbody>

@@ -4,7 +4,7 @@ import { MasterSelect } from '../components/MasterSelect'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { useApp } from '../lib/store'
 import type { Asset } from '../lib/types'
-import { Drawer, Section, KV, StatusBadge, Field, DocStepper, AsideBlock, AsideRow } from '../components/ui'
+import { Drawer, Section, KV, StatusBadge, Field, AsideBlock, AsideRow, DocHead } from '../components/ui'
 import { Btn, Actions, Postings } from './common'
 import { History } from '../components/Approvals'
 import { WorkflowBar } from '../components/Customize'
@@ -114,7 +114,7 @@ export function ClaimView({ id }: { id: string }) {
     { label: c.status === 'Rejected' ? 'Rejected' : 'Approved', sub: c.decidedOn ? fmtDate(c.decidedOn) : '', state: c.decidedOn ? 'done' as const : 'current' as const },
     { label: 'Reimbursed', sub: c.paidOn ? fmtDate(c.paidOn) : '', state: c.paidOn ? 'done' as const : c.status === 'Approved' ? 'current' as const : 'todo' as const }]
   return (
-    <Drawer wide title={<>{c.no} <StatusBadge status={c.status} /></>} subtitle={<>{emp?.name} · {fmtDate(c.date)}</>} head={c.status === 'Rejected' ? undefined : <DocStepper steps={steps} />}
+    <Drawer wide title={<>{c.no} <StatusBadge status={c.status} /></>} subtitle={emp?.name} head={<DocHead steps={c.status === 'Rejected' ? undefined : steps} items={[['Submitted', fmtDate(c.date)], !!c.decidedOn && [c.status === 'Rejected' ? 'Rejected' : 'Approved', fmtDate(c.decidedOn)], !!c.paidOn && ['Reimbursed', fmtDate(c.paidOn)], ['Total', fmtAED(claimTotal(c))], ['Branch', idx.data.branches.find(b => b.id === emp?.branchId)?.name ?? ''], ['Reimbursed from', c.bankAccount ? idx.data.accounts.find(a => a.code === c.bankAccount)?.name ?? '' : '—']]} />}
       aside={<AsideBlock title="Claim"><AsideRow label="Expenses">{fmtAED(claimTotal(c) - vat)}</AsideRow><AsideRow label="VAT recoverable">{fmtAED(vat)}</AsideRow><AsideRow label="Total">{fmtAED(claimTotal(c))}</AsideRow>{c.decidedBy ? <AsideRow label="Decided by">{name(c.decidedBy)}</AsideRow> : null}</AsideBlock>}
       footer={c.status === 'Submitted' || c.status === 'Approved' ? <Actions>
         {c.status === 'Submitted' && <><Btn perm={['finance', 'post']} variant="danger" disabled={busy} onClick={() => decide(false, `${c.no} rejected.`)} data-testid="claim-reject">Reject</Btn>
@@ -128,7 +128,6 @@ export function ClaimView({ id }: { id: string }) {
       {c.status === 'Submitted' && <Field label="Note (required to reject)"><input value={note} onChange={e => setNote(e.target.value)} placeholder={tAttr('Receipt missing, not a business expense…')} data-testid="claim-note" /></Field>}
       {c.status === 'Approved' && <Field label="Pay from"><MasterSelect kind="bank" newOnServer value={bank} onChange={v => setBank(v)} testid="claim-bank">{idx.data.accounts.filter(a => a.bank).map(a => <option key={a.code} value={a.code}>{a.name}</option>)}</MasterSelect></Field>}
       {c.journalId && <p className="small"><button className="link" onClick={() => openDrawer({ kind: 'journal', id: c.journalId! })}>{tx('See the expense journal')}</button></p>}
-      <KV items={[['Employee', emp?.name ?? ''], ['Branch', idx.data.branches.find(b => b.id === emp?.branchId)?.name ?? ''], ['Reimbursed from', c.bankAccount ? idx.data.accounts.find(a => a.code === c.bankAccount)?.name ?? '' : '—']]} />
       <RecordDetails ledger={server && can('finance', 'view') && c.status !== 'Submitted' && c.status !== 'Rejected'}>{server && can('finance', 'view') && c.status !== 'Submitted' && c.status !== 'Rejected' && <Postings sourceId={c.id} />}
       <History docId={c.id} /></RecordDetails>
     </Drawer>

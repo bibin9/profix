@@ -7,7 +7,7 @@ import { useApp } from '../lib/store'
 import { advances, advLeft, advRecovered, applyTermsTo, assignTerms, openInstalments, payAdvance, recoverAdvance, recoverableBills, saveTerms, schedule, suggestedRecovery, termsList, type TermLine } from '../lib/terms'
 import { DataTable } from '../components/DataTable'
 import { Btn, PageHeader, Section, Badge, Field, FormCtl, StatusBadge } from '../components/ui'
-import { DepositUses } from '../drawers/Deposit'
+import { AdvancePrint, DepositUses } from '../drawers/Deposit'
 import { depositStatus } from '../lib/deposits'
 import { Kpi } from '../components/Kpi'
 import { fmtAED, fmtDate, today } from '../lib/util'
@@ -67,7 +67,7 @@ export function SupplierAdvancesPage() {
         <div className="inline-form"><Btn variant="primary" disabled={busy || !f.supplierId} onClick={pay} data-testid="adv-save">Pay advance</Btn><FormCtl dirty={JSON.stringify(f) !== JSON.stringify(advBlank())} onReset={() => setF(advBlank())} /><Btn onClick={() => setAdd(false)}>Cancel</Btn></div>
       </Section>}
 
-      {a && <Section title={<>{a.no} · {sup(a.supplierId)} <Badge tone={advLeft(a) > 0 ? 'amber' : 'green'}>{advLeft(a) > 0 ? `${fmtAED(advLeft(a))} to recover` : 'Recovered'}</Badge></>} actions={<Btn onClick={() => setSel(null)}>Close</Btn>}>
+      {a && <Section title={<>{a.no} · {sup(a.supplierId)} <Badge tone={advLeft(a) > 0 ? 'amber' : 'green'}>{advLeft(a) > 0 ? `${fmtAED(advLeft(a))} to recover` : 'Recovered'}</Badge></>} actions={<><AdvancePrint side="supplier" id={a.id} /><Btn onClick={() => setSel(null)}>Close</Btn></>}>
         <div data-testid="adv-detail">
           <p className="small muted">Paid {fmtDate(a.date)} · {fmtAED(a.amount)}{a.poId ? ` against ${d.pos.find(p => p.id === a.poId)?.no}` : ''} · recovered at {a.recoveryPct}% of each bill{a.note ? ` · ${a.note}` : ''}</p>
           {server && a.uses ? <DepositUses side="supplier" id={a.id} uses={a.uses} /> : <DataTable compact cols={[{ key: 'date', label: 'Date', type: 'date' }, { key: 'bill', label: 'Bill' }, { key: 'amount', label: 'Recovered', type: 'aed', total: true }]}

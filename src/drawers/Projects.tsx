@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { ProfileLink } from '../components/ProfileLink'
 import { MasterSelect } from '../components/MasterSelect'
 import { useApp } from '../lib/store'
-import { Drawer, Section, KV, StatusBadge, Field, DocStepper, AsideBlock, AsideRow } from '../components/ui'
+import { Drawer, Section, StatusBadge, Field, AsideBlock, AsideRow, DocHead } from '../components/ui'
 import { Btn, Actions } from './common'
 import { History } from '../components/Approvals'
 import { CustomFieldsSection } from '../components/Customize'
@@ -12,6 +12,7 @@ import { createProject, setProjectStatus, addTask, logTime, projectSummary, bill
 import { tracking } from '../lib/stock'
 import type { ServicePriority } from '../lib/types'
 import { addDays, fmtAED, fmtDate, today } from '../lib/util'
+import { PartyRating } from './PartyRating'
 
 export function ProjectView({ id }: { id: string }) {
   const { idx, act, user, busy, openDrawer, can } = useApp()
@@ -26,14 +27,13 @@ export function ProjectView({ id }: { id: string }) {
   const byPerson = [...new Set(ts.map(t => t.empId))].map(e => ({ e, h: ts.filter(t => t.empId === e).reduce((a, t) => a + t.hours, 0) })).sort((a, b) => b.h - a.h)
   return (
     <Drawer wide title={<>{p.no} <StatusBadge status={p.status} /></>} subtitle={<>{p.name} · <ProfileLink type="customers" id={p.customerId} /> · managed by {emp(p.manager)}</>}
-      head={<DocStepper steps={[{ label: 'Started', sub: fmtDate(p.start), state: 'done' }, { label: `${Math.round(s.progress * 100)}% of tasks done`, sub: `${s.done} of ${s.tasks}`, state: s.progress >= 1 ? 'done' : 'current' }, { label: 'Due', sub: fmtDate(p.end), state: p.status === 'Completed' ? 'done' : 'todo' }]} />}
+      head={<DocHead items={[['Started', fmtDate(p.start)], ['Due', fmtDate(p.end)], ['Tasks done', `${s.done} / ${s.tasks} · ${Math.round(s.progress * 100)}%`], ['Hours logged', `${s.hours} (${s.billableHours} billable)`], ['Billing', p.billing === 'time' ? 'Time and materials' : 'Fixed price, by stage'], ['Cost centre', idx.branches.get(p.branchId)?.name ?? ''], ['Still to bill', fmtAED(s.toBill)]]} steps={[{ label: 'Started', sub: fmtDate(p.start), state: 'done' }, { label: `${Math.round(s.progress * 100)}% of tasks done`, sub: `${s.done} of ${s.tasks}`, state: s.progress >= 1 ? 'done' : 'current' }, { label: 'Due', sub: fmtDate(p.end), state: p.status === 'Completed' ? 'done' : 'todo' }]} />}
       aside={<AsideBlock title="Money"><AsideRow label={p.billing === 'time' ? 'Rate' : 'Contract'}>{p.billing === 'time' ? `${fmtAED(p.rate)} / h` : fmtAED(p.contractValue)}</AsideRow><AsideRow label="Billed">{fmtAED(s.billed)}</AsideRow><AsideRow label="Labour">{fmtAED(s.labour)}</AsideRow><AsideRow label="Materials">{fmtAED(s.materials)}</AsideRow><AsideRow label="Margin">{fmtAED(s.margin)}</AsideRow><AsideRow label="Budget used">{s.budgetUsed == null ? '—' : `${Math.round(s.budgetUsed * 100)}% of ${fmtAED(p.budgetCost)}`}</AsideRow></AsideBlock>}
       footer={p.status === 'Open' ? <Actions>
         <Btn perm={['projects', 'create']} onClick={() => openDrawer({ kind: 'time-new', projectId: p.id })} data-testid="prj-log">Log time</Btn>
         <Btn perm={['projects', 'post']} disabled={busy} onClick={() => act(d => setProjectStatus(d, p.id, 'Completed', user.id), `${p.no} completed.`)} data-testid="prj-complete">Mark completed</Btn>
       </Actions> : undefined}>
       {(s.budgetUsed ?? 0) > s.progress + 0.15 && <p className="banner warn small" data-testid="prj-over">Cost is at {Math.round((s.budgetUsed ?? 0) * 100)}% of budget with {Math.round(s.progress * 100)}% of the tasks done.</p>}
-      <KV items={[['Hours logged', `${s.hours} (${s.billableHours} billable)`], ['Billing', p.billing === 'time' ? 'Time and materials' : 'Fixed price, by stage'], ['Cost centre', idx.branches.get(p.branchId)?.name ?? ''], ['Still to bill', fmtAED(s.toBill)]]} />
       {p.status === 'Open' && <Section title="Bill the customer">
         {p.billing === 'time'
           ? <><p className="small">{s.unbilledHours} billable hours not yet invoiced, at {fmtAED(p.rate)} an hour: <b>{fmtAED(s.toBill)}</b> before VAT.</p>
@@ -73,7 +73,7 @@ export function ProjectNew() {
       footer={<Actions><Btn perm={['projects', 'create']} variant="primary" disabled={busy} onClick={save} data-testid="project-save">Create project</Btn></Actions>}>
       <div className="form-grid">
         <Field label="Name"><input value={f.name} onChange={set('name')} placeholder={tAttr('Office lighting upgrade, JLT')} data-testid="project-name" /></Field>
-        <Field label="Customer"><MasterSelect kind="customer" allowNew value={f.customerId} onChange={v => set('customerId')({ target: { value: v } })}>{idx.data.customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect></Field>
+        <Field label="Customer"><MasterSelect kind="customer" allowNew value={f.customerId} onChange={v => set('customerId')({ target: { value: v } })}>{idx.data.customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect>{f.customerId && <PartyRating type="customers" id={f.customerId} />}</Field>
         <Field label="Branch (cost centre)"><select value={f.branchId} onChange={set('branchId')}>{idx.data.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
         <Field label="Project manager"><select value={f.manager} onChange={set('manager')}>{idx.data.employees.filter(e => e.status !== 'Left').map(e => <option key={e.id} value={e.id}>{e.name}</option>)}</select></Field>
         <Field label="Start"><input type="date" value={f.start} onChange={set('start')} /></Field>
@@ -121,11 +121,10 @@ export function ServiceView({ id }: { id: string }) {
   const steps = [{ label: 'Opened', sub: fmtDate(c.opened), state: 'done' as const }, { label: 'Visit booked', sub: c.visitDate ? fmtDate(c.visitDate) : '', state: c.visitDate ? 'done' as const : 'current' as const },
     { label: 'Resolved', sub: c.resolvedOn ? fmtDate(c.resolvedOn) : '', state: c.resolvedOn ? 'done' as const : c.visitDate ? 'current' as const : 'todo' as const }, { label: 'Closed', state: c.status === 'Closed' ? 'done' as const : 'todo' as const }]
   return (
-    <Drawer wide title={<>{c.no} <StatusBadge status={c.status} /> <StatusBadge status={c.priority} /></>} subtitle={<><ProfileLink type="customers" id={c.customerId} /> · opened {fmtDate(c.opened)}</>} head={<DocStepper steps={steps} />}
+    <Drawer wide title={<>{c.no} <StatusBadge status={c.status} /> <StatusBadge status={c.priority} /></>} subtitle={<><ProfileLink type="customers" id={c.customerId} /></>} head={<DocHead steps={steps} items={[['Opened', fmtDate(c.opened)], ['Problem', c.issue], ['Item', c.sku ?? '—'], ['Serial number', c.serial ?? '—'], ['Technician', idx.data.employees.find(e => e.id === c.empId)?.name ?? '—'], ['Visit', c.visitDate ? fmtDate(c.visitDate) : '—'], ['Resolution', c.resolution ?? '—'], !!c.resolvedOn && ['Resolved', fmtDate(c.resolvedOn)]]} />}
       aside={<AsideBlock title="Response"><AsideRow label="Respond by">{fmtDate(due)}</AsideRow><AsideRow label="Warranty">{c.warranty ? 'Covered' : c.warranty === false ? 'Not covered' : 'Not checked'}</AsideRow>{c.charge ? <AsideRow label="Charged">{fmtAED(c.charge)}</AsideRow> : null}</AsideBlock>}
       footer={c.status === 'Resolved' ? <Actions><Btn perm={['projects', 'create']} variant="primary" disabled={busy} onClick={() => act(d => closeCall(d, c.id, user.id), `${c.no} closed.`)} data-testid="svc-close">Close call</Btn></Actions> : undefined}>
       {late && <p className="banner warn small" data-testid="svc-late">Past the response time for a {c.priority.toLowerCase()} call ({fmtDate(due)}).</p>}
-      <KV items={[['Problem', c.issue], ['Item', c.sku ?? '—'], ['Serial number', c.serial ?? '—'], ['Technician', idx.data.employees.find(e => e.id === c.empId)?.name ?? '—'], ['Visit', c.visitDate ? fmtDate(c.visitDate) : '—'], ['Resolution', c.resolution ?? '—']]} />
       {c.invoiceId && <p className="small"><button className="link" onClick={() => openDrawer({ kind: 'invoice', id: c.invoiceId! })}>{tx('Open the visit invoice')}</button></p>}
       {(c.status === 'Open' || c.status === 'Scheduled') && <Section title={c.status === 'Open' ? 'Book a visit' : 'Change the visit'}>
         <div className="form-grid">
@@ -156,7 +155,7 @@ export function ServiceNew() {
     <Drawer title="New service call" subtitle="A fault or a visit request from a customer. Enter the serial number to check the warranty."
       footer={<Actions><Btn perm={['projects', 'create']} variant="primary" disabled={busy} onClick={save} data-testid="svc-save">Open call</Btn></Actions>}>
       <div className="form-grid">
-        <Field label="Customer"><MasterSelect kind="customer" allowNew value={f.customerId} onChange={v => setF({ ...f, customerId: v })} testid="svc-customer">{idx.data.customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect></Field>
+        <Field label="Customer"><MasterSelect kind="customer" allowNew value={f.customerId} onChange={v => setF({ ...f, customerId: v })} testid="svc-customer">{idx.data.customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect>{f.customerId && <PartyRating type="customers" id={f.customerId} />}</Field>
         <Field label="Priority"><select value={f.priority} onChange={e => setF({ ...f, priority: e.target.value as ServicePriority })} data-testid="svc-priority">{(['Urgent', 'High', 'Medium', 'Low'] as const).map(p => <option key={p}>{p}</option>)}</select></Field>
         <Field label="Problem" wide><input value={f.issue} onChange={e => setF({ ...f, issue: e.target.value })} placeholder={tAttr('What the customer reports')} data-testid="svc-issue" /></Field>
         <Field label="Serial number" hint={w ? <span className={w.covered ? 'ok-text' : 'warn-text'} data-testid="svc-warranty">{w.note}{w.party ? ` · sold to ${w.party}` : ''}</span> : 'Optional'}><input value={f.serial} onChange={e => setF({ ...f, serial: e.target.value })} placeholder="DB12-2608-00001" data-testid="svc-serial" /></Field>

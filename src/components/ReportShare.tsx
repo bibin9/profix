@@ -1,4 +1,5 @@
 /* Export (Excel, PDF, CSV, HTML in one menu) and WhatsApp on every report, next to Help above the page. */
+import { PrintBrand } from './PrintBrand'
 import { tAttr } from '../lib/i18n'
 import { t } from '../lib/i18n'
 import { useState } from 'react'
@@ -46,7 +47,7 @@ export function ReportShare() {
   const openWa = () => {
     const r = read(); setWa({ r, text: whatsAppText(r), phone: '', attach: true, attachPdf: false })
     setPdf({ state: 'making' })
-    htmlToPdf(reportHtml(r), r.title).then(bytes => setPdf({ bytes, state: 'ready' }), () => setPdf({ state: 'failed' }))
+    htmlToPdf(reportHtml({ ...r, logo: idx.data.company.logo }), r.title).then(bytes => setPdf({ bytes, state: 'ready' }), () => setPdf({ state: 'failed' }))
   }
   const send = async () => {
     if (!wa) return
@@ -88,8 +89,8 @@ export function ReportShare() {
   )
 }
 
-/** A heading for the printed page, for reports that do not print their own. */
+/** The company's heading and logo on a printed screen (reports, count sheet, VAT return, trade papers…), where the screen prints none of its own. */
 export function ReportPrintHead() {
   const { idx } = useApp()
-  return <div className="share-print-head"><div className="print-brand">{idx.data.company.legalName} · TRN {idx.data.company.trn} · prepared in PROfix</div><div>Printed {fmtDate(today())}</div></div>
+  return <div className="share-print-head"><PrintBrand>{idx.data.company.legalName} · TRN {idx.data.company.trn} · prepared in PROfix</PrintBrand><div>Printed {fmtDate(today())}</div></div>
 }
