@@ -11,10 +11,17 @@ test.beforeEach(async ({ page }) => {
   await page.addLocatorHandler(page.getByTestId('tour'), async () => { await page.getByRole('button', { name: 'Skip tour' }).click() })
 })
 const as = async (page: Page, role: string) => { await page.goto('/#/reports'); await page.getByTestId('user-menu').click(); await page.getByTestId('as-' + role).click() }
+/** 24 Dec: a party's documents offer only the currencies allowed for it, so the test first allows the ones it types in. */
+const allow = async (page: Page, type: 'customers' | 'suppliers', id: string, ...currencies: string[]) => {
+  await page.goto(`/?panel=${encodeURIComponent(JSON.stringify({ kind: 'profile', of: { type, id } }))}#/home`); await page.getByTestId('profile-edit').click()
+  for (const c of currencies) await page.getByTestId('party-allowed-add').selectOption(c)
+  await page.getByTestId('party-save').click(); await expect(page.getByTestId('party-allowed-add')).toHaveCount(0)
+}
 const dialog = (page: Page) => page.getByRole('dialog').last()
 const addLine = async (page: Page, sku: string) => { await addItem(dialog(page), sku) }
 
 test('sales in USD: order with prices typed in dollars, invoice, part delivery, then Finance receives the dollars from the receipt screen', async ({ page }, info) => {
+  await allow(page, 'customers', 'c1', 'USD')
   await as(page, 'sales')
   await page.goto('/#/sales/orders')
   await page.getByRole('button', { name: 'New sales order' }).click()
@@ -66,6 +73,7 @@ test('sales in USD: order with prices typed in dollars, invoice, part delivery, 
 })
 
 test('quotation in EUR carries to the sales order; Muscat customer starts in OMR and can be switched to AED', async ({ page }, info) => {
+  await allow(page, 'customers', 'c2', 'EUR'); await allow(page, 'customers', 'c11', 'AED')
   await as(page, 'sales')
   await page.goto('/#/sales/quotations')
   await page.getByRole('button', { name: 'New quotation' }).click()
@@ -101,6 +109,7 @@ test('quotation in EUR carries to the sales order; Muscat customer starts in OMR
 })
 
 test('purchase in GBP: order, receive part, bill from the order, pay in pounds from the supplier payment screen', async ({ page }, info) => {
+  await allow(page, 'suppliers', 's2', 'GBP')
   await page.goto('/#/procurement/orders')
   await page.getByRole('button', { name: /New purchase order|New PO/ }).first().click()
   await page.getByTestId('po-supplier').selectOption('s2')
@@ -143,6 +152,7 @@ test('purchase in GBP: order, receive part, bill from the order, pay in pounds f
 })
 
 test('finance: expense bill and journal in a foreign currency; warehouse and HR cannot raise them', async ({ page }, info) => {
+  await allow(page, 'suppliers', 's2', 'EUR')
   await as(page, 'finance')
   await page.goto('/#/finance/bills')
   await page.getByRole('button', { name: /New/ }).first().click()
