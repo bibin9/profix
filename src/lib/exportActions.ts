@@ -35,7 +35,7 @@ export function useScreenReport() {
 
 /** Builds every format the screen did not give from the report read off the screen. */
 export function useExportActions(read: () => ShareReport, own: ExportHandlers = {}) {
-  const { toast } = useApp()
+  const { toast, idx } = useApp()
   const withTables = (): ShareReport | null => {
     const r = read()
     if (!r.tables.length) { toast('err', 'There is nothing to export on this screen yet. Change the filters so it shows some rows.'); return null }
@@ -46,7 +46,7 @@ export function useExportActions(read: () => ShareReport, own: ExportHandlers = 
     excel: () => { const r = withTables(); if (!r) return; const n = name(r, 'xlsx'); downloadBytes(n, reportXlsx(r)); toast('ok', `Exported ${n}.`) },
     pdf: () => { toast('info', 'Choose "Save as PDF" as the printer to save it as a PDF.'); setTimeout(() => window.print(), 150) },
     csv: () => { const r = withTables(); if (!r) return; const n = name(r, 'csv'); downloadText(n, reportCsv(r)); toast('ok', `Exported ${n}.`) },
-    html: () => { const r = withTables(); if (!r) return; const n = name(r, 'html'); downloadText(n, reportHtml(r), 'text/html;charset=utf-8'); toast('ok', `Exported ${n}.`) },
+    html: () => { const r = withTables(); if (!r) return; const n = name(r, 'html'); downloadText(n, reportHtml({ ...r, logo: idx.data.company.logo }), 'text/html;charset=utf-8'); toast('ok', `Exported ${n}.`) },
   }
   return (f: ExportFormat) => (own[f] ?? make[f])()
 }

@@ -1,3 +1,6 @@
+import { Eye } from 'lucide-react'
+import { printView } from '../lib/printDoc'
+import { stockEntryView } from '../lib/officePaper'
 import { firstStore } from '../components/CrmFields'
 import { RelatedDocs } from './Related'
 import { ItemCols, ItemHeads } from '../components/ItemFacts'
@@ -29,7 +32,7 @@ export function STEView({ id }: { id: string }) {
   const count = e.purpose === 'Stock Count'
   const acc = idx.data.accounts.find(a => a.code === e.account)
   return (
-    <Drawer wide del={{ type: 'stock_adjustment', id: e.id }} title={<>{e.no} <StatusBadge status={e.purpose} /></>} subtitle={<>{idx.whs.get(e.wh)?.name} · {fmtDate(e.date)} · {e.damageType ? `${e.damageType} · ` : ''}{e.reason}</>}
+    <Drawer wide del={{ type: 'stock_adjustment', id: e.id }} top={<Btn icon={<Eye size={16} />} onClick={() => printView(idx.data, stockEntryView(e))} data-testid="ste-print">{tx('Preview / PDF')}</Btn>} title={<>{e.no} <StatusBadge status={e.purpose} /></>} subtitle={<>{idx.whs.get(e.wh)?.name} · {fmtDate(e.date)} · {e.damageType ? `${e.damageType} · ` : ''}{e.reason}</>}
       aside={<AsideBlock title="Value"><AsideRow label={count ? 'Net difference' : 'Stock value'}>{fmtAED(value)}</AsideRow><AsideRow label="Posted to">{acc ? `${acc.code} ${acc.name}` : e.account}</AsideRow>{e.projectId && <AsideRow label="Project"><span data-testid="ste-project-of">{e.projectName ?? (idx.data.projects ?? []).find(p => p.id === e.projectId)?.name ?? ''}</span></AsideRow>}<AsideRow label="By">{idx.data.users.find(u => u.id === e.by)?.name ?? ''}</AsideRow></AsideBlock>}>
       <table data-qcols={count ? '4 5 6' : '4'} className="dt"><thead><tr><th>{tx('Item')}</th><ItemHeads />{count && <th className="num">{tx('System')}</th>}{count && <th className="num">{tx('Counted')}</th>}<th className="num">{count ? 'Difference' : 'Quantity'}</th><th className="num">{tx('Unit cost')}</th><th className="num">{tx('Value')}</th><th>{tx('Lots / serials')}</th></tr></thead>
         <tbody>{e.lines.map(l => { const m = mv.find(x => x.sku === l.sku); const c = m ? idx.movCost.get(m.id) ?? 0 : 0

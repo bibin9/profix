@@ -1,5 +1,6 @@
 /* Sales Reports: every sales report on one screen, the way the old ERP lists them.
    Pick a report on the left, Detailed or Summary, dates and filters at the top. */
+import { PrintBrand } from '../components/PrintBrand'
 import { useMemo, useState } from 'react'
 import { DateSlicer } from '../components/DateSlicer'
 import { FieldLabel } from '../components/FieldHelp'
@@ -59,7 +60,7 @@ export function SalesReportsPage() {
           <Btn icon={<Wand2 size={16} />} onClick={() => builderLink(spec)} data-testid="sr-builder">Customise</Btn>
         </>} />
       <div className="print-header">
-        <div className="print-brand">{idx.data.company.legalName} · TRN {idx.data.company.trn} · prepared in PROfix</div>
+        <PrintBrand>{idx.data.company.legalName} · TRN {idx.data.company.trn} · prepared in PROfix</PrintBrand>
         <h1>{def.name}</h1><div>{period}</div>
       </div>
       <div className={cx('rb', side.off && 'rb-side-off')}>

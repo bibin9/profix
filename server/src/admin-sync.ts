@@ -10,6 +10,7 @@
 import { createPool, type Db } from './db.js'
 import { hashPassword } from './password.js'
 import { seedSample, seedOpeningStock } from './sample.js'
+import { renameSampleCompany } from './brand-rename.js'
 import { pathToFileURL } from 'node:url'
 
 export async function syncAdmin(db: Db) {
@@ -51,5 +52,10 @@ export async function syncAdmin(db: Db) {
 // run as a script (the release step): its own connection
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const db = createPool(process.env.DATABASE_OWNER_URL)
-  try { await syncAdmin(db) } finally { await db.end() }
+  try {
+    await syncAdmin(db)
+    // a name that cannot be changed (for example already taken) never stops a release
+    const renamed = await renameSampleCompany(db).catch(e => { console.error('brand-rename failed:', e); return 0 })
+    if (renamed) console.log(`brand-rename: ${renamed} sample company name(s) now say Delmon.`)
+  } finally { await db.end() }
 }
