@@ -63,8 +63,9 @@ test('hours are corrected from the Timesheets list until they are invoiced', asy
   await signIn(page, 'layla'); const c = await post(page, '/customers', { name: `Hourly client ${n}`, phone: '+971501112233', city: 'Dubai', creditDays: 30, creditLimit: '0' }), name = `Site visits ${n}`
   await post(page, '/projects', { name, customerId: c.id, branchId: 'BR-DXB', start: day(-10), end: day(30), billing: 'time', contractValue: '0', budgetCost: '0', rate: '180' })
   await openProject(page, name); await page.getByTestId('prj-log').click()
-  // the list starts with + New employee and Choose, so take the first real person
-  const emp = page.getByTestId('time-emp'); await emp.selectOption(await emp.locator('option').evaluateAll(o => (o as HTMLOptionElement[]).map(x => x.value).find(v => v && !v.startsWith('_'))!)); await page.getByTestId('time-hours').fill('3'); await page.getByTestId('time-note').fill('Survey'); await page.getByTestId('time-save').click()
+  // the people load with the form, and the list starts with + New employee and Choose: take the first real person
+  const emp = page.getByTestId('time-emp'), people = () => emp.locator('option').evaluateAll(o => (o as HTMLOptionElement[]).map(x => x.value).filter(v => v && !v.startsWith('_')))
+  await expect.poll(async () => (await people()).length).toBeGreaterThan(0); await emp.selectOption((await people())[0]); await page.getByTestId('time-hours').fill('3'); await page.getByTestId('time-note').fill('Survey'); await page.getByTestId('time-save').click()
   const p = (await list(page, '/projects')).find(x => x.name === name)!
   await go(page, '/#/projects/timesheets')
   const row = page.getByRole('row', { name: new RegExp(name) }).first(), edit = row.locator('[data-testid^="ts-edit-"]'); await themed(edit); await shot(page, 'hours-1-list')
