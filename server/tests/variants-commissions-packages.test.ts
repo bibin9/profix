@@ -160,3 +160,46 @@ test('packages: a wrong packing is undone before it ships and the delivery goes 
   const f = await ok(get('/api/packages', FIN))
   assert.deepEqual(f.packages.find((x: Row) => x.id === k2.id).actions, [])
 })
+
+/* 26 Dec (client): the common brand and description go on every variant, one variant can have its own, and a family can vary by more than three attributes. */
+test('variants: the common brand and description go on every variant and stay editable; more than three attributes; codes stay within 30 characters', async () => {
+  const at = (name: string, ...v: string[]) => ({ name, values: v.map(value => ({ value })) })
+  const attributes = [at('Wattage', '12W', '18W'), at('Colour', 'Warm white', 'Daylight'), at('Shape', 'Round'), at('Beam angle', '60 degrees'), at('Dimming', 'Dimmable', 'Fixed')]
+  const DESC = 'Slim recessed panel with driver, 3 year warranty'
+  const t = await ok(send('/api/item-templates', { sku: 'PANEL-FIVE', name: 'Slim panel', cost: '10', price: '20', brand: 'Philips', description: DESC, attributes }, WH))
+  assert.equal(t.made.length, 8); assert.equal(t.brand, 'Philips'); assert.equal(t.description, DESC)
+  for (const v of t.variants) { assert.equal(v.brand, 'Philips'); assert.equal(v.description, DESC); assert.ok(v.sku.length <= 30, v.sku); assert.equal(Object.keys(v.values).length, 5) }
+  assert.equal((await send('/api/item-templates', { sku: 'TOO-MANY', name: 'Too many', cost: '1', price: '2', attributes: Array.from({ length: 11 }, (_, i) => at(`A${i}`, 'x')) }, WH)).statusCode, 400)
+  // ten attributes of twenty values are counted, never listed
+  const big = await send('/api/item-templates', { sku: 'BIG', name: 'Big', cost: '1', price: '2', attributes: Array.from({ length: 10 }, (_, i) => at(`A${i}`, ...Array.from({ length: 20 }, (_, j) => `v${j}`))) }, WH)
+  assert.equal(big.statusCode, 400); assert.match(big.json().message, /more than 200/)
+  // one variant gets its own words; then the family's change: the others follow, that one keeps its own
+  const item = (sku: string) => ok(get(`/api/items/${sku}`, WH))
+  const put = async (sku: string, over: object) => { const i = await item(sku); return ok(app.inject({ method: 'PUT', url: `/api/items/${sku}`, headers: { cookie: WH }, payload: { name: i.name, uom: i.uom, category: i.category, group: i.group, stdCost: i.stdCost, salePrice: i.salePrice, version: i.version, active: i.active, barcode: i.barcode, ...over } })) }
+  const [one, two] = t.variants.map((v: Row) => v.sku) as string[]
+  await put(one!, { brand: 'Osram', description: 'Special for the lobby' })
+  await put('PANEL-FIVE', { brand: 'Signify', description: 'New common words' })
+  assert.equal((await item(one!)).description, 'Special for the lobby'); assert.equal((await item(one!)).brand, 'Osram')
+  assert.equal((await item(two!)).description, 'New common words'); assert.equal((await item(two!)).brand, 'Signify')
+  assert.equal((await item('PANEL-FIVE')).active, false)
+  // a price change alone never touches them
+  await put('PANEL-FIVE', { salePrice: '25' })
+  assert.equal((await item(one!)).description, 'Special for the lobby')
+  // a sales order line takes the variant's own description, and the one typed on the line wins
+  const so = await ok(send('/api/sales-orders', { customerId: 'c1', wh: 'WH-DXB-MAIN', lines: [{ sku: one, qty: 1 }, { sku: two, qty: 1, description: 'Typed on this order' }] }, SAL))
+  assert.deepEqual(so.lines.map((l: Row) => l.description), ['Special for the lobby', 'Typed on this order'])
+})
+
+test('variants: a family from the preview: own words for one variant; a missing one made later is complete and none is made twice; varying by Brand', async () => {
+  const f = await ok(send('/api/item-templates', { sku: 'PENFAM', name: 'Pen', cost: '1', price: '2', brand: 'Faber', description: 'Ball pen, box of 12', attributes: [{ name: 'Ink', values: [{ value: 'Black' }, { value: 'Blue' }, { value: 'Red' }] }],
+    variants: [{ values: { Ink: 'Black' }, sku: 'PEN-MINE', name: 'Pen black' }, { values: { Ink: 'Blue' }, sku: 'PENFAM-BLUE', name: 'Pen blue', description: 'Blue ink, washable' }] }, WH))
+  const by = (r: Row) => Object.fromEntries(r.variants.map((v: Row) => [v.sku, v]))
+  assert.equal(by(f)['PEN-MINE'].description, 'Ball pen, box of 12'); assert.equal(by(f)['PENFAM-BLUE'].description, 'Blue ink, washable')
+  assert.equal(f.missing, 1)
+  const m = await ok(send('/api/item-templates/PENFAM/variants', {}, WH))
+  assert.deepEqual(m.made, ['PENFAM-RED'], 'black exists under its own code and is not made again')
+  const red = await ok(get('/api/items/PENFAM-RED', WH))
+  assert.equal(red.brand, 'Faber'); assert.equal(red.description, 'Ball pen, box of 12')
+  const b = await ok(send('/api/item-templates', { sku: 'BYBR', name: 'Bulb', cost: '1', price: '2', attributes: [{ name: 'Brand', values: [{ value: 'Philips' }, { value: 'Osram' }] }] }, WH))
+  assert.deepEqual(b.variants.map((v: Row) => v.brand).sort(), ['Osram', 'Philips'])
+})

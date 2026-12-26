@@ -343,7 +343,7 @@ test('9: Quotations show as a compact card on a phone, like the other sales list
   for (const [k, role] of [['no', 'title'], ['customer', 'party'], ['value', 'amount'], ['status', 'status']]) assert.match(q, new RegExp(`key: '${k}'[^}]*card: '${role}'`), k)
   // every column is still there (the rest goes under More on the card)
   for (const k of ['date', 'valid', 'owner', 'enquiry', 'so']) assert.match(q, new RegExp(`\\{ key: '${k}', label: `), k)
-  assert.match(src('src/components/DataTable.tsx'), /const rowCards = !!onRowClick && !groupBy && cols\.some\(c => c\.card\)/)
+  assert.match(src('src/components/DataTable.tsx'), /const rowCards = !!onRowClick && !groupBy && !phoneStack && cols\.some\(c => c\.card\)/)
 })
 
 test('9: the sales order panel and list tabs stay inside a 390 px screen', () => {

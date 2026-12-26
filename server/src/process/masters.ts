@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { savepoint, type Tx } from '../db.js'
 import { audit } from '../audit.js'
 import { can, conflict, forbidden, isScreenBased, notFound, screenOfPath, seesStockCost, type Principal } from '../access.js'
+import { LEDGER_RULES, type LedgerKind } from '../itemLedgerKinds.js'
 import { GATES, canonical, type ApprovalRule, type Def, type MasterKind } from './model.js'
 import * as proc from './engine.js'
 import type { DocRow, Req } from './engine.js'
@@ -191,9 +192,9 @@ export const loadChange = async (tx: Tx, companyId: string, id: string) => (awai
 
 /* ---- for the screens ------------------------------------------------------------------------------------- */
 const LABELS: Record<string, string> = {
-  name: 'Name', code: 'Code', sku: 'Item code', creditLimit: 'Credit limit', creditDays: 'Payment days', paymentTermsId: 'Payment terms', bankName: 'Bank', bankAccountName: 'Bank account name', bankAccountNo: 'Bank account number', iban: 'IBAN', swift: 'SWIFT',
+  name: 'Name', code: 'Code', sku: 'Item code', creditLimit: 'Credit limit', creditDays: 'Payment days', freezeDays: 'Freeze after (days past due)', paymentTermsId: 'Payment terms', bankName: 'Bank', bankAccountName: 'Bank account name', bankAccountNo: 'Bank account number', iban: 'IBAN', swift: 'SWIFT',
   priceListId: 'Price list', defaultDiscount: 'Default discount', customerGroupId: 'Customer group', trn: 'TRN', vatTreatment: 'VAT treatment', vatStatus: 'VAT status', partyType: 'Type', currency: 'Currency', allowedCurrencies: 'Allowed currencies', active: 'Active', salesmanId: 'Salesman',
-  contact: 'Contact', phone: 'Phone', email: 'Email', address: 'Address', address2: 'Address line 2', city: 'City', state: 'State', country: 'Country', poBox: 'PO box', postalCode: 'Postal code', stage: 'Stage', costCentre: 'Cost centre', attrs: 'Your own fields',
+  contact: 'Contact', phone: 'Phone', email: 'Email', address: 'Address', address2: 'Address line 2', city: 'City', state: 'State', country: 'Country', poBox: 'PO box', postalCode: 'Postal code', stage: 'Stage', costCentre: 'Cost centre', ledgers: 'Ledger accounts', attrs: 'Your own fields',
   salePrice: 'Selling price', minPrice: 'Lowest price', stdCost: 'Standard cost', units: 'Packs', uom: 'Stock unit', kind: 'What it is', taxCode: 'Tax code', category: 'Category', group: 'Group', barcode: 'Barcode', reorderLevel: 'Reorder level', brand: 'Brand', description: 'Description',
   hsCode: 'HS code', oldCode: 'Old code', catId: 'Category in the tree', spec: 'Details', attributes: 'Details', hasExpiry: 'Has an expiry date', batchTracked: 'Tracked by batch', serialTracked: 'Tracked by serial number', ctNo: 'Corporate tax number', dln: 'Licence number', din: 'DIN', idNo: 'ID number', tin: 'TIN',
 }
@@ -203,8 +204,8 @@ const BANK = new Set(['bankName', 'bankAccountName', 'bankAccountNo', 'iban', 's
 const WORDS: Record<string, string> = { standard: 'Standard', zero: 'Zero rated', overseas: 'Overseas', stock: 'Stock item', service: 'Service', nonstock: 'Non-stock item', company: 'Company', individual: 'Individual' }
 /** The fields worth showing of a new record, in this order; the others only when they are filled. */
 const FIRST: Record<MasterKind, string[]> = {
-  customer: ['name', 'trn', 'contact', 'phone', 'email', 'city', 'creditLimit', 'creditDays', 'paymentTermsId', 'allowedCurrencies', 'priceListId', 'defaultDiscount', 'customerGroupId', 'salesmanId', 'bankName', 'bankAccountName', 'bankAccountNo', 'iban', 'swift'],
-  supplier: ['name', 'trn', 'contact', 'phone', 'email', 'city', 'creditDays', 'paymentTermsId', 'currency', 'bankName', 'bankAccountName', 'bankAccountNo', 'iban', 'swift'],
+  customer: ['name', 'trn', 'contact', 'phone', 'email', 'city', 'creditLimit', 'creditDays', 'freezeDays', 'paymentTermsId', 'allowedCurrencies', 'priceListId', 'defaultDiscount', 'customerGroupId', 'salesmanId', 'bankName', 'bankAccountName', 'bankAccountNo', 'iban', 'swift'],
+  supplier: ['name', 'trn', 'contact', 'phone', 'email', 'city', 'creditDays', 'paymentTermsId', 'currency', 'allowedCurrencies', 'bankName', 'bankAccountName', 'bankAccountNo', 'iban', 'swift'],
   item: ['name', 'kind', 'uom', 'category', 'brand', 'salePrice', 'minPrice', 'stdCost', 'taxCode', 'units'],
 }
 export interface ChangeLine { label: string; from: string; to: string }
@@ -221,9 +222,11 @@ export async function changeLines(tx: Tx, p: Principal, c: Pick<Change, 'kind' |
     if (k === 'creditLimit' && !Number(v)) return 'No limit'
     if (MONEY.has(k)) return `AED ${Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`
     if (k === 'defaultDiscount') return `${Number(v)}%`
+    if (k === 'freezeDays') return Number(v) ? `${Number(v)} days` : 'Never'
     if (k === 'creditDays') return `${Number(v)} days`
     if (typeof v === 'boolean') return v ? 'Yes' : 'No'
-    if (k === 'allowedCurrencies') return (v as string[]).join(', ') || (c.action === 'change' ? 'Any currency' : '')
+    if (k === 'allowedCurrencies') return (v as string[]).join(', ') || (c.action === 'change' ? 'Billing currency only' : '')
+    if (k === 'ledgers') return Object.entries(v as Record<string, string>).map(([a, x]) => `${LEDGER_RULES[a as LedgerKind]?.label ?? a}: ${x}`).join(', ') || 'Usual accounts'
     if (k === 'units') return (v as { uom: string; factor: string; price: string | null }[]).map(u => `${u.uom} of ${Number(u.factor)}${u.price != null ? ` at AED ${Number(u.price).toFixed(2)}` : ''}`).join(', ')
     if (typeof v === 'object') return Object.entries(v as Record<string, unknown>).filter(([, x]) => x !== '' && x !== null).map(([a, x]) => `${a.replace(/^u_/, '')}: ${typeof x === 'object' ? JSON.stringify(x) : String(x)}`).join(', ')
     return names.get(String(v)) ?? WORDS[String(v)] ?? String(v)

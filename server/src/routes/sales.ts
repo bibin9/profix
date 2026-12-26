@@ -10,9 +10,11 @@ import { audit } from '../audit.js'
 import { requireBranch, canBranch, can, roleDocsSql, docVisible, forbidden, notFound, badRequest, conflict, type Principal } from '../access.js'
 import { nextDocNo } from '../numbering.js'
 import { D, r2, r4, parseDec, calcDocument, Decimal } from '../money.js'
-import { postJournal, itemCostCentres, partyCostCentre, type PostLine } from '../ledger.js'
+import { postJournal, partyCostCentre, type PostLine } from '../ledger.js'
+import { itemPosting } from '../itemLedger.js'
 import { stockIn, stockOut, stockItem, warehouse, checkQty, today, splitBatches } from '../stock.js'
 import { fillBackOrders, clearBackOrder, reduceBackOrder, LIVE_SOURCE } from '../backorders.js'
+import { buyShort, BuyShortIn, keepSources } from '../buyshort.js'
 import { canRevise, versionMade, versionToRevise, VERSIONS_SQL } from './quoteversions.js'
 import { dealQuoted, dealToQuote, dealsWonBy } from './dealtools.js'
 import { me } from '../app.js'
@@ -20,6 +22,7 @@ import { LineDesc } from '../lineDesc.js'
 import { partyTerms } from './pricing.js'
 import { BatchInZ, BatchOutZ } from '../batchz.js'
 import { customerRatings } from '../insights.js'
+import { freezeSql, refuseFrozen, type FreezeFacts } from '../freeze.js'
 import { HttpError } from '../access.js'
 import { recordHeldCredit } from './settle.js'
 import { autoDeposits, usableAdvances, AdvancesZ, type AdvancePicks } from './advances.js'
@@ -86,8 +89,8 @@ function requireSalesView(p: Principal) { if (!can(p, 'sales', 'view') && !can(p
 /** A customer to sell to. `settle`: an inactive customer may still pay what they owe. `finish`: a document that exists already
  *  goes on, also where its customer was merged into another one since; only new documents go to the other one. */
 export async function customer(tx: Tx, companyId: string, id: string, settle: boolean | 'finish' = false) {
-  const r = await tx.query<{ id: string; name: string; active: boolean; merged: string | null; credit_days: number; credit_limit: string; vat_treatment: string; currency: string; stage: string | null; trn: string | null; on_stop: boolean; base: string; /** has deposits with something left on them */ held: boolean }>(
-    `SELECT id, name, active, (SELECT m.code || ' · ' || m.name FROM party m WHERE m.company_id=$1 AND m.id=party.merged_into) AS merged, credit_days, credit_limit, vat_treatment, currency, stage, trn, on_stop, (SELECT base_currency FROM company WHERE id=$1) AS base,
+  const r = await tx.query<{ id: string; name: string; active: boolean; merged: string | null; credit_days: number; credit_limit: string; vat_treatment: string; currency: string; stage: string | null; trn: string | null; on_stop: boolean; /** what makes them frozen for not paying, if anything */ freeze: FreezeFacts; base: string; /** has deposits with something left on them */ held: boolean }>(
+    `SELECT id, name, active, (SELECT m.code || ' · ' || m.name FROM party m WHERE m.company_id=$1 AND m.id=party.merged_into) AS merged, credit_days, credit_limit, vat_treatment, currency, stage, trn, on_stop, ${freezeSql()} AS freeze, (SELECT base_currency FROM company WHERE id=$1) AS base,
             EXISTS (SELECT 1 FROM party_advance a WHERE a.company_id=$1 AND a.kind='customer' AND a.party_id=party.id AND a.amount > COALESCE((SELECT sum(u.amount) FROM party_advance_use u WHERE u.company_id=$1 AND u.advance_id=a.id), 0)) AS held FROM party WHERE company_id=$1 AND id=$2 AND kind='customer'`, [companyId, id])
   const c = r.rows[0]
   if (!c) throw notFound('Customer')
@@ -613,13 +616,13 @@ export async function postInvoice(tx: Tx, p: Principal, f: { date: string; cust:
       [p.companyId, id, ++n, l.soLineNo ?? null, l.sku, l.description, l.stock, l.qty.toFixed(4), l.unitPrice.toFixed(4), l.discount.toFixed(2), l.taxCode, l.vatRate.toFixed(5), l.net.toFixed(2), l.vat.toFixed(2), l.soId ?? null,
        (l.unit ?? STOCK_UNIT).uom, (l.unit ?? STOCK_UNIT).factor.toFixed(6), (l.unit ?? STOCK_UNIT).mix, (l.docShare ?? D(0)).toFixed(2)])
   // sales are split by the cost centre of each item (else the customer's, else the branch's)
-  const iccs = await itemCostCentres(tx, p.companyId, f.lines.map(l => l.sku))
+  const led = await itemPosting(tx, p.companyId, f.lines.map(l => l.sku)), iccs = led.costCentres
   // client, 26 Dec: a discount on the whole invoice and its round-off are entries of their own, not hidden in Sales
-  const led = await adjustLedgers(tx, p.companyId)
+  const adjLed = await adjustLedgers(tx, p.companyId)
   const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: f.date, branchId: f.branchId, sourceType: 'sales_invoice', sourceId: id,
     narration: `Invoice ${docNo} to ${f.cust.name}`, costCentre: await partyCostCentre(tx, p.companyId, f.cust.id),
-    lines: [{ purpose: 'ar', debit: total, partyId: f.cust.id }, ...f.lines.map((l): PostLine => ({ purpose: 'sales', credit: l.net.plus(l.docShare ?? 0), ccDefault: iccs.get(l.sku) ?? null })), { purpose: 'vat_out', credit: vat },
-      ...f.lines.map((l): PostLine => ({ ...led.salesDiscount, debit: l.docShare ?? D(0), ccDefault: iccs.get(l.sku) ?? null, narration: 'Discount on the whole invoice' })), roundOffLine(led, roundOff)] })
+    lines: [{ purpose: 'ar', debit: total, partyId: f.cust.id }, ...f.lines.map((l): PostLine => ({ ...led.to('sales', l.sku), credit: l.net.plus(l.docShare ?? 0), ccDefault: iccs.get(l.sku) ?? null })), { purpose: 'vat_out', credit: vat },
+      ...f.lines.map((l): PostLine => ({ ...adjLed.salesDiscount, debit: l.docShare ?? D(0), ccDefault: iccs.get(l.sku) ?? null, narration: 'Discount on the whole invoice' })), roundOffLine(adjLed, roundOff)] })
   // A lead or qualified prospect becomes a customer with their first invoice.
   await tx.query(`UPDATE party SET stage='Customer' WHERE company_id=$1 AND id=$2 AND stage IN ('Lead','Qualified')`, [p.companyId, f.cust.id])
   return { id, docNo, total, journal: j?.docNo ?? null }
@@ -632,11 +635,22 @@ const QuoteIn = z.object({ customerId: z.string().min(1), branchId: z.string().m
   dealId: z.string().min(1).optional(),
   // CRM stage 1: the quotation it is a new version of; that one is closed, and the deal and enquiry go on with this one
   revises: z.string().min(1).optional() })
+/** Fields Process Setup may ask for on the purchase orders of a save that also buys (they come beside the order's own). */
+const BuyFields = { expectedDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), supplierRef: z.string().max(60).optional() }
+type Buying = { buyShort?: z.infer<typeof BuyShortIn>; expectedDate?: string; supplierRef?: string }
+/** The purchase orders saved with a sales order: both, or neither. */
+async function buyWith(tx: Tx, p: Principal, soId: string, b: Buying, ip?: string) {
+  if (!b.buyShort) return {}
+  const more = { ...b.buyShort, ...(b.expectedDate && !b.buyShort.expectedDate ? { expectedDate: b.expectedDate } : {}), ...(b.supplierRef ? { supplierRef: b.supplierRef } : {}) }
+  return { bought: await buyShort(tx, p, soId, more, ip) }
+}
 const SOIn = z.object({ customerId: z.string().min(1), wh: z.string().min(1), date: docDate, customerRef: z.string().max(60).default(''), notes: z.string().max(1000).default(''), lines: z.array(LineIn).min(1).max(500), docDiscount: DocDiscountIn, roundOff: RoundOffIn, fx: FxIn,
   // round 8: the salesman on the order (null: Not tagged); left out, the order keeps no choice and its invoice goes as before
   salesmanId: z.string().min(1).nullable().optional(),
   // 21 Dec: the screen saves a draft (its Save); where Process Setup switches the draft off for orders, the order is submitted too
-  draft: z.boolean().optional() })
+  draft: z.boolean().optional(),
+  // 26 Dec: what the order is short of, bought in the same save: a draft purchase order for each supplier, linked to the order
+  buyShort: BuyShortIn.optional(), ...BuyFields })
 
 /**
  * Round 8: who an invoice raised from a sales order is credited to. A salesman (or none) chosen on the invoice wins; then
@@ -762,10 +776,10 @@ export async function deliverInvoice(tx: Tx, p: Principal, id: string, b: { date
     cogsBySku.push({ sku: l.sku, value })
     void unitCost
   }
-  const iccs = await itemCostCentres(tx, p.companyId, cogsBySku.map(x => x.sku))
+  const led = await itemPosting(tx, p.companyId, cogsBySku.map(x => x.sku)), iccs = led.costCentres
   const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId: v.branchId, sourceType: 'delivery_note', sourceId: did,
     narration: `Delivery ${docNo} for invoice ${v.docNo} to ${v.customerName}`, costCentre: await partyCostCentre(tx, p.companyId, v.customerId),
-    lines: [...cogsBySku.map((x): PostLine => ({ purpose: 'cogs', debit: x.value, ccDefault: iccs.get(x.sku) ?? null })), { purpose: 'inventory', credit: total }] })
+    lines: [...cogsBySku.map((x): PostLine => ({ ...led.to('cogs', x.sku), debit: x.value, ccDefault: iccs.get(x.sku) ?? null })), ...led.split('inventory', 'credit', cogsBySku)] })
   await audit(tx, p, 'deliver', 'sales_invoice', id, null, { delivery: docNo, lines: rows.map(l => ({ sku: l.sku, qty: l.take.toFixed() })) }, ip)
   await proc.event(tx, p, 'sales', 'delivery.posted', { docId: did, docNo, branchId: v.branchId, title: `Delivery ${docNo} posted for ${v.customerName}` })
   const after = (await readInvoice(tx, p.companyId, id))!
@@ -845,10 +859,10 @@ export async function deliverOrder(tx: Tx, p: Principal, id: string, b: { date: 
     total = total.plus(value)
     cogsBySku.push({ sku: l.sku, value })
   }
-  const iccs = await itemCostCentres(tx, p.companyId, cogsBySku.map(x => x.sku))
+  const led = await itemPosting(tx, p.companyId, cogsBySku.map(x => x.sku)), iccs = led.costCentres
   const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId: o.branchId, sourceType: 'delivery_note', sourceId: did,
     narration: `Delivery ${docNo} for order ${o.docNo} to ${o.customerName}`, costCentre: await partyCostCentre(tx, p.companyId, o.customerId),
-    lines: [...cogsBySku.map((x): PostLine => ({ purpose: 'cogs', debit: x.value, ccDefault: iccs.get(x.sku) ?? null })), { purpose: 'inventory', credit: total }] })
+    lines: [...cogsBySku.map((x): PostLine => ({ ...led.to('cogs', x.sku), debit: x.value, ccDefault: iccs.get(x.sku) ?? null })), ...led.split('inventory', 'credit', cogsBySku)] })
   await audit(tx, p, 'deliver', 'sales_order', id, null, { delivery: docNo, lines: rows.map(l => ({ sku: l.sku, qty: l.take.toFixed() })) }, ip)
   await proc.event(tx, p, 'sales', 'delivery.posted', { docId: did, docNo, branchId: o.branchId, title: `Delivery ${docNo} posted for ${o.customerName}` })
   return { id: did, docNo, journal: j?.docNo ?? null }
@@ -1078,10 +1092,10 @@ export async function deliverOrders(tx: Tx, p: Principal, b: { date: string; veh
     }
   }
   const nos = plan.map(x => x.o.docNo).join(', ')
-  const iccs = await itemCostCentres(tx, p.companyId, cogsBySku.map(x => x.sku))
+  const led = await itemPosting(tx, p.companyId, cogsBySku.map(x => x.sku)), iccs = led.costCentres
   const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId: base.branchId, sourceType: 'delivery_note', sourceId: did,
     narration: `Delivery ${docNo} for orders ${nos} to ${base.customerName}`, costCentre: await partyCostCentre(tx, p.companyId, base.customerId),
-    lines: [...cogsBySku.map((x): PostLine => ({ purpose: 'cogs', debit: x.value, ccDefault: iccs.get(x.sku) ?? null })), { purpose: 'inventory', credit: total }] })
+    lines: [...cogsBySku.map((x): PostLine => ({ ...led.to('cogs', x.sku), debit: x.value, ccDefault: iccs.get(x.sku) ?? null })), ...led.split('inventory', 'credit', cogsBySku)] })
   for (const { o, rows } of plan) await audit(tx, p, 'deliver', 'sales_order', o.id, null, { delivery: docNo, withOrders: nos, lines: rows.map(l => ({ sku: l.sku, qty: l.take.toFixed() })) }, ip)
   await proc.event(tx, p, 'sales', 'delivery.posted', { docId: did, docNo, branchId: base.branchId, title: `Delivery ${docNo} posted for ${base.customerName} (orders ${nos})` })
   return { id: did, docNo, journal: j?.docNo ?? null, orders: plan.map(x => ({ id: x.o.id, docNo: x.o.docNo })) }
@@ -1385,7 +1399,7 @@ export async function salesRoutes(app: FastifyInstance) {
     // lines: the order as edited on accepting (quantities, prices and descriptions changed, lines added or left out, 9 Dec);
     // without them the order copies the quotation. The quotation itself is never changed.
     const b = z.object({ wh: z.string().min(1).optional(), customerRef: z.string().max(60).default(''), lines: z.array(LineIn).min(1).max(500).optional(), docDiscount: DocDiscountIn, roundOff: RoundOffIn, notes: z.string().max(1000).default(''),
-      salesmanId: z.string().min(1).nullable().optional(), draft: z.boolean().optional(),
+      salesmanId: z.string().min(1).nullable().optional(), draft: z.boolean().optional(), buyShort: BuyShortIn.optional(), ...BuyFields,
       // CRM stage 1: who at the customer said yes and when, if the user noted it
       acceptedBy: z.string().trim().max(120).default(''), acceptedOn: docDate.optional(),
       // 21 Dec (client): lines the customer declined, in full or in part, with the reason; the order is made from the rest
@@ -1406,6 +1420,7 @@ export async function salesRoutes(app: FastifyInstance) {
       if (!claim.rowCount) throw conflict(`This quotation is already ${q.status}.`)
       if (b.acceptedBy || b.acceptedOn) await tx.query('UPDATE quotation SET accepted_by=$3, accepted_on=$4 WHERE company_id=$1 AND id=$2', [p.companyId, id, b.acceptedBy || null, b.acceptedOn ?? null])
       const c = await customer(tx, p.companyId, q.customerId, 'finish')
+      refuseFrozen(c)
       // ships from the warehouse quoted (UAT review F03); another only when the user picks it on accepting
       const whId = b.wh ?? q.wh
       if (!whId) throw badRequest('Choose the warehouse to ship from.')
@@ -1449,11 +1464,14 @@ export async function salesRoutes(app: FastifyInstance) {
       // the order follows the setup its quotation started with
       await proc.pin(tx, p, 'sales_order', soId, w.branchId, { snapshotId: qSnap })
       await proc.event(tx, p, 'sales', 'quotation.accepted', { docType: 'quotation', docId: id, docNo: q.docNo, branchId: q.branchId, title: `Quotation ${q.docNo} accepted`, body: `${p.name} accepted ${q.docNo} for ${c.name}: sales order ${docNo}.` })
+      const bought = await buyWith(tx, p, soId, b, req.ip)
       const o = (await readSO(tx, p.companyId, soId))!
-      return proc.decorateOne(tx, p, 'sales_order', { ...o, actions: soActions(p, o) })
+      return proc.decorateOne(tx, p, 'sales_order', { ...o, ...bought, actions: soActions(p, o) })
     })
     // 21 Dec: the order made on accepting is a draft; where Process Setup switches the order's draft off, it is submitted too
-    return !b.draft ? saved : afterDraftSave(app, req, { flow: 'sales', step: 'sales_order', branchId: saved.branchId, saved, submit: `/api/sales-orders/${saved.id}/confirm`, read: `/api/sales-orders/${saved.id}`, gate: 'sales_order' })
+    if (!b.draft) return saved
+    const kept = await afterDraftSave(app, req, { flow: 'sales', step: 'sales_order', branchId: saved.branchId, saved, submit: `/api/sales-orders/${saved.id}/confirm`, read: `/api/sales-orders/${saved.id}`, gate: 'sales_order' })
+    return { ...kept, ...('bought' in saved ? { bought: saved.bought } : {}) }
   })
 
   /**
@@ -1494,6 +1512,7 @@ export async function salesRoutes(app: FastifyInstance) {
       const qDef = await proc.docDef(tx, p.companyId, 'quotation', first.id)
       await proc.requireFields(tx, p, 'sales', 'sales_order', first.branchId, { customerRef: b.customerRef, notes: b.notes || 'from quotations' }, qDef)
       const c = await customer(tx, p.companyId, first.customerId, 'finish')
+      refuseFrozen(c)
       const whId = b.wh ?? first.wh ?? qs.find(q => q.wh)?.wh
       if (!whId) throw badRequest('Choose the warehouse to ship from.')
       const w = await warehouse(tx, p.companyId, whId)
@@ -1564,6 +1583,7 @@ export async function salesRoutes(app: FastifyInstance) {
     const b = SOIn.parse(req.body)
     const saved = await withCompany(db, p.companyId, async tx => {
       const c = await customer(tx, p.companyId, b.customerId)
+      refuseFrozen(c)
       b.fx = await withPartyCurrency(tx, p.companyId, b.fx, c.currency, b.date, c.base)
       const w = await warehouse(tx, p.companyId, b.wh)
       requireBranch(p, w.branchId)
@@ -1582,10 +1602,13 @@ export async function salesRoutes(app: FastifyInstance) {
       await tagFx(tx, 'sales_order', p.companyId, id, fxc, priced.fxTotal, priced.fxRoundOff)
       await audit(tx, p, 'create', 'sales_order', id, null, { docNo, customerId: c.id, total: priced.total.toFixed(2) }, req.ip)
       await proc.pin(tx, p, 'sales_order', id, w.branchId)
+      const bought = await buyWith(tx, p, id, b, req.ip)
       const o = (await readSO(tx, p.companyId, id))!
-      return proc.decorateOne(tx, p, 'sales_order', { ...o, actions: soActions(p, o) })
+      return proc.decorateOne(tx, p, 'sales_order', { ...o, ...bought, actions: soActions(p, o) })
     })
-    return !b.draft ? saved : afterDraftSave(app, req, { flow: 'sales', step: 'sales_order', branchId: saved.branchId, saved, submit: `/api/sales-orders/${saved.id}/confirm`, read: `/api/sales-orders/${saved.id}`, gate: 'sales_order' })
+    if (!b.draft) return saved
+    const kept = await afterDraftSave(app, req, { flow: 'sales', step: 'sales_order', branchId: saved.branchId, saved, submit: `/api/sales-orders/${saved.id}/confirm`, read: `/api/sales-orders/${saved.id}`, gate: 'sales_order' })
+    return { ...kept, ...('bought' in saved ? { bought: saved.bought } : {}) }
   })
   app.put('/sales-orders/:id', async req => {
     const p = me(req)
@@ -1597,6 +1620,7 @@ export async function salesRoutes(app: FastifyInstance) {
       if (!before || !canBranch(p, before.branchId)) throw notFound('Sales order')
       if (before.status !== 'draft') throw conflict('Only a draft order can be edited.')
       const c = await customer(tx, p.companyId, b.customerId, b.customerId === before.customerId && 'finish')
+      if (b.customerId !== before.customerId) refuseFrozen(c)
       const w = await warehouse(tx, p.companyId, b.wh)
       requireBranch(p, w.branchId)
       await proc.requireFields(tx, p, 'sales', 'sales_order', w.branchId, { customerRef: b.customerRef, notes: b.notes }, await proc.docDef(tx, p.companyId, 'sales_order', id))
@@ -1607,6 +1631,7 @@ export async function salesRoutes(app: FastifyInstance) {
       const fxc = !b.fx && c.id === before.customerId ? [before.currency ?? null, before.fxRate ?? null] as [string | null, string | null] : await fxCols(tx, p.companyId, b.fx)
       if (b.fx) await requireAllowedCurrency(tx, p.companyId, c.id, fxc[0], c.id === before.customerId ? before.currency ?? null : undefined)
       const priced = await priceLines(tx, p, c, b.lines, b.docDiscount, pricingRate(b.fx, fxc), false, fxc[0] ? await currencyDecimals(tx, p.companyId, fxc[0]) : 2, b.roundOff)
+      const keep = await keepSources(tx, p.companyId, id)
       const r = await tx.query(`UPDATE sales_order SET doc_date=$3, customer_id=$4, wh=$5, branch_id=$6, customer_ref=$7, notes=$8, version=version+1 WHERE company_id=$1 AND id=$2 AND status='draft' AND version=$9`,
         [p.companyId, id, b.date, c.id, w.id, w.branchId, b.customerRef, b.notes, b.version])
       if (!r.rowCount) throw conflict('Someone else changed this order after you opened it. Reload and try again.')
@@ -1614,6 +1639,7 @@ export async function salesRoutes(app: FastifyInstance) {
       if (b.salesmanId !== undefined) await tx.query('UPDATE sales_order SET salesman_id=$3, salesman_set=true WHERE company_id=$1 AND id=$2', [p.companyId, id, b.salesmanId ? await salesman(tx, p.companyId, b.salesmanId) : null])
       await tx.query(`DELETE FROM sales_line WHERE company_id=$1 AND doc_kind='so' AND doc_id=$2`, [p.companyId, id])
       await writeLines(tx, p.companyId, 'so', id, priced)
+      await keep()
       await tx.query('UPDATE sales_order SET currency=$3, fx_rate=$4, fx_total=$5 WHERE company_id=$1 AND id=$2', [p.companyId, id, fxc[0], fxc[1], fxc[0] && priced.fxTotal ? priced.fxTotal.toFixed(4) : null])
       { const { deliveries: _d, ...was } = before; void _d; await audit(tx, p, 'update', 'sales_order', id, was, b, req.ip) }
       const o = (await readSO(tx, p.companyId, id))!
@@ -1626,7 +1652,7 @@ export async function salesRoutes(app: FastifyInstance) {
    * available; the rest waits). Reserved stock cannot be transferred or sold to someone else.
    */
   /** Confirm a draft order: the credit check, then stock reserved (as much as is free). Shared by Confirm and by Change order. */
-  async function confirmOrder(tx: Tx, p: Principal, id: string, body: { riskReason?: string; release?: string }, ip?: string) {
+  async function confirmOrder(tx: Tx, p: Principal, id: string, body: { riskReason?: string; release?: string; /** a confirmed order changed to the same amount or less is not a new sale */ notMore?: boolean }, ip?: string) {
       const o = await readSO(tx, p.companyId, id)
       if (!o || !canBranch(p, o.branchId)) throw notFound('Sales order')
       // Process Setup: an order held for approval is confirmed only once approved (checked here, on the server, whatever the screen shows)
@@ -1635,6 +1661,7 @@ export async function salesRoutes(app: FastifyInstance) {
       const claim = await tx.query(`UPDATE sales_order SET status='confirmed', credit_held=false, version=version+1 WHERE company_id=$1 AND id=$2 AND status='draft'`, [p.companyId, id])
       if (!claim.rowCount) throw conflict(`This order is already ${o.status.replace('_', ' ')}.`)
       const c = await customer(tx, p.companyId, o.customerId, 'finish')
+      if (!body.notMore) refuseFrozen(c)
       if (body.release) await audit(tx, p, 'credit_release', 'sales_order', id, { creditLimit: c.credit_limit }, { reason: body.release, total: D(o.total).toFixed(2) }, ip)
       else if (gate.creditApproved) await audit(tx, p, 'credit_release', 'sales_order', id, { creditLimit: c.credit_limit }, { reason: 'Approved through Workflow Studio', total: D(o.total).toFixed(2) }, ip)
       else await checkCredit(tx, p.companyId, creditMode === 'off' ? { ...c, credit_limit: '0' } : c, D(o.total), id)
@@ -1656,7 +1683,9 @@ export async function salesRoutes(app: FastifyInstance) {
         }
         const taken = [...held].filter(([, q]) => q.gt(0))
         if (taken.length) await tx.query('UPDATE stock_balance b SET reserved = b.reserved + x.qty FROM unnest($2::text[], $4::numeric[]) AS x(sku, qty) WHERE b.company_id=$1 AND b.sku=x.sku AND b.wh=$3', [p.companyId, taken.map(([k]) => k), o.wh, taken.map(([, q]) => q.toFixed(4))])
-        await tx.query(`UPDATE sales_line l SET reserved_qty=x.take, back_ordered_qty=x.back FROM unnest($3::int[], $4::numeric[], $5::numeric[]) AS x(no, take, back) WHERE l.company_id=$1 AND l.doc_kind='so' AND l.doc_id=$2 AND l.line_no=x.no`,
+        await tx.query(`UPDATE sales_line l SET reserved_qty=x.take, back_ordered_qty=x.back,
+                                 bo_source_type=CASE WHEN x.back > 0 THEN l.bo_source_type END, bo_source_id=CASE WHEN x.back > 0 THEN l.bo_source_id END, bo_source_no=CASE WHEN x.back > 0 THEN l.bo_source_no END, bo_expected=CASE WHEN x.back > 0 THEN l.bo_expected END
+                            FROM unnest($3::int[], $4::numeric[], $5::numeric[]) AS x(no, take, back) WHERE l.company_id=$1 AND l.doc_kind='so' AND l.doc_id=$2 AND l.line_no=x.no`,
           [p.companyId, id, lines.map(l => l.no), lines.map(l => l.take.toFixed(4)), lines.map(l => l.back.toFixed(4))])
       }
       await audit(tx, p, 'confirm', 'sales_order', id, { status: 'draft' }, { status: 'confirmed', short }, ip)
@@ -1703,11 +1732,13 @@ export async function salesRoutes(app: FastifyInstance) {
       if (o.lines.some(l => D(l.delivered).gt(0) || D(l.invoiced).gt(0))) throw conflict('Goods on this order have been delivered or invoiced. Add items on its invoice instead (Invoice with changes).')
       const r = await tx.query(`UPDATE sales_order SET status='draft', version=version+1, customer_ref=COALESCE($4, customer_ref) WHERE company_id=$1 AND id=$2 AND status='confirmed' AND version=$3`, [p.companyId, id, b.version, b.customerRef ?? null])
       if (!r.rowCount) throw conflict('Someone else changed this order after you opened it. Reload and try again.')
+      const keep = await keepSources(tx, p.companyId, id)
       await releaseReservations(tx, p.companyId, o)
       const c = await customer(tx, p.companyId, o.customerId, 'finish')
       const priced = await priceLines(tx, p, c, b.lines, b.docDiscount, undefined, false, 2, b.roundOff)
       await tx.query(`DELETE FROM sales_line WHERE company_id=$1 AND doc_kind='so' AND doc_id=$2`, [p.companyId, id])
       await writeLines(tx, p.companyId, 'so', id, priced)
+      await keep()
       await audit(tx, p, 'amend', 'sales_order', id, { lines: o.lines.map(l => ({ sku: l.sku, qty: l.qty, unitPrice: l.unitPrice })), total: o.total }, { lines: b.lines, total: priced.total.toFixed(2) }, req.ip)
       // Process Setup: if the changed order now needs approval it stays a draft (nothing held) until it is approved
       const g = await proc.gateState(tx, p, 'sales_order', id)
@@ -1715,7 +1746,7 @@ export async function salesRoutes(app: FastifyInstance) {
         const draft = (await readSO(tx, p.companyId, id))!
         return { ...await proc.decorateOne(tx, p, 'sales_order', { ...draft, actions: soActions(p, draft) }), shortages: [], approvalNeeded: g.needs.message }
       }
-      return confirmOrder(tx, p, id, { riskReason: b.riskReason }, req.ip)
+      return confirmOrder(tx, p, id, { riskReason: b.riskReason, notMore: priced.total.lte(o.total) }, req.ip)
     })
   })
 
@@ -1884,6 +1915,7 @@ export async function salesRoutes(app: FastifyInstance) {
     if (b.quotationId && !can(p, 'sales', 'create')) throw forbidden('Your role cannot accept quotations.')
     return withCompany(db, p.companyId, async tx => {
       const c = await customer(tx, p.companyId, b.customerId)
+      refuseFrozen(c)
       b.fx = await withPartyCurrency(tx, p.companyId, b.fx, c.currency, b.date, c.base)
       const w = await warehouse(tx, p.companyId, b.wh)
       requireBranch(p, w.branchId)
@@ -1950,6 +1982,7 @@ export async function salesRoutes(app: FastifyInstance) {
     const b = SOIn.extend(SaleIn).extend({ deliver: z.boolean().default(false) }).parse(req.body)
     return withCompany(db, p.companyId, async tx => {
       const c = await customer(tx, p.companyId, b.customerId)
+      refuseFrozen(c)
       b.fx = await withPartyCurrency(tx, p.companyId, b.fx, c.currency, b.date, c.base)
       const w = await warehouse(tx, p.companyId, b.wh)
       requireBranch(p, w.branchId)
@@ -2192,14 +2225,14 @@ export async function salesRoutes(app: FastifyInstance) {
     }
     await tx.query('UPDATE sales_invoice SET credited = credited + $3 WHERE company_id=$1 AND id=$2', [p.companyId, id, applied.toFixed(2)])
     // sales and cost of sales are reversed on the cost centre of each item (else the customer's, else the branch's)
-    const iccs = await itemCostCentres(tx, p.companyId, rows.map(r => r.sku))
+    const led = await itemPosting(tx, p.companyId, rows.map(r => r.sku)), iccs = led.costCentres
     // the discount on the whole invoice and its round-off come back out of their own ledgers
-    const led = await adjustLedgers(tx, p.companyId)
+    const adjLed = await adjustLedgers(tx, p.companyId)
     const jl: PostLine[] = [
-      ...rows.map((r): PostLine => ({ purpose: 'sales', debit: r.netC.plus(r.docC), ccDefault: iccs.get(r.sku) ?? null })), { purpose: 'vat_out', debit: vat },
-      ...rows.map((r): PostLine => ({ ...led.salesDiscount, credit: r.docC, ccDefault: iccs.get(r.sku) ?? null, narration: 'Discount on the whole invoice' })), roundOffLine(led, roundOff.neg()),
+      ...rows.map((r): PostLine => ({ ...led.to('sales_return', r.sku), debit: r.netC.plus(r.docC), ccDefault: iccs.get(r.sku) ?? null })), { purpose: 'vat_out', debit: vat },
+      ...rows.map((r): PostLine => ({ ...adjLed.salesDiscount, credit: r.docC, ccDefault: iccs.get(r.sku) ?? null, narration: 'Discount on the whole invoice' })), roundOffLine(adjLed, roundOff.neg()),
       { purpose: 'ar', credit: applied, partyId: v.customerId }, { purpose: 'customer_advance', credit: total.minus(applied), partyId: v.customerId },
-      { purpose: 'inventory', debit: returnedValue }, ...retBySku.map((x): PostLine => ({ purpose: 'cogs', credit: x.value, ccDefault: iccs.get(x.sku) ?? null })),
+      ...led.split('inventory', 'debit', retBySku), ...retBySku.map((x): PostLine => ({ ...led.to('cogs', x.sku), credit: x.value, ccDefault: iccs.get(x.sku) ?? null })),
     ]
     const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId: v.branchId, sourceType: 'credit_note', sourceId: cid,
       narration: `Credit note ${docNo} on invoice ${v.docNo}: ${b.reason}`, costCentre: await partyCostCentre(tx, p.companyId, v.customerId), lines: jl })
@@ -2325,13 +2358,13 @@ export async function salesRoutes(app: FastifyInstance) {
           retBySku.push({ sku: r.sku, value: res.value })
         }
       }
-      const iccs = await itemCostCentres(tx, p.companyId, rows.map(r => r.sku))
-      const led = await adjustLedgers(tx, p.companyId)
+      const led = await itemPosting(tx, p.companyId, rows.map(r => r.sku)), iccs = led.costCentres
+      const adjLed = await adjustLedgers(tx, p.companyId)
       const jl: PostLine[] = [
-        ...rows.map((r, i): PostLine => ({ purpose: 'sales', debit: calc.lines[i]!.taxable.plus(calc.lines[i]!.docDiscountShare), ccDefault: iccs.get(r.sku) ?? null })), { purpose: 'vat_out', debit: vat },
-        ...rows.map((r, i): PostLine => ({ ...led.salesDiscount, credit: calc.lines[i]!.docDiscountShare, ccDefault: iccs.get(r.sku) ?? null, narration: 'Discount on the whole credit note' })), roundOffLine(led, roundOff.neg()),
+        ...rows.map((r, i): PostLine => ({ ...led.to('sales_return', r.sku), debit: calc.lines[i]!.taxable.plus(calc.lines[i]!.docDiscountShare), ccDefault: iccs.get(r.sku) ?? null })), { purpose: 'vat_out', debit: vat },
+        ...rows.map((r, i): PostLine => ({ ...adjLed.salesDiscount, credit: calc.lines[i]!.docDiscountShare, ccDefault: iccs.get(r.sku) ?? null, narration: 'Discount on the whole credit note' })), roundOffLine(adjLed, roundOff.neg()),
         { purpose: 'customer_advance', credit: total, partyId: c.id },
-        { purpose: 'inventory', debit: returnedValue }, ...retBySku.map((x): PostLine => ({ purpose: 'cogs', credit: x.value, ccDefault: iccs.get(x.sku) ?? null })),
+        ...led.split('inventory', 'debit', retBySku), ...retBySku.map((x): PostLine => ({ ...led.to('cogs', x.sku), credit: x.value, ccDefault: iccs.get(x.sku) ?? null })),
       ]
       const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId, sourceType: 'credit_note', sourceId: cid,
         narration: `Credit note ${docNo} for ${c.name} (no invoice): ${b.reason}`, costCentre: await partyCostCentre(tx, p.companyId, c.id), lines: jl })
@@ -2648,7 +2681,7 @@ export async function salesRoutes(app: FastifyInstance) {
   }
   async function walkIn(tx: Tx, companyId: string) {
     const r = await tx.query<{ id: string }>(`SELECT id FROM party WHERE company_id=$1 AND id='c-walkin'`, [companyId])
-    if (!r.rows[0]) await tx.query(`INSERT INTO party (company_id, id, kind, code, name, city, credit_days) VALUES ($1,'c-walkin','customer','C-WALK','Walk-in customer','',0) ON CONFLICT DO NOTHING`, [companyId])
+    if (!r.rows[0]) await tx.query(`INSERT INTO party (company_id, id, kind, code, name, city, credit_days, currency) VALUES ($1,'c-walkin','customer','C-WALK','Walk-in customer','',0,(SELECT base_currency FROM company WHERE id=$1)) ON CONFLICT DO NOTHING`, [companyId])
     return 'c-walkin'
   }
   async function shiftRow(tx: Tx, companyId: string, id: string, lock = false) {
@@ -2755,6 +2788,7 @@ export async function salesRoutes(app: FastifyInstance) {
       for (const l of b.lines) if (l.discPct.gt(POS_MAX_DISC)) throw conflict(`Discount on ${l.sku} is above ${POS_MAX_DISC}%. A manager must give it from Sales Orders.`)
       const date = today()
       const c = await customer(tx, p.companyId, b.customerId ?? await walkIn(tx, p.companyId))
+      if (b.customerId) refuseFrozen(c)
       // The till prices each line at its discounted unit price, as the receipt shows.
       const units = b.lines.map(l => ({ ...l, unit: r2(l.price.mul(D(100).minus(l.discPct)).div(100)) }))
       const priced = await priceLines(tx, p, c, units.map(l => ({ sku: l.sku, description: '', qty: l.qty, unitPrice: l.unit, discount: D(0) })), b.docDiscount, undefined, false, 2, b.roundOff)

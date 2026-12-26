@@ -1,4 +1,5 @@
 import { t as tr, tStatus } from '../lib/i18n'
+import { DateSlicer } from '../components/DateSlicer'
 import { useMemo, useState } from 'react'
 import { Plus, FolderKanban, Clock, Receipt, AlertTriangle, Wrench, ShieldCheck, Copy, ChevronLeft, ChevronRight } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -124,6 +125,7 @@ function DemoTimesheetsPage() {
       </div>
       <div className="toolbar slim">
         <Field label="From"><input type="date" value={from} onChange={e => setFrom(e.target.value)} /></Field>
+        <DateSlicer from={from} onChange={setFrom} since />
         <Field label="Person"><select value={emp} onChange={e => setEmp(e.target.value)}><option value="">Everyone</option>{[...new Set((idx.data.timesheets ?? []).map(t => t.empId))].map(id => <option key={id} value={id}>{emps.get(id)?.name}</option>)}</select></Field>
       </div>
       <div className="card table-card"><DataTable tools rows={rows} onRowClick={r => openDrawer({ kind: 'project', id: String(r._p) })} empty={<EmptyState title="No time logged in this period" />}

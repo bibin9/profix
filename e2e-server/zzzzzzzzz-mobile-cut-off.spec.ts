@@ -85,8 +85,8 @@ for (const [w, h] of [[360, 800], [375, 667], [390, 844], [412, 915], [430, 932]
         const dr = page.locator('.drawer').last()
         await expect(dr).toBeVisible()
         expect(await cutOff(page), `${name} panel`).toEqual([])
-        // the facts card and the step strip sit inside the panel
-        const box = (await dr.locator('.kv').first().boundingBox())!
+        // the document's details sit inside the panel
+        const box = (await dr.getByTestId('doc-facts').boundingBox())!
         expect(box.x + box.width).toBeLessThanOrEqual(w)
         if (DIR) await page.screenshot({ path: `${DIR}/mc-${name}-${w}.png` })
         await page.keyboard.press('Escape')

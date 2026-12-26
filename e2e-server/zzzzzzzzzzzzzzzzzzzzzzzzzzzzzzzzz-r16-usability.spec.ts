@@ -117,7 +117,7 @@ test('Home: More lists the other everyday starts; click, keyboard and Escape; a 
   await more.focus(); await page.keyboard.press('Enter')
   await expect(list).toBeVisible()
   // a click outside closes it
-  await page.getByTestId('home-title').or(page.locator('.hd-title')).first().click()
+  await page.locator('.hd-hello').click()
   await expect(list).toHaveCount(0)
   // two taps: More, Transfer stock opens a new transfer
   await more.click(); await list.getByTestId('home-quick-more-transfer').click()

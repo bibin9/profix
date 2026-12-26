@@ -104,7 +104,7 @@ test('transfer panel: the route picture shows the van at the stage reached; the 
   await first.click()
   await expect(top(page).getByTestId('tr-route')).toBeVisible()
   await expect(top(page).getByTestId('tr-route')).toHaveAttribute('data-stage', /[012]/)
-  await expect(top(page).locator('.doc-steps').first()).toBeVisible()
+  await expect(top(page).getByTestId('doc-facts')).toBeVisible()
   await shot(page, 'g-transfer-route')
 })
 

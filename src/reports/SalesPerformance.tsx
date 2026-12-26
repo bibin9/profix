@@ -1,4 +1,6 @@
+import { PrintBrand } from '../components/PrintBrand'
 import { isRtl, t, t as tAria } from '../lib/i18n'
+import { DateSlicer } from '../components/DateSlicer'
 /* Sales Performance: targets and achievement, who sold the most, which region and area the revenue came from and
    which salesman led there, what each type of customer buys, and how the customer base is moving. Each tab opens in
    the report builder for anyone who wants to cut it another way. */
@@ -269,14 +271,15 @@ export function SalesPerformancePage() {
           <Btn icon={<Printer size={16} />} onClick={() => window.print()}>Print</Btn>
           <Btn icon={<Wand2 size={16} />} variant="primary" onClick={() => builderLink(spec)} data-testid="sp-builder">Open in report builder</Btn>
         </>} />
-      <div className="print-header"><div className="print-brand">{d.company.legalName} · prepared in PROfix</div><h1>Sales Performance: {TABS.find(x => x.id === tab)!.label}</h1><div>{usesPeriod ? periodText : monthLabel(month)}</div></div>
+      <div className="print-header"><PrintBrand>{d.company.legalName} · prepared in PROfix</PrintBrand><h1>Sales Performance: {TABS.find(x => x.id === tab)!.label}</h1><div>{usesPeriod ? periodText : monthLabel(month)}</div></div>
       <div className="toolbar slim sp-bar">
         <div className="seg" role="tablist" aria-label={tAria('Report')}>{TABS.map(x => <button key={x.id} role="tab" aria-selected={tab === x.id} className={cx('seg-btn', tab === x.id && 'on')} onClick={() => setTab(x.id)} data-testid={`sp-tab-${x.id}`}>{x.icon} {x.label}</button>)}</div>
         <span className="toolbar-spacer" />
         {usesPeriod ? <>
           <label className="tf"><span>Period</span><select value={preset} onChange={e => setPreset(e.target.value as Preset)} data-testid="sp-period">{PRESETS.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}</select></label>
           {preset === 'custom' && <><label className="tf"><span>From</span><input type="date" value={custom.from} onChange={e => setCustom(c => ({ ...c, from: e.target.value || c.from }))} data-testid="sp-from" /></label>
-            <label className="tf"><span>To</span><input type="date" value={custom.to} onChange={e => setCustom(c => ({ ...c, to: e.target.value || c.to }))} data-testid="sp-to" /></label></>}
+            <label className="tf"><span>To</span><input type="date" value={custom.to} onChange={e => setCustom(c => ({ ...c, to: e.target.value || c.to }))} data-testid="sp-to" /></label>
+            <DateSlicer from={custom.from} to={custom.to} onChange={(a, b) => setCustom({ from: a, to: b })} /></>}
         </> : <label className="tf"><span>Month</span><select value={month} onChange={e => setMonth(e.target.value)} data-testid="sp-month">{months.map(m => <option key={m} value={m}>{monthLabel(m)}</option>)}</select></label>}
         {tab === 'areas' && <div className="seg" role="group" aria-label={tAria('Level')}>{(['region', 'area'] as const).map(l => <button key={l} className={cx('seg-btn', level === l && 'on')} onClick={() => setLevel(l)} data-testid={`sp-level-${l}`}>{l === 'region' ? 'By region' : 'By area'}</button>)}</div>}
         {tab === 'customers' && <label className="tf"><span>Group customers by</span><select value={dim} onChange={e => setDim(e.target.value as CustomerDim)} data-testid="sp-dim">{CUSTOMER_DIMS.map(x => <option key={x.id} value={x.id}>{x.label}</option>)}</select></label>}

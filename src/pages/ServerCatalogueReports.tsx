@@ -3,13 +3,16 @@
 // click a group to see its items and an item to see the invoices, credit notes and stock behind its figures; a document
 // opens in its own panel on top. Figures come from the server (posted documents and the stock ledger) for the branches
 // the user works in. Each item is counted once and quantities are only added within one unit.
+import { docColour } from '../lib/letterhead'
 import { PRINT_TAGLINE } from '../lib/brand'
+import { DateSlicer } from '../components/DateSlicer'
 import { useEffect, useState } from 'react'
 import { BarChart3, Boxes, ChevronRight, Layers, Printer, TrendingUp, Users } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { catalogueItemOnServer, catalogueOptionsOnServer, catalogueReportOnServer, type CatDimension, type CatReportId, type SCatGroup, type SCatItem, type SCatItemDocs, type SCatOptions, type SCatReport, type SCatUnits } from '../lib/server'
 import { printHtml, STYLE, header, esc, aed } from '../lib/printDoc'
 import { DataTable, type Col, type Row } from '../components/DataTable'
+import { stockTotal } from '../lib/engine'
 import { useOnReportBar, usePageExport } from '../lib/exportActions'
 import { usePicturesShown, withPictureCol } from '../components/ItemPicture'
 import { Badge, Btn, EmptyState, PageHeader, Section } from '../components/ui'
@@ -25,7 +28,7 @@ interface ReportDef { id: CatReportId; name: string; what: string; needs: 'sales
 const REPORTS: ReportDef[] = [
   { id: 'sales', name: 'Sales by category and brand', what: 'Quantity and net sales of each group, its share of the total, invoices and customers.', needs: 'sales', dated: true, by: true },
   { id: 'profit', name: 'Profitability', what: 'Net sales, cost of the goods delivered, gross profit and margin of each group.', needs: 'cost', dated: true, by: true },
-  { id: 'stock', name: 'Stock availability', what: 'On hand, reserved and available today, the items below their reorder level and, where your role may see it, the stock value.', needs: 'stock', dated: false, by: true },
+  { id: 'stock', name: 'Stock availability', what: 'On hand, committed and available today, the items below their reorder level and, where your role may see it, the stock value.', needs: 'stock', dated: false, by: true },
   { id: 'valuation', name: 'Variant valuation', what: 'Stock on hand of each variant and its value at average cost, by product family.', needs: 'cost', dated: false, by: true },
   { id: 'families', name: 'Family summary', what: 'Each product family: its variants, how many are in stock, stock on hand and what sold.', needs: 'either', dated: true, by: false },
   { id: 'movers', name: 'Fast and slow moving items', what: 'Items ranked by net sales: fast movers make up most of the sales, slow movers the rest; stock that did not sell is not moving.', needs: 'either', dated: true, by: true },
@@ -109,7 +112,7 @@ export function ServerCatalogueReportsPage() {
     ...(sales ? [{ key: 'qty', label: f.report === 'movers' ? 'Sold' : 'Quantity', type: 'qty', total: true } as Col, { key: 'net', label: 'Net sales', type: 'aed', total: true } as Col] : []),
     ...(sales && f.report !== 'customers' && f.report !== 'movers' ? [{ key: 'invoices', label: 'Documents', type: 'num', defaultHidden: f.report !== 'sales' } as Col] : []),
     ...(sales && cost && f.report !== 'stock' && f.report !== 'valuation' ? [{ key: 'pending', label: 'Not yet delivered', type: 'aed', total: true, defaultHidden: f.report !== 'profit' } as Col, { key: 'cost', label: 'Cost of goods', type: 'aed', total: true, defaultHidden: f.report !== 'profit' } as Col, { key: 'profit', label: 'Gross profit', type: 'aed', total: true, defaultHidden: f.report !== 'profit' && f.report !== 'families' } as Col, { key: 'marginPct', label: 'Margin', type: 'pct', defaultHidden: f.report !== 'profit' } as Col] : []),
-    ...(stock ? [{ key: 'onHand', label: 'On hand', type: 'qty', total: true } as Col, { key: 'reserved', label: 'Reserved', type: 'qty', defaultHidden: f.report !== 'stock' } as Col, { key: 'available', label: 'Available', type: 'qty', defaultHidden: f.report !== 'stock' } as Col, { key: 'reorderLevel', label: 'Reorder level', type: 'qty', defaultHidden: f.report !== 'stock' } as Col] : []),
+    ...(stock ? [{ key: 'onHand', label: 'On hand', type: 'qty', total: true } as Col, { key: 'committed', label: 'Committed', type: 'qty', defaultHidden: f.report !== 'stock' } as Col, { key: 'available', label: 'Available', type: 'qty', defaultHidden: f.report !== 'stock' } as Col, { key: 'reorderLevel', label: 'Reorder level', type: 'qty', defaultHidden: f.report !== 'stock' } as Col] : []),
     ...(stock && f.report === 'stock' ? [{ key: 'below', label: 'Below reorder', render: (x: Row) => (x.belowReorder ? <Badge tone="amber">Below</Badge> : ''), value: (x: Row) => (x.belowReorder ? 'Yes' : '') } as Col] : []),
     ...(stock && cost ? [{ key: 'avgCost', label: 'Average cost', type: 'rate', defaultHidden: f.report !== 'valuation' } as Col, { key: 'value', label: 'Stock value', type: 'aed', total: true } as Col] : []),
     ...(f.report === 'movers' ? [{ key: 'perMonth', label: 'Sold a month', type: 'qty' } as Col, { key: 'coverMonths', label: 'Months of stock', type: 'num' } as Col, { key: 'lastSold', label: 'Last sold', type: 'date' } as Col,
@@ -117,12 +120,12 @@ export function ServerCatalogueReportsPage() {
     ...(f.report === 'customers' ? [{ key: 'lastDate', label: 'Last bought', type: 'date' } as Col] : []),
   ]
   const itemRow = (i: SCatItem): Row => ({ ...i, _id: `${i.customerId ?? ''}|${i.sku}`, _uom: i.uom, familyText: i.family ? `${i.familyName} (${i.family})` : '', valuesText: valuesText(i.values),
-    qty: n(i.qty), net: n(i.net), cost: n(i.cost), profit: n(i.profit), pending: n(i.pending), onHand: n(i.onHand), reserved: n(i.reserved), available: n(i.available), reorderLevel: n(i.reorderLevel), avgCost: n(i.avgCost), value: n(i.value), perMonth: n(i.perMonth) })
+    qty: n(i.qty), net: n(i.net), cost: n(i.cost), profit: n(i.profit), pending: n(i.pending), onHand: n(i.onHand), committed: n(i.committed), available: n(i.available), reorderLevel: n(i.reorderLevel), avgCost: n(i.avgCost), value: n(i.value), perMonth: n(i.perMonth) })
   // grouped by item, a group is one item: its row opens the item's documents straight away
   const flat = grouping === 'item' && f.report !== 'customers'
   const itemRows: Row[] = flat ? (r?.items ?? []).map(itemRow) : group ? itemsOf(group).map(itemRow) : []
   const docRows: Row[] = (docs.data?.docs ?? []).map(d => ({ ...d, _id: d.kind + d.id, kindText: d.kind === 'invoice' ? 'Invoice' : 'Credit note', _uom: docs.data!.item.uom, qty: n(d.qty), net: n(d.net), cost: n(d.cost) }))
-  const stockRows: Row[] = (docs.data?.stock ?? []).map(s => ({ ...s, _id: s.wh, _uom: docs.data!.item.uom, onHand: n(s.onHand), reserved: n(s.reserved), available: n(s.available), value: n(s.value) }))
+  const stockRows: Row[] = (docs.data?.stock ?? []).map(s => ({ ...s, _id: s.wh, _uom: docs.data!.item.uom, onHand: n(s.onHand), committed: n(s.committed), available: n(s.available), value: n(s.value) }))
 
   // ---- what each level prints and exports
   const level = sku ? 'item' : group || flat ? 'items' : 'groups'
@@ -143,7 +146,7 @@ export function ServerCatalogueReportsPage() {
     if (!tbl.rows.length) return
     const cols = shown(tbl.cols), num = (c: Col) => c.type === 'aed' || c.type === 'rate' || c.type === 'qty' || c.type === 'num' || c.type === 'pct'
     const tot = (c: Col) => (c.total && c.type === 'aed' ? aed(tbl.rows.reduce((t, x) => t + n(x[c.key]), 0)) : '')
-    printHtml(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(def.name)}</title><style>${STYLE(idx.data.company.brandColor ?? '#0f766e')} .grand td{font-weight:700;border-top:2px solid #111827}</style></head><body>
+    printHtml(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(def.name)}</title><style>${STYLE(docColour(idx.data.company))} .grand td{font-weight:700;border-top:2px solid #111827}</style></head><body>
       ${header(idx.data, [def.name, 'تقارير الفئات والعلامات التجارية'])}<p class="m" style="margin:10px 0">${esc(filterText)} · amounts in base currency, net of VAT</p>
       <table><thead><tr>${cols.map(c => `<th${num(c) ? ' class="n"' : ''}>${esc(c.label)}</th>`).join('')}</tr></thead><tbody>
       ${tbl.rows.map(x => `<tr>${cols.map(c => `<td${num(c) ? ' class="n"' : ''}>${esc(c.type === 'aed' ? aed(n(x[c.key])) : c.type === 'rate' ? fmtRate(n(x[c.key])) : c.type === 'date' ? fmtDate(String(x[c.key] ?? '')) : cell(c, x))}</td>`).join('')}</tr>`).join('')}
@@ -180,6 +183,7 @@ export function ServerCatalogueReportsPage() {
             {def.dated && <>
               <label className="field"><span className="field-label">From</span><input type="date" value={f.from} max={f.to} onChange={e => set({ from: e.target.value || firstOfYear() })} data-testid="cr-from" /></label>
               <label className="field"><span className="field-label">To</span><input type="date" value={f.to} min={f.from} onChange={e => set({ to: e.target.value || today() })} data-testid="cr-to" /></label>
+              <DateSlicer from={f.from} to={f.to} onChange={(a, b) => set({ from: a, to: b })} />
             </>}
             {def.by && <label className="field"><span className="field-label">Group by</span>
               <select value={f.by} onChange={e => set({ by: e.target.value as CatDimension, attr: e.target.value === 'attribute' ? f.attr || o.attributes[0]?.name || '' : f.attr })} data-testid="cr-by">
@@ -246,8 +250,8 @@ export function ServerCatalogueReportsPage() {
                   { key: 'qty', label: 'Quantity', type: 'qty', total: true }, { key: 'net', label: 'Net', type: 'aed', total: true }, ...(docs.data.may.cost ? [{ key: 'cost', label: 'Cost of goods', type: 'aed', total: true } as Col] : [])]} /></div>
             </Section>}
             {docs.data?.may.stock && <Section title="Stock today">
-              <div className="card table-card" data-testid="cr-item-stock"><DataTable rows={stockRows} empty={<EmptyState title="No stock">None on hand in your warehouses.</EmptyState>}
-                cols={[{ key: 'whName', label: 'Warehouse', sticky: true }, { key: 'branch', label: 'Branch' }, { key: 'onHand', label: 'On hand', type: 'qty', total: true }, { key: 'reserved', label: 'Reserved', type: 'qty', total: true }, { key: 'available', label: 'Available', type: 'qty', total: true },
+              <div className="card table-card" data-testid="cr-item-stock"><DataTable phoneStack rows={stockRows} empty={<EmptyState title="No stock">None on hand in your warehouses.</EmptyState>}
+                cols={[{ key: 'whName', label: 'Warehouse', sticky: true }, { key: 'branch', label: 'Branch' }, { key: 'onHand', label: 'On hand', type: 'qty', total: true }, { key: 'committed', label: 'Committed', type: 'qty', total: true }, { key: 'available', label: 'Available', type: 'qty', total: true, totalFn: rs => stockTotal(rs.map(x => ({ onHand: Number(x.onHand) || 0, committed: Number(x.committed) || 0 }))).available, totalByUnit: true },
                   ...(docs.data.may.cost ? [{ key: 'value', label: 'Value', type: 'aed', total: true } as Col] : [])]} /></div>
             </Section>}
             <Btn variant="link" onClick={() => setSku(null)} data-testid="cr-back-items">Back to {flat ? 'all items' : group?.label ?? 'the items'}</Btn>
