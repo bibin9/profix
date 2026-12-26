@@ -30,6 +30,7 @@ import { RecordDetails } from '../components/RecordDetails'
 import { ProgressButton } from '../drawers/ProgressPanel'
 import { ProcessBox } from '../components/ProcessBox'
 import { procOf } from '../lib/process'
+import { GradeMark, PartyRating, useSupplierGrades } from '../drawers/PartyRating'
 
 /* Functionality list item 5 on the server: material requests, supplier quotes, letters of credit and supplier
    scorecards. Each list opens its document in a panel on the same screen; each button shows only when the server
@@ -42,7 +43,8 @@ const MrPrint = ({ mr }: { mr: SMaterialRequest }) => { const { idx } = useApp()
 const useWhs = () => { const { idx, branchesAllowed } = useApp(); return idx.data.warehouses.filter(w => branchesAllowed === 'all' || branchesAllowed.includes(w.branchId)) }
 const SupplierChips = ({ value, onChange, testid }: { value: string[]; onChange: (v: string[]) => void; testid?: string }) => {
   const { idx } = useApp()
-  return <div className="chips" data-testid={testid}>{idx.data.suppliers.filter(s => !s.internal).map(s => <label key={s.id} className="check"><input type="checkbox" checked={value.includes(s.id)} onChange={e => onChange(e.target.checked ? [...value, s.id] : value.filter(x => x !== s.id))} data-testid={testid ? `${testid}-${s.id}` : undefined} /> {s.name}</label>)}<NewSupplierLink onAdd={id => onChange(value.includes(id) ? value : [...value, id])} testid={testid ? `${testid}-new` : undefined} /></div>
+  const grades = useSupplierGrades()
+  return <div className="chips" data-testid={testid}>{idx.data.suppliers.filter(s => !s.internal).map(s => <label key={s.id} className="check"><input type="checkbox" checked={value.includes(s.id)} onChange={e => onChange(e.target.checked ? [...value, s.id] : value.filter(x => x !== s.id))} data-testid={testid ? `${testid}-${s.id}` : undefined} /> {s.name}<GradeMark card={grades.get(s.id)} /></label>)}<NewSupplierLink onAdd={id => onChange(value.includes(id) ? value : [...value, id])} testid={testid ? `${testid}-new` : undefined} /></div>
 }
 
 /* ---------------- material requests ---------------- */
@@ -341,7 +343,7 @@ export function ServerLcPage() {
       {f && <Section title={ed ? tf('Edit {name}', { name: ed.docNo }) : 'Open a letter of credit'} actions={<Btn onClick={close}>Cancel</Btn>}>
         {ed && <p className="small muted" data-testid="lcf-held">{tx('The supplier, bank account, amount, margin and charges are already posted, so they stay. To change those, cancel this LC and open it again.')}</p>}
         <div className="form-grid" data-testid="lc-form">
-          <Field label="Supplier (beneficiary)">{ed ? <input value={ed.supplierName} disabled data-testid="lcf-supplier" /> : <MasterSelect kind="supplier" value={f.supplierId} onChange={v => setF(x => x && fits({ ...x, supplierId: v, poId: '' }))} testid="lcf-supplier"><option value="">Choose…</option>{d.suppliers.filter(s => !s.internal).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>}</Field>
+          <Field label="Supplier (beneficiary)">{ed ? <input value={ed.supplierName} disabled data-testid="lcf-supplier" /> : <><MasterSelect kind="supplier" value={f.supplierId} onChange={v => setF(x => x && fits({ ...x, supplierId: v, poId: '' }))} testid="lcf-supplier"><option value="">Choose…</option>{d.suppliers.filter(s => !s.internal).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>{f.supplierId && <PartyRating type="suppliers" id={f.supplierId} />}</>}</Field>
           <Field label="Purchase order" hint="Optional"><select value={f.poId} disabled={!!ed} onChange={e => { const poId = e.target.value; setF(x => x && fits({ ...x, poId })) }}><option value="">None</option>{d.pos.filter(p => p.supplierId === f.supplierId).map(p => <option key={p.id} value={p.id}>{p.no} · {fmtDate(p.date)}</option>)}</select></Field>
           <Field label="Issuing bank account">{ed ? <input value={`${f.bankAccount} · ${d.accounts.find(a => a.code === f.bankAccount)?.name ?? ''}`} disabled data-testid="lcf-bank" /> : <MasterSelect kind="bank" value={f.bankAccount} onChange={v => setF(x => x && ({ ...x, bankAccount: v }))} testid="lcf-bank">{banks.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</MasterSelect>}</Field>
           <Field label="Bank's LC number"><input value={f.bankRef} onChange={set('bankRef')} placeholder="e.g. ENBD/ILC/26/05120" data-testid="lcf-ref" /></Field>

@@ -1,5 +1,6 @@
 import { transitLineLeft } from './moneyfigures'
 import { riskCheck } from './ratings'
+import { refuseFrozen } from './freeze'
 import { termsOnCreate } from './terms'
 import { CURRENCIES, fxTag, rateOn } from './currency'
 import { wfGuard } from './customize'
@@ -314,6 +315,7 @@ export function customerExposure(d: Data, customerId: string, excludeSo?: string
 export function createSO(d: Data, p: { customerId: string; wh: string; lines: ({ sku: string; qty: number; price: number } & LineUnit & LineDisc)[]; date?: string; by?: string; salesmanId?: string | null; discount?: number; fx?: { currency: string; rate?: number }; risk?: { canOverride: boolean; reason?: string }; customerRef?: string }): SalesOrder {
   dRef = d
   const cust = d.customers.find(c => c.id === p.customerId) ?? fail('Choose a customer.')
+  refuseFrozen(d, cust)
   // the customer's rating from their own history: grade D under the block policy needs Finance and a reason
   const risk = p.risk ? riskCheck(d, cust.id, p.risk) : undefined
   if (risk && !risk.ok) fail(risk.message)

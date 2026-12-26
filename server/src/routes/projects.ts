@@ -11,6 +11,7 @@ import { today } from '../stock.js'
 import { autoDeposits } from './advances.js'
 import { me } from '../app.js'
 import { customer, priceLines, postInvoice, checkCredit } from './sales.js'
+import { refuseFrozen } from '../freeze.js'
 import { checkFields } from '../masterFields.js'
 
 /* Projects on the server (full test 9 Dec): projects for customers, their tasks, the hours people log against them,
@@ -412,6 +413,7 @@ export async function projectRoutes(app: FastifyInstance) {
         line = { qty: '1', price: amount.toFixed(2), description: `${pr.name}: stage billing ${pct.toFixed()}% of contract` }
       }
       const priced = await priceLines(tx, p, cust, [{ sku: SERVICE_SKU, description: line.description, qty: D(line.qty), unitPrice: D(line.price), discount: D(0) } as Parameters<typeof priceLines>[3][number]])
+      refuseFrozen(cust)
       await checkCredit(tx, p.companyId, cust, priced.total)
       const inv = await postInvoice(tx, p, { date, cust, wh: wh.id, branchId: pr.branchId, customerRef: pr.no,
         lines: priced.lines.map(l => ({ sku: l.sku, description: l.description, stock: l.stock, qty: l.qty, unitPrice: l.unitPrice, discount: l.discount, taxCode: l.tax.code, vatRate: l.tax.rate, net: l.net, vat: l.vat })) })

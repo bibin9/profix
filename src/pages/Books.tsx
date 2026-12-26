@@ -17,6 +17,7 @@ import { AdvancePrint, DepositUses } from '../drawers/Deposit'
 import { depositStatus } from '../lib/deposits'
 import { Kpi } from '../components/Kpi'
 import { fmtAED, fmtDate, today } from '../lib/util'
+import { PartyRating } from '../drawers/PartyRating'
 
 const KIND_LABEL: Record<RecurKind, string> = { invoice: 'Sales invoice', bill: 'Supplier bill', journal: 'Journal' }
 const stTone = (s: string) => (s === 'Active' ? 'green' : s === 'Paused' ? 'amber' : 'neutral') as 'green' | 'amber' | 'neutral'
@@ -142,7 +143,7 @@ function RecurringForm({ id, onClose, onSaved }: { id?: string; onClose: () => v
           {server && myBranches.length > 1 && <Field label="Branch"><MasterSelect kind="branch" newOnServer value={branchId} onChange={v => setBranchId(v)} testid="rec-branch">{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect></Field>}
           {kind === 'invoice' && <Field label="Customer"><MasterSelect kind="customer" newOnServer value={f.customerId} onChange={v => set('customerId', v)} testid="rec-customer">{d.customers.filter(c => !c.internal && c.id !== 'c-walkin').map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect></Field>}
           {kind === 'bill' && <>
-            <Field label="Supplier"><MasterSelect kind="supplier" newOnServer value={f.supplierId} onChange={v => set('supplierId', v)} testid="rec-supplier">{d.suppliers.filter(s => !s.internal).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect></Field>
+            <Field label="Supplier"><MasterSelect kind="supplier" newOnServer value={f.supplierId} onChange={v => set('supplierId', v)} testid="rec-supplier">{d.suppliers.filter(s => !s.internal).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>{f.supplierId && <PartyRating type="suppliers" id={f.supplierId} />}</Field>
             <Field label="Expense account"><MasterSelect kind="account" accountType="Expense" newOnServer value={f.account} onChange={v => set('account', v)} testid="rec-account">{accs.filter(a => a.type === 'Expense' || a.type === 'Asset').map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</MasterSelect></Field>
             <Field label="Amount before VAT (AED)" hint="5% VAT is added, unless the supplier is overseas"><input inputMode="decimal" value={f.net} onChange={e => set('net', e.target.value)} data-testid="rec-net" /></Field>
             <Field label="Supplier reference" hint="The month is added: RENT-AQZ/2026-12"><input value={f.supplierRef} onChange={e => set('supplierRef', e.target.value)} placeholder="e.g. RENT-AQZ" data-testid="rec-ref" /></Field>
