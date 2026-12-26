@@ -1179,12 +1179,12 @@ export async function convertDealOnServer(x: { id: string; customerId: string; w
  *  limit is never held. */
 /** 21 Dec (client): a quoted line the customer declined on accepting: its line number, the quantity declined and why. */
 export type QuoteDeclineIn = { lineNo: number; qty: number; reason: string }
-export async function convertQuoteOnServer(id: string, wh?: string, edited?: { lines: SaleLine[]; docDisc?: number; roundOff?: number }, salesman?: { salesmanId?: string; customerRef?: string }, draft = false, declines: QuoteDeclineIn[] = [], accepted?: { by?: string; on?: string }) {
+export async function convertQuoteOnServer(id: string, wh?: string, edited?: { lines: SaleLine[]; docDisc?: number; roundOff?: number }, salesman?: { salesmanId?: string; customerRef?: string }, draft = false, declines: QuoteDeclineIn[] = [], accepted?: { by?: string; on?: string }, buyShort?: BuyShortBody) {
   // edited: the order as changed on accepting (lines edited, added or left out); the quotation stays as it was
   // Process Setup: where the company holds this step for approval, the document is sent for approval and says what it waits for
-  const made = await orApproval('quotation', id, () => withFields(x => api<{ id: string; docNo: string; autoSubmit?: AutoSubmit }>('POST', `/quotations/${id}/convert`, { ...(accepted?.by?.trim() ? { acceptedBy: accepted.by.trim() } : {}), ...(accepted?.on ? { acceptedOn: accepted.on } : {}), ...(draft ? { draft: true } : {}), ...(wh ? { wh } : {}), ...(edited ? saleBody(edited.lines, edited.docDisc, edited.roundOff) : {}),
+  const made = await orApproval('quotation', id, () => withFields(x => api<{ id: string; docNo: string; autoSubmit?: AutoSubmit; bought?: BoughtPO[] }>('POST', `/quotations/${id}/convert`, { ...(buyShort ? { buyShort } : {}), ...(accepted?.by?.trim() ? { acceptedBy: accepted.by.trim() } : {}), ...(accepted?.on ? { acceptedOn: accepted.on } : {}), ...(draft ? { draft: true } : {}), ...(wh ? { wh } : {}), ...(edited ? saleBody(edited.lines, edited.docDisc, edited.roundOff) : {}),
     ...(declines.length ? { declines: declines.map(x => ({ lineNo: x.lineNo, qty: dec(x.qty, 4), reason: x.reason.trim() })) } : {}), ...(salesman ? { salesmanId: salesman.salesmanId || null } : {}), ...(salesman?.customerRef?.trim() ? { customerRef: salesman.customerRef.trim() } : {}), ...x })))
-  if (made.waiting !== undefined) return { id: '', docNo: '', held: undefined as string | undefined, waiting: made.waiting as string | undefined }
+  if (made.waiting !== undefined) return { id: '', docNo: '', bought: undefined as BoughtPO[] | undefined, held: undefined as string | undefined, waiting: made.waiting as string | undefined }
   const so = made.done
   // 20 Dec (client): the order is saved as a draft; Confirm on the order submits it
   if (draft) return { ...so, held: undefined as string | undefined, waiting: undefined as string | undefined }
@@ -1588,13 +1588,13 @@ export const draftSaved = (r: object, label: string, asDraft: string, submitted:
   const a = (r as { autoSubmit?: AutoSubmit }).autoSubmit
   return !a ? asDraft : a.ok ? (a.approval ? `${label} saved and sent for approval.` : submitted) : `${label} was not submitted: ${a.message ?? ''}`
 }
-export async function salesOrderOnServer(p: { customerId: string; wh: string; date: string; lines: SaleLine[]; docDisc?: number; roundOff?: number; riskReason?: string; invoice?: boolean; salesmanId?: string; fx?: DFx; customerRef?: string; draft?: boolean }) {
+export async function salesOrderOnServer(p: { customerId: string; wh: string; date: string; lines: SaleLine[]; docDisc?: number; roundOff?: number; riskReason?: string; invoice?: boolean; salesmanId?: string; fx?: DFx; customerRef?: string; draft?: boolean; buyShort?: BuyShortBody }) {
   // round 8: the salesman (or Not tagged, as null) is kept with the order, so its invoice carries the same
   // client feedback 16 Dec (5b): the customer's LPO number, when typed (a Process Setup rule asking for it can still fill it)
   const ref = (p.customerRef ?? '').trim()
-  const so = await withFields(x => api<{ id: string; docNo: string; status?: string; autoSubmit?: AutoSubmit }>('POST', '/sales-orders', { customerId: p.customerId, wh: p.wh, date: p.date, ...saleBody(p.lines, p.docDisc, p.roundOff), ...saleFx(p.fx), salesmanId: p.salesmanId || null, ...(ref ? { customerRef: ref } : {}), ...(p.draft ? { draft: true } : {}), ...x }))
+  const so = await withFields(x => api<{ id: string; docNo: string; status?: string; autoSubmit?: AutoSubmit; bought?: BoughtPO[] }>('POST', '/sales-orders', { ...(p.buyShort ? { buyShort: p.buyShort } : {}), customerId: p.customerId, wh: p.wh, date: p.date, ...saleBody(p.lines, p.docDisc, p.roundOff), ...saleFx(p.fx), salesmanId: p.salesmanId || null, ...(ref ? { customerRef: ref } : {}), ...(p.draft ? { draft: true } : {}), ...x }))
   // BRD 20 Dec (BR-104): Save draft keeps the order as a draft; Confirm on the order submits it later (21 Dec: unless Process Setup switches the draft off)
-  if (p.draft) return { so: { ...so, status: so.status ?? 'draft' }, inv: undefined, held: undefined as string | undefined, waiting: undefined as string | undefined, autoSubmit: so.autoSubmit }
+  if (p.draft) return { so: { ...so, status: so.status ?? 'draft' }, inv: undefined, held: undefined as string | undefined, waiting: undefined as string | undefined, autoSubmit: so.autoSubmit, bought: so.bought }
   let c: { status: string }
   try {
     const g = await orApproval('sales_order', so.id, () => api<{ id: string; status: string; docNo: string }>('POST', `/sales-orders/${so.id}/confirm`, p.riskReason ? { riskReason: p.riskReason } : {}))
@@ -2141,6 +2141,18 @@ export const backOrdersOnServer = (wh?: string) => api<SBackOrder[]>('GET', `/ba
 export const backOrderCountOnServer = () => api<{ lines: number; orders: number }>('GET', '/back-orders/count')
 export const backOrderPoOnServer = (b: { soId: string; lineNo: number; supplierId: string; unitPrice?: number; expectedDate?: string }) => api<SBackOrder & { po: { id: string; docNo: string } }>('POST', '/back-orders/po', b)
 export const backOrderTransferOnServer = (b: { soId: string; lineNo: number; fromWh: string; expectedDate?: string }) => api<SBackOrder & { transfer: { id: string; docNo: string } }>('POST', '/back-orders/transfer', b)
+/** 26 Dec: what one order is short of and not yet buying, the purchase orders and transfers raised for it, and buying the shortage in one step. */
+export interface SOrderBuying {
+  lines: { lineNo: number; sku: string; name: string; uom: string; qty: string; short: string; coming: string; asked: string | null; toBuy: string }[]
+  sources: { type: 'po' | 'transfer'; id: string; docNo: string; date: string; expected: string | null; status: string; supplierId: string | null; supplierName: string | null; total: string | null; lines: { sku: string; qty: string; received: string }[]; open: boolean }[]
+  actions: string[]
+}
+export interface SForOrder { id: string; docNo: string; date: string; status: string; customerName: string | null; open: boolean }
+export interface BuyShortBody { expectedDate?: string; lines: { sku: string; supplierId: string; qty: number; unitPrice: number }[] }
+export interface BoughtPO { id: string; docNo: string; supplierId: string; supplierName: string; items: number }
+export const orderBuyingOnServer = (soId: string) => api<SOrderBuying>('GET', `/back-orders/order/${encodeURIComponent(soId)}`)
+export const ordersForOnServer = (type: 'po' | 'transfer', id: string) => api<{ orders: SForOrder[] }>('GET', `/back-orders/for/${type}/${encodeURIComponent(id)}`)
+export const buyShortOnServer = (soId: string, b: BuyShortBody) => withFields(x => api<{ pos: BoughtPO[] }>('POST', '/back-orders/buy', { soId, ...b, ...x }))
 export const backOrderExpectedOnServer = (b: { soId: string; lineNo: number; date: string }) => api<SBackOrder>('POST', '/back-orders/expected', b)
 
 /* ---------------- bank rules and bank statement lines ---------------- */
