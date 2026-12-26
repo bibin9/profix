@@ -37,13 +37,10 @@ test('the form: a customer company gives a contact person, email and address; an
   await ok(req('POST', '/api/suppliers', OWN, { ...base, name: 'Rule Supplies LLC', tradeLicenceNo: 'TL-78' }))
 })
 
-test('a document or statement to a customer with details missing is not sent; once filled in it gets past that; suppliers and the walk-in are not held', async () => {
+test('26 Dec: a document or statement to a customer with details missing is sent all the same, by email and WhatsApp', async () => {
   const c = await ok(req('POST', '/api/customers', SAL, { name: 'Import Only Co', creditDays: 30 }))
   const pdf = Buffer.from('%PDF-1.4\n' + 'x'.repeat(200)).toString('base64')
   const mail = (docId: string, docType = 'statement') => ({ docType, docId, to: 'a@b.example', cc: '', subject: 'S', body: 'B', filename: 's.pdf', pdf })
-  await fails(req('POST', '/api/mail/send', FIN, mail(c.id)), 400, /Import Only Co is missing: Contact person, Phone, Email, Address line 1, City, TRN/)
-  await fails(req('POST', '/api/documents/whatsapp', FIN, { docType: 'statement', docId: c.id, to: '0501112233', how: 'opened', text: 'Hi' }), 400, /missing: Contact person/)
-  await owner.query(`UPDATE party SET contact='Sami', phone='0501112233', email='s@import.example', address='Shop 3', city='Dubai', trn='100222333400003' WHERE company_id='marwa' AND id=$1`, [c.id])
   await fails(req('POST', '/api/mail/send', FIN, mail(c.id)), 400, /Email sending is not set up/)
   await ok(req('POST', '/api/documents/whatsapp', FIN, { docType: 'statement', docId: c.id, to: '0501112233', how: 'opened', text: 'Hi' }))
   await owner.query(`UPDATE party SET contact='' WHERE company_id='marwa' AND id='s2'`)
