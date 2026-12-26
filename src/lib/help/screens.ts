@@ -1036,9 +1036,9 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Check-ins made on a project site are listed under Site hours. Click Add to timesheet.', see: 'The hours go on the project as billable time.' },
     ] },
   ], mistakes: ['Updating attendance after the month\'s payroll is approved: it is locked by then. Update it before Finance approves the run.', 'Checking someone in on a day of approved leave: it is refused, because they are on leave.'], flows: ['checkin'], terms: ['Check-in', 'Late arrival', 'Overtime'] },
-  'inventory:paper': { purpose: 'Paper and board are kept in sheets, bought by the tonne and sold by the ream. Give a paper item its weight (GSM) and sheet size and every quantity converts by formula: one sheet weighs GSM × width × length ÷ 1000 kg.', steps: [
-    { title: 'Make an item a paper item', clicks: [
-      { do: 'Open the item, click Edit, and tick Paper or board. Enter the GSM, the sheet size, the sheets in a ream and the reams on a pallet. Save.', see: 'REAM and PLT are added as its packs, and the item card shows the weight of a ream and the stock in kg.' },
+  'inventory:paper': { purpose: 'Paper and board are kept in sheets, bought by the tonne and sold by the ream. For an item set up with its weight (GSM) and sheet size, every quantity converts by formula: one sheet weighs GSM × width × length ÷ 1000 kg.', steps: [
+    { title: 'Set up a paper item', clicks: [
+      { do: 'For a new paper item, enter the GSM and size as attributes of its category, and add REAM and the pallet as packs in Unit & Pack. An item already set up as paper keeps its Paper or board section: open it and click Edit to change it.', see: 'The item sells by the sheet, the ream or the pallet.' },
     ] },
     { title: 'Convert and price', clicks: [
       { do: 'On this screen pick the paper, type a quantity and choose its unit: sheets, reams, pallets, kg or tonnes.', see: 'The same quantity in every unit.' },

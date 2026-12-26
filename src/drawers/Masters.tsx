@@ -389,7 +389,7 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
         <h3 className="form-sub">Stock and selling</h3>
         <div className="form-grid">{reorderField}{binField}{minPriceField}</div>
         {moreBody}
-        <PaperFields spec={f.paper} uom={f.uom} onChange={paper => setF(x => ({ ...x, paper }))} />
+        {existing?.paper && <PaperFields spec={f.paper} uom={f.uom} onChange={paper => setF(x => ({ ...x, paper }))} />}
       </FormSeg>
       {/* round 7: the documents dropbox (BR-79) at the end of the one-page item form (BR-85), as on the customer form */}
       {!existing && !pick && att.picker}
@@ -449,7 +449,7 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
       <summary data-testid="item-more-toggle">More details <span className="muted small">reporting, customs</span></summary>
       {moreBody}
       </details>
-      <PaperFields spec={f.paper} uom={f.uom} onChange={paper => setF(x => ({ ...x, paper }))} />
+      {existing?.paper && <PaperFields spec={f.paper} uom={f.uom} onChange={paper => setF(x => ({ ...x, paper }))} />}
       </>
       <div>
 {unitsBody}
@@ -466,7 +466,8 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
   )
 }
 
-/** Paper or board: weight and sheet size, so reams, pallets and kilos convert by formula. */
+/** Paper or board: weight and sheet size, so reams, pallets and kilos convert by formula. Only on an item that already has
+ *  them (the Owner's choice, 26 Dec): GSM and size are attributes now, and reams and pallets are packs in Unit & Pack. */
 function PaperFields({ spec, uom, onChange }: { spec?: PaperSpec; uom: string; onChange: (p?: PaperSpec) => void }) {
   const p = spec
   const set = (k: keyof PaperSpec) => (e: React.ChangeEvent<HTMLInputElement>) => p && onChange({ ...p, [k]: e.target.value === '' ? 0 : Number(e.target.value) })
