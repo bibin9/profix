@@ -445,4 +445,17 @@ export const FIELD_HELP_A_L: Record<string, string> = {
   'bank-s-rate': 'The rate the bank charged on the day it paid the supplier, in your currency for one unit of the LC\'s currency. The difference to the bill\'s rate is posted as an exchange gain or loss.',
   'for-project': 'The project these goods are used on. Their cost is added to its cost and margin.',
   'goal': 'What the person was asked to achieve in this review period, agreed with HR at the start.',
+  // Finance › Corporate Tax, report step 8 (21 Dec)
+  'corporate-tax-trn': "The company's Corporate Tax registration number from EmaraTax: 15 digits starting with 1. Printed on the pack for the accountant.",
+  'donations-to-bodies-that-are-not-approved': "Gifts, grants and donations to bodies that are not Qualifying Public Benefit Entities. They are not deductible, so the whole amount is added back.",
+  'entertainment-of-customers-shareholders-suppliers-and-partners': "Money spent entertaining customers, shareholders, suppliers and other business partners in the period. Only half of it is allowed against Corporate Tax.",
+  'exempt-income-dividends-from-uae-companies': "Dividends received from companies resident in the UAE. They are exempt, so they are taken out of taxable income.",
+  'exempt-income-other': "Any other exempt income, such as income of a foreign branch your accountant has elected to exempt. Taken out of taxable income.",
+  'exempt-income-participation-exemption': "Dividends and gains from holdings that meet the participation exemption: at least 5% held for 12 months and taxed at 9% or more abroad. Your accountant confirms the conditions.",
+  'expenses-not-wholly-for-the-business': "The part of expenses that is private or not for the business, such as personal use of a company car. It is not deductible.",
+  'financial-year-starts-in': "The month your financial year starts. The tax period follows it; January means calendar years, as before.",
+  'first-tax-period-from': "The first day of the company's first tax period, if it was not a normal 12-month year. Leave empty otherwise.",
+  'first-tax-period-to': "The last day of the first tax period. It runs 6 to 18 months and ends the day before a financial year starts.",
+  'largest-payment-to-one-connected-person': "The most paid in the period to one owner, director or officer, with their related parties. Over AED 500,000 needs a Connected Persons schedule.",
+  'largest-related-party-category': "The biggest single category of related-party transactions in the period, such as all purchases. Over AED 4,000,000 it is listed in the schedule.",
 }
