@@ -4655,7 +4655,7 @@ html:has(.cv-full) .topnav { z-index: 1; }
   .drawer-head:has(> .drawer-back) > .drawer-titles { order: 5; flex: 1 1 100%; padding-inline: 4px; }
   .drawer-head > .drawer-back { margin-inline-end: auto; }
   .drawer-head:has(> .drawer-back) h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; overflow: visible; }
-  .drawer-head:has(> .drawer-back) h2 > * { min-width: 0; max-width: 100%; }
+  .drawer-head:has(> .drawer-back) h2 > :is(b, span, a, button) { min-width: 0; max-width: 100%; }
   .drawer-head:has(> .drawer-back) h2 .badge { flex: none; }
   /* a document's next steps: each button in one piece, on a second row when they do not all fit */
   .drawer-foot.drawer-next:has(.foot-capped) .drawer-actions.foot-capped { flex-wrap: wrap; gap: 8px; }
