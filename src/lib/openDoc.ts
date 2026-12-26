@@ -16,6 +16,7 @@ export function opens(d: Data, x: { type: string; id: string }): DrawerSpec | nu
     case 'purchase_bill': return has(d.bills) ? { kind: 'bill', id: x.id } : null
     case 'purchase_return': return has(d.purchaseReturns) ? { kind: 'prn', id: x.id } : null
     case 'customer_receipt': case 'supplier_payment': return has(d.payments) ? { kind: 'payment', id: x.id } : null
+    case 'return_request': return SERVER ? { kind: 'retreq', id: x.id } : null
     case 'draft': return { kind: 'posting-draft', id: x.id }
     default: return null
   }

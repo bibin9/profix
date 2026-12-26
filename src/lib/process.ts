@@ -219,6 +219,7 @@ export async function withFields<T>(call: (extra: Record<string, string>) => Pro
 
 /* ---------------- live path: where one document stands in its process ---------------- */
 export type PathDocType = 'enquiry' | 'quotation' | 'sales_order' | 'sales_invoice' | 'material_request' | 'rfq' | 'purchase_order' | 'goods_receipt' | 'purchase_bill' | 'transfer'
+  | 'delivery_note' | 'customer_receipt' | 'credit_note' | 'supplier_payment' | 'purchase_return' | 'return_request' | 'draft'
 export interface PathDoc { type: string; draftType?: string; id: string; no: string; date: string | null; status: string; by: string; at: string | null; here: boolean }
 export interface PathLevel { level: number; who: string; state: 'done' | 'waiting' | 'later' | 'stopped'; by: { name: string; actingFor: string; decision: string; reason: string; at: string }[]; since: string | null; dueAt: string | null; escalated: boolean; together: boolean }
 export interface PathApproval { docNo: string; rule: string; reasons: string[]; status: string; sentBy: string; sentAt: string; levels: PathLevel[] }
