@@ -227,7 +227,7 @@ export async function runTool(tx: Tx, p: Principal, name: string, input: Record<
       const rows = (await tx.query<{ label: string; amount: string }>(
         `SELECT ${q.group_by === 'account' ? "a.code || ' ' || a.name" : "to_char(j.journal_date,'YYYY-MM')"} AS label, sum(l.debit - l.credit) AS amount
            FROM journal_line l JOIN journal j ON j.company_id=l.company_id AND j.id=l.journal_id JOIN account a ON a.company_id=l.company_id AND a.code=l.account
-          WHERE l.company_id=$1 AND a.type='Expense' AND a.code >= '6000' AND j.journal_date BETWEEN $2::date AND $3::date AND ($4::text[] IS NULL OR l.branch_id = ANY($4))
+          WHERE l.company_id=$1 AND a.type='Expense' AND a.code >= '6000' AND NOT 'cogs' = ANY(a.item_use) AND j.journal_date BETWEEN $2::date AND $3::date AND ($4::text[] IS NULL OR l.branch_id = ANY($4))
           GROUP BY 1 HAVING sum(l.debit - l.credit) <> 0 ORDER BY ${q.group_by === 'month' ? '1' : '2 DESC'}`, [p.companyId, from, to, br])).rows
       const total = rows.reduce((t, r) => t.plus(r.amount), D(0))
       return { ref, title: `Expenses ${from} to ${to} by ${q.group_by}`, columns: [{ key: 'name', label: q.group_by === 'account' ? 'Account' : 'Month', type: 'text' }, { key: 'amount', label: 'AED', type: 'money' }],

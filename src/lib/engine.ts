@@ -547,8 +547,16 @@ export function buildIndex(data: Data): Index {
   let ai = 0
   const applyAdj = (a: CostAdjustment) => {
     const st = state.get(a.sku)
-    if (!st || st.qty <= 0 || !a.amount) return
-    if (fifo) {
+    if (!st || st.qty <= 0 || (!a.amount && !a.qty)) return
+    if (a.qty) {
+      // goods written off on a transfer: they leave at the value they had on the way; any gap to today's cost stays with the rest
+      const left = st.qty + a.qty
+      if (fifo) {
+        const gap = take(st, -a.qty, st.avg) * -a.qty + a.amount, q = st.layers.reduce((s, l) => s + l.qty, 0)
+        if (q > 0) { for (const l of st.layers) l.cost += gap / q; st.avg = st.layers.reduce((s, l) => s + l.qty * l.cost, 0) / q }
+      } else if (left > 0) st.avg = (st.qty * st.avg + a.amount) / left
+      st.qty = left
+    } else if (fifo) {
       const q = st.layers.reduce((s, l) => s + l.qty, 0)
       if (q > 0) { for (const l of st.layers) l.cost += a.amount / q; st.avg = st.layers.reduce((s, l) => s + l.qty * l.cost, 0) / q }
       else st.avg += a.amount / st.qty

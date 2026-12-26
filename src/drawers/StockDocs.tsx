@@ -64,14 +64,15 @@ export function STENew({ purpose, draft, projectId, branchId }: { purpose: 'Mate
   const att = usePendingFiles('stock')
   const accounts = idx.data.accounts.filter(a => issue ? a.type === 'Expense' && !['5000', ...(server ? [] : [STOCK_ACC.adjust]), '6900'].includes(a.code) : (a.type === 'Income' || a.type === 'Equity') && a.code !== '4000')
   // server mode: the server's chart has Stock Adjustments (5100) and Other Income (4100) as the usual accounts
-  const [account, setAccount] = useState<string>(df.account ?? (server ? (issue ? '5100' : '4100') : damage ? STOCK_ACC.damage : issue ? STOCK_ACC.consumed : STOCK_ACC.received))
+  const usual = issue ? '5100' : '4100'
+  const [account, setAccount] = useState<string>(df.account ?? (server ? usual : damage ? STOCK_ACC.damage : issue ? STOCK_ACC.consumed : STOCK_ACC.received))
   const neg = controlsOf(idx.data).negativeStock === 'allow'
   const value = round2(lines.reduce((s, l) => s + l.qty * (idx.avgTimeline.get(l.sku)?.at(-1)?.avg ?? idx.items.get(l.sku)?.cost ?? 0), 0))
   const save = () => {
     if (server) {
       // PROfix save concept (BR-104 stage 3): Save keeps a draft; Submit moves the stock
       void serverAct(() => asDraft({ docType: 'stock_entry', form: { purpose, wh, lines, reason, type, account, project }, summary: { party: idx.whs.get(wh)?.name ?? '', amount: value || null, date: today(), text: [purpose, pr?.no, reason.trim(), lines.map(l => `${l.qty} × ${l.sku}`).join(', ')].filter(Boolean).join(' · ') }, edit: draft, files: id => att.uploadTo('posting_draft', id) },
-        () => stockEntryOnServer({ purpose, wh, account, reason, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, cost: l.amount, ...lineDesc(l) })), ...(damage ? { damageType: type } : {}), ...(pr ? { projectId: pr.id } : {}) })),
+        () => stockEntryOnServer({ purpose, wh, account, ...(account === usual ? { accountDefault: true } : {}), reason, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, cost: l.amount, ...lineDesc(l) })), ...(damage ? { damageType: type } : {}), ...(pr ? { projectId: pr.id } : {}) })),
         r => damage ? `Damage ${r.docNo} written off. Stock is down and the cost is charged to the P&L.` : issue ? `Goods issued on ${r.docNo}. Stock is down and the cost is booked to the account you chose.` : `Goods received into stock on ${r.docNo}.`)
         .then(async r => { if (r) { await att.uploadTo('adjustment', r.id); openDrawer({ kind: 'ste', id: r.id }, true) } })
       return
@@ -90,6 +91,7 @@ export function STENew({ purpose, draft, projectId, branchId }: { purpose: 'Mate
         <Field label={damage ? 'Details' : issue ? 'Used for' : 'Where from'} wide><input value={reason} onChange={e => setReason(e.target.value)} placeholder={damage ? 'Carton dropped from rack B-03, found in count, rain leak in bay 4…' : issue ? 'Site job at Al Barsha villa, showroom display…' : 'Free samples from supplier, found in count…'} data-testid="ste-reason" /></Field>
       </div>
       {damage && <p className="small muted">Posting: debit {account} {idx.data.accounts.find(a => a.code === account)?.name}, credit 1300 Inventory, at average cost. If an insurer or supplier will pay for it, book their claim later with a journal.</p>}
+      {server && account === usual && lines.some(l => idx.items.get(l.sku)?.ledgers?.stock_adjust) && <p className="small muted" data-testid="ste-own-ledger">{tf('{skus}: posts to the stock adjustment account chosen on the item.', { skus: [...new Set(lines.filter(l => idx.items.get(l.sku)?.ledgers?.stock_adjust).map(l => l.sku))].join(', ') })}</p>}
       <LineEditor lines={lines} onChange={setLines} amountLabel={issue ? undefined : 'Unit cost'} defaultAmount={it => it.cost}
         info={(sku, qty) => { const onHand = notBelowZero(balance(idx.data, sku, wh)); const free = damage ? onHand : notBelowZero(balance(idx.data, sku, wh) - reservedQty(idx.data, sku, wh)); return issue ? <span className={qty > free ? 'bad-text' : 'muted'}>{free} {damage ? 'on hand' : 'free here'}{qty > free && neg ? ' · stock will go negative' : ''}</span> : <span className="muted">{onHand} on hand</span> }} />
       {att.picker}

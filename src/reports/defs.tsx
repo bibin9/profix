@@ -102,7 +102,9 @@ const valuation: ReportDef = {
 const unfiltered = (f: Filters) => ['branch', 'warehouse', 'category', 'brand', 'group', 'sku'].every(k => { const v = (f as unknown as Record<string, unknown>)[k]; return !v || v === 'all' })
 export function inventoryRoundingDiff(idx: Index, f: Filters, rows: Row[]): number | null {
   if (!unfiltered(f)) return null
-  const gl = balances(idx, journalFor(idx), null, f.asOf).get(ACC.inventory)?.net ?? 0
+  // the stock is on Inventory, and on the accounts items keep theirs on (26 Dec)
+  const b = balances(idx, journalFor(idx), null, f.asOf)
+  const gl = idx.data.accounts.filter(a => a.code === ACC.inventory || a.itemUse?.includes('inventory')).reduce((s, a) => s + (b.get(a.code)?.net ?? 0), 0)
   return round2(gl - rows.reduce((s, r) => s + (r.value as number), 0))
 }
 function inventoryRounding(idx: Index, f: Filters, rows: Row[]): ReactNode {

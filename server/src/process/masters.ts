@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { savepoint, type Tx } from '../db.js'
 import { audit } from '../audit.js'
 import { can, conflict, forbidden, isScreenBased, notFound, screenOfPath, seesStockCost, type Principal } from '../access.js'
+import { LEDGER_RULES, type LedgerKind } from '../itemLedgerKinds.js'
 import { GATES, canonical, type ApprovalRule, type Def, type MasterKind } from './model.js'
 import * as proc from './engine.js'
 import type { DocRow, Req } from './engine.js'
@@ -193,7 +194,7 @@ export const loadChange = async (tx: Tx, companyId: string, id: string) => (awai
 const LABELS: Record<string, string> = {
   name: 'Name', code: 'Code', sku: 'Item code', creditLimit: 'Credit limit', creditDays: 'Payment days', paymentTermsId: 'Payment terms', bankName: 'Bank', bankAccountName: 'Bank account name', bankAccountNo: 'Bank account number', iban: 'IBAN', swift: 'SWIFT',
   priceListId: 'Price list', defaultDiscount: 'Default discount', customerGroupId: 'Customer group', trn: 'TRN', vatTreatment: 'VAT treatment', vatStatus: 'VAT status', partyType: 'Type', currency: 'Currency', allowedCurrencies: 'Allowed currencies', active: 'Active', salesmanId: 'Salesman',
-  contact: 'Contact', phone: 'Phone', email: 'Email', address: 'Address', address2: 'Address line 2', city: 'City', state: 'State', country: 'Country', poBox: 'PO box', postalCode: 'Postal code', stage: 'Stage', costCentre: 'Cost centre', attrs: 'Your own fields',
+  contact: 'Contact', phone: 'Phone', email: 'Email', address: 'Address', address2: 'Address line 2', city: 'City', state: 'State', country: 'Country', poBox: 'PO box', postalCode: 'Postal code', stage: 'Stage', costCentre: 'Cost centre', ledgers: 'Ledger accounts', attrs: 'Your own fields',
   salePrice: 'Selling price', minPrice: 'Lowest price', stdCost: 'Standard cost', units: 'Packs', uom: 'Stock unit', kind: 'What it is', taxCode: 'Tax code', category: 'Category', group: 'Group', barcode: 'Barcode', reorderLevel: 'Reorder level', brand: 'Brand', description: 'Description',
   hsCode: 'HS code', oldCode: 'Old code', catId: 'Category in the tree', spec: 'Details', attributes: 'Details', hasExpiry: 'Has an expiry date', batchTracked: 'Tracked by batch', serialTracked: 'Tracked by serial number', ctNo: 'Corporate tax number', dln: 'Licence number', din: 'DIN', idNo: 'ID number', tin: 'TIN',
 }
@@ -224,6 +225,7 @@ export async function changeLines(tx: Tx, p: Principal, c: Pick<Change, 'kind' |
     if (k === 'creditDays') return `${Number(v)} days`
     if (typeof v === 'boolean') return v ? 'Yes' : 'No'
     if (k === 'allowedCurrencies') return (v as string[]).join(', ') || (c.action === 'change' ? 'Any currency' : '')
+    if (k === 'ledgers') return Object.entries(v as Record<string, string>).map(([a, x]) => `${LEDGER_RULES[a as LedgerKind]?.label ?? a}: ${x}`).join(', ') || 'Usual accounts'
     if (k === 'units') return (v as { uom: string; factor: string; price: string | null }[]).map(u => `${u.uom} of ${Number(u.factor)}${u.price != null ? ` at AED ${Number(u.price).toFixed(2)}` : ''}`).join(', ')
     if (typeof v === 'object') return Object.entries(v as Record<string, unknown>).filter(([, x]) => x !== '' && x !== null).map(([a, x]) => `${a.replace(/^u_/, '')}: ${typeof x === 'object' ? JSON.stringify(x) : String(x)}`).join(', ')
     return names.get(String(v)) ?? WORDS[String(v)] ?? String(v)

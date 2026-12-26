@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify'
 import { withCompany, type Tx } from '../db.js'
 import { audit } from '../audit.js'
 import { can, canBranch, forbidden, notFound, conflict, badRequest, HttpError, type Principal, type ModuleId } from '../access.js'
+import { itemsOnAccount } from '../itemLedger.js'
 import { me } from '../app.js'
 import { isCustom } from '../lists.js'
 import { crmVisible } from '../crmAccess.js'
@@ -93,13 +94,18 @@ const party = (kind: 'customer' | 'supplier'): MasterSpec => ({
 })
 const MASTERS: Record<string, MasterSpec> = {
   item: { table: 'item', key: 'sku', what: 'item', nameSql: "sku || ' · ' || name", may: p => can(p, 'inventory', 'create'),
-    refCols: ['sku', 'variant_of'], own: ['item_unit', 'item_barcode', 'item_picture'], zeroRows: [{ table: 'stock_balance', zero: 'on_hand = 0 AND reserved = 0' }, { table: 'item_cost', zero: 'qty = 0' }] },
+    refCols: ['sku', 'variant_of'], own: ['item_unit', 'item_barcode', 'item_picture', 'item_ledger_change'], zeroRows: [{ table: 'stock_balance', zero: 'on_hand = 0 AND reserved = 0' }, { table: 'item_cost', zero: 'qty = 0' }] },
   customer: party('customer'), supplier: party('supplier'),
   warehouse: { table: 'warehouse', key: 'id', what: 'warehouse', nameSql: 'name', may: p => can(p, 'branches', 'create'),
     refCols: ['wh', 'from_wh', 'to_wh', 'return_wh', 'last_wh'], own: [], zeroRows: [{ table: 'stock_balance', zero: 'on_hand = 0 AND reserved = 0' }] },
   account: { table: 'account', key: 'code', what: 'account', nameSql: "code || ' · ' || name", may: p => can(p, 'finance', 'create'),
     refCols: ['account', 'bank_account', 'expense_account', 'prepaid_account'], own: [],
-    check: async (_tx, _p, row) => row.system ? 'A system account the books post to cannot be deleted.' : row.purpose ? 'The books post to this account automatically, so it cannot be deleted.' : null },
+    check: async (tx, p, row) => {
+      if (row.system) return 'A system account the books post to cannot be deleted.'
+      if (row.purpose) return 'The books post to this account automatically, so it cannot be deleted.'
+      const used = await itemsOnAccount(tx, p.companyId, String(row.code))
+      return used ? `It is the ledger of ${used}. Choose another account on the item first.` : null
+    } },
   uom: { table: 'uom', key: 'code', what: 'unit', nameSql: "code || ' · ' || name", may: p => can(p, 'inventory', 'create'), refCols: ['uom', 'buy_uom', 'sell_uom', 'first', 'second'], own: [] },
   price_list: { table: 'price_list', key: 'id', what: 'price list', nameSql: 'name', may: p => can(p, 'sales', 'create') || can(p, 'finance', 'create'), refCols: ['price_list_id'], own: ['price_list_price'] },
   customer_group: { table: 'customer_group', key: 'id', what: 'customer group', nameSql: 'name', may: p => can(p, 'sales', 'create'), refCols: ['customer_group_id'], own: ['customer_price'] },

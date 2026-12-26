@@ -215,7 +215,7 @@ export async function smartAlerts(tx: Tx, p: Principal, on: string, only?: keyof
               coalesce(sum(l.debit - l.credit) FILTER (WHERE j.journal_date >= $3::date AND j.journal_date < $2::date),0) AS before
          FROM journal_line l JOIN journal j ON j.company_id=l.company_id AND j.id=l.journal_id
          JOIN account a ON a.company_id=l.company_id AND a.code=l.account
-        WHERE l.company_id=$1 AND a.type='Expense' AND a.code >= '6000' AND j.journal_date >= $3::date AND j.journal_date <= $4::date
+        WHERE l.company_id=$1 AND a.type='Expense' AND a.code >= '6000' AND NOT 'cogs' = ANY(a.item_use) AND j.journal_date >= $3::date AND j.journal_date <= $4::date
           AND ($5::text[] IS NULL OR l.branch_id = ANY($5))
         GROUP BY a.code, a.name`, [p.companyId, m0, m3, on, br])).rows
     const odd = rows.map(r => ({ ...r, avg: D(r.before).div(3) })).filter(r => D(r.now).gte(s.unusualExpenses.minAmount)
