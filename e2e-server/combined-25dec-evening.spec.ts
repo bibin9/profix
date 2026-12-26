@@ -20,7 +20,7 @@ test.beforeAll(async ({ browser }) => {
   await post(page, '/items', { sku: SKU, name: NAMEI, brand: 'Osram', description: 'Track light 20W', uom: 'PCS', salePrice: '100', stdCost: '40' })
   await post(page, '/items', { sku: SVC, name: `Aiming ${n}`, brand: 'Own', description: 'Aiming on site', uom: 'PCS', kind: 'service', salePrice: '50' })
   await post(page, '/adjustments', { wh: WH, reason: 'found', lines: [{ sku: SKU, qty: 6, unitCost: '40' }] })
-  sup = await post(page, '/suppliers', { name: `Deira Lamps ${n}`, trn: `1${n.padStart(9, '7').slice(-9)}20003`, city: 'Dubai', state: 'Dubai', country: 'AE', vatStatus: 'registered', vatTreatment: 'standard', address: 'Deira 5', phone: '+971501112244', creditDays: 30 })
+  sup = await post(page, '/suppliers', { name: `Deira Lamps ${n}`, trn: `1${n.padStart(9, '7').slice(-9)}20003`, city: 'Dubai', state: 'Dubai', country: 'AE', vatStatus: 'registered', tradeLicenceExpiry: '2099-06-30', vatTreatment: 'standard', address: 'Deira 5', phone: '+971501112244', creditDays: 30 })
   await page.close()
 })
 
@@ -38,7 +38,7 @@ test('Sales: "+ New customer" on an order asks for every printed detail, keeps t
   for (const f of ['party-contact', 'party-email', 'party-phone', 'party-trn', 'party-address', 'party-state', 'party-city']) await expect(pop.getByTestId(f), f).toBeVisible()
   await shot(page, 'EV-01-sales-new-customer-details-asked')
   await pop.getByTestId('party-contact').fill('Rana Aziz'); await pop.getByTestId('party-email').fill('rana@marina.example'); await pop.getByTestId('party-phone').fill('501112255')
-  await pop.getByTestId('party-trn').fill(`1${n.padStart(9, '5').slice(-9)}30003`); await pop.getByTestId('party-address').fill('Marina Walk 3'); await pop.getByTestId('party-state').selectOption('Dubai')
+  await pop.getByTestId('party-trn').fill(`1${n.padStart(9, '5').slice(-9)}30003`); await pop.getByTestId('party-licence-expiry').fill('2099-06-30'); await pop.getByTestId('party-address').fill('Marina Walk 3'); await pop.getByTestId('party-state').selectOption('Dubai')
   await pop.getByTestId('party-city').selectOption('Dubai')
   await pop.getByTestId('party-save').click(); await expect(pop).toHaveCount(0)
   await expect(page.getByTestId('so-customer').locator('option:checked')).toContainText(NAME)

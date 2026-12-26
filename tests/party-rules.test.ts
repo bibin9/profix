@@ -4,7 +4,7 @@ import { defaultVatStatus, followCurrency, foreignTaxLabel, documentMissing, par
 import type { Party } from '../src/lib/types'
 
 // customer and supplier master, round 3 (13 Dec): the VAT status decides what must be filled in
-const p = (x: Partial<Party>): Partial<Party> => ({ name: 'Gulf Tide LLC', contact: 'Rana Haddad', phone: '0501234567', email: 'rana@gulftide.example', address: 'Bay Square 4', city: 'Dubai', trn: '', creditDays: 30, ...x })
+const p = (x: Partial<Party>): Partial<Party> => ({ tradeLicenceExpiry: '2028-06-30', name: 'Gulf Tide LLC', contact: 'Rana Haddad', phone: '0501234567', email: 'rana@gulftide.example', address: 'Bay Square 4', city: 'Dubai', trn: '', creditDays: 30, ...x })
 const labels = (x: Partial<Party>, kind: 'customers' | 'suppliers' = 'customers') => partyMissing(x, kind).map(m => m.label)
 
 test('a record saved before the VAT status gets one from what it already has', () => {
@@ -107,4 +107,14 @@ test('26 Dec: tax details are required of companies only; an individual needs no
   // a TRN they do give is still checked, and a company is asked as before
   assert.deepEqual(partyProblems(p({ ...person, vatStatus: 'registered', trn: '123' })), ['A UAE TRN is 15 digits starting with 1.'])
   assert.ok(labels(p({ vatStatus: 'registered', trn: '' })).includes('TRN'))
+})
+
+test('26 Dec: a UAE company needs its trade licence expiry, customer or supplier; a person and a company abroad do not', () => {
+  const none = { tradeLicenceExpiry: undefined, trn: '100987654300003', state: 'Dubai', address: 'Bay Square 4', freeZoneNo: 'FZ-1', tradeLicenceNo: 'TL-1' }
+  for (const vatStatus of ['registered', 'designated_zone', 'unregistered'] as const) for (const kind of ['customers', 'suppliers'] as const)
+    assert.deepEqual(partyMissing(p({ ...none, vatStatus }), kind).map(m => [m.label, m.tab]), [['Trade licence expiry', 'tax']], `${vatStatus} ${kind}`)
+  assert.deepEqual(labels(p({ ...none, vatStatus: 'outside', country: 'IN' })), [])
+  assert.deepEqual(labels(p({ ...none, vatStatus: 'unregistered', partyType: 'individual', title: 'Mr', firstName: 'Ahmed' })), [])
+  // it is not printed, so a document to them still goes out
+  assert.deepEqual(documentMissing(p({ ...none, vatStatus: 'registered' })), [])
 })

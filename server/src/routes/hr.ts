@@ -241,12 +241,21 @@ const EmpIn = z.object({
   passportNo: z.string().trim().max(30).default(''), passportExpiry: dateStr.nullable().optional(), laborCardNo: z.string().trim().max(30).default(''),
   payMethod: z.enum(['bank', 'card', 'cash']).default('bank'), bankName: z.string().trim().max(60).default(''), iban: z.string().trim().toUpperCase().max(34).default(''), routingCode: z.string().trim().max(20).default(''),
   leaveBalance: z.number().min(0).max(365).default(0), userId: z.string().trim().max(60).nullable().optional(),
+  // 26 Dec: the expiry dates are required; this says one is not issued yet (a new joiner), and the alerts ask for it until it is filled in
+  docsLater: z.boolean().default(false),
 })
 const EMP_TEXT = { name: 'person', nationality: 'person', email: 'email', phone: 'phone', eidNo: 'eid', passportNo: 'passport', laborCardNo: 'labourCard', iban: 'iban', routingCode: 'routing', bankName: 'name' } as const
-function checkEmp(b: z.infer<typeof EmpIn>) {
+type DocDates = { visaType: string; visaExpiry?: string | null; eidExpiry?: string | null; passportExpiry?: string | null }
+/** The expiry dates an employee must have and does not: a UAE national has no visa. */
+export const missingDocs = (e: DocDates) => ([['Visa', e.visaType === 'National' || !!e.visaExpiry], ['Emirates ID', !!e.eidExpiry], ['Passport', !!e.passportExpiry]] as const).filter(([, ok]) => !ok).map(([doc]) => doc)
+function checkEmp(b: z.infer<typeof EmpIn>, before?: DocDates) {
   if (b.joinDate > today()) throw badRequest('The joining date cannot be in the future.')
   if (b.payMethod === 'bank' && !/^AE\d{21}$/.test(b.iban.replace(/\s/g, ''))) throw badRequest('Enter the UAE IBAN for salary by bank: AE and 21 digits.')
   if (b.payMethod !== 'cash' && !b.laborCardNo) throw badRequest('Enter the labour card (MOHRE person) number: the WPS salary file needs it.')
+  // a mission visa gets its dates when the mission is started; a date missing since before the rule does not stop other changes
+  const old = before ? missingDocs(before) : []
+  const miss = missingDocs(b).filter(d => !(d === 'Visa' && b.visaType === 'Mission') && !old.includes(d))
+  if (miss.length && !b.docsLater) throw badRequest(`Enter the expiry date of: ${miss.join(', ')}. If one is not issued yet, tick "Some documents are not issued yet".`)
 }
 
 /** The next valid steps for this user on a leave request; nobody approves their own (the Owner may). */
@@ -328,7 +337,7 @@ export async function hrRoutes(app: FastifyInstance) {
       const waiting = (await tx.query<{ n: number }>(`SELECT count(*)::int AS n FROM leave_request l JOIN employee e ON e.company_id=l.company_id AND e.id=l.emp_id WHERE l.company_id=$1 AND l.status='Requested' AND ($2::text[] IS NULL OR e.branch_id = ANY($2))`, [p.companyId, branchesOf(p)])).rows[0]!.n
       const unpaid = await unpaidDaysTo(tx, p.companyId, rows.map(e => e.id), t)
       return {
-        rows: rows.map(e => ({ ...e, monthlyPay: fixedPay(e).toFixed(2), onLeave: onLeave.has(e.id), docs: e.status === 'Active' ? docAlert(e, t, q.within) : [], gratuity: gratuityOf(e.basic, e.joinDate, e.leftOn ?? t, unpaid.get(e.id)).amount.toFixed(2) })),
+        rows: rows.map(e => ({ ...e, monthlyPay: fixedPay(e).toFixed(2), onLeave: onLeave.has(e.id), docs: e.status === 'Active' ? docAlert(e, t, q.within) : [], missingDocs: e.status === 'Active' ? missingDocs(e) : [], gratuity: gratuityOf(e.basic, e.joinDate, e.leftOn ?? t, unpaid.get(e.id)).amount.toFixed(2) })),
         leaveWaiting: waiting, canCreate: can(p, 'hr', 'create'),
         users: can(p, 'hr', 'create') ? (await tx.query<{ id: string; name: string }>(`SELECT u.id, u.name FROM app_user u WHERE u.company_id=$1 AND u.active AND NOT EXISTS (SELECT 1 FROM employee e WHERE e.company_id=u.company_id AND e.user_id=u.id) ORDER BY u.name`, [p.companyId])).rows : [],
       }
@@ -348,7 +357,7 @@ export async function hrRoutes(app: FastifyInstance) {
       const settlement = (await tx.query(`SELECT doc_no AS "docNo", to_char(doc_date,'YYYY-MM-DD') AS date, to_char(last_day,'YYYY-MM-DD') AS "lastDay", reason, years, gratuity_days AS "gratuityDays", gratuity, leave_days AS "leaveDays", leave_pay AS "leavePay", advance, net
         FROM final_settlement WHERE company_id=$1 AND emp_id=$2`, [p.companyId, e.id])).rows[0] ?? null
       const g = gratuityOf(e.basic, e.joinDate, asOf, (await unpaidDaysTo(tx, p.companyId, [e.id], asOf)).get(e.id))
-      return { ...e, monthlyPay: fixedPay(e).toFixed(2), docs: docAlert(e, t, 3650), service: g.text, gratuity: { years: g.years.toFixed(2), days: g.days.toFixed(2), amount: g.amount.toFixed(2), accrued: (await accrued(tx, p.companyId, e.id)).toFixed(2) },
+      return { ...e, monthlyPay: fixedPay(e).toFixed(2), docs: docAlert(e, t, 3650), service: g.text, missingDocs: e.status === 'Active' ? missingDocs(e) : [], gratuity: { years: g.years.toFixed(2), days: g.days.toFixed(2), amount: g.amount.toFixed(2), accrued: (await accrued(tx, p.companyId, e.id)).toFixed(2) },
         leaves, payslips: pay, advances, settlement, actions: empActions(p, e) }
     })
   })
@@ -453,9 +462,9 @@ export async function hrRoutes(app: FastifyInstance) {
     const id = (req.params as { id: string }).id
     const b = EmpIn.extend({ version: z.number().int() }).parse(req.body)
     requireBranch(p, b.branchId)
-    checkEmp(b)
     return withCompany(db, p.companyId, async tx => {
       const e = await readEmp(tx, p, id, true)
+      checkEmp(b, e)
       if (e.status === 'Left') throw conflict(`${e.name} has left. The record is closed.`)
       if (e.version !== b.version) throw conflict('Someone else changed this employee. Reload and try again.')
       checkFields({ ...b, iban: b.iban.replace(/\s/g, '') }, e, EMP_TEXT)

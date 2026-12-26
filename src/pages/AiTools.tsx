@@ -94,9 +94,9 @@ export function DocReader({ bills }: { /** Phase 5: supplier bills are read on t
     const r = await serverAct(async () => {
       if ((await employeesOnServer('all')).rows.some(e => e.eidNo.replace(/\D/g, '') === x.idNo.value.replace(/\D/g, ''))) throw new PostingError('An employee with this Emirates ID is already on file.')
       return createEmployeeOnServer({ name: x.name.value.trim(), nationality: x.nationality.value, department: emp.department, designation: emp.designation.trim(), branchId: emp.branchId, joinDate: today(), email: '', phone: '', basic: String(Number(emp.basic)), housing: '0', transport: '0', other: '0',
-        visaType: 'Employment', visaExpiry: null, eidNo: x.idNo.value, eidExpiry: x.expiry.value || null, passportNo: '', passportExpiry: null, laborCardNo: '', payMethod: 'cash', bankName: '', iban: '', routingCode: '', leaveBalance: 0, userId: null })
+        visaType: 'Employment', visaExpiry: null, eidNo: x.idNo.value, eidExpiry: x.expiry.value || null, passportNo: '', passportExpiry: null, laborCardNo: '', payMethod: 'cash', bankName: '', iban: '', routingCode: '', leaveBalance: 0, userId: null, docsLater: true })
     }, r => tf('Employee {no} added from the Emirates ID.', { no: r.empNo }))
-    if (r) { finish(tf('Added as {no}, joining today and paid in cash. Add the bank, labour card and visa on the employee.', { no: r.empNo })); navigate({ module: 'hr', page: 'employees' }); openDrawer({ kind: 'employee', id: r.id }) }
+    if (r) { finish(tf('Added as {no}, joining today and paid in cash. Add the bank, labour card, and visa and passport expiry on the employee.', { no: r.empNo })); navigate({ module: 'hr', page: 'employees' }); openDrawer({ kind: 'employee', id: r.id }) }
   }
   const finish = (msg: string) => { setDraft(null); setText(''); setNote(msg) }
 

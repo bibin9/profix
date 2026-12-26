@@ -312,7 +312,7 @@ function maskBank<T extends Record<string, unknown> | undefined>(p: Principal, r
 }
 
 /** Save the profile and tax fields given; the rest keep what is stored. An individual needs a first name; a Designated Zone company needs its Free Zone Number. */
-async function partyProfile(tx: Tx, companyId: string, id: string, b: Partial<Record<keyof typeof PartyProfileIn, string>>, kind: 'customer' | 'supplier') {
+async function partyProfile(tx: Tx, companyId: string, id: string, b: Partial<Record<keyof typeof PartyProfileIn, string>>, kind: 'customer' | 'supplier', before?: { tradeLicenceExpiry?: string | null; partyType?: string | null; country?: string | null }) {
   const given = PROFILE_COLS.filter(([k]) => b[k] !== undefined)
   if (given.length)
     await tx.query(`UPDATE party SET ${given.map(([, c], i) => profileSet(c, i + 3)).join(', ')} WHERE company_id=$1 AND id=$2`, [companyId, id, ...given.map(([k]) => b[k])])
@@ -323,14 +323,14 @@ async function partyProfile(tx: Tx, companyId: string, id: string, b: Partial<Re
   if (r.party_type !== 'individual' && r.party_zone === 'designated_zone' && !r.free_zone_no) throw badRequest('Enter the Free Zone Number: it is needed for a Designated Zone party.')
   // round 3 (13 Dec): the form sends the VAT status, and it decides what must be filled in. Saves that leave it out
   // (imports, the linked record on the other side, older screens) are checked as before.
-  if (b.vatStatus) await vatStatusRules(tx, companyId, id, kind)
+  if (b.vatStatus) await vatStatusRules(tx, companyId, id, kind, before)
   if (b.title !== undefined) await titleOnList(tx, companyId, b.title, b.contactTitle)
 }
 
 /** The fields a VAT status needs, read back after the save so a field left out of the request counts as stored. */
-async function vatStatusRules(tx: Tx, companyId: string, id: string, kind: 'customer' | 'supplier') {
-  const r = (await tx.query<{ vat_status: string; party_type: string; country: string; trn: string | null; address: string; state: string; city: string; trade_licence_no: string; free_zone_no: string; title: string; contact: string | null; email: string | null }>(
-    'SELECT vat_status, party_type, country, trn, address, state, city, trade_licence_no, free_zone_no, title, contact, email FROM party WHERE company_id=$1 AND id=$2', [companyId, id])).rows[0]
+async function vatStatusRules(tx: Tx, companyId: string, id: string, kind: 'customer' | 'supplier', before?: { tradeLicenceExpiry?: string | null; partyType?: string | null; country?: string | null }) {
+  const r = (await tx.query<{ vat_status: string; party_type: string; country: string; trn: string | null; address: string; state: string; city: string; trade_licence_no: string; free_zone_no: string; title: string; contact: string | null; email: string | null; licence_expiry: string | null }>(
+    'SELECT vat_status, party_type, country, trn, address, state, city, trade_licence_expiry::text AS licence_expiry, trade_licence_no, free_zone_no, title, contact, email FROM party WHERE company_id=$1 AND id=$2', [companyId, id])).rows[0]
   if (!r) return
   const s = r.vat_status
   const miss: string[] = []
@@ -353,6 +353,9 @@ async function vatStatusRules(tx: Tx, companyId: string, id: string, kind: 'cust
     if (r.trn) throw badRequest(`A ${kind} not registered for VAT has no TRN. Clear the TRN, or choose "UAE, VAT registered".`)
     if (r.party_type !== 'individual' && !r.trade_licence_no) miss.push('Trade licence number')
   }
+  // 26 Dec: expiry alerts need the date, so a UAE company gives its trade licence expiry. A record saved before this
+  // without one can still take other changes (its form and the alerts ask for the date), but a date on file is never cleared
+  if (s !== 'outside' && r.party_type !== 'individual' && !r.licence_expiry && (!before || before.tradeLicenceExpiry || before.partyType === 'individual' || (before.country ?? 'AE') !== 'AE')) miss.push('Trade licence expiry')
   if ((s === 'outside' || (kind === 'customer' && !taxed)) && !r.address.trim()) miss.push('Address line 1')
   if (!r.city.trim()) miss.push('City')
   if (miss.length) throw badRequest(`Fill in the required fields: ${miss.join(', ')}.`)
@@ -632,7 +635,7 @@ async function saveParty(tx: Tx, p: Principal, kind: PartyKind, id: string, raw:
   if (kind === 'customer') await partyCurrencies(tx, p, id, b.allowedCurrencies, b.currency, before.allowedCurrencies)
   if (kind === 'customer') await partyGroup(tx, p, id, b.customerGroupId, before.customerGroupId)
   await partyBank(tx, p.companyId, id, b)
-  await partyProfile(tx, p.companyId, id, b, kind)
+  await partyProfile(tx, p.companyId, id, b, kind, before)
   await masterExtras(tx, p.companyId, 'party', ['id', id], kind, b, before)
   // The same company on the other side gets the same name, contacts and address.
   if (before.counterpartId)

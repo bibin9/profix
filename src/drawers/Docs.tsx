@@ -816,7 +816,8 @@ export function POView({ id, draft }: { id: string; draft?: DraftEdit }) {
                   {server && now > 0 && idx.items.get(l.sku)?.batchTracked && <div className="po-lot" data-testid={`po-lot-${l.sku}`}>
                     <input value={lots[l.sku]?.batch ?? ''} placeholder="Batch no." aria-label={`Batch for ${l.sku}`} onChange={e => setLots(x => ({ ...x, [l.sku]: { ...x[l.sku], batch: e.target.value } }))} data-testid={`po-batch-${l.sku}`} />
                     {idx.items.get(l.sku)?.hasExpiry && <><input type="date" value={lots[l.sku]?.mfg ?? ''} aria-label={`Manufacturing date for ${l.sku}`} title="Made on" onChange={e => setLots(x => ({ ...x, [l.sku]: { ...(x[l.sku] ?? { batch: '' }), mfg: e.target.value } }))} data-testid={`po-mfg-${l.sku}`} />
-                      <input type="date" value={lots[l.sku]?.expiry ?? ''} aria-label={`Expiry for ${l.sku}`} title="Expiry" onChange={e => setLots(x => ({ ...x, [l.sku]: { ...(x[l.sku] ?? { batch: '' }), expiry: e.target.value } }))} data-testid={`po-exp-${l.sku}`} /></>}
+                      <input type="date" value={lots[l.sku]?.expiry ?? ''} aria-label={`Expiry for ${l.sku}`} title="Expiry" required className={lots[l.sku]?.batch?.trim() && !lots[l.sku]?.expiry ? 'input-bad' : undefined} onChange={e => setLots(x => ({ ...x, [l.sku]: { ...(x[l.sku] ?? { batch: '' }), expiry: e.target.value } }))} data-testid={`po-exp-${l.sku}`} />
+                      {lots[l.sku]?.batch?.trim() && !lots[l.sku]?.expiry && <span className="field-error-msg" data-testid={`po-exp-missing-${l.sku}`}>{tx('Enter the expiry date of the batch.')}</span>}</>}
                   </div>}</td>}
               </tr>)
           })}</tbody>
