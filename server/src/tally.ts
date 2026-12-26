@@ -108,7 +108,7 @@ export function readTally(xml: string): TallyFile {
       bills: kids(l, 'BILLALLOCATIONS.LIST').map(b => ({ ref: txt(b, 'NAME'), date: tallyDate(txt(b, 'BILLDATE')), amount: num(txt(b, 'OPENINGBALANCE')), days: days(txt(b, 'BILLCREDITPERIOD')) })).filter(b => b.amount),
       phone: txt(l, 'LEDGERMOBILE', 'LEDGERPHONE'), email: txt(l, 'EMAIL'), contact: txt(l, 'LEDGERCONTACT'),
       address: address.length ? address : mailAddr, state: txt(mail, 'STATE') || txt(l, 'LEDSTATENAME', 'STATENAME'),
-      trn: /^\d{15}$/.test(trn) ? trn : '', creditDays: days(txt(l, 'BILLCREDITPERIOD')), creditLimit: Math.abs(num(txt(l, 'CREDITLIMIT'))) || undefined,
+      trn: /^1\d{14}$/.test(trn) ? trn : '', creditDays: days(txt(l, 'BILLCREDITPERIOD')), creditLimit: Math.abs(num(txt(l, 'CREDITLIMIT'))) || undefined,
     }
   }).filter(l => l.name)
   const stockParent = new Map(findAll(root, 'STOCKGROUP').map(g => [names(g).name, txt(g, 'PARENT')]))

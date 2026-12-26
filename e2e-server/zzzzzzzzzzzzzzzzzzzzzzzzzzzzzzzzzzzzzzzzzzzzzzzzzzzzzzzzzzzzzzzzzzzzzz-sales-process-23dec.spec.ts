@@ -69,8 +69,8 @@ test('Sales: a quotation has an expiry date, an amount with VAT and the item\'s 
   await row(page, quoteNo).click()
   await expect(drawer(page).getByTestId('quote-approval')).toHaveText(/Approved/)
   await expect(drawer(page).getByTestId(`line-incl-${SKU}`)).toContainText('210.00')
-  await expect(drawer(page).getByTestId(`item-facts-${SKU}`)).toContainText('Philips')
-  await expect(drawer(page).getByTestId(`item-facts-${SKU}`)).toContainText('40W cool white')
+  await expect(drawer(page).getByTestId(`item-brand-${SKU}`)).toContainText('Philips')
+  await expect(drawer(page).getByTestId(`item-desc-${SKU}`)).toContainText('40W cool white')
   await shot(page, '03-quotation-detail')
 })
 

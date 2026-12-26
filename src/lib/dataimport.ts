@@ -84,7 +84,7 @@ export const IMPORT_DEFS: ImportDef[] = [
       C('phone', 'Phone', '', '+971 4 555 0101', { aliases: ['mobile', 'tel', 'telephone'] }),
       C('email', 'Email', '', 'accounts@example.ae', { aliases: ['e mail', 'mail'] }),
       C('city', 'City', 'City or emirate.', 'Dubai', { aliases: ['emirate', 'state', 'location', 'address'] }),
-      C('trn', 'TRN', 'VAT number: 15 digits.', '100123456700003', { aliases: ['vat no', 'vat number', 'tax number', 'trn no', 'tin'] }),
+      C('trn', 'TRN', 'VAT number: 15 digits, starting with 1.', '100123456700003', { aliases: ['vat no', 'vat number', 'tax number', 'trn no', 'tin'] }),
       C('creditDays', 'Credit days', 'Blank: 30.', '30', { aliases: ['credit period', 'terms', 'payment terms', 'credit terms'] }),
       ...(cust ? [C('creditLimit', 'Credit limit', 'AED; blank or 0: no limit.', '50000', { aliases: ['limit'] }), C('category', 'Business type', 'What kind of business they are: Contractor, Hospitality, Retail & malls…', 'Contractor', { aliases: ['category', 'segment', 'customer category', 'business', 'industry'] })] : []),
       C('currency', 'Currency', 'Billing currency. Blank: AED.', 'AED', { aliases: ['ccy'] }),
@@ -380,7 +380,9 @@ export function checkRows(d: Data, kind: ImportKind, recs: ImportRecord[], o: Im
       const key = lc(p?.id ?? name), first = firstOf.get(key)
       if (first) c.notes.push(`More of ${name || p!.name}: only the opening balance on this row is used.`)
       else { firstOf.set(key, c); existing(c, !!p, p?.name ?? '') }
-      if (v.trn && !/^\d{15}$/.test(v.trn.replace(/[\s-]/g, ''))) c.errors.push('TRN must be 15 digits.')
+      // PF8-009: the same rule as the form and the server; a number already on the record is left alone, and so is a foreign one
+      const trnNow = (v.trn ?? '').replace(/[\s-]/g, ''), uae = (d.company.country ?? 'ae').toLowerCase() === 'ae' && (p?.country || 'AE').toUpperCase() === 'AE'
+      if (trnNow && trnNow !== p?.trn) { const wrong = uae ? textProblem('trn', trnNow) : /^\d{15}$/.test(trnNow) ? '' : 'TRN must be 15 digits.'; if (wrong) c.errors.push(wrong) }
       if (cust && (v.ctNo ?? '').trim().length > 15) c.errors.push('The CT registration number is at most 15 characters.')
       if (cust && (v.tradeLicenceExpiry ?? '').trim() && !/^\d{4}-\d{2}-\d{2}$/.test(v.tradeLicenceExpiry.trim())) c.errors.push('Trade licence expiry must be a date, as YYYY-MM-DD.')
       if (o.catalogue && v.city?.trim() && !listed(d, 'city', v.city)) c.errors.push(`City “${v.city.trim()}” is not in the cities. Add it, then check again.`)
