@@ -5,8 +5,8 @@ import { fullDetails } from './party-helpers'
 
 /* 25 Dec (owner): every document a customer receives opens full screen with Preview, PDF, HTML and Print, in one design,
    with the customer's contact person, phone, email, address and TRN on it. The design and the ageing periods are set from
-   the document itself, for this one or for everyone. A document whose customer has details missing cannot go out until
-   they are filled in, on the same screen. As owner, sales, finance and the Sharjah storekeeper. Screenshots to SHOTS_DIR. */
+   the document itself, for this one or for everyone. A document whose customer has details missing says so above the
+   page and lets them be filled in there; every button works all the same (26 Dec). As owner, sales, finance and the Sharjah storekeeper. Screenshots to SHOTS_DIR. */
 const PW = 'Profix-e2e-2026'
 const SHOTS = process.env.SHOTS_DIR
 const shot = async (page: Page, name: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }) }
@@ -188,34 +188,56 @@ test('owner sets the design and the periods for everyone from the document; sale
   expect((await page.request.put('/api/company/paper', { data: { look: 'cards', accent: '#0f5c63', arabic: true, hide: [], hideCols: [], message: '', ageing: [60, 30] } })).status()).toBe(400)
 })
 
-test('storekeeper in Sharjah: a delivery note with customer details missing is shown but cannot go out, and they are told who can fix it', async ({ page }) => {
+/** Nothing on the document waits for missing details (26 Dec, owner): the box above the page is a reminder. */
+const allWork = async (page: Page, file: string) => {
+  await expect(page.getByTestId('doc-missing')).toBeVisible()
+  for (const b of ['doc-pdf', 'doc-html', 'doc-print']) await expect(page.getByTestId(b)).toBeEnabled()
+  expect((await saved(page, 'doc-pdf')).bytes.subarray(0, 5).toString()).toBe('%PDF-')
+  expect((await saved(page, 'doc-html')).name).toBe(`${file}.html`)
+  await page.getByTestId('doc-print').click(); await expect(page.getByTestId('print-frame').last()).toBeAttached()
+}
+test('storekeeper in Sharjah: with customer details missing a delivery note still saves and prints, and they are told who can fill them in', async ({ page }) => {
   await signIn(page, 'yousuf')
   await open(page, '/#/sales/delivery-notes', shjDn.docNo)
   await drawer(page).getByTestId('dn-print').click()
   await expect(page.getByTestId('doc-missing')).toContainText('Contact person, Phone, Email')
   await expect(page.getByTestId('doc-missing')).toContainText('Your role cannot change customers')
   await expect(page.getByTestId('doc-fill-save')).toHaveCount(0)
-  for (const b of ['doc-pdf', 'doc-html', 'doc-print']) await expect(page.getByTestId(b)).toBeDisabled()
   await shot(page, 'cd-14-storekeeper-missing-details')
+  await allWork(page, shjDn.docNo)
 })
 
-test('sales fills the missing details on the document itself, and it is ready to go out; email and WhatsApp are refused until then', async ({ page }) => {
+for (const who of ['layla', 'arjun']) test(`${who}: the statement of a customer with details missing saves, prints, and offers Email and WhatsApp`, async ({ page }) => {
+  await signIn(page, who)
+  await page.goto('/#/finance/statements'); await page.reload()
+  await page.getByTestId('soa-party').selectOption(bare.id)
+  await page.getByTestId('soa-print').click()
+  await shot(page, `cd-22-statement-missing-${who}`)
+  await expect(page.getByTestId('doc-missing')).toBeVisible()
+  for (const b of ['doc-pdf', 'doc-html', 'doc-print']) await expect(page.getByTestId(b)).toBeEnabled()
+  expect((await saved(page, 'doc-pdf')).bytes.subarray(0, 5).toString()).toBe('%PDF-')
+  await page.getByTestId('doc-close').click()
+  await page.getByTestId('soa-wa').click(); await expect(page.getByTestId('wa-modal')).toBeVisible()
+})
+
+test('sales: a document with details missing goes out by email and WhatsApp too; the details can still be filled in on it', async ({ page }) => {
   await signIn(page, 'aisha')
   const q = await post(page, '/quotations', { customerId: bare.id, branchId: 'BR-DXB', date: day(0), validDays: 15, notes: '', lines: [{ sku: 'LED-12', qty: 2 }] })
   const pdf = Buffer.from('%PDF-1.4\n' + 'x'.repeat(200)).toString('base64')
-  const refused = await page.request.post('/api/mail/send', { data: { docType: 'quotation', docId: q.id, to: 'a@b.example', cc: '', subject: 'x', body: 'x', filename: 'q.pdf', pdf } })
-  expect(refused.status()).toBe(400); expect(await refused.text()).toContain('Contact person')
-  const wa = await page.request.post('/api/documents/whatsapp', { data: { docType: 'quotation', docId: q.id, to: '+971501234567', how: 'opened', text: 'hello' } })
-  expect(wa.status()).toBe(400); expect(await wa.text()).toContain('Contact person')
+  const mail = await page.request.post('/api/mail/send', { data: { docType: 'quotation', docId: q.id, to: 'a@b.example', cc: '', subject: 'x', body: 'x', filename: 'q.pdf', pdf } })
+  expect(await mail.text()).not.toContain('missing')
+  await post(page, '/documents/whatsapp', { docType: 'quotation', docId: q.id, to: '+971501234567', how: 'opened', text: 'hello' })
   await open(page, '/#/sales/quotations', q.docNo)
-  // the Email button leads to the same place
-  if (await drawer(page).getByTestId('quote-email').count()) {
-    await drawer(page).getByTestId('quote-email').click()
-    await expect(page.getByTestId('doc-missing')).toBeVisible()
-    await page.getByTestId('doc-close').click()
-  }
+  await drawer(page).getByTestId('quote-email').click()
+  await expect(page.getByTestId('email-modal')).toBeVisible(); await expect(page.getByTestId('doc-view')).toHaveCount(0)
+  await shot(page, 'cd-23-email-details-missing')
+  await page.getByTestId('email-modal').getByRole('button', { name: 'Close' }).first().click()
+  await drawer(page).getByTestId('quote-wa').click()
+  await expect(page.getByTestId('wa-modal')).toBeVisible(); await expect(page.getByTestId('doc-view')).toHaveCount(0)
+  await shot(page, 'cd-24-whatsapp-details-missing')
+  await page.getByTestId('wa-modal').getByRole('button', { name: 'Close' }).first().click()
   await drawer(page).getByTestId('quote-print').click()
-  await expect(page.getByTestId('doc-pdf')).toBeDisabled()
+  await allWork(page, q.docNo)
   await page.getByTestId('doc-fill-save').click()
   await expect(page.getByTestId('doc-missing')).toContainText('Enter the contact person')
   await shot(page, 'cd-15-sales-missing-details')
@@ -225,7 +247,7 @@ test('sales fills the missing details on the document itself, and it is ready to
   await expect(page.getByTestId('doc-missing')).toContainText('15 digits')
   await page.getByTestId('doc-fill-email').fill('sami@bare.example'); await page.getByTestId('doc-fill-trn').fill(fullDetails().trn)
   await page.getByTestId('doc-fill-save').click()
-  await expect(page.locator('.toast').last()).toContainText('ready to go out')
+  await expect(page.locator('.toast').last()).toContainText('now shows them')
   await expect(page.getByTestId('doc-missing')).toHaveCount(0)
   await expect(page.getByTestId('doc-pdf')).toBeEnabled()
   await expect(page.getByTestId('doc-preview')).toContainText('Sami Aziz')

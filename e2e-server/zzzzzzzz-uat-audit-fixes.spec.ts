@@ -43,7 +43,7 @@ test('UAT-001: Stock by Location shows available (on hand less reserved) in cell
   await page.getByTestId('page-info').click()
   await expect(page.getByTestId('page-info-text')).toContainText('on hand less what is reserved')
   await expect(page.getByTestId(`stock-cell-${sku}-WH-DXB-MAIN`)).toContainText(/^7\s*10 on hand$/)
-  await expect(page.getByTestId(`stock-cell-${sku}-WH-DXB-MAIN`)).toHaveAttribute('title', 'On hand 10, reserved 3, available 7')
+  await expect(page.getByTestId(`stock-cell-${sku}-WH-DXB-MAIN`)).toHaveAttribute('title', 'On hand 10, committed 3, available 7')
   await expect(page.getByTestId(`stock-cell-${sku}-WH-SHJ`)).toHaveText('6') // nothing reserved: no note
   await expect(page.getByTestId(`stock-total-${sku}`)).toContainText(/^13 PCS\s*16 on hand$/)
   // never stocked: a dash in each warehouse, total 0, and no note

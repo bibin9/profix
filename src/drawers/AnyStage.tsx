@@ -1,3 +1,4 @@
+import { advancesTaken, useBillAdvances } from './Advance'
 import { WithTax } from '../components/LinePrice'
 import { useItemRate } from '../lib/priceTax'
 import { itemFactsOf } from '../lib/itemFacts'
@@ -255,12 +256,15 @@ export function GRNView({ id, draft }: { id: string; draft?: DraftEdit }) {
   const { idx, serverAct, openDrawer, busy, can } = useApp()
   const g = idx.data.grns?.find(x => x.id === id)
   // 22 Dec: the receipt's own bill is saved as a draft; Edit on that draft opens the receipt again, with what was typed
-  const df = (draft?.form ?? {}) as Partial<{ ref: string; qty: Record<number, string>; price: Record<number, string> }>
+  const df = (draft?.form ?? {}) as Partial<{ ref: string; qty: Record<number, string>; price: Record<number, string>; adv: Record<string, string> }>
   const waits = useDraftsFrom(id, draft?.id)
   const [ref, setRef] = useState(df.ref ?? '')
   const [qty, setQty] = useState<Record<number, string>>(df.qty ?? {})
   const [price, setPrice] = useState<Record<number, string>>(df.price ?? {})
   const rateFor = useItemRate('buy', g?.supplierId)
+  // client, 26 Dec: an advance on account can be tagged on this bill too (its goods are on no order, so nothing goes by itself)
+  const adv = useBillAdvances({ supplierId: g?.supplierId ?? '', poIds: [], saved: df.adv,
+    total: round2((g?.lines ?? []).filter(l => l.poLineNo === null && l.toBill > 0).reduce((t, l) => t + (qty[l.lineNo!] !== undefined ? Number(qty[l.lineNo!]) || 0 : l.toBill) * (price[l.lineNo!] !== undefined ? Number(price[l.lineNo!]) || 0 : l.cost), 0) * (1 + VAT_RATE)) })
   if (!g) return <Drawer title="Goods receipt not found"><p>This receipt no longer exists.</p></Drawer>
   const po = g.poId ? idx.data.pos.find(p => p.id === g.poId) : undefined
   // client feedback 16 Dec (3a/3b): each line's amount also in the currency of the order it came in on
@@ -281,9 +285,9 @@ export function GRNView({ id, draft }: { id: string; draft?: DraftEdit }) {
   const q = (n: number, left: number) => qty[n] !== undefined ? Number(qty[n]) || 0 : left
   const pr = (n: number, cost: number) => price[n] !== undefined ? Number(price[n]) || 0 : cost
   const billNet = round2(billable.reduce((s, l) => s + q(l.lineNo!, l.toBill) * pr(l.lineNo!, l.cost), 0))
-  const bill = () => void serverAct(() => asDraft({ docType: 'bill', form: { from: 'grn', fromId: g.id, ref, qty, price, shown: billable.map(l => ({ sku: l.sku, qty: q(l.lineNo!, l.toBill), price: pr(l.lineNo!, l.cost) })).filter(l => l.qty > 0) }, edit: draft, over: !draft,
-    summary: { party: idx.suppliers.get(g.supplierId)?.name ?? '', amount: round2(billNet * (1 + VAT_RATE)), date: today(), text: [ref.trim(), g.no].filter(Boolean).join(' · ') } }, () => billReceiptOnServer({ supplierId: g.supplierId, supplierInvoiceNo: ref, lines: billable.map(l => ({ receiptId: g.id, lineNo: l.lineNo!, qty: q(l.lineNo!, l.toBill), price: pr(l.lineNo!, l.cost) })) })),
-    r => `Bill ${r.docNo} posted for ${fmtAED(Number(r.total))}.`).then(r => { if (r) { setRef(''); setQty({}); setPrice({}) } })
+  const bill = () => void serverAct(() => asDraft({ docType: 'bill', form: { from: 'grn', fromId: g.id, ref, qty, price, adv: adv.typed, shown: billable.map(l => ({ sku: l.sku, qty: q(l.lineNo!, l.toBill), price: pr(l.lineNo!, l.cost) })).filter(l => l.qty > 0) }, edit: draft, over: !draft,
+    summary: { party: idx.suppliers.get(g.supplierId)?.name ?? '', amount: round2(billNet * (1 + VAT_RATE)), date: today(), text: [ref.trim(), g.no].filter(Boolean).join(' · ') } }, () => billReceiptOnServer({ advances: adv.body, supplierId: g.supplierId, supplierInvoiceNo: ref, lines: billable.map(l => ({ receiptId: g.id, lineNo: l.lineNo!, qty: q(l.lineNo!, l.toBill), price: pr(l.lineNo!, l.cost) })) })),
+    r => `Bill ${r.docNo} posted for ${fmtAED(Number(r.total))}.${advancesTaken(r.advances)}`).then(r => { if (r) { setRef(''); setQty({}); setPrice({}) } })
   return (
     <Drawer wide del={{ type: 'goods_receipt', id: g.id }} title={<>{g.no} <span data-testid="grn-status"><StatusBadge status={grnBilling(idx.data.grns ?? [], idx.data.pos).get(g.id) ?? 'Received'} /></span></>} subtitle={<><ProfileLink type="suppliers" id={g.supplierId} /> · into {idx.whs.get(g.wh)?.name} · {fmtDate(g.date)}</>}
       // the same progress steps as the other panels (problem 29); UAT 11 Dec: the purchase chain's one stepper (Order, Receipt, Bill, Payment)
@@ -312,7 +316,8 @@ export function GRNView({ id, draft }: { id: string; draft?: DraftEdit }) {
             <td className="num"><input type="number" className="amt" min={0} max={l.toBill} value={qty[l.lineNo!] ?? l.toBill} onChange={e => setQty(x => ({ ...x, [l.lineNo!]: e.target.value }))} aria-label={`Bill quantity for ${l.sku}`} data-testid={`grn-bill-qty-${l.sku}`} /></td>
             <td className="num"><input type="number" className="amt" min={0} step={0.01} value={price[l.lineNo!] ?? l.cost} onChange={e => setPrice(x => ({ ...x, [l.lineNo!]: e.target.value }))} aria-label={`Bill price for ${l.sku}`} data-testid={`grn-bill-price-${l.sku}`} /></td><td className="num lc-incl" data-label={tx('With tax')}><WithTax bare sku={l.sku} excl={Number(price[l.lineNo!] ?? l.cost)} rate={rateFor(l.sku)} onExcl={v => setPrice(x => ({ ...x, [l.lineNo!]: String(v) }))} testid={`grn-bill-price-tax-${l.sku}`} /></td></tr>)}</tbody></table>
         <div className="totals"><span>{tx('Net')} {fmtAED(billNet)}</span><span>{VAT_LABEL} {fmtAED(billNet * VAT_RATE)}</span></div>
-        <Actions><Btn perm={['finance', 'create']} variant="primary" icon={<FileText size={16} />} disabled={busy || !ref.trim() || billNet <= 0} onClick={bill} data-testid="grn-bill-post">Save</Btn></Actions>
+        {adv.panel}
+        <Actions><Btn perm={['finance', 'create']} variant="primary" icon={<FileText size={16} />} disabled={busy || !ref.trim() || billNet <= 0 || !!adv.problem} onClick={bill} data-testid="grn-bill-post">Save</Btn></Actions>
         <p className="muted small">A price above or below the receipt cost is posted as a price difference.</p>
       </Section>}
       {/* BRD v1.3, BR-79: the documents dropbox on the goods receipt (the supplier's delivery note, photos) */}
