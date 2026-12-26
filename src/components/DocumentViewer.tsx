@@ -4,7 +4,7 @@ import { Download, FileCode2, Plus, Printer, SlidersHorizontal, X } from 'lucide
 import { useApp } from '../lib/store'
 import { paperOnServer, savePartyOnServer } from '../lib/server'
 import { AGEING_MAX, PAPER_LOOKS, PAPER_PARTS, ageingProblem, paperBody, paperCss, paperHtml, type Paper, type PaperSettings, type PartKey } from '../lib/customerPaper'
-import { companyPaper, embeddedFonts, onShowPaper, openPaper, paperFonts, takeCaptured, type PaperView } from '../lib/paperView'
+import { companyPaper, embeddedFonts, onShowPaper, paperFonts, type PaperView } from '../lib/paperView'
 import { printHtml } from '../lib/printDoc'
 import { htmlToPdf } from '../lib/docPdf'
 import { downloadBytes } from '../lib/xlsx'
@@ -17,34 +17,14 @@ import { ListSelect } from './ListSelect'
 import { Btn, Field, useFocusInside } from './ui'
 
 /* 25 Dec: every document a customer receives opens here first, full screen: preview, PDF, HTML and print from the one
-   page. The Customise panel changes how it looks; an administrator may save that for the whole company. A document whose
-   customer has details missing is shown, but cannot go out until they are filled in, on this same screen. */
+   page. The Customise panel changes how it looks; an administrator may save that for the whole company. Details
+   missing on the customer are listed above the page as a reminder, and can be filled in there; no button waits for them. */
 
 /** The viewer for the whole app: the Preview buttons open documents in it. */
 export function DocumentViewerHost() {
   const [view, setView] = useState<PaperView | null>(null)
   useEffect(() => { onShowPaper(setView); return () => onShowPaper(null) }, [])
   return view && <PaperScreen key={view.file} view={view} onClose={() => setView(null)} />
-}
-
-/** The document this page belongs to, when its customer still has details missing. */
-export function heldPaper(pdf: (() => string) | undefined, customers: Map<string, Party>): PaperView | null {
-  if (!pdf) return null
-  takeCaptured()
-  try { pdf() } catch { return null }
-  const v = takeCaptured()
-  return v?.customerId && documentMissing(customers.get(v.customerId)).length ? v : null
-}
-/** Email and WhatsApp send the same page: with customer details missing the document opens instead, to fill them in. */
-export function usePaperGate(pdf: (() => string) | undefined, onClose: () => void) {
-  const { idx, toast } = useApp()
-  const [held] = useState(() => heldPaper(pdf, idx.customers))
-  useEffect(() => {
-    if (!held) return
-    onClose(); openPaper(held)
-    toast('err', tx('Fill in the missing customer details first, then send the document.'))
-  }, [held]) // eslint-disable-line react-hooks/exhaustive-deps
-  return !!held
 }
 
 export function PaperScreen({ view, onClose, title, toolbar, actions, waiting, testid = 'doc-view' }: { view: PaperView | null; onClose: () => void; title?: string; /** the statement's own choices, above the page */ toolbar?: ReactNode
@@ -59,7 +39,6 @@ export function PaperScreen({ view, onClose, title, toolbar, actions, waiting, t
   const paper = useMemo(() => view?.make(idx.data, s) ?? null, [view, idx.data, s])
   const customer = view?.customerId ? idx.customers.get(view.customerId) : undefined
   const missing = documentMissing(customer)
-  const locked = !paper || missing.length > 0
   const changed = JSON.stringify(s) !== JSON.stringify(company)
   const html = () => paperHtml(paper!, s, paperFonts())
   const file = view?.file.replace(/[\\/:*?"<>|]+/g, '-') ?? ''
@@ -81,10 +60,10 @@ export function PaperScreen({ view, onClose, title, toolbar, actions, waiting, t
           <h2>{title ?? (paper ? `${paper.title[0]} ${paper.no}` : tx('Document'))}</h2>
           <div className="doc-acts">
             <Btn icon={<SlidersHorizontal size={16} />} aria-pressed={customise} disabled={!paper} onClick={() => setCustomise(v => !v)} data-testid="doc-customise">Customise</Btn>
-            {!locked && actions?.(html)}
-            <Btn icon={<FileCode2 size={16} />} disabled={locked || !!making} onClick={() => void save('html')} data-testid="doc-html">HTML</Btn>
-            <Btn icon={<Printer size={16} />} disabled={locked} onClick={() => printHtml(html(), paper!.kind)} data-testid="doc-print">Print</Btn>
-            <Btn variant="primary" icon={<Download size={16} />} disabled={locked || !!making} onClick={() => void save('pdf')} data-testid="doc-pdf">{making === 'pdf' ? 'Preparing PDF…' : 'Save PDF'}</Btn>
+            {paper && actions?.(html)}
+            <Btn icon={<FileCode2 size={16} />} disabled={!paper || !!making} onClick={() => void save('html')} data-testid="doc-html">HTML</Btn>
+            <Btn icon={<Printer size={16} />} disabled={!paper} onClick={() => printHtml(html(), paper!.kind)} data-testid="doc-print">Print</Btn>
+            <Btn variant="primary" icon={<Download size={16} />} disabled={!paper || !!making} onClick={() => void save('pdf')} data-testid="doc-pdf">{making === 'pdf' ? 'Preparing PDF…' : 'Save PDF'}</Btn>
             <button type="button" className="icon-btn" aria-label={tx('Close')} onClick={onClose} data-testid="doc-close"><X size={18} /></button>
           </div>
         </header>
@@ -169,8 +148,8 @@ function MissingDetails({ party, close }: { party: Party; close: () => void }) {
   const save = () => {
     setTried(true)
     if (still.length || wrong) return
-    if (server) void serverAct(() => savePartyOnServer('customers', party.id, next), r => (r as { waiting?: unknown }).waiting ? tx('The details wait for approval. The document can go out once they are approved.') : tf('Details saved on {name}. The document is ready to go out.', { name }))
-    else act(d => updateParty(d, 'customers', party.id, next), tf('Details saved on {name}. The document is ready to go out.', { name }))
+    if (server) void serverAct(() => savePartyOnServer('customers', party.id, next), r => (r as { waiting?: unknown }).waiting ? tx('The details wait for approval. The document shows them once they are approved.') : tf('Details saved on {name}. The document now shows them.', { name }))
+    else act(d => updateParty(d, 'customers', party.id, next), tf('Details saved on {name}. The document now shows them.', { name }))
   }
   const box = (key: string, label: string) => {
     const k = key as keyof Details, v = String(f[k] ?? party[k as keyof Party] ?? ''), put = (x: string) => setF(o => ({ ...o, [k]: x }))
@@ -183,8 +162,8 @@ function MissingDetails({ party, close }: { party: Party; close: () => void }) {
     return <Field key={key} label={label} required wide={k === 'address'} hint={problem ? <span className="bad-text">{tx(problem)}</span> : k === 'trn' ? '15 digits, starting with 1' : undefined}>{input}</Field>
   }
   return <section className="doc-missing" role="status" data-testid="doc-missing">
-    <h3>{tf('Complete {name}’s details to send this document', { name })}</h3>
-    <p>{tf('Missing: {list}.', { list: who })} {may ? tx('They are saved on the customer, so you enter them once.') : tx('Your role cannot change customers. Ask someone in sales to fill these in; PDF, HTML and Print open once they are saved.')}</p>
+    <h3>{tf('Some of {name}’s details are missing', { name })}</h3>
+    <p>{tf('Missing: {list}.', { list: who })} {may ? tx('This document prints without them. Fill them in here once and they are saved on the customer.') : tx('Your role cannot change customers. Ask someone in sales to fill these in.')}</p>
     {may && <><div className="form-grid">
       {boxes.map(m => box(m.key, m.label))}
       {party.partyType !== 'individual' && (party.country ?? 'AE') === 'AE' && <Field label="VAT status" hint={status === 'unregistered' ? 'No TRN is printed for them' : undefined}><select value={status} onChange={e => setStatus(e.target.value as VatStatus)} data-testid="doc-fill-vat">{VAT_STATUSES.filter(([k]) => k !== 'outside').map(([k, l]) => <option key={k} value={k}>{tx(l)}</option>)}</select></Field>}

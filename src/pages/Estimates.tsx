@@ -9,7 +9,6 @@ import { useApp } from '../lib/store'
 import { TRADES, UNITS, CREW_RATES, estimateTotals, takeOff, bestOption, createEstimate, addLine, removeLine, setTerms, addBid, chooseSub, submitEstimate, approveEstimate, markSent, reviseEstimate, winEstimate, loseEstimate, type Estimate, type Trade } from '../lib/estimate'
 import { paperParty, paperSeller, printView } from '../lib/printDoc'
 import type { Paper } from '../lib/customerPaper'
-import { documentMissing } from '../lib/partyRules'
 import { suggestRates } from '../lib/ai'
 import { DrawingTakeoff } from './AiTools'
 import { AiBadge, takeFocus } from '../components/AiBadge'
@@ -130,7 +129,7 @@ function EstimateDetail({ e, onSelect, onEdit }: { e: Estimate; onSelect: (id: s
         {draft && server && onEdit && <Btn icon={<Pencil size={15} />} disabled={busy} onClick={onEdit} data-testid="est-edit">Edit</Btn>}
         {draft && <Btn perm={['projects', 'create']} disabled={busy} onClick={() => void stepTo(dd => submitEstimate(dd, e.id, user.id), 'submit', {}, 'Submitted for approval.')} data-testid="est-submit" icon={<Send size={15} />}>Submit</Btn>}
         {e.status === 'Submitted' && <Btn perm={['projects', 'post']} variant="primary" disabled={busy} onClick={() => void stepTo(dd => approveEstimate(dd, e.id, user.id), 'approve', {}, 'Estimate approved.')} data-testid="est-approve" icon={<CheckCircle2 size={15} />}>Approve</Btn>}
-        {e.status === 'Approved' && <Btn perm={['projects', 'create']} variant="primary" disabled={busy} onClick={() => { proposal(); if (!documentMissing(d.customers.find(x => x.id === e.customerId)).length) void stepTo(dd => markSent(dd, e.id, user.id), 'send', {}, 'Proposal opened and marked as sent.') }} data-testid="est-send" icon={<Printer size={15} />}>Preview and send proposal</Btn>}
+        {e.status === 'Approved' && <Btn perm={['projects', 'create']} variant="primary" disabled={busy} onClick={() => { proposal(); void stepTo(dd => markSent(dd, e.id, user.id), 'send', {}, 'Proposal opened and marked as sent.') }} data-testid="est-send" icon={<Printer size={15} />}>Preview and send proposal</Btn>}
         {e.status === 'Sent' && <><Btn perm={['projects', 'create']} variant="primary" onClick={() => setWin({ po: '', start: today(), end: addDays(today(), 60) })} data-testid="est-win" icon={<Trophy size={15} />}>Won</Btn><Btn perm={['projects', 'create']} onClick={() => setLost('')} icon={<XCircle size={15} />} data-testid="est-lost">Lost</Btn></>}
         {!['Won', 'Superseded', 'Draft'].includes(e.status) && <Btn perm={['projects', 'create']} disabled={busy} onClick={() => { let id = ''; void stepTo(dd => { id = reviseEstimate(dd, e.id, user.id, 'Customer comments').id }, 'revise', { note: 'Customer comments' }, 'Revision created.').then(r => { if (r) onSelect(r === true ? id : r.id) }) }} data-testid="est-revise" icon={<Copy size={15} />}>Revise</Btn>}
         {e.projectId && <Btn onClick={() => openDrawer({ kind: 'project', id: e.projectId! })} data-testid="est-open-project">Open project</Btn>}
