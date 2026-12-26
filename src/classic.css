@@ -59,7 +59,9 @@
   /* left menu, when chosen */
   html[data-theme="classic"] .sidebar { background: var(--face); color: var(--ink); border-inline-end: 1px solid var(--line); }
   html[data-theme="classic"] .sb-logo { background: var(--face); border-bottom: 1px solid var(--line); }
-  html[data-theme="classic"] .sb-logo .logo-org { color: var(--muted); }
+  html[data-theme="classic"] .sb-logo .logo { --wm-accent: #2f8383; color: var(--ink); }
+  html.dark[data-theme="classic"] .sb-logo .logo { --wm-accent: #6fd8d8; }
+  html[data-theme="classic"] .sb-logo :is(.logo-org, .brand-tag) { color: var(--muted); }
   html[data-theme="classic"] :is(.sb-item, .sb-subitem, .sb-heading, .sb-subhead, .sb-collapse) { color: var(--ink); }
   html[data-theme="classic"] :is(.sb-item, .sb-subitem, .sb-heading) { border-radius: var(--r-ctl); }
   html[data-theme="classic"] :is(.sb-item, .sb-subitem, .sb-heading):hover { background: var(--hover); color: var(--ink); }
