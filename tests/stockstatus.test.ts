@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { seedData } from '../src/lib/seed'
-import { buildIndex, createPO, createSO, createTransfer, dispatchTransfer, receivePO, receiveTransfer, key, lowStock, transitLines } from '../src/lib/engine'
+import { buildIndex, createPO, createSO, createTransfer, dispatchTransfer, receivePO, receiveTransfer, key, lowStock, transitLines, stockTotal } from '../src/lib/engine'
 import { backOrderRows, backOrderedByLocation } from '../src/lib/backorders'
 import { onOrderQty } from '../src/lib/onorder'
 import { lineStockBadges, stockStatus } from '../src/lib/stockstatus'
@@ -99,4 +99,19 @@ test('BR-94: an order line shows Available as 0 or more, the short quantity as B
   assert.deepEqual(lineStockBadges(10, 5, { coming: 12, firstExpected: '2026-12-20' }), { available: 10, backordered: 0, onOrder: 0, expected: null })
   assert.deepEqual(lineStockBadges(0, 0), { available: 0, backordered: 0, onOrder: 0, expected: null })
   assert.deepEqual(lineStockBadges(2.5, 3.25), { available: 2.5, backordered: 0.75, onOrder: 0, expected: null })
+})
+test('an item total sets free stock in one warehouse against orders in another (client, 26 Dec)', () => {
+  assert.deepEqual(stockTotal([{ onHand: 10, committed: 30 }, { onHand: 20, committed: 0 }]), { onHand: 30, committed: 30, available: 0, backOrder: 0 }) // PART1
+  assert.deepEqual(stockTotal([{ onHand: 10, committed: 30 }, { onHand: 14, committed: 0 }]), { onHand: 24, committed: 30, available: 0, backOrder: 6 })
+  assert.deepEqual(stockTotal([{ onHand: 0.1, committed: 0 }, { onHand: 0.2, committed: 0.3 }]), { onHand: 0.1 + 0.2, committed: 0.3, available: 0, backOrder: 0 })
+  assert.deepEqual(stockTotal([]), { onHand: 0, committed: 0, available: 0, backOrder: 0 })
+})
+test('the report total nets each item on its own: one item never covers another', () => {
+  const { d } = scenario(), idx = buildIndex(d)
+  const out = reportById('stock-status').build({ idx, f: defaultFilters(), open: () => undefined } as never)
+  const total = (k: string, rows = out.rows) => out.cols.find(c => c.key === k)!.totalFn!(rows)
+  const mine = out.rows.filter(r => r.sku === SKU), sum = (k: string) => mine.reduce((s, r) => s + r[k], 0)
+  assert.equal(total('available', mine), Math.max(0, sum('onHand') - sum('committed'))); assert.equal(total('backOrder', mine), Math.max(0, sum('committed') - sum('onHand')))
+  const skus = [...new Set(out.rows.map(r => r.sku))]
+  assert.equal(total('available'), skus.reduce((s, k) => s + total('available', out.rows.filter(r => r.sku === k)), 0))
 })

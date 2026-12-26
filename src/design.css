@@ -120,6 +120,18 @@ html.dark .seg-btn.on { color: var(--text); }
   .stock-matrix table.matrix td.sbl-wh::after { content: attr(data-wh); order: -1; margin-inline-end: auto; color: var(--muted); text-align: start; font-weight: 400; }
   .stock-matrix table.matrix td.sbl-wh.sbl-none { display: none; }
   .stock-matrix table.matrix td.sbl-wh.cell-low { border-radius: 6px; padding: 3px 6px 0; }
+  /* the item page's Stock by location: one block per warehouse with its six figures named, so none is off the screen */
+  table.dt[data-phone="stack"], table.dt[data-phone="stack"] :is(tbody, tfoot) { display: block; width: 100%; min-width: 0; }
+  table.dt[data-phone="stack"] thead { display: none; }
+  table.dt[data-phone="stack"] tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 12px; padding: 12px 14px; border-bottom: 1px solid var(--line-2); }
+  table.dt[data-phone="stack"] tfoot tr { background: var(--surface-3); border-top: 2px solid var(--line-strong); border-bottom: 0; }
+  table.dt[data-phone="stack"] tr td, table.dt[data-phone="stack"] tr td:first-child { display: block; position: static; width: auto; min-width: 0; border: 0; box-shadow: none; padding: 0; background: none; white-space: normal; text-align: start; }
+  table.dt[data-phone="stack"] td[data-label]::before { content: attr(data-label); display: block; color: var(--muted); font-size: 12px; font-weight: 400; }
+  table.dt[data-phone="stack"] tr td.isl-wh:first-child { grid-column: 1 / 3; grid-row: 1; font-weight: 600; }
+  table.dt[data-phone="stack"] td.isl-wh div { font-weight: 400; }
+  table.dt[data-phone="stack"] tr td.isl-status { grid-column: 3; grid-row: 1; text-align: end; }
+  table.dt[data-phone="stack"] tr td.isl-bar { grid-column: 1 / -1; }
+  table.dt[data-phone="stack"] tr td.isl-none { display: none; }
 }
 
 /* ---------- D15 and D16: the phone's top bar. The full PROfix name, and the branch and search share one row ---------- */
@@ -195,3 +207,4 @@ html.dark .pg-actions-quiet .btn-primary { color: var(--text); }
 
 /* 17 Dec: amount box per open invoice or bill on Receive payment and Pay supplier */
 .dt input.pick-amt { width: 120px; text-align: right; }
+.item-stock-note { margin: 0; padding: 10px 14px 0; }

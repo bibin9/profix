@@ -1072,7 +1072,7 @@ export const MORE_AR: Record<string, string> = {
   'Attachment': 'المرفق',
   'Audit log: who changed what': 'سجل التدقيق: من غيّر ماذا',
   'Available': 'متاح',
-  'Available quantity per warehouse: on hand less what is reserved for open sales orders. Where some is reserved, the on hand quantity shows under it. Cells with a warning sign are below reorder level.': 'الكمية المتاحة لكل مستودع: المتوفر ناقص المحجوز لأوامر البيع المفتوحة. حيث يوجد محجوز، تظهر الكمية المتوفرة أسفله. الخلايا التي تحمل علامة تحذير دون حد إعادة الطلب.',
+  'Available quantity per warehouse: on hand less what is reserved for open sales orders. Where some is reserved, the on hand quantity shows under it. Cells with a warning sign are below reorder level. The total sets free stock in one warehouse against orders in another.': 'الكمية المتاحة لكل مستودع: المتوفر ناقص المحجوز لأوامر البيع المفتوحة. حيث يوجد محجوز، تظهر الكمية المتوفرة أسفله. الخلايا التي تحمل علامة تحذير دون حد إعادة الطلب. يُقابل الإجمالي بين المخزون الحر في مستودع والطلبات في مستودع آخر.',
   'Average': 'المتوسط',
   'Average days to collect': 'متوسط أيام التحصيل',
   'Average price before': 'متوسط السعر سابقًا',

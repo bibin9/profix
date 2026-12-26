@@ -5,7 +5,7 @@
  * permissions the rest of the app uses: sales staff never see cost, and bank details stay with Finance. */
 import { allowedCurrencies } from '../currency'
 import type { Index } from '../engine'
-import { invoiceBalance, stockShown } from '../engine'
+import { invoiceBalance, stockShown, stockTotal } from '../engine'
 import { billBalance } from '../accounting'
 import { phoneShown } from '../phone'
 import { itemAttrRows, itemCatPath } from '../catalogue'
@@ -102,7 +102,7 @@ function itemPreview(c: PreviewCtx, sku: string): RecordPreview | null {
     const s = stockShown(c.idx, sku, w.id)
     return { w, on: s.onHand, res: s.committed, back: s.backOrder, avail: s.available }
   }).filter(r => r.on || r.back) : []
-  const avail = rows.reduce((s, r) => s + r.avail, 0)
+  const avail = stockTotal(rows.map(r => ({ onHand: r.on, committed: r.res }))).available
   const top = [...rows].sort((a, b) => b.avail - a.avail)
   const whText = !stocked ? 'Not kept in stock' : top.length ? top.slice(0, 2).map(r => `${r.w.name} (${c.fmtQty(r.avail)})`).join(', ') + (top.length > 2 ? ` +${top.length - 2} more` : '') : null
   const cat = itemCatPath(c.idx.data, it)

@@ -17,7 +17,8 @@ export type Row = Record<string, any> & { _id: string }
 export interface Col {
   /** rate: a unit rate (average cost, unit cost, price per unit): up to 4 decimals on screen, the full rate in exports (round 15) */
   key: string; label: string; type?: 'text' | 'qty' | 'aed' | 'rate' | 'date' | 'pct' | 'num'
-  total?: boolean; totalFn?: (rows: Row[]) => number; defaultHidden?: boolean; locked?: boolean; sparse?: boolean
+  /** totalByUnit: a quantity whose totalFn is worked out for each unit on its own, so pieces and boxes are never added together */
+  total?: boolean; totalFn?: (rows: Row[]) => number; totalByUnit?: boolean; defaultHidden?: boolean; locked?: boolean; sparse?: boolean
   render?: (r: Row) => ReactNode; value?: (r: Row) => string | number; noSort?: boolean; noCsv?: boolean; title?: string; sticky?: boolean
   /** A customer, supplier or SKU column links to the profile by default; true leaves it as plain text. */
   noProfile?: boolean
@@ -46,7 +47,11 @@ export function fmtCell(c: Col, v: any): ReactNode {
 }
 function qtyTotal(rows: Row[], c: Col): ReactNode {
   const by = new Map<string, number>()
-  for (const r of rows) { const u = r._uom ?? ''; by.set(u, (by.get(u) ?? 0) + (Number(cellValue(c, r)) || 0)) }
+  if (c.totalFn) {
+    const units = new Map<string, Row[]>()
+    for (const r of rows) { const u = r._uom ?? ''; const g = units.get(u); if (g) g.push(r); else units.set(u, [r]) }
+    for (const [u, rs] of units) by.set(u, c.totalFn(rs))
+  } else for (const r of rows) { const u = r._uom ?? ''; by.set(u, (by.get(u) ?? 0) + (Number(cellValue(c, r)) || 0)) }
   const parts = [...by].filter(([, v]) => v !== 0 || by.size === 1)
   if (!parts.length) return '0'
   if (parts.length === 1) return parts.map(([u, v]) => isoLtr(`${fmtQty(v)}${u ? ' ' + u : ''}`)).join('')
@@ -57,7 +62,7 @@ function qtyTotal(rows: Row[], c: Col): ReactNode {
   return <span className="qty-parts">{parts.map(([u, v], i) => <span key={u || i} className="qty-part">{i > 0 && <span className="qty-sep"> · </span>}{isoLtr(`${fmtQty(v)}${u ? ' ' + u : ''}`)}</span>)}</span>
 }
 function totalOf(c: Col, rows: Row[]): ReactNode {
-  if (c.totalFn) return fmtCell(c, c.totalFn(rows))
+  if (c.totalFn && !(c.type === 'qty' && c.totalByUnit)) return fmtCell(c, c.totalFn(rows))
   if (c.type === 'qty') return qtyTotal(rows, c)
   return fmtCell(c, rows.reduce((s, r) => s + (Number(cellValue(c, r)) || 0), 0))
 }
