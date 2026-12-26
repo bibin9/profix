@@ -100,8 +100,8 @@ function itemPreview(c: PreviewCtx, sku: string): RecordPreview | null {
   const stocked = it.kind !== 'service' && it.kind !== 'nonstock'
   const rows = stocked ? whsSeen(c).map(w => {
     const s = stockShown(c.idx, sku, w.id)
-    return { w, on: s.onHand, res: s.reserved, avail: s.available }
-  }).filter(r => r.on || r.res) : []
+    return { w, on: s.onHand, res: s.committed, back: s.backOrder, avail: s.available }
+  }).filter(r => r.on || r.back) : []
   const avail = rows.reduce((s, r) => s + r.avail, 0)
   const top = [...rows].sort((a, b) => b.avail - a.avail)
   const whText = !stocked ? 'Not kept in stock' : top.length ? top.slice(0, 2).map(r => `${r.w.name} (${c.fmtQty(r.avail)})`).join(', ') + (top.length > 2 ? ` +${top.length - 2} more` : '') : null
@@ -134,7 +134,7 @@ function itemPreview(c: PreviewCtx, sku: string): RecordPreview | null {
   if (SEES.stock(c) && stocked) sections.push({ id: 'inventory', title: 'Inventory', rows: [
     { label: 'Available', value: `${c.fmtQty(avail)} ${it.uom}`, tone: avail <= 0 ? 'neg' : undefined },
     { label: 'Reorder level', value: it.reorderLevel ? `${c.fmtQty(it.reorderLevel)} ${it.uom}` : NOT_SET },
-    ...top.map(r => ({ label: r.w.name, value: `${c.fmtQty(r.on)} on hand · ${c.fmtQty(r.res)} reserved · ${c.fmtQty(r.avail)} available` })),
+    ...top.map(r => ({ label: r.w.name, value: `${c.fmtQty(r.on)} on hand · ${c.fmtQty(r.res)} reserved · ${c.fmtQty(r.avail)} available${r.back ? ` · ${c.fmtQty(r.back)} back order` : ''}` })),
   ], note: top.length ? undefined : 'No stock at the locations you work in.' })
   const hist: PreviewField[] = []
   if (SEES.salesHistory(c)) for (const so of c.idx.data.salesOrders.filter(o => o.lines.some(l => l.sku === sku)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 4))
