@@ -5,6 +5,7 @@ import { withCompany, type Tx } from '../db.js'
 import { audit } from '../audit.js'
 import { requirePerm, can, notFound, badRequest, conflict, forbidden, type Principal } from '../access.js'
 import { nextDocNo } from '../numbering.js'
+import { oneRowPerAdvance } from '../statement.js'
 import { D, Decimal } from '../money.js'
 import { today } from '../stock.js'
 import { me } from '../app.js'
@@ -203,11 +204,12 @@ export async function closingRoutes(app: FastifyInstance) {
         'SELECT name, kind, contact, email, phone, credit_days FROM party WHERE company_id=$1 AND id=$2', [p.companyId, partyId])).rows[0]
       if (!party || party.kind !== q.kind) throw notFound(q.kind === 'customer' ? 'Customer' : 'Supplier')
       const sign = q.kind === 'customer' ? 1 : -1
-      const rows = (await tx.query<{ date: string; jv: string; source_type: string; narration: string; debit: string; credit: string }>(
-        `SELECT to_char(j.journal_date,'YYYY-MM-DD') AS date, j.doc_no AS jv, j.source_type, COALESCE(NULLIF(l.narration,''), j.narration) AS narration, l.debit, l.credit
+      const cur = (await tx.query<{ c: string }>('SELECT base_currency AS c FROM company WHERE id=$1', [p.companyId])).rows[0]?.c
+      const rows = oneRowPerAdvance((await tx.query<{ date: string; jv: string; source_type: string; purpose: string; narration: string; debit: string; credit: string }>(
+        `SELECT to_char(j.journal_date,'YYYY-MM-DD') AS date, j.doc_no AS jv, j.source_type, a.purpose, COALESCE(NULLIF(l.narration,''), j.narration) AS narration, l.debit, l.credit
            FROM journal_line l JOIN journal j ON j.company_id=l.company_id AND j.id=l.journal_id JOIN account a ON a.company_id=l.company_id AND a.code=l.account
           WHERE l.company_id=$1 AND l.party_id=$2 AND a.purpose = ANY($3) AND j.journal_date <= $4 AND ($5::text[] IS NULL OR l.branch_id = ANY($5))
-          ORDER BY j.journal_date, j.doc_no, l.id`, [p.companyId, partyId, PURPOSES[q.kind], q.to, branchesOf(p)])).rows
+          ORDER BY j.journal_date, j.doc_no, l.id`, [p.companyId, partyId, PURPOSES[q.kind], q.to, branchesOf(p)])).rows, q.kind, cur)
       let opening = D(0)
       for (const r of rows) if (r.date < q.from) opening = opening.plus(D(r.debit).minus(r.credit).mul(sign))
       let run = opening
@@ -215,7 +217,7 @@ export async function closingRoutes(app: FastifyInstance) {
         run = run.plus(D(r.debit).minus(r.credit).mul(sign))
         // the document behind the entry, as its number appears in the narration, else the journal
         const doc = /(?:[A-Z]{2,5}-)?[A-Z]{2,5}-\d{4}-\d{3,}/.exec(r.narration)?.[0] ?? r.jv
-        return { date: r.date, doc, ref: r.jv, sourceType: r.source_type, memo: r.narration, debit: n2(D(r.debit)), credit: n2(D(r.credit)), balance: n2(run) }
+        return { date: r.date, doc, ref: r.jv, sourceType: r.source_type, memo: r.narration, debit: n2(D(r.debit)), credit: n2(D(r.credit)), balance: n2(run), ...(r.applied ? { applied: r.applied } : {}) }
       })
       const aging = { current: D(0), d30: D(0), d60: D(0), d90: D(0), over: D(0) }
       for (const o of await openDocs(tx, p, q.kind, partyId, q.to)) {

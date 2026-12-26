@@ -72,11 +72,16 @@ export function postStockCount(d: Data, p: { wh: string; counts: Record<string, 
 export function receiptsForLanded(d: Data) {
   return d.pos.flatMap(po => po.receipts.map(r => ({ po, r }))).filter(x => !(d.landedCosts ?? []).some(l => l.receiptNo === x.r.no)).sort((a, b) => b.r.date.localeCompare(a.r.date))
 }
-/** Receipts that can take a landed cost: on the server its own goods receipts (GRN numbers, what each brought in), else the demo's. */
-export function landedReceipts(d: Data): { po: Data['pos'][number]; r: { id?: string; no: string; date: string; lines: { sku: string; qty: number }[] } }[] {
-  if (!d.landedReceipts) return receiptsForLanded(d)
-  return d.landedReceipts.flatMap(x => { const po = d.pos.find(p => p.id === x.poId); const g = po?.grns?.find(g => g.id === x.id)
-    return po ? [{ po, r: { id: x.id, no: x.no, date: x.date, lines: g?.lines ?? [] } }] : [] })
+/** Receipts that can take a landed cost: on the server its own goods receipts (GRN numbers, what each brought in; of one order,
+ *  of several, or without one), else the demo's. */
+export function landedReceipts(d: Data): { poId: string; poNo: string; supplierId: string; r: { id?: string; no: string; date: string; lines: { sku: string; qty: number; cost: number }[] } }[] {
+  if (!d.landedReceipts) return receiptsForLanded(d).map(({ po, r }) => ({ poId: po.id, poNo: po.no, supplierId: po.supplierId, r: { no: r.no, date: r.date, lines: r.lines.map(l => ({ sku: l.sku, qty: l.qty, cost: po.lines.find(x => x.sku === l.sku)?.cost ?? 0 })) } }))
+  return d.landedReceipts.map(x => {
+    const po = d.pos.find(p => p.id === x.poId), own = d.grns?.find(g => g.id === x.id), g = po?.grns?.find(g => g.id === x.id)
+    // services and non-stock items went straight to cost: the charges go onto the stock items only
+    const lines = own ? own.lines.map(l => ({ sku: l.sku, qty: l.qty, cost: l.cost })) : (g?.lines ?? []).map(l => ({ sku: l.sku, qty: l.qty, cost: po?.lines.find(p => p.sku === l.sku)?.cost ?? 0 }))
+    return { poId: x.poId, poNo: x.poNo ?? po?.no ?? '', supplierId: x.supplierId ?? po?.supplierId ?? '', r: { id: x.id, no: x.no, date: x.date, lines: lines.filter(l => !d.items.find(i => i.sku === l.sku)?.kind) } }
+  })
 }
 /**
  * Splits an amount over weights so the parts, each to the fils, add up to it exactly (22 Dec: 60.00 showed as 0.55 + 5.46 a

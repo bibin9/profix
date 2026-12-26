@@ -3,6 +3,7 @@
  * cost, stock count, expense claim or leave request keeps it here; nothing moves in stock or the ledger. This panel opens in place of the form, with the next step:
  * Submit (posts it once, through all the document's checks), Edit (the maker or the Owner, back in the same form) and
  * Delete (the maker or the Owner). The lists show the drafts under a Draft tab, and Home lists the user's own drafts. */
+import { useAdvancePick } from './AdvancePick'
 import { ItemCols, ItemHeads } from '../components/ItemFacts'
 import { useOnRefresh } from '../lib/useOnRefresh'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -214,6 +215,38 @@ function DraftLines({ payload, path = '', shown }: { payload: Record<string, unk
       return <tr key={i}><td>{no}</td><td className="num">{fmtAED(n(a.amount))}</td></tr> })}</tbody></table></Section>
 }
 
+/** The landed costs a goods receipt draft brings with it (26 Dec): seen by whoever submits it, as they were typed. */
+function DraftLanded({ landed }: { landed?: unknown }) {
+  const { idx } = useApp()
+  const l = landed as { allocateBy?: string; charges?: { supplierId?: string; supplierInvoiceNo?: string; label: string; amount: string; vat?: boolean }[] } | undefined
+  if (!l?.charges?.length) return null
+  return <Section title={tx('Landed costs')} className="doc-lines"><table className="dt line-cards" data-testid="pdraft-landed"><thead><tr><th>{tx('Charge')}</th><th>{tx('Charges billed by')}</th><th>{tx('Their invoice no.')}</th><th>{tx('VAT')}</th><th className="num">{tx('Amount')}</th></tr></thead>
+    <tbody>{l.charges.map((c, i) => <tr key={i}><td>{c.label}</td><td>{idx.suppliers.get(c.supplierId ?? '')?.name ?? '—'}</td><td>{c.supplierInvoiceNo || '—'}</td><td>{c.vat ? '5%' : tx('None')}</td><td className="num">{fmtAED(Number(c.amount))}</td></tr>)}</tbody></table>
+    <p className="muted small">{tx(l.allocateBy === 'qty' ? 'Spread over the items by quantity.' : 'Spread over the items by value.')}</p></Section>
+}
+
+/** The customer's advances a sales invoice draft uses (26 Dec): those typed, and the ones set off by themselves when it is posted.
+ *  A draft saved straight from the order has not asked about them: they are read here, and one on account is pointed out. */
+function DraftAdvances({ d, mayEdit }: { d: SPostingDraft; mayEdit: boolean }) {
+  const { idx } = useApp()
+  type Kept = { adv?: { shown?: { docNo: string; amount: number; auto: boolean }[] }; customerId?: string; cust?: string }
+  const f = (d.form ?? {}) as Kept & { inv?: Kept; review?: Kept }
+  const kept = f.adv ?? f.inv?.adv ?? f.review?.adv
+  const orders = (d.sourceIds ?? []).filter(id => idx.data.salesOrders.some(o => o.id === id))
+  const customerId = f.customerId ?? f.cust ?? idx.data.salesOrders.find(o => o.id === orders[0])?.customerId ?? ''
+  const now = useAdvancePick({ on: d.status === 'draft' && !kept, customerId, soIds: orders, branchId: d.branchId ?? '', date: d.date ?? '', total: Number(d.amount ?? 0) })
+  const rows = kept?.shown ?? now.form?.shown ?? []
+  const spare = now.rows.filter(r => !rows.some(x => x.docNo === r.docNo))
+  const toPay = round2(Number(d.amount ?? 0) - rows.reduce((t, r) => t + r.amount, 0))
+  if (!rows.length && !spare.length) return null
+  return <Section title={tx('Advances')} className="doc-lines">
+    {rows.length > 0 && <><table className="dt line-cards" data-testid="pdraft-advances"><thead><tr><th>{tx('Advance')}</th><th className="num">{tx('Used on this invoice')}</th></tr></thead>
+      <tbody>{rows.map(r => <tr key={r.docNo}><td>{r.docNo}{r.auto && <span className="muted small"> · {tx('Set off automatically')}</span>}</td><td className="num">{fmtAED(r.amount)}</td></tr>)}</tbody></table>
+      {d.amount != null && <div className="totals"><b>{tx('Left to pay')} {fmtAED(Math.max(0, toPay))}</b></div>}</>}
+    {spare.length > 0 && toPay > 0.004 && <p className="small" data-testid="pdraft-adv-spare">{tf(mayEdit ? 'Also held on account: {list}. Click Edit to use it on this invoice.' : 'Also held on account: {list}.', { list: spare.map(r => `${r.docNo} ${fmtAED(Number(r.left))}`).join(', ') })}</p>}
+  </Section>
+}
+
 /** A saved draft: what it holds, and Submit, Edit and Delete for whoever may take them. */
 export function PostingDraftView({ id }: { id: string }) {
   const { idx, openDrawer, closeDrawer, serverAct, toast, busy } = useApp()
@@ -266,6 +299,8 @@ export function PostingDraftView({ id }: { id: string }) {
         </div>
         {d.docType === 'stock_count' && Array.isArray(d.payload?.counts) && <CountLines payload={d.payload} system={(d.form?.system ?? {}) as Record<string, number>} />}
         {d.payload && <DraftLines payload={d.payload} path={d.path} shown={d.form?.shown} />}
+        {d.docType === 'invoice' && <DraftAdvances d={d} mayEdit={may('edit')} />}
+        {d.docType === 'grn' && <DraftLanded landed={d.payload?.landed} />}
         {/* a claim and a leave request hold no files of their own to carry them to, so none are asked for on the draft */}
         {!staff && <Attachments docType="posting_draft" docId={d.id} canAdd={may('edit')} />}
         {/* the same last section as every saved document: nothing is posted yet, so only who saved and changed it */}
