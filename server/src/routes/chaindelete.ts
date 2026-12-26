@@ -1,4 +1,5 @@
 import { versionDeleted } from './quoteversions.js'
+import { unlinkSources } from '../buyshort.js'
 import type { FastifyInstance } from 'fastify'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
@@ -400,6 +401,7 @@ async function fixSurvivors(tx: Tx, p: Principal, chain: ChainDoc[], sel: ChainD
   await tx.query(`UPDATE deal SET so_id=NULL WHERE company_id=$1 AND so_id = ANY($2) AND NOT (id = ANY($2))`, [c, ids])
   await tx.query(`UPDATE rfq SET status='Open', po_id=NULL, award_supplier=NULL, award_reason=NULL, awarded_by=NULL, awarded_on=NULL, version=version+1 WHERE company_id=$1 AND po_id = ANY($2) AND NOT (id = ANY($2))`, [c, ids])
   await tx.query(`UPDATE material_request SET rfq_ids = ARRAY(SELECT x FROM unnest(rfq_ids) x WHERE NOT (x = ANY($2))), version=version+1 WHERE company_id=$1 AND rfq_ids && $2::text[] AND NOT (id = ANY($2))`, [c, ids])
+  await unlinkSources(tx, c, ids)
   // orders waiting on a deleted purchase order wait for a new source
   await tx.query(`UPDATE sales_line SET bo_source_type=NULL, bo_source_id=NULL, bo_source_no=NULL, bo_expected=NULL WHERE company_id=$1 AND bo_source_type='po' AND bo_source_id = ANY($2)`, [c, of('purchase_order')])
   // a deleted sales order lets go of the stock it held

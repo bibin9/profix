@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify'
+import { sourceLines } from '../buyshort.js'
 import { afterDraftSave, branchOfWh } from '../draftSwitch.js'
 import { z } from 'zod'
 import { randomUUID } from 'node:crypto'
@@ -547,6 +548,8 @@ export async function procurementRoutes(app: FastifyInstance) {
       }, req.ip, { fromRfq: true })
       await tx.query(`UPDATE rfq SET status='Awarded', award_supplier=$3, award_reason=$4, awarded_by=$5, awarded_on=$6, po_id=$7, version=version+1 WHERE company_id=$1 AND id=$2`,
         [p.companyId, id, s.supplierId, b.reason || null, p.userId, t, po.id])
+      // quotes asked for a sales order: the order now waits for this purchase order, so the same goods are not bought twice
+      if (q.soId) await sourceLines(tx, p.companyId, q.soId, q.lines.map(l => l.sku), { type: 'po', id: po.id, no: po.docNo, expected: addDays(t, Math.max(1, s.lead)) })
       await audit(tx, p, 'award', 'rfq', id, { status: 'Open' }, { status: 'Awarded', supplierId: s.supplierId, reason: b.reason, poNo: po.docNo }, req.ip)
       const after = (await readRFQ(tx, p.companyId, id))!
       return { rfq: { ...after, actions: rfqActions(p, after) }, po: { id: po.id, docNo: po.docNo } }
