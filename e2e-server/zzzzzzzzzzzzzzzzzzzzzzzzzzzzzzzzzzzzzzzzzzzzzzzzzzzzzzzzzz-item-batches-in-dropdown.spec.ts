@@ -17,6 +17,7 @@ const signIn = async (page: Page, who: string) => {
   await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
 }
 const post = async (page: Page, path: string, data: object) => { const x = await page.request.post('/api' + path, { data }); expect(x.status(), `${path}: ${await x.text()}`).toBe(200); return x.json() }
+const supplier = async (page: Page, id: string) => ((await (await page.request.get(`/api/suppliers/${id}`)).json()) as { name: string }).name
 const n = String(Date.now()).slice(-5)
 const PAD = `PART${n}`, DISC = `ROTOR${n}`, FIT = `SVC${n}`
 const MAIN = 'WH-DXB-MAIN'
@@ -59,7 +60,7 @@ test('setup (owner): an item bought three times and held in two warehouses, one 
   await post(page, '/items', { sku: DISC, name: `Brake disc ${n}`, uom: 'PCS', salePrice: '300', stdCost: '150' })
   await post(page, '/items', { sku: FIT, name: `Brake fitting charge ${n}`, uom: 'PCS', salePrice: '50', kind: 'nonstock' })
   let k = 0
-  for (const [sku, qty, unitPrice] of [[PAD, '10', '100'], [PAD, '15', '112.5'], [PAD, '5', '120'], [DISC, '7', '150']]) await post(page, '/purchase-bills', { supplierId: 's2', supplierInvoiceNo: `IBD-${n}-${++k}`, branchId: 'BR-DXB', wh: MAIN, lines: [{ sku, qty, unitPrice }] })
+  for (const [sku, qty, unitPrice] of [[PAD, '10', '100'], [PAD, '15', '112.5'], [PAD, '5', '120'], [DISC, '7', '150']]) await post(page, '/purchase-bills', { supplierId: unitPrice === '120' ? 's3' : 's2', supplierInvoiceNo: `IBD-${n}-${++k}`, branchId: 'BR-DXB', wh: MAIN, lines: [{ sku, qty, unitPrice }] })
   const t = await post(page, '/transfers', { fromWh: MAIN, toWh: 'WH-SHJ', lines: [{ sku: PAD, qty: 12 }] })
   await post(page, `/transfers/${t.id}/dispatch`, {}); await post(page, `/transfers/${t.id}/receive`, {})
 })
@@ -76,6 +77,7 @@ test('owner, sales invoice: each row has the total and the warehouses, the highl
   await expect(batches(page).locator('h4')).toHaveText(`${PAD} purchase batches`)
   expect(await rows(page)).toBe('10@100.00 15@112.50 5@120.00')
   await expect(batches(page).getByTestId('ib-average')).toContainText('109.5833')
+  await expect(batches(page).getByTestId('ib-supplier-0')).toHaveText(await supplier(page, 's2')); await expect(batches(page).getByTestId('ib-supplier-2')).toHaveText(await supplier(page, 's3'))
   await tidy(page); await shot(page, '01-owner-invoice-dropdown')
   // the arrows move the purchases along, and the item's own card comes under them, not over the rows
   await page.keyboard.press('ArrowDown')
@@ -156,7 +158,7 @@ test('Finance sees the cost; Sales sees it until the owner hides it for Sales, t
   await signIn(page, 'aisha'); await newInvoice(page)
   const asked = page.waitForResponse(r => r.url().includes('/api/item-batches'))
   await find(page, PAD)
-  expect(await (await asked).text(), 'no cost is sent at all').not.toMatch(/112\.5|"average":"/)
+  expect(await (await asked).text(), 'no cost is sent at all').not.toMatch(/112\.5|"average":"|Coralline/)
   await expect(batches(page).getByTestId('ib-stores')).toBeVisible(); await expect(batches(page).getByTestId('ib-table')).toHaveCount(0)
   await expect(page.getByTestId(`ss-avail-${PAD}`)).toBeVisible()
   await tidy(page); await shot(page, '23-sales-cost-hidden')
@@ -194,6 +196,7 @@ test('phone: the purchases open under the highlighted item; ticking another move
   await find(page, `brake ${n}`, PAD)
   await expect(page.getByTestId(`ss-stores-${PAD}`)).toContainText('Dubai Main Warehouse 12')
   expect(await rows(page)).not.toBe('')
+  await expect(batches(page).getByTestId('ib-supplier-0')).toBeVisible()
   await tidy(page); await shot(page, '50-phone-dropdown')
   await page.getByTestId(`ss-tick-${DISC}`).tap()
   await expect(batches(page)).toHaveAttribute('data-sku', DISC); await expect.poll(() => rows(page)).toBe('7@150.00')
@@ -215,7 +218,7 @@ test('Arabic: right to left on a desktop and a phone, with every new word transl
     await newInvoice(p); await p.getByTestId('line-add-item').last().click(); await p.getByTestId('select-search-input').fill(`brake ${n}`)
     await expect(batches(p).getByTestId('ib-table')).toBeVisible()
     await expect(p.getByTestId(`ss-avail-${PAD}`)).toHaveText(/^المتاح \D*24\D*$/)
-    expect((await batches(p).innerText()).replace(/PART\d+|BILL-[\d-]+|AED|PCS|\b(Dec|Dubai|Main|Warehouse)\b/g, '')).not.toMatch(/[A-Za-z]{3,}/)
+    expect((await batches(p).innerText()).replaceAll(await supplier(p, 's2'), '').replaceAll(await supplier(p, 's3'), '').replace(/PART\d+|BILL-[\d-]+|AED|PCS|\b(Dec|Dubai|Main|Warehouse)\b/g, '')).not.toMatch(/[A-Za-z]{3,}/)
     await tidy(p); await shot(p, name)
   }
   await m.context().close()
