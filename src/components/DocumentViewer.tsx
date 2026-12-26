@@ -142,8 +142,10 @@ function MissingDetails({ party, close }: { party: Party; close: () => void }) {
   const [tried, setTried] = useState(false)
   const next: Party = { ...party, ...f, vatStatus: status, vatTreatment: vatTreatmentFor(status, 'customers'), ...(status === 'unregistered' ? { trn: '' } : {}) }
   // a box stays while it is being filled in: what the saved record lacks, and what the VAT status chosen here needs
-  const boxes = partyMissing({ ...party, vatStatus: status }, 'customers')
-  const still = partyMissing(next, 'customers'), wrong = partyProblems(next)[0]
+  // the trade licence expiry is not printed, so it does not hold a document back: the customer form and the alerts ask for it
+  const asked = (p: Party) => partyMissing(p, 'customers').filter(m => m.key !== 'tradeLicenceExpiry')
+  const boxes = asked({ ...party, vatStatus: status })
+  const still = asked(next), wrong = partyProblems(next)[0]
   const name = partyShownName(party), who = documentMissing(party).map(m => tx(m.label)).join(', ')
   const save = () => {
     setTried(true)

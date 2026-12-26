@@ -172,11 +172,11 @@ export async function procReportRoutes(app: FastifyInstance) {
     return withCompany(db, p.companyId, async tx => {
       const args = [p.companyId, q.from, q.to, q.supplierId ?? null, q.branchId ?? null, branchesOf(p), q.sku ?? null, q.category ?? null, q.invoice ? `%${q.invoice.toLowerCase()}%` : null]
       const bills = q.returns === 'only' ? [] : (await tx.query<{ id: string; docNo: string; date: string; dueDate: string; supplierInvoiceNo: string; supplierId: string; supplierName: string; supplierTrn: string | null
-        branchId: string; branchName: string; currency: string | null; fxRate: string | null; subtotal: string; vat: string; total: string; paid: string; docDiscount: string; lineDiscount: string; billDiscount: string; gross: string
+        branchId: string; branchName: string; currency: string | null; fxRate: string | null; subtotal: string; vat: string; roundOff: string; total: string; paid: string; docDiscount: string; lineDiscount: string; billDiscount: string; gross: string
         poNo: string | null; receiptNos: string[] | null; opening: boolean; landedFor: string | null }>(
         `SELECT b.id, b.doc_no AS "docNo", to_char(b.doc_date,'YYYY-MM-DD') AS date, to_char(b.due_date,'YYYY-MM-DD') AS "dueDate", b.supplier_invoice_no AS "supplierInvoiceNo",
                 b.supplier_id AS "supplierId", s.name AS "supplierName", s.trn AS "supplierTrn", b.branch_id AS "branchId", br.name AS "branchName", b.currency, b.fx_rate AS "fxRate",
-                b.subtotal, b.vat, b.total, b.paid, b.doc_discount AS "docDiscount", b.opening, b.landed_for AS "landedFor",
+                b.subtotal, b.vat, b.round_off AS "roundOff", b.total, b.paid, b.doc_discount AS "docDiscount", b.opening, b.landed_for AS "landedFor",
                 COALESCE((SELECT sum(l.line_discount) FROM purchase_bill_line l WHERE l.company_id=b.company_id AND l.bill_id=b.id),0) AS "lineDiscount",
                 COALESCE((SELECT sum(l.doc_discount) FROM purchase_bill_line l WHERE l.company_id=b.company_id AND l.bill_id=b.id),0) AS "billDiscount",
                 COALESCE((SELECT sum(round(l.qty * l.unit_price, 2)) FROM purchase_bill_line l WHERE l.company_id=b.company_id AND l.bill_id=b.id),0) AS gross,
@@ -196,9 +196,9 @@ export async function procReportRoutes(app: FastifyInstance) {
             AND ($9::text IS NULL OR lower(b.supplier_invoice_no) LIKE $9 OR lower(b.doc_no) LIKE $9)
           ORDER BY b.doc_date, b.doc_no`, args)).rows
       const returns = q.returns === 'exclude' ? [] : (await tx.query<{ id: string; docNo: string; debitNoteNo: string; date: string; supplierId: string; supplierName: string; supplierTrn: string | null; branchId: string; branchName: string
-        net: string; vat: string; total: string; poNo: string | null; reason: string }>(
+        net: string; vat: string; roundOff: string; total: string; poNo: string | null; reason: string }>(
         `SELECT r.id, r.doc_no AS "docNo", r.debit_note_no AS "debitNoteNo", to_char(r.doc_date,'YYYY-MM-DD') AS date, r.supplier_id AS "supplierId", s.name AS "supplierName", s.trn AS "supplierTrn",
-                r.branch_id AS "branchId", br.name AS "branchName", r.net, r.vat, r.total, o.doc_no AS "poNo", r.reason
+                r.branch_id AS "branchId", br.name AS "branchName", r.net, r.vat, r.round_off AS "roundOff", r.total, o.doc_no AS "poNo", r.reason
            FROM purchase_return r JOIN party s ON s.company_id=r.company_id AND s.id=r.supplier_id JOIN branch br ON br.company_id=r.company_id AND br.id=r.branch_id
            LEFT JOIN purchase_order o ON o.company_id=r.company_id AND o.id=r.po_id
           WHERE r.company_id=$1 AND r.doc_date BETWEEN $2 AND $3 AND ($4::text IS NULL OR r.supplier_id=$4) AND ($5::text IS NULL OR r.branch_id=$5) AND ($6::text[] IS NULL OR r.branch_id = ANY($6))
@@ -211,18 +211,18 @@ export async function procReportRoutes(app: FastifyInstance) {
         ...bills.filter(b => !q.currency || (b.currency ?? 'BASE') === q.currency).map(b => ({
           kind: 'bill' as const, id: b.id, docNo: b.docNo, date: b.date, dueDate: b.dueDate, supplierRef: b.supplierInvoiceNo, supplierId: b.supplierId, supplierName: b.supplierName, supplierTrn: b.supplierTrn,
           branchId: b.branchId, branchName: b.branchName, currency: b.currency, poNo: b.poNo, receiptNos: (b.receiptNos ?? []).sort(),
-          gross: f2(D(b.gross)), lineDiscount: f2(D(b.lineDiscount)), docDiscount: f2(D(b.billDiscount)), net: f2(D(b.subtotal)), vat: f2(D(b.vat)), total: f2(D(b.total)),
+          gross: f2(D(b.gross)), lineDiscount: f2(D(b.lineDiscount)), docDiscount: f2(D(b.billDiscount)), net: f2(D(b.subtotal)), vat: f2(D(b.vat)), roundOff: f2(D(b.roundOff)), total: f2(D(b.total)),
           outstanding: f2(D(b.total).minus(b.paid)), status: statusOf(b), posting: 'Posted', opening: b.opening, landedFor: b.landedFor,
         })).filter(r => !q.status || r.status === q.status),
         // a debit note is shown as negative so the register adds up to what was bought, net of what went back
         ...(q.status || q.currency ? [] : returns).map(r => ({
           kind: 'return' as const, id: r.id, docNo: r.docNo, date: r.date, dueDate: r.date, supplierRef: r.debitNoteNo, supplierId: r.supplierId, supplierName: r.supplierName, supplierTrn: r.supplierTrn,
           branchId: r.branchId, branchName: r.branchName, currency: null, poNo: r.poNo, receiptNos: [] as string[], gross: f2(D(r.net).neg()), lineDiscount: '0.00', docDiscount: '0.00',
-          net: f2(D(r.net).neg()), vat: f2(D(r.vat).neg()), total: f2(D(r.total).neg()), outstanding: '0.00', status: 'debit_note', posting: 'Posted', opening: false, landedFor: null, reason: r.reason,
+          net: f2(D(r.net).neg()), vat: f2(D(r.vat).neg()), roundOff: f2(D(r.roundOff).neg()), total: f2(D(r.total).neg()), outstanding: '0.00', status: 'debit_note', posting: 'Posted', opening: false, landedFor: null, reason: r.reason,
         })),
       ].sort((a, b) => a.date.localeCompare(b.date) || a.docNo.localeCompare(b.docNo))
-      const sum = (k: 'gross' | 'lineDiscount' | 'docDiscount' | 'net' | 'vat' | 'total' | 'outstanding') => f2(rows.reduce((t, r) => t.plus(r[k]), D(0)))
-      const totals = { gross: sum('gross'), lineDiscount: sum('lineDiscount'), docDiscount: sum('docDiscount'), net: sum('net'), vat: sum('vat'), total: sum('total'), outstanding: sum('outstanding') }
+      const sum = (k: 'gross' | 'lineDiscount' | 'docDiscount' | 'net' | 'vat' | 'roundOff' | 'total' | 'outstanding') => f2(rows.reduce((t, r) => t.plus(r[k]), D(0)))
+      const totals = { gross: sum('gross'), lineDiscount: sum('lineDiscount'), docDiscount: sum('docDiscount'), net: sum('net'), vat: sum('vat'), roundOff: sum('roundOff'), total: sum('total'), outstanding: sum('outstanding') }
       // the bills' own Accounts Payable postings (credit), against the register's bill totals
       const billIds = rows.filter(r => r.kind === 'bill').map(r => r.id)
       // opening balances are not purchases: they are left out of both sides of the check, as they are of billTotal below

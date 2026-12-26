@@ -38,6 +38,8 @@ test('employees: HR adds a new accountant with the WPS details; Finance pays a s
   await page.getByTestId('emp-transport').fill('500')
   await page.getByTestId('emp-leave').fill('0')
   await page.getByTestId('emp-visa').fill('2027-10-01')
+  await page.getByTestId('emp-eid-expiry').fill('2027-10-01')
+  await page.getByTestId('emp-passport-expiry').fill('2030-10-01')
   await page.getByTestId('emp-labour').fill('10000000000099')
   await page.getByTestId('emp-bank').fill('ADCB')
   await page.getByTestId('emp-iban').fill('AE02 0030 0000 0012 3456 789')

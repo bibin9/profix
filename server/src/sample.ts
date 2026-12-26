@@ -51,6 +51,8 @@ export async function seedSample(d: Db, password: string) {
     for (const [code, name, contact, phone, email, city, creditDays, vat, country] of SAMPLE_SUPPLIERS)
       await tx.query(`INSERT INTO party (company_id, id, kind, code, name, contact, phone, email, city, credit_days, vat_treatment, country) VALUES ('marwa',$1,'supplier',$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
         [`s${++n}`, code, name, contact, phone, email, city, creditDays, vat, country])
+    // 26 Dec: a UAE company needs its trade licence expiry; the samples have theirs, a year or so ahead
+    await tx.query(`UPDATE party SET trade_licence_expiry = CURRENT_DATE + 400 WHERE company_id='marwa' AND country='AE' AND party_type <> 'individual'`)
     // the demo's price lists and payment terms (as migration 033 adds to an existing sample company); no customer is put on them
     await seedPricing(tx)
     await seedEmployees(tx)

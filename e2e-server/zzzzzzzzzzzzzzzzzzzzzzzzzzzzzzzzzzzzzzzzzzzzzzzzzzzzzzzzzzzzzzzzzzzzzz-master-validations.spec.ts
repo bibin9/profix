@@ -64,7 +64,7 @@ for (const [who, kind] of [['layla', 'customers'], ['aisha', 'customers'], ['lay
 
 test('customer saved long ago with a bad phone: it opens with a warning and saves; changed to another bad one it does not', async ({ page }) => {
   await signIn(page, 'aisha')
-  const made = await page.request.post('/api/customers', { data: { name: `Old Phone LLC ${n}`, contact: 'Ahmed Saleh', email: 'old@phone.example', phoneCode: '+971', phone: '50 123 4567', city: 'Dubai', address: 'Office 1', state: 'Dubai', trn: `1${n.padStart(14, '7')}`, vatStatus: 'registered' } })
+  const made = await page.request.post('/api/customers', { data: { name: `Old Phone LLC ${n}`, contact: 'Ahmed Saleh', email: 'old@phone.example', phoneCode: '+971', phone: '50 123 4567', city: 'Dubai', address: 'Office 1', state: 'Dubai', trn: `1${n.padStart(14, '7')}`, vatStatus: 'registered', tradeLicenceExpiry: '2099-06-30' } })
   expect(made.ok(), await made.text()).toBe(true)
   const { id } = await made.json() as { id: string }
   sql(`UPDATE party SET phone='12345678901234' WHERE company_id='marwa' AND id='${id}'`)
@@ -83,7 +83,7 @@ test('employees as HR: mobile, email, Emirates ID, passport, labour card, IBAN, 
   await signIn(page, 'mariam'); await page.goto('/#/hr/employees'); await page.getByTestId('emp-new').click()
   const g = (id: string) => page.getByTestId(`emp-${id}`), save = g('save')
   await g('name').fill(`Nadia Checks ${n}`); await g('department').fill('Finance'); await g('designation').fill('Clerk'); await g('branch').selectOption('BR-DXB')
-  await g('join').fill('2024-01-01'); await g('basic').fill('4000'); await g('bank').fill('ADCB'); await g('visa').fill('2030-01-01')
+  await g('join').fill('2024-01-01'); await g('basic').fill('4000'); await g('bank').fill('ADCB'); await g('visa').fill('2030-01-01'); await g('eid-expiry').fill('2030-01-01'); await g('passport-expiry').fill('2030-01-01')
   await stops(g('phone'), LONG, '0501234567'); await stops(g('eid'), '7841990123456719999', '784199012345671'); await stops(g('labour'), '10000000000099123', '10000000000099'); await stops(g('routing'), '8033201019', '803320101')
   await refuses(g('phone'), LONG, /9 digits for a mobile/); await refuses(g('email'), 'nadia', /not complete/); await refuses(g('eid'), '784-1990', /15 digits/)
   await refuses(g('passport'), '#1', /5 to 15/); await refuses(g('labour'), 'ABC', /digits only/); await refuses(g('iban'), 'AE07', /21 digits/); await refuses(g('routing'), '12', /9 digits/); await refuses(g('leave'), '900', /0 to 365/)

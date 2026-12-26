@@ -214,6 +214,12 @@ async function ensureBatch(tx: Tx, companyId: string, sku: string, hasExpiry: bo
       throw badRequest(`${sku}: batch ${b.batchNo} is already recorded with expiry ${known.expiry_date}, not ${b.expiryDate}.`)
     if (b.mfgDate && known.mfg_date && b.mfgDate !== known.mfg_date)
       throw badRequest(`${sku}: batch ${b.batchNo} is already recorded as made on ${known.mfg_date}, not ${b.mfgDate}.`)
+    // 26 Dec: a batch recorded before its expiry was required gets the date from the next receipt of it
+    if (b.expiryDate && !known.expiry_date) {
+      const made = b.mfgDate ?? known.mfg_date
+      if (made && b.expiryDate <= made) throw badRequest(`${sku}: batch ${b.batchNo} expires before it was made.`)
+      await tx.query('UPDATE item_batch SET expiry_date=$4 WHERE company_id=$1 AND sku=$2 AND batch_no=$3', [companyId, sku, b.batchNo, b.expiryDate])
+    }
     return
   }
   if (hasExpiry && !b.expiryDate) throw badRequest(`${sku}: enter the expiry date of batch ${b.batchNo}.`)

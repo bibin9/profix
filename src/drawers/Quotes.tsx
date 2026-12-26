@@ -14,7 +14,8 @@ import { MasterSelect } from '../components/MasterSelect'
 import { FileText, Send, X, CheckCircle2, MessageSquareText, CopyPlus, Pencil, Truck, Eye } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { deliversAlone } from '../lib/docOrder'
-import { convertQuoteOnServer, lostQuoteOnServer, submitQuoteOnServer, updateQuoteOnServer, markQuoteSentOnServer, quotationOnServer, enquiryOnServer, updateEnquiryOnServer, draftSaved, submitEnquiryOnServer, loseEnquiryOnServer, quoteEnquiryOnServer } from '../lib/server'
+import { RoundOff, RoundOffShown, TotalDiscount, roundShown, typed } from '../components/Adjust'
+import { serverPreview, convertQuoteOnServer, lostQuoteOnServer, submitQuoteOnServer, updateQuoteOnServer, markQuoteSentOnServer, quotationOnServer, enquiryOnServer, updateEnquiryOnServer, draftSaved, submitEnquiryOnServer, loseEnquiryOnServer, quoteEnquiryOnServer } from '../lib/server'
 import { createEnquiry, quoteEnquiry, loseEnquiry, acceptQuote, declineQuote, reviseQuote, canReviseQuote, quoteExpired, docValue, VAT_RATE, customerDiscount, priceFor, customerPriceOn } from '../lib/engine'
 import { printEnquiry, printQuote } from '../lib/salesPrint'
 import { printedHtml } from '../lib/printDoc'
@@ -47,7 +48,7 @@ export const quoteApprovalOf = (q: Quotation) => quoteApproval(q, quoteExpired(q
 /** A quotation's VAT and total: from the server line by line (its own tax codes), else at the standard rate. */
 export const quoteVat = (q: Pick<Quotation, 'lines' | 'vat'>) => q.vat ?? round2(docValue(q.lines) * VAT_RATE)
 
-function Lines({ lines, vat }: { vat?: number; lines: ({ sku: string; qty: number; price: number; tax?: string; lineNet?: number; lineVat?: number } & LineUnit)[] }) {
+function Lines({ lines, vat, discount, roundOff }: { vat?: number; /** server, 26 Dec: the whole quotation's */ discount?: number; roundOff?: number; lines: ({ sku: string; qty: number; price: number; tax?: string; lineNet?: number; lineVat?: number } & LineUnit)[] }) {
   const { idx } = useApp()
   const net = docValue(lines)
   // client answer 15 Dec (4.2): the tax code quoted on each line (server quotations)
@@ -56,7 +57,7 @@ function Lines({ lines, vat }: { vat?: number; lines: ({ sku: string; qty: numbe
   return <>
     <table data-qcols="4" className="dt"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th className="num">{tx('Qty')}</th><th className="num">{tx('Unit price')}</th><th className="num">{tx('Line total')}</th>{withTax && <th>{tx('Tax code')}</th>}<th className="num">{tx('Amount incl. VAT')}</th></tr></thead>
       <tbody>{lines.map(l => <tr key={l.sku}><td><ItemLink sku={l.sku} /> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><ItemCols sku={l.sku} desc={l.desc} /><td className="num"><QtyShown sku={l.sku} qty={l.qty} uom={l.uom} mix={l.mix} /></td><td className="num">{fmtAED(l.price)}</td><td className="num">{fmtAED(l.qty * l.price)}</td>{withTax && <td data-testid={`quote-tax-${l.sku}`}>{taxNameOf(codes, l.tax)}</td>}<td className="num" data-testid={`line-incl-${l.sku}`}>{fmtAED(l.lineVat != null ? round2((l.lineNet ?? l.qty * l.price) + l.lineVat) : lineInclVat(l.qty * l.price, rateOf(codes, l.tax)))}</td></tr>)}</tbody></table>
-    <div className="totals"><span>{tx('Net')} {fmtAED(net)}</span><span>{vat != null ? tx('VAT') : VAT_LABEL} {fmtAED(vat ?? net * VAT_RATE)}</span><b>{tx('Total')} {fmtAED(net + (vat ?? net * VAT_RATE))}</b></div>
+    <div className="totals">{discount ? <><span>{tx('Before discount')} {fmtAED(net + discount)}</span><span data-testid="quote-view-discount">{tx('Total discount')} −{fmtAED(discount)}</span></> : null}<span>{tx('Net')} {fmtAED(net)}</span><span>{vat != null ? tx('VAT') : VAT_LABEL} {fmtAED(vat ?? net * VAT_RATE)}</span><RoundOffShown value={roundOff} testid="quote-view-round-off" /><b>{tx('Total')} {fmtAED(net + (vat ?? net * VAT_RATE) + (roundOff ?? 0))}</b></div>
   </>
 }
 
@@ -147,12 +148,23 @@ export function EnquiryNew({ customerId, editId }: { customerId?: string; editId
 /** New quotation: start from an open enquiry, or quote straight away (an enquiry is recorded behind it so the sales funnel stays whole). */
 /** Live net, VAT and total while a quotation is being made, as on the new purchase order form (review 11 Dec, batch 6).
  *  A line discount, where one is set, comes off the line first. */
-function QuoteTotals({ lines, rate }: { lines: { sku: string; qty: number; amount?: number; price?: number; disc?: number; tax?: string }[]
+function QuoteTotals({ lines, rate, adjust }: { /** server, 26 Dec: the discount on the whole quotation and the round-off, typed here */ adjust?: { disc: string; setDisc: (v: string) => void; ro: string; setRo: (v: string) => void; fx?: { currency: string; rate: number } }; lines: { sku: string; qty: number; amount?: number; price?: number; disc?: number; tax?: string }[]
   /** client list 23 Dec (QT-04): each line's own VAT rate, so the total is the sum of the lines' amounts with VAT */ rate?: (l: { sku: string; tax?: string }) => number | undefined }) {
   const netOf = (l: (typeof lines)[number]) => l.qty * (l.amount ?? l.price ?? 0) * (1 - (l.disc ?? 0) / 100)
   const net = round2(lines.reduce((s, l) => s + netOf(l), 0))
   const vat = rate ? round2(lines.reduce((s, l) => s + lineVatOf(netOf(l), rate(l)), 0)) : net * VAT_RATE
   const own = !!rate && lines.some(l => (rate(l) ?? VAT_RATE) !== VAT_RATE)
+  if (adjust) {
+    const p = serverPreview(lines.map(l => ({ sku: l.sku, qty: l.qty, list: l.amount ?? l.price ?? 0, disc: l.disc, rate: rate?.(l) })), typed(adjust.disc), VAT_RATE), ro = typed(adjust.ro)
+    return <div className="paper-totals totals so-totals bill-totals" data-testid="qn-totals">
+      <TotalDiscount value={adjust.disc} onChange={adjust.setDisc} base={net} testid="qn-discount" />
+      <div className="pt-row"><span>{tx('Net')}</span><span>{fmtAED(p.net)}</span></div>
+      <div className="pt-row"><span>{own ? tx('VAT') : VAT_LABEL}</span><span>{fmtAED(p.vat)}</span></div>
+      <RoundOff value={adjust.ro} onChange={adjust.setRo} before={round2(p.net + p.vat)} testid="qn-round-off" rate={adjust.fx?.rate} currency={adjust.fx?.currency} />
+      <div className="pt-row pt-grand"><span>{tx('Total')}</span><b data-testid="qn-total">{fmtAED(round2(p.net + p.vat + ro))}</b></div>
+      {adjust.fx && <div className="pt-row"><FxTotal fx={{ currency: adjust.fx.currency, rate: String(adjust.fx.rate) } as FxPick} aed={round2(p.net + p.vat + ro)} label={`Quotation total in ${adjust.fx.currency}`} testid="qn-fx-total" /></div>}
+    </div>
+  }
   return <div className="totals" data-testid="qn-totals"><span>{tx('Net')} {fmtAED(net)}</span><span>{own ? tx('VAT') : VAT_LABEL} {fmtAED(vat)}</span><b>{tx('Total')} {fmtAED(net + vat)}</b></div>
 }
 
@@ -178,6 +190,10 @@ export function QuoteNew({ fromEnquiry, customerId, items, editId, reviseId }: {
   const setEnq = (id: string) => { setEnqState(id); setElines(seed(id)) }
   const [f, setF] = useState({ customerId: from?.customerId ?? customerId ?? '', source: 'Email' as EnquirySource, wh: from?.wh || (firstStore(idx.data.warehouses, prefs.warehouse)) })
   const [lines, setLines] = useState<EditLine[]>(() => !from && items && customerId ? items.filter(i => idx.items.get(i.sku)).map(i => { const disc = customerDiscount(idx.data, customerId); return { sku: i.sku, qty: i.qty, amount: priceFor(idx.data, customerId, i.sku), ...(disc && !customerPriceOn(idx.data, customerId, i.sku) ? { disc } : {}) } }) : (from?.lines ?? []).map(l => { const x = l as typeof l & { list?: number; disc?: number }; return { sku: l.sku, qty: l.qty, amount: x.list ?? l.price, ...(x.disc ? { disc: x.disc } : {}), ...(l.uom ? { uom: l.uom } : {}), ...(l.mix ? { mix: l.mix } : {}), ...lineDesc(l), ...(l.tax ? { tax: l.tax } : {}) } }))
+  // client 26 Dec: a discount on the whole quotation and a round-off, carried to the order made from it
+  const [disc, setDisc] = useState(String(from?.discount || '')), [roundOff, setRoundOff] = useState(String(from?.roundOff || ''))
+  const adj = { docDisc: typed(disc), roundOff: typed(roundOff) }
+  const adjChanged = adj.docDisc !== (from?.discount ?? 0) || adj.roundOff !== (from?.roundOff ?? 0)
   // what the Edit form opened with, so leaving it unchanged asks nothing
   const [first] = useState(() => JSON.stringify(lines))
   const owner = user.name.split(' ')[0]
@@ -203,7 +219,7 @@ export function QuoteNew({ fromEnquiry, customerId, items, editId, reviseId }: {
     if (server && editing) {
       const branchId = idx.whs.get(f.wh)?.branchId ?? ''
       void serverAct(() => updateQuoteOnServer(editing.id, { customerId: editing.customerId, branchId, wh: f.wh, date: editing.date, validDays, version: editing.version ?? 1,
-        lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount, ...(l.disc ? { disc: l.disc } : {}), ...lineUnit(l), ...taxOf(l) })), fx: saveFx }),
+        lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount, ...(l.disc ? { disc: l.disc } : {}), ...lineUnit(l), ...taxOf(l) })), ...adj, fx: saveFx }),
         r => r.status === 'draft' ? `${editing.no} changed. It is still a draft.` : `${editing.no} changed. Send it to the customer again.`).then(r => { if (r) openDrawer({ kind: 'quote', id: editing.id }, true) })
       return
     }
@@ -211,13 +227,13 @@ export function QuoteNew({ fromEnquiry, customerId, items, editId, reviseId }: {
       const e = open.find(x => x.id === enq)
       if (!e) return
       void serverAct(() => quoteEnquiryOnServer({ id: e.id, customerId: e.customerId, branchId: idx.whs.get(e.wh)?.branchId ?? idx.data.branches[0]?.id ?? '', ...(idx.whs.get(e.wh) ? { wh: e.wh } : {}),
-        lines: elines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...(l.disc ? { disc: l.disc } : {}), ...lineUnit(l), ...taxOf(l) })), draft, validDays, fx: saveFx }),
+        lines: elines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...(l.disc ? { disc: l.disc } : {}), ...lineUnit(l), ...taxOf(l) })), ...adj, draft, validDays, fx: saveFx }),
         r => draft ? draftSaved(r, `Quotation ${r.docNo}`, `Quotation ${r.docNo} saved as a draft from ${e.no}. Submit it when it is ready.`, `Quotation ${r.docNo} saved and submitted from ${e.no}. It is ready to send to the customer.`) : `Quotation ${r.docNo} issued from ${e.no}, valid until ${fmtDate(String(r.validUntil).slice(0, 10))}.`).then(async r => { if (r) { await att.uploadTo('quotation', r.id); openDrawer({ kind: 'quote', id: r.id }, true) } })
       return
     }
     if (server) {
       const branchId = idx.whs.get(f.wh)?.branchId ?? ''
-      void serverAct(() => quotationOnServer({ customerId: f.customerId, branchId, wh: f.wh, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount, ...(l.disc ? { disc: l.disc } : {}), ...lineUnit(l), ...taxOf(l) })), fx: saveFx, draft, validDays, ...(revising ? { revises: revising.id } : {}) }),
+      void serverAct(() => quotationOnServer({ customerId: f.customerId, branchId, wh: f.wh, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount, ...(l.disc ? { disc: l.disc } : {}), ...lineUnit(l), ...taxOf(l) })), ...adj, fx: saveFx, draft, validDays, ...(revising ? { revises: revising.id } : {}) }),
         r => draft ? draftSaved(r, `Quotation ${r.docNo}`, `Quotation ${r.docNo} saved as a draft. Submit it when it is ready.`, `Quotation ${r.docNo} saved and submitted. It is ready to send to the customer.`) : `Quotation ${r.docNo} issued, valid until ${fmtDate(String(r.validUntil).slice(0, 10))}.`).then(async r => { if (r) { await att.uploadTo('quotation', r.id); openDrawer({ kind: 'quote', id: r.id }, true) } })
       return
     }
@@ -232,7 +248,7 @@ export function QuoteNew({ fromEnquiry, customerId, items, editId, reviseId }: {
   }
   const pick = open.find(e => e.id === enq)
   return (
-    <Drawer wide cancel={!!from} dirty={server && (editing ? JSON.stringify(lines) !== first || f.wh !== editing.wh || expiry !== editing.validUntil : revising ? JSON.stringify(lines) !== first : mode === 'direct' ? lines.length > 0 : !!fromEnquiry)} title={editing ? tf('Change quotation {no}', { no: editing.no }) : revising ? tf('New version of {no}', { no: revising.no }) : 'New quotation'} subtitle={editing ? tx('Change lines, prices or the store. The customer stays the same.') : revising ? tx('Change what is different and save. The version the customer has stays readable but can no longer be accepted.') : 'Quote from a customer\'s enquiry, or start a direct quote.'}
+    <Drawer wide cancel={!!from} dirty={server && (adjChanged || (editing ? JSON.stringify(lines) !== first || f.wh !== editing.wh || expiry !== editing.validUntil : revising ? JSON.stringify(lines) !== first : mode === 'direct' ? lines.length > 0 : !!fromEnquiry))} title={editing ? tf('Change quotation {no}', { no: editing.no }) : revising ? tf('New version of {no}', { no: revising.no }) : 'New quotation'} subtitle={editing ? tx('Change lines, prices or the store. The customer stays the same.') : revising ? tx('Change what is different and save. The version the customer has stays readable but can no longer be accepted.') : 'Quote from a customer\'s enquiry, or start a direct quote.'}
       footer={<Actions>{editing ? <Btn perm={['sales', 'create']} variant="primary" disabled={!!badExpiry} title={badExpiry ? tx(badExpiry) : undefined} onClick={() => save()} data-testid="qn-save-changes">Save changes</Btn>
         // 20 Dec (client): one Save, always a draft; Submit on the saved quotation moves it on
         : <Btn perm={['sales', 'create']} variant="primary" disabled={!!badExpiry} onClick={() => save(server)} data-testid="qn-save" title={badExpiry ? tx(badExpiry) : server ? tx('Saves the quotation as a draft. Submit it from the quotation when it is ready.') : undefined}>{server ? 'Save' : 'Prepare quotation'}</Btn>}</Actions>}>
@@ -248,7 +264,7 @@ export function QuoteNew({ fromEnquiry, customerId, items, editId, reviseId }: {
         </div>
         {pick && server && <><p className="info-note" data-testid="qn-from-enquiry">From enquiry <b>{pick.no}</b>: change any quantity or price, add items or remove lines. The enquiry stays as it was.</p>
           <LineEditor key={enq} side="sell" withDisc withVat defaultDisc={customerDiscount(idx.data, pick.customerId)} lines={elines} onChange={setElines} party={pick.customerId || undefined} amountLabel="Unit price" defaultAmount={(i, u) => priceFor(idx.data, pick.customerId, i.sku, undefined, u)} priceOf={{ customerId: pick.customerId }} fx={lineFx} taxCol={taxColFor(pick.customerId)} rateTools={sku => <PriceHistoryButton sku={sku} side="sales" partyId={pick.customerId || undefined} />} />
-          {elines.length > 0 && <QuoteTotals lines={elines} rate={rateFor(pick.customerId)} />}</>}
+          {elines.length > 0 && <QuoteTotals lines={elines} rate={rateFor(pick.customerId)} adjust={{ disc, setDisc, ro: roundOff, setRo: setRoundOff, fx: lineFx }} />}</>}
         {pick && !server && <Section title="Lines from the enquiry"><table data-qcols="4" className="dt"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th className="num">{tx('Qty')}</th><th className="num">{tx('Price')}</th></tr></thead>
           <tbody>{pick.lines.map(l => <tr key={l.sku}><td><ItemLink sku={l.sku} /> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><ItemCols sku={l.sku} desc={l.desc} /><td className="num"><QtyShown sku={l.sku} qty={l.qty} uom={l.uom} mix={l.mix} /></td><td className="num">{fmtAED(l.price)}</td></tr>)}</tbody></table>
           <QuoteTotals lines={pick.lines} />
@@ -263,8 +279,8 @@ export function QuoteNew({ fromEnquiry, customerId, items, editId, reviseId }: {
           {expiryField}
         </div>
         <LineEditor side="sell" withDisc withVat defaultDisc={customerDiscount(idx.data, f.customerId)} lines={lines} onChange={setLines} party={f.customerId || undefined} amountLabel="Unit price" defaultAmount={(i, u) => priceFor(idx.data, f.customerId, i.sku, undefined, u)} priceOf={{ customerId: f.customerId }} fx={lineFx} taxCol={taxColFor(f.customerId)} rateTools={sku => <PriceHistoryButton sku={sku} side="sales" partyId={f.customerId || undefined} />} />
-        {lines.length > 0 && <QuoteTotals lines={lines} rate={rateFor(f.customerId)} />}
-        {fxp.currency !== currencyCode() && lines.length > 0 && <p className="small"><FxTotal fx={fxp} aed={round2(docValue(lines.map(l => ({ qty: l.qty, price: l.amount ?? 0 }))) * (1 + VAT_RATE))} label={`Quotation total in ${fxp.currency}`} testid="qn-fx-total" /></p>}
+        {lines.length > 0 && <QuoteTotals lines={lines} rate={rateFor(f.customerId)} adjust={server ? { disc, setDisc, ro: roundOff, setRo: setRoundOff, fx: lineFx } : undefined} />}
+        {!server && fxp.currency !== currencyCode() && lines.length > 0 && <p className="small"><FxTotal fx={fxp} aed={round2(docValue(lines.map(l => ({ qty: l.qty, price: l.amount ?? 0 }))) * (1 + VAT_RATE))} label={`Quotation total in ${fxp.currency}`} testid="qn-fx-total" /></p>}
       </>}
       {/* round 8: the salesman is said in words, Not tagged when there is none */}
       {(() => { const cid = custOf(mode, enq, f.customerId), sm = quoteSalesman(cid ? salesmanName(idx.data, salesmanForCustomer(idx.data, cid)) || undefined : undefined, !!cid)
@@ -306,7 +322,7 @@ export function QuoteView({ id }: { id: string }) {
   // only once it goes out: by Email, by WhatsApp, or marked as sent by hand
   const live = server && (st === 'Ready to send' || st === 'Sent')
   const cust = idx.customers.get(q.customerId)
-  const total = round2(net + quoteVat(q))
+  const total = round2(net + quoteVat(q) + (q.roundOff ?? 0))
   const pdf = () => printedHtml(() => printQuote(idx.data, q))
   const markSent = (how: 'email' | 'whatsapp' | 'hand' | 'phone' | 'other', to = '') => { if (q.status === 'Ready to send') void serverAct(() => markQuoteSentOnServer(q.id, how, to), `${q.no} marked as sent to the customer.`) }
   const viaLabel: Record<string, string> = { email: 'Email', whatsapp: 'WhatsApp', hand: 'By hand', phone: 'Phone', other: 'Other' }
@@ -315,7 +331,7 @@ export function QuoteView({ id }: { id: string }) {
       head={<FlowSteps enquiryId={q.enquiryId} quoteId={q.id} here="quote" />}
       aside={<><PartyBlock title="Customer" id={q.customerId} type="customers" />
         <AsideBlock title="Quotation"><AsideRow label="Issued">{fmtDate(q.date)}</AsideRow><AsideRow label="Expiry date">{fmtDate(q.validUntil)}</AsideRow>
-          <AsideRow label="Total incl. VAT">{fmtAED(total)}</AsideRow>
+          {q.roundOff ? <AsideRow label="Round off">{roundShown(q.roundOff)}</AsideRow> : null}<AsideRow label="Total incl. VAT">{fmtAED(total)}</AsideRow>
           {e && <AsideRow label="Enquiry"><button className="link" onClick={() => openDrawer({ kind: 'enquiry', id: e.id })}>{e.no}</button></AsideRow>}
           {so && <AsideRow label="Sales order"><button className="link" onClick={() => openDrawer({ kind: 'so', id: so.id })}>{so.no}</button></AsideRow>}
           {q.sent && <AsideRow label="Sent"><span data-testid="quote-sent-on">{fmtDate(q.sent.on)} · {tx(viaLabel[q.sent.via] ?? q.sent.via)}{q.sent.to ? ` · ${q.sent.to}` : ''}</span></AsideRow>}
@@ -363,7 +379,7 @@ export function QuoteView({ id }: { id: string }) {
             <td className="num"><span className={`q-disc ${c.disc > lim + 1e-9 ? 'over' : ''}`}>{(c.disc * 100).toFixed(1)}%</span></td><td className="num"><span className={`q-disc ${c.margin < rulesMin(idx.data) ? 'over' : ''}`}>{(c.margin * 100).toFixed(1)}%</span></td><td className="num">{fmtAED(l.qty * l.price)}</td></tr> })}</tbody></table>
         <div className="totals"><span>{tx('Net')} {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>{tx('Total')} {fmtAED(net * (1 + VAT_RATE))}</b></div>
         {st === 'Draft' && <p className="small muted">{tf('Your discount limit is {pct}%.', { pct: (mine.limit * 100).toFixed(0) })} {mine.reasons.length ? <b>{mine.reasons.join('. ')}. {tx('Sending will ask for approval.')}</b> : tx('Within your limits: it goes straight to the customer.')}</p>}
-      </Section> : <Section title="Quoted lines"><Lines lines={q.lines} vat={q.vat} /></Section>}
+      </Section> : <Section title="Quoted lines"><Lines lines={q.lines} vat={q.vat} discount={q.discount} roundOff={q.roundOff} /></Section>}
       {/* 21 Dec (client): what the customer declined on accepting, line by line with the reason */}
       {!!q.declines?.length && <Section title="Declined by the customer"><div data-testid="quote-declines">
         <p className="small"><Badge tone="amber">{tx('Partly accepted')}</Badge> <span className="muted">{tx('These quantities were left out of the sales order.')}</span></p>
