@@ -47,6 +47,8 @@ export function ReportHub() {
   }
   const visible = useMemo(() => all.filter(allowed), [all, can, available]) // eslint-disable-line react-hooks/exhaustive-deps
   const byId = useMemo(() => new Map(visible.map(e => [e.id, e])), [visible])
+  // PF8-010: a role that may open neither has no empty box here, and the pair is a named group
+  const featured = (['mis-executive', 'mis-profit-hub'] as const).map(id => byId.get(id)).filter((e): e is HubEntry => !!e)
   // each report listed once in the tabs and in search (retest review 11 Dec); a folded entry still opens from favourites and recents
   const listable = useMemo(() => hubDistinct(visible), [visible])
   const counts = useMemo(() => { const c = new Map<string, number>(); for (const e of listable) c.set(e.cat, (c.get(e.cat) ?? 0) + 1); return c }, [listable])
@@ -151,9 +153,9 @@ export function ReportHub() {
         {q && <button type="button" className="hub-star" aria-label={t('Clear search')} onClick={() => setQ('')}><X size={15} aria-hidden /></button>}
       </label>
 
-      {!s && (
-        <div className="hub-featured" aria-label={t('Featured')}>
-          {(['mis-executive', 'mis-profit-hub'] as const).map(id => byId.get(id)).filter((e): e is HubEntry => !!e).map(e => (
+      {!s && featured.length > 0 && (
+        <div className="hub-featured" role="group" aria-label={t('Featured')}>
+          {featured.map(e => (
             <button key={e.id} type="button" className={cx('hub-feature', e.id === 'mis-executive' ? 'navy' : 'teal')} onClick={() => open(e)} data-testid={`hub-featured-${e.id}`}>
               <span className="ic" aria-hidden>{e.id === 'mis-executive' ? <Gauge size={20} /> : <Percent size={20} />}</span>
               <span><b>{t(e.name)}</b><span className="d">{t(e.what)}</span></span>

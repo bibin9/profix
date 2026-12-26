@@ -3,7 +3,7 @@
  * less on some lines with a reason, or rejects with a reason; it dispatches with the vehicle and driver and prints a dispatch
  * note; the receiving branch receives line by line and reports what is short or damaged, which stays in transit until the
  * sender takes it back or Owner or Finance writes it off. A transfer sent without a request can be refused on arrival. */
-import { ItemFacts } from '../components/ItemFacts'
+import { ItemFacts, ItemCols, ItemHeads } from '../components/ItemFacts'
 import { usePages } from '../components/PagedRows'
 import { PRINT_TAGLINE } from '../lib/brand'
 import { useOnRefresh } from '../lib/useOnRefresh'
@@ -184,10 +184,10 @@ export function TransferRequestPopups({ t, fromName, toName, ask: [ask, setAsk] 
           r => r.status === 'part_approved' ? tf('{no} part approved. {who} has been told. Dispatch it when it is ready.', { no: r.docNo, who: toName }) : tf('{no} approved. {who} has been told. Dispatch it when it is ready.', { no: r.docNo, who: toName })).then(r => { if (r) done() })}>{tx('Approve')}</Btn>
       <Btn onClick={done}>{tx('Cancel')}</Btn></>}>
       <p className="small muted">{tf('{who} asks for this stock{by}. Approve the quantities you can send; for any line you cut, say why.', { who: toName, by: t.neededBy ? ` ${tf('by {date}', { date: fmtDate(t.neededBy) })}` : '' })}{t.reason ? <> · <b>{t.reason}</b></> : null}</p>
-      <div className="dt-scroll"><table className="dt dt-stack" data-testid="trq-approve-lines"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Asked')}</th><th className="num">{tf('{wh} available', { wh: fromName.replace(' Warehouse', '') })}</th><th className="num">{tx('Approve')}</th><th>{tx('Why less')}</th></tr></thead>
+      <div className="dt-scroll"><table className="dt dt-stack" data-testid="trq-approve-lines"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th className="num">{tx('Asked')}</th><th className="num">{tf('{wh} available', { wh: fromName.replace(' Warehouse', '') })}</th><th className="num">{tx('Approve')}</th><th>{tx('Why less')}</th></tr></thead>
         <tbody>{approveLines.map(l => {
           const it = idx.items.get(l.sku), a = src?.get(l.sku)
-          return <tr key={l.lineNo}><td><b>{l.sku}</b> <span className="muted small">{it?.name}</span><ItemFacts sku={l.sku} desc={l.desc} /></td><td className="num">{fmtQty(l.asked)}</td>
+          return <tr key={l.lineNo}><td><b>{l.sku}</b> <span className="muted small">{it?.name}</span></td><ItemCols sku={l.sku} desc={l.desc} /><td className="num">{fmtQty(l.asked)}</td>
             <td className={a !== undefined && a < l.qty ? 'num neg' : 'num'} data-testid={`trq-src-${l.sku}`}>{src ? fmtQty(a ?? 0) : '…'}</td>
             <td className="num"><QtyInput it={it} max={l.asked} value={l.qty} label={tf('Approve quantity for {sku}', { sku: l.sku })} testid={`trq-qty-${l.sku}`} onChange={n => setQty(q => ({ ...q, [l.lineNo]: n }))} /></td>
             <td>{l.qty < l.asked ? <input value={why[l.lineNo] ?? ''} maxLength={200} onChange={e => setWhy(w => ({ ...w, [l.lineNo]: e.target.value }))} placeholder={tx('Reason for the cut')} data-testid={`trq-why-${l.sku}`} /> : <span className="muted small">{tx('In full')}</span>}</td></tr>

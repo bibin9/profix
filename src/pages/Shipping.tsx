@@ -109,7 +109,7 @@ function PackageDetail({ pk, onClose }: { pk: Package; onClose: () => void }) {
     <Section title={<>{pk.no} · {d.customers.find(c => c.id === pk.customerId)?.name} <Badge tone={stTone(pk.status, late)}>{late ? 'Late' : pk.status}</Badge></>} actions={<>
       <Btn icon={<Eye size={14} />} onClick={() => printView(d, packageSlipView(pk))} data-testid="pkg-print">Package slip</Btn><Btn onClick={onClose}>Close</Btn></>}>
       <div data-testid="pkg-detail">
-        <div className="stepper" aria-label="Package progress">{(['Packed', 'Shipped', 'Delivered'] as const).map(s => <button key={s} disabled className={['Packed', 'Shipped', 'Delivered'].indexOf(s) <= ['Packed', 'Shipped', 'Delivered'].indexOf(pk.status) ? 'on' : ''}>{s}</button>)}</div>
+        <div className="stepper" role="group" aria-label="Package progress">{(['Packed', 'Shipped', 'Delivered'] as const).map(s => <button key={s} disabled className={['Packed', 'Shipped', 'Delivered'].indexOf(s) <= ['Packed', 'Shipped', 'Delivered'].indexOf(pk.status) ? 'on' : ''}>{s}</button>)}</div>
         <div className="kv-grid">
           <div><span className="muted small">Sales order</span><b>{so ? <button className="link" onClick={() => openDrawer({ kind: 'so', id: so.id })}>{so.no}</button> : '—'}</b></div>
           <div><span className="muted small">Packed</span><b>{fmtDate(pk.date)} · {pk.boxes} box{pk.boxes > 1 ? 'es' : ''} · {pk.weightKg} kg{pk.dims ? ` · ${pk.dims}` : ''}</b></div>

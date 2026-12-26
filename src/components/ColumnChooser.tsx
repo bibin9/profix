@@ -36,7 +36,7 @@ export function useListColumns(id: string, cols: Col[], rows: Row[]) {
   const listed = natural ? cols : [...visibleCols, ...cols.filter(c => !shownSet.has(c.key))]
   const chooser = cols.length < 7 ? null : (
     <details className="col-chooser" data-testid="list-columns">
-      <summary className="btn btn-ghost btn-sm" aria-label={t('Choose columns')}><Columns3 size={15} aria-hidden /> {t('Columns')}{hiddenCount > 0 && <span className="muted small"> · {hiddenCount} {t('hidden')}</span>}</summary>
+      <summary className="btn btn-ghost btn-sm" title={t('Choose columns')}><Columns3 size={15} aria-hidden /> {t('Columns')}{hiddenCount > 0 && <span className="muted small"> · {hiddenCount} {t('hidden')}</span>}</summary>
       <div className="col-chooser-pop" role="group" aria-label={t('Columns shown')}>
         {listed.map(c => {
           const first = c.key === cols[0]?.key, on = shownSet.has(c.key), at = shown.indexOf(c.key)

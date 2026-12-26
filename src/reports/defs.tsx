@@ -264,7 +264,7 @@ const low: ReportDef = {
             {/* round 14: a role without purchasing sees no Purchase button at all, instead of a greyed one (15 Dec role review) */}
             {canP && <button className="btn btn-sm" data-testid={`low-purchase-${r.sku}-${r._wh}`} onClick={e => { e.stopPropagation(); open({ kind: 'po-new', preset: { sku: r.sku, wh: r._wh, qty: r.suggested } }) }}>{rw('Purchase')}</button>}
             {rfq && (asked(r.sku, r._wh) ? <span className="muted small" title="Quotes already asked for" data-testid={`low-rfq-asked-${r.sku}-${r._wh}`}>{asked(r.sku, r._wh)}</span>
-              : <button className="btn btn-sm" data-testid={`low-rfq-${r.sku}-${r._wh}`} title="Ask two or more suppliers to price this and the other low items at this warehouse" aria-label={`Get supplier quotes for ${r.sku} at ${r.warehouse}`}
+              : <button className="btn btn-sm" data-testid={`low-rfq-${r.sku}-${r._wh}`} title="Ask two or more suppliers to price this and the other low items at this warehouse" aria-label={`${rw('Get quotes')}: ${r.sku}, ${rw(r.warehouse)}`}
                 onClick={e => { e.stopPropagation(); const same = rows.filter(x => x._wh === r._wh && x.sku !== r.sku && !asked(x.sku, x._wh)); open({ kind: 'rfq-ask', preset: { wh: r._wh, from: 'low-stock', lines: [r, ...same].map(x => ({ sku: x.sku, qty: x.suggested })) } }) }}>{rw('Get quotes')}</button>)}
           </span>) }],
       empty: 'No low-stock items here. Every location in this selection is at or above its reorder level.',

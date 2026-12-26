@@ -52,7 +52,7 @@ test('Import items from a sheet: errors shown per row, good rows imported', asyn
   await page.getByTestId('imp-paste').fill('Customer Name\tMobile\tTRN\tOutstanding\nPaste Test Trading\t050 555 0100\t100111222300003\t1500\nBad TRN Co\t\t123\t')
   await page.getByTestId('imp-paste-read').click()
   await expect(page.getByTestId('imp-counts')).toContainText('1 new')
-  await expect(page.getByTestId('imp-rows')).toContainText('TRN must be 15 digits')
+  await expect(page.getByTestId('imp-rows')).toContainText('A UAE TRN is 15 digits starting with 1.')
   await page.getByTestId('imp-run').click()
   await expect(page.getByTestId('imp-done')).toContainText('1 added')
 })

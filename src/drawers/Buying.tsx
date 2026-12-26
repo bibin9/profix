@@ -2,7 +2,7 @@ import { WithTax } from '../components/LinePrice'
 import { useItemRate } from '../lib/priceTax'
 import { firstStore } from '../components/CrmFields'
 import { RelatedDocs } from './Related'
-import { ItemFacts } from '../components/ItemFacts'
+import { ItemCols, ItemHeads } from '../components/ItemFacts'
 import { ReturnedTogether } from './CombinePending'
 import { draftTitle } from '../lib/draftTitle'
 import { t as tx } from '../lib/i18n'
@@ -91,8 +91,8 @@ export function MRView({ id }: { id: string }) {
       </Actions> : undefined}>
       {mr.approvalId && <ApprovalBox approvalId={mr.approvalId} />}
       <Section title="Requested items">
-        <table className="dt"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Requested')}</th><th className="num">{tx('By transfer')}</th><th className="num">{tx('By purchase')}</th><th className="num">{tx('Still open')}</th>{actionable && <th>{tx('Suggestion')}</th>}</tr></thead>
-          <tbody>{mr.lines.map(l => { const p = plan.find(x => x.sku === l.sku); return <tr key={l.sku}><td><b><ItemLink sku={l.sku} /></b> <span className="muted">{idx.items.get(l.sku)?.name}</span><ItemFacts sku={l.sku} desc={l.desc} /></td><td className="num">{l.qty}</td><td className="num">{l.viaTransfer || ''}</td><td className="num">{l.viaPurchase || ''}</td><td className="num"><b>{mrOutstanding(l)}</b></td>
+        <table className="dt"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th className="num">{tx('Requested')}</th><th className="num">{tx('By transfer')}</th><th className="num">{tx('By purchase')}</th><th className="num">{tx('Still open')}</th>{actionable && <th>{tx('Suggestion')}</th>}</tr></thead>
+          <tbody>{mr.lines.map(l => { const p = plan.find(x => x.sku === l.sku); return <tr key={l.sku}><td><b><ItemLink sku={l.sku} /></b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><ItemCols sku={l.sku} desc={l.desc} /><td className="num">{l.qty}</td><td className="num">{l.viaTransfer || ''}</td><td className="num">{l.viaPurchase || ''}</td><td className="num"><b>{mrOutstanding(l)}</b></td>
             {actionable && <td className="small">{p ? <>{p.transfer > 0 && <span>Move <b>{p.transfer}</b> from {p.fromName}. </span>}{p.buy > 0 && <span>Buy <b>{p.buy}</b>.</span>}{p.onOrder > 0 && <div className="bad-text" data-testid={`mr-on-order-${l.sku}`}>Already on order for {idx.whs.get(mr.wh)?.name}: <b>{p.onOrder}</b> ({p.onOrderPOs.join(', ')}).</div>}</> : <span className="muted">Covered</span>}</td>}</tr> })}</tbody></table>
         {actionable && <p className="muted small">Spare stock is what another warehouse holds above its reorder level after open sales orders. Anything it cannot cover goes to suppliers for quotes.</p>}
       </Section>
@@ -151,7 +151,7 @@ function OfferCell({ rfq, supplierId, sku, low }: { rfq: RFQ; supplierId: string
   if (rfq.status === 'Open' && (edit || !o)) return (
     <span className="offer-edit">
       <input type="number" min={0} step="0.01" value={price} onChange={e => setPrice(e.target.value)} aria-label={`Price from supplier for ${sku}`} placeholder="Price" data-testid={`offer-${supplierId}-${sku}`} />
-      <WithTax sku={sku} excl={price === '' ? undefined : Number(price)} rate={rateFor(sku)} onExcl={v => setPrice(String(v))} testid={`offer-tax-${supplierId}-${sku}`} />
+      <WithTax row sku={sku} excl={price === '' ? undefined : Number(price)} rate={rateFor(sku)} onExcl={v => setPrice(String(v))} testid={`offer-tax-${supplierId}-${sku}`} />
       <input type="number" min={0} step={1} value={lead} onChange={e => setLead(e.target.value)} aria-label={`Lead days for ${sku}`} title="Lead time in days" />
       <Btn size="sm" onClick={() => { if (act(d => recordOffer(d, rfq.id, { supplierId, sku, price: Number(price), leadDays: Number(lead) }, user.id), 'Quote recorded.')) setEdit(false) }} data-testid={`offer-save-${supplierId}-${sku}`}>Save</Btn>
     </span>)
@@ -210,13 +210,13 @@ export function RFQView({ id }: { id: string }) {
         <Btn variant="ghost" icon={<Mail size={15} />} onClick={mail}>Email to suppliers</Btn>
       </Actions>}>
       <Section title="Supplier quotes side by side">
-        <div className="table-scroll"><table data-qcols="2" className="dt rfq-matrix" data-testid="rfq-matrix">
-          <thead><tr><th>{tx('Item')}</th><th className="num">{tx('Qty')}</th>{c.suppliers.map(s => <th key={s.supplierId} className={cx(s.supplierId === c.best && 'best-col')}>{s.name}</th>)}</tr></thead>
-          <tbody>{rfq.lines.map(l => <tr key={l.sku}><td><b><ItemLink sku={l.sku} /></b> <span className="muted">{idx.items.get(l.sku)?.name}</span><ItemFacts sku={l.sku} desc={l.desc} /><div className="small muted">Last cost {fmtAED(idx.items.get(l.sku)?.cost ?? 0)}</div></td><td className="num">{l.qty}</td>
+        <div className="table-scroll"><table data-qcols="4" className="dt rfq-matrix" data-testid="rfq-matrix">
+          <thead><tr><th>{tx('Item')}</th><ItemHeads /><th className="num">{tx('Qty')}</th>{c.suppliers.map(s => <th key={s.supplierId} className={cx(s.supplierId === c.best && 'best-col')}>{s.name}</th>)}</tr></thead>
+          <tbody>{rfq.lines.map(l => <tr key={l.sku}><td><b><ItemLink sku={l.sku} /></b> <span className="muted">{idx.items.get(l.sku)?.name}</span><div className="small muted">Last cost {fmtAED(idx.items.get(l.sku)?.cost ?? 0)}</div></td><ItemCols sku={l.sku} desc={l.desc} /><td className="num">{l.qty}</td>
             {c.suppliers.map(s => <td key={s.supplierId} className={cx(s.supplierId === c.best && 'best-col')}><OfferCell rfq={rfq} supplierId={s.supplierId} sku={l.sku} low={c.lowest.get(l.sku)} /></td>)}</tr>)}</tbody>
-          <tfoot><tr><th>{tx('Total (net)')}</th><th />{c.suppliers.map(s => <th key={s.supplierId} className={cx('num', s.supplierId === c.best && 'best-col')}>{s.complete ? fmtAED(s.total) : <span className="muted small">{s.priced} of {rfq.lines.length} priced</span>}</th>)}</tr>
-            <tr><th>{tx('Delivery')}</th><th />{c.suppliers.map(s => <th key={s.supplierId} className={cx('num small', s.supplierId === c.best && 'best-col')}>{s.priced ? `${s.lead} days` : ''}</th>)}</tr>
-            <tr><th>{tx('Scorecard')}</th><th />{c.suppliers.map(s => { const g = cards.find(x => x.supplierId === s.supplierId); return <th key={s.supplierId} className={cx('num small', s.supplierId === c.best && 'best-col')} data-testid={`rfq-grade-${s.supplierId}`}>{g ? `${g.grade} · ${g.score}/100` : 'New supplier'}</th> })}</tr></tfoot>
+          <tfoot><tr><th>{tx('Total (net)')}</th><th /><th /><th />{c.suppliers.map(s => <th key={s.supplierId} className={cx('num', s.supplierId === c.best && 'best-col')}>{s.complete ? fmtAED(s.total) : <span className="muted small">{s.priced} of {rfq.lines.length} priced</span>}</th>)}</tr>
+            <tr><th>{tx('Delivery')}</th><th /><th /><th />{c.suppliers.map(s => <th key={s.supplierId} className={cx('num small', s.supplierId === c.best && 'best-col')}>{s.priced ? `${s.lead} days` : ''}</th>)}</tr>
+            <tr><th>{tx('Scorecard')}</th><th /><th /><th />{c.suppliers.map(s => { const g = cards.find(x => x.supplierId === s.supplierId); return <th key={s.supplierId} className={cx('num small', s.supplierId === c.best && 'best-col')} data-testid={`rfq-grade-${s.supplierId}`}>{g ? `${g.grade} · ${g.score}/100` : 'New supplier'}</th> })}</tr></tfoot>
         </table></div>
         {rfq.status === 'Open' && <p className="muted small">Type each supplier's price and lead time as their quote comes in. The lowest price per item is marked; the highlighted column is the lowest complete offer.</p>}
       </Section>
@@ -249,8 +249,8 @@ export function PRNNew({ poId, draft }: { poId: string; draft?: DraftEdit }) {
   return (
     <Drawer wide title={draftTitle(draft, 'purchase return', `Return goods on ${po.no}`)} subtitle={<><ProfileLink type="suppliers" id={po.supplierId} /> · from {idx.whs.get(po.wh)?.name}</>}
       footer={<Actions><Btn perm={['procurement', 'post']} variant="primary" icon={<Undo2 size={16} />} disabled={busy} onClick={save} data-testid="prn-save">{server ? 'Save' : 'Return and raise debit note'}</Btn></Actions>}>
-      <table data-qcols="2 3 5" className="dt"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Received')}</th><th className="num">{tx('Already returned')}</th><th className="num">{tx('Unit cost')}</th><th className="num">{tx('Return now')}</th></tr></thead>
-        <tbody>{rows.map(r => <tr key={r.sku}><td><b><ItemLink sku={r.sku} /></b> <span className="muted">{idx.items.get(r.sku)?.name}</span><ItemFacts sku={r.sku} desc={r.desc} /></td><td className="num">{r.received}</td><td className="num">{r.returned || ''}</td><td className="num">{fmtAED(r.cost)}</td>
+      <table data-qcols="4 5 7" className="dt"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th className="num">{tx('Received')}</th><th className="num">{tx('Already returned')}</th><th className="num">{tx('Unit cost')}</th><th className="num">{tx('Return now')}</th></tr></thead>
+        <tbody>{rows.map(r => <tr key={r.sku}><td><b><ItemLink sku={r.sku} /></b> <span className="muted">{idx.items.get(r.sku)?.name}</span></td><ItemCols sku={r.sku} desc={r.desc} /><td className="num">{r.received}</td><td className="num">{r.returned || ''}</td><td className="num">{fmtAED(r.cost)}</td>
           <td className="num">{r.left > 0 ? <input type="number" className="amt" min={0} max={r.left} value={qty[r.sku] ?? ''} placeholder="0" onChange={e => setQty({ ...qty, [r.sku]: Math.max(0, Math.floor(Number(e.target.value))) })} aria-label={`Return quantity for ${r.sku}`} data-testid={`prn-qty-${r.sku}`} /> : <span className="muted">—</span>}</td></tr>)}</tbody></table>
       <div className="totals"><span>{tx('Net')} {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>Debit note {fmtAED(net * (1 + VAT_RATE))}</b></div>
       <div className="form-grid"><Field label="Reason" wide><input value={reason} onChange={e => setReason(e.target.value)} placeholder="e.g. Damaged in transit, wrong specification" data-testid="prn-reason" /></Field></div>
@@ -281,8 +281,8 @@ export function PRNView({ id }: { id: string }) {
       <FxLine fx={bill?.fx ?? po?.fx} total={r.total} what="debit note" />
       <ReturnedTogether side="supplier" id={r.id} />
       <Section title="Returned items">
-        <table data-qcols="2" className="dt"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Qty')}</th><th className="num">{tx('Unit cost')}</th><th className="num">{tx('Value')}</th></tr></thead>
-          <tbody>{r.lines.map(l => <tr key={l.sku}><td><b><ItemLink sku={l.sku} /></b> <span className="muted">{idx.items.get(l.sku)?.name}</span><ItemFacts sku={l.sku} desc={l.desc} /></td><td className="num">{l.qty}</td><td className="num">{fmtAED(l.cost)}</td><td className="num">{fmtAED(l.qty * l.cost)}</td></tr>)}</tbody></table>
+        <table data-qcols="4" className="dt"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th className="num">{tx('Qty')}</th><th className="num">{tx('Unit cost')}</th><th className="num">{tx('Value')}</th></tr></thead>
+          <tbody>{r.lines.map(l => <tr key={l.sku}><td><b><ItemLink sku={l.sku} /></b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><ItemCols sku={l.sku} desc={l.desc} /><td className="num">{l.qty}</td><td className="num">{fmtAED(l.cost)}</td><td className="num">{fmtAED(l.qty * l.cost)}</td></tr>)}</tbody></table>
       </Section>
       {/* BRD v1.3, BR-79: the documents dropbox on the purchase return */}
       <Attachments docType="purchase_return" docId={r.id} canAdd={can('procurement', 'create') || can('procurement', 'post') || can('finance', 'create')} />

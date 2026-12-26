@@ -187,7 +187,7 @@ function MissingDetails({ party, close }: { party: Party; close: () => void }) {
     <p>{tf('Missing: {list}.', { list: who })} {may ? tx('They are saved on the customer, so you enter them once.') : tx('Your role cannot change customers. Ask someone in sales to fill these in; PDF, HTML and Print open once they are saved.')}</p>
     {may && <><div className="form-grid">
       {boxes.map(m => box(m.key, m.label))}
-      {(party.country ?? 'AE') === 'AE' && <Field label="VAT status" hint={status === 'unregistered' ? 'No TRN is printed for them' : undefined}><select value={status} onChange={e => setStatus(e.target.value as VatStatus)} data-testid="doc-fill-vat">{VAT_STATUSES.filter(([k]) => k !== 'outside').map(([k, l]) => <option key={k} value={k}>{tx(l)}</option>)}</select></Field>}
+      {party.partyType !== 'individual' && (party.country ?? 'AE') === 'AE' && <Field label="VAT status" hint={status === 'unregistered' ? 'No TRN is printed for them' : undefined}><select value={status} onChange={e => setStatus(e.target.value as VatStatus)} data-testid="doc-fill-vat">{VAT_STATUSES.filter(([k]) => k !== 'outside').map(([k, l]) => <option key={k} value={k}>{tx(l)}</option>)}</select></Field>}
     </div>
     {tried && !still.length && wrong && <p className="bad-text" role="alert">{tx(wrong)}</p>}
     <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={save} data-testid="doc-fill-save">Save details</Btn>

@@ -129,7 +129,7 @@ for (const [who, route, button, priced, party] of FORMS) test(`${who}: ${route} 
   await signIn(page, who); await go(page, `/#/${route}`); await page.getByRole('button', { name: button }).first().click()
   if (party) await page.getByTestId(party).selectOption(party.startsWith('po') ? sup.id : cust.id)
   await page.getByTestId('line-add-item').first().selectOption(SKU)
-  const d = drawer(page); await expect(d.getByTestId(`item-facts-${SKU}`).first()).toContainText('Osram'); await expect(d).toContainText(NAMEI); await expect(d.getByTestId(`desc-${SKU}`)).toHaveValue('Track light 20W')
+  const d = drawer(page); await expect(d.getByTestId(`item-brand-${SKU}`).first()).toContainText('Osram'); await expect(d).toContainText(NAMEI); await expect(d.getByTestId(`desc-${SKU}`)).toHaveValue('Track light 20W')
   if (priced) { await page.getByTestId(`amti-${SKU}`).fill('10'); await expect(page.getByTestId(`amt-${SKU}`)).toHaveValue(/^9\.52/) }
   await expect(d.getByRole('button', { name: /save draft/i })).toHaveCount(0); await expect(d.getByRole('button', { name: /^Save$/ })).toHaveCount(1) // one Save, never "Save draft"
   await page.getByTestId(`desc-${SKU}`).scrollIntoViewIfNeeded(); await shot(page, `EV-20-${who}-${route.replace('/', '-')}`)
@@ -138,9 +138,9 @@ for (const [who, route, button, priced, party] of FORMS) test(`${who}: ${route} 
 test('the forms that had been left out: a lead, a recurring invoice, a pick list and a new template', async ({ page }) => {
   await signIn(page, 'layla')
   await go(page, '/#/crm/leads'); await page.getByRole('button', { name: /New lead/ }).first().click(); await page.getByTestId('lead-item-add').click(); await page.getByTestId('lead-item-0').selectOption(SKU)
-  await expect(page.getByTestId(`item-facts-${SKU}`)).toContainText('Track light 20W'); await page.getByTestId('lead-item-0').scrollIntoViewIfNeeded(); await shot(page, 'EV-30-lead-products')
+  await expect(page.getByTestId(`item-desc-${SKU}`)).toContainText('Track light 20W'); await page.getByTestId('lead-item-0').scrollIntoViewIfNeeded(); await shot(page, 'EV-30-lead-products')
   await go(page, '/#/finance/recurring'); await page.getByRole('button', { name: /New/ }).first().click(); await page.getByTestId('rec-item-0').selectOption(SKU)
-  await expect(page.getByTestId(`item-facts-${SKU}`)).toContainText('Osram'); await expect(page.getByTestId('rec-line-0')).toHaveValue('Track light 20W'); await shot(page, 'EV-31-recurring-invoice')
+  await expect(page.getByTestId(`item-brand-${SKU}`)).toContainText('Osram'); await expect(page.getByTestId('rec-line-0')).toHaveValue('Track light 20W'); await shot(page, 'EV-31-recurring-invoice')
   await go(page, '/#/inventory/variants'); await page.getByTestId('var-new').click()
   await page.getByTestId('var-cost-tax').fill('10.5'); await expect(page.getByTestId('var-cost')).toHaveValue('10'); await page.getByTestId('var-price-tax').fill('10'); await expect(page.getByTestId('var-price')).toHaveValue('9.5238')
   const code = `EVT${n.slice(-5)}`; await page.getByTestId('var-sku').fill(code); await page.getByTestId('var-name').fill(`Spot ${n}`); await page.getByTestId('var-v1').fill('5W, 7W'); await page.getByTestId('var-v2').fill('White'); await shot(page, 'EV-32-new-template'); await page.getByTestId('var-save').click()
@@ -149,7 +149,7 @@ test('the forms that had been left out: a lead, a recurring invoice, a pick list
   const o = await post(page, '/sales-orders', { customerId: cust.id, wh: WH, date: today, lines: [{ sku: SKU, qty: 2, unitPrice: '100' }] }); if (o.status === 'draft') await post(page, `/sales-orders/${o.id}/confirm`)
   await signIn(page, KEEPER, KPW); await post(page, '/pick-lists', { wh: WH, soIds: [o.id] })
   await go(page, '/#/inventory/pick-lists'); await page.locator('main tbody tr', { hasText: /PICK|PL-/ }).first().click()
-  await expect(page.getByTestId('pick-lines').getByTestId(`item-facts-${SKU}`)).toContainText('Osram'); await shot(page, 'EV-33-storekeeper-pick-list')
+  await expect(page.getByTestId('pick-lines').getByTestId(`item-brand-${SKU}`)).toContainText('Osram'); await shot(page, 'EV-33-storekeeper-pick-list')
 })
 
 test('the customer and supplier pages show each order at its own total: discounted, and with a zero-rated line', async ({ page }) => {

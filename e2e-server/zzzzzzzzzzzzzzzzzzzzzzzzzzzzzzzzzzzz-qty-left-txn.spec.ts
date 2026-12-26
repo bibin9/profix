@@ -39,9 +39,9 @@ test('Owner: PO, receive now and bill from the PO show quantities on the left an
   await expect(drawer(page)).toBeVisible({ timeout: 30_000 })
   const t = 'table[data-qcols]'
   await expect(drawer(page).locator(t).first()).toBeVisible()
-  expect(left).toContain(await align(page, `${t} th:nth-child(2)`))   // Ordered
-  expect(left).toContain(await align(page, `${t} tbody td:nth-child(2)`))
-  expect(left).toContain(await align(page, `${t} th:nth-child(4)`))   // Remaining
+  expect(left).toContain(await align(page, `${t} th:nth-child(4)`))   // Ordered
+  expect(left).toContain(await align(page, `${t} tbody td:nth-child(4)`))
+  expect(left).toContain(await align(page, `${t} th:nth-child(6)`))   // Remaining
   expect(right).toContain(await drawer(page).locator(`${t} th`, { hasText: 'Unit cost' }).first().evaluate(e => getComputedStyle(e).textAlign))
   await shot(page, 'qty-left-01-po-view')
   await drawer(page).getByTestId('drawer-next').getByTestId('po-receive').click()
@@ -52,9 +52,9 @@ test('Owner: PO, receive now and bill from the PO show quantities on the left an
   // the goods receipt review shows its quantities on the left too, the cost on the right
   const rv = page.getByTestId('review-lines')
   await expect(rv).toBeVisible()
-  expect(left).toContain(await rv.locator('th:nth-child(2)').evaluate(e => getComputedStyle(e).textAlign))
-  expect(left).toContain(await rv.locator('tbody td:nth-child(5) input').first().evaluate(e => getComputedStyle(e).textAlign))
-  expect(right).toContain(await rv.locator('th:nth-child(6)').evaluate(e => getComputedStyle(e).textAlign))
+  expect(left).toContain(await rv.locator('th:nth-child(4)').evaluate(e => getComputedStyle(e).textAlign))
+  expect(left).toContain(await rv.locator('tbody td:nth-child(7) input').first().evaluate(e => getComputedStyle(e).textAlign))
+  expect(right).toContain(await rv.locator('th:nth-child(8)').evaluate(e => getComputedStyle(e).textAlign))
   await shot(page, 'qty-left-02b-receipt-review')
   await page.getByTestId('review-post').click()
   await expect(toast(page)).toContainText('Goods received')
