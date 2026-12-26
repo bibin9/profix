@@ -26,6 +26,9 @@ export async function completeTax(dr: Locator, address = 'Office 1, Test Buildin
   if (await st.count() && !(await st.inputValue()) && await st.evaluate(e => e.tagName === 'SELECT')) await st.selectOption('Dubai')
   const tl = dr.getByTestId('party-trade-licence')
   if (await tl.count() && await tl.isVisible() && !(await tl.inputValue()).trim()) await tl.fill(`TL-${Date.now() % 1000000}`)
+  // 26 Dec: a UAE company also gives the day its trade licence runs out
+  const le = dr.getByTestId('party-licence-expiry')
+  if (await le.count() && await le.isVisible() && !(await le.inputValue())) await le.fill('2099-06-30')
 }
 
 /** The details a document prints about its customer, for customers made straight through the API (25 Dec: a document does

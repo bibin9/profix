@@ -80,7 +80,7 @@ export interface Payload {
   /** line amount and vat are in the base currency, as the books keep them */
   lines: { id: number; name: string; quantity: number; unit: string; price: number; amount: number; vat?: number; category: VatCat; percent: number }[]
   /** the base-currency totals, as booked (the Tally vouchers use these) */
-  totals: { net: number; vat: number; total: number }
+  totals: { net: number; vat: number; total: number; /** typed on the document (26 Dec), part of the total: stated as the rounding amount */ roundOff?: number; fxRoundOff?: number }
   /** the document's own currency: the base currency unless the document was raised in another one, at rate (base per unit) */
   currency?: string; baseCurrency?: string; rate?: number; fxTotal?: number | null
 }
@@ -133,11 +133,12 @@ export function validate(p: Payload): Issue[] {
     if (!(l.quantity > 0)) add('BT-129 Invoiced quantity', `Line ${l.id} has a quantity of ${l.quantity}.`, 'Every line needs a quantity above zero.')
     if (!l.name.trim()) add('BT-153 Item name', `Line ${l.id} has no item name.`, 'Give the item a name in Items.')
   }
-  if (Math.abs(r2(p.totals.net + p.totals.vat) - p.totals.total) > 0.01) add('BT-112 Total with VAT', `Net ${p.totals.net.toFixed(2)} plus VAT ${p.totals.vat.toFixed(2)} is ${r2(p.totals.net + p.totals.vat).toFixed(2)}, but the total is ${p.totals.total.toFixed(2)}.`, 'The document does not add up. Correct it with a credit note and a new invoice.')
+  const due = r2(p.totals.net + p.totals.vat + (p.totals.roundOff ?? 0))
+  if (Math.abs(due - p.totals.total) > 0.01) add('BT-112 Total with VAT', `Net ${p.totals.net.toFixed(2)} plus VAT ${p.totals.vat.toFixed(2)}${p.totals.roundOff ? ` and the round-off ${p.totals.roundOff.toFixed(2)}` : ''} is ${due.toFixed(2)}, but the total is ${p.totals.total.toFixed(2)}.`, 'The document does not add up. Correct it with a credit note and a new invoice.')
   if (p.lines.length) {
     const f = figures(p), lineVat = r2(f.subtotals.reduce((t, g) => t + g.baseVat, 0))
     if (Math.abs(lineVat - p.totals.vat) > Math.max(0.01, p.lines.length * 0.01)) add('BT-110 VAT total', `The VAT on the lines adds up to ${lineVat.toFixed(2)}, but the VAT total is ${p.totals.vat.toFixed(2)}.`, 'The document does not add up. Correct it with a credit note and a new invoice.')
-    if (f.foreign && Math.abs(f.rounding) > 0.05) add('BT-115 Amount due', `In ${f.currency} the lines and VAT come to ${f.inclusive.toFixed(2)}, but the document's own total is ${f.payable.toFixed(2)}.`, 'Check the exchange rate on the document.')
+    if (f.foreign && Math.abs(r2(f.rounding - (p.totals.fxRoundOff ?? 0))) > 0.05) add('BT-115 Amount due', `In ${f.currency} the lines and VAT come to ${f.inclusive.toFixed(2)}, but the document's own total is ${f.payable.toFixed(2)}.`, 'Check the exchange rate on the document.')
   }
   if (p.kind === 'credit-note' && p.billingRef && !p.billingRefDate) add('BT-26 Preceding invoice date', `The date of invoice ${p.billingRef} is missing.`, 'Open the credit note and check the invoice it credits.')
   return out
@@ -202,7 +203,7 @@ const tallyAmt = (n: number) => n.toFixed(2)
     the reverse, against the invoice's bill. REMOTEID makes a second import of the same document update it, not add it. */
 export function tallyVoucher(p: Payload, remoteId: string, ledgers: { sales: string; vat: string }): string {
   const cn = p.kind === 'credit-note', type = cn ? 'Credit Note' : 'Sales'
-  const net = r2(p.totals.net), vat = r2(p.totals.vat), gross = r2(net + vat)
+  const net = r2(p.totals.net), vat = r2(p.totals.vat), ro = r2(p.totals.roundOff ?? 0), gross = r2(net + vat + ro)
   const sign = (dr: boolean, v: number) => dr ? `-${tallyAmt(v)}` : tallyAmt(v)
   const entry = (ledger: string, dr: boolean, v: number, party?: { bill: string; type: 'New Ref' | 'Agst Ref' }) => [
     '      <ALLLEDGERENTRIES.LIST>', `       <LEDGERNAME>${esc(ledger)}</LEDGERNAME>`, `       <ISDEEMEDPOSITIVE>${dr ? 'Yes' : 'No'}</ISDEEMEDPOSITIVE>`,
@@ -224,6 +225,8 @@ export function tallyVoucher(p: Payload, remoteId: string, ledgers: { sales: str
     entry(b.name, !cn, gross, cn ? { bill: p.billingRef ?? p.number, type: 'Agst Ref' } : { bill: p.number, type: 'New Ref' }),
     entry(ledgers.sales, cn, net),
     ...(vat ? [entry(ledgers.vat, cn, vat)] : []),
+    // the round-off goes to Tally's own rounding ledger, on the side that balances the voucher
+    ...(ro ? [entry('Round Off', cn === ro > 0, Math.abs(ro))] : []),
     '    </VOUCHER>',
   ].join('\n')
 }
@@ -247,13 +250,13 @@ const CUST_SQL = `SELECT id, code, name, trn, city, country, vat_treatment AS "v
 export const settingsOf = async (tx: Tx, companyId: string) => (await tx.query<Settings>(SET_SQL, [companyId])).rows[0] ?? null
 
 export interface Doc { kind: 'invoice' | 'credit-note'; id: string; no: string; date: string; dueDate: string | null; customerId: string; branchId: string; billingRef: string | null; billingRefDate: string | null; net: string; vat: string; total: string
-  currency: string | null; fxRate: string | null; fxTotal: string | null }
+  currency: string | null; fxRate: string | null; fxTotal: string | null; roundOff: string; fxRoundOff: string | null }
 export async function docs(tx: Tx, p: Principal, from: string, id?: { kind: string; id: string }) {
   const inv = (!id || id.kind === 'invoice') ? (await tx.query<Doc>(`SELECT 'invoice' AS kind, id, doc_no AS no, to_char(doc_date,'YYYY-MM-DD') AS date, to_char(due_date,'YYYY-MM-DD') AS "dueDate", customer_id AS "customerId", branch_id AS "branchId", NULL AS "billingRef", NULL AS "billingRefDate", subtotal::text AS net, vat::text, total::text,
-      currency, fx_rate::text AS "fxRate", fx_total::text AS "fxTotal"
+      currency, fx_rate::text AS "fxRate", fx_total::text AS "fxTotal", round_off::text AS "roundOff", CASE WHEN currency IS NOT NULL THEN COALESCE(fx_round_off, round(round_off / fx_rate, 2))::text END AS "fxRoundOff"
       FROM sales_invoice WHERE company_id=$1 AND doc_date >= $2 AND ($3::text IS NULL OR id=$3) ORDER BY doc_date DESC, doc_no DESC LIMIT 500`, [p.companyId, from, id?.id ?? null])).rows : []
   const cn = (!id || id.kind === 'credit-note') ? (await tx.query<Doc>(`SELECT 'credit-note' AS kind, c.id, c.doc_no AS no, to_char(c.doc_date,'YYYY-MM-DD') AS date, NULL AS "dueDate", c.customer_id AS "customerId", i.branch_id AS "branchId", i.doc_no AS "billingRef", to_char(i.doc_date,'YYYY-MM-DD') AS "billingRefDate", c.subtotal::text AS net, c.vat::text, c.total::text,
-      COALESCE(c.currency, i.currency) AS currency, COALESCE(c.fx_rate, i.fx_rate)::text AS "fxRate", c.fx_total::text AS "fxTotal"
+      COALESCE(c.currency, i.currency) AS currency, COALESCE(c.fx_rate, i.fx_rate)::text AS "fxRate", c.fx_total::text AS "fxTotal", c.round_off::text AS "roundOff", CASE WHEN COALESCE(c.currency, i.currency) IS NOT NULL THEN round(c.round_off / COALESCE(c.fx_rate, i.fx_rate), 2)::text END AS "fxRoundOff"
       FROM credit_note c JOIN sales_invoice i ON i.company_id=c.company_id AND i.id=c.invoice_id WHERE c.company_id=$1 AND c.doc_date >= $2 AND ($3::text IS NULL OR c.id=$3) ORDER BY c.doc_date DESC LIMIT 500`, [p.companyId, from, id?.id ?? null])).rows : []
   return [...inv, ...cn].filter(d => canBranch(p, d.branchId))
 }
@@ -288,7 +291,7 @@ export async function payloads(tx: Tx, p: Principal, s: Settings | null, list: D
         // 21 Dec: the customer's own address lines, not the city alone
         ...(c.address?.trim() ? { address: c.address.trim() } : {}), ...([c.address2, c.area].some(x => x?.trim()) ? { address2: [c.address2, c.area].map(x => x?.trim()).filter(Boolean).join(', ') } : {}),
         ...(c.postalCode?.trim() ? { postalZone: c.postalCode.trim() } : {}) } as Payload['buyer'],
-      lines: ls, totals: { net: r2(Number(d.net)), vat: r2(Number(d.vat)), total: r2(Number(d.total)) },
+      lines: ls, totals: { net: r2(Number(d.net)), vat: r2(Number(d.vat)), total: r2(Number(d.total)), ...(Number(d.roundOff) ? { roundOff: r2(Number(d.roundOff)), ...(d.fxRoundOff !== null ? { fxRoundOff: r2(Number(d.fxRoundOff)) } : {}) } : {}) },
       currency: d.currency || base, baseCurrency: base, rate: d.fxRate ? Number(d.fxRate) : 1, fxTotal: d.fxTotal ? Number(d.fxTotal) : null,
     }
     const issues = validate(payload)

@@ -42,6 +42,7 @@ import { DEC23_AR } from './i18n-dec23'
 import { DEC26_AR } from './i18n-dec26'
 import { DEC24_AR } from './i18n-dec24'
 import { DEC25_AR } from './i18n-dec25'
+import { EXPIRY_AR } from './i18n-expiry'
 import { HOMETABS_AR, HOMETABS_COUNT_AR } from './i18n-hometabs'
 import { DRAFTS_AR } from './i18n-drafts'
 import { STUDIO_AR } from './i18n-studio'
@@ -249,6 +250,7 @@ for (const [k, v] of Object.entries(CRM_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(EINVSEND_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(EINVPROVIDER_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(DEC25_AR)) if (!(k in AR)) AR[k] = v
+for (const [k, v] of Object.entries(EXPIRY_AR)) if (!(k in AR)) AR[k] = v
 
 export function t(s: string): string {
   return current === 'ar' ? AR[s] ?? s : s

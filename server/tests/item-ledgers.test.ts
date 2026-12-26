@@ -43,7 +43,7 @@ const lastJournal = async () => Number((await q(`SELECT count(*) AS n FROM journ
 const journalsAfter = async (n: number) => {
   const js = await q(`SELECT id, source_type FROM journal WHERE company_id='marwa' ORDER BY doc_no OFFSET $1`, [n])
   const out: [string, unknown[][]][] = []
-  for (const j of js) out.push([j.source_type, (await q(`SELECT account, debit::float AS dr, credit::float AS cr, branch_id AS br, party_id AS pa, cost_centre AS cc FROM journal_line WHERE company_id='marwa' AND journal_id=$1`, [j.id])).map(l => [l.account, l.dr, l.cr, l.br, l.pa, l.cc])])
+  for (const j of js) out.push([j.source_type, (await q(`SELECT account, debit::float AS dr, credit::float AS cr, branch_id AS br, party_id AS pa, cost_centre AS cc FROM journal_line WHERE company_id='marwa' AND journal_id=$1 ORDER BY id`, [j.id])).map(l => [l.account, l.dr, l.cr, l.br, l.pa, l.cc])])
   return out
 }
 const item = async (sku: string, over: Row = {}, cookie = OWN) => ok(req('POST', '/items', cookie, { sku, name: `Test ${sku}`, uom: 'PCS', category: 'Lighting', stdCost: '10', salePrice: '20', ...over }))
@@ -312,4 +312,35 @@ test('items under approval: a change of ledgers waits, then is made as asked', a
   const b2 = (await ok(req('GET', '/approvals/tasks?box=mine', FIN))).rows as Row[]
   await ok(req('POST', `/approvals/${b2.find(b => b.docType === 'item')!.id}/approve`, FIN, {}))
   assert.equal((await ok(req('GET', '/items/TW-PLAIN', OWN))).ledgers.inventory, '1311'); near((await balance('1311')) - s0, v)
+})
+
+test('a discount on the whole document and a round-off: the same journals but for the item\'s own accounts, sales and purchase, and back', async () => {
+  const run = async (sku: string) => {
+    const wh = 'WH-DXB-MAIN', adj = { docDiscount: '10', roundOff: '-0.5' }
+    const v = await ok(req('POST', '/sales-invoices', OWN, { customerId: 'c5', wh, saleType: 'credit', ...adj, lines: [{ sku, qty: '3', unitPrice: '30' }] }))
+    await ok(req('POST', `/sales-invoices/${v.id}/deliver`, OWN, {}))
+    await ok(req('POST', `/sales-invoices/${v.id}/credit-note`, OWN, { reason: 'Back', lines: [{ lineNo: 1, qty: '1', returnQty: '1' }] }))
+    await ok(req('POST', '/credit-notes', OWN, { customerId: 'c5', wh, reason: 'Old goods', ...adj, lines: [{ sku, qty: '1', unitPrice: '30' }] }))
+    const o = await ok(req('POST', '/purchase-orders', OWN, { supplierId: 's4', wh, docDiscount: '10', lines: [{ sku, qty: '10', unitPrice: '12' }] }))
+    await ok(req('POST', `/purchase-orders/${o.id}/confirm`, OWN, {})); await ok(req('POST', `/purchase-orders/${o.id}/receive`, OWN, { lines: [{ lineNo: 1, qty: '10' }] }))
+    await ok(req('POST', '/purchase-bills', OWN, { supplierId: 's4', supplierInvoiceNo: ref(), poId: o.id, roundOff: '-0.5', lines: [{ poLineNo: 1, qty: '10' }] }))
+    await ok(req('POST', '/purchase-returns', OWN, { poId: o.id, reason: 'Wrong goods', lines: [{ lineNo: 1, qty: '2' }] }))
+    await ok(req('POST', '/purchase-bills', OWN, { supplierId: 's4', supplierInvoiceNo: ref(), wh, ...adj, lines: [{ sku, qty: '5', unitPrice: '11' }] }))
+    await ok(req('POST', '/purchase-returns', OWN, { supplierId: 's4', wh, reason: 'Faulty', ...adj, lines: [{ sku, qty: '2', unitPrice: '13' }] }))
+  }
+  const held = async (sku: string) => Number((await q(`SELECT book_value AS v FROM item_cost WHERE company_id='marwa' AND sku=$1`, [sku]))[0]!.v)
+  const onStock = async () => Number((await q(`SELECT COALESCE(sum(debit-credit),0)::float AS v FROM journal_line WHERE company_id='marwa' AND account='1310'`))[0]!.v)
+  // both alike to start with: what the documents before this left them with is the same
+  const n0 = await lastJournal(); await item('DR-PLAIN'); await item('DR-OWN', { ledgers: LED })
+  for (const sku of ['DR-PLAIN', 'DR-OWN']) await ok(req('POST', '/adjustments', OWN, { wh: 'WH-DXB-MAIN', reason: 'found', lines: [{ sku, qty: 20, unitCost: 10 }] }))
+  assert.ok(await lastJournal() > n0)
+  const own0 = await held('DR-OWN'), acc0 = await onStock()
+  const n1 = await lastJournal(); await run('DR-PLAIN'); const plain = await journalsAfter(n1), n2 = await lastJournal(); await run('DR-OWN'); const own = await journalsAfter(n2)
+  assert.deepEqual(own.map(([t, ls]) => [t, ls.map(l => [USUAL[l[0] as string] ?? l[0], ...l.slice(1)])]), plain)
+  // what the item's stock account moved by is what the item's stock moved by
+  near(await onStock() - acc0, await held('DR-OWN') - own0, 'stock account and stock value')
+  const used = new Set(own.flatMap(([, ls]) => ls.map(l => l[0] as string)))
+  for (const a of ['4110', '4111', '6910', '1310', '2151', '5051']) assert.ok(used.has(a), `nothing on ${a}`)
+  for (const a of ['4000', '5000', '1300', '2150', '5050']) assert.ok(!used.has(a), `still on ${a}`)
+  for (const p of ['discount_allowed', 'discount_received', 'rounding']) assert.ok(used.has((await q(`SELECT code FROM account WHERE company_id='marwa' AND purpose=$1`, [p]))[0]!.code), p)
 })

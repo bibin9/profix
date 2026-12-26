@@ -102,7 +102,7 @@ test('Finance: several small supplier bills; the one over the limit waits as a d
 
 test('HR: small claims of one employee; the one over the limit waits, a rejected one is not counted', async ({ page }) => {
   await signIn(page, 'layla'); await studio(page, 'books', 'expense_claim'); await page.getByTestId('ps-ready').click(); await page.getByTestId('ready-split').click(); await page.getByTestId('ready-from').fill('500'); await page.getByTestId('ready-days').fill('30'); await page.getByTestId('ready-w1').selectOption('r:owner'); await page.getByTestId('ready-add').click(); await publish(page)
-  await signIn(page, 'mariam'); const emp = (await api(page, 'post', '/employees', { name: `Ravi Split ${stamp}`, department: 'Site', branchId: 'BR-DXB', nationality: 'Indian', designation: 'Electrician', joinDate: '2025-01-01', basic: '4000', housing: '0', transport: '0', payMethod: 'cash' })).id
+  await signIn(page, 'mariam'); const emp = (await api(page, 'post', '/employees', { docsLater: true, name: `Ravi Split ${stamp}`, department: 'Site', branchId: 'BR-DXB', nationality: 'Indian', designation: 'Electrician', joinDate: '2025-01-01', basic: '4000', housing: '0', transport: '0', payMethod: 'cash' })).id
   const lines = (amount: string) => [{ account: '6200', description: 'Taxi', amount, withVat: false }]
   const a = await api(page, 'post', '/expense-claims', { empId: emp, lines: lines('300') })
   const d = (await api(page, 'post', '/posting-drafts', { docType: 'expense_claim', path: '/expense-claims', payload: { empId: emp, lines: lines('250') }, form: { emp, lines: lines('250') }, summary: { party: `Ravi Split ${stamp}`, amount: '250' } })).draft

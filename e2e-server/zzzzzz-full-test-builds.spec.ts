@@ -356,6 +356,7 @@ test.describe('+ New employee on the employee dropdowns (HR adds without leaving
     if (joined) await dlg.getByTestId('emp-join').fill(joined)
     await dlg.getByTestId('emp-basic').fill('3200')
     await dlg.getByTestId('emp-pay-method').selectOption('cash')
+    await dlg.getByTestId('emp-docs-later').check()
     await dlg.getByTestId('emp-save').click()
     await okToast(page, `${name} added as`)
     await expect(dlg).toHaveCount(0)

@@ -31,6 +31,13 @@ export const AlertSettings = z.object({
   customerPrices: z.object({ on: z.boolean().default(true), days: z.number().int().min(1).max(90).default(7) }).default({ on: true, days: 7 }),
   // BR-104 stage 3: posting documents saved as drafts and not submitted after this many days
   oldDrafts: z.object({ on: z.boolean().default(true), days: z.number().int().min(1).max(365).default(30) }).default({ on: true, days: 30 }),
+  // 26 Dec: every expiry date kept in PROfix, ahead of the day, and the records that should have one and do not
+  licenceExpiry: z.object({ on: z.boolean().default(true), days: z.number().int().min(1).max(365).default(30) }).default({ on: true, days: 30 }),
+  staffDocs: z.object({ on: z.boolean().default(true), days: z.number().int().min(1).max(365).default(60) }).default({ on: true, days: 60 }),
+  batchExpiry: z.object({ on: z.boolean().default(true), days: z.number().int().min(1).max(365).default(30) }).default({ on: true, days: 30 }),
+  quoteExpiry: z.object({ on: z.boolean().default(true), days: z.number().int().min(1).max(90).default(7) }).default({ on: true, days: 7 }),
+  lcExpiry: z.object({ on: z.boolean().default(true), days: z.number().int().min(1).max(180).default(14) }).default({ on: true, days: 14 }),
+  missingExpiry: z.object({ on: z.boolean().default(true) }).default({ on: true }),
 }).strict()
 export type AlertSettings = z.infer<typeof AlertSettings>
 export const defaultAlertSettings = (): AlertSettings => AlertSettings.parse({})
@@ -42,10 +49,11 @@ export async function alertSettings(tx: Tx, companyId: string): Promise<AlertSet
   return ok.success ? ok.data : defaultAlertSettings()
 }
 
-export type Area = 'money_in' | 'money_out' | 'stock' | 'margin' | 'expenses' | 'cash' | 'drafts'
+export type Area = 'money_in' | 'money_out' | 'stock' | 'margin' | 'expenses' | 'cash' | 'drafts' | 'expiry'
 export type Severity = 'high' | 'medium' | 'info'
 export type Open = { kind: 'invoice'; id: string } | { kind: 'bill'; id: string } | { kind: 'item'; sku: string }
   | { kind: 'party'; type: 'customers' | 'suppliers'; id: string } | { kind: 'account'; code: string } | { kind: 'draft'; id: string }
+  | { kind: 'quote'; id: string } | { kind: 'page'; module: string; page: string }
 export interface AlertRow { key: string; label: string; sub: string; amount?: string; days?: number; open?: Open }
 export interface Alert {
   id: keyof AlertSettings; area: Area; severity: Severity; title: string; detail: string; count: number; amount?: string
@@ -56,9 +64,21 @@ export const RULE_LABEL: Record<keyof AlertSettings, string> = {
   shortStock: 'Short stock', slowStock: 'Slow-moving stock', unusualExpenses: 'Unusual expenses',
   lowMargin: 'Margin below the minimum', cashFlow: 'Cash flow trend', customerPrices: 'Customer prices ending',
   oldDrafts: 'Drafts not submitted',
+  licenceExpiry: 'Trade licences expiring', staffDocs: 'Visas, Emirates IDs and passports expiring', batchExpiry: 'Stock batches expiring',
+  quoteExpiry: 'Quotations expiring', lcExpiry: 'Letters of credit expiring', missingExpiry: 'Expiry dates not filled in',
 }
 const ROWS = 8
 const money = (d: Decimal) => 'AED ' + Number(d.toFixed(2)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
+/** "expired 3 days ago", "expires today", "expires in 12 days". */
+const inDays = (n: number) => n < 0 ? `expired ${-n} day${n === -1 ? '' : 's'} ago` : n === 0 ? 'expires today' : `expires in ${n} day${n === 1 ? '' : 's'}`
+/** "3 expired, 2 expiring within 30 days" for a title, after what is counted. */
+const expTitle = (rows: { days: number }[], one: string, many: string, within: number) => {
+  const past = rows.filter(r => r.days < 0).length, next = rows.length - past, what = rows.length === 1 ? one : many
+  return past && next ? `${rows.length} ${what}: ${past} expired, ${next} expiring within ${within} days` : past ? `${past} ${what} expired` : `${next} ${what} expiring within ${within} days`
+}
+const seesCustomers = (p: Principal) => can(p, 'crm', 'view') || can(p, 'sales', 'view')
+const seesSuppliers = (p: Principal) => can(p, 'crm', 'view') || can(p, 'procurement', 'view')
 
 /** Who sees which rule: the same permissions as the report each one comes from. */
 export const ruleVisible = (p: Principal, id: keyof AlertSettings): boolean => {
@@ -73,6 +93,13 @@ export const ruleVisible = (p: Principal, id: keyof AlertSettings): boolean => {
     case 'slowStock': return inv
     // BR-104 stage 3: every user has their own drafts; the Owner sees everyone's
     case 'oldDrafts': return fin || sales || inv || can(p, 'procurement', 'view')
+    // the same people who can open the record behind each date
+    case 'licenceExpiry': return seesCustomers(p) || seesSuppliers(p)
+    case 'staffDocs': return can(p, 'hr', 'view')
+    case 'batchExpiry': return inv
+    case 'quoteExpiry': return sales
+    case 'lcExpiry': return fin
+    case 'missingExpiry': return seesCustomers(p) || seesSuppliers(p) || can(p, 'hr', 'view') || inv
   }
 }
 
@@ -304,6 +331,89 @@ export async function smartAlerts(tx: Tx, p: Principal, on: string, only?: keyof
           sub: `${r.days} days old${all && r.maker ? `, saved by ${r.maker}` : ''}`, ...(r.amount != null ? { amount: D(r.amount).toFixed(2) } : {}), days: r.days, open: { kind: 'draft' as const, id: r.id } })),
         more: Math.max(0, rows.length - ROWS) })
     }
+  }
+
+  // ---- 26 Dec: every expiry date, ahead of the day ----
+  const kinds = [...(seesCustomers(p) ? ['customer'] : []), ...(seesSuppliers(p) ? ['supplier'] : [])]
+  // outside the UAE there is no UAE trade licence, and a person has none
+  const UAE_COMPANY = `x.active AND x.party_type <> 'individual' AND x.country='AE' AND x.id <> 'c-walkin'`
+  if (want('licenceExpiry')) {
+    const rows = (await tx.query<{ id: string; kind: 'customer' | 'supplier'; name: string; no: string; on: string; days: number }>(
+      `SELECT x.id, x.kind, x.name, x.trade_licence_no AS no, to_char(x.trade_licence_expiry,'YYYY-MM-DD') AS on, (x.trade_licence_expiry - $2::date) AS days
+         FROM party x WHERE x.company_id=$1 AND x.kind = ANY($4) AND x.active AND x.party_type <> 'individual' AND x.trade_licence_expiry <= $2::date + $3::int
+        ORDER BY x.trade_licence_expiry, x.name`, [p.companyId, on, s.licenceExpiry.days, kinds])).rows
+    if (rows.length) out.push({ id: 'licenceExpiry', area: 'expiry', severity: rows[0]!.days < 0 ? 'high' : 'medium', title: expTitle(rows, 'trade licence', 'trade licences', s.licenceExpiry.days),
+      detail: 'Ask each company for its renewed trade licence, then enter the new date on its record.', count: rows.length,
+      rows: rows.slice(0, ROWS).map(r => ({ key: r.id, label: r.name, sub: `${r.kind === 'customer' ? 'Customer' : 'Supplier'}${r.no ? `, licence ${r.no}` : ''}, ${inDays(r.days)} (${dmy(r.on)})`, days: r.days, open: { kind: 'party', type: `${r.kind}s`, id: r.id } })),
+      more: Math.max(0, rows.length - ROWS) })
+  }
+  const STAFF = `FROM employee e WHERE e.company_id=$1 AND e.status='Active' AND ($2::text[] IS NULL OR e.branch_id = ANY($2))`
+  const docsPage = { module: 'hr', page: 'documents' }
+  if (want('staffDocs')) {
+    const rows = (await tx.query<{ id: string; name: string; no: string; doc: string; on: string; days: number }>(
+      `SELECT e.id, e.name, e.emp_no AS no, d.doc, to_char(d.exp,'YYYY-MM-DD') AS on, (d.exp - $3::date) AS days
+         ${STAFF.replace(' WHERE', ` CROSS JOIN LATERAL (VALUES ('Visa', e.visa_expiry), ('Emirates ID', e.eid_expiry), ('Passport', e.passport_expiry)) d(doc, exp) WHERE`)} AND d.exp <= $3::date + $4::int
+        ORDER BY d.exp, e.name`, [p.companyId, br, on, s.staffDocs.days])).rows
+    if (rows.length) out.push({ id: 'staffDocs', area: 'expiry', severity: rows[0]!.days < 15 ? 'high' : 'medium', title: expTitle(rows, 'staff document', 'staff documents', s.staffDocs.days),
+      detail: 'Visas, Emirates IDs and passports. Renew each one, then enter the new date in Visas & Documents.', count: rows.length,
+      rows: rows.slice(0, ROWS).map(r => ({ key: `${r.id}-${r.doc}`, label: `${r.name} · ${r.doc}`, sub: `${r.no}, ${inDays(r.days)} (${dmy(r.on)})`, days: r.days, open: { kind: 'page', ...docsPage } })),
+      more: Math.max(0, rows.length - ROWS), report: docsPage })
+  }
+  if (want('batchExpiry')) {
+    // a batch cannot be sold from its expiry day on, so that day already counts as expired
+    const rows = (await tx.query<{ sku: string; name: string; uom: string; wh: string; whName: string; batch: string; qty: string; on: string; days: number }>(
+      `SELECT s.sku, i.name, i.uom, s.wh, w.name AS "whName", s.batch_no AS batch, s.on_hand AS qty, to_char(b.expiry_date,'YYYY-MM-DD') AS on, (b.expiry_date - $2::date) AS days
+         FROM stock_batch s JOIN item_batch b ON b.company_id=s.company_id AND b.sku=s.sku AND b.batch_no=s.batch_no
+         JOIN item i ON i.company_id=s.company_id AND i.sku=s.sku JOIN warehouse w ON w.company_id=s.company_id AND w.id=s.wh
+        WHERE s.company_id=$1 AND s.on_hand > 0 AND b.expiry_date <= $2::date + $3::int AND ($4::text[] IS NULL OR w.branch_id = ANY($4))
+        ORDER BY b.expiry_date, i.name, s.wh`, [p.companyId, on, s.batchExpiry.days, br])).rows
+    if (rows.length) out.push({ id: 'batchExpiry', area: 'expiry', severity: rows[0]!.days <= 0 ? 'high' : 'medium', title: expTitle(rows.map(r => ({ days: r.days <= 0 ? -1 : r.days })), 'stock batch', 'stock batches', s.batchExpiry.days),
+      detail: 'Sell the earliest first. An expired batch cannot be sold: write it off, or return it to the supplier.', count: rows.length,
+      rows: rows.slice(0, ROWS).map(r => ({ key: `${r.sku}@${r.wh}@${r.batch}`, label: `${r.name} (${r.sku}) · batch ${r.batch}`, sub: `${D(r.qty).toDecimalPlaces(4).toString()} ${r.uom} in ${r.whName}, ${inDays(r.days)} (${dmy(r.on)})`, days: r.days, open: { kind: 'item', sku: r.sku } })),
+      more: Math.max(0, rows.length - ROWS), report: { module: 'inventory', page: 'batches' } })
+  }
+  if (want('quoteExpiry')) {
+    const rows = (await tx.query<{ id: string; docNo: string; name: string; total: string; on: string; days: number }>(
+      `SELECT q.id, q.doc_no AS "docNo", c.name, q.total, to_char(q.valid_until,'YYYY-MM-DD') AS on, (q.valid_until - $2::date) AS days
+         FROM quotation q JOIN party c ON c.company_id=q.company_id AND c.id=q.customer_id
+        WHERE q.company_id=$1 AND q.status::text IN ('ready','sent') AND q.valid_until BETWEEN $2::date AND $2::date + $3::int AND ($4::text[] IS NULL OR q.branch_id = ANY($4))
+        ORDER BY q.valid_until, q.doc_no`, [p.companyId, on, s.quoteExpiry.days, br])).rows
+    if (rows.length) out.push({ id: 'quoteExpiry', area: 'expiry', severity: rows[0]!.days <= 2 ? 'high' : 'medium', title: expTitle(rows, 'quotation', 'quotations', s.quoteExpiry.days),
+      detail: 'Not ordered yet. Call the customer, or give a later expiry date.', count: rows.length,
+      rows: rows.slice(0, ROWS).map(r => ({ key: r.id, label: `${r.docNo} · ${r.name}`, sub: `${inDays(r.days)[0]!.toUpperCase()}${inDays(r.days).slice(1)} (${dmy(r.on)})`, days: r.days, open: { kind: 'quote', id: r.id } })),
+      more: Math.max(0, rows.length - ROWS), report: { module: 'sales', page: 'quotations' } })
+  }
+  if (want('lcExpiry')) {
+    // only an LC whose documents have not come yet: after that its expiry no longer matters
+    const rows = (await tx.query<{ id: string; docNo: string; name: string; on: string; days: number }>(
+      `SELECT l.id, l.doc_no AS "docNo", x.name, to_char(l.expiry,'YYYY-MM-DD') AS on, (l.expiry - $2::date) AS days
+         FROM letter_of_credit l JOIN party x ON x.company_id=l.company_id AND x.id=l.supplier_id
+        WHERE l.company_id=$1 AND l.status='Open' AND l.expiry <= $2::date + $3::int AND ($4::text[] IS NULL OR l.branch_id = ANY($4))
+        ORDER BY l.expiry, l.doc_no`, [p.companyId, on, s.lcExpiry.days, br])).rows
+    if (rows.length) out.push({ id: 'lcExpiry', area: 'expiry', severity: rows[0]!.days <= 3 ? 'high' : 'medium', title: expTitle(rows, 'letter of credit', 'letters of credit', s.lcExpiry.days),
+      detail: 'The supplier must present the shipping documents before the expiry, or the bank has to amend it.', count: rows.length,
+      rows: rows.slice(0, ROWS).map(r => ({ key: r.id, label: `${r.docNo} · ${r.name}`, sub: `${inDays(r.days)[0]!.toUpperCase()}${inDays(r.days).slice(1)} (${dmy(r.on)})`, days: r.days, open: { kind: 'page', module: 'procurement', page: 'lcs' } })),
+      more: Math.max(0, rows.length - ROWS), report: { module: 'procurement', page: 'lcs' } })
+  }
+  // records that should carry an expiry date and do not: saved before it was required, brought in from a file, or not issued yet
+  if (want('missingExpiry')) {
+    const parties = kinds.length ? (await tx.query<{ id: string; kind: 'customer' | 'supplier'; name: string }>(
+      `SELECT x.id, x.kind, x.name FROM party x WHERE x.company_id=$1 AND x.kind = ANY($2) AND ${UAE_COMPANY} AND x.trade_licence_expiry IS NULL AND coalesce(x.stage,'') NOT IN ('Lead','Inactive') ORDER BY x.name`, [p.companyId, kinds])).rows : []
+    const staff = can(p, 'hr', 'view') ? (await tx.query<{ id: string; name: string; docs: string }>(
+      `SELECT * FROM (SELECT e.id, e.name, concat_ws(', ', CASE WHEN e.visa_type <> 'National' AND e.visa_expiry IS NULL THEN 'Visa' END, CASE WHEN e.eid_expiry IS NULL THEN 'Emirates ID' END, CASE WHEN e.passport_expiry IS NULL THEN 'Passport' END) AS docs ${STAFF}) t WHERE docs <> '' ORDER BY name`, [p.companyId, br])).rows : []
+    const lots = can(p, 'inventory', 'view') ? (await tx.query<{ sku: string; name: string; batch: string }>(
+      `SELECT DISTINCT i.sku, i.name, b.batch_no AS batch FROM item_batch b JOIN item i ON i.company_id=b.company_id AND i.sku=b.sku AND i.has_expiry
+         JOIN stock_batch s ON s.company_id=b.company_id AND s.sku=b.sku AND s.batch_no=b.batch_no AND s.on_hand > 0 JOIN warehouse w ON w.company_id=s.company_id AND w.id=s.wh
+        WHERE b.company_id=$1 AND b.expiry_date IS NULL AND ($2::text[] IS NULL OR w.branch_id = ANY($2)) ORDER BY i.name, b.batch_no`, [p.companyId, br])).rows : []
+    const n = parties.length + staff.length + lots.length
+    const part = (k: number, one: string, many: string) => k ? [`${k} ${k === 1 ? one : many}`] : []
+    // staff first: they are the fewest and the most urgent
+    const rows: AlertRow[] = [...staff.map(r => ({ key: r.id, label: r.name, sub: `Employee, no date for: ${r.docs}`, open: { kind: 'page' as const, ...docsPage } })),
+      ...lots.map(r => ({ key: `${r.sku}@${r.batch}`, label: `${r.name} (${r.sku}) · batch ${r.batch}`, sub: 'Stock batch, no expiry date', open: { kind: 'item' as const, sku: r.sku } })),
+      ...parties.map(r => ({ key: r.id, label: r.name, sub: `${r.kind === 'customer' ? 'Customer' : 'Supplier'}, no trade licence expiry`, open: { kind: 'party' as const, type: `${r.kind}s` as const, id: r.id } }))]
+    if (n) out.push({ id: 'missingExpiry', area: 'expiry', severity: 'medium', title: `${n} record${n === 1 ? '' : 's'} with no expiry date`,
+      detail: `${[...part(staff.length, 'employee', 'employees'), ...part(lots.length, 'stock batch', 'stock batches'), ...part(parties.filter(x => x.kind === 'customer').length, 'customer', 'customers'), ...part(parties.filter(x => x.kind === 'supplier').length, 'supplier', 'suppliers')].join(', ')}. No alert can come for these until the date is filled in.`, count: n,
+      rows: rows.slice(0, ROWS), more: Math.max(0, n - ROWS) })
   }
 
   const rank: Record<Severity, number> = { high: 0, medium: 1, info: 2 }
