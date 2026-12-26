@@ -228,6 +228,8 @@ for (const [width, height] of [[360, 740], [390, 844]] as const) test(`phone ${w
     const bad = await dr(page).evaluate((d, w) => {
       const out: string[] = [], seen = (e: Element) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 }
       if (document.documentElement.scrollWidth > w) out.push(`page ${document.documentElement.scrollWidth} wide`)
+      // the whole title is on the screen: a long item name goes on a second line
+      const h2 = d.querySelector('.drawer-head h2'), g = document.createRange(); if (h2) { g.selectNodeContents(h2); if (g.getBoundingClientRect().right > w) out.push(`title to ${Math.round(g.getBoundingClientRect().right)}`) }
       const area = d.querySelector('[data-testid=item-ledgers], [data-testid=item-ledgers-table]') ?? d
       for (const e of area.querySelectorAll('input, select, button, td, th, label')) if (seen(e)) { const r = e.getBoundingClientRect(); if (r.right > w + 1 || r.left < -1) out.push(`${e.tagName} ${e.getAttribute('data-testid') ?? e.textContent?.slice(0, 30)} from ${Math.round(r.left)} to ${Math.round(r.right)}`) }
       for (const e of area.querySelectorAll('select, input:not([type=checkbox])')) if (seen(e) && e.getBoundingClientRect().height < 36) out.push(`${e.getAttribute('data-testid')} only ${Math.round(e.getBoundingClientRect().height)} high`)
