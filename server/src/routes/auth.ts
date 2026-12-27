@@ -22,7 +22,9 @@ export async function authRoutes(app: FastifyInstance) {
     const gate = signInGate(req.ip, body.email)
     if ('refuse' in gate) {
       reply.header('retry-after', String(gate.refuse))
-      throw new HttpError(429, `Too many wrong sign-ins from this address. Try again in ${Math.ceil(gate.refuse / 60)} minutes.`, 'rate_limited')
+      // "network", not "address": people read "address" as their email address and think their account is locked
+      const min = Math.ceil(gate.refuse / 60)
+      throw new HttpError(429, `Too many wrong sign-ins from your network. Your account is not locked. Try again in ${min} minute${min === 1 ? '' : 's'}.`, 'rate_limited')
     }
     if (gate.delayMs) await sleep(gate.delayMs)
     const r = await withTx(db, tx => tx.query<{ company_id: string; user_id: string; password_hash: string; locked_until: Date | null; active: boolean; must_change_pw: boolean }>(

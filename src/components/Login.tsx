@@ -167,7 +167,8 @@ export function ServerLogin() {
             <button type="button" className="login-eye" onClick={() => setShow(v => !v)} aria-label={show ? (ar ? 'إخفاء كلمة المرور' : 'Hide password') : (ar ? 'إظهار كلمة المرور' : 'Show password')} data-testid="login-show">{show ? <EyeOff size={17} /> : <Eye size={17} />}</button></span></label>
           </>}
           <button className="btn btn-primary" type="submit" disabled={wait || busy} data-testid="login-submit">{wait ? (ar ? 'جارٍ الدخول…' : 'Signing in…') : change ? (ar ? 'حفظ والدخول' : 'Save and sign in') : (ar ? 'دخول' : 'Sign in')}</button>
-          <p className="login-note small muted"><ShieldCheck size={15} aria-hidden /> {ar ? 'خمس محاولات خاطئة تقفل الحساب 15 دقيقة.' : 'Five wrong passwords in a row lock the account for 15 minutes.'}</p>
+          {/* what the server does (server/src/throttle.ts): the account is never locked; after many wrong tries the network waits */}
+          <p className="login-note small muted" data-testid="login-note"><ShieldCheck size={15} aria-hidden /> {ar ? 'كثرة كلمات المرور الخاطئة توقف الدخول مؤقتًا حتى 15 دقيقة.' : 'Too many wrong passwords pause sign-in for up to 15 minutes.'}</p>
         </form>
         <p className="login-help small muted">{ar ? 'تحتاج إلى حساب؟ اطلب من مسؤول النظام في شركتك.' : 'Need an account? Ask your company administrator.'}</p>
       </section>

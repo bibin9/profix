@@ -377,6 +377,8 @@ html.presentation .dt { font-size: 1em; }
 .toasts { position: fixed; top: calc(var(--top-h) + 10px); left: 50%; transform: translateX(-50%); z-index: 80; display: flex; flex-direction: column; gap: 8px; align-items: center; pointer-events: none; }
 .toast { display: flex; gap: 8px; align-items: center; background: var(--navy); color: #fff; padding: 10px 16px; border-radius: 10px; box-shadow: 0 10px 28px rgba(15, 27, 45, .3); max-width: 620px; pointer-events: auto; }
 .toast-ok svg { color: #5eead4; } .toast-err { background: #7a1a12; } .toast-err svg { color: #fecaca; }
+/* a phone: centring from the middle left a message only half the screen, five short lines for one sentence */
+@media (max-width: 600px) { .toasts { width: max-content; max-width: calc(100vw - 24px); } .toast > svg { flex: none; } }
 .demo-guide { padding: 0 10px 8px; }
 .demo-pill { width: 100%; display: flex; gap: 8px; align-items: center; justify-content: center; background: transparent; border: 1px dashed var(--navy-3); border-radius: 8px; padding: 7px 10px; cursor: pointer; color: #9fb0c6; font-size: 12.5px; font-weight: 500; }
 .demo-pill:hover { color: #fff; border-color: #3b5378; }
@@ -2220,6 +2222,7 @@ main:has(.page-anim .mis-print-brand) > .share-print-head { display: none !impor
 .login-srv .login-box .btn-primary[type="submit"] { width: 100%; height: 46px; font-size: 16px; font-weight: 600; border-radius: 10px; margin-top: 6px;
   background: linear-gradient(135deg, var(--teal) 0%, var(--teal-2) 100%); box-shadow: 0 10px 24px -10px rgba(15, 118, 110, .6); }
 .login-srv .login-note { display: flex; align-items: center; gap: 6px; justify-content: center; }
+.login-srv .login-note svg { flex: none; }
 @media (max-width: 900px) { .login-srv .login-brand .login-tagline { font-size: 20px; } .login-chips-srv, .login-srv .login-glow { display: none; } .login-srv .login-box { padding: 22px 18px; box-shadow: none; } }
 @media (prefers-reduced-motion: reduce) { .login-srv .login-glow { animation: none; } }
 /* Sign-in (server), second pass: features panel, footer, roomier form */
@@ -2528,7 +2531,6 @@ button.party-fin-tile:hover, button.party-fin-tile:focus-visible { border-color:
 .party-fin-tile small { display: block; color: var(--muted); }
 .party-licence-warn { margin: 0 0 10px; padding: 6px 10px; border-radius: 8px; background: color-mix(in srgb, #f59e0b 14%, transparent); }
 .party-licence-warn.bad-text { background: color-mix(in srgb, var(--red, #b91c1c) 12%, transparent); }
-.enq-items { display: inline-block; max-width: 340px; white-space: normal; line-height: 1.35; }
 /* UAT 8 Dec: each stage from enquiry to invoice opens its document */
 .doc-steps .ds-link { background: none; border: 0; padding: 0; text-align: inherit; font: inherit; color: inherit; cursor: pointer; }
 .doc-steps .ds-link b { color: var(--accent, #0f766e); text-decoration: underline; text-underline-offset: 2px; }
