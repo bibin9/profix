@@ -27,8 +27,11 @@ for (const [name, w] of [['iphone', 390], ['android', 360]] as const) {
       await page.goto('/')
       await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
       await go(page, '#/sales/orders')
-      expect(await width(page, '[data-testid="company-select"]')).toBeGreaterThanOrEqual(150)
-      expect(await width(page, '[data-testid="branch-select"]')).toBeGreaterThanOrEqual(150)
+      // the company picker shows only when the Owner works in more than one company (a fresh sample company has one)
+      for (const sel of ['[data-testid="company-select"]', '[data-testid="branch-select"]']) {
+        if (await page.locator(sel).count()) expect(await width(page, sel), sel).toBeGreaterThanOrEqual(150)
+      }
+      expect(await page.locator('[data-testid="branch-select"]').count()).toBeGreaterThan(0)
       const order = await page.locator('main .page-header .page-actions > .btn').evaluateAll(bs => bs
         .map(b => ({ t: (b.textContent ?? '').trim(), y: Math.round(b.getBoundingClientRect().top), x: Math.round(b.getBoundingClientRect().left) }))
         .sort((a, b) => a.y - b.y || a.x - b.x).map(b => b.t))
