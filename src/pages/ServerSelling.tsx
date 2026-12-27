@@ -104,6 +104,7 @@ export function ServerVariantsPage() {
         <Section title="Variants" edit={t.canEdit && <Btn icon={<Pencil size={16} />} onClick={() => openDrawer({ kind: 'item-edit', sku: t.sku })} data-testid="var-edit-family">{tr('Edit common details')}</Btn>} actions={t.canEdit || can('finance', 'create') ? <div className="inline-form">
           {can('finance', 'create') && <Btn onClick={() => openDrawer({ kind: 'item-ledgers', sku: t.sku, family: true, keep: true })} data-testid="var-ledgers">Ledger accounts</Btn>}
           {t.canEdit && <>
+          <Btn icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'family-extend', sku: t.sku, keep: true })} data-testid="var-extend">{tr('Add attributes or variants')}</Btn>
           <input value={base} onChange={e => setBase(e.target.value)} placeholder={`New base price (now ${q(t.price)})`} inputMode="decimal" aria-label={tAttr('New base price')} data-testid="var-base" /><WithTax sku="base price" excl={base.trim() === '' ? undefined : Number(base)} rate={rateFor(t.sku)} onExcl={v => setBase(String(v))} testid="var-base-tax" />
           <Btn disabled={busy || !(n(base) > 0)} onClick={() => void serverAct(() => repriceTemplateOnServer(t.sku, base), `New base price set on all ${t.variants.length} variants; each surcharge kept.`).then(r => { if (r) { setT(r); setBase('') } })} data-testid="var-reprice">Reprice all</Btn>
           </>}
