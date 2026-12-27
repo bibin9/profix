@@ -1,5 +1,8 @@
 /* 27 Dec: the batch a line is sold from, under its quantity, and the popup that chooses it */
-.bpick { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; margin-top: 6px; }
+/* it follows the side its cell is written on, so it always stands right under the quantity box */
+.bpick { margin-top: 6px; }
+.bpick > .field-error-msg { display: block; margin-top: 4px; }
+.pos-bill .bpick-one { white-space: normal; }
 .bpick-btn { display: inline-flex; align-items: center; gap: 6px; max-width: 250px; padding: 4px 8px; border: 1px dashed var(--line-strong); border-radius: 8px; background: var(--card); color: var(--text-2); font: inherit; font-size: 12px; text-align: start; cursor: pointer; }
 .bpick-btn:hover, .bpick-btn:focus-visible { border-color: var(--teal); }
 .bpick-btn.is-chosen { border-style: solid; border-color: var(--teal); color: var(--text); }
@@ -25,7 +28,7 @@
 @media (max-width: 760px) {
   /* the button takes a row of its own in the line's card, under the quantity */
   td:has(> .bpick) { flex-wrap: wrap; }
-  td > .bpick { flex: 1 1 100%; align-items: stretch; }
+  td > .bpick { flex: 1 1 100%; }
   td > .bpick .bpick-btn { max-width: none; width: 100%; min-height: 44px; font-size: 14px; padding: 8px 12px; }
   .bpick-said { flex: 1; }
 }

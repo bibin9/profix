@@ -144,7 +144,11 @@ test('Point of sale: the cashier picks the batch on the bill', async ({ page }) 
   expect((await page.request.put('/api/company/features', { data: { ...f, industries: [...new Set([...f.industries, 'retail'])] } })).status()).toBe(200)
   const t = await post(page, '/pos/terminals', { name: `Till ${n}`, wh: DXB }); await post(page, '/pos/shifts', { terminalId: t.id, float: '100' })
   await go(page, '/#/sales/pos'); const tills = page.getByLabel('Till', { exact: true }); if (await tills.isVisible().catch(() => false)) await tills.selectOption(t.id)
-  await at(page, 'pos-scan').fill(glue); await at(page, `pos-tile-${glue}`).click(); await expect(at(page, `pos-picked-${glue}`)).toContainText(SOON); await use(page, 'pos', LATE); await shot(page, '22-point-of-sale')
+  await at(page, 'pos-scan').fill(glue); await at(page, `pos-tile-${glue}`).click(); await expect(at(page, `pos-picked-${glue}`)).toContainText(SOON); await use(page, 'pos', LATE)
+  // the batch must not push the bill past its box, on a desktop or a phone
+  const inBox = async () => expect(await page.locator('.pos-bill').evaluate(b => b.querySelector('table')!.getBoundingClientRect().right - b.getBoundingClientRect().right)).toBeLessThanOrEqual(1)
+  await inBox(); await shot(page, '22-point-of-sale')
+  await page.setViewportSize({ width: 390, height: 844 }); await at(page, 'pos-cart').scrollIntoViewIfNeeded(); await shot(page, '22b-phone-point-of-sale'); await inBox(); await page.setViewportSize({ width: 1440, height: 900 })
   await page.getByRole('button', { name: 'Exact cash' }).click(); expect(await taken(page, DXB, async () => { await at(page, 'pos-charge').click(); await expect(at(page, 'pos-cart')).toHaveCount(0) })).toEqual({ [LATE]: 1 })
 })
 
@@ -174,7 +178,7 @@ test('Phone: the order, the popup, the delivery and the stock by batch fit the s
   await at(page, `batch-use-${LATE}`).click(); await at(page, `line-pick-${glue}`).scrollIntoViewIfNeeded(); await shot(page, '29-phone-batch-chosen')
   await signIn(page, 'layla'); const o = await order(page, DXB, 4, [{ batchNo: LATE, qty: 4 }]); await signIn(page, KEEPER, KPW)
   await page.goto(`/?panel=${encodeURIComponent(JSON.stringify({ kind: 'so', id: o.id }))}`); await at(page, 'so-send-dn').click(); await at(page, `review-pick-${glue}`).scrollIntoViewIfNeeded(); await fits('review'); await shot(page, '30-phone-delivery')
-  await go(page, '/#/inventory/batches'); await expect(at(page, 'lot-table')).toBeVisible(); await fits('batches'); await shot(page, '31-phone-stock-by-batch')
+  await go(page, '/#/inventory/batches'); await expect(at(page, 'lot-table')).toBeVisible(); await fits('batches'); await shot(page, '31-phone-stock-by-batch'); await page.getByPlaceholder(/Filter this list/).first().fill(glue); await at(page, 'lot-table').scrollIntoViewIfNeeded(); await page.mouse.wheel(0, 500); await shot(page, '31b-phone-stock-by-batch-list')
   await signIn(page, 'aisha'); await page.evaluate(() => { const v = JSON.parse(localStorage.getItem('qanat.prefs') || '{}'); v.lang = 'ar'; localStorage.setItem('qanat.prefs', JSON.stringify(v)) }); await newOrderAr(page); await open(page, 'line'); await expect(at(page, 'batch-pick')).toContainText('تنتهي أولاً'); await fits('Arabic popup'); await shot(page, '32-phone-arabic')
 })
 const newOrderAr = async (page: Page) => { await go(page, '/#/sales/orders'); await page.getByRole('button', { name: 'أمر بيع جديد' }).first().click(); await at(page, 'so-customer').selectOption(cust); await at(page, 'so-wh').selectOption(DXB); await addItem(page, glue); await at(page, `qty-${glue}`).fill('6') }

@@ -109,7 +109,7 @@ test('a delivery note without an order, several orders together, a pick list and
   assert.deepEqual(await taken(() => ok(send('POST', '/api/sales-orders/invoice-many', { deliver: true, orders: [{ soId: a.id, lines: [{ lineNo: 1, qty: 2 }] }, { soId: b.id, lines: [{ lineNo: 1, qty: 3, batches: pick(['MID', 3]) }] }] }, OWN)), SHJ), { LATE: 2, MID: 3 })
   a = await order([{ sku, qty: 5, batches: pick(['LATE', 2], ['MID', 3]) }], SHJ)
   const pl = await ok(send('POST', '/api/pick-lists', { wh: SHJ, soIds: [a.id] }, WH))
-  assert.equal(pl.lines[0].batchNo, 'LATE, MID')
+  assert.equal(pl.lines[0].batchNo, 'LATE × 2, MID × 3')
   await ok(send('POST', `/api/pick-lists/${pl.id}/picked`, {}, WH))
   assert.deepEqual(await taken(() => ok(send('POST', `/api/pick-lists/${pl.id}/deliver`, {}, WH)), SHJ), { LATE: 2, MID: 3 })
   const till = await ok(send('POST', '/api/pos/terminals', { name: 'Till 9', wh: SHJ }, OWN))
