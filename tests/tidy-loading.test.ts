@@ -33,7 +33,8 @@ test('every word on the tidy screen has Arabic', () => {
 
 test('card figures rise into place without fading, so a figure is never faint; reduced motion still has none', () => {
   const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8')
-  const fade = css.indexOf('.kpi-value, .ws-card-value { animation: fade-up')
+  // the earlier rule (a fade until UAT's 26 Dec fix, a rise since): ours comes after it either way
+  const fade = css.indexOf('.kpi-value, .ws-card-value { animation: ')
   const rise = css.indexOf('.kpi-value, .ws-card-value { animation-name: value-rise; }')
   assert.ok(fade > 0 && rise > fade, 'the steady rule comes after the old fade, so it wins')
   assert.match(css.slice(rise), /prefers-reduced-motion: reduce\) \{ \.kpi-value, \.ws-card-value \{ animation: none; \}/)
