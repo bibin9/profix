@@ -957,20 +957,30 @@ export async function inventoryRoutes(app: FastifyInstance) {
   /**
    * Stock by batch, earliest expiry first (the order to pick in), with days left and whether it has expired.
    * Sales can read it too, to see which batch will go out.
+   * 27 Dec (client): with each batch, how much came in to the store, how much was sold and how much went out another way, so
+   * what is left can be followed batch by batch. all=1: also the batches that are finished.
    */
   app.get('/stock/batches', async req => {
     const p = me(req)
     if (!can(p, 'inventory', 'view') && !can(p, 'sales', 'view')) throw forbidden()
-    const q = z.object({ sku: z.string().trim().toUpperCase().optional(), wh: z.string().optional(), expiringWithin: z.coerce.number().int().min(0).max(3650).optional() }).parse(req.query)
+    const q = z.object({ sku: z.string().trim().toUpperCase().optional(), wh: z.string().optional(), expiringWithin: z.coerce.number().int().min(0).max(3650).optional(), all: z.literal('1').optional() }).parse(req.query)
     const branches = p.branches === 'all' ? null : p.branches
     return (await cq(db, p.companyId,
       `SELECT s.sku, i.name, s.wh, w.name AS "whName", w.branch_id AS "branchId", s.batch_no AS "batchNo", b.mfg_date AS "mfgDate", b.expiry_date AS "expiryDate",
-              s.on_hand AS "onHand", b.expiry_date - $5::date AS "daysToExpiry", COALESCE(b.expiry_date <= $5::date, false) AS expired
+              s.on_hand AS "onHand", b.expiry_date - $5::date AS "daysToExpiry", COALESCE(b.expiry_date <= $5::date, false) AS expired,
+              COALESCE(m.came_in, 0) AS "cameIn", COALESCE(m.sold, 0) AS sold, COALESCE(m.came_in, 0) - COALESCE(m.sold, 0) - s.on_hand AS "otherOut",
+              to_char(m.first_in, 'YYYY-MM-DD') AS "firstIn", m.first_doc AS "firstDoc"
          FROM stock_batch s JOIN item_batch b ON b.company_id=s.company_id AND b.sku=s.sku AND b.batch_no=s.batch_no
          JOIN item i ON i.company_id=s.company_id AND i.sku=s.sku JOIN warehouse w ON w.company_id=s.company_id AND w.id=s.wh
-        WHERE s.company_id=$1 AND s.on_hand > 0 AND ($2::text IS NULL OR s.sku=$2) AND ($3::text IS NULL OR s.wh=$3)
+         -- sold: sent on delivery notes, less what customers brought back
+         LEFT JOIN (SELECT sku, wh, batch_no, sum(qty_in) FILTER (WHERE kind <> 'return_in') AS came_in,
+                           COALESCE(sum(qty_out) FILTER (WHERE doc_type = 'DN'), 0) - COALESCE(sum(qty_in) FILTER (WHERE kind = 'return_in'), 0) AS sold,
+                           min(move_date) FILTER (WHERE qty_in > 0) AS first_in, (array_agg(doc_no ORDER BY move_date, id) FILTER (WHERE qty_in > 0))[1] AS first_doc
+                      FROM stock_move WHERE company_id=$1 AND batch_no IS NOT NULL AND ($2::text IS NULL OR sku=$2) AND ($3::text IS NULL OR wh=$3) GROUP BY sku, wh, batch_no) m
+           ON m.sku=s.sku AND m.wh=s.wh AND m.batch_no=s.batch_no
+        WHERE s.company_id=$1 AND (s.on_hand > 0 OR $7::boolean) AND ($2::text IS NULL OR s.sku=$2) AND ($3::text IS NULL OR s.wh=$3)
           AND ($4::int IS NULL OR b.expiry_date <= $5::date + $4) AND ($6::text[] IS NULL OR w.branch_id = ANY($6))
-        ORDER BY s.sku, s.wh, b.expiry_date NULLS LAST, s.batch_no`, [p.companyId, q.sku ?? null, q.wh ?? null, q.expiringWithin ?? null, today(), branches])).rows
+        ORDER BY s.sku, s.wh, b.expiry_date NULLS LAST, s.batch_no`, [p.companyId, q.sku ?? null, q.wh ?? null, q.expiringWithin ?? null, today(), branches, q.all === '1'])).rows
   })
 
   /** Company switches: batch and expiry tracking on or off, and how many days ahead to warn about expiry. */

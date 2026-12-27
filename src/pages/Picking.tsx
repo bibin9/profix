@@ -1,4 +1,5 @@
 import { tAttr } from '../lib/i18n'
+import { joinBatches } from '../lib/batchPick'
 import { itemFactsOf } from '../lib/itemFacts'
 import { ItemCols, ItemHeads } from '../components/ItemFacts'
 import { DraftsFrom, useDraftsFrom } from '../drawers/PostingDraft'
@@ -120,10 +121,13 @@ function ServerPickLists() {
   // one row per item on the sheet, in shelf order, with the orders it is for
   const bySku = (p: SPickList) => {
     const m = new Map<string, { sku: string; name: string; uom: string; bin: string; batch: string; qty: number; short: number; picked: number | null; orders: string[] }>()
+    // 27 Dec: the batches chosen on every order it is for
+    const batches = new Map<string, string[]>()
     for (const l of p.lines) {
       const x = m.get(l.sku) ?? { sku: l.sku, name: l.name, uom: l.uom, bin: l.bin, batch: l.batchNo ?? '', qty: 0, short: 0, picked: l.picked === null ? null : 0, orders: [] }
       x.qty += n(l.qty); x.short += n(l.short); if (l.picked !== null) x.picked = (x.picked ?? 0) + n(l.picked)
       const q = l.picked !== null ? n(l.picked) : n(l.qty); if (q) x.orders.push(`${l.soNo} × ${q}`)
+      x.batch = joinBatches([...batches.get(l.sku) ?? [], l.batchNo ?? '']); batches.set(l.sku, [...batches.get(l.sku) ?? [], l.batchNo ?? ''])
       m.set(l.sku, x)
     }
     return [...m.values()].sort((a, b) => a.bin.localeCompare(b.bin) || a.sku.localeCompare(b.sku))
@@ -142,7 +146,7 @@ ${letterhead(d.company, [`Pick list ${p.docNo}`, 'قائمة الالتقاط'])
   const invoices = (p: SPickList) => [...new Map(p.lines.filter(l => l.invoiceId).map(l => [l.invoiceId!, l.invoiceNo ?? ''])).entries()]
   return (
     <div>
-      <PageHeader title="Pick Lists" subtitle={<span className="muted">Collect the goods for several sales orders in one walk round the warehouse. Lines are merged by item and sorted by shelf, and the batch that expires first is suggested. Delivering the pick list delivers every order on it and invoices it, unless its delivery note comes before its invoice.</span>}
+      <PageHeader title="Pick Lists" subtitle={<span className="muted">Collect the goods for several sales orders in one walk round the warehouse. Lines are merged by item and sorted by shelf, and the batch chosen on the order is named, or the one that expires first. Delivering the pick list delivers every order on it and invoices it, unless its delivery note comes before its invoice.</span>}
         actions={<select value={wh} onChange={e => { setWh(e.target.value); setTicked([]); setOpen(null) }} aria-label={tAttr('Warehouse')} data-testid="pick-wh">{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select>} />
       <div className="kpis kpis-4">
         <Kpi icon={<PackageSearch size={18} />} label="Orders ready to pick" value={String(ready.length)} sub={whName(wh)} testid="pick-ready" />

@@ -2,6 +2,8 @@ import { ItemCols, ItemFacts, ItemHeads } from '../components/ItemFacts'
 import { ItemLink } from '../components/ProfileLink'
 import { BatchBoxes, LotGapNote } from '../components/BatchBoxes'
 import { lotGap, type Lot } from '../lib/lots'
+import { BatchPick } from '../components/BatchPick'
+import type { OutBatch } from '../lib/batchPick'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactElement } from 'react'
 import { MasterSelect, WrapSelect } from '../components/MasterSelect'
 import { LazyOptions } from '../components/LazyOptions'
@@ -39,7 +41,9 @@ export interface EditLine { sku: string; qty: number; amount?: number; uom?: str
   /** 25 Dec (client): the description on this document's line. Not set: the item master's. */
   desc?: string
   /** 27 Dec: the batch the line comes into stock with, on forms that bring goods in (LineEditor's lots). */
-  lot?: Lot }
+  lot?: Lot
+  /** 27 Dec: the batches the line is sold from, on forms that sell (LineEditor's picks). */
+  batches?: OutBatch[] }
 
 export function findItem(items: Item[], code: string): Item | undefined {
   return findByCode(items, code)?.it
@@ -77,7 +81,9 @@ const AddItemSelect = memo(function AddItemSelect({ choices, avail, nodes, onPic
  *  adds a carton. Each line can be entered in any of the item's units, or as mixed units. */
 /** BR-98: what a line of a saved document may no longer change (see LineEditor's locks). */
 export interface LineLock { keep?: boolean; price?: boolean; unit?: boolean; all?: boolean; minQty?: number; note?: string }
-export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaultDisc, info, side = 'stock', withDisc, withNet, withVat, fx, stockAt, pick, pickRefused, rateTools, taxCol, locks, party, priceOf, wh, lots, startsFilled }: {
+export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaultDisc, info, side = 'stock', withDisc, withNet, withVat, fx, stockAt, pick, pickRefused, rateTools, taxCol, locks, party, priceOf, wh, lots, picks, startsFilled }: {
+  /** 27 Dec: the lines are sold from the warehouse in wh, so an item tracked by batch can be sold from the batch chosen under its quantity. */
+  picks?: boolean
   /** The form filled in the lines it opens with (an order started from Low Stock), so they take the last price too; a saved document's own never change. */
   startsFilled?: boolean
   /** 27 Dec: the lines bring goods into stock, so an item tracked by batch asks for its batch number and expiry under the quantity. */
@@ -371,7 +377,8 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaul
                   {hint && <small className="muted uom-eq" data-testid={`uom-eq-${l.sku}`}>{hint}</small>}
                   {/* 16 Dec: on a touch screen there is no hover, so the same help shows under the box while it is tapped */}
                   {it?.uoms?.length ? <small className="qty-tip" role="note" data-testid={`qty-tip-${l.sku}`}>{qtyTip(it, l.qty, l.mix ? { mix: true } : { uom: l.uom })}</small> : null}</span>
-                  {lots && <BatchBoxes sku={l.sku} qty={l.qty} lot={l.lot} onChange={lot => setLine(i, { lot })} testid="line" />}</td>
+                  {lots && <BatchBoxes sku={l.sku} qty={l.qty} lot={l.lot} onChange={lot => setLine(i, { lot })} testid="line" />}
+                  {picks && <BatchPick sku={l.sku} qty={l.qty} wh={wh} pick={l.batches} onPick={batches => setLine(i, { batches })} testid="line" />}</td>
                 {amountLabel && <td className="num lc-amt" data-label={`${tr(amountLabel)} (${cur})`}><input type="number" min={0} step={0.01} inputMode="decimal" className="amt" disabled={!!(lk?.all || lk?.price)} value={l.amount != null ? Math.round(l.amount * f / fr * 100) / 100 : ''} aria-label={`${amountLabel} for ${l.sku}`} data-testid={`amt-${l.sku}`}
                   onChange={e => setLine(i, { amount: Number(e.target.value) * fr / f })} />{rateTools?.(l.sku)}{priceOf && <CustomerPriceTag customerId={priceOf.customerId} date={priceOf.date} sku={l.sku} uom={l.mix ? undefined : l.uom} amount={l.amount} money={money} />}{it && defaultAmount && same(l.amount, lastOf(now, it, unitOf(l))) && l.amount != null && <LastPriceTag last={lastRow(now, it, unitOf(l))!} sku={l.sku} />}{(f > 1 || l.mix) && <small className="muted uom-eq">{tr('per')} {l.mix ? it?.uom : l.uom}</small>}</td>}
                 {amountLabel && <td className="num lc-incl" data-label={`${tr('With tax')} (${cur})`}><WithTax bare sku={l.sku} excl={l.amount != null ? l.amount * f / fr : undefined} rate={rateFor(l)} disabled={!!(lk?.all || lk?.price)} onExcl={x => setLine(i, { amount: x * fr / f })} /></td>}

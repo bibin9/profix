@@ -186,7 +186,7 @@ export function DraftLoader({ id, children, amend }: { id: string; children: (d:
 }
 
 /** The batches a line brings in, so whoever submits the draft can check them against the goods (27 Dec). */
-const lotsOf = (l: Record<string, unknown>) => (l.batches ?? l.returnBatches ?? (l.batch ? [l.batch] : [])) as { batchNo?: string; expiryDate?: string | null; qty?: string }[]
+const lotsOf = (l: Record<string, unknown>) => (l.batches ?? l.returnBatches ?? (l.batch ? [l.batch] : [])) as { batchNo?: string; qty?: string | number; expiryDate?: string | null }[]
 
 /** What a draft holds, as its lines: items with quantity and price, or accounts with debit and credit. */
 function DraftLines({ payload, path = '', shown }: { payload: Record<string, unknown>; path?: string; shown?: unknown }) {

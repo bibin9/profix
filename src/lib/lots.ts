@@ -69,5 +69,5 @@ export function lotGap(data: Data, items: ReadonlyMap<string, Item>, lines: LotL
 export const lotSaid = (b: { batchNo?: string; expiryDate?: string | null; qty?: string | number }, day: (d: string) => string, several = false) => {
   if (!b.batchNo) return ''
   const said = b.expiryDate ? tf('Batch {no}, expires {date}', { no: b.batchNo, date: day(b.expiryDate) }) : tf('Batch {no}', { no: b.batchNo })
-  return several && b.qty !== undefined ? `${fmtQty(Number(b.qty))} · ${said}` : said
+  return several && b.qty !== undefined ? `${said} × ${fmtQty(Number(b.qty))}` : said
 }

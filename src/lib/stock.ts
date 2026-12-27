@@ -161,7 +161,8 @@ export function tracking(idx: Index): Tracking {
         lotsByMovement.set(m.id, got)
       } else if (m.qty < 0) {
         // first expiry first out, but never an expired lot while a good one is left
-        q.sort((a, b) => Number(!!a.expiry && a.expiry < m.date) - Number(!!b.expiry && b.expiry < m.date) || fefo(a, b))
+        // 27 Dec: a batch named on the movement (chosen on the sale) is the one that goes
+        q.sort((a, b) => (m.batch ? Number(b.batch === m.batch) - Number(a.batch === m.batch) : 0) || Number(!!a.expiry && a.expiry < m.date) - Number(!!b.expiry && b.expiry < m.date) || fefo(a, b))
         let left = -m.qty; const got: { batch: string; qty: number; expiry: string | null }[] = []
         for (const lot of q) { if (left <= 0) break; if (lot.qty <= 0) continue; const n = Math.min(left, lot.qty); lot.qty -= n; left -= n; got.push({ batch: lot.batch, qty: n, expiry: lot.expiry }) }
         lotsByMovement.set(m.id, got)

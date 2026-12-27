@@ -32,6 +32,11 @@ export async function rebuildForm(tx: Tx, companyId: string, type: string, id: s
   const said = (ls: R[]) => ls.map(l => `${num(l.qty)} × ${l.sku ?? l.account ?? ''}`).join(', ')
   const orderLines = async (ids: string[]) => ids.length ? q(`SELECT doc_id, line_no, sku, qty, unit_price, discount, doc_discount, net, description FROM sales_line WHERE company_id=$1 AND doc_kind='so' AND doc_id = ANY($2) ORDER BY doc_id, line_no`, ids) : []
 
+  // the batches that went out on a delivery note's lines (27 Dec), as the forms and the posting take them
+  const outOf = (l: R): { batchNo: string; qty: string; expiryDate?: string | null }[] | undefined => l.batches?.length ? l.batches.map((b: R) => ({ ...b, qty: str(b.qty) })) : undefined
+  const withBatches = (l: R) => { const b = outOf(l); return b ? { batches: b } : {} }
+  const formBatches = (ls: R[], key: (l: R) => string) => { const on = ls.filter(l => outOf(l)); return on.length ? { batches: Object.fromEntries(on.map(l => [key(l), outOf(l)!.map(b => ({ ...b, qty: num(b.qty) }))])) } : {} }
+
   if (type === 'sales_invoice') {
     const v = (await q(`SELECT x.*, ${day} FROM sales_invoice x WHERE x.company_id=$1 AND x.id=$2`, id))[0]
     if (!v) return { why: OTHER }
@@ -43,24 +48,29 @@ export async function rebuildForm(tx: Tx, companyId: string, type: string, id: s
     // sent out in the same posting as the invoice
     const deliver = (await q(`SELECT 1 FROM delivery_note n JOIN sales_invoice i ON i.company_id=n.company_id AND i.id=$2 AND i.posted_at=n.posted_at
         WHERE n.company_id=$1 AND (n.invoice_id=$2 OR n.id IN (SELECT delivery_id FROM delivery_invoice WHERE company_id=$1 AND invoice_id=$2))`, id)).length > 0
+    // the batches sent with it: its own delivery notes, and the order's notes it billed
+    const sentOut = deliver ? await q(`SELECT l.invoice_line_no, l.so_line_no, COALESCE(l.so_id, n.so_id) AS so, l.batches FROM delivery_note n JOIN sales_invoice i ON i.company_id=n.company_id AND i.id=$2 AND i.posted_at=n.posted_at
+        JOIN delivery_note_line l ON l.company_id=n.company_id AND l.delivery_id=n.id
+        WHERE n.company_id=$1 AND l.batches IS NOT NULL AND (n.invoice_id=$2 OR n.id IN (SELECT delivery_id FROM delivery_invoice WHERE company_id=$1 AND invoice_id=$2))`, id) : []
+    for (const l of ls) l.batches = sentOut.find(x => x.invoice_line_no === l.line_no || (x.so_line_no != null && x.so === l.so && x.so_line_no === l.so_line_no))?.batches ?? l.batch_choice
     const docDisc = ls.reduce((t, l) => t.plus(l.doc_discount ?? 0), D(0))
     const adj = { disc: docDisc.gt(0) ? docDisc.toString() : '0', ro: str(v.round_off) }
     const ordered = ls.filter(l => l.so_line_no != null), extra = ls.filter(l => l.so_line_no == null)
-    const line = (l: R) => { const pct = pctOf(l, l.discount); return { ...lineOf(l, l.unit_price), ...(pct ? { disc: pct } : {}) } }
+    const line = (l: R) => { const pct = pctOf(l, l.discount); return { ...lineOf(l, l.unit_price), ...(pct ? { disc: pct } : {}), ...(outOf(l) ? { batches: outOf(l)!.map(b => ({ ...b, qty: num(b.qty) })) } : {}) } }
     const sos = [...new Set(ordered.map(l => l.so as string))]
     if (!sos.length) return { docType: 'invoice', path: '/sales-invoices', text: said(ls),
-      payload: { customerId: v.customer_id, wh: v.wh, date: v.day, deliver, lines: ls.map(l => ({ sku: l.sku, qty: str(l.qty), unitPrice: str(l.unit_price) })) },
+      payload: { customerId: v.customer_id, wh: v.wh, date: v.day, deliver, lines: ls.map(l => ({ sku: l.sku, qty: str(l.qty), unitPrice: str(l.unit_price), ...withBatches(l) })) },
       form: { customerId: v.customer_id, salesmanId: v.salesman_id ?? '', invDate: v.day, saleType: v.sale_type ?? 'credit', wh: v.wh, lines: ls.map(line), discount: docDisc.gt(0) ? docDisc.toString() : '', roundOff: D(v.round_off).isZero() ? '' : str(v.round_off), riskReason: '' } }
     const of = await orderLines(sos)
     if (sos.length > 1) {
       if (extra.length) return { why: OTHER }
       const on = sumBy(ordered, l => `${l.so}:${l.so_line_no}`)
       return { docType: 'invoice', path: '/sales-orders/invoice-many', text: said(ls),
-        payload: { date: v.day, deliver, orders: sos.map(so => ({ soId: so, lines: ordered.filter(l => l.so === so).map(l => ({ lineNo: l.so_line_no, qty: str(l.qty) })) })) },
-        form: { multi: true, cust: v.customer_id, picked: sos, ...picks(on, of.map(l => `${l.doc_id}:${l.line_no}`)), date: v.day, vehicle: '', withGoods: deliver, adj } }
+        payload: { date: v.day, deliver, orders: sos.map(so => ({ soId: so, lines: ordered.filter(l => l.so === so).map(l => ({ lineNo: l.so_line_no, qty: str(l.qty), ...(deliver ? withBatches(l) : {}) })) })) },
+        form: { multi: true, cust: v.customer_id, picked: sos, ...(deliver ? formBatches(ordered, l => `${l.so}:${l.so_line_no}`) : {}), ...picks(on, of.map(l => `${l.doc_id}:${l.line_no}`)), date: v.day, vehicle: '', withGoods: deliver, adj } }
     }
     const on = sumBy(ordered, l => String(l.so_line_no))
-    const inv: R = { qty: Object.fromEntries([...on].map(([k, x]) => [k, x.toString()])), price: {}, desc: {}, gone: Object.fromEntries(of.filter(l => !on.has(String(l.line_no))).map(l => [l.line_no, true])), extra: extra.map(line), adj, ...(deliver ? { withGoods: true } : {}) }
+    const inv: R = { qty: Object.fromEntries([...on].map(([k, x]) => [k, x.toString()])), price: {}, desc: {}, gone: Object.fromEntries(of.filter(l => !on.has(String(l.line_no))).map(l => [l.line_no, true])), extra: extra.map(line), adj, ...(deliver ? { withGoods: true, ...formBatches(ordered, l => String(l.so_line_no)) } : {}) }
     for (const l of ordered) {
       const o = of.find(x => x.line_no === l.so_line_no)
       if (!o) continue
@@ -68,22 +78,22 @@ export async function rebuildForm(tx: Tx, companyId: string, type: string, id: s
       if (!D(l.unit_price).eq(o.unit_price)) inv.price[l.so_line_no] = str(D(l.net).plus(l.doc_discount ?? 0).div(l.qty).toDecimalPlaces(4))
       if ((l.description ?? '') !== (o.description ?? '') && l.description) inv.desc[l.so_line_no] = l.description
     }
-    return { docType: 'invoice', path: `/sales-orders/${sos[0]}/invoice`, text: said(ls), payload: { date: v.day, deliver, lines: ordered.map(l => ({ lineNo: l.so_line_no, qty: str(l.qty) })) }, form: { from: 'so', fromId: sos[0], mode: 'inv', inv } }
+    return { docType: 'invoice', path: `/sales-orders/${sos[0]}/invoice`, text: said(ls), payload: { date: v.day, deliver, lines: ordered.map(l => ({ lineNo: l.so_line_no, qty: str(l.qty), ...(deliver ? withBatches(l) : {}) })) }, form: { from: 'so', fromId: sos[0], mode: 'inv', inv } }
   }
 
   if (type === 'delivery_note') {
     const v = (await q(`SELECT x.*, ${day} FROM delivery_note x WHERE x.company_id=$1 AND x.id=$2`, id))[0]
     if (!v) return { why: OTHER }
     const ls = await q(`SELECT l.*, COALESCE(l.so_id, $3) AS so FROM delivery_note_line l WHERE l.company_id=$1 AND l.delivery_id=$2`, id, v.so_id)
-    if (v.invoice_id) return { docType: 'delivery', path: `/sales-invoices/${v.invoice_id}/deliver`, text: said(ls), payload: { date: v.day, lines: ls.map(l => ({ lineNo: l.invoice_line_no, qty: str(l.qty) })) },
-      form: { from: 'invoice', fromId: v.invoice_id, review: { qty: await zeros(q(`SELECT line_no FROM sales_invoice_line WHERE company_id=$1 AND invoice_id=$2`, v.invoice_id), sumBy(ls, l => String(l.invoice_line_no))), cost: {}, note: '' } } }
+    if (v.invoice_id) return { docType: 'delivery', path: `/sales-invoices/${v.invoice_id}/deliver`, text: said(ls), payload: { date: v.day, lines: ls.map(l => ({ lineNo: l.invoice_line_no, qty: str(l.qty), ...withBatches(l) })) },
+      form: { from: 'invoice', fromId: v.invoice_id, review: { qty: await zeros(q(`SELECT line_no FROM sales_invoice_line WHERE company_id=$1 AND invoice_id=$2`, v.invoice_id), sumBy(ls, l => String(l.invoice_line_no))), cost: {}, note: '', ...formBatches(ls, l => String(l.invoice_line_no)) } } }
     const sos = [...new Set(ls.map(l => l.so as string | null))]
     if (!ls.length || sos.some(s => !s) || ls.some(l => l.so_line_no == null)) return { why: OTHER }
     const of = await orderLines(sos as string[])
-    if (sos.length > 1) return { docType: 'delivery', path: '/sales-orders/deliver-many', text: said(ls), payload: { date: v.day, vehicle: v.vehicle ?? '', orders: sos.map(so => ({ soId: so, lines: ls.filter(l => l.so === so).map(l => ({ lineNo: l.so_line_no, qty: str(l.qty) })) })) },
-      form: { multi: true, cust: v.customer_id, picked: sos, ...picks(sumBy(ls, l => `${l.so}:${l.so_line_no}`), of.map(l => `${l.doc_id}:${l.line_no}`)), date: v.day, vehicle: v.vehicle ?? '', withGoods: false } }
-    return { docType: 'delivery', path: `/sales-orders/${sos[0]}/deliver`, text: said(ls), payload: { date: v.day, lines: ls.map(l => ({ lineNo: l.so_line_no, qty: str(l.qty) })) },
-      form: { from: 'so', fromId: sos[0], mode: 'dn', review: { qty: await zeros(of, sumBy(ls, l => String(l.so_line_no))), cost: {}, note: '' } } }
+    if (sos.length > 1) return { docType: 'delivery', path: '/sales-orders/deliver-many', text: said(ls), payload: { date: v.day, vehicle: v.vehicle ?? '', orders: sos.map(so => ({ soId: so, lines: ls.filter(l => l.so === so).map(l => ({ lineNo: l.so_line_no, qty: str(l.qty), ...withBatches(l) })) })) },
+      form: { multi: true, cust: v.customer_id, picked: sos, ...picks(sumBy(ls, l => `${l.so}:${l.so_line_no}`), of.map(l => `${l.doc_id}:${l.line_no}`)), date: v.day, vehicle: v.vehicle ?? '', withGoods: false, ...formBatches(ls, l => `${l.so}:${l.so_line_no}`) } }
+    return { docType: 'delivery', path: `/sales-orders/${sos[0]}/deliver`, text: said(ls), payload: { date: v.day, lines: ls.map(l => ({ lineNo: l.so_line_no, qty: str(l.qty), ...withBatches(l) })) },
+      form: { from: 'so', fromId: sos[0], mode: 'dn', review: { qty: await zeros(of, sumBy(ls, l => String(l.so_line_no))), cost: {}, note: '', ...formBatches(ls, l => String(l.so_line_no)) } } }
   }
 
   if (type === 'goods_receipt') {

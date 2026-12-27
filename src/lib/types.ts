@@ -253,7 +253,8 @@ export interface SalesOrder {
     /** Server mode: the line's VAT at its own tax code. */
     lineVat?: number
     /** Server mode: stock held for the line (allocated) and still waiting for stock (back-ordered), with how it is being sourced. */
-    allocated?: number; backOrdered?: number; boSource?: BackOrderSource } & LineUnit & LineDisc & LineTax)[]
+    allocated?: number; backOrdered?: number; boSource?: BackOrderSource
+    /** 27 Dec: the batches the seller chose for the line */ batches?: import('./batchPick').OutBatch[] } & LineUnit & LineDisc & LineTax)[]
   /** Demo: how each back-ordered item on the order is being sourced (by SKU). */
   boSources?: Record<string, BackOrderSource>
   /** Discount on the whole order (AED, before VAT), spread over the lines. */
@@ -273,7 +274,8 @@ export interface SalesOrder {
   /** Server mode (9 Dec flow: order → delivery note → invoice): the next steps the server offers this user, and per line what has
    *  gone out, what is still to go out and what went out but is not invoiced yet. */
   serverFlow?: { actions: string[]; lines: { lineNo: number; sku: string; kind: string; delivered: number; toDeliver: number; toInvoice: number; /** billed so far (client list 23 Dec, SO-04) */ invoiced?: number
-    /** Workflow Studio 2A: of toInvoice, goods still in the store, where the invoice comes before the delivery note */ ahead?: number; /** invoiced ahead and still to go out from the invoice */ onInvoice?: number }[] }
+    /** Workflow Studio 2A: of toInvoice, goods still in the store, where the invoice comes before the delivery note */ ahead?: number; /** invoiced ahead and still to go out from the invoice */ onInvoice?: number
+    /** 27 Dec: of the batches chosen for it, what is still to go out */ batches?: import('./batchPick').OutBatch[] }[] }
   /** Workflow Studio 2A (server): the orders of documents this order may follow, the standard first; absent: the usual one */
   saleOrder?: import('./docOrder').SaleOrderId[]
   /** Sold in a foreign currency: currency and the AED rate agreed on the order (prices stay in AED). Its invoices carry it. */

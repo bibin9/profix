@@ -139,7 +139,7 @@ export interface BatchIn { batchNo: string; qty: Decimal; mfgDate?: string | nul
 /** A batch chosen on a stock-out line. */
 export interface BatchOut { batchNo: string; qty: Decimal }
 
-async function batchInfo(tx: Tx, companyId: string, sku: string) {
+export async function batchInfo(tx: Tx, companyId: string, sku: string) {
   const r = await tx.query<{ batch_tracked: boolean; has_expiry: boolean; on: boolean; serial_tracked: boolean; serial_prefix: string }>(
     `SELECT i.batch_tracked, i.has_expiry, c.batch_tracking AS on, i.serial_tracked, i.serial_prefix FROM item i JOIN company c ON c.id=i.company_id WHERE i.company_id=$1 AND i.sku=$2`, [companyId, sku])
   const x = r.rows[0]
