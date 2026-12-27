@@ -79,6 +79,8 @@ export function CategoryTree() {
   const own = cur ? (d.catalogue?.attributes ?? []).filter(a => a.catId === cur.id) : []
   const inherited = cur ? effectiveAttrs(d, cur.id).filter(a => a.catId !== cur.id) : []
   const live = cur ? d.items.filter(i => i.catId === cur.id).length : 0
+  // 27 Dec: the product families filed here, so an attribute just added can be put on them and more variants made
+  const families = cur ? [...d.items, ...(d.inactiveItems ?? [])].filter(i => i.hasVariants && i.catId && subtreeIds(all, cur.id).includes(i.catId)) : []
   const activeKids = cur ? all.filter(n => n.parentId === cur.id && n.active).length : 0
   const anyKids = cur ? all.some(n => n.parentId === cur.id) : false
   const curReview = cur ? review.filter(r => { const it = d.items.find(i => i.sku === r.sku); return it?.catId && subtreeIds(all, cur.id).includes(it.catId) }) : []
@@ -122,6 +124,11 @@ export function CategoryTree() {
               {!inherited.length && !own.length && <tr><td colSpan={6} className="muted small">None yet.</td></tr>}
             </tbody></table></div>
           {canEdit && cur.active && <div className="inline-form"><button className="link small" onClick={() => setAttr({ name: '', unit: '', kind: 'text', options: [], optionsText: '', required: false, filterable: true })} data-testid="cat-attr-add">Add an attribute</button></div>}
+          {canEdit && families.length > 0 && <div data-testid="cat-families">
+            <h3 className="form-sub">{tx('Product families here')}</h3>
+            <p className="small muted">{tx('A new attribute or value is not put on them by itself. Add it to a family here, with the new variants to make.')}</p>
+            <ul className="small cat-families">{families.map(f => <li key={f.sku}><span>{f.sku} · {f.name}</span> <Btn size="sm" onClick={() => openDrawer({ kind: 'family-extend', sku: f.sku })} data-testid={`cat-extend-${f.sku}`}>{tx('Add attributes or variants')}</Btn></li>)}</ul>
+          </div>}
           {curReview.length > 0 && <>
             <h3 className="form-sub">Items to review</h3>
             <p className="small muted">These items were saved before a required attribute was added. They still work; open one to fill it in.</p>
