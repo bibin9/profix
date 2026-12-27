@@ -118,7 +118,7 @@ test('the same place in Arabic, in the dark and Classic looks and on a tablet; t
   const { all, so } = await records(page); const three = all.filter(r => ['sales-order', 'transfer', 'project', 'customer'].includes(r.name))
   const prefs = (v: object) => page.evaluate(x => localStorage.setItem('qanat.prefs', JSON.stringify({ ...JSON.parse(localStorage.getItem('qanat.prefs') || '{}'), ...x })), v)
   await post(page, `/sales-orders/${so.id}/confirm`).catch(() => null)
-  for (const [name, view, pref] of [['arabic-dark', DESK, { lang: 'ar', dark: true }], ['arabic-phone', PHONE, { lang: 'ar', dark: false }], ['classic', DESK, { lang: 'en', dark: false, theme: 'classic' }], ['tablet', { width: 820, height: 1180 }, { lang: 'en', dark: false }], ['tablet-wide', { width: 1180, height: 820 }, { lang: 'en' }]] as const) {
+  for (const [name, view, pref] of [['arabic-dark', DESK, { lang: 'ar', dark: true }], ['arabic-phone', PHONE, { lang: 'ar', dark: false }], ['classic', DESK, { lang: 'en', dark: false, theme: 'classic' }], ['tablet', { width: 820, height: 1180 }, { lang: 'en', dark: false }], ['tablet-wide', { width: 1180, height: 820 }, { lang: 'en' }], ['largest-text', DESK, { lang: 'en', theme: 'teal', textSize: 'larger' }], ['largest-text-phone', PHONE, { lang: 'en', textSize: 'larger' }]] as const) {
     await page.setViewportSize(view); await prefs(pref); const seen: Spot[] = []
     for (const r of three.filter(x => x.name !== 'sales-order')) {
       await open(page, r.spec); const e = await spot(page, 'edit'), d = await spot(page, 'del'); await shot(page, `look-${name}-${r.name}`)

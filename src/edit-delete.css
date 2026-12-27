@@ -6,10 +6,11 @@
 .ed-slots { display: flex; align-items: center; gap: 8px; flex: none; margin-inline-start: auto; }
 .ed-slots:not(:has(.btn)) { display: none; }
 .ed-slot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-height: 1px; }
-.ed-edit { min-width: 136px; }
+/* the places widen with the text size the person picked, so a longer word never moves the other button */
+.ed-edit { min-width: max(136px, calc(var(--fs) * 9.07)); }
 /* the Arabic words are a little longer */
-[dir="rtl"] .ed-edit { min-width: 148px; }
-.ed-del { min-width: 100px; }
+[dir="rtl"] .ed-edit { min-width: max(148px, calc(var(--fs) * 9.87)); }
+.ed-del { min-width: max(100px, calc(var(--fs) * 6.67)); }
 .ed-slot > .btn { flex: 1 0 auto; justify-content: center; white-space: nowrap; margin: 0; }
 /* at the top of the heading, however tall it is, so they are at the same height on every record */
 .drawer-head > .ed-slots, .drawer-head > .drawer-top-actions { align-self: flex-start; }
