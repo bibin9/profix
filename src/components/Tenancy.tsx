@@ -16,7 +16,7 @@ import { EDITIONS, INDUSTRIES, type EditionId, type IndustryId } from '../lib/in
 import { COUNTRY_PACKS, type CountryId } from '../lib/country'
 import { Badge, Btn, PageHeader, Section, KV } from './ui'
 import { Tagline, Wordmark } from './Art'
-import { cx, fmtDate } from '../lib/util'
+import { cx, fmtDate, tabTitle } from '../lib/util'
 
 /* ---------- which company is open ---------- */
 interface TenantCtx { tenant: Tenant; tenantId: string; switchTo: (id: string, o?: { signIn?: boolean }) => void; reload: () => void; refresh: () => void; version: number }
@@ -32,8 +32,7 @@ export function TenantRoot({ children }: { children: (key: string) => ReactNode 
   useEffect(() => {
     // the company's own address: ?org=<slug>, so a link opens the right books
     try { const u = new URL(location.href); if (u.searchParams.get('org') !== tenant.slug) { u.searchParams.set('org', tenant.slug); history.replaceState(history.state, '', u) } } catch { /* ignore */ }
-    document.title = `${tenant.name} · PROfix`
-  }, [tenant.slug, tenant.name])
+  }, [tenant.slug])
   const switchTo = useCallback((id: string, o?: { signIn?: boolean }) => {
     setCurrentTenant(id); ensureBooks(id, bookMakers())
     if (o?.signIn) ss.set('qanat.auth', 'u1')
@@ -44,6 +43,16 @@ export function TenantRoot({ children }: { children: (key: string) => ReactNode 
   const reload = useCallback(() => { setVersion(v => v + 1); setNonce(n => n + 1) }, [])
   const refresh = useCallback(() => setVersion(v => v + 1), [])
   return <TC.Provider value={{ tenant, tenantId: tid, switchTo, reload, refresh, version }}>{children(`${tid}:${nonce}`)}</TC.Provider>
+}
+
+/** The browser tab names the company that is open, by the trade name in Company Profile, as the menu does (27 Dec: it used to
+ * read this browser's own saved list of sample companies, so a renamed company kept its old name in the tab). On the server
+ * nobody's company is known before sign-in or after sign-out, so the tab then says only what the product is. */
+export function useTabTitle() {
+  const { server, serverReady, signedIn, sessionHeld, data } = useApp()
+  const { tenant } = useTenant()
+  const name = server ? (serverReady && (signedIn || sessionHeld) ? data.company.name : '') : signedIn ? data.company.name : tenant.name
+  useEffect(() => { document.title = tabTitle(name) }, [name])
 }
 
 /** #/admin opens the platform console. */

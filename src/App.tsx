@@ -61,7 +61,7 @@ import { FS_TAB_KEY, insideOf } from './lib/oneHome'
 import { NavigationSettings, DemoSettings, CompanySettings, DangerZonePage } from './pages/Settings'
 import { UsersRoles } from './pages/Users'
 import { cx } from './lib/util'
-import { AdminConsole, BlockedCompany, OrganizationPage, TenantRoot, useAdminRoute, useTenant } from './components/Tenancy'
+import { AdminConsole, BlockedCompany, OrganizationPage, TenantRoot, useAdminRoute, useTabTitle, useTenant } from './components/Tenancy'
 import { ServerCompaniesPage } from './components/ServerCompanies'
 import { SERVER, isLightScreen, loadStats } from './lib/server'
 import { accessBlock, ls, ss } from './lib/tenants'
@@ -106,6 +106,7 @@ function BooksWait() {
 }
 function Gate() {
   const { signedIn, server, serverReady, sessionHeld } = useApp()
+  useTabTitle()
   // the session ended with work open: the screen stays mounted (and inert) behind the sign-in, so nothing typed is lost (UX-022)
   if (server && serverReady && (signedIn || sessionHeld)) return <><Main held={sessionHeld} />{sessionHeld && <FocusBox className="session-held" testid="session-held" label={t('Sign in again')} onKeyDown={e => e.stopPropagation()}><ServerLogin /></FocusBox>}</>
   if (server) return !serverReady ? <ServerWait /> : <><ServerLogin /><Toasts /></>
