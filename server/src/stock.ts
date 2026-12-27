@@ -209,10 +209,21 @@ function checkBatchSum(sku: string, qty: Decimal, batches: { batchNo: string; qt
   if (!sum.eq(qty)) throw badRequest(`${sku}: the batches add up to ${sum.toFixed()}, but the line is ${qty.toFixed()}.`)
 }
 
+function checkDates(sku: string, hasExpiry: boolean, b: BatchIn) {
+  if (hasExpiry && !b.expiryDate) throw badRequest(`${sku}: enter the expiry date of batch ${b.batchNo}.`)
+  if (b.mfgDate && b.expiryDate && b.expiryDate <= b.mfgDate) throw badRequest(`${sku}: batch ${b.batchNo} expires before it was made.`)
+}
 /** Register a batch number or check it against what is already known. */
 async function ensureBatch(tx: Tx, companyId: string, sku: string, hasExpiry: boolean, b: BatchIn) {
   const known = (await tx.query<{ mfg_date: string | null; expiry_date: string | null }>('SELECT mfg_date, expiry_date FROM item_batch WHERE company_id=$1 AND sku=$2 AND batch_no=$3', [companyId, sku, b.batchNo])).rows[0]
   if (known) {
+    // 27 Dec: every document that moved this batch was edited or deleted since, so this one says its dates
+    const differs = (b.expiryDate ?? null) !== known.expiry_date || (b.mfgDate ?? null) !== known.mfg_date
+    if (differs && !(await tx.query('SELECT 1 FROM stock_move WHERE company_id=$1 AND sku=$2 AND batch_no=$3 LIMIT 1', [companyId, sku, b.batchNo])).rowCount) {
+      checkDates(sku, hasExpiry, b)
+      await tx.query('UPDATE item_batch SET mfg_date=$4, expiry_date=$5 WHERE company_id=$1 AND sku=$2 AND batch_no=$3', [companyId, sku, b.batchNo, b.mfgDate ?? null, b.expiryDate ?? null])
+      return
+    }
     if (b.expiryDate && known.expiry_date && b.expiryDate !== known.expiry_date)
       throw badRequest(`${sku}: batch ${b.batchNo} is already recorded with expiry ${known.expiry_date}, not ${b.expiryDate}.`)
     if (b.mfgDate && known.mfg_date && b.mfgDate !== known.mfg_date)
@@ -225,8 +236,7 @@ async function ensureBatch(tx: Tx, companyId: string, sku: string, hasExpiry: bo
     }
     return
   }
-  if (hasExpiry && !b.expiryDate) throw badRequest(`${sku}: enter the expiry date of batch ${b.batchNo}.`)
-  if (b.mfgDate && b.expiryDate && b.expiryDate <= b.mfgDate) throw badRequest(`${sku}: batch ${b.batchNo} expires before it was made.`)
+  checkDates(sku, hasExpiry, b)
   await tx.query('INSERT INTO item_batch (company_id, sku, batch_no, mfg_date, expiry_date) VALUES ($1,$2,$3,$4,$5)', [companyId, sku, b.batchNo, b.mfgDate ?? null, b.expiryDate ?? null])
 }
 

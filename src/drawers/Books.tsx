@@ -1,4 +1,4 @@
-import { lotGap } from '../components/BatchBoxes'
+import { lotGap } from '../lib/lots'
 import { ProgressStrip } from './ProgressPanel'
 import { DescInput, WithTax } from '../components/LinePrice'
 import { useItemRate } from '../lib/priceTax'

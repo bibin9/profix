@@ -14,7 +14,8 @@ import { cx, fmtAED, round2, today } from '../lib/util'
 import { t, tf } from '../lib/i18n'
 import { hasWords, searchWords } from '../lib/rowSearch'
 import { usePages } from '../components/PagedRows'
-import { BatchBoxes, LotGapNote, lotGap, type Lot } from '../components/BatchBoxes'
+import { BatchBoxes, LotGapNote } from '../components/BatchBoxes'
+import { lotGap, type Lot } from '../lib/lots'
 import { draftTitle } from '../lib/draftTitle'
 
 /** What is counted: the warehouse, the quantities typed, and the differences they make. */
@@ -43,7 +44,7 @@ export function useCount(draft?: DraftEdit) {
   // one Save (22 Dec): kept as a draft, with what the system showed for each item so a later movement can be pointed out
   const save = () => {
     let kept = false
-    const lines = entered.map(s => ({ sku: s.sku, qty: read(s.sku)!, ...(read(s.sku)! > s.book && lots[s.sku] ? { lot: lots[s.sku] } : {}) }))
+    const lines = entered.map(s => ({ sku: s.sku, qty: read(s.sku)!, ...(read(s.sku)! > s.book && lots[s.sku] ? { lot: lots[s.sku], over: read(s.sku)! - s.book } : {}) }))
     void serverAct(async () => {
       const r = await asDraft({ docType: 'stock_count', edit: draft, form: { wh, counts, lots, system: Object.fromEntries(entered.map(s => [s.sku, s.book])) },
         summary: { party: idx.whs.get(wh)?.name ?? '', date: today(), text: tf('{n} items counted, {d} differences', { n: entered.length, d: diffs.length }) } }, () => stockCountOnServer(wh, lines))

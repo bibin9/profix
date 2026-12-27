@@ -385,11 +385,13 @@ export interface RFQ {
   award?: { supplierId: string; reason?: string; by: string; on: string }; poId?: string
 }
 /** A goods receipt as posted. Lines with poLineNo come from the order; the others (lineNo) are its own and billed from here. */
+/** One batch a goods receipt line came in with, and how many. */
+export interface ReceivedLot { batchNo: string; qty: string; mfgDate?: string | null; expiryDate?: string | null }
 export interface GoodsReceiptDoc {
   id: string; no: string; date: string; poId?: string; supplierId: string; wh: string; branchId: string; deliveryNote: string
   lines: { lineNo: number | null; poLineNo: number | null; sku: string; description: string; qty: number; cost: number; value: number; toBill: number; billed: number
     /** BR-40: the order this line came in on (a receipt can take several orders of one supplier); BR-38: the unit counted in */
-    poId?: string; poNo?: string; uom?: string; uomFactor?: number; mix?: boolean }[]
+    poId?: string; poNo?: string; uom?: string; uomFactor?: number; mix?: boolean; batches?: ReceivedLot[] }[]
   /** BR-40: every order received on this receipt (more than one when several orders came in one delivery) */
   orders?: { id: string; docNo: string }[]
 }

@@ -1,6 +1,7 @@
 import { ItemCols, ItemFacts, ItemHeads } from '../components/ItemFacts'
 import { ItemLink } from '../components/ProfileLink'
-import { BatchBoxes, LotGapNote, lotGap, type Lot } from '../components/BatchBoxes'
+import { BatchBoxes, LotGapNote } from '../components/BatchBoxes'
+import { lotGap, type Lot } from '../lib/lots'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactElement } from 'react'
 import { MasterSelect, WrapSelect } from '../components/MasterSelect'
 import { LazyOptions } from '../components/LazyOptions'
