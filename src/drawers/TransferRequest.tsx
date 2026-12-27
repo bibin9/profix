@@ -180,7 +180,7 @@ export function TransferRequestPopups({ t, fromName, toName, ask: [ask, setAsk] 
   const done = () => { setAsk(null) }
   if (!ask) return null
   return createPortal(<>
-    {ask === 'approve' && <Modal wide title={tf('Approve request {no}', { no: t.no })} onClose={done} testid="trq-approve-popup" actions={<>
+    {ask === 'approve' && <Modal entry wide title={tf('Approve request {no}', { no: t.no })} onClose={done} testid="trq-approve-popup" actions={<>
       <Btn variant="primary" icon={<Check size={16} />} disabled={busy || !!approveWhy} title={approveWhy || undefined} data-testid="trq-approve-save"
         onClick={() => void serverAct(() => approveTransferOnServer(t.id, approveLines.map(l => ({ lineNo: l.lineNo, qty: l.qty, ...(l.qty < l.asked ? { reason: l.reason } : {}) }))),
           r => r.status === 'part_approved' ? tf('{no} part approved. {who} has been told. Dispatch it when it is ready.', { no: r.docNo, who: toName }) : tf('{no} approved. {who} has been told. Dispatch it when it is ready.', { no: r.docNo, who: toName })).then(r => { if (r) done() })}>{tx('Approve')}</Btn>

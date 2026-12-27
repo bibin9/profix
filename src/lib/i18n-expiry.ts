@@ -13,6 +13,12 @@ export const EXPIRY_AR: Record<string, string> = {
   'Some documents are not issued yet. Alert me until their dates are filled in.': 'بعض المستندات لم تصدر بعد. نبّهني حتى تُدخل تواريخها.',
   'Enter the expiry date of: {list}. If one is not issued yet, tick the box above.': 'أدخل تاريخ انتهاء: {list}. إذا لم يصدر أحدها بعد فضع علامة في المربع أعلاه.',
   'Enter the expiry date of: {list}.': 'أدخل تاريخ انتهاء: {list}.', 'Enter the expiry date of the batch.': 'أدخل تاريخ انتهاء الدفعة.', '{sku} on {no}: enter the expiry date of its batch.': '{sku} في {no}: أدخل تاريخ انتهاء دفعته.',
+  // 27 Dec: the batch boxes on every form that brings goods in
+  '{sku} on {no}': '{sku} في {no}', '{sku} is tracked by batch: enter its batch number.': '{sku} يُتابع بالدفعات: أدخل رقم دفعته.',
+  '{sku} is tracked by batch: enter its batch number and expiry date.': '{sku} يُتابع بالدفعات: أدخل رقم دفعته وتاريخ انتهائها.',
+  '{sku}: enter the expiry date of its batch.': '{sku}: أدخل تاريخ انتهاء دفعته.', '{sku}: the expiry date must be after the made-on date.': '{sku}: يجب أن يكون تاريخ الانتهاء بعد تاريخ الصنع.',
+  'Batch {no}, expires {date}': 'الدفعة {no}، تنتهي في {date}',
+  'Click Edit to enter the batch under the quantity, then save and submit again.': 'اضغط تعديل لإدخال الدفعة تحت الكمية، ثم احفظ وأرسل من جديد.',
   'Date missing': 'التاريخ ناقص', '{list}: date missing': '{list}: التاريخ ناقص', 'Add date': 'إضافة التاريخ', 'Save date': 'حفظ التاريخ', '{doc} expiry: {name}': 'انتهاء {doc}: {name}', '{doc} for {name}: expiry {date} saved.': '{doc} لـ {name}: حُفظ تاريخ الانتهاء {date}.',
   'Number on the document': 'الرقم على المستند', 'Expires on': 'ينتهي في', 'Leave blank to keep the number on file': 'اتركه فارغاً للإبقاء على الرقم المحفوظ',
   'Added as {no}, joining today and paid in cash. Add the bank, labour card, and visa and passport expiry on the employee.': 'أُضيف برقم {no}، يلتحق اليوم ويُدفع له نقداً. أضف البنك وبطاقة العمل وتاريخي انتهاء التأشيرة وجواز السفر على سجل الموظف.',
