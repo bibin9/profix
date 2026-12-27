@@ -34,7 +34,6 @@ import { PriceHistoryButton } from '../components/PriceHistory'
 import { billBalance, billStatus, waitingReceipts, createBillFromPO, createExpenseBill, paySupplier, unbilledReceipts, billPoIds, addJournal, ACC, balances, journalFor } from '../lib/accounting'
 import { bankAfterPayment } from '../lib/docFacts'
 import { fundedAccount } from '../lib/moneyfigures'
-import { lastPurchaseRate } from '../lib/trade'
 import type { ManualJournal } from '../lib/types'
 import { fmtAED, fmtDate, today, round2, currencyCode, fmtQty } from '../lib/util'
 import { releaseHold } from '../lib/buying'
@@ -358,7 +357,7 @@ export function BillNew({ poId, supplierId, einv, draft }: { poId?: string; supp
           <Field label="Supplier" required={server} wide><MasterSelect kind="supplier" noOpen className={amber('supplier')} value={sup} onChange={v => setSup(v)} testid="bill-items-supplier"><option value="">{tx('Choose…')}</option>{idx.data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>{sup && <PartyBalance type="suppliers" id={sup} />}</Field>
           <Field label="Goods arrive in" required={server} wide hint="The bill receives them into stock: no PO or goods receipt needed"><MasterSelect kind="warehouse" noOpen value={wh} onChange={setWh} testid="bill-wh">{myWhs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
           <div className="field-wide">
-            <div data-testid="bill-items"><LineEditor lots wh={wh} side="buy" party={sup || undefined} withNet lines={glines} onChange={setGlines} amountLabel="Unit price (before VAT)" defaultAmount={i => (sup ? lastPurchaseRate(idx.data, sup, i.sku)?.price : undefined) ?? i.cost}
+            <div data-testid="bill-items"><LineEditor lots wh={wh} side="buy" party={sup || undefined} withNet lines={glines} onChange={setGlines} amountLabel="Unit price (before VAT)" defaultAmount={i => i.cost}
               taxCol={server && gTaxCodes?.length ? { all: gTaxCodes, choices: taxChoices(gTaxCodes, 'buy', gsup?.vatTreatment), defaultFor: gTax, locked: gsup?.vatTreatment === 'overseas' } : undefined} /></div>
             {/* UAT 16 Dec: the sum of the lines, VAT and the total, in the same panel as the sales order */}
             <AdjustTotals sum={gsum} a={adj} id="bill-items" testid="bill-items-total" grandId="bill-items-grand"><div className="pt-row small muted"><span>{tx("VAT by each item's tax code")}</span></div></AdjustTotals>

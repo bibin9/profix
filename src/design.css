@@ -202,6 +202,14 @@ html.dark .pg-actions-quiet .btn-primary { color: var(--text); }
 .dt-tools.cat-search { padding: 0 0 8px; border-bottom: 0; }
 .cat-tree .cat-row.found > .link { font-weight: 700; background: var(--teal-soft); border-radius: 4px; padding: 0 4px; }
 .var-axis { margin: 6px 0; }
+/* 27 Dec: adding to a family; each attribute with its values, and on a phone room for a finger */
+.fam-extend .var-axis { padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+.fam-extend .var-axis > .chips { padding-inline-start: 0; margin: 6px 0; }
+.fam-extend .var-axis > .check-row, .fam-extend [data-testid="ext-existing"] > .check-row { display: flex; align-items: center; justify-content: flex-start; gap: 10px; margin: 0; padding: 0; border: 0; background: none; }
+.fam-extend .var-axis .inline-form { flex-wrap: wrap; }
+.cat-families { list-style: none; margin: 0; padding: 0; }
+.cat-families li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+@media (max-width: 760px) { .fam-extend .var-axis .check-row { min-height: 40px; } .fam-extend .var-axis > .link { min-height: 40px; } }
 .var-axis .chips { display: flex; flex-wrap: wrap; gap: 4px 14px; padding-inline-start: 26px; }
 /* the variant preview: the name column takes the spare width, so a full name such as "Hammermill Copy Paper 80 A3" shows uncut */
 [data-testid="variant-preview"] .var-name { width: 100%; min-width: 260px; }
