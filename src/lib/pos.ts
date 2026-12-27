@@ -19,7 +19,7 @@ export interface PosShift {
   id: string; no: string; terminalId: string; openedBy: string; openedOn: string; float: number; status: 'Open' | 'Closed'
   closedOn?: string; closedBy?: string; counted?: number; expected?: number; variance?: number; journalNo?: string
 }
-export interface PosLine { sku: string; qty: number; price: number; discPct?: number }
+export interface PosLine { sku: string; qty: number; price: number; discPct?: number; /** 27 Dec (server): the batches it is sold from, where they are chosen */ batches?: import('./batchPick').OutBatch[] }
 export interface PosSale {
   id: string; no: string; shiftId: string; date: string; invoiceId: string; customerId: string
   lines: { sku: string; qty: number; price: number; discPct: number; net: number }[]
