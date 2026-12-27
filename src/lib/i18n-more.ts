@@ -3347,4 +3347,8 @@ export const MORE_AR: Record<string, string> = {
   'Month posted': 'شهر مرحّل',
   'Appraisal': 'تقييم',
   'User of this branch': 'مستخدم لهذا الفرع',
+  'Invoice a sales order instead (optional):': 'أصدر فاتورة لأمر بيع بدلاً من ذلك (اختياري):',
+  'It opens with Invoice with changes: change rates, leave lines out or add items.': 'يُفتح مع «فوترة مع تعديلات»: غيّر الأسعار أو اترك بنودًا أو أضف أصنافًا.',
+  'Copy from a quotation (optional):': 'انسخ من عرض سعر (اختياري):',
+  'The order opens with its lines; change, add or remove any of them before you confirm.': 'يُفتح الأمر ببنوده؛ غيّر أيًا منها أو أضف أو احذف قبل التأكيد.',
 }

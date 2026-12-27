@@ -84,7 +84,7 @@ export function ReviewPost({ kind, title, intro, lines, costEditable, fx, onClos
       if (await onPost({ qty: Object.fromEntries(lines.map(l => [l.key, q(l)])), cost: changed, note: note.trim(), ...(landed.value ? { landed: landed.value } : {}), ...(invoice ? { advances: adv.body, adv: adv.form } : {}) })) onClose()
     } finally { setPosting(false) }
   }
-  return <Modal wide title={title} onClose={onClose} testid={receipt ? 'grn-review' : 'dn-review'}
+  return <Modal entry wide title={title} onClose={onClose} testid={receipt ? 'grn-review' : 'dn-review'}
     actions={<><Btn variant="primary" icon={receipt ? <PackageCheck size={16} /> : <Truck size={16} />} disabled={busy || posting || !any || !!over || !!badCost || !!landed.gap || !!adv.gap || short.some(x => x.stops)} title={landed.gap || adv.gap || undefined} onClick={() => void post()} data-testid="review-post">Save</Btn>
       <Btn onClick={onClose} data-testid="review-back">Cancel</Btn></>}>
     <p className="muted small" data-testid="review-intro">{intro}</p>

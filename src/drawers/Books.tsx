@@ -65,7 +65,7 @@ function useServerBillLines(id: string) {
 /** UAT 11 Dec: the bill's lines (item or account, quantity, price, net and VAT), as the invoice panel shows its own. */
 function BillLines({ rows, net, vat, total, fx, discount, roundOff }: { rows: BillLineRow[] | null; net: number; vat: number; total: number; /** on the whole bill (26 Dec) */ discount?: number; roundOff?: number; fx?: { currency: string; rate: number } }) {
   const { idx } = useApp()
-  return <Section title="Lines">
+  return <Section title="Lines" className="lines-lead">
     {!rows ? <p className="small muted">{t('Loading…')}</p> : !rows.length ? <p className="small muted" data-testid="bill-lines-none">{t('No lines recorded on this bill.')}</p>
       : <table data-qcols="4" className="dt dt-stack" data-testid="bill-lines"><thead><tr><th>{t('Item or account')}</th><ItemHeads /><th className="num">{t('Qty')}</th><th className="num">{t('Unit price')}</th><th className="num">{t('Net')}</th><th className="num">{t('VAT')}</th></tr></thead>
         <tbody>{rows.map(l => <tr key={l.key} data-testid={`bill-line-${l.sku ?? l.account ?? l.key}`}>
@@ -340,7 +340,7 @@ export function BillNew({ poId, supplierId, einv, draft }: { poId?: string; supp
       {reading && <BillPoints rows={points} newSupplier={reading.fill.newSupplier} onTick={tick} onSupplier={mode === 'po' ? pickPoSup : setSup} />}
       <div className="seg" role="tablist" style={{ marginBottom: 12 }}>{poTab && <button role="tab" className={mode === 'po' ? 'on' : ''} onClick={() => setMode('po')}>{tx('Match a purchase order')}</button>}{server && <button role="tab" className={mode === 'items' ? 'on' : ''} onClick={() => setMode('items')} data-testid="bill-mode-items">{tx('Items (no PO)')}</button>}<button role="tab" className={mode === 'expense' ? 'on' : ''} onClick={() => setMode('expense')}>{tx('Expense (no PO)')}</button></div>
       {/* 14 Dec (combine pending documents): the supplier's received, unbilled orders on one bill */}
-      {server && mode === 'po' && poSup && <PendingForParty kind="bill" partyId={poSup} />}
+      {server && mode === 'po' && poSup && !draft?.amend && <PendingForParty kind="bill" partyId={poSup} />}
       {/* round 3 (13 Dec): a supplier marked "UAE, not VAT registered" charges no VAT, and none on their bill can be claimed */}
       {server && (() => { const sid = mode === 'po' ? billable.find(p => p.id === po)?.supplierId : sup; const sp = sid ? idx.data.suppliers.find(x => x.id === sid) : undefined
         return sp?.vatStatus === 'unregistered' ? <p className="small warn-text" role="note" data-testid="bill-unregistered">{sp.name} is not registered for VAT: their invoice should carry no VAT, and VAT on it cannot be claimed. Check the VAT before saving.</p> : null })()}
