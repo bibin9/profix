@@ -471,7 +471,9 @@ export async function inventoryRoutes(app: FastifyInstance) {
     const b = z.object({ date: docDate, wh: z.string().min(1), notes: z.string().trim().max(500).default(''),
       counts: z.array(z.object({ sku: z.string().trim().toUpperCase().min(1), qty: countIn,
         // 27 Dec: more counted than the books hold of an item tracked by batch: the batch the extra goods are from
-        batch: BatchInZ.omit({ qty: true }).optional() })).min(1, 'Enter at least one counted quantity.').max(5000) }).parse(req.body)
+        batch: BatchInZ.omit({ qty: true }).optional(),
+        // or the batches, where the extra goods are from several, each with its quantity
+        batches: z.array(BatchInZ).max(200).optional() })).min(1, 'Enter at least one counted quantity.').max(5000) }).parse(req.body)
     const seen = new Set<string>()
     for (const c of b.counts) { if (seen.has(c.sku)) throw badRequest(`${c.sku} is counted twice.`); seen.add(c.sku) }
     return withCompany(db, p.companyId, async tx => {
@@ -479,7 +481,7 @@ export async function inventoryRoutes(app: FastifyInstance) {
       requireBranch(p, w.branchId)
       const book = new Map((await tx.query<{ sku: string; on_hand: string }>(
         'SELECT sku, on_hand FROM stock_balance WHERE company_id=$1 AND wh=$2 AND sku = ANY($3) FOR UPDATE', [p.companyId, b.wh, [...seen]])).rows.map(r => [r.sku, D(r.on_hand)]))
-      const lines = b.counts.map(c => { const qty = c.qty.minus(book.get(c.sku) ?? D(0)); return { sku: c.sku, qty, ...(c.batch && qty.isPos() ? { batches: [{ ...c.batch, qty }] } : {}) } }).filter(l => !l.qty.isZero())
+      const lines = b.counts.map(c => { const qty = c.qty.minus(book.get(c.sku) ?? D(0)); return { sku: c.sku, qty, ...(qty.gt(0) && c.batches?.length ? { batches: c.batches } : c.batch && qty.gt(0) ? { batches: [{ ...c.batch, qty }] } : {}) } }).filter(l => !l.qty.isZero())
       const counted = b.counts.map(c => ({ sku: c.sku, book: (book.get(c.sku) ?? D(0)).toFixed(), counted: c.qty.toFixed() }))
       if (!lines.length) {
         await audit(tx, p, 'count', 'warehouse', b.wh, null, { date: b.date, items: counted.length, differences: 0 }, req.ip)
@@ -966,11 +968,11 @@ export async function inventoryRoutes(app: FastifyInstance) {
     return (await cq(db, p.companyId,
       `SELECT s.sku, i.name, s.wh, w.name AS "whName", w.branch_id AS "branchId", s.batch_no AS "batchNo", b.mfg_date AS "mfgDate", b.expiry_date AS "expiryDate",
               s.on_hand AS "onHand", b.expiry_date - $5::date AS "daysToExpiry", COALESCE(b.expiry_date <= $5::date, false) AS expired,
-              COALESCE(m.came_in, 0) AS "cameIn", COALESCE(m.sold, 0) AS sold, COALESCE(m.came_in, 0) - COALESCE(m.sold, 0) - s.on_hand AS "otherOut",
+              COALESCE(m.came_in, 0) + GREATEST(-COALESCE(m.sold, 0), 0) AS "cameIn", GREATEST(COALESCE(m.sold, 0), 0) AS sold, COALESCE(m.came_in, 0) - COALESCE(m.sold, 0) - s.on_hand AS "otherOut",
               to_char(m.first_in, 'YYYY-MM-DD') AS "firstIn", m.first_doc AS "firstDoc"
          FROM stock_batch s JOIN item_batch b ON b.company_id=s.company_id AND b.sku=s.sku AND b.batch_no=s.batch_no
          JOIN item i ON i.company_id=s.company_id AND i.sku=s.sku JOIN warehouse w ON w.company_id=s.company_id AND w.id=s.wh
-         -- sold: sent on delivery notes, less what customers brought back
+         -- sold: sent on delivery notes, less what customers brought back; more brought back than was sold from here came in with the return
          LEFT JOIN (SELECT sku, wh, batch_no, sum(qty_in) FILTER (WHERE kind <> 'return_in') AS came_in,
                            COALESCE(sum(qty_out) FILTER (WHERE doc_type = 'DN'), 0) - COALESCE(sum(qty_in) FILTER (WHERE kind = 'return_in'), 0) AS sold,
                            min(move_date) FILTER (WHERE qty_in > 0) AS first_in, (array_agg(doc_no ORDER BY move_date, id) FILTER (WHERE qty_in > 0))[1] AS first_doc

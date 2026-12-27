@@ -1,4 +1,6 @@
-import { BatchBoxes, LotGapNote, lotGap, type Lot } from '../components/BatchBoxes'
+import { Packs } from '../components/Packs'
+import { BatchBoxes, LotGapNote } from '../components/BatchBoxes'
+import { lotGap, lotSaid, type Lot } from '../lib/lots'
 import { BatchPick } from '../components/BatchPick'
 import { fitPick, type OutBatch } from '../lib/batchPick'
 import { AdjustTotals, adjustSum, useAdjust, type AdjustForm } from '../components/Adjust'
@@ -9,7 +11,7 @@ import { itemFactsOf } from '../lib/itemFacts'
 import { grnBilling } from '../lib/grnBilling'
 import { RelatedDocs } from './Related'
 import { ItemCols, ItemHeads } from '../components/ItemFacts'
-import { compound } from '../lib/units'
+import { compound, compoundHint } from '../lib/units'
 import { draftTitle, keptDate } from '../lib/draftTitle'
 import { DraftsFrom, useDraftsFrom } from './PostingDraft'
 import { buyTaxDefault, rateOf, saleTaxDefault, taxChoices, useTaxCodes } from '../lib/taxCodes'
@@ -242,7 +244,7 @@ export function GRNMulti({ supplierId, poId, fromForm, draft }: { supplierId?: s
           <tbody>{chosen.map(r => <tr key={k(r)} className={lineOn(r) ? undefined : 'muted'} data-testid={`grn-multi-line-${r.docNo}-${r.lineNo}`}>
             <td className="sel-cell"><SelCheck state={lineOn(r)} onChange={() => setOffLines(s => toggleSel(s, k(r)))} label={`${tr('Receive')} ${r.docNo} ${tr('line')} ${r.lineNo}`} testid={`grn-multi-line-on-${r.docNo}-${r.lineNo}`} /></td>
             <td className="lc-info lc-name">{r.docNo} · {r.lineNo}</td><td className="lc-info"><b>{r.sku}</b> <span className="muted">{r.name}</span></td><ItemCols sku={r.sku} desc={r.description} />
-            <td className="num" data-label={tr('Ordered')}>{fmtQty(Number(r.qty))}</td><td className="num" data-label={tr('Received')}>{fmtQty(Number(r.received))}</td><td className="num" data-label={tr('Still to receive')}>{fmtQty(Number(r.toReceive))}<span className="muted small">{unit(r)}</span></td>
+            <td className="num" data-label={tr('Ordered')}><span>{fmtQty(Number(r.qty))}<Packs sku={r.sku} qty={Number(r.qty)} /></span></td><td className="num" data-label={tr('Received')}>{fmtQty(Number(r.received))}</td><td className="num" data-label={tr('Still to receive')}><span>{fmtQty(Number(r.toReceive))}{compoundHint(idx.items.get(r.sku), Number(r.toReceive)) ? <Packs sku={r.sku} qty={Number(r.toReceive)} /> : <span className="muted small">{unit(r)}</span>}</span></td>
             <td className="num lc-info" data-label={tr('Receive now')}><input type="number" className="amt" min={0} max={Number(r.toReceive)} disabled={!lineOn(r)} value={qty[k(r)] ?? r.toReceive.replace(/\.?0+$/, '')} onChange={e => setQty(x => ({ ...x, [k(r)]: e.target.value }))} aria-label={`Receive quantity for ${r.docNo} line ${r.lineNo}`} data-testid={`grn-multi-qty-${r.docNo}-${r.lineNo}`} />
               {lineOn(r) && <BatchBoxes sku={r.sku} qty={q(r)} lot={lots[k(r)]} onChange={lot => setLots(x => ({ ...x, [k(r)]: lot }))} testid="grn-multi" id={`${r.docNo}-${r.lineNo}`} label={`${r.docNo} line ${r.lineNo}`} />}</td>
             <td className="num" data-label={tr('Cost')}>{fmtAED(Number(r.netUnit))}</td>
@@ -313,7 +315,7 @@ export function GRNView({ id, draft }: { id: string; draft?: DraftEdit }) {
       <Section title="Lines" className="lines-lead">
         <table data-qcols="5" className="dt dt-stack" data-testid="grn-lines"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th>{tx('From')}</th><th className="num">{tx('Qty')}</th><th className="num">{tx('Cost')}</th><th className="num">{tx('Value')}</th>{vouchers.length > 0 && <><th className="num">{tx('Landed cost')}</th><th className="num">{tx('Cost per unit after')}</th></>}<th className="num">{tx('Billed')}</th></tr></thead>
           <tbody>{g.lines.map((l, i) => <tr key={i}><td><b><ItemLink sku={l.sku} /></b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><ItemCols sku={l.sku} desc={l.description} />
-            <td>{l.poLineNo !== null ? (g.orders && l.poNo ? `${l.poNo} · line ${l.poLineNo}` : 'Order line') : <span className="muted">Not on an order</span>}{l.uom && l.uomFactor ? <div className="muted small">{tr('Counted in')} {l.uom} ({l.uomFactor} {idx.items.get(l.sku)?.uom ?? ''})</div> : null}{l.mix ? <div className="muted small" data-testid={`grn-mix-${l.sku}`}>{tr('Mixed units')}: {compound(idx.items.get(l.sku), l.qty)}</div> : null}</td><td className="num">{fmtQty(l.qty)}</td><td className="num"><FxAmt aed={l.cost} fx={lineFx(l.poId)} testid={`grn-fx-cost-${l.sku}`} /></td><td className="num"><FxAmt aed={l.value} fx={lineFx(l.poId)} testid={`grn-fx-value-${l.sku}`} /></td>
+            <td>{l.poLineNo !== null ? (g.orders && l.poNo ? `${l.poNo} · line ${l.poLineNo}` : 'Order line') : <span className="muted">Not on an order</span>}{l.uom && l.uomFactor ? <div className="muted small">{tr('Counted in')} {l.uom} ({l.uomFactor} {idx.items.get(l.sku)?.uom ?? ''})</div> : null}{l.mix ? <div className="muted small" data-testid={`grn-mix-${l.sku}`}>{tr('Mixed units')}: {compound(idx.items.get(l.sku), l.qty)}</div> : null}</td><td className="num"><span>{fmtQty(l.qty)}<Packs sku={l.sku} qty={l.qty} /></span>{l.batches?.map(b => <div key={b.batchNo} className="muted small lot-said" data-testid={`grn-lot-${l.sku}`}>{lotSaid(b, fmtDate, l.batches!.length > 1)}</div>)}</td><td className="num"><FxAmt aed={l.cost} fx={lineFx(l.poId)} testid={`grn-fx-cost-${l.sku}`} /></td><td className="num"><FxAmt aed={l.value} fx={lineFx(l.poId)} testid={`grn-fx-value-${l.sku}`} /></td>
             {vouchers.length > 0 && <><td className="num" data-testid={`grn-landed-${i}`}>{fmtAED(landedOf(l))}</td><td className="num" data-testid={`grn-after-${i}`}>{fmtAED(l.qty > 0 ? round2(l.cost + landedOf(l) / l.qty) : l.cost)}</td></>}
             <td className="num">{l.poLineNo !== null ? <span className="muted">on the order</span> : fmtQty(l.billed)}</td></tr>)}</tbody></table>
         {vouchers.length > 0 && <p className="small" data-testid="grn-landed-list">{tx('Landed costs')}: {vouchers.map((v, i) => <span key={v.id}>{i ? ', ' : ''}<button className="link" onClick={() => openDrawer({ kind: 'lcv', id: v.id })}>{v.no}</button> {fmtAED(round2(v.charges.reduce((t, c) => t + c.amount, 0)))}</span>)}</p>}
