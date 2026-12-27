@@ -553,9 +553,9 @@ export async function postingDraftRoutes(app: FastifyInstance) {
     const m = await rebuildForm(tx, p.companyId, t, id)
     if ('why' in m) return undefined
     if (order) return m.form.from !== 'so' ? undefined : { ...m.form, inv: { ...(m.form.inv as object), adv: kept.inv?.adv ?? kept.review?.adv, dn: kept.inv?.dn } }
-    return !m.form.multi ? undefined : { ...kept, picked: m.form.picked, qty: m.form.qty, offLines: m.form.offLines }
+    return !m.form.multi ? undefined : { ...kept, picked: m.form.picked, qty: m.form.qty, offLines: m.form.offLines, ...(m.form.batches ? { batches: m.form.batches } : {}) }
   }
-  const AS_REVERSED = [/^\/sales-orders\/open-lines\?/, /^\/goods-receipts\/open-lines\?/, /^\/sales-invoices\/usable-advances\?/, new RegExp(`^/(sales-invoices|purchase-orders)/${ID}$`)]
+  const AS_REVERSED = [/^\/sales-orders\/open-lines\?/, /^\/goods-receipts\/open-lines\?/, /^\/sales-invoices\/usable-advances\?/, /^\/stock\/batches\?/, new RegExp(`^/(sales-invoices|purchase-orders)/${ID}$`)]
   app.get('/posted-amend/:type/:id/read', async req => {
     const p = me(req)
     const { type, id } = req.params as { type: string; id: string }
