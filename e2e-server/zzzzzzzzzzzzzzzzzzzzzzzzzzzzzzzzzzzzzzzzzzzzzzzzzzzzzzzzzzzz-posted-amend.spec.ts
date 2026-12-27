@@ -2,10 +2,10 @@ import { test, expect, type Page } from '@playwright/test'
 import { forgetBranches } from './branch-memory'
 import { addItem } from './add-item'
 
-/* BR-105 (20 Dec): Amend a posted invoice. The Owner saves an invoice and submits it. the Owner sees Amend at the top (Finance not, as the goods went out with it and Finance cannot deliver),
+/* BR-105 (20 Dec): Edit on a posted invoice (called Amend until 27 Dec). The Owner saves an invoice and submits it. the Owner sees Edit at the top (Finance not, as the goods went out with it and Finance cannot deliver),
    gives the reason, the same form opens filled, the price is changed and saved: the invoice keeps its number and date,
    the total and the customer's balance change by the difference only, and History shows the amend with its reason.
-   Sales sees no Amend. Process Setup can let only the Owner amend receipts: then Finance sees neither Amend nor Delete on them. Screenshots to SHOTS_DIR. */
+   Sales sees no Edit. Process Setup can let only the Owner amend receipts: then Finance sees neither Edit nor Delete on them. Screenshots to SHOTS_DIR. */
 const PW = 'Profix-e2e-2026'
 const SHOTS = process.env.SHOTS_DIR
 const shot = async (page: Page, name: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true }) }
@@ -58,17 +58,18 @@ test('the Owner saves an invoice and submits it', async ({ page }) => {
   expect(inv.docNo).toMatch(/^INV-/)
 })
 
-test('Sales sees no Amend on a posted invoice', async ({ page }) => {
+test('Sales sees no Edit on a posted invoice', async ({ page }) => {
   await signIn(page, 'aisha')
   await openInvoice(page, inv.docNo)
   await expect(page.getByTestId('posted-amend')).toHaveCount(0)
 })
 
-test('Finance cannot amend it: its goods went out with it and Finance cannot deliver; no Amend button', async ({ page }) => {
+test('Finance cannot edit it: its goods went out with it and Finance cannot deliver; no Edit, and the reason is said', async ({ page }) => {
   await signIn(page, 'arjun')
   await openInvoice(page, inv.docNo)
   await expect(page.getByTestId('posted-delete')).toHaveCount(0) // the delivery made with it comes first
   await expect(page.getByTestId('posted-amend')).toHaveCount(0)
+  await expect(page.getByTestId('posted-edit-why')).toContainText('your role cannot deliver goods')
   await shot(page, 'amend-00-finance-delivered-invoice-no-amend')
 })
 

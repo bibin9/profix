@@ -23,7 +23,7 @@ import { procOf, type ProcDocType } from '../lib/process'
 import { useFindPages } from '../components/PagedRows'
 import { currencyCode, fmtAED, fmtDate, fmtQty, round2 } from '../lib/util'
 import { countSheet } from '../lib/stock'
-import { postingDraftOnServer, postingDraftsOnServer, deletePostingDraftOnServer, submitPostingDraftOnServer, type SPostingDraft, type PostingDocType, type DraftEdit, type PostingSubmitted } from '../lib/server'
+import { booksWithoutOnServer, postingDraftOnServer, postingDraftsOnServer, deletePostingDraftOnServer, submitPostingDraftOnServer, type SPostingDraft, type PostingDocType, type BooksWithout, type DraftEdit, type PostingSubmitted } from '../lib/server'
 import { frozen } from '../lib/freeze'
 import { FrozenBanner } from './PartyRating'
 import { FxLine } from './Fx'
@@ -161,21 +161,27 @@ function DraftStatus({ d }: { d: SPostingDraft }) {
 export function DraftLoader({ id, children, amend }: { id: string; children: (d: DraftEdit) => ReactNode; amend?: DraftEdit['amend'] }) {
   const { closeDrawer, toast } = useApp()
   const [d, setD] = useState<DraftEdit | null>(null)
+  // 27 Dec: the orders and receipts it was made from, as they stand without it (a receipt or payment settles documents only)
+  const [without, setWithout] = useState<BooksWithout | null>(null)
   useEffect(() => {
     let live = true
     postingDraftOnServer(id).then(r => {
       if (!live) return
       // BR-105: the draft a posted document was submitted from, reopened to amend it (the server checks who may)
-      if (amend) { setD({ id: r.id, version: r.version, form: r.form ?? {}, payload: r.payload, amend }); return }
+      if (amend) {
+        const edit = { id: r.id, version: r.version, form: r.form ?? {}, payload: r.payload, amend }
+        if (amend.type === 'customer_receipt' || amend.type === 'supplier_payment') { setD(edit); return }
+        return booksWithoutOnServer(amend).then(b => { if (live) { setWithout(b); setD(edit) } })
+      }
       if (!r.actions.includes('edit')) { toast('err', r.status === 'submitted' ? tf('This draft was already submitted as {no}.', { no: r.submittedDocNo ?? '' }) : tx('Only the person who made this draft, or the Owner, can change it.')); closeDrawer(); return }
       setD({ id: r.id, version: r.version, form: r.form ?? {} })
     }).catch(e => { if (live) { toast('err', (e as Error).message); closeDrawer() } })
     return () => { live = false }
   }, [id, closeDrawer, toast, amend])
   // the amended document is reversed when it is saved: its form shows what is then free to pick again
-  const reversed = useCallback((books: Data) => d?.amend ? asReversed(books, d.amend, d.payload ?? {}) : books, [d])
+  const reversed = useCallback((books: Data) => d?.amend ? asReversed(books, d.amend, d.payload ?? {}, without) : books, [d, without])
   if (!d) return <Drawer title={tx('Opening the draft…')}><p className="muted">{tx('Opening the draft…')}</p></Drawer>
-  return d.amend ? <WithBooks change={reversed}>{children(d)}</WithBooks> : <>{children(d)}</>
+  return d.amend ? <WithBooks change={reversed} amending={d.amend}>{children(d)}</WithBooks> : <>{children(d)}</>
 }
 
 /** What a draft holds, as its lines: items with quantity and price, or accounts with debit and credit. */

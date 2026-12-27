@@ -1,4 +1,5 @@
 import type { Data } from './types'
+import type { BooksWithout } from './server'
 import { round2 } from './util'
 
 /**
@@ -7,7 +8,8 @@ import { round2 } from './util'
  * covered are still to bill, and the goods an invoice or delivery note sent are back in stock. Without this, amending a
  * document that used up what it was made from (the usual case) opened a form with nothing left to pick.
  */
-export function asReversed(d: Data, a: { type: string; id: string }, payload: Record<string, unknown>): Data {
+export function asReversed(d: Data, a: { type: string; id: string }, payload: Record<string, unknown>, /** what it was made from, as the server gives it once the posting is reversed (27 Dec) */ without?: BooksWithout | null): Data {
+  const as = <T extends { id: string }>(rows: T[], now: T[] | undefined): T[] => now?.length ? [...rows.map(x => now.find(y => y.id === x.id) ?? x), ...now.filter(y => !rows.some(x => x.id === y.id))] : rows
   const n = (v: unknown) => Number(v ?? 0) || 0
   const rows = (k: string) => (Array.isArray(payload[k]) ? payload[k] : []) as Record<string, unknown>[]
   if (a.type === 'customer_receipt' || a.type === 'supplier_payment') {
@@ -20,7 +22,9 @@ export function asReversed(d: Data, a: { type: string; id: string }, payload: Re
   if (a.type === 'purchase_bill') {
     const poId = typeof payload.poId === 'string' ? payload.poId : ''
     const billed = billedLines(payload)
-    return { ...d, bills: d.bills.filter(b => b.id !== a.id), pos: d.pos.map(p => {
+    // one bill over several orders: each order as the server gives it without the bill
+    if (!poId) d = { ...d, pos: as(d.pos, without?.pos) }
+    return { ...d, bills: d.bills.filter(b => b.id !== a.id), ...(d.grns ? { grns: as(d.grns, without?.grns) } : {}), pos: d.pos.map(p => {
       if (p.id !== poId) return p
       const free: { sku: string; qty: number }[] = []
       const lines = p.lines.map((l, i) => {
@@ -39,8 +43,9 @@ export function asReversed(d: Data, a: { type: string; id: string }, payload: Re
     const inv = a.type === 'sales_invoice' ? d.invoices.find(i => i.id === a.id) : undefined
     const out = new Set([a.id, ...(inv?.issueDocs ?? [])])
     const sent = payload.deliver === true || a.type === 'delivery_note'
-    return { ...d, invoices: d.invoices.filter(i => i.id !== a.id), movements: sent ? d.movements.filter(m => !out.has(m.docId)) : d.movements }
+    return { ...d, salesOrders: as(d.salesOrders, without?.salesOrders), invoices: d.invoices.filter(i => i.id !== a.id), movements: sent ? d.movements.filter(m => !out.has(m.docId)) : d.movements }
   }
+  if (a.type === 'goods_receipt') return { ...d, pos: as(d.pos, without?.pos), ...(d.grns ? { grns: d.grns.filter(g => g.id !== a.id) } : {}) }
   return d
 }
 
