@@ -35,6 +35,10 @@ test('units: its own last price first; a carton with a price of its own says not
   assert.equal(lastPriceIn(b, A, 'BOX')?.price, 9); assert.equal(lastPriceIn(b, A, 'PCS')?.price, 9, 'the box has no price of its own')
   assert.equal(lastPriceIn(b, B, 'CTN')?.price, 8); assert.equal(lastPriceIn(b, B, 'PCS'), undefined)
 })
+test('a carton and a box sold on one line, each at its own price: what that comes to per piece is not the last price of a piece', () => {
+  const mixed = (sku: string) => customerBook(data({ invoices: [inv('1', '2026-12-01', 'c1', [{ sku, qty: 11, price: 8.1818, mix: true, uom: 'PCS' }])] }), 'c1')
+  assert.equal(lastPriceIn(mixed('B'), B), undefined); assert.equal(lastPriceIn(mixed('A'), A)?.price, 8.1818)
+})
 test('a purchase: issued orders of that supplier; drafts and cancelled orders do not count', () => {
   const d = data({ pos: [po('1', '2026-12-01', 's1', [{ sku: 'A', qty: 5, cost: 6 }]), po('2', '2026-12-05', 's1', [{ sku: 'A', qty: 5, cost: 4 }], { draft: true }), po('3', '2026-12-06', 's1', [{ sku: 'A', qty: 5, cost: 3 }], { cancelled: true }), po('4', '2026-12-07', 's2', [{ sku: 'A', qty: 5, cost: 2 }])] })
   assert.equal(lastPriceIn(supplierBook(d, 's1'), A)?.price, 6)
