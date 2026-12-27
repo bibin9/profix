@@ -1,5 +1,6 @@
 /** Field help, M to Z (see fields.ts). Plain words: what the field is for, what to type, and what it changes. */
 export const FIELD_HELP_M_Z: Record<string, string> = {
+  'new-values': 'More values this attribute takes, separated by commas. Each new value can make new variants in the same family.',
   'provider-name': 'The name of your Accredited Service Provider, as you want to see it on the e-invoicing screens.',
   'provider-system': 'Sandbox is the provider\'s test system: every status is marked as a test. Live sends real tax documents to your customers and the FTA.',
   'purchase-cost-in-the-item-dropdown': 'Whether this role sees what is left of each purchase, and what it cost, while picking an item on a document. The Owner always sees it.',
