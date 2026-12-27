@@ -37,7 +37,7 @@ export interface Automation { id: string; active: boolean; on: string; days: num
 /** One task PROfix made, as its person or the setup screen sees it. */
 export interface TodoRow { id: string; title: string; why: string; docKind: string; docId: string; docNo: string; party: string; branchName: string; who: string; dueOn: string | null; overdue: boolean; draftId: string | null; draftNo: string | null; draftNote: string
   status: 'open' | 'done' | 'moved' | 'failed' | 'sending' | 'sent'; problem: string; note: string; /** a message to an outside system, not a task */ message?: true; madeAt: string; closedAt: string | null; closedBy: string; /** the document may be opened by this person */ opens: boolean; mine: boolean }
-export interface Rules { creditLimit?: 'block' | 'approval' | 'off'; partialDelivery?: boolean; partialInvoice?: boolean; deliverNoStock?: boolean; depositAuto?: 'off' | 'order' | 'all'; partialReceipt?: boolean; numbering?: 'company' | 'branch'; mandatoryFields?: Record<string, string[]>; draft?: Record<string, boolean>; posted?: Record<string, 'owner_finance' | 'owner' | 'off'>
+export interface Rules { creditLimit?: 'block' | 'approval' | 'refuse' | 'warn' | 'off'; partialDelivery?: boolean; partialInvoice?: boolean; deliverNoStock?: boolean; depositAuto?: 'off' | 'order' | 'all'; partialReceipt?: boolean; numbering?: 'company' | 'branch'; mandatoryFields?: Record<string, string[]>; draft?: Record<string, boolean>; posted?: Record<string, 'owner_finance' | 'owner' | 'off'>
   /** Workflow Studio 2A: the order of documents, the standard first and the others also allowed (company or branch) */ saleOrder?: SaleOrderId[]; buyOrder?: BuyOrderId[] }
 /** One order of documents to choose from. */
 export interface OrderChoice<T extends string = string> { id: T; label: string; help: string }
@@ -219,6 +219,7 @@ export async function withFields<T>(call: (extra: Record<string, string>) => Pro
 
 /* ---------------- live path: where one document stands in its process ---------------- */
 export type PathDocType = 'enquiry' | 'quotation' | 'sales_order' | 'sales_invoice' | 'material_request' | 'rfq' | 'purchase_order' | 'goods_receipt' | 'purchase_bill' | 'transfer'
+  | 'delivery_note' | 'customer_receipt' | 'credit_note' | 'supplier_payment' | 'purchase_return' | 'return_request' | 'draft'
 export interface PathDoc { type: string; draftType?: string; id: string; no: string; date: string | null; status: string; by: string; at: string | null; here: boolean }
 export interface PathLevel { level: number; who: string; state: 'done' | 'waiting' | 'later' | 'stopped'; by: { name: string; actingFor: string; decision: string; reason: string; at: string }[]; since: string | null; dueAt: string | null; escalated: boolean; together: boolean }
 export interface PathApproval { docNo: string; rule: string; reasons: string[]; status: string; sentBy: string; sentAt: string; levels: PathLevel[] }

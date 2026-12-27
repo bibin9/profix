@@ -10,7 +10,7 @@ import { DataTable } from '../components/DataTable'
 import { useBranchName } from '../components/CrmFields'
 import { dealQuietDays, dealTouched, isOwn, liveQuote } from '../lib/crm'
 import { fmtFx } from '../lib/currency'
-import { t, tf } from '../lib/i18n'
+import { t, tf, tAttr } from '../lib/i18n'
 
 type Show = 'all' | 'mine' | 'inactive' | 'late'
 const VIEW_KEY = 'profix.pipeline.view'
@@ -91,7 +91,7 @@ export function Pipeline() {
         <div><span>Win rate</span><b>{Math.round(winRate * 100)}%</b><small>{won.length} won · {lost.length} lost</small></div>
       </div>
       <div className="toolbar slim">
-        <label className="list-search"><Search size={15} aria-hidden /><input value={q} onChange={e => setQ(e.target.value)} placeholder="Filter deals…" aria-label="Filter deals" /></label>
+        <label className="list-search"><Search size={15} aria-hidden /><input value={q} onChange={e => setQ(e.target.value)} placeholder={tAttr('Filter deals…')} aria-label={tAttr('Filter deals')} /></label>
         <label className="tf inline"><span>Owner</span><select value={owner} onChange={e => setOwner(e.target.value)}><option value="all">Everyone</option>{owners.map(o => <option key={o}>{o}</option>)}</select></label>
         <label className="tf inline"><span>Show</span><select value={show} onChange={e => setShow(e.target.value as Show)} data-testid="pipe-show"><option value="all">{t('All deals')}</option><option value="mine">{t('Mine and those I work on')}</option><option value="inactive">{tf('Inactive for {n} days or more', { n: idx.data.crmSetup?.inactiveDays ?? 14 })}</option><option value="late">{t('Past the expected close')}</option></select></label>
         <div className="seg" role="tablist" aria-label={t('View')}>{([['board', 'Board'], ['list', 'List']] as const).map(([k, l]) => <button key={k} role="tab" aria-selected={view === k} className={view === k ? 'on' : ''} onClick={() => pickView(k)} data-testid={`pipe-view-${k}`}>{t(l)}</button>)}</div>
@@ -132,7 +132,7 @@ export function Pipeline() {
                       <div className="deal-cust">{cust?.name}{cust && customerStage(cust) !== 'Customer' ? <span className="muted"> · {customerStage(cust)}</span> : null}</div>
                       <div className="deal-foot">
                         <b className="deal-value">{fmtAED(dealValue(d))}</b>
-                        <span className={cx('deal-date', late && 'neg')} title="Expected close"><CalendarClock size={12} /> {shortDate(d.expectedClose)}{late ? ` · ${daysBetween(d.expectedClose, today())}d late` : ''}</span>
+                        <span className={cx('deal-date', late && 'neg')} title={tAttr('Expected close')}><CalendarClock size={12} /> {shortDate(d.expectedClose)}{late ? ` · ${daysBetween(d.expectedClose, today())}d late` : ''}</span>
                       </div>
                       {dealQuietDays(idx.data, d) > 0 && <div className="deal-quiet"><Badge tone="amber">{tf('Inactive for {n} days', { n: dealQuietDays(idx.data, d) })}</Badge></div>}
                       {d.stage === 'Won' && (d.soId

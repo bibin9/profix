@@ -1,5 +1,6 @@
 /* The fields of a campaign: on the Campaigns screen, and in the "+ New campaign" popup of a lead (CRM stage 1). On the server it
    also has its subject, a message template and who it goes to beyond the stage and the city (CRM stage 3a). */
+import { tAttr } from '../lib/i18n'
 import { useEffect, useState } from 'react'
 import { useApp } from '../lib/store'
 import { useRun } from '../lib/useRun'
@@ -41,7 +42,7 @@ export function CampaignFields({ f, setF, sent }: { f: CampaignDraft; setF: (f: 
   const types = [...new Set(d.customers.map(c => c.category).filter((x): x is NonNullable<typeof x> => !!x))].sort(), cats = [...new Set(d.items.map(i => i.category).filter(Boolean))].sort()
   const channel = (c: CampaignChannel) => setF({ ...f, channel: c, templateId: '', ...(f.templateId ? { message: '', subject: '' } : {}) })
   return <div className="form-grid" data-testid="cmp-form">
-    <Field label="Name" wide><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} placeholder="e.g. Summer switchgear offer" data-testid="cmp-name" /></Field>
+    <Field label="Name" wide><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} placeholder={tAttr('e.g. Summer switchgear offer')} data-testid="cmp-name" /></Field>
     {!sent && <Field label="Channel"><select value={f.channel} onChange={e => channel(e.target.value as CampaignChannel)} data-testid="cmp-channel">{CAMPAIGN_CHANNELS.map(c => <option key={c}>{c}</option>)}</select></Field>}
     <Field label="Starts"><input type="date" value={f.start} onChange={e => setF({ ...f, start: e.target.value })} data-testid="cmp-start" /></Field>
     <Field label="Ends"><input type="date" value={f.end} onChange={e => setF({ ...f, end: e.target.value })} data-testid="cmp-end" /></Field>

@@ -45,6 +45,22 @@ test('sold for 13,000: accumulated 400 cleared, cost credited, the bank debited 
   assert.equal((await send('/api/assets/depreciate', { month: ym(0) === ym(0) ? ym(1) : ym(1) }, FIN)).statusCode, 409)
 })
 
+test('the journal behind a month and behind the sale is read by its number, with its lines; Sales cannot read it (26 Dec)', async () => {
+  const a = (await ok(get('/api/assets', FIN)) as { id: string; depreciated: { journalNo: string }[]; disposed: { journalNo: string } }[]).find(x => x.id === id)!
+  const month = await ok(get(`/api/journals?ref=${encodeURIComponent(a.depreciated[0]!.journalNo)}`, FIN)) as { docNo: string; account: string }[]
+  assert.deepEqual([...new Set(month.map(l => l.docNo))], [a.depreciated[0]!.journalNo]); assert.deepEqual(month.map(l => l.account).sort(), ['1590', '6950'])
+  assert.equal((await ok(get(`/api/journals?ref=${encodeURIComponent(a.disposed.journalNo)}`, FIN)) as unknown[]).length, 4)
+  assert.deepEqual(await ok(get('/api/journals?ref=NO-SUCH', FIN)), [])
+  assert.equal((await get(`/api/journals?ref=${encodeURIComponent(a.disposed.journalNo)}`, SAL)).statusCode, 403)
+})
+
+test('a journal entered by hand is behind its VAT box under the id its page opens with (26 Dec)', async () => {
+  const j = await ok(send('/api/journals', { narration: 'Repairs with VAT', branchId: 'BR-DXB', date: today(), lines: [{ account: '6300', debit: '100', taxCode: 'SR' }, { account: '1110', credit: '105' }] }, FIN))
+  const d = await ok(get(`/api/reports/vat-return/documents?from=${today()}&to=${today()}&box=9`, FIN)) as { documents: { doc: string; id: string; docNo: string }[] }
+  assert.equal(d.documents.find(x => x.doc === 'journal' && x.docNo === j.docNo)?.id, j.sourceId)
+  for (const ref of [j.sourceId, j.docNo]) assert.equal((await ok(get(`/api/journals?ref=${encodeURIComponent(ref)}`, FIN)) as unknown[]).length, 3)
+})
+
 test('scrapped with nothing back: the book value is a loss', async () => {
   const a = await ok(send('/api/assets', { name: 'Old laptop', category: 'IT equipment', account: '1500', branchId: 'BR-DXB', purchaseDate: today(), cost: 3000, lifeMonths: 36 }, FIN))
   const d = await ok(send(`/api/assets/${a.id}/dispose`, { date: today(), proceeds: 0 }, FIN))

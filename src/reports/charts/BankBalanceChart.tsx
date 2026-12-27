@@ -103,7 +103,7 @@ export default function BankBalanceChart({ entries, banks }: { entries: JournalE
                       : moved <= 10 ? (d: { cx?: number; cy?: number; payload?: BalancePoint; index?: number }) => d.payload && (d.payload.moneyIn || d.payload.moneyOut) ? <circle key={d.index} cx={d.cx} cy={d.cy} r={4} fill={d.payload.balance < -0.004 ? FC.low : FC.blue} stroke="var(--card)" strokeWidth={2} data-testid="bank-chart-day-dot" /> : <g key={d.index} /> : false}
                     activeDot={{ r: 5 }} />
                   {step === 'day' && lowPt && lowPt.low < 0 && <ReferenceDot x={lowPt.date} y={lowPt.low} r={5} fill={FC.low} stroke="var(--card)" strokeWidth={2}
-                    label={{ value: tr('Lowest'), position: 'bottom', fontSize: 11, fill: 'var(--fc-low)' }} />}
+                    label={{ value: tr('Lowest'), position: 'top', offset: 10, fontSize: 11, fill: 'var(--fc-low)' }} />}
                 </ComposedChart>
               </ResponsiveContainer>
             </div>}

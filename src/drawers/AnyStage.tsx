@@ -10,7 +10,7 @@ import { compound } from '../lib/units'
 import { draftTitle, keptDate } from '../lib/draftTitle'
 import { DraftsFrom, useDraftsFrom } from './PostingDraft'
 import { buyTaxDefault, rateOf, saleTaxDefault, taxChoices, useTaxCodes } from '../lib/taxCodes'
-import { t as tx, tAccount, tMemo } from '../lib/i18n'
+import { t as tx, tAccount, tMemo, tAttr } from '../lib/i18n'
 import { PendingForParty } from './CombinePending'
 import { Attachments, usePendingFiles } from '../components/Attachments'
 // Start a purchase or a return at any stage (9 Dec): a goods receipt without a purchase order, the bill for goods
@@ -139,15 +139,15 @@ export function GRNNew({ supplierId, draft }: { supplierId?: string; draft?: Dra
     <Drawer wide title={draftTitle(draft, 'goods receipt', 'New goods receipt without a purchase order')} subtitle="For goods that arrive with no order behind them. The stock comes in at the cost entered; bill it from the receipt later."
       footer={<Actions><Btn perm={draft?.amend ? undefined : ['procurement', 'post']} variant="primary" icon={<PackageCheck size={16} />} title={landed.gap || undefined} disabled={busy || !ready} onClick={save} data-testid="grn-save">Save</Btn></Actions>}>
       <div className="form-grid">
-        <Field label="Supplier" required><MasterSelect kind="supplier" value={sup} onChange={setSup} testid="grn-supplier"><option value="">Choose…</option>{idx.data.suppliers.filter(s => !s.inactive).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>{sup && <PartyRating type="suppliers" id={sup} />}</Field>
+        <Field label="Supplier" required><MasterSelect kind="supplier" value={sup} onChange={setSup} testid="grn-supplier"><option value="">{tx('Choose…')}</option>{idx.data.suppliers.filter(s => !s.inactive).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>{sup && <PartyRating type="suppliers" id={sup} />}</Field>
         <Field label="Received into" required><MasterSelect kind="warehouse" value={wh} onChange={setWh} testid="grn-wh">{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
-        <Field label="Supplier delivery note"><input value={dn} onChange={e => setDn(e.target.value)} placeholder="Optional" data-testid="grn-dn" /></Field>
+        <Field label="Supplier delivery note"><input value={dn} onChange={e => setDn(e.target.value)} placeholder={tAttr('Optional')} data-testid="grn-dn" /></Field>
       </div>
       {!alone && <div className="info-note" data-testid="grn-not-first">{tf('At {wh} the supplier bill comes before the goods. Enter the bill with these items; it brings them into the store.', { wh: idx.whs.get(wh)?.name ?? '' })}{' '}
         <button className="link" onClick={() => openDrawer({ kind: 'bill-new', ...(sup ? { supplierId: sup } : {}) }, true)} data-testid="grn-to-bill">{tx('New supplier bill')}</button></div>}
       {sup && <PendingForParty kind="receive" partyId={sup} />}
       <Section title="Items received">
-        <LineEditor side="buy" party={sup || undefined} lines={lines} onChange={setLines} amountLabel="Cost" defaultAmount={it => it.cost} />
+        <LineEditor wh={wh} side="buy" party={sup || undefined} lines={lines} onChange={setLines} amountLabel="Cost" defaultAmount={it => it.cost} />
         <div className="totals"><b>Net value {fmtAED(net)}</b></div>
       </Section>
       {landed.section()}
@@ -219,8 +219,8 @@ export function GRNMulti({ supplierId, poId, fromForm, draft }: { supplierId?: s
     <Drawer xwide dirty={picked.length > 0} title={draftTitle(draft, 'goods receipt', 'Receive several orders together')} subtitle="One delivery with goods of several open orders of one supplier: tick the orders, change any quantity, and save one goods receipt."
       footer={<Actions><Btn perm={['procurement', 'post']} variant="primary" icon={<PackageCheck size={16} />} title={landed.gap || undefined} disabled={busy || !ready} onClick={save} data-testid="grn-multi-save">Save</Btn></Actions>}>
       <div className="form-grid">
-        <Field label="Supplier" required><MasterSelect kind="supplier" value={sup} onChange={pickSupplier} testid="grn-multi-supplier"><option value="">Choose…</option>{idx.data.suppliers.filter(s => !s.inactive).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>{sup && <PartyRating type="suppliers" id={sup} />}</Field>
-        <Field label="Supplier delivery note"><input value={dn} onChange={e => setDn(e.target.value)} placeholder="Optional" data-testid="grn-multi-dn" /></Field>
+        <Field label="Supplier" required><MasterSelect kind="supplier" value={sup} onChange={pickSupplier} testid="grn-multi-supplier"><option value="">{tx('Choose…')}</option>{idx.data.suppliers.filter(s => !s.inactive).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>{sup && <PartyRating type="suppliers" id={sup} />}</Field>
+        <Field label="Supplier delivery note"><input value={dn} onChange={e => setDn(e.target.value)} placeholder={tAttr('Optional')} data-testid="grn-multi-dn" /></Field>
       </div>
       {sup && rows === null && <p className="muted" aria-busy="true">Loading open orders…</p>}
       {sup && rows && !orders.length && <p className="muted" data-testid="grn-multi-none">No open order of this supplier is waiting for goods in your branches.</p>}
@@ -241,8 +241,8 @@ export function GRNMulti({ supplierId, poId, fromForm, draft }: { supplierId?: s
             <td className="lc-info lc-name">{r.docNo} · {r.lineNo}</td><td className="lc-info"><b>{r.sku}</b> <span className="muted">{r.name}</span></td><ItemCols sku={r.sku} desc={r.description} />
             <td className="num" data-label={tr('Ordered')}>{fmtQty(Number(r.qty))}</td><td className="num" data-label={tr('Received')}>{fmtQty(Number(r.received))}</td><td className="num" data-label={tr('Still to receive')}>{fmtQty(Number(r.toReceive))}<span className="muted small">{unit(r)}</span></td>
             <td className="num lc-info" data-label={tr('Receive now')}><input type="number" className="amt" min={0} max={Number(r.toReceive)} disabled={!lineOn(r)} value={qty[k(r)] ?? r.toReceive.replace(/\.?0+$/, '')} onChange={e => setQty(x => ({ ...x, [k(r)]: e.target.value }))} aria-label={`Receive quantity for ${r.docNo} line ${r.lineNo}`} data-testid={`grn-multi-qty-${r.docNo}-${r.lineNo}`} />
-              {r.batchTracked && <div className="po-lot"><label><span>{tx('Batch no.')}</span><input value={lots[k(r)]?.batch ?? ''} placeholder="Batch no." aria-label={`Batch for ${r.docNo} line ${r.lineNo}`} onChange={e => setLots(x => ({ ...x, [k(r)]: { ...x[k(r)], batch: e.target.value } }))} data-testid={`grn-multi-batch-${r.docNo}-${r.lineNo}`} /></label>
-                {r.hasExpiry && <label><span>{tx('Expiry')} *</span><input type="date" value={lots[k(r)]?.expiry ?? ''} title="Expiry" required className={lots[k(r)]?.batch?.trim() && !lots[k(r)]?.expiry ? 'input-bad' : undefined} aria-label={`Expiry for ${r.docNo} line ${r.lineNo}`} onChange={e => setLots(x => ({ ...x, [k(r)]: { ...(x[k(r)] ?? { batch: '' }), expiry: e.target.value } }))} /></label>}</div>}</td>
+              {r.batchTracked && <div className="po-lot"><label><span>{tx('Batch no.')}</span><input value={lots[k(r)]?.batch ?? ''} placeholder={tAttr('Batch no.')} aria-label={`Batch for ${r.docNo} line ${r.lineNo}`} onChange={e => setLots(x => ({ ...x, [k(r)]: { ...x[k(r)], batch: e.target.value } }))} data-testid={`grn-multi-batch-${r.docNo}-${r.lineNo}`} /></label>
+                {r.hasExpiry && <label><span>{tx('Expiry')} *</span><input type="date" value={lots[k(r)]?.expiry ?? ''} title={tAttr('Expiry')} required className={lots[k(r)]?.batch?.trim() && !lots[k(r)]?.expiry ? 'input-bad' : undefined} aria-label={`Expiry for ${r.docNo} line ${r.lineNo}`} onChange={e => setLots(x => ({ ...x, [k(r)]: { ...(x[k(r)] ?? { batch: '' }), expiry: e.target.value } }))} /></label>}</div>}</td>
             <td className="num" data-label={tr('Cost')}>{fmtAED(Number(r.netUnit))}</td>
             <td className="num" data-label={tr('Landed cost')} data-testid={`grn-multi-landed-${r.docNo}-${r.lineNo}`}>{fmtAED(landed.share(k(r)))}</td>
             <td className="num" data-label={tr('Cost per unit after')} data-testid={`grn-multi-after-${r.docNo}-${r.lineNo}`}>{fmtAED(lineOn(r) && q(r) > 0 ? round2(Number(r.netUnit) + landed.share(k(r)) / q(r)) : Number(r.netUnit))}</td></tr>)}</tbody></table>
@@ -306,7 +306,7 @@ export function GRNView({ id, draft }: { id: string; draft?: DraftEdit }) {
       footer={po || orderToBill || landedNow ? <Actions>
         {landedNow && <Btn icon={<PackageCheck size={16} />} onClick={() => openDrawer({ kind: 'lcv-new', receiptNo: g.no, keep: true })} data-testid="grn-landed-cost">Add landed cost</Btn>}
         {orderToBill && <Btn perm={['finance', 'create']} variant="primary" icon={<FileText size={16} />} onClick={() => openDrawer(ordersToBill.length > 1 ? { kind: 'bill-multi', supplierId: g.supplierId, poIds: ordersToBill, keep: true } : { kind: 'bill-new', poId: orderToBill, keep: true })} data-testid="grn-bill-order">Record supplier bill</Btn>}
-        {po && <Btn onClick={() => openDrawer({ kind: 'po', id: po.id })} data-testid="grn-open-po">Open order {po.no}</Btn>}</Actions> : undefined}>
+        {po && <Btn onClick={() => openDrawer({ kind: 'po', id: po.id })} data-testid="grn-open-po">{tf('Open order {no}', { no: po.no })}</Btn>}</Actions> : undefined}>
       {!draft && <DraftsFrom rows={waits} />}
       <Section title="Lines">
         <table data-qcols="5" className="dt dt-stack" data-testid="grn-lines"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th>{tx('From')}</th><th className="num">{tx('Qty')}</th><th className="num">{tx('Cost')}</th><th className="num">{tx('Value')}</th>{vouchers.length > 0 && <><th className="num">{tx('Landed cost')}</th><th className="num">{tx('Cost per unit after')}</th></>}<th className="num">{tx('Billed')}</th></tr></thead>
@@ -379,16 +379,16 @@ export function DirectReturnNew({ kind, partyId, draft }: { kind: 'prn' | 'srn';
       footer={<Actions><Btn perm={prn ? ['procurement', 'post'] : ['finance', 'create']} variant="primary" icon={<Undo2 size={16} />} disabled={busy || !ready} onClick={save} data-testid={`${kind}-direct-save`}>Save</Btn></Actions>}>
       <div className="form-grid">
         <Field label={prn ? 'Supplier' : 'Customer'} required>{prn
-          ? <MasterSelect kind="supplier" value={party} onChange={setParty} testid="ret-party"><option value="">Choose…</option>{idx.data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>
-          : <MasterSelect kind="customer" value={party} onChange={setParty} testid="ret-party"><option value="">Choose…</option>{idx.data.customers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>}</Field>
+          ? <MasterSelect kind="supplier" value={party} onChange={setParty} testid="ret-party"><option value="">{tx('Choose…')}</option>{idx.data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>
+          : <MasterSelect kind="customer" value={party} onChange={setParty} testid="ret-party"><option value="">{tx('Choose…')}</option>{idx.data.customers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>}</Field>
         <Field label={prn ? 'Goods leave from' : 'Goods come back to'} required><MasterSelect kind="warehouse" value={wh} onChange={setWh} testid="ret-wh">{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
-        <Field label="Reason" required wide><input value={reason} onChange={e => setReason(e.target.value)} placeholder="e.g. damaged, wrong item, surplus" data-testid="ret-reason" /></Field>
+        <Field label="Reason" required wide><input value={reason} onChange={e => setReason(e.target.value)} placeholder={tAttr('e.g. damaged, wrong item, surplus')} data-testid="ret-reason" /></Field>
         <WarrantyTick value={warranty} set={setWarranty} />
       </div>
       {/* Phase 3: goods from several invoices or orders of this party go back in one step */}
       {party && <PendingForParty kind={prn ? 'preturn' : 'creturn'} partyId={party} />}
       <Section title={prn ? 'Items going back' : 'Items coming back'}>
-        <LineEditor side={prn ? 'buy' : 'sell'} party={party || undefined} lines={lines} onChange={setLines} amountLabel={prn ? 'Price credited' : 'Price credited'} defaultAmount={it => prn ? it.cost : it.price}
+        <LineEditor wh={wh} side={prn ? 'buy' : 'sell'} party={party || undefined} lines={lines} onChange={setLines} amountLabel={prn ? 'Price credited' : 'Price credited'} defaultAmount={it => prn ? it.cost : it.price}
           taxCol={taxCodes?.length ? { all: taxCodes, choices: taxChoices(taxCodes, side, pv), defaultFor: taxDefault, locked: prn && pv === 'overseas' } : undefined} />
         <AdjustTotals sum={sum} a={adj} id={`${kind}-direct`} testid={`${kind}-direct-totals`} grand={prn ? 'Debit note' : 'Credit note'} />
       </Section>
@@ -456,7 +456,7 @@ function SOInvoiceEditForm({ so, flow, onDone, draft, start }: { so: SalesOrder;
           <td className="num"><input type="number" className="amt" min={0} step={0.01} disabled={gone[r.lineNo]} value={price[r.lineNo] ?? rate0(r)} onChange={e => setPrice(x => ({ ...x, [r.lineNo]: e.target.value }))} aria-label={`Rate for ${r.sku}`} data-testid={`so-inv-price-${r.sku}`} />{offOf(r) > 0 && !gone[r.lineNo] && <div className="muted small" data-testid={`so-inv-off-${r.sku}`}>{tf('less {n}% as on the order', { n: offOf(r) })}</div>}</td><td className="num lc-incl" data-label={tx('With tax')}><WithTax bare sku={r.sku} excl={pOf(r)} rate={rateFor(r.sku, r.line?.tax)} disabled={gone[r.lineNo]} onExcl={v => setPrice(x => ({ ...x, [r.lineNo]: String(v) }))} testid={`so-inv-price-tax-${r.sku}`} /></td></tr>)}</tbody></table>
       {over && <p className="error small">{tf(someAhead ? '{sku}: only {n} is still to invoice.' : '{sku}: only {n} is delivered and not yet invoiced.', { sku: over.sku, n: fmtQty(over.toInvoice) })}</p>}
       <h4 className="small">Items not on the order</h4>
-      <LineEditor side="sell" lines={extra} onChange={setExtra} amountLabel="Rate" withDisc defaultDisc={customerDiscount(idx.data, so.customerId)} defaultAmount={(it, u) => priceFor(idx.data, so.customerId, it.sku, undefined, u)} priceOf={{ customerId: so.customerId }} />
+      <LineEditor wh={so.wh} side="sell" lines={extra} onChange={setExtra} amountLabel="Rate" withDisc defaultDisc={customerDiscount(idx.data, so.customerId)} defaultAmount={(it, u) => priceFor(idx.data, so.customerId, it.sku, undefined, u)} priceOf={{ customerId: so.customerId }} />
       <AdjustTotals sum={sum} a={adj} id="so-inv" testid="so-inv-totals" fx={so.fx} />
       {adv.section}
       <Actions><Btn variant="ghost" onClick={onDone} data-testid="so-inv-edit-cancel">Cancel</Btn><Btn variant="primary" icon={<FileText size={16} />} disabled={busy || !ready} onClick={post} data-testid="so-inv-edit-post">Save</Btn></Actions>
@@ -511,11 +511,11 @@ export function DNNew({ customerId, fromQuote, draft }: { customerId?: string; f
     <Drawer wide title={draftTitle(draft, 'delivery note', quote ? tf('Deliver quotation {no}', { no: quote.no }) : 'New delivery note without a sales order')} subtitle={quote ? tx('The quoted goods go out now, without a separate sales order step. The quotation is accepted and an order is kept behind the note to invoice from.') : 'Goods sent to a customer before anything is ordered or invoiced. The stock goes out now; invoice it later from the order kept behind this note.'}
       footer={<Actions>{stopped && <span className="small neg save-missing foot-reason" role="status" data-testid="save-frozen">{tx('This customer is frozen. Unlock them first.')}</span>}<Btn perm={draft?.amend ? undefined : ['sales', 'post']} variant="primary" icon={<Truck size={16} />} disabled={busy || !ready || stopped} title={stopped ? tx('This customer is frozen. Unlock them first.') : short.some(x => x.stops) ? tx('Not enough stock') : undefined} onClick={save} data-testid="dn-save">Save</Btn></Actions>}>
       <div className="form-grid">
-        <Field label="Customer" required><MasterSelect kind="customer" value={cust} onChange={setCust} testid="dn-customer" disabled={!!quote}><option value="">Choose…</option>{idx.data.customers.filter(c => !c.inactive).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect>{cust && <PartyRating type="customers" id={cust} />}</Field>
+        <Field label="Customer" required><MasterSelect kind="customer" value={cust} onChange={setCust} testid="dn-customer" disabled={!!quote}><option value="">{tx('Choose…')}</option>{idx.data.customers.filter(c => !c.inactive).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect>{cust && <PartyRating type="customers" id={cust} />}</Field>
         <Field label="Goods leave from" required><MasterSelect kind="warehouse" value={wh} onChange={setWh} testid="dn-wh">{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
         <Field label="Date"><input type="date" value={date} {...keptDate(draft)} onChange={e => setDate(e.target.value)} data-testid="dn-date" /></Field>
-        <Field label="Vehicle"><input value={vehicle} onChange={e => setVehicle(e.target.value)} placeholder="Optional" data-testid="dn-vehicle" /></Field>
-        <Field label="Customer reference"><input value={ref} onChange={e => setRef(e.target.value)} placeholder="Optional, e.g. their PO number" data-testid="dn-ref" /></Field>
+        <Field label="Vehicle"><input value={vehicle} onChange={e => setVehicle(e.target.value)} placeholder={tAttr('Optional')} data-testid="dn-vehicle" /></Field>
+        <Field label="Customer reference"><input value={ref} onChange={e => setRef(e.target.value)} placeholder={tAttr('Optional, e.g. their PO number')} data-testid="dn-ref" /></Field>
       </div>
       {!draft?.amend && <FrozenBanner id={cust} />}
       {!alone && <div className="info-note" data-testid="dn-not-first">{tf('At {wh} the goods go out with or after their invoice, not before it. Raise a sales invoice instead.', { wh: idx.whs.get(wh)?.name ?? '' })}{' '}
@@ -523,14 +523,14 @@ export function DNNew({ customerId, fromQuote, draft }: { customerId?: string; f
       {cust && alone && <PendingForParty kind="deliver" partyId={cust} />}
       <Section title="Goods going out">
         {quote && <p className="info-note" data-testid="dn-from-quote">{tf('From quotation {no}: change any quantity, deliver part of it, or remove lines. Services on the quotation are not delivered; invoice them from the order.', { no: quote.no })}</p>}
-        <LineEditor side="sell" withDisc defaultDisc={customerDiscount(idx.data, cust)} lines={lines} onChange={setLines} amountLabel="Price" defaultAmount={(it, u) => priceFor(idx.data, cust, it.sku, date, u)} priceOf={{ customerId: cust, date }}
+        <LineEditor wh={wh} side="sell" withDisc defaultDisc={customerDiscount(idx.data, cust)} lines={lines} onChange={setLines} amountLabel="Price" defaultAmount={(it, u) => priceFor(idx.data, cust, it.sku, date, u)} priceOf={{ customerId: cust, date }}
           info={sku => { const it = idx.items.get(sku), x = short.find(y => y.sku === sku); if (!wh || !it || it.kind) return null
             return <span className={x ? (x.stops ? 'neg' : 'warn-text') : 'muted'} data-testid={`dn-avail-${sku}`}>{tf('{n} available', { n: fmtQty(Math.max(0, free(sku))) })}{x ? <> · <b>{tf('short by {n}', { n: fmtQty(x.need - x.avail) })}</b></> : null}</span> }} />
         <ShortStockNote short={short} wh={idx.whs.get(wh)?.name ?? wh} />
         <AdjustTotals sum={sum} a={adj} id="dn" testid="dn-totals" grand={rest.length || more ? 'Order total' : 'To invoice'} fx={quote?.fx} />
       </Section>
       {att.picker}
-      <p className="muted small">Only stock items go on a delivery note. Services on the list are kept on the order and invoiced with the goods. The customer's credit limit applies.</p>
+      <p className="muted small">{tx('Only stock items go on a delivery note. Services on the list are kept on the order and invoiced with the goods. The customer\'s credit limit applies.')}</p>
     </Drawer>
   )
 }

@@ -309,7 +309,7 @@ test('Owner: a new customer and a new item from the masters: one page with the d
   await drawer(page).getByTestId('att-pick-file').setInputFiles({ name: `datasheet-${n}.pdf`, mimeType: 'application/pdf', buffer: Buffer.from(`%PDF-1.4\n% r7\n%%EOF`) })
   await expect(drawer(page).getByTestId('att-pending-row').filter({ hasText: `datasheet-${n}.pdf` })).toBeVisible()
   await drawer(page).getByTestId('item-save').click()
-  await expect(toast(page)).toContainText(`Item R7D-${n} created`)
+  await expect(page.locator('.toast').filter({ hasText: `Item R7D-${n} created` })).toBeVisible() // the document's own message may already be under it
   // the file goes up just after the item is saved
   await expect.poll(async () => (await api<Row[]>(page, 'GET', `/attachments?docType=item&docId=R7D-${n}`)).map(f => f.fileName), { timeout: 15_000 }).toContain(`datasheet-${n}.pdf`)
   await page.goto('/#/inventory/items'); await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })

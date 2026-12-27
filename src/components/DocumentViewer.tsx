@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { useBackLayer } from '../lib/backLayer'
 import { Download, FileCode2, Plus, Printer, SlidersHorizontal, X } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { paperOnServer, savePartyOnServer } from '../lib/server'
@@ -34,6 +35,7 @@ export function PaperScreen({ view, onClose, title, toolbar, actions, waiting, t
   const { idx, can, server, serverAct, act, toast, busy } = useApp()
   const box = useRef<HTMLDivElement>(null)
   useFocusInside(box)
+  useBackLayer(onClose)
   const company = companyPaper(idx.data.company)
   const [s, setS] = useState<PaperSettings>(() => paperFor(idx.data.company, view))
   const [customise, setCustomise] = useState(false)

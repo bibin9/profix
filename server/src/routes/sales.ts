@@ -22,6 +22,7 @@ import { LineDesc } from '../lineDesc.js'
 import { partyTerms } from './pricing.js'
 import { BatchInZ, BatchOutZ } from '../batchz.js'
 import { customerRatings } from '../insights.js'
+import { checkCreditDays, ownControls } from '../controls.js'
 import { freezeSql, refuseFrozen, type FreezeFacts } from '../freeze.js'
 import { HttpError } from '../access.js'
 import { recordHeldCredit } from './settle.js'
@@ -79,7 +80,7 @@ export const unitOfRow = (r: { uom?: string | null; uomFactor?: string | number 
 /** A discount on the whole document, in AED: spread over the lines by their amount after line discounts (the last line takes the fils left). */
 const DocDiscountIn = decIn('Document discount', 2, false).optional()
 /** `docShare`: on a line copied from a saved document, its share of that document's whole-document discount (kept as it was). */
-type LineInT = z.infer<typeof LineIn> & { docShare?: Decimal }
+type LineInT = z.infer<typeof LineIn> & { docShare?: Decimal; /** agreed on a quotation before: the discount limit was checked there */ carried?: boolean }
 
 /** Raising or invoicing sales: Sales (create) or Finance (create). Delivering: anyone with sales post (the warehouse). */
 const canSell = (p: Principal) => can(p, 'sales', 'create') || can(p, 'finance', 'create')
@@ -127,6 +128,7 @@ export async function priceLines(tx: Tx, p: Principal, cust: { vat_treatment: st
   if (fxRate) return priceLinesInCurrency(tx, p, cust, lines, fxRate, docDiscount, dp, roundOff)
   const seen = new Set<string>()
   const pre = []
+  const ctl = await ownControls(tx, p.companyId)
   // the items of all lines at once, and each VAT code once (performance test, 24 Dec: three questions to the database for every line)
   const items = new Map((await tx.query<{ sku: string; name: string; kind: string; active: boolean; sale_price: string; min_price: string; tax_code: string; decimals: number; description: string; has_variants: boolean }>(
     `SELECT i.sku, i.name, i.kind, i.active, i.has_variants, i.sale_price, i.min_price, i.tax_code, u.decimals, i.description FROM item i JOIN uom u ON u.company_id=i.company_id AND u.code=i.uom WHERE i.company_id=$1 AND i.sku = ANY($2)`,
@@ -147,6 +149,11 @@ export async function priceLines(tx: Tx, p: Principal, cust: { vat_treatment: st
     const docShare = l.docShare ?? D(0)
     const discount = (l.discountPct ? rd(rd(l.qty.mul(unitPrice)).mul(l.discountPct).div(100)) : l.discount).plus(docShare)
     const net = rd(l.qty.mul(unitPrice)).minus(discount)
+    // Sales & Stock Controls: the most that may be given on one line; a line carried over from a quotation keeps what was agreed there
+    if (!l.carried && ctl.maxLineDiscount < 100) {
+      const gross = rd(l.qty.mul(unitPrice)), given = l.discountPct ?? (gross.gt(0) ? l.discount.div(gross).mul(100) : D(0))
+      if (given.gt(ctl.maxLineDiscount + 0.01)) throw conflict(`${l.sku}: a line discount of ${D(given.toFixed(2)).toFixed()}% is above the highest allowed, ${ctl.maxLineDiscount}%.`)
+    }
     if (net.isNeg()) throw badRequest(`${l.sku}: the discount is more than the line amount.`)
     let code = l.taxCode ?? it.tax_code
     if (cust.vat_treatment === 'zero' && code === 'SR') code = 'ZR'
@@ -160,7 +167,7 @@ export async function priceLines(tx: Tx, p: Principal, cust: { vat_treatment: st
   // each line keeps its whole discount (its own and its share of the document's), so net = qty × price − discount
   const out = pre.map(({ minPrice, ...l }, i) => {
     const c = calc.lines[i]!
-    if (!noMinPrice && minPrice.gt(0) && c.taxable.div(l.qty).lt(minPrice))
+    if (!noMinPrice && ctl.bottomPrice === 'block' && minPrice.gt(0) && c.taxable.div(l.qty).lt(minPrice))
       throw conflict(`${l.sku} cannot be sold below AED ${minPrice.toFixed(2)} a unit after discount.`)
     return { ...l, discount: c.lineDiscount.plus(c.docDiscountShare), docShare: l.docShare.plus(c.docDiscountShare), net: c.taxable, vat: c.vat }
   })
@@ -185,11 +192,11 @@ async function priceLinesInCurrency(tx: Tx, p: Principal, cust: { vat_treatment:
   }
   // checked and calculated in the document's currency, with no minimum price there (it is checked in base below)
   const fx = await priceLines(tx, p, cust, fxLines, docDiscount, undefined, true, dp, roundOff)
-  const out: Priced[] = []
+  const out: Priced[] = [], floorOn = (await ownControls(tx, p.companyId)).bottomPrice === 'block'
   for (const l of fx.lines) {
     const unitPrice = r4(l.unitPrice.mul(rate)), net = r2(l.net.mul(rate)), vat = r2(l.vat.mul(rate))
     const min = own.get(l.sku)?.min_price
-    if (min && D(min).gt(0) && net.div(l.qty).lt(min)) throw conflict(`${l.sku} cannot be sold below ${D(min).toFixed(2)} a unit in the base currency after discount.`)
+    if (floorOn && min && D(min).gt(0) && net.div(l.qty).lt(min)) throw conflict(`${l.sku} cannot be sold below ${D(min).toFixed(2)} a unit in the base currency after discount.`)
     const gross = r2(l.qty.mul(unitPrice))
     const discount = gross.gt(net) ? gross.minus(net) : D(0)
     out.push({ ...l, unitPrice, discount, docShare: Decimal.min(r2(l.docShare.mul(rate)), discount), net, vat })
@@ -576,11 +583,21 @@ async function invActs(tx: Tx, p: Principal, v: IDoc) {
  * check; an account on stop is still stopped), or approval (a sales order over the limit is sent for approval; a
  * document with no draft to hold cannot wait for one, so it is still stopped and says so).
  */
-async function creditCheck(tx: Tx, p: Principal, branchId: string, cust: Parameters<typeof checkCredit>[2], adding: Decimal, excludeSo?: string) {
+export async function creditCheck(tx: Tx, p: Principal, branchId: string, cust: Parameters<typeof checkCredit>[2], adding: Decimal, excludeSo?: string): Promise<string | null> {
   const mode = await proc.ruleOf(tx, p, 'sales', 'creditLimit', { branchId })
-  if (mode === 'off') return checkCredit(tx, p.companyId, { ...cust, credit_limit: '0' }, adding, excludeSo)
+  const days = await askOrder(() => checkCreditDays(tx, p.companyId, cust))
+  if (mode === 'off') { await checkCredit(tx, p.companyId, { ...cust, credit_limit: '0' }, adding, excludeSo); return days }
   try { await checkCredit(tx, p.companyId, cust, adding, excludeSo) } catch (e) {
+    if (mode === 'warn' && e instanceof HttpError && e.code === 'credit_limit') return [days, e.message].filter(Boolean).join(' ')
     if (mode === 'approval' && e instanceof HttpError && (e.code === 'credit_limit' || e.code === 'on_stop')) throw new HttpError(409, `${e.message} Raise a sales order instead: it can be sent for approval.`, e.code)
+    throw e
+  }
+  return days
+}
+/** A document with no draft to hold cannot wait for Finance: it is stopped, and says how to have it released. */
+async function askOrder<T>(f: () => Promise<T>): Promise<T> {
+  try { return await f() } catch (e) {
+    if (e instanceof HttpError && e.code === 'credit_limit') throw new HttpError(409, `${e.message} Raise a sales order instead: Finance or the Owner can release it.`, e.code)
     throw e
   }
 }
@@ -901,9 +918,10 @@ async function setDocDiscount(tx: Tx, companyId: string, lines: Parameters<typeo
   if (docDiscount === undefined || docDiscount.eq(lines.reduce((t, l) => t.plus(l.docShare ?? 0), D(0)))) return
   const before = lines.map(l => l.net.plus(l.docShare ?? 0)), shares = spreadDiscount(before, docDiscount)
   const min = new Map((await tx.query<{ sku: string; min_price: string }>('SELECT sku, min_price FROM item WHERE company_id=$1 AND sku = ANY($2)', [companyId, lines.map(l => l.sku)])).rows.map(i => [i.sku, D(i.min_price)]))
+  const floorOn = (await ownControls(tx, companyId)).bottomPrice === 'block'
   for (const [i, l] of lines.entries()) {
     const net = before[i]!.minus(shares[i]!), floor = min.get(l.sku) ?? D(0)
-    if (floor.gt(0) && net.lt(l.net) && net.div(l.qty).lt(floor)) throw conflict(`${l.sku} cannot be sold below AED ${floor.toFixed(2)} a unit after discount.`)
+    if (floorOn && floor.gt(0) && net.lt(l.net) && net.div(l.qty).lt(floor)) throw conflict(`${l.sku} cannot be sold below AED ${floor.toFixed(2)} a unit after discount.`)
     l.discount = l.discount.minus(l.docShare ?? 0).plus(shares[i]!); l.docShare = shares[i]!; l.net = net; l.vat = r2(net.mul(l.vatRate))
   }
 }
@@ -1443,7 +1461,7 @@ export async function salesRoutes(app: FastifyInstance) {
       const part = (v: Decimal, { l, qty }: { l: SLine; qty: Decimal }) => v.mul(qty).div(D(l.qty)).toDecimalPlaces(2)
       const priced = b.lines ? await priceLines(tx, p, c, b.lines, b.docDiscount, undefined, false, 2, b.roundOff)
         : await priceLines(tx, p, c, left.map(x => { const { l, qty } = x, whole = part(D(l.discount), x), share = D(l.docDiscount ?? 0).isZero() ? null : Decimal.min(part(D(l.docDiscount), x), whole)
-          return { sku: l.sku, description: l.description, qty, unitPrice: D(l.unitPrice), discount: share ? whole.minus(share) : whole, ...(share ? { docShare: share } : {}), taxCode: l.taxCode, ...(l.uomMix ? { mix: true } : l.uom ? { uom: l.uom } : {}) } }),
+          return { sku: l.sku, description: l.description, qty, unitPrice: D(l.unitPrice), discount: share ? whole.minus(share) : whole, ...(share ? { docShare: share } : {}), carried: true, taxCode: l.taxCode, ...(l.uomMix ? { mix: true } : l.uom ? { uom: l.uom } : {}) } }),
         undefined, undefined, false, 2, asQuoted ? D(q.roundOff) : b.roundOff)
       for (const [lineNo, d] of declined) await tx.query(`INSERT INTO quotation_decline (company_id, quotation_id, line_no, sku, qty, value, reason, declined_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
         ON CONFLICT (company_id, quotation_id, line_no) DO UPDATE SET qty=$5, value=$6, reason=$7, declined_by=$8, declined_at=now()`,
@@ -1520,7 +1538,7 @@ export async function salesRoutes(app: FastifyInstance) {
       requireBranch(p, w.branchId)
       const asQuoted = !b.lines && b.roundOff === undefined && b.docDiscount === undefined
       // a discount typed on the order takes the place of the quotations' own
-      const own = (l: LineInT): LineInT => b.docDiscount === undefined ? l : { ...l, discount: D(l.discount).minus(l.docShare ?? 0), docShare: undefined }
+      const own = (l: LineInT): LineInT => b.docDiscount === undefined ? { ...l, carried: true } : { ...l, carried: true, discount: D(l.discount).minus(l.docShare ?? 0), docShare: undefined }
       const priced = b.lines ? await priceLines(tx, p, c, b.lines, b.docDiscount, undefined, false, 2, b.roundOff)
         : await priceLines(tx, p, c, mergeQuoteLines(qs).map(own), b.docDiscount, undefined, false, 2, b.roundOff ?? qs.reduce((t, q) => t.plus(D(q.roundOff)), D(0)))
       const soId = randomUUID()
@@ -1660,11 +1678,28 @@ export async function salesRoutes(app: FastifyInstance) {
       const creditMode = (await proc.docDef(tx, p.companyId, 'sales_order', id))?.rules.creditLimit ?? 'block'
       const claim = await tx.query(`UPDATE sales_order SET status='confirmed', credit_held=false, version=version+1 WHERE company_id=$1 AND id=$2 AND status='draft'`, [p.companyId, id])
       if (!claim.rowCount) throw conflict(`This order is already ${o.status.replace('_', ' ')}.`)
-      const c = await customer(tx, p.companyId, o.customerId, 'finish')
+      const c = await customer(tx, p.companyId, o.customerId, 'finish'), warned: string[] = []
       if (!body.notMore) refuseFrozen(c)
       if (body.release) await audit(tx, p, 'credit_release', 'sales_order', id, { creditLimit: c.credit_limit }, { reason: body.release, total: D(o.total).toFixed(2) }, ip)
       else if (gate.creditApproved) await audit(tx, p, 'credit_release', 'sales_order', id, { creditLimit: c.credit_limit }, { reason: 'Approved through Workflow Studio', total: D(o.total).toFixed(2) }, ip)
-      else await checkCredit(tx, p.companyId, creditMode === 'off' ? { ...c, credit_limit: '0' } : c, D(o.total), id)
+      // released or approved: the holds are passed; a rule that refuses is not (Sales & Stock Controls)
+      const passed = !!body.release || gate.creditApproved
+      if (!passed || creditMode === 'refuse') {
+        try { await checkCredit(tx, p.companyId, creditMode === 'off' ? { ...c, credit_limit: '0' } : c, D(o.total), id) } catch (e) {
+          if (passed && e instanceof HttpError && e.code === 'on_stop') { /* the stop is what was released */ }
+          else if (!(e instanceof HttpError) || e.code !== 'credit_limit') throw e
+          else {
+          if (creditMode === 'refuse') throw new HttpError(409, `${e.message} Collect a payment first, or ask Finance to raise the limit.`, 'credit_refused')
+          if (creditMode !== 'warn') throw e
+          warned.push(e.message)
+          }
+        }
+      }
+      const own = await ownControls(tx, p.companyId)
+      if (!body.notMore && (!passed || own.creditDays === 'block')) {
+        const days = await checkCreditDays(tx, p.companyId, c, own)
+        if (days) warned.push(days)
+      }
       const risk = await checkRisk(tx, p, c, D(o.total), `sales order ${o.docNo}`, body.riskReason, ip)
       const short: string[] = []
       // the stock of all lines is held in one go: locked in the order of the item codes, as every other posting does, so two never wait for each other
@@ -1691,7 +1726,7 @@ export async function salesRoutes(app: FastifyInstance) {
       await audit(tx, p, 'confirm', 'sales_order', id, { status: 'draft' }, { status: 'confirmed', short }, ip)
       await proc.event(tx, p, 'sales', 'sales_order.confirmed', { docType: 'sales_order', docId: id, docNo: o.docNo, branchId: o.branchId, title: `Sales order ${o.docNo} confirmed`, body: `${p.name} confirmed ${o.docNo} for ${o.customerName}: AED ${D(o.total).toFixed(2)}.` })
       const after = (await readSO(tx, p.companyId, id))!
-      return { ...after, actions: soActions(p, after), shortages: short, ...(risk ? { riskWarning: risk } : {}) }
+      return { ...after, actions: soActions(p, after), shortages: short, ...(warned.length ? { creditWarning: warned.join(' ') } : {}), ...(risk ? { riskWarning: risk } : {}) }
   }
 
   app.post('/sales-orders/:id/confirm', async req => {
@@ -1927,7 +1962,7 @@ export async function salesRoutes(app: FastifyInstance) {
       const chosen = await proc.saleOrder(tx, p, { branchId: w.branchId })
       if (!chosen.includes('delivery_first')) throw proc.outOfTurn(chosen.includes('pay_first') ? 'Goods go out only after their invoice is paid. Raise the invoice, receive the payment, then send the delivery note from the invoice.'
         : chosen.includes('invoice_first') ? 'The invoice comes before the goods. Raise the invoice first, then send the delivery note from the invoice.' : 'The goods go out with their invoice. Raise the invoice and deliver with it.')
-      await creditCheck(tx, p, w.branchId, c, priced.total)
+      const creditWarning = await creditCheck(tx, p, w.branchId, c, priced.total)
       const risk = await checkRisk(tx, p, c, priced.total, 'delivery note', b.riskReason, req.ip)
       const q = b.quotationId ? await readQuote(tx, p.companyId, b.quotationId) : null
       if (b.quotationId) {
@@ -1956,7 +1991,7 @@ export async function salesRoutes(app: FastifyInstance) {
           const d = onNote.get(l.sku)
           // with a document discount on the note, it is spread over every line of the order: the quotation's own share is not kept twice
           const own = b.docDiscount !== undefined ? { discount: ownDiscount(l).discount } : ownDiscount(l)
-          return d ? { ...d, qty: (d.qty.gt(l.qty) ? d.qty : D(l.qty)) } : { sku: l.sku, description: l.description, qty: D(l.qty), unitPrice: D(l.unitPrice), ...own, taxCode: l.taxCode, ...(l.uomMix ? { mix: true } : l.uom ? { uom: l.uom } : {}) } as LineInT
+          return d ? { ...d, qty: (d.qty.gt(l.qty) ? d.qty : D(l.qty)) } : { sku: l.sku, description: l.description, qty: D(l.qty), unitPrice: D(l.unitPrice), ...own, carried: true, taxCode: l.taxCode, ...(l.uomMix ? { mix: true } : l.uom ? { uom: l.uom } : {}) } as LineInT
         })
         ordered = await priceLines(tx, p, c, [...quoted, ...b.lines.filter(l => !(q.lines as SLine[]).some(x => x.sku === l.sku))], b.docDiscount, pricingRate(b.fx, fxc), false, fxc[0] ? await currencyDecimals(tx, p.companyId, fxc[0]) : 2, b.roundOff)
       }
@@ -1968,7 +2003,7 @@ export async function salesRoutes(app: FastifyInstance) {
       const now = new Map(priced.lines.filter(l => l.stock).map(l => [l.sku, l.qty]))
       const dn = await deliverOrder(tx, p, id, { date: b.date, vehicle: b.vehicle, lines: o.lines.filter(l => l.kind === 'stock' && now.get(l.sku)?.gt(0)).map(l => ({ lineNo: l.lineNo, qty: q && now.get(l.sku)!.lt(l.qty) ? now.get(l.sku)! : D(l.qty) })) }, req.ip)
       const after = (await readSO(tx, p.companyId, id))!
-      return { id: dn.id, docNo: dn.docNo, journal: dn.journal, soId: id, soNo, order: { ...after, actions: soActions(p, after) }, ...(risk ? { riskWarning: risk } : {}) }
+      return { id: dn.id, docNo: dn.docNo, journal: dn.journal, soId: id, soNo, order: { ...after, actions: soActions(p, after) }, ...(creditWarning ? { creditWarning } : {}), ...(risk ? { riskWarning: risk } : {}) }
     })
   })
 
@@ -1993,7 +2028,7 @@ export async function salesRoutes(app: FastifyInstance) {
       const unpaid = priced.total.minus(b.payment?.amount ?? 0)
       // Process Setup: where a sales order is mandatory, an invoice comes from an order (unless a skip allows it: cash sales, services…)
       await proc.requirePrior(tx, p, 'sales', 'sales_order', w.branchId, 'raise the sales order first and invoice from it', async () => ({ ...await saleFacts(tx, p.companyId, priced), cashSale: b.saleType === 'cash' }))
-      if (unpaid.gt(0)) await creditCheck(tx, p, w.branchId, c, unpaid)
+      const creditWarning = unpaid.gt(0) ? await creditCheck(tx, p, w.branchId, c, unpaid) : null
       const risk = unpaid.gt(0) ? await checkRisk(tx, p, c, unpaid, 'sales invoice', b.riskReason, req.ip) : null
       const sm = b.salesmanId ? await salesman(tx, p.companyId, b.salesmanId) : b.salesmanId === null ? null : p.userId
       const inv = await postInvoice(tx, p, { date: b.date, cust: c, wh: w.id, branchId: w.branchId, customerRef: b.customerRef, saleType: b.saleType, salesmanId: sm, fx: fxc, fxTotal: priced.fxTotal, roundOff: priced.roundOff, fxRoundOff: priced.fxRoundOff,
@@ -2008,7 +2043,7 @@ export async function salesRoutes(app: FastifyInstance) {
         delivery = { id: dn.id, docNo: dn.docNo }
       }
       const v = (await readInvoice(tx, p.companyId, inv.id))!
-      return { ...v, actions: await invActs(tx, p, v), journal: inv.journal, ...(deposits.length ? { deposits } : {}), ...(delivery ? { delivery } : {}), ...(risk ? { riskWarning: risk } : {}) }
+      return { ...v, actions: await invActs(tx, p, v), journal: inv.journal, ...(deposits.length ? { deposits } : {}), ...(delivery ? { delivery } : {}), ...(creditWarning ? { creditWarning } : {}), ...(risk ? { riskWarning: risk } : {}) }
     })
   })
 

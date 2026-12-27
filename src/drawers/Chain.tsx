@@ -32,7 +32,7 @@ export function ChainBox({ facts = [], steps, testid, hint, hintTestid, linked, 
   const path = server ? progress : undefined
   return <div className="chain-steps" data-testid={testid}>
     <DocHead steps={steps} items={facts} />
-    {(hint || linked || path) && <p className={cx('chain-hint small', !hint && 'chain-links')} data-testid={hintTestid}>{hint}{linked && <LinkedDocsButton groups={linked} testid={`${testid}-linked`} />}{path && <ProgressButton key={path.id} of={path} testid={`${testid}-progress`} />}</p>}
+    {(hint || linked || path) && <p className={cx('chain-hint small', !hint && 'chain-links')} data-testid={hintTestid}>{hint && <span>{hint}</span>}{linked && <LinkedDocsButton groups={linked} testid={`${testid}-linked`} />}{path && <ProgressButton key={path.id} of={path} testid={`${testid}-progress`} />}</p>}
   </div>
 }
 

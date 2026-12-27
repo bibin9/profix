@@ -11,9 +11,9 @@ export const r4 = (v: Num) => D(v).toDecimalPlaces(4, Decimal.ROUND_HALF_UP)
 export const m2 = (v: Num) => r2(v).toFixed(2)
 
 /** Round 16 (a purchase bill took a quantity of 232,222,222,222 and an amount of AED 868 billion, 16 Dec): the most one
- *  document line can hold. Quantities stay under ten million and a line's amount under a hundred million, far above any
+ *  document line can hold. A quantity is at most 9,999,999, the same as on the screens (src/lib/lineLimits.ts), and a line's amount under a hundred million, far above any
  *  real line in the business, and the database holds both comfortably. */
-export const QTY_MAX = new Decimal('9999999.9999')
+export const QTY_MAX = new Decimal('9999999')
 export const LINE_MAX = new Decimal('99999999.99')
 const grouped = (d: Decimal) => d.toFixed(2).replace(/\.00$/, '').replace(/\B(?=(\d{3})+(?!\d))/g, ',')
 export const qtyTooLarge = (what = 'Quantity') => `${what} is too large: one line can hold at most ${grouped(QTY_MAX.floor())}`

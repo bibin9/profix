@@ -503,7 +503,7 @@ export const LIBRARY: { area: string; module: ModuleId; reports: LibEntry[] }[] 
   { area: 'Selling', module: 'sales', reports: [
     // 20 Dec, BR-111: every sales document type on one page, each type a tab (Sales › Sales Register)
     { name: 'Sales Register (all documents)', what: 'Every enquiry, quotation, order, delivery note, invoice, return and receipt in a period, with where each came from and what followed, totalled by type.', target: { page: ['sales', 'register'] } },
-    { name: 'Sales Reports', erp: 'Vertics Sale Reports', what: 'Every sales report on one screen: all types, cash, card and credit (POS and direct), customer, salesman, item, brand, category, month wise and trend. Detailed or Summary.', target: { page: ['reports', 'sales-reports'] } },
+    { name: 'Sales Reports', what: 'Every sales report on one screen: all types, cash, card and credit (POS and direct), customer, salesman, item, brand, category, month wise and trend. Detailed or Summary.', target: { page: ['reports', 'sales-reports'] } },
     { name: 'Category & Brand Reports', what: 'Sales, profitability, stock availability, variant valuation, family summary, fast and slow movers and customer purchases by category, brand, family or attribute, with drill-down to the item and its documents.', target: { page: ['reports', 'category-brand'] } },
     { name: 'Sales Performance', what: 'Targets and achievement, salesman leaderboard, revenue by region and area with the top salesman in each, what each customer type buys, and new, returning and slipping customers.', target: { page: ['reports', 'sales-performance'] } },
     { name: 'Salesman Reports', what: 'Sales, margin and collections by salesman.', target: { page: ['sales', 'salesman-reports'] } },
@@ -527,7 +527,7 @@ export const LIBRARY: { area: string; module: ModuleId; reports: LibEntry[] }[] 
     { name: 'Customer Credit Balance', what: 'Credit limit against what each customer owes and has on order.', target: P('customers', ['name', 'creditLimit', 'outstanding', 'available', 'priceList'], { conds: [{ field: 'creditLimit', op: '>', value: '0' }] }) },
     { name: 'Delivery Note Trends', what: 'Invoiced deliveries by month.', target: P('sales-items', ['month', 'qty', 'amount'], { groupBy: 'month', chart: 'line' }) },
     { name: 'Sales Returns', erp: 'Sales Return (credit notes)', what: 'Credit notes by customer and reason.', target: { page: ['sales', 'returns'] } },
-    ...SALES_REPORTS.map(r => ({ name: r.name, erp: 'Vertics', what: r.what, target: { preset: r.spec } as LibTarget })),
+    ...SALES_REPORTS.map(r => ({ name: r.name, what: r.what, target: { preset: r.spec } as LibTarget })),
   ] },
   { area: 'CRM', module: 'crm', reports: [
     { name: 'Lead Conversion', what: 'Leads that came in during the period, how many became customers and how long it took.', target: { page: ['reports', 'crm-leads'] } },

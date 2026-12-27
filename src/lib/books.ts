@@ -34,6 +34,8 @@ export interface RecurringProfile {
   supplierId?: string; account?: string; net?: number; supplierRef?: string
   /** Journal: balanced lines posted each time. */
   journal?: { account: string; debit: number; credit: number; partyId?: string; taxCode?: string; narration?: string }[]
+  /** Journal: its amounts are in this currency; each run takes the rate of its day (this rate when none is set). */
+  fx?: { currency: string; rate: number }
   memo: string; by: string; created: { date: string; docId: string; docNo: string; total: number }[]
 }
 export const recurring = (d: Data) => d.recurring ?? []
@@ -78,7 +80,7 @@ export function upcoming(p: Pick<RecurringProfile, 'nextRun' | 'frequency' | 'en
 export const recurAmount = (d: Data, p: RecurringProfile, rate?: (code: string) => number) => {
   if (p.kind === 'invoice') { const net = round2((p.lines ?? []).reduce((s, l) => s + l.qty * l.price, 0)); const zero = d.customers.find(c => c.id === p.customerId)?.vatTreatment === 'zero'; return round2(net * (zero ? 1 : 1.05)) }
   if (p.kind === 'bill') { const rcm = d.suppliers.find(s => s.id === p.supplierId)?.vatTreatment === 'overseas'; return round2((p.net ?? 0) * (rcm ? 1 : 1.05)) }
-  return round2((p.journal ?? []).reduce((s, l) => s + l.debit + (l.taxCode && rate && l.debit > 0 ? round2(l.debit * rate(l.taxCode)) : 0), 0))
+  return round2((p.fx?.rate ?? 1) * (p.journal ?? []).reduce((s, l) => s + l.debit + (l.taxCode && rate && l.debit > 0 ? round2(l.debit * rate(l.taxCode)) : 0), 0))
 }
 export const recurParty = (d: Data, p: RecurringProfile) =>
   p.kind === 'invoice' ? d.customers.find(c => c.id === p.customerId)?.name ?? '' : p.kind === 'bill' ? d.suppliers.find(s => s.id === p.supplierId)?.name ?? '' : 'Journal'
@@ -88,6 +90,8 @@ export interface RecurInput {
   id?: string; name: string; kind: RecurKind; frequency: Frequency; start: string; end?: string; branchId?: string; memo?: string
   customerId?: string; lines?: RecurLine[]; supplierId?: string; account?: string; net?: number; supplierRef?: string
   journal?: { account: string; debit: number; credit: number; partyId?: string; taxCode?: string; narration?: string }[]
+  /** Journal: its amounts are in this currency; each run takes the rate of its day (this rate when none is set). */
+  fx?: { currency: string; rate: number }
 }
 function check(d: Data, p: RecurInput) {
   if (!p.name.trim()) fail('Give the profile a name, for example "Warehouse rent" or "AMC: Corniche Facilities".')

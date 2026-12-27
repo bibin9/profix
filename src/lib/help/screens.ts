@@ -452,6 +452,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     list('requests for quotation', 'New request for quotation'),
     { title: 'Compare and award', clicks: [
       { do: 'Click New request for quotation, add items and tick the suppliers. Click Save, then Submit.' },
+      { do: 'To ask one more supplier after Submit, click Add supplier, tick them and click Add.', see: 'They get their own column. Prices already entered stay.' },
       { do: 'Type each supplier\'s prices as they reply.', see: 'The lowest price per item and the lowest total are highlighted.' },
       { do: 'Click Award and raise PO.', see: 'A purchase order is created for the winning supplier.' },
     ] },
@@ -632,7 +633,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'To correct something manually, click New journal entry, add lines whose debits equal credits and click Save, then Submit on the draft.' },
     ] },
   ], mistakes: ['Using a manual journal to fix stock or an invoice. Use the right document (return, credit note, count) so stock and customer balances also change.'], terms: ['Journal entry', 'Debit and credit'] },
-  'finance:accounts': { purpose: 'The chart of accounts: the headings money is recorded under, filed in groups and sub-groups as in Tally. Group totals roll up from the accounts and sub-groups beneath them. System accounts are used by automatic postings and cannot be removed.', steps: [
+  'finance:accounts': { purpose: 'The chart of accounts: the headings money is recorded under, filed in groups and sub-groups. Group totals roll up from the accounts and sub-groups beneath them. System accounts are used by automatic postings and cannot be removed.', steps: [
     { title: 'Add a group or sub-group', clicks: [
       { do: 'Click Sub-group on any group row, or click the group name (main groups such as Fixed Assets too) and type in Add a sub-group here.', see: 'It takes the nature of the group above it: a group under Sundry Debtors is an asset group.' },
       { do: 'In a group panel, Move an account here brings an existing account into the group, and New account here adds one.' },
@@ -1035,9 +1036,9 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Check-ins made on a project site are listed under Site hours. Click Add to timesheet.', see: 'The hours go on the project as billable time.' },
     ] },
   ], mistakes: ['Updating attendance after the month\'s payroll is approved: it is locked by then. Update it before Finance approves the run.', 'Checking someone in on a day of approved leave: it is refused, because they are on leave.'], flows: ['checkin'], terms: ['Check-in', 'Late arrival', 'Overtime'] },
-  'inventory:paper': { purpose: 'Paper and board are kept in sheets, bought by the tonne and sold by the ream. Give a paper item its weight (GSM) and sheet size and every quantity converts by formula: one sheet weighs GSM × width × length ÷ 1000 kg.', steps: [
-    { title: 'Make an item a paper item', clicks: [
-      { do: 'Open the item, click Edit, and tick Paper or board. Enter the GSM, the sheet size, the sheets in a ream and the reams on a pallet. Save.', see: 'REAM and PLT are added as its packs, and the item card shows the weight of a ream and the stock in kg.' },
+  'inventory:paper': { purpose: 'Paper and board are kept in sheets, bought by the tonne and sold by the ream. For an item set up with its weight (GSM) and sheet size, every quantity converts by formula: one sheet weighs GSM × width × length ÷ 1000 kg.', steps: [
+    { title: 'Set up a paper item', clicks: [
+      { do: 'For a new paper item, enter the GSM and size as attributes of its category, and add REAM and the pallet as packs in Unit & Pack. An item already set up as paper keeps its Paper or board section: open it and click Edit to change it.', see: 'The item sells by the sheet, the ream or the pallet.' },
     ] },
     { title: 'Convert and price', clicks: [
       { do: 'On this screen pick the paper, type a quantity and choose its unit: sheets, reams, pallets, kg or tonnes.', see: 'The same quantity in every unit.' },
@@ -1190,6 +1191,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     { title: 'Set a control', clicks: [
       { do: 'For each rule choose Refuse, Hold for approval, Warn only or Off.' },
       { do: 'New sales orders, deliveries and stock entries follow the rule from now on.' },
+      { do: 'For Grace days and Highest line discount, type the number, then click Save beside it.' },
     ] },
     { title: 'Freeze customers who do not pay', clicks: [
       { do: 'Beside Freeze customers who don\'t pay, type how many days an invoice may stay unpaid after its due date, then click Save. 0 turns it off.' },
@@ -1373,7 +1375,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Open "Fine-tune modules and screens" to switch single screens on or off.' },
     ] },
   ], terms: ['TRN'] },
-  'settings:organization': { purpose: 'This company\'s workspace and plan, proof that its books are separate, and your other companies. Like Zoho\'s organization settings.', steps: [
+  'settings:organization': { purpose: 'This company\'s workspace and plan, proof that its books are separate, and your other companies.', steps: [
     { title: 'See this company', clicks: [
       { do: 'Read This company: workspace address (?org=…), plan, trial days left, users used of the plan limit, owner.' },
       { do: 'Read Separate books: chart of accounts, currency and fiscal year, stock, parties, documents and users that belong only to this company.' },
