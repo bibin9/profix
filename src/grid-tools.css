@@ -49,12 +49,19 @@ html.full-view .content { padding-bottom: 72px; }
 @media print { .rv-filters-hide { display: none !important; } .toolbar.rv-filters-off { display: none !important; } }
 
 /* text size: body text and tables grow; Presentation mode keeps its own size */
-html.ts-smaller:not(.presentation) { --fs: 13px; --fz: .867; }
-html.ts-small:not(.presentation) { --fs: 14px; --fz: .933; }
-html.ts-large:not(.presentation) { --fs: 16.5px; --fz: 1.1; }
-html.ts-larger:not(.presentation) { --fs: 18px; --fz: 1.2; }
+html.ts-smaller:not(.presentation) { --fs: 13px; --fz: .867; --tz: .867; }
+html.ts-small:not(.presentation) { --fs: 14px; --fz: .933; --tz: .933; }
+html.ts-large:not(.presentation) { --fs: 16.5px; --fz: 1.1; --tz: 1.1; }
+html.ts-larger:not(.presentation) { --fs: 18px; --fz: 1.2; --tz: 1.2; }
+/* --tz is the user's choice alone (1 at Normal in every look), for text no px rule reaches: chart labels, whose size
+   recharts writes on the text itself, and the headings sized by the window. charts/WrapTick.tsx uses the same steps. */
+.recharts-surface :where(text[font-size="10"]) { font-size: calc(10 * 1px * var(--tz, 1)); }
+.recharts-surface :where(text[font-size="11"]) { font-size: calc(11 * 1px * var(--tz, 1)); }
+.recharts-surface :where(text[font-size="12"]) { font-size: calc(12 * 1px * var(--tz, 1)); }
+.recharts-surface :where(text[font-size="13"]) { font-size: calc(13 * 1px * var(--tz, 1)); }
+.recharts-legend-wrapper[style*="font-size: 13px"] { font-size: calc(13 * 1px * var(--tz, 1)) !important; }
 /* paper is the same for everyone: a print never takes the user's own text size or font */
-@media print { html[class*="ts-"]:not(.presentation) { --fs: 15px; --fz: 1; } }
+@media print { html[class*="ts-"]:not(.presentation) { --fs: 15px; --fz: 1; --tz: 1; } }
 /* the user's own font (lib/fonts.ts). Arabic letters are not in these fonts, so they keep the Arabic font behind them */
 @media screen {
   html[data-font="jakarta"] { --font: 'Plus Jakarta Sans'; }
@@ -77,6 +84,11 @@ html[lang] .font-pick button.font-opt-roboto { font-family: 'Roboto', 'IBM Plex 
 html[lang] .font-pick button.font-opt-opensans { font-family: 'Open Sans', 'IBM Plex Sans Arabic', sans-serif; }
 html[lang] .font-pick button.font-opt-device { font-family: system-ui, -apple-system, 'Segoe UI', 'IBM Plex Sans Arabic', sans-serif; }
 html.ts-large .dt, html.ts-larger .dt { font-size: 1em; }
+/* larger letters take the room from the gaps between columns, so a list that fits at Normal keeps its last column (Status) in view */
+@media screen and (min-width: 761px) {
+  :where(html.ts-large) .dt :is(th, td) { padding-inline: 7px; }
+  :where(html.ts-larger) .dt :is(th, td) { padding-inline: 5px; }
+}
 .ts-pick { display: grid; grid-template-columns: repeat(5, 1fr); align-items: center; gap: 6px; padding: 4px 8px 8px; }
 .ts-pick > span { grid-column: 1 / -1; }
 .popover.menu .ts-pick button.ts-opt { display: inline-grid !important; place-items: center; width: 100%; height: 34px; padding: 0; border: 1px solid var(--line-2); border-radius: 8px; font-weight: 700; line-height: 1; }
