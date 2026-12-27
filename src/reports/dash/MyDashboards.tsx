@@ -15,6 +15,7 @@ import { t, isRtl } from '../../lib/i18n'
 import { cx, fmtQty, today } from '../../lib/util'
 import { useSteadyChart } from '../../lib/chartData'
 import { Btn, Modal, PageHeader } from '../../components/ui'
+import { EditDelete } from '../../components/editDelete'
 import { money, moneyShort, pct } from '../mis/fmt'
 import { RxSpark } from '../rx/ReportViz'
 import { RxEmpty } from '../rx/RxEmpty'
@@ -111,8 +112,9 @@ export function MyDashboards() {
           {st.boards.length > 1 && <label className="dash-pick"><span className="sr-only">{t('Dashboard')}</span>
             <select value={board.id} onChange={e => { setSt(s => ({ ...s, active: e.target.value })); setEditing(false) }} data-testid="dash-pick">{st.boards.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>}
           {!editing && anyMeasure && <Btn icon={<Plus size={16} />} onClick={() => setCreating(true)} data-testid="dash-new">New dashboard</Btn>}
-          {!anyMeasure ? null : !editing ? <Btn variant="primary" icon={<Pencil size={16} />} onClick={() => setEditing(true)} data-testid="dash-edit">Edit dashboard</Btn>
-            : <Btn variant="primary" icon={<Check size={16} />} onClick={() => setEditing(false)} data-testid="dash-done">Done</Btn>}
+          {!anyMeasure ? null : editing && <Btn variant="primary" icon={<Check size={16} />} onClick={() => setEditing(false)} data-testid="dash-done">Done</Btn>}
+          {anyMeasure && <EditDelete edit={!editing && <Btn variant="primary" icon={<Pencil size={16} />} onClick={() => setEditing(true)} data-testid="dash-edit">Edit dashboard</Btn>}
+            remove={editing && <Btn variant="danger" icon={<Trash2 size={16} />} onClick={() => setDeleting(true)} data-testid="dash-delete">Delete dashboard</Btn>} />}
         </>} />
 
       {editing && <div className="toolbar dash-editbar" data-testid="dash-editbar">
@@ -120,7 +122,6 @@ export function MyDashboards() {
         {anyMeasure && <Btn icon={<Plus size={16} />} onClick={openAdd} data-testid="dash-add">Add widget</Btn>}
         <span className="toolbar-spacer" />
         <span className="muted small">{t('Use the arrows to move a widget, S M L to size it, the pencil to change it.')}</span>
-        <Btn variant="danger" icon={<Trash2 size={16} />} onClick={() => setDeleting(true)} data-testid="dash-delete">Delete dashboard</Btn>
       </div>}
 
       {board.widgets.length === 0

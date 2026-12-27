@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import { withCompany, ambient, type Tx } from '../db.js'
 import { randomUUID } from 'node:crypto'
+import { rebuildForm } from '../rebuildForm.js'
 import { postedTyped, mayDeletePosted, postedPlan, removeDocs, SPECS } from './chaindelete.js'
 import { audit } from '../audit.js'
 import { can, canBranch, forbidden, notFound, conflict, badRequest, isFullAdmin, isScreenBased, requireScreenForPath, screenCan, screenOfPath, seesStockCost, type Principal, type ModuleId } from '../access.js'
@@ -33,6 +34,8 @@ import { withArticle } from '../orderWords.js'
  *
  * BR-105, amend a posted document (Owner and Finance), for one that was posted through Save then Submit:
  *   GET    /api/posted-amend/:type/:id         whether it can be amended now (and why not), and the draft that holds its form
+ *   POST   /api/posted-amend/:type/:id/form    the form of a document that kept none, made from the document (rebuildForm.ts)
+ *   GET    /api/posted-amend/:type/:id/read    what the document's form reads, as if the old posting were reversed (nothing changes)
  *   POST   /api/posted-amend/:type/:id         { reason, path, payload, form, summary }: in ONE transaction the old posting is
  *                                              reversed (as Delete does) and the changed document posted through its own
  *                                              route, on the same number and date. All or nothing: a refused posting
@@ -247,6 +250,8 @@ function docOf(j: unknown, docType?: string, part = false): { id: string | null;
   const nos = Array.isArray(r.invoices) ? (r.invoices as { invoiceNo?: string; deliveryNo?: string }[]).flatMap(x => [x.deliveryNo, x.invoiceNo]).filter(Boolean).join(', ') : ''
   if (part) for (const no of [nos, r.outDocNo, r.invoiceNo]) if (typeof no === 'string' && no) return { id: typeof r.invoiceId === 'string' ? r.invoiceId : null, no }
   const o = (j ?? {}) as Record<string, unknown>
+  // landed costs from several suppliers: one voucher for each supplier invoice, all named
+  if (docType === 'landed_cost' && Array.isArray(o.vouchers) && o.vouchers.length > 1) return { id: String(o.id), no: (o.vouchers as { docNo: string }[]).map(v => v.docNo).join(', ') }
   const pick = (x: Record<string, unknown> | undefined) => x ? { id: typeof x.id === 'string' ? x.id : null, no: typeof x.docNo === 'string' ? x.docNo : typeof x.no === 'string' ? x.no : null } : null
   // a return on an invoice, a delivery on an order and a receipt on a purchase order answer the invoice or the order, with the new document inside it
   const own = docType === 'credit_note' ? 'creditNote' : docType === 'delivery' ? 'delivery' : docType === 'grn' ? 'receipt' : null
@@ -472,21 +477,31 @@ export async function postingDraftRoutes(app: FastifyInstance) {
   // ---- BR-105: amend a posted document ----
   const AMEND_DRAFT: Record<string, string> = { sales_invoice: 'invoice', delivery_note: 'delivery', customer_receipt: 'receipt', goods_receipt: 'grn', purchase_bill: 'bill', supplier_payment: 'supplier_payment' }
   /** the draft it was posted from, and the deliveries made with an invoice in the same posting (they are posted again with it) */
-  // one document over several orders (or invoices): its form lists what is open on each, which no longer holds what this one took
-  const multiOf = (d: Row) => (d.form as { multi?: boolean } | null)?.multi === true
-  // saved from a button on its order, invoice or receipt: its form is that document's own, which no longer holds what this one took
-  const fromSource = (d: Row) => typeof (d.form as { from?: string } | null)?.from === 'string'
-  const FROM_SOURCE = 'It was made from its order, so it cannot be changed here. Delete it and make it again from the order instead.'
   const amendBase = async (tx: Tx, p: Principal, type: string, id: string) => {
     const t = postedTyped(type)
     await mayDeletePosted(tx, p, t, id)
     const d = (await tx.query<Row>(`SELECT ${COLS} FROM posting_draft WHERE company_id=$1 AND submitted_doc_id=$2 AND status='submitted' AND doc_type=$3 ORDER BY submitted_at DESC LIMIT 1`,
       [p.companyId, id, AMEND_DRAFT[t]])).rows[0] ?? null
-    const withIt = t === 'sales_invoice' && d && (d.payload as { deliver?: boolean }).deliver
-      ? (await tx.query<{ id: string }>(`SELECT delivery_id AS id FROM delivery_invoice WHERE company_id=$1 AND invoice_id=$2 UNION SELECT id FROM delivery_note WHERE company_id=$1 AND invoice_id=$2`, [p.companyId, id])).rows.map(r => r.id) : []
+    // the deliveries that went out with an invoice in the same posting: all of it, or the items added to an order's invoice (27 Dec)
+    const withIt = t !== 'sales_invoice' ? [] : (await tx.query<{ id: string }>(
+      `SELECT n.id FROM delivery_note n JOIN sales_invoice v ON v.company_id=n.company_id AND v.id=$2 WHERE n.company_id=$1 AND (n.posted_at = v.posted_at OR $3)
+          AND (n.invoice_id=v.id OR n.id IN (SELECT delivery_id FROM delivery_invoice WHERE company_id=$1 AND invoice_id=$2))`,
+      [p.companyId, id, (d?.payload as { deliver?: boolean } | undefined)?.deliver === true])).rows.map(r => r.id)
     const row = (await tx.query<{ doc_no: string; date: string }>(`SELECT doc_no, to_char(doc_date,'YYYY-MM-DD') AS date FROM ${SPECS[t].table} WHERE company_id=$1 AND id=$2`, [p.companyId, id])).rows[0]
     if (!row) throw notFound(SPECS[t].label)
-    return { t, d, withIt, no: row.doc_no, date: row.date }
+    // no form was kept with it (posted before drafts, or with the draft switched off): it is written again from the document
+    const formless = !d || noForm(d) || !Object.keys((d.form ?? {}) as object).length
+    return { t, d, formless, withIt, no: row.doc_no, date: row.date }
+  }
+  /** a goods receipt whose order goods are already on a supplier bill: at another quantity the bill would say more than came in */
+  const billedAlready = async (tx: Tx, p: Principal, t: string, id: string): Promise<{ text: string; no?: string }[]> => {
+    if (t !== 'goods_receipt') return []
+    const r = (await tx.query<{ doc_no: string }>(
+      `WITH g AS (SELECT COALESCE(l.po_id, h.po_id) AS po_id, l.po_line_no, sum(l.qty) AS qty FROM goods_receipt_line l JOIN goods_receipt h ON h.company_id=l.company_id AND h.id=l.receipt_id
+                   WHERE l.company_id=$1 AND l.receipt_id=$2 AND l.po_line_no IS NOT NULL GROUP BY 1, 2)
+       SELECT DISTINCT b.doc_no FROM g JOIN purchase_order_line o ON o.company_id=$1 AND o.po_id=g.po_id AND o.line_no=g.po_line_no AND o.billed_qty > o.received_qty - g.qty
+         JOIN purchase_bill_line x ON x.company_id=$1 AND x.po_line_no=g.po_line_no JOIN purchase_bill b ON b.company_id=$1 AND b.id=x.bill_id AND COALESCE(x.po_id, b.po_id)=g.po_id ORDER BY 1`, [p.companyId, id])).rows
+    return r.length ? [{ no: r[0]!.doc_no, text: `Its goods are already on purchase bill ${r.map(x => x.doc_no).join(', ')}. Delete the bill first, then record it again after the change.` }] : []
   }
   app.get('/posted-amend/:type/:id', async req => {
     const p = me(req)
@@ -494,13 +509,92 @@ export async function postingDraftRoutes(app: FastifyInstance) {
     return withCompany(app.db, p.companyId, async tx => {
       const b = await amendBase(tx, p, type, id)
       const x = await postedPlan(tx, p, b.t, id, b.withIt)
-      const problems = [...(b.d ? [] : [{ text: 'It was not entered through Save and Submit, so its form cannot be opened again. Delete it and enter it again instead.' }]),
-        ...(b.d && multiOf(b.d) ? [{ text: 'It was made from several documents together, so it cannot be changed here. Delete it and enter it again instead.' }] : []),
-        ...(b.d && fromSource(b.d) ? [{ text: FROM_SOURCE }] : []),
+      // only what stops the change and not the delete is said here; x.problems stop both, and Delete says them (own)
+      const made = b.formless && !x.problems.length ? await rebuildForm(tx, p.companyId, b.t, id) : null
+      const own = [...await billedAlready(tx, p, b.t, id), ...(made && 'why' in made ? [{ text: made.why }] : []),
         // its goods went out with it, and are sent again with the amended one: only someone who may deliver can amend it
-        ...(b.withIt.length && !can(p, 'sales', 'post') ? [{ text: 'Its goods were delivered with it, and your role cannot deliver goods. Ask the Owner or a sales manager to amend it.' }] : []), ...x.problems]
-      return { available: !problems.length, draftId: b.d?.id ?? null, problems, docNo: b.no, date: b.date }
+        ...(b.withIt.length && !can(p, 'sales', 'post') ? [{ text: 'Its goods were delivered with it, and your role cannot deliver goods. Ask the Owner or a sales manager to change it.' }] : [])]
+      const problems = [...own, ...x.problems]
+      return { available: !problems.length, draftId: b.formless ? null : b.d!.id, problems, own, docNo: b.no, date: b.date }
     })
+  })
+  /** 27 Dec: the form of a posted document that kept none, written from the document itself and kept with it as its submitted draft. */
+  app.post('/posted-amend/:type/:id/form', async req => {
+    const p = me(req)
+    const { type, id } = req.params as { type: string; id: string }
+    return withCompany(app.db, p.companyId, async tx => {
+      await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`chain-delete|${p.companyId}`])
+      const b = await amendBase(tx, p, type, id)
+      if (!b.formless) return { draftId: b.d!.id }
+      const x = await postedPlan(tx, p, b.t, id, b.withIt)
+      if (x.problems.length) throw conflict(`It cannot be changed: ${x.problems.map(q => q.text).join(' ')}`)
+      const m = await rebuildForm(tx, p.companyId, b.t, id)
+      if ('why' in m) throw conflict(m.why)
+      const self = x.chain.find(d => d.id === id)
+      const branchId = await branchOf(tx, p, m.path, m.payload)
+      const r = await saveDraft(tx, p, { docType: m.docType as SaveIn['docType'], path: m.path, payload: m.payload, form: m.form, summary: { party: self?.party ?? '', amount: self?.amount ?? null, date: b.date, text: m.text.slice(0, 400) } }, branchId)
+      await tx.query(`UPDATE posting_draft SET status='submitted', submitted_by=$3, submitted_at=now(), submitted_doc_id=$4, submitted_doc_no=$5 WHERE company_id=$1 AND id=$2`, [p.companyId, r.id, p.userId, id, b.no])
+      return { draftId: r.id }
+    })
+  })
+  /**
+   * 27 Dec: a document made from its order, invoice or receipt is changed in that document's own form, which must show what
+   * is open on it once the old posting is out of the way. The posting is reversed, the reads the form makes are answered,
+   * and everything is rolled back: nothing is changed.
+   */
+  /**
+   * A form saved from its order leaves a quantity that was not touched unsaid ("all that is open"). More may be open by now, so
+   * what the document took is written into it; the rest (its advances, the delivery note it bills) stays as it was kept.
+   */
+  const asPosted = async (tx: Tx, p: Principal, t: string, id: string, form: unknown): Promise<Record<string, unknown> | undefined> => {
+    const kept = (form ?? {}) as { from?: string; multi?: boolean; inv?: Record<string, unknown>; review?: Record<string, unknown> }
+    const order = t === 'sales_invoice' && kept.from === 'so'
+    if (!order && !kept.multi) return undefined
+    const m = await rebuildForm(tx, p.companyId, t, id)
+    if ('why' in m) return undefined
+    if (order) return m.form.from !== 'so' ? undefined : { ...m.form, inv: { ...(m.form.inv as object), adv: kept.inv?.adv ?? kept.review?.adv, dn: kept.inv?.dn } }
+    return !m.form.multi ? undefined : { ...kept, picked: m.form.picked, qty: m.form.qty, offLines: m.form.offLines }
+  }
+  const AS_REVERSED = [/^\/sales-orders\/open-lines\?/, /^\/goods-receipts\/open-lines\?/, /^\/sales-invoices\/usable-advances\?/, new RegExp(`^/(sales-invoices|purchase-orders)/${ID}$`)]
+  app.get('/posted-amend/:type/:id/read', async req => {
+    const p = me(req)
+    const { type, id } = req.params as { type: string; id: string }
+    const { path } = z.object({ path: z.string().max(600).optional() }).parse(req.query)
+    if (path !== undefined && !AS_REVERSED.some(re => re.test(path))) throw badRequest('That is not read by the form of a posted document.')
+    const read = async (url: string) => {
+      const { 'if-none-match': _tag, ...headers } = asUser(req)
+      return app.inject({ method: 'GET', url: `/api${url}`, headers })
+    }
+    const undo = new Error('read only')
+    let out: unknown
+    try {
+      await withCompany(app.db, p.companyId, async tx => {
+        await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`chain-delete|${p.companyId}`])
+        const b = await amendBase(tx, p, type, id)
+        const x = await postedPlan(tx, p, b.t, id, b.withIt)
+        if (x.problems.length) throw conflict(`It cannot be amended: ${x.problems.map(q => q.text).join(' ')}`)
+        const form = path === undefined ? await asPosted(tx, p, b.t, id, b.d?.form) : undefined
+        await removeDocs(tx, p, b.t, id, x, 'Read for its form', req.ip, 'posted_amend')
+        out = await ambient.run({ companyId: p.companyId, tx }, async () => {
+          if (path !== undefined) {
+            const r = await read(path)
+            if (r.statusCode >= 300) throw Object.assign(badRequest((r.json() as { message?: string } | null)?.message ?? 'It could not be read.'), { status: r.statusCode })
+            return r.json()
+          }
+          // the documents it was made from, as each one's own list gives them (a list the role cannot open is left out)
+          const gone = new Set(x.sel.map(d => d.id))
+          const some = async (kind: string, url: string) => {
+            const ids = x.chain.filter(d => d.type === kind && !gone.has(d.id)).map(d => encodeURIComponent(d.id)).slice(0, 50)
+            if (!ids.length) return []
+            const r = await read(`${url}ids=${ids.join(',')}`)
+            return r.statusCode < 300 ? r.json() : []
+          }
+          return { ...(form ? { form } : {}), salesOrders: await some('sales_order', '/sales-orders?full=1&'), purchaseOrders: await some('purchase_order', '/purchase-orders?full=1&'), goodsReceipts: await some('goods_receipt', '/goods-receipts?') }
+        })
+        throw undo
+      })
+    } catch (e) { if (e !== undo) throw e }
+    return out
   })
   app.post('/posted-amend/:type/:id', async req => {
     const p = me(req)
@@ -509,14 +603,14 @@ export async function postingDraftRoutes(app: FastifyInstance) {
     return withCompany(app.db, p.companyId, async tx => {
       await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`chain-delete|${p.companyId}`])
       const b = await amendBase(tx, p, type, id)
-      if (!b.d) throw conflict('It was not entered through Save and Submit, so it cannot be amended here. Delete it and enter it again instead.')
-      if (multiOf(b.d)) throw conflict('It was made from several documents together, so it cannot be amended here. Delete it and enter it again instead.')
-      if (fromSource(b.d)) throw conflict(FROM_SOURCE)
+      if (!b.d) throw conflict('Open it with Edit first: its form is made then.')
       const dt = typeOf(b.d.doc_type)
       if (body.docType !== b.d.doc_type) throw badRequest('The amended document must be the same kind of document.')
       checkPath(dt, body.path)
       const x = await postedPlan(tx, p, b.t, id, b.withIt)
       if (x.problems.length) throw conflict(`It cannot be amended: ${x.problems.map(q => q.text).join(' ')}`)
+      const billed = await billedAlready(tx, p, b.t, id)
+      if (billed.length) throw conflict(billed[0]!.text)
       const old = { docNo: b.no, date: b.date, amount: b.d.amount, party: b.d.party_name }
       // a document made before its party's currencies were limited may keep the currency it has
       const spec = SPECS[b.t]
@@ -538,7 +632,8 @@ export async function postingDraftRoutes(app: FastifyInstance) {
         throw Object.assign(badRequest(`${e?.message ?? `It could not be posted (${res.status}).`} Nothing was changed.`), { status: res.status >= 400 && res.status < 500 ? res.status : 400 })
       }
       // an invoice delivered with it is posted again with its delivery; a user who may not deliver would leave it undelivered
-      if (b.withIt.length && !(res.body as { delivery?: unknown } | null)?.delivery) throw forbidden('It was delivered with the invoice, and your role cannot deliver goods. Ask someone who can deliver to amend it. Nothing was changed.')
+      const again = res.body as { delivery?: unknown; lines?: { stock?: boolean; toDeliver?: string }[] } | null
+      if (b.withIt.length && !again?.delivery && again?.lines?.some(l => l.stock && Number(l.toDeliver ?? 0) > 0)) throw forbidden('It was delivered with the invoice, and your role cannot deliver goods. Ask someone who can deliver to amend it. Nothing was changed.')
       const nd = docOf(res.body, body.docType)
       if (nd.no !== b.no) throw conflict(`The amended document did not keep its number ${b.no}. Nothing was changed.`)
       await tx.query(`UPDATE posting_draft SET path=$3, payload=$4, form=$5, party_name=$6, amount=$7, summary=$8, submitted_doc_id=$9, version=version+1, updated_by=$10, updated_at=now()

@@ -191,6 +191,8 @@ function save(store: Scoped, k: string, v: unknown, packed = false) { store.set(
 export const bookMakers = (): BookMakers => ({ seedData, emptyData, industryDefaults, setCountry, defaultPrefs })
 
 interface Ctx {
+  /** the posted document whose form this is, while it is being changed: its reads are asked for as if it were reversed */
+  amending?: import('./server').AmendRef
   data: Data; idx: Index; prefs: Prefs; views: SavedView[]
   route: Route; navigate: (r: Route) => void
   /** The screens Back can return to as they were left, oldest first; the last one is the screen shown (26 Dec). */
@@ -239,11 +241,11 @@ type Screen = KeptScreen<DrawerSpec, ReportState>
 const C = createContext<Ctx | null>(null)
 export const useApp = () => useContext(C)!
 /** The same app over changed books: an amend form sees them as if its document were already reversed (asReversed). */
-export function WithBooks({ change, children }: { change: (d: Data) => Data; children: ReactNode }) {
+export function WithBooks({ change, amending, children }: { change: (d: Data) => Data; amending?: import('./server').AmendRef; children: ReactNode }) {
   const app = useApp()
   const { data } = app.idx
   const idx = useMemo(() => buildIndex(change(data)), [data, change])
-  const value = useMemo(() => ({ ...app, idx }), [app, idx])
+  const value = useMemo(() => ({ ...app, idx, amending }), [app, idx, amending])
   return <C.Provider value={value}>{children}</C.Provider>
 }
 

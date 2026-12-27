@@ -39,10 +39,9 @@ test('sales order: a part delivery, its invoice and its receipt are drafts of th
   const dn = await submit(OWN, d.id)
   assert.equal(await stock('LED-12'), q0 - 2)
   assert.match(dn.docNo, /^DN-/)
-  // made from its order: not amended in place, deleted and made again
+  // made from its order: changed in place with Edit too (27 Dec)
   const a = await ok(req('GET', `/posted-amend/delivery_note/${dn.docId}`, OWN))
-  assert.equal(a.available, false)
-  assert.match(JSON.stringify(a.problems), /made from its order/)
+  assert.equal(a.available, true, JSON.stringify(a.problems))
   const i = await submit(OWN, (await save(OWN, 'invoice', `/sales-orders/${so.id}/invoice`, { date: today, lines: [{ lineNo: 1, qty: 2 }] }, { ...from, mode: 'inv' })).draft.id)
   assert.equal(Number(i.result.total), 84)
   const pay = (await save(FIN, 'receipt', '/customer-receipts', { customerId: customer.id, date: today, bankAccount: '1110', amount: '84.00', reference: '', allocations: [{ invoiceId: i.docId, amount: '84.00' }] }, { cust: customer.id })).draft
