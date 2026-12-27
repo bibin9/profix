@@ -211,6 +211,7 @@ for (const [look, prefs] of [['arabic', { lang: 'ar' }], ['dark', { dark: true }
   await page.getByTestId('lcv-supplier').selectOption('s1'); await page.getByTestId('lcv-ref').fill(`LOOK-${tag}`)
   await page.getByTestId('lcv-supplier-1').selectOption('s2'); await page.getByTestId('lcv-inv-1').fill(`LK2-${tag}`)
   await page.getByTestId('lcv-amt-0').fill('1234567.89'); await page.getByTestId('lcv-amt-1').fill('45')
+  expect((await page.getByTestId('lcv-amt-0').boundingBox())!.width).toBeGreaterThan(115) // room for an amount in the millions
   await tidy(page); await shot(page, `14-${look}-desktop`)
   await page.setViewportSize({ width: 390, height: 844 })
   await tidy(page); await shot(page, `15-${look}-phone`)
