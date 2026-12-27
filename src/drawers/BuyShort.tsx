@@ -127,7 +127,7 @@ function BuyShortPopup({ so, rows, onClose }: { so: SalesOrder; rows: { sku: str
   const { idx, serverAct, busy } = useApp()
   const s = useShortage({ on: true, always: true, rows, wh: so.wh })
   const go = async () => { if (s.body && await serverAct(() => buyShortOnServer(so.id, s.body!), r => madeText(r.pos))) onClose() }
-  return <Modal wide title={tf('Buy the shortage for {no}', { no: so.no })} onClose={onClose} testid="buy-short"
+  return <Modal entry wide title={tf('Buy the shortage for {no}', { no: so.no })} onClose={onClose} testid="buy-short"
     actions={<><Btn variant="primary" icon={<ShoppingCart size={16} />} disabled={busy || !s.body} title={s.gap || undefined} onClick={() => void go()} data-testid="buy-short-save">Save</Btn><Btn onClick={onClose}>Cancel</Btn></>}>
     <p className="small muted">{tf('{wh} cannot cover these for {customer}. The best supplier and their last price are filled in; change any of them. Each purchase order is saved as a draft and linked to {no}.', { wh: idx.whs.get(so.wh)?.name ?? '', customer: idx.customers.get(so.customerId)?.name ?? '', no: so.no })}</p>
     <ShortageTable s={s} />

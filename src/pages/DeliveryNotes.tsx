@@ -80,7 +80,7 @@ export function DeliveryNotesPage() {
         cols={[{ key: 'no', label: 'Delivery note', card: 'title' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'customer', label: 'Customer', card: 'party' }, { key: 'orders', label: 'Sales order' },
           { key: 'wh', label: 'From' }, { key: 'qty', label: 'Qty', type: 'qty', card: 'amount' }, { key: 'lines', label: 'Lines', type: 'num', defaultHidden: true }, { key: 'invoices', label: 'Invoice' },
           { key: 'status', label: 'Status', card: 'status', render: r => <StatusBadge status={String(r.status)} /> }]} />
-        <p className="muted small" data-testid="dn-count">{tCount(shown.length, 'delivery note', 'delivery notes')}</p></div>}
+        <p className="muted small card-note" data-testid="dn-count">{tCount(shown.length, 'delivery note', 'delivery notes')}</p></div>}
     </div>
   )
 }
