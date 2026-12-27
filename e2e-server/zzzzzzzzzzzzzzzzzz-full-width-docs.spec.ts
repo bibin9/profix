@@ -155,10 +155,10 @@ test('BR-93: saved sales order shows Edit and Print side by side at the top; Edi
     await expect(head.getByTestId('so-amend')).toBeVisible()
     await expect(head.getByTestId('so-print')).toBeVisible()
     await expect(head.getByTestId('so-amend')).toHaveText(/Edit order/)
-    // side by side: one row, Edit first
+    // side by side: one row; Edit holds the fixed place it has on every screen, to the right (client, 27 Dec)
     const a = (await head.getByTestId('so-amend').boundingBox())!, p = (await head.getByTestId('so-print').boundingBox())!
     expect(Math.abs(a.y - p.y)).toBeLessThan(4)
-    expect(a.x).toBeLessThan(p.x)
+    expect(p.x + p.width).toBeLessThanOrEqual(a.x)
     // not repeated in the footer or its More list
     await expect(top(page).locator('.drawer-foot').getByTestId('so-amend')).toHaveCount(0)
     await expect(top(page).locator('.drawer-foot').getByTestId('so-print')).toHaveCount(0)
@@ -224,7 +224,7 @@ test('BR-93 uniformity: purchase order, invoice, quotation and enquiry print fro
   }
 })
 
-test('BR-90 and BR-93 on a phone: the order fills the screen, Edit and Print sit on their own row, nothing scrolls sideways', async ({ page }) => {
+test('BR-90 and BR-93 on a phone: the order fills the screen, Edit and Print sit on rows of their own, nothing scrolls sideways', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await lastIn(page, 'aisha', 'BR-DXB')
   await signIn(page, 'aisha')
@@ -236,9 +236,10 @@ test('BR-90 and BR-93 on a phone: the order fills the screen, Edit and Print sit
   const w = (await d.boundingBox())!.width
   expect(Math.abs(w - 390)).toBeLessThanOrEqual(1)
   const acts = d.getByTestId('drawer-top-actions')
-  await expect(acts.getByTestId('so-amend')).toBeVisible()
+  await expect(d.locator('.drawer-head .ed-edit').getByTestId('so-amend')).toBeVisible()
   await expect(acts.getByTestId('so-print')).toBeVisible()
-  const t = (await d.locator('.drawer-titles').boundingBox())!, a = (await acts.boundingBox())!
+  const t = (await d.locator('.drawer-titles').boundingBox())!, a = (await acts.boundingBox())!, e = (await d.getByTestId('so-amend').boundingBox())!
+  expect(e.y).toBeGreaterThanOrEqual(t.y + t.height - 2); expect(e.y >= a.y + a.height - 1 || a.y >= e.y + e.height - 1, 'Edit and Print do not overlap').toBe(true)
   expect(a.y).toBeGreaterThanOrEqual(t.y + t.height - 2)
   const sw = await d.evaluate(el => ({ sw: el.scrollWidth, cw: el.clientWidth }))
   expect(sw.sw).toBeLessThanOrEqual(sw.cw + 1)

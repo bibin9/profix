@@ -16,7 +16,6 @@ import { ServerMonthlyAgeingPage } from './ServerClosing'
 import { TRANSACTIONS, TX_GROUPS, type TxGroup } from '../lib/transactions'
 import { DataTable, type Row } from '../components/DataTable'
 import { Btn, Modal, PageHeader, Section, StatusBadge, EmptyState, Field, ScopeBadge, FormCtl } from '../components/ui'
-import { DeleteRecord } from '../components/DeleteRecord'
 import { BulkDeleteModal, SelectBar, useSelection } from '../components/Selection'
 import { Kpi } from '../components/Kpi'
 import { MasterSelect } from '../components/MasterSelect'
@@ -54,7 +53,7 @@ export function TransactionsHub({ group }: { group?: string }) {
         <Section key={g.id} title={g.label}>
           <div className="ms-grid tx-grid">
             {list.map(x => <div key={x.id} className="ms-card card" data-testid={`tx-${x.id}`}>
-              <button className="ms-open" onClick={() => navigate({ module: x.module, page: x.page })} data-testid={`tx-open-${x.id}`}><b>{t(x.label)}</b>{x.count && <span className="ws-count">{x.count(data)}</span>}<ArrowRight size={14} aria-hidden /></button>
+              <button className="ms-open" onClick={() => navigate({ module: x.module, page: x.page })} data-testid={`tx-open-${x.id}`}><b>{t(x.label)}</b>{x.count?.(data) !== undefined && <span className="ws-count">{x.count(data)}</span>}<ArrowRight size={14} aria-hidden /></button>
               <p className="small muted">{t(x.blurb)}</p>
               {x.create && can(x.create.perm[0], x.create.perm[1]) && <button className="link small" onClick={() => openDrawer(x.create!.spec)} data-testid={`tx-new-${x.id}`}><Plus size={13} /> {t(x.create.label ?? 'New')}</button>}
               {!x.create && x.start && can(x.start.perm[0], x.start.perm[1]) && <button className="link small" onClick={() => navigate({ module: x.module, page: x.page })} data-testid={`tx-new-${x.id}`}><Plus size={13} /> {t(x.start.label)}</button>}
@@ -127,7 +126,9 @@ export function SalesmenPage() {
     <div>
       <PageHeader title="Salesmen" subtitle={<span className="muted">Everyone who sells: staff and outside agents. A customer's salesman is tagged on their orders and invoices, and Salesman Reports adds up sales, margin and collections by salesman.</span>}
         actions={<><Btn onClick={() => navigate({ module: 'sales', page: 'salesman-reports' })}>Salesman reports</Btn>{(canGo.length > 0 || selMode) && <Btn icon={<ListChecks size={16} />} aria-pressed={selMode} onClick={() => { if (selMode) sel.clear(); setSelMode(m => !m) }} title={t('Tick the salesmen nothing uses, to delete them together')} data-testid="sm-select">{selMode ? 'Done selecting' : 'Select'}</Btn>}{mayEdit && <Btn perm={['sales', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => { setF(blankSalesman()); setSrvNew(SERVER); setWho('person') }} data-testid="sm-new">New salesman</Btn>}</>} />
-      {f && <Section title={f.id ? tf('Edit {name}', { name: f.name }) : 'New salesman'} className="card pad">
+      {f && <Section title={f.id ? tf('Edit {name}', { name: f.name }) : 'New salesman'} className="card pad"
+        del={SERVER && f.id && !srvNew && mayEdit ? { type: 'salesman', id: f.id, onDeleted: () => setF(null), also: loginStays(f.id),
+          instead: salesmenOf(d).some(s => s.id === f.id && s.active) ? t('Untick Active and save to stop offering them on new documents.') : undefined } : undefined}>
         <div className="form-grid">
           {SERVER && srvNew && <div className="field" role="radiogroup" aria-label="Who"><FieldLabel text="Who" />
             <label className="check-row"><input type="radio" name="sm-who" checked={who === 'person'} onChange={() => { setWho('person'); setF({ ...f, id: undefined, name: '', email: '' }) }} data-testid="sm-who-person" /> {t('A new person (no login)')}</label>
@@ -143,9 +144,7 @@ export function SalesmenPage() {
           {!(SERVER && srvNew && who === 'person') && <Field label="Email"><input value={f.email} onChange={e => setF({ ...f, email: e.target.value })} readOnly={SERVER} /></Field>}
           <label className="check-row"><input type="checkbox" checked={f.active} onChange={e => setF({ ...f, active: e.target.checked })} /> {t('Active')}</label>
         </div>
-        <div className="inline-form"><Btn variant="primary" onClick={() => save()} data-testid="sm-save">{f.id && !srvNew ? 'Save changes' : 'Save'}</Btn>{offersAddAnother({ editing: !adding }) && <Btn onClick={() => save(true)} data-testid="sm-save-again">Save and add another</Btn>}<Btn variant="ghost" onClick={() => setF(null)}>Cancel</Btn>
-          {SERVER && f.id && !srvNew && mayEdit && <DeleteRecord key={f.id} type="salesman" id={f.id} onDeleted={() => setF(null)} also={loginStays(f.id)}
-            instead={salesmenOf(d).some(s => s.id === f.id && s.active) ? t('Untick Active and save to stop offering them on new documents.') : undefined} />}</div>
+        <div className="inline-form"><Btn variant="primary" onClick={() => save()} data-testid="sm-save">{f.id && !srvNew ? 'Save changes' : 'Save'}</Btn>{offersAddAnother({ editing: !adding }) && <Btn onClick={() => save(true)} data-testid="sm-save-again">Save and add another</Btn>}<Btn variant="ghost" onClick={() => setF(null)}>Cancel</Btn></div>
       </Section>}
       {deleting && <Modal title={tf('Delete {name}?', { name: deleting.name })} onClose={() => setDeleting(null)} actions={<>
         <Btn variant="primary" onClick={() => setDeleting(null)} data-testid="sm-delete-keep" autoFocus>Keep it</Btn>
@@ -449,7 +448,7 @@ export function AmortizationPage() {
         <Kpi label="Monthly charge" value={fmtAEDShort(list.filter(a => amortLeft(a) > 0).reduce((s, a) => s + a.amount / a.months, 0))} sub="Active schedules" tone="navy" icon={<CalendarCheck size={18} />} />
         <Kpi testid="amz-due" label={`Due for ${month}`} value={String(due.length)} sub={due.length ? fmtAEDShort(due.reduce((s, a) => s + amortFor(a, month), 0)) : 'Posted'} tone={due.length ? 'amber' : 'green'} icon={<AlertTriangle size={18} />} />
       </div>
-      {f && <Section title={ed ? tf('Edit {name}', { name: ed.no }) : 'New amortization schedule'} className="card pad">
+      {f && <Section title={ed ? tf('Edit {name}', { name: ed.no }) : 'New amortization schedule'} className="card pad" del={server && ed ? { type: 'amortization', id: ed.id, onDeleted: close } : undefined}>
         <div className="form-grid" data-testid="amz-form">
           <Field label="What was paid in advance" wide><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} placeholder={tAttr('Warehouse rent Jan–Dec 2027')} data-testid="amz-name" /></Field>
           <Field label="Amount (AED, before VAT)" hint={booked}><input type="number" min={0} step={100} value={f.amount} disabled={!!booked} onChange={e => setF({ ...f, amount: e.target.value })} data-testid="amz-amount" /></Field>

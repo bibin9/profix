@@ -134,10 +134,14 @@ test('an invoice delivered with it is amended with its delivery: stock follows t
   assert.equal(await onHand('LED-12'), st0 - 1)
 })
 
-test('a document not entered through Save and Submit is not offered for amending', async () => {
+test('a document not entered through Save and Submit is offered for Edit too, its form written from the document (27 Dec)', async () => {
   const inv = await ok(req('POST', '/api/sales-invoices', OWN, { customerId: 'c1', wh: WHS, date: today(), lines: [{ sku: 'LED-12', qty: 1, unitPrice: '45' }] }))
   const g = await ok(req('GET', `/api/posted-amend/sales_invoice/${inv.id}`, FIN))
-  assert.equal(g.available, false)
+  assert.equal(g.available, true, JSON.stringify(g.problems))
+  assert.equal(g.draftId, null)
+  const { draftId } = await ok(req('POST', `/api/posted-amend/sales_invoice/${inv.id}/form`, FIN, {}))
+  const d = await ok(req('GET', `/api/posting-drafts/${draftId}`, FIN))
+  assert.deepEqual([d.status, d.submittedDocNo, d.form.customerId, d.form.lines[0].sku, d.form.lines[0].qty, d.form.lines[0].amount], ['submitted', inv.docNo, 'c1', 'LED-12', 1, 45])
 })
 
 test('Process Setup decides who may delete or amend after posting: only the Owner, then no one, then back', async () => {

@@ -80,7 +80,7 @@ test('Tally keys: F8 sales, F9 purchase, F6 receipt, F7 journal, Ctrl+A saves, E
   await expect(page.locator('.drawer')).toHaveCount(0)
 })
 
-test('full-screen vouchers with Tally keys: F8 opens the sales invoice full screen; Alt+C, scan + Enter, Ctrl+A, Alt+P, Esc; a customer view stays a side panel', async ({ page }, info) => {
+test('full-screen vouchers with Tally keys: F8 opens the sales invoice full screen; Alt+C, scan + Enter, Ctrl+A, Alt+P, Esc; a customer opens at full width', async ({ page }, info) => {
   await page.goto('/#/home')
   await expect(page.getByTestId('user-menu')).toBeVisible()
   await page.keyboard.press('F8')
@@ -105,16 +105,17 @@ test('full-screen vouchers with Tally keys: F8 opens the sales invoice full scre
   const view = page.locator('.drawer').last()
   await expect(view).not.toHaveClass(/drawer-full/)
   await page.keyboard.press('Alt+p')
-  await expect(page.locator('iframe')).toHaveCount(1)
-  // after the print, the keys work again on the screen (the print frame does not keep the focus)
-  await page.waitForTimeout(400)
+  // the paper opens in the document viewer, where Print and PDF are; once it is closed the keys work again on the screen
+  await expect(page.getByTestId('doc-preview')).toBeVisible()
+  await page.getByTestId('doc-close').click()
+  await expect(page.getByTestId('doc-preview')).toHaveCount(0)
   await page.keyboard.press('Escape')
   await expect(page.locator('.drawer')).toHaveCount(0)
   // F9, F6, F5 and F7 vouchers are full screen too
   for (const k of ['F9', 'F6', 'F5', 'F7']) { await page.keyboard.press(k); await expect(page.locator('.drawer.drawer-full'), k).toBeVisible(); await page.keyboard.press('Escape'); await expect(page.locator('.drawer'), `Esc after ${k}`).toHaveCount(0) }
-  // looking at a customer is a side panel
+  // a customer's page opens at the full window width, like every record (it was a side panel before the one profile page)
   await page.goto('/#/masters/customers')
   await page.getByRole('row', { name: /Desert Rose Interiors/ }).first().click()
-  await expect(page.locator('.drawer').last()).not.toHaveClass(/drawer-full/)
-  await shot(page, `305-customer-side-panel-${info.project.name}`)
+  await expect(page.locator('.drawer').last()).toHaveClass(/drawer-full/)
+  await shot(page, `305-customer-full-width-${info.project.name}`)
 })

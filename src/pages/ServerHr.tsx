@@ -144,7 +144,7 @@ function EmployeePanel({ id, users, onClose, onChanged, onEdit }: { id: string; 
   if (!e) return null
   const done = () => { setStep(null); void load(); onChanged() }
   return (
-    <Section title={<>{e.empNo} · {e.name} <StatusBadge status={e.status} /></>} actions={<Btn onClick={onClose}>Close</Btn>}>
+    <Section del={{ type: 'employee', id: e.id, onDeleted: () => { onChanged(); onClose() } }} edit={e.actions.includes('edit') && <Btn icon={<Pencil size={15} />} onClick={() => onEdit(e)} data-testid="emp-edit">Edit</Btn>} title={<>{e.empNo} · {e.name} <StatusBadge status={e.status} /></>} actions={<Btn onClick={onClose}>Close</Btn>}>
       <div data-testid="emp-panel">
         <p className="small">{e.designation}{e.department ? `, ${e.department}` : ''} · {e.branchName} · joined {fmtDate(e.joinDate)} ({e.service}){e.leftOn ? ` · left ${fmtDate(e.leftOn)}, ${e.leaveReason?.toLowerCase()}` : ''}{e.userName ? ` · signs in as ${e.userName}` : ''}</p>
         <div className="kpis kpis-4">
@@ -160,8 +160,7 @@ function EmployeePanel({ id, users, onClose, onChanged, onEdit }: { id: string; 
           <tr><td>Salary by</td><td colSpan={2} className="wrap">{e.payMethod === 'bank' ? `${e.bankName} ${e.iban}` : e.payMethod === 'card' ? `Payroll card, ${e.bankName}` : 'Cash'}{e.laborCardNo ? ` · labour card ${e.laborCardNo}` : ''}</td></tr>
         </tbody></table>
         {e.settlement && <div className="callout" data-testid="emp-settlement">Final settlement {e.settlement.docNo} on {fmtDate(e.settlement.date)}: gratuity {fmtAED(n(e.settlement.gratuity))}, leave {fmtAED(n(e.settlement.leavePay))}{n(e.settlement.advance) ? `, less advance ${fmtAED(n(e.settlement.advance))}` : ''}; paid {fmtAED(n(e.settlement.net))}.</div>}
-        {e.actions.length > 0 && !step && <div className="inline-form">
-          {e.actions.includes('edit') && <Btn icon={<Pencil size={15} />} onClick={() => onEdit(e)} data-testid="emp-edit">Edit</Btn>}
+        {e.actions.some(a => a !== 'edit') && !step && <div className="inline-form">
           {e.actions.includes('advance') && <Btn icon={<Banknote size={15} />} onClick={() => setStep('advance')} data-testid="emp-advance-open">Give salary advance</Btn>}
           {e.actions.includes('settle') && <Btn variant="ghost" icon={<UserMinus size={15} />} onClick={() => setStep('settle')} data-testid="emp-settle-open">Final settlement</Btn>}
         </div>}
@@ -417,7 +416,7 @@ export function ServerPayrollPage() {
         <Kpi icon={<Banknote size={18} />} label="Net salaries" value={fmtAED(n(latest?.net))} sub="paid by WPS" tone="blue" />
         <Kpi icon={<FileText size={18} />} label="Waiting for Finance" value={String(d?.rows.filter(r => r.status !== 'Paid').length ?? 0)} sub="runs not yet paid" />
       </div>
-      {run && <Section title={<>{run.docNo} · {monthLabel(run.month)} <StatusBadge status={run.status} /></>} actions={<><ProgressButton key={run.id} steps={payrollSteps(run, run.createdByName ?? '', run.approvedByName ?? '')} testid="payroll-progress" /><Btn onClick={() => setOpen(null)}>Close</Btn></>}>
+      {run && <Section remove={run.actions.includes('discard') && <Btn variant="danger" icon={<Trash2 size={15} />} disabled={busy} onClick={() => void serverAct(() => discardPayrollOnServer(run.id), `${run.docNo} discarded.`).then(r => { if (r) { setOpen(null); void reload() } })} data-testid="pr-discard">Discard draft</Btn>} title={<>{run.docNo} · {monthLabel(run.month)} <StatusBadge status={run.status} /></>} actions={<><ProgressButton key={run.id} steps={payrollSteps(run, run.createdByName ?? '', run.approvedByName ?? '')} testid="payroll-progress" /><Btn onClick={() => setOpen(null)}>Close</Btn></>}>
         <div data-testid="pr-panel">
           <p className="small muted">Prepared by {run.createdByName ?? ''}{run.approvedByName ? ` · approved by ${run.approvedByName} on ${fmtDate(run.approvedOn ?? '')}` : ''}{run.paidOn ? ` · paid ${fmtDate(run.paidOn)} from ${run.bankAccount}` : ''}{run.journals.length ? ` · journals ${run.journals.map(j => j.docNo).join(', ')}` : ''}</p>
           <div className="kpis kpis-4">
@@ -432,9 +431,8 @@ export function ServerPayrollPage() {
               { key: 'comm', label: 'Commission', type: 'aed', total: true }, { key: 'unpaid', label: 'Unpaid days', type: 'num' }, { key: 'ded', label: 'Deductions', type: 'aed', total: true }, { key: 'gross', label: 'Gross', type: 'aed', total: true },
               { key: 'net', label: 'Net', type: 'aed', total: true }, { key: 'grat', label: 'Gratuity accrued', type: 'aed', total: true }, { key: 'by', label: 'Paid by' }]} /></div>
           {run.approval && <ProcessBox docType="payroll" id={run.id} no={run.docNo} proc={{ approval: run.approval, actions: run.approvalActions ?? [] }} />}
-          {run.actions.length > 0 && <div className="inline-form">
+          {run.actions.some(a => a !== 'discard') && <div className="inline-form">
             {run.actions.includes('recalc') && <Btn icon={<RefreshCw size={15} />} disabled={busy} onClick={() => void serverAct(() => payrollStepOnServer(run.id, 'recalc'), `${run.docNo} recalculated from attendance, leave and pay as they are now.`).then(step)} data-testid="pr-recalc">Recalculate</Btn>}
-            {run.actions.includes('discard') && <Btn variant="ghost" icon={<Trash2 size={15} />} disabled={busy} onClick={() => void serverAct(() => discardPayrollOnServer(run.id), `${run.docNo} discarded.`).then(r => { if (r) { setOpen(null); void reload() } })} data-testid="pr-discard">Discard draft</Btn>}
             {run.actions.includes('approve') && <Btn variant="primary" icon={<Check size={15} />} disabled={busy} onClick={() => void serverAct(() => payrollStepOnServer(run.id, 'approve'), `${run.docNo} approved: salaries, commission, advances and gratuity are booked.`).then(step)} data-testid="pr-approve">Approve payroll</Btn>}
             {run.actions.includes('pay') && <><select value={bank} onChange={e => setBank(e.target.value)} aria-label={tAttr('Pay from')} data-testid="pr-bank">{banks.map(b => <option key={b.code} value={b.code}>{b.code} · {b.name}</option>)}</select>
               <Btn variant="primary" icon={<Banknote size={15} />} disabled={busy || !bank} onClick={() => void serverAct(() => payPayrollOnServer(run.id, bank), `${run.docNo} paid: ${fmtAED(n(run.totals.net))} by WPS.`).then(step)} data-testid="pr-pay">Pay salaries by WPS</Btn></>}

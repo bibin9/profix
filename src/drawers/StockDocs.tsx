@@ -10,7 +10,6 @@ import { useEffect, useMemo, useState } from 'react'
 import { ItemLink, ProfileLink } from '../components/ProfileLink'
 import { Attachments, usePendingFiles } from '../components/Attachments'
 import { MasterSelect, WrapSelect } from '../components/MasterSelect'
-import { useMedia } from '../Shell'
 import { useApp } from '../lib/store'
 import { openProjectsOnServer, stockEntryOnServer, landedCostOnServer, asDraft, type DraftEdit } from '../lib/server'
 import { Drawer, Section, StatusBadge, Field, AsideBlock, AsideRow, DocFacts } from '../components/ui'
@@ -21,7 +20,8 @@ import { balance, notBelowZero, reservedQty } from '../lib/engine'
 import { DAMAGE_TYPES, controlsOf } from '../lib/trade'
 import { fmtAED, fmtDate, fmtQty, fmtRate, round2, today } from '../lib/util'
 import { RecordDetails } from '../components/RecordDetails'
-import { ServerPostings } from './AnyStage'
+import { ServerPostings, landedSaid } from './AnyStage'
+import { useLandedCharges, type ReviewCharge } from './LandedCharges'
 
 export function STEView({ id }: { id: string }) {
   const { idx, can } = useApp()
@@ -114,6 +114,10 @@ export function LCVView({ id }: { id: string }) {
   // 22 Dec: who the goods came from and who billed the charges are often two suppliers; each is named for what it is, and the
   // charges bill is shown with what is owed on it, as Payables has it
   const bill = idx.data.bills.find(b => b.id === l.billId), added = landedAmounts(l)
+  // 27 Dec: a voucher for each supplier invoice; the others on the same receipt are named, and the new unit cost counts them all
+  const others = (idx.data.landedCosts ?? []).filter(x => x.id !== l.id && (l.receiptId ? x.receiptId === l.receiptId : x.receiptNo === l.receiptNo))
+  const lineKey = (v: typeof l, a: typeof l.alloc[number]) => v.receiptId ? `${a.poId ?? ''}|${a.poLineNo ?? ''}|${a.lineNo ?? ''}|${a.sku}` : a.movementId
+  const alsoOn = (a: typeof l.alloc[number]) => others.reduce((s, v) => s + (v.alloc.find(b => lineKey(v, b) === lineKey(l, a))?.perUnit ?? 0), 0)
   const owedOn = l.payableAccount ? `${l.payableAccount} · ${idx.data.accounts.find(a => a.code === l.payableAccount)?.name ?? ''}` : ''
   return (
     <Drawer wide title={<>{l.no} · Landed cost <StatusBadge status="Posted" /></>} subtitle={<>{l.receiptNo}{orders ? <> on {orders}</> : <> · {tx('Without an order')}</>} · {tx('Goods supplier')}: <ProfileLink type="suppliers" id={goods} /></>}
@@ -123,9 +127,10 @@ export function LCVView({ id }: { id: string }) {
         : <AsideRow label="Charges billed by"><span data-testid="lcv-billed-by">{idx.suppliers.get(l.supplierId)?.name ?? ''}</span></AsideRow>}</AsideBlock>}>
       {bill && <p className="muted small" data-testid="lcv-bill-line">{tf('The charges are bill {no}: {total} incl. VAT, owed to {supplier} and due {due}. The goods are billed separately by {goods}.', { no: bill.no, total: fmtAED(bill.total), supplier: idx.suppliers.get(bill.supplierId)?.name ?? '', due: fmtDate(bill.dueDate), goods: idx.suppliers.get(goods)?.name ?? '' })}</p>}
       <p>{po ? <button className="link" onClick={() => openDrawer({ kind: 'po', id: po.id })}>{tf('Open {no}', { no: po.no })}</button> : l.receiptId && <button className="link" onClick={() => openDrawer({ kind: 'grn', id: l.receiptId! })}>{tf('Open {no}', { no: l.receiptNo ?? '' })}</button>}{bill && <> · <button className="link" onClick={() => openDrawer({ kind: 'bill', id: l.billId })} data-testid="lcv-open-bill">{tx('Open the charges bill')}</button></>}</p>
+      {others.length > 0 && <p className="small" data-testid="lcv-others">{tx('Other landed costs on this receipt, counted in the new unit cost:')} {others.map((v, i) => <span key={v.id}>{i ? ', ' : ''}<button className="link" onClick={() => openDrawer({ kind: 'lcv', id: v.id })}>{v.no}</button> ({v.payableAccount ? tf('owed on {account}', { account: v.payableAccount }) : idx.suppliers.get(v.supplierId)?.name ?? ''})</span>)}</p>}
       <Section title="Charges"><table className="dt dt-stack"><thead><tr><th>{tx('Charge')}</th><th>{tx('VAT')}</th><th className="num">{tx('Amount')}</th></tr></thead><tbody>{l.charges.map((c, i) => <tr key={i}><td>{c.label}</td><td data-stack-label={tx('VAT')}>{c.vat ? '5%' : 'None'}</td><td data-stack-label={tx('Amount')} className="num">{fmtAED(c.amount)}</td></tr>)}</tbody></table></Section>
       <Section title="Added to the cost of each item"><table data-qcols="4" className="dt dt-stack"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th className="num">{tx('Qty received')}</th><th className="num">{tx('Purchase cost')}</th><th className="num">{tx('Charges added')}</th><th className="num">{tx('Landed cost per unit')}</th><th className="num">{tx('New unit cost')}</th></tr></thead>
-        <tbody>{l.alloc.map((a, i) => { const m = idx.data.movements.find(x => x.id === a.movementId), was = a.unitCost ?? m?.unitCost ?? 0; return <tr key={a.movementId}><td>{a.sku} <span className="muted">{idx.items.get(a.sku)?.name}</span></td><ItemCols sku={a.sku} /><td data-stack-label={tx('Qty received')} className="num">{fmtQty(a.qty)}</td><td data-stack-label={tx('Purchase cost')} className="num">{fmtRate(was)}</td><td data-stack-label={tx('Charges added')} className="num" data-testid={`lcv-added-${a.sku}`}>{fmtAED(added[i]!)}</td><td data-stack-label={tx('Landed cost per unit')} className="num">+{fmtRate(a.perUnit)}</td><td data-stack-label={tx('New unit cost')} className="num"><b>{fmtRate(was + a.perUnit)}</b></td></tr> })}</tbody>
+        <tbody>{l.alloc.map((a, i) => { const m = idx.data.movements.find(x => x.id === a.movementId), was = a.unitCost ?? m?.unitCost ?? 0; return <tr key={a.movementId}><td>{a.sku} <span className="muted">{idx.items.get(a.sku)?.name}</span></td><ItemCols sku={a.sku} /><td data-stack-label={tx('Qty received')} className="num">{fmtQty(a.qty)}</td><td data-stack-label={tx('Purchase cost')} className="num">{fmtRate(was)}</td><td data-stack-label={tx('Charges added')} className="num" data-testid={`lcv-added-${a.sku}`}>{fmtAED(added[i]!)}</td><td data-stack-label={tx('Landed cost per unit')} className="num">+{fmtRate(a.perUnit)}</td><td data-stack-label={tx('New unit cost')} className="num"><b data-testid={`lcv-new-cost-${a.sku}`}>{fmtRate(was + a.perUnit + alsoOn(a))}</b></td></tr> })}</tbody>
         <tfoot><tr><td><b>{tx('Total')}</b></td><td /><td /><td /><td /><td className="num" data-stack-label={tx('Charges added')}><b data-testid="lcv-added-total">{fmtAED(round2(added.reduce((s, x) => s + x, 0)))}</b></td><td /><td /></tr></tfoot></table></Section>
       {/* 17 Dec: a landed cost posts (the charges onto stock), so it shows its ledger entries like every posted document */}
       <RelatedDocs type="landed" id={l.id} />
@@ -135,41 +140,47 @@ export function LCVView({ id }: { id: string }) {
   )
 }
 
+/** The charges a new landed cost starts with. */
+const FIRST_CHARGES: ReviewCharge[] = [['Freight', true], ['Customs duty', false], ['Clearing and handling', true]].map(([label, vat]) => ({ label: label as string, vat: vat as boolean, supplierId: '', supplierInvoiceNo: '', amount: '' }))
+
 export function LCVNew({ receiptNo, draft }: { receiptNo?: string; draft?: DraftEdit }) {
   const { idx, act, user, openDrawer, busy, server, serverAct } = useApp()
-  const phone = useMedia('(max-width: 760px)')
-  // BR-104 stage 3: opened again from a saved draft, the form starts with what was saved
-  const df = (draft?.form ?? {}) as Partial<{ rno: string; sup: string; ref: string; method: 'value' | 'qty'; charges: { label: string; amount: number; vat: boolean }[] }>
+  // BR-104 stage 3: opened again from a saved draft, the form starts with what was saved. A draft kept before 27 Dec has one
+  // supplier and invoice for all its charges, and its amounts as numbers.
+  const df = (draft?.form ?? {}) as Partial<{ rno: string; sup: string; ref: string; method: 'value' | 'qty'; charges: (Partial<ReviewCharge> & { label: string; amount: number | string; vat: boolean })[] }>
   const open = landedReceipts(idx.data)
   const [rno, setRno] = useState(df.rno ?? receiptNo ?? open[0]?.r.no ?? '')
   const sel = open.find(x => x.r.no === rno)
-  const [sup, setSup] = useState(df.sup ?? '')
-  const [ref, setRef] = useState(df.ref ?? '')
-  const [method, setMethod] = useState<'value' | 'qty'>(df.method ?? 'value')
-  const [charges, setCharges] = useState(df.charges ?? [{ label: 'Freight', amount: 0, vat: true }, { label: 'Customs duty', amount: 0, vat: false }, { label: 'Clearing and handling', amount: 0, vat: true }])
-  const total = round2(charges.reduce((s, c) => s + (c.amount || 0), 0))
+  // 27 Dec (client): each charge has its own supplier and invoice, as on the goods receipt. The supplier and invoice at the top fill every charge.
+  const landed = useLandedCharges({ on: true, ids: 'lcv', start: FIRST_CHARGES, shared: { supplierId: df.sup ?? '', supplierInvoiceNo: df.ref ?? '' }, lines: (sel?.r.lines ?? []).map((l, i) => ({ key: String(i), ...l })),
+    initial: df.charges && { allocateBy: df.method ?? 'value', charges: df.charges.map(c => ({ ...c, supplierId: c.supplierId ?? df.sup ?? '', supplierInvoiceNo: c.supplierInvoiceNo ?? df.ref ?? '', amount: Number(c.amount) ? String(c.amount) : '' })) } })
+  const { total, value, shared } = landed
   const save = () => {
-    // on the server: the voucher, the forwarder's bill and the cost spread are posted there in one step
-    // PROfix save concept (BR-104 stage 3): Save keeps a draft; Submit adds the cost to the goods and raises the charges bill
-    if (server) { if (!sel?.r.id) return; void serverAct(() => asDraft({ docType: 'landed_cost', form: { rno, sup, ref, method, charges }, summary: { party: idx.data.suppliers.find(x => x.id === sup)?.name ?? '', amount: total, date: today(), text: [rno, ref.trim(), charges.filter(c => c.amount).map(c => c.label).join(', ')].filter(Boolean).join(' · ') }, edit: draft },
-      () => landedCostOnServer({ receiptId: sel.r.id!, supplierId: sup, supplierInvoiceNo: ref, allocateBy: method, charges })),
-      r => `Landed cost ${r.docNo} added. The goods now carry the freight and duty in their cost, and the charges are bill ${r.chargeBillNo}.`).then(r => { if (r) openDrawer({ kind: 'lcv', id: r.id }, true) }); return }
-    let id = ''; if (act(d => { id = createLandedCost(d, { poId: sel?.poId ?? '', receiptNo: rno, supplierId: sup, supplierRef: ref, charges, method }, user.id).id }, 'Landed cost added. The goods now carry the freight and duty in their cost, and the charges are a supplier bill.')) openDrawer({ kind: 'lcv', id }, true) }
+    if (!value) return
+    // on the server: a voucher and a bill for each supplier invoice, and the cost spread, are posted there in one step
+    // PROfix save concept (BR-104 stage 3): Save keeps a draft; Submit adds the cost to the goods and raises the charges bills
+    if (server) { if (!sel?.r.id) return; const party = [...new Set(value.charges.map(c => idx.suppliers.get(c.supplierId)?.name).filter(Boolean))].join(', ')
+      void serverAct(() => asDraft({ docType: 'landed_cost', form: { rno, sup: shared.supplierId, ref: shared.supplierInvoiceNo, method: landed.spreadBy, charges: landed.rows }, summary: { party, amount: total, date: today(), text: [rno, ...new Set(value.charges.map(c => c.supplierInvoiceNo.trim())), value.charges.map(c => c.label).join(', ')].filter(Boolean).join(' · ') }, edit: draft },
+      () => landedCostOnServer(sel.r.id!, value)),
+      r => r.vouchers.length > 1 ? landedSaid(r.vouchers).trim() : r.chargeBillNo ? `Landed cost ${r.docNo} added. The goods now carry the freight and duty in their cost, and the charges are bill ${r.chargeBillNo}.` : `Landed cost ${r.docNo} added. The goods now carry the freight and duty in their cost.`).then(r => { if (r) openDrawer({ kind: 'lcv', id: r.id }, true) }); return }
+    let id = ''; if (act(d => {
+      const bills = new Map<string, ReviewCharge[]>()
+      for (const c of value.charges) { const k = `${c.supplierId}|${c.supplierInvoiceNo.trim().toLowerCase()}`; bills.set(k, [...(bills.get(k) ?? []), c]) }
+      for (const cs of bills.values()) { const made = createLandedCost(d, { poId: sel?.poId ?? '', receiptNo: rno, supplierId: cs[0]!.supplierId, supplierRef: cs[0]!.supplierInvoiceNo, charges: cs.map(c => ({ label: c.label, amount: Number(c.amount), vat: c.vat })), method: landed.spreadBy, together: !!id }, user.id).id; id ||= made }
+    }, 'Landed cost added. The goods now carry the freight and duty in their cost, and the charges are a supplier bill.')) openDrawer({ kind: 'lcv', id }, true) }
   return (
     <Drawer wide title={draftTitle(draft, 'landed cost', 'Add landed cost')} subtitle="Freight, customs duty and clearing on a shipment become part of what the goods cost"
-      footer={<Actions><Btn perm={['procurement', 'post']} variant="primary" disabled={busy || !sel || !sup} onClick={save} data-testid="lcv-save">{server ? tf('Save landed cost of {amt}', { amt: fmtAED(total) }) : <>Add {fmtAED(total)} to the goods</>}</Btn></Actions>}>
+      footer={<Actions><Btn perm={['procurement', 'post']} variant="primary" title={landed.gap || undefined} disabled={busy || !sel || !value || !!landed.gap} onClick={save} data-testid="lcv-save">{server ? tf('Save landed cost of {amt}', { amt: fmtAED(total) }) : <>Add {fmtAED(total)} to the goods</>}</Btn></Actions>}>
       <div className="form-grid">
         <Field label="Goods receipt"><select value={rno} onChange={e => setRno(e.target.value)} data-testid="lcv-receipt">{open.map(x => <option key={x.r.no} value={x.r.no}>{x.r.no} · {x.poNo || tx('Without an order')} · {idx.suppliers.get(x.supplierId)?.name} · {fmtDate(x.r.date)}</option>)}</select></Field>
-        <Field label="Charges billed by" required><MasterSelect kind="supplier" value={sup} onChange={v => setSup(v)} testid="lcv-supplier"><option value="">{tx('Choose…')}</option>{idx.data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect></Field>
+        <Field label="Charges billed by" hint="Fills every charge below. Change it on a charge that another supplier bills."><MasterSelect kind="supplier" value={shared.supplierId} onChange={v => landed.setShared({ supplierId: v })} testid="lcv-supplier"><option value="">{tx('Choose…')}</option>{idx.data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect></Field>
         {sel && <Field label="Goods supplier"><input readOnly value={idx.suppliers.get(sel.supplierId)?.name ?? ''} data-testid="lcv-goods-supplier" /></Field>}
-        <Field label="Charges invoice number"><input value={ref} onChange={e => setRef(e.target.value)} data-testid="lcv-ref" /></Field>
-        <Field label="Spread the charges by"><select value={method} onChange={e => setMethod(e.target.value as 'value' | 'qty')} data-testid="lcv-method"><option value="value">{tx('Value of each item')}</option><option value="qty">{tx('Quantity of each item')}</option></select></Field>
+        <Field label="Charges invoice number"><input value={shared.supplierInvoiceNo} maxLength={60} onChange={e => landed.setShared({ supplierInvoiceNo: e.target.value })} data-testid="lcv-ref" /></Field>
+        {landed.spreadField()}
       </div>
-      <Section title="Charges"><table className={phone ? 'dt line-table line-cards' : 'dt line-table'} data-testid="lcv-charges"><thead><tr><th>{tx('Charge')}</th><th>{tx('VAT 5%')}</th><th className="num">{tx('Amount (AED)')}</th></tr></thead><tbody>
-        {charges.map((c, i) => <tr key={i}><td className="lc-item"><input value={c.label} onChange={e => setCharges(charges.map((x, j) => j === i ? { ...x, label: e.target.value } : x))} /></td>
-          <td className="lc-vat" data-label={tx('VAT 5%')}><input type="checkbox" checked={c.vat} onChange={e => setCharges(charges.map((x, j) => j === i ? { ...x, vat: e.target.checked } : x))} aria-label={tf('VAT on {what}', { what: tx(c.label) })} /></td>
-          <td className="num" data-label={tx('Amount (AED)')}><input type="number" className="amt" value={c.amount || ''} onChange={e => setCharges(charges.map((x, j) => j === i ? { ...x, amount: Number(e.target.value) } : x))} data-testid={`lcv-amt-${i}`} /></td></tr>)}
-      </tbody></table></Section>
+      <Section title="Charges" actions={landed.addButton('Add a charge')}>{landed.table()}
+        {total > 0 || landed.gap ? landed.note('{total} of landed costs go into the cost of these goods. Each supplier invoice becomes its own bill.') : <p className="muted small" data-testid="lcv-note">{tx('Enter the amount of at least one charge.')}</p>}</Section>
+      {landed.typePopup()}
       {sel && <Section title={tf('Goods on {no}', { no: sel.r.no })}><table data-qcols="4" className="dt dt-stack"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th className="num">{tx('Qty')}</th><th className="num">{tx('Unit cost')}</th></tr></thead><tbody>{sel.r.lines.map((l, i) => <tr key={i}><td><ItemLink sku={l.sku} /> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><ItemCols sku={l.sku} /><td data-stack-label={tx('Qty')} className="num">{fmtQty(l.qty)}</td><td data-stack-label={tx('Unit cost')} className="num">{fmtAED(l.cost)}</td></tr>)}</tbody></table></Section>}
     </Drawer>
   )

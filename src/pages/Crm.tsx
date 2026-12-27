@@ -9,6 +9,7 @@ import { ActivityDone, CancelRepeating, bucketTone, gradeTone, leadTone } from '
 import { leadScore } from '../lib/crmplus'
 import { dealValue } from '../lib/engine'
 import { boardStages, stageLabel, stageProb } from '../lib/stages'
+import { DeleteRecord } from '../components/DeleteRecord'
 import { useApp } from '../lib/store'
 import { useRun } from '../lib/useRun'
 import { contactOnServer, contactStepOnServer, campaignStepOnServer, activityOnServer, cancelActivityOnServer, quoteDeclinesOnServer } from '../lib/server'
@@ -30,7 +31,7 @@ import { useStartTab } from '../lib/startTab'
 
 /** CRM › Contacts: the people at each customer and supplier. */
 export function ContactsPage() {
-  const { idx, user, busy, can, openDrawer } = useApp()
+  const { idx, user, busy, can, openDrawer, server } = useApp()
   const run = useRun()
   const d = idx.data
   const [q, setQ] = useState('')
@@ -73,7 +74,8 @@ export function ContactsPage() {
           {canEdit && <button className="btn btn-sm btn-edit" onClick={() => setFix(contacts(d).find(c => c.id === r._id) ?? null)} data-testid={`con-edit-${r._id}`}>Edit</button>}
           {canEdit && <button className="link small" onClick={() => setTouch({ id: String(r._id), note: '' })} data-testid={`con-log-${r._id}`}>Log a call</button>}
           {canEdit && !r.primary && <button className="link small" onClick={() => void run(dd => makePrimary(dd, String(r._id), user.id), () => contactStepOnServer(String(r._id), 'primary'), 'Main contact changed.')} data-testid={`con-main-${r._id}`}>Make main</button>}
-          <button className="link small" onClick={() => openDrawer({ kind: 'party', type: r.pt === 'customer' ? 'customers' : 'suppliers', id: String(r.pid) })}>Company</button></span> },
+          <button className="link small" onClick={() => openDrawer({ kind: 'party', type: r.pt === 'customer' ? 'customers' : 'suppliers', id: String(r.pid) })}>Company</button>
+          {canEdit && server && !r.primary && <DeleteRecord lazy type="contact" id={String(r._id)} />}</span> },
       ]} rows={rows.map(c => ({ _id: c.id, name: c.name, primary: !!c.primary, company: partyOf(d, c)?.name ?? '', role: c.role, email: c.email, phone: c.phone, optIn: c.optIn, why: c.consentOn ? `${c.optedOut ? t('asked to stop') + ', ' : ''}${t(c.consentHow ?? '')} ${fmtDate(c.consentOn)}` : '', last: c.lastContact, pt: c.partyType, pid: c.partyId }))} empty="No contacts match." /></div>
       {fix && <ContactEdit c={fix} onClose={() => setFix(null)} />}
     </div>
@@ -117,7 +119,7 @@ export function CampaignsPage() {
         <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={() => void saveCampaign(f).then(id => { if (id) { setAdd(false); setOpen(id) } })} data-testid="cmp-save">Create campaign</Btn><Btn onClick={() => setAdd(false)}>Cancel</Btn></div>
       </Section>}
 
-      {sel && res && <Section title={<>{sel.name} <Badge tone={tone(campaignStatus(sel, day))}>{campaignStatus(sel, day)}</Badge></>}>
+      {sel && res && <Section del={{ type: 'campaign', id: sel.id, onDeleted: () => setOpen('') }} edit={canEdit && server && <Btn icon={<Pencil size={15} />} disabled={busy} onClick={() => setEdit(draftOfCampaign(sel))} data-testid="cmp-edit">Edit</Btn>} title={<>{sel.name} <Badge tone={tone(campaignStatus(sel, day))}>{campaignStatus(sel, day)}</Badge></>}>
         <div data-testid="cmp-detail">
           <p className="small muted">{sel.no} · {sel.channel} · {fmtRange(sel.start, sel.end)} · audience: {sel.stages.length ? sel.stages.join(', ') : 'all stages'}{sel.cities.length ? ` in ${sel.cities.join(', ')}` : ''}{sel.sentOn && sel.reached != null && !server ? ` · sent ${fmtDate(sel.sentOn)} to ${sel.reached} contacts` : ''}</p>
           {sel.subject && <p className="small"><b>{sel.subject}</b></p>}
@@ -130,7 +132,6 @@ export function CampaignsPage() {
             {!server && goesOut(sel.channel) && !sel.sentOn && <Btn variant="primary" disabled={busy} onClick={() => void run(dd => sendCampaign(dd, sel.id, user.id), () => Promise.reject(new Error('')), () => `Sent to ${audience(d, sel).length} contacts. (In the demo nothing leaves the browser.)`)} data-testid="cmp-send">Send to {audience(d, sel).length} contacts</Btn>}
             <label className="tf"><span>Add spend (AED)</span><input value={spend} onChange={e => setSpend(e.target.value)} inputMode="decimal" data-testid="cmp-spend" /></label>
             <Btn disabled={busy} onClick={() => void run(dd => recordSpend(dd, sel.id, Number(spend), user.id), () => campaignStepOnServer(sel.id, 'spend', { amount: Number(spend) }), 'Spend recorded.').then(done => { if (done) setSpend('') })} data-testid="cmp-spend-save">Record spend</Btn>
-            {server && <Btn icon={<Pencil size={15} />} disabled={busy} onClick={() => setEdit(draftOfCampaign(sel))} data-testid="cmp-edit">Edit</Btn>}
           </div>}
           <DataTable compact cols={[
             { key: 'no', label: 'Enquiry' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'cust', label: 'Customer' }, { key: 'subject', label: 'Asked for' }, { key: 'status', label: 'Status' },
@@ -138,7 +139,7 @@ export function CampaignsPage() {
         </div>
       </Section>}
 
-      {edit && <Modal wide title={`Edit ${edit.name}`} onClose={() => setEdit(null)} testid="cmp-edit-pop" actions={<><Btn onClick={() => setEdit(null)}>Cancel</Btn><Btn variant="primary" disabled={busy} onClick={() => void saveCampaign(edit).then(id => { if (id) setEdit(null) })} data-testid="cmp-edit-save">Save</Btn></>}>
+      {edit && <Modal entry wide title={`Edit ${edit.name}`} onClose={() => setEdit(null)} testid="cmp-edit-pop" actions={<><Btn onClick={() => setEdit(null)}>Cancel</Btn><Btn variant="primary" disabled={busy} onClick={() => void saveCampaign(edit).then(id => { if (id) setEdit(null) })} data-testid="cmp-edit-save">Save</Btn></>}>
         {sel?.sentOn && <p className="small muted">{t('It has been sent, so its message and who it went to stay as they were.')}</p>}
         <CampaignFields f={edit} setF={setEdit} sent={!!sel?.sentOn} /></Modal>}
 

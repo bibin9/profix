@@ -54,7 +54,7 @@ BEGIN
     EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO profix_app', f);
   END LOOP;
 END $$;
--- the screens moved to the server on 9 Dec: vouchers, advances and their uses are append-only; profiles are never deleted
+-- the screens moved to the server on 9 Dec: vouchers, advances and their uses are append-only; a profile goes only through delete_open_record (324), while it made nothing
 REVOKE UPDATE, DELETE ON landed_voucher, landed_voucher_charge, landed_voucher_alloc, party_advance, party_advance_use FROM profix_app;
 REVOKE DELETE ON recurring_profile FROM profix_app;
 REVOKE UPDATE, DELETE ON amortization, amortization_post FROM profix_app;
@@ -104,3 +104,7 @@ REVOKE UPDATE ON sales_history FROM profix_app;
 REVOKE UPDATE, DELETE ON chain_deletion, hidden_doc FROM profix_app;
 -- 25 Dec: a salesman nothing uses can be deleted with their targets, through /records/salesman/:id only (it checks what uses them)
 GRANT DELETE ON salesman_profile, salesman_target TO profix_app;
+-- 27 Dec (client: Edit and Delete on every entry screen): a record nothing was made from can be deleted through
+-- /records/:type/:id only (it checks the role, the branch, the state and what uses it). An asset and an expense claim
+-- stay without the right: delete_open_record (migration 324) deletes one only while nothing is posted for it.
+GRANT DELETE ON crm_lead, crm_activity, crm_campaign, project, project_task, service_call, estimate, job_opening, job_applicant TO profix_app;

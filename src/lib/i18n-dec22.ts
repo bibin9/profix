@@ -15,7 +15,6 @@ export const DEC22_AR: Record<string, string> = {
   'Receive and report what is short': 'استلم وأبلغ عن النقص',
   'Settle the short goods': 'عالج البضاعة الناقصة',
   'Correct a posted document: amend, delete or reverse': 'صحّح مستندًا مُرحّلًا: تعديل أو حذف أو عكس',
-  'Amend': 'تعديل',
   'Check what was deleted': 'راجع ما تم حذفه',
   'Add freight, duty and clearing to the cost of goods': 'أضف الشحن والجمارك والتخليص إلى تكلفة البضاعة',
   'Set up the charge types once': 'جهّز أنواع المصاريف مرة واحدة',
