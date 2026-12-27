@@ -72,7 +72,12 @@ export async function deliveryNoteRoutes(app: FastifyInstance) {
       // each line against what it was for: the order line (ordered, delivered on every note so far, left to deliver)
       // or, for a note made from an invoice, the invoice line (invoiced, delivered, left after credit notes)
       const lines = (await tx.query(
-        `SELECT l.sku, i.name, l.description, l.qty, so.doc_no AS "soNo", so.id AS "soId", l.so_line_no AS "soLineNo",
+        `SELECT l.sku, i.name, l.description, l.qty,
+                -- the batches that went out on it (a note from before they were kept: from its stock moves, one line an item)
+                COALESCE(l.batches, CASE WHEN (SELECT count(*) FROM delivery_note_line x WHERE x.company_id=l.company_id AND x.delivery_id=l.delivery_id AND x.sku=l.sku) = 1 THEN
+                  (SELECT jsonb_agg(jsonb_build_object('batchNo', m.batch_no, 'qty', m.qty, 'expiryDate', to_char(b.expiry_date,'YYYY-MM-DD')) ORDER BY b.expiry_date NULLS LAST, m.batch_no)
+                     FROM (SELECT batch_no, sum(qty_out) AS qty FROM stock_move WHERE company_id=l.company_id AND doc_id=l.delivery_id AND sku=l.sku AND batch_no IS NOT NULL AND qty_out > 0 GROUP BY batch_no) m
+                     LEFT JOIN item_batch b ON b.company_id=l.company_id AND b.sku=l.sku AND b.batch_no=m.batch_no) END) AS batches, so.doc_no AS "soNo", so.id AS "soId", l.so_line_no AS "soLineNo",
                 CASE WHEN d.invoice_id IS NOT NULL OR l.so_line_no IS NULL THEN 0 ELSE l.qty - COALESCE((SELECT sum(di.qty) FROM delivery_invoice di
                   WHERE di.company_id=l.company_id AND di.delivery_id=l.delivery_id AND di.so_line_no=l.so_line_no AND di.so_id IS NOT DISTINCT FROM l.so_id), 0) END AS "toInvoice",
                 coalesce(sl.qty, il.qty) AS ordered,

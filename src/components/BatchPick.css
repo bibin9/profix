@@ -1,0 +1,38 @@
+/* 27 Dec: the batch a line is sold from, under its quantity, and the popup that chooses it */
+.bpick { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; margin-top: 6px; }
+.bpick-btn { display: inline-flex; align-items: center; gap: 6px; max-width: 250px; padding: 4px 8px; border: 1px dashed var(--line-strong); border-radius: 8px; background: var(--card); color: var(--text-2); font: inherit; font-size: 12px; text-align: start; cursor: pointer; }
+.bpick-btn:hover, .bpick-btn:focus-visible { border-color: var(--teal); }
+.bpick-btn.is-chosen { border-style: solid; border-color: var(--teal); color: var(--text); }
+.bpick-btn.is-gone { border-color: var(--red); }
+.bpick-btn:disabled { cursor: default; opacity: .7; }
+.bpick-btn svg { flex: none; }
+.bpick-said { display: flex; flex-direction: column; min-width: 0; line-height: 1.35; }
+.bpick-one { white-space: nowrap; }
+.bpick-one b { overflow-wrap: anywhere; }
+.bpick-auto { color: var(--muted); }
+.bpick-intro { margin: 0 0 10px; }
+.bpick-list { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 8px; }
+.bpick-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.bpick-list li.is-on { border-color: var(--teal); box-shadow: inset 0 0 0 1px var(--teal); }
+.bpick-list li.is-expired { background: var(--surface-2); }
+.bpick-what { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-width: 0; }
+.bpick-what small { flex-basis: 100%; }
+.bpick-take { display: flex; align-items: flex-end; gap: 8px; flex: none; }
+.bpick-list li > .muted { flex: none; }
+.bpick-take label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--muted); }
+.bpick-take input { width: 84px; }
+.bpick-what .flag-amber { background: var(--amber-soft); color: var(--amber); font-weight: 600; }
+@media (max-width: 760px) {
+  /* the button takes a row of its own in the line's card, under the quantity */
+  td:has(> .bpick) { flex-wrap: wrap; }
+  td > .bpick { flex: 1 1 100%; align-items: stretch; }
+  td > .bpick .bpick-btn { max-width: none; width: 100%; min-height: 44px; font-size: 14px; padding: 8px 12px; }
+  .bpick-said { flex: 1; }
+}
+@media (max-width: 560px) {
+  .bpick-list li { flex-direction: column; align-items: stretch; gap: 8px; }
+  .bpick-take { justify-content: space-between; }
+  .bpick-take label { flex: 1; }
+  .bpick-take input { width: 100%; }
+  .bpick-take .btn { flex: 1; }
+}

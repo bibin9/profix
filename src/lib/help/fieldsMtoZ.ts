@@ -275,6 +275,7 @@ export const FIELD_HELP_M_Z: Record<string, string> = {
   'skills': 'The skills needed or held, separated by commas.',
   'sku': 'The item\'s own code (stock keeping unit). Unique for each item; used to search, scan and import.',
   'sku-part-number': 'The item\'s own code or part number. Unique for each item; used to search, scan and import.',
+  'sold-to-customers': 'How much of the batch went out to customers, less what they brought back.',
   'sold': 'Net sales so far this month by invoice date, before VAT and before returns.',
   'source': 'Where the deal came from.',
   'sourcing': 'How the back order will be met: from a purchase or a transfer.',
