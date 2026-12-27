@@ -130,6 +130,13 @@ html.dark .seg-btn.on { color: var(--text); }
   table.dt[data-phone="stack"] tr td.isl-wh:first-child { grid-column: 1 / 3; grid-row: 1; font-weight: 600; }
   table.dt[data-phone="stack"] td.isl-wh div { font-weight: 400; }
   table.dt[data-phone="stack"] tr td.isl-status { grid-column: 3; grid-row: 1; text-align: end; }
+  /* 27 Dec: an item's bigger units, and the picked items in Find items: one block each, nothing squeezed or off the screen */
+  table.dt[data-phone="stack"] tr td.ue-unit:first-child, table.dt[data-phone="stack"] tr td.ipb-item:first-child { grid-column: 1 / 3; grid-row: 1; }
+  table.dt[data-phone="stack"] tr td:is(.ue-remove, .ipb-remove) { grid-column: 3; grid-row: 1; justify-self: end; align-self: center; }
+  table.dt[data-phone="stack"] tr td.ue-code { grid-column: 1 / -1; }
+  table.dt[data-phone="stack"] tr td.ue-price { grid-column: 1 / -1; }
+  table.dt[data-phone="stack"] tr td.ue-holds:nth-child(3) { grid-column: 2 / -1; }
+  table.dt[data-phone="stack"] td:is(.ue-unit, .ue-uqc, .ue-holds, .ue-code, .ue-price) :is(input, select) { width: 100%; max-width: none; min-height: 44px; text-align: start; }
   table.dt[data-phone="stack"] tr td.isl-bar { grid-column: 1 / -1; }
   table.dt[data-phone="stack"] tr td.isl-none { display: none; }
   table.dt[data-phone="stack"] tr td.st-text { grid-column: 1 / -1; }

@@ -401,7 +401,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Check the differences and click Submit.', see: 'Differences post as gains or losses.' },
     ] },
   ], flows: ['count'], terms: ['Stock count'] },
-  'inventory:batches': { purpose: 'Lots of batch-tracked items with their expiry dates. Deliveries always take the lot that expires first and never an expired lot while a good one is left.', steps: [
+  'inventory:batches': { purpose: 'Batches of the items tracked by batch, with their expiry dates: how much came in, how much was sold and how much is left. The seller can choose the batch on the sale; without a choice the batch that expires first goes, and never an expired one.', steps: [
     { title: 'Check expiry', clicks: [
       { do: 'Choose Expiring soon or Expired to see what needs action.' },
       { do: 'Click a lot to see where it is and which deliveries used it.' },

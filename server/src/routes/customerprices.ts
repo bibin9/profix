@@ -7,6 +7,7 @@ import { can, forbidden, notFound, conflict, badRequest, type Principal } from '
 import { me } from '../app.js'
 import { today } from '../stock.js'
 import { D, r2 } from '../money.js'
+import { packPriceProblem, type PackPrice } from '../packPrices.js'
 import { allowedOf, baseCurrency, requireAllowedCurrency } from '../fx.js'
 
 /*
@@ -80,13 +81,24 @@ async function checked(tx: Tx, p: Principal, b: { customerId?: string; customerG
     if (D(it.cost).gt(0) && perBase.lt(it.cost)) throw badRequest(`${currency} ${D(b.price).toFixed(2)} is below the cost of ${b.sku} (${currency} ${r2(D(it.cost).mul(units.get(uom)!)).toFixed(2)} a ${uom}).`)
   }
   // one price for a customer (or group), item and unit on any date: two saves at once wait for each other here
-  await tx.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`customer_price:${p.companyId}:${b.customerGroupId || b.customerId}:${b.sku}:${uom}`])
+  await tx.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`customer_price:${p.companyId}:${b.customerGroupId || b.customerId}:${b.sku}`])
   const clash = (await tx.query<{ validFrom: string; validTo: string | null; price: string; currency: string }>(
     `SELECT to_char(valid_from,'YYYY-MM-DD') AS "validFrom", to_char(valid_to,'YYYY-MM-DD') AS "validTo", price::text AS price, currency FROM customer_price
       WHERE company_id=$1 AND ${b.customerGroupId ? 'customer_group_id' : 'customer_id'}=$2 AND sku=$3 AND uom=$4 AND ($5::text IS NULL OR id <> $5)
         AND valid_from <= COALESCE($7::date, 'infinity'::date) AND COALESCE(valid_to, 'infinity'::date) >= $6::date LIMIT 1`,
     [p.companyId, b.customerGroupId || b.customerId, b.sku, uom, selfId ?? null, b.validFrom, b.validTo ?? null])).rows[0]
   if (clash) throw conflict(`${cust.name} already has a price for ${b.sku} (${uom}) of ${clash.currency} ${D(clash.price).toFixed(2)} for ${period(clash.validFrom, clash.validTo)}. End that price first, or choose dates outside it.`)
+  // the same customer's (or group's) prices for the item's other units on any of these dates keep the pack price rule
+  const others = (await tx.query<{ uom: string; price: string }>(
+    `SELECT uom, price::text AS price FROM customer_price
+      WHERE company_id=$1 AND ${b.customerGroupId ? 'customer_group_id' : 'customer_id'}=$2 AND sku=$3 AND uom<>$4 AND currency=$5 AND ($6::text IS NULL OR id <> $6)
+        AND valid_from <= COALESCE($8::date, 'infinity'::date) AND COALESCE(valid_to, 'infinity'::date) >= $7::date`,
+    [p.companyId, b.customerGroupId || b.customerId, b.sku, uom, currency, selfId ?? null, b.validFrom, b.validTo ?? null])).rows
+  for (const o of others) {
+    const pair: PackPrice[] = [{ uom, factor: units.get(uom)!, price: b.price }, { uom: o.uom, factor: units.get(o.uom) ?? 1, price: o.price }]
+    const bad = units.has(o.uom) && packPriceProblem(pair, currency)
+    if (bad) throw badRequest(`${cust.name}, ${b.sku}: ${bad}`)
+  }
   return { customerName: cust.name, uom, currency, itemName: it.name }
 }
 

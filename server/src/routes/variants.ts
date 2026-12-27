@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { withCompany, type Tx } from '../db.js'
 import { audit } from '../audit.js'
 import { requirePerm, can, notFound, badRequest, conflict, type Principal } from '../access.js'
+import { checkPackPrices } from '../packPrices.js'
 import { D, parseDec, Decimal } from '../money.js'
 import { checkListValue, ensureListValue } from '../lists.js'
 import { me } from '../app.js'
@@ -399,6 +400,7 @@ export async function variantRoutes(app: FastifyInstance) {
       for (const v of vs) {
         const delta = t.attrs.reduce((s, a) => s.plus(a.values.find(x => x.value === v.values[a.name])?.priceDelta ?? 0), D(0))
         await changeMaster(tx, p, 'item', v.sku, { ip: req.ip }, () => tx.query('UPDATE item SET sale_price=$3, version=version+1 WHERE company_id=$1 AND sku=$2', [p.companyId, v.sku, r2(price.plus(delta)).toFixed(4)]))
+        await checkPackPrices(tx, p.companyId, v.sku)
       }
       await audit(tx, p, 'reprice', 'item_template', sku, { price: t.sale_price }, { price: price.toFixed(2), variants: vs.length }, req.ip)
       return readTemplate(tx, p, sku)

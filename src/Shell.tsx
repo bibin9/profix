@@ -27,6 +27,7 @@ import { misView, openMisView, setLibraryTab } from './reports/mis/catalog'
 import type { Route } from './lib/store'
 import { roleOpensDrawer, isScreenBased } from './lib/screens'
 import { findItem } from './drawers/common'
+import { factorOf, findByCode } from './lib/units'
 import { t, t as tr, tRole, tAttr } from './lib/i18n'
 import { useBackLayer } from './lib/backLayer'
 import { clearTrail, goBack, previousScreen, useBackTrail } from './lib/backTrail'
@@ -738,7 +739,7 @@ export function GlobalSearch({ home }: { home?: boolean } = {}) {
     // several words match anywhere, in any order: "panel led" finds LED Panel 12W (UAT 8 Dec: "searching in between")
     const words = s.split(/\s+/).filter(Boolean)
     const hit = (...t: string[]) => { const x = t.join(' ').toLowerCase(); return x.includes(s) || (words.length > 1 && words.every(w => x.includes(w))) }
-    for (const i of idx.data.items) if (hit(i.sku, i.name) || i.barcode.includes(s)) out.push({ group: 'Items', label: `${i.sku} · ${i.name}`, sub: `Barcode ${i.barcode} · ${itemCatPath(idx.data, i)}`, open: go({ kind: 'item', sku: i.sku }) })
+    for (const i of idx.data.items) if (hit(i.sku, i.name) || i.barcode.toLowerCase().includes(s) || i.uoms?.some(u => u.barcode?.toLowerCase().includes(s))) out.push({ group: 'Items', label: `${i.sku} · ${i.name}`, sub: `Barcode ${i.barcode} · ${itemCatPath(idx.data, i)}`, open: go({ kind: 'item', sku: i.sku }) })
     for (const c of idx.data.customers) if (hit(c.name) || c.code.toLowerCase().includes(s)) out.push({ group: 'Customers', label: c.name, sub: `${c.code} · ${c.city} · ${customerStage(c)}`, open: go({ kind: 'party', type: 'customers', id: c.id }) })
     for (const c of idx.data.suppliers) if (hit(c.name) || c.code.toLowerCase().includes(s)) out.push({ group: 'Suppliers', label: c.name, sub: `${c.code} · ${c.city}`, open: go({ kind: 'party', type: 'suppliers', id: c.id }) })
     for (const p of [...idx.data.pos].reverse()) if (p.no.toLowerCase().includes(s) || (idx.suppliers.get(p.supplierId)?.name.toLowerCase().includes(s) && s.length > 3)) out.push({ group: 'Purchase orders', label: p.no, sub: `${idx.suppliers.get(p.supplierId)?.name} · ${p.status}`, open: go({ kind: 'po', id: p.id }) })
@@ -754,7 +755,7 @@ export function GlobalSearch({ home }: { home?: boolean } = {}) {
   }, [q, idx, openDrawer, remote])
   const enter = () => {
     const it = findItem(idx.data.items, q)
-    if (it && it.barcode === q.trim()) { openDrawer({ kind: 'item', sku: it.sku }); setQ(''); setOpen(false); return }
+    if (it && it.sku.toLowerCase() !== q.trim().toLowerCase()) { openDrawer({ kind: 'item', sku: it.sku }); setQ(''); setOpen(false); return }
     if (hits[sel]) hits[sel].open()
     else if (!booksReady) toast('info', t('Loading your books…'))
     else if (q.trim()) toast('info', `Nothing matches “${q}”.`)
@@ -1009,8 +1010,8 @@ export function useScanner() {
       if (e.key === 'Enter') {
         if (buf.length >= 5 && !booksReady) toast('info', tr('Loading your books…'))
         else if (buf.length >= 5) {
-          const it = idx.data.items.find(i => i.barcode === buf)
-          if (it) { openDrawer({ kind: 'item', sku: it.sku }); toast('info', `Scanned ${buf}: ${it.sku} ${it.name}`) } else toast('err', `Barcode ${buf} is not in the item master.`)
+          const hit = findByCode(idx.data.items, buf), it = hit?.it
+          if (it) { openDrawer({ kind: 'item', sku: it.sku }); toast('info', `Scanned ${buf}: ${it.sku} ${it.name}${hit!.uom !== it.uom ? ` · 1 ${hit!.uom} = ${factorOf(it, hit!.uom)} ${it.uom}` : ''}`) } else toast('err', `Barcode ${buf} is not in the item master.`)
         }
         buf = ''
       } else if (/^[0-9A-Za-z-]$/.test(e.key)) buf += e.key

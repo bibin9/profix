@@ -6,11 +6,12 @@ import { useApp } from '../lib/store'
 import { useDraftTab } from '../drawers/PostingDraft'
 import { CountSheet, useCount } from '../drawers/StockCount'
 import { postStockCount, tracking, expirySummary, landedReceipts } from '../lib/stock'
-import { serialsOnServer, type SSerial } from '../lib/server'
+import { serialsOnServer, type BatchLedgerRow, type SSerial } from '../lib/server'
+import { useBatchLedger } from '../components/BatchPick'
 import { DataTable, type Row } from '../components/DataTable'
 import { Btn, PageHeader, Section, StatusBadge, EmptyState, FormCtl } from '../components/ui'
 import { Kpi } from '../components/Kpi'
-import { addDays, daysBetween, fmtAEDShort, fmtDate, round2, today } from '../lib/util'
+import { addDays, daysBetween, fmtAEDShort, fmtDate, fmtQty, round2, today } from '../lib/util'
 
 /* ---------------- stock entries ---------------- */
 export function StockEntries() {
@@ -56,6 +57,40 @@ export function StockCountPage() {
 
 /* ---------------- batches and expiry ---------------- */
 export function BatchesPage() {
+  const { server } = useApp()
+  return server ? <ServerBatches /> : <DemoBatches />
+}
+/** 27 Dec (client): "this many of the expiring one are gone, this many of the other are left". The batches as the server keeps
+ *  them: what came in to each, what was sold, what went out another way and what is left, soonest to expire on top. */
+function ServerBatches() {
+  const { idx, openDrawer } = useApp()
+  const all = useBatchLedger(undefined)
+  const [tab, setTab] = useState('All')
+  const status = (b: BatchLedgerRow) => b.onHand <= 0 ? 'Finished' : !b.expiryDate ? 'No expiry' : b.expired ? 'Expired' : b.daysToExpiry! <= 60 ? 'Expiring soon' : 'Good'
+  const on = (k: string) => (all ?? []).filter(b => status(b) === k), held = (all ?? []).filter(b => b.onHand > 0)
+  const rows: Row[] = (tab === 'All' ? held : on(tab)).map(b => ({ _id: `${b.batchNo}|${b.sku}|${b.wh}`, batch: b.batchNo, sku: b.sku, name: b.name, wh: b.whName, cameIn: b.cameIn, sold: b.sold, other: b.otherOut, qty: b.onHand, received: b.firstIn, expiry: b.expiryDate, days: b.daysToExpiry, status: status(b), source: b.firstDoc }))
+    .sort((a, b) => String(a.expiry ?? '9999').localeCompare(String(b.expiry ?? '9999')))
+  const tracked = idx.data.items.filter(i => i.batchTracked)
+  const count = (k: string) => all ? String(on(k).length) : '…'
+  return (
+    <div>
+      <PageHeader title="Batches & Expiry" subtitle={<span className="muted">{t('Stock batch by batch in each warehouse: how much came in, how much was sold and how much is left. The seller can choose the batch on the sale; without a choice the batch that expires first goes, and never an expired one.')}</span>} />
+      <div className="kpis kpis-4">
+        <Kpi testid="lot-count" label="Lots in stock" value={all ? String(held.length) : '…'} sub={tf('{n} items tracked by batch', { n: tracked.length })} icon={<ShieldCheck size={18} />} onClick={() => setTab('All')} />
+        <Kpi testid="lot-soon" label="Expiring within 60 days" value={count('Expiring soon')} sub={tf('{n} units to sell first', { n: fmtQty(on('Expiring soon').reduce((s, b) => s + b.onHand, 0)) })} tone="amber" icon={<AlertTriangle size={18} />} onClick={() => setTab('Expiring soon')} />
+        <Kpi testid="lot-expired" label="Expired" value={count('Expired')} sub="Return to supplier or write off" tone="red" icon={<AlertTriangle size={18} />} onClick={() => setTab('Expired')} />
+        <Kpi testid="lot-ok" label="Good" value={count('Good')} sub="More than 60 days left" tone="green" icon={<ShieldCheck size={18} />} onClick={() => setTab('Good')} />
+      </div>
+      <div className="toolbar slim"><div className="seg" role="tablist">{['All', 'Expiring soon', 'Expired', 'Good', 'No expiry', 'Finished'].map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)} data-testid={`lot-tab-${o.replace(' ', '-').toLowerCase()}`}>{tStatus(o)}</button>)}</div></div>
+      <div className="card table-card" data-testid="lot-table"><DataTable tools rows={rows} onRowClick={r => openDrawer({ kind: 'item', sku: String(r.sku) })} empty={<EmptyState title={all ? 'No lots here' : 'Loading…'} />}
+        cols={[{ key: 'batch', label: 'Batch' }, { key: 'sku', label: 'SKU' }, { key: 'name', label: 'Item' }, { key: 'wh', label: 'Warehouse' }, { key: 'expiry', label: 'Expires', type: 'date' },
+          { key: 'days', label: 'Days left', render: r => r.days === null ? '' : Number(r.days) <= 0 ? <b className="bad-text">{tf('{n} days ago', { n: -Number(r.days) })}</b> : `${r.days}` },
+          { key: 'cameIn', label: 'Came in', type: 'qty', total: true }, { key: 'sold', label: 'Sold to customers', type: 'qty', total: true }, { key: 'other', label: 'Other out', type: 'qty', total: true }, { key: 'qty', label: 'Left', type: 'qty', total: true },
+          { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> }, { key: 'received', label: 'Received', type: 'date' }, { key: 'source', label: 'From' }]} /></div>
+    </div>
+  )
+}
+function DemoBatches() {
   const { idx, openDrawer } = useApp()
   const t = today()
   const tr = useMemo(() => tracking(idx), [idx])
