@@ -10,7 +10,9 @@
 .bpick-btn:disabled { cursor: default; opacity: .7; }
 .bpick-btn svg { flex: none; }
 .bpick-said { display: flex; flex-direction: column; min-width: 0; line-height: 1.35; }
-.bpick-one { white-space: nowrap; }
+.bpick-one { white-space: normal; }
+/* on a document line the chip keeps to the quantity's own width, so the line's last columns stay on the screen in larger text too */
+@media (min-width: 761px) { .line-table .bpick-btn { width: max-content; max-width: 205px; } }
 .bpick-one b { overflow-wrap: anywhere; }
 .bpick-auto { color: var(--muted); }
 .bpick-intro { margin: 0 0 10px; }

@@ -212,6 +212,8 @@ export function ItemDrawer({ sku }: { sku: string }) {
   const status = useStockStatusData(!!it && !it.kind, sku)
   const [tab, setTab] = useState<'moves' | 'sales' | 'buys'>('moves')
   useEffect(() => { if (sku === 'LED-12') markDemo('item') }, [sku, markDemo])
+  // 27 Dec: on the server each batch as the books keep it: what came in, what was sold and what is left
+  const ledger = useBatchLedger(server && it?.batchTracked ? sku : null)?.filter(b => b.onHand > 0)
   if (!it) return <Drawer title="Item not found"><p>This SKU no longer exists.</p></Drawer>
   // client, 26 Dec: the six stock figures (Available, On hand, Committed, Back order, In transit, On order) at each location, the
   // same ones the Item Stock Status report shows, so the page adds up: on hand + back order = committed + available. Until they are read, or
@@ -239,8 +241,6 @@ export function ItemDrawer({ sku }: { sku: string }) {
   }
   const tr = it.batchTracked || it.serialTracked ? tracking(idx) : null
   const lots = tr?.lots.filter(l => l.sku === sku) ?? []
-  // 27 Dec: on the server each batch as the books keep it: what came in, what was sold and what is left
-  const ledger = useBatchLedger(server && it.batchTracked ? sku : null)?.filter(b => b.onHand > 0)
   const units = tr?.units.filter(u => u.sku === sku && u.wh) ?? []
   const { onHand: totOn, committed: totCommitted, available: totAvail, backOrder: totBack } = stockTotal(rows)
   // orders wait at one warehouse while another has stock free: the total sets one against the other, and a line under the table says so
@@ -1259,6 +1259,7 @@ export function SOView({ id, draft }: { id: string; draft?: DraftEdit }) {
   // what purchase orders are bringing into the order's warehouse and when the first is expected
   const boLines = so && (so.status === 'Confirmed' || so.status === 'Partly delivered') ? orderAllocation(idx.data, so).filter(a => a.backOrdered > 0) : []
   const boOutlook = useStockOutlook(so?.wh ?? '', boLines.map(a => a.sku))
+  const [dnOf, setDnOf] = useState('')
   if (!so) return <Drawer title="Sales order not found"><p>This order no longer exists.</p></Drawer>
   const dels = so.serverDeliveries ?? deliveriesOf(so)
   const shipped = (sku: string) => dels.reduce((s, x) => s + x.event.lines.filter(l => l.sku === sku).reduce((a, l) => a + l.qty, 0), 0)
@@ -1367,7 +1368,6 @@ export function SOView({ id, draft }: { id: string; draft?: DraftEdit }) {
       .then(r => { if (r && !withDelivery) openDrawer({ kind: 'invoice', id: r.id }); return !!r })
   }
   const raise = (lines?: { sku: string; qty: number }[]) => { if (server) { void onServer(lines, false).then(ok => { if (ok && lines) setPart({}) }); return false } let invId = '', invNo = ''; const ok = act(d => { const inv = invoiceSO(d, so.id, today(), lines); invId = inv.id; invNo = inv.no; audit(d, user.id, so.id, so.no, lines ? 'Part invoiced' : 'Invoiced', inv.no); audit(d, user.id, inv.id, inv.no, 'Invoice raised from the sales order', `${so.no} · goods to follow on a delivery note`) }, () => `${tx('Tax invoice {inv} raised from {so}.').replace('{inv}', invNo).replace('{so}', so.no)} ${tx('Stock stays reserved; send the delivery note when the goods go out.')}`); if (ok && invId) openDrawer({ kind: 'invoice', id: invId }); return ok }
-  const [dnOf, setDnOf] = useState('')
   const sendDn = (invId: string) => server ? pickedAtDelivery(idx, invId) ? setDnOf(invId) : void sendInvoiceDn(serverAct, idx, invId) : act(d => { const dl = deliverInvoice(d, invId); const inv = d.invoices.find(i => i.id === invId)!; audit(d, user.id, so.id, so.no, 'Delivery note sent', `${dl.event.no} for ${inv.no}`); audit(d, user.id, inv.id, inv.no, 'Delivered', dl.event.no) }, () => 'Delivery note created. Stock issued from the warehouse.')
   const deliverNow = (lines?: { sku: string; qty: number }[], review?: ReviewResult) => onServer(lines, true, review).then(ok => { if (ok && lines) setPart({}); return ok })
   const deliver = (lines?: { sku: string; qty: number }[]) => server ? (setDnReview({ mode: 'both', lines }), false) : act(d => { const inv = deliverSO(d, so.id, today(), lines); audit(d, user.id, so.id, so.no, lines ? 'Part delivered and invoiced' : 'Delivered and invoiced', inv.no) }, () => lines ? 'Part delivery confirmed. Stock issued and an invoice raised for what went out.' : 'Delivery confirmed. Stock issued and invoice raised.')
