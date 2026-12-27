@@ -18,6 +18,11 @@ export const EXPIRY_AR: Record<string, string> = {
   '{sku} is tracked by batch: enter its batch number and expiry date.': '{sku} يُتابع بالدفعات: أدخل رقم دفعته وتاريخ انتهائها.',
   '{sku}: enter the expiry date of its batch.': '{sku}: أدخل تاريخ انتهاء دفعته.', '{sku}: the expiry date must be after the made-on date.': '{sku}: يجب أن يكون تاريخ الانتهاء بعد تاريخ الصنع.',
   'Batch {no}, expires {date}': 'الدفعة {no}، تنتهي في {date}',
+  // several batches on one line
+  'Batch {n}': 'الدفعة {n}', 'Add another batch': 'إضافة دفعة أخرى', 'Add another batch of {sku}': 'إضافة دفعة أخرى من {sku}', 'Remove batch {n} of {sku}': 'إزالة الدفعة {n} من {sku}', '{a} of {b} in batches': '{a} من {b} في دفعات',
+  '{sku}: enter the number of batch {n}, or remove it.': '{sku}: أدخل رقم الدفعة {n} أو أزلها.', '{sku}: batch {no} is entered twice.': '{sku}: الدفعة {no} مُدخلة مرتين.',
+  '{sku}: enter the expiry date of batch {no}.': '{sku}: أدخل تاريخ انتهاء الدفعة {no}.', '{sku}: enter how many came in batch {no}.': '{sku}: أدخل الكمية الواردة من الدفعة {no}.',
+  '{sku}: the batches add up to {a}, more than the {b} coming in.': '{sku}: مجموع الدفعات {a} وهو أكثر من {b} الواردة.', '{sku}: the batches add up to {a} of {b}.': '{sku}: مجموع الدفعات {a} من {b}.',
   'Click Edit to enter the batch under the quantity, then save and submit again.': 'اضغط تعديل لإدخال الدفعة تحت الكمية، ثم احفظ وأرسل من جديد.',
   'Date missing': 'التاريخ ناقص', '{list}: date missing': '{list}: التاريخ ناقص', 'Add date': 'إضافة التاريخ', 'Save date': 'حفظ التاريخ', '{doc} expiry: {name}': 'انتهاء {doc}: {name}', '{doc} for {name}: expiry {date} saved.': '{doc} لـ {name}: حُفظ تاريخ الانتهاء {date}.',
   'Number on the document': 'الرقم على المستند', 'Expires on': 'ينتهي في', 'Leave blank to keep the number on file': 'اتركه فارغاً للإبقاء على الرقم المحفوظ',

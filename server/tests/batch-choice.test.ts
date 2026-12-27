@@ -140,3 +140,9 @@ test('every batch adds up: came in, sold, went out another way, left', async () 
   assert.equal(Number(all.find(b => b.batchNo === 'MID').otherOut), 2)
   void FIN
 })
+
+test('goods a customer brings back in a batch the store never sold: they came in, the sold figure is never below zero', async () => {
+  await ok(send('POST', '/api/credit-notes', { customerId: 'c1', wh: SHJ, reason: 'Goods from before the system', lines: [{ sku, qty: 5, unitPrice: 20, returnBatches: [{ batchNo: 'BACK', qty: 5, expiryDate: day(60) }] }] }, FIN))
+  const b = (await ledger(SHJ, OWN, '&all=1')).BACK
+  assert.deepEqual([b.cameIn, b.sold, b.otherOut, b.onHand].map(Number), [5, 0, 0, 5])
+})
