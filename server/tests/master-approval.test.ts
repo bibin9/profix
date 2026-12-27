@@ -207,6 +207,12 @@ test('a product family is one approval, and its variants go with it; one added l
   const mine = (await box('arjun')).filter(t => t.docType === 'item'); assert.equal(mine.length, 1); assert.equal((await on('yousuf', 'item', f.made[0]))!.recordId, 'TSHIRT')
   await ok(decide('arjun', mine[0]!.id)); assert.equal((await one(`SELECT count(*)::int AS n FROM item WHERE unapproved AND variant_of='TSHIRT'`)).n, 0)
   await no(req('POST', '/item-templates/TSHIRT/reprice', 'yousuf', { price: '80' }), 409, /Make it on the item itself/); assert.equal(Number((await one(`SELECT sale_price FROM item WHERE sku='TSHIRT'`)).sale_price), 40)
+  // 27 Dec: attributes and variants put on the approved family: the family and its old variants stay in use, only the new one waits
+  const x = await ok(req('POST', '/item-templates/TSHIRT/extend', 'yousuf', { attributes: [{ name: 'Sleeve', values: ['Short', 'Long'] }], variants: [{ sku: 'TSHIRT-S-LONG', name: 'Work shirt S Long', values: { Size: 'S', Sleeve: 'Long' } }] }))
+  assert.ok(x.waiting); assert.deepEqual((await one(`SELECT array_agg(sku) AS s FROM item WHERE unapproved AND (sku='TSHIRT' OR variant_of='TSHIRT')`)).s, ['TSHIRT-S-LONG'])
+  await ok(decide('arjun', (await box('arjun')).find(t => t.docType === 'item')!.id)); assert.equal((await one(`SELECT unapproved AS u FROM item WHERE sku='TSHIRT-S-LONG'`)).u, false)
+  // the value of an old variant is no change this rule asks about
+  await ok(req('POST', '/item-templates/TSHIRT/extend', 'yousuf', { existing: [{ sku: f.made[0], values: { Sleeve: 'Short' } }] }))
 })
 
 test('the other ways to make or change one meet the rule too: linked supplier, lead, customer group', async () => {
