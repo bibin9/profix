@@ -248,4 +248,6 @@ html.dark .colf-toggle.on, html.dark .mine-chip.on { color: var(--text); }
 
 @media print { .rb-viewbar, .rb-steps { display: none; } }
 /* the notes under a report ("Check against the ledger") stand in line with their heading, not on the card edge (27 Dec) */
-.extra-card > p { margin: 0; padding: 0 16px 12px; }
+.extra-card > p, .card > p.card-note { margin: 0; padding: 0 16px 12px; }
+.card > p.card-note, .card > h3.card-note { padding-top: 10px; margin: 0; }
+.card > h3.card-note { padding-inline: 16px; padding-bottom: 8px; }

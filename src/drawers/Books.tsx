@@ -307,6 +307,8 @@ export function BillNew({ poId, supplierId, einv, draft }: { poId?: string; supp
   /** Kept on the draft: Submit waits while a point is open, and the audit trail shows what was ticked and changed. */
   const aiRead = reading && { ...reading, open: points.filter(x => !x.done).map(x => x.flag.key), checked: points.filter(x => x.done).map(x => x.flag.key),
     changed: Object.fromEntries(([['supplier', reading.fill.supplierId, mode === 'po' ? poDoc?.supplierId ?? '' : sup], ['ref', reading.fill.ref, ref.trim()], ['date', reading.fill.date, date], ['po', reading.fill.poId, mode === 'po' ? po : ''], ['total', reading.fill.total, formTotal === null || mode === 'expense' ? reading.fill.total : String(formTotal)]] as const).filter(([, a, b]) => a !== b && !(Number(a) && Number(a) === Number(b))).map(([k, a, b]) => [k, [a, b]])) }
+  // 27 Dec: saved before its order's lines had arrived, a bill was sent without them and refused ("Some fields are missing or invalid")
+  const linesAwaited = server && mode === 'po' && !!po && !poLines
   const save = () => {
     if (server) {
       // a charge line started needs its supplier, their invoice no. and an amount
@@ -331,7 +333,7 @@ export function BillNew({ poId, supplierId, einv, draft }: { poId?: string; supp
     if (ok) openDrawer({ kind: 'bill', id }, true)
   }
   return (
-    <Drawer xwide title={draftTitle(draft, 'purchase bill', 'New purchase bill')} subtitle={t(server ? "Record a supplier invoice. VAT is added by each line's tax code." : 'Record a supplier invoice. VAT at 5% is added automatically (demo).')} footer={<Actions><Btn perm={draft?.amend ? undefined : ['finance', 'create']} variant="primary" onClick={save} data-testid="bill-save">{server ? 'Save' : 'Save bill'}</Btn></Actions>}>
+    <Drawer xwide title={draftTitle(draft, 'purchase bill', 'New purchase bill')} subtitle={t(server ? "Record a supplier invoice. VAT is added by each line's tax code." : 'Record a supplier invoice. VAT at 5% is added automatically (demo).')} footer={<Actions><Btn perm={draft?.amend ? undefined : ['finance', 'create']} variant="primary" disabled={linesAwaited} title={linesAwaited ? t('Loading…') : undefined} onClick={save} data-testid="bill-save">{server ? 'Save' : 'Save bill'}</Btn></Actions>}>
       <div className={paper ? 'bfile-split' : undefined}>
       {paper && <BillPaper file={paper} />}
       <div>
