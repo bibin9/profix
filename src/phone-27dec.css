@@ -46,4 +46,7 @@
   .mobile-layout .crumbs:has(> .page-back) { column-gap: 4px; }
   .mobile-layout .crumbs .page-back { padding-inline: 8px; }
   .mobile-layout .crumbs-help .export-menu.in-bar > .export-trigger, .mobile-layout .crumbs-help .wa { padding-inline: 6px; }
+  /* 7. At this width the main button first would cost a row (Sales Orders: four rows where UAT has three, as the two long
+     "Deliver/Invoice several orders" buttons cannot share a row), so the header keeps UAT's order here; rows stay filled. */
+  .mobile-layout .page-header > .page-actions:has(> .btn ~ .btn ~ .btn):not(:has(> :not(.btn))) > .btn-primary { order: 0; }
 }
