@@ -119,7 +119,7 @@ export function CustomerPriceForm({ cur, customerId, onClose, onSaved }: { cur?:
     if (r) onSaved(r)
   }
   return (
-    <Modal title={cur ? `${t('Customer price')}: ${cur.customerName} · ${cur.sku}` : t('New customer price')} onClose={onClose} testid="cp-form"
+    <Modal entry title={cur ? `${t('Customer price')}: ${cur.customerName} · ${cur.sku}` : t('New customer price')} onClose={onClose} testid="cp-form"
       actions={<><Btn onClick={onClose}>{t('Cancel')}</Btn><Btn variant="primary" disabled={busy || !ready} onClick={() => void save()} data-testid="cp-save">{t('Save')}</Btn></>}>
       {!cur && !customerId && <div className="seg cp-for" role="group" aria-label={t('Price for')}>
         {[false, true].map(g => <button key={String(g)} type="button" className={grp === g ? 'on' : ''} aria-pressed={grp === g} onClick={() => setGrp(g)} data-testid={g ? 'cp-for-group' : 'cp-for-customer'}>{t(g ? 'A customer group' : 'One customer')}</button>)}

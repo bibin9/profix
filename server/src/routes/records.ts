@@ -7,7 +7,7 @@ import { can, canBranch, forbidden, notFound, conflict, badRequest, HttpError, t
 import { itemsOnAccount } from '../itemLedger.js'
 import { me } from '../app.js'
 import { isCustom } from '../lists.js'
-import { crmVisible } from '../crmAccess.js'
+import { crmVisible, type CrmTable } from '../crmAccess.js'
 import { SALESMAN_OWN, alwaysListed, salesmanBlockers, type SalesmanRow } from '../salesmanUse.js'
 import { POSTED_DELETE, mayDeletePostedRole } from './chaindelete.js'
 
@@ -82,10 +82,15 @@ const TABLES: Record<string, { label: string; kind?: string; parent?: { table: s
   amortization: { label: 'Prepaid / amortisation schedule' }, crm_lead: { label: 'Lead' }, crm_activity: { label: 'CRM activity' }, crm_ticket: { label: 'Complaint' }, crm_team: { label: 'CRM team' }, payment_reminder: { label: 'Payment reminder' }, portal_access: { label: 'Customer portal access' },
   party_advance: { label: 'Advance' }, advance_application: { label: 'Advance applied' }, staff_advance: { label: 'Staff advance' }, final_settlement: { label: 'Final settlement' },
   opening_batch: { label: 'Opening balances' }, salesman_profile: { label: 'Salesman' }, employee: { label: 'Employee' },
+  crm_message: { label: 'Message' }, crm_campaign: { label: 'Campaign' }, user_branch: { label: 'User of this branch' }, project_task: { label: 'Task' }, project_bill: { label: 'Project billing' }, time_entry: { label: 'Time entry' },
+  muster_sheet: { label: 'Site muster' }, muster_line: { label: 'Site muster' }, checkin: { label: 'Check-in' }, punch_device: { label: 'Attendance device' }, asset_depreciation: { label: 'Depreciation' }, asset_disposal: { label: 'Disposal' },
+  job_applicant: { label: 'Applicant' }, job_opening: { label: 'Job opening' }, leave_request: { label: 'Leave request' }, payroll_line: { label: 'Payslip' }, appraisal: { label: 'Appraisal' }, return_request: { label: 'Return request' }, posting_draft: { label: 'Draft' },
 }
 
 /** Master kinds: the table, its key, who may delete it, the columns elsewhere that point at it, and its own parts. */
 interface MasterSpec { table: string; key: string; what: string; may: (p: Principal) => boolean; refCols: string[]; own: string[]; nameSql: string; extraWhere?: string
+  /** the column with its branch: a user of other branches is told it is not found */ branchCol?: string
+  /** more that goes with it once nothing uses it */ also?: (tx: Tx, p: Principal, row: Record<string, unknown>) => Promise<void>
   /** stock and cost rows that are only a zero placeholder go with the record; any other is a blocker */ zeroRows?: { table: string; zero: string }[]
   check?: (tx: Tx, p: Principal, row: Record<string, unknown>) => Promise<string | null> }
 const party = (kind: 'customer' | 'supplier'): MasterSpec => ({
@@ -117,6 +122,17 @@ const MASTERS: Record<string, MasterSpec> = {
       const used = (await tx.query<{ doc_no: string }>(`SELECT j.doc_no FROM journal_line l JOIN journal j ON j.company_id=l.company_id AND j.id=l.journal_id WHERE l.company_id=$1 AND l.account=$2 LIMIT 1`, [p.companyId, row.account])).rows[0]
       return used ? `Entries are posted to its ledger account (${used.doc_no} and maybe more). Close the account instead.` : null
     } },
+  // 27 Dec (client: Delete on every entry screen): a branch or an employee nothing points at yet
+  branch: { table: 'branch', key: 'id', what: 'branch', nameSql: 'name', branchCol: 'id', may: p => can(p, 'branches', 'create'), refCols: ['branch_id', 'last_branch'], own: [],
+    // the cost centre made with it goes too, unless something uses that
+    also: async (tx, p, row) => {
+      const code = String(row.code).toUpperCase()
+      if (!(await tx.query(`SELECT 1 FROM list_value WHERE company_id=$1 AND list='cost_centre' AND code=$2`, [p.companyId, code])).rowCount) return
+      const cc = await checkDelete(tx, p, 'list:cost_centre', code)
+      if (!cc.blockers.length) await cc.remove?.()
+    } },
+  employee: { table: 'employee', key: 'id', what: 'employee', nameSql: "emp_no || ' · ' || name", branchCol: 'branch_id', may: p => can(p, 'hr', 'create'), refCols: ['emp_id'], own: [],
+    check: async (_tx, _p, row) => row.status === 'Left' ? 'They have left, and their record is kept.' : null },
 }
 /** List values (categories, brands, item groups, cost centres, areas and the company's own lists): where each list is used. */
 const LIST_COLS: Record<string, string[]> = {
@@ -126,6 +142,9 @@ const LIST_COLS: Record<string, string[]> = {
 
 /** Transactions: the table, the module and branch that guard them, the states in which nothing is posted, and what was made from them. */
 interface DocSpec { table: string; label: string; module: ModuleId; branchSql?: string
+  /** who may delete it, when that is not simply Create on its module */ may?: (p: Principal) => boolean
+  /** a CRM record: only those who may see it find it (crmAccess) */ crm?: CrmTable
+  /** its name, where it has no number (SQL over x) */ nameSql?: string
   /** why it can't be deleted, from its state and what was made from it (UAT 11 Dec: each state its own true reason); null while nothing is posted */
   draft: (row: Record<string, unknown>, made: Blocker[]) => string | Reason | null
   /** figures the reason needs that are not on the document's own row (e.g. a transfer's units still on the move), added to the row as _facts */
@@ -150,6 +169,8 @@ const POSTED: Record<string, { table: string; label: string; module: ModuleId; u
 const statusOf = (row: Record<string, unknown>) => String(row.status ?? '')
 /** Documents whose rows the application role may not delete directly: a draft goes through delete_draft_document (105). */
 const DRAFT_ONLY = new Set(['purchase_order', 'transfer'])
+/** The same for an asset or a prepaid schedule with nothing posted, a claim not yet decided and a recurring profile that made nothing (324). */
+const OPEN_ONLY = new Set(['fixed_asset', 'expense_claim', 'recurring_profile', 'amortization'])
 const DOCS: Record<string, DocSpec> = {
   enquiry: { table: 'enquiry', label: 'Enquiry', module: 'sales',
     draft: () => null, refs: [{ table: 'quotation', col: 'id', label: 'Quotation', kind: 'quote', where: `id = (SELECT quote_id FROM enquiry WHERE company_id=$1 AND id=$2)` }],
@@ -255,6 +276,56 @@ const DOCS: Record<string, DocSpec> = {
       await tx.query('DELETE FROM deal_stage_log WHERE company_id=$1 AND deal_id=$2', [p.companyId, row.id])
       await tx.query('DELETE FROM deal_line WHERE company_id=$1 AND deal_id=$2', [p.companyId, row.id])
     } },
+  // ---- 27 Dec (client: Edit and Delete on every entry screen): the other records entered on a screen of their own. As with
+  // the rest, one goes only while nothing was made from it and nothing is posted for it.
+  lead: { table: 'crm_lead', label: 'Lead', module: 'crm', crm: 'crm_lead', nameSql: `x.doc_no || ' ' || x.name`,
+    draft: row => row.merged_into ? 'It was merged into another lead, which shows it.' : statusOf(row) === 'Converted' ? 'It became a customer, so it is kept: it says where the customer came from.' : null,
+    refs: [{ table: 'crm_lead', col: 'merged_into', label: 'Merged lead' }, { table: 'crm_message', col: 'lead_id', label: 'Message' },
+      { table: 'crm_activity', col: 'rel_id', label: 'CRM activity', where: `rel_kind='lead' AND rel_id=$2` }],
+    remove: async (tx, p, row) => { await tx.query('DELETE FROM crm_lead_item WHERE company_id=$1 AND lead_id=$2', [p.companyId, row.id]) } },
+  activity: { table: 'crm_activity', label: 'Activity', module: 'crm', crm: 'crm_activity', nameSql: `x.doc_no || ' ' || x.subject`,
+    draft: row => statusOf(row) === 'Done' ? 'It is done, so it is kept as part of the history.' : null, refs: [], remove: async () => undefined },
+  ticket: { table: 'crm_ticket', label: 'Complaint', module: 'crm', crm: 'crm_ticket',
+    draft: row => ['Resolved', 'Closed'].includes(statusOf(row)) || Number(row.reopened) > 0 ? 'It was answered, so it is kept as part of the customer\'s history.' : null,
+    refs: [{ table: 'service_call', col: 'id', label: 'Service call', where: `id = (SELECT service_call_id FROM crm_ticket WHERE company_id=$1 AND id=$2)` }, { table: 'crm_message', col: 'doc_id', label: 'Message', where: `doc_type='ticket' AND doc_id=$2` }],
+    remove: async (tx, p, row) => { await tx.query('DELETE FROM crm_ticket_note WHERE company_id=$1 AND ticket_id=$2', [p.companyId, row.id]) } },
+  campaign: { table: 'crm_campaign', label: 'Campaign', module: 'crm', nameSql: 'x.name',
+    draft: row => row.sent_on ? 'It has been sent, so it is kept with its results.' : Number(row.spent) > 0 ? 'Money was recorded as spent on it, so it is kept.' : null,
+    refs: [{ table: 'enquiry', col: 'campaign_id', label: 'Enquiry', kind: 'enquiry' }, { table: 'crm_lead', col: 'campaign_id', label: 'Lead' }, { table: 'crm_message', col: 'campaign_id', label: 'Message' }], remove: async () => undefined },
+  contact: { table: 'crm_contact', label: 'Contact', module: 'crm', nameSql: 'x.name', draft: () => null,
+    refs: [{ table: 'deal', col: 'contact_id', label: 'Deal', kind: 'deal' }, { table: 'crm_lead', col: 'contact_id', label: 'Lead' }, { table: 'crm_message', col: 'contact_id', label: 'Message' }], remove: async () => undefined },
+  project: { table: 'project', label: 'Project', module: 'projects', branchSql: 'x.branch_id', nameSql: `x.doc_no || ' ' || x.name`,
+    draft: row => statusOf(row) === 'Completed' ? 'It is completed, so it is kept.' : null,
+    refs: [{ table: 'project_task', col: 'project_id', label: 'Task' }, { table: 'time_entry', col: 'project_id', label: 'Time entry' }, { table: 'project_bill', col: 'project_id', label: 'Project billing' }, { table: 'stock_adjustment', col: 'project_id', label: 'Stock entry', kind: 'ste' },
+      { table: 'estimate', col: 'project_id', label: 'Estimate' }, { table: 'employee', col: 'mission_project_id', label: 'Employee' }, { table: 'muster_sheet', col: 'project_id', label: 'Site muster' }, { table: 'checkin', col: 'project_id', label: 'Check-in' }, { table: 'punch_device', col: 'project_id', label: 'Attendance device' }],
+    remove: async () => undefined },
+  project_task: { table: 'project_task', label: 'Task', module: 'projects', branchSql: `(SELECT j.branch_id FROM project j WHERE j.company_id=x.company_id AND j.id=x.project_id)`, nameSql: `x.doc_no || ' ' || x.title`,
+    draft: () => null, refs: [{ table: 'time_entry', col: 'task_id', label: 'Time entry' }], remove: async () => undefined },
+  time_entry: { table: 'time_entry', label: 'Time entry', module: 'projects', branchSql: `(SELECT j.branch_id FROM project j WHERE j.company_id=x.company_id AND j.id=x.project_id)`,
+    nameSql: `x.hours::float8::text || ' h, ' || (SELECT e.name FROM employee e WHERE e.company_id=x.company_id AND e.id=x.emp_id) || ', ' || to_char(x.work_date,'DD Mon YYYY')`,
+    draft: (row, made) => row.invoice_id ? 'These hours are on an invoice, so they are kept.' : made.some(m => m.label === 'Site muster') ? 'These hours came from a site muster. Reopen the muster to correct them.' : made.length ? 'These hours came from a check-in, so they are kept with it. Correct them with Edit.' : null,
+    refs: [{ table: 'muster_line', col: 'time_entry_id', label: 'Site muster' }, { table: 'checkin', col: 'time_entry_id', label: 'Check-in' }], remove: async () => undefined },
+  service_call: { table: 'service_call', label: 'Service call', module: 'projects',
+    draft: row => row.invoice_id ? 'It was invoiced, so it is kept.' : ['Resolved', 'Closed'].includes(statusOf(row)) ? 'The work was done, so it is kept as the record of it.' : null,
+    refs: [{ table: 'crm_ticket', col: 'service_call_id', label: 'Complaint' }], remove: async () => undefined },
+  estimate: { table: 'estimate', label: 'Estimate', module: 'projects', branchSql: 'x.branch_id',
+    draft: row => statusOf(row) !== 'Draft' ? 'It has been submitted, so it is kept. Revise it to change it, or mark it lost.' : row.parent_id ? 'It replaced an earlier version, which would be left without a current one. Change it with Edit instead.' : null,
+    refs: [{ table: 'estimate', col: 'parent_id', label: 'Later version' }], remove: async () => undefined },
+  fixed_asset: { table: 'fixed_asset', label: 'Fixed asset', module: 'finance', branchSql: 'x.branch_id', may: p => can(p, 'finance', 'post'), nameSql: `x.doc_no || ' ' || x.name`,
+    draft: (_row, made) => made.some(m => m.label === 'Disposal') ? 'It was disposed of, so it is kept.' : made.length ? 'Depreciation is posted for it, so it is kept. Dispose of it instead.' : null,
+    refs: [{ table: 'asset_disposal', col: 'asset_id', label: 'Disposal' }, { table: 'asset_depreciation', col: 'asset_id', label: 'Depreciation' }], remove: async () => undefined },
+  expense_claim: { table: 'expense_claim', label: 'Expense claim', module: 'hr', branchSql: 'x.branch_id',
+    draft: row => ['Approved', 'Paid'].includes(statusOf(row)) ? 'It is approved and posted to the books, so it is kept.' : statusOf(row) === 'Rejected' ? 'It was rejected, and it is kept with the reason.' : null, refs: [], remove: async () => undefined },
+  recurring: { table: 'recurring_profile', label: 'Recurring document', module: 'finance', branchSql: 'x.branch_id', may: p => can(p, 'finance', 'post'), nameSql: `x.doc_no || ' ' || x.name`,
+    draft: (_row, made) => made.length ? 'Documents were made from it, so it is kept. Stop it for good instead.' : null,
+    refs: [{ table: 'recurring_run', col: 'profile_id', label: 'Document made from it' }], remove: async () => undefined },
+  amortization: { table: 'amortization', label: 'Prepaid cost schedule', module: 'finance', branchSql: 'x.branch_id', may: p => can(p, 'finance', 'post'), nameSql: `x.doc_no || ' ' || x.name`,
+    draft: (row, made) => row.open_journal_no ? `Its payment is posted (${String(row.open_journal_no)}), so it is kept.` : made.length ? 'Months of it are posted, so it is kept.' : null,
+    refs: [{ table: 'amortization_post', col: 'amortization_id', label: 'Month posted' }], remove: async () => undefined },
+  job_opening: { table: 'job_opening', label: 'Job opening', module: 'hr', branchSql: 'x.branch_id', nameSql: `x.doc_no || ' ' || x.title`,
+    draft: () => null, refs: [{ table: 'job_applicant', col: 'job_id', label: 'Applicant' }], remove: async () => undefined },
+  job_applicant: { table: 'job_applicant', label: 'Applicant', module: 'hr', branchSql: `(SELECT j.branch_id FROM job_opening j WHERE j.company_id=x.company_id AND j.id=x.job_id)`, nameSql: 'x.name',
+    draft: row => statusOf({ status: row.stage }) === 'Hired' ? 'They were hired, so the application is kept.' : null, refs: [], remove: async () => undefined },
 }
 
 const cols = new Map<string, Set<string>>()
@@ -342,7 +413,7 @@ export async function checkDelete(tx: Tx, p: Principal, type: string, id: string
   const m = MASTERS[type]
   if (m) {
     const row = (await tx.query(`SELECT *, ${m.nameSql} AS _name FROM ${m.table} WHERE company_id=$1 AND ${m.key}=$2${m.extraWhere ? ` AND ${m.extraWhere}` : ''} FOR UPDATE`, [p.companyId, id])).rows[0] as Record<string, unknown> | undefined
-    if (!row) throw notFound(humanize(m.what))
+    if (!row || (m.branchCol && row[m.branchCol] && !canBranch(p, String(row[m.branchCol])))) throw notFound(humanize(m.what))
     const name = String(row._name)
     const allowed = m.may(p)
     const why = m.check ? await m.check(tx, p, row) : null
@@ -366,6 +437,7 @@ export async function checkDelete(tx: Tx, p: Principal, type: string, id: string
         for (const t of m.own) await tx.query(`DELETE FROM ${t} WHERE company_id=$1 AND ${t === 'price_list_price' ? 'list_id' : t === 'customer_price' ? 'customer_group_id' : t.startsWith('item') ? 'sku' : 'party_id'}=$2`, [p.companyId, row[m.key]])
         for (const z of m.zeroRows ?? []) await tx.query(`DELETE FROM ${z.table} WHERE company_id=$1 AND ${m.table === 'item' ? 'sku' : 'wh'}=$2`, [p.companyId, row[m.key]])
         await tx.query(`DELETE FROM ${m.table} WHERE company_id=$1 AND ${m.key}=$2`, [p.companyId, row[m.key]])
+        await m.also?.(tx, p, row)
       } }
   }
   // ---- salesmen (25 Dec): an agent goes with their user row; a user who signs in only leaves the salesmen list
@@ -429,14 +501,15 @@ export async function checkDelete(tx: Tx, p: Principal, type: string, id: string
   // ---- documents not posted to the books
   const d = DOCS[type]
   if (d) {
-    const row = (await tx.query(`SELECT x.*, ${d.branchSql ?? 'NULL'} AS _branch FROM ${d.table} x WHERE x.company_id=$1 AND x.id=$2 FOR UPDATE`, [p.companyId, id])).rows[0] as Record<string, unknown> | undefined
+    const row = (await tx.query(`SELECT x.*, ${d.branchSql ?? 'NULL'} AS _branch, ${d.nameSql ?? 'NULL'} AS _name FROM ${d.table} x WHERE x.company_id=$1 AND x.id=$2 FOR UPDATE`, [p.companyId, id])).rows[0] as Record<string, unknown> | undefined
     if (!row || (row._branch && !canBranch(p, String(row._branch)))) throw notFound(d.label)
-    if ((type === 'enquiry' || type === 'deal') && !(await crmVisible(tx, p, type, id))) throw notFound(d.label)
-    const allowed = can(p, d.module, 'create')
+    const crm = type === 'enquiry' || type === 'deal' ? type : d.crm
+    if (crm && !(await crmVisible(tx, p, crm, id))) throw notFound(d.label)
+    const allowed = d.may ? d.may(p) : can(p, d.module, 'create')
     const blockers: Blocker[] = []
     for (const r of d.refs) {
       const found = r.where
-        ? (await tx.query<{ id: string; doc_no: string }>(`SELECT id, doc_no FROM ${r.table} WHERE company_id=$1 AND ${r.where}`, [p.companyId, id])).rows.map(x => ({ label: r.label, no: x.doc_no, id: x.id, ...(r.kind ? { kind: r.kind } : {}) }))
+        ? (await tx.query<{ id: string; doc_no: string }>(`SELECT id, doc_no FROM ${r.table} WHERE company_id=$1 AND ${r.where} ORDER BY doc_no LIMIT 6`, [p.companyId, id])).rows.map(x => ({ label: r.label, no: x.doc_no, id: x.id, ...(r.kind ? { kind: r.kind } : {}) }))
         : await blockersIn(tx, p.companyId, r.table, r.col, id)
       blockers.push(...found.map(x => ({ ...x, label: r.label, ...(r.kind ? { kind: r.kind } : {}) })))
     }
@@ -444,7 +517,7 @@ export async function checkDelete(tx: Tx, p: Principal, type: string, id: string
     if (d.facts) row._facts = await d.facts(tx, p.companyId, String(row.id))
     const r = d.draft(row, b)
     const why = r == null ? null : fill(r)
-    const name = `${d.label} ${row.doc_no}`
+    const name = d.nameSql ? String(row._name) : `${d.label} ${row.doc_no}`
     return { ...base, name, allowed, deletable: allowed && !why && !b.length, reason: why ?? (b.length ? 'Documents were made from it.' : null), blockers: b,
       ...(r && typeof r !== 'string' ? { reasonKey: r.text, reasonVars: r.vars } : {}),
       remove: async () => {
@@ -452,6 +525,7 @@ export async function checkDelete(tx: Tx, p: Principal, type: string, id: string
         // purchase orders and transfers: the application role has no DELETE on them; one owner-rights function deletes a
         // draft of this company and refuses anything else (migration 105, decision of 13 Dec)
         if (DRAFT_ONLY.has(d.table)) await tx.query('SELECT delete_draft_document($1, $2)', [d.table, id])
+        else if (OPEN_ONLY.has(d.table)) await tx.query('SELECT delete_open_record($1, $2)', [d.table, id])
         else await tx.query(`DELETE FROM ${d.table} WHERE company_id=$1 AND id=$2`, [p.companyId, id])
       } }
   }
