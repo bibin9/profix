@@ -3,17 +3,18 @@ import { useItemRate } from '../lib/priceTax'
 import { RelatedDocs } from '../drawers/Related'
 import { ItemCols, ItemHeads } from '../components/ItemFacts'
 import { ItemLink } from '../components/ProfileLink'
-import { tStatus, t as tx, tf } from '../lib/i18n'
+import { tStatus, t as tx, tf, tAttr } from '../lib/i18n'
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
 import { printView } from '../lib/printDoc'
 import { materialRequestView, rfqView } from '../lib/officePaper'
 import { Eye, ArrowLeftRight, Award, Check, FileCheck2, FileSearch, Landmark, Plus, ShieldCheck, Ship, Tag, Trophy, Truck, Wallet, X, AlarmClock, Send, Pencil } from 'lucide-react'
 import { useApp } from '../lib/store'
 import {
-  materialRequestsOnServer, materialRequestOnServer, createMrOnServer, decideMrOnServer, mrTransferOnServer, mrRfqOnServer, rfqsOnServer, createRfqOnServer, rfqOfferOnServer, awardRfqOnServer, cancelRfqOnServer, updateMrOnServer, submitMrOnServer, updateRfqOnServer, submitRfqOnServer, draftSaved,
+  materialRequestsOnServer, materialRequestOnServer, createMrOnServer, decideMrOnServer, mrTransferOnServer, mrRfqOnServer, rfqsOnServer, rfqOnServer, createRfqOnServer, rfqOfferOnServer, awardRfqOnServer, cancelRfqOnServer, updateMrOnServer, submitMrOnServer, updateRfqOnServer, submitRfqOnServer, draftSaved,
   scorecardsOnServer, lcsOnServer, ApiError, openLcOnServer, lcEditOnServer, lcDocsOnServer, settleLcOnServer, cancelLcOnServer, repayTrOnServer,
   type SMaterialRequest, type SRfq, type SScorecard, type SLc, type STrustReceipt, type SLcBill,
 } from '../lib/server'
+import { AddSupplierBtn } from '../drawers/Buying'
 import { LineEditor, type EditLine, lineDesc } from '../drawers/common'
 import { DataTable } from '../components/DataTable'
 import { Kpi } from '../components/Kpi'
@@ -65,9 +66,9 @@ function MrFields({ form, setForm, onSaved }: { form: MrForm; setForm: Dispatch<
         <div className="form-grid">
           <Field label="Needed at"><MasterSelect kind="warehouse" value={form.wh} onChange={v => setForm(x => x && ({ ...x, wh: v }))} testid="mr-wh">{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
           <Field label="Needed by"><input type="date" value={form.neededBy} min={today()} onChange={e => setForm({ ...form, neededBy: e.target.value })} data-testid="mr-needed" /></Field>
-          <Field label="What for?" wide><input value={form.purpose} onChange={e => setForm({ ...form, purpose: e.target.value })} placeholder="e.g. Site stock for Al Qasimia school fit-out" data-testid="mr-purpose" /></Field>
+          <Field label="What for?" wide><input value={form.purpose} onChange={e => setForm({ ...form, purpose: e.target.value })} placeholder={tAttr('e.g. Site stock for Al Qasimia school fit-out')} data-testid="mr-purpose" /></Field>
         </div>
-        <LineEditor side="stock" lines={form.lines} onChange={lines => setForm({ ...form, lines })} />
+        <LineEditor wh={form.wh} side="stock" lines={form.lines} onChange={lines => setForm({ ...form, lines })} />
         <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={save} data-testid="mr-save">Save</Btn>{form.editId ? <Btn onClick={() => setForm(null)} data-testid="mr-edit-cancel">Cancel</Btn> : <FormCtl dirty={JSON.stringify(form) !== JSON.stringify(blank())} onReset={() => setForm(blank())} onCancel={() => setForm(null)} />}</div>
   </>
 }
@@ -96,7 +97,7 @@ function MrBody({ mr, after, onEdit, inPanel }: { /** the side panel shows the d
             {mr.actions.includes('submit') && <Btn variant="primary" icon={<Send size={16} />} disabled={busy} onClick={() => void serverAct(() => submitMrOnServer(mr.id), r => r.approval?.status === 'pending' ? `${r.docNo} sent for approval. ${r.approval.message}.` : `${r.docNo} submitted and sent for approval.`).then(done)} data-testid="mr-submit">Submit</Btn>}
             {mr.actions.includes('edit') && <Btn icon={<Pencil size={16} />} disabled={busy} onClick={onEdit} data-testid="mr-edit">Edit</Btn>}
             {!draft && mr.actions.includes('approve') && <Btn variant="primary" icon={<Check size={16} />} disabled={busy} onClick={() => void serverAct(() => decideMrOnServer(mr.id, 'approve', note), `${mr.docNo} approved.`).then(done)} data-testid="mr-approve">Approve</Btn>}
-            {!draft && mr.actions.includes('reject') && <><input className="inline-reason" value={note} onChange={e => setNote(e.target.value)} placeholder="Reason, needed to reject" aria-label="Reason" data-testid="mr-note" />
+            {!draft && mr.actions.includes('reject') && <><input className="inline-reason" value={note} onChange={e => setNote(e.target.value)} placeholder={tAttr('Reason, needed to reject')} aria-label={tAttr('Reason')} data-testid="mr-note" />
               <Btn variant="ghost" icon={<X size={15} />} disabled={busy || note.trim().length < 3} onClick={() => void serverAct(() => decideMrOnServer(mr.id, 'reject', note), `${mr.docNo} rejected.`).then(done)} data-testid="mr-reject">Reject</Btn></>}
             {mr.actions.includes('transfer') && <Btn variant="primary" icon={<ArrowLeftRight size={16} />} disabled={busy} onClick={() => void serverAct(() => mrTransferOnServer(mr.id), r => `Draft transfer ${r.made.join(', ')} raised. Dispatch it from Transfers.`).then(done)} data-testid="mr-transfer">Transfer what's spare</Btn>}
             {mr.actions.includes('rfq') && <Btn variant={mr.actions.includes('transfer') ? 'default' : 'primary'} icon={<FileSearch size={16} />} disabled={busy || sups.length < 2} onClick={() => void serverAct(() => mrRfqOnServer(mr.id, sups), r => `Request for quotation ${r.rfq.docNo} sent to ${r.rfq.supplierIds.length} suppliers.`).then(r => { if (r) after() })} data-testid="mr-rfq">Request quotes for the rest</Btn>}
@@ -168,82 +169,120 @@ function OfferInput({ rfq, supplierId, sku, onSaved }: { rfq: SRfq; supplierId: 
   const [price, setPrice] = useState(o ? String(n(o.price)) : '')
   const [lead, setLead] = useState(o ? String(o.leadDays) : '7')
   return <span className="offer-edit">
-    <input type="number" min={0} step="0.01" value={price} onChange={e => setPrice(e.target.value)} aria-label={`Price for ${sku}`} placeholder="Price" data-testid={`offer-${supplierId}-${sku}`} />
+    <input type="number" min={0} step="0.01" value={price} onChange={e => setPrice(e.target.value)} aria-label={`Price for ${sku}`} placeholder={tAttr('Price')} data-testid={`offer-${supplierId}-${sku}`} />
       <WithTax row sku={sku} excl={price === '' ? undefined : Number(price)} rate={rateFor(sku)} onExcl={v => setPrice(String(v))} testid={`offer-tax-${supplierId}-${sku}`} />
-    <input type="number" min={0} step={1} value={lead} onChange={e => setLead(e.target.value)} aria-label={`Lead days for ${sku}`} title="Lead time in days" data-testid={`offer-lead-${supplierId}-${sku}`} />
+    <input type="number" min={0} step={1} value={lead} onChange={e => setLead(e.target.value)} aria-label={`Lead days for ${sku}`} title={tAttr('Lead time in days')} data-testid={`offer-lead-${supplierId}-${sku}`} />
     <Btn size="sm" disabled={busy || !(Number(price) > 0)} onClick={() => void serverAct(() => rfqOfferOnServer(rfq.id, { supplierId, sku, price, leadDays: Math.floor(Number(lead) || 0) }), 'Quote recorded.').then(r => { if (r) onSaved() })} data-testid={`offer-save-${supplierId}-${sku}`}>Save</Btn>
   </span>
 }
-export function ServerSupplierQuotesPage() {
-  const { idx, busy, serverAct, navigate } = useApp()
+type RfqForm = { wh: string; due: string; sups: string[]; lines: EditLine[]; editId?: string; editNo?: string; version?: number }
+const rfqFormOf = (rfq: SRfq): RfqForm => ({ wh: rfq.wh, due: rfq.dueDate < today() ? today() : rfq.dueDate, sups: rfq.supplierIds, lines: rfq.lines.map(l => ({ sku: l.sku, qty: n(l.qty), ...lineDesc({ desc: l.description }) })), editId: rfq.id, editNo: rfq.docNo, version: rfq.version })
+const RfqPrint = ({ rfq }: { rfq: SRfq }) => { const { idx } = useApp(); return <Btn icon={<Eye size={16} />} onClick={() => printView(idx.data, rfqView({ no: rfq.docNo, date: rfq.date, dueDate: rfq.dueDate, wh: rfq.wh, whName: rfq.whName, lines: rfq.lines.map(l => ({ sku: l.sku, qty: n(l.qty), desc: l.description })) }))} data-testid="rfq-print">{tx('Preview / PDF')}</Btn> }
+const RfqFacts = ({ rfq }: { rfq: SRfq }) => <DocFacts items={[['Deliver to', rfq.whName], ['Quotes due', fmtDate(rfq.dueDate)], ['Suppliers', rfq.supplierIds.length], !!rfq.mrNo && ['Material request', rfq.mrNo], !!rfq.soNo && ['Sales order', rfq.soNo], n(rfq.saving) > 0 && ['Saving vs highest', fmtAED(n(rfq.saving))]]} />
+/** The request being written or changed: on its list, and in its own panel. */
+function RfqFields({ form, setForm, blank, onSaved }: { form: RfqForm; setForm: Dispatch<SetStateAction<RfqForm | null>>; blank: () => RfqForm; onSaved: (r: SRfq) => void }) {
+  const { busy, serverAct } = useApp()
   const whs = useWhs()
-  const [data, setData] = useState<{ rows: SRfq[]; canCreate: boolean } | null>(null)
-  const [cards, setCards] = useState<SScorecard[]>([])
-  const [focus] = useState(takeFocusRfq)
-  const [open, setOpen] = useState<string | null>(focus)
-  const [form, setForm] = useState<{ wh: string; due: string; sups: string[]; lines: EditLine[]; editId?: string; editNo?: string; version?: number } | null>(null)
-  const [pick, setPick] = useState('')
-  const [reason, setReason] = useState('')
-  const reload = () => rfqsOnServer().then(setData, () => setData({ rows: [], canCreate: false }))
-  useEffect(() => { void reload(); scorecardsOnServer(365).then(r => setCards(r.rows), () => setCards([])) }, [idx.data])
-  const rows = data?.rows ?? []
-  // a request opened from elsewhere shows under All; otherwise Open, or the first tab with requests when Open is empty
-  const [tab, setTab] = useStartTab(focus ? 'All' : 'Open', RFQ_TABS, tb => rows.filter(r => tb === 'All' || r.status === tb).length)
-  const rfq = rows.find(r => r.id === open)
-  const shown = rows.filter(r => tab === 'All' || r.status === tab)
-  const full = rfq?.suppliers.filter(s => s.complete) ?? []
-  const chosen = rfq && full.some(s => s.supplierId === pick) ? pick : rfq?.best ?? ''
-  const notBest = !!chosen && !!rfq?.best && chosen !== rfq.best
-  const save = () => form && void serverAct(() => { const b = { wh: form.wh, dueDate: form.due, supplierIds: form.sups, lines: form.lines.map(l => ({ sku: l.sku, qty: l.qty, ...lineDesc(l) })) }
+  const save = () => void serverAct(() => { const b = { wh: form.wh, dueDate: form.due, supplierIds: form.sups, lines: form.lines.map(l => ({ sku: l.sku, qty: l.qty, ...lineDesc(l) })) }
     return form.editId ? updateRfqOnServer(form.editId, { ...b, version: form.version ?? 1 }) : createRfqOnServer({ ...b, draft: true }) }, r => form.editId ? `${r.docNo} changed. It is still a draft.` : draftSaved(r, r.docNo, `${r.docNo} saved as a draft. Submit it to send it to the suppliers.`, `${r.docNo} saved and sent to ${r.supplierIds.length} suppliers.`))
-    .then(r => { if (r) { setForm(null); setOpen(r.id); void reload() } })
-  const rfqBlank = () => ({ wh: whs[0]?.id ?? '', due: addDays(today(), 3), sups: [] as string[], lines: [] as EditLine[] })
-  const award = () => rfq && void serverAct(() => awardRfqOnServer(rfq.id, chosen, reason), r => `Awarded. Draft purchase order ${r.po.docNo} raised at the quoted prices; submit it from Purchase Orders.`).then(r => { if (r) { setReason(''); setPick(''); void reload() } })
-  return (
-    <div>
-      <PageHeader title="Supplier Quotes (RFQ)" subtitle={<span className="muted">Requests for quotation sent to several suppliers, with their prices compared side by side.</span>}
-        actions={data?.canCreate && !form ? <Btn variant="primary" icon={<Plus size={16} />} onClick={() => { setForm(rfqBlank()); setOpen(null) }} data-testid="rfq-new">New request for quotation</Btn> : undefined} />
-      {form && <Section title={form.editNo ? `Change ${form.editNo}` : 'New request for quotation'} actions={<Btn onClick={() => setForm(null)}>Cancel</Btn>}>
+    .then(r => { if (r) { onSaved(r) } })
+  return <>
         <div className="form-grid">
           <Field label="Deliver to"><MasterSelect kind="warehouse" value={form.wh} onChange={v => setForm(x => x && ({ ...x, wh: v }))} testid="rfq-wh">{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
           <Field label="Quotes due by"><input type="date" value={form.due} min={today()} onChange={e => setForm({ ...form, due: e.target.value })} /></Field>
           <Field label="Suppliers" wide><SupplierChips value={form.sups} onChange={sups => setForm({ ...form, sups })} testid="rfq-sups" />
             {form.sups.length < 2 && <p className="small bad-text" data-testid="rfq-sups-hint">{tx('Tick at least two suppliers so their prices can be compared.')}</p>}</Field>
         </div>
-        <LineEditor side="buy" lines={form.lines} onChange={lines => setForm({ ...form, lines })} />
-        <div className="inline-form"><Btn variant="primary" disabled={busy || form.sups.length < 2} onClick={save} data-testid="rfq-save">Save</Btn>{form.editId ? <Btn onClick={() => setForm(null)} data-testid="rfq-edit-cancel">Cancel</Btn> : <FormCtl dirty={JSON.stringify(form) !== JSON.stringify(rfqBlank())} onReset={() => setForm(rfqBlank())} onCancel={() => setForm(null)} />}</div>
-      </Section>}
-      {rfq && <Section title={<>{rfq.docNo} <StatusBadge status={rfq.status} /></>} actions={<><Btn icon={<Eye size={16} />} onClick={() => printView(idx.data, rfqView({ no: rfq.docNo, date: rfq.date, dueDate: rfq.dueDate, wh: rfq.wh, whName: rfq.whName, lines: rfq.lines.map(l => ({ sku: l.sku, qty: n(l.qty), desc: l.description })) }))} data-testid="rfq-print">{tx('Preview / PDF')}</Btn><ProgressButton key={rfq.id} of={{ type: 'rfq', id: rfq.id }} testid="rfq-progress" /><Btn onClick={() => setOpen(null)}>Close</Btn></>}>
+        <LineEditor wh={form.wh} side="buy" lines={form.lines} onChange={lines => setForm({ ...form, lines })} />
+        <div className="inline-form"><Btn variant="primary" disabled={busy || form.sups.length < 2} onClick={save} data-testid="rfq-save">Save</Btn>{form.editId ? <Btn onClick={() => setForm(null)} data-testid="rfq-edit-cancel">Cancel</Btn> : <FormCtl dirty={JSON.stringify(form) !== JSON.stringify(blank())} onReset={() => setForm(blank())} onCancel={() => setForm(null)} />}</div>
+  </>
+}
+/** What a request holds and its next steps: the same on its list and in the panel that opens it from anywhere else. */
+function RfqBody({ rfq, after, onEdit, inPanel }: { /** the side panel shows the details in its own strip */ inPanel?: boolean; rfq: SRfq; after: () => void; onEdit: () => void }) {
+  const { idx, busy, serverAct, navigate, openDrawer } = useApp()
+  const [cards, setCards] = useState<SScorecard[]>([])
+  useEffect(() => { scorecardsOnServer(365).then(r => setCards(r.rows), () => setCards([])) }, [idx.data])
+  const [pick, setPick] = useState('')
+  const [reason, setReason] = useState('')
+  const full = rfq.suppliers.filter(s => s.complete)
+  const chosen = full.some(s => s.supplierId === pick) ? pick : rfq.best ?? ''
+  const notBest = !!chosen && !!rfq.best && chosen !== rfq.best
+  const award = () => void serverAct(() => awardRfqOnServer(rfq.id, chosen, reason), r => `Awarded. Draft purchase order ${r.po.docNo} raised at the quoted prices; submit it from Purchase Orders.`).then(r => { if (r) { setReason(''); setPick(''); after() } })
+  return (
         <div data-testid="rfq-panel">
-          <DocFacts items={[['Deliver to', rfq.whName], ['Quotes due', fmtDate(rfq.dueDate)], ['Suppliers', rfq.supplierIds.length], !!rfq.mrNo && ['Material request', rfq.mrNo], !!rfq.soNo && ['Sales order', rfq.soNo], n(rfq.saving) > 0 && ['Saving vs highest', fmtAED(n(rfq.saving))]]} />
-          {rfq.status === 'Awarded' && <p className="banner ok small" data-testid="rfq-awarded">Awarded to {rfq.suppliers.find(s => s.supplierId === rfq.awardSupplier)?.name} on {fmtDate(rfq.awardedOn ?? '')}{rfq.awardReason ? ` · ${rfq.awardReason}` : ''}. Purchase order <button className="link" onClick={() => navigate({ module: 'procurement', page: 'orders' } as never)}>{rfq.poNo}</button>.</p>}
+          {!inPanel && <RfqFacts rfq={rfq} />}
+          {rfq.status === 'Awarded' && <p className="banner ok small" data-testid="rfq-awarded">Awarded to {rfq.suppliers.find(s => s.supplierId === rfq.awardSupplier)?.name} on {fmtDate(rfq.awardedOn ?? '')}{rfq.awardReason ? ` · ${rfq.awardReason}` : ''}. Purchase order <button className="link" onClick={() => inPanel && rfq.poId ? openDrawer({ kind: 'po', id: rfq.poId, keep: true }) : navigate({ module: 'procurement', page: 'orders' } as never)}>{rfq.poNo}</button>.</p>}
+          {rfq.actions.includes('offer') && <AddSupplierBtn id={rfq.id} no={rfq.docNo} invited={rfq.supplierIds} />}
           <div className="table-scroll"><table className="dt rfq-matrix" data-testid="rfq-matrix">
             <thead><tr><th>Item</th><ItemHeads /><th className="num">Qty</th>{rfq.suppliers.map(s => <th key={s.supplierId} className={cx(s.supplierId === rfq.best && 'best-col')}>{s.name}</th>)}</tr></thead>
             <tbody>{rfq.lines.map(l => <tr key={l.sku}><td><ItemLink sku={l.sku} bold /> <span className="muted">{l.name}</span><div className="small muted">Cost now {fmtAED(n(l.lastCost))}</div></td><ItemCols sku={l.sku} desc={l.description} /><td className="num">{q(l.qty)}</td>
               {rfq.suppliers.map(s => { const o = rfq.offers.find(x => x.supplierId === s.supplierId && x.sku === l.sku); const low = o && n(o.price) <= n(rfq.lowest[l.sku]) + 1e-9
-                return <td key={s.supplierId} className={cx(s.supplierId === rfq.best && 'best-col')}>{rfq.actions.includes('offer') ? <OfferInput key={o ? `${o.price}-${o.leadDays}` : 'new'} rfq={rfq} supplierId={s.supplierId} sku={l.sku} onSaved={() => void reload()} /> : null}
+                return <td key={s.supplierId} className={cx(s.supplierId === rfq.best && 'best-col')}>{rfq.actions.includes('offer') ? <OfferInput key={o ? `${o.price}-${o.leadDays}` : 'new'} rfq={rfq} supplierId={s.supplierId} sku={l.sku} onSaved={() => after()} /> : null}
                   {o ? <span className={cx('offer', low && 'best')}><b>{fmtAED(n(o.price))}</b> <span className="small muted">{o.leadDays} days</span>{low && <Badge tone="green">Lowest</Badge>}</span> : !rfq.actions.includes('offer') && <span className="muted">No quote</span>}</td> })}</tr>)}</tbody>
             <tfoot><tr><th>Total (net)</th><th /><th /><th />{rfq.suppliers.map(s => <th key={s.supplierId} className={cx('num', s.supplierId === rfq.best && 'best-col')} data-testid={`rfq-total-${s.supplierId}`}>{s.complete ? fmtAED(n(s.total)) : <span className="muted small">{s.priced} of {rfq.lines.length} priced</span>}</th>)}</tr>
               <tr><th>Scorecard</th><th /><th /><th />{rfq.suppliers.map(s => { const g = cards.find(x => x.supplierId === s.supplierId); return <th key={s.supplierId} className="num small" data-testid={`rfq-grade-${s.supplierId}`}>{g ? `${g.grade} · ${g.score}/100` : 'New supplier'}</th> })}</tr></tfoot>
           </table></div>
           {(rfq.actions.includes('submit') || rfq.actions.includes('edit')) && <div className="inline-form">
-            {rfq.actions.includes('submit') && <Btn variant="primary" icon={<Send size={16} />} disabled={busy} onClick={() => void serverAct(() => submitRfqOnServer(rfq.id), r => `${r.docNo} submitted and sent to ${r.supplierIds.length} suppliers.`).then(r => { if (r) void reload() })} data-testid="rfq-submit">Submit</Btn>}
-            {rfq.actions.includes('edit') && <Btn icon={<Pencil size={16} />} disabled={busy} onClick={() => { setForm({ wh: rfq.wh, due: rfq.dueDate < today() ? today() : rfq.dueDate, sups: rfq.supplierIds, lines: rfq.lines.map(l => ({ sku: l.sku, qty: n(l.qty), ...lineDesc({ desc: l.description }) })), editId: rfq.id, editNo: rfq.docNo, version: rfq.version }); setOpen(null) }} data-testid="rfq-edit">Edit</Btn>}
+            {rfq.actions.includes('submit') && <Btn variant="primary" icon={<Send size={16} />} disabled={busy} onClick={() => void serverAct(() => submitRfqOnServer(rfq.id), r => `${r.docNo} submitted and sent to ${r.supplierIds.length} suppliers.`).then(r => { if (r) after() })} data-testid="rfq-submit">Submit</Btn>}
+            {rfq.actions.includes('edit') && <Btn icon={<Pencil size={16} />} disabled={busy} onClick={onEdit} data-testid="rfq-edit">Edit</Btn>}
           </div>}
           {rfq.actions.includes('award') && <div className="inline-form">
-            <WrapSelect value={chosen} onChange={e => setPick(e.target.value)} aria-label="Supplier to award" data-testid="rfq-pick">{!full.length && <option value="">No complete quote yet</option>}{full.map(s => <option key={s.supplierId} value={s.supplierId}>{s.name} · {fmtAED(n(s.total))}</option>)}</WrapSelect>
-            {notBest && <input className="inline-reason" value={reason} onChange={e => setReason(e.target.value)} placeholder="Why not the lowest? e.g. faster delivery" aria-label="Award reason" data-testid="rfq-reason" />}
+            <WrapSelect value={chosen} onChange={e => setPick(e.target.value)} aria-label="Supplier to award" data-testid="rfq-pick">{!full.length && <option value="">{tx('No complete quote yet')}</option>}{full.map(s => <option key={s.supplierId} value={s.supplierId}>{s.name} · {fmtAED(n(s.total))}</option>)}</WrapSelect>
+            {notBest && <input className="inline-reason" value={reason} onChange={e => setReason(e.target.value)} placeholder={tAttr('Why not the lowest? e.g. faster delivery')} aria-label={tAttr('Award reason')} data-testid="rfq-reason" />}
             <Btn variant="primary" icon={<Trophy size={16} />} disabled={busy || !chosen || (notBest && reason.trim().length < 3)} onClick={award} data-testid="rfq-award">Award and raise PO</Btn>
-            {rfq.actions.includes('cancel') && <Btn variant="ghost" icon={<X size={15} />} disabled={busy} onClick={() => void serverAct(() => cancelRfqOnServer(rfq.id), `${rfq.docNo} cancelled.`).then(r => { if (r) void reload() })} data-testid="rfq-cancel">Cancel RFQ</Btn>}
+            {rfq.actions.includes('cancel') && <Btn variant="ghost" icon={<X size={15} />} disabled={busy} onClick={() => void serverAct(() => cancelRfqOnServer(rfq.id), `${rfq.docNo} cancelled.`).then(r => { if (r) after() })} data-testid="rfq-cancel">Cancel RFQ</Btn>}
           </div>}
-          <RelatedDocs type="rfq" id={rfq.id} />
-          <RecordDetails ledger={false}><History docId={rfq.id} kind="rfq" /></RecordDetails>
         </div>
+  )
+}
+/** A request opened from Related transactions, search, the history or a register, in place (26 Dec: it said "RFQ not found"). */
+export function ServerRFQView({ id }: { id: string }) {
+  const { idx } = useApp()
+  const [rfq, setRfq] = useState<SRfq | null>(null)
+  const [err, setErr] = useState('')
+  const [form, setForm] = useState<RfqForm | null>(null)
+  const load = () => rfqOnServer(id).then(r => { setRfq(r); setErr('') }, e => setErr((e as Error).message))
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { void load() }, [id, idx.data])
+  if (!rfq) return <Drawer title="Request for quotation"><p className={err ? 'ps-problems' : 'muted'}>{err || tx('Loading…')}</p></Drawer>
+  return <Drawer wide title={<>{rfq.docNo} <StatusBadge status={rfq.status} /></>} top={<><RfqPrint rfq={rfq} /><ProgressButton of={{ type: 'rfq', id: rfq.id }} testid="rfq-progress" /></>} head={<RfqFacts rfq={rfq} />}>
+    {form ? <Section title={`Change ${rfq.docNo}`} actions={<Btn onClick={() => setForm(null)}>Cancel</Btn>}><RfqFields form={form} setForm={setForm} blank={() => rfqFormOf(rfq)} onSaved={r => { setForm(null); setRfq(r) }} /></Section>
+      : <RfqBody inPanel rfq={rfq} after={() => void load()} onEdit={() => setForm(rfqFormOf(rfq))} />}
+    <RelatedDocs type="rfq" id={rfq.id} />
+    <RecordDetails ledger={false}><History docId={rfq.id} kind="rfq" /></RecordDetails>
+  </Drawer>
+}
+export function ServerSupplierQuotesPage() {
+  const { idx } = useApp()
+  const whs = useWhs()
+  const [data, setData] = useState<{ rows: SRfq[]; canCreate: boolean } | null>(null)
+  const [focus] = useState(takeFocusRfq)
+  const [open, setOpen] = useState<string | null>(focus)
+  const [form, setForm] = useState<RfqForm | null>(null)
+  const reload = () => rfqsOnServer().then(setData, () => setData({ rows: [], canCreate: false }))
+  useEffect(() => { void reload() }, [idx.data])
+  const rows = data?.rows ?? []
+  // a request opened from elsewhere shows under All; otherwise Open, or the first tab with requests when Open is empty
+  const [tab, setTab] = useStartTab(focus ? 'All' : 'Open', RFQ_TABS, tb => rows.filter(r => tb === 'All' || r.status === tb).length)
+  const rfq = rows.find(r => r.id === open)
+  const shown = rows.filter(r => tab === 'All' || r.status === tab)
+  const rfqBlank = (): RfqForm => ({ wh: whs[0]?.id ?? '', due: addDays(today(), 3), sups: [] as string[], lines: [] as EditLine[] })
+  return (
+    <div>
+      <PageHeader title="Supplier Quotes (RFQ)" subtitle={<span className="muted">Requests for quotation sent to several suppliers, with their prices compared side by side.</span>}
+        actions={data?.canCreate && !form ? <Btn variant="primary" icon={<Plus size={16} />} onClick={() => { setForm(rfqBlank()); setOpen(null) }} data-testid="rfq-new">New request for quotation</Btn> : undefined} />
+      {form && <Section title={form.editNo ? `Change ${form.editNo}` : 'New request for quotation'} actions={<Btn onClick={() => setForm(null)}>Cancel</Btn>}>
+        <RfqFields form={form} setForm={setForm} blank={rfqBlank} onSaved={r => { setForm(null); setOpen(r.id); void reload() }} />
+      </Section>}
+      {rfq && <Section title={<>{rfq.docNo} <StatusBadge status={rfq.status} /></>} actions={<><RfqPrint rfq={rfq} /><ProgressButton key={rfq.id} of={{ type: 'rfq', id: rfq.id }} testid="rfq-progress" /><Btn onClick={() => setOpen(null)}>Close</Btn></>}>
+        <RfqBody key={rfq.id} rfq={rfq} after={() => void reload()} onEdit={() => { setForm(rfqFormOf(rfq)); setOpen(null) }} />
+        <RelatedDocs type="rfq" id={rfq.id} />
+        <RecordDetails ledger={false}><History docId={rfq.id} kind="rfq" /></RecordDetails>
       </Section>}
       <div className="toolbar slim"><div className="seg" role="tablist">{RFQ_TABS.map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)}>{tStatus(o)}</button>)}</div></div>
       <div className="card table-card" data-testid="rfq-list"><DataTable tools rows={shown.map(r => { const b = r.suppliers.find(s => s.supplierId === r.best)
         return { _id: r.id, no: r.docNo, date: r.date, due: r.dueDate, wh: r.whName, items: r.lines.length, quoted: `${new Set(r.offers.map(o => o.supplierId)).size} of ${r.supplierIds.length}`, best: b?.name ?? '', bestTotal: n(b?.total), awarded: r.suppliers.find(s => s.supplierId === r.awardSupplier)?.name ?? '', status: r.status } })}
-        onRowClick={r => { setOpen(String(r._id)); setForm(null); setPick(''); setReason('') }} empty="No requests for quotation here."
+        onRowClick={r => { setOpen(String(r._id)); setForm(null) }} empty="No requests for quotation here."
         cols={[{ key: 'no', label: 'RFQ' }, { key: 'date', label: 'Sent', type: 'date' }, { key: 'due', label: 'Due', type: 'date' }, { key: 'wh', label: 'Deliver to' }, { key: 'items', label: 'Items', type: 'num' }, { key: 'quoted', label: 'Quotes in' },
           { key: 'best', label: 'Lowest offer' }, { key: 'bestTotal', label: 'Lowest total', type: 'aed' }, { key: 'awarded', label: 'Awarded to' }, { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> }]} /></div>
     </div>
@@ -261,7 +300,7 @@ export function ServerScorecardsPage() {
   return (
     <div>
       <PageHeader title="Supplier Scorecards" subtitle={<span className="muted">Each supplier scored out of 100: on time {W.onTime}, quality {W.quality}, quantity filled {W.fill}, price against cost {W.price}. A supplier with no inspections yet is scored on the rest.</span>}
-        actions={<select value={days} onChange={e => setDays(Number(e.target.value))} aria-label="Period" data-testid="sc-period"><option value={90}>Last 90 days</option><option value={180}>Last 6 months</option><option value={365}>Last 12 months</option></select>} />
+        actions={<select value={days} onChange={e => setDays(Number(e.target.value))} aria-label={tAttr('Period')} data-testid="sc-period"><option value={90}>Last 90 days</option><option value={180}>Last 6 months</option><option value={365}>Last 12 months</option></select>} />
       <div className="kpis kpis-4">
         <Kpi icon={<Award size={18} />} label="Grade A suppliers" value={`${sc.filter(s => s.grade === 'A').length} of ${sc.length}`} sub="score 85 or more" />
         <Kpi icon={<Truck size={18} />} label="On time" value={`${(avg('onTime') * 100).toFixed(0)}%`} sub="receipts on or before the expected date" />
@@ -347,8 +386,8 @@ export function ServerLcPage() {
       {f && <Section title={ed ? tf('Edit {name}', { name: ed.docNo }) : 'Open a letter of credit'} actions={<Btn onClick={close}>Cancel</Btn>}>
         {ed && <p className="small muted" data-testid="lcf-held">{tx('The supplier, bank account, amount, margin and charges are already posted, so they stay. To change those, cancel this LC and open it again.')}</p>}
         <div className="form-grid" data-testid="lc-form">
-          <Field label="Supplier (beneficiary)">{ed ? <input value={ed.supplierName} disabled data-testid="lcf-supplier" /> : <><MasterSelect kind="supplier" value={f.supplierId} onChange={v => setF(x => x && fits({ ...x, supplierId: v, poId: '' }))} testid="lcf-supplier"><option value="">Choose…</option>{d.suppliers.filter(s => !s.internal).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>{f.supplierId && <PartyRating type="suppliers" id={f.supplierId} />}</>}</Field>
-          <Field label="Purchase order" hint="Optional"><select value={f.poId} disabled={!!ed} onChange={e => { const poId = e.target.value; setF(x => x && fits({ ...x, poId })) }}><option value="">None</option>{d.pos.filter(p => p.supplierId === f.supplierId).map(p => <option key={p.id} value={p.id}>{p.no} · {fmtDate(p.date)}</option>)}</select></Field>
+          <Field label="Supplier (beneficiary)">{ed ? <input value={ed.supplierName} disabled data-testid="lcf-supplier" /> : <><MasterSelect kind="supplier" value={f.supplierId} onChange={v => setF(x => x && fits({ ...x, supplierId: v, poId: '' }))} testid="lcf-supplier"><option value="">{tx('Choose…')}</option>{d.suppliers.filter(s => !s.internal).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>{f.supplierId && <PartyRating type="suppliers" id={f.supplierId} />}</>}</Field>
+          <Field label="Purchase order" hint="Optional"><select value={f.poId} disabled={!!ed} onChange={e => { const poId = e.target.value; setF(x => x && fits({ ...x, poId })) }}><option value="">{tx('None')}</option>{d.pos.filter(p => p.supplierId === f.supplierId).map(p => <option key={p.id} value={p.id}>{p.no} · {fmtDate(p.date)}</option>)}</select></Field>
           <Field label="Issuing bank account">{ed ? <input value={`${f.bankAccount} · ${d.accounts.find(a => a.code === f.bankAccount)?.name ?? ''}`} disabled data-testid="lcf-bank" /> : <MasterSelect kind="bank" value={f.bankAccount} onChange={v => setF(x => x && ({ ...x, bankAccount: v }))} testid="lcf-bank">{banks.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</MasterSelect>}</Field>
           <Field label="Bank's LC number"><input value={f.bankRef} onChange={set('bankRef')} placeholder="e.g. ENBD/ILC/26/05120" data-testid="lcf-ref" /></Field>
           <Field label="Currency">{ed ? <input value={f.currency} disabled data-testid="lcf-cur" /> : <><CurrencySelect value={f.currency} onChange={c => setF(x => x && inCur(x, c))} base={!lcCurs || lcCurs.includes(currencyCode()) ? { value: currencyCode(), label: currencyCode() } : undefined} choices={lcCurs && currencyChoices(d, lcCurs)} noNew={!!lcCurs} label="code" testid="lcf-cur" />{lcCurs && <span className="field-hint" data-testid="lcf-allowed">{tf('Allowed for this supplier: {list}', { list: lcCurs.join(', ') })}</span>}</>}</Field>
@@ -368,7 +407,7 @@ export function ServerLcPage() {
 
       {settle && lc && <Section title={`Settle ${lc.docNo}: the bank pays ${lc.supplierName}`} actions={<Btn onClick={() => setSettle(null)}>Cancel</Btn>}>
         <div className="form-grid" data-testid="lc-settle">
-          <Field label="Supplier bill"><select value={settle.billId} onChange={e => setSettle({ ...settle, billId: e.target.value })} data-testid="lcs-bill"><option value="">Choose…</option>{bills.map(x => <option key={x.id} value={x.id}>{x.docNo} · {x.supplierRef} · {fmtAED(n(x.open))} open</option>)}</select></Field>
+          <Field label="Supplier bill"><select value={settle.billId} onChange={e => setSettle({ ...settle, billId: e.target.value })} data-testid="lcs-bill"><option value="">{tx('Choose…')}</option>{bills.map(x => <option key={x.id} value={x.id}>{x.docNo} · {x.supplierRef} · {fmtAED(n(x.open))} open</option>)}</select></Field>
           {lcForeign && <Field label={tf("Bank's rate ({cur} for 1 {lc})", { cur: currencyCode(), lc: lc.currency })} required hint={tf('The LC was opened at {rate}', { rate: String(n(lc.rate)) })}><input type="number" min={0} step={0.0001} value={settle.fx} onChange={e => setSettle({ ...settle, fx: e.target.value })} data-testid="lcs-fx" /></Field>}
           <Field label="Balance after the margin"><select value={settle.mode} onChange={e => setSettle({ ...settle, mode: e.target.value as 'cash' | 'tr' })} data-testid="lcs-mode"><option value="tr">Trust receipt loan from the bank</option><option value="cash">Paid from our account now</option></select></Field>
           {settle.mode === 'tr' && <><Field label="Loan term (days)"><input type="number" min={1} max={360} value={settle.days} onChange={e => setSettle({ ...settle, days: e.target.value })} data-testid="lcs-days" /></Field>
@@ -381,7 +420,7 @@ export function ServerLcPage() {
       </Section>}
 
       {cancel && <Section title={`Cancel ${lcs.find(l => l.id === cancel.id)?.docNo}: the margin comes back`} actions={<Btn onClick={() => setCancel(null)}>Keep it</Btn>}>
-        <div className="inline-form"><input className="inline-reason" value={cancel.reason} onChange={e => setCancel({ ...cancel, reason: e.target.value })} placeholder="Why? e.g. Order cancelled, or expired unused" data-testid="lc-cancel-reason" />
+        <div className="inline-form"><input className="inline-reason" value={cancel.reason} onChange={e => setCancel({ ...cancel, reason: e.target.value })} placeholder={tAttr('Why? e.g. Order cancelled, or expired unused')} data-testid="lc-cancel-reason" />
           <Btn variant="danger" disabled={busy || cancel.reason.trim().length < 3} onClick={() => void serverAct(() => cancelLcOnServer(cancel.id, cancel.reason), r => `${r.docNo} cancelled: margin returned to the account.`).then(r => { if (r) { setCancel(null); void reload() } })} data-testid="lc-cancel-save">Cancel the LC</Btn></div>
       </Section>}
 

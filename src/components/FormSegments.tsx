@@ -37,7 +37,7 @@ export function FormSeg({ id, title, hint, children, testid }: { id: string; tit
   return (
     <section className="form-seg" data-seg={id} data-tab-pane={id} aria-labelledby={`seg-h-${id}`} data-testid={testid ?? `seg-${id}`}>
       <h3 className="form-seg-title" id={`seg-h-${id}`}>{t(title)}</h3>
-      {hint ? <p className="small muted form-seg-hint">{hint}</p> : null}
+      {hint ? <p className="small muted form-seg-hint">{typeof hint === 'string' ? t(hint) : hint}</p> : null}
       {children}
     </section>
   )

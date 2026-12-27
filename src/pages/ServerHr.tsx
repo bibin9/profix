@@ -1,4 +1,5 @@
-import { t as tr, tCount, tf } from '../lib/i18n'
+import { ProgressButton, payrollSteps } from '../drawers/ProgressPanel'
+import { t as tr, tCount, tf, tAttr } from '../lib/i18n'
 import { DateSlicer } from '../components/DateSlicer'
 import { createPortal } from 'react-dom'
 import { useEffect, useState } from 'react'
@@ -24,6 +25,7 @@ import { markCreated } from '../lib/masterSave'
 import { RecordDetails } from '../components/RecordDetails'
 import { LeaveForm } from '../drawers/LeaveForm'
 import { useDraftTab } from '../drawers/PostingDraft'
+import { useLoadOnce } from '../lib/useLoadOnce'
 
 /* Functionality list item 7 on the server: employees and their documents, attendance, leave, payroll with the WPS
    salary file, gratuity and the final settlement. Each screen does its job in place (forms and details open as panels
@@ -69,7 +71,7 @@ export function EmployeeForm({ initial, id, users, onClose, onSaved, onAnother }
           <Field label="Transport allowance"><input value={f.transport} onChange={set('transport')} inputMode="decimal" data-testid="emp-transport" /></Field>
           <Field label="Other allowance"><input value={f.other} onChange={set('other')} inputMode="decimal" data-testid="emp-other" /></Field>
           <Field label="Annual leave balance (days)"><input value={f.leaveBalance} onChange={set('leaveBalance')} inputMode="decimal" data-testid="emp-leave" /></Field>
-          <Field label="Signs in as (for commission)"><select value={f.userId ?? ''} onChange={e => setF({ ...f, userId: e.target.value || null })} data-testid="emp-user"><option value="">Not a system user</option>
+          <Field label="Signs in as (for commission)"><select value={f.userId ?? ''} onChange={e => setF({ ...f, userId: e.target.value || null })} data-testid="emp-user"><option value="">{tr('Not a system user')}</option>
             {[...(initial.userId && !users.some(u => u.id === initial.userId) ? [{ id: initial.userId, name: initial.userId }] : []), ...users].map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</select></Field>
           <Field label="Visa"><select value={f.visaType} onChange={set('visaType')} data-testid="emp-visa-type">{['Employment', 'Mission', 'Own visa', 'National'].map(v => <option key={v}>{v}</option>)}</select></Field>
           <Field label="Visa expiry" required={f.visaType !== 'National' && f.visaType !== 'Mission' && !f.docsLater} hint={f.visaType === 'National' ? 'A UAE national needs no visa' : f.visaType === 'Mission' ? 'Filled in when the mission visa is started' : undefined}><input type="date" value={f.visaExpiry ?? ''} onChange={set('visaExpiry')} className={bad('Visa')} data-testid="emp-visa" /></Field>
@@ -164,9 +166,9 @@ function EmployeePanel({ id, users, onClose, onChanged, onEdit }: { id: string; 
           {e.actions.includes('settle') && <Btn variant="ghost" icon={<UserMinus size={15} />} onClick={() => setStep('settle')} data-testid="emp-settle-open">Final settlement</Btn>}
         </div>}
         {step === 'advance' && <div className="inline-form" data-testid="adv-form">
-          <input value={adv.amount} onChange={x => setAdv({ ...adv, amount: x.target.value })} placeholder="Amount (AED)" inputMode="decimal" aria-label="Advance amount" data-testid="adv-amount" />
-          <select value={adv.bankAccount} onChange={x => setAdv({ ...adv, bankAccount: x.target.value })} aria-label="Pay from" data-testid="adv-bank">{banks.map(b => <option key={b.code} value={b.code}>{b.code} · {b.name}</option>)}</select>
-          <input value={adv.note} onChange={x => setAdv({ ...adv, note: x.target.value })} placeholder="Reason" aria-label="Reason" data-testid="adv-note" />
+          <input value={adv.amount} onChange={x => setAdv({ ...adv, amount: x.target.value })} placeholder={tAttr('Amount (AED)')} inputMode="decimal" aria-label={tAttr('Advance amount')} data-testid="adv-amount" />
+          <select value={adv.bankAccount} onChange={x => setAdv({ ...adv, bankAccount: x.target.value })} aria-label={tAttr('Pay from')} data-testid="adv-bank">{banks.map(b => <option key={b.code} value={b.code}>{b.code} · {b.name}</option>)}</select>
+          <input value={adv.note} onChange={x => setAdv({ ...adv, note: x.target.value })} placeholder={tAttr('Reason')} aria-label={tAttr('Reason')} data-testid="adv-note" />
           <Btn variant="primary" disabled={busy || !(n(adv.amount) > 0)} onClick={() => void serverAct(() => advanceOnServer(e.id, adv), r => `Advance ${r.docNo} paid. ${e.name} now owes ${fmtAED(n(r.advance))}.`).then(r => { if (r) { setAdv({ ...adv, amount: '', note: '' }); done() } })} data-testid="adv-save">Pay advance</Btn>
           <Btn onClick={() => setStep(null)}>Cancel</Btn>
         </div>}
@@ -304,7 +306,7 @@ function ServerMissionVisas({ onDone }: { onDone: () => void }) {
 function AttendanceRow({ r, month, canEdit, onSaved }: { r: SAttendanceRow; month: string; canEdit: boolean; onSaved: () => void }) {
   const { busy, serverAct } = useApp()
   const [v, setV] = useState({ absent: String(r.absent), late: String(r.late), otHours: String(r.otHours) })
-  useEffect(() => setV({ absent: String(r.absent), late: String(r.late), otHours: String(r.otHours) }), [r.absent, r.late, r.otHours])
+  useLoadOnce(() => setV({ absent: String(r.absent), late: String(r.late), otHours: String(r.otHours) }), [r.absent, r.late, r.otHours])
   const dirty = Number(v.absent) !== r.absent || Number(v.late) !== r.late || Number(v.otHours) !== r.otHours
   const cell = (k: keyof typeof v) => canEdit ? <input className="num-input" value={v[k]} onChange={e => setV({ ...v, [k]: e.target.value })} inputMode="decimal" aria-label={`${k} for ${r.name}`} data-testid={`att-${k}-${r.empNo}`} /> : <span>{v[k]}</span>
   return (
@@ -326,7 +328,7 @@ export function ServerAttendancePage() {
   return (
     <div>
       <PageHeader title="Attendance" subtitle={<span className="muted">Days absent without leave, late arrivals and overtime for each month. Approved leave comes in from the leave requests. Payroll reads this; once a month's payroll is approved its attendance is locked.</span>}
-        actions={<select value={month} onChange={e => setMonth(e.target.value)} aria-label="Month" data-testid="att-month">{months.map(m => <option key={m} value={m}>{monthLabel(m)}</option>)}</select>} />
+        actions={<select value={month} onChange={e => setMonth(e.target.value)} aria-label={tAttr('Month')} data-testid="att-month">{months.map(m => <option key={m} value={m}>{monthLabel(m)}</option>)}</select>} />
       <div className="kpis kpis-4">
         <Kpi icon={<CalendarDays size={18} />} label="Working days" value={String(d?.workDays ?? 0)} sub="Monday to Friday" />
         <Kpi icon={<X size={18} />} label="Days absent" value={String(rows.reduce((s, r) => s + r.absent, 0))} sub="deducted from pay" tone="amber" />
@@ -371,7 +373,7 @@ export function ServerLeavePage() {
           {l.status === 'Requested' && l.actions.length === 0 && <p className="small muted" data-testid="lv-own">This is your own request: someone else approves it.</p>}
           {l.actions.length > 0 && <div className="inline-form">
             {l.actions.includes('approve') && <Btn variant="primary" icon={<Check size={15} />} disabled={busy} onClick={() => void serverAct(() => decideLeaveOnServer(l.id, 'approve'), `${l.docNo} approved.`).then(after)} data-testid="lv-approve">Approve</Btn>}
-            {l.actions.includes('reject') && <><input className="inline-reason" value={note} onChange={e => setNote(e.target.value)} placeholder="Reason, needed to reject" aria-label="Reason" data-testid="lv-reason" />
+            {l.actions.includes('reject') && <><input className="inline-reason" value={note} onChange={e => setNote(e.target.value)} placeholder={tAttr('Reason, needed to reject')} aria-label={tAttr('Reason')} data-testid="lv-reason" />
               <Btn variant="ghost" icon={<X size={15} />} disabled={busy || note.trim().length < 3} onClick={() => void serverAct(() => decideLeaveOnServer(l.id, 'reject', note), `${l.docNo} rejected.`).then(after)} data-testid="lv-reject">Reject</Btn></>}
             {l.actions.includes('cancel') && <Btn variant="ghost" icon={<X size={15} />} disabled={busy} onClick={() => void serverAct(() => decideLeaveOnServer(l.id, 'cancel'), `${l.docNo} cancelled; the days go back to the balance.`).then(after)} data-testid="lv-cancel">Cancel leave</Btn>}
           </div>}
@@ -415,7 +417,7 @@ export function ServerPayrollPage() {
         <Kpi icon={<Banknote size={18} />} label="Net salaries" value={fmtAED(n(latest?.net))} sub="paid by WPS" tone="blue" />
         <Kpi icon={<FileText size={18} />} label="Waiting for Finance" value={String(d?.rows.filter(r => r.status !== 'Paid').length ?? 0)} sub="runs not yet paid" />
       </div>
-      {run && <Section title={<>{run.docNo} · {monthLabel(run.month)} <StatusBadge status={run.status} /></>} actions={<Btn onClick={() => setOpen(null)}>Close</Btn>}>
+      {run && <Section title={<>{run.docNo} · {monthLabel(run.month)} <StatusBadge status={run.status} /></>} actions={<><ProgressButton key={run.id} steps={payrollSteps(run, run.createdByName ?? '', run.approvedByName ?? '')} testid="payroll-progress" /><Btn onClick={() => setOpen(null)}>Close</Btn></>}>
         <div data-testid="pr-panel">
           <p className="small muted">Prepared by {run.createdByName ?? ''}{run.approvedByName ? ` · approved by ${run.approvedByName} on ${fmtDate(run.approvedOn ?? '')}` : ''}{run.paidOn ? ` · paid ${fmtDate(run.paidOn)} from ${run.bankAccount}` : ''}{run.journals.length ? ` · journals ${run.journals.map(j => j.docNo).join(', ')}` : ''}</p>
           <div className="kpis kpis-4">
@@ -434,7 +436,7 @@ export function ServerPayrollPage() {
             {run.actions.includes('recalc') && <Btn icon={<RefreshCw size={15} />} disabled={busy} onClick={() => void serverAct(() => payrollStepOnServer(run.id, 'recalc'), `${run.docNo} recalculated from attendance, leave and pay as they are now.`).then(step)} data-testid="pr-recalc">Recalculate</Btn>}
             {run.actions.includes('discard') && <Btn variant="ghost" icon={<Trash2 size={15} />} disabled={busy} onClick={() => void serverAct(() => discardPayrollOnServer(run.id), `${run.docNo} discarded.`).then(r => { if (r) { setOpen(null); void reload() } })} data-testid="pr-discard">Discard draft</Btn>}
             {run.actions.includes('approve') && <Btn variant="primary" icon={<Check size={15} />} disabled={busy} onClick={() => void serverAct(() => payrollStepOnServer(run.id, 'approve'), `${run.docNo} approved: salaries, commission, advances and gratuity are booked.`).then(step)} data-testid="pr-approve">Approve payroll</Btn>}
-            {run.actions.includes('pay') && <><select value={bank} onChange={e => setBank(e.target.value)} aria-label="Pay from" data-testid="pr-bank">{banks.map(b => <option key={b.code} value={b.code}>{b.code} · {b.name}</option>)}</select>
+            {run.actions.includes('pay') && <><select value={bank} onChange={e => setBank(e.target.value)} aria-label={tAttr('Pay from')} data-testid="pr-bank">{banks.map(b => <option key={b.code} value={b.code}>{b.code} · {b.name}</option>)}</select>
               <Btn variant="primary" icon={<Banknote size={15} />} disabled={busy || !bank} onClick={() => void serverAct(() => payPayrollOnServer(run.id, bank), `${run.docNo} paid: ${fmtAED(n(run.totals.net))} by WPS.`).then(step)} data-testid="pr-pay">Pay salaries by WPS</Btn></>}
             {run.actions.includes('sif') && <Btn icon={<Download size={15} />} disabled={busy} onClick={() => { downloadSif(run.id).then(name => toast('ok', `Salary file ${name} downloaded.`), (e: Error) => toast('err', e.message)) }} data-testid="pr-sif">Download WPS salary file</Btn>}
           </div>}

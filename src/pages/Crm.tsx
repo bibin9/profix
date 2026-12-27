@@ -1,6 +1,6 @@
 import { useBranchName } from '../components/CrmFields'
 import { SlideBar } from '../components/Slide'
-import { t, tCount, tf, tStatus } from '../lib/i18n'
+import { t, tCount, tf, tStatus, tAttr } from '../lib/i18n'
 import { useEffect, useMemo, useState } from 'react'
 import { BarChart3, Contact as ContactIcon, Megaphone, MailCheck, TrendingUp, Users, Wallet, Plus, Search, Target, UserPlus, CalendarClock, ListChecks, FileUp, ListTodo, CheckCircle2, Pencil, XCircle } from 'lucide-react'
 import { activityById, actsOn, leadById } from '../lib/crmIndex'
@@ -57,12 +57,12 @@ export function ContactsPage() {
         <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={() => void run(dd => addContact(dd, f, user.id), () => contactOnServer(f), 'Contact added.').then(done => { if (done) { setAdd(false); setF({ ...f, name: '', role: '', email: '', phone: '', primary: false, optIn: false }) } })} data-testid="con-save">Save contact</Btn><Btn onClick={() => setAdd(false)}>Cancel</Btn></div>
       </Section>}
       {touch && <div className="inline-form" data-testid="con-touch">
-        <input value={touch.note} onChange={e => setTouch({ ...touch, note: e.target.value })} placeholder="What did you talk about?" aria-label="Note" data-testid="con-touch-note" />
+        <input value={touch.note} onChange={e => setTouch({ ...touch, note: e.target.value })} placeholder={tAttr('What did you talk about?')} aria-label={tAttr('Note')} data-testid="con-touch-note" />
         <Btn variant="primary" disabled={busy} onClick={() => void run(dd => logTouch(dd, touch.id, touch.note, user.id), () => contactStepOnServer(touch.id, 'touch', { note: touch.note }), 'Saved.').then(done => { if (done) setTouch(null) })} data-testid="con-touch-save">Save</Btn><Btn onClick={() => setTouch(null)}>Cancel</Btn>
       </div>}
       <div className="toolbar slim">
         <div className="seg" role="tablist">{(['all', 'customer', 'supplier'] as const).map(o => <button key={o} role="tab" aria-selected={kind === o} className={kind === o ? 'on' : ''} onClick={() => setKind(o)}>{o === 'all' ? 'All' : o === 'customer' ? 'Customers' : 'Suppliers'}</button>)}</div>
-        <input value={q} onChange={e => setQ(e.target.value)} placeholder="Filter by name, company, job or email" aria-label="Filter contacts" data-testid="con-filter" />
+        <input value={q} onChange={e => setQ(e.target.value)} placeholder={tAttr('Filter by name, company, job or email')} aria-label={tAttr('Filter contacts')} data-testid="con-filter" />
       </div>
       <div className="card table-card" data-testid="con-list"><DataTable cols={[
         { key: 'name', label: 'Name', render: r => <span>{String(r.name)}{r.primary ? <> <Badge tone="teal">Main</Badge></> : null}</span> },
@@ -185,7 +185,7 @@ export function LeadsPage() {
         <Kpi icon={<CalendarClock size={18} />} label="Follow-ups overdue" value={String(s.overdue)} sub={`${s.dueToday} due today`} tone={s.overdue ? 'amber' : 'teal'} onClick={() => openDrawer({ kind: 'activity-new' })} />
       </div>
       <SlideBar testid="leads-bar"><div className="toolbar slim">
-        <label className="list-search"><Search size={15} aria-hidden /><input value={q} onChange={e => setQ(e.target.value)} placeholder="Filter by name, company, email or phone" aria-label="Filter leads" data-testid="lead-filter" /></label>
+        <label className="list-search"><Search size={15} aria-hidden /><input value={q} onChange={e => setQ(e.target.value)} placeholder={tAttr('Filter by name, company, email or phone')} aria-label={tAttr('Filter leads')} data-testid="lead-filter" /></label>
         <div className="seg" role="tablist">{LEAD_TABS.map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)} data-testid={`lead-tab-${o}`}>{o === 'Unqualified' ? 'Not qualified' : o}</button>)}</div>
         <label className="tf inline"><span>Owner</span><select value={owner} onChange={e => setOwner(e.target.value)}><option value="all">Everyone</option>{CRM_OWNERS(d).map(o => <option key={o}>{o}</option>)}</select></label>
         <label className="tf inline"><span>Source</span><select value={source} onChange={e => setSource(e.target.value)}><option value="all">All</option>{LEAD_SOURCES.map(o => <option key={o}>{o}</option>)}</select></label>

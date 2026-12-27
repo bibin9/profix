@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { useBackLayer } from '../lib/backLayer'
 import { Mail, X, Eye, Paperclip, Download, Send } from 'lucide-react'
 import { Btn, Field } from './ui'
 import type { ModuleId, PermAction } from '../lib/types'
 import { useDocPdf } from '../lib/useDocPdf'
 import { canShareFile, pdfFile, viewPdf } from '../lib/docPdf'
 import { downloadBytes } from '../lib/xlsx'
-import { t as tx } from '../lib/i18n'
+import { t as tx, tAttr } from '../lib/i18n'
 import { SERVER } from '../lib/server'
 import { fillTemplate, mailLogOnServer, mailStatusOnServer, mailTemplatesOnServer, sendDocMailOnServer, type MailDocType, type MailLogRow, type TemplateVars } from '../lib/mailServer'
 
@@ -36,6 +37,7 @@ export function EmailButton({ draft, pdf, perm, testid, onSent, doc, vars }: { d
 
 /** The Email popup. */
 export function EmailSend({ draft, pdf: pdfHtml, onClose, onSent, doc, vars }: { draft: EmailDraft; pdf?: () => string; onClose: () => void; onSent?: (to: string) => void; doc?: { type: MailDocType; id: string }; vars?: TemplateVars }) {
+  useBackLayer(onClose)
   const [to, setTo] = useState(draft.to)
   // BR-108: copies to other people at the customer or supplier (sent from PROfix only)
   const [cc, setCc] = useState('')
@@ -95,9 +97,9 @@ export function EmailSend({ draft, pdf: pdfHtml, onClose, onSent, doc, vars }: {
         {!done ? <div className="modal-body">
           <div className="form-grid">
             <Field label="To" wide hint={to && !okTo ? <span className="bad-text">{tx('Check the email address, for example accounts@company.ae. Separate several with a comma.')}</span> : !to ? tx('This customer has no email address saved. Type one here.') : undefined}>
-              <input type="email" multiple value={to} onChange={e => setTo(e.target.value)} placeholder="accounts@company.ae" data-testid="email-to" autoFocus /></Field>
+              <input type="email" multiple value={to} onChange={e => setTo(e.target.value)} placeholder={tAttr('accounts@company.ae')} data-testid="email-to" autoFocus /></Field>
             {direct && <Field label="Cc" wide hint={cc && !okCc ? <span className="bad-text">{tx('Check the email address, for example accounts@company.ae. Separate several with a comma.')}</span> : tx('Optional: copies to other people. Separate several with a comma.')}>
-              <input type="email" multiple value={cc} onChange={e => setCc(e.target.value)} placeholder="manager@company.ae" data-testid="email-cc" /></Field>}
+              <input type="email" multiple value={cc} onChange={e => setCc(e.target.value)} placeholder={tAttr('manager@company.ae')} data-testid="email-cc" /></Field>}
             <Field label="Subject" wide><input value={subject} onChange={e => setSubject(e.target.value)} data-testid="email-subject" /></Field>
           </div>
           {fromTemplate && <p className="small muted" data-testid="email-from-template">{tx('Subject and message from the company\'s template for this kind of document.')}</p>}

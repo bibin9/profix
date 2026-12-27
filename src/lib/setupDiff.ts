@@ -19,7 +19,7 @@ const plain = (v: unknown): string => Array.isArray(v) ? `[${v.map(plain).join()
 export const sameSetup = (a: unknown, b: unknown) => plain(a) === plain(b)
 
 const MODE: Record<StepMode, string> = { mandatory: 'Mandatory', optional: 'Optional', disabled: 'Off' }
-const CREDIT = { block: 'stop the order', approval: 'send for approval', off: 'no check' } as const
+const CREDIT = { block: 'stop the order', approval: 'send for approval', refuse: 'refuse the order', warn: 'warn only', off: 'no check' } as const
 const POSTED = { owner_finance: 'Owner and Finance may amend or delete', owner: 'only the Owner may amend or delete', off: 'no amend or delete' } as const
 const DEPOSIT = { off: 'Set against it by hand', order: "Use the order's own deposits automatically", all: 'Use every open deposit automatically' } as const
 const allowed = (v: boolean | undefined) => t(v === false ? 'not allowed' : 'allowed')

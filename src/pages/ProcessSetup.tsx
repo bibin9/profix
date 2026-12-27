@@ -275,8 +275,8 @@ export function ProcessSetupPage() {
         <div className="ps-side">
           {flow !== 'crm' && <Section title={<><Scale size={15} aria-hidden /> {tx('Business rules')}</>}>
             <div className="ps-rules" data-testid="ps-rules">
-              {cat.rules.includes('creditLimit') && <Field label="Customer over credit limit" hint={{ block: tx('The order stops on credit hold until Finance releases it (as today).'), approval: tx('The order is sent for approval instead of the hold.'), off: tx('No credit limit check on orders.') }[shown.rules.creditLimit]}>
-                <select value={shown.rules.creditLimit} disabled={ro} onChange={e => setRule('creditLimit', e.target.value as Rules['creditLimit'])} data-testid="ps-rule-creditLimit"><option value="block">{tx('Stop the order (credit hold)')}</option><option value="approval">{tx('Send for approval')}</option><option value="off">{tx('Do not check')}</option></select></Field>}
+              {cat.rules.includes('creditLimit') && <Field label="Customer over credit limit" hint={{ block: tx('The order stops on credit hold until Finance releases it (as today).'), approval: tx('The order is sent for approval instead of the hold.'), refuse: tx('The order is refused. Finance cannot release it.'), warn: tx('The order goes ahead with a warning.'), off: tx('No credit limit check on orders.') }[shown.rules.creditLimit]}>
+                <select value={shown.rules.creditLimit} disabled={ro} onChange={e => setRule('creditLimit', e.target.value as Rules['creditLimit'])} data-testid="ps-rule-creditLimit"><option value="block">{tx('Stop the order (credit hold)')}</option><option value="approval">{tx('Send for approval')}</option><option value="refuse">{tx('Refuse the order')}</option><option value="warn">{tx('Warn only')}</option><option value="off">{tx('Do not check')}</option></select></Field>}
               {([['partialDelivery', 'Part delivery of an order'], ['partialInvoice', 'Part invoicing of an order'], ['partialReceipt', 'Part receipt of a purchase order']] as const).filter(([k]) => cat.rules.includes(k)).map(([k, label]) =>
                 <Field key={k} label={label} hint={shown.rules[k] ? tx('Allowed: part now, the rest later.') : tx('Not allowed: everything left goes in one go.')}>
                   <select value={shown.rules[k] ? 'yes' : 'no'} disabled={ro} onChange={e => setRule(k, e.target.value === 'yes')} data-testid={`ps-rule-${k}`}><option value="yes">{tx('Allowed')}</option><option value="no">{tx('Not allowed')}</option></select></Field>)}
@@ -496,7 +496,7 @@ function summary(o: Override, cat: Setup['catalog']['flows'][number], n: Names, 
   for (const r of o.approvals ?? []) out.push(`${tf('Approval “{name}”', { name: r.name })}${r.active ? '' : ` (${tx('off')})`}: ${ruleWords(r, n)} → ${stageWords(r.levels, n).join(tx(', then '))}`)
   for (const k of o.skips ?? []) out.push(tf('{name} may be skipped: {when}', { name: cat.steps.find(s => s.id === k.step)?.label ?? k.step, when: condWords(k.conditions, n) }))
   const R = o.rules ?? {}
-  if (R.creditLimit) out.push(`${tx('Credit limit')}: ${tx({ block: 'stop the order', approval: 'send for approval', off: 'no check' }[R.creditLimit])}`)
+  if (R.creditLimit) out.push(`${tx('Credit limit')}: ${tx({ block: 'stop the order', approval: 'send for approval', refuse: 'refuse the order', warn: 'warn only', off: 'no check' }[R.creditLimit])}`)
   if (R.partialDelivery !== undefined) out.push(tx(R.partialDelivery ? 'Part delivery allowed' : 'Part delivery not allowed'))
   if (R.deliverNoStock !== undefined) out.push(tx(R.deliverNoStock ? 'Delivery without stock allowed' : 'Delivery without stock not allowed'))
   if (R.depositAuto) out.push(`${tx('Customer deposits')}: ${tx({ off: 'set against invoices by hand', order: "the order's own deposits used automatically", all: 'every open deposit used automatically' }[R.depositAuto])}`)

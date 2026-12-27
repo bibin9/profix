@@ -21,7 +21,7 @@ export function BOMsPage() {
         cols={[{ key: 'no', label: 'BOM' }, { key: 'sku', label: 'Makes' }, { key: 'name', label: 'Item' }, { key: 'comps', label: 'Components', type: 'num' }, { key: 'minutes', label: 'Minutes', type: 'num' },
           { key: 'materials', label: 'Materials / unit', type: 'aed' }, { key: 'ops', label: 'Operations / unit', type: 'aed' }, { key: 'unit', label: 'Cost / unit', type: 'aed' }, { key: 'price', label: 'Selling price', type: 'aed' }, { key: 'margin', label: 'Margin', type: 'pct' },
           { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> }]} /></div>
-      <DemoScope>Like ERPNext's BOM: components and operations, costed at the current average cost. Multi-level BOMs and scrap items are next.</DemoScope>
+      <DemoScope>Components and operations are costed at the current average cost. Multi-level BOMs and scrap items are next.</DemoScope>
     </div>
   )
 }
@@ -71,7 +71,7 @@ export function ProductionPlanPage() {
       <h3 className="mt">Schedule</h3>
       <div className="card table-card"><DataTable tools rows={live.map(w => ({ _id: w.id, no: w.no, sku: w.sku, left: w.qty - produced(w), planned: w.planned, status: w.status }))} onRowClick={r => openDrawer({ kind: 'wo', id: String(r._id) })}
         cols={[{ key: 'planned', label: 'Planned', type: 'date' }, { key: 'no', label: 'Work order' }, { key: 'sku', label: 'Item' }, { key: 'left', label: 'To make', type: 'num' }, { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> }]} /></div>
-      <DemoScope>A simple version of ERPNext's Production Plan: material needs summed across work orders. Planning from sales orders and capacity by workstation are next.</DemoScope>
+      <DemoScope>Material needs are summed across work orders. Planning from sales orders and capacity by workstation are next.</DemoScope>
     </div>
   )
 }

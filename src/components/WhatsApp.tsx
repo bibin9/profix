@@ -1,5 +1,6 @@
 import { useEffect, useState, type MouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { useBackLayer } from '../lib/backLayer'
 import { MessageCircle, Send, Paperclip, CheckCheck, Check, AlertTriangle, ExternalLink, X, Eye, Download } from 'lucide-react'
 import { useApp } from '../lib/store'
 import type { ModuleId, PermAction } from '../lib/types'
@@ -15,7 +16,7 @@ import { downloadBytes } from '../lib/xlsx'
 import { SERVER } from '../lib/server'
 import { WhatsAppCompanySend } from './WhatsAppCompany'
 import { sendWaDocOnServer, waDocOnServer, type WaDocSent, type WaDocState, type WaDocType } from '../lib/crmMessages'
-import { t as tx, tf } from '../lib/i18n'
+import { t as tx, tf, tAttr } from '../lib/i18n'
 import { cx } from '../lib/util'
 
 const TONE: Record<WaStatus, 'green' | 'blue' | 'amber' | 'red' | 'neutral' | 'teal'> = { Read: 'green', Delivered: 'teal', Sent: 'blue', 'Opened in WhatsApp': 'neutral', Failed: 'red' }
@@ -62,6 +63,7 @@ export function WhatsAppSend(p: SendProps) {
 }
 /** In the user's own WhatsApp (and the sample company's Cloud API): number, template, message preview, opt-in, then the live status once sent. */
 function WhatsAppOwn({ draft, onClose, onSent, pdf: pdfHtml, record: remind, state, doc }: SendProps & { state: WaDocState | null; doc: { type: WaDocType; id: string } | null }) {
+  useBackLayer(onClose)
   const { idx, act, user, navigate, can, closeAllDrawers, toast } = useApp()
   useWhatsAppPoll()
   const d = idx.data
@@ -127,7 +129,7 @@ function WhatsAppOwn({ draft, onClose, onSent, pdf: pdfHtml, record: remind, sta
     <div className="modal-wrap" onKeyDown={e => { if (e.key === 'Escape') onClose() }} data-testid="wa-modal">
       <div className="drawer-backdrop" onClick={onClose} />
       <div className="modal wa-modal" role="dialog" aria-modal="true" aria-label={title}>
-        <div className="wa-modal-head"><h2><MessageCircle size={18} aria-hidden /> {title}</h2><button className="icon-btn" aria-label="Close" onClick={onClose}><X size={16} /></button></div>
+        <div className="wa-modal-head"><h2><MessageCircle size={18} aria-hidden /> {title}</h2><button className="icon-btn" aria-label={tAttr('Close')} onClick={onClose}><X size={16} /></button></div>
         <p className="small muted wa-mode" data-testid="wa-mode">{cloud
           ? <>Sends from <b>{showNumber(s!.number)}</b> through the WhatsApp Cloud API{s!.env === 'sandbox' ? ' (demo sandbox: nothing leaves the browser)' : ''}. Delivered and read ticks come back here.</>
           : <>Opens {s?.openWith === 'web' ? 'WhatsApp Web' : 'WhatsApp'} with the message filled in, on your own number. Press Send there.{s ? '' : ' To send straight from PROfix with the PDF attached, connect the Meta Cloud API in Settings › WhatsApp.'}</>}</p>
@@ -137,7 +139,7 @@ function WhatsAppOwn({ draft, onClose, onSent, pdf: pdfHtml, record: remind, sta
               <input value={to} onChange={e => setTo(e.target.value)} placeholder="+971 50 123 4567" data-testid="wa-to" inputMode="tel" autoFocus /></Field>
             <Field label={cloud ? 'Approved template' : 'Template'}>
               <select value={tid} onChange={e => pick(e.target.value)} data-testid="wa-template">
-                {!cloud && <option value="">No template (type your own)</option>}
+                {!cloud && <option value="">{tx('No template (type your own)')}</option>}
                 {choices.map(x => <option key={x.id} value={x.id} disabled={cloud && x.status !== 'Approved'}>{x.label}{x.language === 'ar' ? ' · العربية' : ''}{x.status !== 'Approved' ? ` (${x.status.toLowerCase()})` : ''}</option>)}
               </select></Field>
           </div>

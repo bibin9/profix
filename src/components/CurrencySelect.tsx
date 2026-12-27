@@ -1,4 +1,5 @@
 import { useRef, useState, type SelectHTMLAttributes } from 'react'
+import { tAttr } from '../lib/i18n'
 import { useApp } from '../lib/store'
 import { listValueOnServer } from '../lib/server'
 import { currencyOptions, currencyDp } from '../lib/currency'
@@ -42,7 +43,7 @@ export function CurrencySelect({ value, onChange, base, label, testid, choices, 
   }
   return (
     <span className="ms-pick">
-      <select ref={ref} {...rest} value={value} data-testid={testid} title={canAdd ? 'Alt+C: add a currency' : rest.title}
+      <select ref={ref} {...rest} value={value} data-testid={testid} title={canAdd ? tAttr('Alt+C: add a currency') : rest.title}
         onKeyDown={e => { if (canAdd && e.altKey && e.code === 'KeyC') { e.preventDefault(); setAdding({ code: '', name: '', decimals: '2' }) } rest.onKeyDown?.(e) }}
         onChange={e => {
           if (e.target.value !== NEW) { onChange(e.target.value); return }

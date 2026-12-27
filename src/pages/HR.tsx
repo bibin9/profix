@@ -1,4 +1,4 @@
-import { t as tr, tCount, tf } from '../lib/i18n'
+import { t as tr, tCount, tf, tAttr } from '../lib/i18n'
 import { useState } from 'react'
 import { Plus, Users, Wallet, IdCard, CalendarDays, Check, X, Play, AlertTriangle, FileUp } from 'lucide-react'
 import { openImport } from './DataImport'
@@ -44,7 +44,7 @@ export function Employees() {
         <Kpi testid="hr-leave" label="On leave today" value={String(emps.filter(e => onLeave(idx.data, e.id, t)).length)} sub={`${idx.data.leaves.filter(l => l.status === 'Requested').length} requests waiting`} tone="navy" icon={<CalendarDays size={18} />} onClick={() => {}} />
       </div>
       <div className="toolbar slim">
-        <label className="list-search"><input value={q} onChange={e => setQ(e.target.value)} placeholder="Find by name, number or role…" aria-label="Filter employees" /></label>
+        <label className="list-search"><input value={q} onChange={e => setQ(e.target.value)} placeholder={tAttr('Find by name, number or role…')} aria-label={tAttr('Filter employees')} /></label>
         <div className="seg" role="tablist">{depts.map(d => <button key={d} role="tab" aria-selected={dept === d} className={dept === d ? 'on' : ''} onClick={() => setDept(d)}>{d}</button>)}</div>
         <span className="chips-count">{tCount(rows.length, 'person', 'people')}</span><DensityToggle />
       </div>

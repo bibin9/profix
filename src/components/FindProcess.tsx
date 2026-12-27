@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { useBackLayer } from '../lib/backLayer'
 import { Route as RouteIcon, Search, X, ArrowLeft, ArrowRight, Plus, BookOpen } from 'lucide-react'
 import { useApp, moduleById } from '../lib/store'
 import type { ModuleId } from '../lib/types'
@@ -60,6 +61,7 @@ function FindPanel({ close }: { close: () => void }) {
   const { navigate, route, pagesOf, shown } = useApp()
   const scope = useHelpScope()
   const { entries } = useQuickEntries(close)
+  useBackLayer(close)
   const [q, setQ] = useState('')
   const [at, setAt] = useState(0)
   const [picked, setPicked] = useState<Found | null>(null)

@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { CheckCircle2, Download, FileSpreadsheet, Plus, Trash2, Upload } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { useRun } from '../lib/useRun'
-import { t, tCount } from '../lib/i18n'
+import { t, tCount, tAttr } from '../lib/i18n'
 import { leadBulkOnServer, leadCheckOnServer, leadImportOnServer, leadMergeOnServer } from '../lib/server'
 import { campaigns, leads, saveLead, type Lead, type LeadItem, type LeadStatus } from '../lib/crm'
 import { LEAD_IMPORT, MERGE_FIELDS, bulkLeads, importLeads, leadOf, mergeLeads, similarTo, type Alike, type LeadRow, type MergeField } from '../lib/leadTools'
@@ -125,7 +125,7 @@ export function LeadImport() {
     {res && cm && !(done && !res.length) && <Section title={`Rows${name ? `: ${name}` : ''}`}>
       {cm.unknown.length > 0 && <p className="small muted" data-testid="li-unknown">{t('Columns not used')}: {cm.unknown.join(', ')}.</p>}
       <div className="imp-counts" data-testid="li-counts"><Badge tone="green">{done || good.length} {done ? 'added' : 'ready'}</Badge> <Badge tone={bad.length ? 'red' : 'neutral'}>{bad.length} with errors</Badge>
-        <div className="seg" role="tablist" aria-label="Show rows">{(['all', 'error', 'ok'] as const).map(s => <button key={s} role="tab" aria-selected={show === s} className={show === s ? 'on' : ''} onClick={() => setShow(s)} data-testid={`li-show-${s}`}>{s === 'all' ? 'All rows' : s === 'error' ? 'Errors' : 'Ready'}</button>)}</div></div>
+        <div className="seg" role="tablist" aria-label={tAttr('Show rows')}>{(['all', 'error', 'ok'] as const).map(s => <button key={s} role="tab" aria-selected={show === s} className={show === s ? 'on' : ''} onClick={() => setShow(s)} data-testid={`li-show-${s}`}>{s === 'all' ? 'All rows' : s === 'error' ? 'Errors' : 'Ready'}</button>)}</div></div>
       {!shown.length ? <p className="small muted">{t('No rows to show.')}</p> : <div className="card table-card imp-table"><table className="dt compact-table" data-testid="li-rows"><thead><tr><th className="num">Row</th><th>Lead</th><th>Status</th><th>Checks</th></tr></thead>
         <tbody>{shown.slice(0, 300).map(r => <tr key={r.line} className={cx(!r.ok && 'imp-row-err')}><td className="num muted">{r.line}</td><td>{r.label}</td><td><Badge tone={r.ok ? 'green' : 'red'}>{r.ok ? 'Ready' : 'Error'}</Badge></td>
           <td className="small">{r.errors.map(e => <div key={e} className="imp-err">{e}</div>)}{r.notes.map(e => <div key={e} className="muted">{e}</div>)}</td></tr>)}
@@ -156,7 +156,7 @@ export function LeadBulkBar({ sel, rows }: { sel: Selection; rows: Row[] }) {
     {form && ids.length > 0 && <div className="card pad" data-testid="lead-bulk-form"><div className="form-grid">
       {form === 'owner' && <OwnerField value={who} onChange={setWho} testid="lead-bulk-owner-pick" label="New owner" />}
       {form === 'status' && <><Field label="New status"><select value={status} onChange={e => setStatus(e.target.value as LeadStatus)} data-testid="lead-bulk-status-pick"><option>New</option><option>Contacted</option><option>Qualified</option><option value="Unqualified">Not qualified</option></select></Field>
-        {status === 'Unqualified' && <Field label="Reason" required wide><input value={reason} onChange={e => setReason(e.target.value)} placeholder="e.g. No budget this year" data-testid="lead-bulk-reason" /></Field>}</>}
+        {status === 'Unqualified' && <Field label="Reason" required wide><input value={reason} onChange={e => setReason(e.target.value)} placeholder={tAttr('e.g. No budget this year')} data-testid="lead-bulk-reason" /></Field>}</>}
       {form === 'campaign' && <CampaignPick value={camp} onChange={setCamp} testid="lead-bulk-campaign-pick" list={campaigns(idx.data)} />}
     </div><div className="inline-form"><Btn perm={['crm', 'create']} variant="primary" disabled={busy || !ready} onClick={() => void save()} data-testid="lead-bulk-save">{`Change ${tCount(ids.length, 'lead', 'leads')}`}</Btn><Btn variant="ghost" onClick={() => setForm(null)}>Cancel</Btn></div></div>}</>
 }

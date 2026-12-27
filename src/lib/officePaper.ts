@@ -39,11 +39,13 @@ export const rfqView = (r: { no: string; date: string; dueDate: string; wh: stri
 /** The debit note that goes with goods sent back to a supplier. */
 export const debitNoteView = (r: PurchaseReturn): PaperView => view(r.debitNoteNo || r.no, d => {
   const cur = curOf(d), po = d.pos.find(p => p.id === r.poId), bill = d.bills.find(b => b.id === r.billId), ro = r.roundOff ?? 0
+  // in the currency of the bill or order it returns, as on its screen
+  const fx = bill?.fx ?? po?.fx, inFx = fx ? { sub: `${fx.currency} ${aed(r2(r.total / fx.rate))}` } : {}
   return { kind: 'debit-note', title: ['Debit Note', 'إشعار مدين'], no: r.debitNoteNo || r.no, party: paperParty(supplierOf(d, r.supplierId), 'Supplier'),
-    facts: [fact('Date', dmy(r.date)), fact('Currency', cur), { label: 'Return note', value: r.no }, { label: 'Purchase order', ar: 'أمر الشراء', value: po?.no ?? '' }, { label: 'Your invoice', value: bill?.supplierRef ?? '' }, { label: 'Reason', ar: 'السبب', value: r.reason }],
-    summary: { label: 'Debit to your account', value: `${cur} ${aed(r.total)}` }, cols: [NO, ITEM, num('qty', 'Qty', 'الكمية'), num('price', 'Unit price', 'سعر الوحدة'), num('net', `Net (${cur})`, 'الصافي')], details: ITEM_DETAILS,
+    facts: [fact('Date', dmy(r.date)), fact('Currency', fx?.currency ?? cur), ...(fx ? [{ label: 'Exchange rate', value: `1 ${fx.currency} = ${cur} ${fx.rate}` }] : []), { label: 'Return note', value: r.no }, { label: 'Purchase order', ar: 'أمر الشراء', value: po?.no ?? '' }, { label: 'Your invoice', value: bill?.supplierRef ?? '' }, { label: 'Reason', ar: 'السبب', value: r.reason }],
+    summary: { label: 'Debit to your account', value: `${cur} ${aed(r.total)}`, ...inFx }, cols: [NO, ITEM, num('qty', 'Qty', 'الكمية'), num('price', 'Unit price', 'سعر الوحدة'), num('net', `Net (${cur})`, 'الصافي')], details: ITEM_DETAILS,
     rows: r.lines.map((l, i) => itemRow(d, i, l, { price: aed(l.cost), net: aed(r2(l.qty * l.cost)) })),
-    totals: [...(r.docDiscount ? [{ label: 'Discount given back', value: `−${cur} ${aed(r.docDiscount)}` }] : []), fact('Total excluding VAT', `${cur} ${aed(r.net)}`), fact('VAT', `${cur} ${aed(r.vat)}`), ...(ro ? [fact('Round off', `${ro < 0 ? '−' : '+'}${cur} ${aed(Math.abs(ro))}`)] : []), { ...fact('Total including VAT', `${cur} ${aed(r.total)}`), strong: true, id: 'paper-total' }],
+    totals: [...(r.docDiscount ? [{ label: 'Discount given back', value: `−${cur} ${aed(r.docDiscount)}` }] : []), fact('Total excluding VAT', `${cur} ${aed(r.net)}`), fact('VAT', `${cur} ${aed(r.vat)}`), ...(ro ? [fact('Round off', `${ro < 0 ? '−' : '+'}${cur} ${aed(Math.abs(ro))}`)] : []), { ...fact('Total including VAT', `${cur} ${aed(r.total)}`), strong: true, id: 'paper-total', ...inFx }],
     ...words(d, r.total), signatures: [SIGN.made, SIGN.ok] }
 })
 
@@ -85,10 +87,11 @@ export const paymentVoucherView = (p: Payment): PaperView => view(p.no, d => {
 export const journalView = (j: ManualJournal): PaperView => view(j.no, d => {
   const cur = curOf(d), dr = r2(j.lines.reduce((t, l) => t + l.debit, 0)), cr = r2(j.lines.reduce((t, l) => t + l.credit, 0)), amount = (n: number) => n ? aed(n) : ''
   const foreign = (i: number) => { const l = j.fx?.lines[i]; return l ? `\n${j.fx!.currency} ${aed(l.debit || l.credit)}` : '' }
+  const fxSum = (k: 'debit' | 'credit') => j.fx ? `\n${j.fx.currency} ${aed(r2(j.fx.lines.reduce((t, l) => t + l[k], 0)))}` : ''
   return { kind: 'journal', title: ['Journal Voucher', 'قيد يومية'], no: j.no, party: own(['Narration', 'البيان'], j.memo),
-    facts: [fact('Date', dmy(j.date)), fact('Currency', cur), ...(j.fx ? [{ label: 'Exchange rate', value: `1 ${j.fx.currency} = ${cur} ${j.fx.rate}` }] : []), { label: 'Cost centre', value: j.costCentre ?? '' }],
+    facts: [fact('Date', dmy(j.date)), fact('Currency', j.fx?.currency ?? cur), ...(j.fx ? [{ label: 'Exchange rate', value: `1 ${j.fx.currency} = ${cur} ${j.fx.rate}` }] : []), { label: 'Cost centre', value: j.costCentre ?? '' }],
     cols: [NO, { key: 'account', label: 'Account', ar: 'الحساب' }, num('debit', `Debit (${cur})`, 'مدين'), num('credit', `Credit (${cur})`, 'دائن')],
-    rows: [...j.lines.map((l, i) => ({ cells: { no: String(i + 1), account: accountOf(d, l.account), debit: amount(l.debit) + (l.debit ? foreign(i) : ''), credit: amount(l.credit) + (l.credit ? foreign(i) : '') } })), { strong: true, cells: { account: 'Total', debit: aed(dr), credit: aed(cr) } }],
+    rows: [...j.lines.map((l, i) => ({ cells: { no: String(i + 1), account: accountOf(d, l.account), debit: amount(l.debit) + (l.debit ? foreign(i) : ''), credit: amount(l.credit) + (l.credit ? foreign(i) : '') } })), { strong: true, cells: { account: 'Total', debit: aed(dr) + fxSum('debit'), credit: aed(cr) + fxSum('credit') } }],
     totals: [], ...words(d, dr), signatures: [SIGN.made, SIGN.approved] }
 })
 

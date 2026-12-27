@@ -47,6 +47,8 @@ const alerts = async (who: string) => { const r = await get('/api/smart-alerts',
 
 let oldInv = '', oldInvNo = ''
 test('setup: an invoice 100 days old and unpaid (Dubai), one sold below cost (Dubai), a supplier bill due in 3 days (Sharjah), a big one-off expense', async () => {
+  // the same customer buys again below, which the 60-day freeze would stop
+  assert.equal((await send('PUT', '/api/settings/customer-freeze', { freezeAfterDays: 0 }, OWN)).statusCode, 200)
   const i = await send('POST', '/api/sales-invoices', { customerId: 'c1', wh: 'WH-DXB-MAIN', date: daysAgo(100), lines: [{ sku: 'LED-12', qty: 2, unitPrice: '60' }], deliver: true }, OWN)
   assert.equal(i.statusCode, 200, i.body); oldInv = i.json().id; oldInvNo = i.json().docNo
   // sold at 1 AED each: far below cost

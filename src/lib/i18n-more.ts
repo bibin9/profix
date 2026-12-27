@@ -375,6 +375,8 @@ export const MORE_AR: Record<string, string> = {
   "Only part of the order this time? Enter the quantities, then invoice them. The warehouse sends the delivery note.": "جزء من الأمر فقط هذه المرة؟ أدخل الكميات ثم فوترها. يرسل المستودع إشعار التسليم.",
   "Only part of the order this time? Enter the quantities, then send them on a delivery note. Invoice what went out after.": "جزء من الأمر فقط هذه المرة؟ أدخل الكميات ثم أرسلها بإشعار تسليم. فوتر ما خرج بعد ذلك.",
   "Only part this time? Enter the quantities to invoice: up to what was delivered and not yet invoiced (services: what is left).": "جزء فقط هذه المرة؟ أدخل الكميات للفوترة: حتى ما سُلّم ولم يُفوتر بعد (الخدمات: ما تبقى).",
+  "Open order {no}": "فتح الأمر {no}", "Open the visit invoice {no}": "فتح فاتورة الزيارة {no}",
+  "covers {n} goods receipt": "يغطي {n} إيصال استلام بضاعة", "covers {n} goods receipts": "يغطي {n} من إيصالات استلام البضاعة",
   "Open invoice {no}": "فتح الفاتورة {no}",
   "Open payroll run": "فتح مسير الرواتب",
   "Open purchase orders": "أوامر الشراء المفتوحة",
@@ -943,7 +945,7 @@ export const MORE_AR: Record<string, string> = {
   '61+ days overdue': 'متأخر 61+ يومًا',
   'A balance: shown as it stands today.': 'رصيد: يُعرض كما هو اليوم.',
   'A fault or a visit request from a customer. Enter the serial number to check the warranty.': 'عطل أو طلب زيارة من عميل. أدخل الرقم التسلسلي للتحقق من الضمان.',
-  'A group or sub-group to file ledger accounts under, as in Tally': 'مجموعة أو مجموعة فرعية لتصنيف حسابات الأستاذ تحتها، كما في Tally',
+  'A group or sub-group to file ledger accounts under': 'مجموعة أو مجموعة فرعية لتصنيف حسابات الأستاذ تحتها',
   'A job for a customer, billed by the hour or as a fixed price in stages.': 'عمل لعميل، يُفوتر بالساعة أو بسعر ثابت على مراحل.',
   'A person who may buy. Qualify them, then convert into a customer, contact and deal.': 'شخص قد يشتري. قم بتأهيله، ثم حوّله إلى عميل وجهة اتصال وصفقة.',
   'A simple unit is one you count in, such as PCS, BOX or KG. A compound unit is made of two of them, such as BOX of 12 PCS.': 'الوحدة البسيطة هي وحدة تعدّ بها، مثل PCS أو BOX أو KG. الوحدة المركبة تتكون من وحدتين منها، مثل BOX من 12 PCS.',
@@ -3300,4 +3302,5 @@ export const MORE_AR: Record<string, string> = {
   'activity': 'نشاط',
   'open quotation': 'عرض سعر مفتوح',
   'open order': 'أمر مفتوح',
+  'Back into stock': 'يعود إلى المخزون',
 }

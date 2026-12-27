@@ -1,3 +1,4 @@
+import { t as tx } from '../lib/i18n'
 import { CategoryTree } from './ItemCategories'
 import { DateSlicer } from '../components/DateSlicer'
 import { FieldLabel } from '../components/FieldHelp'
@@ -15,7 +16,7 @@ import { fmtAED, today, currencyCode } from '../lib/util'
 import { fmtFx } from '../lib/currency'
 import { MasterSelect } from '../components/MasterSelect'
 import { listCreated, markCreated } from '../lib/masterSave'
-import { tf } from '../lib/i18n'
+import { tf, tAttr } from '../lib/i18n'
 
 const tid = (s: string) => s.replace(/\W+/g, '-').toLowerCase()
 
@@ -167,7 +168,7 @@ export function CostCentresMaster() {
     <div>
       <PageHeader title="Cost Centres" subtitle={<span className="muted">Head office and each branch to start with; add projects, divisions or departments. Set one on items, customers, suppliers and bank accounts, and on each journal line, to see income and expense by cost centre.</span>} />
       <ListMaster list="cost_centre" counts={used} />
-      {fin && <Section title="Income and expense by cost centre" actions={<span className="inline-form"><input type="date" value={from} onChange={e => setFrom(e.target.value)} aria-label="From" /><input type="date" value={to} onChange={e => setTo(e.target.value)} aria-label="To" /><DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} /></span>}>
+      {fin && <Section title="Income and expense by cost centre" actions={<span className="inline-form"><input type="date" value={from} onChange={e => setFrom(e.target.value)} aria-label={tAttr('From')} /><input type="date" value={to} onChange={e => setTo(e.target.value)} aria-label="To" /><DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} /></span>}>
         <div data-testid="cc-report"><DataTable tools compact cols={[{ key: 'cc', label: 'Cost centre' }, { key: 'income', label: 'Income', type: 'aed' }, { key: 'expense', label: 'Expense', type: 'aed' }, { key: 'net', label: 'Net', type: 'aed' }]}
           rows={(rep ?? []).map(r => ({ _id: r.costCentre ?? '-', cc: r.costCentre ? `${r.name ?? r.costCentre} (${r.costCentre})` : 'Unassigned', income: Number(r.income), expense: Number(r.expense), net: Number(r.net) }))}
           empty={rep ? 'Nothing posted in this period.' : 'Loading…'} /></div>
@@ -272,24 +273,24 @@ function BankFields({ f, set, setF, isNew, unlinked, closed, setClosed, required
   const d = idx.data
   if (required) return (
     <div className="form-grid" data-testid="bank-form">
-      <Field label="Bank" required><input autoFocus value={f.bankName} onChange={set('bankName')} placeholder="e.g. Emirates NBD" data-testid="bank-name" /></Field>
-      <Field label="Account name" required><input value={f.accountName} onChange={set('accountName')} placeholder="As the bank has it" data-testid="bank-acc-name" /></Field>
+      <Field label="Bank" required><input autoFocus value={f.bankName} onChange={set('bankName')} placeholder={tAttr('e.g. Emirates NBD')} data-testid="bank-name" /></Field>
+      <Field label="Account name" required><input value={f.accountName} onChange={set('accountName')} placeholder={tAttr('As the bank has it')} data-testid="bank-acc-name" /></Field>
       <Field label="Account number" required><input value={f.accountNo} onChange={set('accountNo')} data-testid="bank-acc-no" /></Field>
       <Field label="Currency" required><ListSelect list="currency" blank={false} value={f.currency} onChange={v => setF({ currency: v })} testid="bank-currency" /></Field>
     </div>
   )
   return (
     <div className="form-grid" data-testid="bank-form">
-      <Field label="Bank" required><input autoFocus value={f.bankName} onChange={set('bankName')} placeholder="e.g. Emirates NBD" data-testid="bank-name" /></Field>
-      <Field label="Bank branch"><input value={f.bankBranch} onChange={set('bankBranch')} placeholder="e.g. Deira" data-testid="bank-branch" /></Field>
-      <Field label="Account name" required><input value={f.accountName} onChange={set('accountName')} placeholder="As the bank has it" data-testid="bank-acc-name" /></Field>
+      <Field label="Bank" required><input autoFocus value={f.bankName} onChange={set('bankName')} placeholder={tAttr('e.g. Emirates NBD')} data-testid="bank-name" /></Field>
+      <Field label="Bank branch"><input value={f.bankBranch} onChange={set('bankBranch')} placeholder={tAttr('e.g. Deira')} data-testid="bank-branch" /></Field>
+      <Field label="Account name" required><input value={f.accountName} onChange={set('accountName')} placeholder={tAttr('As the bank has it')} data-testid="bank-acc-name" /></Field>
       <Field label="Account number" required><input value={f.accountNo} onChange={set('accountNo')} data-testid="bank-acc-no" /></Field>
       <Field label="IBAN" hint="UAE: AE and 21 more characters"><input value={f.iban} onChange={set('iban')} placeholder="AE07 0331 2345 6789 0123 456" data-testid="bank-iban" /></Field>
-      <Field label="SWIFT (BIC)"><input value={f.swift} onChange={set('swift')} placeholder="e.g. EBILAEAD" data-testid="bank-swift" /></Field>
+      <Field label="SWIFT (BIC)"><input value={f.swift} onChange={set('swift')} placeholder={tAttr('e.g. EBILAEAD')} data-testid="bank-swift" /></Field>
       <Field label="Currency" required><ListSelect list="currency" blank={false} value={f.currency} onChange={v => setF({ currency: v })} testid="bank-currency" /></Field>
-      <Field label="Branch"><MasterSelect kind="branch" value={f.branchId} onChange={v => setF({ branchId: v })} testid="bank-br"><option value="">Any branch</option>{d.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect></Field>
+      <Field label="Branch"><MasterSelect kind="branch" value={f.branchId} onChange={v => setF({ branchId: v })} testid="bank-br"><option value="">{tx('Any branch')}</option>{d.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect></Field>
       <Field label="Cost centre"><ListSelect list="cost_centre" value={f.costCentre} onChange={v => setF({ costCentre: v })} testid="bank-cc" /></Field>
-      {isNew && <Field label="Ledger account" hint="Blank: a new one is made"><select value={f.account} onChange={set('account')} data-testid="bank-ledger"><option value="">New ledger account</option>{unlinked.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></Field>}
+      {isNew && <Field label="Ledger account" hint="Blank: a new one is made"><select value={f.account} onChange={set('account')} data-testid="bank-ledger"><option value="">{tx('New ledger account')}</option>{unlinked.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></Field>}
       {isNew && can('finance', 'post') && <>
         <Field label={f.currency && f.currency !== currencyCode() ? `Opening balance (${f.currency})` : 'Opening balance'} hint="Overdrawn: enter it as minus"><input type="number" step={0.01} value={f.openingBalance} onChange={set('openingBalance')} data-testid="bank-ob" /></Field>
         {Number(f.openingBalance) !== 0 && f.currency && f.currency !== currencyCode() && <Field label={`Rate (${currencyCode()} for 1 ${f.currency})`} required hint={Number(f.openingRate) > 0 ? `Booked as ${fmtAED(Math.round(Number(f.openingBalance) * Number(f.openingRate) * 100) / 100)}` : 'The rate on the opening date'}><input type="number" min={0} step={0.0001} value={f.openingRate} onChange={set('openingRate')} data-testid="bank-ob-rate" /></Field>}
@@ -376,7 +377,7 @@ export function IntercoServerPage() {
           <Field label="Charge to"><select value={ch.toCompanyId} onChange={e => setCh({ ...ch, toCompanyId: e.target.value })} data-testid="icx-to">{postable.map(p => <option key={p.companyId} value={p.companyId}>{p.name}</option>)}</select></Field>
           <Field label="Date"><input type="date" value={ch.date} max={today()} onChange={e => setCh({ ...ch, date: e.target.value })} data-testid="icx-date" /></Field>
           {myBranches.length > 1 && <Field label="Branch" hint="Books the income here; its emirate goes on the VAT return"><MasterSelect kind="branch" value={ch.branchId ?? defBranch} onChange={v => setCh(x => x && ({ ...x, branchId: v }))} testid="icx-branch">{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect></Field>}
-          <Field label="For" hint="Shown in both companies' books"><input autoFocus value={ch.memo} onChange={e => setCh({ ...ch, memo: e.target.value })} placeholder="e.g. Shared warehouse rent, December" data-testid="icx-memo" /></Field>
+          <Field label="For" hint="Shown in both companies' books"><input autoFocus value={ch.memo} onChange={e => setCh({ ...ch, memo: e.target.value })} placeholder={tAttr('e.g. Shared warehouse rent, December')} data-testid="icx-memo" /></Field>
           <Field label="Amount before VAT (AED)"><input type="number" min={0} step="0.01" value={ch.net} onChange={e => setCh({ ...ch, net: e.target.value })} data-testid="icx-net" /></Field>
           <label className="check-row"><input type="checkbox" checked={ch.vat} onChange={e => setCh({ ...ch, vat: e.target.checked })} data-testid="icx-vat" /> Add VAT at 5% (separate TRNs; leave off inside one VAT group)</label>
           <p className="small muted">Total AED {(Number(ch.net || 0) + (ch.vat ? vat : 0)).toFixed(2)}{ch.vat ? ` including VAT ${vat.toFixed(2)}` : ''}.</p>

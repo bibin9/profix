@@ -128,3 +128,55 @@ test('a purchase request waits for a buyer of its branch, not for whoever asked;
   const q = (await ok(send(`/api/material-requests/${m.id}/rfq`, { supplierIds: ['s1', 's2'] }, OWN))).rfq as Row; w = await path('rfq', q.id); assert.equal(st(w).rfq, 'now'); assert.equal(st(w).material_request, 'done'); assert.equal(w.steps[0].docs[0].no, m.docNo)
   const no = await ok(send('/api/material-requests', { wh: 'WH-SHJ', neededBy: '2027-12-31', purpose: 'Extra', lines: [{ sku: 'LED-12', qty: 5 }] }, WH)); await ok(send(`/api/material-requests/${no.id}/reject`, { note: 'Not needed now' }, OWN)); w = await path('material_request', no.id, WH); assert.equal(st(w).material_request, 'stopped'); assert.equal(step(w, 'material_request').approvals[0].levels[0].by[0].reason, 'Not needed now'); assert.equal(w.stopped, true)
 })
+
+const sale = async (qty = 4) => { const o = await so([{ sku: 'LED-12', qty }]), dn = (await ok(send(`/api/sales-orders/${o.id}/deliver`, {}, OWN))).delivery as Row, i = await ok(send(`/api/sales-orders/${o.id}/invoice`, {}, FIN)), iv = (i.invoice ?? i) as Row
+  return { o, dn, iv, total: String(((await get(`/api/sales-invoices/${iv.id}`, OWN)).json() as Row).total) } }
+const isHere = (w: Row) => w.steps.flatMap((s: Row) => s.docs.filter((d: Row) => d.here).map((d: Row) => `${s.id}:${d.no}`))
+
+test('26 Dec: the later documents of a sale open the same path: delivery note, receipt, credit note; reversed, over two sales, by role', async () => {
+  await publish({}); const a = await sale(), rc = await pay(a.iv.id, a.total)
+  let w = await path('delivery_note', a.dn.id, SAL); assert.deepEqual(isHere(w), [`delivery_note:${a.dn.docNo}`]); assert.equal(step(w, 'sales_order').docs[0].no, a.o.docNo); assert.equal(st(w).invoice, 'done'); assert.equal(step(w, 'payment').hidden, 1)
+  w = await path('customer_receipt', rc.id, FIN); assert.equal(w.docNo, rc.docNo); assert.deepEqual(isHere(w), [`payment:${rc.docNo}`]); assert.equal(w.finished, true); assert.deepEqual(w.steps.map((s: Row) => s.id), (await path('sales_order', a.o.id, FIN)).steps.map((s: Row) => s.id))
+  await refused(get(`/api/process/progress/customer_receipt/${rc.id}`, SAL) as never, 403); await refused(get(`/api/process/progress/delivery_note/${a.dn.id}`, HR) as never, 403); await refused(get(`/api/process/progress/delivery_note/${a.dn.id}`, SAL2) as never, 404)
+  const cn = (await ok(send(`/api/sales-invoices/${a.iv.id}/credit-note`, { reason: 'Damaged in transit', lines: [{ lineNo: 1, qty: 1, returnQty: 1 }] }, FIN))).creditNote as Row
+  w = await path('credit_note', cn.id, FIN); assert.deepEqual(isHere(w), [`sales_return:${cn.docNo}`]); assert.equal(step(w, 'invoice').docs[0].no, a.iv.docNo)
+  // taken back: the receipt pays nothing, and the payment is the next step again
+  const b = await sale(1), r2 = await pay(b.iv.id, b.total); await ok(send(`/api/settlements/customer-receipts/${r2.id}/reverse`, { reason: 'Cheque came back' }, FIN))
+  w = await path('customer_receipt', r2.id, FIN); assert.equal(step(w, 'payment').docs[0].status, 'reversed'); assert.equal(st(w).payment, 'now'); assert.equal(w.finished, false)
+  const c = await sale(1), d = await sale(1), two = await ok(send('/api/customer-receipts', { customerId: 'c5', bankAccount: '1110', amount: String(Number(c.total) + Number(d.total)), allocations: [{ invoiceId: c.iv.id, amount: c.total }, { invoiceId: d.iv.id, amount: d.total }] }, FIN))
+  w = await path('customer_receipt', two.id, FIN); assert.equal(step(w, 'invoice').docs.length, 2); assert.equal(w.finished, true)
+})
+
+test('26 Dec: the later documents of a purchase: supplier payment and purchase return, before and after the bill', async () => {
+  const p = await ok(send('/api/purchase-orders', { supplierId: 's2', wh: 'WH-SHJ', lines: [{ sku: 'LED-12', qty: 6, unitPrice: '20' }] }, OWN)); await ok(send(`/api/purchase-orders/${p.id}/confirm`, {}, OWN)); await ok(send(`/api/purchase-orders/${p.id}/receive`, {}, WH))
+  const pr = await ok(send('/api/purchase-returns', { poId: p.id, reason: 'Wrong colour', lines: [{ lineNo: 1, qty: 1 }] }, WH)); let w = await path('purchase_return', pr.id, WH)
+  assert.deepEqual(isHere(w), [`purchase_return:${pr.docNo}`]); assert.equal(st(w).bill, 'now'); assert.equal(st(w).goods_receipt, 'done')
+  const b = await ok(send('/api/purchase-bills', { supplierId: 's2', supplierInvoiceNo: 'LP-26', poId: p.id, lines: [{ poLineNo: 1, qty: 5 }] }, FIN)), due = String(b.total ?? (await owner.query('SELECT total FROM purchase_bill WHERE id=$1', [b.id])).rows[0].total)
+  const sp = await ok(send('/api/supplier-payments', { supplierId: 's2', bankAccount: '1110', amount: due, allocations: [{ billId: b.id, amount: due }] }, FIN))
+  w = await path('supplier_payment', sp.id, FIN); assert.deepEqual(isHere(w), [`payment:${sp.docNo}`]); assert.equal(st(w).payment, 'done'); assert.equal(step(w, 'purchase_order').hidden + step(w, 'purchase_order').docs.length, 1)
+  await refused(get(`/api/process/progress/supplier_payment/${sp.id}`, WH) as never, 403); await refused(get(`/api/process/progress/purchase_return/${pr.id}`, SAL) as never, 403)
+})
+
+test('26 Dec: a draft stands on its own step, with its order or without one; posted, it shows the document it became', async () => {
+  const o = await so([{ sku: 'LED-12', qty: 2 }]), d = await draft('delivery', `/sales-orders/${o.id}/deliver`, {}, OWN); let w = await path('draft', d.id)
+  assert.equal(w.docNo, d.draftNo); assert.deepEqual(isHere(w), [`delivery_note:${d.draftNo}`]); assert.equal(st(w).delivery_note, 'now'); assert.equal(st(w).sales_order, 'done')
+  await ok(send(`/api/posting-drafts/${d.id}/submit`, {}, OWN)); w = await path('draft', d.id); assert.match(isHere(w)[0], /^delivery_note:/); assert.notEqual(w.docNo, d.draftNo)
+  const direct = await draft('invoice', '/sales-invoices', { customerId: 'c5', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: 1 }] }, SAL); w = await path('draft', direct.id, SAL)
+  assert.equal(st(w).invoice, 'now'); assert.equal(st(w).payment, 'later'); assert.equal(st(w).quotation, 'passed'); assert.equal(st(w).sales_order, 'passed'); assert.deepEqual(w.steps.filter((s: Row) => s.state === 'now').map((s: Row) => s.id), ['invoice'])
+  const bill = await draft('bill', '/purchase-bills', { supplierId: 's1', supplierInvoiceNo: 'LP-27', branchId: 'BR-DXB', lines: [{ account: '6700', description: 'Office supplies', qty: 1, unitPrice: '100' }] }, FIN); w = await path('draft', bill.id, FIN)
+  assert.equal(st(w).bill, 'now'); assert.equal(st(w).goods_receipt, 'not_needed'); assert.equal(st(w).purchase_order, 'passed')
+  await refused(get(`/api/process/progress/draft/${direct.id}`, HR) as never, 403); await refused(get(`/api/process/progress/draft/${bill.id}`, SAL) as never, 403); await refused(get('/api/process/progress/draft/nope', OWN) as never, 404)
+  const j = await draft('journal', '/journals', { date: '2026-12-26', memo: 'x', lines: [] }, FIN); await refused(get(`/api/process/progress/draft/${j.id}`, FIN) as never, 400, /no steps/)
+})
+
+test('26 Dec: a return request: waiting, approved, posted; the invoice shows it too; a cancelled one stops only itself', async () => {
+  const a = await sale(3); await publish({ approvals: [rule('sales_return.post', [{ roles: ['owner'] }])] })
+  const ask1 = async (n = 1) => (await ok(send(`/api/sales-invoices/${a.iv.id}/credit-note`, { reason: 'Not needed', lines: [{ lineNo: 1, qty: n, returnQty: n }] }, FIN))).returnRequest as Row
+  const r = await ask1(); let w = await path('return_request', r.id, FIN); assert.deepEqual(isHere(w), [`sales_return_request:${r.docNo}`]); assert.equal(st(w).sales_return_request, 'waiting'); assert.equal(step(w, 'sales_return_request').label, 'Return request'); assert.equal(step(w, 'sales_return_request').approvals[0].status, 'pending')
+  w = await path('sales_invoice', a.iv.id, SAL); assert.equal(step(w, 'sales_return_request').docs[0].no, r.docNo); await refused(get(`/api/process/progress/return_request/${r.id}`, WH) as never, 404)
+  await ok(send(`/api/approvals/${await reqOf(r.id)}/approve`, {}, OWN)); w = await path('return_request', r.id, FIN)
+  if (st(w).sales_return_request !== 'done') { assert.equal(st(w).sales_return_request, 'now'); await ok(send(`/api/return-requests/${r.id}/post`, {}, FIN)); w = await path('return_request', r.id, FIN) }
+  assert.equal(st(w).sales_return_request, 'done'); assert.equal(st(w).sales_return, 'done'); const at = w.steps.map((s: Row) => s.id); assert.ok(at.indexOf('sales_return_request') < at.indexOf('sales_return'), 'asked for before it is posted')
+  const c = await ask1(); await ok(send(`/api/return-requests/${c.id}/cancel`, { reason: 'Customer keeps it' }, FIN)); w = await path('return_request', c.id, FIN); assert.equal(w.stopped, false); assert.equal(step(w, 'sales_return_request').docs.length, 2)
+  await publish({})
+})
