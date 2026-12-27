@@ -28,6 +28,7 @@ import type { AppUser, PermAction, Role } from './types'
 import { roleHidesPage, roleOpensDrawer, isScreenBased, permsCan } from './screens'
 import { groupClosed } from './groupAccess'
 import { applyFont } from './fonts'
+import { setChartZoom } from '../reports/charts/WrapTick'
 import { loadUserSettings, forgetUserSettings, flushUserSettings, saveUserSetting, userSettingsOwner, pickDisplay, useUserSettings, userSettingsApplied, DISPLAY_KEYS } from './userSettings'
 import { SERVER, ApiError, type AskedFor, booksChanged, booksOf, forgetBooks, isLightScreen, loadServerData, loadStats, serverChangePassword, serverLogin, serverLogout, serverMe, serverSaveBranch, switchCompanyOnServer, isReturnRequest, isDraftSaved } from './server'
 
@@ -404,6 +405,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     window.addEventListener('storage', on)
     return () => window.removeEventListener('storage', on)
   }, [])
+  setChartZoom(prefs.textSize, prefs.presentation) // read by the charts below as they render, so their names get the room the letters need
   useEffect(() => { document.documentElement.classList.toggle('presentation', prefs.presentation) }, [prefs.presentation])
   useEffect(() => { const c = document.documentElement.classList; for (const s of ['smaller', 'small', 'large', 'larger']) c.toggle(`ts-${s}`, prefs.textSize === s) }, [prefs.textSize])
   useEffect(() => { applyFont(prefs.font) }, [prefs.font])
