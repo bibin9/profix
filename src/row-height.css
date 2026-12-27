@@ -1,0 +1,48 @@
+/* 27 Dec (client): "height is more between rows". One row height for every table: a row is as tall as its one line of
+   text (37px), as the line grids already are (Flow.css, BR-48). A profile arrow, a status badge or a small button used to
+   make its row 40, 42 or 47px, so rows stood at different heights from list to list and inside one list. They now sit
+   inside the row's own padding. Only a cell that really holds two lines (a name with its branch under it) is taller.
+   With a mouse only: fingers keep their larger buttons and rows, and phones keep their cards. */
+
+/* a list in one cell: the first entry, and the rest on "+N more" */
+.more-cell { display: inline-block; white-space: nowrap; }
+.more-cell.open { white-space: normal; min-width: 260px; max-width: 420px; line-height: 1.35; }
+.more-cell:not(.open) > .more-rest { display: none; }
+.more-btn { white-space: nowrap; }
+@media (max-width: 760px) { .more-cell, .more-cell.open { white-space: normal; min-width: 0; max-width: none; } }
+@media print { .more-cell { white-space: normal; } .more-cell:not(.open) > .more-rest { display: inline; } .more-btn { display: none; } }
+
+@media (min-width: 761px) and (pointer: fine) {
+  .dt > tbody > tr > td .profile-link-ico { margin-block: -4px; }
+  .dt > tbody > tr > td .badge { margin-block: -2px; vertical-align: middle; }
+  .dt > tbody > tr > td > :is(.user-cell, .perm-mod-btn) { margin-block: -4px; vertical-align: middle; }
+  .dt > tbody > tr > td > input:is([type=checkbox], [type=radio]) { min-height: 0; margin-block: 0; vertical-align: middle; }
+  .dt > tbody > tr > td > :is(.inline-edit, .profile-inline) { margin-block: -2px; vertical-align: middle; }
+  .dt > tbody > tr > td .btn-sm { min-height: 28px; padding-block: 2px; }
+  .dt > tbody > tr > td:not(.wrap) > :is(.btn-sm, .row-btns, .row-actions, .rem-acts) { margin-block: -5px; vertical-align: middle; }
+  .dt > tbody > tr > td > .check { margin-block: -5px; }
+  .dt > tbody > tr > td > .seg-sm { margin-block: -7px; vertical-align: middle; }
+  .dt > tbody > tr > td > .seg-sm button { padding-block: 2px; }
+
+  /* a row with nothing but text in a table of taller rows (Won and Lost under the stages) stands as tall as the others */
+  html:not([data-theme="classic"]) .app:not(.dense) .content table.dt > tbody > tr:not(.group-row) > td { height: 37px; }
+  .stage-table > tbody > tr:not(:has(.cell-in)) > td:nth-child(2) { padding-inline-start: 15px; }
+  .stage-table > tbody > tr:not(:has(.cell-in)) > td:nth-child(3).num { padding-inline-end: 30px; }
+
+  /* tables of boxes on a page (price lists, budgets, check-ins) take the compact cells the forms' line grids have */
+  html:not([data-theme="classic"]) .content table.dt > tbody > tr:has(> td :is(input:not([type=checkbox], [type=radio], [type=hidden]), select)) > td { padding-top: 3px; padding-bottom: 3px; }
+  html:not([data-theme="classic"]) .content table.dt > tbody > tr > td :is(input:not([type=checkbox], [type=radio], [type=hidden], [type=file]), select) { min-height: 30px; padding-top: 2px; padding-bottom: 2px; vertical-align: middle; }
+
+  /* text sits level with the box or the bar beside it, not at the top of the row (a document's own lines keep their top line: UAT 17 Dec) */
+  .content .line-table:not(:has(td.lc-item)) > tbody > tr > td, .branch-tbl > tbody > tr > td { vertical-align: middle; }
+
+  /* monthly sales targets: a shorter box over its "sold so far" line */
+  .sp-tgrid th, .sp-tgrid td { vertical-align: middle; }
+  .sp-tgrid td input { min-height: 28px; padding-block: 2px; }
+
+  /* invoices: the paid-so-far percentage beside the status and its bar right under them, on the row's one line */
+  .dt td > .status-share { display: inline-grid; grid-template-columns: auto 1fr; min-width: 92px; align-items: center; gap: 2px 6px; margin-block: -5px; vertical-align: middle; }
+  .dt td > .status-share .share-bar { display: contents; }
+  .dt td > .status-share .share-track { grid-column: 1 / -1; grid-row: 2; width: 100%; height: 3px; }
+  .dt td > .status-share .badge { margin-block: 0; justify-self: start; }
+}
