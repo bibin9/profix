@@ -1,4 +1,5 @@
 import { ItemLedgersForm } from './ItemLedgers'
+import { FamilyExtendForm } from './FamilyExtend'
 import { SRNNew, SRNView } from './Selling'
 import { TransferRequestNew } from './TransferRequest'
 import { StockFigureDocs } from './StockFigure'
@@ -107,6 +108,7 @@ function one(d: DrawerSpec, k: string) {
     case 'item': return <ItemDrawer key={k} sku={d.sku} />
     case 'item-new': return <ItemForm key={k} pick={d.pick} typed={d.typed} family={d.family} />
     case 'item-edit': return <ItemForm key={k} sku={d.sku} />
+    case 'family-extend': return <FamilyExtendForm key={k} sku={d.sku} />
     case 'item-ledgers': return <ItemLedgersForm key={k} sku={d.sku} family={d.family} />
     case 'transfer': return <OlderDoc key={k} kind="transfer" id={d.id}><TransferView id={d.id} /></OlderDoc>
     case 'transfer-new': return <TransferNew key={k} preset={d.preset} edit={d.edit} />

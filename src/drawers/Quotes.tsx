@@ -16,6 +16,7 @@ import { useApp } from '../lib/store'
 import { deliversAlone } from '../lib/docOrder'
 import { RoundOff, RoundOffShown, TotalDiscount, roundShown, typed } from '../components/Adjust'
 import { serverPreview, convertQuoteOnServer, lostQuoteOnServer, submitQuoteOnServer, updateQuoteOnServer, markQuoteSentOnServer, quotationOnServer, enquiryOnServer, updateEnquiryOnServer, draftSaved, submitEnquiryOnServer, loseEnquiryOnServer, quoteEnquiryOnServer } from '../lib/server'
+import { isLastSold } from '../lib/lastPrices'
 import { createEnquiry, quoteEnquiry, loseEnquiry, acceptQuote, declineQuote, reviseQuote, canReviseQuote, quoteExpired, docValue, VAT_RATE, customerDiscount, priceFor, customerPriceOn } from '../lib/engine'
 import { printEnquiry, printQuote } from '../lib/salesPrint'
 import { printedHtml } from '../lib/printDoc'
@@ -140,7 +141,7 @@ export function EnquiryNew({ customerId, editId }: { customerId?: string; editId
         <BranchField value={f.branchId} onChange={v => setF(x => ({ ...x, branchId: v }))} testid="enq-branch" />
         <Field label="Ship from"><MasterSelect kind="warehouse" value={f.wh} onChange={v => setF({ ...f, wh: v })}>{idx.data.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
       </div>
-      <LineEditor wh={f.wh} side="sell" lines={lines} onChange={setLines} amountLabel="List price" defaultAmount={(i, u) => priceFor(idx.data, f.customerId, i.sku, undefined, u)} priceOf={{ customerId: f.customerId }} />
+      <LineEditor wh={f.wh} side="sell" lines={lines} onChange={setLines} amountLabel="Unit price" defaultAmount={(i, u) => priceFor(idx.data, f.customerId, i.sku, undefined, u)} priceOf={{ customerId: f.customerId }} />
       {att.picker}
     </Drawer>
   )
@@ -185,7 +186,7 @@ export function QuoteNew({ fromEnquiry, customerId, items, editId, reviseId }: {
   // each line starts at the customer's standing discount, as a new line does; not one at their own fixed price (22 Dec)
   const seed = (id: string): EditLine[] => {
     const e = open.find(x => x.id === id), disc = customerDiscount(idx.data, e?.customerId)
-    return (e?.lines ?? []).map(l => ({ sku: l.sku, qty: l.qty, amount: l.price, ...(disc && !customerPriceOn(idx.data, e?.customerId, l.sku, undefined, l.uom) ? { disc } : {}), ...(l.uom ? { uom: l.uom } : {}), ...lineDesc(l) }))
+    return (e?.lines ?? []).map(l => ({ sku: l.sku, qty: l.qty, amount: l.price, ...(disc && !customerPriceOn(idx.data, e?.customerId, l.sku, undefined, l.uom) && !isLastSold(idx.data, e?.customerId, idx.items.get(l.sku), l.price, l.uom) ? { disc } : {}), ...(l.uom ? { uom: l.uom } : {}), ...lineDesc(l) }))
   }
   const [elines, setElines] = useState<EditLine[]>(() => seed(fromEnquiry ?? open[0]?.id ?? ''))
   const setEnq = (id: string) => { setEnqState(id); setElines(seed(id)) }
@@ -280,7 +281,7 @@ export function QuoteNew({ fromEnquiry, customerId, items, editId, reviseId }: {
           <CurrencyPicker value={fxp} onChange={setFxp} date={today()} partyCurrency={idx.data.customers.find(c => c.id === f.customerId)?.currency} allowed={allowedCurrencies(idx.data.customers.find(c => c.id === f.customerId))} kept={from ? from.fx?.currency ?? currencyCode() : undefined} testid="qn" />
           {expiryField}
         </div>
-        <LineEditor wh={f.wh} side="sell" withDisc withVat defaultDisc={customerDiscount(idx.data, f.customerId)} lines={lines} onChange={setLines} party={f.customerId || undefined} amountLabel="Unit price" defaultAmount={(i, u) => priceFor(idx.data, f.customerId, i.sku, undefined, u)} priceOf={{ customerId: f.customerId }} fx={lineFx} taxCol={taxColFor(f.customerId)} rateTools={sku => <PriceHistoryButton sku={sku} side="sales" partyId={f.customerId || undefined} />} />
+        <LineEditor startsFilled={!from && !!items} wh={f.wh} side="sell" withDisc withVat defaultDisc={customerDiscount(idx.data, f.customerId)} lines={lines} onChange={setLines} party={f.customerId || undefined} amountLabel="Unit price" defaultAmount={(i, u) => priceFor(idx.data, f.customerId, i.sku, undefined, u)} priceOf={{ customerId: f.customerId }} fx={lineFx} taxCol={taxColFor(f.customerId)} rateTools={sku => <PriceHistoryButton sku={sku} side="sales" partyId={f.customerId || undefined} />} />
         {lines.length > 0 && <QuoteTotals lines={lines} rate={rateFor(f.customerId)} adjust={server ? { disc, setDisc, ro: roundOff, setRo: setRoundOff, fx: lineFx } : undefined} />}
         {!server && fxp.currency !== currencyCode() && lines.length > 0 && <p className="small"><FxTotal fx={fxp} aed={round2(docValue(lines.map(l => ({ qty: l.qty, price: l.amount ?? 0 }))) * (1 + VAT_RATE))} label={`Quotation total in ${fxp.currency}`} testid="qn-fx-total" /></p>}
       </>}
