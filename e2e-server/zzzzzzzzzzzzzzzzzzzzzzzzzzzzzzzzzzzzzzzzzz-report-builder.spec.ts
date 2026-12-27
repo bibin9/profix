@@ -121,6 +121,16 @@ for (const dev of Object.keys(DEVICES) as Dev[]) {
       await page.getByTestId('lib-rename-save').click()
       const box2 = page.getByTestId(`lib-folder-${folder} 2`)
       await expect(box2.getByTestId(`lib-saved-${name}`)).toBeVisible({ timeout: 15_000 })
+      // 27 Dec: the report sits set in from its folder's name edge, inside the folder's box; the heading closes and opens it
+      const toggle = page.getByTestId(`lib-folder-toggle-${folder} 2`)
+      const [b, r] = [(await box2.boundingBox())!, (await box2.getByTestId(`lib-saved-${name}`).boundingBox())!]
+      expect(lang === 'en' ? r.x - b.x : b.x + b.width - r.x - r.width).toBeGreaterThan(16)
+      expect(r.y + r.height).toBeLessThanOrEqual(b.y + b.height)
+      await toggle.click()
+      await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+      await expect(box2.getByTestId(`lib-saved-${name}`)).toBeHidden()
+      await toggle.click()
+      await expect(box2.getByTestId(`lib-saved-${name}`)).toBeVisible()
       // move the report out of the folder, from its own row
       await box2.getByTestId(`lib-move-${name}`).selectOption('')
       await expect(page.getByTestId('lib-folder-none').getByTestId(`lib-saved-${name}`)).toBeVisible({ timeout: 15_000 })

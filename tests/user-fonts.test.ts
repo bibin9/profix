@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, existsSync } from 'node:fs'
 import { scaled } from '../scripts/scale-text'
+import { chartZoom, lineH, LINE_H, setChartZoom } from '../src/reports/charts/WrapTick'
 import { DEFAULT_FONT, FONTS, isFont } from '../src/lib/fonts'
 import { pickDisplay } from '../src/lib/userSettings'
 import { AR, setLang, t } from '../src/lib/i18n'
@@ -35,4 +36,15 @@ test('the font is kept with the person, and Reset display clears it', () => {
 test('the new labels read in Arabic', () => {
   setLang('ar')
   try { for (const k of ['Font', 'Small text', 'Smaller text', 'Device font']) { assert.ok(AR[k], k); assert.notEqual(t(k), k) } } finally { setLang('en') }
+})
+
+test('the chart labels use the same steps as the style sheet, and Presentation mode keeps its own size', () => {
+  const css = src('grid-tools.css')
+  for (const s of ['smaller', 'small', 'large', 'larger']) {
+    setChartZoom(s)
+    assert.equal(chartZoom(), Number(new RegExp(`html\\.ts-${s}:not\\(\\.presentation\\) \\{[^}]*--tz: ([\\d.]+);`).exec(css)?.[1]), s)
+    assert.equal(lineH(), LINE_H * chartZoom())
+  }
+  setChartZoom('larger', true); assert.equal(chartZoom(), 1)
+  setChartZoom(undefined); assert.equal(chartZoom(), 1)
 })
