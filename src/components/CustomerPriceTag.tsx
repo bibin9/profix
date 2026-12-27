@@ -1,8 +1,9 @@
-import { Tag, Users } from 'lucide-react'
+import { Clock, Tag, Users } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { customerPriceList, customerPriceOn } from '../lib/engine'
 import { t, tf } from '../lib/i18n'
 import { cx, fmtDate } from '../lib/util'
+import type { LastPrice } from '../lib/lastPrices'
 import './CustomerPrices.css'
 
 /**
@@ -29,4 +30,9 @@ export function CustomerPriceTag({ customerId, date, sku, uom, amount, money }: 
     title={cp.rec.note ? `${until}. ${cp.rec.note}` : until}>
     {cp.group ? <Users size={11} aria-hidden /> : <Tag size={11} aria-hidden />} {until}{changed && <> · {tf('set at {price}', { price: money(cp.perBase * f) })}</>}
   </small>
+}
+
+/** 27 Dec (client): the line is at the last price sold to this customer, or paid to this supplier: when, and on which document. */
+export function LastPriceTag({ last, sku }: { last: LastPrice; sku: string }) {
+  return <small className="cp-tag" data-testid={`lp-tag-${sku}`} title={last.doc}><Clock size={11} aria-hidden /> {tf('Last price, {date}', { date: fmtDate(last.date) })}</small>
 }

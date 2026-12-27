@@ -2055,10 +2055,10 @@ export const repayTrOnServer = (id: string) => api<{ docNo: string; interest: st
 
 /* ---- functionality list item 6: item variants, sales commissions, packages and shipments ---- */
 export interface SVariantAttr { name: string; values: { value: string; code: string; priceDelta?: string }[] }
-export interface SVariant { sku: string; name: string; barcode: string | null; cost: string; price: string; values: Record<string, string>; active: boolean; stock: string; brand: string; description: string }
+export interface SVariant { sku: string; name: string; barcode: string | null; cost: string; price: string; values: Record<string, string>; active: boolean; stock: string; brand: string; description: string; spec?: Record<string, string> }
 export interface STemplate {
   sku: string; name: string; brand: string; description: string; price: string; cost: string; attributes: SVariantAttr[]; variants: SVariant[]; rowName: string; colName: string; cols: string[]
-  rows: { value: string; cells: ({ qty: number; skus: string[] } | null)[] }[]; total: number; missing: number; canEdit: boolean; made?: string[]
+  rows: { value: string; cells: ({ qty: number; skus: string[] } | null)[] }[]; total: number; missing: number; canEdit: boolean; made?: string[]; uom: string; catId: string | null; spec: Record<string, string>; waiting?: { message: string }
 }
 export const templatesOnServer = () => api<{ rows: { sku: string; name: string; price: string; variants: number }[]; canCreate: boolean }>('GET', '/item-templates')
 export const templateOnServer = (sku: string, wh = '') => api<STemplate>('GET', `/item-templates/${encodeURIComponent(sku)}${wh ? `?wh=${encodeURIComponent(wh)}` : ''}`)
@@ -2077,6 +2077,9 @@ export interface FamilyIn { sku: string; name: string; brand: string; descriptio
   attributes: { name: string; values: { value: string }[] }[]
   variants: { values: Record<string, string>; sku: string; name: string; barcode?: string; uom?: string; cost?: string; price?: string; description?: string }[] }
 export const createFamilyOnServer = (b: FamilyIn) => api<STemplate & { made: string[] }>('POST', '/item-templates', b)
+/** More on a family already there: values and attributes, what its variants so far take for a new attribute, and the new variants. */
+export const extendFamilyOnServer = (sku: string, b: { attributes: { name: string; values: string[] }[]; existing: { sku: string; values: Record<string, string> }[]; spec: Record<string, string>; variants: FamilyIn['variants'] }) =>
+  api<STemplate & { made: string[] }>('POST', `/item-templates/${encodeURIComponent(sku)}/extend`, b)
 export const repriceTemplateOnServer = (sku: string, price: string) => api<STemplate>('POST', `/item-templates/${encodeURIComponent(sku)}/reprice`, { price })
 
 export type CommissionBasis = 'collections' | 'revenue' | 'profit'

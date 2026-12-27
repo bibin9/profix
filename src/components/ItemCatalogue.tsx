@@ -59,7 +59,6 @@ export function VariantBuilder({ catId, fam, state, onChange }: { catId?: string
   const toggleAxis = (name: string, on: boolean) => setAxes(on ? [...state.axes, { name, values: [] }] : state.axes.filter(a => a.name.toLowerCase() !== name.toLowerCase()))
   const toggleValue = (name: string, v: string, on: boolean) => setAxes(state.axes.map(a => a.name.toLowerCase() === name.toLowerCase() ? { ...a, values: on ? [...a.values, v] : a.values.filter(x => x !== v) } : a))
   const own = state.axes.filter(a => !lists.some(l => l.name.toLowerCase() === a.name.toLowerCase()))
-  const edit = (key: string, p: Partial<VariantRow>) => onChange({ ...state, edits: { ...state.edits, [key]: { ...state.edits[key], ...p } } })
   const full = state.axes.length >= MAX_AXES, count = comboCount(state.axes)
   return <div data-testid="variant-builder">
     <h3 className="form-sub">{tx('What varies')}</h3>
@@ -67,7 +66,7 @@ export function VariantBuilder({ catId, fam, state, onChange }: { catId?: string
     {lists.map(a => {
       const ax = axis(a.name)
       return <div key={a.id} className="var-axis" data-testid={`axis-${a.name}`}>
-        <label className="check-row"><input type="checkbox" checked={!!ax} disabled={!ax && full} onChange={e => toggleAxis(a.name, e.target.checked)} data-testid={`axis-on-${a.name}`} /> {tx('Varies by')} <b>{a.name}</b></label>
+        <label className="check-row"><input type="checkbox" checked={!!ax} disabled={!ax && full} onChange={e => toggleAxis(a.name, e.target.checked)} data-testid={`axis-on-${a.name}`} /> <span>{tx('Varies by')} <b>{a.name}</b></span></label>
         {ax && <span className="chips">{a.options.map(o => <label key={o} className="check-row inline"><input type="checkbox" checked={ax.values.includes(o)} onChange={e => toggleValue(a.name, o, e.target.checked)} data-testid={`axis-val-${a.name}-${o}`} /> {o}</label>)}</span>}
       </div>
     })}
@@ -77,15 +76,25 @@ export function VariantBuilder({ catId, fam, state, onChange }: { catId?: string
       <button type="button" className="link small" onClick={() => setAxes(state.axes.filter(x => x !== a))}>{tx('Remove')}</button>
     </div>)}
     {!full && <button type="button" className="link small" onClick={() => setAxes([...state.axes, { name: '', values: [] }])} data-testid="axis-add">{tx('Add another attribute')}</button>}
+    <VariantPreview axes={state.axes} count={count} rows={rows} problems={problems} edits={state.edits} onEdits={edits => onChange({ ...state, edits })} />
+  </div>
+}
+
+/** The variants to make, each ticked, with its own code, name, barcode, unit, cost and price: for a new family and for one that gets more. */
+export function VariantPreview({ axes, count, rows, problems, edits, onEdits, empty }: { axes: VariantAxis[]; count: number; rows: VariantRow[]; problems: Record<string, string>; edits: FamilyState['edits']; onEdits: (e: FamilyState['edits']) => void; empty?: string }) {
+  const { idx } = useApp()
+  const d = idx.data
+  const edit = (key: string, p: Partial<VariantRow>) => onEdits({ ...edits, [key]: { ...edits[key], ...p } })
+  return <>
     <h3 className="form-sub">{tx('Variants to make')} <span className="muted small">{tf('{n} of {all} ticked', { n: rows.filter(r => r.on).length, all: rows.length })}</span></h3>
-    {count > MAX_PREVIEW ? <p className="small field-error-msg" role="note" data-testid="variant-too-many">{tf('These values make {count} combinations. Untick some values so there are {max} or fewer, then tick the ones to make.', { count: count.toLocaleString('en-US'), max: MAX_PREVIEW.toLocaleString('en-US') })}</p> : rows.length === 0 ? <p className="small muted" data-testid="variant-preview-empty">{tx('Pick at least one value above to see the variants.')}</p> :
+    {count > MAX_PREVIEW ? <p className="small field-error-msg" role="note" data-testid="variant-too-many">{tf('These values make {count} combinations. Untick some values so there are {max} or fewer, then tick the ones to make.', { count: count.toLocaleString('en-US'), max: MAX_PREVIEW.toLocaleString('en-US') })}</p> : rows.length === 0 ? <p className="small muted" data-testid="variant-preview-empty">{empty ?? tx('Pick at least one value above to see the variants.')}</p> :
       <div className="table-wrap"><table className="dt compact-table" data-testid="variant-preview"><thead><tr>
-        <th data-label={tx('Tick all')}><input type="checkbox" aria-label={tx('Tick all')} checked={rows.every(r => r.on)} onChange={e => onChange({ ...state, edits: Object.fromEntries(rows.map(r => [r.key, { ...state.edits[r.key], on: e.target.checked }])) })} data-testid="variant-all" /></th>
-        {state.axes.filter(a => a.values.length).map(a => <th key={a.name}>{a.name}</th>)}
+        <th data-label={tx('Tick all')}><input type="checkbox" aria-label={tx('Tick all')} checked={rows.every(r => r.on)} onChange={e => onEdits({ ...edits, ...Object.fromEntries(rows.map(r => [r.key, { ...edits[r.key], on: e.target.checked }])) })} data-testid="variant-all" /></th>
+        {axes.filter(a => a.values.length).map(a => <th key={a.name}>{a.name}</th>)}
         <th>{tx('SKU / Part Number')}</th><th className="var-name">{tx('Item name')}</th><th className="var-desc">{tx('Description')}</th><th>{tx('Barcode')}</th><th>{tx('Unit')}</th><th className="num">{tx('Cost')}</th><th className="num">{tx('Price')}</th></tr></thead>
         <tbody>{rows.map((r, i) => <tr key={r.key} className={r.on ? undefined : 'muted'} data-testid={`variant-row-${i}`}>
           <td><input type="checkbox" checked={r.on} onChange={e => edit(r.key, { on: e.target.checked })} aria-label={`Make ${r.name}`} data-testid={`variant-on-${i}`} /></td>
-          {state.axes.filter(a => a.values.length).map(a => <td key={a.name} className="var-val" data-label={a.name}>{r.values[a.name]}</td>)}
+          {axes.filter(a => a.values.length).map(a => <td key={a.name} className="var-val" data-label={a.name}>{r.values[a.name]}</td>)}
           <td className="var-sku" data-label={tx('SKU / Part Number')}><input value={r.sku} title={r.sku} disabled={!r.on} onChange={e => edit(r.key, { sku: e.target.value.toUpperCase() })} aria-label={`SKU of ${r.name}`} data-testid={`variant-sku-${i}`} />
             {r.on && problems[r.key] && <span className="field-error-msg" role="note" data-testid={`variant-problem-${i}`}>{problems[r.key]}</span>}</td>
           <td className="var-name" data-label={tx('Item name')}><input value={r.name} title={r.name} disabled={!r.on} onChange={e => edit(r.key, { name: e.target.value })} aria-label={`Name of ${r.key}`} data-testid={`variant-name-${i}`} /></td>
@@ -95,5 +104,5 @@ export function VariantBuilder({ catId, fam, state, onChange }: { catId?: string
           <td className="num" data-label={tx('Cost')}><input type="number" min={0} step={0.01} value={r.cost} disabled={!r.on} onChange={e => edit(r.key, { cost: e.target.value })} aria-label={`Cost of ${r.name}`} data-testid={`variant-cost-${i}`} style={{ width: 80 }} /></td>
           <td className="num" data-label={tx('Price')}><input type="number" min={0} step={0.01} value={r.price} disabled={!r.on} onChange={e => edit(r.key, { price: e.target.value })} aria-label={`Price of ${r.name}`} data-testid={`variant-price-${i}`} style={{ width: 80 }} /></td>
         </tr>)}</tbody></table></div>}
-  </div>
+  </>
 }

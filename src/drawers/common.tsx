@@ -21,9 +21,10 @@ import { pageState, removeLines, restoreLines, setMany, toggle } from '../lib/se
 import { fmtAED, fmtDate, fmtQty, currencyCode } from '../lib/util'
 import { DescInput, WithTax } from '../components/LinePrice'
 import { priceRate, useItemRate } from '../lib/priceTax'
-import { CustomerPriceTag } from '../components/CustomerPriceTag'
+import { CustomerPriceTag, LastPriceTag } from '../components/CustomerPriceTag'
 import { customerPriceOn, customerPriceList } from '../lib/engine'
 import { fmtFx } from '../lib/currency'
+import { lastPriceFor, lastPriceIn, useLastPrices } from '../lib/lastPrices'
 import type { CatNode, Item } from '../lib/types'
 import { itemFindText } from '../lib/itemFind'
 import { TaxCodeSelect } from '../components/TaxCodeSelect'
@@ -76,13 +77,15 @@ const AddItemSelect = memo(function AddItemSelect({ choices, avail, nodes, onPic
  *  adds a carton. Each line can be entered in any of the item's units, or as mixed units. */
 /** BR-98: what a line of a saved document may no longer change (see LineEditor's locks). */
 export interface LineLock { keep?: boolean; price?: boolean; unit?: boolean; all?: boolean; minQty?: number; note?: string }
-export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaultDisc, info, side = 'stock', withDisc, withNet, withVat, fx, stockAt, pick, pickRefused, rateTools, taxCol, locks, party, priceOf, wh, lots }: {
+export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaultDisc, info, side = 'stock', withDisc, withNet, withVat, fx, stockAt, pick, pickRefused, rateTools, taxCol, locks, party, priceOf, wh, lots, startsFilled }: {
+  /** The form filled in the lines it opens with (an order started from Low Stock), so they take the last price too; a saved document's own never change. */
+  startsFilled?: boolean
   /** 27 Dec: the lines bring goods into stock, so an item tracked by batch asks for its batch number and expiry under the quantity. */
   lots?: boolean
   /** The document's own warehouse: named first on each item in Add item (client, 26 Dec). */
   wh?: string
   lines: EditLine[]; onChange: (l: EditLine[]) => void; amountLabel?: string
-  /** The price a new line starts at, per the item's own unit. uom: the unit the line is in (a customer price may be set for it, BR-103). */
+  /** The price a new line starts at when the customer or supplier has no last price for the item (27 Dec), per the item's own unit. uom: the unit the line is in (a customer price may be set for it, BR-103). */
   defaultAmount?: (it: Item, uom?: string) => number
   /** BR-103: whose customer prices apply and on which date: each line whose item has one shows "Customer price until …". */
   priceOf?: { customerId?: string; date?: string }
@@ -137,37 +140,63 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaul
   const at = insertAt != null && insertAt < lines.length ? insertAt : null
   // a line added or removed some other way ends the insert, so it never lands above the wrong line
   useEffect(() => { setInsertAt(null) }, [lines.length])
-  // the customer's default discount % (stationery checklist 2.6) starts each new line; not one at the customer's own fixed price (BR-103), which is their price already
-  const discIn = (sku: string, uom?: string) => withDisc && defaultDisc && defaultDisc > 0 && !customerPriceOn(idx.data, priceOf?.customerId, sku, priceOf?.date, uom) ? { disc: defaultDisc } : {}
+  // 27 Dec (client): a line starts at the price this customer last paid for the item, or that was last paid to this supplier,
+  // and stays open to change. The customer's own fixed price (BR-103), agreed for a period, comes first; with no last price
+  // the form's own default, as before.
+  const partyId = party ?? priceOf?.customerId
+  const last = useLastPrices(defaultAmount ? side : 'stock', partyId)
+  /** What a line starts from: kept from one render to the next, to know a line still at what the customer or supplier before gave it. */
+  const now = { partyId, book: last.book, fx, disc: withDisc ? defaultDisc : undefined, base: defaultAmount, date: priceOf?.date, list: priceOf ? customerPriceList(idx.data, partyId)?.list.id : undefined }
+  type Terms = typeof now
+  const unitOf = (l: EditLine) => l.mix ? undefined : l.uom
+  const fixed = (c: Terms, sku: string, uom?: string) => side === 'sell' && priceOf ? customerPriceOn(idx.data, c.partyId, sku, c.date, uom) : undefined
+  const lastRow = (c: Terms, it: Item, uom?: string) => {
+    const r = c.partyId && !fixed(c, it.sku, uom) ? lastPriceIn(c.book, it, uom) : undefined
+    // a sale at an agreed price whose period is over: lines start from the price list again, as the Customer prices screen says
+    const then = r && side === 'sell' ? customerPriceOn(idx.data, c.partyId, it.sku, r.date, r.uom) : undefined
+    return then && Math.abs(then.perBase - r!.price) < 0.00005 ? undefined : r
+  }
+  const lastOf = (c: Terms, it: Item, uom?: string) => { const r = lastRow(c, it, uom); return r && lastPriceFor(r, c.fx) }
+  const priceIn = (c: Terms, it: Item, uom?: string) => c.base ? lastOf(c, it, uom) ?? amountIn(it, uom ?? it.uom, c.base(it, uom)) : undefined
+  // the customer's default discount % (stationery checklist 2.6) starts each new line; not one at the customer's own fixed price
+  // (BR-103), nor at the price they last paid, which has its discount in it already
+  const discOf = (c: Terms, it: Item, uom?: string, own = true) => c.disc && c.disc > 0 && !fixed(c, it.sku, uom) && !(own && lastRow(c, it, uom)) ? c.disc : undefined
+  const same = (a?: number, b?: number) => a === b || (a != null && b != null && Math.abs(a - b) < 0.00005)
+  /** what this form filled in, by item: a line at any other price was typed, or is a saved document's own, and keeps it */
+  const filled = useRef(new Map<string, number | undefined>(startsFilled ? lines.map(l => [l.sku, l.amount]) : []))
+  const ours = (l: EditLine) => filled.current.has(l.sku) && same(l.amount, filled.current.get(l.sku))
+  const start = (it: Item, uom?: string) => { const amount = priceIn(now, it, uom), disc = discOf(now, it, uom); filled.current.set(it.sku, amount); return { amount, ...(disc ? { disc } : {}) } }
   // 22 Dec: the customer chosen or changed after the items: a line still at the last customer's price and standing discount
   // (or at the standard price, before one was chosen) takes the new customer's; a price or discount typed on the line stays.
-  // A saved document or draft opened again keeps its own.
-  const custId = priceOf?.customerId
-  const custList = priceOf ? customerPriceList(idx.data, custId)?.list : undefined
-  const startedAs = useRef({ custId, disc: defaultDisc, list: custList })
+  // A saved document or draft opened again keeps its own. 27 Dec: the same on a purchase for the supplier, whose last prices
+  // come from the server a moment after they are chosen.
+  const terms = useRef(now), due = useRef(!!startsFilled), before = useRef(lines)
   useEffect(() => {
-    const was = startedAs.current, now = { custId, disc: defaultDisc, list: custList }
-    if (was.custId === now.custId && was.disc === now.disc && was.list?.id === now.list?.id) return
-    startedAs.current = now
-    if (side !== 'sell' || !priceOf || !lines.length) return
-    const unit = (l: EditLine) => l.mix ? undefined : l.uom
-    const own = (l: EditLine, c: typeof now) => customerPriceOn(idx.data, c.custId, l.sku, priceOf.date, unit(l))
-    const disc = (l: EditLine, c: typeof now) => withDisc && c.disc && !own(l, c) ? c.disc : 0
-    const price = (l: EditLine, it: Item, c: typeof now) => amountIn(it, unit(l) ?? it.uom, own(l, c)?.perBase ?? c.list?.prices[l.sku] ?? it.price)
+    const was = terms.current
+    const changed = was.partyId !== now.partyId || was.disc !== now.disc || was.list !== now.list
+    // lines put on together with the party (a supplier's bill read from its file) are at that paper's own prices
+    if (changed && defaultAmount) for (const l of lines) if (before.current.includes(l)) { const it = idx.items.get(l.sku); if (it && !ours(l) && same(l.amount, priceIn(was, it, unitOf(l)))) filled.current.set(l.sku, l.amount) }
+    terms.current = now; before.current = lines
+    due.current ||= changed || !last.ready
+    if (!due.current || !last.ready) return
+    due.current = false
+    if (!defaultAmount || side === 'stock' || !lines.length) return
     const next = lines.map(l => {
-      const it = idx.items.get(l.sku), patch: Partial<EditLine> = {}
-      if ((l.disc ?? 0) === disc(l, was) && disc(l, now) !== disc(l, was)) patch.disc = disc(l, now) || undefined
-      if (defaultAmount && it && l.amount != null && Math.abs(l.amount - (price(l, it, was) ?? NaN)) < 0.00005 && price(l, it, now) !== l.amount) patch.amount = price(l, it, now)
-      return Object.keys(patch).length ? { ...l, ...patch } : l
+      const it = idx.items.get(l.sku), lk = locks?.(l.sku), u = unitOf(l)
+      if (!it || lk?.all || lk?.price) return l
+      const mine = ours(l), patch: Partial<EditLine> = {}
+      if (withDisc && side === 'sell' && [discOf(was, it, u, mine), discOf(was, it, u, false)].some(x => (x ?? 0) === (l.disc ?? 0))) patch.disc = discOf(now, it, u, mine)
+      if (mine) { patch.amount = priceIn(now, it, u); filled.current.set(l.sku, patch.amount) }
+      return same(patch.amount, mine ? l.amount : undefined) && (!('disc' in patch) || patch.disc === l.disc) ? l : { ...l, ...patch }
     })
     if (next.some((l, i) => l !== lines[i])) onChange(next)
-  }) // every render: it acts only when the customer, their discount or their price list is not what it was
+  }) // every render: it acts only when the party, their discount or their price list is not what it was, or their last prices came
   const placed = (base: EditLine[], fresh: EditLine[]) => at == null ? [...base, ...fresh] : [...base.slice(0, at), ...fresh, ...base.slice(at)]
   const add = (it: Item, uom?: string) => {
     const u = uom ?? docUnit(it, side), f = factorOf(it, u)
     const ex = lines.find(l => l.sku === it.sku)
     if (ex) onChange(lines.map(l => (l.sku === it.sku ? { ...l, qty: l.qty + f } : l)))
-    else onChange(placed(lines, [{ sku: it.sku, qty: f, uom: u, amount: amountIn(it, u, defaultAmount?.(it, u)), ...discIn(it.sku, u) }]))
+    else onChange(placed(lines, [{ sku: it.sku, qty: f, uom: u, ...start(it, u) }]))
     setInsertAt(null)
   }
   /** Find items (BR-22 to BR-25, BR-64): what the picker's basket holds, added in one go. One line per item, as before:
@@ -189,7 +218,7 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaul
       const nf = fresh.find(l => l.sku === it.sku)
       if (ex) next = next.map(l => (l.sku === it.sku ? { ...l, qty: l.qty + qty } : l))
       else if (nf) nf.qty += qty
-      else fresh.push({ sku: it.sku, qty, uom: e.uom, amount: amountIn(it, e.uom, defaultAmount?.(it, e.uom)), ...discIn(it.sku, e.uom) })
+      else fresh.push({ sku: it.sku, qty, uom: e.uom, ...start(it, e.uom) })
     }
     onChange(placed(next, fresh))
     setInsertAt(null)
@@ -264,7 +293,7 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaul
       </div>
       {finding && <ItemPicker ctx={side} key={findCat ?? ''} startCat={findCat} insight={server && (side === 'sell' || side === 'buy') ? { mode: side === 'sell' ? 'sales' : 'purchase', party } : undefined} kept={kept.current} onKeep={keep} onClose={() => { setFinding(false); setFindCat(undefined) }} onAdd={addMany} onDoc={onDoc} stockAt={stockAt}
         allow={sku => { const it = idx.items.get(sku); if (!it) return tr('This item is not in your item list yet: reload the page.'); return pick && !pick(it) ? (pickRefused?.(it) ?? `${it.sku} ${tr('cannot be added here.')}`) : null }}
-        rateOf={amountLabel ? (sku, u) => { const it = idx.items.get(sku); if (!it) return undefined; const a = amountIn(it, u, defaultAmount?.(it, u)); return a == null ? undefined : money(a * factorOf(it, u)) } : undefined} />}
+        rateOf={amountLabel ? (sku, u) => { const it = idx.items.get(sku); if (!it) return undefined; const a = priceIn(now, it, u); return a == null ? undefined : money(a * factorOf(it, u)) } : undefined} />}
       {multi && ticked.size > 0 && <div className="sel-bar sel-bar-lines" role="region" aria-label={tr('Selected lines')} data-testid="lines-sel-bar">
         <b data-testid="lines-sel-count">{tfsel(ticked.size === 1 ? '{n} line selected' : '{n} lines selected', { n: ticked.size })}</b>
         <span className="sel-bar-acts"><Btn size="sm" variant="danger" icon={<Trash2 size={14} />} onClick={() => setAsking(true)} data-testid="lines-remove-selected">Remove selected</Btn></span>
@@ -333,7 +362,9 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaul
                     const v = e.target.value
                     if (v === MIX) { setLine(i, { mix: true, uom: it.uom }); return }
                     const nf = factorOf(it, v)
-                    setLine(i, { mix: false, uom: v, qty: Math.max(1, Math.round(l.qty / f)) * nf, amount: amountIn(it, v, defaultAmount && side === 'sell' ? defaultAmount(it, v) : l.amount) })
+                    // a sales line, and a purchase line still at the price filled in, takes the price for the unit chosen
+                    const wasDisc = discOf(now, it, l.uom), again = defaultAmount && (side === 'sell' || (side === 'buy' && ours(l))) ? start(it, v) : { amount: l.amount }
+                    setLine(i, { mix: false, uom: v, qty: Math.max(1, Math.round(l.qty / f)) * nf, amount: again.amount, ...(side === 'sell' && withDisc && (wasDisc ?? 0) === (l.disc ?? 0) ? { disc: discOf(now, it, v) } : {}) })
                   }}>
                     {unitsOf(it).map(u => <option key={u.uom} value={u.uom}>{u.factor === 1 ? u.uom : nestedLabel(it, u)}</option>)}
                     <option value={MIX}>{tr('Mixed units…')}</option></WrapSelect> : <span className="muted">{it?.uom}</span>}
@@ -342,7 +373,7 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaul
                   {it?.uoms?.length ? <small className="qty-tip" role="note" data-testid={`qty-tip-${l.sku}`}>{qtyTip(it, l.qty, l.mix ? { mix: true } : { uom: l.uom })}</small> : null}</span>
                   {lots && <BatchBoxes sku={l.sku} qty={l.qty} lot={l.lot} onChange={lot => setLine(i, { lot })} testid="line" />}</td>
                 {amountLabel && <td className="num lc-amt" data-label={`${tr(amountLabel)} (${cur})`}><input type="number" min={0} step={0.01} inputMode="decimal" className="amt" disabled={!!(lk?.all || lk?.price)} value={l.amount != null ? Math.round(l.amount * f / fr * 100) / 100 : ''} aria-label={`${amountLabel} for ${l.sku}`} data-testid={`amt-${l.sku}`}
-                  onChange={e => setLine(i, { amount: Number(e.target.value) * fr / f })} />{rateTools?.(l.sku)}{priceOf && <CustomerPriceTag customerId={priceOf.customerId} date={priceOf.date} sku={l.sku} uom={l.mix ? undefined : l.uom} amount={l.amount} money={money} />}{(f > 1 || l.mix) && <small className="muted uom-eq">{tr('per')} {l.mix ? it?.uom : l.uom}</small>}</td>}
+                  onChange={e => setLine(i, { amount: Number(e.target.value) * fr / f })} />{rateTools?.(l.sku)}{priceOf && <CustomerPriceTag customerId={priceOf.customerId} date={priceOf.date} sku={l.sku} uom={l.mix ? undefined : l.uom} amount={l.amount} money={money} />}{it && defaultAmount && same(l.amount, lastOf(now, it, unitOf(l))) && l.amount != null && <LastPriceTag last={lastRow(now, it, unitOf(l))!} sku={l.sku} />}{(f > 1 || l.mix) && <small className="muted uom-eq">{tr('per')} {l.mix ? it?.uom : l.uom}</small>}</td>}
                 {amountLabel && <td className="num lc-incl" data-label={`${tr('With tax')} (${cur})`}><WithTax bare sku={l.sku} excl={l.amount != null ? l.amount * f / fr : undefined} rate={rateFor(l)} disabled={!!(lk?.all || lk?.price)} onExcl={x => setLine(i, { amount: x * fr / f })} /></td>}
                 {withDisc && <td className="num lc-disc" data-label={tr('Disc %')}><input type="number" min={0} max={99} step={0.5} inputMode="decimal" className="amt disc" disabled={!!(lk?.all || lk?.price)} value={l.disc ?? ''} placeholder="0" aria-label={`Discount % for ${l.sku}`} data-testid={`disc-${l.sku}`}
                   onChange={e => setLine(i, { disc: e.target.value === '' ? undefined : Math.max(0, Math.min(99, Number(e.target.value))) })} /></td>}

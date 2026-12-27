@@ -255,6 +255,7 @@ export const R12_AR: Record<string, string> = {
   'The kind of stock movement, such as receipt, delivery or transfer.': 'نوع حركة المخزون، مثل الاستلام أو التسليم أو التحويل.',
   'What is still outstanding: for a customer what they owe, for a supplier what you owe, for a leave type the days left.': 'ما لا يزال مستحقاً: للعميل ما يدين به، وللمورد ما تدين به أنت، ولنوع الإجازة الأيام المتبقية.',
   'The cost of one unit.': 'تكلفة الوحدة الواحدة.',
+  'The cost of one unit. On a purchase it starts at the last price you paid this supplier; you can change it.': 'تكلفة الوحدة الواحدة. في الشراء تبدأ بآخر سعر دفعته لهذا المورد، ويمكنك تغييرها.',
   'Where the record stands now, such as Draft, Open or Closed. It decides which actions are offered next.': 'وضع السجل الآن، مثل مسودة أو مفتوح أو مغلق. يحدد الإجراءات المتاحة بعد ذلك.',
   'The number of days.': 'عدد الأيام.',
   'Stock you can still sell or move: on hand less what is already promised to orders.': 'المخزون الذي لا يزال بإمكانك بيعه أو نقله: الموجود ناقص ما وُعد به للطلبات.',
@@ -270,4 +271,5 @@ export const R12_AR: Record<string, string> = {
   'The sales order this line comes from. Click its number to open the order.': 'أمر البيع الذي جاء منه هذا البند. انقر على رقمه لفتح الأمر.',
   'The quantity, in the unit shown.': 'الكمية، بالوحدة المعروضة.',
   'The price of one unit, before VAT.': 'سعر الوحدة الواحدة، قبل ضريبة القيمة المضافة.',
+  'The price of one unit, before VAT. It starts at the last price this customer or supplier had for the item; you can change it.': 'سعر الوحدة الواحدة، قبل ضريبة القيمة المضافة. يبدأ بآخر سعر لهذا العميل أو المورد للصنف، ويمكنك تغييره.',
 }

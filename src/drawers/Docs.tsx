@@ -74,7 +74,8 @@ import { audit, createPOWithApproval } from '../lib/approvals'
 import { RoundOff, RoundOffShown, TotalDiscount, roundShown, typed } from '../components/Adjust'
 import { addDays, cx, daysBetween, fmtAED, fmtDate, fmtQty, round2, today, currencyCode } from '../lib/util'
 import { tracking } from '../lib/stock'
-import { belowBottom, controlsOf, discountSummary, lastPurchaseRate, lastSaleRate, overdueInvoices, retagInvoice, salesmanForCustomer, salesmanName, salesmenOf } from '../lib/trade'
+import { lastPriceIn, useLastPrices } from '../lib/lastPrices'
+import { belowBottom, controlsOf, discountSummary, lastSaleRate, overdueInvoices, retagInvoice, salesmanForCustomer, salesmanName, salesmenOf } from '../lib/trade'
 import { customerExposure, billsOrder, soReserves, deliveredQty } from '../lib/engine'
 import { countryName } from '../lib/trade'
 import { EInvoicePanel } from '../pages/EInvoicing'
@@ -629,12 +630,9 @@ export function PONew({ preset, amend }: { preset?: { sku?: string; wh?: string;
   }, 0)) : net * VAT_RATE
   const [fxp, setFxp] = useState<FxPick>(() => amendPo ? fxKept(amendPo.fx) : fxPick(idx.data, idx.data.suppliers.find(s => s.id === supplierId)?.currency, today()))
   const pickSupplier = (v: string) => { setSup(v); setFxp(fxPick(idx.data, idx.data.suppliers.find(s => s.id === v)?.currency, today())) }
-  // 26 Dec: taking the suggested supplier also takes their last price, on lines still at the price filled in for the one before
-  const useBest = (v: string) => {
-    const filled = (id: string, sku: string) => (id ? lastPurchaseRate(idx.data, id, sku)?.price : undefined) ?? cost(sku)
-    setLines(lines.map(l => (l.sku && l.amount === filled(supplierId, l.sku) ? { ...l, amount: filled(v, l.sku) } : l)))
-    pickSupplier(v)
-  }
+  // 26 Dec: taking the suggested supplier also takes their last price, on lines still at the price filled in for the one before.
+  // 27 Dec: so does choosing any supplier, on every purchase form (LineEditor)
+  const lastBuys = useLastPrices('buy', supplierId || undefined).book
   // stock already on order or free in another warehouse: shown under each line, and asked about before the order is issued
   const buy = useBuyChecks(wh, lines.map(l => l.sku))
   // round 7: an order being changed is not "already on order" for itself (it warned about its own lines before)
@@ -680,20 +678,20 @@ export function PONew({ preset, amend }: { preset?: { sku?: string; wh?: string;
       {amendPo && !afterReceipt && <p className="info-note" data-testid="po-amend-note">Changing <b>{amendPo.no}</b>: change any quantity or cost, add items or remove lines. Nothing has been received on it yet.</p>}
       {amendPo && afterReceipt && <p className="info-note" data-testid="po-amend-note">Changing <b>{amendPo.no}</b> after goods came in: add items, raise quantities, change the expected date, and change lines with nothing received yet. A received line keeps its price, unit{showTax ? <> and tax code</> : null} and cannot go below what came in; a line on a supplier bill is locked. The supplier, warehouse and currency stay.</p>}
       <div className="form-grid">
-        <Field label="Supplier"><MasterSelect kind="supplier" value={supplierId} onChange={pickSupplier} testid="po-supplier" disabled={afterReceipt}><option value="">{tx('Choose supplier…')}</option>{idx.data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>{supplierId && <PartyBalance type="suppliers" id={supplierId} />}{!afterReceipt && <BestSupplier skus={lines.map(l => l.sku)} current={supplierId} onUse={useBest} testid="po-best" />}</Field>
+        <Field label="Supplier"><MasterSelect kind="supplier" value={supplierId} onChange={pickSupplier} testid="po-supplier" disabled={afterReceipt}><option value="">{tx('Choose supplier…')}</option>{idx.data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>{supplierId && <PartyBalance type="suppliers" id={supplierId} />}{!afterReceipt && <BestSupplier skus={lines.map(l => l.sku)} current={supplierId} onUse={pickSupplier} testid="po-best" />}</Field>
         <WhSelect label="Deliver to" value={wh} onChange={setWh} disabled={afterReceipt} />
         <Field label="Expected delivery"><input type="date" value={expected} min={today()} onChange={e => setExp(e.target.value)} /></Field>
         {afterReceipt ? <Field label="Currency"><div className="muted" data-testid="po-currency-kept">{amendPo!.fx ? `${amendPo!.fx.currency} · ${tx('rate kept from the order')}` : currencyCode()}</div></Field>
           : <CurrencyPicker value={fxp} onChange={setFxp} date={today()} partyCurrency={idx.data.suppliers.find(s => s.id === supplierId)?.currency} side="suppliers" allowed={allowedCurrencies(idx.data.suppliers.find(s => s.id === supplierId))} kept={amendPo && amendPo.supplierId === supplierId ? amendPo.fx?.currency ?? currencyCode() : undefined} testid="po" />}
       </div>
-      <LineEditor side="buy" withDisc={server} pick={server ? transferable : undefined} pickRefused={i => notOnPO(i.sku)} wh={wh} party={supplierId || undefined} locks={afterReceipt ? lockOf : undefined} fx={fxp.currency === currencyCode() ? undefined : { currency: fxp.currency, rate: pickRate(fxp) }} lines={lines} onChange={setLines} amountLabel="Unit cost" defaultAmount={i => (supplierId ? lastPurchaseRate(idx.data, supplierId, i.sku)?.price : undefined) ?? cost(i.sku)} taxCol={showTax && taxCodes ? { all: taxCodes, choices: taxChoices(taxCodes, 'buy', supVat), defaultFor: buyTax } : undefined}
-        info={sku => { const last = supplierId ? lastPurchaseRate(idx.data, supplierId, sku) : undefined; const it = idx.items.get(sku)
+      <LineEditor side="buy" withDisc={server} pick={server ? transferable : undefined} pickRefused={i => notOnPO(i.sku)} wh={wh} party={supplierId || undefined} locks={afterReceipt ? lockOf : undefined} fx={fxp.currency === currencyCode() ? undefined : { currency: fxp.currency, rate: pickRate(fxp) }} lines={lines} onChange={setLines} amountLabel="Unit cost" startsFilled={!amendPo} defaultAmount={i => cost(i.sku)} taxCol={showTax && taxCodes ? { all: taxCodes, choices: taxChoices(taxCodes, 'buy', supVat), defaultFor: buyTax } : undefined}
+        info={sku => { const it = idx.items.get(sku), last = lastPriceIn(lastBuys, it, lines.find(l => l.sku === sku)?.uom)
         // BRD v1.2, BR-49: one compact row of flags per line; each flag's detail opens over the line on hover, focus or tap
         return <>{badLines.includes(sku) && <span className="neg" role="status" data-testid={`po-nonstock-${sku}`}>{notOnPO(sku)}</span>}<LineFlags className="so-checks" testid={`line-flags-${sku}`}>
           {wh && !it?.kind && <LineFlag icon={<Package size={12} aria-hidden />} label={<>{fmtQty(st.onHand(sku, wh))} {tx('here')}</>} testid={`onhand-${sku}`}><span>On hand here: <b>{st.onHand(sku, wh)}</b> {it?.uom}</span></LineFlag>}
           {supplierId && <LineFlag icon={<Clock size={12} aria-hidden />} label={last ? <>{tx('Last')} {fmtAED(last.price)}</> : tx('First from them')} testid={`last-cost-flag-${sku}`}>
             <span data-testid={`last-cost-${sku}`}>{last ? <>Last rate from this supplier: <b>{fmtAED(last.price)}</b> on {fmtDate(last.date)} ({last.doc})</> : 'Not bought from them before'}</span></LineFlag>}
-          <SupplierPick sku={sku} current={supplierId} onUse={setSup} /><BuyWarning check={checks[sku]} wh={wh} qty={lines.find(l => l.sku === sku)?.qty ?? 0} /></LineFlags></> }}
+          <SupplierPick sku={sku} current={supplierId} onUse={pickSupplier} /><BuyWarning check={checks[sku]} wh={wh} qty={lines.find(l => l.sku === sku)?.qty ?? 0} /></LineFlags></> }}
         rateTools={sku => <PriceHistoryButton sku={sku} side="purchase" partyId={supplierId || undefined} />} />
       {server && <div className="form-grid" data-testid="po-discounts"><Field label="Discount on the whole order (AED)" hint="Spread over the lines by their net, after any line discount. VAT is on what is left."><input type="number" min={0} step={0.01} value={docDisc} placeholder="0.00" disabled={afterReceipt} title={afterReceipt ? tx('Goods came in at the discounted cost, so the order discount stays.') : undefined} onChange={e => setDocDisc(e.target.value)} data-testid="po-doc-discount" /></Field></div>}
       {server && <div className="totals"><RoundOff value={roundOff} onChange={setRoundOff} before={round2(net + poVat)} testid="po-round-off" {...(fxp.currency === currencyCode() ? {} : { rate: pickRate(fxp), currency: fxp.currency })} /></div>}
@@ -998,6 +996,7 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines
   const invTotalForDraft = () => Math.round((net + vatAmt + ro) * 100) / 100
   // client 26 Dec: an advance received on account is tagged on the invoice it is for
   const adv = useAdvancePick({ on: !!direct, customerId, branchId: idx.whs.get(wh)?.branchId ?? '', date: invDate, total: invTotalForDraft(), initial: pdf.adv })
+  const lastSold = useLastPrices('sell', customerId || undefined).book
   const cust = d.customers.find(c => c.id === customerId)
   const late = customerId && ctl.creditDays !== 'off' ? overdueInvoices(d, customerId) : []
   const exposure = customerId ? customerExposure(d, customerId) : 0
@@ -1020,7 +1019,7 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines
   const checks = (sku: string, qty: number) => {
     const l = lines.find(x => x.sku === sku), it = idx.items.get(sku)
     const unitNet = (l?.amount ?? 0) * (1 - (l?.disc ?? 0) / 100) * factor
-    const last = customerId ? lastSaleRate(d, customerId, sku) : undefined
+    const last = customerId ? lastPriceIn(lastSold, idx.items.get(sku), lines.find(l => l.sku === sku)?.uom) ?? lastSaleRate(d, customerId, sku) : undefined // the same figure the line starts at
     // round 7: an order being changed holds stock for itself; that stock is free for its own lines (it showed as Backordered)
     const own = amendSo && amendSo.wh === wh && soReserves(amendSo) ? (() => { const ol0 = amendSo.lines.find(x => x.sku === sku); return ol0 ? Math.max(0, ol0.qty - deliveredQty(amendSo, sku)) : 0 })() : 0
     const free = wh && !it?.kind ? st.net(sku, wh) + own : 0
