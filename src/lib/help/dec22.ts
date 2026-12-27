@@ -12,7 +12,7 @@ export const DEC22_WORKFLOWS: Workflow[] = [
     steps: [
       { title: 'Save a draft', screen: 'sales:orders', clicks: [
         { do: 'Fill in the document and click Save.', see: 'It is a Draft. Orders, quotations and requests keep their own number; deliveries, invoices, receipts, bills, payments, returns, cheques, journals and stock entries get a draft number (DRF) until they are posted.' },
-        { do: 'Click Edit to change it or Delete draft to drop it.', see: 'Nothing has to be reversed, because nothing was posted.' },
+        { do: 'Click Edit to change it or Delete to drop it.', see: 'Nothing has to be reversed, because nothing was posted.' },
       ] },
       { title: 'Find your drafts', screen: 'reports:home', clicks: [
         { do: 'Home lists your own drafts under My drafts. Every list also has a Draft tab with a count.', see: 'Drafts older than 30 days are marked in red.' },
@@ -110,14 +110,14 @@ export const DEC22_WORKFLOWS: Workflow[] = [
     ],
     mistakes: ['Receiving the full quantity when some is broken: report it on the line, or your stock will be wrong.', 'Using New transfer to ask for stock: that sends stock. Use Request stock to ask for it.'] },
   { id: 'amend-delete', area: 'Money', title: 'Correct a posted document: amend, delete or reverse', who: 'Owner and Finance',
-    intro: 'A mistake was found after posting. Amend keeps the number and date and replaces the posting. Delete removes it. A return or credit note reverses it and leaves both on record. Workflow Studio says who may amend or delete each kind of document.',
+    intro: 'A mistake was found after posting. Edit keeps the number and date and replaces the posting. Delete removes it. A return or credit note reverses it and leaves both on record. Workflow Studio says who may amend or delete each kind of document.',
     steps: [
-      { title: 'Amend', screen: 'sales:invoices', clicks: [
-        { do: 'Open the posted document and click Amend. Type the reason and click Open to amend.', see: 'The form opens with everything as it was. The date and number stay.' },
+      { title: 'Edit', screen: 'sales:invoices', clicks: [
+        { do: 'Open the posted document and click Edit, at the top beside Delete. Type the reason and click Open to edit. It is the same on a document made from an order.', see: 'The form opens with everything as it was. The date and number stay. When it cannot be edited (it is paid, or something was made from it), the reason is written at the foot.' },
         { do: 'Change what is wrong and click Save.', see: 'The old posting is reversed and the new one posted together. If the new one is refused, the old one stays as it was.' },
       ] },
       { title: 'Delete', screen: 'sales:invoices', clicks: [
-        { do: 'Click Delete at the foot of the document. If other documents were made from it, the reason it cannot be deleted is written there.' },
+        { do: 'Click Delete at the top of the document. If other documents were made from it, the reason it cannot be deleted is written at the foot.' },
         { do: 'The Owner can click Delete with linked documents, tick what goes, read What changes, type a reason and their password.', see: 'Stock and the books go back as if it was never posted. The number is not used again.' },
       ] },
       { title: 'Check what was deleted', screen: 'settings:deleted', clicks: [
@@ -136,7 +136,7 @@ export const DEC22_WORKFLOWS: Workflow[] = [
         { do: 'Choose how to spread the charges, for example by value, click Save, then Submit on the draft.', see: 'Stock comes in at the full cost and each charge becomes a bill to its own supplier.' },
       ] },
       { title: 'Or add them later', screen: 'procurement:landed-costs', clicks: [
-        { do: 'Click Add landed cost, choose the goods receipt (of one order, several, or none), type the charges, click Save, then Submit on the draft.', see: 'The cost of what is still in stock goes up.' },
+        { do: 'Click Add landed cost, choose the goods receipt (of one order, several, or none) and type the charges. Each charge has its own supplier and invoice number; the ones at the top fill them all. For a charge that is not in the list choose + New charge type. Click Save, then Submit on the draft.', see: 'The cost of what is still in stock goes up, and each supplier invoice becomes its own bill.' },
       ] },
     ],
     mistakes: ['Recording the freight bill as an expense: margins then look better than they are.'] },
@@ -190,7 +190,7 @@ export const DEC22_SCREENS: Record<string, Add> = {
       { do: 'Accounts, stock and staff entries holds the same switch for journals, post-dated cheques, stock entries, landed cost, stock counts, expense claims and leave requests.' },
     ] },
     { title: 'Say who may amend or delete after posting', clicks: [
-      { do: 'On a delivery note, invoice, goods receipt, bill or payment, choose Owner and Finance, Owner only, or nobody.', see: 'Amend and Delete show on the posted document only to them.' },
+      { do: 'On a delivery note, invoice, goods receipt, bill or payment, choose Owner and Finance, Owner only, or nobody.', see: 'Edit and Delete show on the posted document only to them.' },
     ] },
   ], flows: ['approval-setup', 'draft-submit'], terms: ['Draft', 'Approval'] },
   'reports:approvals': { steps: [
@@ -240,7 +240,7 @@ export const DEC22_SCREENS: Record<string, Add> = {
   ] },
   'sales:invoices': { steps: [
     { title: 'Correct an invoice after posting', clicks: [
-      { do: 'Owner and Finance: open it, click Amend, type the reason and click Open to amend. Change it and Save.', see: 'The number and date stay; the old posting is replaced.' },
+      { do: 'Owner and Finance: open it, click Edit, type the reason and click Open to edit. Change it and Save.', see: 'The number and date stay; the old posting is replaced.' },
     ] },
   ], flows: ['amend-delete'] },
   'reports:builder': { steps: [
@@ -296,7 +296,7 @@ export const SERVER_MASTER_HELP: Record<string, ScreenHelp> = {
 export const DEC22_TERMS: Term[] = [
   { term: 'Submit', meaning: 'The button that moves a draft on: to an approver if Workflow Studio asks for one, otherwise straight to posted.' },
   { term: 'Draft number (DRF)', meaning: 'The temporary number of a saved draft. The document gets its own number, such as INV or GRN, when it is posted.' },
-  { term: 'Amend', meaning: 'Correct a posted document with a reason. It keeps its number and date; the old posting is replaced by the new one.' },
+  { term: 'Edit after posting', meaning: 'Correct a posted document with a reason. It keeps its number and date; the old posting is replaced by the new one.' },
   { term: 'Workflow Studio', meaning: 'The screen where the Owner decides which steps are used, what needs approval and by whom.' },
   { term: 'Canvas', meaning: 'The chart view in Workflow Studio. It shows and changes the same approval rules as the Simple view.' },
   { term: 'View progress', meaning: 'The link on a document that shows what is done, who it waits for and what comes next.' },

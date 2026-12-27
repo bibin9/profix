@@ -254,7 +254,7 @@ export function BankAccountsPage() {
           empty="No bank accounts yet." /></div>
         {!banks.length && <p className="small muted">Total {fmtAED(0)}</p>}
       </Section>
-      {form && <Modal title={form.cur ? `Edit ${form.cur.bankName}` : 'New bank account'} onClose={() => setForm(null)} actions={<><Btn onClick={() => setForm(null)}>Cancel</Btn>
+      {form && <Modal entry title={form.cur ? `Edit ${form.cur.bankName}` : 'New bank account'} onClose={() => setForm(null)} actions={<><Btn onClick={() => setForm(null)}>Cancel</Btn>
         {!form.cur && <Btn disabled={!form.f.bankName.trim()} onClick={() => save(true)} data-testid="bank-save-again">Save and add another</Btn>}
         <Btn variant="primary" disabled={!form.f.bankName.trim()} onClick={() => save()} data-testid="bank-save">{form.cur ? 'Save changes' : 'Add bank account'}</Btn></>}>
         <BankFields f={form.f} set={set} setF={p => setForm(x => x && ({ ...x, f: { ...x.f, ...p } }))} isNew={!form.cur} unlinked={unlinked} closed={!form.active} setClosed={c => setForm(x => x && ({ ...x, active: !c }))} />
@@ -316,7 +316,7 @@ export function BankDrawer({ pick, typed }: { pick?: string; typed?: string }) {
   // from a document's "+ New bank account…": the required fields first, the rest behind More details
   const [more, setMore] = useState(!pick)
   return (
-    <Drawer quick title="New bank account" subtitle="Its ledger account is made with it" footer={<Actions>{pick && <button className="link small" onClick={() => setMore(m => !m)} data-testid={more ? 'quick-less' : 'quick-more'}>{more ? 'Required fields only' : 'More details'}</button>}<Btn variant="primary" perm={['finance', 'create']} disabled={!f.bankName.trim()} onClick={save} data-testid="bank-save">Add bank account</Btn></Actions>}>
+    <Drawer quick big={more} title="New bank account" subtitle="Its ledger account is made with it" footer={<Actions>{pick && <button className="link small" onClick={() => setMore(m => !m)} data-testid={more ? 'quick-less' : 'quick-more'}>{more ? 'Required fields only' : 'More details'}</button>}<Btn variant="primary" perm={['finance', 'create']} disabled={!f.bankName.trim()} onClick={save} data-testid="bank-save">Add bank account</Btn></Actions>}>
       <BankFields f={f} set={set} setF={p => setFf(x => ({ ...x, ...p }))} isNew unlinked={[]} required={!more} />
       {!more && <p className="small muted quick-note" data-testid="quick-hint">Only the required fields. Bank branch, IBAN, SWIFT, cost centre and opening balance are under More details, or later in Finance › Bank accounts.</p>}
     </Drawer>
@@ -372,7 +372,7 @@ export function IntercoServerPage() {
         <div data-testid="icx-nettings"><DataTable tools compact cols={[{ key: 'no', label: 'Netting' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'peer', label: 'With' }, { key: 'amount', label: 'Amount', type: 'aed', total: true }]}
           rows={v!.nettings.map(n => ({ _id: n.id, no: n.docNo, date: n.date, peer: n.peerName, amount: Number(n.amount) }))} /></div>
       </Section>}
-      {ch && <Modal title="New inter-company charge" onClose={() => setCh(null)} actions={<><Btn variant="primary" disabled={!ch.memo.trim() || !(Number(ch.net) > 0)} onClick={raise} data-testid="icx-save">Raise charge</Btn><FormCtl dirty={!!(ch.memo || ch.net || !ch.vat || ch.date !== today() || ch.branchId)} onReset={() => setCh({ toCompanyId: ch.toCompanyId, memo: '', net: '', vat: true, date: today() })} onCancel={() => setCh(null)} /></>}>
+      {ch && <Modal entry title="New inter-company charge" onClose={() => setCh(null)} actions={<><Btn variant="primary" disabled={!ch.memo.trim() || !(Number(ch.net) > 0)} onClick={raise} data-testid="icx-save">Raise charge</Btn><FormCtl dirty={!!(ch.memo || ch.net || !ch.vat || ch.date !== today() || ch.branchId)} onReset={() => setCh({ toCompanyId: ch.toCompanyId, memo: '', net: '', vat: true, date: today() })} onCancel={() => setCh(null)} /></>}>
         <div className="form-grid flat">
           <Field label="Charge to"><select value={ch.toCompanyId} onChange={e => setCh({ ...ch, toCompanyId: e.target.value })} data-testid="icx-to">{postable.map(p => <option key={p.companyId} value={p.companyId}>{p.name}</option>)}</select></Field>
           <Field label="Date"><input type="date" value={ch.date} max={today()} onChange={e => setCh({ ...ch, date: e.target.value })} data-testid="icx-date" /></Field>

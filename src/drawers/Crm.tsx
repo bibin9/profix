@@ -56,11 +56,10 @@ export function LeadView({ id }: { id: string }) {
   }
   const startConvert = () => setConv({ mode: d.customers.some(c => c.name.toLowerCase() === (l.company || l.name).toLowerCase()) ? 'existing' : 'new', customerId: d.customers.find(c => c.name.toLowerCase() === (l.company || l.name).toLowerCase())?.id ?? '', items: !!l.items?.length && l.items.every(i => { const it = idx.items.get(i.sku); return !!it && !it.inactive && it.price > 0 }), deal: l.estValue > 0 || !!l.items?.length, title: `${l.company || l.name}: ${l.industry ?? 'new business'}`, amount: l.estValue, stage: l.status === 'Qualified' && openStages(d).some(s => s.key === 'Qualified') ? 'Qualified' : openStages(d)[0].key, expectedClose: addDays(today(), 30) })
   return (
-    <Drawer wide title={<>{l.no} · {l.name} <Badge tone={leadTone(l.status)}>{l.status}</Badge> <Badge tone={ratingTone(l.rating)}>{l.rating}</Badge></>}
+    <Drawer wide del={{ type: 'lead', id: l.id }} edit={!closed && <Btn perm={['crm', 'create']} icon={<Pencil size={16} />} onClick={() => openDrawer({ kind: 'lead-new', id: l.id })} data-testid="lead-edit">Edit</Btn>} title={<>{l.no} · {l.name} <Badge tone={leadTone(l.status)}>{l.status}</Badge> <Badge tone={ratingTone(l.rating)}>{l.rating}</Badge></>}
       subtitle={<>{l.designation ? `${l.designation}, ` : ''}{[l.company || (l.partyType === 'individual' ? 'Individual' : 'No company'), l.city, `owner ${l.owner}`].filter(Boolean).join(' · ')}</>}
       footer={<Actions>
         {!closed && !conv && l.status !== 'Unqualified' && <Btn perm={['crm', 'post']} variant="primary" icon={<UserCheck size={16} />} disabled={busy} onClick={startConvert} data-testid="lead-convert">Convert</Btn>}
-        {!closed && <Btn perm={['crm', 'create']} icon={<Pencil size={16} />} onClick={() => openDrawer({ kind: 'lead-new', id: l.id })} data-testid="lead-edit">Edit</Btn>}
         {!closed && l.status !== 'Unqualified' && <Btn perm={['crm', 'create']} variant="ghost" icon={<Ban size={16} />} onClick={() => setUnq('')} data-testid="lead-unqualify">Not qualified</Btn>}
         {!closed && leads(d).some(x => x.id !== l.id && x.status !== 'Converted') && <Btn perm={['crm', 'post']} variant="ghost" icon={<Merge size={16} />} onClick={() => openDrawer({ kind: 'lead-merge', id: l.id })} data-testid="lead-merge">Merge a double</Btn>}
         {l.status === 'Unqualified' && <Btn perm={['crm', 'create']} icon={<RotateCcw size={16} />} onClick={() => status('Contacted')} data-testid="lead-reopen">Reopen</Btn>}
@@ -189,7 +188,7 @@ export function ActivityForm({ id, type, related, due, time, subject }: { id?: s
     () => activityOnServer({ ...f, minutes, outcome: c.note, ...(f.done ? { outcomeId: c.id, followUp: c.next ?? null } : {}) }), existing ? 'Saved.' : f.done ? `${f.type} logged.` : `${f.type} scheduled.`).then(done => { if (done) closeDrawer() }) }
   const verb = f.type.toLowerCase(), timed = f.type !== 'Task' && f.type !== 'Email', placed = f.type === 'Meeting' || f.type === 'Visit'
   return (
-    <Drawer title={existing ? `Edit ${existing.no}` : f.done ? `Log ${f.type === 'Email' ? 'an' : 'a'} ${verb}` : `New ${verb}`} subtitle="Every follow-up has a date and an owner, so nothing slips."
+    <Drawer del={existing ? { type: 'activity', id: existing.id } : undefined} title={existing ? `Edit ${existing.no}` : f.done ? `Log ${f.type === 'Email' ? 'an' : 'a'} ${verb}` : `New ${verb}`} subtitle="Every follow-up has a date and an owner, so nothing slips."
       footer={<Actions><Btn perm={['crm', 'create']} variant="primary" disabled={busy || (f.done && !cameReady(came))} onClick={save} data-testid="act-save">{existing ? 'Save' : f.done ? `Log ${verb}` : `Schedule ${verb}`}</Btn></Actions>}>
       {!existing && <div className="seg" role="radiogroup" aria-label={tAttr('Type')}>{ACTIVITY_TYPES.map(t => <button key={t} role="radio" aria-checked={f.type === t} className={cx('seg-btn', f.type === t && 'on')} onClick={() => setF(x => ({ ...x, type: t, minutes: usualMinutes(t) }))} data-testid={`act-type-${t}`}>{typeIcon(t)} {t}</button>)}</div>}
       <div className="form-grid">

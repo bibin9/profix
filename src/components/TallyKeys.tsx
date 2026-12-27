@@ -55,7 +55,8 @@ export function TallyKeys() {
       }
       if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyP') {
         e.preventDefault()
-        const btn = [...d.querySelectorAll<HTMLButtonElement>('button:not([disabled])')].find(b => /print/i.test(b.textContent ?? ''))
+        // the document's own paper button, "Preview / PDF"; any other print button after it
+        const all = [...d.querySelectorAll<HTMLButtonElement>('button:not([disabled])')], btn = all.find(b => b.dataset.testid?.endsWith('-print')) ?? all.find(b => /print/i.test(b.textContent ?? ''))
         if (btn) btn.click(); else window.print()
       }
     }

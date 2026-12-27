@@ -55,7 +55,7 @@ function AddressForm({ side, id, was, first, onClose }: { side: Side; id: string
   const s = (k: keyof PartyAddressIn) => (e: { target: { value: string } }) => setF(x => ({ ...x, [k]: e.target.value }))
   const ready = !!f.label.trim() && !!f.address.trim()
   const save = () => void serverAct(async () => { await partyAddressSaveOnServer(side, id, { ...f, defaultDelivery: f.defaultDelivery && active }, was && { ...was, active }); return true }, tf('Address {name} saved.', { name: f.label.trim() })).then(ok => { if (ok) onClose(true) })
-  return <Modal wide title={was ? 'Edit address' : 'Add address'} onClose={() => onClose()} testid="addr-form" actions={<><Btn onClick={() => onClose()}>Cancel</Btn><Btn variant="primary" disabled={!ready || busy} onClick={save} data-testid="addr-save">Save</Btn></>}>
+  return <Modal entry wide title={was ? 'Edit address' : 'Add address'} onClose={() => onClose()} testid="addr-form" actions={<><Btn onClick={() => onClose()}>Cancel</Btn><Btn variant="primary" disabled={!ready || busy} onClick={save} data-testid="addr-save">Save</Btn></>}>
     <div className="form-grid">
       <Field label="Address name" required><input value={f.label} maxLength={80} placeholder={tAttr('e.g. Al Quoz store')} onChange={s('label')} data-testid="addr-label" /></Field>
       <Field label="Area"><input value={f.area} maxLength={80} placeholder={tAttr('e.g. Al Quoz')} onChange={s('area')} data-testid="addr-area" /></Field>
