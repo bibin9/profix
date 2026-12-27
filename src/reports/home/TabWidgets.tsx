@@ -16,7 +16,7 @@ import { ChartLoading } from '../../components/ui'
 import { useApp, type Route } from '../../lib/store'
 import { currencyCode, cx, fmtDate, fmtQty, monthLabel } from '../../lib/util'
 import { FcTable } from '../charts/ChartCard'
-import { LINE_H, WrapTick, mostLines } from '../charts/WrapTick'
+import { lineH, WrapTick, mostLines } from '../charts/WrapTick'
 import { useGoReport } from '../dashBits'
 import type { OpenInvoice, Slice } from './data'
 import { C, DataTable, Empty, Frame, OpenLink, RankBars, TipBox, ViewToggle, axisNum, axisTick, compact, dimmed, isSel, money, pct, short, toggleSel, type TipProps, type WP } from './HomeDash'
@@ -126,7 +126,7 @@ function TwoBars({ rows, a, b, tip, pick, selected, testid, height = 240 }: { ro
     <ResponsiveContainer width="100%" height="100%">
       <BarChart data={rows} margin={{ top: 22, right: 8, bottom: 0, left: 0 }} barGap={2} barCategoryGap="20%" accessibilityLayer>
         <CartesianGrid vertical={false} stroke={C.grid} />
-        <XAxis reversed={isRtl()} dataKey="name" tick={tk => <WrapTick {...tk} axis="x" px={Math.max(54, Number(tk.width ?? 0) / Math.max(1, Number(tk.visibleTicksCount ?? 1)))} {...axisTick} fontSize={11} />} height={8 + LINE_H * mostLines(rows.map(r => r.name), 48, 11)} tickLine={false} interval={0} />
+        <XAxis reversed={isRtl()} dataKey="name" tick={tk => <WrapTick {...tk} axis="x" px={Math.max(54, Number(tk.width ?? 0) / Math.max(1, Number(tk.visibleTicksCount ?? 1)))} {...axisTick} fontSize={11} />} height={8 + lineH() * mostLines(rows.map(r => r.name), 48, 11)} tickLine={false} interval={0} />
         <YAxis orientation={isRtl() ? 'right' : 'left'} tick={axisTick} tickFormatter={axisNum} width={46} axisLine={false} tickLine={false} label={{ value: currencyCode(), position: 'top', offset: 8, fontSize: 11, fill: 'var(--hd-axis)' }} />
         <Tooltip content={tip} cursor={{ fill: 'rgba(50,117,204,.08)' }} />
         <ReferenceLine y={0} stroke="var(--hd-axis)" />

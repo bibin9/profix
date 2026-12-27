@@ -67,6 +67,7 @@ export const GRID_AR: Record<string, string> = {
   'Not in a folder': 'خارج المجلدات',
   'Empty. Move a report here, or pick this folder when you save one.': 'فارغ. انقل تقريراً إلى هنا، أو اختر هذا المجلد عند حفظ تقرير.',
   'Move to folder': 'نقل إلى مجلد',
+  'Move': 'نقل',
   'Rename folder': 'إعادة تسمية المجلد',
   'Remove folder': 'إزالة المجلد',
   'Folder name': 'اسم المجلد',

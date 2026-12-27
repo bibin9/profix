@@ -42,7 +42,7 @@ import { pieSlices } from './rx/pieSlices'
 import { cellValue } from '../components/DataTable'
 import { t as tr, tf, isRtl, t as tAria, tCount, tAttr } from '../lib/i18n'
 import { categoryOptions, stockGroupOptions } from '../lib/itemChecks'
-import { LINE_H, mostLines, WrapTick } from './charts/WrapTick'
+import { chartZoom, lineH, mostLines, WrapTick } from './charts/WrapTick'
 import { AGE_BAR, AgeBarLabel } from './charts/AgeBar'
 import { WrapSelect } from '../components/MasterSelect'
 
@@ -331,11 +331,11 @@ export function ReportView({ id }: { id: string }) {
               {outItem && nextMax > 0 && <p className="rv-outlier muted small" data-testid="rv-outlier">
                 {outShown ? <>{rw(outItem.name)}: {fmtV(outItem.value)}. </> : <>{tf('{name} ({value}) is left out of the bars so the other movements can be read.', { name: rw(outItem.name), value: fmtV(outItem.value) })} </>}
                 <button className="link small" data-testid="rv-outlier-toggle" aria-pressed={outShown} onClick={() => setShowOut(!outShown)}>{tr(outShown ? 'Hide it from the bars' : 'Show it')}</button></p>}
-              <ResponsiveContainer width="100%" height={150}>
+              <ResponsiveContainer width="100%" height={Math.round(150 * Math.max(1, chartZoom() * chartZoom()))}>
                 <BarChart data={plot} margin={{ top: ageing ? 20 : 4, right: 12, bottom: 6, left: 4 }}>
                   <defs><linearGradient id={`rvg-${id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={barColor} stopOpacity={1} /><stop offset="1" stopColor={barColor} stopOpacity={0.6} /></linearGradient></defs>
                   <CartesianGrid vertical={false} stroke="#e6eaf0" />
-                  <XAxis reversed={isRtl()} dataKey="name" tick={tk => <WrapTick {...tk} axis="x" fontSize={12} fill="#4a5568" format={rw} />} interval={0} height={8 + LINE_H * mostLines(plot.map(x => rw(String(x.name))), Math.max(56, 760 / Math.max(1, plot.length)))} />
+                  <XAxis reversed={isRtl()} dataKey="name" tick={tk => <WrapTick {...tk} axis="x" fontSize={12} fill="#4a5568" format={rw} />} interval={0} height={8 + lineH() * mostLines(plot.map(x => rw(String(x.name))), chartZoom() > 1 ? Math.max(44, 430 / Math.max(1, plot.length)) : Math.max(56, 760 / Math.max(1, plot.length)))} />
                   <YAxis orientation={isRtl() ? 'right' : 'left'} tick={{ fontSize: 12, fill: '#4a5568' }} tickFormatter={fmtV} allowDecimals={chart.valueType !== 'count'} width={86} />
                   <Tooltip formatter={(v) => [chart.valueType === 'aed' ? fmtAED(Number(v)) : fmtQty(Number(v)), tr(chart.valueType === 'count' ? 'Count' : chart.valueType === 'aed' ? 'Value' : 'Quantity')]} cursor={{ fill: '#f0f4f8' }} />
                   <Bar dataKey="value" radius={[4, 4, 0, 0]} cursor="pointer" maxBarSize={56} {...anim} {...(ageing ? AGE_BAR : {})}
