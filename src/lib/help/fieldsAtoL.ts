@@ -130,6 +130,7 @@ export const FIELD_HELP_A_L: Record<string, string> = {
   'by-purchase': 'The quantity to buy from a supplier to meet this request.',
   'by-transfer': 'The quantity to bring from another warehouse to meet this request, instead of buying.',
   'calling-code': 'The country dialling code of the phone number, such as +971. It follows the country; change it for a number from elsewhere.',
+  'came-in': 'How much of the batch came in to this warehouse: goods receipts, transfers in and stock added.',
   'came-from': 'Where the candidate heard of the job or was found, for example a referral or a job site.',
   'competitor': 'Who else is quoting for this deal, if you know. It helps to price the offer and to see later whom you lose to.',
   'inactive-after': 'How many days an open deal may go with no change, stage move or activity before the pipeline marks it inactive.',

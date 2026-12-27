@@ -116,7 +116,8 @@ test('the lists: one row height and nothing cut, at every text size, with these 
   for (const textSize of ['smaller', undefined, 'larger']) for (const s of ['sales/invoices', 'sales/orders', 'sales/delivery-notes', 'procurement/orders', 'procurement/receipts', 'procurement/landed-costs', 'finance/bills', 'finance/receipts', 'finance/payments']) {
     await page.goto('about:blank'); await page.goto('/'); await prefs(page, { textSize: textSize ?? null }); await page.goto(`/#/${s}`); await page.reload()
     if (!(await page.locator('main table.dt tbody tr').first().waitFor({ timeout: 8000 }).then(() => true, () => false))) continue
-    await page.waitForLoadState('networkidle').catch(() => {})
+    // only a moment to settle: now and then the browser never reports the network idle, and a wait with no limit used up the whole test
+    await page.waitForLoadState('networkidle', { timeout: 10_000 }).catch(() => {})
     // a long name is shown in full on two lines at the largest text (PR 212), so the rows of one line are compared
     const h = await page.locator('main table.dt').first().locator('tbody tr:not(.group-row)').evaluateAll(r => r.slice(0, 30).filter(x => ![...x.querySelectorAll('td')].some(td => {
       const words = document.createTreeWalker(td, NodeFilter.SHOW_TEXT); for (let t = words.nextNode(); t; t = words.nextNode()) { const g = document.createRange(); g.selectNodeContents(t); if (new Set([...g.getClientRects()].map(q => Math.round(q.top / 8))).size > 1) return true } return false
