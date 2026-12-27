@@ -2827,7 +2827,8 @@ export async function salesRoutes(app: FastifyInstance) {
       const c = await customer(tx, p.companyId, b.customerId ?? await walkIn(tx, p.companyId))
       if (b.customerId) refuseFrozen(c)
       // The till prices each line at its discounted unit price, as the receipt shows.
-      const units = b.lines.map(l => ({ ...l, unit: r2(l.price.mul(D(100).minus(l.discPct)).div(100)) }))
+      // A pack's price per piece (600 for a carton of 144) keeps its 4 decimals: to the fils, that carton was charged 600.48.
+      const units = b.lines.map(l => ({ ...l, unit: l.price.mul(D(100).minus(l.discPct)).div(100).toDecimalPlaces(l.price.decimalPlaces() > 2 ? 4 : 2, Decimal.ROUND_HALF_UP) }))
       const priced = await priceLines(tx, p, c, units.map(l => ({ sku: l.sku, description: '', qty: l.qty, unitPrice: l.unit, discount: D(0) })), b.docDiscount, undefined, false, 2, b.roundOff)
       // the till's discount limit holds for the whole bill too; a round-off down counts with it, up to one dirham aside
       const off = b.lines.reduce((t, l) => t.plus(r2(l.price.mul(l.qty))), D(0)).minus(priced.subtotal), cut = Decimal.max(0, priced.roundOff.neg().minus(1))

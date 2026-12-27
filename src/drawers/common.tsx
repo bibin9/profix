@@ -27,7 +27,7 @@ import type { CatNode, Item } from '../lib/types'
 import { itemFindText } from '../lib/itemFind'
 import { TaxCodeSelect } from '../components/TaxCodeSelect'
 import { lineInclVat, rateOf, type TaxCodeRow } from '../lib/taxCodes'
-import { compound, compoundHint, docUnit, factorOf, findByCode, growChars, growOnFocus, nestedLabel, parseQty, qtyTip, unitDef, unitPrice, unitsOf } from '../lib/units'
+import { addToLine, compound, compoundHint, docUnit, factorOf, findByCode, growChars, growOnFocus, mixPrice, mixQty, nestedLabel, parseQty, qtyTip, unitDef, unitPrice, unitsOf } from '../lib/units'
 
 /** A document line. qty is always in the item's stock unit and amount is per stock unit; uom is the unit it was
  *  entered in (BOX, CTN …) and mix shows the quantity as mixed units ("2 CTN 3 BOX 5 PCS"). */
@@ -152,7 +152,8 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaul
     const unit = (l: EditLine) => l.mix ? undefined : l.uom
     const own = (l: EditLine, c: typeof now) => customerPriceOn(idx.data, c.custId, l.sku, priceOf.date, unit(l))
     const disc = (l: EditLine, c: typeof now) => withDisc && c.disc && !own(l, c) ? c.disc : 0
-    const price = (l: EditLine, it: Item, c: typeof now) => amountIn(it, unit(l) ?? it.uom, own(l, c)?.perBase ?? c.list?.prices[l.sku] ?? it.price)
+    const priceOfUnit = (l: EditLine, it: Item, c: typeof now, u: string) => amountIn(it, u, customerPriceOn(idx.data, c.custId, l.sku, priceOf.date, u)?.perBase ?? c.list?.prices[l.sku] ?? it.price)
+    const price = (l: EditLine, it: Item, c: typeof now) => l.mix ? mixPrice(it, l.qty, u => priceOfUnit(l, it, c, u)) : amountIn(it, unit(l) ?? it.uom, own(l, c)?.perBase ?? c.list?.prices[l.sku] ?? it.price)
     const next = lines.map(l => {
       const it = idx.items.get(l.sku), patch: Partial<EditLine> = {}
       if ((l.disc ?? 0) === disc(l, was) && disc(l, now) !== disc(l, was)) patch.disc = disc(l, now) || undefined
@@ -162,10 +163,14 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaul
     if (next.some((l, i) => l !== lines[i])) onChange(next)
   }) // every render: it acts only when the customer, their discount or their price list is not what it was
   const placed = (base: EditLine[], fresh: EditLine[]) => at == null ? [...base, ...fresh] : [...base.slice(0, at), ...fresh, ...base.slice(at)]
+  /** what one stock unit sells for in each of the item's units; purchase and stock lines keep the cost they have */
+  const priceIn = (it: Item) => side === 'sell' && defaultAmount ? (u: string) => amountIn(it, u, defaultAmount(it, u)) : undefined
+  /** more of an item already on the document; a saved line whose unit may not change is only counted up (BR-98) */
+  const more = (l: EditLine, it: Item, u: string, n: number): EditLine => { const lk = locks?.(l.sku); return lk?.unit || lk?.all ? { ...l, qty: l.qty + n * factorOf(it, u) } : addToLine(l, it, u, n, lk?.price ? undefined : priceIn(it)) }
   const add = (it: Item, uom?: string) => {
     const u = uom ?? docUnit(it, side), f = factorOf(it, u)
     const ex = lines.find(l => l.sku === it.sku)
-    if (ex) onChange(lines.map(l => (l.sku === it.sku ? { ...l, qty: l.qty + f } : l)))
+    if (ex) onChange(lines.map(l => (l.sku === it.sku ? more(l, it, u, 1) : l)))
     else onChange(placed(lines, [{ sku: it.sku, qty: f, uom: u, amount: amountIn(it, u, defaultAmount?.(it, u)), ...discIn(it.sku, u) }]))
     setInsertAt(null)
   }
@@ -183,17 +188,17 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaul
     for (const e of entries) {
       const it = idx.items.get(e.sku)
       if (!it || (pick && !pick(it))) { skipped.push(e.sku); continue }
-      const f = factorOf(it, e.uom), qty = e.qty * f
+      const qty = e.qty * factorOf(it, e.uom)
       const ex = next.find(l => l.sku === it.sku)
-      const nf = fresh.find(l => l.sku === it.sku)
-      if (ex) next = next.map(l => (l.sku === it.sku ? { ...l, qty: l.qty + qty } : l))
-      else if (nf) nf.qty += qty
+      const nf = fresh.findIndex(l => l.sku === it.sku)
+      if (ex) next = next.map(l => (l.sku === it.sku ? more(l, it, e.uom, e.qty) : l))
+      else if (nf >= 0) fresh[nf] = more(fresh[nf]!, it, e.uom, e.qty)
       else fresh.push({ sku: it.sku, qty, uom: e.uom, amount: amountIn(it, e.uom, defaultAmount?.(it, e.uom)), ...discIn(it.sku, e.uom) })
     }
     onChange(placed(next, fresh))
     setInsertAt(null)
     if (skipped.length) toast('err', `${tr('Not added')}: ${skipped.join(', ')}`)
-    else toast('ok', `${entries.length} ${tr(entries.length === 1 ? 'item added' : 'items added')}`)
+    else toast('ok', `${new Set(entries.map(e => e.sku)).size} ${tr(new Set(entries.map(e => e.sku)).size === 1 ? 'item added' : 'items added')}`)
   }
   const onDoc = new Map(lines.map(l => [l.sku, l.qty]))
   const setLine = (i: number, patch: Partial<EditLine>) => onChange(lines.map((x, j) => (j === i ? { ...x, ...patch } : x)))
@@ -319,7 +324,7 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaul
                   {l.mix && it
                     ? <span className="qty-mix-wrap"><input className="qty-mix" disabled={!!lk?.all} value={draft[l.sku] ?? (l.qty ? compound(it, l.qty) : '')} placeholder={`e.g. 2 ${it.uoms?.[it.uoms.length - 1]?.uom ?? ''} 5 ${it.uom}`} aria-label={`Quantity for ${l.sku} in mixed units`} data-testid={`qty-mix-${l.sku}`}
                       title={qtyTip(it, l.qty, { mix: true })} style={growChars(draft[l.sku] ?? (l.qty ? compound(it, l.qty) : ''), `e.g. 2 ${it.uoms?.[it.uoms.length - 1]?.uom ?? ''} 5 ${it.uom}`)} onFocus={growOnFocus}
-                      onChange={e => { const v = e.target.value; setDraft({ ...draft, [l.sku]: v }); try { setLine(i, { qty: parseQty(it, v) }) } catch { /* still typing */ } }}
+                      onChange={e => { const v = e.target.value; setDraft({ ...draft, [l.sku]: v }); try { setLine(i, mixQty(l, it, parseQty(it, v), lk?.price ? undefined : priceIn(it))) } catch { /* still typing */ } }}
                       onBlur={() => setDraft(({ [l.sku]: _, ...rest }) => rest)} /></span>
                     : <>
                       {/* round 13 (15 Dec, phone): − and + beside the quantity, one unit at a time, so a salesman needs no keyboard. Shown on a phone only. */}

@@ -1,6 +1,15 @@
 /** Arabic for what the UAT report of 26 Dec found in English on Arabic screens: Bank & Cash, the VAT return, the e-invoicing
  *  page and panel, and the tooltips, placeholders and spoken names across the app. */
 export const UAT26_AR: Record<string, string> = {
+  // scanning packs (27 Dec)
+  'Barcode {code} is not in the item master.': 'الباركود {code} غير موجود في بيانات الأصناف.', '{sku} has never been in stock in {wh}, so it is not on this count sheet.': 'لم يكن {sku} في مخزون {wh} من قبل، لذا فهو ليس في ورقة الجرد هذه.',
+  'Correct the quantity typed for {sku} first, then scan again.': 'صحّح الكمية المكتوبة للصنف {sku} أولاً، ثم امسح مرة أخرى.', 'Added 1 {uom} of {sku}. Counted so far: {qty}.': 'أضيف 1 {uom} من {sku}. المعدود حتى الآن: {qty}.',
+  'Scan a piece, box or carton: each scan adds one of it to the count': 'امسح قطعة أو علبة أو كرتوناً: كل مسح يضيف واحداً منها إلى العدّ',
+  '{big} has no price of its own, so it sells at {price}, which is dearer per piece than {small}. Enter a {big} price of {top} at most.': 'ليس لوحدة {big} سعر خاص بها، لذا تُباع بسعر {price}، وهو أغلى للقطعة من {small}. أدخل سعراً لوحدة {big} لا يزيد على {top}.',
+  '{big} price {price} is dearer per piece than {small}. {holds} {small} cost {top}, so one {big} can cost {top} at most.': 'سعر {big} البالغ {price} أغلى للقطعة من {small}. تكلفة {holds} {small} هي {top}، لذا لا يزيد سعر {big} الواحدة على {top}.',
+  '{big} price {price} must be more than the {small} price of {least}, as one {big} holds {holds} {small}.': 'يجب أن يكون سعر {big} البالغ {price} أعلى من سعر {small} البالغ {least}، لأن {big} الواحدة تحتوي على {holds} {small}.',
+  'item has a pack price out of step': 'صنف سعر عبوته غير متناسق', 'items have a pack price out of step': 'أصناف أسعار عبواتها غير متناسقة',
+  'Pack dearer per piece than a smaller unit, or no dearer than one of it': 'عبوة أغلى للقطعة من وحدة أصغر، أو سعرها لا يزيد على سعر وحدة واحدة منها',
   // bank and cash
   'Bank rules': 'قواعد البنك', 'Statement date': 'تاريخ الكشف', 'Statement balance': 'رصيد الكشف', 'Book balance': 'الرصيد الدفتري', 'Cleared balance': 'الرصيد المُسوّى',
   'Nothing to reconcile': 'لا يوجد ما يُسوّى', 'Reconciled': 'تمت التسوية', 'Matched, but below zero': 'مطابق، لكنه تحت الصفر', 'Difference': 'الفرق', 'Not yet cleared': 'لم يُسوَّ بعد',
