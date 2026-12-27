@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { DateSlicer } from '../components/DateSlicer'
 import { Banknote, CalendarDays, CreditCard, HandCoins, PackageCheck, PackageX, Truck, Hourglass } from 'lucide-react'
 import { useApp } from '../lib/store'
-import { t, tAttr } from '../lib/i18n'
+import { getLang, t, tAttr, tCount, tf } from '../lib/i18n'
 import { key, notBelowZero } from '../lib/engine'
 import { dailySales, pendingDeliveries, type PendingState } from '../lib/dailysales'
 import { DataTable } from '../components/DataTable'
@@ -105,16 +105,16 @@ export function PendingDeliveriesPage() {
 
   return (
     <div>
-      <PageHeader title="Pending Deliveries" subtitle={<><ScopeBadge /> <span className="muted">Every confirmed sales order line whose goods have not all gone out yet, oldest first, with the stock on hand in the order's warehouse. Click a line to open the order and deliver it.</span></>}
+      <PageHeader title="Pending Deliveries" subtitle={<><ScopeBadge /> <span className="muted">{t('Every confirmed sales order line whose goods have not all gone out yet, oldest first, with the stock on hand in the order\'s warehouse. Click a line to open the order and deliver it.')}</span></>}
         actions={<select value={customer} onChange={e => setCustomer(e.target.value)} aria-label={tAttr('Customer')} data-testid="pd-customer"><option value="">{t('All customers')}</option>{custs.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select>} />
       <div className="kpis kpis-4">
-        <Kpi icon={<Truck size={18} />} label="Still to deliver" value={fmtAED(base.reduce((t, x) => t + x.value, 0))} sub={`${base.length} ${base.length === 1 ? 'line' : 'lines'} on ${orders} ${orders === 1 ? 'order' : 'orders'}`} onClick={() => setShow('all')} testid="pd-kpi-all" />
+        <Kpi icon={<Truck size={18} />} label="Still to deliver" value={fmtAED(base.reduce((t, x) => t + x.value, 0))} sub={getLang() === 'ar' ? tf('{lines} on {orders}', { lines: tCount(base.length, 'line', 'lines'), orders: tCount(orders, 'order', 'orders') }) : `${base.length} ${base.length === 1 ? 'line' : 'lines'} on ${orders} ${orders === 1 ? 'order' : 'orders'}`} onClick={() => setShow('all')} testid="pd-kpi-all" />
         <Kpi icon={<PackageCheck size={18} />} label="Ready to send" value={String(count('ready'))} sub="enough stock on hand" tone="green" onClick={() => pick('ready')} testid="pd-kpi-ready" />
         <Kpi icon={<Hourglass size={18} />} label="Part in stock" value={String(count('part'))} sub="some can go now" tone="amber" onClick={() => pick('part')} testid="pd-kpi-part" />
-        <Kpi icon={<PackageX size={18} />} label="Waiting for stock" value={String(count('waiting'))} sub={count('hold') ? `${count('hold')} more on credit hold` : 'nothing on hand'} tone="red" onClick={() => pick('waiting')} testid="pd-kpi-waiting" />
+        <Kpi icon={<PackageX size={18} />} label="Waiting for stock" value={String(count('waiting'))} sub={count('hold') ? tf('{n} more on credit hold', { n: count('hold') }) : 'nothing on hand'} tone="red" onClick={() => pick('waiting')} testid="pd-kpi-waiting" />
       </div>
       <Section title="Order lines to deliver" actions={<select value={show} onChange={e => setShow(e.target.value as Show)} aria-label={tAttr('Show')} data-testid="pd-show">
-        <option value="all">All lines</option>{(Object.keys(STATE) as PendingState[]).map(k => <option key={k} value={k}>{STATE[k].label}</option>)}</select>}>
+        <option value="all">{t('All lines')}</option>{(Object.keys(STATE) as PendingState[]).map(k => <option key={k} value={k}>{t(STATE[k].label)}</option>)}</select>}>
         <div data-testid="pd-rows"><DataTable tools cols={[
           { key: 'doc', label: 'Sales order' }, { key: 'age', label: 'Days waiting', type: 'num' }, { key: 'customer', label: 'Customer' },
           { key: 'wh', label: 'Warehouse' }, { key: 'item', label: 'Item' },
@@ -124,7 +124,7 @@ export function PendingDeliveriesPage() {
         ]} rows={rows.map(x => ({ _id: x.key, so: x.soId, date: x.date, age: x.ageDays, doc: x.soNo, customer: x.customer, salesman: x.salesman || t('Not tagged'), wh: x.whName, sku: x.sku, item: `${x.sku} · ${x.name}`,
           ordered: x.ordered, delivered: x.delivered, toDeliver: x.toDeliver, onHand: x.onHand, value: x.value, st: x.state, state: STATE[x.state].label }))}
           onRowClick={x => openDrawer({ kind: 'so', id: String(x.so) })} empty={show === 'all' ? 'Nothing waiting to be delivered.' : 'None.'} /></div>
-        <p className="small muted">Quantities are in each item's base unit. On hand counts all stock in the warehouse, including what is held for other orders. Lines waiting for stock are sourced from Inventory › Back Orders.</p>
+        <p className="small muted">{t('Quantities are in each item\'s base unit. On hand counts all stock in the warehouse, including what is held for other orders. Lines waiting for stock are sourced from Inventory › Back Orders.')}</p>
       </Section>
     </div>
   )

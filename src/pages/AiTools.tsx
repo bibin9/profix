@@ -1,4 +1,4 @@
-import { t as tr, tf, tAttr } from '../lib/i18n'
+import { plainAttr, t as tr, tf, tAttr } from '../lib/i18n'
 import { useMemo, useRef, useState } from 'react'
 import { SERVER } from '../lib/server'
 import type { Data } from '../lib/types'
@@ -101,12 +101,12 @@ export function DocReader({ bills }: { /** Phase 5: supplier bills are read on t
   const finish = (msg: string) => { setDraft(null); setText(''); setNote(msg) }
 
   return (
-    <div id="ai-doc"><Section title={<span><FileScan size={16} aria-hidden /> Read a document <AiBadge /></span>}>
-      <p className="small muted">Upload or snap a supplier tax invoice, a delivery note or an Emirates ID. The fields are filled in for you to check; amber fields need a look. Nothing posts until you press the button.</p>
+    <div id="ai-doc"><Section title={<span><FileScan size={16} aria-hidden /> {tr('Read a document')} <AiBadge /></span>}>
+      <p className="small muted">{tr('Upload or snap a supplier tax invoice, a delivery note or an Emirates ID. The fields are filled in for you to check; amber fields need a look. Nothing posts until you press the button.')}</p>
       {bills && <p><Btn variant="primary" icon={<FileScan size={16} />} onClick={() => openDrawer({ kind: 'bill-new' })} data-testid="doc-supplier-bill">Read a supplier bill</Btn></p>}
       <div className="inline-form">
         {list.map(s => <Btn key={s.id} onClick={() => { setText(s.text); setPreview(null); read(s.text) }} data-testid={`doc-sample-${s.id}`}>{s.label}</Btn>)}
-        <label className="btn"><Upload size={15} aria-hidden /> Upload or take a photo<input type="file" accept="image/*,.pdf,.txt" capture="environment" hidden onChange={e => onFile(e.target.files?.[0])} data-testid="doc-file" /></label>
+        <label className="btn"><Upload size={15} aria-hidden /> {tr('Upload or take a photo')}<input type="file" accept="image/*,.pdf,.txt" capture="environment" hidden onChange={e => onFile(e.target.files?.[0])} data-testid="doc-file" /></label>
       </div>
       {preview && <img src={preview} alt="Uploaded document" className="doc-preview" />}
       <div className="doc-read">
@@ -264,8 +264,8 @@ export function BankMatchLink() {
   const { idx, navigate } = useApp()
   const n = useMemo(() => suggestMatches(idx).filter(x => x.best).length, [idx])
   return (
-    <Section title={<span id="ai-bank"><Landmark size={16} aria-hidden /> Bank matching <AiBadge /></span>}>
-      <p className="small">{n ? `${n} bank statement line${n > 1 ? 's have' : ' has'} a suggested match or entry waiting.` : 'Every statement line is matched.'} Matching sits with the reconciliation on Finance › Bank &amp; Cash.</p>
+    <Section title={<span id="ai-bank"><Landmark size={16} aria-hidden /> {tr('Bank matching')} <AiBadge /></span>}>
+      <p className="small">{n ? (n > 1 ? tf('{n} bank statement lines have a suggested match or entry waiting.', { n }) : tr('1 bank statement line has a suggested match or entry waiting.')) : tr('Every statement line is matched.')} {tr('Matching sits with the reconciliation on Finance › Bank & Cash.')}</p>
       <Btn onClick={() => { focusNext('ai-bank'); navigate({ module: 'finance', page: 'bank' }) }} data-testid="assist-bank-link">Open bank reconciliation</Btn>
     </Section>
   )
@@ -282,24 +282,24 @@ export function CashForecast() {
   const yb = (v: number) => H - (v / max) * (H - 20)
   const yl = (v: number) => H - ((v - bot) / (top - bot || 1)) * (H - 20)
   return (
-    <Section title={<span id="ai-cash"><LineChart size={16} aria-hidden /> Cash flow, next 13 weeks <AiBadge /></span>}>
-      <p className="small muted">From {fmtAED(f.opening)} in bank and cash today: customer invoices on the day each customer usually pays, cheques on their dates, supplier bills when due, salaries on the 28th and the VAT return.</p>
+    <Section title={<span id="ai-cash"><LineChart size={16} aria-hidden /> {tr('Cash flow, next 13 weeks')} <AiBadge /></span>}>
+      <p className="small muted">{tf('From {amt} in bank and cash today: customer invoices on the day each customer usually pays, cheques on their dates, supplier bills when due, salaries on the 28th and the VAT return.', { amt: fmtAED(f.opening) })}</p>
       <div className="kpis kpis-4">
-        <div className="cf-k"><span>Money in</span><b>{fmtAEDShort(f.totalIn)}</b></div>
-        <div className="cf-k"><span>Money out</span><b>{fmtAEDShort(f.totalOut)}</b></div>
-        <div className="cf-k"><span>Lowest point</span><b data-testid="cf-low" className={cx(f.low.closing < 0 && 'neg')}>{fmtAEDShort(f.low.closing)}</b><span className="small muted">week of {fmtDate(f.low.start)}</span></div>
-        <div className="cf-k"><span>In 13 weeks</span><b data-testid="cf-end">{fmtAEDShort(f.end)}</b></div>
+        <div className="cf-k"><span>{tr('Money in')}</span><b>{fmtAEDShort(f.totalIn)}</b></div>
+        <div className="cf-k"><span>{tr('Money out')}</span><b>{fmtAEDShort(f.totalOut)}</b></div>
+        <div className="cf-k"><span>{tr('Lowest point')}</span><b data-testid="cf-low" className={cx(f.low.closing < 0 && 'neg')}>{fmtAEDShort(f.low.closing)}</b><span className="small muted">{tf('week of {date}', { date: fmtDate(f.low.start) })}</span></div>
+        <div className="cf-k"><span>{tr('In 13 weeks')}</span><b data-testid="cf-end">{fmtAEDShort(f.end)}</b></div>
       </div>
       <svg viewBox={`0 0 ${W} ${H + 18}`} className="cf-chart" data-testid="cf-chart" role="img" aria-label={tAttr('Weekly money in and out with the running balance')}>
         {f.weeks.map((w, i) => { const x = i * (bw + gap); return <g key={i} onClick={() => setOpen(open === i ? null : i)} style={{ cursor: 'pointer' }}>
-          <rect x={x} y={yb(w.inflow)} width={bw / 2 - 1} height={H - yb(w.inflow)} fill="#0d9488" rx={2}><title>In {fmtAED(w.inflow)}</title></rect>
-          <rect x={x + bw / 2} y={yb(w.outflow)} width={bw / 2 - 1} height={H - yb(w.outflow)} fill="#f59e0b" rx={2}><title>Out {fmtAED(w.outflow)}</title></rect>
+          <rect x={x} y={yb(w.inflow)} width={bw / 2 - 1} height={H - yb(w.inflow)} fill="#0d9488" rx={2}><title>{plainAttr(tf('In {amt}', { amt: fmtAED(w.inflow) }))}</title></rect>
+          <rect x={x + bw / 2} y={yb(w.outflow)} width={bw / 2 - 1} height={H - yb(w.outflow)} fill="#f59e0b" rx={2}><title>{plainAttr(tf('Out {amt}', { amt: fmtAED(w.outflow) }))}</title></rect>
           <text x={x + bw / 2} y={H + 13} fontSize="9" textAnchor="middle" fill="currentColor">{fmtDate(w.start).slice(0, 6)}</text></g> })}
         <polyline points={f.weeks.map((w, i) => `${i * (bw + gap) + bw / 2},${yl(w.closing)}`).join(' ')} fill="none" stroke="var(--navy, #1e3a8a)" strokeWidth={2} />
-        {f.weeks.map((w, i) => <circle key={i} cx={i * (bw + gap) + bw / 2} cy={yl(w.closing)} r={3} fill="var(--navy, #1e3a8a)"><title>Balance {fmtAED(w.closing)}</title></circle>)}
+        {f.weeks.map((w, i) => <circle key={i} cx={i * (bw + gap) + bw / 2} cy={yl(w.closing)} r={3} fill="var(--navy, #1e3a8a)"><title>{plainAttr(tf('Balance {amt}', { amt: fmtAED(w.closing) }))}</title></circle>)}
       </svg>
-      <p className="small muted">Bars: money in (green) and out (amber) each week. Line: the balance. Click a week for what is in it.</p>
-      {open !== null && <div data-testid="cf-week"><DataTable compact cols={[{ key: 'label', label: `Week of ${fmtDate(f.weeks[open].start)}` }, { key: 'in', label: 'In', type: 'aed', total: true }, { key: 'out', label: 'Out', type: 'aed', total: true }]}
+      <p className="small muted">{tr('Bars: money in (green) and out (amber) each week. Line: the balance. Click a week for what is in it.')}</p>
+      {open !== null && <div data-testid="cf-week"><DataTable compact cols={[{ key: 'label', label: plainAttr(tf('Week of {date}', { date: fmtDate(f.weeks[open].start) })) }, { key: 'in', label: 'In', type: 'aed', total: true }, { key: 'out', label: 'Out', type: 'aed', total: true }]}
         rows={f.weeks[open].items.sort((a, b) => b.amount - a.amount).map((x, i) => ({ _id: String(i), label: x.label, in: x.kind === 'in' ? x.amount : 0, out: x.kind === 'out' ? x.amount : 0 }))} /></div>}
     </Section>
   )

@@ -104,9 +104,12 @@ export function ScopeBadge({ pick = true, branch = true }: { pick?: boolean
 
 /** Short forms in a screen's title, said in plain words under it (usability audit UX-009). */
 const ABBR: Record<string, string> = { LC: 'letter of credit', LCs: 'letters of credit', GRN: 'goods receipt note', RFQ: 'request for quotation', PDC: 'post-dated cheque', PDCs: 'post-dated cheques', WPS: 'Wage Protection System (salaries through the bank)', SIF: 'salary information file', NCR: 'non-conformance report', BOM: 'bill of materials', BOMs: 'bills of materials', UOM: 'unit of measure', BOQ: 'bill of quantities', FX: 'foreign exchange', TRN: 'tax registration number', CRM: 'customers, leads and follow-ups', POS: 'shop counter sales', 'Z Report': 'end-of-day till summary' }
+// 27 Dec (Arabic): the short forms are looked for in the title as shown, and said in the screen's language; an Arabic title
+// with no short form in it has no line under it ("CRM: customers, leads and follow-ups" under an Arabic title)
 function abbrOf(title: string) {
-  const hits = Object.keys(ABBR).filter(k => new RegExp(`(^|[^A-Za-z])${k}([^A-Za-z]|$)`).test(title))
-  return hits.length ? hits.map(k => `${k}: ${ABBR[k]}`).join(' · ') : ''
+  const shown = t(title)
+  const hits = Object.keys(ABBR).filter(k => new RegExp(`(^|[^A-Za-z])${k}([^A-Za-z]|$)`).test(shown))
+  return hits.length ? hits.map(k => `${k}: ${t(ABBR[k])}`).join(' · ') : ''
 }
 /** A screen's description, in the reader's language: a plain sentence, or a span holding only one, goes through t() (retest
  *  item 6: page descriptions stayed English on Arabic screens). Anything richer is shown as given; it translates its own parts. */

@@ -623,9 +623,9 @@ function Parties({ type }: { type: 'customers' | 'suppliers' }) {
   return (
     <>
       {type === 'customers' && <div className="pipeline" role="group" aria-label={tAttr('Filter by stage')}>{stages.map(s => <button type="button" key={s} className={cx('pipe', stage === s && 'on')} aria-pressed={stage === s} onClick={() => setStage(x => x === s ? null : s)} data-testid={`stage-filter-${s}`}
-        title={stage === s ? 'Show every customer again' : `Show only ${s.toLowerCase()} customers`}><span>{tStatus(s)}</span><b>{idx.data.customers.filter(c => stageOf?.get(c.id) === s).length}</b></button>)}</div>}
+        title={tAttr(stage === s ? 'Show every customer again' : `Show only ${s.toLowerCase()} customers`)}><span>{tStatus(s)}</span><b>{idx.data.customers.filter(c => stageOf?.get(c.id) === s).length}</b></button>)}</div>}
       <ListPage scope={false} title={type === 'customers' ? 'Customers' : 'Suppliers'} sub={type === 'customers' ? 'Customer master with contacts and a simple lead stage.' : 'Supplier master with contacts and terms.'} rows={shownRows}
-        notice={type === 'customers' && stage ? <p className="small muted" data-testid="stage-filter-note">Showing {stage.toLowerCase()} customers only. <button type="button" className="link" onClick={() => setStage(null)}>Show all</button></p> : undefined}
+        notice={type === 'customers' && stage ? <p className="small muted" data-testid="stage-filter-note">{t(`Showing ${stage.toLowerCase()} customers only.`)} <button type="button" className="link" onClick={() => setStage(null)}>{t('Show all')}</button></p> : undefined}
         onRow={r => openDrawer({ kind: 'party', type, id: r._id })}
         actions={<>{can('settings', 'view') && <Btn perm={['crm', 'create']} icon={<FileUp size={16} />} onClick={() => openImport(navigate, type)} data-testid="party-import">Import</Btn>}
           <InactiveList kind={type} />
@@ -635,7 +635,7 @@ function Parties({ type }: { type: 'customers' | 'suppliers' }) {
           ? [{ key: 'code', label: 'Code' }, { key: 'name', label: 'Name', render: (r: Row) => <><ProfileLink type={type} id={r._id}>{r.name}</ProfileLink>{notApproved(r)}</> }, { key: 'stage', label: 'Stage', render: (r: Row) => <StatusBadge status={r.stage} /> }, { key: 'balance', label: 'Balance', type: 'aed' as const, total: true },
             { key: 'city', label: 'City' }, ...cfCols(idx.data, 'customer'), { key: 'contact', label: 'Contact' }, { key: 'phone', label: 'Phone', render: (r: Row) => phoneShown(r.phone, r.phoneCode), value: (r: Row) => phoneShown(r.phone, r.phoneCode) }, { key: 'email', label: 'Email' },
             // empty for every customer, these start hidden (Columns brings them back)
-            { key: 'category', label: 'Business type', render: (r: Row) => r.category || <span className="muted">Not set</span>, value: (r: Row) => r.category ?? '' }, { key: 'customerType', label: 'Customer type' }]
+            { key: 'category', label: 'Business type', render: (r: Row) => r.category || <span className="muted">{t('Not set')}</span>, value: (r: Row) => r.category ?? '' }, { key: 'customerType', label: 'Customer type' }]
           : [{ key: 'code', label: 'Code' }, { key: 'name', label: 'Name', render: (r: Row) => <><ProfileLink type={type} id={r._id}>{r.name}</ProfileLink>{notApproved(r)}</> }, { key: 'balance', label: 'Balance', type: 'aed' as const, total: true }, ...cfCols(idx.data, 'supplier'), { key: 'contact', label: 'Contact' }, { key: 'phone', label: 'Phone', render: (r: Row) => phoneShown(r.phone, r.phoneCode), value: (r: Row) => phoneShown(r.phone, r.phoneCode) }, { key: 'email', label: 'Email' }, { key: 'city', label: 'City' }, { key: 'creditDays', label: 'Terms (days)', type: 'num' as const }]} />
     </>
   )

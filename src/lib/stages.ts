@@ -3,6 +3,7 @@
 import type { Data, DealStage } from './types'
 import { audit } from './approvals'
 import { PostingError } from './engine'
+import { t } from './i18n'
 
 export interface DealStageDef { key: string; label: string; probability: number; /** counted as committed in the forecast */ committed: boolean; active: boolean }
 export interface CrmTeam { id: string; name: string; managerId: string; members: string[]; active: boolean }
@@ -24,6 +25,14 @@ export const isOpenStage = (key: DealStage) => key !== 'Won' && key !== 'Lost'
 /** Every column of the pipeline: the open stages, then Won and Lost. */
 export const boardStages = (d: Data): { key: DealStage; label: string }[] => [...openStages(d), { key: 'Won', label: 'Won' }, { key: 'Lost', label: 'Lost' }]
 export const stageLabel = (d: Data, key: DealStage) => stageDefs(d).find(s => s.key === key)?.label ?? key
+/** 27 Dec (Arabic): a stage's name on screen. The names PROfix ships with (Lead, Qualified, Proposal, Negotiation, Won, Lost)
+ *  are screen text and read in the screen's language; a name the company typed itself stays exactly as typed. */
+const SHIPPED_STAGES = new Set(['Lead', 'Qualified', 'Proposal', 'Negotiation', 'Won', 'Lost'])
+export const stageWord = (label: string) => (SHIPPED_STAGES.has(label) ? t(label) : label)
+/** The same, from a deal's stage key. */
+export const stageShown = (d: Data, key: DealStage) => stageWord(stageLabel(d, key))
+/** A record's owner on screen: the shipped "Unassigned" reads in the screen's language; a person's name stays as it is. */
+export const ownerWord = (owner: string) => (owner === 'Unassigned' ? t(owner) : owner)
 /** The chance of winning at a stage, from 0 to 1. */
 export const stageProb = (d: Data, key: DealStage) => (key === 'Won' ? 1 : key === 'Lost' ? 0 : (stageDefs(d).find(s => s.key === key)?.probability ?? 0) / 100)
 export const isCommitted = (d: Data, key: DealStage) => !!stageDefs(d).find(s => s.key === key)?.committed

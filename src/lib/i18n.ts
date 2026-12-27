@@ -53,6 +53,7 @@ import { SETUP_AR, SETUP_COUNT_AR } from './i18n-setup'
 import { CRM_AR } from './i18n-crm'
 import { READ_BILL_AR } from './i18n-readbill'
 import { CLASSIC_AR } from './i18n-classic'
+import { DEC27_AR } from './i18n-dec27'
 export type Lang = 'en' | 'ar'
 let current: Lang = 'en'
 export const getLang = () => current
@@ -257,6 +258,7 @@ for (const [k, v] of Object.entries(EINVSEND_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(EINVPROVIDER_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(DEC25_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(EXPIRY_AR)) if (!(k in AR)) AR[k] = v
+for (const [k, v] of Object.entries(DEC27_AR)) if (!(k in AR)) AR[k] = v
 
 export function t(s: string): string {
   return current === 'ar' ? AR[s] ?? s : s
@@ -314,6 +316,11 @@ export function tfParts<T>(template: string, vals: Record<string, T>): (string |
     const v = vals[m[1]]
     return typeof v === 'string' || typeof v === 'number' ? iso(v) : v
   })
+}
+/** 27 Dec: a word whose Arabic depends on where it stands ("On" on a switch is تشغيل, "On" before a date is بتاريخ). The key
+ *  "On [switch]" holds the Arabic for that place, else the word's usual Arabic is used; English shows the word itself. */
+export function tAs(s: string, place: string): string {
+  return current === 'ar' ? AR[`${s} [${place}]`] ?? t(s) : s
 }
 /** Translate only when the whole child is a plain string. */
 export function tn<T>(v: T): T | string { return typeof v === 'string' ? t(v) : v }
