@@ -371,14 +371,14 @@ export function QuoteView({ id }: { id: string }) {
       {q.approvalId && <ApprovalBox approvalId={q.approvalId} />}
       {live && <ProcessBox docType="quotation" id={q.id} no={q.no} proc={q.proc} />}
       <FxLine fx={q.fx} total={total} what="quotation" />
-      {!server && (st === 'Draft' || st === 'Awaiting approval') ? <Section title="Quoted lines">
+      {!server && (st === 'Draft' || st === 'Awaiting approval') ? <Section title="Quoted lines" className="lines-lead">
         <table data-qcols="4" className="dt dt-stack"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th className="num">{tx('Qty')}</th><th className="num">{tx('List')}</th><th className="num">{tx('Unit price')}</th><th className="num">{tx('Discount')}</th><th className="num">{tx('Margin')}</th><th className="num">{tx('Line total')}</th></tr></thead>
           <tbody>{q.lines.map(l => { const c = checks.lines.find(x => x.sku === l.sku)!; const lim = mine.limit; return <tr key={l.sku}><td><b><ItemLink sku={l.sku} /></b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><ItemCols sku={l.sku} desc={l.desc} /><td className="num"><QtyShown sku={l.sku} qty={l.qty} uom={l.uom} mix={l.mix} /></td><td className="num">{fmtAED(c.list)}</td>
             <td className="num">{st === 'Draft' ? <InlineNumber value={l.price} money label={`Unit price for ${l.sku}`} testid={`qprice-${l.sku}`} onSave={v => act(d => setQuotePrice(d, q.id, l.sku, v, user.id))} /> : fmtAED(l.price)}</td>
             <td className="num"><span className={`q-disc ${c.disc > lim + 1e-9 ? 'over' : ''}`}>{(c.disc * 100).toFixed(1)}%</span></td><td className="num"><span className={`q-disc ${c.margin < rulesMin(idx.data) ? 'over' : ''}`}>{(c.margin * 100).toFixed(1)}%</span></td><td className="num">{fmtAED(l.qty * l.price)}</td></tr> })}</tbody></table>
         <div className="totals"><span>{tx('Net')} {fmtAED(net)}</span><span>{VAT_LABEL} {fmtAED(net * VAT_RATE)}</span><b>{tx('Total')} {fmtAED(net * (1 + VAT_RATE))}</b></div>
         {st === 'Draft' && <p className="small muted">{tf('Your discount limit is {pct}%.', { pct: (mine.limit * 100).toFixed(0) })} {mine.reasons.length ? <b>{mine.reasons.join('. ')}. {tx('Sending will ask for approval.')}</b> : tx('Within your limits: it goes straight to the customer.')}</p>}
-      </Section> : <Section title="Quoted lines"><Lines lines={q.lines} vat={q.vat} discount={q.discount} roundOff={q.roundOff} /></Section>}
+      </Section> : <Section title="Quoted lines" className="lines-lead"><Lines lines={q.lines} vat={q.vat} discount={q.discount} roundOff={q.roundOff} /></Section>}
       {/* 21 Dec (client): what the customer declined on accepting, line by line with the reason */}
       {!!q.declines?.length && <Section title="Declined by the customer"><div data-testid="quote-declines">
         <p className="small"><Badge tone="amber">{tx('Partly accepted')}</Badge> <span className="muted">{tx('These quantities were left out of the sales order.')}</span></p>
