@@ -23,3 +23,10 @@ test('the big popup (More details, item, customer, supplier) keeps its fixed hei
   assert.match(rule('.drawer.drawer-quick.drawer-quick-big'), /height:\s*88vh/)
   assert.match(rule('.drawer-quick-big .drawer-body'), /flex:\s*1/)
 })
+
+// UAT 27 Dec ("still some popup screen got cropping the text boxes"): a sticky bar stops at the popup's bottom padding, so the
+// button bar sat 20px too high, over the last text box. The popup gives its bottom padding to the bar, which has no negative margin.
+test('the button bar of a small popup sits at its bottom edge, not over the last text box', () => {
+  assert.match(rule('.modal:has(> .modal-actions)'), /padding-bottom:\s*0/)
+  assert.match(rule('.modal > .modal-actions'), /bottom:\s*0;[^}]*margin:\s*0 -22px;[^}]*padding:\s*10px 22px 20px/)
+})
