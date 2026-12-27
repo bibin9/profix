@@ -3,6 +3,7 @@ import { RefreshRound } from './ListTools'
 import { Children, Fragment, cloneElement, createContext, isValidElement, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type ButtonHTMLAttributes } from 'react'
 import { ChainDelete } from './ChainDelete'
 import { DeleteRecord } from './DeleteRecord'
+import { EditDelete, DeleteSlot } from './editDelete'
 import { AMENDABLE, PostedAmend } from './PostedDelete'
 import { pageIcon } from './PageIcon'
 import { BarChart3, Pencil, X, ExternalLink, ChevronLeft, ChevronRight, CheckCircle2, AlertTriangle, Info, MapPin, Check, Clock3, AlertCircle } from 'lucide-react'
@@ -180,9 +181,13 @@ function useFootHeight(footRef: { current: HTMLElement | null }, on: boolean) {
  *  dropdown opens, with only the key fields. */
 /** Views of saved documents (client feedback 16 Dec, 4a): their next-step buttons show at the top of the panel. */
 const SAVED_DOC_VIEWS = new Set(['enquiry', 'quote', 'so', 'invoice', 'srn', 'mr', 'rfq', 'po', 'grn', 'bill', 'prn', 'transfer', 'ste', 'lcv', 'opening', 'payment', 'journal', 'pdc', 'claim'])
-export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, aside, head, full, quick, big, dirty, cancel, del, linesWide, top: topActs }: { title: ReactNode; subtitle?: ReactNode; children: ReactNode; footer?: ReactNode; wide?: boolean; xwide?: boolean; nav?: DocNav; aside?: ReactNode; head?: ReactNode; full?: boolean; quick?: boolean
+export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, aside, head, full, quick, big, dirty, cancel, del, linesWide, top: topActs, edit, remove }: { title: ReactNode; subtitle?: ReactNode; children: ReactNode; footer?: ReactNode; wide?: boolean; xwide?: boolean; nav?: DocNav; aside?: ReactNode; head?: ReactNode; full?: boolean; quick?: boolean
   /** BR-93 (client list, 15 Dec): Edit and Print of a saved document, side by side in its header. Each shows only while valid. */
   top?: ReactNode
+  /** 27 Dec (client): Edit always stands in the same place, at the end of the header, with Delete beside it. */
+  edit?: ReactNode
+  /** a Delete of its own kind (a posting draft), in the place Delete stands for every other record (del) */
+  remove?: ReactNode
   /** The panel's line table (its Section has className "doc-lines") needs the panel's whole width (UAT 11 Dec): on a desktop the
    *  side cards follow the table in a row instead of sitting beside it, so no column runs under a card or is cut off. */
   linesWide?: boolean
@@ -264,6 +269,8 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
   }, [])
   // phones: a footer with many buttons shows the main one and More; More lays them all out in rows
   const footRef = useRef<HTMLElement>(null)
+  // where Delete is shown: the header's own place for it (what blocks it is still said in the footer)
+  const [delSlot, setDelSlot] = useState<HTMLElement | null>(null)
   const [footOpen, setFootOpen] = useState(false)
   const [footOver, setFootOver] = useState(false)
   const hasFoot = !!(reset || cancel || del || footer)
@@ -317,12 +324,13 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
             <h2>{typeof title === 'string' ? t(title) : title}</h2>
             {subtitle && <div className="drawer-sub">{subtitleText(subtitle)}</div>}
           </div>
-          {(topActs || (del && AMENDABLE.has(del.type))) && <div className="drawer-top-actions" data-testid="drawer-top-actions">{del && AMENDABLE.has(del.type) && <PostedAmend type={del.type} id={del.id} />}{topActs}</div>}
           {nav && <div className="doc-nav" role="group" aria-label={`${nav.label} ${nav.pos} of ${nav.total}`}>
             <span className="doc-pos" data-testid="doc-pos">{t(nav.label)} <b>{nav.pos}</b> {t('of')} {nav.total}</span>
             <button className="icon-btn sm" onClick={nav.prev} disabled={!nav.prev} aria-label={`Previous ${nav.label.toLowerCase()}`} data-testid="doc-prev"><ChevronLeft size={18} /></button>
             <button className="icon-btn sm" onClick={nav.next} disabled={!nav.next} aria-label={`Next ${nav.label.toLowerCase()}`} data-testid="doc-next"><ChevronRight size={18} /></button>
           </div>}
+          {topActs && <div className="drawer-top-actions" data-testid="drawer-top-actions">{topActs}</div>}
+          {!missing && (edit || del || remove) && <EditDelete edit={<>{edit}{del && AMENDABLE.has(del.type) && <PostedAmend type={del.type} id={del.id} />}</>} remove={remove} slot={setDelSlot} />}
           {top && !quick && !missing && <NewWindowLink />}
           {top && !missing && <RefreshRound testid="panel-refresh" />}
           <button className="icon-btn" onClick={shut} aria-label={t('Close')} data-testid="drawer-close"><X size={20} /></button>
@@ -332,10 +340,10 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
         {aside ? <div className={cx('drawer-body doc-grid', linesWide && 'doc-lines-wide', sideCards.off && 'doc-side-off')}><div className="doc-main">{children}</div>
           <SlideSide s={sideCards} end={!linesWide} row={linesWide} stack={1000} className="doc-aside" label="Side cards" away="Slide the side cards away" back="Slide the side cards back" testid="doc-side">{aside}</SlideSide></div> : <div className="drawer-body">{children}</div>}
         {reset ? <footer className={footCls} ref={footRef}><div className="drawer-foot-row">{footer}<div className="drawer-actions form-ctl">
-          <FormCtl dirty={unsaved} onReset={reset} onCancel={closeDrawer} /></div>{del && <div className="drawer-del"><DeleteRecord type={del.type} id={del.id} instead={del.instead} /><ChainDelete type={del.type} id={del.id} /></div>}</div>{more}</footer>
+          <FormCtl dirty={unsaved} onReset={reset} onCancel={closeDrawer} /></div>{del && <div className="drawer-del"><DeleteSlot.Provider value={delSlot}><DeleteRecord type={del.type} id={del.id} instead={del.instead} /></DeleteSlot.Provider><ChainDelete type={del.type} id={del.id} /></div>}</div>{more}</footer>
           : cancel ? <footer className={footCls} ref={footRef}><div className="drawer-foot-row">{footer}<div className="drawer-actions form-ctl">
-            <FootSaving.Provider value={{ saving: false }}><Btn onClick={closeDrawer} data-testid="master-cancel">Cancel</Btn></FootSaving.Provider></div>{del && <div className="drawer-del"><DeleteRecord type={del.type} id={del.id} instead={del.instead} /><ChainDelete type={del.type} id={del.id} /></div>}</div>{more}</footer>
-          : del ? <footer className={nextTop ? 'drawer-foot' : footCls} ref={nextTop ? undefined : footRef}><div className="drawer-foot-row">{nextTop ? null : footer}<div className="drawer-del"><DeleteRecord type={del.type} id={del.id} instead={del.instead} /><ChainDelete type={del.type} id={del.id} /></div></div>{nextTop ? null : more}</footer>
+            <FootSaving.Provider value={{ saving: false }}><Btn onClick={closeDrawer} data-testid="master-cancel">Cancel</Btn></FootSaving.Provider></div>{del && <div className="drawer-del"><DeleteSlot.Provider value={delSlot}><DeleteRecord type={del.type} id={del.id} instead={del.instead} /></DeleteSlot.Provider><ChainDelete type={del.type} id={del.id} /></div>}</div>{more}</footer>
+          : del ? <footer className={nextTop ? 'drawer-foot' : footCls} ref={nextTop ? undefined : footRef}><div className="drawer-foot-row">{nextTop ? null : footer}<div className="drawer-del"><DeleteSlot.Provider value={delSlot}><DeleteRecord type={del.type} id={del.id} instead={del.instead} /></DeleteSlot.Provider><ChainDelete type={del.type} id={del.id} /></div></div>{nextTop ? null : more}</footer>
           : footer && !nextTop && <footer className={footCls} ref={footRef}>{footer}{more}</footer>}
       </aside>
       {ask && <Modal title="Discard what you entered?" onClose={() => setAsk(null)} onEscape={discard} actions={<>
@@ -383,9 +391,11 @@ export function FocusBox({ label, className, testid, onKeyDown, children }: { la
   useFocusInside(box)
   return <aside className={className} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} ref={box} onKeyDown={onKeyDown} data-testid={testid}>{children}</aside>
 }
-export function Modal({ title, children, onClose, actions, onEscape, wide, testid }: { title: string; children: ReactNode; onClose: () => void; actions: ReactNode; /** Esc does this instead of onClose */ onEscape?: () => void
+export function Modal({ title, children, onClose, actions, onEscape, wide, entry, testid }: { title: string; children: ReactNode; onClose: () => void; actions: ReactNode; /** Esc does this instead of onClose */ onEscape?: () => void
   /** 16 Dec 2.2: a popup with document lines to review (the goods receipt and delivery review) is wider */
-  wide?: boolean; testid?: string }) {
+  wide?: boolean
+  /** 27 Dec (client): a popup that enters or changes a large record is large itself, floating over the page behind it */
+  entry?: boolean; testid?: string }) {
   const box = useRef<HTMLDivElement>(null)
   useFocusInside(box)
   useBackLayer(onClose)
@@ -395,7 +405,7 @@ export function Modal({ title, children, onClose, actions, onEscape, wide, testi
   return (
     <div className="modal-wrap" onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); (onEscape ?? onClose)() } }}>
       <div className="drawer-backdrop" onClick={onClose} />
-      <div className={cx('modal', wide && 'modal-wide')} role="alertdialog" aria-modal="true" aria-label={t(title)} ref={box} tabIndex={-1} data-testid={testid}>
+      <div className={cx('modal', wide && 'modal-wide', entry && 'modal-entry')} role="alertdialog" aria-modal="true" aria-label={t(title)} ref={box} tabIndex={-1} data-testid={testid}>
         <h2>{t(title)}</h2>
         <div className="modal-body">{children}</div>
         <div className="modal-actions">{saveFirst(actions)}</div>
@@ -505,11 +515,17 @@ export function Toasts() {
   )
 }
 
-export function Section({ title, actions, children, className }: { title?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string }) {
+/** edit and del (27 Dec, client): a record shown in a card has its Edit and Delete at the end of the card's heading, in the same order
+ *  and look as a record's own panel; what blocks the delete is said at the foot of the card. */
+export function Section({ title, actions, children, className, edit, del, remove }: { title?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string
+  edit?: ReactNode; del?: { type: string; id: string; instead?: ReactNode; also?: ReactNode; onDeleted?: () => void }; remove?: ReactNode }) {
+  const [delSlot, setDelSlot] = useState<HTMLElement | null>(null)
+  const own = edit || del || remove
   return (
     <section className={cx('card', className)}>
-      {(title || actions) && <div className="card-head">{title && <h3>{typeof title === 'string' ? t(title) : title}</h3>}<div className="card-actions">{actions}</div></div>}
+      {(title || actions || own) && <div className="card-head">{title && <h3>{typeof title === 'string' ? t(title) : title}</h3>}<div className="card-actions">{actions}{own && <EditDelete edit={edit} remove={remove} slot={setDelSlot} />}</div></div>}
       {children}
+      {del && <div className="card-del"><DeleteSlot.Provider value={delSlot}><DeleteRecord key={del.id} type={del.type} id={del.id} instead={del.instead} also={del.also} onDeleted={del.onDeleted} /></DeleteSlot.Provider></div>}
     </section>
   )
 }

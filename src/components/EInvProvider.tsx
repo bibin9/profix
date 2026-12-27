@@ -41,7 +41,7 @@ function ProviderForm({ c, onClose }: { c: SEInvConnection; onClose: () => void 
     void serverAct(() => eInvProviderOnServer({ provider: 'http', name, environment, config: f }), r => t(r.keyHint && r.testOk ? 'Provider saved.' : r.keyHint ? 'Provider saved. Test the connection, then switch sending on.' : 'Provider saved. Now save its key and test the connection.')).then(r => { if (r) onClose() })
   }
   const text = (k: keyof SEInvConfig, placeholder = '') => <input dir="ltr" value={String(f[k])} onChange={e => set(k, e.target.value)} placeholder={placeholder} data-testid={`einv-p-${k}`} />
-  return <Modal title={c.provider === 'http' ? 'Change the provider' : 'Connect your provider'} wide onClose={onClose} testid="einv-provider-form"
+  return <Modal entry title={c.provider === 'http' ? 'Change the provider' : 'Connect your provider'} wide onClose={onClose} testid="einv-provider-form"
     actions={<><Btn variant="primary" disabled={busy} onClick={save} data-testid="einv-provider-save">{t('Save')}</Btn><Btn disabled={busy} onClick={onClose}>{t('Cancel')}</Btn></>}>
     <p className="small muted einv-intro">{t('Your provider (ASP) gives you these with its API documentation. Start with its sandbox: every status stays marked as a test until you choose Live.')}</p>
     <div className="form-grid">

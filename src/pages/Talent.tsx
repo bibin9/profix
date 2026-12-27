@@ -87,9 +87,8 @@ export function RecruitmentPage() {
         <div className="seg" role="tablist" aria-label={tAttr('Job openings')}>{jobs.map(o => <button key={o.id} role="tab" aria-selected={o.id === jobId} className={o.id === jobId ? 'on' : ''} onClick={() => { closeJob(); closeApp(); setJobId(o.id); setSel(null) }} data-testid={`rec-job-${o.no}`}>{o.title} <span className="muted">· {o.status}</span></button>)}</div>
       </div>
 
-      {job && <Section title={<>{job.no} · {job.title} <Badge tone={job.status === 'Open' ? 'green' : job.status === 'Filled' ? 'teal' : 'neutral'}>{job.status}</Badge></>}
+      {job && <Section del={{ type: 'job_opening', id: job.id, onDeleted: () => setJobId('') }} edit={canEdit && server && !edJob && (job.status === 'Open' || job.status === 'On hold') && <Btn icon={<Pencil size={15} />} onClick={() => editJob(job)} data-testid="rec-job-edit">Edit</Btn>} title={<>{job.no} · {job.title} <Badge tone={job.status === 'Open' ? 'green' : job.status === 'Filled' ? 'teal' : 'neutral'}>{job.status}</Badge></>}
         actions={canEdit ? <>
-          {server && !edJob && (job.status === 'Open' || job.status === 'On hold') && <Btn icon={<Pencil size={15} />} onClick={() => editJob(job)} data-testid="rec-job-edit">Edit</Btn>}
           {job.status === 'Open' && <Btn onClick={() => { if (edApp) { setEdApp(null); setAf(blankApp) } else setNewApp(!newApp) }} data-testid="rec-new-app">Add applicant</Btn>}
           {job.status === 'Open' && <Btn onClick={() => void run(dd => setOpeningStatus(dd, job.id, 'On hold', user.id), () => jobStatusOnServer(job.id, 'On hold'), 'Opening on hold.')} data-testid="rec-job-hold">Put on hold</Btn>}
           {(job.status === 'On hold' || job.status === 'Closed') && <Btn onClick={() => void run(dd => setOpeningStatus(dd, job.id, 'Open', user.id), () => jobStatusOnServer(job.id, 'Open'), 'Opening reopened.')} data-testid="rec-job-reopen">Reopen</Btn>}
@@ -133,7 +132,7 @@ export function RecruitmentPage() {
       </Section>}
 
       {job && a && (() => { const m = matchScore(job, a); return (
-        <Section title={<>{a.name} <Badge tone={stageTone(a.stage)}>{a.stage}</Badge></>} actions={<>{server && canEdit && !edApp && a.stage !== 'Hired' && a.stage !== 'Rejected' && <Btn icon={<Pencil size={15} />} onClick={() => editApp(a)} data-testid="rec-app-edit">Edit</Btn>}<Btn onClick={() => { if (edApp) closeApp(); setSel(null) }}>Close</Btn></>}>
+        <Section del={{ type: 'job_applicant', id: a.id, onDeleted: () => { if (edApp) closeApp(); setSel(null) } }} edit={server && canEdit && !edApp && a.stage !== 'Hired' && a.stage !== 'Rejected' && <Btn icon={<Pencil size={15} />} onClick={() => editApp(a)} data-testid="rec-app-edit">Edit</Btn>} title={<>{a.name} <Badge tone={stageTone(a.stage)}>{a.stage}</Badge></>} actions={<><Btn onClick={() => { if (edApp) closeApp(); setSel(null) }}>Close</Btn></>}>
           <div data-testid="rec-detail">
             <p className="small muted">{a.nationality || 'Nationality not given'} · {a.email} · {a.phone} · applied {fmtDate(a.applied)} via {a.source} · skills: {a.skills.join(', ') || 'none listed'}</p>
             <p data-testid="rec-match"><AiBadge label="AI match" /> <b>{m.score}%</b> <span className="small muted">{m.reasons.join(' · ')}</span></p>
@@ -381,7 +380,7 @@ function ServerAppraisalsPage() {
       </Section>}
 
       {ap && (() => { const e = emp(ap.empId); const self = selfOf(ap); const score = num(ap.score); const sug = score !== undefined ? ratingFor(score) : null; const basic = Number(ap.basic) || (e ? Number(e.basic) : 0); return (
-        <Section title={<>{ap.empName} · {ap.designation} <Badge tone={tone(ap.status)}>{ap.status}</Badge></>} actions={<>{canEdit && cycle?.status === 'Open' && ap.status === 'Goals set' && !edGoals && <Btn icon={<Pencil size={15} />} onClick={() => editGoals(ap)} data-testid="apr-goal-edit">Edit goals</Btn>}<Btn onClick={() => { if (edGoals) closeGoals(); setSel(null) }}>Close</Btn></>}>
+        <Section edit={canEdit && cycle?.status === 'Open' && ap.status === 'Goals set' && !edGoals && <Btn icon={<Pencil size={15} />} onClick={() => editGoals(ap)} data-testid="apr-goal-edit">Edit goals</Btn>} title={<>{ap.empName} · {ap.designation} <Badge tone={tone(ap.status)}>{ap.status}</Badge></>} actions={<><Btn onClick={() => { if (edGoals) closeGoals(); setSel(null) }}>Close</Btn></>}>
           <div data-testid="apr-detail">
             <p className="small muted">Reviewed by {ap.reviewer} · {cycle?.name}</p>
             <DataTable compact cols={[

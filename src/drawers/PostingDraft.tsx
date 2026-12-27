@@ -312,13 +312,13 @@ export function PostingDraftView({ id }: { id: string }) {
   const typed = jl.length && !jl.some(l => l.taxCode) ? round2(jl.reduce((s, l) => s + Number(l.debit ?? 0), 0)) : undefined
   return (
     <Drawer wide title={tf('{type} draft {no}', { type: tx(d.typeLabel), no: d.draftNo })} subtitle={<>{status} {d.status === 'draft' && <span className="muted">{tx(staff ? d.approval?.status === 'pending' ? 'It goes on by itself once it is approved.' : 'It is not sent for approval until it is submitted.' : d.approval ? 'Nothing is posted to stock or the books yet.' : 'Nothing is posted to stock or the books until it is submitted.')}</span>}</>}
-      top={may('edit') ? <Btn size="sm" icon={<Pencil size={15} />} onClick={edit} data-testid="pdraft-edit">Edit</Btn> : undefined}
+      edit={may('edit') ? <Btn icon={<Pencil size={15} />} onClick={edit} data-testid="pdraft-edit">Edit</Btn> : undefined}
+      remove={may('delete') && <Btn variant="danger" icon={<Trash2 size={15} />} disabled={busy} onClick={() => setAsk(true)} data-testid="pdraft-delete">Delete</Btn>}
       head={<ProgressStrip items={[['Document', tx(d.typeLabel)], !!d.party && [PARTY_WORDS[d.docType] ?? 'Customer or supplier', <span key="p" data-testid="pdraft-party">{d.party}</span>], !!d.date && ['Date', fmtDate(d.date)],
         d.amount != null && ['Amount', <b key="a" data-testid="pdraft-amount">{fmtAED(Number(d.amount))}</b>], !!branch && ['Branch', branch],
         ['Saved by', d.createdByName || '—'], ['Saved on', fmtDate(d.createdAt.slice(0, 10))], !!d.updatedByName && d.updatedAt !== d.createdAt && ['Last changed by', d.updatedByName], ['Age', tf('{n} days', { n: d.ageDays })],
         !!d.submittedDocNo && [staff ? 'Submitted as' : 'Posted as', d.submittedDocNo], !!d.summary && ['Details', d.summary]]} of={draftHasSteps(d) && { type: 'draft', id: d.id }} steps={draftSteps(d)} testid="pdraft-progress" />}
       footer={<Actions>
-        {may('delete') && <Btn variant="danger" icon={<Trash2 size={15} />} disabled={busy} onClick={() => setAsk(true)} data-testid="pdraft-delete">Delete draft</Btn>}
         {may('submit') && !stopped && <Btn variant="primary" icon={approved ? <Check size={15} /> : <Send size={15} />} disabled={busy} onClick={submit} data-testid="pdraft-submit">{approved && !staff ? 'Post' : 'Submit'}</Btn>}
       </Actions>}>
       <div data-testid="pdraft-view" data-status={d.status} data-no={d.draftNo}>
