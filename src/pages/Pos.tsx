@@ -3,7 +3,7 @@ import { ItemFacts } from '../components/ItemFacts'
 import { useMemo, useState } from 'react'
 import { tf, tAttr } from '../lib/i18n'
 import { MasterSelect } from '../components/MasterSelect'
-import { factorOf, findByCode, unitPrice } from '../lib/units'
+import { compoundHint, factorOf, findByCode, unitPrice } from '../lib/units'
 import { ScanLine, Minus, Plus, Trash2, Banknote, CreditCard, Lock, Unlock, Receipt, Store, Printer, Layers, Pencil } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { balance, notBelowZero } from '../lib/engine'
@@ -38,7 +38,7 @@ export function PosPage() {
   const sh = t ? openShift(d, t.id) : undefined
   const [float, setFloat] = useState('500')
   const [q, setQ] = useState('')
-  const [cart, setCart] = useState<PosLine[]>([])
+  const [cart, setCart] = useState<(PosLine & { /** what the scanned packs come to at their own prices; dropped once the quantity is changed by hand */ worth?: number })[]>([])
   const [cash, setCash] = useState('')
   const [card, setCard] = useState('')
   const [cardRef, setCardRef] = useState('')
@@ -54,17 +54,22 @@ export function PosPage() {
   const sellable = d.items.filter(i => !i.hasVariants)
   const hits = useMemo(() => {
     const s = q.trim().toLowerCase()
-    const list = s ? sellable.filter(i => i.barcode === s || !!i.uoms?.some(u => u.barcode === s) || i.sku.toLowerCase().includes(s) || i.name.toLowerCase().includes(s)) : sellable.filter(i => stock(i.sku) > 0).sort((a, b) => a.name.localeCompare(b.name))
+    const list = s ? sellable.filter(i => i.barcode.toLowerCase() === s || !!i.uoms?.some(u => u.barcode?.toLowerCase() === s) || i.sku.toLowerCase().includes(s) || i.name.toLowerCase().includes(s)) : sellable.filter(i => stock(i.sku) > 0).sort((a, b) => a.name.localeCompare(b.name))
     return list.slice(0, 20)
   }, [q, d, till]) // eslint-disable-line react-hooks/exhaustive-deps
   // a pack's own barcode (a box of 24) rings up the whole pack at the pack's price
   const add = (it: Item, uom?: string) => {
     const f = factorOf(it, uom), price = f > 1 ? round4(unitPrice(it, uom!) / f) : it.price
-    setCart(c => c.some(l => l.sku === it.sku) ? c.map(l => l.sku === it.sku ? { ...l, qty: l.qty + f } : l) : [...c, { sku: it.sku, qty: f, price, discPct: 0 }])
+    setCart(c => c.some(l => l.sku === it.sku) ? c.map(l => {
+      if (l.sku !== it.sku) return l
+      // a carton, then a box: each at its own price, so the line's price is what they come to per piece
+      const qty = l.qty + f, worth = (l.worth ?? l.qty * l.price) + f * (f > 1 ? unitPrice(it, uom!) / f : it.price)
+      return { ...l, qty, price: Math.abs(l.price - price) < 0.00005 ? l.price : round4(worth / qty), worth }
+    }) : [...c, { sku: it.sku, qty: f, price, discPct: 0, worth: f > 1 ? unitPrice(it, uom!) : it.price }])
     setQ('')
   }
   const scan = () => { const hit = findByCode(sellable, q); if (hit) add(hit.it, hit.uom === hit.it.uom ? undefined : hit.uom); else if (hits.length === 1) add(hits[0]) }
-  const setLine = (sku: string, patch: Partial<PosLine>) => setCart(c => c.map(l => l.sku === sku ? { ...l, ...patch } : l).filter(l => l.qty > 0))
+  const setLine = (sku: string, patch: Partial<PosLine>) => setCart(c => c.map(l => l.sku === sku ? { ...l, ...patch, ...('qty' in patch ? { worth: undefined } : {}) } : l).filter(l => l.qty > 0))
   const change = Math.max(0, (Number(cash) || 0) + (Number(card) || 0) - b.total)
   const charge = () => {
     const okMsg = change ? `Paid. Give change of ${fmtAED(change)}.` : 'Paid.'
@@ -129,7 +134,7 @@ export function PosPage() {
         </Section>
         <Section title="Bill" className="pos-bill">
           {cart.length ? <table className="dt compact" data-testid="pos-cart"><thead><tr><th>Item</th><th className="num">Qty</th><th className="num">Disc %</th><th className="num">Amount</th><th /></tr></thead>
-            <tbody>{b.lines.map(l => <tr key={l.sku}><td><b>{l.sku}</b><div className="small muted">{idx.items.get(l.sku)?.name} · {fmtAED(l.price)}</div><ItemFacts sku={l.sku} /><BatchPick sku={l.sku} qty={l.qty} wh={t?.wh} pick={cart.find(c => c.sku === l.sku)?.batches} onPick={batches => setLine(l.sku, { batches })} testid="pos" /></td>
+            <tbody>{b.lines.map(l => <tr key={l.sku}><td><b>{l.sku}</b><div className="small muted">{idx.items.get(l.sku)?.name} · {fmtAED(l.price)}</div>{compoundHint(idx.items.get(l.sku), l.qty) && <div className="small muted" data-testid={`pos-packs-${l.sku}`}>{compoundHint(idx.items.get(l.sku), l.qty)}</div>}<ItemFacts sku={l.sku} /><BatchPick sku={l.sku} qty={l.qty} wh={t?.wh} pick={cart.find(c => c.sku === l.sku)?.batches} onPick={batches => setLine(l.sku, { batches })} testid="pos" /></td>
               <td className="num"><span className="pos-qty"><button className="link" aria-label={tAttr('Less')} onClick={() => setLine(l.sku, { qty: l.qty - 1 })}><Minus size={14} /></button>{l.qty}<button className="link" aria-label={tAttr('More')} onClick={() => setLine(l.sku, { qty: l.qty + 1 })} data-testid={`pos-more-${l.sku}`}><Plus size={14} /></button></span></td>
               <td className="num"><input className="pos-disc" value={String(l.discPct ?? 0)} onChange={e => setLine(l.sku, { discPct: Number(e.target.value) || 0 })} inputMode="decimal" aria-label={`Discount on ${l.sku}`} data-testid={`pos-disc-${l.sku}`} /></td>
               <td className="num">{fmtAED(l.net)}</td><td><button className="link" aria-label={tAttr('Remove')} onClick={() => setLine(l.sku, { qty: 0 })}><Trash2 size={14} /></button></td></tr>)}</tbody></table>
