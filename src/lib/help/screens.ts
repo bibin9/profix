@@ -417,6 +417,11 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Click New template, name it and add the attributes, for example Wattage 12/18/24 and Colour 30/40/65.', see: 'Every combination is created as an item, such as PNL-SLIM-18-40.' },
       { do: 'The grid shows stock for each combination. Click Reprice all to change every variant\'s price at once.' },
     ] },
+    { title: 'Add an attribute or more variants to a family you already have', clicks: [
+      { do: 'Pick the family and click Add attributes or variants.' },
+      { do: 'Tick new values, or a new attribute and its values. Say which value the variants made so far have.' },
+      { do: 'Leave ticked only the variants you want under Variants to make, and click Save.', see: 'They join the same family, so reports by family count the old and the new ones together.' },
+    ] },
   ], mistakes: ['Selling the template itself: orders and the till always use a variant.'], terms: ['Variant'] },
   'inventory:quality': { purpose: 'Check received goods against a quality template. Rejected units open a non-conformance report (NCR) with a decision and a fix.', steps: [
     { title: 'Inspect a receipt', clicks: [
