@@ -35,7 +35,7 @@ import { AgeBucketPicker } from '../../components/AgeBucketPicker'
 import { bandName, bandTone, useAgeBounds } from '../../lib/ageBuckets'
 import { slant } from '../charts/AgeBar'
 import { ageingBoth } from '../charts/ageing'
-import { LINE_H, mostLines, WrapTick } from '../charts/WrapTick'
+import { lineH, mostLines, WrapTick } from '../charts/WrapTick'
 import { AgeingBars, AgeingLegend, AgeingStats, AgeingTable } from '../charts/AgeingChart'
 import { CheckW, ChequeW, CollectW, DailyW, QuoteW, SlowW, SupplierW, billList, invoiceList, useList } from './TabWidgets'
 import { ageingBills, ageingInvoices } from './tabFigures'
@@ -289,7 +289,7 @@ export function RankBars({ rows, color, tip, pick, isSel, dim, open, testid, sma
   // 20 Dec: each name in full, on as many lines as it needs; the chart grows so the lines never overlap
   const axisW = small ? 96 : 150
   const lines = mostLines(rows.map(s => s.name), axisW - 6)
-  const h = Math.max(rankBarsHeight(rows.length), rows.length * (lines * LINE_H + 12) + 16)
+  const h = Math.max(rankBarsHeight(rows.length), rows.length * (lines * lineH() + 12) + 16)
   // round 6: the draw-in always ends with the chart drawn (hard stop), and starts again only when a figure changes
   const anim = useSteadyChart(rows).anim
   return (

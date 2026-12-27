@@ -22,6 +22,9 @@
     --red: #ff9c94; --green: #7fd38a; --amber: #f2c572; --blue: #99ccf7; --teal-soft: #25394c; --teal-hover: #2b3a49; --teal-line: #4f7ba3; --teal-2: #99ccf7;
   }
   html[data-theme="classic"]:not([class*="ts-"]):not(.presentation) { --fs: 13px; --fz: .9; }
+  /* Classic's Normal is already compact, so its two smaller steps go below that, not below the other looks' Normal */
+  html[data-theme="classic"].ts-smaller:not(.presentation) { --fs: 11.8px; --fz: .82; --tz: .91; }
+  html[data-theme="classic"].ts-small:not(.presentation) { --fs: 12.4px; --fz: .86; --tz: .955; }
   html[data-theme="classic"]:not([data-font]), html[data-theme="classic"]:not([data-font]) :is(body, button, input, select, textarea) { font-family: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, 'Noto Sans', 'Liberation Sans', Arial, 'IBM Plex Sans Arabic', sans-serif; }
 
   /* still: nothing slides or fades, as before */
