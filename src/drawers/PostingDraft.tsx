@@ -3,6 +3,7 @@
  * cost, stock count, expense claim or leave request keeps it here; nothing moves in stock or the ledger. This panel opens in place of the form, with the next step:
  * Submit (posts it once, through all the document's checks), Edit (the maker or the Owner, back in the same form) and
  * Delete (the maker or the Owner). The lists show the drafts under a Draft tab, and Home lists the user's own drafts. */
+import { lotSaid } from '../components/BatchBoxes'
 import { ProgressStrip, type OwnStep } from './ProgressPanel'
 import { useAdvancePick } from './AdvancePick'
 import { ItemCols, ItemHeads } from '../components/ItemFacts'
@@ -138,12 +139,12 @@ function CountLines({ payload, system }: { payload: Record<string, unknown>; sys
   const { idx } = useApp()
   const wh = String(payload.wh ?? '')
   const now = useMemo(() => new Map(countSheet(idx.data, wh).map(s => [s.sku, s.book])), [idx, wh])
-  const rows = (payload.counts as { sku: string; qty: string }[]).map(c => { const sys = now.get(c.sku) ?? 0; return { sku: c.sku, counted: Number(c.qty), sys, diff: Number(c.qty) - sys, moved: c.sku in system && Math.abs(system[c.sku]! - sys) > 0.0001 } })
+  const rows = (payload.counts as { sku: string; qty: string }[]).map(c => { const sys = now.get(c.sku) ?? 0; return { sku: c.sku, lots: lotsOf(c), counted: Number(c.qty), sys, diff: Number(c.qty) - sys, moved: c.sku in system && Math.abs(system[c.sku]! - sys) > 0.0001 } })
   const moved = rows.filter(r => r.moved).map(r => r.sku)
   return <>
     {moved.length > 0 && <div className="callout warn" data-testid="pdraft-count-moved">{tf('Stock of {skus} has moved since this count was saved. Count them again and edit the draft before you submit it, or the movement is undone by the count.', { skus: moved.join(', ') })}</div>}
     <Section title={tx('Lines')} className="doc-lines"><table className="dt line-cards" data-testid="pdraft-lines"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th className="num">{tx('System')}</th><th className="num">{tx('Counted')}</th><th className="num">{tx('Difference')}</th></tr></thead>
-      <tbody>{rows.map(r => <tr key={r.sku} className={r.diff ? 'row-warn' : undefined}><td>{r.sku} · {idx.items.get(r.sku)?.name ?? ''}</td><ItemCols sku={r.sku} /><td className="num">{fmtQty(r.sys)}</td><td className="num">{fmtQty(r.counted)}</td><td className="num">{r.diff > 0 ? '+' : ''}{fmtQty(r.diff)}</td></tr>)}</tbody></table></Section>
+      <tbody>{rows.map(r => <tr key={r.sku} className={r.diff ? 'row-warn' : undefined}><td className="lc-item">{r.sku} · {idx.items.get(r.sku)?.name ?? ''}</td><ItemCols sku={r.sku} /><td className="num" data-label={tx('System')}>{fmtQty(r.sys)}</td><td className="num" data-label={tx('Counted')}>{fmtQty(r.counted)}{r.lots.map(b => <div key={b.batchNo} className="muted small lot-said" data-testid={`pdraft-lot-${r.sku}`}>{lotSaid(b, fmtDate)}</div>)}</td><td className="num" data-label={tx('Difference')}>{r.diff > 0 ? '+' : ''}{fmtQty(r.diff)}</td></tr>)}</tbody></table></Section>
   </>
 }
 
@@ -183,6 +184,9 @@ export function DraftLoader({ id, children, amend }: { id: string; children: (d:
   if (!d) return <Drawer title={tx('Opening the draft…')}><p className="muted">{tx('Opening the draft…')}</p></Drawer>
   return d.amend ? <WithBooks change={reversed} amending={d.amend}>{children(d)}</WithBooks> : <>{children(d)}</>
 }
+
+/** The batches a line brings in, so whoever submits the draft can check them against the goods (27 Dec). */
+const lotsOf = (l: Record<string, unknown>) => (l.batches ?? l.returnBatches ?? (l.batch ? [l.batch] : [])) as { batchNo?: string; expiryDate?: string | null }[]
 
 /** What a draft holds, as its lines: items with quantity and price, or accounts with debit and credit. */
 function DraftLines({ payload, path = '', shown }: { payload: Record<string, unknown>; path?: string; shown?: unknown }) {
@@ -228,7 +232,7 @@ function DraftLines({ payload, path = '', shown }: { payload: Record<string, unk
     return <Section title={tx('Lines')} className="doc-lines"><table className="dt line-cards" data-testid="pdraft-lines"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th className="num">{tx('Quantity')}</th><th className="num">{tx('Price')}</th></tr></thead>
       <tbody>{lines.map((l, i) => { const src = l.sku ? null : sourceOf(l); const sku = String(l.sku ?? src?.line?.sku ?? ''); const it = sku ? idx.items.get(sku) : undefined
         const no = l.poLineNo ?? l.lineNo, account = l.account ? idx.data.accounts.find(a => a.code === l.account)?.name : undefined
-        return <tr key={i}><td>{sku ? <>{`${sku} · ${it?.name ?? ''}`}{src && <span className="muted small"> {src.no}</span>}</> : l.account ? `${String(l.account)} · ${account ?? ''}` : no != null ? tf('Line {n} of the order', { n: String(no) }) : String(l.description ?? '')}</td>{sku ? <ItemCols sku={sku} desc={String(l.description ?? '') || (src?.line as { desc?: string } | undefined)?.desc} /> : <><td className="lc-brand" /><td className="lc-desc" /></>}<td className="num">{fmtQty(n(l.qty))}{it?.uom ? ` ${it.uom}` : ''}</td><td className="num">{price(l) != null ? fmtAED(n(price(l))) : ''}</td></tr> })}</tbody></table></Section>
+        return <tr key={i}><td className="lc-item">{sku ? <>{`${sku} · ${it?.name ?? ''}`}{src && <span className="muted small"> {src.no}</span>}</> : l.account ? `${String(l.account)} · ${account ?? ''}` : no != null ? tf('Line {n} of the order', { n: String(no) }) : String(l.description ?? '')}</td>{sku ? <ItemCols sku={sku} desc={String(l.description ?? '') || (src?.line as { desc?: string } | undefined)?.desc} /> : <><td className="lc-brand" /><td className="lc-desc" /></>}<td className="num" data-label={tx('Quantity')}>{fmtQty(n(l.qty))}{it?.uom ? ` ${it.uom}` : ''}{lotsOf(l).map(b => <div key={b.batchNo} className="muted small lot-said" data-testid={`pdraft-lot-${sku}`}>{lotSaid(b, fmtDate)}</div>)}</td><td className="num" data-label={tx('Price')}>{price(l) != null ? fmtAED(n(price(l))) : ''}</td></tr> })}</tbody></table></Section>
   }
   return <Section title={tx('Against')} className="doc-lines"><table className="dt line-cards" data-testid="pdraft-lines"><thead><tr><th>{tx('Document')}</th><th className="num">{tx('Amount')}</th></tr></thead>
     <tbody>{allocs.map((a, i) => { const id = String(a.invoiceId ?? a.billId ?? ''); const no = idx.data.invoices.find(x => x.id === id)?.no ?? idx.data.bills.find(x => x.id === id)?.no ?? id
@@ -285,6 +289,9 @@ function draftFx(data: Data, d: SPostingDraft): DocFx | undefined {
   return fx && from.every(x => x.fx?.currency === fx.currency && x.fx.rate === fx.rate) ? { currency: fx.currency, rate: fx.rate } : undefined
 }
 
+/** A draft kept before its form asked for the batch (27 Dec): the server's refusal says what is missing, this says where to enter it. */
+const NO_BATCH = /is tracked by batch|enter the expiry date of batch/
+
 /** A saved draft: what it holds, and Submit, Edit and Delete for whoever may take them. */
 export function PostingDraftView({ id }: { id: string }) {
   const { idx, openDrawer, closeDrawer, serverAct, toast, busy } = useApp()
@@ -330,7 +337,7 @@ export function PostingDraftView({ id }: { id: string }) {
       <div data-testid="pdraft-view" data-status={d.status} data-no={d.draftNo}>
         {d.status === 'draft' && <ProcessBox docType={d.docType as ProcDocType} id={d.id} no={d.draftNo} {...procOf(d)} />}
         <FrozenBanner id={custId || undefined} />
-        {d.lastError && d.status === 'draft' && <div className="callout warn" data-testid="pdraft-error"><b>{tx('The last Submit was refused:')}</b> {d.lastError}</div>}
+        {d.lastError && d.status === 'draft' && <div className="callout warn" data-testid="pdraft-error"><b>{tx('The last Submit was refused:')}</b> {d.lastError}{may('edit') && NO_BATCH.test(d.lastError) && <div data-testid="pdraft-batch-hint">{tx('Click Edit to enter the batch under the quantity, then save and submit again.')}</div>}</div>}
         {!!d.toCheck && <div className="callout warn" data-testid="pdraft-to-check">{d.toCheck === 1 ? tx('1 point read from the bill is still to check. Click Edit, check it and save. Submit then appears.') : tf('{n} points read from the bill are still to check. Click Edit, check them and save. Submit then appears.', { n: d.toCheck })}</div>}
         {d.docType === 'stock_count' && Array.isArray(d.payload?.counts) && <CountLines payload={d.payload} system={(d.form?.system ?? {}) as Record<string, number>} />}
         {fx && <FxLine fx={fx} total={Number(d.amount)} own={typed} what={d.docType === 'journal' ? 'journal' : 'document'} />}
