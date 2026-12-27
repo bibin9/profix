@@ -35,7 +35,7 @@ import { itemAttrRows, itemCatPath } from '../lib/catalogue'
 import { CustomFieldsSection, WorkflowBar } from '../components/Customize'
 import { ForeignPanel, CurrencyPicker, FxTotal, FxLine, FxAmt, fxKept, fxPick, pickRate, type FxPick } from './Fx'
 import { allowedCurrencies, fmtFx } from '../lib/currency'
-import { Pencil, Plus, ArrowRight, Truck, PackageCheck, FileText, BookOpen, Send, Undo2, Printer, Banknote, Package, Clock, Award, Eye } from 'lucide-react'
+import { Pencil, ArrowRight, Truck, PackageCheck, FileText, BookOpen, Send, Undo2, Printer, Banknote, Package, Clock, Award, Eye } from 'lucide-react'
 import { txDetails } from '../lib/txSearch'
 import { FactGroups, PageOutput, TxFilter, TxPager, TxSearch, TxTable, filled, noneWords, pageOf, useTransactions, type FactGroup, type TxRow } from './ProfileParts'
 import { listName } from '../components/ListSelect'
@@ -307,7 +307,6 @@ export function ItemDrawer({ sku }: { sku: string }) {
           const from = best(to)
           openDrawer({ kind: 'transfer-new', preset: { sku, toWh: to, fromWh: from?.w.id, qty: target ? suggestQty(target.net, it.reorderLevel) : 10, reason: target ? `${target.w.name} is below reorder level` : undefined } })
         }}>{target && canMove ? `Transfer to ${target.w.name.replace(' Warehouse', '')}` : 'Start transfer'}</Btn>}
-        {server && it.hasVariants && <Btn perm={['inventory', 'create']} icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'family-extend', sku, keep: true })} data-testid="item-family-extend">{tx('Add attributes or variants')}</Btn>}
         {!it.inactive && !it.kind && <Btn perm={['procurement', 'create']} variant={canMove ? undefined : 'primary'} icon={<FileText size={16} />} onClick={() => openDrawer({ kind: 'po-new', preset: { sku, wh: target?.w.id, qty: target ? suggestQty(target.net, it.reorderLevel) : undefined } })}>Create purchase order</Btn>}
         <Btn icon={<BookOpen size={16} />} onClick={openLedger} data-testid="item-open-ledger">Movement ledger (all locations)</Btn>
         <PageOutput item title={`${it.sku} · ${it.name}`} sub={[itemCatPath(d, it), `Unit ${it.uom}`, it.barcode && `Barcode ${it.barcode}`].filter(Boolean).join(' · ')} tiles={tiles} groups={[...facts, ['Attributes', itemAttrRows(d, it)]]} rows={moves.shown} note={moves.note} />
