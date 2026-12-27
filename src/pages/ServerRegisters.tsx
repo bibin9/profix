@@ -18,6 +18,7 @@ import { docRegisterOnServer, type SDocRegister, type SDocRegRow, type SRegLink 
 import { printHtml, STYLE, header, esc, aed, dmy } from '../lib/printDoc'
 import { panelHref } from '../lib/panelLink'
 import { DataTable, type Col, type Row } from '../components/DataTable'
+import { MoreCell } from '../components/MoreCell'
 import { Btn, PageHeader, EmptyState, Badge } from '../components/ui'
 import { Kpi } from '../components/Kpi'
 import { ItemOptions } from '../components/LazyOptions'
@@ -152,7 +153,8 @@ function RegisterView({ side, type, from, to, setFrom, setTo }: { side: Register
   const parties = side === 'sales' ? idx.data.customers : idx.data.suppliers
   const branches = idx.data.branches.filter(b => !user.branches || user.branches === 'all' || (user.branches as string[]).includes(b.id))
   const whs = idx.data.warehouses.filter(w => branches.some(b => b.id === w.branchId))
-  const linkText = (ls: SRegLink[]) => ls.map(l => `${t(TYPE_NAME[l.type] ?? l.type)} ${l.docNo}`).join(', ')
+  const linkList = (ls: SRegLink[]) => ls.map(l => `${t(TYPE_NAME[l.type] ?? l.type)} ${l.docNo}`)
+  const linkText = (ls: SRegLink[]) => linkList(ls).join(', ')
   const open = (x: { type: string; id: string; source: SRegLink[] }) => { const s = panelOf(x.type, x.id, x); if (s) openDrawer(s as Parameters<typeof openDrawer>[0]) }
   const rows: Row[] = (r?.rows ?? []).map(x => ({ _id: `${x.type}:${x.id}`, _type: x.type, _doc: x, type: t(TYPE_NAME[x.type] ?? x.type), no: x.docNo, date: x.date, party: x.partyName, branch: x.branchName, wh: x.whName,
     person: x.personName, ref: x.ref, status: statusOf(x), cur: x.currency ?? '', net: x.net === null ? null : n(x.net), vat: x.vat === null ? null : n(x.vat), total: x.total === null ? null : n(x.total),
@@ -166,15 +168,15 @@ function RegisterView({ side, type, from, to, setFrom, setTo }: { side: Register
       return h ? <a className="link" href={h} onClick={e => { if (!e.ctrlKey && !e.metaKey && !e.shiftKey && e.button === 0) { e.preventDefault(); e.stopPropagation(); open(d) } }} data-testid="reg-doc-link">{d.docNo}</a> : d.docNo }, value: x => String(x.no) },
     ...(!type ? [{ key: 'type', label: 'Type' } as Col] : []),
     { key: 'date', label: 'Date', type: 'date' },
-    { key: 'party', label: side === 'sales' ? 'Customer' : 'Supplier', noProfile: true, card: 'party', wrap: true },
+    { key: 'party', label: side === 'sales' ? 'Customer' : 'Supplier', noProfile: true, card: 'party' },
     { key: 'branch', label: 'Branch' }, { key: 'wh', label: 'Warehouse', defaultHidden: true },
     { key: 'person', label: side === 'sales' ? 'Salesperson' : 'Buyer' },
-    { key: 'ref', label: 'Reference', wrap: true },
+    { key: 'ref', label: 'Reference' },
     { key: 'status', label: 'Status', card: 'status', render: x => x.status ? <Badge tone={tone(String(x.status))}>{t(String(x.status))}</Badge> : <span className="muted">—</span>, value: x => String(x.status ?? '') },
     ...(prices ? [{ key: 'cur', label: 'Currency', defaultHidden: true } as Col, money({ key: 'net', label: 'Net' }), money({ key: 'vat', label: 'VAT' }), { ...money({ key: 'total', label: 'Total' }), card: 'amount' } as Col,
       money({ key: 'settled', label: side === 'sales' ? 'Received or settled' : 'Paid or settled' }), money({ key: 'balance', label: 'Balance' })] : []),
-    { key: 'source', label: 'From', wrap: true },
-    { key: 'next', label: 'Next documents', wrap: true },
+    { key: 'source', label: 'From', render: x => <MoreCell list={linkList((x._doc as SDocRegRow).source)} testid={`reg-from-${x.no}`} /> },
+    { key: 'next', label: 'Next documents', render: x => <MoreCell list={linkList((x._doc as SDocRegRow).next)} testid={`reg-next-${x.no}`} /> },
   ]
   const lineCols: Col[] = [
     { key: 'no', label: 'Number', sticky: true }, ...(!type ? [{ key: 'type', label: 'Type' } as Col] : []), { key: 'date', label: 'Date', type: 'date' },
