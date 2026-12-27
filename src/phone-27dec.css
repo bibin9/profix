@@ -1,0 +1,49 @@
+/* Phone usability pass, 27 Dec 2026. Every rule here is for a phone only: it sits inside a phone-width media query AND
+   under .mobile-layout (the class the app puts on its frame at 760 px and narrower), so a computer and a tablet look
+   exactly as before. Nothing is removed or hidden; boxes and buttons only get room, an order or a tidy grid. */
+
+@media (max-width: 760px) {
+  /* 1. Top bar, Home: Home has no search box, yet the company and branch pickers kept the 42% they share with the search
+     on other screens, so they read "Marw" and "All bra" beside an empty row. With no search beside them they take the row. */
+  .mobile-layout .topbar:not(:has(> .search)) > .ctx { flex: 1 1 100%; }
+  /* each picker fills its half of the row (a narrow-screen rule capped a picker at 140 px, leaving a gap between them) */
+  .mobile-layout .topbar .ctx-sel select { max-width: none; }
+
+  /* 2. Module homes: a shortcut with a long count (Finance home's "VAT Return (VAT 201)" with "AED -938 this quarter, due
+     28 Jan 2027") squeezed both into two-line stacks, the count's pill over the name. The count now moves under the name
+     when both do not fit on one line, and the arrow keeps to the end. */
+  .mobile-layout .ws-short { flex-wrap: wrap; row-gap: 4px; }
+  .mobile-layout .ws-short > svg:last-child { margin-inline-start: auto; }
+  .mobile-layout .ws-short > .ws-count { border-radius: 10px; }
+
+  /* 3. Page headers with three or more buttons (Sales Orders: Report view, Deliver without an order, Deliver several
+     orders, Invoice several orders, New sales order) stacked in ragged rows with the main button last. The main button
+     now comes first, where a thumb finds it, and every row is filled edge to edge, so no row is ragged and none is added. A header that
+     also holds a box, a tick or a date slider (Items' Scan barcode, CRM Forecast's month) keeps its layout. */
+  .mobile-layout .page-header > .page-actions:has(> .btn ~ .btn ~ .btn):not(:has(> :not(.btn))) > .btn { flex: 1 1 auto; justify-content: center; }
+  .mobile-layout .page-header > .page-actions:has(> .btn ~ .btn ~ .btn):not(:has(> :not(.btn))) > .btn-primary { order: -1; }
+}
+
+@media (max-width: 600px) {
+  /* 4. Top bar with two pickers (company and branch, the Owner's case) beside the search: each picker was 75 px wide and
+     showed four letters. The two pickers now share their own row and the search has the next; with one picker (or none)
+     the branch and the search still share one row, as before. */
+  .mobile-layout .topbar:has(> .ctx > .ctx-sel + .ctx-sel) > .ctx { flex: 1 1 100%; }
+  .mobile-layout .topbar:has(> .ctx > .ctx-sel + .ctx-sel) > .search { flex: 1 1 100%; }
+
+  /* 5. CRM home: the nine shortcuts (Leads, Sales Pipeline, Activities, CRM Reports, Customers, ...) were one row that
+     ran off the right edge with no sign that it slides; only two and a half showed. They are now two even columns, all in
+     view, each with its count under its name. */
+  .mobile-layout .ws-crm .ws-shorts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); flex-wrap: wrap; overflow: visible; margin-inline: 0; padding-inline: 0; }
+  .mobile-layout .ws-crm .ws-short-pair { display: flex; min-width: 0; }
+  .mobile-layout .ws-crm .ws-short { flex: 1 1 auto; min-width: 0; min-height: 44px; padding: 8px 12px; column-gap: 8px; text-align: start; }
+  .mobile-layout .ws-crm .ws-short > b { flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; }
+}
+
+@media (max-width: 380px) {
+  /* 6. Small Android phones (360 wide): Back and the Export, WhatsApp, Refresh and Help buttons did not fit on one line,
+     so Export and the rest dropped to a second line under Back. A little less side padding keeps them on one line. */
+  .mobile-layout .crumbs:has(> .page-back) { column-gap: 4px; }
+  .mobile-layout .crumbs .page-back { padding-inline: 8px; }
+  .mobile-layout .crumbs-help .export-menu.in-bar > .export-trigger, .mobile-layout .crumbs-help .wa { padding-inline: 6px; }
+}
