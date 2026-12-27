@@ -1,6 +1,8 @@
 import { ItemCols, ItemFacts, ItemHeads } from '../components/ItemFacts'
 import { ItemLink } from '../components/ProfileLink'
 import { BatchBoxes, LotGapNote, lotGap, type Lot } from '../components/BatchBoxes'
+import { BatchPick } from '../components/BatchPick'
+import type { OutBatch } from '../lib/batchPick'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactElement } from 'react'
 import { MasterSelect, WrapSelect } from '../components/MasterSelect'
 import { LazyOptions } from '../components/LazyOptions'
@@ -28,7 +30,7 @@ import type { CatNode, Item } from '../lib/types'
 import { itemFindText } from '../lib/itemFind'
 import { TaxCodeSelect } from '../components/TaxCodeSelect'
 import { lineInclVat, rateOf, type TaxCodeRow } from '../lib/taxCodes'
-import { compound, compoundHint, docUnit, factorOf, findByCode, growChars, growOnFocus, nestedLabel, parseQty, qtyTip, unitDef, unitPrice, unitsOf } from '../lib/units'
+import { addToLine, compound, compoundHint, docUnit, factorOf, findByCode, growChars, growOnFocus, mixPrice, mixQty, nestedLabel, parseQty, qtyTip, unitDef, unitPrice, unitsOf } from '../lib/units'
 
 /** A document line. qty is always in the item's stock unit and amount is per stock unit; uom is the unit it was
  *  entered in (BOX, CTN …) and mix shows the quantity as mixed units ("2 CTN 3 BOX 5 PCS"). */
@@ -38,7 +40,9 @@ export interface EditLine { sku: string; qty: number; amount?: number; uom?: str
   /** 25 Dec (client): the description on this document's line. Not set: the item master's. */
   desc?: string
   /** 27 Dec: the batch the line comes into stock with, on forms that bring goods in (LineEditor's lots). */
-  lot?: Lot }
+  lot?: Lot
+  /** 27 Dec: the batches the line is sold from, on forms that sell (LineEditor's picks). */
+  batches?: OutBatch[] }
 
 export function findItem(items: Item[], code: string): Item | undefined {
   return findByCode(items, code)?.it
@@ -76,7 +80,9 @@ const AddItemSelect = memo(function AddItemSelect({ choices, avail, nodes, onPic
  *  adds a carton. Each line can be entered in any of the item's units, or as mixed units. */
 /** BR-98: what a line of a saved document may no longer change (see LineEditor's locks). */
 export interface LineLock { keep?: boolean; price?: boolean; unit?: boolean; all?: boolean; minQty?: number; note?: string }
-export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaultDisc, info, side = 'stock', withDisc, withNet, withVat, fx, stockAt, pick, pickRefused, rateTools, taxCol, locks, party, priceOf, wh, lots, startsFilled }: {
+export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaultDisc, info, side = 'stock', withDisc, withNet, withVat, fx, stockAt, pick, pickRefused, rateTools, taxCol, locks, party, priceOf, wh, lots, picks, startsFilled }: {
+  /** 27 Dec: the lines are sold from the warehouse in wh, so an item tracked by batch can be sold from the batch chosen under its quantity. */
+  picks?: boolean
   /** The form filled in the lines it opens with (an order started from Low Stock), so they take the last price too; a saved document's own never change. */
   startsFilled?: boolean
   /** 27 Dec: the lines bring goods into stock, so an item tracked by batch asks for its batch number and expiry under the quantity. */
@@ -157,6 +163,10 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaul
   }
   const lastOf = (c: Terms, it: Item, uom?: string) => { const r = lastRow(c, it, uom); return r && lastPriceFor(r, c.fx) }
   const priceIn = (c: Terms, it: Item, uom?: string) => c.base ? lastOf(c, it, uom) ?? amountIn(it, uom ?? it.uom, c.base(it, uom)) : undefined
+  /** The same for each of the item's units: what one stock unit sells for in it. Purchase and stock lines keep the cost they have. */
+  const packPrice = (c: Terms, it: Item) => side === 'sell' && c.base ? (u: string) => priceIn(c, it, u) : undefined
+  /** What a whole line starts from; mixed units (1 CTN 1 BOX) are each at their own price. */
+  const linePrice = (c: Terms, l: EditLine, it: Item) => { const own = l.mix ? packPrice(c, it) : undefined; return own ? mixPrice(it, l.qty, own) : priceIn(c, it, unitOf(l)) }
   // the customer's default discount % (stationery checklist 2.6) starts each new line; not one at the customer's own fixed price
   // (BR-103), nor at the price they last paid, which has its discount in it already
   const discOf = (c: Terms, it: Item, uom?: string, own = true) => c.disc && c.disc > 0 && !fixed(c, it.sku, uom) && !(own && lastRow(c, it, uom)) ? c.disc : undefined
@@ -174,7 +184,7 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaul
     const was = terms.current
     const changed = was.partyId !== now.partyId || was.disc !== now.disc || was.list !== now.list
     // lines put on together with the party (a supplier's bill read from its file) are at that paper's own prices
-    if (changed && defaultAmount) for (const l of lines) if (before.current.includes(l)) { const it = idx.items.get(l.sku); if (it && !ours(l) && same(l.amount, priceIn(was, it, unitOf(l)))) filled.current.set(l.sku, l.amount) }
+    if (changed && defaultAmount) for (const l of lines) if (before.current.includes(l)) { const it = idx.items.get(l.sku); if (it && !ours(l) && same(l.amount, linePrice(was, l, it))) filled.current.set(l.sku, l.amount) }
     terms.current = now; before.current = lines
     due.current ||= changed || !last.ready
     if (!due.current || !last.ready) return
@@ -185,16 +195,20 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaul
       if (!it || lk?.all || lk?.price) return l
       const mine = ours(l), patch: Partial<EditLine> = {}
       if (withDisc && side === 'sell' && [discOf(was, it, u, mine), discOf(was, it, u, false)].some(x => (x ?? 0) === (l.disc ?? 0))) patch.disc = discOf(now, it, u, mine)
-      if (mine) { patch.amount = priceIn(now, it, u); filled.current.set(l.sku, patch.amount) }
+      if (mine) { patch.amount = linePrice(now, l, it); filled.current.set(l.sku, patch.amount) }
       return same(patch.amount, mine ? l.amount : undefined) && (!('disc' in patch) || patch.disc === l.disc) ? l : { ...l, ...patch }
     })
     if (next.some((l, i) => l !== lines[i])) onChange(next)
   }) // every render: it acts only when the party, their discount or their price list is not what it was, or their last prices came
   const placed = (base: EditLine[], fresh: EditLine[]) => at == null ? [...base, ...fresh] : [...base.slice(0, at), ...fresh, ...base.slice(at)]
+  /** A line priced again as packs are added to it: still one this form filled in, if it was. */
+  const repriced = (was: EditLine, l: EditLine) => { if (ours(was)) filled.current.set(l.sku, l.amount); return l }
+  /** more of an item already on the document; a saved line whose unit may not change is only counted up (BR-98) */
+  const more = (l: EditLine, it: Item, u: string, n: number): EditLine => { const lk = locks?.(l.sku); return lk?.unit || lk?.all ? { ...l, qty: l.qty + n * factorOf(it, u) } : repriced(l, addToLine(l, it, u, n, lk?.price ? undefined : packPrice(now, it))) }
   const add = (it: Item, uom?: string) => {
     const u = uom ?? docUnit(it, side), f = factorOf(it, u)
     const ex = lines.find(l => l.sku === it.sku)
-    if (ex) onChange(lines.map(l => (l.sku === it.sku ? { ...l, qty: l.qty + f } : l)))
+    if (ex) onChange(lines.map(l => (l.sku === it.sku ? more(l, it, u, 1) : l)))
     else onChange(placed(lines, [{ sku: it.sku, qty: f, uom: u, ...start(it, u) }]))
     setInsertAt(null)
   }
@@ -212,17 +226,17 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaul
     for (const e of entries) {
       const it = idx.items.get(e.sku)
       if (!it || (pick && !pick(it))) { skipped.push(e.sku); continue }
-      const f = factorOf(it, e.uom), qty = e.qty * f
+      const qty = e.qty * factorOf(it, e.uom)
       const ex = next.find(l => l.sku === it.sku)
-      const nf = fresh.find(l => l.sku === it.sku)
-      if (ex) next = next.map(l => (l.sku === it.sku ? { ...l, qty: l.qty + qty } : l))
-      else if (nf) nf.qty += qty
+      const nf = fresh.findIndex(l => l.sku === it.sku)
+      if (ex) next = next.map(l => (l.sku === it.sku ? more(l, it, e.uom, e.qty) : l))
+      else if (nf >= 0) fresh[nf] = more(fresh[nf]!, it, e.uom, e.qty)
       else fresh.push({ sku: it.sku, qty, uom: e.uom, ...start(it, e.uom) })
     }
     onChange(placed(next, fresh))
     setInsertAt(null)
     if (skipped.length) toast('err', `${tr('Not added')}: ${skipped.join(', ')}`)
-    else toast('ok', `${entries.length} ${tr(entries.length === 1 ? 'item added' : 'items added')}`)
+    else toast('ok', `${new Set(entries.map(e => e.sku)).size} ${tr(new Set(entries.map(e => e.sku)).size === 1 ? 'item added' : 'items added')}`)
   }
   const onDoc = new Map(lines.map(l => [l.sku, l.qty]))
   const setLine = (i: number, patch: Partial<EditLine>) => onChange(lines.map((x, j) => (j === i ? { ...x, ...patch } : x)))
@@ -348,7 +362,7 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaul
                   {l.mix && it
                     ? <span className="qty-mix-wrap"><input className="qty-mix" disabled={!!lk?.all} value={draft[l.sku] ?? (l.qty ? compound(it, l.qty) : '')} placeholder={`e.g. 2 ${it.uoms?.[it.uoms.length - 1]?.uom ?? ''} 5 ${it.uom}`} aria-label={`Quantity for ${l.sku} in mixed units`} data-testid={`qty-mix-${l.sku}`}
                       title={qtyTip(it, l.qty, { mix: true })} style={growChars(draft[l.sku] ?? (l.qty ? compound(it, l.qty) : ''), `e.g. 2 ${it.uoms?.[it.uoms.length - 1]?.uom ?? ''} 5 ${it.uom}`)} onFocus={growOnFocus}
-                      onChange={e => { const v = e.target.value; setDraft({ ...draft, [l.sku]: v }); try { setLine(i, { qty: parseQty(it, v) }) } catch { /* still typing */ } }}
+                      onChange={e => { const v = e.target.value; setDraft({ ...draft, [l.sku]: v }); try { setLine(i, repriced(l, mixQty(l, it, parseQty(it, v), lk?.price ? undefined : packPrice(now, it)))) } catch { /* still typing */ } }}
                       onBlur={() => setDraft(({ [l.sku]: _, ...rest }) => rest)} /></span>
                     : <>
                       {/* round 13 (15 Dec, phone): − and + beside the quantity, one unit at a time, so a salesman needs no keyboard. Shown on a phone only. */}
@@ -370,7 +384,8 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaul
                   {hint && <small className="muted uom-eq" data-testid={`uom-eq-${l.sku}`}>{hint}</small>}
                   {/* 16 Dec: on a touch screen there is no hover, so the same help shows under the box while it is tapped */}
                   {it?.uoms?.length ? <small className="qty-tip" role="note" data-testid={`qty-tip-${l.sku}`}>{qtyTip(it, l.qty, l.mix ? { mix: true } : { uom: l.uom })}</small> : null}</span>
-                  {lots && <BatchBoxes sku={l.sku} qty={l.qty} lot={l.lot} onChange={lot => setLine(i, { lot })} testid="line" />}</td>
+                  {lots && <BatchBoxes sku={l.sku} qty={l.qty} lot={l.lot} onChange={lot => setLine(i, { lot })} testid="line" />}
+                  {picks && <BatchPick sku={l.sku} qty={l.qty} wh={wh} pick={l.batches} onPick={batches => setLine(i, { batches })} testid="line" />}</td>
                 {amountLabel && <td className="num lc-amt" data-label={`${tr(amountLabel)} (${cur})`}><input type="number" min={0} step={0.01} inputMode="decimal" className="amt" disabled={!!(lk?.all || lk?.price)} value={l.amount != null ? Math.round(l.amount * f / fr * 100) / 100 : ''} aria-label={`${amountLabel} for ${l.sku}`} data-testid={`amt-${l.sku}`}
                   onChange={e => setLine(i, { amount: Number(e.target.value) * fr / f })} />{rateTools?.(l.sku)}{priceOf && <CustomerPriceTag customerId={priceOf.customerId} date={priceOf.date} sku={l.sku} uom={l.mix ? undefined : l.uom} amount={l.amount} money={money} />}{it && defaultAmount && same(l.amount, lastOf(now, it, unitOf(l))) && l.amount != null && <LastPriceTag last={lastRow(now, it, unitOf(l))!} sku={l.sku} />}{(f > 1 || l.mix) && <small className="muted uom-eq">{tr('per')} {l.mix ? it?.uom : l.uom}</small>}</td>}
                 {amountLabel && <td className="num lc-incl" data-label={`${tr('With tax')} (${cur})`}><WithTax bare sku={l.sku} excl={l.amount != null ? l.amount * f / fr : undefined} rate={rateFor(l)} disabled={!!(lk?.all || lk?.price)} onExcl={x => setLine(i, { amount: x * fr / f })} /></td>}

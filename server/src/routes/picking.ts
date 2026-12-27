@@ -8,6 +8,7 @@ import { requirePerm, requireBranch, canBranch, can, notFound, badRequest, confl
 import { nextDocNo } from '../numbering.js'
 import { D, Decimal } from '../money.js'
 import { warehouse, today } from '../stock.js'
+import { goneForOrder, type KeptBatch } from '../batchChoice.js'
 import { me } from '../app.js'
 import { invoiceOrder, deliverOrder, deliverInvoice, SO_LINE_LEFT } from './sales.js'
 import * as proc from '../process/engine.js'
@@ -111,8 +112,8 @@ export async function pickingRoutes(app: FastifyInstance) {
         if (o.wh !== b.wh) throw conflict(`${o.doc_no} ships from another warehouse.`)
         if (!ready.has(o.id)) throw conflict(`${o.doc_no} has nothing left to pick or is already on an open pick list.`)
       }
-      const lines = (await tx.query<{ so_id: string; line_no: number; sku: string; left: string; reserved: string; bin: string; batch_tracked: boolean }>(
-        `SELECT l.doc_id AS so_id, l.line_no, l.sku, ${SO_LINE_LEFT('l')} AS left, l.reserved_qty AS reserved, i.bin, i.batch_tracked
+      const lines = (await tx.query<{ so_id: string; line_no: number; sku: string; left: string; reserved: string; bin: string; batch_tracked: boolean; choice: KeptBatch[] | null }>(
+        `SELECT l.doc_id AS so_id, l.line_no, l.sku, ${SO_LINE_LEFT('l')} AS left, l.reserved_qty AS reserved, i.bin, i.batch_tracked, l.batch_choice AS choice
            FROM sales_line l JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku AND i.kind='stock'
           WHERE l.company_id=$1 AND l.doc_kind='so' AND l.doc_id = ANY($2) AND ${SO_LINE_LEFT('l')} > 0`, [p.companyId, b.soIds])).rows
       const order = new Map(sos.map((o, i) => [o.id, i]))
@@ -132,12 +133,18 @@ export async function pickingRoutes(app: FastifyInstance) {
       await tx.query(`INSERT INTO pick_list (company_id, id, doc_no, doc_date, wh, branch_id, status, picker, created_by) VALUES ($1,$2,$3,$4,$5,$6,'Open',$7,$8)`,
         [p.companyId, id, docNo, b.date, b.wh, w.branchId, b.picker, p.userId])
       let any = false
+      // the batches the seller chose on the order, as far as they have not gone out yet
+      const chosen = async (l: typeof lines[number]) => {
+        if (!l.choice?.length) return ''
+        const out = await goneForOrder(tx, p.companyId, l.so_id, l.line_no)
+        return l.choice.map(c => ({ ...c, left: D(c.qty).minus(out.get(c.batchNo) ?? 0) })).filter(c => c.left.gt(0)).map(c => `${c.batchNo} × ${c.left.toFixed()}`).join(', ')
+      }
       for (const l of lines) {
         const want = D(l.left), have = left.get(l.sku)!, take = Decimal.min(want, have)
         left.set(l.sku, have.minus(take))
         if (take.gt(0)) any = true
         await tx.query(`INSERT INTO pick_list_line (company_id, pick_id, so_id, so_line_no, sku, bin, batch_no, qty, short) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-          [p.companyId, id, l.so_id, l.line_no, l.sku, l.bin ?? '', l.batch_tracked ? lots.get(l.sku) ?? null : null, take.toFixed(4), want.minus(take).toFixed(4)])
+          [p.companyId, id, l.so_id, l.line_no, l.sku, l.bin ?? '', l.batch_tracked ? await chosen(l) || (lots.get(l.sku) ?? null) : null, take.toFixed(4), want.minus(take).toFixed(4)])
       }
       if (!any) throw conflict('None of these orders can be picked: nothing is in stock.')
       await audit(tx, p, 'create', 'pick_list', id, null, { docNo, orders: sos.map(o => o.doc_no) }, req.ip)

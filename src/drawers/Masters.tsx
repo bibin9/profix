@@ -13,7 +13,7 @@ import { useApp } from '../lib/store'
 import { addBranch, addItem, addParty, addWarehouse, updateItem, updateParty } from '../lib/engine'
 import { findPartyDupes } from '../lib/partyDupes'
 import { postOpeningBalances } from '../lib/tax'
-import { addUnit, addCompoundUnit, setUnitUqc, compoundName, compoundUnits, packProblem, packSizes, resolveFactor, saveItemUnits, simpleUnits } from '../lib/units'
+import { addUnit, addCompoundUnit, setUnitUqc, compoundName, compoundUnits, packPriceProblem, packProblem, packSizes, resolveFactor, saveItemUnits, simpleUnits } from '../lib/units'
 import { MasterSelect } from '../components/MasterSelect'
 import { ListSelect, listValues } from '../components/ListSelect'
 import { NewList } from '../pages/Selling'
@@ -117,7 +117,13 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
     } catch (e) { toast('err', `${code} ${tx('was saved, but its picture was not')}: ${(e as Error).message}`) }
   }
   /** again: "Save and add another" (round 7); Save itself closes onto the list, or puts the item on the document it was asked from. */
+  // the smaller the unit, the dearer per piece: said as the prices are typed. An item opened with its prices already out of
+  // step can still have anything else saved; its prices must be right once they are changed.
+  const priceKey = (i: { price: number; uoms?: { uom: string; factor: number; price?: number }[] }) => JSON.stringify([i.price, (i.uoms ?? []).filter(u => u.uom).map(u => [u.uom, u.factor, u.price ?? null])])
+  const priceBad = family ? null : packPriceProblem(f.uom, f.price, f.uoms, fmtAED)
+  const priceStops = !!priceBad && (!existing || priceKey(existing) !== priceKey(f))
   const save = (again = false) => {
+    if (priceStops) { goSeg('units'); toast('err', priceBad!.text); return }
     if (osNoRate.length) { goSeg('opening'); toast('err', `Enter the opening rate for ${osNoRate.map(l => idx.whs.get(l.wh)?.name ?? l.wh).join(', ')}.`); return }
     const osNoExpiry = server && f.batchTracked && f.hasExpiry ? osLines.filter(l => !l.expiry) : []
     if (osNoExpiry.length) { goSeg('opening'); toast('err', tf('Enter the expiry date of: {list}.', { list: osNoExpiry.map(l => l.batch.trim() || idx.whs.get(l.wh)?.name || l.wh).join(', ') })); return }
@@ -281,17 +287,18 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
   const unitsBody = <>
       <h3 className="form-sub">{tx('Units: bigger packs it is bought, sold or counted in')}</h3>
       <p className="small muted">{tf('Stock is always kept in {unit}. Add each pack with how many {unit} it holds, for example BOX of 24 and CTN of 240 (a carton of 10 boxes). A pack can have its own barcode and its own selling price.', { unit: f.uom || tx('the stock unit') })}</p>
-      <table className="dt compact-table unit-edit" data-testid="item-units"><thead><tr><th>{tx('Unit')}</th>{paged && <th>{tx('UQC')}</th>}<th className="num">{tx('Holds')} ({f.uom})</th><th>{tx('Barcode')}</th><th className="num">{tx('Price (AED)')}</th><th aria-label={tAttr('Remove')} /></tr></thead>
+      <table className="dt compact-table unit-edit" data-testid="item-units" data-phone="stack"><thead><tr><th>{tx('Unit')}</th>{paged && <th>{tx('UQC')}</th>}<th className="num">{tx('Holds')} ({f.uom})</th><th>{tx('Barcode')}</th><th className="num">{tx('Price (AED)')}</th><th aria-label={tAttr('Remove')} /></tr></thead>
         <tbody>{(f.uoms ?? []).map((u, i) => <tr key={i}>
-          <td><MasterSelect kind="unit" noOpen value={u.uom} onChange={v => setUnit(i, { uom: v, ...(!u.factor && resolveFactor(idx.data, v, f.uom) ? { factor: resolveFactor(idx.data, v, f.uom)! } : {}) })} aria-label={`Unit ${i + 1}`} testid={`iu-uom-${i}`}><option value="">{tx('Choose…')}</option>{simpleUnits(idx.data).filter(x => x.code !== f.uom).map(x => { const ks = packSizes(idx.data, x.code, f.uom); return <option key={x.code} value={x.code}>{x.code} · {x.name}{ks.length ? ` (compound: ${ks.join(' or ')} ${f.uom})` : ''}</option> })}</MasterSelect></td>
-          {paged && <td><input value={u.uom ? uqcOf(u.uom) : ''} disabled={!u.uom} maxLength={10} placeholder={u.uom ? 'e.g. BX' : ''} onChange={e => setUqcEd(x => ({ ...x, [u.uom]: e.target.value.toUpperCase().slice(0, 10) }))} aria-label={`${u.uom || 'Unit'} UQC`} data-testid={`iu-uqc-${i}`} /></td>}
-          <td className="num"><input type="number" min={2} step={1} value={u.factor || ''} onChange={e => setUnit(i, { factor: Math.floor(Number(e.target.value)) })} aria-label={`${u.uom || 'Unit'} holds`} data-testid={`iu-factor-${i}`} list={u.uom && f.uom && packSizes(idx.data, u.uom, f.uom).length > 1 ? `iu-sizes-${i}` : undefined} />
+          <td className="ue-unit" data-label={tAttr('Unit')}><MasterSelect kind="unit" noOpen value={u.uom} onChange={v => setUnit(i, { uom: v, ...(!u.factor && resolveFactor(idx.data, v, f.uom) ? { factor: resolveFactor(idx.data, v, f.uom)! } : {}) })} aria-label={`Unit ${i + 1}`} testid={`iu-uom-${i}`}><option value="">{tx('Choose…')}</option>{simpleUnits(idx.data).filter(x => x.code !== f.uom).map(x => { const ks = packSizes(idx.data, x.code, f.uom); return <option key={x.code} value={x.code}>{x.code} · {x.name}{ks.length ? ` (compound: ${ks.join(' or ')} ${f.uom})` : ''}</option> })}</MasterSelect></td>
+          {paged && <td className="ue-uqc" data-label={tAttr('UQC')}><input value={u.uom ? uqcOf(u.uom) : ''} disabled={!u.uom} maxLength={10} placeholder={u.uom ? 'e.g. BX' : ''} onChange={e => setUqcEd(x => ({ ...x, [u.uom]: e.target.value.toUpperCase().slice(0, 10) }))} aria-label={`${u.uom || 'Unit'} UQC`} data-testid={`iu-uqc-${i}`} /></td>}
+          <td className="num ue-holds" data-label={`${tAttr('Holds')} (${f.uom})`}><input type="number" min={2} step={1} value={u.factor || ''} onChange={e => setUnit(i, { factor: Math.floor(Number(e.target.value)) })} aria-label={`${u.uom || 'Unit'} holds`} data-testid={`iu-factor-${i}`} list={u.uom && f.uom && packSizes(idx.data, u.uom, f.uom).length > 1 ? `iu-sizes-${i}` : undefined} />
             {u.uom && f.uom && packSizes(idx.data, u.uom, f.uom).length > 1 && <><datalist id={`iu-sizes-${i}`}>{packSizes(idx.data, u.uom, f.uom).map(k => <option key={k} value={k} />)}</datalist>
               <span className="pack-sizes" data-testid={`iu-sizes-${i}`}>{packSizes(idx.data, u.uom, f.uom).map(k => <button key={k} type="button" className={`link small${u.factor === k ? ' on' : ''}`} aria-pressed={u.factor === k} onClick={() => setUnit(i, { factor: k })} data-testid={`iu-size-${i}-${k}`}>{k}</button>)}</span></>}</td>
-          <td><input value={u.barcode ?? ''} onChange={e => setUnit(i, { barcode: e.target.value })} aria-label={`${u.uom || 'Unit'} barcode`} data-testid={`iu-barcode-${i}`} /></td>
-          <td className="num"><input type="number" min={0} step={0.01} value={u.price ?? ''} placeholder={u.factor ? String(Math.round(f.price * u.factor * 100) / 100) : ''} onChange={e => setUnit(i, { price: e.target.value === '' ? undefined : Number(e.target.value) })} aria-label={`${u.uom || 'Unit'} price`} data-testid={`iu-price-${i}`} /><WithTax sku={u.uom || 'Unit'} excl={u.price} rate={taxRate} onExcl={v => setUnit(i, { price: v || undefined })} testid={`iu-price-tax-${i}`} /></td>
-          <td><button className="icon-btn" aria-label={`Remove ${u.uom || 'unit'}`} onClick={() => setF(x => ({ ...x, uoms: (x.uoms ?? []).filter((_, j) => j !== i) }))}><Trash2 size={15} /></button></td>
+          <td className="ue-code" data-label={tAttr('Barcode')}><input value={u.barcode ?? ''} onChange={e => setUnit(i, { barcode: e.target.value })} aria-label={`${u.uom || 'Unit'} barcode`} data-testid={`iu-barcode-${i}`} /></td>
+          <td className="num ue-price" data-label={tAttr('Price (AED)')}><input type="number" min={0} step={0.01} value={u.price ?? ''} placeholder={u.factor ? String(Math.round(f.price * u.factor * 100) / 100) : ''} className={priceBad?.at === u.uom ? 'input-bad' : undefined} aria-invalid={priceBad?.at === u.uom || undefined} onChange={e => setUnit(i, { price: e.target.value === '' ? undefined : Number(e.target.value) })} aria-label={`${u.uom || 'Unit'} price`} data-testid={`iu-price-${i}`} /><WithTax sku={u.uom || 'Unit'} excl={u.price} rate={taxRate} onExcl={v => setUnit(i, { price: v || undefined })} testid={`iu-price-tax-${i}`} /></td>
+          <td className="ue-remove"><button className="icon-btn" aria-label={`Remove ${u.uom || 'unit'}`} onClick={() => setF(x => ({ ...x, uoms: (x.uoms ?? []).filter((_, j) => j !== i) }))}><Trash2 size={15} /></button></td>
         </tr>)}</tbody></table>
+      {priceBad && <p className="small neg pack-price-bad" role="alert" data-testid="iu-price-bad">{priceBad.text}</p>}
       <div className="inline-form"><button className="link small" onClick={() => setF(x => ({ ...x, uoms: [...(x.uoms ?? []), { uom: '', factor: 0 }] }))} data-testid="iu-add">{tx('Add a unit')}</button></div>
       {(f.uoms ?? []).length > 0 && <div className="form-grid">
         <Field label="Buy in" hint="Purchase orders and requests start in this unit"><select value={f.buyUom ?? f.uom} onChange={e => setF(x => ({ ...x, buyUom: e.target.value }))} data-testid="item-buy-uom">{[f.uom, ...(f.uoms ?? []).map(u => u.uom).filter(Boolean)].map(u => <option key={u}>{u}</option>)}</select></Field>

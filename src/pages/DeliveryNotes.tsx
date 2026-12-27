@@ -1,4 +1,5 @@
 import { ProgressStrip } from '../drawers/ProgressPanel'
+import { BatchSaid } from '../components/BatchPick'
 import { RelatedDocs } from '../drawers/Related'
 import { ItemCols, ItemHeads } from '../components/ItemFacts'
 import { useOnRefresh } from '../lib/useOnRefresh'
@@ -30,7 +31,7 @@ type Ref = { id: string; docNo: string }
 export interface DNRow { id: string; docNo: string; date: string; customerId: string; customerName: string; wh: string; whName: string; branchId: string
   vehicle: string; orders: Ref[] | null; invoices: Ref[] | null; qty: string; lines: number; status: 'To invoice' | 'Partly invoiced' | 'Invoiced'; packed: boolean }
 export interface DNDetail extends Omit<DNRow, 'qty' | 'lines' | 'packed'> { packages: Ref[] | null; postedBy: string | null; postedAt: string
-  lines: { sku: string; name: string; description?: string; qty: string; soNo: string | null; soId: string | null; soLineNo: number | null; /** on this note and not yet invoiced */ toInvoice: string; ordered: string | null; delivered: string | null; remaining: string | null }[] }
+  lines: { sku: string; name: string; description?: string; qty: string; soNo: string | null; soId: string | null; soLineNo: number | null; /** on this note and not yet invoiced */ toInvoice: string; ordered: string | null; delivered: string | null; remaining: string | null; /** 27 Dec: the batches that went out */ batches?: { batchNo: string; qty: string; expiryDate?: string | null }[] | null }[] }
 
 const DN_TABS = ['All', 'To invoice', 'Partly invoiced', 'Invoiced'] as const
 const nos = (r: Ref[] | null) => (r ?? []).map(x => x.docNo).join(', ')
@@ -131,7 +132,7 @@ export function DNView({ id }: { id: string }) {
       <Section title="Lines">
         <div className="dt-scroll"><table className="dt dt-stack" data-testid="dn-lines"><thead><tr><th>{t('Item')}</th><ItemHeads /><th>{t('Sales order')}</th><th className="num">{t('On this note')}</th><th className="num">{t('Ordered')}</th><th className="num">{t('Delivered so far')}</th><th className="num">{t('Left to deliver')}</th></tr></thead>
           <tbody>{d.lines.map((l, i) => <tr key={i}><td data-stack-label={t('Item')}><span><b><ItemLink sku={l.sku} /></b> <span className="muted">{l.name}</span></span></td><ItemCols sku={l.sku} desc={l.description} /><td data-stack-label={t('Sales order')}>{l.soNo ?? <span className="muted">{t('Invoice line')}</span>}</td>
-            <td className="num" data-stack-label={t('On this note')} data-testid={`dn-qty-${i}`}>{fmtQty(Number(l.qty))}</td><td className="num" data-stack-label={t('Ordered')}>{l.ordered == null ? '' : fmtQty(Number(l.ordered))}</td>
+            <td className="num" data-stack-label={t('On this note')} data-testid={`dn-qty-${i}`}><span>{fmtQty(Number(l.qty))}<BatchSaid batches={l.batches} testid={`dn-batch-${i}`} /></span></td><td className="num" data-stack-label={t('Ordered')}>{l.ordered == null ? '' : fmtQty(Number(l.ordered))}</td>
             <td className="num" data-stack-label={t('Delivered so far')}>{l.delivered == null ? '' : fmtQty(Number(l.delivered))}</td><td className="num" data-stack-label={t('Left to deliver')} data-testid={`dn-left-${i}`}>{l.remaining == null ? '' : fmtQty(Number(l.remaining))}</td></tr>)}</tbody></table></div>
       </Section>
       {/* the note's stock posting, and the history of the order or invoice it was delivered from (deliveries are recorded there) */}
