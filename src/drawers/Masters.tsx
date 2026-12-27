@@ -994,7 +994,7 @@ export function LocationEdit({ of, id }: { of: 'branch' | 'warehouse'; id: strin
   }
   const t = br ? 'br' : 'wh'
   return (
-    <Drawer full cancel title={tf('Edit {name}', { name: rec.name })} footer={<Actions><Btn variant="primary" perm={['branches', 'create']} disabled={busy} data-testid={`${t}-edit-save`} onClick={save}>Save changes</Btn></Actions>}>
+    <Drawer full cancel del={{ type: of, id }} title={tf('Edit {name}', { name: rec.name })} footer={<Actions><Btn variant="primary" perm={['branches', 'create']} disabled={busy} data-testid={`${t}-edit-save`} onClick={save}>Save changes</Btn></Actions>}>
       <div className="form-grid">
         {wh && <Field label="Branch" hint="A warehouse stays in its branch, because its stock and postings are already there."><input value={idx.data.branches.find(b => b.id === wh.branchId)?.name ?? ''} disabled data-testid="wh-edit-branch" /></Field>}
         <Field label={br ? 'Branch code' : 'Warehouse code'} hint="The code does not change, because saved documents carry it."><input value={rec.code} disabled data-testid={`${t}-edit-code`} /></Field>

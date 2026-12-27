@@ -99,7 +99,7 @@ export function CategoryTree() {
         {found && found.matched.size === 0 && <p className="small muted" data-testid="cat-search-none">No category matches “{q.trim()}”.{!showOff && all.some(n => !n.active) ? ' Tick Show inactive to search switched-off ones too.' : ''} <button className="link small" onClick={() => setQ('')}>Clear search</button></p>}
         {review.length > 0 && <p className="small warn-text" data-testid="cat-review-all">{review.length} item{review.length === 1 ? '' : 's'} lack a required attribute value. Pick a category to see them.</p>}
       </Section>
-      <Section title={cur ? cur.path : 'Pick a category'}>
+      <Section title={cur ? cur.path : 'Pick a category'} remove={cur && canEdit && empty(cur) && <Btn variant="danger" icon={<Trash2 size={15} />} onClick={() => setDeleting(cur)} data-testid="cat-delete">Delete</Btn>}>
         {!cur ? <p className="small muted">Pick a category on the left to rename, move or switch it off, add a subcategory, or set the attributes its items are asked for.</p> : <div data-testid="cat-panel">
           <p className="small muted">{live} item{live === 1 ? '' : 's'} filed here{anyKids ? `, ${subCount(cur.id) - live} in its subcategories` : ''}.{cur.active ? '' : ' Inactive: not offered for new items.'}</p>
           {canEdit && <div className="inline-form" data-testid="cat-actions">
@@ -108,7 +108,6 @@ export function CategoryTree() {
             <Btn size="sm" onClick={() => setMoving(cur.parentId ?? '')} data-testid="cat-move">Move</Btn>
             {cur.active && live === 0 && activeKids === 0 && <Btn size="sm" onClick={() => update(cur, { active: false }, `${cur.path} switched off.`)} data-testid="cat-off">Switch off</Btn>}
             {!cur.active && <Btn size="sm" onClick={() => update(cur, { active: true }, `${cur.path} switched on.`)} data-testid="cat-on">Switch on</Btn>}
-            {empty(cur) && <Btn size="sm" variant="danger" onClick={() => setDeleting(cur)} data-testid="cat-delete">Delete</Btn>}
           </div>}
           {canEdit && cur.active && (live > 0 || activeKids > 0) && <p className="small muted" data-testid="cat-why-no-off">It cannot be switched off while it has active items or subcategories; move them first.</p>}
           {canEdit && !empty(cur) && <p className="small muted" data-testid="cat-why-no-delete">{whyNot(cur)}{!showOff && all.some(k => k.parentId === cur.id && !k.active) ? ` ${tx('Tick Show inactive to see its switched-off subcategories.')}` : ''}</p>}

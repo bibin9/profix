@@ -96,7 +96,7 @@ export function ServerProjectView({ id }: { id: string }) {
       head={<ProgressStrip items={[['Started', fmtDate(p.start)], ['Due', fmtDate(p.end)], ['Tasks done', `${p.done} / ${p.tasks} · ${Math.round(p.progress * 100)}%`], ['Hours logged', `${n(p.hours)} (${n(p.billableHours)} billable)`], ['Billing', p.billing === 'time' ? 'Time and materials' : 'Fixed price, by stage'], ['Branch (cost centre)', p.branchName], ['Still to bill', fmtAED(n(p.toBill))]]} bar={[{ label: 'Started', sub: fmtDate(p.start), state: 'done' }, { label: `${Math.round(p.progress * 100)}% of tasks done`, sub: `${p.done} of ${p.tasks}`, state: p.progress >= 1 ? 'done' : 'current' }, { label: 'Due', sub: fmtDate(p.end), state: p.status === 'Completed' ? 'done' : 'todo' }]} steps={projectSteps(p, p)} testid="project-progress" />}
       aside={<AsideBlock title="Money"><AsideRow label={p.billing === 'time' ? 'Rate' : 'Contract'}>{p.billing === 'time' ? `${fmtAED(n(p.rate))} / h` : fmtAED(n(p.contractValue))}</AsideRow><AsideRow label="Billed">{fmtAED(n(p.billed))}</AsideRow>
         {d.seesCost && <><AsideRow label="Labour">{fmtAED(n(p.labour))}</AsideRow><AsideRow label="Materials"><span data-testid="prj-materials-cost">{p.materials == null ? tr(RESTRICTED) : fmtAED(n(p.materials))}</span></AsideRow><AsideRow label="Margin"><span data-testid="prj-margin-so-far">{p.margin == null ? tr(RESTRICTED) : fmtAED(n(p.margin))}</span></AsideRow><AsideRow label="Budget used">{p.budgetUsed == null ? '—' : `${Math.round(p.budgetUsed * 100)}% of ${fmtAED(n(p.budgetCost))}`}</AsideRow></>}</AsideBlock>}
-      top={has('edit') ? <Btn icon={<Pencil size={16} />} disabled={busy} onClick={() => openDrawer({ kind: 'project-edit', id: p.id })} data-testid="prj-edit">Edit</Btn> : undefined}
+      del={{ type: 'project', id: p.id }} edit={has('edit') ? <Btn icon={<Pencil size={16} />} disabled={busy} onClick={() => openDrawer({ kind: 'project-edit', id: p.id })} data-testid="prj-edit">Edit</Btn> : undefined}
       footer={(has('log_time') || has('issue') || has('hold') || has('complete') || has('reopen')) ? <Actions>
         {has('log_time') && <Btn onClick={() => openDrawer({ kind: 'time-new', projectId: p.id })} data-testid="prj-log">Log time</Btn>}
         {has('issue') && <Btn onClick={() => openDrawer({ kind: 'ste-new', purpose: 'Material Issue', projectId: p.id, branchId: p.branchId })} data-testid="prj-issue">Issue materials</Btn>}
@@ -206,7 +206,7 @@ function TimeForm({ d, projectId, entry }: { d: SProjects | null; projectId?: st
   const save = () => void serverAct(() => e0 ? timeEditOnServer(e0.id, { ...f, rev: e0.rev, taskId: f.taskId || undefined }) : logTimeOnServer({ ...f, projectId: pid, taskId: f.taskId || undefined }), e0 ? 'Hours saved.' : `${f.hours} hours logged.`).then(r => { if (r) closeDrawer() })
   const fromCheckin = e0?.source === 'checkin', stays = fromCheckin ? 'From a check-in, so it stays.' : undefined
   return (
-    <Drawer title={e0 ? 'Edit time' : 'Log time'} cancel={!!e0} subtitle="Hours worked on a project. Billable hours on time and materials jobs are invoiced from the project."
+    <Drawer title={e0 ? 'Edit time' : 'Log time'} cancel={!!e0} del={e0 ? { type: 'time_entry', id: e0.id } : undefined} subtitle="Hours worked on a project. Billable hours on time and materials jobs are invoiced from the project."
       footer={<Actions><Btn variant="primary" disabled={busy || !ready} onClick={save} data-testid="time-save">{e0 ? 'Save changes' : 'Save'}</Btn></Actions>}>
       {d && !open.length ? <p className="muted" data-testid="time-none">There is no open project to log time against.</p> : <div className="form-grid">
         <Field label="Project *"><select value={pid} onChange={e => setF({ ...f, projectId: e.target.value, taskId: '' })} data-testid="time-project">{open.map(p => <option key={p.id} value={p.id}>{p.no} · {p.name}</option>)}</select></Field>
@@ -235,7 +235,7 @@ function TaskForm({ t: opened, pr, employees }: { t: SProjects['tasks'][number];
   const [f, setF] = useState({ title: t.title, empId: t.empId ?? '', due: t.due, est: n(t.estHours) ? String(n(t.estHours)) : '' })
   const save = () => void serverAct(() => taskEditOnServer(t.id, { rev: t.rev, title: f.title, empId: f.empId || undefined, due: f.due, estHours: f.est || '0' }), r => tf('{name} saved.', { name: r.no })).then(r => { if (r) closeDrawer() })
   return (
-    <Drawer title={tf('Edit {name}', { name: t.no })} cancel subtitle={`${pr.no} · ${pr.name}`}
+    <Drawer title={tf('Edit {name}', { name: t.no })} cancel del={{ type: 'project_task', id: t.id }} subtitle={`${pr.no} · ${pr.name}`}
       footer={<Actions><Btn variant="primary" disabled={busy || !f.title.trim() || !f.due} onClick={save} data-testid="te-save">Save changes</Btn></Actions>}>
       <div className="form-grid">
         <Field label="Task *" wide><input value={f.title} onChange={e => setF({ ...f, title: e.target.value })} data-testid="te-title" /></Field>
@@ -384,7 +384,7 @@ export function ServerServiceView({ id }: { id: string }) {
   return (
     <Drawer wide title={<>{c.no} <StatusBadge status={c.status} /> <StatusBadge status={c.priority} /></>} subtitle={<>{c.customerName}</>} head={<ProgressStrip bar={steps} items={[['Opened', fmtDate(c.opened)], ['Problem', c.issue], ['Item', c.sku ?? '—'], ['Serial number', c.serial ?? '—'], ['Warranty check', c.warrantyNote ?? '—'], ['Technician', c.empName ?? '—'], ['Visit', c.visitDate ? fmtDate(c.visitDate) : '—'], ['Resolution', c.resolution ?? '—'], !!c.resolvedOn && ['Resolved', fmtDate(c.resolvedOn)]]} steps={steps} testid="service-progress" />}
       aside={<AsideBlock title="Response"><AsideRow label="Respond by">{fmtDate(c.due)}</AsideRow><AsideRow label="Warranty">{c.warranty ? 'Covered' : c.warranty === false ? 'Not covered' : 'Not checked'}</AsideRow>{n(c.charge) ? <AsideRow label="Charged">{fmtAED(n(c.charge))}</AsideRow> : null}</AsideBlock>}
-      top={has('edit') && !waits.length ? <Btn icon={<Pencil size={16} />} disabled={busy} onClick={() => openDrawer({ kind: 'service-edit', id: c.id })} data-testid="svc-edit">Edit</Btn> : undefined}
+      del={{ type: 'service_call', id: c.id }} edit={has('edit') && !waits.length ? <Btn icon={<Pencil size={16} />} disabled={busy} onClick={() => openDrawer({ kind: 'service-edit', id: c.id })} data-testid="svc-edit">Edit</Btn> : undefined}
       footer={has('close') ? <Actions><Btn variant="primary" disabled={busy} onClick={() => step('close', {}, r => `${r.no} closed.`)} data-testid="svc-close">Close call</Btn></Actions> : undefined}>
       {late && <p className="banner warn small" data-testid="svc-late">Past the response time for a {c.priority.toLowerCase()} call ({fmtDate(c.due)}).</p>}
       {c.invoiceId && <p className="small"><button className="link" onClick={() => openDrawer({ kind: 'invoice', id: c.invoiceId! })} data-testid="svc-invoice">{tf('Open the visit invoice {no}', { no: c.invoiceNo ?? '' })}</button></p>}
