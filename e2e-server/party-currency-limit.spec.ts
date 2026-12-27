@@ -114,7 +114,7 @@ test('phone: customer, supplier, purchase order, bill, price and letter of credi
   await page.setViewportSize({ width: 390, height: 844 }); await signIn(page, 'layla')
   for (const [side, name] of [['customers', CUST], ['suppliers', SUP]] as const) {
     await page.goto(`/#/masters/${side}/${side === 'customers' ? c.id : s.id}`)
-    if (!await page.getByTestId('profile-edit').first().isVisible().catch(() => false)) { await page.goto(`/#/masters/${side}`); await page.getByText(name).first().click() }
+    if (!await page.getByTestId('profile-edit').first().waitFor({ timeout: 5000 }).then(() => true, () => false)) { await page.goto(`/#/masters/${side}`); await page.getByText(name).first().click() }
     await page.getByRole('dialog').getByRole('button', { name: 'More', exact: true }).first().click(); await page.getByTestId('profile-edit').first().click(); if (side === 'customers') await page.getByTestId('party-allowed-add').selectOption('AED')
     await expect(page.getByTestId('party-allowed-full')).toBeVisible(); await noSideScroll(page); await shot(page, `10-phone-${side}`, page.getByTestId('party-allowed')); await page.goto('/#/home'); await page.reload()
   }
