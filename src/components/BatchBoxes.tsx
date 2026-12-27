@@ -27,7 +27,7 @@ export function BatchBoxes({ sku, qty, lot, onChange, testid, id = sku, label = 
       const late = !!p.batch?.trim() && !p.expiry
       const boxes = <>
         <label><span>{tx('Batch no.')} *</span><input value={p.batch ?? ''} placeholder={tx('Batch no.')} aria-label={`Batch for ${of}`} required onChange={e => set(i, { batch: e.target.value })} data-testid={`${testid}-batch-${end}`} /></label>
-        {many && <label><span>{tx('Qty')} *</span><input type="number" min={0} step="any" value={p.qty ?? String(qtys[i])} placeholder={String(qtys[i])} aria-label={`Quantity for ${of}`} required onChange={e => set(i, { qty: e.target.value })} data-testid={`${testid}-lotqty-${end}`} /></label>}
+        {many && <label><span>{tx('Qty')}{it!.uoms?.length ? ` (${it!.uom})` : ''} *</span><input type="number" min={0} step="any" value={p.qty ?? String(qtys[i])} placeholder={String(qtys[i])} aria-label={`Quantity for ${of}`} required onChange={e => set(i, { qty: e.target.value })} data-testid={`${testid}-lotqty-${end}`} /></label>}
         {it!.hasExpiry && <><label><span>{tx('Made on')}</span><input type="date" value={p.mfg ?? ''} aria-label={`Manufacturing date for ${of}`} title={tx('Made on')} onChange={e => set(i, { mfg: e.target.value })} data-testid={`${testid}-mfg-${end}`} /></label>
           <label><span>{tx('Expiry')} *</span><input type="date" value={p.expiry ?? ''} aria-label={`Expiry for ${of}`} title={tx('Expiry')} required className={late ? 'input-bad' : undefined} onChange={e => set(i, { expiry: e.target.value })} data-testid={`${testid}-exp-${end}`} /></label>
           {late && <span className="field-error-msg" data-testid={`${testid}-exp-missing-${end}`}>{tx('Enter the expiry date of the batch.')}</span>}</>}</>

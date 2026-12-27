@@ -968,11 +968,11 @@ export async function inventoryRoutes(app: FastifyInstance) {
     return (await cq(db, p.companyId,
       `SELECT s.sku, i.name, s.wh, w.name AS "whName", w.branch_id AS "branchId", s.batch_no AS "batchNo", b.mfg_date AS "mfgDate", b.expiry_date AS "expiryDate",
               s.on_hand AS "onHand", b.expiry_date - $5::date AS "daysToExpiry", COALESCE(b.expiry_date <= $5::date, false) AS expired,
-              COALESCE(m.came_in, 0) AS "cameIn", COALESCE(m.sold, 0) AS sold, COALESCE(m.came_in, 0) - COALESCE(m.sold, 0) - s.on_hand AS "otherOut",
+              COALESCE(m.came_in, 0) + GREATEST(-COALESCE(m.sold, 0), 0) AS "cameIn", GREATEST(COALESCE(m.sold, 0), 0) AS sold, COALESCE(m.came_in, 0) - COALESCE(m.sold, 0) - s.on_hand AS "otherOut",
               to_char(m.first_in, 'YYYY-MM-DD') AS "firstIn", m.first_doc AS "firstDoc"
          FROM stock_batch s JOIN item_batch b ON b.company_id=s.company_id AND b.sku=s.sku AND b.batch_no=s.batch_no
          JOIN item i ON i.company_id=s.company_id AND i.sku=s.sku JOIN warehouse w ON w.company_id=s.company_id AND w.id=s.wh
-         -- sold: sent on delivery notes, less what customers brought back
+         -- sold: sent on delivery notes, less what customers brought back; more brought back than was sold from here came in with the return
          LEFT JOIN (SELECT sku, wh, batch_no, sum(qty_in) FILTER (WHERE kind <> 'return_in') AS came_in,
                            COALESCE(sum(qty_out) FILTER (WHERE doc_type = 'DN'), 0) - COALESCE(sum(qty_in) FILTER (WHERE kind = 'return_in'), 0) AS sold,
                            min(move_date) FILTER (WHERE qty_in > 0) AS first_in, (array_agg(doc_no ORDER BY move_date, id) FILTER (WHERE qty_in > 0))[1] AS first_doc

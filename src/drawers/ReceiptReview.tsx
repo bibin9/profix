@@ -18,6 +18,7 @@ import type { AdvanceUse } from '../lib/server'
 import { BatchBoxes, LotGapNote } from '../components/BatchBoxes'
 import { lotGap, takesBatch, type Lot } from '../lib/lots'
 import { BatchPick } from '../components/BatchPick'
+import { Packs } from '../components/Packs'
 import { fitPick, type OutBatch } from '../lib/batchPick'
 import { useLandedCharges, type LandedOn, type LandedValue } from './LandedCharges'
 
@@ -117,7 +118,7 @@ export function ReviewPost({ kind, title, intro, lines, costEditable, fx, onClos
       <tbody>{lines.map(l => <tr key={l.key} data-testid={`review-row-${l.sku}`}>
         <td className="line-item"><ItemLink sku={l.sku} bold /> <span className="muted">{idx.items.get(l.sku)?.name}</span>
           {!!l.fromTransit && q(l) > 0 && <div className="muted small" data-testid={`review-transit-${l.sku}`}>{tf('{n} already billed: they come out of Goods in Transit at the billed cost.', { n: fmtQty(Math.min(q(l), l.fromTransit)) })}</div>}</td><ItemCols sku={l.sku} desc={l.desc} />
-        <td className="num">{fmtQty(l.ordered)}</td><td className="num">{fmtQty(l.done)}</td><td className="num"><b>{fmtQty(l.left)}</b></td>
+        <td className="num"><span>{fmtQty(l.ordered)}<Packs sku={l.sku} qty={l.ordered} /></span></td><td className="num">{fmtQty(l.done)}</td><td className="num"><span><b>{fmtQty(l.left)}</b><Packs sku={l.sku} qty={l.left} /></span></td>
         <td className="num">{l.left > 0 ? <QtyInput it={idx.items.get(l.sku)} max={l.left} value={q(l)} label={tf('{what} quantity for {sku}', { what: tx(receipt ? 'Receive' : 'Deliver'), sku: l.sku })} testid={`review-qty-${l.sku}`} onChange={n => setQty(x => ({ ...x, [l.key]: n }))} /> : <span className="muted">{tx('Done')}</span>}
           {q(l) > l.left + 1e-9 && <div className="neg small" role="status">{tf('Only {n} is still due.', { n: fmtQty(l.left) })}</div>}
           {batches && l.left > 0 && <BatchBoxes sku={l.sku} qty={q(l)} lot={lots?.[l.sku]} onChange={lot => onLot!(l.sku, lot)} testid="review" />}
