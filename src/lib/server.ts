@@ -1006,9 +1006,10 @@ export const mapLanded = (l: SLanded): LandedCost => ({ id: l.id, no: l.docNo, d
 export interface LandedIn { allocateBy: 'value' | 'qty'; charges: { supplierId: string; supplierInvoiceNo: string; label: string; amount: string; vat: boolean; chargeType?: string }[] }
 /** The vouchers a receipt made of them. */
 export interface LandedMade { docNo: string; chargeBillNo: string | null; supplierId: string | null; payableAccount?: string | null; total: string }
-const landedBody = (l?: LandedIn) => l?.charges.length ? { landed: { allocateBy: l.allocateBy, charges: l.charges.map(c => ({ ...c, supplierInvoiceNo: c.supplierInvoiceNo.trim(), label: c.label.trim(), amount: dec(Number(c.amount), 2) })) } } : {}
-export const landedCostOnServer = (b: { receiptId: string; supplierId: string; supplierInvoiceNo: string; allocateBy: 'value' | 'qty'; charges: { label: string; amount: number; vat: boolean }[] }) =>
-  api<SLanded>('POST', '/landed-costs', b)
+const landedIn = (l: LandedIn) => ({ allocateBy: l.allocateBy, charges: l.charges.map(c => ({ ...c, supplierInvoiceNo: c.supplierInvoiceNo.trim(), label: c.label.trim(), amount: dec(Number(c.amount), 2) })) })
+const landedBody = (l?: LandedIn) => l?.charges.length ? { landed: landedIn(l) } : {}
+/** Landed costs added to a goods receipt afterwards: one voucher for each supplier invoice, the first one answered with all of them in it. */
+export const landedCostOnServer = (receiptId: string, l: LandedIn) => api<SLanded & { vouchers: LandedMade[] }>('POST', '/landed-costs', { receiptId, ...landedIn(l) })
 
 /* ---------------- customer that is also a supplier: link and contra ---------------- */
 export interface SContra { id: string; docNo: string; date: string; customerId: string; supplierId: string; amount: string; notes: string; journalNo: string | null }

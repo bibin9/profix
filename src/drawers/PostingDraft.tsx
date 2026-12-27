@@ -217,6 +217,8 @@ function DraftLines({ payload, path = '', shown }: { payload: Record<string, unk
     return <Section title={tx('Lines')} className="doc-lines"><table className="dt line-cards" data-testid="pdraft-lines"><thead><tr><th>{tx('Expense')}</th><th>{tx('Account')}</th><th className="num">{tx('Amount')}</th><th className="num">{tx('VAT')}</th></tr></thead>
       <tbody>{lines.map((l, i) => <tr key={i}><td>{String(l.description)}</td><td>{String(l.account)} · {idx.data.accounts.find(a => a.code === l.account)?.name ?? ''}</td><td className="num">{fmtAED(n(l.amount))}</td><td className="num">{l.withVat ? fmtAED(round2(n(l.amount) * 0.05)) : '—'}</td></tr>)}</tbody></table></Section>
   }
+  // landed costs whose charges name their own supplier are shown with them, below (DraftLanded)
+  if (lines.some(l => 'label' in l && 'supplierId' in l)) return null
   if (lines.some(l => 'label' in l && 'amount' in l)) {
     return <Section title={tx('Charges')} className="doc-lines"><table className="dt line-cards" data-testid="pdraft-lines"><thead><tr><th>{tx('Charge')}</th><th className="num">{tx('Amount')}</th></tr></thead>
       <tbody>{lines.map((l, i) => <tr key={i}><td>{String(l.label)}</td><td className="num">{fmtAED(n(l.amount))}</td></tr>)}</tbody></table></Section>
@@ -239,7 +241,7 @@ function DraftLanded({ landed }: { landed?: unknown }) {
   const l = landed as { allocateBy?: string; charges?: { supplierId?: string; supplierInvoiceNo?: string; label: string; amount: string; vat?: boolean }[] } | undefined
   if (!l?.charges?.length) return null
   return <Section title={tx('Landed costs')} className="doc-lines"><table className="dt line-cards" data-testid="pdraft-landed"><thead><tr><th>{tx('Charge')}</th><th>{tx('Charges billed by')}</th><th>{tx('Their invoice no.')}</th><th>{tx('VAT')}</th><th className="num">{tx('Amount')}</th></tr></thead>
-    <tbody>{l.charges.map((c, i) => <tr key={i}><td>{c.label}</td><td>{idx.suppliers.get(c.supplierId ?? '')?.name ?? '—'}</td><td>{c.supplierInvoiceNo || '—'}</td><td>{c.vat ? '5%' : tx('None')}</td><td className="num">{fmtAED(Number(c.amount))}</td></tr>)}</tbody></table>
+    <tbody>{l.charges.map((c, i) => <tr key={i}><td className="lc-item">{c.label}</td><td className="lc-info" data-label={tx('Charges billed by')}>{idx.suppliers.get(c.supplierId ?? '')?.name ?? '—'}</td><td data-label={tx('Their invoice no.')}>{c.supplierInvoiceNo || '—'}</td><td data-label={tx('VAT')}>{c.vat ? '5%' : tx('None')}</td><td className="num" data-label={tx('Amount')}>{fmtAED(Number(c.amount))}</td></tr>)}</tbody></table>
     <p className="muted small">{tx(l.allocateBy === 'qty' ? 'Spread over the items by quantity.' : 'Spread over the items by value.')}</p></Section>
 }
 
@@ -335,6 +337,7 @@ export function PostingDraftView({ id }: { id: string }) {
         {d.payload && <DraftLines payload={d.payload} path={d.path} shown={d.form?.shown} />}
         {d.docType === 'invoice' && <DraftAdvances d={d} mayEdit={may('edit')} />}
         {d.docType === 'grn' && <DraftLanded landed={d.payload?.landed} />}
+        {d.docType === 'landed_cost' && ((d.payload?.charges ?? []) as object[]).some(c => 'supplierId' in c) && <DraftLanded landed={d.payload} />}
         {/* a claim and a leave request hold no files of their own to carry them to, so none are asked for on the draft */}
         {!staff && <Attachments docType="posting_draft" docId={d.id} canAdd={may('edit')} />}
         {/* the same last section as every saved document: nothing is posted yet, so only who saved and changed it */}

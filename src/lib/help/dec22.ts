@@ -136,7 +136,7 @@ export const DEC22_WORKFLOWS: Workflow[] = [
         { do: 'Choose how to spread the charges, for example by value, click Save, then Submit on the draft.', see: 'Stock comes in at the full cost and each charge becomes a bill to its own supplier.' },
       ] },
       { title: 'Or add them later', screen: 'procurement:landed-costs', clicks: [
-        { do: 'Click Add landed cost, choose the goods receipt (of one order, several, or none), type the charges, click Save, then Submit on the draft.', see: 'The cost of what is still in stock goes up.' },
+        { do: 'Click Add landed cost, choose the goods receipt (of one order, several, or none) and type the charges. Each charge has its own supplier and invoice number; the ones at the top fill them all. For a charge that is not in the list choose + New charge type. Click Save, then Submit on the draft.', see: 'The cost of what is still in stock goes up, and each supplier invoice becomes its own bill.' },
       ] },
     ],
     mistakes: ['Recording the freight bill as an expense: margins then look better than they are.'] },
