@@ -52,6 +52,45 @@ export interface PriceRow {
 export async function priceHistoryRoutes(app: FastifyInstance) {
   const db = app.db
 
+  /*
+   * 27 Dec (client): what was last paid to one supplier for each of their items, in each unit it was bought in, so a purchase
+   * line starts at that price. One call when the supplier is chosen, never one per line. The same rows as the picker's
+   * suppliers (itemSearch.ts): bills, and issued orders and receipts not billed yet; drafts, cancelled orders, opening
+   * balances and freight or duty lines are not purchases of the item. After the line's own discount, per stock unit, in the base currency.
+   */
+  app.get('/last-prices/purchase', async req => {
+    const p = me(req)
+    const q = z.object({ supplierId: z.string().trim().min(1).max(60) }).parse(req.query ?? {})
+    if (!seesPurchase(p)) throw forbidden('Your role cannot see purchase prices.')
+    const orders = !(p.roleDocsOnly || (isScreenBased(p.perms) && !screenCan(p.perms, 'procurement:orders', 'view')))
+    // the line's price after its own discount; a discount on the whole document was for that document only
+    const paid = `CASE WHEN l.line_discount = 0 THEN l.unit_price WHEN l.discount_pct > 0 THEN l.unit_price * (1 - l.discount_pct / 100) ELSE (l.net + l.doc_discount) / l.qty END`
+    return withCompany(db, p.companyId, async tx => ({ rows: (await tx.query(`
+      WITH bought AS (
+        SELECT l.sku, l.uom, l.uom_factor, l.uom_mix, ${paid} AS price, b.doc_date AS date, b.doc_no, b.currency, b.fx_rate, b.posted_at AS at
+          FROM purchase_bill_line l JOIN purchase_bill b ON b.company_id=l.company_id AND b.id=l.bill_id
+         WHERE l.company_id=$1 AND b.supplier_id=$2 AND l.sku IS NOT NULL AND l.qty > 0 AND l.net > 0 AND l.charge_type IS NULL AND NOT b.opening
+           AND ($3::text[] IS NULL OR b.branch_id = ANY($3))${roleDocsSql(p, 'b')}
+        UNION ALL
+        SELECT l.sku, l.uom, l.uom_factor, l.uom_mix, ${paid}, o.doc_date, o.doc_no, o.currency, o.fx_rate, o.created_at
+          FROM purchase_order_line l JOIN purchase_order o ON o.company_id=l.company_id AND o.id=l.po_id
+         WHERE $4 AND l.company_id=$1 AND o.supplier_id=$2 AND l.qty > 0 AND l.net > 0 AND l.billed_qty = 0 AND o.status NOT IN ('draft','cancelled')
+           AND ($3::text[] IS NULL OR o.branch_id = ANY($3))
+        UNION ALL
+        SELECT l.sku, l.uom, l.uom_factor, l.uom_mix, l.unit_cost, g.doc_date, g.doc_no, NULL, NULL, g.posted_at
+          FROM goods_receipt_line l JOIN goods_receipt g ON g.company_id=l.company_id AND g.id=l.receipt_id
+          JOIN warehouse w ON w.company_id=g.company_id AND w.id=g.wh
+         WHERE $4 AND l.company_id=$1 AND g.supplier_id=$2 AND l.po_line_no IS NULL AND l.unit_cost > 0
+           AND ($3::text[] IS NULL OR COALESCE(g.branch_id, w.branch_id) = ANY($3))
+           AND NOT EXISTS (SELECT 1 FROM purchase_bill_line bl WHERE bl.company_id=l.company_id AND bl.receipt_id=l.receipt_id AND bl.receipt_line_no=l.line_no)
+      ), named AS (
+        SELECT x.*, CASE WHEN x.uom IS NULL OR x.uom_mix OR x.uom_factor = 1 THEN i.uom ELSE x.uom END AS unit
+          FROM bought x JOIN item i ON i.company_id=$1 AND i.sku=x.sku)
+      SELECT DISTINCT ON (sku, unit) sku, unit AS uom, round(price, 6)::text AS price, date::text AS date, doc_no AS "docNo", currency, fx_rate::text AS "fxRate"
+        FROM named ORDER BY sku, unit, date DESC, at DESC, doc_no DESC`,
+      [p.companyId, q.supplierId, p.branches === 'all' ? null : p.branches, orders])).rows }))
+  })
+
   app.get('/price-history', async req => {
     const p = me(req)
     const q = Q.parse(req.query ?? {})

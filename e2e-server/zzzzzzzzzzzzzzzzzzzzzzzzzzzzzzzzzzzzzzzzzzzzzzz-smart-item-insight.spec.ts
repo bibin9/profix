@@ -183,8 +183,8 @@ test('Sales staff, invoice: the suggested rate without cost, margin or suppliers
   const dr = page.locator('.drawer').last()
   const card = await dropdownCard(page, dr)
   const ii = card.getByTestId('item-insight')
-  // the Owner's invoice just before took the item's price, 110.00: that is now this customer's last rate
-  await expect(ii.getByTestId('ii-suggested-rate')).toContainText('110.00')
+  // the Owner's invoice just before started at what this customer last paid, 90.00 (27 Dec), and is now their last rate
+  await expect(ii.getByTestId('ii-suggested-rate')).toContainText('90.00')
   await expect(ii.getByTestId('ii-suggest')).toContainText("This customer's last rate, on INV-")
   await expect(ii).not.toContainText('Estimated margin')
   await expect(ii.getByTestId('ii-latest-cost')).toHaveCount(0)
