@@ -119,7 +119,7 @@ export function CampaignsPage() {
         <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={() => void saveCampaign(f).then(id => { if (id) { setAdd(false); setOpen(id) } })} data-testid="cmp-save">Create campaign</Btn><Btn onClick={() => setAdd(false)}>Cancel</Btn></div>
       </Section>}
 
-      {sel && res && <Section del={{ type: 'campaign', id: sel.id, onDeleted: () => setOpen('') }} edit={server && <Btn icon={<Pencil size={15} />} disabled={busy} onClick={() => setEdit(draftOfCampaign(sel))} data-testid="cmp-edit">Edit</Btn>} title={<>{sel.name} <Badge tone={tone(campaignStatus(sel, day))}>{campaignStatus(sel, day)}</Badge></>}>
+      {sel && res && <Section del={{ type: 'campaign', id: sel.id, onDeleted: () => setOpen('') }} edit={canEdit && server && <Btn icon={<Pencil size={15} />} disabled={busy} onClick={() => setEdit(draftOfCampaign(sel))} data-testid="cmp-edit">Edit</Btn>} title={<>{sel.name} <Badge tone={tone(campaignStatus(sel, day))}>{campaignStatus(sel, day)}</Badge></>}>
         <div data-testid="cmp-detail">
           <p className="small muted">{sel.no} · {sel.channel} · {fmtRange(sel.start, sel.end)} · audience: {sel.stages.length ? sel.stages.join(', ') : 'all stages'}{sel.cities.length ? ` in ${sel.cities.join(', ')}` : ''}{sel.sentOn && sel.reached != null && !server ? ` · sent ${fmtDate(sel.sentOn)} to ${sel.reached} contacts` : ''}</p>
           {sel.subject && <p className="small"><b>{sel.subject}</b></p>}

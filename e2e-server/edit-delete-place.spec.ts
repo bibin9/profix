@@ -113,3 +113,26 @@ test('a record on a page: Edit and Delete at the end of its card; gone when they
   const s2 = await post(page, '/service-calls', { customerId: c.id, issue: `Hums ${n}`, priority: 'Low' })
   await signIn(page, 'arjun'); await open(page, { kind: 'service', id: s2.id }); await page.waitForTimeout(800); await expect(page.locator('.drawer-head .ed-slots .btn')).toHaveCount(0); await shot(page, 'service-finance-neither')
 })
+
+test('the same place in Arabic, in the dark and Classic looks and on a tablet; the store and HR too', async ({ page }) => {
+  const { all, so } = await records(page); const three = all.filter(r => ['sales-order', 'transfer', 'project', 'customer'].includes(r.name))
+  const prefs = (v: object) => page.evaluate(x => localStorage.setItem('qanat.prefs', JSON.stringify({ ...JSON.parse(localStorage.getItem('qanat.prefs') || '{}'), ...x })), v)
+  await post(page, `/sales-orders/${so.id}/confirm`).catch(() => null)
+  for (const [name, view, pref] of [['arabic-dark', DESK, { lang: 'ar', dark: true }], ['arabic-phone', PHONE, { lang: 'ar', dark: false }], ['classic', DESK, { lang: 'en', dark: false, theme: 'classic' }], ['tablet', { width: 820, height: 1180 }, { lang: 'en', dark: false }], ['tablet-wide', { width: 1180, height: 820 }, { lang: 'en' }]] as const) {
+    await page.setViewportSize(view); await prefs(pref); const seen: Spot[] = []
+    for (const r of three.filter(x => x.name !== 'sales-order')) {
+      await open(page, r.spec); const e = await spot(page, 'edit'), d = await spot(page, 'del'); await shot(page, `look-${name}-${r.name}`)
+      expect([name, r.name, e.over, d.over]).toEqual([name, r.name, false, false])
+      if (name.startsWith('arabic')) expect(d.right, 'Delete is at the end of the line, which is the left in Arabic').toBeLessThanOrEqual(e.x); else expect(e.right).toBeLessThanOrEqual(d.x)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${name} ${r.name}`).toBeLessThanOrEqual(0)
+      seen.push(e)
+    }
+    for (const e of seen) expect([e.x, e.right, e.bg]).toEqual([seen[0]!.x, seen[0]!.right, seen[0]!.bg])
+    await go(page, '/#/settings/users'); await page.getByRole('button', { name: /^(Add user|إضافة مستخدم)/ }).first().click(); await expect(page.locator('.modal-entry')).toBeVisible(); await shot(page, `look-${name}-popup`)
+    expect(await page.locator('.modal-entry').evaluate(m => m.scrollWidth - m.clientWidth), name).toBeLessThanOrEqual(1)
+  }
+  await page.setViewportSize(DESK); await prefs({ lang: 'en', dark: false, theme: 'teal' })
+  // the store (Sharjah) opens a transfer on its way to it; HR opens a person
+  await signIn(page, 'yousuf'); await open(page, all.find(r => r.name === 'transfer')!.spec); await page.waitForTimeout(600); await shot(page, 'role-yousuf-transfer')
+  await signIn(page, 'mariam'); await go(page, '/#/hr/employees'); await page.locator('table tbody tr').first().locator('td').first().click(); await page.waitForTimeout(800); await shot(page, 'role-mariam-employee')
+})

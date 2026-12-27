@@ -7,6 +7,8 @@
 .ed-slots:not(:has(.btn)) { display: none; }
 .ed-slot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-height: 1px; }
 .ed-edit { min-width: 136px; }
+/* the Arabic words are a little longer */
+[dir="rtl"] .ed-edit { min-width: 148px; }
 .ed-del { min-width: 100px; }
 .ed-slot > .btn { flex: 1 0 auto; justify-content: center; white-space: nowrap; margin: 0; }
 /* at the top of the heading, however tall it is, so they are at the same height on every record */

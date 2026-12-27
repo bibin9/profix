@@ -149,15 +149,17 @@ test('phone, Arabic and dark: the contact strip stays under the name and fits', 
   await expect(t(page, 'contact-phone')).toContainText('+971 501234567'); await shotAll(page, '19-sales-customer-arabic-dark')
 })
 
-test('all buttons are in the bottom bar, each once, for every role; more details are at the top', async ({ page }) => {
+test('all buttons are in the bottom bar, each once, for every role, and Edit at the top; more details are at the top', async ({ page }) => {
   // every button on the page that starts something or acts on the record itself
-  const acts = '[data-testid^="start-"], [data-testid^="pending-"][data-testid$="-party"], [data-testid^="p360-add-"], [data-testid="party-new-deal"], [data-testid="profile-receive"], [data-testid="profile-pay"], [data-testid="profile-edit"], [data-testid="profile-print"]'
+  const acts = '[data-testid^="start-"], [data-testid^="pending-"][data-testid$="-party"], [data-testid^="p360-add-"], [data-testid="party-new-deal"], [data-testid="profile-receive"], [data-testid="profile-pay"], [data-testid="profile-print"]'
   for (const who of ['layla', 'arjun', 'aisha', 'yousuf']) {
     await page.context().clearCookies(); await signIn(page, who)
     for (const type of ['customers', 'suppliers'] as const) {
       await panel(page, { kind: 'party', type, id: type === 'customers' ? cust : supp }); await expect(t(page, 'party-details')).toBeVisible()
       const all = await dr(page).locator(acts).evaluateAll(b => b.map(x => x.getAttribute('data-testid'))), foot = await dr(page).locator('.drawer-foot').locator(acts).evaluateAll(b => b.map(x => x.getAttribute('data-testid')))
       expect(all, `${who} ${type}: nothing outside the bottom bar`).toEqual(foot); expect(new Set(all).size, `${who} ${type}`).toBe(all.length)
+      // 27 Dec: Edit stands at the top, in the one place it has on every screen
+      expect(await t(page, 'profile-edit').count(), `${who} ${type}: Edit only at the top`).toBe(await dr(page).locator('.drawer-head .ed-edit [data-testid="profile-edit"]').count())
       const words = (await names(page)).map(w => w.trim()).filter(Boolean); expect(new Set(words).size, `${who} ${type}: ${words.join(', ')}`).toBe(words.length)
       expect(await dr(page).locator('.drawer-foot .btn-primary').count()).toBeLessThanOrEqual(1)
       await shot(page, `20-${who}-${type}-buttons`)
@@ -168,7 +170,7 @@ test('all buttons are in the bottom bar, each once, for every role; more details
   await expect(page.getByRole('navigation', { name: 'Main menu' })).toBeVisible(); await expect(page.getByTestId('party-details')).toHaveCount(0)
   // on a phone the main step stays in view and the rest is one tap away
   await page.context().clearCookies(); await page.setViewportSize({ width: 390, height: 844 }); await signIn(page, 'layla'); await panel(page, { kind: 'party', type: 'customers', id: cust })
-  await expect(t(page, 'start-invoice')).toBeInViewport(); await dr(page).getByRole('button', { name: 'More', exact: true }).click(); await expect(t(page, 'start-quote')).toBeInViewport(); await expect(t(page, 'profile-edit')).toBeInViewport(); await shot(page, '20-phone-more-buttons')
+  await expect(t(page, 'start-invoice')).toBeInViewport(); await expect(t(page, 'profile-edit')).toBeInViewport(); await dr(page).getByRole('button', { name: 'More', exact: true }).click(); await expect(t(page, 'start-quote')).toBeInViewport(); await shot(page, '20-phone-more-buttons')
 })
 
 test('details at the top: latest activity for a customer and a supplier, and back order for an item but not a service', async ({ page }) => {
