@@ -16,7 +16,7 @@ export function useAdvancePick({ on = true, customerId, soIds = [], branchId, da
   on?: boolean; customerId: string; /** the orders the invoice bills */ soIds?: string[]; branchId: string; date: string
   /** the invoice total with VAT (AED) */ total: number; initial?: AdvanceForm
 }) {
-  const { server, refreshTick } = useApp()
+  const { server, refreshTick, amending } = useApp()
   const [typed, setTyped] = useState<Record<string, string>>(initial?.typed ?? {})
   const ask = on && server && customerId && branchId ? [customerId, branchId, [...soIds].sort().join(',')].join('|') : ''
   const [got, setGot] = useState<{ ask: string; rows: SUsableAdvance[] } | null>(null)
@@ -24,9 +24,9 @@ export function useAdvancePick({ on = true, customerId, soIds = [], branchId, da
     if (!ask) return
     const [customer, branch, orders] = ask.split('|')
     let live = true
-    usableAdvancesOnServer({ customerId: customer!, branchId: branch!, soIds: orders! }).then(r => { if (live) setGot({ ask, rows: r.rows }) }, () => { if (live) setGot({ ask, rows: [] }) })
+    usableAdvancesOnServer({ customerId: customer!, branchId: branch!, soIds: orders! }, amending).then(r => { if (live) setGot({ ask, rows: r.rows }) }, () => { if (live) setGot({ ask, rows: [] }) })
     return () => { live = false }
-  }, [ask, refreshTick])
+  }, [ask, refreshTick, amending])
   // while the rows of another customer or order are being read, those shown before are not used
   const rows = ask && got?.ask === ask ? got.rows : []
   const left = (r: SUsableAdvance) => Number(r.left)
