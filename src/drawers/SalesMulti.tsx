@@ -3,7 +3,7 @@
 import { tAttr } from '../lib/i18n'
 import { AdjustTotals, adjustSum, useAdjust, type AdjustForm } from '../components/Adjust'
 import { ItemCols, ItemHeads } from '../components/ItemFacts'
-import { draftTitle } from '../lib/draftTitle'
+import { draftTitle, keptDate } from '../lib/draftTitle'
 import { useEffect, useState } from 'react'
 import { Truck, FileText } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -25,7 +25,7 @@ const SO_STATE: Record<string, string> = { confirmed: 'Confirmed', partly_invoic
 export interface MultiForm { cust?: string; picked?: string[]; qty?: Record<string, string>; offLines?: string[]; date?: string; vehicle?: string; withGoods?: boolean; dn?: { id: string; no: string }; adv?: AdvanceForm; /** the discount and round-off typed on it (26 Dec) */ adj?: AdjustForm }
 export function SalesMulti({ mode, customerId, soId, fromForm, draft, start: pre }: { mode: 'deliver' | 'invoice'; customerId?: string; soId?: string; fromForm?: boolean; draft?: DraftEdit; /** client list 23 Dec (SI-03): what a delivery note of several orders still has to invoice */ start?: MultiForm }) {
   const df = (draft?.form ?? pre ?? {}) as MultiForm
-  const { idx, serverAct, openDrawer, closeAllDrawers, busy, can, refreshTick } = useApp()
+  const { idx, serverAct, openDrawer, closeAllDrawers, busy, can, refreshTick, amending } = useApp()
   const start = soId ? idx.data.salesOrders.find(s => s.id === soId) : undefined
   const [cust, setCust] = useState(df.cust ?? start?.customerId ?? customerId ?? '')
   // 14 Dec: an invoice can also take goods not yet delivered: they go out on a delivery note with it, in one step
@@ -41,9 +41,9 @@ export function SalesMulti({ mode, customerId, soId, fromForm, draft, start: pre
   useEffect(() => {
     if (!cust) return
     let on = true
-    openSOLinesOnServer({ customerId: cust, for: mode, withUndelivered: withGoods }).then(r => { if (on) setGot({ cust, wg: withGoods, rows: r }) }, () => { if (on) setGot({ cust, wg: withGoods, rows: [] }) })
+    openSOLinesOnServer({ customerId: cust, for: mode, withUndelivered: withGoods }, amending).then(r => { if (on) setGot({ cust, wg: withGoods, rows: r }) }, () => { if (on) setGot({ cust, wg: withGoods, rows: [] }) })
     return () => { on = false }
-  }, [cust, mode, withGoods, refreshTick])
+  }, [cust, mode, withGoods, refreshTick, amending])
   const pickCustomer = (v: string) => { setCust(v); setPicked([]); setQty({}); setOffLines(new Set()) }
   const orders = [...new Map((rows ?? []).map(r => [r.soId, r])).values()]
   const first = orders.find(o => o.soId === picked[0])
@@ -81,7 +81,7 @@ export function SalesMulti({ mode, customerId, soId, fromForm, draft, start: pre
     summary: { party: idx.data.customers.find(c => c.id === cust)?.name ?? '', amount: value, date, text: nos() }, edit: draft, closeForm: fromForm }, fn)
   const save = () => mode === 'deliver'
     ? void serverAct(() => keep(() => deliverManyOnServer({ date, vehicle, orders: body() })), r => tf('Delivery note {dn} posted for orders {nos}. Invoice them when you are ready.', { dn: r.docNo, nos: nos() }))
-      .then(r => { if (r) { if (fromForm) closeAllDrawers(); openDrawer({ kind: 'so', id: sendingOrders[0]! }, !fromForm) } })
+      .then(r => { if (r) { if (fromForm) closeAllDrawers(); openDrawer(draft?.amend ? { kind: 'dn', id: r.id } : { kind: 'so', id: sendingOrders[0]! }, !fromForm) } })
     : void serverAct(() => keep(() => invoiceManyOnServer({ date, orders: body(), ...adj.sent, ...(df.dn ? { deliveryId: df.dn.id } : {}), ...(withGoods ? { deliver: true, vehicle } : {}), advances: adv.body })),
       r => r.delivery ? tf('Tax invoice {inv} raised for orders {nos}; the goods went out on {dn}.', { inv: r.docNo, nos: nos(), dn: r.delivery.docNo }) : tf('Tax invoice {inv} raised for orders {nos}.', { inv: r.docNo, nos: nos() }))
       .then(r => { if (r) { if (fromForm) closeAllDrawers(); openDrawer({ kind: 'invoice', id: r.id }, !fromForm) } })
@@ -97,7 +97,7 @@ export function SalesMulti({ mode, customerId, soId, fromForm, draft, start: pre
         : <Btn variant="primary" icon={<FileText size={16} />} disabled={busy || !ready} onClick={save} data-testid="so-multi-save">Save</Btn>}</Actions>}>
       <div className="form-grid">
         <Field label="Customer" required><MasterSelect kind="customer" value={cust} onChange={pickCustomer} testid="so-multi-customer"><option value="">{tr('Choose…')}</option>{idx.data.customers.filter(c => !c.inactive).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect>{cust && <PartyRating type="customers" id={cust} />}</Field>
-        <Field label="Date"><input type="date" value={date} onChange={e => setDate(e.target.value)} data-testid="so-multi-date" /></Field>
+        <Field label="Date"><input type="date" value={date} {...keptDate(draft)} onChange={e => setDate(e.target.value)} data-testid="so-multi-date" /></Field>
         {(deliver || withGoods) && <Field label="Vehicle"><input value={vehicle} onChange={e => setVehicle(e.target.value)} placeholder={tAttr('Optional')} data-testid="so-multi-vehicle" /></Field>}
       </div>
       {mayDeliver && cust && <label style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '8px 0' }} data-testid="so-multi-with-goods-row"><input type="checkbox" checked={withGoods} onChange={e => { setWithGoods(e.target.checked); setQty({}) }} data-testid="so-multi-with-goods" />

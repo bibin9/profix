@@ -102,10 +102,10 @@ export function landedAmounts(l: Pick<LandedCost, 'alloc' | 'charges'>): number[
   return spreadExact(round2(l.charges.reduce((s, c) => s + c.amount, 0)), l.alloc.map(a => a.perUnit * a.qty))
 }
 /** Spread freight, duty and clearing over one goods receipt by value or by quantity, and book the charges as a bill. */
-export function createLandedCost(d: Data, p: { poId: string; receiptNo: string; supplierId: string; supplierRef: string; charges: { label: string; amount: number; vat: boolean }[]; method: 'value' | 'qty'; date?: string }, by: string): LandedCost {
+export function createLandedCost(d: Data, p: { poId: string; receiptNo: string; supplierId: string; supplierRef: string; charges: { label: string; amount: number; vat: boolean }[]; method: 'value' | 'qty'; date?: string; /** another supplier's charges, added in the same step */ together?: boolean }, by: string): LandedCost {
   const po = d.pos.find(x => x.id === p.poId) ?? fail('Purchase order not found.')
   const r = po.receipts.find(x => x.no === p.receiptNo) ?? fail('Choose the goods receipt the charges belong to.')
-  if ((d.landedCosts ?? []).some(l => l.receiptNo === r.no)) fail(`${r.no} already has landed costs.`)
+  if (!p.together && (d.landedCosts ?? []).some(l => l.receiptNo === r.no)) fail(`${r.no} already has landed costs.`)
   const sup = d.suppliers.find(s => s.id === p.supplierId) ?? fail('Choose who charged the freight or duty.')
   if (!p.supplierRef.trim()) fail("Enter the forwarder's or customs invoice number.")
   const charges = p.charges.filter(c => c.label.trim() && c.amount > 0)

@@ -55,14 +55,14 @@ export function TicketView({ id }: { id: string }) {
   const main: TicketStep | null = has('start') ? 'start' : has('resume') ? 'resume' : has('resolve') ? 'resolve' : has('close') ? 'close' : null
   const opens = (kind: 'invoice' | 'so' | 'service', docId: string, no: string | null, may: boolean) => (may ? <button type="button" className="link" onClick={() => openDrawer({ kind, id: docId })} data-testid={`tk-open-${kind}`}>{no}</button> : no)
   return <Drawer wide title={<>{t.no} <Badge tone={ticketTone(t.status)}>{tr(statusWord(t.status))}</Badge> <Badge tone={priorityTone(t.priority)}>{tr(t.priority)}</Badge></>} subtitle={<>{t.customerName} · {t.subject}</>}
-    footer={(t.actions.length > 0 || t.canEdit) ? <Actions>
+    del={{ type: 'ticket', id: t.id }} edit={t.canEdit && <Btn icon={<Pencil size={15} />} onClick={() => openDrawer({ kind: 'ticket-new', id: t.id })} data-testid="tk-edit">Edit</Btn>}
+    footer={t.actions.length > 0 ? <Actions>
       {main === 'start' && <Btn variant="primary" icon={<Play size={15} />} disabled={busy} onClick={() => void go('start', 'Started.')} data-testid="tk-start">Start on it</Btn>}
       {main === 'resume' && <Btn variant="primary" icon={<Play size={15} />} disabled={busy} onClick={() => void go('resume', 'The time runs again.')} data-testid="tk-resume">Continue</Btn>}
       {has('resolve') && <Btn variant={main === 'resolve' ? 'primary' : 'default'} disabled={busy} onClick={() => setPop('resolve')} data-testid="tk-resolve">Resolve</Btn>}
       {has('close') && <Btn variant="primary" disabled={busy} onClick={() => setPop('close')} data-testid="tk-close">Close with feedback</Btn>}
       {has('wait') && <Btn icon={<Hourglass size={15} />} disabled={busy} onClick={() => setPop('wait')} data-testid="tk-wait">Wait for customer</Btn>}
       {has('visit') && <Btn icon={<Wrench size={15} />} disabled={busy} onClick={() => void go('visit', 'Service call made.')} title={tr('Makes a service call in Projects, where the visit is booked')} data-testid="tk-visit">Send a technician</Btn>}
-      {t.canEdit && <Btn icon={<Pencil size={15} />} onClick={() => openDrawer({ kind: 'ticket-new', id: t.id })} data-testid="tk-edit">Edit</Btn>}
       {has('reopen') && <Btn icon={<RotateCcw size={15} />} disabled={busy} onClick={() => setPop('reopen')} data-testid="tk-reopen">Open again</Btn>}
       {has('cancel') && <Btn variant="ghost" icon={<Ban size={15} />} disabled={busy} onClick={() => setPop('cancel')} data-testid="tk-cancel">Cancel complaint</Btn>}</Actions> : undefined}>
     {isOpenTicket(t) && <p className={cx('banner small', late ? 'warn' : 'info')} data-testid="tk-time">{t.status === 'Waiting' ? tf('Waiting for the customer since {when}. The time does not run.', { when: companyWhen(t.waitingSince!) }) : <><b>{timeLeft(t, now)}</b> · {tf('resolve by {when}', { when: companyWhen(t.dueAt) })}</>}{t.escalatedAt && <> · {tr('The manager was told')}</>}</p>}

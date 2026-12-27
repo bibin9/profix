@@ -81,12 +81,12 @@ export function EstimatesPage() {
         <DataTable compact cols={[{ key: 'no', label: 'Estimate' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'cust', label: 'Customer' }, { key: 'title', label: 'Job' }, { key: 'trade', label: 'Trade' }, { key: 'sell', label: 'Price', type: 'aed' }, { key: 'margin', label: 'Margin %', type: 'pct' }, { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> }]}
           rows={rows} onRowClick={r => { if (ed) close(); setSel(String(r._id)) }} highlight={r => r._id === sel} empty="No estimates yet." />
       </Section>
-      {e ? <EstimateDetail e={e} onSelect={id => { close(); setSel(id) }} onEdit={ed ? undefined : () => startEdit(e)} key={e.id} /> : <EmptyState title="Choose an estimate" />}
+      {e ? <EstimateDetail e={e} onSelect={id => { close(); setSel(id) }} onEdit={ed ? undefined : () => startEdit(e)} onDeleted={() => { close(); setSel('') }} key={e.id} /> : <EmptyState title="Choose an estimate" />}
     </div>
   )
 }
 
-function EstimateDetail({ e, onSelect, onEdit }: { e: Estimate; onSelect: (id: string) => void; /** its form is not already open */ onEdit?: () => void }) {
+function EstimateDetail({ e, onSelect, onEdit, onDeleted }: { e: Estimate; onSelect: (id: string) => void; onDeleted: () => void; /** its form is not already open */ onEdit?: () => void }) {
   const sum = useSlide('profix.estimates.sum')
   const { idx, act, user, busy, openDrawer, server, serverAct, toast, can } = useApp()
   const d = idx.data
@@ -125,9 +125,8 @@ function EstimateDetail({ e, onSelect, onEdit }: { e: Estimate; onSelect: (id: s
       totals: [{ label: 'Total before VAT', value: `${cur} ${fmtNum(t.sell)}`, strong: true, id: 'paper-total' }],
       message: 'Prices exclude VAT. Payment against monthly progress valuations; 10% retention released on handover.', signatures: [{ label: 'Prepared by' }, { label: 'Authorised signatory', image: true }, { label: 'Accepted by the client' }] } } })
   return (
-    <Section className="est-detail" title={<span>{e.no} rev {e.rev} · {e.title} <StatusBadge status={e.status} /></span>}
+    <Section className="est-detail" del={{ type: 'estimate', id: e.id, onDeleted }} edit={draft && server && onEdit && <Btn icon={<Pencil size={15} />} disabled={busy} onClick={onEdit} data-testid="est-edit">Edit</Btn>} title={<span>{e.no} rev {e.rev} · {e.title} <StatusBadge status={e.status} /></span>}
       actions={<span className="inline-form">
-        {draft && server && onEdit && <Btn icon={<Pencil size={15} />} disabled={busy} onClick={onEdit} data-testid="est-edit">Edit</Btn>}
         {draft && <Btn perm={['projects', 'create']} disabled={busy} onClick={() => void stepTo(dd => submitEstimate(dd, e.id, user.id), 'submit', {}, 'Submitted for approval.')} data-testid="est-submit" icon={<Send size={15} />}>Submit</Btn>}
         {e.status === 'Submitted' && <Btn perm={['projects', 'post']} variant="primary" disabled={busy} onClick={() => void stepTo(dd => approveEstimate(dd, e.id, user.id), 'approve', {}, 'Estimate approved.')} data-testid="est-approve" icon={<CheckCircle2 size={15} />}>Approve</Btn>}
         {e.status === 'Approved' && <Btn perm={['projects', 'create']} variant="primary" disabled={busy} onClick={() => { proposal(); void stepTo(dd => markSent(dd, e.id, user.id), 'send', {}, 'Proposal opened and marked as sent.') }} data-testid="est-send" icon={<Printer size={15} />}>Preview and send proposal</Btn>}

@@ -8,6 +8,7 @@ import { usedByCount, usedByLabel, usedBySep } from '../lib/usedBy'
 import { Btn, Modal } from './ui'
 import { cx } from '../lib/util'
 import { PostedDelete } from './PostedDelete'
+import { InDeleteSlot } from './editDelete'
 
 /** What the server says about deleting a record (GET /api/records/:type/:id/dependents). */
 export interface DeleteCheck { type: string; id: string; name: string; allowed: boolean; deletable: boolean; reason: string | null
@@ -108,7 +109,7 @@ export function DeleteRecord({ type, id, onDeleted, lazy, perm, instead, also }:
     const r = await serverAct(() => api<{ ok: boolean; deleted: string }>('DELETE', `/records/${encodeURIComponent(type)}/${encodeURIComponent(id)}`), x => `${x.deleted} deleted.`)
     if (r) { if (onDeleted) onDeleted(); else closeDrawer() }
   }
-  return <>
+  return <InDeleteSlot>
     <Btn variant="danger" icon={<Trash2 size={15} />} disabled={busy} onClick={() => setAsk(true)} data-testid="rec-delete">Delete</Btn>
     {ask && <Modal title={`Delete ${c.name}?`} onClose={() => setAsk(false)} actions={<>
       <Btn variant="primary" onClick={() => setAsk(false)} data-testid="rec-delete-keep" autoFocus>Keep it</Btn>
@@ -116,5 +117,5 @@ export function DeleteRecord({ type, id, onDeleted, lazy, perm, instead, also }:
       <p>Nothing uses {c.name}, so it can be deleted. This cannot be undone; the audit trail keeps a note of it.</p>
       {also && <p>{also}</p>}
     </Modal>}
-  </>
+  </InDeleteSlot>
 }
