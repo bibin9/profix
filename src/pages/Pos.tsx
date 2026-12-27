@@ -7,6 +7,8 @@ import { factorOf, findByCode, unitPrice } from '../lib/units'
 import { ScanLine, Minus, Plus, Trash2, Banknote, CreditCard, Lock, Unlock, Receipt, Store, Printer, Layers, Pencil } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { balance, notBelowZero } from '../lib/engine'
+import { BatchPick } from '../components/BatchPick'
+import { fitPick } from '../lib/batchPick'
 import { basket, closeShift, openShift, posSale, shiftSummary, startShift, terminals, type PosLine } from '../lib/pos'
 import { createTemplate, makeVariants, repriceVariants, stockMatrix, templatesOf, variantsOf } from '../lib/variants'
 import { printHtml } from '../lib/printDoc'
@@ -67,7 +69,7 @@ export function PosPage() {
   const charge = () => {
     const okMsg = change ? `Paid. Give change of ${fmtAED(change)}.` : 'Paid.'
     if (server) {
-      if (sh) void serverAct(() => posSaleOnServer({ shiftId: sh.id, docDisc: adj.docDisc, roundOff: adj.roundOff, lines: cart, cash: Number(cash) || 0, card: Number(card) || 0, cardRef: Number(card) ? cardRef : undefined }), r => Number(r.change) ? `Paid. Give change of ${fmtAED(Number(r.change))}.` : okMsg)
+      if (sh) void serverAct(() => posSaleOnServer({ shiftId: sh.id, docDisc: adj.docDisc, roundOff: adj.roundOff, lines: cart.map(l => ({ ...l, batches: fitPick(l.batches, l.qty, t?.wh) })), cash: Number(cash) || 0, card: Number(card) || 0, cardRef: Number(card) ? cardRef : undefined }), r => Number(r.change) ? `Paid. Give change of ${fmtAED(Number(r.change))}.` : okMsg)
         .then(r => { if (r) { setCart([]); adj.setForm({}); setCash(''); setCard(''); setCardRef(''); setLast(r.id) } })
       return
     }
@@ -127,7 +129,7 @@ export function PosPage() {
         </Section>
         <Section title="Bill" className="pos-bill">
           {cart.length ? <table className="dt compact" data-testid="pos-cart"><thead><tr><th>Item</th><th className="num">Qty</th><th className="num">Disc %</th><th className="num">Amount</th><th /></tr></thead>
-            <tbody>{b.lines.map(l => <tr key={l.sku}><td><b>{l.sku}</b><div className="small muted">{idx.items.get(l.sku)?.name} · {fmtAED(l.price)}</div><ItemFacts sku={l.sku} /></td>
+            <tbody>{b.lines.map(l => <tr key={l.sku}><td><b>{l.sku}</b><div className="small muted">{idx.items.get(l.sku)?.name} · {fmtAED(l.price)}</div><ItemFacts sku={l.sku} /><BatchPick sku={l.sku} qty={l.qty} wh={t?.wh} pick={cart.find(c => c.sku === l.sku)?.batches} onPick={batches => setLine(l.sku, { batches })} testid="pos" /></td>
               <td className="num"><span className="pos-qty"><button className="link" aria-label={tAttr('Less')} onClick={() => setLine(l.sku, { qty: l.qty - 1 })}><Minus size={14} /></button>{l.qty}<button className="link" aria-label={tAttr('More')} onClick={() => setLine(l.sku, { qty: l.qty + 1 })} data-testid={`pos-more-${l.sku}`}><Plus size={14} /></button></span></td>
               <td className="num"><input className="pos-disc" value={String(l.discPct ?? 0)} onChange={e => setLine(l.sku, { discPct: Number(e.target.value) || 0 })} inputMode="decimal" aria-label={`Discount on ${l.sku}`} data-testid={`pos-disc-${l.sku}`} /></td>
               <td className="num">{fmtAED(l.net)}</td><td><button className="link" aria-label={tAttr('Remove')} onClick={() => setLine(l.sku, { qty: 0 })}><Trash2 size={14} /></button></td></tr>)}</tbody></table>
