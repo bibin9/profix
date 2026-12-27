@@ -2528,7 +2528,6 @@ button.party-fin-tile:hover, button.party-fin-tile:focus-visible { border-color:
 .party-fin-tile small { display: block; color: var(--muted); }
 .party-licence-warn { margin: 0 0 10px; padding: 6px 10px; border-radius: 8px; background: color-mix(in srgb, #f59e0b 14%, transparent); }
 .party-licence-warn.bad-text { background: color-mix(in srgb, var(--red, #b91c1c) 12%, transparent); }
-.enq-items { display: inline-block; max-width: 340px; white-space: normal; line-height: 1.35; }
 /* UAT 8 Dec: each stage from enquiry to invoice opens its document */
 .doc-steps .ds-link { background: none; border: 0; padding: 0; text-align: inherit; font: inherit; color: inherit; cursor: pointer; }
 .doc-steps .ds-link b { color: var(--accent, #0f766e); text-decoration: underline; text-underline-offset: 2px; }
