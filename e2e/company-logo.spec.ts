@@ -3,7 +3,11 @@ import { test, expect, type Page } from '@playwright/test'
 
 const SHOTS = process.env.SHOTS_DIR
 const shot = async (page: Page, name: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }) }
-const as = async (page: Page, role: string) => { await page.getByTestId('user-menu').click(); await page.getByTestId('as-' + role).click() }
+// a document closed the moment before can still be closing and take the account menu with it, so the menu is opened again if it went
+const as = async (page: Page, role: string) => {
+  const pick = page.getByTestId('as-' + role)
+  await expect(async () => { if (!await pick.isVisible()) await page.getByTestId('user-menu').click(); await pick.click({ timeout: 1000 }) }).toPass({ timeout: 15_000 })
+}
 // a sample PNG logo (made up for the sample company), as a file the user picks
 const PNG = readFileSync(new URL('./fixtures/logo-sample.png', import.meta.url))
 const logoFile = (name = 'logo.png', buffer = PNG, mimeType = 'image/png') => ({ name, mimeType, buffer })
