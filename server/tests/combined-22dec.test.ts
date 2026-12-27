@@ -1,6 +1,6 @@
 /* Combined regression of the 21-22 Dec changes: what the audit found and fixed on the server. Amending a goods receipt, a
  * bill and a supplier payment; the invoice number of a deleted bill; a return's draft pointing at its credit note; who may
- * see and submit a draft; documents over several orders are not amended; History on a post-dated cheque. */
+ * see and submit a draft; documents over several orders are edited in place (27 Dec); History on a post-dated cheque. */
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import type { FastifyInstance } from 'fastify'
@@ -101,15 +101,15 @@ test('who sees and submits a draft: the posting\'s own rule, in the branches the
   assert.match((await submit(SAL, dxb.invoice!.id)).docNo, /^INV-/)
 })
 
-test('a document made over several orders is deleted and entered again, never amended', async () => {
+test('a document made over several orders is edited on its own number (27 Dec)', async () => {
   const po = async (sku: string) => { const o = await ok(req('POST', '/purchase-orders', OWN, { supplierId: supplier.id, wh: WH, date: today, lines: [{ sku, qty: 3, unitPrice: '9' }] })); await ok(req('POST', `/purchase-orders/${o.id}/confirm`, OWN, {})); return o }
   const a = await po('SWT-1G'), b = await po('SKT-13A')
   const payload = { poIds: [a.id, b.id], deliveryNote: '', lines: [{ poId: a.id, lineNo: 1, qty: '3' }, { poId: b.id, lineNo: 1, qty: '3' }] }
   const s = await submit(OWN, (await draft(OWN, 'grn', '/goods-receipts', payload, { multi: true })).id)
   const c = await ok(req('GET', `/posted-amend/goods_receipt/${s.docId}`, OWN))
-  assert.equal(c.available, false)
-  assert.match(c.problems.map((x: R) => x.text).join(' '), /several documents together/)
-  assert.equal((await amend(OWN, 'goods_receipt', s.docId, 'grn', '/goods-receipts', payload)).statusCode, 409)
+  assert.equal(c.available, true, JSON.stringify(c.problems))
+  const r = await ok(amend(OWN, 'goods_receipt', s.docId, 'grn', '/goods-receipts', { ...payload, lines: [{ poId: a.id, lineNo: 1, qty: '2' }, { poId: b.id, lineNo: 1, qty: '3' }] }))
+  assert.equal(r.result.docNo, s.docNo)
 })
 
 test('Finance keeps a draft of an invoice over several orders, as it may raise one', async () => {

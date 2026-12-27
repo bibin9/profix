@@ -86,7 +86,8 @@ export function PosPage() {
   return (
     <div>
       <PageHeader title="Point of Sale" subtitle={<span className="muted">Scan or tap items, take cash or card, and close the shift by counting the drawer. Every sale is a tax invoice to the walk-in customer, so stock and VAT update straight away.</span>}
-        actions={tills.length > 1 ? <select value={till} onChange={e => { setTill(e.target.value); setEdTill(null) }} aria-label={tAttr('Till')}>{tills.map(x2 => <option key={x2.id} value={x2.id}>{x2.name}</option>)}</select> : undefined} />
+        actions={<>{tills.length > 1 && <select value={till} onChange={e => { setTill(e.target.value); setEdTill(null) }} aria-label={tAttr('Till')}>{tills.map(x2 => <option key={x2.id} value={x2.id}>{x2.name}</option>)}</select>}
+          {server && t && !sh && canSetUpTill && !edTill && <Btn icon={<Pencil size={15} />} onClick={() => setEdTill({ id: t.id, name: t.name, wh: t.wh })} data-testid="pos-till-edit">Edit till</Btn>}</>} />
       <div className="kpis kpis-4">
         <Kpi icon={<Store size={18} />} label="Till" value={t?.name ?? 'None'} sub={d.warehouses.find(w => w.id === t?.wh)?.name ?? ''} />
         <Kpi icon={sh ? <Unlock size={18} /> : <Lock size={18} />} label="Shift" value={sh ? sh.no : 'Closed'} sub={sh ? `opened ${fmtDate(sh.openedOn)} · float ${fmtAED(sh.float)}` : 'open a shift to sell'} testid="pos-shift" />
@@ -110,7 +111,6 @@ export function PosPage() {
           <Btn onClick={() => setEdTill(null)}>Cancel</Btn>
         </div>
       </Section>}
-      {server && t && !sh && canSetUpTill && !edTill && <div className="toolbar slim"><Btn icon={<Pencil size={15} />} onClick={() => setEdTill({ id: t.id, name: t.name, wh: t.wh })} data-testid="pos-till-edit">Edit till</Btn></div>}
 
       {t && !sh && canSell && <Section title="Open a shift">
         <div className="inline-form">

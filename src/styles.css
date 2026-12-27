@@ -311,8 +311,10 @@ html.presentation .dt { font-size: 1em; }
 .drawer.drawer-quick > .drawer-head, .drawer.drawer-quick > .drawer-foot, .drawer.drawer-quick > .drawer-strip { flex-shrink: 0; }
 .drawer-quick .form-grid { grid-template-columns: 1fr 1fr; }
 .drawer-quick .quick-note { margin: 0 0 10px; }
-/* the full form of a record opened from a document (More details): still a popup over the document, just bigger */
-.drawer.drawer-quick.drawer-quick-big { width: min(900px, 96vw); height: 88vh; display: flex; flex-direction: column; }
+/* the full form of a record opened from a document (More details): over the document, which keeps what is typed in it.
+   27 Dec (client): a large popup floating over the page, which stays in view behind it; a small "+ New" popup (category, unit,
+   bank account) stays small. Phones: the whole screen (edit-delete.css) */
+.drawer.drawer-quick.drawer-quick-big { width: calc(100vw - 80px); height: calc(100% - 56px); max-height: none; display: flex; flex-direction: column; }
 .drawer-quick-big .drawer-body { flex: 1; overflow: auto; }
 .drawer-quick-big .form-grid { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
 .drawer-quick .form-grid > * { min-width: 0; }
@@ -881,7 +883,7 @@ tr:hover .inline-pen, .inline-pen:focus-visible { opacity: 1; }
 .mobile-layout .scan.big { flex: 1 1 100%; }
 .mobile-layout .crumbs { display: none; }
 .mobile-layout .drawer, .mobile-layout .drawer-doc, .mobile-layout .drawer-wide { width: 100vw; }
-.mobile-layout .drawer.drawer-quick { width: 94vw; }
+.mobile-layout .drawer.drawer-quick:not(.drawer-quick-big) { width: 94vw; }
 .mobile-layout .search-pop { min-width: 0; }
 .mob-sheet { position: fixed; inset: 0; z-index: 60; background: rgba(15, 27, 45, .45); animation: page-in .2s both; }
 .mob-sheet .sidebar.sb-mobile { position: absolute; inset-block: 0; inset-inline-start: 0; height: 100%; width: min(300px, 86vw); animation: fade-up .2s both; }
@@ -3725,6 +3727,18 @@ html.dark select.profile-filter { background: var(--surface-2); border-color: va
 }
 :where(input, select, textarea):disabled { background-color: var(--surface-3); }
 html.dark :where(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea) { border-color: var(--line-strong); }
+/* 27 Dec: Safari (Mac, iPhone, iPad) draws a dropdown its own way: it throws away the box's inner spacing and minimum height, so
+   every dropdown was slimmer than the boxes beside it, and a long choice ("Choose a customer with invoices due…") fell out
+   of its box over the bottom border. There the dropdown gives up Safari's drawing and gets its arrow from here, so it has the same
+   size and wraps the same way as in the other browsers. Only Safari's engine knows hanging-punctuation; the others are not touched. */
+@supports (hanging-punctuation: first) {
+  select:not([multiple], [size]) {
+    -webkit-appearance: none; appearance: none; padding-inline-end: 20px !important;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 14' fill='none' stroke='%23738096' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 5l3-3 3 3M2 9l3 3 3-3'/%3E%3C/svg%3E") !important;
+    background-repeat: no-repeat !important; background-size: 9px 13px !important; background-position: right 6px center !important;
+  }
+  [dir="rtl"] select:not([multiple], [size]) { background-position: left 6px center !important; }
+}
 /* the document header (Date, Ship from, Currency, Salesman, Sale type) lines up with the customer box beside it */
 @media (min-width: 761px) {
   .paper-meta dd select, .paper-meta dd input { min-height: 32px; }
@@ -4178,6 +4192,8 @@ html:has(.drawer-wrap-page):not(:has(.drawer-wrap:not(.drawer-wrap-page))):not(:
    The select itself keeps its width: the picker measures it, so changing it only while the name is long would loop. */
 .tf .ms-sel-text { text-transform: none; letter-spacing: 0; }
 .tf .ms-pick > .ms-sel { max-width: 180px; }
+/* 27 Dec: the select is as wide as the box around it, or the name laid over it covers its arrow and end border (Stock count, Warehouse) */
+.tf .ms-pick > .ms-sel > select { max-width: 100%; }
 .ms-pick > .ms-sel.ms-long > select option, .ms-pick > .ms-sel.ms-long > select optgroup { color: var(--text); }
 .lines > .scan-row > .ms-pick .ms-sel > select { width: 100%; }
 

@@ -662,7 +662,7 @@ function Locations() {
           const whs = idx.data.warehouses.filter(w => w.branchId === b.id)
           return (
             <Section key={b.id} className={fresh === b.id ? 'row-new' : undefined} title={<>{b.name} <span className="muted small">{b.code}</span></>}
-              actions={server && can('branches', 'create') ? <button className="btn btn-sm btn-edit" onClick={() => openDrawer({ kind: 'branch-edit', id: b.id })} aria-label={`${t('Edit')} ${b.name}`} data-testid={`branch-edit-${b.code}`}>{t('Edit')}</button> : undefined}>
+              edit={server && can('branches', 'create') ? <button className="btn btn-edit" onClick={() => openDrawer({ kind: 'branch-edit', id: b.id })} aria-label={`${t('Edit')} ${b.name}`} data-testid={`branch-edit-${b.code}`}>{t('Edit')}</button> : undefined}>
               {!whs.length && <EmptyState title="No warehouses yet" action={<Btn size="sm" onClick={() => openDrawer({ kind: 'warehouse-new' })}>Add warehouse</Btn>} />}
               {whs.map(w => {
                 let value = 0, skus = 0

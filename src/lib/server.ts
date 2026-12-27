@@ -287,6 +287,19 @@ function poExtra(p: SPO) {
   return { ...(p.subtotal !== undefined ? { amounts: { net: n(p.subtotal), vat: n(p.vat ?? 0), total: n(p.total ?? 0) } } : {}), ...(n(p.docDiscount ?? 0) > 0 ? { docDiscount: n(p.docDiscount) } : {}), ...roundIn(p),
     ...(p.supplierRef ? { supplierRef: p.supplierRef } : {}), ...(p.notes ? { notes: p.notes } : {}) }
 }
+/** A sales order as the screens keep it. */
+const mapSO = (s: SSO, wh0: string): SalesOrder => ({ id: s.id, no: s.docNo, date: s.date, customerId: s.customerId, wh: s.wh ?? wh0, status: s.status === 'draft' && s.approval ? (s.approval.status === 'pending' ? 'Awaiting approval' : 'Draft') : s.status === 'draft' && s.creditHeld === false ? 'Draft' : SO_STATUS[s.status] ?? 'Confirmed', ...procOf(s), ...(s.subtotal != null && s.total != null ? { amounts: { net: n(s.subtotal), vat: n(s.vat ?? 0), total: n(s.total) } } : {}), ...roundIn(s), ...(docDiscIn(s.lines ?? []) ? { discount: docDiscIn(s.lines ?? []) } : {}), lines: (s.lines ?? []).map(l => ({ sku: l.sku, qty: n(l.qty), ...netLine({ ...l, discount: l.discount ?? '0' }), ...(l.lineNo ? { lineNo: l.lineNo } : {}), ...(l.net != null ? { lineNet: n(l.net) } : {}), ...lineTotals(l), ...(l.taxCode ? { tax: l.taxCode } : {}), ...soLineBackOrder(l), ...unitIn(l) })), ...fxOf(s),
+    // round 8: the salesman saved on the order (none: Not tagged)
+    ...(s.salesmanId ? { salesmanId: s.salesmanId } : {}),
+    // client feedback 16 Dec (5b): the customer's LPO number
+    ...(s.customerRef ? { customerRef: s.customerRef } : {}),
+    ...(s.actions && s.lines?.length ? { serverFlow: { actions: s.actions, lines: s.lines.map(l => ({ lineNo: l.lineNo ?? 0, sku: l.sku, kind: l.kind ?? 'stock', delivered: n(l.delivered), toDeliver: n(l.toDeliver), toInvoice: n(l.toInvoice) + n(l.toInvoiceAhead), ...(l.invoiced != null ? { invoiced: n(l.invoiced) } : {}), ...(n(l.toInvoiceAhead) > 0 ? { ahead: n(l.toInvoiceAhead) } : {}), ...(n(l.onInvoice) > 0 ? { onInvoice: n(l.onInvoice) } : {}) })) } } : {}),
+    ...(s.saleOrder ? { saleOrder: s.saleOrder } : {}), ...(s.status === 'closed' ? { closedShort: true as const } : {}),
+    ...(s.deliveries?.length ? { serverDeliveries: s.deliveries.map(x => ({ invoiceId: x.invoiceId ?? '', event: { id: x.id, no: x.docNo, date: String(x.date).slice(0, 10), wh: s.wh ?? wh0, lines: x.lines.map(l => ({ sku: l.sku, qty: n(l.qty) })) } })) } : {}) })
+/** A purchase order as the screens keep it. */
+const mapPO = (p: SPO, wh0: string): PurchaseOrder => ({ id: p.id, no: p.docNo, date: p.date, expected: p.expectedDate ?? p.date, supplierId: p.supplierId, wh: p.wh ?? wh0, status: PO_STATUS[p.status] ?? 'Open', ...procOf(p), lines: (p.lines ?? []).map(l => ({ sku: l.sku, qty: n(l.qty), cost: n(l.unitPrice), received: n(l.received), ...(l.billed != null ? { billed: n(l.billed), toBill: n(l.toBill ?? 0) } : {}), ...(l.taxCode ? { tax: l.taxCode } : {}), ...poLineExtra(l) })), receipts: poReceipts(p), note: '', ...fxOf(p), ...poExtra(p), ...(p.buyOrder ? { buyOrder: p.buyOrder } : {}),
+    ...(p.createdBy ? { createdBy: p.createdBy } : {}), ...(p.status === 'cancelled' ? { cancelled: true as const } : {}), ...(p.status === 'closed' ? { closedShort: true as const } : {}), ...(p.status === 'draft' && p.approval?.status !== 'pending' ? { draft: true as const } : {}),
+    ...(p.grns?.length ? { grns: p.grns.map(g => ({ id: g.id, no: g.docNo, date: String(g.date).slice(0, 10), wh: g.wh, deliveryNote: g.deliveryNote, lines: g.lines.map(l => ({ sku: l.sku, qty: n(l.qty) })) })) } : {}) })
 /** What has come in on a purchase order, as the screens expect it: one receipt already billed and one still to bill. */
 function poReceipts(p: SPO) {
   const ls = p.lines ?? [], out: { id: string; no: string; date: string; lines: { sku: string; qty: number }[]; wh: string; billed?: boolean }[] = []
@@ -587,6 +600,7 @@ export async function loadServerData(me: Me, changes: BookChanges | null = null,
     sadvs: only(fin || proc, () => api<SAdvance[]>('GET', '/supplier-advances'), []), cadvs: only(fin, () => api<SAdvance[]>('GET', '/customer-advances'), []),
     landed: only(proc, () => api<SLanded[]>('GET', '/landed-costs'), []), landedOpen: only(proc, () => api<SLandedReceipt[]>('GET', '/landed-costs/receipts'), []),
     totals: only(sal || fin || proc || inv, () => api<NonNullable<Data['listTotals']>>('GET', '/books/totals'), {}),
+    counts: only(hrv || sal || fin || proc || inv || has('projects'), () => api<NonNullable<Data['screenCounts']>>('GET', '/books/counts'), {}),
     grns: only(proc, () => withOlder<SGrn>('grn', '/goods-receipts', api), []),
     costAdj: only(inv, () => api<SCostAdj[]>('GET', '/stock-cost-adjustments'), []),
   }
@@ -722,21 +736,12 @@ export async function loadServerData(me: Me, changes: BookChanges | null = null,
   // orders with their warehouse and lines (the lists have neither)
   // (the lists come with ?full=1, so each order already has its warehouse and lines: one request per list, not per order)
   const wh0 = d.warehouses[0]?.id ?? ''
-  d.salesOrders = sos.map((s): SalesOrder => ({ id: s.id, no: s.docNo, date: s.date, customerId: s.customerId, wh: s.wh ?? wh0, status: s.status === 'draft' && s.approval ? (s.approval.status === 'pending' ? 'Awaiting approval' : 'Draft') : s.status === 'draft' && s.creditHeld === false ? 'Draft' : SO_STATUS[s.status] ?? 'Confirmed', ...procOf(s), ...(s.subtotal != null && s.total != null ? { amounts: { net: n(s.subtotal), vat: n(s.vat ?? 0), total: n(s.total) } } : {}), ...roundIn(s), ...(docDiscIn(s.lines ?? []) ? { discount: docDiscIn(s.lines ?? []) } : {}), lines: (s.lines ?? []).map(l => ({ sku: l.sku, qty: n(l.qty), ...netLine({ ...l, discount: l.discount ?? '0' }), ...(l.lineNo ? { lineNo: l.lineNo } : {}), ...(l.net != null ? { lineNet: n(l.net) } : {}), ...lineTotals(l), ...(l.taxCode ? { tax: l.taxCode } : {}), ...soLineBackOrder(l), ...unitIn(l) })), ...fxOf(s),
-    // round 8: the salesman saved on the order (none: Not tagged)
-    ...(s.salesmanId ? { salesmanId: s.salesmanId } : {}),
-    // client feedback 16 Dec (5b): the customer's LPO number
-    ...(s.customerRef ? { customerRef: s.customerRef } : {}),
-    ...(s.actions && s.lines?.length ? { serverFlow: { actions: s.actions, lines: s.lines.map(l => ({ lineNo: l.lineNo ?? 0, sku: l.sku, kind: l.kind ?? 'stock', delivered: n(l.delivered), toDeliver: n(l.toDeliver), toInvoice: n(l.toInvoice) + n(l.toInvoiceAhead), ...(l.invoiced != null ? { invoiced: n(l.invoiced) } : {}), ...(n(l.toInvoiceAhead) > 0 ? { ahead: n(l.toInvoiceAhead) } : {}), ...(n(l.onInvoice) > 0 ? { onInvoice: n(l.onInvoice) } : {}) })) } } : {}),
-    ...(s.saleOrder ? { saleOrder: s.saleOrder } : {}), ...(s.status === 'closed' ? { closedShort: true as const } : {}),
-    ...(s.deliveries?.length ? { serverDeliveries: s.deliveries.map(x => ({ invoiceId: x.invoiceId ?? '', event: { id: x.id, no: x.docNo, date: String(x.date).slice(0, 10), wh: s.wh ?? wh0, lines: x.lines.map(l => ({ sku: l.sku, qty: n(l.qty) })) } })) } : {}) }))
+  d.salesOrders = sos.map(s => mapSO(s, wh0))
   // an order the server calls invoiced may still have goods to go out (invoice raised with goods to follow): it is not
   // Delivered until every stock line has left the warehouse (UAT check 11 Dec: SO-00006 Delivered, INV-00005 not delivered)
   const owedSos = new Set(d.invoices.filter(i => i.deliverLater).flatMap(i => [...(i.soId ? [i.soId] : []), ...(i.soIds ?? [])]))
   for (const so of d.salesOrders) if (so.status === 'Delivered' || so.status === 'Partly delivered') so.status = soDeliveryStatus(so, owedSos.has(so.id))
-  d.pos = pos.map((p): PurchaseOrder => ({ id: p.id, no: p.docNo, date: p.date, expected: p.expectedDate ?? p.date, supplierId: p.supplierId, wh: p.wh ?? wh0, status: PO_STATUS[p.status] ?? 'Open', ...procOf(p), lines: (p.lines ?? []).map(l => ({ sku: l.sku, qty: n(l.qty), cost: n(l.unitPrice), received: n(l.received), ...(l.billed != null ? { billed: n(l.billed), toBill: n(l.toBill ?? 0) } : {}), ...(l.taxCode ? { tax: l.taxCode } : {}), ...poLineExtra(l) })), receipts: poReceipts(p), note: '', ...fxOf(p), ...poExtra(p), ...(p.buyOrder ? { buyOrder: p.buyOrder } : {}),
-    ...(p.createdBy ? { createdBy: p.createdBy } : {}), ...(p.status === 'cancelled' ? { cancelled: true as const } : {}), ...(p.status === 'closed' ? { closedShort: true as const } : {}), ...(p.status === 'draft' && p.approval?.status !== 'pending' ? { draft: true as const } : {}),
-    ...(p.grns?.length ? { grns: p.grns.map(g => ({ id: g.id, no: g.docNo, date: String(g.date).slice(0, 10), wh: g.wh, deliveryNote: g.deliveryNote, lines: g.lines.map(l => ({ sku: l.sku, qty: n(l.qty) })) })) } : {}) }))
+  d.pos = pos.map(p => mapPO(p, wh0))
   d.bills = bills.map((b): Bill => ({ id: b.id, no: b.docNo, supplierRef: b.supplierInvoiceNo, date: b.date, dueDate: b.dueDate, supplierId: b.supplierId, branchId: d.branches[0]?.id ?? '', receiptIds: b.poId ? [`${b.poId}-billed`] : [], ...(b.poId ? { poId: b.poId } : {}), ...(b.poIds && b.poIds.length > 1 ? { poIds: b.poIds } : {}), memo: '', net: n(b.subtotal), vat: n(b.vat), total: n(b.total), paid: n(b.paid), ...roundIn(b), ...(n(b.docDiscount ?? 0) ? { docDiscount: n(b.docDiscount) } : {}), ...(b.opening ? { opening: true } : {}), ...(b.branchId ? { branchId: b.branchId } : {}), ...fxOf(b), ...(b.termsId ? { termsId: b.termsId } : {}), ...(b.landedFor ? { landedFor: b.landedFor } : {}), ...(b.source ? { source: b.source } : {}), ...(b.receiptNo ? { receiptNo: b.receiptNo } : {}) }))
   // transfers with their lines (the list has none); a cancelled draft is left out
   const trFull = trfs.filter(t => t.status !== 'cancelled')
@@ -835,6 +840,7 @@ export async function loadServerData(me: Me, changes: BookChanges | null = null,
   const recruit = await early.recruit
   if (recruit) { d.jobOpenings = recruit.openings.map(mapJob); d.applicants = recruit.applicants.map(mapApplicant) }
   d.listTotals = await early.totals
+  d.screenCounts = await early.counts
   d.myCompanies = myCos
   d.counters = {}
   d.seededOn = new Date().toISOString().slice(0, 10)
@@ -1002,9 +1008,10 @@ export const mapLanded = (l: SLanded): LandedCost => ({ id: l.id, no: l.docNo, d
 export interface LandedIn { allocateBy: 'value' | 'qty'; charges: { supplierId: string; supplierInvoiceNo: string; label: string; amount: string; vat: boolean; chargeType?: string }[] }
 /** The vouchers a receipt made of them. */
 export interface LandedMade { docNo: string; chargeBillNo: string | null; supplierId: string | null; payableAccount?: string | null; total: string }
-const landedBody = (l?: LandedIn) => l?.charges.length ? { landed: { allocateBy: l.allocateBy, charges: l.charges.map(c => ({ ...c, supplierInvoiceNo: c.supplierInvoiceNo.trim(), label: c.label.trim(), amount: dec(Number(c.amount), 2) })) } } : {}
-export const landedCostOnServer = (b: { receiptId: string; supplierId: string; supplierInvoiceNo: string; allocateBy: 'value' | 'qty'; charges: { label: string; amount: number; vat: boolean }[] }) =>
-  api<SLanded>('POST', '/landed-costs', b)
+const landedIn = (l: LandedIn) => ({ allocateBy: l.allocateBy, charges: l.charges.map(c => ({ ...c, supplierInvoiceNo: c.supplierInvoiceNo.trim(), label: c.label.trim(), amount: dec(Number(c.amount), 2) })) })
+const landedBody = (l?: LandedIn) => l?.charges.length ? { landed: landedIn(l) } : {}
+/** Landed costs added to a goods receipt afterwards: one voucher for each supplier invoice, the first one answered with all of them in it. */
+export const landedCostOnServer = (receiptId: string, l: LandedIn) => api<SLanded & { vouchers: LandedMade[] }>('POST', '/landed-costs', { receiptId, ...landedIn(l) })
 
 /* ---------------- customer that is also a supplier: link and contra ---------------- */
 export interface SContra { id: string; docNo: string; date: string; customerId: string; supplierId: string; amount: string; notes: string; journalNo: string | null }
@@ -1498,8 +1505,8 @@ export function serverPreview(ls: ScreenLine[], docDisc = 0, vatRate = 0.05) {
 }
 /** A customer's advance a new invoice can use: its own order's (own), and whether it is set off by itself (auto). */
 export interface SUsableAdvance { id: string; docNo: string; date: string; left: string; branchId: string; orderNo: string | null; own: boolean; auto: boolean }
-export const usableAdvancesOnServer = (q: { customerId: string; branchId: string; soIds: string }) =>
-  api<{ rows: SUsableAdvance[] }>('GET', `/sales-invoices/usable-advances?customerId=${encodeURIComponent(q.customerId)}&branchId=${encodeURIComponent(q.branchId)}${q.soIds ? `&soIds=${encodeURIComponent(q.soIds)}` : ''}`)
+export const usableAdvancesOnServer = (q: { customerId: string; branchId: string; soIds: string }, a?: AmendRef) =>
+  readFor<{ rows: SUsableAdvance[] }>(a, `/sales-invoices/usable-advances?customerId=${encodeURIComponent(q.customerId)}&branchId=${encodeURIComponent(q.branchId)}${q.soIds ? `&soIds=${encodeURIComponent(q.soIds)}` : ''}`)
 /** How much of an advance to use on the invoice being raised; 0 keeps an order's own advance for later. */
 export interface AdvanceUse { id: string; amount: number }
 const advancesBody = (a?: AdvanceUse[]) => a?.length ? { advances: a.map(x => ({ id: x.id, amount: dec(x.amount, 2) })) } : {}
@@ -1528,10 +1535,10 @@ export const releaseCreditHoldOnServer = (id: string, reason: string) => api<{ s
 export const invoiceSOOnServer = (id: string, date: string, lines?: { lineNo: number; qty: number }[], deliver = false, advances?: AdvanceUse[]) =>
   api<{ id: string; docNo: string; delivery?: { id: string; docNo: string }; total?: string; lines?: { soLineNo?: number | null; stock: boolean; qty: string; toDeliver?: string }[] }>('POST', `/sales-orders/${id}/invoice`, { date, ...(lines?.length ? { lines } : {}), ...(deliver ? { deliver: true } : {}), ...advancesBody(advances) })
 /** The order's invoice with changes (9 Dec): order lines at another quantity, rate or description, lines left out, and items the order did not have. The order is unchanged. */
-export const invoiceSOEditedOnServer = (id: string, date: string, lines: { lineNo: number; qty: number; price?: number; description?: string }[], extra: { sku: string; qty: number; price: number; disc?: number; desc?: string }[], deliveryId?: string, advances?: AdvanceUse[], adj: Adjust = {}) =>
+export const invoiceSOEditedOnServer = (id: string, date: string, lines: { lineNo: number; qty: number; price?: number; description?: string }[], extra: { sku: string; qty: number; price: number; disc?: number; desc?: string }[], deliveryId?: string, advances?: AdvanceUse[], adj: Adjust = {}, /** its goods go out with it: what of each line has not left yet */ withGoods = false) =>
   api<{ id: string; docNo: string; delivery?: { id: string; docNo: string } }>('POST', `/sales-orders/${id}/invoice`, { date, ...adjOver(adj), ...(deliveryId ? { deliveryId } : {}), ...advancesBody(advances),
     lines: lines.filter(l => l.qty > 0).map(l => ({ lineNo: l.lineNo, qty: dec(l.qty, 4), ...(l.price != null ? { unitPrice: dec(l.price, 4) } : {}), ...(l.description ? { description: l.description } : {}) })),
-    ...(extra.length ? { extra: extra.filter(l => l.sku && l.qty > 0).map(l => ({ sku: l.sku, qty: dec(l.qty, 4), unitPrice: dec(l.price, 4), ...(l.disc ? { discountPct: dec(l.disc, 4) } : {}), ...descBody(l) })), deliver: false } : {}) })
+    ...(extra.length ? { extra: extra.filter(l => l.sku && l.qty > 0).map(l => ({ sku: l.sku, qty: dec(l.qty, 4), unitPrice: dec(l.price, 4), ...(l.disc ? { discountPct: dec(l.disc, 4) } : {}), ...descBody(l) })), deliver: false } : {}), ...(withGoods ? { deliver: true, sendRest: true } : {}) })
 /** The delivery note from a confirmed order, before its invoice (9 Dec): all that is left, or the given order lines, in part. */
 export const deliverSOOnServer = (id: string, date: string, lines?: { lineNo: number; qty: number }[]) =>
   api<{ delivery: { id: string; docNo: string } }>('POST', `/sales-orders/${id}/deliver`, { date, ...(lines?.length ? { lines: lines.map(l => ({ lineNo: l.lineNo, qty: dec(l.qty, 4) })) } : {}) })
@@ -1544,8 +1551,8 @@ export interface SOpenSOLine { soId: string; docNo: string; date: string; custom
   undelivered?: string; deliveryNotes?: string[]
   /** 26 Dec: the line's share of the order's discount, what is left to invoice of the line, the order's lines not fully invoiced, and the round-off left on it */
   docDiscount?: string; ofOrder?: string; openLines?: number; roundOffLeft?: string }
-export const openSOLinesOnServer = (q: { customerId: string; for: 'deliver' | 'invoice'; withUndelivered?: boolean }) =>
-  api<SOpenSOLine[]>('GET', `/sales-orders/open-lines?customerId=${encodeURIComponent(q.customerId)}&for=${q.for}${q.withUndelivered ? '&withUndelivered=1' : ''}`)
+export const openSOLinesOnServer = (q: { customerId: string; for: 'deliver' | 'invoice'; withUndelivered?: boolean }, a?: AmendRef) =>
+  readFor<SOpenSOLine[]>(a, `/sales-orders/open-lines?customerId=${encodeURIComponent(q.customerId)}&for=${q.for}${q.withUndelivered ? '&withUndelivered=1' : ''}`)
 type MultiSO = { soId: string; lines: { lineNo: number; qty: number }[] }[]
 const multiBody = (orders: MultiSO) => orders.map(o => ({ soId: o.soId, lines: o.lines.filter(l => l.qty > 0).map(l => ({ lineNo: l.lineNo, qty: dec(l.qty, 4) })) }))
 /** D14: one delivery note for several confirmed orders of one customer. */
@@ -1594,7 +1601,9 @@ export interface SInvSettled { kind: 'receipt' | 'deposit' | 'credit' | 'contra'
 export interface SInvDetail { settled?: SInvSettled[]; id: string; docNo: string; date: string; soId: string | null; actions: string[]
   lines: { lineNo: number; sku: string; name: string; description?: string; stock: boolean; qty: string; delivered: string; returned: string; received: string; toReceive: string; toDeliver: string }[]
   deliveries: { id: string; docNo: string; date: string; fromOrder: boolean }[]; receipts: { id: string; docNo: string; date: string; receivedBy: string; note: string; lines: { sku: string; qty: string }[] }[] }
-export const invoiceDetailOnServer = (id: string) => api<SInvDetail>('GET', `/sales-invoices/${id}`)
+export const invoiceDetailOnServer = (id: string, a?: AmendRef) => readFor<SInvDetail>(a, `/sales-invoices/${id}`)
+/** A purchase order in full, with what is still to bill on each line. */
+export const poFullOnServer = <T>(id: string, a?: AmendRef) => readFor<T>(a, `/purchase-orders/${id}`)
 /** The customer's delivery receipt after the invoice: who signed, and what reached them per line (in part if need be). */
 export const deliveryReceiptOnServer = (id: string, b: { date: string; receivedBy: string; note: string; lines: { lineNo: number; qty: number }[] }) =>
   api<SInvDetail & { receipt: { id: string; docNo: string }; short: string[] }>('POST', `/sales-invoices/${id}/delivery-receipt`, { date: b.date, receivedBy: b.receivedBy, note: b.note, lines: b.lines.map(l => ({ lineNo: l.lineNo, qty: dec(l.qty, 4) })) })
@@ -1800,8 +1809,8 @@ const mapGrn = (g: SGrn): GoodsReceiptDoc => ({ id: g.id, no: g.docNo, date: Str
 /** BR-40: the open lines of a supplier's orders that can come in on one receipt (with ?poId, those that can go with that order). */
 export interface SOpenPOLine { poId: string; docNo: string; date: string; expected: string | null; status: string; wh: string; whName: string; branchId: string; currency: string | null
   lineNo: number; sku: string; name: string; description?: string; qty: string; received: string; toReceive: string; uom: string | null; uomFactor: string; netUnit: string; batchTracked: boolean; hasExpiry: boolean }
-export const openPOLinesOnServer = (q: { supplierId?: string; poId?: string }) =>
-  api<SOpenPOLine[]>('GET', `/goods-receipts/open-lines?${q.poId ? `poId=${encodeURIComponent(q.poId)}` : `supplierId=${encodeURIComponent(q.supplierId ?? '')}`}`)
+export const openPOLinesOnServer = (q: { supplierId?: string; poId?: string }, a?: AmendRef) =>
+  readFor<SOpenPOLine[]>(a, `/goods-receipts/open-lines?${q.poId ? `poId=${encodeURIComponent(q.poId)}` : `supplierId=${encodeURIComponent(q.supplierId ?? '')}`}`)
 /** BR-40: one goods receipt for several open orders of one supplier (same branch, store and currency): each line names its order. */
 export const multiReceiptOnServer = (b: { deliveryNote: string; lines: { poId: string; lineNo: number; qty: number; batch?: { batch: string; mfg?: string; expiry?: string } }[]; landed?: LandedIn }) => {
   const lines = b.lines.filter(l => l.qty > 0)
@@ -2598,6 +2607,19 @@ export async function orSendDraft<T>(docType: PostingDocType, path: string, payl
   }
 }
 export interface PostingSubmitted { submitted: boolean; /** sent for approval instead of posted (Workflow Studio 1B) */ waiting?: string; draft?: SPostingDraft; docType: PostingDocType; view: string | null; docId: string | null; docNo: string | null; draftNo: string; result: Record<string, unknown> | null }
-export interface AmendCheck { available: boolean; draftId: string | null; problems: { text: string }[]; docNo: string; date: string }
+/** own: what stops only the change; what stops the delete too is in problems alone (Delete says it) */
+export interface AmendCheck { available: boolean; draftId: string | null; problems: { text: string }[]; own: { text: string }[]; docNo: string; date: string }
 export const amendCheckOnServer = (type: string, id: string) => api<AmendCheck>('GET', `/posted-amend/${encodeURIComponent(type)}/${encodeURIComponent(id)}`)
+/** The draft that holds the form of a posted document: one that kept none gets it written from the document itself (27 Dec). */
+export const amendFormOnServer = (type: string, id: string) => api<{ draftId: string }>('POST', `/posted-amend/${encodeURIComponent(type)}/${encodeURIComponent(id)}/form`, {})
+/** The posted document whose form is open for a change: what the form reads must be as the books stand without it. */
+export interface AmendRef { type: string; id: string }
+/** One of the form's own reads, answered as if the posting being changed were already reversed. */
+const readFor = <T>(a: AmendRef | undefined, path: string) => a ? api<T>('GET', `/posted-amend/${encodeURIComponent(a.type)}/${encodeURIComponent(a.id)}/read?path=${encodeURIComponent(path)}`) : api<T>('GET', path)
+/** The orders and receipts a posted document was made from, as they stand once it is reversed (27 Dec). */
+export async function booksWithoutOnServer(a: AmendRef) {
+  const r = await api<{ salesOrders: SSO[]; purchaseOrders: SPO[]; goodsReceipts: SGrn[] }>('GET', `/posted-amend/${encodeURIComponent(a.type)}/${encodeURIComponent(a.id)}/read`)
+  return { salesOrders: r.salesOrders.map(o => mapSO(o, o.wh ?? '')), pos: r.purchaseOrders.map(o => mapPO(o, o.wh ?? '')), grns: r.goodsReceipts.map(mapGrn) }
+}
+export type BooksWithout = Awaited<ReturnType<typeof booksWithoutOnServer>>
 export const submitPostingDraftOnServer = (id: string) => api<PostingSubmitted>('POST', `/posting-drafts/${encodeURIComponent(id)}/submit`, {})

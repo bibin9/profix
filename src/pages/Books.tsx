@@ -3,7 +3,7 @@ import { WithTax } from '../components/LinePrice'
 import { useItemRate } from '../lib/priceTax'
 import { useMemo, useState } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
-import { ArrowDown, ArrowUp, CalendarClock, CalendarRange, HandCoins, Landmark, ListChecks, Pause, Play, Plus, Repeat, SkipForward, Trash2, Undo2, Wallet } from 'lucide-react'
+import { ArrowDown, ArrowUp, CalendarClock, CalendarRange, HandCoins, Landmark, ListChecks, Pause, Pencil, Play, Plus, Repeat, SkipForward, Trash2, Undo2, Wallet } from 'lucide-react'
 import { t as tx, tf, tAttr } from '../lib/i18n'
 import { useApp } from '../lib/store'
 import { rateOf, useTaxCodes } from '../lib/taxCodes'
@@ -63,7 +63,7 @@ export function RecurringPage() {
 
       {form && <RecurringForm id={form.id} onClose={() => setForm(null)} onSaved={id => { setForm(null); setSel(id) }} />}
 
-      {r && !form && <Section title={<>{r.no} · {r.name} <Badge tone={stTone(r.status)}>{r.status}</Badge> {isDue(r, T) && <Badge tone="amber">Due</Badge>}</>} actions={<Btn onClick={() => setSel(null)}>Close</Btn>}>
+      {r && !form && <Section del={canPost ? { type: 'recurring', id: r.id, onDeleted: () => setSel(null) } : undefined} edit={canPost && <Btn icon={<Pencil size={15} />} disabled={busy} onClick={() => setForm({ id: r.id })} data-testid="rec-edit">Edit</Btn>} title={<>{r.no} · {r.name} <Badge tone={stTone(r.status)}>{r.status}</Badge> {isDue(r, T) && <Badge tone="amber">Due</Badge>}</>} actions={<Btn onClick={() => setSel(null)}>Close</Btn>}>
         <div data-testid="rec-detail">
           <div className="kv-grid">
             <div><span className="muted small">Creates</span><b>{KIND_LABEL[r.kind]}</b></div>
@@ -87,7 +87,6 @@ export function RecurringPage() {
             {r.status === 'Active' && <Btn disabled={busy} icon={<Pause size={14} />} onClick={() => status(r.id, 'Paused', 'Paused. Nothing is created until you resume it.')} data-testid="rec-pause">Pause</Btn>}
             {r.status === 'Paused' && <Btn disabled={busy} icon={<Play size={14} />} onClick={() => status(r.id, 'Active', 'Resumed.')} data-testid="rec-resume">Resume</Btn>}
             {r.status !== 'Ended' && <Btn variant="ghost" disabled={busy} onClick={() => status(r.id, 'Ended', 'Stopped. Documents already created stay as they are.')} data-testid="rec-stop">Stop for good</Btn>}
-            <Btn onClick={() => setForm({ id: r.id })} data-testid="rec-edit">Edit</Btn>
           </div>}
           {!!r.waiting?.length && <div className="callout" data-testid="rec-waiting"><b>{tx('Made as drafts, not posted yet:')}</b> {r.waiting.map(w => <span key={w.draftId} className="rec-wait"><button type="button" className="link" onClick={() => openDrawer({ kind: 'posting-draft', id: w.draftId })} data-testid={`rec-wait-${w.draftNo}`}>{w.draftNo}</button> <span className="muted">{tf('for {d}', { d: fmtDate(w.date) })}</span> </span>)}</div>}
           <h4>Created so far ({r.created.length})</h4>

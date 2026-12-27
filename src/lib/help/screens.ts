@@ -475,7 +475,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   'procurement:landed-costs': { purpose: 'Add freight, customs duty and clearing charges to the cost of the imported goods they relate to, so your margins show the true cost.', steps: [
     { title: 'Add a landed cost', clicks: [
       { do: 'Click Add landed cost and choose the goods receipt.' },
-      { do: 'Type each charge and how to spread it (by value or by quantity). Save.', see: 'The items\' average cost goes up by their share.' },
+      { do: 'Type each charge, who bills it and their invoice number, and how to spread the charges (by value or by quantity). Save.', see: 'The items\' average cost goes up by their share.' },
     ] },
   ], terms: ['Landed cost'] },
   'procurement:lcs': { purpose: 'Imports paid through the bank. A letter of credit (LC) is the bank\'s promise to pay the overseas supplier once the shipping documents arrive. The bank blocks a cash margin from your account when it opens the LC. When the documents come, the bank pays the supplier: the margin covers part, and the rest is paid from your account, or lent to you as a trust receipt (TR) that you repay with interest after 60 to 180 days.', steps: [

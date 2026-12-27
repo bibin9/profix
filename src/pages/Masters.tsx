@@ -87,7 +87,7 @@ export function MastersHome({ group }: { group?: string }) {
               return (
                 <div key={m.id} className="ms-card card" data-testid={`ms-${m.id}`}>
                   <button className="ms-open" onClick={() => navigate({ module: m.module, page: m.page })} data-testid={`ms-open-${m.id}`}>
-                    <b>{m.label}</b><span className="ws-count">{m.count(data)}</span><ArrowRight size={14} aria-hidden />
+                    <b>{m.label}</b>{m.count(data) !== undefined && <span className="ws-count">{m.count(data)}</span>}<ArrowRight size={14} aria-hidden />
                   </button>
                   <p className="small muted">{m.blurb}</p>
                   {nw && can(nw.perm[0], nw.perm[1]) && <button className="link small" onClick={() => openDrawer(nw.spec)} data-testid={`ms-new-${m.id}`}><Plus size={13} /> New</button>}

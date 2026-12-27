@@ -77,7 +77,8 @@ function MrFacts({ mr }: { mr: SMaterialRequest }) {
             !!mr.decidedByName && [mr.status === 'Rejected' ? 'Rejected by' : 'Approved by', `${mr.decidedByName}${mr.decideNote ? `: ${mr.decideNote}` : ''}`]]} />
 }
 /** What a request holds and its next steps: the same on its list and in the panel that opens it from anywhere else. */
-function MrBody({ mr, after, onEdit, inPanel }: { /** the side panel shows the details in its own strip */ inPanel?: boolean; mr: SMaterialRequest; after: () => void; onEdit: () => void }) {
+const EditBtn = ({ onClick, testid }: { onClick: () => void; testid: string }) => { const { busy } = useApp(); return <Btn icon={<Pencil size={16} />} disabled={busy} onClick={onClick} data-testid={testid}>Edit</Btn> }
+function MrBody({ mr, after, inPanel }: { /** the side panel shows the details in its own strip */ inPanel?: boolean; mr: SMaterialRequest; after: () => void }) {
   const { busy, serverAct } = useApp()
   const [note, setNote] = useState('')
   const [sups, setSups] = useState<string[]>([])
@@ -93,9 +94,8 @@ function MrBody({ mr, after, onEdit, inPanel }: { /** the side panel shows the d
               {mr.plan.length > 0 && <td className="small lc-info" data-label={tx('Suggestion')} data-testid={`mr-plan-${l.sku}`}>{p ? <>{n(p.transfer) > 0 && <span>Move <b>{q(p.transfer)}</b> from {p.fromName}. </span>}{n(p.buy) > 0 && <span>Buy <b>{q(p.buy)}</b>.</span>}{n(p.onOrder) > 0 && <div className="bad-text" data-testid={`mr-on-order-${l.sku}`}>Already on order for {mr.whName}: <b>{q(p.onOrder ?? '0')}</b> ({p.onOrderPOs?.join(', ')}).</div>}</> : <span className="muted">Covered</span>}</td>}</tr> })}</tbody></table>
           {(mr.transfers.length > 0 || mr.rfqs.length > 0) && <p className="small" data-testid="mr-links">{mr.transfers.map(t => <span key={t.id}>Transfer {t.docNo} ({t.status}) · </span>)}{mr.rfqs.map(r => <span key={r.id}>Quotes {r.docNo} ({r.status}) · </span>)}</p>}
           {mr.actions.includes('rfq') && <Field label="Suppliers to ask for quotes" wide><SupplierChips value={sups} onChange={setSups} testid="mr-sups" /></Field>}
-          {(draft ? ['submit', 'edit'] : mr.actions).some(a => mr.actions.includes(a)) && <div className="inline-form">
+          {(draft ? ['submit'] : mr.actions).some(a => mr.actions.includes(a)) && <div className="inline-form">
             {mr.actions.includes('submit') && <Btn variant="primary" icon={<Send size={16} />} disabled={busy} onClick={() => void serverAct(() => submitMrOnServer(mr.id), r => r.approval?.status === 'pending' ? `${r.docNo} sent for approval. ${r.approval.message}.` : `${r.docNo} submitted and sent for approval.`).then(done)} data-testid="mr-submit">Submit</Btn>}
-            {mr.actions.includes('edit') && <Btn icon={<Pencil size={16} />} disabled={busy} onClick={onEdit} data-testid="mr-edit">Edit</Btn>}
             {!draft && mr.actions.includes('approve') && <Btn variant="primary" icon={<Check size={16} />} disabled={busy} onClick={() => void serverAct(() => decideMrOnServer(mr.id, 'approve', note), `${mr.docNo} approved.`).then(done)} data-testid="mr-approve">Approve</Btn>}
             {!draft && mr.actions.includes('reject') && <><input className="inline-reason" value={note} onChange={e => setNote(e.target.value)} placeholder={tAttr('Reason, needed to reject')} aria-label={tAttr('Reason')} data-testid="mr-note" />
               <Btn variant="ghost" icon={<X size={15} />} disabled={busy || note.trim().length < 3} onClick={() => void serverAct(() => decideMrOnServer(mr.id, 'reject', note), `${mr.docNo} rejected.`).then(done)} data-testid="mr-reject">Reject</Btn></>}
@@ -115,9 +115,9 @@ export function ServerMRView({ id }: { id: string }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { void load() }, [id, idx.data])
   if (!mr) return <Drawer title="Material request"><p className={err ? 'ps-problems' : 'muted'}>{err || tx('Loading…')}</p></Drawer>
-  return <Drawer wide title={<>{mr.docNo} <StatusBadge status={mr.status} /></>} top={<><MrPrint mr={mr} /><ProgressButton of={{ type: 'material_request', id: mr.id }} testid="mr-progress" /></>} head={<MrFacts mr={mr} />}>
+  return <Drawer wide del={{ type: 'material_request', id: mr.id }} edit={!form && mr.actions.includes('edit') && <EditBtn onClick={() => setForm(formOf(mr))} testid="mr-edit" />} title={<>{mr.docNo} <StatusBadge status={mr.status} /></>} top={<><MrPrint mr={mr} /><ProgressButton of={{ type: 'material_request', id: mr.id }} testid="mr-progress" /></>} head={<MrFacts mr={mr} />}>
     {form ? <Section title={`Change ${mr.docNo}`} actions={<Btn onClick={() => setForm(null)}>Cancel</Btn>}><MrFields form={form} setForm={setForm} onSaved={r => { setForm(null); setMr(r) }} /></Section>
-      : <MrBody inPanel mr={mr} after={() => void load()} onEdit={() => setForm(formOf(mr))} />}
+      : <MrBody inPanel mr={mr} after={() => void load()} />}
     <RelatedDocs type="mr" id={mr.id} />
     <RecordDetails ledger={false}><History docId={mr.id} kind="material_request" /></RecordDetails>
   </Drawer>
@@ -147,8 +147,8 @@ export function ServerMaterialRequestsPage() {
       {form && <Section title={form.editNo ? `Change ${form.editNo}` : 'New material request'} actions={<Btn onClick={() => setForm(null)}>Cancel</Btn>}>
         <MrFields form={form} setForm={setForm} onSaved={r => { setForm(null); setOpen(r.id); void reload() }} />
       </Section>}
-      {mr && <Section title={<>{mr.docNo} <StatusBadge status={mr.status} /></>} actions={<><MrPrint mr={mr} /><ProgressButton key={mr.id} of={{ type: 'material_request', id: mr.id }} testid="mr-progress" /><Btn onClick={() => setOpen(null)}>Close</Btn></>}>
-        <MrBody key={mr.id} mr={mr} after={() => void reload()} onEdit={() => { setForm(formOf(mr)); setOpen(null) }} />
+      {mr && <Section del={{ type: 'material_request', id: mr.id, onDeleted: () => { setOpen(null); void reload() } }} edit={mr.actions.includes('edit') && <EditBtn onClick={() => { setForm(formOf(mr)); setOpen(null) }} testid="mr-edit" />} title={<>{mr.docNo} <StatusBadge status={mr.status} /></>} actions={<><MrPrint mr={mr} /><ProgressButton key={mr.id} of={{ type: 'material_request', id: mr.id }} testid="mr-progress" /><Btn onClick={() => setOpen(null)}>Close</Btn></>}>
+        <MrBody key={mr.id} mr={mr} after={() => void reload()} />
         <RelatedDocs type="mr" id={mr.id} />
         <RecordDetails ledger={false}><History docId={mr.id} kind="material_request" /></RecordDetails>
       </Section>}
@@ -198,7 +198,7 @@ function RfqFields({ form, setForm, blank, onSaved }: { form: RfqForm; setForm: 
   </>
 }
 /** What a request holds and its next steps: the same on its list and in the panel that opens it from anywhere else. */
-function RfqBody({ rfq, after, onEdit, inPanel }: { /** the side panel shows the details in its own strip */ inPanel?: boolean; rfq: SRfq; after: () => void; onEdit: () => void }) {
+function RfqBody({ rfq, after, inPanel }: { /** the side panel shows the details in its own strip */ inPanel?: boolean; rfq: SRfq; after: () => void }) {
   const { idx, busy, serverAct, navigate, openDrawer } = useApp()
   const [cards, setCards] = useState<SScorecard[]>([])
   useEffect(() => { scorecardsOnServer(365).then(r => setCards(r.rows), () => setCards([])) }, [idx.data])
@@ -222,9 +222,8 @@ function RfqBody({ rfq, after, onEdit, inPanel }: { /** the side panel shows the
             <tfoot><tr><th>Total (net)</th><th /><th /><th />{rfq.suppliers.map(s => <th key={s.supplierId} className={cx('num', s.supplierId === rfq.best && 'best-col')} data-testid={`rfq-total-${s.supplierId}`}>{s.complete ? fmtAED(n(s.total)) : <span className="muted small">{s.priced} of {rfq.lines.length} priced</span>}</th>)}</tr>
               <tr><th>Scorecard</th><th /><th /><th />{rfq.suppliers.map(s => { const g = cards.find(x => x.supplierId === s.supplierId); return <th key={s.supplierId} className="num small" data-testid={`rfq-grade-${s.supplierId}`}>{g ? `${g.grade} · ${g.score}/100` : 'New supplier'}</th> })}</tr></tfoot>
           </table></div>
-          {(rfq.actions.includes('submit') || rfq.actions.includes('edit')) && <div className="inline-form">
-            {rfq.actions.includes('submit') && <Btn variant="primary" icon={<Send size={16} />} disabled={busy} onClick={() => void serverAct(() => submitRfqOnServer(rfq.id), r => `${r.docNo} submitted and sent to ${r.supplierIds.length} suppliers.`).then(r => { if (r) after() })} data-testid="rfq-submit">Submit</Btn>}
-            {rfq.actions.includes('edit') && <Btn icon={<Pencil size={16} />} disabled={busy} onClick={onEdit} data-testid="rfq-edit">Edit</Btn>}
+          {rfq.actions.includes('submit') && <div className="inline-form">
+            <Btn variant="primary" icon={<Send size={16} />} disabled={busy} onClick={() => void serverAct(() => submitRfqOnServer(rfq.id), r => `${r.docNo} submitted and sent to ${r.supplierIds.length} suppliers.`).then(r => { if (r) after() })} data-testid="rfq-submit">Submit</Btn>
           </div>}
           {rfq.actions.includes('award') && <div className="inline-form">
             <WrapSelect value={chosen} onChange={e => setPick(e.target.value)} aria-label="Supplier to award" data-testid="rfq-pick">{!full.length && <option value="">{tx('No complete quote yet')}</option>}{full.map(s => <option key={s.supplierId} value={s.supplierId}>{s.name} · {fmtAED(n(s.total))}</option>)}</WrapSelect>
@@ -245,9 +244,9 @@ export function ServerRFQView({ id }: { id: string }) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { void load() }, [id, idx.data])
   if (!rfq) return <Drawer title="Request for quotation"><p className={err ? 'ps-problems' : 'muted'}>{err || tx('Loading…')}</p></Drawer>
-  return <Drawer wide title={<>{rfq.docNo} <StatusBadge status={rfq.status} /></>} top={<><RfqPrint rfq={rfq} /><ProgressButton of={{ type: 'rfq', id: rfq.id }} testid="rfq-progress" /></>} head={<RfqFacts rfq={rfq} />}>
+  return <Drawer wide del={{ type: 'rfq', id: rfq.id }} edit={!form && rfq.actions.includes('edit') && <EditBtn onClick={() => setForm(rfqFormOf(rfq))} testid="rfq-edit" />} title={<>{rfq.docNo} <StatusBadge status={rfq.status} /></>} top={<><RfqPrint rfq={rfq} /><ProgressButton of={{ type: 'rfq', id: rfq.id }} testid="rfq-progress" /></>} head={<RfqFacts rfq={rfq} />}>
     {form ? <Section title={`Change ${rfq.docNo}`} actions={<Btn onClick={() => setForm(null)}>Cancel</Btn>}><RfqFields form={form} setForm={setForm} blank={() => rfqFormOf(rfq)} onSaved={r => { setForm(null); setRfq(r) }} /></Section>
-      : <RfqBody inPanel rfq={rfq} after={() => void load()} onEdit={() => setForm(rfqFormOf(rfq))} />}
+      : <RfqBody inPanel rfq={rfq} after={() => void load()} />}
     <RelatedDocs type="rfq" id={rfq.id} />
     <RecordDetails ledger={false}><History docId={rfq.id} kind="rfq" /></RecordDetails>
   </Drawer>
@@ -274,8 +273,8 @@ export function ServerSupplierQuotesPage() {
       {form && <Section title={form.editNo ? `Change ${form.editNo}` : 'New request for quotation'} actions={<Btn onClick={() => setForm(null)}>Cancel</Btn>}>
         <RfqFields form={form} setForm={setForm} blank={rfqBlank} onSaved={r => { setForm(null); setOpen(r.id); void reload() }} />
       </Section>}
-      {rfq && <Section title={<>{rfq.docNo} <StatusBadge status={rfq.status} /></>} actions={<><RfqPrint rfq={rfq} /><ProgressButton key={rfq.id} of={{ type: 'rfq', id: rfq.id }} testid="rfq-progress" /><Btn onClick={() => setOpen(null)}>Close</Btn></>}>
-        <RfqBody key={rfq.id} rfq={rfq} after={() => void reload()} onEdit={() => { setForm(rfqFormOf(rfq)); setOpen(null) }} />
+      {rfq && <Section del={{ type: 'rfq', id: rfq.id, onDeleted: () => { setOpen(null); void reload() } }} edit={rfq.actions.includes('edit') && <EditBtn onClick={() => { setForm(rfqFormOf(rfq)); setOpen(null) }} testid="rfq-edit" />} title={<>{rfq.docNo} <StatusBadge status={rfq.status} /></>} actions={<><RfqPrint rfq={rfq} /><ProgressButton key={rfq.id} of={{ type: 'rfq', id: rfq.id }} testid="rfq-progress" /><Btn onClick={() => setOpen(null)}>Close</Btn></>}>
+        <RfqBody key={rfq.id} rfq={rfq} after={() => void reload()} />
         <RelatedDocs type="rfq" id={rfq.id} />
         <RecordDetails ledger={false}><History docId={rfq.id} kind="rfq" /></RecordDetails>
       </Section>}

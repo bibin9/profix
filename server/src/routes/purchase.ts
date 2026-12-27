@@ -1661,7 +1661,9 @@ export async function purchaseRoutes(app: FastifyInstance) {
   })
 
   /**
-   * Add a landed cost to a goods receipt: the charges from one supplier become one bill owed to them, and their net
+   * Add landed costs to a goods receipt: the charges of each supplier invoice become one bill owed to that supplier (27 Dec:
+   * each charge may name its own supplier and invoice, else the ones given for them all; a charge type owed on its own
+   * account needs neither), all in one step. The first voucher is answered, with every one of them in `vouchers`. The net
    * amount is spread over the receipt's lines by value or quantity (the last line takes the rounding). For each line
    * the part for stock still held raises the item's cost (Dr Inventory); the part for goods already sold goes to cost
    * of goods sold. VAT on the charges is input VAT (reverse charge for an overseas supplier). Cr Accounts Payable.
@@ -1671,19 +1673,25 @@ export async function purchaseRoutes(app: FastifyInstance) {
     // the receiving side (procurement post: the Landed Costs screen) or purchasing (procurement create: the Transactions hub)
     if (!can(p, 'procurement', 'post')) requirePerm(p, 'procurement', 'create')
     const b = z.object({
-      receiptId: z.string().min(1), supplierId: z.string().min(1), supplierInvoiceNo: z.string().trim().min(1, "Enter the forwarder's or customs invoice number.").max(60),
+      receiptId: z.string().min(1), supplierId: z.string().trim().max(60).default(''), supplierInvoiceNo: z.string().trim().max(60).default(''),
       allocateBy: z.enum(['value', 'qty']).default('value'), date: docDate,
-      charges: z.array(z.object({ label: z.string().trim().max(80), amount: z.union([z.string(), z.number()]), vat: z.boolean().default(false) })).max(20),
+      charges: z.array(z.object({ label: z.string().trim().max(80), amount: z.union([z.string(), z.number()]), vat: z.boolean().default(false),
+        supplierId: z.string().trim().max(60).default(''), supplierInvoiceNo: z.string().trim().max(60).default(''), chargeType: z.string().trim().max(80).nullish() })).max(20),
     }).parse(req.body)
-    const charges = b.charges.filter(c => c.label && Number(c.amount) > 0).map(c => ({ label: c.label, vat: c.vat, amount: parseDec(c.amount, `${c.label} amount`, { min: 0, dp: 2, max: '999999999999' }) }))
+    // the invoice given for them all is that supplier's own: it is never put on a charge from another supplier
+    const charges = b.charges.filter(c => c.label && Number(c.amount) > 0).map(c => { const supplierId = c.supplierId || b.supplierId
+      return { ...c, supplierId, supplierInvoiceNo: c.supplierInvoiceNo || (supplierId === b.supplierId ? b.supplierInvoiceNo : '') } })
     if (!charges.length) throw badRequest('Enter at least one charge.')
     return withCompany(db, p.companyId, async tx => {
       const g = (await tx.query<LandedReceipt>(
         `SELECT g.id, g.doc_no AS "docNo", g.po_id AS "poId", ${RECEIPT_ORDERS} AS "poNo", g.wh, COALESCE(g.branch_id, o.branch_id, w.branch_id) AS "branchId"
            FROM goods_receipt g LEFT JOIN purchase_order o ON o.company_id=g.company_id AND o.id=g.po_id LEFT JOIN warehouse w ON w.company_id=g.company_id AND w.id=g.wh WHERE g.company_id=$1 AND g.id=$2`, [p.companyId, b.receiptId])).rows[0]
       if (!g || !canBranch(p, g.branchId)) throw notFound('Goods receipt')
+      // two people adding them at once: the second waits here, then is refused
+      await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`landed|${p.companyId}|${g.id}`])
       if ((await tx.query('SELECT 1 FROM landed_voucher WHERE company_id=$1 AND receipt_id=$2', [p.companyId, g.id])).rowCount) throw conflict(`${g.docNo} already has landed costs.`)
-      return postLandedVoucher(tx, p, g, { ...b, charges }, req.ip)
+      const vouchers = await landedOnReceipt(tx, p, g, { allocateBy: b.allocateBy, charges }, b.date, req.ip)
+      return { ...vouchers[0]!, vouchers }
     })
   })
 
