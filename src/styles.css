@@ -311,8 +311,10 @@ html.presentation .dt { font-size: 1em; }
 .drawer.drawer-quick > .drawer-head, .drawer.drawer-quick > .drawer-foot, .drawer.drawer-quick > .drawer-strip { flex-shrink: 0; }
 .drawer-quick .form-grid { grid-template-columns: 1fr 1fr; }
 .drawer-quick .quick-note { margin: 0 0 10px; }
-/* the full form of a record opened from a document (More details): still a popup over the document, just bigger */
-.drawer.drawer-quick.drawer-quick-big { width: min(900px, 96vw); height: 88vh; display: flex; flex-direction: column; }
+/* the full form of a record opened from a document (More details): over the document, which keeps what is typed in it.
+   27 Dec (client): a large popup floating over the page, which stays in view behind it; a small "+ New" popup (category, unit,
+   bank account) stays small. Phones: the whole screen (edit-delete.css) */
+.drawer.drawer-quick.drawer-quick-big { width: calc(100vw - 80px); height: calc(100% - 56px); max-height: none; display: flex; flex-direction: column; }
 .drawer-quick-big .drawer-body { flex: 1; overflow: auto; }
 .drawer-quick-big .form-grid { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
 .drawer-quick .form-grid > * { min-width: 0; }
@@ -875,7 +877,7 @@ tr:hover .inline-pen, .inline-pen:focus-visible { opacity: 1; }
 .mobile-layout .scan.big { flex: 1 1 100%; }
 .mobile-layout .crumbs { display: none; }
 .mobile-layout .drawer, .mobile-layout .drawer-doc, .mobile-layout .drawer-wide { width: 100vw; }
-.mobile-layout .drawer.drawer-quick { width: 94vw; }
+.mobile-layout .drawer.drawer-quick:not(.drawer-quick-big) { width: 94vw; }
 .mobile-layout .search-pop { min-width: 0; }
 .mob-sheet { position: fixed; inset: 0; z-index: 60; background: rgba(15, 27, 45, .45); animation: page-in .2s both; }
 .mob-sheet .sidebar.sb-mobile { position: absolute; inset-block: 0; inset-inline-start: 0; height: 100%; width: min(300px, 86vw); animation: fade-up .2s both; }

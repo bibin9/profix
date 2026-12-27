@@ -255,7 +255,7 @@ export function ItemDrawer({ sku }: { sku: string }) {
     ['Last ordered from', lastBought && [idx.suppliers.get(lastBought.supplierId)?.name, lastBought.no, fmtDate(lastBought.date)].filter(Boolean).join(' · '), lastBought && { kind: 'po', id: lastBought.id }],
     ['Last movement', lastMove && [tx(lastMove.kind), lastMove.no, fmtDate(lastMove.date)].filter(Boolean).join(' · '), lastMove?.open]])]]
   return (
-    <Drawer full del={{ type: 'item', id: it.sku }} title={<>{it.sku} · {it.name}</>} subtitle={[it.barcode && `Barcode ${it.barcode}`, itemCatPath(d, it), it.brand, `Unit ${it.uom}`, it.hsCode && `HS ${it.hsCode}`, it.origin && `Origin ${countryName(it.origin)}`].filter(Boolean).join(' · ')}
+    <Drawer edit={<Btn icon={<Pencil size={16} />} perm={['inventory', 'create']} onClick={() => openDrawer({ kind: 'item-edit', sku })} data-testid="item-edit-btn">Edit item</Btn>} full del={{ type: 'item', id: it.sku }} title={<>{it.sku} · {it.name}</>} subtitle={[it.barcode && `Barcode ${it.barcode}`, itemCatPath(d, it), it.brand, `Unit ${it.uom}`, it.hsCode && `HS ${it.hsCode}`, it.origin && `Origin ${countryName(it.origin)}`].filter(Boolean).join(' · ')}
       head={<div className="item-head" data-testid="item-head">
         {!it.kind && <><div><span>{tx('Available')}</span><b data-testid="item-head-available">{fmtQty(totAvail)} {it.uom}</b></div>
         <div><span>{tx('On hand')}</span><b data-testid="item-head-onhand">{fmtQty(totOn)} {it.uom}</b></div>
@@ -308,8 +308,6 @@ export function ItemDrawer({ sku }: { sku: string }) {
         }}>{target && canMove ? `Transfer to ${target.w.name.replace(' Warehouse', '')}` : 'Start transfer'}</Btn>}
         {!it.inactive && !it.kind && <Btn perm={['procurement', 'create']} variant={canMove ? undefined : 'primary'} icon={<FileText size={16} />} onClick={() => openDrawer({ kind: 'po-new', preset: { sku, wh: target?.w.id, qty: target ? suggestQty(target.net, it.reorderLevel) : undefined } })}>Create purchase order</Btn>}
         <Btn icon={<BookOpen size={16} />} onClick={openLedger} data-testid="item-open-ledger">Movement ledger (all locations)</Btn>
-        {/* round 8: the standard secondary button (border and padding), like the buttons beside it */}
-        <Btn icon={<Pencil size={16} />} perm={['inventory', 'create']} onClick={() => openDrawer({ kind: 'item-edit', sku })} data-testid="item-edit-btn">Edit item</Btn>
         <PageOutput item title={`${it.sku} · ${it.name}`} sub={[itemCatPath(d, it), `Unit ${it.uom}`, it.barcode && `Barcode ${it.barcode}`].filter(Boolean).join(' · ')} tiles={tiles} groups={[...facts, ['Attributes', itemAttrRows(d, it)]]} rows={moves.shown} note={moves.note} />
         <ActiveToggle kind="items" id={it.sku} name={it.sku} inactive={it.inactive} />
       </Actions>}>
@@ -495,7 +493,8 @@ export function TransferView({ id }: { id: string }) {
   }
   return (
     <Drawer wide linesWide nav={nav} del={{ type: 'transfer', id: t.id }}
-      top={server && t.status === 'Draft' && may('edit') ? <Btn icon={<Pencil size={16} />} disabled={busy} data-testid="transfer-edit" onClick={() => openDrawer(t.kind === 'request' ? { kind: 'transfer-request-new', edit: t.id } : { kind: 'transfer-new', edit: t.id })}>Edit</Btn> : undefined} title={<>{t.no} <StatusBadge status={t.status} /></>} subtitle={<>{from.name} <ArrowRight size={14} aria-hidden className="rtl-flip" /> {to.name}</>}
+      edit={server && t.status === 'Draft' && may('edit') && <Btn icon={<Pencil size={16} />} disabled={busy} data-testid="transfer-edit" onClick={() => openDrawer(t.kind === 'request' ? { kind: 'transfer-request-new', edit: t.id } : { kind: 'transfer-new', edit: t.id })}>Edit</Btn>}
+      title={<>{t.no} <StatusBadge status={t.status} /></>} subtitle={<>{from.name} <ArrowRight size={14} aria-hidden className="rtl-flip" /> {to.name}</>}
       head={<><TransferRoute from={from.name} to={to.name} stage={t.status === 'Received' ? 2 : t.dispatch ? 1 : 0} qty={{ units, sent: t.dispatch ? units : 0, got: t.lines.reduce((a, l) => a + l.received, 0) }} /><TransferChain t={t} testid="transfer-steps" hint={<ForOrders type="transfer" id={t.id} />} facts={[['Created', fmtDate(t.date)], ['Lines', t.lines.length], ['Units', fmtQty(units)], !!t.dispatch && ['Still in transit', fmtQty(outUnits)], !!t.dispatch && ['Dispatched', fmtDate(t.dispatch.date)], t.receipts.length > 0 && ['Received', fmtDate(t.receipts.at(-1)!.date)], !!t.note && ['Reason', t.note]]} /></>}
       aside={<>
         <AsideBlock title="Route">
@@ -780,8 +779,9 @@ export function POView({ id, draft }: { id: string; draft?: DraftEdit }) {
   </span>
   return (
     <Drawer wide linesWide nav={nav} del={{ type: 'purchase_order', id: po.id }}
+      edit={server && !po.cancelled && (((isDraft || po.status === 'Open') && !po.lines.some(l => l.received > 0) && !(po.grns ?? []).length) || (changeAfterReceipt && isFullAdmin(idx.data, user.id))) && can('procurement', 'create') && <Btn icon={<Pencil size={16} />} disabled={busy} data-testid="po-amend" onClick={() => openDrawer({ kind: 'po-new', amend: po.id })}>Edit order</Btn>}
       // BR-93 uniformity: Edit and Print side by side at the top, as on the sales order. Edit only before anything is received.
-      top={<>{server && !po.cancelled && (((isDraft || po.status === 'Open') && !po.lines.some(l => l.received > 0) && !(po.grns ?? []).length) || (changeAfterReceipt && isFullAdmin(idx.data, user.id))) && can('procurement', 'create') && <Btn icon={<Pencil size={16} />} disabled={busy} data-testid="po-amend" onClick={() => openDrawer({ kind: 'po-new', amend: po.id })}>Edit order</Btn>}{!po.cancelled && <Btn icon={<Printer size={16} />} data-testid="po-print" onClick={() => void (server ? poForPrintOnServer(po.id).then(x => printPurchaseOrder(idx.data, po, x), () => printPurchaseOrder(idx.data, po)) : Promise.resolve(printPurchaseOrder(idx.data, po)))}>Print or PDF</Btn>}{!po.cancelled && <PoEmail po={po} />}</>} title={<>{po.no} <StatusBadge status={poStatusOf(idx.data, po)} />{overdue && <Badge tone="red">Overdue</Badge>}</>}
+      top={<>{!po.cancelled && <Btn icon={<Printer size={16} />} data-testid="po-print" onClick={() => void (server ? poForPrintOnServer(po.id).then(x => printPurchaseOrder(idx.data, po, x), () => printPurchaseOrder(idx.data, po)) : Promise.resolve(printPurchaseOrder(idx.data, po)))}>Print or PDF</Btn>}{!po.cancelled && <PoEmail po={po} />}</>} title={<>{po.no} <StatusBadge status={poStatusOf(idx.data, po)} />{overdue && <Badge tone="red">Overdue</Badge>}</>}
       // UAT 11 Dec: the purchase chain's one stepper (Order, Receipt, Bill, Payment), the same on the order, its receipts and its bills
       head={<PurchaseChain here="po" poId={po.id} hint={<ForOrders type="po" id={po.id} />} testid="po-steps" facts={[['Order date', fmtDate(po.date)], ['Expected', <>{fmtDate(po.expected)}{overdue ? ` · ${tx('overdue')}` : ''}</>], ['Warehouse', idx.whs.get(po.wh)?.name], ['Branch', idx.branches.get(idx.whs.get(po.wh)!.branchId)?.name], ['Total', fmtAED(net + poVatShown + (po.roundOff ?? 0))]]} receiptExtra={receiptProgress} next={next} />}
       aside={<>
@@ -1365,10 +1365,10 @@ export function SOView({ id, draft }: { id: string; draft?: DraftEdit }) {
   const primary = soPrimaryStep({ pendingDn: pendingDn.length > 0, deliver: !!flow && dnNext && dnOk, invoice: canInvoice && invInFoot, deliveredNotInvoiced: toInvoiceDelivered, ...(so.saleOrder ? { together: canDeliver, standard: saleStandard(so) } : {}) })
   return (
     <Drawer wide linesWide nav={nav} del={{ type: 'sales_order', id: so.id }}
+      edit={server && (so.status === 'Confirmed' || so.status === 'Draft') && !dels.length && !invs.length && nothingGone && can('sales', 'create') && <Btn icon={<Pencil size={16} />} disabled={busy} data-testid="so-amend" onClick={() => openDrawer({ kind: 'so-new', amend: so.id })}>Edit order</Btn>}
       // BR-93 (client list, 15 Dec): Edit and Print side by side at the top. Edit only while the order can still be changed
       // (nothing delivered or invoiced, 10 Dec rule); Print while the order is not cancelled.
       top={<>
-        {server && (so.status === 'Confirmed' || so.status === 'Draft') && !dels.length && !invs.length && nothingGone && can('sales', 'create') && <Btn icon={<Pencil size={16} />} disabled={busy} data-testid="so-amend" onClick={() => openDrawer({ kind: 'so-new', amend: so.id })}>Edit order</Btn>}
         {so.status !== 'Cancelled' && <Btn icon={<Eye size={16} />} onClick={() => printSalesOrder(idx.data, so)} data-testid="so-print">Preview / PDF</Btn>}
         {/* BR-108 (20 Dec): Email with the order's PDF, sent from PROfix once the company's mail account is set up */}
         {so.status !== 'Cancelled' && <EmailButton perm={['sales', 'view']} testid="so-email" vars={() => { const c = idx.customers.get(so.customerId); return { party: c?.name ?? '', contact: c?.contact ?? '', docNo: so.no, date: fmtDate(so.date), company: idx.data.company.name, user: user.name } }} pdf={() => printedHtml(() => printSalesOrder(idx.data, so))} doc={server ? { type: 'sales_order', id: so.id } : undefined}

@@ -167,10 +167,10 @@ export function PartyPage({ type, id }: { type: Side; id: string }) {
   const prices = cust && server && (can('sales', 'view') || can('finance', 'view'))
   const jump: JumpSeg[] = [['details', 'Details'], ['money', 'Finance'], ['tx', 'Transactions'], ...(cust ? [['crm', 'Deals and contacts'] as JumpSeg] : []), ...(prices ? [['prices', 'Prices'] as JumpSeg] : []), ['files', 'Documents']]
   return (
-    <Drawer full del={{ type: side, id: p.id }} title={<><span className="party-title-name" title={title}>{title}</span> <StatusBadge status={stage} /></>} subtitle={sub}
+    <Drawer full del={{ type: side, id: p.id }} edit={<Btn icon={<Pencil size={16} />} perm={own} onClick={() => openDrawer({ kind: 'party-edit', type, id: p.id })} data-testid="profile-edit">Edit details</Btn>} title={<><span className="party-title-name" title={title}>{title}</span> <StatusBadge status={stage} /></>} subtitle={sub}
       head={<ContactStrip d={d} p={p} side={type} />}
       footer={<Actions><PartyStart type={type} id={p.id} name={p.name} inactive={p.inactive} owed={owed} />
-        <div className="foot-group"><Btn icon={<Pencil size={16} />} perm={own} onClick={() => openDrawer({ kind: 'party-edit', type, id: p.id })} data-testid="profile-edit">Edit details</Btn>
+        <div className="foot-group">
         {cust && <MergeButton p={p} />}
         {cust && !p.inactive && <FreezeButton id={p.id} />}
         <StatementButton side={side} id={p.id} />

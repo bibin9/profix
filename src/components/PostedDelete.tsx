@@ -5,6 +5,7 @@ import { api, amendCheckOnServer, postingDraftOnServer, type AmendCheck } from '
 import { t, tf } from '../lib/i18n'
 import { fmtQty } from '../lib/util'
 import { Btn, Field, Modal } from './ui'
+import { InDeleteSlot } from './editDelete'
 
 /*
  * BR-105 (20 Dec): Delete on a posted document (invoice, bill, goods receipt, delivery, receipt, payment), for the Owner and
@@ -43,7 +44,7 @@ export function PostedDelete({ type, id, fallback }: { type: string; id: string
     if (r) { setAsk(false); closeDrawer() }
   }
   const im = c.impact
-  return <>
+  return <InDeleteSlot>
     <Btn variant="danger" icon={<Trash2 size={15} />} disabled={busy} onClick={() => setAsk(true)} data-testid="posted-delete">{t('Delete')}</Btn>
     {ask && <Modal title={tf('Delete {doc}?', { doc: `${c.doc.label} ${c.doc.no}` })} onClose={() => setAsk(false)} actions={<>
       <Btn variant="primary" onClick={() => setAsk(false)} data-testid="posted-delete-keep" autoFocus>{t('Keep it')}</Btn>
@@ -60,7 +61,7 @@ export function PostedDelete({ type, id, fallback }: { type: string; id: string
         <Field label={t('Reason')} required wide><textarea rows={2} value={reason} onChange={e => setReason(e.target.value)} maxLength={500} placeholder={t('e.g. Raised for the wrong customer')} data-testid="posted-delete-reason" /></Field>
       </div>
     </Modal>}
-  </>
+  </InDeleteSlot>
 }
 
 /*
