@@ -1,6 +1,7 @@
 import type { Data, Item, ItemUnit } from './types'
 import { PostingError } from './engine'
 import { weightToSheets } from './paper'
+import { tf } from './i18n'
 
 /** Units master: the codes items can be counted in. `whole` units cannot be split (no 2.5 PCS). */
 export interface UnitDef {
@@ -157,12 +158,51 @@ export function parseQty(it: Item, text: string, defUom = it.uom): number {
   return r4(total)
 }
 
+/** What one stock unit sells for when a quantity is spread over the item's packs, biggest first ("1 CTN 1 BOX"), each
+ *  pack at its own price. priceIn gives the price per stock unit of goods sold in that unit. Undefined: no price known. */
+export function mixPrice(it: Item, qty: number, priceIn: (uom: string) => number | undefined): number | undefined {
+  const base = priceIn(it.uom)
+  if (base == null || !(qty > 0)) return base
+  let left = qty, total = 0, own = false
+  for (const u of [...(it.uoms ?? [])].sort((a, b) => b.factor - a.factor)) {
+    if (u.factor <= 1) continue
+    const n = Math.floor(r4(left / u.factor))
+    if (n <= 0) continue
+    const p: number = priceIn(u.uom) ?? base
+    if (p !== base) own = true
+    total += n * u.factor * p; left = r4(left - n * u.factor)
+  }
+  return own ? r4((total + left * base) / qty) : base
+}
+const samePrice = (a: number | undefined, b: number | undefined) => a != null && b != null && Math.abs(a - b) < 0.00005
+
+/** More of an item already on a line (scanned, picked or found): `n` of unit `uom`. The same unit is counted up. Another
+ *  unit makes the line mixed units, so a carton then a box reads "1 CTN 1 BOX" and not 1.0833 CTN. priceIn is given on
+ *  sales lines: each pack is then charged at its own price; a price typed on the line stays for what was already there. */
+export function addToLine<T extends { qty: number; uom?: string; mix?: boolean; amount?: number }>(l: T, it: Item, uom: string, n: number, priceIn?: (uom: string) => number | undefined): T {
+  const f = factorOf(it, uom), qty = r4(l.qty + n * f), was = l.uom ?? it.uom
+  if (!it.uoms?.length || (!l.mix && was === uom)) return { ...l, qty }
+  const next = { ...l, qty, mix: true, uom: it.uom }
+  if (!priceIn || l.amount == null) return next
+  if (!(l.qty > 0) || samePrice(l.amount, l.mix ? mixPrice(it, l.qty, priceIn) : priceIn(was))) return { ...next, amount: mixPrice(it, qty, priceIn) ?? l.amount }
+  // a price typed by hand: a pack with a price of its own comes in at that, anything else at the typed price
+  const own = priceIn(uom)
+  return own == null || samePrice(own, priceIn(it.uom)) ? next : { ...next, amount: r4((l.qty * l.amount + n * f * own) / qty) }
+}
+/** The quantity typed on a mixed units line: at the packs' own prices it is priced again for the new packs; a typed price stays. */
+export const mixQty = <T extends { qty: number; amount?: number }>(l: T, it: Item, qty: number, priceIn?: (uom: string) => number | undefined): T =>
+  ({ ...l, qty, ...(priceIn && l.amount != null && l.qty > 0 && qty > 0 && samePrice(l.amount, mixPrice(it, l.qty, priceIn)) ? { amount: mixPrice(it, qty, priceIn) } : {}) })
+
+/** More of an item in the basket: the same unit is counted up, another pack is kept beside it. */
+export const basketMore = <B extends { sku: string; uom: string; qty: number; also?: { sku: string; uom: string; qty: number }[] }>(b: B, uom: string, qty: number): B => (b.uom === uom ? { ...b, qty: b.qty + qty }
+  : { ...b, also: b.also?.some(a => a.uom === uom) ? b.also.map(a => (a.uom === uom ? { ...a, qty: a.qty + qty } : a)) : [...(b.also ?? []), { sku: b.sku, uom, qty }] })
+
 /** A barcode or SKU, matched to the item and the unit it is printed on (a carton's barcode means one carton). */
 export function findByCode(items: Item[], code: string): { it: Item; uom: string } | undefined {
   const c = code.trim().toLowerCase()
   if (!c) return undefined
   for (const it of items) {
-    if (it.barcode === c || it.sku.toLowerCase() === c) return { it, uom: it.uom }
+    if (it.barcode?.toLowerCase() === c || it.sku.toLowerCase() === c) return { it, uom: it.uom }
     const u = it.uoms?.find(x => x.barcode && x.barcode.toLowerCase() === c)
     if (u) return { it, uom: u.uom }
   }
@@ -176,6 +216,24 @@ export function packProblem(stockUom: string, uoms: { uom: string; factor: numbe
     if (!u.uom && !u.factor) continue
     if (!u.uom) return `Choose the unit for the pack that holds ${u.factor} ${stockUom}, or remove that row.`
     if (!(u.factor > 1) || !Number.isInteger(u.factor)) return `${u.uom} must hold a whole number of ${stockUom}, more than 1 (for example 24). A pack of 1 is the stock unit itself: remove the ${u.uom} row, or make ${u.uom} the stock unit.`
+  }
+  return null
+}
+
+/** Pack prices (client, 27 Dec): the smaller the unit, the more each piece costs. Per piece a carton never costs more than a
+ *  box, nor a box more than a single piece (the same is fine), and a whole pack costs more than one of a smaller unit. The
+ *  server refuses the same (server/src/packPrices.ts). at: the unit to correct. A price of 0 is not set yet. */
+export function packPriceProblem(stockUom: string, price: number, uoms: ItemUnit[] | undefined, money = (n: number) => `AED ${n.toFixed(2)}`): { at: string; text: string } | null {
+  const all = [{ uom: stockUom, factor: 1, price, blank: false }, ...(uoms ?? []).filter(u => u.uom && u.factor > 1).map(u => ({ uom: u.uom, factor: u.factor, price: u.price ?? r4(price * u.factor), blank: u.price == null }))]
+    .sort((a, b) => a.factor - b.factor).filter(u => u.price > 0)
+  for (let i = 1; i < all.length; i++) {
+    const big = all[i]!, small = all[i - 1]!, holds = r4(big.factor / small.factor), top = small.price * holds
+    // half a fils on the smaller price: 55 for a box of 12 is the same price as 4.58 a piece
+    if (big.price > (small.price + 0.005) * holds + 1e-9)
+      return { at: big.uom, text: tf(big.blank ? '{big} has no price of its own, so it sells at {price}, which is dearer per piece than {small}. Enter a {big} price of {top} at most.' : '{big} price {price} is dearer per piece than {small}. {holds} {small} cost {top}, so one {big} can cost {top} at most.',
+        { big: big.uom, small: small.uom, price: money(big.price), holds, top: money(top) }) }
+    if (big.price <= small.price)
+      return { at: big.uom, text: tf('{big} price {price} must be more than the {small} price of {least}, as one {big} holds {holds} {small}.', { big: big.uom, small: small.uom, price: money(big.price), least: money(small.price), holds }) }
   }
   return null
 }

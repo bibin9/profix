@@ -1,3 +1,4 @@
+import { basketMore } from '../lib/units'
 import { ItemFacts } from './ItemFacts'
 import { cx } from '../lib/util'
 import { SlideSide, useSlide } from './Slide'
@@ -28,7 +29,9 @@ import './ItemPicker.css'
      purchases may order an item that is out of stock. */
 
 export interface PickEntry { sku: string; uom: string; qty: number }
-export interface Basket { sku: string; name: string; uom: string; qty: number; stockUom: string; units: { uom: string; factor: number }[]; available: number | null; kind: string }
+export interface Basket { sku: string; name: string; uom: string; qty: number; stockUom: string; units: { uom: string; factor: number }[]; available: number | null; kind: string
+  /** the same item scanned or pasted in other packs too: a carton, then a box. Added to its line in their own units */
+  also?: PickEntry[] }
 
 const PAGE = 25
 
@@ -131,14 +134,14 @@ export function ItemPicker({ ctx, onClose, onAdd, allow, rateOf, stockAt, onDoc,
     if (why) { toast('err', why); return }
     const u = it.scannedUom ?? defUnit(it)
     setBasket(bs => bs.some(b => b.sku === it.sku)
-      ? bs.map(b => (b.sku === it.sku ? { ...b, qty: b.uom === u ? b.qty + 1 : b.qty } : b))
+      ? bs.map(b => (b.sku === it.sku ? basketMore(b, u, 1) : b))
       : [...bs, { sku: it.sku, name: it.name, uom: u, qty: 1, stockUom: it.uom, units: unitsOf(it), available: avail(it), kind: it.kind }])
     toast('ok', `${it.sku} ${t('in the basket')}`)
     setQ(''); lastQ.current = ''; searchRef.current?.focus()
   }
   const setB = (sku: string, patch: Partial<Basket>) => setBasket(bs => bs.map(b => (b.sku === sku ? { ...b, ...patch } : b)))
   const factor = (b: Basket, uom = b.uom) => b.units.find(u => u.uom === uom)?.factor ?? 1
-  const short = (b: Basket) => ctx === 'sell' && b.available != null && b.qty * factor(b) + (onDoc.get(b.sku) ?? 0) > b.available
+  const short = (b: Basket) => ctx === 'sell' && b.available != null && b.qty * factor(b) + (b.also ?? []).reduce((s, a) => s + a.qty * factor(b, a.uom), 0) + (onDoc.get(b.sku) ?? 0) > b.available
 
   const run = useCallback(async () => {
     const n = ++seq.current
@@ -173,9 +176,9 @@ export function ItemPicker({ ctx, onClose, onAdd, allow, rateOf, stockAt, onDoc,
   }, [res, seesBuying, server])
 
   const addAll = () => {
-    const ok = basket.filter(b => b.qty > 0)
+    const ok = basket.flatMap(b => [{ sku: b.sku, uom: b.uom, qty: b.qty }, ...(b.also ?? [])]).filter(b => b.qty > 0)
     if (!ok.length) { toast('err', t('Tick at least one item and give it a quantity.')); return }
-    onAdd(ok.map(b => ({ sku: b.sku, uom: b.uom, qty: b.qty })))
+    onAdd(ok)
     setBasket([]); basketNow.current = []
     onClose()
   }
@@ -339,9 +342,8 @@ export function ItemPicker({ ctx, onClose, onAdd, allow, rateOf, stockAt, onDoc,
               const units = it ? [{ uom: it.uom, factor: 1 }, ...(it.uoms ?? []).map(u => ({ uom: u.uom, factor: u.factor }))] : [{ uom: r.uom ?? '', factor: 1 }]
               const uom = r.uom ?? (it ? (ctx === 'buy' ? it.buyUom : ctx === 'sell' ? it.sellUom : undefined) ?? it.uom : '')
               const ex = out.find(b => b.sku === r.sku)
-              if (ex && ex.uom === uom) out = out.map(b => (b === ex ? { ...b, qty: b.qty + r.qty } : b))
-              // one basket row per item: another unit for the same item is added in its stock unit
-              else if (ex) { const f = (u: string) => ex.units.find(x => x.uom === u)?.factor ?? 1; out = out.map(b => (b === ex ? { ...b, uom: b.stockUom, qty: b.qty * f(b.uom) + r.qty * f(uom) } : b)) }
+              // one basket row per item: another unit for the same item is kept beside it, in that unit
+              if (ex) out = out.map(b => (b === ex ? basketMore(b, uom, r.qty) : b))
               else out.push({ sku: r.sku!, name: r.name ?? r.sku!, uom, qty: r.qty, stockUom: it?.uom ?? uom, units, available: it && !it.kind ? stockAt?.(r.sku!) ?? null : null, kind: it?.kind ?? 'stock' })
             }
             return out
@@ -358,13 +360,14 @@ export function ItemPicker({ ctx, onClose, onAdd, allow, rateOf, stockAt, onDoc,
           <span className="muted small ip-keys">{t('↑↓ move · Space select · +/− quantity · Ctrl+Enter add')}</span>
           <button type="button" className="btn btn-primary" onClick={addAll} disabled={!count} data-testid="ip-add-selected"><Check size={16} /> {t('Add selected')}{count ? ` (${count})` : ''}</button>
           {review && count > 0 && <div className="ip-review" data-testid="ip-review-list">
-            <table className="dt compact-table"><thead><tr><th>{t('Item')}</th><th className="num">{t('Quantity')}</th><th>{t('Unit')}</th><th>{t('Stock')}</th><th aria-label={t('Remove')} /></tr></thead>
+            <table className="dt compact-table" data-phone="stack"><thead><tr><th>{t('Item')}</th><th className="num">{t('Quantity')}</th><th>{t('Unit')}</th><th>{t('Stock')}</th><th aria-label={t('Remove')} /></tr></thead>
               <tbody>{basket.map(b => <tr key={b.sku} data-testid={`ip-b-${b.sku}`}>
-                <td><b>{b.sku}</b> <span className="muted small">{b.name}</span><ItemFacts sku={b.sku} /></td>
-                <td className="num"><input type="number" min={0} step="any" className="amt" value={b.qty || ''} onChange={e => setB(b.sku, { qty: Math.max(0, Number(e.target.value)) })} aria-label={`${t('Quantity for')} ${b.sku}`} data-testid={`ip-bqty-${b.sku}`} /></td>
-                <td>{b.units.length > 1 ? <WrapSelect value={b.uom} data-nosearch onChange={e => setB(b.sku, { uom: e.target.value })} aria-label={`${t('Unit for')} ${b.sku}`} data-testid={`ip-buom-${b.sku}`}>{b.units.map(x => <option key={x.uom} value={x.uom}>{x.uom}</option>)}</WrapSelect> : b.uom}</td>
-                <td>{b.available == null ? <span className="muted">—</span> : short(b) ? <span className="ip-short" data-testid={`ip-bshort-${b.sku}`}>{t('Short')}: {fmtQty(b.available)} {b.stockUom} {t('available')}</span> : <span>{fmtQty(b.available)} {b.stockUom}</span>}</td>
-                <td><button type="button" className="icon-btn" aria-label={`${t('Remove')} ${b.sku}`} onClick={() => setBasket(bs => bs.filter(x => x.sku !== b.sku))} data-testid={`ip-bremove-${b.sku}`}><Trash2 size={14} /></button></td>
+                <td className="ipb-item"><b>{b.sku}</b> <span className="muted small">{b.name}</span><ItemFacts sku={b.sku} /></td>
+                <td className="num" data-label={t('Quantity')}><input type="number" min={0} step="any" className="amt" value={b.qty || ''} onChange={e => setB(b.sku, { qty: Math.max(0, Number(e.target.value)) })} aria-label={`${t('Quantity for')} ${b.sku}`} data-testid={`ip-bqty-${b.sku}`} />
+                  {b.also?.map(a => <div key={a.uom} className="small" data-testid={`ip-balso-${b.sku}-${a.uom}`}>+ {fmtQty(a.qty)} {a.uom} <button type="button" className="icon-btn" aria-label={`${t('Remove')} ${a.qty} ${a.uom} ${b.sku}`} onClick={() => setB(b.sku, { also: b.also!.filter(x => x !== a) })}><X size={12} /></button></div>)}</td>
+                <td data-label={t('Unit')}>{b.units.length > 1 ? <WrapSelect value={b.uom} data-nosearch onChange={e => setB(b.sku, { uom: e.target.value })} aria-label={`${t('Unit for')} ${b.sku}`} data-testid={`ip-buom-${b.sku}`}>{b.units.map(x => <option key={x.uom} value={x.uom}>{x.uom}</option>)}</WrapSelect> : b.uom}</td>
+                <td data-label={t('Stock')}>{b.available == null ? <span className="muted">—</span> : short(b) ? <span className="ip-short" data-testid={`ip-bshort-${b.sku}`}>{t('Short')}: {fmtQty(b.available)} {b.stockUom} {t('available')}</span> : <span>{fmtQty(b.available)} {b.stockUom}</span>}</td>
+                <td className="ipb-remove"><button type="button" className="icon-btn" aria-label={`${t('Remove')} ${b.sku}`} onClick={() => setBasket(bs => bs.filter(x => x.sku !== b.sku))} data-testid={`ip-bremove-${b.sku}`}><Trash2 size={14} /></button></td>
               </tr>)}</tbody></table>
           </div>}
         </footer>
