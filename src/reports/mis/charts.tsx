@@ -2,6 +2,7 @@ import { isRtl, t } from '../../lib/i18n'
 /* Chart wrappers for the MIS screens (Recharts, two-dimensional, zero-based value axes). Loaded with the lazy screens. */
 import { Bar, BarChart, CartesianGrid, Cell, LabelList, Line, LineChart, ReferenceLine, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis, ZAxis } from 'recharts'
 import { AGE_BAR, AgeBarLabel, slant } from '../charts/AgeBar'
+import { chartZoom } from '../charts/WrapTick'
 import { useSteadyChart } from '../../lib/chartData'
 import { currencyCode } from '../../lib/util'
 import { MEASURE, money, pct } from './fmt'
@@ -27,7 +28,7 @@ export function wrapLabel(s: string, width = 12): string[] {
 }
 function WrapTick({ x = 0, y = 0, payload, width = 12 }: { x?: number; y?: number; payload?: { value?: string }; width?: number }) {
   const lines = wrapLabel(String(payload?.value ?? ''), width)
-  return <text x={x} y={y + 12} textAnchor="middle" fontSize={axis.fontSize} fill={axis.fill}>{lines.map((l, i) => <tspan key={i} x={x} dy={i ? 14 : 0}>{l}</tspan>)}</text>
+  return <text x={x} y={y + 12} textAnchor="middle" fontSize={axis.fontSize} fill={axis.fill}>{lines.map((l, i) => <tspan key={i} x={x} dy={i ? 14 * chartZoom() : 0}>{l}</tspan>)}</text>
 }
 
 type Fmt = 'aed' | 'pct' | 'num'

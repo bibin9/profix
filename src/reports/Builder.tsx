@@ -27,7 +27,7 @@ import { useOnReportBar } from '../lib/exportActions'
 import { SlideSide, SlideTab, useSlide } from '../components/Slide'
 import { FullViewButton } from '../components/FullView'
 import { BuilderStart } from './BuilderStart'
-import { LINE_H, mostLines, WrapTick } from './charts/WrapTick'
+import { lineH, mostLines, WrapTick } from './charts/WrapTick'
 
 const PIE = ['#0f766e', '#2a9d8f', '#5eb8ad', '#1e3a5f', '#8aa1bd', '#e9a23b', '#c2410c', '#7c3aed', '#64748b', '#99e0d6']
 const OPS: { op: Op; label: string }[] = [{ op: '=', label: 'is' }, { op: '!=', label: 'is not' }, { op: 'contains', label: 'contains' }, { op: '>', label: '>' }, { op: '>=', label: '≥' }, { op: '<', label: '<' }, { op: '<=', label: '≤' }]
@@ -489,7 +489,7 @@ export function ReportBuilder() {
                     <Line dataKey="value" stroke="#0f766e" strokeWidth={2.5} dot={{ r: 3 }} {...anim} /></LineChart>
                 ) : (
                   <BarChart data={chartData} margin={{ top: 8, right: 16, bottom: 6, left: 4 }}><CartesianGrid vertical={false} stroke="#e6eaf0" />
-                    <XAxis reversed={isRtl()} dataKey="name" tick={tk => <WrapTick {...tk} axis="x" fontSize={12} fill="#666" />} interval={0} height={8 + LINE_H * mostLines(chartData.map(x => String(x.name)), Math.max(56, 760 / Math.max(1, chartData.length)))} /><YAxis orientation={isRtl() ? 'right' : 'left'} tickFormatter={fmtV} width={70} tick={{ fontSize: 12 }} /><Tooltip formatter={v => fmtV(Number(v))} cursor={{ fill: '#f0f4f8' }} />
+                    <XAxis reversed={isRtl()} dataKey="name" tick={tk => <WrapTick {...tk} axis="x" fontSize={12} fill="#666" />} interval={0} height={8 + lineH() * mostLines(chartData.map(x => String(x.name)), Math.max(56, 760 / Math.max(1, chartData.length)))} /><YAxis orientation={isRtl() ? 'right' : 'left'} tickFormatter={fmtV} width={70} tick={{ fontSize: 12 }} /><Tooltip formatter={v => fmtV(Number(v))} cursor={{ fill: '#f0f4f8' }} />
                     <Bar dataKey="value" fill="#0f766e" radius={[4, 4, 0, 0]} maxBarSize={56} cursor="pointer" {...anim} onClick={(d: { name?: string }) => drill(String(d.name))} /></BarChart>
                 )}
               </ResponsiveContainer>
