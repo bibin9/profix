@@ -3725,6 +3725,18 @@ html.dark select.profile-filter { background: var(--surface-2); border-color: va
 }
 :where(input, select, textarea):disabled { background-color: var(--surface-3); }
 html.dark :where(input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=file]), select, textarea) { border-color: var(--line-strong); }
+/* 27 Dec: Safari (Mac, iPhone, iPad) draws a dropdown its own way: it throws away the box's inner spacing and minimum height, so
+   every dropdown was slimmer than the boxes beside it, and a long choice ("Choose a customer with invoices due…") fell out
+   of its box over the bottom border. There the dropdown gives up Safari's drawing and gets its arrow from here, so it has the same
+   size and wraps the same way as in the other browsers. Only Safari's engine knows hanging-punctuation; the others are not touched. */
+@supports (hanging-punctuation: first) {
+  select:not([multiple], [size]) {
+    -webkit-appearance: none; appearance: none; padding-inline-end: 20px !important;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 14' fill='none' stroke='%23738096' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 5l3-3 3 3M2 9l3 3 3-3'/%3E%3C/svg%3E") !important;
+    background-repeat: no-repeat !important; background-size: 9px 13px !important; background-position: right 6px center !important;
+  }
+  [dir="rtl"] select:not([multiple], [size]) { background-position: left 6px center !important; }
+}
 /* the document header (Date, Ship from, Currency, Salesman, Sale type) lines up with the customer box beside it */
 @media (min-width: 761px) {
   .paper-meta dd select, .paper-meta dd input { min-height: 32px; }
@@ -4178,6 +4190,8 @@ html:has(.drawer-wrap-page):not(:has(.drawer-wrap:not(.drawer-wrap-page))):not(:
    The select itself keeps its width: the picker measures it, so changing it only while the name is long would loop. */
 .tf .ms-sel-text { text-transform: none; letter-spacing: 0; }
 .tf .ms-pick > .ms-sel { max-width: 180px; }
+/* 27 Dec: the select is as wide as the box around it, or the name laid over it covers its arrow and end border (Stock count, Warehouse) */
+.tf .ms-pick > .ms-sel > select { max-width: 100%; }
 .ms-pick > .ms-sel.ms-long > select option, .ms-pick > .ms-sel.ms-long > select optgroup { color: var(--text); }
 .lines > .scan-row > .ms-pick .ms-sel > select { width: 100%; }
 
