@@ -1,7 +1,7 @@
 import { useItemRate } from '../lib/priceTax'
 import { WithTax } from '../components/LinePrice'
 import { ItemCols, ItemFacts, ItemHeads } from '../components/ItemFacts'
-import { t as tx } from '../lib/i18n'
+import { t as tx, tAttr } from '../lib/i18n'
 import { useEffect, useMemo, useState } from 'react'
 import { CalendarClock, PackageX, ShoppingCart, Truck, ClipboardList } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -74,7 +74,7 @@ export function BackOrdersPage() {
   return (
     <div>
       <PageHeader title="Back Orders" subtitle={<span className="muted">Sales order lines still waiting for stock. A confirmed order holds what is free in its warehouse and the rest waits here. Stock that comes in goes to the line it was bought or moved for first, then to the oldest order. Raise a purchase order or ask another warehouse in one step, and record when the goods are expected so Sales can tell the customer.</span>}
-        actions={<select value={wh} onChange={e => setWh(e.target.value)} aria-label="Warehouse" data-testid="bo-wh"><option value="all">All warehouses</option>{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select>} />
+        actions={<select value={wh} onChange={e => setWh(e.target.value)} aria-label={tAttr('Warehouse')} data-testid="bo-wh"><option value="all">All warehouses</option>{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select>} />
       <div className="kpis kpis-4">
         <Kpi icon={<PackageX size={18} />} label="Lines waiting" value={String(shown.length)} sub={(n => `${n} ${n === 1 ? 'order' : 'orders'}`)(new Set(shown.map(r => r.soId)).size)} tone={shown.length ? 'amber' : 'teal'} testid="bo-lines" />
         <Kpi icon={<ClipboardList size={18} />} label="Units back-ordered" value={String(units)} sub="still to come in" />
@@ -143,7 +143,7 @@ function SourcePopup({ pop, busy, onClose, onDone, save }: { pop: NonNullable<Po
       <p><ItemFacts sku={r.sku} /></p>
       <div className="form-grid">
         {pop.kind === 'po' && <>
-          <Field label="Supplier" required hint={r.lastSupplier && r.lastSupplier.id === supplierId ? 'Last bought from this supplier.' : undefined}><MasterSelect kind="supplier" noOpen value={supplierId} onChange={pickSupplier} testid="bo-supplier"><option value="">Choose a supplier</option>{d.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect><SupplierAdvice sku={r.sku} current={supplierId} onUse={o => pickSupplier(o.supplierId)} /></Field>
+          <Field label="Supplier" required hint={r.lastSupplier && r.lastSupplier.id === supplierId ? 'Last bought from this supplier.' : undefined}><MasterSelect kind="supplier" noOpen value={supplierId} onChange={pickSupplier} testid="bo-supplier"><option value="">{tx('Choose a supplier')}</option>{d.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect><SupplierAdvice sku={r.sku} current={supplierId} onUse={o => pickSupplier(o.supplierId)} /></Field>
           <Field label="Unit cost (AED)" required><input value={cost} onChange={e => setCost(e.target.value)} inputMode="decimal" data-testid="bo-cost" /><WithTax sku={r.sku} excl={cost.trim() === '' ? undefined : Number(cost)} rate={rateFor(r.sku)} onExcl={v => setCost(String(v))} testid="bo-cost-tax" /></Field>
           <Field label="Quantity"><input value={`${r.backOrdered} ${r.uom}`} readOnly /></Field>
         </>}

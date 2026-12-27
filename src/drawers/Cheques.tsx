@@ -1,3 +1,5 @@
+import { ProgressStrip, type OwnStep } from './ProgressPanel'
+import { tAttr, tf } from '../lib/i18n'
 import { useState } from 'react'
 import { draftTitle } from '../lib/draftTitle'
 import { AlertTriangle, Eye } from 'lucide-react'
@@ -5,7 +7,7 @@ import { printView } from '../lib/printDoc'
 import { chequeView } from '../lib/officePaper'
 import { t as tx } from '../lib/i18n'
 import { useApp } from '../lib/store'
-import { Drawer, Section, StatusBadge, Field, AsideBlock, AsideRow, DocHead } from '../components/ui'
+import { Drawer, Section, StatusBadge, Field, AsideBlock, AsideRow } from '../components/ui'
 import { Btn, Postings, Actions } from './common'
 import { History } from '../components/Approvals'
 import { receivePDC, issuePDC, depositPDC, clearPDC, bouncePDC, cancelPDC, bouncedCount } from '../lib/tax'
@@ -35,11 +37,13 @@ export function PDCView({ id }: { id: string }) {
        { label: c.status === 'Bounced' ? 'Returned unpaid' : 'Cleared', sub: c.clearedOn ? fmtDate(c.clearedOn) : c.bouncedOn ? fmtDate(c.bouncedOn) : '', state: c.clearedOn || c.bouncedOn ? 'done' as const : c.depositedOn ? 'current' as const : 'todo' as const }]
     : [{ label: 'Issued', sub: fmtDate(c.receivedOn), state: 'done' as const }, { label: 'Cheque date', sub: fmtDate(c.chequeDate), state: early ? 'current' as const : 'done' as const },
        { label: c.status === 'Cancelled' ? 'Cancelled' : 'Paid by bank', sub: c.clearedOn ? fmtDate(c.clearedOn) : c.cancelledOn ? fmtDate(c.cancelledOn) : '', state: c.clearedOn || c.cancelledOn ? 'done' as const : early ? 'todo' as const : 'current' as const }]
+  const off = c.status === 'Bounced' ? 'Returned unpaid' : c.status === 'Cancelled' ? 'Cancelled' : '', offOn = c.bouncedOn ?? c.cancelledOn
+  const path: OwnStep[] = steps.map((s, i) => off && i === steps.length - 1 ? { label: off, state: 'stopped', sub: offOn ? fmtDate(offOn) : '' } : { ...s, ...(s.label === 'Cheque date' ? {} : { who: 'Finance' }) })
   const docs = c.allocations.map(a => inbound ? { a, doc: idx.data.invoices.find(i => i.id === a.docId), kind: 'invoice' as const } : { a, doc: idx.data.bills.find(b => b.id === a.docId), kind: 'bill' as const })
   const live = ['In hand', 'Deposited', 'Issued'].includes(c.status)
   return (
     <Drawer wide top={<Btn icon={<Eye size={16} />} onClick={() => printView(idx.data, chequeView(c))} data-testid="pdc-print">{tx('Preview / PDF')}</Btn>} title={<>{c.no} <StatusBadge status={c.status} /></>} subtitle={<>{inbound ? 'Cheque from' : 'Cheque to'} {party?.name}</>}
-      head={<DocHead steps={steps} items={[['Received from / paid to', party?.name ?? ''], ['Cheque number', c.chequeNo], ['Drawn on', c.bankName], ['Cheque date', fmtDate(c.chequeDate)], [inbound ? 'Received on' : 'Issued on', fmtDate(c.receivedOn)], ['Amount', fmtAED(c.amount)], !!c.depositedOn && ['Deposited on', fmtDate(c.depositedOn)], !!c.clearedOn && [inbound ? 'Cleared on' : 'Paid by bank on', fmtDate(c.clearedOn)], !!c.bouncedOn && ['Returned on', fmtDate(c.bouncedOn)], !!c.cancelledOn && ['Cancelled on', fmtDate(c.cancelledOn)]]} />}
+      head={<ProgressStrip bar={steps} items={[['Received from / paid to', party?.name ?? ''], ['Cheque number', c.chequeNo], ['Drawn on', c.bankName], ['Cheque date', fmtDate(c.chequeDate)], [inbound ? 'Received on' : 'Issued on', fmtDate(c.receivedOn)], ['Amount', fmtAED(c.amount)], !!c.depositedOn && ['Deposited on', fmtDate(c.depositedOn)], !!c.clearedOn && [inbound ? 'Cleared on' : 'Paid by bank on', fmtDate(c.clearedOn)], !!c.bouncedOn && ['Returned on', fmtDate(c.bouncedOn)], !!c.cancelledOn && ['Cancelled on', fmtDate(c.cancelledOn)]]} steps={path} testid="pdc-progress" />}
       aside={<AsideBlock title="Cheque"><AsideRow label={inbound ? 'Deposit to' : 'Drawn on'}>{bank}</AsideRow>{inbound && bouncedCount(idx.data, c.partyId) > 0 ? <AsideRow label="Returned cheques">{bouncedCount(idx.data, c.partyId)}</AsideRow> : null}</AsideBlock>}
       footer={live ? <Actions>
         {c.status === 'In hand' && <Btn perm={['finance', 'post']} variant="primary" disabled={busy || early} title={early ? `Dated ${fmtDate(c.chequeDate)}: the bank will not take it before then` : undefined} onClick={() => step('deposit', d => depositPDC(d, c.id, t, user.id), `${c.no} deposited to ${bank}.`)} data-testid="pdc-deposit">Deposit</Btn>}
@@ -52,13 +56,13 @@ export function PDCView({ id }: { id: string }) {
       </Section>
       {inbound && live && <Section title="Bank returned it unpaid?">
         <div className="form-grid">
-          <Field label="Reason"><input value={reason} onChange={e => setReason(e.target.value)} placeholder="Insufficient funds, signature mismatch…" data-testid="pdc-reason" /></Field>
+          <Field label="Reason"><input value={reason} onChange={e => setReason(e.target.value)} placeholder={tAttr('Insufficient funds, signature mismatch…')} data-testid="pdc-reason" /></Field>
           <Field label="Bank charge (AED)"><input type="number" min={0} value={charge} onChange={e => setCharge(e.target.value)} data-testid="pdc-charge" /></Field>
         </div>
         <Btn perm={['finance', 'post']} variant="danger" disabled={busy} onClick={() => step('bounce', d => bouncePDC(d, c.id, reason, t, user.id, Number(charge) || 0), `${c.no} marked as returned. The invoices are open again.`, { reason, charge: Number(charge) || 0 })} data-testid="pdc-bounce">Mark returned unpaid</Btn>
       </Section>}
       {!inbound && c.status === 'Issued' && <Section title="Stop this cheque?">
-        <Field label="Reason"><input value={reason} onChange={e => setReason(e.target.value)} placeholder="Replaced by a bank transfer…" data-testid="pdc-reason" /></Field>
+        <Field label="Reason"><input value={reason} onChange={e => setReason(e.target.value)} placeholder={tAttr('Replaced by a bank transfer…')} data-testid="pdc-reason" /></Field>
         <Btn perm={['finance', 'post']} variant="danger" disabled={busy} onClick={() => step('cancel', d => cancelPDC(d, c.id, reason, t, user.id), `${c.no} cancelled. The bills are open again.`, { reason })} data-testid="pdc-cancel">Cancel cheque</Btn>
       </Section>}
       <RecordDetails><Section title="Finance posting"><Postings sourceId={c.id} /></Section>
@@ -103,17 +107,17 @@ export function PDCNew({ direction, partyId, draft }: { direction: 'in' | 'out';
   }
   return (
     <Drawer title={draftTitle(draft, 'post-dated cheque', inbound ? 'Receive a post-dated cheque' : 'Issue a post-dated cheque')} subtitle={inbound ? 'Customer pays with a cheque dated in the future' : 'Pay a supplier with a cheque dated in the future'}
-      footer={<Actions><Btn perm={['finance', 'post']} variant="primary" disabled={busy || !party} onClick={save} data-testid="pdc-save">{server ? 'Save' : inbound ? 'Record cheque' : 'Issue cheque'}</Btn></Actions>}>
+      footer={<Actions><Btn perm={['finance', 'post']} variant="primary" disabled={busy || !party} onClick={save} data-testid="pdc-save">{tx(server ? 'Save' : inbound ? 'Record cheque' : 'Issue cheque')}</Btn></Actions>}>
       <div className="form-grid">
-        <Field label={inbound ? 'Customer' : 'Supplier'}><WrapSelect value={party} onChange={e => { setParty(e.target.value); setPicked(null) }} data-testid="pdc-party"><option value="">Choose…</option>{parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</WrapSelect></Field>
+        <Field label={inbound ? 'Customer' : 'Supplier'}><WrapSelect value={party} onChange={e => { setParty(e.target.value); setPicked(null) }} data-testid="pdc-party"><option value="">{tx('Choose…')}</option>{parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</WrapSelect></Field>
         <Field label="Cheque number"><input value={chequeNo} onChange={e => setChequeNo(e.target.value)} data-testid="pdc-no" /></Field>
-        {inbound && <Field label="Drawn on (bank)"><input value={bankName} onChange={e => setBankName(e.target.value)} placeholder="Emirates NBD, ADCB, FAB…" data-testid="pdc-bank" /></Field>}
+        {inbound && <Field label="Drawn on (bank)"><input value={bankName} onChange={e => setBankName(e.target.value)} placeholder={tAttr('Emirates NBD, ADCB, FAB…')} data-testid="pdc-bank" /></Field>}
         <Field label="Cheque date"><input type="date" value={chequeDate} onChange={e => setChequeDate(e.target.value)} data-testid="pdc-date" /></Field>
-        <Field label="Amount (AED)" hint={`Selected ${inbound ? 'invoices' : 'bills'}: ${fmtAED(total)}`}><input type="number" min={0} step={0.01} value={amount} placeholder={String(total)} onChange={e => setAmount(e.target.value)} data-testid="pdc-amount" /></Field>
+        <Field label="Amount (AED)" hint={tf(inbound ? 'Selected invoices: {amt}' : 'Selected bills: {amt}', { amt: fmtAED(total) })}><input type="number" min={0} step={0.01} value={amount} placeholder={String(total)} onChange={e => setAmount(e.target.value)} data-testid="pdc-amount" /></Field>
       </div>
       <Section title={inbound ? 'Open invoices' : 'Open bills'}>
-        {open.length === 0 && <p className="muted small">Nothing open.</p>}
-        {open.map(o => <label key={o.id} className="wh-row"><span><input type="checkbox" checked={sel.includes(o.id)} onChange={() => setPicked(sel.includes(o.id) ? sel.filter(x => x !== o.id) : [...sel, o.id])} /> <b>{o.no}</b> · due {fmtDate(o.due)}</span><span>{fmtAED(o.bal)}</span></label>)}
+        {open.length === 0 && <p className="muted small">{tx('Nothing open.')}</p>}
+        {open.map(o => <label key={o.id} className="wh-row"><span><input type="checkbox" checked={sel.includes(o.id)} onChange={() => setPicked(sel.includes(o.id) ? sel.filter(x => x !== o.id) : [...sel, o.id])} /> <b>{o.no}</b> · {tx('due')} {fmtDate(o.due)}</span><span>{fmtAED(o.bal)}</span></label>)}
       </Section>
     </Drawer>
   )

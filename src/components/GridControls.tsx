@@ -1,15 +1,16 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { DateSlicer } from './DateSlicer'
 import { Filter, Search, X } from 'lucide-react'
 import { Pager, usePrinting } from './Pager'
 import { sortRows, cellValue, type Col, type Row, type Sort } from './DataTable'
 import { DATE_PRESETS, presetRange, type DatePreset } from './dateRange'
 export { DATE_PRESETS, presetRange, type DatePreset }
-import { t, tf } from '../lib/i18n'
+import { plainAttr, t, tf } from '../lib/i18n'
 import { kindOf, matchCell, pickValues } from '../lib/colFilter'
 import { fmtAED, fmtDate, fmtQty } from '../lib/util'
 import { useJustCreated } from './justCreated'
 import { pinFirst } from '../lib/masterSave'
+import { useOnChange } from '../lib/useOnChange'
 import { rowMatcher } from '../lib/rowSearch'
 
 /**
@@ -76,14 +77,14 @@ export function useGridControls(rows: Row[], cols: Col[], o: { title: string; se
   const sorted = useMemo(() => pinFirst(sorted0, fresh), [sorted0, fresh])
   const pages = size ? Math.max(1, Math.ceil(sorted.length / size)) : 1
   // a new search, range, sort or page size starts again at page 1
-  useEffect(() => { setPage(0) }, [q, preset, from, to, size, sort, fresh, cf])
+  useOnChange([q, preset, from, to, size, sort, fresh, cf], () => setPage(0))
   const at = Math.min(page, pages - 1)
   const printing = usePrinting()
   const pageRows = size && !printing ? sorted.slice(at * size, at * size + size) : sorted
   const id = o.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')
 
   const searchBox: ReactNode = o.search === false ? null : (
-    <label className="list-search"><Search size={15} aria-hidden /><input value={q} onChange={e => setQ(e.target.value)} placeholder={t('Filter this list…')} aria-label={`Filter ${o.title}`} data-testid="grid-search" /></label>
+    <label className="list-search"><Search size={15} aria-hidden /><input value={q} onChange={e => setQ(e.target.value)} placeholder={t('Filter this list…')} aria-label={plainAttr(tf('Filter {col}', { col: t(o.title) }))} data-testid="grid-search" /></label>
   )
   const dateBox: ReactNode = dateCol ? (
     <span className="grid-dates">

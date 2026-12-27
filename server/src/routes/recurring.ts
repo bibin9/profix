@@ -9,6 +9,7 @@ import { canBranch, requirePerm, requireBranch, notFound, badRequest, conflict, 
 import { nextDocNo } from '../numbering.js'
 import { D, parseDec } from '../money.js'
 import { today } from '../stock.js'
+import { FxIn, fxCols, rateOn } from '../fx.js'
 import { me } from '../app.js'
 
 /* Recurring transactions (Finance > Recurring). A profile makes an invoice, an expense bill or a journal on a schedule.
@@ -40,16 +41,18 @@ const ProfileIn = z.object({
   // client notes 17 Dec: a journal line may also name its customer or supplier, a tax code and its own narration
   journal: z.array(z.object({ account: z.string().trim().min(1), debit: amount('Debit').default(D(0)), credit: amount('Credit').default(D(0)),
     partyId: z.string().trim().max(60).nullish(), taxCode: z.string().trim().max(20).nullish(), narration: z.string().trim().max(300).nullish() })).max(50).optional(),
+  // a journal entered in a foreign currency: its amounts are in it, and each run takes the rate of its day (this rate when none is kept)
+  fx: FxIn,
 })
 type ProfileInT = z.infer<typeof ProfileIn>
 
 interface Row { id: string; no: string; name: string; kind: 'invoice' | 'bill' | 'journal'; frequency: Frequency; start: string; end: string | null; nextRun: string; status: 'Active' | 'Paused' | 'Ended'; branchId: string; memo: string
-  customerId: string | null; supplierId: string | null; account: string | null; net: string | null; supplierRef: string; lines: { sku: string; description: string; qty: string; price: string }[] | null; journal: { account: string; debit: string; credit: string; partyId?: string; taxCode?: string; narration?: string }[] | null; version: number; createdBy: string | null }
+  customerId: string | null; supplierId: string | null; account: string | null; net: string | null; supplierRef: string; lines: { sku: string; description: string; qty: string; price: string }[] | null; journal: { account: string; debit: string; credit: string; partyId?: string; taxCode?: string; narration?: string }[] | null; version: number; createdBy: string | null; currency: string | null; fxRate: string | null }
 
 async function read(tx: Tx, companyId: string, id?: string) {
   const ps = (await tx.query<Row>(
     `SELECT id, doc_no AS no, name, kind, frequency, to_char(start_date,'YYYY-MM-DD') AS start, to_char(end_date,'YYYY-MM-DD') AS "end", to_char(next_run,'YYYY-MM-DD') AS "nextRun", status, branch_id AS "branchId", memo,
-            customer_id AS "customerId", supplier_id AS "supplierId", account, net, supplier_ref AS "supplierRef", lines, journal, version, created_by AS "createdBy"
+            customer_id AS "customerId", supplier_id AS "supplierId", account, net, supplier_ref AS "supplierRef", lines, journal, version, created_by AS "createdBy", currency, fx_rate AS "fxRate"
        FROM recurring_profile WHERE company_id=$1 AND ($2::text IS NULL OR id=$2) ORDER BY doc_no`, [companyId, id ?? null])).rows
   if (!ps.length) return []
   const runs = (await tx.query<{ profileId: string; forDate: string; date: string; docId: string; docNo: string; total: string }>(
@@ -63,7 +66,7 @@ async function read(tx: Tx, companyId: string, id?: string) {
 }
 
 /** Check a profile against the books: the party, items, accounts and branch exist and the user may use them. */
-async function check(tx: Tx, p: Principal, b: ProfileInT) {
+async function check(tx: Tx, p: Principal, b: ProfileInT): Promise<{ lines?: NonNullable<ProfileInT['lines']>; journal?: NonNullable<ProfileInT['journal']>; fx?: [string | null, string | null] }> {
   if (b.end && b.end < b.start) throw badRequest('The end date is before the first date.')
   requireBranch(p, b.branchId)
   if (!(await tx.query('SELECT 1 FROM branch WHERE company_id=$1 AND id=$2', [p.companyId, b.branchId])).rowCount) throw notFound('Branch')
@@ -111,7 +114,7 @@ async function check(tx: Tx, p: Principal, b: ProfileInT) {
     if (l.debit.gt(0)) dr = dr.plus(l.debit).plus(vat); else cr = cr.plus(l.credit).plus(vat)
   }
   if (!dr.eq(cr)) throw badRequest(`Debits (${dr.toFixed(2)}) and credits (${cr.toFixed(2)}) must be equal.`)
-  return { journal: ls }
+  return { journal: ls, fx: await fxCols(tx, p.companyId, b.fx) }
 }
 
 const cols = (b: ProfileInT, c: Awaited<ReturnType<typeof check>>) => ({
@@ -161,9 +164,9 @@ export async function recurringRoutes(app: FastifyInstance) {
       const id = randomUUID()
       const no = await nextDocNo(tx, p.companyId, 'RP', b.start)
       const v = cols(b, c)
-      await tx.query(`INSERT INTO recurring_profile (company_id, id, doc_no, name, kind, frequency, start_date, end_date, next_run, branch_id, memo, customer_id, lines, supplier_id, account, net, supplier_ref, journal, created_by)
-                      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$7,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
-        [p.companyId, id, no, b.name, b.kind, b.frequency, b.start, b.end ?? null, b.branchId, b.memo, v.customer_id, v.lines, v.supplier_id, v.account, v.net, v.supplier_ref, v.journal, p.userId])
+      await tx.query(`INSERT INTO recurring_profile (company_id, id, doc_no, name, kind, frequency, start_date, end_date, next_run, branch_id, memo, customer_id, lines, supplier_id, account, net, supplier_ref, journal, created_by, currency, fx_rate)
+                      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$7,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)`,
+        [p.companyId, id, no, b.name, b.kind, b.frequency, b.start, b.end ?? null, b.branchId, b.memo, v.customer_id, v.lines, v.supplier_id, v.account, v.net, v.supplier_ref, v.journal, p.userId, ...(c.fx ?? [null, null])])
       await audit(tx, p, 'create', 'recurring_profile', id, null, { no, name: b.name, kind: b.kind, frequency: b.frequency, start: b.start, end: b.end ?? null }, req.ip)
       return (await read(tx, p.companyId, id))[0]
     })
@@ -185,9 +188,10 @@ export async function recurringRoutes(app: FastifyInstance) {
       const nextRun = x.start_date !== b.start && !made ? b.start : x.next_run
       const status = x.status === 'Ended' && (!b.end || nextRun <= b.end) ? 'Active' : x.status
       const v = cols(b, c)
-      await tx.query(`UPDATE recurring_profile SET name=$3, frequency=$4, start_date=$5, end_date=$6, next_run=$7, status=$8, branch_id=$9, memo=$10, customer_id=$11, lines=$12, supplier_id=$13, account=$14, net=$15, supplier_ref=$16, journal=$17, version=version+1
+      await tx.query(`UPDATE recurring_profile SET name=$3, frequency=$4, start_date=$5, end_date=$6, next_run=$7, status=$8, branch_id=$9, memo=$10, customer_id=$11, lines=$12, supplier_id=$13, account=$14, net=$15, supplier_ref=$16, journal=$17,
+                       currency=CASE WHEN $18 THEN $19 ELSE currency END, fx_rate=CASE WHEN $18 THEN $20::numeric ELSE fx_rate END, version=version+1
                        WHERE company_id=$1 AND id=$2`,
-        [p.companyId, id, b.name, b.frequency, b.start, b.end ?? null, nextRun, status, b.branchId, b.memo, v.customer_id, v.lines, v.supplier_id, v.account, v.net, v.supplier_ref, v.journal])
+        [p.companyId, id, b.name, b.frequency, b.start, b.end ?? null, nextRun, status, b.branchId, b.memo, v.customer_id, v.lines, v.supplier_id, v.account, v.net, v.supplier_ref, v.journal, b.fx !== undefined, ...(c.fx ?? [null, null])])
       await audit(tx, p, 'update', 'recurring_profile', id, { start: x.start_date, end: x.end_date, status: x.status }, { name: b.name, frequency: b.frequency, start: b.start, end: b.end ?? null, nextRun, status }, req.ip)
       return (await read(tx, p.companyId, id))[0]
     })
@@ -263,7 +267,9 @@ export async function recurringRoutes(app: FastifyInstance) {
       call = { url: '/api/purchase-bills', payload: { supplierId: x.supplierId, supplierInvoiceNo: ref, date: docDate, branchId: x.branchId, notes: `${x.name} (${period})`,
         lines: [{ account: x.account, description: `${x.name} (${period})`, qty: 1, unitPrice: x.net }] } }
     } else {
-      call = { url: '/api/journals', payload: { date: docDate, branchId: x.branchId, narration: `${x.memo || x.name} (${period})`, lines: (x.journal ?? []).map(l => ({ account: l.account, debit: l.debit, credit: l.credit, ...(l.partyId ? { partyId: l.partyId } : {}), ...(l.taxCode ? { taxCode: l.taxCode } : {}), ...(l.narration ? { narration: l.narration } : {}) })) } }
+      // in its own currency, at the rate of the day it is made for
+      const rate = x.currency ? (await withCompany(db, p.companyId, tx => rateOn(tx, p.companyId, x.currency!, docDate)))?.rate.toFixed(6) ?? x.fxRate : null
+      call = { url: '/api/journals', payload: { ...(x.currency && rate ? { fx: { currency: x.currency, rate } } : {}), date: docDate, branchId: x.branchId, narration: `${x.memo || x.name} (${period})`, lines: (x.journal ?? []).map(l => ({ account: l.account, debit: l.debit, credit: l.credit, ...(l.partyId ? { partyId: l.partyId } : {}), ...(l.taxCode ? { taxCode: l.taxCode } : {}), ...(l.narration ? { narration: l.narration } : {}) })) } }
     }
     const s: Submitting = {}
     const r = await submitting.run(s, async () => await app.inject({ method: 'POST', url: call.url, payload: call.payload, headers: { cookie: req.headers.cookie ?? '', 'content-type': 'application/json' } }))

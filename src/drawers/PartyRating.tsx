@@ -8,8 +8,7 @@ import { bestForItems, customerRating, type CustomerRating } from '../lib/rating
 import { scorecards } from '../lib/quality'
 import { supplierRatingLine } from '../lib/partyWords'
 import { customerFreezeOnServer, customerRatingOnServer, freezeAfterOnServer } from '../lib/server'
-import { askUnlock, declineUnlock, freezeCustomer, freezeOf, frozenWhy, isFrozen, unlockCustomer } from '../lib/freeze'
-import { controlsOf } from '../lib/trade'
+import { askUnlock, companyFreezeDays, declineUnlock, freezeCustomer, freezeOf, frozenWhy, isFrozen, unlockCustomer } from '../lib/freeze'
 import { addDays, cx, fmtAED, fmtDate, today } from '../lib/util'
 import { tf, t as tx } from '../lib/i18n'
 import type { Data } from '../lib/types'
@@ -181,5 +180,5 @@ export function useCompanyFreezeDays(on = true): number | undefined {
   const { idx, server } = useApp()
   const [n, setN] = useState<number>()
   useEffect(() => { if (server && on) void freezeAfterOnServer().then(r => setN(r.freezeAfterDays), () => undefined) }, [server, on])
-  return server ? n : controlsOf(idx.data).freezeAfter ?? 0
+  return server ? n : companyFreezeDays(idx.data)
 }

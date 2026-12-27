@@ -1,6 +1,7 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Search } from 'lucide-react'
 import { Pager, usePrinting } from './Pager'
+import { useOnChange } from '../lib/useOnChange'
 import { t } from '../lib/i18n'
 import { hasWords, searchWords } from '../lib/rowSearch'
 
@@ -9,7 +10,7 @@ import { hasWords, searchWords } from '../lib/rowSearch'
 export function usePages<T>(rows: T[], label: string, resetOn = ''): { rows: T[]; pager: ReactNode } {
   const [size, setSize] = useState(50)
   const [page, setPage] = useState(0)
-  useEffect(() => { setPage(0) }, [resetOn, size])
+  useOnChange([resetOn, size], () => setPage(0))
   const printing = usePrinting()
   const at = Math.min(page, size ? Math.max(0, Math.ceil(rows.length / size) - 1) : 0)
   return {

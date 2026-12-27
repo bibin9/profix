@@ -1,3 +1,5 @@
+import { t as tx } from '../lib/i18n'
+import { tAttr } from '../lib/i18n'
 import { ItemFacts } from '../components/ItemFacts'
 import { useDraftsFrom } from '../drawers/PostingDraft'
 import { useEffect, useMemo, useState } from 'react'
@@ -65,7 +67,7 @@ function DemoQualityPage() {
         <div className="form-grid" data-testid="qc-form">
           <Field label="Type"><select value={type} onChange={e => { setType(e.target.value as InspectionType); setVals({}) }} data-testid="qc-type"><option>Incoming</option><option>Outgoing</option><option>In-process</option></select></Field>
           {type === 'Incoming'
-            ? <Field label="Goods receipt"><select value={pick} onChange={e => { setPick(e.target.value); setVals({}) }} data-testid="qc-receipt"><option value="">Choose a receipt…</option>{wait.map(x => <option key={x.key} value={x.key}>{x.receiptNo} · {x.sku} × {x.qty} · {sup(d, x.supplierId)}</option>)}</select></Field>
+            ? <Field label="Goods receipt"><select value={pick} onChange={e => { setPick(e.target.value); setVals({}) }} data-testid="qc-receipt"><option value="">{tx('Choose a receipt…')}</option>{wait.map(x => <option key={x.key} value={x.key}>{x.receiptNo} · {x.sku} × {x.qty} · {sup(d, x.supplierId)}</option>)}</select></Field>
             : <><Field label="Item"><MasterSelect kind="item" newOnServer value={out.sku} onChange={v => { setOut({ ...out, sku: v }); setVals({}) }}><ItemOptions items={d.items} value={out.sku} /></MasterSelect>{out.sku && <ItemFacts sku={out.sku} />}</Field>
               <Field label="Lot quantity"><input value={out.qty} onChange={e => setOut({ ...out, qty: e.target.value })} inputMode="numeric" /></Field>
               <Field label="Reference"><input value={out.ref} onChange={e => setOut({ ...out, ref: e.target.value })} placeholder={type === 'Outgoing' ? 'e.g. SO or delivery no.' : 'e.g. work order no.'} /></Field></>}
@@ -77,7 +79,7 @@ function DemoQualityPage() {
               ? <Field key={p.name} label={p.name} helpId={`qc:${p.name}`} help={`A check from the inspection template. Tick it only if the sample passes ${p.name.toLowerCase()}.`}><label className="check"><input type="checkbox" checked={vals[p.name] === true} onChange={e => setVals({ ...vals, [p.name]: e.target.checked })} data-testid={`qc-p-${p.name}`} /> Passed</label></Field>
               : <Field key={p.name} label={p.name} helpId={`qc:${p.name}`} help={`A measurement from the inspection template. Type what you measured on the sample${p.unit ? ` in ${p.unit}` : ''}${p.min !== undefined || p.max !== undefined ? `; it passes between ${p.min ?? 'any'} and ${p.max ?? 'any'}` : ''}.`} hint={[p.min !== undefined && `min ${p.min}`, p.max !== undefined && `max ${p.max}`, p.unit].filter(Boolean).join(' · ')}><input value={String(vals[p.name] ?? '')} onChange={e => setVals({ ...vals, [p.name]: e.target.value })} inputMode="decimal" data-testid={`qc-p-${p.name}`} /></Field>)}
             <Field label="Rejected units"><input value={rej} onChange={e => setRej(e.target.value)} inputMode="numeric" data-testid="qc-rejected" /></Field>
-            <Field label="Note"><input value={note} onChange={e => setNote(e.target.value)} placeholder="What you found" data-testid="qc-note" /></Field>
+            <Field label="Note"><input value={note} onChange={e => setNote(e.target.value)} placeholder={tAttr('What you found')} data-testid="qc-note" /></Field>
           </div>
           <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={save} data-testid="qc-save">Save inspection</Btn></div>
         </>}
@@ -85,14 +87,14 @@ function DemoQualityPage() {
 
       <Section title="Non-conformance reports">
         {dec && <div className="inline-form" data-testid="ncr-decide">
-          <select value={dec.disposition} onChange={e => setDec({ ...dec, disposition: e.target.value as Disposition })} aria-label="Disposition" data-testid="ncr-disposition">{DISPOSITIONS.map(x => <option key={x}>{x}</option>)}</select>
-          <input value={dec.rootCause} onChange={e => setDec({ ...dec, rootCause: e.target.value })} placeholder="Root cause" aria-label="Root cause" data-testid="ncr-cause" />
-          <input value={dec.action} onChange={e => setDec({ ...dec, action: e.target.value })} placeholder="Corrective action" aria-label="Corrective action" data-testid="ncr-action" />
+          <select value={dec.disposition} onChange={e => setDec({ ...dec, disposition: e.target.value as Disposition })} aria-label={tAttr('Disposition')} data-testid="ncr-disposition">{DISPOSITIONS.map(x => <option key={x}>{x}</option>)}</select>
+          <input value={dec.rootCause} onChange={e => setDec({ ...dec, rootCause: e.target.value })} placeholder={tAttr('Root cause')} aria-label={tAttr('Root cause')} data-testid="ncr-cause" />
+          <input value={dec.action} onChange={e => setDec({ ...dec, action: e.target.value })} placeholder={tAttr('Corrective action')} aria-label={tAttr('Corrective action')} data-testid="ncr-action" />
           <Btn variant="primary" disabled={busy} onClick={() => { if (act(dd => disposeNcr(dd, dec.id, dec, user.id), dec.disposition === 'Return to supplier' ? 'Decision saved: purchase return and debit note raised.' : dec.disposition === 'Scrap' ? 'Decision saved: stock written off.' : 'Decision saved.')) setDec(null) }} data-testid="ncr-save">Save decision</Btn>
           <Btn onClick={() => setDec(null)}>Cancel</Btn>
         </div>}
         {ver && <div className="inline-form" data-testid="ncr-verify">
-          <input value={ver.text} onChange={e => setVer({ ...ver, text: e.target.value })} placeholder="How you checked the fix worked" aria-label="Verification" data-testid="ncr-verification" />
+          <input value={ver.text} onChange={e => setVer({ ...ver, text: e.target.value })} placeholder={tAttr('How you checked the fix worked')} aria-label={tAttr('Verification')} data-testid="ncr-verification" />
           <Btn variant="primary" disabled={busy} onClick={() => { if (act(dd => closeNcr(dd, ver.id, ver.text, user.id), 'Non-conformance closed.')) setVer(null) }} data-testid="ncr-close-save">Close report</Btn>
           <Btn onClick={() => setVer(null)}>Cancel</Btn>
         </div>}
@@ -129,7 +131,7 @@ function DemoScorecardsPage() {
   return (
     <div>
       <PageHeader title="Supplier Scorecards" subtitle={<span className="muted">Each supplier scored out of 100: on time {W.onTime}, quality {W.quality}, quantity filled {W.fill}, price against standard cost {W.price}. A supplier with no inspections yet is scored on the rest.</span>}
-        actions={<select value={days} onChange={e => setDays(Number(e.target.value))} aria-label="Period"><option value={90}>Last 90 days</option><option value={180}>Last 6 months</option><option value={365}>Last 12 months</option></select>} />
+        actions={<select value={days} onChange={e => setDays(Number(e.target.value))} aria-label={tAttr('Period')}><option value={90}>Last 90 days</option><option value={180}>Last 6 months</option><option value={365}>Last 12 months</option></select>} />
       <div className="kpis kpis-4">
         <Kpi icon={<Award size={18} />} label="Grade A suppliers" value={`${sc.filter(s => s.grade === 'A').length} of ${sc.length}`} sub="score 85 or more" />
         <Kpi icon={<Truck size={18} />} label="On time" value={`${(avg('onTime') * 100).toFixed(0)}%`} sub="receipts on or before the expected date" />
@@ -207,7 +209,7 @@ function ServerQualityPage() {
         <div className="form-grid" data-testid="qc-form">
           <Field label="Type"><select value={type} onChange={e => { setType(e.target.value as InspectionType); setVals({}) }} data-testid="qc-type"><option>Incoming</option><option>Outgoing</option><option>In-process</option></select></Field>
           {type === 'Incoming'
-            ? <Field label="Goods receipt"><select value={pick} onChange={e => { setPick(e.target.value); setVals({}) }} data-testid="qc-receipt"><option value="">Choose a receipt…</option>{wait.map(x => <option key={key(x)} value={key(x)}>{x.receiptNo} · {x.sku} × {Number(x.qty)} · {x.supplier}</option>)}</select></Field>
+            ? <Field label="Goods receipt"><select value={pick} onChange={e => { setPick(e.target.value); setVals({}) }} data-testid="qc-receipt"><option value="">{tx('Choose a receipt…')}</option>{wait.map(x => <option key={key(x)} value={key(x)}>{x.receiptNo} · {x.sku} × {Number(x.qty)} · {x.supplier}</option>)}</select></Field>
             : <><Field label="Item"><MasterSelect kind="item" newOnServer value={out.sku} onChange={v => { setOut({ ...out, sku: v }); setVals({}) }}><ItemOptions items={d.items} value={out.sku} /></MasterSelect>{out.sku && <ItemFacts sku={out.sku} />}</Field>
               <Field label="Warehouse"><select value={out.wh} onChange={e => setOut({ ...out, wh: e.target.value })} data-testid="qc-wh">{whs.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>
               <Field label="Lot quantity"><input value={out.qty} onChange={e => setOut({ ...out, qty: e.target.value })} inputMode="numeric" data-testid="qc-lot" /></Field>
@@ -220,7 +222,7 @@ function ServerQualityPage() {
               ? <Field key={p.name} label={p.name} helpId={`qc:${p.name}`} help={`A check from the inspection template. Tick it only if the sample passes ${p.name.toLowerCase()}.`}><label className="check"><input type="checkbox" checked={vals[p.name] === true} onChange={e => setVals({ ...vals, [p.name]: e.target.checked })} data-testid={`qc-p-${p.name}`} /> Passed</label></Field>
               : <Field key={p.name} label={p.name} helpId={`qc:${p.name}`} help={`A measurement from the inspection template. Type what you measured on the sample${p.unit ? ` in ${p.unit}` : ''}${p.min !== undefined || p.max !== undefined ? `; it passes between ${p.min ?? 'any'} and ${p.max ?? 'any'}` : ''}.`} hint={[p.min !== undefined && `min ${p.min}`, p.max !== undefined && `max ${p.max}`, p.unit].filter(Boolean).join(' · ')}><input value={String(vals[p.name] ?? '')} onChange={e => setVals({ ...vals, [p.name]: e.target.value })} inputMode="decimal" data-testid={`qc-p-${p.name}`} /></Field>)}
             <Field label="Rejected units"><input value={rej} onChange={e => setRej(e.target.value)} inputMode="numeric" data-testid="qc-rejected" /></Field>
-            <Field label="Note"><input value={note} onChange={e => setNote(e.target.value)} placeholder="What you found" data-testid="qc-note" /></Field>
+            <Field label="Note"><input value={note} onChange={e => setNote(e.target.value)} placeholder={tAttr('What you found')} data-testid="qc-note" /></Field>
           </div>
           <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={save} data-testid="qc-save">Save inspection</Btn></div>
         </>}
@@ -228,14 +230,14 @@ function ServerQualityPage() {
 
       <Section title="Non-conformance reports">
         {dec && <div className="inline-form" data-testid="ncr-decide">
-          <select value={dec.disposition} onChange={e => setDec({ ...dec, disposition: e.target.value as Disposition })} aria-label="Disposition" data-testid="ncr-disposition">{DISPOSITIONS.filter(x => x !== 'Return to supplier' || ncrs.find(n => n.id === dec.id)?.supplierId).map(x => <option key={x}>{x}</option>)}</select>
-          <input value={dec.rootCause} onChange={e => setDec({ ...dec, rootCause: e.target.value })} placeholder="Root cause" aria-label="Root cause" data-testid="ncr-cause" />
-          <input value={dec.action} onChange={e => setDec({ ...dec, action: e.target.value })} placeholder="Corrective action" aria-label="Corrective action" data-testid="ncr-action" />
+          <select value={dec.disposition} onChange={e => setDec({ ...dec, disposition: e.target.value as Disposition })} aria-label={tAttr('Disposition')} data-testid="ncr-disposition">{DISPOSITIONS.filter(x => x !== 'Return to supplier' || ncrs.find(n => n.id === dec.id)?.supplierId).map(x => <option key={x}>{x}</option>)}</select>
+          <input value={dec.rootCause} onChange={e => setDec({ ...dec, rootCause: e.target.value })} placeholder={tAttr('Root cause')} aria-label={tAttr('Root cause')} data-testid="ncr-cause" />
+          <input value={dec.action} onChange={e => setDec({ ...dec, action: e.target.value })} placeholder={tAttr('Corrective action')} aria-label={tAttr('Corrective action')} data-testid="ncr-action" />
           <Btn variant="primary" disabled={busy} onClick={decide} data-testid="ncr-save">Save decision</Btn>
           <Btn onClick={() => setDec(null)}>Cancel</Btn>
         </div>}
         {ver && <div className="inline-form" data-testid="ncr-verify">
-          <input value={ver.text} onChange={e => setVer({ ...ver, text: e.target.value })} placeholder="How you checked the fix worked" aria-label="Verification" data-testid="ncr-verification" />
+          <input value={ver.text} onChange={e => setVer({ ...ver, text: e.target.value })} placeholder={tAttr('How you checked the fix worked')} aria-label={tAttr('Verification')} data-testid="ncr-verification" />
           <Btn variant="primary" disabled={busy} onClick={close} data-testid="ncr-close-save">Close report</Btn>
           <Btn onClick={() => setVer(null)}>Cancel</Btn>
         </div>}

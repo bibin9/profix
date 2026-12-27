@@ -1,5 +1,6 @@
 /* The one Export button: a short menu with Excel, PDF, CSV and HTML (9 Dec 2026). What each format does is in
    lib/exportActions.ts. */
+import { tAttr } from '../lib/i18n'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronDown, Code2, Download, FileSpreadsheet, FileText, Table2 } from 'lucide-react'
@@ -45,7 +46,7 @@ export function ExportMenu({ formats, onPick, bar, testid = 'export' }: { format
     <span className={cx('export-menu popover-anchor', bar && 'in-bar')} ref={box}>
       <button type="button" className={bar ? 'export-trigger' : 'btn btn-default export-trigger'} aria-haspopup="menu" aria-expanded={open} onClick={toggle} data-testid={testid}>
         <Download size={bar ? 14 : 16} aria-hidden /> {t('Export')} <ChevronDown size={13} aria-hidden /></button>
-      {pos && createPortal(<div ref={pop} className="popover export-pop" role="menu" aria-label="Export as" style={{ position: 'fixed', top: pos.top, left: pos.left, insetInlineEnd: 'auto' }} data-testid={`${testid}-menu`}>
+      {pos && createPortal(<div ref={pop} className="popover export-pop" role="menu" aria-label={tAttr('Export as')} style={{ position: 'fixed', top: pos.top, left: pos.left, insetInlineEnd: 'auto' }} data-testid={`${testid}-menu`}>
         {FORMATS.filter(f => formats.includes(f.id)).map(f => <button key={f.id} type="button" role="menuitem" className="export-item" title={f.hint}
           onClick={() => { setPos(null); onPick(f.id) }} data-testid={`${testid}-${f.id}`}><f.icon size={15} aria-hidden /><span>{f.label}</span></button>)}
       </div>, document.body)}

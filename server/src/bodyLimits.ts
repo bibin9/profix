@@ -6,7 +6,7 @@ import { QTY_MAX } from './money.js'
 /**
  * Round 16 (16 Dec, from the user: "That kind of checking every screen is required right?"). One check in front of every
  * save the server takes, so no screen can store an absurd figure even when its page misses one:
- * - a quantity (qty, quantity, …Qty) at most 9,999,999.9999 either way;
+ * - a quantity (qty, quantity, …Qty) at most 9,999,999 either way;
  * - a money figure (amount, price, cost, salary, allowance, debit, credit, balance, total, …) at most 999,999,999.99 either way;
  * - a date (…date, …Date, …On) a real calendar day between 1900 and 2100.
  * Only numbers and number-like strings under those names are looked at; codes, phone numbers, TRNs and IBANs are strings under

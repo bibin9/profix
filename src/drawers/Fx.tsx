@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState, type ReactNode } from 'react'
-import { t as tr, tf, tfParts } from '../lib/i18n'
+import { t as tr, tf, tfParts, tAttr } from '../lib/i18n'
 import { MasterSelect } from '../components/MasterSelect'
 import { Globe2 } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -141,7 +141,7 @@ export function CurrencyPicker({ value, onChange, date, partyCurrency, testid = 
   const pick = (c: string) => onChange(fxPick(idx.data, c, date))
   const ok = (c: string) => !allowed || allowed.includes(c) || c === kept
   const sel = <CurrencySelect value={value.currency} onChange={pick} base={ok(currencyCode()) ? { value: currencyCode(), label: currencyCode() === 'AED' ? 'AED · UAE Dirham' : currencyCode() } : undefined}
-    choices={allowed && currencyChoices(idx.data, [...allowed, ...(kept ? [kept] : [])])} noNew={!!allowed} aria-label="Currency" testid={`${testid}-currency`} />
+    choices={allowed && currencyChoices(idx.data, [...allowed, ...(kept ? [kept] : [])])} noNew={!!allowed} aria-label={tAttr('Currency')} testid={`${testid}-currency`} />
   const only = allowed && <span className="field-hint" data-testid={`${testid}-allowed`}>{tf(side === 'suppliers' ? 'Allowed for this supplier: {list}' : 'Allowed for this customer: {list}', { list: allowed.join(', ') })}</span>
   const rate = value.currency !== currencyCode() && <input type="number" min={0} step={0.0001} value={value.rate} onChange={e => onChange({ ...value, rate: e.target.value })} aria-label={`${currencyCode()} for 1 ${value.currency}`} data-testid={`${testid}-rate`} />
   const note = value.currency !== currencyCode() && partyCurrency && partyCurrency !== value.currency ? <span className="field-hint">Party bills in {partyCurrency || currencyCode()}</span> : null
@@ -159,14 +159,14 @@ export function FxTotal({ fx, aed, label = 'Total', testid = 'fx-total' }: { fx?
   return <span className="fx-total" data-testid={testid}>{label} <b>{fmtFx(round2(aed / r), fx.currency)}</b> <span className="muted">= {fmtAED(aed)} at {r}</span></span>
 }
 /** On a saved document: the currency it was made in, its rate, and the total in that currency. */
-export function FxLine({ fx, total, what = 'document' }: { fx?: DocFx; total: number; what?: string }) {
+export function FxLine({ fx, total, own, what = 'document' }: { fx?: DocFx; total: number; /** the total in that currency, where it is kept as typed */ own?: number; what?: string }) {
   if (!fx) return null
-  return <div className="banner info fx-line" data-testid="fx-line"><Globe2 size={15} aria-hidden /> {tfParts<ReactNode>(currencyCode() === 'AED' ? 'This {what} is in {cur} at {rate} AED for 1 {cur2}: total {total}' : 'This {what} is in {cur} at {rate} {base} for 1 {cur2}: total {total}', { base: currencyCode(), what: tr(what), cur: <b>{fx.currency}</b>, rate: fx.rate, cur2: fx.currency, total: <b>{fmtFx(round2(total / fx.rate), fx.currency)}</b> }).map((x, i) => <Fragment key={i}>{x}</Fragment>)} <span className="muted">({tf('{amount} in the books', { amount: fmtAED(total) })})</span></div>
+  return <div className="banner info fx-line" data-testid="fx-line"><Globe2 size={15} aria-hidden /> {tfParts<ReactNode>(currencyCode() === 'AED' ? 'This {what} is in {cur} at {rate} AED for 1 {cur2}: total {total}' : 'This {what} is in {cur} at {rate} {base} for 1 {cur2}: total {total}', { base: currencyCode(), what: tr(what), cur: <b>{fx.currency}</b>, rate: fx.rate, cur2: fx.currency, total: <b>{fmtFx(own ?? round2(total / fx.rate), fx.currency)}</b> }).map((x, i) => <Fragment key={i}>{x}</Fragment>)} <span className="muted">({tf('{amount} in the books', { amount: fmtAED(total) })})</span></div>
 }
 /** 16 Dec (client): a line amount in AED with the same amount in the document's currency under it, muted.
  *  Nothing extra when the document is in the home currency. */
 export function FxAmt({ aed, fx, testid }: { aed: number; fx?: { currency: string; rate: number } | null; testid?: string }) {
   const r = Number(fx?.rate)
   if (!fx || fx.currency === currencyCode() || !(r > 0)) return <>{fmtAED(aed)}</>
-  return <>{fmtAED(aed)}<span className="muted small fx-amt" data-testid={testid}>{fmtFx(round2(aed / r), fx.currency)}</span></>
+  return <span className="fx-both">{fmtAED(aed)}<span className="muted small fx-amt" data-testid={testid}>{fmtFx(round2(aed / r), fx.currency)}</span></span>
 }

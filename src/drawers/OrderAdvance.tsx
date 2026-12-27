@@ -6,7 +6,7 @@ import { Actions } from './common'
 import { MasterSelect } from '../components/MasterSelect'
 import { fmtAED, fmtDate, round2 } from '../lib/util'
 import { fmtFx } from '../lib/currency'
-import { t as tx, tf } from '../lib/i18n'
+import { t as tx, tf, tAttr } from '../lib/i18n'
 import { partyAdvanceOnServer } from '../lib/server'
 import { advances, advLeft, advRecovered, payAdvance } from '../lib/terms'
 import { receiveAdvance, retainers, retApplied, retLeft, retRefunded } from '../lib/books'
@@ -87,7 +87,7 @@ export function OrderAdvanceNew({ side, id }: { side: 'po' | 'so'; id: string })
           <label className="check-row"><input type="checkbox" checked={f.withVat} onChange={e => setF({ ...f, withVat: e.target.checked })} data-testid="order-adv-vat" /> {tx('The deposit includes VAT (5%)')}</label>
           <p className="small muted">{f.withVat && amt > 0 ? <span data-testid="order-adv-vat-amt">{tf('VAT {vat} inside the {amt}: due on this VAT return, and taken back when the deposit is set against the invoice.', { vat: fmtAED(vat), amt: fmtAED(amt) })}</span> : tx('Optional. Tick it when the customer is given a receipt with VAT for the deposit.')}</p>
         </div>}
-        {side === 'so' && <Field label="Reference"><input value={f.ref} onChange={e => setF({ ...f, ref: e.target.value })} placeholder="e.g. TT 88412 or cheque number" data-testid="order-adv-ref" /></Field>}
+        {side === 'so' && <Field label="Reference"><input value={f.ref} onChange={e => setF({ ...f, ref: e.target.value })} placeholder={tAttr('e.g. TT 88412 or cheque number')} data-testid="order-adv-ref" /></Field>}
         <Field label="Note" wide><input value={f.note} onChange={e => setF({ ...f, note: e.target.value })} placeholder={side === 'po' ? 'e.g. 30% advance on the import order' : 'e.g. 30% deposit on the order'} data-testid="order-adv-note" /></Field>
       </div>
     </Drawer>

@@ -1,4 +1,4 @@
-import { t as tx, tf } from '../lib/i18n'
+import { t as tx, tf, tAttr } from '../lib/i18n'
 import { useState } from 'react'
 import { CheckCircle2, XCircle, Circle, GitBranch } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -52,7 +52,7 @@ export function WorkflowBar({ doctype, id }: { doctype: WFDoctype; id: string })
             <span><b>{st.name}</b><br /><span className="muted small">{h ? `${h.action} by ${who(h.by)} on ${fmtDate(h.at)}${h.note ? `: ${h.note}` : ''}` : roleName(st.role)}</span></span></li> })}
       </ol>
       {s.next && <div className="wf-act">
-        {mine ? <><input value={note} onChange={e => setNote(e.target.value)} placeholder="Note (required to reject)" aria-label="Workflow note" data-testid="wf-note" />
+        {mine ? <><input value={note} onChange={e => setNote(e.target.value)} placeholder={tAttr('Note (required to reject)')} aria-label={tAttr('Workflow note')} data-testid="wf-note" />
           <Btn variant="danger" disabled={busy} onClick={() => act(d => wfAct(d, doctype, id, false, user.id, note), `${s.next!.name}: rejected.`)} data-testid="wf-reject">Reject</Btn>
           <Btn variant="primary" disabled={busy} onClick={() => { if (act(d => wfAct(d, doctype, id, true, user.id, note), `${s.next!.name}: approved.`)) setNote('') }} data-testid="wf-approve">Approve: {s.next.name}</Btn></>
           : <span className="small">Waiting for <b>{s.next.name}</b> by the {roleName(s.next.role)} role.</span>}

@@ -385,7 +385,7 @@ export const WORKFLOWS: Workflow[] = [
       ] },
     ] },
   { id: 'multi-company', area: 'Setup', title: 'Run several companies: sign up, switch and manage', who: 'Owner, or the platform admin',
-    intro: 'Each company (tenant) on PROfix has completely separate books: its own chart of accounts, ledgers, stock, customers, suppliers, document numbers, fiscal year, users, roles and branding. You can own several and switch between them, like organizations in Zoho Books.',
+    intro: 'Each company (tenant) on PROfix has completely separate books: its own chart of accounts, ledgers, stock, customers, suppliers, document numbers, fiscal year, users, roles and branding. You can own several and switch between them.',
     steps: [
       { title: 'Sign up a new company', screen: 'settings:organization', clicks: [
         { do: 'On the start screen click New company, or in the app click the company button at the top right and choose Create a new company.' },

@@ -1,3 +1,4 @@
+import { tAttr } from '../lib/i18n'
 import { useState } from 'react'
 import { Plus, Trash2, GitBranch, ArrowRight, SlidersHorizontal } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -23,7 +24,7 @@ export function CustomFieldsPage() {
   return (
     <div>
       <PageHeader title="Custom Fields" subtitle={<span className="muted">Add your own fields to customers, items, orders and more. No code, no upgrade: they show on the record, can be required, and can appear as a list column.</span>} />
-      <div className="login-chips cf-tabs" role="tablist" aria-label="Record type">
+      <div className="login-chips cf-tabs" role="tablist" aria-label={tAttr('Record type')}>
         {CF_DOCTYPES.map(t => { const n = all.filter(x => x.doctype === t.id).length
           return <button key={t.id} role="tab" aria-selected={doctype === t.id} className={cx('chip-toggle', doctype === t.id && 'on')} onClick={() => setDoctype(t.id)} data-testid={`cf-type-${t.id}`}>{t.label}{n ? ` · ${n}` : ''}</button> })}
       </div>
@@ -35,10 +36,10 @@ export function CustomFieldsPage() {
       </Section>
       {editable && <Section title="Add a field">
         <div className="form-grid" data-testid="cf-new">
-          <Field label="Field name"><input value={f.label} onChange={e => setF({ ...f, label: e.target.value })} placeholder="e.g. Account manager" data-testid="cfn-label" /></Field>
+          <Field label="Field name"><input value={f.label} onChange={e => setF({ ...f, label: e.target.value })} placeholder={tAttr('e.g. Account manager')} data-testid="cfn-label" /></Field>
           <Field label="Type"><select value={f.type} onChange={e => setF({ ...f, type: e.target.value as CFType })} data-testid="cfn-type">{TYPES.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}</select></Field>
-          {f.type === 'select' && <Field label="Choices" hint="Separate with commas"><input value={f.options} onChange={e => setF({ ...f, options: e.target.value })} placeholder="Gold, Silver, Bronze" data-testid="cfn-options" /></Field>}
-          <Field label="Help text"><input value={f.hint} onChange={e => setF({ ...f, hint: e.target.value })} placeholder="Optional" /></Field>
+          {f.type === 'select' && <Field label="Choices" hint="Separate with commas"><input value={f.options} onChange={e => setF({ ...f, options: e.target.value })} placeholder={tAttr('Gold, Silver, Bronze')} data-testid="cfn-options" /></Field>}
+          <Field label="Help text"><input value={f.hint} onChange={e => setF({ ...f, hint: e.target.value })} placeholder={tAttr('Optional')} /></Field>
           <Field label="Rules"><span className="inline-form">
             <label className="check"><input type="checkbox" checked={f.required} onChange={e => setF({ ...f, required: e.target.checked })} data-testid="cfn-required" /> Required</label>
             <label className="check"><input type="checkbox" checked={f.showInList} onChange={e => setF({ ...f, showInList: e.target.checked })} data-testid="cfn-list" /> Show in list</label>
@@ -72,7 +73,7 @@ export function WorkflowsPage() {
         actions={editable && !draft ? <Btn variant="primary" icon={<Plus size={16} />} onClick={() => setDraft({ name: '', doctype: 'po', minAmount: 0, activeFrom: today(), active: true, steps: [{ name: '', role: 'finance' }] })} data-testid="wf-new">New workflow</Btn> : undefined} />
       {draft && <Section title={draft.id ? `Edit ${draft.name}` : 'New workflow'}>
         <div className="form-grid" data-testid="wf-form">
-          <Field label="Name"><input value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })} placeholder="e.g. Big purchase orders" data-testid="wff-name" /></Field>
+          <Field label="Name"><input value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })} placeholder={tAttr('e.g. Big purchase orders')} data-testid="wff-name" /></Field>
           <Field label="Applies to"><select value={draft.doctype} onChange={e => setDraft({ ...draft, doctype: e.target.value as WFDoctype })} data-testid="wff-doctype">{WF_DOCTYPES.map(t => <option key={t.id} value={t.id}>{t.label} (blocks {t.gate})</option>)}</select></Field>
           <Field label="From amount (AED)" hint="0 means every document"><input type="number" min={0} value={draft.minAmount} onChange={e => setDraft({ ...draft, minAmount: Number(e.target.value) })} data-testid="wff-min" /></Field>
           <Field label="Documents dated from"><input type="date" value={draft.activeFrom} onChange={e => setDraft({ ...draft, activeFrom: e.target.value })} /></Field>
@@ -81,7 +82,7 @@ export function WorkflowsPage() {
         <h4 className="sub-head">Stages, in order</h4>
         {draft.steps.map((s, i) => <div key={i} className="inline-form wf-stage-row">
           <span className="wf-num">{i + 1}</span>
-          <input value={s.name} onChange={e => setStep(i, { name: e.target.value })} placeholder="Stage name, e.g. Finance review" aria-label={`Stage ${i + 1} name`} data-testid={`wff-step-${i}`} />
+          <input value={s.name} onChange={e => setStep(i, { name: e.target.value })} placeholder={tAttr('Stage name, e.g. Finance review')} aria-label={`Stage ${i + 1} name`} data-testid={`wff-step-${i}`} />
           <select value={s.role} onChange={e => setStep(i, { role: e.target.value })} aria-label={`Stage ${i + 1} approver`} data-testid={`wff-role-${i}`}>{d.roles.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</select>
           {draft.steps.length > 1 && <button className="link small" onClick={() => setDraft({ ...draft, steps: draft.steps.filter((_, j) => j !== i) })} aria-label={`Remove stage ${i + 1}`}><Trash2 size={14} aria-hidden /></button>}
         </div>)}
