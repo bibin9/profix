@@ -37,7 +37,7 @@ test.beforeAll(async ({ browser }) => {
   await page.close()
 })
 
-test('Warehouse: a receipt saved without its batch is refused at Submit; Edit opens the popup with the boxes, and it posts', async ({ page }) => {
+test('Warehouse: a receipt saved without its batch is refused at Submit; Edit opens the form with the boxes, and it posts', async ({ page }) => {
   await signIn(page, 'yousuf')
   // as it was kept before the popup asked: no batch on it
   const d = (await post(page, '/posting-drafts', { docType: 'grn', path: `/purchase-orders/${late.id}/receive`, payload: { date: day(0), lines: [{ lineNo: 1, qty: '8' }] },
