@@ -27,11 +27,14 @@ for (const [name, w] of [['iphone', 390], ['android', 360]] as const) {
       await page.goto('/')
       await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
       await go(page, '#/sales/orders')
-      // the company picker shows only when the Owner works in more than one company (a fresh sample company has one)
-      for (const sel of ['[data-testid="company-select"]', '[data-testid="branch-select"]']) {
-        if (await page.locator(sel).count()) expect(await width(page, sel), sel).toBeGreaterThanOrEqual(150)
-      }
+      // the company picker shows only when the Owner works in more than one company (a fresh sample company has one).
+      // Two pickers get their own row, each at least 150 px; one picker keeps sharing the row with the search, as before,
+      // and is still wide enough for "All branches" (129 px at 360, as on UAT before this change)
       expect(await page.locator('[data-testid="branch-select"]').count()).toBeGreaterThan(0)
+      const two = (await page.locator('[data-testid="company-select"]').count()) > 0
+      for (const sel of two ? ['[data-testid="company-select"]', '[data-testid="branch-select"]'] : ['[data-testid="branch-select"]']) {
+        expect(await width(page, sel), sel).toBeGreaterThanOrEqual(two ? 150 : 125)
+      }
       const order = await page.locator('main .page-header .page-actions > .btn').evaluateAll(bs => bs
         .map(b => ({ t: (b.textContent ?? '').trim(), y: Math.round(b.getBoundingClientRect().top), x: Math.round(b.getBoundingClientRect().left) }))
         .sort((a, b) => a.y - b.y || a.x - b.x).map(b => b.t))
