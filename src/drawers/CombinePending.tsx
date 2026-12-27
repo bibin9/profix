@@ -5,6 +5,7 @@
    is lost when it is closed; once the combined document is posted the form closes and the new document opens.
    Documents go together only from one party, one branch (and store, where goods move) and one currency; the others are
    shown greyed with the reason. Server mode only. */
+import { Packs } from '../components/Packs'
 import { tAttr } from '../lib/i18n'
 import { AdjustTotals, RoundOff, adjustSum, typed, useAdjust, type AdjustForm } from '../components/Adjust'
 import { creditRoundLeft, debitRoundLeft } from '../lib/docTotals'
@@ -217,7 +218,7 @@ export function BillMulti({ supplierId, poIds, fromForm, draft }: { supplierId?:
           <th>{t('Purchase order')}</th><th>{t('Item')}</th><ItemHeads /><th className="num">{t('Received, not billed')}</th><th className="num">{t('Bill now')}</th><th className="num">{t('Unit price')}</th><th className="num">{t('With tax')}</th></tr></thead>
           <tbody>{chosen.map(r => <tr key={k(r)} className={lineOn(r) ? undefined : 'muted'} data-testid={`bill-multi-line-${r.docNo}-${r.lineNo}`}>
             <td className="sel-cell"><SelCheck state={lineOn(r)} onChange={() => setOffLines(s => toggleSel(s, k(r)))} label={`${r.docNo} ${t('line')} ${r.lineNo}`} testid={`bill-multi-line-on-${r.docNo}-${r.lineNo}`} /></td>
-            <td>{r.docNo} · {r.lineNo}</td><td><b>{r.sku}</b> <span className="muted">{r.name}</span></td><ItemCols sku={r.sku} desc={r.description} /><td className="num">{fmtQty(r.toBill)}</td>
+            <td>{r.docNo} · {r.lineNo}</td><td><b>{r.sku}</b> <span className="muted">{r.name}</span></td><ItemCols sku={r.sku} desc={r.description} /><td className="num"><span>{fmtQty(r.toBill)}<Packs sku={r.sku} qty={r.toBill} /></span></td>
             <td className="num"><input type="number" className="amt" min={0} max={r.toBill} disabled={!lineOn(r)} value={qty[k(r)] ?? String(r.toBill)} onChange={e => setQty(x => ({ ...x, [k(r)]: e.target.value }))} aria-label={`${t('Bill now')} ${r.docNo} ${t('line')} ${r.lineNo}`} data-testid={`bill-multi-qty-${r.docNo}-${r.lineNo}`} /></td>
             <td className="num"><input type="number" className="amt" min={0} step="0.01" disabled={!lineOn(r)} value={price[k(r)] ?? String(r.unitPrice)} onChange={e => setPrice(x => ({ ...x, [k(r)]: e.target.value }))} aria-label={`${t('Unit price')} ${r.docNo} ${t('line')} ${r.lineNo}`} data-testid={`bill-multi-price-${r.docNo}-${r.lineNo}`} /></td><td className="num lc-incl" data-label={t('With tax')}><WithTax bare sku={r.sku} excl={Number(price[k(r)] ?? r.unitPrice)} rate={rateFor(r.sku, r.taxCode)} disabled={!lineOn(r)} onExcl={v => setPrice(x => ({ ...x, [k(r)]: String(v) }))} testid={`bill-multi-price-tax-${r.docNo}-${r.lineNo}`} /></td></tr>)}</tbody></table>
         <AdjustTotals sum={sum} a={adj} id="bill-multi" testid="bill-multi-totals" fx={first?.currency ? { currency: first.currency, rate: Number(first.fxRate) } : undefined} />

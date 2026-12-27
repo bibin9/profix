@@ -1,55 +1,43 @@
 /* 27 Dec (client: "tracked by batch, enter batch number and expiry, but couldn't find where to enter"): the batch number, made-on
  * and expiry boxes of a line that brings a batch item into stock. One design on every such form: under the line's quantity, and the
- * form says beside Save what is still to fill in, so a draft is never kept that Submit then refuses. */
+ * form says beside Save what is still to fill in, so a draft is never kept that Submit then refuses. The goods of one line can come
+ * in several batches: Add another batch gives each its own quantity and dates. */
+import { Plus, X } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { t as tx, tf } from '../lib/i18n'
-import type { Data, Item } from '../lib/types'
-
-/** The batch a line comes in with: one batch a line. */
-export interface Lot { batch: string; mfg?: string; expiry?: string }
-/** A line coming into stock, with its batch if one was typed. */
-export interface LotLine { sku: string; qty: number; lot?: Lot; /** the document it is on, where several are received together */ on?: string }
-
-/** Whether the server asks for a batch when this item comes in: tracked by batch, with tracking on for the company. */
-export const takesBatch = (data: Data, it: Item | undefined): boolean => !!it?.batchTracked && data.company.batchTracking !== false
-
-/** What the lines coming in still need before they can be saved, in words, or '' when nothing is missing. */
-export function lotGap(data: Data, items: ReadonlyMap<string, Item>, lines: LotLine[]): string {
-  for (const l of lines) {
-    const it = items.get(l.sku)
-    if (!(l.qty > 0) || !takesBatch(data, it)) continue
-    const sku = l.on ? tf('{sku} on {no}', { sku: l.sku, no: l.on }) : l.sku
-    const batch = !!l.lot?.batch?.trim(), expiry = !it!.hasExpiry || !!l.lot?.expiry
-    if (!batch) return tf(expiry ? '{sku} is tracked by batch: enter its batch number.' : '{sku} is tracked by batch: enter its batch number and expiry date.', { sku })
-    if (!expiry) return tf('{sku}: enter the expiry date of its batch.', { sku })
-    if (it!.hasExpiry && l.lot!.mfg && l.lot!.expiry! <= l.lot!.mfg) return tf('{sku}: the expiry date must be after the made-on date.', { sku })
-  }
-  return ''
-}
+import { fmtQty } from '../lib/util'
+import { addLot, dropLot, lotQtys, partsOf, takesBatch, type Lot, type LotPart } from '../lib/lots'
 
 /** The boxes of one line. Nothing is drawn for an item without batches, or where nothing comes in. */
 export function BatchBoxes({ sku, qty, lot, onChange, testid, id = sku, label = sku }: {
   sku: string; qty: number; lot?: Lot; onChange: (lot: Lot) => void
-  /** the form's own start of each box's test id: po gives po-batch-SKU, po-mfg-SKU and po-exp-SKU */
+  /** the form's own start of each box's test id: po gives po-batch-SKU, po-mfg-SKU and po-exp-SKU; the second batch's end in -2 */
   testid: string; id?: string
   /** what a screen reader calls the line */ label?: string
 }) {
   const { idx, server } = useApp()
   const it = idx.items.get(sku)
   if (!server || !(qty > 0) || !takesBatch(idx.data, it)) return null
-  const set = (p: Partial<Lot>) => onChange({ ...(lot ?? { batch: '' }), ...p })
-  const late = !!lot?.batch?.trim() && !lot.expiry
-  return <div className="po-lot" data-testid={`${testid}-lot-${id}`}>
-    <label><span>{tx('Batch no.')} *</span><input value={lot?.batch ?? ''} placeholder={tx('Batch no.')} aria-label={`Batch for ${label}`} required onChange={e => set({ batch: e.target.value })} data-testid={`${testid}-batch-${id}`} /></label>
-    {it!.hasExpiry && <><label><span>{tx('Made on')}</span><input type="date" value={lot?.mfg ?? ''} aria-label={`Manufacturing date for ${label}`} title={tx('Made on')} onChange={e => set({ mfg: e.target.value })} data-testid={`${testid}-mfg-${id}`} /></label>
-      <label><span>{tx('Expiry')} *</span><input type="date" value={lot?.expiry ?? ''} aria-label={`Expiry for ${label}`} title={tx('Expiry')} required className={late ? 'input-bad' : undefined} onChange={e => set({ expiry: e.target.value })} data-testid={`${testid}-exp-${id}`} /></label>
-      {late && <span className="field-error-msg" data-testid={`${testid}-exp-missing-${id}`}>{tx('Enter the expiry date of the batch.')}</span>}</>}
+  const now: Lot = lot ?? { batch: '' }, parts = partsOf(now), qtys = lotQtys(now, qty), many = parts.length > 1
+  const set = (i: number, p: Partial<LotPart>) => onChange(i === 0 ? { ...now, ...p } : { ...now, more: now.more!.map((x, k) => k === i - 1 ? { ...x, ...p } : x) })
+  const held = Math.round(qtys.reduce((s, n) => s + n, 0) * 10000) / 10000
+  return <div className={many ? 'po-lot po-lots' : 'po-lot'} data-testid={`${testid}-lot-${id}`}>
+    {parts.map((p, i) => {
+      const end = i ? `${id}-${i + 1}` : id, of = many ? `${label}, batch ${i + 1}` : label
+      const late = !!p.batch?.trim() && !p.expiry
+      const boxes = <>
+        <label><span>{tx('Batch no.')} *</span><input value={p.batch ?? ''} placeholder={tx('Batch no.')} aria-label={`Batch for ${of}`} required onChange={e => set(i, { batch: e.target.value })} data-testid={`${testid}-batch-${end}`} /></label>
+        {many && <label><span>{tx('Qty')}{it!.uoms?.length ? ` (${it!.uom})` : ''} *</span><input type="number" min={0} step="any" value={p.qty ?? String(qtys[i])} placeholder={String(qtys[i])} aria-label={`Quantity for ${of}`} required onChange={e => set(i, { qty: e.target.value })} data-testid={`${testid}-lotqty-${end}`} /></label>}
+        {it!.hasExpiry && <><label><span>{tx('Made on')}</span><input type="date" value={p.mfg ?? ''} aria-label={`Manufacturing date for ${of}`} title={tx('Made on')} onChange={e => set(i, { mfg: e.target.value })} data-testid={`${testid}-mfg-${end}`} /></label>
+          <label><span>{tx('Expiry')} *</span><input type="date" value={p.expiry ?? ''} aria-label={`Expiry for ${of}`} title={tx('Expiry')} required className={late ? 'input-bad' : undefined} onChange={e => set(i, { expiry: e.target.value })} data-testid={`${testid}-exp-${end}`} /></label>
+          {late && <span className="field-error-msg" data-testid={`${testid}-exp-missing-${end}`}>{tx('Enter the expiry date of the batch.')}</span>}</>}</>
+      return many ? <div key={i} className="po-lot-part"><div className="po-lot-head"><b>{tf('Batch {n}', { n: i + 1 })}</b>
+        <button type="button" className="icon-btn sm" onClick={() => onChange(dropLot(now, i))} aria-label={tf('Remove batch {n} of {sku}', { n: i + 1, sku: label })} title={tx('Remove')} data-testid={`${testid}-lot-drop-${end}`}><X size={15} /></button></div>{boxes}</div> : <div key={i} className="po-lot-one">{boxes}</div>
+    })}
+    {many && <span className={held === qty ? 'po-lot-sum' : 'po-lot-sum neg'} role="status" data-testid={`${testid}-lot-sum-${id}`}>{tf('{a} of {b} in batches', { a: fmtQty(held), b: fmtQty(qty) })}</span>}
+    <button type="button" className="link small po-lot-add" onClick={() => onChange(addLot(now, qty))} aria-label={tf('Add another batch of {sku}', { sku: label })} data-testid={`${testid}-lot-add-${id}`}><Plus size={13} /> {tx('Add another batch')}</button>
   </div>
 }
 
 /** What is still missing, beside Save. */
 export const LotGapNote = ({ gap, testid = 'lot-gap' }: { gap: string; testid?: string }) => gap ? <p className="field-error-msg" role="status" data-testid={testid}>{gap}</p> : null
-
-/** "Batch B-1 · expires 12 Jan 2027", for a saved draft's lines. */
-export const lotSaid = (b: { batchNo?: string; expiryDate?: string | null }, day: (d: string) => string) =>
-  b.batchNo ? b.expiryDate ? tf('Batch {no}, expires {date}', { no: b.batchNo, date: day(b.expiryDate) }) : tf('Batch {no}', { no: b.batchNo }) : ''
