@@ -7,6 +7,7 @@ export const CPRICES_AR: Record<string, string> = {
   'Choose Excel or CSV file': 'اختر ملف Excel أو CSV',
   'Customer price': 'سعر العميل',
   'Customer price for {sku} saved.': 'تم حفظ سعر العميل للصنف {sku}.',
+  'Last price, {date}': 'آخر سعر، {date}',
   'Customer price until {date}': 'سعر العميل حتى {date}',
   'Customer price, no end date': 'سعر العميل، بلا تاريخ انتهاء',
   'Customer prices': 'أسعار العملاء',
