@@ -2,7 +2,7 @@ import { ss } from '../lib/tenants'
 import { AiBadge } from './AiBadge'
 import { ArrowRight, Boxes, Eye, EyeOff, Globe2, IdCard, Landmark, Lock, ShieldCheck, UserRound, Users } from 'lucide-react'
 import { useApp } from '../lib/store'
-import { t } from '../lib/i18n'
+import { t, tAttr } from '../lib/i18n'
 import { Art, Wordmark } from './Art'
 import { TAGLINE, tagline } from '../lib/brand'
 import { updateCompany } from '../lib/engine'
@@ -72,7 +72,7 @@ export function Login({ onChangeIndustry }: { onChangeIndustry?: () => void } = 
               {onChangeIndustry && <button className="link small" onClick={onChangeIndustry} data-testid="login-change-industry">{ar ? 'تغيير' : 'Change'}</button>}
             </div>
             <div className="login-step"><span className="login-num">2</span><b>{ar ? 'الباقة' : 'Edition'}</b></div>
-            <div className="seg" role="radiogroup" aria-label="Edition">
+            <div className="seg" role="radiogroup" aria-label={tAttr('Edition')}>
               {EDITIONS.map(e => (
                 <button key={e.id} role="radio" aria-checked={ed === e.id} className={`seg-btn${ed === e.id ? ' on' : ''}`} data-testid={`login-edition-${e.id}`}
                   onClick={() => act(d => updateCompany(d, { edition: e.id }))}><b>{e.name}</b><span>{e.who}</span></button>))}
@@ -80,7 +80,7 @@ export function Login({ onChangeIndustry }: { onChangeIndustry?: () => void } = 
             <p className="small muted login-edblurb">{EDITIONS.find(e => e.id === ed)!.blurb} <button className="link" onClick={() => setCmp(true)} data-testid="login-compare">{ar ? 'قارن الباقات' : 'Compare editions'}</button></p>
             {cmp && <EditionCompare onClose={() => setCmp(false)} current={ed} company={data.company.name} />}
             <div className="login-step"><span className="login-num">3</span><b>{ar ? 'الدولة' : 'Country'}</b></div>
-            <select className="login-country" value={countryOf(data.company).id} onChange={e => act(d => setCountry(d, e.target.value as CountryId))} aria-label="Country" data-testid="login-country">
+            <select className="login-country" value={countryOf(data.company).id} onChange={e => act(d => setCountry(d, e.target.value as CountryId))} aria-label={tAttr('Country')} data-testid="login-country">
               {COUNTRY_PACKS.map(c => <option key={c.id} value={c.id}>{c.flag} {c.name} · {c.currency}{c.depth === 'full' ? ' (full pack)' : ''}</option>)}
             </select>
             <div className="login-step"><span className="login-num">4</span><b>{ar ? 'ادخل باسم' : 'Sign in as'}</b></div>

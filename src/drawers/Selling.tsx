@@ -1,3 +1,4 @@
+import { ProgressStrip } from './ProgressPanel'
 import { AdjustTotals, adjustSum, roundShown, useAdjust, type AdjustForm } from '../components/Adjust'
 import { creditRoundLeft } from '../lib/docTotals'
 import { useItemRate } from '../lib/priceTax'
@@ -5,7 +6,7 @@ import { RelatedDocs } from './Related'
 import { ItemCols, ItemHeads } from '../components/ItemFacts'
 import { ReturnedTogether } from './CombinePending'
 import { draftTitle } from '../lib/draftTitle'
-import { t as tx } from '../lib/i18n'
+import { t as tx, tf, tAttr } from '../lib/i18n'
 import { ServerPostings } from './AnyStage'
 import { FxLine } from './Fx'
 import { ItemLink, ProfileLink } from '../components/ProfileLink'
@@ -15,7 +16,7 @@ import { Undo2, Eye } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { creditNoteOnServer, productWording, isReturnRequest, asDraft, type DraftEdit } from '../lib/server'
 import { WarrantyTick } from './ReturnRequest'
-import { Drawer, Field, Section, StatusBadge, DocFacts } from '../components/ui'
+import { Drawer, Field, Section, StatusBadge } from '../components/ui'
 import { Actions, Btn, Postings } from './common'
 import { History } from '../components/Approvals'
 import { createSalesReturn, returnableOnInvoice } from '../lib/selling'
@@ -64,7 +65,7 @@ export function SRNNew({ invoiceId, draft }: { invoiceId: string; draft?: DraftE
         {server ? <AdjustTotals sum={sum} a={adj} id="srn" testid="srn-totals" grand="Credit note" noDiscount fx={inv.fx} />
           : <div className="totals"><span>{tx('Net')} {fmtAED(net)}</span><span>VAT 5% {fmtAED(net * VAT_RATE)}</span><b>{tx('Credit note')} {fmtAED(net * (1 + VAT_RATE))}</b></div>}
       </Section>
-      <div className="form-grid"><Field label="Reason" wide><input value={reason} onChange={e => setReason(e.target.value)} placeholder="e.g. damaged in delivery, wrong item, surplus" data-testid="srn-reason" /></Field></div>
+      <div className="form-grid"><Field label="Reason" wide><input value={reason} onChange={e => setReason(e.target.value)} placeholder={tAttr('e.g. damaged in delivery, wrong item, surplus')} data-testid="srn-reason" /></Field></div>
       <WarrantyTick value={warranty} set={setWarranty} />
       {att.picker}
     </Drawer>
@@ -79,18 +80,18 @@ export function SRNView({ id }: { id: string }) {
   const print = () => printDocument(idx.data, { kind: 'credit-note', no: r.creditNoteNo, date: r.date, customerId: r.customerId, lines: r.lines, roundOff: r.roundOff, meta: [['Against invoice', inv?.no ?? ''], ['Invoice date', inv ? fmtDate(inv.date) : ''], ['Return note', r.no]], note: inv ? `Reason: ${r.reason}. This credit note reduces the amount due on ${inv.no}.` : `Reason: ${r.reason}. This credit is held on the customer's account against future invoices or for refund.`, rate: inv?.zeroRated ? 0 : undefined, ...(inv?.fx ? { fx: inv.fx } : {}) })
   return (
     <Drawer wide del={{ type: 'credit_note', id: r.id }} title={<>{r.creditNoteNo} <StatusBadge status="Credited" /></>} subtitle={<>{r.no} · <ProfileLink type="customers" id={r.customerId} /></>}
-      head={<DocFacts items={[['Date', fmtDate(r.date)], ['Received into', idx.whs.get(r.wh)?.name], ['Reason', r.reason], ['Net', fmtAED(r.net)], ['VAT 5%', fmtAED(r.vat)], ...(r.docDiscount ? [['Discount given back', <span key="d" data-testid="srn-view-discount">{fmtAED(r.docDiscount)}</span>] as [string, React.ReactNode]] : []), ...(r.roundOff ? [['Round off', <span key="r" data-testid="srn-view-round-off">{roundShown(r.roundOff)}</span>] as [string, React.ReactNode]] : []), ['Credit note total', <b key="t">{fmtAED(r.total)}</b>], ['Against invoice', inv?.no ?? 'None: returned without an invoice']]} />}
+      head={<ProgressStrip items={[['Date', fmtDate(r.date)], ['Received into', idx.whs.get(r.wh)?.name], ['Reason', r.reason], ['Net', fmtAED(r.net)], ['VAT 5%', fmtAED(r.vat)], ...(r.docDiscount ? [['Discount given back', <span key="d" data-testid="srn-view-discount">{fmtAED(r.docDiscount)}</span>] as [string, React.ReactNode]] : []), ...(r.roundOff ? [['Round off', <span key="r" data-testid="srn-view-round-off">{roundShown(r.roundOff)}</span>] as [string, React.ReactNode]] : []), ['Credit note total', <b key="t">{fmtAED(r.total)}</b>], ['Against invoice', inv?.no ?? 'None: returned without an invoice']]} of={!!r.invoiceId && { type: 'credit_note', id: r.id }} testid="srn-progress" />}
       top={<><Btn icon={<Eye size={16} />} onClick={print} data-testid="srn-print">Preview / PDF</Btn>
         {/* BR-108 (20 Dec): Email with the credit note's PDF */}
         <EmailButton perm={['sales', 'view']} testid="srn-email" vars={() => { const c = idx.customers.get(r.customerId); return { party: c?.name ?? '', contact: c?.contact ?? '', docNo: r.creditNoteNo, date: fmtDate(r.date), amount: fmtAED(r.total), company: idx.data.company.name } }} pdf={() => printedHtml(print)} doc={server ? { type: 'credit_note', id: r.id } : undefined}
           draft={() => { const c = idx.customers.get(r.customerId); return { to: c?.email ?? '', subject: `Credit note ${r.creditNoteNo}`, attachment: `${r.creditNoteNo}.pdf`,
             body: `Dear ${c?.contact || c?.name || 'customer'},\n\nPlease find attached our credit note ${r.creditNoteNo} dated ${fmtDate(r.date)} for ${fmtAED(r.total)}${inv ? `, against invoice ${inv.no}` : ''}.\n\nKind regards,\n${idx.data.company.name}` } }} /></>}
-      footer={<Actions>{inv && <Btn onClick={() => openDrawer({ kind: 'invoice', id: inv.id })}>Open invoice {inv.no}</Btn>}</Actions>}>
+      footer={<Actions>{inv && <Btn onClick={() => openDrawer({ kind: 'invoice', id: inv.id })}>{tf('Open invoice {no}', { no: inv.no })}</Btn>}</Actions>}>
       <FxLine fx={inv?.fx} total={r.total} what="credit note" />
       <ReturnedTogether side="customer" id={r.id} />
       <Section title="Goods back in stock">
-        <table data-qcols="4" className="dt"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th className="num">{tx('Qty')}</th><th className="num">{tx('Price')}</th><th className="num">{tx('Back at cost')}</th></tr></thead>
-          <tbody>{r.lines.map(l => <tr key={l.sku}><td><ItemLink sku={l.sku} /> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><ItemCols sku={l.sku} desc={l.desc} /><td className="num">{fmtQty(l.qty)}</td><td className="num">{fmtAED(l.price)}</td><td className="num">{fmtAED(l.cost)}</td></tr>)}</tbody></table>
+        <table data-qcols="4" className="dt dt-stack"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th className="num">{tx('Qty')}</th><th className="num">{tx('Price')}</th><th className="num">{tx('Back at cost')}</th></tr></thead>
+          <tbody>{r.lines.map(l => <tr key={l.sku}><td><ItemLink sku={l.sku} /> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><ItemCols sku={l.sku} desc={l.desc} /><td data-stack-label={tx('Qty')} className="num">{fmtQty(l.qty)}</td><td data-stack-label={tx('Price')} className="num">{fmtAED(l.price)}</td><td data-stack-label={tx('Back at cost')} className="num">{fmtAED(l.cost)}</td></tr>)}</tbody></table>
       </Section>
       <EInvoicePanel kind="credit-note" docId={r.id} date={r.date} />
       <Attachments docType="credit_note" docId={r.id} canAdd={can('sales', 'create') || can('finance', 'create')} />

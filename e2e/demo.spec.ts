@@ -2714,7 +2714,8 @@ test('zoho-inspired extras: recurring rent, customer advance applied, bank rules
 test('sales flow: sales order, then the tax invoice from the order, then the delivery note from the invoice', async ({ page }, info) => {
   await page.goto('/#/sales/orders')
   await page.getByRole('button', { name: 'New sales order' }).first().click()
-  await expect(page.getByTestId('flow-strip')).toContainText('Delivery note')
+  await expect(page.getByTestId('so-customer')).toBeAttached()
+  await expect(page.getByTestId('flow-strip')).toHaveCount(0) // hidden with the step bar (26 Dec)
   // keep the store the form opened with: picking a customer can bring their usual store (UX review 11 Dec, problem 11)
   const shipFrom2662 = await page.getByTestId('so-wh').inputValue()
   await page.getByTestId('so-customer').selectOption({ index: 2 })

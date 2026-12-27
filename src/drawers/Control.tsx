@@ -1,10 +1,11 @@
-import { t as tx, tf } from '../lib/i18n'
+import { ProgressStrip, type OwnStep } from './ProgressPanel'
+import { t as tx, tf, tAttr } from '../lib/i18n'
 import { useEffect, useState } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { useApp } from '../lib/store'
 import type { Asset } from '../lib/types'
-import { Drawer, Section, KV, StatusBadge, Field, AsideBlock, AsideRow, DocHead } from '../components/ui'
+import { Drawer, Section, KV, StatusBadge, Field, AsideBlock, AsideRow } from '../components/ui'
 import { Btn, Actions, Postings } from './common'
 import { History } from '../components/Approvals'
 import { WorkflowBar } from '../components/Customize'
@@ -86,7 +87,7 @@ function AssetForm({ opened }: { opened?: Asset }) {
     <Drawer title={a ? tf('Edit {name}', { name: a.no }) : 'Add a fixed asset'} cancel={!!a} subtitle="Record something bought to use for years, not to resell. The purchase itself is booked through its bill or a journal."
       footer={<Actions><Btn perm={['finance', 'post']} variant="primary" disabled={busy} onClick={save} data-testid="asset-save">{a ? 'Save changes' : 'Add asset'}</Btn></Actions>}>
       <div className="form-grid">
-        <Field label="Name" required><input value={f.name} onChange={set('name')} placeholder="Forklift, laptop, delivery van…" data-testid="asset-name" /></Field>
+        <Field label="Name" required><input value={f.name} onChange={set('name')} placeholder={tAttr('Forklift, laptop, delivery van…')} data-testid="asset-name" /></Field>
         <Field label="Category"><select value={f.category} onChange={set('category')} data-testid="asset-category">{[...new Set(['Equipment', 'Warehouse equipment', 'Vehicles', 'Furniture', 'IT equipment', 'Buildings', f.category])].map(c => <option key={c}>{c}</option>)}</select></Field>
         <Field label="Account" required hint={stays}>{held ? <input value={`${f.account} · ${idx.data.accounts.find(x => x.code === f.account)?.name ?? ''}`} disabled data-testid="asset-account" /> : <MasterSelect kind="account" accountType="Asset" newOnServer value={f.account} onChange={v => setF(s => ({ ...s, account: v }))} testid="asset-account">{fixed.map(x => <option key={x.code} value={x.code}>{x.code} · {x.name}</option>)}</MasterSelect>}</Field>
         <Field label="Cost centre" required hint={stays}>{held ? <input value={idx.data.branches.find(b => b.id === f.branchId)?.name ?? f.branchId} disabled data-testid="asset-branch" /> : <MasterSelect kind="branch" newOnServer value={f.branchId} onChange={v => setF(s => ({ ...s, branchId: v }))} testid="asset-branch">{branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect>}</Field>
@@ -113,8 +114,9 @@ export function ClaimView({ id }: { id: string }) {
   const steps = [{ label: 'Submitted', sub: fmtDate(c.date), state: 'done' as const },
     { label: c.status === 'Rejected' ? 'Rejected' : 'Approved', sub: c.decidedOn ? fmtDate(c.decidedOn) : '', state: c.decidedOn ? 'done' as const : 'current' as const },
     { label: 'Reimbursed', sub: c.paidOn ? fmtDate(c.paidOn) : '', state: c.paidOn ? 'done' as const : c.status === 'Approved' ? 'current' as const : 'todo' as const }]
+  const path: OwnStep[] = steps.slice(0, c.status === 'Rejected' ? 2 : 3).map((s, i) => ({ ...s, who: 'Finance', ...(i === 1 && c.decidedOn ? { sub: [fmtDate(c.decidedOn), c.decidedBy ? name(c.decidedBy) : ''].filter(Boolean).join(' · ') } : {}), ...(i === 1 && c.status === 'Rejected' ? { state: 'stopped' as const } : {}) }))
   return (
-    <Drawer wide title={<>{c.no} <StatusBadge status={c.status} /></>} subtitle={emp?.name} head={<DocHead steps={c.status === 'Rejected' ? undefined : steps} items={[['Submitted', fmtDate(c.date)], !!c.decidedOn && [c.status === 'Rejected' ? 'Rejected' : 'Approved', fmtDate(c.decidedOn)], !!c.paidOn && ['Reimbursed', fmtDate(c.paidOn)], ['Total', fmtAED(claimTotal(c))], ['Branch', idx.data.branches.find(b => b.id === emp?.branchId)?.name ?? ''], ['Reimbursed from', c.bankAccount ? idx.data.accounts.find(a => a.code === c.bankAccount)?.name ?? '' : '—']]} />}
+    <Drawer wide title={<>{c.no} <StatusBadge status={c.status} /></>} subtitle={emp?.name} head={<ProgressStrip bar={c.status === 'Rejected' ? undefined : steps} items={[['Submitted', fmtDate(c.date)], !!c.decidedOn && [c.status === 'Rejected' ? 'Rejected' : 'Approved', fmtDate(c.decidedOn)], !!c.paidOn && ['Reimbursed', fmtDate(c.paidOn)], ['Total', fmtAED(claimTotal(c))], ['Branch', idx.data.branches.find(b => b.id === emp?.branchId)?.name ?? ''], ['Reimbursed from', c.bankAccount ? idx.data.accounts.find(a => a.code === c.bankAccount)?.name ?? '' : '—']]} steps={path} testid="claim-progress" />}
       aside={<AsideBlock title="Claim"><AsideRow label="Expenses">{fmtAED(claimTotal(c) - vat)}</AsideRow><AsideRow label="VAT recoverable">{fmtAED(vat)}</AsideRow><AsideRow label="Total">{fmtAED(claimTotal(c))}</AsideRow>{c.decidedBy ? <AsideRow label="Decided by">{name(c.decidedBy)}</AsideRow> : null}</AsideBlock>}
       footer={c.status === 'Submitted' || c.status === 'Approved' ? <Actions>
         {c.status === 'Submitted' && <><Btn perm={['finance', 'post']} variant="danger" disabled={busy} onClick={() => decide(false, `${c.no} rejected.`)} data-testid="claim-reject">Reject</Btn>
@@ -123,9 +125,9 @@ export function ClaimView({ id }: { id: string }) {
       </Actions> : undefined}>
       <WorkflowBar doctype="claim" id={c.id} />
       {c.status === 'Rejected' && <p className="banner warn small">Rejected: {c.note}</p>}
-      <div className="dt-wrap"><table className="dt"><thead><tr><th>{tx('Expense')}</th><th>{tx('Account')}</th><th className="num">{tx('Amount')}</th><th className="num">{tx('VAT')}</th></tr></thead>
-        <tbody>{c.lines.map((l, i) => <tr key={i}><td>{l.description}</td><td>{l.account} · {idx.data.accounts.find(a => a.code === l.account)?.name}</td><td className="num">{fmtAED(l.amount)}</td><td className="num">{l.vat ? fmtAED(l.vat) : '—'}</td></tr>)}</tbody></table></div>
-      {c.status === 'Submitted' && <Field label="Note (required to reject)"><input value={note} onChange={e => setNote(e.target.value)} placeholder="Receipt missing, not a business expense…" data-testid="claim-note" /></Field>}
+      <div className="dt-wrap"><table className="dt dt-stack"><thead><tr><th>{tx('Expense')}</th><th>{tx('Account')}</th><th className="num">{tx('Amount')}</th><th className="num">{tx('VAT')}</th></tr></thead>
+        <tbody>{c.lines.map((l, i) => <tr key={i}><td>{l.description}</td><td data-stack-label={tx('Account')}>{l.account} · {idx.data.accounts.find(a => a.code === l.account)?.name}</td><td data-stack-label={tx('Amount')} className="num">{fmtAED(l.amount)}</td><td data-stack-label={tx('VAT')} className="num">{l.vat ? fmtAED(l.vat) : '—'}</td></tr>)}</tbody></table></div>
+      {c.status === 'Submitted' && <Field label="Note (required to reject)"><input value={note} onChange={e => setNote(e.target.value)} placeholder={tAttr('Receipt missing, not a business expense…')} data-testid="claim-note" /></Field>}
       {c.status === 'Approved' && <Field label="Pay from"><MasterSelect kind="bank" newOnServer value={bank} onChange={v => setBank(v)} testid="claim-bank">{idx.data.accounts.filter(a => a.bank).map(a => <option key={a.code} value={a.code}>{a.name}</option>)}</MasterSelect></Field>}
       {c.journalId && <p className="small"><button className="link" onClick={() => openDrawer({ kind: 'journal', id: c.journalId! })}>{tx('See the expense journal')}</button></p>}
       <RecordDetails ledger={server && can('finance', 'view') && c.status !== 'Submitted' && c.status !== 'Rejected'}>{server && can('finance', 'view') && c.status !== 'Submitted' && c.status !== 'Rejected' && <Postings sourceId={c.id} />}
@@ -169,11 +171,11 @@ export function ClaimNew({ draft }: { draft?: DraftEdit } = {}) {
         onSaved={id => { setNewEmp(false); void claimEmployeesOnServer().then(r => { setSrvEmps(r); setEmp(id) }, () => setEmp(id)) }} />}
       <table className="dt jv-table line-cards"><thead><tr><th>{tx('What for')}</th><th>{tx('Account')}</th><th className="num">{tx('Amount (before VAT)')}</th><th>{tx('Tax invoice')}</th><th /></tr></thead>
         <tbody>{lines.map((l, i) => <tr key={i}>
-          <td className="lc-item" data-label={tx('What for')}><input value={l.description} onChange={e => set(i, 'description', e.target.value)} placeholder={tx('Taxi to customs')} data-testid={`claim-desc-${i}`} aria-label={`Description line ${i + 1}`} /></td>
-          <td className="lc-info" data-label={tx('Account')}><MasterSelect kind="account" accountType="Expense" newOnServer noOpen value={l.account} onChange={v => set(i, 'account', v)} aria-label={`Account line ${i + 1}`} testid={`claim-acc-${i}`}>{exp.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</MasterSelect></td>
-          <td className="num" data-label={tx('Amount (before VAT)')}><input type="number" min={0} step="0.01" className="amt" value={l.amount} onChange={e => set(i, 'amount', e.target.value)} data-testid={`claim-amt-${i}`} aria-label={`Amount line ${i + 1}`} /></td>
-          <td data-label={tx('Tax invoice')}><input type="checkbox" checked={l.withVat} onChange={e => set(i, 'withVat', e.target.checked)} aria-label={`VAT line ${i + 1}`} data-testid={`claim-vat-${i}`} /></td>
-          <td className="lc-remove">{lines.length > 1 && <button className="icon-btn" onClick={() => setLines(ls => ls.filter((_, j) => j !== i))} aria-label={`Remove line ${i + 1}`}><Trash2 size={16} /></button>}</td></tr>)}</tbody></table>
+          <td className="lc-item" data-label={tx('What for')}><input value={l.description} onChange={e => set(i, 'description', e.target.value)} placeholder={tx('Taxi to customs')} data-testid={`claim-desc-${i}`} aria-label={tf('Description line {n}', { n: i + 1 })} /></td>
+          <td className="lc-info" data-label={tx('Account')}><MasterSelect kind="account" accountType="Expense" newOnServer noOpen value={l.account} onChange={v => set(i, 'account', v)} aria-label={tf('Account line {n}', { n: i + 1 })} testid={`claim-acc-${i}`}>{exp.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</MasterSelect></td>
+          <td className="num" data-label={tx('Amount (before VAT)')}><input type="number" min={0} step="0.01" className="amt" value={l.amount} onChange={e => set(i, 'amount', e.target.value)} data-testid={`claim-amt-${i}`} aria-label={tf('Amount line {n}', { n: i + 1 })} /></td>
+          <td data-label={tx('Tax invoice')}><input type="checkbox" checked={l.withVat} onChange={e => set(i, 'withVat', e.target.checked)} aria-label={tf('VAT line {n}', { n: i + 1 })} data-testid={`claim-vat-${i}`} /></td>
+          <td className="lc-remove">{lines.length > 1 && <button className="icon-btn" onClick={() => setLines(ls => ls.filter((_, j) => j !== i))} aria-label={tf('Remove line {n}', { n: i + 1 })}><Trash2 size={16} /></button>}</td></tr>)}</tbody></table>
       <button className="link small" onClick={() => setLines(ls => [...ls, { account: '6700', description: '', amount: '', withVat: false }])}><Plus size={13} /> {tx('Add line')}</button>
     </Drawer>
   )

@@ -7,7 +7,8 @@ import { BOMView, BOMNew, WOView, WONew } from './Manufacturing'
 import { ProjectView, ProjectNew, TimeNew, ServiceView, ServiceNew } from './Projects'
 import { ServerProjectView, ServerProjectNew, ServerTimeNew, ServerServiceView, ServerServiceNew, ServerTaskEdit } from './ServerProjects'
 import { SERVER } from '../lib/server'
-import { ServerMRView } from '../pages/ServerProcurement'
+import { Keep } from '../components/Keep'
+import { ServerMRView, ServerRFQView } from '../pages/ServerProcurement'
 import { AssetView, AssetNew, ClaimView, ClaimNew } from './Control'
 import { PDCView, PDCNew } from './Cheques'
 import { STEView, STENew, LCVView, LCVNew } from './StockDocs'
@@ -33,9 +34,10 @@ import { SalesMulti } from './SalesMulti'
 import { DNView } from '../pages/DeliveryNotes'
 import { BillMulti, QuoteMulti, ReturnMulti } from './CombinePending'
 import { EnquiryView, EnquiryNew, QuoteNew, QuoteView } from './Quotes'
-import { MRView, MRNew, RFQView, RFQNew, PRNView, PRNNew } from './Buying'
+import { MRView, MRNew, RFQView, RFQNew, RFQAddSuppliers, PRNView, PRNNew } from './Buying'
 import { ReturnRequestView } from './ReturnRequest'
 import { BillView, BillNew, SupplierPay, PaymentView, JournalView, JournalNew, WaitingReceipts } from './Books'
+import { VatBox } from './VatBox'
 import { EmployeeView, LeaveNew, PayrollView, Payslip } from './People'
 import { DepositView } from './Deposit'
 import { OrderAdvanceNew } from './OrderAdvance'
@@ -70,7 +72,7 @@ const TXN = new Set<DrawerSpec['kind']>([
   // well: masters, CRM, projects, assets, manufacturing, HR. A "+ New" popup over a document stays a popup (quick).
   'item-new', 'item-edit', 'party-new', 'party-edit', 'warehouse-new', 'warehouse-edit', 'unit-new', 'branch-new', 'branch-edit', 'account-new', 'bank-new', 'salesman-new', 'account', 'group',
   'deal', 'deal-new', 'deal-edit', 'lead', 'lead-new', 'lead-import', 'lead-merge', 'customer-merge', 'campaign-new', 'contact-new', 'activity-new', 'message-new', 'ticket', 'ticket-new', 'wo', 'wo-new', 'bom', 'bom-new', 'project', 'project-new', 'project-edit', 'time-new', 'time-edit', 'service', 'service-new', 'service-edit', 'task-edit',
-  'asset', 'asset-new', 'asset-edit', 'grni', 'stock-figure', 'leave-new', 'payroll', 'payslip'])
+  'asset', 'asset-new', 'asset-edit', 'grni', 'vat-box', 'stock-figure', 'leave-new', 'payroll', 'payslip'])
 
 /** Screens that create a transaction: Reset (start the form again) and Cancel sit beside Save (9 Dec request).
  *  Masters and their "+ New" popups are not in it; nor are views of saved documents. */
@@ -88,7 +90,6 @@ export function Drawers() {
   let from = drawers.length - 1
   while (from > 0 && drawers[from].keep) from--
   return <>{drawers.map((d, i) => {
-    if (i < from) return null
     const top = i === drawers.length - 1
     // a "+ New …" popup or a linked record opened on top (keep) leaves the document underneath in view, dimmed and
     // inert, so the user still sees the invoice or order they are filling in (8 Dec: "new item not coming properly")
@@ -96,7 +97,7 @@ export function Drawers() {
     const id = i + ':' + JSON.stringify(d)
     const n = resets[id] ?? 0
     const reset = isCreate(d) ? () => setResets(r => ({ ...r, [id]: (r[id] ?? 0) + 1 })) : null
-    return <DrawerTop.Provider key={id} value={top}><DrawerFull.Provider value={isFull(d)}><DrawerTxn.Provider value={TXN.has(d.kind)}><DrawerReset.Provider value={reset}><DrawerSpecOf.Provider value={d}><div style={{ display: top || under ? 'contents' : 'none' }} inert={!top} aria-hidden={top ? undefined : true} data-under={under || undefined}>{one(d, 'd' + i + (n ? 'r' + n : ''))}</div></DrawerSpecOf.Provider></DrawerReset.Provider></DrawerTxn.Provider></DrawerFull.Provider></DrawerTop.Provider>
+    return <DrawerTop.Provider key={id} value={top}><DrawerFull.Provider value={isFull(d)}><DrawerTxn.Provider value={TXN.has(d.kind)}><DrawerReset.Provider value={reset}><DrawerSpecOf.Provider value={d}><Keep panel shown={i >= from}><div style={{ display: top || under ? 'contents' : 'none' }} inert={!top} aria-hidden={top ? undefined : true} data-under={under || undefined}>{one(d, 'd' + i + (n ? 'r' + n : ''))}</div></Keep></DrawerSpecOf.Provider></DrawerReset.Provider></DrawerTxn.Provider></DrawerFull.Provider></DrawerTop.Provider>
   })}</>
 }
 function one(d: DrawerSpec, k: string) {
@@ -147,9 +148,10 @@ function one(d: DrawerSpec, k: string) {
     case 'quote': return <OlderDoc key={k} kind="quote" id={d.id}><QuoteView id={d.id} /></OlderDoc>
     case 'mr': return SERVER ? <ServerMRView key={k} id={d.id} /> : <MRView key={k} id={d.id} />
     case 'mr-new': return <MRNew key={k} />
-    case 'rfq': return <RFQView key={k} id={d.id} />
+    case 'rfq': return SERVER ? <ServerRFQView key={k} id={d.id} /> : <RFQView key={k} id={d.id} />
     case 'rfq-new': return <RFQNew key={k} />
     case 'rfq-ask': return <RFQNew key={k} preset={d.preset} />
+    case 'rfq-suppliers': return <RFQAddSuppliers key={k} id={d.id} no={d.no} invited={d.invited} />
     case 'prn': return <PRNView key={k} id={d.id} />
     case 'retreq': return <ReturnRequestView key={k} id={d.id} />
     case 'ste': return <OlderDoc key={k} kind="ste" id={d.id}><STEView id={d.id} /></OlderDoc>
@@ -199,6 +201,7 @@ function one(d: DrawerSpec, k: string) {
     case 'bill': return <BillView key={k} id={d.id} />
     case 'bill-new': return d.draftOf ? <DraftLoader key={k} id={d.draftOf} amend={d.amendPosted}>{x => <BillNew draft={x} />}</DraftLoader> : <BillNew key={k} poId={d.poId} supplierId={d.supplierId} einv={d.einv} />
     case 'grni': return <WaitingReceipts key={k} />
+    case 'vat-box': return <VatBox key={k} {...d} />
     case 'stock-figure': return <StockFigureDocs key={k} sku={d.sku} wh={d.wh} figure={d.figure} />
     case 'supplier-pay': return d.draftOf ? <DraftLoader key={k} id={d.draftOf} amend={d.amendPosted}>{x => <SupplierPay draft={x} />}</DraftLoader> : <SupplierPay key={k} supplierId={d.supplierId} billId={d.billId} />
     case 'payment': return <PaymentView key={k} id={d.id} />

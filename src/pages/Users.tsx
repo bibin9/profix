@@ -9,7 +9,7 @@ import { patchUserOnServer, resetUserPasswordOnServer, roleOnServer, SERVER_MODU
 import { uid } from '../lib/util'
 import { PLAN_USERS } from '../lib/tenants'
 import { editionName, editionOf } from '../lib/industry'
-import { t as tr, tf } from '../lib/i18n'
+import { t as tr, tf, tAttr } from '../lib/i18n'
 import { permGroups, permTally, roleUserCount } from '../lib/roleSummary'
 import { mergeUserPatch, serverUserPatch, toggleBranch, type UserPatch } from '../lib/userEdit'
 
@@ -90,7 +90,7 @@ export function UsersRoles() {
   const [docsDraft, setDocsDraft] = useState<Record<string, boolean>>({})
   const docsOf = (r: Role) => (r.id in docsDraft ? docsDraft[r.id]! : !!r.roleDocsOnly)
   const setDocs = (r: Role, v: boolean) => setDocsDraft(d => { const out = { ...d }; if (v === !!r.roleDocsOnly) delete out[r.id]; else out[r.id] = v; return out })
-  const dropPerms = (id: string) => { setPermDraft(d => { const out = { ...d }; delete out[id]; return out }); setDocsDraft(d => { const out = { ...d }; delete out[id]; return out }); setNoStockDraft(d => { const out = { ...d }; delete out[id]; return out }); setCrmDraft(d => { const out = { ...d }; delete out[id]; return out }) }
+  const dropPerms = (id: string) => { setPermDraft(d => { const out = { ...d }; delete out[id]; return out }); setDocsDraft(d => { const out = { ...d }; delete out[id]; return out }); setNoStockDraft(d => { const out = { ...d }; delete out[id]; return out }); setCrmDraft(d => { const out = { ...d }; delete out[id]; return out }); setCostDraft(d => { const out = { ...d }; delete out[id]; return out }) }
   // CRM stage 0: which leads, deals, activities and enquiries the role sees; waits for Save role too
   const [crmDraft, setCrmDraft] = useState<Record<string, NonNullable<Role['crmScope']>>>({})
   const crmOf = (r: Role) => crmDraft[r.id] ?? r.crmScope ?? 'all'
@@ -99,7 +99,11 @@ export function UsersRoles() {
   const [noStockDraft, setNoStockDraft] = useState<Record<string, boolean>>({})
   const noStockOf = (r: Role) => r.id === 'owner' || (r.id in noStockDraft ? noStockDraft[r.id]! : !!r.deliverNoStock)
   const setNoStock = (r: Role, v: boolean) => setNoStockDraft(d => { const out = { ...d }; if (v === !!r.deliverNoStock) delete out[r.id]; else out[r.id] = v; return out })
-  const dirty = (r: Role) => !!permDraft[r.id] || r.id in docsDraft || r.id in noStockDraft || r.id in crmDraft
+  // client, 26 Dec: what items were bought for, in the item dropdown; shown to every role until it is hidden here
+  const [costDraft, setCostDraft] = useState<Record<string, boolean>>({})
+  const costOf = (r: Role) => r.id === 'owner' || (costDraft[r.id] ?? r.showItemCost !== false)
+  const setCost = (r: Role, v: boolean) => setCostDraft(d => { const out = { ...d }; if (v === (r.showItemCost !== false)) delete out[r.id]; else out[r.id] = v; return out })
+  const dirty = (r: Role) => !!permDraft[r.id] || r.id in costDraft || r.id in docsDraft || r.id in noStockDraft || r.id in crmDraft
   // screen by screen (16 Dec, like WB ERP): each module opens to its screens, each with its own ticks
   const [openMods, setOpenMods] = useState<ReadonlySet<string>>(new Set())
   const toggleMod = (id: string) => setOpenMods(o => { const n = new Set(o); if (n.has(id)) n.delete(id); else n.add(id); return n })
@@ -117,7 +121,7 @@ export function UsersRoles() {
     return scr ? tf('{name}: {on} of {of} module permissions, and rights on {n} single screens', { name: r.name, on: k.on, of: k.of, n: scr }) : tf('{name}: {on} of {of} permissions', { name: r.name, on: k.on, of: k.of }) }
   const saveRole = (r: Role) => { if (!dirty(r)) return
     const perms = permDraft[r.id] ?? r.perms, roleDocsOnly = docsOf(r)
-    if (server) void serverAct(() => roleOnServer({ ...r, perms, roleDocsOnly, ...(r.id in noStockDraft ? { deliverNoStock: noStockDraft[r.id] } : {}), ...(r.id in crmDraft ? { crmScope: crmDraft[r.id] } : {}) }), `${r.name} saved.`).then(x => { if (x !== undefined) dropPerms(r.id) })
+    if (server) void serverAct(() => roleOnServer({ ...r, perms, roleDocsOnly, ...(r.id in noStockDraft ? { deliverNoStock: noStockDraft[r.id] } : {}), ...(r.id in crmDraft ? { crmScope: crmDraft[r.id] } : {}), ...(r.id in costDraft ? { showItemCost: costDraft[r.id] } : {}) }), `${r.name} saved.`).then(x => { if (x !== undefined) dropPerms(r.id) })
     else if (act(d => { const y = d.roles.find(z => z.id === r.id)!; y.perms = perms; y.roleDocsOnly = roleDocsOnly }, `${r.name} saved.`) !== false) dropPerms(r.id) }
   // a module's screens in the grid: Home and Help always open, so they are not listed
   const screensOfModule = (m: typeof MODULES[number]) => m.pages.filter(pg => !(m.id === 'reports' && (pg.id === 'home' || pg.id === 'help')))
@@ -160,11 +164,11 @@ export function UsersRoles() {
         {userList.pager}
       </Section>
       <Section title="Role permissions" actions={<Btn size="sm" perm={['settings', 'create']} data-testid="role-add" onClick={() => { const id = uid('role'); if (server) { void serverAct(() => roleOnServer({ id, name: 'New role', description: 'Custom role', locked: false, perms: { reports: ['view'] } as Role['perms'] }), 'Role added. Name it and tick what it may do.').then(r => { if (r) setRoleId(id) }); return } act(d => { d.roles.push({ id, name: 'New role', description: 'Custom role', perms: Object.fromEntries(MODULES.map(m => [m.id, m.id === 'reports' ? ['view'] : []])) as Role['perms'] }) }); setRoleId(id) }}>Add role</Btn>}>
-        <div className="seg role-tabs" role="tablist">{data.roles.map(r => <button key={r.id} role="tab" aria-selected={r.id === role.id} className={r.id === role.id ? 'on' : ''} onClick={() => setRoleId(r.id)} title={tallyText(r)}>{r.name} <span className="muted small">{data.users.filter(u => u.roleId === r.id).length}</span>{roleUserCount(data.users, r.id) === 0 && <span className="role-unused small" data-testid={`role-unused-${r.id}`}>{tr('Not in use')}</span>}{dirty(r) && <span className="unsaved-dot" title="Changes not saved yet" role="img" aria-label="not saved"> •</span>}</button>)}</div>
+        <div className="seg role-tabs" role="tablist">{data.roles.map(r => <button key={r.id} role="tab" aria-selected={r.id === role.id} className={r.id === role.id ? 'on' : ''} onClick={() => setRoleId(r.id)} title={tallyText(r)}>{r.name} <span className="muted small">{data.users.filter(u => u.roleId === r.id).length}</span>{roleUserCount(data.users, r.id) === 0 && <span className="role-unused small" data-testid={`role-unused-${r.id}`}>{tr('Not in use')}</span>}{dirty(r) && <span className="unsaved-dot" title={tAttr('Changes not saved yet')} role="img" aria-label={tAttr('not saved')}> •</span>}</button>)}</div>
         <div className="role-head">
           {server ? <input className="cell-in role-name" value={roleName?.id === role.id ? roleName.name : role.name} disabled={!editable || role.locked || !within(role)} onChange={e => setRoleName({ id: role.id, name: e.target.value })}
-            onBlur={() => { if (roleName?.id === role.id && roleName.name.trim() && roleName.name !== role.name) void serverAct(() => roleOnServer({ ...role, name: roleName.name }), 'Role renamed.').then(() => setRoleName(null)) }} aria-label="Role name" data-testid="role-name" />
-            : <input className="cell-in role-name" value={role.name} disabled={!editable || role.locked} onChange={e => act(d => { d.roles.find(r => r.id === role.id)!.name = e.target.value })} aria-label="Role name" />}
+            onBlur={() => { if (roleName?.id === role.id && roleName.name.trim() && roleName.name !== role.name) void serverAct(() => roleOnServer({ ...role, name: roleName.name }), 'Role renamed.').then(() => setRoleName(null)) }} aria-label={tAttr('Role name')} data-testid="role-name" />
+            : <input className="cell-in role-name" value={role.name} disabled={!editable || role.locked} onChange={e => act(d => { d.roles.find(r => r.id === role.id)!.name = e.target.value })} aria-label={tAttr('Role name')} />}
           {role.locked && <Badge tone="navy"><Lock size={11} /> Full access, not editable</Badge>}
           <span className="muted small">{role.description}</span>
         </div>
@@ -196,6 +200,15 @@ export function UsersRoles() {
             </select>
           </Field>
           <span className="small muted">{tr('Goods may go out before they are received. It works only where Settings > Workflow Studio > Sales allows delivery without stock. Only the Owner gives this right.')}</span>
+        </div>}
+        {server && <div className="role-docs" data-testid="role-item-cost">
+          <Field label="Purchase cost in the item dropdown">
+            <select value={costOf(role) ? 'yes' : 'no'} disabled={!editable || role.locked || !within(role)} onChange={e => setCost(role, e.target.value === 'yes')} data-testid="role-item-cost-pick">
+              <option value="yes">{tr('Shown')}</option>
+              <option value="no">{tr('Hidden')}</option>
+            </select>
+          </Field>
+          <span className="small muted">{tr('What is left of each purchase and what it cost, beside the item while it is picked. Hidden: the role sees the stock in each warehouse only.')}</span>
         </div>}
         <div className="perm-tools" data-testid="perm-tools">
           <input type="search" className="cell-in" placeholder={tr('Find a screen')} value={screenFind} onChange={e => setScreenFind(e.target.value)} aria-label={tr('Find a screen')} data-testid="perm-find" />
@@ -245,8 +258,8 @@ export function UsersRoles() {
           <Btn variant="primary" disabled={busy || !ch.length} data-testid={`user-save-${u0.id}`} onClick={() => saveUser(u0, p)}>Save</Btn>
           <Btn data-testid={`user-cancel-${u0.id}`} onClick={() => setEditing(null)}>Cancel</Btn></>}>
           <div className="form-grid" data-testid="user-edit">
-            <Field label="Name"><input value={u.name} disabled={!editable || server} onChange={e => edit({ name: e.target.value })} aria-label="User name" data-testid="user-edit-name" /></Field>
-            <Field label="Email"><input type="email" value={u.email} disabled={!editable || server} onChange={e => edit({ email: e.target.value })} aria-label="Email" data-testid="user-edit-email" /></Field>
+            <Field label="Name"><input value={u.name} disabled={!editable || server} onChange={e => edit({ name: e.target.value })} aria-label={tAttr('User name')} data-testid="user-edit-name" /></Field>
+            <Field label="Email"><input type="email" value={u.email} disabled={!editable || server} onChange={e => edit({ email: e.target.value })} aria-label={tAttr('Email')} data-testid="user-edit-email" /></Field>
             <Field label="Role"><select disabled={!rowEditable(u0)} value={u.roleId} onChange={e => edit({ roleId: e.target.value })} aria-label={`Role for ${u0.name}`} data-testid="user-edit-role">{data.roles.filter(r => r.id === u0.roleId || within(r)).map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</select></Field>
             <Field label="Branch access"><div className="branch-checks">
               <label className="check"><input type="checkbox" disabled={!rowEditable(u0)} checked={u.branches === 'all'} onChange={e => edit({ branches: e.target.checked ? 'all' : [data.branches[0].id] })} data-testid="user-edit-all-branches" /> {tr('All')}</label>

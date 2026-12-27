@@ -1,4 +1,5 @@
 /* Sales › Packages & Shipments: pack posted deliveries into boxes, hand them to a van or courier, record who received them. */
+import { tAttr } from '../lib/i18n'
 import { useState } from 'react'
 import { Box, CheckCircle2, PackageCheck, Truck, Undo2, AlertTriangle, ExternalLink, Eye } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -41,7 +42,7 @@ export function PackagesPage() {
       {late.length > 0 && <div className="callout warn" data-testid="pkg-late"><AlertTriangle size={16} aria-hidden /> <span><b>{late.length} shipment{late.length > 1 ? 's are' : ' is'} late:</b> {late.map(p => `${p.no} to ${cust(p.customerId)} (expected ${fmtDate(p.shipment!.expected)})`).join(', ')}. Call the carrier or the driver, then mark it delivered when the customer signs.</span></div>}
 
       <div className="toolbar slim">
-        <div className="seg" role="tablist" aria-label="Show">{([['queue', `To pack (${queue.length})`], ['Packed', 'Packed'], ['Shipped', 'Shipped'], ['Delivered', 'Delivered'], ['all', 'All packages']] as [Tab, string][]).map(([k, l]) =>
+        <div className="seg" role="tablist" aria-label={tAttr('Show')}>{([['queue', `To pack (${queue.length})`], ['Packed', 'Packed'], ['Shipped', 'Shipped'], ['Delivered', 'Delivered'], ['all', 'All packages']] as [Tab, string][]).map(([k, l]) =>
           <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)} data-testid={`pkg-tab-${k}`}>{l}</button>)}</div>
       </div>
 
@@ -85,9 +86,9 @@ function PackForm({ deliveryId, onClose, onSaved }: { deliveryId: string; onClos
         <div className="form-grid">
           <Field label="Boxes or pallets"><input type="number" min={1} step={1} value={f.boxes} onChange={e => setF({ ...f, boxes: e.target.value })} data-testid="pkg-boxes" /></Field>
           <Field label="Total weight (kg)" hint="Couriers charge by weight"><input inputMode="decimal" value={f.weight} onChange={e => setF({ ...f, weight: e.target.value })} data-testid="pkg-weight" /></Field>
-          <Field label="Size (optional)"><input value={f.dims} onChange={e => setF({ ...f, dims: e.target.value })} placeholder="e.g. 60×40×40 cm, or 120×80 pallet" data-testid="pkg-dims" /></Field>
+          <Field label="Size (optional)"><input value={f.dims} onChange={e => setF({ ...f, dims: e.target.value })} placeholder={tAttr('e.g. 60×40×40 cm, or 120×80 pallet')} data-testid="pkg-dims" /></Field>
           <Field label="Packed on"><input type="date" value={f.date} onChange={e => setF({ ...f, date: e.target.value })} /></Field>
-          <Field label="Note for the driver (optional)" wide><input value={f.notes} onChange={e => setF({ ...f, notes: e.target.value })} placeholder="e.g. Fragile, keep upright. Gate 3, call the store keeper on arrival." /></Field>
+          <Field label="Note for the driver (optional)" wide><input value={f.notes} onChange={e => setF({ ...f, notes: e.target.value })} placeholder={tAttr('e.g. Fragile, keep upright. Gate 3, call the store keeper on arrival.')} /></Field>
         </div>
         <div className="inline-form"><Btn variant="primary" disabled={busy} icon={<Box size={14} />} onClick={save} data-testid="pkg-save">Save package</Btn><FormCtl dirty={JSON.stringify(f) !== JSON.stringify(pkBlank())} onReset={() => setF(pkBlank())} onCancel={onClose} /></div>
       </div>
@@ -109,11 +110,11 @@ function PackageDetail({ pk, onClose }: { pk: Package; onClose: () => void }) {
     <Section title={<>{pk.no} · {d.customers.find(c => c.id === pk.customerId)?.name} <Badge tone={stTone(pk.status, late)}>{late ? 'Late' : pk.status}</Badge></>} actions={<>
       <Btn icon={<Eye size={14} />} onClick={() => printView(d, packageSlipView(pk))} data-testid="pkg-print">Package slip</Btn><Btn onClick={onClose}>Close</Btn></>}>
       <div data-testid="pkg-detail">
-        <div className="stepper" role="group" aria-label="Package progress">{(['Packed', 'Shipped', 'Delivered'] as const).map(s => <button key={s} disabled className={['Packed', 'Shipped', 'Delivered'].indexOf(s) <= ['Packed', 'Shipped', 'Delivered'].indexOf(pk.status) ? 'on' : ''}>{s}</button>)}</div>
+        <div className="stepper" role="group" aria-label={tAttr('Package progress')}>{(['Packed', 'Shipped', 'Delivered'] as const).map(s => <button key={s} disabled className={['Packed', 'Shipped', 'Delivered'].indexOf(s) <= ['Packed', 'Shipped', 'Delivered'].indexOf(pk.status) ? 'on' : ''}>{s}</button>)}</div>
         <div className="kv-grid">
           <div><span className="muted small">Sales order</span><b>{so ? <button className="link" onClick={() => openDrawer({ kind: 'so', id: so.id })}>{so.no}</button> : '—'}</b></div>
           <div><span className="muted small">Packed</span><b>{fmtDate(pk.date)} · {pk.boxes} box{pk.boxes > 1 ? 'es' : ''} · {pk.weightKg} kg{pk.dims ? ` · ${pk.dims}` : ''}</b></div>
-          {pk.shipment && <div><span className="muted small">Shipment {pk.shipment.no}</span><b>{pk.shipment.carrier} {pk.shipment.tracking || pk.shipment.driver || ''} {url && <a href={url} target="_blank" rel="noreferrer" aria-label="Track on the carrier's site"><ExternalLink size={13} /></a>}</b></div>}
+          {pk.shipment && <div><span className="muted small">Shipment {pk.shipment.no}</span><b>{pk.shipment.carrier} {pk.shipment.tracking || pk.shipment.driver || ''} {url && <a href={url} target="_blank" rel="noreferrer" aria-label={tAttr("Track on the carrier's site")}><ExternalLink size={13} /></a>}</b></div>}
           {pk.shipment && <div><span className="muted small">Shipped / expected</span><b className={late ? 'neg' : ''}>{fmtDate(pk.shipment.date)} → {fmtDate(pk.shipment.expected)}{pk.shipment.charge ? ` · ${fmtAED(pk.shipment.charge)}` : ''}</b></div>}
           {pk.delivered && <div><span className="muted small">Delivered</span><b>{fmtDate(pk.delivered.date)}, received by {pk.delivered.receivedBy}</b></div>}
         </div>
@@ -126,7 +127,7 @@ function PackageDetail({ pk, onClose }: { pk: Package; onClose: () => void }) {
           <div className="form-grid" data-testid="pkg-ship-form">
             <Field label="Carrier"><select value={ship.carrier} onChange={e => setShip({ ...ship, carrier: e.target.value as Carrier })} data-testid="pkg-carrier">{CARRIERS.map(c => <option key={c}>{c}</option>)}</select></Field>
             {courier && <Field label="Tracking (airway bill) number"><input value={ship.tracking} onChange={e => setShip({ ...ship, tracking: e.target.value })} data-testid="pkg-tracking" /></Field>}
-            {ship.carrier === 'Own van' && <Field label="Driver or van"><input value={ship.driver} onChange={e => setShip({ ...ship, driver: e.target.value })} placeholder="e.g. Van 3 · Suresh" data-testid="pkg-driver" /></Field>}
+            {ship.carrier === 'Own van' && <Field label="Driver or van"><input value={ship.driver} onChange={e => setShip({ ...ship, driver: e.target.value })} placeholder={tAttr('e.g. Van 3 · Suresh')} data-testid="pkg-driver" /></Field>}
             {ship.carrier !== 'Customer collects' && <Field label="Shipping charge (AED)" hint="What the courier bills you; leave 0 for your own van"><input inputMode="decimal" value={ship.charge} onChange={e => setShip({ ...ship, charge: e.target.value })} data-testid="pkg-charge" /></Field>}
             <Field label="Ship date"><input type="date" value={ship.date} onChange={e => setShip({ ...ship, date: e.target.value })} /></Field>
             <Field label="Expected delivery"><input type="date" value={ship.expected} onChange={e => setShip({ ...ship, expected: e.target.value })} data-testid="pkg-expected" /></Field>
@@ -139,8 +140,8 @@ function PackageDetail({ pk, onClose }: { pk: Package; onClose: () => void }) {
         {canPost && pk.status === 'Shipped' && <>
           <h4>Mark delivered</h4>
           <div className="inline-form" data-testid="pkg-deliver-form">
-            <input value={recv.by} onChange={e => setRecv({ ...recv, by: e.target.value })} placeholder="Received by, as on the signed note" aria-label="Received by" data-testid="pkg-received-by" style={{ minWidth: 260 }} />
-            <input value={recv.note} onChange={e => setRecv({ ...recv, note: e.target.value })} placeholder="Note (optional)" aria-label="Note" />
+            <input value={recv.by} onChange={e => setRecv({ ...recv, by: e.target.value })} placeholder={tAttr('Received by, as on the signed note')} aria-label={tAttr('Received by')} data-testid="pkg-received-by" style={{ minWidth: 260 }} />
+            <input value={recv.note} onChange={e => setRecv({ ...recv, note: e.target.value })} placeholder={tAttr('Note (optional)')} aria-label={tAttr('Note')} />
             <Btn variant="primary" disabled={busy} icon={<CheckCircle2 size={14} />} onClick={() => act(dd => markDelivered(dd, pk.id, { receivedBy: recv.by, note: recv.note }, user.id), 'Marked delivered.')} data-testid="pkg-delivered">Delivered</Btn>
           </div>
         </>}

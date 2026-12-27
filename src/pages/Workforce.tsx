@@ -1,3 +1,5 @@
+import { t as tx } from '../lib/i18n'
+import { tAttr } from '../lib/i18n'
 import { useState } from 'react'
 import { CreditCard, Plane, FileSignature } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -25,7 +27,7 @@ export function FinalSettlement() {
       <Section title={<span><FileSignature size={16} aria-hidden /> Final settlement</span>}>
         <p className="small muted">Under the 2021 UAE labour law, resignation and termination earn the same gratuity; dismissal under Article 44 forfeits it. Leave is encashed on basic pay; whoever cuts the notice short pays the other for the days not worked.</p>
         <div className="form-grid" data-testid="fs-form">
-          <Field label="Employee"><select value={empId} onChange={x => setEmp(x.target.value)} data-testid="fs-emp"><option value="">Choose…</option>{active.map(e => <option key={e.id} value={e.id}>{e.name} · {e.designation}</option>)}</select></Field>
+          <Field label="Employee"><select value={empId} onChange={x => setEmp(x.target.value)} data-testid="fs-emp"><option value="">{tx('Choose…')}</option>{active.map(e => <option key={e.id} value={e.id}>{e.name} · {e.designation}</option>)}</select></Field>
           <Field label="Reason"><select value={p.reason} onChange={x => set('reason', x.target.value as Separation)} data-testid="fs-reason">{SEPARATIONS.map(s => <option key={s}>{s}</option>)}</select></Field>
           <Field label="Last working day"><input type="date" value={p.lastDay} onChange={x => set('lastDay', x.target.value)} /></Field>
           {num('noticeDays', 'Notice period (days)', '30 to 90')}
@@ -69,7 +71,7 @@ export function SalaryAccounts() {
       <DataTable compact cols={[{ key: 'name', label: 'Employee' }, { key: 'designation', label: 'Role' }, { key: 'method', label: 'Paid to', render: r => r.method === 'card' ? <Badge tone="blue">Payroll card</Badge> : <Badge>Bank</Badge> }, { key: 'via', label: 'Bank / agent' }, { key: 'acct', label: 'Account' }, { key: 'routing', label: 'Routing' },
         ...(can('hr', 'create') ? [{ key: 'x', label: '', noSort: true, noCsv: true, render: (r: Row) => r.method === 'card'
           ? <button className="link small" onClick={() => setIban({ id: String(r._id), v: '' })}>Move to bank</button>
-          : <select value="" onChange={x => x.target.value && act(dd => issuePayrollCard(dd, String(r._id), x.target.value as CardProvider, user.id), 'Payroll card issued.')} aria-label={`Issue a payroll card to ${r.name}`} data-testid={`sa-card-${r._id}`}><option value="">Issue card…</option>{CARD_PROVIDERS.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select> }] : [])]}
+          : <select value="" onChange={x => x.target.value && act(dd => issuePayrollCard(dd, String(r._id), x.target.value as CardProvider, user.id), 'Payroll card issued.')} aria-label={`Issue a payroll card to ${r.name}`} data-testid={`sa-card-${r._id}`}><option value="">{tx('Issue card…')}</option>{CARD_PROVIDERS.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select> }] : [])]}
         rows={active.map(e => { const a = wpsAccount(e); return { _id: e.id, name: e.name, designation: e.designation, method: e.payMethod ?? 'bank', via: a.via, acct: a.account ? `••••${a.account.slice(-4)}` : '—', routing: a.routing } })} />
     </Section>
   )
@@ -92,9 +94,9 @@ export function MissionVisas() {
         rows={list.map(m => ({ _id: m.e.id, name: m.e.name, project: m.project ? `${m.project.no} ${m.project.name}` : '—', start: m.e.missionStart ?? '', until: m.e.visaExpiry, left: m.daysLeft, renewed: !!m.e.missionRenewed }))}
         onRowClick={r => openDrawer({ kind: 'employee', id: String(r._id) })} highlight={r => Number(r.left) < 15} empty="No mission visa workers." />
       {can('hr', 'create') && projects.length > 0 && <div className="inline-form mv-form" data-testid="mv-form">
-        <select value={f.empId} onChange={x => setF({ ...f, empId: x.target.value })} aria-label="Worker" data-testid="mv-emp"><option value="">Worker…</option>{d.employees.filter(e => e.status !== 'Left' && e.visaType !== 'Mission' && e.visaType !== 'National').map(e => <option key={e.id} value={e.id}>{e.name}</option>)}</select>
-        <select value={f.projectId} onChange={x => setF({ ...f, projectId: x.target.value })} aria-label="Project">{projects.map(p => <option key={p.id} value={p.id}>{p.no} {p.name}</option>)}</select>
-        <input type="date" value={f.start} onChange={x => setF({ ...f, start: x.target.value })} aria-label="Start" />
+        <select value={f.empId} onChange={x => setF({ ...f, empId: x.target.value })} aria-label={tAttr('Worker')} data-testid="mv-emp"><option value="">{tx('Worker…')}</option>{d.employees.filter(e => e.status !== 'Left' && e.visaType !== 'Mission' && e.visaType !== 'National').map(e => <option key={e.id} value={e.id}>{e.name}</option>)}</select>
+        <select value={f.projectId} onChange={x => setF({ ...f, projectId: x.target.value })} aria-label={tAttr('Project')}>{projects.map(p => <option key={p.id} value={p.id}>{p.no} {p.name}</option>)}</select>
+        <input type="date" value={f.start} onChange={x => setF({ ...f, start: x.target.value })} aria-label={tAttr('Start')} />
         <Btn variant="primary" onClick={() => act(dd => startMission(dd, f.empId, { projectId: f.projectId, start: f.start }, user.id), 'Mission visa recorded for 90 days.')} data-testid="mv-start">Start mission visa</Btn>
       </div>}
     </Section>

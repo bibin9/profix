@@ -319,7 +319,7 @@ export const invoicesAhead = (o: readonly SaleOrder[]) => o.includes('invoice_fi
 
 export interface Rules {
   /** sales: block = stop over the limit (Finance can release), approval = send for approval instead, off = no limit check */
-  creditLimit?: 'block' | 'approval' | 'off'
+  creditLimit?: 'block' | 'approval' | 'refuse' | 'warn' | 'off'
   partialDelivery?: boolean
   partialInvoice?: boolean
   /** Client list 23 Dec (DN-04): goods may go out on a delivery note before the store holds them, by a role with that right.
@@ -485,7 +485,7 @@ export function parseOverride(flow: Flow, raw: unknown): Override {
     steps: z.record(z.string(), z.enum(['mandatory', 'optional', 'disabled'])).optional(),
     skips: z.array(SkipZ).max(20).optional(),
     rules: z.object({
-      creditLimit: z.enum(['block', 'approval', 'off']).optional(),
+      creditLimit: z.enum(['block', 'approval', 'refuse', 'warn', 'off']).optional(),
       partialDelivery: z.boolean().optional(), partialInvoice: z.boolean().optional(), partialReceipt: z.boolean().optional(), deliverNoStock: z.boolean().optional(), depositAuto: z.enum(['off', 'order', 'all']).optional(),
       numbering: z.enum(['company', 'branch']).optional(),
       mandatoryFields: z.record(z.string(), z.array(z.string()).max(10)).optional(),

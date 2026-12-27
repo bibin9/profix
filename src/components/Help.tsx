@@ -13,7 +13,7 @@ import { GETTING_STARTED, GLOSSARY, type Para } from '../lib/help/basics'
 import { WORKFLOWS, type Click, type Workflow } from '../lib/help/workflows'
 import { SCREEN_HELP, type ScreenHelp } from '../lib/help/screens'
 import { printHtml } from '../lib/printDoc'
-import { t } from '../lib/i18n'
+import { t, tAttr } from '../lib/i18n'
 import { markHintSeen } from './FirstHint'
 
 const RANK: Record<EditionId, number> = { starter: 0, business: 1, enterprise: 2 }
@@ -89,7 +89,7 @@ export function HelpButton() {
             {/* round 12: a report lists its own keys first; the voucher keys still open on top of any screen (UAT 15 Dec) */}
             {h.keys?.length ? <><h4>{t('Keys on this screen')}</h4>
               <ul className="plain small" data-testid="help-screen-keys">{h.keys.map(k => <li key={k.key}><kbd>{k.key}</kbd> {t(k.label)}</li>)}</ul></> : null}
-            <h4>{t(h.keys?.length ? 'From any screen (as in Tally)' : 'Keyboard shortcuts (as in Tally)')}</h4>
+            <h4>{t(h.keys?.length ? 'From any screen' : 'Keyboard shortcuts')}</h4>
             <ul className="plain small">{TALLY_KEYS.map(k => <li key={k.key}><kbd>{k.key}</kbd> {t(k.label)}</li>)}</ul></div>
         </div>
         <div className="drawer-foot"><button className="btn" onClick={() => manual('screen-' + key)} data-testid="help-manual"><BookOpen size={16} /> {t('Open the full user manual')}</button></div>
@@ -129,11 +129,11 @@ export function HelpPage() {
       <div className="page-head"><div><h1>{t('Help & User Manual')}</h1><p className="muted">Written for people using an ERP for the first time: what each screen is for, click-by-click steps and the full workflows. {scopeLine}</p></div>
         <button className="btn" onClick={() => printHtml(manualHtml(data.company.name, guides, flows, mods.flatMap(x => x.keys)), 'manual')} data-testid="help-print"><Printer size={16} /> Print or save as PDF</button></div>
       <div className="help-tools">
-        <label className="help-search"><Search size={16} aria-hidden /><input value={q} onChange={e => setQ(e.target.value)} placeholder="Search the manual, for example: post-dated cheque, return, VAT" aria-label="Search the manual" data-testid="help-search" /></label>
+        <label className="help-search"><Search size={16} aria-hidden /><input value={q} onChange={e => setQ(e.target.value)} placeholder={tAttr('Search the manual, for example: post-dated cheque, return, VAT')} aria-label={tAttr('Search the manual')} data-testid="help-search" /></label>
         <label className="small"><input type="checkbox" checked={everything} onChange={e => setEverything(e.target.checked)} data-testid="help-all" /> Show all industries and editions</label>
       </div>
       <div className={cx('help-layout', toc.off && 'help-toc-off')}>
-        <SlideSide s={toc} stack={760} label="Contents" away="Slide the contents away" back="Slide the contents back" testid="help-toc"><nav className="help-toc" aria-label="Contents">
+        <SlideSide s={toc} stack={760} label="Contents" away="Slide the contents away" back="Slide the contents back" testid="help-toc"><nav className="help-toc" aria-label={tAttr('Contents')}>
           <b>Contents</b>
           {guides.length > 0 && <button className="link" onClick={() => jump('start')}>1. Getting started</button>}
           {flows.length > 0 && <button className="link" onClick={() => jump('flows')}>2. Workflows ({flows.length})</button>}

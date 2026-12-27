@@ -1,6 +1,7 @@
 /* Stock count (moved out of the page on 22 Dec so a saved count can be opened again): the sheet is the same on the page and in
  * the Edit panel of a count saved as a draft. PROfix save concept: Save keeps the counted quantities as a draft; Submit posts the
  * differences, worked out on the server against the stock at that moment. */
+import { tAttr } from '../lib/i18n'
 import { useMemo, useState } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
 import { compoundHint, growChars, growOnFocus, parseQty, qtyTip } from '../lib/units'
@@ -57,7 +58,7 @@ export function CountSheet({ c: { whs, wh, pickWh, counts, setCounts, blind, set
   return <>
       <div className="toolbar slim">
         <label className="tf"><span>Warehouse</span><MasterSelect kind="warehouse" newOnServer value={wh} onChange={pickWh} testid="count-wh">{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></label>
-        <label className="tf"><span>Find or scan</span><input value={q} onChange={e => setQ(e.target.value)} placeholder="SKU, name or barcode" /></label>
+        <label className="tf"><span>Find or scan</span><input value={q} onChange={e => setQ(e.target.value)} placeholder={tAttr('SKU, name or barcode')} /></label>
         <label className="check-row" style={{ margin: 0 }}><input type="checkbox" checked={blind} onChange={e => setBlind(e.target.checked)} data-testid="count-blind" /> Blind count (hide system quantities)</label>
         <Btn size="sm" onClick={() => setCounts(Object.fromEntries(sheet.map(s => [s.sku, String(s.book)])))} data-testid="count-fill">Fill with system quantities</Btn>
         <div className={cx('ob-check', diffs.length ? 'warn' : 'ok')} data-testid="count-summary"><span>{diffs.length} differences</span><b>{fmtAED(value)}</b></div>

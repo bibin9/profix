@@ -165,10 +165,10 @@ function useSalesCard(on: boolean, scope: Scope, range: ReturnType<typeof period
 
 export function HomePage({ search }: { search?: ReactNode }) {
   const app = useApp()
-  const { idx, prefs, can, shown, pagesOf, navigate, data, role, openDrawer, user, branchesAllowed, toast } = app
+  const { idx, prefs, can, shown, pagesOf, navigate, data, role, openDrawer, user, branchesAllowed, toast, screenOpen } = app
   const goReport = useGoReport()
   const viewOnly = isScreenBased(role.perms)
-  const opens = (m: ModuleId, p: string) => (m === 'reports' || shown(m)) && pagesOf(m).some(x => x.id === p) && !editionHidesPage(data.company, m, p)
+  const opens = (m: ModuleId, p: string) => (m === 'reports' || shown(m)) && screenOpen(m, p) && pagesOf(m).some(x => x.id === p) && !editionHidesPage(data.company, m, p)
   // the kind of user, from what the role may do (roles can be renamed or made up, so not from the role's name)
   const focus: Starter = role.id === 'owner' || can('settings', 'view') ? 'owner' : can('finance', 'post') ? 'finance' : can('inventory', 'post') ? 'warehouse'
     : can('sales', 'create') ? 'sales' : can('hr', 'create') ? 'hr' : 'owner'

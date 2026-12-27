@@ -213,7 +213,7 @@ test('every new English line has Arabic, and nothing already translated changed'
     lines.push(...REPORT_KEYS.map(k => k.label), ...REPORT_TERMS.flatMap(x => [x.term, x.meaning]), ...Object.values(COLUMN_HELP), ...TALLY_KEYS.map(k => k.label))
     for (const term of new Set(Object.values(REPORT_HELP).flatMap(h => h.terms ?? []))) lines.push(GLOSSARY.find(g => g.term === term)!.meaning)
     for (const s of ['Words on this screen', 'Tips', 'Common mistakes', 'Help for', 'How to use this screen', 'Close help', 'Where this screen fits', 'Keys on this screen',
-      'From any screen (as in Tally)', 'Open help', 'Dismiss this tip', 'Show the last 90 days', 'Clear all filters', 'Hide it from the bars', 'Show it', 'Reserved elsewhere', 'No stock elsewhere'])
+      'From any screen', 'Open help', 'Dismiss this tip', 'Show the last 90 days', 'Clear all filters', 'Hide it from the bars', 'Show it', 'Reserved elsewhere', 'No stock elsewhere'])
       lines.push(s)
     const missing = lines.filter(s => !ARABIC.test(t(s)) && !ARABIC.test(rw(s)))
     assert.deepEqual(missing, [])

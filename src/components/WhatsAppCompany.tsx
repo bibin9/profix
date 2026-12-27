@@ -2,6 +2,7 @@
    layout of the one that opens the user's own WhatsApp: the number, the template, the message as it will read, then what became of it. */
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { useBackLayer } from '../lib/backLayer'
 import { AlertTriangle, Eye, MessageCircle, Paperclip, Send, X } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { t as tx, tf } from '../lib/i18n'
@@ -15,6 +16,7 @@ import { WaSentBefore, WaServerStatus, waWhen } from './WaSentBefore'
 
 export function WhatsAppCompanySend({ draft, state: first, doc, pdf: pdfHtml, onClose, onSent, onOwn, record }: { draft: WaDraft; state: WaDocState; doc: { type: WaDocType; id: string }; pdf?: () => string; onClose: () => void; onSent?: (m: WaMessage) => void; onOwn: () => void
   record?: { stop: boolean; done: (r: WaDocSent) => void } }) {
+  useBackLayer(onClose)
   const { idx, user, can, navigate, closeAllDrawers, toast } = useApp()
   const [state, setState] = useState(first)
   const customer = idx.data.customers.find(c => c.id === draft.customerId)

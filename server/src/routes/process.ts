@@ -7,7 +7,7 @@ import { can, canBranch, seesStockCost, forbidden, notFound, badRequest, conflic
 import { me } from '../app.js'
 import { CRM_POSITIONS, SALE_ORDERS, BUY_ORDERS, CATALOG, canonical, EVENTS, FLOWS, GATES, DOC_TYPES, STAFF_DOCS, WHOLE_COMPANY, MASTERS, MASTER_WHAT, TRIGGERS, isMaster, defaultDef, applyOverride, FIELDS, POSITIONS, testsOf, type ApprovalRule, type FieldId, type Flow, type Override, type DocType } from '../process/model.js'
 import * as proc from '../process/engine.js'
-import { checkRefs, draftRev, heldBySchedule, loadTemplate, parseDef, publishDraft, publishDue, requireNoDeptActions, requireSame, startActions, type TplRow, type VerRow } from '../process/versions.js'
+import { checkRefs, draftRev, ensureTemplates, heldBySchedule, loadTemplate, parseDef, publishDraft, publishDue, requireNoDeptActions, requireSame, startActions, type TplRow, type VerRow } from '../process/versions.js'
 import { changeAct, changeOn } from '../process/masters.js'
 import { BOXES, masterTask, MODULE_TASKS, taskDetail, tasks } from '../process/tasks.js'
 import { calendarFor, dubai, HoursZ, USUAL_HOURS, type Hours } from '../process/calendar.js'
@@ -52,17 +52,6 @@ async function calendarSetup(tx: Tx, companyId: string) {
   const own = rows.find(r => !r.branch_id)
   const holidays = (await tx.query<{ id: string; name: string; from: string; to: string; branchId: string | null }>(`SELECT id, name, from_date::text AS "from", to_date::text AS "to", branch_id AS "branchId" FROM work_holiday WHERE company_id=$1 ORDER BY from_date, name, id`, [companyId])).rows
   return { active: own?.active ?? false, hours: own?.hours ?? USUAL_HOURS, version: own?.version ?? 0, branches: rows.filter(r => r.branch_id).map(r => ({ branchId: r.branch_id, hours: r.hours })), holidays }
-}
-
-/** Every company has its company-level template per flow; one created after the migration gets them on first read. */
-async function ensureTemplates(tx: Tx, companyId: string) {
-  const have = new Set((await tx.query<{ flow: string }>(`SELECT flow FROM process_template WHERE company_id=$1 AND scope_kind='company'`, [companyId])).rows.map(r => r.flow))
-  for (const flow of FLOWS) {
-    if (have.has(flow)) continue
-    await tx.query(`INSERT INTO process_template (company_id, id, flow, scope_kind) VALUES ($1,$2,$3,'company') ON CONFLICT DO NOTHING`, [companyId, `pt-${flow}`, flow])
-    await tx.query(`INSERT INTO process_version (company_id, id, template_id, version_no, status, definition, note, published_at) VALUES ($1,$2,$3,1,'published','{}'::jsonb,'Default: the flows as they worked before Process Setup', now()) ON CONFLICT DO NOTHING`,
-      [companyId, `pv-${flow}-1`, `pt-${flow}`])
-  }
 }
 
 export async function processRoutes(app: FastifyInstance) {

@@ -170,7 +170,7 @@ test('phone: the next-step buttons wrap at the top of the order, More opens unde
   await openPanel(page, { kind: 'so', id: so.id }, '#/sales/orders')
   await expect(next(page)).toBeVisible()
   const nb = await next(page).boundingBox()
-  expect(nb!.y).toBeLessThan(400)
+  expect(nb!.y + nb!.height).toBeLessThan(560) // under the order's own details, which stand here since 26 Dec, and still on the first screen
   await shot(page, '14-phone-so-next-steps-top')
   await openPanel(page, { kind: 'po', id: po.id }, '#/procurement/orders')
   await expect(next(page).getByTestId('po-pay-advance')).toBeVisible()

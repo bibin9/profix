@@ -5,7 +5,7 @@ import { useApp, type Route } from '../lib/store'
 import type { Data, ModuleId } from '../lib/types'
 import { DEMO } from '../lib/seed'
 import { cx } from '../lib/util'
-import { t } from '../lib/i18n'
+import { t, tAttr } from '../lib/i18n'
 
 /** A snapshot of record counts when the presenter started, so each step can tell whether it was done in this session. */
 type Base = Record<string, number>
@@ -173,14 +173,14 @@ export function DemoGuide({ nav }: { collapsed: boolean; nav?: boolean }) {
   const stepList = (id: string, steps: Step[]) => <ol>{steps.map((s, i) => {
     const here = s.go && route.module === s.go.module && (route.page ?? '') === (s.go.page ?? '')
     return <li key={i} className={s.done ? 'done' : ''}><span className="tick">{s.done ? <Check size={13} /> : i + 1}</span><span className="demo-step">{s.label}</span>
-      {s.go && !here && <button className="icon-btn demo-go" aria-label={`Go: ${s.label}`} title="Take me there" onClick={() => go(s.go)} data-testid={`demo-go-${id}-${i}`}><ArrowRight size={14} /></button>}</li>
+      {s.go && !here && <button className="icon-btn demo-go" aria-label={`Go: ${s.label}`} title={tAttr('Take me there')} onClick={() => go(s.go)} data-testid={`demo-go-${id}-${i}`}><ArrowRight size={14} /></button>}</li>
   })}</ol>
   return (
     <div className={cx('demo-guide', nav && 'in-nav', open && 'open')}>
       {open && (
         <div className="demo-card" role="dialog" aria-label={full ? 'Full walkthrough' : 'Client Demo'} data-testid="demo-card">
           {!full ? <>
-            <div className="demo-head"><b>{t('Client Demo')} · 3 minutes</b><button className="icon-btn" onClick={() => setOpen(false)} aria-label="Close Client Demo"><X size={16} /></button></div>
+            <div className="demo-head"><b>{t('Client Demo')} · 3 minutes</b><button className="icon-btn" onClick={() => setOpen(false)} aria-label={tAttr('Close Client Demo')}><X size={16} /></button></div>
             <p className="small muted demo-intro">Three steps that show the whole idea. Click an arrow to go there.</p>
             {stepList('start', startSteps)}
             <div className="demo-foot">
@@ -188,7 +188,7 @@ export function DemoGuide({ nav }: { collapsed: boolean; nav?: boolean }) {
               <button className="link small" onClick={() => app.signOut()} data-testid="demo-back-start">Back to start</button>
               <button className="link small" onClick={() => setPrefs(p => ({ ...p, demoGuide: false }))}>Hide</button></div>
           </> : <>
-            <div className="demo-head"><button className="link small" onClick={() => setFull(false)} data-testid="demo-back-short">← {t('Client Demo')}</button><b>Full walkthrough · {walk.reduce((s, x) => s + x.minutes, 0)} min</b><button className="icon-btn" onClick={() => setOpen(false)} aria-label="Close walkthrough"><X size={16} /></button></div>
+            <div className="demo-head"><button className="link small" onClick={() => setFull(false)} data-testid="demo-back-short">← {t('Client Demo')}</button><b>Full walkthrough · {walk.reduce((s, x) => s + x.minutes, 0)} min</b><button className="icon-btn" onClick={() => setOpen(false)} aria-label={tAttr('Close walkthrough')}><X size={16} /></button></div>
             <div className="demo-tabs" role="tablist">
               {walk.map(s => { const d = s.steps.filter(x => x.done).length; return (
                 <button key={s.id} role="tab" aria-selected={cur.id === s.id} className={cx('demo-tab', cur.id === s.id && 'on', d === s.steps.length && 'all')} onClick={() => setTab(s.id)} data-testid={`demo-tab-${s.id}`}>

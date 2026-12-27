@@ -31,6 +31,15 @@ export const fxAmount = (aed: number, fx?: { rate: number }) => (fx ? Math.round
 const DP: Record<string, number> = { KWD: 3, BHD: 3, OMR: 3, JOD: 3, TND: 3, LYD: 3, IQD: 3, JPY: 0, KRW: 0, VND: 0, CLP: 0, ISK: 0, UGX: 0 }
 export const currencyDp = (currency: string) => DP[currency] ?? 2
 export const fmtFx = (amount: number, currency: string) => { const dp = currencyDp(currency); return `${currency} ${amount.toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp })}` }
+/** Lines typed in a foreign currency, as the books take them: each at the rate, a fils or two of rounding on the largest line of
+ *  the short side (the server's and the demo's own rule when the journal is posted). */
+export function inBooks(lines: { debit: number; credit: number }[], rate: number) {
+  const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
+  const out = lines.map(l => ({ debit: r2(l.debit * rate), credit: r2(l.credit * rate) }))
+  const typedGap = r2(lines.reduce((s, l) => s + l.debit - l.credit, 0)), gap = r2(out.reduce((s, l) => s + l.debit - l.credit, 0))
+  if (gap && !typedGap) { const side = gap > 0 ? 'credit' : 'debit'; const big = [...out].filter(l => l[side] > 0).sort((a, b) => b[side] - a[side])[0]; if (big) big[side] = r2(big[side] + Math.abs(gap)) }
+  return out
+}
 /** How a rate reads, base per one unit of the currency: "1 EUR = 4.05 AED" (MC-04). */
 export const rateDirection = (currency: string, rate: number | string) => `1 ${currency} = ${Number(rate)} ${currencyCode()}`
 /** Currencies a company's books may be kept in, chosen when the company is created. */

@@ -1,4 +1,6 @@
+import { t as tx } from '../lib/i18n'
 import { useRef, useState, type SelectHTMLAttributes } from 'react'
+import { t, tAttr } from '../lib/i18n'
 import { useApp } from '../lib/store'
 import { catNewOnServer } from '../lib/server'
 import { catNodes, treeOrder } from '../lib/catalogue'
@@ -29,10 +31,10 @@ export function CategorySelect({ value, onChange, testid = 'item-cat', blank = '
   }
   return (
     <span className="ms-pick">
-      <select {...rest} ref={selRef} value={value} data-testid={testid} title={canEdit ? 'Alt+C: add a category' : undefined}
+      <select {...rest} ref={selRef} value={value} data-testid={testid} title={canEdit ? tAttr('Alt+C: add a category') : undefined}
         onKeyDown={e => { if (e.altKey && e.code === 'KeyC' && canEdit) { e.preventDefault(); setAdding({ name: '', parentId: value }) } rest.onKeyDown?.(e) }}
         onChange={e => { if (e.target.value === NEW) setAdding({ name: e.target.dataset.typed?.trim() ?? '', parentId: value }); else onChange(e.target.value) }}>
-        {blank !== false && <option value="">{blank}</option>}
+        {blank !== false && <option value="">{t(blank)}</option>}
         {canEdit && <option value={NEW}>+ New category…</option>}
         {opts.map(n => <option key={n.id} value={n.id}>{n.path}{n.active ? '' : ' (inactive)'}</option>)}
       </select>
@@ -45,7 +47,7 @@ export function CategorySelect({ value, onChange, testid = 'item-cat', blank = '
             onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); save() } }} data-testid={`${testid}-new-name`} /></Field>
           <Field label="Under" hint="Leave as Top level for a new main category">
             <select value={adding.parentId} onChange={e => setAdding({ ...adding, parentId: e.target.value })} data-testid={`${testid}-new-parent`}>
-              <option value="">Top level</option>
+              <option value="">{tx('Top level')}</option>
               {treeOrder(all).map(n => <option key={n.id} value={n.id}>{n.path}</option>)}
             </select></Field>
         </div>

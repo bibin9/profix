@@ -3,7 +3,9 @@
 // click a group to see its items and an item to see the invoices, credit notes and stock behind its figures; a document
 // opens in its own panel on top. Figures come from the server (posted documents and the stock ledger) for the branches
 // the user works in. Each item is counted once and quantities are only added within one unit.
+import { t as tx } from '../lib/i18n'
 import { docColour } from '../lib/letterhead'
+import { tAttr } from '../lib/i18n'
 import { PRINT_TAGLINE } from '../lib/brand'
 import { DateSlicer } from '../components/DateSlicer'
 import { useEffect, useState } from 'react'
@@ -170,9 +172,9 @@ export function ServerCatalogueReportsPage() {
         </>} />
       {opts.err && <EmptyState art="lock" title="Not for your role">{opts.err}</EmptyState>}
       {o && <div className={cx('rb', side.off && 'rb-side-off')}>
-        <SlideSide s={side} stack={1000} label="Reports" away="Slide the report list away" back="Slide the report list back" testid="cr-list"><aside className="rb-side card" aria-label="Reports">
+        <SlideSide s={side} stack={1000} label="Reports" away="Slide the report list away" back="Slide the report list back" testid="cr-list"><aside className="rb-side card" aria-label={tAttr('Reports')}>
           <div className="rb-block"><div className="rb-head"><b>Reports</b></div>
-            <div role="radiogroup" aria-label="Reports"><ul className="sr-list">
+            <div role="radiogroup" aria-label={tAttr('Reports')}><ul className="sr-list">
               {allowed.map(x => <li key={x.id}><label className={cx('check', x.id === f.report && 'on')} title={x.what}>
                 <input type="radio" name="cr-report" checked={x.id === f.report} onChange={() => set({ report: x.id, by: defaultBy(x.id) })} data-testid={`cr-${x.id}`} /> {x.name}</label></li>)}
             </ul></div></div>
@@ -193,22 +195,22 @@ export function ServerCatalogueReportsPage() {
             {def.by && f.by === 'attribute' && <label className="field"><span className="field-label">Attribute</span>
               <select value={f.attr} onChange={e => set({ attr: e.target.value })} data-testid="cr-attr">{o.attributes.map(a => <option key={a.name}>{a.name}</option>)}</select></label>}
             <label className="field"><span className="field-label">Category</span>
-              <select value={f.catId} onChange={e => set({ catId: e.target.value })} data-testid="cr-category"><option value="">All categories</option>
+              <select value={f.catId} onChange={e => set({ catId: e.target.value })} data-testid="cr-category"><option value="">{tx('All categories')}</option>
                 {o.categories.map(c => <option key={c.id} value={c.id}>{'  '.repeat(c.depth - 1)}{c.path.split(' › ').at(-1)}{c.active ? '' : ' (off)'}</option>)}<option value={NONE}>No category</option></select></label>
             <label className="field"><span className="field-label">Brand</span>
-              <select value={f.brand} onChange={e => set({ brand: e.target.value })} data-testid="cr-brand"><option value="">All brands</option>{o.brands.map(b => <option key={b}>{b}</option>)}<option value={NONE}>No brand</option></select></label>
+              <select value={f.brand} onChange={e => set({ brand: e.target.value })} data-testid="cr-brand"><option value="">{tx('All brands')}</option>{o.brands.map(b => <option key={b}>{b}</option>)}<option value={NONE}>No brand</option></select></label>
             <label className="field"><span className="field-label">Product family</span>
-              <select value={f.family} onChange={e => set({ family: e.target.value })} data-testid="cr-family"><option value="">All items</option>{o.families.map(x => <option key={x.sku} value={x.sku}>{x.name} ({x.sku})</option>)}<option value={NONE}>Not in a family</option></select></label>
+              <select value={f.family} onChange={e => set({ family: e.target.value })} data-testid="cr-family"><option value="">{tx('All items')}</option>{o.families.map(x => <option key={x.sku} value={x.sku}>{x.name} ({x.sku})</option>)}<option value={NONE}>Not in a family</option></select></label>
             {o.attributes.length > 0 && <>
               <label className="field"><span className="field-label">Attribute</span>
-                <select value={f.attrName} onChange={e => set({ attrName: e.target.value, attrValue: '' })} data-testid="cr-attr-name"><option value="">Any</option>{o.attributes.map(a => <option key={a.name}>{a.name}</option>)}</select></label>
+                <select value={f.attrName} onChange={e => set({ attrName: e.target.value, attrValue: '' })} data-testid="cr-attr-name"><option value="">{tx('Any')}</option>{o.attributes.map(a => <option key={a.name}>{a.name}</option>)}</select></label>
               {f.attrName && <label className="field"><span className="field-label">{f.attrName}</span>
-                <select value={f.attrValue} onChange={e => set({ attrValue: e.target.value })} data-testid="cr-attr-value"><option value="">Any value</option>{attrVals.map(v => <option key={v}>{v}</option>)}<option value={NONE}>Not set</option></select></label>}
+                <select value={f.attrValue} onChange={e => set({ attrValue: e.target.value })} data-testid="cr-attr-value"><option value="">{tx('Any value')}</option>{attrVals.map(v => <option key={v}>{v}</option>)}<option value={NONE}>Not set</option></select></label>}
             </>}
             {o.branches.length > 1 && <label className="field"><span className="field-label">Branch</span>
-              <select value={f.branchId} onChange={e => set({ branchId: e.target.value, wh: '' })} data-testid="cr-branch"><option value="">All my branches</option>{o.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>}
+              <select value={f.branchId} onChange={e => set({ branchId: e.target.value, wh: '' })} data-testid="cr-branch"><option value="">{tx('All my branches')}</option>{o.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>}
             <label className="field"><span className="field-label">Warehouse</span>
-              <select value={f.wh} onChange={e => set({ wh: e.target.value })} data-testid="cr-wh"><option value="">All warehouses</option>{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
+              <select value={f.wh} onChange={e => set({ wh: e.target.value })} data-testid="cr-wh"><option value="">{tx('All warehouses')}</option>{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
             {f.report === 'movers' && <label className="field"><span className="field-label">Fast movers make up</span>
               <select value={f.fast} onChange={e => set({ fast: Number(e.target.value) })} data-testid="cr-fast">{[50, 60, 70, 80, 90].map(v => <option key={v} value={v}>{v}% of sales</option>)}</select></label>}
             {(f.catId || f.brand || f.family || f.attrName || f.branchId || f.wh) && <Btn variant="link" onClick={() => set({ catId: '', brand: '', family: '', attrName: '', attrValue: '', branchId: '', wh: '' })} data-testid="cr-clear">Clear filters</Btn>}
@@ -224,7 +226,7 @@ export function ServerCatalogueReportsPage() {
             {f.report === 'customers' && <Kpi label="Customers" value={String(t.customers ?? 0)} sub={`${r!.groups.length} customer and group rows`} tone="blue" icon={<Users size={18} />} testid="cr-kpi-customers" />}
           </div>}
 
-          <nav className="chips cr-trail" aria-label="Drill-down" data-testid="cr-trail">
+          <nav className="chips cr-trail" aria-label={tAttr('Drill-down')} data-testid="cr-trail">
             <button type="button" className={cx('chip', level === 'groups' && 'on')} onClick={() => { setGroup(null); setSku(null) }} data-testid="cr-trail-all">{flat ? 'All items' : (f.report === 'customers' ? 'All customers' : ALL_LABEL[grouping])}</button>
             {group && <><ChevronRight size={14} aria-hidden /><button type="button" className={cx('chip', level === 'items' && 'on')} onClick={() => setSku(null)} data-testid="cr-trail-group">{group.customer ? `${group.customer} · ` : ''}{group.label}</button></>}
             {sku && <><ChevronRight size={14} aria-hidden /><span className="chip on" data-testid="cr-trail-item">{sku.name} ({sku.sku})</span></>}

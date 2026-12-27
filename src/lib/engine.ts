@@ -352,7 +352,7 @@ export function createSO(d: Data, p: { customerId: string; wh: string; lines: ({
   const value = round2(so.lines.reduce((s, l) => s + l.qty * l.price, 0) * (1 + VAT_RATE))
   const holds: string[] = [], blocks: string[] = []
   const limit = cust.creditLimit ?? 0
-  if (limit > 0 && ctl.creditLimit !== 'warn' && (approvalsOn(d.company) || ctl.creditLimit === 'block')) {
+  if (limit > 0 && ctl.creditLimit !== 'warn' && ctl.creditLimit !== 'off' && (approvalsOn(d.company) || ctl.creditLimit === 'block')) {
     const exposure = customerExposure(d, cust.id, so.id)
     if (exposure + value > limit + 0.005) (ctl.creditLimit === 'block' ? blocks : holds).push(`Over credit limit: owes and has on order AED ${fmtN(exposure)}, this order AED ${fmtN(value)}, limit AED ${fmtN(limit)}`)
   }

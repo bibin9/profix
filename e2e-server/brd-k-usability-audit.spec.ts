@@ -40,7 +40,9 @@ const signIn = async (page: Page, who: Who) => {
 async function open(page: Page, s: string) {
   await page.goto(`/#/${s}`)
   const h = page.locator('main h1').first()
-  if (!(await h.waitFor({ timeout: 4000 }).then(() => true, () => false))) return false
+  // a screen closed to the role says so in place of a heading: seen at once, not after a wait on each of HR's 100 and more
+  const shut = page.locator('main .page-anim > .empty').first()
+  if (!(await h.or(shut).first().waitFor({ timeout: 4000 }).then(() => true, () => false)) || !(await h.isVisible())) return false
   await expect(page.getByText('Loading…')).toHaveCount(0, { timeout: 10_000 }).catch(() => {})
   await page.waitForTimeout(250)
   return true
@@ -100,7 +102,7 @@ for (const who of Object.keys(ROLE) as Who[]) {
       await record(page, ROLE[who], s, 'screen', await audit(page, 'main'))
       const nb = page.locator('main button:visible').filter({ hasText: /^\s*(\+\s*)?New\b/ }).first()
       if (await nb.isVisible().catch(() => false)) {
-        await nb.click().catch(() => {})
+        await nb.click({ timeout: 5000 }).catch(() => {}) // a button gone since is not waited for until the test runs out of time (HR, 24 Dec run)
         const dr = page.locator('.drawer, [role="dialog"]').last()
         if (await dr.isVisible({ timeout: 3000 }).catch(() => false)) {
           forms++

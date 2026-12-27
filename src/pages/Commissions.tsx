@@ -1,3 +1,4 @@
+import { tAttr } from '../lib/i18n'
 import { useState } from 'react'
 import { BadgePercent, CheckCircle2, Target, Wallet } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -29,7 +30,7 @@ export function CommissionsPage() {
   return (
     <div>
       <PageHeader title="Sales Commissions" subtitle={<span className="muted">Each salesperson earns a share of what their customers actually pay, VAT taken out, with a higher rate above their monthly target. Approve a month once and it is paid with the next payroll.</span>}
-        actions={<select value={month} onChange={e => { setMonth(e.target.value); setOpen(null) }} aria-label="Month" data-testid="com-month">{months.map(m => <option key={m} value={m}>{monthLabel(m)}{m === cur ? ' (so far)' : ''}</option>)}</select>} />
+        actions={<select value={month} onChange={e => { setMonth(e.target.value); setOpen(null) }} aria-label={tAttr('Month')} data-testid="com-month">{months.map(m => <option key={m} value={m}>{monthLabel(m)}{m === cur ? ' (so far)' : ''}</option>)}</select>} />
       <div className="kpis kpis-4">
         <Kpi icon={<Wallet size={18} />} label="Collected" value={fmtAED(collected)} sub={`on salespeople's invoices, ${monthLabel(month)}`} />
         <Kpi icon={<BadgePercent size={18} />} label="Commission" value={fmtAED(total)} sub={`${lines.filter(l => l.commission > 0).length} salespeople`} testid="com-total" />

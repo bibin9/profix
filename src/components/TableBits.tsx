@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Pencil, Rows3, Rows4 } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { fmtAED } from '../lib/util'
-import { t } from '../lib/i18n'
+import { t, tAttr } from '../lib/i18n'
 
 /** Number cell that turns into an input on double-click (or the pencil). Enter saves, Escape cancels. */
 export function InlineNumber({ value, onSave, money, disabled, label, testid }: { value: number; onSave: (v: number) => boolean | void; money?: boolean; disabled?: boolean; label: string; testid?: string }) {
@@ -24,7 +24,7 @@ export function InlineNumber({ value, onSave, money, disabled, label, testid }: 
       onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter') commit(); else if (e.key === 'Escape') setEdit(false) }} />
   )
   return (
-    <span className="inline-edit" onDoubleClick={e => { e.stopPropagation(); setEdit(true) }} title="Double-click to edit">
+    <span className="inline-edit" onDoubleClick={e => { e.stopPropagation(); setEdit(true) }} title={tAttr('Double-click to edit')}>
       {show}
       <button type="button" className="inline-pen" aria-label={`Edit ${label}`} onClick={e => { e.stopPropagation(); setEdit(true) }} data-testid={testid ? `${testid}-btn` : undefined}><Pencil size={12} /></button>
     </span>

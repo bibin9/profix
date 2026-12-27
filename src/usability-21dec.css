@@ -85,10 +85,3 @@ table[data-testid="att-table"] .num-input { width: 7em; max-width: 100%; text-al
 @media (min-width: 761px) and (max-width: 959px) {
   .drawer .line-table .qty-in input, .drawer .line-table input.amt:not(.disc) { width: 64px; }
 }
-
-/* 26 Dec: on a phone the landed cost charges scroll sideways at a readable width (the supplier column shrank to nothing and
-   the row grew half a screen tall) */
-@media (max-width: 760px) {
-  .landed-lines > tbody > tr > td:nth-child(2) { min-width: 230px; }
-  .landed-lines > tbody > tr > td:nth-child(3) { min-width: 130px; }
-}

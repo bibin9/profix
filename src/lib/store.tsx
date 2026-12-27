@@ -1,12 +1,15 @@
 import { markFromLink, takePanelFromAddress } from './panelLink'
 import { onePage } from './recordPage'
-import { clearTrail, replaceScreen } from './backTrail'
+import { browserSteppedBack, clearTrail, replaceScreen, trailAt, trailPlace, undoScreen } from './backTrail'
+import { closeTopLayer } from './backLayer'
+import { noteSave } from './saves'
+import { arrive, leaving, openNext, panelsToReopen, type KeptScreen } from './keptScreens'
 import { routeAlias } from './routeAlias'
 import { applyTheme, resolveTheme } from './theme'
 import { setLang, t } from './i18n'
 import { REFRESH_EVENT, onOtherTabSaved } from './dataRefresh'
 import { companyHidesModule, companyHidesPage } from './industry'
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Data, Filters, ModuleId, NavSection, Prefs, SavedView } from './types'
 import { buildIndex, PostingError, type Index } from './engine'
 import { DATA_VERSION, emptyData, seedData } from './seed'
@@ -23,6 +26,7 @@ import { TRANSACTIONS, TX_GROUPS, REPORT_GROUPS, REPORT_GROUP_MODULES, reportGro
 import { can as canFn, allowedBranches, currentUser as curUser, roleOf } from './access'
 import type { AppUser, PermAction, Role } from './types'
 import { roleHidesPage, roleOpensDrawer, isScreenBased, permsCan } from './screens'
+import { groupClosed } from './groupAccess'
 import { applyFont } from './fonts'
 import { loadUserSettings, forgetUserSettings, flushUserSettings, saveUserSetting, userSettingsOwner, pickDisplay, useUserSettings, userSettingsApplied, DISPLAY_KEYS } from './userSettings'
 import { SERVER, ApiError, type AskedFor, booksChanged, booksOf, forgetBooks, isLightScreen, loadServerData, loadStats, serverChangePassword, serverLogin, serverLogout, serverMe, serverSaveBranch, switchCompanyOnServer, isReturnRequest, isDraftSaved } from './server'
@@ -152,10 +156,10 @@ export type DrawerSpec = { keep?: boolean; typed?: string
   | { kind: 'transfer-request-new'; preset?: { sku?: string; toWh?: string; fromWh?: string; qty?: number }; edit?: string }
   | { kind: 'po'; id: string } | { kind: 'po-new'; preset?: { sku?: string; wh?: string; qty?: number; supplierId?: string }; amend?: string }
   | { kind: 'so'; id: string } | { kind: 'so-new'; fromQuote?: string; accepted?: { by?: string; on?: string }; customerId?: string; amend?: string; declines?: import('./server').QuoteDeclineIn[] } | { kind: 'deal'; id: string } | { kind: 'deal-new'; preset?: { stage?: string; customerId?: string } }
-  | { kind: 'invoice'; id: string } | { kind: 'srn'; id: string } | { kind: 'srn-new'; invoiceId: string } | { kind: 'refund'; invoiceId: string } | { kind: 'mr'; id: string } | { kind: 'mr-new' } | { kind: 'rfq'; id: string } | { kind: 'rfq-new' } | { kind: 'rfq-ask'; preset: RfqPreset } | { kind: 'prn'; id: string } | { kind: 'prn-new'; poId: string } | { kind: 'retreq'; id: string } | { kind: 'enquiry'; id: string } | { kind: 'enquiry-new'; customerId?: string } | { kind: 'enquiry-edit'; id: string } | { kind: 'quote-new'; /** a new version of this quotation */ revise?: string; fromEnquiry?: string; customerId?: string; /** items to start with, at the customer's own prices */ items?: { sku: string; qty: number }[] } | { kind: 'quote-edit'; id: string } | { kind: 'quote'; id: string }
+  | { kind: 'invoice'; id: string } | { kind: 'srn'; id: string } | { kind: 'srn-new'; invoiceId: string } | { kind: 'refund'; invoiceId: string } | { kind: 'mr'; id: string } | { kind: 'mr-new' } | { kind: 'rfq'; id: string } | { kind: 'rfq-new' } | { kind: 'rfq-ask'; preset: RfqPreset } | { kind: 'rfq-suppliers'; id: string; no: string; invited: string[] } | { kind: 'prn'; id: string } | { kind: 'prn-new'; poId: string } | { kind: 'retreq'; id: string } | { kind: 'enquiry'; id: string } | { kind: 'enquiry-new'; customerId?: string } | { kind: 'enquiry-edit'; id: string } | { kind: 'quote-new'; /** a new version of this quotation */ revise?: string; fromEnquiry?: string; customerId?: string; /** items to start with, at the customer's own prices */ items?: { sku: string; qty: number }[] } | { kind: 'quote-edit'; id: string } | { kind: 'quote'; id: string }
   | { kind: 'party'; type: 'customers' | 'suppliers'; id: string } | { kind: 'profile'; of: import('../drawers/Profile').ProfileOf } | { kind: 'party-new'; type: 'customers' | 'suppliers'; pick?: string; /** with typed: the TRN read from the supplier's bill */ trn?: string } | { kind: 'party-edit'; type: 'customers' | 'suppliers'; id: string }
   | { kind: 'warehouse-new'; pick?: string } | { kind: 'unit-new'; pick?: string; compound?: boolean } | { kind: 'branch-new'; pick?: string } | { kind: 'branch-edit'; id: string } | { kind: 'warehouse-edit'; id: string } | { kind: 'account-new'; pick?: string; type?: import('./types').AccountType; groupId?: string } | { kind: 'bank-new'; pick?: string } | { kind: 'salesman-new'; pick?: string } | { kind: 'account'; code: string } | { kind: 'group'; id?: string; parentId?: string } | { kind: 'opening'; id: string }
-  | { kind: 'bill'; id: string } | { kind: 'bill-new'; poId?: string; supplierId?: string; full?: boolean; /** filled in from a received e-invoice */ einv?: string } | { kind: 'grni' } | { kind: 'stock-figure'; sku: string; wh: string; figure: import('./stockstatus').StockFigure } | { kind: 'payment'; id: string } | { kind: 'supplier-pay'; supplierId?: string; billId?: string; full?: boolean }
+  | { kind: 'bill'; id: string } | { kind: 'bill-new'; poId?: string; supplierId?: string; full?: boolean; /** filled in from a received e-invoice */ einv?: string } | { kind: 'grni' } | { kind: 'vat-box'; from: string; to: string; box: string; /** box 1: the emirate's code on the server, its name in the demo */ emirate?: string; label: string } | { kind: 'stock-figure'; sku: string; wh: string; figure: import('./stockstatus').StockFigure } | { kind: 'payment'; id: string } | { kind: 'supplier-pay'; supplierId?: string; billId?: string; full?: boolean }
   | { kind: 'journal'; id: string } | { kind: 'journal-new' } | { kind: 'pdc'; id: string } | { kind: 'ste'; id: string } | { kind: 'count-new' } | { kind: 'ste-new'; purpose: 'Material Issue' | 'Material Receipt' | 'Damage'; /** the branch whose store it starts on */ branchId?: string; /** the project the goods are for */ projectId?: string } | { kind: 'lcv'; id: string } | { kind: 'lcv-new'; receiptNo?: string } | { kind: 'pdc-new'; direction: 'in' | 'out'; partyId?: string }
   | { kind: 'wo'; id: string } | { kind: 'wo-new'; bomId?: string } | { kind: 'bom'; id: string } | { kind: 'bom-new' }
   | { kind: 'project'; id: string } | { kind: 'project-new' } | { kind: 'project-edit'; id: string } | { kind: 'time-new'; projectId?: string } | { kind: 'time-edit'; id: string } | { kind: 'service'; id: string } | { kind: 'service-new' } | { kind: 'service-edit'; id: string } | { kind: 'task-edit'; id: string }
@@ -188,6 +192,8 @@ export const bookMakers = (): BookMakers => ({ seedData, emptyData, industryDefa
 interface Ctx {
   data: Data; idx: Index; prefs: Prefs; views: SavedView[]
   route: Route; navigate: (r: Route) => void
+  /** The screens Back can return to as they were left, oldest first; the last one is the screen shown (26 Dec). */
+  screens: Screen[]
   /** A record made from "+ New …" in a document's list, by the token that list asked with: the list then selects it. */
   picked: Record<string, string>; setPicked: (token: string, id: string) => void
   drawers: DrawerSpec[]; openDrawer: (d: DrawerSpec, replace?: boolean) => void; closeDrawer: () => void; closeAllDrawers: () => void
@@ -228,6 +234,7 @@ interface Ctx {
   /** Goes up on each refresh, for screens that read their own lists. */
   refreshTick: number; refreshing: boolean
 }
+type Screen = KeptScreen<DrawerSpec, ReportState>
 const C = createContext<Ctx | null>(null)
 export const useApp = () => useContext(C)!
 /** The same app over changed books: an amend form sees them as if its document were already reversed (asReversed). */
@@ -237,6 +244,14 @@ export function WithBooks({ change, children }: { change: (d: Data) => Data; chi
   const idx = useMemo(() => buildIndex(change(data)), [data, change])
   const value = useMemo(() => ({ ...app, idx }), [app, idx])
   return <C.Provider value={value}>{children}</C.Provider>
+}
+
+/** A screen kept for Back: while another screen shows, it stays exactly as it was left and takes no part in the app. */
+export function KeptApp({ shown, children }: { shown: boolean; children: ReactNode }) {
+  const app = useApp()
+  const held = useRef(app)
+  useLayoutEffect(() => { if (shown) held.current = app })
+  return <C.Provider value={shown ? app : held.current}>{children}</C.Provider>
 }
 
 function parseHash(landing: ModuleId): Route {
@@ -324,6 +339,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [drawers, setDrawers] = useState<DrawerSpec[]>([])
   const drawersRef = useRef(drawers)
   drawersRef.current = drawers
+  const [screens, setScreensState] = useState<Screen[]>(() => [openNext<DrawerSpec, ReportState>(location.hash, trailPlace())])
+  const screensRef = useRef(screens)
+  const setScreens = useCallback((s: Screen[]) => { screensRef.current = s; setScreensState(s) }, [])
   const [picked, setPickedState] = useState<Record<string, string>>({})
   const setPicked = useCallback((token: string, id: string) => setPickedState(p => ({ ...p, [token]: id })), [])
   const [toasts, setToasts] = useState<Toast[]>([])
@@ -347,6 +365,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => { if (SERVER && mineLoaded && userSettingsOwner() === prefs.currentUser) saveUserSetting('display', JSON.parse(displayJson)) }, [displayJson, prefs.currentUser, mineLoaded])
   useEffect(() => { if (SERVER && mineLoaded && userSettingsOwner() === prefs.currentUser) saveUserSetting('views', views) }, [views, prefs.currentUser, mineLoaded])
   useEffect(() => { save(ss, LS.reports, reportState) }, [reportState])
+  const reportsRef = useRef(reportState)
+  useLayoutEffect(() => { reportsRef.current = reportState }, [reportState])
   useEffect(() => { save(ss, 'qanat.demo', demoProgress) }, [demoProgress])
   // the screen each open panel was opened on, so a change of address closes the panels of the screen before (UX review 11 Dec)
   const drawerOn = useRef(new WeakMap<DrawerSpec, string>())
@@ -358,15 +378,29 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => { drawersNow.current = drawers }, [drawers])
   useEffect(() => {
     const on = (e: HashChangeEvent) => {
+      // the browser's or the phone's back with a panel or popup open: that closes first, the screen stays (26 Dec). The way
+      // back came from this screen, so it is put back, as for unsaved typing below.
+      if (browserSteppedBack()) {
+        const stay = new URL(e.oldURL).hash || '#/', state = history.state
+        if (closeTopLayer(() => { history.pushState(state, '', stay); undoScreen(stay) })) return
+      }
       const r = parseHash(prefs.landing), k = routeKey(r)
       // a panel with unsaved typing would close: stay on its screen and ask first (stream J draft protection)
       if (hasUnsaved() && keepForRoute(drawersNow.current, d => drawerOn.current.get(d), k) !== drawersNow.current) {
-        history.pushState(history.state, '', new URL(e.oldURL).hash || '#/')
+        const stay = new URL(e.oldURL).hash || '#/'
+        history.pushState(history.state, '', stay); undoScreen(stay)
         window.dispatchEvent(new Event(LEAVE_STOPPED))
         return
       }
       setRoute(r)
-      setDrawers(ds => keepForRoute(ds, d => drawerOn.current.get(d), k))
+      const { screens: next, back } = arrive(leaving(screensRef.current, drawersRef.current, reportsRef.current, trailAt), location.hash, trailPlace(), trailAt)
+      if (next.at(-1)!.key !== screensRef.current.at(-1)?.key) setScreens(next)
+      if (back) {
+        // back on a screen as it was left: its open records and its report's filters return with it
+        setDrawers(panelsToReopen(back.panels))
+        const page = r.page, kept = page ? back.reports?.[page] : undefined
+        if (page && kept) setRS(all => (all[page] === kept ? all : { ...all, [page]: kept }))
+      } else setDrawers(ds => keepForRoute(ds, d => drawerOn.current.get(d), k))
       setToasts(withoutErrors)
     }
     window.addEventListener('hashchange', on)
@@ -424,6 +458,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       return false
     }
     dataRef.current = draft
+    noteSave()
     setData(draft)
     // brief cool-down so a double click cannot hit the next posting button that replaces this one
     if (!opts?.quiet) { setBusy(true); setTimeout(() => setBusy(false), 700) }
@@ -435,7 +470,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     // (UX review 11 Dec, problem 5); going "home" from anywhere in the app still lands on Home
     const r = homeRoute(r0)
     const h = `#/${r.module}${r.page ? '/' + r.page : ''}`
-    if (location.hash !== h) location.hash = h
+    const kept = leaving(screensRef.current, drawersRef.current, reportsRef.current, trailAt)
+    if (location.hash !== h) { location.hash = h; setScreens([...kept.filter(x => x.place <= trailPlace()), openNext<DrawerSpec, ReportState>(h, trailPlace() + 1)]) }
+    else setScreens(arrive(kept, h, trailPlace(), trailAt).screens)
     // round 8: another screen starts without the last screen's error
     setRoute(r); setDrawers([]); setToasts(withoutErrors)
   }, [])
@@ -488,8 +525,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   roleRef.current = role
   // the CRM reports follow the CRM module, in the menu and by their address alike
   const crmReports = !companyHidesModule(data.company, 'crm') && canFn(data, prefs.currentUser, 'crm', 'view')
-  const screenOpen = useCallback((m: ModuleId | string, page: string) => !roleHidesPage(role, m, page) && (m !== 'reports' || !page.startsWith('crm-') || crmReports), [role, crmReports])
   const can = useCallback((m: ModuleId, a: PermAction) => (m === 'masters' ? MASTERS.some(x => canFn(data, prefs.currentUser, x.module, a)) : m === 'transactions' ? TRANSACTIONS.some(x => canFn(data, prefs.currentUser, x.module, a)) : canFn(data, prefs.currentUser, m, a)), [data, prefs.currentUser])
+  // a group page (Masters, Transactions, Reports) with nothing in it for the role, and a report for a role with no business
+  // records at all (User Administrator), say No access by their address too, not an empty list (24 Dec test run)
+  const screenOpen = useCallback((m: ModuleId | string, page: string) => !roleHidesPage(role, m, page) && (m !== 'reports' || !page.startsWith('crm-') || crmReports)
+    && !groupClosed(m, page, x => can(x, 'view'), (x, p) => !roleHidesPage(role, x, p)), [role, crmReports, can])
   const branchesAllowed = allowedBranches(data, prefs.currentUser)
   const co = data.company
   // Masters: a master screen shows when its own module and screen are open to this user and company
@@ -534,10 +574,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     })
     setSignedIn(true); setDrawers([])
     const h = HOME_HASH(); clearTrail(h); if (location.hash !== h) location.hash = h
+    setScreens([openNext(h, trailPlace())])
     setRoute(homeRoute({ module: 'reports' }))
     if (!prefs.tourDone && !o?.noTour) setTimeout(() => setTour(true), 450)
   }, [data.users, data.branches, prefs.tourDone, signedIn])
-  const signOut = useCallback(() => { if (!SERVER) setPrefsState(p => ({ ...p, branchByUser: { ...p.branchByUser, [p.currentUser]: p.branch } })); setHeldFor(null); if (SERVER) { void flushUserSettings().then(() => serverLogout()).catch(() => {}); forgetUserSettings(); forgetBooks(); readShown.current = ++readSeq.current } ss.remove('qanat.auth'); setSignedIn(false); setDrawers([]); setTour(false) }, [])
+  const signOut = useCallback(() => { if (!SERVER) setPrefsState(p => ({ ...p, branchByUser: { ...p.branchByUser, [p.currentUser]: p.branch } })); setHeldFor(null); if (SERVER) { void flushUserSettings().then(() => serverLogout()).catch(() => {}); forgetUserSettings(); forgetBooks(); readShown.current = ++readSeq.current } ss.remove('qanat.auth'); setSignedIn(false); setDrawers([]); setScreens([openNext(location.hash, trailPlace())]); setTour(false) }, [setScreens])
   // ---- server mode ----
   /** fresh: a sign-in (or a new browser session), which starts on the user's own last branch, kept with their account. */
   const readSeq = useRef(0), readShown = useRef(0)
@@ -635,6 +676,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const h = asked.current ?? HOME_HASH(); asked.current = null
       clearTrail(h)
       if (location.hash !== h) location.hash = h
+      setScreens([openNext(h, trailPlace())])
       setRoute(parseHash('reports'))
       return true
     } catch (e) { toast('err', e instanceof ApiError ? e.message : `Could not reach the server: ${(e as Error).message}`); return false }
@@ -694,7 +736,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setPrefsState(p => ({ ...p, branch: 'all', warehouse: 'all' }))
       await reload()
       const name = dataRef.current?.myCompanies?.find(c => c.id === companyId)?.name ?? dataRef.current?.company.name
-      const h = HOME_HASH(); if (location.hash !== h) location.hash = h
+      const h = HOME_HASH(), moves = location.hash !== h; if (moves) location.hash = h
+      // Back never shows a screen of the other company as it was left
+      setScreens([openNext(h, trailPlace() + (moves ? 1 : 0))])
       setRoute(homeRoute({ module: 'reports' }))
       toast('ok', `Now working in ${name}.`)
       return true
@@ -720,7 +764,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       // saved: a slow or failed refresh afterwards must not read as a failed save (the user might save it again)
       // a return kept as a return request (Process Setup): say so, not that the return was posted
-      const said = isReturnRequest(r) ? () => r.returnRequest.message : typeof ok === 'function' ? () => ok(r) : () => ok ?? ''
+      // Sales & Stock Controls set to warn: the sale went ahead, and the message says what to watch
+      const caution = (r as { creditWarning?: string } | undefined)?.creditWarning
+      const said0 = isReturnRequest(r) ? () => r.returnRequest.message : typeof ok === 'function' ? () => ok(r) : () => ok ?? ''
+      const said = caution ? () => `${said0()} ${t('Warning:')} ${caution}` : said0
       // a customer, supplier or item that waits for approval says so; a change that waits was not saved yet, so only that is said
       const w = (r as { waiting?: { action?: string; message?: string } } | undefined)?.waiting
       if (w?.message) { try { await reload() } catch { /* the notice below still stands */ } toast('ok', w.action === 'new' && ok ? `${said()} ${w.message}` : w.message); return r }
@@ -743,7 +790,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     } finally { setTimeout(() => setBusy(false), 300) }
   }, [reload, toast, openDrawer])
   const value: Ctx = {
-    data, idx, prefs, views, route, navigate, drawers,
+    data, idx, prefs, views, route, navigate, drawers, screens,
     openDrawer, closeDrawer, closeAllDrawers,
     picked, setPicked, act, setPrefs, setViews, reportState, setReportState, toasts, toast, dismissToast: SERVER ? dismissToast : undefined, resetDemo, demoProgress, markDemo, busy, can, user, role, branchesAllowed, shown, pagesOf, defaultPage, available, allPagesOf, screenOpen,
     signedIn, signIn, signOut, tour, setTour,

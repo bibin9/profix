@@ -11,6 +11,7 @@ import { SelCheck, type Selection } from './Selection'
 import { useJustCreated } from './justCreated'
 import { EmptyState, isEditButton } from './ui'
 import { pinFirst } from '../lib/masterSave'
+import { useOnChange } from '../lib/useOnChange'
 import { rowMatcher } from '../lib/rowSearch'
 
 export type Row = Record<string, any> & { _id: string }
@@ -174,7 +175,7 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
   const [actsOpen, setActsOpen] = useState<string | null>(null)
   const toggleCard = (id: string) => setOpenCards(s => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n })
   const [page, setPage] = useState(0)
-  useEffect(() => { setPage(0) }, [rows.length, effSort, size, q, preset, fresh])
+  useOnChange([rows.length, effSort, size, q, preset, fresh], () => setPage(0))
   const printing = usePrinting()
   const paged = !printing && !totalsOf && !groupBy && size > 0 && sorted.length > 50
   const shownRows = paged ? sorted.slice(page * size, page * size + size) : sorted
@@ -207,7 +208,7 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
   // a grouped table is not paged; with more than 1,000 rows each group opens with its first 50 and adds more on request, so
   // a report over 50,000 leads opens at once. Group totals always count every row, and printing shows them all.
   const [groupShown, setGroupShown] = useState<Record<string, number>>({})
-  useEffect(() => { setGroupShown({}) }, [groupBy, rows.length, q, preset])
+  useOnChange([groupBy, rows.length, q, preset], () => setGroupShown({}))
   const cutGroups = !printing && sorted.length > 1000
   const hasTotals = cols.some(c => c.total)
   const clickSort = (c: Col) => {

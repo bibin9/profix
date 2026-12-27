@@ -117,7 +117,8 @@ test('owner, new sales order: dropdown rows preview; the (i) pins; details and t
   const typed = page.getByTestId('so-discount-pct')
   await typed.fill('5')
   const body = dr.locator('.drawer-body')
-  await body.evaluate(e => { e.scrollTop = 120 })
+  // far enough to notice, with the customer's (i) still in view: a press on it when hidden scrolls the form by itself
+  await body.evaluate(e => { e.scrollTop = 40 })
   const scrolled = await body.evaluate(e => e.scrollTop)
   const info = page.getByTestId('so-customer-preview')
   await expect(info).toBeVisible()
