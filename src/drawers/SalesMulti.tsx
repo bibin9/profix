@@ -17,12 +17,14 @@ import { openSOLinesOnServer, deliverManyOnServer, invoiceManyOnServer, asDraft,
 import { useAdvancePick, type AdvanceForm } from './AdvancePick'
 import { fmtAED, fmtDate, fmtQty, round2, today } from '../lib/util'
 import { PartyRating } from './PartyRating'
+import { BatchPick } from '../components/BatchPick'
+import { fitPick, pickOf, type OutBatch } from '../lib/batchPick'
 
 const SO_STATE: Record<string, string> = { confirmed: 'Confirmed', partly_invoiced: 'Partly delivered' }
 
 /** fromForm (14 Dec, combine pending documents): opened from a new invoice or delivery note form after its customer was
  *  chosen; once posted, the form closes too and the new document opens. */
-export interface MultiForm { cust?: string; picked?: string[]; qty?: Record<string, string>; offLines?: string[]; date?: string; vehicle?: string; withGoods?: boolean; dn?: { id: string; no: string }; adv?: AdvanceForm; /** the discount and round-off typed on it (26 Dec) */ adj?: AdjustForm }
+export interface MultiForm { cust?: string; picked?: string[]; qty?: Record<string, string>; offLines?: string[]; date?: string; vehicle?: string; withGoods?: boolean; dn?: { id: string; no: string }; adv?: AdvanceForm; /** the discount and round-off typed on it (26 Dec) */ adj?: AdjustForm; /** the batches chosen, by order and line (27 Dec) */ batches?: Record<string, OutBatch[] | undefined> }
 export function SalesMulti({ mode, customerId, soId, fromForm, draft, start: pre }: { mode: 'deliver' | 'invoice'; customerId?: string; soId?: string; fromForm?: boolean; draft?: DraftEdit; /** client list 23 Dec (SI-03): what a delivery note of several orders still has to invoice */ start?: MultiForm }) {
   const df = (draft?.form ?? pre ?? {}) as MultiForm
   const { idx, serverAct, openDrawer, closeAllDrawers, busy, can, refreshTick, amending } = useApp()
@@ -36,6 +38,7 @@ export function SalesMulti({ mode, customerId, soId, fromForm, draft, start: pre
   const [picked, setPicked] = useState<string[]>(df.picked ?? (soId ? [soId] : []))
   const [qty, setQty] = useState<Record<string, string>>(df.qty ?? {})
   const [offLines, setOffLines] = useState<ReadonlySet<string>>(() => new Set(df.offLines ?? []))
+  const [picks, setPicks] = useState<Record<string, OutBatch[] | undefined>>(df.batches ?? {})
   const [date, setDate] = useState(df.date ?? today())
   const [vehicle, setVehicle] = useState(df.vehicle ?? '')
   useEffect(() => {
@@ -59,6 +62,9 @@ export function SalesMulti({ mode, customerId, soId, fromForm, draft, start: pre
   const cap = (r: SOpenSOLine) => Number(r.left) + (withGoods ? Number(r.undelivered ?? 0) : 0)
   const q = (r: SOpenSOLine) => qty[k(r)] !== undefined ? Number(qty[k(r)]) || 0 : cap(r)
   const chosen = (rows ?? []).filter(r => picked.includes(r.soId))
+  // 27 Dec: what goes out of the store with this document, and the batches it goes from: those chosen here, else on the order
+  const goes = (r: SOpenSOLine) => r.kind !== 'stock' ? 0 : mode === 'deliver' ? Math.min(q(r), cap(r)) : withGoods ? Math.max(0, Math.min(q(r) - Number(r.left), Number(r.undelivered ?? 0))) : 0
+  const pickOn = (r: SOpenSOLine) => fitPick(picks[k(r)] ?? pickOf(r.batchLeft), goes(r), r.wh)
   const lineOn = (r: SOpenSOLine) => !offLines.has(k(r))
   const sending = chosen.filter(r => lineOn(r) && q(r) > 0)
   const linesState = pageState(new Set(chosen.filter(lineOn).map(k)), chosen.map(k))
@@ -74,10 +80,10 @@ export function SalesMulti({ mode, customerId, soId, fromForm, draft, start: pre
   // client 26 Dec: the customer's advances on the invoice: each order's own by itself, one on account when it is tagged here
   const adv = useAdvancePick({ on: mode === 'invoice', customerId: cust, soIds: sendingOrders, branchId: first?.branchId ?? '', date, total: value, initial: df.adv })
   const ready = sendingOrders.length >= 2 && !over && !adv.gap
-  const body = () => sendingOrders.map(id => ({ soId: id, lines: sending.filter(r => r.soId === id).map(r => ({ lineNo: r.lineNo, qty: q(r) })) }))
+  const body = () => sendingOrders.map(id => ({ soId: id, lines: sending.filter(r => r.soId === id).map(r => ({ lineNo: r.lineNo, qty: q(r), ...(pickOn(r).length ? { batches: pickOn(r) } : {}) })) }))
   const nos = () => sendingOrders.map(id => orders.find(o => o.soId === id)?.docNo).join(', ')
   // PROfix save concept (BR-104 stage 3): Save keeps the document as a draft; Submit posts it
-  const keep = <T,>(fn: () => Promise<T>) => asDraft({ docType: mode === 'deliver' ? 'delivery' : 'invoice', form: { multi: true, cust, picked, qty, offLines: [...offLines], date, vehicle, withGoods, adv: adv.form, ...(mode === 'invoice' ? { adj: adj.form } : {}), ...(df.dn ? { dn: df.dn } : {}) },
+  const keep = <T,>(fn: () => Promise<T>) => asDraft({ docType: mode === 'deliver' ? 'delivery' : 'invoice', form: { multi: true, cust, picked, qty, offLines: [...offLines], date, vehicle, withGoods, adv: adv.form, ...(mode === 'invoice' ? { adj: adj.form } : {}), ...(df.dn ? { dn: df.dn } : {}), ...(sending.some(r => pickOn(r).length) ? { batches: Object.fromEntries(sending.filter(r => pickOn(r).length).map(r => [k(r), pickOn(r)])) } : {}) },
     summary: { party: idx.data.customers.find(c => c.id === cust)?.name ?? '', amount: value, date, text: nos() }, edit: draft, closeForm: fromForm }, fn)
   const save = () => mode === 'deliver'
     ? void serverAct(() => keep(() => deliverManyOnServer({ date, vehicle, orders: body() })), r => tf('Delivery note {dn} posted for orders {nos}. Invoice them when you are ready.', { dn: r.docNo, nos: nos() }))
@@ -121,7 +127,8 @@ export function SalesMulti({ mode, customerId, soId, fromForm, draft, start: pre
             <td className="sel-cell"><SelCheck state={lineOn(r)} onChange={() => setOffLines(s => toggleSel(s, k(r)))} label={`${r.docNo} ${t('line')} ${r.lineNo}`} testid={`so-multi-line-on-${r.docNo}-${r.lineNo}`} /></td>
             <td>{r.docNo} · {r.lineNo}</td><td><b>{r.sku}</b> <span className="muted">{r.name}</span></td><ItemCols sku={r.sku} desc={r.description} />
             <td className="num">{fmtQty(Number(r.qty))}</td><td className="num">{fmtQty(Number(deliver ? r.delivered : r.invoiced))}</td><td className="num">{fmtQty(Number(r.left))}{Number(r.ahead ?? 0) > 0 && <div className="small muted" data-testid={`so-multi-ahead-${r.docNo}-${r.lineNo}`}>{tf('{n} not yet sent', { n: fmtQty(Number(r.ahead)) })}</div>}{withGoods && Number(r.undelivered ?? 0) > 0 && <div className="small muted" data-testid={`so-multi-undelivered-${r.docNo}-${r.lineNo}`}>+ {fmtQty(Number(r.undelivered))} {t('not yet sent')}</div>}</td>
-            <td className="num"><input type="number" className="amt" min={0} max={cap(r)} disabled={!lineOn(r)} value={qty[k(r)] ?? String(cap(r))} onChange={e => setQty(x => ({ ...x, [k(r)]: e.target.value }))} aria-label={`${deliver ? t('Deliver now') : t('Invoice now')} ${r.docNo} ${t('line')} ${r.lineNo}`} data-testid={`so-multi-qty-${r.docNo}-${r.lineNo}`} /></td>
+            <td className="num"><input type="number" className="amt" min={0} max={cap(r)} disabled={!lineOn(r)} value={qty[k(r)] ?? String(cap(r))} onChange={e => setQty(x => ({ ...x, [k(r)]: e.target.value }))} aria-label={`${deliver ? t('Deliver now') : t('Invoice now')} ${r.docNo} ${t('line')} ${r.lineNo}`} data-testid={`so-multi-qty-${r.docNo}-${r.lineNo}`} />
+              {lineOn(r) && goes(r) > 0 && <BatchPick sku={r.sku} qty={goes(r)} wh={r.wh} pick={pickOn(r)} onPick={p => setPicks(x => ({ ...x, [k(r)]: p }))} testid="so-multi" id={`${r.docNo}-${r.lineNo}`} label={`${r.sku} ${r.docNo}`} explicit />}</td>
             <td className="num">{fmtAED(Number(r.unitPrice))}</td></tr>)}</tbody></table>
         {deliver ? <div className="totals"><b data-testid="so-multi-value">{t('Value at order prices')} {fmtAED(value)}</b></div>
           : <AdjustTotals sum={sum} a={adj} id="so-multi" testid="so-multi-totals" grandId="so-multi-value" grand="Invoice total with VAT" fx={first?.currency ? { currency: first.currency, rate: Number(first.fxRate) } : undefined} />}
