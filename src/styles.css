@@ -4823,6 +4823,8 @@ html:has(.cv-full) .topnav { z-index: 1; }
   .line-cards .qty-in:has(> .qty-step) > .uom-sel { flex: 1 1 60%; max-width: none; margin-inline-start: 0; font-size: 14px; }
   .line-cards .qty-in:has(> .qty-step):has(> .uom-sel) > .uom-eq { flex: 0 0 auto; }
   .line-table td > .po-lots .po-lot-part label > input:not([type=checkbox]) { padding-inline: 6px; }
+  /* a long button in a form's note ("Invoice pending orders together (3)") takes a second line, never the edge of the screen */
+  :is(.drawer-body, .modal-body) :is(.notice, .info-note) .btn, .drawer .btn[data-testid^=pending-] { max-width: 100%; white-space: normal; }
   /* the whole date shows in half a card, the year too, in the larger sizes */
   td > .po-lots .po-lot-part input[type=date] { padding-inline: 5px 3px; }
   td > .po-lots .po-lot-part input[type=date]::-webkit-calendar-picker-indicator { margin-inline-start: 0; padding: 0; }
