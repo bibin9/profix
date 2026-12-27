@@ -979,11 +979,11 @@ html[dir="rtl"] .kpi-sub, html[dir="rtl"] .note-card li button > span, html[dir=
 /* Reports design */
 .insights{--report-line:var(--line,#dbe4eb);--report-accent:var(--teal,#08786d);max-width:1600px;margin-inline:auto}
 .insights .page-header{margin-block:4px 16px}
-.insights .page-header h1{font-size:clamp(27px,2.5vw,38px);letter-spacing:-.045em;line-height:1.1}
+.insights .page-header h1{font-size:calc(clamp(27px,2.5vw,38px) * var(--tz, 1));letter-spacing:-.045em;line-height:1.1}
 .insights .page-sub{font-size:12px}
 .insights .kpis{gap:10px;margin-bottom:14px}
 .insights .kpi{border-radius:12px;box-shadow:none;text-align:start}
-.insights .kpi-value{font-size:clamp(18px,1.65vw,27px);letter-spacing:-.045em;font-variant-numeric:tabular-nums}
+.insights .kpi-value{font-size:calc(clamp(18px,1.65vw,27px) * var(--tz, 1));letter-spacing:-.045em;font-variant-numeric:tabular-nums}
 .insights .kpi-sub{font-size:11px}
 .insights .q-executive,.insights .q-context{gap:14px;align-items:stretch}
 .insights .q-executive{grid-template-columns:minmax(0,1.8fr) minmax(300px,1fr)}
