@@ -33,6 +33,13 @@ export const LANDED_AR: Record<string, string> = {
   "The supplier's bill": 'فاتورة المورد',
   'Reference': 'المرجع',
   'Owed on {account}: no supplier bill': 'مستحقة على {account}: دون فاتورة مورد',
+  // 27 Dec: a supplier and invoice for each charge on Add landed cost
+  'Add a charge': 'إضافة رسوم',
+  'owed on {account}': 'مستحقة على {account}',
+  'Enter the amount of at least one charge.': 'أدخل مبلغ رسم واحد على الأقل.',
+  'Fills every charge below. Change it on a charge that another supplier bills.': 'يُطبَّق على كل الرسوم أدناه. غيّره على الرسوم التي يفوترها مورد آخر.',
+  '{total} of landed costs go into the cost of these goods. Each supplier invoice becomes its own bill.': 'تدخل {total} من تكاليف الاستيراد في تكلفة هذه البضاعة. تصبح كل فاتورة مورد فاتورة مستقلة.',
+  'Other landed costs on this receipt, counted in the new unit cost:': 'تكاليف استيراد أخرى على هذا الإيصال، محسوبة في تكلفة الوحدة الجديدة:',
   'Yes': 'نعم',
   'No': 'لا',
 }
