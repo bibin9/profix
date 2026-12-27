@@ -145,7 +145,7 @@ export function GRNNew({ supplierId, draft }: { supplierId?: string; draft?: Dra
       </div>
       {!alone && <div className="info-note" data-testid="grn-not-first">{tf('At {wh} the supplier bill comes before the goods. Enter the bill with these items; it brings them into the store.', { wh: idx.whs.get(wh)?.name ?? '' })}{' '}
         <button className="link" onClick={() => openDrawer({ kind: 'bill-new', ...(sup ? { supplierId: sup } : {}) }, true)} data-testid="grn-to-bill">{tx('New supplier bill')}</button></div>}
-      {sup && <PendingForParty kind="receive" partyId={sup} />}
+      {sup && !draft?.amend && <PendingForParty kind="receive" partyId={sup} />}
       <Section title="Items received">
         <LineEditor wh={wh} side="buy" party={sup || undefined} lines={lines} onChange={setLines} amountLabel="Cost" defaultAmount={it => it.cost} />
         <div className="totals"><b>Net value {fmtAED(net)}</b></div>
@@ -309,7 +309,7 @@ export function GRNView({ id, draft }: { id: string; draft?: DraftEdit }) {
         {orderToBill && <Btn perm={['finance', 'create']} variant="primary" icon={<FileText size={16} />} onClick={() => openDrawer(ordersToBill.length > 1 ? { kind: 'bill-multi', supplierId: g.supplierId, poIds: ordersToBill, keep: true } : { kind: 'bill-new', poId: orderToBill, keep: true })} data-testid="grn-bill-order">Record supplier bill</Btn>}
         {po && <Btn onClick={() => openDrawer({ kind: 'po', id: po.id })} data-testid="grn-open-po">{tf('Open order {no}', { no: po.no })}</Btn>}</Actions> : undefined}>
       {!draft && <DraftsFrom rows={waits} />}
-      <Section title="Lines">
+      <Section title="Lines" className="lines-lead">
         <table data-qcols="5" className="dt dt-stack" data-testid="grn-lines"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th>{tx('From')}</th><th className="num">{tx('Qty')}</th><th className="num">{tx('Cost')}</th><th className="num">{tx('Value')}</th>{vouchers.length > 0 && <><th className="num">{tx('Landed cost')}</th><th className="num">{tx('Cost per unit after')}</th></>}<th className="num">{tx('Billed')}</th></tr></thead>
           <tbody>{g.lines.map((l, i) => <tr key={i}><td><b><ItemLink sku={l.sku} /></b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><ItemCols sku={l.sku} desc={l.description} />
             <td>{l.poLineNo !== null ? (g.orders && l.poNo ? `${l.poNo} · line ${l.poLineNo}` : 'Order line') : <span className="muted">Not on an order</span>}{l.uom && l.uomFactor ? <div className="muted small">{tr('Counted in')} {l.uom} ({l.uomFactor} {idx.items.get(l.sku)?.uom ?? ''})</div> : null}{l.mix ? <div className="muted small" data-testid={`grn-mix-${l.sku}`}>{tr('Mixed units')}: {compound(idx.items.get(l.sku), l.qty)}</div> : null}</td><td className="num">{fmtQty(l.qty)}</td><td className="num"><FxAmt aed={l.cost} fx={lineFx(l.poId)} testid={`grn-fx-cost-${l.sku}`} /></td><td className="num"><FxAmt aed={l.value} fx={lineFx(l.poId)} testid={`grn-fx-value-${l.sku}`} /></td>
@@ -536,7 +536,7 @@ export function DNNew({ customerId, fromQuote, draft }: { customerId?: string; f
       {!draft?.amend && <FrozenBanner id={cust} />}
       {!alone && <div className="info-note" data-testid="dn-not-first">{tf('At {wh} the goods go out with or after their invoice, not before it. Raise a sales invoice instead.', { wh: idx.whs.get(wh)?.name ?? '' })}{' '}
         <button className="link" onClick={() => openDrawer({ kind: 'invoice-new', ...(cust ? { customerId: cust } : {}) }, true)} data-testid="dn-to-invoice">{tx('New sales invoice')}</button></div>}
-      {cust && alone && <PendingForParty kind="deliver" partyId={cust} />}
+      {cust && alone && !draft?.amend && <PendingForParty kind="deliver" partyId={cust} />}
       <Section title="Goods going out">
         {quote && <p className="info-note" data-testid="dn-from-quote">{tf('From quotation {no}: change any quantity, deliver part of it, or remove lines. Services on the quotation are not delivered; invoice them from the order.', { no: quote.no })}</p>}
         <LineEditor wh={wh} side="sell" withDisc defaultDisc={customerDiscount(idx.data, cust)} lines={lines} onChange={setLines} amountLabel="Price" defaultAmount={(it, u) => priceFor(idx.data, cust, it.sku, date, u)} priceOf={{ customerId: cust, date }}
