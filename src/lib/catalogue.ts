@@ -122,3 +122,32 @@ export interface FamilyState { axes: VariantAxis[]; edits: Record<string, Partia
 export function familyRows(fam: FamilyBase, state: FamilyState): VariantRow[] {
   return previewRows(state.axes, fam).map(r => ({ ...r, ...state.edits[r.key] }))
 }
+
+/** A family as it stands, for adding to it: what it varies by with the code of each value, and its variants with their values. */
+export interface FamilyNow { sku: string; name: string; price: string; cost: string; description: string; attributes: { name: string; values: { value: string; code: string; priceDelta?: string }[] }[]; variants: { sku: string; values: Record<string, string> }[] }
+const low = (s: string) => s.trim().toLowerCase()
+const comboOf = (axes: VariantAxis[], values: Record<string, string>) => { const k = axes.map(a => low(specValue(values, a.name))); return k.every(Boolean) ? k.join('|') : '' }
+/** The combinations a family does not have yet, for its old and new values together. One with a value no variant has is ticked;
+ *  the ones left out when the family was made stay unticked. `existing`: the values its variants have, or are given now. */
+export function extendRows(fam: FamilyNow, uom: string, axes: VariantAxis[], existing: Record<string, string>[], edits: FamilyState['edits'] = {}): VariantRow[] {
+  const use = axes.filter(a => a.name.trim() && a.values.length)
+  if (!use.length || comboCount(use) > MAX_PREVIEW) return []
+  const known = (axis: string, v: string) => fam.attributes.find(a => low(a.name) === low(axis))?.values.find(x => low(x.value) === low(v))
+  // the codes the family's own values have are kept; a new one gets its own, shortened where the whole code would be too long
+  const codes = use.map(a => { const seen = new Set(a.values.map(v => known(a.name, v)?.code).filter(Boolean)); return a.values.map(v => { const k = known(a.name, v)?.code; if (k) return k; const c = valueCode(v); let x = c, n = 2; while (x && seen.has(x)) x = `${c.slice(0, 5)}${n++}`; seen.add(x); return x }) })
+  const longest = () => fam.sku.length + codes.reduce((n, c) => n + 1 + Math.max(...c.map(x => x.length)), 0)
+  for (let len = 5; len >= 1 && longest() > MAX_SKU; len--) use.forEach((a, i) => {
+    const seen = new Set(a.values.map(v => known(a.name, v)?.code).filter(Boolean))
+    codes[i] = a.values.map((v, j) => { if (known(a.name, v)) return codes[i]![j]!; const c = valueCode(v); let x = c.slice(0, len), n = 2; while (x && seen.has(x)) x = `${c.slice(0, Math.max(1, len - String(n).length))}${n++}`; seen.add(x); return x })
+  })
+  const have = new Set(existing.map(v => comboOf(use, v)).filter(Boolean))
+  const held = use.map(a => new Set(existing.map(v => low(specValue(v, a.name))).filter(Boolean)))
+  const combos = use.reduce<Record<string, string>[]>((acc, a) => acc.flatMap(c => a.values.map(v => ({ ...c, [a.name]: v }))), [{}])
+  const base = Number(fam.price) || 0, cost = Number(fam.cost) || 0
+  return combos.filter(values => !have.has(comboOf(use, values))).map(values => {
+    const key = use.map(a => `${a.name}=${values[a.name]}`).join('|'), vals = use.map(a => values[a.name]!)
+    const price = base + use.reduce((s, a) => s + Number(known(a.name, values[a.name]!)?.priceDelta ?? 0), 0)
+    return { key, values, on: use.some((a, i) => !held[i]!.has(low(values[a.name]!))), sku: [fam.sku, ...vals.map((v, i) => codes[i]![use[i]!.values.indexOf(v)]!)].filter(Boolean).join('-'), name: [fam.name.trim(), ...vals].filter(Boolean).join(' ').slice(0, 200), barcode: '', uom,
+      cost: String(base ? Math.round(cost * price / base * 100) / 100 : cost), price: String(Math.round(price * 100) / 100), description: fam.description, ...edits[key] }
+  })
+}
