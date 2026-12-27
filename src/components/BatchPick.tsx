@@ -11,7 +11,7 @@ import { cx, fmtDate, fmtQty } from '../lib/util'
 import { onDataRefresh } from '../lib/dataRefresh'
 import { batchLedgerOnServer, stockBatchesOnServer, type AmendRef, type BatchLedgerRow } from '../lib/server'
 import { allFrom, fitPick, nearestFirst, sumOf, type OutBatch, type StockBatch } from '../lib/batchPick'
-import { takesBatch } from './BatchBoxes'
+import { takesBatch } from '../lib/lots'
 import { Btn, Modal } from './ui'
 import './BatchPick.css'
 

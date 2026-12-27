@@ -1,3 +1,4 @@
+import { lotsByLine, receiptMoves, type ReceivedLot } from '../receiptLots.js'
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { DocIds } from '../docIds.js'
@@ -225,7 +226,9 @@ async function readPOMany(tx: Tx, companyId: string, ids: string[]): Promise<Map
 
 export interface GRNLine { lineNo: number | null; poLineNo: number | null; sku: string; name: string; description: string; qty: string; unitCost: string; value: string; taxCode: string | null; billed: string; toBill: string
   /** the order this line was received on (BR-40: a receipt can combine orders) and the unit it was counted in (BR-38) */
-  poId: string | null; poNo: string | null; uom: string | null; uomFactor: string; uomMix?: boolean }
+  poId: string | null; poNo: string | null; uom: string | null; uomFactor: string; uomMix?: boolean
+  /** an item tracked by batch: the batches it came in with, each with its quantity and dates */
+  batches?: ReceivedLot[] }
 export interface GRNDoc { id: string; docNo: string; date: string; poId: string | null; poNo: string | null; supplierId: string; supplierName: string; wh: string; whName: string; branchId: string; deliveryNote: string; lines: GRNLine[]
   /** every order the receipt brought goods in for, first the one it was raised on */
   orders: { id: string; docNo: string }[] }
@@ -248,6 +251,11 @@ export async function readGRNs(tx: Tx, companyId: string, ids: string[]): Promis
        LEFT JOIN purchase_order_line ol ON ol.company_id=gl.company_id AND ol.po_id=COALESCE(gl.po_id, g.po_id) AND ol.line_no=gl.po_line_no
        LEFT JOIN purchase_order lo ON lo.company_id=gl.company_id AND lo.id=ol.po_id
       WHERE gl.company_id=$1 AND gl.receipt_id = ANY($2) ORDER BY gl.receipt_id, lo.doc_no NULLS LAST, gl.po_line_no NULLS LAST, gl.line_no`, [companyId, ids])).rows
+  const moves = await receiptMoves(tx, companyId, ids)
+  if (moves.size) for (const [key, got] of moves) {
+    const mine = l.filter(x => `${x.receiptId}|${x.sku}` === key)
+    lotsByLine(mine.map(x => x.qty), got)?.forEach((b, i) => { mine[i]!.batches = b })
+  }
   return h.map(g => {
     const lines = l.filter(x => x.receiptId === g.id).map(({ receiptId: _r, ...x }) => ({ ...x, toBill: x.poLineNo === null ? D(x.qty).minus(x.billed).toFixed(4) : '0' }))
     const orders: { id: string; docNo: string }[] = g.poId ? [{ id: g.poId, docNo: g.poNo ?? '' }] : []
