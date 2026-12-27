@@ -239,7 +239,7 @@ export function UsersRoles() {
         {server ? <p className="small muted" data-testid="perm-server-note">The server checks these rights on every request and records each change in the audit trail. A change applies the next time the user signs in.</p>
           : <p className="demo-note">Access control here runs in the browser for demonstration. A production version enforces the same rules on the server and records an audit trail.</p>}
       </Section>
-      {adding && <Modal title="Add user" onClose={() => setAdding(null)} actions={<>
+      {adding && <Modal entry title="Add user" onClose={() => setAdding(null)} actions={<>
         <Btn onClick={() => setAdding(null)}>Cancel</Btn>
         <Btn variant="primary" data-testid="user-add-save" onClick={() => void serverAct(() => userOnServer({ name: adding.name, email: adding.email.trim(), username: adding.username.trim(), roleId: adding.roleId, branches: adding.all ? 'all' : [adding.branchId], password: adding.password }),
           r => r.sameSignIn ? `${adding.name} added. They already sign in to ${r.sameSignIn}, so they keep that password and pick this company under Company at the top.` : `User ${adding.name} added. They change the starting password when they first sign in.`).then(r => { if (r) setAdding(null) })}>Add user</Btn></>}>
@@ -254,7 +254,7 @@ export function UsersRoles() {
         </div>
       </Modal>}
       {editing && editUser && (() => { const u0 = editUser, p = editing.patch, u: AppUser = { ...u0, ...p }, ch = changes(u0, p)
-        return <Modal title={fill(tr('Edit {name}'), { name: u0.name })} onClose={() => setEditing(null)} actions={<>
+        return <Modal entry title={fill(tr('Edit {name}'), { name: u0.name })} onClose={() => setEditing(null)} actions={<>
           <Btn variant="primary" disabled={busy || !ch.length} data-testid={`user-save-${u0.id}`} onClick={() => saveUser(u0, p)}>Save</Btn>
           <Btn data-testid={`user-cancel-${u0.id}`} onClick={() => setEditing(null)}>Cancel</Btn></>}>
           <div className="form-grid" data-testid="user-edit">

@@ -68,7 +68,7 @@ export function OrderAdvanceNew({ side, id }: { side: 'po' | 'so'; id: string })
     if (ok) closeDrawer()
   }
   return (
-    <Drawer quick dirty={JSON.stringify(f) !== JSON.stringify(blank)} title={side === 'po' ? tf('Pay advance on {no}', { no: order.no }) : tf('Collect deposit on {no}', { no: order.no })}
+    <Drawer quick big dirty={JSON.stringify(f) !== JSON.stringify(blank)} title={side === 'po' ? tf('Pay advance on {no}', { no: order.no }) : tf('Collect deposit on {no}', { no: order.no })}
       subtitle={<>{party?.name} · {tf('order total {amt} with VAT', { amt: fmtAED(total) })}{paid.total > 0 ? ` · ${tf(side === 'po' ? '{amt} paid in advance so far' : '{amt} received so far', { amt: fmtAED(paid.total) })}` : ''}</>}
       footer={<Actions>
         {missing && f.amount !== '' && <span className="small neg save-missing" role="status" data-testid="order-adv-why">{missing}</span>}

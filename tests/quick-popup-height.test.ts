@@ -19,8 +19,9 @@ test('its title and buttons never shrink', () => {
   assert.match(rule('.drawer.drawer-quick > .drawer-head, .drawer.drawer-quick > .drawer-foot, .drawer.drawer-quick > .drawer-strip'), /flex-shrink:\s*0/)
 })
 
-test('the big popup (More details, item, customer, supplier) keeps its fixed height and scrolling body', () => {
-  assert.match(rule('.drawer.drawer-quick.drawer-quick-big'), /height:\s*88vh/)
+// 27 Dec (client): a large entry form is a large popup floating over the page behind it
+test('the big popup (More details, item, customer, supplier) takes nearly the whole window and its body scrolls', () => {
+  assert.match(rule('.drawer.drawer-quick.drawer-quick-big'), /width:\s*calc\(100vw - 80px\);\s*height:\s*calc\(100% - 56px\);\s*max-height:\s*none/)
   assert.match(rule('.drawer-quick-big .drawer-body'), /flex:\s*1/)
 })
 

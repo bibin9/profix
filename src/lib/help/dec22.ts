@@ -12,7 +12,7 @@ export const DEC22_WORKFLOWS: Workflow[] = [
     steps: [
       { title: 'Save a draft', screen: 'sales:orders', clicks: [
         { do: 'Fill in the document and click Save.', see: 'It is a Draft. Orders, quotations and requests keep their own number; deliveries, invoices, receipts, bills, payments, returns, cheques, journals and stock entries get a draft number (DRF) until they are posted.' },
-        { do: 'Click Edit to change it or Delete draft to drop it.', see: 'Nothing has to be reversed, because nothing was posted.' },
+        { do: 'Click Edit to change it or Delete to drop it.', see: 'Nothing has to be reversed, because nothing was posted.' },
       ] },
       { title: 'Find your drafts', screen: 'reports:home', clicks: [
         { do: 'Home lists your own drafts under My drafts. Every list also has a Draft tab with a count.', see: 'Drafts older than 30 days are marked in red.' },

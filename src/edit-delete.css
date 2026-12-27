@@ -1,0 +1,60 @@
+/* One place for Edit and Delete, and large entry popups (client, 27 Dec). Loaded last.
+
+   Every record, in a panel or in a card, has Edit and then Delete at the end of its heading, before the small icons. Each has a
+   place of its own width, kept while the other is not a valid step, so neither ever moves. Colours: Edit is the theme's Edit
+   colour (r9-look.css); Delete is the red-outlined button, the same on every screen. */
+.ed-slots { display: flex; align-items: center; gap: 8px; flex: none; margin-inline-start: auto; }
+.ed-slots:not(:has(.btn)) { display: none; }
+.ed-slot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-height: 1px; }
+/* the places widen with the text size the person picked, so a longer word never moves the other button */
+.ed-edit { min-width: max(136px, calc(var(--fs) * 9.07)); }
+/* the Arabic words are a little longer */
+[dir="rtl"] .ed-edit { min-width: max(148px, calc(var(--fs) * 9.87)); }
+.ed-del { min-width: max(100px, calc(var(--fs) * 6.67)); }
+.ed-slot > .btn { flex: 1 0 auto; justify-content: center; white-space: nowrap; margin: 0; }
+/* at the top of the heading, however tall it is, so they are at the same height on every record */
+.drawer-head > .ed-slots, .drawer-head > .drawer-top-actions { align-self: flex-start; }
+/* Print, Email and the rest stand before them, so the end of the heading is always Edit, then Delete */
+.drawer-top-actions + .ed-slots { margin-inline-start: 0; }
+.card-head > .card-actions:has(> .ed-slots) { margin-inline-start: auto; flex-wrap: wrap; justify-content: flex-end; }
+
+/* what blocks a delete is still said at the foot; a foot with nothing in it is not drawn */
+.card-del:empty { display: none; }
+.card-del { margin-top: 10px; padding-bottom: 12px; }
+.drawer-foot > .drawer-foot-row:not(:has(*:not(.drawer-del, .drawer-actions))) { display: none; }
+.drawer-foot:not(:has(*:not(.drawer-foot-row, .drawer-del, .drawer-actions))) { display: none; }
+
+/* tablets: under the title, with Print and the others before them */
+@media (min-width: 761px) and (max-width: 1024px) {
+  .drawer-head:has(> .ed-slots .btn) { flex-wrap: wrap; }
+  .drawer-head > .ed-slots { order: 11; margin-inline-start: auto; }
+  .drawer-head:has(> .ed-slots .btn) > .drawer-top-actions { flex: 1 1 0; }
+}
+
+/* phones: a row of their own under the title, Edit in the first half and Delete in the second, on every record */
+@media (max-width: 760px) {
+  .drawer-head:has(> .ed-slots .btn) { flex-wrap: wrap; row-gap: 6px; }
+  .drawer-head:has(> .ed-slots .btn) > .drawer-titles { order: 5; flex: 1 1 100%; }
+  .drawer-head:has(> .ed-slots .btn) > .drawer-back { margin-inline-end: auto; }
+  .drawer-head > .ed-slots { order: 6; }
+  .drawer-head:has(> .ed-slots .btn) > .drawer-top-actions { order: 7; }
+  .ed-slots:has(.btn) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); flex: 1 1 100%; width: 100%; margin-inline-start: 0; }
+  .ed-slots .ed-slot { min-width: 0; }
+  .ed-slots .ed-slot > .btn { flex: 1 1 0; min-width: 0; min-height: 44px; white-space: normal; }
+  .card-head > .card-actions:has(> .ed-slots .btn) { flex: 1 1 100%; width: 100%; }
+}
+
+/* ---------- large entry popups ---------- */
+/* a popup that enters or changes a large record floats over the page, which stays in view and dimmed behind it, and takes nearly
+   the whole window; its form uses the width. On a phone it takes the whole screen. The same size as .drawer-quick-big (styles.css) */
+.modal.modal-entry { width: calc(100vw - 80px); max-width: none; height: calc(100% - 56px); max-height: none; margin: 28px auto 0; display: flex; flex-direction: column; }
+.modal.modal-entry > .modal-body { flex: 1 0 auto; }
+.modal.modal-entry > .modal-actions { border-top: 1px solid var(--line); padding-top: 12px; }
+.modal.modal-entry .form-grid { grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); }
+.modal.modal-entry .form-grid > * { min-width: 0; }
+@media (max-width: 760px) {
+  .drawer.drawer-quick.drawer-quick-big { width: 100%; height: 100%; margin: 0; border-radius: 0; box-shadow: none; }
+  .modal.modal-entry { width: 100%; height: 100%; margin: 0; border-radius: 0; }
+  .modal.modal-entry > .modal-actions { border-radius: 0; }
+  .modal.modal-entry .form-grid { grid-template-columns: minmax(0, 1fr); }
+}

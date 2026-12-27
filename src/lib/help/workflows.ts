@@ -38,7 +38,7 @@ export const WORKFLOWS: Workflow[] = [
       ] },
       { title: 'Deliver the goods', screen: 'sales:orders', clicks: [
         { do: 'The storekeeper opens the sales order and clicks Create delivery note.', see: 'A review popup shows what is still to go.' },
-        { do: 'To send only part, lower Deliver now. Click Save.', see: 'A draft with a DRF number opens. Nothing has moved in stock or the books yet. Edit and Delete draft are there if something is wrong.' },
+        { do: 'To send only part, lower Deliver now. Click Save.', see: 'A draft with a DRF number opens. Nothing has moved in stock or the books yet. Edit and Delete are there if something is wrong.' },
         { do: 'Click Submit on the draft.', see: 'The delivery note gets its DN number and stock goes down. The order shows Partly delivered or Delivered.' },
         { do: 'Click Print for the driver\'s copy.' },
         { do: 'If your role may do both, Deliver and invoice together makes the delivery note and the tax invoice from one draft.' },
@@ -84,7 +84,7 @@ export const WORKFLOWS: Workflow[] = [
       { title: 'Raise the invoice', screen: 'sales:invoices', clicks: [
         { do: 'Click New invoice. Choose the customer, date and warehouse.' },
         { do: 'Add the items with quantity and price. Check the credit warning, available stock and last price shown.' },
-        { do: 'Click Save.', see: 'A draft with a DRF number opens. Nothing has moved in stock or the books yet. Edit and Delete draft are there if something is wrong.' },
+        { do: 'Click Save.', see: 'A draft with a DRF number opens. Nothing has moved in stock or the books yet. Edit and Delete are there if something is wrong.' },
         { do: 'Click Submit.', see: 'The invoice is posted: stock is issued and VAT recorded. Click Preview / PDF for the customer’s copy.' },
       ] },
       { title: 'Receive payment', screen: 'finance:receipts', clicks: [
@@ -173,7 +173,7 @@ export const WORKFLOWS: Workflow[] = [
       { title: 'Receive the goods (GRN)', screen: 'procurement:orders', clicks: [
         { do: 'When the truck arrives, open the purchase order.' },
         { do: 'Count what arrived and click Receive goods.', see: 'A review popup opens with what is still to come.' },
-        { do: 'Lower Receive now if only part came, type the supplier\'s delivery note number, and click Add landed cost for freight, duty or clearing. Click Save.', see: 'A draft with a DRF number opens. Nothing has moved in stock or the books yet. Edit and Delete draft are there if something is wrong.' },
+        { do: 'Lower Receive now if only part came, type the supplier\'s delivery note number, and click Add landed cost for freight, duty or clearing. Click Save.', see: 'A draft with a DRF number opens. Nothing has moved in stock or the books yet. Edit and Delete are there if something is wrong.' },
         { do: 'Click Submit.', see: 'The goods receipt (GRN) gets its number and stock goes up. The PO shows Partially received until everything has arrived, then Pending billing until the supplier\'s bill is recorded, then Closed (billed).' },
       ] },
       { title: 'Record the supplier\'s bill', screen: 'finance:bills', clicks: [
