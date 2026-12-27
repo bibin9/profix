@@ -469,7 +469,9 @@ export async function inventoryRoutes(app: FastifyInstance) {
     const p = me(req)
     requirePerm(p, 'inventory', 'post')
     const b = z.object({ date: docDate, wh: z.string().min(1), notes: z.string().trim().max(500).default(''),
-      counts: z.array(z.object({ sku: z.string().trim().toUpperCase().min(1), qty: countIn })).min(1, 'Enter at least one counted quantity.').max(5000) }).parse(req.body)
+      counts: z.array(z.object({ sku: z.string().trim().toUpperCase().min(1), qty: countIn,
+        // 27 Dec: more counted than the books hold of an item tracked by batch: the batch the extra goods are from
+        batch: BatchInZ.omit({ qty: true }).optional() })).min(1, 'Enter at least one counted quantity.').max(5000) }).parse(req.body)
     const seen = new Set<string>()
     for (const c of b.counts) { if (seen.has(c.sku)) throw badRequest(`${c.sku} is counted twice.`); seen.add(c.sku) }
     return withCompany(db, p.companyId, async tx => {
@@ -477,7 +479,7 @@ export async function inventoryRoutes(app: FastifyInstance) {
       requireBranch(p, w.branchId)
       const book = new Map((await tx.query<{ sku: string; on_hand: string }>(
         'SELECT sku, on_hand FROM stock_balance WHERE company_id=$1 AND wh=$2 AND sku = ANY($3) FOR UPDATE', [p.companyId, b.wh, [...seen]])).rows.map(r => [r.sku, D(r.on_hand)]))
-      const lines = b.counts.map(c => ({ sku: c.sku, qty: c.qty.minus(book.get(c.sku) ?? D(0)) })).filter(l => !l.qty.isZero())
+      const lines = b.counts.map(c => { const qty = c.qty.minus(book.get(c.sku) ?? D(0)); return { sku: c.sku, qty, ...(c.batch && qty.isPos() ? { batches: [{ ...c.batch, qty }] } : {}) } }).filter(l => !l.qty.isZero())
       const counted = b.counts.map(c => ({ sku: c.sku, book: (book.get(c.sku) ?? D(0)).toFixed(), counted: c.qty.toFixed() }))
       if (!lines.length) {
         await audit(tx, p, 'count', 'warehouse', b.wh, null, { date: b.date, items: counted.length, differences: 0 }, req.ip)
