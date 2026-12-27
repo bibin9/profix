@@ -587,6 +587,7 @@ export async function loadServerData(me: Me, changes: BookChanges | null = null,
     sadvs: only(fin || proc, () => api<SAdvance[]>('GET', '/supplier-advances'), []), cadvs: only(fin, () => api<SAdvance[]>('GET', '/customer-advances'), []),
     landed: only(proc, () => api<SLanded[]>('GET', '/landed-costs'), []), landedOpen: only(proc, () => api<SLandedReceipt[]>('GET', '/landed-costs/receipts'), []),
     totals: only(sal || fin || proc || inv, () => api<NonNullable<Data['listTotals']>>('GET', '/books/totals'), {}),
+    counts: only(hrv || sal || fin || proc || inv || has('projects'), () => api<NonNullable<Data['screenCounts']>>('GET', '/books/counts'), {}),
     grns: only(proc, () => withOlder<SGrn>('grn', '/goods-receipts', api), []),
     costAdj: only(inv, () => api<SCostAdj[]>('GET', '/stock-cost-adjustments'), []),
   }
@@ -835,6 +836,7 @@ export async function loadServerData(me: Me, changes: BookChanges | null = null,
   const recruit = await early.recruit
   if (recruit) { d.jobOpenings = recruit.openings.map(mapJob); d.applicants = recruit.applicants.map(mapApplicant) }
   d.listTotals = await early.totals
+  d.screenCounts = await early.counts
   d.myCompanies = myCos
   d.counters = {}
   d.seededOn = new Date().toISOString().slice(0, 10)
