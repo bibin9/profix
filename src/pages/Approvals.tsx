@@ -66,7 +66,7 @@ function LocalAuditLog() {
     <div>
       <PageHeader title="Audit Log" subtitle={<span className="muted">Who did what and when, with the role they acted in. Each document also shows its own history.</span>}
         actions={exportBtn ?? undefined} />
-      <div className="toolbar slim"><label className="tf"><span>User</span><select value={who} onChange={e => setWho(e.target.value)} data-testid="audit-user"><option value="">Everyone</option>{idx.data.users.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</select></label><span className="chips-count">{tCount(rows.length, 'entry', 'entries')}</span></div>
+      <div className="toolbar slim"><label className="tf"><span>User</span><select value={who} onChange={e => setWho(e.target.value)} data-testid="audit-user"><option value="">{tr('Everyone')}</option>{idx.data.users.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</select></label><span className="chips-count">{tCount(rows.length, 'entry', 'entries')}</span></div>
       <div className="card table-card"><DataTable tools rows={rows} onRowClick={openDoc} empty={<EmptyState title="No activity yet">Actions on enquiries, quotations, orders and purchase orders appear here.</EmptyState>}
         cols={[{ key: 'at', label: 'When' }, { key: 'user', label: 'User' }, { key: 'role', label: 'Role' }, { key: 'doc', label: 'Document' }, { key: 'action', label: 'Action' }, { key: 'detail', label: 'Detail' }]} /></div>
     </div>

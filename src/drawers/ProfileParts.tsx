@@ -1,5 +1,6 @@
 /* What the customer, supplier and item pages share: the Transactions list with its filter and pages, the grouped details,
  * and Print and Export of the whole page. */
+import { tAttr } from '../lib/i18n'
 import { useState } from 'react'
 import './txSearch.css'
 import { Printer, Search, X } from 'lucide-react'
@@ -74,7 +75,7 @@ type Tx = ReturnType<typeof useTransactions>
 export function TxFilter({ of: x }: { of: Tx }) {
   const { rows, only, setOnly, filter, setFilter, setPg } = x
   const kinds = ['All', ...new Set(rows.map(r => r.kind))]
-  return <select className="profile-filter" value={only ? `\u0001${only.label}` : filter} onChange={e => { setOnly(null); if (!e.target.value.startsWith('\u0001')) setFilter(e.target.value); setPg(0) }} aria-label="Show" data-testid="profile-filter">{kinds.map(k => <option key={k} value={k}>{tx(k)}</option>)}{only && <option value={`\u0001${only.label}`}>{only.label}</option>}</select>
+  return <select className="profile-filter" value={only ? `\u0001${only.label}` : filter} onChange={e => { setOnly(null); if (!e.target.value.startsWith('\u0001')) setFilter(e.target.value); setPg(0) }} aria-label={tAttr('Show')} data-testid="profile-filter">{kinds.map(k => <option key={k} value={k}>{tx(k)}</option>)}{only && <option value={`\u0001${only.label}`}>{only.label}</option>}</select>
 }
 
 /** Search, dates and status in one quiet line over the list; the date boxes and slider come only with Custom, and the count

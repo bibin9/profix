@@ -1,3 +1,4 @@
+import { tAttr } from '../lib/i18n'
 import { useState } from 'react'
 import { AlarmClock, Clock, LogIn, Timer } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -59,7 +60,7 @@ function DemoCheckinPage() {
       </Section>
 
       <Section title="Month from check-ins" actions={<span className="rem-acts">
-        <select value={month} onChange={e => setMonth(e.target.value)} aria-label="Month" data-testid="chk-month">{months.map(m => <option key={m} value={m}>{m}</option>)}</select>
+        <select value={month} onChange={e => setMonth(e.target.value)} aria-label={tAttr('Month')} data-testid="chk-month">{months.map(m => <option key={m} value={m}>{m}</option>)}</select>
         {canEdit && !locked && sums.length > 0 && <Btn variant="primary" disabled={busy} onClick={() => { let n = 0; act(dd => { n = syncAttendance(dd, month, user.id) }, () => `Attendance updated for ${n} people. Payroll for ${month} will use it.`) }} data-testid="chk-sync">Update attendance for payroll</Btn>}
         {locked && <Badge tone="green">Payroll approved: locked</Badge>}
       </span>}>

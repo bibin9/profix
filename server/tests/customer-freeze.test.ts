@@ -32,9 +32,14 @@ async function unpaid(customerId: string, late: number, wh = 'WH-DXB-MAIN') {
 }
 const pay = (customerId: string, v: { id: string; total: string }, amount = v.total) => ok(send('POST', '/customer-receipts', { customerId, bankAccount: '1110', amount, allocations: [{ invoiceId: v.id, amount }] }, FIN))
 
-test('the days are off until an administrator sets them, so nothing changes by itself', async () => {
-  assert.equal((await ok(get('/settings/customer-freeze', SAL))).freezeAfterDays, 0)
-  const v = await unpaid('c1', 300)
+test('60 days unless an administrator sets another number; only an administrator can, and 0 turns it off', async () => {
+  assert.equal((await ok(get('/settings/customer-freeze', SAL))).freezeAfterDays, 60)
+  const v = await unpaid('c1', 59)
+  assert.equal(await frozen('c1'), false)
+  await owner.query('UPDATE sales_invoice SET due_date=$2 WHERE id=$1', [v.id, daysAgo(60)])
+  assert.equal(await frozen('c1'), true)
+  await no(send('POST', '/sales-orders', order('c1'), SAL), 409)
+  await ok(send('PUT', '/settings/customer-freeze', { freezeAfterDays: 0 }, OWN))
   assert.equal(await frozen('c1'), false)
   await ok(send('POST', '/sales-orders', order('c1'), SAL))
   await no(send('PUT', '/settings/customer-freeze', { freezeAfterDays: 30 }, SAL), 403)

@@ -63,7 +63,7 @@ export function CurrenciesPage() {
         </Section>}
       </div>
       {server && can('finance', 'view') && <FxGainLossSection />}
-      <DemoScope>As in ERPNext, a party has a billing currency and each invoice or bill keeps its own exchange rate; settling it at another rate books a realised gain or loss, and Exchange Revaluation restates open balances at month end.</DemoScope>
+      <DemoScope>A party has a billing currency and each invoice or bill keeps its own exchange rate; settling it at another rate books a realised gain or loss, and Exchange Revaluation restates open balances at month end.</DemoScope>
     </div>
   )
 }

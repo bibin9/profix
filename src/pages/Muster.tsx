@@ -1,3 +1,5 @@
+import { t as tx } from '../lib/i18n'
+import { tAttr } from '../lib/i18n'
 import { useState } from 'react'
 import { HardHat, ClipboardCheck, Users, Wallet, Fingerprint, Plus, Check, Undo2, Send, X } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -48,7 +50,7 @@ function DemoMusterPage() {
         <label className="tf"><span>Date</span><input type="date" value={date} max={t} onChange={e => e.target.value && setDate(e.target.value)} data-testid="mus-date" /></label>
         {canEdit && <>
           <label className="tf"><span>Site</span><select value={chosen} onChange={e => setPid(e.target.value)} data-testid="mus-site" disabled={!free.length}>
-            {free.length ? free.map(p => <option key={p.id} value={p.id}>{p.no} · {p.name}</option>) : <option value="">Every open site has a muster</option>}
+            {free.length ? free.map(p => <option key={p.id} value={p.id}>{p.no} · {p.name}</option>) : <option value="">{tx('Every open site has a muster')}</option>}
           </select></label>
           {chosen && !locked && <Btn variant="primary" icon={<Plus size={16} />} disabled={busy}
             onClick={() => act(dd => { startMuster(dd, { projectId: chosen, date }, user.id) }, 'Muster started with the usual crew. Mark anyone who is not on site.')} data-testid="mus-start">Start muster</Btn>}
@@ -99,7 +101,7 @@ function MusterCard({ s }: { s: MusterSheet }) {
       {canEdit && <>
         {punches.length > 0 && <Btn size="sm" icon={<Fingerprint size={14} />} disabled={busy} title={`${punches.length} people ${punches.every(x => x.c.source === 'Device') ? 'punched' : 'checked in'} at this site`}
           onClick={() => { let r = { workers: 0, other: 0 }; act(dd => { r = fillFromSite(dd, s.id, user.id) }, () => filledWords(r)) }} data-testid={`${tid}-fill`}>Fill from punching machine</Btn>}
-        <select value={add} onChange={e => setAdd(e.target.value)} aria-label="Add a worker" data-testid={`${tid}-add-who`}><option value="">Add a worker…</option>{addable.map(e => <option key={e.id} value={e.id}>{e.name} · {e.designation}</option>)}</select>
+        <select value={add} onChange={e => setAdd(e.target.value)} aria-label={tAttr('Add a worker')} data-testid={`${tid}-add-who`}><option value="">{tx('Add a worker…')}</option>{addable.map(e => <option key={e.id} value={e.id}>{e.name} · {e.designation}</option>)}</select>
         {add && <Btn size="sm" disabled={busy} onClick={() => { if (act(dd => { addWorker(dd, s.id, add, user.id) }, 'Added to the muster.')) setAdd('') }} data-testid={`${tid}-add`}>Add</Btn>}
         {s.lines.length > 0 && <Btn size="sm" variant="primary" icon={<Send size={14} />} disabled={busy} onClick={() => act(dd => { submitMuster(dd, s.id, user.id) }, `${s.no} sent to the site engineer for approval.`)} data-testid={`${tid}-submit`}>Submit</Btn>}
       </>}

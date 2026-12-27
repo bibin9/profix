@@ -2,13 +2,15 @@
    and statements can be emailed from PROfix with their PDF attached, from the company's address. Off until an
    administrator sets it up; until then the Email popup opens each user's own email program, as before.
    The password is write-only: once saved it is never shown again, only that one is saved. */
+import { tAttr } from '../lib/i18n'
 import { useOnRefresh } from '../lib/useOnRefresh'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Mail, Send, KeyRound } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { PageHeader, Section, Btn, Badge, EmptyState, Field } from '../components/ui'
 import { MailTemplatesSection } from './MailTemplates'
 import { mailSettingsOnServer, saveMailSettingsOnServer, testMailOnServer, type MailSettings } from '../lib/mailServer'
+import { useLoadOnce } from '../lib/useLoadOnce'
 
 type Form = { enabled: boolean; host: string; port: string; secure: boolean; username: string; password: string; fromName: string; fromEmail: string; replyTo: string; bcc: string }
 const formOf = (s: MailSettings): Form => ({ enabled: s.enabled, host: s.host, port: String(s.port), secure: s.secure, username: s.username, password: '', fromName: s.fromName, fromEmail: s.fromEmail, replyTo: s.replyTo, bcc: s.bcc })
@@ -29,7 +31,7 @@ export function MailSettingsPage() {
   const [busy, setBusy] = useState(false)
   const [testTo, setTestTo] = useState('')
   const load = () => mailSettingsOnServer().then(r => { setS(r); setF(formOf(r)) }, e => setErr((e as Error).message))
-  useEffect(() => { void load() }, [])
+  useLoadOnce(() => { void load() }, [])
   // typed but not saved yet: the form stays as typed
   useOnRefresh(() => { if (!s || !f || (JSON.stringify({ ...f, password: '' }) === JSON.stringify(formOf(s)) && !f.password)) void load() })
   if (err && !s) return <EmptyState art="lock" title="Email Sending">{err}</EmptyState>
@@ -66,15 +68,15 @@ export function MailSettingsPage() {
             {PRESETS.map(p => <button key={p.id} type="button" className="link small" disabled={dis} onClick={() => set({ host: p.host, port: String(p.port), secure: p.secure })} data-testid={`mail-preset-${p.id}`}>{p.label}</button>)}
           </div>
           <div className="form-grid">
-            <Field label="Mail server (SMTP)" hint="For example smtp.office365.com. Your email provider gives it."><input value={f.host} disabled={dis} onChange={e => set({ host: e.target.value })} placeholder="smtp.office365.com" data-testid="mail-host" /></Field>
+            <Field label="Mail server (SMTP)" hint="For example smtp.office365.com. Your email provider gives it."><input value={f.host} disabled={dis} onChange={e => set({ host: e.target.value })} placeholder={tAttr('smtp.office365.com')} data-testid="mail-host" /></Field>
             <Field label="Port" hint="587 with STARTTLS, or 465 with SSL."><input type="number" min={1} max={65535} value={f.port} disabled={dis} onChange={e => set({ port: e.target.value })} data-testid="mail-port" /></Field>
             <Field label="Security"><select value={f.secure ? 'ssl' : 'starttls'} disabled={dis} onChange={e => set({ secure: e.target.value === 'ssl' })} data-testid="mail-secure">
               <option value="starttls">STARTTLS (port 587)</option><option value="ssl">SSL/TLS from the start (port 465)</option></select></Field>
             <Field label="Mail user name" hint="Usually the full email address of the account."><input value={f.username} disabled={dis} onChange={e => set({ username: e.target.value })} autoComplete="off" data-testid="mail-user" /></Field>
             <Field label="Mail password" hint={s.hasPassword ? 'A password is saved. Type a new one only to change it.' : 'For Microsoft 365 or Google, an app password works best.'}>
               <input type="password" value={f.password} disabled={dis} onChange={e => set({ password: e.target.value })} autoComplete="new-password" placeholder={s.hasPassword ? '••••••••' : ''} data-testid="mail-password" /></Field>
-            <Field label="Sender name" hint="Shown to the customer as who the email is from."><input value={f.fromName} disabled={dis} onChange={e => set({ fromName: e.target.value })} placeholder="Delmon Trading" data-testid="mail-from-name" /></Field>
-            <Field label="Send from" hint="The address emails come from. Most providers allow only the account's own address."><input type="email" value={f.fromEmail} disabled={dis} onChange={e => set({ fromEmail: e.target.value })} placeholder="sales@company.ae" data-testid="mail-from" /></Field>
+            <Field label="Sender name" hint="Shown to the customer as who the email is from."><input value={f.fromName} disabled={dis} onChange={e => set({ fromName: e.target.value })} placeholder={tAttr('Delmon Trading')} data-testid="mail-from-name" /></Field>
+            <Field label="Send from" hint="The address emails come from. Most providers allow only the account's own address."><input type="email" value={f.fromEmail} disabled={dis} onChange={e => set({ fromEmail: e.target.value })} placeholder={tAttr('sales@company.ae')} data-testid="mail-from" /></Field>
             <Field label="Replies go to" hint="Optional. Leave blank for replies to come to the sending address."><input type="email" value={f.replyTo} disabled={dis} onChange={e => set({ replyTo: e.target.value })} data-testid="mail-reply-to" /></Field>
             <Field label="Copy of every email to" hint="Optional. A blind copy of each email sent from PROfix, as the company's own record."><input type="email" value={f.bcc} disabled={dis} onChange={e => set({ bcc: e.target.value })} data-testid="mail-bcc" /></Field>
           </div>
@@ -89,7 +91,7 @@ export function MailSettingsPage() {
       </Section>
       {admin && s.ready && <Section title={<span><Send size={16} aria-hidden /> Send a test email</span>}>
         <div className="inline-form" data-testid="mail-test">
-          <label className="tf"><span>To</span><input type="email" value={testTo} onChange={e => setTestTo(e.target.value)} placeholder="you@company.ae" data-testid="mail-test-to" /></label>
+          <label className="tf"><span>To</span><input type="email" value={testTo} onChange={e => setTestTo(e.target.value)} placeholder={tAttr('you@company.ae')} data-testid="mail-test-to" /></label>
           <Btn icon={<Send size={15} />} disabled={busy || dirty || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(testTo.trim())} onClick={() => void test()} data-testid="mail-test-send">Send test email</Btn>
           {dirty && <span className="small muted">Save the changes first.</span>}
         </div>

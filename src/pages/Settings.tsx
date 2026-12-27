@@ -1,4 +1,5 @@
-import { t, tf } from '../lib/i18n'
+import { useLoadOnce } from '../lib/useLoadOnce'
+import { t, tf, tAttr } from '../lib/i18n'
 import { FieldLabel } from '../components/FieldHelp'
 import { profileChanges } from '../lib/profileForm'
 import { EditionCompare } from '../components/EditionCompare'
@@ -11,7 +12,7 @@ import { useTenant } from '../components/Tenancy'
 import { updateTenant } from '../lib/tenants'
 import { SERVER, paperOnServer, saveCompanyOnServer, setValuationOnServer, setBaseCurrencyOnServer, companyFeaturesOnServer, companyThemeOnServer, itemPicturesInReportsOnServer, partyPickOnlyOnServer, planningDaysOnServer, adjustLedgersOnServer, setAdjustLedgersOnServer, type SAdjustLedgers, ApiError } from '../lib/server'
 import { THEMES, isHex, resolveTheme } from '../lib/theme'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
 import { cx, currencyCode } from '../lib/util'
 import { BASE_CURRENCIES } from '../lib/currency'
@@ -42,7 +43,7 @@ export function NavigationSettings() {
         actions={<Btn icon={<RotateCcw size={16} />} onClick={() => setConfirm(true)} data-testid="restore-defaults">Restore defaults</Btn>} />
       <div className="settings-grid">
         <Section title="What the menu shows" className="span-2">
-          <div className="layout-pick" role="radiogroup" aria-label="What the menu shows">
+          <div className="layout-pick" role="radiogroup" aria-label={tAttr('What the menu shows')}>
             {([['simple', 'Four menus', 'Masters, Transactions, Reports and Settings. Together they open every screen.'], ['full', 'Every module (default)', 'Adds Inventory, Sales, Finance, HR and the other module menus, in the groups below.']] as const).map(([v, l, d]) => (
               <label key={v} className={`layout-opt ${(prefs.menu ?? 'full') === v ? 'on' : ''}`} data-testid={`menu-${v}`}>
                 <input type="radio" name="menuMode" checked={(prefs.menu ?? 'full') === v} onChange={() => setPrefs(p => ({ ...p, menu: v }))} />
@@ -52,7 +53,7 @@ export function NavigationSettings() {
           </div>
         </Section>
         <Section title="Menu layout and groups" className="span-2">
-          <div className="layout-pick" role="radiogroup" aria-label="Menu layout">
+          <div className="layout-pick" role="radiogroup" aria-label={tAttr('Menu layout')}>
             {([['sidebar', 'Sidebar', 'Dark navy menu on the left, collapsible'], ['top', 'Top menu', 'Horizontal menu with one dropdown per group']] as const).map(([v, l, d]) => (
               <label key={v} className={`layout-opt ${prefs.navLayout === v ? 'on' : ''}`} data-testid={`layout-${v}`}>
                 <input type="radio" name="navLayout" checked={prefs.navLayout === v} onChange={() => setPrefs(p => ({ ...p, navLayout: v }))} />
@@ -363,8 +364,8 @@ function ThemePicker() {
       </div>
       <div className="brand-row">
         <span className="small"><b>Your brand colour</b></span>
-        <input type="color" value={valid ? brand : '#0f766e'} disabled={!admin} onChange={e => setBrand(e.target.value)} aria-label="Brand colour" />
-        <input type="text" value={brand} disabled={!admin} onChange={e => setBrand(e.target.value.trim())} data-testid="brand-color" aria-label="Brand colour hex code" />
+        <input type="color" value={valid ? brand : '#0f766e'} disabled={!admin} onChange={e => setBrand(e.target.value)} aria-label={tAttr('Brand colour')} />
+        <input type="text" value={brand} disabled={!admin} onChange={e => setBrand(e.target.value.trim())} data-testid="brand-color" aria-label={tAttr('Brand colour hex code')} />
         <Btn variant={cur === 'custom' ? 'default' : 'primary'} disabled={!valid || !admin} onClick={() => apply({ theme: 'custom', brandColor: brand }, 'your brand colour')} data-testid="brand-apply">Use this colour</Btn>
         {valid && used.toLowerCase() !== brand.toLowerCase() && <span className="muted small">Darkened slightly to {used} so white text stays readable.</span>}
         {cur === 'custom' && <span className="muted small">In use now.</span>}
@@ -422,7 +423,7 @@ function AdjustLedgersSetting() {
   const admin = can('settings', 'create')
   const [saved, setSaved] = useState<Awaited<ReturnType<typeof adjustLedgersOnServer>> | null>(null)
   const [f, setF] = useState<SAdjustLedgers | null>(null)
-  useEffect(() => { let on = true; adjustLedgersOnServer().then(r => { if (on) { setSaved(r); setF({ salesDiscountAccount: r.salesDiscountAccount, purchaseDiscountAccount: r.purchaseDiscountAccount, roundOffAccount: r.roundOffAccount }) } }, () => undefined); return () => { on = false } }, [])
+  useLoadOnce(() => { adjustLedgersOnServer().then(r => { setSaved(r); setF({ salesDiscountAccount: r.salesDiscountAccount, purchaseDiscountAccount: r.purchaseDiscountAccount, roundOffAccount: r.roundOffAccount }) }, () => undefined) }, [])
   if (!saved || !f) return null
   const name = (code: string | null) => { const a = data.accounts.find(x => x.code === code); return a ? `${a.code} · ${t(a.name)}` : code ?? '' }
   const rows = [['salesDiscountAccount', 'salesDiscountStandard', 'Discount on sales documents', 'adj-ledger-sales'], ['purchaseDiscountAccount', 'purchaseDiscountStandard', 'Discount on purchase documents', 'adj-ledger-purchase'], ['roundOffAccount', 'roundOffStandard', 'Round off', 'adj-ledger-round-off']] as const

@@ -2,6 +2,7 @@
 export const FIELD_HELP_A_L: Record<string, string> = {
   'after-a-rejection': 'Most networks refuse a corrected document under the ID that was rejected. Untick it only if your provider\'s documentation says to keep the same ID.',
   'api-address': 'The web address of your provider\'s API, without the path of each call. It starts with https:// and is in the provider\'s API documentation.',
+  'bill-and-date': 'The supplier bill this stock came in on and its date. Goods not billed yet show their receipt.',
   'carried-on': 'The part of those at the step before that went on to this step. Deals opened without a lead are not in it at the step where they join.',
   'cities': 'The cities or emirates this rule is for, with a comma between them. Capital letters do not matter. Empty: any city.',
   'days-before': 'How many days before the date PROfix acts, such as 3 days before a quotation expires.',
@@ -9,6 +10,7 @@ export const FIELD_HELP_A_L: Record<string, string> = {
   'how-the-xml-is-sent': 'Whether the provider takes the XML inside a JSON message or as the message itself. Its API documentation shows an example of the send call.',
   'key-header': 'The name of the header the provider expects its key in, such as X-Api-Key.',
   'kind-of-follow-up': 'What is planned for the salesperson: a call, a visit, a meeting, an email or another task. They can change it.',
+  'customer-lpo-no': "The customer's own purchase order number. It prints on the order and goes on its invoices.",
   'customer-rating': 'How happy the customer is with the way the complaint was handled, from 1 to 5 stars. Leave it empty if you could not ask.',
   'hours-after-its-time': 'How many hours after the time to resolve has passed the manager gets the message. 0 is at once.',
   'compare': 'The version to start from. The list below says what changed from this one to the other.',
@@ -74,6 +76,7 @@ export const FIELD_HELP_A_L: Record<string, string> = {
   'committed': 'Everything sold on open sales orders and not yet delivered, whether it is in stock or not.',
   'available': 'Stock you can still sell or move: on hand less what is already promised to orders.',
   'back-at-cost': 'The value the returned goods go back into stock at: their original cost, not the selling price.',
+  'back-into-stock': 'How many of the returned pieces go back on the shelf to be sold again. The rest are credited only.',
   'back-ordered': 'Quantity a customer ordered that could not be delivered yet because it was out of stock. It is delivered when stock arrives.',
   'can-come-back': 'What can still be returned on this line: for goods, what was delivered (or received) and not yet returned; for a service, what is not yet credited.',
   'balance': 'What is still outstanding: for a customer what they owe, for a supplier what you owe, for a leave type the days left.',

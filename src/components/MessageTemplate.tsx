@@ -1,4 +1,5 @@
 /* A message template of the CRM: its form as a popup, on CRM Settings and from a campaign ("+ New template"). */
+import { tAttr } from '../lib/i18n'
 import { useState } from 'react'
 import { useApp } from '../lib/store'
 import { t as tr } from '../lib/i18n'
@@ -18,7 +19,7 @@ export function TemplatePop({ first, onClose, onSaved }: { first: Partial<MsgTem
       {!wa && <Field label="Subject" wide><input value={t.subject} maxLength={200} onChange={e => setT({ ...t, subject: e.target.value })} data-testid="tpl-subject" /></Field>}
       <Field label="Message" wide required hint={<>{tr('{contact}, {party}, {company} and {user} are filled in for each person.')}{fields.length > 0 && <> <span data-testid="tpl-fields">{tr('From the document:')} {fields.map(f => `{${f}}`).join(', ')}.</span></>}</>}><textarea rows={7} value={t.body} maxLength={4000} onChange={e => setT({ ...t, body: e.target.value })} data-testid="tpl-body" /></Field>
       {wa && <>
-        <Field label="Name at Meta" hint={tr('Needed for campaigns and to write first. Leave empty for a text you only use in your own WhatsApp.')}><input value={t.waName} onChange={e => setT({ ...t, waName: e.target.value })} placeholder="summer_offer" data-testid="tpl-waname" /></Field>
+        <Field label="Name at Meta" hint={tr('Needed for campaigns and to write first. Leave empty for a text you only use in your own WhatsApp.')}><input value={t.waName} onChange={e => setT({ ...t, waName: e.target.value })} placeholder={tAttr('summer_offer')} data-testid="tpl-waname" /></Field>
         <Field label="Language at Meta" hint={tr('As Meta writes it, such as en, en_US or ar.')}><input value={t.waLang} onChange={e => setT({ ...t, waLang: e.target.value })} placeholder="en" data-testid="tpl-walang" /></Field></>}
       {wa && t.kind && t.waName && <Field label="PDF"><label className="check"><input type="checkbox" checked={t.docFile} onChange={e => setT({ ...t, docFile: e.target.checked })} data-testid="tpl-file" /> {tr('Meta approved it with a document in the heading, so the PDF goes with it')}</label></Field>}
       {t.id && <Field label="Can be chosen"><label className="check"><input type="checkbox" checked={t.active} onChange={e => setT({ ...t, active: e.target.checked })} data-testid="tpl-active" /> {tr('Offer it when someone writes')}</label></Field>}

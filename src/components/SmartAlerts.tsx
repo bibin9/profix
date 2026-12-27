@@ -1,6 +1,7 @@
 /* Smart alerts (15 Dec, phase 1 of the Zia-style assistant): rule-based checks the server works out from the books for
    the signed-in user's role and branches. No AI and no cost per use. Shown once, on PROfix Assist; the Alerts bell
    points here for the kinds it does not list itself. */
+import { tAttr } from '../lib/i18n'
 import { useOnRefresh } from '../lib/useOnRefresh'
 import './smart-alerts.css'
 import { useEffect, useMemo, useState } from 'react'
@@ -49,13 +50,13 @@ export function SmartAlerts() {
   return (
     <div id="ai-alerts"><Section className="smart-alerts" title={<span><BellRing size={16} aria-hidden /> Smart alerts <Badge tone="green">Free · no AI</Badge></span>}
       actions={<span className="sa-actions">
-        <button className="btn btn-ghost btn-sm" onClick={() => { setErr(''); setTick(x => x + 1) }} data-testid="sa-refresh" title="Check again">Check again</button>
+        <button className="btn btn-ghost btn-sm" onClick={() => { setErr(''); setTick(x => x + 1) }} data-testid="sa-refresh" title={tAttr('Check again')}>Check again</button>
         {admin && <button className="btn btn-ghost btn-sm" onClick={() => navigate({ module: 'settings', page: 'assist' })} data-testid="sa-settings"><Cog size={14} /> Settings</button>}
       </span>}>
       <p className="small muted">Checked from your books each time you open this page, for your role and branches only{data ? ` (as of ${fmtDate(data.asOf)})` : ''}. Click a line to open it.</p>
       {err && <p className="neg small" role="alert">{err}</p>}
       {!data && !err && <p className="small muted" data-testid="sa-loading">Checking…</p>}
-      {data && areas.length > 1 && <div className="login-chips sa-filter" role="group" aria-label="Show alerts for">
+      {data && areas.length > 1 && <div className="login-chips sa-filter" role="group" aria-label={tAttr('Show alerts for')}>
         <button className={cx('chip-toggle', area === 'all' && 'on')} aria-pressed={area === 'all'} onClick={() => setArea('all')} data-testid="sa-area-all">All ({data.alerts.length})</button>
         {areas.map(a => { const n = data.alerts.filter(x => x.area === a.id).length; return (
           <button key={a.id} className={cx('chip-toggle', area === a.id && 'on')} aria-pressed={area === a.id} onClick={() => setArea(a.id)} data-testid={`sa-area-${a.id}`}>{a.icon} {a.label} ({n})</button>) })}

@@ -131,7 +131,7 @@ function rateCustomer(r: Record<string, unknown>, marginPct: number | null, comp
   parts.push({ part: 'Few returns', points: 10 * clamp(1 - returnRate / 0.2), outOf: 10,
     note: returnRate > 0 ? `${pct(returnRate)} of sales came back as credit notes.` : 'No credit notes.' })
   // Buys regularly: 5 points, full at one invoice a month.
-  parts.push({ part: 'Buys regularly', points: 5 * clamp(invoices / 12), outOf: 5, note: `${invoices} invoices in the last 12 months, ${money(sales)} in all.` })
+  parts.push({ part: 'Buys regularly', points: 5 * clamp(invoices / 12), outOf: 5, note: `${invoices} ${invoices === 1 ? 'invoice' : 'invoices'} in the last 12 months, ${money(sales)} in all.` })
   for (const p of parts) p.points = round1(p.points)
   const score = Math.round(parts.reduce((s, p) => s + p.points, 0))
   const grade = gradeOf(score)

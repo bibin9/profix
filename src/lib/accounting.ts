@@ -80,13 +80,15 @@ export const CHART: Account[] = [
 export type SourceKind = 'po' | 'transfer' | 'so' | 'srn' | 'bill' | 'payment' | 'payroll' | 'journal' | 'opening' | 'pdc' | 'ste' | 'invoice' | 'wo' | 'sco' | 'advance' | 'cadvance' | 'lc' | 'prn' | 'claim'
 export interface JournalLine { account: string; debit: number; credit: number; cc?: string; br?: string
   /** client notes 17 Dec: the customer or supplier of a receivable or payable line, and the line's own narration (server books) */
-  party?: string; note?: string }
+  party?: string; note?: string
+  /** the amount as typed, on a journal entered in a foreign currency */ fx?: number }
 /** Journal lines of one branch (server books tag each line with its branch); 'all' or untagged books keep every line. */
 export function entriesForBranch(entries: JournalEntry[], branch: string): JournalEntry[] {
   if (!branch || branch === 'all' || !entries.some(e => e.lines.some(l => l.br))) return entries
   return entries.flatMap(e => { const lines = e.lines.filter(l => l.br === branch); return lines.length ? [{ ...e, lines }] : [] })
 }
-export interface JournalEntry { id: string; date: string; docNo: string; ref: string; memo: string; lines: JournalLine[]; source: { kind: SourceKind; id: string } | null; manual?: boolean; cc?: string }
+export interface JournalEntry { id: string; date: string; docNo: string; ref: string; memo: string; lines: JournalLine[]; source: { kind: SourceKind; id: string } | null; manual?: boolean; cc?: string
+  /** entered in this foreign currency (a manual journal) */ currency?: string }
 
 const L = (account: string, debit: number, credit = 0): JournalLine => ({ account, debit: round2(debit), credit: round2(credit) })
 
@@ -219,7 +221,7 @@ export function journalFor(idx: Index): JournalEntry[] {
     out.push({ id: inv.id, date: inv.date, docNo: inv.no, ref: inv.no, memo: `${inv.interco ? 'Inter-company' : inv.projectId ? 'Project' : 'Service'} invoice to ${idx.customers.get(inv.customerId)?.name}`, source: { kind: 'invoice', id: inv.id }, cc: inv.branchId,
       lines: [L(ACC.ar, inv.total), L(inv.interco ? '4060' : '4050', 0, inv.net), ...(inv.vat ? [L(ACC.vatOut, 0, inv.vat)] : [])] })
   for (const e of lcEntries(d)) out.push(e)
-  for (const j of d.journals) out.push({ id: j.id, date: j.date, docNo: j.no, ref: j.no, memo: j.memo, source: { kind: 'journal', id: j.id }, lines: j.lines, manual: !j.auto, cc: j.costCentre })
+  for (const j of d.journals) out.push({ id: j.id, date: j.date, docNo: j.no, ref: j.no, memo: j.memo, source: { kind: 'journal', id: j.id }, ...(j.fx ? { currency: j.fx.currency } : {}), lines: j.fx ? j.lines.map((l, i) => ({ ...l, fx: (j.fx!.lines[i]?.debit ?? 0) + (j.fx!.lines[i]?.credit ?? 0) })) : j.lines, manual: !j.auto, cc: j.costCentre })
   // cost centre of each entry: the branch of the document behind it
   const whBranch = (wh?: string) => d.warehouses.find(w => w.id === wh)?.branchId
   for (const e of out) {
@@ -381,6 +383,27 @@ export function vatSummary(idx: Index, from: string, to: string) {
   const outNet = round2(box1Net + box3.net + box4 + box5 + box6.net), outVat = round2(box1Vat + box3.vat + box6.vat)
   const inNet = round2(box9.net + box10.net), inVat = round2(box9.vat + box10.vat)
   return { emirates, box3, box4, box5, box6, box9, box10, outNet, outVat, inNet, inVat, payable: round2(outVat - inVat) }
+}
+/** The demo's documents behind one box of the return, by the rules of vatSummary above, so they add up to the box (26 Dec). */
+export function vatBoxDocs(idx: Index, from: string, to: string, box: string, emirate?: string): { doc: 'invoice' | 'credit-note' | 'bill' | 'purchase-return'; id: string; no: string; date: string; party: string; branch: string; net: number; vat: number }[] {
+  const out: ReturnType<typeof vatBoxDocs> = []
+  const inP = (dt: string) => dt >= from && dt <= to
+  const brName = (id: string) => idx.data.branches.find(b => b.id === id)?.name ?? ''
+  const sales = (zero: boolean, em: string) => (box === '4' && zero) || (box === '1' && !zero && em === emirate) || box === '8'
+  for (const i of idx.data.invoices) if (inP(i.date) && !i.opening && sales(!!i.zeroRated, DEMO_BRANCH_EMIRATE[i.branchId] ?? 'Dubai'))
+    out.push({ doc: 'invoice', id: i.id, no: i.no, date: i.date, party: idx.customers.get(i.customerId)?.name ?? '', branch: brName(i.branchId), net: i.net, vat: i.zeroRated ? 0 : i.vat })
+  for (const r of idx.data.salesReturns ?? []) {
+    const inv = idx.data.invoices.find(i => i.id === r.invoiceId)
+    if (inP(r.date) && sales(!!inv?.zeroRated, DEMO_BRANCH_EMIRATE[inv?.branchId ?? ''] ?? 'Dubai'))
+      out.push({ doc: 'credit-note', id: r.id, no: r.no, date: r.date, party: idx.customers.get(inv?.customerId ?? '')?.name ?? '', branch: brName(inv?.branchId ?? ''), net: -r.net, vat: inv?.zeroRated ? 0 : -r.vat })
+  }
+  for (const b of idx.data.bills) {
+    const hit = b.rcm === 'services' ? ['3', '8', '10', '11'].includes(box) : b.rcm === 'goods' ? ['6', '8', '10', '11'].includes(box) : box === '9' || box === '11'
+    if (inP(b.date) && !b.opening && hit) out.push({ doc: 'bill', id: b.id, no: b.no, date: b.date, party: idx.suppliers.get(b.supplierId)?.name ?? '', branch: '', net: b.net, vat: b.rcm ? rcmVat(b) : b.vat })
+  }
+  if (box === '9' || box === '11') for (const r of idx.data.purchaseReturns) if (inP(r.date) && r.mode === 'debit-note')
+    out.push({ doc: 'purchase-return', id: r.id, no: r.no, date: r.date, party: idx.suppliers.get(idx.data.pos.find(p => p.id === r.poId)?.supplierId ?? '')?.name ?? '', branch: '', net: -r.net, vat: -r.vat })
+  return out.sort((a, b) => a.date.localeCompare(b.date) || a.no.localeCompare(b.no))
 }
 /** Calendar quarters (demo tax periods) up to today. */
 export function vatPeriods(asOf: string, n = 4) {

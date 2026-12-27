@@ -1,18 +1,20 @@
 import { HelpPage } from './components/Help'
 import { RecordPreviewHost } from './components/RecordPreview'
 import { SelectSearchPreviewHost } from './components/SelectSearchPreview'
-import { AppProvider, MODULES, askedForReports, useApp, type Route } from './lib/store'
+import { SelectSearchBatchesHost } from './components/ItemBatches'
+import { AppProvider, KeptApp, MODULES, askedForReports, useApp, type Route } from './lib/store'
 import { replaceScreen } from './lib/backTrail'
-import { Suspense, lazy, useCallback, useEffect, useState } from 'react'
+import { Fragment, Suspense, lazy, useCallback, useEffect, useState } from 'react'
 import { Sidebar, Topbar, TopNav, useScanner, Breadcrumbs, MobileBar, MobileMenuSheet, useMedia, GlobalSearch } from './Shell'
 import { Login, ServerLogin } from './components/Login'
 import { IndustryPick, INDUSTRY_PICKED, industryPicked } from './components/IndustryPick'
 import { Tour } from './components/Tour'
 import { Drawers } from './drawers/Drawers'
 import { DocumentViewerHost } from './components/DocumentViewer'
+import { Keep } from './components/Keep'
 import { Btn, Toasts, EmptyState, FocusBox } from './components/ui'
 import { FullViewExit } from './components/FullView'
-import { t, tf } from './lib/i18n'
+import { t, tf, tAttr } from './lib/i18n'
 // screens with charts load when first opened, so the chart code is not in the first download (redesign 9 Dec)
 const Overview = lazy(() => import('./reports/Overview').then(m => ({ default: m.Overview })))
 const Insights = lazy(() => import('./reports/Insights').then(m => ({ default: m.Insights })))
@@ -135,7 +137,11 @@ function Main({ held }: { held?: boolean } = {}) {
   // phones and tablets (mobile review 15 Dec): a new screen opens at its top, with its title in view, instead of at the
   // depth the last screen was scrolled to. A laptop with a mouse is left as it was.
   const touch = useMedia('(pointer: coarse)')
-  useEffect(() => { if (touch) window.scrollTo(0, 0) }, [touch, route.module, route.page])
+  // (26 Dec: a screen Back returned to stays where it was scrolled to)
+  const { screens } = useApp()
+  const here = screens.at(-1)!
+  const [seen] = useState(() => new Set<number>())
+  useEffect(() => { if (touch && !seen.has(here.key)) window.scrollTo(0, 0); seen.add(here.key) }, [touch, here.key, seen])
   useScanner()
   const { markDemo, toast } = useApp()
   // first visit after creating a company
@@ -188,7 +194,7 @@ function Main({ held }: { held?: boolean } = {}) {
   else if (route.page && serverLacksPage(route.module, route.page)) page = SERVER ? <EmptyState art="lock" title="Not on the server yet">This screen cannot save to the server yet, so it is left out of the menus until it can. Nothing here is lost.</EmptyState> : <EmptyState art="lock" title="Only with the server">This screen is part of the server version, so it is left out of the offline demo.</EmptyState>
   else if (route.page && companyHidesPage(data.company, route.module, route.page)) page = <EmptyState art="lock" title="Switched off for this company">This screen is not used for {industryLabel(data.company)}. An Owner can switch it back on in Settings › Company Profile › Industry and features.</EmptyState>
   // screen-level access (16 Dec): a screen left out of the role's list says so, whoever typed or shared its address
-  else if (route.page && !screenOpen(route.module, route.page)) page = <EmptyState art="lock" title="No access">{tf('The {role} role cannot open this screen. Ask an Owner to add it in Settings › Users & Roles.', { role: role.name })}</EmptyState>
+  else if (route.page && !screenOpen(route.module, route.page)) page = <EmptyState art="lock" title="No access">{tf('The {role} role cannot open this screen. Ask an Owner to add it in Settings › Users & Roles.', { role: t(role.name) })}</EmptyState>
   // a module switched off for the company says so, instead of blaming the role (usability audit UX-026)
   else if (route.module !== 'reports' && route.module !== 'masters' && route.module !== 'transactions' && companyHidesModule(data.company, route.module) && can(route.module, 'view')) page = <EmptyState art="lock" title="Switched off for this company">This module is not used for {industryLabel(data.company)}. An Owner can switch it back on in Settings › Company Profile › Industry and features.</EmptyState>
   else if (!shown(route.module) && route.module !== 'reports') page = <EmptyState art="lock" title="No access">The {role.name} role cannot open this module, or it is switched off. Ask an Owner to change it in Settings › Users & Roles.</EmptyState>
@@ -212,6 +218,11 @@ function Main({ held }: { held?: boolean } = {}) {
   else if (route.module === 'settings') page = route.page === 'demo' ? <DemoSettings /> : route.page === 'danger' ? <DangerZonePage /> : route.page === 'organization' ? (SERVER ? <ServerCompaniesPage /> : <OrganizationPage />) : route.page === 'navigation' ? <NavigationSettings /> : route.page === 'users' ? <UsersRoles /> : route.page === 'audit' ? <AuditLog /> : route.page === 'deleted' && SERVER ? <DeletedDocuments /> : route.page === 'custom-fields' ? <CustomFieldsPage /> : route.page === 'workflows' ? <WorkflowsPage /> : route.page === 'process' ? <ProcessSetupPage /> : route.page === 'api' ? <ApiPage /> : route.page === 'web-shop' ? <WebShopPage /> : route.page === 'whatsapp' ? (SERVER ? <WhatsAppServerPage /> : <WhatsAppPage />) : route.page === 'assist' && SERVER ? <AssistSettingsPage /> : route.page === 'email' && SERVER ? <MailSettingsPage /> : route.page === 'country' ? <CountryPage /> : route.page === 'controls' ? <ControlsPage /> : route.page === 'import' ? <DataImportPage /> : route.page === 'lists' && SERVER ? <OwnListsPage /> : <CompanySettings />
   else if (WORKSPACE_MODULES.includes(route.module) && (route.page ?? defaultPage(route.module)) === 'home') page = <Workspace module={route.module} />
   else page = <ModulePage key={route.module + route.page} route={route} />
+  // the screens Back can return to stay drawn as they were left, behind this one (lib/keptScreens)
+  const pageKey = route.module + '/' + (route.page ?? '')
+  const [drawn] = useState(() => new Map<number, { key: string; page: React.ReactNode }>())
+  for (const k of drawn.keys()) if (!screens.some(s => s.key === k)) drawn.delete(k)
+  drawn.set(here.key, { key: pageKey, page })
   return (
     <div inert={held} aria-hidden={held || undefined} className={cx('app', mobile ? 'mobile-layout' : tabletNav ? 'tablet-nav' : prefs.navLayout === 'top' ? 'top-layout' : (prefs.sidebarCollapsed || prefs.presentation) && 'sb-collapsed', prefs.density === 'compact' && 'dense')}>
       <a className="skip" href="#main" data-testid="skip-link" onClick={e => { e.preventDefault(); const m = document.getElementById('main'); m?.focus(); m?.scrollIntoView({ block: 'start' }) }}>Skip to content</a>
@@ -220,13 +231,14 @@ function Main({ held }: { held?: boolean } = {}) {
       <div className="workspace" inert={(compactNav && menu) || undefined}>
         {!compactNav && prefs.navLayout === 'top' && <TopNav />}
         <Topbar onMenu={compactNav ? () => setMenu(m => !m) : undefined} hideSearch={homeSearch} />
-        <main id="main" className={cx('content', route.module === 'reports' && (route.page ?? defaultPage('reports')) !== 'home' && 'rx')} tabIndex={-1}><Breadcrumbs />{!wrongAddress && (!route.page || screenOpen(route.module, route.page)) && (route.module === 'reports' || shown(route.module)) && <ReportPrintHead />}<div className="page-anim" key={route.module + '/' + (route.page ?? '')}><AppErrorBoundary inline><Suspense fallback={<div className="page-loading" aria-busy="true" role="progressbar" aria-label="Loading" />}>{page}</Suspense></AppErrorBoundary></div></main>
+        <main id="main" className={cx('content', route.module === 'reports' && (route.page ?? defaultPage('reports')) !== 'home' && 'rx')} tabIndex={-1}><Breadcrumbs />{!wrongAddress && (!route.page || screenOpen(route.module, route.page)) && (route.module === 'reports' || shown(route.module)) && <ReportPrintHead />}{screens.map(s => <Keep key={s.key} shown={s === here} className="page-anim" page><KeptApp shown={s === here}><AppErrorBoundary inline><Suspense fallback={<div className="page-loading" aria-busy="true" role="progressbar" aria-label={tAttr('Loading')} />}><Fragment key={s === here ? pageKey : drawn.get(s.key)?.key}>{s === here ? page : drawn.get(s.key)?.page}</Fragment></Suspense></AppErrorBoundary></KeptApp></Keep>)}</main>
       </div>
       {mobile && <MobileBar onMenu={() => setMenu(m => !m)} inert={menu} />}
-      {booksReady ? <Drawers /> : drawers.length > 0 && <div className="books-wait-over" onClick={closeAllDrawers}><div className="card"><BooksWait /></div></div>}
+      {booksReady ? screens.map(s => <Keep key={s.key} shown={s === here}><KeptApp shown={s === here}><Drawers /></KeptApp></Keep>) : drawers.length > 0 && <div className="books-wait-over" onClick={closeAllDrawers}><div className="card"><BooksWait /></div></div>}
       <DocumentViewerHost />
       <RecordPreviewHost />
       <SelectSearchPreviewHost />
+      <SelectSearchBatchesHost />
       <ProcessFieldAsk />
       <Toasts />
       <FullViewExit />

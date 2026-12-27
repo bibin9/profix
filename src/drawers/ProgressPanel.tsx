@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { AlertTriangle, Ban, Check, Circle, CircleDot, Clock, Minus, Route, ShieldCheck } from 'lucide-react'
 import { useApp, type DrawerSpec } from '../lib/store'
 import { SidePanel } from '../components/SidePanel'
-import { Badge } from '../components/ui'
+import { Badge, DocFacts, DocHead, type Fact, type Step } from '../components/ui'
 import { progressOnServer, type DocPath, type PathApproval, type PathDoc, type PathDocType, type PathLevel, type PathStep } from '../lib/process'
 import { t, tf, tStatus } from '../lib/i18n'
 import { companyWhen } from '../lib/when'
@@ -121,10 +121,54 @@ function Path({ of }: { of: ProgressOf }) {
   </>
 }
 
-export function ProgressButton({ of, testid }: { of: ProgressOf; testid: string }) {
+/** A document whose own steps are all its way (a cheque, an expense claim, payroll, a service call…): the same panel, drawn from those steps. */
+export interface OwnStep { label: string; state: Step['state'] | 'stopped'; sub?: string; /** who does it, while it is next */ who?: string }
+const OWN: Record<OwnStep['state'], PathStep['state']> = { done: 'done', current: 'now', todo: 'later', stopped: 'stopped' }
+/** A payroll: HR prepares it, Finance approves and pays it. */
+export const payrollSteps = (r: { status: string; approvedOn?: string | null; paidOn?: string | null; approval?: { status: string } }, prepared: string, approvedBy = ''): OwnStep[] => [
+  { label: 'Prepared', sub: prepared, state: 'done' },
+  { label: 'Approved', sub: r.approvedOn ? [fmtDate(r.approvedOn), approvedBy].filter(Boolean).join(' · ') : r.approval?.status === 'pending' ? t('Waiting for approval') : '', state: r.status === 'Draft' ? 'current' : 'done', who: 'Finance' },
+  { label: 'Paid via WPS', sub: r.paidOn ? fmtDate(r.paidOn) : '', state: r.status === 'Paid' ? 'done' : r.status === 'Approved' ? 'current' : 'todo', who: 'Finance' }]
+/** A project: its tasks, then its completion. */
+export const projectSteps = (p: { start: string; end: string; status: string }, tasks: { done: number; tasks: number }): OwnStep[] => {
+  const over = p.status === 'Completed', all = tasks.tasks > 0 && tasks.done >= tasks.tasks
+  if (p.status === 'Cancelled') return [{ label: 'Started', sub: fmtDate(p.start), state: 'done' }, { label: 'Cancelled', state: 'stopped' }]
+  return [{ label: 'Started', sub: fmtDate(p.start), state: 'done' }, { label: 'Tasks done', sub: tf('{done} of {all}', { done: tasks.done, all: tasks.tasks }), state: over || all ? 'done' : 'current' },
+    { label: 'Completed', sub: `${t('Due')} ${fmtDate(p.end)}${p.status === 'On hold' ? ` · ${tStatus('On hold')}` : ''}`, state: over ? 'done' : all ? 'current' : 'todo' }]
+}
+function OwnPath({ steps: given }: { steps: OwnStep[] }) {
+  // where the document marks no step as the current one, the first still to do is the next
+  const first = given.some(s => s.state === 'current' || s.state === 'stopped') ? undefined : given.find(s => s.state === 'todo'), steps = given.map(s => s === first ? { ...s, state: 'current' as const } : s)
+  const stopped = steps.some(s => s.state === 'stopped'), finished = !stopped && steps.every(s => s.state === 'done'), next = steps.filter(s => s.state === 'current')
+  const shown = stopped ? steps.filter(s => s.state === 'done' || s.state === 'stopped') : steps
+  return <>
+    <p className={cx('lp-head', stopped && 'lp-head-stop', finished && 'lp-head-done')} data-testid="lp-head">{stopped ? t('This process has stopped.') : finished ? t('Everything is done.') : tf('Next: {step}.', { step: list(next.map(s => t(s.label))) })}</p>
+    <ol className="lp-steps">{shown.map((s, i) => { const state = OWN[s.state], st = STATE[state], Icon = st.icon
+      return <li key={s.label} className={cx('lp-step', `lp-${state}`)} data-testid={`lp-step-${i + 1}`} data-state={state}>
+        <span className="lp-dot"><Icon size={14} aria-hidden /></span>
+        <div className="lp-body">
+          <div className="lp-name"><b>{t(s.label)}</b> <Badge tone={st.tone}>{t(st.label)}</Badge></div>
+          {s.sub && <div className="small muted">{s.sub}</div>}
+          {s.who && s.state === 'current' && <div className="small">{tf('Can be done by {who}', { who: t(s.who) })}</div>}
+        </div>
+      </li> })}</ol>
+  </>
+}
+
+export function ProgressButton({ of, steps, testid }: ({ of: ProgressOf; steps?: undefined } | { of?: undefined; steps: OwnStep[] }) & { testid: string }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null)
   return <>
     <button type="button" className="link small ld-open" aria-haspopup="dialog" aria-expanded={!!anchor} onClick={e => setAnchor(e.currentTarget)} data-testid={testid}><Route size={13} aria-hidden /> {t('View progress')}</button>
-    {anchor && <SidePanel anchor={anchor} onClose={() => setAnchor(null)} testid="live-path" title="Progress" sub={t('Where this document stands: what is done, who it waits for and what comes next.')}><Path of={of} /></SidePanel>}
+    {anchor && <SidePanel anchor={anchor} onClose={() => setAnchor(null)} testid="live-path" title="Progress" sub={t('Where this document stands: what is done, who it waits for and what comes next.')}>{of ? <Path of={of} /> : <OwnPath steps={steps} />}</SidePanel>}
   </>
+}
+
+/** The strip of a document outside the chain boxes: its details, and View progress in the same place as on every other document. */
+export function ProgressStrip({ items, bar, of, steps, testid }: { items: (Fact | false | null | undefined)[]; /** the hidden step bar's own steps */ bar?: Step[]
+  /** its place in a sale or a purchase (server) */ of?: ProgressOf | false; /** or its own steps */ steps?: OwnStep[]; testid: string }) {
+  const { server } = useApp()
+  const path = server && of ? of : undefined
+  const facts = bar ? <DocHead steps={bar} items={items} /> : <DocFacts items={items} />
+  if (!path && !steps) return facts
+  return <div className="chain-steps">{facts}<p className="chain-hint small chain-links">{path ? <ProgressButton key={path.id} of={path} testid={testid} /> : <ProgressButton steps={steps!} testid={testid} />}</p></div>
 }

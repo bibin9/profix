@@ -42,7 +42,7 @@ export function ServerAuditLog() {
   const [tick, setTick] = useState(0)
   useOnRefresh(() => setTick(n => n + 1))
   // the search box waits until typing pauses, so each key does not ask the server
-  useEffect(() => { const h = setTimeout(() => { setF(x => (x.q === q.trim() ? x : { ...x, q: q.trim() })); setPage(0) }, 300); return () => clearTimeout(h) }, [q])
+  useEffect(() => { if (f.q === q.trim()) return; const h = setTimeout(() => { setF(x => (x.q === q.trim() ? x : { ...x, q: q.trim() })); setPage(0) }, 300); return () => clearTimeout(h) }, [q, f.q])
   const query = useCallback((limit: number, offset: number) => {
     const p = new URLSearchParams()
     for (const [k, v] of Object.entries(f)) if (v) p.set(k, v)

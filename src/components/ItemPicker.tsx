@@ -12,6 +12,7 @@ import { fmtFx } from '../lib/currency'
 import { matchRows, parsePaste, searchItems, supplierPrices, unrelated, type Facet, type SupplierPrice, type MatchRow, type PickCtx, type PickItem, type PickResult } from '../lib/itemSearch'
 import { RecordInfo, RecordSummary } from './RecordPreview'
 import { ItemInsight, type InsightMode } from './ItemInsight'
+import { ItemBatches } from './ItemBatches'
 import { mouseOver } from '../lib/mouseOver'
 import './ItemPicker.css'
 
@@ -314,6 +315,8 @@ export function ItemPicker({ ctx, onClose, onAdd, allow, rateOf, stockAt, onDoc,
                     {b.units.length > 1 ? <select value={b.uom} data-nosearch onChange={e => setB(it.sku, { uom: e.target.value })} aria-label={`${t('Unit for')} ${it.sku}`} data-testid={`ip-uom-${it.sku}`}>
                       {b.units.map(x => <option key={x.uom} value={x.uom}>{x.factor === 1 ? x.uom : `${x.uom} (${x.factor} ${it.uom})`}</option>)}</select> : <span className="muted small">{b.uom}</span>}
                   </div> : <div className="ip-qty">{!why && <button type="button" className="ip-add1" onClick={() => toggle(it)} aria-label={`${t('Add')} ${it.sku}`} data-testid={`ip-add1-${it.sku}`} tabIndex={-1}><Plus size={16} /> {t('Add')}</button>}</div>}
+                  {/* on a phone: under an item once added (or the only one found), so nothing moves under a finger about to tap */}
+                  {!wide && (b || rows.length === 1) && <ItemBatches sku={it.sku} wh={wh ?? undefined} />}
                   {seesBuying && <Suppliers rows={sup[it.sku]} uom={it.uom} open={supOpen === it.sku} onToggle={() => setSupOpen(o => (o === it.sku ? null : it.sku))} sku={it.sku} buying={ctx === 'buy'} />}
                 </div>
               })}
@@ -325,7 +328,7 @@ export function ItemPicker({ ctx, onClose, onAdd, allow, rateOf, stockAt, onDoc,
             </div>}
           </div>
           {wide && <SlideSide s={detailSide} end label="Item details" away="Slide the item details away" back="Slide the item details back" testid="ip-info"><aside className="ip-detail" aria-label={t('Item details')} aria-live="polite" data-testid="ip-detail">
-            {peekSku ? <>{insight && <ItemInsight key={`ii-${peekSku}`} sku={peekSku} mode={insight.mode} party={insight.party} />}<RecordSummary key={peekSku} kind="item" id={peekSku} testid="ip-detail-rec" /></>
+            {peekSku ? <><ItemBatches key={`ib-${peekSku}`} sku={peekSku} wh={wh ?? undefined} />{insight && <ItemInsight key={`ii-${peekSku}`} sku={peekSku} mode={insight.mode} party={insight.party} />}<RecordSummary key={peekSku} kind="item" id={peekSku} testid="ip-detail-rec" /></>
               : <p className="muted small">{t('Point at an item, or move to it with the arrow keys, to see all its details here.')}</p>}
           </aside></SlideSide>}
         </div> : <PasteRows ctx={ctx} local={local} server={server} allow={allow} onTake={(rs) => {

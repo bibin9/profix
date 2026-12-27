@@ -46,7 +46,8 @@ test.beforeEach(() => forgetBranches())
 test('setup (owner): a complete customer and one with only a name; part-delivered order with a service line, invoices of different ages, a credit note, a receipt', async ({ page }) => {
   await signIn(page, 'layla')
   trn = fullDetails().trn
-  cust = await post(page, '/customers', { ...C, trn, creditDays: 30, creditLimit: '0' })
+  // their own freeze days: invoices this old would freeze them under the company's 60 (26 Dec), and this script is about their papers
+  cust = await post(page, '/customers', { ...C, trn, creditDays: 30, creditLimit: '0', freezeDays: 365 })
   bare = await post(page, '/customers', { name: `Bare Name Trading ${n}`, creditDays: 30, creditLimit: '0' })
   svc = await post(page, '/items', { name: `Site survey ${n}`, uom: 'PCS', kind: 'service', salePrice: '250' })
   const risk = { riskReason: 'Agreed with the owner' }

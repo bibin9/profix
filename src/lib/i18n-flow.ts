@@ -25,7 +25,7 @@ export const FLOW_AR: Record<string, string> = {
   "Your role sees only the current customer's prices.": 'يرى دورك أسعار العميل الحالي فقط.', 'Waiting to be signed for': 'بانتظار التوقيع على الاستلام', 'Supplier bill': 'فاتورة المورد', 'customer': 'عميل', 'supplier': 'مورد',
   // linked documents (BR-54)
   // 26 Dec: the details strip on top of every document
-  'Received on': 'تاريخ الاستلام', 'Recurring or opening entry': 'قيد متكرر أو افتتاحي', 'Manual journal': 'قيد يدوي', 'Requested on': 'تاريخ الطلب', '{n} suppliers': 'عدد الموردين {n}', 'Quotes due': 'آخر موعد للعروض', '{done} of {all}': '{done} من {all}',
+  'Received on': 'تاريخ الاستلام', 'Automatic entry': 'قيد تلقائي', 'Recurring or opening entry': 'قيد متكرر أو افتتاحي', 'Manual journal': 'قيد يدوي', 'Requested on': 'تاريخ الطلب', '{n} suppliers': 'عدد الموردين {n}', 'Quotes due': 'آخر موعد للعروض', '{done} of {all}': '{done} من {all}',
   'Comes off the next bill': 'يُخصم من الفاتورة التالية', 'Cheque number': 'رقم الشيك', 'Drawn on': 'مسحوب على', 'Issued on': 'تاريخ الإصدار', 'Deposited on': 'تاريخ الإيداع', 'Cleared on': 'تاريخ التحصيل', 'Paid by bank on': 'صرفه البنك في', 'Returned on': 'تاريخ الإرجاع', 'Cancelled on': 'تاريخ الإلغاء',
   'Received from / paid to': 'مستلم من / مدفوع إلى', 'Allocated to invoices': 'مخصص للفواتير', 'Recovered from bills': 'مسترد من فواتير الموردين', 'Materials from': 'المواد من', 'Posted as': 'رُحّل برقم', 'None: returned without an invoice': 'لا يوجد: إرجاع بلا فاتورة',
   'Linked documents ({n})': 'المستندات المرتبطة ({n})', 'Linked documents': 'المستندات المرتبطة', 'this document': 'هذا المستند',

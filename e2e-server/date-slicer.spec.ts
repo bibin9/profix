@@ -69,6 +69,8 @@ test('both ageing reports split real invoices and bills by the periods typed: on
   await signIn(page, 'layla')
   const day = (back: number) => new Date(Date.parse(`${new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dubai' }).format(new Date())}T00:00:00Z`) - back * 864e5).toISOString().slice(0, 10)
   const post = async (url: string, data: object) => { const r = await page.request.post(`/api${url}`, { data, headers: { 'x-requested-with': 'profix' } }); expect(r.ok(), `${url}: ${await r.text()}`).toBe(true) }
+  // old unpaid invoices are entered one after another, which the 60-day freeze would stop (26 Dec)
+  expect((await page.request.put('/api/settings/customer-freeze', { data: { freezeAfterDays: 0 }, headers: { 'x-requested-with': 'profix' } })).ok()).toBe(true)
   // two customers, two suppliers and two branches, from today to well over 120 days old
   for (const [i, back] of [0, 12, 25, 38, 47, 61, 75, 93, 118, 135, 160, 200].entries()) {
     await post('/sales-invoices', { date: day(back), customerId: i % 2 ? 'c1' : 'c2', wh: i % 3 ? 'WH-DXB-MAIN' : 'WH-AUH-MUS', deliver: false, riskReason: 'Ageing test', lines: [{ sku: 'LED-12', qty: 1, unitPrice: String(100 + i) }] })

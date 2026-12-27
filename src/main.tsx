@@ -31,6 +31,7 @@ import { installFieldLimits } from './lib/fieldLimits'
 import { installStaleBuildReload } from './lib/staleBuild'
 import { installDialogLayer } from './lib/dialogLayer'
 import { installTabsA11y } from './lib/tabsA11y'
+import { installPlainTips } from './lib/plainTips'
 import { installPwa } from './lib/pwa'
 import { installSpellCheck } from './lib/spellCheck'
 import { AppErrorBoundary } from './components/AppErrorBoundary'
@@ -42,6 +43,7 @@ installStaleBuildReload()
 installDialogLayer()
 installTabsA11y()
 installSpellCheck()
+installPlainTips()
 installPwa(import.meta.env.PROD && import.meta.env.VITE_SERVER === '1')
 
 createRoot(document.getElementById('root')!).render(<StrictMode><AppErrorBoundary><App /></AppErrorBoundary><AppErrorBoundary quiet><SelectSearch /></AppErrorBoundary><AppErrorBoundary quiet><FieldHelpHost /></AppErrorBoundary></StrictMode>)
