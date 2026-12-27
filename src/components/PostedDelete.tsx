@@ -1,7 +1,7 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { Pencil, Trash2 } from 'lucide-react'
 import { useApp, type DrawerSpec } from '../lib/store'
-import { api, amendCheckOnServer, postingDraftOnServer, type AmendCheck } from '../lib/server'
+import { api, ApiError, amendCheckOnServer, amendFormOnServer, postingDraftOnServer, type AmendCheck } from '../lib/server'
 import { t, tf } from '../lib/i18n'
 import { fmtQty } from '../lib/util'
 import { Btn, Field, Modal } from './ui'
@@ -24,6 +24,9 @@ const money = (v: string) => `AED ${Number(v).toLocaleString('en', { minimumFrac
 export function PostedDelete({ type, id, fallback }: { type: string; id: string
   /** what to do instead while it cannot be deleted (e.g. Reverse with credit note) */ fallback?: ReactNode }) {
   const { serverAct, closeDrawer, busy, idx } = useApp()
+  const edit = useContext(PostedEditState)
+  // on a phone the reason folds behind one short line, as on every other record (DeleteRecord)
+  const [why, setWhy] = useState(false)
   const [c, setC] = useState<Check | null>(null)
   const [ask, setAsk] = useState(false)
   const [reason, setReason] = useState('')
@@ -34,9 +37,13 @@ export function PostedDelete({ type, id, fallback }: { type: string; id: string
     return () => { live = false }
   }, [type, id, books])
   if (!c) return null
-  if (c.problems.length) return <span className="del-blocked" data-testid="posted-delete-blocked">
+  // the same reason may stop Edit too; where only Delete is stopped, Edit stands at the top or says its own reason
+  const both = edit?.c && !edit.c.available && !edit.c.own.length
+  const said = edit?.c ? `${t(both ? "Can't edit or delete:" : "Can't delete:")} ` : ''
+  if (c.problems.length) return <span className={why ? 'del-blocked del-why-open' : 'del-blocked'} data-testid="posted-delete-blocked">
+    <button type="button" className="link small del-why-btn" aria-expanded={why} onClick={() => setWhy(w => !w)} data-testid="posted-delete-why-btn">{t(why ? 'Hide' : both ? "Can't edit or delete. Why?" : "Can't delete. Why?")}</button>
     {fallback}
-    <span className="small muted" data-testid="posted-delete-why">{c.problems.map(p => p.text).join(' ')}</span>
+    <span className="small muted" data-testid="posted-delete-why">{said}{c.problems.map(p => p.text).join(' ')}</span>
   </span>
   const go = async () => {
     const r = await serverAct(() => api<{ docNo: string; deleted: { label: string; no: string }[] }>('POST', `/posted-delete/${encodeURIComponent(type)}/${encodeURIComponent(id)}`, { reason: reason.trim() }),
@@ -65,40 +72,60 @@ export function PostedDelete({ type, id, fallback }: { type: string; id: string
 }
 
 /*
- * BR-105 (20 Dec): Amend at the top of a posted document, for the Owner and Finance (Process Setup can narrow it to the
- * Owner or switch it off, per step). Offered only when the server says it can be amended now: it was entered through
- * Save and Submit (so its form can be opened again), nothing was made from it, and its period and VAT return are open.
- * The reason is asked first; then the same form opens, filled, in this panel. Its Save reverses the old posting and posts
- * the changed one on the same number and date, in one step. History keeps the old and new values and the reason.
+ * BR-105 (20 Dec): Edit at the top of a posted document, for the Owner and Finance (Process Setup can narrow it to the
+ * Owner or switch it off, per step). It stands in the same place, with the same word and colour, as Edit everywhere else
+ * (27 Dec, client: "why i dont have edit option"; it was called Amend, and was left out without a word on a document made
+ * from an order). Offered when the server says it can be changed now: nothing was made from it, and its period and VAT
+ * return are open. When it cannot, the reason is said at the foot (PostedEditWhy). The reason for the change is asked first;
+ * then the same form opens, filled. Its Save reverses the old posting and posts the changed one on the same number and
+ * date, in one step. History keeps the old and new values and the reason.
  */
 export const AMENDABLE = new Set(['sales_invoice', 'delivery_note', 'customer_receipt', 'goods_receipt', 'purchase_bill', 'supplier_payment'])
-export function PostedAmend({ type, id }: { type: string; id: string }) {
-  const { server, can, role, openDrawer, idx } = useApp()
-  const [c, setC] = useState<AmendCheck | null>(null)
-  const [ask, setAsk] = useState(false)
-  const [reason, setReason] = useState('')
-  const may = server && (role.id === 'owner' || can('finance', 'post'))
-  const books = idx.data
+interface Editing { c: AmendCheck | null; /** the server's own refusal (Process Setup leaves it to the Owner, or to no one) */ no: string }
+/** The same answer for Delete, which says in one line what stops both. */
+export const PostedEditState = createContext<Editing | null>(null)
+/** Asked once for the heading (Edit) and the foot (why not) of the same document. */
+export function usePostedEdit(type?: string, id?: string): Editing {
+  const { server, can, role, idx } = useApp()
+  const [r, setR] = useState<Editing & { of: string } | null>(null)
+  const may = !!type && !!id && AMENDABLE.has(type) && server && (role.id === 'owner' || can('finance', 'post'))
+  const books = idx.data, of = `${type}/${id}`
   useEffect(() => {
     if (!may) return
     let live = true
-    amendCheckOnServer(type, id).then(r => { if (live) setC(r) }).catch(() => { if (live) setC(null) })
+    amendCheckOnServer(type!, id!).then(c => { if (live) setR({ of, c, no: '' }) })
+      .catch(e => { if (live) setR({ of, c: null, no: e instanceof ApiError && e.status === 403 ? e.message : '' }) })
     return () => { live = false }
-  }, [may, type, id, books])
-  if (!may || !c?.available || !c.draftId) return null
+  }, [may, type, id, of, books])
+  return may && r?.of === of ? r : { c: null, no: '' }
+}
+/** Why a posted document has no Edit, where Delete does not already say it (what stops both is said once, by Delete). */
+export function PostedEditWhy({ e }: { e: Editing }) {
+  const why = e.no || e.c?.own.map(p => p.text).join(' ')
+  return why ? <span className="small muted del-blocked" data-testid="posted-edit-why">{t("Can't edit:")} {why}</span> : null
+}
+export function PostedAmend({ type, id, e: { c } }: { type: string; id: string; e: Editing }) {
+  const { openDrawer, toast } = useApp()
+  const [ask, setAsk] = useState(false)
+  const [reason, setReason] = useState('')
+  const [opening, setOpening] = useState(false)
+  if (!c?.available) return null
   const go = async () => {
-    const d = await postingDraftOnServer(c.draftId!)
-    // loaded on use: the panels' shared header (ui.tsx) must not pull every form in with it
-    const { draftFormSpec } = await import('../drawers/PostingDraft')
-    const spec = draftFormSpec(d)
-    if (!spec) return
-    setAsk(false)
-    openDrawer({ ...spec, amendPosted: { type, id, no: c.docNo, reason: reason.trim() } } as DrawerSpec)
+    setOpening(true)
+    try {
+      const d = await postingDraftOnServer(c.draftId ?? (await amendFormOnServer(type, id)).draftId)
+      // loaded on use: the panels' shared header (ui.tsx) must not pull every form in with it
+      const { draftFormSpec } = await import('../drawers/PostingDraft')
+      const spec = draftFormSpec(d)
+      if (!spec) return
+      setAsk(false)
+      openDrawer({ ...spec, amendPosted: { type, id, no: c.docNo, reason: reason.trim() } } as DrawerSpec)
+    } catch (x) { toast('err', (x as Error).message) } finally { setOpening(false) }
   }
   return <>
-    <Btn icon={<Pencil size={15} />} onClick={() => setAsk(true)} data-testid="posted-amend">{t('Amend')}</Btn>
-    {ask && <Modal title={tf('Amend {no}?', { no: c.docNo })} onClose={() => setAsk(false)} actions={<>
-      <Btn variant="primary" disabled={reason.trim().length < 3} onClick={() => void go()} data-testid="posted-amend-go">{t('Open to amend')}</Btn>
+    <Btn icon={<Pencil size={15} />} onClick={() => setAsk(true)} data-testid="posted-amend">{t('Edit')}</Btn>
+    {ask && <Modal title={tf('Edit {no}?', { no: c.docNo })} onClose={() => setAsk(false)} actions={<>
+      <Btn variant="primary" disabled={opening || reason.trim().length < 3} onClick={() => void go()} data-testid="posted-amend-go">{t('Open to edit')}</Btn>
       <Btn onClick={() => setAsk(false)} data-testid="posted-amend-cancel">{t('Cancel')}</Btn></>}>
       <div data-testid="posted-amend-dialog">
         <p>{tf('The form opens with what was posted. When you save it, the old entries are reversed and the changed document is posted as {no}, dated {date}, in one step. History keeps both.', { no: c.docNo, date: c.date })}</p>
