@@ -247,6 +247,8 @@ function docOf(j: unknown, docType?: string, part = false): { id: string | null;
   const nos = Array.isArray(r.invoices) ? (r.invoices as { invoiceNo?: string; deliveryNo?: string }[]).flatMap(x => [x.deliveryNo, x.invoiceNo]).filter(Boolean).join(', ') : ''
   if (part) for (const no of [nos, r.outDocNo, r.invoiceNo]) if (typeof no === 'string' && no) return { id: typeof r.invoiceId === 'string' ? r.invoiceId : null, no }
   const o = (j ?? {}) as Record<string, unknown>
+  // landed costs from several suppliers: one voucher for each supplier invoice, all named
+  if (docType === 'landed_cost' && Array.isArray(o.vouchers) && o.vouchers.length > 1) return { id: String(o.id), no: (o.vouchers as { docNo: string }[]).map(v => v.docNo).join(', ') }
   const pick = (x: Record<string, unknown> | undefined) => x ? { id: typeof x.id === 'string' ? x.id : null, no: typeof x.docNo === 'string' ? x.docNo : typeof x.no === 'string' ? x.no : null } : null
   // a return on an invoice, a delivery on an order and a receipt on a purchase order answer the invoice or the order, with the new document inside it
   const own = docType === 'credit_note' ? 'creditNote' : docType === 'delivery' ? 'delivery' : docType === 'grn' ? 'receipt' : null
