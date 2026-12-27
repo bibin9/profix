@@ -1,3 +1,4 @@
+import { BatchBoxes, type Lot } from '../components/BatchBoxes'
 import { lineDescs } from '../lib/itemFacts'
 import { ownFirstStore } from '../components/CrmFields'
 import { InvoiceSettled } from './InvoiceSettled'
@@ -710,10 +711,10 @@ export function POView({ id, draft }: { id: string; draft?: DraftEdit }) {
   const po = idx.data.pos.find(x => x.id === id)
   const nav = useDocNav('Purchase order', idx.data.pos, id, 'po')
   // 22 Dec: Receive goods saves a goods receipt draft; Edit on that draft opens the order's review again, with what was typed
-  const df = (draft?.form ?? {}) as Partial<{ review: ReviewResult; lots: Record<string, { batch: string; mfg?: string; expiry?: string }>; extra: EditLine[] }>
+  const df = (draft?.form ?? {}) as Partial<{ review: ReviewResult; lots: Record<string, Lot>; extra: EditLine[] }>
   const waiting = useDraftsFrom(id, draft?.id)
   const [rec, setRec] = useState<Record<string, number>>({})
-  const [lots, setLots] = useState<Record<string, { batch: string; mfg?: string; expiry?: string }>>(df.lots ?? {})
+  const [lots, setLots] = useState<Record<string, Lot>>(df.lots ?? {})
   // items that came with this delivery but are not on the order (server): received on the same goods receipt
   const [extra, setExtra] = useState<EditLine[]>(df.extra ?? [])
   const advPaid = useOrderAdvances('po', id)
@@ -799,6 +800,7 @@ export function POView({ id, draft }: { id: string; draft?: DraftEdit }) {
       {reviewing && server && <ReviewPost kind="receipt" title={draft?.amend ? draftTitle(draft, 'goods receipt', '') : tf('Review goods receipt for {no}', { no: po.no })} fx={po.fx}
         intro={tf('Filled from {no}: change any quantity (less for a part delivery), then save the receipt into {wh}.', { no: po.no, wh: idx.whs.get(po.wh)?.name ?? '' })}
         costEditable={isFullAdmin(idx.data, user.id)} initial={df.review} onClose={() => draft?.amend ? closeDrawer() : draft ? openDrawer({ kind: 'posting-draft', id: draft.id }, true) : setReviewing(false)} landedOk extra={extra.filter(l => l.sku && l.qty > 0).map((l, i) => ({ key: `x${i}`, sku: l.sku, qty: l.qty, cost: l.amount ?? 0 }))}
+        lots={lots} onLot={(sku, lot) => setLots(x => ({ ...x, [sku]: lot }))} extraLots={extra} onExtraLot={(sku, lot) => setExtra(x => x.map(l => l.sku === sku ? { ...l, lot } : l))}
         supplierId={po.supplierId} lines={po.lines.map((l, i) => ({ key: String(i + 1), sku: l.sku, desc: l.desc, ordered: l.qty, done: l.received, left: receivableNow(po, l), qty: Math.max(0, q(l.sku, receivableNow(po, l))), price: l.netUnit ?? l.cost, fromTransit: l.transitQty }))}
         onPost={async r => {
           const more = extra.filter(l => l.sku && l.qty > 0)
@@ -806,12 +808,12 @@ export function POView({ id, draft }: { id: string; draft?: DraftEdit }) {
           const value = round2(po.lines.reduce((s, l, i) => s + qtys[i]! * (costs[i] ?? l.netUnit ?? l.cost), 0) + more.reduce((s, l) => s + l.qty * (l.amount ?? 0), 0))
           const res = await serverAct(() => asDraft<{ docNo: string }>({ docType: 'grn', form: { from: 'po', fromId: po.id, review: r, lots, extra: more }, over: !draft, edit: draft,
             summary: { party: idx.suppliers.get(po.supplierId)?.name ?? '', amount: value, date: today(), text: [po.no, r.note, po.lines.filter((_l, i) => qtys[i]! > 0).map((l) => `${qtys[po.lines.indexOf(l)]} × ${l.sku}`).join(', ')].filter(Boolean).join(' · ') } }, () => more.length
-            ? goodsReceiptOnServer({ poId: po.id, deliveryNote: r.note, orderLines: po.lines.map((l, i) => ({ lineNo: i + 1, qty: qtys[i]!, ...(costs[i] !== undefined ? { cost: costs[i] } : {}), batch: lots[l.sku] })), extra: more.map(l => ({ sku: l.sku, qty: l.qty, cost: l.amount ?? 0, ...lineDesc(l) })), landed: r.landed })
+            ? goodsReceiptOnServer({ poId: po.id, deliveryNote: r.note, orderLines: po.lines.map((l, i) => ({ lineNo: i + 1, qty: qtys[i]!, ...(costs[i] !== undefined ? { cost: costs[i] } : {}), batch: lots[l.sku] })), extra: more.map(l => ({ sku: l.sku, qty: l.qty, cost: l.amount ?? 0, lot: l.lot, ...lineDesc(l) })), landed: r.landed })
             : receivePOOnServer(po.id, today(), qtys, po.lines.map(l => lots[l.sku]), { deliveryNote: r.note, costs, landed: r.landed })) as Promise<{ docNo: string; receipt?: { docNo: string }; landed?: { docNo: string; chargeBillNo: string | null; payableAccount?: string | null }[] }>,
           x => `Goods received into ${idx.whs.get(po.wh)?.name} (${x.receipt?.docNo ?? x.docNo}).${more.length ? ` ${more.length} item(s) not on the order came in on the same receipt; the order itself is unchanged.` : ''}${'landed' in x && x.landed?.length ? ` Landed costs added: ${x.landed.map(v => v.chargeBillNo ? `${v.docNo} (bill ${v.chargeBillNo})` : `${v.docNo} (owed on ${v.payableAccount})`).join(', ')}.` : ''}`)
           // opened with Edit from the posted receipt: the changed one takes its place (onClose would close it again)
           if (res && draft?.amend) { openDrawer({ kind: 'grn', id: String((res as { receipt?: { id?: string } }).receipt?.id ?? (res as { id?: string }).id) }, true); return false }
-          if (res) { setRec({}); setExtra([]) }
+          if (res) { setRec({}); setExtra([]); setLots({}) }
           return !!res
         }} />}
       {server && isDraft && !po.cancelled && <ProcessBox docType="purchase_order" id={po.id} no={po.no} proc={po.proc} />}
@@ -830,12 +832,7 @@ export function POView({ id, draft }: { id: string; draft?: DraftEdit }) {
                 {taxShown && <td data-testid={`po-tax-${l.sku}`}>{taxNameOf(viewCodes, l.tax)}</td>}
                 <td className="num"><FxAmt aed={anyDisc && l.net !== undefined ? l.net : l.qty * l.cost} fx={po.fx} testid={`po-fx-value-${l.sku}`} /></td>
                 {canReceive && <td className="num qty-col">{now > 0 ? <QtyInput it={idx.items.get(l.sku)} max={now} value={q(l.sku, now)} label={`Receive quantity for ${l.sku}`} testid={`po-receive-${l.sku}`} onChange={n => setRec(r => ({ ...r, [l.sku]: n }))} /> : <span className="muted">{tx(rem > 0 ? 'After its bill' : 'Done')}</span>}
-                  {server && now > 0 && idx.items.get(l.sku)?.batchTracked && <div className="po-lot" data-testid={`po-lot-${l.sku}`}>
-                    <label><span>{tx('Batch no.')}</span><input value={lots[l.sku]?.batch ?? ''} placeholder={tAttr('Batch no.')} aria-label={`Batch for ${l.sku}`} onChange={e => setLots(x => ({ ...x, [l.sku]: { ...x[l.sku], batch: e.target.value } }))} data-testid={`po-batch-${l.sku}`} /></label>
-                    {idx.items.get(l.sku)?.hasExpiry && <><label><span>{tx('Made on')}</span><input type="date" value={lots[l.sku]?.mfg ?? ''} aria-label={`Manufacturing date for ${l.sku}`} title={tAttr('Made on')} onChange={e => setLots(x => ({ ...x, [l.sku]: { ...(x[l.sku] ?? { batch: '' }), mfg: e.target.value } }))} data-testid={`po-mfg-${l.sku}`} /></label>
-                      <label><span>{tx('Expiry')} *</span><input type="date" value={lots[l.sku]?.expiry ?? ''} aria-label={`Expiry for ${l.sku}`} title={tAttr('Expiry')} required className={lots[l.sku]?.batch?.trim() && !lots[l.sku]?.expiry ? 'input-bad' : undefined} onChange={e => setLots(x => ({ ...x, [l.sku]: { ...(x[l.sku] ?? { batch: '' }), expiry: e.target.value } }))} data-testid={`po-exp-${l.sku}`} /></label>
-                      {lots[l.sku]?.batch?.trim() && !lots[l.sku]?.expiry && <span className="field-error-msg" data-testid={`po-exp-missing-${l.sku}`}>{tx('Enter the expiry date of the batch.')}</span>}</>}
-                  </div>}</td>}
+                  <BatchBoxes sku={l.sku} qty={now > 0 ? q(l.sku, now) : 0} lot={lots[l.sku]} onChange={lot => setLots(x => ({ ...x, [l.sku]: lot }))} testid="po" /></td>}
               </tr>)
           })}</tbody>
         </table>
@@ -844,7 +841,7 @@ export function POView({ id, draft }: { id: string; draft?: DraftEdit }) {
       </Section>
       {server && canReceive && !billsOnlyFirst(po) && can('procurement', 'post') && <Section title="Also delivered: items not on the order">
         <p className="muted small" data-testid="po-extra-note">{tx('Add anything the supplier sent that this order does not have. It comes in on the same goods receipt at the cost you enter; the order stays as it is. Bill it from the goods receipt.')}</p>
-        <LineEditor wh={po.wh} side="buy" party={po.supplierId} lines={extra} onChange={setExtra} amountLabel="Cost" defaultAmount={it => it.cost} />
+        <LineEditor lots wh={po.wh} side="buy" party={po.supplierId} lines={extra} onChange={setExtra} amountLabel="Cost" defaultAmount={it => it.cost} />
       </Section>}
       {po.grns?.length ? <Section title={tf('Goods receipts ({n})', { n: po.grns.length })}>
         <table className="dt dt-stack" data-testid="po-grns"><thead><tr><th>{tx('Goods receipt')}</th><th>{tx('Date')}</th><th>{tx('Received into')}</th><th>{tx('Items')}</th><th>{tx('Supplier delivery note')}</th></tr></thead>
