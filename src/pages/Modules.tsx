@@ -9,7 +9,7 @@ import { DepartmentsPage, ItemClassesPage, UnitsPage } from './MasterLists'
 import { SERVER, saveItemOnServer, productWording, type PostingDocType } from '../lib/server'
 import { PostingDraftTable, usePostingDrafts } from '../drawers/PostingDraft'
 import { BankAccountsPage, CostCentresMaster, CustomerTypesPage, TitlesPage, IntercoServerPage, ItemListsPage, PlacesPage, StockClassesServer } from './ServerMasters'
-import { compound, compoundHint } from '../lib/units'
+import { compound, compoundHint, packPriceProblem } from '../lib/units'
 import { cfRow, cfCols } from '../lib/customize'
 import { userName } from '../lib/approvals'
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
@@ -232,6 +232,8 @@ function Items() {
     const it = idx.items.get(sku)
     // UAT 26 Dec: typed in the list, it said "not connected to the server yet"; it is the same save as the item form
     if (server && it) return void serverAct(() => saveItemOnServer({ ...it, [field]: v }, false), r => (r as { waiting?: { message: string } }).waiting?.message ?? `${sku}: ${label} updated.`)
+    const bad = field === 'price' && it ? packPriceProblem(it.uom, v, it.uoms, fmtAED) : null
+    if (bad) { toast('err', bad.text); return }
     act(d => updateItem(d, sku, { [field]: v }), `${sku}: ${label} updated.`)
   }
   const rows: Row[] = idx.data.items.map(i => {
@@ -266,18 +268,20 @@ function ItemDataChecks() {
   const { idx, openDrawer } = useApp()
   const c = useMemo(() => itemChecks(idx.data.items), [idx.data.items])
   const [open, setOpen] = useState(false)
-  const n = c.noPrice.length + c.categoryClashes.length + c.shouting.length + c.oddCategory.length
+  const n = c.noPrice.length + c.packPrices.length + c.categoryClashes.length + c.shouting.length + c.oddCategory.length
   if (!n) return null
   const skus = (xs: string[]) => <>{xs.slice(0, 8).map((k, i) => <Fragment key={k}>{i > 0 && ', '}<button type="button" className="link" onClick={() => openDrawer({ kind: 'item', sku: k })}>{k}</button></Fragment>)}{xs.length > 8 && ` ${t('and')} ${xs.length - 8} ${t('more')}`}</>
   return (
     <div className="banner info item-checks" data-testid="item-checks">
       <div><b>{t('Item data to check')}:</b> {[c.noPrice.length && `${c.noPrice.length} ${t(c.noPrice.length === 1 ? 'stock item has list price 0' : 'stock items have list price 0')}`,
+        c.packPrices.length && `${c.packPrices.length} ${t(c.packPrices.length === 1 ? 'item has a pack price out of step' : 'items have a pack price out of step')}`,
         c.categoryClashes.length && `${c.categoryClashes.length} ${t(c.categoryClashes.length === 1 ? 'category is written two ways' : 'categories are written two ways')}`,
         c.shouting.length && `${c.shouting.length} ${t(c.shouting.length === 1 ? 'name is in capitals' : 'names are in capitals')}`,
         c.oddCategory.length && `${c.oddCategory.length} ${t(c.oddCategory.length === 1 ? 'item may be in the wrong category' : 'items may be in the wrong category')}`].filter(Boolean).join(' · ')}
         {' '}<button type="button" className="link" aria-expanded={open} onClick={() => setOpen(o => !o)} data-testid="item-checks-toggle">{t(open ? 'Hide' : 'Show')}</button></div>
       {open && <ul className="item-checks-list">
         {c.noPrice.length > 0 && <li data-testid="item-checks-price">{t('Stock items with list price 0')}: {skus(c.noPrice)}</li>}
+        {c.packPrices.length > 0 && <li data-testid="item-checks-packs">{t('Pack dearer per piece than a smaller unit, or no dearer than one of it')}: {skus(c.packPrices)}</li>}
         {c.categoryClashes.map(g => <li key={g.join('|')} data-testid="item-checks-category">{t('Same category, different capitals')}: {g.join(', ')}</li>)}
         {c.oddCategory.length > 0 && <li data-testid="item-checks-odd-category">{t('Category may be wrong')}: {c.oddCategory.slice(0, 8).map((o, i) => <Fragment key={o.sku}>{i > 0 && ', '}<button type="button" className="link" onClick={() => openDrawer({ kind: 'item', sku: o.sku })}>{o.sku}</button> ({o.category} → {o.looksLike}?)</Fragment>)}{c.oddCategory.length > 8 && ` ${t('and')} ${c.oddCategory.length - 8} ${t('more')}`}</li>}
         {c.shouting.length > 0 && <li data-testid="item-checks-caps">{t('Names in capitals, check the spelling')}: {skus(c.shouting)}</li>}

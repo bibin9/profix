@@ -8,7 +8,7 @@ import { PostingError, balance, createSO, deliverSO, nextNo } from './engine'
 import { ACC, addJournal, receiveCustomer } from './accounting'
 import { audit } from './approvals'
 import { VAT_RATE } from './engine'
-import { addDays, round2, today, uid } from './util'
+import { addDays, round2, round4, today, uid } from './util'
 
 const fail = (msg: string): never => { throw new PostingError(msg) }
 export const POS_ACC = { till: '1130', overShort: '6610' } as const
@@ -19,7 +19,7 @@ export interface PosShift {
   id: string; no: string; terminalId: string; openedBy: string; openedOn: string; float: number; status: 'Open' | 'Closed'
   closedOn?: string; closedBy?: string; counted?: number; expected?: number; variance?: number; journalNo?: string
 }
-export interface PosLine { sku: string; qty: number; price: number; discPct?: number }
+export interface PosLine { sku: string; qty: number; price: number; discPct?: number; /** 27 Dec (server): the batches it is sold from, where they are chosen */ batches?: import('./batchPick').OutBatch[] }
 export interface PosSale {
   id: string; no: string; shiftId: string; date: string; invoiceId: string; customerId: string
   lines: { sku: string; qty: number; price: number; discPct: number; net: number }[]
@@ -40,9 +40,10 @@ export function startShift(d: Data, terminalId: string, float: number, by: strin
   return s
 }
 
-/** Line and basket totals with discounts; prices are before VAT, as on the price list. */
+/** Line and basket totals with discounts; prices are before VAT, as on the price list. A pack's price per piece (600 for a
+ *  carton of 144) keeps its 4 decimals, as on the server: to the fils, that carton was charged 600.48. */
 export function basket(lines: PosLine[], vatRate = VAT_RATE, adj: { docDisc?: number; roundOff?: number } = {}) {
-  const ls = lines.filter(l => l.qty > 0).map(l => { const disc = Math.min(100, Math.max(0, l.discPct ?? 0)); const unit = round2(l.price * (1 - disc / 100)); return { ...l, discPct: disc, unit, net: round2(unit * l.qty) } })
+  const ls = lines.filter(l => l.qty > 0).map(l => { const disc = Math.min(100, Math.max(0, l.discPct ?? 0)); const unit = (round2(l.price) === l.price ? round2 : round4)(l.price * (1 - disc / 100)); return { ...l, discPct: disc, unit, net: round2(unit * l.qty) } })
   const gross = round2(ls.reduce((s, l) => s + l.net, 0)), net = round2(gross - (adj.docDisc ?? 0)), vat = round2(net * vatRate)
   return { lines: ls, gross, net, vat, before: round2(net + vat), total: round2(net + vat + (adj.roundOff ?? 0)), discount: round2(ls.reduce((s, l) => s + l.qty * l.price - l.net, 0)) }
 }
