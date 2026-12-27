@@ -34,6 +34,7 @@ test('customer rating: a slow payer is rated D; the salesman is warned, Refuse s
   const q = page.locator('.drawer').last()
   await q.getByLabel('Company name').fill('Slow Payer Trading LLC')
   await q.getByLabel('Credit terms (days)').fill('0')
+  await q.getByLabel(/Freeze after/).fill('120') // 26 Dec: a customer this late is frozen otherwise, and this test is about the rating
   await q.getByRole('button', { name: 'Save', exact: true }).click()
   await closeAll(page)
   for (const n of [66, 64]) { await invoice(page, 'Slow Payer Trading LLC', ago(n)); await page.getByTestId('inv-save').click(); await expect(page.getByRole('dialog').locator('h2').first()).toContainText('INV-'); await closeAll(page) }
