@@ -4,7 +4,7 @@ import { Children, Fragment, cloneElement, createContext, isValidElement, useCal
 import { ChainDelete } from './ChainDelete'
 import { DeleteRecord } from './DeleteRecord'
 import { EditDelete, DeleteSlot } from './editDelete'
-import { AMENDABLE, PostedAmend } from './PostedDelete'
+import { PostedAmend, PostedEditState, PostedEditWhy, usePostedEdit } from './PostedDelete'
 import { pageIcon } from './PageIcon'
 import { BarChart3, Pencil, X, ExternalLink, ChevronLeft, ChevronRight, CheckCircle2, AlertTriangle, Info, MapPin, Check, Clock3, AlertCircle } from 'lucide-react'
 import { useApp, useScope } from '../lib/store'
@@ -213,6 +213,7 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
   const lastOk = toasts.filter(x => x.kind === 'ok').at(-1)?.at ?? 0
   const unsaved = !!dirty || typed > 0
   const top0 = useContext(DrawerTop)
+  const postedEdit = usePostedEdit(del?.type, del?.id)
   const titleKey = typeof title === 'string' ? title : ''
   const [seen, setSeen] = useState({ titleKey, lastOk })
   if (seen.titleKey !== titleKey || seen.lastOk !== lastOk) {
@@ -330,7 +331,7 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
             <button className="icon-btn sm" onClick={nav.next} disabled={!nav.next} aria-label={`Next ${nav.label.toLowerCase()}`} data-testid="doc-next"><ChevronRight size={18} /></button>
           </div>}
           {topActs && <div className="drawer-top-actions" data-testid="drawer-top-actions">{topActs}</div>}
-          {!missing && (edit || del || remove) && <EditDelete edit={<>{edit}{del && AMENDABLE.has(del.type) && <PostedAmend type={del.type} id={del.id} />}</>} remove={remove} slot={setDelSlot} />}
+          {!missing && (edit || del || remove) && <EditDelete edit={<>{edit}{del && <PostedAmend type={del.type} id={del.id} e={postedEdit} />}</>} remove={remove} slot={setDelSlot} />}
           {top && !quick && !missing && <NewWindowLink />}
           {top && !missing && <RefreshRound testid="panel-refresh" />}
           <button className="icon-btn" onClick={shut} aria-label={t('Close')} data-testid="drawer-close"><X size={20} /></button>
@@ -340,10 +341,10 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
         {aside ? <div className={cx('drawer-body doc-grid', linesWide && 'doc-lines-wide', sideCards.off && 'doc-side-off')}><div className="doc-main">{children}</div>
           <SlideSide s={sideCards} end={!linesWide} row={linesWide} stack={1000} className="doc-aside" label="Side cards" away="Slide the side cards away" back="Slide the side cards back" testid="doc-side">{aside}</SlideSide></div> : <div className="drawer-body">{children}</div>}
         {reset ? <footer className={footCls} ref={footRef}><div className="drawer-foot-row">{footer}<div className="drawer-actions form-ctl">
-          <FormCtl dirty={unsaved} onReset={reset} onCancel={closeDrawer} /></div>{del && <div className="drawer-del"><DeleteSlot.Provider value={delSlot}><DeleteRecord type={del.type} id={del.id} instead={del.instead} /></DeleteSlot.Provider><ChainDelete type={del.type} id={del.id} /></div>}</div>{more}</footer>
+          <FormCtl dirty={unsaved} onReset={reset} onCancel={closeDrawer} /></div>{del && <div className="drawer-del"><DeleteSlot.Provider value={delSlot}><PostedEditState.Provider value={postedEdit}><DeleteRecord type={del.type} id={del.id} instead={del.instead} /></PostedEditState.Provider></DeleteSlot.Provider><PostedEditWhy e={postedEdit} /><ChainDelete type={del.type} id={del.id} /></div>}</div>{more}</footer>
           : cancel ? <footer className={footCls} ref={footRef}><div className="drawer-foot-row">{footer}<div className="drawer-actions form-ctl">
-            <FootSaving.Provider value={{ saving: false }}><Btn onClick={closeDrawer} data-testid="master-cancel">Cancel</Btn></FootSaving.Provider></div>{del && <div className="drawer-del"><DeleteSlot.Provider value={delSlot}><DeleteRecord type={del.type} id={del.id} instead={del.instead} /></DeleteSlot.Provider><ChainDelete type={del.type} id={del.id} /></div>}</div>{more}</footer>
-          : del ? <footer className={nextTop ? 'drawer-foot' : footCls} ref={nextTop ? undefined : footRef}><div className="drawer-foot-row">{nextTop ? null : footer}<div className="drawer-del"><DeleteSlot.Provider value={delSlot}><DeleteRecord type={del.type} id={del.id} instead={del.instead} /></DeleteSlot.Provider><ChainDelete type={del.type} id={del.id} /></div></div>{nextTop ? null : more}</footer>
+            <FootSaving.Provider value={{ saving: false }}><Btn onClick={closeDrawer} data-testid="master-cancel">Cancel</Btn></FootSaving.Provider></div>{del && <div className="drawer-del"><DeleteSlot.Provider value={delSlot}><PostedEditState.Provider value={postedEdit}><DeleteRecord type={del.type} id={del.id} instead={del.instead} /></PostedEditState.Provider></DeleteSlot.Provider><PostedEditWhy e={postedEdit} /><ChainDelete type={del.type} id={del.id} /></div>}</div>{more}</footer>
+          : del ? <footer className={nextTop ? 'drawer-foot' : footCls} ref={nextTop ? undefined : footRef}><div className="drawer-foot-row">{nextTop ? null : footer}<div className="drawer-del"><DeleteSlot.Provider value={delSlot}><PostedEditState.Provider value={postedEdit}><DeleteRecord type={del.type} id={del.id} instead={del.instead} /></PostedEditState.Provider></DeleteSlot.Provider><PostedEditWhy e={postedEdit} /><ChainDelete type={del.type} id={del.id} /></div></div>{nextTop ? null : more}</footer>
           : footer && !nextTop && <footer className={footCls} ref={footRef}>{footer}{more}</footer>}
       </aside>
       {ask && <Modal title="Discard what you entered?" onClose={() => setAsk(null)} onEscape={discard} actions={<>

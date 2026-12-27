@@ -110,9 +110,9 @@ test('one goods receipt over two purchase orders: Save keeps a draft, Edit keeps
   await page.getByTestId('grn-multi-save').click()
   await submit(page, 'multi-grn')
   expect(await onHand(page, 'SWT-1G', 'WH-SHJ')).toBe(q0 + 10)
-  // made from several orders: deleted and entered again, never amended
+  // made from several orders: Edit and Delete both stand on it (27 Dec)
   await expect(page.getByTestId('posted-delete')).toBeVisible()
-  await expect(page.getByTestId('posted-amend')).toHaveCount(0)
+  await expect(page.getByTestId('posted-amend')).toBeVisible()
 })
 
 test('one bill over two purchase orders, opened from the new bill form: the draft opens alone, then Submit posts it', async ({ page }) => {
@@ -138,7 +138,7 @@ test('one bill over two purchase orders, opened from the new bill form: the draf
   const no = await submit(page, 'multi-bill')
   const b = ((await get(page, '/purchase-bills')) as unknown as Row[]).find(x => x.docNo === no)!
   expect(Number(b.total)).toBeCloseTo((120 + 6 * 8.5) * 1.05, 2)
-  await expect(page.getByTestId('posted-amend')).toHaveCount(0)
+  await expect(page.getByTestId('posted-amend')).toBeVisible()
 })
 
 test('one delivery note, then one invoice, over two sales orders: drafts first', async ({ page }) => {

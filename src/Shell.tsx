@@ -341,7 +341,7 @@ function ModulesPanel({ mods, me, go, onView, onDone }: { mods: ModuleId[]; me: 
       const listed = (id: ModuleId, pg: string) => { const f = fold(id, pagesOf(id), curIn(route, app.defaultPage, id), true); return [...f.main, ...(f.shown ? f.more : [])].some(p => p.id === pg) }
       const list = TRANSACTIONS.filter(x => shown.includes(x.module) && x.count && pagesOf(x.module).some(p => p.id === x.page))
       .filter((x, i, a) => a.findIndex(y => y.module === x.module && y.page === x.page) === i)
-      .map(x => ({ x, n: x.count!(app.data) })).sort((a, b) => b.n - a.n).slice(0, 6)
+      .flatMap(x => { const n = x.count!(app.data); return n === undefined ? [] : [{ x, n }] }).sort((a, b) => b.n - a.n).slice(0, 6)
       return list.length > 0 && <aside className="tn-aside" data-testid="tn-aside"><div className="tn-aside-title">{t(sel === 'all' && mods.length > 1 ? 'Your biggest lists' : 'In this area')}</div>
         {list.map(({ x, n }) => <AsideCount key={x.id} label={x.label} n={n} listed={listed(x.module, x.page)} onClick={() => go({ module: x.module, page: x.page })} testid={`paside-${x.id}`} />)}</aside> })()}
   </div>
@@ -455,7 +455,7 @@ function MasterSubmenu({ variant, here, onGo, edit, onDone }: { variant: 'sb' | 
         <span className="tn-item-name"><Plus size={14} aria-hidden /> {q.label}</span></button>)}</div>
         : <p className="tn-aside-empty">{t('Nothing to start here for your role.')}</p>}
       <p className="tn-idle-hint">{t('Pick an area on the left to see its lists.')}</p></>}
-    aside={edit ? undefined : sel => { const list = masters.filter(m => !sel || m.group === sel.id).map(m => ({ m, n: m.count(app.data) })).sort((x, y) => y.n - x.n).slice(0, 6)
+    aside={edit ? undefined : sel => { const list = masters.filter(m => !sel || m.group === sel.id).flatMap(m => { const n = m.count(app.data); return n === undefined ? [] : [{ m, n }] }).sort((x, y) => y.n - x.n).slice(0, 6)
       return <><div className="tn-aside-title">{t(sel ? 'In this area' : 'Your biggest lists')}</div>
         {list.map(({ m, n }) => <AsideCount key={m.id} label={m.label} n={n} listed={!!sel} onClick={() => onGo({ module: m.module, page: m.page })} testid={`maside-${m.id}`} />)}</> }} />
 }
@@ -711,6 +711,12 @@ export function GlobalSearch({ home }: { home?: boolean } = {}) {
   const [open, setOpen] = useState(false)
   const [sel, setSel] = useState(0)
   const ref = useRef<HTMLInputElement>(null)
+  // leaving the box closes the results a moment later; coming back to it, or typing, first calls that off (PF8-013: search again
+  // right after closing a result, and the old close hid the new results)
+  const leaving = useRef(0)
+  const show = () => { window.clearTimeout(leaving.current); setOpen(true) }
+  const leave = () => { window.clearTimeout(leaving.current); leaving.current = window.setTimeout(() => { if (document.activeElement !== ref.current) setOpen(false) }, 150) }
+  useEffect(() => () => window.clearTimeout(leaving.current), [])
   // Ctrl+K or / focuses the search on screen: the top bar's, or on the home page the big box (only one is shown at a time)
   useEffect(() => {
     const h = (e: KeyboardEvent) => { if ((e.key.toLowerCase() === 'k' && (e.metaKey || e.ctrlKey)) || (e.key === '/' && !(e.target as HTMLElement).closest('input,textarea,select'))) { e.preventDefault(); ref.current?.focus() } }
@@ -757,7 +763,7 @@ export function GlobalSearch({ home }: { home?: boolean } = {}) {
     <div className={cx('search', home && 'search-home')} role="combobox" aria-expanded={open && hits.length > 0} aria-haspopup="listbox">
       <Search size={home ? 20 : 17} aria-hidden />
       <input ref={ref} value={q} placeholder={t(home ? 'Search anything: items, customers, suppliers, invoices, orders, bills, payments…' : 'Search items, barcodes, customers, orders…')} aria-label={t(home ? 'Search everything' : 'Global search')} data-testid={home ? 'home-search' : 'global-search'}
-        onChange={e => { setQ(e.target.value); setOpen(true); setSel(0) }} onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)}
+        onChange={e => { setQ(e.target.value); show(); setSel(0) }} onFocus={show} onBlur={leave}
         onKeyDown={e => {
           if (e.key === 'ArrowDown') { e.preventDefault(); setSel(s => Math.min(hits.length - 1, s + 1)) }
           else if (e.key === 'ArrowUp') { e.preventDefault(); setSel(s => Math.max(0, s - 1)) }
