@@ -24,6 +24,7 @@ test('ratings: every customer graded from their own history; a slow payer is D w
   const rs = customerRatings(d)
   assert.equal(rs.length, d.customers.length)
   for (const r of rs) assert.ok(['A', 'B', 'C', 'D', 'NEW'].includes(r.grade) && r.score >= 0 && r.score <= 100)
+  setControls(d, { freezeAfter: 0 }, 'u1') // the rating is what is tested, not the freeze after 60 days
   const c = badCustomer(d)
   const r = customerRating(d, c.id)
   assert.equal(r.grade, 'D')
@@ -37,6 +38,7 @@ test('ratings: every customer graded from their own history; a slow payer is D w
 
 test('ratings: warn lets the sale through; block refuses a D customer unless Finance gives a reason, and audits it', () => {
   const d = seedData()
+  setControls(d, { freezeAfter: 0 }, 'u1')
   const c = badCustomer(d)
   const line = [{ sku: d.items[0].sku, qty: 1, price: d.items[0].price }]
   assert.equal(riskCheck(d, c.id, { canOverride: false }).ok, true)

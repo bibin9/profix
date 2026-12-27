@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from '../lib/store'
+import { replaceScreen } from '../lib/backTrail'
 import { ls } from '../lib/tenants'
 import { t } from '../lib/i18n'
 import { FS_PAGE, FS_TAB_KEY } from '../lib/oneHome'
@@ -37,7 +38,7 @@ export function FinancialStatementsPage() {
   const choose = (id: TabId) => {
     setTab(id)
     // the address names the tab, so it can be shared or bookmarked; replaceState does not reload the screen
-    history.replaceState(null, '', `#/finance/${PAGE}/${id}`)
+    replaceScreen(`#/finance/${PAGE}/${id}`)
   }
   // round 14: on a phone the row scrolls; the chosen tab is scrolled into view and the row fades at the edge while more tabs lie beyond
   const rowRef = useRef<HTMLDivElement>(null)

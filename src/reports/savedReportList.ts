@@ -1,5 +1,7 @@
 import type { BuilderSpec } from './reportBuilder'
 import type { ReportFolder } from '../lib/types'
+import { allFound, hayOf } from '../lib/searchWords'
+import { reportWords } from '../lib/reportSearch'
 
 /*
  * Saved reports and their folders (20 Dec, round 4 of the ServiceDesk screens): who sees what, who may change what,
@@ -30,7 +32,9 @@ export function byFolder(reports: BuilderSpec[], folders: ReportFolder[]): Folde
 export function matchSaved(reports: BuilderSpec[], folders: ReportFolder[], q: string): { reports: BuilderSpec[]; folders: ReportFolder[] } {
   const s = q.trim().toLowerCase()
   if (!s) return { reports, folders }
-  const has = (x: { name: string }) => x.name.toLowerCase().includes(s)
+  // 26 Dec: the words in any order, as in the list of standard reports
+  const words = reportWords(q)
+  const has = (x: { name: string }) => x.name.toLowerCase().includes(s) || allFound(hayOf(x.name), words)
   const named = new Set(folders.filter(has).map(f => f.id))
   const found = reports.filter(r => has(r) || (!!r.folderId && named.has(r.folderId)))
   return { reports: found, folders: folders.filter(f => named.has(f.id) || found.some(r => r.folderId === f.id)) }

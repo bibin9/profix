@@ -19,8 +19,12 @@ export interface Freeze {
 }
 const fail = (m: string): never => { throw new PostingError(m) }
 
+/** Days past due before a customer is frozen, until the company chooses its own number (client, 26 Dec). */
+export const FREEZE_DEFAULT = 60
+export const companyFreezeDays = (d: Data) => controlsOf(d).freezeAfter ?? FREEZE_DEFAULT
+
 /** The company's days, then the customer's own where they have any. */
-export const freezeDaysOf = (d: Data, c: Party) => c.freezeDays ?? controlsOf(d).freezeAfter ?? 0
+export const freezeDaysOf = (d: Data, c: Party) => c.freezeDays ?? companyFreezeDays(d)
 
 export function freezeOf(d: Data, id: string): Freeze {
   const c = d.customers.find(x => x.id === id)

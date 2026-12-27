@@ -171,7 +171,7 @@ export const SCREENS_AR: Record<string, string> = {
   "{n} people who have left. HR adds and edits people; Finance pays advances and final settlements.": "{n} من الموظفين غادروا. تضيف الموارد البشرية الموظفين وتعدّلهم؛ وتدفع المالية السلف والتسويات النهائية.",
   "{n} people across {b} branches.": "{n} موظفاً في {b} فروع.",
   "from posted documents and journals": "من المستندات والقيود المرحّلة",
-  "{n} accounts in {g} groups ({own} of your own). Groups and sub-groups work as in Tally: totals roll up from the accounts beneath.": "{n} حساباً في {g} مجموعة ({own} من إنشائك). تعمل المجموعات والمجموعات الفرعية كما في Tally: تتجمع الإجماليات من الحسابات التي تحتها.",
+  "{n} accounts in {g} groups ({own} of your own). Totals of groups and sub-groups roll up from the accounts beneath.": "{n} حساباً في {g} مجموعة ({own} من إنشائك). تتجمع إجماليات المجموعات والمجموعات الفرعية من الحسابات التي تحتها.",
   "Quotes sent to customers. Accepting one creates the sales order with the same lines.": "عروض أسعار مرسلة إلى العملاء. قبول أحدها يُنشئ أمر البيع بالبنود نفسها.",
   "Win rate {pct}% of decided quotes.": "نسبة الفوز {pct}% من العروض المحسومة.",
   "Sales invoices: raised directly with New invoice (stock issued at once) or from a sales order's delivery. Values include 5% VAT (demo scope).": "فواتير المبيعات: تُصدر مباشرة بزر فاتورة جديدة (يُصرف المخزون فوراً) أو من تسليم أمر بيع. القيم تشمل ضريبة القيمة المضافة 5% (نطاق العرض التوضيحي).",

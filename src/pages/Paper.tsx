@@ -1,3 +1,5 @@
+import { t as tx } from '../lib/i18n'
+import { tAttr } from '../lib/i18n'
 import { useState } from 'react'
 import { ItemOptions } from '../components/LazyOptions'
 import { Calculator, Layers, Plus, Scale, FileStack, Boxes } from 'lucide-react'
@@ -41,17 +43,17 @@ export function PaperPage() {
 
       <Section title={<span><Calculator size={16} aria-hidden /> Converter</span>}>
         <div className="form-grid" data-testid="paper-calc">
-          <Field label="Paper"><select value={sku} onChange={e => pick(e.target.value)} data-testid="pc-item"><option value="">Custom size and weight</option><ItemOptions items={items} value={sku} /></select></Field>
+          <Field label="Paper"><select value={sku} onChange={e => pick(e.target.value)} data-testid="pc-item"><option value="">{tx('Custom size and weight')}</option><ItemOptions items={items} value={sku} /></select></Field>
           {!it && <>
             <Field label="GSM"><input type="number" min={20} value={custom.gsm || ''} onChange={setC('gsm')} data-testid="pc-gsm" /></Field>
-            <Field label="Standard size"><select value={SHEET_SIZES.find(z => z.w === custom.widthCm && z.l === custom.lengthCm)?.name ?? ''} onChange={e => { const z = SHEET_SIZES.find(x => x.name === e.target.value); if (z) setCustom(c => ({ ...c, widthCm: z.w, lengthCm: z.l })) }}><option value="">Custom</option>{SHEET_SIZES.map(z => <option key={z.name}>{z.name}</option>)}</select></Field>
+            <Field label="Standard size"><select value={SHEET_SIZES.find(z => z.w === custom.widthCm && z.l === custom.lengthCm)?.name ?? ''} onChange={e => { const z = SHEET_SIZES.find(x => x.name === e.target.value); if (z) setCustom(c => ({ ...c, widthCm: z.w, lengthCm: z.l })) }}><option value="">{tx('Custom')}</option>{SHEET_SIZES.map(z => <option key={z.name}>{z.name}</option>)}</select></Field>
             <Field label="Width (cm)"><input type="number" min={1} step={0.1} value={custom.widthCm || ''} onChange={setC('widthCm')} data-testid="pc-w" /></Field>
             <Field label="Length (cm)"><input type="number" min={1} step={0.1} value={custom.lengthCm || ''} onChange={setC('lengthCm')} data-testid="pc-l" /></Field>
             <Field label="Sheets a ream"><input type="number" min={1} value={custom.sheetsPerReam || ''} onChange={setC('sheetsPerReam')} data-testid="pc-ream" /></Field>
             <Field label="Reams a pallet"><input type="number" min={0} value={custom.reamsPerPallet || ''} onChange={setC('reamsPerPallet')} /></Field>
           </>}
-          <Field label="Quantity"><span className="inline-form"><input type="number" min={0} step="any" value={qty} onChange={e => setQty(e.target.value)} data-testid="pc-qty" aria-label="Quantity" />
-            <select value={unit} onChange={e => setUnit(e.target.value as PaperUnit)} data-testid="pc-unit" aria-label="Unit">{UNITS.map(u => <option key={u.id} value={u.id}>{u.label}</option>)}</select></span></Field>
+          <Field label="Quantity"><span className="inline-form"><input type="number" min={0} step="any" value={qty} onChange={e => setQty(e.target.value)} data-testid="pc-qty" aria-label={tAttr('Quantity')} />
+            <select value={unit} onChange={e => setUnit(e.target.value as PaperUnit)} data-testid="pc-unit" aria-label={tAttr('Unit')}>{UNITS.map(u => <option key={u.id} value={u.id}>{u.label}</option>)}</select></span></Field>
         </div>
         {f && <p className="small muted">{spec.gsm} gsm, {spec.widthCm} × {spec.lengthCm} cm: one sheet {f.sheetGrams} g, a ream of {spec.sheetsPerReam} weighs {f.reamKg} kg, {n(f.sheetsPerKg, 3)} sheets a kilo.</p>}
         {err ? <p className="bad-text small">{err}</p> : res && <div className="kpis kpis-4 paper-out" data-testid="pc-result">
@@ -61,8 +63,8 @@ export function PaperPage() {
           <Kpi icon={<Boxes size={18} />} label="Pallets" value={res.pallets != null ? n(res.pallets, 2) : '–'} sub={spec.reamsPerPallet ? `of ${spec.reamsPerPallet} reams` : 'set reams a pallet'} />
         </div>}
         <div className="form-grid">
-          <Field label="Price (AED)"><span className="inline-form"><input type="number" min={0} step="any" value={price} onChange={e => setPrice(e.target.value)} data-testid="pc-price" aria-label="Price" />
-            <select value={per} onChange={e => setPer(e.target.value as typeof per)} data-testid="pc-per" aria-label="Price per"><option value="SHT">a sheet</option><option value="REAM">a ream</option><option value="KG">a kg</option><option value="MT">a tonne</option></select></span></Field>
+          <Field label="Price (AED)"><span className="inline-form"><input type="number" min={0} step="any" value={price} onChange={e => setPrice(e.target.value)} data-testid="pc-price" aria-label={tAttr('Price')} />
+            <select value={per} onChange={e => setPer(e.target.value as typeof per)} data-testid="pc-per" aria-label={tAttr('Price per')}><option value="SHT">a sheet</option><option value="REAM">a ream</option><option value="KG">a kg</option><option value="MT">a tonne</option></select></span></Field>
         </div>
         {prices && <KV items={[['A sheet', fmtAED(prices.sheet)], ['A ream', fmtAED(prices.ream)], ['A kilogram', fmtAED(prices.kg)], ['A tonne', fmtAED(prices.tonne)]]} />}
         {prices && res && <p className="small" data-testid="pc-value">{n(res.sheets, 0)} sheets at that price: <b>{fmtAED(res.sheets * prices.sheet)}</b></p>}
@@ -74,7 +76,7 @@ export function PaperPage() {
           rows={items.map(i => { const p = i.paper!; const oh = total(i.sku); const fx = paperFacts(p)
             return { _id: i.sku, sku: i.sku, name: i.name, gsm: p.gsm, size: `${p.widthCm} × ${p.lengthCm}`, ream: p.sheetsPerReam, reamKg: fx.reamKg, onHand: oh, reams: Math.round(oh / p.sheetsPerReam * 100) / 100, kg: Math.round(oh * fx.sheetKg * 10) / 10, perKg: pricesFrom(p, i.price).kg } })}
           onRowClick={r => openDrawer({ kind: 'item', sku: String(r._id) })}
-          empty="No paper items yet. Tick “Paper or board” on an item, or add the sample paper items." />
+          empty="No items are set up with paper weight and sheet size. The converter above works for any size and weight." />
         <p className="small muted">On any order, receipt or transfer line for a paper item you can type the quantity as “10 REAM”, “2 PLT”, “250 KG” or “1.5 MT”; it is turned into whole sheets.</p>
       </Section>
     </div>

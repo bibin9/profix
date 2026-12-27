@@ -1,3 +1,4 @@
+import { ProgressStrip } from '../drawers/ProgressPanel'
 import { RelatedDocs } from '../drawers/Related'
 import { ItemCols, ItemHeads } from '../components/ItemFacts'
 import { useOnRefresh } from '../lib/useOnRefresh'
@@ -8,7 +9,7 @@ import { anyBranch, deliversAlone } from '../lib/docOrder'
 import { DraftsFrom, useDraftTab, useDraftsFrom } from '../drawers/PostingDraft'
 import { api } from '../lib/server'
 import { DataTable, type Row } from '../components/DataTable'
-import { Drawer, EmptyState, PageHeader, Section, StatusBadge, DocFacts } from '../components/ui'
+import { Drawer, EmptyState, PageHeader, Section, StatusBadge } from '../components/ui'
 import { Btn, Actions } from '../drawers/common'
 import { RefreshButton } from '../components/ListTools'
 import { ProfileLink, ItemLink } from '../components/ProfileLink'
@@ -118,8 +119,8 @@ export function DNView({ id }: { id: string }) {
   const link = (r: Ref[] | null, kind: 'so' | 'invoice', testid: string) => r?.length ? <span data-testid={testid}>{r.map((x, i) => <span key={x.id}>{i ? ', ' : ''}<button type="button" className="link" onClick={() => openDrawer({ kind, id: x.id })}>{x.docNo}</button></span>)}</span> : <span className="muted">{t(kind === 'invoice' ? 'Not invoiced yet' : 'Not on an order')}</span>
   return (
     <Drawer wide del={{ type: 'delivery_note', id: d.id }} title={<>{d.docNo}</>} subtitle={<><ProfileLink type="customers" id={d.customerId} /></>}
-      head={<DocFacts items={[['Date', fmtDate(d.date)], ['Warehouse', d.whName], ['Status', <span key="st" data-testid="dn-status"><StatusBadge status={d.status} /></span>], ['Sales order', link(d.orders, 'so', 'dn-orders')], ['Invoice', link(d.invoices, 'invoice', 'dn-invoices')],
-        ...(d.packages?.length ? [['Package', nos(d.packages)] as [string, string]] : []), ...(d.vehicle ? [['Vehicle', d.vehicle] as [string, string]] : []), ['Delivered by', d.postedBy ?? '']]} />}
+      head={<ProgressStrip items={[['Date', fmtDate(d.date)], ['Warehouse', d.whName], ['Status', <span key="st" data-testid="dn-status"><StatusBadge status={d.status} /></span>], ['Sales order', link(d.orders, 'so', 'dn-orders')], ['Invoice', link(d.invoices, 'invoice', 'dn-invoices')],
+        ...(d.packages?.length ? [['Package', nos(d.packages)] as [string, string]] : []), ...(d.vehicle ? [['Vehicle', d.vehicle] as [string, string]] : []), ['Delivered by', d.postedBy ?? '']]} of={{ type: 'delivery_note', id: d.id }} testid="dn-progress" />}
       footer={<Actions>{mayInvoice && !inv && <Btn perm={['sales', 'create']} variant="primary" icon={<FileText size={16} />} onClick={createInvoice} data-testid="dn-invoice">{t('Create invoice')}</Btn>}<Btn icon={<Eye size={16} />} onClick={print} data-testid="dn-print">Preview / PDF</Btn>
         {/* BR-108 (20 Dec): Email with the delivery note's PDF */}
         <EmailButton testid="dn-email" vars={() => { const c = idx.customers.get(d.customerId); return { party: c?.name ?? '', contact: c?.contact ?? '', docNo: d.docNo, date: fmtDate(d.date), company: idx.data.company.name } }} pdf={() => printedHtml(print)} doc={{ type: 'delivery_note', id: d.id }}

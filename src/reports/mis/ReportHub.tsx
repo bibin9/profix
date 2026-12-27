@@ -14,6 +14,7 @@ import { SavedReports } from '../SavedReports'
 import { SlideSide, useSlide } from '../../components/Slide'
 import { useMedia } from '../../Shell'
 import { matchSaved, seen } from '../savedReportList'
+import { findReports } from '../../lib/reportSearch'
 
 const ICON: Record<string, typeof Gauge> = { gauge: Gauge, cart: ShoppingCart, percent: Percent, truck: Truck, boxes: Boxes, landmark: Landmark, users: Users, kanban: Kanban }
 
@@ -80,8 +81,8 @@ export function ReportHub() {
     const id = setTimeout(() => { savedShownOnce(); if (phone) savedFold.current?.scrollIntoView({ block: 'start' }) }, 120)
     return () => clearTimeout(id)
   }, [hasSaved, phone])
-  const hits = (e: HubEntry) => `${e.name} ${e.what} ${e.keywords ?? ''}`.toLowerCase().includes(s)
-  const listed = s ? listable.filter(hits) : view === 'favs' ? favs.map(id => byId.get(id)).filter((e): e is HubEntry => !!e) : listable.filter(e => e.cat === view)
+  // 26 Dec: found word by word, in English and in the language on screen (lib/reportSearch)
+  const listed = s ? findReports(listable, q, e => ({ name: `${e.name} ${t(e.name)}`, rest: `${e.what} ${t(e.what)} ${e.keywords ?? ''}` })) : view === 'favs' ? favs.map(id => byId.get(id)).filter((e): e is HubEntry => !!e) : listable.filter(e => e.cat === view)
   const curCat = CATEGORIES.find(c => c.id === view)
   // reports saved from the report builder: everyone's shared ones and this user's own private ones
   // a search finds them by their own name or their folder's, and lists them first among the results (25 Dec)
@@ -113,10 +114,10 @@ export function ReportHub() {
     return (
       <li key={e.id} className="hub-item">
         <button type="button" className="hub-open" onClick={() => open(e)} disabled={later} data-testid={`hub-${e.id}`}
-          title={e.needs}>
+          title={e.needs && t(e.needs)}>
           <b>{t(e.name)} {tag}</b>
           <span className="d">{t(e.what)}</span>
-          {e.needs && <span className="d hub-needs">{e.needs}</span>}
+          {e.needs && <span className="d hub-needs">{t(e.needs)}</span>}
           {e.also?.length ? <span className="d hub-also" data-testid={`hub-also-${e.id}`}>{t('Also listed as')}: {e.also.map(n => t(n)).join(', ')}</span> : null}
         </button>
         <button type="button" className="hub-star" aria-pressed={fav} aria-label={`${t(fav ? 'Remove from favourites' : 'Add to favourites')}: ${t(e.name)}`} onClick={() => star(e.id)} data-testid={`hub-star-${e.id}`}>

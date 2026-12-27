@@ -203,7 +203,7 @@ export const GLOSSARY: Term[] = [
   { term: 'Reverse charge', meaning: 'On imports, you record the VAT yourself as both owed and reclaimable, instead of the supplier charging it.' },
   { term: 'Corporate tax', meaning: 'UAE tax on profit: 0% up to AED 375,000 of taxable income and 9% above it.' },
   { term: 'Chart of accounts', meaning: 'The list of headings money is recorded under, such as Sales, Rent or Bank.' },
-  { term: 'Account group', meaning: 'A folder of ledger accounts, as in Tally: Sundry Debtors, Duties & Taxes or your own Staff Costs. Groups can hold sub-groups, and each group total adds up everything beneath it.' },
+  { term: 'Account group', meaning: 'A folder of ledger accounts: Sundry Debtors, Duties & Taxes or your own Staff Costs. Groups can hold sub-groups, and each group total adds up everything beneath it.' },
   { term: 'Journal entry', meaning: 'An accounting record with equal debits and credits. Most are written for you when documents post.' },
   { term: 'Debit and credit', meaning: 'The two sides of every accounting entry. You rarely need them: the system does this for you.' },
   { term: 'General ledger', meaning: 'Every entry to one account, in date order, with a running balance.' },

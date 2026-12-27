@@ -1,3 +1,4 @@
+import { tAttr } from '../lib/i18n'
 import { useState } from 'react'
 import { Fingerprint, Upload, AlertTriangle, History, Plus, FileText } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -56,7 +57,7 @@ function DemoPunchMachinesPage() {
 
       {showAdd && canEdit && <Section title="Add a punching machine">
         <div className="form-grid" data-testid="dev-form">
-          <Field label="Name"><input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="Jebel Ali site gate" data-testid="dev-name" /></Field>
+          <Field label="Name"><input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder={tAttr('Jebel Ali site gate')} data-testid="dev-name" /></Field>
           <Field label="Model"><select value={form.model} onChange={e => setForm({ ...form, model: e.target.value })}>{DEVICE_MODELS.map(m => <option key={m}>{m}</option>)}</select></Field>
           <Field label="Serial number"><input value={form.serial} onChange={e => setForm({ ...form, serial: e.target.value })} data-testid="dev-serial" /></Field>
           <Field label="IP address" hint="Optional. For devices on the office network."><input value={form.ip} onChange={e => setForm({ ...form, ip: e.target.value })} placeholder="192.168.1.201" /></Field>
@@ -75,12 +76,12 @@ function DemoPunchMachinesPage() {
       </Section>
 
       {canEdit && <Section title="Import a punch log" actions={<span className="rem-acts">
-        <select value={dev} onChange={e => setDev(e.target.value)} aria-label="Device the log came from" data-testid="imp-device">{list.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
+        <select value={dev} onChange={e => setDev(e.target.value)} aria-label={tAttr('Device the log came from')} data-testid="imp-device">{list.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
         <label className="btn btn-sm"><FileText size={14} aria-hidden /> Choose file<input type="file" accept=".dat,.txt,.csv,.tsv" hidden onChange={e => onFile(e.target.files?.[0])} data-testid="imp-file" /></label>
         <Btn size="sm" disabled={!dev} onClick={() => { const s = sampleLog(d, dev); setText(s.text); setFile(s.file) }} data-testid="imp-sample">Load sample log</Btn>
       </span>}>
         <p className="small muted">Download the attendance log from the device (USB stick, or the vendor's software) and choose the file, or paste it below. The ZKTeco <code>attlog.dat</code> layout and CSV exports with a user ID column and a date-time column are read. Importing twice is safe: days already on file are left alone.</p>
-        <textarea className="punch-file" value={text} onChange={e => { setText(e.target.value); setFile('') }} placeholder={'    3\t2026-12-03 07:58:12\t0\t1\t0\t0\n    3\t2026-12-03 18:04:40\t1\t1\t0\t0'} aria-label="Punch log" data-testid="imp-text" />
+        <textarea className="punch-file" value={text} onChange={e => { setText(e.target.value); setFile('') }} placeholder={'    3\t2026-12-03 07:58:12\t0\t1\t0\t0\n    3\t2026-12-03 18:04:40\t1\t1\t0\t0'} aria-label={tAttr('Punch log')} data-testid="imp-text" />
         {parsed && <p className="small" data-testid="imp-summary">
           {file && <><b>{file}</b> · </>}{parsed.format || 'Unknown layout'} · {parsed.punches.length} punches{plan.length ? <> → {plan.length} person-days: <b>{count('New')}</b> new, <b>{count('Out time added')}</b> out times to add, {count('Already imported')} already imported, {count('Skipped')} skipped, {count('Unknown ID')} unknown ID</> : null}
           {parsed.errors.length ? <span className="neg"> · {parsed.errors.length} lines not read: {parsed.errors.slice(0, 2).join(' ')}</span> : null}{planErr && <span className="neg"> · {planErr}</span>}
@@ -94,7 +95,7 @@ function DemoPunchMachinesPage() {
         </div>
       </Section>}
 
-      <Section title="Device user IDs" actions={<label className="list-search"><input value={q} onChange={e => setQ(e.target.value)} placeholder="Find a person or ID…" aria-label="Filter staff" /></label>}>
+      <Section title="Device user IDs" actions={<label className="list-search"><input value={q} onChange={e => setQ(e.target.value)} placeholder={tAttr('Find a person or ID…')} aria-label={tAttr('Filter staff')} /></label>}>
         <p className="small muted">Each person is enrolled on the devices under a user ID. By default it is the number in their employee number (EMP-008 is 8). Change it here when the device uses another number.{clashes.length ? <span className="neg"> Shared IDs: {clashes.map(c => `${c.id} (${c.list.map(e => e.name).join(', ')})`).join('; ')}.</span> : null}</p>
         <div data-testid="dev-ids"><DataTable compact rows={staff.map(e => ({ _id: e.id, no: e.no, name: e.name, dept: e.department, branch: idx.branches.get(e.branchId)?.name ?? '', pid: punchIdOf(e), custom: !!e.punchId,
           last: checkins(d).filter(c => c.empId === e.id && c.source === 'Device').map(c => c.date).sort().at(-1) ?? '' }))}
@@ -118,5 +119,5 @@ function PunchIdInput({ empId, value, custom }: { empId: string; value: string; 
   const { act, user, busy } = useApp()
   const [v, setV] = useState(value)
   const save = () => { if (v.trim() !== value && !act(dd => { setPunchId(dd, empId, v, user.id) }, 'Device user ID saved.')) setV(value) }
-  return <span className="rem-acts"><input value={v} onChange={e => setV(e.target.value)} onBlur={save} onKeyDown={e => e.key === 'Enter' && save()} disabled={busy} style={{ width: 80 }} aria-label="Device user ID" data-testid={`dev-pid-${empId}`} />{!custom && <span className="muted small">default</span>}</span>
+  return <span className="rem-acts"><input value={v} onChange={e => setV(e.target.value)} onBlur={save} onKeyDown={e => e.key === 'Enter' && save()} disabled={busy} style={{ width: 80 }} aria-label={tAttr('Device user ID')} data-testid={`dev-pid-${empId}`} />{!custom && <span className="muted small">default</span>}</span>
 }

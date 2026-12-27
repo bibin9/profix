@@ -1,3 +1,4 @@
+import { tAttr } from '../lib/i18n'
 import { useState } from 'react'
 import { KeyRound, Webhook as WebhookIcon, Send, Copy, Plus } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -30,7 +31,7 @@ export function ApiPage() {
         <button className="link small" onClick={() => setShown(null)}>Done</button>
       </div>}
       {nk && <Section title="New API key">
-        <Field label="Used by"><input value={nk.name} onChange={e => setNk({ ...nk, name: e.target.value })} placeholder="e.g. Shopify store" data-testid="key-name" /></Field>
+        <Field label="Used by"><input value={nk.name} onChange={e => setNk({ ...nk, name: e.target.value })} placeholder={tAttr('e.g. Shopify store')} data-testid="key-name" /></Field>
         <table className="api-scopes"><thead><tr><th>Data</th><th>Read</th><th>Write</th></tr></thead><tbody>
           {API_RESOURCES.map(r => <tr key={r}><td>{r.replace('-', ' ')}</td>
             <td><input type="checkbox" checked={nk.scopes.includes(`${r}:read`)} onChange={() => toggle(`${r}:read`)} aria-label={`${r} read`} data-testid={`scope-${r}-read`} /></td>
@@ -47,8 +48,8 @@ export function ApiPage() {
       <Explorer />
       <Section title={<span><WebhookIcon size={16} aria-hidden /> Webhooks</span>}>
         {admin && <div className="inline-form api-wh" data-testid="wh-form">
-          <select value={wh.event} onChange={e => setWh({ ...wh, event: e.target.value as WebhookEvent })} aria-label="Event" data-testid="wh-event">{WEBHOOK_EVENTS.map(e => <option key={e.id} value={e.id}>{e.label}</option>)}</select>
-          <input value={wh.url} onChange={e => setWh({ ...wh, url: e.target.value })} placeholder="https://your-system.com/hook" aria-label="Address" data-testid="wh-url" />
+          <select value={wh.event} onChange={e => setWh({ ...wh, event: e.target.value as WebhookEvent })} aria-label={tAttr('Event')} data-testid="wh-event">{WEBHOOK_EVENTS.map(e => <option key={e.id} value={e.id}>{e.label}</option>)}</select>
+          <input value={wh.url} onChange={e => setWh({ ...wh, url: e.target.value })} placeholder="https://your-system.com/hook" aria-label={tAttr('Address')} data-testid="wh-url" />
           <Btn variant="primary" disabled={busy} onClick={() => { let id = ''; if (act(dd => { id = addWebhook(dd, wh, user.id).id }, 'Webhook added.')) { setWh({ ...wh, url: '' }); setOpenHook(id) } }} data-testid="wh-add">Add webhook</Btn>
         </div>}
         <DataTable compact cols={[{ key: 'event', label: 'Event' }, { key: 'url', label: 'Sends to' }, { key: 'since', label: 'Since', type: 'date' }, { key: 'sent', label: 'Deliveries', type: 'num' },
@@ -82,7 +83,7 @@ function Explorer() {
         <Field label="Endpoint"><select value={ep} onChange={ev => { const i = Number(ev.target.value); setEp(i); if (ENDPOINTS[i].sample) setBody(ENDPOINTS[i].sample!); setRes(null) }} data-testid="api-endpoint">
           {ENDPOINTS.map((x, i) => <option key={i} value={i}>{x.method} {x.path}: {x.note}</option>)}</select></Field>
         {e.path.includes('{') && <Field label={e.path.match(/\{([a-z]+)\}/)![1]} helpId="api-path-value"><input value={param} onChange={ev => setParam(ev.target.value)} data-testid="api-param" /></Field>}
-        <Field label="Authorization" hint={keys.length ? `Paste token key:secret. Keys here: ${keys.map(k => k.name).join(', ')}` : undefined}><input value={auth} onChange={ev => setAuth(ev.target.value)} placeholder="token qk_…:secret" data-testid="api-auth" /></Field>
+        <Field label="Authorization" hint={keys.length ? `Paste token key:secret. Keys here: ${keys.map(k => k.name).join(', ')}` : undefined}><input value={auth} onChange={ev => setAuth(ev.target.value)} placeholder={tAttr('token qk_…:secret')} data-testid="api-auth" /></Field>
       </div>
       {e.method === 'POST' && <Field label="Body (JSON)"><textarea rows={6} value={body} onChange={ev => setBody(ev.target.value)} className="api-body" data-testid="api-body" /></Field>}
       <div className="inline-form"><code className="api-line">{e.method} {path}</code><Btn variant="primary" icon={<Send size={16} />} onClick={send} data-testid="api-send">Send</Btn></div>

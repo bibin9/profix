@@ -1,9 +1,9 @@
 import type { Tx } from '../db.js'
-import { can, canBranch, docVisible, isScreenBased, notFound, forbidden, permsCan, screenCan, SCREEN_PATHS, type ModuleId, type Principal } from '../access.js'
+import { badRequest, can, canBranch, docVisible, isScreenBased, notFound, forbidden, permsCan, screenCan, SCREEN_PATHS, type ModuleId, type Principal } from '../access.js'
 import { crmVisible } from '../crmAccess.js'
 import { D, Decimal } from '../money.js'
 import { CHILDREN, PARENTS, loadDoc, type DocType as ChainType } from '../routes/chaindelete.js'
-import { POSTING_TYPES, mayViewDraft, sourcesOf } from '../routes/postingDrafts.js'
+import { POSTING_TYPES, load as loadDraft, mayViewDraft, sourcesOf } from '../routes/postingDrafts.js'
 import { canInvoiceQty, follows, readInvoice, readSO } from '../routes/sales.js'
 import { billFirst, billableAhead, readPO, receivable } from '../routes/purchase.js'
 import { readTransfer } from '../routes/inventory.js'
@@ -17,9 +17,11 @@ import { walk, type WalkStep } from './walk.js'
    Each document keeps its own rule about who may open it: one the user may not open is counted ("1 document you cannot
    open"), never named, and nothing of its approval is said. No amounts are given. */
 
-export const PROGRESS_TYPES = ['enquiry', 'quotation', 'sales_order', 'sales_invoice', 'material_request', 'rfq', 'purchase_order', 'goods_receipt', 'purchase_bill', 'transfer'] as const
+export const PROGRESS_TYPES = ['enquiry', 'quotation', 'sales_order', 'sales_invoice', 'material_request', 'rfq', 'purchase_order', 'goods_receipt', 'purchase_bill', 'transfer',
+  // 26 Dec: the documents further along the way, a return asked for before it is posted, and a draft not posted yet
+  'delivery_note', 'customer_receipt', 'credit_note', 'supplier_payment', 'purchase_return', 'return_request', 'draft'] as const
 export type ProgressType = typeof PROGRESS_TYPES[number]
-type Type = ChainType | 'transfer'
+type Type = ChainType | 'transfer' | 'return_request'
 
 export interface PathDoc { type: Type | 'draft'; draftType?: string; id: string; no: string; date: string | null; status: string; by: string; at: string | null; here: boolean }
 export interface PathLevel { level: number; who: string; state: 'done' | 'waiting' | 'later' | 'stopped'; by: { name: string; actingFor: string; decision: string; reason: string; at: string }[]; since: string | null; dueAt: string | null; escalated: boolean; /** asked together with the one before it */ together: boolean }
@@ -31,11 +33,13 @@ export interface PathStep { id: string; label: string
   who: string[]; more: number; approvals: PathApproval[]; /** the approval this step will most likely need */ expects: { rule: string; who: string[] } | null; moves: string | null }
 export interface Progress { docNo: string; flow: Flow; order: string | null; setup: { scope: string; versionNo: number }[]; stopped: boolean; finished: boolean; steps: PathStep[] }
 
-const FLOW_OF: Record<ProgressType, Flow> = { enquiry: 'sales', quotation: 'sales', sales_order: 'sales', sales_invoice: 'sales', material_request: 'purchase', rfq: 'purchase', purchase_order: 'purchase', goods_receipt: 'purchase', purchase_bill: 'purchase', transfer: 'transfer' }
+/** A return request and a draft are of a sale or of a purchase: each says so itself. */
+const FLOW_OF: Record<Exclude<ProgressType, 'return_request' | 'draft'>, Flow> = { enquiry: 'sales', quotation: 'sales', sales_order: 'sales', sales_invoice: 'sales', material_request: 'purchase', rfq: 'purchase', purchase_order: 'purchase', goods_receipt: 'purchase', purchase_bill: 'purchase', transfer: 'transfer',
+  delivery_note: 'sales', customer_receipt: 'sales', credit_note: 'sales', supplier_payment: 'purchase', purchase_return: 'purchase' }
 const STEP_OF: Partial<Record<Type, string>> = { enquiry: 'enquiry', quotation: 'quotation', sales_order: 'sales_order', delivery_note: 'delivery_note', sales_invoice: 'invoice', delivery_receipt: 'delivery_receipt', customer_receipt: 'payment', credit_note: 'sales_return',
   material_request: 'material_request', rfq: 'rfq', purchase_order: 'purchase_order', goods_receipt: 'goods_receipt', purchase_bill: 'bill', supplier_payment: 'payment', purchase_return: 'purchase_return' }
 /** Who may open each document, as its own route says: any of the modules, and the screen for a role given screen by screen. */
-const OPEN: Record<Type, { modules: ModuleId[]; path: string }> = {
+const OPEN: Record<Exclude<Type, 'return_request'>, { modules: ModuleId[]; path: string }> = {
   enquiry: { modules: ['sales', 'crm'], path: 'enquiries' }, quotation: { modules: ['sales', 'finance'], path: 'quotations' }, deal: { modules: ['crm'], path: 'deals' }, sales_order: { modules: ['sales', 'finance'], path: 'sales-orders' },
   delivery_note: { modules: ['sales', 'finance'], path: 'delivery-notes' }, sales_invoice: { modules: ['sales', 'finance'], path: 'sales-invoices' }, delivery_receipt: { modules: ['sales', 'finance'], path: 'sales-invoices' },
   customer_receipt: { modules: ['finance'], path: 'customer-receipts' }, credit_note: { modules: ['sales', 'finance'], path: 'credit-notes' },
@@ -43,7 +47,7 @@ const OPEN: Record<Type, { modules: ModuleId[]; path: string }> = {
   purchase_bill: { modules: ['finance'], path: 'purchase-bills' }, supplier_payment: { modules: ['finance'], path: 'supplier-payments' }, purchase_return: { modules: ['procurement'], path: 'purchase-returns' },
   transfer: { modules: ['inventory'], path: 'transfers' },
 }
-export function mayOpen(p: Principal, type: Type): boolean {
+export function mayOpen(p: Principal, type: Exclude<Type, 'return_request'>): boolean {
   const o = OPEN[type], screen = SCREEN_PATHS[o.path]?.screen
   if (isScreenBased(p.perms) && screen) return screenCan(p.perms, screen, 'view')
   return o.modules.some(m => can(p, m, 'view'))
@@ -63,7 +67,7 @@ const MAX = 200
 
 /** The documents of this one process: up to the order (or orders) it came from, then down from there. A receipt that also pays
  *  other invoices does not bring those in. */
-async function family(tx: Tx, p: Principal, type: ChainType, id: string): Promise<Node[]> {
+async function family(tx: Tx, p: Principal, starts: [ChainType, string][]): Promise<Node[]> {
   const found = new Map<string, ChainType>(), take = async (from: [ChainType, string][], links: typeof CHILDREN) => {
     const queue = [...from]
     while (queue.length) {
@@ -72,8 +76,8 @@ async function family(tx: Tx, p: Principal, type: ChainType, id: string): Promis
         if (r.id && !found.has(r.id) && found.size < MAX) { found.set(r.id, l.to); queue.push([l.to, r.id]) }
     }
   }
-  found.set(id, type)
-  await take([[type, id]], PARENTS)
+  for (const [t, x] of starts) found.set(x, t)
+  await take(starts, PARENTS)
   await take([...found].map(([x, t]) => [t, x]), CHILDREN)
   const out: Node[] = []
   for (const [x, t] of found) {
@@ -84,7 +88,29 @@ async function family(tx: Tx, p: Principal, type: ChainType, id: string): Promis
     const open = mayOpen(p, t) && (!r.branch || canBranch(p, r.branch)) && (t !== 'enquiry' && t !== 'deal' || await crmVisible(tx, p, t, x)) && (t !== 'sales_invoice' && t !== 'purchase_bill' || await docVisible(tx, p, t, x))
     out.push({ type: t, id: x, no: d.no, date: d.date, status: d.status, branches: [r.branch], by: r.by, at: r.at, open })
   }
+  // a receipt or payment taken back with a reversal settles nothing any more
+  const money = out.filter(d => d.type === 'customer_receipt' || d.type === 'supplier_payment')
+  if (money.length) { const back = new Set((await tx.query<{ id: string }>('SELECT source_id AS id FROM settlement_reversal WHERE company_id=$1 AND source_id = ANY($2)', [p.companyId, money.map(d => d.id)])).rows.map(r => r.id)); for (const d of money) if (back.has(d.id)) d.status = 'reversed' }
   return out.sort((a, b) => (a.date ?? '').localeCompare(b.date ?? '') || a.no.localeCompare(b.no))
+}
+
+interface ReturnRow { id: string; doc_no: string; kind: 'sales' | 'purchase'; date: string; status: string; branch_id: string; payload: unknown; posted_docs: { type: string; id: string }[]; created_by: string | null; created_at: Date }
+const RETURN_COLS = `id, doc_no, kind, to_char(doc_date,'YYYY-MM-DD') AS date, status, branch_id, payload, posted_docs, created_by, created_at`
+const mayOpenReturn = (p: Principal, kind: ReturnRow['kind']) => mayOpen(p, kind === 'sales' ? 'credit_note' : 'purchase_return')
+/** What a return request is on: the invoices or orders it gives back from, and what it posted. */
+const onWhat = (r: ReturnRow) => [...sourcesOf('', r.payload), ...(r.posted_docs ?? []).map(d => d.id)]
+/** The return requests on these documents, asked for before a return is posted. */
+async function returnRequests(tx: Tx, p: Principal, kind: ReturnRow['kind'], nodes: Node[], own?: ReturnRow): Promise<Node[]> {
+  const ids = nodes.map(d => d.id)
+  const rows = ids.length ? (await tx.query<ReturnRow>(`SELECT ${RETURN_COLS} FROM return_request r WHERE company_id=$1 AND kind=$2 AND EXISTS (SELECT 1 FROM unnest($3::text[]) x WHERE strpos(r.payload::text || r.posted_docs::text, x) > 0) ORDER BY created_at LIMIT 100`, [p.companyId, kind, ids])).rows.filter(r => onWhat(r).some(x => ids.includes(x))) : []
+  if (own && !rows.some(r => r.id === own.id)) rows.push(own)
+  return rows.map(r => ({ type: 'return_request' as const, id: r.id, no: r.doc_no, date: r.date, status: r.status, branches: [r.branch_id], by: r.created_by, at: r.created_at, open: mayOpenReturn(p, r.kind) && canBranch(p, r.branch_id) }))
+}
+/** The documents these ids are of; anything else a draft is made from (a project, a service call) is not part of a sale or a purchase here. */
+async function typesOf(tx: Tx, companyId: string, ids: string[]): Promise<[ChainType, string][]> {
+  const of = ['sales_order', 'sales_invoice', 'delivery_note', 'purchase_order', 'goods_receipt', 'purchase_bill', 'credit_note', 'purchase_return'] as const
+  if (!ids.length) return []
+  return (await tx.query<{ type: ChainType; id: string }>(of.map(t => `SELECT '${t}' AS type, id FROM ${GATES_TABLE[t]} WHERE company_id=$1 AND id = ANY($2)`).join(' UNION ALL '), [companyId, ids])).rows.map(r => [r.type, r.id])
 }
 const GATES_TABLE: Record<ChainType, string> = { enquiry: 'enquiry', deal: 'deal', quotation: 'quotation', sales_order: 'sales_order', delivery_note: 'delivery_note', sales_invoice: 'sales_invoice', delivery_receipt: 'delivery_receipt', customer_receipt: 'customer_receipt', credit_note: 'credit_note',
   material_request: 'material_request', rfq: 'rfq', purchase_order: 'purchase_order', goods_receipt: 'goods_receipt', purchase_bill: 'purchase_bill', supplier_payment: 'supplier_payment', purchase_return: 'purchase_return' }
@@ -108,7 +134,7 @@ async function salesLeft(tx: Tx, p: Principal, nodes: Node[], def: Def): Promise
   if (unpaid) now.add('payment')
   if (nodes.some(d => d.type === 'quotation' && ['draft', 'ready', 'sent'].includes(d.status))) now.add('quotation')
   if (sos.some(o => o.status === 'draft') || !sos.length && !invs.length && nodes.some(d => d.type === 'quotation' && d.status === 'accepted')) now.add('sales_order')
-  if (!nodes.some(d => d.type !== 'enquiry')) now.add(nodes.some(d => d.type === 'enquiry' && d.status === 'Draft') ? 'enquiry' : 'quotation')
+  if (nodes.length && !nodes.some(d => d.type !== 'enquiry')) now.add(nodes.some(d => d.type === 'enquiry' && d.status === 'Draft') ? 'enquiry' : 'quotation')
   const lines = [...sos.flatMap(o => o.lines.map(l => l.kind === 'stock')), ...(sos.length ? [] : invs.flatMap(v => v.lines.map(l => l.stock)))]
   return { left, now, services: lines.length > 0 && lines.every(x => !x), order, unpaid }
 }
@@ -128,7 +154,7 @@ async function purchaseLeft(tx: Tx, p: Principal, nodes: Node[], def: Def): Prom
   if (unpaid) now.add('payment')
   const mr = nodes.find(d => d.type === 'material_request'), rfq = nodes.find(d => d.type === 'rfq')
   if (pos.some(o => o.status === 'draft')) now.add('purchase_order')
-  else if (!pos.length && !bills.length && !alone.length) now.add(rfq ? rfq.status === 'Awarded' ? 'purchase_order' : 'rfq' : mr && !['Approved', 'Partly fulfilled', 'Fulfilled'].includes(mr.status) ? 'material_request' : 'purchase_order')
+  else if (!pos.length && !bills.length && !alone.length && (mr || rfq)) now.add(rfq ? rfq.status === 'Awarded' ? 'purchase_order' : 'rfq' : mr && !['Approved', 'Partly fulfilled', 'Fulfilled'].includes(mr.status) ? 'material_request' : 'purchase_order')
   return { left, now, services: false, noGoods: !pos.length && !alone.length && bills.length > 0, order: pos[0] ? billFirst(pos[0]) && !pos[0].buyOrder!.includes('receipt_first') ? 'bill_first' : pos[0].buyOrder?.[0] ?? 'receipt_first' : def.rules.buyOrder?.[0] ?? null, unpaid }
 }
 
@@ -188,11 +214,20 @@ function holdsOf(def: Def, flow: Flow, facts: proc.Facts, n: proc.Names): { step
 }
 
 export async function progress(tx: Tx, p: Principal, type: ProgressType, id: string): Promise<Progress> {
-  const flow = FLOW_OF[type]
-  if (!mayOpen(p, type)) throw forbidden('Your role cannot open this document.')
+  const dr = type === 'draft' ? await loadDraft(tx, p, id) : null, kind = dr ? POSTING_TYPES[dr.doc_type] : undefined
+  // a draft that was posted: where the document it became stands
+  if (dr?.submitted_doc_id && kind?.attach && PROGRESS_TYPES.some(x => x === kind.attach)) return progress(tx, p, kind.attach as ProgressType, dr.submitted_doc_id)
+  const rr = type === 'return_request' ? (await tx.query<ReturnRow>(`SELECT ${RETURN_COLS} FROM return_request WHERE company_id=$1 AND id=$2`, [p.companyId, id])).rows[0] : undefined
+  if (type === 'return_request' && (!rr || !mayOpenReturn(p, rr.kind) || !canBranch(p, rr.branch_id))) throw notFound('Return request')
+  const flow = type === 'draft' ? kind!.flow : type === 'return_request' ? rr!.kind : FLOW_OF[type]
+  if (flow !== 'sales' && flow !== 'purchase' && flow !== 'transfer') throw badRequest('This document has no steps to follow.')
+  if (type !== 'draft' && type !== 'return_request' && !mayOpen(p, type)) throw forbidden('Your role cannot open this document.')
   const t = type === 'transfer' ? await readTransfer(tx, p.companyId, id) : null
-  const nodes: Node[] = type !== 'transfer' ? await family(tx, p, type, id) : !t ? [] : [{ type: 'transfer', id, no: t.docNo, date: String(t.date).slice(0, 10), status: t.status, branches: [t.fromBranch, t.toBranch], by: t.createdBy ?? null, at: null, open: canBranch(p, t.fromBranch) || canBranch(p, t.toBranch) }]
-  const here = nodes.find(d => d.id === id)
+  const nodes: Node[] = type === 'draft' || type === 'return_request' ? await family(tx, p, await typesOf(tx, p.companyId, dr ? sourcesOf(dr.path, dr.payload) : onWhat(rr!)))
+    : type !== 'transfer' ? await family(tx, p, [[type, id]]) : !t ? [] : [{ type: 'transfer', id, no: t.docNo, date: String(t.date).slice(0, 10), status: t.status, branches: [t.fromBranch, t.toBranch], by: t.createdBy ?? null, at: null, open: canBranch(p, t.fromBranch) || canBranch(p, t.toBranch) }]
+  if (flow !== 'transfer') nodes.push(...await returnRequests(tx, p, flow, nodes, rr))
+  // a draft is no document yet: it stands on its step among the drafts
+  const here = dr ? { type: null, no: dr.draft_no, branches: [dr.branch_id], by: dr.created_by, open: true } : nodes.find(d => d.id === id)
   if (!here?.open) throw notFound('Document')
   const n = await proc.names(tx, p.companyId), name = (x: string | null) => (x && n.users.get(x)?.name) || ''
 
@@ -210,6 +245,7 @@ export async function progress(tx: Tx, p: Principal, type: ProgressType, id: str
     if (row && def.approvals.length) { facts = await proc.factsOf(tx, p.companyId, root.type as DocType, row, true, proc.usesOf(def.approvals), row.createdBy ?? undefined); await proc.addTotals(tx, p.companyId, root.type as DocType, row, def.approvals, facts); holds = holdsOf(def, flow, facts, n) }
   }
   const left: Left = flow === 'sales' ? await salesLeft(tx, p, nodes, def) : flow === 'purchase' ? await purchaseLeft(tx, p, nodes, def) : { left: {}, now: new Set(), services: false, order: null, unpaid: false }
+  if (nodes.some(d => d.type === 'return_request' && d.status === 'draft')) left.now.add(`${flow}_return_request`)
   if (t) {
     const inTransit = plus(t.lines.map(l => (l as { inTransit?: string }).inTransit ?? 0)), sent = ['dispatched', 'partly_received', 'received'].includes(t.status)
     // a transfer saved here is ready to go out; one asked for by the other branch, or held for approval, is not yet
@@ -222,8 +258,10 @@ export async function progress(tx: Tx, p: Principal, type: ProgressType, id: str
   const way = walk({ flow, def: left.order ? { ...def, rules: { ...def.rules, ...(flow === 'sales' ? { saleOrder: [left.order] as Def['rules']['saleOrder'] } : flow === 'purchase' ? { buyOrder: [left.order] as Def['rules']['buyOrder'] } : {}) } } : def,
     facts: { ...facts, serviceOnly: left.services }, n, branchId, ...(root?.by ? { makerId: root.by } : {}), holds, skipped: new Map() })
 
+  if (dr && !nodes.length && kind!.step === 'bill') left.noGoods = true
   const own = await drafts(tx, p.companyId, nodes.map(d => d.id)), openIds = nodes.filter(d => d.open).map(d => d.id)
-  const seen = own.filter(d => d.submitted_doc_id ? openIds.includes(d.submitted_doc_id) : POSTING_TYPES[d.doc_type] && mayViewDraft(p, d) && (!d.branch_id || canBranch(p, d.branch_id)))
+  if (dr && !own.some(d => d.id === id)) own.push(dr)
+  const seen = own.filter(d => d.id === id || (d.submitted_doc_id ? openIds.includes(d.submitted_doc_id) : POSTING_TYPES[d.doc_type] && mayViewDraft(p, d) && (!d.branch_id || canBranch(p, d.branch_id))))
   const asked = await trail(tx, p.companyId, [...openIds, ...seen.map(d => d.id)], n)
   await requestTrail(tx, p.companyId, nodes.filter(d => d.type === 'material_request' && d.open).map(d => d.id), n, asked)
   const pendingHidden = new Set((await tx.query<{ doc_id: string }>(`SELECT doc_id FROM approval_request WHERE company_id=$1 AND status='pending' AND doc_id = ANY($2)`, [p.companyId, [...nodes.map(d => d.id), ...own.map(d => d.id)]])).rows.map(r => r.doc_id))
@@ -232,11 +270,11 @@ export async function progress(tx: Tx, p: Principal, type: ProgressType, id: str
   const CANCELLED = ['cancelled', 'lost', 'Lost', 'Cancelled', 'rejected', 'Rejected']
   const main = nodes.filter(d => d.type === (root?.type ?? here.type)), stopped = main.length > 0 && main.every(d => CANCELLED.includes(d.status))
   const stepOf = (w: WalkStep): PathStep | null => {
-    const mineNodes = t ? [] : nodes.filter(d => STEP_OF[d.type] === w.id), waiting = own.filter(d => !d.submitted_doc_id && POSTING_TYPES[d.doc_type]?.flow === flow && POSTING_TYPES[d.doc_type]?.step === w.id)
+    const mineNodes = t ? [] : nodes.filter(d => (d.type === 'return_request' ? w.id === `${flow}_return_request` : STEP_OF[d.type] === w.id)), waiting = own.filter(d => !d.submitted_doc_id && POSTING_TYPES[d.doc_type]?.flow === flow && POSTING_TYPES[d.doc_type]?.step === w.id)
     let docs: PathDoc[] = mineNodes.filter(d => d.open).map(d => ({ type: d.type, id: d.id, no: d.no, date: d.date, status: d.status, by: name(d.by), at: d.at?.toISOString() ?? null, here: d.id === id }))
-    docs.push(...waiting.filter(d => seen.includes(d)).map(d => ({ type: 'draft' as const, draftType: d.doc_type, id: d.id, no: d.draft_no, date: d.doc_date, status: 'draft', by: name(d.created_by), at: d.created_at.toISOString(), here: false })))
+    docs.push(...waiting.filter(d => seen.includes(d)).map(d => ({ type: 'draft' as const, draftType: d.doc_type, id: d.id, no: d.draft_no, date: d.doc_date, status: 'draft', by: name(d.created_by), at: d.created_at.toISOString(), here: d.id === id })))
     const hidden = mineNodes.filter(d => !d.open).length + waiting.filter(d => !seen.includes(d)).length
-    let done = mineNodes.some(d => !CANCELLED.includes(d.status) && !['draft', 'Draft', 'ready', 'sent', 'Open', 'Awaiting approval'].includes(d.status)) || w.id === 'enquiry' && mineNodes.some(d => d.status === 'Open') && !left.now.has('enquiry')
+    let done = mineNodes.some(d => !CANCELLED.includes(d.status) && !['draft', 'Draft', 'ready', 'sent', 'Open', 'Awaiting approval', 'reversed'].includes(d.status)) || w.id === 'enquiry' && mineNodes.some(d => d.status === 'Open') && !left.now.has('enquiry')
     if (t) {
       const ev = (re: RegExp) => events.filter(e => re.test(e.action)), row = (e: typeof events[number]): PathDoc => ({ type: 'transfer', id, no: t.docNo, date: null, status: e.action, by: name(e.user_id), at: e.at.toISOString(), here: true })
       const sent = ['dispatched', 'partly_received', 'received'].includes(t.status)
@@ -252,10 +290,13 @@ export async function progress(tx: Tx, p: Principal, type: ProgressType, id: str
       : w.state === 'off' ? 'off' : w.state === 'not_needed' || w.id === 'goods_receipt' && left.noGoods ? 'not_needed' : now && !stopped ? 'now' : 'later'
     const active = !stopped && (now || state === 'waiting' || state === 'part' && now)
     const expect = !approvals.length && state !== 'done' && state !== 'off' && !stopped ? holds.find(h => h.step === w.id)?.rule ?? null : null
-    return { id: w.id, label: w.label, state, optional: w.state === 'optional', docs, hidden, left: lft && !stopped ? { what: lft.what, qty: lft.qty.toString() } : null, who: active ? w.who : [], more: active ? w.more : 0, approvals,
+    return { id: w.id, label: w.id.endsWith('_return_request') ? 'Return request' : w.label, state, optional: w.state === 'optional', docs, hidden, left: lft && !stopped ? { what: lft.what, qty: lft.qty.toString() } : null, who: active ? w.who : [], more: active ? w.more : 0, approvals,
       expects: expect ? { rule: expect.name, who: w.levels.map(l => l.people.join(', ')).filter(Boolean) } : null, moves: w.moves }
   }
   const steps = way.steps.map(stepOf).filter(s => s !== null)
+  // a return is asked for before it is posted
+  const askedAt = steps.findIndex(s => s.id === `${flow}_return_request` && (s.docs.length || s.hidden)), backAt = steps.findIndex(s => s.id === `${flow}_return`)
+  if (backAt >= 0 && askedAt > backAt) steps.splice(backAt, 0, ...steps.splice(askedAt, 1))
   // a step this process went on without: an order raised without a quotation, goods received without an order
   const early = ['enquiry', 'quotation', 'sales_order', 'material_request', 'rfq', 'purchase_order']
   steps.forEach((s, i) => { if (s.state === 'later' && early.includes(s.id) && steps.slice(i + 1).some(x => x.docs.length || x.hidden)) { s.state = 'passed'; s.expects = null } })

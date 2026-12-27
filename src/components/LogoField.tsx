@@ -1,3 +1,4 @@
+import { tAttr } from '../lib/i18n'
 import { useRef, useState } from 'react'
 import { ImagePlus, X } from 'lucide-react'
 
@@ -9,7 +10,7 @@ export const initials = (s: string) => s.split(/\s+/).filter(Boolean).slice(0, 2
 export function CompanyLogo({ logo, name, size = 32, color }: { logo?: string; name: string; size?: number; color?: string }) {
   return logo
     ? <span className="co-logo has" style={{ width: size * 1.6, height: size }}><img src={logo} alt={`${name} logo`} /></span>
-    : <span className="co-logo" style={{ width: size, height: size, fontSize: size * 0.4, background: color || 'var(--teal)' }} aria-hidden title="No logo yet">{initials(name)}</span>
+    : <span className="co-logo" style={{ width: size, height: size, fontSize: size * 0.4, background: color || 'var(--teal)' }} aria-hidden title={tAttr('No logo yet')}>{initials(name)}</span>
 }
 
 /** Choose a logo: turned into a data URI in the browser, so it is kept with the company's records (and on the
