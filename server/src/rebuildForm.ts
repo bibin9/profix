@@ -93,10 +93,10 @@ export async function rebuildForm(tx: Tx, companyId: string, type: string, id: s
     const lots = await q(`SELECT m.sku, m.batch_no AS batch, to_char(b.mfg_date,'YYYY-MM-DD') AS mfg, to_char(b.expiry_date,'YYYY-MM-DD') AS expiry FROM stock_move m
         LEFT JOIN item_batch b ON b.company_id=m.company_id AND b.sku=m.sku AND b.batch_no=m.batch_no WHERE m.company_id=$1 AND m.doc_id=$2 AND m.batch_no IS NOT NULL`, id)
     const ordered = ls.filter(l => l.po_line_no != null), extra = ls.filter(l => l.po_line_no == null)
-    if (!ls.length || new Set(lots.map(l => l.sku)).size !== lots.length || (extra.length && lots.length)) return { why: OTHER }
+    if (!ls.length || new Set(lots.map(l => l.sku)).size !== lots.length) return { why: OTHER }
     const lot = (sku: string) => { const b = lots.find(l => l.sku === sku); return b && { batch: b.batch as string, ...(b.mfg ? { mfg: b.mfg as string } : {}), ...(b.expiry ? { expiry: b.expiry as string } : {}) } }
     const pos = [...new Set(ordered.map(l => l.po as string))]
-    const editor = extra.map(l => lineOf(l, l.unit_cost))
+    const editor = extra.map(l => { const b = lot(l.sku); return { ...lineOf(l, l.unit_cost), ...(b ? { lot: b } : {}) } })
     if (!pos.length) return { docType: 'grn', path: '/goods-receipts', text: said(ls), payload: { supplierId: v.supplier_id, wh: v.wh, lines: ls.map(l => ({ sku: l.sku, qty: str(l.qty), unitCost: str(l.unit_cost) })) },
       form: { sup: v.supplier_id, wh: v.wh, dn: v.delivery_note ?? '', lines: editor } }
     const of = await q(`SELECT po_id, line_no, sku FROM purchase_order_line WHERE company_id=$1 AND po_id = ANY($2) ORDER BY po_id, line_no`, pos)

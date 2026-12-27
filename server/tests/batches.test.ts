@@ -109,6 +109,42 @@ test('returned goods go back into the batch they were delivered from', async () 
   assert.deepEqual(await batches(sku, 'WH-DXB-MAIN'), [['B-B', 47]]) // the last batch that went out on that invoice
 })
 
+test('a stock count with more than the books hold takes the batch of the extra goods; short, it needs none (27 Dec)', async () => {
+  const wh = 'WH-SHJ', held = (await batches(sku, wh)).reduce((s, b) => s + Number(b[1]), 0)
+  const none = await send('POST', '/api/stock-counts', { wh, counts: [{ sku, qty: held + 4 }] }, WH)
+  assert.equal(none.statusCode, 400); assert.match(none.json().message, /tracked by batch: enter the batch number and expiry date/)
+  // the batch takes the difference only, worked out when the count posts
+  const over = await send('POST', '/api/stock-counts', { wh, counts: [{ sku, qty: held + 4, batch: { batchNo: 'c-1', expiryDate: day(90) } }] }, WH)
+  assert.equal(over.statusCode, 200, over.body)
+  assert.deepEqual((await batches(sku, wh)).filter(b => b[0] === 'C-1'), [['C-1', 4]])
+  // the goods were sold meanwhile and the count now matches, or is short: the batch typed is not used
+  assert.equal((await send('POST', '/api/stock-counts', { wh, counts: [{ sku, qty: held + 4, batch: { batchNo: 'C-1', expiryDate: day(90) } }] }, WH)).json().differences, 0)
+  const short = await send('POST', '/api/stock-counts', { wh, counts: [{ sku, qty: held + 3, batch: { batchNo: 'C-2', expiryDate: day(90) } }] }, WH)
+  assert.equal(short.statusCode, 200, short.body)
+  assert.equal((await batches(sku, wh)).some(b => b[0] === 'C-2'), false)
+  assert.equal((await batches(sku, wh)).reduce((s, b) => s + Number(b[1]), 0), held + 3)
+  // an item without batches counts as before, and refuses one
+  assert.equal((await send('POST', '/api/stock-counts', { wh, counts: [{ sku: 'LED-12', qty: 100000, batch: { batchNo: 'X' } }] }, WH)).statusCode, 400)
+})
+
+test('Edit on a receipt of batch items without an order, or beside one, opens with each batch filled in (27 Dec)', async () => {
+  const other = (await send('POST', '/api/items', { ...SEAL, name: 'Second sealant' }, OWN)).json().sku as string
+  const lot = (batchNo: string, qty: number) => [{ batchNo, qty, mfgDate: day(-3), expiryDate: day(150) }]
+  const formOf = async (id: string) => {
+    const made = await send('POST', `/api/posted-amend/goods_receipt/${id}/form`, {}, OWN); assert.equal(made.statusCode, 200, made.body)
+    return (await get(`/api/posting-drafts/${made.json().draftId}`, OWN)).json().form as Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
+  }
+  const alone = await send('POST', '/api/goods-receipts', { supplierId: 's4', wh: 'WH-DXB-MAIN', lines: [{ sku: other, qty: 6, unitCost: '9', batches: lot('E-1', 6) }] }, OWN)
+  assert.equal(alone.statusCode, 200, alone.body)
+  assert.deepEqual((await formOf(alone.json().id)).lines.map((l: Row) => [l.sku, l.lot]), [[other, { batch: 'E-1', mfg: day(-3), expiry: day(150) }]])
+  const po = (await send('POST', '/api/purchase-orders', { supplierId: 's4', wh: 'WH-DXB-MAIN', lines: [{ sku, qty: 5, unitPrice: '9' }] }, OWN)).json().id
+  await send('POST', `/api/purchase-orders/${po}/confirm`, {}, OWN)
+  const both = await send('POST', '/api/goods-receipts', { poId: po, lines: [{ lineNo: 1, qty: 5, batches: lot('E-2', 5) }, { sku: other, qty: 2, unitCost: '9', batches: lot('E-3', 2) }] }, OWN)
+  assert.equal(both.statusCode, 200, both.body)
+  const f = await formOf(both.json().id)
+  assert.equal(f.lots[sku].batch, 'E-2'); assert.deepEqual(f.extra.map((l: Row) => [l.sku, (l.lot as unknown as Row).batch]), [[other, 'E-3']])
+})
+
 test('the company switch cannot be turned off while items are tracked by batch', async () => {
   const r = await send('PUT', '/api/settings/batches', { batchTracking: false }, OWN)
   assert.equal(r.statusCode, 409)
