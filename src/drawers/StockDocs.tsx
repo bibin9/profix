@@ -1,4 +1,4 @@
-import { lotGap } from '../components/BatchBoxes'
+import { lotGap } from '../lib/lots'
 import { Eye } from 'lucide-react'
 import { printView } from '../lib/printDoc'
 import { stockEntryView } from '../lib/officePaper'

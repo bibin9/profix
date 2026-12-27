@@ -609,6 +609,7 @@ html.presentation .search { max-width: 380px; min-width: 120px; }
 .doc-pos { color: var(--muted); font-size: .88em; margin-inline-end: 6px; }
 .doc-pos b { color: var(--text); }
 .icon-btn.sm { width: 30px; height: 30px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
+.po-lot-head .icon-btn { align-items: center; justify-content: center; }
 .icon-btn.sm:disabled { opacity: .4; cursor: default; }
 .drawer-strip { background: var(--card); border-bottom: 1px solid var(--line); padding: 10px 18px 12px; }
 .doc-grid { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 16px; align-items: start; }
@@ -4778,6 +4779,16 @@ html:has(.cv-full) .topnav { z-index: 1; }
 /* ---- 26 Dec: expiry dates and alerts on a phone ("don't congested in phones") ---- */
 /* the batch boxes under a receipt quantity say what each one is; without a name the two dates look the same */
 .po-lot label { display: flex; align-items: center; justify-content: flex-end; gap: 8px; max-width: 100%; color: var(--muted); font-size: 12px; font-weight: 500; white-space: nowrap; }
+.po-lot-one { display: contents; }
+.po-lot-add { display: inline-flex; align-items: center; gap: 4px; }
+/* a line in several batches: each batch is a small card with its boxes two by two, so three batches still fit the line */
+.po-lots .po-lot-part { display: grid; grid-template-columns: repeat(2, 7.6em); gap: 4px 6px; padding: 6px 8px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); text-align: start; }
+.line-table .po-lots .po-lot-part { grid-template-columns: repeat(2, 9em); }
+.po-lots .po-lot-head { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; font-size: 12px; }
+.po-lots .po-lot-part > label { flex-direction: column; align-items: stretch; gap: 2px; }
+.po-lots .po-lot-part > label > input, .line-table .po-lots .po-lot-part > label > input { width: 100%; }
+.po-lots .field-error-msg { grid-column: 1 / -1; white-space: normal; }
+.po-lot-sum { font-size: 12px; font-weight: 600; white-space: nowrap; }
 @media (max-width: 760px) {
   /* the batch boxes take the full width of the line's card, under the quantity */
   td:has(> .po-lot) { flex-wrap: wrap; }
@@ -4785,7 +4796,16 @@ html:has(.cv-full) .topnav { z-index: 1; }
   td > .po-lot label { justify-content: space-between; font-size: 13px; }
   .drawer td > .po-lot label > input:not([type=checkbox]), .line-cards td > .po-lot label > input { flex: none; width: 60%; max-width: none; }
   .line-cards td > .po-lot { margin-top: 8px; }
+  td > .po-lots .po-lot-part, .line-table td > .po-lots .po-lot-part { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .drawer td > .po-lots .po-lot-part label > input:not([type=checkbox]), .line-cards td > .po-lots .po-lot-part label > input { width: 100%; min-width: 0; }
+  td > .po-lot .po-lot-add { min-height: 44px; align-self: flex-end; }
   .line-cards td > .lot-said { white-space: normal; }
+  /* the batches of a line, each on a row of its own under the quantity */
+  td:has(> .lot-said) { flex-wrap: wrap; }
+  td > .lot-said { flex: 1 1 100%; text-align: end; }
+  .line-table td > .po-lots .po-lot-part { padding-inline: 6px; margin-inline: -9px; }
+  .line-table td > .po-lots .po-lot-part label > input:not([type=checkbox]) { padding-inline: 6px; }
+  td > .po-lots .po-lot-sum { align-self: flex-end; }
   /* opening stock lines read as cards; a batch box an item does not use is left out */
   .line-cards td.lc-none { display: none; }
   .line-cards td select, .line-cards td .ms-pick { width: 100%; max-width: none; }
