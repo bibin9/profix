@@ -88,6 +88,10 @@ html.ts-large .dt, html.ts-larger .dt { font-size: 1em; }
 @media screen and (min-width: 761px) {
   :where(html.ts-large) .dt :is(th, td) { padding-inline: 7px; }
   :where(html.ts-larger) .dt :is(th, td) { padding-inline: 5px; }
+  /* the total row's label ("Total (143 rows)") wraps when room is short, instead of widening the number column */
+  :is(html.ts-large, html.ts-larger) .dt tfoot td:first-child { white-space: normal; }
+  /* and so does a list in one cell (Items asked for), so Status is not pushed out of view */
+  :is(html.ts-large, html.ts-larger) .dt .more-cell { white-space: normal; }
 }
 .ts-pick { display: grid; grid-template-columns: repeat(5, 1fr); align-items: center; gap: 6px; padding: 4px 8px 8px; }
 .ts-pick > span { grid-column: 1 / -1; }

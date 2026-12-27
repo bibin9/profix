@@ -36,9 +36,9 @@ test('Company Insights: the title, the big figures and the chart labels follow t
   what.forEach((w, i) => { expect(small[i]!, w).toBeLessThan(normal[i]!); expect(large[i]!, w).toBeCloseTo(normal[i]! * 1.2, 0) })
 })
 
-test('the largest text keeps the last column of the sales lists in view', async ({ page }) => {
+test('the largest text keeps the last column of the sales and purchase lists in view', async ({ page }) => {
   test.skip((page.viewportSize()?.width ?? 0) < 1440, 'a narrower window scrolls the list sideways')
-  for (const hash of ['#/sales/orders', '#/sales/invoices', '#/sales/quotations', '#/sales/enquiries']) {
+  for (const hash of ['#/sales/orders', '#/sales/invoices', '#/sales/quotations', '#/sales/enquiries', '#/procurement/orders']) {
     await open(page, hash, { textSize: 'larger' })
     const table = page.locator('.dt').first()
     await expect(table.locator('tbody td').first()).toBeVisible()
