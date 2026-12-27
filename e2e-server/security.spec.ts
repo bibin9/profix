@@ -96,6 +96,31 @@ test('wrong passwords no longer lock the account: after several, the right passw
   await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
 })
 
+test('the sign-in page says what wrong passwords really do, in English and Arabic', async ({ page }) => {
+  await page.context().clearCookies()
+  await page.goto('/')
+  const note = page.getByTestId('login-note')
+  await expect(note).toHaveText(/Too many wrong passwords pause sign-in for up to 15 minutes\./)
+  await page.getByTestId('login-lang').click()
+  await expect(note).toContainText('توقف الدخول مؤقتًا حتى 15 دقيقة')
+  await expect(note).not.toContainText('تقفل الحساب')
+  await page.getByTestId('login-lang').click()
+})
+
+test('sign-in paused after too many wrong passwords: the message shows at once and says the account is not locked', async ({ page }) => {
+  await page.context().clearCookies()
+  await page.goto('/')
+  // the pause is for the whole network, so the server's answer is stood in for here (the real one: server/tests/security.test.ts)
+  let asked = 0
+  await page.route('**/api/auth/login', r => { asked++; return r.fulfill({ status: 429, headers: { 'retry-after': '840' }, json: { error: 'rate_limited', message: 'Too many wrong sign-ins from your network. Your account is not locked. Try again in 14 minutes.' } }) })
+  await page.getByTestId('login-email').fill('mariam@marwacoast.example')
+  await page.getByTestId('login-password').fill(PW)
+  await page.getByTestId('login-submit').click()
+  await expect(page.locator('.toast').last()).toContainText('Your account is not locked. Try again in 14 minutes.', { timeout: 3_000 })
+  expect(asked).toBe(1)
+  await expect(page.getByTestId('login-submit')).toBeEnabled()
+})
+
 test('the enforced content policy blocks nothing the app itself uses: main screens open with no policy errors', async ({ page }) => {
   const bad: string[] = []
   page.on('console', m => { if (m.type() === 'error' && /Content Security Policy|Refused to/i.test(m.text())) bad.push(m.text()) })
