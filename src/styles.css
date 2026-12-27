@@ -4645,11 +4645,16 @@ html:has(.cv-full) .topnav { z-index: 1; }
   .line-table.line-cards td.lc-remove { min-width: 70px; white-space: nowrap; }
   .line-table.line-cards td.lc-remove .icon-btn { display: inline-flex; }
 }
+/* 27 Dec: the same on the stock count sheet: "1 CTN 2 BOX 1 PCS" in full */
+@media (min-width: 761px) { .line-table.line-cards td.lc-info > .qty-mix-wrap:not(:focus-within) > input.amt.qty-mix { width: 156px; } }
 @media (min-width: 761px) and (max-width: 1699px) {
   .line-table.line-cards > tbody > tr > td.lc-item { min-width: 150px; }
   .line-table.line-cards td.lc-qty .qty-in { flex-wrap: nowrap; }
   .line-table.line-cards td.lc-qty .qty-in:has(> .uom-eq, > .line-limit-note, > .qty-tip) { flex-wrap: wrap; width: 164px; }
   .line-table.line-cards .qty-in input[type=number] { width: 68px; }
+  /* 27 Dec: "1 CTN 1 BOX" was cut off. The unit box already sits on the row below, so mixed units take the whole row. */
+  .line-table.line-cards td.lc-qty .qty-in > .qty-mix-wrap { flex: 1 1 100%; min-width: 0; }
+  .line-table.line-cards td.lc-qty .qty-in > .qty-mix-wrap:not(:focus-within) > input.qty-mix { width: 100%; max-width: none; }
   .line-table.line-cards .qty-in > .uom-sel, .line-table.line-cards .qty-in > span.muted { width: 88px; min-width: 88px; max-width: 88px; }
   .line-table.line-cards input.amt:not(.disc) { width: 80px; }
   .line-table.line-cards .tax-sel { max-width: 100px; }

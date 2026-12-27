@@ -32,8 +32,10 @@ const fxPart = (price: number, fx?: { currency: string; rate: number }) => fx &&
 
 /** What a customer last paid, from the invoices (and the sales history brought from Tally) this user can see. */
 export function customerBook(d: Data, customerId: string): PriceBook {
-  const book: PriceBook = new Map(), own = new Map(d.items.map(i => [i.sku, i.uom]))
+  const book: PriceBook = new Map(), own = new Map(d.items.map(i => [i.sku, i.uom])), packed = new Set(d.items.filter(i => i.uoms?.some(u => u.price != null)).map(i => i.sku))
   for (const inv of d.invoices) if (inv.customerId === customerId) for (const l of invoiceLines(d, inv) as ({ sku: string; qty: number; price: number } & LineDisc & LineUnit)[]) if (l.qty > 0) {
+    // 1 CTN 1 BOX, each at its own price: what that comes to per piece is not the price of a piece
+    if (l.mix && packed.has(l.sku)) continue
     const price = l.price + (l.docShare ?? 0) / l.qty
     put(book, l.sku, { price, date: inv.date, doc: inv.no, uom: l.uom ?? own.get(l.sku) ?? '', ...fxPart(price, inv.fx) })
   }

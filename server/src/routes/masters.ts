@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify'
+import { checkPackPrices } from '../packPrices.js'
 import { z } from 'zod'
 import { randomUUID } from 'node:crypto'
 import { withCompany, cq, type Tx } from '../db.js'
@@ -544,6 +545,7 @@ async function addItem(tx: Tx, p: Principal, body: ItemInT, ip?: string) {
   else { const n = await nodeFor(tx, p.companyId, it.category, it.group); if (n) await tx.query('UPDATE item SET cat_id=$3 WHERE company_id=$1 AND sku=$2', [p.companyId, it.sku, n]) }
   for (const u of it.units)
     await tx.query('INSERT INTO item_unit (company_id, sku, uom, factor, barcode, price) VALUES ($1,$2,$3,$4,$5,$6)', [p.companyId, it.sku, u.uom, u.factor, u.barcode ?? null, u.price ?? null])
+  await checkPackPrices(tx, p.companyId, it.sku)
   await writeBarcodes(tx, p.companyId, it)
   await audit(tx, p, 'create', 'item', it.sku, null, it, ip)
   const waiting = await newMaster(tx, p, 'item', it.sku, { ip })
@@ -588,6 +590,9 @@ async function saveItem(tx: Tx, p: Principal, s: string, raw: unknown, ip?: stri
   await tx.query('DELETE FROM item_unit WHERE company_id=$1 AND sku=$2', [p.companyId, s])
   for (const u of it.units)
     await tx.query('INSERT INTO item_unit (company_id, sku, uom, factor, barcode, price) VALUES ($1,$2,$3,$4,$5,$6)', [p.companyId, s, u.uom, u.factor, u.barcode ?? null, u.price ?? null])
+  // an item whose prices were already out of step can still have anything else changed; its prices are checked once they change
+  const priced = (x: { uom: string; salePrice: unknown; units?: { uom: string; factor: unknown; price?: unknown }[] | null }) => JSON.stringify([x.uom, D(String(x.salePrice ?? 0)).toFixed(4), ...(x.units ?? []).map(u => `${u.uom} ${D(String(u.factor)).toFixed(6)} ${u.price == null ? '' : D(String(u.price)).toFixed(4)}`).sort()])
+  if (priced(before as unknown as Parameters<typeof priced>[0]) !== priced(it)) await checkPackPrices(tx, p.companyId, s)
   await writeBarcodes(tx, p.companyId, it)
   await familyWords(tx, p.companyId, s, before as { brand?: string | null; description?: string | null })
   await audit(tx, p, 'update', 'item', s, before, { ...it, openingStock: undefined }, ip)

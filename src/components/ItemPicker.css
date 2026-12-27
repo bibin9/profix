@@ -25,7 +25,7 @@
 .ip-count { margin: 8px 0 4px; }
 .ip-err { color: var(--red); }
 .ip-list { flex: 1; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
-.ip-row { display: grid; grid-template-columns: 28px minmax(0, 1fr) 190px 150px; gap: 10px; align-items: center; padding: 8px 10px; border-bottom: 1px solid var(--line); outline: none; }
+.ip-row { display: grid; grid-template-columns: 28px minmax(0, 1fr) 190px 180px; gap: 10px; align-items: center; padding: 8px 10px; border-bottom: 1px solid var(--line); outline: none; }
 .ip-row:last-child { border-bottom: 0; }
 .ip-row:focus { box-shadow: inset 3px 0 0 var(--teal); background: var(--surface-2); }
 .ip-row.on { background: var(--teal-soft); }
@@ -41,7 +41,7 @@
 .ip-short { color: var(--red); font-weight: 600; }
 .ip-qty { display: flex; gap: 4px; align-items: center; }
 .ip-qty input { width: 64px; }
-.ip-qty select { max-width: 110px; }
+.ip-qty select { max-width: 112px; min-width: 0; }
 .ip-pager { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 8px 0; }
 .ip-foot { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 16px; background: var(--card); border-top: 1px solid var(--line); }
 .ip-spacer { flex: 1; }
@@ -84,6 +84,7 @@
   .ip-qty { grid-column: 3; grid-row: 1 / span 2; display: flex; align-items: center; gap: 4px; justify-self: end; }
   .ip-qty input { width: 52px; min-height: 44px; text-align: center; font-size: 16px; }
   .ip-qty select { max-width: 70px; min-height: 44px; }
+  .ip-row.on .ip-qty select { max-width: 132px; }
   .ip-add1 { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 14px; border-radius: 22px; border: 1.5px solid var(--teal); background: var(--surface, #fff); color: var(--teal); font-weight: 600; font-size: 15px; }
   .ip-step { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 22px; border: 1px solid var(--line-strong); background: var(--surface, #fff); color: var(--ink, inherit); flex: 0 0 auto; }
   .ip-row.on .ip-qty { grid-column: 2 / -1; grid-row: auto; justify-self: start; }

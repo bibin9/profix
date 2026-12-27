@@ -3,9 +3,7 @@ import { useEffect, useState } from 'react'
 import { useApp } from '../lib/store'
 import { api } from '../lib/server'
 import { avgCostAsOf } from '../lib/engine'
-import { factorOf } from '../lib/units'
 import { today } from '../lib/util'
-import type { Item } from '../lib/types'
 
 /**
  * Line margin (15 Dec, compared with Business Central's sales order lines). The margin of each sales order line and of the
@@ -56,22 +54,22 @@ export function useLineCosts(skus: string[]): Record<string, number | null> | un
   return res && res.key === key ? res.costs : undefined
 }
 
-export interface MarginLine { sku: string; qty: number; uom?: string; mix?: boolean; /** what the line sells for, after every discount, before VAT */ net: number }
+export interface MarginLine { sku: string; /** in the stock unit */ qty: number; /** what the line sells for, after every discount, before VAT */ net: number }
 
 /** One line's cost and margin %: cost null when the item has no cost (or is a service with none); pct null then, or when it sells for 0. */
-export function lineMargin(l: MarginLine, item: Item | undefined, costs: Record<string, number | null>) {
+export function lineMargin(l: MarginLine, costs: Record<string, number | null>) {
   const unit = costs[l.sku]
   if (unit == null) return { cost: null, pct: null }
-  const factor = l.mix ? 1 : factorOf(item, l.uom)
-  const cost = l.qty * factor * unit
+  // qty is in the stock unit whatever pack the line was entered in, and so is the cost
+  const cost = l.qty * unit
   return { cost, pct: l.net > 0 ? ((l.net - cost) / l.net) * 100 : null }
 }
 
 /** The order's margin on its costed lines, and how many lines have no cost. */
-export function orderMargin(lines: MarginLine[], items: Map<string, Item>, costs: Record<string, number | null>) {
+export function orderMargin(lines: MarginLine[], costs: Record<string, number | null>) {
   let net = 0, cost = 0, costed = 0, uncosted = 0
   for (const l of lines) {
-    const m = lineMargin(l, items.get(l.sku), costs)
+    const m = lineMargin(l, costs)
     if (m.cost == null) { uncosted++; continue }
     costed++; net += l.net; cost += m.cost
   }

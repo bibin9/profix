@@ -4,13 +4,13 @@
 import { tAttr } from '../lib/i18n'
 import { useMemo, useState } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
-import { compoundHint, growChars, growOnFocus, parseQty, qtyTip } from '../lib/units'
+import { compound, compoundHint, factorOf, findByCode, growChars, growOnFocus, parseQty, qtyTip } from '../lib/units'
 import { useApp } from '../lib/store'
 import { countSheet } from '../lib/stock'
 import { asDraft, isDraftSaved, stockCountOnServer, type DraftEdit } from '../lib/server'
 import { Drawer } from '../components/ui'
 import { Btn, Actions } from './common'
-import { cx, fmtAED, round2, today } from '../lib/util'
+import { cx, fmtAED, round2, round4, today } from '../lib/util'
 import { t, tf } from '../lib/i18n'
 import { hasWords, searchWords } from '../lib/rowSearch'
 import { usePages } from '../components/PagedRows'
@@ -30,6 +30,8 @@ export function useCount(draft?: DraftEdit) {
   const [lots, setLots] = useState<Record<string, Lot>>(f.lots ?? {})
   const [blind, setBlind] = useState(false)
   const [q, setQ] = useState('')
+  /** what the last scan did, said under the toolbar */
+  const [scanned, setScanned] = useState<{ ok: boolean; text: string } | null>(null)
   const sheet = useMemo(() => countSheet(idx.data, wh), [idx, wh])
   // a count can be typed in mixed units for packed items: "3 CTN 2 BOX 7"
   const read = (sku: string): number | null => { const c = counts[sku]; if (c === undefined || c === '') return null; const it = idx.items.get(sku); try { return it?.uoms?.length ? parseQty(it, c) : Number.isFinite(Number(c)) ? Number(c) : null } catch { return null } }
@@ -39,8 +41,21 @@ export function useCount(draft?: DraftEdit) {
   const gap = server ? lotGap(idx.data, idx.items, diffs.map(d => ({ sku: d.sku, qty: d.diff, lot: lots[d.sku] }))) : ''
   // every word typed, in any order, in the SKU or name; or the whole barcode, as a scanner gives it
   const words = searchWords(q)
-  const shown = sheet.filter(s => !words.length || hasWords(`${s.sku} ${s.name}`, words) || idx.items.get(s.sku)?.barcode === q.trim() || !!idx.items.get(s.sku)?.uoms?.some(u => u.barcode === q.trim()))
-  const pickWh = (v: string) => { setWh(v); setCounts({}); setLots({}) }
+  const code = q.trim() ? findByCode(idx.data.items, q)?.it.sku : undefined
+  const shown = sheet.filter(s => !words.length || hasWords(`${s.sku} ${s.name}`, words) || s.sku === code)
+  const pickWh = (v: string) => { setWh(v); setCounts({}); setLots({}); setScanned(null) }
+  /** A barcode scanned (it ends with Enter) is one more of what it is printed on: a carton's adds a carton to the count. */
+  const scan = () => {
+    const hit = findByCode(idx.data.items, q)
+    if (!hit) { if (q.trim() && !shown.length) setScanned({ ok: false, text: tf('Barcode {code} is not in the item master.', { code: q.trim() }) }); return }
+    const { it, uom } = hit
+    if (!sheet.some(s => s.sku === it.sku)) { setScanned({ ok: false, text: tf('{sku} has never been in stock in {wh}, so it is not on this count sheet.', { sku: it.sku, wh: idx.whs.get(wh)?.name ?? wh }) }); return }
+    const typed = counts[it.sku], had = read(it.sku)
+    if (typed && had === null) { setScanned({ ok: false, text: tf('Correct the quantity typed for {sku} first, then scan again.', { sku: it.sku }) }); return }
+    const n = round4((had ?? 0) + factorOf(it, uom)), now = compound(it, n)
+    setCounts(c => ({ ...c, [it.sku]: it.uoms?.length ? now : String(n) }))
+    setScanned({ ok: true, text: tf('Added 1 {uom} of {sku}. Counted so far: {qty}.', { uom, sku: it.sku, qty: now }) })
+  }
   // one Save (22 Dec): kept as a draft, with what the system showed for each item so a later movement can be pointed out
   const save = () => {
     let kept = false
@@ -53,21 +68,23 @@ export function useCount(draft?: DraftEdit) {
     }, r => r.differences ? `Count posted as ${r.docNo}. ${r.differences} difference${r.differences === 1 ? '' : 's'} booked to Stock Adjustments.` : `Count recorded: all ${r.counted} items match the books, nothing to post.`)
       .then(r => { if (kept || r) { setCounts({}); setLots({}) } if (r?.id) openDrawer({ kind: 'ste', id: r.id }, !!draft) })
   }
-  return { whs, wh, pickWh, counts, setCounts, blind, setBlind, q, setQ, sheet, read, entered, diffs, value, shown, save, lots, setLots, gap }
+  return { whs, wh, pickWh, counts, setCounts, blind, setBlind, q, setQ, sheet, read, entered, diffs, value, shown, save, lots, setLots, gap, scan, scanned }
 }
 
-export function CountSheet({ c: { whs, wh, pickWh, counts, setCounts, blind, setBlind, q, setQ, sheet, read, diffs, value, shown, lots, setLots, gap } }: { c: ReturnType<typeof useCount> }) {
+export function CountSheet({ c: { whs, wh, pickWh, counts, setCounts, blind, setBlind, q, setQ, sheet, read, diffs, value, shown, lots, setLots, gap, scan, scanned } }: { c: ReturnType<typeof useCount> }) {
   const { idx } = useApp()
   // the quantities typed are kept by item, so turning the page or searching loses none of them
   const pages = usePages(shown, 'Stock Count', `${wh}|${q}`)
   return <>
       <div className="toolbar slim">
         <label className="tf"><span>Warehouse</span><MasterSelect kind="warehouse" newOnServer value={wh} onChange={pickWh} testid="count-wh">{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></label>
-        <label className="tf"><span>Find or scan</span><input value={q} onChange={e => setQ(e.target.value)} placeholder={tAttr('SKU, name or barcode')} /></label>
+        <label className="tf"><span>Find or scan</span><input value={q} onChange={e => setQ(e.target.value)} placeholder={tAttr('SKU, name or barcode')} title={tAttr('Scan a piece, box or carton: each scan adds one of it to the count')} data-testid="count-scan"
+          onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); scan(); e.currentTarget.select() } }} /></label>
         <label className="check-row" style={{ margin: 0 }}><input type="checkbox" checked={blind} onChange={e => setBlind(e.target.checked)} data-testid="count-blind" /> Blind count (hide system quantities)</label>
         <Btn size="sm" onClick={() => setCounts(Object.fromEntries(sheet.map(s => [s.sku, String(s.book)])))} data-testid="count-fill">Fill with system quantities</Btn>
         <div className={cx('ob-check', diffs.length ? 'warn' : 'ok')} data-testid="count-summary"><span>{diffs.length} differences</span><b>{fmtAED(value)}</b></div>
       </div>
+      {scanned && <p className={cx('small count-scanned', scanned.ok ? 'muted' : 'neg')} role="status" data-testid="count-scanned">{scanned.text}</p>}
       <LotGapNote gap={gap} testid="count-lot-gap" />
       <div className="card table-card"><table className="dt line-table line-cards"><thead><tr><th>SKU</th><th>Item</th><th>Unit</th>{!blind && <th className="num">System</th>}<th className="num">Counted</th>{!blind && <th className="num">Difference</th>}{!blind && <th className="num">Value</th>}</tr></thead><tbody>
         {!shown.length && <tr><td colSpan={7} className="empty-cell">{t('No records match these filters.')}</td></tr>}

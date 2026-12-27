@@ -148,6 +148,8 @@ test('chart of accounts and ledger balances: codes given out by type, AR and sto
 
 test('Tally: ledgers, bill-wise balances, items and batches come across and the books balance', () => {
   const d = seedData()
+  // Tally sells this bulb at 7.50, so its box of 24 at 204.00 would be dearer per piece (refused since 27 Dec)
+  for (const u of d.items.find(i => i.sku === 'BLB-09')!.uoms!) u.price = u.uom === 'BOX' ? 180 : 1700
   const t = readTally(sampleTallyXml(), d)
   assert.equal(t.company, 'Desert Rose Electricals LLC')
   assert.equal(t.items.length, 3)
