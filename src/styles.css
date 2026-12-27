@@ -4778,7 +4778,9 @@ html:has(.cv-full) .topnav { z-index: 1; }
   td:has(> .po-lot) { flex-wrap: wrap; }
   td > .po-lot { flex: 1 1 100%; align-items: stretch; gap: 8px; }
   td > .po-lot label { justify-content: space-between; font-size: 13px; }
-  .drawer td > .po-lot label > input:not([type=checkbox]) { flex: none; width: 60%; max-width: none; }
+  .drawer td > .po-lot label > input:not([type=checkbox]), .line-cards td > .po-lot label > input { flex: none; width: 60%; max-width: none; }
+  .line-cards td > .po-lot { margin-top: 8px; }
+  .line-cards td > .lot-said { white-space: normal; }
   /* opening stock lines read as cards; a batch box an item does not use is left out */
   .line-cards td.lc-none { display: none; }
   .line-cards td select, .line-cards td .ms-pick { width: 100%; max-width: none; }

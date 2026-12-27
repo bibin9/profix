@@ -93,6 +93,27 @@ html.ts-large .dt, html.ts-larger .dt { font-size: 1em; }
   /* and so does a list in one cell (Items asked for), so Status is not pushed out of view */
   :is(html.ts-large, html.ts-larger) .dt .more-cell { white-space: normal; }
 }
+/* 27 Dec (combined regression): a document at the two larger sizes. The line table no longer runs under the side cards or
+   out of the paper: the cards follow the lines in one row, as on an order, headings wrap and the boxes stay narrow */
+@media screen and (min-width: 761px) and (max-width: 1679px) {
+  :is(html.ts-large, html.ts-larger) .doc-grid:has(> .doc-main > :is(.doc-lines, .lines-lead)) { grid-template-columns: minmax(0, 1fr); row-gap: 0; }
+  :is(html.ts-large, html.ts-larger) .doc-grid:has(> .doc-main > :is(.doc-lines, .lines-lead)) > .doc-main { display: contents; }
+  :is(html.ts-large, html.ts-larger) .doc-grid:has(> .doc-main > :is(.doc-lines, .lines-lead)) > .doc-main > :is(section, div, details, p) { min-width: 0; }
+  :is(html.ts-large, html.ts-larger) .doc-grid:has(> .doc-main > :is(.doc-lines, .lines-lead)) > .doc-main > :is(.doc-lines, .lines-lead) ~ :is(section, div, details, p, table, button) { order: 2; }
+  :is(html.ts-large, html.ts-larger) .doc-grid:has(> .doc-main > :is(.doc-lines, .lines-lead)) > .doc-aside { order: 1; position: static; display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; align-items: start; margin-bottom: 14px; }
+  :is(html.ts-large, html.ts-larger) .doc-grid:has(> .doc-main > :is(.doc-lines, .lines-lead)) > .slide-tab { order: 1; margin-block-end: 14px; }
+  :is(html.ts-large, html.ts-larger) .dt.line-table th { white-space: normal; }
+  :is(html.ts-large, html.ts-larger) .dt.line-table :is(th, td) { padding-inline: 3px; }
+  :is(html.ts-large, html.ts-larger) .dt.line-table td.lc-item { min-width: 150px; }
+  :is(html.ts-large, html.ts-larger) .dt.line-table td.lc-info { min-width: 150px; }
+}
+.att-kind { max-width: min(100%, calc(200px * var(--tz, 1))); }
+.fx-pick select { max-width: min(100%, calc(170px * var(--tz, 1))); }
+/* the invoice form's explanation, cut to "Bill and d…" on a phone, has a line of its own under "Working in" */
+@media (max-width: 760px) {
+  .drawer .drawer-sub:has(> .sub-explain) { flex-wrap: wrap; }
+  .drawer .drawer-sub > .sub-explain { flex: 1 1 100%; white-space: normal; overflow: visible; }
+}
 .ts-pick { display: grid; grid-template-columns: repeat(5, 1fr); align-items: center; gap: 6px; padding: 4px 8px 8px; }
 .ts-pick > span { grid-column: 1 / -1; }
 .popover.menu .ts-pick button.ts-opt { display: inline-grid !important; place-items: center; width: 100%; height: 34px; padding: 0; border: 1px solid var(--line-2); border-radius: 8px; font-weight: 700; line-height: 1; }
@@ -226,3 +247,7 @@ html.dark .colf-toggle.on, html.dark .mine-chip.on { color: var(--text); }
 }
 
 @media print { .rb-viewbar, .rb-steps { display: none; } }
+/* the notes under a report ("Check against the ledger") stand in line with their heading, not on the card edge (27 Dec) */
+.extra-card > p, .card > p.card-note { margin: 0; padding: 0 16px 12px; }
+.card > p.card-note, .card > h3.card-note { padding-top: 10px; margin: 0; }
+.card > h3.card-note { padding-inline: 16px; padding-bottom: 8px; }

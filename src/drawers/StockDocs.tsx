@@ -1,3 +1,4 @@
+import { lotGap } from '../components/BatchBoxes'
 import { Eye } from 'lucide-react'
 import { printView } from '../lib/printDoc'
 import { stockEntryView } from '../lib/officePaper'
@@ -72,11 +73,12 @@ export function STENew({ purpose, draft, projectId, branchId }: { purpose: 'Mate
   const [account, setAccount] = useState<string>(df.account ?? (server ? usual : damage ? STOCK_ACC.damage : issue ? STOCK_ACC.consumed : STOCK_ACC.received))
   const neg = controlsOf(idx.data).negativeStock === 'allow'
   const value = round2(lines.reduce((s, l) => s + l.qty * (idx.avgTimeline.get(l.sku)?.at(-1)?.avg ?? idx.items.get(l.sku)?.cost ?? 0), 0))
+  const gap = server && !issue ? lotGap(idx.data, idx.items, lines) : ''
   const save = () => {
     if (server) {
       // PROfix save concept (BR-104 stage 3): Save keeps a draft; Submit moves the stock
       void serverAct(() => asDraft({ docType: 'stock_entry', form: { purpose, wh, lines, reason, type, account, project }, summary: { party: idx.whs.get(wh)?.name ?? '', amount: value || null, date: today(), text: [purpose, pr?.no, reason.trim(), lines.map(l => `${l.qty} × ${l.sku}`).join(', ')].filter(Boolean).join(' · ') }, edit: draft, files: id => att.uploadTo('posting_draft', id) },
-        () => stockEntryOnServer({ purpose, wh, account, ...(account === usual ? { accountDefault: true } : {}), reason, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, cost: l.amount, ...lineDesc(l) })), ...(damage ? { damageType: type } : {}), ...(pr ? { projectId: pr.id } : {}) })),
+        () => stockEntryOnServer({ purpose, wh, account, ...(account === usual ? { accountDefault: true } : {}), reason, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, cost: l.amount, lot: l.lot, ...lineDesc(l) })), ...(damage ? { damageType: type } : {}), ...(pr ? { projectId: pr.id } : {}) })),
         r => damage ? `Damage ${r.docNo} written off. Stock is down and the cost is charged to the P&L.` : issue ? `Goods issued on ${r.docNo}. Stock is down and the cost is booked to the account you chose.` : `Goods received into stock on ${r.docNo}.`)
         .then(async r => { if (r) { await att.uploadTo('adjustment', r.id); openDrawer({ kind: 'ste', id: r.id }, true) } })
       return
@@ -86,7 +88,7 @@ export function STENew({ purpose, draft, projectId, branchId }: { purpose: 'Mate
   }
   return (
     <Drawer wide title={draftTitle(draft, damage ? 'damage entry' : issue ? 'material issue' : 'material receipt', damage ? 'Damage entry' : issue ? 'Material issue' : 'Material receipt')} subtitle={damage ? 'Write off goods that are broken, expired, water-damaged or missing. The cost comes off stock and is charged to the profit and loss.' : issue ? 'Take goods out of stock for use: a site job, showroom display, repairs or samples given away' : 'Bring goods into stock without a purchase order: free samples, goods found, returns from a site'}
-      footer={<Actions><Btn perm={['inventory', 'post']} variant="primary" disabled={busy} onClick={save} data-testid="ste-save">{server ? 'Save' : damage ? `Write off${value ? ' ' + fmtAED(value) : ''}` : issue ? 'Issue goods' : 'Receive goods'}</Btn></Actions>}>
+      footer={<Actions><Btn perm={['inventory', 'post']} variant="primary" title={gap || undefined} disabled={busy || !!gap} onClick={save} data-testid="ste-save">{server ? 'Save' : damage ? `Write off${value ? ' ' + fmtAED(value) : ''}` : issue ? 'Issue goods' : 'Receive goods'}</Btn></Actions>}>
       <div className="form-grid">
         <Field label="Warehouse"><MasterSelect kind="warehouse" value={wh} onChange={v => setWh(v)} testid="ste-wh">{idx.data.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
         {damage && <Field label="What happened"><select value={type} onChange={e => setType(e.target.value)} data-testid="ste-damage-type"><option value="">{tx('Choose…')}</option>{DAMAGE_TYPES.map(t => <option key={t}>{t}</option>)}</select></Field>}
@@ -96,7 +98,7 @@ export function STENew({ purpose, draft, projectId, branchId }: { purpose: 'Mate
       </div>
       {damage && <p className="small muted">Posting: debit {account} {idx.data.accounts.find(a => a.code === account)?.name}, credit 1300 Inventory, at average cost. If an insurer or supplier will pay for it, book their claim later with a journal.</p>}
       {server && account === usual && lines.some(l => idx.items.get(l.sku)?.ledgers?.stock_adjust) && <p className="small muted" data-testid="ste-own-ledger">{tf('{skus}: posts to the stock adjustment account chosen on the item.', { skus: [...new Set(lines.filter(l => idx.items.get(l.sku)?.ledgers?.stock_adjust).map(l => l.sku))].join(', ') })}</p>}
-      <LineEditor wh={wh} lines={lines} onChange={setLines} amountLabel={issue ? undefined : 'Unit cost'} defaultAmount={it => it.cost}
+      <LineEditor lots={!issue} wh={wh} lines={lines} onChange={setLines} amountLabel={issue ? undefined : 'Unit cost'} defaultAmount={it => it.cost}
         info={(sku, qty) => { const onHand = notBelowZero(balance(idx.data, sku, wh)); const free = damage ? onHand : notBelowZero(balance(idx.data, sku, wh) - reservedQty(idx.data, sku, wh)); return issue ? <span className={qty > free ? 'bad-text' : 'muted'}>{free} {damage ? 'on hand' : 'free here'}{qty > free && neg ? ' · stock will go negative' : ''}</span> : <span className="muted">{onHand} on hand</span> }} />
       {att.picker}
     </Drawer>
@@ -129,7 +131,7 @@ export function LCVView({ id }: { id: string }) {
       <p>{po ? <button className="link" onClick={() => openDrawer({ kind: 'po', id: po.id })}>{tf('Open {no}', { no: po.no })}</button> : l.receiptId && <button className="link" onClick={() => openDrawer({ kind: 'grn', id: l.receiptId! })}>{tf('Open {no}', { no: l.receiptNo ?? '' })}</button>}{bill && <> · <button className="link" onClick={() => openDrawer({ kind: 'bill', id: l.billId })} data-testid="lcv-open-bill">{tx('Open the charges bill')}</button></>}</p>
       {others.length > 0 && <p className="small" data-testid="lcv-others">{tx('Other landed costs on this receipt, counted in the new unit cost:')} {others.map((v, i) => <span key={v.id}>{i ? ', ' : ''}<button className="link" onClick={() => openDrawer({ kind: 'lcv', id: v.id })}>{v.no}</button> ({v.payableAccount ? tf('owed on {account}', { account: v.payableAccount }) : idx.suppliers.get(v.supplierId)?.name ?? ''})</span>)}</p>}
       <Section title="Charges"><table className="dt dt-stack"><thead><tr><th>{tx('Charge')}</th><th>{tx('VAT')}</th><th className="num">{tx('Amount')}</th></tr></thead><tbody>{l.charges.map((c, i) => <tr key={i}><td>{c.label}</td><td data-stack-label={tx('VAT')}>{c.vat ? '5%' : 'None'}</td><td data-stack-label={tx('Amount')} className="num">{fmtAED(c.amount)}</td></tr>)}</tbody></table></Section>
-      <Section title="Added to the cost of each item"><table data-qcols="4" className="dt dt-stack"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th className="num">{tx('Qty received')}</th><th className="num">{tx('Purchase cost')}</th><th className="num">{tx('Charges added')}</th><th className="num">{tx('Landed cost per unit')}</th><th className="num">{tx('New unit cost')}</th></tr></thead>
+      <Section title="Added to the cost of each item" className="lines-lead"><table data-qcols="4" className="dt dt-stack"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th className="num">{tx('Qty received')}</th><th className="num">{tx('Purchase cost')}</th><th className="num">{tx('Charges added')}</th><th className="num">{tx('Landed cost per unit')}</th><th className="num">{tx('New unit cost')}</th></tr></thead>
         <tbody>{l.alloc.map((a, i) => { const m = idx.data.movements.find(x => x.id === a.movementId), was = a.unitCost ?? m?.unitCost ?? 0; return <tr key={a.movementId}><td>{a.sku} <span className="muted">{idx.items.get(a.sku)?.name}</span></td><ItemCols sku={a.sku} /><td data-stack-label={tx('Qty received')} className="num">{fmtQty(a.qty)}</td><td data-stack-label={tx('Purchase cost')} className="num">{fmtRate(was)}</td><td data-stack-label={tx('Charges added')} className="num" data-testid={`lcv-added-${a.sku}`}>{fmtAED(added[i]!)}</td><td data-stack-label={tx('Landed cost per unit')} className="num">+{fmtRate(a.perUnit)}</td><td data-stack-label={tx('New unit cost')} className="num"><b data-testid={`lcv-new-cost-${a.sku}`}>{fmtRate(was + a.perUnit + alsoOn(a))}</b></td></tr> })}</tbody>
         <tfoot><tr><td><b>{tx('Total')}</b></td><td /><td /><td /><td /><td className="num" data-stack-label={tx('Charges added')}><b data-testid="lcv-added-total">{fmtAED(round2(added.reduce((s, x) => s + x, 0)))}</b></td><td /><td /></tr></tfoot></table></Section>
       {/* 17 Dec: a landed cost posts (the charges onto stock), so it shows its ledger entries like every posted document */}

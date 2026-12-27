@@ -3,7 +3,7 @@ import { Pencil, Trash2 } from 'lucide-react'
 import { useApp, type DrawerSpec } from '../lib/store'
 import { api, ApiError, amendCheckOnServer, amendFormOnServer, postingDraftOnServer, type AmendCheck } from '../lib/server'
 import { t, tf } from '../lib/i18n'
-import { fmtQty } from '../lib/util'
+import { fmtDate, fmtQty } from '../lib/util'
 import { Btn, Field, Modal } from './ui'
 import { InDeleteSlot } from './editDelete'
 
@@ -128,7 +128,7 @@ export function PostedAmend({ type, id, e: { c } }: { type: string; id: string; 
       <Btn variant="primary" disabled={opening || reason.trim().length < 3} onClick={() => void go()} data-testid="posted-amend-go">{t('Open to edit')}</Btn>
       <Btn onClick={() => setAsk(false)} data-testid="posted-amend-cancel">{t('Cancel')}</Btn></>}>
       <div data-testid="posted-amend-dialog">
-        <p>{tf('The form opens with what was posted. When you save it, the old entries are reversed and the changed document is posted as {no}, dated {date}, in one step. History keeps both.', { no: c.docNo, date: c.date })}</p>
+        <p>{tf('The form opens with what was posted. When you save it, the old entries are reversed and the changed document is posted as {no}, dated {date}, in one step. History keeps both.', { no: c.docNo, date: fmtDate(c.date) })}</p>
         <Field label={t('Reason')} required wide><textarea rows={2} value={reason} onChange={e => setReason(e.target.value)} maxLength={500} placeholder={t('e.g. The price agreed was lower')} data-testid="posted-amend-reason" /></Field>
       </div>
     </Modal>}
