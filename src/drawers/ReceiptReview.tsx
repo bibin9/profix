@@ -15,6 +15,8 @@ import { FxAmt } from './Fx'
 import { useAdvancePick, type AdvanceForm } from './AdvancePick'
 import type { AdvanceUse } from '../lib/server'
 import { BatchBoxes, LotGapNote, lotGap, takesBatch, type Lot } from '../components/BatchBoxes'
+import { BatchPick } from '../components/BatchPick'
+import { fitPick, type OutBatch } from '../lib/batchPick'
 import { useLandedCharges, type LandedOn, type LandedValue } from './LandedCharges'
 
 /** One line of the review: what the order has, what is left, and what this receipt or delivery takes. */
@@ -25,13 +27,16 @@ export interface ReviewLine {
   key: string; sku: string; desc?: string; ordered: number; done: number; left: number; qty: number
   /** the order's cost or price for one unit (AED) */
   price: number
+  /** a delivery: the batches chosen on its order or invoice, still to go out (27 Dec) */
+  batches?: OutBatch[]
   /** units of an import billed before they arrived: they come in at what was billed (15 Dec 3.1) */
   fromTransit?: number
 }
 
 /** What the review holds: each line's quantity and changed cost, the supplier's note and the landed costs. */
 export interface ReviewResult { qty: Record<string, number>; cost: Record<string, number>; note: string; landed?: LandedValue
-  /** a delivery with its invoice: the customer's advances used on it (26 Dec) */ advances?: AdvanceUse[]; adv?: AdvanceForm }
+  /** a delivery with its invoice: the customer's advances used on it (26 Dec) */ advances?: AdvanceUse[]; adv?: AdvanceForm
+  /** a delivery: the batches each line goes out from, where they are chosen (27 Dec) */ batches?: Record<string, OutBatch[]> }
 
 /**
  * Client feedback 16 Dec (2.2), built on the client's answer: the goods receipt (and the delivery) no longer posts the
@@ -40,7 +45,9 @@ export interface ReviewResult { qty: Record<string, number>; cost: Record<string
  * it as a draft (22 Dec) to submit; with the draft switched off in Process Setup it is posted. The user never leaves the order. On a goods receipt an Admin may also change the cost (2.3, answered
  * 15 Dec 4.9: "Admin with full power"); everyone else sees the order's cost.
  */
-export function ReviewPost({ kind, title, intro, lines, costEditable, fx, onClose, onPost, landedOk, initial, from, supplierId, extra, invoice, lots, onLot, extraLots, onExtraLot }: {
+export function ReviewPost({ kind, title, intro, lines, costEditable, fx, onClose, onPost, landedOk, initial, from, supplierId, extra, invoice, lots, onLot, extraLots, onExtraLot, store }: {
+  /** a delivery: the store the batches are chosen in */
+  store?: string
   /** a receipt (27 Dec): the batch each item comes in with, by SKU, shared with the order's own boxes behind the popup */
   lots?: Record<string, Lot>; onLot?: (sku: string, lot: Lot) => void
   /** a receipt: the batches of the items that came with the order's goods */
@@ -68,8 +75,10 @@ export function ReviewPost({ kind, title, intro, lines, costEditable, fx, onClos
   const [qty, setQty] = useState<Record<string, number>>(() => Object.fromEntries(lines.map(l => [l.key, initial ? initial.qty[l.key] ?? 0 : l.qty])))
   const [cost, setCost] = useState<Record<string, string>>(() => Object.fromEntries(Object.entries(initial?.cost ?? {}).map(([k, v]) => [k, String(v)])))
   const [note, setNote] = useState(initial?.note ?? '')
+  const [picks, setPicks] = useState<Record<string, OutBatch[] | undefined>>(initial?.batches ?? {})
   const [posting, setPosting] = useState(false)
   const q = (l: ReviewLine) => qty[l.key] ?? l.qty
+  const pickOn = (l: ReviewLine) => fitPick(picks[l.key] ?? l.batches, q(l), store)
   const rateFor = useItemRate('buy', supplierId)
   const c = (l: ReviewLine) => cost[l.key] !== undefined && cost[l.key] !== '' ? Number(cost[l.key]) : l.price
   const over = lines.find(l => q(l) > l.left + 1e-9)
@@ -90,7 +99,7 @@ export function ReviewPost({ kind, title, intro, lines, costEditable, fx, onClos
     setPosting(true)
     try {
       const changed = Object.fromEntries(lines.filter(l => cost[l.key] !== undefined && cost[l.key] !== '' && Number(cost[l.key]) !== l.price).map(l => [l.key, Number(cost[l.key])]))
-      if (await onPost({ qty: Object.fromEntries(lines.map(l => [l.key, q(l)])), cost: changed, note: note.trim(), ...(landed.value ? { landed: landed.value } : {}), ...(invoice ? { advances: adv.body, adv: adv.form } : {}) })) onClose()
+      if (await onPost({ qty: Object.fromEntries(lines.map(l => [l.key, q(l)])), cost: changed, note: note.trim(), ...(store && lines.some(l => pickOn(l).length) ? { batches: Object.fromEntries(lines.filter(l => pickOn(l).length).map(l => [l.key, pickOn(l)])) } : {}), ...(landed.value ? { landed: landed.value } : {}), ...(invoice ? { advances: adv.body, adv: adv.form } : {}) })) onClose()
     } finally { setPosting(false) }
   }
   return <Modal entry wide title={title} onClose={onClose} testid={receipt ? 'grn-review' : 'dn-review'}
@@ -106,7 +115,8 @@ export function ReviewPost({ kind, title, intro, lines, costEditable, fx, onClos
         <td className="num">{fmtQty(l.ordered)}</td><td className="num">{fmtQty(l.done)}</td><td className="num"><b>{fmtQty(l.left)}</b></td>
         <td className="num">{l.left > 0 ? <QtyInput it={idx.items.get(l.sku)} max={l.left} value={q(l)} label={tf('{what} quantity for {sku}', { what: tx(receipt ? 'Receive' : 'Deliver'), sku: l.sku })} testid={`review-qty-${l.sku}`} onChange={n => setQty(x => ({ ...x, [l.key]: n }))} /> : <span className="muted">{tx('Done')}</span>}
           {q(l) > l.left + 1e-9 && <div className="neg small" role="status">{tf('Only {n} is still due.', { n: fmtQty(l.left) })}</div>}
-          {batches && l.left > 0 && <BatchBoxes sku={l.sku} qty={q(l)} lot={lots?.[l.sku]} onChange={lot => onLot!(l.sku, lot)} testid="review" />}</td>
+          {batches && l.left > 0 && <BatchBoxes sku={l.sku} qty={q(l)} lot={lots?.[l.sku]} onChange={lot => onLot!(l.sku, lot)} testid="review" />}
+          {store && l.left > 0 && <BatchPick sku={l.sku} qty={Math.min(q(l), l.left)} wh={store} pick={pickOn(l)} onPick={p => setPicks(x => ({ ...x, [l.key]: p }))} testid="review" explicit />}</td>
         <td className="num">{costEditable && l.left > 0
           ? <><input type="number" className="amt" min={0} step={0.01} value={cost[l.key] ?? ''} placeholder={String(l.price)} onChange={e => setCost(x => ({ ...x, [l.key]: e.target.value }))} aria-label={tf('Unit cost for {sku}', { sku: l.sku })} title={tx('Admin only: the cost these goods come into stock at. The order keeps its own price.')} data-testid={`review-cost-${l.sku}`} /></>
           : <FxAmt aed={l.price} fx={fx} />}</td>{costEditable && <td className="num lc-incl">{l.left > 0 && <WithTax bare sku={l.sku} excl={c(l)} rate={rateFor(l.sku)} onExcl={v => setCost(x => ({ ...x, [l.key]: String(v) }))} testid={`review-cost-tax-${l.sku}`} />}</td>}
