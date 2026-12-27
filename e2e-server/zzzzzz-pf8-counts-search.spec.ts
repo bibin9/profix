@@ -49,7 +49,7 @@ test('PF8-012: a new employee is counted after saving, and a role without HR get
   await go(page, 'masters/home')
   await expect(badge(page, 'ms-open-employees')).toHaveText(String(was.length))
   for (const id of ['units', 'currencies']) expect(Number(await badge(page, `ms-open-${id}`).textContent()), id).toBeGreaterThan(5)
-  const r = await page.request.post('/api/employees', { data: { name: 'Counted Person', nationality: 'UAE', department: 'Counting', designation: 'Counter', branchId: was[0]!.branchId, joinDate: '2026-12-01', basic: '3000', payMethod: 'Cash' } })
+  const r = await page.request.post('/api/employees', { data: { name: 'Counted Person', nationality: 'UAE', department: 'Counting', designation: 'Counter', branchId: was[0]!.branchId, joinDate: '2026-12-01', basic: '3000', payMethod: 'cash' } })
   expect(r.status(), await r.text()).toBe(200)
   await go(page, 'masters/home')
   await expect(badge(page, 'ms-open-employees')).toHaveText(String(was.length + 1))
