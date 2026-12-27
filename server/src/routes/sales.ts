@@ -1818,7 +1818,7 @@ export async function salesRoutes(app: FastifyInstance) {
     // deliver: invoice and send the delivery note in one go (Deliver and invoice together). Both are in one transaction,
     // so short stock refuses the whole step and no invoice is left posted without its goods (UAT retest R01).
     const b = z.object({ date: docDate, lines: z.array(z.object({ lineNo: z.number().int().positive(), qty: decIn('Quantity', 4, true), unitPrice: decIn('Unit price', 4, false).optional(), description: z.string().max(2000).optional() })).optional(),
-      extra: z.array(LineIn).max(200).optional(), deliver: z.boolean().default(false), deliveryId: z.string().min(1).max(100).optional(), docDiscount: DocDiscountIn, roundOff: RoundOffIn, ...SaleIn }).parse(req.body ?? {})
+      extra: z.array(LineIn).max(200).optional(), deliver: z.boolean().default(false), /** 27 Dec: the quantities are what the invoice bills; only what has not gone out yet is sent */ sendRest: z.boolean().default(false), deliveryId: z.string().min(1).max(100).optional(), docDiscount: DocDiscountIn, roundOff: RoundOffIn, ...SaleIn }).parse(req.body ?? {})
     if (b.deliver && !can(p, 'sales', 'post')) throw forbidden('Your role cannot deliver goods.')
     return withCompany(db, p.companyId, async tx => {
       if (!b.deliver) return invoiceOrder(tx, p, id, b, req.ip)
@@ -1826,7 +1826,9 @@ export async function salesRoutes(app: FastifyInstance) {
       const o = await readSO(tx, p.companyId, id)
       if (!o || !canBranch(p, o.branchId)) throw notFound('Sales order')
       const stockNos = new Set(o.lines.filter(l => l.kind === 'stock').map(l => l.lineNo))
-      const toSend = b.lines ? b.lines.filter(l => stockNos.has(l.lineNo)) : o.lines.filter(l => D(l.toDeliver).gt(0)).map(l => ({ lineNo: l.lineNo, qty: D(l.toDeliver) }))
+      const sent = new Map(o.lines.map(l => [l.lineNo, D(l.toInvoice)]))
+      const toSend = b.lines && b.sendRest ? b.lines.filter(l => stockNos.has(l.lineNo)).map(l => ({ lineNo: l.lineNo, qty: l.qty.minus(sent.get(l.lineNo) ?? 0) })).filter(l => l.qty.gt(0))
+        : b.lines ? b.lines.filter(l => stockNos.has(l.lineNo)) : o.lines.filter(l => D(l.toDeliver).gt(0)).map(l => ({ lineNo: l.lineNo, qty: D(l.toDeliver) }))
       const dn = toSend.length ? await deliverOrder(tx, p, id, { date: b.date, vehicle: '', lines: toSend }, req.ip, 'together') : null
       const inv = await invoiceOrder(tx, p, id, { ...b, delivered: true }, req.ip)
       // stock items added on the invoice (not on the order) go out on its own delivery note

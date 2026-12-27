@@ -52,7 +52,7 @@ export function TransactionsHub({ group }: { group?: string }) {
         <Section key={g.id} title={g.label}>
           <div className="ms-grid tx-grid">
             {list.map(x => <div key={x.id} className="ms-card card" data-testid={`tx-${x.id}`}>
-              <button className="ms-open" onClick={() => navigate({ module: x.module, page: x.page })} data-testid={`tx-open-${x.id}`}><b>{t(x.label)}</b>{x.count && <span className="ws-count">{x.count(data)}</span>}<ArrowRight size={14} aria-hidden /></button>
+              <button className="ms-open" onClick={() => navigate({ module: x.module, page: x.page })} data-testid={`tx-open-${x.id}`}><b>{t(x.label)}</b>{x.count?.(data) !== undefined && <span className="ws-count">{x.count(data)}</span>}<ArrowRight size={14} aria-hidden /></button>
               <p className="small muted">{t(x.blurb)}</p>
               {x.create && can(x.create.perm[0], x.create.perm[1]) && <button className="link small" onClick={() => openDrawer(x.create!.spec)} data-testid={`tx-new-${x.id}`}><Plus size={13} /> {t(x.create.label ?? 'New')}</button>}
               {!x.create && x.start && can(x.start.perm[0], x.start.perm[1]) && <button className="link small" onClick={() => navigate({ module: x.module, page: x.page })} data-testid={`tx-new-${x.id}`}><Plus size={13} /> {t(x.start.label)}</button>}

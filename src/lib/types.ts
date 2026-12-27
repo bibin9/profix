@@ -441,6 +441,8 @@ export interface Data {
   version: number; seededOn: string; company: CompanyProfile
   /** Server: how many documents each list has in all; the lists themselves hold the newest 500 (24 Dec). */
   listTotals?: Partial<Record<NewestList, number>>
+  /** Server: how many records the lists that are not part of the books have, for this role and its branches (lib/screenCounts). */
+  screenCounts?: Partial<Record<import('./screenCounts').CountedScreen, number>>
   /** Server only: the signed-in role may not see stock cost, so every cost on these books was withheld (sent as null).
    *  Cost-derived figures (gross profit, margin, stock value) then show as Restricted, never as zero (lib/costAccess). */
   costRestricted?: boolean
