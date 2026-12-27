@@ -81,6 +81,7 @@ import { EInvoicingPage } from './EInvoicing'
 import { Employees, Documents, AttendancePage, LeavePage, PayrollPage, Gratuity } from './HR'
 import { ServerEmployeesPage, ServerDocumentsPage, ServerAttendancePage, ServerLeavePage, ServerPayrollPage, ServerGratuityPage } from './ServerHr'
 import { DataTable, type Col, type Row, type RowAction } from '../components/DataTable'
+import { MoreCell } from '../components/MoreCell'
 import { useGridControls } from '../components/GridControls'
 import { RefreshButton, SortPicker } from '../components/ListTools'
 import { FullViewButton } from '../components/FullView'
@@ -485,10 +486,11 @@ function Enquiries() {
   const { idx, openDrawer, user } = useApp()
   const scope = useWhScope()
   const [tab, setTab] = useStartTab('Open', ENQ_TABS, tb => idx.data.enquiries.filter(e => scope.has(e.wh) && (tb === 'All' || e.status === tb)).length)
+  const asked = (ls: { sku: string; qty: number }[]) => ls.map(l => `${idx.items.get(l.sku)?.name ?? l.sku} × ${fmtQty(l.qty)} ${idx.items.get(l.sku)?.uom ?? ''}`.trim())
   const rows: Row[] = [...idx.data.enquiries].reverse().filter(e => scope.has(e.wh) && (tab === 'All' || e.status === tab)).map(e => ({
     _id: e.id, no: e.no, date: e.date, customer: idx.customers.get(e.customerId)?.name, subject: e.subject, source: e.source, owner: e.owner, value: docValue(e.lines), status: e.status,
     // what was asked for, item by item with the quantity (UAT 8 Dec: "enquiry item list with qty")
-    items: e.lines.map(l => `${idx.items.get(l.sku)?.name ?? l.sku} × ${fmtQty(l.qty)} ${idx.items.get(l.sku)?.uom ?? ''}`.trim()).join(', '),
+    items: asked(e.lines).join(', '), _asked: asked(e.lines),
     qty: e.lines.reduce((t, l) => t + l.qty, 0),
     quote: idx.data.quotations.find(q => q.id === e.quoteId)?.no ?? '' }))
   return <ListPage title="Enquiries" sub="Customer requests by phone, email, WhatsApp or walk-in. Prepare a quotation from any open enquiry." rows={rows} onRow={r => openDrawer({ kind: 'enquiry', id: r._id })}
@@ -499,7 +501,7 @@ function Enquiries() {
       action: <Btn perm={['sales', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'enquiry-new' })} data-testid="enq-first">Record the first enquiry</Btn> }}
     actions={<Btn perm={['sales', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'enquiry-new' })} data-testid="enq-new">New enquiry</Btn>}
     cols={[{ key: 'no', label: 'Enquiry' }, { key: 'date', label: 'Received', type: 'date' }, { key: 'customer', label: 'Customer' }, { key: 'subject', label: 'Request' },
-      { key: 'items', label: 'Items asked for', render: r => <span className="enq-items" data-testid={`enq-items-${r.no}`}>{String(r.items || '—')}</span> }, { key: 'qty', label: 'Qty', type: 'num', total: true },
+      { key: 'items', label: 'Items asked for', render: r => <MoreCell list={r._asked as string[]} testid={`enq-items-${r.no}`} /> }, { key: 'qty', label: 'Qty', type: 'num', total: true },
       { key: 'source', label: 'Customer asked by' }, { key: 'owner', label: 'Owner' },
       { key: 'value', label: 'Est. value', type: 'aed', total: true }, { key: 'quote', label: 'Quotation' }, { key: 'status', label: 'Status', render: r => <StatusBadge status={r.status} /> }]} />
 }
