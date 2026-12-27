@@ -45,7 +45,7 @@ export const GETTING_STARTED: GuideSection[] = [
       'Draft: Save always makes a draft. Nothing has changed in stock or money yet, and you can still edit or delete it. Submit moves it on.',
       'Awaiting approval: Workflow Studio says this document needs someone\'s OK first.',
       'Confirmed, sent or issued: agreed with the customer or supplier.',
-      'Posted: it has changed stock or money. It is corrected with another document, such as a return or a credit note. The Owner and Finance can also Amend or Delete most posted documents with a reason, if Workflow Studio allows it.',
+      'Posted: it has changed stock or money. It is corrected with another document, such as a return or a credit note. The Owner and Finance can also Edit or Delete most posted documents with a reason, if Workflow Studio allows it.',
     ] },
     { h: 'Documents link to each other', p: 'Most work is a chain. A quotation becomes a sales order, the order becomes a delivery, what was delivered is invoiced and the payment settles the invoice. Each document shows the stages at the top, so you always know what comes next, and links to the documents before and after it.' },
   ] },

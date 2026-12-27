@@ -110,3 +110,63 @@ test('by quantity, on goods no longer held: their whole share goes to cost of go
   assert.equal(await bal('1300'), inv0) // nothing added to stock value
   assert.equal(r.json().payable, '50.00') // no VAT ticked
 })
+
+/* 27 Dec (client): "landed cost, if I have multiple suppliers for each line item?" Each charge added to a receipt afterwards names its
+   own supplier and invoice, as on the goods receipt: one voucher and one bill for each supplier invoice, in one step. */
+const received = async (qty: number) => {
+  const o = (await send('POST', '/api/purchase-orders', { supplierId: 's3', wh: 'WH-SHJ', lines: [{ sku: 'MCB-32', qty, unitPrice: '30' }] }, FIN)).json().id
+  await send('POST', `/api/purchase-orders/${o}/confirm`, {}, FIN)
+  return (await send('POST', `/api/purchase-orders/${o}/receive`, {}, WH)).json().receipt.id as string
+}
+type V = Row & { vouchers: Row[]; message: string }
+
+test('a supplier for each charge: a bill for each supplier invoice, a type owed on an account with none, all on one receipt', async () => {
+  const g = await received(10)
+  assert.equal((await send('POST', '/api/accounts', { code: '2688', name: 'Customs duty payable LV', type: 'Liability' }, FIN)).statusCode, 200)
+  assert.equal((await send('POST', '/api/landed-charge-types', { name: 'Agent duty LV', payableAccount: '2688' }, FIN)).statusCode, 200)
+  const inv0 = await bal('1300'), f0 = Number(await owed(forwarder) ?? 0), s0 = Number(await owed('s1') ?? 0)
+  const r = await send('POST', '/api/landed-costs', { receiptId: g, allocateBy: 'value', charges: [
+    { label: 'Freight', chargeType: 'Freight', amount: '60', vat: true, supplierId: forwarder, supplierInvoiceNo: 'MS-1' },
+    { label: 'Insurance', chargeType: 'Insurance', amount: '10', vat: false, supplierId: forwarder, supplierInvoiceNo: 'ms-1' },
+    { label: 'Handling', chargeType: 'Handling', amount: '40', vat: false, supplierId: 's1', supplierInvoiceNo: 'MS-1' },
+    { label: 'Agent duty LV', chargeType: 'Agent duty LV', amount: '15', vat: false },
+  ] }, WH)
+  assert.equal(r.statusCode, 200, r.body)
+  const v = r.json() as V
+  assert.deepEqual(v.vouchers.map(x => [x.supplierId, x.total, x.payable, x.payableAccount]), [[forwarder, '70.00', '73.00', null], ['s1', '40.00', '40.00', null], [null, '15.00', '15.00', '2688']])
+  assert.equal(v.id, v.vouchers[0]!.id); assert.equal(v.vouchers[2]!.chargeBillNo, null)
+  assert.equal(Math.round((Number(await owed(forwarder)) - f0) * 100) / 100, 73)
+  assert.equal(Math.round((Number(await owed('s1')) - s0) * 100) / 100, 40)
+  assert.equal(await bal('2688'), -15)
+  assert.equal(Math.round((await bal('1300') - inv0) * 100) / 100, 125)
+  // the receipt has its landed costs now
+  assert.equal((await send('POST', '/api/landed-costs', { receiptId: g, supplierId: 's1', supplierInvoiceNo: 'MS-9', charges: [{ label: 'Freight', amount: 1 }] }, WH)).statusCode, 409)
+})
+
+test('one supplier for all with one charge from another: that charge needs its own invoice number, and a refusal posts nothing', async () => {
+  const g = await received(5)
+  const body = (inv: string) => ({ receiptId: g, supplierId: forwarder, supplierInvoiceNo: 'MS-2', charges: [{ label: 'Freight', amount: '20' }, { label: 'Customs duty', amount: '5', supplierId: 's1', supplierInvoiceNo: inv }] })
+  const bad = await send('POST', '/api/landed-costs', body(''), WH)
+  assert.equal(bad.statusCode, 400); assert.match(bad.json().message, /invoice number of each charge/)
+  // the second supplier's invoice was entered before: the first supplier's bill is not kept either
+  const dup = await send('POST', '/api/landed-costs', body('MS-1'), WH)
+  assert.equal(dup.statusCode, 409); assert.match(dup.json().message, /MS-1/)
+  assert.ok(((await get('/api/landed-costs/receipts', WH)).json() as Row[]).some(r => r.id === g))
+  const ok = await send('POST', '/api/landed-costs', body('MS-3'), WH)
+  assert.equal(ok.statusCode, 200, ok.body); assert.deepEqual((ok.json() as V).vouchers.map(x => x.supplierInvoiceNo), ['MS-2', 'MS-3'])
+})
+
+test('two people adding landed costs to the same receipt at once: one is refused', async () => {
+  const g = await received(4)
+  const rs = await Promise.all(['MS-A', 'MS-B'].map(no => send('POST', '/api/landed-costs', { receiptId: g, supplierId: forwarder, supplierInvoiceNo: no, charges: [{ label: 'Freight', amount: '9' }] }, WH)))
+  assert.deepEqual(rs.map(r => r.statusCode).sort(), [200, 409])
+})
+
+test('a draft with several suppliers: Submit names every voucher it posted', async () => {
+  const g = await received(3)
+  const d = await send('POST', '/api/posting-drafts', { docType: 'landed_cost', path: '/landed-costs', form: {}, summary: { party: 'Two suppliers', amount: 30, text: '' }, payload: { receiptId: g, charges: [
+    { label: 'Freight', amount: '20', supplierId: forwarder, supplierInvoiceNo: 'MS-4' }, { label: 'Handling', amount: '10', supplierId: 's1', supplierInvoiceNo: 'MS-5' }] } }, WH)
+  assert.equal(d.statusCode, 200, d.body)
+  const s = await send('POST', `/api/posting-drafts/${d.json().draft.id}/submit`, {}, WH)
+  assert.equal(s.statusCode, 200, s.body); assert.match(s.json().docNo, /^LCV-\d{4}-\d{5}, LCV-\d{4}-\d{5}$/)
+})

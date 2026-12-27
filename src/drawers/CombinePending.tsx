@@ -13,7 +13,7 @@ import { WithTax } from '../components/LinePrice'
 import { useItemRate } from '../lib/priceTax'
 import { ItemCols, ItemHeads } from '../components/ItemFacts'
 import { useFindPages } from '../components/PagedRows'
-import { draftTitle } from '../lib/draftTitle'
+import { draftTitle, keptDate } from '../lib/draftTitle'
 import { useEffect, useState } from 'react'
 import { FileText, ClipboardList, Layers, Undo2 } from 'lucide-react'
 import { useApp, type DrawerSpec } from '../lib/store'
@@ -24,7 +24,7 @@ import { SelCheck } from '../components/Selection'
 import { pageState, toggle as toggleSel } from '../lib/selection'
 import { MasterSelect } from '../components/MasterSelect'
 import { advancesTaken, useBillAdvances } from './Advance'
-import { api, billOrdersOnServer, openPOLinesOnServer, openSOLinesOnServer, quotesToOrderOnServer, creditManyOnServer, purchaseReturnManyOnServer, isReturnRequest, asDraft, type DraftEdit } from '../lib/server'
+import { api, billOrdersOnServer, openPOLinesOnServer, openSOLinesOnServer, quotesToOrderOnServer, creditManyOnServer, purchaseReturnManyOnServer, poFullOnServer, isReturnRequest, asDraft, type DraftEdit } from '../lib/server'
 import { WarrantyTick } from './ReturnRequest'
 import { returnable } from '../lib/buying'
 import { returnableOnInvoice } from '../lib/selling'
@@ -127,7 +127,7 @@ export function PendingStarts({ type, id }: { type: 'customers' | 'suppliers'; i
  */
 export function BillMulti({ supplierId, poIds, fromForm, draft }: { supplierId?: string; poIds?: string[]; fromForm?: boolean; draft?: DraftEdit }) {
   const df = (draft?.form ?? {}) as { sup?: string; picked?: string[]; offLines?: string[]; qty?: Record<string, string>; price?: Record<string, string>; ref?: string; date?: string; adj?: AdjustForm; adv?: Record<string, string> }
-  const { idx, serverAct, openDrawer, closeAllDrawers, busy, refreshTick } = useApp()
+  const { idx, serverAct, openDrawer, closeAllDrawers, busy, refreshTick, amending } = useApp()
   const [sup, setSup] = useState(df.sup ?? supplierId ?? '')
   const rateFor = useItemRate('buy', sup)
   const pos = idx.data.pos.filter(p => p.supplierId === sup && unbilledReceipts(idx.data, p.id).length > 0)
@@ -138,7 +138,7 @@ export function BillMulti({ supplierId, poIds, fromForm, draft }: { supplierId?:
   useEffect(() => {
     if (!sup) return
     let on = true
-    Promise.all(ids.split(',').filter(Boolean).map(id => api<SPOFull>('GET', `/purchase-orders/${id}`).catch(() => null))).then(list => {
+    Promise.all(ids.split(',').filter(Boolean).map(id => poFullOnServer<SPOFull>(id, amending).catch(() => null))).then(list => {
       if (!on) return
       const out: BillRow[] = []
       for (const o of list) if (o) for (const l of o.lines) if (Number(l.toBill) > 0)
@@ -148,7 +148,7 @@ export function BillMulti({ supplierId, poIds, fromForm, draft }: { supplierId?:
       setGot({ key, rows: out })
     })
     return () => { on = false }
-  }, [sup, ids, key, refreshTick])
+  }, [sup, ids, key, refreshTick, amending])
   // round 6 (15 Dec): opened from a goods receipt over several orders, those orders come ticked
   const [picked, setPicked] = useState<string[]>(() => df.picked ?? poIds ?? [])
   const [offLines, setOffLines] = useState<ReadonlySet<string>>(() => new Set(df.offLines ?? []))
@@ -197,7 +197,7 @@ export function BillMulti({ supplierId, poIds, fromForm, draft }: { supplierId?:
       <div className="form-grid">
         <Field label="Supplier" required><MasterSelect kind="supplier" value={sup} onChange={pickSupplier} testid="bill-multi-supplier"><option value="">{tr('Choose…')}</option>{idx.data.suppliers.filter(s => !s.inactive).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>{sup && <PartyRating type="suppliers" id={sup} />}</Field>
         <Field label="Supplier invoice no." required><input value={ref} onChange={e => setRef(e.target.value)} placeholder={tAttr("As on the supplier's invoice")} data-testid="bill-multi-ref" /></Field>
-        <Field label="Date"><input type="date" value={date} onChange={e => setDate(e.target.value)} data-testid="bill-multi-date" /></Field>
+        <Field label="Date"><input type="date" value={date} {...keptDate(draft)} onChange={e => setDate(e.target.value)} data-testid="bill-multi-date" /></Field>
       </div>
       {sup && rows === null && <p className="muted" aria-busy="true">{t('Loading open orders…')}</p>}
       {sup && rows && !orders.length && <p className="muted" data-testid="bill-multi-none">{t('No order of this supplier has goods received and not yet billed in your branches.')}</p>}
