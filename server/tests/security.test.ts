@@ -153,6 +153,8 @@ test('A1, A4: wrong passwords slow the address down and then refuse it, but neve
   assert.ok(st.filter(x => x === 429).length >= 25, JSON.stringify(st))
   const refused = codes.find(r => r.statusCode === 429)!
   assert.ok(Number(refused.headers['retry-after']) > 0)
+  // it says what is paused and for how long, and never that the account is locked
+  assert.match(refused.json().message, /^Too many wrong sign-ins from your network\. Your account is not locked\. Try again in \d+ minutes?\.$/)
   // while refused, even the right password waits (the address, not the account, is held)
   assert.equal(await status(send('POST', '/api/auth/login', { email: 'aisha@marwacoast.example', password: 'Profix-test-2026' })), 429)
   resetThrottles()
