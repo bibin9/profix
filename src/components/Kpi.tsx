@@ -1,6 +1,7 @@
 import { ArrowRight, TrendingDown, TrendingUp } from 'lucide-react'
 import { CountUp, parseShown } from '../lib/motion'
 import { t } from '../lib/i18n'
+import { multipleText, riseMultiple } from '../lib/bigChange'
 
 export type Tone = 'teal' | 'blue' | 'amber' | 'red' | 'green' | 'navy'
 
@@ -23,9 +24,12 @@ export function Delta({ value, good = true, points, label = 'vs previous' }: { v
   if (!isFinite(value)) return null
   const up = value > 0.0005, down = value < -0.0005
   const cls = !up && !down ? 'flat' : (up === good ? 'good' : 'bad')
-  const txt = points ? `${value > 0 ? '+' : ''}${(value * 100).toFixed(1)} pts` : `${value > 0 ? '+' : ''}${(value * 100).toFixed(value !== 0 && Math.abs(value) < 0.1 ? 1 : 0)}%`
+  const exact = points ? `${value > 0 ? '+' : ''}${(value * 100).toFixed(1)} pts` : `${value > 0 ? '+' : ''}${(value * 100).toFixed(value !== 0 && Math.abs(value) < 0.1 ? 1 : 0)}%`
+  // a rise of ten times or more reads as a multiple ("42×"); the exact percentage stays in the tooltip (27 Dec)
+  const times = points ? null : riseMultiple(value)
+  const txt = times == null ? exact : multipleText(times)
   return (
-    <span className={`delta delta-${cls}`} title={label}>
+    <span className={`delta delta-${cls}`} title={times == null ? label : [exact, label].filter(Boolean).join(' ')} data-exact={times == null ? undefined : exact}>
       {up ? <TrendingUp size={13} aria-hidden /> : down ? <TrendingDown size={13} aria-hidden /> : null}{txt}
       <span className="delta-label">{label}</span>
     </span>
