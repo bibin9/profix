@@ -125,16 +125,44 @@ html.dark .colf-toggle.on, html.dark .mine-chip.on { color: var(--text); }
 @media print { .dt-filter-row, .colf-panel, .colf-toggle, .mine-chip { display: none !important; } }
 
 /* round 4 (20 Dec): saved reports in folders on All reports */
-.lib-saved .lib-folder + .lib-folder { margin-top: 10px; }
-.lib-folder-head { display: flex; align-items: center; gap: 6px; margin: 6px 0 2px; font-size: 13.5px; font-weight: 600; }
-.lib-folder-head .small { font-weight: 400; }
-.lib-folder-acts { margin-inline-start: auto; display: inline-flex; gap: 2px; }
-.lib-folder-empty { margin: 2px 0 6px; }
+.lib-saved .lib-folder + .lib-folder { margin-top: 12px; }
+/* 27 Dec: each folder is a box: a tinted heading that opens and closes it, and its reports set in below, on a line from the folder */
+.lib-folder-box { border: 1px solid var(--line-strong); border-radius: 12px; background: var(--card); overflow: hidden; }
+.lib-folder-head { display: flex; align-items: center; gap: 6px; padding-inline-end: 8px; background: var(--teal-soft); }
+.lib-folder-loose > .lib-folder-head { background: var(--surface-3); }
+.lib-folder-head h4 { flex: 1; min-width: 0; margin: 0; font-size: 14.5px; }
+.lib-folder-toggle { width: 100%; min-height: 44px; display: flex; align-items: center; gap: 8px; padding: 6px 12px; border: 0; background: none; color: var(--text); font: inherit; font-weight: 700; text-align: start; cursor: pointer; }
+.lib-folder-toggle:disabled { cursor: default; opacity: 1; }
+.lib-folder-toggle:focus-visible { outline: 2px solid var(--teal); outline-offset: -3px; border-radius: 10px; }
+.lib-folder-chev { flex: none; color: var(--text-2); }
+.lib-folder-toggle[aria-expanded="false"] .lib-folder-chev { transform: rotate(-90deg); }
+[dir="rtl"] .lib-folder-toggle[aria-expanded="false"] .lib-folder-chev { transform: rotate(90deg); }
+.lib-folder-ic { flex: none; color: var(--teal); }
+.lib-folder-name { min-width: 0; overflow-wrap: anywhere; }
+.lib-folder-n { flex: none; font-size: 12.5px; font-weight: 500; color: var(--text-2); }
+.lib-folder-acts { display: inline-flex; gap: 2px; }
+.lib-folder-box > .lib-folder-body { padding: 4px 8px 4px 0; border-top: 1px solid var(--line-strong); }
+[dir="rtl"] .lib-folder-box > .lib-folder-body { padding: 4px 0 4px 8px; }
+/* the line drops from the folder icon, so what is under it reads as inside it */
+.lib-folder-box .lib-list, .lib-folder-box .lib-folder-empty { margin: 4px 0; margin-inline-start: 45px; padding-inline-start: 10px; border-inline-start: 2px solid var(--teal-line); }
+.lib-folder-loose .lib-list { margin-inline-start: 12px; padding-inline-start: 0; border-inline-start: 0; }
+.lib-folder-empty { padding-block: 8px; }
 .lib-saved .lib-list li { align-items: center; }
-.lib-move { max-width: 150px; font-size: 12.5px; padding: 3px 6px; }
+.lib-saved .lib-item { min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 10px; align-items: center; overflow-wrap: anywhere; }
+/* on a touch screen these buttons are 40px or more; the icon stays in the middle, level with the name */
+.lib-saved .icon-btn { align-items: center; justify-content: center; }
+.lib-item-ic { grid-row: 1 / span 2; color: var(--text-2); }
+/* Move shows as a button; the list of folders lies over it, so it opens as the device's own list */
+.lib-move { position: relative; flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 3px 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--card); color: var(--text-2); font-size: 12.5px; font-weight: 600; }
+.lib-move select { position: absolute; inset: 0; width: 100%; height: 100%; min-width: 0; min-height: 0; opacity: 0; cursor: pointer; font-size: 16px; }
+.lib-move:hover { border-color: var(--teal); color: var(--text); }
+.lib-move:focus-within { outline: 2px solid var(--teal); outline-offset: 2px; }
 @media (max-width: 760px) {
-  .lib-saved .lib-list li { flex-wrap: wrap; }
-  .lib-move { max-width: none; flex: 1 1 140px; min-height: 40px; }
+  .lib-folder-toggle { padding-inline: 10px; }
+  .lib-folder-box .lib-list, .lib-folder-box .lib-folder-empty { margin-inline-start: 19px; }
+  .lib-folder-loose .lib-list { margin-inline-start: 4px; }
+  .lib-move { min-height: 40px; }
+  .hub-acc .lib-saved { padding: 0 8px 10px; }
 }
 .lib-saved-embedded { margin-top: 4px; }
 
