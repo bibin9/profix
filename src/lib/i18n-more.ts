@@ -3357,4 +3357,9 @@ export const MORE_AR: Record<string, string> = {
   'It opens with Invoice with changes: change rates, leave lines out or add items.': 'يُفتح مع «فوترة مع تعديلات»: غيّر الأسعار أو اترك بنودًا أو أضف أصنافًا.',
   'Copy from a quotation (optional):': 'انسخ من عرض سعر (اختياري):',
   'The order opens with its lines; change, add or remove any of them before you confirm.': 'يُفتح الأمر ببنوده؛ غيّر أيًا منها أو أضف أو احذف قبل التأكيد.',
+  'Choose the supplier first': 'اختر المورد أولًا',
+  'This customer has no enquiry waiting for a quote.': 'ليس لدى هذا العميل استفسار ينتظر عرض سعر.',
+  'Choose the supplier to see their orders, or type an order number.': 'اختر المورد لترى أوامره، أو اكتب رقم الأمر.',
+  'Choose the customer to see their invoices, or type an invoice number.': 'اختر العميل لترى فواتيره، أو اكتب رقم الفاتورة.',
+  'Nothing here matches. Choose another party or clear the filter.': 'لا شيء مطابق هنا. اختر طرفًا آخر أو امسح التصفية.',
 }

@@ -72,7 +72,7 @@ for (const [name, path, open] of [['receipt', '/#/procurement/receipts', 'New go
   await page.setViewportSize(PHONE); await signIn(page, 'layla')
   if (name === 'receipt') { const po = await post(page, '/purchase-orders', { supplierId: 's1', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: 5, unitPrice: 20 }] }); await post(page, `/purchase-orders/${po.id}/confirm`) }
   else await post(page, '/sales-invoices', { customerId: 'c5', wh: 'WH-DXB-MAIN', deliver: true, lines: [{ sku: 'LED-12', qty: 1, unitPrice: '40' }] })
-  await go(page, path); await press(page, open)
+  await go(page, path); await press(page, open); await expect(page.getByTestId('pick-list')).toHaveCount(0); await page.getByTestId('pick-party').selectOption(name === 'receipt' ? 's1' : 'c5')
   const list = page.getByTestId('pick-list'); await expect(list).toBeVisible()
   expect(await list.evaluate(e => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1)
   expect(await list.locator('td').evaluateAll(c => c.filter(x => x.getBoundingClientRect().right > innerWidth).length)).toBe(0)
