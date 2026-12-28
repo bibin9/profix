@@ -1,19 +1,22 @@
 /* Export (Excel, PDF, CSV, HTML in one menu) and WhatsApp on every report, next to Help above the page. */
 import { PrintBrand } from './PrintBrand'
 import { tAttr } from '../lib/i18n'
-import { t } from '../lib/i18n'
+import { t, tf } from '../lib/i18n'
 import { useState } from 'react'
+import { createPortal } from 'react-dom'
 import { FieldLabel } from './FieldHelp'
-import { MessageCircle, Send } from 'lucide-react'
+import { MessageCircle, Send, Share2 } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { LIBRARY } from '../reports/reportBuilder'
 import { fileStem, reportHtml, reportXlsx, whatsAppLink, whatsAppText, type ShareReport } from '../lib/share'
-import { htmlToPdf } from '../lib/docPdf'
+import { canShareFiles, canShareFromComputer, pdfFile, sharePdf, touchDevice } from '../lib/docPdf'
+import { useDocPdf } from '../lib/useDocPdf'
+import { printedHtml } from '../lib/printDoc'
 import { downloadBytes } from '../lib/xlsx'
 import { fmtDate, today } from '../lib/util'
 import { Btn, Modal } from './ui'
 import { ExportMenu } from './ExportMenu'
-import { useExportActions, useNoReportYet, useScreenReport, usePageExportOverride, usePageWhatsApp, type ExportFormat } from '../lib/exportActions'
+import { useExportActions, useNoReportYet, useOnReportBar, useScreenReport, usePageExportOverride, usePageWhatsApp, type ExportFormat } from '../lib/exportActions'
 
 /** UX review 11 Dec, problem 6: the Report Library is a list of reports, so Export and WhatsApp wait until one is open. */
 const NOT_REPORTS = new Set(['help', 'assist', 'approvals', 'library', 'home', 'report-hub'])
@@ -28,65 +31,106 @@ export function useExcelBar() {
 }
 
 export function ReportShare() {
-  const { toast, can, idx } = useApp()
+  const { can } = useApp()
   const read = useScreenReport()
-  const [wa, setWa] = useState<{ r: ShareReport; text: string; phone: string; attach: boolean; attachPdf?: boolean } | null>(null)
-  // 13 Dec: the report as a PDF too, made when the popup opens so it is ready when Open WhatsApp is pressed
-  const [pdf, setPdf] = useState<{ bytes?: Uint8Array; state: 'making' | 'ready' | 'failed' }>({ state: 'making' })
+  const [wa, setWa] = useState<WaReport | null>(null)
   const canExport = can('reports', 'export')
-  const excel = (r = read()) => {
-    if (!r.tables.length) { toast('err', 'There is no table on this report to export. Change the filters so it shows some rows.'); return null }
-    const bytes = reportXlsx(r); const name = `${fileStem(r.title, today())}.xlsx`
-    return { bytes, name }
-  }
   // the page's own files (for example the report builder's formatted Excel) win; the rest are read off the screen
   const page = usePageExportOverride(), ownWa = usePageWhatsApp()
   const fromScreen = useExportActions(read)
   const pick = (f: ExportFormat) => { if (page?.has.includes(f)) page.pick(f); else fromScreen(f) }
   const files = canExport || page?.allow
-  const openWa = () => {
-    const r = read(); setWa({ r, text: whatsAppText(r), phone: '', attach: true, attachPdf: false })
-    setPdf({ state: 'making' })
-    htmlToPdf(reportHtml({ ...r, logo: idx.data.company.logo }), r.title).then(bytes => setPdf({ bytes, state: 'ready' }), () => setPdf({ state: 'failed' }))
+  const openWa = () => setWa(reportForWhatsApp(read, page?.read, page?.print))
+  if (useNoReportYet()) return null
+  return (
+    <span className="report-share" role="group" aria-label={t('Share this report')} data-testid="report-share">
+      <ExportMenu bar formats={files ? ['excel', 'pdf', 'csv', 'html'] : ['pdf']} onPick={pick} testid="share-export" />
+      {canExport && <button onClick={ownWa ?? openWa} className="wa" title={tAttr('Send on WhatsApp')} data-testid="share-whatsapp"><MessageCircle size={14} /> {t('WhatsApp')}</button>}
+      {wa && <ReportWaPopup of={wa} onClose={() => setWa(null)} />}
+    </span>
+  )
+}
+
+/** What goes to WhatsApp: the message, and the report the files are made from. */
+interface WaReport { text: string; r: ShareReport; /** the page's own printed page, where it has one */ html?: string }
+/** The rows a PDF takes: a longer report is cut there and says so; the Excel file always has every row. */
+const PDF_ROWS = 1000
+/** The report as it would print: a list shown 50 rows at a time gives every row, not only the page on the screen. */
+function reportForWhatsApp(screen: () => ShareReport, own?: (() => ShareReport) | null, print?: (() => void) | null): WaReport {
+  window.dispatchEvent(new Event('beforeprint'))
+  const seen = (() => { try { return screen() } finally { window.dispatchEvent(new Event('afterprint')) } })()
+  const html = print ? printedHtml(print) : ''
+  return { text: whatsAppText(seen), r: own?.() ?? seen, ...(html ? { html } : {}) }
+}
+/** The page of the PDF, cut at PDF_ROWS with a line that says so. */
+function pdfPage(r: ShareReport): string {
+  let left = PDF_ROWS
+  const all = r.tables.reduce((n, x) => n + x.rows.length, 0)
+  const tables = all <= PDF_ROWS ? r.tables : r.tables.map(x => { const rows = x.rows.slice(0, left); left -= rows.length; return { ...x, rows } }).filter(x => x.rows.length)
+  return reportHtml({ ...r, tables, ...(all > PDF_ROWS ? { subtitle: [r.subtitle, `first ${PDF_ROWS.toLocaleString('en-US')} of ${all.toLocaleString('en-US')} rows, the Excel file has them all`].filter(Boolean).join(' · ') } : {}) })
+}
+
+/** The popup: who to, the message, and the report as a PDF, an Excel file or both. */
+function ReportWaPopup({ of: { r, html, text: first }, onClose }: { of: WaReport; onClose: () => void }) {
+  const { toast, idx } = useApp()
+  const phoneHere = touchDevice()
+  // 28 Dec: the PDF is ticked from the start. A phone hands only the PDF to WhatsApp (its share sheet refuses Excel files), so there Excel is a choice
+  const [wa, setWa] = useState({ text: first, phone: '', attach: !phoneHere, attachPdf: true })
+  const pdf = useDocPdf(() => html ?? pdfPage({ ...r, logo: idx.data.company.logo }), r.title)
+  const stem = fileStem(r.title, today()), pdfName = `${stem}.pdf`
+  const excel = () => {
+    if (!r.tables.length) { toast('err', 'There is no table on this report to export. Change the filters so it shows some rows.'); return null }
+    return { bytes: reportXlsx(r), name: `${stem}.xlsx` }
   }
   const send = async () => {
-    if (!wa) return
-    const f = wa.attach ? excel(wa.r) : null
+    const f = wa.attach ? excel() : null, p = wa.attachPdf && pdf.bytes ? { bytes: pdf.bytes, name: pdfName } : null
     // phones and tablets: share the file straight into WhatsApp
     const file = f && typeof File !== 'undefined' ? new File([f.bytes as BlobPart], f.name, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }) : null
-    const p = wa.attachPdf && pdf.bytes ? { bytes: pdf.bytes, name: `${fileStem(wa.r.title, today())}.pdf` } : null
-    const pFile = p && typeof File !== 'undefined' ? new File([p.bytes as BlobPart], p.name, { type: 'application/pdf' }) : null
+    const pFile = p && typeof File !== 'undefined' ? pdfFile(p.bytes, p.name) : null
     const all = [file, pFile].filter((x): x is File => !!x)
-    if (all.length && navigator.canShare?.({ files: all })) {
-      try { await navigator.share({ files: all, text: wa.text, title: wa.r.title }); setWa(null); return } catch { /* cancelled: fall back to the link */ }
+    const give = !all.length ? null : canShareFiles(all) ? all : pFile && canShareFiles([pFile]) ? [pFile] : null
+    if (give) {
+      try {
+        await navigator.share({ files: give, text: wa.text, title: r.title })
+        // the share sheet took the PDF only: the Excel file is kept on the phone
+        if (f && file && !give.includes(file)) { downloadBytes(f.name, f.bytes); toast('ok', tf('The PDF went into WhatsApp. {file} is in your downloads.', { file: f.name })) }
+        onClose(); return
+      } catch (e) { if ((e as Error)?.name === 'AbortError') return /* closed without sending: the popup stays; anything else falls back to the link */ }
     }
     if (f) downloadBytes(f.name, f.bytes)
     if (p) downloadBytes(p.name, p.bytes, 'application/pdf')
     window.open(whatsAppLink(wa.text, wa.phone), '_blank', 'noopener')
     const names = [f?.name, p?.name].filter(Boolean).join(' and ')
     toast('ok', names ? `WhatsApp opened with the summary. ${names} ${f && p ? 'are' : 'is'} downloaded: attach ${f && p ? 'them' : 'it'} in the chat.` : 'WhatsApp opened with the summary.')
-    setWa(null)
+    onClose()
   }
+  const direct = wa.attachPdf && !!pdf.bytes && canShareFromComputer(pdfFile(pdf.bytes, pdfName))
+  const share = () => void sharePdf({ bytes: pdf.bytes!, name: pdfName, text: wa.text }).then(x => { if (x === 'shared') onClose(); else if (x === 'failed') toast('err', t('This computer could not share the file. Open WhatsApp and attach it there.')) })
   const phones = [...new Map([...idx.data.customers, ...idx.data.suppliers].filter(p => p.phone && !p.internal).map(p => [p.phone, `${p.contact || p.name} · ${p.name}`])).entries()]
-  if (useNoReportYet()) return null
-  return (
-    <span className="report-share" role="group" aria-label={t('Share this report')} data-testid="report-share">
-      <ExportMenu bar formats={files ? ['excel', 'pdf', 'csv', 'html'] : ['pdf']} onPick={pick} testid="share-export" />
-      {canExport && <button onClick={ownWa ?? openWa} className="wa" title={tAttr('Send on WhatsApp')} data-testid="share-whatsapp"><MessageCircle size={14} /> {t('WhatsApp')}</button>}
-      {wa && <Modal title={`Send "${wa.r.title}" on WhatsApp`} onClose={() => setWa(null)} actions={<>
-        <Btn onClick={() => setWa(null)}>Cancel</Btn>
-        <Btn variant="primary" icon={<Send size={15} />} onClick={send} disabled={!!wa.attachPdf && pdf.state === 'making'} data-testid="wa-send">Open WhatsApp</Btn></>}>
+  // drawn on the page itself, not inside the small bar it opens from, so its buttons and text keep their own look
+  return createPortal(<Modal testid="report-wa-popup" title={`Send "${r.title}" on WhatsApp`} onClose={onClose} actions={<>
+        <Btn onClick={onClose}>Cancel</Btn>
+        <Btn variant="primary" icon={<Send size={15} />} onClick={send} disabled={wa.attachPdf && pdf.state === 'making'} data-testid="wa-send">Open WhatsApp</Btn>
+        {direct && <Btn icon={<Share2 size={15} />} onClick={share} title={t('Opens this computer’s share window with the PDF: choose WhatsApp there')} data-testid="wa-share">{t('Share PDF')}</Btn>}</>}>
         <label className="field"><FieldLabel text="To (mobile with country code, or leave blank to choose in WhatsApp)" />
           <input list="wa-phones" value={wa.phone} onChange={e => setWa({ ...wa, phone: e.target.value })} placeholder="+971 50 123 4567" data-testid="wa-phone" />
           <datalist id="wa-phones">{phones.map(([p, n]) => <option key={p} value={p}>{n}</option>)}</datalist></label>
         <label className="field"><FieldLabel text="Message" />
           <textarea rows={10} value={wa.text} onChange={e => setWa({ ...wa, text: e.target.value })} data-testid="wa-text" /></label>
         <label className="check"><input type="checkbox" checked={wa.attach} onChange={e => setWa({ ...wa, attach: e.target.checked })} data-testid="wa-attach" /> Attach the report as an Excel file</label>
-        {pdf.state !== 'failed' && <label className="check"><input type="checkbox" checked={!!wa.attachPdf} onChange={e => setWa({ ...wa, attachPdf: e.target.checked })} data-testid="wa-attach-pdf" /> Attach the report as a PDF file{pdf.state === 'making' ? <span className="muted small" data-testid="wa-pdf-making"> (preparing…)</span> : null}</label>}
+        {pdf.state !== 'failed' && <label className="check"><input type="checkbox" checked={wa.attachPdf} onChange={e => setWa({ ...wa, attachPdf: e.target.checked })} data-testid="wa-attach-pdf" /> Attach the report as a PDF file{pdf.state === 'making' ? <span className="muted small" data-testid="wa-pdf-making"> (preparing…)</span> : null}</label>}
         <p className="small muted">On a phone or tablet the file goes straight into the chat. On a computer WhatsApp opens with the message and the file is downloaded for you to attach.{pdf.state === 'failed' ? ' For a PDF, click Export, then PDF, and choose Save as PDF.' : ''}</p>
-      </Modal>}
-    </span>
-  )
+      </Modal>, document.body)
+}
+
+/** The same popup from a printed screen without the bar above it (a count sheet, the year-end page): beside its Print button.
+ *  Where the bar is shown its WhatsApp button sends the page, so nothing is added here. */
+export function PageWhatsApp({ testid = 'page-wa' }: { testid?: string }) {
+  const bar = useOnReportBar(), read = useScreenReport()
+  const [wa, setWa] = useState<WaReport | null>(null)
+  if (bar) return null
+  return <><Btn icon={<MessageCircle size={16} />} className="btn-wa" onClick={() => setWa(reportForWhatsApp(read))} data-testid={testid}>WhatsApp</Btn>
+    {wa && <ReportWaPopup of={wa} onClose={() => setWa(null)} />}</>
 }
 
 /** The company's heading and logo on a printed screen (reports, count sheet, VAT return, trade papers…), where the screen prints none of its own. */

@@ -136,7 +136,8 @@ test('stock batches: 30 days ahead, in the stores of the user\'s branches; an ol
   // the database itself keeps a recorded date: the application may fill a blank one, never change one or anything else
   const app1 = async (q: string) => withCompany(db, 'marwa', async tx => (await tx.query(q)).rowCount)
   assert.equal(await app1(`UPDATE item_batch SET expiry_date='2099-01-01' WHERE batch_no='B-31'`), 0)
-  await assert.rejects(app1(`UPDATE item_batch SET mfg_date='2020-01-01' WHERE batch_no='B-31'`), /permission denied/)
+  assert.equal(await app1(`UPDATE item_batch SET mfg_date='2020-01-01' WHERE batch_no='B-31'`), 0)
+  await assert.rejects(app1(`UPDATE item_batch SET batch_no='B-99' WHERE batch_no='B-31'`), /permission denied/)
 })
 
 test('quotations: 7 days ahead, not once expired, drafted or ordered; Sales for their branch', async () => {

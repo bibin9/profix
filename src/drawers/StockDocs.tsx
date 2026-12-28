@@ -1,4 +1,5 @@
-import { lotGap } from '../components/BatchBoxes'
+import { lotGap } from '../lib/lots'
+import { qtyInPacks } from '../lib/units'
 import { Eye } from 'lucide-react'
 import { printView } from '../lib/printDoc'
 import { stockEntryView } from '../lib/officePaper'
@@ -37,12 +38,13 @@ export function STEView({ id }: { id: string }) {
     <Drawer wide top={<Btn icon={<Eye size={16} />} onClick={() => printView(idx.data, stockEntryView(e))} data-testid="ste-print">{tx('Preview / PDF')}</Btn>} del={{ type: 'stock_adjustment', id: e.id }} title={<>{e.no} <StatusBadge status={e.purpose} /></>} subtitle={<>{e.damageType ? `${e.damageType} · ` : ''}{e.reason}</>}
       head={<DocFacts items={[['Date', fmtDate(e.date)], ['Warehouse', idx.whs.get(e.wh)?.name], [count ? 'Net difference' : 'Stock value', fmtAED(value)], ['Posted to', acc ? `${acc.code} ${acc.name}` : e.account], !!e.projectId && ['Project', <span key="p" data-testid="ste-project-of">{e.projectName ?? (idx.data.projects ?? []).find(p => p.id === e.projectId)?.name ?? ''}</span>], ['By', idx.data.users.find(u => u.id === e.by)?.name ?? '']]} />}>
       <table data-qcols={count ? '4 5 6' : '4'} className="dt dt-stack"><thead><tr><th>{tx('Item')}</th><ItemHeads />{count && <th className="num">{tx('System')}</th>}{count && <th className="num">{tx('Counted')}</th>}<th className="num">{tx(count ? 'Difference' : 'Quantity')}</th><th className="num">{tx('Unit cost')}</th><th className="num">{tx('Value')}</th><th>{tx('Lots / serials')}</th></tr></thead>
-        <tbody>{e.lines.map(l => { const m = mv.find(x => x.sku === l.sku); const c = m ? idx.movCost.get(m.id) ?? 0 : 0
-          const lots = m ? tr.lotsByMovement.get(m.id)?.map(x => `${x.batch} × ${x.qty}`).join(', ') : ''; const units = m ? tr.unitsByMovement.get(m.id) : undefined
+        <tbody>{e.lines.map(l => { const ms = mv.filter(x => x.sku === l.sku), m = ms[0] // goods that came in as several batches moved once for each
+          const worth = round2(ms.reduce((s, x) => s + Math.abs(x.qty) * (idx.movCost.get(x.id) ?? 0), 0)), c = ms.length > 1 ? worth / ms.reduce((s, x) => s + Math.abs(x.qty), 0) : m ? idx.movCost.get(m.id) ?? 0 : 0
+          const lots = ms.flatMap(x => tr.lotsByMovement.get(x.id) ?? []).map(x => `${x.batch} × ${qtyInPacks(idx.items.get(l.sku), x.qty)}`).join(', '), units = ms.flatMap(x => tr.unitsByMovement.get(x.id) ?? [])
           return <tr key={l.sku} className={count && l.qty ? 'row-warn' : undefined}><td><ItemLink sku={l.sku} /> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><ItemCols sku={l.sku} desc={l.desc} />
             {count && <td data-stack-label={tx('System')} className="num">{fmtQty(l.book ?? 0)}</td>}{count && <td data-stack-label={tx('Counted')} className="num">{fmtQty(l.counted ?? 0)}</td>}
-            <td data-stack-label={tx(count ? 'Difference' : 'Quantity')} className="num">{count ? (l.qty > 0 ? '+' : '') + fmtQty(l.qty) : fmtQty(l.qty)}</td><td data-stack-label={tx('Unit cost')} className="num">{m ? fmtAED(c) : ''}</td><td data-stack-label={tx('Value')} className="num">{m ? fmtAED(Math.abs(m.qty) * c) : ''}</td>
-            <td data-stack-label={tx('Lots / serials')} className="small">{lots || (units?.length ? units.slice(0, 3).join(', ') + (units.length > 3 ? ` +${units.length - 3}` : '') : '')}</td></tr> })}</tbody></table>
+            <td data-stack-label={tx(count ? 'Difference' : 'Quantity')} className="num">{count ? (l.qty > 0 ? '+' : '') + fmtQty(l.qty) : fmtQty(l.qty)}</td><td data-stack-label={tx('Unit cost')} className="num">{m ? fmtAED(c) : ''}</td><td data-stack-label={tx('Value')} className="num">{m ? fmtAED(worth) : ''}</td>
+            <td data-stack-label={tx('Lots / serials')} className="small">{lots || (units.length ? units.slice(0, 3).join(', ') + (units.length > 3 ? ` +${units.length - 3}` : '') : '')}</td></tr> })}</tbody></table>
       <Attachments docType="adjustment" docId={e.id} canAdd={can('inventory', 'create')} />
       <RecordDetails><Section title="Finance posting"><Postings sourceId={e.id} /></Section>
       <History docId={e.id} kind="adjustment" /></RecordDetails>

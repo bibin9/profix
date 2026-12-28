@@ -7,6 +7,7 @@ import { deliverBody, pickBody, pickOf, type OutBatch, type StockBatch } from '.
 import { noteSave } from './saves'
 import type { Freeze } from './freeze'
 import type { BranchOrders, SaleOrderId, BuyOrderId } from './docOrder'
+import { lotQtys, partsOf, type Lot, type LotPart, type SavedLot } from './lots'
 import { tellOtherTabs } from './dataRefresh'
 import type { FollowUp, Outcome } from './outcomes'
 import { KeptBooks, mergeNews, mergeRows, type BookChanges } from './keptBooks'
@@ -24,7 +25,7 @@ import { emptyData } from './seed'
 import { withFields, orApproval, procOf, type ApprovalView } from './process'
 import type { Contra } from './counterparts'
 import type { Amortization } from './trade'
-import type { Asset, GoodsReceiptDoc, CostAdjustment, CatNode, CatAttr, Perms, PermAction, BuilderSpec } from './types'
+import type { Asset, GoodsReceiptDoc, CostAdjustment, CatNode, CatAttr, Perms, PermAction, BuilderSpec, ReceivedLot } from './types'
 import { PARTY_PROFILE_KEYS } from './types'
 import type { JobOpening, Applicant } from './talent'
 import type { Estimate } from './estimate'
@@ -288,6 +289,8 @@ function poExtra(p: SPO) {
   return { ...(p.subtotal !== undefined ? { amounts: { net: n(p.subtotal), vat: n(p.vat ?? 0), total: n(p.total ?? 0) } } : {}), ...(n(p.docDiscount ?? 0) > 0 ? { docDiscount: n(p.docDiscount) } : {}), ...roundIn(p),
     ...(p.supplierRef ? { supplierRef: p.supplierRef } : {}), ...(p.notes ? { notes: p.notes } : {}) }
 }
+/** The batches a posted document's line moved (28 Dec). */
+const lotsIn = (l: { batches?: SavedLot[] | null }) => (l.batches?.length ? { batches: l.batches } : {})
 /** The batches of a line, where the seller chose them (27 Dec). */
 type SBatchQty = { batchNo: string; qty: string; expiryDate?: string | null }
 const batchesIn = (b: SBatchQty[] | null | undefined) => { const batches = pickOf(b); return batches ? { batches } : {} }
@@ -773,7 +776,7 @@ export async function loadServerData(me: Me, changes: BookChanges | null = null,
   d.salesReturns = cns.map((c): SalesReturn => {
     const back = backOf.get(c.id)!
     return { id: c.id, no: c.docNo, creditNoteNo: c.docNo, date: String(c.date).slice(0, 10), invoiceId: c.invoiceId ?? '', customerId: c.customerId, wh: c.returnWh ?? c.wh, reason: c.reason, by: c.postedBy ?? '',
-      lines: c.lines.map(l => ({ sku: l.sku, qty: n(l.qty), price: n(l.qty) ? n(l.net) / n(l.qty) : 0, cost: back.find(m => m.sku === l.sku)?.unitCost ?? 0, ...descIn(l) })), net: n(c.subtotal), vat: n(c.vat), total: n(c.total), ...roundIn(c), ...(docDiscIn(c.lines) ? { docDiscount: docDiscIn(c.lines) } : {}), ...(c.returnGroup ? { group: c.returnGroup } : {}) }
+      lines: c.lines.map(l => ({ sku: l.sku, qty: n(l.qty), price: n(l.qty) ? n(l.net) / n(l.qty) : 0, cost: back.find(m => m.sku === l.sku)?.unitCost ?? 0, ...descIn(l), ...lotsIn(l) })), net: n(c.subtotal), vat: n(c.vat), total: n(c.total), ...roundIn(c), ...(docDiscIn(c.lines) ? { docDiscount: docDiscIn(c.lines) } : {}), ...(c.returnGroup ? { group: c.returnGroup } : {}) }
   })
   d.stockEntries = adjs.map(mapAdjustment).filter((e): e is StockEntry => !!e)
   d.contras = ctrs.map((c): Contra => ({ id: c.id, no: c.docNo, date: String(c.date).slice(0, 10), customerId: c.customerId, supplierId: c.supplierId, amount: n(c.amount), journalId: '', invoices: [], bills: [], by: '',
@@ -1130,7 +1133,7 @@ export async function partyStageOnServer(id: string, stage: NonNullable<Party['s
 
 /* ---------------- sales returns (credit notes) ---------------- */
 export interface SCredit { id: string; docNo: string; date: string; invoiceId: string | null; customerId: string; reason: string; returnWh: string | null; wh: string; subtotal: string; vat: string; total: string; roundOff?: string; postedBy: string | null; returnGroup?: string | null
-  lines: { lineNo: number; sku: string; description?: string; qty: string; returnedQty: string; net: string; vat: string; docDiscount?: string }[] }
+  lines: { lineNo: number; sku: string; description?: string; qty: string; returnedQty: string; net: string; vat: string; docDiscount?: string; batches?: SavedLot[] }[] }
 /** Goods back from the customer and a credit note against the invoice; the goods come back into stock where they were delivered from. */
 export async function creditNoteOnServer(invoiceId: string, lines: { sku: string; qty: number }[], reason: string, warranty = false, roundOff?: number) {
   const inv = await api<SInv>('GET', `/sales-invoices/${invoiceId}`)
@@ -1255,13 +1258,13 @@ export function stockEntryOnServer(e: { purpose: 'Material Issue' | 'Material Re
 export interface STransfer { approval?: ApprovalView; id: string; docNo: string; date: string; fromWh: string; toWh: string; fromName?: string; toName?: string; fromBranchName?: string; toBranchName?: string; status: string; notes?: string; dispatchedAt?: string | null; actions?: string[]
   kind?: string; neededBy?: string | null; reason?: string; rejectReason?: string | null; decidedByName?: string | null; vehicle?: string | null; driver?: string | null
   lines?: { lineNo: number; sku: string; description?: string; qty: string; dispatched: string; received: string; inTransit: string; sentValue?: string; receivedValue?: string
-    requested?: string | null; approveReason?: string | null; short?: string; shortReason?: string | null; returned?: string; writtenOff?: string; returnedValue?: string; writtenOffValue?: string }[] }
+    requested?: string | null; approveReason?: string | null; short?: string; shortReason?: string | null; returned?: string; writtenOff?: string; returnedValue?: string; writtenOffValue?: string; batches?: SavedLot[] | null }[] }
 const TR_STATUS: Record<string, TransferStatus> = { draft: 'Draft', dispatched: 'In Transit', partly_received: 'Partially Received', received: 'Received',
   requested: 'Requested', approved: 'Approved', part_approved: 'Part approved', rejected: 'Rejected' }
 /** BR-109: stages before anything leaves the sender (a refused transfer had left, and came back). */
 const NOT_SENT = new Set(['draft', 'requested', 'approved', 'part_approved'])
 function mapTransfer(t: STransfer): Transfer {
-  const lines = (t.lines ?? []).map(l => ({ sku: l.sku, qty: n(l.qty), received: n(l.received), ...descIn(l),
+  const lines = (t.lines ?? []).map(l => ({ sku: l.sku, qty: n(l.qty), received: n(l.received), ...descIn(l), ...lotsIn(l),
     ...(l.requested != null || l.short != null ? { lineNo: l.lineNo, requested: l.requested != null ? n(l.requested) : null, approveReason: l.approveReason ?? null, short: n(l.short ?? 0), shortReason: l.shortReason ?? null, returned: n(l.returned ?? 0), writtenOff: n(l.writtenOff ?? 0) } : {}),
     ...(l.sentValue != null && l.returnedValue != null ? { transitValue: round2(n(l.sentValue) - n(l.receivedValue ?? 0) - n(l.returnedValue) - n(l.writtenOffValue ?? 0)) } : {}) }))
   const at = (x?: string | null) => (x ? String(x).slice(0, 10) : t.date)
@@ -1761,16 +1764,16 @@ export async function amendPOOnServer(id: string, p: { supplierId: string; wh: s
  *  supplier, or cancelled. Usability audit 9 Dec: the draft had no button and could not move on. */
 export const confirmPOOnServer = (poId: string) => api<{ id: string; docNo: string; status: string }>('POST', `/purchase-orders/${poId}/confirm`, {})
 export const cancelPOOnServer = (poId: string) => api<{ id: string; docNo: string; status: string }>('POST', `/purchase-orders/${poId}/cancel`, {})
-/** The batch a line comes in with, as typed on the form: the whole quantity is one batch. */
-export interface LotIn { batch: string; mfg?: string; expiry?: string }
-const lotOf = (b: LotIn) => ({ batchNo: b.batch.trim().toUpperCase(), mfgDate: b.mfg || null, expiryDate: b.expiry || null })
-const lotBody = (l: { qty: number; lot?: LotIn }) => l.lot?.batch.trim() ? { batches: [{ ...lotOf(l.lot), qty: dec(l.qty) }] } : {}
+/** The batches a line comes in with, as typed on the form: one for the whole quantity, or several with a quantity each. */
+export type LotIn = Lot
+const lotOf = (b: LotPart) => ({ batchNo: b.batch.trim().toUpperCase(), mfgDate: b.mfg || null, expiryDate: b.expiry || null })
+const lotBody = (l: { qty: number; lot?: LotIn }) => { if (!l.lot?.batch.trim()) return {}; const qtys = lotQtys(l.lot, l.qty); return { batches: partsOf(l.lot).map((b, i) => ({ ...lotOf(b), qty: dec(qtys[i]!) })) } }
 /** Goods received on a purchase order: qty by line, in the order's line order. */
-export async function receivePOOnServer(poId: string, date: string, qtys: number[], lots?: ({ batch: string; mfg?: string; expiry?: string } | undefined)[],
+export async function receivePOOnServer(poId: string, date: string, qtys: number[], lots?: (LotIn | undefined)[],
   /** 16 Dec 2.2 / 2.3: the supplier's delivery note from the review, and the cost an Admin changed on a line (by line index) */
   more?: { deliveryNote?: string; costs?: (number | undefined)[]; landed?: LandedIn }) {
   // a batch-tracked line carries its batch number with the manufacturing and expiry dates
-  const lines = qtys.map((q, i) => { const b = lots?.[i], c = more?.costs?.[i]; return { lineNo: i + 1, qty: dec(q), ...(c !== undefined ? { unitCost: dec(c) } : {}), ...(b?.batch.trim() ? { batches: [{ batchNo: b.batch.trim().toUpperCase(), qty: dec(q), mfgDate: b.mfg || null, expiryDate: b.expiry || null }] } : {}) } }).filter(l => Number(l.qty) > 0)
+  const lines = qtys.map((q, i) => { const b = lots?.[i], c = more?.costs?.[i]; return { lineNo: i + 1, qty: dec(q), ...(c !== undefined ? { unitCost: dec(c) } : {}), ...lotBody({ qty: q, lot: b }) } }).filter(l => Number(l.qty) > 0)
   return api<{ docNo: string; receipt?: { id: string; docNo: string }; landed?: LandedMade[] }>('POST', `/purchase-orders/${poId}/receive`,
     { date, lines, ...(more?.deliveryNote ? { deliveryNote: more.deliveryNote } : {}), ...landedBody(more?.landed) })
 }
@@ -1805,16 +1808,16 @@ export const advancesOnServer = (partyId: string) => api<{ customer: string; sup
 export const applyAdvanceOnServer = (kind: 'invoice' | 'bill', id: string, amount?: number) =>
   api<{ docNo: string; amount: string; outstanding: string; advanceLeft: string; journal: string | null }>('POST', `/${kind === 'invoice' ? 'sales-invoices' : 'purchase-bills'}/${id}/apply-advance`, amount ? { amount: dec(amount, 2) } : {})
 export interface SPReturn { roundOff?: string; id: string; docNo: string; debitNoteNo: string; date: string; poId: string | null; supplierId: string; wh: string; reason: string; net: string; vat: string; total: string; applied: string; unbilled: string; billId: string | null; billNo: string | null; postedBy: string | null; returnGroup?: string | null
-  lines: { lineNo: number; sku: string; description?: string; qty: string | number; unbilledQty: string | number; unitPrice: string | number; unitCost: string | number; value: string | number; net: string | number; vat: string | number; docDiscount?: string | number }[] }
+  lines: { lineNo: number; sku: string; description?: string; qty: string | number; unbilledQty: string | number; unitPrice: string | number; unitCost: string | number; value: string | number; net: string | number; vat: string | number; docDiscount?: string | number; batches?: SavedLot[] }[] }
 const mapPReturn = (r: SPReturn): PurchaseReturn => ({ id: r.id, no: r.docNo, date: String(r.date).slice(0, 10), poId: r.poId ?? '', supplierId: r.supplierId, wh: r.wh, reason: r.reason, by: r.postedBy ?? '',
-  lines: r.lines.map(l => ({ sku: l.sku, qty: n(l.qty), cost: n(l.unitPrice), ...descIn(l) })), net: n(r.net), vat: n(r.vat), total: n(r.total), ...roundIn(r), ...(docDiscIn(r.lines.map(l => ({ docDiscount: String(l.docDiscount ?? 0) }))) ? { docDiscount: docDiscIn(r.lines.map(l => ({ docDiscount: String(l.docDiscount ?? 0) }))) } : {}), debitNoteNo: r.debitNoteNo,
+  lines: r.lines.map(l => ({ sku: l.sku, qty: n(l.qty), cost: n(l.unitPrice), ...descIn(l), ...lotsIn(l) })), net: n(r.net), vat: n(r.vat), total: n(r.total), ...roundIn(r), ...(docDiscIn(r.lines.map(l => ({ docDiscount: String(l.docDiscount ?? 0) }))) ? { docDiscount: docDiscIn(r.lines.map(l => ({ docDiscount: String(l.docDiscount ?? 0) }))) } : {}), debitNoteNo: r.debitNoteNo,
   ...(r.billId ? { billId: r.billId } : {}), applied: n(r.applied), mode: n(r.applied) > 0 || r.billId ? 'debit-note' : 'before-bill', ...(r.returnGroup ? { group: r.returnGroup } : {}) })
 /* ---------------- start at any stage (9 Dec) ---------------- */
 export interface SGrn { id: string; docNo: string; date: string; poId: string | null; poNo: string | null; supplierId: string; wh: string; branchId: string; deliveryNote: string
-  lines: { lineNo: number | null; poLineNo: number | null; sku: string; description: string; qty: string; unitCost: string; value: string; taxCode: string | null; billed: string; toBill: string; poId?: string | null; poNo?: string | null; uom?: string | null; uomFactor?: string; uomMix?: boolean }[]
+  lines: { lineNo: number | null; poLineNo: number | null; sku: string; description: string; qty: string; unitCost: string; value: string; taxCode: string | null; billed: string; toBill: string; poId?: string | null; poNo?: string | null; uom?: string | null; uomFactor?: string; uomMix?: boolean; batches?: ReceivedLot[] }[]
   orders?: { id: string; docNo: string }[] }
 const mapGrn = (g: SGrn): GoodsReceiptDoc => ({ id: g.id, no: g.docNo, date: String(g.date).slice(0, 10), ...(g.poId ? { poId: g.poId } : {}), supplierId: g.supplierId, wh: g.wh, branchId: g.branchId, deliveryNote: g.deliveryNote,
-  lines: g.lines.map(l => ({ lineNo: l.lineNo, poLineNo: l.poLineNo, sku: l.sku, description: l.description, qty: n(l.qty), cost: n(l.unitCost), value: n(l.value), toBill: n(l.toBill), billed: n(l.billed),
+  lines: g.lines.map(l => ({ lineNo: l.lineNo, poLineNo: l.poLineNo, sku: l.sku, description: l.description, qty: n(l.qty), cost: n(l.unitCost), value: n(l.value), toBill: n(l.toBill), billed: n(l.billed), ...(l.batches?.length ? { batches: l.batches } : {}),
     ...(l.poId ? { poId: l.poId } : {}), ...(l.poNo ? { poNo: l.poNo } : {}), ...(l.uom && n(l.uomFactor ?? 1) !== 1 ? { uom: l.uom, uomFactor: n(l.uomFactor) } : {}), ...(l.uomMix ? { mix: true } : {}) })),
   ...(g.orders && g.orders.length > 1 ? { orders: g.orders } : {}) })
 /** BR-40: the open lines of a supplier's orders that can come in on one receipt (with ?poId, those that can go with that order). */
@@ -1823,15 +1826,15 @@ export interface SOpenPOLine { poId: string; docNo: string; date: string; expect
 export const openPOLinesOnServer = (q: { supplierId?: string; poId?: string }, a?: AmendRef) =>
   readFor<SOpenPOLine[]>(a, `/goods-receipts/open-lines?${q.poId ? `poId=${encodeURIComponent(q.poId)}` : `supplierId=${encodeURIComponent(q.supplierId ?? '')}`}`)
 /** BR-40: one goods receipt for several open orders of one supplier (same branch, store and currency): each line names its order. */
-export const multiReceiptOnServer = (b: { deliveryNote: string; lines: { poId: string; lineNo: number; qty: number; batch?: { batch: string; mfg?: string; expiry?: string } }[]; landed?: LandedIn }) => {
+export const multiReceiptOnServer = (b: { deliveryNote: string; lines: { poId: string; lineNo: number; qty: number; batch?: LotIn }[]; landed?: LandedIn }) => {
   const lines = b.lines.filter(l => l.qty > 0)
   return api<SGrn & { journal: string | null; landed?: LandedMade[] }>('POST', '/goods-receipts', { poIds: [...new Set(lines.map(l => l.poId))], deliveryNote: b.deliveryNote,
-    lines: lines.map(l => ({ poId: l.poId, lineNo: l.lineNo, qty: dec(l.qty), ...(l.batch?.batch.trim() ? { batches: [{ batchNo: l.batch.batch.trim().toUpperCase(), qty: dec(l.qty), mfgDate: l.batch.mfg || null, expiryDate: l.batch.expiry || null }] } : {}) })), ...landedBody(b.landed) })
+    lines: lines.map(l => ({ poId: l.poId, lineNo: l.lineNo, qty: dec(l.qty), ...lotBody({ qty: l.qty, lot: l.batch }) })), ...landedBody(b.landed) })
 }
 /** A goods receipt without an order (supplier, store, items at their cost), or on an order with items it did not have. */
-export const goodsReceiptOnServer = (b: { poId?: string; supplierId?: string; wh?: string; deliveryNote?: string; orderLines?: { lineNo: number; qty: number; cost?: number; batch?: { batch: string; mfg?: string; expiry?: string } }[]; extra: { sku: string; qty: number; cost: number; desc?: string; lot?: LotIn }[]; landed?: LandedIn }) =>
+export const goodsReceiptOnServer = (b: { poId?: string; supplierId?: string; wh?: string; deliveryNote?: string; orderLines?: { lineNo: number; qty: number; cost?: number; batch?: LotIn }[]; extra: { sku: string; qty: number; cost: number; desc?: string; lot?: LotIn }[]; landed?: LandedIn }) =>
   api<SGrn & { journal: string | null; landed?: LandedMade[] }>('POST', '/goods-receipts', { ...(b.poId ? { poId: b.poId } : { supplierId: b.supplierId, wh: b.wh }), deliveryNote: b.deliveryNote ?? '',
-    lines: [...(b.orderLines ?? []).filter(l => l.qty > 0).map(l => ({ lineNo: l.lineNo, qty: dec(l.qty), ...(l.cost !== undefined ? { unitCost: dec(l.cost) } : {}), ...(l.batch?.batch.trim() ? { batches: [{ batchNo: l.batch.batch.trim().toUpperCase(), qty: dec(l.qty), mfgDate: l.batch.mfg || null, expiryDate: l.batch.expiry || null }] } : {}) })),
+    lines: [...(b.orderLines ?? []).filter(l => l.qty > 0).map(l => ({ lineNo: l.lineNo, qty: dec(l.qty), ...(l.cost !== undefined ? { unitCost: dec(l.cost) } : {}), ...lotBody({ qty: l.qty, lot: l.batch }) })),
       ...b.extra.filter(l => l.sku && l.qty > 0).map(l => ({ sku: l.sku, qty: dec(l.qty), unitCost: dec(l.cost), ...descBody(l), ...lotBody(l) }))], ...landedBody(b.landed) })
 /** The supplier's bill for goods receipt lines that are not on an order. */
 export const billReceiptOnServer = (b: { advances?: BillAdvanceIn[]; supplierId: string; supplierInvoiceNo: string; lines: { receiptId: string; lineNo: number; qty: number; price: number }[] } & Adjust) =>
@@ -1932,7 +1935,7 @@ export async function termsOnServer(t: { id?: string; name: string; lines: { lab
 export const partyTermsOnServer = (kind: 'customer' | 'supplier', partyId: string, termsId?: string) => api('PUT', `/${kind}s/${encodeURIComponent(partyId)}/payment-terms`, { termsId: termsId || null })
 /** Terms on one unpaid invoice or bill: the due date becomes the last instalment's. */
 /** A purchase bill's own lines (UAT 11 Dec: the bill panel shows them as the invoice panel does). */
-export interface SBillLine { lineNo: number; sku: string | null; itemName: string | null; account: string | null; accountName: string | null; chargeType: string | null; description: string; qty: string; unitPrice: string; taxCode: string; net: string; vat: string; receiptNo: string | null; uom?: string | null; uomFactor?: string; uomMix?: boolean }
+export interface SBillLine { lineNo: number; sku: string | null; itemName: string | null; account: string | null; accountName: string | null; chargeType: string | null; description: string; qty: string; unitPrice: string; taxCode: string; net: string; vat: string; receiptNo: string | null; uom?: string | null; uomFactor?: string; uomMix?: boolean; /** goods the bill itself brought in */ batches?: SavedLot[] }
 export const billLinesOnServer = (id: string) => api<SBillLine[]>('GET', `/purchase-bills/${encodeURIComponent(id)}/lines`)
 export const docTermsOnServer = (kind: 'invoice' | 'bill', id: string, termsId: string) => api<{ dueDate: string }>('POST', `/${kind === 'invoice' ? 'sales-invoices' : 'purchase-bills'}/${encodeURIComponent(id)}/terms`, { termsId })
 
@@ -1976,8 +1979,8 @@ export const inspectOnServer = (b: { type: string; receiptId?: string; sku: stri
   api<{ id: string; docNo: string; result: string; sample: number; ncrNo: string | null }>('POST', '/quality/inspections', b)
 export const decideNcrOnServer = (id: string, b: { disposition: string; rootCause: string; action: string }) => api<{ outDocNo: string | null }>('POST', `/quality/ncrs/${id}/decide`, b)
 export const closeNcrOnServer = (id: string, verification: string) => api('POST', `/quality/ncrs/${id}/close`, { verification })
-export const stockCountOnServer = (wh: string, counts: { sku: string; qty: number; /** more counted than the system holds: the batch the extra goods are from */ lot?: LotIn }[]) =>
-  api<{ id: string | null; docNo: string | null; differences: number; counted: number }>('POST', '/stock-counts', { wh, counts: counts.map(c => ({ sku: c.sku, qty: dec(c.qty), ...(c.lot?.batch.trim() ? { batch: lotOf(c.lot) } : {}) })) })
+export const stockCountOnServer = (wh: string, counts: { sku: string; qty: number; /** more counted than the system holds: the batches the extra goods are from, and how many extra */ lot?: LotIn; over?: number }[]) =>
+  api<{ id: string | null; docNo: string | null; differences: number; counted: number }>('POST', '/stock-counts', { wh, counts: counts.map(c => ({ sku: c.sku, qty: dec(c.qty), ...(!c.lot?.batch.trim() ? {} : c.lot.more?.length ? lotBody({ qty: c.over ?? 0, lot: c.lot }) : { batch: lotOf(c.lot) }) })) })
 
 /* ---------------- statements, ageing, reminders, period close (item 4) ---------------- */
 export interface SStatementRow { partyId: string; name: string; open: string; overdue: string; pdcHeld: string }

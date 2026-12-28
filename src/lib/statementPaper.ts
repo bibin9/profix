@@ -4,6 +4,7 @@ import type { SCurStatement, SOutstanding, SStatement } from './server'
 import type { Paper } from './customerPaper'
 import { agingPart, dmy, ledgerPaper, outstandingPaper, statementFile, type StatementEntry } from './printDoc'
 import type { PaperView } from './paperView'
+import { draftForPartyStatement } from './whatsapp'
 
 type Kind = 'customer' | 'supplier'
 const n = (v: string | number | null | undefined) => Number(v ?? 0)
@@ -12,16 +13,16 @@ const openOf = (os: SOutstanding | null) => (os?.docs ?? []).map(x => ({ days: x
 const whose = (kind: Kind, id: string) => kind === 'customer' ? { customerId: id } : {}
 
 /** os: what is unpaid at the end of the period, for the ageing. */
-export const ledgerView = (d: Data, kind: Kind, st: SStatement, os: SOutstanding | null): PaperView => ({ ...whose(kind, st.party.id), file: statementFile(d, kind, st.party.id, 'Statement', st.to),
+export const ledgerView = (d: Data, kind: Kind, st: SStatement, os: SOutstanding | null): PaperView => ({ ...whose(kind, st.party.id), file: statementFile(d, kind, st.party.id, 'Statement', st.to), wa: x => draftForPartyStatement(x, kind, st.party.id, st.from, st.to, n(st.closing)),
   make: (x, s) => {
     const due = new Map<string, string>(kind === 'customer' ? x.invoices.map(i => [i.no, i.dueDate]) : x.bills.map(b => [b.no, b.dueDate]))
     return ledgerPaper(x, { kind, partyId: st.party.id, from: st.from, to: st.to, opening: n(st.opening), closing: n(st.closing), debits: n(st.debits), credits: n(st.credits), pdcHeld: n(st.pdcHeld), open: openOf(os),
       lines: st.lines.map(l => { const type = TYPE[l.sourceType] ?? 'other'; return { date: l.date, doc: l.doc, memo: l.memo, debit: n(l.debit), credit: n(l.credit), balance: n(l.balance), type, ...(type === 'invoice' && due.get(l.doc) ? { due: due.get(l.doc) } : {}) } }) }, s.ageing)
   } })
-export const outstandingView = (d: Data, kind: Kind, os: SOutstanding): PaperView => ({ ...whose(kind, os.party.id), file: statementFile(d, kind, os.party.id, 'Outstanding', os.asOf),
+export const outstandingView = (d: Data, kind: Kind, os: SOutstanding): PaperView => ({ ...whose(kind, os.party.id), file: statementFile(d, kind, os.party.id, 'Outstanding', os.asOf), wa: x => draftForPartyStatement(x, kind, os.party.id, os.asOf, os.asOf, n(os.ledger ?? os.open), statementFile(x, kind, os.party.id, 'Outstanding', os.asOf)),
   make: (x, s) => outstandingPaper(x, { kind, partyId: os.party.id, asOf: os.asOf, open: n(os.open), overdue: n(os.overdue), onAccount: n(os.onAccount), ledger: n(os.ledger), docs: os.docs.map(o => ({ no: o.docNo, date: o.date, due: o.due, days: o.days, total: n(o.total), balance: n(o.balance) })) }, s.ageing) })
 /** MC-07: each entry in its own currency, and what is open in each currency. */
-export const currencyView = (d: Data, kind: Kind, st: SStatement, os: SOutstanding | null, cs: SCurStatement, only: string): PaperView => ({ ...ledgerView(d, kind, st, os), file: statementFile(d, kind, st.party.id, 'Statement-by-currency', st.to),
+export const currencyView = (d: Data, kind: Kind, st: SStatement, os: SOutstanding | null, cs: SCurStatement, only: string): PaperView => ({ ...ledgerView(d, kind, st, os), file: statementFile(d, kind, st.party.id, 'Statement-by-currency', st.to), wa: x => draftForPartyStatement(x, kind, st.party.id, st.from, st.to, n(st.closing), statementFile(x, kind, st.party.id, 'Statement-by-currency', st.to)),
   make: (x, s): Paper => {
     const base = ledgerView(x, kind, st, os).make(x, s), money = (v: string | number | null | undefined) => v == null || v === '' ? '-' : n(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 3 })
     return { ...base, kind: 'statement-currency', title: ['Statement by currency', 'كشف حساب حسب العملة'], period: `${base.period}${only ? `, ${only} only` : ''}`,

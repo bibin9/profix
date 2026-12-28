@@ -184,7 +184,9 @@ function useFootHeight(footRef: { current: HTMLElement | null }, on: boolean) {
  *  dropdown opens, with only the key fields. */
 /** Views of saved documents (client feedback 16 Dec, 4a): their next-step buttons show at the top of the panel. */
 const SAVED_DOC_VIEWS = new Set(['enquiry', 'quote', 'so', 'invoice', 'srn', 'mr', 'rfq', 'po', 'grn', 'bill', 'prn', 'transfer', 'ste', 'lcv', 'opening', 'payment', 'journal', 'pdc', 'claim'])
-export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, aside, head, full, quick, big, dirty, cancel, del, linesWide, top: topActs, edit, remove }: { title: ReactNode; subtitle?: ReactNode; children: ReactNode; footer?: ReactNode; wide?: boolean; xwide?: boolean; nav?: DocNav; aside?: ReactNode; head?: ReactNode; full?: boolean; quick?: boolean
+export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, aside, head, full, quick, big, dirty, cancel, del, linesWide, top: topActs, edit, remove, formFoot }: {
+  /** 27 Dec: a form opened from a saved document's own address (Edit): its Save stays at the foot, as on every form */
+  formFoot?: boolean; title: ReactNode; subtitle?: ReactNode; children: ReactNode; footer?: ReactNode; wide?: boolean; xwide?: boolean; nav?: DocNav; aside?: ReactNode; head?: ReactNode; full?: boolean; quick?: boolean
   /** BR-93 (client list, 15 Dec): Edit and Print of a saved document, side by side in its header. Each shows only while valid. */
   top?: ReactNode
   /** 27 Dec (client): Edit always stands in the same place, at the end of the header, with Delete beside it. */
@@ -259,7 +261,7 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
   const txn = useContext(DrawerTxn) && !quick
   // client feedback 16 Dec (4a): on a saved document the next-step buttons (Record supplier bill, Receive goods, Create
   // invoice…) sit at the top, under its title and stepper, the same on every document; Delete stays at the bottom
-  const nextTop = txn && !reset && !cancel && !!footer && !!specOf && SAVED_DOC_VIEWS.has(specOf.kind)
+  const nextTop = txn && !formFoot && !reset && !cancel && !!footer && !!specOf && SAVED_DOC_VIEWS.has(specOf.kind)
   const ref = useRef<HTMLDivElement>(null)
   // phones (UAT 11 Dec): a line table marked dt-stack shows one card per line, each figure under its column's name
   useEffect(() => {

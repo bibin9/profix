@@ -26,7 +26,7 @@ import { printStatement, demoStatement, printedHtml } from '../lib/printDoc'
 import { WhatsAppButton, WhatsAppSend } from '../components/WhatsApp'
 import { useExcelBar } from '../components/ReportShare'
 import { useOwnWhatsApp } from '../lib/exportActions'
-import { draftForStatement } from '../lib/whatsapp'
+import { draftForPartyStatement } from '../lib/whatsapp'
 import { addDays, daysBetween, downloadText, fmtAED, fmtAEDShort, fmtDate, today, round2, cx, fmtRange } from '../lib/util'
 
 /* ---------------- post-dated cheques ---------------- */
@@ -93,9 +93,9 @@ function DemoStatementsPage() {
   const ages = picked ? boundsOf(picked) : companyPaper(idx.data.company).ageing
   const mail = kind === 'customer' && cur ? statementEmail(idx.data, cur, from, to) : null
   // 26 Dec: one WhatsApp button. The one beside Export above the page sends this statement; without that bar the page has its own
-  const [wa, setWa] = useState(false), bar = useExcelBar(), mayWa = kind === 'customer' && !!s && can('finance', 'export')
+  const [wa, setWa] = useState(false), bar = useExcelBar(), mayWa = !!s && !!party && can('finance', 'export')
   useOwnWhatsApp(mayWa ? () => setWa(true) : null)
-  const waDraft = () => draftForStatement(idx.data, cur, from, to, s!.closing), waPdf = () => printedHtml(() => printStatement(idx.data, kind, cur, from, to, ages))
+  const waDraft = () => draftForPartyStatement(idx.data, kind, cur, from, to, s!.closing), waPdf = () => printedHtml(() => printStatement(idx.data, kind, cur, from, to, ages))
   return (
     <div>
       <PageHeader title="Statements of Account" subtitle={<span className="muted">Everything with one customer or supplier in date order, with a running balance and ageing. Print it or email it.</span>}
