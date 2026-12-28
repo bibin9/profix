@@ -40,15 +40,15 @@ export const DEC22_WORKFLOWS: Workflow[] = [
       ] },
       { title: 'Enter the items', screen: 'sales:orders', clicks: [
         { do: 'In the item list, type any part of the code or the name and press Enter.', see: 'The item becomes a line and the cursor is in its Description.' },
-        { do: 'Press Tab to go to the quantity, then on to the unit and the price.' },
-        { do: 'Press Enter anywhere on the last line.', see: 'A new line opens with its item list ready to type in.' },
+        { do: 'Press Tab to go to the quantity, then on to the unit and the price. If Tab stops on a button at the end of the line, such as 18 available, Space opens it and Enter still goes to the next line.' },
+        { do: 'Press Enter anywhere on the last line, or on New line just below it, where Tab stops after the last box.', see: 'A new line opens below with the cursor in it, ready to type the item.' },
         { do: 'When there are no more items, press Tab on the empty new line.', see: 'The empty line goes away and the cursor moves on to the next part of the form.' },
       ] },
       { title: 'Correct a line', screen: 'sales:orders', clicks: [
-        { do: 'Press Backspace in an empty box to go back to the box before it. What it holds is selected, so Backspace again clears it. Shift+Tab goes back without clearing.' },
+        { do: 'Press Backspace (delete on a Mac) to clear the box you came to and go back to the one before it, such as from the price to the quantity, then to the description, then to the line above. While you are typing in a box it takes out one letter at a time. Shift+Tab goes back without clearing.', see: 'What the box holds is selected: type to replace it, or use ← and → to change part of it. Ctrl+Z brings back what was cleared.' },
         { do: 'Picked the wrong item? Press Backspace straight away.', see: 'The line is taken off and the item list opens again.' },
-        { do: 'Press Shift+Enter to go up a line and Enter to go down. What the box holds is selected, so typing replaces it.' },
-        { do: 'Press Ctrl+D to remove the line you are on, or Insert to put an item above it.' },
+        { do: 'To change something on an earlier line without clearing anything, press ↑ until you are on it, type the new figure, and press ↓ to come back. Shift+Enter and Enter do the same.', see: 'The cursor stays in the same column, such as Quantity.' },
+        { do: 'Press Ctrl+D to remove the line you are on, or Insert (or Ctrl+I) to put an item above it. On a Mac, Cmd works as Ctrl does.' },
       ] },
       { title: 'Undo and redo', screen: 'sales:orders', clicks: [
         { do: 'Press Ctrl+Z on the lines to undo the last change. Press it again to go further back.', see: 'A deleted line, a changed quantity or price, or an added item goes back to what it was. Changes made with the mouse are undone too.' },

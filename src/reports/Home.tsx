@@ -14,7 +14,7 @@ import {
   ChevronDown, IdCard, Landmark, LayoutDashboard, LineChart, PackageCheck, PackageSearch, Plus, ReceiptText, ScrollText, ShoppingCart, SlidersHorizontal, Target, Truck, UserRound, Users, Wallet, Warehouse, X,
 } from 'lucide-react'
 import { useApp, defaultFilters } from '../lib/store'
-import { isScreenBased } from '../lib/screens'
+import { isScreenBased, screenCan, screenKey } from '../lib/screens'
 import { ChartLoading, ScopeBadge } from '../components/ui'
 import { RefreshRound } from '../components/ListTools'
 import { Delta, Spark, type Tone } from '../components/Kpi'
@@ -355,8 +355,12 @@ export function HomePage({ search }: { search?: ReactNode }) {
     ...(shown('transactions') ? [{ id: 'transactions', label: 'All Transactions', icon: <ReceiptText size={16} />, go: () => navigate({ module: 'transactions', page: 'home' }) }] : []),
     ...(shown('masters') ? [{ id: 'masters', label: 'All Masters', icon: <Database size={16} />, go: () => navigate({ module: 'masters', page: 'home' }) }] : []),
   ]
-  const quick = viewOnly ? [] : (QUICK[focus] ?? []).map(id => TRANSACTIONS.find(x => x.id === id)).filter(x => !!x && x.create && can(x.create.perm[0], x.create.perm[1]) && opens(x.module, x.page)).slice(0, 4)
-  const quickMore = viewOnly ? [] : (QUICK_MORE[focus] ?? []).filter(id => !quick.some(q => q!.id === id)).map(id => TRANSACTIONS.find(x => x.id === id)).filter(x => !!x && x.create && can(x.create.perm[0], x.create.perm[1]) && opens(x.module, x.page))
+  // a role given screens one by one starts here only what its rights on that very screen allow (28 Dec: such a role that
+  // sells, buys and receives had no quick buttons at all); one that only views still has none
+  const mayStart = (x: (typeof TRANSACTIONS)[number] | undefined) => !!x && !!x.create && can(x.create.perm[0], x.create.perm[1]) && opens(x.module, x.page)
+    && (!viewOnly || screenCan(role.perms, screenKey(x.module, x.page), x.create.perm[1]))
+  const quick = (QUICK[focus] ?? []).map(id => TRANSACTIONS.find(x => x.id === id)).filter(mayStart).slice(0, 4)
+  const quickMore = (QUICK_MORE[focus] ?? []).filter(id => !quick.some(q => q!.id === id)).map(id => TRANSACTIONS.find(x => x.id === id)).filter(mayStart)
   // on a phone the header shows the first start; the others open the More list, so none is lost
   const onBar = phone ? quick.slice(0, 1) : quick
   const inMore = phone ? [...quick.slice(1), ...quickMore] : quickMore
