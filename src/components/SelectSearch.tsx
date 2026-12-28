@@ -7,7 +7,7 @@ import { batchSlot, rowStores, stockReader, type RowStock } from '../lib/ssStock
 import { fmtQty } from '../lib/util'
 import { allNear, compact, wordFound } from '../lib/searchWords'
 import { choose, copyKey, isAction, isShortcut } from '../lib/selectKeys'
-import { lineOf } from '../lib/gridKeys'
+import { isRemoveKey, lineOf } from '../lib/gridKeys'
 import { undoKey } from '../lib/lineUndo'
 
 /**
@@ -129,6 +129,8 @@ export function SelectSearch() {
     // Add item opened by typing: the first row that matches is the one Enter picks
     typing.current = typed ? performance.now() : 0
     if (!typed && s.hasAttribute('data-new-line')) { setActive(-1); setEl(s); return } // nothing is picked by a second Enter
+    // no item to pick yet (a new company): Enter makes the first one
+    if (!typed && s.hasAttribute('data-multi') && !rows.some(r => !r.pinned && r.value)) { setActive(Math.max(0, rows.findIndex(r => r.pinned))); setEl(s); return }
     const sel = typed && opensByTyping(s) ? -1 : rows.findIndex(r => r.selected && !r.pinned)
     setActive(sel >= 0 ? sel : Math.max(0, rows.findIndex(r => !r.pinned && !r.disabled)))
     setEl(s)
@@ -284,7 +286,7 @@ export function SelectSearch() {
     if (multi && ((e.ctrlKey && e.key === ' ') || e.key === 'Insert')) { e.preventDefault(); const r = shown[act]; if (canTick(r)) toggle(r.value); return }
     if (multi && (e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); const r = shown[act]; addPicked(picked.length ? picked : canTick(r) ? [r.value] : []); return }
     if (multi && e.ctrlKey && (e.key === 'i' || e.key === 'I')) { e.preventDefault(); const r = shown[act]; if (canTick(r)) setInfo(i => (i === r.value ? null : r.value)); return }
-    if (newLine && !picked.length && !q && ((e.key === 'Backspace' && !e.repeat) || e.key === 'Escape' || undoKey(e.nativeEvent) === 'undo')) { e.preventDefault(); leave('back'); return }
+    if (newLine && !picked.length && !q && ((e.key === 'Backspace' && !e.repeat) || e.key === 'Escape' || undoKey(e.nativeEvent) === 'undo' || isRemoveKey(e))) { e.preventDefault(); leave('back'); return }
     if (newLine && !picked.length && !q && !e.shiftKey && (e.key === 'Tab' || (e.key === 'Enter' && !e.repeat && act < 0))) { e.preventDefault(); leave('next'); return }
     if (e.key === 'ArrowDown') { e.preventDefault(); step(1) }
     else if (e.key === 'ArrowUp') { e.preventDefault(); step(-1) }
@@ -300,13 +302,15 @@ export function SelectSearch() {
   const r = el.getBoundingClientRect()
   const vw = window.innerWidth, vh = window.innerHeight
   const width = Math.min(Math.max(r.width, items ? 780 : 320), vw - 16)
+  // on the new line of a document the search box lies on the line itself, so the cursor is seen where the item will be
+  const over = newLine && !phone ? 9 : -4
   const below = vh - r.bottom - 8, above = r.top - 8
   const up = below < (newLine ? 260 : items ? 380 : 220) && above > below
-  const maxH = Math.max(160, Math.min(items ? 480 : 380, (up ? above : below) - 4))
+  const maxH = Math.max(160, Math.min(items ? 480 : 380, (up ? above : below) - 4 + (over > 0 ? r.height + 9 : 0)))
   const rtl = document.documentElement.dir === 'rtl'
   const left = Math.min(Math.max(8, rtl ? r.right - width : r.left), vw - width - 8)
   // an item list keeps one height, so it does not jump as the purchases beside it change
-  const style = phone ? undefined : { left, width, maxHeight: maxH, ...(items ? { height: maxH } : {}), ...(up ? { bottom: vh - r.top + 4 } : { top: r.bottom + 4 }) }
+  const style = phone ? undefined : { left, width, maxHeight: maxH, ...(items ? { height: maxH } : {}), ...(up ? { bottom: over > 0 ? vh - r.bottom - over : vh - r.top + 4 } : { top: over > 0 ? r.top - over : r.bottom + 4 }) }
   const id = 'ss-opt-'
   const label = nameOf(el)
   const heads = shown.map((row, i) => (row.group && row.group !== shown[i - 1]?.group ? row.group : null))
@@ -314,7 +318,7 @@ export function SelectSearch() {
   return createPortal(
     <>
       {phone && <div className="ss-backdrop" onMouseDown={() => close(false)} onTouchEnd={e => { e.preventDefault(); close(false) }} />}
-      <div ref={box} className={phone ? 'ss-pop ss-sheet' : 'ss-pop'} style={style} data-testid="select-search" data-rec-kind={el.dataset.recKind || undefined} data-insight={el.dataset.insight || undefined}>
+      <div ref={box} className={phone ? 'ss-pop ss-sheet' : up ? 'ss-pop ss-up' : 'ss-pop'} style={style} data-testid="select-search" data-rec-kind={el.dataset.recKind || undefined} data-insight={el.dataset.insight || undefined}>
         {phone && label && <div className="ss-title">{label}</div>}
         <input ref={input} className="ss-input" type="search" value={q} placeholder={t('Type to search…')} autoComplete="off" spellCheck={false} aria-label={label || t('Search the list')}
           role="combobox" aria-expanded="true" aria-controls="ss-list" aria-autocomplete="list" aria-activedescendant={shown[act] ? id + shown[act].key : undefined}
