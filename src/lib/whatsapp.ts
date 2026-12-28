@@ -35,8 +35,9 @@ export interface WaSettings {
   connectedOn: string; connectedBy: string
 }
 
-export type WaKind = 'invoice' | 'quotation' | 'statement' | 'reminder' | 'test'
-export const WA_KIND_LABEL: Record<WaKind, string> = { invoice: 'Invoice', quotation: 'Quotation', statement: 'Statement', reminder: 'Payment reminder', test: 'Test message' }
+/** 'document': any other paper (order, delivery note, receipt, purchase order, supplier statement, payslip…), sent as a PDF from the person's own WhatsApp. */
+export type WaKind = 'invoice' | 'quotation' | 'statement' | 'reminder' | 'test' | 'document'
+export const WA_KIND_LABEL: Record<WaKind, string> = { invoice: 'Invoice', quotation: 'Quotation', statement: 'Statement', reminder: 'Payment reminder', test: 'Test message', document: 'Document' }
 export type WaTemplateStatus = 'Approved' | 'In review' | 'Rejected'
 export interface WaTemplate {
   id: string
@@ -58,7 +59,7 @@ export const WA_VAR_LABEL: Record<WaVar, string> = {
 
 export type WaStatus = 'Opened in WhatsApp' | 'Sent' | 'Delivered' | 'Read' | 'Failed'
 export interface WaMessage {
-  id: string; at: string; kind: WaKind; docId?: string; docNo?: string; customerId?: string; to: string
+  id: string; at: string; kind: WaKind; /** 'document': what the paper is called */ label?: string; docId?: string; docNo?: string; customerId?: string; to: string
   via: WaMode; templateId?: string; text: string; attachment?: string
   status: WaStatus; wamid?: string; error?: string; by: string
   /** Time sent, for the sandbox's status updates. */
@@ -194,7 +195,28 @@ export function setContact(d: Data, customerId: string, x: { number: string; opt
 
 /* ---------------- what to send ---------------- */
 const money = (n: number) => 'AED ' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-export interface WaDraft { kind: WaKind; docId?: string; docNo?: string; customerId?: string; values: Partial<Record<WaVar, string>>; attachment?: string; level?: 1 | 2 | 3 }
+export interface WaDraft { kind: WaKind; docId?: string; docNo?: string; customerId?: string; values: Partial<Record<WaVar, string>>; attachment?: string; level?: 1 | 2 | 3
+  /** 'document': what the paper is called ("Sales order"), the message to start with, and who it goes to when it is not a customer */
+  label?: string; text?: string; party?: { name: string; phone?: string } }
+/** What the paper is called in the popup and the log. */
+export const waLabel = (x: Pick<WaDraft, 'kind' | 'label'>) => x.label || WA_KIND_LABEL[x.kind]
+
+/** Any other document: a short message naming it, for the person to check, with the PDF. */
+export function draftForDocument(d: Data, x: { label: string; no: string; docId?: string; date?: string; amount?: string; customerId?: string; party?: { name: string; contact?: string; phone?: string }; file?: string }): WaDraft {
+  const c = x.customerId ? d.customers.find(y => y.id === x.customerId) : undefined
+  const to = x.party ?? (c ? { name: c.name, contact: c.contact, phone: c.phone } : undefined)
+  const what = `${x.label.toLowerCase()}${x.no ? ` ${x.no}` : ''}${x.date ? ` dated ${x.date}` : ''}${x.amount ? ` for ${x.amount}` : ''}`
+  return { kind: 'document', label: x.label, docId: x.docId ?? x.no, docNo: x.no, ...(c ? { customerId: c.id } : {}), ...(to ? { party: { name: to.name, phone: to.phone } } : {}), values: {},
+    attachment: `${(x.file ?? (x.no || x.label)).replace(/[\\/:*?"<>|]+/g, '-')}.pdf`,
+    text: `${to ? `Dear ${to.contact || to.name}, please` : 'Please'} find the ${what}. ${d.company.name}` }
+}
+/** A statement of account: the customer's own template, or a message that a supplier's balance is what we owe. */
+export function draftForPartyStatement(d: Data, side: 'customer' | 'supplier', partyId: string, from: string, to: string, closing: number, file?: string): WaDraft {
+  if (side === 'customer') return { ...draftForStatement(d, partyId, from, to, closing), ...(file ? { attachment: `${file}.pdf` } : {}) }
+  const s = d.suppliers.find(x => x.id === partyId) ?? fail('Supplier not found.')
+  return { ...draftForDocument(d, { label: 'Statement of account', no: `to ${letterDate(to)}`, docId: `soa-${partyId}-${to}`, party: s, file: file ?? `Statement-${s.code}-${to}` }),
+    text: `Dear ${s.contact || s.name}, please find our statement of your account from ${letterDate(from)} to ${letterDate(to)}. Balance owed to you: ${money(closing)}. Please let us know if anything does not match your records. ${d.company.name}` }
+}
 
 export function draftForInvoice(d: Data, invoiceId: string): WaDraft {
   const i = d.invoices.find(x => x.id === invoiceId) ?? fail('Invoice not found.')
@@ -222,6 +244,8 @@ export function draftForReminder(d: Data, customerId: string, level: 1 | 2 | 3, 
 /** The click-to-chat link for manual sending: WhatsApp app (wa.me) or WhatsApp Web. */
 export function clickToChat(to: string, text: string, openWith: WaOpenWith = 'app') {
   const n = waNumber(to)
+  // no number: WhatsApp asks which chat to send to
+  if (!n) return openWith === 'web' ? `https://web.whatsapp.com/send?text=${encodeURIComponent(text)}` : `https://wa.me/?text=${encodeURIComponent(text)}`
   return openWith === 'web' ? `https://web.whatsapp.com/send?phone=${n}&text=${encodeURIComponent(text)}` : `https://wa.me/${n}?text=${encodeURIComponent(text)}`
 }
 
@@ -236,15 +260,16 @@ export interface SendInput { draft: WaDraft; to: string; templateId?: string; te
 /** Send one message. Manual: logs it as opened in WhatsApp (the user presses Send there). Cloud API: sends an approved template now. */
 export function sendWhatsApp(d: Data, x: SendInput, by: string, now = Date.now()): WaMessage {
   const s = d.whatsapp
-  const mode: WaMode = s?.mode ?? 'manual'
-  const to = waNumber(x.to) || fail(x.to.trim() ? `"${x.to}" is not a WhatsApp number. Use the country code, for example +971 50 123 4567.` : 'Enter the customer\'s WhatsApp number.')
+  // other documents have no approved template at Meta, so they always go from the person's own WhatsApp
+  const other = x.draft.kind === 'document', mode: WaMode = other ? 'manual' : s?.mode ?? 'manual'
+  const to = other && !x.to.trim() ? '' : waNumber(x.to) || fail(x.to.trim() ? `"${x.to}" is not a WhatsApp number. Use the country code, for example +971 50 123 4567.` : 'Enter the customer\'s WhatsApp number.')
   if (isUaeLandline(to)) fail(`${showNumber(to)} is a landline, so it has no WhatsApp. Use the customer's mobile number (05…).`)
   const tpl = x.templateId ? templateById(d, x.templateId) ?? fail('Template not found.') : undefined
   const { draft } = x
   let text = (x.text ?? (tpl ? fillTemplate(tpl, draft.values) : '')).trim()
   if (!text && mode === 'manual') fail('Write the message.')
   const at = new Date(now).toISOString()
-  const m: WaMessage = { id: uid('wam'), at, kind: draft.kind, docId: draft.docId, docNo: draft.docNo, customerId: draft.customerId, to, via: mode, templateId: tpl?.id, text, by, status: 'Opened in WhatsApp', events: [] }
+  const m: WaMessage = { id: uid('wam'), at, kind: draft.kind, ...(draft.label ? { label: draft.label } : {}), docId: draft.docId, docNo: draft.docNo, customerId: draft.customerId, to, via: mode, templateId: tpl?.id, text, by, status: 'Opened in WhatsApp', events: [] }
   if (mode === 'cloud') {
     const t = tpl ?? fail('The Cloud API sends approved templates only. Choose a template.')
     if (t.status !== 'Approved') fail(`Template ${t.name} is ${t.status === 'In review' ? 'still in review at Meta' : 'rejected by Meta'}. Choose an approved one.`)
@@ -283,8 +308,8 @@ export function sendWhatsApp(d: Data, x: SendInput, by: string, now = Date.now()
     m.events.push({ at, status: 'Opened in WhatsApp', note: `${s?.openWith === 'web' ? 'WhatsApp Web' : 'WhatsApp app'}${m.attachment ? ` · ${m.attachment}` : ''}` })
   }
   d.waMessages = [...(d.waMessages ?? []), m]
-  if (draft.customerId && to !== contactOf(d, draft.customerId).number && !d.waContacts?.[draft.customerId]) d.waContacts = { ...(d.waContacts ?? {}), [draft.customerId]: { number: to, optIn: false } }
-  if (draft.docId && draft.docNo) audit(d, by, draft.docId, draft.docNo, m.status === 'Failed' ? 'WhatsApp failed' : 'Sent on WhatsApp', `${showNumber(to)}${m.via === 'cloud' ? ' · Cloud API' : ' · opened in WhatsApp'}${m.attachment ? ` · ${m.attachment}` : ''}`)
+  if (draft.customerId && to && to !== contactOf(d, draft.customerId).number && !d.waContacts?.[draft.customerId]) d.waContacts = { ...(d.waContacts ?? {}), [draft.customerId]: { number: to, optIn: false } }
+  if (draft.docId && draft.docNo) audit(d, by, draft.docId, draft.docNo, m.status === 'Failed' ? 'WhatsApp failed' : 'Sent on WhatsApp', `${to ? showNumber(to) : 'Chat chosen in WhatsApp'}${m.via === 'cloud' ? ' · Cloud API' : ' · opened in WhatsApp'}${m.attachment ? ` · ${m.attachment}` : ''}`)
   return m
 }
 

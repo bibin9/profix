@@ -4,6 +4,7 @@ import { t as tx, tf } from './i18n'
 import type { CompanyProfile, Data } from './types'
 import { paperHtml, paperSettings, type Paper, type PaperSettings } from './customerPaper'
 import { printHtml } from './printDoc'
+import type { WaDraft } from './whatsapp'
 
 export interface PaperView {
   /** The document, made from the data as it is now, so details filled in on the viewer show at once */
@@ -14,6 +15,8 @@ export interface PaperView {
   ageing?: number[]
   /** File name without the extension */
   file: string
+  /** WhatsApp from the viewer: the message this document starts with. null: it is sent from its own screen, which records it */
+  wa?: ((d: Data) => WaDraft) | null
 }
 export const companyPaper = (c: CompanyProfile) => paperSettings(c.paper, c.brandColor)
 /** The company's design, with the ageing periods chosen for this one document. */

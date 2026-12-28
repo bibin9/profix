@@ -182,7 +182,7 @@ export function ReportView({ id }: { id: string }) {
   }
   const exportXlsx = () => { const n = fileName('xlsx'); downloadBytes(n, reportXlsx(shareOf())); toast('ok', `Exported ${n}${match ? ', the rows matching the table search' : ''}.`) }
   const exportHtml = () => { const n = fileName('html'); downloadText(n, reportHtml({ ...shareOf(), logo: idx.data.company.logo }), 'text/html;charset=utf-8'); toast('ok', `Exported ${n}${match ? ', the rows matching the table search' : ''}.`) }
-  const exportBtn = usePageExport({ own: rows.length ? { csv: exportCsv, excel: exportXlsx, html: exportHtml } : {}, allow: app.can('reports', 'export'), onBar, testid: 'rv-export' })
+  const exportBtn = usePageExport({ own: rows.length ? { csv: exportCsv, excel: exportXlsx, html: exportHtml } : {}, allow: app.can('reports', 'export'), onBar, testid: 'rv-export', ...(rows.length ? { read: shareOf } : {}) })
   const saveView = (name: string) => {
     const existing = views.find(v => v.report === id && v.name.toLowerCase() === name.toLowerCase())
     const v: SavedView = { id: existing?.id ?? uid('view'), name, report: id, filters: f, columns: visibleKeys, sort: rs.sort, groupBy: rs.groupBy, createdAt: new Date().toISOString() }

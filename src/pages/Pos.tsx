@@ -1,4 +1,5 @@
 import { t as tx } from '../lib/i18n'
+import { DocWhatsApp } from '../components/WhatsApp'
 import { ItemFacts } from '../components/ItemFacts'
 import { useMemo, useState } from 'react'
 import { tf, tAttr } from '../lib/i18n'
@@ -159,6 +160,7 @@ export function PosPage() {
           </div>
           {change > 0 && <p className="pos-change" data-testid="pos-change">Change {fmtAED(change)}</p>}
           {lastSale && <p className="small" data-testid="pos-last">Last: {lastSale.no} · {d.invoices.find(i => i.id === lastSale.invoiceId)?.no} · {fmtAED(lastSale.total)}{lastSale.change ? ` · change ${fmtAED(lastSale.change)}` : ''} <button className="link small" onClick={printReceipt}><Printer size={13} /> Receipt</button></p>}
+          {lastSale && <DocWhatsApp key={lastSale.id} testid="pos-wa" print={printReceipt} doc={() => { const inv = d.invoices.find(i => i.id === lastSale.invoiceId); return { label: 'Receipt', no: inv?.no ?? lastSale.no, docId: lastSale.id, date: fmtDate(lastSale.date), amount: fmtAED(lastSale.total) } }} />}
         </Section>
       </div>}
 

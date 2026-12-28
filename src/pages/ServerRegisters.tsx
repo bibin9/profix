@@ -200,7 +200,7 @@ function RegisterView({ side, type, from, to, setFrom, setTo }: { side: Register
     const use = (detail ? lineCols : cols).filter(c => c.label)
     downloadText(`${side}-register${type ? `-${type}` : ''}${detail ? '-lines' : ''}-${from}-${to}.csv`, [use.map(c => csvEscape(c.label)).join(','), ...(detail ? lines : rows).map(x => use.map(c => csvEscape((c.value ? c.value(x) : x[c.key]) as string ?? '')).join(','))].join('\n'))
   }
-  const exportBtn = usePageExport({ own: { csv: exportCsv }, allow: !!r, onBar, testid: 'reg-export' })
+  const exportBtn = usePageExport({ own: { csv: exportCsv }, allow: !!r, onBar, testid: 'reg-export', print: r ? () => printRows(rows) : undefined })
   const ticked = rows.filter(x => sel.has(String(x._id)))
   const types = (r?.types ?? []).filter(x => !type || x.id === type)
   const money2 = (k: 'net' | 'vat' | 'total' | 'balance') => types.reduce((a, x) => a + n(x[k]), 0)
