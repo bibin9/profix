@@ -18,7 +18,7 @@ import { boundsKey, boundsOf } from '../lib/ageBuckets'
 import { currencyDp } from '../lib/currency'
 import { useExcelBar } from '../components/ReportShare'
 import { WhatsAppButton, WhatsAppLinkWithPdf, WhatsAppSend } from '../components/WhatsApp'
-import { draftForReminder, draftForStatement, type WaDraft } from '../lib/whatsapp'
+import { draftForReminder, draftForPartyStatement, type WaDraft } from '../lib/whatsapp'
 import { useOwnWhatsApp } from '../lib/exportActions'
 import { t as tr, tf, tAttr } from '../lib/i18n'
 import { fiscalYear } from '../lib/tax'
@@ -74,11 +74,11 @@ export function ServerStatementsPage() {
     ...st.lines.map(l => `${letterDate(l.date)}  ${l.doc}  ${l.memo}  ${n(l.debit) ? fmtAED(n(l.debit)) : ''}${n(l.credit) ? ` (${fmtAED(n(l.credit))})` : ''}`), '', `Accounts team, ${idx.data.company.name}`].join('\n') : ''
   // on WhatsApp: a short message with the balance to the customer's number, and the statement as a PDF
   const [wa, setWa] = useState(false)
-  const mayWa = kind === 'customer' && !!st && can('finance', 'export') && idx.data.customers.some(c => c.id === cur)
+  const mayWa = !!st && can('finance', 'export') && parties.some(c => c.id === cur)
   useOwnWhatsApp(mayWa ? () => setWa(true) : null)
   // 26 Dec: one WhatsApp button. The one beside Export above the page sends this statement; without that bar the page has its own
   const bar = useExcelBar()
-  const waDraft = () => draftForStatement(idx.data, cur, from, to, n(st!.closing)), waPdf = () => printedHtml(view === 'currency' ? printCur : print)
+  const waDraft = () => draftForPartyStatement(idx.data, kind, cur, from, to, n(st!.closing)), waPdf = () => printedHtml(view === 'currency' ? printCur : print)
   const print = () => { if (st) printView(idx.data, { ...ledgerView(idx.data, kind, st, os), ageing: ages }) }
   return (
     <div>

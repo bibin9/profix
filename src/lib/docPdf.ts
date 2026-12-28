@@ -9,7 +9,7 @@ const PAGE_W = 595.28, PAGE_H = 841.89, MARGIN = 39.69
 /** The width of the printed content in CSS pixels (A4 is 210 mm; 96 px to the inch), and how many pixels fit on one page. */
 const CSS_W = Math.round((210 - 28) / 25.4 * 96), CSS_H = Math.floor((297 - 28) / 25.4 * 96)
 
-export interface PdfPage { jpeg: Uint8Array; w: number; h: number; drawW: number; drawH: number; /** the picture is the whole page, edge to edge (a customer document) */ full?: boolean }
+export interface PdfPage { jpeg: Uint8Array; w: number; h: number; drawW: number; drawH: number; /** the picture is the whole page, edge to edge (a customer document) */ full?: boolean; /** the paper lies on its side, for a report with many columns */ side?: boolean }
 
 /** A PDF of picture pages (each a JPEG placed at the top-left margin). Small and valid: header, objects, cross-reference table, trailer. */
 export function imagesPdf(pages: PdfPage[], title = ''): Uint8Array {
@@ -26,9 +26,9 @@ export function imagesPdf(pages: PdfPage[], title = ''): Uint8Array {
   obj(3, [`<< /Title ${pdfText(title)} /Producer (PROfix) >>`])
   pages.forEach((p, i) => {
     const n = 4 + i * 3
-    const edge = p.full ? 0 : MARGIN
-    const draw = `q ${p.drawW.toFixed(2)} 0 0 ${p.drawH.toFixed(2)} ${edge.toFixed(2)} ${(PAGE_H - edge - p.drawH).toFixed(2)} cm /Im0 Do Q`
-    obj(n, [`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PAGE_W} ${PAGE_H}] /Resources << /XObject << /Im0 ${n + 1} 0 R >> >> /Contents ${n + 2} 0 R >>`])
+    const edge = p.full ? 0 : MARGIN, [pw, ph] = p.side ? [PAGE_H, PAGE_W] : [PAGE_W, PAGE_H]
+    const draw = `q ${p.drawW.toFixed(2)} 0 0 ${p.drawH.toFixed(2)} ${edge.toFixed(2)} ${(ph - edge - p.drawH).toFixed(2)} cm /Im0 Do Q`
+    obj(n, [`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pw} ${ph}] /Resources << /XObject << /Im0 ${n + 1} 0 R >> >> /Contents ${n + 2} 0 R >>`])
     obj(n + 1, [`<< /Type /XObject /Subtype /Image /Width ${p.w} /Height ${p.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${p.jpeg.length} >>\nstream\n`, p.jpeg, '\nendstream'])
     obj(n + 2, [`<< /Length ${draw.length} >>\nstream\n${draw}\nendstream`])
   })
@@ -40,6 +40,14 @@ export function imagesPdf(pages: PdfPage[], title = ''): Uint8Array {
   const out = new Uint8Array(size); let at = 0
   for (const b of parts) { out.set(b, at); at += b.length }
   return out
+}
+
+/** How a report of this content width goes on paper: upright as it is; with more columns than fit, on its side; and wider than
+ *  that, drawn smaller until the last column is on the page (28 Dec: the last columns of Batches & Expiry were cut off). */
+export function paperFor(content: number): { w: number; h: number; side: boolean } {
+  if (content <= CSS_W + 1) return { w: CSS_W, h: CSS_H, side: false }
+  const w = Math.max(CSS_H, Math.ceil(content))
+  return { w, h: Math.floor(CSS_W * w / CSS_H), side: true }
 }
 
 /** Where a page may end: under a table row, a box or a paragraph. Takes the lowest one that still fits on the page. */
@@ -78,7 +86,8 @@ async function paperPdf(doc: Document, f: HTMLIFrameElement, title: string): Pro
   const { default: html2canvas } = await import('html2canvas-pro')
   const page = doc.querySelector<HTMLElement>('.pp')!
   // the page starts at its own top edge and is only as tall as what is on it
-  const fix = doc.createElement('style'); fix.textContent = 'body{background:#fff!important}.pp{min-height:0!important;margin:0!important;width:794px!important}.pp-main{padding-left:53px!important;padding-right:53px!important}'
+  // the page's typeface goes up to 600: plain bold (700) would be measured in one weight and painted in another
+  const fix = doc.createElement('style'); fix.textContent = ':where(b,strong,h1,h2,h3,th){font-weight:600}body{background:#fff!important}.pp{min-height:0!important;margin:0!important;width:794px!important}.pp-main{padding-left:53px!important;padding-right:53px!important}'
   doc.head.appendChild(fix)
   // whole-pixel columns: a fraction of a pixel between two filled cells shows as a line
   for (const t of Array.from(page.querySelectorAll('table'))) {
@@ -123,6 +132,13 @@ async function paperPdf(doc: Document, f: HTMLIFrameElement, title: string): Pro
   return imagesPdf(pages, title)
 }
 
+/** The picture is painted with the fonts of the app's own page, while the words are placed with the fonts of the document. A
+ *  weight the app has not shown yet (the first PDF after signing in) would be painted in another typeface, with the spaces
+ *  between words lost: so every weight the document uses is loaded in the app first. */
+async function sameFonts(doc: Document) {
+  const text = doc.body.textContent || ' '
+  try { await Promise.all(Array.from(doc.fonts).filter(f => f.status === 'loaded').map(f => document.fonts.load(`${f.style} ${f.weight} 16px ${f.family}`, text))) } catch { /* no font loading API */ }
+}
 /** The document's printable HTML as a PDF file. */
 export async function htmlToPdf(html: string, title = ''): Promise<Uint8Array> {
   const { default: html2canvas } = await import('html2canvas-pro')
@@ -139,24 +155,31 @@ export async function htmlToPdf(html: string, title = ''): Promise<Uint8Array> {
     await new Promise(r => setTimeout(r, 30))
     await Promise.all(Array.from(doc.images).map(im => im.complete ? null : new Promise(r => { im.onload = im.onerror = r })))
     try { await (doc as Document & { fonts?: FontFaceSet }).fonts?.ready } catch { /* no font loading API */ }
+    await sameFonts(doc)
     if (doc.querySelector('.pp')) { f.style.width = `${FULL_W}px`; return await paperPdf(doc, f, title) }
     const body = doc.body
+    const paper = paperFor(Math.max(body.scrollWidth, doc.documentElement.scrollWidth, ...Array.from(body.querySelectorAll('table')).map(x => x.getBoundingClientRect().right + parseFloat(getComputedStyle(body).marginRight || '0'))))
+    if (paper.side) f.style.width = `${paper.w}px`
     const total = Math.ceil(Math.max(body.scrollHeight, doc.documentElement.scrollHeight))
     f.style.height = `${total}px`
     const bottoms = Array.from(body.querySelectorAll('tr, .box, .note, .grid, .end, .sig, .aging, .top, p, h1, h2, pre, .foot, table'))
       .map(e => (e as HTMLElement).getBoundingClientRect().bottom + 2)
     const scale = 2
-    const canvas = await html2canvas(body, { scale, backgroundColor: '#ffffff', useCORS: true, logging: false, width: CSS_W, windowWidth: CSS_W, height: total, windowHeight: total })
-    const cuts = [...pageBreaks(bottoms, total), total]
+    // one picture for a short report; a long one is taken a few pages at a time, as a browser limits how tall a picture may be
+    const shoot = (y: number, height: number) => html2canvas(body, { scale, backgroundColor: '#ffffff', useCORS: true, logging: false, y, width: paper.w, windowWidth: paper.w, height, windowHeight: total })
+    const BAND = 5 * paper.h
+    let canvas = await shoot(0, Math.min(total, BAND)), from = 0
+    const cuts = [...pageBreaks(bottoms, total, paper.h), total]
     const pages: PdfPage[] = []; let top = 0
     for (const cut of cuts) {
       const hCss = Math.max(1, cut - top)
-      const c = document.createElement('canvas'); c.width = Math.round(CSS_W * scale); c.height = Math.round(hCss * scale)
+      const c = document.createElement('canvas'); c.width = Math.round(paper.w * scale); c.height = Math.round(hCss * scale)
       const g = c.getContext('2d')!; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height)
-      g.drawImage(canvas, 0, Math.round(top * scale), c.width, c.height, 0, 0, c.width, c.height)
+      if (cut > from + BAND) { from = top; canvas = await shoot(from, Math.min(total - from, BAND)) }
+      g.drawImage(canvas, 0, Math.round((top - from) * scale), c.width, c.height, 0, 0, c.width, c.height)
       const jpeg = dataUrlBytes(c.toDataURL('image/jpeg', 0.88))
-      const drawW = PAGE_W - 2 * MARGIN
-      pages.push({ jpeg, w: c.width, h: c.height, drawW, drawH: drawW * hCss / CSS_W })
+      const drawW = (paper.side ? PAGE_H : PAGE_W) - 2 * MARGIN
+      pages.push({ jpeg, w: c.width, h: c.height, drawW, drawH: drawW * hCss / paper.w, side: paper.side })
       top = cut
     }
     return imagesPdf(pages, title)
@@ -169,6 +192,15 @@ const dataUrlBytes = (u: string) => { const bin = atob(u.slice(u.indexOf(',') + 
 export const touchDevice = () => typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches && typeof navigator !== 'undefined' && 'share' in navigator
 export const pdfFile = (bytes: Uint8Array, name: string) => new File([bytes as BlobPart], name, { type: 'application/pdf' })
 export const canShareFile = (file: File) => { try { return touchDevice() && !!navigator.canShare?.({ files: [file] }) } catch { return false } }
+
+export const canShareFiles = (files: File[]) => { try { return touchDevice() && !!navigator.canShare?.({ files }) } catch { return false } }
+/** On a computer whose browser can hand files to its apps (Chrome and Edge on Windows, Safari on a Mac): the share window,
+ *  where the WhatsApp app can be picked, gets the PDF itself. */
+export const canShareFromComputer = (file: File) => { try { return !touchDevice() && typeof navigator !== 'undefined' && !!navigator.canShare?.({ files: [file] }) } catch { return false } }
+export async function sharePdf(x: { bytes: Uint8Array; name: string; text: string }): Promise<'shared' | 'cancelled' | 'failed'> {
+  try { await navigator.share({ files: [pdfFile(x.bytes, x.name)], text: x.text, title: x.name }); return 'shared' }
+  catch (e) { return (e as Error)?.name === 'AbortError' ? 'cancelled' : 'failed' }
+}
 
 /** Send the PDF with the message: the share sheet on a phone (file and text together), otherwise download the PDF and
  *  open WhatsApp with the text. Must be called straight from the click, with the PDF already made, so the browser lets

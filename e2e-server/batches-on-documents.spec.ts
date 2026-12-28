@@ -61,7 +61,7 @@ test.beforeAll(async ({ browser }) => {
   trf = await post(page, '/transfers', { fromWh: DXB, toWh: SHJ, lines: [{ sku: paint, qty: 6 }] }); await post(page, `/transfers/${trf.id}/dispatch`)
   plain = await post(page, '/purchase-bills', { supplierId: 's4', supplierInvoiceNo: `ONE-${n}`, wh: DXB, lines: [{ sku: grout, qty: 3, unitPrice: '5', batches: [lot('G1', 3)] }, { sku: 'LED-12', qty: 1, unitPrice: '30' }] })
   // the longest batch numbers a supplier prints, in two batches, on all four documents
-  wide = await item(`BOW-${n}`, `Waterproofing membrane self-adhesive, torch-applied, mineral finish ${n}`, { hasExpiry: true })
+  wide = await item(`BOW-${n}`, `Waterproofing membrane self-adhesive, torch-applied, mineral finish ${n}`, { hasExpiry: true, units: [{ uom: 'BOX', factor: '12' }, { uom: 'CTN', factor: '144' }] }) // sold in packs too: "6 CTN 11 BOX 4 PCS (1,000 PCS)" makes the longest line
   const two = [{ batchNo: `${LONG}A`, qty: 1200, expiryDate: day(300) }, { batchNo: `${LONG}B`, qty: 800, expiryDate: day(310) }]
   const wb = await post(page, '/purchase-bills', { supplierId: 's4', supplierInvoiceNo: `WIDE-${n}`, wh: DXB, lines: [{ sku: wide, qty: 2000, unitPrice: '9', batches: two }] })
   const ws = await post(page, '/credit-notes', { customerId: 'c1', wh: DXB, reason: 'Surplus', lines: [{ sku: wide, qty: 2000, unitPrice: '18', returnQty: 2000, returnBatches: two }] })
@@ -120,7 +120,7 @@ test.describe('on a phone', () => {
 for (const [name, size] of [['desktop', { width: 1366, height: 768 }], ['tablet', { width: 820, height: 1180 }], ['phone', { width: 360, height: 740 }]] as const) test(`Very long batch numbers stay in their boxes on a ${name}`, async ({ page }) => {
   await page.setViewportSize(size); await signIn(page, 'layla')
   for (const [kind, id] of long) {
-    await panel(page, kind, id); const rows = at(page, `${kind}-lot-${wide}`); await expect(rows.first()).toBeVisible()
+    await panel(page, kind, id); const rows = at(page, `${kind}-lot-${wide}`); await expect(rows.first()).toBeVisible(); if (kind !== 'transfer') await expect(rows.first()).toContainText(/CTN .*PCS\)/)
     await tidy(page, `${kind}-lot-${wide}`, await rows.count());
     // no table on the document is wider than the card it is in, nor off the screen
     expect(await drawer(page).locator('section.card table').evaluateAll(ts => ts.filter(t => { const box = (t.closest('.dt-scroll') ?? t).getBoundingClientRect(), c = t.closest('section.card')!.getBoundingClientRect(); return box.width > 0 && (box.right > c.right + 1 || box.left < c.left - 1 || c.right > innerWidth + 1) }).map(t => t.dataset.testid ?? t.textContent!.slice(0, 40)))).toEqual([])
