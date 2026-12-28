@@ -40,7 +40,7 @@ function Rates({ c, put, k }: { c: Extract<Component, { method: 'product' }>; pu
         <td><Pick value={r.by} onChange={by => set(i, { by, id: '' })} list={[{ id: 'item', label: 'Item' }, { id: 'category', label: 'Category' }, { id: 'brand', label: 'Brand' }]} testid={`${k}-by-${i}`} /></td>
         <td>{r.by === 'item' ? <ItemSelect value={r.id} onChange={id => set(i, { id })} testid={`${k}-of-${i}`} /> : r.by === 'category' ? <CategorySelect value={r.id} onChange={id => set(i, { id })} blank="Choose…" testid={`${k}-of-${i}`} /> : <ListSelect list="brand" value={r.id} onChange={id => set(i, { id })} blank="Choose…" testid={`${k}-of-${i}`} />}</td>
         <td><Pick value={r.pay} onChange={pay => set(i, { pay })} list={[{ id: 'rate', label: '%' }, { id: 'unit', label: 'AED per unit' }]} testid={`${k}-pay-${i}`} /></td>
-        <td><Num value={r.rate} onChange={rate => set(i, { rate })} testid={`${k}-rrate-${i}`} label="Rate" /></td>
+        <td><Num value={r.rate} onChange={rate => set(i, { rate })} testid={`${k}-rrate-${i}`} label="Rate" placeholder="Rate" /></td>
         <td>{c.rates.length > 1 && <button type="button" className="icon-btn" onClick={() => put({ ...c, rates: c.rates.filter((_, j) => j !== i) })} aria-label={tf('Remove line {n}', { n: i + 1 })}><Trash2 size={15} /></button>}</td></tr>)}</tbody></table>
     <Btn size="sm" icon={<Plus size={14} />} onClick={() => put({ ...c, rates: [...c.rates, { by: c.rates.at(-1)?.by ?? 'item', id: '', pay: c.rates.at(-1)?.pay ?? 'rate', rate: '' }] })} data-testid={`${k}-rate-add`}>Add a product</Btn>
     <p className="small muted">{t('An item\'s own rate comes first, then its category, then its brand, then the rate for everything else.')}</p>
