@@ -31,7 +31,7 @@ import { returnable } from '../lib/buying'
 import { returnableOnInvoice } from '../lib/selling'
 import { invoicesFirst } from '../lib/docOrder'
 import { unbilledReceipts } from '../lib/accounting'
-import { fmtAED, fmtDate, fmtQty, round2, today } from '../lib/util'
+import { fmtAED, fmtDate, fmtQty, round2, today, round4 } from '../lib/util'
 import { frozen } from '../lib/freeze'
 import { FrozenBanner, PartyRating } from './PartyRating'
 
@@ -220,7 +220,7 @@ export function BillMulti({ supplierId, poIds, fromForm, draft }: { supplierId?:
             <td className="sel-cell"><SelCheck state={lineOn(r)} onChange={() => setOffLines(s => toggleSel(s, k(r)))} label={`${r.docNo} ${t('line')} ${r.lineNo}`} testid={`bill-multi-line-on-${r.docNo}-${r.lineNo}`} /></td>
             <td>{r.docNo} · {r.lineNo}</td><td><b>{r.sku}</b> <span className="muted">{r.name}</span></td><ItemCols sku={r.sku} desc={r.description} /><td className="num"><span>{fmtQty(r.toBill)}<Packs sku={r.sku} qty={r.toBill} /></span></td>
             <td className="num"><input type="number" className="amt" min={0} max={r.toBill} disabled={!lineOn(r)} value={qty[k(r)] ?? String(r.toBill)} onChange={e => setQty(x => ({ ...x, [k(r)]: e.target.value }))} aria-label={`${t('Bill now')} ${r.docNo} ${t('line')} ${r.lineNo}`} data-testid={`bill-multi-qty-${r.docNo}-${r.lineNo}`} /></td>
-            <td className="num"><input type="number" className="amt" min={0} step="0.01" disabled={!lineOn(r)} value={price[k(r)] ?? String(r.unitPrice)} onChange={e => setPrice(x => ({ ...x, [k(r)]: e.target.value }))} aria-label={`${t('Unit price')} ${r.docNo} ${t('line')} ${r.lineNo}`} data-testid={`bill-multi-price-${r.docNo}-${r.lineNo}`} /></td><td className="num lc-incl" data-label={t('With tax')}><WithTax bare sku={r.sku} excl={Number(price[k(r)] ?? r.unitPrice)} rate={rateFor(r.sku, r.taxCode)} disabled={!lineOn(r)} onExcl={v => setPrice(x => ({ ...x, [k(r)]: String(v) }))} testid={`bill-multi-price-tax-${r.docNo}-${r.lineNo}`} /></td></tr>)}</tbody></table>
+            <td className="num"><input type="number" className="amt" min={0} step="0.01" disabled={!lineOn(r)} value={price[k(r)] ?? String(round4(r.unitPrice))} onChange={e => setPrice(x => ({ ...x, [k(r)]: e.target.value }))} aria-label={`${t('Unit price')} ${r.docNo} ${t('line')} ${r.lineNo}`} data-testid={`bill-multi-price-${r.docNo}-${r.lineNo}`} /></td><td className="num lc-incl" data-label={t('With tax')}><WithTax bare sku={r.sku} excl={Number(price[k(r)] ?? r.unitPrice)} rate={rateFor(r.sku, r.taxCode)} disabled={!lineOn(r)} onExcl={v => setPrice(x => ({ ...x, [k(r)]: String(v) }))} testid={`bill-multi-price-tax-${r.docNo}-${r.lineNo}`} /></td></tr>)}</tbody></table>
         <AdjustTotals sum={sum} a={adj} id="bill-multi" testid="bill-multi-totals" fx={first?.currency ? { currency: first.currency, rate: Number(first.fxRate) } : undefined} />
         {over && <p className="field-error" data-testid="bill-multi-over">{over.sku} on {over.docNo}: {tf('only {n} is received and not yet billed.', { n: fmtQty(over.toBill) })}</p>}
         {!ref.trim() && sending.length > 0 && <p className="muted small" data-testid="bill-multi-need-ref">{t("Enter the supplier's invoice number to save the bill.")}</p>}

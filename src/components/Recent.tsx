@@ -34,6 +34,10 @@ export function describe(idx: Index, s: DrawerSpec): { title: string; type: stri
     case 'po': { const x = by(d.pos, s.id); return x ? { title: `${x.no} · ${name(x.supplierId)}`, type: 'Purchase order' } : null }
     case 'bill': { const x = by(d.bills, s.id); return x ? { title: `${x.no} · ${name(x.supplierId)}`, type: 'Purchase bill' } : null }
     case 'payment': { const x = by(d.payments, s.id); return x ? { title: `${x.no} · ${name(x.partyId)}`, type: x.kind === 'receipt' ? 'Customer receipt' : x.kind === 'supplier' ? 'Supplier payment' : 'Payment' } : null }
+    case 'deposit': {
+      if (s.side === 'customer') { const x = by(d.customerAdvances, s.id); return x ? { title: `${x.no} · ${name(x.customerId)}`, type: 'Customer advance' } : null }
+      const x = by(d.supplierAdvances, s.id); return x ? { title: `${x.no} · ${name(x.supplierId)}`, type: 'Supplier advance' } : null
+    }
     case 'transfer': { const x = by(d.transfers, s.id); return x ? { title: x.no, type: 'Stock transfer' } : null }
     case 'srn': { const x = by(d.salesReturns, s.id); return x ? { title: x.no, type: 'Sales return' } : null }
     case 'prn': { const x = by(d.purchaseReturns, s.id); return x ? { title: x.no, type: 'Purchase return' } : null }

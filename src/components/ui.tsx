@@ -12,7 +12,7 @@ import { BarChart3, Pencil, X, ExternalLink, ChevronLeft, ChevronRight, CheckCir
 import { useApp, useScope } from '../lib/store'
 import { useBackLayer } from '../lib/backLayer'
 import { cx, fmtDate } from '../lib/util'
-import { getLang, t, tStatus, tAttr } from '../lib/i18n'
+import { getLang, t, tf, tStatus, tAttr } from '../lib/i18n'
 import { DrawerReset } from './drawerReset'
 import { DrawerSpecOf } from './drawerSpec'
 import { FormHelp } from './FormHelp'
@@ -339,10 +339,10 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
             <h2>{typeof title === 'string' ? t(title) : title}</h2>
             {subtitle && <div className="drawer-sub">{subtitleText(subtitle)}</div>}
           </div>
-          {nav && <div className="doc-nav" role="group" aria-label={`${nav.label} ${nav.pos} of ${nav.total}`}>
+          {nav && <div className="doc-nav" role="group" aria-label={tf('{what} {n} of {total}', { what: t(nav.label), n: nav.pos, total: nav.total })}>
             <span className="doc-pos" data-testid="doc-pos">{t(nav.label)} <b>{nav.pos}</b> {t('of')} {nav.total}</span>
-            <button className="icon-btn sm" onClick={nav.prev} disabled={!nav.prev} aria-label={`Previous ${nav.label.toLowerCase()}`} data-testid="doc-prev"><ChevronLeft size={18} /></button>
-            <button className="icon-btn sm" onClick={nav.next} disabled={!nav.next} aria-label={`Next ${nav.label.toLowerCase()}`} data-testid="doc-next"><ChevronRight size={18} /></button>
+            <button className="icon-btn sm" onClick={nav.prev} disabled={!nav.prev} aria-label={tf('Previous {what}', { what: getLang() === 'ar' ? t(nav.label) : nav.label.toLowerCase() })} data-testid="doc-prev"><ChevronLeft size={18} /></button>
+            <button className="icon-btn sm" onClick={nav.next} disabled={!nav.next} aria-label={tf('Next {what}', { what: getLang() === 'ar' ? t(nav.label) : nav.label.toLowerCase() })} data-testid="doc-next"><ChevronRight size={18} /></button>
           </div>}
           {(topActs || canCopy) && <div className="drawer-top-actions" data-testid="drawer-top-actions">{topActs}{canCopy && <CopyDoc perm={copy} />}</div>}
           {!missing && (edit || del || remove) && <EditDelete edit={<>{edit}{del && <PostedAmend type={del.type} id={del.id} e={postedEdit} />}</>} remove={remove} slot={setDelSlot} />}

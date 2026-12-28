@@ -16,7 +16,7 @@ import {
   type SMaterialRequest, type SRfq, type SScorecard, type SLc, type STrustReceipt, type SLcBill,
 } from '../lib/server'
 import { AddSupplierBtn } from '../drawers/Buying'
-import { LineEditor, type EditLine, lineDesc, Actions } from '../drawers/common'
+import { LineEditor, type EditLine, lineDesc, Actions, SaveNeeds } from '../drawers/common'
 import { DataTable } from '../components/DataTable'
 import { Kpi } from '../components/Kpi'
 import { Btn, PageHeader, Section, Field, Badge, StatusBadge, EmptyState, FormCtl, Drawer, DocFacts } from '../components/ui'
@@ -71,7 +71,7 @@ function MrFields({ form, setForm, onSaved, own }: { /** the title of a panel of
           <Field label="What for?" wide><input value={form.purpose} onChange={e => setForm({ ...form, purpose: e.target.value })} placeholder={tAttr('e.g. Site stock for Al Qasimia school fit-out')} data-testid="mr-purpose" /></Field>
         </div>
         <LineEditor wh={form.wh} side="stock" lines={form.lines} onChange={lines => setForm({ ...form, lines })} />
-  </>, saveBtn = <Btn variant="primary" disabled={busy} onClick={save} data-testid="mr-save">Save</Btn>
+  </>, noLine = !form.lines.some(l => l.sku && l.qty > 0), saveBtn = <><SaveNeeds needs={[noLine && 'an item line']} /><Btn variant="primary" disabled={busy || noLine} onClick={save} data-testid="mr-save">Save</Btn></>
   if (own) return <Drawer wide title={own} footer={<Actions>{saveBtn}</Actions>}>{fields}</Drawer>
   return <>{fields}
         <div className="inline-form">{saveBtn}{form.editId ? <Btn onClick={() => setForm(null)} data-testid="mr-edit-cancel">Cancel</Btn> : <FormCtl dirty={JSON.stringify(form) !== JSON.stringify(blank())} onReset={() => setForm(blank())} onCancel={() => setForm(null)} />}</div>

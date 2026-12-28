@@ -28,11 +28,12 @@ const SPEC: Record<string, () => DrawerSpec> = {
   project: () => ({ kind: 'project', id: first(d.projects) }), quote: () => ({ kind: 'quote', id: first(d.quotations) }), rfq: () => ({ kind: 'rfq', id: first(d.rfqs) }),
   service: () => ({ kind: 'service', id: first(d.serviceCalls) }), so: () => ({ kind: 'so', id: first(d.salesOrders) }), srn: () => ({ kind: 'srn', id: first(d.salesReturns) }),
   ste: () => ({ kind: 'ste', id: first(d.stockEntries) }), transfer: () => ({ kind: 'transfer', id: first(d.transfers) }), wo: () => ({ kind: 'wo', id: first(d.workOrders) }),
-  retreq: () => ({ kind: 'retreq', id: 'rr-1' }),
+  retreq: () => ({ kind: 'retreq', id: 'rr-1' }), deposit: () => ({ kind: 'deposit', side: 'customer', id: 'adv-test' }),
 }
 
 test('every record panel with its own address is named in Recent, with its number and a kind', () => {
   d.grns = [grn as never]
+  d.customerAdvances = [{ id: 'adv-test', no: 'ADV-T-1', date: d.pos[0]!.date, customerId: d.customers[0]!.id, amount: 100 } as never]
   const ix = buildIndex(d)
   noteRecent('retreq', 'rr-1', 'RR-2026-00001 · Gulf Spark Contracting LLC', 'Return request')
   for (const kind of Object.keys(RECORD_PANELS)) {
