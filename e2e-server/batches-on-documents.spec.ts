@@ -11,7 +11,8 @@ const n = uniq(), day = (d: number) => new Date(Date.now() + 4 * 3600000 + d * 8
 const said = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' }).replace('Sept', 'Sep')
 const SHJ = 'WH-SHJ', DXB = 'WH-DXB-MAIN'
 const at = (page: Page, id: string) => page.getByTestId(id)
-let paint = '', grout = '', billNo = '', srn: Row, prn: Row, trf: Row, plain: Row
+let paint = '', grout = '', wide = '', billNo = '', srn: Row, prn: Row, trf: Row, plain: Row
+const long: [string, string][] = [], LONG = `LOT-2026-JEBELALI-EXTRALONG-${n}`.slice(0, 40)
 const lot = (b: string, qty: number, exp?: string) => ({ batchNo: `${b}-${n}`, qty, ...(exp ? { expiryDate: exp } : {}) })
 const add = async (page: Page, sku: string, qty: number) => { await page.getByTestId('line-add-item').last().selectOption(sku); await at(page, `qty-${sku}`).fill(String(qty)) }
 const part = async (page: Page, i: number, batch: string, qty?: number, exp?: string) => {
@@ -29,6 +30,21 @@ const tidy = async (page: Page, id: string, count: number) => {
     const b = (await rows.nth(i).boundingBox())!, w = page.viewportSize()!.width
     expect(b.x).toBeGreaterThanOrEqual(0); expect(b.x + b.width).toBeLessThanOrEqual(w + 0.5); expect(b.y).toBeGreaterThanOrEqual(last - 0.5); last = b.y + b.height
     expect(await rows.nth(i).evaluate(e => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1)
+    // the text stays inside its own cell, and the cell inside its table and the panel (28 Dec: nothing jumps out of its box)
+    expect(await rows.nth(i).evaluate(e => {
+      const r = document.createRange(); r.selectNodeContents(e); const t = r.getBoundingClientRect(), out: string[] = []
+      for (const [name, box] of [['cell', e.closest('td')], ['table', e.closest('table')], ['card', e.closest('section')]] as const) {
+        const q = box?.getBoundingClientRect(); if (q && (t.left < q.left - 1 || t.right > q.right + 1 || t.top < q.top - 1 || t.bottom > q.bottom + 1)) out.push(name)
+      }
+      // the whole table keeps inside its card, unless it has a scroll box of its own
+      const tab = e.closest('table')!, card = tab.closest('section')!.getBoundingClientRect(), w = tab.getBoundingClientRect()
+      if (!tab.closest('.dt-scroll') && (w.left < card.left - 1 || w.right > card.right + 1)) out.push(`table is ${Math.round(w.width)} wide in a card of ${Math.round(card.width)}`)
+      const sc = tab.closest('.dt-scroll'), b = (sc ?? tab).getBoundingClientRect()
+      if (b.left < -1 || b.right > window.innerWidth + 1) out.push('table runs off the screen')
+      // a transfer and a goods receipt have nine columns: on a tablet they may scroll inside their card
+      if (sc && sc.scrollWidth > sc.clientWidth + 1 && !/transfer|grn/.test(tab.dataset.testid ?? '')) out.push(`needs ${sc.scrollWidth}, has ${sc.clientWidth}`)
+      return out
+    }), 'batch text outside its box').toEqual([])
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
 }
@@ -44,6 +60,15 @@ test.beforeAll(async ({ browser }) => {
   prn = await post(page, '/purchase-returns', { supplierId: 's4', wh: DXB, reason: 'Damaged tins', lines: [{ sku: paint, qty: 7, unitPrice: '9' }] })
   trf = await post(page, '/transfers', { fromWh: DXB, toWh: SHJ, lines: [{ sku: paint, qty: 6 }] }); await post(page, `/transfers/${trf.id}/dispatch`)
   plain = await post(page, '/purchase-bills', { supplierId: 's4', supplierInvoiceNo: `ONE-${n}`, wh: DXB, lines: [{ sku: grout, qty: 3, unitPrice: '5', batches: [lot('G1', 3)] }, { sku: 'LED-12', qty: 1, unitPrice: '30' }] })
+  // the longest batch numbers a supplier prints, in two batches, on all four documents
+  wide = await item(`BOW-${n}`, `Waterproofing membrane self-adhesive, torch-applied, mineral finish ${n}`, { hasExpiry: true })
+  const two = [{ batchNo: `${LONG}A`, qty: 1200, expiryDate: day(300) }, { batchNo: `${LONG}B`, qty: 800, expiryDate: day(310) }]
+  const wb = await post(page, '/purchase-bills', { supplierId: 's4', supplierInvoiceNo: `WIDE-${n}`, wh: DXB, lines: [{ sku: wide, qty: 2000, unitPrice: '9', batches: two }] })
+  const ws = await post(page, '/credit-notes', { customerId: 'c1', wh: DXB, reason: 'Surplus', lines: [{ sku: wide, qty: 2000, unitPrice: '18', returnQty: 2000, returnBatches: two }] })
+  const wp = await post(page, '/purchase-returns', { supplierId: 's4', wh: DXB, reason: 'Damaged', lines: [{ sku: wide, qty: 2500, unitPrice: '9' }] })
+  const wt = await post(page, '/transfers', { fromWh: DXB, toWh: SHJ, lines: [{ sku: wide, qty: 1400 }] }); await post(page, `/transfers/${wt.id}/dispatch`)
+  const wg = await post(page, '/goods-receipts', { supplierId: 's4', wh: DXB, deliveryNote: `WG-${n}`, lines: [{ sku: wide, qty: 2000, unitCost: '9', batches: two }] })
+  long.push(['grn', wg.id], ['bill', wb.id], ['srn', ws.id], ['prn', wp.id], ['transfer', wt.id])
   await page.close()
 })
 
@@ -90,4 +115,15 @@ test.describe('on a phone', () => {
     if (await page.locator('html').getAttribute('dir') !== 'rtl') await at(page, 'lang-toggle').click()
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl'); await four(page, 'p2-arabic')
   })
+})
+
+for (const [name, size] of [['desktop', { width: 1366, height: 768 }], ['tablet', { width: 820, height: 1180 }], ['phone', { width: 360, height: 740 }]] as const) test(`Very long batch numbers stay in their boxes on a ${name}`, async ({ page }) => {
+  await page.setViewportSize(size); await signIn(page, 'layla')
+  for (const [kind, id] of long) {
+    await panel(page, kind, id); const rows = at(page, `${kind}-lot-${wide}`); await expect(rows.first()).toBeVisible()
+    await tidy(page, `${kind}-lot-${wide}`, await rows.count());
+    // no table on the document is wider than the card it is in, nor off the screen
+    expect(await drawer(page).locator('section.card table').evaluateAll(ts => ts.filter(t => { const box = (t.closest('.dt-scroll') ?? t).getBoundingClientRect(), c = t.closest('section.card')!.getBoundingClientRect(); return box.width > 0 && (box.right > c.right + 1 || box.left < c.left - 1 || c.right > innerWidth + 1) }).map(t => t.dataset.testid ?? t.textContent!.slice(0, 40)))).toEqual([])
+    await rows.first().evaluate(e => e.scrollIntoView({ block: 'center' })); await shot(page, `L-${name}-${kind}`)
+  }
 })
