@@ -3,6 +3,7 @@
  * less on some lines with a reason, or rejects with a reason; it dispatches with the vehicle and driver and prints a dispatch
  * note; the receiving branch receives line by line and reports what is short or damaged, which stays in transit until the
  * sender takes it back or Owner or Finance writes it off. A transfer sent without a request can be refused on arrival. */
+import { DocWhatsApp } from '../components/WhatsApp'
 import { ItemFacts, ItemCols, ItemHeads } from '../components/ItemFacts'
 import { usePages } from '../components/PagedRows'
 import { PRINT_TAGLINE } from '../lib/brand'
@@ -157,6 +158,7 @@ export function TransferRequestButtons({ t, fromName, toName, ask: [, setAsk] }:
     {may('return') && <Btn perm={['inventory', 'post']} icon={<Undo2 size={16} />} disabled={busy} data-testid="trq-return" onClick={() => open('return')}>{tx('Take back short goods')}</Btn>}
     {may('write_off') && <Btn perm={['finance', 'post']} variant="danger" icon={<Trash2 size={16} />} disabled={busy} data-testid="trq-writeoff" onClick={() => open('write_off')}>{tx('Write off short goods')}</Btn>}
     {t.dispatch && <Btn icon={<Printer size={16} />} onClick={note} data-testid="trq-print">{tx('Print dispatch note')}</Btn>}
+    {t.dispatch && <DocWhatsApp testid="trq-wa" print={note} doc={() => ({ label: 'Stock transfer dispatch note', no: t.no, docId: t.id, date: fmtDate(t.dispatch!.date) })} />}
 
   </>
 }

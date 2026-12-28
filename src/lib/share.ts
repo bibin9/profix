@@ -6,7 +6,7 @@ import { writeSheet, type XCell, type XRow } from './xlsx'
 import { csvEscape } from './util'
 import { logoTag } from './letterhead'
 
-export interface ShareTable { caption: string; header: string[]; rows: { cells: string[]; bold?: boolean }[] }
+export interface ShareTable { caption: string; header: string[]; rows: { cells: string[]; bold?: boolean; /** what a quantity is in cartons and boxes, by column: under the number on the page, never in it */ packs?: Record<number, string> }[] }
 export interface ShareReport { title: string; subtitle: string; company: string; /** the company's logo, on the page and PDF */ logo?: string; tables: ShareTable[] }
 
 /** "AED 1,234.50", "-1,200", "(350.00)", "12 PCS" → a number; "36.3%", dates, names and dashes stay text. */
@@ -61,7 +61,11 @@ export function readReport(root: ParentNode, title: string, subtitle: string, co
     if (!(tb as HTMLElement).offsetParent && typeof (tb as HTMLElement).offsetParent !== 'undefined') continue
     const text = (el: Element) => {
       const c = el.cloneNode(true) as HTMLElement
+      // a tick box to pick a row says nothing in a report (it read as "on")
+      c.querySelectorAll('input[type=checkbox], input[type=radio]').forEach(x => x.remove())
       c.querySelectorAll('input, select').forEach(i => { const v = (i as HTMLInputElement).value; i.replaceWith(document.createTextNode(v)) })
+      // a quantity keeps its number alone: "324" with "2 CTN 3 BOX" under it read as one text, which Excel could not add up (28 Dec)
+      c.querySelectorAll('.packs-said').forEach(x => x.remove())
       c.querySelectorAll('button.row-acts, .row-acts, [aria-hidden="true"]').forEach(x => x.remove())
       // text of each piece with a space between, so "AED 250K" and a share under it do not run together
       const parts: string[] = []; const walk = (n: Node) => { if (n.nodeType === 3) parts.push(n.textContent ?? ''); else n.childNodes.forEach(walk) }; walk(c)
@@ -69,13 +73,14 @@ export function readReport(root: ParentNode, title: string, subtitle: string, co
       return parts.map(x => x.trim()).filter(Boolean).join(' ').replace(/[\u2066-\u2069]/g, '').replace(/\s+/g, ' ').trim()
     }
     const headRow = tb.querySelector('thead tr:last-child')
-    const header = headRow ? Array.from(headRow.children).filter(c => !c.classList.contains('acts-cell')).map(text) : []
+    const header = headRow ? Array.from(headRow.children).filter(c => !c.classList.contains('acts-cell') && !c.classList.contains('sel-cell')).map(text) : []
     const rows: ShareTable['rows'] = []
     for (const tr of Array.from(tb.querySelectorAll('tbody tr, tfoot tr'))) {
-      const cells = Array.from(tr.children).filter(c => !c.classList.contains('acts-cell')).map(text)
+      const own = Array.from(tr.children).filter(c => !c.classList.contains('acts-cell') && !c.classList.contains('sel-cell')), cells = own.map(text)
+      const packs = Object.fromEntries(own.flatMap((c, i) => { const said = c.querySelector('.packs-said')?.textContent?.trim(); return said ? [[i, said]] : [] }))
       if (!cells.some(Boolean) || tr.querySelector('.empty-cell')) continue
       const bold = !!tr.closest('tfoot') || tr.classList.contains('row-hl') || /^total\b/i.test(cells[0] ?? '') || /\btotal$/i.test(cells[0] ?? '')
-      rows.push({ cells, bold })
+      rows.push({ cells, bold, ...(Object.keys(packs).length ? { packs } : {}) })
     }
     if (!header.length && !rows.length) continue
     const card = tb.closest('.card')
@@ -104,12 +109,15 @@ export function reportCsv(r: ShareReport): string {
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 /** The report as one self-contained HTML page: title lines, then each table, numbers right-aligned, totals in bold. No scripts. */
 export function reportHtml(r: ShareReport): string {
-  const table = (t: ShareTable, first: boolean) => `${first ? '' : `<h2>${esc(t.caption)}</h2>`}<table>${t.header.some(Boolean) ? `<thead><tr>${t.header.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead>` : ''}<tbody>${
-    t.rows.map(x => `<tr${x.bold ? ' class="b"' : ''}>${x.cells.map(c => `<td${typeof parseCell(c) === 'number' ? ' class="n"' : ''}>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`
+  const num = (c: string) => typeof parseCell(c) === 'number', none = (c = '') => /^[-–—]?$/.test(c.trim())
+  // a column of numbers stands on the right as a whole: its heading and its dashes too
+  const right = (t: ShareTable) => t.header.map((_, i) => { const own = t.rows.filter(x => !x.bold).map(x => x.cells[i] ?? '').filter(c => !none(c)); return own.length > 0 && own.every(num) })
+  const table = (t: ShareTable, first: boolean) => { const r = right(t); return `${first ? '' : `<h2>${esc(t.caption)}</h2>`}<table>${t.header.some(Boolean) ? `<thead><tr>${t.header.map((h, i) => `<th${r[i] ? ' class="n"' : ''}>${esc(h)}</th>`).join('')}</tr></thead>` : ''}<tbody>${
+    t.rows.map(x => `<tr${x.bold ? ' class="b"' : ''}>${x.cells.map((c, i) => `<td${num(c) || (r[i] && none(c)) ? ' class="n"' : ''}>${esc(c)}${x.packs?.[i] ? `<div class="pk">${esc(x.packs[i]!)}</div>` : ''}</td>`).join('')}</tr>`).join('')}</tbody></table>` }
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>${esc(r.title)}</title><style>
 body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#0f1b2d;margin:24px}h1{font-size:20px;margin:0 0 4px}h2{font-size:15px;margin:22px 0 6px}
 .rh{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:14px}.rh .lh-logo{flex:none;max-height:56px;max-width:200px;object-fit:contain}.sub{color:#555;font-size:13px}table{border-collapse:collapse;width:100%;font-size:13px}th,td{border:1px solid #d9dee5;padding:5px 8px;text-align:left}
-th{background:#f3f5f8}td.n{text-align:right;font-variant-numeric:tabular-nums}tr.b td{font-weight:700;background:#fafbfc}</style></head><body>
+th{background:#f3f5f8}td.n,th.n{text-align:right}td.n{font-variant-numeric:tabular-nums}div.pk{color:#555;font-size:11px;white-space:nowrap}tr.b td{font-weight:700;background:#fafbfc}</style></head><body>
 <div class="rh"><div><h1>${esc(r.title)}</h1><div class="sub">${esc([r.company, r.subtitle].filter(Boolean).join(' · '))}</div></div>${logoTag(r.logo)}</div>
 ${r.tables.map((t, i) => table(t, i === 0)).join('\n')}
 </body></html>`

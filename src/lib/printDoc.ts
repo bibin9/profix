@@ -15,6 +15,7 @@ import { SERVER } from './server'
 import { ageingRows, type Paper, type PaperParty, type PaperRow } from './customerPaper'
 import { showPaper, viewHtml, type PaperView } from './paperView'
 import { headCss, letterhead } from './letterhead'
+import { draftForPartyStatement } from './whatsapp'
 
 export type DocKind = 'tax-invoice' | 'proforma' | 'credit-note' | 'delivery-note' | 'enquiry' | 'quotation' | 'sales-order'
 const TITLE: Record<DocKind, [string, string]> = {
@@ -212,11 +213,11 @@ export function demoStatement(d: Data, kind: 'customer' | 'supplier', partyId: s
 }
 const fileOf = (d: Data, kind: 'customer' | 'supplier', id: string, what: string, day: string) => `${what}-${(partyOf(d, kind, id)?.code ?? id).replace(/[^\w-]+/g, '-')}-${day}`
 const statementView = (d: Data, kind: 'customer' | 'supplier', partyId: string, from: string, to: string): PaperView =>
-  ({ make: (x, s) => ledgerPaper(x, demoStatement(x, kind, partyId, from, to), s.ageing), ...(kind === 'customer' ? { customerId: partyId } : {}), file: fileOf(d, kind, partyId, 'Statement', to) })
+  ({ make: (x, s) => ledgerPaper(x, demoStatement(x, kind, partyId, from, to), s.ageing), ...(kind === 'customer' ? { customerId: partyId } : {}), file: fileOf(d, kind, partyId, 'Statement', to), wa: x => draftForPartyStatement(x, kind, partyId, from, to, statementOfAccount(x, kind, partyId, from, to).closing) })
 export const statementHtml = (d: Data, kind: 'customer' | 'supplier', partyId: string, from: string, to: string) => viewHtml(d, statementView(d, kind, partyId, from, to))
 
 /** A letter on the same page: a payment reminder. */
-export const letterView = (x: { kind: string; title: [string, string]; no: string; date: string; customerId: string; subject: string; body: string; file: string; amount?: string }): PaperView => ({ customerId: x.customerId, file: x.file,
+export const letterView = (x: { kind: string; title: [string, string]; no: string; date: string; customerId: string; subject: string; body: string; file: string; amount?: string }): PaperView => ({ customerId: x.customerId, file: x.file, wa: null,
   make: d => ({ kind: x.kind, title: x.title, no: x.no, seller: paperSeller(d), party: paperParty(customerOf(d, x.customerId), 'Customer'), facts: [fact('Date', dmy(x.date))], ...(x.amount ? { summary: { label: 'Overdue amount', value: x.amount, late: true } } : {}),
     letter: { subject: x.subject, body: x.body }, cols: [], rows: [], totals: [] }) })
 
