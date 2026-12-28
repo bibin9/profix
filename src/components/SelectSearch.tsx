@@ -7,6 +7,8 @@ import { batchSlot, rowStores, stockReader, type RowStock } from '../lib/ssStock
 import { fmtQty } from '../lib/util'
 import { allNear, compact, wordFound } from '../lib/searchWords'
 import { choose, copyKey, isAction, isShortcut } from '../lib/selectKeys'
+import { lineOf } from '../lib/gridKeys'
+import { undoKey } from '../lib/lineUndo'
 
 /**
  * Type-to-search for every dropdown in the app.
@@ -33,6 +35,13 @@ export const ADD_MANY_EVENT = 'ss-addmany'
  *  (data-cats, JSON [{ id, label, n }]); words typed that match a category offer it above the items, and a tap on it sends
  *  this event (detail: the category's id) so the document opens every item of it as a table. */
 export const CATEGORY_EVENT = 'ss-category'
+/** 28 Dec (client: keyboard only): the list on a document's new line (data-new-line) is left without picking an item: 'back' to
+ *  the line above (Backspace with nothing typed, Esc), or 'next' to what follows the lines (Tab, or Enter with nothing typed). */
+export const LEAVE_EVENT = 'ss-leave'
+/** Lists of records open as soon as a letter or ↓ is pressed; a short list (units, Yes / No) keeps the browser's own keys. */
+const opensByTyping = (s: HTMLSelectElement) => !!lazyListOf(s) || s.hasAttribute('data-type-opens') || s.hasAttribute('data-ms') || (s.options.length > 8 && !!s.closest('.drawer-body, .modal-body, [data-grid-keys]'))
+/** Typed faster than fingers can (a scanner): the cursor then stays where the next barcode goes. */
+const SCAN_MS = 35
 type CatRow = { id: string; label: string; n: number }
 const searchable = (el: EventTarget | null): el is HTMLSelectElement =>
   el instanceof HTMLSelectElement && !el.disabled && !el.multiple && el.size <= 1 && !el.hasAttribute('data-nosearch')
@@ -107,6 +116,8 @@ export function SelectSearch() {
   const input = useRef<HTMLInputElement>(null)
 
   const cur = useRef<HTMLSelectElement | null>(null)
+  /** when the first key of what is typed was pressed */
+  const typing = useRef(0)
   useLayoutEffect(() => { cur.current = el }, [el])
   const open = useCallback((s: HTMLSelectElement, typed = '') => {
     if (cur.current === s) { setEl(null); return } // a second click on the same field closes its list, as before
@@ -116,7 +127,9 @@ export function SelectSearch() {
     setPicked([]); setInfo(null)
     const rows = order(readRows(s), typed)
     // Add item opened by typing: the first row that matches is the one Enter picks
-    const sel = typed && s.hasAttribute('data-type-opens') ? -1 : rows.findIndex(r => r.selected && !r.pinned)
+    typing.current = typed ? performance.now() : 0
+    if (!typed && s.hasAttribute('data-new-line')) { setActive(-1); setEl(s); return } // nothing is picked by a second Enter
+    const sel = typed && opensByTyping(s) ? -1 : rows.findIndex(r => r.selected && !r.pinned)
     setActive(sel >= 0 ? sel : Math.max(0, rows.findIndex(r => !r.pinned && !r.disabled)))
     setEl(s)
   }, [])
@@ -153,11 +166,15 @@ export function SelectSearch() {
       if (!searchable(e.target) || e.ctrlKey || e.metaKey) return
       const k = e.key
       // keys a scanner types before the search box has taken the focus still go into the search
-      if (cur.current === e.target && k.length === 1 && !e.altKey) { e.preventDefault(); setQ(v => v + k); return }
+      if (cur.current === e.target && k.length === 1 && !e.altKey) { e.preventDefault(); typing.current ||= performance.now(); setQ(v => v + k); return }
       if ((k === ' ' && !e.altKey) || k === 'F4' || (e.altKey && (k === 'ArrowDown' || k === 'ArrowUp'))) { e.preventDefault(); open(e.target) }
+      // 28 Dec: Enter opens a form's list too (on a line, Enter is the next line), and ↓ a list of records: it changed the choice unseen
+      else if (cur.current === e.target && (k === 'Enter' || k === 'ArrowDown')) e.preventDefault() // its list is opening: do not close it again
+      else if (k === 'Enter' && !e.repeat && !e.altKey && !e.shiftKey && (e.target.hasAttribute('data-type-opens') || (!!e.target.closest('.drawer-body, .modal-body, [data-grid-keys]') && !lineOf(e.target)))) { e.preventDefault(); e.stopPropagation(); open(e.target) }
+      else if (k === 'ArrowDown' && !e.altKey && !e.shiftKey && opensByTyping(e.target)) { e.preventDefault(); open(e.target) }
       // a long list (LazyOptions) is not all in the page, so a letter typed on it opens the search with that letter
       // so does a list marked data-type-opens (Add item on a document's lines: a barcode or SKU is typed or scanned into it)
-      else if (k.length === 1 && !e.altKey && (lazyListOf(e.target) || e.target.hasAttribute('data-type-opens'))) { e.preventDefault(); open(e.target, k) }
+      else if (k.length === 1 && !e.altKey && opensByTyping(e.target)) { e.preventDefault(); open(e.target, k) }
     }
     document.addEventListener('mousedown', onMouseDown, true)
     document.addEventListener('touchstart', onTouchStart, { capture: true, passive: true })
@@ -241,11 +258,14 @@ export function SelectSearch() {
     const s = el; close()
     s.dispatchEvent(new CustomEvent<string[]>(ADD_MANY_EVENT, { detail: vals, bubbles: true }))
   }
-  const pick = (r: Row) => {
+  const newLine = el.hasAttribute('data-new-line')
+  const leave = (way: 'back' | 'next') => { const s = el; close(); s.dispatchEvent(new CustomEvent<string>(LEAVE_EVENT, { detail: way, bubbles: true })) }
+  const pick = (r: Row, scan = false) => {
     if (r.disabled) return
     // with items ticked, a tap on another row ticks it too (on a phone the tick box is small), instead of adding only that one
     if (picked.length && canTick(r)) { toggle(r.value); return }
     // what was typed goes with "+ New …", so the new record's form can start with that name
+    if (scan) el.dataset.scanned = '1'; else delete el.dataset.scanned
     choose(el, r.value, r.pinned ? q.trim() : '', q.trim()); close()
   }
   const step = (dir: 1 | -1) => {
@@ -264,13 +284,16 @@ export function SelectSearch() {
     if (multi && ((e.ctrlKey && e.key === ' ') || e.key === 'Insert')) { e.preventDefault(); const r = shown[act]; if (canTick(r)) toggle(r.value); return }
     if (multi && (e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); const r = shown[act]; addPicked(picked.length ? picked : canTick(r) ? [r.value] : []); return }
     if (multi && e.ctrlKey && (e.key === 'i' || e.key === 'I')) { e.preventDefault(); const r = shown[act]; if (canTick(r)) setInfo(i => (i === r.value ? null : r.value)); return }
+    if (newLine && !picked.length && !q && ((e.key === 'Backspace' && !e.repeat) || e.key === 'Escape' || undoKey(e.nativeEvent) === 'undo')) { e.preventDefault(); leave('back'); return }
+    if (newLine && !picked.length && !q && !e.shiftKey && (e.key === 'Tab' || (e.key === 'Enter' && !e.repeat && act < 0))) { e.preventDefault(); leave('next'); return }
     if (e.key === 'ArrowDown') { e.preventDefault(); step(1) }
     else if (e.key === 'ArrowUp') { e.preventDefault(); step(-1) }
     else if (e.key === 'Home' && !q) { e.preventDefault(); if (pickable.length) setActive(pickable[0]) }
     else if (e.key === 'End' && !q) { e.preventDefault(); if (pickable.length) setActive(pickable[pickable.length - 1]) }
-    else if (e.key === 'Enter') { e.preventDefault(); const r = shown[act]; if (r) pick(r) }
+    else if (e.key === 'Enter') { e.preventDefault(); if (e.repeat) return; const r = shown[act]; if (r) pick(r, q.trim().length > 3 && typing.current > 0 && (performance.now() - typing.current) / q.trim().length < SCAN_MS) }
     else if (e.key === 'Escape') { e.preventDefault(); close() }
-    else if (e.key === 'Tab') { close() }
+    // Tab after typing takes the row it found, as Enter does, and goes on to the next box
+    else if (e.key === 'Tab') { const r = shown[act]; if (q.trim() && !picked.length && !e.shiftKey && r && !r.pinned && !r.disabled) { if (multi) e.preventDefault(); pick(r) } else close() }
   }
 
   // place it under the field (or above when there is no room); on a phone it is a sheet from the bottom
@@ -278,7 +301,7 @@ export function SelectSearch() {
   const vw = window.innerWidth, vh = window.innerHeight
   const width = Math.min(Math.max(r.width, items ? 780 : 320), vw - 16)
   const below = vh - r.bottom - 8, above = r.top - 8
-  const up = below < (items ? 380 : 220) && above > below
+  const up = below < (newLine ? 260 : items ? 380 : 220) && above > below
   const maxH = Math.max(160, Math.min(items ? 480 : 380, (up ? above : below) - 4))
   const rtl = document.documentElement.dir === 'rtl'
   const left = Math.min(Math.max(8, rtl ? r.right - width : r.left), vw - width - 8)
@@ -296,7 +319,7 @@ export function SelectSearch() {
         <input ref={input} className="ss-input" type="search" value={q} placeholder={t('Type to search…')} autoComplete="off" spellCheck={false} aria-label={label || t('Search the list')}
           role="combobox" aria-expanded="true" aria-controls="ss-list" aria-autocomplete="list" aria-activedescendant={shown[act] ? id + shown[act].key : undefined}
           data-testid="select-search-input" onKeyDown={onKeyDown}
-          onChange={e => { setQ(e.target.value); const first = order(rows, e.target.value).findIndex(x => !x.disabled && !x.pinned); setActive(Math.max(0, first)) }} />
+          onChange={e => { if (!e.target.value) typing.current = 0; else typing.current ||= performance.now(); setQ(e.target.value); const first = order(rows, e.target.value).findIndex(x => !x.disabled && !x.pinned); setActive(Math.max(0, first)) }} />
         {shown.some(x => x.close) && <div className="ss-close" role="status" data-testid="select-search-close">{t('No exact match for')} “{q}”. {t('Close matches')}:</div>}
         <div className="ss-cols">
         <div ref={list} id="ss-list" className="ss-list" role="listbox">

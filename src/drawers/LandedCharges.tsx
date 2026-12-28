@@ -1,7 +1,8 @@
 // Landed costs on a goods receipt (client, 20 Dec; 26 Dec on every receipt): freight, customs duty and clearing typed while
 // receiving, each from its own supplier, and what every item takes of them. One block for the receipt of one order, of
 // several orders together, and without an order; and the charges of the Add landed cost screen (27 Dec), after the goods came in.
-import { useEffect, useState } from 'react'
+import { useLineUndo } from '../lib/lineUndo'
+import { useEffect, useState, useRef } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { MasterSelect } from '../components/MasterSelect'
 import { ItemLink } from '../components/ProfileLink'
@@ -60,6 +61,7 @@ export function useLandedCharges({ on, initial, lines, start, shared: sharedAtFi
     setCharges(cs => cs.filter(x => x.amount !== '' || named(x)?.active !== false).map(x => { const ty = named(x); return ty ? { ...x, chargeType: ty.code, vat: x.vat || ty.vatDefault } : x }))
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the master is read; a type added later is picked on its own line
   }, [types === null, fresh])
+  const grid = useRef<HTMLTableElement>(null); useLineUndo(charges, setCharges, grid)
   const setCharge = (i: number, patch: Partial<ReviewCharge>) => setCharges(cs => cs.map((x, j) => j === i ? { ...x, ...patch } : x))
   const typeOf = (x: ReviewCharge) => (x.chargeType ? types?.rows.find(r => r.code === x.chargeType) : undefined)
   const owedOn = (x: ReviewCharge) => typeOf(x)?.payableAccount ?? null
@@ -107,13 +109,13 @@ export function useLandedCharges({ on, initial, lines, start, shared: sharedAtFi
   const note = (says: string) => <p className="muted small" data-testid={`${ids}-note`}>{chargeGap || tf(says, { total: fmtAED(chargeTotal) })}{!chargeGap && typed.some(x => owedOn(x)) ? ` ${tx('A charge owed on an account is posted to that account, with no bill.')}` : ''}</p>
   const addButton = (label: string) => <Btn size="sm" icon={<Plus size={14} />} onClick={() => setCharges(cs => {
     const ty = (types?.rows ?? []).filter(r => r.active)[cs.length], bill = ty?.payableAccount ? { ...shared, supplierInvoiceNo: '' } : shared
-    return [...cs, ty ? { ...bill, label: ty.name, chargeType: ty.code, amount: '', vat: ty.vatDefault } : { ...bill, label: types ? '' : CHARGE_NAMES[cs.length] ?? '', amount: '', vat: false }] })} data-testid={`${ids}-add`}>{tx(label)}</Btn>
+    return [...cs, ty ? { ...bill, label: ty.name, chargeType: ty.code, amount: '', vat: ty.vatDefault } : { ...bill, label: types ? '' : CHARGE_NAMES[cs.length] ?? '', amount: '', vat: false }] })} data-testid={`${ids}-add`} data-grid-add="landed">{tx(label)}</Btn>
   const spreadField = () => <Field label="Spread the charges by"><select value={spreadBy} onChange={e => setSpreadBy(e.target.value as 'value' | 'qty')} data-testid={ids === 'lcv' ? 'lcv-method' : 'landed-spread'}>
     <option value="value">{tx('Value of each item')}</option><option value="qty">{tx('Quantity of each item')}</option></select></Field>
   const typePopup = () => newType !== null && <ChargeTypeForm onClose={() => setNewType(null)} onSaved={ty => { const at = newType; setNewType(null); setTypes(t => t ? { ...t, rows: [...t.rows, ty] } : t); takeType(at, ty) }} />
   /** The charges, one a row: its type, who bills it, their invoice, VAT and amount. */
   const table = () => <>
-      <table className={phone ? 'dt line-table line-cards landed-lines' : 'dt line-table landed-lines'} data-testid={ids === 'lcv' ? 'lcv-charges' : 'landed-lines'}><thead><tr><th>{tx('Charge')}</th><th>{tx('Charges billed by')}</th><th>{tx('Their invoice no.')}</th><th>{tx('VAT 5%')}</th><th className="num">{tx('Amount (AED)')}</th><th /></tr></thead>
+      <table className={phone ? 'dt line-table line-cards landed-lines' : 'dt line-table landed-lines'} data-grid="landed" ref={grid} data-testid={ids === 'lcv' ? 'lcv-charges' : 'landed-lines'}><thead><tr><th>{tx('Charge')}</th><th>{tx('Charges billed by')}</th><th>{tx('Their invoice no.')}</th><th>{tx('VAT 5%')}</th><th className="num">{tx('Amount (AED)')}</th><th /></tr></thead>
         <tbody>{charges.map((x, i) => <tr key={i} data-testid={`${ids}-row-${i}`}>
           <td className="lc-item">{types ? <select value={x.chargeType ?? ''} onChange={e => { if (e.target.value === '__new') setNewType(i); else pickType(i, e.target.value) }} aria-label={tx('Charge')} data-testid={`${ids}-label-${i}`}>
               {/* a charge typed by hand before it could be picked keeps its name */}

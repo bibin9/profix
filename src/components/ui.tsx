@@ -1,3 +1,4 @@
+import { fieldsOf, onTouch } from '../lib/gridKeys'
 import { SlideSide, useSlide } from './Slide'
 import { RefreshRound } from './ListTools'
 import { Children, Fragment, cloneElement, createContext, isValidElement, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type ButtonHTMLAttributes } from 'react'
@@ -5,6 +6,7 @@ import { ChainDelete } from './ChainDelete'
 import { DeleteRecord } from './DeleteRecord'
 import { EditDelete, DeleteSlot } from './editDelete'
 import { PostedAmend, PostedEditState, PostedEditWhy, usePostedEdit } from './PostedDelete'
+import { CopiedFrom, CopyDoc } from './CopyDoc'
 import { pageIcon } from './PageIcon'
 import { BarChart3, Pencil, X, ExternalLink, ChevronLeft, ChevronRight, CheckCircle2, AlertTriangle, Info, MapPin, Check, Clock3, AlertCircle } from 'lucide-react'
 import { useApp, useScope } from '../lib/store'
@@ -182,7 +184,9 @@ function useFootHeight(footRef: { current: HTMLElement | null }, on: boolean) {
  *  dropdown opens, with only the key fields. */
 /** Views of saved documents (client feedback 16 Dec, 4a): their next-step buttons show at the top of the panel. */
 const SAVED_DOC_VIEWS = new Set(['enquiry', 'quote', 'so', 'invoice', 'srn', 'mr', 'rfq', 'po', 'grn', 'bill', 'prn', 'transfer', 'ste', 'lcv', 'opening', 'payment', 'journal', 'pdc', 'claim'])
-export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, aside, head, full, quick, big, dirty, cancel, del, linesWide, top: topActs, edit, remove, formFoot }: {
+export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, aside, head, full, quick, big, dirty, cancel, del, linesWide, top: topActs, edit, remove, formFoot, copy }: {
+  /** 28 Dec: the right Copy takes on a record that knows it better than its kind does (a posting draft, an automatic journal); null: no Copy */
+  copy?: import('./CopyDoc').CopyRight
   /** 27 Dec: a form opened from a saved document's own address (Edit): its Save stays at the foot, as on every form */
   formFoot?: boolean; title: ReactNode; subtitle?: ReactNode; children: ReactNode; footer?: ReactNode; wide?: boolean; xwide?: boolean; nav?: DocNav; aside?: ReactNode; head?: ReactNode; full?: boolean; quick?: boolean
   /** BR-93 (client list, 15 Dec): Edit and Print of a saved document, side by side in its header. Each shows only while valid. */
@@ -208,6 +212,7 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
   const specOf = useContext(DrawerSpecOf)
   const missing = isMissingTitle(title)
   if (missing && isFromLink(specOf)) { title = NOT_AVAILABLE.title; children = <p data-testid="panel-not-available">{t(NOT_AVAILABLE.text)}</p> }
+  const canCopy = !missing && !formFoot && !quick && copy !== null && !!specOf && 'id' in specOf
   const [ask, setAsk] = useState<null | 'top' | 'all'>(null)
   const reset = useContext(DrawerReset)
   // any form: once something is typed or picked in it and not yet saved, closing asks first (usability audit UX-003).
@@ -307,7 +312,11 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
     if (!top) return
     const back = lastField.current
     if (back && back.isConnected && ref.current?.contains(back)) { back.focus(); return }
-    const first = quick ? ref.current?.querySelector<HTMLElement>('.drawer-body input:not([disabled]), .drawer-body select') : null; (first ?? ref.current)?.focus()
+    const first = quick ? ref.current?.querySelector<HTMLElement>('.drawer-body input:not([disabled]), .drawer-body select')
+      // 28 Dec: a new document opens with the cursor in its first box, ready to type (not on a phone, whose keyboard would cover it)
+      : reset && txn && !onTouch() ? fieldsOf(ref.current?.querySelector('.drawer-body')).find(f => !f.closest('[data-nodirty], table')) : null
+    ;(first ?? ref.current)?.focus({ preventScroll: !quick })
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the panel opens or comes back on top, as before
   }, [title, top, quick])
   // layout effect: Esc works from the first painted frame, so a fast Tally user's F6 then Esc never misses
   useLayoutEffect(() => {
@@ -333,7 +342,7 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
             <button className="icon-btn sm" onClick={nav.prev} disabled={!nav.prev} aria-label={`Previous ${nav.label.toLowerCase()}`} data-testid="doc-prev"><ChevronLeft size={18} /></button>
             <button className="icon-btn sm" onClick={nav.next} disabled={!nav.next} aria-label={`Next ${nav.label.toLowerCase()}`} data-testid="doc-next"><ChevronRight size={18} /></button>
           </div>}
-          {topActs && <div className="drawer-top-actions" data-testid="drawer-top-actions">{topActs}</div>}
+          {(topActs || canCopy) && <div className="drawer-top-actions" data-testid="drawer-top-actions">{topActs}{canCopy && <CopyDoc perm={copy} />}</div>}
           {!missing && (edit || del || remove) && <EditDelete edit={<>{edit}{del && <PostedAmend type={del.type} id={del.id} e={postedEdit} />}</>} remove={remove} slot={setDelSlot} />}
           {top && !quick && !missing && <NewWindowLink />}
           {top && !missing && <FormHelp title={typeof title === 'string' ? title : undefined} />}
@@ -342,8 +351,8 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
         </header>
         {head && <div className="drawer-strip">{head}</div>}
         {nextTop && <div className={cx(footCls, 'drawer-next')} ref={footRef as React.RefObject<HTMLDivElement>} data-testid="drawer-next">{footer}{more}</div>}
-        {aside ? <div className={cx('drawer-body doc-grid', linesWide && 'doc-lines-wide', sideCards.off && 'doc-side-off')}><div className="doc-main">{children}</div>
-          <SlideSide s={sideCards} end={!linesWide} row={linesWide} stack={1000} className="doc-aside" label="Side cards" away="Slide the side cards away" back="Slide the side cards back" testid="doc-side">{aside}</SlideSide></div> : <div className="drawer-body">{children}</div>}
+        {aside ? <div className={cx('drawer-body doc-grid', linesWide && 'doc-lines-wide', sideCards.off && 'doc-side-off')}><div className="doc-main"><CopiedFrom />{children}</div>
+          <SlideSide s={sideCards} end={!linesWide} row={linesWide} stack={1000} className="doc-aside" label="Side cards" away="Slide the side cards away" back="Slide the side cards back" testid="doc-side">{aside}</SlideSide></div> : <div className="drawer-body"><CopiedFrom />{children}</div>}
         {reset ? <footer className={footCls} ref={footRef}><div className="drawer-foot-row">{footer}<div className="drawer-actions form-ctl">
           <FormCtl dirty={unsaved} onReset={reset} onCancel={closeDrawer} /></div>{del && <div className="drawer-del"><DeleteSlot.Provider value={delSlot}><PostedEditState.Provider value={postedEdit}><DeleteRecord type={del.type} id={del.id} instead={del.instead} /></PostedEditState.Provider></DeleteSlot.Provider><PostedEditWhy e={postedEdit} /><ChainDelete type={del.type} id={del.id} /></div>}</div>{more}</footer>
           : cancel ? <footer className={footCls} ref={footRef}><div className="drawer-foot-row">{footer}<div className="drawer-actions form-ctl">
@@ -523,12 +532,12 @@ export function Toasts() {
 
 /** edit and del (27 Dec, client): a record shown in a card has its Edit and Delete at the end of the card's heading, in the same order
  *  and look as a record's own panel; what blocks the delete is said at the foot of the card. */
-export function Section({ title, actions, children, className, edit, del, remove }: { title?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string
+export function Section({ title, actions, children, className, edit, del, remove, gridKeys }: { /** a form on the page itself: its boxes take the keys of a form in a panel (components/GridKeys) */ gridKeys?: boolean; title?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string
   edit?: ReactNode; del?: { type: string; id: string; instead?: ReactNode; also?: ReactNode; onDeleted?: () => void }; remove?: ReactNode }) {
   const [delSlot, setDelSlot] = useState<HTMLElement | null>(null)
   const own = edit || del || remove
   return (
-    <section className={cx('card', className)}>
+    <section className={cx('card', className)} data-grid-keys={gridKeys ? '' : undefined}>
       {(title || actions || own) && <div className="card-head">{title && <h3>{typeof title === 'string' ? t(title) : title}</h3>}<div className="card-actions">{actions}{own && <EditDelete edit={edit} remove={remove} slot={setDelSlot} />}</div></div>}
       {children}
       {del && <div className="card-del"><DeleteSlot.Provider value={delSlot}><DeleteRecord key={del.id} type={del.type} id={del.id} instead={del.instead} also={del.also} onDeleted={del.onDeleted} /></DeleteSlot.Provider></div>}
