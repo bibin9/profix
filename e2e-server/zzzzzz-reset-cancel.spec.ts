@@ -70,6 +70,7 @@ for (const [who, path, entry, name] of PANELS) {
     const pick = page.getByTestId('pick-list')
     const picker = top(page).getByTestId('pick-filter')
     if (await picker.isVisible({ timeout: 1500 }).catch(() => false)) {
+      await picker.fill('×') // every document with something to take back: none is listed before a party or a filter (owner, 28 Dec)
       if (!(await pick.isVisible())) {
         // nothing to return yet in this database: the Owner posts a delivered invoice, or receives a Sharjah PO, then the role opens the return again
         await signIn(page, 'layla')
@@ -78,6 +79,7 @@ for (const [who, path, entry, name] of PANELS) {
         await signIn(page, who)
         await page.goto('/#/' + path)
         await page.locator('main').getByRole('button', { name: entry, exact: true }).first().click()
+        await picker.fill('×')
       }
       await expect(pick).toBeVisible()
       await pick.locator('tbody tr').first().click()
@@ -114,7 +116,7 @@ for (const [who, path, entry, name] of PANELS) {
     await shot(page, `rc-${name}-4-cancelled`)
     // Cancel on an untouched form closes straight away
     await page.locator('main').getByRole('button', { name: entry, exact: true }).first().click()
-    if (await pick.isVisible({ timeout: 1500 }).catch(() => false)) await pick.locator('tbody tr').first().click()
+    if (await picker.waitFor({ timeout: 1500 }).then(() => true, () => false)) { await picker.fill('×'); await pick.locator('tbody tr').first().click() }
     await top(page).getByTestId('form-cancel').click()
     await expect(page.locator('aside.drawer')).toHaveCount(0)
   })

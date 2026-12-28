@@ -435,7 +435,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   'procurement:orders': { purpose: 'Your orders to suppliers. Receive goods against them fully or in parts, record the supplier\'s bill and return faulty goods.', steps: [
     list('orders', 'New purchase order'),
     { title: 'Order from a supplier', clicks: [
-      { do: 'Click New purchase order. Choose the supplier and the warehouse to deliver to.' },
+      { do: 'Click New purchase order. Choose the supplier and the warehouse to deliver to.', see: 'The supplier\'s contact, phone, email, address and TRN show under the name.' },
       { do: 'Add each item, quantity and price, and the date you expect it.' },
       { do: 'Click Save.', see: 'The order is kept under the Draft tab. Nothing is ordered yet.' },
       { do: 'Click Submit.', see: 'The order shows as Pending receipt, or waits for approval if Workflow Studio asks for it.' },
@@ -464,15 +464,15 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   ], flows: ['procure-to-pay'], terms: ['RFQ', 'Supplier scorecard'] },
   'procurement:receipts': { purpose: 'Every goods receipt (GRN) posted against a purchase order, so you can check what came in and when. Start a new one here too.', steps: [
     { title: 'Receive goods', clicks: [
-      { do: 'Click New goods receipt.', see: 'A list of purchase orders still waiting for goods opens, with what is still to come.' },
-      { do: 'Type a number, supplier or item in the filter, then click the order the goods came in on.', see: 'The purchase order opens at its receive form.' },
+      { do: 'Click New goods receipt.', see: 'No order is listed yet.' },
+      { do: 'Choose the supplier. Only their purchase orders still waiting for goods are listed. Or type an order number in the filter. Then click the order the goods came in on.', see: 'The purchase order opens at its receive form.' },
       { do: 'Enter the quantities that arrived (all, or part) and click Receive.', see: 'Stock goes up, a GRN number is given and the order shows Partially received, or Pending billing once everything is in.' },
     ] },
     { title: 'Check a receipt', clicks: [{ do: 'Click a row to open the receipt and its purchase order.' }] },
   ], flows: ['procure-to-pay'], terms: ['GRN'] },
   'procurement:returns': { purpose: 'Goods sent back to suppliers, each with a debit note that reduces what you owe.', steps: [
     { title: 'Return goods', clicks: [
-      { do: 'Click New purchase return.', see: 'Purchase orders with received goods that can still go back are listed.' },
+      { do: 'Click New purchase return and choose the supplier.', see: 'Only their purchase orders with received goods that can still go back are listed. Typing an order number in the filter finds it too.' },
       { do: 'Click the order, type the quantity going back on each line and the reason, then post.', see: 'Stock goes down and a debit note is raised against the supplier.' },
       { do: 'You can also start a return from the purchase order itself with Return goods.' },
     ] },
@@ -529,7 +529,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   'sales:quotations': { purpose: 'Prices you offer customers. Accepting one creates the sales order with the same lines.', steps: [
     list('quotations', 'New quotation'),
     { title: 'Make a quotation', clicks: [
-      { do: 'Click New quotation. Choose "From an enquiry" and pick it, or "Direct quote" and add the customer and items.' },
+      { do: 'Click New quotation. Choose "From an enquiry", then the customer and one of their enquiries, or "Direct quote" and add the customer and items.' },
       { do: 'Check the prices and click Save, then Submit.', see: 'Save waits until there is a customer and an item line, and says which is missing. After Submit it is Ready to send. The button says Send for approval when Workflow Studio asks for it.' },
       { do: 'Click Email or WhatsApp to send it, or Mark as sent after handing it over.', see: 'The status becomes Sent.' },
     ] },
@@ -555,7 +555,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   'sales:invoices': { purpose: 'Tax invoices to customers, with 5% VAT. Raise an invoice directly (goods leave the warehouse in the same step), or let a sales order\'s delivery raise it. Record payments, print invoices and start returns from here.', steps: [
     { title: 'Raise a sales invoice directly', clicks: [
       { do: 'Click New invoice.', see: 'The New sales invoice panel opens.' },
-      { do: 'Choose the customer, the invoice date and the warehouse the goods go from.', see: 'Credit limit and overdue warnings show at once if the customer is over their limit.' },
+      { do: 'Choose the customer, the invoice date and the warehouse the goods go from.', see: 'Their phone, email, address and TRN show under the name, and only their orders waiting to be invoiced are offered. Credit limit and overdue warnings show at once if the customer is over their limit.' },
       { do: 'Scan or type each item, then the quantity, unit price and any discount. Available stock, the last price they paid and the bottom price show under each line.' },
       { do: 'Click Save, then Submit on the draft.', see: 'Stock is issued, the tax invoice is posted with VAT, and it opens ready to print. Behind it a sales order and delivery note are made so every report stays the same.' },
       { do: 'If the customer is over the credit controls, it is saved as a sales order on credit hold instead; deliver it once Finance releases it.' },
@@ -568,8 +568,8 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   ], mistakes: ['Raising a direct invoice for goods already invoiced from a sales order: use the order\'s delivery instead, or the goods are issued twice.'], flows: ['direct-invoice', 'quote-to-cash', 'sales-return'], terms: ['Tax invoice (INV)', 'TRN'] },
   'sales:returns': { purpose: 'Goods customers sent back. Each return puts the stock back and issues a credit note that reverses the sale and its VAT.', steps: [
     { title: 'Return goods', clicks: [
-      { do: 'Click New sales return.', see: 'Recent invoices with goods that can still come back are listed.' },
-      { do: 'Filter by invoice number, customer or item and click the invoice.', see: 'The return form opens with what can be returned on each line.' },
+      { do: 'Click New sales return and choose the customer.', see: 'Only their invoices with goods that can still come back are listed.' },
+      { do: 'Click the invoice. Or type an invoice number or an item in the filter to find it.', see: 'The return form opens with what can be returned on each line.' },
       { do: 'Enter the quantities coming back, the reason and the warehouse, click Save, then Submit on the draft.', see: 'Stock goes back and a credit note (CN) reduces what the customer owes.' },
       { do: 'Or open the invoice and click Return goods.' },
     ] },

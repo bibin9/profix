@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { billForOrder } from './pick-order'
 
 /* UAT feedback, 17 Dec: on the line items of every transaction screen, a heading did not sit over its column. "Quantity"
    ended over the unit (BOX, PCS) about 136px to the right of the quantity box, and "Unit price" ended over the price
@@ -149,7 +150,7 @@ test('bill matched to a purchase order: Unit price sits over the price box, not 
     if (lang === 'ar') await signIn(page, 'layla', 'ar')
     await page.goto('/#/transactions'); await expect(page.getByTestId('tx-home')).toBeVisible()
     await page.getByTestId('tx-new-purchase-bill').click()
-    await top(page).getByTestId('bill-po').selectOption(po.id)
+    await billForOrder(page, po.id)
     await expect(top(page).locator('[data-testid="bill-po-lines"] tbody tr').first()).toBeVisible()
     await top(page).locator('[data-testid="bill-po-lines"]').scrollIntoViewIfNeeded()
     const m = await page.evaluate(measure)

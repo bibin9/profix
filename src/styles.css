@@ -2047,6 +2047,8 @@ html.dark .einv-pdf { background: #3a2a0a; border-color: #78350f; color: #fde68a
 .paper-lbl { display: block; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
 .paper-bill select { width: 100%; font-size: 15px; padding: 8px 10px; border-radius: 9px; }
 .paper-bill .master-select, .paper-bill > div:has(select) { width: 100%; }
+/* 28 Dec: on a wide screen the box where the party is chosen takes two columns, so the name and the address have room */
+@media (min-width: 1100px) { .drawer:not(.drawer-quick) .form-grid > .field:not(.field-wide):has(> .paper-cust) { grid-column: span 2; } }
 .paper-cust { display: flex; flex-direction: column; gap: 2px; margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: var(--bg); font-size: 13px; color: var(--text-2); animation: fade-up .25s both; }
 .paper-cust b { font-size: 15px; color: var(--text); }
 .paper-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
@@ -3076,6 +3078,8 @@ html[dir="rtl"] .drawer-head .drawer-back svg { transform: scaleX(-1); }
   .flow-strip ol { grid-template-columns: minmax(0, 1fr) !important; }
   /* a dropdown or field never runs past its panel */
   .drawer select, .drawer input:not([type=checkbox]):not([type=radio]), .info-note select { max-width: 100%; }
+  /* 28 Dec: the hint after a list in a note starts on its own line, not with one word beside the list */
+  .info-note > select + .small.muted { display: block; margin-top: 4px; }
   /* every table in a panel or on a screen scrolls sideways inside its own box (phone card lists and line cards are unchanged) */
   .drawer table.dt:not(.line-cards), .content table.dt.jv-table:not(.line-cards) { display: block; max-width: 100%; overflow-x: auto; }
   /* MIS figures: the Balance tag wraps under the label instead of being cut by the card */
@@ -4601,6 +4605,7 @@ html:has(.cv-full) .topnav { z-index: 1; }
 .cmp-why { margin: 4px 0 12px; padding-inline-start: 18px; color: var(--text-2); font-size: 13px; }
 .cmp-send .table-wrap, .cmp-send .dt-wrap, .cmp-send > .inline-form { margin-block: 12px; }
 .cmp-sent > div { padding-block: 6px; }
+.toolbar input[data-testid="pick-filter"] { flex: 1; min-width: 0; max-width: 320px; }
 .toolbar input[data-testid="conv-search"] { flex: 1; min-width: 200px; max-width: 420px; }
 .conv-row .badge { margin-inline-end: 6px; }
 /* CRM stage 3c: complaints */

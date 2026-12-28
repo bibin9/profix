@@ -24,7 +24,7 @@ export const WORKFLOWS: Workflow[] = [
         { do: 'Click Submit.', see: 'The enquiry is Open and Prepare quotation appears.' },
       ] },
       { title: 'Prepare and send the quotation', screen: 'sales:quotations', clicks: [
-        { do: 'On the enquiry click Prepare quotation. (Or click New quotation: "From an enquiry" to pick one, "Direct quote" if there was none.)', see: 'The quotation form opens with the customer and the lines filled in.' },
+        { do: 'On the enquiry click Prepare quotation. (Or click New quotation: "From an enquiry", then the customer, to pick one, "Direct quote" if there was none.)', see: 'The quotation form opens with the customer and the lines filled in.' },
         { do: 'Check the prices, discount, validity and terms, then click Save.', see: 'The quotation is a Draft.' },
         { do: 'Click Submit.', see: 'It is Ready to send. If Workflow Studio asks for approval, the button says Send for approval and the approver decides first.' },
         { do: 'Click Email or WhatsApp to send it with its PDF, or print it, hand it over and click Mark as sent.', see: 'The status becomes Sent, with the date and how it was sent.' },

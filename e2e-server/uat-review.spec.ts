@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { billForOrder } from './pick-order'
 import { completeTax, partyTab } from './party-helpers'
 import { switchToFourMenus } from './menu-view'
 import { addItem } from './add-item'
@@ -153,7 +154,7 @@ test('F05 and F06: a bill matched to a Sharjah PO shows the PO as its source and
   await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
   // the shortcut works once the books have loaded after the reload: press again until the bill form opens
   await expect(async () => { if (!(await page.getByTestId('bill-po').count())) await page.keyboard.press('F9'); await expect(page.getByTestId('bill-po')).toBeVisible({ timeout: 2000 }) }).toPass({ timeout: 20000 })
-  await page.getByTestId('bill-po').selectOption(po.id)
+  await billForOrder(page, po.id)
   const ref = `QA-PO01-${Date.now() % 100000}`
   await page.getByTestId('bill-ref').fill(ref)
   await page.getByTestId('bill-save').click()
