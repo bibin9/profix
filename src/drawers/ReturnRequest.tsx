@@ -1,3 +1,4 @@
+import { DocNotes } from '../components/DocNotes'
 import { ProgressStrip } from './ProgressPanel'
 import { ItemCols, ItemHeads } from '../components/ItemFacts'
 import { useCallback, useEffect, useState } from 'react'
@@ -82,6 +83,7 @@ export function ReturnRequestView({ id }: { id: string }) {
             <tbody>{lines.map((l, i) => <tr key={i}><td><b><ItemLink sku={l.sku} /></b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><ItemCols sku={l.sku} />{!!r.summary.refs?.length && <td data-stack-label={tx(sales ? 'Invoice' : 'Order')}>{l.ref ?? ''}</td>}<td data-stack-label={tx(sales ? 'Credit' : 'Return')} className="num">{Number(l.qty)}</td>{sales && <td data-stack-label={tx('Back into stock')} className="num">{Number(l.back)}</td>}</tr>)}</tbody></table>}
       </Section>
       <Attachments docType="return_request" docId={r.id} canAdd={mayPost(can, r.kind) || r.createdBy !== null} />
+      <DocNotes kind="return_request" id={r.id} />
       <RecordDetails ledger={false}><History docId={r.id} kind="return_request" /></RecordDetails>
       {asking && <Modal title={`Cancel ${r.docNo}`} onClose={() => setAsking(false)} actions={<>
         <Btn variant="danger" disabled={busy || why.trim().length < 3} onClick={cancel} data-testid="rr-cancel-save">Cancel request</Btn>

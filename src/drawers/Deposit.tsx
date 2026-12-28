@@ -1,3 +1,4 @@
+import { DocNotes } from '../components/DocNotes'
 import { useState } from 'react'
 import { Eye, Undo2 } from 'lucide-react'
 import { printView } from '../lib/printDoc'
@@ -113,6 +114,7 @@ export function DepositView({ side, id }: { side: Side; id: string }) {
         : <p className="small muted">{t(cust ? 'No open invoices for this customer.' : 'No open bills from this supplier.')}</p>}
     </Section>}
     <RelatedDocs type={cust ? 'deposit' : 'advance'} id={id} />
+    <DocNotes kind={cust ? 'customer_advance' : 'supplier_advance'} id={id} />
     <RecordDetails ledger={can('finance', 'view')}>{can('finance', 'view') && <Section title="Finance posting"><ServerPostings sourceId={id} /></Section>}<History docId={id} /></RecordDetails>
   </Drawer>
 }

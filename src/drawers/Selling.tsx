@@ -1,3 +1,4 @@
+import { DocNotes } from '../components/DocNotes'
 import { LotLines } from '../components/BatchBoxes'
 import { ProgressStrip } from './ProgressPanel'
 import { DocWhatsApp } from '../components/WhatsApp'
@@ -99,6 +100,7 @@ export function SRNView({ id }: { id: string }) {
       <EInvoicePanel kind="credit-note" docId={r.id} date={r.date} />
       <Attachments docType="credit_note" docId={r.id} canAdd={can('sales', 'create') || can('finance', 'create')} />
       <RelatedDocs type="credit" id={r.id} />
+      <DocNotes kind="credit_note" id={r.id} />
       <RecordDetails><Section title={productWording('Finance posting (illustrative)')}>{server ? <ServerPostings sourceId={r.id} /> : <Postings sourceId={r.id} />}</Section>
       <History docId={r.id} kind="credit_note" /></RecordDetails>
     </Drawer>
