@@ -37,3 +37,33 @@ test('every string of the screen and the forms is in Arabic', () => {
 test('Cash Purchases & VAT is a Finance screen', () => {
   assert.ok(MODULES.find(m => m.id === 'finance')!.pages.some(p => p.id === 'cash-vat'))
 })
+
+// 28 Dec: a browser test found that "How will you pay?" was kept on the form but no longer sent with the bill (lost in a
+// merge with UAT's bill form), so the bill posted with no method. These two checks need no browser.
+test('the bill sends how it will be paid: items and expense bills carry it to the server', async () => {
+  const { itemBillOnServer, expenseBillOnServer } = await import('../src/lib/server')
+  const sent: { path: string; body: Record<string, unknown> }[] = []
+  const was = globalThis.fetch
+  globalThis.fetch = (async (url: string, init?: RequestInit) => {
+    sent.push({ path: String(url), body: JSON.parse(String(init?.body ?? '{}')) })
+    return new Response(JSON.stringify({ id: 'b1', docNo: 'BILL-1' }), { status: 200, headers: { 'content-type': 'application/json' } })
+  }) as typeof fetch
+  try {
+    await itemBillOnServer({ supplierId: 's1', supplierRef: 'INV-1', wh: 'WH-DXB', date: '2027-01-05', memo: '', lines: [{ sku: 'A', qty: 1, price: 120000 }], payIntent: 'cash' })
+    await expenseBillOnServer({ supplierId: 's1', supplierRef: 'INV-2', account: '6200', net: 120000, date: '2027-01-05', memo: 'Rent', payIntent: 'cash', docDisc: 0, roundOff: 0 })
+    await expenseBillOnServer({ supplierId: 's1', supplierRef: 'INV-3', account: '6200', net: 500, date: '2027-01-05', memo: 'Rent', docDisc: 0, roundOff: 0 })
+  } finally { globalThis.fetch = was }
+  assert.deepEqual(sent.map(s => [s.path, s.body.payIntent]), [['/api/purchase-bills', 'cash'], ['/api/purchase-bills', 'cash'], ['/api/purchase-bills', undefined]])
+})
+
+test('the bill form passes "How will you pay?" to every kind of bill it posts: from an order, items and expense', () => {
+  const src = readFileSync(new URL('../src/drawers/Books.tsx', import.meta.url), 'utf8')
+  const post = src.slice(src.indexOf("asDraft({ docType: 'bill'"))
+  const line = post.slice(0, post.indexOf('\n'))
+  for (const call of ['itemBillOnServer({', 'billFromPOOnServer(po, {', 'expenseBillOnServer({']) {
+    const at = line.indexOf(call)
+    assert.ok(at > 0, `${call} is on the bill's Save`)
+    const args = line.slice(at, line.indexOf('})', at))
+    assert.match(args, /payIntent: payIntent \|\| undefined/, `${call} sends how the bill will be paid`)
+  }
+})
