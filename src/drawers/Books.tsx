@@ -1,3 +1,4 @@
+import { useLineUndo } from '../lib/lineUndo'
 import { DocNotes } from '../components/DocNotes'
 import { LotLines } from '../components/BatchBoxes'
 import { Packs } from '../components/Packs'
@@ -131,11 +132,11 @@ export function BillView({ id }: { id: string }) {
   )
 }
 
-export function BillNew({ poId, supplierId, einv, draft }: { poId?: string; supplierId?: string; einv?: string; draft?: DraftEdit }) {
-  const { idx, act, openDrawer, closeDrawer, drawers, server, serverAct, prefs, branchesAllowed, toast, screenOpen, refreshTick } = useApp()
+export function BillNew({ poId, supplierId, einv, draft, start }: { poId?: string; supplierId?: string; einv?: string; draft?: DraftEdit; start?: Record<string, unknown> }) {
   const att = usePendingFiles('bill')
+  const { idx, act, openDrawer, closeDrawer, drawers, server, serverAct, prefs, branchesAllowed, toast, screenOpen, refreshTick } = useApp()
   // BR-104 stage 3: opened again from a saved draft, the form starts with what was saved
-  const df = (draft?.form ?? {}) as Partial<{ mode: 'po' | 'expense' | 'items'; branchId: string; wh: string; glines: EditLine[]; po: string; ref: string; date: string; sup: string; account: string; net: string; memo: string; billCc: string; supTotal: string; fxp: FxPick; billDisc: string; bq: Record<number, string>; bp: Record<number, string>; bt: Record<number, string>; bd: Record<number, string>; bextra: EditLine[]; charges: LandedChargeIn[]; spreadBy: 'value' | 'qty'; aiRead: BillReading; adj: AdjustForm; adjPo: AdjustForm; adv: Record<string, string>; payIntent: PayMethod | '' }>
+  const df = (draft?.form ?? start ?? {}) as Partial<{ mode: 'po' | 'expense' | 'items'; branchId: string; wh: string; glines: EditLine[]; po: string; ref: string; date: string; sup: string; account: string; net: string; memo: string; billCc: string; supTotal: string; fxp: FxPick; billDisc: string; bq: Record<number, string>; bp: Record<number, string>; bt: Record<number, string>; bd: Record<number, string>; bextra: EditLine[]; charges: LandedChargeIn[]; spreadBy: 'value' | 'qty'; aiRead: BillReading; adj: AdjustForm; adjPo: AdjustForm; adv: Record<string, string>; payIntent: PayMethod | '' }>
   // the order's lines are read again when the draft opens: what was typed on them is put back once, after that read
   const restoreLines = useRef(!!draft)
   // Phase 5: the bill read from its file, the file itself, and a count that draws the order's lines again for each file read
@@ -436,10 +437,10 @@ export function BillNew({ poId, supplierId, einv, draft }: { poId?: string; supp
   )
 }
 
-export function SupplierPay({ supplierId, billId, draft }: { supplierId?: string; billId?: string; draft?: DraftEdit }) {
+export function SupplierPay({ supplierId, billId, draft, start }: { supplierId?: string; billId?: string; draft?: DraftEdit; /** 28 Dec: what Copy on a saved document starts it with */ start?: Record<string, unknown> }) {
   const { idx, act, openDrawer, server, serverAct, prefs, branchesAllowed } = useApp()
   // BR-104 stage 3: opened again from a saved draft, the form starts with what was saved
-  const df = (draft?.form ?? {}) as Partial<{ branchId: string; sup: string; ticked: string[]; typed: Record<string, string>; amt: string | null; bank: string; date: string; ref: string; asAdvance: boolean; payM: PayMethod | '' }>
+  const df = (draft?.form ?? start ?? {}) as Partial<{ branchId: string; sup: string; ticked: string[]; typed: Record<string, string>; amt: string | null; bank: string; date: string; ref: string; asAdvance: boolean; payM: PayMethod | '' }>
   const myBranches = idx.data.branches.filter(b => branchesAllowed === 'all' || branchesAllowed.includes(b.id))
   const [branchId, setBranchId] = useState(df.branchId ?? (prefs.branch !== 'all' && myBranches.some(b => b.id === prefs.branch) ? prefs.branch : myBranches[0]?.id ?? ''))
   // one switched off is still paid what is owed
@@ -582,7 +583,7 @@ export function JournalView({ id }: { id: string }) {
   if (!j && server && id && far?.id !== id) return <Drawer title="Journal"><p className="muted">{tx('Loading…')}</p></Drawer>
   if (!j) return <Drawer title="Journal not found"><p>This journal no longer exists.</p></Drawer>
   const total = round2(j.lines.reduce((s, l) => s + l.debit, 0)), fxTotal = j.fx ? round2(j.fx.lines.reduce((s, l) => s + l.debit, 0)) : 0
-  return <Drawer wide top={<Btn icon={<Eye size={16} />} onClick={() => printView(idx.data, journalView(j))} data-testid="journal-print">{tx('Preview / PDF')}</Btn>} del={manual ? { type: 'journal', id: j.id } : undefined} title={j.no} subtitle={tMemo(j.memo)}
+  return <Drawer wide copy={manual ? undefined : null} top={<Btn icon={<Eye size={16} />} onClick={() => printView(idx.data, journalView(j))} data-testid="journal-print">{tx('Preview / PDF')}</Btn>} del={manual ? { type: 'journal', id: j.id } : undefined} title={j.no} subtitle={tMemo(j.memo)}
     head={<DocFacts items={[['Date', fmtDate(j.date)], ['Type', !manual ? tx('Automatic entry') : j.auto ? tx('Recurring or opening entry') : tx('Manual journal')], ['Lines', j.lines.length], ['Total', <span key="t"><b>{fmtAED(total)}</b>{j.fx && <span className="muted small" data-testid="jv-fx-amount"> · <span className="fx-nowrap">{fmtFx(fxTotal, j.fx.currency)}</span></span>}</span>]]} />}>
     {j.fx && <><FxLine fx={j.fx} total={total} own={fxTotal} what="journal" />
       <FxJournalLines currency={j.fx.currency} testid="jv-fx-lines" lines={j.lines.map((l, i) => ({ account: l.account, debit: l.debit, credit: l.credit, fxDebit: j.fx!.lines[i]?.debit ?? 0, fxCredit: j.fx!.lines[i]?.credit ?? 0 }))} /></>}
@@ -604,10 +605,10 @@ function JournalLines({ j }: { j: ManualJournal }) {
   </div></div>
 }
 
-export function JournalNew({ draft }: { draft?: DraftEdit } = {}) {
+export function JournalNew({ draft, start }: { draft?: DraftEdit; /** 28 Dec: what Copy on a saved document starts it with */ start?: Record<string, unknown> } = {}) {
   const { idx, act, openDrawer, server, serverAct, prefs, branchesAllowed, toast } = useApp()
   // BR-104 stage 3: opened again from a saved draft, the form starts with what was saved
-  const df = (draft?.form ?? {}) as Partial<{ date: string; memo: string; cc: string; branchId: string; lines: { account: string; debit: string; credit: string; note?: string; party?: string; tax?: string }[]; fxp: FxPick }>
+  const df = (draft?.form ?? start ?? {}) as Partial<{ date: string; memo: string; cc: string; branchId: string; lines: { account: string; debit: string; credit: string; note?: string; party?: string; tax?: string }[]; fxp: FxPick }>
   const [date, setDate] = useState(df.date ?? today())
   const [memo, setMemo] = useState(df.memo ?? '')
   const [cc, setCc] = useState(df.cc ?? '')
@@ -630,6 +631,7 @@ export function JournalNew({ draft }: { draft?: DraftEdit } = {}) {
   const dr = round2(lines.reduce((s, l) => s + Number(l.debit || 0), 0) + vatDr), cr = round2(lines.reduce((s, l) => s + Number(l.credit || 0), 0) + vatCr)
   // what the books take: each line at the rate, so the total here is the total of the lines once saved and posted
   const booksDr = jfr ? round2(inBooks(lines.flatMap(l => { const debit = Number(l.debit || 0), credit = Number(l.credit || 0), v = vatOf(l); return [{ debit, credit }, ...(v ? [debit > 0 ? { debit: v, credit: 0 } : { debit: 0, credit: v }] : [])] }), jfr).reduce((s, l) => s + l.debit, 0)) : dr
+  const grid = useRef<HTMLTableElement>(null); useLineUndo(lines, setLines, grid)
   const set = (i: number, k: keyof JLine, v: string) => setLines(ls => ls.map((l, j) => (j === i ? { ...l, [k]: v, ...(k === 'account' && v !== l.account ? { party: undefined, tax: undefined } : {}) } : l)))
   // client notes 17 Dec (6.4): "Make this recurring": posted now, then repeated from the next date on the schedule
   const [rec, setRec] = useState<{ on: boolean; frequency: Frequency; end: string }>({ on: false, frequency: 'Monthly', end: '' })
@@ -672,7 +674,7 @@ export function JournalNew({ draft }: { draft?: DraftEdit } = {}) {
         {server ? myBranches.length > 1 && <Field label="Branch" hint="Income and expense lines are reported under it"><MasterSelect kind="branch" value={branchId} onChange={setBranchId} testid="jv-branch">{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect></Field>
           : <Field label="Cost centre" hint="Income and expense lines are reported under it"><select value={cc} onChange={e => setCc(e.target.value)} data-testid="jv-cc"><option value="">{tx('Head Office (default)')}</option>{costCentres(idx.data).filter(c => c.id !== HO).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>}
         <CurrencyPicker value={fxp} onChange={setFxp} date={date} testid="jv" /></div>
-      <table className="dt jv-table line-cards"><thead><tr><th>{tx('Account')}</th>{server && <th>{tx('Line narration')}</th>}{vatShown && <th>{tx('Tax code')}</th>}<th className="num">{tx('Debit')}{fxp.currency !== currencyCode() ? ` (${fxp.currency})` : ''}</th><th className="num">{tx('Credit')}{fxp.currency !== currencyCode() ? ` (${fxp.currency})` : ''}</th>{vatShown && <th className="num">{tx('VAT')}</th>}<th /></tr></thead>
+      <table className="dt jv-table line-cards" ref={grid}><thead><tr><th>{tx('Account')}</th>{server && <th>{tx('Line narration')}</th>}{vatShown && <th>{tx('Tax code')}</th>}<th className="num">{tx('Debit')}{fxp.currency !== currencyCode() ? ` (${fxp.currency})` : ''}</th><th className="num">{tx('Credit')}{fxp.currency !== currencyCode() ? ` (${fxp.currency})` : ''}</th>{vatShown && <th className="num">{tx('VAT')}</th>}<th /></tr></thead>
         <tbody>{lines.map((l, i) => { const pk = server ? partyKind(l.account) : null; return <tr key={i}>
           <td className="lc-item"><MasterSelect kind="account" newOnServer value={l.account} onChange={v => set(i, 'account', v)} aria-label={tf('Account line {n}', { n: i + 1 })}>{idx.data.accounts.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</MasterSelect>
             {pk && <div className="jv-party"><MasterSelect kind={pk} value={l.party ?? ''} onChange={v => set(i, 'party', v)} aria-label={tf(pk === 'customer' ? 'Customer line {n}' : 'Supplier line {n}', { n: i + 1 })} testid={`jv-party-${i}`} required>
@@ -683,7 +685,7 @@ export function JournalNew({ draft }: { draft?: DraftEdit } = {}) {
           <td className="num" data-label={`${tx('Credit')}${fxp.currency !== currencyCode() ? ` (${fxp.currency})` : ''}`}><input type="number" min={0} step="0.01" className="amt" value={l.credit} onChange={e => set(i, 'credit', e.target.value)} aria-label={tf('Credit line {n}', { n: i + 1 })} data-testid={`jv-cr-${i}`} /></td>
           {vatShown && <td className="num" data-label={tx('VAT')} data-testid={`jv-vat-${i}`}>{vatOf(l) ? (fxp.currency === currencyCode() ? fmtAED(vatOf(l)) : fmtFx(vatOf(l), fxp.currency)) : ''}</td>}
           <td className="lc-remove">{lines.length > 2 && <button className="icon-btn" onClick={() => setLines(ls => ls.filter((_, j) => j !== i))} aria-label={tf('Remove line {n}', { n: i + 1 })}><Trash2 size={16} /></button>}</td></tr> })}</tbody></table>
-      <button className="link small" onClick={() => setLines(ls => [...ls, { account: '6700', debit: '', credit: '' }])}><Plus size={13} /> {tx('Add line')}</button>
+      <button className="link small" data-grid-add="" onClick={() => setLines(ls => [...ls, { account: '6700', debit: '', credit: '' }])}><Plus size={13} /> {tx('Add line')}</button>
       {vatShown && (vatDr > 0 || vatCr > 0) && <p className="small muted" data-testid="jv-vat-note">{tf('VAT of {v} goes to VAT Input and is counted in the VAT return (box 9). The amounts typed are before VAT.', { v: fmtAED(round2(vatDr + vatCr)) })}</p>}
       {server && !draft && <div className="jv-recur" data-testid="jv-recur">
         <label className="check-row"><input type="checkbox" checked={rec.on} onChange={e => setRec({ ...rec, on: e.target.checked })} data-testid="jv-recur-on" /> {tx('Make this recurring')}</label>
