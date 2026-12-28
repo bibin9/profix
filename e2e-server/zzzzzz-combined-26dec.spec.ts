@@ -145,6 +145,48 @@ test('every document of the set: no step bar, one View progress, nothing cut, at
     const l = await page.locator('.chain-links .ld-open').evaluateAll(b => b.map(x => x.getBoundingClientRect()).map(r => [r.left, r.right])); if (l.length === 2) expect.soft(l[0][0] - l[1][1], `Arabic ${what}: gap between the links`).toBeGreaterThan(8) }
 })
 
+/* 28 Dec: on a small phone the steps above a saved document left it 32px to scroll in, and Delete lay over the last of them.
+   The whole panel scrolls now: the title stays, the document has the screen to itself, and Delete comes at its end. */
+test('phone: every saved document can be read to its end, with Delete after it, at 360 and 390, in English and Arabic, as each role', async ({ page }) => {
+  test.setTimeout(300_000)
+  const cid = cust.id, sku = SKU
+  await signIn(page, 'layla')
+  await post(page, '/enquiries', { customerId: cid, source: 'Email', subject: 'Phone check', wh: WH, lines: [{ sku, qty: '2' }] })
+  await post(page, '/transfers', { fromWh: WH, toWh: 'WH-SHJ', lines: [{ sku: 'LED-12', qty: '2' }] })
+  await post(page, '/customer-receipts', { customerId: 'c1', date: today(), branchId: 'BR-DXB', bankAccount: '1110', amount: '25', allocations: [] })
+  const read = async (what: string) => {
+    const d = drawer(page), scroller = await d.evaluate(e => e.scrollHeight > e.clientHeight + 1 && getComputedStyle(e).overflowY === 'auto')
+    const saved = await d.locator(':scope > .drawer-next').count()
+    expect.soft(await wrong(page), what).toEqual([])
+    if (!saved) return
+    // a short document fits as it is; a longer one scrolls as a whole, down to its last line
+    if (scroller) await d.evaluate(e => { e.scrollTop = e.scrollHeight }); await page.waitForTimeout(100)
+    const m = await d.evaluate(e => { const r = (s: string) => e.querySelector(':scope > ' + s)?.getBoundingClientRect(), b = r('.drawer-body')!, h = r('.drawer-head')!, f = r('.drawer-foot:not(.drawer-next)'); return { head: h.top, seen: Math.min(b.bottom, innerHeight) - Math.max(b.top, h.bottom), foot: f && f.height > 0 ? [f.top - b.bottom, f.bottom] : null, h: innerHeight } })
+    expect.soft(Math.abs(m.head), `${what}: the title stays on top`).toBeLessThan(2)
+    if (scroller) expect.soft(m.seen, `${what}: room for the document`).toBeGreaterThan(m.h * 0.4)
+    if (m.foot) { expect.soft(m.foot[0], `${what}: Delete comes after the document`).toBeGreaterThan(-2); expect.soft(m.foot[1], `${what}: Delete is on the screen at the end`).toBeLessThan(m.h + 2) }
+    expect.soft(await wrong(page), `${what}, at its end`).toEqual([])
+  }
+  const LISTS = ['sales/enquiries', 'sales/quotations', 'sales/orders', 'sales/delivery-notes', 'sales/invoices', 'sales/returns', 'procurement/orders', 'procurement/receipts', 'finance/bills', 'finance/receipts', 'finance/supplier-payments', 'inventory/transfers']
+  const opened: string[] = []
+  for (const [who, size, ar] of [['layla', SMALL, false], ['layla', PHONE, false], ['layla', SMALL, true], ['aisha', SMALL, false], ['arjun', SMALL, false], ['yousuf', SMALL, false]] as const) {
+    await signIn(page, who); await page.setViewportSize(DESK); await go(page, '/#/home')
+    if (((await page.locator('html').getAttribute('dir')) === 'rtl') !== ar) await page.getByTestId('lang-toggle').click()
+    await page.setViewportSize(size)
+    for (const route of LISTS) {
+      await page.goto('about:blank'); await page.goto(`/#/${route}`); await expect(page.getByTestId('user-menu').or(page.locator('main')).first()).toBeVisible({ timeout: 20_000 })
+      const row = page.locator('main tbody tr[tabindex], main tbody tr.row-link, main tbody tr:has(.row-key-act)').first()
+      if (!await row.isVisible({ timeout: 2500 }).catch(() => false)) { await page.waitForTimeout(700); if (!await row.isVisible().catch(() => false)) continue }
+      await row.click(); if (!await drawer(page).waitFor({ timeout: 4000 }).then(() => true, () => false)) continue
+      await page.waitForTimeout(500)
+      const name = `12-phone-${who}-${route.replace('/', '-')}-${size.width}${ar ? '-ar' : ''}`
+      opened.push(name); await shot(page, name); await read(name); await shot(page, `${name}-end`)
+    }
+  }
+  console.log(`opened ${opened.length}: ${opened.join(' ')}`)
+  expect(opened.filter(o => o.includes('layla') && o.endsWith('360')).length, 'documents opened by the Owner').toBeGreaterThan(10)
+})
+
 test('the storekeeper opens the delivery note and the receipt; HR opens none of it', async ({ page }) => {
   await signIn(page, KEEPER, KPW); await openRow(page, '/#/sales/delivery-notes', dn.docNo); await expect(drawer(page).getByTestId('dn-progress')).toBeVisible(); expect.soft(await wrong(page)).toEqual([]); await shot(page, '12-storekeeper-delivery-note')
   await openRow(page, '/#/procurement/receipts', grn.docNo); await expect(drawer(page).getByText('View progress')).toHaveCount(1); await shot(page, '12-storekeeper-receipt')
