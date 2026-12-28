@@ -16,6 +16,8 @@ export const HELP_ASK_AR: Record<string, string> = {
   'Open PROfix Assist': 'افتح PROfix Assist',
   'What is the difference between Save and Submit?': 'ما الفرق بين حفظ وإرسال؟',
   'Save keeps a draft: stock and money do not change, and you can still edit or delete it. Submit sends it on: it is posted, or it goes to an approver first.': 'الحفظ يُبقي المستند مسودة: لا يتغير المخزون ولا المال، ويمكنك تعديله أو حذفه. الإرسال ينقله إلى الخطوة التالية: يُرحَّل، أو يذهب إلى من يوافق عليه أولاً.',
+  'How do I copy an old document into a new one?': 'كيف أنسخ مستنداً قديماً إلى مستند جديد؟',
+  'Open the old document and click Copy. A new form opens filled in from it, and nothing is saved until you click Save. Documents the system makes by itself, such as automatic journals, have no Copy.': 'افتح المستند القديم واضغط نسخ. يُفتح نموذج جديد معبأ منه، ولا يُحفظ شيء حتى تضغط حفظ. المستندات التي ينشئها النظام بنفسه، مثل القيود التلقائية، لا يوجد فيها نسخ.',
   'Where is the document I saved?': 'أين المستند الذي حفظته؟',
   'It is a draft until you click Submit. Look under the Draft tab of its list, or under My drafts on Home.': 'يبقى مسودة إلى أن تضغط إرسال. ابحث في تبويب المسودات في قائمته، أو في مسوداتي في الصفحة الرئيسية.',
   'How do I correct a document I already submitted?': 'كيف أصحّح مستنداً أرسلته؟',

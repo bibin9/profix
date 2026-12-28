@@ -131,11 +131,11 @@ export function BillView({ id }: { id: string }) {
   )
 }
 
-export function BillNew({ poId, supplierId, einv, draft }: { poId?: string; supplierId?: string; einv?: string; draft?: DraftEdit }) {
-  const { idx, act, openDrawer, closeDrawer, drawers, server, serverAct, prefs, branchesAllowed, toast, screenOpen, refreshTick } = useApp()
+export function BillNew({ poId, supplierId, einv, draft, start }: { poId?: string; supplierId?: string; einv?: string; draft?: DraftEdit; start?: Record<string, unknown> }) {
   const att = usePendingFiles('bill')
+  const { idx, act, openDrawer, closeDrawer, drawers, server, serverAct, prefs, branchesAllowed, toast, screenOpen, refreshTick } = useApp()
   // BR-104 stage 3: opened again from a saved draft, the form starts with what was saved
-  const df = (draft?.form ?? {}) as Partial<{ mode: 'po' | 'expense' | 'items'; branchId: string; wh: string; glines: EditLine[]; po: string; ref: string; date: string; sup: string; account: string; net: string; memo: string; billCc: string; supTotal: string; fxp: FxPick; billDisc: string; bq: Record<number, string>; bp: Record<number, string>; bt: Record<number, string>; bd: Record<number, string>; bextra: EditLine[]; charges: LandedChargeIn[]; spreadBy: 'value' | 'qty'; aiRead: BillReading; adj: AdjustForm; adjPo: AdjustForm; adv: Record<string, string> }>
+  const df = (draft?.form ?? start ?? {}) as Partial<{ mode: 'po' | 'expense' | 'items'; branchId: string; wh: string; glines: EditLine[]; po: string; ref: string; date: string; sup: string; account: string; net: string; memo: string; billCc: string; supTotal: string; fxp: FxPick; billDisc: string; bq: Record<number, string>; bp: Record<number, string>; bt: Record<number, string>; bd: Record<number, string>; bextra: EditLine[]; charges: LandedChargeIn[]; spreadBy: 'value' | 'qty'; aiRead: BillReading; adj: AdjustForm; adjPo: AdjustForm; adv: Record<string, string> }>
   // the order's lines are read again when the draft opens: what was typed on them is put back once, after that read
   const restoreLines = useRef(!!draft)
   // Phase 5: the bill read from its file, the file itself, and a count that draws the order's lines again for each file read
@@ -428,10 +428,10 @@ export function BillNew({ poId, supplierId, einv, draft }: { poId?: string; supp
   )
 }
 
-export function SupplierPay({ supplierId, billId, draft }: { supplierId?: string; billId?: string; draft?: DraftEdit }) {
+export function SupplierPay({ supplierId, billId, draft, start }: { supplierId?: string; billId?: string; draft?: DraftEdit; /** 28 Dec: what Copy on a saved document starts it with */ start?: Record<string, unknown> }) {
   const { idx, act, openDrawer, server, serverAct, prefs, branchesAllowed } = useApp()
   // BR-104 stage 3: opened again from a saved draft, the form starts with what was saved
-  const df = (draft?.form ?? {}) as Partial<{ branchId: string; sup: string; ticked: string[]; typed: Record<string, string>; amt: string | null; bank: string; date: string; ref: string; asAdvance: boolean }>
+  const df = (draft?.form ?? start ?? {}) as Partial<{ branchId: string; sup: string; ticked: string[]; typed: Record<string, string>; amt: string | null; bank: string; date: string; ref: string; asAdvance: boolean }>
   const myBranches = idx.data.branches.filter(b => branchesAllowed === 'all' || branchesAllowed.includes(b.id))
   const [branchId, setBranchId] = useState(df.branchId ?? (prefs.branch !== 'all' && myBranches.some(b => b.id === prefs.branch) ? prefs.branch : myBranches[0]?.id ?? ''))
   // one switched off is still paid what is owed
@@ -567,7 +567,7 @@ export function JournalView({ id }: { id: string }) {
   if (!j && server && id && far?.id !== id) return <Drawer title="Journal"><p className="muted">{tx('Loading…')}</p></Drawer>
   if (!j) return <Drawer title="Journal not found"><p>This journal no longer exists.</p></Drawer>
   const total = round2(j.lines.reduce((s, l) => s + l.debit, 0)), fxTotal = j.fx ? round2(j.fx.lines.reduce((s, l) => s + l.debit, 0)) : 0
-  return <Drawer wide top={<Btn icon={<Eye size={16} />} onClick={() => printView(idx.data, journalView(j))} data-testid="journal-print">{tx('Preview / PDF')}</Btn>} del={manual ? { type: 'journal', id: j.id } : undefined} title={j.no} subtitle={tMemo(j.memo)}
+  return <Drawer wide copy={manual ? undefined : null} top={<Btn icon={<Eye size={16} />} onClick={() => printView(idx.data, journalView(j))} data-testid="journal-print">{tx('Preview / PDF')}</Btn>} del={manual ? { type: 'journal', id: j.id } : undefined} title={j.no} subtitle={tMemo(j.memo)}
     head={<DocFacts items={[['Date', fmtDate(j.date)], ['Type', !manual ? tx('Automatic entry') : j.auto ? tx('Recurring or opening entry') : tx('Manual journal')], ['Lines', j.lines.length], ['Total', <span key="t"><b>{fmtAED(total)}</b>{j.fx && <span className="muted small" data-testid="jv-fx-amount"> · <span className="fx-nowrap">{fmtFx(fxTotal, j.fx.currency)}</span></span>}</span>]]} />}>
     {j.fx && <><FxLine fx={j.fx} total={total} own={fxTotal} what="journal" />
       <FxJournalLines currency={j.fx.currency} testid="jv-fx-lines" lines={j.lines.map((l, i) => ({ account: l.account, debit: l.debit, credit: l.credit, fxDebit: j.fx!.lines[i]?.debit ?? 0, fxCredit: j.fx!.lines[i]?.credit ?? 0 }))} /></>}
@@ -589,10 +589,10 @@ function JournalLines({ j }: { j: ManualJournal }) {
   </div></div>
 }
 
-export function JournalNew({ draft }: { draft?: DraftEdit } = {}) {
+export function JournalNew({ draft, start }: { draft?: DraftEdit; /** 28 Dec: what Copy on a saved document starts it with */ start?: Record<string, unknown> } = {}) {
   const { idx, act, openDrawer, server, serverAct, prefs, branchesAllowed, toast } = useApp()
   // BR-104 stage 3: opened again from a saved draft, the form starts with what was saved
-  const df = (draft?.form ?? {}) as Partial<{ date: string; memo: string; cc: string; branchId: string; lines: { account: string; debit: string; credit: string; note?: string; party?: string; tax?: string }[]; fxp: FxPick }>
+  const df = (draft?.form ?? start ?? {}) as Partial<{ date: string; memo: string; cc: string; branchId: string; lines: { account: string; debit: string; credit: string; note?: string; party?: string; tax?: string }[]; fxp: FxPick }>
   const [date, setDate] = useState(df.date ?? today())
   const [memo, setMemo] = useState(df.memo ?? '')
   const [cc, setCc] = useState(df.cc ?? '')

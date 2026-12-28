@@ -22,11 +22,11 @@ import { usePendingFiles } from '../components/Attachments'
 import { planPicks } from '../lib/payPick'
 
 /** invoiceIds: raised from a sales order with an amount due (UAT 11 Dec): its invoices come ticked, with the amount due. */
-export function ReceiptNew({ customerId, invoiceIds, draft }: { customerId?: string; invoiceIds?: string[]; draft?: DraftEdit }) {
+export function ReceiptNew({ customerId, invoiceIds, draft, start }: { customerId?: string; invoiceIds?: string[]; draft?: DraftEdit; /** 28 Dec: what Copy on a saved document starts it with */ start?: Record<string, unknown> }) {
   const { idx, act, openDrawer, busy, server, serverAct, prefs, branchesAllowed } = useApp()
   const d = idx.data
   // BR-104 stage 3: opened again from a saved draft, the form starts with what was saved
-  const df = (draft?.form ?? {}) as Partial<{ cust: string; branchId: string; bank: string; date: string; ref: string; ticked: string[]; amt: string | null; asAdvance: boolean; typed: Record<string, string> }>
+  const df = (draft?.form ?? start ?? {}) as Partial<{ cust: string; branchId: string; bank: string; date: string; ref: string; ticked: string[]; amt: string | null; asAdvance: boolean; typed: Record<string, string> }>
   const [cust, setCust] = useState(df.cust ?? customerId ?? '')
   // nothing to allocate (server): the branch the advance is held in, the one in view or the user's first
   const myBranches = d.branches.filter(b => branchesAllowed === 'all' || branchesAllowed.includes(b.id))

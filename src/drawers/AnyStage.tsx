@@ -118,11 +118,11 @@ function useMyStores() {
 export const landedSaid = (v?: LandedMade[]) => v?.length ? ` ${tf('Landed costs added: {list}.', { list: v.map(x => x.chargeBillNo ? tf('{no} (bill {bill})', { no: x.docNo, bill: x.chargeBillNo }) : tf('{no} (owed on {account})', { no: x.docNo, account: x.payableAccount ?? '' })).join(', ') })}` : ''
 
 /** A goods receipt without a purchase order: the supplier, the store, and the items at their cost. */
-export function GRNNew({ supplierId, draft }: { supplierId?: string; draft?: DraftEdit } = {}) {
+export function GRNNew({ supplierId, draft, start }: { supplierId?: string; draft?: DraftEdit; /** 28 Dec: what Copy on a saved document starts it with */ start?: Record<string, unknown> } = {}) {
   const { idx, serverAct, openDrawer, busy } = useApp()
   const { whs, first } = useMyStores()
   // BR-104 stage 3: opened again from a saved draft, the form starts with what was saved
-  const df = (draft?.form ?? {}) as Partial<{ sup: string; wh: string; dn: string; lines: EditLine[]; landed: LandedValue }>
+  const df = (draft?.form ?? start ?? {}) as Partial<{ sup: string; wh: string; dn: string; lines: EditLine[]; landed: LandedValue }>
   // raised from the supplier's screen (10 Dec): the supplier is filled in
   const [sup, setSup] = useState(df.sup ?? supplierId ?? '')
   const [wh, setWh] = useState(df.wh ?? first)
@@ -344,11 +344,11 @@ export function GRNView({ id, draft }: { id: string; draft?: DraftEdit }) {
 }
 
 /** A return without its source document: to a supplier (no purchase order) or from a customer (no invoice). */
-export function DirectReturnNew({ kind, partyId, draft }: { kind: 'prn' | 'srn'; partyId?: string; draft?: DraftEdit }) {
+export function DirectReturnNew({ kind, partyId, draft, start }: { kind: 'prn' | 'srn'; partyId?: string; draft?: DraftEdit; /** 28 Dec: what Copy on a saved document starts it with */ start?: Record<string, unknown> }) {
   const { idx, serverAct, openDrawer, busy } = useApp()
   const { whs, first } = useMyStores()
   // BR-104 stage 3: opened again from a saved draft, the form starts with what was saved
-  const df = (draft?.form ?? {}) as Partial<{ party: string; wh: string; reason: string; warranty: boolean; lines: EditLine[]; adj: AdjustForm }>
+  const df = (draft?.form ?? start ?? {}) as Partial<{ party: string; wh: string; reason: string; warranty: boolean; lines: EditLine[]; adj: AdjustForm }>
   const [party, setParty] = useState(df.party ?? partyId ?? '')
   const [wh, setWh] = useState(df.wh ?? first)
   const [reason, setReason] = useState(df.reason ?? '')
@@ -495,11 +495,11 @@ function SOInvoiceEditForm({ so, flow, onDone, draft, start }: { so: SalesOrder;
 
 /** A delivery note without a sales order (10 Dec): the customer, the store and the goods going out. The stock leaves at
  *  cost now; an order is kept behind the note so the goods are invoiced from it later, in part if need be. */
-export function DNNew({ customerId, fromQuote, draft }: { customerId?: string; fromQuote?: string; draft?: DraftEdit } = {}) {
+export function DNNew({ customerId, fromQuote, draft, start }: { customerId?: string; fromQuote?: string; draft?: DraftEdit; /** 28 Dec: what Copy on a saved document starts it with */ start?: Record<string, unknown> } = {}) {
   const { idx, serverAct, openDrawer, busy } = useApp()
   const { whs, first } = useMyStores()
   // BR-104 stage 3: opened again from a saved draft, the form starts with what was saved
-  const df = (draft?.form ?? {}) as Partial<{ fromQuote: string; cust: string; wh: string; date: string; vehicle: string; ref: string; lines: EditLine[]; adj: AdjustForm }>
+  const df = (draft?.form ?? start ?? {}) as Partial<{ fromQuote: string; cust: string; wh: string; date: string; vehicle: string; ref: string; lines: EditLine[]; adj: AdjustForm }>
   if (df.fromQuote) fromQuote = df.fromQuote
   // 21 Dec (stationery checklist 1.1): a submitted quotation goes straight to a delivery note, its lines, prices and
   // discounts copied; the quotation is accepted when the goods go out, and the order kept behind the note names it
