@@ -4133,6 +4133,8 @@ html.dark .line-limit-error { color: #fca5a5; }
     padding: 6px 8px; border-radius: 7px; background: #1e293b; color: #fff; font-size: 12px; line-height: 1.4;
     white-space: pre-line; text-align: start; box-shadow: 0 4px 14px rgb(0 0 0 / 0.18);
   }
+  /* an item sold from a batch: the help opens above the box, so the batch button under it can be tapped */
+  td:has(.bpick-btn) .qty-in:focus-within > .qty-tip { top: auto; bottom: calc(100% + 4px); }
 }
 
 /* 16 Dec: contrast in dark mode (axe colour-contrast, every screen). Light mode is unchanged.
@@ -4320,6 +4322,8 @@ section.card > .bill-totals.paper-totals.totals { margin-inline-start: auto; }
   .dt[data-qcols~="9"] > tbody > tr > td:nth-child(9) input,
   .dt td.qty-col input { text-align: start; }
   .dt td.qty-col .qty-inline, .dt[data-qcols] td .qty-inline { align-items: flex-start; }
+  /* 28 Dec: the batch cards, their sum and Add another batch start where the quantity box above them starts */
+  .dt td.qty-col .po-lot, .dt[data-qcols] td .po-lot, .line-table td.lc-qty .po-lot { align-items: flex-start; }
 }
 
 /* 17 Dec (screen recording of a purchase bill): a line whose quantity or price is over its limit showed an amount of
@@ -4660,6 +4664,7 @@ html:has(.cv-full) .topnav { z-index: 1; }
   .line-table.line-cards td.lc-qty .qty-in { flex-wrap: nowrap; }
   .line-table.line-cards td.lc-qty .qty-in:has(> .uom-eq, > .line-limit-note, > .qty-tip) { flex-wrap: wrap; width: 164px; }
   .line-table.line-cards .qty-in input[type=number] { width: 68px; }
+  .line-table.line-cards td.lc-qty .qty-in > .qty-mix-wrap ~ .uom-sel { margin-inline-start: 0; }
   /* 27 Dec: "1 CTN 1 BOX" was cut off. The unit box already sits on the row below, so mixed units take the whole row. */
   .line-table.line-cards td.lc-qty .qty-in > .qty-mix-wrap { flex: 1 1 100%; min-width: 0; }
   .line-table.line-cards td.lc-qty .qty-in > .qty-mix-wrap:not(:focus-within) > input.qty-mix { width: 100%; max-width: none; }
@@ -4796,6 +4801,24 @@ html:has(.cv-full) .topnav { z-index: 1; }
 .po-lots .po-lot-part > label { flex-direction: column; align-items: stretch; gap: 2px; }
 .po-lots .po-lot-part > label > input, .line-table .po-lots .po-lot-part > label > input { width: 100%; }
 .po-lots .field-error-msg { grid-column: 1 / -1; white-space: normal; }
+/* 28 Dec: an item with packs takes "2 CTN 3 BOX 5 PCS" for each batch, so its number and quantity each get the card's whole width */
+.po-lots .po-lot-part.in-packs > label:nth-of-type(-n+2) { grid-column: 1 / -1; }
+.pack-qty-eq { font-size: 12px; font-weight: 500; white-space: normal; }
+.pack-qty-eq:empty { display: none; }
+/* in a column of figures (a pick list, opening stock) the box reads from the same side as the figures around it */
+@media (max-width: 760px) { td.num > .qty-inline:has(> .pack-qty) { align-items: flex-start; text-align: start; } }
+@media (min-width: 761px) {
+  td.num > .qty-inline > .pack-qty:not(:focus-within) > input.qty-mix { text-align: end; }
+  td.num > .qty-inline > .pack-qty > input.qty-mix { width: 150px; }
+  /* opening stock on the item form: the columns are fixed, so the quantity's own is made wide enough for "2 CTN 1 BOX" */
+  .item-os:has(.pack-qty input.qty-mix) th:first-child { width: 26%; }
+  .item-os:has(.pack-qty input.qty-mix) th:nth-child(2) { width: 166px; }
+  .item-os td.num > .qty-inline, .item-os td.num > .qty-inline > .pack-qty, .item-os td.num > .qty-inline > .pack-qty > input.qty-mix { width: 100%; }
+  /* opening stock: the location keeps room for a warehouse's name beside the batch, its dates and the quantity */
+  [data-testid=os-lines] td:has(> .ms-pick) select, [data-testid=os-lines] .ms-pick select { min-width: 150px; }
+}
+.po-lots .po-lot-part > label > .pack-qty { display: block; width: 100%; }
+.po-lots .po-lot-part > label > .pack-qty > input.qty-mix, .doc-lines .dt .po-lot-part > label > .pack-qty > input.qty-mix, .line-table .po-lots .po-lot-part > label > .pack-qty > input.qty-mix { width: 100%; min-width: 0; max-width: none; text-align: start; }
 .po-lot-sum { font-size: 12px; font-weight: 600; white-space: nowrap; }
 @media (max-width: 760px) {
   /* the batch boxes take the full width of the line's card, under the quantity */
@@ -4908,3 +4931,15 @@ html[dir="rtl"] .dt tr[data-testid^="vat-row-"] td:first-child { unicode-bidi: i
   .doc-acts > [data-testid=doc-close] { position: absolute; top: 6px; inset-inline-end: 8px; }
   .wa-modal .modal-actions { flex-wrap: wrap; }
 }
+
+/* 28 Dec (client: nothing jumps out of its box): in a panel, a long item name and its batches take a second line when the
+   table is short of room, so the table keeps inside its card. A table with room looks as before. */
+@media (min-width: 761px) {
+  .drawer .dt.dt-stack td:has(> .item-link), .drawer .dt.dt-stack td:has(> b > .item-link) { white-space: normal; min-width: 170px; }
+  .drawer .dt.dt-stack td > .lot-said { white-space: normal; overflow-wrap: anywhere; min-width: 170px; text-wrap: balance; }
+}
+@media (min-width: 761px) and (max-width: 1000px) {
+  .drawer .dt.dt-stack td:has(> .item-link), .drawer .dt.dt-stack td:has(> b > .item-link), .drawer .dt.dt-stack td > .lot-said { min-width: 125px; }
+}
+/* the lines of a posted document keep the card's full width, and scroll inside it if even that is too narrow */
+.drawer section.card > .dt-scroll.lines-scroll { margin-inline: 0; margin-bottom: 4px; }

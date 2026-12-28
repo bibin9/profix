@@ -1,11 +1,15 @@
 import { tAttr } from '../lib/i18n'
 import { DocWhatsApp } from '../components/WhatsApp'
-import { joinBatches } from '../lib/batchPick'
+import { batchesInPacks, joinBatches } from '../lib/batchPick'
+import { badQty, packText, qtyInPacks, qtyWithUnit } from '../lib/units'
+import { PackQty } from '../components/QtyInput'
+import { Packs } from '../components/Packs'
 import { itemFactsOf } from '../lib/itemFacts'
 import { ItemCols, ItemHeads } from '../components/ItemFacts'
 import { DraftsFrom, useDraftsFrom } from '../drawers/PostingDraft'
 import { useEffect, useState } from 'react'
 import { ClipboardList, PackageCheck, PackageSearch, Truck, Printer } from 'lucide-react'
+import type { Item } from '../lib/types'
 import { useApp } from '../lib/store'
 import { awaitingApproval, cancelPickList, confirmPicked, createPickList, deliverPickList, readyToPick, type PickList } from '../lib/picking'
 import { soOutstanding } from '../lib/engine'
@@ -20,6 +24,8 @@ import { pickListsOnServer, createPickListOnServer, pickedOnServer, deliverPickL
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;')
 /** The brand and description under the item on the printed sheet, as on every other document. */
 const factsOnSheet = (it: Parameters<typeof itemFactsOf>[0]) => { const f = itemFactsOf(it); return [f.brand, f.description].filter(Boolean).map(x => `<br><small>${esc(x)}</small>`).join('') }
+/** A quantity beside an order's number: "1 CTN 1 BOX", or the number for an item without packs. */
+const qtyShort = (it: Item | undefined, n: number) => it?.uoms?.length ? packText(it, n) : String(n)
 const tone = (s: string) => (s === 'Delivered' ? 'green' : s === 'Picked' ? 'blue' : s === 'Cancelled' ? 'neutral' : 'amber') as 'green' | 'blue' | 'neutral' | 'amber'
 
 /** Inventory › Pick Lists: one walk round the warehouse for several orders, in shelf order. */
@@ -47,7 +53,7 @@ function DemoPickLists() {
 
   const printSheet = (p: PickList) => printHtml(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${p.no}</title><style>body{font:12px/1.4 system-ui,sans-serif;margin:28px;color:#0f1b2d}${headCss(docColour(d.company))}table{width:100%;border-collapse:collapse;margin-top:12px}th,td{border:1px solid #ccd3dd;padding:6px;text-align:left}td.n{text-align:right}.box{width:60px}</style></head><body>
 ${letterhead(d.company, [`Pick list ${p.no}`, 'قائمة الالتقاط'])}<p>${esc(whName(p.wh))} · ${fmtDate(p.date)} · Orders: ${p.soIds.map(id => `${esc(soNo(id))} (${esc(cust(id))})`).join(', ')}</p>
-<table><thead><tr><th>Shelf</th><th>Item</th><th>Batch</th><th>To pick</th><th class="box">Picked</th><th>For orders</th></tr></thead><tbody>${p.lines.map(l => `<tr><td><b>${esc(l.bin)}</b></td><td>${esc(l.sku)} · ${esc(item(l.sku)?.name ?? '')}${factsOnSheet(item(l.sku))}</td><td>${esc(l.batch ?? '')}</td><td class="n">${l.qty} ${esc(item(l.sku)?.uom ?? '')}</td><td></td><td>${l.orders.filter(o => o.qty).map(o => `${esc(soNo(o.soId))} × ${o.qty}`).join(', ')}</td></tr>`).join('')}</tbody></table>
+<table><thead><tr><th>Shelf</th><th>Item</th><th>Batch</th><th>To pick</th><th class="box">Picked</th><th>For orders</th></tr></thead><tbody>${p.lines.map(l => `<tr><td><b>${esc(l.bin)}</b></td><td>${esc(l.sku)} · ${esc(item(l.sku)?.name ?? '')}${factsOnSheet(item(l.sku))}</td><td>${esc(batchesInPacks(l.batch ?? '', item(l.sku)))}</td><td class="n">${esc(qtyWithUnit(item(l.sku), l.qty))}</td><td></td><td>${l.orders.filter(o => o.qty).map(o => `${esc(soNo(o.soId))} × ${esc(qtyShort(item(l.sku), o.qty))}`).join(', ')}</td></tr>`).join('')}</tbody></table>
 <p>Picked by: ____________________ &nbsp; Checked by: ____________________</p></body></html>`, 'pick-list')
 
   return (
@@ -74,15 +80,15 @@ ${letterhead(d.company, [`Pick list ${p.no}`, 'قائمة الالتقاط'])}<p
 
       {sel && <Section title={<>{sel.no} · {whName(sel.wh)} <Badge tone={tone(sel.status)}>{sel.status}</Badge></>} actions={<><Btn icon={<Printer size={16} />} onClick={() => printSheet(sel)} data-testid="pick-print">Print pick sheet</Btn><DocWhatsApp testid="pick-wa" print={() => printSheet(sel)} doc={() => ({ label: 'Pick list', no: sel.no, docId: sel.id, date: fmtDate(sel.date) })} /><Btn onClick={() => setOpen(null)}>Close</Btn></>}>
         <p className="small muted">Orders: {sel.soIds.map(id => `${soNo(id)} (${cust(id)})`).join(', ')}. Walk the shelves in this order.</p>
-        <div className="table-wrap"><table className="dt" data-testid="pick-lines">
+        <div className="table-wrap"><table className="dt" data-phone="stack" data-testid="pick-lines">
           <thead><tr><th>Shelf</th><th>Item</th><ItemHeads /><th>Batch</th><th className="num">To pick</th>{sel.status === 'Open' ? <th className="num">Picked</th> : <th className="num">Picked</th>}<th>For orders</th></tr></thead>
-          <tbody>{sel.lines.map(l => <tr key={l.sku}><td><b>{l.bin}</b></td><td>{l.sku} · {item(l.sku)?.name}</td><ItemCols sku={l.sku} /><td>{l.batch ?? ''}</td>
-            <td className="num">{l.qty}{l.short > 0 && <small className="bad-text"> ({l.short} short of stock)</small>}</td>
-            <td className="num">{sel.status === 'Open' && canPost ? <input className="amt" value={picked[l.sku] ?? String(l.qty)} onChange={e => setPicked({ ...picked, [l.sku]: e.target.value })} inputMode="numeric" aria-label={`Picked ${l.sku}`} data-testid={`pick-qty-${l.sku}`} /> : l.picked ?? ''}</td>
-            <td className="small">{l.orders.filter(o => o.qty).map(o => `${soNo(o.soId)} × ${o.qty}`).join(', ')}</td></tr>)}</tbody>
+          <tbody>{sel.lines.map(l => <tr key={l.sku}><td data-label="Shelf"><b>{l.bin || '—'}</b></td><td className="pl-two" data-label="Item">{l.sku} · {item(l.sku)?.name}</td><ItemCols sku={l.sku} /><td className="pl-row" data-label="Batch">{batchesInPacks(l.batch ?? '', item(l.sku))}</td>
+            <td className="num" data-label="To pick"><span>{l.qty}<Packs sku={l.sku} qty={l.qty} />{l.short > 0 && <small className="bad-text"> ({qtyInPacks(idx.items.get(l.sku), l.short)} short of stock)</small>}</span></td>
+            <td className="num pl-two" data-label="Picked">{sel.status === 'Open' && canPost ? <span className="qty-inline"><PackQty it={idx.items.get(l.sku)} className="amt" value={picked[l.sku] ?? String(l.qty)} onChange={v => setPicked({ ...picked, [l.sku]: v })} label={`Picked ${l.sku}`} testid={`pick-qty-${l.sku}`} /></span> : l.picked == null ? '' : <span>{l.picked}<Packs sku={l.sku} qty={l.picked} /></span>}</td>
+            <td className="small pl-row" data-label="For orders">{l.orders.filter(o => o.qty).map(o => `${soNo(o.soId)} × ${qtyShort(item(l.sku), o.qty)}`).join(', ')}</td></tr>)}</tbody>
         </table></div>
         {canPost && <div className="inline-form">
-          {sel.status === 'Open' && <Btn variant="primary" disabled={busy} onClick={() => act(dd => confirmPicked(dd, sel.id, Object.fromEntries(sel.lines.map(l => [l.sku, Number(picked[l.sku] ?? l.qty)])), user.id), 'Picking confirmed. Short items are taken off the latest orders.')} data-testid="pick-confirm">Confirm picked</Btn>}
+          {sel.status === 'Open' && <Btn variant="primary" disabled={busy || Object.values(picked).some(badQty)} onClick={() => act(dd => confirmPicked(dd, sel.id, Object.fromEntries(sel.lines.map(l => [l.sku, Number(picked[l.sku] ?? l.qty)])), user.id), 'Picking confirmed. Short items are taken off the latest orders.')} data-testid="pick-confirm">Confirm picked</Btn>}
           {sel.status === 'Picked' && <Btn variant="primary" disabled={busy} onClick={() => act(dd => deliverPickList(dd, sel.id, user.id), () => 'Delivered: a delivery note and tax invoice for each order.')} data-testid="pick-deliver">Deliver and invoice</Btn>}
           {(sel.status === 'Open' || sel.status === 'Picked') && <Btn onClick={() => act(dd => cancelPickList(dd, sel.id, user.id), 'Pick list cancelled. The orders are ready to pick again.')} data-testid="pick-cancel">Cancel pick list</Btn>}
           {sel.status === 'Delivered' && <span className="small">Invoices: {(sel.invoiceIds ?? []).map(id => <button key={id} className="link small" onClick={() => openDrawer({ kind: 'invoice', id })}>{d.invoices.find(i => i.id === id)?.no} </button>)}</span>}
@@ -127,7 +133,7 @@ function ServerPickLists() {
     for (const l of p.lines) {
       const x = m.get(l.sku) ?? { sku: l.sku, name: l.name, uom: l.uom, bin: l.bin, batch: l.batchNo ?? '', qty: 0, short: 0, picked: l.picked === null ? null : 0, orders: [] }
       x.qty += n(l.qty); x.short += n(l.short); if (l.picked !== null) x.picked = (x.picked ?? 0) + n(l.picked)
-      const q = l.picked !== null ? n(l.picked) : n(l.qty); if (q) x.orders.push(`${l.soNo} × ${q}`)
+      const q = l.picked !== null ? n(l.picked) : n(l.qty); if (q) x.orders.push(`${l.soNo} × ${qtyShort(idx.items.get(l.sku), q)}`)
       x.batch = joinBatches([...batches.get(l.sku) ?? [], l.batchNo ?? '']); batches.set(l.sku, [...batches.get(l.sku) ?? [], l.batchNo ?? ''])
       m.set(l.sku, x)
     }
@@ -136,7 +142,7 @@ function ServerPickLists() {
   const orders = (p: SPickList) => [...new Map(p.lines.map(l => [l.soId, `${l.soNo} (${l.customer})`])).values()]
   const printSheet = (p: SPickList) => printHtml(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${p.docNo}</title><style>body{font:12px/1.4 system-ui,sans-serif;margin:28px;color:#0f1b2d}${headCss(docColour(d.company))}table{width:100%;border-collapse:collapse;margin-top:12px}th,td{border:1px solid #ccd3dd;padding:6px;text-align:left}td.n{text-align:right}.box{width:60px}</style></head><body>
 ${letterhead(d.company, [`Pick list ${p.docNo}`, 'قائمة الالتقاط'])}<p>${esc(p.whName)} · ${fmtDate(p.date)} · Orders: ${orders(p).map(esc).join(', ')}</p>
-<table><thead><tr><th>Shelf</th><th>Item</th><th>Batch</th><th>To pick</th><th class="box">Picked</th><th>For orders</th></tr></thead><tbody>${bySku(p).map(l => `<tr><td><b>${esc(l.bin)}</b></td><td>${esc(l.sku)} · ${esc(l.name)}${factsOnSheet(idx.items.get(l.sku))}</td><td>${esc(l.batch)}</td><td class="n">${l.qty} ${esc(l.uom)}</td><td></td><td>${esc(l.orders.join(', '))}</td></tr>`).join('')}</tbody></table>
+<table><thead><tr><th>Shelf</th><th>Item</th><th>Batch</th><th>To pick</th><th class="box">Picked</th><th>For orders</th></tr></thead><tbody>${bySku(p).map(l => `<tr><td><b>${esc(l.bin)}</b></td><td>${esc(l.sku)} · ${esc(l.name)}${factsOnSheet(idx.items.get(l.sku))}</td><td>${esc(batchesInPacks(l.batch, idx.items.get(l.sku)))}</td><td class="n">${esc(qtyWithUnit(idx.items.get(l.sku), l.qty, l.uom))}</td><td></td><td>${esc(l.orders.join(', '))}</td></tr>`).join('')}</tbody></table>
 <p>Picked by: ____________________ &nbsp; Checked by: ____________________</p></body></html>`, 'pick-list')
   const create = () => void serverAct(() => createPickListOnServer(wh, ticked), r => `Pick list ${r.docNo} created for ${ticked.length} order${ticked.length === 1 ? '' : 's'}.`).then(r => { if (r) { setTicked([]); setOpen(r.id); setPicked({}) } })
   const confirm = (p: SPickList) => void serverAct(() => pickedOnServer(p.id, Object.fromEntries(bySku(p).map(l => [l.sku, Number(picked[l.sku] ?? l.qty)]))), 'Picking confirmed. Short items are taken off the latest orders.')
@@ -168,16 +174,16 @@ ${letterhead(d.company, [`Pick list ${p.docNo}`, 'قائمة الالتقاط'])
 
       {sel && <Section title={<>{sel.docNo} · {sel.whName} <Badge tone={tone(sel.status)}>{sel.status}</Badge></>} actions={<><Btn icon={<Printer size={16} />} onClick={() => printSheet(sel)} data-testid="pick-print">Print pick sheet</Btn><DocWhatsApp testid="pick-wa" print={() => printSheet(sel)} doc={() => ({ label: 'Pick list', no: sel.docNo, docId: sel.id, date: fmtDate(sel.date) })} /><Btn onClick={() => setOpen(null)}>Close</Btn></>}>
         <p className="small muted">Orders: {orders(sel).join(', ')}. Walk the shelves in this order.</p>
-        <div className="table-wrap"><table className="dt" data-testid="pick-lines">
+        <div className="table-wrap"><table className="dt" data-phone="stack" data-testid="pick-lines">
           <thead><tr><th>Shelf</th><th>Item</th><ItemHeads /><th>Batch</th><th className="num">To pick</th><th className="num">Picked</th><th>For orders</th></tr></thead>
-          <tbody>{bySku(sel).map(l => <tr key={l.sku}><td><b>{l.bin}</b></td><td>{l.sku} · {l.name}</td><ItemCols sku={l.sku} /><td>{l.batch}</td>
-            <td className="num">{l.qty}{l.short > 0 && <small className="bad-text"> ({l.short} short of stock)</small>}</td>
-            <td className="num">{sel.actions.includes('confirm') ? <input className="amt" value={picked[l.sku] ?? String(l.qty)} onChange={e => setPicked({ ...picked, [l.sku]: e.target.value })} inputMode="numeric" aria-label={`Picked ${l.sku}`} data-testid={`pick-qty-${l.sku}`} /> : l.picked ?? ''}</td>
-            <td className="small">{l.orders.join(', ')}</td></tr>)}</tbody>
+          <tbody>{bySku(sel).map(l => <tr key={l.sku}><td data-label="Shelf"><b>{l.bin || '—'}</b></td><td className="pl-two" data-label="Item">{l.sku} · {l.name}</td><ItemCols sku={l.sku} /><td className="pl-row" data-label="Batch">{batchesInPacks(l.batch, idx.items.get(l.sku))}</td>
+            <td className="num" data-label="To pick"><span>{l.qty}<Packs sku={l.sku} qty={l.qty} />{l.short > 0 && <small className="bad-text"> ({qtyInPacks(idx.items.get(l.sku), l.short)} short of stock)</small>}</span></td>
+            <td className="num pl-two" data-label="Picked">{sel.actions.includes('confirm') ? <span className="qty-inline"><PackQty it={idx.items.get(l.sku)} className="amt" value={picked[l.sku] ?? String(l.qty)} onChange={v => setPicked({ ...picked, [l.sku]: v })} label={`Picked ${l.sku}`} testid={`pick-qty-${l.sku}`} /></span> : l.picked == null ? '' : <span>{l.picked}<Packs sku={l.sku} qty={l.picked} /></span>}</td>
+            <td className="small pl-row" data-label="For orders">{l.orders.join(', ')}</td></tr>)}</tbody>
         </table></div>
         <DraftsFrom rows={waits} />
         <div className="inline-form">
-          {sel.actions.includes('confirm') && <Btn variant="primary" disabled={busy} onClick={() => confirm(sel)} data-testid="pick-confirm">Confirm picked</Btn>}
+          {sel.actions.includes('confirm') && <Btn variant="primary" disabled={busy || Object.values(picked).some(badQty)} onClick={() => confirm(sel)} data-testid="pick-confirm">Confirm picked</Btn>}
           {sel.actions.includes('deliver') && !waits.length && <Btn variant="primary" disabled={busy} onClick={() => deliver(sel)} data-testid="pick-deliver">{noteOnly(sel) ? 'Deliver' : 'Deliver and invoice'}</Btn>}
           {sel.actions.includes('cancel') && !waits.length && <Btn disabled={busy} onClick={() => cancel(sel)} data-testid="pick-cancel">Cancel pick list</Btn>}
           {sel.status === 'Delivered' && invoices(sel).length > 0 && <span className="small" data-testid="pick-invoices">Invoices: {invoices(sel).map(([id, no], i) => <span key={id}>{i > 0 && ', '}<button className="link small" onClick={() => openDrawer({ kind: 'invoice', id })}>{no}</button></span>)}</span>}

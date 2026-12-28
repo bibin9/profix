@@ -91,8 +91,8 @@ export function scanFields(root = 'src'): FoundField[] {
       for (const m of src.matchAll(/<dt>(?:\{tx\(')?([A-Z][^<{]*?)(?:'\)\})?<\/dt>/g)) out.push({ file: rel, line: lineOf(m.index!), kind: 'label', raw: m[1], labels: [m[1]], dynamic: false })
       for (const m of src.matchAll(/className="paper-lbl">(?:\{tx\(')?([A-Z][^<{]*?)(?:'\)\})?</g)) out.push({ file: rel, line: lineOf(m.index!), kind: 'label', raw: m[1], labels: [m[1]], dynamic: false })
     }
-    // the opening stock boxes of a new item are named by what a screen reader says: aria-label={tf('Opening expiry {n}', { n: i + 1 })}
-    for (const m of src.matchAll(/aria-label=\{tf\('(Opening [a-z ]+?) \{n\}'/g)) out.push({ file: rel, line: lineOf(m.index!), kind: 'grid', raw: m[1], labels: [m[1]], dynamic: false })
+    // the opening stock boxes of a new item are named by what a screen reader says: aria-label={tf('Opening expiry {n}', { n: i + 1 })}, or the label handed to <PackQty>
+    for (const m of src.matchAll(/\b(?:aria-)?label=\{tf\('(Opening [a-z ]+?) \{n\}'/g)) out.push({ file: rel, line: lineOf(m.index!), kind: 'grid', raw: m[1], labels: [m[1]], dynamic: false })
     // splitting an opening quantity across stores: aria-label={`Quantity at ${w.name}`}
     for (const m of src.matchAll(/aria-label=\{`(Quantity at) \$\{/g)) out.push({ file: rel, line: lineOf(m.index!), kind: 'grid', raw: m[1], labels: [m[1]], dynamic: false })
     // the line grids of documents: column headings written as <th>{tr('Quantity')}</th> (or tGoods, round 8: a goods "Receipt")
