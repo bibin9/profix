@@ -4942,3 +4942,15 @@ html[dir="rtl"] .dt tr[data-testid^="vat-row-"] td:first-child { unicode-bidi: i
   .doc-acts > [data-testid=doc-close] { position: absolute; top: 6px; inset-inline-end: 8px; }
   .wa-modal .modal-actions { flex-wrap: wrap; }
 }
+/* 28 Dec, the morning's changes together: "5 CTN (720 PCS) of 5 CTN (720 PCS) in batches" takes a second line instead of making its
+   column, and the popup with it, wider than the screen gives */
+.po-lots > .po-lot-sum { width: 0; min-width: 100%; white-space: normal; }
+/* "1 CTN 1 BOX" is written from the left in Arabic too, at the side where the other boxes start */
+html[dir="rtl"] input.qty-mix[dir="ltr"] { text-align: right !important; }
+@media (max-width: 760px) {
+  /* an open pick list: print, WhatsApp and close in one even row */
+  .card-actions:has(> [data-testid=pick-wa]) { display: flex; flex-wrap: wrap; width: 100%; }
+  .card-actions:has(> [data-testid=pick-wa]) > .btn { flex: 1 1 auto; padding-inline: 8px; justify-content: center; }
+}
+/* the smallest phones: Preview, Email and WhatsApp still share one line, so the document's own buttons stay clear of the bar below */
+@media (max-width: 380px) { .drawer-top-actions:has(> .btn-wa) { gap: 6px; } .drawer-top-actions:has(> .btn-wa) > .btn { padding-inline: 5px; gap: 5px; } }
