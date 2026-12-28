@@ -48,7 +48,7 @@ export const EDITIONS: EditionProfile[] = [
 ]
 /** Screens each edition leaves out. */
 export const EDITION_HIDES: Record<EditionId, string[]> = {
-  starter: ['hr:checkins', 'hr:muster', 'hr:devices', 'procurement:advances', 'finance:payment-terms', 'hr:recruitment', 'hr:appraisals', 'crm:campaigns', 'manufacturing:subcontracting', 'inventory:pick-lists', 'sales:commissions', 'sales:portal', 'reports:builder', 'inventory:variants', 'procurement:landed-costs', 'procurement:rfqs', 'inventory:quality', 'procurement:scorecards', 'reports:approvals', 'crm:pipeline', 'crm:forecast', 'crm:lead-rules', 'sales:packages', 'hr:payroll', 'hr:gratuity', 'hr:attendance', 'hr:shifts', 'settings:audit', 'settings:workflows', 'finance:group', 'settings:api', 'finance:budgets', 'finance:cost-centres', 'finance:fx-revaluation', 'projects:timesheets', 'procurement:lcs', 'settings:web-shop'],
+  starter: ['hr:checkins', 'hr:muster', 'hr:devices', 'procurement:advances', 'finance:payment-terms', 'hr:recruitment', 'hr:appraisals', 'crm:campaigns', 'manufacturing:subcontracting', 'inventory:pick-lists', 'sales:commissions', 'sales:commission-dashboard', 'sales:commission-policies', 'sales:commission-targets', 'sales:commission-processing', 'sales:commission-approvals', 'sales:commission-settlements', 'sales:commission-reports', 'sales:portal', 'reports:builder', 'inventory:variants', 'procurement:landed-costs', 'procurement:rfqs', 'inventory:quality', 'procurement:scorecards', 'reports:approvals', 'crm:pipeline', 'crm:forecast', 'crm:lead-rules', 'sales:packages', 'hr:payroll', 'hr:gratuity', 'hr:attendance', 'hr:shifts', 'settings:audit', 'settings:workflows', 'finance:group', 'settings:api', 'finance:budgets', 'finance:cost-centres', 'finance:fx-revaluation', 'projects:timesheets', 'procurement:lcs', 'settings:web-shop'],
   business: ['finance:group', 'settings:api', 'settings:workflows', 'settings:web-shop'], enterprise: [],
 }
 export const editionOf = (c: CompanyProfile): EditionId => c.edition ?? 'business'
@@ -69,7 +69,9 @@ export const editionHidesPage = (c: CompanyProfile, m: ModuleId, p: string) =>
  *  amortization, expense claims, recruitment, estimates, and CRM leads, tasks and activities, campaigns and contacts. */
 export const NOT_ON_SERVER: string[] = ['settings:workflows']
 /** Screens that only exist with the server (they have nothing to save to in the offline demo): left out of the demo's menus. */
-export const ONLY_ON_SERVER: string[] = ['settings:process', 'crm:conversations', 'crm:complaints', 'reports:crm-complaints']
+export const ONLY_ON_SERVER: string[] = ['settings:process', 'crm:conversations', 'crm:complaints', 'reports:crm-complaints',
+  // Sales Commission Management (28 Dec): worked out, approved and booked by the server
+  'sales:commission-dashboard', 'sales:commission-policies', 'sales:commission-targets', 'sales:commission-processing', 'sales:commission-approvals', 'sales:commission-settlements', 'sales:commission-reports']
 export const serverLacksPage = (m: ModuleId, p: string) => (ON_SERVER && NOT_ON_SERVER.includes(pageKey(m, p))) || (!ON_SERVER && ONLY_ON_SERVER.includes(pageKey(m, p)))
 export const companyHidesPage = (c: CompanyProfile, m: ModuleId, p: string) => (c.hiddenPages ?? []).includes(pageKey(m, p)) || editionHidesPage(c, m, p) || countryHidesPage(c, pageKey(m, p)) || serverLacksPage(m, p)
 /** Screens and modules to switch off for a set of industries. */

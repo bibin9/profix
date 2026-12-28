@@ -154,7 +154,7 @@ test('BR-93: saved sales order shows Edit and Print side by side at the top; Edi
     await fillsWindow(page, `saved sales order as ${who}`)
     await expect(head.getByTestId('so-amend')).toBeVisible()
     await expect(head.getByTestId('so-print')).toBeVisible()
-    await expect(head.getByTestId('so-amend')).toHaveText(/Edit order/)
+    await expect(head.getByTestId('so-amend')).toHaveText('Edit')
     // side by side: one row; Edit holds the fixed place it has on every screen, to the right (client, 27 Dec)
     const a = (await head.getByTestId('so-amend').boundingBox())!, p = (await head.getByTestId('so-print').boundingBox())!
     expect(Math.abs(a.y - p.y)).toBeLessThan(4)
@@ -195,7 +195,7 @@ test('BR-93 uniformity: purchase order, invoice, quotation and enquiry print fro
   await page.goto('/#/procurement/orders')
   await page.getByRole('cell', { name: po.docNo, exact: true }).click()
   const head = top(page).locator('.drawer-head')
-  await expect(head.getByTestId('po-amend')).toHaveText(/Edit order/)
+  await expect(head.getByTestId('po-amend')).toHaveText('Edit')
   await expect(head.getByTestId('po-print')).toBeVisible()
   await shot(page, 'br93-po-edit-print-top')
   await closeAll(page)
@@ -203,7 +203,7 @@ test('BR-93 uniformity: purchase order, invoice, quotation and enquiry print fro
   await page.goto('/#/procurement/orders')
   await page.getByRole('cell', { name: po.docNo, exact: true }).click()
   // stream G (BR-98): an order can still be changed after receipt, within rules, until it is billed; Edit stays at the top
-  await expect(top(page).locator('.drawer-head').getByTestId('po-amend')).toHaveText(/Edit order/)
+  await expect(top(page).locator('.drawer-head').getByTestId('po-amend')).toHaveText('Edit')
   await expect(top(page).locator('.drawer-head').getByTestId('po-print')).toBeVisible()
   await shot(page, 'br93-po-received-edit-print-top')
   await closeAll(page)

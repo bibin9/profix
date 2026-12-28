@@ -48,6 +48,18 @@ async function payrollNext(tx: Tx, approver: Principal, req: Req, ip?: string): 
   return 'no' in done ? `${waits} ${done.no}.` : `Payroll ${req.doc_no} is now fully approved.`
 }
 
+/** Commission approved by the rules goes on to the commission approval, in the same press when this person may give it. */
+async function commissionNext(tx: Tx, approver: Principal, req: Req, ip?: string): Promise<string> {
+  const m = await import('../commission/service.js')
+  const maker = await sender(tx, approver.companyId, req.requested_by, '/api/commission-processing')
+  const sent = !maker ? { no: 'the person who sent it can no longer sign in' } : await attempt(tx, () => m.submitSheet(tx, maker, req.doc_id, '', ip, true))
+  if ('no' in sent) return `It could not go on by itself: ${sent.no}. Put that right, then press Submit.`
+  const p = isScreenBased(approver.perms) ? { ...approver, screen: screenOfPath('POST', '/api/commission-approvals') } : approver
+  const waits = `Commission ${req.doc_no} now waits for the commission approval.`
+  const done = await attempt(tx, async () => { if (!m.rights(p).approve || !await m.mayDecideSheet(tx, p, req.doc_id)) return false; await m.decideSheet(tx, p, req.doc_id, true, '', ip); return true })
+  return 'ok' in done && done.ok ? `Commission ${req.doc_no} is now fully approved.` : `${waits}${'no' in done ? ` ${done.no}.` : ''}`
+}
+
 /** A new customer, supplier or item can now be used; a change is saved as the person who made it. */
 async function masterNext(tx: Tx, companyId: string, req: Req, ip?: string): Promise<string> {
   const c = await loadChange(tx, companyId, req.doc_id)
@@ -63,6 +75,7 @@ async function masterNext(tx: Tx, companyId: string, req: Req, ip?: string): Pro
 /** Carry an approved request on. Answers with what happened, for the approver and for the person who sent it. */
 export async function follow(tx: Tx, approver: Principal, req: Req, ip?: string): Promise<string> {
   if (req.doc_type === 'payroll') return payrollNext(tx, approver, req, ip)
+  if (req.doc_type === 'commission') return commissionNext(tx, approver, req, ip)
   if (isMaster(req.doc_type)) return masterNext(tx, approver.companyId, req, ip)
   const kind = req.doc_type as Kind
   const maker = await sender(tx, approver.companyId, req.requested_by, PATH[kind])

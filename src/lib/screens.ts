@@ -91,6 +91,13 @@ export const SCREEN_PATHS: Record<string, { screen: string; block: 'all' | 'writ
   'customer-groups': { screen: 'sales:price-lists', block: 'write' },
   'commissions': { screen: 'sales:commissions', block: 'all' },
   'commission-plans': { screen: 'sales:commissions', block: 'all' },
+  'commission-dashboard': { screen: 'sales:commission-dashboard', block: 'all' },
+  'commission-policies': { screen: 'sales:commission-policies', block: 'all' },
+  'commission-targets': { screen: 'sales:commission-targets', block: 'all' },
+  'commission-processing': { screen: 'sales:commission-processing', block: 'all' },
+  'commission-approvals': { screen: 'sales:commission-approvals', block: 'all' },
+  'commission-settlements': { screen: 'sales:commission-settlements', block: 'all' },
+  'commission-reports': { screen: 'sales:commission-reports', block: 'all' },
   'portal-access': { screen: 'sales:portal', block: 'all' },
   // Purchase
   'purchase-orders': { screen: 'procurement:orders', block: 'all' },

@@ -34,6 +34,7 @@ import { priceHistoryRoutes } from './routes/pricehistory.js'
 import { itemInsightRoutes } from './routes/iteminsight.js'
 import { itemBatchRoutes } from './routes/itembatches.js'
 import { commissionRoutes } from './routes/commissions.js'
+import { commissionManagementRoutes } from './routes/commissionManagement.js'
 import { packageRoutes } from './routes/packages.js'
 import { deliveryNoteRoutes } from './routes/deliveryNotes.js'
 import { hrRoutes } from './routes/hr.js'
@@ -284,6 +285,7 @@ export async function buildApp(db: Db, opts: { logger?: boolean; webDir?: string
   await app.register(itemBatchRoutes, { prefix: '/api' })
   await app.register(lineCostRoutes, { prefix: '/api' })
   await app.register(commissionRoutes, { prefix: '/api' })
+  await app.register(commissionManagementRoutes, { prefix: '/api' })
   await app.register(packageRoutes, { prefix: '/api' })
   await app.register(deliveryNoteRoutes, { prefix: '/api' })
   await app.register(hrRoutes, { prefix: '/api' })

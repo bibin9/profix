@@ -60,7 +60,7 @@ test('a new window is the size of this one, a little offset, and never shares th
 
 test('the button is in every record panel header and in the preview panel, with Arabic', () => {
   const ui = readFileSync('src/components/ui.tsx', 'utf8')
-  assert.match(ui, /\{top && !quick && !missing && <NewWindowLink \/>\}/)
+  assert.match(ui, /\{top && !quick && !missing && <NewWindowLink place=\{!!\(edit \|\| del \|\| remove\)\} \/>\}/)
   assert.match(ui, /!\(SERVER && NOT_ON_SERVER\.includes\(spec\.kind\)\)/)
   assert.match(readFileSync('src/drawers/Drawers.tsx', 'utf8'), /<DrawerSpecOf\.Provider value=\{d\}>/)
   assert.match(readFileSync('src/components/RecordPreview.tsx', 'utf8'), /<OpenInNewWindow spec=\{rec\.open\} text \/>/)
