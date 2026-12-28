@@ -684,7 +684,7 @@ function ScopePop({ setup, flow, taken, busy, onClose, onSave }: { setup: Setup;
   const dup = kind === 'department' && taken.some(t => t.scopeKind === 'department' && (t.department ?? '').toLowerCase() === department.trim().toLowerCase())
   const ok = kind === 'branch' ? !!branchId && free.some(b => b.id === branchId) : department.trim().length > 0 && !dup
   return (
-    <Modal title={tx('New setup for a branch or department')} onClose={onClose} actions={<><Btn variant="primary" disabled={busy || !ok} onClick={() => void onSave(kind === 'branch' ? { scopeKind: 'branch', branchId } : { scopeKind: 'department', department: department.trim() })} data-testid="ps-scope-save">{tx('Create')}</Btn><Btn onClick={onClose}>{tx('Cancel')}</Btn></>}>
+    <Modal help="settings:process#Choose the flow and who it applies to" title={tx('New setup for a branch or department')} onClose={onClose} actions={<><Btn variant="primary" disabled={busy || !ok} onClick={() => void onSave(kind === 'branch' ? { scopeKind: 'branch', branchId } : { scopeKind: 'department', department: department.trim() })} data-testid="ps-scope-save">{tx('Create')}</Btn><Btn onClick={onClose}>{tx('Cancel')}</Btn></>}>
       <div className="ps-pop" data-testid="ps-scope-pop">
         <p className="small muted">{tx('The most specific setup wins: a department\'s over its branch\'s, a branch\'s over the company\'s. Anything it does not set follows the company.')}</p>
         <Field label="For" required><select value={kind} onChange={e => setKind(e.target.value as 'branch' | 'department')} data-testid="ps-scope-kind">{flow !== 'masters' && <option value="branch">{tx('A branch')}</option>}<option value="department">{tx('A department')}</option></select></Field>

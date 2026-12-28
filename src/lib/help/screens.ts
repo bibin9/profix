@@ -644,7 +644,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'In a group panel, Move an account here brings an existing account into the group, and New account here adds one.' },
       { do: 'Sub-groups can have their own sub-groups, as deep as you need.' },
     ] },
-    { title: 'Add an account', clicks: [{ do: 'Click New account, give it a name and choose the group or sub-group it goes under. Its ledger code is given automatically from the group (the next free code after the highest one in it) and its type (asset, liability, equity, income, expense) comes from the group too. Click Create account.' }] },
+    { title: 'Add an account', clicks: [{ do: 'Click New account, give it a name and choose the group or sub-group it goes under. Its ledger code is given automatically from the group (the next free code after the highest one in it) and its type (asset, liability, equity, income, expense) comes from the group too. Click Save.' }] },
     { title: 'Move or rename', clicks: [
       { do: 'Click an account to rename it or move it to another group of the same nature. Click Open ledger to see its postings.' },
       { do: 'Click one of your own groups to rename it, move it under another group, or delete it once it is empty. The primary groups (such as Current Assets or Indirect Expenses) are fixed.' },
@@ -922,6 +922,12 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   ], mistakes: ['Forgetting the customer\'s TRN: business customers need it on their tax invoices.'], terms: ['Credit limit', 'Price list', 'TRN'] },
   'crm:suppliers': { purpose: 'Your supplier list with contacts and payment terms.', steps: [
     list('suppliers', 'New supplier'),
+    { title: 'Add a supplier', clicks: [
+      { do: 'Click New supplier. Fill in the company name, phone, country, city and address. Fields marked * are required.' },
+      { do: 'Under Tax / E-Invoice choose their VAT status and type the TRN and the trade licence with its expiry date.', see: 'Which of these are required depends on the VAT status.' },
+      { do: 'Under Finance set the credit terms (how many days you have to pay) and the billing currency. Click Save.' },
+      { do: 'While you are typing a purchase order or a bill, choose + New supplier in the supplier list instead.', see: 'It opens over your document, and the new supplier is picked when you save it.' },
+    ] },
   ], tips: ['Add more people at a supplier in CRM › Contacts.'] },
   'crm:contacts': { purpose: 'The people you deal with at each customer and supplier. Each company can have several contacts; one is the main contact that documents are addressed to.', steps: [
     { title: 'Add a contact', clicks: [
@@ -989,6 +995,11 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     { title: 'Find and update', clicks: [
       { do: 'Use the department tabs or the filter. Click a person to open their record.' },
       { do: 'Add a new employee from their Emirates ID with PROfix Assist › Read a document.' },
+    ] },
+    { title: 'Add an employee', clicks: [
+      { do: 'Click New employee. Type the name as on the passport, the branch, the joining date and the basic salary. Fields marked * are required.' },
+      { do: 'Enter the visa, Emirates ID and passport with their expiry dates. If some are not issued yet, tick the box that says so.', see: 'You are alerted before a document expires.' },
+      { do: 'Choose how the salary is paid. For a bank transfer type the labour card number and the IBAN. Click Save.' },
     ] },
   ], flows: ['leave', 'visas'], terms: ['Emirates ID'] },
   'hr:documents': { purpose: 'Residence visas, Emirates IDs and passports that expire soon, plus mission visas for project staff.', steps: [
@@ -1076,6 +1087,11 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     ] },
   ], mistakes: ['Changing what a pack holds after it has been used: past documents were saved in pieces, so they stay right, but people may be confused. Add a new unit instead.', 'Making a compound unit both ways (BOX of 12 PCS and PCS of … BOX): only the bigger-to-smaller direction is allowed.'], terms: ['Unit of measure', 'Stock unit', 'Pack', 'Mixed units', 'Compound unit'] },
   'inventory:categories': { purpose: 'The categories and groups items are filed under, such as Lighting › Indoor Lighting. Reports, filters and price lists use them.', steps: [
+    { title: 'Add a category or subcategory', clicks: [
+      { do: 'Click New category, type its name and click Add.' },
+      { do: 'For a level under it, click the category and add a subcategory there.' },
+      { do: 'While you are adding an item, choose + New category… in its category list instead.', see: 'The new category is picked on the item.' },
+    ] },
     { title: 'Tidy a group name', clicks: [
       { do: 'Find the group and click Rename. Type the new name and click Save.', see: 'Every item in that group now carries the new name.' },
       { do: 'To start a new category or group, type it on an item (Edit item › Stock category or Stock group).' },
@@ -1138,7 +1154,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   'sales:salesmen': { purpose: 'The salesmen master: staff and outside agents who sell, with area, branch and monthly target.', steps: [
     { title: 'Add a salesman', clicks: [
       { do: 'Click New salesman. Pick their employee record, or leave it blank for an outside agent.' },
-      { do: 'Enter the area and monthly target, then click Add salesman.' },
+      { do: 'Enter the area and monthly target, then click Save.' },
       { do: 'Open a customer and set Salesman so their orders and invoices are tagged automatically.' },
     ] },
     { title: 'Delete a salesman, or stop using one', clicks: [
@@ -1593,7 +1609,7 @@ const COMBINE_HELP: Record<string, Pick<ScreenHelp, 'steps'> & Partial<ScreenHel
       { do: 'Click New delivery note and choose the customer, or click Deliver several orders (it shows when a customer has two or more open orders).', see: 'The note says how many orders have goods still to deliver.' },
       { do: 'Click Deliver pending orders together. Tick the orders on the truck. Type the vehicle number if you want it printed.', see: 'Each order shows its customer reference, store and what is still to deliver.' },
       { do: 'In Deliver now, lower any quantity that is not going today. Untick a line to leave it out.', see: 'The rest stays open on its own order for next time.' },
-      { do: 'Click Deliver goods, then Print next to the delivery for the driver.', see: 'One delivery note number; each order shows Partly delivered or Delivered, and Invoice as the next step.' },
+      { do: 'Click Save, then Submit on the draft. Then Print the delivery note for the driver.', see: 'One delivery note number; each order shows Partly delivered or Delivered, and Invoice as the next step.' },
     ] },
     { title: 'Several orders on one tax invoice', clicks: [
       { do: 'Click Invoice several orders and choose the customer (Sales and Owner can also start from New invoice).', see: 'Each order shows "Delivery notes: DN-…" under its number and what is ready to invoice.' },
@@ -1645,7 +1661,7 @@ const COMBINE_HELP: Record<string, Pick<ScreenHelp, 'steps'> & Partial<ScreenHel
       { do: 'If the payment takes the account below zero, the balance before and after is shown: tick Pay it anyway, or pay from another account.' },
       { do: 'Click Save payment, then Submit on the draft, and open it from the list.', see: 'Allocated to lists each bill and the amount set against it.' },
     ] },
-  ], mistakes: ['Expecting to choose the bills: the payment always settles the oldest first. To pay one particular bill, open that bill and pay from there.'], flows: ['combine-buying'] },
+  ], mistakes: ['Leaving every bill unticked when the money is for one bill: with none ticked, the oldest bills are paid first. Tick the bill you are paying.'], flows: ['combine-buying'] },
   'finance:receipts': { steps: [
     { title: 'Check how one receipt was spread', clicks: [
       { do: 'Open the receipt from the list.', see: 'Allocated to lists each invoice and amount; Allocated and Unallocated show at the bottom. Click an invoice number to open it.' },

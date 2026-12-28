@@ -56,7 +56,7 @@ export function CurrencySelect({ value, onChange, base, label, testid, choices, 
         {shown.map(c => <option key={c.code} value={c.code}>{label === 'code' ? c.code : `${c.code} · ${c.name}`}</option>)}
         {value && value !== base?.value && !shown.some(c => c.code === value) && <option value={value}>{value}</option>}
       </select>
-      {adding && <Modal title="New currency" onClose={close} actions={<>
+      {adding && <Modal help="finance:currencies#Set a rate" title="New currency" onClose={close} actions={<>
         <Btn onClick={close}>Cancel</Btn>
         <Btn variant="primary" disabled={!/^[A-Z]{3}$/.test(adding.code.trim().toUpperCase()) || !adding.name.trim()} onClick={save} data-testid={testid ? `${testid}-new-save` : 'cur-new-save'}>Add</Btn>
       </>}>
