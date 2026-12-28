@@ -88,3 +88,48 @@ test('new company with its own logo: the wizard takes it, and the new company sh
   await expect(page.getByTestId('company-logo').getByTestId('company-logo-placeholder')).toBeVisible()
   await expect(page.getByTestId('menu-company')).toHaveCount(0)
 })
+
+/* 28 Dec: a wide logo sat in a small fixed box in the menu and could not be read. The box now follows the logo's shape. */
+test('a wide company logo is shown wide in the menu and the company list, and nothing beside it is covered, desktop and phone', async ({ page }, info) => {
+  const wide = process.env.LOGO_WIDE ? readFileSync(process.env.LOGO_WIDE) : readFileSync(new URL('./fixtures/logo-wide.png', import.meta.url))
+  await page.goto('/#/settings/company')
+  await page.getByTestId('company-logo-file').setInputFiles(logoFile('wide.png', wide))
+  await shot(page, `320-wide-logo-profile-${info.project.name}`)
+  await page.getByTestId('company-save').click()
+  const mark = page.getByTestId('menu-company').first()
+  await expect(mark.locator('img')).toBeVisible()
+  const size = await mark.locator('img').evaluate(e => { const r = e.getBoundingClientRect(); return { w: r.width, h: r.height, own: (e as HTMLImageElement).naturalWidth / (e as HTMLImageElement).naturalHeight } })
+  expect(size.w).toBeGreaterThan(85)
+  expect(Math.abs(size.w / size.h - size.own)).toBeLessThan(0.2)
+  await page.goto('/#/reports/home')
+  await shot(page, `321-wide-logo-menu-${info.project.name}`)
+  for (const width of [820, 1024, 1200, 1280, 1366, 1440, 1536, 1920]) {
+    await page.setViewportSize({ width, height: 800 })
+    await expect.poll(() => page.locator('nav.topnav').evaluate(n => {
+      const r = [...n.querySelectorAll('button')].filter(b => !b.closest('.tn-menu')).map(b => b.getBoundingClientRect()).filter(b => b.width).sort((a, b) => a.left - b.left)
+      return r.slice(1).some((b, i) => r[i]!.right > b.left + 0.5) || r.some(b => b.left < 0 || b.right > innerWidth)
+    }), `${width}px`).toBe(false)
+  }
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/#/settings/company')
+  const box = page.getByTestId('company-logo')
+  await box.scrollIntoViewIfNeeded()
+  await expect(box.getByTestId('company-logo-img')).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
+  await shot(page, `322-wide-logo-phone-profile-${info.project.name}`)
+  await page.locator('header button[aria-label*="menu" i], .mob-top button[aria-label*="menu" i], button[aria-label="Open menu"]').first().click()
+  const side = page.locator('.sb-mobile')
+  await expect(side.getByTestId('menu-company').locator('img')).toBeVisible()
+  // the PROfix name and the logo end before the close button
+  await expect.poll(() => side.evaluate(s => s.querySelector('.sb-close')!.getBoundingClientRect().left - s.querySelector('.sb-logo .logo')!.getBoundingClientRect().right)).toBeGreaterThanOrEqual(0)
+  await shot(page, `323-wide-logo-phone-menu-${info.project.name}`)
+  // the left menu on a desktop: the logo and the name stay inside it
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.evaluate(() => localStorage.setItem('qanat.prefs', JSON.stringify({ ...JSON.parse(localStorage.getItem('qanat.prefs') || '{}'), navLayout: 'sidebar' })))
+  await page.goto('/#/reports/home'); await page.reload()
+  const left = page.locator('nav.sidebar')
+  await expect(left.getByTestId('menu-company').locator('img')).toBeVisible()
+  await shot(page, `324-wide-logo-left-menu-${info.project.name}`)
+  expect(await left.evaluate(s => s.getBoundingClientRect().right - s.querySelector('.sb-logo .logo')!.getBoundingClientRect().right)).toBeGreaterThanOrEqual(0)
+  expect(await left.evaluate(s => { const l = s.querySelector('.sb-logo .logo')!; return l.scrollWidth - l.clientWidth })).toBeLessThanOrEqual(1)
+})

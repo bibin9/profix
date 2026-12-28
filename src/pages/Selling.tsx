@@ -37,7 +37,7 @@ export function SalesReturns() {
       {server && <ReturnRequestList kind="sales" />}
       {drafts.bar}
       <NewestNote list="salesReturns" held={(idx.data.salesReturns ?? []).length} />
-      {drafts.on ? drafts.table : <div className="card table-card"><DataTable tools rows={rows} onRowClick={r => openDrawer({ kind: 'srn', id: r._id })} empty="No returns yet. Open an invoice and choose Return goods."
+      {drafts.on ? drafts.table : <div className="card table-card"><DataTable tools rows={rows} onRowClick={r => openDrawer({ kind: 'srn', id: r._id })} empty={t('No returns yet. Open an invoice and choose Return goods.')}
         cols={[{ key: 'no', label: 'Credit note' }, { key: 'srn', label: 'Return' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'customer', label: 'Customer' }, { key: 'invoice', label: 'Invoice' }, { key: 'wh', label: 'Back into' }, { key: 'reason', label: 'Reason' }, { key: 'total', label: 'Credit (incl. VAT)', type: 'aed', total: true }, { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> },
           ...(einv ? [{ key: 'einv', label: 'E-invoice', render: (r: Row) => <span data-testid={`einv-list-${String(r.no)}`}><Badge tone={einvTone(String(r.einvStatus))}>{t(String(r.einv))}</Badge></span> }] : [])]} /></div>}
     </div>

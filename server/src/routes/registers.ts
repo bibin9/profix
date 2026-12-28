@@ -33,6 +33,7 @@ export const REGISTER_TYPES: Record<Side, TypeDef[]> = {
     { id: 'sales_invoice', label: 'Sales invoices', screen: 'sales:invoices', drawer: 'invoice' },
     { id: 'credit_note', label: 'Sales returns / credit notes', screen: 'sales:returns', drawer: 'srn' },
     { id: 'customer_receipt', label: 'Customer receipts', screen: 'finance:receipts', drawer: 'payment' },
+    { id: 'customer_deposit', label: 'Customer advances', screen: 'finance:customer-advances', drawer: 'deposit' },
   ],
   purchase: [
     { id: 'material_request', label: 'Material requests', screen: 'procurement:requests', drawer: 'mr' },
@@ -43,6 +44,7 @@ export const REGISTER_TYPES: Record<Side, TypeDef[]> = {
     { id: 'purchase_return', label: 'Purchase returns / debit notes', screen: 'procurement:returns', drawer: 'prn' },
     { id: 'landed_voucher', label: 'Landed costs', screen: 'procurement:landed-costs', drawer: 'lcv' },
     { id: 'supplier_payment', label: 'Supplier payments', screen: 'finance:supplier-payments', drawer: 'payment' },
+    { id: 'supplier_advance', label: 'Supplier advances', screen: 'procurement:advances', drawer: 'deposit' },
   ],
 }
 const ALL_TYPES = [...REGISTER_TYPES.sales, ...REGISTER_TYPES.purchase]
@@ -66,8 +68,16 @@ const typeVisible = (p: Principal, id: string) => {
 const sumLines = (table: string, key: string, alias: string, expr: string) => `(SELECT COALESCE(sum(${expr}),0) FROM ${table} l WHERE l.company_id=${alias}.company_id AND l.${key}=${alias}.id)`
 const hasSku = (table: string, key: string, alias: string, extra = '') => `AND ($4::text IS NULL OR EXISTS (SELECT 1 FROM ${table} l WHERE l.company_id=${alias}.company_id AND l.${key}=${alias}.id${extra} AND l.sku=$4))`
 const noSku = 'AND $4::text IS NULL'
+/** 28 Dec: money received or paid before its invoice or bill, a document of its own, and how much of it is used. */
+const ADVANCE = (type: string, kind: 'customer' | 'supplier') => `SELECT '${type}', a.id, a.doc_no, a.doc_date, a.party_id, a.branch_id, NULL::text, a.posted_by, NULL::text, NULLIF(a.ref,''),
+      CASE WHEN COALESCE(u.used,0) <= 0 THEN 'Unallocated' WHEN u.used < a.amount THEN 'Partly allocated' WHEN u.back >= a.amount THEN 'Refunded' ELSE 'Allocated' END,
+      NULL::text, a.amount - a.vat, a.vat, a.amount, COALESCE(u.used,0)
+    FROM party_advance a LEFT JOIN (SELECT advance_id, sum(amount) AS used, COALESCE(sum(amount) FILTER (WHERE kind='refund'),0) AS back FROM party_advance_use WHERE company_id=$1 GROUP BY advance_id) u ON u.advance_id=a.id
+    WHERE a.company_id=$1 AND a.kind='${kind}' AND a.doc_date BETWEEN $2 AND $3 ${noSku}`
 const COLS = 't, id, doc_no, doc_date, party_id, branch_id, wh, person_id, person_text, ref, status, currency, net, vat, total, settled'
 const TYPE_SQL = (p: Principal): Record<string, string> => ({
+  customer_deposit: ADVANCE('customer_deposit', 'customer'),
+  supplier_advance: ADVANCE('supplier_advance', 'supplier'),
   enquiry: `SELECT 'enquiry', e.id, e.doc_no, e.doc_date, e.customer_id, e.branch_id, e.wh, e.created_by, NULLIF(e.owner,'Unassigned'), e.subject, e.status, NULL::text,
       ${sumLines('enquiry_line', 'enquiry_id', 'e', 'round(l.qty * COALESCE(l.unit_price,0), 2)')}, NULL::numeric, ${sumLines('enquiry_line', 'enquiry_id', 'e', 'round(l.qty * COALESCE(l.unit_price,0), 2)')}, NULL::numeric
     FROM enquiry e WHERE e.company_id=$1 AND e.doc_date BETWEEN $2 AND $3 ${hasSku('enquiry_line', 'enquiry_id', 'e')}${crmSql(p, 'e', 'enquiry')}`,
@@ -135,6 +145,12 @@ const EDGES = `SELECT * FROM (
   UNION SELECT 'purchase_bill', b.id, b.doc_no, 'purchase_return', r.id, r.doc_no FROM purchase_return r JOIN purchase_bill b ON b.company_id=r.company_id AND b.id=r.bill_id WHERE r.company_id=$1
   UNION SELECT 'purchase_bill', b.id, b.doc_no, 'supplier_payment', s.id, s.doc_no FROM supplier_payment_allocation a JOIN purchase_bill b ON b.company_id=a.company_id AND b.id=a.bill_id
       JOIN supplier_payment s ON s.company_id=a.company_id AND s.id=a.payment_id WHERE a.company_id=$1
+  UNION SELECT 'sales_order', o.id, o.doc_no, 'customer_deposit', a.id, a.doc_no FROM party_advance a JOIN sales_order o ON o.company_id=a.company_id AND o.id=a.order_id WHERE a.company_id=$1 AND a.kind='customer'
+  UNION SELECT 'purchase_order', o.id, o.doc_no, 'supplier_advance', a.id, a.doc_no FROM party_advance a JOIN purchase_order o ON o.company_id=a.company_id AND o.id=a.order_id WHERE a.company_id=$1 AND a.kind='supplier'
+  UNION SELECT 'customer_deposit', a.id, a.doc_no, 'sales_invoice', v.id, v.doc_no FROM party_advance a JOIN party_advance_use u ON u.company_id=a.company_id AND u.advance_id=a.id JOIN sales_invoice v ON v.company_id=u.company_id AND v.id=u.doc_id
+      WHERE a.company_id=$1 AND a.kind='customer' GROUP BY a.id, a.doc_no, v.id, v.doc_no HAVING sum(u.amount) > 0
+  UNION SELECT 'supplier_advance', a.id, a.doc_no, 'purchase_bill', b.id, b.doc_no FROM party_advance a JOIN party_advance_use u ON u.company_id=a.company_id AND u.advance_id=a.id JOIN purchase_bill b ON b.company_id=u.company_id AND b.id=u.doc_id
+      WHERE a.company_id=$1 AND a.kind='supplier' GROUP BY a.id, a.doc_no, b.id, b.doc_no HAVING sum(u.amount) > 0
 ) e WHERE e.fid = ANY($2) OR e.tid = ANY($2)`
 
 // Lines of the documents listed (view "by line"). $1 company, $2 ids, $3 item code or null.
