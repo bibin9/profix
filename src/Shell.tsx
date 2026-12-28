@@ -374,8 +374,9 @@ const REPORT_MAIN = ['insights', 'sales-reports', 'sales-performance', 'sales-ma
 const REPORT_TOOLS = ['builder', 'assist']
 /** The report library, Executive MIS and Profitability & Margins come first, above the existing main reports (which all stay). */
 const REPORT_MIS = ['report-hub', 'mis', 'profitability', 'my-dashboards']
-/** A small heading above the first area and the first tool in the Reports menu's More list. */
-const reportHead = (mod: ModuleId, id: string, prev?: string) => mod !== 'reports' ? null : REPORT_GROUPS.some(g => g.id === id) && !REPORT_GROUPS.some(g => g.id === prev) ? 'By area' : REPORT_TOOLS.includes(id) && !REPORT_TOOLS.includes(prev ?? '') ? 'Tools' : null
+/** A small heading above the first area and the first tool in the Reports menu's More list, and above the commission screens in Sales. */
+const COMMISSION = /^commission-/
+const reportHead = (mod: ModuleId, id: string, prev?: string) => mod === 'sales' && COMMISSION.test(id) && !COMMISSION.test(prev ?? '') ? 'Sales Commission Management' : mod !== 'reports' ? null : REPORT_GROUPS.some(g => g.id === id) && !REPORT_GROUPS.some(g => g.id === prev) ? 'By area' : REPORT_TOOLS.includes(id) && !REPORT_TOOLS.includes(prev ?? '') ? 'Tools' : null
 const reportMenu = <P extends { id: string }>(list: P[]) => {
   const by = (ids: string[]) => ids.map(x => list.find(p => p.id === x)).filter(Boolean) as P[]
   return [...by(['home']), ...by(REPORT_MIS), ...by(REPORT_MAIN).slice(0, 7), ...by(REPORT_GROUPS.map(g => g.id)), ...by(REPORT_TOOLS)]
