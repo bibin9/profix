@@ -226,7 +226,10 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaul
       if (again && isField(a) && !a.matches('[data-testid="line-add-item"]')) return // already typing in another box
       goTo(fieldsOf(row)[0], still)
     }
-    setTimeout(go, 0); setTimeout(() => go(true), 70)
+    let moved = false // a key pressed in between: the cursor is already going somewhere
+    const key = () => { moved = true }
+    window.addEventListener('keydown', key, { capture: true, once: true })
+    setTimeout(go, 0); setTimeout(() => { window.removeEventListener('keydown', key, true); if (!moved) go(true) }, 70)
   }
   const startLine = () => { if (onTouch()) { focusAdd(); return } setInsertAt(null); setNewLine(true) }
   const add = (it: Item, uom?: string, scanned?: boolean) => {

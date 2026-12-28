@@ -14,7 +14,7 @@ export const LINE_KEYS: { key: string; label: string }[] = [
   { key: 'Shift+Enter', label: 'The line above' },
   { key: 'Insert', label: 'Insert an item above the line you are on' },
   { key: 'Ctrl+H', label: 'Price history of the line you are on' },
-  { key: 'Alt+O', label: 'Open the item of the line you are on' },
+  { key: 'Alt+O', label: 'Open the item of the line you are on, in a new tab' },
 ]
 
 /** The keys of lib/gridKeys for every form: line tables without keys of their own, and Backspace anywhere on a form. */
@@ -48,7 +48,8 @@ export function GridKeys() {
       }
       if (e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && e.code === 'KeyH') {
         const b = row.querySelector<HTMLButtonElement>('.ph-btn')
-        if (b) { e.preventDefault(); b.click() }
+        // closing the history gives the cursor to its button: from there back to the box it was opened from
+        if (b) { e.preventDefault(); b.addEventListener('focus', () => setTimeout(() => goTo(el), 0), { once: true }); b.click() }
         return
       }
       if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyO') {

@@ -158,7 +158,7 @@ export const HELP_ASK_AR: Record<string, string> = {
   'Remove the line you are on': 'حذف السطر الذي أنت فيه',
   'Insert an item above the line you are on': 'إدراج صنف فوق السطر الذي أنت فيه',
   'Price history of the line you are on': 'سجل أسعار السطر الذي أنت فيه',
-  'Open the item of the line you are on': 'فتح صنف السطر الذي أنت فيه',
+  'Open the item of the line you are on, in a new tab': 'فتح صنف السطر الذي أنت فيه في علامة تبويب جديدة',
   'Open a new document': 'افتح مستنداً جديداً',
   'Enter the items': 'أدخل الأصناف',
   'Correct a line': 'صحّح سطراً',

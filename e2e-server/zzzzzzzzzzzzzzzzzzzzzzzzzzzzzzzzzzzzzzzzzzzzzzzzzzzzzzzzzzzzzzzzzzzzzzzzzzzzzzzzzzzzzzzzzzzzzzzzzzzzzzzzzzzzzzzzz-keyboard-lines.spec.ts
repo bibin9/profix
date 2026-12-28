@@ -248,3 +248,18 @@ test('the user manual has the keys, and how to edit, delete, undo and redo', asy
   await page.getByTestId('manual-flow-keyboard-entry').scrollIntoViewIfNeeded(); await shot(page, 'manual-workflow')
   await page.locator('#help-guide-keys').scrollIntoViewIfNeeded(); await shot(page, 'manual-keys')
 })
+
+test('Insert, Ctrl+H and Alt+O: an item above the line, the price history and the item itself', async ({ page }) => {
+  await signIn(page, 'aisha'); await open(page, '/#/sales/orders', /New sales order/)
+  const d = drawer(page)
+  await page.getByTestId('line-add-item').last().focus()
+  await type(page, A); await key(page, 'Enter'); await at(page, `desc-${A}`)
+  await key(page, 'Insert'); await at(page, 'line-add-item'); await type(page, B); await key(page, 'Enter'); await at(page, `desc-${B}`)
+  expect(await d.locator('tr[data-sku]').evaluateAll(r => r.map(x => (x as HTMLElement).dataset.sku))).toEqual([B, A])
+  await expect(d.getByTestId(`price-hist-${B}`)).toBeVisible()
+  await key(page, 'Control+h'); await expect(d.getByTestId(`price-hist-${B}`)).toHaveAttribute('aria-expanded', 'true')
+  await shot(page, 'price-history-by-key'); await key(page, 'Escape'); await at(page, `desc-${B}`)
+  await d.getByTestId(`qty-${A}`).focus(); const [tab] = await Promise.all([page.waitForEvent('popup'), key(page, 'Alt+o')])
+  await expect(tab.getByText(`Desk Lamp ${n}`).first()).toBeVisible(); await tab.close()
+  await expect(d.locator('tr[data-sku]')).toHaveCount(2) // the order is still there
+})
