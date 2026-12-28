@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { billForOrder } from './pick-order'
 import { forgetBranches } from './branch-memory'
 
 /* Workflow Studio (23 Dec): a supplier bill that does not match its order or its receipts, and a cost over the year's budget, wait for
@@ -29,7 +30,7 @@ const order = async (page: Page, received = 10) => {
 /** Finance opens the bill of an order and gives the supplier's price. */
 const openBill = async (page: Page, po: Row, ref: string, price: string) => {
   await signIn(page, 'arjun'); await page.setViewportSize({ width: 1280, height: 1000 }); await page.keyboard.press('F9')
-  const opt = await page.getByTestId('bill-po').locator('option', { hasText: po.docNo }).getAttribute('value'); await page.getByTestId('bill-po').selectOption(opt!)
+  await billForOrder(page, po.docNo)
   await page.getByTestId('bill-ref').fill(ref); await page.getByTestId('bill-po-price-MCB-32').fill(price)
 }
 test.use({ actionTimeout: 10_000 })

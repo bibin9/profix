@@ -34,7 +34,9 @@ test('1: the customer and supplier lists, the order side card, the new order car
   assert.equal(phoneCols.length, 2, 'customers and suppliers')
   for (const c of phoneCols) assert.match(c, /render: \(r: Row\) => phoneShown\(r\.phone, r\.phoneCode\), value: \(r: Row\) => phoneShown\(r\.phone, r\.phoneCode\)/)
   assert.match(docs, /<Ltr testid="party-phone">\{phoneShown\(p\.phone, p\.phoneCode\)\}<\/Ltr>/, 'the Customer / Supplier side card of every document panel')
-  assert.match(docs, /<Ltr testid="so-cust-phone">\{phoneShown\(cust\.phone, cust\.phoneCode\)\}<\/Ltr>/, 'the customer card on a new order')
+  // 28 Dec: the card is one component for customers and suppliers, on every document
+  assert.match(docs, /data-testid="so-cust-card">[\s\S]{0,80}<PartyLines p=\{cust\} \/>/, 'the customer card on a new order')
+  assert.match(read('src/drawers/PartyDetails.tsx'), /<Ltr testid="party-card-phone">\{phoneShown\(p\.phone, p\.phoneCode\)\}<\/Ltr>/, 'the card itself')
   const pv = read('src/lib/preview/records.ts')
   assert.equal((pv.match(/\{ label: 'Phone', value: v\(phoneShown\(p\.phone, p\.phoneCode\)\) \}/g) ?? []).length, 2, 'both phone rows of the record preview')
   assert.doesNotMatch(pv, /label: 'Phone', value: v\(p\.phone\)/)

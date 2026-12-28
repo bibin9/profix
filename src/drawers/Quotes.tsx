@@ -29,6 +29,7 @@ import { lineInclVat, lineVatOf, rateOf, saleTaxDefault, taxChoices, taxNameOf, 
 import { daysBetween, expiryProblem, quoteApproval } from '../lib/quoteStatus'
 import { PriceHistoryButton } from '../components/PriceHistory'
 import { PartyBlock, PartyBalance } from './Docs'
+import { PartyDetails } from './PartyDetails'
 import { SalesChain, type Facts } from './Chain'
 import { ApprovalBox, History } from '../components/Approvals'
 import { InlineNumber } from '../components/TableBits'
@@ -187,7 +188,8 @@ export function QuoteNew({ fromEnquiry, customerId, items, editId, reviseId, sta
   // open enquiries can be quoted from here too, on the server as well (UAT 8 Dec); there a quotation still starts direct
   const open = [...idx.data.enquiries].reverse().filter(e => e.status === 'Open' && !e.quoteId)
   const [mode, setMode] = useState<'enquiry' | 'direct'>(!from && !start && (fromEnquiry || (open.length && !server && !customerId)) ? 'enquiry' : 'direct')
-  const [enq, setEnqState] = useState(fromEnquiry ?? open[0]?.id ?? '')
+  // owner 28 Dec: on the server the customer comes first, then only their enquiries are listed
+  const [enq, setEnqState] = useState(fromEnquiry ?? (server ? '' : open[0]?.id ?? ''))
   // on the server the enquiry's lines are a starting point (9 Dec): change quantities and prices, add items or remove
   // lines before the quotation is issued; the enquiry itself stays as it was
   // each line starts at the customer's standing discount, as a new line does; not one at their own fixed price (22 Dec)
@@ -195,9 +197,9 @@ export function QuoteNew({ fromEnquiry, customerId, items, editId, reviseId, sta
     const e = open.find(x => x.id === id), disc = customerDiscount(idx.data, e?.customerId)
     return (e?.lines ?? []).map(l => ({ sku: l.sku, qty: l.qty, amount: l.price, ...(disc && !customerPriceOn(idx.data, e?.customerId, l.sku, undefined, l.uom) && !isLastSold(idx.data, e?.customerId, idx.items.get(l.sku), l.price, l.uom) ? { disc } : {}), ...(l.uom ? { uom: l.uom } : {}), ...lineDesc(l) }))
   }
-  const [elines, setElines] = useState<EditLine[]>(() => seed(fromEnquiry ?? open[0]?.id ?? ''))
+  const [elines, setElines] = useState<EditLine[]>(() => seed(enq))
   const setEnq = (id: string) => { setEnqState(id); setElines(seed(id)) }
-  const [f, setF] = useState({ customerId: from?.customerId ?? cf.customerId ?? customerId ?? '', source: 'Email' as EnquirySource, wh: from?.wh || cf.wh || (firstStore(idx.data.warehouses, prefs.warehouse)) })
+  const [f, setF] = useState({ customerId: from?.customerId ?? cf.customerId ?? customerId ?? open.find(e => e.id === fromEnquiry)?.customerId ?? '', source: 'Email' as EnquirySource, wh: from?.wh || cf.wh || (firstStore(idx.data.warehouses, prefs.warehouse)) })
   const [lines, setLines] = useState<EditLine[]>(() => cf.lines ? cf.lines : !from && items && customerId ? items.filter(i => idx.items.get(i.sku)).map(i => { const disc = customerDiscount(idx.data, customerId); return { sku: i.sku, qty: i.qty, amount: priceFor(idx.data, customerId, i.sku), ...(disc && !customerPriceOn(idx.data, customerId, i.sku) ? { disc } : {}) } }) : (from?.lines ?? []).map(l => { const x = l as typeof l & { list?: number; disc?: number }; return { sku: l.sku, qty: l.qty, amount: x.list ?? l.price, ...(x.disc ? { disc: x.disc } : {}), ...(l.uom ? { uom: l.uom } : {}), ...(l.mix ? { mix: l.mix } : {}), ...lineDesc(l), ...(l.tax ? { tax: l.tax } : {}) } }))
   // client 26 Dec: a discount on the whole quotation and a round-off, carried to the order made from it
   const [disc, setDisc] = useState(cf.discount ?? String(from?.discount || '')), [roundOff, setRoundOff] = useState(cf.roundOff ?? String(from?.roundOff || ''))
@@ -256,6 +258,11 @@ export function QuoteNew({ fromEnquiry, customerId, items, editId, reviseId, sta
     if (ok) openDrawer({ kind: 'quote', id: qid }, true)
   }
   const pick = open.find(e => e.id === enq)
+  const theirs = server ? open.filter(e => e.customerId === f.customerId) : open
+  const pickEnqCustomer = (v: string) => {
+    const mine = open.filter(e => e.customerId === v), next = mine.length === 1 ? mine[0]!.id : ''
+    setF({ ...f, customerId: v }); setEnq(next); resetFx(v)
+  }
   // UAT 28 Dec: Save waits for a customer and an item line, and says which is missing (as on a sales order)
   const entered = mode === 'enquiry' ? (server ? elines : pick?.lines ?? []) : lines
   const needs = [mode === 'enquiry' ? !pick && 'an enquiry' : !f.customerId && 'a customer', !entered.some(l => l.sku && l.qty > 0) && 'an item line'], gap = needs.some(Boolean)
@@ -265,14 +272,15 @@ export function QuoteNew({ fromEnquiry, customerId, items, editId, reviseId, sta
         // 20 Dec (client): one Save, always a draft; Submit on the saved quotation moves it on
         : <Btn perm={['sales', 'create']} variant="primary" disabled={!!badExpiry || gap} onClick={() => save(server)} data-testid="qn-save" title={badExpiry ? tx(badExpiry) : server ? tx('Saves the quotation as a draft. Submit it from the quotation when it is ready.') : undefined}>{server ? 'Save' : 'Prepare quotation'}</Btn>}</Actions>}>
       {!from && <div className="seg" role="radiogroup" aria-label={tAttr('Start from')}>
-        <button role="radio" aria-checked={mode === 'enquiry'} className={`seg-btn${mode === 'enquiry' ? ' on' : ''}`} disabled={!open.length} onClick={() => { setMode('enquiry'); resetFx(custOf('enquiry', enq, f.customerId)) }} data-testid="qn-mode-enquiry">{open.length ? tf('From an enquiry ({n} waiting for a quote)', { n: open.length }) : tx('From an enquiry (none waiting for a quote)')}</button>
+        <button role="radio" aria-checked={mode === 'enquiry'} className={`seg-btn${mode === 'enquiry' ? ' on' : ''}`} disabled={!open.length} onClick={() => { setMode('enquiry'); if (server && pick?.customerId !== f.customerId) pickEnqCustomer(f.customerId); else resetFx(custOf('enquiry', enq, f.customerId)) }} data-testid="qn-mode-enquiry">{open.length ? tf('From an enquiry ({n} waiting for a quote)', { n: open.length }) : tx('From an enquiry (none waiting for a quote)')}</button>
         <button role="radio" aria-checked={mode === 'direct'} className={`seg-btn${mode === 'direct' ? ' on' : ''}`} onClick={() => { setMode('direct'); resetFx(f.customerId) }} data-testid="qn-mode-direct">{tx('Direct quote')}</button>
       </div>}
       {mode === 'enquiry' ? <>
         <div className="form-grid" style={{ marginTop: 12 }}>
+          {server && <Field label="Customer"><MasterSelect kind="customer" value={f.customerId} onChange={pickEnqCustomer} testid="qn-enq-customer"><option value="">{tx('Choose…')}</option>{idx.data.customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect>{f.customerId && <><PartyDetails type="customers" id={f.customerId} /><PartyBalance type="customers" id={f.customerId} /></>}</Field>}
           <CurrencyPicker value={fxp} onChange={setFxp} date={today()} partyCurrency={idx.data.customers.find(c => c.id === custOf(mode, enq, f.customerId))?.currency} allowed={allowedCurrencies(idx.data.customers.find(c => c.id === custOf(mode, enq, f.customerId)))} testid="qn" />
           {expiryField}
-          <Field label="Enquiry" wide><select value={enq} onChange={e => { setEnq(e.target.value); resetFx(custOf('enquiry', e.target.value, f.customerId)) }} data-testid="qn-enquiry">{open.map(e => <option key={e.id} value={e.id}>{e.no} · {idx.customers.get(e.customerId)?.name} · {e.subject}</option>)}</select></Field>
+          <Field label="Enquiry" wide hint={server && f.customerId && !theirs.length ? tx('This customer has no enquiry waiting for a quote.') : undefined}><select value={enq} disabled={server && !f.customerId} onChange={e => { setEnq(e.target.value); resetFx(custOf('enquiry', e.target.value, f.customerId)) }} data-testid="qn-enquiry">{server && <option value="">{tx(f.customerId ? 'Choose…' : 'Choose the customer first')}</option>}{theirs.map(e => <option key={e.id} value={e.id}>{server ? `${e.no} · ${fmtDate(e.date)}` : `${e.no} · ${idx.customers.get(e.customerId)?.name}`} · {e.subject}</option>)}</select></Field>
         </div>
         {pick && server && <><p className="info-note" data-testid="qn-from-enquiry">From enquiry <b>{pick.no}</b>: change any quantity or price, add items or remove lines. The enquiry stays as it was.</p>
           <LineEditor wh={pick.wh} key={enq} side="sell" withDisc withVat defaultDisc={customerDiscount(idx.data, pick.customerId)} lines={elines} onChange={setElines} party={pick.customerId || undefined} amountLabel="Unit price" defaultAmount={(i, u) => priceFor(idx.data, pick.customerId, i.sku, undefined, u)} priceOf={{ customerId: pick.customerId }} fx={lineFx} taxCol={taxColFor(pick.customerId)} rateTools={sku => <PriceHistoryButton sku={sku} side="sales" partyId={pick.customerId || undefined} />} />
@@ -284,7 +292,7 @@ export function QuoteNew({ fromEnquiry, customerId, items, editId, reviseId, sta
           <p className="small muted">You can change prices on the draft before sending it.</p></Section>}
       </> : <>
         <div className="form-grid" style={{ marginTop: 12 }}>
-          <Field label="Customer"><MasterSelect kind="customer" value={f.customerId} onChange={v => { setF({ ...f, customerId: v }); resetFx(v) }} testid="qn-customer" disabled={!!from}><option value="">{tx('Choose…')}</option>{idx.data.customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect>{f.customerId && <PartyBalance type="customers" id={f.customerId} />}</Field>
+          <Field label="Customer"><MasterSelect kind="customer" value={f.customerId} onChange={v => { setF({ ...f, customerId: v }); resetFx(v) }} testid="qn-customer" disabled={!!from}><option value="">{tx('Choose…')}</option>{idx.data.customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect>{f.customerId && <><PartyDetails type="customers" id={f.customerId} /><PartyBalance type="customers" id={f.customerId} /></>}</Field>
         {f.customerId && <div className="wide"><FrozenBanner id={f.customerId} quote /></div>}
           <Field label="Customer asked by"><select value={f.source} onChange={e => setF({ ...f, source: e.target.value as EnquirySource })}>{ENQUIRY_SOURCES.map(s => <option key={s}>{s}</option>)}</select></Field>
           <Field label="Ship from"><MasterSelect kind="warehouse" value={f.wh} onChange={v => setF({ ...f, wh: v })} testid="qn-wh">{idx.data.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>

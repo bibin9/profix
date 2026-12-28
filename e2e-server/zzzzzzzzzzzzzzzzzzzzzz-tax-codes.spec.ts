@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { billForOrder } from './pick-order'
 import { forgetBranches } from './branch-memory'
 import { addItem } from './add-item'
 
@@ -91,6 +92,7 @@ test('sales: quotation to sales order: the order opens with each line\'s code, a
   await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 })
   await page.goto('/#/sales/orders')
   await page.getByRole('button', { name: 'New sales order' }).click()
+  await page.getByTestId('so-customer').selectOption('c2')
   await expect(page.getByTestId('so-copy-quote-pick')).toBeVisible()
   await page.getByTestId('so-copy-quote-pick').selectOption({ label: new RegExp(q.docNo) as unknown as string }).catch(async () => {
     const val = await page.getByTestId('so-copy-quote-pick').locator('option', { hasText: q.docNo }).getAttribute('value')
@@ -197,8 +199,7 @@ test('finance: the bill from the order brings each line\'s code; one changed on 
   await signIn(page, 'arjun')
   await page.goto('/#/finance/bills')
   await page.getByTestId('bill-new').click()
-  const val = await page.getByTestId('bill-po').locator('option', { hasText: poNo }).getAttribute('value')
-  await page.getByTestId('bill-po').selectOption(val!)
+  await billForOrder(page, poNo)
   await expect(page.getByTestId('bill-tax-head')).toBeVisible()
   await expect(page.getByTestId('bill-po-tax-MCB-32')).toHaveValue('EX')
   await expect(page.getByTestId('bill-po-tax-SWT-1G')).toHaveValue('SR')
