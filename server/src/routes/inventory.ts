@@ -1018,8 +1018,13 @@ export async function inventoryRoutes(app: FastifyInstance) {
       `SELECT j.doc_no AS "docNo", j.journal_date AS date, j.source_type AS "sourceType", j.source_id AS "sourceId", j.narration,
               l.account, a.name AS "accountName", l.debit, l.credit, l.branch_id AS "branchId", l.cost_centre AS "costCentre",
               -- entered in a foreign currency: the currency, the rate and the line's amount in it (worked out from the rate where it was not kept)
-              j.currency, j.fx_rate AS "fxRate", CASE WHEN j.currency IS NOT NULL THEN COALESCE(l.fx_amount, round((l.debit + l.credit) / NULLIF(j.fx_rate, 0), 2)) END AS "fxAmount"
+              j.currency, j.fx_rate AS "fxRate", CASE WHEN j.currency IS NOT NULL THEN COALESCE(l.fx_amount, round((l.debit + l.credit) / NULLIF(j.fx_rate, 0), 2)) END AS "fxAmount",
+              -- as it was typed (28 Dec, Copy): who a line is for, its own narration and its tax code; autoVat: the VAT added for a line, after the typed ones
+              l.party_id AS "partyId", l.narration AS "lineNarration", x."taxCode", COALESCE(j.source_type='manual' AND a.purpose='vat_in' AND l.narration LIKE 'VAT % on %' AND x."taxCode" IS NULL
+                AND EXISTS (SELECT 1 FROM journal_tax_line v WHERE v.company_id=j.company_id AND v.journal_id=j.id), false) AS "autoVat"
          FROM journal j JOIN journal_line l ON l.company_id=j.company_id AND l.journal_id=j.id JOIN account a ON a.company_id=l.company_id AND a.code=l.account
+         LEFT JOIN LATERAL (SELECT v.tax_code AS "taxCode" FROM journal_tax_line v WHERE j.source_type='manual' AND v.company_id=j.company_id AND v.journal_id=j.id AND v.account=l.account
+           AND v.line_no=(SELECT count(*) FROM journal_line b WHERE b.company_id=l.company_id AND b.journal_id=l.journal_id AND b.id<=l.id)) x ON true
         WHERE j.company_id=$1 AND ($2::text IS NULL OR j.source_id=$2) AND ($3::text IS NULL OR l.account=$3) AND ($5::text IS NULL OR j.source_type=$5)
           AND ($6::text IS NULL OR j.doc_no=$6 OR j.id::text=$6 OR (j.source_type='manual' AND j.source_id=$6))
         ORDER BY j.posted_at DESC, j.doc_no, l.id LIMIT $4`, [p.companyId, q.sourceId ?? null, q.account ?? null, q.limit, q.sourceType ?? null, q.ref ?? null])).rows

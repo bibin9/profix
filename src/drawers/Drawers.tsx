@@ -9,7 +9,7 @@ import { ProjectView, ProjectNew, TimeNew, ServiceView, ServiceNew } from './Pro
 import { ServerProjectView, ServerProjectNew, ServerTimeNew, ServerServiceView, ServerServiceNew, ServerTaskEdit } from './ServerProjects'
 import { SERVER } from '../lib/server'
 import { Keep } from '../components/Keep'
-import { ServerMRView, ServerRFQView } from '../pages/ServerProcurement'
+import { ServerMRView, ServerMRCopy, ServerRFQView } from '../pages/ServerProcurement'
 import { AssetView, AssetNew, ClaimView, ClaimNew } from './Control'
 import { PDCView, PDCNew } from './Cheques'
 import { STEView, STENew, LCVView, LCVNew } from './StockDocs'
@@ -113,12 +113,12 @@ function one(d: DrawerSpec, k: string) {
     case 'family-extend': return <FamilyExtendForm key={k} sku={d.sku} />
     case 'item-ledgers': return <ItemLedgersForm key={k} sku={d.sku} family={d.family} />
     case 'transfer': return <OlderDoc key={k} kind="transfer" id={d.id}><TransferView id={d.id} /></OlderDoc>
-    case 'transfer-new': return <TransferNew key={k} preset={d.preset} edit={d.edit} />
-    case 'transfer-request-new': return <TransferRequestNew key={k} preset={d.preset} edit={d.edit} />
+    case 'transfer-new': return <TransferNew key={k} preset={d.preset} edit={d.edit} start={d.copy?.form} />
+    case 'transfer-request-new': return <TransferRequestNew key={k} preset={d.preset} edit={d.edit} start={d.copy?.form} />
     case 'po': return d.draftOf ? <DraftLoader key={k} id={d.draftOf} amend={d.amendPosted}>{x => <POView id={d.id} draft={x} />}</DraftLoader> : <OlderDoc key={k} kind="po" id={d.id}><POView id={d.id} /></OlderDoc>
-    case 'po-new': return <PONew key={k} preset={d.preset} amend={d.amend} />
+    case 'po-new': return <PONew key={k} preset={d.preset} amend={d.amend} start={d.copy?.form} />
     case 'so': return d.draftOf ? <DraftLoader key={k} id={d.draftOf} amend={d.amendPosted}>{x => x.amend?.type === 'sales_invoice' ? <SOInvoiceAmend soId={d.id} draft={x} /> : <SOView id={d.id} draft={x} />}</DraftLoader> : <OlderDoc key={k} kind="so" id={d.id}><SOView id={d.id} /></OlderDoc>
-    case 'so-new': return <SONew key={k} fromQuote={d.fromQuote} customerId={d.customerId} amend={d.amend} declines={d.declines} accepted={d.accepted} />
+    case 'so-new': return <SONew key={k} fromQuote={d.fromQuote} customerId={d.customerId} amend={d.amend} declines={d.declines} accepted={d.accepted} start={d.copy?.form} />
     case 'deal': return <DealView key={k} id={d.id} />
     case 'deal-edit': return <DealNew key={k} editId={d.id} />
     case 'contact-new': return <ContactForm key={k} pick={d.pick} typed={d.typed} partyId={d.partyId} />
@@ -126,14 +126,14 @@ function one(d: DrawerSpec, k: string) {
     case 'ticket-new': return <TicketNew key={k} id={d.id} preset={d.preset} />
     case 'message-new': return <MessageForm key={k} about={d.about} note={d.note} />
     case 'deal-new': return <DealNew key={k} preset={d.preset} />
-    case 'invoice-new': return d.draftOf ? <DraftLoader key={k} id={d.draftOf} amend={d.amendPosted}>{x => <SONew direct postingDraft={x} />}</DraftLoader> : <SONew key={k} direct customerId={d.customerId} />
-    case 'receipt-new': return d.draftOf ? <DraftLoader key={k} id={d.draftOf} amend={d.amendPosted}>{x => <ReceiptNew draft={x} />}</DraftLoader> : <ReceiptNew key={k} customerId={d.customerId} invoiceIds={d.invoiceIds} />
+    case 'invoice-new': return d.draftOf ? <DraftLoader key={k} id={d.draftOf} amend={d.amendPosted}>{x => <SONew direct postingDraft={x} />}</DraftLoader> : <SONew key={k} direct customerId={d.customerId} start={d.copy?.form} />
+    case 'receipt-new': return d.draftOf ? <DraftLoader key={k} id={d.draftOf} amend={d.amendPosted}>{x => <ReceiptNew draft={x} />}</DraftLoader> : <ReceiptNew key={k} customerId={d.customerId} invoiceIds={d.invoiceIds} start={d.copy?.form} />
     case 'doc-pick': return <DocPick key={k} kind={d.for} />
     case 'grn': return d.draftOf ? <DraftLoader key={k} id={d.draftOf} amend={d.amendPosted}>{x => <GRNView id={d.id} draft={x} />}</DraftLoader> : <OlderDoc key={k} kind="grn" id={d.id}><GRNView id={d.id} /></OlderDoc>
-    case 'grn-new': return d.draftOf ? <DraftLoader key={k} id={d.draftOf} amend={d.amendPosted}>{x => <GRNNew draft={x} />}</DraftLoader> : <GRNNew key={k} supplierId={d.supplierId} />
+    case 'grn-new': return d.draftOf ? <DraftLoader key={k} id={d.draftOf} amend={d.amendPosted}>{x => <GRNNew draft={x} />}</DraftLoader> : <GRNNew key={k} supplierId={d.supplierId} start={d.copy?.form} />
     case 'grn-multi': return d.draftOf ? <DraftLoader key={k} id={d.draftOf} amend={d.amendPosted}>{x => <GRNMulti draft={x} />}</DraftLoader> : <GRNMulti key={k} supplierId={d.supplierId} poId={d.poId} fromForm={d.fromForm} />
-    case 'ret-direct': return d.draftOf ? <DraftLoader key={k} id={d.draftOf} amend={d.amendPosted}>{x => <DirectReturnNew kind={d.for} draft={x} />}</DraftLoader> : <DirectReturnNew key={k} kind={d.for} partyId={d.partyId} />
-    case 'dn-new': return d.draftOf ? <DraftLoader key={k} id={d.draftOf} amend={d.amendPosted}>{x => <DNNew draft={x} />}</DraftLoader> : <DNNew key={k} customerId={d.customerId} fromQuote={d.fromQuote} />
+    case 'ret-direct': return d.draftOf ? <DraftLoader key={k} id={d.draftOf} amend={d.amendPosted}>{x => <DirectReturnNew kind={d.for} draft={x} />}</DraftLoader> : <DirectReturnNew key={k} kind={d.for} partyId={d.partyId} start={d.copy?.form} />
+    case 'dn-new': return d.draftOf ? <DraftLoader key={k} id={d.draftOf} amend={d.amendPosted}>{x => <DNNew draft={x} />}</DraftLoader> : <DNNew key={k} customerId={d.customerId} fromQuote={d.fromQuote} start={d.copy?.form} />
     case 'dn': return <DNView key={k} id={d.id} />
     case 'so-multi': return d.draftOf ? <DraftLoader key={k} id={d.draftOf} amend={d.amendPosted}>{x => <SalesMulti mode={d.mode} draft={x} />}</DraftLoader> : <SalesMulti key={k} mode={d.mode} customerId={d.customerId} soId={d.soId} fromForm={d.fromForm} start={d.start} />
     case 'bill-multi': return d.draftOf ? <DraftLoader key={k} id={d.draftOf} amend={d.amendPosted}>{x => <BillMulti draft={x} />}</DraftLoader> : <BillMulti key={k} supplierId={d.supplierId} poIds={d.poIds} fromForm={d.fromForm} />
@@ -147,28 +147,28 @@ function one(d: DrawerSpec, k: string) {
     case 'campaign-new': return <CampaignForm key={k} pick={d.pick} typed={d.typed} />
     case 'activity-new': return <ActivityForm key={k} id={d.id} due={d.due} time={d.time} subject={d.subject} type={d.type} related={d.related} />
     case 'enquiry': return <EnquiryView key={k} id={d.id} />
-    case 'enquiry-new': return <EnquiryNew key={k} customerId={d.customerId} />
+    case 'enquiry-new': return <EnquiryNew key={k} customerId={d.customerId} start={d.copy?.form} />
     case 'enquiry-edit': return <EnquiryNew key={k} editId={d.id} />
-    case 'quote-new': return <QuoteNew key={k} reviseId={d.revise} fromEnquiry={d.fromEnquiry} customerId={d.customerId} items={d.items} />
+    case 'quote-new': return <QuoteNew key={k} reviseId={d.revise} fromEnquiry={d.fromEnquiry} customerId={d.customerId} items={d.items} start={d.copy?.form} />
     case 'quote-edit': return <QuoteNew key={k} editId={d.id} />
     case 'quote': return <OlderDoc key={k} kind="quote" id={d.id}><QuoteView id={d.id} /></OlderDoc>
     case 'mr': return SERVER ? <ServerMRView key={k} id={d.id} /> : <MRView key={k} id={d.id} />
-    case 'mr-new': return <MRNew key={k} />
+    case 'mr-new': return SERVER && d.copy ? <ServerMRCopy key={k} start={d.copy.form} /> : <MRNew key={k} start={d.copy?.form} />
     case 'rfq': return SERVER ? <ServerRFQView key={k} id={d.id} /> : <RFQView key={k} id={d.id} />
-    case 'rfq-new': return <RFQNew key={k} />
+    case 'rfq-new': return <RFQNew key={k} start={d.copy?.form} />
     case 'rfq-ask': return <RFQNew key={k} preset={d.preset} />
     case 'rfq-suppliers': return <RFQAddSuppliers key={k} id={d.id} no={d.no} invited={d.invited} />
     case 'prn': return <PRNView key={k} id={d.id} />
     case 'retreq': return <ReturnRequestView key={k} id={d.id} />
     case 'ste': return <OlderDoc key={k} kind="ste" id={d.id}><STEView id={d.id} /></OlderDoc>
-    case 'ste-new': return d.draftOf ? <DraftLoader key={k} id={d.draftOf} amend={d.amendPosted}>{x => <STENew purpose={d.purpose} draft={x} />}</DraftLoader> : <STENew key={k} purpose={d.purpose} projectId={d.projectId} branchId={d.branchId} />
+    case 'ste-new': return d.draftOf ? <DraftLoader key={k} id={d.draftOf} amend={d.amendPosted}>{x => <STENew purpose={d.purpose} draft={x} />}</DraftLoader> : <STENew key={k} purpose={d.purpose} projectId={d.projectId} branchId={d.branchId} start={d.copy?.form} />
     case 'lcv': return <LCVView key={k} id={d.id} />
-    case 'lcv-new': return d.draftOf ? <DraftLoader key={k} id={d.draftOf} amend={d.amendPosted}>{x => <LCVNew draft={x} />}</DraftLoader> : <LCVNew key={k} receiptNo={d.receiptNo} />
+    case 'lcv-new': return d.draftOf ? <DraftLoader key={k} id={d.draftOf} amend={d.amendPosted}>{x => <LCVNew draft={x} />}</DraftLoader> : <LCVNew key={k} receiptNo={d.receiptNo} start={d.copy?.form} />
     case 'pdc': return <PDCView key={k} id={d.id} />
     case 'wo': return <WOView key={k} id={d.id} />
-    case 'wo-new': return <WONew key={k} bomId={d.bomId} />
+    case 'wo-new': return <WONew key={k} bomId={d.bomId} start={d.copy?.form} />
     case 'bom': return <BOMView key={k} id={d.id} />
-    case 'bom-new': return <BOMNew key={k} />
+    case 'bom-new': return <BOMNew key={k} start={d.copy?.form} />
     case 'project': return SERVER ? <ServerProjectView key={k} id={d.id} /> : <ProjectView key={k} id={d.id} />
     case 'project-new': return SERVER ? <ServerProjectNew key={k} /> : <ProjectNew key={k} />
     case 'time-new': return SERVER ? <ServerTimeNew key={k} projectId={d.projectId} /> : <TimeNew key={k} projectId={d.projectId} />
@@ -182,8 +182,8 @@ function one(d: DrawerSpec, k: string) {
     case 'asset-new': return <AssetNew key={k} />
     case 'asset-edit': return <AssetNew key={k} editId={d.id} />
     case 'claim': return <ClaimView key={k} id={d.id} />
-    case 'claim-new': return d.draftOf ? <DraftLoader key={k} id={d.draftOf}>{x => <ClaimNew draft={x} />}</DraftLoader> : <ClaimNew key={k} />
-    case 'pdc-new': return d.draftOf ? <DraftLoader key={k} id={d.draftOf} amend={d.amendPosted}>{x => <PDCNew direction={d.direction} draft={x} />}</DraftLoader> : <PDCNew key={k} direction={d.direction} partyId={d.partyId} />
+    case 'claim-new': return d.draftOf ? <DraftLoader key={k} id={d.draftOf}>{x => <ClaimNew draft={x} />}</DraftLoader> : <ClaimNew key={k} start={d.copy?.form} />
+    case 'pdc-new': return d.draftOf ? <DraftLoader key={k} id={d.draftOf} amend={d.amendPosted}>{x => <PDCNew direction={d.direction} draft={x} />}</DraftLoader> : <PDCNew key={k} direction={d.direction} partyId={d.partyId} start={d.copy?.form} />
     case 'srn': return <OlderDoc key={k} kind="srn" id={d.id}><SRNView id={d.id} /></OlderDoc>
     case 'srn-new': return d.draftOf ? <DraftLoader key={k} id={d.draftOf} amend={d.amendPosted}>{x => <SRNNew invoiceId={d.invoiceId} draft={x} />}</DraftLoader> : <SRNNew key={k} invoiceId={d.invoiceId} />
     case 'prn-new': return d.draftOf ? <DraftLoader key={k} id={d.draftOf} amend={d.amendPosted}>{x => <PRNNew poId={d.poId} draft={x} />}</DraftLoader> : <PRNNew key={k} poId={d.poId} />
@@ -205,14 +205,14 @@ function one(d: DrawerSpec, k: string) {
     case 'account': return <AccountEditForm key={k} code={d.code} />
     case 'group': return <GroupForm key={k} id={d.id} parentId={d.parentId} />
     case 'bill': return <BillView key={k} id={d.id} />
-    case 'bill-new': return d.draftOf ? <DraftLoader key={k} id={d.draftOf} amend={d.amendPosted}>{x => <BillNew draft={x} />}</DraftLoader> : <BillNew key={k} poId={d.poId} supplierId={d.supplierId} einv={d.einv} />
+    case 'bill-new': return d.draftOf ? <DraftLoader key={k} id={d.draftOf} amend={d.amendPosted}>{x => <BillNew draft={x} />}</DraftLoader> : <BillNew key={k} poId={d.poId} supplierId={d.supplierId} einv={d.einv} start={d.copy?.form} />
     case 'grni': return <WaitingReceipts key={k} />
     case 'vat-box': return <VatBox key={k} {...d} />
     case 'stock-figure': return <StockFigureDocs key={k} sku={d.sku} wh={d.wh} figure={d.figure} />
-    case 'supplier-pay': return d.draftOf ? <DraftLoader key={k} id={d.draftOf} amend={d.amendPosted}>{x => <SupplierPay draft={x} />}</DraftLoader> : <SupplierPay key={k} supplierId={d.supplierId} billId={d.billId} />
+    case 'supplier-pay': return d.draftOf ? <DraftLoader key={k} id={d.draftOf} amend={d.amendPosted}>{x => <SupplierPay draft={x} />}</DraftLoader> : <SupplierPay key={k} supplierId={d.supplierId} billId={d.billId} start={d.copy?.form} />
     case 'payment': return <PaymentView key={k} id={d.id} />
     case 'journal': return <JournalView key={k} id={d.id} />
-    case 'journal-new': return d.draftOf ? <DraftLoader key={k} id={d.draftOf} amend={d.amendPosted}>{x => <JournalNew draft={x} />}</DraftLoader> : <JournalNew key={k} />
+    case 'journal-new': return d.draftOf ? <DraftLoader key={k} id={d.draftOf} amend={d.amendPosted}>{x => <JournalNew draft={x} />}</DraftLoader> : <JournalNew key={k} start={d.copy?.form} />
     case 'posting-draft': return <PostingDraftView key={k} id={d.id} />
     case 'employee': return <EmployeeView key={k} id={d.id} />
     case 'leave-new': return d.draftOf ? <DraftLoader key={k} id={d.draftOf}>{x => <LeaveNew draft={x} />}</DraftLoader> : <LeaveNew key={k} empId={d.empId} />
