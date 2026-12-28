@@ -128,7 +128,7 @@ function RulePop({ first, isNew, people, branches, onClose, onSave }: { first: L
   const ticks = (label: string, all: { id: string; name: string }[], on: string[], set: (v: string[]) => void, testid: string) => <div className="field field-wide" role="group" aria-label={tr(label)}><span className="field-label">{tr(label)}</span>
     <div className="chips">{all.map(x => <label key={x.id} className="check"><input type="checkbox" checked={on.includes(x.id)} onChange={() => set(tog(on, x.id))} data-testid={`${testid}-${x.name}`} /> {tr(x.name)}</label>)}</div></div>
   const words = (list: readonly string[]) => list.map(x => ({ id: x, name: x }))
-  return <Modal title={isNew ? 'New assignment rule' : 'Assignment rule'} onClose={onClose} testid="lr-rule-form" actions={<><Btn onClick={onClose}>Cancel</Btn>
+  return <Modal help="crm:lead-rules#Choose how leads are assigned" title={isNew ? 'New assignment rule' : 'Assignment rule'} onClose={onClose} testid="lr-rule-form" actions={<><Btn onClick={onClose}>Cancel</Btn>
     <Btn variant="primary" disabled={!!problem} title={problem || undefined} onClick={() => onSave(next)} data-testid="lr-rule-ok">{isNew ? 'Add' : 'Done'}</Btn></>}>
     <div className="form-grid">
       <Field label="Rule name" required><input value={r.name} maxLength={80} onChange={e => setR({ ...r, name: e.target.value })} data-testid="lr-rule-name" /></Field>

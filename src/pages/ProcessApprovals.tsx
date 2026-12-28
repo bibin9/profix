@@ -253,7 +253,7 @@ function Delegates() {
         <table className="dt" data-testid="pa-delegates"><thead><tr><th>Approver</th><th>Decides for them</th><th>From</th><th>To</th><th>Note</th><th /></tr></thead>
           <tbody>{live.map((r: Delegate) => <tr key={r.id}><td>{r.userName}</td><td><b>{r.delegateName}</b></td><td>{fmtDate(r.from)}</td><td>{fmtDate(r.to)}</td><td>{r.note}{r.inForce ? <> <Badge tone="green">In force today</Badge></> : null}</td>
             <td className="num">{(d.canSetForOthers || r.userId === d.me) && <Btn size="sm" disabled={busy} onClick={() => void serverAct(() => endDelegateOnServer(r.id), 'Delegate ended.').then(x => { if (x) load() })} data-testid={`pa-delegate-end-${r.delegateName}`}>End</Btn>}</td></tr>)}</tbody></table>)}
-      {add && <Modal title="Add a delegate" onClose={() => setAdd(false)} actions={<>
+      {add && <Modal help="reports:approvals#Let someone decide while you are away" title="Add a delegate" onClose={() => setAdd(false)} actions={<>
         <Btn variant="primary" disabled={busy || !f.delegateId || !f.from || !f.to || f.to < f.from} onClick={save} data-testid="pa-delegate-save">Save delegate</Btn>
         <Btn onClick={() => setAdd(false)}>Cancel</Btn></>}>
         <div className="form-grid">

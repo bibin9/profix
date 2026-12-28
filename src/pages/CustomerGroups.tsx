@@ -82,7 +82,7 @@ export function CustomerGroupForm({ cur, typed, exclude, onClose, onSaved }: { c
     if (r) onSaved(r.id)
   }
   return (
-    <Modal entry wide title={cur ? tf('Customer group: {name}', { name: cur.name }) : t('New customer group')} onClose={onClose} testid="cg-form"
+    <Modal help="sales:price-lists#Give a customer or a group a price with dates" entry wide title={cur ? tf('Customer group: {name}', { name: cur.name }) : t('New customer group')} onClose={onClose} testid="cg-form"
       actions={<><Btn onClick={onClose}>{t('Cancel')}</Btn><Btn variant="primary" disabled={busy || !f.name.trim() || !discOk} onClick={() => void save()} data-testid="cg-save">{t('Save')}</Btn></>}>
       <div className="form-grid">
         <Field label="Name" required><input autoFocus value={f.name} maxLength={60} onChange={e => setF({ ...f, name: e.target.value })} placeholder={t('e.g. Schools')} data-testid="cg-name" /></Field>
