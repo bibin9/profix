@@ -22,7 +22,7 @@ const ax = (v: number) => fmtAxis(v).replace(/^[A-Z]{3} /, '')
 export function CommissionDashboard() {
   const onBar = useOnReportBar(), { idx, navigate } = useApp(), [span, setSpan] = useState(spanOf('This month')), [who, setWho] = useState('')
   const [d] = useRead(() => com.dashboard(span.from, span.to), [span.from, span.to, idx.data]), exportBtn = usePageExport({ allow: !!d?.rights.export, onBar, testid: 'cd-export' })
-  const rows = (d?.rows ?? []).filter(r => !who || r.userId === who), sum = total(rows), many = !!d?.all && !who, pct = sum.target ? sum.sales / sum.target : null
+  const rows = (d?.rows ?? []).filter(r => !who || r.userId === who), sum = total(rows), many = !!d?.all && !who, aimed = total(rows.filter(r => n(r.target))), pct = aimed.target ? aimed.sales / aimed.target : null
   const trend = useMemo(() => (d?.trend ?? []).map(m => { const p = m.people.filter(x => !who || x.userId === who), s = (k: 'sales' | 'profit' | 'collected' | 'commission' | 'paid') => p.reduce((a, x) => a + n(x[k]), 0); return { month: monthLabel(m.month), sales: s('sales'), collected: s('collected'), commission: s('commission'), paid: s('paid') } }), [d, who])
   const people = useMemo(() => [...(d?.rows ?? [])].filter(r => n(r.target) || n(r.sales)).sort((a, b) => n(b.sales) - n(a.sales)).slice(0, 10).map(r => ({ name: r.name, target: n(r.target), sales: n(r.sales) })), [d])
   const anim = useSteadyChart([trend, people]).anim, side = isRtl() ? 'right' as const : 'left' as const, tip = (v: unknown) => fmtAED(Number(v)), go = (page: string) => () => navigate({ module: 'sales', page })
@@ -30,7 +30,7 @@ export function CommissionDashboard() {
     <div className="toolbar slim cm-bar"><PeriodPick span={span} onChange={setSpan} testid="cd-period" />{d?.all && <select value={who} onChange={e => setWho(e.target.value)} aria-label={tAttr('Salesman')} data-testid="cd-who"><option value="">{t('All salesmen')}</option>{d.rows.map(r => <option key={r.userId} value={r.userId}>{r.name}</option>)}</select>}</div>
     {!d ? <p className="muted">{t(waitText(d, ''))}</p> : <>
       <div className="kpis kpis-4">
-        <Kpi icon={<Target size={18} />} label="Of target" value={pct === null ? '—' : `${Math.round(pct * 100)}%`} sub={sum.target ? tf('{sales} of {target}', { sales: fmtAEDShort(sum.sales), target: fmtAEDShort(sum.target) }) : t('No target set')} tone={pct !== null && pct >= 1 ? 'green' : 'navy'} onClick={go('commission-targets')} testid="cd-target" />
+        <Kpi icon={<Target size={18} />} label="Of target" value={pct === null ? '—' : `${Math.round(pct * 100)}%`} sub={aimed.target ? tf('{sales} of {target}', { sales: fmtAEDShort(aimed.sales), target: fmtAEDShort(aimed.target) }) : t('No target set')} tone={pct !== null && pct >= 1 ? 'green' : 'navy'} onClick={go('commission-targets')} testid="cd-target" />
         <Kpi icon={<TrendingUp size={18} />} label="Total sales" value={fmtAEDShort(sum.sales)} sub="before VAT, less returns" testid="cd-sales" />
         <Kpi icon={<Wallet size={18} />} label="Gross profit" value={fmtAEDShort(sum.profit)} sub={sum.sales ? tf('{n}% of sales', { n: Math.round(sum.profit / sum.sales * 100) }) : ''} testid="cd-profit" />
         <Kpi icon={<Banknote size={18} />} label="Collected" value={fmtAEDShort(sum.collected)} sub="paid by customers, before VAT" testid="cd-collected" /></div>

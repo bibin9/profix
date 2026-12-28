@@ -31,7 +31,7 @@ export const waitText = (v: unknown, empty: string) => v === undefined ? 'Loadin
 
 type Tone = 'neutral' | 'teal' | 'amber' | 'red' | 'blue' | 'green' | 'navy'
 const TONES: Record<string, Tone> = { Active: 'green', Draft: 'neutral', Inactive: 'amber', Submitted: 'blue', Approved: 'green', Rejected: 'red', Paid: 'green', Cancelled: 'red', Released: 'green', 'Part released': 'blue', 'Waiting for payment': 'amber', 'Waiting for target': 'amber', 'Released on approval': 'blue',
-  'Ready for approval': 'teal', 'Change to approve': 'teal', 'On a draft sheet': 'neutral', Settled: 'green', 'In payroll': 'blue', 'Part settled': 'blue', 'Not settled': 'amber', Reversed: 'red', 'Adjusted by hand': 'navy' }
+  'Ready for approval': 'teal', 'Change to approve': 'teal', 'On a draft sheet': 'neutral', Settled: 'green', 'In payroll': 'blue', 'Part settled': 'blue', 'To recover': 'red', 'Not settled': 'amber', Reversed: 'red', 'Adjusted by hand': 'navy' }
 export const Status = ({ is }: { is: string }) => <Badge tone={TONES[is] ?? 'neutral'}>{is}</Badge>
 
 /* ---------------- choosing several ---------------- */
@@ -115,9 +115,9 @@ export const earningRow = (e: Earning): Row => ({ _id: e.id, _e: e, no: e.docNo,
 const say = (key: string) => (r: Row) => <Status is={String(r[key])} />
 export const EARNING_COLS = {
   no: { key: 'no', label: 'Document', card: 'title' }, date: { key: 'date', label: 'Date', type: 'date' }, salesman: { key: 'salesman', label: 'Salesman', card: 'party' }, customer: { key: 'customer', label: 'Customer', wrap: true, noProfile: true }, policy: { key: 'policy', label: 'Policy', wrap: true },
-  period: { key: 'period', label: 'Period' }, branch: { key: 'branch', label: 'Branch', defaultHidden: true }, sales: { key: 'sales', label: 'Sales', type: 'aed', total: true }, profit: { key: 'profit', label: 'Gross profit', type: 'aed', total: true, defaultHidden: true }, collected: { key: 'collected', label: 'Collected', type: 'aed', total: true, defaultHidden: true },
+  period: { key: 'period', label: 'Period' }, branch: { key: 'branch', label: 'Branch' }, sales: { key: 'sales', label: 'Sales', type: 'aed', total: true }, profit: { key: 'profit', label: 'Gross profit', type: 'aed', total: true, defaultHidden: true }, collected: { key: 'collected', label: 'Collected', type: 'aed', total: true, defaultHidden: true },
   calculated: { key: 'calculated', label: 'Commission', type: 'aed', total: true, card: 'amount' }, released: { key: 'released', label: 'Released', type: 'aed', total: true }, approved: { key: 'approved', label: 'Approved', type: 'aed', total: true }, settled: { key: 'settled', label: 'Paid', type: 'aed', total: true }, amount: { key: 'amount', label: 'On this sheet', type: 'aed', total: true, card: 'amount' },
-  calculation: { key: 'calculation', label: 'Calculation', render: say('calculation'), defaultHidden: true }, eligibility: { key: 'eligibility', label: 'Release', render: say('eligibility') }, approval: { key: 'approval', label: 'Approval', render: say('approval'), card: 'status' }, settlement: { key: 'settlement', label: 'Payment', render: say('settlement') },
+  calculation: { key: 'calculation', label: 'Calculation', render: say('calculation') }, eligibility: { key: 'eligibility', label: 'Release', render: say('eligibility') }, approval: { key: 'approval', label: 'Approval', render: say('approval'), card: 'status' }, settlement: { key: 'settlement', label: 'Payment', render: say('settlement') },
 } satisfies Record<string, Col>
 
 /** How one amount came about, step by step. */

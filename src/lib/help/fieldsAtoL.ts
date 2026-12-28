@@ -488,7 +488,7 @@ export const FIELD_HELP_A_L: Record<string, string> = {
   'commission-same-target': 'Type one amount and click Fill all to put it in every month.',
   'commission-sample-cost': 'What the goods cost you. Needed only for a policy on gross profit.',
   'commission-sample-paid': 'How much of the invoice the customer has paid, from 0 to 100.',
-  'commission-sample-returned': 'How much of the sale came back, from 0 to 100.',
+  'commission-sample-returned': 'The part of the sale that came back, as an amount before VAT.',
   'commission-sample-sales': 'The amount of the sale after discount and before VAT.',
   'commission-sample-target': 'The target to use for each salesman in this test only.',
   'commission-settle-by': 'What a new settlement starts with. You can change it on each one.',

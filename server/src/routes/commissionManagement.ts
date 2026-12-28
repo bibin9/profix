@@ -27,10 +27,14 @@ const VERSION = `v.version_no AS "versionNo", v.name, v.priority, to_char(v.effe
   (SELECT u.name FROM app_user u WHERE u.company_id=v.company_id AND u.id=v.created_by) AS "createdByName", to_char(v.created_at AT TIME ZONE 'Asia/Dubai','YYYY-MM-DD') AS "createdAt"`
 interface PolicyRow extends VersionRow { id: string; code: string; status: 'Draft' | 'Active' | 'Inactive'; inactiveFrom: string | null; used: boolean; mine: boolean }
 
+/** Who counts as a salesman (alias u): an agent, a sales role, a salesman's file, or someone who has sold. */
+const SELLS = `(u.agent OR u.role_id='sales' OR EXISTS (SELECT 1 FROM salesman_profile s WHERE s.company_id=u.company_id AND s.user_id=u.id AND s.active) OR EXISTS (SELECT 1 FROM sales_invoice v WHERE v.company_id=u.company_id AND v.salesman_id=u.id))`
+const people = async (tx: Tx, companyId: string) => (await tx.query<{ id: string; name: string }>(`SELECT u.id, u.name FROM app_user u WHERE u.company_id=$1 AND u.active AND ${SELLS} ORDER BY u.name`, [companyId])).rows
+
 async function policyRows(tx: Tx, p: Principal, id?: string) {
   const r = rights(p)
   const rows = (await tx.query<PolicyRow>(`SELECT p.id, p.code, p.status, to_char(p.inactive_from,'YYYY-MM-DD') AS "inactiveFrom", ${VERSION}, EXISTS (SELECT 1 FROM commission_earning e WHERE e.company_id=p.company_id AND e.policy_id=p.id) AS used,
-      (v.config->'scope'->'salesmen' = '[]'::jsonb AND v.config->'scope'->'teams' = '[]'::jsonb OR v.config->'scope'->'salesmen' ? $3 OR EXISTS (SELECT 1 FROM crm_team_member m WHERE m.company_id=p.company_id AND m.user_id=$3 AND v.config->'scope'->'teams' ? m.team_id) OR EXISTS (SELECT 1 FROM jsonb_array_elements(v.config->'sharing') s WHERE s->>'userId'=$3)) AS mine
+      (v.config->'scope'->'salesmen' = '[]'::jsonb AND v.config->'scope'->'teams' = '[]'::jsonb AND EXISTS (SELECT 1 FROM app_user u WHERE u.company_id=p.company_id AND u.id=$3 AND ${SELLS}) OR v.config->'scope'->'salesmen' ? $3 OR EXISTS (SELECT 1 FROM crm_team_member m WHERE m.company_id=p.company_id AND m.user_id=$3 AND v.config->'scope'->'teams' ? m.team_id) OR EXISTS (SELECT 1 FROM jsonb_array_elements(v.config->'sharing') s WHERE s->>'userId'=$3)) AS mine
      FROM commission_policy p JOIN commission_policy_version v ON v.company_id=p.company_id AND v.policy_id=p.id AND v.version_no=p.version_no WHERE p.company_id=$1 AND ($2::text IS NULL OR p.id=$2) ORDER BY v.priority, p.code`, [p.companyId, id ?? null, p.userId])).rows
   // someone who does not manage commission sees the policies in use that pay them, not the drafts and not what others earn
   return rows.filter(x => r.all || (x.mine && x.status === 'Active')).filter(x => r.all && p.branches !== 'all' ? !x.config.scope.branches.length || x.config.scope.branches.some(b => canBranch(p, b)) : true)
@@ -96,7 +100,7 @@ export function statuses(e: EarningRow) {
     calculation: e.kind === 'adjustment' ? 'Adjusted by hand' : calc.isZero() && !app.isZero() ? 'Reversed' : 'Calculated',
     eligibility: calc.isZero() && rel.isZero() ? 'Nothing due' : e.waits === 'approval' && app.isZero() ? 'Released on approval' : rel.eq(calc) ? 'Released' : rel.isZero() ? (e.waits === 'target' ? 'Waiting for target' : 'Waiting for payment') : 'Part released',
     approval: e.sheet?.status === 'Submitted' ? 'Submitted' : e.sheet ? 'On a draft sheet' : e.refused ? 'Rejected' : rel.eq(app) ? (app.isZero() ? 'Not due yet' : 'Approved') : app.isZero() ? 'Ready for approval' : 'Change to approve',
-    settlement: app.isZero() && set.isZero() ? 'Not due yet' : set.eq(app) ? (pay.gt(0) ? 'In payroll' : 'Settled') : set.isZero() ? 'Not settled' : 'Part settled',
+    settlement: app.isZero() && set.isZero() ? 'Not due yet' : set.eq(app) ? (pay.gt(0) ? 'In payroll' : 'Settled') : set.isZero() ? 'Not settled' : set.abs().gt(app.abs()) ? 'To recover' : 'Part settled',
   }
 }
 const MONEY = ['estimated', 'earned', 'pendingApproval', 'pendingCollection', 'pendingTarget', 'approved', 'payable', 'paid'] as const
@@ -108,7 +112,6 @@ async function earnings(tx: Tx, p: Principal, x: z.infer<typeof RangeZ> & { id?:
       ORDER BY e.doc_date DESC, e.doc_no DESC, u.name LIMIT 20000`, [p.companyId, x.from ?? null, x.to ?? null, x.userId ?? null, x.policyId ?? null, x.id ?? null, x.sheetId ?? null, x.settlementId ?? null])).rows
     .map(r => ({ ...r, ...statuses(r as EarningRow) }))
 }
-const people = async (tx: Tx, companyId: string) => (await tx.query<{ id: string; name: string }>(`SELECT u.id, u.name FROM app_user u WHERE u.company_id=$1 AND u.active AND (u.agent OR u.role_id='sales' OR EXISTS (SELECT 1 FROM salesman_profile s WHERE s.company_id=u.company_id AND s.user_id=u.id AND s.active) OR EXISTS (SELECT 1 FROM sales_invoice v WHERE v.company_id=u.company_id AND v.salesman_id=u.id)) ORDER BY u.name`, [companyId])).rows
 
 export async function commissionManagementRoutes(app: FastifyInstance) {
   const db = app.db
