@@ -1,7 +1,8 @@
+import { useLineUndo } from '../lib/lineUndo'
 import { itemWords } from '../lib/itemFacts'
 import { WithTax } from '../components/LinePrice'
 import { useItemRate } from '../lib/priceTax'
-import { useMemo, useState } from 'react'
+import { useMemo, useState, useRef } from 'react'
 import { MasterSelect } from '../components/MasterSelect'
 import { ArrowDown, ArrowUp, CalendarClock, CalendarRange, HandCoins, Landmark, ListChecks, Pause, Pencil, Play, Plus, Repeat, SkipForward, Trash2, Undo2, Wallet } from 'lucide-react'
 import { t as tx, tf, tAttr } from '../lib/i18n'
@@ -118,6 +119,7 @@ function RecurringForm({ id, onClose, onSaved }: { id?: string; onClose: () => v
   const [lines, setLines] = useState<RecurLine[]>(ex?.lines ?? [{ description: '', qty: 1, price: 0 }])
   const rateFor = useItemRate('sell', f.customerId)
   const [jl, setJl] = useState<{ account: string; debit: number; credit: number }[]>(ex?.journal ?? [{ account: '6700', debit: 0, credit: 0 }, { account: '1450', debit: 0, credit: 0 }])
+  const lineGrid = useRef<HTMLTableElement>(null), jlGrid = useRef<HTMLTableElement>(null); useLineUndo(lines, setLines, lineGrid); useLineUndo(jl, setJl, jlGrid)
   const set = (k: keyof typeof f, v: string) => setF({ ...f, [k]: v })
   // client notes 17 Dec (6.5): with an end date the preview lists every date up to it (12 monthly dates for a year)
   const prev = upcoming({ nextRun: ex?.created.length ? ex.nextRun : f.start, frequency: f.frequency, end: f.end || undefined, status: 'Active' }, f.end ? 120 : 5)
@@ -150,24 +152,24 @@ function RecurringForm({ id, onClose, onSaved }: { id?: string; onClose: () => v
           </>}
           {kind === 'journal' && <Field label="Description" wide><input value={f.memo} onChange={e => set('memo', e.target.value)} placeholder={tAttr('e.g. Monthly share of the annual insurance premium')} /></Field>}
         </div>
-        {kind === 'invoice' && <table className="dt line-table" data-testid="rec-lines"><thead><tr>{server && <th>Item or service</th>}{server && <th className="lc-brand">{tx('Brand')}</th>}<th>What is billed</th><th className="num">Qty</th><th className="num">Price (AED)</th><th className="num">{tx('With tax')}</th><th className="num">Amount</th><th aria-label={tAttr('Remove')} /></tr></thead><tbody>
+        {kind === 'invoice' && <table className="dt line-table" data-grid-keys="" data-grid="rec-lines" ref={lineGrid} data-testid="rec-lines"><thead><tr>{server && <th>Item or service</th>}{server && <th className="lc-brand">{tx('Brand')}</th>}<th>What is billed</th><th className="num">Qty</th><th className="num">Price (AED)</th><th className="num">{tx('With tax')}</th><th className="num">Amount</th><th aria-label={tAttr('Remove')} /></tr></thead><tbody>
           {lines.map((l, i) => <tr key={i}>
             {server && <td><MasterSelect kind="item" newOnServer noOpen value={l.sku ?? ''} onChange={v => { const it = d.items.find(x => x.sku === v); setLines(ls => ls.map((x, j) => j === i ? { ...x, sku: v, description: x.description || it?.description || it?.name || '', price: x.price || it?.price || 0 } : x)) }} testid={`rec-item-${i}`}><option value="">{tx('Choose…')}</option>{sellable.map(it => <option key={it.sku} value={it.sku}>{it.sku} · {it.name}</option>)}</MasterSelect></td>}{server && <td className="lc-brand" data-testid={l.sku ? `item-brand-${l.sku}` : undefined}>{l.sku ? itemWords(d.items.find(x => x.sku === l.sku)).brand : ''}</td>}
             <td><input value={l.description} onChange={e => setLines(ls => ls.map((x, j) => j === i ? { ...x, description: e.target.value } : x))} placeholder={tAttr('e.g. Monthly maintenance visit')} aria-label={`Line ${i + 1}`} data-testid={`rec-line-${i}`} style={{ width: '100%' }} /></td>
             <td className="num"><input type="number" min={0} className="amt" value={l.qty} onChange={e => setLines(ls => ls.map((x, j) => j === i ? { ...x, qty: Number(e.target.value) } : x))} aria-label={`Quantity ${i + 1}`} /></td>
             <td className="num"><input type="number" min={0} step={0.01} className="amt" value={l.price || ''} onChange={e => setLines(ls => ls.map((x, j) => j === i ? { ...x, price: Number(e.target.value) } : x))} aria-label={`Price ${i + 1}`} data-testid={`rec-price-${i}`} /></td><td className="num lc-incl"><WithTax bare sku={l.sku || String(i + 1)} excl={l.price || undefined} rate={rateFor(l.sku ?? '')} onExcl={v => setLines(ls => ls.map((x, j) => j === i ? { ...x, price: v } : x))} testid={`rec-price-tax-${i}`} /></td>
             <td className="num">{fmtAED(l.qty * l.price)}</td>
-            <td>{lines.length > 1 && <button className="link small" onClick={() => setLines(ls => ls.filter((_, j) => j !== i))} aria-label={tAttr('Remove line')}><Trash2 size={14} /></button>}</td>
+            <td className="lc-remove">{lines.length > 1 && <button className="link small" onClick={() => setLines(ls => ls.filter((_, j) => j !== i))} aria-label={tAttr('Remove line')}><Trash2 size={14} /></button>}</td>
           </tr>)}
-          <tr><td colSpan={server ? 8 : 6}><button className="link small" onClick={() => setLines([...lines, { description: '', qty: 1, price: 0 }])}>+ Add line</button></td></tr>
+          <tr><td colSpan={server ? 8 : 6}><button className="link small" data-grid-add="rec-lines" onClick={() => setLines([...lines, { description: '', qty: 1, price: 0 }])}>+ Add line</button></td></tr>
         </tbody></table>}
-        {kind === 'journal' && <table className="dt line-table" data-testid="rec-journal"><thead><tr><th>Account</th><th className="num">Debit{ex?.fx ? ` (${ex.fx.currency})` : ''}</th><th className="num">Credit{ex?.fx ? ` (${ex.fx.currency})` : ''}</th></tr></thead><tbody>
+        {kind === 'journal' && <table className="dt line-table" data-grid-keys="" data-grid="rec-journal" ref={jlGrid} data-testid="rec-journal"><thead><tr><th>Account</th><th className="num">Debit{ex?.fx ? ` (${ex.fx.currency})` : ''}</th><th className="num">Credit{ex?.fx ? ` (${ex.fx.currency})` : ''}</th></tr></thead><tbody>
           {jl.map((l, i) => <tr key={i}>
             <td><MasterSelect kind="account" newOnServer value={l.account} onChange={v => setJl(ls => ls.map((x, j) => j === i ? { ...x, account: v } : x))} aria-label={`Account ${i + 1}`}>{d.accounts.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</MasterSelect></td>
             <td className="num"><input type="number" min={0} className="amt" value={l.debit || ''} onChange={e => setJl(ls => ls.map((x, j) => j === i ? { ...x, debit: Number(e.target.value) } : x))} aria-label={`Debit ${i + 1}`} data-testid={`rec-dr-${i}`} /></td>
             <td className="num"><input type="number" min={0} className="amt" value={l.credit || ''} onChange={e => setJl(ls => ls.map((x, j) => j === i ? { ...x, credit: Number(e.target.value) } : x))} aria-label={`Credit ${i + 1}`} data-testid={`rec-cr-${i}`} /></td>
           </tr>)}
-          <tr><td colSpan={3}><button className="link small" onClick={() => setJl([...jl, { account: '6700', debit: 0, credit: 0 }])}>+ Add line</button></td></tr>
+          <tr><td colSpan={3}><button className="link small" data-grid-add="rec-journal" onClick={() => setJl([...jl, { account: '6700', debit: 0, credit: 0 }])}>+ Add line</button></td></tr>
         </tbody></table>}
         <p className="small muted" data-testid="rec-preview">Runs on{f.end && prev.length ? ` (${prev.length} date${prev.length === 1 ? '' : 's'})` : ''}: {prev.map(x => fmtDate(x)).join(', ')}{(!f.end && prev.length === 5) || prev.length === 120 ? ' …' : ''}</p>
         <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={save} data-testid="rec-save">{id ? 'Save profile' : 'Create profile'}</Btn></div>

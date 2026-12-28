@@ -41,7 +41,8 @@ for (const [w, h] of [[390, 844], [1000, 900], [1280, 900]] as const) test(`long
 
 // (since Calibri became the standard font the text wraps at every width)
 // the unit box beside a quantity wraps the same way, keeps its place and width, and stays centred on the quantity row
-for (const [w, h, wraps] of [[390, 844, true], [1000, 900, true], [1440, 900, true]] as const) test(`a long unit (BOX = 2400 PCS) shows in full at ${w}px without moving the quantity row`, async ({ page }) => {
+// on a phone the unit has a row of its own, where the whole text fits in the box: nothing is laid over it
+for (const [w, h, wraps] of [[390, 844, false], [1000, 900, true], [1440, 900, true]] as const) test(`a long unit (BOX = 2400 PCS) shows in full at ${w}px without moving the quantity row`, async ({ page }) => {
   await page.setViewportSize({ width: w, height: h })
   await page.goto('/#/sales/orders')
   await page.getByRole('button', { name: 'New sales order' }).click()
@@ -59,7 +60,7 @@ for (const [w, h, wraps] of [[390, 844, true], [1000, 900, true], [1440, 900, tr
   const unit = page.getByTestId('uom-CBL-TIE-24')
   await expect(unit).toHaveValue('BOX')
   const full = page.getByTestId('uom-CBL-TIE-24-full')
-  if (!wraps) { await expect(full).toHaveCount(0); return }
+  if (!wraps) { await expect(full).toHaveCount(0); expect((await unit.boundingBox())!.width).toBeGreaterThan(160); await shot(page, `long-unit-wrap-${w}`); return }
   await expect(full).toHaveText('BOX = 2400 PCS')
   const [u, f, q] = [await unit.boundingBox(), await full.boundingBox(), await page.getByTestId('qty-CBL-TIE-24').boundingBox()]
   // the full text sits inside the unit box, and the box is centred on the quantity box beside it
