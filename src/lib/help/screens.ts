@@ -595,6 +595,115 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     ] },
   ], mistakes: ['Approving the current month before it ends: later payments in the month are then left out. Approve last month instead.', 'Expecting commission on unpaid invoices: only money received counts.'],
   flows: ['commissions', 'payroll'], terms: ['Commission', 'Sales target'], tips: ['If the payroll for a month is already approved, its commission is paid with the next month\'s payroll instead.'] },
+  'sales:commission-dashboard': { purpose: 'Sales, targets and commission for a period. A salesman sees only their own figures; a manager sees everyone.', steps: [
+    { title: 'Read the figures', clicks: [
+      { do: 'Choose the period above the figures.' },
+      { do: 'Read the six commission figures: estimated, earned, pending approval, pending collection, approved and paid.', see: 'Estimated counts everything sold. Earned is the part the policy has released.' },
+      { do: 'Managers: choose a salesman, or click a line in the table, to see one person.' },
+    ] },
+  ], flows: ['commission-management'], terms: ['Commission', 'Sales target'], tips: ['Pending collection is commission that waits for the customer to pay.'] },
+  'sales:commission-policies': { purpose: 'The rules commission is worked out by. The company makes and changes them here, without a developer.', steps: [
+    { title: 'Set up a policy', clicks: [
+      { do: 'Click New policy and choose the template closest to what you pay, or a plan you already have in Sales Commissions.' },
+      { do: 'Fill in the name, the start date and your own rates. Only the fields the method needs are shown.' },
+      { do: 'Choose when the commission is released: when invoiced, as the customer pays, when paid in full, when a target is reached, or on approval.' },
+      { do: 'Under Who and what it covers, leave a list as it is for all of them, or add the salesmen, teams, branches, customers and products it is for.' },
+      { do: 'Click Save.', see: 'The policy is a draft. It pays nothing yet.' },
+      { do: 'Open it and click Activate.', see: 'Commission is worked out from its start date.' },
+    ] },
+    { title: 'Test a policy', clicks: [
+      { do: 'Click Test it on the policy or on its form, or Test and compare above the list.' },
+      { do: 'Choose past sales and a period, or type sample sales.' },
+      { do: 'Click Work it out.', see: 'The commission of each policy, each salesman and each sale. Nothing is saved or booked.' },
+      { do: 'Tick more than one policy to compare them.' },
+    ] },
+    { title: 'Change a policy that is in use', clicks: [
+      { do: 'Open the policy and click Change.' },
+      { do: 'Change what you need, choose the first day of the month it applies from, and write the reason.' },
+      { do: 'Click Save.', see: 'A new version. Commission already approved keeps its old version.' },
+    ] },
+    { title: 'Work an approved period out again', clicks: [
+      { do: 'Open the policy and find the period under Periods worked out.' },
+      { do: 'Click Use the latest version and write the reason.', see: 'Any difference from what was approved waits for a new approval.' },
+    ] },
+    { title: 'Set how commission is booked and paid', clicks: [
+      { do: 'Click Settings.' },
+      { do: 'Choose the expense account, the payable account, when the expense is booked, and whether it is usually paid with payroll or by a payment voucher.' },
+    ] },
+  ], flows: ['commission-management'], terms: ['Commission', 'Sales target'], tips: ['Priority 1 goes first when two policies fit the same sale. Tick Another policy may pay on the same sale too to let both pay.'] },
+  'sales:commission-targets': { purpose: 'What each salesman should sell in each month. Commission policies and Sales Performance read the same targets.', steps: [
+    { title: 'Set the targets of a year', clicks: [
+      { do: 'Choose the year with the arrows.' },
+      { do: 'Click a salesman.' },
+      { do: 'Type each month, or type one amount and click Fill all, then click Save.', see: 'The year total and what was sold so far are in the table.' },
+    ] },
+    { title: 'Add another kind of target', clicks: [
+      { do: 'Under Targets, click New target for a team, a branch, gross profit, quantity or new customers.' },
+    ] },
+  ], flows: ['commission-management'], terms: ['Commission', 'Sales target'], tips: ['A month you have not set uses the standing monthly target from the Salesmen list.'] },
+  'sales:commission-processing': { purpose: 'Every sale that earns commission, what it earned and how far it has come.', steps: [
+    { title: 'Work commission out', clicks: [
+      { do: 'It is worked out by itself every hour. To do it now, click Work it out.' },
+      { do: 'Choose the period.' },
+      { do: 'Look at the preview: the commission now, after, and the difference.', see: 'Under it, the sales that earn nothing, and why.' },
+      { do: 'Click Save the figures.' },
+    ] },
+    { title: 'Check one sale', clicks: [
+      { do: 'Click a line.' },
+      { do: 'Read how the commission was worked out, item by item.', see: 'The four statuses: calculation, release, approval and payment.' },
+    ] },
+    { title: 'Send commission for approval', clicks: [
+      { do: 'Click Prepare for approval.' },
+      { do: 'Untick anyone who should wait, then click Save.', see: 'One draft sheet for each salesman, in Commission Approvals.' },
+    ] },
+    { title: 'Correct a commission by hand', clicks: [
+      { do: 'Click Adjust by hand.' },
+      { do: 'Choose the salesman, add or take off, the amount, and write the reason.' },
+      { do: 'Click Save.', see: 'The adjustment goes on the next sheet and is approved like the rest.' },
+    ] },
+    { title: 'Share a sale between salesmen', clicks: [
+      { do: 'Click the sale, then Share the sale.' },
+      { do: 'Add each salesman and their share, write the reason, and click Save.', see: 'The shares must come to 100%.' },
+    ] },
+    { title: 'Send a rejected commission again', clicks: [
+      { do: 'Click the sale, then Send again, and write the reason.' },
+    ] },
+  ], flows: ['commission-management'], terms: ['Commission', 'Sales target'], tips: ['Returns, credit notes and payments that bounce change the commission by themselves. If it was approved already, the difference waits for a new approval.'] },
+  'sales:commission-approvals': { purpose: 'Commission sheets, one for each salesman: submitted, then approved or rejected.', steps: [
+    { title: 'Submit a sheet', clicks: [
+      { do: 'Click the sheet and check the sales on it.' },
+      { do: 'Click Submit.', see: 'It follows the approval steps of Process Setup, then waits for the commission approval.' },
+    ] },
+    { title: 'Approve or reject', clicks: [
+      { do: 'Click the sheet, or tick several.' },
+      { do: 'Click Approve, or click Reject and write the reason.', see: 'Approved commission is owed to the salesman and can be paid.' },
+    ] },
+  ], flows: ['commission-management'], terms: ['Commission', 'Sales target'], tips: ['Nobody approves their own commission or a sheet they submitted, except an administrator.'] },
+  'sales:commission-settlements': { purpose: 'Pay approved commission, with payroll or from the bank. Each amount is paid once.', steps: [
+    { title: 'Pay approved commission', clicks: [
+      { do: 'Click Pay commission.' },
+      { do: 'Choose payroll or a payment voucher. For a voucher, choose the bank.' },
+      { do: 'Untick anyone you do not pay now, then click Save.' },
+      { do: 'Open the settlement and click Submit.', see: 'With payroll, it is on the next payroll run. With a voucher, it is paid and booked at once.' },
+    ] },
+    { title: 'Cancel a settlement', clicks: [
+      { do: 'Click the settlement, then Cancel the settlement, and write the reason.' },
+    ] },
+  ], flows: ['commission-management'], terms: ['Commission', 'Sales target'], tips: ['A salesman must be linked to an employee to be paid with payroll.'] },
+  'sales:commission-reports': { purpose: 'Every commission report in one place, with the same filters.', steps: [
+    { title: 'Open a report', clicks: [
+      { do: 'Choose the report, the period and the filters.' },
+      { do: 'Click a line to see the sales behind it.', see: 'Click a sale to see how it was worked out.' },
+      { do: 'Click Export for Excel, PDF or CSV.' },
+    ] },
+    { title: 'Give a salesman their statement', clicks: [
+      { do: 'Choose Salesman statement, the salesman and the period.' },
+      { do: 'Read what was owed at the start, approved, paid and owed at the end.', see: 'Export it as a PDF to hand it over.' },
+    ] },
+  ], flows: ['commission-management'], terms: ['Commission', 'Sales target'] },
+  'transactions:commission': { purpose: 'Every screen of Sales Commission Management: the dashboard, policies, targets, processing, approvals, settlements and reports.', steps: [
+    { title: 'Use it', clicks: [{ do: 'Click a screen to open it. Start with Commission Policies.' }] },
+  ], flows: ['commission-management'] },
   'sales:price-lists': { purpose: 'Different prices for different customers, such as wholesale, contractor or VIP. Quotations and orders start from the customer\'s list.', steps: [
     { title: 'Set up a list', clicks: [
       { do: 'Click New price list, name it and start from the standard prices plus or minus a percentage.' },

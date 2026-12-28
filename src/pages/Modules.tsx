@@ -1,3 +1,4 @@
+import { CommissionDashboard, CommissionPolicies, CommissionTargets, CommissionProcessing, CommissionApprovals, CommissionSettlements, CommissionReports } from './commission'
 import { CrmSettingsPage } from './CrmSettings'
 import { SlideTab, useSlide } from '../components/Slide'
 import { DeleteRecord } from '../components/DeleteRecord'
@@ -746,6 +747,13 @@ export function ModulePage({ route }: { route: Route }) {
     case 'sales/delivery-notes': return <DeliveryNotesPage />
     case 'sales/price-lists': return <PriceLists />
     case 'sales/commissions': return <Commissions />
+    case 'sales/commission-dashboard': return <CommissionDashboard />
+    case 'sales/commission-policies': return <CommissionPolicies />
+    case 'sales/commission-targets': return <CommissionTargets />
+    case 'sales/commission-processing': return <CommissionProcessing />
+    case 'sales/commission-approvals': return <CommissionApprovals />
+    case 'sales/commission-settlements': return <CommissionSettlements />
+    case 'sales/commission-reports': return <CommissionReports />
     case 'finance/financial-statements': return <FinancialStatementsPage />
     case 'finance/pnl': return <ProfitLoss />
     case 'finance/balance-sheet': return <BalanceSheetPage />

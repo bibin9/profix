@@ -6,6 +6,7 @@ import { mrActions } from '../routes/procurement.js'
 import { transferActions } from '../routes/inventory.js'
 import { claimActions } from '../routes/claims.js'
 import { leaveActions, runActions, payrollHolds } from '../routes/hr.js'
+import { rights, sheetActions as commissionActions } from '../commission/service.js'
 import { sheetActions } from '../routes/hrtime.js'
 import { estimateActions, MIN_MARGIN } from '../routes/estimates.js'
 import { GATES, isMaster, type MasterKind } from './model.js'
@@ -18,7 +19,7 @@ import { changeView, loadChange } from './masters.js'
 
 export const BOXES = ['mine', 'sent', 'returned', 'done', 'all'] as const
 export type Box = typeof BOXES[number]
-export const MODULE_TASKS = ['material_request', 'transfer_request', 'expense_claim', 'leave', 'payroll', 'muster', 'estimate'] as const
+export const MODULE_TASKS = ['material_request', 'transfer_request', 'expense_claim', 'leave', 'payroll', 'muster', 'estimate', 'commission'] as const
 export type ModuleTask = typeof MODULE_TASKS[number]
 
 type EngineRow = Awaited<ReturnType<typeof proc.inbox>>[number]
@@ -140,6 +141,18 @@ const PROVIDERS: Record<ModuleTask, Provider> = {
     reasons: r => [String(r.x.title ?? ''), `margin ${num(r.x.margin)}%${Number(r.x.margin ?? 0) < MIN_MARGIN ? `, under the ${MIN_MARGIN}% minimum` : ''}`],
     waitingFor: r => Number(r.x.margin ?? 0) < MIN_MARGIN ? 'Owner' : 'Projects manager',
   },
+  commission: {
+    // a sheet covers the salesman's sales in every branch: only a user with all of them decides it, as on Commission Approvals
+    doc: 'Commission approval sheet', path: 'commission-approvals', view: p => rights(p).all && p.branches === 'all', pending: 'Submitted', rejected: 'Rejected',
+    sql: `SELECT d.id, d.doc_no AS no, NULL::text AS "branchId", NULL::text AS "branchName", s.name AS party, d.total::text AS amount, d.submitted_by AS by, u.name AS "byName", ${iso('d.submitted_at')} AS at, d.status AS state,
+                 d.decided_by AS "decidedBy", du.name AS "decidedByName", ${iso('d.decided_at')} AS "decidedAt", d.reason AS note, NULL::text AS due,
+                 jsonb_build_object('userId', d.user_id, 'note', d.note, 'sales', (SELECT count(*) FROM commission_sheet_line l WHERE l.company_id=d.company_id AND l.sheet_id=d.id)) AS x
+            FROM commission_sheet d JOIN app_user s ON s.company_id=d.company_id AND s.id=d.user_id ${user('u', 'd.submitted_by')} ${user('du', 'd.decided_by')}
+           WHERE d.company_id=$1 AND d.status <> 'Draft'`,
+    actions: (p, r) => commissionActions(p, { status: r.state as 'Submitted', userId: String(r.x.userId), submittedBy: r.by }),
+    reasons: r => ['Sales commission', count(r.x.sales, 'sale', 'sales'), ...(r.x.note ? [String(r.x.note)] : [])],
+    waitingFor: () => 'Commission approver',
+  },
 }
 
 /** The caller as that module's own screen sees them: a screen-based role is read by its ticks on that one screen. */
@@ -232,6 +245,22 @@ async function payrollTask(tx: Tx, p: Principal, id: string, seen: Raw | undefin
   return { row: fromEngine(row), ...d, ...(seen ? {} : { cols: [], lines: [] }) }
 }
 
+async function commissionFigures(tx: Tx, companyId: string, id: string): Promise<Omit<TaskDetail, 'row'>> {
+  const read = async (sql: string) => (await tx.query<Record<string, string>>(sql, [companyId, id])).rows
+  const s = (await read(`SELECT u.name, s.total::text, s.note, count(*)::text AS n FROM commission_sheet s JOIN app_user u ON u.company_id=s.company_id AND u.id=s.user_id JOIN commission_sheet_line l ON l.company_id=s.company_id AND l.sheet_id=s.id WHERE s.company_id=$1 AND s.id=$2 GROUP BY u.name, s.total, s.note`))[0]
+  if (!s) throw notFound('Commission approval sheet')
+  return { facts: [{ label: 'Salesman', value: s.name! }, { label: 'Sales', value: s.n! }, { label: 'Commission', value: s.total!, kind: 'money' }, ...(s.note ? [{ label: 'Note', value: s.note }] : [])],
+    cols: [{ key: 'no', label: 'Document' }, { key: 'customer', label: 'Customer' }, { key: 'policy', label: 'Policy' }, { key: 'amount', label: 'Commission', num: true }],
+    lines: await read(`SELECT e.doc_no AS no, COALESCE(c.name, e.reason) AS customer, COALESCE(v.name, 'Adjustment') AS policy, l.amount::text FROM commission_sheet_line l JOIN commission_earning e ON e.company_id=l.company_id AND e.id=l.earning_id LEFT JOIN party c ON c.company_id=e.company_id AND c.id=e.customer_id
+      LEFT JOIN commission_policy_version v ON v.company_id=e.company_id AND v.policy_id=e.policy_id AND v.version_no=l.version_no WHERE l.company_id=$1 AND l.sheet_id=$2 ORDER BY e.doc_date, e.doc_no`) }
+}
+/** A commission sheet a rule holds: for whoever is asked, sent it or decided it. */
+async function commissionTask(tx: Tx, p: Principal, id: string, seen: boolean): Promise<TaskDetail | null> {
+  const mine = async (box: 'mine' | 'done' | 'sent') => (await proc.inbox(tx, p, box)).find(r => r.docType === 'commission' && r.docId === id)
+  const row = await mine('mine') ?? (seen ? undefined : await mine('done') ?? await mine('sent'))
+  return row ? { row: fromEngine(row), ...await commissionFigures(tx, p.companyId, id) } : null
+}
+
 /** A new or changed customer, supplier or item, for whoever is asked or sent it: each field as it is now and as it is to be. */
 export async function masterTask(tx: Tx, p: Principal, type: MasterKind, id: string): Promise<TaskDetail> {
   const find = async (box: 'mine' | 'done' | 'sent' | 'all') => (await proc.inbox(tx, p, box)).find(r => r.docType === type && r.docId === id)
@@ -245,7 +274,7 @@ export async function masterTask(tx: Tx, p: Principal, type: MasterKind, id: str
 /** What the approver needs to see before deciding a document that has no panel of its own. */
 export async function taskDetail(tx: Tx, p: Principal, type: ModuleTask, id: string): Promise<TaskDetail> {
   const hit = (await moduleRows(tx, p, type, 'all', id))[0]
-  const asked = type === 'payroll' ? await payrollTask(tx, p, id, hit?.raw) : null
+  const asked = type === 'payroll' ? await payrollTask(tx, p, id, hit?.raw) : type === 'commission' ? await commissionTask(tx, p, id, !!hit) : null
   if (asked) return asked
   if (!hit) throw notFound(PROVIDERS[type].doc)
   const { row, raw } = hit, x = raw.x
@@ -265,6 +294,8 @@ export async function taskDetail(tx: Tx, p: Principal, type: ModuleTask, id: str
   } else if (type === 'payroll') {
     const f = await payrollFigures(tx, p.companyId, id, raw)
     return { row, ...f }
+  } else if (type === 'commission') {
+    return { row, ...await commissionFigures(tx, p.companyId, id) }
   } else if (type === 'muster') {
     fact('Project', raw.party); fact('Work date', x.date, 'date'); fact('Workers', num(x.crew)); fact('Overtime hours', num(x.ot))
     cols = [{ key: 'name', label: 'Worker' }, { key: 'trade', label: 'Trade' }, { key: 'mark', label: 'Attendance' }, { key: 'ot', label: 'Overtime hours', num: true }, { key: 'note', label: 'Note' }]

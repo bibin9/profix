@@ -14,8 +14,8 @@ export type PostingDoc = typeof POSTING_DOCS[number]
 export const MASTERS = ['customer', 'supplier', 'item'] as const
 export type MasterKind = typeof MASTERS[number]
 export const isMaster = (t: string): t is MasterKind => (MASTERS as readonly string[]).includes(t)
-export type DocType = 'quotation' | 'sales_order' | 'material_request' | 'purchase_order' | 'transfer' | 'sales_return' | 'purchase_return' | 'payroll' | MasterKind | PostingDoc
-export const DOC_TYPES: DocType[] = ['quotation', 'sales_order', 'material_request', 'purchase_order', 'transfer', 'sales_return', 'purchase_return', 'payroll', ...MASTERS, ...POSTING_DOCS]
+export type DocType = 'quotation' | 'sales_order' | 'material_request' | 'purchase_order' | 'transfer' | 'sales_return' | 'purchase_return' | 'payroll' | 'commission' | MasterKind | PostingDoc
+export const DOC_TYPES: DocType[] = ['quotation', 'sales_order', 'material_request', 'purchase_order', 'transfer', 'sales_return', 'purchase_return', 'payroll', 'commission', ...MASTERS, ...POSTING_DOCS]
 export const isPostingDoc = (t: string): t is PostingDoc => (POSTING_DOCS as readonly string[]).includes(t)
 
 /** Where each document stops for approval: the action that waits, and what it is called on the screens. */
@@ -43,6 +43,8 @@ export const GATES: Record<DocType, { gate: string; flow: Flow; action: string; 
   expense_claim: { gate: 'expense_claim.submit', flow: 'books', action: 'submit', label: 'Send expense claim to Finance', doc: 'Expense claim', table: 'posting_draft' },
   leave: { gate: 'leave.submit', flow: 'books', action: 'submit', label: 'Send leave request to HR', doc: 'Leave request', table: 'posting_draft' },
   payroll: { gate: 'payroll.submit', flow: 'books', action: 'submit', label: 'Finance approves payroll (net to pay)', doc: 'Payroll', table: 'payroll_run' },
+  // 28 Dec: one salesman's commission. Once approved it goes on by itself to the commission approval (process/follow.ts)
+  commission: { gate: 'commission.submit', flow: 'books', action: 'submit', label: 'Send sales commission for approval (commission to approve)', doc: 'Commission approval sheet', table: 'commission_sheet' },
   customer: { gate: 'customer.save', flow: 'masters', action: 'save', label: 'Add or change a customer', doc: 'Customer', table: 'master_change' },
   supplier: { gate: 'supplier.save', flow: 'masters', action: 'save', label: 'Add or change a supplier', doc: 'Supplier', table: 'master_change' },
   item: { gate: 'item.save', flow: 'masters', action: 'save', label: 'Add or change an item', doc: 'Item', table: 'master_change' },
@@ -53,7 +55,7 @@ export const STAFF_DOCS: DocType[] = ['expense_claim', 'leave']
 export const NO_AMOUNT: DocType[] = ['leave', ...MASTERS]
 /** Documents of the whole company, with no branch of their own: only someone with every branch may approve them, except customers,
     suppliers and items, which every branch works with (isMaster). */
-export const WHOLE_COMPANY: DocType[] = ['payroll', ...MASTERS]
+export const WHOLE_COMPANY: DocType[] = ['payroll', 'commission', ...MASTERS]
 /** What a rule for customers, suppliers and items can look at: what is new or changed. Anything not named here is "other". */
 export const MASTER_WHAT = [
   { id: 'new', label: 'A new record' }, { id: 'credit', label: 'Credit limit or payment terms' }, { id: 'bank', label: 'Bank details' }, { id: 'price', label: 'Prices or discount' },
@@ -411,6 +413,7 @@ export const CATALOG: Record<Flow, { label: string; steps: StepInfo[]; rules: (k
       { id: 'stock_count', label: 'Stock count', modes: ['mandatory'], draft: true, locked: 'Built in: the counted quantities; the differences are posted as an adjustment.', help: {} },
       { id: 'expense_claim', label: 'Expense claim', modes: ['mandatory'], gate: 'expense_claim', draft: true, locked: 'Built in: a submitted claim waits for Finance to approve and reimburse it.', help: {} },
       { id: 'leave', label: 'Leave request', modes: ['mandatory'], gate: 'leave', draft: true, locked: 'Built in: a submitted request waits for HR to approve it.', help: {} },
+      { id: 'commission', label: 'Sales commission', modes: ['mandatory'], gate: 'commission', locked: 'Built in: a commission approval sheet is submitted, then approved by Finance or a sales manager, and paid with payroll or from the bank.', help: {} },
       { id: 'payroll', label: 'Payroll', modes: ['mandatory'], gate: 'payroll', locked: 'Built in: HR prepares the month, and Finance approves it and pays the salaries.', help: {} },
     ],
   },
