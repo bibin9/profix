@@ -64,7 +64,7 @@ const places = async (page: Page) => {
   const e = (await at(page, 'posted-amend').boundingBox())!, x = (await at(page, 'drawer-close').first().boundingBox())!
   const d = await at(page, 'posted-delete').isVisible() ? (await at(page, 'posted-delete').boundingBox())! : null
   if (d) { expect(Math.abs(d.y - e.y)).toBeLessThan(2); expect(e.x).toBeLessThan(d.x) }
-  expect(e.y).toBeLessThan(x.y + x.height + 60)
+  expect(e.y).toBeLessThan(x.y + x.height + 64) // one line of title and one of subtitle on a phone, whatever the font
   const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
   expect(wide).toBeLessThan(2)
 }
