@@ -49,6 +49,8 @@ export function DocNotes({ kind, id, popup, onCount }: { kind: NoteKind; id: str
     const late = setTimeout(stop, 4000)
     for (const e of ['wheel', 'pointerdown', 'keydown'] as const) window.addEventListener(e, stop, { passive: true })
     see(); for (const x of el.parentElement.children) watch.observe(x)
+    // the foot of the panel grows once it knows what can be deleted, which leaves less room above it
+    for (let x: HTMLElement | null = el.parentElement; x && x !== document.body; x = x.parentElement) watch.observe(x)
     return stop
   }, [read])
   if (!server || failed === 'closed') return null

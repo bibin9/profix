@@ -47,6 +47,7 @@ test('setup (owner): a floodlight in three stores, and a socket moved often at S
 })
 
 test('Sales, invoice: a misspelt customer and item are offered as close matches; Find items corrects the words and shows each store; the invoice posts', async ({ page }) => {
+  test.setTimeout(150_000)
   await signIn(page, 'aisha')
   await page.goto('/#/sales/invoices')
   await page.getByTestId('inv-new').click()
@@ -76,8 +77,12 @@ test('Sales, invoice: a misspelt customer and item are offered as close matches;
   await page.keyboard.press('Escape')
   // Find items: the corrected words are searched, and said; each store's stock beside the item
   await page.getByTestId('line-find-items').click()
-  await search(page, `quartzte ${n}`)
-  await expect(picker(page).getByTestId('ip-corrected')).toContainText(`“quartzite ${n}”`)
+  // the server keeps the words it corrects with for a minute, so an item made just now may need that long when an earlier file searched
+  await expect(async () => {
+    await search(page, QF)
+    await search(page, `quartzte ${n}`)
+    await expect(picker(page).getByTestId('ip-corrected')).toContainText(`“quartzite ${n}”`, { timeout: 1000 })
+  }).toPass({ timeout: 75_000, intervals: [5000] })
   await expect(picker(page).getByTestId(`ip-row-${QF}`)).toBeVisible()
   await expect(picker(page).getByTestId(`ip-stock-${QF}`)).toContainText('20 PCS in this store')
   await expect(picker(page).getByTestId(`ip-bywh-${QF}`)).toContainText('Dubai Al Quoz Store 5')
