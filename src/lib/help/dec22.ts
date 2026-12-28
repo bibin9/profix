@@ -167,6 +167,7 @@ export const DEC22_WORKFLOWS: Workflow[] = [
       ] },
       { title: 'Delete', screen: 'sales:invoices', clicks: [
         { do: 'Click Delete at the top of the document. If other documents were made from it, the reason it cannot be deleted is written at the foot.' },
+        { do: 'Posted returns, journals, stock entries, landed costs, cheques and deposits have no Edit or Delete. The foot says why, and what to do instead.' },
         { do: 'The Owner can click Delete with linked documents, tick what goes, read What changes, type a reason and their password.', see: 'Stock and the books go back as if it was never posted. The number is not used again.' },
       ] },
       { title: 'Check what was deleted', screen: 'settings:deleted', clicks: [

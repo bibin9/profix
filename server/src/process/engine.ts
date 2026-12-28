@@ -338,6 +338,9 @@ const DOC_SQL: Record<Exclude<DocType, PostingDoc>, string> = {
   payroll: `SELECT r.id, r.doc_no AS "docNo", lower(r.status) AS status, r.version, '' AS "branchId", COALESCE((SELECT sum(l.net) FROM payroll_line l WHERE l.company_id=r.company_id AND l.run_id=r.id), 0)::numeric(18,2) AS amount,
                     NULL AS "partyId", to_char(to_date(r.month,'YYYY-MM'),'FMMonth YYYY') AS "partyName", r.created_by AS "createdBy", r.process_snapshot_id AS "snapshotId"
                FROM payroll_run r WHERE r.company_id=$1 AND r.id = ANY($2)`,
+  // a sheet covers one salesman's sales in every branch
+  commission: `SELECT s.id, s.doc_no AS "docNo", lower(s.status) AS status, s.version, '' AS "branchId", s.total AS amount, NULL AS "partyId", u.name AS "partyName", s.created_by AS "createdBy", s.process_snapshot_id AS "snapshotId"
+                 FROM commission_sheet s JOIN app_user u ON u.company_id=s.company_id AND u.id=s.user_id WHERE s.company_id=$1 AND s.id = ANY($2)`,
   quotation: `SELECT q.id, q.doc_no AS "docNo", q.status, q.version, q.branch_id AS "branchId", q.total AS amount, q.customer_id AS "partyId", c.name AS "partyName", q.created_by AS "createdBy", q.process_snapshot_id AS "snapshotId"
                 FROM quotation q JOIN party c ON c.company_id=q.company_id AND c.id=q.customer_id WHERE q.company_id=$1 AND q.id = ANY($2)`,
   sales_order: `SELECT o.id, o.doc_no AS "docNo", o.status, o.version, o.branch_id AS "branchId", o.total AS amount, o.customer_id AS "partyId", c.name AS "partyName", o.created_by AS "createdBy", o.process_snapshot_id AS "snapshotId"
@@ -586,7 +589,7 @@ export function creditRule(n: Names): ApprovalRule {
 }
 
 /** Documents valued at cost, or by what people earn, which not everyone may see: their value is not told in a reason or a message. */
-export const VALUE_HIDDEN: DocType[] = ['stock_entry', 'material_request', 'payroll']
+export const VALUE_HIDDEN: DocType[] = ['stock_entry', 'material_request', 'payroll', 'commission']
 /** Whose document it is for the rules. Payroll is looked at by Finance too, but it is always the one HR prepared. */
 const makerOf = (docType: DocType, d: Pick<DocRow, 'createdBy'>, userId: string) => docType === 'payroll' ? d.createdBy ?? userId : userId
 export const noValue = (reason: string) => reason.replace(/(^|[ (])total AED [\d,.]+ is /g, '$1value is ')
@@ -973,7 +976,7 @@ export async function decide(tx: Tx, p: Principal, requestId: string, decision: 
     { approval: 'pending', level: at.no, ...(at.levels.length > 1 ? { approvalOf: together(given.map(g => levelName(req.rule.levels[g.side.current_level - 1]!, n, g.side))) } : {}) },
     { approval: status, level, ...(reason.trim() ? { reason: reason.trim() } : {}), ...(me.actingFor ? { actingFor: n.users.get(me.actingFor)?.name } : {}), rule: req.rule.name }, ip)
   // a request of the staff goes on by itself to the approval its module always asks for (process/follow.ts)
-  const goes = status === 'approved' && (STAFF_DOCS.includes(req.doc_type) || req.doc_type === 'material_request' || req.doc_type === 'payroll' || isMaster(req.doc_type)) ? await (await import('./follow.js')).follow(tx, p, req, ip) : null
+  const goes = status === 'approved' && (STAFF_DOCS.includes(req.doc_type) || req.doc_type === 'material_request' || req.doc_type === 'payroll' || req.doc_type === 'commission' || isMaster(req.doc_type)) ? await (await import('./follow.js')).follow(tx, p, req, ip) : null
   if (status === 'approved') await send(tx, p.companyId, def, 'approval.approved', { ...base, title: `${docLabel(req.doc_type)} ${req.doc_no} is approved`, body: `${p.name}${forWhom} approved ${req.doc_no}. ${goes ?? `You can now ${GATES[req.doc_type].label.toLowerCase()}.`}` }, n)
   else if (status === 'rejected') await send(tx, p.companyId, def, 'approval.rejected', { ...base, title: `${docLabel(req.doc_type)} ${req.doc_no} was rejected`, body: `${p.name}${forWhom} rejected ${req.doc_no}: ${reason.trim()}` }, n)
   else if (status === 'sent_back') await send(tx, p.companyId, def, 'approval.sent_back', { ...base, title: `${docLabel(req.doc_type)} ${req.doc_no} was sent back`, body: `${p.name}${forWhom} sent ${req.doc_no} back for revision: ${reason.trim()}` }, n)
@@ -1140,7 +1143,7 @@ export async function inbox(tx: Tx, p: Principal, scope: 'mine' | 'sent' | 'all'
     if (scope === 'all' && !sees(p, r)) continue
     if (scope !== 'mine' && scope !== 'done' && r.requested_by !== p.userId && !canDecide && !can(p, 'settings', 'view') && !can(p, 'finance', 'view')) continue
     out.push({
-      id: r.id, docType: r.doc_type, docId: r.doc_id, docNo: r.doc_no, doc: docLabel(r.doc_type), party: r.party_name, amount: NO_AMOUNT.includes(r.doc_type) || (r.doc_type === 'payroll' ? !can(p, 'hr', 'view') && !canDecide && scope !== 'done' : VALUE_HIDDEN.includes(r.doc_type) && !seesStockCost(p)) ? null : r.amount, branchId: r.branch_id, branchName: n.branches.get(r.branch_id) ?? (WHOLE_COMPANY.includes(r.doc_type) ? 'All branches' : ''),
+      id: r.id, docType: r.doc_type, docId: r.doc_id, docNo: r.doc_no, doc: docLabel(r.doc_type), party: r.party_name, amount: NO_AMOUNT.includes(r.doc_type) || (r.doc_type === 'payroll' || r.doc_type === 'commission' ? !can(p, r.doc_type === 'payroll' ? 'hr' : 'finance', 'view') && !canDecide && scope !== 'done' && r.requested_by !== p.userId : VALUE_HIDDEN.includes(r.doc_type) && !seesStockCost(p)) ? null : r.amount, branchId: r.branch_id, branchName: n.branches.get(r.branch_id) ?? (WHOLE_COMPANY.includes(r.doc_type) ? 'All branches' : ''),
       rule: r.rule.name, reasons: r.reasons, status: r.status, level: at.no, levels: at.of, note: r.note, escalated: r.status === 'pending' ? !!v.escalated : r.escalated, sides: v.sides ?? null,
       requestedBy: n.users.get(r.requested_by)?.name ?? '', requestedAt: r.requested_at.toISOString(), decidedAt: r.decided_at?.toISOString() ?? null,
       waitingFor: v.waitingFor ?? null, dueAt: v.dueAt ?? null, actingFor: acting ? n.users.get(acting)?.name ?? null : null,

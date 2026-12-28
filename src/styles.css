@@ -4984,6 +4984,59 @@ html[dir="rtl"] input.qty-mix[dir="ltr"] { text-align: right !important; }
 .doc-note-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .doc-note-ask { margin-top: 6px; align-items: center; }
 .doc-notes > .record-details-body { padding: 0 16px 14px; }
+
+/* ---------------- Sales Commission Management (28 Dec) ---------------- */
+.cm-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.modal .cm-bar { margin: 10px 0; }
+.modal [data-testid="cm-parts"], .modal [data-testid="cm-lines"] { margin-top: 12px; }
+.cm-period { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.cm-part { border-top: 1px solid var(--line); padding: 14px 0 6px; }
+.cm-part:first-of-type { border-top: 0; padding-top: 0; }
+.cm-part > h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 1.05em; }
+.cm-no { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--teal); color: var(--on-accent, #fff); font-size: .8em; flex: none; }
+.cm-method { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; }
+.cm-method-head { display: flex; gap: 10px; align-items: flex-end; justify-content: space-between; }
+.cm-method-head > .field { flex: 1 1 auto; max-width: 340px; }
+.cm-target, .cm-share { margin-top: 10px; }
+.cm-target h4, .cm-share h4 { margin: 0 0 6px; }
+.cm-slabs { margin: 8px 0; }
+.cm-grid { width: 100%; max-width: 720px; border-collapse: collapse; margin-bottom: 8px; table-layout: fixed; }
+.cm-grid th { text-align: start; font-size: .85em; font-weight: 600; color: var(--text-2); padding: 4px 6px; }
+.cm-grid td { padding: 3px 6px; vertical-align: middle; }
+.cm-grid th:last-child, .cm-grid td:last-child { width: 44px; }
+.cm-grid input, .cm-grid select { width: 100%; min-width: 0; font-size: 15px; border: 1px solid var(--field-line); border-radius: 8px; padding: 7px 9px; background: var(--card); color: var(--text); }
+.cm-rates { max-width: none; }
+.cm-rates th:first-child { width: 17%; } .cm-rates th:nth-child(2) { width: 42%; }
+.cm-wrong { color: var(--red); margin: 6px 0; font-size: .92em; }
+ul.cm-wrong { padding-inline-start: 18px; }
+.cm-picks { min-width: 0; }
+.cm-picks .chips { margin-bottom: 6px; }
+.cm-picks .chip { max-width: 100%; }
+.cm-chip-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cm-share-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.cm-share-row > :first-child { flex: 1 1 200px; max-width: 320px; min-width: 0; }
+.cm-pct { display: inline-flex; align-items: center; gap: 4px; }
+.cm-pct input { width: 74px; font-size: 15px; border: 1px solid var(--field-line); border-radius: 8px; padding: 7px 9px; background: var(--card); color: var(--text); }
+.cm-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; margin: 10px 0; }
+.cm-card { display: flex; flex-direction: column; gap: 4px; text-align: start; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--text); padding: 12px; cursor: pointer; }
+.cm-card:hover, .cm-card:focus-visible { border-color: var(--teal); background: var(--surface-3); }
+.cm-sample { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 10px 0; }
+.cm-compare { margin: 8px 0; }
+.cm-person { flex-wrap: wrap; }
+.cm-charts { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
+.cm-charts > * { min-width: 0; }
+.cm-months { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
+.cm-same { display: flex; gap: 10px; align-items: flex-end; margin-bottom: 12px; }
+.cm-year { display: inline-flex; align-items: center; gap: 6px; }
+@media (max-width: 760px) {
+  .cm-charts { grid-template-columns: 1fr; }
+  .cm-bar > select, .cm-period, .cm-period > select { flex: 1 1 100%; width: 100%; }
+  .cm-period > input { flex: 1 1 45%; min-width: 0; }
+  .cm-rates thead { display: none; }
+  .cm-rates tr { display: grid; grid-template-columns: 1fr 1fr 44px; gap: 6px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .cm-rates td { padding: 0; } .cm-rates td:nth-child(1), .cm-rates td:nth-child(2) { grid-column: 1 / -1; }
+  .cm-grid td { padding: 3px; }
+}
 /* Report step 4 (21 Dec): the setup checklist on a new company's Home */
 .setup-list { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px 18px; margin: 0 0 20px; }
 .setup-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }

@@ -8,7 +8,7 @@ export type StepMode = 'mandatory' | 'optional' | 'disabled'
 /** The documents held where they are posted (Workflow Studio 1B): what waits for approval is their draft. */
 export type ProcPostingType = 'delivery' | 'invoice' | 'receipt' | 'grn' | 'bill' | 'supplier_payment' | 'journal' | 'pdc' | 'stock_entry' | 'landed_cost' | 'expense_claim' | 'leave'
 /** The documents held on their own record before their next step. */
-export type ProcRecordType = 'quotation' | 'sales_order' | 'material_request' | 'purchase_order' | 'transfer' | 'sales_return' | 'purchase_return' | 'payroll' | MasterKind
+export type ProcRecordType = 'quotation' | 'sales_order' | 'material_request' | 'purchase_order' | 'transfer' | 'sales_return' | 'purchase_return' | 'payroll' | 'commission' | MasterKind
 /** New and changed records: the change itself waits, beside the record. */
 export type MasterKind = 'customer' | 'supplier' | 'item'
 export const isMaster = (docType: string): docType is MasterKind => docType === 'customer' || docType === 'supplier' || docType === 'item'
@@ -133,7 +133,7 @@ export const simulateOnServer = (b: object) => api<SimResult>('POST', '/process/
 export const approvalsOnServer = (scope: 'mine' | 'sent' | 'all') => api<InboxRow[]>('GET', `/approvals?scope=${scope}`)
 /** My Tasks: every approval in one list, the company's rules (workflow) and the modules' own approvals (module). */
 export type TaskBox = 'mine' | 'sent' | 'returned' | 'done' | 'all'
-export type ModuleTask = 'material_request' | 'transfer_request' | 'expense_claim' | 'leave' | 'payroll' | 'muster' | 'estimate'
+export type ModuleTask = 'material_request' | 'transfer_request' | 'expense_claim' | 'leave' | 'payroll' | 'muster' | 'estimate' | 'commission'
 export type TaskRow = Omit<InboxRow, 'docType' | 'amount' | 'rule'> & { source: 'workflow' | 'module'; docType: ProcDocType | ModuleTask; amount: string | null; rule: string | null; overdue: boolean; /** may be approved together with others */ bulk?: boolean }
 export interface TaskDetail { row: TaskRow; facts: { label: string; value: string; kind?: 'date' | 'money' }[]; cols: { key: string; label: string; num?: boolean }[]; lines: Record<string, string>[] }
 export const tasksOnServer = (box: TaskBox) => api<{ rows: TaskRow[]; counts: { mine: number; returned: number } }>('GET', `/approvals/tasks?box=${box}`)
@@ -155,7 +155,7 @@ export const decideApprovalOnServer = (id: string, what: 'approve' | 'reject' | 
 /** The steps whose approvals may be given many at once (the server's BULK_DOCS): these post nothing by themselves. */
 export const BULK_GATES = ['quotation.convert', 'sales_order.confirm', 'purchase_order.confirm', 'transfer.dispatch', 'material_request.submit', 'leave.submit', 'customer.save', 'supplier.save', 'item.save']
 /** Documents of the whole company: they have no branch, so no branch manager and no condition on a branch. */
-export const wholeCompany = (docType: string) => docType === 'payroll' || isMaster(docType)
+export const wholeCompany = (docType: string) => docType === 'payroll' || docType === 'commission' || isMaster(docType)
 export const positionsFor = (setup: Pick<Setup, 'catalog'>, docType: string) => setup.catalog.positions.filter(p => !wholeCompany(docType) || p.id !== 'branch_manager')
 /** What staff ask for: once approved it goes on by itself to the approval its module always asks for. */
 export const ASKED_BY_STAFF: ProcDocType[] = ['material_request', 'expense_claim', 'leave']
