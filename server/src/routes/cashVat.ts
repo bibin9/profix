@@ -146,12 +146,15 @@ export async function cashVatRoutes(app: FastifyInstance) {
       const { history, rows } = await withHistory(tx, p, s, from, to, branches)
       const judged = assess(s, rows, history, asOf)
       const shown = judged.filter(r => q.show === 'all' ? true : q.show === 'cash' ? D(r.cash).gt(0) : q.show === 'unknown' ? D(r.unknown).gt(0) : r.flags.some(f => f !== 'unknown'))
-      const rolling = rollingOn(s, history, to)
+      // the 12-month limit is the whole company's (28 Dec): a user who works in some branches sees the company's cash
+      // total and room left, with their own branches' share beside it, while the bills listed stay their branches' only
+      const rolling = rollingOn(s, branches ? await supplies(tx, p.companyId, s, { from: addMonths(to, -12), to }) : history, to)
+      const branchCash = branches ? rollingOn(s, history, to).total : null
       const sum = (f: (r: typeof judged[number]) => string) => f2(judged.reduce((t, r) => t.plus(f(r)), D(0)))
       return {
         asOf, from, to, scope: branches ? 'branches' : 'company',
         settings: { cashMethods: s.cashMethods, supplyLimit: f2(s.supplyLimit), rollingLimit: f2(s.rollingLimit), effectiveFrom: s.effectiveFrom, measure: s.measure },
-        rolling,
+        rolling, branchCash,
         totals: { supplies: judged.length, value: sum(r => r.value), cash: sum(r => r.cash), bank: sum(r => r.bank), other: sum(r => r.other), unknown: sum(r => r.unknown),
           unknownBills: judged.filter(r => D(r.unknown).gt(0)).length, vatAtRisk: sum(r => r.vatAtRisk), flagged: judged.filter(r => r.flags.some(f => f !== 'unknown')).length },
         rows: shown,

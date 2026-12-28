@@ -67,3 +67,22 @@ test('the bill form passes "How will you pay?" to every kind of bill it posts: f
     assert.match(args, /payIntent: payIntent \|\| undefined/, `${call} sends how the bill will be paid`)
   }
 })
+
+// 28 Dec browser test findings: one bill reads "1 bill", and a bill with nothing left to pay asks nothing about the rest
+test('counts of bills read right for one bill, in English and Arabic', () => {
+  const src = readFileSync(new URL('../src/components/CashVat.tsx', import.meta.url), 'utf8')
+  for (const many of ['{n} bills need a look', '{n} bills picked', '{n} bills updated.', 'How are these {n} bills paid?']) {
+    const at = src.indexOf(`tf('${many}'`)
+    assert.ok(at > 0, many)
+    assert.match(src.slice(Math.max(0, at - 90), at), /=== 1 \? t\('[^']+'\) : $/, `${many} has its own wording for one bill`)
+  }
+  for (const k of ['1 bill needs a look', '1 bill picked', '1 bill updated.', 'How is this bill paid?']) assert.ok(k in CASHVAT_AR, k)
+})
+
+test('the bill popup asks how the rest will be paid only when part is paid, and asks nothing once it is paid in full', () => {
+  const src = readFileSync(new URL('../src/components/CashVat.tsx', import.meta.url), 'utf8')
+  const panel = src.slice(src.indexOf('function BillPanel'), src.indexOf('function BulkSet'))
+  assert.match(panel, /left > 0\.005\s*\n\s*\? <Field label=\{paidSoFar > 0\.005 \? 'How will the rest be paid\?' : 'How will it be paid\?'\}/)
+  assert.match(panel, /: <Field label="How it was paid"><span data-testid="cv-bill-paid-in-full">/)
+  for (const k of ['How will the rest be paid?', 'How will it be paid?', 'How it was paid', 'Paid in full, as listed below']) assert.ok(k in CASHVAT_AR, k)
+})

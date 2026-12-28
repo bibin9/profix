@@ -107,6 +107,8 @@ interface Report {
   asOf: string; from: string; to: string; scope: 'company' | 'branches'
   settings: { cashMethods: PayMethod[]; supplyLimit: string; rollingLimit: string; effectiveFrom: string; measure: 'gross' | 'net' }
   rolling: { total: string; limit: string; headroom: string; pct: string; level: 'ok' | 'p80' | 'p95' | 'over'; oldest: string | null; oldestDropsOn: string | null }
+  /** 28 Dec: for a user who works in some branches, those branches' cash in the 12 months (rolling is the company's) */
+  branchCash?: string | null
   totals: { supplies: number; value: string; cash: string; bank: string; other: string; unknown: string; unknownBills: number; vatAtRisk: string; flagged: number }
   rows: Row[]
 }
@@ -149,15 +151,15 @@ export function CashVatPage() {
         <label className="tf"><span>{t('12 months to')}</span><input type="date" value={to} onChange={e => setTo(e.target.value || today())} data-testid="cv-to" /></label>
       </div>
       {err && <p className="field-error" data-testid="cv-error">{err}</p>}
-      {r && r.scope === 'branches' && <p className="small muted" data-testid="cv-scope">{t('Only the branches you work in are counted here. The limit is for the whole company.')}</p>}
+      {r && r.scope === 'branches' && <p className="small muted" data-testid="cv-scope">{t('The bills listed are only from the branches you work in. Cash in the last 12 months and room left are for the whole company, because the limit is.')}{r.branchCash != null && <> {tf('Your branches: {amount}.', { amount: fmtAED(n(r.branchCash)) })}</>}</p>}
       {r && <div className="kpis kpis-4">
         <Kpi label={t('Cash in the last 12 months')} value={fmtAED(n(r.rolling.total))} sub={tf('{pct}% of {limit}', { pct: r.rolling.pct, limit: fmtAED(n(r.rolling.limit)) })} tone={r.rolling.level === 'over' ? 'red' : r.rolling.level === 'ok' ? 'teal' : 'amber'} icon={<Banknote size={18} />} testid="cv-rolling" />
         <Kpi label={t('Room left')} value={fmtAED(n(r.rolling.headroom))} sub={r.rolling.oldestDropsOn ? tf('The oldest amount drops out on {date}', { date: fmtDate(r.rolling.oldestDropsOn) }) : t('No cash purchases yet')} icon={<ShieldCheck size={18} />} testid="cv-headroom" />
-        <Kpi label={t('VAT at risk')} value={fmtAED(n(r.totals.vatAtRisk))} sub={tf('{n} bills need a look', { n: String(r.totals.flagged) })} tone={n(r.totals.vatAtRisk) > 0 ? 'red' : 'teal'} icon={<AlertTriangle size={18} />} testid="cv-at-risk" />
+        <Kpi label={t('VAT at risk')} value={fmtAED(n(r.totals.vatAtRisk))} sub={r.totals.flagged === 1 ? t('1 bill needs a look') : tf('{n} bills need a look', { n: String(r.totals.flagged) })} tone={n(r.totals.vatAtRisk) > 0 ? 'red' : 'teal'} icon={<AlertTriangle size={18} />} testid="cv-at-risk" />
         <Kpi label={t('How paid not known')} value={String(r.totals.unknownBills)} sub={t('Bills to sort before 2027')} tone={r.totals.unknownBills ? 'amber' : 'teal'} icon={<HelpCircle size={18} />} testid="cv-unknown" onClick={() => setShow('unknown')} />
       </div>}
       {r && <div className="cv-bar" aria-hidden><span style={{ width: `${Math.min(100, pct)}%` }} className={`cv-bar-fill ${r.rolling.level}`} /><span className="cv-bar-mark" style={{ insetInlineStart: '80%' }} /><span className="cv-bar-mark" style={{ insetInlineStart: '95%' }} /></div>}
-      {canSet && picked.length > 0 && <div className="toolbar slim" data-testid="cv-bulk-bar"><span className="small">{tf('{n} bills picked', { n: String(picked.length) })}</span>
+      {canSet && picked.length > 0 && <div className="toolbar slim" data-testid="cv-bulk-bar"><span className="small">{picked.length === 1 ? t('1 bill picked') : tf('{n} bills picked', { n: String(picked.length) })}</span>
         <Btn variant="primary" onClick={() => setBulk(true)} data-testid="cv-bulk-set">{t('Set how they are paid')}</Btn><Btn variant="ghost" onClick={() => setPicked([])}>{t('Clear')}</Btn></div>}
       <div className="card table-card">
         {r && !rows.length ? <EmptyState title={t('No bills here')}>{t('Nothing matches this choice in the 12 months shown.')}</EmptyState> :
@@ -173,7 +175,7 @@ export function CashVatPage() {
           <td>{x.flags.map(f => <Badge key={f} tone={FLAG_TONE[f]}>{t(FLAG_LABEL[f]!)}</Badge>)}</td></tr>)}</tbody></table></div>}
       </div>
       {open && <BillPanel row={open} canSet={canSet} onClose={() => setOpen(null)} onSaved={() => { setOpen(null); setTick(x => x + 1) }} />}
-      {bulk && <BulkSet ids={picked} onClose={() => setBulk(false)} onSaved={k => { setBulk(false); setPicked([]); setTick(x => x + 1); toast('ok', tf('{n} bills updated.', { n: String(k) })) }} />}
+      {bulk && <BulkSet ids={picked} onClose={() => setBulk(false)} onSaved={k => { setBulk(false); setPicked([]); setTick(x => x + 1); toast('ok', k === 1 ? t('1 bill updated.') : tf('{n} bills updated.', { n: String(k) })) }} />}
       {settingsOpen && <SettingsModal onClose={() => setSettingsOpen(false)} onSaved={() => { setSettingsOpen(false); forgetCashVatSettings(); setTick(x => x + 1) }} />}
     </div>
   )
@@ -186,6 +188,9 @@ function BillPanel({ row, canSet, onClose, onSaved }: { row: Row; canSet: boolea
   const [supply, setSupply] = useState(row.supplyDate)
   const [busy, setBusy] = useState(false)
   const changed = (intent || null) !== row.intent || supply !== row.supplyDate
+  /** 28 Dec: what is still to pay, after payments, advances and anything settled another way */
+  const paidSoFar = row.parts.reduce((s, p) => s + n(p.amount), 0) + n(row.other)
+  const left = n(row.total) - paidSoFar
   const save = async () => {
     setBusy(true)
     try { await api('PUT', `/cash-vat/bills/${row.billId}`, { payIntent: intent || null, supplyDate: supply || null }); toast('ok', tf('{no} updated.', { no: row.docNo })); onSaved() }
@@ -195,7 +200,9 @@ function BillPanel({ row, canSet, onClose, onSaved }: { row: Row; canSet: boolea
     actions={<>{canSet && changed && <Btn variant="primary" onClick={() => void save()} disabled={busy} data-testid="cv-bill-save">{t('Save')}</Btn>}<Btn onClick={onClose} data-testid="cv-bill-close">{t('Close')}</Btn></>}>
     <p className="small">{row.supplierName} · {row.supplierInvoiceNo} · {fmtAED(n(row.total))}{row.currency ? ` (${row.currency} ${n(row.fxTotal).toFixed(2)} at ${row.fxRate})` : ''}</p>
     <div className="form-grid">
-      <Field label="How will the rest be paid?">{canSet ? <PayMethodSelect value={intent} onChange={setIntent} blank="Not known yet" testid="cv-bill-intent" /> : <span>{row.intent ? t(PAY_METHOD_LABEL[row.intent]) : t('Not known yet')}</span>}</Field>
+      {left > 0.005
+        ? <Field label={paidSoFar > 0.005 ? 'How will the rest be paid?' : 'How will it be paid?'}>{canSet ? <PayMethodSelect value={intent} onChange={setIntent} blank="Not known yet" testid="cv-bill-intent" /> : <span>{row.intent ? t(PAY_METHOD_LABEL[row.intent]) : t('Not known yet')}</span>}</Field>
+        : <Field label="How it was paid"><span data-testid="cv-bill-paid-in-full">{t('Paid in full, as listed below')}</span></Field>}
       <Field label="Date of supply" hint={t('When the goods or services were supplied, if not the bill date')}>{canSet ? <input type="date" value={supply} onChange={e => setSupply(e.target.value || row.billDate)} data-testid="cv-bill-supply" /> : <span>{fmtDate(row.supplyDate)}</span>}</Field>
     </div>
     <table className="dt" data-testid="cv-bill-parts"><thead><tr><th>{t('Paid by')}</th><th>{t('Document')}</th><th>{t('Date')}</th><th className="num">{t('Amount')}</th><th>{t('Counts as')}</th><th>{t('Evidence')}</th></tr></thead><tbody>
@@ -218,7 +225,7 @@ function BulkSet({ ids, onClose, onSaved }: { ids: string[]; onClose: () => void
     try { const r = await api<{ updated: number }>('POST', '/cash-vat/bills/set-method', { billIds: ids, payIntent: m || null }); onSaved(r.updated) }
     catch (e) { toast('err', (e as Error).message) } finally { setBusy(false) }
   }
-  return <Modal title={tf('How are these {n} bills paid?', { n: String(ids.length) })} onClose={onClose} testid="cv-bulk"
+  return <Modal title={ids.length === 1 ? t('How is this bill paid?') : tf('How are these {n} bills paid?', { n: String(ids.length) })} onClose={onClose} testid="cv-bulk"
     actions={<><Btn variant="primary" onClick={() => void save()} disabled={busy || !m} data-testid="cv-bulk-save">{t('Save')}</Btn><Btn onClick={onClose}>{t('Cancel')}</Btn></>}>
     <p className="small">{t('For the part of each bill still to pay, or for bills from before PROfix kept this. Payments already made keep their own method.')}</p>
     <Field label="Paid by"><PayMethodSelect value={m} onChange={setM} blank="Choose…" testid="cv-bulk-method" /></Field>
