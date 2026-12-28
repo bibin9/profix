@@ -428,7 +428,7 @@ export function Bills() {
       status: billStatus(b, t) })).reverse()
   // UAT 11 Dec: the reference, supplier and source may take two lines, so every column (Status included) fits at 1440 wide
   const billCols: Col[] = [{ key: 'no', label: 'Bill' }, { key: 'supplierRef', label: 'Supplier invoice', wrap: true }, { key: 'supplier', label: 'Supplier', wrap: true }, { key: 'source', label: 'Source', wrap: true }, { key: 'date', label: 'Bill date', type: 'date' }, { key: 'dueDate', label: 'Due', type: 'date' },
-    { key: 'total', label: 'Total', type: 'aed', total: true }, { key: 'balance', label: 'Balance', type: 'aed', total: true }, { key: 'status', label: 'Status', render: r => <StatusBadge status={r.status} /> }]
+    { key: 'total', label: 'Total incl. VAT', type: 'aed', total: true }, { key: 'balance', label: 'Balance', type: 'aed', total: true }, { key: 'status', label: 'Status', render: r => <StatusBadge status={r.status} /> }]
   const g = useGridControls(rows, billCols, { title: 'Purchase Bills', dateKey: 'date' })
   // 20 Dec: Columns, as on the other lists (shown and in which order, kept per person)
   const lc = useListColumns(g.id, billCols, rows)
@@ -455,7 +455,9 @@ export function Bills() {
   )
 }
 export function PaymentsList({ kind }: { kind: 'supplier' | 'receipt' }) {
-  const { idx, openDrawer } = useApp()
+  const { idx, openDrawer, navigate, screenOpen, can } = useApp()
+  const advanced = (kind === 'receipt' ? idx.data.customerAdvances ?? [] : idx.data.supplierAdvances ?? []).reduce((s, a) => s + a.amount, 0)
+  const seesAdvances = kind === 'receipt' ? can('finance', 'view') && screenOpen('finance', 'customer-advances') : can('procurement', 'view') && screenOpen('procurement', 'advances')
   // BR-104 stage 3: receipts or payments saved as drafts, under a Draft tab
   const pDrafts = useDraftTab([kind === 'receipt' ? 'receipt' : 'supplier_payment'])
   useNewByAddress(kind === 'supplier' ? 'supplier-payments' : 'receipts', kind === 'supplier' ? { kind: 'supplier-pay', full: true } : { kind: 'receipt-new', full: true })
@@ -477,6 +479,9 @@ export function PaymentsList({ kind }: { kind: 'supplier' | 'receipt' }) {
     <div>
       <PageHeader title={kind === 'receipt' ? 'Customer Receipts' : 'Supplier Payments'} subtitle={<span className="muted">{kind === 'receipt' ? 'Money received against customer invoices. Record a receipt over one or several invoices with New receipt.' : 'Payments to suppliers, allocated to their oldest open bills first.'}</span>}
         actions={kind === 'supplier' ? <Btn perm={['finance', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'supplier-pay' })} data-testid="pay-new">Pay supplier</Btn> : <Btn perm={['finance', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'receipt-new' })} data-testid="rcpt-new">New receipt</Btn>} />
+      {/* UAT 28 Dec: money received before its invoice is an advance, a document of its own, so this list alone read as nothing received */}
+      {advanced > 0 && seesAdvances && <p className="info-note" data-testid="payments-advances">{tf(kind === 'receipt' ? 'Advances of {amt} received from customers are listed under Customer Advances.' : 'Advances of {amt} paid to suppliers are listed under Supplier Advances.', { amt: fmtAED(advanced) })}{' '}
+        <button type="button" className="link" onClick={() => navigate(kind === 'receipt' ? { module: 'finance', page: 'customer-advances' } : { module: 'procurement', page: 'advances' })} data-testid="payments-advances-open">{tr(kind === 'receipt' ? 'Open customer advances' : 'Open supplier advances')}</button></p>}
       {pDrafts.bar}
       <div className="toolbar slim">{g.searchBox}{g.dateBox}<span className="list-tools"><span className="chips-count">{kind === 'receipt' ? tCount(g.count, 'receipt', 'receipts') : tCount(g.count, 'payment', 'payments')}</span>{g.colFilters.toggle}{g.colFilters.clearButton}<DensityToggle />{lc.chooser}<RefreshButton /><FullViewButton /></span></div>
       {pDrafts.on ? pDrafts.table : <div className="card table-card"><DataTable rows={g.pageRows} totalsOf={g.filtered} sort={g.sort} onSort={g.setSort} onRowClick={r => openDrawer({ kind: 'payment', id: r._id })} cols={lc.visibleCols} headFilters={g.colFilters.on ? c => g.colFilters.cell(c) : undefined}

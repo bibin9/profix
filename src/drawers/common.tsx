@@ -509,6 +509,13 @@ export function Postings({ sourceId, sourceIds, empty, lineDetails }: { sourceId
 }
 
 export function AddLineHint() { return <span className="muted small"><Plus size={12} /> {tr('Tip: a scanner gun works in the scan box.')}</span> }
+/** UAT 28 Dec (Save was live on an empty quotation): what a form still needs before it can be saved, said beside a Save that waits.
+ *  `needs` are the gaps, as the sales order form words them ("a customer", "an item line"); none, and nothing shows. */
+export const needsText = (needs: (string | false | undefined)[]) => { const w = needs.filter((x): x is string => !!x).map(x => tr(x)); return w.length < 2 ? w[0] ?? '' : tfsel('{a} and {b}', { a: w.slice(0, -1).join(tr(', ')), b: w[w.length - 1]! }) }
+export function SaveNeeds({ needs, testid = 'save-missing' }: { needs: (string | false | undefined)[]; testid?: string }) {
+  const what = needsText(needs)
+  return what ? <span className="small muted save-missing save-needs foot-reason" role="status" data-testid={testid}>{tfsel('Add {what} to save.', { what })}</span> : null
+}
 /** A form's footer. Round 9: while a save runs (or `saving`, a step of the form's own before its save), every step in it waits
  *  and the pressed one shows Saving… (components/ui.tsx, Btn). */
 export function Actions({ children, saving = false }: { children: React.ReactNode; saving?: boolean }) { return <FootSaving.Provider value={{ saving }}><div className="drawer-actions">{children}</div></FootSaving.Provider> }
