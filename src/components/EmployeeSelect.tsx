@@ -1,11 +1,11 @@
 import { tAttr } from '../lib/i18n'
 import { WrapSelect } from './MasterSelect'
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useApp } from '../lib/store'
 import { blankEmp } from '../lib/empform'
 import { EmployeeForm } from '../pages/ServerHr'
-import { useFocusInside } from './ui'
+import { FocusBox } from './ui'
 
 export const NEW_EMPLOYEE = '__new_employee'
 
@@ -33,15 +33,14 @@ export function EmployeeSelect({ value, onChange, employees, none, testid, branc
   </>
 }
 
-/** The full new-employee form as a popup over the document (UI gap audit, 9 Dec): what was typed underneath stays. */
+/** The full new-employee form as a popup over the document (UI gap audit, 9 Dec): what was typed underneath stays.
+ *  28 Dec: the same large popup as New employee on the Employees page. */
 export function EmployeePopup({ branch, testid, onClose, onSaved }: { branch: string; testid: string; onClose: () => void; onSaved: (id: string) => void }) {
-  const box = useRef<HTMLDivElement>(null)
-  useFocusInside(box)
   return createPortal(
-    <div className="modal-wrap" onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onClose() } }}>
+    <div className="modal-wrap" role="presentation">
       <div className="drawer-backdrop" onClick={onClose} />
-      <div className="modal emp-modal" role="dialog" aria-modal="true" aria-label={tAttr('New employee')} data-testid={testid} ref={box} tabIndex={-1}>
-        <EmployeeForm initial={blankEmp(branch)} users={[]} onClose={onClose} onSaved={onSaved} />
-      </div>
+      <FocusBox className="drawer drawer-quick drawer-quick-big" label={tAttr('New employee')} testid={testid} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onClose() } }}>
+        <div className="drawer-body"><EmployeeForm initial={blankEmp(branch)} users={[]} onClose={onClose} onSaved={onSaved} /></div>
+      </FocusBox>
     </div>, document.body)
 }
