@@ -1,3 +1,4 @@
+import { LotLines } from '../components/BatchBoxes'
 import { Packs } from '../components/Packs'
 import { lotGap } from '../lib/lots'
 import { ProgressStrip } from './ProgressPanel'
@@ -68,12 +69,12 @@ function BillLines({ rows, net, vat, total, fx, discount, roundOff }: { rows: Bi
   const { idx } = useApp()
   return <Section title="Lines" className="lines-lead">
     {!rows ? <p className="small muted">{t('Loading…')}</p> : !rows.length ? <p className="small muted" data-testid="bill-lines-none">{t('No lines recorded on this bill.')}</p>
-      : <table data-qcols="4" className="dt dt-stack" data-testid="bill-lines"><thead><tr><th>{t('Item or account')}</th><ItemHeads /><th className="num">{t('Qty')}</th><th className="num">{t('Unit price')}</th><th className="num">{t('Net')}</th><th className="num">{t('VAT')}</th></tr></thead>
+      : <div className="dt-scroll lines-scroll"><table data-qcols="4" className="dt dt-stack" data-testid="bill-lines"><thead><tr><th>{t('Item or account')}</th><ItemHeads /><th className="num">{t('Qty')}</th><th className="num">{t('Unit price')}</th><th className="num">{t('Net')}</th><th className="num">{t('VAT')}</th></tr></thead>
         <tbody>{rows.map(l => <tr key={l.key} data-testid={`bill-line-${l.sku ?? l.account ?? l.key}`}>
           <td>{l.sku ? <><b><ItemLink sku={l.sku} /></b> <span className="muted">{idx.items.get(l.sku)?.name ?? (l.label !== l.sku ? l.label : '')}</span></>
             : <b>{l.account ? `${l.account} · ${idx.data.accounts.find(a => a.code === l.account)?.name ?? l.label}` : l.label}</b>}
             {l.note && <div className="muted small">{l.note}</div>}</td>{l.sku ? <ItemCols sku={l.sku} desc={l.desc} /> : <><td className="lc-brand" /><td className="lc-desc" /></>}
-          <td className="num">{l.sku && (l.uom || l.mix) ? <QtyShown sku={l.sku} qty={l.qty} uom={l.uom} mix={l.mix} /> : fmtQty(l.qty)}</td><td className="num"><FxAmt aed={l.price} fx={fx} testid={`bill-fx-price-${l.key}`} /></td><td className="num"><FxAmt aed={l.net} fx={fx} testid={`bill-fx-net-${l.key}`} /></td><td className="num"><FxAmt aed={l.vat} fx={fx} /></td></tr>)}</tbody></table>}
+          <td className="num"><span>{l.sku && (l.uom || l.mix) ? <QtyShown sku={l.sku} qty={l.qty} uom={l.uom} mix={l.mix} /> : fmtQty(l.qty)}</span><LotLines batches={l.batches} testid={`bill-lot-${l.sku}`} /></td><td className="num"><FxAmt aed={l.price} fx={fx} testid={`bill-fx-price-${l.key}`} /></td><td className="num"><FxAmt aed={l.net} fx={fx} testid={`bill-fx-net-${l.key}`} /></td><td className="num"><FxAmt aed={l.vat} fx={fx} /></td></tr>)}</tbody></table></div>}
     {rows && rows.length > 0 && <div className="totals" data-testid="bill-lines-total">{discount ? <><span>{t('Before discount')} {fmtAED(net + discount)}</span><span data-testid="bill-view-discount">{t('Total discount')} −{fmtAED(discount)}</span></> : null}<span>{t('Net')} {fmtAED(net)}</span><span>{t('VAT')} {fmtAED(vat)}</span><RoundOffShown value={roundOff} testid="bill-view-round-off" /><b>{t('Total')} {fmtAED(total)}</b>{fx && fx.rate > 0 && <span className="muted" data-testid="bill-lines-fx-total">{fmtFx(round2(total / fx.rate), fx.currency)}</span>}</div>}
   </Section>
 }
@@ -91,7 +92,7 @@ export function BillView({ id }: { id: string }) {
   const setOff = advances(idx.data).map(a => ({ a, amount: round2(a.recoveries.filter(r => r.billId === b.id).reduce((t, r) => t + r.amount, 0)) })).filter(x => x.amount > 0.004)
   const lines: BillLineRow[] | null = server ? serverLines && serverLines.map(l => ({ key: String(l.lineNo), sku: l.sku ?? undefined, account: l.account ?? undefined,
         label: l.sku ? l.itemName ?? l.sku : l.chargeType ?? l.accountName ?? l.account ?? '', note: [l.sku ? '' : l.description, l.receiptNo].filter(x => x && x !== l.itemName).join(' · ') || undefined,
-        qty: Number(l.qty), price: Number(l.unitPrice), net: Number(l.net), vat: Number(l.vat), ...unitIn(l) })) : demoBillLines(b, po)
+        qty: Number(l.qty), price: Number(l.unitPrice), net: Number(l.net), vat: Number(l.vat), ...unitIn(l), ...(l.batches?.length ? { batches: l.batches } : {}) })) : demoBillLines(b, po)
   return (
     <Drawer wide top={<Btn icon={<Eye size={16} />} onClick={() => printView(idx.data, billView(b, lines ?? []))} data-testid="bill-print" disabled={!lines}>{tx('Preview / PDF')}</Btn>} del={{ type: 'purchase_bill', id: b.id }} title={<>{b.no} <StatusBadge status={b.hold ? 'On hold' : billStatus(b, today())} /></>} subtitle={<><ProfileLink type="suppliers" id={b.supplierId} /></>}
       // UAT 11 Dec: the purchase chain's one stepper (Order, Receipt, Bill, Payment), as on the purchase order
