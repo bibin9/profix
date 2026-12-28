@@ -1,7 +1,8 @@
 import type { Data, Item, ItemUnit } from './types'
 import { PostingError } from './engine'
 import { weightToSheets } from './paper'
-import { tf } from './i18n'
+import { isoLtr, tf } from './i18n'
+import { fmtQty } from './util'
 
 /** Units master: the codes items can be counted in. `whole` units cannot be split (no 2.5 PCS). */
 export interface UnitDef {
@@ -137,6 +138,26 @@ export const growOnFocus = (e: { currentTarget: HTMLInputElement }) => {
 export const growChars = (text: string, placeholder = '') => ({ '--qty-ch': Math.min(28, Math.max(12, text.length + 2, placeholder.length + 1)) }) as unknown as Record<string, number>
 /** Only worth showing beside a plain quantity when the item has bigger units and the amount fills at least one. */
 export const compoundHint = (it: Item | undefined, qty: number) => (it?.uoms?.some(u => Math.abs(qty) >= u.factor) ? compound(it, qty) : '')
+
+/** What a quantity box gives for an entry it cannot read: not a number, so no total counts it and no form saves it. */
+export const BAD_QTY = 'NaN'
+export const badQty = (v: string | undefined) => v === BAD_QTY
+/** A stock quantity as it is typed into a box that takes any of the item's units: "2 CTN 3 BOX", "5 PCS"; the bare number for an
+ *  item without packs, and where the words would not read back as the same quantity (a unit code with a digit in it). */
+export function packText(it: Item | undefined, qty: number): string {
+  if (!it?.uoms?.length || !Number.isFinite(qty)) return String(qty)
+  const said = compound(it, qty)
+  try { return parseQty(it, said) === r4(qty) ? said : String(qty) } catch { return String(qty) }
+}
+/** 28 Dec (client: "can we do with the packet or carton also?"): a quantity of a batch in the item's packs with the stock unit
+ *  beside it, "2 CTN 3 BOX (324 PCS)"; "5 PCS" for less than one pack, and the plain number for an item without packs. */
+export function qtyInPacks(it: Item | undefined, qty: number): string {
+  if (!it?.uoms?.length) return fmtQty(qty)
+  const said = compoundHint(it, qty)
+  return isoLtr(said ? `${said} (${fmtQty(qty)} ${it.uom})` : `${fmtQty(qty)} ${it.uom}`)
+}
+/** The same where the unit is always said, also for an item without packs: "324 PCS". */
+export const qtyWithUnit = (it: Item | undefined, qty: number, uom = it?.uom ?? '') => it?.uoms?.length ? qtyInPacks(it, qty) : `${fmtQty(qty)} ${uom}`
 
 /** Reads "2 ctn 3 box 5", "2CTN 3BOX 5PCS", "48" or "1.5 MTR" into stock units. A bare number is in `defUom` (the stock unit by default). */
 export function parseQty(it: Item, text: string, defUom = it.uom): number {

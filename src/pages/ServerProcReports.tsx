@@ -92,7 +92,7 @@ export function ServerPayablesAgeingPage() {
     `<table><thead><tr><th>Supplier</th>${buckets.map(b => `<th class="n">${esc(b.label)}</th>`).join('')}<th class="n">Total</th></tr></thead><tbody>${suppliers.map(s => `<tr><td>${esc(s.name)}</td>${buckets.map(b => `<td class="n">${aed(s.by[b.id] ?? 0)}</td>`).join('')}<td class="n"><b>${aed(s.total)}</b></td></tr>`).join('')}
      <tr class="grand"><td>Total</td>${buckets.map(b => `<td class="n">${aed(totals.by[b.id] ?? 0)}</td>`).join('')}<td class="n">${aed(totals.total)}</td></tr></tbody></table>${n(r.advanceTotal) ? `<p class="note">Advances paid to suppliers, not yet applied: ${aed(n(r.advanceTotal))} (shown apart, not netted).</p>` : ''}`)
   // one Export button (9 Dec rule): the report's own CSV sits in the Export menu with Excel, PDF and HTML
-  const exportBtn = usePageExport({ own: { csv: () => { exportCsv() } }, allow: !!r, onBar, testid: 'pa-export' })
+  const exportBtn = usePageExport({ own: { csv: () => { exportCsv() } }, allow: !!r, onBar, testid: 'pa-export', print: r ? print : undefined })
   return (
     <div data-testid="payables-ageing">
       <PageHeader title="Payables Ageing" subtitle={<span className="muted">What the company owes each supplier on a date, by how long past the due date. Click a supplier to see the bills behind the figure; click a bill to open it.</span>}
@@ -163,7 +163,7 @@ export function ServerPayablesDuePage() {
   const exportCsv = () => csv(`payables-due-${asOf}.csv`, ['Supplier', 'Bill', 'Supplier invoice', 'Date', 'Due', 'Days past due', 'Status', 'Bill amount', 'Paid', 'Outstanding', 'Currency', 'Outstanding in currency'],
     docs.map(d => [d.supplierName, d.docNo, d.supplierInvoiceNo, d.date, d.dueDate, d.days, STATUS_LABEL[d.status], d.original, d.settled, d.outstanding, d.currency ?? '', d.outstandingFx ?? '']))
   // one Export button (9 Dec rule): the report's own CSV sits in the Export menu with Excel, PDF and HTML
-  const exportBtn = usePageExport({ own: { csv: () => { exportCsv() } }, allow: !!r, onBar, testid: 'pd-export' })
+  const exportBtn = usePageExport({ own: { csv: () => { exportCsv() } }, allow: !!r, onBar, testid: 'pd-export', print: r ? print : undefined })
   return (
     <div data-testid="payables-due">
       <PageHeader title="Payables Due" subtitle={<span className="muted">Supplier bills to pay: due today and overdue on a date, grouped by supplier with subtotals, ready to print, save as PDF or export.</span>}
@@ -207,7 +207,7 @@ export function ServerPurchaseRegisterPage() {
     ${r.rows.map(x => `<tr><td>${esc(x.docNo)}</td><td>${dmy(x.date)}</td><td>${esc(x.supplierRef)}</td><td>${esc(x.supplierName)}</td><td class="n">${aed(n(x.gross))}</td><td class="n">${aed(n(x.lineDiscount) + n(x.docDiscount))}</td><td class="n">${aed(n(x.net))}</td><td class="n">${aed(n(x.vat))}</td><td class="n">${aed(n(x.roundOff))}</td><td class="n">${aed(n(x.total))}</td><td>${STATUS_LABEL[x.status] ?? esc(x.status)}</td></tr>`).join('')}
     <tr class="grand"><td colspan="4">Total</td><td class="n">${aed(n(r.totals.gross))}</td><td class="n">${aed(n(r.totals.lineDiscount) + n(r.totals.docDiscount))}</td><td class="n">${aed(n(r.totals.net))}</td><td class="n">${aed(n(r.totals.vat))}</td><td class="n">${aed(n(r.totals.roundOff))}</td><td class="n">${aed(n(r.totals.total))}</td><td></td></tr></tbody></table>`)
   // one Export button (9 Dec rule): the report's own CSV sits in the Export menu with Excel, PDF and HTML
-  const exportBtn = usePageExport({ own: { csv: () => { exportCsv() } }, allow: !!r, onBar, testid: 'preg-export' })
+  const exportBtn = usePageExport({ own: { csv: () => { exportCsv() } }, allow: !!r, onBar, testid: 'preg-export', print: r ? print : undefined })
   return (
     <div data-testid="purchase-register">
       <PageHeader title="Purchase Register" subtitle={<span className="muted">Every supplier bill in the period with its order and goods receipt, gross, discounts, net, VAT and total; purchase returns are shown negative. Click a row to open the document.</span>}
@@ -265,7 +265,7 @@ export function ServerGrnRegisterPage() {
     ${r.rows.map(x => `<tr><td>${esc(x.docNo)}</td><td>${dmy(x.date)}</td><td>${esc(x.supplierName)}</td><td>${esc(x.deliveryNote)}</td><td>${esc(x.orders.map(o => o.docNo).join(', '))}</td><td>${esc(x.whName)}</td><td class="n">${n(x.qty)}</td><td class="n">${aed(n(x.value))}</td><td class="n">${aed(n(x.unbilledValue))}</td><td>${STATUS_LABEL[x.billing]}</td></tr>`).join('')}
     <tr class="grand"><td colspan="6">Total</td><td class="n">${n(r.totals.qty)}</td><td class="n">${aed(n(r.totals.value))}</td><td class="n">${aed(n(r.totals.unbilledValue))}</td><td></td></tr></tbody></table>`)
   // one Export button (9 Dec rule): the report's own CSV sits in the Export menu with Excel, PDF and HTML
-  const exportBtn = usePageExport({ own: { csv: () => { exportCsv() } }, allow: !!r, onBar, testid: 'greg-export' })
+  const exportBtn = usePageExport({ own: { csv: () => { exportCsv() } }, allow: !!r, onBar, testid: 'greg-export', print: r ? print : undefined })
   return (
     <div data-testid="grn-register">
       <PageHeader title="Goods Receipt Register" subtitle={<span className="muted">Every goods receipt in the period with the supplier's delivery note, the orders it received, where the goods went, and how much is billed. Goods received and not billed are shown apart from payables.</span>}
