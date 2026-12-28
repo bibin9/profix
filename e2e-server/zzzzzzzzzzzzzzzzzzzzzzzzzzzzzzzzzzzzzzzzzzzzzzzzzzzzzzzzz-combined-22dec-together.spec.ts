@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { billForOrder } from './pick-order'
 import { forgetBranches } from './branch-memory'
 import { addItem } from './add-item'
 
@@ -119,7 +120,7 @@ test('one bill over two purchase orders, opened from the new bill form: the draf
   await signIn(page, 'arjun')
   await go(page, '/#/finance/bills')
   await page.getByTestId('bill-new').click()
-  { const v = await page.getByTestId('bill-po').locator('option', { hasText: po1.docNo }).getAttribute('value'); await page.getByTestId('bill-po').selectOption(v!) }
+  await billForOrder(page, po1.docNo)
   await page.getByTestId('pending-bill').click()
   await page.getByTestId('bill-multi-pick-all').check()
   const ref = `TB-${uniq()}`

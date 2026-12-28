@@ -51,17 +51,17 @@ test('set up: two suppliers with received orders, an advance on an order, one on
   shjAdv = await pay(page, { partyId: a.id, orderId: pShj.id, amount: '50' })
 })
 
-test('Owner: the supplier is chosen first and lists only their orders; an order picked first brings its supplier', async ({ page }) => {
+test('Owner: the supplier is chosen first and lists only their orders; none is listed before', async ({ page }) => {
   await signIn(page, 'layla'); await newBill(page)
-  expect((await options(page)).join()).toContain(pb.docNo); await shot(page, '01-owner-new-bill-supplier-field')
+  await expect(t(page, 'bill-po')).toBeDisabled(); expect((await options(page)).join()).toBe('Choose the supplier first'); await shot(page, '01-owner-new-bill-supplier-field')
   await t(page, 'bill-po-supplier').selectOption(a.id)
   const list = (await options(page)).join(); for (const p of [pa1, pa2, pShj]) expect(list).toContain(p.docNo); expect(list).not.toContain(pb.docNo)
   await expect(t(page, 'bill-po')).toHaveValue(''); await expect(t(page, 'pending-note-bill')).toContainText('3 orders'); await shot(page, '02-owner-only-this-suppliers-orders')
   // the only order of a supplier is filled in; another supplier clears it
   await t(page, 'bill-po-supplier').selectOption(b.id); await expect(t(page, 'bill-po')).toHaveValue(pb.id)
   await t(page, 'bill-po-supplier').selectOption(a.id); await expect(t(page, 'bill-po')).toHaveValue('')
-  // no supplier: every order again, and an order brings its supplier
-  await t(page, 'bill-po-supplier').selectOption(''); await t(page, 'bill-po').selectOption(pb.id); await expect(t(page, 'bill-po-supplier')).toHaveValue(b.id)
+  // owner 28 Dec: no supplier, no orders listed
+  await t(page, 'bill-po-supplier').selectOption(''); await expect(t(page, 'bill-po')).toBeDisabled(); expect((await options(page)).join()).not.toContain(pb.docNo)
   // required, said before anything is saved
   await t(page, 'bill-po-supplier').selectOption(''); await t(page, 'bill-save').click(); await expect(page.locator('.toast').last()).toContainText('Supplier, Purchase order')
 })

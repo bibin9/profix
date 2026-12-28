@@ -364,6 +364,7 @@ test('enquiry to invoice as the Owner: items with quantities on the list, the pa
   await page.goto('/#/sales/quotations')
   await page.getByRole('button', { name: /New quotation/ }).click()
   await page.getByTestId('qn-mode-enquiry').click()
+  await page.getByTestId('qn-enq-customer').selectOption('c1')
   await page.getByTestId('qn-enquiry').selectOption({ label: new RegExp(enqNo) as unknown as string }).catch(async () => {
     const v = await page.getByTestId('qn-enquiry').locator('option', { hasText: enqNo }).getAttribute('value'); await page.getByTestId('qn-enquiry').selectOption(v!)
   })
