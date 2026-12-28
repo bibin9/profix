@@ -1,3 +1,4 @@
+import { Packs } from '../components/Packs'
 import { NewestNote } from '../components/NewestNote'
 import { t, tStatus, tf } from '../lib/i18n'
 import { useEffect, useMemo, useState } from 'react'
@@ -56,6 +57,8 @@ export function StockCountPage() {
 }
 
 /* ---------------- batches and expiry ---------------- */
+/** A quantity of a batch, and under it what it is in cartons and boxes. */
+const inPacks = (key: string) => (r: Row) => <span>{fmtQty(Number(r[key]))}<Packs sku={String(r.sku)} qty={Number(r[key])} /></span>
 export function BatchesPage() {
   const { server } = useApp()
   return server ? <ServerBatches /> : <DemoBatches />
@@ -83,9 +86,9 @@ function ServerBatches() {
       </div>
       <div className="toolbar slim"><div className="seg" role="tablist">{['All', 'Expiring soon', 'Expired', 'Good', 'No expiry', 'Finished'].map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)} data-testid={`lot-tab-${o.replace(' ', '-').toLowerCase()}`}>{tStatus(o)}</button>)}</div></div>
       <div className="card table-card" data-testid="lot-table"><DataTable tools rows={rows} onRowClick={r => openDrawer({ kind: 'item', sku: String(r.sku) })} empty={<EmptyState title={all ? 'No lots here' : 'Loading…'} />}
-        cols={[{ key: 'batch', label: 'Batch' }, { key: 'sku', label: 'SKU' }, { key: 'name', label: 'Item' }, { key: 'wh', label: 'Warehouse' }, { key: 'expiry', label: 'Expires', type: 'date' },
+        cols={[{ key: 'batch', label: 'Batch' }, { key: 'sku', label: 'SKU' }, { key: 'name', label: 'Item', wrap: true }, { key: 'wh', label: 'Warehouse', wrap: true }, { key: 'expiry', label: 'Expires', type: 'date' },
           { key: 'days', label: 'Days left', render: r => r.days === null ? '' : Number(r.days) <= 0 ? <b className="bad-text">{tf('{n} days ago', { n: -Number(r.days) })}</b> : `${r.days}` },
-          { key: 'cameIn', label: 'Came in', type: 'qty', total: true }, { key: 'sold', label: 'Sold to customers', type: 'qty', total: true }, { key: 'other', label: 'Other out', type: 'qty', total: true }, { key: 'qty', label: 'Left', type: 'qty', total: true },
+          { key: 'cameIn', label: 'Came in', type: 'qty', total: true, render: inPacks('cameIn') }, { key: 'sold', label: 'Sold to customers', type: 'qty', total: true, render: inPacks('sold') }, { key: 'other', label: 'Other out', type: 'qty', total: true, render: inPacks('other') }, { key: 'qty', label: 'Left', type: 'qty', total: true, render: inPacks('qty') },
           { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> }, { key: 'received', label: 'Received', type: 'date' }, { key: 'source', label: 'From' }]} /></div>
     </div>
   )
@@ -111,7 +114,7 @@ function DemoBatches() {
       </div>
       <div className="toolbar slim"><div className="seg" role="tablist">{['All', 'Expiring soon', 'Expired', 'Good', 'No expiry'].map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)}>{tStatus(o)}</button>)}</div></div>
       <div className="card table-card"><DataTable tools rows={rows} onRowClick={r => openDrawer({ kind: 'item', sku: String(r.sku) })} empty={<EmptyState title="No lots here" />}
-        cols={[{ key: 'batch', label: 'Batch' }, { key: 'sku', label: 'SKU' }, { key: 'name', label: 'Item' }, { key: 'wh', label: 'Warehouse' }, { key: 'qty', label: 'Qty', type: 'qty', total: true }, { key: 'received', label: 'Received', type: 'date' }, { key: 'expiry', label: 'Expires', type: 'date' },
+        cols={[{ key: 'batch', label: 'Batch' }, { key: 'sku', label: 'SKU' }, { key: 'name', label: 'Item' }, { key: 'wh', label: 'Warehouse' }, { key: 'qty', label: 'Qty', type: 'qty', total: true, render: inPacks('qty') }, { key: 'received', label: 'Received', type: 'date' }, { key: 'expiry', label: 'Expires', type: 'date' },
           { key: 'days', label: 'Days left', render: r => r.days === null ? '' : Number(r.days) < 0 ? <b className="bad-text">{-Number(r.days)} days ago</b> : `${r.days}` }, { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> }, { key: 'source', label: 'From' }]} /></div>
     </div>
   )
