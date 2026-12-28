@@ -1,3 +1,4 @@
+import { DocNotes } from '../components/DocNotes'
 /* The one page of a customer or a supplier: who they are with their phone, email, address and salesman right under the name,
  * everything on file about them, what is owed, every transaction, and every action in the bottom bar only (25 Dec). It replaces the side panel and the
  * separate profile page, which each held only part of this (client, 25 Dec: "keep only one and add complete details").
@@ -211,6 +212,7 @@ export function PartyPage({ type, id }: { type: Side; id: string }) {
             </div>
           </div>
         </div>
+        <DocNotes kind={side} id={p.id} />
       </div>
     </Drawer>
   )

@@ -39,6 +39,7 @@ export const SALESMAN_REFS: SalesmanRef[] = [
   { label: 'Department head', table: 'department_head', col: 'user_id', no: 'x.department', agentOnly: true },
   { label: 'Branch manager', table: 'branch', col: 'manager_user_id', no: 'x.name', agentOnly: true },
   { label: 'Manager of a user', table: 'app_user', col: 'manager_user_id', no: 'x.name', agentOnly: true },
+  { label: 'Note on a document', table: 'document_note', col: 'by_user', no: `'1 record'`, agentOnly: true },
   { label: 'Employee', table: 'employee', col: 'user_id', no: 'x.name', id: 'x.id', agentOnly: true },
 ]
 /** The salesman's own setup: goes with them. The user row's own rows (session, user_branch) go by cascade. */
