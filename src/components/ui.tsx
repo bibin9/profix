@@ -528,12 +528,12 @@ export function Toasts() {
 
 /** edit and del (27 Dec, client): a record shown in a card has its Edit and Delete at the end of the card's heading, in the same order
  *  and look as a record's own panel; what blocks the delete is said at the foot of the card. */
-export function Section({ title, actions, children, className, edit, del, remove }: { title?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string
+export function Section({ title, actions, children, className, edit, del, remove, gridKeys }: { /** a form on the page itself: its boxes take the keys of a form in a panel (components/GridKeys) */ gridKeys?: boolean; title?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string
   edit?: ReactNode; del?: { type: string; id: string; instead?: ReactNode; also?: ReactNode; onDeleted?: () => void }; remove?: ReactNode }) {
   const [delSlot, setDelSlot] = useState<HTMLElement | null>(null)
   const own = edit || del || remove
   return (
-    <section className={cx('card', className)}>
+    <section className={cx('card', className)} data-grid-keys={gridKeys ? '' : undefined}>
       {(title || actions || own) && <div className="card-head">{title && <h3>{typeof title === 'string' ? t(title) : title}</h3>}<div className="card-actions">{actions}{own && <EditDelete edit={edit} remove={remove} slot={setDelSlot} />}</div></div>}
       {children}
       {del && <div className="card-del"><DeleteSlot.Provider value={delSlot}><DeleteRecord key={del.id} type={del.type} id={del.id} instead={del.instead} also={del.also} onDeleted={del.onDeleted} /></DeleteSlot.Provider></div>}
