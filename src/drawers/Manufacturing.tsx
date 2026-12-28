@@ -1,9 +1,10 @@
+import { useLineUndo } from '../lib/lineUndo'
 import { ProgressStrip, type OwnStep } from './ProgressPanel'
 import { firstStore } from '../components/CrmFields'
 import { ItemCols, ItemHeads } from '../components/ItemFacts'
 import { tf, t as tx, tAttr } from '../lib/i18n'
 import { ItemOptions } from '../components/LazyOptions'
-import { useState } from 'react'
+import { useState, useRef } from 'react'
 import { ItemLink } from '../components/ProfileLink'
 import { MasterSelect, WrapSelect } from '../components/MasterSelect'
 import { Plus, Trash2 } from 'lucide-react'
@@ -39,12 +40,14 @@ export function BOMView({ id }: { id: string }) {
   )
 }
 
-export function BOMNew() {
+export function BOMNew({ start }: { /** 28 Dec: what Copy on a saved document starts it with */ start?: Record<string, unknown> } = {}) {
+  const cf = (start ?? {}) as Partial<{ sku: string; qty: string; lines: { sku: string; qty: string }[]; ops: { name: string; minutes: string; rate: string }[] }>
   const { idx, act, user, busy, openDrawer } = useApp()
-  const [sku, setSku] = useState(idx.data.items[0]?.sku ?? '')
-  const [qty, setQty] = useState('1')
-  const [lines, setLines] = useState([{ sku: '', qty: '1' }])
-  const [ops, setOps] = useState([{ name: 'Assemble', minutes: '30', rate: '60' }])
+  const [sku, setSku] = useState(cf.sku ?? idx.data.items[0]?.sku ?? '')
+  const [qty, setQty] = useState(cf.qty ?? '1')
+  const [lines, setLines] = useState(cf.lines?.length ? cf.lines : [{ sku: '', qty: '1' }])
+  const grid = useRef<HTMLTableElement>(null); useLineUndo(lines, setLines, grid)
+  const [ops, setOps] = useState(cf.ops ?? [{ name: 'Assemble', minutes: '30', rate: '60' }])
   const save = () => { let id = ''; if (act(d => { id = addBOM(d, { sku, qty: Number(qty), lines: lines.map(l => ({ sku: l.sku, qty: Number(l.qty) })), operations: ops.map(o => ({ name: o.name, minutes: Number(o.minutes) || 0, ratePerHour: Number(o.rate) || 0 })) }, user.id).id }, 'Bill of materials saved.')) openDrawer({ kind: 'bom', id }, true) }
   const items = idx.data.items
   return (
@@ -55,11 +58,11 @@ export function BOMNew() {
         <Field label="Quantity this makes"><input type="number" min={1} value={qty} onChange={e => setQty(e.target.value)} /></Field>
       </div>
       <Section title="Components">
-        <table className="dt jv-table"><tbody>{lines.map((l, i) => <tr key={i}>
+        <table className="dt jv-table" ref={grid}><tbody>{lines.map((l, i) => <tr key={i}>
           <td><WrapSelect value={l.sku} onChange={e => setLines(ls => ls.map((x, j) => j === i ? { ...x, sku: e.target.value } : x))} aria-label={`Component ${i + 1}`} data-testid={`bom-line-${i}`}><option value="">{tx('Choose…')}</option>{items.filter(x => x.sku !== sku).map(x => <option key={x.sku} value={x.sku}>{x.sku} · {x.name}</option>)}</WrapSelect></td>
           <td className="num"><input type="number" min={0} className="amt" value={l.qty} onChange={e => setLines(ls => ls.map((x, j) => j === i ? { ...x, qty: e.target.value } : x))} aria-label={`Quantity ${i + 1}`} data-testid={`bom-qty-${i}`} /></td>
-          <td>{lines.length > 1 && <button className="icon-btn" onClick={() => setLines(ls => ls.filter((_, j) => j !== i))} aria-label={`Remove component ${i + 1}`}><Trash2 size={16} /></button>}</td></tr>)}</tbody></table>
-        <button className="link small" onClick={() => setLines(ls => [...ls, { sku: '', qty: '1' }])} data-testid="bom-add-line"><Plus size={13} /> Add component</button>
+          <td className="lc-remove">{lines.length > 1 && <button className="icon-btn" onClick={() => setLines(ls => ls.filter((_, j) => j !== i))} aria-label={`Remove component ${i + 1}`}><Trash2 size={16} /></button>}</td></tr>)}</tbody></table>
+        <button className="link small" data-grid-add="" onClick={() => setLines(ls => [...ls, { sku: '', qty: '1' }])} data-testid="bom-add-line"><Plus size={13} /> Add component</button>
       </Section>
       <Section title="Operations">
         <table className="dt jv-table"><thead><tr><th>{tx('Step')}</th><th className="num">{tx('Minutes')}</th><th className="num">{tx('AED per hour')}</th><th /></tr></thead><tbody>{ops.map((o, i) => <tr key={i}>
@@ -120,10 +123,11 @@ export function WOView({ id }: { id: string }) {
   )
 }
 
-export function WONew({ bomId }: { bomId?: string }) {
+export function WONew({ bomId, start }: { bomId?: string; /** 28 Dec: what Copy on a saved document starts it with */ start?: Record<string, unknown> }) {
+  const cf = (start ?? {}) as Partial<{ bomId: string; qty: string; wh: string }>
   const { idx, act, user, busy, openDrawer } = useApp()
   const boms = (idx.data.boms ?? []).filter(b => b.active)
-  const [f, setF] = useState({ bomId: bomId ?? boms.find(b => b.isDefault)?.id ?? '', qty: '10', wh: firstStore(idx.data.warehouses, 'all'), planned: today() })
+  const [f, setF] = useState({ bomId: cf.bomId ?? bomId ?? boms.find(b => b.isDefault)?.id ?? '', qty: cf.qty ?? '10', wh: cf.wh ?? firstStore(idx.data.warehouses, 'all'), planned: today() })
   const save = () => { let id = ''; if (act(d => { id = createWorkOrder(d, { bomId: f.bomId, qty: Number(f.qty), wh: f.wh, planned: f.planned }, user.id).id }, 'Work order created.')) openDrawer({ kind: 'wo', id }, true) }
   return (
     <Drawer title="New work order" subtitle="Make or assemble items from their bill of materials."

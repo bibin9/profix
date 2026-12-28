@@ -1,3 +1,4 @@
+import { useLineUndo } from '../lib/lineUndo'
 import { ageingRows } from '../lib/customerPaper'
 import { AgeBucketPicker } from '../components/AgeBucketPicker'
 import { boundsKey, boundsOf } from '../lib/ageBuckets'
@@ -443,12 +444,14 @@ export function OpeningBalancesPage() {
     setP(x => paste.kind === 'customer' ? { ...x, invoices: [...x.invoices, ...rows as OpeningInput['invoices']] } : { ...x, bills: [...x.bills, ...rows as OpeningInput['bills']] })
     toast('ok', `${rows.length} rows added. Check the ones without a ${paste.kind}.`); setPaste(null)
   }
+  const custGrid = useRef<HTMLTableElement>(null), suppGrid = useRef<HTMLTableElement>(null)
+  useLineUndo(p.invoices, invoices => setP(x => ({ ...x, invoices })), custGrid); useLineUndo(p.bills, bills => setP(x => ({ ...x, bills })), suppGrid)
   const docRows = (kind: 'customer' | 'supplier') => {
     const list = kind === 'customer' ? p.invoices : p.bills
     const parties = kind === 'customer' ? idx.data.customers : idx.data.suppliers
     const upd = (i: number, patch: Record<string, unknown>) => setP(x => kind === 'customer' ? { ...x, invoices: x.invoices.map((r, j) => j === i ? { ...r, ...patch } : r) } : { ...x, bills: x.bills.map((r, j) => j === i ? { ...r, ...patch } : r) })
     return (
-      <table className="dt line-table"><thead><tr><th>{kind === 'customer' ? 'Customer' : 'Supplier'}</th><th>{kind === 'customer' ? 'Invoice no.' : 'Supplier invoice no.'} <span className="muted small">(optional)</span></th><th>Date</th><th>Due</th><th className="num">{kind === 'customer' ? 'Receivable, Dr (AED)' : 'Payable, Cr (AED)'}</th><th aria-label={tAttr('Remove')} /></tr></thead><tbody>
+      <table className="dt line-table" data-grid-keys="" data-grid={`ob-${kind}`} ref={kind === 'customer' ? custGrid : suppGrid}><thead><tr><th>{kind === 'customer' ? 'Customer' : 'Supplier'}</th><th>{kind === 'customer' ? 'Invoice no.' : 'Supplier invoice no.'} <span className="muted small">(optional)</span></th><th>Date</th><th>Due</th><th className="num">{kind === 'customer' ? 'Receivable, Dr (AED)' : 'Payable, Cr (AED)'}</th><th aria-label={tAttr('Remove')} /></tr></thead><tbody>
         {list.length === 0 && <tr><td colSpan={6} className="empty-cell">None yet. Add a row, add every {kind} at once, or paste from a spreadsheet.</td></tr>}
         {list.map((r, i) => { const pid = 'customerId' in r ? r.customerId : (r as { supplierId: string }).supplierId; return <tr key={i}>
           <td><MasterSelect kind={kind} newOnServer noOpen value={pid} onChange={v => upd(i, kind === 'customer' ? { customerId: v } : { supplierId: v })} testid={`ob-${kind}-party-${i}`} className={cx(!pid && 'bad')}><option value="">{tr('Choose…')}</option>{parties.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</MasterSelect></td>
@@ -456,7 +459,7 @@ export function OpeningBalancesPage() {
           <td><input type="date" value={r.date} onChange={e => upd(i, { date: e.target.value })} /></td>
           <td><input type="date" value={r.dueDate} onChange={e => upd(i, { dueDate: e.target.value })} /></td>
           <td className="num"><input type="number" className="amt" value={r.amount || ''} onChange={e => upd(i, { amount: Number(e.target.value) })} data-testid={`ob-${kind}-amt-${i}`} /></td>
-          <td><button className="link small" aria-label={tAttr('Remove row')} onClick={() => setP(x => kind === 'customer' ? { ...x, invoices: x.invoices.filter((_, j) => j !== i) } : { ...x, bills: x.bills.filter((_, j) => j !== i) })}>Remove</button></td></tr> })}
+          <td className="lc-remove"><button className="link small" aria-label={tAttr('Remove row')} onClick={() => setP(x => kind === 'customer' ? { ...x, invoices: x.invoices.filter((_, j) => j !== i) } : { ...x, bills: x.bills.filter((_, j) => j !== i) })}>Remove</button></td></tr> })}
       </tbody></table>
     )
   }
@@ -473,7 +476,7 @@ export function OpeningBalancesPage() {
         <div className={cx('ob-check', chk.toEquity === 0 ? 'ok' : 'warn')} data-testid="ob-check"><span>Debits {fmtAED(chk.dr)}</span><span>Credits {fmtAED(chk.cr)}</span><b>{chk.toEquity === 0 ? 'Balanced' : `${fmtAED(Math.abs(chk.toEquity))} goes to Opening Balance Equity`}</b></div></div>
       <div className="two-col">
         <Section title="Account balances" className="ob-accounts">
-          <table className="dt line-table"><thead><tr><th>Account</th><th className="num">Debit</th><th className="num">Credit</th></tr></thead><tbody>
+          <table className="dt line-table" data-grid-keys=""><thead><tr><th>Account</th><th className="num">Debit</th><th className="num">Credit</th></tr></thead><tbody>
             {accounts.map(a => <tr key={a.code}><td>{a.code} {a.name} <small className="muted">{a.type}</small></td>
               <td className="num"><input type="number" className="amt" value={amt(a.code, 'debit') || ''} onChange={e => setAmt(a.code, 'debit', Number(e.target.value))} aria-label={`Debit ${a.name}`} data-testid={`ob-dr-${a.code}`} /></td>
               <td className="num"><input type="number" className="amt" value={amt(a.code, 'credit') || ''} onChange={e => setAmt(a.code, 'credit', Number(e.target.value))} aria-label={`Credit ${a.name}`} data-testid={`ob-cr-${a.code}`} /></td></tr>)}
@@ -483,7 +486,7 @@ export function OpeningBalancesPage() {
         <div>
           <p className="small muted">Customer and supplier opening balances: enter one line per party with its total, or one line per old invoice or bill so each can be collected or paid on its own. Lines with no number get OB-code. Rows left at zero are skipped. A balance can also be entered when creating the customer or supplier.</p>
           {(['customer', 'supplier'] as const).map(k => <Section key={k} title={k === 'customer' ? `Customer opening balances (receivable) · ${fmtAED(chk.ar)}` : `Supplier opening balances (payable) · ${fmtAED(chk.ap)}`}
-            actions={<><Btn size="sm" onClick={() => setP(x => k === 'customer' ? { ...x, invoices: [...x.invoices, { customerId: '', ref: '', date: x.date, dueDate: x.date, amount: 0 }] } : { ...x, bills: [...x.bills, { supplierId: '', ref: '', date: x.date, dueDate: x.date, amount: 0 }] })} data-testid={`ob-add-${k}`}>Add row</Btn>
+            actions={<><Btn size="sm" onClick={() => setP(x => k === 'customer' ? { ...x, invoices: [...x.invoices, { customerId: '', ref: '', date: x.date, dueDate: x.date, amount: 0 }] } : { ...x, bills: [...x.bills, { supplierId: '', ref: '', date: x.date, dueDate: x.date, amount: 0 }] })} data-testid={`ob-add-${k}`} data-grid-add={`ob-${k}`}>Add row</Btn>
               <Btn size="sm" onClick={() => setP(x => { const have = new Set(k === 'customer' ? x.invoices.map(r => r.customerId) : x.bills.map(r => r.supplierId)); const all = (k === 'customer' ? idx.data.customers : idx.data.suppliers).filter(c => !c.internal && c.id !== 'c-walkin' && !have.has(c.id))
                 return k === 'customer' ? { ...x, invoices: [...x.invoices, ...all.map(c => ({ customerId: c.id, ref: '', date: x.date, dueDate: x.date, amount: 0 }))] } : { ...x, bills: [...x.bills, ...all.map(c => ({ supplierId: c.id, ref: '', date: x.date, dueDate: x.date, amount: 0 }))] } })} data-testid={`ob-all-${k}`}>Add every {k}</Btn>
               <Btn size="sm" onClick={() => setPaste({ kind: k, text: '' })} data-testid={`ob-paste-${k}`}>Paste from spreadsheet</Btn></>}>
