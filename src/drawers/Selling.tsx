@@ -1,5 +1,6 @@
 import { LotLines } from '../components/BatchBoxes'
 import { ProgressStrip } from './ProgressPanel'
+import { DocWhatsApp } from '../components/WhatsApp'
 import { AdjustTotals, adjustSum, roundShown, useAdjust, type AdjustForm } from '../components/Adjust'
 import { creditRoundLeft } from '../lib/docTotals'
 import { useItemRate } from '../lib/priceTax'
@@ -86,13 +87,14 @@ export function SRNView({ id }: { id: string }) {
         {/* BR-108 (20 Dec): Email with the credit note's PDF */}
         <EmailButton perm={['sales', 'view']} testid="srn-email" vars={() => { const c = idx.customers.get(r.customerId); return { party: c?.name ?? '', contact: c?.contact ?? '', docNo: r.creditNoteNo, date: fmtDate(r.date), amount: fmtAED(r.total), company: idx.data.company.name } }} pdf={() => printedHtml(print)} doc={server ? { type: 'credit_note', id: r.id } : undefined}
           draft={() => { const c = idx.customers.get(r.customerId); return { to: c?.email ?? '', subject: `Credit note ${r.creditNoteNo}`, attachment: `${r.creditNoteNo}.pdf`,
-            body: `Dear ${c?.contact || c?.name || 'customer'},\n\nPlease find attached our credit note ${r.creditNoteNo} dated ${fmtDate(r.date)} for ${fmtAED(r.total)}${inv ? `, against invoice ${inv.no}` : ''}.\n\nKind regards,\n${idx.data.company.name}` } }} /></>}
+            body: `Dear ${c?.contact || c?.name || 'customer'},\n\nPlease find attached our credit note ${r.creditNoteNo} dated ${fmtDate(r.date)} for ${fmtAED(r.total)}${inv ? `, against invoice ${inv.no}` : ''}.\n\nKind regards,\n${idx.data.company.name}` } }} />
+        <DocWhatsApp perm={['sales', 'view']} testid="srn-wa" print={print} doc={() => ({ label: 'Credit note', no: r.creditNoteNo, docId: r.id, date: fmtDate(r.date), amount: fmtAED(r.total), customerId: r.customerId })} /></>}
       footer={<Actions>{inv && <Btn onClick={() => openDrawer({ kind: 'invoice', id: inv.id })}>{tf('Open invoice {no}', { no: inv.no })}</Btn>}</Actions>}>
       <FxLine fx={inv?.fx} total={r.total} what="credit note" />
       <ReturnedTogether side="customer" id={r.id} />
       <Section title="Goods back in stock">
         <div className="dt-scroll lines-scroll"><table data-qcols="4" className="dt dt-stack"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th className="num">{tx('Qty')}</th><th className="num">{tx('Price')}</th><th className="num">{tx('Back at cost')}</th></tr></thead>
-          <tbody>{r.lines.map(l => <tr key={l.sku}><td><ItemLink sku={l.sku} /> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><ItemCols sku={l.sku} desc={l.desc} /><td data-stack-label={tx('Qty')} className="num"><span>{fmtQty(l.qty)}</span><LotLines batches={l.batches} testid={`srn-lot-${l.sku}`} /></td><td data-stack-label={tx('Price')} className="num">{fmtAED(l.price)}</td><td data-stack-label={tx('Back at cost')} className="num">{fmtAED(l.cost)}</td></tr>)}</tbody></table></div>
+          <tbody>{r.lines.map(l => <tr key={l.sku}><td><ItemLink sku={l.sku} /> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><ItemCols sku={l.sku} desc={l.desc} /><td data-stack-label={tx('Qty')} className="num"><span>{fmtQty(l.qty)}</span><LotLines sku={l.sku} batches={l.batches} testid={`srn-lot-${l.sku}`} /></td><td data-stack-label={tx('Price')} className="num">{fmtAED(l.price)}</td><td data-stack-label={tx('Back at cost')} className="num">{fmtAED(l.cost)}</td></tr>)}</tbody></table></div>
       </Section>
       <EInvoicePanel kind="credit-note" docId={r.id} date={r.date} />
       <Attachments docType="credit_note" docId={r.id} canAdd={can('sales', 'create') || can('finance', 'create')} />

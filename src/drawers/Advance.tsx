@@ -52,10 +52,10 @@ export function useBillAdvances({ supplierId, poIds, total, saved }: { supplierI
   const problem = plan.over ? t('An advance has less left than the amount typed.') : plan.tooMuch ? t('The advances used are more than the bill.') : ''
   const panel = plan.rows.length === 0 ? null : <Section title="Advances">
     <div data-testid="bill-advances">
-      <table className="dt line-table"><thead><tr><th>{t('Advance')}</th><th>{t('Date')}</th><th>{t('For')}</th><th className="num">{t('Left')}</th><th className="num">{t('Use now')}</th></tr></thead>
+      <table className="dt line-table" data-phone="stack"><thead><tr><th>{t('Advance')}</th><th>{t('Date')}</th><th>{t('For')}</th><th className="num">{t('Left')}</th><th className="num">{t('Use now')}</th></tr></thead>
         <tbody>{plan.rows.map(r => <tr key={r.adv.id} data-testid={`bill-adv-${r.adv.no}`}>
-          <td><b>{r.adv.no}</b></td><td>{fmtDate(r.adv.date)}</td><td>{r.adv.poId ? idx.data.pos.find(p => p.id === r.adv.poId)?.no ?? '' : t('On account')}{r.auto && <div className="muted small">{t('Set off automatically')}</div>}</td><td className="num">{fmtAED(r.left)}</td>
-          <td className="num"><input type="number" className="amt" min={0} max={r.left} step="0.01" disabled={!may} placeholder="0.00" value={r.auto ? r.now.toFixed(2) : typed[r.adv.id] ?? ''} aria-label={`${t('Use now')} ${r.adv.no}`} aria-invalid={r.over || undefined}
+          <td data-label={t('Advance')}><b>{r.adv.no}</b></td><td data-label={t('Date')}>{fmtDate(r.adv.date)}</td><td data-label={t('For')}>{r.adv.poId ? idx.data.pos.find(p => p.id === r.adv.poId)?.no ?? '' : t('On account')}{r.auto && <div className="muted small">{t('Set off automatically')}</div>}</td><td className="num" data-label={t('Left')}>{fmtAED(r.left)}</td>
+          <td className="num pl-two" data-label={t('Use now')}><input type="number" className="amt" min={0} max={r.left} step="0.01" disabled={!may} placeholder="0.00" value={r.auto ? r.now.toFixed(2) : typed[r.adv.id] ?? ''} aria-label={`${t('Use now')} ${r.adv.no}`} aria-invalid={r.over || undefined}
             onChange={e => setTyped(x => ({ ...x, [r.adv.id]: e.target.value }))} data-testid={`bill-adv-use-${r.adv.no}`} />
             {!r.auto && r.own && <button type="button" className="link small" onClick={() => setTyped(x => { const n = { ...x }; delete n[r.adv.id]; return n })} data-testid={`bill-adv-auto-${r.adv.no}`}>{t('Back to automatic')}</button>}</td></tr>)}</tbody></table>
       <div className="totals"><span>{t('Used from advances')} <b data-testid="bill-adv-used">{fmtAED(plan.used)}</b></span><span>{t('Left to pay')} <b data-testid="bill-adv-topay">{fmtAED(plan.toPay)}</b></span></div>

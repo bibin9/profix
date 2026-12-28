@@ -1,3 +1,5 @@
+import { PackQty } from '../components/QtyInput'
+import { badQty } from '../lib/units'
 import { WithTax } from '../components/LinePrice'
 import { useItemRate } from '../lib/priceTax'
 import { t as tx, tf, tAttr } from '../lib/i18n'
@@ -101,6 +103,8 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
   const showLedgers = server && can('finance', 'view'), setsLedgers = showLedgers && can('finance', 'create')
   const ledgers = setsLedgers ? ledgerChanges(existing?.ledgers, f.ledgers, f.kind) : undefined
   const showOs = !stocked && !f.hasVariants && !f.kind && can('inventory', 'post')
+  // the packs as they stand on the form, so opening stock of a new item can be typed in cartons too
+  const osItem = { sku: f.sku, uom: f.uom, uoms: (f.uoms ?? []).filter(u => u.uom && u.factor > 1) } as Item
   const osLines = showOs ? os.filter(l => Number(l.qty) > 0) : []
   const osQtyHead = `Quantity (${f.uom || 'units'})`, osExpiryHead = tx('Expiry') + (f.hasExpiry ? ' *' : '') // on a phone each box carries its column's name
   const osValue = osLines.reduce((t, l) => t + Number(l.qty) * (Number(l.rate) || 0), 0)
@@ -125,6 +129,7 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
   const save = (again = false) => {
     if (priceStops) { goSeg('units'); toast('err', priceBad!.text); return }
     if (osNoRate.length) { goSeg('opening'); toast('err', `Enter the opening rate for ${osNoRate.map(l => idx.whs.get(l.wh)?.name ?? l.wh).join(', ')}.`); return }
+    if (showOs && os.some(l => badQty(l.qty))) { goSeg('opening'); toast('err', tf('Check the quantity of: {list}.', { list: tx('Opening stock') })); return }
     const osNoExpiry = server && f.batchTracked && f.hasExpiry ? osLines.filter(l => !l.expiry) : []
     if (osNoExpiry.length) { goSeg('opening'); toast('err', tf('Enter the expiry date of: {list}.', { list: osNoExpiry.map(l => l.batch.trim() || idx.whs.get(l.wh)?.name || l.wh).join(', ') })); return }
     if (server) {
@@ -339,7 +344,7 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
         <table className="dt compact-table item-os line-cards" data-testid="item-os"><thead><tr><th>{tx('Location')}</th><th className="num">{tx('Quantity')} ({f.uom || tx('units')})</th><th className="num">{tx('Rate (AED)')}</th>{f.batchTracked && <><th>{tx('Batch no.')}</th><th>{tx('Made on')}</th><th>{tx('Expiry')}{f.hasExpiry ? ' *' : ''}</th></>}<th className="num">{tx('Value')}</th><th aria-label={tAttr('Remove')} /></tr></thead>
           <tbody>{os.map((l, i) => <tr key={i}>
             <td className="lc-info" data-label={tx('Location')}><MasterSelect kind="warehouse" newOnServer value={l.wh} onChange={v => setOsLine(i, { wh: v })} aria-label={tf('Opening location {n}', { n: i + 1 })} testid={`item-os-wh-${i}`}>{myStores.concat(myStores.some(w => w.id === l.wh) ? [] : idx.data.warehouses.filter(w => w.id === l.wh)).map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></td>
-            <td className="num" data-label={osQtyHead}><input type="number" min={0} step={1} value={l.qty} onChange={e => setOsLine(i, { qty: e.target.value })} aria-label={tf('Opening quantity {n}', { n: i + 1 })} data-testid={`item-os-qty-${i}`} /></td>
+            <td className="num" data-label={osQtyHead}><span className="qty-inline"><PackQty it={osItem} value={l.qty} onChange={qty => setOsLine(i, { qty })} label={tf('Opening quantity {n}', { n: i + 1 })} testid={`item-os-qty-${i}`} /></span></td>
             <td className="num" data-label={tx('Rate (AED)')}><input type="number" min={0} step={0.01} value={l.rate} placeholder={tAttr('Rate')} onChange={e => setOsLine(i, { rate: e.target.value })} aria-label={tf('Opening rate {n}', { n: i + 1 })} data-testid={`item-os-rate-${i}`} /></td>
             {f.batchTracked && <><td data-label={tx('Batch no.')}><input value={l.batch} onChange={e => setOsLine(i, { batch: e.target.value })} placeholder={tAttr('e.g. LOT-2411')} aria-label={tf('Opening batch {n}', { n: i + 1 })} data-testid={`item-os-batch-${i}`} /></td>
               <td data-label={tx('Made on')}><input type="date" value={l.mfg ?? ''} onChange={e => setOsLine(i, { mfg: e.target.value })} aria-label={tf('Opening manufacturing date {n}', { n: i + 1 })} data-testid={`item-os-mfg-${i}`} /></td>

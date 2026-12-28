@@ -11,7 +11,7 @@ import { cx, fmtAED, fmtDate, today } from '../lib/util'
 import { t as tx } from '../lib/i18n'
 import { EmailButton } from '../components/EmailDoc'
 import { WhatsAppButton } from '../components/WhatsApp'
-import { draftForStatement } from '../lib/whatsapp'
+import { draftForPartyStatement } from '../lib/whatsapp'
 import { mailStatusOnServer } from '../lib/mailServer'
 
 /**
@@ -77,8 +77,8 @@ export function PartyStatement({ side, id, onClose }: { side: 'customer' | 'supp
         vars={() => ({ party: name, contact: (p as { contact?: string } | undefined)?.contact ?? '', docNo: title, date: period, amount: st ? fmtAED(n(st.closing)) : os ? fmtAED(n(os.open)) : '', company: co.name })}
         draft={() => ({ to: email, subject: `${title} · ${co.name}`, body, attachment: `${title} ${name}.pdf`.replace(/[\\/:*?"<>|]+/g, ' ') })} />}
       {!mailOn && email && can('finance', 'export') && <a className={cx('btn', !ready && 'btn-denied')} href={`mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(`${title} · ${co.name}`)}&body=${encodeURIComponent(body)}`} onClick={e => { if (!ready) e.preventDefault() }} data-testid="st-email"><Mail size={16} /> {tx('Email')}</a>}
-      {side === 'customer' && ready && idx.data.customers.some(x => x.id === id) && <WhatsAppButton perm={['finance', 'export']} testid="st-wa" pdf={html}
-        draft={() => { const w = draftForStatement(idx.data, id, kind === 'ledger' ? from : asOf, kind === 'ledger' ? to : asOf, st ? n(st.closing) : n(os?.ledger ?? os?.open)); return kind === 'ledger' ? w : { ...w, attachment: `Outstanding-${p?.code ?? id}-${asOf}.pdf` } }} />}
+      {ready && p && <WhatsAppButton perm={['finance', 'export']} testid="st-wa" pdf={html}
+        draft={() => draftForPartyStatement(idx.data, side, id, kind === 'ledger' ? from : asOf, kind === 'ledger' ? to : asOf, st ? n(st.closing) : n(os?.ledger ?? os?.open), kind === 'ledger' ? undefined : `Outstanding-${p.code}-${asOf}`)} />}
     </>}
     toolbar={<>
       <div className="seg" role="tablist" aria-label={tx('Statement type')} data-testid="st-type">

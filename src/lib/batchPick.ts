@@ -1,6 +1,9 @@
 /* 27 Dec (client): the seller chooses the batch a line is sold from. What a form keeps of that choice, and how it follows the
  * line when its quantity or its store changes. The screens and what is sent to the server use the same rules. */
 
+import { qtyInPacks } from './units'
+import type { Item } from './types'
+
 /** A batch a line is sold from. */
 export interface OutBatch { batchNo: string; qty: number; expiryDate?: string | null
   /** what the store held of it when it was chosen, so a larger quantity takes no more than that */ has?: number
@@ -62,6 +65,9 @@ export function joinBatches(said: string[]): string {
   }
   return [...m].map(([no, qty]) => qty ? `${no} × ${qty}` : no).join(', ')
 }
+/** The same words in the item's packs: "LATE × 1 CTN 1 BOX (156 PCS), MID × 5 PCS". As they are for an item without packs. */
+export const batchesInPacks = (said: string, it: Item | undefined): string => !it?.uoms?.length ? said
+  : said.split(', ').map(s => { const x = /^(.*) × ([\d.]+)$/.exec(s); return x ? `${x[1]!} × ${qtyInPacks(it, Number(x[2]))}` : s }).join(', ')
 /** Read back from the server. */
 export const pickOf = (b: readonly { batchNo: string; qty: string | number; expiryDate?: string | null }[] | null | undefined): OutBatch[] | undefined =>
   b?.length ? b.map(x => ({ batchNo: x.batchNo, qty: Number(x.qty), ...(x.expiryDate ? { expiryDate: x.expiryDate } : {}) })) : undefined

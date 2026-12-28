@@ -98,3 +98,9 @@ test('one Export menu: rows given by a screen become one table, totals bold', ()
   assert.deepEqual(r.tables[0].rows.map(x => x.bold), [false, true])
   assert.equal(r.tables[0].rows[0].cells[2], '12.5')
 })
+
+test('28 Dec: a quantity with its cartons under it stays a number in the files, and the page says the cartons', () => {
+  const r: ShareReport = { title: 'Batches', subtitle: '', company: 'Test', tables: [{ caption: 'Batches', header: ['Batch', 'Left'], rows: [{ cells: ['A1', '324'], packs: { 1: '2 CTN 3 BOX' } }] }] }
+  assert.match(reportCsv(r), /A1,324$/)
+  assert.match(reportHtml(r), /<td class="n">324<div class="pk">2 CTN 3 BOX<\/div><\/td>/)
+})
