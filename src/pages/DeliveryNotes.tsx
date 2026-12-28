@@ -1,3 +1,4 @@
+import { DocNotes } from '../components/DocNotes'
 import { Packs } from '../components/Packs'
 import { DocWhatsApp } from '../components/WhatsApp'
 import { ProgressStrip } from '../drawers/ProgressPanel'
@@ -140,6 +141,7 @@ export function DNView({ id }: { id: string }) {
       </Section>
       {/* the note's stock posting, and the history of the order or invoice it was delivered from (deliveries are recorded there) */}
       <RelatedDocs type="dn" id={d.id} />
+      <DocNotes kind="delivery_note" id={d.id} />
       <RecordDetails><Section title="Finance posting"><ServerPostings sourceId={d.id} /></Section>
         {d.orders?.[0] ? <History docId={d.orders[0].id} kind="sales_order" /> : d.invoices?.[0] ? <History docId={d.invoices[0].id} kind="sales_invoice" /> : <History docId={d.id} />}</RecordDetails>
     </Drawer>

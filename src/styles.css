@@ -4970,3 +4970,17 @@ html[dir="rtl"] input.qty-mix[dir="ltr"] { text-align: right !important; }
 .line-table tr.line-new > td { padding-block: 6px; background: var(--teal-soft); }
 .line-table tr.line-new .ms-pick, .line-table tr.line-new .ms-sel, .line-table tr.line-new select { width: 100%; }
 .line-table tr.line-new select { min-height: 34px; font-size: 15px; border: 1px solid var(--field-line); border-radius: 7px; padding: 6px 8px; background: var(--card); color: var(--text); }
+/* 28 Dec (client): notes under every document and master, closed until opened, as the ledger entries and history are */
+.doc-notes-body .note-add { position: relative; }
+.note-people { display: flex; flex-wrap: wrap; gap: 6px; }
+.note-people button { border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: inherit; padding: 5px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+.note-people button.on, .note-people button:hover { border-color: var(--teal); color: var(--teal); }
+.doc-note-list { list-style: none; margin: 0; padding: 0; }
+.doc-note-list li { border-top: 1px solid var(--line); padding: 10px 0; }
+.doc-note-list li:last-child { padding-bottom: 0; }
+.doc-note-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+.doc-note-head .link { margin-inline-start: auto; }
+.doc-note-list p { margin: 4px 0 0; }
+.doc-note-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.doc-note-ask { margin-top: 6px; align-items: center; }
+.doc-notes > .record-details-body { padding: 0 16px 14px; }

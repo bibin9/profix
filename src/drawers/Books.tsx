@@ -1,4 +1,5 @@
 import { useLineUndo } from '../lib/lineUndo'
+import { DocNotes } from '../components/DocNotes'
 import { LotLines } from '../components/BatchBoxes'
 import { Packs } from '../components/Packs'
 import { lotGap } from '../lib/lots'
@@ -123,6 +124,7 @@ export function BillView({ id }: { id: string }) {
       {/* UAT retest (4): the bill's own journal and the journals of the payments made against it */}
       <Attachments docType="purchase_bill" docId={b.id} canAdd={can('finance', 'create') || can('procurement', 'create')} />
       <RelatedDocs type="bill" id={b.id} />
+      <DocNotes kind="purchase_bill" id={b.id} />
       <RecordDetails><Section title="Finance posting"><Postings sourceId={b.id} sourceIds={pays.map(p => p.id)} /></Section>
       <History docId={b.id} kind="purchase_bill" apart={['purchase_order']} /></RecordDetails>
     </Drawer>
@@ -542,6 +544,7 @@ export function PaymentView({ id }: { id: string }) {
       {p.kind === 'payroll' && <p><button className="link" onClick={() => openDrawer({ kind: 'payroll', id: p.partyId })}>{tx('Open payroll run')}</button></p>}
       {(p.kind === 'receipt' || p.kind === 'supplier') && <Attachments docType={p.kind === 'receipt' ? 'customer_receipt' : 'supplier_payment'} docId={p.id} canAdd={can('finance', 'create')} />}
       {(p.kind === 'receipt' || p.kind === 'supplier') && <RelatedDocs type={p.kind === 'receipt' ? 'receipt' : 'payment'} id={p.id} />}
+      {(p.kind === 'receipt' || p.kind === 'supplier') && <DocNotes kind={p.kind === 'receipt' ? 'customer_receipt' : 'supplier_payment'} id={p.id} />}
       <RecordDetails><Section title="Finance posting"><Postings sourceId={p.id} /></Section>
       {(p.kind === 'receipt' || p.kind === 'supplier') && <History docId={p.id} kind={p.kind === 'receipt' ? 'customer_receipt' : 'supplier_payment'} />}</RecordDetails>
     </Drawer>
@@ -571,6 +574,7 @@ export function JournalView({ id }: { id: string }) {
     {away ? <JournalLines j={away} /> : <Postings sourceId={j.id} lineDetails />}
     {/* BRD v1.3, BR-79: the documents dropbox on the journal (the bill, the calculation behind an accrual) */}
     {manual && <Attachments docType="journal" docId={j.id} canAdd={can('finance', 'create') || can('finance', 'post')} />}
+    {manual && <DocNotes kind="journal" id={j.id} />}
     {manual && <RecordDetails ledger={false}><History docId={j.id} kind="journal" /></RecordDetails>}</Drawer>
 }
 

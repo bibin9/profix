@@ -1,3 +1,4 @@
+import { focusNotes, openNoted } from '../lib/docNotes'
 import { opensWaiting } from '../lib/openDoc'
 import { ls } from '../lib/tenants'
 import { showConversation } from '../lib/crmMessages'
@@ -64,6 +65,12 @@ export function Notifications() {
     const t = today(), out: Note[] = []
     for (const s of srv) out.push({ id: `srv-${s.id}`, icon: <ShieldCheck size={16} />, tone: 'blue', title: s.title, detail: s.body, srvRead: s.read, go: () => {
       void readNotificationsOnServer([s.id]).then(() => setSrv(x => x.map(y => y.id === s.id ? { ...y, read: true } : y)), () => undefined)
+      // a colleague named this user in a note: the document opens with its notes open
+      if (s.event === 'note.mention' && s.docType && s.docId) {
+        const to = openNoted(idx.data, s.docType, s.docId)
+        if (to) { focusNotes(s.docType, s.docId); if ('drawer' in to) openDrawer(to.drawer); else navigate(to.route) }
+        return
+      }
       // a customer or a lead wrote: the conversation with them
       if (s.event === 'crm.message') { navigate({ module: 'crm', page: 'conversations' } as Route); showConversation(s.docType && s.docId ? `${s.docType}:${s.docId}` : null); return }
       // payroll has no panel of its own: who decides goes to My Tasks, who prepared it to the Payroll screen

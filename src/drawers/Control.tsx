@@ -1,4 +1,5 @@
 import { useLineUndo } from '../lib/lineUndo'
+import { DocNotes } from '../components/DocNotes'
 import { ProgressStrip, type OwnStep } from './ProgressPanel'
 import { t as tx, tf, tAttr } from '../lib/i18n'
 import { useEffect, useState, useRef } from 'react'
@@ -54,6 +55,7 @@ export function AssetView({ id }: { id: string }) {
           : act(d => disposeAsset(d, a.id, { date, proceeds: Number(proceeds) || 0, bankAccount: ACC.bank }, user.id), `${a.no} disposed of.`)} data-testid="asset-dispose">Dispose of asset</Btn>
       </Section>}
       {/* 17 Dec: ledger entries and system information in one section, as on every document */}
+      <DocNotes kind="fixed_asset" id={a.id} />
       <RecordDetails ledger={!server || can('finance', 'view')}>{(!server || can('finance', 'view')) && <Section title="Finance posting">{server ? <ServerPostings sourceId={a.id} /> : <Postings sourceId={a.id} />}</Section>}
         <History docId={a.id} /></RecordDetails>
     </Drawer>
@@ -131,6 +133,7 @@ export function ClaimView({ id }: { id: string }) {
       {c.status === 'Submitted' && <Field label="Note (required to reject)"><input value={note} onChange={e => setNote(e.target.value)} placeholder={tAttr('Receipt missing, not a business expense…')} data-testid="claim-note" /></Field>}
       {c.status === 'Approved' && <Field label="Pay from"><MasterSelect kind="bank" newOnServer value={bank} onChange={v => setBank(v)} testid="claim-bank">{idx.data.accounts.filter(a => a.bank).map(a => <option key={a.code} value={a.code}>{a.name}</option>)}</MasterSelect></Field>}
       {c.journalId && <p className="small"><button className="link" onClick={() => openDrawer({ kind: 'journal', id: c.journalId! })}>{tx('See the expense journal')}</button></p>}
+      <DocNotes kind="expense_claim" id={c.id} />
       <RecordDetails ledger={server && can('finance', 'view') && c.status !== 'Submitted' && c.status !== 'Rejected'}>{server && can('finance', 'view') && c.status !== 'Submitted' && c.status !== 'Rejected' && <Postings sourceId={c.id} />}
       <History docId={c.id} /></RecordDetails>
     </Drawer>

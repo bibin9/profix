@@ -95,6 +95,23 @@ export const DEC22_WORKFLOWS: Workflow[] = [
       ] },
     ],
     mistakes: ['Thinking a document is missing: one you have no permission to open is counted, but not named.'] },
+  { id: 'notes', area: 'Setup', title: 'Write a note on a document or master', who: 'Everyone',
+    intro: 'Every order, invoice, delivery, receipt, transfer, journal, customer, supplier and item has Notes at the bottom, above its history. A note shows who wrote it, the date and the time. Notes are for your team: they are never on a print, a PDF, an email or a WhatsApp message.',
+    steps: [
+      { title: 'Read and write a note', screen: 'sales:orders', clicks: [
+        { do: 'Open the document and scroll to Notes at the bottom.', see: 'Notes is closed. The number beside it says how many there are.' },
+        { do: 'Click Notes to open it.', see: 'The newest note is on top, with who wrote it, the date and the time. Click Notes again to hide them.' },
+        { do: 'Type in the box and click Add note.', see: 'Your note is on top. The document itself does not change, so a note can go on a posted document too.' },
+      ] },
+      { title: 'Tell a colleague', screen: 'sales:orders', clicks: [
+        { do: 'In the note type @ and the first letters of the name, then click the name.', see: 'The full name is in the note.' },
+        { do: 'Click Add note.', see: 'Your colleague finds it in the bell and opens the document from there. You are told if they have no permission to open it.' },
+      ] },
+      { title: 'Take a note off', screen: 'sales:orders', clicks: [
+        { do: 'Click Remove on the note, then Remove again.', see: 'The text goes. The line stays and says who removed it and when. Only the person who wrote it, or an administrator, can do this.' },
+      ] },
+    ],
+    mistakes: ['Trying to change a note: it stays as it was written. Remove it and write a new one.', 'Expecting the customer to read it: use the notes box of the quotation or invoice form for words that should be printed.'] },
   { id: 'order-of-documents', area: 'Setup', title: 'Choose which document comes first', who: 'Owner',
     intro: 'Some companies deliver first and invoice later. Others invoice first, or wait for the money before the goods leave. Choose the order for the whole company, and a different one for a branch if it works another way.',
     steps: [

@@ -1,3 +1,4 @@
+import { moveNotes } from './docnotes.js'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import { withCompany, ambient, type Tx } from '../db.js'
@@ -470,6 +471,9 @@ export async function postingDraftRoutes(app: FastifyInstance) {
       const t2 = POSTING_TYPES[claimed.doc_type]
       const target = claimed.doc_type === 'journal' ? ((res.body as { sourceId?: string } | null)?.sourceId ?? d.id) : d.id
       if (t2?.attach && target) await tx.query(`UPDATE attachment SET doc_type=$3, doc_id=$4 WHERE company_id=$1 AND doc_type='posting_draft' AND doc_id=$2 AND removed_at IS NULL`, [p.companyId, id, t2.attach, target])
+      // and so do its notes (a journal, cheque, landed cost or claim is known by the same name in both lists)
+      const noted = t2?.attach ?? ({ pdc: 'pdc', landed_cost: 'landed_cost', expense_claim: 'expense_claim' } as Record<string, string>)[claimed.doc_type]
+      if (noted && target) await moveNotes(tx, p.companyId, { kind: 'posting_draft', id }, { kind: noted, id: target })
       await audit(tx, p, 'draft.submit', 'posting_draft', id, { draftNo: claimed.draft_no }, { docType: claimed.doc_type, docId: d.id, docNo: d.no })
       return { submitted: true, docType: claimed.doc_type, view: noForm(claimed) && !d.id ? null : t.view, docId: d.id, docNo: d.no, draftNo: claimed.draft_no, result: res.body }
     })
@@ -638,6 +642,10 @@ export async function postingDraftRoutes(app: FastifyInstance) {
       if (nd.no !== b.no) throw conflict(`The amended document did not keep its number ${b.no}. Nothing was changed.`)
       await tx.query(`UPDATE posting_draft SET path=$3, payload=$4, form=$5, party_name=$6, amount=$7, summary=$8, submitted_doc_id=$9, version=version+1, updated_by=$10, updated_at=now()
         WHERE company_id=$1 AND id=$2`, [p.companyId, b.d.id, body.path, JSON.stringify(payload), JSON.stringify(body.form ?? {}), body.summary.party ?? '', amountOf(body.summary.amount), body.summary.text, nd.id, p.userId])
+      // the notes written on it, and on the delivery sent with it, stay with the amended one
+      await moveNotes(tx, p.companyId, { kind: b.t, id }, { kind: b.t, id: nd.id! })
+      const sent = (res.body as { delivery?: { id?: string } | null } | null)?.delivery?.id
+      if (sent) for (const x of b.withIt) await moveNotes(tx, p.companyId, { kind: 'delivery_note', id: x }, { kind: 'delivery_note', id: sent })
       // History: the amended document carries the old values, the new ones and the reason
       await audit(tx, p, 'amend', b.t, nd.id!, old, { docNo: nd.no, amount: amountOf(body.summary.amount), party: body.summary.party ?? '', reason: body.reason, replaces: id }, req.ip)
       return { amended: true, docNo: nd.no, docId: nd.id, view: dt.view, result: res.body }

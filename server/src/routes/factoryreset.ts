@@ -39,6 +39,7 @@ const AREAS: [string, RegExp][] = [
   ['Projects and service', /^(project|service_call)/],
   ['Document numbers (start again from 1)', /^doc_series$/],
   ['Attachments', /^attachment$/],
+  ['Notes', /^document_note$/],
   ['Emails sent', /^mail_log$/],
 ]
 const areaOf = (t: string) => AREAS.find(([, re]) => re.test(t))?.[0] ?? 'Other records'
