@@ -20,7 +20,7 @@ export function TeamPop({ team, onClose, onSaved }: { team: TeamDraft; onClose: 
     if (server) { const r = await serverAct(() => crmTeamOnServer(f), msg); if (r !== undefined) { onSaved?.(r.id); onClose() } }
     else if (act(x => saveTeam(x, f, user.id), msg) !== false) onClose()
   }
-  return <Modal title={f.id ? 'Edit sales team' : 'New sales team'} onClose={onClose} testid="team-form" actions={<>
+  return <Modal help="crm:settings#Set up a sales team" title={f.id ? 'Edit sales team' : 'New sales team'} onClose={onClose} testid="team-form" actions={<>
       <Btn onClick={onClose}>Cancel</Btn>
       <Btn variant="primary" disabled={busy || !f.name.trim() || !f.managerId} onClick={() => void save()} data-testid="team-save">Save</Btn></>}>
       <div className="form-grid">
