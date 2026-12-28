@@ -1,3 +1,4 @@
+import { useLineUndo } from '../lib/lineUndo'
 import { LotLines } from '../components/BatchBoxes'
 import { Packs } from '../components/Packs'
 import { lotGap } from '../lib/lots'
@@ -610,6 +611,7 @@ export function JournalNew({ draft }: { draft?: DraftEdit } = {}) {
   const dr = round2(lines.reduce((s, l) => s + Number(l.debit || 0), 0) + vatDr), cr = round2(lines.reduce((s, l) => s + Number(l.credit || 0), 0) + vatCr)
   // what the books take: each line at the rate, so the total here is the total of the lines once saved and posted
   const booksDr = jfr ? round2(inBooks(lines.flatMap(l => { const debit = Number(l.debit || 0), credit = Number(l.credit || 0), v = vatOf(l); return [{ debit, credit }, ...(v ? [debit > 0 ? { debit: v, credit: 0 } : { debit: 0, credit: v }] : [])] }), jfr).reduce((s, l) => s + l.debit, 0)) : dr
+  const grid = useRef<HTMLTableElement>(null); useLineUndo(lines, setLines, grid)
   const set = (i: number, k: keyof JLine, v: string) => setLines(ls => ls.map((l, j) => (j === i ? { ...l, [k]: v, ...(k === 'account' && v !== l.account ? { party: undefined, tax: undefined } : {}) } : l)))
   // client notes 17 Dec (6.4): "Make this recurring": posted now, then repeated from the next date on the schedule
   const [rec, setRec] = useState<{ on: boolean; frequency: Frequency; end: string }>({ on: false, frequency: 'Monthly', end: '' })
@@ -652,7 +654,7 @@ export function JournalNew({ draft }: { draft?: DraftEdit } = {}) {
         {server ? myBranches.length > 1 && <Field label="Branch" hint="Income and expense lines are reported under it"><MasterSelect kind="branch" value={branchId} onChange={setBranchId} testid="jv-branch">{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect></Field>
           : <Field label="Cost centre" hint="Income and expense lines are reported under it"><select value={cc} onChange={e => setCc(e.target.value)} data-testid="jv-cc"><option value="">{tx('Head Office (default)')}</option>{costCentres(idx.data).filter(c => c.id !== HO).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>}
         <CurrencyPicker value={fxp} onChange={setFxp} date={date} testid="jv" /></div>
-      <table className="dt jv-table line-cards"><thead><tr><th>{tx('Account')}</th>{server && <th>{tx('Line narration')}</th>}{vatShown && <th>{tx('Tax code')}</th>}<th className="num">{tx('Debit')}{fxp.currency !== currencyCode() ? ` (${fxp.currency})` : ''}</th><th className="num">{tx('Credit')}{fxp.currency !== currencyCode() ? ` (${fxp.currency})` : ''}</th>{vatShown && <th className="num">{tx('VAT')}</th>}<th /></tr></thead>
+      <table className="dt jv-table line-cards" ref={grid}><thead><tr><th>{tx('Account')}</th>{server && <th>{tx('Line narration')}</th>}{vatShown && <th>{tx('Tax code')}</th>}<th className="num">{tx('Debit')}{fxp.currency !== currencyCode() ? ` (${fxp.currency})` : ''}</th><th className="num">{tx('Credit')}{fxp.currency !== currencyCode() ? ` (${fxp.currency})` : ''}</th>{vatShown && <th className="num">{tx('VAT')}</th>}<th /></tr></thead>
         <tbody>{lines.map((l, i) => { const pk = server ? partyKind(l.account) : null; return <tr key={i}>
           <td className="lc-item"><MasterSelect kind="account" newOnServer value={l.account} onChange={v => set(i, 'account', v)} aria-label={tf('Account line {n}', { n: i + 1 })}>{idx.data.accounts.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</MasterSelect>
             {pk && <div className="jv-party"><MasterSelect kind={pk} value={l.party ?? ''} onChange={v => set(i, 'party', v)} aria-label={tf(pk === 'customer' ? 'Customer line {n}' : 'Supplier line {n}', { n: i + 1 })} testid={`jv-party-${i}`} required>
@@ -663,7 +665,7 @@ export function JournalNew({ draft }: { draft?: DraftEdit } = {}) {
           <td className="num" data-label={`${tx('Credit')}${fxp.currency !== currencyCode() ? ` (${fxp.currency})` : ''}`}><input type="number" min={0} step="0.01" className="amt" value={l.credit} onChange={e => set(i, 'credit', e.target.value)} aria-label={tf('Credit line {n}', { n: i + 1 })} data-testid={`jv-cr-${i}`} /></td>
           {vatShown && <td className="num" data-label={tx('VAT')} data-testid={`jv-vat-${i}`}>{vatOf(l) ? (fxp.currency === currencyCode() ? fmtAED(vatOf(l)) : fmtFx(vatOf(l), fxp.currency)) : ''}</td>}
           <td className="lc-remove">{lines.length > 2 && <button className="icon-btn" onClick={() => setLines(ls => ls.filter((_, j) => j !== i))} aria-label={tf('Remove line {n}', { n: i + 1 })}><Trash2 size={16} /></button>}</td></tr> })}</tbody></table>
-      <button className="link small" onClick={() => setLines(ls => [...ls, { account: '6700', debit: '', credit: '' }])}><Plus size={13} /> {tx('Add line')}</button>
+      <button className="link small" data-grid-add="" onClick={() => setLines(ls => [...ls, { account: '6700', debit: '', credit: '' }])}><Plus size={13} /> {tx('Add line')}</button>
       {vatShown && (vatDr > 0 || vatCr > 0) && <p className="small muted" data-testid="jv-vat-note">{tf('VAT of {v} goes to VAT Input and is counted in the VAT return (box 9). The amounts typed are before VAT.', { v: fmtAED(round2(vatDr + vatCr)) })}</p>}
       {server && !draft && <div className="jv-recur" data-testid="jv-recur">
         <label className="check-row"><input type="checkbox" checked={rec.on} onChange={e => setRec({ ...rec, on: e.target.checked })} data-testid="jv-recur-on" /> {tx('Make this recurring')}</label>

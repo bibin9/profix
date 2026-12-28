@@ -1,3 +1,4 @@
+import { fieldsOf, onTouch } from '../lib/gridKeys'
 import { SlideSide, useSlide } from './Slide'
 import { RefreshRound } from './ListTools'
 import { Children, Fragment, cloneElement, createContext, isValidElement, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type ButtonHTMLAttributes } from 'react'
@@ -307,7 +308,11 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
     if (!top) return
     const back = lastField.current
     if (back && back.isConnected && ref.current?.contains(back)) { back.focus(); return }
-    const first = quick ? ref.current?.querySelector<HTMLElement>('.drawer-body input:not([disabled]), .drawer-body select') : null; (first ?? ref.current)?.focus()
+    const first = quick ? ref.current?.querySelector<HTMLElement>('.drawer-body input:not([disabled]), .drawer-body select')
+      // 28 Dec: a new document opens with the cursor in its first box, ready to type (not on a phone, whose keyboard would cover it)
+      : reset && txn && !onTouch() ? fieldsOf(ref.current?.querySelector('.drawer-body')).find(f => !f.closest('[data-nodirty], table')) : null
+    ;(first ?? ref.current)?.focus({ preventScroll: !quick })
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the panel opens or comes back on top, as before
   }, [title, top, quick])
   // layout effect: Esc works from the first painted frame, so a fast Tally user's F6 then Esc never misses
   useLayoutEffect(() => {

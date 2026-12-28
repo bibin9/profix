@@ -7,10 +7,12 @@ import type { OutBatch } from '../lib/batchPick'
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactElement } from 'react'
 import { MasterSelect, WrapSelect } from '../components/MasterSelect'
 import { LazyOptions } from '../components/LazyOptions'
-import { ADD_MANY_EVENT, CATEGORY_EVENT } from '../components/SelectSearch'
+import { ADD_MANY_EVENT, CATEGORY_EVENT, LEAVE_EVENT } from '../components/SelectSearch'
 import { Trash2, Plus, Minus, MoreHorizontal, ListPlus, ListChecks, Lock, BetweenHorizontalStart, AlertTriangle } from 'lucide-react'
 import { ItemPicker, type Basket, type PickEntry } from '../components/ItemPicker'
 import { useApp } from '../lib/store'
+import { backspaceLeaves, byMouse, fieldsOf, goBack, goTo, isField, isRemoveKey, leaveLines, onTouch, roomBelow } from '../lib/gridKeys'
+import { useLineUndo } from '../lib/lineUndo'
 import { namedLikeDiscount } from '../lib/itemChecks'
 import { getLang, t as tr, tf as tfsel, tAccount, tMemo } from '../lib/i18n'
 import { SERVER } from '../lib/server'
@@ -65,14 +67,14 @@ export function QtyShown({ sku, qty, uom, mix, unit }: { sku: string; qty: numbe
 const MIX = '__mix__'
 /** The Add item list of a document's lines (stream J, BR-50 and BR-69): every item, with what the chosen store has.
  *  Drawn again only when the items, that stock or the language change, so typing in a 200-line document stays quick. */
-const AddItemSelect = memo(function AddItemSelect({ choices, avail, nodes, onPick, onKeyDown, insight, cats, wh }: { wh?: string; insight?: string; cats?: string; items: Item[]; choices: Item[]; nodes?: CatNode[]; avail?: (number | undefined)[]; availKey: string; lang: string; onPick: { current: (v: string, searched?: string) => void }; onKeyDown: { current: (e: React.KeyboardEvent<HTMLSelectElement>) => void } }) {
+const AddItemSelect = memo(function AddItemSelect({ choices, avail, nodes, onPick, onKeyDown, insight, cats, wh, newLine }: { /** the picker on the new line at the end of the lines (28 Dec) */ newLine?: boolean; wh?: string; insight?: string; cats?: string; items: Item[]; choices: Item[]; nodes?: CatNode[]; avail?: (number | undefined)[]; availKey: string; lang: string; onPick: { current: (v: string, searched?: string, scanned?: boolean) => void }; onKeyDown: { current: (e: React.KeyboardEvent<HTMLSelectElement>) => void } }) {
   // 17 Dec: the scan box is gone from the lines; Add item takes the whole row. A barcode or SKU typed (or scanned) into it
   // finds the item by its SKU and barcodes (keys); what was typed comes back with the pick, so a carton's barcode adds a carton
-  const searched = useRef('')
+  const searched = useRef(''), scanned = useRef(false)
   return (
-    <MasterSelect kind="item" value="" data-wh={wh || undefined} data-insight={insight || undefined} data-multi="" data-cats={cats || undefined} aria-label={tr('Add item')} title={tr('Pick an item, or type or scan its barcode or SKU and press Enter. F2: Find items')} data-type-opens=""
-      onInput={e => { searched.current = e.currentTarget.dataset.searched ?? '' }} onKeyDown={e => onKeyDown.current(e)}
-      onChange={v => { const q = searched.current; searched.current = ''; onPick.current(v, q) }} testid="line-add-item">
+    <MasterSelect kind="item" value="" data-wh={wh || undefined} data-insight={insight || undefined} data-multi="" data-cats={cats || undefined} data-new-line={newLine ? '' : undefined} aria-label={tr(newLine ? 'Item for the new line' : 'Add item')} title={tr('Pick an item, or type or scan its barcode or SKU and press Enter. F2: Find items')} data-type-opens=""
+      onInput={e => { searched.current = e.currentTarget.dataset.searched ?? ''; scanned.current = e.currentTarget.dataset.scanned === '1' }} onKeyDown={e => onKeyDown.current(e)}
+      onChange={v => { const q = searched.current; searched.current = ''; onPick.current(v, q, scanned.current) }} testid={newLine ? 'line-new-item' : 'line-add-item'}>
       <option value="">{tr('Add item…')}</option><LazyOptions value="" options={choices.map((i, k) => { const n = avail?.[k]; return { value: i.sku, label: `${i.sku} · ${i.name}${n != null ? ` · ${fmtQty(n)} ${tr('available')}` : ''}`, keys: [i.sku, i.barcode, ...(i.uoms ?? []).map(u => u.barcode)].filter(Boolean).join(' '), find: itemFindText(i, nodes) || undefined } })} />
     </MasterSelect>
   )
@@ -180,6 +182,8 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaul
   // (or at the standard price, before one was chosen) takes the new customer's; a price or discount typed on the line stays.
   // A saved document or draft opened again keeps its own. 27 Dec: the same on a purchase for the supplier, whose last prices
   // come from the server a moment after they are chosen.
+  const linesBox = useRef<HTMLDivElement>(null)
+  const history = useLineUndo(lines, onChange, linesBox, { empty: () => focusAdd(), after: () => { setUndo(null); setDraft({}) } })
   const terms = useRef(now), due = useRef(!!startsFilled), before = useRef(lines)
   useEffect(() => {
     const was = terms.current
@@ -199,19 +203,42 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaul
       if (mine) { patch.amount = linePrice(now, l, it); filled.current.set(l.sku, patch.amount) }
       return same(patch.amount, mine ? l.amount : undefined) && (!('disc' in patch) || patch.disc === l.disc) ? l : { ...l, ...patch }
     })
-    if (next.some((l, i) => l !== lines[i])) onChange(next)
+    if (next.some((l, i) => l !== lines[i])) { history.current.clear(); onChange(next) } // Ctrl+Z does not go back to another customer's prices
   }) // every render: it acts only when the party, their discount or their price list is not what it was, or their last prices came
   const placed = (base: EditLine[], fresh: EditLine[]) => at == null ? [...base, ...fresh] : [...base.slice(0, at), ...fresh, ...base.slice(at)]
   /** A line priced again as packs are added to it: still one this form filled in, if it was. */
   const repriced = (was: EditLine, l: EditLine) => { if (ours(was)) filled.current.set(l.sku, l.amount); return l }
   /** more of an item already on the document; a saved line whose unit may not change is only counted up (BR-98) */
   const more = (l: EditLine, it: Item, u: string, n: number): EditLine => { const lk = locks?.(l.sku); return lk?.unit || lk?.all ? { ...l, qty: l.qty + n * factorOf(it, u) } : repriced(l, addToLine(l, it, u, n, lk?.price ? undefined : packPrice(now, it))) }
-  const add = (it: Item, uom?: string) => {
+  /* 28 Dec (client: "they use the mouse very rarely"): an item picked puts the cursor in its line's description, Tab goes on to
+   * the quantity, and Enter starts a new line at the end with its item list open. A scanner's barcode leaves the cursor where the
+   * next one goes. Phones keep their own way (lib/gridKeys). */
+  const [newLine, setNewLine] = useState(false)
+  /** The line just picked: Enter on it starts the next, wherever it is; `own`: this pick made it, so Backspace may take it off. */
+  const fresh = useRef<{ sku: string; own: boolean } | null>(null)
+  const goLine = (sku: string) => {
+    if (onTouch()) return
+    // once now, and once more after a popup that closed has handed the cursor back
+    const still = byMouse()
+    const go = (again?: boolean) => {
+      const row = [...linesBox.current?.querySelectorAll<HTMLElement>('tr[data-sku]') ?? []].find(r => r.dataset.sku === sku), a = document.activeElement
+      if (!row || row.contains(a) || a?.closest('.ss-pop')) return
+      if (again && isField(a) && !a.matches('[data-testid="line-add-item"]')) return // already typing in another box
+      goTo(fieldsOf(row)[0], still)
+    }
+    setTimeout(go, 0); setTimeout(() => go(true), 70)
+  }
+  const startLine = () => { if (onTouch()) { focusAdd(); return } setInsertAt(null); setNewLine(true) }
+  const add = (it: Item, uom?: string, scanned?: boolean) => {
     const u = uom ?? docUnit(it, side), f = factorOf(it, u)
     const ex = lines.find(l => l.sku === it.sku)
     if (ex) onChange(lines.map(l => (l.sku === it.sku ? more(l, it, u, 1) : l)))
     else onChange(placed(lines, [{ sku: it.sku, qty: f, uom: u, ...start(it, u) }]))
     setInsertAt(null)
+    if (scanned) return
+    setNewLine(false)
+    fresh.current = { sku: it.sku, own: !ex }
+    goLine(it.sku)
   }
   /** Find items (BR-22 to BR-25, BR-64): what the picker's basket holds, added in one go. One line per item, as before:
    *  an item already on the document gets the quantity added to its line. */
@@ -222,20 +249,23 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaul
   const keep = useRef((b: Basket[]) => { kept.current = b }).current
   const addMany = (entries: PickEntry[]) => {
     let next = [...lines]
-    const fresh: EditLine[] = []
+    const added: EditLine[] = []
     const skipped: string[] = []
     for (const e of entries) {
       const it = idx.items.get(e.sku)
       if (!it || (pick && !pick(it))) { skipped.push(e.sku); continue }
       const qty = e.qty * factorOf(it, e.uom)
       const ex = next.find(l => l.sku === it.sku)
-      const nf = fresh.findIndex(l => l.sku === it.sku)
+      const nf = added.findIndex(l => l.sku === it.sku)
       if (ex) next = next.map(l => (l.sku === it.sku ? more(l, it, e.uom, e.qty) : l))
-      else if (nf >= 0) fresh[nf] = more(fresh[nf]!, it, e.uom, e.qty)
-      else fresh.push({ sku: it.sku, qty, uom: e.uom, ...start(it, e.uom) })
+      else if (nf >= 0) added[nf] = more(added[nf]!, it, e.uom, e.qty)
+      else added.push({ sku: it.sku, qty, uom: e.uom, ...start(it, e.uom) })
     }
-    onChange(placed(next, fresh))
-    setInsertAt(null)
+    onChange(placed(next, added))
+    setInsertAt(null); setNewLine(false)
+    const first = entries.find(e => !skipped.includes(e.sku))?.sku
+    fresh.current = null
+    if (first) goLine(first)
     if (skipped.length) toast('err', `${tr('Not added')}: ${skipped.join(', ')}`)
     else toast('ok', `${new Set(entries.map(e => e.sku)).size} ${tr(new Set(entries.map(e => e.sku)).size === 1 ? 'item added' : 'items added')}`)
   }
@@ -266,7 +296,6 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaul
   const cats = useMemo(() => JSON.stringify((catNodes ?? []).filter(n => n.active !== false && (n.liveItems || n.items) > 0).map(n => ({ id: n.id, label: n.path || n.name, n: n.liveItems || n.items }))), [catNodes])
   const avail = stockAt ? choices.map(i => (i.kind ? undefined : stockAt(i.sku))) : undefined
   // 17 Dec: Add item is where the next item goes in (Insert, Enter on the last line), as the scan box was
-  const linesBox = useRef<HTMLDivElement>(null)
   // 26 Dec: the line grid keeps its heading in view while it fits its card; only a wider one scrolls sideways inside it
   useEffect(() => {
     const b = linesBox.current, tb = b?.querySelector(':scope > table'); if (!b || !tb) return
@@ -275,11 +304,11 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaul
     return () => o.disconnect()
   }, [])
   const focusAdd = () => linesBox.current?.querySelector<HTMLSelectElement>('[data-testid="line-add-item"]')?.focus()
-  const pickAdd = (v: string, searched?: string) => {
+  const pickAdd = (v: string, searched?: string, scanned?: boolean) => {
     const it = idx.items.get(v); if (!it) return
     // a pack's own barcode typed or scanned into the search adds that pack (a carton), as the scan box did
     const hit = searched ? findByCode(idx.data.items, searched) : undefined
-    add(it, hit && hit.it.sku === it.sku && hit.uom !== it.uom ? hit.uom : undefined)
+    add(it, hit && hit.it.sku === it.sku && hit.uom !== it.uom ? hit.uom : undefined, scanned)
   }
   const onAddPick = useRef(pickAdd)
   const addKeys = (e: React.KeyboardEvent<HTMLSelectElement>) => {
@@ -289,13 +318,33 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaul
   // 21 Dec: items ticked in the Add item list itself come in together, each in the document's unit, as Find items adds them
   const addTicked = (vals: string[]) => addMany(vals.flatMap(v => { const it = idx.items.get(v); return it ? [{ sku: v, uom: docUnit(it, side), qty: 1 }] : [] }))
   const onAddTicked = useRef(addTicked)
-  useLayoutEffect(() => { onAddPick.current = pickAdd; onAddKey.current = addKeys; onAddTicked.current = addTicked })
+  /** The new line is left without an item: it goes, and the cursor with it to the line above or to what follows the lines. */
+  const leaveNew = (back: boolean) => {
+    const sel = linesBox.current?.querySelector<HTMLElement>('[data-testid="line-new-item"]'), table = sel?.closest('table')
+    if (!sel || !table) return
+    if (!(back ? goBack(sel) : leaveLines(table))) focusAdd()
+    setNewLine(false)
+  }
+  const onLeave = useRef(leaveNew)
+  // the new line opens its list at once, so the next thing typed finds the item
+  useEffect(() => {
+    if (!newLine) return
+    const sel = linesBox.current?.querySelector<HTMLSelectElement>('[data-testid="line-new-item"]')
+    if (sel) { sel.focus(); roomBelow(sel); sel.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true })) }
+    // clicked or tabbed away to another box of the same form: the empty line goes
+    const away = (e: FocusEvent) => { const to = e.target as HTMLElement, s = linesBox.current?.querySelector('[data-testid="line-new-item"]'); if (s && !s.closest('tr')!.contains(to) && !to.closest('.ss-host') && to !== s.closest('[aria-modal="true"]') && to.closest('[aria-modal="true"]') === s.closest('[aria-modal="true"]')) setNewLine(false) }
+    document.addEventListener('focusin', away)
+    return () => document.removeEventListener('focusin', away)
+  }, [newLine])
+  useLayoutEffect(() => { onLeave.current = leaveNew; onAddPick.current = pickAdd; onAddKey.current = addKeys; onAddTicked.current = addTicked })
   useEffect(() => {
     const b = linesBox.current; if (!b) return
-    const h = (e: Event) => { if ((e.target as Element | null)?.matches?.('[data-testid="line-add-item"]')) onAddTicked.current((e as CustomEvent<string[]>).detail ?? []) }
-    const c = (e: Event) => { if ((e.target as Element | null)?.matches?.('[data-testid="line-add-item"]')) { setFindCat((e as CustomEvent<string>).detail); setFinding(true) } }
+    const h = (e: Event) => { if ((e.target as Element | null)?.matches?.('[data-testid="line-add-item"], [data-testid="line-new-item"]')) onAddTicked.current((e as CustomEvent<string[]>).detail ?? []) }
+    const c = (e: Event) => { if ((e.target as Element | null)?.matches?.('[data-testid="line-add-item"], [data-testid="line-new-item"]')) { setFindCat((e as CustomEvent<string>).detail); setFinding(true) } }
+    const l = (e: Event) => { onLeave.current((e as CustomEvent<string>).detail === 'back') }
+    b.addEventListener(LEAVE_EVENT, l)
     b.addEventListener(ADD_MANY_EVENT, h); b.addEventListener(CATEGORY_EVENT, c)
-    return () => { b.removeEventListener(ADD_MANY_EVENT, h); b.removeEventListener(CATEGORY_EVENT, c) }
+    return () => { b.removeEventListener(LEAVE_EVENT, l); b.removeEventListener(ADD_MANY_EVENT, h); b.removeEventListener(CATEGORY_EVENT, c) }
   }, [])
   return (
     <div className="lines" ref={linesBox}>
@@ -328,7 +377,7 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaul
         <button type="button" className="link small" onClick={() => setInsertAt(null)} data-testid="line-insert-cancel">{tr('Cancel')}</button>
       </div>}
       {/* BR-50 (stream J): Enter in a line's box goes to the same box on the next line (Shift+Enter: the line above); on the
-          last line it goes back to the scan box for the next item. Tab still moves along the line. */}
+          last line, and on a line just picked, it starts a new line (28 Dec). Tab moves along the line. */}
       <table className="dt line-table line-cards" onKeyDown={e => {
         // client notes 17 Dec (1.1): Insert on a line: the next item goes in above it
         if (e.key === 'Insert' && !e.altKey && !e.ctrlKey && !e.metaKey) {
@@ -336,17 +385,36 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaul
           if (Number.isInteger(n) && n >= 0) { e.preventDefault(); setInsertAt(n); focusAdd() }
           return
         }
-        if (e.key !== 'Enter' || e.altKey || e.ctrlKey || e.metaKey || !(e.target instanceof HTMLInputElement)) return
-        const td = e.target.closest('td'), row = e.target.closest('tr')
-        if (!td || !row) return
+        const td = (e.target as HTMLElement).closest('td'), row = (e.target as HTMLElement).closest<HTMLElement>('tr[data-sku]')
+        if (!td || !row || !isField(e.target)) return
+        const sku = row.dataset.sku!, gone = lines.findIndex(l => l.sku === sku)
+        /** takes the line off, and leaves Undo, as Remove selected does */
+        const takeOff = () => { setUndo({ removed: [{ at: gone, line: lines[gone]! }] }); onChange(lines.filter(l => l.sku !== sku)) }
+        const mine = fresh.current?.sku === sku ? fresh.current : null
+        if (!onTouch() && isRemoveKey(e)) {
+          e.preventDefault()
+          if (gone < 0 || locks?.(sku)?.keep || locks?.(sku)?.all) return
+          const near = lines[gone + 1] ?? lines[gone - 1]
+          takeOff()
+          if (near) goLine(near.sku); else setTimeout(focusAdd, 0)
+          return
+        }
+        // Backspace on a line just picked, with nothing more to clear in its first box: the wrong item goes, to pick another
+        if (!onTouch() && mine?.own && gone === lines.length - 1 && fieldsOf(row)[0] === e.target && !locks?.(sku)?.keep && backspaceLeaves(e.nativeEvent)) { e.preventDefault(); fresh.current = null; takeOff(); startLine(); return }
+        // on a phone, as before: Enter works from the number boxes only
+        if (e.key !== 'Enter' || e.altKey || e.ctrlKey || e.metaKey || (onTouch() && !(e.target instanceof HTMLInputElement))) return
+        if (e.shiftKey && e.target instanceof HTMLTextAreaElement) return // a second line in the description
         e.preventDefault()
+        if (e.repeat) return
         const col = Array.from(row.children).indexOf(td)
-        const to = (e.shiftKey ? row.previousElementSibling : row.nextElementSibling)?.children[col]?.querySelector('input')
-        if (to) { to.focus(); to.select() } else if (!e.shiftKey) focusAdd()
+        const next = mine && !e.shiftKey ? null : e.shiftKey ? row.previousElementSibling : row.nextElementSibling
+        const to = fieldsOf(next?.children[col])[0] ?? (next?.hasAttribute('data-sku') ? fieldsOf(next)[0] : undefined)
+        if (mine && !e.shiftKey) fresh.current = null
+        if (to) goTo(to); else if (!e.shiftKey) startLine()
       }}>
         <thead><tr>{multi && <th className="sel-cell"><SelCheck state={pageState(ticked, skus)} onChange={() => { setUndo(null); setTicked(setMany(ticked, skus, pageState(ticked, skus) !== 'all')) }} label={tr('Select every line')} testid="lines-sel-all" /></th>}<th>{tr('Item')}</th><ItemHeads /><th className="num lc-qty-h">{tr('Quantity')}</th>{amountLabel && <th className={rateTools ? 'num lh-amt-tools' : 'num'}>{tr(amountLabel)} ({cur})</th>}{amountLabel && <th className="num">{tr('With tax')} ({cur})</th>}{withDisc && <th className="num">{tr('Disc %')}</th>}{(withDisc || withNet) && <th className="num">{tr('Net')} ({cur})</th>}{taxCol && <th data-testid="line-tax-head">{tr('Tax code')}</th>}{withVat && <th className="num" data-testid="line-vat-head">{tr('Amount incl. VAT')} ({cur})</th>}{info && <th>{tr(withDisc ? 'Stock, last rate and checks' : 'Availability')}</th>}<th aria-label={tr('Remove')} /></tr></thead>
         <tbody>
-          {lines.length === 0 && <tr><td colSpan={5 + (amountLabel ? 2 : 0) + (withDisc ? 2 : withNet ? 1 : 0) + (info ? 1 : 0) + (multi ? 1 : 0) + (taxCol ? 1 : 0) + (withVat ? 1 : 0)} className="empty-cell">{tr('No lines yet. Scan a barcode or pick an item above.')}</td></tr>}
+          {lines.length === 0 && !newLine && <tr><td colSpan={5 + (amountLabel ? 2 : 0) + (withDisc ? 2 : withNet ? 1 : 0) + (info ? 1 : 0) + (multi ? 1 : 0) + (taxCol ? 1 : 0) + (withVat ? 1 : 0)} className="empty-cell">{tr('No lines yet. Scan a barcode or pick an item above.')}</td></tr>}
           {lines.map((l, i) => {
             const it = idx.items.get(l.sku)
             const f = fOf(l)
@@ -354,7 +422,7 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaul
             const hint = l.mix ? (l.qty ? `= ${l.qty} ${it?.uom}` : '') : f > 1 ? `= ${l.qty} ${it?.uom}` : compoundHint(it, l.qty) ? `= ${compoundHint(it, l.qty)}` : ''
             const lk = locks?.(l.sku)
             return (
-              <tr key={l.sku} data-line={i} className={[ticked.has(l.sku) && 'row-sel', at === i && 'row-insert-above'].filter(Boolean).join(' ') || undefined}>
+              <tr key={l.sku} data-line={i} data-sku={l.sku} className={[ticked.has(l.sku) && 'row-sel', at === i && 'row-insert-above'].filter(Boolean).join(' ') || undefined}>
                 {multi && <td className="sel-cell">{!lk?.keep && <SelCheck state={ticked.has(l.sku)} onChange={() => { setUndo(null); setTicked(toggle(ticked, l.sku)) }} label={`${tr('Select')} ${l.sku}`} testid={`line-sel-${l.sku}`} />}</td>}
                 <td className="lc-item" title={it ? `${l.sku} · ${it.name}${l.desc || it.description ? `\n${l.desc || it.description}` : ''}` : l.sku}><ItemLink sku={l.sku} bold /> <span className="muted">{it?.name}</span>{lk?.note && <div className="small muted line-lock-note" data-testid={`line-lock-${l.sku}`}><Lock size={11} aria-hidden /> {lk.note}</div>}
                   {side === 'sell' && (withDisc || priceOf) && l.qty * (l.amount ?? 0) > 0 && namedLikeDiscount(it) && <div className="small warn-text line-disc-note" role="note" data-testid={`line-adds-${l.sku}`}><AlertTriangle size={11} aria-hidden /> {tfsel('This line adds {amount} to the total. It does not take it off.', { amount: money(l.qty * (l.amount ?? 0) * (1 - (l.disc ?? 0) / 100)) })} {tr(withDisc ? 'To give a discount, remove this line and use Disc %, or the discount on the whole document.' : 'To give a discount, remove this line and set the discount on the quotation, order or invoice.')}</div>}</td>
@@ -401,6 +469,9 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaul
               </tr>
             )
           })}
+          {newLine && <tr className="line-new" data-testid="line-new"><td colSpan={5 + (amountLabel ? 2 : 0) + (withDisc ? 2 : withNet ? 1 : 0) + (info ? 1 : 0) + (multi ? 1 : 0) + (taxCol ? 1 : 0) + (withVat ? 1 : 0)}>
+            <AddItemSelect newLine items={idx.data.items} nodes={idx.data.catalogue?.nodes} choices={choices} avail={avail} availKey={avail ? avail.join(',') : ''} lang={getLang()} onPick={onAddPick} onKeyDown={onAddKey} cats={server ? cats : ''} wh={wh}
+              insight={server && (side === 'sell' || side === 'buy') ? `${side === 'sell' ? 'sales' : 'purchase'}:${party ?? ''}` : ''} /></td></tr>}
         </tbody>
       </table>
       {lots && server && <LotGapNote gap={lotGap(idx.data, idx.items, lines)} testid="line-lot-gap" />}
