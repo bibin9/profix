@@ -44,20 +44,21 @@ function useSourceStock(wh: string) {
 }
 
 /** New request: from a warehouse of another branch, to one of mine, items and quantities, needed by and why. */
-export function TransferRequestNew({ preset, edit }: { preset?: { sku?: string; toWh?: string; fromWh?: string; qty?: number }; /** change this request while it is a draft (22 Dec) */ edit?: string }) {
+export function TransferRequestNew({ preset, edit, start }: { /** 28 Dec: what Copy on a saved document starts it with */ start?: Record<string, unknown>; preset?: { sku?: string; toWh?: string; fromWh?: string; qty?: number }; /** change this request while it is a draft (22 Dec) */ edit?: string }) {
   const { idx, prefs, openDrawer, serverAct, busy } = useApp()
   const [sources, setSources] = useState<TransferSource[]>([])
   useEffect(() => { transferSourcesOnServer().then(setSources, () => setSources([])) }, [])
   useOnRefresh(() => void transferSourcesOnServer().then(setSources, () => undefined))
   const mine = idx.data.warehouses
   const old = edit ? idx.data.transfers.find(x => x.id === edit) : undefined
-  const [toWh, setToWh] = useState(old?.toWh ?? preset?.toWh ?? (prefs.warehouse !== 'all' && mine.some(w => w.id === prefs.warehouse) ? prefs.warehouse : mine[0]?.id ?? ''))
+  const cf = (start ?? {}) as Partial<{ fromWh: string; toWh: string; reason: string; lines: EditLine[] }>
+  const [toWh, setToWh] = useState(old?.toWh ?? cf.toWh ?? preset?.toWh ?? (prefs.warehouse !== 'all' && mine.some(w => w.id === prefs.warehouse) ? prefs.warehouse : mine[0]?.id ?? ''))
   const toBranch = mine.find(w => w.id === toWh)?.branchId
-  const [fromWh, setFromWh] = useState(old?.fromWh ?? preset?.fromWh ?? '')
+  const [fromWh, setFromWh] = useState(old?.fromWh ?? cf.fromWh ?? preset?.fromWh ?? '')
   const [neededBy, setNeededBy] = useState(old ? old.neededBy ?? '' : addDays(today(), 3))
-  const [reason, setReason] = useState(old?.reason ?? '')
+  const [reason, setReason] = useState(old?.reason ?? cf.reason ?? '')
   const [note, setNote] = useState(old?.note ?? '')
-  const [lines, setLines] = useState<EditLine[]>(old ? old.lines.map(l => ({ sku: l.sku, qty: l.requested ?? l.qty, ...lineDesc(l) })) : preset?.sku ? [{ sku: preset.sku, qty: preset.qty ?? 1 }] : [])
+  const [lines, setLines] = useState<EditLine[]>(old ? old.lines.map(l => ({ sku: l.sku, qty: l.requested ?? l.qty, ...lineDesc(l) })) : cf.lines ?? (preset?.sku ? [{ sku: preset.sku, qty: preset.qty ?? 1 }] : []))
   const avail = useSourceStock(fromWh)
   const from = sources.find(s => s.id === fromWh)
   const branches = useMemo(() => [...new Map(sources.map(s => [s.branchId, s.branchName])).entries()], [sources])

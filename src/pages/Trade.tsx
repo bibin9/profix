@@ -1,3 +1,5 @@
+import { useLineUndo } from '../lib/lineUndo'
+import { byMouse, fieldsOf, goTo, onTouch } from '../lib/gridKeys'
 import { PackQty } from '../components/QtyInput'
 import { badQty } from '../lib/units'
 import { ItemCols, ItemHeads } from '../components/ItemFacts'
@@ -8,7 +10,7 @@ import { FieldLabel } from '../components/FieldHelp'
 import { ls } from '../lib/tenants'
 import { useOnReportBar } from '../lib/exportActions'
 import { usePageExport } from '../lib/exportActions'
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState, useRef } from 'react'
 // four charts (12 Dec): the ageing chart loads with the chart library only when Monthly Ageing opens
 const AgeingCard = lazy(() => import('../reports/charts/AgeingChart'))
 import { ArrowRight, Plus, Pencil, Search, Printer, Trash2, PackagePlus, PackageX, CalendarCheck, Users, Wallet, AlertTriangle, TrendingUp, ShieldCheck, CircleDollarSign, FileUp, ListChecks } from 'lucide-react'
@@ -286,8 +288,11 @@ export function OpeningStockPage() {
   // changing the default location moves the lines still on the old default along with it
   const setWh = (v: string) => { setLines(ls => ls.map(l => (l.wh === wh ? { ...l, wh: v } : l))); setWhRaw(v) }
   const [lines, setLines] = useState<OLine[]>([])
+  const grid = useRef<HTMLTableElement>(null); useLineUndo(lines, setLines, grid)
   const [pick, setPick] = useState('')
-  const add = (sku: string) => { const it = idx.items.get(sku); if (!it) return; setLines(ls => [...ls, { sku, wh, qty: '', cost: '', batch: it.batchTracked ? '' : undefined, expiry: it.batchTracked && it.shelfLifeDays ? addDays(date, it.shelfLifeDays) : undefined }]) }
+  const add = (sku: string) => { const it = idx.items.get(sku); if (!it) return; setLines(ls => [...ls, { sku, wh, qty: '', cost: '', batch: it.batchTracked ? '' : undefined, expiry: it.batchTracked && it.shelfLifeDays ? addDays(date, it.shelfLifeDays) : undefined }])
+    // 28 Dec: the cursor goes on to the new line, as on a document
+    if (!onTouch()) { const still = byMouse(); setTimeout(() => goTo(fieldsOf(document.querySelector('[data-testid="os-lines"] tbody tr:last-child'))[0], still), 30) } }
   const set = (i: number, p: Partial<OLine>) => setLines(ls => ls.map((l, j) => (j === i ? { ...l, ...p } : l)))
   const value = round2(lines.reduce((s, l) => s + (Number(l.qty) || 0) * (Number(l.cost) || 0), 0))
   const byWh = d.warehouses.map(w => ({ w, ls: lines.filter(l => l.wh === w.id && Number(l.qty) > 0) })).filter(x => x.ls.length)
@@ -310,10 +315,10 @@ export function OpeningStockPage() {
       <div className="toolbar slim">
         <label className="tf"><span>Opening date</span><input type="date" value={date} onChange={e => setDate(e.target.value)} data-testid="os-date" /></label>
         <label className="tf"><span>Default location</span><MasterSelect kind="warehouse" newOnServer value={wh} onChange={v => setWh(v)} testid="os-wh">{myStores.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></label>
-        <label className="tf"><span>Add item</span><MasterSelect kind="item" value={pick} onChange={v => { add(v); setPick('') }} testid="os-add"><option value="">{tx('Choose item…')}</option>{d.items.filter(i => !i.hasVariants).map(i => <option key={i.sku} value={i.sku}>{i.sku} · {i.name}{i.batchTracked ? ' (batch)' : ''}</option>)}</MasterSelect></label>
+        <label className="tf"><span>Add item</span><MasterSelect kind="item" value={pick} onChange={v => { add(v); setPick('') }} testid="os-add" data-grid-add="os"><option value="">{tx('Choose item…')}</option>{d.items.filter(i => !i.hasVariants).map(i => <option key={i.sku} value={i.sku}>{i.sku} · {i.name}{i.batchTracked ? ' (batch)' : ''}</option>)}</MasterSelect></label>
         <Btn size="sm" onClick={fill}>Add items with no stock here</Btn>
       </div>
-      <div className="card table-card"><table className="dt line-table line-cards" data-testid="os-lines"><thead><tr><th>Item</th><ItemHeads /><th>Location</th><th>Batch no.</th><th>Made on</th><th>Expiry</th><th className="num">Quantity</th><th className="num">Rate (AED)</th><th className="num">Value (AED)</th><th aria-label={tAttr('Remove')} /></tr></thead><tbody>
+      <div className="card table-card"><table className="dt line-table line-cards" data-grid-keys="" data-grid="os" ref={grid} data-testid="os-lines"><thead><tr><th>Item</th><ItemHeads /><th>Location</th><th>Batch no.</th><th>Made on</th><th>Expiry</th><th className="num">Quantity</th><th className="num">Rate (AED)</th><th className="num">Value (AED)</th><th aria-label={tAttr('Remove')} /></tr></thead><tbody>
         {!lines.length && <tr><td colSpan={11} className="empty-cell">No lines yet. Pick an item above. Add the same item again for another location or batch.</td></tr>}
         {lines.map((l, i) => { const it = idx.items.get(l.sku)!; return <tr key={i}>
           <td className="lc-item"><b>{l.sku}</b> <span className="muted">{it.name}</span>{it.batchTracked && <div className="muted small">Batch tracked{it.shelfLifeDays ? ` · ${it.shelfLifeDays} days shelf life` : ''}</div>}</td><ItemCols sku={l.sku} />

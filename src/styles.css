@@ -4642,7 +4642,7 @@ html:has(.cv-full) .topnav { z-index: 1; }
   .line-table > tbody > tr > td.lc-incl { width: 1%; white-space: nowrap; }
   /* while it is typed in, the description opens over the lines below, so the row keeps its height */
   .line-table td.lc-desc:has(> .line-desc) { position: relative; }
-  .line-table td.lc-desc > .line-desc:focus { position: absolute; z-index: 4; top: 3px; inset-inline-start: 5px; width: max(calc(100% - 10px), 280px); }
+  .line-table td.lc-desc > .line-desc:focus { position: absolute; z-index: 4; top: 3px; inset-inline-start: 5px; width: max-content; min-width: calc(100% - 10px); max-width: max(calc(100% - 10px), 280px); }
   /* room for the added columns: narrower boxes and cell padding, and a long heading may wrap */
   .line-table.line-cards td, .line-table.line-cards th { padding-inline: 5px; }
   .line-table.line-cards th { white-space: normal; vertical-align: bottom; }
@@ -4966,6 +4966,10 @@ html[dir="rtl"] input.qty-mix[dir="ltr"] { text-align: right !important; }
 /* the smallest phones: Preview, Email and WhatsApp still share one line, so the document's own buttons stay clear of the bar below */
 @media (max-width: 380px) { .drawer-top-actions:has(> .btn-wa) { gap: 6px; } .drawer-top-actions:has(> .btn-wa) > .btn { padding-inline: 5px; gap: 5px; } }
 
+/* 28 Dec: the new line Enter starts at the end of a document's lines: its item list, across the line */
+.line-table tr.line-new > td { padding-block: 6px; background: var(--teal-soft); }
+.line-table tr.line-new .ms-pick, .line-table tr.line-new .ms-sel, .line-table tr.line-new select { width: 100%; }
+.line-table tr.line-new select { min-height: 34px; font-size: 15px; border: 1px solid var(--field-line); border-radius: 7px; padding: 6px 8px; background: var(--card); color: var(--text); }
 /* 28 Dec (client): notes under every document and master, closed until opened, as the ledger entries and history are */
 .doc-notes-body .note-add { position: relative; }
 .note-people { display: flex; flex-wrap: wrap; gap: 6px; }

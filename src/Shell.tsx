@@ -1,6 +1,7 @@
 import { TaskCount } from './components/TaskCount'
 import { RefreshRound } from './components/ListTools'
 import { TallyKeys } from './components/TallyKeys'
+import { GridKeys } from './components/GridKeys'
 import { itemCatPath } from './lib/catalogue'
 import { FieldHelp } from './components/FieldHelp'
 import { FIELD_HELP } from './lib/help/fields'
@@ -982,6 +983,7 @@ export function Topbar({ onMenu, hideSearch }: { onMenu?: () => void; hideSearch
         <FindProcess />
         <QuickActions />
         <TallyKeys />
+        <GridKeys />
         {/* the user asked for the corner Quick Create to go (9 Dec): on a computer its choices are under Transactions › Start new;
             phones keep the + button, since their menu has no Start new panel */}
         {onMenu && <QuickCreate />}
