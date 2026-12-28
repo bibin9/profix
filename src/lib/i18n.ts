@@ -244,7 +244,6 @@ for (const [k, v] of Object.entries(AUDIT_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(DN_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(DEC22_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(DEC26_AR)) if (!(k in AR)) AR[k] = v
-for (const [k, v] of Object.entries(COMMISSION_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(FREEZE_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(UAT26_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(FORMS26_AR)) if (!(k in AR)) AR[k] = v
@@ -265,6 +264,7 @@ for (const [k, v] of Object.entries(EXPIRY_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(HELP_ASK_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(COPY_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(NOTES_AR)) if (!(k in AR)) AR[k] = v
+for (const [k, v] of Object.entries(COMMISSION_AR)) if (!(k in AR)) AR[k] = v
 
 export function t(s: string): string {
   return current === 'ar' ? AR[s] ?? s : s
