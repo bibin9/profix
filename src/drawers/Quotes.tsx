@@ -24,7 +24,7 @@ import { printedHtml } from '../lib/printDoc'
 import { ENQUIRY_SOURCES, type EnquirySource, type Quotation } from '../lib/types'
 import { Drawer, Field, Section, StatusBadge, Modal, Badge } from '../components/ui'
 import { ProcessBox } from '../components/ProcessBox'
-import { Btn, LineEditor, Actions, type EditLine, lineUnit, QtyShown, lineDesc } from './common'
+import { Btn, LineEditor, Actions, SaveNeeds, type EditLine, lineUnit, QtyShown, lineDesc } from './common'
 import { lineInclVat, lineVatOf, rateOf, saleTaxDefault, taxChoices, taxNameOf, useTaxCodes } from '../lib/taxCodes'
 import { daysBetween, expiryProblem, quoteApproval } from '../lib/quoteStatus'
 import { PriceHistoryButton } from '../components/PriceHistory'
@@ -131,10 +131,12 @@ export function EnquiryNew({ customerId, editId, start }: { /** 28 Dec: what Cop
     if (server) return void serverAct(() => enquiryOnServer({ ...body, draft }), r => draft ? draftSaved(r, `Enquiry ${r.docNo}`, `Enquiry ${r.docNo} saved as a draft. Submit it when it is ready.`, `Enquiry ${r.docNo} saved and submitted. It is open, ready to quote.`) : `Enquiry ${r.docNo} recorded.`)
       .then(async r => { if (r) { await att.uploadTo('enquiry', r.id); openDrawer({ kind: 'enquiry', id: r.id }, true) } })
     let id = ''; if (act(d => { const e = createEnquiry(d, { customerId: f.customerId, source: f.source, subject: f.subject, owner: f.owner, wh: f.wh, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...lineUnit(l) })) }); if (f.campaignId) e.campaignId = f.campaignId; id = e.id; audit(d, user.id, e.id, e.no, 'Recorded', `via ${e.source}`) }, 'Enquiry recorded.')) openDrawer({ kind: 'enquiry', id }, true) }
+  // UAT 28 Dec: on the server an enquiry may be taken down before its items are known, so only the customer and the need are asked
+  const needs = [!f.customerId && 'a customer', !f.subject.trim() && 'what they need', !server && !lines.some(l => l.sku && l.qty > 0) && 'an item line'], gap = needs.some(Boolean)
   return (
     <Drawer wide cancel={!!editing} dirty={!!editing && JSON.stringify([f, lines]) !== first} title={editing ? tf('Change enquiry {no}', { no: editing.no }) : 'New enquiry'} subtitle={editing ? tx('Change what the customer asked for. The customer stays the same.') : 'Record what the customer asked for. Prepare the quotation from it in one click.'}
-      footer={<Actions>{editing ? <Btn perm={['sales', 'create']} variant="primary" onClick={() => save()} data-testid="enq-save-changes">Save changes</Btn>
-        : <Btn perm={['sales', 'create']} variant="primary" onClick={() => save(server)} data-testid="enq-save" title={server ? tx('Saves the enquiry as a draft. Submit it from the enquiry when it is ready.') : undefined}>{server ? 'Save' : 'Save enquiry'}</Btn>}</Actions>}>
+      footer={<Actions><SaveNeeds needs={needs} />{editing ? <Btn perm={['sales', 'create']} variant="primary" disabled={gap} onClick={() => save()} data-testid="enq-save-changes">Save changes</Btn>
+        : <Btn perm={['sales', 'create']} variant="primary" disabled={gap} onClick={() => save(server)} data-testid="enq-save" title={server ? tx('Saves the enquiry as a draft. Submit it from the enquiry when it is ready.') : undefined}>{server ? 'Save' : 'Save enquiry'}</Btn>}</Actions>}>
       <div className="form-grid">
         <Field label="Customer or lead"><MasterSelect kind="customer" disabled={!!editing} value={f.customerId} onChange={v => setF({ ...f, customerId: v })} testid="enq-customer"><option value="">{tx('Choose…')}</option>{(() => { const st = stagesOf(idx.data); return idx.data.customers.map(c => <option key={c.id} value={c.id}>{c.name}{stageNote(st.get(c.id) ?? customerStage(c), tStatus)}</option>) })()}</MasterSelect>{f.customerId && <PartyBalance type="customers" id={f.customerId} />}</Field>
         {f.customerId && <div className="wide"><FrozenBanner id={f.customerId} quote /></div>}
@@ -254,11 +256,14 @@ export function QuoteNew({ fromEnquiry, customerId, items, editId, reviseId, sta
     if (ok) openDrawer({ kind: 'quote', id: qid }, true)
   }
   const pick = open.find(e => e.id === enq)
+  // UAT 28 Dec: Save waits for a customer and an item line, and says which is missing (as on a sales order)
+  const entered = mode === 'enquiry' ? (server ? elines : pick?.lines ?? []) : lines
+  const needs = [mode === 'enquiry' ? !pick && 'an enquiry' : !f.customerId && 'a customer', !entered.some(l => l.sku && l.qty > 0) && 'an item line'], gap = needs.some(Boolean)
   return (
     <Drawer wide cancel={!!from} dirty={server && (adjChanged || (editing ? JSON.stringify(lines) !== first || f.wh !== editing.wh || expiry !== editing.validUntil : revising || start ? JSON.stringify(lines) !== first : mode === 'direct' ? lines.length > 0 : !!fromEnquiry))} title={editing ? tf('Change quotation {no}', { no: editing.no }) : revising ? tf('New version of {no}', { no: revising.no }) : 'New quotation'} subtitle={editing ? tx('Change lines, prices or the store. The customer stays the same.') : revising ? tx('Change what is different and save. The version the customer has stays readable but can no longer be accepted.') : 'Quote from a customer\'s enquiry, or start a direct quote.'}
-      footer={<Actions>{editing ? <Btn perm={['sales', 'create']} variant="primary" disabled={!!badExpiry} title={badExpiry ? tx(badExpiry) : undefined} onClick={() => save()} data-testid="qn-save-changes">Save changes</Btn>
+      footer={<Actions><SaveNeeds needs={needs} />{editing ? <Btn perm={['sales', 'create']} variant="primary" disabled={!!badExpiry || gap} title={badExpiry ? tx(badExpiry) : undefined} onClick={() => save()} data-testid="qn-save-changes">Save changes</Btn>
         // 20 Dec (client): one Save, always a draft; Submit on the saved quotation moves it on
-        : <Btn perm={['sales', 'create']} variant="primary" disabled={!!badExpiry} onClick={() => save(server)} data-testid="qn-save" title={badExpiry ? tx(badExpiry) : server ? tx('Saves the quotation as a draft. Submit it from the quotation when it is ready.') : undefined}>{server ? 'Save' : 'Prepare quotation'}</Btn>}</Actions>}>
+        : <Btn perm={['sales', 'create']} variant="primary" disabled={!!badExpiry || gap} onClick={() => save(server)} data-testid="qn-save" title={badExpiry ? tx(badExpiry) : server ? tx('Saves the quotation as a draft. Submit it from the quotation when it is ready.') : undefined}>{server ? 'Save' : 'Prepare quotation'}</Btn>}</Actions>}>
       {!from && <div className="seg" role="radiogroup" aria-label={tAttr('Start from')}>
         <button role="radio" aria-checked={mode === 'enquiry'} className={`seg-btn${mode === 'enquiry' ? ' on' : ''}`} disabled={!open.length} onClick={() => { setMode('enquiry'); resetFx(custOf('enquiry', enq, f.customerId)) }} data-testid="qn-mode-enquiry">{open.length ? tf('From an enquiry ({n} waiting for a quote)', { n: open.length }) : tx('From an enquiry (none waiting for a quote)')}</button>
         <button role="radio" aria-checked={mode === 'direct'} className={`seg-btn${mode === 'direct' ? ' on' : ''}`} onClick={() => { setMode('direct'); resetFx(f.customerId) }} data-testid="qn-mode-direct">{tx('Direct quote')}</button>

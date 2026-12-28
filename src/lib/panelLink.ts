@@ -9,7 +9,7 @@
  *  pickers and payment entry) are left out on purpose. A profile (kind 'profile') is handled on its own, below. */
 export const RECORD_PANELS: Record<string, readonly string[]> = {
   account: ['code'], asset: ['id'], bill: ['id'], bom: ['id'], claim: ['id'], deal: ['id'], employee: ['id'], enquiry: ['id'],
-  grn: ['id'], invoice: ['id'], item: ['sku'], journal: ['id'], lcv: ['id'], lead: ['id'], mr: ['id'], opening: ['id'],
+  deposit: ['side', 'id'], grn: ['id'], invoice: ['id'], item: ['sku'], journal: ['id'], lcv: ['id'], lead: ['id'], mr: ['id'], opening: ['id'],
   party: ['type', 'id'], payment: ['id'], payroll: ['id'], payslip: ['runId', 'empId'], pdc: ['id'], po: ['id'], prn: ['id'], retreq: ['id'],
   project: ['id'], quote: ['id'], rfq: ['id'], service: ['id'], so: ['id'], srn: ['id'], ste: ['id'], transfer: ['id'], wo: ['id'],
 }
