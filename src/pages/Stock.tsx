@@ -11,6 +11,7 @@ import { serialsOnServer, type BatchLedgerRow, type SSerial } from '../lib/serve
 import { useBatchLedger } from '../components/BatchPick'
 import { DataTable, type Row } from '../components/DataTable'
 import { Btn, PageHeader, Section, StatusBadge, EmptyState, FormCtl } from '../components/ui'
+import { PageWhatsApp } from '../components/ReportShare'
 import { Kpi } from '../components/Kpi'
 import { addDays, daysBetween, fmtAEDShort, fmtDate, fmtQty, round2, today } from '../lib/util'
 
@@ -49,7 +50,7 @@ export function StockCountPage() {
   return (
     <div>
       <PageHeader title="Stock Count" subtitle={<span className="muted">Count what is on the shelves; the differences become gains or losses in one posting. {last ? `Last counted ${fmtDate(last.date)} (${last.no}).` : 'Not counted yet.'}</span>}
-        actions={<><Btn icon={<Printer size={16} />} onClick={() => window.print()}>Print count sheet</Btn><Btn perm={['inventory', 'post']} variant="primary" icon={<ClipboardCheck size={16} />} title={c.gap || undefined} disabled={busy || !entered.length || !!c.gap} onClick={server ? c.save : post} data-testid="count-post">{server ? tf('Save ({n} counted)', { n: entered.length }) : <>Post count ({entered.length} counted)</>}</Btn>{Object.keys(counts).length > 0 && <FormCtl onReset={() => { setCounts({}); c.setLots({}) }} />}</>} />
+        actions={<><Btn icon={<Printer size={16} />} onClick={() => window.print()}>Print count sheet</Btn><PageWhatsApp testid="count-wa" /><Btn perm={['inventory', 'post']} variant="primary" icon={<ClipboardCheck size={16} />} title={c.gap || undefined} disabled={busy || !entered.length || !!c.gap} onClick={server ? c.save : post} data-testid="count-post">{server ? tf('Save ({n} counted)', { n: entered.length }) : <>Post count ({entered.length} counted)</>}</Btn>{Object.keys(counts).length > 0 && <FormCtl onReset={() => { setCounts({}); c.setLots({}) }} />}</>} />
       {drafts.bar}
       {drafts.on ? drafts.table : <CountSheet c={c} />}
     </div>

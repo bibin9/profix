@@ -3,12 +3,14 @@ import { createPortal } from 'react-dom'
 import { useBackLayer } from '../lib/backLayer'
 import { Download, FileCode2, Plus, Printer, SlidersHorizontal, X } from 'lucide-react'
 import { useApp } from '../lib/store'
-import { paperOnServer, savePartyOnServer } from '../lib/server'
+import { markQuoteSentOnServer, paperOnServer, savePartyOnServer } from '../lib/server'
 import { AGEING_LAST, AGEING_MAX, PAPER_LOOKS, PAPER_PARTS, ageingProblem, paperBody, paperCss, paperHtml, type Paper, type PaperSettings, type PartKey } from '../lib/customerPaper'
 import { AgeBucketPicker } from './AgeBucketPicker'
 import { boundsKey, boundsOf } from '../lib/ageBuckets'
 import { companyPaper, paperFor, embeddedFonts, onShowPaper, paperFonts, type PaperView } from '../lib/paperView'
 import { printHtml } from '../lib/printDoc'
+import { paperWhatsApp } from '../lib/paperWhatsApp'
+import { WhatsAppButton } from './WhatsApp'
 import { htmlToPdf } from '../lib/docPdf'
 import { downloadBytes } from '../lib/xlsx'
 import { updateParty } from '../lib/engine'
@@ -44,6 +46,7 @@ export function PaperScreen({ view, onClose, title, toolbar, actions, waiting, t
   const customer = view?.customerId ? idx.customers.get(view.customerId) : undefined
   const missing = documentMissing(customer)
   const changed = JSON.stringify(s) !== JSON.stringify(company)
+  const wa = paper && view && !actions ? paperWhatsApp(idx.data, paper, view, server) : null
   const html = () => paperHtml(paper!, s, paperFonts())
   const file = view?.file.replace(/[\\/:*?"<>|]+/g, '-') ?? ''
   const save = async (as: 'pdf' | 'html') => {
@@ -65,6 +68,8 @@ export function PaperScreen({ view, onClose, title, toolbar, actions, waiting, t
           <div className="doc-acts">
             <Btn icon={<SlidersHorizontal size={16} />} aria-pressed={customise} disabled={!paper} onClick={() => setCustomise(v => !v)} data-testid="doc-customise">Customise</Btn>
             {paper && actions?.(html)}
+            {/* 28 Dec: every document opened here goes to WhatsApp as the page shown; a statement brings its own button in actions */}
+            {wa && <WhatsAppButton key={paper!.no} perm={wa.perm} testid="doc-wa" draft={wa.draft} pdf={html} onSent={wa.quote?.status === 'Ready to send' && server ? m => void serverAct(() => markQuoteSentOnServer(wa.quote!.id, 'whatsapp', m.to), tf('{no} marked as sent to the customer.', { no: wa.quote!.no })) : undefined} />}
             <Btn icon={<FileCode2 size={16} />} disabled={!paper || !!making} onClick={() => void save('html')} data-testid="doc-html">HTML</Btn>
             <Btn icon={<Printer size={16} />} disabled={!paper} onClick={() => printHtml(html(), paper!.kind)} data-testid="doc-print">Print</Btn>
             <Btn variant="primary" icon={<Download size={16} />} disabled={!paper || !!making} onClick={() => void save('pdf')} data-testid="doc-pdf">{making === 'pdf' ? 'Preparing PDF…' : 'Save PDF'}</Btn>

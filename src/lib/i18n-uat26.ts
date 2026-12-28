@@ -1,6 +1,15 @@
 /** Arabic for what the UAT report of 26 Dec found in English on Arabic screens: Bank & Cash, the VAT return, the e-invoicing
  *  page and panel, and the tooltips, placeholders and spoken names across the app. */
 export const UAT26_AR: Record<string, string> = {
+  // any document as a PDF on WhatsApp (28 Dec)
+  'Leave it blank to choose the chat in WhatsApp.': 'اتركه فارغاً لاختيار المحادثة في واتساب.',
+  '{file} and the message are ready. Choose the chat in WhatsApp and press Send.': '{file} والرسالة جاهزان. اختر المحادثة في واتساب واضغط إرسال.',
+  'WhatsApp opened with the message. {file} is downloaded: choose the chat, attach it, then press Send.': 'فُتح واتساب مع الرسالة، وتم تنزيل {file}: اختر المحادثة وأرفق الملف ثم اضغط إرسال.',
+  'WhatsApp opened with the message. Choose the chat and press Send.': 'فُتح واتساب مع الرسالة. اختر المحادثة واضغط إرسال.',
+  'This computer could not share the file. Open WhatsApp and attach it there.': 'تعذّرت مشاركة الملف من هذا الجهاز. افتح واتساب وأرفقه هناك.',
+  'Opens this computer’s share window with the PDF: choose WhatsApp there': 'يفتح نافذة المشاركة في هذا الجهاز مع ملف PDF: اختر واتساب منها',
+  'Share PDF': 'مشاركة PDF',
+  'The PDF went into WhatsApp. {file} is in your downloads.': 'أُرسل ملف PDF إلى واتساب. تجد {file} في التنزيلات.',
   // scanning packs (27 Dec)
   'Barcode {code} is not in the item master.': 'الباركود {code} غير موجود في بيانات الأصناف.', '{sku} has never been in stock in {wh}, so it is not on this count sheet.': 'لم يكن {sku} في مخزون {wh} من قبل، لذا فهو ليس في ورقة الجرد هذه.',
   'Correct the quantity typed for {sku} first, then scan again.': 'صحّح الكمية المكتوبة للصنف {sku} أولاً، ثم امسح مرة أخرى.', 'Added 1 {uom} of {sku}. Counted so far: {qty}.': 'أضيف 1 {uom} من {sku}. المعدود حتى الآن: {qty}.',
