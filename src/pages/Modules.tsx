@@ -380,7 +380,7 @@ function PurchaseOrders() {
     tabs={{ value: tab, set: setTab, options: ['All', ...(server ? ['Draft'] : []), ...(idx.data.pos.some(p => !p.cancelled && !p.draft && p.status === 'Awaiting approval') ? ['Awaiting approval'] : []), ...PO_STATUS_TABS], count: tb => idx.data.pos.filter(p => scope.has(p.wh) && (tb === 'All' || (!p.cancelled && shown.get(p.id) === tb))).length }}
     actions={<Btn perm={['procurement', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'po-new' })}>New purchase order</Btn>}
     cols={[{ key: 'no', label: 'PO', card: 'title' }, { key: 'date', label: 'Ordered', type: 'date' }, { key: 'expected', label: 'Expected', type: 'date' }, { key: 'supplier', label: 'Supplier', card: 'party' }, { key: 'wh', label: 'Deliver to' },
-      { key: 'value', label: 'Net value', type: 'aed', total: true, card: 'amount' }, { key: 'remaining', label: 'Remaining value', type: 'aed', total: true },
+      { key: 'value', label: 'Net (before VAT)', type: 'aed', total: true, card: 'amount' }, { key: 'remaining', label: 'Remaining (before VAT)', type: 'aed', total: true },
       { key: 'status', label: 'Status', card: 'status', render: r => <>{<StatusBadge status={r.status} />} {r.overdue > 0 && <StatusBadge status="Overdue" />}</> }]} />
 }
 function GoodsReceipts() {
@@ -408,12 +408,14 @@ function GoodsReceipts() {
     .concat(own)
     // an older receipt of several orders, shown from its orders: once
     .filter(r => !seen.has(r._id) && !!seen.add(r._id))
+    // UAT 28 Dec: a blank PO read as a lost order; a receipt made without one says so
+    .map(r => r.po ? r : { ...r, po: t('Without an order') })
     .sort((a, b) => b.date.localeCompare(a.date))
   return <ListPage notice={<NewestNote list="goodsReceipts" held={(idx.data.grns ?? []).length} />} drafts={['grn']} title="Goods Receipts (GRN)" sub="Every goods receipt, on a purchase order or without one. New goods receipt picks the order the goods came in on, or receives them without one." rows={rows} onRow={r => openDrawer(r._grn || !r._po ? { kind: 'grn', id: r._id } : { kind: 'po', id: r._po })}
     bulk={{ noun: ['goods receipt', 'goods receipts'], all: new Set(rows.map(x => x._id)) }}
     // one New button (review 11 Dec, batch 6): New goods receipt opens with "Receive without a purchase order" first, then the orders
     actions={<Btn perm={['procurement', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'doc-pick', for: 'grn' })} data-testid="grn-new">New goods receipt</Btn>}
-    cols={[{ key: 'no', label: 'GRN' }, { key: 'date', label: 'Received', type: 'date' }, { key: 'po', label: 'PO' }, { key: 'supplier', label: 'Supplier' }, { key: 'wh', label: 'Warehouse' }, { key: 'value', label: 'Net value', type: 'aed', total: true },
+    cols={[{ key: 'no', label: 'GRN' }, { key: 'date', label: 'Received', type: 'date' }, { key: 'po', label: 'PO' }, { key: 'supplier', label: 'Supplier' }, { key: 'wh', label: 'Warehouse' }, { key: 'value', label: 'Net (before VAT)', type: 'aed', total: true },
       // client list 23 Dec: a status on every list; for a receipt, how much of it is billed
       ...(server ? [{ key: 'status', label: 'Status', render: (r: Row) => r.status ? <span data-testid={`grn-status-${r.no}`}><StatusBadge status={String(r.status)} /></span> : null }] : [])]} />
 }
@@ -536,7 +538,7 @@ function Quotations() {
     // round 8 (phones, 390 px): the card shows the quotation, its status, the customer and the value; the rest under More, as
     // on the other sales lists (it was a long column of every field, which ran past the screen)
     cols={[{ key: 'no', label: 'Quotation', card: 'title' }, { key: 'date', label: 'Issued', type: 'date' }, { key: 'valid', label: 'Expiry date', type: 'date' }, { key: 'customer', label: 'Customer', card: 'party' }, { key: 'owner', label: 'Owner' },
-      { key: 'value', label: 'Net value', type: 'aed', total: true, card: 'amount' }, { key: 'enquiry', label: 'Enquiry' }, { key: 'so', label: 'Sales order' }, { key: 'approval', label: 'Status', render: r => <span data-testid={`quote-approval-${r.no}`}><StatusBadge status={r.approval} /></span> }, { key: 'status', label: 'Stage', card: 'status', render: r => <StatusBadge status={r.status} /> }]} />
+      { key: 'value', label: 'Net (before VAT)', type: 'aed', total: true, card: 'amount' }, { key: 'enquiry', label: 'Enquiry' }, { key: 'so', label: 'Sales order' }, { key: 'approval', label: 'Status', render: r => <span data-testid={`quote-approval-${r.no}`}><StatusBadge status={r.approval} /></span> }, { key: 'status', label: 'Stage', card: 'status', render: r => <StatusBadge status={r.status} /> }]} />
 }
 /** A small progress bar with its percentage, for "how far along" columns. */
 function ShareBar({ v, testid, label }: { v: number | null; testid?: string; label?: string }) {
@@ -570,7 +572,7 @@ function SalesOrders() {
       {server && twoOpen && <Btn perm={['sales', 'post']} icon={<Truck size={16} />} onClick={() => openDrawer({ kind: 'so-multi', mode: 'deliver' })} data-testid="so-multi-deliver">Deliver several orders</Btn>}
       {server && twoOpen && (can('sales', 'create') || can('finance', 'create')) && <Btn icon={<FileText size={16} />} onClick={() => openDrawer({ kind: 'so-multi', mode: 'invoice' })} data-testid="so-multi-invoice">Invoice several orders</Btn>}
       <Btn perm={['sales', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'so-new' })}>New sales order</Btn></>}
-    cols={[{ key: 'no', label: 'Order', card: 'title' }, { key: 'date', label: 'Ordered', type: 'date' }, { key: 'customer', label: 'Customer', card: 'party' }, { key: 'wh', label: 'Ship from' }, { key: 'delivered', label: 'Delivered', type: 'date' }, { key: 'shipped', label: 'Delivered so far', render: r => <ShareBar v={r.shipped as number | null} testid={`so-bar-${r.no}`} /> }, ...(server ? [{ key: 'billed', label: 'Billed so far', render: (r: Row) => <ShareBar v={r.billed as number | null} testid={`so-billed-${r.no}`} /> }] : []), { key: 'value', label: 'Net value', type: 'aed', total: true, card: 'amount' }, ...(server ? [{ key: 'saleStatus', label: 'Status', render: (r: Row) => <span data-testid={`so-status-${r.no}`}><StatusBadge status={String(r.saleStatus)} /></span> }] : []), { key: 'status', label: server ? 'Stage' : 'Status', card: 'status', render: r => <StatusBadge status={r.status} /> }]} />
+    cols={[{ key: 'no', label: 'Order', card: 'title' }, { key: 'date', label: 'Ordered', type: 'date' }, { key: 'customer', label: 'Customer', card: 'party' }, { key: 'wh', label: 'Ship from' }, { key: 'delivered', label: 'Delivered', type: 'date' }, { key: 'shipped', label: 'Delivered so far', render: r => <ShareBar v={r.shipped as number | null} testid={`so-bar-${r.no}`} /> }, ...(server ? [{ key: 'billed', label: 'Billed so far', render: (r: Row) => <ShareBar v={r.billed as number | null} testid={`so-billed-${r.no}`} /> }] : []), { key: 'value', label: 'Net (before VAT)', type: 'aed', total: true, card: 'amount' }, ...(server ? [{ key: 'saleStatus', label: 'Status', render: (r: Row) => <span data-testid={`so-status-${r.no}`}><StatusBadge status={String(r.saleStatus)} /></span> }] : []), { key: 'status', label: server ? 'Stage' : 'Status', card: 'status', render: r => <StatusBadge status={r.status} /> }]} />
 }
 // UAT check 11 Dec: the invoices list had no status tabs, and its total (with VAT) read against Home's net sales with no label
 const INV_TABS: Record<string, (status: string) => boolean> = {

@@ -530,7 +530,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     list('quotations', 'New quotation'),
     { title: 'Make a quotation', clicks: [
       { do: 'Click New quotation. Choose "From an enquiry" and pick it, or "Direct quote" and add the customer and items.' },
-      { do: 'Check the prices and click Save, then Submit.', see: 'It is Ready to send. The button says Send for approval when Workflow Studio asks for it.' },
+      { do: 'Check the prices and click Save, then Submit.', see: 'Save waits until there is a customer and an item line, and says which is missing. After Submit it is Ready to send. The button says Send for approval when Workflow Studio asks for it.' },
       { do: 'Click Email or WhatsApp to send it, or Mark as sent after handing it over.', see: 'The status becomes Sent.' },
     ] },
     { title: 'Send a new version', clicks: [
@@ -546,6 +546,10 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Click Invoice delivered goods, check the draft and click Submit.', see: 'The tax invoice is posted for what went out.' },
       { do: 'Deliver and invoice together does both from one draft, for roles that may do both.' },
       { do: 'Click Proforma invoice if the customer must pay before delivery.' },
+    ] },
+    { title: 'See what is invoiced and what changed', clicks: [
+      { do: 'Open the order and look at Amounts on the side.', see: 'Invoiced so far shows the share already on invoices, and Left to invoice (before VAT) what is still to come.' },
+      { do: 'Read the note above the lines when the order came from a quotation.', see: 'It lists each price or quantity changed, and each item added or left out. It only informs: nothing is held back.' },
     ] },
   ], mistakes: ['Delivering an order that is On credit hold: Finance must release it first.'], flows: ['quote-to-cash', 'quick-sale'], terms: ['Sales order (SO)', 'Credit hold', 'Proforma invoice'] },
   'sales:invoices': { purpose: 'Tax invoices to customers, with 5% VAT. Raise an invoice directly (goods leave the warehouse in the same step), or let a sales order\'s delivery raise it. Record payments, print invoices and start returns from here.', steps: [
@@ -673,6 +677,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Tick the invoices being paid, or leave all unticked to settle the oldest first. Type the amount (empty means everything ticked, or everything owed).' },
       { do: 'Add the transfer reference or cheque number and click Save receipt, then Submit on the draft.', see: 'The receipt (RCT) is posted: bank debited, receivables credited, and each invoice\'s balance drops.' },
     ] },
+    { title: 'Find money received before the invoice', clicks: [{ do: 'Money taken before an invoice is a customer advance, not a receipt. When there are any, a line above this list says how much; click Open customer advances to see them.' }] },
     { title: 'Other ways in', clicks: [{ do: 'From a customer (Masters › Customers) click Receive payment, or from an invoice click Receive payment. Post-dated cheques go through Post-Dated Cheques.' }] },
   ], mistakes: ['Receiving foreign-currency invoices here: open the invoice and use its foreign-currency panel so the exchange difference is booked.'], flows: ['quote-to-cash', 'direct-invoice'] },
   'finance:cheques': { purpose: 'Post-dated cheques from customers and to suppliers. They settle invoices when received and reach the bank on their date.', steps: [
@@ -1191,8 +1196,8 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   'finance:payables-due': report('Supplier bills due today and overdue on a date, grouped by supplier with subtotals, ready to print or save as PDF for a payment run.', { extra: [{ do: 'Choose Due and overdue, Overdue only or All open, the date, supplier and branch. Print or PDF, or export CSV.' }] }),
   'finance:purchase-register': report('Every supplier bill in a period with its order and goods receipt, gross, line and bill discounts, net, VAT, total and payment status. Purchase returns are shown negative.', { extra: [{ do: 'Choose the dates and any supplier, branch, currency, item, status or invoice number. Switch to Detail by line for each item, unit, quantity and rate.' }] }),
   'procurement:grn-register': report('Every goods receipt in a period with the supplier delivery note, the orders it received, the warehouse, quantities, value, batches and how much is billed.', { extra: [{ do: 'Choose the dates and any supplier, branch, warehouse, item, billing state, GRN or batch number. Switch to Detail by line for each order line, unit and batch.' }] }),
-  'sales:register': report('Every sales document in a period on one page: enquiries, quotations, sales orders, delivery notes, invoices, returns and credit notes, and customer receipts, each with where it came from and what followed. Pick All or one type at the top; each type is totalled on its own.', { extra: [{ do: 'Choose the dates and any customer, branch, warehouse, salesperson, status, item, amount or text. Switch to By line for each item, quantity, unit, rate, discount and net. Tick rows to print or export only those.' }] }),
-  'procurement:register': report('Every purchase document in a period on one page: material requests, RFQs, purchase orders, goods receipts, bills, returns and debit notes, landed costs and supplier payments, each with where it came from and what followed. The Purchase bills and Goods receipts tabs are the detailed purchase and goods receipt registers.', { extra: [{ do: 'Choose the dates and any supplier, branch, warehouse, buyer, status, item, amount or text. Switch to By line for each item, quantity, unit, rate, discount and net. Tick rows to print or export only those.' }] }),
+  'sales:register': report('Every sales document in a period on one page: enquiries, quotations, sales orders, delivery notes, invoices, returns and credit notes, customer receipts and customer advances, each with where it came from and what followed. Each document shows the same status as on its own screen. Pick All or one type at the top; each type is totalled on its own.', { extra: [{ do: 'Choose the dates and any customer, branch, warehouse, salesperson, status, item, amount or text. Switch to By line for each item, quantity, unit, rate, discount and net. Tick rows to print or export only those.' }] }),
+  'procurement:register': report('Every purchase document in a period on one page: material requests, RFQs, purchase orders, goods receipts, bills, returns and debit notes, landed costs, supplier payments and supplier advances, each with where it came from and what followed. Each document shows the same status as on its own screen. The Purchase bills and Goods receipts tabs are the detailed purchase and goods receipt registers.', { extra: [{ do: 'Choose the dates and any supplier, branch, warehouse, buyer, status, item, amount or text. Switch to By line for each item, quantity, unit, rate, discount and net. Tick rows to print or export only those.' }] }),
   'finance:monthly-ageing': report('Open customer or supplier balances split by the month each invoice or bill was raised, with the overdue part.', { extra: [{ do: 'Switch between Receivables and Payables. Choose 3, 6 or 12 months.' }], terms: ['Monthly ageing'] }),
   'finance:amortization': { purpose: 'Spread costs paid in advance (rent, insurance, licences) over the months they cover.', steps: [
     { title: 'Set up and post', clicks: [
@@ -1704,7 +1709,7 @@ const MIXED_UNITS = (example: string, total: string): Click => ({ do: `On a line
 const DEC15_HELP: Record<string, Pick<ScreenHelp, 'steps'> & Partial<ScreenHelp>> = {
   'procurement:receipts': { steps: [
     { title: 'Read the goods receipts list', clicks: [
-      { do: 'Each goods receipt is one row, even when one truck brought goods for several purchase orders.', see: 'The PO column names every order on it, for example PO-0104, PO-0105, and Net value is the value of the whole receipt.' },
+      { do: 'Each goods receipt is one row, even when one truck brought goods for several purchase orders.', see: 'The PO column names every order on it, for example PO-0104, PO-0105, and Net (before VAT) is the value of the whole receipt. A receipt made without an order says Without an order.' },
       { do: 'The list does not show the items. To find a receipt by an item, type the item code or name in "Filter this list".', see: 'Only the receipts with that item stay in the list.' },
       { do: 'Click a row.', see: 'The goods receipt itself opens (not its purchase order), with every line and the order each line came from. Click an order number there to open that order.' },
     ] },
