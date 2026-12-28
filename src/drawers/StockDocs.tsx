@@ -1,3 +1,4 @@
+import { DocNotes } from '../components/DocNotes'
 import { lotGap } from '../lib/lots'
 import { qtyInPacks } from '../lib/units'
 import { Eye } from 'lucide-react'
@@ -46,6 +47,7 @@ export function STEView({ id }: { id: string }) {
             <td data-stack-label={tx(count ? 'Difference' : 'Quantity')} className="num">{count ? (l.qty > 0 ? '+' : '') + fmtQty(l.qty) : fmtQty(l.qty)}</td><td data-stack-label={tx('Unit cost')} className="num">{m ? fmtAED(c) : ''}</td><td data-stack-label={tx('Value')} className="num">{m ? fmtAED(worth) : ''}</td>
             <td data-stack-label={tx('Lots / serials')} className="small">{lots || (units.length ? units.slice(0, 3).join(', ') + (units.length > 3 ? ` +${units.length - 3}` : '') : '')}</td></tr> })}</tbody></table>
       <Attachments docType="adjustment" docId={e.id} canAdd={can('inventory', 'create')} />
+      <DocNotes kind="adjustment" id={e.id} />
       <RecordDetails><Section title="Finance posting"><Postings sourceId={e.id} /></Section>
       <History docId={e.id} kind="adjustment" /></RecordDetails>
     </Drawer>
@@ -138,6 +140,7 @@ export function LCVView({ id }: { id: string }) {
         <tfoot><tr><td><b>{tx('Total')}</b></td><td /><td /><td /><td /><td className="num" data-stack-label={tx('Charges added')}><b data-testid="lcv-added-total">{fmtAED(round2(added.reduce((s, x) => s + x, 0)))}</b></td><td /><td /></tr></tfoot></table></Section>
       {/* 17 Dec: a landed cost posts (the charges onto stock), so it shows its ledger entries like every posted document */}
       <RelatedDocs type="landed" id={l.id} />
+      <DocNotes kind="landed_cost" id={l.id} />
       <RecordDetails ledger={!server || can('finance', 'view')}>{(!server || can('finance', 'view')) && <Section title="Finance posting">{server ? <ServerPostings sourceId={l.id} /> : <Postings sourceId={l.id} />}</Section>}
         <History docId={l.id} /></RecordDetails>
     </Drawer>

@@ -50,6 +50,7 @@ import { importRoutes } from './routes/imports.js'
 import { insightRoutes } from './routes/insights.js'
 import { freezeRoutes } from './routes/freeze.js'
 import { attachmentRoutes } from './routes/attachments.js'
+import { docNoteRoutes } from './routes/docnotes.js'
 import { pictureRoutes } from './routes/pictures.js'
 import { reportDataRoutes } from './routes/reportData.js'
 import { searchRoutes } from './routes/search.js'
@@ -337,6 +338,7 @@ export async function buildApp(db: Db, opts: { logger?: boolean; webDir?: string
   await app.register(homeFigureRoutes, { prefix: '/api' })
   await app.register(bankFeedRoutes, { prefix: '/api' })
   await app.register(attachmentRoutes, { prefix: '/api' })
+  await app.register(docNoteRoutes, { prefix: '/api' })
   await app.register(pictureRoutes, { prefix: '/api' })
   await app.register(reportDataRoutes, { prefix: '/api' })
   await app.register(searchRoutes, { prefix: '/api' })

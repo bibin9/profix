@@ -1,3 +1,4 @@
+import { DocNotes } from '../components/DocNotes'
 import { FormHelp } from '../components/FormHelp'
 import { ProgressButton, payrollSteps } from '../drawers/ProgressPanel'
 import { t as tr, tCount, tf, tAttr } from '../lib/i18n'
@@ -440,6 +441,7 @@ export function ServerPayrollPage() {
             {run.actions.includes('sif') && <Btn icon={<Download size={15} />} disabled={busy} onClick={() => { downloadSif(run.id).then(name => toast('ok', `Salary file ${name} downloaded.`), (e: Error) => toast('err', e.message)) }} data-testid="pr-sif">Download WPS salary file</Btn>}
           </div>}
           {run.status === 'Draft' && !run.actions.includes('approve') && run.actions.length > 0 && (!run.approval || run.approval.status === 'approved') && <p className="small muted" data-testid="pr-waiting">Finance checks and approves this payroll.</p>}
+          <DocNotes kind="payroll_run" id={run.id} />
           <RecordDetails ledger={false}><History docId={run.id} kind="payroll_run" /></RecordDetails>
         </div>
       </Section>}
