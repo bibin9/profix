@@ -39,3 +39,11 @@ test('no popup is drawn with a size of its own', () => {
   const own = files.flatMap(({ f, s }) => [...s.matchAll(/className="modal ([\w -]+)"/g)].map(m => `${f}: ${m[1]}`)).sort()
   assert.deepEqual(own, ['components/EditionCompare.tsx: ed-modal', 'components/EmailDoc.tsx: wa-modal', 'components/Tenancy.tsx: signup', 'components/WhatsApp.tsx: wa-modal', 'components/WhatsAppCompany.tsx: wa-modal'])
 })
+
+// 28 Dec: on a phone these tables squeezed or cut off a column; each line is now a card there (dt-stack)
+test('the tables of a popup or a pick list are cards on a phone', () => {
+  for (const [f, near] of [['pages/MyReviews.tsx', 'my-review-form'], ['drawers/PartyFinance.tsx', 'party-fin-advance-list'], ['pages/CustomerPrices.tsx', 'cp-preview'], ['drawers/Direct.tsx', 'pick-list']] as const) {
+    const s = files.find(x => x.f === f)!.s, i = s.indexOf(near)
+    assert.match(s.slice(Math.max(0, i - 60), i + 600), /dt dt-stack/, `${f}: ${near}`)
+  }
+})

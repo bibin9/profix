@@ -15,6 +15,7 @@ import { RecordInfo, RecordSummary } from './RecordPreview'
 import { ItemInsight, type InsightMode } from './ItemInsight'
 import { ItemBatches } from './ItemBatches'
 import { mouseOver } from '../lib/mouseOver'
+import { keyIsForControl } from '../lib/rowKeys'
 import './ItemPicker.css'
 
 /* The universal item picker (BRD v1.2, BR-22 to BR-25 and BR-64): one side panel over any document, so the user never
@@ -219,6 +220,9 @@ export function ItemPicker({ ctx, onClose, onAdd, allow, rateOf, stockAt, onDoc,
   }
   const onRowKey = (e: RKeyboardEvent<HTMLElement>, i: number, it: PickItem) => {
     const b = inBasket(it.sku)
+    // 28 Dec (client, on a phone): a digit typed in the quantity box went to the search box. A key pressed in the row's own
+    // boxes and buttons is theirs; Ctrl+Enter still adds everything
+    if (keyIsForControl(e.target, e.key) && !(e.key === 'Enter' && (e.ctrlKey || e.metaKey))) return
     if (e.key === 'ArrowDown') { e.preventDefault(); if (i + 1 < rows.length) focusRow(i + 1) }
     else if (e.key === 'ArrowUp') { e.preventDefault(); if (i === 0) searchRef.current?.focus(); else focusRow(i - 1) }
     else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); addAll() }

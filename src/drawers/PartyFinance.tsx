@@ -63,7 +63,7 @@ export function PartyFinance({ side, id, onFilter }: { side: PartySide; id: stri
     {advOpen && <Modal title={tx(cust ? 'Advance held' : 'Advance paid')} onClose={() => setAdvOpen(false)} actions={<>
       <Btn onClick={() => { setAdvOpen(false); navigate(cust ? { module: 'finance', page: 'customer-advances' } : { module: 'procurement', page: 'advances' }) }} data-testid="party-fin-advance-page">{tx(cust ? 'Open Customer Advances' : 'Open Supplier Advances')}</Btn>
       <Btn variant="primary" onClick={() => setAdvOpen(false)}>{tx('Close')}</Btn></>}>
-      <table className="dt" data-testid="party-fin-advance-list"><thead><tr><th>{tx('Advance')}</th><th>{tx('Date')}</th><th className="num">{tx('Amount')}</th><th className="num">{tx('Allocated')}</th><th className="num">{tx('Left')}</th></tr></thead>
+      <table className="dt dt-stack" data-testid="party-fin-advance-list"><thead><tr><th>{tx('Advance')}</th><th>{tx('Date')}</th><th className="num">{tx('Amount')}</th><th className="num">{tx('Allocated')}</th><th className="num">{tx('Left')}</th></tr></thead>
         <tbody>{f.allRows.map(a => <tr key={a.id}><td>{server ? <button type="button" className="link" onClick={() => { setAdvOpen(false); openDrawer({ kind: 'deposit', side: cust ? 'customer' : 'supplier', id: a.id, keep: true }) }}>{a.no}</button> : a.no}</td><td>{fmtDate(a.date)}</td><td className="num">{fmtAED(a.amount)}</td><td className="num">{fmtAED(a.allocated)}</td><td className="num"><b>{fmtAED(a.left)}</b></td></tr>)}</tbody></table>
       <p className="small muted">{tx(cust ? 'Apply an advance to an invoice, or refund it, from Customer Advances.' : 'An advance paid is recovered from the supplier\'s next bills, from Supplier Advances.')}</p>
     </Modal>}

@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { forgetBranches } from './branch-memory'
-import { go, shot, signIn } from './acceptance-helpers'
+import { go, post, shot, signIn } from './acceptance-helpers'
 
 /* Client, 28 Dec ("have you checked all the entry and popup screens are on wide screen?"): every popup opens at one of the sizes in
    styles.css (500 question, 720 small form, 980 table, nearly the whole window for a large record) and every document at the full
@@ -66,4 +66,15 @@ test('New employee over a leave request: Escape closes only the popup and the ty
   await expect(page.getByTestId('lv-new-emp')).toBeVisible(); await expect(page.getByTestId('emp-name')).toBeFocused()
   await page.getByTestId('emp-name').press('Escape')
   await expect(page.getByTestId('lv-new-emp')).toHaveCount(0); await expect(note).toHaveValue('Family visit')
+})
+
+for (const [name, path, open] of [['receipt', '/#/procurement/receipts', 'New goods receipt'], ['return', '/#/sales/returns', 'New sales return']] as const) test(`${name}: on a phone the documents to choose from show whole`, async ({ page }) => {
+  await page.setViewportSize(PHONE); await signIn(page, 'layla')
+  if (name === 'receipt') { const po = await post(page, '/purchase-orders', { supplierId: 's1', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: 5, unitPrice: 20 }] }); await post(page, `/purchase-orders/${po.id}/confirm`) }
+  else await post(page, '/sales-invoices', { customerId: 'c5', wh: 'WH-DXB-MAIN', deliver: true, lines: [{ sku: 'LED-12', qty: 1, unitPrice: '40' }] })
+  await go(page, path); await press(page, open)
+  const list = page.getByTestId('pick-list'); await expect(list).toBeVisible()
+  expect(await list.evaluate(e => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1)
+  expect(await list.locator('td').evaluateAll(c => c.filter(x => x.getBoundingClientRect().right > innerWidth).length)).toBe(0)
+  await shot(page, `pick-list-${name}-phone`)
 })
