@@ -33,7 +33,7 @@ export function ChargeTypeForm({ cur, onClose, onSaved }: { cur?: LandedChargeTy
     if (r) onSaved(r)
   }
   return (
-    <Modal title={cur ? `${tx('Charge type')}: ${cur.name}` : tx('New landed cost charge type')} onClose={onClose} testid="lct-form"
+    <Modal help="procurement:landed-charge-types#Add or change a charge type" title={cur ? `${tx('Charge type')}: ${cur.name}` : tx('New landed cost charge type')} onClose={onClose} testid="lct-form"
       actions={<><Btn onClick={onClose}>{tx('Cancel')}</Btn><Btn variant="primary" disabled={busy || !f.name.trim()} onClick={() => void save()} data-testid="lct-save">{tx('Save')}</Btn></>}>
       <Field label="Charge type" required><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} autoFocus placeholder={tx('e.g. Customs duty')} data-testid="lct-name" /></Field>
       <Field label="Owed on" hint="Leave empty to bill the charge to its supplier (Accounts Payable). Choose an account, such as Customs duty payable, for a charge paid through someone else: then no supplier is needed on the goods receipt.">
