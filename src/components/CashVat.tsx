@@ -158,7 +158,7 @@ export function CashVatPage() {
         <Kpi label={t('VAT at risk')} value={fmtAED(n(r.totals.vatAtRisk))} sub={r.totals.flagged === 1 ? t('1 bill needs a look') : tf('{n} bills need a look', { n: String(r.totals.flagged) })} tone={n(r.totals.vatAtRisk) > 0 ? 'red' : 'teal'} icon={<AlertTriangle size={18} />} testid="cv-at-risk" />
         <Kpi label={t('How paid not known')} value={String(r.totals.unknownBills)} sub={t('Bills to sort before 2027')} tone={r.totals.unknownBills ? 'amber' : 'teal'} icon={<HelpCircle size={18} />} testid="cv-unknown" onClick={() => setShow('unknown')} />
       </div>}
-      {r && <div className="cv-bar" aria-hidden><span style={{ width: `${Math.min(100, pct)}%` }} className={`cv-bar-fill ${r.rolling.level}`} /><span className="cv-bar-mark" style={{ insetInlineStart: '80%' }} /><span className="cv-bar-mark" style={{ insetInlineStart: '95%' }} /></div>}
+      {r && <div className="cashvat-bar" aria-hidden><span style={{ width: `${Math.min(100, pct)}%` }} className={`cashvat-bar-fill ${r.rolling.level}`} /><span className="cashvat-bar-mark" style={{ insetInlineStart: '80%' }} /><span className="cashvat-bar-mark" style={{ insetInlineStart: '95%' }} /></div>}
       {canSet && picked.length > 0 && <div className="toolbar slim" data-testid="cv-bulk-bar"><span className="small">{picked.length === 1 ? t('1 bill picked') : tf('{n} bills picked', { n: String(picked.length) })}</span>
         <Btn variant="primary" onClick={() => setBulk(true)} data-testid="cv-bulk-set">{t('Set how they are paid')}</Btn><Btn variant="ghost" onClick={() => setPicked([])}>{t('Clear')}</Btn></div>}
       <div className="card table-card">
