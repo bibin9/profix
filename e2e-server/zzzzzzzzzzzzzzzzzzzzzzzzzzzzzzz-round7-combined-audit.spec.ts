@@ -174,7 +174,7 @@ test('Owner: a Sharjah purchase order with tax codes reads Pending receipt; Edit
   await fillsWindow(page, 'saved purchase order')
   await expect(drawer(page).locator('.badge').first()).toHaveText(/Pending receipt/)
   const head = drawer(page).locator('.drawer-head')
-  await expect(head.getByTestId('po-amend')).toHaveText(/Edit order/)
+  await expect(head.getByTestId('po-amend')).toHaveText('Edit')
   await expect(head.getByTestId('po-print')).toBeVisible()
   await expect(drawer(page).locator('.drawer-foot').getByTestId('po-amend')).toHaveCount(0)
   await expect(drawer(page).locator('.drawer-foot').getByTestId('po-print')).toHaveCount(0)

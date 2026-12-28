@@ -100,8 +100,8 @@ export function usePostedEdit(type?: string, id?: string): Editing {
   return may && r?.of === of ? r : { c: null, no: '' }
 }
 /** Why a posted document has no Edit, where Delete does not already say it (what stops both is said once, by Delete). */
-export function PostedEditWhy({ e }: { e: Editing }) {
-  const why = e.no || e.c?.own.map(p => p.text).join(' ')
+export function PostedEditWhy({ e, own }: { e: Editing; /** a reason the document's own screen gives */ own?: string }) {
+  const why = own || e.no || e.c?.own.map(p => p.text).join(' ')
   return why ? <span className="small muted del-blocked" data-testid="posted-edit-why">{t("Can't edit:")} {why}</span> : null
 }
 export function PostedAmend({ type, id, e: { c } }: { type: string; id: string; e: Editing }) {
