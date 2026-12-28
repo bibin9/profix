@@ -1,12 +1,13 @@
 /* Sales Commission Management › Commission Policies: the rules commission is worked out by. The company makes them all here. */
 import { useState } from 'react'
-import { Copy, FlaskConical, Plus, Settings2 } from 'lucide-react'
+import { Copy, FlaskConical, Pencil, Plus, Settings2 } from 'lucide-react'
 import { useApp } from '../../lib/store'
 import { com, datesWords, emptyConfig, frequencyWords, fromPlan, howWords, periodName, releaseWords, TEMPLATES, type Choices, type Policy, type PolicyFull, type PolicyIn, type Setting } from '../../lib/commission'
 import { fmtDate, today } from '../../lib/util'
 import { t, tCount, tf } from '../../lib/i18n'
 import { useOnReportBar, usePageExport } from '../../lib/exportActions'
 import { DataTable } from '../../components/DataTable'
+import { DocNotes, useNotesWaiting } from '../../components/DocNotes'
 import { MasterSelect } from '../../components/MasterSelect'
 import { Btn, Field, KV, Modal, PageHeader, Section } from '../../components/ui'
 import { aed, n, ReasonPop, Status, useNames, useRead, waitText } from './parts'
@@ -48,11 +49,11 @@ function PolicyView({ id, choices, onClose, onAct, onChanged }: { id: string; ch
   const all = (ids: string[], word: string, name: (id: string) => string) => ids.length ? ids.map(name).join(', ') : t(word)
   const limits = [n(c.minMargin) > 0 && tf('gross profit at least {n}%', { n: n(c.minMargin) }), n(c.minSales) > 0 && tf('sales of at least {amount} in the period', { amount: aed(c.minSales) }), n(c.maxCommission) > 0 && tf('no more than {amount} in the period', { amount: aed(c.maxCommission) }), n(c.conditions.minInvoice) > 0 && tf('invoices from {amount}', { amount: aed(c.conditions.minInvoice) }),
     c.conditions.maxDiscount !== null && c.conditions.maxDiscount !== '' && tf('discount up to {n}%', { n: n(c.conditions.maxDiscount) }), n(c.conditions.paidWithin) > 0 && tf('paid in full within {n} days', { n: n(c.conditions.paidWithin) }), c.conditions.newCustomers && t('first invoice of a new customer'), c.conditions.till && t('till sales count')].filter(Boolean).join('; ')
-  return <Modal entry title={`${p.code} · ${p.name}`} onClose={onClose} testid="cp-view" actions={<>
+  return <Modal entry title={`${p.code} · ${p.name}`} onClose={onClose} testid="cp-view" top={can('duplicate') && <Btn icon={<Copy size={15} />} onClick={() => onAct('duplicate', p)} data-testid="cp-duplicate">Copy</Btn>}
+    edit={can('edit') && <Btn icon={<Pencil size={15} />} onClick={() => onAct('edit', p)} data-testid="cp-edit">Edit</Btn>} remove={can('delete') && <Btn variant="danger" disabled={busy} onClick={() => setAsk({ what: 'delete' })} data-testid="cp-delete">Delete</Btn>} actions={<>
     {can('activate') && <Btn variant="primary" disabled={busy} onClick={() => setAsk({ what: 'activate' })} data-testid="cp-activate">Activate</Btn>}
     <Btn icon={<FlaskConical size={15} />} onClick={() => onAct('test', p)} data-testid="cp-view-test">Test it</Btn>
-    {can('edit') && <Btn onClick={() => onAct('edit', p)} data-testid="cp-edit">Change</Btn>}{can('duplicate') && <Btn icon={<Copy size={15} />} onClick={() => onAct('duplicate', p)} data-testid="cp-duplicate">Duplicate</Btn>}
-    {can('deactivate') && <Btn disabled={busy} onClick={() => setAsk({ what: 'deactivate' })} data-testid="cp-deactivate">Stop using it</Btn>}{can('delete') && <Btn variant="danger" disabled={busy} onClick={() => setAsk({ what: 'delete' })} data-testid="cp-delete">Delete</Btn>}
+    {can('deactivate') && <Btn disabled={busy} onClick={() => setAsk({ what: 'deactivate' })} data-testid="cp-deactivate">Stop using it</Btn>}
     <Btn onClick={onClose}>Close</Btn></>}>
     <KV items={[['Status', <Status is={p.status} />], ['Version', String(p.versionNo)], ['Dates', datesWords(p)], ['Priority', String(p.priority)], ['How', howWords(c)], ['Worked out', frequencyWords(c)], ['Released', releaseWords(c)], ...(c.target ? [['Target', c.target.source === 'targets' ? t('Each salesman\'s own, from Sales Targets') : c.target.metric === 'quantity' ? String(n(c.target.amount)) : aed(c.target.amount)] as [string, string]] : []),
       ['Salesmen', all(s.salesmen, 'All salesmen', names.salesman)], ['Sales teams', all(s.teams, 'All teams', names.team)], ['Branches', all(s.branches, 'All branches', names.branch)], ['Customers', all(s.customers, 'All customers', names.customer)], ['Customer groups', all(s.customerGroups, 'All customer groups', names.group)], ['Items', all(s.items, 'All items', names.item)], ['Categories', all(s.categories, 'All categories', names.category)], ['Brands', all(s.brands, 'All brands', names.brand)],
@@ -63,6 +64,7 @@ function PolicyView({ id, choices, onClose, onAct, onChanged }: { id: string; ch
       rows={p.periods.map(x => ({ _id: x.start, period: periodName(x.start, x.end), v: x.versionNo, calc: n(x.calculated), appr: n(x.approved), held: x.held }))} /><p className="small muted">{t('A period with approved commission keeps its version until you choose to work it out again.')}</p></div>}
     {p.versions.length > 1 && <details open data-testid="cp-versions"><summary>{tCount(p.versions.length, 'version', 'versions')}</summary><DataTable compact cols={[{ key: 'v', label: 'Version', type: 'num' }, { key: 'from', label: 'Applies from', type: 'date' }, { key: 'how', label: 'How', wrap: true }, { key: 'why', label: 'Reason', wrap: true }, { key: 'by', label: 'By' }]} rows={p.versions.map(v => ({ _id: String(v.versionNo), v: v.versionNo, from: v.appliesFrom, how: howWords(v.config), why: v.reason, by: v.createdByName }))} /></details>}
     {p.history.length > 0 && <details data-testid="cp-history"><summary>{t('History')}</summary><DataTable compact cols={[{ key: 'at', label: 'When' }, { key: 'what', label: 'What' }, { key: 'by', label: 'By' }, { key: 'why', label: 'Reason', wrap: true }]} rows={p.history.map((h, i) => ({ _id: String(i), at: `${fmtDate(h.at.slice(0, 10))} ${new Date(h.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`, what: h.action, by: h.by, why: String(h.after?.reason ?? '') }))} /></details>}
+    <DocNotes kind="commission_policy" id={id} />
     {ask?.what === 'activate' && <Modal title={tf('Activate {name}?', { name: p.name })} onClose={() => setAsk(null)} testid="cp-activate-pop" actions={<><Btn onClick={() => setAsk(null)}>Cancel</Btn><Btn variant="primary" disabled={busy} onClick={() => void serverAct(() => com.policyStep(id, 'activate'), tf('{name} is active.', { name: p.name })).then(r => { if (r) done() })} data-testid="cp-activate-ok">Activate</Btn></>}><p>{howWords(c)}. {releaseWords(c)}.</p><p>{tf('Commission is worked out on sales from {date}.', { date: fmtDate(p.effectiveFrom) })}</p></Modal>}
     {ask?.what === 'deactivate' && <ReasonPop title={tf('Stop using {name}?', { name: p.name })} text={t('Sales from tomorrow earn nothing on it. What it earned until today stays.')} button="Stop using it" busy={busy} onClose={() => setAsk(null)} onOk={reason => void serverAct(() => com.policyStep(id, 'deactivate', { reason }), tf('{name} is no longer used.', { name: p.name })).then(r => { if (r) done() })} />}
     {ask?.what === 'recalculate' && <ReasonPop title="Work this period out again?" text={t('The period moves to the latest version. Any difference from what was approved waits for a new approval.')} button="Work it out again" busy={busy} onClose={() => setAsk(null)} onOk={reason => void serverAct(() => com.policyStep(id, 'recalculate', { reason, periodStart: ask.start }), 'The period was worked out again.').then(r => { if (r) done() })} />}
@@ -74,6 +76,7 @@ type Pop = { k: 'choose' } | { k: 'form'; first: PolicyIn; cur?: Policy } | { k:
 export function CommissionPolicies() {
   const onBar = useOnReportBar(), { idx } = useApp(), [list, reload] = useRead(com.policies, [idx.data]), [pop, setPop] = useState<Pop | null>(null), [test, setTest] = useState<{ draft?: PolicyIn; ids?: string[] } | null>(null)
   const rows = list?.rows ?? [], r = list?.rights, choices = list?.choices ?? null, exportBtn = usePageExport({ allow: !!r?.export, onBar, testid: 'cp-export' })
+  useNotesWaiting('commission_policy', id => setPop({ k: 'view', id }))
   return <div data-testid="cp-page"><PageHeader title="Commission Policies" subtitle={<span className="muted">{t('How each salesman earns: the rate, on what, for whom, and when it is released.')}</span>} actions={<>
     {r?.policies && <Btn variant="primary" icon={<Plus size={15} />} onClick={() => setPop({ k: 'choose' })} data-testid="cp-new">New policy</Btn>}{r?.policies && rows.length > 0 && <Btn icon={<FlaskConical size={15} />} onClick={() => setTest({ ids: rows.filter(p => p.status === 'Active').slice(0, 6).map(p => p.id) })} data-testid="cp-compare">Test and compare</Btn>}
     {r?.settings && list?.setting && <Btn icon={<Settings2 size={15} />} onClick={() => setPop({ k: 'settings' })} data-testid="cp-settings">Settings</Btn>}{exportBtn}</>} />

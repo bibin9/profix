@@ -129,9 +129,9 @@ export function Parts({ parts, lines, total, released, paidPct, share, credit }:
     <p className="small muted">{tf('Commission {total}, of which {released} is released.', { total: aed(total), released: aed(released) })} {paidPct !== undefined && tf('The invoice is {n}% paid.', { n: String(n(paidPct)) })} {share && n(share) !== 100 ? tf('This person gets {n}% of it.', { n: String(n(share)) }) : ''} {credit && n(credit) !== 100 ? tf('{n}% of the sale is theirs.', { n: String(n(credit)) }) : ''}</p>
   </>
 }
-export function EarningPop({ e, onClose, actions }: { e: Earning; onClose: () => void; actions?: ReactNode }) {
+export function EarningPop({ e, onClose, actions, remove }: { e: Earning; onClose: () => void; actions?: ReactNode; remove?: ReactNode }) {
   const { openDrawer } = useApp(), d = e.detail
-  return <Modal entry title={`${e.docNo} · ${e.salesman}`} onClose={onClose} testid="cm-earning" actions={<>{actions}{e.kind === 'invoice' && <Btn onClick={() => openDrawer({ kind: 'invoice', id: e.refId })} data-testid="cm-open-invoice">Open the invoice</Btn>}<Btn onClick={onClose}>Close</Btn></>}>
+  return <Modal entry title={`${e.docNo} · ${e.salesman}`} onClose={onClose} testid="cm-earning" remove={remove} actions={<>{actions}{e.kind === 'invoice' && <Btn onClick={() => openDrawer({ kind: 'invoice', id: e.refId })} data-testid="cm-open-invoice">Open the invoice</Btn>}<Btn onClick={onClose}>Close</Btn></>}>
     <KV items={[['Policy', e.policy ? `${e.policy} (${tf('version {n}', { n: e.versionNo ?? 1 })})` : t('Adjustment')], ['Period', periodName(e.periodStart, e.periodEnd)], ['Date', fmtDate(e.date)], ['Customer', e.customer ?? '—'], ['Branch', e.branch], ...(e.sellerId !== e.userId ? [['Sold by', e.seller] as [string, ReactNode]] : []),
       ['Calculation', <Status is={e.calculation} />], ['Release', <Status is={e.eligibility} />], ['Approval', <>{<Status is={e.approval} />} {e.sheet?.no}</>], ['Payment', <Status is={e.settlement} />],
       ['Commission', aed(e.calculated)], ['Released', aed(e.released)], ['Approved', aed(e.approved)], ['Paid', aed(n(e.settled) - n(e.inPayroll))], ...(d?.currency && n(d.rate) !== 1 ? [['Currency', tf('{currency} at {rate}', { currency: d.currency, rate: String(n(d.rate)) })] as [string, ReactNode]] : []), ...(e.reason ? [['Reason', e.reason] as [string, ReactNode]] : []), ...(d?.refNo ? [['Reference', d.refNo] as [string, ReactNode]] : [])]} />
@@ -140,7 +140,8 @@ export function EarningPop({ e, onClose, actions }: { e: Earning; onClose: () =>
 }
 export function EarningsTable({ rows, cols, empty, testid, onOpen, extra }: { rows: Earning[]; cols: (keyof typeof EARNING_COLS)[]; empty: string; testid: string; onOpen?: (e: Earning) => void; extra?: Col[] }) {
   const [open, setOpen] = useState<Earning | null>(null)
-  return <div data-testid={testid}><DataTable tools cols={[...cols.map(c => EARNING_COLS[c] as Col), ...(extra ?? [])]} rows={rows.map(earningRow)} onRowClick={r => (onOpen ?? setOpen)(r._e as Earning)} rowName={r => String(r.no)} empty={empty} />
+  // one amount on a phone's card: what is on this sheet, where that is a column of its own
+  return <div data-testid={testid}><DataTable tools cols={[...cols.map((c): Col => c === 'calculated' && cols.includes('amount') ? { ...EARNING_COLS.calculated, card: undefined } : EARNING_COLS[c]), ...(extra ?? [])]} rows={rows.map(earningRow)} onRowClick={r => (onOpen ?? setOpen)(r._e as Earning)} rowName={r => String(r.no)} empty={empty} />
     {open && <EarningPop e={open} onClose={() => setOpen(null)} />}</div>
 }
 export const salesCount = (k: number) => tCount(k, 'sale', 'sales')

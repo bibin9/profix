@@ -3700,6 +3700,12 @@ html.dark .p360-tip { color: #E6ECF6; }
   .dt-cardable .dt tbody td.acts-cell, .dt-cardable .dt tbody td.acts-cell:has(.row-key-act), .dt-cardable .dt tbody tr:hover td.acts-cell:has(.row-key-act) { width: auto; padding: 4px 0 0 !important; justify-content: flex-end; background: transparent !important; box-shadow: none !important; }
   .dt-cardable .dt tfoot tr { justify-content: space-between; align-items: baseline; margin: 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
   .dt-cardable .dt tfoot td { position: static !important; padding: 0 !important; background: transparent !important; border: 0 !important; white-space: normal; }
+  /* 28 Dec: a card list with more than one total says which is which, one under the other (they were amounts with no name) */
+  .dt-cardable .dt tfoot tr:has(td[data-total] ~ td[data-total]) { row-gap: 4px; }
+  .dt-cardable .dt tfoot tr:has(td[data-total] ~ td[data-total]) td { flex: 1 1 100%; }
+  .dt-cardable .dt tfoot tr:has(td[data-total] ~ td[data-total]) td[data-total] { display: flex; justify-content: space-between; gap: 12px; }
+  .dt-cardable .dt tfoot tr:has(td[data-total] ~ td[data-total]) td[data-total]::before { content: attr(data-total); color: var(--muted); font-weight: 500; }
+  .dt-cardable .dt tfoot tr:has(td[data-total] ~ td[data-total]) td:empty { display: none; }
 }
 /* the Details and Bank details cards share the narrow column on a wide screen */
 .profile-side { display: flex; flex-direction: column; min-width: 0; }
@@ -5037,6 +5043,7 @@ ul.cm-wrong { padding-inline-start: 18px; }
 .cm-chip-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cm-share-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .cm-share-row > :first-child { flex: 1 1 200px; max-width: 320px; min-width: 0; }
+.modal-body > .btn + .field, .modal-body > .btn + .muted + .field { margin-top: 12px; }
 .cm-pct { display: inline-flex; align-items: center; gap: 4px; }
 .cm-pct input { width: 74px; font-size: 15px; border: 1px solid var(--field-line); border-radius: 8px; padding: 7px 9px; background: var(--card); color: var(--text); }
 .cm-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; margin: 10px 0; }
@@ -5053,6 +5060,7 @@ ul.cm-wrong { padding-inline-start: 18px; }
 @media (max-width: 760px) {
   .cm-charts { grid-template-columns: 1fr; }
   .cm-bar > select, .cm-period, .cm-period > select { flex: 1 1 100%; width: 100%; }
+  .cm-bar > .seg { display: grid; grid-template-columns: 1fr 1fr; flex: 1 1 100%; }
   .cm-period > input { flex: 1 1 45%; min-width: 0; }
   .cm-rates thead { display: none; }
   .cm-rates tr { display: grid; grid-template-columns: 1fr 1fr 44px; gap: 6px; padding: 8px 0; border-bottom: 1px solid var(--line); }
