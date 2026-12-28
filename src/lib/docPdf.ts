@@ -78,7 +78,8 @@ async function paperPdf(doc: Document, f: HTMLIFrameElement, title: string): Pro
   const { default: html2canvas } = await import('html2canvas-pro')
   const page = doc.querySelector<HTMLElement>('.pp')!
   // the page starts at its own top edge and is only as tall as what is on it
-  const fix = doc.createElement('style'); fix.textContent = 'body{background:#fff!important}.pp{min-height:0!important;margin:0!important;width:794px!important}.pp-main{padding-left:53px!important;padding-right:53px!important}'
+  // the page's typeface goes up to 600: plain bold (700) would be measured in one weight and painted in another
+  const fix = doc.createElement('style'); fix.textContent = ':where(b,strong,h1,h2,h3,th){font-weight:600}body{background:#fff!important}.pp{min-height:0!important;margin:0!important;width:794px!important}.pp-main{padding-left:53px!important;padding-right:53px!important}'
   doc.head.appendChild(fix)
   // whole-pixel columns: a fraction of a pixel between two filled cells shows as a line
   for (const t of Array.from(page.querySelectorAll('table'))) {
@@ -123,6 +124,13 @@ async function paperPdf(doc: Document, f: HTMLIFrameElement, title: string): Pro
   return imagesPdf(pages, title)
 }
 
+/** The picture is painted with the fonts of the app's own page, while the words are placed with the fonts of the document. A
+ *  weight the app has not shown yet (the first PDF after signing in) would be painted in another typeface, with the spaces
+ *  between words lost: so every weight the document uses is loaded in the app first. */
+async function sameFonts(doc: Document) {
+  const text = doc.body.textContent || ' '
+  try { await Promise.all(Array.from(doc.fonts).filter(f => f.status === 'loaded').map(f => document.fonts.load(`${f.style} ${f.weight} 16px ${f.family}`, text))) } catch { /* no font loading API */ }
+}
 /** The document's printable HTML as a PDF file. */
 export async function htmlToPdf(html: string, title = ''): Promise<Uint8Array> {
   const { default: html2canvas } = await import('html2canvas-pro')
@@ -139,6 +147,7 @@ export async function htmlToPdf(html: string, title = ''): Promise<Uint8Array> {
     await new Promise(r => setTimeout(r, 30))
     await Promise.all(Array.from(doc.images).map(im => im.complete ? null : new Promise(r => { im.onload = im.onerror = r })))
     try { await (doc as Document & { fonts?: FontFaceSet }).fonts?.ready } catch { /* no font loading API */ }
+    await sameFonts(doc)
     if (doc.querySelector('.pp')) { f.style.width = `${FULL_W}px`; return await paperPdf(doc, f, title) }
     const body = doc.body
     const total = Math.ceil(Math.max(body.scrollHeight, doc.documentElement.scrollHeight))

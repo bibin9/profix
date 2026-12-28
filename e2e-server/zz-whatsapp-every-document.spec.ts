@@ -118,6 +118,8 @@ for (const phone of [false, true]) {
     test.setTimeout(180_000); await page.setViewportSize(size); await signIn(page, 'aisha'); const opened = await catchWhatsApp(page)
     await record(page, 'sales/orders', { kind: 'so', id: so.id }); await expect(page.getByTestId('so-wa')).toHaveCount(1); await page.getByTestId('so-wa').scrollIntoViewIfNeeded(); await shot(page, `${at}-order`)
     expect(await send(page, opened, 'so-wa', `${at}-order-popup`, [`sales order ${so.docNo}`], '+971 50 123 4567')).toContain('wa.me/971501234567?text=Dear')
+    // the very first PDF after signing in: the document's bold weight is loaded where it is drawn, so the words keep their spaces
+    expect(await page.evaluate(() => [...document.fonts].filter(f => /IBM Plex Sans"?$/.test(f.family) && f.status === 'loaded').map(f => f.weight))).toEqual(expect.arrayContaining(['400', '600']))
     await fromViewer(page, opened, 'so-print', `${at}-order-from-viewer`, [`sales order ${so.docNo}`])
     await fromList(page, 'sales/delivery-notes', dn.docNo); await send(page, opened, 'dn-wa', `${at}-delivery-note`, [`delivery note ${dn.docNo}`], '+971 50 123 4567')
     await fromViewer(page, opened, 'dn-print', `${at}-delivery-note-viewer`, [`delivery note ${dn.docNo}`])
@@ -202,7 +204,7 @@ test('on a phone the PDF and the message go straight into the share sheet; on a 
     expect((await shared(page))[0]).toMatchObject({ names: [`${so.docNo}.pdf`], text: expect.stringContaining(so.docNo) }); expect((await shared(page))[0]!.size).toBeGreaterThan(8_000)
     // a report on the phone: the PDF is ticked and goes the same way
     if (touch) {
-      await page.goto('/#/reports/receivables-aging'); await page.reload(); await page.getByTestId('share-whatsapp').click(); await expect(page.getByTestId('wa-attach-pdf')).toBeChecked(); await expect(page.getByTestId('wa-attach')).not.toBeChecked()
+      await signIn(page, 'layla'); await page.goto('/#/reports/receivables-aging'); await page.reload(); await page.getByTestId('share-whatsapp').click(); await expect(page.getByTestId('wa-attach-pdf')).toBeChecked(); await expect(page.getByTestId('wa-attach')).not.toBeChecked()
       await expect(page.getByTestId('wa-pdf-making')).toHaveCount(0, { timeout: 30_000 }); await page.getByTestId('wa-send').click()
       await expect.poll(async () => (await shared(page)).length).toBe(1); expect((await shared(page))[0]!.names[0]).toMatch(/\.pdf$/)
     }

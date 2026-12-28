@@ -4891,6 +4891,8 @@ html[dir="rtl"] .dt tr[data-testid^="vat-row-"] td:first-child { unicode-bidi: i
 .tf select[data-testid="vat-period"] { max-width: 220px; }
 
 /* ---- 28 Dec: WhatsApp on every document ---- */
+/* Print and WhatsApp stay side by side when the row wraps */
+.btn-pair { display: inline-flex; gap: 8px; align-self: flex-end; }
 /* the report popup: each label clear of the box above and below it */
 [data-testid=report-wa-popup] .modal-body > .field { gap: 6px; margin-bottom: 14px; }
 [data-testid=report-wa-popup] .modal-body > .check { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
