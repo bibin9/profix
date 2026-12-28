@@ -11,7 +11,7 @@ import { ADD_MANY_EVENT, CATEGORY_EVENT, LEAVE_EVENT } from '../components/Selec
 import { Trash2, Plus, Minus, MoreHorizontal, ListPlus, ListChecks, Lock, BetweenHorizontalStart, AlertTriangle } from 'lucide-react'
 import { ItemPicker, type Basket, type PickEntry } from '../components/ItemPicker'
 import { useApp } from '../lib/store'
-import { backspaceLeaves, byMouse, fieldsOf, goBack, goTo, isField, isRemoveKey, leaveLines, onTouch, roomBelow } from '../lib/gridKeys'
+import { backspaceLeaves, byMouse, clearsAndLeaves, emptyBox, fieldsOf, goBack, goTo, isField, isInsertKey, isRemoveKey, leaveLines, onLineButton, onTouch, roomBelow, spacePresses } from '../lib/gridKeys'
 import { useLineUndo } from '../lib/lineUndo'
 import { namedLikeDiscount } from '../lib/itemChecks'
 import { getLang, t as tr, tf as tfsel, tAccount, tMemo } from '../lib/i18n'
@@ -383,17 +383,22 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaul
           last line, and on a line just picked, it starts a new line (28 Dec). Tab moves along the line. */}
       <table className="dt line-table line-cards" onKeyDown={e => {
         // client notes 17 Dec (1.1): Insert on a line: the next item goes in above it
-        if (e.key === 'Insert' && !e.altKey && !e.ctrlKey && !e.metaKey) {
+        if (isInsertKey(e)) {
           const n = Number((e.target as HTMLElement).closest('tr')?.getAttribute('data-line'))
           if (Number.isInteger(n) && n >= 0) { e.preventDefault(); setInsertAt(n); focusAdd() }
           return
         }
         const td = (e.target as HTMLElement).closest('td'), row = (e.target as HTMLElement).closest<HTMLElement>('tr[data-sku]')
-        if (!td || !row || !isField(e.target)) return
+        // Tab can stop at the end of a line on one of its buttons ("18 available"): the line's keys work there too, and Space presses it
+        const button = !onTouch() && onLineButton(e.target)
+        if (!td || !row || !(button || isField(e.target))) return
+        if (button && spacePresses(e.nativeEvent)) return
         const sku = row.dataset.sku!, gone = lines.findIndex(l => l.sku === sku)
         /** takes the line off, and leaves Undo, as Remove selected does */
         const takeOff = () => { setUndo({ removed: [{ at: gone, line: lines[gone]! }] }); onChange(lines.filter(l => l.sku !== sku)) }
         const mine = fresh.current?.sku === sku ? fresh.current : null
+        // the cursor went on into the line: Backspace no longer takes the line off, it goes back box by box and on to the line above
+        if (mine && (fieldsOf(row)[0] !== e.target || e.key === 'Tab')) mine.own = false
         if (!onTouch() && isRemoveKey(e)) {
           e.preventDefault()
           if (gone < 0 || locks?.(sku)?.keep || locks?.(sku)?.all) return
@@ -402,6 +407,8 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaul
           if (near) goLine(near.sku); else setTimeout(focusAdd, 0)
           return
         }
+        // the description typed on a line just picked: the first Backspace only clears it, as the next one takes the line off
+        if (!onTouch() && mine?.own && fieldsOf(row)[0] === e.target && clearsAndLeaves(e.nativeEvent)) { e.preventDefault(); emptyBox(e.target as HTMLTextAreaElement); return }
         // Backspace on a line just picked, with nothing more to clear in its first box: the wrong item goes, to pick another
         if (!onTouch() && mine?.own && gone === lines.length - 1 && fieldsOf(row)[0] === e.target && !locks?.(sku)?.keep && backspaceLeaves(e.nativeEvent)) { e.preventDefault(); fresh.current = null; takeOff(); startLine(); return }
         // on a phone, as before: Enter works from the number boxes only
@@ -477,6 +484,10 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaul
               insight={server && (side === 'sell' || side === 'buy') ? `${side === 'sell' ? 'sales' : 'purchase'}:${party ?? ''}` : ''} /></td></tr>}
         </tbody>
       </table>
+      {/* 28 Dec (client): Tab past the last box of the last line stops here, so Enter still starts a new line below */}
+      {lines.length > 0 && !newLine && <button type="button" className="link line-end" data-line-end="" onClick={startLine} data-testid="line-end"
+        onKeyDown={e => { if (isRemoveKey(e)) { e.preventDefault(); const last = lines[lines.length - 1]!; linesBox.current?.querySelector<HTMLElement>(`tr[data-sku="${CSS.escape(last.sku)}"] textarea, tr[data-sku="${CSS.escape(last.sku)}"] input`)?.dispatchEvent(new KeyboardEvent('keydown', { key: 'd', ctrlKey: true, bubbles: true, cancelable: true })) } }}>
+        <Plus size={14} aria-hidden /> {tr('New line')} <kbd>Enter</kbd></button>}
       {lots && server && <LotGapNote gap={lotGap(idx.data, idx.items, lines)} testid="line-lot-gap" />}
     </div>
   )
