@@ -1,3 +1,4 @@
+import { DocNotes } from '../components/DocNotes'
 import { ProgressStrip, payrollSteps } from './ProgressPanel'
 import { LeavePanel } from './LeaveForm'
 import type { DraftEdit } from '../lib/server'
@@ -103,6 +104,7 @@ export function PayrollView({ id }: { id: string }) {
         <tfoot><tr><td>Total ({r.lines.length})</td><td className="num">{fmtNum(r.lines.reduce((s, l) => s + l.basic, 0))}</td><td className="num">{fmtNum(r.lines.reduce((s, l) => s + l.housing + l.transport + l.other, 0))}</td><td className="num">{fmtNum(t.overtime)}</td>{t.commission > 0 && <td className="num">{fmtNum(t.commission)}</td>}<td /><td className="num">{fmtNum(t.deductions)}</td><td className="num">{fmtNum(t.net)}</td><td /></tr></tfoot>
       </table></div>
       {/* 17 Dec: its system information too, as on every document */}
+      <DocNotes kind="payroll_run" id={r.id} />
       <RecordDetails ledger={r.status !== 'Draft'}>{r.status !== 'Draft' && <Section title="Finance posting"><Postings sourceId={r.id} /></Section>}<History docId={r.id} kind="payroll_run" /></RecordDetails>
     </Drawer>
   )

@@ -156,6 +156,8 @@ test('invoice: Find items opens over the document, keeps focus to itself, and gi
   await expect(picker.getByTestId('ip-search')).toBeFocused()
   // only the top panel is live: the invoice under it is inert
   expect(await page.locator('.drawer[aria-modal="true"]').last().evaluate(e => !!e.closest('[inert]'))).toBe(true)
+  // the item list is read when the picker opens: Tab once its rows are there, not while they are being drawn
+  await settle(page)
   await tabRound(page, 'Tab', 20); await tabRound(page, 'Shift+Tab', 20)
   await shot(page, 'r15-after-find-items-nested')
   await picker.getByTestId('ip-close').click()
