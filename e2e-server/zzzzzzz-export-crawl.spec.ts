@@ -43,10 +43,15 @@ for (const [who, role] of [['layla', 'owner'], ['arjun', 'finance'], ['aisha', '
       await page.waitForTimeout(250)
       const old: string[] = []
       for (const b of OLD) if (await page.locator('main, header').getByRole('button', { name: b, exact: true }).locator('visible=true').count()) old.push(b)
-      const triggers = await page.locator('.export-trigger:visible').count()
+      // a screen that is still settling (Report Builder) can draw its Export button again, or take it away, between the count
+      // and the click: look again then, instead of waiting for a button that is gone until the whole test times out
+      let triggers = await page.locator('.export-trigger:visible').count(), opened = false
+      for (let go = 0; triggers === 1 && !opened && go < 4; go++) {
+        opened = await page.locator('.export-trigger:visible').click({ timeout: 3000 }).then(() => true, () => false)
+        if (!opened) triggers = await page.locator('.export-trigger:visible').count()
+      }
       let items: string[] = []
       if (triggers === 1) {
-        await page.locator('.export-trigger:visible').click()
         items = await page.locator('.export-pop [role="menuitem"]').allInnerTexts()
         if (SHOTS) await page.screenshot({ path: `${SHOTS}/crawl-${role}-${path.replace('/', '-')}.png` })
         await page.keyboard.press('Escape')

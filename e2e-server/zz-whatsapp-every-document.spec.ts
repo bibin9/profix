@@ -50,7 +50,7 @@ const tidy = async (page: Page, box: string) => {
 }
 /** The popup: the message names the document, the PDF is made, and Open in WhatsApp opens the chat and hands over the PDF. */
 const send = async (page: Page, opened: string[], button: string, name: string, says: (string | RegExp)[], to?: string) => {
-  await unfold(page, button); const b = page.getByTestId(button).last(); await b.scrollIntoViewIfNeeded(); await b.click()
+  await unfold(page, button); await page.getByTestId(button).last().click() // the click scrolls there itself, and waits when the page is drawn again
   const m = page.getByTestId('wa-modal'); await expect(m).toBeVisible()
   await expect(m.getByTestId('wa-pdf-view')).toBeVisible({ timeout: 30_000 })
   for (const s of says) await expect(m.getByTestId('wa-text')).toHaveValue(typeof s === 'string' ? new RegExp(s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i') : s)
