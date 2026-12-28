@@ -1093,7 +1093,7 @@ export function GroupSelect({ opts, value, onChange, testid, exclude, canAdd }: 
   }} data-testid={testid}>{canAdd && <option value="__new__">+ New group…</option>}{shown.map(o => <option key={o.group.id} value={o.group.id}>{'\u00a0\u00a0\u00a0'.repeat(o.depth)}{o.group.name}</option>)}</select>
   if (!canAdd) return list
   return <span className="ms-pick">{list}
-    {adding && <Modal title="New account group" onClose={close} actions={<><Btn onClick={close}>Cancel</Btn>
+    {adding && <Modal help="finance:accounts#Add a group or sub-group" title="New account group" onClose={close} actions={<><Btn onClick={close}>Cancel</Btn>
       <Btn variant="primary" disabled={!adding.name.trim() || !adding.parentId} onClick={save} data-testid={testid ? `${testid}-new-save` : 'grp-new-save'}>Add</Btn></>}>
       <div className="form-grid flat">
         <Field label="Group name" required><input autoFocus value={adding.name} onChange={e => setAdding({ ...adding, name: e.target.value })} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); save() } }} data-testid={testid ? `${testid}-new-name` : 'grp-new-name'} /></Field>

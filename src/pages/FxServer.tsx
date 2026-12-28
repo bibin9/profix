@@ -66,7 +66,7 @@ export function CurrencyMasterSection({ onAdded }: { onAdded?: (code: string) =>
           <Field label="Active" hint={edit.base ? 'The base currency is always active.' : 'An inactive currency is not offered on new documents.'}><input type="checkbox" checked={edit.active} disabled={edit.base} onChange={e => setEdit({ ...edit, active: e.target.checked })} data-testid="cur-active" /></Field>
         </div>
       </Modal>}
-      {adding && <Modal title="New currency" onClose={() => setAdding(null)} actions={<><Btn variant="primary" disabled={busy || !addOk} onClick={add} data-testid="cur-new-save">Add</Btn><Btn onClick={() => setAdding(null)}>Cancel</Btn></>}>
+      {adding && <Modal help="finance:currencies#Set a rate" title="New currency" onClose={() => setAdding(null)} actions={<><Btn variant="primary" disabled={busy || !addOk} onClick={add} data-testid="cur-new-save">Add</Btn><Btn onClick={() => setAdding(null)}>Cancel</Btn></>}>
         <div className="form-grid">
           <Field label="ISO code" required hint="Three letters, e.g. KWD"><input autoFocus maxLength={3} value={adding.code} onChange={e => { const code = e.target.value.toUpperCase(); setAdding({ ...adding, code, decimals: adding.dpSet ? adding.decimals : String(currencyDp(code)) }) }} data-testid="cur-new-code" /></Field>
           <Field label="Name" required><input value={adding.name} onChange={e => setAdding({ ...adding, name: e.target.value })} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); add() } }} data-testid="cur-new-name" /></Field>
