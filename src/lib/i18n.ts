@@ -40,6 +40,7 @@ import { DN_AR } from './i18n-dn'
 import { DEC22_AR } from './i18n-dec22'
 import { DEC23_AR } from './i18n-dec23'
 import { DEC26_AR } from './i18n-dec26'
+import { COMMISSION_AR } from './i18n-commission'
 import { FREEZE_AR } from './i18n-freeze'
 import { UAT26_AR } from './i18n-uat26'
 import { FORMS26_AR } from './i18n-forms26'
@@ -243,6 +244,7 @@ for (const [k, v] of Object.entries(AUDIT_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(DN_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(DEC22_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(DEC26_AR)) if (!(k in AR)) AR[k] = v
+for (const [k, v] of Object.entries(COMMISSION_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(FREEZE_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(UAT26_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(FORMS26_AR)) if (!(k in AR)) AR[k] = v
