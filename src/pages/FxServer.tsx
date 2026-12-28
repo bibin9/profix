@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { DocWhatsApp } from '../components/WhatsApp'
 import { DateSlicer } from '../components/DateSlicer'
 import { Pencil, Ban, Printer, Plus } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -103,7 +104,8 @@ ${rows.map(x => `<tr><td>${fmtDate(String(x.date))}</td><td>${x.kind}</td><td>${
         <label className="tf"><span>To</span><input type="date" value={to} onChange={e => setTo(e.target.value)} data-testid="fxr-to" /></label>
         <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} />
         <label className="tf"><span>Currency</span><select value={cur} onChange={e => setCur(e.target.value)} data-testid="fxr-currency"><option value="">{tx('All currencies')}</option>{[...new Set([...currencies, ...(cur ? [cur] : [])])].map(c => <option key={c} value={c}>{c}</option>)}</select></label>
-        {r && <Btn icon={<Printer size={16} />} onClick={print} data-testid="fxr-print">Print</Btn>}
+        {r && <span className="btn-pair"><Btn icon={<Printer size={16} />} onClick={print} data-testid="fxr-print">Print</Btn>
+          <DocWhatsApp testid="fxr-wa" print={print} doc={() => ({ label: 'Exchange gain and loss report', no: `${fmtDate(from)} to ${fmtDate(to)}`, docId: 'fx-gain-loss', file: `Exchange-gain-loss-${from}-${to}` })} /></span>}
       </div>
       {err && <p className="banner warn small">{err}</p>}
       {r && <p className="small" data-testid="fxr-totals">Realised <b className={n(r.realised) < 0 ? 'neg' : 'pos'}>{fmtAED(n(r.realised))}</b> (4300) · Unrealised <b className={n(r.unrealised) < 0 ? 'neg' : 'pos'}>{fmtAED(n(r.unrealised))}</b> (4310) · Net <b>{fmtAED(n(r.net))}</b></p>}

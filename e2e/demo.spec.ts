@@ -1777,6 +1777,13 @@ test('point of sale and variants: variant stock grid, open a shift, scan a varia
   await shot(page, `148-point-of-sale-${info.project.name}`)
   await page.getByTestId('pos-charge').click()
   await expect(page.getByTestId('pos-last')).toContainText('change AED 41.72')
+  // 28 Dec: the receipt goes to WhatsApp from the till as well
+  await page.getByTestId('pos-wa').click()
+  await expect(page.getByTestId('wa-pdf-view')).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByTestId('wa-text')).toHaveValue(/receipt/)
+  await shot(page, `148b-till-receipt-whatsapp-${info.project.name}`)
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  await page.getByTestId('pos-wa').scrollIntoViewIfNeeded(); await shot(page, `148c-till-${info.project.name}`)
   await page.getByTestId('pos-close').click()
   await expect(page.getByTestId('pos-expected')).toHaveText('AED 358.28')
   await page.getByTestId('pos-counted').fill('358.28')

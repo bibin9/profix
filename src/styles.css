@@ -4913,6 +4913,25 @@ html[dir="rtl"] .dt tr[data-testid^="vat-row-"] td:first-child { unicode-bidi: i
 /* the tax period is read whole on a phone too */
 .tf select[data-testid="vat-period"] { max-width: 220px; }
 
+/* ---- 28 Dec: WhatsApp on every document ---- */
+/* Print and WhatsApp stay side by side when the row wraps */
+.btn-pair { display: inline-flex; gap: 8px; align-self: flex-end; }
+/* the report popup: each label clear of the box above and below it */
+[data-testid=report-wa-popup] .modal-body > .field { gap: 6px; margin-bottom: 14px; }
+[data-testid=report-wa-popup] .modal-body > .check { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+[data-testid=report-wa-popup] textarea { width: 100%; }
+/* the eye sits level with the words */
+.wa-attach-pdf .link, .wa-link-pdf .link { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; flex: none; }
+@media (max-width: 760px) {
+  /* Preview, Email and WhatsApp keep to one line when they fit it, each as wide as its words need */
+  .drawer-top-actions:has(> .btn-wa) > .btn { flex: 1 1 auto; padding-inline: 8px; }
+  /* the viewer: the title with its close button, then the buttons in even rows from edge to edge */
+  .doc-bar { position: relative; } .doc-bar h2 { padding-inline-end: 44px; } .doc-acts { width: 100%; }
+  .doc-acts > .btn { flex: 1 1 28%; justify-content: center; padding-inline: 8px; white-space: nowrap; }
+  .doc-acts > [data-testid=doc-close] { position: absolute; top: 6px; inset-inline-end: 8px; }
+  .wa-modal .modal-actions { flex-wrap: wrap; }
+}
+
 /* 28 Dec (client: nothing jumps out of its box): in a panel, a long item name and its batches take a second line when the
    table is short of room, so the table keeps inside its card. A table with room looks as before. */
 @media (min-width: 761px) {
