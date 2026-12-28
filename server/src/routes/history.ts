@@ -149,12 +149,18 @@ async function ownSteps(tx: Tx, companyId: string, kind: HistoryKind, id: string
   return out
 }
 
-export async function docHistory(tx: Tx, p: Principal, kind: HistoryKind, id: string): Promise<HistoryRow[]> {
+/** The document, for someone who may open it: its module, its branch and, for a CRM record, the CRM's rule. Refused or not found otherwise. */
+export async function openDoc(tx: Tx, p: Principal, kind: HistoryKind, id: string) {
   const d: DocDef = DOCS[kind]
   if (!mayView(p, d)) throw forbidden('Your role cannot see this document.')
   const row = await readDoc(tx, p.companyId, d, id)
   if (!row) throw notFound('Document')
   if (!branchOk(p, row.branches as (string | null)[]) || !(await crmOk(tx, p, kind, id))) throw notFound('Document')
+  return row
+}
+
+export async function docHistory(tx: Tx, p: Principal, kind: HistoryKind, id: string): Promise<HistoryRow[]> {
+  const row = await openDoc(tx, p, kind, id)
   const docNo = String(row.docNo ?? '')
   const out = await ownSteps(tx, p.companyId, kind, id, row)
 
