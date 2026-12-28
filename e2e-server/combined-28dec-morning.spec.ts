@@ -44,7 +44,9 @@ const neat = async (page: Page, box: Locator, what: string) => {
     const b = el.getBoundingClientRect(), out: string[] = [], say = (x: Element) => x.getAttribute('data-testid') ?? (x.textContent ?? '').trim().slice(0, 30)
     const parts = [...el.querySelectorAll('button, input, select, textarea, .packs-said, .lot-said')].filter(x => x.getBoundingClientRect().width > 0 && !x.closest('.dt-scroll, .table-wrap, .card-del, .drawer-foot, .ed-bar') || x.matches('.packs-said, .lot-said'))
     for (const x of parts) { const r = x.getBoundingClientRect(); if (r.left < b.left - 1 || r.right > b.right + 1) out.push(`${say(x)} is outside`); if (x.scrollWidth > x.clientWidth + 1 && x.tagName === 'BUTTON' && !x.classList.contains('link') && !/-preview$/.test(say(x)) /* the eye's larger tap area is not its picture */) out.push(`${say(x)} is cut`) }
-    parts.forEach((x, i) => parts.slice(i + 1).forEach(y => { if (x.contains(y) || y.contains(x)) return; const p = x.getBoundingClientRect(), q = y.getBoundingClientRect(); if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > 2 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 2) out.push(`${say(x)} lies over ${say(y)}`) }))
+    // on a phone a saved document scrolls under its title, which stays: what has gone behind the title does not lie over its buttons
+    const head = (x: Element) => !!x.closest('.drawer-head') && getComputedStyle(x.closest('.drawer-head')!).position === 'sticky'
+    parts.forEach((x, i) => parts.slice(i + 1).forEach(y => { if (x.contains(y) || y.contains(x) || head(x) !== head(y)) return; const p = x.getBoundingClientRect(), q = y.getBoundingClientRect(); if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > 2 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 2) out.push(`${say(x)} lies over ${say(y)}`) }))
     return out
   }), what).toEqual([])
 }
