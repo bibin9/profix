@@ -1,3 +1,4 @@
+import { DocNotes } from '../components/DocNotes'
 import { lotGap } from '../lib/lots'
 import { qtyInPacks } from '../lib/units'
 import { Eye } from 'lucide-react'
@@ -46,16 +47,17 @@ export function STEView({ id }: { id: string }) {
             <td data-stack-label={tx(count ? 'Difference' : 'Quantity')} className="num">{count ? (l.qty > 0 ? '+' : '') + fmtQty(l.qty) : fmtQty(l.qty)}</td><td data-stack-label={tx('Unit cost')} className="num">{m ? fmtAED(c) : ''}</td><td data-stack-label={tx('Value')} className="num">{m ? fmtAED(worth) : ''}</td>
             <td data-stack-label={tx('Lots / serials')} className="small">{lots || (units.length ? units.slice(0, 3).join(', ') + (units.length > 3 ? ` +${units.length - 3}` : '') : '')}</td></tr> })}</tbody></table>
       <Attachments docType="adjustment" docId={e.id} canAdd={can('inventory', 'create')} />
+      <DocNotes kind="adjustment" id={e.id} />
       <RecordDetails><Section title="Finance posting"><Postings sourceId={e.id} /></Section>
       <History docId={e.id} kind="adjustment" /></RecordDetails>
     </Drawer>
   )
 }
 
-export function STENew({ purpose, draft, projectId, branchId }: { purpose: 'Material Issue' | 'Material Receipt' | 'Damage'; draft?: DraftEdit; projectId?: string; branchId?: string }) {
+export function STENew({ purpose, draft, projectId, branchId, start }: { purpose: 'Material Issue' | 'Material Receipt' | 'Damage'; draft?: DraftEdit; projectId?: string; branchId?: string; /** 28 Dec: what Copy on a saved document starts it with */ start?: Record<string, unknown> }) {
   const { idx, act, user, openDrawer, busy, server, serverAct } = useApp()
   // BR-104 stage 3: opened again from a saved draft, the form starts with what was saved
-  const df = (draft?.form ?? {}) as Partial<{ wh: string; lines: EditLine[]; reason: string; type: string; account: string; project: string }>
+  const df = (draft?.form ?? start ?? {}) as Partial<{ wh: string; lines: EditLine[]; reason: string; type: string; account: string; project: string }>
   const damage = purpose === 'Damage'
   const issue = purpose === 'Material Issue' || damage
   const [wh, setWh] = useState(df.wh ?? ((branchId && firstStore(idx.data.warehouses.filter(w => w.branchId === branchId), 'all')) || (idx.data.warehouses[0]?.id ?? '')))
@@ -124,7 +126,7 @@ export function LCVView({ id }: { id: string }) {
   const alsoOn = (a: typeof l.alloc[number]) => others.reduce((s, v) => s + (v.alloc.find(b => lineKey(v, b) === lineKey(l, a))?.perUnit ?? 0), 0)
   const owedOn = l.payableAccount ? `${l.payableAccount} · ${idx.data.accounts.find(a => a.code === l.payableAccount)?.name ?? ''}` : ''
   return (
-    <Drawer wide title={<>{l.no} · Landed cost <StatusBadge status="Posted" /></>} subtitle={<>{l.receiptNo}{orders ? <> on {orders}</> : <> · {tx('Without an order')}</>} · {tx('Goods supplier')}: <ProfileLink type="suppliers" id={goods} /></>}
+    <Drawer wide del={{ type: 'landed_cost', id: l.id }} title={<>{l.no} · Landed cost <StatusBadge status="Posted" /></>} subtitle={<>{l.receiptNo}{orders ? <> on {orders}</> : <> · {tx('Without an order')}</>} · {tx('Goods supplier')}: <ProfileLink type="suppliers" id={goods} /></>}
       head={<DocFacts items={[['Date', fmtDate(l.date)], ['Goods receipt', l.receiptNo], ['Purchase orders', orders || tx('None: received without an order')], ['Goods supplier', idx.suppliers.get(goods)?.name ?? '—'], l.payableAccount ? ['Charges owed on', owedOn] : ['Charges billed by', idx.suppliers.get(l.supplierId)?.name ?? '—'], [l.payableAccount ? 'Reference' : 'Charges invoice number', l.supplierRef || '—']]} />}
       aside={<AsideBlock title="Charges"><AsideRow label="Total">{fmtAED(total)}</AsideRow><AsideRow label="Spread by">{l.method === 'qty' ? 'Quantity' : 'Value'}</AsideRow>{l.payableAccount
         ? <AsideRow label="Owed on"><span data-testid="lcv-owed-on">{owedOn}</span></AsideRow>
@@ -138,6 +140,7 @@ export function LCVView({ id }: { id: string }) {
         <tfoot><tr><td><b>{tx('Total')}</b></td><td /><td /><td /><td /><td className="num" data-stack-label={tx('Charges added')}><b data-testid="lcv-added-total">{fmtAED(round2(added.reduce((s, x) => s + x, 0)))}</b></td><td /><td /></tr></tfoot></table></Section>
       {/* 17 Dec: a landed cost posts (the charges onto stock), so it shows its ledger entries like every posted document */}
       <RelatedDocs type="landed" id={l.id} />
+      <DocNotes kind="landed_cost" id={l.id} />
       <RecordDetails ledger={!server || can('finance', 'view')}>{(!server || can('finance', 'view')) && <Section title="Finance posting">{server ? <ServerPostings sourceId={l.id} /> : <Postings sourceId={l.id} />}</Section>}
         <History docId={l.id} /></RecordDetails>
     </Drawer>
@@ -147,11 +150,11 @@ export function LCVView({ id }: { id: string }) {
 /** The charges a new landed cost starts with. */
 const FIRST_CHARGES: ReviewCharge[] = [['Freight', true], ['Customs duty', false], ['Clearing and handling', true]].map(([label, vat]) => ({ label: label as string, vat: vat as boolean, supplierId: '', supplierInvoiceNo: '', amount: '' }))
 
-export function LCVNew({ receiptNo, draft }: { receiptNo?: string; draft?: DraftEdit }) {
+export function LCVNew({ receiptNo, draft, start }: { receiptNo?: string; draft?: DraftEdit; /** 28 Dec: what Copy on a saved document starts it with */ start?: Record<string, unknown> }) {
   const { idx, act, user, openDrawer, busy, server, serverAct } = useApp()
   // BR-104 stage 3: opened again from a saved draft, the form starts with what was saved. A draft kept before 27 Dec has one
   // supplier and invoice for all its charges, and its amounts as numbers.
-  const df = (draft?.form ?? {}) as Partial<{ rno: string; sup: string; ref: string; method: 'value' | 'qty'; charges: (Partial<ReviewCharge> & { label: string; amount: number | string; vat: boolean })[] }>
+  const df = (draft?.form ?? start ?? {}) as Partial<{ rno: string; sup: string; ref: string; method: 'value' | 'qty'; charges: (Partial<ReviewCharge> & { label: string; amount: number | string; vat: boolean })[] }>
   const open = landedReceipts(idx.data)
   const [rno, setRno] = useState(df.rno ?? receiptNo ?? open[0]?.r.no ?? '')
   const sel = open.find(x => x.r.no === rno)
@@ -176,7 +179,7 @@ export function LCVNew({ receiptNo, draft }: { receiptNo?: string; draft?: Draft
     <Drawer wide title={draftTitle(draft, 'landed cost', 'Add landed cost')} subtitle="Freight, customs duty and clearing on a shipment become part of what the goods cost"
       footer={<Actions><Btn perm={['procurement', 'post']} variant="primary" title={landed.gap || undefined} disabled={busy || !sel || !value || !!landed.gap} onClick={save} data-testid="lcv-save">{server ? tf('Save landed cost of {amt}', { amt: fmtAED(total) }) : <>Add {fmtAED(total)} to the goods</>}</Btn></Actions>}>
       <div className="form-grid">
-        <Field label="Goods receipt"><select value={rno} onChange={e => setRno(e.target.value)} data-testid="lcv-receipt">{open.map(x => <option key={x.r.no} value={x.r.no}>{x.r.no} · {x.poNo || tx('Without an order')} · {idx.suppliers.get(x.supplierId)?.name} · {fmtDate(x.r.date)}</option>)}</select></Field>
+        <Field label="Goods receipt"><select value={rno} onChange={e => setRno(e.target.value)} data-testid="lcv-receipt">{!rno && <option value="">{tx('Choose…')}</option>}{open.map(x => <option key={x.r.no} value={x.r.no}>{x.r.no} · {x.poNo || tx('Without an order')} · {idx.suppliers.get(x.supplierId)?.name} · {fmtDate(x.r.date)}</option>)}</select></Field>
         <Field label="Charges billed by" hint="Fills every charge below. Change it on a charge that another supplier bills."><MasterSelect kind="supplier" value={shared.supplierId} onChange={v => landed.setShared({ supplierId: v })} testid="lcv-supplier"><option value="">{tx('Choose…')}</option>{idx.data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect></Field>
         {sel && <Field label="Goods supplier"><input readOnly value={idx.suppliers.get(sel.supplierId)?.name ?? ''} data-testid="lcv-goods-supplier" /></Field>}
         <Field label="Charges invoice number"><input value={shared.supplierInvoiceNo} maxLength={60} onChange={e => landed.setShared({ supplierInvoiceNo: e.target.value })} data-testid="lcv-ref" /></Field>

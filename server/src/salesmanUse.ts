@@ -20,6 +20,12 @@ export const SALESMAN_REFS: SalesmanRef[] = [
   { label: 'Customer', table: 'party', col: 'salesman_id', no: 'x.name', id: 'x.id' },
   { label: 'Unposted draft', table: 'posting_draft', col: 'payload', no: 'x.draft_no', id: 'x.id', on: `x.status <> 'submitted' AND x.payload->>'salesmanId' = $ID` },
   { label: 'Customer change waiting for approval', table: 'master_change', col: 'payload', no: 'x.name', id: 'x.id', on: `x.status = 'draft' AND x.payload->>'salesmanId' = $ID` },
+  { label: 'Commission earned', table: 'commission_earning', col: 'user_id', no: 'x.doc_no' },
+  { label: 'Commission earned', table: 'commission_earning', col: 'seller_id', no: 'x.doc_no' },
+  { label: 'Commission approval sheet', table: 'commission_sheet', col: 'user_id', no: 'x.doc_no' },
+  { label: 'Commission settlement', table: 'commission_settlement', col: 'user_id', no: 'x.doc_no' },
+  { label: 'Share of an invoice', table: 'commission_invoice_share', col: 'user_id', no: '(SELECT v.doc_no FROM sales_invoice v WHERE v.company_id=x.company_id AND v.id=x.invoice_id)' },
+  { label: 'Commission policy', table: 'commission_policy_version', col: 'config', no: 'x.name', on: `(x.config->'scope'->'salesmen' ? $ID OR EXISTS (SELECT 1 FROM jsonb_array_elements(x.config->'sharing') s WHERE s->>'userId' = $ID))` },
   { label: 'Approved commissions', table: 'commission_run_line', col: 'user_id', no: '(SELECT r.doc_no FROM commission_run r WHERE r.company_id=x.company_id AND r.id=x.run_id)' },
   { label: 'Agreed commissions', table: 'commission_agreement', col: 'lines', no: 'x.month', on: has('lines') },
   { label: 'Enquiry', kind: 'enquiry', table: 'enquiry', col: 'owner_id', no: 'x.doc_no', id: 'x.id', agentOnly: true },
@@ -39,6 +45,7 @@ export const SALESMAN_REFS: SalesmanRef[] = [
   { label: 'Department head', table: 'department_head', col: 'user_id', no: 'x.department', agentOnly: true },
   { label: 'Branch manager', table: 'branch', col: 'manager_user_id', no: 'x.name', agentOnly: true },
   { label: 'Manager of a user', table: 'app_user', col: 'manager_user_id', no: 'x.name', agentOnly: true },
+  { label: 'Note on a document', table: 'document_note', col: 'by_user', no: `'1 record'`, agentOnly: true },
   { label: 'Employee', table: 'employee', col: 'user_id', no: 'x.name', id: 'x.id', agentOnly: true },
 ]
 /** The salesman's own setup: goes with them. The user row's own rows (session, user_branch) go by cascade. */

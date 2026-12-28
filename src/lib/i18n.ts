@@ -40,6 +40,8 @@ import { DN_AR } from './i18n-dn'
 import { DEC22_AR } from './i18n-dec22'
 import { DEC23_AR } from './i18n-dec23'
 import { DEC26_AR } from './i18n-dec26'
+import { DEC28_AR, DEC28_COUNT_AR } from './i18n-dec28'
+import { COMMISSION_AR } from './i18n-commission'
 import { FREEZE_AR } from './i18n-freeze'
 import { UAT26_AR } from './i18n-uat26'
 import { FORMS26_AR } from './i18n-forms26'
@@ -47,6 +49,8 @@ import { DEC24_AR } from './i18n-dec24'
 import { DEC25_AR } from './i18n-dec25'
 import { EXPIRY_AR } from './i18n-expiry'
 import { HELP_ASK_AR } from './i18n-help-ask'
+import { COPY_AR } from './i18n-copy'
+import { NOTES_AR } from './i18n-notes'
 import { HOMETABS_AR, HOMETABS_COUNT_AR } from './i18n-hometabs'
 import { DRAFTS_AR } from './i18n-drafts'
 import { STUDIO_AR } from './i18n-studio'
@@ -241,6 +245,8 @@ for (const [k, v] of Object.entries(AUDIT_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(DN_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(DEC22_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(DEC26_AR)) if (!(k in AR)) AR[k] = v
+for (const [k, v] of Object.entries(DEC28_AR)) if (!(k in AR)) AR[k] = v
+for (const [k, v] of Object.entries(DEC28_COUNT_AR)) if (!(k in COUNT_AR)) COUNT_AR[k] = v
 for (const [k, v] of Object.entries(FREEZE_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(UAT26_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(FORMS26_AR)) if (!(k in AR)) AR[k] = v
@@ -259,6 +265,9 @@ for (const [k, v] of Object.entries(EINVPROVIDER_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(DEC25_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(EXPIRY_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(HELP_ASK_AR)) if (!(k in AR)) AR[k] = v
+for (const [k, v] of Object.entries(COPY_AR)) if (!(k in AR)) AR[k] = v
+for (const [k, v] of Object.entries(NOTES_AR)) if (!(k in AR)) AR[k] = v
+for (const [k, v] of Object.entries(COMMISSION_AR)) if (!(k in AR)) AR[k] = v
 
 export function t(s: string): string {
   return current === 'ar' ? AR[s] ?? s : s

@@ -13,6 +13,8 @@
    Left alone: the searchable list (SelectSearch), field help and other small helpers that sit on the page's body
    next to the app, and the messages (toasts), so an error's Dismiss still works while a form is open. */
 
+import { typingStops } from './gridKeys'
+
 const TABBABLE = 'a[href], area[href], button, input, select, textarea, iframe, summary, [tabindex], [contenteditable="true"]'
 const LAYER = '[aria-modal="true"]'
 /** Never made inert: page-level helpers and messages. */
@@ -214,7 +216,7 @@ function onKey(e: KeyboardEvent) {
   // a list or help that sits next to the popup on the page's body keeps its own Tab (it closes itself)
   if (!top.contains(a) && !lost(a, top)) return
   e.preventDefault()
-  const to = nextStop(tabStops(top), a && top.contains(a) ? a : null, e.shiftKey)
+  const to = nextStop(typingStops(tabStops(top), a), a && top.contains(a) ? a : null, e.shiftKey)
   ;(to ?? top).focus()
 }
 

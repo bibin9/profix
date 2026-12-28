@@ -1,3 +1,4 @@
+import { DocNotes } from '../components/DocNotes'
 import { ProgressStrip, type OwnStep } from './ProgressPanel'
 import { tAttr, tf } from '../lib/i18n'
 import { useState } from 'react'
@@ -42,7 +43,7 @@ export function PDCView({ id }: { id: string }) {
   const docs = c.allocations.map(a => inbound ? { a, doc: idx.data.invoices.find(i => i.id === a.docId), kind: 'invoice' as const } : { a, doc: idx.data.bills.find(b => b.id === a.docId), kind: 'bill' as const })
   const live = ['In hand', 'Deposited', 'Issued'].includes(c.status)
   return (
-    <Drawer wide top={<Btn icon={<Eye size={16} />} onClick={() => printView(idx.data, chequeView(c))} data-testid="pdc-print">{tx('Preview / PDF')}</Btn>} title={<>{c.no} <StatusBadge status={c.status} /></>} subtitle={<>{inbound ? 'Cheque from' : 'Cheque to'} {party?.name}</>}
+    <Drawer wide del={{ type: 'pdc', id: c.id }} top={<Btn icon={<Eye size={16} />} onClick={() => printView(idx.data, chequeView(c))} data-testid="pdc-print">{tx('Preview / PDF')}</Btn>} title={<>{c.no} <StatusBadge status={c.status} /></>} subtitle={<>{inbound ? 'Cheque from' : 'Cheque to'} {party?.name}</>}
       head={<ProgressStrip bar={steps} items={[['Received from / paid to', party?.name ?? ''], ['Cheque number', c.chequeNo], ['Drawn on', c.bankName], ['Cheque date', fmtDate(c.chequeDate)], [inbound ? 'Received on' : 'Issued on', fmtDate(c.receivedOn)], ['Amount', fmtAED(c.amount)], !!c.depositedOn && ['Deposited on', fmtDate(c.depositedOn)], !!c.clearedOn && [inbound ? 'Cleared on' : 'Paid by bank on', fmtDate(c.clearedOn)], !!c.bouncedOn && ['Returned on', fmtDate(c.bouncedOn)], !!c.cancelledOn && ['Cancelled on', fmtDate(c.cancelledOn)]]} steps={path} testid="pdc-progress" />}
       aside={<AsideBlock title="Cheque"><AsideRow label={inbound ? 'Deposit to' : 'Drawn on'}>{bank}</AsideRow>{inbound && bouncedCount(idx.data, c.partyId) > 0 ? <AsideRow label="Returned cheques">{bouncedCount(idx.data, c.partyId)}</AsideRow> : null}</AsideBlock>}
       footer={live ? <Actions>
@@ -65,16 +66,17 @@ export function PDCView({ id }: { id: string }) {
         <Field label="Reason"><input value={reason} onChange={e => setReason(e.target.value)} placeholder={tAttr('Replaced by a bank transfer…')} data-testid="pdc-reason" /></Field>
         <Btn perm={['finance', 'post']} variant="danger" disabled={busy} onClick={() => step('cancel', d => cancelPDC(d, c.id, reason, t, user.id), `${c.no} cancelled. The bills are open again.`, { reason })} data-testid="pdc-cancel">Cancel cheque</Btn>
       </Section>}
+      <DocNotes kind="pdc" id={c.id} />
       <RecordDetails><Section title="Finance posting"><Postings sourceId={c.id} /></Section>
       <History docId={c.id} kind="pdc" /></RecordDetails>
     </Drawer>
   )
 }
 
-export function PDCNew({ direction, partyId, draft }: { direction: 'in' | 'out'; partyId?: string; draft?: DraftEdit }) {
+export function PDCNew({ direction, partyId, draft, start }: { direction: 'in' | 'out'; partyId?: string; draft?: DraftEdit; /** 28 Dec: what Copy on a saved document starts it with */ start?: Record<string, unknown> }) {
   const { idx, act, user, openDrawer, busy, server, serverAct } = useApp()
   // BR-104 stage 3: opened again from a saved draft, the form starts with what was saved
-  const df = (draft?.form ?? {}) as Partial<{ party: string; picked: string[] | null; amount: string; chequeNo: string; bankName: string; chequeDate: string }>
+  const df = (draft?.form ?? start ?? {}) as Partial<{ party: string; picked: string[] | null; amount: string; chequeNo: string; bankName: string; chequeDate: string }>
   const inbound = direction === 'in'
   const parties = inbound ? idx.data.customers.filter(c => idx.data.invoices.some(i => i.customerId === c.id && invoiceBalance(i) > 0)) : idx.data.suppliers.filter(s => idx.data.bills.some(b => b.supplierId === s.id && billBalance(b) > 0 && !b.hold))
   const [party, setParty] = useState(df.party ?? partyId ?? '')

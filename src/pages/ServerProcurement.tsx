@@ -1,3 +1,4 @@
+import { DocNotes, NotesButton, useNoteCounts } from '../components/DocNotes'
 import { WithTax } from '../components/LinePrice'
 import { useItemRate } from '../lib/priceTax'
 import { RelatedDocs } from '../drawers/Related'
@@ -15,7 +16,7 @@ import {
   type SMaterialRequest, type SRfq, type SScorecard, type SLc, type STrustReceipt, type SLcBill,
 } from '../lib/server'
 import { AddSupplierBtn } from '../drawers/Buying'
-import { LineEditor, type EditLine, lineDesc } from '../drawers/common'
+import { LineEditor, type EditLine, lineDesc, Actions, SaveNeeds } from '../drawers/common'
 import { DataTable } from '../components/DataTable'
 import { Kpi } from '../components/Kpi'
 import { Btn, PageHeader, Section, Field, Badge, StatusBadge, EmptyState, FormCtl, Drawer, DocFacts } from '../components/ui'
@@ -28,6 +29,7 @@ import { takeFocusRfq } from '../lib/rfqAsk'
 import { NewSupplierLink } from '../components/NewSupplierLink'
 import { useStartTab } from '../lib/startTab'
 import { RecordDetails } from '../components/RecordDetails'
+import { CopyDoc } from '../components/CopyDoc'
 import { ProgressButton } from '../drawers/ProgressPanel'
 import { ProcessBox } from '../components/ProcessBox'
 import { procOf } from '../lib/process'
@@ -56,20 +58,23 @@ function useBlankMr() {
   return (): MrForm => ({ wh: prefs.warehouse !== 'all' && whs.some(w => w.id === prefs.warehouse) ? prefs.warehouse : whs[0]?.id ?? '', neededBy: addDays(today(), 5), purpose: '', lines: [] })
 }
 /** The request being written or changed: on its list, and in its own panel. */
-function MrFields({ form, setForm, onSaved }: { form: MrForm; setForm: Dispatch<SetStateAction<MrForm | null>>; onSaved: (r: SMaterialRequest) => void }) {
+function MrFields({ form, setForm, onSaved, own }: { /** the title of a panel of its own, with Save, Reset and Cancel at its foot (28 Dec, Copy) */ own?: string; form: MrForm; setForm: Dispatch<SetStateAction<MrForm | null>>; onSaved: (r: SMaterialRequest) => void }) {
   const { busy, serverAct } = useApp()
   const whs = useWhs(), blank = useBlankMr()
   const save = () => void serverAct(() => { const b = { wh: form.wh, neededBy: form.neededBy, purpose: form.purpose, lines: form.lines.map(l => ({ sku: l.sku, qty: l.qty, ...lineDesc(l) })) }
     return form.editId ? updateMrOnServer(form.editId, { ...b, version: form.version ?? 1 }) : createMrOnServer({ ...b, draft: true }) }, r => form.editId ? `${r.docNo} changed. It is still a draft.` : draftSaved(r, r.docNo, `${r.docNo} saved as a draft. Submit it to send it for approval.`, `${r.docNo} saved and submitted for approval.`))
     .then(r => { if (r) onSaved(r) })
-  return <>
+  const fields = <>
         <div className="form-grid">
           <Field label="Needed at"><MasterSelect kind="warehouse" value={form.wh} onChange={v => setForm(x => x && ({ ...x, wh: v }))} testid="mr-wh">{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
           <Field label="Needed by"><input type="date" value={form.neededBy} min={today()} onChange={e => setForm({ ...form, neededBy: e.target.value })} data-testid="mr-needed" /></Field>
           <Field label="What for?" wide><input value={form.purpose} onChange={e => setForm({ ...form, purpose: e.target.value })} placeholder={tAttr('e.g. Site stock for Al Qasimia school fit-out')} data-testid="mr-purpose" /></Field>
         </div>
         <LineEditor wh={form.wh} side="stock" lines={form.lines} onChange={lines => setForm({ ...form, lines })} />
-        <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={save} data-testid="mr-save">Save</Btn>{form.editId ? <Btn onClick={() => setForm(null)} data-testid="mr-edit-cancel">Cancel</Btn> : <FormCtl dirty={JSON.stringify(form) !== JSON.stringify(blank())} onReset={() => setForm(blank())} onCancel={() => setForm(null)} />}</div>
+  </>, noLine = !form.lines.some(l => l.sku && l.qty > 0), saveBtn = <><SaveNeeds needs={[noLine && 'an item line']} /><Btn variant="primary" disabled={busy || noLine} onClick={save} data-testid="mr-save">Save</Btn></>
+  if (own) return <Drawer wide title={own} footer={<Actions>{saveBtn}</Actions>}>{fields}</Drawer>
+  return <>{fields}
+        <div className="inline-form">{saveBtn}{form.editId ? <Btn onClick={() => setForm(null)} data-testid="mr-edit-cancel">Cancel</Btn> : <FormCtl dirty={JSON.stringify(form) !== JSON.stringify(blank())} onReset={() => setForm(blank())} onCancel={() => setForm(null)} />}</div>
   </>
 }
 function MrFacts({ mr }: { mr: SMaterialRequest }) {
@@ -116,11 +121,20 @@ export function ServerMRView({ id }: { id: string }) {
   useEffect(() => { void load() }, [id, idx.data])
   if (!mr) return <Drawer title="Material request"><p className={err ? 'ps-problems' : 'muted'}>{err || tx('Loading…')}</p></Drawer>
   return <Drawer wide del={{ type: 'material_request', id: mr.id }} edit={!form && mr.actions.includes('edit') && <EditBtn onClick={() => setForm(formOf(mr))} testid="mr-edit" />} title={<>{mr.docNo} <StatusBadge status={mr.status} /></>} top={<><MrPrint mr={mr} /><ProgressButton of={{ type: 'material_request', id: mr.id }} testid="mr-progress" /></>} head={<MrFacts mr={mr} />}>
-    {form ? <Section title={`Change ${mr.docNo}`} actions={<Btn onClick={() => setForm(null)}>Cancel</Btn>}><MrFields form={form} setForm={setForm} onSaved={r => { setForm(null); setMr(r) }} /></Section>
+    {form ? <Section gridKeys title={`Change ${mr.docNo}`} actions={<Btn onClick={() => setForm(null)}>Cancel</Btn>}><MrFields form={form} setForm={setForm} onSaved={r => { setForm(null); setMr(r) }} /></Section>
       : <MrBody inPanel mr={mr} after={() => void load()} />}
     <RelatedDocs type="mr" id={mr.id} />
+    <DocNotes kind="material_request" id={mr.id} />
     <RecordDetails ledger={false}><History docId={mr.id} kind="material_request" /></RecordDetails>
   </Drawer>
+}
+/** 28 Dec: Copy on a request opens this: a new one with its lines, saved as a draft of its own. */
+export function ServerMRCopy({ start }: { start: Record<string, unknown> }) {
+  const { openDrawer, closeDrawer } = useApp()
+  const blank = useBlankMr()
+  const f = start as Partial<{ wh: string; purpose: string; lines: EditLine[] }>
+  const [form, setForm] = useState<MrForm | null>(() => { const b = blank(); return { ...b, wh: f.wh ?? b.wh, purpose: f.purpose ?? '', lines: f.lines ?? [] } })
+  return form && <MrFields form={form} setForm={x => { const to = typeof x === 'function' ? x(form) : x; if (to) setForm(to); else closeDrawer() }} own="New material request" onSaved={r => openDrawer({ kind: 'mr', id: r.id }, true)} />
 }
 const MR_TABS = ['Draft', 'Open', 'Awaiting approval', 'Fulfilled', 'Rejected', 'All']
 const RFQ_TABS = ['Draft', 'Open', 'Awarded', 'Cancelled', 'All']
@@ -144,12 +158,13 @@ export function ServerMaterialRequestsPage() {
     <div>
       <PageHeader title="Material Requests" subtitle={<span className="muted">Branches and sites ask for items. Once approved, fill them from a warehouse with spare stock or request supplier quotes.</span>}
         actions={data?.canCreate && !form ? <Btn variant="primary" icon={<Plus size={16} />} onClick={() => { setForm(blank()); setOpen(null) }} data-testid="mr-new">New material request</Btn> : undefined} />
-      {form && <Section title={form.editNo ? `Change ${form.editNo}` : 'New material request'} actions={<Btn onClick={() => setForm(null)}>Cancel</Btn>}>
+      {form && <Section gridKeys title={form.editNo ? `Change ${form.editNo}` : 'New material request'} actions={<Btn onClick={() => setForm(null)}>Cancel</Btn>}>
         <MrFields form={form} setForm={setForm} onSaved={r => { setForm(null); setOpen(r.id); void reload() }} />
       </Section>}
-      {mr && <Section del={{ type: 'material_request', id: mr.id, onDeleted: () => { setOpen(null); void reload() } }} edit={mr.actions.includes('edit') && <EditBtn onClick={() => { setForm(formOf(mr)); setOpen(null) }} testid="mr-edit" />} title={<>{mr.docNo} <StatusBadge status={mr.status} /></>} actions={<><MrPrint mr={mr} /><ProgressButton key={mr.id} of={{ type: 'material_request', id: mr.id }} testid="mr-progress" /><Btn onClick={() => setOpen(null)}>Close</Btn></>}>
+      {mr && <Section del={{ type: 'material_request', id: mr.id, onDeleted: () => { setOpen(null); void reload() } }} edit={mr.actions.includes('edit') && <EditBtn onClick={() => { setForm(formOf(mr)); setOpen(null) }} testid="mr-edit" />} title={<>{mr.docNo} <StatusBadge status={mr.status} /></>} actions={<><MrPrint mr={mr} /><ProgressButton key={mr.id} of={{ type: 'material_request', id: mr.id }} testid="mr-progress" /><CopyDoc of={{ kind: 'mr', id: mr.id }} /><Btn onClick={() => setOpen(null)}>Close</Btn></>}>
         <MrBody key={mr.id} mr={mr} after={() => void reload()} />
         <RelatedDocs type="mr" id={mr.id} />
+        <DocNotes kind="material_request" id={mr.id} />
         <RecordDetails ledger={false}><History docId={mr.id} kind="material_request" /></RecordDetails>
       </Section>}
       <div className="toolbar slim"><div className="seg" role="tablist">{MR_TABS.map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)}>{tStatus(o)}</button>)}</div></div>
@@ -245,9 +260,10 @@ export function ServerRFQView({ id }: { id: string }) {
   useEffect(() => { void load() }, [id, idx.data])
   if (!rfq) return <Drawer title="Request for quotation"><p className={err ? 'ps-problems' : 'muted'}>{err || tx('Loading…')}</p></Drawer>
   return <Drawer wide del={{ type: 'rfq', id: rfq.id }} edit={!form && rfq.actions.includes('edit') && <EditBtn onClick={() => setForm(rfqFormOf(rfq))} testid="rfq-edit" />} title={<>{rfq.docNo} <StatusBadge status={rfq.status} /></>} top={<><RfqPrint rfq={rfq} /><ProgressButton of={{ type: 'rfq', id: rfq.id }} testid="rfq-progress" /></>} head={<RfqFacts rfq={rfq} />}>
-    {form ? <Section title={`Change ${rfq.docNo}`} actions={<Btn onClick={() => setForm(null)}>Cancel</Btn>}><RfqFields form={form} setForm={setForm} blank={() => rfqFormOf(rfq)} onSaved={r => { setForm(null); setRfq(r) }} /></Section>
+    {form ? <Section gridKeys title={`Change ${rfq.docNo}`} actions={<Btn onClick={() => setForm(null)}>Cancel</Btn>}><RfqFields form={form} setForm={setForm} blank={() => rfqFormOf(rfq)} onSaved={r => { setForm(null); setRfq(r) }} /></Section>
       : <RfqBody inPanel rfq={rfq} after={() => void load()} />}
     <RelatedDocs type="rfq" id={rfq.id} />
+    <DocNotes kind="rfq" id={rfq.id} />
     <RecordDetails ledger={false}><History docId={rfq.id} kind="rfq" /></RecordDetails>
   </Drawer>
 }
@@ -270,12 +286,13 @@ export function ServerSupplierQuotesPage() {
     <div>
       <PageHeader title="Supplier Quotes (RFQ)" subtitle={<span className="muted">Requests for quotation sent to several suppliers, with their prices compared side by side.</span>}
         actions={data?.canCreate && !form ? <Btn variant="primary" icon={<Plus size={16} />} onClick={() => { setForm(rfqBlank()); setOpen(null) }} data-testid="rfq-new">New request for quotation</Btn> : undefined} />
-      {form && <Section title={form.editNo ? `Change ${form.editNo}` : 'New request for quotation'} actions={<Btn onClick={() => setForm(null)}>Cancel</Btn>}>
+      {form && <Section gridKeys title={form.editNo ? `Change ${form.editNo}` : 'New request for quotation'} actions={<Btn onClick={() => setForm(null)}>Cancel</Btn>}>
         <RfqFields form={form} setForm={setForm} blank={rfqBlank} onSaved={r => { setForm(null); setOpen(r.id); void reload() }} />
       </Section>}
-      {rfq && <Section del={{ type: 'rfq', id: rfq.id, onDeleted: () => { setOpen(null); void reload() } }} edit={rfq.actions.includes('edit') && <EditBtn onClick={() => { setForm(rfqFormOf(rfq)); setOpen(null) }} testid="rfq-edit" />} title={<>{rfq.docNo} <StatusBadge status={rfq.status} /></>} actions={<><RfqPrint rfq={rfq} /><ProgressButton key={rfq.id} of={{ type: 'rfq', id: rfq.id }} testid="rfq-progress" /><Btn onClick={() => setOpen(null)}>Close</Btn></>}>
+      {rfq && <Section del={{ type: 'rfq', id: rfq.id, onDeleted: () => { setOpen(null); void reload() } }} edit={rfq.actions.includes('edit') && <EditBtn onClick={() => { setForm(rfqFormOf(rfq)); setOpen(null) }} testid="rfq-edit" />} title={<>{rfq.docNo} <StatusBadge status={rfq.status} /></>} actions={<><RfqPrint rfq={rfq} /><ProgressButton key={rfq.id} of={{ type: 'rfq', id: rfq.id }} testid="rfq-progress" /><CopyDoc of={{ kind: 'rfq', id: rfq.id }} /><Btn onClick={() => setOpen(null)}>Close</Btn></>}>
         <RfqBody key={rfq.id} rfq={rfq} after={() => void reload()} />
         <RelatedDocs type="rfq" id={rfq.id} />
+        <DocNotes kind="rfq" id={rfq.id} />
         <RecordDetails ledger={false}><History docId={rfq.id} kind="rfq" /></RecordDetails>
       </Section>}
       <div className="toolbar slim"><div className="seg" role="tablist">{RFQ_TABS.map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)}>{tStatus(o)}</button>)}</div></div>
@@ -345,6 +362,7 @@ export function ServerLcPage() {
   const [settle, setSettle] = useState<{ id: string; billId: string; mode: 'cash' | 'tr'; days: string; rate: string; /** the bank's rate on the day it pays */ fx: string } | null>(null)
   const [cancel, setCancel] = useState<{ id: string; reason: string } | null>(null)
   const lcs = data?.lcs ?? [], trs = data?.trs ?? []
+  const lcNotes = useNoteCounts('letter_of_credit', lcs.map(l => l.id))
   // 26 Dec: the supplier's allowed currencies, and the order's own when the LC is for one
   const lcAllowed = (supplierId: string, poId: string) => { const a = allowedCurrencies(d.suppliers.find(s => s.id === supplierId)), po = poId ? d.pos.find(p => p.id === poId) : undefined
     return a && [...new Set([...a, ...(po ? [po.fx?.currency ?? currencyCode()] : [])])] }
@@ -433,6 +451,7 @@ export function ServerLcPage() {
               {l.actions.includes('edit') && <Btn size="sm" icon={<Pencil size={13} />} onClick={() => { setEd(l); setF(lcOf(l)); setSettle(null); setCancel(null); showForm('lc-form') }} data-testid={`lc-edit-${l.docNo}`}>Edit</Btn>}
               {l.actions.includes('settle') && <Btn size="sm" variant="primary" onClick={() => { const b = (data?.bills ?? []).find(x => x.supplierId === l.supplierId); setSettle({ id: l.id, billId: b?.id ?? '', mode: 'tr', days: String(l.usanceDays ?? 90), rate: '6.5', fx: String(l.currency === currencyCode() ? 1 : rateOn(d, l.currency, t) || n(l.rate)) }); close(); setCancel(null) }} data-testid={`lc-settle-${l.docNo}`}>Settle</Btn>}
               {l.actions.includes('cancel') && <Btn size="sm" variant="ghost" onClick={() => { setCancel({ id: l.id, reason: l.expiry < t ? 'Expired unused' : '' }); setSettle(null); close() }} data-testid={`lc-cancel-${l.docNo}`}>Cancel</Btn>}
+              <NotesButton kind="letter_of_credit" id={l.id} no={l.docNo} count={lcNotes[l.id]} />
             </span> } }]}
           rows={lcs.map(l => ({ _id: l.id, no: l.docNo, ref: l.bankRef, sup: l.supplierName, fx: fmtFx(n(l.amountFx), l.currency), amount: n(l.amount), margin: n(l.margin), terms: l.terms === 'sight' ? 'Sight' : `Usance ${l.usanceDays}d`, expiry: l.expiry, status: l.status }))}
           empty="No letters of credit yet." /></div>

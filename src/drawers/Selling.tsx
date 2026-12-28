@@ -1,3 +1,4 @@
+import { DocNotes } from '../components/DocNotes'
 import { LotLines } from '../components/BatchBoxes'
 import { ProgressStrip } from './ProgressPanel'
 import { DocWhatsApp } from '../components/WhatsApp'
@@ -19,7 +20,7 @@ import { useApp } from '../lib/store'
 import { creditNoteOnServer, productWording, isReturnRequest, asDraft, type DraftEdit } from '../lib/server'
 import { WarrantyTick } from './ReturnRequest'
 import { Drawer, Field, Section, StatusBadge } from '../components/ui'
-import { Actions, Btn, Postings } from './common'
+import { Actions, Btn, Postings, SaveNeeds } from './common'
 import { History } from '../components/Approvals'
 import { createSalesReturn, returnableOnInvoice } from '../lib/selling'
 import { printDocument, printedHtml } from '../lib/printDoc'
@@ -59,7 +60,7 @@ export function SRNNew({ invoiceId, draft }: { invoiceId: string; draft?: DraftE
     let id = ''; if (act(d => { id = createSalesReturn(d, { invoiceId: inv.id, lines: can.map(l => ({ sku: l.sku, qty: Number(qty[l.sku]) || 0 })), reason }, user.id).id }, () => 'Goods received back. Credit note issued and set off against the invoice.')) openDrawer({ kind: 'srn', id }, true) }
   return (
     <Drawer wide title={draftTitle(draft, 'sales return', `Return goods on ${inv.no}`)} subtitle={<><ProfileLink type="customers" id={inv.customerId} /> · the stock goes back into the warehouse and a credit note reverses the sale and its VAT</>}
-      footer={<Actions><Btn perm={server ? ['finance', 'create'] : ['sales', 'post']} variant="primary" icon={<Undo2 size={16} />} onClick={save} data-testid="srn-save">{server ? 'Save' : 'Receive return and issue credit note'}</Btn></Actions>}>
+      footer={<Actions><SaveNeeds needs={[!can.some(l => nq(l) > 0) && 'a quantity to return']} /><Btn perm={server ? ['finance', 'create'] : ['sales', 'post']} variant="primary" icon={<Undo2 size={16} />} disabled={!can.some(l => nq(l) > 0)} onClick={save} data-testid="srn-save">{server ? 'Save' : 'Receive return and issue credit note'}</Btn></Actions>}>
       <Section title="What came back">
         <table data-qcols="4 5 7" className="dt dt-stack"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th className="num">{tx('Invoiced')}</th><th className="num">{tx('Already returned')}</th><th className="num">{tx('Unit price')}</th><th className="num">{tx('Return now')}</th></tr></thead>
           <tbody>{can.map(l => <tr key={l.sku}><td><b><ItemLink sku={l.sku} /></b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><ItemCols sku={l.sku} desc={l.desc} /><td className="num">{fmtQty(l.invoiced)}</td><td className="num">{fmtQty(l.returned)}</td><td className="num">{fmtAED(l.price)}</td>
@@ -99,6 +100,7 @@ export function SRNView({ id }: { id: string }) {
       <EInvoicePanel kind="credit-note" docId={r.id} date={r.date} />
       <Attachments docType="credit_note" docId={r.id} canAdd={can('sales', 'create') || can('finance', 'create')} />
       <RelatedDocs type="credit" id={r.id} />
+      <DocNotes kind="credit_note" id={r.id} />
       <RecordDetails><Section title={productWording('Finance posting (illustrative)')}>{server ? <ServerPostings sourceId={r.id} /> : <Postings sourceId={r.id} />}</Section>
       <History docId={r.id} kind="credit_note" /></RecordDetails>
     </Drawer>

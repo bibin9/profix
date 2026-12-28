@@ -122,8 +122,8 @@ export function LevelFields({ l, no, setup, docType, onChange, onNewGroup }: { d
 export function RuleWhen({ r, docType, setup, onChange }: { r: ApprovalRule; docType: string; setup: Setup; onChange: (r: ApprovalRule) => void }) {
   const sales = docType === 'quotation' || docType === 'sales_order' || docType === 'invoice'
   // money documents hold no items; goods received and stock entries are valued at cost
-  const money = ['receipt', 'supplier_payment', 'journal', 'pdc', 'landed_cost', 'expense_claim', 'leave', 'payroll'].includes(docType) || isMaster(docType)
-  const at = docType === 'grn' ? 'before VAT' : docType === 'payroll' ? 'net to pay' : docType === 'stock_entry' || docType === 'material_request' ? 'at cost' : money && docType !== 'landed_cost' && docType !== 'expense_claim' ? '' : undefined
+  const money = ['receipt', 'supplier_payment', 'journal', 'pdc', 'landed_cost', 'expense_claim', 'leave', 'payroll', 'commission'].includes(docType) || isMaster(docType)
+  const at = docType === 'grn' ? 'before VAT' : docType === 'payroll' ? 'net to pay' : docType === 'commission' ? 'commission' : docType === 'stock_entry' || docType === 'material_request' ? 'at cost' : money && docType !== 'landed_cost' && docType !== 'expense_claim' ? '' : undefined
   const ret = docType === 'sales_return' || docType === 'purchase_return'
   const fields = setup.catalog.fields.filter(f => f.docs.includes(docType))
   return <>

@@ -33,6 +33,7 @@ import { priceHistoryRoutes } from './routes/pricehistory.js'
 import { itemInsightRoutes } from './routes/iteminsight.js'
 import { itemBatchRoutes } from './routes/itembatches.js'
 import { commissionRoutes } from './routes/commissions.js'
+import { commissionManagementRoutes } from './routes/commissionManagement.js'
 import { packageRoutes } from './routes/packages.js'
 import { deliveryNoteRoutes } from './routes/deliveryNotes.js'
 import { hrRoutes } from './routes/hr.js'
@@ -50,6 +51,7 @@ import { importRoutes } from './routes/imports.js'
 import { insightRoutes } from './routes/insights.js'
 import { freezeRoutes } from './routes/freeze.js'
 import { attachmentRoutes } from './routes/attachments.js'
+import { docNoteRoutes } from './routes/docnotes.js'
 import { pictureRoutes } from './routes/pictures.js'
 import { reportDataRoutes } from './routes/reportData.js'
 import { searchRoutes } from './routes/search.js'
@@ -281,6 +283,7 @@ export async function buildApp(db: Db, opts: { logger?: boolean; webDir?: string
   await app.register(itemBatchRoutes, { prefix: '/api' })
   await app.register(lineCostRoutes, { prefix: '/api' })
   await app.register(commissionRoutes, { prefix: '/api' })
+  await app.register(commissionManagementRoutes, { prefix: '/api' })
   await app.register(packageRoutes, { prefix: '/api' })
   await app.register(deliveryNoteRoutes, { prefix: '/api' })
   await app.register(hrRoutes, { prefix: '/api' })
@@ -335,6 +338,7 @@ export async function buildApp(db: Db, opts: { logger?: boolean; webDir?: string
   await app.register(homeFigureRoutes, { prefix: '/api' })
   await app.register(bankFeedRoutes, { prefix: '/api' })
   await app.register(attachmentRoutes, { prefix: '/api' })
+  await app.register(docNoteRoutes, { prefix: '/api' })
   await app.register(pictureRoutes, { prefix: '/api' })
   await app.register(reportDataRoutes, { prefix: '/api' })
   await app.register(searchRoutes, { prefix: '/api' })

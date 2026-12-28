@@ -10,10 +10,11 @@ const SERVER = import.meta.env?.VITE_SERVER === '1'
 export const TX_GROUPS = [
   { id: 'sales', label: 'Sales' }, { id: 'purchase', label: 'Purchase' }, { id: 'inventory', label: 'Inventory' },
   { id: 'finance', label: 'Finance' }, { id: 'hr', label: 'HR & Payroll' }, { id: 'production', label: 'Production & Projects' }, { id: 'crm', label: 'CRM' },
+  { id: 'commission', label: 'Sales Commission Management' },
 ] as const
 export type TxGroup = typeof TX_GROUPS[number]['id']
-/** Reports are grouped the same way, with the dashboards first. */
-export const REPORT_GROUPS: readonly { id: string; label: string }[] = [{ id: 'dashboards', label: 'Dashboards' }, ...TX_GROUPS]
+/** Reports are grouped the same way, with the dashboards first. Commission reports are one screen of their own, in Sales Commission Management. */
+export const REPORT_GROUPS: readonly { id: string; label: string }[] = [{ id: 'dashboards', label: 'Dashboards' }, ...TX_GROUPS.filter(g => g.id !== 'commission')]
 /** Report screens that stay at the top of the Reports menu; every other report sits under its group. */
 export const REPORT_GENERAL = ['insights', 'assist', 'overview', 'approvals', 'library', 'builder', 'help']
 export const isReportGroup = (p: string) => REPORT_GROUPS.some(g => g.id === p)
@@ -47,6 +48,14 @@ export const TRANSACTIONS: TxDef[] = [
   { id: 'package', label: 'Package & Shipment', group: 'sales', module: 'sales', page: 'packages', blurb: 'Pack a delivery, ship it by van or courier, record who signed.', start: { label: 'Pack a delivery', perm: ['sales', 'post'] }, count: countOf('package', d => n(d.packages)) },
   { id: 'pos', label: 'Point of Sale', group: 'sales', module: 'sales', page: 'pos', blurb: 'Counter sales: scan, take payment, print the receipt.', start: { label: 'Open the till', perm: ['sales', 'create'] } },
   { id: 'commissions', label: 'Sales Commissions', group: 'sales', module: 'sales', page: 'commissions', blurb: 'Approve the month\'s commission into payroll.', start: { label: 'Approve commission', perm: ['sales', 'post'] }, count: countOf('commissions', d => n(d.commissionRuns)) },
+  // Sales Commission Management (28 Dec): on the server only (ONLY_ON_SERVER in lib/industry)
+  { id: 'commission-dashboard', label: 'Commission Dashboard', group: 'commission', module: 'sales', page: 'commission-dashboard', blurb: 'Targets, sales, commission earned, waiting and paid.', start: { label: 'See the figures', perm: ['sales', 'view'] } },
+  { id: 'commission-policies', label: 'Commission Policies', group: 'commission', module: 'sales', page: 'commission-policies', blurb: 'How each salesman earns: rate, slabs, target and release.', start: { label: 'New policy', perm: ['sales', 'post'] } },
+  { id: 'commission-targets', label: 'Sales Targets', group: 'commission', module: 'sales', page: 'commission-targets', blurb: 'What each salesman should sell, month by month.', start: { label: 'Set the targets', perm: ['sales', 'post'] } },
+  { id: 'commission-processing', label: 'Commission Processing', group: 'commission', module: 'sales', page: 'commission-processing', blurb: 'Work commission out, check each sale, prepare it for approval.', start: { label: 'Work it out', perm: ['sales', 'post'] } },
+  { id: 'commission-approvals', label: 'Commission Approvals', group: 'commission', module: 'sales', page: 'commission-approvals', blurb: 'Submit, approve or reject each salesman\'s commission.', start: { label: 'Approve commission', perm: ['sales', 'post'] } },
+  { id: 'commission-settlements', label: 'Commission Settlements', group: 'commission', module: 'sales', page: 'commission-settlements', blurb: 'Pay approved commission with payroll or from the bank.', start: { label: 'Pay commission', perm: ['finance', 'post'] } },
+  { id: 'commission-reports', label: 'Commission Reports', group: 'commission', module: 'sales', page: 'commission-reports', blurb: 'By salesman, customer and product, and each salesman\'s statement.', start: { label: 'Open the reports', perm: ['sales', 'view'] } },
   { id: 'portal', label: 'Customer Portal', group: 'sales', module: 'sales', page: 'portal', blurb: 'Orders and payments customers place themselves.', start: { label: 'Invite a customer', perm: ['sales', 'create'] } },
   { id: 'material-request', label: 'Material Request', group: 'purchase', module: 'procurement', page: 'requests', blurb: 'Ask for goods from stock or a supplier.', create: { spec: { kind: 'mr-new' }, perm: ['procurement', 'create'] }, count: countOf('material-request', d => d.materialRequests.length) },
   { id: 'rfq', label: 'Supplier Quotation (RFQ)', group: 'purchase', module: 'procurement', page: 'rfqs', blurb: 'Ask several suppliers and compare.', create: { spec: { kind: 'rfq-new' }, perm: ['procurement', 'create'] }, count: countOf('rfq', d => d.rfqs.length) },

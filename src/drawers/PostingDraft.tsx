@@ -1,3 +1,4 @@
+import { DocNotes } from '../components/DocNotes'
 /* BR-104 stage 3 (20 Dec BRD; PROfix save concept): a posting document saved as a draft.
  * Save on an invoice, delivery note, return, goods receipt, bill, receipt, payment, journal, cheque, stock entry, landed
  * cost, stock count, expense claim or leave request keeps it here; nothing moves in stock or the ledger. This panel opens in place of the form, with the next step:
@@ -26,6 +27,7 @@ import { useFindPages } from '../components/PagedRows'
 import { currencyCode, fmtAED, fmtDate, fmtQty, round2 } from '../lib/util'
 import { countSheet } from '../lib/stock'
 import { booksWithoutOnServer, postingDraftOnServer, postingDraftsOnServer, deletePostingDraftOnServer, submitPostingDraftOnServer, type SPostingDraft, type PostingDocType, type BooksWithout, type DraftEdit, type PostingSubmitted } from '../lib/server'
+import { draftCopyPerm } from '../lib/copyDoc'
 import { frozen } from '../lib/freeze'
 import { FrozenBanner } from './PartyRating'
 import { FxLine } from './Fx'
@@ -306,7 +308,7 @@ export function PostingDraftView({ id }: { id: string }) {
   const seen = useRef(idx.data)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { if (seen.current === idx.data) return; seen.current = idx.data; void load(); window.dispatchEvent(new Event('profix-drafts')) }, [idx.data])
-  if (!d) return <Drawer title={tx('Draft')}><p className="muted">{tx('Opening the draft…')}</p></Drawer>
+  if (!d) return <Drawer copy={null} title={tx('Draft')}><p className="muted">{tx('Opening the draft…')}</p></Drawer>
   const may = (a: string) => d.actions.includes(a)
   const staff = STAFF_DOCS.includes(d.docType)
   const submit = () => void serverAct(() => submitPostingDraftOnServer(d.id), r => submittedWords(d, r))
@@ -325,7 +327,7 @@ export function PostingDraftView({ id }: { id: string }) {
   const jl = d.docType === 'journal' ? (d.payload?.lines ?? []) as { debit?: string; taxCode?: string }[] : []
   const typed = jl.length && !jl.some(l => l.taxCode) ? round2(jl.reduce((s, l) => s + Number(l.debit ?? 0), 0)) : undefined
   return (
-    <Drawer wide title={tf('{type} draft {no}', { type: tx(d.typeLabel), no: d.draftNo })} subtitle={<>{status} {d.status === 'draft' && <span className="muted">{tx(staff ? d.approval?.status === 'pending' ? 'It goes on by itself once it is approved.' : 'It is not sent for approval until it is submitted.' : d.approval ? 'Nothing is posted to stock or the books yet.' : 'Nothing is posted to stock or the books until it is submitted.')}</span>}</>}
+    <Drawer wide copy={draftCopyPerm(d)} title={tf('{type} draft {no}', { type: tx(d.typeLabel), no: d.draftNo })} subtitle={<>{status} {d.status === 'draft' && <span className="muted">{tx(staff ? d.approval?.status === 'pending' ? 'It goes on by itself once it is approved.' : 'It is not sent for approval until it is submitted.' : d.approval ? 'Nothing is posted to stock or the books yet.' : 'Nothing is posted to stock or the books until it is submitted.')}</span>}</>}
       edit={may('edit') ? <Btn icon={<Pencil size={15} />} onClick={edit} data-testid="pdraft-edit">Edit</Btn> : undefined}
       remove={may('delete') && <Btn variant="danger" icon={<Trash2 size={15} />} disabled={busy} onClick={() => setAsk(true)} data-testid="pdraft-delete">Delete</Btn>}
       head={<ProgressStrip items={[['Document', tx(d.typeLabel)], !!d.party && [PARTY_WORDS[d.docType] ?? 'Customer or supplier', <span key="p" data-testid="pdraft-party">{d.party}</span>], !!d.date && ['Date', fmtDate(d.date)],
@@ -349,6 +351,7 @@ export function PostingDraftView({ id }: { id: string }) {
         {/* a claim and a leave request hold no files of their own to carry them to, so none are asked for on the draft */}
         {!staff && <Attachments docType="posting_draft" docId={d.id} canAdd={may('edit')} />}
         {/* the same last section as every saved document: nothing is posted yet, so only who saved and changed it */}
+        <DocNotes kind="posting_draft" id={d.id} />
         <RecordDetails ledger={false}><History docId={d.id} kind="posting_draft" /></RecordDetails>
       </div>
       {ask && <Modal title={tf('Delete draft {no}?', { no: d.draftNo })} onClose={() => setAsk(false)} testid="pdraft-delete-ask"

@@ -1,3 +1,4 @@
+import { fieldsOf, onTouch } from '../lib/gridKeys'
 import { SlideSide, useSlide } from './Slide'
 import { RefreshRound } from './ListTools'
 import { Children, Fragment, cloneElement, createContext, isValidElement, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type ButtonHTMLAttributes } from 'react'
@@ -5,12 +6,13 @@ import { ChainDelete } from './ChainDelete'
 import { DeleteRecord } from './DeleteRecord'
 import { EditDelete, DeleteSlot } from './editDelete'
 import { PostedAmend, PostedEditState, PostedEditWhy, usePostedEdit } from './PostedDelete'
+import { CopiedFrom, CopyDoc } from './CopyDoc'
 import { pageIcon } from './PageIcon'
 import { BarChart3, Pencil, X, ExternalLink, ChevronLeft, ChevronRight, CheckCircle2, AlertTriangle, Info, MapPin, Check, Clock3, AlertCircle } from 'lucide-react'
 import { useApp, useScope } from '../lib/store'
 import { useBackLayer } from '../lib/backLayer'
 import { cx, fmtDate } from '../lib/util'
-import { getLang, t, tStatus, tAttr } from '../lib/i18n'
+import { getLang, t, tf, tStatus, tAttr } from '../lib/i18n'
 import { DrawerReset } from './drawerReset'
 import { DrawerSpecOf } from './drawerSpec'
 import { FormHelp } from './FormHelp'
@@ -150,14 +152,15 @@ export const DrawerFull = createContext(false)
 /** Open in new tab, in a record panel's header (was Open in new window, 15 Dec; 16 Dec request: a new browser tab is
  *  enough). A plain link to the record's address: any click opens it in a new tab of this browser window, as any link
  *  does. Shown only for a saved record, never on a form. */
-function NewWindowLink() {
+function NewWindowLink({ place }: { /** keep its place where there is no link (a draft, a delivery note), so Edit and Delete stand where they do on every record */ place?: boolean }) {
   const spec = useContext(DrawerSpecOf)
-  return spec ? <OpenInNewWindow spec={spec} /> : null
+  const none = place ? <span className="icon-btn drawer-new-window no-new-window" aria-hidden><ExternalLink size={18} /></span> : null
+  return spec ? <OpenInNewWindow spec={spec} none={none} /> : none
 }
 /** The Open in new tab link for one record panel: an icon in a panel header, or a button with words (text) in a footer. */
-export function OpenInNewWindow({ spec, text }: { spec: { kind: string } & Record<string, unknown>; text?: boolean }) {
+export function OpenInNewWindow({ spec, text, none = null }: { spec: { kind: string } & Record<string, unknown>; text?: boolean; /** shown when it has no address */ none?: ReactNode }) {
   const href = typeof location !== 'undefined' && !(SERVER && NOT_ON_SERVER.includes(spec.kind)) ? panelHref(spec, { href: location.href, hash: location.hash }) : null
-  if (!href) return null
+  if (!href) return none
   const label = t('Open in new tab')
   // no window.open with a size: the browser opens the link in a new tab (16 Dec). Class names and test ids stay as before.
   return <a className={text ? 'btn rp-new-window' : 'icon-btn drawer-new-window'} href={href} target="_blank" rel="noopener" aria-label={label} title={t('Open this record in a new tab.')} data-testid={text ? 'open-new-window' : 'drawer-new-window'}
@@ -182,7 +185,9 @@ function useFootHeight(footRef: { current: HTMLElement | null }, on: boolean) {
  *  dropdown opens, with only the key fields. */
 /** Views of saved documents (client feedback 16 Dec, 4a): their next-step buttons show at the top of the panel. */
 const SAVED_DOC_VIEWS = new Set(['enquiry', 'quote', 'so', 'invoice', 'srn', 'mr', 'rfq', 'po', 'grn', 'bill', 'prn', 'transfer', 'ste', 'lcv', 'opening', 'payment', 'journal', 'pdc', 'claim'])
-export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, aside, head, full, quick, big, dirty, cancel, del, linesWide, top: topActs, edit, remove, formFoot }: {
+export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, aside, head, full, quick, big, dirty, cancel, del, linesWide, top: topActs, edit, remove, formFoot, copy }: {
+  /** 28 Dec: the right Copy takes on a record that knows it better than its kind does (a posting draft, an automatic journal); null: no Copy */
+  copy?: import('./CopyDoc').CopyRight
   /** 27 Dec: a form opened from a saved document's own address (Edit): its Save stays at the foot, as on every form */
   formFoot?: boolean; title: ReactNode; subtitle?: ReactNode; children: ReactNode; footer?: ReactNode; wide?: boolean; xwide?: boolean; nav?: DocNav; aside?: ReactNode; head?: ReactNode; full?: boolean; quick?: boolean
   /** BR-93 (client list, 15 Dec): Edit and Print of a saved document, side by side in its header. Each shows only while valid. */
@@ -202,12 +207,14 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
   cancel?: boolean
   /** Delete for this record (server mode): offered while nothing uses it, else shown disabled with what blocks it (9 Dec). */
   /** instead: shown in place of Delete when the record can't be deleted (UX review 11 Dec, problem 6) */
-  del?: { type: string; id: string; instead?: ReactNode } }) {
+  /** noEdit: why it has no Edit while it can still be deleted (28 Dec) */
+  del?: { type: string; id: string; instead?: ReactNode; noEdit?: string } }) {
   const { drawers, closeDrawer: closeTop, closeAllDrawers: closeAll, toasts } = useApp()
   // a record that is not there: no Open in new window; opened from an address, it says the record is not available to them
   const specOf = useContext(DrawerSpecOf)
   const missing = isMissingTitle(title)
   if (missing && isFromLink(specOf)) { title = NOT_AVAILABLE.title; children = <p data-testid="panel-not-available">{t(NOT_AVAILABLE.text)}</p> }
+  const canCopy = !missing && !formFoot && !quick && copy !== null && !!specOf && 'id' in specOf
   const [ask, setAsk] = useState<null | 'top' | 'all'>(null)
   const reset = useContext(DrawerReset)
   // any form: once something is typed or picked in it and not yet saved, closing asks first (usability audit UX-003).
@@ -307,7 +314,11 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
     if (!top) return
     const back = lastField.current
     if (back && back.isConnected && ref.current?.contains(back)) { back.focus(); return }
-    const first = quick ? ref.current?.querySelector<HTMLElement>('.drawer-body input:not([disabled]), .drawer-body select') : null; (first ?? ref.current)?.focus()
+    const first = quick ? ref.current?.querySelector<HTMLElement>('.drawer-body input:not([disabled]), .drawer-body select')
+      // 28 Dec: a new document opens with the cursor in its first box, ready to type (not on a phone, whose keyboard would cover it)
+      : reset && txn && !onTouch() ? fieldsOf(ref.current?.querySelector('.drawer-body')).find(f => !f.closest('[data-nodirty], table')) : null
+    ;(first ?? ref.current)?.focus({ preventScroll: !quick })
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the panel opens or comes back on top, as before
   }, [title, top, quick])
   // layout effect: Esc works from the first painted frame, so a fast Tally user's F6 then Esc never misses
   useLayoutEffect(() => {
@@ -328,27 +339,27 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
             <h2>{typeof title === 'string' ? t(title) : title}</h2>
             {subtitle && <div className="drawer-sub">{subtitleText(subtitle)}</div>}
           </div>
-          {nav && <div className="doc-nav" role="group" aria-label={`${nav.label} ${nav.pos} of ${nav.total}`}>
+          {nav && <div className="doc-nav" role="group" aria-label={tf('{what} {n} of {total}', { what: t(nav.label), n: nav.pos, total: nav.total })}>
             <span className="doc-pos" data-testid="doc-pos">{t(nav.label)} <b>{nav.pos}</b> {t('of')} {nav.total}</span>
-            <button className="icon-btn sm" onClick={nav.prev} disabled={!nav.prev} aria-label={`Previous ${nav.label.toLowerCase()}`} data-testid="doc-prev"><ChevronLeft size={18} /></button>
-            <button className="icon-btn sm" onClick={nav.next} disabled={!nav.next} aria-label={`Next ${nav.label.toLowerCase()}`} data-testid="doc-next"><ChevronRight size={18} /></button>
+            <button className="icon-btn sm" onClick={nav.prev} disabled={!nav.prev} aria-label={tf('Previous {what}', { what: getLang() === 'ar' ? t(nav.label) : nav.label.toLowerCase() })} data-testid="doc-prev"><ChevronLeft size={18} /></button>
+            <button className="icon-btn sm" onClick={nav.next} disabled={!nav.next} aria-label={tf('Next {what}', { what: getLang() === 'ar' ? t(nav.label) : nav.label.toLowerCase() })} data-testid="doc-next"><ChevronRight size={18} /></button>
           </div>}
-          {topActs && <div className="drawer-top-actions" data-testid="drawer-top-actions">{topActs}</div>}
+          {(topActs || canCopy) && <div className="drawer-top-actions" data-testid="drawer-top-actions">{topActs}{canCopy && <CopyDoc perm={copy} />}</div>}
           {!missing && (edit || del || remove) && <EditDelete edit={<>{edit}{del && <PostedAmend type={del.type} id={del.id} e={postedEdit} />}</>} remove={remove} slot={setDelSlot} />}
-          {top && !quick && !missing && <NewWindowLink />}
+          {top && !quick && !missing && <NewWindowLink place={!!(edit || del || remove)} />}
           {top && !missing && <FormHelp title={typeof title === 'string' ? title : undefined} />}
           {top && !missing && <RefreshRound testid="panel-refresh" />}
           <button className="icon-btn" onClick={shut} aria-label={t('Close')} data-testid="drawer-close"><X size={20} /></button>
         </header>
         {head && <div className="drawer-strip">{head}</div>}
         {nextTop && <div className={cx(footCls, 'drawer-next')} ref={footRef as React.RefObject<HTMLDivElement>} data-testid="drawer-next">{footer}{more}</div>}
-        {aside ? <div className={cx('drawer-body doc-grid', linesWide && 'doc-lines-wide', sideCards.off && 'doc-side-off')}><div className="doc-main">{children}</div>
-          <SlideSide s={sideCards} end={!linesWide} row={linesWide} stack={1000} className="doc-aside" label="Side cards" away="Slide the side cards away" back="Slide the side cards back" testid="doc-side">{aside}</SlideSide></div> : <div className="drawer-body">{children}</div>}
+        {aside ? <div className={cx('drawer-body doc-grid', linesWide && 'doc-lines-wide', sideCards.off && 'doc-side-off')}><div className="doc-main"><CopiedFrom />{children}</div>
+          <SlideSide s={sideCards} end={!linesWide} row={linesWide} stack={1000} className="doc-aside" label="Side cards" away="Slide the side cards away" back="Slide the side cards back" testid="doc-side">{aside}</SlideSide></div> : <div className="drawer-body"><CopiedFrom />{children}</div>}
         {reset ? <footer className={footCls} ref={footRef}><div className="drawer-foot-row">{footer}<div className="drawer-actions form-ctl">
-          <FormCtl dirty={unsaved} onReset={reset} onCancel={closeDrawer} /></div>{del && <div className="drawer-del"><DeleteSlot.Provider value={delSlot}><PostedEditState.Provider value={postedEdit}><DeleteRecord type={del.type} id={del.id} instead={del.instead} /></PostedEditState.Provider></DeleteSlot.Provider><PostedEditWhy e={postedEdit} /><ChainDelete type={del.type} id={del.id} /></div>}</div>{more}</footer>
+          <FormCtl dirty={unsaved} onReset={reset} onCancel={closeDrawer} /></div>{del && <div className="drawer-del"><DeleteSlot.Provider value={delSlot}><PostedEditState.Provider value={postedEdit}><DeleteRecord type={del.type} id={del.id} instead={del.instead} /></PostedEditState.Provider></DeleteSlot.Provider><PostedEditWhy e={postedEdit} own={del.noEdit} /><ChainDelete type={del.type} id={del.id} /></div>}</div>{more}</footer>
           : cancel ? <footer className={footCls} ref={footRef}><div className="drawer-foot-row">{footer}<div className="drawer-actions form-ctl">
-            <FootSaving.Provider value={{ saving: false }}><Btn onClick={closeDrawer} data-testid="master-cancel">Cancel</Btn></FootSaving.Provider></div>{del && <div className="drawer-del"><DeleteSlot.Provider value={delSlot}><PostedEditState.Provider value={postedEdit}><DeleteRecord type={del.type} id={del.id} instead={del.instead} /></PostedEditState.Provider></DeleteSlot.Provider><PostedEditWhy e={postedEdit} /><ChainDelete type={del.type} id={del.id} /></div>}</div>{more}</footer>
-          : del ? <footer className={nextTop ? 'drawer-foot' : footCls} ref={nextTop ? undefined : footRef}><div className="drawer-foot-row">{nextTop ? null : footer}<div className="drawer-del"><DeleteSlot.Provider value={delSlot}><PostedEditState.Provider value={postedEdit}><DeleteRecord type={del.type} id={del.id} instead={del.instead} /></PostedEditState.Provider></DeleteSlot.Provider><PostedEditWhy e={postedEdit} /><ChainDelete type={del.type} id={del.id} /></div></div>{nextTop ? null : more}</footer>
+            <FootSaving.Provider value={{ saving: false }}><Btn onClick={closeDrawer} data-testid="master-cancel">Cancel</Btn></FootSaving.Provider></div>{del && <div className="drawer-del"><DeleteSlot.Provider value={delSlot}><PostedEditState.Provider value={postedEdit}><DeleteRecord type={del.type} id={del.id} instead={del.instead} /></PostedEditState.Provider></DeleteSlot.Provider><PostedEditWhy e={postedEdit} own={del.noEdit} /><ChainDelete type={del.type} id={del.id} /></div>}</div>{more}</footer>
+          : del ? <footer className={nextTop ? 'drawer-foot' : footCls} ref={nextTop ? undefined : footRef}><div className="drawer-foot-row">{nextTop ? null : footer}<div className="drawer-del"><DeleteSlot.Provider value={delSlot}><PostedEditState.Provider value={postedEdit}><DeleteRecord type={del.type} id={del.id} instead={del.instead} /></PostedEditState.Provider></DeleteSlot.Provider><PostedEditWhy e={postedEdit} own={del.noEdit} /><ChainDelete type={del.type} id={del.id} /></div></div>{nextTop ? null : more}</footer>
           : footer && !nextTop && <footer className={footCls} ref={footRef}>{footer}{more}</footer>}
       </aside>
       {ask && <Modal title="Discard what you entered?" onClose={() => setAsk(null)} onEscape={discard} actions={<>
@@ -523,12 +534,12 @@ export function Toasts() {
 
 /** edit and del (27 Dec, client): a record shown in a card has its Edit and Delete at the end of the card's heading, in the same order
  *  and look as a record's own panel; what blocks the delete is said at the foot of the card. */
-export function Section({ title, actions, children, className, edit, del, remove }: { title?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string
+export function Section({ title, actions, children, className, edit, del, remove, gridKeys }: { /** a form on the page itself: its boxes take the keys of a form in a panel (components/GridKeys) */ gridKeys?: boolean; title?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string
   edit?: ReactNode; del?: { type: string; id: string; instead?: ReactNode; also?: ReactNode; onDeleted?: () => void }; remove?: ReactNode }) {
   const [delSlot, setDelSlot] = useState<HTMLElement | null>(null)
   const own = edit || del || remove
   return (
-    <section className={cx('card', className)}>
+    <section className={cx('card', className)} data-grid-keys={gridKeys ? '' : undefined}>
       {(title || actions || own) && <div className="card-head">{title && <h3>{typeof title === 'string' ? t(title) : title}</h3>}<div className="card-actions">{actions}{own && <EditDelete edit={edit} remove={remove} slot={setDelSlot} />}</div></div>}
       {children}
       {del && <div className="card-del"><DeleteSlot.Provider value={delSlot}><DeleteRecord key={del.id} type={del.type} id={del.id} instead={del.instead} also={del.also} onDeleted={del.onDeleted} /></DeleteSlot.Provider></div>}

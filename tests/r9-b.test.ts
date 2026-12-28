@@ -145,7 +145,7 @@ test('5: the purchase order form leaves service lines out of the pickers with th
   assert.match(po, /<LineEditor side="buy" withDisc=\{server\} pick=\{server \? transferable : undefined\} pickRefused=\{i => notOnPO\(i\.sku\)\}/)
   assert.match(po, /const badLines = server \? lines\.filter\(l => \{ const it = idx\.items\.get\(l\.sku\); return !!it && !transferable\(it\) \}\)\.map\(l => l\.sku\) : \[\]/)
   assert.match(po, /badLines\.includes\(sku\) && <span className="neg" role="status" data-testid=\{`po-nonstock-\$\{sku\}`\}>\{notOnPO\(sku\)\}<\/span>/)
-  assert.match(po, /data-testid="po-nonstock-why">\{badWhy\}<\/span>\}<Btn perm=\{\['procurement', 'create'\]\} variant="primary" disabled=\{badLines\.length > 0(?: \|\| belowReceived\.length > 0)?\} title=\{badWhy \|\| undefined\}/)
+  assert.match(po, /data-testid="po-nonstock-why">\{badWhy\}<\/span>\}\{!badWhy && <SaveNeeds needs=\{poNeeds\} \/>\}<Btn perm=\{\['procurement', 'create'\]\} variant="primary" disabled=\{badLines\.length > 0(?: \|\| belowReceived\.length > 0)? \|\| poNeeds\.some\(Boolean\)\} title=\{badWhy \|\| undefined\}/)
   assert.match(po, /const issue = async \(\) => \{\s*if \(badLines\.length(?: \|\| belowReceived\.length)?\) return/)
   // Find items shows such an item as not available with that reason (the picker's document rule)
   assert.match(read('src/drawers/common.tsx'), /allow=\{sku => \{[^\n]*pick && !pick\(it\) \? \(pickRefused\?\.\(it\)/)

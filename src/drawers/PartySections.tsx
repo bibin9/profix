@@ -1,3 +1,4 @@
+import { NotesButton, useNoteCounts } from '../components/DocNotes'
 /* The parts of a customer's or supplier's page that belong to one side or need their own data: deals, contacts and
  * conversations, the rating from their history, and the link to the same company on the other side. */
 import { tAttr } from '../lib/i18n'
@@ -84,6 +85,7 @@ export function CounterpartSection({ type, id }: { type: 'customers' | 'supplier
   const [setOff, setSetOff] = useState<{ amount: string; date: string; note: string } | null>(null)
   const sameName = d[otherType].filter(x => !x.counterpartId && x.name.trim().toLowerCase() === p.name.trim().toLowerCase())
   const contras = (d.contras ?? []).filter(c => nb && c.customerId === nb.customer.id)
+  const contraNotes = useNoteCounts('contra', contras.map(c => c.id))
   // round 8: said in the reader's language (the supplier panel read English in Arabic)
   const cpw = counterpartWords(otherType)
   if (!nb) return <Section title={tx(cpw.ask)}>
@@ -107,8 +109,8 @@ export function CounterpartSection({ type, id }: { type: 'customers' | 'supplier
         {can('finance', 'post') && nb.canSetOff > 0.005 && <Btn variant="primary" onClick={() => setSetOff({ amount: String(nb.canSetOff), date: today(), note: '' })} data-testid="cp-contra">Set off {fmtAED(nb.canSetOff)}</Btn>}
         {canLink && contras.length === 0 && <button className="link small" onClick={() => server ? void serverAct(() => unlinkPartyOnServer(type, id), 'Unlinked.') : act(dd => unlinkCounterpart(dd, type, id, user.id), 'Unlinked.')} data-testid="cp-unlink">{tx('Unlink')}</button>}
       </div>
-      {contras.length > 0 && <table className="dt compact-table" data-testid="cp-contras"><thead><tr><th>{tx('Contra')}</th><th>{tx('Date')}</th><th className="num">{tx('Amount')}</th><th>{tx('Journal')}</th></tr></thead>
-        <tbody>{contras.map(c => <tr key={c.id}><td>{c.no}</td><td>{fmtDate(c.date)}</td><td className="num">{fmtAED(c.amount)}</td><td>{c.journalNo ?? d.journals.find(j => j.id === c.journalId)?.no}</td></tr>)}</tbody></table>}
+      {contras.length > 0 && <table className="dt compact-table" data-testid="cp-contras"><thead><tr><th>{tx('Contra')}</th><th>{tx('Date')}</th><th className="num">{tx('Amount')}</th><th>{tx('Journal')}</th>{server && <th />}</tr></thead>
+        <tbody>{contras.map(c => <tr key={c.id}><td>{c.no}</td><td>{fmtDate(c.date)}</td><td className="num">{fmtAED(c.amount)}</td><td>{c.journalNo ?? d.journals.find(j => j.id === c.journalId)?.no}</td>{server && <td><NotesButton kind="contra" id={c.id} no={c.no} count={contraNotes[c.id]} /></td>}</tr>)}</tbody></table>}
     </div>
     {setOff && <Modal title="Set off receivable against payable" onClose={() => setSetOff(null)} actions={<>
       <Btn onClick={() => setSetOff(null)}>Cancel</Btn>
