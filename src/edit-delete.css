@@ -58,3 +58,12 @@
   .modal.modal-entry > .modal-actions { border-radius: 0; }
   .modal.modal-entry .form-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* 28 Dec, Copy on every document: on a phone the note at the top of a copy keeps its icon beside the words, and a fourth
+   button (Preview, Email, WhatsApp, Copy) makes two rows of two instead of one alone on its row */
+.callout.copied-from { flex-wrap: nowrap; align-items: flex-start; }
+.callout.copied-from > div { flex: 1; min-width: 0; }
+.callout.copied-from > svg { flex: none; margin-top: 2px; }
+@media (max-width: 640px) {
+  .drawer-top-actions:has(> .btn:nth-child(4):last-child) > .btn { flex: 1 1 calc(50% - 4px); }
+}

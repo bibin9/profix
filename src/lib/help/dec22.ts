@@ -18,6 +18,10 @@ export const DEC22_WORKFLOWS: Workflow[] = [
         { do: 'Home lists your own drafts under My drafts. Every list also has a Draft tab with a count.', see: 'Drafts older than 30 days are marked in red.' },
         { do: 'On an order or an invoice, a blue note names the draft made from it, with Open draft.', see: 'The button that made it is hidden, so the same delivery cannot be saved twice.' },
       ] },
+      { title: 'Copy a document', screen: 'sales:orders', clicks: [
+        { do: 'Open a saved document of the same kind and click Copy at the top. On a phone it is under the title.', see: 'A new form opens with the same customer or supplier, items, quantities and prices. The number, date, LPO, supplier invoice number, cheque number and batches are left for you.' },
+        { do: 'Change what is different and click Save, then Submit as usual.', see: 'It is a document of its own: the old one does not change, and a copy of an invoice or a delivery is not tied to the old order. What could not be copied is named at the top.' },
+      ] },
       { title: 'Submit', screen: 'sales:orders', clicks: [
         { do: 'Open the draft and click Submit.', see: 'Stock, credit limit, closed periods and permissions are checked now. If something is wrong the reason is shown and it stays a draft.' },
         { do: 'If the button says Send for approval, click it, with a note if you like.', see: 'The document shows Awaiting approval and nobody can use it yet.' },

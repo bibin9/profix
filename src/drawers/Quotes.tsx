@@ -113,13 +113,15 @@ export function EnquiryView({ id }: { id: string }) {
   )
 }
 
-export function EnquiryNew({ customerId, editId }: { customerId?: string; editId?: string } = {}) {
+export function EnquiryNew({ customerId, editId, start }: { /** 28 Dec: what Copy on a saved document starts it with */ start?: Record<string, unknown>; customerId?: string; editId?: string } = {}) {
   const { idx, act, openDrawer, prefs, user, server, serverAct } = useApp()
   // BRD 20 Dec (BR-105): the same form changes a draft or open enquiry (server); the customer stays
   const editing = editId ? idx.data.enquiries.find(x => x.id === editId) : undefined
+  // an entry the copy could not take (undefined) stays as on a new enquiry
+  const { lines: copied, ...rest } = (start ?? {}) as Partial<{ customerId: string; source: EnquirySource; subject: string; wh: string; lines: EditLine[] }>, cf = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined)) as typeof rest
   const owners = [...new Set(idx.data.enquiries.map(x => x.owner))].sort(), me = useMeAsOwner()
-  const [f, setF] = useState<{ customerId: string; source: EnquirySource; subject: string; owner: string; ownerId?: string; branchId?: BranchPick; wh: string; campaignId?: string }>(editing ? { ownerId: editing.ownerId, branchId: editing.branchId ?? null, campaignId: editing.campaignId, customerId: editing.customerId, source: editing.source, subject: editing.subject, owner: editing.owner, wh: editing.wh } : { customerId: customerId ?? '', source: 'Phone' as EnquirySource, subject: '', ...(server ? me : { owner: owners.includes(user.name.split(' ')[0]) ? user.name.split(' ')[0] : owners[0] ?? '' }), wh: firstStore(idx.data.warehouses, prefs.warehouse) })
-  const [lines, setLines] = useState<EditLine[]>(() => (editing?.lines ?? []).map(l => ({ sku: l.sku, qty: l.qty, amount: l.price, ...lineUnit(l) })))
+  const [f, setF] = useState<{ customerId: string; source: EnquirySource; subject: string; owner: string; ownerId?: string; branchId?: BranchPick; wh: string; campaignId?: string }>(editing ? { ownerId: editing.ownerId, branchId: editing.branchId ?? null, campaignId: editing.campaignId, customerId: editing.customerId, source: editing.source, subject: editing.subject, owner: editing.owner, wh: editing.wh } : { customerId: customerId ?? '', source: 'Phone' as EnquirySource, subject: '', ...(server ? me : { owner: owners.includes(user.name.split(' ')[0]) ? user.name.split(' ')[0] : owners[0] ?? '' }), wh: firstStore(idx.data.warehouses, prefs.warehouse), ...cf })
+  const [lines, setLines] = useState<EditLine[]>(() => copied ?? (editing?.lines ?? []).map(l => ({ sku: l.sku, qty: l.qty, amount: l.price, ...lineUnit(l) })))
   const [first] = useState(() => JSON.stringify([f, lines]))
   // BR-79: files chosen while the enquiry is entered go up when it is saved
   const att = usePendingFiles()
@@ -172,16 +174,17 @@ function QuoteTotals({ lines, rate, adjust }: { /** server, 26 Dec: the discount
   return <div className="totals" data-testid="qn-totals"><span>{tx('Net')} {fmtAED(net)}</span><span>{own ? tx('VAT') : VAT_LABEL} {fmtAED(vat)}</span><b>{tx('Total')} {fmtAED(net + vat)}</b></div>
 }
 
-export function QuoteNew({ fromEnquiry, customerId, items, editId, reviseId }: { fromEnquiry?: string; customerId?: string; /** what a suggestion starts it with */ items?: { sku: string; qty: number }[]; editId?: string; /** a new version of this quotation (server) */ reviseId?: string } = {}) {
+export function QuoteNew({ fromEnquiry, customerId, items, editId, reviseId, start }: { /** 28 Dec: what Copy on a saved document starts it with */ start?: Record<string, unknown>; fromEnquiry?: string; customerId?: string; /** what a suggestion starts it with */ items?: { sku: string; qty: number }[]; editId?: string; /** a new version of this quotation (server) */ reviseId?: string } = {}) {
   const { idx, act, openDrawer, prefs, user, server, serverAct } = useApp()
   // BRD 20 Dec (BR-105): the same form changes a saved quotation (server): its lines, prices and store; the customer stays
   const editing = editId ? idx.data.quotations.find(x => x.id === editId) : undefined
   // CRM stage 1: a new version starts as a copy of the last one, dated today; saving it closes the old one
   const revising = reviseId ? idx.data.quotations.find(x => x.id === reviseId) : undefined, from = editing ?? revising
+  const cf = (start ?? {}) as Partial<{ customerId: string; wh: string; lines: EditLine[]; discount: string; roundOff: string; fxp: FxPick }>
   const att = usePendingFiles()
   // open enquiries can be quoted from here too, on the server as well (UAT 8 Dec); there a quotation still starts direct
   const open = [...idx.data.enquiries].reverse().filter(e => e.status === 'Open' && !e.quoteId)
-  const [mode, setMode] = useState<'enquiry' | 'direct'>(!from && (fromEnquiry || (open.length && !server && !customerId)) ? 'enquiry' : 'direct')
+  const [mode, setMode] = useState<'enquiry' | 'direct'>(!from && !start && (fromEnquiry || (open.length && !server && !customerId)) ? 'enquiry' : 'direct')
   const [enq, setEnqState] = useState(fromEnquiry ?? open[0]?.id ?? '')
   // on the server the enquiry's lines are a starting point (9 Dec): change quantities and prices, add items or remove
   // lines before the quotation is issued; the enquiry itself stays as it was
@@ -192,17 +195,17 @@ export function QuoteNew({ fromEnquiry, customerId, items, editId, reviseId }: {
   }
   const [elines, setElines] = useState<EditLine[]>(() => seed(fromEnquiry ?? open[0]?.id ?? ''))
   const setEnq = (id: string) => { setEnqState(id); setElines(seed(id)) }
-  const [f, setF] = useState({ customerId: from?.customerId ?? customerId ?? '', source: 'Email' as EnquirySource, wh: from?.wh || (firstStore(idx.data.warehouses, prefs.warehouse)) })
-  const [lines, setLines] = useState<EditLine[]>(() => !from && items && customerId ? items.filter(i => idx.items.get(i.sku)).map(i => { const disc = customerDiscount(idx.data, customerId); return { sku: i.sku, qty: i.qty, amount: priceFor(idx.data, customerId, i.sku), ...(disc && !customerPriceOn(idx.data, customerId, i.sku) ? { disc } : {}) } }) : (from?.lines ?? []).map(l => { const x = l as typeof l & { list?: number; disc?: number }; return { sku: l.sku, qty: l.qty, amount: x.list ?? l.price, ...(x.disc ? { disc: x.disc } : {}), ...(l.uom ? { uom: l.uom } : {}), ...(l.mix ? { mix: l.mix } : {}), ...lineDesc(l), ...(l.tax ? { tax: l.tax } : {}) } }))
+  const [f, setF] = useState({ customerId: from?.customerId ?? cf.customerId ?? customerId ?? '', source: 'Email' as EnquirySource, wh: from?.wh || cf.wh || (firstStore(idx.data.warehouses, prefs.warehouse)) })
+  const [lines, setLines] = useState<EditLine[]>(() => cf.lines ? cf.lines : !from && items && customerId ? items.filter(i => idx.items.get(i.sku)).map(i => { const disc = customerDiscount(idx.data, customerId); return { sku: i.sku, qty: i.qty, amount: priceFor(idx.data, customerId, i.sku), ...(disc && !customerPriceOn(idx.data, customerId, i.sku) ? { disc } : {}) } }) : (from?.lines ?? []).map(l => { const x = l as typeof l & { list?: number; disc?: number }; return { sku: l.sku, qty: l.qty, amount: x.list ?? l.price, ...(x.disc ? { disc: x.disc } : {}), ...(l.uom ? { uom: l.uom } : {}), ...(l.mix ? { mix: l.mix } : {}), ...lineDesc(l), ...(l.tax ? { tax: l.tax } : {}) } }))
   // client 26 Dec: a discount on the whole quotation and a round-off, carried to the order made from it
-  const [disc, setDisc] = useState(String(from?.discount || '')), [roundOff, setRoundOff] = useState(String(from?.roundOff || ''))
+  const [disc, setDisc] = useState(cf.discount ?? String(from?.discount || '')), [roundOff, setRoundOff] = useState(cf.roundOff ?? String(from?.roundOff || ''))
   const adj = { docDisc: typed(disc), roundOff: typed(roundOff) }
-  const adjChanged = adj.docDisc !== (from?.discount ?? 0) || adj.roundOff !== (from?.roundOff ?? 0)
+  const adjChanged = adj.docDisc !== (from?.discount ?? typed(cf.discount ?? '')) || adj.roundOff !== (from?.roundOff ?? typed(cf.roundOff ?? ''))
   // what the Edit form opened with, so leaving it unchanged asks nothing
   const [first] = useState(() => JSON.stringify(lines))
   const owner = user.name.split(' ')[0]
   const custOf = (m: 'enquiry' | 'direct', enqId: string, custId: string) => m === 'enquiry' ? idx.data.enquiries.find(x => x.id === enqId)?.customerId : custId
-  const [fxp, setFxp] = useState<FxPick>(() => from ? fxKept(from.fx) : fxPick(idx.data, idx.data.customers.find(c => c.id === custOf(mode, enq, f.customerId))?.currency, today()))
+  const [fxp, setFxp] = useState<FxPick>(() => from ? fxKept(from.fx) : cf.fxp ?? fxPick(idx.data, idx.data.customers.find(c => c.id === custOf(mode, enq, f.customerId))?.currency, today()))
   const resetFx = (custId?: string) => setFxp(fxPick(idx.data, idx.data.customers.find(c => c.id === custId)?.currency, today()))
   const lineFx = fxp.currency === currencyCode() ? undefined : { currency: fxp.currency, rate: pickRate(fxp) }
   // what is saved: the currency picked, the home one included (the server would put the billing currency on it otherwise)
@@ -252,7 +255,7 @@ export function QuoteNew({ fromEnquiry, customerId, items, editId, reviseId }: {
   }
   const pick = open.find(e => e.id === enq)
   return (
-    <Drawer wide cancel={!!from} dirty={server && (adjChanged || (editing ? JSON.stringify(lines) !== first || f.wh !== editing.wh || expiry !== editing.validUntil : revising ? JSON.stringify(lines) !== first : mode === 'direct' ? lines.length > 0 : !!fromEnquiry))} title={editing ? tf('Change quotation {no}', { no: editing.no }) : revising ? tf('New version of {no}', { no: revising.no }) : 'New quotation'} subtitle={editing ? tx('Change lines, prices or the store. The customer stays the same.') : revising ? tx('Change what is different and save. The version the customer has stays readable but can no longer be accepted.') : 'Quote from a customer\'s enquiry, or start a direct quote.'}
+    <Drawer wide cancel={!!from} dirty={server && (adjChanged || (editing ? JSON.stringify(lines) !== first || f.wh !== editing.wh || expiry !== editing.validUntil : revising || start ? JSON.stringify(lines) !== first : mode === 'direct' ? lines.length > 0 : !!fromEnquiry))} title={editing ? tf('Change quotation {no}', { no: editing.no }) : revising ? tf('New version of {no}', { no: revising.no }) : 'New quotation'} subtitle={editing ? tx('Change lines, prices or the store. The customer stays the same.') : revising ? tx('Change what is different and save. The version the customer has stays readable but can no longer be accepted.') : 'Quote from a customer\'s enquiry, or start a direct quote.'}
       footer={<Actions>{editing ? <Btn perm={['sales', 'create']} variant="primary" disabled={!!badExpiry} title={badExpiry ? tx(badExpiry) : undefined} onClick={() => save()} data-testid="qn-save-changes">Save changes</Btn>
         // 20 Dec (client): one Save, always a draft; Submit on the saved quotation moves it on
         : <Btn perm={['sales', 'create']} variant="primary" disabled={!!badExpiry} onClick={() => save(server)} data-testid="qn-save" title={badExpiry ? tx(badExpiry) : server ? tx('Saves the quotation as a draft. Submit it from the quotation when it is ready.') : undefined}>{server ? 'Save' : 'Prepare quotation'}</Btn>}</Actions>}>
