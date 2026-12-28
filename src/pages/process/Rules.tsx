@@ -154,7 +154,7 @@ export function RulePop({ rule, isNew, docType, setup, reload, onClose, onSave, 
   // which of Move up and Move down are possible, as a place in a list
   const ends = (i: number) => { const up = shiftLevel([r], r.id, i, -1) ? 1 : 0; return { at: up, count: up + (shiftLevel([r], r.id, i, 1) ? 2 : 1) } }
   return (
-    <Modal entry title={isNew ? tx('New approval rule') : tf('Approval rule: {name}', { name: rule.name })} onClose={onClose} actions={<>
+    <Modal help="settings:process#Add an approval rule" entry title={isNew ? tx('New approval rule') : tf('Approval rule: {name}', { name: rule.name })} onClose={onClose} actions={<>
       <Btn variant="primary" disabled={problems.length > 0} onClick={() => onSave(cleanRule(r))} data-testid="ps-rule-save">{isNew ? tx('Add rule') : tx('Save rule')}</Btn><Btn onClick={onClose}>{tx('Cancel')}</Btn></>}>
       <div className="ps-pop" data-testid="ps-rule-pop">
         <div className="form-grid">
