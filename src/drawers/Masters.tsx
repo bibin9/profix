@@ -333,7 +333,7 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
         {split && <Modal title={`Split ${osTotal} ${f.uom} across stores`} onClose={() => setSplit(null)} actions={<>
           <Btn onClick={() => setSplit(null)}>Cancel</Btn>
           <Btn variant="primary" disabled={splitLeft !== 0} onClick={applySplit} data-testid="os-split-ok">Use this split</Btn></>}>
-          <div data-testid="os-split">
+          <div className="os-split" data-testid="os-split">
             <table className="dt compact-table"><thead><tr><th>{tx('Store')}</th><th className="num">{tx('Quantity')}</th></tr></thead>
               <tbody>{myStores.map((w, i) => <tr key={w.id}><td>{w.name}</td><td className="num"><input type="number" min={0} step={1} value={split[w.id] ?? ''} autoFocus={i === 0}
                 onChange={e => setSplit(x => ({ ...x, [w.id]: e.target.value }))} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (splitLeft === 0) applySplit(); else (e.currentTarget.closest('tr')?.nextElementSibling?.querySelector('input') as HTMLInputElement | null)?.focus() } }}

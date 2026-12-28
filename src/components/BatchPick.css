@@ -29,7 +29,7 @@
 .bpick-take .pack-qty input.qty-mix { width: 150px; }
 /* a little wider than other popups, so the batch's details read on one line; the boxes and the buttons of all batches stand in two
    straight columns, and the note under a box ("= 156 PCS") does not move the button beside it */
-.modal:has(.bpick-list) { width: min(640px, 92vw); }
+.modal:has(.bpick-list) { width: min(720px, 92vw); }
 @media (min-width: 561px) {
   .bpick-take { align-items: flex-start; }
   .bpick-take .btn { width: 126px; margin-top: 20px; }
