@@ -10,6 +10,12 @@ import type { Config, Metric, Period } from './policy.js'
 const num = (v: unknown) => D((v ?? 0) as string)
 const group = <T>(rows: T[], key: (r: T) => string) => { const m = new Map<string, T[]>(); for (const r of rows) { const k = key(r), at = m.get(k); if (at) at.push(r); else m.set(k, [r]) } return m }
 
+/** An item's categories, its own first and then each one above it. */
+export async function categoryChains(tx: Tx, companyId: string) {
+  const up = new Map((await tx.query<{ id: string; parent_id: string | null }>('SELECT id, parent_id FROM item_cat WHERE company_id=$1', [companyId])).rows.map(c => [c.id, c.parent_id]))
+  return (id: string | null, group?: string | null) => { const out: string[] = []; for (let c = id; c && !out.includes(c); c = up.get(c) ?? null) out.push(c); return group ? [...out, group] : out }
+}
+
 /** Sales dated in the range, or paid in it: what was sold, returned and paid, by salesman. */
 export async function loadSales(tx: Tx, companyId: string, x: { from?: string | null; to?: string | null; ids?: string[]; paidToo?: boolean } = {}): Promise<Sale[]> {
   const args: unknown[] = [companyId, x.from ?? '1900-01-01', x.to ?? '9999-12-31', x.ids ?? null]
@@ -22,11 +28,11 @@ export async function loadSales(tx: Tx, companyId: string, x: { from?: string | 
             EXISTS (SELECT 1 FROM pos_sale s WHERE s.company_id=v.company_id AND s.invoice_id=v.id) AS till,
             NOT EXISTS (SELECT 1 FROM sales_invoice e WHERE e.company_id=v.company_id AND e.customer_id=v.customer_id AND (e.doc_date, e.doc_no) < (v.doc_date, v.doc_no)) AS fresh
        FROM sales_invoice v JOIN party c ON c.company_id=v.company_id AND c.id=v.customer_id WHERE ${PICK} AND c.counterpart_id IS NULL ORDER BY v.doc_date, v.doc_no`, args)).rows
-  const ids = heads.map(h => h.id as string)
+  const ids = heads.map(h => h.id as string), chain = await categoryChains(tx, companyId)
   const out: Sale[] = []
   if (ids.length) {
     const q = async (sql: string) => (await tx.query(sql, [companyId, ids])).rows
-    const lines = group(await q(`SELECT l.invoice_id, l.line_no, l.sku, COALESCE(NULLIF(l.description,''), i.name) AS name, i.category, i.brand, l.stock, l.qty, l.unit_price, l.discount, l.doc_discount, l.net, l.delivered_qty, l.delivered_value
+    const lines = group(await q(`SELECT l.invoice_id, l.line_no, l.sku, COALESCE(NULLIF(l.description,''), i.name) AS name, i.category, i.item_group, i.cat_id, i.brand, l.stock, l.qty, l.unit_price, l.discount, l.doc_discount, l.net, l.delivered_qty, l.delivered_value
         FROM sales_invoice_line l JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku WHERE l.company_id=$1 AND l.invoice_id = ANY($2) ORDER BY l.line_no`), r => r.invoice_id)
     const credits = group(await q(`SELECT n.invoice_id, n.id, n.subtotal, n.total FROM credit_note n WHERE n.company_id=$1 AND n.invoice_id = ANY($2)`), r => r.invoice_id)
     // the cost that came back with a return, shared over the lines of the same item by what came back on each
@@ -61,7 +67,7 @@ export async function loadSales(tx: Tx, companyId: string, x: { from?: string | 
         gross = gross.plus(qty.mul(num(l.unit_price))); cut = cut.plus(num(l.discount)).plus(num(l.doc_discount))
         // profit is on what was delivered and kept, less what it cost, as in the profit reports; a service has no cost
         const rest = qty.minus(off), out = num(l.delivered_qty).minus(came), part = !l.stock || !rest.gt(0) ? D(1) : Decimal.min(1, Decimal.max(0, out.div(rest)))
-        return { no: l.line_no, sku: l.sku, name: l.name, category: l.category ?? '', brand: l.brand ?? '', qty: rest, net: kept, profit: kept.mul(part).minus(l.stock ? cost : 0).toDecimalPlaces(2) }
+        return { no: l.line_no, sku: l.sku, name: l.name, category: l.category ?? '', cats: chain(l.cat_id, l.item_group), brand: l.brand ?? '', qty: rest, net: kept, profit: kept.mul(part).minus(l.stock ? cost : 0).toDecimalPlaces(2) }
       })
       out.push({ kind: 'invoice', id: h.id, no: h.no, date: h.date, branchId: h.branch_id, customerId: h.customer_id, customer: h.customer, groupId: h.group_id, currency: h.currency ?? '', rate: String(h.fx_rate ?? 1),
         net, due, paid, money: list, discountPct: gross.gt(0) ? cut.div(gross).mul(100) : D(0), till: h.till, newCustomer: h.fresh,
@@ -72,12 +78,12 @@ export async function loadSales(tx: Tx, companyId: string, x: { from?: string | 
   const loose = (await tx.query(`SELECT n.id, n.doc_no AS no, to_char(n.doc_date,'YYYY-MM-DD') AS date, COALESCE(n.branch_id, (SELECT b.id FROM branch b WHERE b.company_id=n.company_id ORDER BY b.id LIMIT 1)) AS branch_id, n.customer_id, c.name AS customer, c.customer_group_id AS group_id, c.salesman_id, n.subtotal, n.total, n.currency, n.fx_rate
       FROM credit_note n JOIN party c ON c.company_id=n.company_id AND c.id=n.customer_id WHERE n.company_id=$1 AND n.invoice_id IS NULL AND c.counterpart_id IS NULL AND c.salesman_id IS NOT NULL AND ($4::text[] IS NULL OR n.id = ANY($4)) AND n.doc_date BETWEEN $2 AND $3 ORDER BY n.doc_date, n.doc_no`, args)).rows
   if (loose.length) {
-    const rows = group((await tx.query(`SELECT l.credit_id, COALESCE(l.line_no, 1) AS line_no, l.sku, COALESCE(NULLIF(l.description,''), i.name) AS name, i.category, i.brand, l.qty, l.net,
+    const rows = group((await tx.query(`SELECT l.credit_id, COALESCE(l.line_no, 1) AS line_no, l.sku, COALESCE(NULLIF(l.description,''), i.name) AS name, i.category, i.item_group, i.cat_id, i.brand, l.qty, l.net,
         COALESCE((SELECT sum(s.value) FROM stock_move s WHERE s.company_id=l.company_id AND s.doc_type='CN' AND s.doc_id=l.credit_id AND s.kind='return_in' AND s.sku=l.sku), 0) * l.returned_qty / NULLIF((SELECT sum(z.returned_qty) FROM credit_note_line z WHERE z.company_id=l.company_id AND z.credit_id=l.credit_id AND z.sku=l.sku), 0) AS cost
         FROM credit_note_line l JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku WHERE l.company_id=$1 AND l.credit_id = ANY($2) ORDER BY 2`, [companyId, loose.map(l => l.id)])).rows, r => r.credit_id)
     for (const n of loose) out.push({ kind: 'credit', id: n.id, no: n.no, date: n.date, branchId: n.branch_id, customerId: n.customer_id, customer: n.customer, groupId: n.group_id, currency: n.currency ?? '', rate: String(n.fx_rate ?? 1),
       net: num(n.subtotal).neg(), due: num(n.total).neg(), paid: D(0), money: [], discountPct: D(0), till: false, newCustomer: false, sellers: [{ userId: n.salesman_id, percent: '100' }],
-      lines: (rows.get(n.id) ?? []).map((l, i) => ({ no: i + 1, sku: l.sku, name: l.name, category: l.category ?? '', brand: l.brand ?? '', qty: num(l.qty).neg(), net: num(l.net).neg(), profit: num(l.net).neg().plus(num(l.cost)).toDecimalPlaces(2) })) })
+      lines: (rows.get(n.id) ?? []).map((l, i) => ({ no: i + 1, sku: l.sku, name: l.name, category: l.category ?? '', cats: chain(l.cat_id, l.item_group), brand: l.brand ?? '', qty: num(l.qty).neg(), net: num(l.net).neg(), profit: num(l.net).neg().plus(num(l.cost)).toDecimalPlaces(2) })) })
   }
   return out
 }

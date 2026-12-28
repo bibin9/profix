@@ -6,7 +6,8 @@ import { periodOf, type Basis, type Component, type Config, type Metric, type Pe
    always worked out from that, never by adding and taking away events. That is why a return, a bounced cheque or a deleted
    invoice needs no rule of its own: the figure changes, and only the difference to what was approved goes for approval. */
 
-export interface SaleLine { no: number; sku: string; name: string; category: string; brand: string; qty: Decimal; net: Decimal; profit: Decimal }
+export interface SaleLine { no: number; sku: string; name: string; category: string; brand: string; qty: Decimal; net: Decimal; profit: Decimal
+  /** The categories the item is filed under, the closest first: a rate on a main category covers everything below it. */ cats?: string[] }
 export interface Money { date: string; no: string; amount: Decimal }
 export interface Sale {
   kind: 'invoice' | 'credit'; id: string; no: string; date: string; branchId: string; customerId: string; customer: string; groupId: string | null
@@ -82,9 +83,11 @@ interface Work { sale: Sale; weight: Decimal; lines: SaleLine[]; /** sold in thi
 const has = (list: string[], v: string | null) => !list.length || (v !== null && list.includes(v))
 const fold = (s: string) => s.trim().toLowerCase()
 
+/** How close a category is to a line: 0 the item's own, more the further up; -1 not its category. */
+const catAt = (id: string, l: SaleLine) => { const k = l.cats?.indexOf(id) ?? -1; return k >= 0 ? k : fold(id) === fold(l.category) ? 1000 : -1 }
 function lineFits(c: Config, l: SaleLine) {
   const s = c.scope
-  return (!s.items.length || s.items.includes(l.sku)) && (!s.categories.length || s.categories.some(x => fold(x) === fold(l.category))) && (!s.brands.length || s.brands.some(x => fold(x) === fold(l.brand)))
+  return (!s.items.length || s.items.includes(l.sku)) && (!s.categories.length || s.categories.some(x => catAt(x, l) >= 0)) && (!s.brands.length || s.brands.some(x => fold(x) === fold(l.brand)))
 }
 /** The version that rules a period: the one it is held to, else the latest that applies from its first day or before. */
 export function versionFor(p: Policy, period: Period): PolicyVersion {
@@ -203,7 +206,7 @@ export function calculate(w: World): { earned: Earned[]; summaries: Summary[]; s
         case 'product':
           work.forEach((x, i) => {
             const rows = x.lines.map(l => {
-              const r = comp.rates.find(z => z.by === 'item' && fold(z.id) === fold(l.sku)) ?? comp.rates.find(z => z.by === 'category' && fold(z.id) === fold(l.category)) ?? comp.rates.find(z => z.by === 'brand' && fold(z.id) === fold(l.brand))
+              const r = comp.rates.find(z => z.by === 'item' && fold(z.id) === fold(l.sku)) ?? comp.rates.filter(z => z.by === 'category' && catAt(z.id, l) >= 0).sort((a, b) => catAt(a.id, l) - catAt(b.id, l))[0] ?? comp.rates.find(z => z.by === 'brand' && fold(z.id) === fold(l.brand))
               const all = sum(x.lines, y => y.net), b = comp.basis === 'sales' ? (x.sold ? l.net.mul(x.weight) : zero) : comp.basis === 'profit' ? (x.sold ? l.profit.mul(x.weight) : zero) : all.isZero() ? zero : x.collected.mul(l.net).div(all)
               const amount = !r ? b.mul(comp.otherwise ?? 0).div(100) : r.pay === 'unit' ? (x.sold ? l.qty.mul(x.weight).mul(r.rate) : zero) : b.mul(r.rate).div(100)
               return { b, amount: comp.basis === 'profit' && x.sale.kind === 'invoice' ? Decimal.max(0, amount) : amount }

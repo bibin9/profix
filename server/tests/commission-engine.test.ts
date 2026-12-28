@@ -162,3 +162,9 @@ test('what stops a policy from being used is said in words; periods; splitting a
   assert.deepEqual(periodOf('2028-02-29', 'monthly'), { start: '2028-02-01', end: '2028-02-29' }); assert.deepEqual(periodOf('2026-05-01', 'quarterly'), { start: '2026-04-01', end: '2026-06-30' }); assert.deepEqual(periodOf('2026-05-01', 'annually'), { start: '2026-01-01', end: '2026-12-31' })
   assert.equal(spread(D('10'), [D(1), D(1), D(1)]).reduce((s, x) => s.plus(x), D(0)).toFixed(2), '10.00'); assert.equal(spread(D('0.01'), [D(1), D(1)]).map(x => x.toFixed(2)).sort().join(), '0.00,0.01')
 })
+
+test('categories in a tree: a main category covers what is under it, and the closest rate wins', () => {
+  const s = [sale('a', 200, { lines: [{ ...line(1, 100), cats: ['ball', 'pen', 'stationery'] }, { ...line(2, 100), cats: ['paper', 'stationery'] }] })]
+  assert.equal(sum(run(s, [policy({ scope: { categories: ['stationery'] } })])), '10.00'); assert.equal(sum(run(s, [policy({ scope: { categories: ['pen'] } })])), '5.00')
+  assert.equal(sum(run(s, [policy({ components: [{ method: 'product', basis: 'sales', otherwise: '', rates: [{ by: 'category', id: 'stationery', rate: 1 }, { by: 'category', id: 'pen', rate: 4 }] }] })])), '5.00')
+})

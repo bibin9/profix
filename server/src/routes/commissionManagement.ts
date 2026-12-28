@@ -10,7 +10,7 @@ import { today } from '../stock.js'
 import { me } from '../app.js'
 import { calculate, type Policy, type Sale } from '../commission/engine.js'
 import { periodOf, policyProblems, PolicyZ, type PolicyIn } from '../commission/policy.js'
-import { loadSales, loadTargets, loadWorld } from '../commission/world.js'
+import { categoryChains, loadSales, loadTargets, loadWorld } from '../commission/world.js'
 import { book, decideSheet, editSettlement, lock, need, owed, prepareSettlements, prepareSheets, READY, rights, runCalculation, seesSql, setting, settlements, settlement, settlementStep, sheet, sheets, sheetStep, submitSheet, type Stage } from '../commission/service.js'
 
 /* Sales Commission Management (28 Dec): the screens' API. Policies, simulator, processing, approvals, settlements, dashboard and
@@ -232,13 +232,14 @@ export async function commissionManagementRoutes(app: FastifyInstance) {
         // tested on the whole range, whatever dates it will run on later
         list.push({ id: x.policy ? `test-${i}` : x.id!, code: saved?.code ?? `Test ${i + 1}`, inactiveFrom: null, pinned: new Map(), versions: [{ no: 1, name: use.name, priority: use.priority, appliesFrom: b.from, effectiveFrom: b.from, effectiveTo: b.to, config: use.config }] })
       }
-      const items = new Map((await tx.query(`SELECT sku, name, category, brand FROM item WHERE company_id=$1 AND sku = ANY($2)`, [p.companyId, b.samples.map(s => s.item)])).rows.map(r => [r.sku as string, r]))
+      const items = new Map((await tx.query(`SELECT sku, name, category, brand, cat_id, item_group FROM item WHERE company_id=$1 AND sku = ANY($2)`, [p.companyId, b.samples.map(s => s.item)])).rows.map(r => [r.sku as string, r]))
       const customers = new Map((await tx.query(`SELECT id, name, customer_group_id AS g FROM party WHERE company_id=$1 AND id = ANY($2)`, [p.companyId, b.samples.map(s => s.customerId)])).rows.map(r => [r.id as string, r]))
+      const chain = await categoryChains(tx, p.companyId)
       const samples = (): Sale[] => b.samples.map((s, i) => {
         const left = Decimal.max(0, s.sales.minus(s.returned)), part = s.sales.isZero() ? D(0) : left.div(s.sales), paid = left.mul(s.paid).div(100), it = items.get(s.item)
         return { kind: 'invoice', id: `sample-${i}`, no: `Sample ${i + 1}`, date: s.date, branchId: s.branchId, customerId: s.customerId, customer: customers.get(s.customerId)?.name ?? '', groupId: customers.get(s.customerId)?.g ?? null, currency: '', rate: '1',
           net: left, due: left, paid, money: paid.isZero() ? [] : [{ date: s.date, no: '', amount: paid }], discountPct: D(0), till: false, newCustomer: false, sellers: [{ userId: s.userId, percent: '100' }],
-          lines: [{ no: 1, sku: s.item, name: it?.name ?? '', category: s.category || (it?.category ?? ''), brand: s.brand || (it?.brand ?? ''), qty: s.quantity.mul(part), net: left, profit: left.minus(s.cost.mul(part)) }] }
+          lines: [{ no: 1, sku: s.item, name: it?.name ?? '', category: s.category ? '' : it?.category ?? '', cats: s.category ? [...chain(s.category), s.category] : chain(it?.cat_id ?? null, it?.item_group), brand: s.brand || (it?.brand ?? ''), qty: s.quantity.mul(part), net: left, profit: left.minus(s.cost.mul(part)) }] }
       })
       const typed = new Map(Object.entries(b.targets))
       // each policy by itself, so that methods can be compared on the same sales
