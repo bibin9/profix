@@ -374,8 +374,9 @@ const REPORT_MAIN = ['insights', 'sales-reports', 'sales-performance', 'sales-ma
 const REPORT_TOOLS = ['builder', 'assist']
 /** The report library, Executive MIS and Profitability & Margins come first, above the existing main reports (which all stay). */
 const REPORT_MIS = ['report-hub', 'mis', 'profitability', 'my-dashboards']
-/** A small heading above the first area and the first tool in the Reports menu's More list. */
-const reportHead = (mod: ModuleId, id: string, prev?: string) => mod !== 'reports' ? null : REPORT_GROUPS.some(g => g.id === id) && !REPORT_GROUPS.some(g => g.id === prev) ? 'By area' : REPORT_TOOLS.includes(id) && !REPORT_TOOLS.includes(prev ?? '') ? 'Tools' : null
+/** A small heading above the first area and the first tool in the Reports menu's More list, and above the commission screens in Sales. */
+const COMMISSION = /^commission-/
+const reportHead = (mod: ModuleId, id: string, prev?: string) => mod === 'sales' && COMMISSION.test(id) && !COMMISSION.test(prev ?? '') ? 'Sales Commission Management' : mod !== 'reports' ? null : REPORT_GROUPS.some(g => g.id === id) && !REPORT_GROUPS.some(g => g.id === prev) ? 'By area' : REPORT_TOOLS.includes(id) && !REPORT_TOOLS.includes(prev ?? '') ? 'Tools' : null
 const reportMenu = <P extends { id: string }>(list: P[]) => {
   const by = (ids: string[]) => ids.map(x => list.find(p => p.id === x)).filter(Boolean) as P[]
   return [...by(['home']), ...by(REPORT_MIS), ...by(REPORT_MAIN).slice(0, 7), ...by(REPORT_GROUPS.map(g => g.id)), ...by(REPORT_TOOLS)]
@@ -545,7 +546,7 @@ export function Logo({ small }: { small?: boolean }) {
   return (
     <span className="logo" role="img" aria-label="PROfix">
       <LogoMark size={30} />
-      {data.company.logo && !small && <span className="logo-co" data-testid="menu-company"><CompanyLogo logo={data.company.logo} name={data.company.name} size={26} /></span>}
+      {data.company.logo && !small && <span className="logo-co" data-testid="menu-company"><CompanyLogo logo={data.company.logo} name={data.company.name} size={34} /></span>}
       {!small && <span className="logo-text"><Wordmark height={22} /><Tagline /><span className="logo-org">{data.company.name}</span></span>}
     </span>
   )
@@ -1060,6 +1061,9 @@ function useBarFit(ref: React.RefObject<HTMLElement | null>) {
     const run = () => fit.current()
     const ro = new ResizeObserver(run)
     if (ref.current) ro.observe(ref.current)
+    // the company logo has its own width, known only once its image has loaded
+    const mark = ref.current?.querySelector('.tn-logo')
+    if (mark) ro.observe(mark)
     void document.fonts?.ready.then(run)
     return () => ro.disconnect()
   }, [ref])

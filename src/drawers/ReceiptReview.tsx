@@ -11,7 +11,7 @@ import { Btn, Drawer, Modal, Field, Section } from '../components/ui'
 import { QtyInput } from '../components/QtyInput'
 import { useApp } from '../lib/store'
 import { t as tx, tf } from '../lib/i18n'
-import { fmtAED, fmtQty, round2 } from '../lib/util'
+import { fmtAED, fmtQty, round2, round4 } from '../lib/util'
 import { FxAmt } from './Fx'
 import { useAdvancePick, type AdvanceForm } from './AdvancePick'
 import type { AdvanceUse } from '../lib/server'
@@ -124,7 +124,7 @@ export function ReviewPost({ kind, title, intro, lines, costEditable, fx, onClos
           {batches && l.left > 0 && <BatchBoxes sku={l.sku} qty={q(l)} lot={lots?.[l.sku]} onChange={lot => onLot!(l.sku, lot)} testid="review" />}
           {store && l.left > 0 && <BatchPick sku={l.sku} qty={Math.min(q(l), l.left)} wh={store} pick={pickOn(l)} onPick={p => setPicks(x => ({ ...x, [l.key]: p }))} testid="review" explicit />}</td>
         <td className="num">{costEditable && l.left > 0
-          ? <><input type="number" className="amt" min={0} step={0.01} value={cost[l.key] ?? ''} placeholder={String(l.price)} onChange={e => setCost(x => ({ ...x, [l.key]: e.target.value }))} aria-label={tf('Unit cost for {sku}', { sku: l.sku })} title={tx('Admin only: the cost these goods come into stock at. The order keeps its own price.')} data-testid={`review-cost-${l.sku}`} /></>
+          ? <><input type="number" className="amt" min={0} step={0.01} value={cost[l.key] ?? ''} placeholder={String(round4(l.price))} onChange={e => setCost(x => ({ ...x, [l.key]: e.target.value }))} aria-label={tf('Unit cost for {sku}', { sku: l.sku })} title={tx('Admin only: the cost these goods come into stock at. The order keeps its own price.')} data-testid={`review-cost-${l.sku}`} /></>
           : <FxAmt aed={l.price} fx={fx} />}</td>{costEditable && <td className="num lc-incl">{l.left > 0 && <WithTax bare sku={l.sku} excl={c(l)} rate={rateFor(l.sku)} onExcl={v => setCost(x => ({ ...x, [l.key]: String(v) }))} testid={`review-cost-tax-${l.sku}`} />}</td>}
         <td className="num" data-line-amount data-testid={`review-value-${l.sku}`}>{fmtAED(round2(q(l) * c(l)))}</td>
       </tr>)}</tbody>

@@ -6,10 +6,11 @@ import { ImagePlus, X } from 'lucide-react'
 export const LOGO_MAX_BYTES = 400 * 1024
 export const initials = (s: string) => s.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]!.toUpperCase()).join('') || '?'
 
-/** The company's logo, or a placeholder with its initials until one is chosen. */
+/** The company's logo, or a placeholder with its initials until one is chosen. The box takes the logo's own shape, so a
+ *  wide logo is as readable as a square one (28 Dec); its limits are in styles.css, .co-logo.has. */
 export function CompanyLogo({ logo, name, size = 32, color }: { logo?: string; name: string; size?: number; color?: string }) {
   return logo
-    ? <span className="co-logo has" style={{ width: size * 1.6, height: size }}><img src={logo} alt={`${name} logo`} /></span>
+    ? <span className="co-logo has" style={{ '--logo-h': `${size}px` } as React.CSSProperties}><img src={logo} alt={`${name} logo`} /></span>
     : <span className="co-logo" style={{ width: size, height: size, fontSize: size * 0.4, background: color || 'var(--teal)' }} aria-hidden title={tAttr('No logo yet')}>{initials(name)}</span>
 }
 

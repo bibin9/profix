@@ -2191,10 +2191,12 @@ main:has(.page-anim .mis-print-brand) > .share-print-head { display: none !impor
 
 /* company logo: the placeholder until one is chosen, and the logo itself */
 .co-logo { display: inline-grid; place-items: center; flex: none; border-radius: 8px; color: #fff; font-weight: 700; overflow: hidden }
-.co-logo.has { background: #fff; border: 1px solid var(--line, #e5e7eb); padding: 2px }
-.co-logo img { max-width: 100%; max-height: 100%; object-fit: contain }
+/* the box follows the logo's shape: from 1.6 to 3.6 times as wide as it is high (28 Dec: a wide logo was too small to read) */
+.co-logo.has { --logo-w: calc(var(--logo-h) * 3.6); height: var(--logo-h); min-width: calc(var(--logo-h) * 1.6); max-width: var(--logo-w); background: #fff; border: 1px solid var(--line, #e5e7eb); padding: 2px }
+.co-logo img { display: block; max-width: calc(var(--logo-w) - 6px); max-height: calc(var(--logo-h) - 6px); object-fit: contain }
+@media (max-width: 640px) { .co-logo.has { --logo-w: calc(var(--logo-h) * 2.6) } }
 .logo-field { display: flex; gap: 14px; align-items: flex-start }
-.logo-box { display: grid; place-items: center; width: 132px; height: 72px; flex: none; border-radius: 10px; border: 1.5px dashed var(--line, #d1d5db); background: var(--bg-soft, #f8fafc) }
+.logo-box { display: grid; place-items: center; width: 200px; height: 88px; flex: none; border-radius: 10px; border: 1.5px dashed var(--line, #d1d5db); background: var(--bg-soft, #f8fafc) }
 .logo-box.has { border-style: solid; background: #fff; padding: 4px }
 .logo-box img { max-width: 100%; max-height: 100%; object-fit: contain }
 .logo-ph { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 12px; color: var(--muted, #6b7280) }
@@ -2203,9 +2205,14 @@ main:has(.page-anim .mis-print-brand) > .share-print-head { display: none !impor
 .logo-btns { display: flex; gap: 6px; flex-wrap: wrap }
 .logo-co { display: inline-flex; align-items: center; padding-left: 8px; margin-left: 2px; border-left: 1px solid rgba(255,255,255,.18) }
 .logo-co .co-logo.has { border-radius: 5px; border: 0 }
+/* the left menu is narrow: a logo too wide to sit beside the PROfix name goes above it */
+.sb-logo .logo { flex-wrap: wrap; row-gap: 8px; min-width: 0; max-width: 100% }
+.sb-logo .logo-co { padding-left: 0; margin-left: 0; border-left: 0 }
 .org-list { display: grid; gap: 8px }
 .org-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line, #e5e7eb); border-radius: 10px }
 .org-row .grow { flex: 1; min-width: 0; display: flex; flex-direction: column }
+/* on a phone the button goes under the name when the two do not fit beside the logo */
+@media (max-width: 640px) { .org-row:has(.grow) { flex-wrap: wrap } .org-row .grow { flex-basis: 140px; overflow-wrap: anywhere } }
 
 /* Server sign-in: a richer brand side and a card form (the demo sign-in keeps its own look). */
 .login-srv .login-brand { background:
@@ -3588,6 +3595,12 @@ html.dark .sb-mobile .logo .wordmark, html.dark .mob-logo .wordmark {
    the footer buttons, at most two lines with the whole text in its tooltip, so the buttons stay on one row at 1440px; on a
    phone the footer wraps under it instead of scrolling the reason sideways */
 .drawer-actions > .foot-reason { flex: 1 1 100%; order: -2; min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+/* 28 Dec: what Save still needs reads beside it on a wide screen, in line with the buttons; on a phone on its own line above them */
+.save-needs { align-self: center; }
+/* on a phone the reason has its own line, so Save, Reset and Cancel stay together (the material request's own form) */
+@media (max-width: 760px) { .save-needs { flex: 1 0 100%; width: 100%; } }
+@media (min-width: 761px) { .drawer-actions > .foot-reason.save-needs { flex: 0 1 auto; order: 0; display: inline; } }
+@media (max-width: 760px) { .drawer-foot-row:has(.foot-reason) { align-items: flex-end; } .drawer-foot.foot-fold:has(.foot-reason) { align-items: flex-end; } }
 @media (max-width: 760px) {
   .drawer-foot:has(.foot-reason) { flex-wrap: wrap; overflow-x: visible; }
   .drawer-foot:has(.foot-reason) .drawer-foot-row, .drawer-foot .drawer-actions:has(> .foot-reason) { flex-wrap: wrap; flex: 1 1 100%; max-width: 100%; }
@@ -3669,9 +3682,12 @@ html.dark .p360-tip { color: #E6ECF6; }
   .drawer-foot .btn { max-width: 100%; white-space: normal; }
   .drawer-foot .drawer-foot-more, html[dir="rtl"] .drawer-foot .drawer-foot-more { position: static; box-shadow: none; flex: 0 0 auto; margin-inline-start: auto; }
   .drawer-foot.foot-fold, .drawer-foot.foot-fold .drawer-foot-row { flex-wrap: nowrap; }
-  .drawer-foot.foot-fold *:not([data-foot-keep]):not(:has([data-foot-keep])):not([data-foot-keep] *):not(.drawer-foot-more):not(.drawer-foot-more *) { display: none !important; }
+  .drawer-foot.foot-fold *:not([data-foot-keep]):not(:has([data-foot-keep])):not([data-foot-keep] *):not(.drawer-foot-more):not(.drawer-foot-more *):not(.foot-reason):not(.foot-reason *):not(:has(.foot-reason)) { display: none !important; }
   .drawer-foot.foot-fold :has([data-foot-keep]), .drawer-foot.foot-fold [data-foot-keep] { flex: 1 1 auto; min-width: 0; max-width: 100%; }
   .drawer-foot.foot-fold [data-foot-keep] { justify-content: center; }
+  /* 28 Dec: why Save waits stays in view when the footer folds to its one step, on a line of its own above it */
+  .drawer-foot.foot-fold .drawer-actions:has(> .foot-reason) { flex: 1 1 0; }
+  .drawer-foot.foot-fold .drawer-actions > .foot-reason { flex: 1 1 100%; }
 
   .drawer-body { overflow-x: hidden; }
   .drawer-body > *, .drawer-body .doc-main, .drawer-body .doc-aside, .drawer-body .card, .profile-grid > *, .profile-side { min-width: 0; max-width: 100%; }
@@ -4984,6 +5000,59 @@ html[dir="rtl"] input.qty-mix[dir="ltr"] { text-align: right !important; }
 .doc-note-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .doc-note-ask { margin-top: 6px; align-items: center; }
 .doc-notes > .record-details-body { padding: 0 16px 14px; }
+
+/* ---------------- Sales Commission Management (28 Dec) ---------------- */
+.cm-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.modal .cm-bar { margin: 10px 0; }
+.modal [data-testid="cm-parts"], .modal [data-testid="cm-lines"] { margin-top: 12px; }
+.cm-period { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.cm-part { border-top: 1px solid var(--line); padding: 14px 0 6px; }
+.cm-part:first-of-type { border-top: 0; padding-top: 0; }
+.cm-part > h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 1.05em; }
+.cm-no { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--teal); color: var(--on-accent, #fff); font-size: .8em; flex: none; }
+.cm-method { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; }
+.cm-method-head { display: flex; gap: 10px; align-items: flex-end; justify-content: space-between; }
+.cm-method-head > .field { flex: 1 1 auto; max-width: 340px; }
+.cm-target, .cm-share { margin-top: 10px; }
+.cm-target h4, .cm-share h4 { margin: 0 0 6px; }
+.cm-slabs { margin: 8px 0; }
+.cm-grid { width: 100%; max-width: 720px; border-collapse: collapse; margin-bottom: 8px; table-layout: fixed; }
+.cm-grid th { text-align: start; font-size: .85em; font-weight: 600; color: var(--text-2); padding: 4px 6px; }
+.cm-grid td { padding: 3px 6px; vertical-align: middle; }
+.cm-grid th:last-child, .cm-grid td:last-child { width: 44px; }
+.cm-grid input, .cm-grid select { width: 100%; min-width: 0; font-size: 15px; border: 1px solid var(--field-line); border-radius: 8px; padding: 7px 9px; background: var(--card); color: var(--text); }
+.cm-rates { max-width: none; }
+.cm-rates th:first-child { width: 17%; } .cm-rates th:nth-child(2) { width: 42%; }
+.cm-wrong { color: var(--red); margin: 6px 0; font-size: .92em; }
+ul.cm-wrong { padding-inline-start: 18px; }
+.cm-picks { min-width: 0; }
+.cm-picks .chips { margin-bottom: 6px; }
+.cm-picks .chip { max-width: 100%; }
+.cm-chip-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cm-share-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.cm-share-row > :first-child { flex: 1 1 200px; max-width: 320px; min-width: 0; }
+.cm-pct { display: inline-flex; align-items: center; gap: 4px; }
+.cm-pct input { width: 74px; font-size: 15px; border: 1px solid var(--field-line); border-radius: 8px; padding: 7px 9px; background: var(--card); color: var(--text); }
+.cm-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; margin: 10px 0; }
+.cm-card { display: flex; flex-direction: column; gap: 4px; text-align: start; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--text); padding: 12px; cursor: pointer; }
+.cm-card:hover, .cm-card:focus-visible { border-color: var(--teal); background: var(--surface-3); }
+.cm-sample { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin: 10px 0; }
+.cm-compare { margin: 8px 0; }
+.cm-person { flex-wrap: wrap; }
+.cm-charts { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
+.cm-charts > * { min-width: 0; }
+.cm-months { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
+.cm-same { display: flex; gap: 10px; align-items: flex-end; margin-bottom: 12px; }
+.cm-year { display: inline-flex; align-items: center; gap: 6px; }
+@media (max-width: 760px) {
+  .cm-charts { grid-template-columns: 1fr; }
+  .cm-bar > select, .cm-period, .cm-period > select { flex: 1 1 100%; width: 100%; }
+  .cm-period > input { flex: 1 1 45%; min-width: 0; }
+  .cm-rates thead { display: none; }
+  .cm-rates tr { display: grid; grid-template-columns: 1fr 1fr 44px; gap: 6px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .cm-rates td { padding: 0; } .cm-rates td:nth-child(1), .cm-rates td:nth-child(2) { grid-column: 1 / -1; }
+  .cm-grid td { padding: 3px; }
+}
 /* Report step 11 (21 Dec): Cash Purchases & VAT, the 12-month cash bar with its 80% and 95% marks */
 .cashvat-bar { position: relative; height: 8px; border-radius: 4px; background: var(--line, #e5e7eb); margin: 4px 0 14px; overflow: hidden; }
 .cashvat-bar-fill { position: absolute; inset-block: 0; inset-inline-start: 0; background: var(--teal, #0f766e); border-radius: 4px; }

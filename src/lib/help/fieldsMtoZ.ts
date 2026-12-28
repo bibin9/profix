@@ -500,6 +500,10 @@ export const FIELD_HELP_M_Z: Record<string, string> = {
   'use-now': 'How much of this advance goes against the invoice or bill you are making. Type 0 to keep an advance for later.',
   'used-on-this-invoice': 'The part of the advance that goes against this invoice when it is posted.',
   'worker': 'The employee who comes in, or moves, to a mission visa for this project. UAE nationals and those already on one are not listed.',
+  // Sales Commission Management (28 Dec)
+  'paid-as': 'A percentage of the amount, or an amount for each unit sold.',
+  'policies-to-test-side-by-side': 'Tick up to six policies to see what each would pay on the same sales.',
+  'policy-name': 'A name your team will recognise, such as Showroom sales 2027.',
   // report step 11 (21 Dec): cash payments and the input VAT limit
   'needs-a-look': 'Why this bill needs a look: over a cash limit, part paid in cash, several cash bills just under the limit, or a way of paying not known.',
   'not-known': 'The part of the bill whose way of paying is not known yet. It is never counted as cash; set it from the list or the bill.',

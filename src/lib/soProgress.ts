@@ -6,7 +6,7 @@
  */
 export type SoStatusShown = 'Pending Delivery' | 'Partially Delivered' | 'Pending Billing' | 'Partially Billed' | 'Closed'
 export type Progress = 'Pending' | 'Partial' | 'Done'
-export interface SoProgress { status: string; delivery: Progress | null; billing: Progress; /** 0 to 1 */ billedShare: number }
+export interface SoProgress { status: string; delivery: Progress | null; billing: Progress; /** 0 to 1 */ billedShare: number; /** what is still to be billed, at the order's own prices before VAT (UAT 28 Dec) */ toBill: number }
 interface FlowLine { lineNo: number; kind: string; delivered: number; invoiced?: number }
 const MIN = 0.0001
 
@@ -30,5 +30,6 @@ export function soProgress(so: { status: string; closedShort?: true; lines: { li
   const vAll = sum(flow.lines.map(l => toBill(l) * weight(l))), vDone = sum(flow.lines.map((l, i) => billed[i]! * weight(l)))
   const status: SoStatusShown = delivery && delivery !== 'Done' && !ended ? (delivery === 'Pending' ? 'Pending Delivery' : 'Partially Delivered')
     : billing === 'Done' ? 'Closed' : billing === 'Partial' ? 'Partially Billed' : 'Pending Billing'
-  return { status, delivery: ended && delivery ? 'Done' : delivery, billing, billedShare: vAll > MIN ? Math.min(1, vDone / vAll) : billing === 'Done' ? 1 : 0 }
+  return { status, delivery: ended && delivery ? 'Done' : delivery, billing, billedShare: vAll > MIN ? Math.min(1, vDone / vAll) : billing === 'Done' ? 1 : 0,
+    toBill: Math.max(0, Math.round(sum(flow.lines.map((l, i) => (toBill(l) - billed[i]!) * (qtyOf(l)?.price ?? 0))) * 100) / 100) }
 }

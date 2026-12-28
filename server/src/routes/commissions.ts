@@ -40,6 +40,8 @@ async function plans(tx: Tx, companyId: string) {
   return (await tx.query<Plan>(`SELECT c.user_id AS "userId", u.name, c.rate, c.target, c.bonus_rate AS "bonusRate", c.basis, c.new_customer_amount AS "newCustomer" FROM commission_plan c JOIN app_user u ON u.company_id=c.company_id AND u.id=c.user_id
     WHERE c.company_id=$1 ORDER BY u.name`, [companyId])).rows
 }
+/** 28 Dec: a sale whose commission is approved under a commission policy (Commission Management) is not paid here a second time. */
+const NOT_TWICE = `NOT EXISTS (SELECT 1 FROM commission_earning z WHERE z.company_id=v.company_id AND z.ref_id=v.id AND z.seller_id=v.salesman_id AND z.approved <> 0)`
 /** Each salesman's month: money received against their invoices, VAT taken out pro rata; or for a plan on sales or on profit, the invoices
  *  of the month. An amount for each new customer is added: one whose first invoice ever is theirs, in this month. */
 async function compute(tx: Tx, companyId: string, m: string): Promise<Computed[]> {
@@ -51,6 +53,7 @@ async function compute(tx: Tx, companyId: string, m: string): Promise<Computed[]
        JOIN sales_invoice v ON v.company_id=a.company_id AND v.id=a.invoice_id JOIN party c ON c.company_id=v.company_id AND c.id=v.customer_id
       WHERE a.company_id=$1 AND r.doc_date BETWEEN $2 AND $3 AND v.total > 0 AND NOT v.opening AND c.counterpart_id IS NULL
         AND NOT EXISTS (SELECT 1 FROM pos_sale s WHERE s.company_id=v.company_id AND s.invoice_id=v.id)
+        AND ${NOT_TWICE}
       ORDER BY r.doc_date, r.doc_no`, [companyId, `${m}-01`, monthEnd(m)])).rows
   const NOT_THEIRS = 'NOT v.opening AND c.counterpart_id IS NULL AND NOT EXISTS (SELECT 1 FROM pos_sale s WHERE s.company_id=v.company_id AND s.invoice_id=v.id)'
   const sold = !ps.some(x => x.basis !== 'collections') ? [] : (await tx.query<{ salesman_id: string; date: string; invoice_id: string; invoice_no: string; customer: string; net: string; profit: string }>(
@@ -58,7 +61,7 @@ async function compute(tx: Tx, companyId: string, m: string): Promise<Computed[]
     `SELECT v.salesman_id, to_char(v.doc_date,'YYYY-MM-DD') AS date, v.id AS invoice_id, v.doc_no AS invoice_no, c.name AS customer, v.subtotal AS net,
             (SELECT COALESCE(sum(CASE WHEN l.stock THEN round(l.net * l.delivered_qty / l.qty, 2) ELSE l.net END) - sum(l.delivered_value), 0) FROM sales_invoice_line l WHERE l.company_id=v.company_id AND l.invoice_id=v.id) AS profit
        FROM sales_invoice v JOIN party c ON c.company_id=v.company_id AND c.id=v.customer_id
-      WHERE v.company_id=$1 AND v.doc_date BETWEEN $2 AND $3 AND ${NOT_THEIRS} ORDER BY v.doc_date, v.doc_no`, [companyId, `${m}-01`, monthEnd(m)])).rows
+      WHERE v.company_id=$1 AND v.doc_date BETWEEN $2 AND $3 AND ${NOT_THEIRS} AND ${NOT_TWICE} ORDER BY v.doc_date, v.doc_no`, [companyId, `${m}-01`, monthEnd(m)])).rows
   const won = !ps.some(x => D(x.newCustomer).gt(0)) ? [] : (await tx.query<{ salesman_id: string; name: string }>(
     `SELECT f.salesman_id, f.name FROM (SELECT DISTINCT ON (v.customer_id) v.customer_id, v.salesman_id, v.doc_date, c.name FROM sales_invoice v JOIN party c ON c.company_id=v.company_id AND c.id=v.customer_id
         WHERE v.company_id=$1 AND ${NOT_THEIRS} ORDER BY v.customer_id, v.doc_date, v.doc_no) f WHERE f.doc_date BETWEEN $2 AND $3 ORDER BY f.name`, [companyId, `${m}-01`, monthEnd(m)])).rows

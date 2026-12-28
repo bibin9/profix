@@ -28,7 +28,7 @@ import { printView } from '../lib/printDoc'
 import { debitNoteView, materialRequestView, rfqView } from '../lib/officePaper'
 import { useApp, type RfqPreset } from '../lib/store'
 import { Drawer, Field, Section, StatusBadge, AsideBlock, AsideRow, Badge, DocHead } from '../components/ui'
-import { Btn, LineEditor, Actions, Postings, FootActions, type EditLine, lineDesc } from './common'
+import { Btn, LineEditor, Actions, SaveNeeds, Postings, FootActions, type EditLine, lineDesc } from './common'
 import { PartyBlock } from './Docs'
 import { ApprovalBox, History } from '../components/Approvals'
 import { createMR, mrPlan, mrTransfer, mrToRFQ, mrOutstanding, createRFQ, recordOffer, addRfqSuppliers, compareRFQ, awardRFQ, cancelRFQ, returnable, createPurchaseReturn } from '../lib/buying'
@@ -63,7 +63,7 @@ export function MRNew({ start }: { /** 28 Dec: what Copy on a saved document sta
   const save = () => { let id = ''; if (act(d => { id = createMR(d, { wh, neededBy, purpose, lines }, user.id).id }, 'Material request sent for approval.')) openDrawer({ kind: 'mr', id }, true) }
   return (
     <Drawer wide title="New material request" subtitle="Ask for items a branch or site needs. A manager approves, then it is filled from another warehouse or bought."
-      footer={<Actions><Btn perm={['procurement', 'create']} variant="primary" onClick={save} data-testid="mr-save">Send for approval</Btn></Actions>}>
+      footer={<Actions><SaveNeeds needs={[!lines.some(l => l.sku && l.qty > 0) && 'an item line']} /><Btn perm={['procurement', 'create']} variant="primary" disabled={!lines.some(l => l.sku && l.qty > 0)} onClick={save} data-testid="mr-save">Send for approval</Btn></Actions>}>
       <div className="form-grid">
         <Field label="Needed at"><MasterSelect kind="warehouse" value={wh} onChange={v => setWh(v)} testid="mr-wh">{idx.data.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
         <Field label="Needed by"><input type="date" value={neededBy} min={today()} onChange={e => setNeeded(e.target.value)} /></Field>
@@ -301,7 +301,7 @@ export function PRNNew({ poId, draft }: { poId: string; draft?: DraftEdit }) {
   const save = () => { if (server) return saveOnServer(); let id = ''; if (act(d => { id = createPurchaseReturn(d, { poId: po.id, reason, lines: rows.map(r => ({ sku: r.sku, qty: qty[r.sku] ?? 0 })) }, user.id).id }, 'Goods returned and debit note raised.')) openDrawer({ kind: 'prn', id }, true) }
   return (
     <Drawer wide title={draftTitle(draft, 'purchase return', `Return goods on ${po.no}`)} subtitle={<><ProfileLink type="suppliers" id={po.supplierId} /> · from {idx.whs.get(po.wh)?.name}</>}
-      footer={<Actions><Btn perm={['procurement', 'post']} variant="primary" icon={<Undo2 size={16} />} disabled={busy} onClick={save} data-testid="prn-save">{server ? 'Save' : 'Return and raise debit note'}</Btn></Actions>}>
+      footer={<Actions><SaveNeeds needs={[!rows.some(r => (qty[r.sku] ?? 0) > 0) && 'a quantity to return']} /><Btn perm={['procurement', 'post']} variant="primary" icon={<Undo2 size={16} />} disabled={busy || !rows.some(r => (qty[r.sku] ?? 0) > 0)} onClick={save} data-testid="prn-save">{server ? 'Save' : 'Return and raise debit note'}</Btn></Actions>}>
       <table data-qcols="4 5 7" className="dt dt-stack"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th className="num">{tx('Received')}</th><th className="num">{tx('Already returned')}</th><th className="num">{tx('Unit cost')}</th><th className="num">{tx('Return now')}</th></tr></thead>
         <tbody>{rows.map(r => <tr key={r.sku}><td><b><ItemLink sku={r.sku} /></b> <span className="muted">{idx.items.get(r.sku)?.name}</span></td><ItemCols sku={r.sku} desc={r.desc} /><td className="num">{r.received}</td><td className="num">{r.returned || ''}</td><td className="num">{fmtAED(r.cost)}</td>
           <td className="num">{r.left > 0 ? <input type="number" className="amt" min={0} max={r.left} value={qty[r.sku] ?? ''} placeholder="0" onChange={e => setQty({ ...qty, [r.sku]: Math.max(0, Math.floor(Number(e.target.value))) })} aria-label={`Return quantity for ${r.sku}`} data-testid={`prn-qty-${r.sku}`} /> : <span className="muted">—</span>}</td></tr>)}</tbody></table>

@@ -12,6 +12,7 @@ import { sendAllDue } from './process/outbox.js'
 import { sendAllLinks } from './process/links.js'
 import { publishDue } from './process/versions.js'
 import { sweepEInvoices } from './einvWork.js'
+import { runCalculation } from './commission/service.js'
 
 // The screens: WEB_DIR when set, otherwise the server build next to this folder when it was built (so a host
 // that runs the build but was not given WEB_DIR still serves the app instead of an empty page).
@@ -127,3 +128,15 @@ setInterval(async () => {
 
 // The notes of which tables changed (changes.ts) are needed for a day at most: older ones are dropped every hour.
 setInterval(() => { withTx(db, tx => tx.query('SELECT change_log_trim()')).catch(e => console.error('trimming the change notes failed:', (e as Error).message)) }, 60 * 60_000).unref()
+
+// Sales Commission Management (28 Dec): commission is worked out again once an hour in each company with a policy in use, so what
+// a payment, a return or a new sale changed is there without anyone pressing Calculate. Approved amounts never change by it.
+let earning = false
+setInterval(async () => {
+  if (earning) return
+  earning = true
+  try {
+    const ids = await withTx(db, async tx => (await tx.query<{ id: string }>('SELECT commission_companies_due() AS id')).rows.map(r => r.id))
+    for (const id of ids) await withCompany(db, id, tx => runCalculation(tx, { companyId: id, userId: null }, { how: 'automatic' })).catch(e => console.error(`calculating commission failed for ${id}:`, (e as Error).message))
+  } catch (e) { console.error('calculating commission failed:', (e as Error).message) } finally { earning = false }
+}, 5 * 60_000).unref()

@@ -136,3 +136,57 @@ test('the same place in Arabic, in the dark and Classic looks and on a tablet; t
   await signIn(page, 'yousuf'); await open(page, all.find(r => r.name === 'transfer')!.spec); await page.waitForTimeout(600); await shot(page, 'role-yousuf-transfer')
   await signIn(page, 'mariam'); await go(page, '/#/hr/employees'); await page.locator('table tbody tr').first().locator('td').first().click(); await page.waitForTimeout(800); await shot(page, 'role-mariam-employee')
 })
+
+/* 28 Dec: the four differences found when every document was measured: a draft and a delivery note stood 36px to the side, some
+   posted documents had neither button and said nothing, a submitted claim had no Edit and said nothing, and orders said "Edit order". */
+test('28 Dec: drafts and delivery notes keep the same place; what has no Edit or Delete says why; orders say Edit', async ({ page }) => {
+  await signIn(page, 'layla')
+  const c = await post(page, '/customers', { name: `Same Place ${n}`, phone: '+971501112244', city: 'Dubai', creditDays: 30, creditLimit: '90000' })
+  const s = await post(page, '/suppliers', { name: `Same Place Supply ${n}`, phone: '+971501112245', city: 'Dubai', creditDays: 30, creditLimit: '0' })
+  const same = async (name: string, size: string, want: Spot[]) => {
+    const e = await spot(page, 'edit'), d = await spot(page, 'del'); await shot(page, `same-${size}-${name}`)
+    expect([name, e.x, e.right, e.bg, d.x, d.right]).toEqual([name, want[0]!.x, want[0]!.right, want[0]!.bg, want[1]!.x, want[1]!.right])
+  }
+  const draftOf = async (docType: string, path: string, payload: object, text: string) => (await post(page, '/posting-drafts', { docType, path, payload, form: {}, summary: { party: c.name, amount: '42', date: today(), text } })).draft as Record<string, string>
+  const so = await post(page, '/sales-orders', { customerId: c.id, wh: WH, lines: LINE }), po = await post(page, '/purchase-orders', { supplierId: s.id, wh: WH, lines: LINE })
+  const dn = await post(page, '/delivery-notes', { customerId: c.id, wh: WH, date: today(), lines: LINE })
+  const inv = await draftOf('invoice', '/sales-invoices', { customerId: c.id, wh: WH, date: today(), deliver: true, lines: LINE }, 'Lights')
+  for (const [size, view] of [['desktop', DESK], ['tablet', { width: 820, height: 1180 }], ['phone', PHONE]] as const) {
+    await page.setViewportSize(view); await open(page, { kind: 'so', id: so.id }); await expect(page.getByTestId('so-amend')).toHaveText('Edit')
+    const want = [await spot(page, 'edit'), await spot(page, 'del')]
+    await open(page, { kind: 'po', id: po.id }); await expect(page.getByTestId('po-amend')).toHaveText('Edit'); await same('purchase-order', size, want)
+    await go(page, '/#/sales/delivery-notes'); await page.getByText(dn.docNo!).first().click(); await expect(page.locator('.drawer-head h2').last()).toContainText(dn.docNo!); await same('delivery-note', size, want)
+    await page.setViewportSize(DESK); await go(page, '/#/sales/invoices'); await page.getByRole('tab', { name: /^Draft/ }).first().click(); await page.getByText(inv.draftNo!).first().click(); await expect(page.getByTestId('pdraft-view')).toBeVisible(); await page.setViewportSize(view); await same('invoice-draft', size, want)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
+  }
+  // posted documents with neither button give the reason, on a computer in full and on a phone behind one line
+  const g = await post(page, '/goods-receipts', { supplierId: s.id, wh: WH, deliveryNote: `L-${n}`, lines: [{ sku: 'LED-12', qty: 10, unitCost: '7' }] })
+  const lcv = await post(page, '/landed-costs', { receiptId: g.id, supplierId: 's3', supplierInvoiceNo: `FR-${n}`, date: today(), charges: [{ label: 'Freight', amount: '50' }] })
+  const jv = await post(page, '/journals', { narration: `Repairs ${n}`, branchId: 'BR-DXB', date: today(), lines: [{ account: '6300', debit: '10' }, { account: '1110', credit: '10' }] })
+  const si = await post(page, '/sales-invoices', { date: today(), customerId: c.id, wh: WH, deliver: true, lines: LINE })
+  const chq = await post(page, '/pdcs/receive', { customerId: c.id, chequeNo: n.slice(0, 6), bankName: 'Emirates NBD', chequeDate: day(30), amount: '60', invoiceIds: [si.id] })
+  const srn = await post(page, '/credit-notes', { customerId: c.id, wh: WH, reason: 'Surplus', lines: [{ sku: 'LED-12', qty: 1, unitPrice: '40', returnQty: 1 }] })
+  const kept = [['landed-cost', { kind: 'lcv', id: lcv.id }, 'Its charges are already in the cost of the goods.'], ['journal-by-id', { kind: 'journal', id: jv.id }, 'Post a reversing journal.'], ['journal', { kind: 'journal', id: jv.sourceId }, 'Post a reversing journal.'],
+    ['cheque', { kind: 'pdc', id: chq.id }, 'use Mark returned unpaid.'], ['sales-return', { kind: 'srn', id: srn.id }, 'Raise a new invoice to reverse it.']] as const
+  const says = async (who: string) => { for (const [size, view] of [['desktop', DESK], ['phone', PHONE]] as const) for (const [name, spec, why] of kept) {
+    await page.setViewportSize(view); await open(page, spec)
+    if (size === 'phone') { await expect(page.getByTestId('rec-delete-why-btn'), name).toHaveText("Can't edit or delete. Why?"); await page.getByTestId('rec-delete-why-btn').click() }
+    await expect(page.getByTestId('rec-delete-why'), `${who} ${name}`).toBeVisible(); await expect(page.getByTestId('rec-delete-why')).toContainText(`Can't edit or delete: Posted to the books, so it is kept.`); await expect(page.getByTestId('rec-delete-why')).toContainText(why)
+    if (name.startsWith('journal')) await expect(page.getByTestId('rec-delete-why')).not.toContainText('Used by') // its own number uses nothing
+    await expect(page.locator('.drawer-head .ed-slots .btn')).toHaveCount(0)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), name).toBeLessThanOrEqual(0)
+    await shot(page, `why-${size}-${who}-${name}`)
+  } }
+  await says('owner'); await signIn(page, 'arjun'); await says('finance')
+  // a submitted claim: HR may delete it, and is told why it has no Edit; Finance only decides on it
+  await page.setViewportSize(DESK); await signIn(page, 'mariam')
+  const cl = await post(page, '/expense-claims', { empId: 'e5', lines: [{ account: '6200', description: 'Taxi', amount: '85', withVat: true }] })
+  for (const [size, view] of [['desktop', DESK], ['phone', PHONE]] as const) {
+    await page.setViewportSize(view); await open(page, { kind: 'claim', id: cl.id }); await expect(page.getByTestId('posted-edit-why')).toContainText("Can't edit: It was submitted to Finance."); await expect(page.getByTestId('rec-delete')).toBeVisible(); await shot(page, `why-${size}-hr-claim`)
+  }
+  await page.setViewportSize(DESK); await signIn(page, 'arjun'); await open(page, { kind: 'claim', id: cl.id }); await expect(page.getByTestId('claim-approve')).toBeVisible(); await expect(page.getByTestId('posted-edit-why')).toHaveCount(0)
+  await page.getByTestId('claim-approve').click(); await signIn(page, 'mariam'); await open(page, { kind: 'claim', id: cl.id }); await expect(page.getByTestId('rec-delete-why')).toContainText("Can't edit or delete: It is approved"); await expect(page.locator('.drawer-head .ed-slots .btn')).toHaveCount(0)
+  // Arabic
+  await signIn(page, 'layla'); await page.evaluate(() => localStorage.setItem('qanat.prefs', JSON.stringify({ ...JSON.parse(localStorage.getItem('qanat.prefs') || '{}'), lang: 'ar' })))
+  await open(page, { kind: 'lcv', id: lcv.id }); await expect(page.getByTestId('rec-delete-why')).toContainText('رسومه محمّلة بالفعل'); await shot(page, 'why-arabic-landed-cost')
+})

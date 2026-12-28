@@ -9,6 +9,7 @@ import { nextDocNo, nextCode } from '../numbering.js'
 import { D, parseDec, Decimal } from '../money.js'
 import { postJournal, type PostLine } from '../ledger.js'
 import { today } from '../stock.js'
+import { forPayroll, payWithPayroll } from '../commission/service.js'
 import { me } from '../app.js'
 import { gatePosting } from '../process/posting.js'
 import { checkFields } from '../masterFields.js'
@@ -129,7 +130,7 @@ export async function payLines(tx: Tx, companyId: string, bank: string, shares: 
 }
 
 /* ---------------- payroll lines ---------------- */
-interface Line { empId: string; branchId: string; basic: Decimal; housing: Decimal; transport: Decimal; other: Decimal; overtime: Decimal; commission: Decimal; unpaidDays: Decimal; absenceDeduction: Decimal; advanceDeduction: Decimal; gross: Decimal; net: Decimal; gratuityAccrual: Decimal; commissionLines: { runId: string; userId: string }[] }
+interface Line { empId: string; branchId: string; basic: Decimal; housing: Decimal; transport: Decimal; other: Decimal; overtime: Decimal; commission: Decimal; unpaidDays: Decimal; absenceDeduction: Decimal; advanceDeduction: Decimal; gross: Decimal; net: Decimal; gratuityAccrual: Decimal; commissionLines: { runId: string; userId: string }[]; managed: Decimal; settlements: string[] }
 async function computeLines(tx: Tx, companyId: string, month: string): Promise<Line[]> {
   const ms = monthStart(month), me = monthEnd(month), calDays = daysBetween(ms, me) + 1
   const emps = (await tx.query<Emp>(`SELECT ${EMP_COLS} ${EMP_FROM} WHERE e.company_id=$1 AND e.status='Active' AND e.join_date <= $2 ORDER BY e.emp_no`, [companyId, me])).rows
@@ -138,6 +139,8 @@ async function computeLines(tx: Tx, companyId: string, month: string): Promise<L
     `SELECT emp_id, to_char(from_date,'YYYY-MM-DD') AS from, to_char(to_date,'YYYY-MM-DD') AS to FROM leave_request WHERE company_id=$1 AND status='Approved' AND type='Unpaid' AND from_date <= $3 AND to_date >= $2`, [companyId, ms, me])).rows
   const comm = (await tx.query<{ run_id: string; user_id: string; commission: string }>(
     `SELECT l.run_id, l.user_id, l.commission FROM commission_run_line l JOIN commission_run r ON r.company_id=l.company_id AND r.id=l.run_id WHERE l.company_id=$1 AND l.paid_run_id IS NULL AND r.month <= $2`, [companyId, month])).rows
+  // 28 Dec: commission settled through payroll on Commission Settlements
+  const settled = await forPayroll(tx, companyId, me)
   // service for gratuity leaves out days of absence without pay (Article 51), up to each month end
   const prevEnd = monthEnd(prevMonth(month))
   const unpaidTo = await unpaidDaysTo(tx, companyId, emps.map(e => e.id), me), unpaidPrev = await unpaidDaysTo(tx, companyId, emps.map(e => e.id), prevEnd)
@@ -151,12 +154,14 @@ async function computeLines(tx: Tx, companyId: string, month: string): Promise<L
     const earned = basic.plus(housing).plus(transport).plus(other).plus(overtime)
     const absenceDeduction = Decimal.min(r2(fixedPay(e).div(30).mul(unpaidDays)), earned)
     const mine = e.userId ? comm.filter(c => c.user_id === e.userId) : []
-    const commission = mine.reduce((s, c) => s.plus(c.commission), D(0))
+    const sent = e.userId ? settled.filter(s => s.userId === e.userId) : []
+    const managed = sent.reduce((s, c) => s.plus(c.total), D(0))
+    const commission = mine.reduce((s, c) => s.plus(c.commission), managed)
     const gross = earned.minus(absenceDeduction).plus(commission)
     const advanceDeduction = Decimal.min(D(e.advance), D(1000), gross)
     const gratuityAccrual = Decimal.max(0, gratuityOf(e.basic, e.joinDate, me, unpaidTo.get(e.id)).amount.minus(gratuityOf(e.basic, e.joinDate, prevEnd, unpaidPrev.get(e.id)).amount))
     return { empId: e.id, branchId: e.branchId, basic, housing, transport, other, overtime, commission, unpaidDays, absenceDeduction, advanceDeduction, gross, net: gross.minus(advanceDeduction), gratuityAccrual,
-      commissionLines: mine.map(c => ({ runId: c.run_id, userId: c.user_id })) }
+      commissionLines: mine.map(c => ({ runId: c.run_id, userId: c.user_id })), managed, settlements: sent.map(s => s.id) }
   })
 }
 const LINE_KEYS = ['basic', 'housing', 'transport', 'other', 'overtime', 'commission', 'unpaidDays', 'absenceDeduction', 'advanceDeduction', 'gross', 'net', 'gratuityAccrual'] as const
@@ -220,9 +225,10 @@ export async function approvePayroll(tx: Tx, p: Principal, id: string, ip?: stri
   const lines: PostLine[] = []
   for (const f of fresh) {
     const br = f.branchId
-    lines.push({ purpose: 'salaries_expense', debit: f.gross.minus(f.commission), branchId: br }, { purpose: 'commission_payable', debit: f.commission, branchId: br },
+    lines.push({ purpose: 'salaries_expense', debit: f.gross.minus(f.commission), branchId: br }, { purpose: 'commission_payable', debit: f.commission.minus(f.managed), branchId: br },
       { purpose: 'salaries_payable', credit: f.net, branchId: br }, { purpose: 'staff_advance', credit: f.advanceDeduction, branchId: br },
       { purpose: 'gratuity_expense', debit: f.gratuityAccrual, branchId: br }, { purpose: 'eosb_provision', credit: f.gratuityAccrual, branchId: br })
+    for (const s of f.settlements) lines.push(...await payWithPayroll(tx, p.companyId, s, id, br))
     if (f.advanceDeduction.gt(0)) await tx.query('UPDATE employee SET advance = advance - $3, version=version+1 WHERE company_id=$1 AND id=$2', [p.companyId, f.empId, f.advanceDeduction.toFixed(2)])
     for (const c of f.commissionLines) await tx.query('UPDATE commission_run_line SET paid_run_id=$4 WHERE company_id=$1 AND run_id=$2 AND user_id=$3', [p.companyId, c.runId, c.userId, id])
   }

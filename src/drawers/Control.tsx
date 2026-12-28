@@ -8,7 +8,7 @@ import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { useApp } from '../lib/store'
 import type { Asset } from '../lib/types'
 import { Drawer, Section, KV, StatusBadge, Field, AsideBlock, AsideRow } from '../components/ui'
-import { Btn, Actions, Postings } from './common'
+import { Btn, Actions, Postings, SaveNeeds } from './common'
 import { History } from '../components/Approvals'
 import { WorkflowBar } from '../components/Customize'
 import { addAsset, disposeAsset, accumulated, bookValue, monthlyDep, depreciationLeft, claimTotal, submitClaim, decideClaim, payClaim } from '../lib/control'
@@ -119,7 +119,7 @@ export function ClaimView({ id }: { id: string }) {
     { label: 'Reimbursed', sub: c.paidOn ? fmtDate(c.paidOn) : '', state: c.paidOn ? 'done' as const : c.status === 'Approved' ? 'current' as const : 'todo' as const }]
   const path: OwnStep[] = steps.slice(0, c.status === 'Rejected' ? 2 : 3).map((s, i) => ({ ...s, who: 'Finance', ...(i === 1 && c.decidedOn ? { sub: [fmtDate(c.decidedOn), c.decidedBy ? name(c.decidedBy) : ''].filter(Boolean).join(' · ') } : {}), ...(i === 1 && c.status === 'Rejected' ? { state: 'stopped' as const } : {}) }))
   return (
-    <Drawer wide del={{ type: 'expense_claim', id: c.id }} title={<>{c.no} <StatusBadge status={c.status} /></>} subtitle={emp?.name} head={<ProgressStrip bar={c.status === 'Rejected' ? undefined : steps} items={[['Submitted', fmtDate(c.date)], !!c.decidedOn && [c.status === 'Rejected' ? 'Rejected' : 'Approved', fmtDate(c.decidedOn)], !!c.paidOn && ['Reimbursed', fmtDate(c.paidOn)], ['Total', fmtAED(claimTotal(c))], ['Branch', idx.data.branches.find(b => b.id === emp?.branchId)?.name ?? ''], ['Reimbursed from', c.bankAccount ? idx.data.accounts.find(a => a.code === c.bankAccount)?.name ?? '' : '—']]} steps={path} testid="claim-progress" />}
+    <Drawer wide del={{ type: 'expense_claim', id: c.id, noEdit: server && c.status === 'Submitted' && can('hr', 'create') ? tx('It was submitted to Finance. To change it, copy it into a new claim and delete this one.') : undefined }} title={<>{c.no} <StatusBadge status={c.status} /></>} subtitle={emp?.name} head={<ProgressStrip bar={c.status === 'Rejected' ? undefined : steps} items={[['Submitted', fmtDate(c.date)], !!c.decidedOn && [c.status === 'Rejected' ? 'Rejected' : 'Approved', fmtDate(c.decidedOn)], !!c.paidOn && ['Reimbursed', fmtDate(c.paidOn)], ['Total', fmtAED(claimTotal(c))], ['Branch', idx.data.branches.find(b => b.id === emp?.branchId)?.name ?? ''], ['Reimbursed from', c.bankAccount ? idx.data.accounts.find(a => a.code === c.bankAccount)?.name ?? '' : '—']]} steps={path} testid="claim-progress" />}
       aside={<AsideBlock title="Claim"><AsideRow label="Expenses">{fmtAED(claimTotal(c) - vat)}</AsideRow><AsideRow label="VAT recoverable">{fmtAED(vat)}</AsideRow><AsideRow label="Total">{fmtAED(claimTotal(c))}</AsideRow>{c.decidedBy ? <AsideRow label="Decided by">{name(c.decidedBy)}</AsideRow> : null}</AsideBlock>}
       footer={c.status === 'Submitted' || c.status === 'Approved' ? <Actions>
         {c.status === 'Submitted' && <><Btn perm={['finance', 'post']} variant="danger" disabled={busy} onClick={() => decide(false, `${c.no} rejected.`)} data-testid="claim-reject">Reject</Btn>
@@ -169,7 +169,7 @@ export function ClaimNew({ draft, start }: { draft?: DraftEdit; /** 28 Dec: what
   }
   return (
     <Drawer wide title={draftTitle(draft, 'expense claim', 'New expense claim')} subtitle="One line per receipt. Tick VAT when the receipt is a tax invoice, so the 5% can be recovered."
-      footer={<Actions><span>{tx('Total')} {fmtAED(total)}</span><Btn perm={['hr', 'create']} variant="primary" disabled={busy} onClick={save} data-testid="claim-save">{server ? 'Save' : 'Submit claim'}</Btn></Actions>}>
+      footer={<Actions><span>{tx('Total')} {fmtAED(total)}</span><SaveNeeds needs={[!(total > 0) && 'an amount']} /><Btn perm={['hr', 'create']} variant="primary" disabled={busy || !(total > 0)} onClick={save} data-testid="claim-save">{server ? 'Save' : 'Submit claim'}</Btn></Actions>}>
       <Field label="Employee" hint={server && srvEmps && !srvEmps.length ? (newEmpOk ? 'No current employees in your branches yet: choose + New employee.' : 'No current employees in your branches yet: add them under HR › Employees.') : undefined}><select value={empId} onChange={e => { if (e.target.value === NEW_EMP) setNewEmp(true); else setEmp(e.target.value) }} data-testid="claim-emp">{emps.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}{newEmpOk && <option value={NEW_EMP}>+ New employee…</option>}</select></Field>
       {/* a new employee is added right here, over the claim: the lines typed so far stay, and the new employee is picked (UI gap audit, 9 Dec) */}
       {newEmp && <EmployeePopup testid="claim-new-emp" branch={prefs.branch !== 'all' ? prefs.branch : (branchesAllowed === 'all' ? idx.data.branches[0]?.id : branchesAllowed[0]) ?? ''} onClose={() => setNewEmp(false)}
