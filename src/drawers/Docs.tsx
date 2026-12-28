@@ -816,7 +816,7 @@ export function POView({ id, draft }: { id: string; draft?: DraftEdit }) {
   if (draft && review) return review
   return (
     <Drawer wide linesWide nav={nav} del={{ type: 'purchase_order', id: po.id }}
-      edit={server && !po.cancelled && (((isDraft || po.status === 'Open') && !po.lines.some(l => l.received > 0) && !(po.grns ?? []).length) || (changeAfterReceipt && isFullAdmin(idx.data, user.id))) && can('procurement', 'create') && <Btn icon={<Pencil size={16} />} disabled={busy} data-testid="po-amend" onClick={() => openDrawer({ kind: 'po-new', amend: po.id })}>Edit order</Btn>}
+      edit={server && !po.cancelled && (((isDraft || po.status === 'Open') && !po.lines.some(l => l.received > 0) && !(po.grns ?? []).length) || (changeAfterReceipt && isFullAdmin(idx.data, user.id))) && can('procurement', 'create') && <Btn icon={<Pencil size={16} />} disabled={busy} data-testid="po-amend" onClick={() => openDrawer({ kind: 'po-new', amend: po.id })}>Edit</Btn>}
       // BR-93 uniformity: Edit and Print side by side at the top, as on the sales order. Edit only before anything is received.
       top={<>{!po.cancelled && <Btn icon={<Printer size={16} />} data-testid="po-print" onClick={() => void (server ? poForPrintOnServer(po.id).then(x => printPurchaseOrder(idx.data, po, x), () => printPurchaseOrder(idx.data, po)) : Promise.resolve(printPurchaseOrder(idx.data, po)))}>Print or PDF</Btn>}{!po.cancelled && <PoEmail po={po} />}</>} title={<>{po.no} <StatusBadge status={poStatusOf(idx.data, po)} />{overdue && <Badge tone="red">Overdue</Badge>}</>}
       // UAT 11 Dec: the purchase chain's one stepper (Order, Receipt, Bill, Payment), the same on the order, its receipts and its bills
@@ -1316,7 +1316,7 @@ export function SOView({ id, draft }: { id: string; draft?: DraftEdit }) {
   const ahead = !!flow && invoicesFirst(so)
   const partOk = flow ? dnNext || canInvoice || canDeliver : canInvoice
   // the order can still be changed: nothing delivered or invoiced. A service or non-stock line is always ready to invoice, so
-  // only a stock line says by it that goods went out (25 Dec: an order with a service line had no Edit order button)
+  // only a stock line says by it that goods went out (25 Dec: an order with a service line had no Edit button)
   const nothingGone = !!flow && flow.lines.every(l => !l.delivered && !l.invoiced && (l.kind !== 'stock' || !(l.toInvoice - (l.ahead ?? 0))))
   const toInvoiceDelivered = flow ? flow.lines.some(l => l.kind === 'stock' && l.toInvoice - (l.ahead ?? 0) > 0.00001) : false
   // round 6: on the server the invoice follows the delivery: before goods go out, Create invoice is not offered in the footer
@@ -1423,7 +1423,7 @@ export function SOView({ id, draft }: { id: string; draft?: DraftEdit }) {
   if (draft && dnReview) return dnForm || <Drawer wide title={draftTitle(draft, 'delivery note', '')}><p className="muted" aria-busy="true">{tx('Loading…')}</p></Drawer>
   return (
     <Drawer wide linesWide nav={nav} del={{ type: 'sales_order', id: so.id }}
-      edit={server && (so.status === 'Confirmed' || so.status === 'Draft') && !dels.length && !invs.length && nothingGone && can('sales', 'create') && <Btn icon={<Pencil size={16} />} disabled={busy} data-testid="so-amend" onClick={() => openDrawer({ kind: 'so-new', amend: so.id })}>Edit order</Btn>}
+      edit={server && (so.status === 'Confirmed' || so.status === 'Draft') && !dels.length && !invs.length && nothingGone && can('sales', 'create') && <Btn icon={<Pencil size={16} />} disabled={busy} data-testid="so-amend" onClick={() => openDrawer({ kind: 'so-new', amend: so.id })}>Edit</Btn>}
       // BR-93 (client list, 15 Dec): Edit and Print side by side at the top. Edit only while the order can still be changed
       // (nothing delivered or invoiced, 10 Dec rule); Print while the order is not cancelled.
       top={<>

@@ -21,7 +21,7 @@ export const HELP_ASK_AR: Record<string, string> = {
   'Where is the document I saved?': 'أين المستند الذي حفظته؟',
   'It is a draft until you click Submit. Look under the Draft tab of its list, or under My drafts on Home.': 'يبقى مسودة إلى أن تضغط إرسال. ابحث في تبويب المسودات في قائمته، أو في مسوداتي في الصفحة الرئيسية.',
   'How do I correct a document I already submitted?': 'كيف أصحّح مستنداً أرسلته؟',
-  'Open it and click Edit at the top. If it is paid, or another document was made from it, the reason it cannot be edited is written at the foot.': 'افتحه واضغط تعديل في الأعلى. إذا كان مدفوعاً أو أُنشئ منه مستند آخر فستجد سبب عدم إمكانية تعديله مكتوباً في الأسفل.',
+  'Open it and click Edit at the top. If it has no Edit, for example because it is paid, the reason is written at the foot.': 'افتحه واضغط تعديل في الأعلى. إذا لم يظهر زر تعديل، مثلاً لأنه مدفوع، فستجد السبب مكتوباً في الأسفل.',
   'How do I write a note or comment on a document?': 'كيف أكتب ملاحظة أو تعليقاً على مستند؟',
   'Open it and click Notes at the bottom. Type the note and click Add note: it shows your name, the date and the time.': 'افتحه واضغط الملاحظات في الأسفل. اكتب الملاحظة واضغط إضافة ملاحظة: يظهر معها اسمك والتاريخ والوقت.',
   'How do I tell a colleague about a document?': 'كيف أُبلغ زميلاً عن مستند؟',

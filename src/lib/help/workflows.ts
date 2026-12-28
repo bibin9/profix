@@ -167,7 +167,7 @@ export const WORKFLOWS: Workflow[] = [
       ] },
       { title: 'Or order directly', screen: 'procurement:orders', clicks: [
         { do: 'Click New purchase order, choose the supplier and the warehouse to deliver to.' },
-        { do: 'Add items, quantities and prices, set the expected date and click Save.', see: 'It is kept as a Draft. Nothing is ordered yet, and Edit order is there if something is wrong.' },
+        { do: 'Add items, quantities and prices, set the expected date and click Save.', see: 'It is kept as a Draft. Nothing is ordered yet, and Edit is there if something is wrong.' },
         { do: 'Click Submit.', see: 'The PO shows as Pending receipt. Large orders may wait for approval first.' },
       ] },
       { title: 'Receive the goods (GRN)', screen: 'procurement:orders', clicks: [
@@ -566,7 +566,7 @@ export const WORKFLOWS: Workflow[] = [
     steps: [
       { title: 'Claim', screen: 'hr:claims', clicks: [
         { do: 'Click New claim, add each expense with its amount and click Save.', see: 'It is kept as a draft under the Draft tab.' },
-        { do: 'Click Submit.', see: 'It goes to Finance to approve.' },
+        { do: 'Click Submit.', see: 'It goes to Finance to approve. It has no Edit from then on: to change it, copy it into a new claim and delete the old one.' },
       ] },
       { title: 'Approve and reimburse', screen: 'hr:claims', clicks: [
         { do: 'Finance clicks Approve (or Reject), then reimburses it.', see: 'The claim shows Paid.' },
