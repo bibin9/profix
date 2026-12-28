@@ -172,6 +172,25 @@ test('the screen: the bill flagged with its VAT at risk, opened in a popup; bill
   await expect(page.getByTestId('cv-bulk-bar')).toHaveCount(0)
 })
 
+test('an advance paid from Petty Cash and set off against a bill shows as cash, with its VAT at risk', async ({ page }) => {
+  await signIn(page, 'arjun')
+  const adv = await api<{ id: string; docNo: string }>(page, 'POST', '/supplier-advances', { partyId: supplierId, amount: '126000.00', bankAccount: '1120', recoveryPct: 100, branchId: 'BR-DXB' })
+  const b = await api<{ id: string; docNo: string }>(page, 'POST', '/purchase-bills', { supplierId, supplierInvoiceNo: `ADV-${run}`, branchId: 'BR-DXB', supplyDate: '2027-01-03',
+    lines: [{ account: '6200', description: 'Steel paid ahead', unitPrice: '120000', taxCode: 'SR' }], advances: [{ id: adv.id, amount: '126000.00' }] })
+  await screen(page)
+  await page.getByTestId('cv-show-flagged').click()
+  const row = page.getByTestId(`cv-row-${b.docNo}`)
+  await expect(row).toBeVisible()
+  await expect(row).toContainText('Over the limit for one purchase')
+  await row.click()
+  await expect(page.getByTestId('cv-bill-parts')).toContainText(adv.docNo)
+  await expect(page.getByTestId('cv-bill-parts')).toContainText('Cash')
+  await expect(page.getByTestId('cv-bill-parts')).not.toContainText('Settled another way')
+  await expect(page.getByTestId('cv-bill-flag-over_supply')).toContainText('6,000')
+  await shot(page, 'cv-11-cash-advance-on-bill')
+  await page.getByTestId('cv-bill-close').click()
+})
+
 test('Sales has no way in: not in the menu, and the screen says it cannot be opened', async ({ page }) => {
   await signIn(page, 'aisha')
   const r = await page.request.get('/api/cash-vat/report')
