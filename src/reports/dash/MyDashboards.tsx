@@ -361,7 +361,7 @@ function NewBoard({ templates, onCreate, onClose, count }: { templates: typeof T
   const [tpl, setTpl] = useState(templates[0]?.id ?? 'blank')
   const [name, setName] = useState(`${t('Dashboard')} ${count + 1}`)
   return (
-    <Modal title={t('New dashboard')} onClose={onClose} actions={<><Btn variant="primary" disabled={!name.trim()} onClick={() => onCreate(name.trim(), tpl)} data-testid="dn-create">Create</Btn><Btn onClick={onClose}>Cancel</Btn></>}>
+    <Modal help="reports:my-dashboards#Make a dashboard" title={t('New dashboard')} onClose={onClose} actions={<><Btn variant="primary" disabled={!name.trim()} onClick={() => onCreate(name.trim(), tpl)} data-testid="dn-create">Create</Btn><Btn onClick={onClose}>Cancel</Btn></>}>
       <label className="field"><FieldLabel text="Name" id="dashboard-name" /><input value={name} maxLength={60} onChange={e => setName(e.target.value)} data-testid="dn-name" /></label>
       <fieldset className="dn-tpls"><FieldLabel text="Start from" id="dashboard-start-from" as="legend" />
         {templates.map(x => <label key={x.id} className={cx('dn-tpl', tpl === x.id && 'on')}><input type="radio" name="dn-tpl" checked={tpl === x.id} onChange={() => setTpl(x.id)} data-testid={`dn-tpl-${x.id}`} /><span><b>{t(x.name)}</b><span className="small muted">{t(x.what)}</span></span></label>)}

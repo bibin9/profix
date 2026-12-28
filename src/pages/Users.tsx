@@ -239,7 +239,7 @@ export function UsersRoles() {
         {server ? <p className="small muted" data-testid="perm-server-note">The server checks these rights on every request and records each change in the audit trail. A change applies the next time the user signs in.</p>
           : <p className="demo-note">Access control here runs in the browser for demonstration. A production version enforces the same rules on the server and records an audit trail.</p>}
       </Section>
-      {adding && <Modal entry title="Add user" onClose={() => setAdding(null)} actions={<>
+      {adding && <Modal help="settings:users#Add a person" entry title="Add user" onClose={() => setAdding(null)} actions={<>
         <Btn onClick={() => setAdding(null)}>Cancel</Btn>
         <Btn variant="primary" data-testid="user-add-save" onClick={() => void serverAct(() => userOnServer({ name: adding.name, email: adding.email.trim(), username: adding.username.trim(), roleId: adding.roleId, branches: adding.all ? 'all' : [adding.branchId], password: adding.password }),
           r => r.sameSignIn ? `${adding.name} added. They already sign in to ${r.sameSignIn}, so they keep that password and pick this company under Company at the top.` : `User ${adding.name} added. They change the starting password when they first sign in.`).then(r => { if (r) setAdding(null) })}>Add user</Btn></>}>

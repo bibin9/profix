@@ -97,7 +97,7 @@ export function NewList({ onClose, onCreated, typed }: { onClose: () => void; on
     if (act(d => { id = createPriceList(d, name, base || undefined, Number(pct) || 0).id }, `Price list ${name} created.`)) { onCreated?.(id); onClose() }
   }
   return (
-    <Modal title="New price list" onClose={onClose} actions={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" icon={<Tag size={16} />} data-testid="pl-create" disabled={busy} onClick={create}>Create</Btn></>}>
+    <Modal help="sales:price-lists#Set up a list" title="New price list" onClose={onClose} actions={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" icon={<Tag size={16} />} data-testid="pl-create" disabled={busy} onClick={create}>Create</Btn></>}>
       <label className="field field-required"><FieldLabel text="Name" required /><input autoFocus value={name} onChange={e => setName(e.target.value)} placeholder={tAttr('e.g. VIP customers')} data-testid="pl-name" /></label>
       <label className="field"><FieldLabel text="Start from" /><select value={base} onChange={e => setBase(e.target.value)}><option value="">{t('Standard selling')}</option>{(idx.data.priceLists ?? []).map(l => <option key={l.id} value={l.id}>{l.name}</option>)}</select></label>
       <label className="field"><FieldLabel text="Adjust every price by (%)" /><input type="number" step={0.5} value={pct} onChange={e => setPct(e.target.value)} data-testid="pl-pct" /></label>

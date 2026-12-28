@@ -361,7 +361,7 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaul
                 <ItemCols sku={l.sku} desc={l.desc} edit={<DescInput sku={l.sku} desc={l.desc} disabled={!!lk?.all} onChange={desc => setLine(i, { desc })} />} />
                 <td className="num lc-qty" data-label={tr('Quantity')}><span className="qty-in">
                   {l.mix && it
-                    ? <span className="qty-mix-wrap"><input className="qty-mix" disabled={!!lk?.all} value={draft[l.sku] ?? (l.qty ? compound(it, l.qty) : '')} placeholder={`e.g. 2 ${it.uoms?.[it.uoms.length - 1]?.uom ?? ''} 5 ${it.uom}`} aria-label={`Quantity for ${l.sku} in mixed units`} data-testid={`qty-mix-${l.sku}`}
+                    ? <span className="qty-mix-wrap"><input dir="ltr" className="qty-mix" disabled={!!lk?.all} value={draft[l.sku] ?? (l.qty ? compound(it, l.qty) : '')} placeholder={`e.g. 2 ${it.uoms?.[it.uoms.length - 1]?.uom ?? ''} 5 ${it.uom}`} aria-label={`Quantity for ${l.sku} in mixed units`} data-testid={`qty-mix-${l.sku}`}
                       title={qtyTip(it, l.qty, { mix: true })} style={growChars(draft[l.sku] ?? (l.qty ? compound(it, l.qty) : ''), `e.g. 2 ${it.uoms?.[it.uoms.length - 1]?.uom ?? ''} 5 ${it.uom}`)} onFocus={growOnFocus}
                       onChange={e => { const v = e.target.value; setDraft({ ...draft, [l.sku]: v }); try { setLine(i, repriced(l, mixQty(l, it, parseQty(it, v), lk?.price ? undefined : packPrice(now, it)))) } catch { /* still typing */ } }}
                       onBlur={() => setDraft(({ [l.sku]: _, ...rest }) => rest)} /></span>
