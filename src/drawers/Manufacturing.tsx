@@ -39,12 +39,13 @@ export function BOMView({ id }: { id: string }) {
   )
 }
 
-export function BOMNew() {
+export function BOMNew({ start }: { /** 28 Dec: what Copy on a saved document starts it with */ start?: Record<string, unknown> } = {}) {
+  const cf = (start ?? {}) as Partial<{ sku: string; qty: string; lines: { sku: string; qty: string }[]; ops: { name: string; minutes: string; rate: string }[] }>
   const { idx, act, user, busy, openDrawer } = useApp()
-  const [sku, setSku] = useState(idx.data.items[0]?.sku ?? '')
-  const [qty, setQty] = useState('1')
-  const [lines, setLines] = useState([{ sku: '', qty: '1' }])
-  const [ops, setOps] = useState([{ name: 'Assemble', minutes: '30', rate: '60' }])
+  const [sku, setSku] = useState(cf.sku ?? idx.data.items[0]?.sku ?? '')
+  const [qty, setQty] = useState(cf.qty ?? '1')
+  const [lines, setLines] = useState(cf.lines?.length ? cf.lines : [{ sku: '', qty: '1' }])
+  const [ops, setOps] = useState(cf.ops ?? [{ name: 'Assemble', minutes: '30', rate: '60' }])
   const save = () => { let id = ''; if (act(d => { id = addBOM(d, { sku, qty: Number(qty), lines: lines.map(l => ({ sku: l.sku, qty: Number(l.qty) })), operations: ops.map(o => ({ name: o.name, minutes: Number(o.minutes) || 0, ratePerHour: Number(o.rate) || 0 })) }, user.id).id }, 'Bill of materials saved.')) openDrawer({ kind: 'bom', id }, true) }
   const items = idx.data.items
   return (
@@ -120,10 +121,11 @@ export function WOView({ id }: { id: string }) {
   )
 }
 
-export function WONew({ bomId }: { bomId?: string }) {
+export function WONew({ bomId, start }: { bomId?: string; /** 28 Dec: what Copy on a saved document starts it with */ start?: Record<string, unknown> }) {
+  const cf = (start ?? {}) as Partial<{ bomId: string; qty: string; wh: string }>
   const { idx, act, user, busy, openDrawer } = useApp()
   const boms = (idx.data.boms ?? []).filter(b => b.active)
-  const [f, setF] = useState({ bomId: bomId ?? boms.find(b => b.isDefault)?.id ?? '', qty: '10', wh: firstStore(idx.data.warehouses, 'all'), planned: today() })
+  const [f, setF] = useState({ bomId: cf.bomId ?? bomId ?? boms.find(b => b.isDefault)?.id ?? '', qty: cf.qty ?? '10', wh: cf.wh ?? firstStore(idx.data.warehouses, 'all'), planned: today() })
   const save = () => { let id = ''; if (act(d => { id = createWorkOrder(d, { bomId: f.bomId, qty: Number(f.qty), wh: f.wh, planned: f.planned }, user.id).id }, 'Work order created.')) openDrawer({ kind: 'wo', id }, true) }
   return (
     <Drawer title="New work order" subtitle="Make or assemble items from their bill of materials."

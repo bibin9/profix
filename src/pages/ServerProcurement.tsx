@@ -15,7 +15,7 @@ import {
   type SMaterialRequest, type SRfq, type SScorecard, type SLc, type STrustReceipt, type SLcBill,
 } from '../lib/server'
 import { AddSupplierBtn } from '../drawers/Buying'
-import { LineEditor, type EditLine, lineDesc } from '../drawers/common'
+import { LineEditor, type EditLine, lineDesc, Actions } from '../drawers/common'
 import { DataTable } from '../components/DataTable'
 import { Kpi } from '../components/Kpi'
 import { Btn, PageHeader, Section, Field, Badge, StatusBadge, EmptyState, FormCtl, Drawer, DocFacts } from '../components/ui'
@@ -28,6 +28,7 @@ import { takeFocusRfq } from '../lib/rfqAsk'
 import { NewSupplierLink } from '../components/NewSupplierLink'
 import { useStartTab } from '../lib/startTab'
 import { RecordDetails } from '../components/RecordDetails'
+import { CopyDoc } from '../components/CopyDoc'
 import { ProgressButton } from '../drawers/ProgressPanel'
 import { ProcessBox } from '../components/ProcessBox'
 import { procOf } from '../lib/process'
@@ -56,20 +57,23 @@ function useBlankMr() {
   return (): MrForm => ({ wh: prefs.warehouse !== 'all' && whs.some(w => w.id === prefs.warehouse) ? prefs.warehouse : whs[0]?.id ?? '', neededBy: addDays(today(), 5), purpose: '', lines: [] })
 }
 /** The request being written or changed: on its list, and in its own panel. */
-function MrFields({ form, setForm, onSaved }: { form: MrForm; setForm: Dispatch<SetStateAction<MrForm | null>>; onSaved: (r: SMaterialRequest) => void }) {
+function MrFields({ form, setForm, onSaved, own }: { /** the title of a panel of its own, with Save, Reset and Cancel at its foot (28 Dec, Copy) */ own?: string; form: MrForm; setForm: Dispatch<SetStateAction<MrForm | null>>; onSaved: (r: SMaterialRequest) => void }) {
   const { busy, serverAct } = useApp()
   const whs = useWhs(), blank = useBlankMr()
   const save = () => void serverAct(() => { const b = { wh: form.wh, neededBy: form.neededBy, purpose: form.purpose, lines: form.lines.map(l => ({ sku: l.sku, qty: l.qty, ...lineDesc(l) })) }
     return form.editId ? updateMrOnServer(form.editId, { ...b, version: form.version ?? 1 }) : createMrOnServer({ ...b, draft: true }) }, r => form.editId ? `${r.docNo} changed. It is still a draft.` : draftSaved(r, r.docNo, `${r.docNo} saved as a draft. Submit it to send it for approval.`, `${r.docNo} saved and submitted for approval.`))
     .then(r => { if (r) onSaved(r) })
-  return <>
+  const fields = <>
         <div className="form-grid">
           <Field label="Needed at"><MasterSelect kind="warehouse" value={form.wh} onChange={v => setForm(x => x && ({ ...x, wh: v }))} testid="mr-wh">{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
           <Field label="Needed by"><input type="date" value={form.neededBy} min={today()} onChange={e => setForm({ ...form, neededBy: e.target.value })} data-testid="mr-needed" /></Field>
           <Field label="What for?" wide><input value={form.purpose} onChange={e => setForm({ ...form, purpose: e.target.value })} placeholder={tAttr('e.g. Site stock for Al Qasimia school fit-out')} data-testid="mr-purpose" /></Field>
         </div>
         <LineEditor wh={form.wh} side="stock" lines={form.lines} onChange={lines => setForm({ ...form, lines })} />
-        <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={save} data-testid="mr-save">Save</Btn>{form.editId ? <Btn onClick={() => setForm(null)} data-testid="mr-edit-cancel">Cancel</Btn> : <FormCtl dirty={JSON.stringify(form) !== JSON.stringify(blank())} onReset={() => setForm(blank())} onCancel={() => setForm(null)} />}</div>
+  </>, saveBtn = <Btn variant="primary" disabled={busy} onClick={save} data-testid="mr-save">Save</Btn>
+  if (own) return <Drawer wide title={own} footer={<Actions>{saveBtn}</Actions>}>{fields}</Drawer>
+  return <>{fields}
+        <div className="inline-form">{saveBtn}{form.editId ? <Btn onClick={() => setForm(null)} data-testid="mr-edit-cancel">Cancel</Btn> : <FormCtl dirty={JSON.stringify(form) !== JSON.stringify(blank())} onReset={() => setForm(blank())} onCancel={() => setForm(null)} />}</div>
   </>
 }
 function MrFacts({ mr }: { mr: SMaterialRequest }) {
@@ -122,6 +126,14 @@ export function ServerMRView({ id }: { id: string }) {
     <RecordDetails ledger={false}><History docId={mr.id} kind="material_request" /></RecordDetails>
   </Drawer>
 }
+/** 28 Dec: Copy on a request opens this: a new one with its lines, saved as a draft of its own. */
+export function ServerMRCopy({ start }: { start: Record<string, unknown> }) {
+  const { openDrawer, closeDrawer } = useApp()
+  const blank = useBlankMr()
+  const f = start as Partial<{ wh: string; purpose: string; lines: EditLine[] }>
+  const [form, setForm] = useState<MrForm | null>(() => { const b = blank(); return { ...b, wh: f.wh ?? b.wh, purpose: f.purpose ?? '', lines: f.lines ?? [] } })
+  return form && <MrFields form={form} setForm={x => { const to = typeof x === 'function' ? x(form) : x; if (to) setForm(to); else closeDrawer() }} own="New material request" onSaved={r => openDrawer({ kind: 'mr', id: r.id }, true)} />
+}
 const MR_TABS = ['Draft', 'Open', 'Awaiting approval', 'Fulfilled', 'Rejected', 'All']
 const RFQ_TABS = ['Draft', 'Open', 'Awarded', 'Cancelled', 'All']
 export function ServerMaterialRequestsPage() {
@@ -147,7 +159,7 @@ export function ServerMaterialRequestsPage() {
       {form && <Section title={form.editNo ? `Change ${form.editNo}` : 'New material request'} actions={<Btn onClick={() => setForm(null)}>Cancel</Btn>}>
         <MrFields form={form} setForm={setForm} onSaved={r => { setForm(null); setOpen(r.id); void reload() }} />
       </Section>}
-      {mr && <Section del={{ type: 'material_request', id: mr.id, onDeleted: () => { setOpen(null); void reload() } }} edit={mr.actions.includes('edit') && <EditBtn onClick={() => { setForm(formOf(mr)); setOpen(null) }} testid="mr-edit" />} title={<>{mr.docNo} <StatusBadge status={mr.status} /></>} actions={<><MrPrint mr={mr} /><ProgressButton key={mr.id} of={{ type: 'material_request', id: mr.id }} testid="mr-progress" /><Btn onClick={() => setOpen(null)}>Close</Btn></>}>
+      {mr && <Section del={{ type: 'material_request', id: mr.id, onDeleted: () => { setOpen(null); void reload() } }} edit={mr.actions.includes('edit') && <EditBtn onClick={() => { setForm(formOf(mr)); setOpen(null) }} testid="mr-edit" />} title={<>{mr.docNo} <StatusBadge status={mr.status} /></>} actions={<><MrPrint mr={mr} /><ProgressButton key={mr.id} of={{ type: 'material_request', id: mr.id }} testid="mr-progress" /><CopyDoc of={{ kind: 'mr', id: mr.id }} /><Btn onClick={() => setOpen(null)}>Close</Btn></>}>
         <MrBody key={mr.id} mr={mr} after={() => void reload()} />
         <RelatedDocs type="mr" id={mr.id} />
         <RecordDetails ledger={false}><History docId={mr.id} kind="material_request" /></RecordDetails>
@@ -273,7 +285,7 @@ export function ServerSupplierQuotesPage() {
       {form && <Section title={form.editNo ? `Change ${form.editNo}` : 'New request for quotation'} actions={<Btn onClick={() => setForm(null)}>Cancel</Btn>}>
         <RfqFields form={form} setForm={setForm} blank={rfqBlank} onSaved={r => { setForm(null); setOpen(r.id); void reload() }} />
       </Section>}
-      {rfq && <Section del={{ type: 'rfq', id: rfq.id, onDeleted: () => { setOpen(null); void reload() } }} edit={rfq.actions.includes('edit') && <EditBtn onClick={() => { setForm(rfqFormOf(rfq)); setOpen(null) }} testid="rfq-edit" />} title={<>{rfq.docNo} <StatusBadge status={rfq.status} /></>} actions={<><RfqPrint rfq={rfq} /><ProgressButton key={rfq.id} of={{ type: 'rfq', id: rfq.id }} testid="rfq-progress" /><Btn onClick={() => setOpen(null)}>Close</Btn></>}>
+      {rfq && <Section del={{ type: 'rfq', id: rfq.id, onDeleted: () => { setOpen(null); void reload() } }} edit={rfq.actions.includes('edit') && <EditBtn onClick={() => { setForm(rfqFormOf(rfq)); setOpen(null) }} testid="rfq-edit" />} title={<>{rfq.docNo} <StatusBadge status={rfq.status} /></>} actions={<><RfqPrint rfq={rfq} /><ProgressButton key={rfq.id} of={{ type: 'rfq', id: rfq.id }} testid="rfq-progress" /><CopyDoc of={{ kind: 'rfq', id: rfq.id }} /><Btn onClick={() => setOpen(null)}>Close</Btn></>}>
         <RfqBody key={rfq.id} rfq={rfq} after={() => void reload()} />
         <RelatedDocs type="rfq" id={rfq.id} />
         <RecordDetails ledger={false}><History docId={rfq.id} kind="rfq" /></RecordDetails>

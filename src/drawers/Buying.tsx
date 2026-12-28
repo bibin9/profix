@@ -52,12 +52,13 @@ const csv = (name: string, rows: (string | number)[][]) => {
 /** Opens the mail app with a prepared message. */
 const openMail = (href: string) => { window.location.href = href }
 
-export function MRNew() {
+export function MRNew({ start }: { /** 28 Dec: what Copy on a saved document starts it with */ start?: Record<string, unknown> } = {}) {
+  const cf = (start ?? {}) as Partial<{ wh: string; purpose: string; lines: EditLine[] }>
   const { idx, act, openDrawer, prefs, user } = useApp()
-  const [wh, setWh] = useState(prefs.warehouse === 'all' && idx.data.warehouses.some(w => w.id === 'WH-SHJ') ? 'WH-SHJ' : firstStore(idx.data.warehouses, prefs.warehouse))
+  const [wh, setWh] = useState(cf.wh ? cf.wh : prefs.warehouse === 'all' && idx.data.warehouses.some(w => w.id === 'WH-SHJ') ? 'WH-SHJ' : firstStore(idx.data.warehouses, prefs.warehouse))
   const [neededBy, setNeeded] = useState(addDays(today(), 5))
-  const [purpose, setPurpose] = useState('')
-  const [lines, setLines] = useState<EditLine[]>([])
+  const [purpose, setPurpose] = useState(cf.purpose ?? '')
+  const [lines, setLines] = useState<EditLine[]>(cf.lines ?? [])
   const save = () => { let id = ''; if (act(d => { id = createMR(d, { wh, neededBy, purpose, lines }, user.id).id }, 'Material request sent for approval.')) openDrawer({ kind: 'mr', id }, true) }
   return (
     <Drawer wide title="New material request" subtitle="Ask for items a branch or site needs. A manager approves, then it is filled from another warehouse or bought."
@@ -115,23 +116,24 @@ export function MRView({ id }: { id: string }) {
 }
 
 /* =================== RFQ AND SUPPLIER QUOTE COMPARISON =================== */
-export function RFQNew({ preset }: { preset?: RfqPreset } = {}) {
+export function RFQNew({ preset, start }: { preset?: RfqPreset; /** 28 Dec: what Copy on a saved document starts it with */ start?: Record<string, unknown> } = {}) {
+  const cf = (start ?? {}) as Partial<{ wh: string; sups: string[]; lines: EditLine[] }>
   const { idx, act, openDrawer, closeDrawer, prefs, user, server, serverAct, busy, branchesAllowed } = useApp()
   // on the server, only warehouses of the user's branches, and no internal (inter-branch) suppliers
   const whs = idx.data.warehouses.filter(w => !server || branchesAllowed === 'all' || branchesAllowed.includes(w.branchId))
   const supList = idx.data.suppliers.filter(s => !s.internal)
   const grades = useSupplierGrades()
-  const [wh, setWh] = useState(preset?.wh ?? (prefs.warehouse !== 'all' && whs.some(w => w.id === prefs.warehouse) ? prefs.warehouse : whs.some(w => w.id === 'WH-DXB-MAIN') ? 'WH-DXB-MAIN' : whs[0]?.id ?? ''))
-  const [sups, setSups] = useState<string[]>([])
+  const [wh, setWh] = useState(preset?.wh ?? cf.wh ?? (prefs.warehouse !== 'all' && whs.some(w => w.id === prefs.warehouse) ? prefs.warehouse : whs.some(w => w.id === 'WH-DXB-MAIN') ? 'WH-DXB-MAIN' : whs[0]?.id ?? ''))
+  const [sups, setSups] = useState<string[]>(cf.sups ?? [])
   const [due, setDue] = useState(addDays(today(), 3))
-  const [lines, setLines] = useState<EditLine[]>(preset?.lines.map(l => ({ sku: l.sku, qty: l.qty })) ?? [])
+  const [lines, setLines] = useState<EditLine[]>(preset?.lines.map(l => ({ sku: l.sku, qty: l.qty })) ?? cf.lines ?? [])
   const fromWhere = preset?.from === 'so' ? `the order ${preset.soNo ?? ''}`.trim() : preset?.from === 'low-stock' ? 'the Low Stock list' : ''
   const save = () => {
     const ls = lines.filter(l => l.sku && l.qty > 0).map(l => ({ sku: l.sku, qty: l.qty, ...lineDesc(l) }))
     if (server) {
       // saved on the server; the side panel closes and the user is back on the order or list they came from
       void serverAct(() => createRfqOnServer({ wh, dueDate: due, supplierIds: sups, lines: ls, draft: true, ...(preset?.soId ? { soId: preset.soId } : {}) }),
-        r => draftSaved(r, r.docNo, `${r.docNo} saved as a draft for ${r.supplierIds.length} suppliers. Open it under Purchase › RFQ and click Submit to send it.`, `${r.docNo} saved and sent to ${r.supplierIds.length} suppliers.`)).then(r => { if (r) closeDrawer() })
+        r => draftSaved(r, r.docNo, `${r.docNo} saved as a draft for ${r.supplierIds.length} suppliers. Open it under Purchase › RFQ and click Submit to send it.`, `${r.docNo} saved and sent to ${r.supplierIds.length} suppliers.`)).then(r => { if (r) { if (start) openDrawer({ kind: 'rfq', id: r.id }, true); else closeDrawer() } })
       return
     }
     let id = ''

@@ -71,10 +71,10 @@ export function PDCView({ id }: { id: string }) {
   )
 }
 
-export function PDCNew({ direction, partyId, draft }: { direction: 'in' | 'out'; partyId?: string; draft?: DraftEdit }) {
+export function PDCNew({ direction, partyId, draft, start }: { direction: 'in' | 'out'; partyId?: string; draft?: DraftEdit; /** 28 Dec: what Copy on a saved document starts it with */ start?: Record<string, unknown> }) {
   const { idx, act, user, openDrawer, busy, server, serverAct } = useApp()
   // BR-104 stage 3: opened again from a saved draft, the form starts with what was saved
-  const df = (draft?.form ?? {}) as Partial<{ party: string; picked: string[] | null; amount: string; chequeNo: string; bankName: string; chequeDate: string }>
+  const df = (draft?.form ?? start ?? {}) as Partial<{ party: string; picked: string[] | null; amount: string; chequeNo: string; bankName: string; chequeDate: string }>
   const inbound = direction === 'in'
   const parties = inbound ? idx.data.customers.filter(c => idx.data.invoices.some(i => i.customerId === c.id && invoiceBalance(i) > 0)) : idx.data.suppliers.filter(s => idx.data.bills.some(b => b.supplierId === s.id && billBalance(b) > 0 && !b.hold))
   const [party, setParty] = useState(df.party ?? partyId ?? '')

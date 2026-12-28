@@ -52,10 +52,10 @@ export function STEView({ id }: { id: string }) {
   )
 }
 
-export function STENew({ purpose, draft, projectId, branchId }: { purpose: 'Material Issue' | 'Material Receipt' | 'Damage'; draft?: DraftEdit; projectId?: string; branchId?: string }) {
+export function STENew({ purpose, draft, projectId, branchId, start }: { purpose: 'Material Issue' | 'Material Receipt' | 'Damage'; draft?: DraftEdit; projectId?: string; branchId?: string; /** 28 Dec: what Copy on a saved document starts it with */ start?: Record<string, unknown> }) {
   const { idx, act, user, openDrawer, busy, server, serverAct } = useApp()
   // BR-104 stage 3: opened again from a saved draft, the form starts with what was saved
-  const df = (draft?.form ?? {}) as Partial<{ wh: string; lines: EditLine[]; reason: string; type: string; account: string; project: string }>
+  const df = (draft?.form ?? start ?? {}) as Partial<{ wh: string; lines: EditLine[]; reason: string; type: string; account: string; project: string }>
   const damage = purpose === 'Damage'
   const issue = purpose === 'Material Issue' || damage
   const [wh, setWh] = useState(df.wh ?? ((branchId && firstStore(idx.data.warehouses.filter(w => w.branchId === branchId), 'all')) || (idx.data.warehouses[0]?.id ?? '')))
@@ -147,11 +147,11 @@ export function LCVView({ id }: { id: string }) {
 /** The charges a new landed cost starts with. */
 const FIRST_CHARGES: ReviewCharge[] = [['Freight', true], ['Customs duty', false], ['Clearing and handling', true]].map(([label, vat]) => ({ label: label as string, vat: vat as boolean, supplierId: '', supplierInvoiceNo: '', amount: '' }))
 
-export function LCVNew({ receiptNo, draft }: { receiptNo?: string; draft?: DraftEdit }) {
+export function LCVNew({ receiptNo, draft, start }: { receiptNo?: string; draft?: DraftEdit; /** 28 Dec: what Copy on a saved document starts it with */ start?: Record<string, unknown> }) {
   const { idx, act, user, openDrawer, busy, server, serverAct } = useApp()
   // BR-104 stage 3: opened again from a saved draft, the form starts with what was saved. A draft kept before 27 Dec has one
   // supplier and invoice for all its charges, and its amounts as numbers.
-  const df = (draft?.form ?? {}) as Partial<{ rno: string; sup: string; ref: string; method: 'value' | 'qty'; charges: (Partial<ReviewCharge> & { label: string; amount: number | string; vat: boolean })[] }>
+  const df = (draft?.form ?? start ?? {}) as Partial<{ rno: string; sup: string; ref: string; method: 'value' | 'qty'; charges: (Partial<ReviewCharge> & { label: string; amount: number | string; vat: boolean })[] }>
   const open = landedReceipts(idx.data)
   const [rno, setRno] = useState(df.rno ?? receiptNo ?? open[0]?.r.no ?? '')
   const sel = open.find(x => x.r.no === rno)
@@ -176,7 +176,7 @@ export function LCVNew({ receiptNo, draft }: { receiptNo?: string; draft?: Draft
     <Drawer wide title={draftTitle(draft, 'landed cost', 'Add landed cost')} subtitle="Freight, customs duty and clearing on a shipment become part of what the goods cost"
       footer={<Actions><Btn perm={['procurement', 'post']} variant="primary" title={landed.gap || undefined} disabled={busy || !sel || !value || !!landed.gap} onClick={save} data-testid="lcv-save">{server ? tf('Save landed cost of {amt}', { amt: fmtAED(total) }) : <>Add {fmtAED(total)} to the goods</>}</Btn></Actions>}>
       <div className="form-grid">
-        <Field label="Goods receipt"><select value={rno} onChange={e => setRno(e.target.value)} data-testid="lcv-receipt">{open.map(x => <option key={x.r.no} value={x.r.no}>{x.r.no} · {x.poNo || tx('Without an order')} · {idx.suppliers.get(x.supplierId)?.name} · {fmtDate(x.r.date)}</option>)}</select></Field>
+        <Field label="Goods receipt"><select value={rno} onChange={e => setRno(e.target.value)} data-testid="lcv-receipt">{!rno && <option value="">{tx('Choose…')}</option>}{open.map(x => <option key={x.r.no} value={x.r.no}>{x.r.no} · {x.poNo || tx('Without an order')} · {idx.suppliers.get(x.supplierId)?.name} · {fmtDate(x.r.date)}</option>)}</select></Field>
         <Field label="Charges billed by" hint="Fills every charge below. Change it on a charge that another supplier bills."><MasterSelect kind="supplier" value={shared.supplierId} onChange={v => landed.setShared({ supplierId: v })} testid="lcv-supplier"><option value="">{tx('Choose…')}</option>{idx.data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect></Field>
         {sel && <Field label="Goods supplier"><input readOnly value={idx.suppliers.get(sel.supplierId)?.name ?? ''} data-testid="lcv-goods-supplier" /></Field>}
         <Field label="Charges invoice number"><input value={shared.supplierInvoiceNo} maxLength={60} onChange={e => landed.setShared({ supplierInvoiceNo: e.target.value })} data-testid="lcv-ref" /></Field>

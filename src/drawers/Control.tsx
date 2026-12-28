@@ -137,9 +137,9 @@ export function ClaimView({ id }: { id: string }) {
 }
 
 const NEW_EMP = '__new_employee'
-export function ClaimNew({ draft }: { draft?: DraftEdit } = {}) {
+export function ClaimNew({ draft, start }: { draft?: DraftEdit; /** 28 Dec: what Copy on a saved document starts it with */ start?: Record<string, unknown> } = {}) {
   const { idx, act, user, busy, openDrawer, server, serverAct, can, prefs, branchesAllowed, refreshTick } = useApp()
-  const df = (draft?.form ?? {}) as { empId?: string; lines?: { account: string; description: string; amount: string; withVat: boolean }[] }
+  const df = (draft?.form ?? start ?? {}) as { empId?: string; lines?: { account: string; description: string; amount: string; withVat: boolean }[] }
   // server books: the employees HR may claim for come from the server (the demo keeps them in the data)
   const [srvEmps, setSrvEmps] = useState<{ id: string; name: string }[] | null>(null)
   const emps = server ? srvEmps ?? [] : idx.data.employees.filter(e => e.status !== 'Left')

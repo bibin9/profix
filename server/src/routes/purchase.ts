@@ -1594,7 +1594,9 @@ export async function purchaseRoutes(app: FastifyInstance) {
       const lines = (await tx.query<{ sku: string | null; qty: string }>(
         `SELECT l.line_no AS "lineNo", l.sku, i.name AS "itemName", l.account, a.name AS "accountName", l.charge_type AS "chargeType", l.description,
                 l.qty, l.unit_price AS "unitPrice", l.tax_code AS "taxCode", l.net, l.vat, g.doc_no AS "receiptNo",
-                l.discount_pct AS "discountPct", l.line_discount AS "lineDiscount", l.doc_discount AS "docDiscount", l.uom, l.uom_factor AS "uomFactor", l.uom_mix AS "uomMix"
+                l.discount_pct AS "discountPct", l.line_discount AS "lineDiscount", l.doc_discount AS "docDiscount", l.uom, l.uom_factor AS "uomFactor", l.uom_mix AS "uomMix",
+                -- the store the goods came into: of their receipt, or of the bill that brought them in itself (28 Dec, Copy)
+                COALESCE(g.wh, (SELECT m.wh FROM stock_move m WHERE m.company_id=l.company_id AND m.doc_id=l.bill_id AND m.sku=l.sku ORDER BY m.id LIMIT 1)) AS wh
            FROM purchase_bill_line l
            LEFT JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku
            LEFT JOIN account a ON a.company_id=l.company_id AND a.code=l.account

@@ -387,14 +387,15 @@ export function ItemDrawer({ sku }: { sku: string }) {
 }
 
 /* =================== TRANSFER =================== */
-export function TransferNew({ preset, edit }: { preset?: { sku?: string; toWh?: string; fromWh?: string; qty?: number; reason?: string }; /** Server mode: change this transfer while it is a draft (22 Dec) */ edit?: string }) {
+export function TransferNew({ preset, edit, start }: { /** 28 Dec: what Copy on a saved document starts it with */ start?: Record<string, unknown>; preset?: { sku?: string; toWh?: string; fromWh?: string; qty?: number; reason?: string }; /** Server mode: change this transfer while it is a draft (22 Dec) */ edit?: string }) {
   const { idx, prefs, act, openDrawer, server, serverAct, branchesAllowed } = useApp()
   const st = useStock()
   const old = edit ? idx.data.transfers.find(x => x.id === edit) : undefined
-  const [fromWh, setFromWh] = useState(old?.fromWh ?? preset?.fromWh ?? ownFirstStore(idx.data.warehouses, prefs.warehouse, branchesAllowed))
+  const cf = (start ?? {}) as Partial<{ fromWh: string; toWh: string; lines: EditLine[] }>
+  const [fromWh, setFromWh] = useState(old?.fromWh ?? cf.fromWh ?? preset?.fromWh ?? ownFirstStore(idx.data.warehouses, prefs.warehouse, branchesAllowed))
   // round 3: with only one other warehouse in the company (or in the branch in the top bar) To starts on it; never on From
-  const [toWh, setToWh] = useState(() => old?.toWh ?? preset?.toWh ?? defaultTransferTo(idx.data.warehouses, fromWh, prefs.branch))
-  const [toChosen, setToChosen] = useState(!!old || !!preset?.toWh)
+  const [toWh, setToWh] = useState(() => old?.toWh ?? cf.toWh ?? preset?.toWh ?? defaultTransferTo(idx.data.warehouses, fromWh, prefs.branch))
+  const [toChosen, setToChosen] = useState(!!old || !!cf.toWh || !!preset?.toWh)
   // stock may be sent to any branch, which receives or refuses it: a storekeeper of one branch needs the others in To (25 Dec)
   const [sources, setSources] = useState<TransferSource[]>([])
   useEffect(() => { if (server) transferSourcesOnServer().then(setSources, () => setSources([])) }, [server])
@@ -402,7 +403,7 @@ export function TransferNew({ preset, edit }: { preset?: { sku?: string; toWh?: 
   const setTo = (v: string) => { setToWh(v); setToChosen(true) }
   const setFrom = (v: string) => { setFromWh(v); if (!toChosen || toWh === v) setToWh(defaultTransferTo(idx.data.warehouses, v, prefs.branch)) }
   const [note, setNote] = useState(old?.note ?? preset?.reason ?? '')
-  const [lines, setLines] = useState<EditLine[]>(old ? old.lines.map(l => ({ sku: l.sku, qty: l.qty, ...lineDesc(l) })) : preset?.sku ? [{ sku: preset.sku, qty: preset.qty ?? 1 }] : [])
+  const [lines, setLines] = useState<EditLine[]>(old ? old.lines.map(l => ({ sku: l.sku, qty: l.qty, ...lineDesc(l) })) : cf.lines ?? (preset?.sku ? [{ sku: preset.sku, qty: preset.qty ?? 1 }] : []))
   // BRD v1.3, BR-79: the transfer's papers, attached while it is entered
   const att = usePendingFiles('stock')
   // round 3: dispatch takes the stock out of From at once and never below zero, so it waits until every line fits; a draft can still be saved
@@ -583,10 +584,11 @@ export function TransferView({ id }: { id: string }) {
 }
 
 /* =================== PURCHASE ORDER =================== */
-export function PONew({ preset, amend }: { preset?: { sku?: string; wh?: string; qty?: number; supplierId?: string }; amend?: string }) {
+export function PONew({ preset, amend, start }: { /** 28 Dec: what Copy on a saved document starts it with */ start?: Record<string, unknown>; preset?: { sku?: string; wh?: string; qty?: number; supplierId?: string }; amend?: string }) {
   const att = usePendingFiles('buy')
   const { idx, prefs, act, openDrawer, user, server, serverAct, branchesAllowed } = useApp()
   const st = useStock()
+  const cf = (start ?? {}) as Partial<{ supplierId: string; wh: string; lines: EditLine[]; docDisc: string; roundOff: string; fxp: FxPick }>
   const supFor = (sku?: string) => idx.data.pos.slice().reverse().find(p => p.lines.some(l => l.sku === sku))?.supplierId
   // changing an order (10 Dec, server): it opens with its own lines to change, add to or remove
   const amendPo = amend ? idx.data.pos.find(x => x.id === amend) : undefined
@@ -601,18 +603,18 @@ export function PONew({ preset, amend }: { preset?: { sku?: string; wh?: string;
     if (l.received > 0) return { keep: true, price: true, unit: true, minQty: l.received, note: tf(taxCodes && showTax ? '{n} received: not below that; price, unit and tax code stay' : '{n} received: not below that; price and unit stay', { n: fmtQty(l.received) }) }
     return { keep: true, note: tx('Nothing received yet: can change, stays on the order') }
   }
-  const [supplierId, setSup] = useState(amendPo?.supplierId ?? preset?.supplierId ?? (preset?.sku ? supFor(preset.sku) : undefined) ?? '')
-  const [wh, setWh] = useState(amendPo?.wh ?? preset?.wh ?? ownFirstStore(idx.data.warehouses, prefs.warehouse, branchesAllowed))
+  const [supplierId, setSup] = useState(amendPo?.supplierId ?? cf.supplierId ?? preset?.supplierId ?? (preset?.sku ? supFor(preset.sku) : undefined) ?? '')
+  const [wh, setWh] = useState(amendPo?.wh ?? cf.wh ?? preset?.wh ?? ownFirstStore(idx.data.warehouses, prefs.warehouse, branchesAllowed))
   const [expected, setExp] = useState(amendPo?.expected && amendPo.expected >= today() ? amendPo.expected : addDays(today(), 7))
   const cost = (sku: string) => round2(avgCostAsOf(idx, sku, today()))
   // round 8: the lines it opened with, so Cancel asks first once any are added or changed
-  const [startLines] = useState<EditLine[]>(() => amendPo ? amendPo.lines.map(l => ({ sku: l.sku, qty: l.qty, amount: l.cost, ...lineUnit(l), ...(l.discPct ? { disc: l.discPct } : {}), ...(l.tax && l.tax !== 'RC' ? { tax: l.tax } : {}) })) : preset?.sku ? [{ sku: preset.sku, qty: preset.qty ?? 10, amount: cost(preset.sku) }] : [])
+  const [startLines] = useState<EditLine[]>(() => amendPo ? amendPo.lines.map(l => ({ sku: l.sku, qty: l.qty, amount: l.cost, ...lineUnit(l), ...(l.discPct ? { disc: l.discPct } : {}), ...(l.tax && l.tax !== 'RC' ? { tax: l.tax } : {}) })) : cf.lines ?? (preset?.sku ? [{ sku: preset.sku, qty: preset.qty ?? 10, amount: cost(preset.sku) }] : []))
   const [lines, setLines] = useState<EditLine[]>(startLines)
   // BR-42 (server): a discount % on each line, then a discount on the whole order spread over the lines by net; VAT on what is left
-  const [docDisc, setDocDisc] = useState<string>(amendPo?.docDiscount ? String(amendPo.docDiscount) : '')
+  const [docDisc, setDocDisc] = useState<string>(amendPo?.docDiscount ? String(amendPo.docDiscount) : cf.docDisc ?? '')
   const orderDisc = server ? Math.max(0, Number(docDisc) || 0) : 0
   // client 26 Dec: the round-off, typed up or down, part of the order's total
-  const [roundOff, setRoundOff] = useState<string>(amendPo?.roundOff ? String(amendPo.roundOff) : '')
+  const [roundOff, setRoundOff] = useState<string>(amendPo?.roundOff ? String(amendPo.roundOff) : cf.roundOff ?? '')
   const ro = server ? typed(roundOff) : 0
   const gross = lines.reduce((s, l) => s + l.qty * (l.amount ?? 0), 0)
   const lineDisc = server ? lines.reduce((s, l) => s + round2(l.qty * (l.amount ?? 0) * (l.disc ?? 0) / 100), 0) : 0
@@ -637,7 +639,7 @@ export function PONew({ preset, amend }: { preset?: { sku?: string; wh?: string;
     const share = gross - lineDisc > 0 ? ln * orderDisc / (gross - lineDisc) : 0
     return t + round2((ln - share) * (rateOf(taxCodes, code) ?? VAT_RATE))
   }, 0)) : net * VAT_RATE
-  const [fxp, setFxp] = useState<FxPick>(() => amendPo ? fxKept(amendPo.fx) : fxPick(idx.data, idx.data.suppliers.find(s => s.id === supplierId)?.currency, today()))
+  const [fxp, setFxp] = useState<FxPick>(() => amendPo ? fxKept(amendPo.fx) : cf.fxp ?? fxPick(idx.data, idx.data.suppliers.find(s => s.id === supplierId)?.currency, today()))
   const pickSupplier = (v: string) => { setSup(v); setFxp(fxPick(idx.data, idx.data.suppliers.find(s => s.id === v)?.currency, today())) }
   // 26 Dec: taking the suggested supplier also takes their last price, on lines still at the price filled in for the one before.
   // 27 Dec: so does choosing any supplier, on every purchase form (LineEditor)
@@ -683,7 +685,7 @@ export function PONew({ preset, amend }: { preset?: { sku?: string; wh?: string;
     if (act(d => { const po = createPOWithApproval(d, { supplierId, wh, expected, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, cost: l.amount ?? 0, ...lineUnit(l) })), fx: { currency: fxp.currency, rate: Number(fxp.rate) } }, user.id); id = po.id; waiting = po.status === 'Awaiting approval' }, () => waiting ? 'Purchase order sent for approval.' : 'Purchase order issued.')) openDrawer({ kind: 'po', id }, true)
   }
   return (
-    <Drawer wide dirty={linesEntered(startLines, lines) || orderDisc !== (amendPo?.docDiscount ?? 0) || ro !== (amendPo?.roundOff ?? 0)} title={amendPo ? `Change purchase order ${amendPo.no}` : 'New purchase order'} subtitle={<ScopeLine />} footer={<Actions saving={checking}>{badWhy && <span className="small neg save-missing foot-reason" role="status" data-testid="po-nonstock-why">{badWhy}</span>}<Btn perm={['procurement', 'create']} variant="primary" disabled={badLines.length > 0 || belowReceived.length > 0} title={badWhy || undefined} onClick={() => void issue()} data-testid={amendPo ? 'po-amend-save' : 'po-issue'}>{amendPo ? 'Save changes' : server ? 'Save' : 'Issue purchase order'}</Btn></Actions>}>
+    <Drawer wide dirty={linesEntered(startLines, lines) || orderDisc !== (amendPo?.docDiscount ?? typed(cf.docDisc ?? '')) || ro !== (amendPo?.roundOff ?? typed(cf.roundOff ?? ''))} title={amendPo ? `Change purchase order ${amendPo.no}` : 'New purchase order'} subtitle={<ScopeLine />} footer={<Actions saving={checking}>{badWhy && <span className="small neg save-missing foot-reason" role="status" data-testid="po-nonstock-why">{badWhy}</span>}<Btn perm={['procurement', 'create']} variant="primary" disabled={badLines.length > 0 || belowReceived.length > 0} title={badWhy || undefined} onClick={() => void issue()} data-testid={amendPo ? 'po-amend-save' : 'po-issue'}>{amendPo ? 'Save changes' : server ? 'Save' : 'Issue purchase order'}</Btn></Actions>}>
       {amendPo && !afterReceipt && <p className="info-note" data-testid="po-amend-note">Changing <b>{amendPo.no}</b>: change any quantity or cost, add items or remove lines. Nothing has been received on it yet.</p>}
       {amendPo && afterReceipt && <p className="info-note" data-testid="po-amend-note">Changing <b>{amendPo.no}</b> after goods came in: add items, raise quantities, change the expected date, and change lines with nothing received yet. A received line keeps its price, unit{showTax ? <> and tax code</> : null} and cannot go below what came in; a line on a supplier bill is locked. The supplier, warehouse and currency stay.</p>}
       <div className="form-grid">
@@ -693,7 +695,7 @@ export function PONew({ preset, amend }: { preset?: { sku?: string; wh?: string;
         {afterReceipt ? <Field label="Currency"><div className="muted" data-testid="po-currency-kept">{amendPo!.fx ? `${amendPo!.fx.currency} · ${tx('rate kept from the order')}` : currencyCode()}</div></Field>
           : <CurrencyPicker value={fxp} onChange={setFxp} date={today()} partyCurrency={idx.data.suppliers.find(s => s.id === supplierId)?.currency} side="suppliers" allowed={allowedCurrencies(idx.data.suppliers.find(s => s.id === supplierId))} kept={amendPo && amendPo.supplierId === supplierId ? amendPo.fx?.currency ?? currencyCode() : undefined} testid="po" />}
       </div>
-      <LineEditor side="buy" withDisc={server} pick={server ? transferable : undefined} pickRefused={i => notOnPO(i.sku)} wh={wh} party={supplierId || undefined} locks={afterReceipt ? lockOf : undefined} fx={fxp.currency === currencyCode() ? undefined : { currency: fxp.currency, rate: pickRate(fxp) }} lines={lines} onChange={setLines} amountLabel="Unit cost" startsFilled={!amendPo} defaultAmount={i => cost(i.sku)} taxCol={showTax && taxCodes ? { all: taxCodes, choices: taxChoices(taxCodes, 'buy', supVat), defaultFor: buyTax } : undefined}
+      <LineEditor side="buy" withDisc={server} pick={server ? transferable : undefined} pickRefused={i => notOnPO(i.sku)} wh={wh} party={supplierId || undefined} locks={afterReceipt ? lockOf : undefined} fx={fxp.currency === currencyCode() ? undefined : { currency: fxp.currency, rate: pickRate(fxp) }} lines={lines} onChange={setLines} amountLabel="Unit cost" startsFilled={!amendPo && !start} defaultAmount={i => cost(i.sku)} taxCol={showTax && taxCodes ? { all: taxCodes, choices: taxChoices(taxCodes, 'buy', supVat), defaultFor: buyTax } : undefined}
         info={sku => { const it = idx.items.get(sku), last = lastPriceIn(lastBuys, it, lines.find(l => l.sku === sku)?.uom)
         // BRD v1.2, BR-49: one compact row of flags per line; each flag's detail opens over the line on hover, focus or tap
         return <>{badLines.includes(sku) && <span className="neg" role="status" data-testid={`po-nonstock-${sku}`}>{notOnPO(sku)}</span>}<LineFlags className="so-checks" testid={`line-flags-${sku}`}>
@@ -914,10 +916,10 @@ function PoEmail({ po }: { po: import('../lib/types').PurchaseOrder }) {
     <DocWhatsApp perm={['procurement', 'view']} testid="po-wa" print={print} doc={() => ({ label: 'Purchase order', no: po.no, docId: po.id, date: fmtDate(po.date), party: idx.suppliers.get(po.supplierId) })} /></>
 }
 /** A sales order, or (direct) a sales invoice: the order is confirmed and delivered in one step, so stock is issued and the tax invoice raised at once. */
-export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines = [], accepted, postingDraft }: { /** who at the customer accepted the quotation, and when */ accepted?: { by?: string; on?: string }; direct?: boolean; customerId?: string; fromQuote?: string; amend?: string; declines?: import('../lib/server').QuoteDeclineIn[]
+export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines = [], accepted, postingDraft, start }: { /** 28 Dec: what Copy on a saved document starts it with */ start?: Record<string, unknown>; /** who at the customer accepted the quotation, and when */ accepted?: { by?: string; on?: string }; direct?: boolean; customerId?: string; fromQuote?: string; amend?: string; declines?: import('../lib/server').QuoteDeclineIn[]
   /** BR-104 stage 3: a direct sales invoice opened again from its saved draft */ postingDraft?: DraftEdit } = {}) {
   const att = usePendingFiles()
-  const pdf = (postingDraft?.form ?? {}) as Partial<{ customerId: string; salesmanId: string; invDate: string; saleType: 'credit' | 'cash'; wh: string; lines: EditLine[]; discount: string; roundOff: string; riskReason: string; fxp: FxPick; adv: AdvanceForm }>
+  const pdf = (postingDraft?.form ?? start ?? {}) as Partial<{ customerId: string; salesmanId: string; invDate: string; saleType: 'credit' | 'cash'; wh: string; lines: EditLine[]; discount: string; roundOff: string; riskReason: string; fxp: FxPick; adv: AdvanceForm }>
   const { idx, prefs, act, openDrawer, user, can, server, serverAct } = useApp()
   const st = useStock()
   const d = idx.data
@@ -959,7 +961,7 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines
   const [whTouched, setWhTouched] = useState(false)
   const setWh = (v: string) => { setWhState(v); setWhFrom(''); setWhTouched(true); try { if (v) localStorage.setItem(lastKey, v) } catch { /* private mode */ } }
   // round 8: the lines it opened with, so Cancel asks first once any are added or changed
-  const [startLines] = useState<EditLine[]>(() => amendSo ? amendSo.lines.map(l => ({ sku: l.sku, qty: l.qty, amount: l.list ?? l.price, ...(l.disc ? { disc: l.disc } : {}), ...lineUnit(l), ...(l.tax ? { tax: l.tax } : {}), ...(l.batches ? { batches: l.batches } : {}) })) : quote ? quote.lines.map((l: import('../lib/types').Quotation['lines'][number] & { list?: number; disc?: number }) => ({ sku: l.sku, qty: l.qty, amount: l.list ?? l.price, ...(l.disc ? { disc: l.disc } : {}), ...lineUnit(l), ...(l.tax ? { tax: l.tax } : {}) })) : [])
+  const [startLines] = useState<EditLine[]>(() => start && pdf.lines ? pdf.lines : amendSo ? amendSo.lines.map(l => ({ sku: l.sku, qty: l.qty, amount: l.list ?? l.price, ...(l.disc ? { disc: l.disc } : {}), ...lineUnit(l), ...(l.tax ? { tax: l.tax } : {}), ...(l.batches ? { batches: l.batches } : {}) })) : quote ? quote.lines.map((l: import('../lib/types').Quotation['lines'][number] & { list?: number; disc?: number }) => ({ sku: l.sku, qty: l.qty, amount: l.list ?? l.price, ...(l.disc ? { disc: l.disc } : {}), ...lineUnit(l), ...(l.tax ? { tax: l.tax } : {}) })) : [])
   const [lines, setLines] = useState<EditLine[]>(() => pdf.lines ?? startLines)
   // client 26 Dec: a changed order opens with its own discount on the whole order and round-off; one made from a quotation with
   // the quotation's (for the quantities accepted; its round-off only when all of it was)
