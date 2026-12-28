@@ -56,7 +56,7 @@ export function CategoryPop({ onClose, onSaved }: { onClose: () => void; onSaved
   const { idx, serverAct, busy } = useApp(), s = idx.data.crmSetup!.tickets!, [label, setLabel] = useState(''), [teamId, setTeamId] = useState('')
   const taken = s.categories.some(c => c.label.toLowerCase() === label.trim().toLowerCase())
   const save = async () => { const r = await serverAct(() => ticketSetupOnServer({ ...s, categories: [...s.categories, { id: '', label: label.trim(), teamId: teamId || null, active: true }] }), 'Category added.'); if (r) { onSaved(r.categories.at(-1)!.id); onClose() } }
-  return <Modal title="New category" onClose={onClose} testid="tc-pop" actions={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" disabled={busy || !label.trim() || taken} onClick={() => void save()} data-testid="tc-pop-save">Save</Btn></>}>
+  return <Modal help="crm:complaints#Record a complaint" title="New category" onClose={onClose} testid="tc-pop" actions={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" disabled={busy || !label.trim() || taken} onClick={() => void save()} data-testid="tc-pop-save">Save</Btn></>}>
     <div className="form-grid"><Field label="Category *" hint={taken ? <span role="alert" className="neg">{tr('There is one with this name already.')}</span> : undefined}><input value={label} maxLength={60} onChange={e => setLabel(e.target.value)} data-testid="tc-pop-label" /></Field>
       <Field label="Team"><WrapSelect value={teamId} onChange={e => setTeamId(e.target.value)} data-testid="tc-pop-team"><option value="">{tr('No team')}</option>{(idx.data.crmSetup?.ticketTeams ?? []).map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</WrapSelect></Field></div>
   </Modal>

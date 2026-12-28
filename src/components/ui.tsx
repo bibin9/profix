@@ -13,6 +13,7 @@ import { cx, fmtDate } from '../lib/util'
 import { getLang, t, tStatus, tAttr } from '../lib/i18n'
 import { DrawerReset } from './drawerReset'
 import { DrawerSpecOf } from './drawerSpec'
+import { FormHelp } from './FormHelp'
 import { FieldHelp } from './FieldHelp'
 import { fieldHelp, helpKey } from '../lib/help/fields'
 import { footFold, footKeep } from '../lib/footFold'
@@ -335,6 +336,7 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
           {topActs && <div className="drawer-top-actions" data-testid="drawer-top-actions">{topActs}</div>}
           {!missing && (edit || del || remove) && <EditDelete edit={<>{edit}{del && <PostedAmend type={del.type} id={del.id} e={postedEdit} />}</>} remove={remove} slot={setDelSlot} />}
           {top && !quick && !missing && <NewWindowLink />}
+          {top && !missing && <FormHelp title={typeof title === 'string' ? title : undefined} />}
           {top && !missing && <RefreshRound testid="panel-refresh" />}
           <button className="icon-btn" onClick={shut} aria-label={t('Close')} data-testid="drawer-close"><X size={20} /></button>
         </header>
@@ -394,11 +396,11 @@ export function FocusBox({ label, className, testid, onKeyDown, children }: { la
   useFocusInside(box)
   return <aside className={className} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} ref={box} onKeyDown={onKeyDown} data-testid={testid}>{children}</aside>
 }
-export function Modal({ title, children, onClose, actions, onEscape, wide, entry, testid }: { title: string; children: ReactNode; onClose: () => void; actions: ReactNode; /** Esc does this instead of onClose */ onEscape?: () => void
+export function Modal({ title, children, onClose, actions, onEscape, wide, entry, testid, help }: { title: string; children: ReactNode; onClose: () => void; actions: ReactNode; /** Esc does this instead of onClose */ onEscape?: () => void
   /** 16 Dec 2.2: a popup with document lines to review (the goods receipt and delivery review) is wider */
   wide?: boolean
   /** 27 Dec (client): a popup that enters or changes a large record is large itself, floating over the page behind it */
-  entry?: boolean; testid?: string }) {
+  entry?: boolean; testid?: string; /** 28 Dec: a popup that creates something has a ? with its help, '<screen>#<steps to put first>' (tests/help-ask.test.ts asks for it) */ help?: string }) {
   const box = useRef<HTMLDivElement>(null)
   useFocusInside(box)
   useBackLayer(onClose)
@@ -410,6 +412,7 @@ export function Modal({ title, children, onClose, actions, onEscape, wide, entry
       <div className="drawer-backdrop" onClick={onClose} />
       <div className={cx('modal', wide && 'modal-wide', entry && 'modal-entry')} role="alertdialog" aria-modal="true" aria-label={t(title)} ref={box} tabIndex={-1} data-testid={testid}>
         <h2>{t(title)}</h2>
+        {help && <div className="modal-help"><FormHelp title={title} help={help} /></div>}
         <div className="modal-body">{children}</div>
         <div className="modal-actions">{saveFirst(actions)}</div>
       </div>

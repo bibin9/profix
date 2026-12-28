@@ -136,7 +136,7 @@ export function CategoryTree() {
           </>}
         </div>}
       </Section>
-      {adding && <Modal title={adding.parentId ? `New subcategory under ${all.find(n => n.id === adding.parentId)?.path}` : 'New category'} onClose={() => setAdding(null)} actions={<>
+      {adding && <Modal help="inventory:categories#Add a category or subcategory" title={adding.parentId ? `New subcategory under ${all.find(n => n.id === adding.parentId)?.path}` : 'New category'} onClose={() => setAdding(null)} actions={<>
         <Btn onClick={() => setAdding(null)}>Cancel</Btn><Btn variant="primary" disabled={!adding.name.trim()} onClick={add} data-testid="cat-add-save">Add</Btn></>}>
         <Field label="Name" required><input autoFocus value={adding.name} onChange={e => setAdding({ ...adding, name: e.target.value })} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); add() } }} data-testid="cat-add-name" /></Field>
       </Modal>}
@@ -156,7 +156,7 @@ export function CategoryTree() {
           {treeOrder(all).filter(n => !subtreeIds(all, cur.id).includes(n.id)).map(n => <option key={n.id} value={n.id}>{n.path}</option>)}
         </select></Field>
       </Modal>}
-      {attr && cur && <Modal title={attr.id ? `Edit ${attr.name}` : `New attribute for ${cur.path}`} onClose={() => setAttr(null)} actions={<>
+      {attr && cur && <Modal help="inventory:categories#Add a category or subcategory" title={attr.id ? `Edit ${attr.name}` : `New attribute for ${cur.path}`} onClose={() => setAttr(null)} actions={<>
         <Btn onClick={() => setAttr(null)}>Cancel</Btn><Btn variant="primary" disabled={!attr.name.trim() || (attr.kind === 'list' && !attr.optionsText.trim())} onClick={saveAttr} data-testid="cat-attr-save">Save</Btn></>}>
         <div className="form-grid flat" data-testid="cat-attr-form">
           <Field label="Name" required><input autoFocus value={attr.name} onChange={e => setAttr({ ...attr, name: e.target.value })} placeholder={tAttr('e.g. Tip size')} data-testid="cat-attr-name" /></Field>
