@@ -1,4 +1,5 @@
 import { tAttr } from '../lib/i18n'
+import { DocWhatsApp } from '../components/WhatsApp'
 import { joinBatches } from '../lib/batchPick'
 import { itemFactsOf } from '../lib/itemFacts'
 import { ItemCols, ItemHeads } from '../components/ItemFacts'
@@ -71,7 +72,7 @@ ${letterhead(d.company, [`Pick list ${p.no}`, 'قائمة الالتقاط'])}<p
         {ready.length > 1 && canPost && <button className="link small" onClick={() => setTicked(ready.map(s => s.id))} data-testid="pick-all">Tick all {ready.length}</button>}
       </Section>
 
-      {sel && <Section title={<>{sel.no} · {whName(sel.wh)} <Badge tone={tone(sel.status)}>{sel.status}</Badge></>} actions={<><Btn icon={<Printer size={16} />} onClick={() => printSheet(sel)} data-testid="pick-print">Print pick sheet</Btn><Btn onClick={() => setOpen(null)}>Close</Btn></>}>
+      {sel && <Section title={<>{sel.no} · {whName(sel.wh)} <Badge tone={tone(sel.status)}>{sel.status}</Badge></>} actions={<><Btn icon={<Printer size={16} />} onClick={() => printSheet(sel)} data-testid="pick-print">Print pick sheet</Btn><DocWhatsApp testid="pick-wa" print={() => printSheet(sel)} doc={() => ({ label: 'Pick list', no: sel.no, docId: sel.id, date: fmtDate(sel.date) })} /><Btn onClick={() => setOpen(null)}>Close</Btn></>}>
         <p className="small muted">Orders: {sel.soIds.map(id => `${soNo(id)} (${cust(id)})`).join(', ')}. Walk the shelves in this order.</p>
         <div className="table-wrap"><table className="dt" data-testid="pick-lines">
           <thead><tr><th>Shelf</th><th>Item</th><ItemHeads /><th>Batch</th><th className="num">To pick</th>{sel.status === 'Open' ? <th className="num">Picked</th> : <th className="num">Picked</th>}<th>For orders</th></tr></thead>
@@ -165,7 +166,7 @@ ${letterhead(d.company, [`Pick list ${p.docNo}`, 'قائمة الالتقاط'])
         {ready.length > 1 && can('inventory', 'post') && <button className="link small" onClick={() => setTicked(ready.map(s => s.id))} data-testid="pick-all">Tick all {ready.length}</button>}
       </Section>
 
-      {sel && <Section title={<>{sel.docNo} · {sel.whName} <Badge tone={tone(sel.status)}>{sel.status}</Badge></>} actions={<><Btn icon={<Printer size={16} />} onClick={() => printSheet(sel)} data-testid="pick-print">Print pick sheet</Btn><Btn onClick={() => setOpen(null)}>Close</Btn></>}>
+      {sel && <Section title={<>{sel.docNo} · {sel.whName} <Badge tone={tone(sel.status)}>{sel.status}</Badge></>} actions={<><Btn icon={<Printer size={16} />} onClick={() => printSheet(sel)} data-testid="pick-print">Print pick sheet</Btn><DocWhatsApp testid="pick-wa" print={() => printSheet(sel)} doc={() => ({ label: 'Pick list', no: sel.docNo, docId: sel.id, date: fmtDate(sel.date) })} /><Btn onClick={() => setOpen(null)}>Close</Btn></>}>
         <p className="small muted">Orders: {orders(sel).join(', ')}. Walk the shelves in this order.</p>
         <div className="table-wrap"><table className="dt" data-testid="pick-lines">
           <thead><tr><th>Shelf</th><th>Item</th><ItemHeads /><th>Batch</th><th className="num">To pick</th><th className="num">Picked</th><th>For orders</th></tr></thead>

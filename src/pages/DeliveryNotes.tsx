@@ -1,4 +1,5 @@
 import { Packs } from '../components/Packs'
+import { DocWhatsApp } from '../components/WhatsApp'
 import { ProgressStrip } from '../drawers/ProgressPanel'
 import { BatchSaid } from '../components/BatchPick'
 import { RelatedDocs } from '../drawers/Related'
@@ -127,7 +128,8 @@ export function DNView({ id }: { id: string }) {
         {/* BR-108 (20 Dec): Email with the delivery note's PDF */}
         <EmailButton testid="dn-email" vars={() => { const c = idx.customers.get(d.customerId); return { party: c?.name ?? '', contact: c?.contact ?? '', docNo: d.docNo, date: fmtDate(d.date), company: idx.data.company.name } }} pdf={() => printedHtml(print)} doc={{ type: 'delivery_note', id: d.id }}
           draft={() => { const c = idx.customers.get(d.customerId); return { to: c?.email ?? '', subject: `Delivery note ${d.docNo}`, attachment: `${d.docNo}.pdf`,
-            body: `Dear ${c?.contact || c?.name || 'customer'},\n\nPlease find attached delivery note ${d.docNo} dated ${fmtDate(d.date)} for the goods sent from ${d.whName}.\n\nKind regards,\n${idx.data.company.name}` } }} /></Actions>}>
+            body: `Dear ${c?.contact || c?.name || 'customer'},\n\nPlease find attached delivery note ${d.docNo} dated ${fmtDate(d.date)} for the goods sent from ${d.whName}.\n\nKind regards,\n${idx.data.company.name}` } }} />
+        <DocWhatsApp testid="dn-wa" print={print} doc={() => ({ label: 'Delivery note', no: d.docNo, docId: d.id, date: fmtDate(d.date), customerId: d.customerId })} /></Actions>}>
       <DraftsFrom rows={waiting} />
       {inv && mayInvoice && <SOInvoiceEdit soId={soIds[0]!} start={start()} onDone={() => setInv(false)} />}
       <Section title="Lines">

@@ -61,6 +61,8 @@ export function readReport(root: ParentNode, title: string, subtitle: string, co
     if (!(tb as HTMLElement).offsetParent && typeof (tb as HTMLElement).offsetParent !== 'undefined') continue
     const text = (el: Element) => {
       const c = el.cloneNode(true) as HTMLElement
+      // a tick box to pick a row says nothing in a report (it read as "on")
+      c.querySelectorAll('input[type=checkbox], input[type=radio]').forEach(x => x.remove())
       c.querySelectorAll('input, select').forEach(i => { const v = (i as HTMLInputElement).value; i.replaceWith(document.createTextNode(v)) })
       c.querySelectorAll('button.row-acts, .row-acts, [aria-hidden="true"]').forEach(x => x.remove())
       // text of each piece with a space between, so "AED 250K" and a share under it do not run together
@@ -69,10 +71,10 @@ export function readReport(root: ParentNode, title: string, subtitle: string, co
       return parts.map(x => x.trim()).filter(Boolean).join(' ').replace(/[\u2066-\u2069]/g, '').replace(/\s+/g, ' ').trim()
     }
     const headRow = tb.querySelector('thead tr:last-child')
-    const header = headRow ? Array.from(headRow.children).filter(c => !c.classList.contains('acts-cell')).map(text) : []
+    const header = headRow ? Array.from(headRow.children).filter(c => !c.classList.contains('acts-cell') && !c.classList.contains('sel-cell')).map(text) : []
     const rows: ShareTable['rows'] = []
     for (const tr of Array.from(tb.querySelectorAll('tbody tr, tfoot tr'))) {
-      const cells = Array.from(tr.children).filter(c => !c.classList.contains('acts-cell')).map(text)
+      const cells = Array.from(tr.children).filter(c => !c.classList.contains('acts-cell') && !c.classList.contains('sel-cell')).map(text)
       if (!cells.some(Boolean) || tr.querySelector('.empty-cell')) continue
       const bold = !!tr.closest('tfoot') || tr.classList.contains('row-hl') || /^total\b/i.test(cells[0] ?? '') || /\btotal$/i.test(cells[0] ?? '')
       rows.push({ cells, bold })

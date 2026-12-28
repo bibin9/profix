@@ -86,7 +86,7 @@ import { SOBackOrderPanel } from '../pages/BackOrders'
 import { SOSupplierQuotes, SOFootActions } from './Buying'
 import { OrderAdvancesSection, orderTotal, useOrderAdvances } from './OrderAdvance'
 import { SalesChain, PurchaseChain, TransferChain } from './Chain'
-import { WhatsAppButton } from '../components/WhatsApp'
+import { DocWhatsApp, WhatsAppButton } from '../components/WhatsApp'
 import { EmailButton } from '../components/EmailDoc'
 import { draftForInvoice } from '../lib/whatsapp'
 import { BuyWarning, BuyConfirmBody } from './BuyWarning'
@@ -899,16 +899,18 @@ function FlowStrip({ steps, hint }: { steps: FlowStep[]; hint?: string }) {
     {hint && <p className="fs-hint small">{hint}</p>}
   </div>
 }
-/** BR-108 (20 Dec): Email on a purchase order, with the same PDF as Print; on the server the order's print details are
+/** BR-108 (20 Dec): Email (and, 28 Dec, WhatsApp) on a purchase order, with the same PDF as Print; on the server the order's print details are
  *  read first, so the PDF matches what Print gives. */
 function PoEmail({ po }: { po: import('../lib/types').PurchaseOrder }) {
   const { idx, server, user, refreshTick } = useApp()
   const [x, setX] = useState<import('../lib/server').SPOPrint | null | undefined>(server ? undefined : null)
   useEffect(() => { if (!server) return; let live = true; poForPrintOnServer(po.id).then(r => { if (live) setX(r) }, () => { if (live) setX(null) }); return () => { live = false } }, [po.id, server, refreshTick])
   if (x === undefined) return null
-  return <EmailButton perm={['procurement', 'view']} testid="po-email" vars={() => { const s = idx.suppliers.get(po.supplierId); return { party: s?.name ?? '', contact: s?.contact ?? '', docNo: po.no, date: fmtDate(po.date), company: idx.data.company.name, user: user.name } }} pdf={() => printedHtml(() => x ? printPurchaseOrder(idx.data, po, x) : printPurchaseOrder(idx.data, po))} doc={server ? { type: 'purchase_order', id: po.id } : undefined}
+  const print = () => x ? printPurchaseOrder(idx.data, po, x) : printPurchaseOrder(idx.data, po)
+  return <><EmailButton perm={['procurement', 'view']} testid="po-email" vars={() => { const s = idx.suppliers.get(po.supplierId); return { party: s?.name ?? '', contact: s?.contact ?? '', docNo: po.no, date: fmtDate(po.date), company: idx.data.company.name, user: user.name } }} pdf={() => printedHtml(print)} doc={server ? { type: 'purchase_order', id: po.id } : undefined}
     draft={() => { const s = idx.suppliers.get(po.supplierId); return { to: s?.email ?? '', subject: `Purchase order ${po.no}`, attachment: `${po.no}.pdf`,
       body: `Dear ${s?.contact || s?.name || 'supplier'},\n\nPlease find attached our purchase order ${po.no} dated ${fmtDate(po.date)}. Kindly confirm the delivery date.\n\nKind regards,\n${user.name}\n${idx.data.company.name}` } }} />
+    <DocWhatsApp perm={['procurement', 'view']} testid="po-wa" print={print} doc={() => ({ label: 'Purchase order', no: po.no, docId: po.id, date: fmtDate(po.date), party: idx.suppliers.get(po.supplierId) })} /></>
 }
 /** A sales order, or (direct) a sales invoice: the order is confirmed and delivered in one step, so stock is issued and the tax invoice raised at once. */
 export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines = [], accepted, postingDraft }: { /** who at the customer accepted the quotation, and when */ accepted?: { by?: string; on?: string }; direct?: boolean; customerId?: string; fromQuote?: string; amend?: string; declines?: import('../lib/server').QuoteDeclineIn[]
@@ -1423,6 +1425,7 @@ export function SOView({ id, draft }: { id: string; draft?: DraftEdit }) {
         {so.status !== 'Cancelled' && <EmailButton perm={['sales', 'view']} testid="so-email" vars={() => { const c = idx.customers.get(so.customerId); return { party: c?.name ?? '', contact: c?.contact ?? '', docNo: so.no, date: fmtDate(so.date), company: idx.data.company.name, user: user.name } }} pdf={() => printedHtml(() => printSalesOrder(idx.data, so))} doc={server ? { type: 'sales_order', id: so.id } : undefined}
           draft={() => { const c = idx.customers.get(so.customerId); return { to: c?.email ?? '', subject: `Sales order ${so.no}`, attachment: `${so.no}.pdf`,
             body: `Dear ${c?.contact || c?.name || 'customer'},\n\nPlease find attached our sales order confirmation ${so.no} dated ${fmtDate(so.date)}.\n\nKind regards,\n${user.name}\n${idx.data.company.name}` } }} />}
+        {so.status !== 'Cancelled' && <DocWhatsApp perm={['sales', 'view']} testid="so-wa" print={() => printSalesOrder(idx.data, so)} doc={() => ({ label: 'Sales order', no: so.no, docId: so.id, date: fmtDate(so.date), customerId: so.customerId })} />}
       </>}
       title={<>{so.no} {prog && <span data-testid="so-status"><StatusBadge status={prog.status} /></span>} {!(prog?.status === 'Partially Delivered' && panelStatus.status === 'Partly delivered') && <StatusBadge status={panelStatus.status} />}{pendingDn.length > 0 && <Badge tone="amber">{tx('Invoiced · delivery note due')}</Badge>}{payHeld.length > 0 && <Badge tone="amber"><span data-testid="so-pay-first">{tx('Invoiced · payment due before delivery')}</span></Badge>}{toInvoiceDelivered && <Badge tone="amber"><span data-testid="so-invoice-due">{tx('Invoice due for delivered goods')}</span></Badge>}</>}
       // UAT 11 Dec: one stepper, the same five steps as the quotation and the invoice (Quotation, Order, Delivery, Invoice, Payment)
