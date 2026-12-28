@@ -186,4 +186,12 @@ export const HELP_ASK_AR: Record<string, string> = {
   'How do I undo or redo a change on the lines?': 'كيف أتراجع عن تغيير في الأسطر أو أعيده؟',
   'Press Ctrl+Z to undo and Ctrl+Y to redo, as many times as you need, until you close the form.': 'اضغط Ctrl+Z للتراجع وCtrl+Y للإعادة، بقدر ما تحتاج، حتى تغلق النموذج.',
   'The line above': 'السطر الأعلى',
+  'How do I set up a sales commission?': 'كيف أُعدّ عمولة المبيعات؟',
+  'Choose a template, fill in your own rates, test it on past sales, then activate it.': 'اختر نموذجاً، واكتب نسبك، وجرّبها على مبيعات سابقة، ثم فعّلها.',
+  'Why did a sale earn no commission?': 'لماذا لم تحقق عملية بيع أي عمولة؟',
+  'The preview lists every sale that earns nothing, with the reason: no policy fits it, the profit is too low, or a limit applies.': 'تعرض المعاينة كل عملية بيع بلا عمولة مع السبب: لا توجد سياسة تنطبق عليها، أو الربح منخفض، أو ينطبق عليها حد.',
+  'How do I pay commission to salesmen?': 'كيف أدفع العمولة للبائعين؟',
+  'Only approved commission can be paid, with payroll or from the bank, and only once.': 'لا تُدفع إلا العمولة المعتمدة، مع الرواتب أو من البنك، ومرة واحدة فقط.',
+  'What happens to approved commission when I change a policy?': 'ماذا يحدث للعمولة المعتمدة عندما أغيّر سياسة؟',
+  'Nothing. A change makes a new version from a month you choose, and approved commission keeps the version it was approved on.': 'لا شيء. ينشئ التغيير إصداراً جديداً من الشهر الذي تختاره، وتبقى العمولة المعتمدة على الإصدار الذي اعتُمدت به.',
 }

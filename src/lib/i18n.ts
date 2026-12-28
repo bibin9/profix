@@ -41,6 +41,7 @@ import { DEC22_AR } from './i18n-dec22'
 import { DEC23_AR } from './i18n-dec23'
 import { DEC26_AR } from './i18n-dec26'
 import { DEC28_AR, DEC28_COUNT_AR } from './i18n-dec28'
+import { COMMISSION_AR } from './i18n-commission'
 import { FREEZE_AR } from './i18n-freeze'
 import { UAT26_AR } from './i18n-uat26'
 import { FORMS26_AR } from './i18n-forms26'
@@ -266,6 +267,7 @@ for (const [k, v] of Object.entries(EXPIRY_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(HELP_ASK_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(COPY_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(NOTES_AR)) if (!(k in AR)) AR[k] = v
+for (const [k, v] of Object.entries(COMMISSION_AR)) if (!(k in AR)) AR[k] = v
 
 export function t(s: string): string {
   return current === 'ar' ? AR[s] ?? s : s
