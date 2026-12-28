@@ -2191,10 +2191,12 @@ main:has(.page-anim .mis-print-brand) > .share-print-head { display: none !impor
 
 /* company logo: the placeholder until one is chosen, and the logo itself */
 .co-logo { display: inline-grid; place-items: center; flex: none; border-radius: 8px; color: #fff; font-weight: 700; overflow: hidden }
-.co-logo.has { background: #fff; border: 1px solid var(--line, #e5e7eb); padding: 2px }
-.co-logo img { max-width: 100%; max-height: 100%; object-fit: contain }
+/* the box follows the logo's shape: from 1.6 to 3.6 times as wide as it is high (28 Dec: a wide logo was too small to read) */
+.co-logo.has { --logo-w: calc(var(--logo-h) * 3.6); height: var(--logo-h); min-width: calc(var(--logo-h) * 1.6); max-width: var(--logo-w); background: #fff; border: 1px solid var(--line, #e5e7eb); padding: 2px }
+.co-logo img { display: block; max-width: calc(var(--logo-w) - 6px); max-height: calc(var(--logo-h) - 6px); object-fit: contain }
+@media (max-width: 640px) { .co-logo.has { --logo-w: calc(var(--logo-h) * 2.6) } }
 .logo-field { display: flex; gap: 14px; align-items: flex-start }
-.logo-box { display: grid; place-items: center; width: 132px; height: 72px; flex: none; border-radius: 10px; border: 1.5px dashed var(--line, #d1d5db); background: var(--bg-soft, #f8fafc) }
+.logo-box { display: grid; place-items: center; width: 200px; height: 88px; flex: none; border-radius: 10px; border: 1.5px dashed var(--line, #d1d5db); background: var(--bg-soft, #f8fafc) }
 .logo-box.has { border-style: solid; background: #fff; padding: 4px }
 .logo-box img { max-width: 100%; max-height: 100%; object-fit: contain }
 .logo-ph { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 12px; color: var(--muted, #6b7280) }
@@ -2203,9 +2205,14 @@ main:has(.page-anim .mis-print-brand) > .share-print-head { display: none !impor
 .logo-btns { display: flex; gap: 6px; flex-wrap: wrap }
 .logo-co { display: inline-flex; align-items: center; padding-left: 8px; margin-left: 2px; border-left: 1px solid rgba(255,255,255,.18) }
 .logo-co .co-logo.has { border-radius: 5px; border: 0 }
+/* the left menu is narrow: a logo too wide to sit beside the PROfix name goes above it */
+.sb-logo .logo { flex-wrap: wrap; row-gap: 8px; min-width: 0; max-width: 100% }
+.sb-logo .logo-co { padding-left: 0; margin-left: 0; border-left: 0 }
 .org-list { display: grid; gap: 8px }
 .org-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line, #e5e7eb); border-radius: 10px }
 .org-row .grow { flex: 1; min-width: 0; display: flex; flex-direction: column }
+/* on a phone the button goes under the name when the two do not fit beside the logo */
+@media (max-width: 640px) { .org-row:has(.grow) { flex-wrap: wrap } .org-row .grow { flex-basis: 140px; overflow-wrap: anywhere } }
 
 /* Server sign-in: a richer brand side and a card form (the demo sign-in keeps its own look). */
 .login-srv .login-brand { background:
