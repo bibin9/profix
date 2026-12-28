@@ -1,5 +1,5 @@
 import { useEffect, useRef, type RefObject } from 'react'
-import { fieldsOf, goTo, isField, linesOf } from './gridKeys'
+import { fieldsOf, goTo, isField, letterOf, linesOf } from './gridKeys'
 import { topLayer } from './dialogLayer'
 
 /* 28 Dec (client: "Undo keyboard? And redo keyboard"): Ctrl+Z takes back the last change to the lines of a form, whatever made it
@@ -23,9 +23,9 @@ export class LineHistory<T> {
   redo(now: T[]): T[] | undefined { const to = this.ahead.pop(); if (to) { this.back.push(now); this.step = null } return to }
 }
 
-export const undoKey = (e: { key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean }): 'undo' | 'redo' | null => {
+export const undoKey = (e: { key: string; code?: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean }): 'undo' | 'redo' | null => {
   if (!(e.ctrlKey || e.metaKey) || e.altKey) return null
-  const k = e.key.toLowerCase()
+  const k = letterOf(e)
   return k === 'z' ? (e.shiftKey ? 'redo' : 'undo') : k === 'y' && !e.shiftKey ? 'redo' : null
 }
 /** The first line that is not the same in both. */
