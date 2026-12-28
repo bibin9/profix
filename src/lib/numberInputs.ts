@@ -16,7 +16,8 @@ export function installNumberInputs(doc: Document = document) {
     let typed = false
     const onInput = () => { typed = true }
     t.addEventListener('input', onInput)
-    t.addEventListener('blur', () => t.removeEventListener('input', onInput), { once: true })
+    // left: a select still waiting from this visit must not fall on what is typed on the next one (28 Dec, 75 came out as 5)
+    t.addEventListener('blur', () => { typed = true; t.removeEventListener('input', onInput) }, { once: true })
     const sel = () => { if (!typed && doc.activeElement === t && t.value !== '') t.select() }
     sel(); setTimeout(sel, 0)
     // a slow click lets go after that: the mouse-up that ends the click that focused the box keeps the selection
