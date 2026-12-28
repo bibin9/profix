@@ -1,7 +1,7 @@
 /* Smart alerts (15 Dec, phase 1 of the Zia-style assistant): rule-based checks the server works out from the books for
    the signed-in user's role and branches. No AI and no cost per use. Shown once, on PROfix Assist; the Alerts bell
    points here for the kinds it does not list itself. */
-import { listComma, t, tAttr, tf } from '../lib/i18n'
+import { getLang, listComma, t, tAttr, tf } from '../lib/i18n'
 import { useOnRefresh } from '../lib/useOnRefresh'
 import './smart-alerts.css'
 import { useEffect, useMemo, useState } from 'react'
@@ -73,7 +73,7 @@ export function SmartAlerts() {
             const body = <><span className="sa-row-t"><span>{r.label}</span><small className="muted">{r.sub}</small></span>{r.amount != null && <span className={cx('sa-row-a', Number(r.amount) < 0 && 'neg')}>{aed(r.amount)}</span>}</>
             return <li key={r.key}>{r.open && (r.open.kind !== 'page' || canOpen(r.open)) ? <button onClick={() => open(r.open!)} data-testid={`sa-row-${a.id}`}>{body}</button> : <div className="sa-row-static">{body}</div>}</li>
           })}</ul>
-          {(a.more > 0 || canOpen(a.report)) && <footer>{a.more > 0 && <span className="small muted">{tf('{n} more', { n: a.more })}</span>}
+          {(a.more > 0 || canOpen(a.report)) && <footer>{a.more > 0 && <span className="small muted">{tf(getLang() === 'ar' ? '{n} more [list]' : '{n} more', { n: a.more })}</span>}
             {canOpen(a.report) && <button className="link small" onClick={() => navigate(a.report as Route)} data-testid={`sa-report-${a.id}`}>{t('Open the report')} <ArrowRight size={13} /></button>}</footer>}
         </article>))}</div>}
     </Section></div>

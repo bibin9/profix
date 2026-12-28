@@ -283,7 +283,7 @@ export const DEC27_AR: Record<string, string> = {
   'Checked: {list}.': 'تم فحص: {list}.',
   'no rules are switched on': 'لا توجد قواعد مفعّلة',
   'Switched off: {list}.': 'متوقفة: {list}.',
-  '{n} more': '{n} أخرى',
+  '{n} more [list]': '{n} أخرى', // "3 more" left over in a list; the plain key is "3 more" as an increase (i18n-dec28)
   'Open the report': 'فتح التقرير',
   'Ask about your books': 'اسأل عن دفاترك',
   'Ask, or tell it what to do': 'اسأل، أو أخبره بما يفعل',
