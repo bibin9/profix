@@ -2,6 +2,7 @@
  * quantity and dates (client: "of 500, 200 are one batch, 100 another and the rest a third, each with its own expiry"). */
 import { tf } from './i18n'
 import { fmtQty } from './util'
+import { badQty, packText, qtyInPacks } from './units'
 import type { Data, Item } from './types'
 
 /** One batch. qty is as typed; left out, the batch takes what the others leave. */
@@ -59,17 +60,19 @@ export function lotGap(data: Data, items: ReadonlyMap<string, Item>, lines: LotL
       if (it!.hasExpiry && p.mfg && p.expiry! <= p.mfg) return tf('{sku}: the expiry date must be after the made-on date.', { sku })
     }
     if (parts.length === 1) continue
+    const odd = parts.findIndex(p => badQty(p.qty))
+    if (odd >= 0) return tf('{sku}: the quantity of batch {no} cannot be read. Write it like {eg}.', { sku, no: parts[odd]!.batch.trim().toUpperCase(), eg: packText(it, Math.max(...(it!.uoms ?? []).map(u => u.factor), 1) + 5) })
     const sum = r4(qtys.reduce((s, n) => s + n, 0))
-    if (sum !== r4(l.qty)) return tf(sum > l.qty ? '{sku}: the batches add up to {a}, more than the {b} coming in.' : '{sku}: the batches add up to {a} of {b}.', { sku, a: fmtQty(sum), b: fmtQty(l.qty) })
+    if (sum !== r4(l.qty)) return tf(sum > l.qty ? '{sku}: the batches add up to {a}, more than the {b} coming in.' : '{sku}: the batches add up to {a} of {b}.', { sku, a: qtyInPacks(it, sum), b: qtyInPacks(it, l.qty) })
     const none = qtys.findIndex(n => !(n > 0))
     if (none >= 0) return tf('{sku}: enter how many came in batch {no}.', { sku, no: parts[none]!.batch.trim().toUpperCase() })
   }
   return ''
 }
 
-/** "Batch B-1, expires 12 Jan 2027", with how many when the line came in several batches: a saved draft's and a receipt's lines. */
-export const lotSaid = (b: { batchNo?: string; expiryDate?: string | null; qty?: string | number }, day: (d: string) => string, several = false) => {
+/** "Batch B-1, expires 12 Jan 2027", with how many (in the item's packs, where it has them) when the line came in several batches: a saved draft's and a receipt's lines. */
+export const lotSaid = (b: { batchNo?: string; expiryDate?: string | null; qty?: string | number }, day: (d: string) => string, several = false, it?: Item) => {
   if (!b.batchNo) return ''
   const said = b.expiryDate ? tf('Batch {no}, expires {date}', { no: b.batchNo, date: day(b.expiryDate) }) : tf('Batch {no}', { no: b.batchNo })
-  return several && b.qty !== undefined ? `${said} × ${fmtQty(Number(b.qty))}` : said
+  return several && b.qty !== undefined ? `${said} × ${it ? qtyInPacks(it, Number(b.qty)) : fmtQty(Number(b.qty))}` : said
 }

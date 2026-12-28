@@ -8,6 +8,7 @@ import { stockShown, stockTotal } from '../lib/engine'
 import { SEES } from '../lib/preview/records'
 import { cx, currencyCode, fmtDate, fmtQty, fmtRateNum } from '../lib/util'
 import { batchSlot, stockReader, type RowStock, type StockReader } from '../lib/ssStock'
+import { Packs } from './Packs'
 import './ItemBatches.css'
 
 /*
@@ -87,7 +88,7 @@ export function ItemBatches({ sku, wh }: { sku: string; wh?: string }) {
         {d.older && <tr data-testid="ib-older"><td>{tf(d.older.count === 1 ? '{n} earlier purchase' : '{n} earlier purchases', { n: d.older.count })}</td><td className="num">{fmtQty(Number(d.older.qty))}</td><td className="num">{fmtRateNum(Number(d.older.cost))}</td></tr>}
         {d.batches.map((b, i) => <tr key={i} data-testid={`ib-row-${i}`}>
           <td><span className="ib-doc">{b.docNo ?? t(KIND[b.kind] ?? 'Purchase')}</span>{b.supplier && <span className="ib-sup" data-testid={`ib-supplier-${i}`}>{b.supplier}</span>}{(b.date || b.batchNo) && <span className="ib-sub">{[b.date && fmtDate(b.date), b.docNo && KIND[b.kind] && t(KIND[b.kind]!), b.batchNo && tf('Batch {no}', { no: b.batchNo })].filter(Boolean).join(' · ')}</span>}</td>
-          <td className="num">{fmtQty(Number(b.qty))}</td><td className="num"><b>{fmtRateNum(Number(b.cost))}</b></td></tr>)}
+          <td className="num"><span>{fmtQty(Number(b.qty))}<Packs sku={sku} qty={Number(b.qty)} /></span></td><td className="num"><b>{fmtRateNum(Number(b.cost))}</b></td></tr>)}
       </tbody>
       <tfoot><tr data-testid="ib-average"><td>{t('Average')}</td><td className="num">{fmtQty(Number(d.qty))}</td><td className="num">{fmtRateNum(Number(d.average))}</td></tr></tfoot>
     </table>}

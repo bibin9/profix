@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { seedData } from '../src/lib/seed'
 import { draftForInvoice, sendWhatsApp } from '../src/lib/whatsapp'
-import { imagesPdf, pageBreaks } from '../src/lib/docPdf'
+import { imagesPdf, pageBreaks, paperFor } from '../src/lib/docPdf'
 import { docHtml, printDocument, printedHtml } from '../src/lib/printDoc'
 
 test('the PDF file is valid: header, one page per picture, cross-reference offsets point at each object, end marker', () => {
@@ -51,4 +51,12 @@ test('the PDF is made from the same page as Print: the invoice page carries its 
   // what the Print button prints, caught without printing (no print frame in the page)
   const spec = { kind: 'tax-invoice' as const, no: inv.no, date: inv.date, customerId: inv.customerId, lines: [{ sku: d.items[0].sku, qty: 2, price: 10 }], meta: [] }
   assert.equal(printedHtml(() => printDocument(d, spec)), docHtml(d, spec))
+})
+
+test('28 Dec: a report with more columns than an upright page holds goes on its side, and every column is on the page', () => {
+  const up = paperFor(600); assert.equal(up.side, false); assert.equal(paperFor(up.w).side, false)
+  const wide = paperFor(900); assert.ok(wide.side && wide.w >= 900 && wide.h < wide.w)
+  assert.ok(paperFor(1600).w >= 1600)
+  const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]), pdf = new TextDecoder('latin1').decode(imagesPdf([{ jpeg, w: 1, h: 1, drawW: 10, drawH: 10, side: true }, { jpeg, w: 1, h: 1, drawW: 10, drawH: 10 }]))
+  assert.match(pdf, /MediaBox \[0 0 841.89 595.28\]/); assert.match(pdf, /MediaBox \[0 0 595.28 841.89\]/)
 })

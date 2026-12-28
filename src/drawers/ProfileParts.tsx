@@ -1,5 +1,6 @@
 /* What the customer, supplier and item pages share: the Transactions list with its filter and pages, the grouped details,
  * and Print and Export of the whole page. */
+import { DocWhatsApp } from '../components/WhatsApp'
 import { tAttr } from '../lib/i18n'
 import { useState } from 'react'
 import './txSearch.css'
@@ -152,6 +153,7 @@ export function PageOutput({ title, sub, tiles, groups, rows, item, note }: { ti
   const report = () => rowsReport(title, [sub, note].filter(Boolean).join(' · '), company, [heads, ...rows.map(cells)])
   return <>
     <Btn icon={<Printer size={16} />} onClick={print} data-testid="profile-print">Print</Btn>
+    <DocWhatsApp testid="profile-wa" print={print} doc={() => ({ label: 'Profile', no: title, docId: fileName, file: `${fileName}-${today()}` })} />
     <ExportButton own={{ pdf, html }} read={report} testid="profile-export" />
   </>
 }

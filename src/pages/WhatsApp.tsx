@@ -4,7 +4,7 @@ import { MessageCircle, PlugZap, ScrollText, FileText, Users, Send, CheckCheck, 
 import { useApp } from '../lib/store'
 import {
   GRAPH_BASE, WA_KIND_LABEL, WA_VARS, WA_VAR_LABEL, addTemplate, connectWhatsApp, contactOf, disconnectWhatsApp, fillTemplate, removeTemplate, sendTest, setContact,
-  showNumber, templatesOf, updateWhatsApp, varsIn, waSummary, type WaKind, type WaMode, type WaVar,
+  showNumber, templatesOf, updateWhatsApp, varsIn, waLabel, waSummary, type WaKind, type WaMode, type WaVar,
 } from '../lib/whatsapp'
 import { DataTable } from '../components/DataTable'
 import { Kpi } from '../components/Kpi'
@@ -138,17 +138,17 @@ function Messages() {
   const d = idx.data
   const [filter, setFilter] = useState('All')
   const [open, setOpen] = useState<string | null>(null)
-  const list = [...(d.waMessages ?? [])].sort((a, b) => b.at.localeCompare(a.at)).filter(m => filter === 'All' || (filter === 'Failed' ? m.status === 'Failed' : WA_KIND_LABEL[m.kind] === filter))
+  const list = [...(d.waMessages ?? [])].sort((a, b) => b.at.localeCompare(a.at)).filter(m => filter === 'All' || (filter === 'Failed' ? m.status === 'Failed' : WA_KIND_LABEL[m.kind] === filter || (filter === 'Other' && m.kind === 'document')))
   const x = list.find(m => m.id === open)
   const cust = (id?: string) => d.customers.find(c => c.id === id)?.name ?? ''
   if (!(d.waMessages ?? []).length) return <EmptyState title="No WhatsApp messages yet">Open an invoice and click WhatsApp to send the first one.</EmptyState>
   return <>
-    <div className="toolbar slim"><div className="seg">{['All', 'Invoice', 'Quotation', 'Statement', 'Payment reminder', 'Failed'].map(k => <button key={k} className={filter === k ? 'on' : ''} onClick={() => setFilter(k)} data-testid={`wa-filter-${k.split(' ')[0].toLowerCase()}`}>{tStatus(k)}</button>)}</div></div>
+    <div className="toolbar slim"><div className="seg">{['All', 'Invoice', 'Quotation', 'Statement', 'Payment reminder', ...((d.waMessages ?? []).some(m => m.kind === 'document') ? ['Other'] : []), 'Failed'].map(k => <button key={k} className={filter === k ? 'on' : ''} onClick={() => setFilter(k)} data-testid={`wa-filter-${k.split(' ')[0].toLowerCase()}`}>{tStatus(k)}</button>)}</div></div>
     <div className="card table-card" data-testid="wa-messages"><DataTable compact onRowClick={r => setOpen(String(r._id))} highlight={r => r._id === open} empty="Nothing here."
-      rows={list.map(m => ({ _id: m.id, at: waTime(m.at), kind: WA_KIND_LABEL[m.kind], doc: m.docNo ?? '', cust: cust(m.customerId), to: showNumber(m.to), via: m.via === 'cloud' ? 'Cloud API' : 'Manual', status: m.status, by: d.users.find(u => u.id === m.by)?.name ?? '' }))}
+      rows={list.map(m => ({ _id: m.id, at: waTime(m.at), kind: waLabel(m), doc: m.docNo ?? '', cust: cust(m.customerId), to: showNumber(m.to), via: m.via === 'cloud' ? 'Cloud API' : 'Manual', status: m.status, by: d.users.find(u => u.id === m.by)?.name ?? '' }))}
       cols={[{ key: 'at', label: 'Time' }, { key: 'kind', label: 'Type' }, { key: 'doc', label: 'Document' }, { key: 'cust', label: 'Customer' }, { key: 'to', label: 'To' }, { key: 'via', label: 'Sent by' },
         { key: 'status', label: 'Status', render: r => <WaStatusBadge status={r.status as never} /> }, { key: 'by', label: 'User' }]} /></div>
-    {x && <Section title={<>{WA_KIND_LABEL[x.kind]} {x.docNo ?? ''} to {showNumber(x.to)} <WaStatusBadge status={x.status} /></>} actions={<>
+    {x && <Section title={<>{waLabel(x)} {x.docNo ?? ''}{x.to ? ` to ${showNumber(x.to)}` : ''} <WaStatusBadge status={x.status} /></>} actions={<>
       {x.kind === 'invoice' && x.docId && d.invoices.some(i => i.id === x.docId) && <Btn onClick={() => openDrawer({ kind: 'invoice', id: x.docId! })}>Open the invoice</Btn>}
       {x.kind === 'quotation' && x.docId && <Btn onClick={() => openDrawer({ kind: 'quote', id: x.docId! })}>Open the quotation</Btn>}</>}>
       <div className="wa-detail" data-testid="wa-detail">
