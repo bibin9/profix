@@ -1,3 +1,4 @@
+import { DocNotes } from '../components/DocNotes'
 import { Packs } from '../components/Packs'
 import { BatchBoxes, LotGapNote, LotLines } from '../components/BatchBoxes'
 import { lotGap, type Lot } from '../lib/lots'
@@ -336,6 +337,7 @@ export function GRNView({ id, draft }: { id: string; draft?: DraftEdit }) {
       <Attachments docType="goods_receipt" docId={g.id} canAdd={can('procurement', 'post') || can('procurement', 'create') || can('inventory', 'create')} />
       {/* 17 Dec: the receipt's system information (who received it, when) beside its ledger entries */}
       <RelatedDocs type="grn" id={g.id} />
+      <DocNotes kind="goods_receipt" id={g.id} />
       <RecordDetails><Section title="Finance posting"><ServerPostings sourceId={g.id} /></Section><History docId={g.id} kind="goods_receipt" /></RecordDetails>
     </Drawer>
   )

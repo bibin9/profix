@@ -14,6 +14,7 @@ const ACTION: Record<string, string> = {
   deliver: 'Delivered', receive: 'Received', pay: 'Paid', submit: 'Submitted', close: 'Closed', reopen: 'Reopened', void: 'Voided',
   login: 'Signed in', logout: 'Signed out', login_failed: 'Sign-in failed', change_password: 'Changed password', reset_password: 'Password reset',
   switch_company: 'Switched company', attach: 'Attached a file', detach: 'Removed a file', decide: 'Decided', award: 'Awarded', add_supplier: 'Supplier added', open: 'Opened',
+  note: 'Wrote a note', note_remove: 'Removed a note',
 }
 /** Words for record types; anything else is shown with its underscores as spaces, first letter capital. */
 const ENTITY: Record<string, string> = {
@@ -22,6 +23,7 @@ const ENTITY: Record<string, string> = {
   purchase_return: 'Purchase return', return_request: 'Return request', goods_receipt: 'Goods receipt', transfer: 'Transfer', journal: 'Journal',
   pdc: 'Post-dated cheque', material_request: 'Material request', rfq: 'Request for quotation', item: 'Item', party: 'Customer or supplier',
   user: 'User', role: 'Role', company: 'Company', branch: 'Branch', warehouse: 'Warehouse', company_setting: 'Company setting',
+  document_note: 'Note',
 }
 export const actionLabel = (a: string) => ACTION[a] ?? a.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase())
 export const entityLabel = (e: string) => ENTITY[e] ?? e.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase())
