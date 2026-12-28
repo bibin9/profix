@@ -1,3 +1,4 @@
+import { LotLines } from '../components/BatchBoxes'
 import { ProgressStrip } from './ProgressPanel'
 import { AdjustTotals, adjustSum, roundShown, useAdjust, type AdjustForm } from '../components/Adjust'
 import { debitRoundLeft } from '../lib/docTotals'
@@ -328,8 +329,8 @@ export function PRNView({ id }: { id: string }) {
       <FxLine fx={bill?.fx ?? po?.fx} total={r.total} what="debit note" />
       <ReturnedTogether side="supplier" id={r.id} />
       <Section title="Returned items">
-        <table data-qcols="4" className="dt dt-stack"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th className="num">{tx('Qty')}</th><th className="num">{tx('Unit cost')}</th><th className="num">{tx('Value')}</th></tr></thead>
-          <tbody>{r.lines.map(l => <tr key={l.sku}><td><b><ItemLink sku={l.sku} /></b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><ItemCols sku={l.sku} desc={l.desc} /><td data-stack-label={tx('Qty')} className="num">{l.qty}</td><td data-stack-label={tx('Unit cost')} className="num">{fmtAED(l.cost)}</td><td data-stack-label={tx('Value')} className="num">{fmtAED(l.qty * l.cost)}</td></tr>)}</tbody></table>
+        <div className="dt-scroll lines-scroll"><table data-qcols="4" className="dt dt-stack"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th className="num">{tx('Qty')}</th><th className="num">{tx('Unit cost')}</th><th className="num">{tx('Value')}</th></tr></thead>
+          <tbody>{r.lines.map(l => <tr key={l.sku}><td><b><ItemLink sku={l.sku} /></b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><ItemCols sku={l.sku} desc={l.desc} /><td data-stack-label={tx('Qty')} className="num"><span>{l.qty}</span><LotLines batches={l.batches} testid={`prn-lot-${l.sku}`} /></td><td data-stack-label={tx('Unit cost')} className="num">{fmtAED(l.cost)}</td><td data-stack-label={tx('Value')} className="num">{fmtAED(l.qty * l.cost)}</td></tr>)}</tbody></table></div>
       </Section>
       {/* BRD v1.3, BR-79: the documents dropbox on the purchase return */}
       <Attachments docType="purchase_return" docId={r.id} canAdd={can('procurement', 'create') || can('procurement', 'post') || can('finance', 'create')} />

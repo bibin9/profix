@@ -5,8 +5,8 @@
 import { Plus, X } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { t as tx, tf } from '../lib/i18n'
-import { fmtQty } from '../lib/util'
-import { addLot, dropLot, lotQtys, partsOf, takesBatch, type Lot, type LotPart } from '../lib/lots'
+import { fmtDate, fmtQty } from '../lib/util'
+import { addLot, dropLot, lotQtys, lotSaid, partsOf, takesBatch, type Lot, type LotPart, type SavedLot } from '../lib/lots'
 
 /** The boxes of one line. Nothing is drawn for an item without batches, or where nothing comes in. */
 export function BatchBoxes({ sku, qty, lot, onChange, testid, id = sku, label = sku }: {
@@ -38,6 +38,10 @@ export function BatchBoxes({ sku, qty, lot, onChange, testid, id = sku, label = 
     <button type="button" className="link small po-lot-add" onClick={() => onChange(addLot(now, qty))} aria-label={tf('Add another batch of {sku}', { sku: label })} data-testid={`${testid}-lot-add-${id}`}><Plus size={13} /> {tx('Add another batch')}</button>
   </div>
 }
+
+/** The batches of a posted document's line, each on a row of its own under the quantity (28 Dec): one design on receipts, bills, returns and transfers. */
+export const LotLines = ({ batches, testid }: { batches?: readonly SavedLot[] | null; testid: string }) =>
+  <>{batches?.map(b => <div key={b.batchNo} className="muted small lot-said" data-testid={testid}>{lotSaid(b, fmtDate, batches.length > 1)}</div>)}</>
 
 /** What is still missing, beside Save. */
 export const LotGapNote = ({ gap, testid = 'lot-gap' }: { gap: string; testid?: string }) => gap ? <p className="field-error-msg" role="status" data-testid={testid}>{gap}</p> : null

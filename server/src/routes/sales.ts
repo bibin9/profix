@@ -9,6 +9,7 @@ import { withCompany, cq, type Tx } from '../db.js'
 import { audit } from '../audit.js'
 import { requireBranch, canBranch, can, roleDocsSql, docVisible, forbidden, notFound, badRequest, conflict, type Principal } from '../access.js'
 import { nextDocNo } from '../numbering.js'
+import { putBatches, type ReceivedLot } from '../receiptLots.js'
 import { D, r2, r4, parseDec, calcDocument, Decimal } from '../money.js'
 import { postJournal, partyCostCentre, type PostLine } from '../ledger.js'
 import { itemPosting } from '../itemLedger.js'
@@ -2185,7 +2186,12 @@ export async function salesRoutes(app: FastifyInstance) {
       const ids = h.map(x => x.id)
       const l = ids.length ? (await tx.query(`SELECT credit_id AS "creditId", invoice_line_no AS "lineNo", line_no AS "ownLineNo", sku, description, qty, returned_qty AS "returnedQty", net, vat, unit_price AS "unitPrice", doc_discount AS "docDiscount", tax_code AS "taxCode" FROM credit_note_line
           WHERE company_id=$1 AND credit_id = ANY($2) ORDER BY invoice_line_no, line_no`, [p.companyId, ids])).rows : []
-      return h.map(x => ({ ...x, lines: l.filter(y => y.creditId === x.id).map(({ creditId: _c, ...y }) => y) }))
+      const out = h.map(x => ({ ...x, id: x.id as string, lines: (l as Record<string, unknown>[]).filter(y => y.creditId === x.id).map(({ creditId: _c, ...y }) => y) }))
+      // the batches the goods came back in: of what was returned, which can be less than what was credited
+      const back = out.map(x => ({ id: x.id, lines: (x.lines as Record<string, unknown>[]).map(y => ({ sku: y.sku as string, qty: y.returnedQty as string, line: y })) }))
+      await putBatches(tx, p.companyId, back, 'return_in')
+      for (const x of back) for (const y of x.lines as (typeof x.lines[number] & { batches?: ReceivedLot[] })[]) if (y.batches) y.line.batches = y.batches
+      return out
     })
   })
 

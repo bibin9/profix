@@ -82,6 +82,8 @@ test('a quarterly AMC invoice with an end date: the line names the period; the p
     lines: [{ sku: 'AMC-SVC', description: 'Quarterly maintenance visit', qty: 1, price: '1200' }] }, FIN))
   assert.equal(e.status, 'Active')
   assert.equal((await send('PUT', `/api/recurring/${r.id}`, { name: 'x', kind: 'bill', frequency: 'Monthly', start, branchId: 'BR-DXB', supplierId: 's1', account: '6100', net: 1 }, FIN)).statusCode, 400) // type cannot change
+  // end it here: late in a month its next invoice meets this customer's overdue first one and is refused, which would stop "run what is due" below
+  assert.equal((await ok(send('POST', `/api/recurring/${r.id}/status`, { status: 'Ended' }, FIN))).status, 'Ended')
 })
 
 test('a monthly accrual journal: must balance; posts once per date', async () => {
