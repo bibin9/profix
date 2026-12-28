@@ -18,6 +18,8 @@ export interface DeleteCheck { type: string; id: string; name: string; allowed: 
   /** BR-105: a posted document the Owner or Finance may delete with a reason */
   withReason?: boolean }
 
+/** Posted documents that never have an Edit (28 Dec): the reason they are kept is said for both buttons, not for Delete alone. */
+const NO_EDIT = new Set(['credit_note', 'purchase_return', 'journal', 'stock_adjustment', 'landed_cost', 'pdc', 'customer_advance', 'supplier_advance', 'expense_claim'])
 /** Screens that a blocking document opens in. */
 const OPENS = new Set(['quote', 'so', 'invoice', 'po', 'bill', 'srn', 'prn', 'mr', 'rfq', 'transfer', 'journal', 'ste', 'deal', 'enquiry', 'payment', 'grn'])
 
@@ -51,7 +53,8 @@ export function DeleteRecord({ type, id, onDeleted, lazy, perm, instead, also }:
   const [list, setList] = useState(false)
   // round 9: on a phone the long note folds behind one short line ("Can't delete. Why?"); a computer shows it as before
   const [why, setWhy] = useState(false)
-  const whyBtn = <button type="button" className="link small del-why-btn" aria-expanded={why} onClick={() => setWhy(w => !w)} data-testid="rec-delete-why-btn">{tx(why ? 'Hide' : "Can't delete. Why?")}</button>
+  const noEdit = NO_EDIT.has(type), cant = noEdit ? "Can't edit or delete:" : "Can't delete:"
+  const whyBtn = <button type="button" className="link small del-why-btn" aria-expanded={why} onClick={() => setWhy(w => !w)} data-testid="rec-delete-why-btn">{tx(why ? 'Hide' : noEdit ? "Can't edit or delete. Why?" : "Can't delete. Why?")}</button>
   // round 9: a counted blocker reads "1 customer receipt", not "Customer receipt 1 record"
   const blockList = (x: DeleteCheck, all = false) => (all ? x.blockers : x.blockers.slice(0, 8)).map((b, i) => <li key={`${b.label}${b.no}${i}`}>{usedByCount(b) ?? <>{tx(b.label)}{' '}
     {b.kind && b.id && OPENS.has(b.kind) ? <button className="link" onClick={() => { setAsk(false); setList(false); openDrawer({ kind: b.kind, id: b.id } as DrawerSpec) }}>{b.no}</button> : <b>{b.no}</b>}</>}
@@ -84,7 +87,7 @@ export function DeleteRecord({ type, id, onDeleted, lazy, perm, instead, also }:
       return <span className={cx('del-blocked', why && 'del-why-open')} data-testid="rec-delete-blocked">
         {whyBtn}
         {instead && <span className="small" data-testid="rec-delete-instead">{instead}</span>}
-        <span className="small muted" data-testid="rec-delete-why" title={c.blockers.map(b => usedByCount(b) ?? `${tx(b.label)} ${b.no}`).join(listComma())}>{tx("Can't delete:")} {reasonText(c)} {tf('It has {n} linked records.', { n })}{' '}
+        <span className="small muted" data-testid="rec-delete-why" title={c.blockers.map(b => usedByCount(b) ?? `${tx(b.label)} ${b.no}`).join(listComma())}>{tx(cant)} {reasonText(c)} {tf('It has {n} linked records.', { n })}{' '}
           <button type="button" className="link small" onClick={() => setList(true)} data-testid="rec-delete-list">{tx('Show list')}</button></span>
         {list && <Modal title={tf("{name} can't be deleted", { name: c.name })} onClose={() => setList(false)} actions={<Btn variant="primary" onClick={() => setList(false)} data-testid="rec-delete-list-close" autoFocus>OK</Btn>}>
           <div data-testid="rec-delete-list-body"><p>{reasonText(c)}</p><p className="small">{tf('Linked records ({n}):', { n })}</p><ul className="small del-list">{blockList(c, true)}</ul></div>
@@ -96,7 +99,7 @@ export function DeleteRecord({ type, id, onDeleted, lazy, perm, instead, also }:
     return <span className={cx('del-blocked', why && 'del-why-open')} data-testid="rec-delete-blocked">
       {whyBtn}
       {instead && <span className="small" data-testid="rec-delete-instead">{instead}</span>}
-      <span className="small muted" data-testid="rec-delete-why">{tx("Can't delete:")} {reasonText(c)}{shown.length ? ` ${tx('Used by')} ` : ''}
+      <span className="small muted" data-testid="rec-delete-why">{tx(cant)} {reasonText(c)}{shown.length ? ` ${tx('Used by')} ` : ''}
         {/* round 9: one sentence, "Used by sales invoice INV-1 and 1 customer receipt." (lib/usedBy) */}
         {shown.map((b, i) => <span key={`${b.label}${b.no}`}>{usedBySep(i, shown.length, more)}{usedByCount(b) ?? <>{usedByLabel(b.label)}{' '}
           {b.kind && b.id && OPENS.has(b.kind) ? <button className="link" onClick={() => openDrawer({ kind: b.kind, id: b.id } as DrawerSpec)}>{b.no}</button> : <b>{b.no}</b>}</>}

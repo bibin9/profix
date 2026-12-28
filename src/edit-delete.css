@@ -67,3 +67,7 @@
 @media (max-width: 640px) {
   .drawer-top-actions:has(> .btn:nth-child(4):last-child) > .btn { flex: 1 1 calc(50% - 4px); }
 }
+
+/* 28 Dec: a draft or a delivery note has no Open in new tab; on a computer its place stays, so Edit and Delete do not move */
+.no-new-window { visibility: hidden; pointer-events: none; }
+@media (max-width: 1024px) { .no-new-window { display: none; } }
