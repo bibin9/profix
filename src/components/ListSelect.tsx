@@ -1,3 +1,4 @@
+import { listHelpAt } from '../lib/help/formHelp'
 import { useRef, useState, type SelectHTMLAttributes } from 'react'
 import { t, tf } from '../lib/i18n'
 import { useApp } from '../lib/store'
@@ -59,7 +60,7 @@ export function ListSelect({ list, value, onChange, parent, testid, blank = 'Not
           return rows
         })()}
       </WrapSelect>
-      {adding && <Modal title={`New ${one}`} onClose={() => setAdding(null)} actions={<>
+      {adding && <Modal help={listHelpAt(list)} title={`New ${one}`} onClose={() => setAdding(null)} actions={<>
         <Btn onClick={() => setAdding(null)}>Cancel</Btn>
         <Btn variant="primary" disabled={!adding.name.trim() || (def?.enterCode && !adding.code.trim()) || (!!def?.parent && !parent)} onClick={save} data-testid={testid ? `${testid}-new-save` : 'lv-new-save'}>Add</Btn>
       </>}>

@@ -99,7 +99,7 @@ test('Sales: a carton and a box at the customer price, from a chosen batch; kept
   await at(page, `qty-${SKU}`).fill('1'); await scan(page, BX); await expect(mix(page)).toHaveValue('1 CTN 1 BOX')
   await both(page, '10-sales-mixed', `line-pick-${SKU}`)
   await at(page, `line-pick-${SKU}`).click(); await both(page, '11-sales-choose-batch'); await at(page, `batch-use-S-${n}`).click(); await expect(at(page, `line-picked-${SKU}`)).toContainText(`S-${n}`)
-  await at(page, 'so-save').click(); await expect(at(page, 'so-submit')).toBeVisible(); await expect(at(page, `so-batch-${SKU}`)).toContainText(`S-${n} × 156`); await both(page, '12-sales-order-draft', `so-batch-${SKU}`)
+  await at(page, 'so-save').click(); await expect(at(page, 'so-submit')).toBeVisible(); await expect(at(page, `so-batch-${SKU}`)).toContainText(`S-${n} × 1 CTN 1 BOX (156 PCS)`); await both(page, '12-sales-order-draft', `so-batch-${SKU}`)
   await at(page, 'so-amend').click(); await expect(mix(page)).toHaveValue('1 CTN 1 BOX'); await expect(at(page, `line-picked-${SKU}`)).toContainText(`S-${n}`); await at(page, 'so-amend-save').click(); await at(page, 'so-submit').click(); await expect(at(page, 'so-submit')).toHaveCount(0)
   const o = (await list(page, '/sales-orders')).find(x => x.customerId === cust.id)!
   await signIn(page, KEEPER, KPW); await openRow(page, '/#/sales/orders', o.docNo); await at(page, 'so-send-dn').click(); await expect(at(page, `review-picked-${SKU}`)).toContainText(`S-${n}`); await both(page, '13-keeper-deliver', `review-pick-${SKU}`)

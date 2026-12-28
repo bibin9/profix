@@ -4,7 +4,8 @@ import { useBackLayer } from '../lib/backLayer'
 import { Route as RouteIcon, Search, X, ArrowLeft, ArrowRight, Plus, BookOpen } from 'lucide-react'
 import { useApp, moduleById } from '../lib/store'
 import type { ModuleId } from '../lib/types'
-import { useHelpScope } from './Help'
+import { useHelpScope, useOpens } from './helpScope'
+import { useAsk } from './AskHelp'
 import { useQuickEntries } from './QuickActions'
 import { SCREEN_HELP } from '../lib/help/screens'
 import type { Click, Workflow } from '../lib/help/workflows'
@@ -20,7 +21,7 @@ import { t } from '../lib/i18n'
  */
 
 type Kind = 'Process' | 'Screen' | 'How to'
-interface Found { kind: Kind; key: string; title: string; sub: string; text: string; flow?: Workflow; screen?: string; clicks?: Click[] }
+interface Found { kind: Kind; key: string; title: string; sub: string; text: string; flow?: Workflow; screen?: string; clicks?: Click[]; /** the answer in words, before the steps */ say?: string }
 
 const FOCUS = 'qanat.help.focus'
 /** A few everyday words people type that the guide words differently. */
@@ -58,7 +59,7 @@ export function FindProcess() {
 }
 
 function FindPanel({ close }: { close: () => void }) {
-  const { navigate, route, pagesOf, shown } = useApp()
+  const { navigate, route } = useApp()
   const scope = useHelpScope()
   const { entries } = useQuickEntries(close)
   useBackLayer(close)
@@ -72,8 +73,8 @@ function FindPanel({ close }: { close: () => void }) {
     window.addEventListener('keydown', k, true); return () => window.removeEventListener('keydown', k, true)
   }, [close, picked])
 
-  /** Can this user open the screen (module on for the role, page not hidden)? */
-  const opens = useCallback((key: string) => { const [m, p] = key.split(':') as [ModuleId, string]; return (m === 'reports' || m === 'settings' || shown(m)) && pagesOf(m).some(x => x.id === p) }, [pagesOf, shown])
+  const opens = useOpens()
+  const answers = useAsk()
   const byScreen = useMemo(() => { const m = new Map<string, (typeof entries)[number]>(); for (const e of entries) { const k = `${e.route.module}:${e.route.page}`; if (!m.has(k) || e.onNew) m.set(k, e) } return m }, [entries])
 
   const all = useMemo<Found[]>(() => {
@@ -102,8 +103,12 @@ function FindPanel({ close }: { close: () => void }) {
       const rest = all.filter(x => x.kind === 'Process' && !mine.includes(x))
       return [...mine, ...rest]
     }
-    return all.map(x => [Math.max(score(words, x), score(alt, x)), x] as const).filter(r => r[0] >= 0).sort((a, b) => b[0] - a[0]).map(r => r[1]).slice(0, 15)
-  }, [q, all, here])
+    const strict = all.map(x => [Math.max(score(words, x), score(alt, x)), x] as const).filter(r => r[0] >= 0).sort((a, b) => b[0] - a[0]).map(r => r[1])
+    // a question in plain words ("how do I…"), or words that no title has together: the help's own answers (28 Dec)
+    if (strict.length && !/^\s*(how|why|what|where|when|who|which|can|i|كيف|لماذا|ما|أين|متى|من)\s/i.test(q)) return strict.slice(0, 15)
+    const said: Found[] = answers(q, here).filter(a => !a.locked && (a.text || a.clicks)).map(a => ({ kind: 'How to', key: `ask:${a.id}`, title: t(a.title), sub: a.screen ? label(a.screen) : '', text: '', screen: a.screen, clicks: a.clicks, say: a.text }))
+    return [...said, ...strict.filter(x => !said.some(y => y.title === x.title))].slice(0, 15)
+  }, [q, all, here, answers])
 
   const goScreen = (key: string) => { const [m, p] = key.split(':'); close(); navigate({ module: m as ModuleId, page: p }) }
   const newOn = (key: string) => byScreen.get(key)?.onNew ? byScreen.get(key) : undefined
@@ -144,14 +149,15 @@ function FindPanel({ close }: { close: () => void }) {
           </div>
         </>}
         {picked?.flow && <FlowDetail w={picked.flow} opens={opens} newOn={newOn} goScreen={goScreen} manual={manual} />}
-        {picked && !picked.flow && picked.screen && (
+        {picked && !picked.flow && (picked.screen || picked.say) && (
           <div className="fp-detail" data-testid="find-process-howto">
             <h3>{picked.title}</h3><p className="muted small">{picked.sub}</p>
+            {picked.say && <p data-testid="find-process-say">{t(picked.say)}</p>}
             <ol className="help-clicks">{(picked.clicks ?? []).map((c, i) => <li key={i}><span>{c.do}</span>{c.see && <span className="help-see">{t("You'll see:")} {c.see}</span>}</li>)}</ol>
-            <div className="fp-actions">
+            {picked.screen && <div className="fp-actions">
               <button className="btn btn-primary" onClick={() => goScreen(picked.screen!)} data-testid="find-process-open-screen">{t('Open')} {label(picked.screen)}</button>
               {newOn(picked.screen) && <button className="btn" onClick={() => newOn(picked.screen!)!.onNew!()} data-testid="find-process-howto-new"><Plus size={14} /> {newOn(picked.screen)!.newLabel}</button>}
-            </div>
+            </div>}
           </div>
         )}
       </div>
