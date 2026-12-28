@@ -247,8 +247,8 @@ function ImportPrices({ onClose, onDone }: { onClose: () => void; onDone: () => 
         {res.ok ? <p className="small"><b>{tf('{n} rows from {file} are ready to import.', { n: rows.length, file: name })}</b></p>
           : <><p className="small error"><b>{tf('{n} of {total} rows need a fix. Nothing has been saved.', { n: res.errors.length, total: rows.length })}</b></p>
             <ul className="cp-import-errors">{res.errors.map(e => <li key={e.row} data-testid={`cp-import-err-${e.row}`}>{tf('Row {n}', { n: e.row })}: {e.message}</li>)}</ul></>}
-        <div className="cp-preview"><table className="dt"><thead><tr>{HEAD.map(h => <th key={h}>{t(h)}</th>)}</tr></thead>
-          <tbody>{preview.rows.map((r, i) => <tr key={i}>{KEYS.map(k => <td key={k}>{r[k] ?? ''}</td>)}</tr>)}</tbody></table></div>
+        <div className="cp-preview pa-stack"><table className="dt dt-stack"><thead><tr>{HEAD.map(h => <th key={h}>{t(h)}</th>)}</tr></thead>
+          <tbody>{preview.rows.map((r, i) => <tr key={i}>{KEYS.map((k, n) => <td key={k} data-stack-label={t(HEAD[n]!)}>{r[k] ?? ''}</td>)}</tr>)}</tbody></table></div>
         {preview.pager}
       </div>}
     </Modal>
