@@ -178,6 +178,9 @@ test('an advance paid from Petty Cash and set off against a bill shows as cash, 
   const b = await api<{ id: string; docNo: string }>(page, 'POST', '/purchase-bills', { supplierId, supplierInvoiceNo: `ADV-${run}`, branchId: 'BR-DXB', supplyDate: '2027-01-03',
     lines: [{ account: '6200', description: 'Steel paid ahead', unitPrice: '120000', taxCode: 'SR' }], advances: [{ id: adv.id, amount: '126000.00' }] })
   await screen(page)
+  // the screen lists supplies up to "12 months to", today by default: the bill is supplied on 3 Jan 2027, so look up to then
+  await page.getByTestId('cv-to').fill('2027-01-03')
+  await settle(page)
   await page.getByTestId('cv-show-flagged').click()
   const row = page.getByTestId(`cv-row-${b.docNo}`)
   await expect(row).toBeVisible()
