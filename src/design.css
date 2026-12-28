@@ -138,6 +138,11 @@ html.dark .seg-btn.on { color: var(--text); }
   table.dt[data-phone="stack"] tr td.ue-holds:nth-child(3) { grid-column: 2 / -1; }
   table.dt[data-phone="stack"] td:is(.ue-unit, .ue-uqc, .ue-holds, .ue-code, .ue-price) :is(input, select) { width: 100%; max-width: none; min-height: 44px; text-align: start; }
   table.dt[data-phone="stack"] tr td.isl-bar { grid-column: 1 / -1; }
+  /* a pick list's lines: what to pick and the box for what was picked side by side, the batches on a row of their own */
+  table.dt[data-phone="stack"] tr td.pl-two { grid-column: 2 / -1; }
+  table.dt[data-phone="stack"] tr td.pl-row { grid-column: 1 / -1; }
+  table.dt[data-phone="stack"] td.pl-two .qty-inline { display: flex; align-items: stretch; }
+  table.dt[data-phone="stack"] td.pl-two .qty-inline input { width: 100%; max-width: none; min-height: 44px; font-size: 16px; text-align: start; }
   table.dt[data-phone="stack"] tr td.isl-none { display: none; }
   table.dt[data-phone="stack"] tr td.st-text { grid-column: 1 / -1; }
   table.dt[data-phone="stack"] tr td.st-text::before { content: none; }
