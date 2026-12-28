@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Locator, type Page } from '@playwright/test'
 import { addItem } from './add-item'
 import { forgetBranches } from './branch-memory'
 import { get, post, ready, signIn, uniq, type Row } from './acceptance-helpers'
@@ -18,6 +18,11 @@ const pic = async (page: Page, name: string, at?: string) => {
   await show(); await shot(page, `desktop-${name}`)
   await page.setViewportSize(PHONE); await page.waitForTimeout(250); await show()
   // what Save still needs is read on the phone too, not only on a wide screen
+  if (name.includes('mr-save')) {
+    // Save, Reset and Cancel stay on one line under the reason
+    const top = async (l: Locator) => Math.round((await l.boundingBox())!.y), save = page.getByTestId('mr-save')
+    expect(Math.abs(await top(save) - await top(save.locator('xpath=following::button[normalize-space()="Cancel"][1]')))).toBeLessThan(6)
+  }
   if (name.startsWith('6-')) { if (name.includes('mr-save')) await page.getByTestId('save-missing').scrollIntoViewIfNeeded(); await expect(page.getByTestId('save-missing')).toBeInViewport() }
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${name}: wider than the phone`).toBeLessThanOrEqual(0)
   await shot(page, `phone-${name}`); await page.setViewportSize(DESK)
