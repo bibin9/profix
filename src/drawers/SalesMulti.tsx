@@ -1,5 +1,6 @@
 // D14 (answered yes, customer-wise): several open sales orders of one customer on one delivery note, or billed on one
 // tax invoice, the way several purchase orders of one supplier go on one goods receipt (GRNMulti). Server mode only.
+import { Packs } from '../components/Packs'
 import { tAttr } from '../lib/i18n'
 import { AdjustTotals, adjustSum, useAdjust, type AdjustForm } from '../components/Adjust'
 import { ItemCols, ItemHeads } from '../components/ItemFacts'
@@ -126,7 +127,7 @@ export function SalesMulti({ mode, customerId, soId, fromForm, draft, start: pre
           <tbody>{chosen.map(r => <tr key={k(r)} className={lineOn(r) ? undefined : 'muted'} data-testid={`so-multi-line-${r.docNo}-${r.lineNo}`}>
             <td className="sel-cell"><SelCheck state={lineOn(r)} onChange={() => setOffLines(s => toggleSel(s, k(r)))} label={`${r.docNo} ${t('line')} ${r.lineNo}`} testid={`so-multi-line-on-${r.docNo}-${r.lineNo}`} /></td>
             <td>{r.docNo} · {r.lineNo}</td><td><b>{r.sku}</b> <span className="muted">{r.name}</span></td><ItemCols sku={r.sku} desc={r.description} />
-            <td className="num">{fmtQty(Number(r.qty))}</td><td className="num">{fmtQty(Number(deliver ? r.delivered : r.invoiced))}</td><td className="num">{fmtQty(Number(r.left))}{Number(r.ahead ?? 0) > 0 && <div className="small muted" data-testid={`so-multi-ahead-${r.docNo}-${r.lineNo}`}>{tf('{n} not yet sent', { n: fmtQty(Number(r.ahead)) })}</div>}{withGoods && Number(r.undelivered ?? 0) > 0 && <div className="small muted" data-testid={`so-multi-undelivered-${r.docNo}-${r.lineNo}`}>+ {fmtQty(Number(r.undelivered))} {t('not yet sent')}</div>}</td>
+            <td className="num"><span>{fmtQty(Number(r.qty))}<Packs sku={r.sku} qty={Number(r.qty)} /></span></td><td className="num">{fmtQty(Number(deliver ? r.delivered : r.invoiced))}</td><td className="num"><span>{fmtQty(Number(r.left))}<Packs sku={r.sku} qty={Number(r.left)} /></span>{Number(r.ahead ?? 0) > 0 && <div className="small muted" data-testid={`so-multi-ahead-${r.docNo}-${r.lineNo}`}>{tf('{n} not yet sent', { n: fmtQty(Number(r.ahead)) })}</div>}{withGoods && Number(r.undelivered ?? 0) > 0 && <div className="small muted" data-testid={`so-multi-undelivered-${r.docNo}-${r.lineNo}`}>+ {fmtQty(Number(r.undelivered))} {t('not yet sent')}</div>}</td>
             <td className="num"><input type="number" className="amt" min={0} max={cap(r)} disabled={!lineOn(r)} value={qty[k(r)] ?? String(cap(r))} onChange={e => setQty(x => ({ ...x, [k(r)]: e.target.value }))} aria-label={`${deliver ? t('Deliver now') : t('Invoice now')} ${r.docNo} ${t('line')} ${r.lineNo}`} data-testid={`so-multi-qty-${r.docNo}-${r.lineNo}`} />
               {lineOn(r) && goes(r) > 0 && <BatchPick sku={r.sku} qty={goes(r)} wh={r.wh} pick={pickOn(r)} onPick={p => setPicks(x => ({ ...x, [k(r)]: p }))} testid="so-multi" id={`${r.docNo}-${r.lineNo}`} label={`${r.sku} ${r.docNo}`} explicit />}</td>
             <td className="num">{fmtAED(Number(r.unitPrice))}</td></tr>)}</tbody></table>

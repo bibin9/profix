@@ -191,7 +191,7 @@ test('payment reminder, Finance: Open in WhatsApp sends the letter as a PDF; the
   await shot(page, 'wa-pdf-12-reminder-whatsapp-opened')
 })
 
-test('reports: WhatsApp can attach the report as a PDF; Excel stays ticked and PDF unticked, as before', async ({ page }) => {
+test('reports: WhatsApp can attach the report as a PDF; both are ticked from the start (28 Dec), Excel can be left out', async ({ page }) => {
   await signIn(page, 'arjun')
   const opened = await catchWhatsApp(page)
   await page.goto('/#/reports/sales-performance')
@@ -199,7 +199,7 @@ test('reports: WhatsApp can attach the report as a PDF; Excel stays ticked and P
   await expect(page.getByTestId('share-whatsapp')).toBeVisible()
   await page.getByTestId('share-whatsapp').click()
   await expect(page.getByTestId('wa-attach')).toBeChecked()
-  await expect(page.getByTestId('wa-attach-pdf')).not.toBeChecked()
+  await expect(page.getByTestId('wa-attach-pdf')).toBeChecked()
   await expect(page.getByTestId('wa-pdf-making')).toHaveCount(0, { timeout: 20_000 })
   await page.getByTestId('wa-attach').uncheck()
   await page.getByTestId('wa-attach-pdf').check()
