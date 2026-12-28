@@ -102,7 +102,7 @@ test('1: the footer buttons are smaller and share one row; the main step stays w
 test("1: the long Can't delete note folds behind one short line that opens it", () => {
   const src = read('src/components/DeleteRecord.tsx')
   assert.match(src, /const \[why, setWhy\] = useState\(false\)/)
-  assert.match(src, /className="link small del-why-btn" aria-expanded=\{why\} onClick=\{\(\) => setWhy\(w => !w\)\} data-testid="rec-delete-why-btn">\{tx\(why \? 'Hide' : "Can't delete\. Why\?"\)\}/)
+  assert.match(src, /className="link small del-why-btn" aria-expanded=\{why\} onClick=\{\(\) => setWhy\(w => !w\)\} data-testid="rec-delete-why-btn">\{tx\(why \? 'Hide' : noEdit \? "Can't edit or delete\. Why\?" : "Can't delete\. Why\?"\)\}/)
   // both forms of the note (a few linked records, or many) carry the fold
   assert.equal([...src.matchAll(/<span className=\{cx\('del-blocked', why && 'del-why-open'\)\} data-testid="rec-delete-blocked">\s*\{whyBtn\}/g)].length, 2)
   // the reason, its links and Show list are all still there

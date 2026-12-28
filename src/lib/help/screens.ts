@@ -530,7 +530,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     list('quotations', 'New quotation'),
     { title: 'Make a quotation', clicks: [
       { do: 'Click New quotation. Choose "From an enquiry" and pick it, or "Direct quote" and add the customer and items.' },
-      { do: 'Check the prices and click Save, then Submit.', see: 'It is Ready to send. The button says Send for approval when Workflow Studio asks for it.' },
+      { do: 'Check the prices and click Save, then Submit.', see: 'Save waits until there is a customer and an item line, and says which is missing. After Submit it is Ready to send. The button says Send for approval when Workflow Studio asks for it.' },
       { do: 'Click Email or WhatsApp to send it, or Mark as sent after handing it over.', see: 'The status becomes Sent.' },
     ] },
     { title: 'Send a new version', clicks: [
@@ -546,6 +546,10 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Click Invoice delivered goods, check the draft and click Submit.', see: 'The tax invoice is posted for what went out.' },
       { do: 'Deliver and invoice together does both from one draft, for roles that may do both.' },
       { do: 'Click Proforma invoice if the customer must pay before delivery.' },
+    ] },
+    { title: 'See what is invoiced and what changed', clicks: [
+      { do: 'Open the order and look at Amounts on the side.', see: 'Invoiced so far shows the share already on invoices, and Left to invoice (before VAT) what is still to come.' },
+      { do: 'Read the note above the lines when the order came from a quotation.', see: 'It lists each price or quantity changed, and each item added or left out. It only informs: nothing is held back.' },
     ] },
   ], mistakes: ['Delivering an order that is On credit hold: Finance must release it first.'], flows: ['quote-to-cash', 'quick-sale'], terms: ['Sales order (SO)', 'Credit hold', 'Proforma invoice'] },
   'sales:invoices': { purpose: 'Tax invoices to customers, with 5% VAT. Raise an invoice directly (goods leave the warehouse in the same step), or let a sales order\'s delivery raise it. Record payments, print invoices and start returns from here.', steps: [
@@ -595,6 +599,115 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     ] },
   ], mistakes: ['Approving the current month before it ends: later payments in the month are then left out. Approve last month instead.', 'Expecting commission on unpaid invoices: only money received counts.'],
   flows: ['commissions', 'payroll'], terms: ['Commission', 'Sales target'], tips: ['If the payroll for a month is already approved, its commission is paid with the next month\'s payroll instead.'] },
+  'sales:commission-dashboard': { purpose: 'Sales, targets and commission for a period. A salesman sees only their own figures; a manager sees everyone.', steps: [
+    { title: 'Read the figures', clicks: [
+      { do: 'Choose the period above the figures.' },
+      { do: 'Read the six commission figures: estimated, earned, pending approval, pending collection, approved and paid.', see: 'Estimated counts everything sold. Earned is the part the policy has released.' },
+      { do: 'Managers: choose a salesman, or click a line in the table, to see one person.' },
+    ] },
+  ], flows: ['commission-management'], terms: ['Commission', 'Sales target'], tips: ['Pending collection is commission that waits for the customer to pay.'] },
+  'sales:commission-policies': { purpose: 'The rules commission is worked out by. The company makes and changes them here, without a developer.', steps: [
+    { title: 'Set up a policy', clicks: [
+      { do: 'Click New policy and choose the template closest to what you pay, or a plan you already have in Sales Commissions.' },
+      { do: 'Fill in the name, the start date and your own rates. Only the fields the method needs are shown.' },
+      { do: 'Choose when the commission is released: when invoiced, as the customer pays, when paid in full, when a target is reached, or on approval.' },
+      { do: 'Under Who and what it covers, leave a list as it is for all of them, or add the salesmen, teams, branches, customers and products it is for.' },
+      { do: 'Click Save.', see: 'The policy is a draft. It pays nothing yet.' },
+      { do: 'Open it and click Activate.', see: 'Commission is worked out from its start date.' },
+    ] },
+    { title: 'Test a policy', clicks: [
+      { do: 'Click Test it on the policy or on its form, or Test and compare above the list.' },
+      { do: 'Choose past sales and a period, or type sample sales.' },
+      { do: 'Click Work it out.', see: 'The commission of each policy, each salesman and each sale. Nothing is saved or booked.' },
+      { do: 'Tick more than one policy to compare them.' },
+    ] },
+    { title: 'Change a policy that is in use', clicks: [
+      { do: 'Open the policy and click Change.' },
+      { do: 'Change what you need, choose the first day of the month it applies from, and write the reason.' },
+      { do: 'Click Save.', see: 'A new version. Commission already approved keeps its old version.' },
+    ] },
+    { title: 'Work an approved period out again', clicks: [
+      { do: 'Open the policy and find the period under Periods worked out.' },
+      { do: 'Click Use the latest version and write the reason.', see: 'Any difference from what was approved waits for a new approval.' },
+    ] },
+    { title: 'Set how commission is booked and paid', clicks: [
+      { do: 'Click Settings.' },
+      { do: 'Choose the expense account, the payable account, when the expense is booked, and whether it is usually paid with payroll or by a payment voucher.' },
+    ] },
+  ], flows: ['commission-management'], terms: ['Commission', 'Sales target'], tips: ['Priority 1 goes first when two policies fit the same sale. Tick Another policy may pay on the same sale too to let both pay.'] },
+  'sales:commission-targets': { purpose: 'What each salesman should sell in each month. Commission policies and Sales Performance read the same targets.', steps: [
+    { title: 'Set the targets of a year', clicks: [
+      { do: 'Choose the year with the arrows.' },
+      { do: 'Click a salesman.' },
+      { do: 'Type each month, or type one amount and click Fill all, then click Save.', see: 'The year total and what was sold so far are in the table.' },
+    ] },
+    { title: 'Add another kind of target', clicks: [
+      { do: 'Under Targets, click New target for a team, a branch, gross profit, quantity or new customers.' },
+    ] },
+  ], flows: ['commission-management'], terms: ['Commission', 'Sales target'], tips: ['A month you have not set uses the standing monthly target from the Salesmen list.'] },
+  'sales:commission-processing': { purpose: 'Every sale that earns commission, what it earned and how far it has come.', steps: [
+    { title: 'Work commission out', clicks: [
+      { do: 'It is worked out by itself every hour. To do it now, click Work it out.' },
+      { do: 'Choose the period.' },
+      { do: 'Look at the preview: the commission now, after, and the difference.', see: 'Under it, the sales that earn nothing, and why.' },
+      { do: 'Click Save the figures.' },
+    ] },
+    { title: 'Check one sale', clicks: [
+      { do: 'Click a line.' },
+      { do: 'Read how the commission was worked out, item by item.', see: 'The four statuses: calculation, release, approval and payment.' },
+    ] },
+    { title: 'Send commission for approval', clicks: [
+      { do: 'Click Prepare for approval.' },
+      { do: 'Untick anyone who should wait, then click Save.', see: 'One draft sheet for each salesman, in Commission Approvals.' },
+    ] },
+    { title: 'Correct a commission by hand', clicks: [
+      { do: 'Click Adjust by hand.' },
+      { do: 'Choose the salesman, add or take off, the amount, and write the reason.' },
+      { do: 'Click Save.', see: 'The adjustment goes on the next sheet and is approved like the rest.' },
+    ] },
+    { title: 'Share a sale between salesmen', clicks: [
+      { do: 'Click the sale, then Share the sale.' },
+      { do: 'Add each salesman and their share, write the reason, and click Save.', see: 'The shares must come to 100%.' },
+    ] },
+    { title: 'Send a rejected commission again', clicks: [
+      { do: 'Click the sale, then Send again, and write the reason.' },
+    ] },
+  ], flows: ['commission-management'], terms: ['Commission', 'Sales target'], tips: ['Returns, credit notes and payments that bounce change the commission by themselves. If it was approved already, the difference waits for a new approval.'] },
+  'sales:commission-approvals': { purpose: 'Commission sheets, one for each salesman: submitted, then approved or rejected.', steps: [
+    { title: 'Submit a sheet', clicks: [
+      { do: 'Click the sheet and check the sales on it.' },
+      { do: 'Click Submit.', see: 'It follows the approval steps of Process Setup, then waits for the commission approval.' },
+    ] },
+    { title: 'Approve or reject', clicks: [
+      { do: 'Click the sheet, or tick several.' },
+      { do: 'Click Approve, or click Reject and write the reason.', see: 'Approved commission is owed to the salesman and can be paid.' },
+    ] },
+  ], flows: ['commission-management'], terms: ['Commission', 'Sales target'], tips: ['Nobody approves their own commission or a sheet they submitted, except an administrator.'] },
+  'sales:commission-settlements': { purpose: 'Pay approved commission, with payroll or from the bank. Each amount is paid once.', steps: [
+    { title: 'Pay approved commission', clicks: [
+      { do: 'Click Pay commission.' },
+      { do: 'Choose payroll or a payment voucher. For a voucher, choose the bank.' },
+      { do: 'Untick anyone you do not pay now, then click Save.' },
+      { do: 'Open the settlement and click Submit.', see: 'With payroll, it is on the next payroll run. With a voucher, it is paid and booked at once.' },
+    ] },
+    { title: 'Cancel a settlement', clicks: [
+      { do: 'Click the settlement, then Cancel the settlement, and write the reason.' },
+    ] },
+  ], flows: ['commission-management'], terms: ['Commission', 'Sales target'], tips: ['A salesman must be linked to an employee to be paid with payroll.'] },
+  'sales:commission-reports': { purpose: 'Every commission report in one place, with the same filters.', steps: [
+    { title: 'Open a report', clicks: [
+      { do: 'Choose the report, the period and the filters.' },
+      { do: 'Click a line to see the sales behind it.', see: 'Click a sale to see how it was worked out.' },
+      { do: 'Click Export for Excel, PDF or CSV.' },
+    ] },
+    { title: 'Give a salesman their statement', clicks: [
+      { do: 'Choose Salesman statement, the salesman and the period.' },
+      { do: 'Read what was owed at the start, approved, paid and owed at the end.', see: 'Export it as a PDF to hand it over.' },
+    ] },
+  ], flows: ['commission-management'], terms: ['Commission', 'Sales target'] },
+  'transactions:commission': { purpose: 'Every screen of Sales Commission Management: the dashboard, policies, targets, processing, approvals, settlements and reports.', steps: [
+    { title: 'Use it', clicks: [{ do: 'Click a screen to open it. Start with Commission Policies.' }] },
+  ], flows: ['commission-management'] },
   'sales:price-lists': { purpose: 'Different prices for different customers, such as wholesale, contractor or VIP. Quotations and orders start from the customer\'s list.', steps: [
     { title: 'Set up a list', clicks: [
       { do: 'Click New price list, name it and start from the standard prices plus or minus a percentage.' },
@@ -673,6 +786,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Tick the invoices being paid, or leave all unticked to settle the oldest first. Type the amount (empty means everything ticked, or everything owed).' },
       { do: 'Add the transfer reference or cheque number and click Save receipt, then Submit on the draft.', see: 'The receipt (RCT) is posted: bank debited, receivables credited, and each invoice\'s balance drops.' },
     ] },
+    { title: 'Find money received before the invoice', clicks: [{ do: 'Money taken before an invoice is a customer advance, not a receipt. When there are any, a line above this list says how much; click Open customer advances to see them.' }] },
     { title: 'Other ways in', clicks: [{ do: 'From a customer (Masters › Customers) click Receive payment, or from an invoice click Receive payment. Post-dated cheques go through Post-Dated Cheques.' }] },
   ], mistakes: ['Receiving foreign-currency invoices here: open the invoice and use its foreign-currency panel so the exchange difference is booked.'], flows: ['quote-to-cash', 'direct-invoice'] },
   'finance:cheques': { purpose: 'Post-dated cheques from customers and to suppliers. They settle invoices when received and reach the bank on their date.', steps: [
@@ -1191,8 +1305,8 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   'finance:payables-due': report('Supplier bills due today and overdue on a date, grouped by supplier with subtotals, ready to print or save as PDF for a payment run.', { extra: [{ do: 'Choose Due and overdue, Overdue only or All open, the date, supplier and branch. Print or PDF, or export CSV.' }] }),
   'finance:purchase-register': report('Every supplier bill in a period with its order and goods receipt, gross, line and bill discounts, net, VAT, total and payment status. Purchase returns are shown negative.', { extra: [{ do: 'Choose the dates and any supplier, branch, currency, item, status or invoice number. Switch to Detail by line for each item, unit, quantity and rate.' }] }),
   'procurement:grn-register': report('Every goods receipt in a period with the supplier delivery note, the orders it received, the warehouse, quantities, value, batches and how much is billed.', { extra: [{ do: 'Choose the dates and any supplier, branch, warehouse, item, billing state, GRN or batch number. Switch to Detail by line for each order line, unit and batch.' }] }),
-  'sales:register': report('Every sales document in a period on one page: enquiries, quotations, sales orders, delivery notes, invoices, returns and credit notes, and customer receipts, each with where it came from and what followed. Pick All or one type at the top; each type is totalled on its own.', { extra: [{ do: 'Choose the dates and any customer, branch, warehouse, salesperson, status, item, amount or text. Switch to By line for each item, quantity, unit, rate, discount and net. Tick rows to print or export only those.' }] }),
-  'procurement:register': report('Every purchase document in a period on one page: material requests, RFQs, purchase orders, goods receipts, bills, returns and debit notes, landed costs and supplier payments, each with where it came from and what followed. The Purchase bills and Goods receipts tabs are the detailed purchase and goods receipt registers.', { extra: [{ do: 'Choose the dates and any supplier, branch, warehouse, buyer, status, item, amount or text. Switch to By line for each item, quantity, unit, rate, discount and net. Tick rows to print or export only those.' }] }),
+  'sales:register': report('Every sales document in a period on one page: enquiries, quotations, sales orders, delivery notes, invoices, returns and credit notes, customer receipts and customer advances, each with where it came from and what followed. Each document shows the same status as on its own screen. Pick All or one type at the top; each type is totalled on its own.', { extra: [{ do: 'Choose the dates and any customer, branch, warehouse, salesperson, status, item, amount or text. Switch to By line for each item, quantity, unit, rate, discount and net. Tick rows to print or export only those.' }] }),
+  'procurement:register': report('Every purchase document in a period on one page: material requests, RFQs, purchase orders, goods receipts, bills, returns and debit notes, landed costs, supplier payments and supplier advances, each with where it came from and what followed. Each document shows the same status as on its own screen. The Purchase bills and Goods receipts tabs are the detailed purchase and goods receipt registers.', { extra: [{ do: 'Choose the dates and any supplier, branch, warehouse, buyer, status, item, amount or text. Switch to By line for each item, quantity, unit, rate, discount and net. Tick rows to print or export only those.' }] }),
   'finance:monthly-ageing': report('Open customer or supplier balances split by the month each invoice or bill was raised, with the overdue part.', { extra: [{ do: 'Switch between Receivables and Payables. Choose 3, 6 or 12 months.' }], terms: ['Monthly ageing'] }),
   'finance:amortization': { purpose: 'Spread costs paid in advance (rent, insurance, licences) over the months they cover.', steps: [
     { title: 'Set up and post', clicks: [
@@ -1704,7 +1818,7 @@ const MIXED_UNITS = (example: string, total: string): Click => ({ do: `On a line
 const DEC15_HELP: Record<string, Pick<ScreenHelp, 'steps'> & Partial<ScreenHelp>> = {
   'procurement:receipts': { steps: [
     { title: 'Read the goods receipts list', clicks: [
-      { do: 'Each goods receipt is one row, even when one truck brought goods for several purchase orders.', see: 'The PO column names every order on it, for example PO-0104, PO-0105, and Net value is the value of the whole receipt.' },
+      { do: 'Each goods receipt is one row, even when one truck brought goods for several purchase orders.', see: 'The PO column names every order on it, for example PO-0104, PO-0105, and Net (before VAT) is the value of the whole receipt. A receipt made without an order says Without an order.' },
       { do: 'The list does not show the items. To find a receipt by an item, type the item code or name in "Filter this list".', see: 'Only the receipts with that item stay in the list.' },
       { do: 'Click a row.', see: 'The goods receipt itself opens (not its purchase order), with every line and the order each line came from. Click an order number there to open that order.' },
     ] },
@@ -1730,7 +1844,7 @@ const DEC15_HELP: Record<string, Pick<ScreenHelp, 'steps'> & Partial<ScreenHelp>
       { do: 'Closed (billed): everything received is on a supplier bill. Awaiting approval and Cancelled are as before.', see: 'The tabs on the list filter by the same words.' },
     ] },
     { title: 'Change an order after goods came in', clicks: [
-      { do: 'Open the purchase order and click Edit order (the buyer, Finance and the Owner; not shown once everything is received and billed).' },
+      { do: 'Open the purchase order and click Edit (the buyer, Finance and the Owner; not shown once everything is received and billed).' },
       { do: 'Add items, raise a quantity, or change the expected date. A line with nothing received yet can also change its price, discount, unit or tax code.', see: 'Lines already received are marked: their price, unit and tax stay, and their quantity cannot go below what came in. Lines already on a supplier bill are locked.' },
       { do: 'Click Save changes.', see: 'The order shows Partially received again while added goods are to come, and the change is in its History.' },
     ] },

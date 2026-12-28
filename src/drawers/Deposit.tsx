@@ -1,3 +1,4 @@
+import { DocNotes } from '../components/DocNotes'
 import { useState } from 'react'
 import { Eye, Undo2 } from 'lucide-react'
 import { printView } from '../lib/printDoc'
@@ -99,7 +100,7 @@ export function DepositView({ side, id }: { side: Side; id: string }) {
   const openDocs = left > 0.004 ? (c ? invoicesForAdvance(d, c).map(i => ({ id: i.id, no: i.no, date: i.date, left: invoiceBalance(i) })) : recoverableBills(d, s!).map(b => ({ id: b.id, no: b.no, date: b.date, left: billBalance(b) }))) : []
   const page = cust ? ['finance', 'customer-advances'] as const : ['procurement', 'advances'] as const
   const allocate = (docId: string, no: string, amount: number) => void serverAct(() => applyPartyAdvanceOnServer(side, id, docId, amount), tf('{amt} set against {no}.', { amt: fmtAED(amount), no })).then(r => { if (r) setAmt({}) })
-  return <Drawer wide top={<AdvancePrint side={side} id={id} />} title={<>{a.no} <StatusBadge status={depositStatus(a.amount, used, refunded)} /></>} subtitle={<><ProfileLink type={cust ? 'customers' : 'suppliers'} id={c ? c.customerId : s!.supplierId} /> · {t(cust ? 'Customer deposit' : 'Supplier advance')}</>}
+  return <Drawer wide del={{ type: cust ? 'customer_advance' : 'supplier_advance', id }} top={<AdvancePrint side={side} id={id} />} title={<>{a.no} <StatusBadge status={depositStatus(a.amount, used, refunded)} /></>} subtitle={<><ProfileLink type={cust ? 'customers' : 'suppliers'} id={c ? c.customerId : s!.supplierId} /> · {t(cust ? 'Customer deposit' : 'Supplier advance')}</>}
     head={<DocFacts items={[['Date', fmtDate(a.date)], ['Amount', <b key="a">{fmtAED(a.amount)}</b>], [cust ? 'Allocated to invoices' : 'Recovered from bills', <span key="u" data-testid="deposit-allocated">{fmtAED(used)}</span>], ...(refunded > 0 ? [['Refunded', fmtAED(refunded)] as [string, string]] : []),
       ['Unallocated', <b key="l" data-testid="deposit-left">{fmtAED(left)}</b>], [cust ? 'Received into' : 'Paid from', d.accounts.find(x => x.code === a.bankAccount)?.name ?? (a.bankAccount || t('No bank: a credit held'))],
       ...(order ? [[cust ? 'Sales order' : 'Purchase order', order] as [string, string]] : []), ...(c?.vat ? [['VAT inside', fmtAED(c.vat)] as [string, string]] : []), ...(c?.ref ? [['Reference', c.ref] as [string, string]] : []), ...(a.note ? [['Note', a.note] as [string, string]] : [])]} />}
@@ -113,6 +114,7 @@ export function DepositView({ side, id }: { side: Side; id: string }) {
         : <p className="small muted">{t(cust ? 'No open invoices for this customer.' : 'No open bills from this supplier.')}</p>}
     </Section>}
     <RelatedDocs type={cust ? 'deposit' : 'advance'} id={id} />
+    <DocNotes kind={cust ? 'customer_advance' : 'supplier_advance'} id={id} />
     <RecordDetails ledger={can('finance', 'view')}>{can('finance', 'view') && <Section title="Finance posting"><ServerPostings sourceId={id} /></Section>}<History docId={id} /></RecordDetails>
   </Drawer>
 }

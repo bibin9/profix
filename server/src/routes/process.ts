@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { withCompany, type Tx } from '../db.js'
 import { audit } from '../audit.js'
 import { can, canBranch, seesStockCost, forbidden, notFound, badRequest, conflict, HttpError, type Principal } from '../access.js'
+import { rights } from '../commission/service.js'
 import { me } from '../app.js'
 import { CRM_POSITIONS, SALE_ORDERS, BUY_ORDERS, CATALOG, canonical, EVENTS, FLOWS, GATES, DOC_TYPES, STAFF_DOCS, WHOLE_COMPANY, MASTERS, MASTER_WHAT, TRIGGERS, isMaster, defaultDef, applyOverride, FIELDS, POSITIONS, testsOf, type ApprovalRule, type FieldId, type Flow, type Override, type DocType } from '../process/model.js'
 import * as proc from '../process/engine.js'
@@ -524,6 +525,7 @@ const now = { ...g, members: (await tx.query<{ user_id: string }>('SELECT user_i
     docType === 'quotation' || docType === 'sales_order' ? can(p, 'sales', 'create')
       : docType === 'purchase_order' ? can(p, 'procurement', 'create')
       : docType === 'payroll' ? can(p, 'hr', 'create') && p.branches === 'all'
+      : docType === 'commission' ? rights(p).process
       : isMaster(docType) ? false // sent by their own save, and again from their own panel
       : docType === 'material_request' ? can(p, 'procurement', 'create') || can(p, 'inventory', 'create')
       : docType === 'sales_return' ? can(p, 'finance', 'create') : docType === 'purchase_return' ? can(p, 'procurement', 'post') : can(p, 'inventory', 'post')

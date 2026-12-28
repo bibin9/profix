@@ -22,11 +22,11 @@ import { usePendingFiles } from '../components/Attachments'
 import { planPicks } from '../lib/payPick'
 
 /** invoiceIds: raised from a sales order with an amount due (UAT 11 Dec): its invoices come ticked, with the amount due. */
-export function ReceiptNew({ customerId, invoiceIds, draft }: { customerId?: string; invoiceIds?: string[]; draft?: DraftEdit }) {
+export function ReceiptNew({ customerId, invoiceIds, draft, start }: { customerId?: string; invoiceIds?: string[]; draft?: DraftEdit; /** 28 Dec: what Copy on a saved document starts it with */ start?: Record<string, unknown> }) {
   const { idx, act, openDrawer, busy, server, serverAct, prefs, branchesAllowed } = useApp()
   const d = idx.data
   // BR-104 stage 3: opened again from a saved draft, the form starts with what was saved
-  const df = (draft?.form ?? {}) as Partial<{ cust: string; branchId: string; bank: string; date: string; ref: string; ticked: string[]; amt: string | null; asAdvance: boolean; typed: Record<string, string> }>
+  const df = (draft?.form ?? start ?? {}) as Partial<{ cust: string; branchId: string; bank: string; date: string; ref: string; ticked: string[]; amt: string | null; asAdvance: boolean; typed: Record<string, string> }>
   const [cust, setCust] = useState(df.cust ?? customerId ?? '')
   // nothing to allocate (server): the branch the advance is held in, the one in view or the user's first
   const myBranches = d.branches.filter(b => branchesAllowed === 'all' || branchesAllowed.includes(b.id))
@@ -121,15 +121,15 @@ export function DocPick({ kind }: { kind: 'grn' | 'srn' | 'prn' }) {
       {/* 10 Dec: the way in without a source is a button of its own, first, not a link inside a note */}
       {server && (kind === 'srn' ? can('finance', 'create') : can('procurement', 'post')) && (alone || (kind === 'grn' && rows.length > 1)) && <div className="info-note" data-testid="pick-without">
         {alone && <p style={{ margin: '0 0 8px' }}>{kind === 'grn' ? tx('Goods came with no purchase order? Receive them straight away: choose the supplier and the items.') : kind === 'prn' ? tx('Goods going back that were not bought on a purchase order? Choose the supplier and the items.') : tx('Goods coming back that are not on an invoice here? Choose the customer and the items.')}</p>}
-        {alone && <Btn variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer(kind === 'grn' ? { kind: 'grn-new' } : { kind: 'ret-direct', for: kind }, true)} data-testid="pick-without-btn">
+        <div className="drawer-actions">{alone && <Btn variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer(kind === 'grn' ? { kind: 'grn-new' } : { kind: 'ret-direct', for: kind }, true)} data-testid="pick-without-btn">
           {kind === 'grn' ? tx('Receive without a purchase order') : kind === 'prn' ? tx('Return without a purchase order') : tx('Return without an invoice')}</Btn>}
         {/* BR-40: one delivery that brings goods of several open orders of one supplier */}
-        {kind === 'grn' && rows.length > 1 && <Btn icon={<PackageCheck size={16} />} onClick={() => openDrawer({ kind: 'grn-multi' }, true)} data-testid="pick-multi-btn" style={{ marginLeft: 8 }}>{tx('Receive several orders together')}</Btn>}
+        {kind === 'grn' && rows.length > 1 && <Btn icon={<PackageCheck size={16} />} onClick={() => openDrawer({ kind: 'grn-multi' }, true)} data-testid="pick-multi-btn">{tx('Receive several orders together')}</Btn>}
         {/* Phase 3: goods back from several invoices of a customer, or on several orders of a supplier, in one step */}
-        {kind !== 'grn' && rows.length > 1 && <Btn icon={<Undo2 size={16} />} onClick={() => openDrawer({ kind: 'return-multi', side: kind === 'srn' ? 'customer' : 'supplier' }, true)} data-testid="pick-multi-btn" style={{ marginLeft: 8 }}>{kind === 'srn' ? tx('Return from several invoices') : tx('Return on several orders')}</Btn>}</div>}
+        {kind !== 'grn' && rows.length > 1 && <Btn icon={<Undo2 size={16} />} onClick={() => openDrawer({ kind: 'return-multi', side: kind === 'srn' ? 'customer' : 'supplier' }, true)} data-testid="pick-multi-btn">{kind === 'srn' ? tx('Return from several invoices') : tx('Return on several orders')}</Btn>}</div></div>}
       {server && (kind === 'srn' ? can('finance', 'create') : can('procurement', 'post')) && alone && <p className="small muted" data-testid="pick-or">{kind === 'srn' ? tx('Or choose the invoice the goods were sold on (optional):') : kind === 'grn' ? tx('Or choose the purchase order the goods came in on (optional):') : tx('Or choose the purchase order whose goods go back (optional):')}</p>}
       <div className="toolbar slim"><input value={q} onChange={e => setQ(e.target.value)} placeholder={tAttr('Filter by number, party or item')} aria-label={tAttr('Filter')} data-testid="pick-filter" autoFocus /><span className="chips-count">{tf('{n} to choose from', { n: matched.length })}{matched.length > shown.length ? ` · ${tf('the newest {n} shown: type to find another', { n: shown.length })}` : ''}</span></div>
-      {shown.length ? <table data-qcols="4" className="dt" data-testid="pick-list"><thead><tr><th>{tx(kind === 'srn' ? 'Invoice' : 'Purchase order')}</th><th>{tx('Date')}</th><th>{tx(kind === 'srn' ? 'Customer' : 'Supplier')}</th><th>{tx(kind === 'grn' ? 'Still to receive' : 'Can be returned')}</th></tr></thead>
+      {shown.length ? <table data-qcols="4" className="dt dt-stack" data-testid="pick-list"><thead><tr><th>{tx(kind === 'srn' ? 'Invoice' : 'Purchase order')}</th><th>{tx('Date')}</th><th>{tx(kind === 'srn' ? 'Customer' : 'Supplier')}</th><th>{tx(kind === 'grn' ? 'Still to receive' : 'Can be returned')}</th></tr></thead>
         <tbody>{shown.map(r => <tr key={r.id} className="clickable" onClick={() => go(r.id)} data-testid={`pick-${r.no}`}><td className="link">{r.no}</td><td>{fmtDate(r.date)}</td><td>{r.who}</td><td className="small">{r.what}</td></tr>)}</tbody></table>
         : <p className="muted">{kind === 'grn' ? alone ? tx('No purchase order is waiting for goods. Raise a purchase order first.') : tx('No billed purchase order is waiting for goods. An order shows here once its supplier bill is in.') : tx('Nothing that can be returned.')}</p>}
     </Drawer>

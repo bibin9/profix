@@ -167,7 +167,7 @@ export const WORKFLOWS: Workflow[] = [
       ] },
       { title: 'Or order directly', screen: 'procurement:orders', clicks: [
         { do: 'Click New purchase order, choose the supplier and the warehouse to deliver to.' },
-        { do: 'Add items, quantities and prices, set the expected date and click Save.', see: 'It is kept as a Draft. Nothing is ordered yet, and Edit order is there if something is wrong.' },
+        { do: 'Add items, quantities and prices, set the expected date and click Save.', see: 'It is kept as a Draft. Nothing is ordered yet, and Edit is there if something is wrong.' },
         { do: 'Click Submit.', see: 'The PO shows as Pending receipt. Large orders may wait for approval first.' },
       ] },
       { title: 'Receive the goods (GRN)', screen: 'procurement:orders', clicks: [
@@ -471,6 +471,27 @@ export const WORKFLOWS: Workflow[] = [
         { do: 'Run that month\'s payroll as usual.', see: 'The Commission column shows each salesperson\'s amount; the journal books it to Sales Commissions.' },
       ] },
     ] },
+  { id: 'commission-management', area: 'Selling', title: 'Commission by policy, from the sale to the payment', who: 'Sales manager, then Finance and HR', minEdition: 'business',
+    intro: 'The company sets its own commission policies. Commission is worked out from the invoices, released when the policy says so, approved, and paid once.',
+    steps: [
+      { title: 'Set the policy', screen: 'sales:commission-policies', clicks: [
+        { do: 'Click New policy, choose a template and fill in your rates.', see: 'The policy is saved as a draft.' },
+        { do: 'Click Test it to see what it would have paid, then Activate.' },
+      ] },
+      { title: 'Set the targets', screen: 'sales:commission-targets', clicks: [
+        { do: 'Click a salesman and type the months. Skip this if no policy uses a target.' },
+      ] },
+      { title: 'Prepare the commission', screen: 'sales:commission-processing', clicks: [
+        { do: 'Check the sales of the period, then click Prepare for approval.', see: 'One draft sheet for each salesman.' },
+      ] },
+      { title: 'Submit and approve', screen: 'sales:commission-approvals', clicks: [
+        { do: 'Click the sheet and click Submit.' },
+        { do: 'The approver clicks Approve.', see: 'The commission is owed to the salesman.' },
+      ] },
+      { title: 'Pay it', screen: 'sales:commission-settlements', clicks: [
+        { do: 'Click Pay commission, choose payroll or a payment voucher, click Save, then Submit.', see: 'With payroll, the next payroll run has it in the Commission column.' },
+      ] },
+    ] },
   { id: 'muster', area: 'People', title: 'Site muster to project cost and payroll', who: 'Foreman, site engineer, then HR', industries: ['services', 'contracting'], minEdition: 'business',
     intro: 'Every day the foreman takes the muster of the crew on each site. Approved sheets put the hours on the project and the attendance into payroll.',
     steps: [
@@ -545,7 +566,7 @@ export const WORKFLOWS: Workflow[] = [
     steps: [
       { title: 'Claim', screen: 'hr:claims', clicks: [
         { do: 'Click New claim, add each expense with its amount and click Save.', see: 'It is kept as a draft under the Draft tab.' },
-        { do: 'Click Submit.', see: 'It goes to Finance to approve.' },
+        { do: 'Click Submit.', see: 'It goes to Finance to approve. It has no Edit from then on: to change it, copy it into a new claim and delete the old one.' },
       ] },
       { title: 'Approve and reimburse', screen: 'hr:claims', clicks: [
         { do: 'Finance clicks Approve (or Reject), then reimburses it.', see: 'The claim shows Paid.' },
