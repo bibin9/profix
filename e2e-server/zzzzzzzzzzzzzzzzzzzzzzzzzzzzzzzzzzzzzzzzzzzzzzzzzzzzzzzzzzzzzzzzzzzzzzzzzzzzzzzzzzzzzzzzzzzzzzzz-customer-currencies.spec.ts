@@ -112,7 +112,7 @@ test('owner: AED on the list is offered, and a quotation and an enquiry\'s quota
   const newest = async () => (await get(page, '/quotations')).filter(isC).sort((a, b) => String(b.docNo).localeCompare(String(a.docNo)))[0]
   expect((await get<Row>(page, `/quotations/${(await newest()).id}`)).currency ?? 'AED').toBe('AED')
   await page.goto('/#/sales/invoices'); await expect(page.getByTestId('inv-new')).toBeVisible(); await page.goto('/#/sales/quotations')
-  await page.getByTestId('quote-new').click(); await page.getByTestId('qn-mode-enquiry').click(); await page.getByTestId('qn-enq-customer').selectOption(enq.customerId); await page.getByTestId('qn-enquiry').selectOption(enq.id)
+  await page.getByTestId('quote-new').click(); await page.getByTestId('qn-mode-enquiry').click(); await page.getByTestId('qn-enq-customer').selectOption(c.id); await page.getByTestId('qn-enquiry').selectOption(enq.id)
   await expect(sel).toHaveValue('EUR'); await sel.selectOption('USD'); await shot(page, '08-owner-quotation-from-enquiry', sel)
   await page.getByTestId('qn-save').click(); await expect(page.locator('.toast').last()).toContainText(/QT-/)
   expect((await get<Row>(page, `/quotations/${(await newest()).id}`)).currency).toBe('USD')
