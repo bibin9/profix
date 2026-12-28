@@ -5059,3 +5059,14 @@ ul.cm-wrong { padding-inline-start: 18px; }
   .cm-rates td { padding: 0; } .cm-rates td:nth-child(1), .cm-rates td:nth-child(2) { grid-column: 1 / -1; }
   .cm-grid td { padding: 3px; }
 }
+
+/* 28 Dec: a saved document on a phone. Its steps stand above the document, and with several of them on a small phone they took
+   all the room: the document had no height left to scroll in, and the delete links lay over the last buttons. The whole panel
+   scrolls instead, under its title, and the delete links come at the end of the document. */
+@media (max-width: 760px) {
+  .drawer:has(> .drawer-next) { overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
+  .drawer:has(> .drawer-next) > .drawer-head, .drawer:has(> .drawer-next) > .drawer-strip, .drawer:has(> .drawer-next) > .drawer-foot { flex: 0 0 auto; }
+  .drawer:has(> .drawer-next) > .drawer-head { position: sticky; top: 0; z-index: 6; background: var(--card); }
+  .drawer:has(> .drawer-next) > .drawer-body { flex: 1 0 auto; overflow: visible; }
+  .drawer:has(> .drawer-next) > .drawer-foot:not(.drawer-next) { position: static; }
+}
