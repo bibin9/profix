@@ -1,3 +1,4 @@
+import { DocNotes } from '../components/DocNotes'
 /* BR-104 stage 3 (20 Dec BRD; PROfix save concept): a posting document saved as a draft.
  * Save on an invoice, delivery note, return, goods receipt, bill, receipt, payment, journal, cheque, stock entry, landed
  * cost, stock count, expense claim or leave request keeps it here; nothing moves in stock or the ledger. This panel opens in place of the form, with the next step:
@@ -350,6 +351,7 @@ export function PostingDraftView({ id }: { id: string }) {
         {/* a claim and a leave request hold no files of their own to carry them to, so none are asked for on the draft */}
         {!staff && <Attachments docType="posting_draft" docId={d.id} canAdd={may('edit')} />}
         {/* the same last section as every saved document: nothing is posted yet, so only who saved and changed it */}
+        <DocNotes kind="posting_draft" id={d.id} />
         <RecordDetails ledger={false}><History docId={d.id} kind="posting_draft" /></RecordDetails>
       </div>
       {ask && <Modal title={tf('Delete draft {no}?', { no: d.draftNo })} onClose={() => setAsk(false)} testid="pdraft-delete-ask"

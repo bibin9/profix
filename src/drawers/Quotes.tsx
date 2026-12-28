@@ -1,3 +1,4 @@
+import { DocNotes } from '../components/DocNotes'
 import { RelatedDocs } from './Related'
 import { BranchField, firstStore, OwnerField, useBranchName, useMeAsOwner, type BranchPick } from '../components/CrmFields'
 import { ItemCols, ItemHeads } from '../components/ItemFacts'
@@ -106,6 +107,7 @@ export function EnquiryView({ id }: { id: string }) {
       {/* BRD v1.3, BR-79: the documents dropbox on the enquiry too (the customer's request, drawings, an LPO) */}
       <Attachments docType="enquiry" docId={e.id} canAdd={can('sales', 'create')} />
       <RelatedDocs type="enquiry" id={e.id} />
+      <DocNotes kind="enquiry" id={e.id} />
       <RecordDetails ledger={false}><History docId={e.id} kind="enquiry" /></RecordDetails>
     </Drawer>
   )
@@ -393,6 +395,7 @@ export function QuoteView({ id }: { id: string }) {
         <tbody>{q.versions.map(v => { const own = v.id === q.id; return <tr key={v.id}><td>{own ? <b>{v.no}</b> : <button type="button" className="link" onClick={() => openDrawer({ kind: 'quote', id: v.id })} data-testid={`quote-version-${v.no}`}>{v.no}</button>}</td><td data-stack-label={tx('Date')}>{fmtDate(v.date)}</td><td data-stack-label={tx('Total')} className="num">{fmtAED(own ? total : v.total)}</td><td data-stack-label={tx('Status')}><StatusBadge status={own ? st : idx.data.quotations.find(x => x.id === v.id)?.status ?? v.status} /></td></tr> })}</tbody></table></Section>}
       <Attachments docType="quotation" docId={q.id} canAdd={can('sales', 'create')} />
       <RelatedDocs type="quote" id={q.id} />
+      <DocNotes kind="quotation" id={q.id} />
       <RecordDetails ledger={false}><History docId={q.id} kind="quotation" /></RecordDetails>
       {q.validUntil < today() && q.status === 'Sent' && <p className="muted small">{tx('This quotation has passed its validity date.')}</p>}
     </Drawer>

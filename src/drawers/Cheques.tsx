@@ -1,3 +1,4 @@
+import { DocNotes } from '../components/DocNotes'
 import { ProgressStrip, type OwnStep } from './ProgressPanel'
 import { tAttr, tf } from '../lib/i18n'
 import { useState } from 'react'
@@ -65,6 +66,7 @@ export function PDCView({ id }: { id: string }) {
         <Field label="Reason"><input value={reason} onChange={e => setReason(e.target.value)} placeholder={tAttr('Replaced by a bank transfer…')} data-testid="pdc-reason" /></Field>
         <Btn perm={['finance', 'post']} variant="danger" disabled={busy} onClick={() => step('cancel', d => cancelPDC(d, c.id, reason, t, user.id), `${c.no} cancelled. The bills are open again.`, { reason })} data-testid="pdc-cancel">Cancel cheque</Btn>
       </Section>}
+      <DocNotes kind="pdc" id={c.id} />
       <RecordDetails><Section title="Finance posting"><Postings sourceId={c.id} /></Section>
       <History docId={c.id} kind="pdc" /></RecordDetails>
     </Drawer>

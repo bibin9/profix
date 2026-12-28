@@ -1,3 +1,4 @@
+import { DocNotes } from '../components/DocNotes'
 import { Packs } from '../components/Packs'
 import { BatchBoxes, LotLines } from '../components/BatchBoxes'
 import { takesBatch, type Lot } from '../lib/lots'
@@ -381,6 +382,7 @@ export function ItemDrawer({ sku }: { sku: string }) {
       </Section>
       <Attachments docType="item" docId={it.sku} canAdd={can('inventory', 'create')} />
       <CustomFieldsSection doctype="item" id={it.sku} perm={['inventory', 'create']} />
+      <DocNotes kind="item" id={it.sku} />
       </div>
     </Drawer>
   )
@@ -575,6 +577,7 @@ export function TransferView({ id }: { id: string }) {
       </Section>
       <Attachments docType="transfer" docId={t.id} canAdd={can('inventory', 'create')} />
       <RelatedDocs type="transfer" id={t.id} />
+      <DocNotes kind="transfer" id={t.id} />
       <RecordDetails><Section title={productWording('Finance posting (illustrative)')}>{server && can('finance', 'view') ? <ServerPostings sourceId={t.id} empty={tx(t.dispatch ? 'No finance postings for this transfer.' : 'Nothing posts until the transfer is dispatched: then its value moves from stock to goods in transit.')} />
         : server ? <p className="muted small" data-testid="postings-where">{tx(t.dispatch ? (t.status === 'In Transit' ? 'Its dispatch is posted to the ledger: the value moved from stock to goods in transit. The receipt posts when the goods arrive. The ledger itself is open to Finance.' : 'Its dispatch and receipt are posted to the ledger under this transfer\'s number. The ledger itself is open to Finance.') : 'Nothing posts until the transfer is dispatched: then its value moves from stock to goods in transit.')}</p>
         : <Postings sourceId={t.id} empty={t.dispatch ? undefined : 'Nothing posts until the transfer is dispatched: then its value moves from stock to goods in transit.'} />}</Section>
@@ -878,6 +881,7 @@ export function POView({ id, draft }: { id: string; draft?: DraftEdit }) {
       <CustomFieldsSection doctype="po" id={po.id} perm={['procurement', 'create']} />
       <Attachments docType="purchase_order" docId={po.id} canAdd={can('procurement', 'create')} />
       <RelatedDocs type="po" id={po.id} />
+      <DocNotes kind="purchase_order" id={po.id} />
       <RecordDetails><Section title={productWording('Finance posting (illustrative)')}>{(() => {
         // UAT 11 Dec (5c): the order posts nothing itself; its goods receipts, bills and the payments of those bills do
         const poBills = idx.data.bills.filter(b => b.poId === po.id || !!b.poIds?.includes(po.id))
@@ -1523,6 +1527,7 @@ export function SOView({ id, draft }: { id: string; draft?: DraftEdit }) {
       {/* BRD v1.3, BR-79: the signed delivery note and other papers, on each delivery note of the order */}
       {server && <DeliveryNoteDocs notes={dels.map(x => ({ id: x.event.id, no: x.event.no }))} />}
       <RelatedDocs type="so" id={so.id} />
+      <DocNotes kind="sales_order" id={so.id} />
       <RecordDetails><Section title={productWording('Finance posting (illustrative)')}>{(() => {
         // UAT 11 Dec (5c): the order posts nothing itself; its delivery notes, invoices and the receipts against them do
         const docs = chainPostingDocs({ deliveries: dels.map(x => ({ id: x.event.id, no: x.event.no })), invoices: invs, payments: idx.data.payments.filter(x => x.kind === 'receipt') }).map(linkOpen)
@@ -1670,6 +1675,7 @@ export function InvoiceView({ id, draft }: { id: string; draft?: DraftEdit }) {
       {server && detail && <DeliveryNoteDocs notes={detail.deliveries.map(x => ({ id: x.id, no: x.docNo }))} />}
       <RelatedDocs type="invoice" id={inv.id} />
       {/* 17 Dec: the invoice shows its own ledger entries too, as every posted document does (16 Dec, 7.1); for a user who may see the ledger */}
+      <DocNotes kind="sales_invoice" id={inv.id} />
       {(() => { const ledger = !server || can('finance', 'view'); return <RecordDetails ledger={ledger}>{ledger && <Section title={productWording('Finance posting (illustrative)')}>{server ? <ServerPostings sourceId={inv.id} /> : <Postings sourceId={inv.id} />}</Section>}
         <History docId={inv.id} kind="sales_invoice" /></RecordDetails> })()}
     </Drawer>

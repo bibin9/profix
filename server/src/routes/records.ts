@@ -436,6 +436,8 @@ export async function checkDelete(tx: Tx, p: Principal, type: string, id: string
       remove: async () => {
         for (const t of m.own) await tx.query(`DELETE FROM ${t} WHERE company_id=$1 AND ${t === 'price_list_price' ? 'list_id' : t === 'customer_price' ? 'customer_group_id' : t.startsWith('item') ? 'sku' : 'party_id'}=$2`, [p.companyId, row[m.key]])
         for (const z of m.zeroRows ?? []) await tx.query(`DELETE FROM ${z.table} WHERE company_id=$1 AND ${m.table === 'item' ? 'sku' : 'wh'}=$2`, [p.companyId, row[m.key]])
+        // its notes go with it: an item made again under the same SKU starts without them
+        await tx.query('DELETE FROM document_note WHERE company_id=$1 AND doc_type=$2 AND doc_id=$3', [p.companyId, type, row[m.key]])
         await tx.query(`DELETE FROM ${m.table} WHERE company_id=$1 AND ${m.key}=$2`, [p.companyId, row[m.key]])
         await m.also?.(tx, p, row)
       } }
