@@ -32,7 +32,7 @@ import { purchaseOrderTotal, quotationTotal, salesOrderTotal } from '../lib/docT
 import { billBalance, billStatus } from '../lib/accounting'
 import { invoiceStatus } from '../lib/selling'
 import { allowedCurrencies } from '../lib/currency'
-import { countryName, salesmenOf } from '../lib/trade'
+import { salesmenOf } from '../lib/trade'
 import { fmtAED, fmtDate, today, cx, currencyCode } from '../lib/util'
 import { customerStage } from '../lib/partyStage'
 import { phoneShown } from '../lib/phone'
@@ -40,14 +40,11 @@ import { partyShownName, vatStatusLabel, vatStatusOf } from '../lib/partyRules'
 import { poStatusOf } from '../lib/docFacts'
 import type { Data, Party } from '../lib/types'
 import { FreezeButton, FrozenBanner } from './PartyRating'
+import { addressLine } from './PartyDetails'
 
 export type ProfileOf = { type: 'customers' | 'suppliers'; id: string } | { type: 'items'; id: string }
 type Side = 'customers' | 'suppliers'
 
-/** The main address on one line, as it is written on an envelope. */
-function addressLine(d: Data, p: Party): string {
-  return [p.address, p.address2, p.area, cityOf(d, p), p.state !== cityOf(d, p) && p.state, p.poBox && `${tx('PO Box')} ${p.poBox}`, p.postalCode, p.country && tx(countryName(p.country))].filter(Boolean).join(', ')
-}
 const cityOf = (d: Data, p: Party) => listName(d, 'city', p.city)
 /** The salesman on the customer, or the one whose employee record looks after them. */
 function salesmanOf(d: Data, p: Party): string {

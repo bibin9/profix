@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { billForOrder } from './pick-order'
 import { completeTax, partyTab } from './party-helpers'
 import { addItem } from './add-item'
 import { pickFirst } from './first-party'
@@ -112,8 +113,7 @@ test('UAE trader: sets up a new floodlight and an installation service, orders 2
 
   // the supplier's bill against the order, then half paid
   await page.keyboard.press('F9')
-  const opt = await page.getByTestId('bill-po').locator('option', { hasText: po.docNo }).getAttribute('value')
-  await page.getByTestId('bill-po').selectOption(opt!)
+  await billForOrder(page, po.docNo)
   const ref = `CC-${T}`
   await page.getByTestId('bill-ref').fill(ref)
   await shot(page, 'trader', 'bill-from-po')
