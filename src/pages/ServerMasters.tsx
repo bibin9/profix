@@ -1,3 +1,4 @@
+import { listHelpAt } from '../lib/help/formHelp'
 import { t as tx } from '../lib/i18n'
 import { CategoryTree } from './ItemCategories'
 import { DateSlicer } from '../components/DateSlicer'
@@ -57,7 +58,7 @@ export function ListMaster({ list, title, heading, counts }: { list: string; tit
         } },
       ]} rows={rows.map(v => ({ _id: v.code, name: v.name, code: v.code, parent: parentDef ? listName(d, parentDef.list, v.parent) : '', n: counts?.(v.code) ?? 0, status: v.active ? 'Active' : 'Switched off', active: v.active }))}
         empty={`No ${label.toLowerCase()} yet.`} /></div>
-      {nw && <Modal title={`New ${one}`} onClose={() => setNw(null)} actions={<><Btn onClick={() => setNw(null)}>Cancel</Btn>
+      {nw && <Modal help={listHelpAt(list)} title={`New ${one}`} onClose={() => setNw(null)} actions={<><Btn onClick={() => setNw(null)}>Cancel</Btn>
         <Btn disabled={!nw.name.trim() || (def.enterCode && !nw.code.trim()) || (!!parentDef && !nw.parent)} onClick={() => add(true)} data-testid={`lm-${list}-save-again`}>Save and add another</Btn>
         <Btn variant="primary" disabled={!nw.name.trim() || (def.enterCode && !nw.code.trim()) || (!!parentDef && !nw.parent)} onClick={() => add()} data-testid={`lm-${list}-save`}>Add</Btn></>}>
         <div className="form-grid flat">
@@ -208,7 +209,7 @@ export function OwnListsPage() {
           onRowClick={r => setOpen(String(r._id))} empty="No lists of your own yet." /></div>
       </Section>
       {cur && <ListMaster key={cur.list} list={cur.list} heading={`${cur.label}: its values`} />}
-      {nw && <Modal title="New list" onClose={() => setNw(null)} actions={<><Btn onClick={() => setNw(null)}>Cancel</Btn><Btn variant="primary" disabled={!nw.label.trim()} onClick={add} data-testid="ol-save">Make the list</Btn></>}>
+      {nw && <Modal help="settings:lists#Make a list" title="New list" onClose={() => setNw(null)} actions={<><Btn onClick={() => setNw(null)}>Cancel</Btn><Btn variant="primary" disabled={!nw.label.trim()} onClick={add} data-testid="ol-save">Make the list</Btn></>}>
         <div className="form-grid flat">
           <Field label="Name of the list" required hint="For example Warranty, Season, Sales region"><input autoFocus value={nw.label} onChange={e => setNw({ ...nw, label: e.target.value })} data-testid="ol-label" /></Field>
           <div className="field"><FieldLabel text="Show it on" />{ON.map(([k, lbl]) => <label key={k} className="check-row"><input type="checkbox" checked={nw.appliesTo.includes(k)} onChange={e => setNw({ ...nw, appliesTo: e.target.checked ? [...nw.appliesTo, k] : nw.appliesTo.filter(x => x !== k) })} data-testid={`ol-on-${k}`} /> {lbl}</label>)}</div>
@@ -254,7 +255,7 @@ export function BankAccountsPage() {
           empty="No bank accounts yet." /></div>
         {!banks.length && <p className="small muted">Total {fmtAED(0)}</p>}
       </Section>
-      {form && <Modal entry title={form.cur ? `Edit ${form.cur.bankName}` : 'New bank account'} onClose={() => setForm(null)} actions={<><Btn onClick={() => setForm(null)}>Cancel</Btn>
+      {form && <Modal help="finance:bank-accounts#Add a bank account" entry title={form.cur ? `Edit ${form.cur.bankName}` : 'New bank account'} onClose={() => setForm(null)} actions={<><Btn onClick={() => setForm(null)}>Cancel</Btn>
         {!form.cur && <Btn disabled={!form.f.bankName.trim()} onClick={() => save(true)} data-testid="bank-save-again">Save and add another</Btn>}
         <Btn variant="primary" disabled={!form.f.bankName.trim()} onClick={() => save()} data-testid="bank-save">{form.cur ? 'Save changes' : 'Add bank account'}</Btn></>}>
         <BankFields f={form.f} set={set} setF={p => setForm(x => x && ({ ...x, f: { ...x.f, ...p } }))} isNew={!form.cur} unlinked={unlinked} closed={!form.active} setClosed={c => setForm(x => x && ({ ...x, active: !c }))} />
@@ -372,7 +373,7 @@ export function IntercoServerPage() {
         <div data-testid="icx-nettings"><DataTable tools compact cols={[{ key: 'no', label: 'Netting' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'peer', label: 'With' }, { key: 'amount', label: 'Amount', type: 'aed', total: true }]}
           rows={v!.nettings.map(n => ({ _id: n.id, no: n.docNo, date: n.date, peer: n.peerName, amount: Number(n.amount) }))} /></div>
       </Section>}
-      {ch && <Modal entry title="New inter-company charge" onClose={() => setCh(null)} actions={<><Btn variant="primary" disabled={!ch.memo.trim() || !(Number(ch.net) > 0)} onClick={raise} data-testid="icx-save">Raise charge</Btn><FormCtl dirty={!!(ch.memo || ch.net || !ch.vat || ch.date !== today() || ch.branchId)} onReset={() => setCh({ toCompanyId: ch.toCompanyId, memo: '', net: '', vat: true, date: today() })} onCancel={() => setCh(null)} /></>}>
+      {ch && <Modal help="settings:organization" entry title="New inter-company charge" onClose={() => setCh(null)} actions={<><Btn variant="primary" disabled={!ch.memo.trim() || !(Number(ch.net) > 0)} onClick={raise} data-testid="icx-save">Raise charge</Btn><FormCtl dirty={!!(ch.memo || ch.net || !ch.vat || ch.date !== today() || ch.branchId)} onReset={() => setCh({ toCompanyId: ch.toCompanyId, memo: '', net: '', vat: true, date: today() })} onCancel={() => setCh(null)} /></>}>
         <div className="form-grid flat">
           <Field label="Charge to"><select value={ch.toCompanyId} onChange={e => setCh({ ...ch, toCompanyId: e.target.value })} data-testid="icx-to">{postable.map(p => <option key={p.companyId} value={p.companyId}>{p.name}</option>)}</select></Field>
           <Field label="Date"><input type="date" value={ch.date} max={today()} onChange={e => setCh({ ...ch, date: e.target.value })} data-testid="icx-date" /></Field>

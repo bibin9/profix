@@ -1,3 +1,4 @@
+import { FormHelp } from '../components/FormHelp'
 import { ProgressButton, payrollSteps } from '../drawers/ProgressPanel'
 import { t as tr, tCount, tf, tAttr } from '../lib/i18n'
 import { DateSlicer } from '../components/DateSlicer'
@@ -57,7 +58,7 @@ export function EmployeeForm({ initial, id, users, onClose, onSaved, onAnother }
   const bad = (doc: DocName) => tried && held && noDate.includes(doc) ? 'input-bad' : undefined
   const save = (again = false) => held ? setTried(true) : void serverAct(() => id ? updateEmployeeOnServer(id, toIn(f)).then(() => ({ id, empNo: '' })) : createEmployeeOnServer(toIn(f)), r => id ? tf('{name} saved.', { name: f.name }) : tf('{name} added as {no}.', { name: f.name, no: r.empNo })).then(r => { if (!r) return; if (again && onAnother) { setF(initial); setTried(false); onAnother(r.id) } else onSaved(r.id) })
   return (
-    <Section title={id ? `Edit ${initial.name}` : 'New employee'} actions={<Btn onClick={onClose}>Cancel</Btn>}>
+    <Section title={id ? `Edit ${initial.name}` : 'New employee'} actions={<><FormHelp title={id ? `Edit ${initial.name}` : 'New employee'} help="hr:employees#Add an employee" /><Btn onClick={onClose}>Cancel</Btn></>}>
       <div data-testid="emp-form">
         <div className="form-grid">
           <Field label="Full name (as on passport)" required><input value={f.name} onChange={set('name')} data-testid="emp-name" /></Field>
@@ -290,7 +291,7 @@ function ServerMissionVisas({ onDone }: { onDone: () => void }) {
         { key: 'left', label: 'Days left', type: 'num', render: r => r.until === '' ? '—' : <b className={n(r.left as number) < 15 ? 'neg' : ''}>{n(r.left as number)}</b> },
         { key: 'x', label: '', noSort: true, noCsv: true, render: r => r.renewed ? <span className="small muted">{tr('Renewed once')}</span> : d.canEdit && r.until !== '' ? <Btn size="sm" disabled={busy} data-testid={`mv-renew-${r.no}`}
           onClick={() => void serverAct(() => renewMissionOnServer(String(r._id)), x => tf('Mission visa for {name} renewed to {date}.', { name: x.name, date: fmtDate(x.until) })).then(x => { if (x) { load(); onDone() } })}>Renew 90 days</Btn> : null }]} /></div>
-    {f && <Modal title={tr('Start mission visa')} onClose={() => setF(null)} actions={<><Btn variant="primary" disabled={busy || !f.empId || !f.projectId || !f.start} data-testid="mv-start"
+    {f && <Modal help="hr:documents#Stay ahead" title={tr('Start mission visa')} onClose={() => setF(null)} actions={<><Btn variant="primary" disabled={busy || !f.empId || !f.projectId || !f.start} data-testid="mv-start"
       onClick={() => void serverAct(() => startMissionOnServer(f.empId, { projectId: f.projectId, start: f.start }), x => tf('Mission visa for {name} runs to {date}.', { name: x.name, date: fmtDate(x.until) })).then(x => { if (x) { setF(null); load(); onDone() } })}>Start mission visa</Btn><Btn onClick={() => setF(null)}>Cancel</Btn></>}>
       <div className="form-grid" data-testid="mv-form">
         <Field label="Worker" required><EmployeeSelect value={f.empId} onChange={empId => setF({ ...f, empId })} none={tr('Choose…')} employees={emps.filter(e => !on.has(e.id)).map(e => ({ id: e.id, name: e.name, detail: e.designation || undefined }))} testid="mv-emp" /></Field>

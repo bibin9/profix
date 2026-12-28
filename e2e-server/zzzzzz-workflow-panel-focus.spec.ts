@@ -99,7 +99,9 @@ test('My Tasks: the review panel of a leave request, and the reason asked over i
   await signIn(page, 'mariam')
   const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10)
   const emp = ((await (await page.request.get('/api/employees')).json()).rows as { id: string; status: string; onLeave: boolean }[]).find(e => e.status === 'Active' && !e.onLeave)!
-  const r = await page.request.post('/api/leaves', { data: { empId: emp.id, type: 'Unpaid', from: day(40), to: day(41), reason: 'Panel focus' } }); expect(r.ok(), await r.text()).toBe(true)
+  // a working day: 40 days on is a weekend on some days of the week, and a leave of weekend days only is refused
+  const workDay = [40, 41, 42, 43].map(day).find(d => ![0, 6].includes(new Date(`${d}T00:00:00Z`).getUTCDay()))!
+  const r = await page.request.post('/api/leaves', { data: { empId: emp.id, type: 'Unpaid', from: workDay, to: workDay, reason: 'Panel focus' } }); expect(r.ok(), await r.text()).toBe(true)
   await signIn(page); await page.goto('/#/reports/approvals')
   const b = page.locator('button[data-testid^=pa-open-]').first(), p = page.getByTestId('pa-review'); await expect(b).toBeVisible({ timeout: 20_000 })
   for (const how of ['mouse', 'keys'] as const) { await press(b, how); await expect(p).toBeVisible(); expect(await inTop(page)).toBe(true); await page.keyboard.press('Escape'); await expect(p).toHaveCount(0); await expect(b).toBeFocused() }

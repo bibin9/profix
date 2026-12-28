@@ -70,7 +70,7 @@ export function ServerCompaniesPage() {
         <p className="muted small">Each company's figures come from its own books; amounts between group companies are not netted off yet.{sum.hidden > 0 ? ` ${sum.hidden} compan${sum.hidden === 1 ? 'y' : 'ies'} where you have no finance access ${sum.hidden === 1 ? 'is' : 'are'} left out.` : ''}</p>
       </Section>}
       {!isOwner && <p className="demo-note">Only an Owner can add a company.</p>}
-      {adding && <Modal entry title="Add company" onClose={() => setAdding(false)}
+      {adding && <Modal help="settings:organization#Another company" entry title="Add company" onClose={() => setAdding(false)}
         actions={<><Btn variant="ghost" onClick={() => setAdding(false)}>Cancel</Btn><Btn variant="primary" onClick={() => void save()} data-testid="co-save">Create company</Btn></>}>
         <div className="form-grid flat" data-testid="co-form">
           <Field label="Company name"><input autoFocus value={f.name} onChange={set('name')} placeholder={tAttr('e.g. Delmon Electricals')} data-testid="co-name" /></Field>
