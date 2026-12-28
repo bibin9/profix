@@ -2516,6 +2516,8 @@ input.auto-code { background: var(--surface-2); color: var(--text-2); cursor: de
 /* Type-to-search in every dropdown (components/SelectSearch.tsx) */
 .ss-pop { position: fixed; z-index: 2000; display: flex; flex-direction: column; background: var(--card); color: var(--text); border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: 0 10px 30px rgba(16, 24, 40, .18); overflow: hidden; font-size: 14px; }
 .ss-input { margin: 8px; padding: 7px 10px; border: 1px solid var(--field-line); border-radius: 8px; font: inherit; background: var(--card); color: var(--text); min-height: 34px; }
+/* 28 Dec: a list that opens upwards has its search box at the bottom, next to its field, so the cursor does not jump to the top */
+.ss-up .ss-input { order: 9; }
 .ss-input:focus { outline: 2px solid var(--teal); outline-offset: 0; border-color: var(--teal); }
 .ss-list { overflow-y: auto; overscroll-behavior: contain; padding: 0 4px 6px; min-height: 0; flex: 1; }
 .ss-opt { padding: 7px 10px; border-radius: 6px; cursor: pointer; overflow-wrap: anywhere; line-height: 1.35; }
@@ -4967,6 +4969,10 @@ html[dir="rtl"] input.qty-mix[dir="ltr"] { text-align: right !important; }
 @media (max-width: 380px) { .drawer-top-actions:has(> .btn-wa) { gap: 6px; } .drawer-top-actions:has(> .btn-wa) > .btn { padding-inline: 5px; gap: 5px; } }
 
 /* 28 Dec: the new line Enter starts at the end of a document's lines: its item list, across the line */
+.line-end { display: inline-flex; align-items: center; gap: 6px; margin: 6px 3px 3px; padding: 5px 8px; border-radius: 7px; font-size: 13px; }
+.line-end kbd { font: inherit; font-size: 11px; padding: 1px 6px; border: 1px solid var(--line-strong); border-radius: 5px; color: var(--muted); }
+.line-end:focus { outline: 2px solid var(--teal); outline-offset: 0; background: var(--teal-soft); }
+@media (pointer: coarse) { .line-end { display: none; } }
 .line-table tr.line-new > td { padding-block: 6px; background: var(--teal-soft); }
 .line-table tr.line-new .ms-pick, .line-table tr.line-new .ms-sel, .line-table tr.line-new select { width: 100%; }
 .line-table tr.line-new select { min-height: 34px; font-size: 15px; border: 1px solid var(--field-line); border-radius: 7px; padding: 6px 8px; background: var(--card); color: var(--text); }
