@@ -3,6 +3,7 @@ import { useApp } from './store'
 import { invoiceLines } from './engine'
 import { api } from './server'
 import type { Data, Item, LineDisc, LineUnit } from './types'
+import { round4 } from './util'
 
 /*
  * 27 Dec (client): choosing a customer on a sale fills each line with the price that customer last paid for the item, and
@@ -36,7 +37,7 @@ export function customerBook(d: Data, customerId: string): PriceBook {
   for (const inv of d.invoices) if (inv.customerId === customerId) for (const l of invoiceLines(d, inv) as ({ sku: string; qty: number; price: number } & LineDisc & LineUnit)[]) if (l.qty > 0) {
     // 1 CTN 1 BOX, each at its own price: what that comes to per piece is not the price of a piece
     if (l.mix && packed.has(l.sku)) continue
-    const price = l.price + (l.docShare ?? 0) / l.qty
+    const price = round4(l.price + (l.docShare ?? 0) / l.qty)
     put(book, l.sku, { price, date: inv.date, doc: inv.no, uom: l.uom ?? own.get(l.sku) ?? '', ...fxPart(price, inv.fx) })
   }
   for (const h of d.salesHistory ?? []) if (h.customerId === customerId && h.qty > 0) put(book, h.sku, { price: Math.round(h.amount / h.qty * 10000) / 10000, date: h.date, doc: `Tally ${h.voucherNo}`, uom: own.get(h.sku) ?? '' })
