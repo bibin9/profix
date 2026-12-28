@@ -4913,17 +4913,6 @@ html[dir="rtl"] .dt tr[data-testid^="vat-row-"] td:first-child { unicode-bidi: i
 /* the tax period is read whole on a phone too */
 .tf select[data-testid="vat-period"] { max-width: 220px; }
 
-/* 28 Dec (client: nothing jumps out of its box): in a panel, a long item name and its batches take a second line when the
-   table is short of room, so the table keeps inside its card. A table with room looks as before. */
-@media (min-width: 761px) {
-  .drawer .dt.dt-stack td:has(> .item-link), .drawer .dt.dt-stack td:has(> b > .item-link) { white-space: normal; min-width: 170px; }
-  .drawer .dt.dt-stack td > .lot-said { white-space: normal; overflow-wrap: anywhere; min-width: 170px; text-wrap: balance; }
-}
-@media (min-width: 761px) and (max-width: 1000px) {
-  .drawer .dt.dt-stack td:has(> .item-link), .drawer .dt.dt-stack td:has(> b > .item-link), .drawer .dt.dt-stack td > .lot-said { min-width: 125px; }
-}
-/* the lines of a posted document keep the card's full width, and scroll inside it if even that is too narrow */
-.drawer section.card > .dt-scroll.lines-scroll { margin-inline: 0; margin-bottom: 4px; }
 /* ---- 28 Dec: WhatsApp on every document ---- */
 /* Print and WhatsApp stay side by side when the row wraps */
 .btn-pair { display: inline-flex; gap: 8px; align-self: flex-end; }
@@ -4942,6 +4931,19 @@ html[dir="rtl"] .dt tr[data-testid^="vat-row-"] td:first-child { unicode-bidi: i
   .doc-acts > [data-testid=doc-close] { position: absolute; top: 6px; inset-inline-end: 8px; }
   .wa-modal .modal-actions { flex-wrap: wrap; }
 }
+
+/* 28 Dec (client: nothing jumps out of its box): in a panel, a long item name and its batches take a second line when the
+   table is short of room, so the table keeps inside its card. A table with room looks as before. */
+@media (min-width: 761px) {
+  .drawer .dt.dt-stack td:has(> .item-link), .drawer .dt.dt-stack td:has(> b > .item-link) { white-space: normal; min-width: 170px; }
+  .drawer .dt.dt-stack td > .lot-said { white-space: normal; overflow-wrap: anywhere; min-width: 170px; text-wrap: balance; }
+}
+@media (min-width: 761px) and (max-width: 1000px) {
+  .drawer .dt.dt-stack td:has(> .item-link), .drawer .dt.dt-stack td:has(> b > .item-link), .drawer .dt.dt-stack td > .lot-said { min-width: 125px; }
+}
+/* the lines of a posted document keep the card's full width, and scroll inside it if even that is too narrow */
+.drawer section.card > .dt-scroll.lines-scroll { margin-inline: 0; margin-bottom: 4px; }
+
 /* 28 Dec, the morning's changes together: "5 CTN (720 PCS) of 5 CTN (720 PCS) in batches" takes a second line instead of making its
    column, and the popup with it, wider than the screen gives */
 .po-lots > .po-lot-sum { width: 0; min-width: 100%; white-space: normal; }
