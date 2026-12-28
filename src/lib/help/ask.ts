@@ -119,6 +119,9 @@ export function buildAsk(scope: AskScope): AskIndex {
   return { docs, df, vocab: [...df.keys()], avg: docs.reduce((n, d) => n + [...d.f.values()].reduce((a, b) => a + b, 0), 0) / Math.max(1, docs.length) }
 }
 
+/** The same, read only when it is first needed. */
+export function askLater(scope: AskScope): () => AskIndex { let made: AskIndex | undefined; return () => (made ??= buildAsk(scope)) }
+
 /** The best answers first. here: the screen the user is on, which counts a little. Empty when the help says nothing about it. */
 export function ask(ix: AskIndex, question: string, here?: string, max = 5): Answer[] {
   const said = [...new Set(words(question))]

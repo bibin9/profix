@@ -1,6 +1,6 @@
 import { useCallback, useDeferredValue, useId, useMemo, useState, type ReactNode } from 'react'
 import { ArrowRight, Lock, MessageCircleQuestion, X } from 'lucide-react'
-import { ask, buildAsk, faqAnswer, faqsFor, type Answer, type AskIndex } from '../lib/help/ask'
+import { ask, askLater, faqAnswer, faqsFor, type Answer } from '../lib/help/ask'
 import { getLang, t, tAttr, tf } from '../lib/i18n'
 import { Clicks } from './HelpParts'
 import { labelOf, useCompanyScreens, useHelpScope, useOpens } from './helpScope'
@@ -15,15 +15,12 @@ export function useAsk() {
   const on = useCompanyScreens()
   const opens = useOpens()
   const lang = getLang()
-  const index = useMemo<{ of?: AskIndex }>(() => {
-    void lang // the words are kept in both languages, so they are read again on a switch
-    return {}
-  }, [on, flowOn, lang])
+  // read once, at the first question, and again when the screens or the language change
+  const index = useMemo(() => askLater({ label: k => labelOf(k).page, on, flowOn, tr: lang === 'ar' ? t : undefined }), [on, flowOn, lang])
   return useCallback((q: string, here?: string): Told[] => {
     if (!q.trim()) return []
-    index.of ??= buildAsk({ label: k => labelOf(k).page, on, flowOn, tr: t })
-    return ask(index.of, q, here).map(a => a.screen && !opens(a.screen) ? { ...a, locked: true } : a)
-  }, [index, on, flowOn, opens])
+    return ask(index(), q, here).map(a => a.screen && !opens(a.screen) ? { ...a, locked: true } : a)
+  }, [index, opens])
 }
 
 /** One answer: what it is in a sentence, its steps, and the screen where it is done. */
