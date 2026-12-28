@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { billForOrder } from './pick-order'
 
 /*
  * Top-10 UAT fixes, batch 2 (11 Dec), "one screen": finish a task from one side panel.
@@ -90,8 +91,7 @@ test('2 and 3. Finance bills a Sharjah order: the total follows the price typed,
   const dr = top(page)
   await expect(dr).not.toContainText('(demo)')
   await expect(dr).toContainText("VAT is added by each line's tax code")
-  const opt = await page.getByTestId('bill-po').locator('option', { hasText: po.docNo }).getAttribute('value')
-  await page.getByTestId('bill-po').selectOption(opt!)
+  await billForOrder(page, po.docNo)
   await expect(page.getByTestId('bill-po-total')).toContainText('net AED 200.00')
   // the supplier's price differs: the header total follows as it is typed
   await page.getByTestId('bill-po-price-MCB-32').fill('25')

@@ -139,6 +139,8 @@ test('sales: a new sales order copies a quotation, every line editable; then the
   const q = await api<{ id: string; docNo: string }>(page, 'POST', '/quotations', { customerId: 'c1', branchId: 'BR-DXB', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: 6, unitPrice: '39' }, { sku: 'LED-18', qty: 2, unitPrice: '50' }] })
   await fresh(page, '/#/sales/orders', 'Dubai')
   await page.getByRole('button', { name: 'New sales order' }).click()
+  await expect(page.getByTestId('so-copy-quote')).toHaveCount(0) // owner 28 Dec: only once the customer is chosen
+  await page.getByTestId('so-customer').selectOption('c1')
   await expect(page.getByTestId('so-copy-quote')).toBeVisible()
   await shot(page, 'ps-07-new-order-copy-from-quotation')
   await page.getByTestId('so-copy-quote-pick').selectOption(q.id)
