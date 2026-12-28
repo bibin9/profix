@@ -199,7 +199,8 @@ export interface Transfer {
 /** BR-109: what was asked for and why less was approved; what arrived short or damaged and how it was settled. */
 export interface TransferLineExtra { lineNo?: number; requested?: number | null; approveReason?: string | null; short?: number; shortReason?: string | null; returned?: number; writtenOff?: number
   /** Server mode: what this line still has in transit as the ledger carries it: sent less received, returned and written off. */
-  transitValue?: number }
+  transitValue?: number
+  /** Server mode: the batches sent (28 Dec) */ batches?: import('./lots').SavedLot[] }
 
 export type POStatus = 'Awaiting approval' | 'Open' | 'Partially Received' | 'Received'
 /** BR-42 (server mode): a purchase line's discount: the percentage typed, the line's own discount, its share of the order
@@ -362,7 +363,7 @@ export interface SalesReturn {
   /** Server mode (26 Dec): the discount on the whole document and the round-off, part of its total */
   docDiscount?: number; roundOff?: number
   id: string; no: string; creditNoteNo: string; date: string; invoiceId: string; soId?: string; customerId: string; wh: string; reason: string; by: string
-  lines: { sku: string; qty: number; price: number; cost: number; desc?: string }[]; net: number; vat: number; total: number
+  lines: { sku: string; qty: number; price: number; cost: number; desc?: string; /** the batches that came back (28 Dec) */ batches?: import('./lots').SavedLot[] }[]; net: number; vat: number; total: number
   /** Phase 3: credit notes posted together in one return over several invoices share this */
   group?: string
 }
@@ -402,7 +403,7 @@ export interface PurchaseReturn {
   /** Server mode (26 Dec): the discount on the whole document and the round-off, part of its total */
   docDiscount?: number; roundOff?: number
   id: string; no: string; date: string; poId: string; supplierId: string; wh: string; reason: string; by: string
-  lines: { sku: string; qty: number; cost: number; desc?: string }[]; net: number; vat: number; total: number
+  lines: { sku: string; qty: number; cost: number; desc?: string; /** the batches sent back (28 Dec) */ batches?: import('./lots').SavedLot[] }[]; net: number; vat: number; total: number
   /** Phase 3: returns posted together over several orders share this */
   group?: string
   /** Debit note sent to the supplier. Set off against billId when the goods were already billed. */

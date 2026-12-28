@@ -7,7 +7,7 @@ import { deliverBody, pickBody, pickOf, type OutBatch, type StockBatch } from '.
 import { noteSave } from './saves'
 import type { Freeze } from './freeze'
 import type { BranchOrders, SaleOrderId, BuyOrderId } from './docOrder'
-import { lotQtys, partsOf, type Lot, type LotPart } from './lots'
+import { lotQtys, partsOf, type Lot, type LotPart, type SavedLot } from './lots'
 import { tellOtherTabs } from './dataRefresh'
 import type { FollowUp, Outcome } from './outcomes'
 import { KeptBooks, mergeNews, mergeRows, type BookChanges } from './keptBooks'
@@ -289,6 +289,8 @@ function poExtra(p: SPO) {
   return { ...(p.subtotal !== undefined ? { amounts: { net: n(p.subtotal), vat: n(p.vat ?? 0), total: n(p.total ?? 0) } } : {}), ...(n(p.docDiscount ?? 0) > 0 ? { docDiscount: n(p.docDiscount) } : {}), ...roundIn(p),
     ...(p.supplierRef ? { supplierRef: p.supplierRef } : {}), ...(p.notes ? { notes: p.notes } : {}) }
 }
+/** The batches a posted document's line moved (28 Dec). */
+const lotsIn = (l: { batches?: SavedLot[] | null }) => (l.batches?.length ? { batches: l.batches } : {})
 /** The batches of a line, where the seller chose them (27 Dec). */
 type SBatchQty = { batchNo: string; qty: string; expiryDate?: string | null }
 const batchesIn = (b: SBatchQty[] | null | undefined) => { const batches = pickOf(b); return batches ? { batches } : {} }
@@ -774,7 +776,7 @@ export async function loadServerData(me: Me, changes: BookChanges | null = null,
   d.salesReturns = cns.map((c): SalesReturn => {
     const back = backOf.get(c.id)!
     return { id: c.id, no: c.docNo, creditNoteNo: c.docNo, date: String(c.date).slice(0, 10), invoiceId: c.invoiceId ?? '', customerId: c.customerId, wh: c.returnWh ?? c.wh, reason: c.reason, by: c.postedBy ?? '',
-      lines: c.lines.map(l => ({ sku: l.sku, qty: n(l.qty), price: n(l.qty) ? n(l.net) / n(l.qty) : 0, cost: back.find(m => m.sku === l.sku)?.unitCost ?? 0, ...descIn(l) })), net: n(c.subtotal), vat: n(c.vat), total: n(c.total), ...roundIn(c), ...(docDiscIn(c.lines) ? { docDiscount: docDiscIn(c.lines) } : {}), ...(c.returnGroup ? { group: c.returnGroup } : {}) }
+      lines: c.lines.map(l => ({ sku: l.sku, qty: n(l.qty), price: n(l.qty) ? n(l.net) / n(l.qty) : 0, cost: back.find(m => m.sku === l.sku)?.unitCost ?? 0, ...descIn(l), ...lotsIn(l) })), net: n(c.subtotal), vat: n(c.vat), total: n(c.total), ...roundIn(c), ...(docDiscIn(c.lines) ? { docDiscount: docDiscIn(c.lines) } : {}), ...(c.returnGroup ? { group: c.returnGroup } : {}) }
   })
   d.stockEntries = adjs.map(mapAdjustment).filter((e): e is StockEntry => !!e)
   d.contras = ctrs.map((c): Contra => ({ id: c.id, no: c.docNo, date: String(c.date).slice(0, 10), customerId: c.customerId, supplierId: c.supplierId, amount: n(c.amount), journalId: '', invoices: [], bills: [], by: '',
@@ -1131,7 +1133,7 @@ export async function partyStageOnServer(id: string, stage: NonNullable<Party['s
 
 /* ---------------- sales returns (credit notes) ---------------- */
 export interface SCredit { id: string; docNo: string; date: string; invoiceId: string | null; customerId: string; reason: string; returnWh: string | null; wh: string; subtotal: string; vat: string; total: string; roundOff?: string; postedBy: string | null; returnGroup?: string | null
-  lines: { lineNo: number; sku: string; description?: string; qty: string; returnedQty: string; net: string; vat: string; docDiscount?: string }[] }
+  lines: { lineNo: number; sku: string; description?: string; qty: string; returnedQty: string; net: string; vat: string; docDiscount?: string; batches?: SavedLot[] }[] }
 /** Goods back from the customer and a credit note against the invoice; the goods come back into stock where they were delivered from. */
 export async function creditNoteOnServer(invoiceId: string, lines: { sku: string; qty: number }[], reason: string, warranty = false, roundOff?: number) {
   const inv = await api<SInv>('GET', `/sales-invoices/${invoiceId}`)
@@ -1256,13 +1258,13 @@ export function stockEntryOnServer(e: { purpose: 'Material Issue' | 'Material Re
 export interface STransfer { approval?: ApprovalView; id: string; docNo: string; date: string; fromWh: string; toWh: string; fromName?: string; toName?: string; fromBranchName?: string; toBranchName?: string; status: string; notes?: string; dispatchedAt?: string | null; actions?: string[]
   kind?: string; neededBy?: string | null; reason?: string; rejectReason?: string | null; decidedByName?: string | null; vehicle?: string | null; driver?: string | null
   lines?: { lineNo: number; sku: string; description?: string; qty: string; dispatched: string; received: string; inTransit: string; sentValue?: string; receivedValue?: string
-    requested?: string | null; approveReason?: string | null; short?: string; shortReason?: string | null; returned?: string; writtenOff?: string; returnedValue?: string; writtenOffValue?: string }[] }
+    requested?: string | null; approveReason?: string | null; short?: string; shortReason?: string | null; returned?: string; writtenOff?: string; returnedValue?: string; writtenOffValue?: string; batches?: SavedLot[] | null }[] }
 const TR_STATUS: Record<string, TransferStatus> = { draft: 'Draft', dispatched: 'In Transit', partly_received: 'Partially Received', received: 'Received',
   requested: 'Requested', approved: 'Approved', part_approved: 'Part approved', rejected: 'Rejected' }
 /** BR-109: stages before anything leaves the sender (a refused transfer had left, and came back). */
 const NOT_SENT = new Set(['draft', 'requested', 'approved', 'part_approved'])
 function mapTransfer(t: STransfer): Transfer {
-  const lines = (t.lines ?? []).map(l => ({ sku: l.sku, qty: n(l.qty), received: n(l.received), ...descIn(l),
+  const lines = (t.lines ?? []).map(l => ({ sku: l.sku, qty: n(l.qty), received: n(l.received), ...descIn(l), ...lotsIn(l),
     ...(l.requested != null || l.short != null ? { lineNo: l.lineNo, requested: l.requested != null ? n(l.requested) : null, approveReason: l.approveReason ?? null, short: n(l.short ?? 0), shortReason: l.shortReason ?? null, returned: n(l.returned ?? 0), writtenOff: n(l.writtenOff ?? 0) } : {}),
     ...(l.sentValue != null && l.returnedValue != null ? { transitValue: round2(n(l.sentValue) - n(l.receivedValue ?? 0) - n(l.returnedValue) - n(l.writtenOffValue ?? 0)) } : {}) }))
   const at = (x?: string | null) => (x ? String(x).slice(0, 10) : t.date)
@@ -1808,9 +1810,9 @@ export const advancesOnServer = (partyId: string) => api<{ customer: string; sup
 export const applyAdvanceOnServer = (kind: 'invoice' | 'bill', id: string, amount?: number) =>
   api<{ docNo: string; amount: string; outstanding: string; advanceLeft: string; journal: string | null }>('POST', `/${kind === 'invoice' ? 'sales-invoices' : 'purchase-bills'}/${id}/apply-advance`, amount ? { amount: dec(amount, 2) } : {})
 export interface SPReturn { roundOff?: string; id: string; docNo: string; debitNoteNo: string; date: string; poId: string | null; supplierId: string; wh: string; reason: string; net: string; vat: string; total: string; applied: string; unbilled: string; billId: string | null; billNo: string | null; postedBy: string | null; returnGroup?: string | null
-  lines: { lineNo: number; sku: string; description?: string; qty: string | number; unbilledQty: string | number; unitPrice: string | number; unitCost: string | number; value: string | number; net: string | number; vat: string | number; docDiscount?: string | number }[] }
+  lines: { lineNo: number; sku: string; description?: string; qty: string | number; unbilledQty: string | number; unitPrice: string | number; unitCost: string | number; value: string | number; net: string | number; vat: string | number; docDiscount?: string | number; batches?: SavedLot[] }[] }
 const mapPReturn = (r: SPReturn): PurchaseReturn => ({ id: r.id, no: r.docNo, date: String(r.date).slice(0, 10), poId: r.poId ?? '', supplierId: r.supplierId, wh: r.wh, reason: r.reason, by: r.postedBy ?? '',
-  lines: r.lines.map(l => ({ sku: l.sku, qty: n(l.qty), cost: n(l.unitPrice), ...descIn(l) })), net: n(r.net), vat: n(r.vat), total: n(r.total), ...roundIn(r), ...(docDiscIn(r.lines.map(l => ({ docDiscount: String(l.docDiscount ?? 0) }))) ? { docDiscount: docDiscIn(r.lines.map(l => ({ docDiscount: String(l.docDiscount ?? 0) }))) } : {}), debitNoteNo: r.debitNoteNo,
+  lines: r.lines.map(l => ({ sku: l.sku, qty: n(l.qty), cost: n(l.unitPrice), ...descIn(l), ...lotsIn(l) })), net: n(r.net), vat: n(r.vat), total: n(r.total), ...roundIn(r), ...(docDiscIn(r.lines.map(l => ({ docDiscount: String(l.docDiscount ?? 0) }))) ? { docDiscount: docDiscIn(r.lines.map(l => ({ docDiscount: String(l.docDiscount ?? 0) }))) } : {}), debitNoteNo: r.debitNoteNo,
   ...(r.billId ? { billId: r.billId } : {}), applied: n(r.applied), mode: n(r.applied) > 0 || r.billId ? 'debit-note' : 'before-bill', ...(r.returnGroup ? { group: r.returnGroup } : {}) })
 /* ---------------- start at any stage (9 Dec) ---------------- */
 export interface SGrn { id: string; docNo: string; date: string; poId: string | null; poNo: string | null; supplierId: string; wh: string; branchId: string; deliveryNote: string
@@ -1935,7 +1937,7 @@ export async function termsOnServer(t: { id?: string; name: string; lines: { lab
 export const partyTermsOnServer = (kind: 'customer' | 'supplier', partyId: string, termsId?: string) => api('PUT', `/${kind}s/${encodeURIComponent(partyId)}/payment-terms`, { termsId: termsId || null })
 /** Terms on one unpaid invoice or bill: the due date becomes the last instalment's. */
 /** A purchase bill's own lines (UAT 11 Dec: the bill panel shows them as the invoice panel does). */
-export interface SBillLine { lineNo: number; sku: string | null; itemName: string | null; account: string | null; accountName: string | null; chargeType: string | null; description: string; qty: string; unitPrice: string; taxCode: string; net: string; vat: string; receiptNo: string | null; uom?: string | null; uomFactor?: string; uomMix?: boolean }
+export interface SBillLine { lineNo: number; sku: string | null; itemName: string | null; account: string | null; accountName: string | null; chargeType: string | null; description: string; qty: string; unitPrice: string; taxCode: string; net: string; vat: string; receiptNo: string | null; uom?: string | null; uomFactor?: string; uomMix?: boolean; /** goods the bill itself brought in */ batches?: SavedLot[] }
 export const billLinesOnServer = (id: string) => api<SBillLine[]>('GET', `/purchase-bills/${encodeURIComponent(id)}/lines`)
 export const docTermsOnServer = (kind: 'invoice' | 'bill', id: string, termsId: string) => api<{ dueDate: string }>('POST', `/${kind === 'invoice' ? 'sales-invoices' : 'purchase-bills'}/${encodeURIComponent(id)}/terms`, { termsId })
 

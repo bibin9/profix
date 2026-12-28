@@ -1229,8 +1229,10 @@ test('check-in: late against the shift, hours less a break, overtime; the month 
   let wd = 0; for (let x = T.slice(0, 8) + '01'; x <= T; x = addDays(x, 1)) if (![0, 6].includes(new Date(x + 'T00:00:00Z').getUTCDay())) wd++
   assert.ok(C.checkins(d).length >= Math.min(20, wd), 'seeded check-ins this month')
   const e = d.employees.find(x => x.status !== 'Left' && x.joinDate < addDays(T, -10) && !C.checkins(d).some(c => c.empId === x.id) && !d.leaves.some(l => l.empId === x.id && l.status === 'Approved' && l.from <= T && l.to >= addDays(T, -10)))!
-  // a weekday in the past ten days
-  let day = addDays(T, -3); while ([0, 6].includes(new Date(day + 'T00:00:00Z').getUTCDay())) day = addDays(day, -1)
+  // a weekday in the past ten days, with another weekday after it in the same month and before today, so there is a day to be absent on
+  const wday = (x: string) => ![0, 6].includes(new Date(x + 'T00:00:00Z').getUTCDay())
+  const absentAfter = (x: string) => { for (let y = addDays(x, 1); y < T && y.slice(0, 7) === x.slice(0, 7); y = addDays(y, 1)) if (wday(y)) return true; return false }
+  let day = addDays(T, -3); while (!wday(day) || !absentAfter(day)) day = addDays(day, -1)
   assert.throws(() => C.checkIn(d, { empId: e.id, date: addDays(T, 1), time: '09:00' }, 'u5'), /future/)
   assert.throws(() => C.checkIn(d, { empId: e.id, date: day, time: '9am' }, 'u5'), /HH:MM/)
   const c = C.checkIn(d, { empId: e.id, date: day, time: '09:25' }, 'u5') // office shift 09:00 to 18:00

@@ -1,4 +1,4 @@
-import { BatchBoxes } from '../components/BatchBoxes'
+import { BatchBoxes, LotLines } from '../components/BatchBoxes'
 import { takesBatch, type Lot } from '../lib/lots'
 import { fitPick, pickOf } from '../lib/batchPick'
 import { BatchSaid, useBatchLedger } from '../components/BatchPick'
@@ -557,7 +557,7 @@ export function TransferView({ id }: { id: string }) {
               <tr key={l.sku}>
                 <td className="line-item"><ItemCell sku={l.sku} name={it?.name} /></td><ItemCols sku={l.sku} desc={l.desc} />
                 {asRequest && <td className="num" data-testid={`asked-${l.sku}`}>{fmtQty(l.requested ?? l.qty)}{l.approveReason && <div className="small muted" data-testid={`cut-why-${l.sku}`}>{tf('{n} approved: {why}', { n: fmtQty(l.qty), why: l.approveReason })}</div>}</td>}
-                <td className="num"><QtyShown sku={l.sku} qty={l.qty} uom={l.uom} mix={l.mix} unit /></td><td className="num">{fmtQty(l.received)}</td>
+                <td className="num"><span><QtyShown sku={l.sku} qty={l.qty} uom={l.uom} mix={l.mix} unit /></span><LotLines batches={l.batches} testid={`transfer-lot-${l.sku}`} /></td><td className="num">{fmtQty(l.received)}</td>
                 <td className="num" data-testid={`transit-${l.sku}`}><b>{fmtQty(out)}</b></td>
                 <td className="num" data-testid={`src-${l.sku}`}>{idx.whs.has(t.fromWh) ? fmtQty(st.onHand(l.sku, t.fromWh)) : <span className="muted" title={tx('Another branch: its stock is not shown here')}>—</span>}</td><td className="num" data-testid={`dst-${l.sku}`}>{idx.whs.has(t.toWh) ? fmtQty(st.onHand(l.sku, t.toWh)) : <span className="muted" title={tx('Another branch: its stock is not shown here')}>—</span>}</td>
                 {anyShort && <td data-testid={`short-${l.sku}`}>{(l.short ?? 0) > 0 ? <>{fmtQty(l.short ?? 0)} · <span className="small">{l.shortReason}</span>{settledShort > 0 && <div className="small muted">{[(l.returned ?? 0) > 0 ? tf('{n} back at the sender', { n: fmtQty(l.returned ?? 0) }) : '', (l.writtenOff ?? 0) > 0 ? tf('{n} written off', { n: fmtQty(l.writtenOff ?? 0) }) : ''].filter(Boolean).join(' · ')}</div>}</> : <span className="muted">—</span>}</td>}

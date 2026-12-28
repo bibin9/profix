@@ -1,4 +1,4 @@
-import { lotsByLine, receiptMoves, type ReceivedLot } from '../receiptLots.js'
+import { lotsByLine, putBatches, receiptMoves, type ReceivedLot } from '../receiptLots.js'
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { DocIds } from '../docIds.js'
@@ -1586,7 +1586,8 @@ export async function purchaseRoutes(app: FastifyInstance) {
   })
 
   /** A bill's own lines (UAT 11 Dec: the bill panel shows them as the invoice panel does): the item or account, the
-   *  quantity, unit price, net and VAT of each, and the goods receipt it bills. Read only; only in the user's branches. */
+   *  quantity, unit price, net and VAT of each, the goods receipt it bills, and the batches of goods the bill itself
+   *  brought in (28 Dec). Read only; only in the user's branches. */
   app.get('/purchase-bills/:id/lines', async req => {
     const p = me(req)
     requirePerm(p, 'finance', 'view')
@@ -1594,7 +1595,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
     return withCompany(db, p.companyId, async tx => {
       const bill = (await tx.query<{ branchId: string }>('SELECT branch_id AS "branchId" FROM purchase_bill WHERE company_id=$1 AND id=$2', [p.companyId, id])).rows[0]
       if (!bill || !canBranch(p, bill.branchId) || !(await docVisible(tx, p, 'purchase_bill', id))) throw notFound('Bill')
-      return (await tx.query(
+      const lines = (await tx.query<{ sku: string | null; qty: string }>(
         `SELECT l.line_no AS "lineNo", l.sku, i.name AS "itemName", l.account, a.name AS "accountName", l.charge_type AS "chargeType", l.description,
                 l.qty, l.unit_price AS "unitPrice", l.tax_code AS "taxCode", l.net, l.vat, g.doc_no AS "receiptNo",
                 l.discount_pct AS "discountPct", l.line_discount AS "lineDiscount", l.doc_discount AS "docDiscount", l.uom, l.uom_factor AS "uomFactor", l.uom_mix AS "uomMix"
@@ -1603,6 +1604,8 @@ export async function purchaseRoutes(app: FastifyInstance) {
            LEFT JOIN account a ON a.company_id=l.company_id AND a.code=l.account
            LEFT JOIN goods_receipt g ON g.company_id=l.company_id AND g.id=l.receipt_id
           WHERE l.company_id=$1 AND l.bill_id=$2 ORDER BY l.line_no`, [p.companyId, id])).rows
+      await putBatches(tx, p.companyId, [{ id, lines }])
+      return lines
     })
   })
 
