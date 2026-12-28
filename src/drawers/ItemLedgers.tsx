@@ -51,7 +51,7 @@ export function ItemLedgersForm({ sku, family: isFamily }: { sku: string; family
   const [family, setFamily] = useState<Item | null | undefined>()
   useEffect(() => { if (!listed) familyItemOnServer(sku).then(setFamily, () => setFamily(null)) }, [listed, sku])
   const it = listed ?? family
-  if (it === undefined) return <Drawer quick title="Ledger accounts" subtitle={sku}><p className="muted">{tx('Loading…')}</p></Drawer>
+  if (it === undefined) return <Drawer quick big title="Ledger accounts" subtitle={sku}><p className="muted">{tx('Loading…')}</p></Drawer>
   return it ? <LedgersOf it={it} /> : <Drawer title="Item not found"><p className="muted">{tx('This item no longer exists.')}</p></Drawer>
 }
 function LedgersOf({ it }: { it: Item }) {
@@ -65,7 +65,7 @@ function LedgersOf({ it }: { it: Item }) {
       : r.stockMovedOn ? tf('Ledger accounts of {sku} saved. The value of its stock moved to the new account on {no}.', { sku, no: r.stockMovedOn }) : tf('Ledger accounts of {sku} saved.', { sku }))
       .then(r => { if (r) closeDrawer() })
   }
-  return <Drawer quick title="Ledger accounts" subtitle={`${sku} · ${it.name}`}
+  return <Drawer quick big title="Ledger accounts" subtitle={`${sku} · ${it.name}`}
     footer={<Actions><Btn perm={['finance', 'create']} variant="primary" disabled={!ledgers} onClick={save} data-testid="item-ledgers-save">Save</Btn></Actions>}>
     <p className="small muted">{tx(LEDGER_NOTE)}</p>
     {it.hasVariants && <p className="small muted" data-testid="item-ledgers-family">{tx('What you change here changes on every variant of this family too.')}</p>}
