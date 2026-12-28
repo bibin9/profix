@@ -546,7 +546,7 @@ export function Logo({ small }: { small?: boolean }) {
   return (
     <span className="logo" role="img" aria-label="PROfix">
       <LogoMark size={30} />
-      {data.company.logo && !small && <span className="logo-co" data-testid="menu-company"><CompanyLogo logo={data.company.logo} name={data.company.name} size={26} /></span>}
+      {data.company.logo && !small && <span className="logo-co" data-testid="menu-company"><CompanyLogo logo={data.company.logo} name={data.company.name} size={34} /></span>}
       {!small && <span className="logo-text"><Wordmark height={22} /><Tagline /><span className="logo-org">{data.company.name}</span></span>}
     </span>
   )
@@ -1061,6 +1061,9 @@ function useBarFit(ref: React.RefObject<HTMLElement | null>) {
     const run = () => fit.current()
     const ro = new ResizeObserver(run)
     if (ref.current) ro.observe(ref.current)
+    // the company logo has its own width, known only once its image has loaded
+    const mark = ref.current?.querySelector('.tn-logo')
+    if (mark) ro.observe(mark)
     void document.fonts?.ready.then(run)
     return () => ro.disconnect()
   }, [ref])

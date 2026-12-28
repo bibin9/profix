@@ -46,7 +46,7 @@ test('a purchase flow: order, goods receipt, bill, payment', async () => {
 
 test('BR-111: the owner sees every sales document type with links, totals by type and statuses', async () => {
   const r = await ok(get(`/api/registers/sales?${P}`, OWN))
-  assert.deepEqual(r.types.map((t: Row) => t.id), ['enquiry', 'quotation', 'sales_order', 'delivery_note', 'sales_invoice', 'credit_note', 'customer_receipt'])
+  assert.deepEqual(r.types.map((t: Row) => t.id), ['enquiry', 'quotation', 'sales_order', 'delivery_note', 'sales_invoice', 'credit_note', 'customer_receipt', 'customer_deposit'])
   const by = (type: string, id: string) => r.rows.find((x: Row) => x.type === type && x.id === id)
   const qr = by('quotation', q.id), sr = by('sales_order', so.id), ir = by('sales_invoice', inv.id), rr = by('customer_receipt', rc.receipt?.id ?? rc.id)
   assert.ok(by('enquiry', enq.id), 'the enquiry is listed')
@@ -65,6 +65,21 @@ test('BR-111: the owner sees every sales document type with links, totals by typ
   const mine = invoices.filter(x => x.date >= day(-30) && x.date <= day(0))
   assert.equal(t.count, mine.length)
   assert.ok(r.statuses.includes('partly_paid'))
+})
+
+test('UAT 28 Dec: money received or paid before its invoice or bill is listed as an advance, tied to its order, and only for those who see advances', async () => {
+  const c = await ok(send('/api/customer-advances', { partyId: 'c3', orderId: undefined, amount: '100', bankAccount: '1110', branchId: 'BR-DXB', ref: 'TT-28' }, FIN))
+  const s = await ok(send('/api/supplier-advances', { partyId: 's3', amount: '60', bankAccount: '1110', branchId: 'BR-SHJ', recoveryPct: 100 }, FIN))
+  const sales = await ok(get(`/api/registers/sales?${P}`, FIN)), row = sales.rows.find((x: Row) => x.id === c.id)
+  assert.deepEqual([row.type, row.total, row.settled, row.balance, row.status, row.ref], ['customer_deposit', '100.00', '0.00', '100.00', 'Unallocated', 'TT-28'])
+  assert.equal(sales.types.find((t: Row) => t.id === 'customer_deposit').total, '100.00')
+  const buys = await ok(get(`/api/registers/purchase?${P}&type=supplier_advance`, FIN))
+  assert.deepEqual(buys.rows.map((x: Row) => [x.id, x.total]), [[s.id, '60.00']])
+  // an item filter leaves money documents out, and the sales role, which has no advances screen, does not get them
+  assert.ok(!(await ok(get(`/api/registers/sales?${P}&sku=LED-12`, FIN))).rows.some((x: Row) => x.type === 'customer_deposit'))
+  const seen = await ok(get(`/api/registers/sales?${P}`, SAL))
+  assert.ok(!seen.types.some((t: Row) => t.id === 'customer_deposit') && !seen.rows.some((x: Row) => x.type === 'customer_deposit'))
+  assert.ok(!(await ok(get(`/api/registers/purchase?${P}`, WH))).types.some((t: Row) => t.id === 'supplier_advance'))
 })
 
 test('BR-111: filters by type, status, party, text anywhere, amount, item, and the by-line view', async () => {
@@ -88,7 +103,7 @@ test('BR-111: filters by type, status, party, text anywhere, amount, item, and t
 
 test('BR-111: the purchase register lists orders, receipts, bills and payments with their links', async () => {
   const r = await ok(get(`/api/registers/purchase?${P}`, FIN))
-  assert.deepEqual(r.types.map((t: Row) => t.id), ['material_request', 'rfq', 'purchase_order', 'goods_receipt', 'purchase_bill', 'purchase_return', 'landed_voucher', 'supplier_payment'])
+  assert.deepEqual(r.types.map((t: Row) => t.id), ['material_request', 'rfq', 'purchase_order', 'goods_receipt', 'purchase_bill', 'purchase_return', 'landed_voucher', 'supplier_payment', 'supplier_advance'])
   const pr = r.rows.find((x: Row) => x.type === 'purchase_order' && x.id === po.id)
   const br = r.rows.find((x: Row) => x.type === 'purchase_bill' && x.id === bill.id)
   assert.ok(pr && br)

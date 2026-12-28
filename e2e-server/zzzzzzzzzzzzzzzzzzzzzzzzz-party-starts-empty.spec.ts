@@ -98,7 +98,8 @@ test('owner: Save without a supplier or customer names what is missing and saves
   expect((await (await page.request.get('/api/purchase-bills')).json() as unknown[]).length).toBe(before)
   await openNew(page, '/#/procurement/orders', p => p.getByRole('button', { name: /New purchase order/ }))
   await expect(page.getByTestId('po-issue')).toBeVisible()
-  await page.getByTestId('po-issue').click()
-  await expect(page.locator('.toast').last()).toContainText(/supplier/i)
+  // UAT 28 Dec: the order's Save waits, like the sales order's, and the reason beside it names the supplier
+  await expect(page.getByTestId('po-issue')).toBeDisabled()
+  await expect(page.getByTestId('save-missing')).toContainText(/supplier/i)
   await shot(page, 'pe-owner-po-save-names-supplier')
 })
