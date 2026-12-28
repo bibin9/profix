@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { billForOrder } from './pick-order'
 import { addItem } from './add-item'
 
 /* The functionality list's pending items, moved onto the server one by one. Every check reads back from the API. */
@@ -200,8 +201,7 @@ test('other suppliers\' charges on a supplier bill: Finance bills a received ord
   // Finance records the main supplier's bill and the two charges in one popup
   await signIn(page, 'arjun')
   await page.keyboard.press('F9')
-  const opt = await page.getByTestId('bill-po').locator('option', { hasText: po.docNo }).getAttribute('value')
-  await page.getByTestId('bill-po').selectOption(opt!)
+  await billForOrder(page, po.docNo)
   await page.getByTestId('bill-ref').fill(`CC-${tag}`)
   await page.getByTestId('bill-charge-add').click()
   await page.getByTestId('bill-charge-sup-0').selectOption({ label: fwd!.name })

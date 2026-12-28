@@ -18,6 +18,7 @@ import { BillPaper, BillPoints, ReadBillButton } from './ReadBill'
 import { PendingForParty } from './CombinePending'
 import { tGoods } from '../lib/goodsWords'
 import { PartyBalance } from './Docs'
+import { PartyDetails } from './PartyDetails'
 import { advances } from '../lib/terms'
 import { ApplyAdvancePanel, advancesTaken, useBillAdvances } from './Advance'
 import { ItemLink, ProfileLink } from '../components/ProfileLink'
@@ -187,9 +188,10 @@ export function BillNew({ poId, supplierId, einv, draft, start }: { poId?: strin
   const [fxp, setFxp] = useState<FxPick>(() => df.fxp ?? fxPick(idx.data, idx.data.suppliers.find(s => s.id === supplierId)?.currency, today()))
   const pickSup = (v: string) => { setSup(v); setFxp(fxPick(idx.data, idx.data.suppliers.find(s => s.id === v)?.currency, date)) }
   const fr = pickRate(fxp)
-  // client, 26 Dec: on the order tab the supplier comes first and lists only their orders; an order picked first brings its supplier
+  // client, 26 Dec: on the order tab the supplier comes first and lists only their orders. Owner, 28 Dec: no order is listed before
+  // the supplier is chosen
   const poSup = idx.data.pos.find(p => p.id === po)?.supplierId ?? sup
-  const poList = poSup ? billable.filter(p => p.supplierId === poSup) : billable
+  const poList = poSup ? billable.filter(p => p.supplierId === poSup) : server ? [] : billable
   const pickPoSup = (v: string) => {
     pickSup(v)
     const theirs = v ? billable.filter(p => p.supplierId === v) : []
@@ -359,7 +361,7 @@ export function BillNew({ poId, supplierId, einv, draft, start }: { poId?: strin
         <Field label="Bill date"><input type="date" className={amber('date')} value={date} {...keptDate(draft)} onChange={e => setDate(e.target.value)} data-testid="bill-date" /></Field>
         {mode === 'items' ? <>
           {/* 16 Dec (UAT feedback): supplier and store take half a row each, so long names have room; no Open link, as on the PO and SO */}
-          <Field label="Supplier" required={server} wide><MasterSelect kind="supplier" noOpen className={amber('supplier')} value={sup} onChange={v => setSup(v)} testid="bill-items-supplier"><option value="">{tx('Choose…')}</option>{idx.data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>{sup && <PartyBalance type="suppliers" id={sup} />}</Field>
+          <Field label="Supplier" required={server} wide><MasterSelect kind="supplier" noOpen className={amber('supplier')} value={sup} onChange={v => setSup(v)} testid="bill-items-supplier"><option value="">{tx('Choose…')}</option>{idx.data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>{sup && <><PartyDetails type="suppliers" id={sup} /><PartyBalance type="suppliers" id={sup} /></>}</Field>
           <Field label="Goods arrive in" required={server} wide hint="The bill receives them into stock: no PO or goods receipt needed"><MasterSelect kind="warehouse" noOpen value={wh} onChange={setWh} testid="bill-wh">{myWhs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
           <div className="field-wide">
             <div data-testid="bill-items"><LineEditor lots wh={wh} side="buy" party={sup || undefined} withNet lines={glines} onChange={setGlines} amountLabel="Unit price (before VAT)" defaultAmount={i => i.cost}
@@ -369,8 +371,8 @@ export function BillNew({ poId, supplierId, einv, draft, start }: { poId?: strin
           </div>
           <Field label="Description"><input value={memo} onChange={e => setMemo(e.target.value)} placeholder={tAttr('e.g. Cash purchase from the market')} /></Field>
         </> : mode === 'po' ? <>
-          <Field label="Supplier" required={server} wide><MasterSelect kind="supplier" noOpen className={amber('supplier')} value={poSup} onChange={pickPoSup} testid="bill-po-supplier"><option value="">{tx('Choose…')}</option>{idx.data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>{poSup && <PartyBalance type="suppliers" id={poSup} />}</Field>
-          <Field label="Purchase order" required={server} wide hint={poSup && !poList.length ? tx('This supplier has no order with goods received and not yet billed.') : undefined}><select className={amber('po')} value={po} onChange={e => pickPo(e.target.value)} data-testid="bill-po">{!poList.length ? <option value="">{tx('No unbilled receipts')}</option> : !po && <option value="">{tx('Choose…')}</option>}{poList.map(p => <option key={p.id} value={p.id}>{p.no} · {idx.suppliers.get(p.supplierId)?.name} · {billsFirst(p) && !unbilledReceipts(idx.data, p.id).length ? tx('Not received yet') : `${unbilledReceipts(idx.data, p.id).length} receipt(s)`}</option>)}</select></Field>
+          <Field label="Supplier" required={server} wide><MasterSelect kind="supplier" noOpen className={amber('supplier')} value={poSup} onChange={pickPoSup} testid="bill-po-supplier"><option value="">{tx('Choose…')}</option>{idx.data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>{poSup && <><PartyDetails type="suppliers" id={poSup} /><PartyBalance type="suppliers" id={poSup} /></>}</Field>
+          <Field label="Purchase order" required={server} wide hint={poSup && !poList.length ? tx('This supplier has no order with goods received and not yet billed.') : undefined}><select className={amber('po')} value={po} onChange={e => pickPo(e.target.value)} disabled={server && !poSup} data-testid="bill-po">{server && !poSup ? <option value="">{tx('Choose the supplier first')}</option> : !poList.length ? <option value="">{tx('No unbilled receipts')}</option> : !po && <option value="">{tx('Choose…')}</option>}{poList.map(p => <option key={p.id} value={p.id}>{p.no} · {idx.suppliers.get(p.supplierId)?.name} · {billsFirst(p) && !unbilledReceipts(idx.data, p.id).length ? tx('Not received yet') : `${unbilledReceipts(idx.data, p.id).length} receipt(s)`}</option>)}</select></Field>
           <div className="field-wide muted small" data-line-total data-testid="bill-po-total">{billsFirst(poDoc) && !open.length ? tx('This bill comes before the goods: net') : <>Matches {open.length} unbilled goods receipt{open.length === 1 ? '' : 's'}: net</>} {fmtAED(billNet)}, VAT <span data-testid="bill-po-vat">{fmtAED(billVat)}</span>, total <b>{fmtAED(poSum.total)}</b>{returnedOff > 0 && <> less returns of {fmtAED(returnedOff)} net</>}.</div>
           {server && poLines && poLines.length > 0 && <div className="field-wide" data-testid="bill-po-lines">
             <table data-qcols="4 5" className="dt dt-stack"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th className="num">{tx(poLines.some(l => l.ahead) ? 'To bill' : 'Received, not billed')}</th><th className="num">{tx('Bill now')}</th><th className="num lh-amt-tools">{tx('Unit price')}</th><th className="num">{tx('With tax')}</th>{showTax && <th data-testid="bill-tax-head">{tx('Tax code')}</th>}<th className="num">{tx('Amount')}</th><th /></tr></thead>
@@ -387,7 +389,7 @@ export function BillNew({ poId, supplierId, einv, draft, start }: { poId?: strin
               taxCol={showTax && taxCodes ? { all: taxCodes, choices: taxChoices(taxCodes, 'buy', poSupVat), defaultFor: extraTax } : undefined} rateTools={sku => <PriceHistoryButton sku={sku} side="purchase" partyId={idx.data.pos.find(x => x.id === po)?.supplierId} />} />
             <AdjustTotals sum={poSum} a={adjRow} id="bill-doc" testid="bill-po-totals" fx={poDoc?.fx}><div className="pt-row small muted"><span>{tx('Change the discount or the round-off if the supplier\'s invoice shows another. A discount typed here replaces the order\'s; line discounts still come over.')}</span></div></AdjustTotals>
           </div>}
-          {server && (() => { const loose = (idx.data.grns ?? []).filter(g => (!supplierId || g.supplierId === supplierId) && g.lines.some(l => l.poLineNo === null && l.toBill > 0))
+          {server && !!poSup && (() => { const loose = (idx.data.grns ?? []).filter(g => g.supplierId === poSup && g.lines.some(l => l.poLineNo === null && l.toBill > 0))
             return loose.length > 0 && <div className="field-wide small" data-testid="bill-grn-links">Goods received without an order are billed from their receipt: {loose.slice(0, 8).map((g, i) => <span key={g.id}>{i ? ', ' : ''}<button className="link" onClick={() => openDrawer({ kind: 'grn', id: g.id })}>{g.no}</button></span>)}.</div> })()}
           {poDoc?.fx && <div className="field-wide small" data-testid="bill-po-fx">Ordered in <b>{poDoc.fx.currency}</b> at {poDoc.fx.rate}: this bill is {fmtFx(round2(poSum.total / poDoc.fx.rate), poDoc.fx.currency)} and is paid in {poDoc.fx.currency} from the bill.</div>}
           <Field label="Total on supplier's invoice" hint="Three-way match: a difference holds the bill for Finance"><input type="number" min={0} step="0.01" value={supTotal} onChange={e => setSupTotal(e.target.value)} placeholder={String(server && poLines ? round2(poSum.total - returnedOff * (1 + VAT_RATE)) : round2((billNet - returnedOff) * (1 + VAT_RATE)))} data-testid="bill-supplier-total" /></Field>
@@ -411,7 +413,7 @@ export function BillNew({ poId, supplierId, einv, draft, start }: { poId?: strin
             <button className="link small" onClick={() => setCharges(cs => [...cs, { supplierId: '', supplierRef: '', chargeType: 'Freight', amount: '', taxCode: 'SR' }])} data-testid="bill-charge-add"><Plus size={13} /> Add a charge from another supplier</button>
           </div>}
         </> : <>
-          <Field label="Supplier" required={server} wide><MasterSelect kind="supplier" noOpen className={amber('supplier')} value={sup} onChange={pickSup} testid="bill-supplier"><option value="">{tx('Choose…')}</option>{idx.data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>{sup && <PartyBalance type="suppliers" id={sup} />}</Field>
+          <Field label="Supplier" required={server} wide><MasterSelect kind="supplier" noOpen className={amber('supplier')} value={sup} onChange={pickSup} testid="bill-supplier"><option value="">{tx('Choose…')}</option>{idx.data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>{sup && <><PartyDetails type="suppliers" id={sup} /><PartyBalance type="suppliers" id={sup} /></>}</Field>
           <Field label="Expense account" required={server}><MasterSelect kind="account" accountType="Expense" value={account} onChange={v => setAccount(v)}>{idx.data.accounts.filter(a => a.type === 'Expense' && !a.system || ['1500', '1510'].includes(a.code)).map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</MasterSelect></Field>
           <CurrencyPicker value={fxp} onChange={setFxp} date={date} partyCurrency={idx.data.suppliers.find(s => s.id === sup)?.currency} side="suppliers" allowed={allowedCurrencies(idx.data.suppliers.find(s => s.id === sup))} kept={draft?.amend && df.sup === sup ? df.fxp?.currency : undefined} testid="bill" />
           <Field required={server} label={fxp.currency === currencyCode() ? 'Amount before VAT' : `Amount before VAT (${fxp.currency})`} hint={fxp.currency !== currencyCode() && Number(net) > 0 ? <FxTotal fx={fxp} aed={round2(Number(net) * fr)} label="" testid="bill-fx-net" /> : undefined}><input type="number" min={0} step="0.01" value={net} onChange={e => setNet(e.target.value)} data-testid="bill-net" /></Field>

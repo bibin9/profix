@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { billForOrder } from './pick-order'
 import { throughViewer } from './party-helpers'
 import { forgetBranches } from './branch-memory'
 import { addItem } from './add-item'
@@ -128,7 +129,7 @@ test('the storekeeper receives the order and Finance records the bill: both show
   await closeAll(page)
   await signIn(page, 'arjun')
   await page.keyboard.press('F9')
-  await page.getByTestId('bill-po').selectOption((await page.getByTestId('bill-po').locator('option', { hasText: po.docNo }).first().getAttribute('value'))!)
+  await billForOrder(page, po.docNo)
   await page.getByTestId('bill-ref').fill(`MIX-BILL-${n}`)
   await page.getByTestId('bill-save').click()
   await expect(toast(page)).toContainText(/Bill .+ recorded/)

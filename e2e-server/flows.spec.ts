@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { billForOrder } from './pick-order'
 import { completeTax, partyTab } from './party-helpers'
 import { switchToFourMenus } from './menu-view'
 import { addItem } from './add-item'
@@ -183,7 +184,7 @@ test('buying on the server, three roles: owner orders, the Sharjah storekeeper r
   await signIn(page, 'arjun')
   await page.keyboard.press('F9')
   // UAT 21 Dec: no order is chosen for the user; pick the received one
-  await page.getByTestId('bill-po').selectOption({ index: 1 })
+  await billForOrder(page, po.docNo)
   await page.getByTestId('bill-ref').fill('CC-88231')
   await page.getByTestId('bill-save').click()
   await expect(page.locator('.toast').last()).toContainText(/Bill .+ recorded/)

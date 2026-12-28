@@ -1,4 +1,5 @@
 import { test, expect, type Page, type Locator } from '@playwright/test'
+import { billForOrder } from './pick-order'
 import { forgetBranches } from './branch-memory'
 import { addItem } from './add-item'
 
@@ -262,8 +263,7 @@ test('Finance: receive the rest, bill from the order: the codes come across; Clo
   await shot(page, 'r7-14-finance-pending-billing-next-step-bill')
   await page.goto('/#/finance/bills')
   await page.getByTestId('bill-new').click()
-  const val = await page.getByTestId('bill-po').locator('option', { hasText: po.docNo }).getAttribute('value')
-  await page.getByTestId('bill-po').selectOption(val!)
+  await billForOrder(page, po.docNo)
   await expect(page.getByTestId(`bill-po-tax-${SKU}`)).toHaveValue('EX')
   await expect(page.getByTestId('bill-po-tax-LED-18')).toHaveValue('ZR')
   await shot(page, 'r7-15-finance-bill-from-po-codes-carried')
