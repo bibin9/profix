@@ -45,7 +45,7 @@ test.beforeAll(async ({ browser }) => {
 test('Sales: an order from a quotation written by keyboard, its differences, a note, and a copy that takes neither', async ({ page }) => {
   await signIn(page, 'aisha'); await page.evaluate(() => localStorage.setItem('profix.e2e.openAfterSave', '1'))
   await get(page, `/quotations/${quote.id}`)
-  await page.goto('/#/sales/orders'); await page.getByRole('button', { name: /New sales order/ }).first().click(); await at(page, 'so-copy-quote-pick').selectOption(quote.id)
+  await page.goto('/#/sales/orders'); await page.getByRole('button', { name: /New sales order/ }).first().click(); await expect(at(page, 'so-copy-quote-pick')).toHaveCount(0); await at(page, 'so-customer').selectOption(cust.id); await at(page, 'so-copy-quote-pick').selectOption(quote.id)
   const d = drawer(page); await expect(d.getByTestId(`qty-${A}`)).toHaveValue('4'); await expect(at(page, 'so-variance')).toHaveCount(0)
   await d.getByTestId(`qty-${A}`).focus(); await page.keyboard.type('6'); await key(page, 'ArrowDown'); expect(await on(page)).toBe(`qty-${B}`)
   await key(page, 'Enter'); await expect(at(page, 'line-new')).toBeVisible(); await page.keyboard.type(C, { delay: 60 }); await key(page, 'Enter'); await expect.poll(() => on(page)).toBe(`desc-${C}`)
