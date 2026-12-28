@@ -1910,8 +1910,9 @@ test('new quotation from the Quotations page: from an open enquiry, or a direct 
   await page.getByRole('button', { name: 'Close' }).first().click()
   await page.getByTestId('quote-new').click()
   await page.getByTestId('qn-mode-direct').click()
-  await page.getByTestId('qn-save').click()
-  await expect(page.getByText('Choose a customer.')).toBeVisible()
+  // UAT 28 Dec: Save waits on an empty quotation and says what is missing
+  await expect(page.getByTestId('qn-save')).toBeDisabled()
+  await expect(page.getByTestId('save-missing')).toHaveText('Add a customer and an item line to save.')
   await page.getByTestId('qn-customer').selectOption({ index: 2 })
   await addItem(page, 'LED-12')
   await page.getByTestId('qn-save').click()

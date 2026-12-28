@@ -3595,6 +3595,12 @@ html.dark .sb-mobile .logo .wordmark, html.dark .mob-logo .wordmark {
    the footer buttons, at most two lines with the whole text in its tooltip, so the buttons stay on one row at 1440px; on a
    phone the footer wraps under it instead of scrolling the reason sideways */
 .drawer-actions > .foot-reason { flex: 1 1 100%; order: -2; min-width: 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+/* 28 Dec: what Save still needs reads beside it on a wide screen, in line with the buttons; on a phone on its own line above them */
+.save-needs { align-self: center; }
+/* on a phone the reason has its own line, so Save, Reset and Cancel stay together (the material request's own form) */
+@media (max-width: 760px) { .save-needs { flex: 1 0 100%; width: 100%; } }
+@media (min-width: 761px) { .drawer-actions > .foot-reason.save-needs { flex: 0 1 auto; order: 0; display: inline; } }
+@media (max-width: 760px) { .drawer-foot-row:has(.foot-reason) { align-items: flex-end; } .drawer-foot.foot-fold:has(.foot-reason) { align-items: flex-end; } }
 @media (max-width: 760px) {
   .drawer-foot:has(.foot-reason) { flex-wrap: wrap; overflow-x: visible; }
   .drawer-foot:has(.foot-reason) .drawer-foot-row, .drawer-foot .drawer-actions:has(> .foot-reason) { flex-wrap: wrap; flex: 1 1 100%; max-width: 100%; }
@@ -3676,9 +3682,12 @@ html.dark .p360-tip { color: #E6ECF6; }
   .drawer-foot .btn { max-width: 100%; white-space: normal; }
   .drawer-foot .drawer-foot-more, html[dir="rtl"] .drawer-foot .drawer-foot-more { position: static; box-shadow: none; flex: 0 0 auto; margin-inline-start: auto; }
   .drawer-foot.foot-fold, .drawer-foot.foot-fold .drawer-foot-row { flex-wrap: nowrap; }
-  .drawer-foot.foot-fold *:not([data-foot-keep]):not(:has([data-foot-keep])):not([data-foot-keep] *):not(.drawer-foot-more):not(.drawer-foot-more *) { display: none !important; }
+  .drawer-foot.foot-fold *:not([data-foot-keep]):not(:has([data-foot-keep])):not([data-foot-keep] *):not(.drawer-foot-more):not(.drawer-foot-more *):not(.foot-reason):not(.foot-reason *):not(:has(.foot-reason)) { display: none !important; }
   .drawer-foot.foot-fold :has([data-foot-keep]), .drawer-foot.foot-fold [data-foot-keep] { flex: 1 1 auto; min-width: 0; max-width: 100%; }
   .drawer-foot.foot-fold [data-foot-keep] { justify-content: center; }
+  /* 28 Dec: why Save waits stays in view when the footer folds to its one step, on a line of its own above it */
+  .drawer-foot.foot-fold .drawer-actions:has(> .foot-reason) { flex: 1 1 0; }
+  .drawer-foot.foot-fold .drawer-actions > .foot-reason { flex: 1 1 100%; }
 
   .drawer-body { overflow-x: hidden; }
   .drawer-body > *, .drawer-body .doc-main, .drawer-body .doc-aside, .drawer-body .card, .profile-grid > *, .profile-side { min-width: 0; max-width: 100%; }
