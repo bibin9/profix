@@ -38,7 +38,7 @@ export function CategorySelect({ value, onChange, testid = 'item-cat', blank = '
         {canEdit && <option value={NEW}>+ New category…</option>}
         {opts.map(n => <option key={n.id} value={n.id}>{n.path}{n.active ? '' : ' (inactive)'}</option>)}
       </select>
-      {adding && <Modal title="New category" onClose={() => setAdding(null)} actions={<>
+      {adding && <Modal help="inventory:categories#Add a category or subcategory" title="New category" onClose={() => setAdding(null)} actions={<>
         <Btn onClick={() => setAdding(null)}>Cancel</Btn>
         <Btn variant="primary" disabled={!adding.name.trim()} onClick={save} data-testid={`${testid}-new-save`}>Add</Btn>
       </>}>

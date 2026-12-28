@@ -1,0 +1,30 @@
+/* The question box in Help and the ? of every form (28 Dec) */
+.form-help-wrap { z-index: 63; }
+.ask-label { display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: 14px; margin-bottom: 6px; }
+.ask-label svg { color: var(--teal-2); flex: none; }
+.ask-box { display: flex; align-items: center; gap: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 4px 6px; padding-inline-start: 12px; }
+.ask-box:focus-within { border-color: var(--teal); box-shadow: 0 0 0 3px var(--teal-soft); }
+.ask-box input { flex: 1; min-width: 0; min-height: 34px; border: 0; outline: 0; background: transparent; font: inherit; color: inherit; padding: 0; box-shadow: none; }
+.ask-usual { margin: 10px 0 14px; }
+.ask-usual ul { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.ask-q { width: 100%; text-align: start; font: inherit; font-size: 13.5px; line-height: 1.35; color: var(--text); background: var(--surface-2); border: 1px solid var(--line); border-radius: 9px; padding: 8px 11px; cursor: pointer; }
+.ask-q:hover, .ask-q:focus-visible { border-color: var(--teal); background: var(--teal-soft); }
+.ask-q small { display: block; }
+.ask-answer { border: 1px solid var(--line); border-inline-start: 3px solid var(--teal); border-radius: 10px; background: var(--card); padding: 12px 14px; margin: 12px 0; overflow-wrap: anywhere; }
+.ask-answer h3 { margin: 0 0 6px; font-size: 15px; line-height: 1.35; color: var(--text); }
+[dir="rtl"] .ask-answer .btn svg { transform: scaleX(-1); }
+.ask-place { display: block; margin: -4px 0 8px; }
+.ask-answer p { margin: 0 0 10px; line-height: 1.5; }
+.ask-answer > :last-child { margin-bottom: 0; }
+.ask-answer .btn { max-width: 100%; white-space: normal; text-align: start; }
+.ask-locked { display: flex; gap: 8px; align-items: baseline; color: var(--text-2); }
+.ask-locked svg { flex: none; }
+.ask-first { background: var(--teal-soft); border-radius: 10px; padding: 10px 12px; }
+/* its icon in the middle of the button, so ?, Refresh and × are level on a phone too */
+.drawer-head > .icon-btn, .ask-box > .icon-btn { align-items: center; justify-content: center; }
+.form-help-btn { color: var(--teal-2); }
+/* on a popup it sits at the end of the title's line */
+.modal-help { position: absolute; top: 14px; inset-inline-end: 16px; }
+.modal-help .form-help-btn { min-width: 32px; min-height: 32px; align-items: center; justify-content: center; }
+.modal:has(> .modal-help) > h2 { padding-inline-end: 40px; }
+@media (pointer: coarse) { .modal-help { top: 8px; inset-inline-end: 10px; } .modal-help .form-help-btn { min-width: 44px; min-height: 44px; } }
