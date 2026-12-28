@@ -50,11 +50,17 @@ export const TransferIn = z.object({
   lines: z.array(z.object({ sku: z.string().trim().toUpperCase().min(1), qty: qtyIn(), description: LineDesc })).min(1).max(500),
 })
 
+/** The batches sent on a transfer's line (28 Dec), the soonest to expire first; null before dispatch or for an item without batches. */
+const TLINE_BATCHES = `(SELECT json_agg(json_build_object('batchNo', x.batch_no, 'qty', x.dispatched::text, 'expiryDate', to_char(b.expiry_date,'YYYY-MM-DD')) ORDER BY b.expiry_date NULLS LAST, x.batch_no)
+              FROM transfer_batch x LEFT JOIN item_batch b ON b.company_id=x.company_id AND b.sku=l.sku AND b.batch_no=x.batch_no
+             WHERE x.company_id=l.company_id AND x.transfer_id=l.transfer_id AND x.line_no=l.line_no) AS batches`
+
 interface TLine { lineNo: number; sku: string; name: string; description: string; qty: string; dispatched: string; received: string; inTransit: string; unitCost: string;
   /** What the line's dispatch and receipts posted, read from the movement ledger, so the panel shows the journal's own figures. */
   sentValue: string; receivedValue: string
   /** BR-109: what was asked for, why less was approved, what arrived short or damaged and why, and what went back or was written off. */
-  returnedValue: string; requested: string | null; approveReason: string | null; short: string; shortReason: string | null; returned: string; writtenOff: string; writtenOffValue: string }
+  returnedValue: string; requested: string | null; approveReason: string | null; short: string; shortReason: string | null; returned: string; writtenOff: string; writtenOffValue: string
+  /** 28 Dec: the batches sent, once dispatched */ batches?: { batchNo: string; qty: string; expiryDate: string | null }[] | null }
 interface TDoc { id: string; docNo: string; date: string; fromWh: string; fromName: string; fromBranch: string; toWh: string; toName: string; toBranch: string; status: string; notes: string; version: number; lines: TLine[]
   kind?: string; neededBy?: string | null; reason?: string; rejectReason?: string | null; vehicle?: string | null; driver?: string | null; createdBy?: string | null; decidedByName?: string | null }
 /** A line's posted value out (dispatch) and in (receipts so far): the same moves its journals were posted from. */
@@ -76,7 +82,7 @@ export async function readTransfer(tx: Tx, companyId: string, id: string): Promi
   if (!t.rows[0]) return null
   const l = await tx.query<TLine>(
     `SELECT l.line_no AS "lineNo", l.sku, i.name, l.description, l.qty, l.dispatched_qty AS "dispatched", l.received_qty AS "received",
-            l.dispatched_qty - l.received_qty - l.returned_qty - l.written_off_qty AS "inTransit", l.unit_cost AS "unitCost", ${TLINE_VALUES}
+            l.dispatched_qty - l.received_qty - l.returned_qty - l.written_off_qty AS "inTransit", l.unit_cost AS "unitCost", ${TLINE_VALUES}, ${TLINE_BATCHES}
        FROM transfer_line l JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku WHERE l.company_id=$1 AND l.transfer_id=$2 ORDER BY l.line_no`, [companyId, id])
   return { ...t.rows[0], lines: l.rows }
 }
@@ -94,7 +100,7 @@ async function readTransferMany(tx: Tx, companyId: string, ids: string[]): Promi
       WHERE t.company_id=$1 AND t.id = ANY($2)`, [companyId, ids])
   const l = await tx.query<TLine & { transferId: string }>(
     `SELECT l.transfer_id AS "transferId", l.line_no AS "lineNo", l.sku, i.name, l.description, l.qty, l.dispatched_qty AS "dispatched", l.received_qty AS "received",
-            l.dispatched_qty - l.received_qty - l.returned_qty - l.written_off_qty AS "inTransit", l.unit_cost AS "unitCost", ${TLINE_VALUES}
+            l.dispatched_qty - l.received_qty - l.returned_qty - l.written_off_qty AS "inTransit", l.unit_cost AS "unitCost", ${TLINE_VALUES}, ${TLINE_BATCHES}
        FROM transfer_line l JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku WHERE l.company_id=$1 AND l.transfer_id = ANY($2) ORDER BY l.transfer_id, l.line_no`, [companyId, ids])
   const lines = new Map<string, TLine[]>()
   for (const { transferId, ...x } of l.rows) { const a = lines.get(transferId) ?? []; a.push(x as TLine); lines.set(transferId, a) }

@@ -8,6 +8,8 @@ import type { Data, Item } from './types'
 export interface LotPart { batch: string; mfg?: string; expiry?: string; qty?: string }
 /** The batch a line comes in with, and the others when it came in several. */
 export interface Lot extends LotPart { more?: LotPart[] }
+/** A batch as a posted document's line gives it. */
+export interface SavedLot { batchNo: string; qty: string | number; expiryDate?: string | null }
 /** A line coming into stock, with its batch if one was typed. */
 export interface LotLine { sku: string; qty: number; lot?: Lot; /** the document it is on, where several are received together */ on?: string }
 
