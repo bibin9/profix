@@ -89,7 +89,7 @@ export function CtProfileModal({ c, onClose, onSaved }: { c: SCorpTax; onClose: 
   const dirty = JSON.stringify(f) !== JSON.stringify(saved)
   const locked = (c.register ?? []).some(r => r.final) || !!c.final
   return (
-    <Modal title="Corporate tax profile" onClose={onClose} wide testid="ct-profile" actions={<>
+    <Modal title="Corporate tax profile" onClose={onClose} entry wide testid="ct-profile" actions={<>
       {edit && dirty && <Btn variant="primary" disabled={busy} onClick={() => void serverAct(() => ctProfileOnServer(f), t('Corporate tax profile saved.')).then(r => { if (r) { onSaved?.(r.profile); onClose() } })} data-testid="ct-profile-save">{t('Save profile')}</Btn>}
       <Btn onClick={onClose} data-testid="ct-profile-close">{t('Close')}</Btn></>}>
       <p className="small muted">{t('The tax period is worked out from these. A company that does not change them is taxed by calendar year, as before.')}</p>
