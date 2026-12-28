@@ -66,7 +66,7 @@ export async function warningsFor(tx: Tx, p: Principal, q: { date: string; metho
   const adding = items.reduce((t, i) => t.plus(i.value.mul(i.share)), D(0))
   const after = D(before.total).plus(adding)
   const pct = s.rollingLimit.gt(0) ? after.div(s.rollingLimit).mul(100) : D(0)
-  const level = pct.gte(100) ? 'over' : pct.gte(95) ? 'p95' : pct.gte(80) ? 'p80' : null
+  const level = after.gt(s.rollingLimit) ? 'over' : pct.gte(95) ? 'p95' : pct.gte(80) ? 'p80' : null
   if (level) out.push({ kind: 'rolling', level, values: { total: f2(after), limit: f2(s.rollingLimit), headroom: f2(Decimal.max(D(0), s.rollingLimit.minus(after))), on,
     dropsOn: before.oldestDropsOn ?? '', from: s.effectiveFrom } })
   // several cash supplies from the same supplier just under the limit, within 30 days

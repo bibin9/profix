@@ -52,7 +52,7 @@ export const CASHVAT_AR: Record<string, string> = {
   'Pick {no}': 'اختر {no}',
   'Room left': 'المتبقي',
   'Set how they are paid': 'حدد طريقة دفعها',
-  'Settled another way (debit note, contra or advance)': 'سُوّي بطريقة أخرى (إشعار مدين أو مقاصة أو دفعة مقدمة)',
+  'Settled another way (debit note, contra or credit held)': 'سُوّي بطريقة أخرى (إشعار مدين أو مقاصة أو رصيد دائن محتفظ به)',
   'Several cash purchases from this supplier are close to the {limit} limit. The FTA may ask for payment evidence.': 'عدة مشتريات نقدية من هذا المورد قريبة من حد {limit}. قد تطلب الهيئة الاتحادية للضرائب إثبات الدفع.',
   'Several just under the limit': 'عدة مشتريات تحت الحد بقليل',
   'Still to pay': 'المتبقي للدفع',

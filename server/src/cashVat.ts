@@ -14,7 +14,8 @@ import type { Principal } from './access.js'
  *  - each supplier payment allocated to it, by the payment's own method, or else by the account it was paid from
  *    (Petty Cash or Till = cash; Bank Current Account or a registered bank = bank transfer); reversed payments left out;
  *  - each cheque (post-dated cheque issued) allocated to it, unless cancelled or bounced: a cheque is verifiable;
- *  - the rest of what was settled (debit notes, contras, advances): settled another way, never counted as cash;
+ *  - each advance to the supplier set off against it, by the account the advance was paid from;
+ *  - the rest of what was settled (debit notes, contras, credits held): settled another way, never counted as cash;
  *  - what is still to pay, by how the bill says it will be paid; if it says nothing, the part is "unknown", which is
  *    shown but never counted as cash.
  * Open points the announcement leaves to FTA guidance are settings (gross or net value, the limits, the date), and
@@ -68,7 +69,7 @@ export async function accountMethods(tx: Tx, companyId: string): Promise<Map<str
   return out
 }
 
-export interface PaymentPart { docNo: string; date: string; kind: 'payment' | 'cheque'; method: Method | null; from: 'payment' | 'account' | 'cheque'; account: string | null; amount: string; cash: boolean; evidence: number }
+export interface PaymentPart { docNo: string; date: string; kind: 'payment' | 'advance' | 'cheque'; method: Method | null; from: 'payment' | 'account' | 'cheque'; account: string | null; amount: string; cash: boolean; evidence: number }
 export interface Supply {
   billId: string; docNo: string; supplierId: string; supplierName: string; supplierInvoiceNo: string; branchId: string; billDate: string; supplyDate: string; supplyDateSet: boolean
   currency: string | null; fxRate: string | null; fxTotal: string | null; total: string; net: string; vat: string; intent: Method | null
@@ -107,6 +108,14 @@ export async function supplies(tx: Tx, companyId: string, s: CashVatSettings, f:
     `SELECT pa.doc_id AS bill_id, c.doc_no, to_char(c.cheque_date,'YYYY-MM-DD') AS date, pa.amount
        FROM pdc_allocation pa JOIN pdc c ON c.company_id=pa.company_id AND c.id=pa.pdc_id
       WHERE pa.company_id=$1 AND pa.doc_id = ANY($2) AND c.direction='out' AND c.status NOT IN ('Cancelled','Bounced')`, [companyId, ids])).rows
+  // advances paid before the bill and set off against it, less what was released again; a credit note held as an advance has
+  // no account it was paid from, so it stays "settled another way"
+  const advances = (await tx.query<{ bill_id: string; doc_no: string; date: string; bank_account: string; amount: string; evidence: number }>(
+    `SELECT u.doc_id AS bill_id, a.doc_no, to_char(a.doc_date,'YYYY-MM-DD') AS date, a.bank_account, sum(u.amount) AS amount, 0 AS evidence
+       FROM party_advance_use u JOIN party_advance a ON a.company_id=u.company_id AND a.id=u.advance_id
+      WHERE u.company_id=$1 AND u.doc_id = ANY($2) AND u.kind IN ('apply','release') AND a.kind='supplier' AND a.bank_account <> ''
+      GROUP BY u.doc_id, a.doc_no, a.doc_date, a.bank_account HAVING sum(u.amount) > 0
+      ORDER BY a.doc_date, a.doc_no`, [companyId, ids])).rows
   return bills.map(b => {
     const parts: PaymentPart[] = []
     let cash = D(0), bank = D(0), unknown = D(0)
@@ -114,6 +123,12 @@ export async function supplies(tx: Tx, companyId: string, s: CashVatSettings, f:
       const m = x.pay_method ?? acct.get(x.bank_account) ?? null
       const c = isCash(s, m)
       parts.push({ docNo: x.doc_no, date: x.date, kind: 'payment', method: m, from: x.pay_method ? 'payment' : 'account', account: x.bank_account, amount: x.amount, cash: c, evidence: x.evidence })
+      if (c) cash = cash.plus(x.amount); else if (m) bank = bank.plus(x.amount); else unknown = unknown.plus(x.amount)
+    }
+    for (const x of advances.filter(x => x.bill_id === b.id)) {
+      const m = acct.get(x.bank_account) ?? null
+      const c = isCash(s, m)
+      parts.push({ docNo: x.doc_no, date: x.date, kind: 'advance', method: m, from: 'account', account: x.bank_account, amount: x.amount, cash: c, evidence: x.evidence })
       if (c) cash = cash.plus(x.amount); else if (m) bank = bank.plus(x.amount); else unknown = unknown.plus(x.amount)
     }
     for (const x of cheques.filter(x => x.bill_id === b.id)) {
@@ -183,7 +198,7 @@ export function rollingOn(s: CashVatSettings, history: Supply[], on: string) {
   const oldest = inWin.length ? inWin.map(h => h.supplyDate).sort()[0]! : null
   const pct = s.rollingLimit.gt(0) ? total.div(s.rollingLimit).mul(100) : D(0)
   return { total: f2(total), limit: f2(s.rollingLimit), headroom: f2(Decimal.max(D(0), s.rollingLimit.minus(total))), pct: pct.toFixed(1),
-    level: pct.gte(100) ? 'over' : pct.gte(95) ? 'p95' : pct.gte(80) ? 'p80' : 'ok', oldest, oldestDropsOn: oldest ? addMonths(oldest, 12) : null, from: addMonths(on, -12) }
+    level: total.gt(s.rollingLimit) ? 'over' : pct.gte(95) ? 'p95' : pct.gte(80) ? 'p80' : 'ok', oldest, oldestDropsOn: oldest ? addMonths(oldest, 12) : null, from: addMonths(on, -12) }
 }
 
 export const branchesOf = (p: Principal) => p.branches === 'all' ? null : p.branches

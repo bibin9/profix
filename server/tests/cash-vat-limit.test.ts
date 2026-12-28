@@ -192,3 +192,29 @@ test('several cash bills from one supplier just under AED 100,000 within 30 days
   const r = await report(co, '?to=2026-12-31&from=2026-12-01')
   for (const id of [a.id, b.id]) assert.ok(r.rows.find((x: { billId: string }) => x.billId === id).flags.includes('near_limit_pattern'))
 })
+
+test('an advance paid in cash and set off against the bill counts as cash; one paid from the bank does not', async () => {
+  const co = cos['cv-other']!
+  const adv = (bankAccount: string) => ok(req('POST', '/api/supplier-advances', co.cookie, { partyId: co.supplier, amount: '126000.00', bankAccount, recoveryPct: 100, branchId: 'BR-DXB' }))
+  const cash = await adv('1120'), bank = await adv('1110')
+  const a = await bill(co, '120000.00', { supplyDate: '2027-01-03', advances: [{ id: cash.id, amount: '126000.00' }] })
+  const b = await bill(co, '120000.00', { supplyDate: '2027-01-03', advances: [{ id: bank.id, amount: '126000.00' }] })
+  const x = await one(co, a.id), y = await one(co, b.id)
+  assert.deepEqual([x.cash, x.other, x.vatAtRisk, x.flags.includes('over_supply')], ['126000.00', '0.00', '6000.00', true])
+  assert.deepEqual([y.cash, y.bank, y.vatAtRisk], ['0.00', '126000.00', '0.00'])
+})
+
+test('exactly AED 1,000,000 in 12 months is within the limit; one fils more is over it', async () => {
+  const id = 'cv-exact'
+  await createCompany(owner, { id, name: `${id} Trading`, owner: { email: `boss@${id}.example`, name: 'Boss', password: PW } })
+  await owner.query(`INSERT INTO branch (company_id, id, code, name, city) VALUES ($1,'BR-DXB','DXB','Dubai','Dubai')`, [id])
+  const cookie = await login(app, `boss@${id}.example`, PW)
+  const co: Co = { cookie, supplier: (await ok(req('POST', '/api/suppliers', cookie, { name: 'Gulf Steel Trading LLC', phone: '04 555 0101', city: 'Dubai' }))).id }
+  const level = async (value: string) => (await ok(req('POST', '/api/cash-vat/check', cookie, { date: '2027-01-20', method: 'cash', value }))).warnings.find((x: { kind: string }) => x.kind === 'rolling')?.level
+  for (let i = 0; i < 10; i++) {
+    if (i === 9) { assert.equal(await level('100000.00'), 'p95'); assert.equal(await level('100000.01'), 'over') }
+    await bill(co, '0', { payIntent: 'cash', supplyDate: '2027-01-05', lines: [{ account: '6200', description: 'Steel', unitPrice: '100000', taxCode: 'ZR' }] })
+  }
+  const r = await report(co, '?to=2027-01-31&asOf=2027-01-31')
+  assert.equal(r.rolling.total, '1000000.00'); assert.equal(r.rolling.level, 'p95')
+})

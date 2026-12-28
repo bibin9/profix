@@ -96,7 +96,7 @@ export function CashVatNote({ date, method, account, supplierId, value, net, vat
 
 /* ============================ the screen ============================ */
 
-interface Part { docNo: string; date: string; kind: 'payment' | 'cheque'; method: PayMethod | null; from: 'payment' | 'account' | 'cheque'; account: string | null; amount: string; cash: boolean; evidence: number }
+interface Part { docNo: string; date: string; kind: 'payment' | 'advance' | 'cheque'; method: PayMethod | null; from: 'payment' | 'account' | 'cheque'; account: string | null; amount: string; cash: boolean; evidence: number }
 interface Row {
   billId: string; docNo: string; supplierId: string; supplierName: string; supplierInvoiceNo: string; branchId: string; billDate: string; supplyDate: string; supplyDateSet: boolean
   currency: string | null; fxRate: string | null; fxTotal: string | null; total: string; net: string; vat: string; intent: PayMethod | null
@@ -201,7 +201,7 @@ function BillPanel({ row, canSet, onClose, onSaved }: { row: Row; canSet: boolea
     <table className="dt" data-testid="cv-bill-parts"><thead><tr><th>{t('Paid by')}</th><th>{t('Document')}</th><th>{t('Date')}</th><th className="num">{t('Amount')}</th><th>{t('Counts as')}</th><th>{t('Evidence')}</th></tr></thead><tbody>
       {row.parts.map(p => <tr key={p.docNo}><td>{p.method ? t(PAY_METHOD_LABEL[p.method]) : t('Not known')}{p.from === 'account' && <div className="muted small">{tf('from account {code}', { code: p.account ?? '' })}</div>}</td>
         <td>{p.docNo}</td><td>{fmtDate(p.date)}</td><td className="num">{fmtAED(n(p.amount))}</td><td>{p.cash ? <Badge tone="amber">{t('Cash')}</Badge> : p.method ? <Badge tone="green">{t('Bank')}</Badge> : <Badge>{t('Not known')}</Badge>}</td><td>{p.evidence ? tf('{n} files', { n: String(p.evidence) }) : ''}</td></tr>)}
-      {n(row.other) > 0 && <tr><td colSpan={3}>{t('Settled another way (debit note, contra or advance)')}</td><td className="num">{fmtAED(n(row.other))}</td><td><Badge tone="green">{t('Not cash')}</Badge></td><td /></tr>}
+      {n(row.other) > 0 && <tr><td colSpan={3}>{t('Settled another way (debit note, contra or credit held)')}</td><td className="num">{fmtAED(n(row.other))}</td><td><Badge tone="green">{t('Not cash')}</Badge></td><td /></tr>}
       {n(row.total) - row.parts.reduce((s, p) => s + n(p.amount), 0) - n(row.other) > 0.005 && <tr><td colSpan={3}>{t('Still to pay')}</td><td className="num">{fmtAED(n(row.total) - row.parts.reduce((s, p) => s + n(p.amount), 0) - n(row.other))}</td><td>{row.intent ? t(PAY_METHOD_LABEL[row.intent]) : t('Not known')}</td><td /></tr>}
     </tbody></table>
     {row.flags.filter(f => f !== 'unknown').map(f => <p key={f} className="small warn-text" data-testid={`cv-bill-flag-${f}`}>{t(FLAG_LABEL[f]!)}{f === 'over_supply' || f === 'over_rolling' ? ' · ' + tf('VAT at risk {vat}', { vat: fmtAED(n(row.vatAtRisk)) }) : ''}</p>)}
