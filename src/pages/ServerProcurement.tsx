@@ -121,7 +121,7 @@ export function ServerMRView({ id }: { id: string }) {
   useEffect(() => { void load() }, [id, idx.data])
   if (!mr) return <Drawer title="Material request"><p className={err ? 'ps-problems' : 'muted'}>{err || tx('Loading…')}</p></Drawer>
   return <Drawer wide del={{ type: 'material_request', id: mr.id }} edit={!form && mr.actions.includes('edit') && <EditBtn onClick={() => setForm(formOf(mr))} testid="mr-edit" />} title={<>{mr.docNo} <StatusBadge status={mr.status} /></>} top={<><MrPrint mr={mr} /><ProgressButton of={{ type: 'material_request', id: mr.id }} testid="mr-progress" /></>} head={<MrFacts mr={mr} />}>
-    {form ? <Section title={`Change ${mr.docNo}`} actions={<Btn onClick={() => setForm(null)}>Cancel</Btn>}><MrFields form={form} setForm={setForm} onSaved={r => { setForm(null); setMr(r) }} /></Section>
+    {form ? <Section gridKeys title={`Change ${mr.docNo}`} actions={<Btn onClick={() => setForm(null)}>Cancel</Btn>}><MrFields form={form} setForm={setForm} onSaved={r => { setForm(null); setMr(r) }} /></Section>
       : <MrBody inPanel mr={mr} after={() => void load()} />}
     <RelatedDocs type="mr" id={mr.id} />
     <DocNotes kind="material_request" id={mr.id} />
@@ -158,7 +158,7 @@ export function ServerMaterialRequestsPage() {
     <div>
       <PageHeader title="Material Requests" subtitle={<span className="muted">Branches and sites ask for items. Once approved, fill them from a warehouse with spare stock or request supplier quotes.</span>}
         actions={data?.canCreate && !form ? <Btn variant="primary" icon={<Plus size={16} />} onClick={() => { setForm(blank()); setOpen(null) }} data-testid="mr-new">New material request</Btn> : undefined} />
-      {form && <Section title={form.editNo ? `Change ${form.editNo}` : 'New material request'} actions={<Btn onClick={() => setForm(null)}>Cancel</Btn>}>
+      {form && <Section gridKeys title={form.editNo ? `Change ${form.editNo}` : 'New material request'} actions={<Btn onClick={() => setForm(null)}>Cancel</Btn>}>
         <MrFields form={form} setForm={setForm} onSaved={r => { setForm(null); setOpen(r.id); void reload() }} />
       </Section>}
       {mr && <Section del={{ type: 'material_request', id: mr.id, onDeleted: () => { setOpen(null); void reload() } }} edit={mr.actions.includes('edit') && <EditBtn onClick={() => { setForm(formOf(mr)); setOpen(null) }} testid="mr-edit" />} title={<>{mr.docNo} <StatusBadge status={mr.status} /></>} actions={<><MrPrint mr={mr} /><ProgressButton key={mr.id} of={{ type: 'material_request', id: mr.id }} testid="mr-progress" /><CopyDoc of={{ kind: 'mr', id: mr.id }} /><Btn onClick={() => setOpen(null)}>Close</Btn></>}>
@@ -260,7 +260,7 @@ export function ServerRFQView({ id }: { id: string }) {
   useEffect(() => { void load() }, [id, idx.data])
   if (!rfq) return <Drawer title="Request for quotation"><p className={err ? 'ps-problems' : 'muted'}>{err || tx('Loading…')}</p></Drawer>
   return <Drawer wide del={{ type: 'rfq', id: rfq.id }} edit={!form && rfq.actions.includes('edit') && <EditBtn onClick={() => setForm(rfqFormOf(rfq))} testid="rfq-edit" />} title={<>{rfq.docNo} <StatusBadge status={rfq.status} /></>} top={<><RfqPrint rfq={rfq} /><ProgressButton of={{ type: 'rfq', id: rfq.id }} testid="rfq-progress" /></>} head={<RfqFacts rfq={rfq} />}>
-    {form ? <Section title={`Change ${rfq.docNo}`} actions={<Btn onClick={() => setForm(null)}>Cancel</Btn>}><RfqFields form={form} setForm={setForm} blank={() => rfqFormOf(rfq)} onSaved={r => { setForm(null); setRfq(r) }} /></Section>
+    {form ? <Section gridKeys title={`Change ${rfq.docNo}`} actions={<Btn onClick={() => setForm(null)}>Cancel</Btn>}><RfqFields form={form} setForm={setForm} blank={() => rfqFormOf(rfq)} onSaved={r => { setForm(null); setRfq(r) }} /></Section>
       : <RfqBody inPanel rfq={rfq} after={() => void load()} />}
     <RelatedDocs type="rfq" id={rfq.id} />
     <DocNotes kind="rfq" id={rfq.id} />
@@ -286,7 +286,7 @@ export function ServerSupplierQuotesPage() {
     <div>
       <PageHeader title="Supplier Quotes (RFQ)" subtitle={<span className="muted">Requests for quotation sent to several suppliers, with their prices compared side by side.</span>}
         actions={data?.canCreate && !form ? <Btn variant="primary" icon={<Plus size={16} />} onClick={() => { setForm(rfqBlank()); setOpen(null) }} data-testid="rfq-new">New request for quotation</Btn> : undefined} />
-      {form && <Section title={form.editNo ? `Change ${form.editNo}` : 'New request for quotation'} actions={<Btn onClick={() => setForm(null)}>Cancel</Btn>}>
+      {form && <Section gridKeys title={form.editNo ? `Change ${form.editNo}` : 'New request for quotation'} actions={<Btn onClick={() => setForm(null)}>Cancel</Btn>}>
         <RfqFields form={form} setForm={setForm} blank={rfqBlank} onSaved={r => { setForm(null); setOpen(r.id); void reload() }} />
       </Section>}
       {rfq && <Section del={{ type: 'rfq', id: rfq.id, onDeleted: () => { setOpen(null); void reload() } }} edit={rfq.actions.includes('edit') && <EditBtn onClick={() => { setForm(rfqFormOf(rfq)); setOpen(null) }} testid="rfq-edit" />} title={<>{rfq.docNo} <StatusBadge status={rfq.status} /></>} actions={<><RfqPrint rfq={rfq} /><ProgressButton key={rfq.id} of={{ type: 'rfq', id: rfq.id }} testid="rfq-progress" /><CopyDoc of={{ kind: 'rfq', id: rfq.id }} /><Btn onClick={() => setOpen(null)}>Close</Btn></>}>

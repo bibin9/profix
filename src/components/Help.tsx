@@ -6,6 +6,7 @@ import { labelOf, useHelpScope } from './helpScope'
 import { FAQ } from '../lib/help/faq'
 import { faqClicks } from '../lib/help/ask'
 import { TALLY_KEYS } from './TallyKeys'
+import { LINE_KEYS } from './GridKeys'
 import { ss } from '../lib/tenants'
 import { BRAND_HTML, logoSvg, tagline } from '../lib/brand'
 import { useEffect, useState } from 'react'
@@ -68,7 +69,9 @@ export function HelpButton() {
             {h.keys?.length ? <><h4>{t('Keys on this screen')}</h4>
               <ul className="plain small" data-testid="help-screen-keys">{h.keys.map(k => <li key={k.key}><kbd>{k.key}</kbd> {t(k.label)}</li>)}</ul></> : null}
             <h4>{t(h.keys?.length ? 'From any screen' : 'Keyboard shortcuts')}</h4>
-            <ul className="plain small">{TALLY_KEYS.map(k => <li key={k.key}><kbd>{k.key}</kbd> {t(k.label)}</li>)}</ul></div>
+            <ul className="plain small">{TALLY_KEYS.map(k => <li key={k.key}><kbd>{k.key}</kbd> {t(k.label)}</li>)}</ul>
+            <h4>{t('Keys on a form, as well as the mouse')}</h4>
+            <ul className="plain small" data-testid="help-line-keys">{LINE_KEYS.map(k => <li key={k.key}><kbd>{k.key}</kbd> {t(k.label)}</li>)}</ul></div>
           </AskHelp>
         </div>
         <div className="drawer-foot"><button className="btn" onClick={() => manual('screen-' + key)} data-testid="help-manual"><BookOpen size={16} /> {t('Open the full user manual')}</button></div>
@@ -82,6 +85,10 @@ const flowText = (w: Workflow) => [w.title, w.intro, w.who, ...w.steps.flatMap(s
 const screenText = (k: string, h: ScreenHelp) => { const l = labelOf(k); return [l.mod, l.page, h.purpose, ...h.steps.flatMap(s => [s.title, ...s.clicks.flatMap(c => [c.do, c.see ?? ''])]), ...(h.mistakes ?? []), ...(h.tips ?? [])].join(' ') }
 
 /** Help › User manual: getting started, workflows, every screen and the glossary, for this company's industries and edition. */
+const KEYS_GUIDE: (typeof GETTING_STARTED)[number] = { id: 'keys', title: 'Keyboard keys', intro: 'Everything can be done from the keyboard, and the mouse works as it always did. The steps are in the workflow "Fill in any document from the keyboard".', body: [
+  { h: 'On the lines and boxes of a form', list: LINE_KEYS.map(k => `${k.key}: ${k.label}.`) },
+  { h: 'From any screen', list: TALLY_KEYS.map(k => `${k.key}: ${k.label}.`) },
+] }
 export function HelpPage() {
   const app = useApp()
   const { navigate, data } = app
@@ -91,7 +98,7 @@ export function HelpPage() {
   const scope = useHelpScope(everything)
   const s = q.trim().toLowerCase()
   const hit = (txt: string) => !s || txt.toLowerCase().includes(s)
-  const guides = GETTING_STARTED.filter(g => hit(g.title + ' ' + g.intro + ' ' + paraText(g.body)))
+  const guides = [...GETTING_STARTED, KEYS_GUIDE].filter(g => hit(g.title + ' ' + g.intro + ' ' + paraText(g.body)))
   const flows = scope.flows.filter(w => hit(flowText(w)))
   const areas = [...new Set(flows.map(w => w.area))]
   const mods = screenGroups(MODULES).map(g => ({ m: { id: g.id, label: g.label }, keys: g.keys.filter(k => SCREEN_HELP[k] && scope.screenOn(k) && hit(screenText(k, SCREEN_HELP[k]))) })).filter(x => x.keys.length)

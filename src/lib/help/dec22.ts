@@ -31,6 +31,34 @@ export const DEC22_WORKFLOWS: Workflow[] = [
       ] },
     ],
     mistakes: ['Thinking Save finished the job: goods have not left and nobody owes anything until Submit.', 'Leaving old drafts: the DRF number is not a document number, so do not give it to a customer or supplier.'] },
+  { id: 'keyboard-entry', area: 'Setup', title: 'Fill in any document from the keyboard', who: 'Everyone',
+    intro: 'Every document can be entered without touching the mouse, and the mouse works as it always did. Use whichever is quicker, or both on the same document.',
+    steps: [
+      { title: 'Open a new document', screen: 'sales:orders', clicks: [
+        { do: 'Press F8 for a sales invoice, F9 for a purchase bill, F5 for a payment, F6 for a receipt or F7 for a journal.', see: 'The form opens with the cursor in its first box.' },
+        { do: 'Type a few letters of the customer or supplier, move with ↑ and ↓ and press Enter to pick. Tab goes to the next box.', see: 'Alt+C makes a new customer, supplier or item without leaving the document.' },
+      ] },
+      { title: 'Enter the items', screen: 'sales:orders', clicks: [
+        { do: 'In the item list, type any part of the code or the name and press Enter.', see: 'The item becomes a line and the cursor is in its Description.' },
+        { do: 'Press Tab to go to the quantity, then on to the unit and the price.' },
+        { do: 'Press Enter anywhere on the last line.', see: 'A new line opens with its item list ready to type in.' },
+        { do: 'When there are no more items, press Tab on the empty new line.', see: 'The empty line goes away and the cursor moves on to the next part of the form.' },
+      ] },
+      { title: 'Correct a line', screen: 'sales:orders', clicks: [
+        { do: 'Press Backspace in an empty box to go back to the box before it. What it holds is selected, so Backspace again clears it. Shift+Tab goes back without clearing.' },
+        { do: 'Picked the wrong item? Press Backspace straight away.', see: 'The line is taken off and the item list opens again.' },
+        { do: 'Press Shift+Enter to go up a line and Enter to go down. What the box holds is selected, so typing replaces it.' },
+        { do: 'Press Ctrl+D to remove the line you are on, or Insert to put an item above it.' },
+      ] },
+      { title: 'Undo and redo', screen: 'sales:orders', clicks: [
+        { do: 'Press Ctrl+Z on the lines to undo the last change. Press it again to go further back.', see: 'A deleted line, a changed quantity or price, or an added item goes back to what it was. Changes made with the mouse are undone too.' },
+        { do: 'Press Ctrl+Y (or Ctrl+Shift+Z) to redo what you undid.' },
+      ] },
+      { title: 'Save it', screen: 'sales:orders', clicks: [
+        { do: 'Press Ctrl+A.', see: 'It is saved as a draft, the same as clicking Save. Esc closes the form.' },
+      ] },
+    ],
+    mistakes: ['Choosing another customer or supplier updates the prices on the lines, so changes made before that can no longer be undone.', 'Looking for these on a phone: there the lines are filled in by touch, as before.'] },
   { id: 'approval-setup', area: 'Setup', title: 'Decide what needs approval, and by whom', who: 'Owner',
     intro: 'Quotations, sales orders, purchase orders, stock transfers and returns can each wait for approval. You set the rules once in Workflow Studio and publish them.',
     steps: [

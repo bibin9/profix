@@ -140,7 +140,7 @@ export function MasterSelect({ kind, value, onChange, children, testid, accountT
   return (
     <span className="ms-pick">
       <span className={long ? 'ms-sel ms-long' : 'ms-sel'}>
-      <select ref={selRef} title={can(k.perm[0], k.perm[1]) ? tf('Alt+C: create a new {what}', { what: tr(k.label) }) : undefined} {...rest} value={value} data-testid={testid} data-rec-kind={PREVIEW[kind]} onKeyDown={e => {
+      <select ref={selRef} title={can(k.perm[0], k.perm[1]) ? tf('Alt+C: create a new {what}', { what: tr(k.label) }) : undefined} {...rest} value={value} data-testid={testid} data-ms="" data-rec-kind={PREVIEW[kind]} onKeyDown={e => {
         if (e.altKey && !e.ctrlKey && !e.metaKey && e.code === 'KeyC' && can(k.perm[0], k.perm[1])) { e.preventDefault(); const t = uid('pick'); setToken(t); depth.current = drawers.length + 1; openDrawer({ ...k.make(t, accountType, partyId), ...(groupId ? { groupId } : {}), keep: true }) }
         rest.onKeyDown?.(e)
       }} onChange={e => {
