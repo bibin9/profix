@@ -5,6 +5,7 @@ import { withCompany, cq, type Tx } from '../db.js'
 import { audit } from '../audit.js'
 import { requirePerm, requireBranch, notFound, badRequest, conflict, type Principal } from '../access.js'
 import { nextDocNo } from '../numbering.js'
+import { putBatches } from '../receiptLots.js'
 import { D, r2, parseDec, Decimal } from '../money.js'
 import { postJournal, partyCostCentre, type PostLine } from '../ledger.js'
 import { itemPosting } from '../itemLedger.js'
@@ -413,6 +414,7 @@ export async function settleRoutes(app: FastifyInstance) {
          FROM purchase_return r LEFT JOIN purchase_order o ON o.company_id=r.company_id AND o.id=r.po_id JOIN party s ON s.company_id=r.company_id AND s.id=r.supplier_id
          LEFT JOIN purchase_bill b ON b.company_id=r.company_id AND b.id=r.bill_id
         WHERE r.company_id=$1 AND ($2::text IS NULL OR r.id=$2) ORDER BY r.doc_date DESC, r.doc_no DESC`, [companyId, id ?? null])
+    await putBatches(tx, companyId, r.rows, 'return_out')
     return r.rows
   }
   app.get('/purchase-returns', async req => {

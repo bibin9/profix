@@ -1,5 +1,6 @@
 import type { Tx } from './db.js'
 import { Decimal } from 'decimal.js'
+import { lotsByLine, receiptMoves, type ReceivedLot } from './receiptLots.js'
 
 /*
  * 27 Dec (client: "why i dont have edit option"): Edit on a posted document opens the form it was entered on. A document
@@ -99,14 +100,22 @@ export async function rebuildForm(tx: Tx, companyId: string, type: string, id: s
     const v = (await q(`SELECT x.*, ${day} FROM goods_receipt x WHERE x.company_id=$1 AND x.id=$2`, id))[0]
     if (!v) return { why: OTHER }
     const ls = await q(`SELECT l.*, COALESCE(l.po_id, $3) AS po FROM goods_receipt_line l WHERE l.company_id=$1 AND l.receipt_id=$2`, id, v.po_id)
-    // the batch each item came in with (one batch an item, as the forms take it)
-    const lots = await q(`SELECT m.sku, m.batch_no AS batch, to_char(b.mfg_date,'YYYY-MM-DD') AS mfg, to_char(b.expiry_date,'YYYY-MM-DD') AS expiry FROM stock_move m
-        LEFT JOIN item_batch b ON b.company_id=m.company_id AND b.sku=m.sku AND b.batch_no=m.batch_no WHERE m.company_id=$1 AND m.doc_id=$2 AND m.batch_no IS NOT NULL`, id)
+    // the batches each line came in with
     const ordered = ls.filter(l => l.po_line_no != null), extra = ls.filter(l => l.po_line_no == null)
-    if (!ls.length || new Set(lots.map(l => l.sku)).size !== lots.length) return { why: OTHER }
-    const lot = (sku: string) => { const b = lots.find(l => l.sku === sku); return b && { batch: b.batch as string, ...(b.mfg ? { mfg: b.mfg as string } : {}), ...(b.expiry ? { expiry: b.expiry as string } : {}) } }
+    if (!ls.length) return { why: OTHER }
+    const got = new Map<R, ReceivedLot[]>()
+    for (const [key, moves] of await receiptMoves(tx, companyId, [id])) {
+      const mine = ls.filter(l => `${id}|${l.sku}` === key), split = lotsByLine(mine.map(l => l.qty), moves)
+      if (!split) return { why: OTHER }
+      mine.forEach((l, i) => got.set(l, split[i]!))
+    }
+    const lot = (l: R) => {
+      const all = got.get(l) ?? []
+      const [first, ...more] = all.map(b => ({ batch: b.batchNo, ...(b.mfgDate ? { mfg: b.mfgDate } : {}), ...(b.expiryDate ? { expiry: b.expiryDate } : {}), ...(all.length > 1 ? { qty: str(b.qty) } : {}) }))
+      return first && { ...first, ...(more.length ? { more } : {}) }
+    }
     const pos = [...new Set(ordered.map(l => l.po as string))]
-    const editor = extra.map(l => { const b = lot(l.sku); return { ...lineOf(l, l.unit_cost), ...(b ? { lot: b } : {}) } })
+    const editor = extra.map(l => { const b = lot(l); return { ...lineOf(l, l.unit_cost), ...(b ? { lot: b } : {}) } })
     if (!pos.length) return { docType: 'grn', path: '/goods-receipts', text: said(ls), payload: { supplierId: v.supplier_id, wh: v.wh, lines: ls.map(l => ({ sku: l.sku, qty: str(l.qty), unitCost: str(l.unit_cost) })) },
       form: { sup: v.supplier_id, wh: v.wh, dn: v.delivery_note ?? '', lines: editor } }
     const of = await q(`SELECT po_id, line_no, sku FROM purchase_order_line WHERE company_id=$1 AND po_id = ANY($2) ORDER BY po_id, line_no`, pos)
@@ -114,10 +123,10 @@ export async function rebuildForm(tx: Tx, companyId: string, type: string, id: s
       if (extra.length) return { why: OTHER }
       return { docType: 'grn', path: '/goods-receipts', text: said(ls), payload: { deliveryNote: v.delivery_note ?? '', lines: ordered.map(l => ({ poId: l.po, lineNo: l.po_line_no, qty: str(l.qty) })) },
         form: { multi: true, sup: v.supplier_id, picked: pos, ...picks(sumBy(ordered, l => `${l.po}:${l.po_line_no}`), of.map(l => `${l.po_id}:${l.line_no}`)), dn: v.delivery_note ?? '',
-          lots: Object.fromEntries(ordered.flatMap(l => { const b = lot(l.sku); return b ? [[`${l.po}:${l.po_line_no}`, b]] : [] })) } }
+          lots: Object.fromEntries(ordered.flatMap(l => { const b = lot(l); return b ? [[`${l.po}:${l.po_line_no}`, b]] : [] })) } }
     }
     return { docType: 'grn', path: `/purchase-orders/${pos[0]}/receive`, text: said(ls), payload: { lines: ordered.map(l => ({ lineNo: l.po_line_no, qty: str(l.qty) })) },
-      form: { from: 'po', fromId: pos[0], review: { qty: await zeros(of, sumBy(ordered, l => String(l.po_line_no))), cost: {}, note: v.delivery_note ?? '' }, lots: Object.fromEntries(lots.map(l => [l.sku, lot(l.sku)])), extra: editor } }
+      form: { from: 'po', fromId: pos[0], review: { qty: await zeros(of, sumBy(ordered, l => String(l.po_line_no))), cost: {}, note: v.delivery_note ?? '' }, lots: Object.fromEntries(ordered.flatMap(l => { const b = lot(l); return b ? [[l.sku, b]] : [] })), extra: editor } }
   }
 
   if (type === 'purchase_bill') {

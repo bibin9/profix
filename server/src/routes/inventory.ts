@@ -50,11 +50,17 @@ export const TransferIn = z.object({
   lines: z.array(z.object({ sku: z.string().trim().toUpperCase().min(1), qty: qtyIn(), description: LineDesc })).min(1).max(500),
 })
 
+/** The batches sent on a transfer's line (28 Dec), the soonest to expire first; null before dispatch or for an item without batches. */
+const TLINE_BATCHES = `(SELECT json_agg(json_build_object('batchNo', x.batch_no, 'qty', x.dispatched::text, 'expiryDate', to_char(b.expiry_date,'YYYY-MM-DD')) ORDER BY b.expiry_date NULLS LAST, x.batch_no)
+              FROM transfer_batch x LEFT JOIN item_batch b ON b.company_id=x.company_id AND b.sku=l.sku AND b.batch_no=x.batch_no
+             WHERE x.company_id=l.company_id AND x.transfer_id=l.transfer_id AND x.line_no=l.line_no) AS batches`
+
 interface TLine { lineNo: number; sku: string; name: string; description: string; qty: string; dispatched: string; received: string; inTransit: string; unitCost: string;
   /** What the line's dispatch and receipts posted, read from the movement ledger, so the panel shows the journal's own figures. */
   sentValue: string; receivedValue: string
   /** BR-109: what was asked for, why less was approved, what arrived short or damaged and why, and what went back or was written off. */
-  returnedValue: string; requested: string | null; approveReason: string | null; short: string; shortReason: string | null; returned: string; writtenOff: string; writtenOffValue: string }
+  returnedValue: string; requested: string | null; approveReason: string | null; short: string; shortReason: string | null; returned: string; writtenOff: string; writtenOffValue: string
+  /** 28 Dec: the batches sent, once dispatched */ batches?: { batchNo: string; qty: string; expiryDate: string | null }[] | null }
 interface TDoc { id: string; docNo: string; date: string; fromWh: string; fromName: string; fromBranch: string; toWh: string; toName: string; toBranch: string; status: string; notes: string; version: number; lines: TLine[]
   kind?: string; neededBy?: string | null; reason?: string; rejectReason?: string | null; vehicle?: string | null; driver?: string | null; createdBy?: string | null; decidedByName?: string | null }
 /** A line's posted value out (dispatch) and in (receipts so far): the same moves its journals were posted from. */
@@ -76,7 +82,7 @@ export async function readTransfer(tx: Tx, companyId: string, id: string): Promi
   if (!t.rows[0]) return null
   const l = await tx.query<TLine>(
     `SELECT l.line_no AS "lineNo", l.sku, i.name, l.description, l.qty, l.dispatched_qty AS "dispatched", l.received_qty AS "received",
-            l.dispatched_qty - l.received_qty - l.returned_qty - l.written_off_qty AS "inTransit", l.unit_cost AS "unitCost", ${TLINE_VALUES}
+            l.dispatched_qty - l.received_qty - l.returned_qty - l.written_off_qty AS "inTransit", l.unit_cost AS "unitCost", ${TLINE_VALUES}, ${TLINE_BATCHES}
        FROM transfer_line l JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku WHERE l.company_id=$1 AND l.transfer_id=$2 ORDER BY l.line_no`, [companyId, id])
   return { ...t.rows[0], lines: l.rows }
 }
@@ -94,7 +100,7 @@ async function readTransferMany(tx: Tx, companyId: string, ids: string[]): Promi
       WHERE t.company_id=$1 AND t.id = ANY($2)`, [companyId, ids])
   const l = await tx.query<TLine & { transferId: string }>(
     `SELECT l.transfer_id AS "transferId", l.line_no AS "lineNo", l.sku, i.name, l.description, l.qty, l.dispatched_qty AS "dispatched", l.received_qty AS "received",
-            l.dispatched_qty - l.received_qty - l.returned_qty - l.written_off_qty AS "inTransit", l.unit_cost AS "unitCost", ${TLINE_VALUES}
+            l.dispatched_qty - l.received_qty - l.returned_qty - l.written_off_qty AS "inTransit", l.unit_cost AS "unitCost", ${TLINE_VALUES}, ${TLINE_BATCHES}
        FROM transfer_line l JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku WHERE l.company_id=$1 AND l.transfer_id = ANY($2) ORDER BY l.transfer_id, l.line_no`, [companyId, ids])
   const lines = new Map<string, TLine[]>()
   for (const { transferId, ...x } of l.rows) { const a = lines.get(transferId) ?? []; a.push(x as TLine); lines.set(transferId, a) }
@@ -471,7 +477,9 @@ export async function inventoryRoutes(app: FastifyInstance) {
     const b = z.object({ date: docDate, wh: z.string().min(1), notes: z.string().trim().max(500).default(''),
       counts: z.array(z.object({ sku: z.string().trim().toUpperCase().min(1), qty: countIn,
         // 27 Dec: more counted than the books hold of an item tracked by batch: the batch the extra goods are from
-        batch: BatchInZ.omit({ qty: true }).optional() })).min(1, 'Enter at least one counted quantity.').max(5000) }).parse(req.body)
+        batch: BatchInZ.omit({ qty: true }).optional(),
+        // or the batches, where the extra goods are from several, each with its quantity
+        batches: z.array(BatchInZ).max(200).optional() })).min(1, 'Enter at least one counted quantity.').max(5000) }).parse(req.body)
     const seen = new Set<string>()
     for (const c of b.counts) { if (seen.has(c.sku)) throw badRequest(`${c.sku} is counted twice.`); seen.add(c.sku) }
     return withCompany(db, p.companyId, async tx => {
@@ -479,7 +487,7 @@ export async function inventoryRoutes(app: FastifyInstance) {
       requireBranch(p, w.branchId)
       const book = new Map((await tx.query<{ sku: string; on_hand: string }>(
         'SELECT sku, on_hand FROM stock_balance WHERE company_id=$1 AND wh=$2 AND sku = ANY($3) FOR UPDATE', [p.companyId, b.wh, [...seen]])).rows.map(r => [r.sku, D(r.on_hand)]))
-      const lines = b.counts.map(c => { const qty = c.qty.minus(book.get(c.sku) ?? D(0)); return { sku: c.sku, qty, ...(c.batch && qty.isPos() ? { batches: [{ ...c.batch, qty }] } : {}) } }).filter(l => !l.qty.isZero())
+      const lines = b.counts.map(c => { const qty = c.qty.minus(book.get(c.sku) ?? D(0)); return { sku: c.sku, qty, ...(qty.gt(0) && c.batches?.length ? { batches: c.batches } : c.batch && qty.gt(0) ? { batches: [{ ...c.batch, qty }] } : {}) } }).filter(l => !l.qty.isZero())
       const counted = b.counts.map(c => ({ sku: c.sku, book: (book.get(c.sku) ?? D(0)).toFixed(), counted: c.qty.toFixed() }))
       if (!lines.length) {
         await audit(tx, p, 'count', 'warehouse', b.wh, null, { date: b.date, items: counted.length, differences: 0 }, req.ip)
@@ -966,11 +974,11 @@ export async function inventoryRoutes(app: FastifyInstance) {
     return (await cq(db, p.companyId,
       `SELECT s.sku, i.name, s.wh, w.name AS "whName", w.branch_id AS "branchId", s.batch_no AS "batchNo", b.mfg_date AS "mfgDate", b.expiry_date AS "expiryDate",
               s.on_hand AS "onHand", b.expiry_date - $5::date AS "daysToExpiry", COALESCE(b.expiry_date <= $5::date, false) AS expired,
-              COALESCE(m.came_in, 0) AS "cameIn", COALESCE(m.sold, 0) AS sold, COALESCE(m.came_in, 0) - COALESCE(m.sold, 0) - s.on_hand AS "otherOut",
+              COALESCE(m.came_in, 0) + GREATEST(-COALESCE(m.sold, 0), 0) AS "cameIn", GREATEST(COALESCE(m.sold, 0), 0) AS sold, COALESCE(m.came_in, 0) - COALESCE(m.sold, 0) - s.on_hand AS "otherOut",
               to_char(m.first_in, 'YYYY-MM-DD') AS "firstIn", m.first_doc AS "firstDoc"
          FROM stock_batch s JOIN item_batch b ON b.company_id=s.company_id AND b.sku=s.sku AND b.batch_no=s.batch_no
          JOIN item i ON i.company_id=s.company_id AND i.sku=s.sku JOIN warehouse w ON w.company_id=s.company_id AND w.id=s.wh
-         -- sold: sent on delivery notes, less what customers brought back
+         -- sold: sent on delivery notes, less what customers brought back; more brought back than was sold from here came in with the return
          LEFT JOIN (SELECT sku, wh, batch_no, sum(qty_in) FILTER (WHERE kind <> 'return_in') AS came_in,
                            COALESCE(sum(qty_out) FILTER (WHERE doc_type = 'DN'), 0) - COALESCE(sum(qty_in) FILTER (WHERE kind = 'return_in'), 0) AS sold,
                            min(move_date) FILTER (WHERE qty_in > 0) AS first_in, (array_agg(doc_no ORDER BY move_date, id) FILTER (WHERE qty_in > 0))[1] AS first_doc

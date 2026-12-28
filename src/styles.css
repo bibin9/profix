@@ -609,6 +609,7 @@ html.presentation .search { max-width: 380px; min-width: 120px; }
 .doc-pos { color: var(--muted); font-size: .88em; margin-inline-end: 6px; }
 .doc-pos b { color: var(--text); }
 .icon-btn.sm { width: 30px; height: 30px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
+.po-lot-head .icon-btn { align-items: center; justify-content: center; }
 .icon-btn.sm:disabled { opacity: .4; cursor: default; }
 .drawer-strip { background: var(--card); border-bottom: 1px solid var(--line); padding: 10px 18px 12px; }
 .doc-grid { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 16px; align-items: start; }
@@ -642,6 +643,14 @@ html.presentation .search { max-width: 380px; min-width: 120px; }
   .doc-lines-wide > .doc-main > * { min-width: 0; }
   .doc-lines-wide > .doc-main > .doc-lines ~ * { order: 2; }
   .doc-lines-wide > .doc-aside { order: 1; position: static; display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; align-items: start; margin-bottom: 14px; }
+}
+/* the forms that receive, deliver or bill what an order still has: the same, so with batch boxes on a line, larger text, the
+   Classic look or Arabic, the last columns stay on the screen (27 Dec) */
+@media (min-width: 761px) {
+  .dt.dt.dt:is([data-testid=review-lines], [data-testid=grn-multi-lines], [data-testid=so-multi-lines]) :is(th, td) { padding-inline: 6px; }
+  .dt.dt.dt:is([data-testid=review-lines], [data-testid=grn-multi-lines], [data-testid=so-multi-lines]) th { white-space: normal; vertical-align: bottom; }
+  .dt.dt.dt:is([data-testid=review-lines], [data-testid=grn-multi-lines], [data-testid=so-multi-lines]) td:is(.line-item, .lc-info:not(.lc-name, .num), .sel-cell + td + td) { white-space: normal; min-width: 130px; overflow-wrap: break-word; }
+  .dt.dt.dt:is([data-testid=review-lines], [data-testid=grn-multi-lines], [data-testid=so-multi-lines]) input.amt { width: 84px; }
 }
 /* line tables in a document: headings may take two lines, the item name wraps under its code and the quantity boxes are narrow,
    so the whole table fits the panel without scrolling sideways */
@@ -4124,6 +4133,8 @@ html.dark .line-limit-error { color: #fca5a5; }
     padding: 6px 8px; border-radius: 7px; background: #1e293b; color: #fff; font-size: 12px; line-height: 1.4;
     white-space: pre-line; text-align: start; box-shadow: 0 4px 14px rgb(0 0 0 / 0.18);
   }
+  /* an item sold from a batch: the help opens above the box, so the batch button under it can be tapped */
+  td:has(.bpick-btn) .qty-in:focus-within > .qty-tip { top: auto; bottom: calc(100% + 4px); }
 }
 
 /* 16 Dec: contrast in dark mode (axe colour-contrast, every screen). Light mode is unchanged.
@@ -4311,6 +4322,8 @@ section.card > .bill-totals.paper-totals.totals { margin-inline-start: auto; }
   .dt[data-qcols~="9"] > tbody > tr > td:nth-child(9) input,
   .dt td.qty-col input { text-align: start; }
   .dt td.qty-col .qty-inline, .dt[data-qcols] td .qty-inline { align-items: flex-start; }
+  /* 28 Dec: the batch cards, their sum and Add another batch start where the quantity box above them starts */
+  .dt td.qty-col .po-lot, .dt[data-qcols] td .po-lot, .line-table td.lc-qty .po-lot { align-items: flex-start; }
 }
 
 /* 17 Dec (screen recording of a purchase bill): a line whose quantity or price is over its limit showed an amount of
@@ -4651,6 +4664,7 @@ html:has(.cv-full) .topnav { z-index: 1; }
   .line-table.line-cards td.lc-qty .qty-in { flex-wrap: nowrap; }
   .line-table.line-cards td.lc-qty .qty-in:has(> .uom-eq, > .line-limit-note, > .qty-tip) { flex-wrap: wrap; width: 164px; }
   .line-table.line-cards .qty-in input[type=number] { width: 68px; }
+  .line-table.line-cards td.lc-qty .qty-in > .qty-mix-wrap ~ .uom-sel { margin-inline-start: 0; }
   /* 27 Dec: "1 CTN 1 BOX" was cut off. The unit box already sits on the row below, so mixed units take the whole row. */
   .line-table.line-cards td.lc-qty .qty-in > .qty-mix-wrap { flex: 1 1 100%; min-width: 0; }
   .line-table.line-cards td.lc-qty .qty-in > .qty-mix-wrap:not(:focus-within) > input.qty-mix { width: 100%; max-width: none; }
@@ -4778,6 +4792,34 @@ html:has(.cv-full) .topnav { z-index: 1; }
 /* ---- 26 Dec: expiry dates and alerts on a phone ("don't congested in phones") ---- */
 /* the batch boxes under a receipt quantity say what each one is; without a name the two dates look the same */
 .po-lot label { display: flex; align-items: center; justify-content: flex-end; gap: 8px; max-width: 100%; color: var(--muted); font-size: 12px; font-weight: 500; white-space: nowrap; }
+.po-lot-one { display: contents; }
+.po-lot-add { display: inline-flex; align-items: center; gap: 4px; }
+/* a line in several batches: each batch is a small card with its boxes two by two, so three batches still fit the line */
+.po-lots .po-lot-part { display: grid; grid-template-columns: repeat(2, 7.6em); gap: 4px 6px; padding: 6px 8px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); text-align: start; }
+.line-table .po-lots .po-lot-part { grid-template-columns: repeat(2, 9em); }
+.po-lots .po-lot-head { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; font-size: 12px; }
+.po-lots .po-lot-part > label { flex-direction: column; align-items: stretch; gap: 2px; }
+.po-lots .po-lot-part > label > input, .line-table .po-lots .po-lot-part > label > input { width: 100%; }
+.po-lots .field-error-msg { grid-column: 1 / -1; white-space: normal; }
+/* 28 Dec: an item with packs takes "2 CTN 3 BOX 5 PCS" for each batch, so its number and quantity each get the card's whole width */
+.po-lots .po-lot-part.in-packs > label:nth-of-type(-n+2) { grid-column: 1 / -1; }
+.pack-qty-eq { font-size: 12px; font-weight: 500; white-space: normal; }
+.pack-qty-eq:empty { display: none; }
+/* in a column of figures (a pick list, opening stock) the box reads from the same side as the figures around it */
+@media (max-width: 760px) { td.num > .qty-inline:has(> .pack-qty) { align-items: flex-start; text-align: start; } }
+@media (min-width: 761px) {
+  td.num > .qty-inline > .pack-qty:not(:focus-within) > input.qty-mix { text-align: end; }
+  td.num > .qty-inline > .pack-qty > input.qty-mix { width: 150px; }
+  /* opening stock on the item form: the columns are fixed, so the quantity's own is made wide enough for "2 CTN 1 BOX" */
+  .item-os:has(.pack-qty input.qty-mix) th:first-child { width: 26%; }
+  .item-os:has(.pack-qty input.qty-mix) th:nth-child(2) { width: 166px; }
+  .item-os td.num > .qty-inline, .item-os td.num > .qty-inline > .pack-qty, .item-os td.num > .qty-inline > .pack-qty > input.qty-mix { width: 100%; }
+  /* opening stock: the location keeps room for a warehouse's name beside the batch, its dates and the quantity */
+  [data-testid=os-lines] td:has(> .ms-pick) select, [data-testid=os-lines] .ms-pick select { min-width: 150px; }
+}
+.po-lots .po-lot-part > label > .pack-qty { display: block; width: 100%; }
+.po-lots .po-lot-part > label > .pack-qty > input.qty-mix, .doc-lines .dt .po-lot-part > label > .pack-qty > input.qty-mix, .line-table .po-lots .po-lot-part > label > .pack-qty > input.qty-mix { width: 100%; min-width: 0; max-width: none; text-align: start; }
+.po-lot-sum { font-size: 12px; font-weight: 600; white-space: nowrap; }
 @media (max-width: 760px) {
   /* the batch boxes take the full width of the line's card, under the quantity */
   td:has(> .po-lot) { flex-wrap: wrap; }
@@ -4785,7 +4827,31 @@ html:has(.cv-full) .topnav { z-index: 1; }
   td > .po-lot label { justify-content: space-between; font-size: 13px; }
   .drawer td > .po-lot label > input:not([type=checkbox]), .line-cards td > .po-lot label > input { flex: none; width: 60%; max-width: none; }
   .line-cards td > .po-lot { margin-top: 8px; }
+  td > .po-lots .po-lot-part, .line-table td > .po-lots .po-lot-part { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .drawer td > .po-lots .po-lot-part label > input:not([type=checkbox]), .line-cards td > .po-lots .po-lot-part label > input { width: 100%; min-width: 0; }
+  td > .po-lot .po-lot-add { min-height: 44px; align-self: flex-end; }
   .line-cards td > .lot-said { white-space: normal; }
+  /* the batches of a line, each on a row of its own under the quantity */
+  td:has(> .lot-said) { flex-wrap: wrap; }
+  td > .lot-said { flex: 1 1 100%; text-align: end; }
+  .line-table td > .po-lots .po-lot-part { padding-inline: 6px; margin-inline: -9px; }
+  /* a page's own card (the stock count) has the room: its batches stay inside the card */
+  .table-card .line-table td > .po-lots .po-lot-part { margin-inline: 0; }
+  .table-card .line-cards td > .po-lot label > input, .table-card .line-cards td .qty-mix, .table-card .line-cards td.lc-info > input.amt { min-height: 44px; font-size: 16px; }
+  /* a saved draft's lines read from the start of the card, so their batches do too */
+  .line-cards td > .lot-said, .line-cards td > .packs-said { flex: 1 1 100%; text-align: start; }
+  /* an item sold in packs: − quantity + on one row, the unit on the next, so "CTN = 12 BOX (144 PCS)" reads on one line */
+  .line-cards .qty-in:has(> .qty-step):has(> .uom-sel) { flex-wrap: wrap; }
+  .line-cards .qty-in:has(> .qty-step) > input { flex: 1 1 0; }
+  .line-cards .qty-in:has(> .qty-step) > .uom-sel { flex: 1 1 60%; max-width: none; margin-inline-start: 0; font-size: 14px; }
+  .line-cards .qty-in:has(> .qty-step):has(> .uom-sel) > .uom-eq { flex: 0 0 auto; }
+  .line-table td > .po-lots .po-lot-part label > input:not([type=checkbox]) { padding-inline: 6px; }
+  /* a long button in a form's note ("Invoice pending orders together (3)") takes a second line, never the edge of the screen */
+  :is(.drawer-body, .modal-body) :is(.notice, .info-note) .btn, .drawer .btn[data-testid^=pending-] { max-width: 100%; white-space: normal; }
+  /* the whole date shows in half a card, the year too, in the larger sizes */
+  td > .po-lots .po-lot-part input[type=date] { padding-inline: 5px 3px; }
+  td > .po-lots .po-lot-part input[type=date]::-webkit-calendar-picker-indicator { margin-inline-start: 0; padding: 0; }
+  td > .po-lots .po-lot-sum { align-self: flex-end; }
   /* opening stock lines read as cards; a batch box an item does not use is left out */
   .line-cards td.lc-none { display: none; }
   .line-cards td select, .line-cards td .ms-pick { width: 100%; max-width: none; }
@@ -4846,3 +4912,34 @@ html:has(.cv-full) .topnav { z-index: 1; }
 html[dir="rtl"] .dt tr[data-testid^="vat-row-"] td:first-child { unicode-bidi: isolate; direction: rtl; }
 /* the tax period is read whole on a phone too */
 .tf select[data-testid="vat-period"] { max-width: 220px; }
+
+/* ---- 28 Dec: WhatsApp on every document ---- */
+/* Print and WhatsApp stay side by side when the row wraps */
+.btn-pair { display: inline-flex; gap: 8px; align-self: flex-end; }
+/* the report popup: each label clear of the box above and below it */
+[data-testid=report-wa-popup] .modal-body > .field { gap: 6px; margin-bottom: 14px; }
+[data-testid=report-wa-popup] .modal-body > .check { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+[data-testid=report-wa-popup] textarea { width: 100%; }
+/* the eye sits level with the words */
+.wa-attach-pdf .link, .wa-link-pdf .link { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; flex: none; }
+@media (max-width: 760px) {
+  /* Preview, Email and WhatsApp keep to one line when they fit it, each as wide as its words need */
+  .drawer-top-actions:has(> .btn-wa) > .btn { flex: 1 1 auto; padding-inline: 8px; }
+  /* the viewer: the title with its close button, then the buttons in even rows from edge to edge */
+  .doc-bar { position: relative; } .doc-bar h2 { padding-inline-end: 44px; } .doc-acts { width: 100%; }
+  .doc-acts > .btn { flex: 1 1 28%; justify-content: center; padding-inline: 8px; white-space: nowrap; }
+  .doc-acts > [data-testid=doc-close] { position: absolute; top: 6px; inset-inline-end: 8px; }
+  .wa-modal .modal-actions { flex-wrap: wrap; }
+}
+
+/* 28 Dec (client: nothing jumps out of its box): in a panel, a long item name and its batches take a second line when the
+   table is short of room, so the table keeps inside its card. A table with room looks as before. */
+@media (min-width: 761px) {
+  .drawer .dt.dt-stack td:has(> .item-link), .drawer .dt.dt-stack td:has(> b > .item-link) { white-space: normal; min-width: 170px; }
+  .drawer .dt.dt-stack td > .lot-said { white-space: normal; overflow-wrap: anywhere; min-width: 170px; text-wrap: balance; }
+}
+@media (min-width: 761px) and (max-width: 1000px) {
+  .drawer .dt.dt-stack td:has(> .item-link), .drawer .dt.dt-stack td:has(> b > .item-link), .drawer .dt.dt-stack td > .lot-said { min-width: 125px; }
+}
+/* the lines of a posted document keep the card's full width, and scroll inside it if even that is too narrow */
+.drawer section.card > .dt-scroll.lines-scroll { margin-inline: 0; margin-bottom: 4px; }

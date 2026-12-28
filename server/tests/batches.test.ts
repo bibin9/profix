@@ -59,7 +59,7 @@ test('goods receipt needs batch numbers and expiry dates that add up to the quan
 test('expired and expiring batches raise alerts for inventory users in that branch', async () => {
   const a = (await get('/api/alerts', OWN)).json() as Row[]
   assert.deepEqual(a.filter(x => x.sku === sku).map(x => [x.type, x.batchNo]), [['batch_expired', 'B-OLD'], ['batch_expiring', 'B-A']])
-  assert.match(a.find(x => x.batchNo === 'B-OLD')!.message!, /expired on .*: 10 still in stock/)
+  assert.match(a.find(x => x.batchNo === 'B-OLD')!.message!, /expired on .*: 10 PCS still in stock/)
   assert.equal(((await get('/api/alerts', WH)).json() as Row[]).filter(x => x.sku === sku).length, 0) // Sharjah supervisor: not his branch
 })
 
@@ -143,6 +143,47 @@ test('Edit on a receipt of batch items without an order, or beside one, opens wi
   assert.equal(both.statusCode, 200, both.body)
   const f = await formOf(both.json().id)
   assert.equal(f.lots[sku].batch, 'E-2'); assert.deepEqual(f.extra.map((l: Row) => [l.sku, (l.lot as unknown as Row).batch]), [[other, 'E-3']])
+})
+
+test('one line in several batches, each with its quantity and expiry: received, shown on the receipt, and edited (27 Dec)', async () => {
+  const two = (await send('POST', '/api/items', { ...SEAL, name: 'Third sealant' }, OWN)).json().sku as string, wh = 'WH-DXB-MAIN'
+  const lot = (batchNo: string, qty: number, d: number) => ({ batchNo, qty: String(qty), mfgDate: null, expiryDate: day(d) })
+  const order = async (qty: number) => { const id = (await send('POST', '/api/purchase-orders', { supplierId: 's4', wh, lines: [{ sku: two, qty, unitPrice: '9' }] }, OWN)).json().id as string; await send('POST', `/api/purchase-orders/${id}/confirm`, {}, OWN); return id }
+  const a = await order(500), b = await order(60)
+  const three = [lot('T-1', 200, 100), lot('T-2', 100, 150), lot('T-3', 200, 200)]
+  const refused = await send('POST', `/api/purchase-orders/${a}/receive`, { lines: [{ lineNo: 1, qty: '500', batches: three.slice(0, 2) }] }, WH)
+  assert.equal(refused.statusCode, 404) // Sharjah's storekeeper does not see this branch's order
+  assert.match((await send('POST', `/api/purchase-orders/${a}/receive`, { lines: [{ lineNo: 1, qty: '500', batches: three.slice(0, 2) }] }, OWN)).json().message, /add up to 300, but the line is 500/)
+  // two orders of the item on one receipt, one line in three batches and the other in two
+  const r = await send('POST', '/api/goods-receipts', { poIds: [a, b], lines: [{ poId: b, lineNo: 1, qty: '60', batches: [lot('T-1', 20, 100), lot('T-4', 40, 90)] }, { poId: a, lineNo: 1, qty: '500', batches: three }] }, OWN)
+  assert.equal(r.statusCode, 200, r.body)
+  const g = r.json(), of = (x: Row, po: string) => (x.lines as unknown as Row[]).find(l => l.poId === po)!.batches as unknown as Row[]
+  assert.deepEqual(of(g, a).map(x => [x.batchNo, Number(x.qty), x.expiryDate]), [['T-1', 200, day(100)], ['T-2', 100, day(150)], ['T-3', 200, day(200)]])
+  assert.deepEqual(of(g, b).map(x => [x.batchNo, Number(x.qty)]), [['T-1', 20], ['T-4', 40]])
+  assert.deepEqual(await batches(two, wh), [['T-4', 40], ['T-1', 220], ['T-2', 100], ['T-3', 200]])
+  // Edit opens with every batch
+  const made = await send('POST', `/api/posted-amend/goods_receipt/${g.id}/form`, {}, OWN); assert.equal(made.statusCode, 200, made.body)
+  const f = (await get(`/api/posting-drafts/${made.json().draftId}`, OWN)).json().form
+  assert.deepEqual(f.lots[`${a}:1`], { batch: 'T-1', expiry: day(100), qty: '200', more: [{ batch: 'T-2', expiry: day(150), qty: '100' }, { batch: 'T-3', expiry: day(200), qty: '200' }] })
+  // the quantities, a batch number and an expiry are changed on it
+  const amend = await send('POST', `/api/posted-amend/goods_receipt/${g.id}`, { docType: 'grn', path: '/goods-receipts', reason: 'Batches read wrong', form: f, summary: { party: 'x', text: 'x' },
+    payload: { poIds: [a, b], lines: [{ poId: b, lineNo: 1, qty: '60', batches: [lot('T-1', 20, 100), lot('T-4', 40, 95)] }, { poId: a, lineNo: 1, qty: '500', batches: [lot('T-1', 150, 100), lot('T-2', 150, 150), lot('T-5', 200, 200)] }] } }, OWN)
+  assert.equal(amend.statusCode, 200, amend.body)
+  assert.deepEqual(await batches(two, wh), [['T-4', 40], ['T-1', 170], ['T-2', 150], ['T-5', 200]])
+  const now = ((await get(`/api/goods-receipts`, OWN)).json() as Row[]).find(x => x.docNo === g.docNo)!
+  assert.deepEqual(of(now, b).map(x => [x.batchNo, x.expiryDate]), [['T-1', day(100)], ['T-4', day(95)]])
+  // a batch another receipt also brought in keeps its date
+  const more = await send('POST', '/api/goods-receipts', { supplierId: 's4', wh, lines: [{ sku: two, qty: 5, unitCost: '9', batches: [lot('T-2', 5, 150)] }] }, OWN); assert.equal(more.statusCode, 200, more.body)
+  const wrong = await send('POST', '/api/goods-receipts', { supplierId: 's4', wh, lines: [{ sku: two, qty: 5, unitCost: '9', batches: [lot('T-2', 5, 151)] }] }, OWN)
+  assert.equal(wrong.statusCode, 400); assert.match(wrong.json().message, /batch T-2 is already recorded with expiry/)
+})
+
+test('a stock count takes the extra goods in several batches (27 Dec)', async () => {
+  const wh = 'WH-SHJ', held = (await batches(sku, wh)).reduce((s, b) => s + Number(b[1]), 0)
+  const lots = [{ batchNo: 'm-1', qty: '3', expiryDate: day(80) }, { batchNo: 'm-2', qty: '2', expiryDate: day(85) }]
+  assert.match((await send('POST', '/api/stock-counts', { wh, counts: [{ sku, qty: held + 6, batches: lots }] }, WH)).json().message, /add up to 5, but the line is 6/)
+  const r = await send('POST', '/api/stock-counts', { wh, counts: [{ sku, qty: held + 5, batches: lots }] }, WH); assert.equal(r.statusCode, 200, r.body)
+  assert.deepEqual((await batches(sku, wh)).filter(b => String(b[0]).startsWith('M-')), [['M-1', 3], ['M-2', 2]])
 })
 
 test('the company switch cannot be turned off while items are tracked by batch', async () => {

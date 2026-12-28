@@ -1,3 +1,5 @@
+import { Packs } from '../components/Packs'
+import { DocWhatsApp } from '../components/WhatsApp'
 import { ProgressStrip } from '../drawers/ProgressPanel'
 import { BatchSaid } from '../components/BatchPick'
 import { RelatedDocs } from '../drawers/Related'
@@ -126,13 +128,14 @@ export function DNView({ id }: { id: string }) {
         {/* BR-108 (20 Dec): Email with the delivery note's PDF */}
         <EmailButton testid="dn-email" vars={() => { const c = idx.customers.get(d.customerId); return { party: c?.name ?? '', contact: c?.contact ?? '', docNo: d.docNo, date: fmtDate(d.date), company: idx.data.company.name } }} pdf={() => printedHtml(print)} doc={{ type: 'delivery_note', id: d.id }}
           draft={() => { const c = idx.customers.get(d.customerId); return { to: c?.email ?? '', subject: `Delivery note ${d.docNo}`, attachment: `${d.docNo}.pdf`,
-            body: `Dear ${c?.contact || c?.name || 'customer'},\n\nPlease find attached delivery note ${d.docNo} dated ${fmtDate(d.date)} for the goods sent from ${d.whName}.\n\nKind regards,\n${idx.data.company.name}` } }} /></Actions>}>
+            body: `Dear ${c?.contact || c?.name || 'customer'},\n\nPlease find attached delivery note ${d.docNo} dated ${fmtDate(d.date)} for the goods sent from ${d.whName}.\n\nKind regards,\n${idx.data.company.name}` } }} />
+        <DocWhatsApp testid="dn-wa" print={print} doc={() => ({ label: 'Delivery note', no: d.docNo, docId: d.id, date: fmtDate(d.date), customerId: d.customerId })} /></Actions>}>
       <DraftsFrom rows={waiting} />
       {inv && mayInvoice && <SOInvoiceEdit soId={soIds[0]!} start={start()} onDone={() => setInv(false)} />}
       <Section title="Lines">
         <div className="dt-scroll"><table className="dt dt-stack" data-testid="dn-lines"><thead><tr><th>{t('Item')}</th><ItemHeads /><th>{t('Sales order')}</th><th className="num">{t('On this note')}</th><th className="num">{t('Ordered')}</th><th className="num">{t('Delivered so far')}</th><th className="num">{t('Left to deliver')}</th></tr></thead>
           <tbody>{d.lines.map((l, i) => <tr key={i}><td data-stack-label={t('Item')}><span><b><ItemLink sku={l.sku} /></b> <span className="muted">{l.name}</span></span></td><ItemCols sku={l.sku} desc={l.description} /><td data-stack-label={t('Sales order')}>{l.soNo ?? <span className="muted">{t('Invoice line')}</span>}</td>
-            <td className="num" data-stack-label={t('On this note')} data-testid={`dn-qty-${i}`}><span>{fmtQty(Number(l.qty))}<BatchSaid batches={l.batches} testid={`dn-batch-${i}`} /></span></td><td className="num" data-stack-label={t('Ordered')}>{l.ordered == null ? '' : fmtQty(Number(l.ordered))}</td>
+            <td className="num" data-stack-label={t('On this note')} data-testid={`dn-qty-${i}`}><span>{fmtQty(Number(l.qty))}<Packs sku={l.sku} qty={Number(l.qty)} /><BatchSaid sku={l.sku} batches={l.batches} testid={`dn-batch-${i}`} /></span></td><td className="num" data-stack-label={t('Ordered')}>{l.ordered == null ? '' : fmtQty(Number(l.ordered))}</td>
             <td className="num" data-stack-label={t('Delivered so far')}>{l.delivered == null ? '' : fmtQty(Number(l.delivered))}</td><td className="num" data-stack-label={t('Left to deliver')} data-testid={`dn-left-${i}`}>{l.remaining == null ? '' : fmtQty(Number(l.remaining))}</td></tr>)}</tbody></table></div>
       </Section>
       {/* the note's stock posting, and the history of the order or invoice it was delivered from (deliveries are recorded there) */}
