@@ -18,6 +18,10 @@ export const DEC22_WORKFLOWS: Workflow[] = [
         { do: 'Home lists your own drafts under My drafts. Every list also has a Draft tab with a count.', see: 'Drafts older than 30 days are marked in red.' },
         { do: 'On an order or an invoice, a blue note names the draft made from it, with Open draft.', see: 'The button that made it is hidden, so the same delivery cannot be saved twice.' },
       ] },
+      { title: 'Copy a document', screen: 'sales:orders', clicks: [
+        { do: 'Open a saved document of the same kind and click Copy at the top. On a phone it is under the title.', see: 'A new form opens with the same customer or supplier, items, quantities and prices. The number, date, LPO, supplier invoice number, cheque number and batches are left for you.' },
+        { do: 'Change what is different and click Save, then Submit as usual.', see: 'It is a document of its own: the old one does not change, and a copy of an invoice or a delivery is not tied to the old order. What could not be copied is named at the top.' },
+      ] },
       { title: 'Submit', screen: 'sales:orders', clicks: [
         { do: 'Open the draft and click Submit.', see: 'Stock, credit limit, closed periods and permissions are checked now. If something is wrong the reason is shown and it stays a draft.' },
         { do: 'If the button says Send for approval, click it, with a note if you like.', see: 'The document shows Awaiting approval and nobody can use it yet.' },
@@ -27,6 +31,34 @@ export const DEC22_WORKFLOWS: Workflow[] = [
       ] },
     ],
     mistakes: ['Thinking Save finished the job: goods have not left and nobody owes anything until Submit.', 'Leaving old drafts: the DRF number is not a document number, so do not give it to a customer or supplier.'] },
+  { id: 'keyboard-entry', area: 'Setup', title: 'Fill in any document from the keyboard', who: 'Everyone',
+    intro: 'Every document can be entered without touching the mouse, and the mouse works as it always did. Use whichever is quicker, or both on the same document.',
+    steps: [
+      { title: 'Open a new document', screen: 'sales:orders', clicks: [
+        { do: 'Press F8 for a sales invoice, F9 for a purchase bill, F5 for a payment, F6 for a receipt or F7 for a journal.', see: 'The form opens with the cursor in its first box.' },
+        { do: 'Type a few letters of the customer or supplier, move with ↑ and ↓ and press Enter to pick. Tab goes to the next box.', see: 'Alt+C makes a new customer, supplier or item without leaving the document.' },
+      ] },
+      { title: 'Enter the items', screen: 'sales:orders', clicks: [
+        { do: 'In the item list, type any part of the code or the name and press Enter.', see: 'The item becomes a line and the cursor is in its Description.' },
+        { do: 'Press Tab to go to the quantity, then on to the unit and the price.' },
+        { do: 'Press Enter anywhere on the last line.', see: 'A new line opens with its item list ready to type in.' },
+        { do: 'When there are no more items, press Tab on the empty new line.', see: 'The empty line goes away and the cursor moves on to the next part of the form.' },
+      ] },
+      { title: 'Correct a line', screen: 'sales:orders', clicks: [
+        { do: 'Press Backspace in an empty box to go back to the box before it. What it holds is selected, so Backspace again clears it. Shift+Tab goes back without clearing.' },
+        { do: 'Picked the wrong item? Press Backspace straight away.', see: 'The line is taken off and the item list opens again.' },
+        { do: 'Press Shift+Enter to go up a line and Enter to go down. What the box holds is selected, so typing replaces it.' },
+        { do: 'Press Ctrl+D to remove the line you are on, or Insert to put an item above it.' },
+      ] },
+      { title: 'Undo and redo', screen: 'sales:orders', clicks: [
+        { do: 'Press Ctrl+Z on the lines to undo the last change. Press it again to go further back.', see: 'A deleted line, a changed quantity or price, or an added item goes back to what it was. Changes made with the mouse are undone too.' },
+        { do: 'Press Ctrl+Y (or Ctrl+Shift+Z) to redo what you undid.' },
+      ] },
+      { title: 'Save it', screen: 'sales:orders', clicks: [
+        { do: 'Press Ctrl+A.', see: 'It is saved as a draft, the same as clicking Save. Esc closes the form.' },
+      ] },
+    ],
+    mistakes: ['Choosing another customer or supplier updates the prices on the lines, so changes made before that can no longer be undone.', 'Looking for these on a phone: there the lines are filled in by touch, as before.'] },
   { id: 'approval-setup', area: 'Setup', title: 'Decide what needs approval, and by whom', who: 'Owner',
     intro: 'Quotations, sales orders, purchase orders, stock transfers and returns can each wait for approval. You set the rules once in Workflow Studio and publish them.',
     steps: [
@@ -67,6 +99,23 @@ export const DEC22_WORKFLOWS: Workflow[] = [
       ] },
     ],
     mistakes: ['Thinking a document is missing: one you have no permission to open is counted, but not named.'] },
+  { id: 'notes', area: 'Setup', title: 'Write a note on a document or master', who: 'Everyone',
+    intro: 'Every order, invoice, delivery, receipt, transfer, journal, customer, supplier and item has Notes at the bottom, above its history. A note shows who wrote it, the date and the time. Notes are for your team: they are never on a print, a PDF, an email or a WhatsApp message.',
+    steps: [
+      { title: 'Read and write a note', screen: 'sales:orders', clicks: [
+        { do: 'Open the document and scroll to Notes at the bottom.', see: 'Notes is closed. The number beside it says how many there are.' },
+        { do: 'Click Notes to open it.', see: 'The newest note is on top, with who wrote it, the date and the time. Click Notes again to hide them.' },
+        { do: 'Type in the box and click Add note.', see: 'Your note is on top. The document itself does not change, so a note can go on a posted document too.' },
+      ] },
+      { title: 'Tell a colleague', screen: 'sales:orders', clicks: [
+        { do: 'In the note type @ and the first letters of the name, then click the name.', see: 'The full name is in the note.' },
+        { do: 'Click Add note.', see: 'Your colleague finds it in the bell and opens the document from there. You are told if they have no permission to open it.' },
+      ] },
+      { title: 'Take a note off', screen: 'sales:orders', clicks: [
+        { do: 'Click Remove on the note, then Remove again.', see: 'The text goes. The line stays and says who removed it and when. Only the person who wrote it, or an administrator, can do this.' },
+      ] },
+    ],
+    mistakes: ['Trying to change a note: it stays as it was written. Remove it and write a new one.', 'Expecting the customer to read it: use the notes box of the quotation or invoice form for words that should be printed.'] },
   { id: 'order-of-documents', area: 'Setup', title: 'Choose which document comes first', who: 'Owner',
     intro: 'Some companies deliver first and invoice later. Others invoice first, or wait for the money before the goods leave. Choose the order for the whole company, and a different one for a branch if it works another way.',
     steps: [
@@ -118,6 +167,7 @@ export const DEC22_WORKFLOWS: Workflow[] = [
       ] },
       { title: 'Delete', screen: 'sales:invoices', clicks: [
         { do: 'Click Delete at the top of the document. If other documents were made from it, the reason it cannot be deleted is written at the foot.' },
+        { do: 'Posted returns, journals, stock entries, landed costs, cheques and deposits have no Edit or Delete. The foot says why, and what to do instead.' },
         { do: 'The Owner can click Delete with linked documents, tick what goes, read What changes, type a reason and their password.', see: 'Stock and the books go back as if it was never posted. The number is not used again.' },
       ] },
       { title: 'Check what was deleted', screen: 'settings:deleted', clicks: [

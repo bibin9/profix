@@ -151,7 +151,13 @@ interface DocSpec { table: string; label: string; module: ModuleId; branchSql?: 
   facts?: (tx: Tx, companyId: string, id: string) => Promise<Record<string, number>>
   /** downstream documents made from this one (they block the delete) */ refs: { table: string; col: string; label: string; kind?: string; where?: string }[]
   /** what happens to the document it came from, and its own lines, inside the delete */ remove: (tx: Tx, p: Principal, row: Record<string, unknown>) => Promise<void> }
-const POSTED: Record<string, { table: string; label: string; module: ModuleId; undo: string; refs: { table: string; col: string; label: string; kind?: string }[] }> = {
+/** What to do with a wrong cheque, by its direction and where it stands. */
+const CHEQUE_UNDO: Record<string, string> = {
+  'in In hand': 'If the bank returns it, use Mark returned unpaid.', 'in Deposited': 'If the bank returns it, use Mark returned unpaid.', 'out Issued': 'Use Cancel cheque to stop it.',
+  'in Bounced': 'It was returned unpaid, and its entries are already reversed.', 'out Cancelled': 'It was cancelled, and its entries are already reversed.',
+}
+const POSTED: Record<string, { table: string; label: string; module: ModuleId; undo: string | ((row: Record<string, unknown>) => string)
+  /** another module whose people work on it too, and are told why */ also?: ModuleId; refs: { table: string; col: string; label: string; kind?: string }[] }> = {
   sales_invoice: { table: 'sales_invoice', label: 'Sales invoice', module: 'sales', undo: 'Issue a credit note (sales return) to reverse it.',
     refs: [{ table: 'delivery_note', col: 'invoice_id', label: 'Delivery note' }, { table: 'delivery_receipt', col: 'invoice_id', label: 'Delivery receipt' }, { table: 'credit_note', col: 'invoice_id', label: 'Credit note', kind: 'srn' }, { table: 'customer_receipt_allocation', col: 'invoice_id', label: 'Customer receipt' }] },
   purchase_bill: { table: 'purchase_bill', label: 'Purchase bill', module: 'finance', undo: 'Record a purchase return (debit note) to reverse it.',
@@ -164,6 +170,11 @@ const POSTED: Record<string, { table: string; label: string; module: ModuleId; u
   purchase_return: { table: 'purchase_return', label: 'Purchase return', module: 'procurement', undo: 'Post a new bill to reverse it.', refs: [] },
   journal: { table: 'journal', label: 'Journal entry', module: 'finance', undo: 'Post a reversing journal.', refs: [] },
   stock_adjustment: { table: 'stock_adjustment', label: 'Stock entry', module: 'inventory', undo: 'Post an opposite stock entry to reverse it.', refs: [] },
+  // 28 Dec: these said nothing where Edit and Delete would stand; now they give their reason like every posted document
+  landed_cost: { table: 'landed_voucher', label: 'Landed cost', module: 'procurement', also: 'finance', undo: 'Its charges are already in the cost of the goods.', refs: [] },
+  pdc: { table: 'pdc', label: 'Post-dated cheque', module: 'finance', undo: row => CHEQUE_UNDO[`${String(row.direction)} ${String(row.status)}`] ?? 'Post a reversing journal.', refs: [] },
+  customer_advance: { table: 'party_advance', label: 'Customer deposit', module: 'finance', undo: 'Refund it from Customer Advances, or post a journal to reverse it.', refs: [] },
+  supplier_advance: { table: 'party_advance', label: 'Supplier advance', module: 'finance', undo: 'Post a journal (or a refund from the supplier) to reverse it.', refs: [] },
 }
 
 const statusOf = (row: Record<string, unknown>) => String(row.status ?? '')
@@ -204,7 +215,7 @@ const DOCS: Record<string, DocSpec> = {
     } },
   purchase_order: { table: 'purchase_order', label: 'Purchase order', module: 'procurement', branchSql: 'x.branch_id',
     // round 2 (11 Dec): each state says why and what to do instead. An issued order's panel offers no Cancel (it goes once the
-    // order is confirmed), so the note no longer says "Cancel it first": it points to Edit order (Change order before BR-93), which the panel offers
+    // order is confirmed), so the note no longer says "Cancel it first": it points to Edit (Change order before BR-93), which the panel offers
     // while nothing is received; once goods are in or billed the order is kept, and the way back is a purchase return
     draft: (row, made) => {
       const st = statusOf(row)
@@ -216,7 +227,7 @@ const DOCS: Record<string, DocSpec> = {
       if (got) return 'Goods were received against it. Send them back with a purchase return instead.'
       if (billed) return 'A supplier bill was recorded against it. Reverse the bill with a purchase return (debit note) instead.'
       if (st === 'closed') return 'It is closed. Nothing more is received on it.'
-      return 'It has been issued to the supplier, so it is kept. Nothing has been received on it yet: correct it with Edit order, or receive the goods when they arrive.'
+      return 'It has been issued to the supplier, so it is kept. Nothing has been received on it yet: correct it with Edit, or receive the goods when they arrive.'
     },
     refs: [{ table: 'goods_receipt', col: 'po_id', label: 'Goods receipt' }, { table: 'purchase_bill', col: 'po_id', label: 'Purchase bill', kind: 'bill' },
       { table: 'purchase_return', col: 'po_id', label: 'Purchase return', kind: 'prn' }, { table: 'landed_voucher', col: 'po_id', label: 'Landed cost voucher' }],
@@ -436,6 +447,8 @@ export async function checkDelete(tx: Tx, p: Principal, type: string, id: string
       remove: async () => {
         for (const t of m.own) await tx.query(`DELETE FROM ${t} WHERE company_id=$1 AND ${t === 'price_list_price' ? 'list_id' : t === 'customer_price' ? 'customer_group_id' : t.startsWith('item') ? 'sku' : 'party_id'}=$2`, [p.companyId, row[m.key]])
         for (const z of m.zeroRows ?? []) await tx.query(`DELETE FROM ${z.table} WHERE company_id=$1 AND ${m.table === 'item' ? 'sku' : 'wh'}=$2`, [p.companyId, row[m.key]])
+        // its notes go with it: an item made again under the same SKU starts without them
+        await tx.query('DELETE FROM document_note WHERE company_id=$1 AND doc_type=$2 AND doc_id=$3', [p.companyId, type, row[m.key]])
         await tx.query(`DELETE FROM ${m.table} WHERE company_id=$1 AND ${m.key}=$2`, [p.companyId, row[m.key]])
         await m.also?.(tx, p, row)
       } }
@@ -532,19 +545,21 @@ export async function checkDelete(tx: Tx, p: Principal, type: string, id: string
   // ---- documents posted to the books: never deleted, the entry that blocks is named
   const ps = POSTED[type]
   if (ps) {
-    const row = (await tx.query(`SELECT * FROM ${ps.table} WHERE company_id=$1 AND id=$2`, [p.companyId, id])).rows[0] as Record<string, unknown> | undefined
+    // the screens know a manual journal by its source id, not by the id of its row in the ledger
+    const row = (await tx.query(`SELECT * FROM ${ps.table} WHERE company_id=$1 AND ${type === 'journal' ? "(id=$2 OR (source_type='manual' AND source_id=$2))" : 'id=$2'}`, [p.companyId, id])).rows[0] as Record<string, unknown> | undefined
     if (!row) throw notFound(ps.label)
     const blockers: Blocker[] = []
-    const j = (await tx.query<{ id: string; doc_no: string; source_type: string; source_id: string }>(`SELECT id, doc_no, source_type, source_id FROM journal WHERE company_id=$1 AND ${type === 'journal' ? 'id' : 'source_id'}=$2 ORDER BY doc_no LIMIT 3`, [p.companyId, id])).rows
-    for (const x of j) blockers.push(ledgerBlocker(type, x))
+    const j = (await tx.query<{ id: string; doc_no: string; source_type: string; source_id: string }>(`SELECT id, doc_no, source_type, source_id FROM journal WHERE company_id=$1 AND ${type === 'journal' ? 'id' : 'source_id'}=$2 ORDER BY doc_no LIMIT 3`, [p.companyId, type === 'journal' ? row.id : id])).rows
+    // a journal is its own entry in the ledger: naming its own number as what uses it would say nothing
+    if (type !== 'journal') for (const x of j) blockers.push(ledgerBlocker(type, x))
     const mv = (await tx.query<{ n: string }>(`SELECT count(*) AS n FROM stock_move WHERE company_id=$1 AND doc_id=$2`, [p.companyId, id])).rows[0]!.n
     if (Number(mv)) blockers.push({ label: 'Stock movement', no: `${mv} line${mv === '1' ? '' : 's'}`, count: Number(mv) })
     for (const r of ps.refs) {
       if (!(await columnsOf(tx, r.table)).has(r.col)) continue
       blockers.push(...(await blockersIn(tx, p.companyId, r.table, r.col, id)).map(x => ({ ...x, label: r.label, ...(r.kind ? { kind: r.kind } : {}) })))
     }
-    return { ...base, name: `${ps.label} ${row.doc_no ?? ''}`.trim(), allowed: can(p, ps.module, 'create') || can(p, ps.module, 'post') || (POSTED_DELETE.has(type) && mayDeletePostedRole(p)), deletable: false,
-      reason: `Posted to the books, so it is kept. ${ps.undo}`, blockers: uniq(blockers),
+    return { ...base, name: `${ps.label} ${row.doc_no ?? ''}`.trim(), allowed: can(p, ps.module, 'create') || can(p, ps.module, 'post') || (!!ps.also && can(p, ps.also, 'post')) || (POSTED_DELETE.has(type) && mayDeletePostedRole(p)), deletable: false,
+      reason: `Posted to the books, so it is kept. ${typeof ps.undo === 'string' ? ps.undo : ps.undo(row)}`, blockers: uniq(blockers),
       // BR-105: the Owner and Finance may delete it with a reason (its posting is reversed); the screen asks the server first
       ...(POSTED_DELETE.has(type) && mayDeletePostedRole(p) ? { withReason: true } : {}) }
   }

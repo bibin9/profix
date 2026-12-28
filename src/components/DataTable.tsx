@@ -225,7 +225,7 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
   const groupName = (rs: Row[]) => phoneStack && groupBy === 'sku' && rs[0]?.name ? <span className="st-name">{rs[0].name}</span> : null
   const renderRow = (r: Row) => (
     <tr key={r._id} className={cx(onRowClick && 'clickable', highlight?.(r) && 'row-hl', fresh === r._id && 'row-new', rowCards && openCards.has(r._id) && 'card-open', select?.has(r._id) && 'row-sel', actsOf(r).length > 1 && 'row-acts-more')} onClick={onRowClick ? () => onRowClick(r) : undefined} data-new={fresh === r._id || undefined}
-      tabIndex={onRowClick ? 0 : undefined} onKeyDown={onRowClick ? e => { if (e.key === 'Enter') onRowClick(r) } : undefined}>
+      tabIndex={onRowClick ? 0 : undefined} onKeyDown={onRowClick ? e => { if (e.key === 'Enter' && e.target === e.currentTarget) onRowClick(r) } : undefined}>
       {select && <td className="sel-cell" onClick={e => e.stopPropagation()}>{(!selectable || selectable(r)) && <SelCheck state={select.has(r._id)} onChange={() => select.toggle(r._id)} label={`${t('Select')} ${rowName ? rowName(r) : String(r.no ?? r.name ?? r._id)}`} testid={`sel-${r._id}`} />}</td>}
       {cols.map(c => <td key={c.key} data-label={t(c.label)} data-card={rowCards ? c.card ?? 'more' : undefined} className={cx(isNum(c) && 'num', c.sticky && 'sticky-r', c.wrap && 'wrap', phoneStack && !isNum(c) && 'st-text', inHead(c) && 'st-head', c.cls)}>{cell(c, r)}</td>)}
       {rowCards && <td className="card-more-cell"><button type="button" className="link small" aria-expanded={openCards.has(r._id)} data-testid="card-more"

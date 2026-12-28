@@ -1,3 +1,4 @@
+import { DocNotes } from '../components/DocNotes'
 import { RelatedDocs } from './Related'
 import { BranchField, firstStore, OwnerField, useBranchName, useMeAsOwner, type BranchPick } from '../components/CrmFields'
 import { ItemCols, ItemHeads } from '../components/ItemFacts'
@@ -23,7 +24,7 @@ import { printedHtml } from '../lib/printDoc'
 import { ENQUIRY_SOURCES, type EnquirySource, type Quotation } from '../lib/types'
 import { Drawer, Field, Section, StatusBadge, Modal, Badge } from '../components/ui'
 import { ProcessBox } from '../components/ProcessBox'
-import { Btn, LineEditor, Actions, type EditLine, lineUnit, QtyShown, lineDesc } from './common'
+import { Btn, LineEditor, Actions, SaveNeeds, type EditLine, lineUnit, QtyShown, lineDesc } from './common'
 import { lineInclVat, lineVatOf, rateOf, saleTaxDefault, taxChoices, taxNameOf, useTaxCodes } from '../lib/taxCodes'
 import { daysBetween, expiryProblem, quoteApproval } from '../lib/quoteStatus'
 import { PriceHistoryButton } from '../components/PriceHistory'
@@ -106,18 +107,21 @@ export function EnquiryView({ id }: { id: string }) {
       {/* BRD v1.3, BR-79: the documents dropbox on the enquiry too (the customer's request, drawings, an LPO) */}
       <Attachments docType="enquiry" docId={e.id} canAdd={can('sales', 'create')} />
       <RelatedDocs type="enquiry" id={e.id} />
+      <DocNotes kind="enquiry" id={e.id} />
       <RecordDetails ledger={false}><History docId={e.id} kind="enquiry" /></RecordDetails>
     </Drawer>
   )
 }
 
-export function EnquiryNew({ customerId, editId }: { customerId?: string; editId?: string } = {}) {
+export function EnquiryNew({ customerId, editId, start }: { /** 28 Dec: what Copy on a saved document starts it with */ start?: Record<string, unknown>; customerId?: string; editId?: string } = {}) {
   const { idx, act, openDrawer, prefs, user, server, serverAct } = useApp()
   // BRD 20 Dec (BR-105): the same form changes a draft or open enquiry (server); the customer stays
   const editing = editId ? idx.data.enquiries.find(x => x.id === editId) : undefined
+  // an entry the copy could not take (undefined) stays as on a new enquiry
+  const { lines: copied, ...rest } = (start ?? {}) as Partial<{ customerId: string; source: EnquirySource; subject: string; wh: string; lines: EditLine[] }>, cf = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined)) as typeof rest
   const owners = [...new Set(idx.data.enquiries.map(x => x.owner))].sort(), me = useMeAsOwner()
-  const [f, setF] = useState<{ customerId: string; source: EnquirySource; subject: string; owner: string; ownerId?: string; branchId?: BranchPick; wh: string; campaignId?: string }>(editing ? { ownerId: editing.ownerId, branchId: editing.branchId ?? null, campaignId: editing.campaignId, customerId: editing.customerId, source: editing.source, subject: editing.subject, owner: editing.owner, wh: editing.wh } : { customerId: customerId ?? '', source: 'Phone' as EnquirySource, subject: '', ...(server ? me : { owner: owners.includes(user.name.split(' ')[0]) ? user.name.split(' ')[0] : owners[0] ?? '' }), wh: firstStore(idx.data.warehouses, prefs.warehouse) })
-  const [lines, setLines] = useState<EditLine[]>(() => (editing?.lines ?? []).map(l => ({ sku: l.sku, qty: l.qty, amount: l.price, ...lineUnit(l) })))
+  const [f, setF] = useState<{ customerId: string; source: EnquirySource; subject: string; owner: string; ownerId?: string; branchId?: BranchPick; wh: string; campaignId?: string }>(editing ? { ownerId: editing.ownerId, branchId: editing.branchId ?? null, campaignId: editing.campaignId, customerId: editing.customerId, source: editing.source, subject: editing.subject, owner: editing.owner, wh: editing.wh } : { customerId: customerId ?? '', source: 'Phone' as EnquirySource, subject: '', ...(server ? me : { owner: owners.includes(user.name.split(' ')[0]) ? user.name.split(' ')[0] : owners[0] ?? '' }), wh: firstStore(idx.data.warehouses, prefs.warehouse), ...cf })
+  const [lines, setLines] = useState<EditLine[]>(() => copied ?? (editing?.lines ?? []).map(l => ({ sku: l.sku, qty: l.qty, amount: l.price, ...lineUnit(l) })))
   const [first] = useState(() => JSON.stringify([f, lines]))
   // BR-79: files chosen while the enquiry is entered go up when it is saved
   const att = usePendingFiles()
@@ -127,10 +131,12 @@ export function EnquiryNew({ customerId, editId }: { customerId?: string; editId
     if (server) return void serverAct(() => enquiryOnServer({ ...body, draft }), r => draft ? draftSaved(r, `Enquiry ${r.docNo}`, `Enquiry ${r.docNo} saved as a draft. Submit it when it is ready.`, `Enquiry ${r.docNo} saved and submitted. It is open, ready to quote.`) : `Enquiry ${r.docNo} recorded.`)
       .then(async r => { if (r) { await att.uploadTo('enquiry', r.id); openDrawer({ kind: 'enquiry', id: r.id }, true) } })
     let id = ''; if (act(d => { const e = createEnquiry(d, { customerId: f.customerId, source: f.source, subject: f.subject, owner: f.owner, wh: f.wh, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...lineUnit(l) })) }); if (f.campaignId) e.campaignId = f.campaignId; id = e.id; audit(d, user.id, e.id, e.no, 'Recorded', `via ${e.source}`) }, 'Enquiry recorded.')) openDrawer({ kind: 'enquiry', id }, true) }
+  // UAT 28 Dec: on the server an enquiry may be taken down before its items are known, so only the customer and the need are asked
+  const needs = [!f.customerId && 'a customer', !f.subject.trim() && 'what they need', !server && !lines.some(l => l.sku && l.qty > 0) && 'an item line'], gap = needs.some(Boolean)
   return (
     <Drawer wide cancel={!!editing} dirty={!!editing && JSON.stringify([f, lines]) !== first} title={editing ? tf('Change enquiry {no}', { no: editing.no }) : 'New enquiry'} subtitle={editing ? tx('Change what the customer asked for. The customer stays the same.') : 'Record what the customer asked for. Prepare the quotation from it in one click.'}
-      footer={<Actions>{editing ? <Btn perm={['sales', 'create']} variant="primary" onClick={() => save()} data-testid="enq-save-changes">Save changes</Btn>
-        : <Btn perm={['sales', 'create']} variant="primary" onClick={() => save(server)} data-testid="enq-save" title={server ? tx('Saves the enquiry as a draft. Submit it from the enquiry when it is ready.') : undefined}>{server ? 'Save' : 'Save enquiry'}</Btn>}</Actions>}>
+      footer={<Actions><SaveNeeds needs={needs} />{editing ? <Btn perm={['sales', 'create']} variant="primary" disabled={gap} onClick={() => save()} data-testid="enq-save-changes">Save changes</Btn>
+        : <Btn perm={['sales', 'create']} variant="primary" disabled={gap} onClick={() => save(server)} data-testid="enq-save" title={server ? tx('Saves the enquiry as a draft. Submit it from the enquiry when it is ready.') : undefined}>{server ? 'Save' : 'Save enquiry'}</Btn>}</Actions>}>
       <div className="form-grid">
         <Field label="Customer or lead"><MasterSelect kind="customer" disabled={!!editing} value={f.customerId} onChange={v => setF({ ...f, customerId: v })} testid="enq-customer"><option value="">{tx('Choose…')}</option>{(() => { const st = stagesOf(idx.data); return idx.data.customers.map(c => <option key={c.id} value={c.id}>{c.name}{stageNote(st.get(c.id) ?? customerStage(c), tStatus)}</option>) })()}</MasterSelect>{f.customerId && <PartyBalance type="customers" id={f.customerId} />}</Field>
         {f.customerId && <div className="wide"><FrozenBanner id={f.customerId} quote /></div>}
@@ -170,16 +176,17 @@ function QuoteTotals({ lines, rate, adjust }: { /** server, 26 Dec: the discount
   return <div className="totals" data-testid="qn-totals"><span>{tx('Net')} {fmtAED(net)}</span><span>{own ? tx('VAT') : VAT_LABEL} {fmtAED(vat)}</span><b>{tx('Total')} {fmtAED(net + vat)}</b></div>
 }
 
-export function QuoteNew({ fromEnquiry, customerId, items, editId, reviseId }: { fromEnquiry?: string; customerId?: string; /** what a suggestion starts it with */ items?: { sku: string; qty: number }[]; editId?: string; /** a new version of this quotation (server) */ reviseId?: string } = {}) {
+export function QuoteNew({ fromEnquiry, customerId, items, editId, reviseId, start }: { /** 28 Dec: what Copy on a saved document starts it with */ start?: Record<string, unknown>; fromEnquiry?: string; customerId?: string; /** what a suggestion starts it with */ items?: { sku: string; qty: number }[]; editId?: string; /** a new version of this quotation (server) */ reviseId?: string } = {}) {
   const { idx, act, openDrawer, prefs, user, server, serverAct } = useApp()
   // BRD 20 Dec (BR-105): the same form changes a saved quotation (server): its lines, prices and store; the customer stays
   const editing = editId ? idx.data.quotations.find(x => x.id === editId) : undefined
   // CRM stage 1: a new version starts as a copy of the last one, dated today; saving it closes the old one
   const revising = reviseId ? idx.data.quotations.find(x => x.id === reviseId) : undefined, from = editing ?? revising
+  const cf = (start ?? {}) as Partial<{ customerId: string; wh: string; lines: EditLine[]; discount: string; roundOff: string; fxp: FxPick }>
   const att = usePendingFiles()
   // open enquiries can be quoted from here too, on the server as well (UAT 8 Dec); there a quotation still starts direct
   const open = [...idx.data.enquiries].reverse().filter(e => e.status === 'Open' && !e.quoteId)
-  const [mode, setMode] = useState<'enquiry' | 'direct'>(!from && (fromEnquiry || (open.length && !server && !customerId)) ? 'enquiry' : 'direct')
+  const [mode, setMode] = useState<'enquiry' | 'direct'>(!from && !start && (fromEnquiry || (open.length && !server && !customerId)) ? 'enquiry' : 'direct')
   const [enq, setEnqState] = useState(fromEnquiry ?? open[0]?.id ?? '')
   // on the server the enquiry's lines are a starting point (9 Dec): change quantities and prices, add items or remove
   // lines before the quotation is issued; the enquiry itself stays as it was
@@ -190,17 +197,17 @@ export function QuoteNew({ fromEnquiry, customerId, items, editId, reviseId }: {
   }
   const [elines, setElines] = useState<EditLine[]>(() => seed(fromEnquiry ?? open[0]?.id ?? ''))
   const setEnq = (id: string) => { setEnqState(id); setElines(seed(id)) }
-  const [f, setF] = useState({ customerId: from?.customerId ?? customerId ?? '', source: 'Email' as EnquirySource, wh: from?.wh || (firstStore(idx.data.warehouses, prefs.warehouse)) })
-  const [lines, setLines] = useState<EditLine[]>(() => !from && items && customerId ? items.filter(i => idx.items.get(i.sku)).map(i => { const disc = customerDiscount(idx.data, customerId); return { sku: i.sku, qty: i.qty, amount: priceFor(idx.data, customerId, i.sku), ...(disc && !customerPriceOn(idx.data, customerId, i.sku) ? { disc } : {}) } }) : (from?.lines ?? []).map(l => { const x = l as typeof l & { list?: number; disc?: number }; return { sku: l.sku, qty: l.qty, amount: x.list ?? l.price, ...(x.disc ? { disc: x.disc } : {}), ...(l.uom ? { uom: l.uom } : {}), ...(l.mix ? { mix: l.mix } : {}), ...lineDesc(l), ...(l.tax ? { tax: l.tax } : {}) } }))
+  const [f, setF] = useState({ customerId: from?.customerId ?? cf.customerId ?? customerId ?? '', source: 'Email' as EnquirySource, wh: from?.wh || cf.wh || (firstStore(idx.data.warehouses, prefs.warehouse)) })
+  const [lines, setLines] = useState<EditLine[]>(() => cf.lines ? cf.lines : !from && items && customerId ? items.filter(i => idx.items.get(i.sku)).map(i => { const disc = customerDiscount(idx.data, customerId); return { sku: i.sku, qty: i.qty, amount: priceFor(idx.data, customerId, i.sku), ...(disc && !customerPriceOn(idx.data, customerId, i.sku) ? { disc } : {}) } }) : (from?.lines ?? []).map(l => { const x = l as typeof l & { list?: number; disc?: number }; return { sku: l.sku, qty: l.qty, amount: x.list ?? l.price, ...(x.disc ? { disc: x.disc } : {}), ...(l.uom ? { uom: l.uom } : {}), ...(l.mix ? { mix: l.mix } : {}), ...lineDesc(l), ...(l.tax ? { tax: l.tax } : {}) } }))
   // client 26 Dec: a discount on the whole quotation and a round-off, carried to the order made from it
-  const [disc, setDisc] = useState(String(from?.discount || '')), [roundOff, setRoundOff] = useState(String(from?.roundOff || ''))
+  const [disc, setDisc] = useState(cf.discount ?? String(from?.discount || '')), [roundOff, setRoundOff] = useState(cf.roundOff ?? String(from?.roundOff || ''))
   const adj = { docDisc: typed(disc), roundOff: typed(roundOff) }
-  const adjChanged = adj.docDisc !== (from?.discount ?? 0) || adj.roundOff !== (from?.roundOff ?? 0)
+  const adjChanged = adj.docDisc !== (from?.discount ?? typed(cf.discount ?? '')) || adj.roundOff !== (from?.roundOff ?? typed(cf.roundOff ?? ''))
   // what the Edit form opened with, so leaving it unchanged asks nothing
   const [first] = useState(() => JSON.stringify(lines))
   const owner = user.name.split(' ')[0]
   const custOf = (m: 'enquiry' | 'direct', enqId: string, custId: string) => m === 'enquiry' ? idx.data.enquiries.find(x => x.id === enqId)?.customerId : custId
-  const [fxp, setFxp] = useState<FxPick>(() => from ? fxKept(from.fx) : fxPick(idx.data, idx.data.customers.find(c => c.id === custOf(mode, enq, f.customerId))?.currency, today()))
+  const [fxp, setFxp] = useState<FxPick>(() => from ? fxKept(from.fx) : cf.fxp ?? fxPick(idx.data, idx.data.customers.find(c => c.id === custOf(mode, enq, f.customerId))?.currency, today()))
   const resetFx = (custId?: string) => setFxp(fxPick(idx.data, idx.data.customers.find(c => c.id === custId)?.currency, today()))
   const lineFx = fxp.currency === currencyCode() ? undefined : { currency: fxp.currency, rate: pickRate(fxp) }
   // what is saved: the currency picked, the home one included (the server would put the billing currency on it otherwise)
@@ -249,11 +256,14 @@ export function QuoteNew({ fromEnquiry, customerId, items, editId, reviseId }: {
     if (ok) openDrawer({ kind: 'quote', id: qid }, true)
   }
   const pick = open.find(e => e.id === enq)
+  // UAT 28 Dec: Save waits for a customer and an item line, and says which is missing (as on a sales order)
+  const entered = mode === 'enquiry' ? (server ? elines : pick?.lines ?? []) : lines
+  const needs = [mode === 'enquiry' ? !pick && 'an enquiry' : !f.customerId && 'a customer', !entered.some(l => l.sku && l.qty > 0) && 'an item line'], gap = needs.some(Boolean)
   return (
-    <Drawer wide cancel={!!from} dirty={server && (adjChanged || (editing ? JSON.stringify(lines) !== first || f.wh !== editing.wh || expiry !== editing.validUntil : revising ? JSON.stringify(lines) !== first : mode === 'direct' ? lines.length > 0 : !!fromEnquiry))} title={editing ? tf('Change quotation {no}', { no: editing.no }) : revising ? tf('New version of {no}', { no: revising.no }) : 'New quotation'} subtitle={editing ? tx('Change lines, prices or the store. The customer stays the same.') : revising ? tx('Change what is different and save. The version the customer has stays readable but can no longer be accepted.') : 'Quote from a customer\'s enquiry, or start a direct quote.'}
-      footer={<Actions>{editing ? <Btn perm={['sales', 'create']} variant="primary" disabled={!!badExpiry} title={badExpiry ? tx(badExpiry) : undefined} onClick={() => save()} data-testid="qn-save-changes">Save changes</Btn>
+    <Drawer wide cancel={!!from} dirty={server && (adjChanged || (editing ? JSON.stringify(lines) !== first || f.wh !== editing.wh || expiry !== editing.validUntil : revising || start ? JSON.stringify(lines) !== first : mode === 'direct' ? lines.length > 0 : !!fromEnquiry))} title={editing ? tf('Change quotation {no}', { no: editing.no }) : revising ? tf('New version of {no}', { no: revising.no }) : 'New quotation'} subtitle={editing ? tx('Change lines, prices or the store. The customer stays the same.') : revising ? tx('Change what is different and save. The version the customer has stays readable but can no longer be accepted.') : 'Quote from a customer\'s enquiry, or start a direct quote.'}
+      footer={<Actions><SaveNeeds needs={needs} />{editing ? <Btn perm={['sales', 'create']} variant="primary" disabled={!!badExpiry || gap} title={badExpiry ? tx(badExpiry) : undefined} onClick={() => save()} data-testid="qn-save-changes">Save changes</Btn>
         // 20 Dec (client): one Save, always a draft; Submit on the saved quotation moves it on
-        : <Btn perm={['sales', 'create']} variant="primary" disabled={!!badExpiry} onClick={() => save(server)} data-testid="qn-save" title={badExpiry ? tx(badExpiry) : server ? tx('Saves the quotation as a draft. Submit it from the quotation when it is ready.') : undefined}>{server ? 'Save' : 'Prepare quotation'}</Btn>}</Actions>}>
+        : <Btn perm={['sales', 'create']} variant="primary" disabled={!!badExpiry || gap} onClick={() => save(server)} data-testid="qn-save" title={badExpiry ? tx(badExpiry) : server ? tx('Saves the quotation as a draft. Submit it from the quotation when it is ready.') : undefined}>{server ? 'Save' : 'Prepare quotation'}</Btn>}</Actions>}>
       {!from && <div className="seg" role="radiogroup" aria-label={tAttr('Start from')}>
         <button role="radio" aria-checked={mode === 'enquiry'} className={`seg-btn${mode === 'enquiry' ? ' on' : ''}`} disabled={!open.length} onClick={() => { setMode('enquiry'); resetFx(custOf('enquiry', enq, f.customerId)) }} data-testid="qn-mode-enquiry">{open.length ? tf('From an enquiry ({n} waiting for a quote)', { n: open.length }) : tx('From an enquiry (none waiting for a quote)')}</button>
         <button role="radio" aria-checked={mode === 'direct'} className={`seg-btn${mode === 'direct' ? ' on' : ''}`} onClick={() => { setMode('direct'); resetFx(f.customerId) }} data-testid="qn-mode-direct">{tx('Direct quote')}</button>
@@ -390,6 +400,7 @@ export function QuoteView({ id }: { id: string }) {
         <tbody>{q.versions.map(v => { const own = v.id === q.id; return <tr key={v.id}><td>{own ? <b>{v.no}</b> : <button type="button" className="link" onClick={() => openDrawer({ kind: 'quote', id: v.id })} data-testid={`quote-version-${v.no}`}>{v.no}</button>}</td><td data-stack-label={tx('Date')}>{fmtDate(v.date)}</td><td data-stack-label={tx('Total')} className="num">{fmtAED(own ? total : v.total)}</td><td data-stack-label={tx('Status')}><StatusBadge status={own ? st : idx.data.quotations.find(x => x.id === v.id)?.status ?? v.status} /></td></tr> })}</tbody></table></Section>}
       <Attachments docType="quotation" docId={q.id} canAdd={can('sales', 'create')} />
       <RelatedDocs type="quote" id={q.id} />
+      <DocNotes kind="quotation" id={q.id} />
       <RecordDetails ledger={false}><History docId={q.id} kind="quotation" /></RecordDetails>
       {q.validUntil < today() && q.status === 'Sent' && <p className="muted small">{tx('This quotation has passed its validity date.')}</p>}
     </Drawer>

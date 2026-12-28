@@ -8,6 +8,7 @@ import { companyWhen } from '../lib/when'
 import { t as tx, tf, tAttr } from '../lib/i18n'
 import { whoName } from '../lib/setupWords'
 import { decideClaimOnServer, decideLeaveOnServer, decideMrOnServer, estimateStepOnServer, musterStepOnServer, payrollStepOnServer } from '../lib/server'
+import { com } from '../lib/commission'
 import { usePages } from '../components/PagedRows'
 import { SidePanel } from './ProcessSetup'
 import { TodoList } from './TodoList'
@@ -30,8 +31,8 @@ const EMPTY: Record<TaskBox, [string, string]> = {
   done: ['Nothing here', 'Documents you approved, rejected or sent back appear here.'],
   all: ['Nothing here', 'Approval requests appear here once a document is sent for approval.'],
 }
-/** Payroll is decided after a look at its figures, and a transfer request in its own panel, where part of it can be approved. */
-const reviewFirst = (r: TaskRow) => r.docType === 'payroll' || r.docType === 'transfer_request' || isMaster(r.docType)
+/** Payroll and commission are decided after a look at their figures, and a transfer request in its own panel, where part of it can be approved. */
+const reviewFirst = (r: TaskRow) => r.docType === 'payroll' || r.docType === 'commission' || r.docType === 'transfer_request' || isMaster(r.docType)
 
 type Decision = 'approve' | 'reject' | 'send-back'
 /** The decision goes to whoever owns the document: the approval rules, or the module's own approval step. */
@@ -43,6 +44,7 @@ async function decideTask(r: TaskRow, what: Decision, why: string): Promise<{ st
     case 'expense_claim': await decideClaimOnServer(r.docId, yes, why); break
     case 'leave': await decideLeaveOnServer(r.docId, yes ? 'approve' : 'reject', why); break
     case 'payroll': await payrollStepOnServer(r.docId, 'approve'); break
+    case 'commission': await com.sheetStep(r.docId, yes ? 'approve' : 'reject', why); break
     case 'muster': await musterStepOnServer(r.docId, 'approve'); break
     case 'estimate': await estimateStepOnServer(r.docId, 'approve'); break
     default: throw new Error(tf('{no} is decided on its own screen.', { no: r.docNo }))
@@ -52,7 +54,7 @@ async function decideTask(r: TaskRow, what: Decision, why: string): Promise<{ st
 
 /**
  * My Tasks (server): every approval in one list, the ones the company's rules ask for and the ones material requests,
- * transfer requests, claims, leave, payroll, musters and estimates carry themselves. Decided from this one screen; what I
+ * transfer requests, claims, leave, payroll, commission, musters and estimates carry themselves. Decided from this one screen; what I
  * sent, what came back to me, what I decided; and who decides for me while I am away.
  */
 export function ServerApprovals() {
@@ -107,7 +109,7 @@ export function ServerApprovals() {
   const record = (r: TaskRow): DrawerSpec | undefined => { if (r.docType === 'item') return { kind: 'item', sku: r.docNo }
     const type = r.docType === 'customer' ? 'customers' as const : 'suppliers' as const, x = [...idx.data[type], ...((type === 'customers' ? idx.data.inactiveCustomers : idx.data.inactiveSuppliers) ?? [])].find(p => p.code === r.docNo); return x && { kind: 'party', type, id: x.id } }
   const show = (r: TaskRow) => { if (isMaster(r.docType)) { const at = tab === 'returned' ? record(r) : undefined; if (at) openDrawer(at); else setReview(r); return }
-     const d = ownPanel(r); if (d) openDrawer(d); else if (r.docType === 'payroll') { if (tab === 'returned') navigate({ module: 'hr', page: 'payroll' } as Route); else setReview(r) } else if (r.source === 'workflow') openDrawer({ kind: 'posting-draft', id: r.docId }); else setReview(r) }
+     const d = ownPanel(r); if (d) openDrawer(d); else if (r.docType === 'commission') { if (tab === 'returned') navigate({ module: 'sales', page: 'commission-approvals' } as Route); else setReview(r) } else if (r.docType === 'payroll') { if (tab === 'returned') navigate({ module: 'hr', page: 'payroll' } as Route); else setReview(r) } else if (r.source === 'workflow') openDrawer({ kind: 'posting-draft', id: r.docId }); else setReview(r) }
   return (
     <div data-testid="proc-approvals">
       <MyReviews />

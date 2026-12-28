@@ -34,7 +34,7 @@ export const MORE_AR: Record<string, string> = {
   'Optional': 'اختياري', 'Optional. From the Brands list; + New adds one': 'اختياري. من قائمة العلامات التجارية؛ + جديد يضيف واحدة',  // 14 Dec: Brand optional beside Category
   'Goods were received and billed on it, so it is kept. To undo it, return the goods with a purchase return: it raises a debit note against the bill.': 'استُلمت البضاعة عليه وسُجّلت فاتورتها، لذا يُحتفظ به. للتراجع أعِد البضاعة بمرتجع مشتريات: يُصدر إشعاراً مديناً مقابل الفاتورة.',
   'Part of the goods were received on it, so it is kept. Receive the rest when it comes, or send back what came with a purchase return.': 'استُلم جزء من البضاعة عليه، لذا يُحتفظ به. استلم الباقي عند وصوله، أو أعِد ما وصل بمرتجع مشتريات.',
-  'It has been issued to the supplier, so it is kept. Nothing has been received on it yet: correct it with Edit order, or receive the goods when they arrive.': 'صدر إلى المورّد، لذا يُحتفظ به. لم يُستلم عليه شيء بعد: صحّحه من تعديل الأمر، أو استلم البضاعة عند وصولها.',
+  'It has been issued to the supplier, so it is kept. Nothing has been received on it yet: correct it with Edit, or receive the goods when they arrive.': 'صدر إلى المورّد، لذا يُحتفظ به. لم يُستلم عليه شيء بعد: صحّحه من تعديل، أو استلم البضاعة عند وصولها.',
   '{got} of {sent} units were received; {left} units are still on the move. Receive the rest, or send them back with a new transfer.': 'استُلمت {got} من {sent} وحدة، ولا تزال {left} وحدة في الطريق. استلم الباقي، أو أعِدها بتحويل جديد.',
   '{got} of {sent} units were received; {left} unit is still on the move. Receive the rest, or send it back with a new transfer.': 'استُلمت {got} من {sent} وحدة، ولا تزال {left} وحدة في الطريق. استلم الباقي، أو أعِدها بتحويل جديد.',
   // UAT 11 Dec: the transfer stepper's count of goods on the way, its value kept as it is
@@ -634,6 +634,12 @@ export const MORE_AR: Record<string, string> = {
   "Post a journal (or a refund from the supplier) to reverse it.": "رحّل قيداً (أو استرداداً من المورّد) لعكسه.",
   "Raise a new invoice to reverse it.": "أصدر فاتورة جديدة لعكسه.",
   "Post a new bill to reverse it.": "رحّل فاتورة شراء جديدة لعكسه.",
+  'Its charges are already in the cost of the goods.': 'رسومه محمّلة بالفعل على تكلفة البضاعة.',
+  'If the bank returns it, use Mark returned unpaid.': 'إذا أعاده البنك، فاستخدم زر تسجيله مرتجعاً غير مدفوع.',
+  'Use Cancel cheque to stop it.': 'استخدم زر إلغاء الشيك لإيقافه.',
+  'It was returned unpaid, and its entries are already reversed.': 'أُعيد غير مدفوع، وقيوده معكوسة بالفعل.',
+  'It was cancelled, and its entries are already reversed.': 'أُلغي، وقيوده معكوسة بالفعل.',
+  'It was submitted to Finance. To change it, copy it into a new claim and delete this one.': 'أُرسلت إلى المالية. لتغييرها انسخها إلى مطالبة جديدة واحذف هذه.',
   "Post a reversing journal.": "رحّل قيداً عكسياً.",
   "Post an opposite stock entry to reverse it.": "رحّل قيد مخزون معاكساً لعكسه.",
   "Payment terms": "شروط الدفع",

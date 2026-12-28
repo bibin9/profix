@@ -3,14 +3,8 @@ import { useApp, type DrawerSpec } from '../lib/store'
 import { Section, StatusBadge } from '../components/ui'
 import { api } from '../lib/server'
 import { t, tf } from '../lib/i18n'
-import { cx, fmtAED, fmtDate, today } from '../lib/util'
-import { billStatus } from '../lib/accounting'
-import { grnBilling } from '../lib/grnBilling'
-import { invoiceStatus } from '../lib/selling'
-import { poStatusOf } from '../lib/docFacts'
-import { soProgress } from '../lib/soProgress'
-import { quoteApprovalOf } from './Quotes'
-import type { Data } from '../lib/types'
+import { cx, fmtAED, fmtDate } from '../lib/util'
+import { statusReader } from '../lib/shownStatus'
 
 /*
  * Client list 23 Dec (CR-04, CR-05): Related transactions, on every document: each document before and after it, with its
@@ -31,24 +25,6 @@ const KIND: Record<RelatedType, { name: string; open: (id: string) => DrawerSpec
 }
 const words = (s: string) => { const x = s.replace(/_/g, ' '); return x.charAt(0).toUpperCase() + x.slice(1) }
 
-/** The status as the document's own screen shows it, when it is among the records loaded; else the server's word for it. */
-function shownStatus(d: Data, r: Row): string {
-  const by = <T extends { id: string }>(l: T[] | undefined) => (l ?? []).find(x => x.id === r.id)
-  switch (r.type) {
-    case 'quote': { const q = by(d.quotations); return q ? quoteApprovalOf(q) : words(r.status) }
-    case 'so': { const o = by(d.salesOrders); return o ? soProgress(o, o.serverFlow)?.status ?? o.status : words(r.status) }
-    case 'invoice': { const i = by(d.invoices); return i ? invoiceStatus(i) : words(r.status) }
-    case 'bill': { const b = by(d.bills); return b ? b.hold ? 'On hold' : billStatus(b, today()) : words(r.status) }
-    case 'po': { const p = by(d.pos); return p ? poStatusOf(d, p) : words(r.status) }
-    case 'mr': return by(d.materialRequests)?.status ?? words(r.status)
-    case 'rfq': return by(d.rfqs)?.status ?? words(r.status)
-    case 'enquiry': return by(d.enquiries)?.status ?? words(r.status)
-    case 'grn': return grnBilling(d.grns ?? [], d.pos).get(r.id) ?? words(r.status)
-    case 'transfer': return by(d.transfers)?.status ?? words(r.status)
-    default: return words(r.status)
-  }
-}
-
 export function RelatedDocs({ type, id }: { type: RelatedType; id: string }) {
   const { idx, openDrawer, server, refreshTick } = useApp()
   const [rows, setRows] = useState<Row[] | null>(null)
@@ -60,6 +36,8 @@ export function RelatedDocs({ type, id }: { type: RelatedType; id: string }) {
     return () => { live = false }
   }, [server, type, id, idx, refreshTick])
   if (!server) return null
+  // the status as the document's own screen shows it, when it is among the records loaded; else the server's word for it
+  const read = statusReader(idx.data)
   const others = (rows ?? []).filter(r => !r.here)
   return <Section title={<>{t('Related transactions')}{rows ? ` (${others.length})` : ''}</>}>
     {err ? <p className="small muted" data-testid="related-error">{err}</p> : rows === null ? <p className="small muted">{t('Loading…')}</p>
@@ -69,7 +47,7 @@ export function RelatedDocs({ type, id }: { type: RelatedType; id: string }) {
             <td data-stack-label={t('Document')}>{t(KIND[r.type].name)}</td>
             <td data-stack-label={t('Reference')}>{r.open ? <button type="button" className="link" onClick={() => openDrawer({ ...KIND[r.type].open(r.id), keep: true } as DrawerSpec)} data-testid={`related-open-${r.no}`}>{r.no}</button>
               : <span title={t('Your role or branch cannot open this document.')}>{r.no}</span>}</td>
-            <td data-stack-label={t('Date')}>{fmtDate(r.date)}</td><td data-stack-label={t('Status')}><StatusBadge status={shownStatus(idx.data, r)} /></td>
+            <td data-stack-label={t('Date')}>{fmtDate(r.date)}</td><td data-stack-label={t('Status')}><StatusBadge status={read(r.type, r.id) ?? words(r.status)} /></td>
             <td className="num" data-stack-label={t('Amount')}>{r.amount == null ? '' : fmtAED(Number(r.amount))}</td></tr>)}</tbody></table></div>}
     {others.some(r => !r.open) && <p className="small muted">{tf('{n} shown without a link: your role or branch cannot open them.', { n: others.filter(r => !r.open).length })}</p>}
   </Section>

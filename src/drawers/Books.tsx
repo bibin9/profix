@@ -1,3 +1,5 @@
+import { useLineUndo } from '../lib/lineUndo'
+import { DocNotes } from '../components/DocNotes'
 import { LotLines } from '../components/BatchBoxes'
 import { Packs } from '../components/Packs'
 import { lotGap } from '../lib/lots'
@@ -31,13 +33,13 @@ import { ForeignPanel, CurrencyPicker, FxTotal, FxLine, FxAmt, fxPick, pickRate,
 import { allowedCurrencies, fmtFx, inBooks } from '../lib/currency'
 import { useApp } from '../lib/store'
 import { Drawer, Section, StatusBadge, Field, AsideBlock, AsideRow, missingFields, DocFacts } from '../components/ui'
-import { Btn, Postings, Actions, LineEditor, QtyShown, lineDesc, type EditLine } from './common'
+import { Btn, Postings, Actions, SaveNeeds, LineEditor, QtyShown, lineDesc, type EditLine } from './common'
 import { PriceHistoryButton } from '../components/PriceHistory'
 import { billBalance, billStatus, waitingReceipts, createBillFromPO, createExpenseBill, paySupplier, unbilledReceipts, billPoIds, addJournal, ACC, balances, journalFor } from '../lib/accounting'
 import { bankAfterPayment } from '../lib/docFacts'
 import { fundedAccount } from '../lib/moneyfigures'
 import type { ManualJournal } from '../lib/types'
-import { fmtAED, fmtDate, today, round2, currencyCode, fmtQty } from '../lib/util'
+import { fmtAED, fmtDate, today, round2, currencyCode, fmtQty, round4 } from '../lib/util'
 import { releaseHold } from '../lib/buying'
 import { ShieldAlert } from 'lucide-react'
 import { History } from '../components/Approvals'
@@ -122,17 +124,18 @@ export function BillView({ id }: { id: string }) {
       {/* UAT retest (4): the bill's own journal and the journals of the payments made against it */}
       <Attachments docType="purchase_bill" docId={b.id} canAdd={can('finance', 'create') || can('procurement', 'create')} />
       <RelatedDocs type="bill" id={b.id} />
+      <DocNotes kind="purchase_bill" id={b.id} />
       <RecordDetails><Section title="Finance posting"><Postings sourceId={b.id} sourceIds={pays.map(p => p.id)} /></Section>
       <History docId={b.id} kind="purchase_bill" apart={['purchase_order']} /></RecordDetails>
     </Drawer>
   )
 }
 
-export function BillNew({ poId, supplierId, einv, draft }: { poId?: string; supplierId?: string; einv?: string; draft?: DraftEdit }) {
-  const { idx, act, openDrawer, closeDrawer, drawers, server, serverAct, prefs, branchesAllowed, toast, screenOpen, refreshTick } = useApp()
+export function BillNew({ poId, supplierId, einv, draft, start }: { poId?: string; supplierId?: string; einv?: string; draft?: DraftEdit; start?: Record<string, unknown> }) {
   const att = usePendingFiles('bill')
+  const { idx, act, openDrawer, closeDrawer, drawers, server, serverAct, prefs, branchesAllowed, toast, screenOpen, refreshTick } = useApp()
   // BR-104 stage 3: opened again from a saved draft, the form starts with what was saved
-  const df = (draft?.form ?? {}) as Partial<{ mode: 'po' | 'expense' | 'items'; branchId: string; wh: string; glines: EditLine[]; po: string; ref: string; date: string; sup: string; account: string; net: string; memo: string; billCc: string; supTotal: string; fxp: FxPick; billDisc: string; bq: Record<number, string>; bp: Record<number, string>; bt: Record<number, string>; bd: Record<number, string>; bextra: EditLine[]; charges: LandedChargeIn[]; spreadBy: 'value' | 'qty'; aiRead: BillReading; adj: AdjustForm; adjPo: AdjustForm; adv: Record<string, string> }>
+  const df = (draft?.form ?? start ?? {}) as Partial<{ mode: 'po' | 'expense' | 'items'; branchId: string; wh: string; glines: EditLine[]; po: string; ref: string; date: string; sup: string; account: string; net: string; memo: string; billCc: string; supTotal: string; fxp: FxPick; billDisc: string; bq: Record<number, string>; bp: Record<number, string>; bt: Record<number, string>; bd: Record<number, string>; bextra: EditLine[]; charges: LandedChargeIn[]; spreadBy: 'value' | 'qty'; aiRead: BillReading; adj: AdjustForm; adjPo: AdjustForm; adv: Record<string, string> }>
   // the order's lines are read again when the draft opens: what was typed on them is put back once, after that read
   const restoreLines = useRef(!!draft)
   // Phase 5: the bill read from its file, the file itself, and a count that draws the order's lines again for each file read
@@ -373,7 +376,7 @@ export function BillNew({ poId, supplierId, einv, draft }: { poId?: string; supp
             <table data-qcols="4 5" className="dt dt-stack"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th className="num">{tx(poLines.some(l => l.ahead) ? 'To bill' : 'Received, not billed')}</th><th className="num">{tx('Bill now')}</th><th className="num lh-amt-tools">{tx('Unit price')}</th><th className="num">{tx('With tax')}</th>{showTax && <th data-testid="bill-tax-head">{tx('Tax code')}</th>}<th className="num">{tx('Amount')}</th><th /></tr></thead>
               <tbody>{poLines.map(l => <tr key={l.lineNo}><td><ItemLink sku={l.sku} bold /> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><ItemCols sku={l.sku} edit={<DescInput sku={l.sku} desc={bd[l.lineNo] ?? l.desc} onChange={v => setBd(x => ({ ...x, [l.lineNo]: v ?? '' }))} />} /><td className="num"><span>{l.toBill}<Packs sku={l.sku} qty={l.toBill} /></span>{l.ahead ? <div className="muted small" data-testid={`bill-po-ahead-${l.sku}`}>{tf('{n} not received yet: Goods in Transit', { n: fmtQty(l.ahead) })}</div> : null}</td>
                 <td className="num"><input type="number" className="amt" min={0} max={l.toBill} step="any" value={bq[l.lineNo] ?? String(l.toBill)} onChange={e => setBq(x => ({ ...x, [l.lineNo]: e.target.value }))} aria-label={`Bill quantity for ${l.sku}`} data-testid={`bill-po-qty-${l.sku}`} /></td>
-                <td className="num"><input type="number" className="amt" min={0} step="0.01" value={bp[l.lineNo] ?? String(l.price)} onChange={e => setBp(x => ({ ...x, [l.lineNo]: e.target.value }))} aria-label={`Bill price for ${l.sku}`} data-testid={`bill-po-price-${l.sku}`} /><PriceHistoryButton sku={l.sku} side="purchase" partyId={idx.data.pos.find(x => x.id === po)?.supplierId} /></td><td className="num lc-incl" data-label={tx('With tax')}><WithTax bare sku={l.sku} excl={billP(l)} rate={rateFor(l.sku, billT(l))} onExcl={v => setBp(x => ({ ...x, [l.lineNo]: String(v) }))} testid={`bill-po-price-tax-${l.sku}`} /></td>
+                <td className="num"><input type="number" className="amt" min={0} step="0.01" value={bp[l.lineNo] ?? String(round4(l.price))} onChange={e => setBp(x => ({ ...x, [l.lineNo]: e.target.value }))} aria-label={`Bill price for ${l.sku}`} data-testid={`bill-po-price-${l.sku}`} /><PriceHistoryButton sku={l.sku} side="purchase" partyId={idx.data.pos.find(x => x.id === po)?.supplierId} /></td><td className="num lc-incl" data-label={tx('With tax')}><WithTax bare sku={l.sku} excl={billP(l)} rate={rateFor(l.sku, billT(l))} onExcl={v => setBp(x => ({ ...x, [l.lineNo]: String(v) }))} testid={`bill-po-price-tax-${l.sku}`} /></td>
                 {showTax && taxCodes && <td><TaxCodeSelect all={taxCodes} choices={taxChoices(taxCodes, 'buy', poSupVat)} value={billT(l)} onChange={v => setBt(x => ({ ...x, [l.lineNo]: v }))} label={`${tx('Tax code')} ${l.sku}`} testid={`bill-po-tax-${l.sku}`} /></td>}
                 <td className="num" data-line-amount><FxAmt aed={round2(billQ(l) * billP(l) - carried(l))} fx={poDoc?.fx} testid={`bill-po-fx-${l.sku}`} />{carried(l) > 0 && <div className="muted small" data-testid={`bill-po-disc-${l.sku}`}>{tx('Line discount')} −{fmtAED(carried(l))}</div>}</td>
                 <td>{billQ(l) > 0 && <button className="icon-btn" onClick={() => setBq(x => ({ ...x, [l.lineNo]: '0' }))} aria-label={`Leave ${l.sku} off this bill`} data-testid={`bill-po-remove-${l.sku}`}><Trash2 size={16} /></button>}</td></tr>)}</tbody></table>
@@ -425,10 +428,10 @@ export function BillNew({ poId, supplierId, einv, draft }: { poId?: string; supp
   )
 }
 
-export function SupplierPay({ supplierId, billId, draft }: { supplierId?: string; billId?: string; draft?: DraftEdit }) {
+export function SupplierPay({ supplierId, billId, draft, start }: { supplierId?: string; billId?: string; draft?: DraftEdit; /** 28 Dec: what Copy on a saved document starts it with */ start?: Record<string, unknown> }) {
   const { idx, act, openDrawer, server, serverAct, prefs, branchesAllowed } = useApp()
   // BR-104 stage 3: opened again from a saved draft, the form starts with what was saved
-  const df = (draft?.form ?? {}) as Partial<{ branchId: string; sup: string; ticked: string[]; typed: Record<string, string>; amt: string | null; bank: string; date: string; ref: string; asAdvance: boolean }>
+  const df = (draft?.form ?? start ?? {}) as Partial<{ branchId: string; sup: string; ticked: string[]; typed: Record<string, string>; amt: string | null; bank: string; date: string; ref: string; asAdvance: boolean }>
   const myBranches = idx.data.branches.filter(b => branchesAllowed === 'all' || branchesAllowed.includes(b.id))
   const [branchId, setBranchId] = useState(df.branchId ?? (prefs.branch !== 'all' && myBranches.some(b => b.id === prefs.branch) ? prefs.branch : myBranches[0]?.id ?? ''))
   // one switched off is still paid what is owed
@@ -541,6 +544,7 @@ export function PaymentView({ id }: { id: string }) {
       {p.kind === 'payroll' && <p><button className="link" onClick={() => openDrawer({ kind: 'payroll', id: p.partyId })}>{tx('Open payroll run')}</button></p>}
       {(p.kind === 'receipt' || p.kind === 'supplier') && <Attachments docType={p.kind === 'receipt' ? 'customer_receipt' : 'supplier_payment'} docId={p.id} canAdd={can('finance', 'create')} />}
       {(p.kind === 'receipt' || p.kind === 'supplier') && <RelatedDocs type={p.kind === 'receipt' ? 'receipt' : 'payment'} id={p.id} />}
+      {(p.kind === 'receipt' || p.kind === 'supplier') && <DocNotes kind={p.kind === 'receipt' ? 'customer_receipt' : 'supplier_payment'} id={p.id} />}
       <RecordDetails><Section title="Finance posting"><Postings sourceId={p.id} /></Section>
       {(p.kind === 'receipt' || p.kind === 'supplier') && <History docId={p.id} kind={p.kind === 'receipt' ? 'customer_receipt' : 'supplier_payment'} />}</RecordDetails>
     </Drawer>
@@ -563,13 +567,14 @@ export function JournalView({ id }: { id: string }) {
   if (!j && server && id && far?.id !== id) return <Drawer title="Journal"><p className="muted">{tx('Loading…')}</p></Drawer>
   if (!j) return <Drawer title="Journal not found"><p>This journal no longer exists.</p></Drawer>
   const total = round2(j.lines.reduce((s, l) => s + l.debit, 0)), fxTotal = j.fx ? round2(j.fx.lines.reduce((s, l) => s + l.debit, 0)) : 0
-  return <Drawer wide top={<Btn icon={<Eye size={16} />} onClick={() => printView(idx.data, journalView(j))} data-testid="journal-print">{tx('Preview / PDF')}</Btn>} del={manual ? { type: 'journal', id: j.id } : undefined} title={j.no} subtitle={tMemo(j.memo)}
+  return <Drawer wide copy={manual ? undefined : null} top={<Btn icon={<Eye size={16} />} onClick={() => printView(idx.data, journalView(j))} data-testid="journal-print">{tx('Preview / PDF')}</Btn>} del={manual ? { type: 'journal', id: j.id } : undefined} title={j.no} subtitle={tMemo(j.memo)}
     head={<DocFacts items={[['Date', fmtDate(j.date)], ['Type', !manual ? tx('Automatic entry') : j.auto ? tx('Recurring or opening entry') : tx('Manual journal')], ['Lines', j.lines.length], ['Total', <span key="t"><b>{fmtAED(total)}</b>{j.fx && <span className="muted small" data-testid="jv-fx-amount"> · <span className="fx-nowrap">{fmtFx(fxTotal, j.fx.currency)}</span></span>}</span>]]} />}>
     {j.fx && <><FxLine fx={j.fx} total={total} own={fxTotal} what="journal" />
       <FxJournalLines currency={j.fx.currency} testid="jv-fx-lines" lines={j.lines.map((l, i) => ({ account: l.account, debit: l.debit, credit: l.credit, fxDebit: j.fx!.lines[i]?.debit ?? 0, fxCredit: j.fx!.lines[i]?.credit ?? 0 }))} /></>}
     {away ? <JournalLines j={away} /> : <Postings sourceId={j.id} lineDetails />}
     {/* BRD v1.3, BR-79: the documents dropbox on the journal (the bill, the calculation behind an accrual) */}
     {manual && <Attachments docType="journal" docId={j.id} canAdd={can('finance', 'create') || can('finance', 'post')} />}
+    {manual && <DocNotes kind="journal" id={j.id} />}
     {manual && <RecordDetails ledger={false}><History docId={j.id} kind="journal" /></RecordDetails>}</Drawer>
 }
 
@@ -584,10 +589,10 @@ function JournalLines({ j }: { j: ManualJournal }) {
   </div></div>
 }
 
-export function JournalNew({ draft }: { draft?: DraftEdit } = {}) {
+export function JournalNew({ draft, start }: { draft?: DraftEdit; /** 28 Dec: what Copy on a saved document starts it with */ start?: Record<string, unknown> } = {}) {
   const { idx, act, openDrawer, server, serverAct, prefs, branchesAllowed, toast } = useApp()
   // BR-104 stage 3: opened again from a saved draft, the form starts with what was saved
-  const df = (draft?.form ?? {}) as Partial<{ date: string; memo: string; cc: string; branchId: string; lines: { account: string; debit: string; credit: string; note?: string; party?: string; tax?: string }[]; fxp: FxPick }>
+  const df = (draft?.form ?? start ?? {}) as Partial<{ date: string; memo: string; cc: string; branchId: string; lines: { account: string; debit: string; credit: string; note?: string; party?: string; tax?: string }[]; fxp: FxPick }>
   const [date, setDate] = useState(df.date ?? today())
   const [memo, setMemo] = useState(df.memo ?? '')
   const [cc, setCc] = useState(df.cc ?? '')
@@ -610,6 +615,7 @@ export function JournalNew({ draft }: { draft?: DraftEdit } = {}) {
   const dr = round2(lines.reduce((s, l) => s + Number(l.debit || 0), 0) + vatDr), cr = round2(lines.reduce((s, l) => s + Number(l.credit || 0), 0) + vatCr)
   // what the books take: each line at the rate, so the total here is the total of the lines once saved and posted
   const booksDr = jfr ? round2(inBooks(lines.flatMap(l => { const debit = Number(l.debit || 0), credit = Number(l.credit || 0), v = vatOf(l); return [{ debit, credit }, ...(v ? [debit > 0 ? { debit: v, credit: 0 } : { debit: 0, credit: v }] : [])] }), jfr).reduce((s, l) => s + l.debit, 0)) : dr
+  const grid = useRef<HTMLTableElement>(null); useLineUndo(lines, setLines, grid)
   const set = (i: number, k: keyof JLine, v: string) => setLines(ls => ls.map((l, j) => (j === i ? { ...l, [k]: v, ...(k === 'account' && v !== l.account ? { party: undefined, tax: undefined } : {}) } : l)))
   // client notes 17 Dec (6.4): "Make this recurring": posted now, then repeated from the next date on the schedule
   const [rec, setRec] = useState<{ on: boolean; frequency: Frequency; end: string }>({ on: false, frequency: 'Monthly', end: '' })
@@ -646,13 +652,13 @@ export function JournalNew({ draft }: { draft?: DraftEdit } = {}) {
   return (
     <Drawer wide title={draftTitle(draft, 'journal', 'New journal entry')} subtitle="For accruals, corrections and costs without a document. Debits must equal credits."
       footer={<Actions>{fxp.currency === currencyCode() ? <span className={dr === cr && dr > 0 ? 'pos' : 'neg'} data-testid="jv-diff">{tx('Debits')} {fmtAED(dr)} · {tx('Credits')} {fmtAED(cr)}{vatDr || vatCr ? ` · ${tx('VAT included')} ${fmtAED(round2(vatDr + vatCr))}` : ''}{dr !== cr ? ` · ${tx('difference')} ${fmtAED(round2(dr - cr))}` : ''}</span>
-        : <span className={dr === cr && dr > 0 ? 'pos' : 'neg'} data-testid="jv-diff">{tx('Debits')} {fmtFx(dr, fxp.currency)} · {tx('Credits')} {fmtFx(cr, fxp.currency)}{dr !== cr ? ` · ${tx('difference')} ${fmtFx(round2(dr - cr), fxp.currency)}` : ''}{jfr ? <span className="muted"> · = {fmtAED(booksDr)}</span> : null}</span>}<Btn perm={['finance', 'post']} variant="primary" onClick={save} data-testid="jv-save">{tx(rec.on ? 'Post and set to repeat' : server ? 'Save' : 'Post journal')}</Btn></Actions>}>
+        : <span className={dr === cr && dr > 0 ? 'pos' : 'neg'} data-testid="jv-diff">{tx('Debits')} {fmtFx(dr, fxp.currency)} · {tx('Credits')} {fmtFx(cr, fxp.currency)}{dr !== cr ? ` · ${tx('difference')} ${fmtFx(round2(dr - cr), fxp.currency)}` : ''}{jfr ? <span className="muted"> · = {fmtAED(booksDr)}</span> : null}</span>}<SaveNeeds needs={[!(dr > 0 || cr > 0) && 'an amount']} /><Btn perm={['finance', 'post']} variant="primary" disabled={!(dr > 0 || cr > 0)} onClick={save} data-testid="jv-save">{tx(rec.on ? 'Post and set to repeat' : server ? 'Save' : 'Post journal')}</Btn></Actions>}>
       <div className="form-grid"><Field label="Date"><input type="date" value={date} onChange={e => setDate(e.target.value)} /></Field><Field label="Description"><input value={memo} onChange={e => setMemo(e.target.value)} placeholder={tAttr('e.g. DEWA bill for November')} data-testid="jv-memo" /></Field>
         {server && <Field label="Cost centre" hint="Every line goes to it; blank: none"><ListSelect list="cost_centre" value={cc} onChange={setCc} blank="None" testid="jv-cc" /></Field>}
         {server ? myBranches.length > 1 && <Field label="Branch" hint="Income and expense lines are reported under it"><MasterSelect kind="branch" value={branchId} onChange={setBranchId} testid="jv-branch">{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect></Field>
           : <Field label="Cost centre" hint="Income and expense lines are reported under it"><select value={cc} onChange={e => setCc(e.target.value)} data-testid="jv-cc"><option value="">{tx('Head Office (default)')}</option>{costCentres(idx.data).filter(c => c.id !== HO).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>}
         <CurrencyPicker value={fxp} onChange={setFxp} date={date} testid="jv" /></div>
-      <table className="dt jv-table line-cards"><thead><tr><th>{tx('Account')}</th>{server && <th>{tx('Line narration')}</th>}{vatShown && <th>{tx('Tax code')}</th>}<th className="num">{tx('Debit')}{fxp.currency !== currencyCode() ? ` (${fxp.currency})` : ''}</th><th className="num">{tx('Credit')}{fxp.currency !== currencyCode() ? ` (${fxp.currency})` : ''}</th>{vatShown && <th className="num">{tx('VAT')}</th>}<th /></tr></thead>
+      <table className="dt jv-table line-cards" ref={grid}><thead><tr><th>{tx('Account')}</th>{server && <th>{tx('Line narration')}</th>}{vatShown && <th>{tx('Tax code')}</th>}<th className="num">{tx('Debit')}{fxp.currency !== currencyCode() ? ` (${fxp.currency})` : ''}</th><th className="num">{tx('Credit')}{fxp.currency !== currencyCode() ? ` (${fxp.currency})` : ''}</th>{vatShown && <th className="num">{tx('VAT')}</th>}<th /></tr></thead>
         <tbody>{lines.map((l, i) => { const pk = server ? partyKind(l.account) : null; return <tr key={i}>
           <td className="lc-item"><MasterSelect kind="account" newOnServer value={l.account} onChange={v => set(i, 'account', v)} aria-label={tf('Account line {n}', { n: i + 1 })}>{idx.data.accounts.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</MasterSelect>
             {pk && <div className="jv-party"><MasterSelect kind={pk} value={l.party ?? ''} onChange={v => set(i, 'party', v)} aria-label={tf(pk === 'customer' ? 'Customer line {n}' : 'Supplier line {n}', { n: i + 1 })} testid={`jv-party-${i}`} required>
@@ -663,7 +669,7 @@ export function JournalNew({ draft }: { draft?: DraftEdit } = {}) {
           <td className="num" data-label={`${tx('Credit')}${fxp.currency !== currencyCode() ? ` (${fxp.currency})` : ''}`}><input type="number" min={0} step="0.01" className="amt" value={l.credit} onChange={e => set(i, 'credit', e.target.value)} aria-label={tf('Credit line {n}', { n: i + 1 })} data-testid={`jv-cr-${i}`} /></td>
           {vatShown && <td className="num" data-label={tx('VAT')} data-testid={`jv-vat-${i}`}>{vatOf(l) ? (fxp.currency === currencyCode() ? fmtAED(vatOf(l)) : fmtFx(vatOf(l), fxp.currency)) : ''}</td>}
           <td className="lc-remove">{lines.length > 2 && <button className="icon-btn" onClick={() => setLines(ls => ls.filter((_, j) => j !== i))} aria-label={tf('Remove line {n}', { n: i + 1 })}><Trash2 size={16} /></button>}</td></tr> })}</tbody></table>
-      <button className="link small" onClick={() => setLines(ls => [...ls, { account: '6700', debit: '', credit: '' }])}><Plus size={13} /> {tx('Add line')}</button>
+      <button className="link small" data-grid-add="" onClick={() => setLines(ls => [...ls, { account: '6700', debit: '', credit: '' }])}><Plus size={13} /> {tx('Add line')}</button>
       {vatShown && (vatDr > 0 || vatCr > 0) && <p className="small muted" data-testid="jv-vat-note">{tf('VAT of {v} goes to VAT Input and is counted in the VAT return (box 9). The amounts typed are before VAT.', { v: fmtAED(round2(vatDr + vatCr)) })}</p>}
       {server && !draft && <div className="jv-recur" data-testid="jv-recur">
         <label className="check-row"><input type="checkbox" checked={rec.on} onChange={e => setRec({ ...rec, on: e.target.checked })} data-testid="jv-recur-on" /> {tx('Make this recurring')}</label>
