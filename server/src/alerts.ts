@@ -15,6 +15,18 @@ import { D, Decimal } from './money.js'
 /** 25 Dec 2026, the app's one date style, inside a sentence. */
 const dmy = (d: string) => new Date(`${d.slice(0, 10)}T00:00:00Z`).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' })
 const f2 = (d: Decimal) => d.toFixed(2)
+/** 28 Dec: a batch quantity in the item's packs, as the screens say it: "2 CTN 3 BOX (324 PCS)"; "5 PCS" for less than one pack. */
+export function inPacks(qty: string | Decimal, uom: string, units: { uom: string; factor: string | number }[]): string {
+  const whole = `${D(qty).toDecimalPlaces(4).toString()} ${uom}`, said: string[] = []
+  let left = D(qty)
+  for (const u of units.filter(x => D(x.factor).gt(1)).sort((a, b) => D(b.factor).cmp(D(a.factor)))) {
+    const n = left.div(u.factor).floor()
+    if (n.gt(0)) { said.push(`${n.toString()} ${u.uom}`); left = left.minus(n.times(u.factor)) }
+  }
+  if (!said.length) return whole
+  if (left.gt(0)) said.push(`${left.toDecimalPlaces(4).toString()} ${uom}`)
+  return `${said.join(' ')} (${whole})`
+}
 const branchesOf = (p: Principal) => p.branches === 'all' ? null : p.branches
 const addDays = (iso: string, n: number) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10) }
 
@@ -361,15 +373,16 @@ export async function smartAlerts(tx: Tx, p: Principal, on: string, only?: keyof
   }
   if (want('batchExpiry')) {
     // a batch cannot be sold from its expiry day on, so that day already counts as expired
-    const rows = (await tx.query<{ sku: string; name: string; uom: string; wh: string; whName: string; batch: string; qty: string; on: string; days: number }>(
-      `SELECT s.sku, i.name, i.uom, s.wh, w.name AS "whName", s.batch_no AS batch, s.on_hand AS qty, to_char(b.expiry_date,'YYYY-MM-DD') AS on, (b.expiry_date - $2::date) AS days
+    const rows = (await tx.query<{ sku: string; name: string; uom: string; wh: string; whName: string; batch: string; qty: string; on: string; days: number; units: { uom: string; factor: string }[] }>(
+      `SELECT s.sku, i.name, i.uom, s.wh, w.name AS "whName", s.batch_no AS batch, s.on_hand AS qty, to_char(b.expiry_date,'YYYY-MM-DD') AS on, (b.expiry_date - $2::date) AS days,
+              COALESCE((SELECT json_agg(json_build_object('uom', u.uom, 'factor', u.factor::text)) FROM item_unit u WHERE u.company_id=s.company_id AND u.sku=s.sku), '[]') AS units
          FROM stock_batch s JOIN item_batch b ON b.company_id=s.company_id AND b.sku=s.sku AND b.batch_no=s.batch_no
          JOIN item i ON i.company_id=s.company_id AND i.sku=s.sku JOIN warehouse w ON w.company_id=s.company_id AND w.id=s.wh
         WHERE s.company_id=$1 AND s.on_hand > 0 AND b.expiry_date <= $2::date + $3::int AND ($4::text[] IS NULL OR w.branch_id = ANY($4))
         ORDER BY b.expiry_date, i.name, s.wh`, [p.companyId, on, s.batchExpiry.days, br])).rows
     if (rows.length) out.push({ id: 'batchExpiry', area: 'expiry', severity: rows[0]!.days <= 0 ? 'high' : 'medium', title: expTitle(rows.map(r => ({ days: r.days <= 0 ? -1 : r.days })), 'stock batch', 'stock batches', s.batchExpiry.days),
       detail: 'Sell the earliest first. An expired batch cannot be sold: write it off, or return it to the supplier.', count: rows.length,
-      rows: rows.slice(0, ROWS).map(r => ({ key: `${r.sku}@${r.wh}@${r.batch}`, label: `${r.name} (${r.sku}) · batch ${r.batch}`, sub: `${D(r.qty).toDecimalPlaces(4).toString()} ${r.uom} in ${r.whName}, ${inDays(r.days)} (${dmy(r.on)})`, days: r.days, open: { kind: 'item', sku: r.sku } })),
+      rows: rows.slice(0, ROWS).map(r => ({ key: `${r.sku}@${r.wh}@${r.batch}`, label: `${r.name} (${r.sku}) · batch ${r.batch}`, sub: `${inPacks(r.qty, r.uom, r.units)} in ${r.whName}, ${inDays(r.days)} (${dmy(r.on)})`, days: r.days, open: { kind: 'item', sku: r.sku } })),
       more: Math.max(0, rows.length - ROWS), report: { module: 'inventory', page: 'batches' } })
   }
   if (want('quoteExpiry')) {

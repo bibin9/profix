@@ -59,7 +59,7 @@ test('goods receipt needs batch numbers and expiry dates that add up to the quan
 test('expired and expiring batches raise alerts for inventory users in that branch', async () => {
   const a = (await get('/api/alerts', OWN)).json() as Row[]
   assert.deepEqual(a.filter(x => x.sku === sku).map(x => [x.type, x.batchNo]), [['batch_expired', 'B-OLD'], ['batch_expiring', 'B-A']])
-  assert.match(a.find(x => x.batchNo === 'B-OLD')!.message!, /expired on .*: 10 still in stock/)
+  assert.match(a.find(x => x.batchNo === 'B-OLD')!.message!, /expired on .*: 10 PCS still in stock/)
   assert.equal(((await get('/api/alerts', WH)).json() as Row[]).filter(x => x.sku === sku).length, 0) // Sharjah supervisor: not his branch
 })
 

@@ -1,3 +1,5 @@
+import { PackQty } from '../components/QtyInput'
+import { badQty } from '../lib/units'
 import { ItemCols, ItemHeads } from '../components/ItemFacts'
 import { DateSlicer } from '../components/DateSlicer'
 import { t, t as tx, tCount, tf, tStatus, tAttr } from '../lib/i18n'
@@ -294,7 +296,8 @@ export function OpeningStockPage() {
   // every line with a quantity needs its rate typed in: it is not filled from the standard cost (UAT 8 Dec)
   const noRate = lines.filter(l => Number(l.qty) > 0 && l.cost.trim() === '')
   const noExpiry = server ? lines.filter(l => Number(l.qty) > 0 && idx.items.get(l.sku)?.batchTracked && idx.items.get(l.sku)?.hasExpiry && !l.expiry) : []
-  const save = () => noRate.length ? toast('err', `Enter the rate for ${noRate.map(l => l.sku).join(', ')}.`) : noExpiry.length ? toast('err', tf('Enter the expiry date of: {list}.', { list: noExpiry.map(l => l.sku).join(', ') })) : server
+  const unread = lines.filter(l => badQty(l.qty))
+  const save = () => unread.length ? toast('err', tf('Check the quantity of: {list}.', { list: unread.map(l => l.sku).join(', ') })) : noRate.length ? toast('err', `Enter the rate for ${noRate.map(l => l.sku).join(', ')}.`) : noExpiry.length ? toast('err', tf('Enter the expiry date of: {list}.', { list: noExpiry.map(l => l.sku).join(', ') })) : server
     ? void serverAct(() => openingStockOnServer(date, lines.map(l => ({ sku: l.sku, wh: l.wh, qty: Number(l.qty) || 0, cost: Number(l.cost) || 0, batch: l.batch, mfg: l.mfg, expiry: l.expiry }))),
       r => `Opening stock posted (${r.docs.map(x => x.docNo).join(', ')}): stock is in each location at its valuation, against Opening Balance Equity.`).then(r => { if (r) setLines([]) })
     : act(dd => { const r = postOpeningStock(dd, { date, lines: lines.map(l => ({ ...l, qty: Number(l.qty) || 0, cost: Number(l.cost) || 0 })) }, user.id); return r }, () => 'Opening stock posted: stock is in each location at its valuation, against Opening Balance Equity.') && setLines([])
@@ -318,7 +321,7 @@ export function OpeningStockPage() {
           <td data-label={tx('Batch no.')} className={it.batchTracked ? undefined : 'lc-none'}>{it.batchTracked ? <input value={l.batch ?? ''} onChange={e => set(i, { batch: e.target.value })} placeholder="e.g. LOT-2411" aria-label={`Batch for ${l.sku}`} data-testid={`os-batch-${i}`} /> : <span className="muted">—</span>}</td>
           <td data-label={tx('Made on')} className={it.batchTracked ? undefined : 'lc-none'}>{it.batchTracked ? <input type="date" value={l.mfg ?? ''} onChange={e => set(i, { mfg: e.target.value || undefined })} aria-label={`Manufacturing date for ${l.sku}`} data-testid={`os-mfg-${i}`} /> : <span className="muted">—</span>}</td>
           <td data-label={tx('Expiry') + (it.hasExpiry ? ' *' : '')} className={it.batchTracked ? undefined : 'lc-none'}>{it.batchTracked ? <input type="date" value={l.expiry ?? ''} onChange={e => set(i, { expiry: e.target.value || undefined })} aria-label={`Expiry for ${l.sku}`} required={!!it.hasExpiry} className={server && it.hasExpiry && Number(l.qty) > 0 && !l.expiry ? 'input-bad' : undefined} data-testid={`os-exp-${i}`} /> : <span className="muted">—</span>}</td>
-          <td className="num" data-label={tx('Quantity')}><input type="number" min={0} className="amt" value={l.qty} onChange={e => set(i, { qty: e.target.value, ...(l.value && Number(e.target.value) > 0 ? { cost: String(Math.round(Number(l.value) / Number(e.target.value) * 10000) / 10000) } : {}) })} aria-label={`Quantity for ${l.sku}`} data-testid={`os-qty-${i}`} /> <span className="muted small">{it.uom}</span></td>
+          <td className="num" data-label={tx('Quantity')}><span className="qty-inline"><PackQty it={it} className="amt" value={l.qty} onChange={qty => set(i, { qty, ...(l.value && Number(qty) > 0 ? { cost: String(Math.round(Number(l.value) / Number(qty) * 10000) / 10000) } : {}) })} label={`Quantity for ${l.sku}`} testid={`os-qty-${i}`} /></span>{!it.uoms?.length && <> <span className="muted small">{it.uom}</span></>}</td>
           <td className="num" data-label={tx('Rate (AED)')}><input type="number" min={0} step={0.01} className="amt" value={l.cost} placeholder={tAttr('Rate')} onChange={e => set(i, { cost: e.target.value, value: undefined })} aria-label={`Rate for ${l.sku}`} data-testid={`os-cost-${i}`} /></td>
           <td className="num" data-label={tx('Value (AED)')}><input type="number" min={0} step={0.01} className="amt" disabled={!(Number(l.qty) > 0)} value={l.value ?? (Number(l.qty) > 0 && l.cost !== '' ? String(round2(Number(l.qty) * (Number(l.cost) || 0))) : '')} placeholder={Number(l.qty) > 0 ? '0.00' : 'Qty first'}
             onChange={e => { const q = Number(l.qty) || 0; if (q > 0) set(i, { value: e.target.value, cost: e.target.value === '' ? '' : String(Math.round(Number(e.target.value) / q * 10000) / 10000) }) }} aria-label={`Value for ${l.sku}`} data-testid={`os-value-${i}`} /></td>

@@ -1,3 +1,4 @@
+import { inPacks } from '../alerts.js'
 import type { FastifyInstance } from 'fastify'
 import { afterDraftSave } from '../draftSwitch.js'
 import { z } from 'zod'
@@ -2652,7 +2653,8 @@ export async function salesRoutes(app: FastifyInstance) {
     if (can(p, 'inventory', 'view')) {
       const branches = p.branches === 'all' ? null : p.branches
       const rows = (await cq(db, p.companyId,
-        `SELECT s.sku, i.name, s.wh, w.name AS "whName", s.batch_no AS "batchNo", b.expiry_date AS "expiryDate", s.on_hand AS "onHand", b.expiry_date - $2::date AS days
+        `SELECT s.sku, i.name, s.wh, w.name AS "whName", s.batch_no AS "batchNo", b.expiry_date AS "expiryDate", s.on_hand AS "onHand", b.expiry_date - $2::date AS days, i.uom,
+                COALESCE((SELECT json_agg(json_build_object('uom', u.uom, 'factor', u.factor::text)) FROM item_unit u WHERE u.company_id=s.company_id AND u.sku=s.sku), '[]') AS units
            FROM stock_batch s JOIN item_batch b ON b.company_id=s.company_id AND b.sku=s.sku AND b.batch_no=s.batch_no
            JOIN item i ON i.company_id=s.company_id AND i.sku=s.sku JOIN warehouse w ON w.company_id=s.company_id AND w.id=s.wh JOIN company c ON c.id=s.company_id
           WHERE s.company_id=$1 AND s.on_hand > 0 AND b.expiry_date IS NOT NULL AND b.expiry_date <= $2::date + c.expiry_alert_days
@@ -2662,8 +2664,8 @@ export async function salesRoutes(app: FastifyInstance) {
         const days = Number(r.days)
         return { type: days <= 0 ? 'batch_expired' : 'batch_expiring', severity: days <= 0 ? 'high' : days <= 7 ? 'medium' : 'low',
           sku: r.sku, wh: r.wh, batchNo: r.batchNo, expiryDate: r.expiryDate, onHand: r.onHand, daysToExpiry: days,
-          message: days <= 0 ? `${r.name} batch ${r.batchNo} in ${r.whName} expired on ${r.expiryDate}: ${D(r.onHand).toFixed()} still in stock.`
-                             : `${r.name} batch ${r.batchNo} in ${r.whName} expires in ${days} days (${r.expiryDate}): ${D(r.onHand).toFixed()} in stock.` }
+          message: days <= 0 ? `${r.name} batch ${r.batchNo} in ${r.whName} expired on ${r.expiryDate}: ${inPacks(r.onHand, r.uom, r.units)} still in stock.`
+                             : `${r.name} batch ${r.batchNo} in ${r.whName} expires in ${days} days (${r.expiryDate}): ${inPacks(r.onHand, r.uom, r.units)} in stock.` }
       }))
     }
     return out
