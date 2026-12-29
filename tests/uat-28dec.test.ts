@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { lineVariance, linesNet, quotedLines } from '../src/lib/lineVariance'
+import { invoiceVariance, lineVariance, linesNet, quotedLines } from '../src/lib/lineVariance'
 import { soProgress } from '../src/lib/soProgress'
 import { statusReader } from '../src/lib/shownStatus'
 import { DEC28_AR } from '../src/lib/i18n-dec28'
@@ -24,6 +24,19 @@ test('an order from several quotations is compared with all of them, without wha
   assert.deepEqual(q.nos, ['QT-1', 'QT-2'])
   assert.deepEqual(lineVariance(q.lines, [{ sku: 'A', qty: 3, price: 10 }, { sku: 'B', qty: 1, price: 7 }]), [])
   assert.equal(linesNet(q.lines), 37)
+})
+
+test('the discount on the whole document moves no price: only its own change is said', () => {
+  // 500 less 10: A is 98 and B 49 on the quotation; three times A makes the shares smaller, not the prices
+  const q = [{ sku: 'A', qty: 4, price: 98, docShare: 8 }, { sku: 'B', qty: 2, price: 49, docShare: 2 }]
+  const f = 1 - 10 / 1300, o = [{ sku: 'A', qty: 12, price: 100 * f, docShare: 1200 * (1 - f) }, { sku: 'B', qty: 2, price: 50 * f, docShare: 100 * (1 - f) }]
+  assert.deepEqual(lineVariance(q, o).map(v => [v.sku, v.kind, v.from, v.to]), [['A', 'qty', 4, 12]])
+  assert.deepEqual(lineVariance(q, [{ sku: 'A', qty: 4, price: 100 }, { sku: 'B', qty: 2, price: 50 }]), [{ sku: '', kind: 'discount', from: 10, to: 0 }])
+  const d = { quotations: [{ id: 'q1', no: 'QT-1', soId: 'so1', lines: [{ sku: 'A', qty: 5, price: 9, docShare: 5, lineNo: 1 }], declines: [{ lineNo: 1, sku: 'A', qty: 2, value: 18, reason: 'x' }] }] } as unknown as Data
+  assert.deepEqual(lineVariance(quotedLines(d, { id: 'so1' }).lines, [{ sku: 'A', qty: 3, price: 9, docShare: 3 }]), [])
+  // part of an order invoiced takes part of its discount; the whole of it with another discount is a change
+  assert.deepEqual(invoiceVariance(q, [{ sku: 'A', qty: 1, price: 98, docShare: 2 }]), [])
+  assert.deepEqual(invoiceVariance(q, [{ sku: 'A', qty: 4, price: 100 }, { sku: 'B', qty: 2, price: 50 }]).map(v => v.kind), ['discount'])
 })
 
 test('what is left to invoice is at the order prices, and an order closed short leaves nothing it gave up', () => {

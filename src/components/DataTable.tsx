@@ -300,7 +300,7 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
           <tfoot>
             <tr>
               {select && <td className="sel-cell" />}
-              {cols.map((c, i) => <td key={c.key} data-label={phoneStack && c.total ? t(c.label) : undefined} className={cx(isNum(c) && 'num', phoneStack && !isNum(c) && 'st-text')}>{c.total ? totalOf(c, totalsOf ?? sorted) : i === 0 ? tTotalRows((totalsOf ?? sorted).length) : null}</td>)}
+              {cols.map((c, i) => <td key={c.key} data-label={phoneStack && c.total ? t(c.label) : undefined} data-total={c.total ? t(c.label) : undefined} className={cx(isNum(c) && 'num', phoneStack && !isNum(c) && 'st-text')}>{c.total ? totalOf(c, totalsOf ?? sorted) : i === 0 ? tTotalRows((totalsOf ?? sorted).length) : null}</td>)}
               {rowCards && <td className="card-more-cell" />}
               {rowActions && <td className="acts-cell" />}
             </tr>
