@@ -128,8 +128,9 @@ const mod = (e: Combo) => (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey
 export const isRemoveKey = (e: Combo) => mod(e) && letterOf(e) === 'd'
 /** Insert, or Ctrl+I: a Mac keyboard has no Insert key. */
 export const isInsertKey = (e: Combo) => (e.key === 'Insert' && !e.ctrlKey && !e.metaKey && !e.altKey) || (mod(e) && letterOf(e) === 'i')
-/** A button or link in a line that Tab came to after its last box ("18 available"): the cursor is still at the end of the line. */
-export const onLineButton = (el: EventTarget | null): el is HTMLElement => el instanceof HTMLElement && el.matches('tbody td button, tbody td a[href]') && !el.matches('[role=combobox]')
+/** A button or link in a line that Tab came to after its last box ("18 available"): the cursor is still at the end of the line.
+ *  Not the batch button of a line whose batch is still to be entered: Enter opens it. */
+export const onLineButton = (el: EventTarget | null): el is HTMLElement => el instanceof HTMLElement && el.matches('tbody td button, tbody td a[href]') && !el.matches('[role=combobox], [data-enter-opens]')
 /** Space presses what the cursor is on, as Enter goes to the next line there. A button does so by itself, a link does not. */
 export function spacePresses(e: KeyboardEvent): boolean {
   if (e.key !== ' ' || !(e.target instanceof HTMLAnchorElement)) return false

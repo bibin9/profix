@@ -2,7 +2,7 @@ import { test, expect, type Locator, type Page } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { forgetBranches } from './branch-memory'
-import { drawer, go, KEEPER, KPW, list, makeKeeper, post, shot, signIn, uniq, type Row } from './acceptance-helpers'
+import { at, closeBatchList, drawer, go, KEEPER, KPW, list, makeKeeper, openBatches, openBatchList, post, shot, signIn, uniq, type Row } from './acceptance-helpers'
 
 /* Combined check of 28 Dec, morning: batches in cartons, boxes and pieces, batches on posted documents, and WhatsApp PDFs on
    every document, together. Each document is opened by the roles of its branch on a computer and on a phone: the batches say
@@ -11,7 +11,7 @@ test.use({ actionTimeout: 10_000 })
 test.describe.configure({ timeout: 240_000 })
 test.beforeEach(() => forgetBranches())
 const n = uniq(), day = (d: number) => new Date(Date.now() + 4 * 3600000 + d * 86400000).toISOString().slice(0, 10)
-const SHJ = 'WH-SHJ', DXB = 'WH-DXB-MAIN', at = (page: Page, id: string) => page.getByTestId(id)
+const SHJ = 'WH-SHJ', DXB = 'WH-DXB-MAIN'
 let soap = '', po: Row, grn: Row, bill: Row, srn: Row, prn: Row, trf: Row, dn: Row, pick: Row
 const A = `CA-${n}`, B = `CB-${n}`
 const two = (a: number, b: number) => [{ batchNo: A, qty: a, expiryDate: day(100) }, { batchNo: B, qty: b, expiryDate: day(40) }]
@@ -63,7 +63,8 @@ const pdfOf = async (page: Page, button: string, name: string, popup = 'wa-modal
   return dl.suggestedFilename()
 }
 const viewer = async (page: Page, preview: string, name: string) => { await (await unfold(page, preview)).click(); await expect(at(page, 'doc-view')).toBeVisible(); await neat(page, page.locator('.doc-bar'), `${name} viewer`); await shot(page, `${name}-viewer`); const file = await pdfOf(page, 'doc-wa', name); await at(page, 'doc-close').click(); return file }
-const lots = async (page: Page, id: string, says: RegExp[], name: string) => { const l = at(page, id); await expect(l).toHaveText(says); await l.first().evaluate(e => e.scrollIntoView({ block: 'center' })); await neat(page, drawer(page), name); await shot(page, name) }
+/** The line's button names every batch; its panel lists them. */
+const lots = async (page: Page, id: string, says: RegExp[], name: string) => { const b = at(page, `${id}-open`); await expect(b).toHaveText(`${says.length} batches`); for (const s of says) await expect(b).toHaveAttribute('title', new RegExp(s.source.replace(/\$$/, ''))); await b.evaluate(e => e.scrollIntoView({ block: 'center' })); await neat(page, drawer(page), name); await shot(page, name); await openBatchList(page, id); await expect(at(page, id)).toHaveCount(says.length); await neat(page, at(page, 'batch-list'), `${name} batches`); await shot(page, `${name}-batches`); await closeBatchList(page) }
 const P = (b: string, s: string) => new RegExp(`${b}.*× ${s.replace(/[()]/g, '\\$&')}$`)
 
 for (const phone of [false, true]) test.describe(phone ? 'phone' : 'desktop', () => {
@@ -82,12 +83,12 @@ for (const phone of [false, true]) test.describe(phone ? 'phone' : 'desktop', ()
     await signIn(page, 'aisha'); await noWhatsApp(page)
     await go(page, '/#/sales/delivery-notes'); await page.getByRole('row', { name: new RegExp(dn.docNo) }).first().locator('td').first().click(); await expect(at(page, 'dn-lines')).toContainText('2 BOX 5 PCS (29 PCS)'); await at(page, 'dn-lines').scrollIntoViewIfNeeded(); await neat(page, drawer(page), 'delivery note'); await shot(page, `${w}-05-sales-delivery-note`)
     expect(await pdfOf(page, 'dn-wa', `${w}-05-sales-delivery-note`)).toContain(dn.docNo)
-    await panel(page, 'srn', srn.id); await expect(at(page, `srn-lot-${soap}`)).toHaveCount(2)
+    await panel(page, 'srn', srn.id); await expect(at(page, `srn-lot-${soap}-open`)).toHaveText('2 batches')
   })
 
   for (const [who, pw, store] of [[KEEPER, KPW, 'dubai'], ['yousuf', undefined, 'sharjah']] as const) test(`${w}: ${store} storekeeper, the transfer between the branches`, async ({ page }) => {
     await signIn(page, who, pw); await noWhatsApp(page)
-    await panel(page, 'transfer', trf.id); await expect(at(page, `transfer-lot-${soap}`)).toHaveText([P(B, '1 CTN 4 BOX 6 PCS (198 PCS)'), P(A, '8 BOX 6 PCS (102 PCS)')]); await at(page, `transfer-lot-${soap}`).first().evaluate(e => e.scrollIntoView({ block: 'center' })); await neat(page, drawer(page), 'transfer'); await shot(page, `${w}-06-${store}-transfer`)
+    await panel(page, 'transfer', trf.id); await lots(page, `transfer-lot-${soap}`, [P(B, '1 CTN 4 BOX 6 PCS (198 PCS)'), P(A, '8 BOX 6 PCS (102 PCS)')], `${w}-06-${store}-transfer-lines`); await neat(page, drawer(page), 'transfer'); await shot(page, `${w}-06-${store}-transfer`)
     expect(await pdfOf(page, 'trq-wa', `${w}-06-${store}-transfer`)).toContain(trf.docNo)
   })
 
