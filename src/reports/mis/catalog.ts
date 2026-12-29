@@ -201,7 +201,7 @@ export const SECTIONS: Partial<Record<CatId, [string, string[]][]>> = {
     ['Financial statements', ['Financial Statements', 'Gross Profit']],
     ['Customers and receivables', ['Customer Balances', 'Statement of Account', 'Accounts Receivable', 'Accounts Receivable Summary', 'Monthly Ageing', 'Overdue Invoices', 'Salesman Outstanding', 'Customer Ledger Summary', 'Customer Payment History', 'Customer Advance Payments']],
     ['Suppliers and payables', ['Payables Ageing', 'Payables Due', 'Accounts Payable', 'Accounts Payable Summary', 'Overdue Purchase Bills', 'Supplier Ledger Summary', 'Supplier Payment History', 'Supplier Advance Payments']],
-    ['VAT and tax', ['UAE VAT 201', 'VAT Transaction Details', 'E-Invoicing (PINT AE)', 'UAE Corporate Tax']],
+    ['VAT and tax', ['UAE VAT 201', 'VAT Transaction Details', 'Cash Purchases & VAT', 'E-Invoicing (PINT AE)', 'UAE Corporate Tax']],
     ['Cash, bank and cheques', ['Cash and Bank Book', 'Bank Reconciliation Statement', 'Payment Entries', 'Post-Dated Cheques', 'Cheque Maturity by Month']],
     ['Ledger and registers', ['General Ledger', 'Sales Register', 'Item-wise Sales Register', 'Purchase Register', 'Item-wise Purchase Register']],
     ['Fixed assets', ['Fixed Asset Register', 'Asset Depreciation Ledger']],
