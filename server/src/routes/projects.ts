@@ -9,6 +9,7 @@ import { nextDocNo } from '../numbering.js'
 import { D, r2, parseDecIn, type Decimal } from '../money.js'
 import { today } from '../stock.js'
 import { autoDeposits } from './advances.js'
+import { projectCostCentre } from '../ledger.js'
 import { me } from '../app.js'
 import { customer, priceLines, postInvoice, creditCheck } from './sales.js'
 import { refuseFrozen } from '../freeze.js'
@@ -415,7 +416,7 @@ export async function projectRoutes(app: FastifyInstance) {
       const priced = await priceLines(tx, p, cust, [{ sku: SERVICE_SKU, description: line.description, qty: D(line.qty), unitPrice: D(line.price), discount: D(0) } as Parameters<typeof priceLines>[3][number]])
       refuseFrozen(cust)
       await creditCheck(tx, p, pr.branchId, cust, priced.total)
-      const inv = await postInvoice(tx, p, { date, cust, wh: wh.id, branchId: pr.branchId, customerRef: pr.no,
+      const inv = await postInvoice(tx, p, { date, cust, wh: wh.id, branchId: pr.branchId, customerRef: pr.no, costCentre: await projectCostCentre(tx, p.companyId, id),
         lines: priced.lines.map(l => ({ sku: l.sku, description: l.description, stock: l.stock, qty: l.qty, unitPrice: l.unitPrice, discount: l.discount, taxCode: l.tax.code, vatRate: l.tax.rate, net: l.net, vat: l.vat })) })
       await autoDeposits(tx, p, { invoiceId: inv.id, ip: req.ip }) // by the deposit rule of the branch (23 Dec)
       if (open.length) await tx.query('UPDATE time_entry SET invoice_id=$3 WHERE company_id=$1 AND id = ANY($2) AND invoice_id IS NULL', [p.companyId, open, inv.id])

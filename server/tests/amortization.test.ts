@@ -24,7 +24,7 @@ const lines = async (narr: string) => (await owner.query(`SELECT l.account, l.de
 
 let amz = '', no = ''
 test('a year of rent paid from the bank: Dr Prepaid Expenses, Cr bank; 1,000 over 3 months is 333.33, 333.33, 333.34', async () => {
-  const a = await ok(send('/api/amortizations', { name: 'Warehouse rent', expenseAccount: '6100', amount: '1000', start: ym(3), months: 3, costCentre: 'BR-SHJ', paidFrom: '1110' }, FIN))
+  const a = await ok(send('/api/amortizations', { name: 'Warehouse rent', expenseAccount: '6100', amount: '1000', start: ym(3), months: 3, branchId: 'BR-SHJ', costCentre: 'WAREHOUSE', paidFrom: '1110' }, FIN))
   amz = a.id; no = a.no
   assert.match(a.no, /^AMZ-/); assert.ok(a.openJournalNo); assert.equal(a.branchId, 'BR-SHJ')
   assert.deepEqual((await lines(`${a.no} paid in advance%`)).map(l => [l.account, l.dr, l.cr]), [['1110', 0, 1000], ['1450', 1000, 0]])
@@ -33,7 +33,7 @@ test('a year of rent paid from the bank: Dr Prepaid Expenses, Cr bank; 1,000 ove
     assert.ok(r.posted.some((x: { no: string }) => x.no === no))
     const l = await lines(`${no} amortization ${ym(i)}%`)
     assert.deepEqual(l.map(x => [x.account, x.dr, x.cr]), [['1450', 0, want], ['6100', want, 0]])
-    assert.equal(l.find(x => x.account === '6100')!.cc, 'SHJ') // the branch's cost centre
+    assert.equal(l.find(x => x.account === '6100')!.cc, 'WAREHOUSE') // the one chosen; its branch is Sharjah
   }
   const after = ((await ok(get('/api/amortizations', FIN))) as { id: string; posted: unknown[] }[]).find(x => x.id === amz)!
   assert.equal(after.posted.length, 3)
@@ -45,12 +45,14 @@ test('a month is posted once; a month that has not ended is refused; outside the
   assert.equal(fut.statusCode, 400); assert.match(fut.body, /has not ended/)
 })
 
-test('Head Office: already booked from a bill (no bank), charged with the HO cost centre', async () => {
+test('already booked from a bill (no bank), without a cost centre: the branch only; the branch sent as the cost centre, as before 29 Dec, still works', async () => {
   const a = await ok(send('/api/amortizations', { name: 'Insurance', expenseAccount: '6300', amount: '1200', start: ym(1), months: 12, branchId: 'BR-DXB' }, FIN))
   assert.equal(a.openJournalNo, null); assert.equal(a.costCentre, null)
   await ok(send('/api/amortizations/post', { month: ym(1) }, FIN))
+  const old = await ok(send('/api/amortizations', { name: 'Licence', expenseAccount: '6300', amount: '1200', start: ym(-1), months: 12, costCentre: 'BR-SHJ' }, FIN)); assert.equal(old.branchId, 'BR-SHJ'); assert.equal(old.costCentre, null)
+  assert.equal((await send('/api/amortizations', { name: 'x', expenseAccount: '6300', amount: '1200', start: ym(-1), months: 12, branchId: 'BR-DXB', costCentre: 'NOPE' }, FIN)).statusCode, 400)
   const l = await lines(`${a.no} amortization%`)
-  assert.equal(l.find(x => x.account === '6300')!.cc, 'HO'); assert.equal(l.find(x => x.account === '6300')!.dr, 100)
+  assert.equal(l.find(x => x.account === '6300')!.cc, null); assert.equal(l.find(x => x.account === '6300')!.dr, 100)
 })
 
 test('checks: months 2 to 120, an expense account, a bank to pay from; only finance', async () => {

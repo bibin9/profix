@@ -530,8 +530,8 @@ async function billMatch(tx: Tx, companyId: string, billId: string): Promise<Pic
  * for the whole company and for each cost centre that has a budget of its own. Null when none of them has a budget.
  */
 async function budgetUsed(tx: Tx, companyId: string, docType: 'bill' | 'journal', id: string): Promise<number | null> {
-  // a budget is set on a cost centre or on a branch; a line without a cost centre belongs to its branch
-  const CC = `(b.cc = l.cost_centre OR (l.cost_centre IS NULL AND b.cc = l.branch_id) OR EXISTS (SELECT 1 FROM branch r WHERE r.company_id=b.company_id AND r.id=b.cc AND upper(r.code)=l.cost_centre))`
+  // a budget is set on a cost centre or on a branch: a branch's counts all that is spent there, whatever its cost centre
+  const CC = `(b.cc = l.cost_centre OR b.cc = l.branch_id OR EXISTS (SELECT 1 FROM branch r WHERE r.company_id=b.company_id AND r.id=b.cc AND upper(r.code)=l.cost_centre))`
   const r = (await tx.query<{ used: string | null }>(
     `WITH doc AS (SELECT j.id, to_char(j.journal_date, 'YYYY') AS year FROM journal j WHERE j.company_id=$1 AND ${docType === 'journal' ? 'j.id' : 'j.source_id'}=$2),
       mine AS (SELECT d.year, l.account, l.cost_centre, l.branch_id, l.debit - l.credit AS net FROM doc d JOIN journal_line l ON l.company_id=$1 AND l.journal_id=d.id

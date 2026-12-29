@@ -173,14 +173,14 @@ export async function bankRoutes(app: FastifyInstance) {
     requirePerm(p, 'finance', 'view')
     const q = z.object({ from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }).parse(req.query)
     const r = await cq(db, p.companyId,
-      `SELECT l.cost_centre AS "costCentre", v.name,
+      `SELECT v.code AS "costCentre", v.name,
               COALESCE(sum(l.credit - l.debit) FILTER (WHERE a.type='Income'), 0) AS income,
               COALESCE(sum(l.debit - l.credit) FILTER (WHERE a.type='Expense'), 0) AS expense
          FROM journal_line l JOIN journal j ON j.company_id=l.company_id AND j.id=l.journal_id
          JOIN account a ON a.company_id=l.company_id AND a.code=l.account
-         LEFT JOIN list_value v ON v.company_id=l.company_id AND v.list='cost_centre' AND v.code=l.cost_centre
+         LEFT JOIN list_value v ON v.company_id=l.company_id AND v.list='cost_centre' AND v.code=l.cost_centre AND NOT (v.made_for='branch' AND NOT v.active) -- one made with a branch only repeats the branch
         WHERE l.company_id=$1 AND a.type IN ('Income','Expense') AND ($2::date IS NULL OR j.journal_date >= $2) AND ($3::date IS NULL OR j.journal_date <= $3)
-        GROUP BY l.cost_centre, v.name ORDER BY l.cost_centre NULLS LAST`, [p.companyId, q.from ?? null, q.to ?? null])
+        GROUP BY v.code, v.name ORDER BY v.code NULLS LAST`, [p.companyId, q.from ?? null, q.to ?? null])
     return r.rows.map(x => ({ ...x, net: D(x.income).minus(D(x.expense)).toFixed(2) }))
   })
 }

@@ -15,6 +15,10 @@ export const FIELD_HELP_M_Z: Record<string, string> = {
   'received-xml-field': 'The field that holds the XML of a received e-invoice, as text or in base64.',
   'reference-field': 'The field of the provider\'s answer that holds its own reference of the document, such as id.',
   'send-path': 'The path a document is sent to. It is added to the API address, such as /documents.',
+  'new-password': 'Type one only to replace the password they have: at least 10 characters, with letters and a number. They are signed out and change it at the next sign-in.',
+  'reports-to': 'Their manager. Approvals that Process Setup sends to the reporting manager reach this person.',
+  'sales-branch': 'The branch this person sells for. All branches lets them be chosen everywhere.',
+  'sign-in-email': 'The email they type to sign in. It can stay empty if they have a username.',
   'sign-in-address': 'The address that gives a sign-in token for the client ID and secret. It starts with https:// and is in the provider\'s documentation.',
   'sign-in-method': 'How PROfix proves who it is to the provider. The provider\'s API documentation says which one it uses, under authentication.',
   'started-here': 'How many began at this step: every lead at Lead, and deals opened without a lead at Deal opened.',
@@ -504,4 +508,9 @@ export const FIELD_HELP_M_Z: Record<string, string> = {
   'paid-as': 'A percentage of the amount, or an amount for each unit sold.',
   'policies-to-test-side-by-side': 'Tick up to six policies to see what each would pay on the same sales.',
   'policy-name': 'A name your team will recognise, such as Showroom sales 2027.',
+  // report step 11 (21 Dec): cash payments and the input VAT limit
+  'needs-a-look': 'Why this bill needs a look: over a cash limit, part paid in cash, several cash bills just under the limit, or a way of paying not known.',
+  'not-known': 'The part of the bill whose way of paying is not known yet. It is never counted as cash; set it from the list or the bill.',
+  'paid-by': 'How the payment was made. It starts from the account it is paid from (Petty Cash is cash, the bank account a bank transfer); change it if, say, a card was used.',
+  'vat-at-risk': 'The VAT on this bill that may not be reclaimable under the cash limits. It is a warning only: the VAT 201 does not change.',
 }

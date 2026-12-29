@@ -33,8 +33,6 @@ export async function orgRoutes(app: FastifyInstance) {
     const id = `BR-${body.code.toUpperCase()}`
     return withCompany(db, p.companyId, async tx => {
       await tx.query('INSERT INTO branch (company_id, id, code, name, city) VALUES ($1,$2,$3,$4,$5)', [p.companyId, id, body.code.toUpperCase(), body.name, body.city])
-      // each branch is a cost centre of its own
-      await tx.query('INSERT INTO list_value (company_id, list, code, name) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING', [p.companyId, 'cost_centre', body.code.toUpperCase(), body.name])
       await audit(tx, p, 'create', 'branch', id, null, body, req.ip)
       return { id }
     })
@@ -52,7 +50,7 @@ export async function orgRoutes(app: FastifyInstance) {
       checkFields(body, cur.rows[0], { name: 'name' })
       const next = { ...cur.rows[0], ...body }
       await tx.query('UPDATE branch SET name=$3, city=$4, active=$5 WHERE company_id=$1 AND id=$2', [p.companyId, id, next.name, next.city, next.active])
-      // its cost centre follows the new name, unless someone gave the cost centre a name of its own
+      // a cost centre made with it before 29 Dec follows the new name, unless someone gave the cost centre a name of its own
       if (next.name !== cur.rows[0].name) await tx.query(`UPDATE list_value v SET name=$3 FROM branch b WHERE b.company_id=$1 AND b.id=$2 AND v.company_id=b.company_id AND v.list='cost_centre' AND v.code=upper(b.code) AND v.name=$4`, [p.companyId, id, next.name, cur.rows[0].name])
       await audit(tx, p, 'update', 'branch', id, cur.rows[0], next, req.ip)
       return { ok: true }

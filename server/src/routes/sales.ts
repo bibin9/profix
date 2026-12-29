@@ -12,7 +12,7 @@ import { requireBranch, canBranch, can, roleDocsSql, docVisible, forbidden, notF
 import { nextDocNo } from '../numbering.js'
 import { putBatches, type ReceivedLot } from '../receiptLots.js'
 import { D, r2, r4, parseDec, calcDocument, Decimal } from '../money.js'
-import { postJournal, partyCostCentre, type PostLine } from '../ledger.js'
+import { postJournal, invoiceCostCentre, partyCostCentre, type PostLine } from '../ledger.js'
 import { itemPosting } from '../itemLedger.js'
 import { stockIn, stockOut, stockItem, warehouse, checkQty, today, splitBatches } from '../stock.js'
 import { fillBackOrders, clearBackOrder, reduceBackOrder, LIVE_SOURCE } from '../backorders.js'
@@ -615,7 +615,7 @@ async function askOrder<T>(f: () => Promise<T>): Promise<T> {
 }
 
 /** Post a tax invoice. Dr Accounts Receivable, Cr Sales and VAT output. Stock stays reserved until delivery. */
-export async function postInvoice(tx: Tx, p: Principal, f: { date: string; cust: { id: string; name: string; credit_days: number }; wh: string; branchId: string; soId?: string; customerRef: string; saleType?: 'cash' | 'credit'; salesmanId?: string | null; fx?: [string | null, string | null]; fxTotal?: Decimal | null;
+export async function postInvoice(tx: Tx, p: Principal, f: { date: string; cust: { id: string; name: string; credit_days: number }; wh: string; branchId: string; soId?: string; customerRef: string; saleType?: 'cash' | 'credit'; salesmanId?: string | null; /** the project billed: its cost centre */ costCentre?: string | null; fx?: [string | null, string | null]; fxTotal?: Decimal | null;
   /** a counter sale is paid at the counter, so its goods never wait for a payment */ counter?: boolean
   /** the round-off, part of the total: base currency, and as typed in the document's own currency when it has one */ roundOff?: Decimal; fxRoundOff?: Decimal | null
   lines: { soLineNo?: number; soId?: string; sku: string; description: string; stock: boolean; qty: Decimal; unitPrice: Decimal; discount: Decimal; docShare?: Decimal; taxCode: string; vatRate: Decimal; net: Decimal; vat: Decimal; unit?: SaleUnit; batchChoice?: KeptBatch[] | null }[] }) {
@@ -649,7 +649,7 @@ export async function postInvoice(tx: Tx, p: Principal, f: { date: string; cust:
   // client, 26 Dec: a discount on the whole invoice and its round-off are entries of their own, not hidden in Sales
   const adjLed = await adjustLedgers(tx, p.companyId)
   const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: f.date, branchId: f.branchId, sourceType: 'sales_invoice', sourceId: id,
-    narration: `Invoice ${docNo} to ${f.cust.name}`, costCentre: await partyCostCentre(tx, p.companyId, f.cust.id),
+    narration: `Invoice ${docNo} to ${f.cust.name}`, costCentre: f.costCentre ?? await partyCostCentre(tx, p.companyId, f.cust.id),
     lines: [{ purpose: 'ar', debit: total, partyId: f.cust.id }, ...f.lines.map((l): PostLine => ({ ...led.to('sales', l.sku), credit: l.net.plus(l.docShare ?? 0), ccDefault: iccs.get(l.sku) ?? null })), { purpose: 'vat_out', credit: vat },
       ...f.lines.map((l): PostLine => ({ ...adjLed.salesDiscount, debit: l.docShare ?? D(0), ccDefault: iccs.get(l.sku) ?? null, narration: 'Discount on the whole invoice' })), roundOffLine(adjLed, roundOff)] })
   // A lead or qualified prospect becomes a customer with their first invoice.
@@ -814,7 +814,7 @@ export async function deliverInvoice(tx: Tx, p: Principal, id: string, b: { date
   }
   const led = await itemPosting(tx, p.companyId, cogsBySku.map(x => x.sku)), iccs = led.costCentres
   const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId: v.branchId, sourceType: 'delivery_note', sourceId: did,
-    narration: `Delivery ${docNo} for invoice ${v.docNo} to ${v.customerName}`, costCentre: await partyCostCentre(tx, p.companyId, v.customerId),
+    narration: `Delivery ${docNo} for invoice ${v.docNo} to ${v.customerName}`, costCentre: await invoiceCostCentre(tx, p.companyId, id, v.customerId),
     lines: [...cogsBySku.map((x): PostLine => ({ ...led.to('cogs', x.sku), debit: x.value, ccDefault: iccs.get(x.sku) ?? null })), ...led.split('inventory', 'credit', cogsBySku)] })
   await audit(tx, p, 'deliver', 'sales_invoice', id, null, { delivery: docNo, lines: rows.map(l => ({ sku: l.sku, qty: l.take.toFixed() })) }, ip)
   await proc.event(tx, p, 'sales', 'delivery.posted', { docId: did, docNo, branchId: v.branchId, title: `Delivery ${docNo} posted for ${v.customerName}` })
@@ -2304,7 +2304,7 @@ export async function salesRoutes(app: FastifyInstance) {
       ...led.split('inventory', 'debit', retBySku), ...retBySku.map((x): PostLine => ({ ...led.to('cogs', x.sku), credit: x.value, ccDefault: iccs.get(x.sku) ?? null })),
     ]
     const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId: v.branchId, sourceType: 'credit_note', sourceId: cid,
-      narration: `Credit note ${docNo} on invoice ${v.docNo}: ${b.reason}`, costCentre: await partyCostCentre(tx, p.companyId, v.customerId), lines: jl })
+      narration: `Credit note ${docNo} on invoice ${v.docNo}: ${b.reason}`, costCentre: await invoiceCostCentre(tx, p.companyId, v.id, v.customerId), lines: jl })
     await recordHeldCredit(tx, p, { kind: 'customer', partyId: v.customerId, branchId: v.branchId, date: b.date, amount: total.minus(applied), bankAccount: '',
       ref: `Credit note ${docNo}`, note: `Credit note ${docNo} on invoice ${v.docNo} above what the invoice still owed` })
     await audit(tx, p, 'credit', 'sales_invoice', id, null, { creditNote: docNo, total: total.toFixed(2), reason: b.reason }, ip)

@@ -23,7 +23,7 @@ const uniq = () => Date.now().toString(36).slice(-4).toUpperCase()
 
 /** [screen, button that opens the form, branch lists on it] */
 const BRANCH_FORMS: [string, string, string[]][] = [
-  ['finance/amortization', 'amz-new', ['amz-cc', 'amz-branch']],
+  ['finance/amortization', 'amz-new', ['amz-branch']],
   ['finance/recurring', 'rec-new', ['rec-branch']],
   ['finance/customer-advances', 'cadv-new', ['cadv-branch']],
   ['finance/opening', '', ['ob-branch']],
