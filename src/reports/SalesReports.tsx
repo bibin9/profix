@@ -8,13 +8,16 @@ import { filterHelp } from '../lib/help/fields'
 import { Printer, Wand2 } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { tCount, t as tAria } from '../lib/i18n'
-import { DataTable, toCsv } from '../components/DataTable'
+import { NewestNote } from '../components/NewestNote'
+import { DataTable, toCsv, type Row } from '../components/DataTable'
 import { usePicturesShown, withPictureCol } from '../components/ItemPicture'
 import { Btn, PageHeader } from '../components/ui'
 import { SlideBar, SlideSide, useSlide } from '../components/Slide'
-import { cx, downloadText, today } from '../lib/util'
+import { cx, downloadText, fmtAED, today } from '../lib/util'
 import { downloadBytes } from '../lib/xlsx'
-import { MONTHS, builderLink, runSpec, sourceById } from './reportBuilder'
+import { MONTHS, builderLink, runSpec, sourceFor } from './reportBuilder'
+import { DrillPanel, drillOf, soleDoc, type Drill } from './DrillPanel'
+import { sectionsOf } from './mis/catalog'
 import { outTable, tableXlsx } from './outTable'
 import { SALES_REPORTS, salesSpec, type SalesFilters } from './salesReportRows'
 import { usePageExport } from '../lib/exportActions'
@@ -22,7 +25,8 @@ import { ReportViz } from './rx/ReportViz'
 import { RxEmpty } from './rx/RxEmpty'
 import { useOnReportBar } from '../lib/exportActions'
 
-const AREAS = ['Sales', 'Targets, areas and customers', 'Profit and analysis', 'Month wise'] as const
+// 29 Dec: under the Report Library's own headings, in its order, so a report is found in the same place in both
+const LIST = sectionsOf(SALES_REPORTS, () => 'Selling')
 const firstOfYear = () => today().slice(0, 4) + '-01-01'
 
 export function SalesReportsPage() {
@@ -34,6 +38,11 @@ export function SalesReportsPage() {
   const spec = useMemo(() => salesSpec(def, f), [def, f])
   const out = useMemo(() => runSpec(idx, spec), [idx, spec])
   const table = outTable(out, spec)
+  const src = sourceFor(idx, spec.source)!
+  // 29 Dec: from a total to the invoices behind it
+  const [drill, setDrill] = useState<Drill | null>(null)
+  const main = out.sumFields.find(x => x.key === 'amount' || x.key === 'net' || x.key === 'value')
+  const opens = (r: Row) => !!r._path || table.kind === 'groups' || table.kind === 'pivot'
   // BR-60, BR-61: a picture beside each item line when the administrator has switched pictures on (none on group rows)
   const picsShown = usePicturesShown()
   const set = (p: Partial<SalesFilters>) => setF(x => ({ ...x, ...p }))
@@ -65,11 +74,11 @@ export function SalesReportsPage() {
       </div>
       <div className={cx('rb', side.off && 'rb-side-off')}>
         <SlideSide s={side} stack={1000} label="Reports" away="Slide the report list away" back="Slide the report list back" testid="sr-list"><aside className="rb-side card" aria-label={tAria('Reports')}>
-          {AREAS.map(a => (
-            <div key={a} className="rb-block">
-              <div className="rb-head"><b>{a}</b></div>
-              <div role="radiogroup" aria-label={a}><ul className="sr-list">
-                {SALES_REPORTS.filter(r => r.area === a).map(r => (
+          {LIST.map(({ subject: a, entries }) => (
+            <div key={a} className="rb-block" data-testid="sr-group">
+              <div className="rb-head"><b>{tAria(a)}</b></div>
+              <div role="radiogroup" aria-label={tAria(a)}><ul className="sr-list">
+                {entries.map(r => (
                   <li key={r.id}><label className={cx('check', r.id === id && 'on')} title={r.what}>
                     <input type="radio" name="sr-report" checked={r.id === id} onChange={() => setId(r.id)} data-testid={`sr-${r.id}`} /> {r.name}</label></li>))}
               </ul></div>
@@ -101,17 +110,21 @@ export function SalesReportsPage() {
             {text('customer', 'Customer name', 'customer')}</>}
             {isSales && <>{text('salesman', 'Salesman', 'salesman')}{text('item', 'Item name', 'item')}{text('department', 'Department', 'department')}{text('category', 'Category', 'category')}{text('brand', 'Brand', 'brand')}</>}
           </div></SlideBar>
+          {src.newest && <NewestNote list={src.newest} held={new Set(out.rows.map(r => r._open?.id)).size} />}
           <div className="chips"><span className="chip">{def.name}</span><span className="chip">{period}</span>
-            <span className="chips-count" data-testid="sr-count">{tCount(out.rows.length, 'line', 'lines')}{out.groups ? ` in ${out.groups.length} groups` : ''}</span></div>
-          {!monthWise && <ReportViz rows={out.rows} fields={sourceById(spec.source)?.fields ?? []} dateField={sourceById(spec.source)?.dateField} groupKey={spec.groupBy || undefined} testid="sr-viz" />}
+            <span className="chips-count" data-testid="sr-count">{tCount(out.rows.length, 'line', 'lines')}{out.groups ? ` in ${out.groups.length} groups` : ''}</span>
+            {main && out.rows.length > 0 && <button type="button" className="link small drill-total" onClick={() => setDrill(drillOf(out, null, def.name, src.dateField))} title={tAria('See the documents behind this total')} data-testid="sr-total">{tAria('Total')} {tAria(main.label)}: <b>{fmtAED(out.totals[main.key] ?? 0)}</b></button>}</div>
+          {!monthWise && <ReportViz rows={out.rows} fields={sourceFor(idx, spec.source)?.fields ?? []} dateField={sourceFor(idx, spec.source)?.dateField} groupKey={spec.groupBy || undefined} testid="sr-viz" />}
           <div className="card table-card" data-testid="sr-table">
             <DataTable tools cols={withPictureCol(table.cols, table.kind === 'records' || table.kind === 'levels' ? table.rows : [], picsShown)} rows={table.rows} caption={def.name} highlight={table.bold}
-              onRowClick={table.kind === 'records' || table.kind === 'levels' ? r => { if (table.clickable(r) && r._open) openDrawer(r._open) } : undefined}
+              onRowClick={r => { if (opens(r)) { const d = drillOf(out, r, def.name, src.dateField), one = soleDoc(d); if (one) openDrawer(one); else setDrill(d) } else if (table.clickable(r) && r._open) openDrawer(r._open) }}
               empty={<RxEmpty title="No sales match" testid="sr-empty" action={<Btn onClick={() => setF(x => ({ from: firstOfYear(), to: today(), code: '', detail: x.detail }))} data-testid="sr-reset">Clear filters</Btn>}>Widen the dates or clear a filter.</RxEmpty>} />
           </div>
+          {table.rows.some(opens) && <p className="small muted" data-testid="sr-drill-hint">{tAria('Click a line, or the total above, to see the invoices behind it.')}</p>}
           <p className="small muted">{def.what} Customise opens it in the report builder, where you can add columns such as colour, size, substance or customer slab, and save it for the company.</p>
         </section>
       </div>
+      {drill && <DrillPanel of={drill} src={src} show={table.kind === 'pivot' ? [def.spec.pivot!.measure] : spec.columns} onClose={() => setDrill(null)} />}
     </div>
   )
 }

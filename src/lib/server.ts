@@ -1894,6 +1894,9 @@ export interface VatDoc { doc: 'invoice' | 'credit-note' | 'bill' | 'purchase-re
 export const vatBoxOnServer = (from: string, to: string, box: string, emirate?: string) =>
   api<{ documents: { doc: VatDoc['doc']; id: string; docNo: string; date: string; party: string; branch: string; amount: string; vat: string }[] }>('GET', `/reports/vat-return/documents?${new URLSearchParams({ from, to, box, ...(emirate !== undefined ? { emirate } : {}) })}`)
     .then(r => r.documents.map((d): VatDoc => ({ doc: d.doc, id: d.id, no: d.docNo, date: d.date, party: d.party, branch: d.branch, net: Number(d.amount), vat: Number(d.vat) })))
+/** Every document in the VAT figures of a period: its side (output, input), its rate and its amounts. */
+export interface VatTxn { side: 'output' | 'input'; kind: 'standard' | 'zero' | 'exempt' | 'reverse' | string; doc: VatDoc['doc']; id: string; docNo: string; date: string; party: string; trn: string; branch: string; amount: string; vat: string }
+export const vatTransactionsOnServer = (from: string, to: string) => api<{ rows: VatTxn[] }>('GET', `/reports/vat-transactions?from=${from}&to=${to}`)
 export const vatReturnOnServer = (from: string, to: string) => api<SVatReturn>('GET', `/reports/vat-return?from=${from}&to=${to}`)
 
 /* ---------------- price lists and payment terms ---------------- */
