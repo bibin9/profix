@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { forgetBranches } from './branch-memory'
-import { drawer, go, KEEPER, KPW, kept, list, makeKeeper, onHand, openRow, post, shot, signIn, submit, today, toast, uniq, type Row } from './acceptance-helpers'
+import { at, drawer, go, KEEPER, kept, KPW, list, makeKeeper, onHand, openBatches, openRow, post, shot, signIn, submit, toast, today, uniq, type Row } from './acceptance-helpers'
 import { fullDetails } from './party-helpers'
 
 /* Combined regression of the 27 Dec evening releases (PR 226 to 231), taken together on one item: a variant added to a family made
@@ -14,7 +14,6 @@ const n = uniq(), DXB = 'WH-DXB-MAIN', SHJ = 'WH-SHJ', PHONE = { width: 390, hei
 const day = (d: number) => new Date(Date.now() + 4 * 3600000 + d * 86400000).toISOString().slice(0, 10)
 const FAM = `GL${n}`, OLD = `${FAM}-CLR`, SKU = `${FAM}-RED`, PC = `${n}001`, BX = `${n}012`, CT = `CT-${n}`, SOON = `SOON-${n}`, LATE = `LATE-${n}`
 let sup: Row, cust: Row, po: Row
-const at = (page: Page, id: string) => page.getByTestId(id)
 const scan = async (page: Page, code: string) => { await at(page, 'line-add-item').last().focus(); await page.keyboard.type(code, { delay: 5 }); await page.keyboard.press('Enter'); await expect(at(page, 'select-search')).toHaveCount(0) }
 const mix = (page: Page) => at(page, `qty-mix-${SKU}`)
 const left = async (page: Page, wh: string) => Object.fromEntries((await list(page, `/stock/batches?sku=${SKU}&wh=${wh}`)).map(b => [b.batchNo, Number(b.onHand)]).filter(x => x[1]))
@@ -45,7 +44,7 @@ const wrong = (page: Page) => page.evaluate(() => {
 /** The form or document as it stands, on a computer and a phone: nothing may be cut, overlap or run off. */
 const both = async (page: Page, name: string, focus?: string) => {
   for (const [size, k] of [[DESK, '1440'], [PHONE, '390']] as const) {
-    await page.setViewportSize(size); if (focus) await at(page, focus).first().scrollIntoViewIfNeeded(); await page.waitForTimeout(150)
+    await page.setViewportSize(size); if (focus && /-lot-/.test(focus)) await openBatches(page, focus); if (focus) await at(page, focus).first().scrollIntoViewIfNeeded(); await page.waitForTimeout(150)
     expect.soft(await wrong(page), `${name} ${k}`).toEqual([]); await shot(page, `${name}-${k}`)
   }
   await page.setViewportSize(DESK)
@@ -130,7 +129,7 @@ test('Dubai storekeeper: a transfer, an entry and a count that scans packs of a 
   await signIn(page, KEEPER, KPW); await go(page, '/#/inventory/count'); await at(page, 'count-wh').selectOption(DXB); const s = at(page, 'count-scan'); await s.click()
   for (let i = 0; i < 9; i++) { await page.keyboard.type(CT); await page.keyboard.press('Enter') }
   await page.keyboard.type(BX); await page.keyboard.press('Enter'); await expect(at(page, `count-${SKU}`)).toHaveValue('9 CTN 1 BOX')
-  await expect(at(page, `count-batch-${SKU}`)).toBeVisible(); await at(page, `count-lot-add-${SKU}`).click(); await both(page, '24-keeper-count', `count-lot-${SKU}`)
+  await openBatches(page, `count-batch-${SKU}`); await expect(at(page, `count-batch-${SKU}`)).toBeVisible(); await at(page, `count-lot-add-${SKU}`).click(); await both(page, '24-keeper-count', `count-lot-${SKU}`)
   await go(page, '/#/inventory/transfers'); await page.getByRole('button', { name: /^New / }).first().click(); await scan(page, BX); await both(page, '25-keeper-transfer', `qty-${SKU}`)
   await go(page, '/#/inventory/entries'); await at(page, 'ste-new-receipt').click(); await scan(page, BX); await both(page, '26-keeper-material-receipt', `line-lot-${SKU}`)
   await go(page, '/#/inventory/batches'); await page.getByPlaceholder(/Filter this list/).first().fill(SKU); await both(page, '27-keeper-batches', 'lot-table')

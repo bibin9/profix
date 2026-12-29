@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { batchesInPacks } from '../src/lib/batchPick'
 import { BAD_QTY, packText, parseQty, qtyInPacks } from '../src/lib/units'
 import { inPacks } from '../server/src/alerts'
-import { addLot, dropLot, lotGap, lotQtys, lotSaid, partsOf, takesBatch, type Lot } from '../src/lib/lots'
+import { addLot, dropLot, lotGap, lotQtys, lotSaid, nearestExpiry, partsOf, takesBatch, type Lot } from '../src/lib/lots'
 import type { Data, Item } from '../src/lib/types'
 
 /* 27 Dec: what a line bringing a batch item into stock still needs, said before the draft is saved. */
@@ -82,4 +82,10 @@ test('a saved batch and a pick list line say the packs', () => {
   assert.equal(lotSaid({ batchNo: 'A', qty: '324.0000' }, day, true, soap), 'Batch A × 2 CTN 3 BOX (324 PCS)'); assert.equal(lotSaid({ batchNo: 'A', qty: '324' }, day, true), 'Batch A × 324')
   assert.equal(batchesInPacks('LATE × 156, MID × 5, OLD', soap), 'LATE × 1 CTN 1 BOX (156 PCS), MID × 5 PCS, OLD'); assert.equal(batchesInPacks('LATE × 156', items.get('PAINT')), 'LATE × 156')
   assert.equal(inPacks('324.0000', 'PCS', [{ uom: 'BOX', factor: '12.000000' }, { uom: 'CTN', factor: '144' }]), '2 CTN 3 BOX (324 PCS)'); assert.equal(inPacks('5', 'PCS', [{ uom: 'BOX', factor: '12' }]), '5 PCS')
+})
+
+test('nearest expiry first; a batch without an expiry comes last, and the list given is left as it was', () => {
+  const given = [{ n: 'none' }, { n: 'late', expiryDate: '2027-10-25' }, { n: 'soon', expiryDate: '2027-01-18' }, { n: 'nil', expiryDate: null }]
+  assert.deepEqual(nearestExpiry(given).map(b => b.n), ['soon', 'late', 'none', 'nil'])
+  assert.equal(given[0]!.n, 'none')
 })

@@ -407,11 +407,11 @@ export function FocusBox({ label, className, testid, onKeyDown, children }: { la
   useFocusInside(box)
   return <aside className={className} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} ref={box} onKeyDown={onKeyDown} data-testid={testid}>{children}</aside>
 }
-export function Modal({ title, children, onClose, actions, onEscape, wide, entry, testid, help, top, edit, remove }: { title: string; children: ReactNode; onClose: () => void; actions: ReactNode; /** Esc does this instead of onClose */ onEscape?: () => void
+export function Modal({ title, children, onClose, actions, onEscape, wide, entry, side, testid, help, top, edit, remove }: { title: string; children: ReactNode; onClose: () => void; actions: ReactNode; /** Esc does this instead of onClose */ onEscape?: () => void
   /** 16 Dec 2.2: a popup with document lines to review (the goods receipt and delivery review) is wider */
   wide?: boolean
   /** 27 Dec (client): a popup that enters or changes a large record is large itself, floating over the page behind it */
-  entry?: boolean; testid?: string; /** 28 Dec: a popup that creates something has a ? with its help, '<screen>#<steps to put first>' (tests/help-ask.test.ts asks for it) */ help?: string
+  entry?: boolean; /** 29 Dec: at the side of the screen, full height; on a phone it comes up from the bottom (BatchPanel) */ side?: boolean; testid?: string; /** 28 Dec: a popup that creates something has a ? with its help, '<screen>#<steps to put first>' (tests/help-ask.test.ts asks for it) */ help?: string
   /** 28 Dec: a saved record shown in a popup has Copy, Edit and Delete at the end of its heading, as in a panel (editDelete.tsx) */
   top?: ReactNode; edit?: ReactNode; remove?: ReactNode }) {
   const box = useRef<HTMLDivElement>(null)
@@ -423,7 +423,7 @@ export function Modal({ title, children, onClose, actions, onEscape, wide, entry
   return (
     <div className="modal-wrap" onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); (onEscape ?? onClose)() } }}>
       <div className="drawer-backdrop" onClick={onClose} />
-      <div className={cx('modal', wide && 'modal-wide', entry && 'modal-entry')} role="alertdialog" aria-modal="true" aria-label={t(title)} ref={box} tabIndex={-1} data-testid={testid}>
+      <div className={cx('modal', wide && 'modal-wide', entry && 'modal-entry', side && 'modal-side')} role="alertdialog" aria-modal="true" aria-label={t(title)} ref={box} tabIndex={-1} data-testid={testid}>
         {top || edit || remove ? <div className="modal-head"><h2>{t(title)}</h2>{top && <div className="drawer-top-actions">{top}</div>}<EditDelete edit={edit} remove={remove} /></div> : <h2>{t(title)}</h2>}
         {help && <div className="modal-help"><FormHelp title={title} help={help} /></div>}
         <div className="modal-body">{children}</div>

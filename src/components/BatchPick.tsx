@@ -1,10 +1,8 @@
 /* 27 Dec (client): "a customer must be able to choose the batch; the one about to expire comes on top". The batch a line is sold
  * from, on every form that sells or sends goods out: a button under the line's quantity says which batch goes, and opens the
- * store's batches, soonest to expire first. One press sells the line from a batch; a line can also be split over several.
+ * store's batches in the batch panel, soonest to expire first. One press sells the line from a batch; a line can also be split over several.
  * Without a choice the nearest expiry goes, as before, and the button says so. */
 import { useEffect, useState } from 'react'
-import { createPortal } from 'react-dom'
-import { ChevronDown, Layers } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { t as tx, tf } from '../lib/i18n'
 import { cx, fmtDate, fmtQty } from '../lib/util'
@@ -15,8 +13,8 @@ import { takesBatch } from '../lib/lots'
 import { badQty, packText, qtyInPacks, qtyWithUnit } from '../lib/units'
 import type { Item } from '../lib/types'
 import { PackQty } from './QtyInput'
-import { Btn, Modal } from './ui'
-import './BatchPick.css'
+import { BatchChip, BatchesShown, BatchPanel, OneBatch } from './BatchPanel'
+import { Btn } from './ui'
 
 const cache = new Map<string, { at: number; p: Promise<StockBatch[]> }>()
 onDataRefresh(() => cache.clear())
@@ -64,7 +62,7 @@ export function BatchPick({ sku, qty, wh, pick, onPick, testid, id = sku, label 
   const it = idx.items.get(sku)
   const on = server && !!wh && qty > 0 && takesBatch(idx.data, it)
   const { rows, err } = useStockBatches(sku, wh, on, amending)
-  const [open, setOpen] = useState(false)
+  const [from, setFrom] = useState<HTMLElement | null>(null)
   if (!on) return null
   const mine = fitPick(pick, qty, wh), rest = Math.max(0, qty - sumOf(mine))
   const auto = rows ? nearestFirst(rows, rest, mine) : []
@@ -72,22 +70,19 @@ export function BatchPick({ sku, qty, wh, pick, onPick, testid, id = sku, label 
   // a batch chosen before that the store no longer has enough of, or that has expired since
   const gone = rows ? mine.find(m => { const s = rows.find(r => r.batchNo === m.batchNo); return !s || s.expired || s.onHand < m.qty }) : undefined
   const none = rows && !rows.some(r => !r.expired)
+  const detail = shown.map(b => `${tx('Batch')} ${b.batchNo} × ${it?.uoms?.length ? packText(it, b.qty) : fmtQty(b.qty)}${b.expiryDate ? ` · ${tf('exp. {date}', { date: fmtDate(b.expiryDate) })}` : ''}`).join('; ')
+  const auto1 = !none && !!shown.length && !mine.length
   return <div className="bpick">
-    <button type="button" className={cx('bpick-btn', mine.length > 0 && 'is-chosen', gone && 'is-gone')} onClick={() => setOpen(true)} disabled={!rows && !err} aria-haspopup="dialog"
-      aria-label={tf('Choose the batch for {item}', { item: label })} title={tx('Choose the batch it is sold from')} data-testid={`${testid}-pick-${id}`} data-chosen={mine.length ? '1' : '0'}>
-      <Layers size={14} aria-hidden />
-      <span className="bpick-said">{!rows && !err ? tx('Loading…') : none ? tx('No batch in stock') : !shown.length ? tx('Choose batch') : shown.map(b => <span key={b.batchNo} className="bpick-one" data-testid={`${testid}-picked-${id}`}>
-        <b>{b.batchNo}</b>{shown.length > 1 && <> × {it?.uoms?.length ? packText(it, b.qty) : fmtQty(b.qty)}</>}{b.expiryDate && <small> · {tf('exp. {date}', { date: fmtDate(b.expiryDate) })}</small>}</span>)}
-        {!none && !!shown.length && !mine.length && <small className="bpick-auto">{tx('Nearest expiry first')}</small>}</span>
-      <ChevronDown size={14} aria-hidden /></button>
+    <BatchChip state={gone ? 'bad' : none ? 'todo' : mine.length ? 'done' : 'auto'} disabled={!rows && !err} onClick={setFrom} label={tf('Choose the batch for {item}', { item: label })}
+      detail={[detail, auto1 ? tx('Nearest expiry first') : ''].filter(Boolean).join('. ')} testid={`${testid}-pick-${id}`} saidId={`${testid}-picked-${id}`}>
+      {!rows && !err ? tx('Loading…') : none ? tx('No batch in stock') : !shown.length ? tx('Choose batch') : <>{auto1 && <small className="bpick-auto">{tx('Auto')}</small>}
+        {shown.length > 1 ? tf('{n} batches', { n: shown.length }) : <OneBatch no={shown[0]!.batchNo} expiry={shown[0]!.expiryDate} />}</>}</BatchChip>
     {gone && <span className="field-error-msg" role="status" data-testid={`${testid}-pick-gone-${id}`}>{tf('Batch {no} no longer has enough stock here. Choose another batch.', { no: gone.batchNo })}</span>}
-    {open && createPortal(<div onClick={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()} onChange={e => e.stopPropagation()}>
-      <PickPopup sku={sku} name={it?.name ?? ''} it={it} qty={qty} store={idx.whs.get(wh)?.name ?? wh} rows={[...rows ?? []].sort((a, b) => Number(a.expired) - Number(b.expired))} err={err} pick={mine} onClose={() => setOpen(false)} onPick={p => { onPick(p ?? (explicit ? nearestFirst(rows ?? [], qty) : undefined)); setOpen(false) }} />
-    </div>, document.body)}
+    {from && <PickPanel anchor={from} sku={sku} name={it?.name ?? ''} it={it} qty={qty} store={idx.whs.get(wh)?.name ?? wh} rows={[...rows ?? []].sort((a, b) => Number(a.expired) - Number(b.expired))} err={err} pick={mine} onClose={() => setFrom(null)} onPick={p => { onPick(p ?? (explicit ? nearestFirst(rows ?? [], qty) : undefined)); setFrom(null) }} />}
   </div>
 }
 
-function PickPopup({ sku, name, it, qty, store, rows, err, pick, onClose, onPick }: { sku: string; name: string; it: Item | undefined; qty: number; store: string; rows: StockBatch[]; err: string; pick: OutBatch[]; onClose: () => void; onPick: (p: OutBatch[] | undefined) => void }) {
+function PickPanel({ anchor, sku, name, it, qty, store, rows, err, pick, onClose, onPick }: { anchor: HTMLElement; sku: string; name: string; it: Item | undefined; qty: number; store: string; rows: StockBatch[]; err: string; pick: OutBatch[]; onClose: () => void; onPick: (p: OutBatch[] | undefined) => void }) {
   const [take, setTake] = useState<Record<string, string>>(() => Object.fromEntries((pick.length ? pick : nearestFirst(rows, qty)).map(b => [b.batchNo, String(b.qty)])))
   const n = (r: StockBatch) => Math.max(0, Number(take[r.batchNo]) || 0)
   const chosen: OutBatch[] = rows.filter(r => !r.expired && n(r) > 0).map(r => ({ batchNo: r.batchNo, qty: n(r), expiryDate: r.expiryDate, has: r.onHand, wh: r.wh }))
@@ -101,7 +96,7 @@ function PickPopup({ sku, name, it, qty, store, rows, err, pick, onClose, onPick
   }
   const q = (x: number) => qtyInPacks(it, x), odd = rows.find(r => !r.expired && badQty(take[r.batchNo]))
   const wrong = odd ? tf('The quantity from batch {no} cannot be read. Write it like {eg}.', { no: odd.batchNo, eg: packText(it, Math.max(...(it?.uoms ?? []).map(u => u.factor), 1) + 5) }) : over ? tf('Batch {no} has only {n} in stock.', { no: over.batchNo, n: q(over.onHand) }) : total > qty + 1e-9 ? tf('That is {n} more than the line.', { n: q(total - qty) }) : ''
-  return <Modal title={tf('Choose the batch: {sku}', { sku })} onClose={onClose} testid="batch-pick"
+  return <BatchPanel anchor={anchor} title={tf('Choose the batch: {sku}', { sku })} onClose={onClose} testid="batch-pick"
     actions={<><Btn variant="primary" disabled={!chosen.length || !!wrong} onClick={() => onPick(chosen)} data-testid="batch-pick-save">Use these batches</Btn>
       {pick.length > 0 && <Btn onClick={() => onPick(undefined)} data-testid="batch-pick-auto">Nearest expiry first</Btn>}
       <Btn onClick={onClose} data-testid="batch-pick-cancel">Cancel</Btn></>}>
@@ -118,12 +113,14 @@ function PickPopup({ sku, name, it, qty, store, rows, err, pick, onClose, onPick
     </li>)}</ul>
     {rows.length > 0 && <p className={cx('small', wrong ? 'field-error-msg' : 'muted')} role="status" data-testid="batch-pick-sum">{wrong || (total >= qty - 1e-9 ? tf('{n} of {m} chosen', { n: q(total), m: q(qty) })
       : inStock < qty ? tf('{n} of {m} chosen. Only {k} can be sold from this store now.', { n: q(total), m: q(qty), k: q(inStock) }) : tf('{n} of {m} chosen. The rest goes out nearest expiry first.', { n: q(total), m: q(qty) }))}</p>}
-  </Modal>
+  </BatchPanel>
 }
 
-/** "B-1 × 5 · exp. 12 Jan 2027", for the lines of a saved document. */
-export function BatchSaid({ sku, batches, testid }: { sku: string; batches?: readonly { batchNo: string; qty: string | number; expiryDate?: string | null }[] | null; testid?: string }) {
+/** "Batch B-1 × 5 · exp. 12 Jan 2027", for the lines of a saved order, invoice or delivery note; several batches are one button. */
+export function BatchSaid({ sku, batches, testid }: { sku: string; batches?: readonly { batchNo: string; qty: string | number; expiryDate?: string | null }[] | null; testid: string }) {
   const { idx } = useApp()
   if (!batches?.length) return null
-  return <>{batches.map(b => <div key={b.batchNo} className="muted small lot-said" data-testid={testid}>{tx('Batch')} <b>{b.batchNo}</b> × {qtyInPacks(idx.items.get(sku), Number(b.qty))}{b.expiryDate && <> · {tf('exp. {date}', { date: fmtDate(b.expiryDate) })}</>}</div>)}</>
+  if (batches.length > 1) return <BatchesShown sku={sku} batches={batches} testid={testid} />
+  const b = batches[0]!
+  return <div className="muted small lot-said" data-testid={testid}>{tx('Batch')} <b>{b.batchNo}</b> × {qtyInPacks(idx.items.get(sku), Number(b.qty))}{b.expiryDate && <> · {tf('exp. {date}', { date: fmtDate(b.expiryDate) })}</>}</div>
 }
