@@ -60,7 +60,7 @@ export function DrillPanel({ of, src, show, onClose }: { of: Drill; src: Source;
     ...(doc ? [{ key: doc.key, label: doc.label, sticky: true } as Col] : []), ...(date ? [{ key: date.key, label: date.label, type: 'date' } as Col] : []), ...(who ? [{ key: who.key, label: who.label } as Col] : []),
     ...src.fields.filter(f => summable(f) && f.type !== 'num' && show.includes(f.key)).map(f => ({ key: f.key, label: f.label, type: f.type, total: true }) as Col),
   ]
-  return createPortal(<Modal wide testid="drill-panel" title={of.title} onClose={onClose} actions={<Btn variant="primary" onClick={onClose} data-testid="drill-close">Close</Btn>}>
+  return createPortal(<Modal wide back="Back to report" testid="drill-panel" title={of.title} onClose={onClose} actions={<Btn variant="primary" onClick={onClose} data-testid="drill-close">Close</Btn>}>
     <p className="small muted" data-testid="drill-count">{tCount(rows.length, 'document', 'documents')} · {t('Click a line to open the document.')}</p>
     <div className="card table-card" data-testid="drill-table"><DataTable tools cols={cols} rows={rows} caption={of.title} rowName={r => String(r[doc?.key ?? '_id'] ?? '')}
       onRowClick={r => { if (r._open) openDrawer(r._open) }} empty="Nothing here." /></div>

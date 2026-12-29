@@ -5,7 +5,7 @@ import { EDITIONS, type EditionId } from '../lib/industry'
 import { differs, editionGroups, editionSheetHtml, indNames } from '../lib/editions'
 import { printHtml } from '../lib/printDoc'
 import { AiBadge } from './AiBadge'
-import { useFocusInside } from './ui'
+import { PopupBack, useFocusInside } from './ui'
 import { cx } from '../lib/util'
 
 /** Starter, Business and Enterprise side by side, feature by feature. */
@@ -18,8 +18,8 @@ export function EditionCompare({ onClose, current }: { onClose: () => void; curr
   return (
     <div className="modal-wrap" role="dialog" aria-modal="true" aria-label={tAttr('Compare editions')} data-testid="ed-compare" onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onClose() } }}>
       <div className="drawer-backdrop" onClick={onClose} />
-      <div className="modal ed-modal" ref={box} tabIndex={-1}>
-        <div className="ed-top"><h2>Compare editions</h2>
+      <div className="modal ed-modal modal-full" ref={box} tabIndex={-1}>
+        <div className="ed-top"><PopupBack onBack={onClose} /><h2>Compare editions</h2>
           <label className="small ed-diff"><input type="checkbox" checked={diffOnly} onChange={e => setDiffOnly(e.target.checked)} data-testid="ed-diff" /> Only what differs</label>
           <button className="btn" onClick={() => printHtml(editionSheetHtml(), 'editions')} data-testid="ed-print"><Printer size={15} /> Print or save as PDF</button>
           <button className="icon-btn" onClick={onClose} aria-label={tAttr('Close')} data-testid="ed-close"><X size={18} /></button></div>

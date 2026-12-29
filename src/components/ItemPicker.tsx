@@ -17,6 +17,7 @@ import { ItemBatches } from './ItemBatches'
 import { mouseOver } from '../lib/mouseOver'
 import { keyIsForControl } from '../lib/rowKeys'
 import './ItemPicker.css'
+import { PopupBack } from './ui'
 
 /* The universal item picker (BRD v1.2, BR-22 to BR-25 and BR-64): one side panel over any document, so the user never
    leaves the document and nothing typed on it is lost.
@@ -246,8 +247,8 @@ export function ItemPicker({ ctx, onClose, onAdd, allow, rateOf, stockAt, onDoc,
   return createPortal(
     <div className="modal-wrap ip-wrap" data-testid="item-picker">
       <div className="drawer-backdrop" onClick={onClose} />
-      <section className={wide && mode === 'search' ? 'ip-panel ip-wide' : 'ip-panel'} role="dialog" aria-modal="true" aria-label={t('Find items')}>
-        <header className="ip-head">
+      <section className="ip-panel" role="dialog" aria-modal="true" aria-label={t('Find items')}>
+        <header className="ip-head"><PopupBack onBack={onClose} />
           <div className="ip-title"><b>{t('Find items')}</b><span className="muted small">{ctx === 'buy' ? t('Purchase: items out of stock can still be ordered') : ctx === 'stock' ? t('Stock items only') : t('Sale: stock is checked')}</span></div>
           <div className="ip-modes" role="tablist">
             <button type="button" role="tab" aria-selected={mode === 'search'} className={`btn btn-sm ${mode === 'search' ? 'btn-on' : 'btn-ghost'}`} onClick={() => setMode('search')} data-testid="ip-mode-search"><Search size={14} /> {t('Search')}</button>

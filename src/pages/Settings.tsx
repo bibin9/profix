@@ -119,7 +119,7 @@ export function NavigationSettings() {
           <label className="check"><input type="checkbox" checked={prefs.demoGuide} onChange={e => setPrefs(p => ({ ...p, demoGuide: e.target.checked }))} /> Show the demo checklist</label>
         </Section>
       </div>
-      {confirm && <Modal title="Restore default navigation?" onClose={() => setConfirm(false)}
+      {confirm && <Modal ask title="Restore default navigation?" onClose={() => setConfirm(false)}
         actions={<><Btn onClick={() => setConfirm(false)}>Cancel</Btn><Btn variant="primary" data-testid="confirm-restore" onClick={() => { setPrefs(p => ({ ...defaultPrefs(), branch: p.branch, warehouse: p.warehouse, presentation: p.presentation })); setConfirm(false); toast('ok', 'Navigation restored to defaults.') }}>Restore defaults</Btn></>}>
         <p>Menu layout, groups and order, hidden modules, pinned shortcuts, Quick Create actions, default branch and landing page go back to their original settings. Your data and saved views are not affected.</p>
       </Modal>}
@@ -469,7 +469,7 @@ function ServerValuation() {
   return <>
     <Field label="Stock valuation" hint="Set before the first stock movement. After that it can change only from 1 January of a new year."><select value={cur} onChange={e => void change(e.target.value as 'average' | 'fifo')} data-testid="company-valuation">
       <option value="average">Weighted average</option><option value="fifo">First in, first out (FIFO)</option></select></Field>
-    {ask && <Modal title="Change the valuation method?" onClose={() => setAsk(null)}
+    {ask && <Modal ask title="Change the valuation method?" onClose={() => setAsk(null)}
       actions={<><Btn variant="ghost" onClick={() => setAsk(null)}>Keep {cur === 'fifo' ? 'FIFO' : 'weighted average'}</Btn><Btn variant="primary" data-testid="valuation-confirm"
         onClick={() => { const m = ask; setAsk(null); void serverAct(() => setValuationOnServer(m, `${year}-01-01`), m === 'fifo' ? `Stock is valued first in, first out from 1 January ${year}.` : `Stock is valued at weighted average cost from 1 January ${year}.`) }}>Change from 1 January {year}</Btn></>}>
       <p data-testid="valuation-warning">Stock has already moved, so the method can change only from the start of a financial year. It takes effect from <b>1 January {year}</b>, and stock entries dated before then are closed, so costs already worked out never change.</p>

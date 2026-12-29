@@ -7,6 +7,7 @@ import type { ModuleId } from '../lib/types'
 import { useHelpScope, useOpens } from './helpScope'
 import { useAsk } from './AskHelp'
 import { useQuickEntries } from './QuickActions'
+import { PopupBack } from './ui'
 import { SCREEN_HELP } from '../lib/help/screens'
 import type { Click, Workflow } from '../lib/help/workflows'
 import { ss } from '../lib/tenants'
@@ -121,7 +122,7 @@ function FindPanel({ close }: { close: () => void }) {
         <div className="fp-head">
           {picked
             ? <button className="btn btn-ghost btn-sm" onClick={() => { setPicked(null); setTimeout(() => input.current?.focus(), 20) }} data-testid="find-process-back"><ArrowLeft size={15} /> {t('Back to results')}</button>
-            : <div><small className="muted">{t('Type what you want to do · get the steps and the screen to start')}</small><h2><RouteIcon size={18} aria-hidden /> {t('Find a process')}</h2></div>}
+            : <div className="fp-title"><PopupBack onBack={close} /><div><small className="muted">{t('Type what you want to do · get the steps and the screen to start')}</small><h2><RouteIcon size={18} aria-hidden /> {t('Find a process')}</h2></div></div>}
           <button className="btn btn-ghost btn-sm" onClick={close} aria-label={t('Close')} data-testid="find-process-close"><X size={16} /></button>
         </div>
         {!picked && <>
