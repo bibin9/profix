@@ -20,7 +20,7 @@ import { itemPosting, setItemLedgers, itemsOnAccount, maySetLedgers } from '../i
 import { LEDGER_KINDS, type LedgerKind } from '../itemLedgerKinds.js'
 import { stockIn, stockItem, warehouse, checkQty, today } from '../stock.js'
 import { BatchInZ } from '../batchz.js'
-import { groupType } from './coa.js'
+import { groupType, checkNatureChange } from './coa.js'
 import { openingRefTaken, openingTakenMsg } from './opening.js'
 import { nextLedgerCodeIn } from '../ledgercode.js'
 import { fileItem, nodeFor } from '../catalogue.js'
@@ -141,7 +141,9 @@ async function partyFreezeDays(tx: Tx, p: Principal, id: string, want: number | 
 async function partyAttrs(tx: Tx, companyId: string, id: string, a: { category?: string; customerType?: string; slab?: string; salesmanId?: string | null }) {
   // the customer's own salesman: left out = unchanged, null = none; only an active user of this company
   if (a.salesmanId !== undefined) {
-    if (a.salesmanId && !(await tx.query('SELECT 1 FROM app_user WHERE company_id=$1 AND id=$2 AND active', [companyId, a.salesmanId])).rowCount) throw badRequest('That salesman is not an active user.')
+    // one already on the customer stays, so a customer of someone who has left can still be edited
+    if (a.salesmanId && !(await tx.query('SELECT 1 FROM party WHERE company_id=$1 AND id=$2 AND salesman_id=$3', [companyId, id, a.salesmanId])).rowCount
+      && !(await tx.query('SELECT 1 FROM app_user u LEFT JOIN salesman_profile s ON s.company_id=u.company_id AND s.user_id=u.id WHERE u.company_id=$1 AND u.id=$2 AND u.active AND COALESCE(s.active, true)', [companyId, a.salesmanId])).rowCount) throw badRequest('That salesman is not an active user.')
     await tx.query('UPDATE party SET salesman_id=$3 WHERE company_id=$1 AND id=$2', [companyId, id, a.salesmanId || null])
   }
   // BRD BR-06: customer type is a master list. A type picked from the list keeps its stored code; one typed by hand
@@ -1152,7 +1154,7 @@ export async function masterRoutes(app: FastifyInstance) {
     })
   })
 
-  /** Rename, retype or deactivate. System accounts (used by automatic postings) keep their type and stay active. */
+  /** Rename, retype (it takes the nature of the group it moves to) or deactivate. System accounts (used by automatic postings) stay active. */
   app.put('/accounts/:code', async req => {
     const p = me(req)
     requirePerm(p, 'finance', 'create')
@@ -1160,7 +1162,7 @@ export async function masterRoutes(app: FastifyInstance) {
     const b = AccountIn.omit({ code: true }).extend({ version, active: z.boolean().default(true) }).parse(req.body)
     if (b.bank && b.type !== 'Asset') throw badRequest('A bank or cash account must be an Asset.')
     return withCompany(db, p.companyId, async tx => {
-      const before = (await tx.query('SELECT code, name, type, bank, system, active, version, item_use AS "itemUse" FROM account WHERE company_id=$1 AND code=$2', [p.companyId, code])).rows[0]
+      const before = (await tx.query('SELECT code, name, type, bank, system, purpose, active, version, group_id AS "groupId", item_use AS "itemUse" FROM account WHERE company_id=$1 AND code=$2', [p.companyId, code])).rows[0]
       if (!before) throw notFound('Account')
       checkFields(b, before, { name: 'name' })
       // an item posts to it: it stays open and of its kind (whoever would change it is told which items)
@@ -1169,8 +1171,11 @@ export async function masterRoutes(app: FastifyInstance) {
         if (used) throw conflict(`${code} ${before.name} is the ledger of ${used}. Choose another account on the item first.`)
         if (before.itemUse.length && (b.type !== before.type || b.bank !== before.bank)) throw conflict(`${code} ${before.name} holds entries of items, so its type stays as it is.`)
       }
-      if (before.system && (b.type !== before.type || !b.active || b.bank !== before.bank))
-        throw conflict('This account is used by automatic postings. You can rename it, but not change its type or deactivate it.')
+      if (before.system && (!b.active || b.bank !== before.bank))
+        throw conflict('This account is used by automatic postings. You can rename it or move it to another group, but not deactivate it.')
+      // a new nature comes with the group it moves to, never on its own for a system account
+      if (before.system && b.type !== before.type && !b.groupId) throw conflict('This account is used by automatic postings. To change its type, move it to a group of that type.')
+      await checkNatureChange(tx, p.companyId, before, b.type)
       const r = await tx.query('UPDATE account SET name=$3, type=$4, bank=$5, active=$6, version=version+1 WHERE company_id=$1 AND code=$2 AND version=$7',
         [p.companyId, code, b.name, b.type, b.bank, b.active, b.version])
       if (!r.rowCount) throw conflict('Someone else saved this account after you opened it. Reload and try again.')

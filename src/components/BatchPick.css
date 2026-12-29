@@ -1,20 +1,20 @@
-/* 27 Dec: the batch a line is sold from, under its quantity, and the popup that chooses it */
+/* 27 Dec: the batch a line is sold from; 29 Dec: one short button on the line for its batches, whatever their number, and the panel behind it */
 /* it follows the side its cell is written on, so it always stands right under the quantity box */
-.bpick { margin-top: 6px; }
-.bpick > .field-error-msg { display: block; margin-top: 4px; }
-.pos-bill .bpick-one { white-space: normal; }
-.bpick-btn { display: inline-flex; align-items: center; gap: 6px; max-width: 250px; padding: 4px 8px; border: 1px dashed var(--line-strong); border-radius: 8px; background: var(--card); color: var(--text-2); font: inherit; font-size: 12px; text-align: start; cursor: pointer; }
+.bpick { margin-top: 4px; }
+.bpick > .field-error-msg { display: block; margin-top: 4px; white-space: normal; }
+.bpick-btn { display: inline-flex; align-items: center; gap: 5px; max-width: 205px; height: 26px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--card); color: var(--text-2); font: inherit; font-size: 12px; font-weight: 500; line-height: 1; text-align: start; white-space: nowrap; cursor: pointer; }
 .bpick-btn:hover, .bpick-btn:focus-visible { border-color: var(--teal); }
-.bpick-btn.is-chosen { border-style: solid; border-color: var(--teal); color: var(--text); }
-.bpick-btn.is-gone { border-color: var(--red); }
+.bpick-btn.is-auto { border-style: dashed; }
+.bpick-btn.is-done { border-color: var(--teal); color: var(--text); }
+.bpick-btn.is-todo { border-style: dashed; border-color: var(--amber); color: var(--amber); }
+.bpick-btn.is-bad { border-color: var(--red); color: var(--red); }
 .bpick-btn:disabled { cursor: default; opacity: .7; }
 .bpick-btn svg { flex: none; }
-.bpick-said { display: flex; flex-direction: column; min-width: 0; line-height: 1.35; }
-.bpick-one { white-space: normal; }
-/* on a document line the chip keeps to the quantity's own width, so the line's last columns stay on the screen in larger text too */
-@media (min-width: 761px) { .line-table .bpick-btn { width: max-content; max-width: 205px; } }
-.bpick-one b { overflow-wrap: anywhere; }
-.bpick-auto { color: var(--muted); }
+.bpick-tick { color: var(--teal); }
+/* always one row: a long batch number is cut short, its expiry never is */
+.bpick-said { display: flex; align-items: baseline; gap: 5px; min-width: 0; overflow: hidden; line-height: 1.4; }
+.bpick-no { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.bpick-exp, .bpick-auto { flex: none; color: var(--muted); font-size: 11px; }
 .bpick-intro { margin: 0 0 10px; }
 .bpick-list { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 8px; }
 .bpick-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
@@ -27,9 +27,8 @@
 .bpick-take label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--muted); }
 .bpick-take input { width: 84px; }
 .bpick-take .pack-qty input.qty-mix { width: 150px; }
-/* a little wider than other popups, so the batch's details read on one line; the boxes and the buttons of all batches stand in two
-   straight columns, and the note under a box ("= 156 PCS") does not move the button beside it */
-.modal:has(.bpick-list) { width: min(720px, 92vw); }
+/* the boxes and the buttons of all batches stand in two straight columns, and the note under a box ("= 156 PCS") does not move the
+   button beside it */
 @media (min-width: 561px) {
   .bpick-take { align-items: flex-start; }
   .bpick-take .btn { width: 126px; margin-top: 20px; }
@@ -37,11 +36,12 @@
 }
 .bpick-what .flag-amber { background: var(--amber-soft); color: var(--amber); font-weight: 600; }
 @media (max-width: 760px) {
-  /* the button takes a row of its own in the line's card, under the quantity */
+  /* on a phone the button takes a row of its own in the line's card, tall enough for a thumb */
   td:has(> .bpick) { flex-wrap: wrap; }
   td > .bpick { flex: 1 1 100%; }
-  td > .bpick .bpick-btn { max-width: none; width: 100%; min-height: 44px; font-size: 14px; padding: 8px 12px; }
+  td > .bpick .bpick-btn { max-width: 100%; width: 100%; height: 44px; font-size: 14px; padding: 0 12px; border-radius: 10px; }
   .bpick-said { flex: 1; }
+  .bpick-exp, .bpick-auto { font-size: 12.5px; }
 }
 @media (max-width: 560px) {
   .bpick-list li { flex-direction: column; align-items: stretch; gap: 8px; }
@@ -52,4 +52,41 @@
   .bpick-take .pack-qty { width: 100%; }
   .bpick-take .pack-qty input.qty-mix { width: 100%; }
   .bpick-take .btn { flex: 1; }
+}
+
+/* ---- the panel ---- at the side of the screen, full height; its buttons stay at the bottom */
+.batch-panel { display: contents; }
+.modal.modal-side { position: absolute; inset-block: 0; inset-inline-end: 0; margin: 0; width: min(560px, 100vw); max-width: none; max-height: none; height: 100%; border-radius: 0; padding: 0; display: flex; flex-direction: column; overflow: hidden; text-align: start; animation: slide .16s ease-out; }
+.modal.modal-side > h2 { flex: none; padding: 16px 20px 12px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.modal.modal-side > .modal-body { flex: 1; min-height: 0; overflow-y: auto; margin: 0; padding: 14px 20px; }
+.modal.modal-side > .modal-actions { position: static; flex: none; margin: 0; padding: 12px 20px; border-top: 1px solid var(--line); border-radius: 0; justify-content: flex-start; }
+.bpick-qty { flex: none; text-align: end; }
+/* goods coming in: each batch is a card, its boxes two by two */
+.modal-side .po-lot { align-items: stretch; gap: 10px; margin: 0; }
+.modal-side .po-lot-part { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
+/* four boxes: number and quantity, then the two dates, across the whole panel */
+.modal-side .po-lots .po-lot-part { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; padding: 10px 12px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.modal-side .po-lot-part > label, .modal-side .po-lots .po-lot-part > label { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 4px; font-size: 12.5px; white-space: normal; }
+.modal.modal-side .po-lot-part input { width: 100%; min-width: 0; max-width: none; min-height: 38px; color: var(--text); font-size: 14px; font-weight: 400; }
+.modal-side .po-lot-part > .field-error-msg { grid-column: 1 / -1; white-space: normal; }
+/* one batch: its number takes the row, its two dates stand under it */
+.modal-side .po-lot:not(.po-lots) .po-lot-part > label:first-of-type { grid-column: 1 / -1; }
+.modal-side .po-lot-head { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.modal-side .po-lot-head .icon-btn { margin-inline-start: auto; }
+.modal-side .po-lot-head .flag-amber { background: var(--amber-soft); color: var(--amber); font-weight: 600; }
+.modal-side .po-lot-add { align-self: flex-start; min-height: 32px; }
+.modal-side .po-lots > .po-lot-sum { width: auto; min-width: 0; font-size: 13px; }
+@media (prefers-reduced-motion: reduce) { .modal.modal-side { animation: none; } }
+@keyframes sheet-up { from { transform: translateY(40px); opacity: .4; } }
+/* on a phone it comes up from the bottom, over the lower part of the form */
+@media (max-width: 760px) {
+  .modal.modal-side { inset-block: auto 0; inset-inline: 0; width: 100%; height: auto; max-height: 88%; border-radius: 16px 16px 0 0; animation-name: sheet-up; }
+  .modal.modal-side::before { content: ''; flex: none; width: 40px; height: 4px; margin: 8px auto 0; border-radius: 4px; background: var(--line-strong); }
+  .modal.modal-side > h2 { padding: 8px 16px 10px; }
+  .modal.modal-side > .modal-body { padding: 12px 16px; }
+  .modal.modal-side > .modal-actions { padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); }
+  .modal.modal-side > .modal-actions .btn { flex: 1 1 auto; justify-content: center; min-height: 44px; }
+  .drawer .modal.modal-side input, .modal.modal-side .po-lot-part input { min-height: 44px; font-size: 16px; }
+  .modal-side .po-lot-head .icon-btn { width: 44px; height: 44px; margin-block: -8px; }
+  .modal-side .po-lot-add { min-height: 44px; }
 }

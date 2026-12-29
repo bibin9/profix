@@ -39,7 +39,7 @@ test('Recent kept from before lists a record once, newest first, under its plain
 test('phone, email, contact person, salesman, TRN and address are under the name', () => {
   assert.match(page, /head=\{<ContactStrip /)
   for (const id of ['contact-phone', 'contact-email', 'contact-person', 'contact-salesman', 'contact-trn', 'contact-address']) assert.ok(page.includes(`'${id}'`), id)
-  for (const k of ['address', 'address2', 'area', 'state', 'poBox', 'postalCode', 'country']) assert.match(page, new RegExp(`p\\.${k}\\b`), k)
+  for (const k of ['address', 'address2', 'area', 'state', 'poBox', 'postalCode', 'country']) assert.match(src('src/drawers/PartyDetails.tsx'), new RegExp(`p\\.${k}\\b`), k) // the address line, shared with the documents
   assert.match(page, /side === 'customers' && \(salesmanOf\(d, p\) \|\| !p\.salesmanId\) \? \[\['Salesman'/, 'a supplier has no salesman')
 })
 

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { billForOrder } from './pick-order'
 import { forgetBranches } from './branch-memory'
 import { addItem } from './add-item'
 
@@ -346,8 +347,7 @@ test('amend a bill made from an order, billed in full, then its payment in full'
   await signIn(page, 'arjun')
   await go(page, '/#/finance/bills')
   await page.getByTestId('bill-new').click()
-  const v = await page.getByTestId('bill-po').locator('option', { hasText: po.docNo }).getAttribute('value')
-  await page.getByTestId('bill-po').selectOption(v!)
+  await billForOrder(page, po.docNo)
   await page.getByTestId('bill-ref').fill(`PB-${uniq()}`)
   await page.getByTestId('bill-save').click()
   await kept(page, 'po-bill')

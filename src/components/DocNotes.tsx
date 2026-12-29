@@ -5,7 +5,7 @@ import { api, ApiError } from '../lib/server'
 import { useOnRefresh } from '../lib/useOnRefresh'
 import { companyWhen } from '../lib/when'
 import { t, tf, tAttr } from '../lib/i18n'
-import { atWord, noteLabel, noteParts, takeNotesFocus, toldIn, type NoteKind, type NotePerson } from '../lib/docNotes'
+import { atWord, noteLabel, noteParts, notesWaiting, takeNotesFocus, toldIn, type NoteKind, type NotePerson } from '../lib/docNotes'
 import { Btn, Modal } from './ui'
 
 interface DocNote { id: string; body: string | null; at: string; by: string; removedAt: string | null; removedBy: string | null; told: string[]; canRemove: boolean }
@@ -114,10 +114,20 @@ export function NotesButton({ kind, id, no, count = 0 }: { kind: NoteKind; id: s
   const { server } = useApp()
   const [open, setOpen] = useState(() => takeNotesFocus(kind, id))
   const [n, setN] = useState<number | null>(null)
+  useEffect(() => { const h = () => { if (takeNotesFocus(kind, id)) setOpen(true) }; window.addEventListener('profix-notes', h); return () => window.removeEventListener('profix-notes', h) }, [kind, id])
   if (!server) return null
   return <><Btn size="sm" icon={<MessageSquare size={13} />} onClick={() => setOpen(true)} data-testid={`notes-${no}`}>{noteLabel(n ?? count)}</Btn>
     {open && <Modal title={tf('Notes on {no}', { no })} testid="notes-popup" onClose={() => setOpen(false)} actions={<Btn onClick={() => setOpen(false)}>Close</Btn>}>
       <DocNotes kind={kind} id={id} popup onCount={setN} /></Modal>}</>
+}
+
+/** For a screen that shows its documents in popups (commission): the document whose note was opened from the bell opens, also when the screen was open already. */
+export function useNotesWaiting(kind: NoteKind, show: (id: string) => void) {
+  const open = useRef(show); open.current = show
+  useEffect(() => {
+    const h = () => { const id = notesWaiting(kind); if (id) open.current(id) }
+    h(); window.addEventListener('profix-notes', h); return () => window.removeEventListener('profix-notes', h)
+  }, [kind])
 }
 
 /** How many notes each document of a list has, for its Notes buttons. */

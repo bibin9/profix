@@ -188,7 +188,8 @@ test('A draft can be copied before it is submitted; the copy in Arabic', async (
   const no = /DRF-\d{4}-\d+/.exec(await page.locator('.drawer-head').last().innerText())![0]
   await copy(page).click(); await expect(page.getByTestId('copied-from')).toContainText(no); await pic(page, 'copy-of-a-draft')
   await page.getByTestId('jv-save').click(); await expect(page.getByTestId('copied-from')).toHaveCount(0)
-  expect(/DRF-\d{4}-\d+/.exec(await page.locator('.drawer-head').last().innerText())![0]).not.toBe(no)
+  // the saved copy takes a moment to open in place of the form
+  await expect.poll(async () => { const now = /DRF-\d{4}-\d+/.exec(await page.locator('.drawer-head').last().innerText())?.[0]; return !!now && now !== no }).toBe(true)
   await page.evaluate(() => { const k = Object.keys(localStorage).find(x => /prefs/.test(x)); if (k) localStorage.setItem(k, JSON.stringify({ ...JSON.parse(localStorage.getItem(k)!), lang: 'ar' })) })
   await open(page, { kind: 'journal', id: j.id }); if (await page.locator('html').getAttribute('dir') !== 'rtl') { await page.keyboard.press('Escape'); await page.getByRole('button', { name: 'Switch to Arabic' }).click(); await open(page, { kind: 'journal', id: j.id }) }
   await expect(copy(page)).toHaveText('نسخ'); await pic(page, 'arabic-saved'); await copy(page).click(); await expect(page.getByTestId('copied-from')).toContainText('منسوخ من'); await pic(page, 'arabic-copy')

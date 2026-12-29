@@ -13,6 +13,7 @@ import { ItemCols, ItemHeads } from '../components/ItemFacts'
 import { t as tx, tCount, tf, tStatus, tAttr } from '../lib/i18n'
 import { draftTitle, keptDate } from '../lib/draftTitle'
 import { PendingForParty } from './CombinePending'
+import { PartyDetails, PartyLines } from './PartyDetails'
 import { customerStage, stageNote, stagesOf } from '../lib/partyStage'
 import { linesEntered } from '../lib/unsavedDrafts'
 import { tGoods } from '../lib/goodsWords'
@@ -73,7 +74,7 @@ import { isFullAdmin } from '../lib/access'
 import { SOInvoiceEdit, type InvEditForm, ServerPostings, LinkedPostings, type LinkedDoc } from './AnyStage'
 import { mayDeliverShort, numbered } from '../lib/noStock'
 import { soProgress } from '../lib/soProgress'
-import { lineVariance, linesNet, quotedLines } from '../lib/lineVariance'
+import { invoiceVariance, lineVariance, linesNet, quotedLines } from '../lib/lineVariance'
 import { VarianceNote } from '../components/VarianceNote'
 import { chainPostingDocs, soPanelStatus, invoicedMessage, type ChainDoc } from '../lib/chain'
 import { ApprovalBox, History } from '../components/Approvals'
@@ -696,7 +697,7 @@ export function PONew({ preset, amend, start }: { /** 28 Dec: what Copy on a sav
       {amendPo && !afterReceipt && <p className="info-note" data-testid="po-amend-note">Changing <b>{amendPo.no}</b>: change any quantity or cost, add items or remove lines. Nothing has been received on it yet.</p>}
       {amendPo && afterReceipt && <p className="info-note" data-testid="po-amend-note">Changing <b>{amendPo.no}</b> after goods came in: add items, raise quantities, change the expected date, and change lines with nothing received yet. A received line keeps its price, unit{showTax ? <> and tax code</> : null} and cannot go below what came in; a line on a supplier bill is locked. The supplier, warehouse and currency stay.</p>}
       <div className="form-grid">
-        <Field label="Supplier"><MasterSelect kind="supplier" value={supplierId} onChange={pickSupplier} testid="po-supplier" disabled={afterReceipt}><option value="">{tx('Choose supplier…')}</option>{idx.data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>{supplierId && <PartyBalance type="suppliers" id={supplierId} />}{!afterReceipt && <BestSupplier skus={lines.map(l => l.sku)} current={supplierId} onUse={pickSupplier} testid="po-best" />}</Field>
+        <Field label="Supplier"><MasterSelect kind="supplier" value={supplierId} onChange={pickSupplier} testid="po-supplier" disabled={afterReceipt}><option value="">{tx('Choose supplier…')}</option>{idx.data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>{supplierId && <><PartyDetails type="suppliers" id={supplierId} /><PartyBalance type="suppliers" id={supplierId} /></>}{!afterReceipt && <BestSupplier skus={lines.map(l => l.sku)} current={supplierId} onUse={pickSupplier} testid="po-best" />}</Field>
         <WhSelect label="Deliver to" value={wh} onChange={setWh} disabled={afterReceipt} />
         <Field label="Expected delivery"><input type="date" value={expected} min={today()} onChange={e => setExp(e.target.value)} /></Field>
         {afterReceipt ? <Field label="Currency"><div className="muted" data-testid="po-currency-kept">{amendPo!.fx ? `${amendPo!.fx.currency} · ${tx('rate kept from the order')}` : currencyCode()}</div></Field>
@@ -951,6 +952,9 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines
   const amendSo = amend ? d.salesOrders.find(x => x.id === amend) : undefined
   const preCust = quote?.customerId ?? amendSo?.customerId ?? preCust0
   const [customerId, setCust] = useState(pdf.customerId ?? preCust ?? '')
+  // the chosen customer's orders that can be invoiced now; one whose invoice already waits as a draft is not offered again
+  const theirOrders = server && direct && customerId ? d.salesOrders.filter(o => o.customerId === customerId && o.serverFlow?.actions.includes('invoice')) : []
+  const orderDrafts = useDraftsFrom(theirOrders.map(o => o.id))
   // round 8: a changed order starts with its own salesman
   const [salesmanId, setSalesman] = useState(pdf.salesmanId ?? amendSo?.salesmanId ?? (preCust ? salesmanForCustomer(d, preCust) ?? '' : ''))
   const [invDate, setInvDate] = useState(pdf.invDate ?? today())
@@ -1034,7 +1038,7 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines
   // 26 Dec: a customer frozen for not paying gets no new order or invoice; a confirmed order may still be changed to the same or less
   const stopped = !!customerId && !amendSo && !postingDraft?.amend && frozen(d, customerId)
   const risk = { canOverride: can('finance', 'post'), reason: riskReason }
-  const orderedNow = lines.map(l => ({ sku: l.sku, qty: l.qty, price: (l.amount ?? 0) * (1 - (l.disc ?? 0) / 100) * factor }))
+  const orderedNow = lines.map(l => { const price = (l.amount ?? 0) * (1 - (l.disc ?? 0) / 100); return { sku: l.sku, qty: l.qty, price: price * factor, docShare: l.qty * price * (1 - factor) } })
   const save = () => {
     let id = '', held = false, invId = '', invNo = ''
     const ok = act(dd => {
@@ -1169,20 +1173,21 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines
         : [{ label: 'Sales order', doc: `${nextDoc('SO')} · being written`, done: false }, { label: 'Tax invoice', doc: 'From this order', done: false }, { label: 'Delivery note', doc: 'From the invoice', done: false }]} />}
       {/* 10 Dec: a new order can start from a quotation here too (optional): the order opens as an editable copy of it */}
       {/* 27 Dec: never while a posted invoice is changed with Edit: that form is this invoice, not a new one */}
-      {server && direct && !postingDraft?.amend && (() => {
+      {/* owner 28 Dec: only once the customer is chosen, and only their orders; never every waiting order up front */}
+      {server && direct && !postingDraft?.amend && !!customerId && (() => {
         // 10 Dec: an invoice can be raised from a sales order instead (optional): the order opens at Invoice with changes
-        const toBill = d.salesOrders.filter(o => (!customerId || o.customerId === customerId) && o.serverFlow?.actions.includes('invoice'))
+        const toBill = theirOrders.filter(o => !orderDrafts.some(x => x.docType === 'invoice' && x.sourceIds?.includes(o.id)))
         return toBill.length > 0 && <div className="info-note" data-testid="inv-copy-so">{tx('Invoice a sales order instead (optional):')}{' '}
           <select value="" onChange={e => { if (e.target.value) openDrawer({ kind: 'so', id: e.target.value }, true) }} aria-label={tAttr('Invoice from sales order')} data-testid="inv-copy-so-pick">
-            <option value="">{tx('Choose an order…')}</option>{toBill.map(o => <option key={o.id} value={o.id}>{o.no} · {idx.customers.get(o.customerId)?.name}</option>)}</select>
+            <option value="">{tx('Choose an order…')}</option>{toBill.map(o => <option key={o.id} value={o.id}>{o.no} · {fmtDate(o.date)}{o.amounts ? ` · ${fmtAED(o.amounts.total)}` : ''}</option>)}</select>
           <span className="small muted"> {tx('It opens with Invoice with changes: change rates, leave lines out or add items.')}</span></div>
       })()}
       {amendSo && <p className="info-note" data-testid="so-amend-note">Changing <b>{amendSo.no}</b>: change any quantity or price, add items or remove lines. Nothing has gone out or been invoiced yet, so the order is confirmed again with the credit check and stock held afresh.</p>}
-      {server && !direct && !quote && !amendSo && can('sales', 'create') && (() => {
-        const sent = d.quotations.filter(x => (x.status === 'Sent' || x.status === 'Ready to send') && (!customerId || x.customerId === customerId))
+      {server && !direct && !quote && !amendSo && !!customerId && can('sales', 'create') && (() => {
+        const sent = d.quotations.filter(x => (x.status === 'Sent' || x.status === 'Ready to send') && x.customerId === customerId)
         return sent.length > 0 && <div className="info-note" data-testid="so-copy-quote">{tx('Copy from a quotation (optional):')}{' '}
           <select value="" onChange={e => { if (e.target.value) openDrawer({ kind: 'so-new', fromQuote: e.target.value }, true) }} aria-label={tAttr('Copy from quotation')} data-testid="so-copy-quote-pick">
-            <option value="">{tx('Choose a quotation…')}</option>{sent.map(x => <option key={x.id} value={x.id}>{x.no} · {idx.customers.get(x.customerId)?.name}</option>)}</select>
+            <option value="">{tx('Choose a quotation…')}</option>{sent.map(x => <option key={x.id} value={x.id}>{x.no} · {fmtDate(x.date)}</option>)}</select>
           <span className="small muted"> {tx('The order opens with its lines; change, add or remove any of them before you confirm.')}</span></div>
       })()}
       {quote && <p className="info-note" data-testid="so-from-quote">From quotation <b>{quote.no}</b>: change any quantity, price or description, add items or remove lines. The quotation stays as it was.</p>}
@@ -1200,8 +1205,7 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines
             <MasterSelect kind="customer" value={customerId} onChange={pickCustomer} testid="so-customer" disabled={!!quote || !!amendSo}><option value="">{tx('Choose customer…')}</option>{(() => { const st = stagesOf(d); return d.customers.map(c => <option key={c.id} value={c.id}>{c.name}{stageNote(st.get(c.id) ?? customerStage(c), tStatus)}</option>) })()}</MasterSelect>
             {cust ? <div className="paper-cust" data-testid="so-cust-card">
               <b>{cust.name}</b>
-              <span>{cust.contact}{cust.contact && cust.phone ? ' · ' : ''}{cust.phone && <Ltr testid="so-cust-phone">{phoneShown(cust.phone, cust.phoneCode)}</Ltr>}</span>
-              <span>{[cust.city, cust.trn ? `TRN ${cust.trn}` : ''].filter(Boolean).join(' · ')}</span>
+              <PartyLines p={cust} />
               <span className="paper-chips"><span className="pchip">{tf('{n} days credit', { n: cust.creditDays })}</span>{limit > 0 && <span className={cx('pchip', over && 'warn')}>{tx('Limit')} {fmtAED(limit)}</span>}<span className={cx('pchip', owes > 0 && late.length > 0 && 'warn')}>{tx('Owes')} {fmtAED(owes)}</span>{rating && <GradeChip r={rating} />}</span>
             </div> : <p className="muted small paper-empty">{tx('Pick the customer. Their price list, salesman and credit terms come with them.')}</p>}
           </div>
@@ -1665,7 +1669,7 @@ export function InvoiceView({ id, draft }: { id: string; draft?: DraftEdit }) {
         {inv.serviceId && <p className="small"><button className="link" onClick={() => openDrawer({ kind: 'service', id: inv.serviceId! })}>{tx('Open the service call')}</button></p>}
       </Section>}
       {/* UAT 28 Dec: a price changed or an item added between the order and its invoice is said too; a part invoiced is not a change */}
-      {so && !inv.soIds?.length && <VarianceNote testid="inv-variance" title={tf('This invoice differs from sales order {no}', { no: so.no })} list={lineVariance(so.lines, lines).filter(v => v.kind === 'price' || v.kind === 'added')} />}
+      {so && !inv.soIds?.length && <VarianceNote testid="inv-variance" title={tf('This invoice differs from sales order {no}', { no: so.no })} list={invoiceVariance(so.lines, lines)} />}
       {lines.length > 0 && <Section title="Lines" className="lines-lead">
         <table data-qcols="5" className="dt dt-stack" data-testid="inv-lines"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th>{tx('HS code · origin')}</th><th className="num">{tx('Qty')}</th>{invDisc && <th className="num">{tx('List price')}</th>}{invDisc && <th className="num">{tx('Disc %')}</th>}<th className="num">{tx(invDisc ? 'Net price' : 'Unit price')}</th><th className="num">{tx('Net')}</th><th className="num">{tx('Amount incl. VAT')}</th></tr></thead>
           <tbody>{(lines as ({ sku: string; qty: number; price: number } & import('../lib/types').LineDisc & import('../lib/types').LineUnit & { lineNet?: number; lineVat?: number })[]).map(l => <tr key={l.sku}><td><b><ItemLink sku={l.sku} /></b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><ItemCols sku={l.sku} desc={l.desc} /><td className="small muted">{[idx.items.get(l.sku)?.hsCode, idx.items.get(l.sku)?.origin].filter(Boolean).join(' · ')}</td><td className="num"><QtyShown sku={l.sku} qty={l.qty} {...unitShown(l)} /></td>{invDisc && <td className="num">{fmtAED(l.list ?? l.price)}</td>}{invDisc && <td className="num">{l.disc ? `${l.disc}%` : ''}</td>}<td className="num">{fmtAED(l.price)}</td><td className="num">{fmtAED(l.qty * l.price)}</td><td className="num" data-testid={`inv-incl-${l.sku}`}>{fmtAED(l.lineVat != null && l.lineNet != null ? round2(l.lineNet + l.lineVat) : lineInclVat(l.qty * l.price, undefined))}</td></tr>)}</tbody></table>

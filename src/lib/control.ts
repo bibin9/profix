@@ -13,20 +13,39 @@ export const CTRL_ACC = { accDep: '1590', depreciation: '6950', disposalGain: '4
 
 /* ---------------- cost centres ---------------- */
 export const HO = 'HO'
-export function costCentres(d: Data) { return [...d.branches.map(b => ({ id: b.id, name: b.name })), { id: HO, name: 'Head Office' }] }
+/** A ledger line keeps the cost centre's code, and a branch's cost centre has the branch's code (29 Dec: the report looked for
+ *  the branch's id, so on the server every amount fell outside its columns). Head Office is the branch HO where there is one. */
+const ccId = (d: Data) => {
+  const byCode = new Map(d.branches.map(b => [b.code.toUpperCase(), b.id])), ids = new Set(d.branches.map(b => b.id))
+  return (cc?: string) => (!cc ? HO : ids.has(cc) ? cc : byCode.get(cc.toUpperCase()) ?? cc)
+}
+/** The cost centre of a ledger line: its own, else the branch it is booked in, else its document's. */
+const lineCc = (l: { cc?: string; br?: string }, e: { cc?: string }) => l.cc ?? l.br ?? e.cc
+/** Every branch, Head Office, and the cost centres added under Masters › Cost Centres (projects, departments …).
+ *  used: also those switched off since that still have amounts. */
+export function costCentres(d: Data, used: Iterable<string> = []) {
+  const id = ccId(d), out = d.branches.map(b => ({ id: b.id, name: b.name }))
+  if (id(HO) === HO || (d.budgets ?? []).some(b => b.cc === HO)) out.push({ id: HO, name: 'Head Office' })
+  const values = (d.lists?.values ?? []).filter(v => v.list === 'cost_centre')
+  const add = (code: string, name: string) => { if (!out.some(c => c.id === id(code))) out.push({ id: code, name }) }
+  for (const v of values) if (v.active) add(v.code, v.name)
+  for (const code of used) add(code, values.find(v => v.code === code)?.name ?? code)
+  return out
+}
 /** Income and expenses per cost centre for a period. */
 export function pnlByCostCentre(idx: Index, entries: JournalEntry[], from: string, to: string) {
   const acc = new Map(idx.data.accounts.map(a => [a.code, a]))
-  const ccs = costCentres(idx.data)
+  const toId = ccId(idx.data), used = new Set<string>()
   const rows = new Map<string, Record<string, number>>()
   for (const e of entries) {
     if (e.date < from || e.date > to) continue
     for (const l of e.lines) {
       const a = acc.get(l.account); if (!a || (a.type !== 'Income' && a.type !== 'Expense')) continue
-      const cc = l.cc ?? e.cc ?? HO
+      const cc = toId(lineCc(l, e)); used.add(cc)
       const r = rows.get(l.account) ?? {}; r[cc] = (r[cc] ?? 0) + (a.type === 'Income' ? l.credit - l.debit : l.debit - l.credit); rows.set(l.account, r)
     }
   }
+  const ccs = costCentres(idx.data, used)
   const lines = [...rows].map(([code, v]) => ({ code, name: acc.get(code)!.name, type: acc.get(code)!.type, by: Object.fromEntries(ccs.map(c => [c.id, round2(v[c.id] ?? 0)])), total: round2(Object.values(v).reduce((s, x) => s + x, 0)) }))
     .sort((a, b) => a.code.localeCompare(b.code))
   const tot = (type: 'Income' | 'Expense') => Object.fromEntries(ccs.map(c => [c.id, round2(lines.filter(l => l.type === type).reduce((s, l) => s + l.by[c.id], 0))]))
@@ -50,11 +69,11 @@ export function budgetVsActual(idx: Index, entries: JournalEntry[], year: string
   const to = asOf < fy.to ? asOf : fy.to
   const share = Math.min(1, Math.max(0, (new Date(to).getTime() - new Date(fy.from).getTime()) / 86400000 + 1) / 365)
   const acc = new Map(d.accounts.map(a => [a.code, a]))
-  const actual = new Map<string, number>()
+  const toId = ccId(d), actual = new Map<string, number>()
   for (const e of entries) {
     if (e.date < fy.from || e.date > to) continue
     for (const l of e.lines) { const a = acc.get(l.account); if (!a || (a.type !== 'Expense' && a.type !== 'Income')) continue
-      if (cc !== 'all' && (l.cc ?? e.cc ?? HO) !== cc) continue
+      if (cc !== 'all' && toId(lineCc(l, e)) !== cc) continue
       actual.set(l.account, (actual.get(l.account) ?? 0) + (a.type === 'Income' ? l.credit - l.debit : l.debit - l.credit)) }
   }
   const budgets = (d.budgets ?? []).filter(b => b.year === year && (cc === 'all' ? true : b.cc === cc))
