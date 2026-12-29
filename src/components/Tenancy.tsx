@@ -14,7 +14,7 @@ import {
 } from '../lib/tenants'
 import { EDITIONS, INDUSTRIES, type EditionId, type IndustryId } from '../lib/industry'
 import { COUNTRY_PACKS, type CountryId } from '../lib/country'
-import { Badge, Btn, PageHeader, Section, KV } from './ui'
+import { Badge, Btn, PageHeader, Section, KV, PopupBack } from './ui'
 import { Tagline, Wordmark } from './Art'
 import { cx, fmtDate, tabTitle } from '../lib/util'
 
@@ -145,8 +145,8 @@ export function SignupWizard({ onClose, onCreated }: { onClose: () => void; onCr
   return (
     <div className="modal-wrap" onKeyDown={e => { if (e.key === 'Escape') onClose() }}>
       <div className="drawer-backdrop" onClick={onClose} />
-      <div className="modal signup" role="dialog" aria-modal="true" aria-label={tAttr('Create a new company')} data-testid="signup">
-        <div className="signup-head">
+      <div className="modal signup modal-full" role="dialog" aria-modal="true" aria-label={tAttr('Create a new company')} data-testid="signup">
+        <div className="signup-head"><PopupBack onBack={onClose} />
           <div><h2>Create a new company</h2><p className="muted small">It gets its own separate books: chart of accounts, ledgers, stock, customers, suppliers, users and document numbers. Nothing is shared with your other companies.</p></div>
           <button className="btn btn-ghost btn-sm" onClick={onClose} aria-label={tAttr('Close')}><X size={18} /></button>
         </div>

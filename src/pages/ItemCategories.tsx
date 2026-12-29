@@ -140,7 +140,7 @@ export function CategoryTree() {
         <Btn onClick={() => setAdding(null)}>Cancel</Btn><Btn variant="primary" disabled={!adding.name.trim()} onClick={add} data-testid="cat-add-save">Add</Btn></>}>
         <Field label="Name" required><input autoFocus value={adding.name} onChange={e => setAdding({ ...adding, name: e.target.value })} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); add() } }} data-testid="cat-add-name" /></Field>
       </Modal>}
-      {deleting && <Modal title={tf('Delete {name}?', { name: deleting.path })} onClose={() => setDeleting(null)} actions={<>
+      {deleting && <Modal ask title={tf('Delete {name}?', { name: deleting.path })} onClose={() => setDeleting(null)} actions={<>
         <Btn variant="primary" onClick={() => setDeleting(null)} data-testid="cat-delete-keep" autoFocus>Keep it</Btn>
         <Btn variant="danger" onClick={() => remove(deleting)} data-testid="cat-delete-yes">Delete</Btn></>}>
         <p>{tf('Nothing uses {name}, so it can be deleted. This cannot be undone; the audit trail keeps a note of it.', { name: deleting.path })}</p>
