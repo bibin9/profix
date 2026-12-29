@@ -2,14 +2,13 @@ import { test, expect, type Page } from '@playwright/test'
 import { forgetBranches } from './branch-memory'
 import { go, post, shot, signIn } from './acceptance-helpers'
 
-/* Client, 28 Dec ("have you checked all the entry and popup screens are on wide screen?"): every popup opens at one of the sizes in
-   styles.css (500 question, 720 small form, 980 table, nearly the whole window for a large record) and every document at the full
-   window width. No box is squeezed, nothing runs off the side, and what was typed under a popup stays. */
+/* Client, 28 Dec ("have you checked all the entry and popup screens are on wide screen?"): every popup and every document opens at the full
+   window width (since 29 Dec: "popups should all be full screen, nothing half"). No box is squeezed, nothing runs off the side, and what was typed under a popup stays. */
 test.describe.configure({ timeout: 120_000 })
 test.use({ actionTimeout: 8_000 })
 test.beforeEach(() => forgetBranches())
 const PHONE = { width: 390, height: 844 }, DESK = { width: 1440, height: 900 }
-const SMALL = 720, LARGE = 1360, FULL = 1440
+const FULL = 1440
 
 const top = (page: Page) => page.locator('.modal:visible, .drawer:visible').last()
 /** Picks the "+ New …" entry of the open form's dropdown that has it. */
@@ -36,16 +35,16 @@ const fits = async (page: Page, what: string, width: number) => {
 
 const CASES: [name: string, path: string, open: (p: Page) => Promise<void>, width: number, who?: string][] = [
   ['new item', '/#/inventory/items', p => press(p, 'New item'), FULL],
-  ['new unit', '/#/inventory/items', async p => { await press(p, 'New item'); await plus(p, '+ New unit') }, SMALL],
+  ['new unit', '/#/inventory/items', async p => { await press(p, 'New item'); await plus(p, '+ New unit') }, FULL],
   ['new customer', '/#/sales/customers', p => press(p, 'New customer'), FULL],
-  ['new salesman', '/#/sales/invoices', async p => { await press(p, 'New invoice'); await plus(p, '+ New salesman') }, SMALL],
-  ['new warehouse', '/#/sales/invoices', async p => { await press(p, 'New invoice'); await plus(p, '+ New warehouse') }, SMALL],
-  ['new bank account', '/#/finance/receipts', async p => { await press(p, /New (customer )?receipt/); await plus(p, '+ New bank account') }, SMALL, 'arjun'],
-  ['new currency', '/#/finance/currencies', p => press(p, 'New currency'), SMALL, 'arjun'],
-  ['new price list', '/#/sales/price-lists', p => press(p, 'New price list'), SMALL],
-  ['add a delegate', '/#/reports/approvals', p => press(p, /Add delegate/), SMALL],
-  ['new assignment rule', '/#/crm/lead-rules', p => press(p, 'Add a rule'), SMALL],
-  ['new employee over leave', '/#/hr/leave', async p => { await p.getByTestId('lv-new').click(); await p.getByTestId('lv-emp').selectOption('__new_employee') }, LARGE, 'mariam'],
+  ['new salesman', '/#/sales/invoices', async p => { await press(p, 'New invoice'); await plus(p, '+ New salesman') }, FULL],
+  ['new warehouse', '/#/sales/invoices', async p => { await press(p, 'New invoice'); await plus(p, '+ New warehouse') }, FULL],
+  ['new bank account', '/#/finance/receipts', async p => { await press(p, /New (customer )?receipt/); await plus(p, '+ New bank account') }, FULL, 'arjun'],
+  ['new currency', '/#/finance/currencies', p => press(p, 'New currency'), FULL, 'arjun'],
+  ['new price list', '/#/sales/price-lists', p => press(p, 'New price list'), FULL],
+  ['add a delegate', '/#/reports/approvals', p => press(p, /Add delegate/), FULL],
+  ['new assignment rule', '/#/crm/lead-rules', p => press(p, 'Add a rule'), FULL],
+  ['new employee over leave', '/#/hr/leave', async p => { await p.getByTestId('lv-new').click(); await p.getByTestId('lv-emp').selectOption('__new_employee') }, FULL, 'mariam'],
 ]
 for (const [name, path, open, width, who = 'layla'] of CASES) test(`${name} is not squeezed on a desktop or a phone`, async ({ page: first, context }) => {
   await signIn(first, who)

@@ -2,7 +2,7 @@ import './Flow.css'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useBackLayer } from '../lib/backLayer'
-import { X } from 'lucide-react'
+import { ChevronLeft, X } from 'lucide-react'
 import { t } from '../lib/i18n'
 
 /**
@@ -15,7 +15,8 @@ export function SidePanel({ title, sub, anchor, onClose, children, testid, close
   /** the button that opened the panel: the panel sits in that button's document, and focus returns to it on close */
   anchor: HTMLElement | null
   onClose: () => void; children: ReactNode; testid: string; closeTestid?: string
-  /** a list on a page: a document opened from it comes over the panel, and the list is still there when it closes */
+  /** the list behind a figure on a page: full screen with Back (29 Dec, as behind a report's figure). A document opened from it
+   *  comes over it, and the list is still there when it closes */
   below?: boolean
 }) {
   const box = useRef<HTMLDivElement>(null)
@@ -40,6 +41,7 @@ export function SidePanel({ title, sub, anchor, onClose, children, testid, close
   return createPortal(
     <section className={host === document.body ? below ? 'side-panel side-panel-page side-panel-below' : 'side-panel side-panel-page' : 'side-panel'} role="complementary" aria-label={typeof title === 'string' ? t(title) : undefined} tabIndex={-1} ref={box} data-testid={testid}>
       <header className="side-panel-head">
+        {below && <button type="button" className="icon-btn drawer-back" onClick={onClose} data-testid={`${testid}-back`}><ChevronLeft size={20} aria-hidden /><span>{t('Back')}</span></button>}
         <div className="side-panel-titles"><h3>{typeof title === 'string' ? t(title) : title}</h3>{sub && <div className="small muted">{sub}</div>}</div>
         <button type="button" className="icon-btn" onClick={onClose} aria-label={t('Close')} data-testid={closeTestid ?? `${testid}-close`}><X size={18} /></button>
       </header>

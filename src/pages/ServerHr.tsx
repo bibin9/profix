@@ -211,7 +211,7 @@ function StopAccess({ e, onDone }: { e: SEmployeeDetail; onDone: () => void }) {
   const { busy, serverAct } = useApp()
   const [ask, setAsk] = useState(false)
   return <div className="inline-form"><Btn variant="ghost" icon={<UserMinus size={15} />} onClick={() => setAsk(true)} data-testid="emp-stop">Stop access now</Btn>
-    {ask && <Modal title={tf('Stop access for {name}?', { name: e.name })} onClose={() => setAsk(false)} actions={<><Btn variant="danger" disabled={busy} data-testid="emp-stop-yes"
+    {ask && <Modal ask title={tf('Stop access for {name}?', { name: e.name })} onClose={() => setAsk(false)} actions={<><Btn variant="danger" disabled={busy} data-testid="emp-stop-yes"
       onClick={() => void serverAct(() => stopAccessOnServer(e.id), tf('Access stopped for {name}.', { name: e.name })).then(r => { if (r) { setAsk(false); onDone() } })}>Stop access now</Btn><Btn onClick={() => setAsk(false)}>Cancel</Btn></>}>
       <p>{tr('They are signed out at once and can no longer sign in or be chosen as a salesman. Their record, pay and past documents stay. You can switch both on again with Edit.')}</p></Modal>}
   </div>
