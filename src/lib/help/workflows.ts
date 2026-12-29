@@ -586,6 +586,7 @@ export const WORKFLOWS: Workflow[] = [
     steps: [
       { title: 'Calculate', screen: 'hr:gratuity', clicks: [
         { do: 'Pick the employee and the last working day.', see: 'Gratuity is 21 days of basic pay a year for the first 5 years and 30 days after, with nothing under 1 year.' },
+        { do: 'Choose the reason and the account to pay from, then click Settle and close the record.', see: 'The settlement is paid, their sign-in is switched off and they can no longer be chosen as a salesman.' },
       ] },
     ] },
   { id: 'estimate-to-invoice', area: 'Projects', title: 'Job from estimate to invoice', who: 'Estimator, Project manager, Finance', industries: JOBS,

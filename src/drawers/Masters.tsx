@@ -39,7 +39,7 @@ import { addDays, cx, fmtAED, today } from '../lib/util'
 import { ORIGINS, postOpeningStock, salesmenOf, saveSalesman } from '../lib/trade'
 import { BUSINESS_TYPES } from '../lib/salesperf'
 import { SHEET_SIZES, paperFacts, setPaper, type PaperSpec } from '../lib/paper'
-import { addAccountUnder, childGroups, createGroup, deleteGroup, groupById, groupOf, groupOptions, groupPath, suggestLedgerCode, updateAccount, updateGroup, type AccountGroup } from '../lib/coa'
+import { addAccountUnder, childGroups, createGroup, deleteGroup, groupById, groupContents, groupOf, groupOptions, moveBlock, groupPath, suggestLedgerCode, updateAccount, updateGroup, type AccountGroup } from '../lib/coa'
 import { CurrencySelect } from '../components/CurrencySelect'
 import { callingCode, followCallingCode } from '../lib/callingCodes'
 import { CT_MAX, MS_PREFIX, TRN_MAX, licenceExpiryNote, licenceExpiryState } from '../lib/partyRules'
@@ -1142,12 +1142,15 @@ export function GroupForm({ id, parentId }: { id?: string; parentId?: string }) 
   const inside = (x: AccountGroup) => { let y: AccountGroup | undefined = x; while (y) { if (y.id === g.id) return true; y = groupById(data, y.parentId) } return false }
   const accounts = data.accounts.filter(a => groupOf(data, a).id === g.id)
   const subs = childGroups(data, g.id)
-  const others = data.accounts.filter(a => a.type === g.type && groupOf(data, a).id !== g.id)
+  const others = data.accounts.filter(a => groupOf(data, a).id !== g.id && !moveBlock(a, g.type))
+  // moved under a group of another nature, everything in it takes that nature
+  const toType = parent?.type ?? g.type, held = toType !== g.type ? groupContents(data, g.id).accounts : []
+  const blocked = held.map(a => moveBlock(a, toType)).find(Boolean)
   return (
     <Drawer title={g.name} subtitle={`${groupPath(data, g.id).join(' › ')} · ${g.type} group${fixed ? ' · main group (fixed)' : ''}`}
       footer={<Actions>
         {!fixed && <Btn perm={['finance', 'create']} onClick={() => { if (server) { void serverAct(() => groupDeleteOnServer(g.id), `Group ${g.name} deleted.`).then(r => { if (r) closeDrawer() }); return } if (act(d => deleteGroup(d, g.id), `Group ${g.name} deleted.`)) closeDrawer() }} data-testid="grp-delete">Delete group</Btn>}
-        {!fixed && <Btn perm={['finance', 'create']} variant="primary" onClick={() => { if (server) { void serverAct(() => groupUpdateOnServer(g.id, f), 'Group saved.'); return } act(d => updateGroup(d, g.id, f), 'Group saved.') }} data-testid="grp-update">Save name and place</Btn>}
+        {!fixed && <Btn perm={['finance', 'create']} variant="primary" disabled={!!blocked} onClick={() => { if (server) { void serverAct(() => groupUpdateOnServer(g.id, f), 'Group saved.'); return } act(d => updateGroup(d, g.id, f), 'Group saved.') }} data-testid="grp-update">Save name and place</Btn>}
         {fixed && <Btn onClick={closeDrawer}>Close</Btn>}</Actions>}>
       <Section title="Add a sub-group here">
         <div className="grp-inline">
@@ -1163,7 +1166,7 @@ export function GroupForm({ id, parentId }: { id?: string; parentId?: string }) 
           <select value={bring} onChange={e => setBring(e.target.value)} disabled={!edit || !others.length} data-testid="grp-bring" aria-label={tAttr('Account to move here')}>
             <option value="">{tx('Move an account here…')}</option>
             {others.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name} ({groupOf(data, a).name})</option>)}</select>
-          <Btn perm={['finance', 'create']} disabled={!bring} onClick={() => { if (server) { const a = data.accounts.find(x => x.code === bring); if (a) void serverAct(() => renameAccountOnServer(a.code, a.name, g.id), 'Account moved.').then(r => { if (r) setBring('') }); return } if (act(d => updateAccount(d, bring, { groupId: g.id }), 'Account moved.')) setBring('') }} data-testid="grp-bring-go">Move here</Btn>
+          <Btn perm={['finance', 'create']} disabled={!bring} onClick={() => { if (server) { const a = data.accounts.find(x => x.code === bring); if (a) void serverAct(() => renameAccountOnServer(a.code, a.name, g.id, g.type), 'Account moved.').then(r => { if (r) setBring('') }); return } if (act(d => updateAccount(d, bring, { groupId: g.id }), 'Account moved.')) setBring('') }} data-testid="grp-bring-go">Move here</Btn>
           <Btn perm={['finance', 'create']} onClick={() => openDrawer({ kind: 'account-new', groupId: g.id })} data-testid="grp-new-acc">New account here</Btn>
         </div>
       </Section>
@@ -1171,29 +1174,35 @@ export function GroupForm({ id, parentId }: { id?: string; parentId?: string }) 
         <Section title="Name and place">
           <div className="form-grid">
             <Field label="Group name" required={server}><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} disabled={!edit} data-testid="grp-name" /></Field>
-            <Field label="Under" required={server} hint={`Only ${g.type.toLowerCase()} groups, so its accounts keep their nature.`}>
-              <GroupSelect opts={groupOptions(data, g.type)} value={f.parentId} onChange={v => setF({ ...f, parentId: v })} testid="grp-parent" exclude={inside} /></Field>
+            <Field label="Under" required={server} hint="Any group. Its sub-groups and accounts move with it.">
+              <GroupSelect opts={groupOptions(data)} value={f.parentId} onChange={v => setF(x => ({ ...x, parentId: v }))} testid="grp-parent" exclude={inside} canAdd={server && edit} /></Field>
           </div>
+          {blocked ? <p className="small bad-text" role="alert" data-testid="grp-move-block">{blocked}</p>
+            : toType !== g.type && <p className="small warn-text" role="status" data-testid="grp-move-note">{tf('{name} and its accounts ({n}) change from {from} to {to}. Reports for every period, past ones too, will show them there.', { name: g.name, n: held.length, from: tx(g.type), to: tx(toType) })}</p>}
         </Section>)}
     </Drawer>
   )
 }
 
-/** An existing ledger account: rename it or move it to another group of the same nature. */
+/** An existing ledger account: rename it or move it to any group; its nature follows the group (client, 29 Dec). */
 export function AccountEditForm({ code }: { code: string }) {
   const { act, closeDrawer, data, navigate, can, server, serverAct } = useApp()
   const a = data.accounts.find(x => x.code === code)
   const [f, setF] = useState({ name: a?.name ?? '', groupId: a ? groupOf(data, a).id : '' })
   if (!a) return <Drawer title="Account not found"><p className="muted">No account {code}.</p></Drawer>
+  const type = groupById(data, f.groupId)?.type ?? a.type
+  const blocked = moveBlock(a, type)
   return (
     <Drawer del={{ type: 'account', id: a.code }} title={`${a.code} · ${a.name}`} subtitle={`${groupPath(data, groupOf(data, a).id).join(' › ')} · ${a.type}${a.system ? ' · used by automatic postings' : ''}`}
       footer={<Actions><Btn onClick={() => { ss.set('qanat.glAccount', a.code); closeDrawer(); navigate({ module: 'finance', page: 'ledger' }) }} data-testid="acc-ledger">Open ledger</Btn>
-        <Btn perm={['finance', 'create']} variant="primary" onClick={() => { if (server) { void serverAct(() => renameAccountOnServer(a.code, f.name, f.groupId), 'Account saved.').then(r => { if (r) closeDrawer() }); return } if (act(d => updateAccount(d, a.code, f), 'Account saved.')) closeDrawer() }} data-testid="acc-update">Save</Btn></Actions>}>
+        <Btn perm={['finance', 'create']} variant="primary" disabled={!!blocked} onClick={() => { if (server) { void serverAct(() => renameAccountOnServer(a.code, f.name, f.groupId, type), 'Account saved.').then(r => { if (r) closeDrawer() }); return } if (act(d => updateAccount(d, a.code, f), 'Account saved.')) closeDrawer() }} data-testid="acc-update">Save</Btn></Actions>}>
       <div className="form-grid">
         <Field label="Account name"><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} disabled={!can('finance', 'create')} data-testid="acc-edit-name" /></Field>
-        {server && <Field label="Nature" hint="An account keeps its nature; it moves only between groups of that nature."><input value={a.type} disabled data-testid="acc-edit-type" /></Field>}
-        {<Field label="Under (group)" hint={`Only ${a.type.toLowerCase()} groups: the account's nature stays ${a.type}.`}><GroupSelect opts={groupOptions(data, a.type)} value={f.groupId} onChange={v => setF({ ...f, groupId: v })} testid="acc-edit-group" /></Field>}
+        {server && <Field label="Nature" hint="Follows the group it is under."><input value={type} disabled data-testid="acc-edit-type" /></Field>}
+        {<Field label="Under (group)" hint="Any group. The nature follows the group you choose."><GroupSelect opts={groupOptions(data)} value={f.groupId} onChange={v => setF(x => ({ ...x, groupId: v }))} testid="acc-edit-group" canAdd={server && can('finance', 'create')} /></Field>}
       </div>
+      {blocked ? <p className="small bad-text" role="alert" data-testid="acc-move-block">{blocked}</p>
+        : type !== a.type && <p className="small warn-text" role="status" data-testid="acc-move-note">{tf('{name} changes from {from} to {to}. Reports for every period, past ones too, will show it there.', { name: a.name, from: tx(a.type), to: tx(type) })}</p>}
     </Drawer>
   )
 }

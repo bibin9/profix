@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { seedData } from '../src/lib/seed'
 import { buildIndex } from '../src/lib/engine'
-import { journalFor, profitAndLoss, trialBalance } from '../src/lib/accounting'
+import { balanceSheet, isOtherIncome, journalFor, profitAndLoss, trialBalance } from '../src/lib/accounting'
 import { DIRECT_ROOTS, TYPES, addAccountUnder, createGroup, deleteGroup, groupOf, groupPath, groupTree, suggestLedgerCode, updateAccount, updateGroup } from '../src/lib/coa'
 import { addDays, today } from '../src/lib/util'
 
@@ -25,13 +25,13 @@ test('account groups: nest as deep as you like, rules on names, nature, cycles a
   assert.throws(() => createGroup(d, { name: 'dubai debtors', parentId: 'g-debtors' }), /already exists/)
   assert.throws(() => createGroup(d, { name: 'Petty Cash', parentId: 'g-cash' }), /account name/)
   assert.throws(() => updateGroup(d, dubai.id, { parentId: shop.id }), /under itself/)
-  assert.throws(() => updateGroup(d, dubai.id, { parentId: 'g-indirect-exp' }), /asset group/)
   assert.throws(() => updateGroup(d, 'g-debtors', { name: 'Customers' }), /Primary groups are fixed/)
   // a new ledger under the deepest group takes its nature
   addAccountUnder(d, { code: '1210', name: 'Receivable – Deira Shops', groupId: shop.id })
   const acc = d.accounts.find(a => a.code === '1210')!
   assert.equal(acc.type, 'Asset'); assert.equal(groupOf(d, acc).id, shop.id)
-  assert.throws(() => updateAccount(d, '1210', { groupId: 'g-indirect-exp' }), /asset account/)
+  updateAccount(d, '1210', { groupId: 'g-indirect-exp' }); assert.equal(acc.type, 'Expense', 'any group: its nature follows')
+  updateAccount(d, '1210', { groupId: shop.id }); assert.equal(acc.type, 'Asset')
   assert.throws(() => deleteGroup(d, deira.id), /sub-groups/)
   assert.throws(() => deleteGroup(d, shop.id), /Move the accounts/)
   updateAccount(d, '1210', { groupId: 'g-debtors' })
@@ -96,4 +96,33 @@ test('ledger code from group and sub-group: next free code after the group\'s hi
   }
   // existing codes are never touched
   for (const x of before) assert.ok(d.accounts.some(a => `${a.code}:${a.name}` === x), x)
+})
+
+test('a ledger or a sub-group moves to a group of any nature; the statements follow and still balance; what would break the books is refused', () => {
+  const d = seedData()
+  const from = addDays(today(), -365), to = today()
+  const pl = (o = {}) => { const i = buildIndex(d); return profitAndLoss(i, journalFor(i), from, to, o) }
+  const balanced = () => { const i = buildIndex(d); return balanceSheet(i, journalFor(i), to).balanced }
+  const p0 = pl(), rent = p0.opex.find(r => r.code === '6100')!.amount
+  assert.ok(rent > 0 && balanced())
+  // an expense to an asset group: out of the profit and loss, into the balance sheet
+  updateAccount(d, '6100', { groupId: 'g-loans-adv' })
+  assert.equal(d.accounts.find(a => a.code === '6100')!.type, 'Asset')
+  assert.ok(Math.abs(pl().net - p0.net - rent) < 0.01); assert.ok(balanced())
+  updateAccount(d, '6100', { groupId: 'g-indirect-exp' }); assert.ok(Math.abs(pl().net - p0.net) < 0.01)
+  // a system income account to an expense group, and an income account put under Sales is revenue whatever its code
+  updateAccount(d, '4300', { groupId: 'g-indirect-exp' }); assert.equal(d.accounts.find(a => a.code === '4300')!.type, 'Expense'); assert.ok(balanced())
+  updateAccount(d, '4300', { groupId: 'g-provisions' }); assert.ok(balanced()); updateAccount(d, '4300', { groupId: 'g-indirect-inc' }); assert.equal(d.accounts.find(a => a.code === '4300')!.type, 'Income', 'and back')
+  const other = d.accounts.find(a => a.code === '4100')!
+  assert.equal(isOtherIncome(d, other), true); updateAccount(d, '4100', { groupId: 'g-sales' }); assert.equal(isOtherIncome(d, other), false)
+  // a group takes its sub-groups and accounts with it
+  const staff = d.accountGroups!.find(g => g.name === 'Staff Costs')!, inside = createGroup(d, { name: 'Site Staff', parentId: staff.id })
+  updateGroup(d, staff.id, { parentId: 'g-current-assets' })
+  assert.equal(staff.type, 'Asset'); assert.equal(inside.type, 'Asset')
+  for (const c of ['6400', '6500']) { const a = d.accounts.find(x => x.code === c)!; assert.equal(a.type, 'Asset'); assert.equal(groupOf(d, a).id, staff.id) }
+  assert.ok(balanced())
+  // refused: a bank outside assets, and a kept balance under income or expense; from asset to liability is fine
+  assert.throws(() => updateAccount(d, '1110', { groupId: 'g-loans' }), /bank or cash/)
+  assert.throws(() => updateAccount(d, '1200', { groupId: 'g-indirect-exp' }), /balance PROfix keeps/)
+  updateAccount(d, '1410', { groupId: 'g-duties' }); assert.equal(d.accounts.find(a => a.code === '1410')!.type, 'Liability'); assert.ok(balanced())
 })
