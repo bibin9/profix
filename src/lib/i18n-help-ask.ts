@@ -60,6 +60,8 @@ export const HELP_ASK_AR: Record<string, string> = {
   'From a sales order, use Invoice delivered goods. To sell straight from stock without an order, click New invoice.': 'من أمر البيع استخدم فوترة البضاعة المسلَّمة. وللبيع مباشرة من المخزون بدون أمر اضغط فاتورة جديدة.',
   'How do I put several orders or delivery notes on one invoice?': 'كيف أجمع عدة أوامر أو سندات تسليم في فاتورة واحدة؟',
   'Choose the customer on a new invoice. When two or more orders are waiting, Invoice pending orders together appears.': 'اختر العميل في فاتورة جديدة. عندما ينتظر أمران أو أكثر يظهر خيار فوترة الأوامر المعلقة معاً.',
+  'Why do I not see the pending orders on a new document?': 'لماذا لا أرى الأوامر المعلقة في مستند جديد؟',
+  'Choose the customer or the supplier first. Then only their pending orders are listed.': 'اختر العميل أو المورّد أولاً، ثم تظهر أوامره المعلقة فقط.',
   'A customer returned goods. What do I do?': 'أرجع عميل بضاعة. ماذا أفعل؟',
   'Open the invoice the goods were sold on and click Return goods. The stock comes back and a credit note is made.': 'افتح الفاتورة التي بيعت بها البضاعة واضغط إرجاع البضاعة. تعود الكمية إلى المخزون ويُنشأ إشعار دائن.',
   'Why is a sales order on credit hold?': 'لماذا أمر البيع موقوف بسبب الائتمان؟',

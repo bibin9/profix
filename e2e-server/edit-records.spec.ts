@@ -1,4 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test'
+import { billForOrder } from './pick-order'
 import { forgetBranches } from './branch-memory'
 import { drawer, get, go, list, post, shot, signIn, today, toast, uniq, type Row } from './acceptance-helpers'
 
@@ -147,7 +148,7 @@ test('a purchase bill matched to an order: saved as a draft it has Edit, which o
   const po = await post(page, '/purchase-orders', { supplierId: s.id, wh: 'WH-DXB-MAIN', lines: [{ sku, qty: 10, unitPrice: '10' }] })
   await post(page, `/purchase-orders/${po.id}/confirm`, {}); await post(page, `/purchase-orders/${po.id}/receive`, { lines: [{ lineNo: 1, qty: 6 }] })
   await signIn(page, 'arjun'); await go(page, '/#/finance/bills'); await at(page, 'bill-new').click(); await page.getByRole('tab', { name: 'Match a purchase order' }).click()
-  await at(page, 'bill-po').selectOption(po.id); await at(page, 'bill-ref').fill(`MILL-${n}`); await shot(page, 'bill-1-new'); await at(page, 'bill-save').click()
+  await billForOrder(page, po.id); await at(page, 'bill-ref').fill(`MILL-${n}`); await shot(page, 'bill-1-new'); await at(page, 'bill-save').click()
   await expect(at(page, 'pdraft-view')).toBeVisible(); await themed(at(page, 'pdraft-edit')); await shot(page, 'bill-2-draft-has-edit'); const no = (await at(page, 'pdraft-view').getAttribute('data-no'))!
   await at(page, 'pdraft-edit').click(); await expect(drawer(page)).toContainText('Edit purchase bill draft'); await expect(at(page, 'bill-ref')).toHaveValue(`MILL-${n}`); await expect(at(page, 'bill-po')).toHaveValue(po.id)
   await page.getByLabel(new RegExp(`Bill quantity.*${sku}`)).fill('4'); await shot(page, 'bill-3-edit'); await at(page, 'bill-save').click(); await expect(at(page, 'pdraft-amount')).toContainText('42.00'); await expect(at(page, 'pdraft-view')).toHaveAttribute('data-no', no)
