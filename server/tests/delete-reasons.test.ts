@@ -1,6 +1,7 @@
 // UAT 11 Dec (5b): a document that can't be deleted says the true reason for its state, not "stock is held for it" for all.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import '../src/app.js' // first: it starts the whole app, whose parts need each other
 import { deleteReason } from '../src/routes/records.js'
 
 const dn = { label: 'Delivery note', no: 'DN-2026-00001' }, inv = { label: 'Sales invoice', no: 'INV-2026-00001' }

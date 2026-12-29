@@ -1,6 +1,6 @@
-/* Financial control: cost centres (one per branch plus Head Office), budgets against actuals, period close,
+/* Financial control: profit by branch, department, project and cost centre, budgets against actuals, period close,
    fixed assets with depreciation, and employee expense claims. Ideas follow ERPNext's accounts and HR modules; the code is our own. */
-import type { Asset, Data, ExpenseClaim } from './types'
+import type { Asset, Data, ExpenseClaim, ListValue } from './types'
 import { PostingError, VAT_RATE, assertVatOpen, buildIndex, nextNo, type Index } from './engine'
 import { ACC, addJournal, balances, journalFor, unbilledReceipts, vatPeriods, type JournalEntry } from './accounting'
 import { audit } from './approvals'
@@ -32,20 +32,40 @@ export function costCentres(d: Data, used: Iterable<string> = []) {
   for (const code of used) add(code, values.find(v => v.code === code)?.name ?? code)
   return out
 }
-/** Income and expenses per cost centre for a period. */
-export function pnlByCostCentre(idx: Index, entries: JournalEntry[], from: string, to: string) {
+/** What the columns of the report are. Every line has its branch; a cost centre (a department's, a project's or one added by
+ *  hand) comes on top of it, so each view adds up to the same total. */
+export type CcView = 'branch' | 'department' | 'project' | 'centre'
+/** Lines with no cost centre of the kind shown. */
+export const NONE = '-'
+const madeFor = (d: Data) => new Map((d.lists?.values ?? []).filter(v => v.list === 'cost_centre').map(v => [v.code, v]))
+/** The columns of a view, and the column a line falls in. */
+function viewOf(d: Data, view: CcView) {
+  const id = ccId(d), made = madeFor(d)
+  if (view === 'branch') {
+    return { ccs: d.branches.map(b => ({ id: b.id, name: b.name })), at: (l: { cc?: string; br?: string }, e: { cc?: string }) => l.br ? id(l.br) : id(lineCc(l, e)) }
+  }
+  // a cost centre made with a branch and switched off since only repeats the branch, so it is no cost centre here
+  const shown = (v: ListValue) => (view === 'centre' ? !(v.madeFor === 'branch' && !v.active) : v.madeFor === view)
+  const ccs = [...made.values()].filter(v => v.active && shown(v)).map(v => ({ id: v.code, name: v.name })).sort((a, b) => a.name.localeCompare(b.name))
+  return { ccs, at: (l: { cc?: string }) => { const v = l.cc ? made.get(l.cc) : undefined; return v ? (shown(v) ? v.code : NONE) : view === 'centre' && l.cc && id(l.cc) === l.cc && !d.branches.some(b => b.id === l.cc) ? l.cc : NONE } }
+}
+/** Income and expenses per branch, department, project or cost centre for a period. */
+export function pnlByCostCentre(idx: Index, entries: JournalEntry[], from: string, to: string, view: CcView = 'branch') {
   const acc = new Map(idx.data.accounts.map(a => [a.code, a]))
-  const toId = ccId(idx.data), used = new Set<string>()
+  const v = viewOf(idx.data, view), used = new Set<string>()
   const rows = new Map<string, Record<string, number>>()
   for (const e of entries) {
     if (e.date < from || e.date > to) continue
     for (const l of e.lines) {
       const a = acc.get(l.account); if (!a || (a.type !== 'Income' && a.type !== 'Expense')) continue
-      const cc = toId(lineCc(l, e)); used.add(cc)
+      const cc = v.at(l, e); used.add(cc)
       const r = rows.get(l.account) ?? {}; r[cc] = (r[cc] ?? 0) + (a.type === 'Income' ? l.credit - l.debit : l.debit - l.credit); rows.set(l.account, r)
     }
   }
-  const ccs = costCentres(idx.data, used)
+  // a project can be one of hundreds: only those with amounts have a column. One switched off since still shows its amounts
+  const known = madeFor(idx.data), ccs = view === 'project' ? v.ccs.filter(c => used.has(c.id)) : [...v.ccs]
+  for (const c of used) if (c !== NONE && !ccs.some(x => x.id === c)) ccs.push({ id: c, name: known.get(c)?.name ?? (c === HO ? 'Head Office' : c) })
+  if (view !== 'branch') ccs.push({ id: NONE, name: 'Not assigned' })
   const lines = [...rows].map(([code, v]) => ({ code, name: acc.get(code)!.name, type: acc.get(code)!.type, by: Object.fromEntries(ccs.map(c => [c.id, round2(v[c.id] ?? 0)])), total: round2(Object.values(v).reduce((s, x) => s + x, 0)) }))
     .sort((a, b) => a.code.localeCompare(b.code))
   const tot = (type: 'Income' | 'Expense') => Object.fromEntries(ccs.map(c => [c.id, round2(lines.filter(l => l.type === type).reduce((s, l) => s + l.by[c.id], 0))]))
@@ -73,13 +93,17 @@ export function budgetVsActual(idx: Index, entries: JournalEntry[], year: string
   for (const e of entries) {
     if (e.date < fy.from || e.date > to) continue
     for (const l of e.lines) { const a = acc.get(l.account); if (!a || (a.type !== 'Expense' && a.type !== 'Income')) continue
-      if (cc !== 'all' && toId(lineCc(l, e)) !== cc) continue
+      // a branch's budget counts all that is spent there; a cost centre's, what is booked on it
+      if (cc !== 'all' && toId(lineCc(l, e)) !== cc && l.br !== cc) continue
       actual.set(l.account, (actual.get(l.account) ?? 0) + (a.type === 'Income' ? l.credit - l.debit : l.debit - l.credit)) }
   }
   const budgets = (d.budgets ?? []).filter(b => b.year === year && (cc === 'all' ? true : b.cc === cc))
   const codes = new Set([...budgets.map(b => b.account), ...[...actual.keys()].filter(c => acc.get(c)?.type === 'Expense')])
   return [...codes].map(code => {
-    const budget = round2(budgets.filter(b => b.account === code && (cc === 'all' || b.cc === cc)).reduce((s, b) => s + b.amount, 0))
+    // the same money can be budgeted by branch and again by department: the company's budget is one of the two, the larger
+    const sum = (of: (b: { cc: string }) => boolean) => budgets.filter(b => b.account === code && of(b)).reduce((s, b) => s + b.amount, 0)
+    const byBranch = (b: { cc: string }) => b.cc === HO || d.branches.some(x => x.id === b.cc)
+    const budget = round2(cc === 'all' ? sum(b => b.cc === 'all') + Math.max(sum(byBranch), sum(b => b.cc !== 'all' && !byBranch(b))) : sum(b => b.cc === cc))
     const toDate = round2(budget * share), act = round2(actual.get(code) ?? 0)
     const income = acc.get(code)?.type === 'Income'
     const variance = round2(income ? act - toDate : toDate - act)
