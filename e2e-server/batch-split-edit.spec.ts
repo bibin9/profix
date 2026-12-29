@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { forgetBranches } from './branch-memory'
-import { drawer, go, kept, KEEPER, KPW, list, makeKeeper, post, shot, signIn, submit, uniq, type Row } from './acceptance-helpers'
+import { at, batchesDone, closeBatchList, drawer, go, KEEPER, kept, KPW, list, makeKeeper, openBatches, openBatchList, post, shot, signIn, submit, uniq, type Row } from './acceptance-helpers'
 
 /* 27 Dec (client: "GRN edit opens as a popup, I want it full screen", and "of 500 items 200 are one batch, 100 another, the rest a
    third, each with its own expiry"): Edit of a receipt or a delivery made from its order fills the screen, and one line takes
@@ -13,9 +13,8 @@ const n = uniq(), day = (d: number) => new Date(Date.now() + 4 * 3600000 + d * 8
 const SHJ = 'WH-SHJ', DXB = 'WH-DXB-MAIN'
 let paint = '', grout = '', po: Row, po2: Row, multi: Row[], phone: Row, grnNo = ''
 
-const at = (page: Page, id: string) => page.getByTestId(id)
 const lots = async (page: Page, sku: string, wh: string) => Object.fromEntries((await list(page, `/stock/batches?sku=${sku}&wh=${wh}`)).filter(b => Number(b.onHand)).map(b => [b.batchNo, [Number(b.onHand), b.expiryDate ? String(b.expiryDate).slice(0, 10) : null]]))
-const add = async (page: Page, sku: string, qty: number) => { await page.getByTestId('line-add-item').last().selectOption(sku); await at(page, `qty-${sku}`).fill(String(qty)) }
+const add = async (page: Page, sku: string, qty: number) => { await batchesDone(page); await page.getByTestId('line-add-item').last().selectOption(sku); await at(page, `qty-${sku}`).fill(String(qty)) }
 /** One batch of a line: its place (1 is the first), its number, quantity and expiry. */
 const part = async (page: Page, start: string, id: string, i: number, batch: string, qty?: number, exp?: string) => {
   const end = i > 1 ? `${id}-${i}` : id
@@ -55,30 +54,31 @@ test('Warehouse: 500 received as 200, 100 and 200, each batch with its own expir
   const save = at(page, 'review-post'), gap = at(page, 'review-lot-gap'), sum = at(page, `review-lot-sum-${paint}`)
   await part(page, 'review', paint, 1, `A-${n}`, undefined, day(100)); await expect(gap).toHaveCount(0); await expect(save).toBeEnabled()
   await at(page, `review-lot-add-${paint}`).click()
-  await expect(at(page, `review-lotqty-${paint}`)).toHaveValue('500'); await expect(gap).toContainText('enter the number of batch 2, or remove it'); await expect(save).toBeDisabled(); await shot(page, '01-warehouse-second-batch')
-  await at(page, `review-lotqty-${paint}`).fill('200'); await expect(at(page, `review-lotqty-${paint}-2`)).toHaveValue('300') // the last takes the rest
+  await openBatches(page, `review-lotqty-${paint}`); await expect(at(page, `review-lotqty-${paint}`)).toHaveValue('500'); await expect(gap).toContainText('enter the number of batch 2, or remove it'); await expect(save).toBeDisabled(); await shot(page, '01-warehouse-second-batch')
+  await at(page, `review-lotqty-${paint}`).fill('200'); await openBatches(page, `review-lotqty-${paint}-2`); await expect(at(page, `review-lotqty-${paint}-2`)).toHaveValue('300') // the last takes the rest
   await part(page, 'review', paint, 2, `a-${n}`, undefined, day(150)); await expect(gap).toContainText(`batch A-${n} is entered twice`)
   await part(page, 'review', paint, 2, `B-${n}`, 100); await expect(gap).toContainText('the batches add up to 300 of 500'); await expect(sum).toHaveText('300 of 500 in batches'); await expect(save).toBeDisabled(); await shot(page, '02-warehouse-200-short')
-  await at(page, `review-lot-add-${paint}`).click(); await expect(at(page, `review-lotqty-${paint}-3`)).toHaveValue('200')
+  await at(page, `review-lot-add-${paint}`).click(); await openBatches(page, `review-lotqty-${paint}-3`); await expect(at(page, `review-lotqty-${paint}-3`)).toHaveValue('200')
   await part(page, 'review', paint, 3, `C-${n}`); await expect(gap).toContainText(`enter the expiry date of batch C-${n}`)
   await part(page, 'review', paint, 3, `C-${n}`, undefined, day(200)); await expect(gap).toHaveCount(0); await expect(sum).toHaveText('500 of 500 in batches'); await shot(page, '03-warehouse-three-batches')
   await at(page, `review-lotqty-${paint}-2`).fill('350'); await expect(gap).toContainText('add up to 550, more than the 500 coming in'); await at(page, `review-lotqty-${paint}-2`).fill('100')
   await save.click(); await kept(page, '04-warehouse-three-batches')
-  for (const [b, q] of [['A', 200], ['B', 100], ['C', 200]] as const) await expect(at(page, 'pdraft-view')).toContainText(new RegExp(`${b}-${n}.*${q}|${q}.*${b}-${n}`))
+  await openBatchList(page, `pdraft-lot-${paint}`); for (const [i, b, q] of [[0, 'A', 200], [1, 'B', 100], [2, 'C', 200]] as const) { await expect(at(page, `pdraft-lot-${paint}`).nth(i)).toContainText(`${b}-${n}`); await expect(at(page, `pdraft-lot-${paint}`).nth(i)).toContainText(String(q)) }
+  await shot(page, '04b-warehouse-draft-batches'); await closeBatchList(page)
   // Edit of the draft fills the screen, with every batch
   await at(page, 'pdraft-edit').click(); await full(page)
-  for (const [i, b, q] of [['', 'A', '200'], ['-2', 'B', '100'], ['-3', 'C', '200']] as const) { await expect(at(page, `review-batch-${paint}${i}`)).toHaveValue(`${b}-${n}`); await expect(at(page, `review-lotqty-${paint}${i}`)).toHaveValue(q) }
+  for (const [i, b, q] of [['', 'A', '200'], ['-2', 'B', '100'], ['-3', 'C', '200']] as const) { await openBatches(page, `review-batch-${paint}${i}`); await expect(at(page, `review-batch-${paint}${i}`)).toHaveValue(`${b}-${n}`); await openBatches(page, `review-lotqty-${paint}${i}`); await expect(at(page, `review-lotqty-${paint}${i}`)).toHaveValue(q) }
   await shot(page, '05-warehouse-edit-draft-full-screen')
   // a batch taken off: the last one left takes its quantity
-  await at(page, `review-lot-drop-${paint}-2`).click(); await expect(at(page, `review-lotqty-${paint}-2`)).toHaveValue('300'); await expect(gap).toHaveCount(0); await at(page, `review-lot-add-${paint}`).click(); await at(page, `review-lotqty-${paint}-2`).fill('200'); await part(page, 'review', paint, 3, `B-${n}`, 100, day(150))
+  await at(page, `review-lot-drop-${paint}-2`).click(); await openBatches(page, `review-lotqty-${paint}-2`); await expect(at(page, `review-lotqty-${paint}-2`)).toHaveValue('300'); await expect(gap).toHaveCount(0); await at(page, `review-lot-add-${paint}`).click(); await at(page, `review-lotqty-${paint}-2`).fill('200'); await part(page, 'review', paint, 3, `B-${n}`, 100, day(150))
   await at(page, 'review-post').click(); await kept(page, '06-warehouse-edited'); grnNo = await submit(page, '07-warehouse')
   expect(await lots(page, paint, SHJ)).toEqual({ [`A-${n}`]: [200, day(100)], [`B-${n}`]: [100, day(150)], [`C-${n}`]: [200, day(200)] })
-  await openGRN(page, grnNo); await expect(at(page, `grn-lot-${paint}`).first()).toContainText(`A-${n}`); await shot(page, '08-warehouse-receipt-shows-batches')
+  await openGRN(page, grnNo); await openBatchList(page, `grn-lot-${paint}`); await expect(at(page, `grn-lot-${paint}`).first()).toContainText(`A-${n}`); await shot(page, '08-warehouse-receipt-shows-batches')
 })
 
 test('Owner: Edit of the posted receipt fills the screen; quantities, a batch number and an expiry date are corrected', async ({ page }) => {
   await signIn(page, 'layla'); await openGRN(page, grnNo); await edit(page); await full(page)
-  await expect(drawer(page).locator('h2').first()).toContainText(`Edit ${grnNo}`); await expect(at(page, `review-batch-${paint}-3`)).not.toHaveValue(''); await shot(page, '09-owner-edit-receipt-full-screen')
+  await expect(drawer(page).locator('h2').first()).toContainText(`Edit ${grnNo}`); await openBatches(page, `review-batch-${paint}-3`); await expect(at(page, `review-batch-${paint}-3`)).not.toHaveValue(''); await shot(page, '09-owner-edit-receipt-full-screen')
   await part(page, 'review', paint, 1, `A-${n}`, 150, day(105)); await part(page, 'review', paint, 2, `C2-${n}`, 250)
   await expect(at(page, 'review-lot-gap')).toHaveCount(0); await shot(page, '10-owner-edit-receipt-changed')
   await at(page, 'review-post').click(); await expect(at(page, 'review-post')).toHaveCount(0); await expect(drawer(page).locator('h2').first()).toContainText(grnNo); await shot(page, '11-owner-receipt-after-edit')
@@ -94,12 +94,12 @@ test('Dubai storekeeper: part of an order with another item beside it, edited fu
   await at(page, 'po-receive').click(); await at(page, `review-qty-${paint}`).fill('25'); await part(page, 'review', paint, 1, `D-${n}`, undefined, day(90))
   await at(page, 'review-extra-lots').scrollIntoViewIfNeeded(); await shot(page, '13-dubai-part-of-order'); await at(page, 'review-post').click(); await kept(page, '14-dubai')
   await at(page, 'pdraft-edit').click(); await full(page); await expect(at(page, `review-qty-${paint}`)).toHaveValue('25')
-  await expect(at(page, `qty-${grout}`)).toHaveValue('9'); await expect(at(page, `line-batch-${grout}-2`)).toHaveValue(`G2-${n}`); await shot(page, '15-dubai-edit-full-screen')
-  await at(page, `qty-${grout}`).fill('11'); await expect(at(page, `line-lotqty-${grout}-2`)).toHaveValue('6')
+  await expect(at(page, `qty-${grout}`)).toHaveValue('9'); await openBatches(page, `line-batch-${grout}-2`); await expect(at(page, `line-batch-${grout}-2`)).toHaveValue(`G2-${n}`); await shot(page, '15-dubai-edit-full-screen')
+  await at(page, `qty-${grout}`).fill('11'); await openBatches(page, `line-lotqty-${grout}-2`); await expect(at(page, `line-lotqty-${grout}-2`)).toHaveValue('6')
   await at(page, 'review-post').click(); await kept(page, '16-dubai'); const no = await submit(page, '17-dubai')
   expect(await lots(page, grout, DXB)).toEqual({ [`G1-${n}`]: [5, null], [`G2-${n}`]: [6, null] }); expect(await lots(page, paint, DXB)).toEqual({ [`D-${n}`]: [25, day(90)] })
   // and once posted, by the Owner
-  await signIn(page, 'layla'); await openGRN(page, no); await edit(page); await full(page); await expect(at(page, `line-batch-${grout}`)).not.toHaveValue(''); await shot(page, '18-owner-edit-with-extra-item')
+  await signIn(page, 'layla'); await openGRN(page, no); await edit(page); await full(page); await openBatches(page, `line-batch-${grout}`); await expect(at(page, `line-batch-${grout}`)).not.toHaveValue(''); await shot(page, '18-owner-edit-with-extra-item')
   await at(page, `review-qty-${paint}`).fill('20'); await at(page, 'review-post').click(); await expect(at(page, 'review-post')).toHaveCount(0)
   expect(await lots(page, paint, DXB)).toEqual({ [`D-${n}`]: [20, day(90)] }); expect(await lots(page, grout, DXB)).toEqual({ [`G1-${n}`]: [5, null], [`G2-${n}`]: [6, null] })
 })
@@ -111,7 +111,7 @@ test('Warehouse: two orders on one receipt, a line of it in two batches; Edit fi
   await at(page, `grn-multi-lot-add-${a}`).click(); await part(page, 'grn-multi', a, 1, `M1-${n}`, 10, day(60)); await part(page, 'grn-multi', a, 2, `M2-${n}`, undefined, day(70)); await part(page, 'grn-multi', b, 1, `M3-${n}`)
   await at(page, 'grn-multi-lines').scrollIntoViewIfNeeded(); expect(await at(page, 'grn-multi-lines').evaluate(t => t.getBoundingClientRect().right), 'no column runs off the screen').toBeLessThanOrEqual(1440); await shot(page, '19-warehouse-two-orders'); await at(page, 'grn-multi-save').click(); await kept(page, '20-warehouse-two-orders'); const no = await submit(page, '21-warehouse-two-orders')
   const now = await lots(page, paint, SHJ); expect([now[`M1-${n}`], now[`M2-${n}`]]).toEqual([[10, day(60)], [20, day(70)]])
-  await signIn(page, 'layla'); await openGRN(page, no); await edit(page); await expect(at(page, `grn-multi-batch-${a}-2`)).toHaveValue(`M2-${n}`); await expect(page.locator('.modal')).toHaveCount(0); await shot(page, '22-owner-edit-two-orders')
+  await signIn(page, 'layla'); await openGRN(page, no); await edit(page); await openBatches(page, `grn-multi-batch-${a}-2`); await expect(at(page, `grn-multi-batch-${a}-2`)).toHaveValue(`M2-${n}`); await batchesDone(page); await expect(page.locator('.modal')).toHaveCount(0); await shot(page, '22-owner-edit-two-orders')
   await at(page, `grn-multi-lotqty-${a}`).fill('12'); await at(page, `grn-multi-lotqty-${a}-2`).fill('18'); await at(page, 'grn-multi-save').click(); await expect(at(page, 'grn-multi-save')).toHaveCount(0)
   const then = await lots(page, paint, SHJ); expect([then[`M1-${n}`], then[`M2-${n}`]]).toEqual([[12, day(60)], [18, day(70)]])
 })
@@ -166,11 +166,11 @@ test.describe('on a phone', () => {
   }
   test('Warehouse: three batches received, then Edit full screen', async ({ page }) => {
     await signIn(page, 'yousuf'); await openPO(page, phone.docNo); await at(page, 'po-receive').click()
-    for (const i of [1, 2]) { await at(page, `review-lot-add-${paint}`).click(); await expect(at(page, `review-batch-${paint}-${i + 1}`)).toBeVisible() }
+    for (const i of [1, 2]) { await at(page, `review-lot-add-${paint}`).click(); await openBatches(page, `review-batch-${paint}-${i + 1}`); await expect(at(page, `review-batch-${paint}-${i + 1}`)).toBeVisible() }
     await part(page, 'review', paint, 1, `P1-${n}`, 200, day(100)); await part(page, 'review', paint, 2, `P2-${n}`, 100, day(150)); await part(page, 'review', paint, 3, `P3-${n}`, undefined, day(200))
     await boxes(page, 'review', paint, 3, 'p01-warehouse-three-batches'); await at(page, 'review-post').click(); await kept(page, 'p02-warehouse'); await at(page, 'pdraft-edit').click(); await full(page); await shot(page, 'p03-warehouse-edit-top')
     await boxes(page, 'review', paint, 3, 'p04-warehouse-edit-full-screen'); await at(page, 'review-post').click(); await kept(page, 'p05-warehouse'); const no = await submit(page, 'p06-warehouse')
-    await openGRN(page, no); await at(page, `grn-lot-${paint}`).first().scrollIntoViewIfNeeded(); expect((await at(page, `grn-lot-${paint}`).first().boundingBox())!.width, 'a batch has a row of its own').toBeGreaterThan(250); await shot(page, 'p07-warehouse-receipt')
+    await openGRN(page, no); await openBatchList(page, `grn-lot-${paint}`); expect((await at(page, `grn-lot-${paint}`).first().boundingBox())!.width, 'a batch has a row of its own').toBeGreaterThan(250); await shot(page, 'p07-warehouse-receipt')
     await signIn(page, 'layla'); await openGRN(page, no); await edit(page); await full(page); await boxes(page, 'review', paint, 3, 'p08-owner-edit-posted')
   })
   test('Dubai storekeeper and Finance: receipt without an order, count and bill', async ({ page }) => {

@@ -110,7 +110,7 @@ async function buy(page: Page, route: 'menu' | 'in place', ref: string) {
   await m.click(dr.getByRole('button', { name: 'Save', exact: true }))
   const ask = page.getByTestId('buy-confirm-issue'); if (await ask.isVisible({ timeout: 2500 }).catch(() => false)) await m.click(ask)
   await expect(toast(page)).toContainText(/Purchase order PO-\d{4}-\d{5} issued/)
-  const po = (await api<{ id: string; docNo: string }[]>(page, '/purchase-orders'))[0]!
+  const po = (await api<{ id: string; docNo: string; supplierId: string }[]>(page, '/purchase-orders'))[0]!
   await m.stage('order issued')
   if (route === 'menu') { await closeAll(m); await m.menu('transactions', 'Purchase', 'Purchase Order'); await m.click(page.getByRole('row', { name: new RegExp(po.docNo) }).first()) }
   await m.click(page.getByTestId('po-receive'))
@@ -119,7 +119,7 @@ async function buy(page: Page, route: 'menu' | 'in place', ref: string) {
   await m.stage('goods received')
   if (route === 'menu') {
     await closeAll(m); await m.menu('transactions', 'Purchase', 'Purchase Bill'); await m.click(page.getByTestId('bill-new'))
-    await m.pick(page.getByTestId('bill-po'), po.id)
+    await m.pick(page.getByTestId('bill-po-supplier'), po.supplierId); await m.pick(page.getByTestId('bill-po'), po.id)
   } else await m.click(page.getByTestId('po-bill'))
   await m.type(page.getByTestId('bill-ref'), ref)
   await m.click(page.getByTestId('bill-save'))
@@ -200,7 +200,9 @@ async function quoteToOrder(page: Page, route: 'menu' | 'in place') {
     // the customer said yes on the phone: the order is raised from the Sales Order screen, copying the quotation
     await closeAll(m); await m.menu('transactions', 'Sales', 'Sales Order')
     await m.click(page.getByRole('button', { name: /New sales order/ }).first())
+    await m.pick(page.getByTestId('so-customer'), { label: 'Blue Dhow Hospitality Group' }) // 28 Dec: their quotations show once they are chosen
     const pickQ = page.getByTestId('so-copy-quote-pick')
+    await expect(pickQ).toBeVisible()
     const label = (await pickQ.locator('option').allTextContents()).find(o => o.startsWith(qt))!
     await m.pick(pickQ, { label })
   } else { await m.click(page.getByTestId('quote-accept')); await m.click(page.getByTestId('qa-continue')) } // 21 Dec: which lines were accepted (all, by default)

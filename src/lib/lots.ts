@@ -10,7 +10,7 @@ export interface LotPart { batch: string; mfg?: string; expiry?: string; qty?: s
 /** The batch a line comes in with, and the others when it came in several. */
 export interface Lot extends LotPart { more?: LotPart[] }
 /** A batch as a posted document's line gives it. */
-export interface SavedLot { batchNo: string; qty: string | number; expiryDate?: string | null }
+export interface SavedLot { batchNo: string; qty?: string | number; expiryDate?: string | null }
 /** A line coming into stock, with its batch if one was typed. */
 export interface LotLine { sku: string; qty: number; lot?: Lot; /** the document it is on, where several are received together */ on?: string }
 
@@ -76,3 +76,7 @@ export const lotSaid = (b: { batchNo?: string; expiryDate?: string | null; qty?:
   const said = b.expiryDate ? tf('Batch {no}, expires {date}', { no: b.batchNo, date: day(b.expiryDate) }) : tf('Batch {no}', { no: b.batchNo })
   return several && b.qty !== undefined ? `${said} × ${it ? qtyInPacks(it, Number(b.qty)) : fmtQty(Number(b.qty))}` : said
 }
+
+/** Nearest expiry on top; a batch without a date comes last. */
+export const nearestExpiry = <T extends { expiryDate?: string | null }>(list: readonly T[]): T[] =>
+  [...list].sort((a, b) => (a.expiryDate || '9999').localeCompare(b.expiryDate || '9999'))

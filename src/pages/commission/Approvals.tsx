@@ -7,21 +7,24 @@ import { t, tAttr, tCount, tf } from '../../lib/i18n'
 import { useOnReportBar, usePageExport } from '../../lib/exportActions'
 import { useSelection } from '../../components/Selection'
 import { DataTable } from '../../components/DataTable'
+import { DocNotes, useNotesWaiting } from '../../components/DocNotes'
 import { Btn, KV, Modal, PageHeader, Section } from '../../components/ui'
 import { aed, EarningsTable, n, ReasonPop, Status, useRead, waitText } from './parts'
 
 const LABEL: Record<string, string> = { submit: 'Submit', approve: 'Approve', reject: 'Reject', refresh: 'Bring up to date', recall: 'Take back', discard: 'Delete' }
 const SAID: Record<string, string> = { submit: '{no} submitted.', approve: '{no} approved.', reject: '{no} rejected.', refresh: '{no} is up to date.', recall: '{no} is a draft again.', discard: '{no} deleted.' }
-const ORDER = ['approve', 'submit', 'refresh', 'reject', 'recall', 'discard']
+const ORDER = ['approve', 'submit', 'refresh', 'reject', 'recall']
 /** One sheet: what is on it, and the next step. Also opened from My Tasks and from the bell. */
 export function SheetPop({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged?: () => void }) {
   const { serverAct, busy } = useApp(), [s, again] = useRead(() => com.sheet(id), [id]), [ask, setAsk] = useState<'reject' | 'discard' | null>(null)
   if (!s) return <Modal title="Commission sheet" onClose={onClose} actions={<Btn onClick={onClose}>Close</Btn>}><p>{t(waitText(s, ''))}</p></Modal>
   const step = (what: string, reason = '') => void serverAct(() => com.sheetStep(id, what, reason), r => what === 'submit' && r.sheet?.approval?.status === 'pending' ? tf('{no} submitted. It waits for an approval first.', { no: s.docNo }) : tf(SAID[what]!, { no: s.docNo })).then(r => { if (r) { setAsk(null); onChanged?.(); if (r.sheet) void again(); else onClose() } })
-  return <Modal entry title={`${s.docNo} · ${s.salesman}`} onClose={onClose} testid="cv-pop" actions={<>{ORDER.filter(a => s.actions.includes(a)).map(a => <Btn key={a} variant={a === 'approve' || a === 'submit' ? 'primary' : a === 'reject' || a === 'discard' ? 'danger' : 'default'} disabled={busy || (a === 'submit' && s.changed)} title={a === 'submit' && s.changed ? t('Bring it up to date first.') : undefined} onClick={() => a === 'reject' || a === 'discard' ? setAsk(a) : step(a)} data-testid={`cv-${a}`}>{LABEL[a]}</Btn>)}<Btn onClick={onClose}>Close</Btn></>}>
+  return <Modal entry title={`${s.docNo} · ${s.salesman}`} onClose={onClose} testid="cv-pop" remove={s.actions.includes('discard') && <Btn variant="danger" disabled={busy} onClick={() => setAsk('discard')} data-testid="cv-discard">{LABEL.discard}</Btn>}
+    actions={<>{ORDER.filter(a => s.actions.includes(a)).map(a => <Btn key={a} variant={a === 'approve' || a === 'submit' ? 'primary' : a === 'reject' ? 'danger' : 'default'} disabled={busy || (a === 'submit' && s.changed)} title={a === 'submit' && s.changed ? t('Bring it up to date first.') : undefined} onClick={() => a === 'reject' ? setAsk(a) : step(a)} data-testid={`cv-${a}`}>{LABEL[a]}</Btn>)}<Btn onClick={onClose}>Close</Btn></>}>
     <KV items={[['Status', <Status is={s.status} />], ['Salesman', s.salesman], ['Date', fmtDate(s.date)], ['Commission', <b data-testid="cv-total">{aed(s.total)}</b>], ['Prepared by', s.createdByName ?? '—'], ...(s.submittedByName ? [['Submitted by', s.submittedByName] as [string, string]] : []), ...(s.decidedByName ? [[s.status === 'Rejected' ? 'Rejected by' : 'Approved by', `${s.decidedByName}, ${fmtDate((s.decidedAt ?? '').slice(0, 10))}`] as [string, string]] : []), ...(s.note ? [['Note', s.note] as [string, string]] : []), ...(s.reason ? [['Reason', s.reason] as [string, string]] : []), ...(s.journals.length ? [['Journal', s.journals.join(', ')] as [string, string]] : [])]} />
     {s.approval?.message && <p className="small" data-testid="cv-waits">{s.approval.message}</p>}{s.changed && <p className="cm-wrong" data-testid="cv-changed">{t('The figures changed since this sheet was prepared. Bring it up to date, then submit it.')}</p>}
     <EarningsTable testid="cv-lines" rows={s.lines} cols={['no', 'date', 'customer', 'policy', 'period', 'sales', 'calculated', 'released', 'amount', 'eligibility']} empty={t('Nothing is on this sheet.')} />
+    <DocNotes kind="commission_sheet" id={id} />
     {ask === 'reject' && <ReasonPop title={tf('Reject {no}?', { no: s.docNo })} button="Reject" danger busy={busy} onClose={() => setAsk(null)} onOk={r => step('reject', r)} />}
     {ask === 'discard' && <Modal title={tf('Delete {no}?', { no: s.docNo })} onClose={() => setAsk(null)} actions={<><Btn onClick={() => setAsk(null)}>Cancel</Btn><Btn variant="danger" disabled={busy} onClick={() => step('discard')} data-testid="cv-discard-ok">Delete</Btn></>}><p>{t('The commission on it is ready for approval again.')}</p></Modal>}
   </Modal>
@@ -33,6 +36,7 @@ export function CommissionApprovals() {
   const exportBtn = usePageExport({ allow: !!got?.rights.export, onBar, testid: 'cv-export' }), able = (step: string) => chosen.filter(s => s.actions.includes(step) && !(step === 'submit' && s.changed))
   const many = (step: 'submit' | 'approve' | 'reject', reason = '') => { const go = able(step); void serverAct(() => com.sheetsStep(go.map(s => s.id), step, reason), r => { const bad = r.results.filter(x => !x.ok); return `${tf('{done} of {n} done.', { done: r.done, n: go.length })}${bad.length ? ` ${bad.map(x => `${x.docNo}: ${x.problem}`).join(' ')}` : ''}` }).then(r => { if (r) { setAsk(null); sel.clear(); void reload() } }) }
   const can = rows.some(s => s.actions.some(a => ['submit', 'approve'].includes(a)))
+  useNotesWaiting('commission_sheet', setOpen)
   return <div data-testid="cv-page"><PageHeader title="Commission Approvals" subtitle={<span className="muted">{t('Approved commission is owed to the salesman and can be paid.')}</span>} actions={exportBtn} />
     <div className="toolbar slim cm-bar"><div className="seg" role="tablist" aria-label={tAttr('Commission sheets')}>{TABS.map(x => <button key={x} role="tab" type="button" aria-selected={tab === x} className={tab === x ? 'on' : ''} onClick={() => { setTab(x); sel.clear() }} data-testid={`cv-tab-${x.toLowerCase().replace(' ', '-')}`}>{t(x)} ({all.filter(s => inTab(s, x)).length})</button>)}</div>
       {chosen.length > 0 && <>{able('submit').length > 0 && <Btn size="sm" variant="primary" disabled={busy} onClick={() => many('submit')} data-testid="cv-many-submit">{tf('Submit {n}', { n: able('submit').length })}</Btn>}{able('approve').length > 0 && <><Btn size="sm" variant="primary" disabled={busy} onClick={() => setAsk('approve')} data-testid="cv-many-approve">{tf('Approve {n}', { n: able('approve').length })}</Btn><Btn size="sm" variant="danger" disabled={busy} onClick={() => setAsk('reject')} data-testid="cv-many-reject">{tf('Reject {n}', { n: able('reject').length })}</Btn></>}</>}</div>

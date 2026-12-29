@@ -1,5 +1,5 @@
 import type { Tx } from './db.js'
-import { PRIMARY_GROUPS } from './routes/coa.js'
+import { PRIMARY_GROUPS } from './primaryGroups.js'
 
 /* Ledger codes come from the group (and sub-group) a new account goes under, so nobody types one in. The rule matches the
    screens' preview (src/lib/coa.ts suggestLedgerCode): the next free code after the highest one already in the group, its
@@ -83,12 +83,34 @@ export async function nextLedgerCodeIn(tx: Tx, companyId: string, groupId: strin
   return nextLedgerCode(accounts, groups, groupId)
 }
 
+type PlAccount = { code: string; type: string; groupId: string | null; itemUse?: string[] | null }
+/** Where the profit and loss shows an income or expense account, as the screens do: the group chosen for it decides, also for a
+ *  ledger items use. Income with no group chosen goes by its code (from 4100 it is other income), unless items keep their sales on it. */
+export async function plPlace(tx: Tx, companyId: string) {
+  const roots = await ledgerRoots(tx, companyId)
+  return (a: PlAccount): 'revenue' | 'cost' | 'other' | 'expense' => {
+    const root = roots.of(a.code, a.type, a.groupId)
+    if (a.type === 'Income') {
+      return (roots.chosen(a.type, a.groupId) ? ['g-sales', 'g-direct-inc'].includes(root) : a.code < '4100' || a.itemUse?.some(k => k === 'sales' || k === 'sales_return')) ? 'revenue' : 'other'
+    }
+    return ['g-purchase', 'g-direct-exp'].includes(root) ? 'cost' : 'expense'
+  }
+}
+/** The operating expense accounts: every expense that is not cost of sales. */
+export async function operatingExpenses(tx: Tx, companyId: string): Promise<string[]> {
+  const place = await plPlace(tx, companyId)
+  return (await tx.query<PlAccount>(`SELECT code, type, group_id AS "groupId", item_use AS "itemUse" FROM account WHERE company_id=$1 AND type='Expense'`, [companyId])).rows.filter(a => place(a) === 'expense').map(a => a.code)
+}
+
 /** The main group (Sales Accounts, Direct Expenses …) an account is filed under, following its sub-groups up. */
 export async function ledgerRoots(tx: Tx, companyId: string) {
   const own = new Map((await tx.query<CodeGroup>('SELECT id, name, parent_id AS "parentId", type FROM account_group WHERE company_id=$1', [companyId])).rows.map(g => [g.id, g]))
+  const chosen = (type: string, groupId: string | null): groupId is string => !!groupId && (PRIMARY_GROUPS[groupId] ?? own.get(groupId)?.type) === type
   return {
+    /** Is it filed under a group chosen for it (and not only by its code)? */
+    chosen,
     of(code: string, type: string, groupId: string | null): string {
-      let id = groupId && (PRIMARY_GROUPS[groupId] ?? own.get(groupId)?.type) === type ? groupId
+      let id = chosen(type, groupId) ? groupId
         : DEFAULT_BY_CODE.find(([re, g]) => re.test(code) && PRIMARY_GROUPS[g] === type)?.[1] ?? FALLBACK[type]!
       for (const seen = new Set<string>(); !seen.has(id);) { seen.add(id); id = PRIMARY_PARENT[id] ?? own.get(id)?.parentId ?? id }
       return id
