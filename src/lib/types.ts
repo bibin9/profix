@@ -537,6 +537,10 @@ export interface BuilderSpec {
   from?: string; to?: string; groupBy: string; chart: 'none' | 'bar' | 'line' | 'pie'; sort?: { key: string; dir: 'asc' | 'desc' } | null
   /** More grouping levels under groupBy, each with subtotals, and whether the records show under their group (detailed) or only the totals (summary). */
   thenBy?: string[]; detail?: boolean
+  /** 29 Dec: only the first groups (or records) in the report's order, such as the top 20 customers. */
+  top?: number
+  /** 29 Dec: each group against the same dates a year before, or the period just before. */
+  compare?: 'last-year' | 'previous' | null
   /** Which numeric column the chart plots ('count' for the number of records). Blank: the first numeric column, as before. */
   chartOf?: string
   /** Which numeric columns get a footer and subtotal sum (blank: all). */

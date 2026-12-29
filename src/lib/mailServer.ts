@@ -37,3 +37,7 @@ export const resetMailTemplateOnServer = (docType: MailDocType) => api<{ standar
 export const fillTemplate = (text: string, v: TemplateVars) => text.replace(/\{(\w+)\}/g, (_m, k: string) => v[k as keyof TemplateVars] ?? '')
 export const sendDocMailOnServer = (b: { docType: MailDocType; docId: string; to: string; cc?: string; subject: string; body: string; filename: string; pdf: Uint8Array }) =>
   api<{ sent: boolean; to: string[]; from: string }>('POST', '/mail/send', { docType: b.docType, docId: b.docId, to: b.to, ...(b.cc?.trim() ? { cc: b.cc.trim() } : {}), subject: b.subject, body: b.body, filename: b.filename, pdf: toBase64(b.pdf) })
+/** 29 Dec: a report, with its PDF, its Excel file or both. */
+export const sendReportMailOnServer = (b: { title: string; to: string; cc?: string; subject: string; body: string; pdf?: { name: string; bytes: Uint8Array } | null; excel?: { name: string; bytes: Uint8Array } | null }) =>
+  api<{ sent: boolean; to: string[]; from: string }>('POST', '/mail/report', { title: b.title, to: b.to, ...(b.cc?.trim() ? { cc: b.cc.trim() } : {}), subject: b.subject, body: b.body,
+    ...(b.pdf ? { pdf: { filename: b.pdf.name, content: toBase64(b.pdf.bytes) } } : {}), ...(b.excel ? { excel: { filename: b.excel.name, content: toBase64(b.excel.bytes) } } : {}) })

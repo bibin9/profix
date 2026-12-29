@@ -5,7 +5,7 @@ import { t, tf } from '../lib/i18n'
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { FieldLabel } from './FieldHelp'
-import { MessageCircle, Send, Share2 } from 'lucide-react'
+import { Mail, MessageCircle, Send, Share2 } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { LIBRARY } from '../reports/reportBuilder'
 import { fileStem, reportHtml, reportXlsx, whatsAppLink, whatsAppText, type ShareReport } from '../lib/share'
@@ -16,6 +16,7 @@ import { downloadBytes } from '../lib/xlsx'
 import { fmtDate, today } from '../lib/util'
 import { Btn, Modal } from './ui'
 import { ExportMenu } from './ExportMenu'
+import { EmailSend } from './EmailDoc'
 import { useExportActions, useNoReportYet, useOnReportBar, useScreenReport, usePageExportOverride, usePageWhatsApp, type ExportFormat } from '../lib/exportActions'
 
 /** UX review 11 Dec, problem 6: the Report Library is a list of reports, so Export and WhatsApp wait until one is open. */
@@ -33,7 +34,7 @@ export function useExcelBar() {
 export function ReportShare() {
   const { can } = useApp()
   const read = useScreenReport()
-  const [wa, setWa] = useState<WaReport | null>(null)
+  const [wa, setWa] = useState<WaReport | null>(null), [mail, setMail] = useState<WaReport | null>(null)
   const canExport = can('reports', 'export')
   // the page's own files (for example the report builder's formatted Excel) win; the rest are read off the screen
   const page = usePageExportOverride(), ownWa = usePageWhatsApp()
@@ -46,7 +47,10 @@ export function ReportShare() {
     <span className="report-share" role="group" aria-label={t('Share this report')} data-testid="report-share">
       <ExportMenu bar formats={files ? ['excel', 'pdf', 'csv', 'html'] : ['pdf']} onPick={pick} testid="share-export" />
       {canExport && <button onClick={ownWa ?? openWa} className="wa" title={tAttr('Send on WhatsApp')} data-testid="share-whatsapp"><MessageCircle size={14} /> {t('WhatsApp')}</button>}
+      {/* 29 Dec (Delmon's required reports, "Send by Email"): the same report by email, as a PDF and an Excel file */}
+      {canExport && <button onClick={() => setMail(reportForWhatsApp(read, page?.read, page?.print))} title={tAttr('Send this report by email')} data-testid="share-email"><Mail size={14} /> {t('Email')}</button>}
       {wa && <ReportWaPopup of={wa} onClose={() => setWa(null)} />}
+      {mail && <ReportEmailPopup of={mail} onClose={() => setMail(null)} />}
     </span>
   )
 }
@@ -68,6 +72,16 @@ function pdfPage(r: ShareReport): string {
   const all = r.tables.reduce((n, x) => n + x.rows.length, 0)
   const tables = all <= PDF_ROWS ? r.tables : r.tables.map(x => { const rows = x.rows.slice(0, left); left -= rows.length; return { ...x, rows } }).filter(x => x.rows.length)
   return reportHtml({ ...r, tables, ...(all > PDF_ROWS ? { subtitle: [r.subtitle, `first ${PDF_ROWS.toLocaleString('en-US')} of ${all.toLocaleString('en-US')} rows, the Excel file has them all`].filter(Boolean).join(' · ') } : {}) })
+}
+
+/** The report by email: the same popup as a document's, with the Excel file beside the PDF. */
+function ReportEmailPopup({ of: { r, html }, onClose }: { of: WaReport; onClose: () => void }) {
+  const { idx, user } = useApp()
+  const stem = fileStem(r.title, today())
+  const [draft] = useState(() => ({ to: '', subject: `${r.title} · ${idx.data.company.name}`, attachment: `${stem}.pdf`,
+    body: [t('Hello,'), '', `${tf('Please find attached the report {name}.', { name: r.title })}${r.subtitle ? `\n${r.subtitle}` : ''}`, '', t('Regards,'), user.name, idx.data.company.name].join('\n') }))
+  return <EmailSend draft={draft} pdf={() => html ?? pdfPage({ ...r, logo: idx.data.company.logo })} onClose={onClose}
+    report={{ title: r.title, excelName: `${stem}.xlsx`, excel: () => (r.tables.length ? reportXlsx(r) : null) }} />
 }
 
 /** The popup: who to, the message, and the report as a PDF, an Excel file or both. */
