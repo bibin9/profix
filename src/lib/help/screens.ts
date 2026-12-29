@@ -165,6 +165,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Type in the search box to find an item, customer, supplier or document, and pick it to open it.' },
       { do: 'Choose a branch at the top to see just that branch.', see: 'Every number on the board changes to that branch. You only see the branches you are allowed.' },
       { do: 'Click a number on the board to open the report or list behind it.' },
+      { do: 'Leave it open to watch the day.', see: 'New sales, receipts and stock movements posted by anyone show by themselves within a minute.' },
       { do: 'Click a big button to go straight to that screen. The buttons show only screens your role can open.' },
       { do: 'Company Insights, your dashboard, All Reports, All Transactions and All Masters are at the bottom. The PROfix logo and the Home tab on a phone always bring you back here.' },
     ] },

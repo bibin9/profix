@@ -3,7 +3,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { seedData } from '../src/lib/seed'
-import { buildIndex } from '../src/lib/engine'
+import { buildIndex, invoiceLines } from '../src/lib/engine'
+import { SALES_REPORTS, salesSpec } from '../src/reports/salesReportRows'
 import { LIBRARY, SOURCES, homeKey, runSpec, sourceFor, type BuilderSpec } from '../src/reports/reportBuilder'
 import { outTable } from '../src/reports/outTable'
 import { drillOf } from '../src/reports/DrillPanel'
@@ -116,4 +117,53 @@ test('ages read from not overdue to the oldest, and days overdue are never added
   assert.ok(names.length > 2)
   assert.deepEqual(names, order.filter(n => names.includes(n)))
   for (const s of SOURCES) for (const f of s.fields) if (/^days overdue$/i.test(f.label)) assert.equal(f.noSum, true, s.id)
+})
+
+/* 29 Dec, found on UAT: Customer + Item Wise, then the total line of a customer, opened a list of 0 documents. Every line of
+   every report is clicked here: none may open blank, and what opens adds up to the line. */
+const clicks = (name: string, s: BuilderSpec) => {
+  const out = runSpec(idx, s), tab = outTable(out, s), src = sourceFor(idx, s.source)!, bad: string[] = []
+  let n = 0
+  for (const r of tab.rows) {
+    if (!r._path && tab.kind !== 'groups' && tab.kind !== 'pivot' && tab.kind !== 'matrix') continue
+    const d = drillOf(out, r, name, src.dateField); n++
+    const what = `${name}: ${String(r._path ?? r.group ?? r.name)}`
+    if (!d?.rows.length) { bad.push(`${what} opens blank`); continue }
+    if (tab.kind === 'groups' && !r.count) continue
+    const k = tab.kind === 'pivot' ? s.pivot!.measure : tab.kind === 'matrix' ? '' : out.sumFields.find(f => f.type === 'aed' && !f.totalOf && !s.aggs?.[f.key])?.key
+    if (k && Math.abs(sum(d.rows, k) - round2(Number(tab.kind === 'pivot' ? r.total : r[k]) || 0)) > 0.05) bad.push(`${what}: ${sum(d.rows, k)} is not ${tab.kind === 'pivot' ? r.total : r[k]}`)
+  }
+  return { n, bad }
+}
+test('no line of any report opens a blank list, and the list adds up to the line', () => {
+  const bad: string[] = []; let n = 0
+  const run = (name: string, s: BuilderSpec) => { const x = clicks(name, s); n += x.n; bad.push(...x.bad) }
+  for (const r of SALES_REPORTS) for (const detail of [false, true]) run(`${r.name}${detail ? ' (Detailed)' : ''}`, { id: '', name: r.name, ...salesSpec(r, { from: '2020-01-01', to: '2030-12-31', code: '', detail }) } as BuilderSpec)
+  for (const a of LIBRARY) for (const e of a.reports) if ('preset' in e.target) run(e.name, { id: '', name: e.name, ...e.target.preset } as BuilderSpec)
+  assert.deepEqual(bad, [])
+  assert.ok(n > 1000, `only ${n} lines were clicked`)
+})
+test('three levels, and a name left empty, open at every level', () => {
+  const s = spec({ source: 'sales-items', columns: ['amount'], groupBy: 'salesman', thenBy: ['customer', 'item'] }), x = clicks('Three levels', s)
+  assert.deepEqual(x.bad, [])
+  assert.deepEqual([...new Set(outTable(runSpec(idx, s), s).rows.map(r => (r._path as string[]).length))].sort(), [1, 2, 3])
+  assert.deepEqual(clicks('Blank', spec({ source: 'sales-items', columns: ['amount'], groupBy: 'finish', thenBy: ['customer'] })).bad, [])
+})
+test('a group with nothing this year opens the records of last year', () => {
+  const s = spec({ columns: ['net'], groupBy: 'customer', compare: 'last-year', from: '2027-01-01', to: '2027-12-31' }), out = runSpec(idx, s)
+  assert.ok(out.groups!.length && out.groups!.every(g => !g.rows.length))
+  for (const g of out.groups!) { const d = drillOf(out, { group: g.name }, 'T')!; assert.equal(sum(d.rows, 'net'), g.before); assert.match(d.title, /Same period last year/) }
+})
+test('invoices, bills, quotations, enquiries and returns are found by item and brand', () => {
+  for (const id of ['sales-invoices', 'purchase-bills', 'quotations', 'enquiries', 'credit-notes', 'debit-notes']) {
+    const src = sourceFor(idx, id)!, rows = src.rows(idx), withBrand = rows.filter(r => r.brands)
+    assert.ok(src.fields.some(f => f.key === 'items') && src.fields.some(f => f.key === 'brands'), id)
+    if (id === 'debit-notes' && !rows.length) continue
+    assert.ok(withBrand.length, id)
+    const b = String(withBrand[0]!.brands).split('; ')[0]!
+    const got = runSpec(idx, spec({ source: id, columns: [src.fields[0]!.key], conds: [{ field: 'brands', op: 'contains', value: b.toLowerCase() }] })).rows
+    assert.ok(got.length && got.every(r => String(r.brands).includes(b)), id)
+  }
+  const inv = idx.data.invoices[0]!, skus = new Set(invoiceLines(idx.data, inv).map(l => idx.items.get(l.sku)?.name))
+  assert.deepEqual(new Set(String(sourceFor(idx, 'sales-invoices')!.rows(idx).find(r => r._id === inv.id)!.items).split('; ')), skus)
 })

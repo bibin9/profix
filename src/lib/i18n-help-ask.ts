@@ -230,5 +230,7 @@ export const HELP_ASK_AR: Record<string, string> = {
   "How do I see the documents behind the VAT figures?": "كيف أرى المستندات التي تتكون منها أرقام الضريبة؟",
   "Open VAT Transaction Details in Report Library \u203a Finance and VAT and pick a tab, such as Output VAT or 5% purchases.": "افتح تفاصيل معاملات ضريبة القيمة المضافة في مكتبة التقارير › المالية والضريبة واختر تبويباً، مثل ضريبة المخرجات أو مشتريات 5%.",
   "How do I filter a report by customer, item, brand or salesman?": "كيف أصفّي تقريراً حسب العميل أو الصنف أو العلامة التجارية أو المندوب؟",
-  "Open the report and use the boxes above the figures. Dates are there too, and any part of the name finds it.": "افتح التقرير واستخدم الخانات فوق الأرقام. التواريخ هناك أيضاً، وأي جزء من الاسم يجده.",
+  "Open the report and use the boxes above the figures. Dates are there too, and any part of the name finds it. On profit reports click More filters.": "افتح التقرير واستخدم الخانات فوق الأرقام. التواريخ هناك أيضاً، وأي جزء من الاسم يجده. في تقارير الربح اضغط «مرشحات إضافية».",
+  "Are the figures on the dashboard live?": "هل أرقام لوحة المعلومات مباشرة؟",
+  "Yes. A dashboard left open looks for new entries every minute and updates by itself. The round Refresh button does it at once.": "نعم. لوحة المعلومات المفتوحة تبحث عن القيود الجديدة كل دقيقة وتتحدّث وحدها. زر التحديث الدائري يفعل ذلك فوراً.",
 }
