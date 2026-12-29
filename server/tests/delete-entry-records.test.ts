@@ -39,8 +39,10 @@ const stays = async (type: string, table: string, id: string, who: string, why: 
   await call('DELETE', `/records/${type}/${id}`, who, undefined, 409); assert.equal(await left(table, id), 1)
 }
 
-test('a branch nothing uses, with its cost centre; one in use stays', async () => {
+test('a branch nothing uses, with the cost centre made with it before 29 Dec; one in use stays', async () => {
   const b = await post('/branches', 'layla', { code: 'FUJ', name: 'Fujairah', city: 'Fujairah' })
+  assert.equal((await owner.query(`SELECT 1 FROM list_value WHERE company_id='marwa' AND list='cost_centre' AND code='FUJ'`)).rowCount, 0) // none is made any more
+  await owner.query(`INSERT INTO list_value (company_id, list, code, name, made_for) VALUES ('marwa','cost_centre','FUJ','Fujairah','branch')`)
   await goes('branch', 'branch', b.id, 'layla', ['arjun', 'mariam'], ['aisha', 'yousuf'])
   assert.equal((await owner.query(`SELECT 1 FROM list_value WHERE company_id='marwa' AND list='cost_centre' AND code='FUJ'`)).rowCount, 0)
   const c = await check('branch', 'BR-DXB', 'layla'); assert.equal(c.deletable, false); assert.ok(c.blockers.length)

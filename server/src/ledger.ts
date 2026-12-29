@@ -49,22 +49,26 @@ async function isPl(tx: Tx, companyId: string, account: string) {
   if (!m.has(k)) m.set(k, ['Income', 'Expense'].includes(known ?? (await tx.query<{ type: string }>('SELECT type FROM account WHERE company_id=$1 AND code=$2', [companyId, account])).rows[0]?.type ?? ''))
   return m.get(k)!
 }
-const branchCcCache = new WeakMap<Tx, Map<string, string | null>>()
-/** The cost centre named after a branch (every branch gets one), if it is in the company's cost centre list. */
-async function branchCostCentre(tx: Tx, companyId: string, branchId: string) {
-  let m = branchCcCache.get(tx)
-  if (!m) { m = new Map(); branchCcCache.set(tx, m) }
-  const k = companyId + '|' + branchId
-  if (!m.has(k)) m.set(k, (await tx.query<{ code: string }>(
-    `SELECT v.code FROM branch b JOIN list_value v ON v.company_id=b.company_id AND v.list='cost_centre' AND v.code=upper(b.code) WHERE b.company_id=$1 AND b.id=$2`, [companyId, branchId])).rows[0]?.code ?? null)
-  return m.get(k)!
-}
 /** Cost centres set on items, by SKU (items without one are left out). */
 export async function itemCostCentres(tx: Tx, companyId: string, skus: string[]) {
   const m = new Map<string, string>()
   if (!skus.length) return m
   for (const r of (await tx.query<{ sku: string; cost_centre: string }>('SELECT sku, cost_centre FROM item WHERE company_id=$1 AND sku = ANY($2) AND cost_centre IS NOT NULL', [companyId, [...new Set(skus)]])).rows) m.set(r.sku, r.cost_centre)
   return m
+}
+/** The cost centre of each employee: their own, else their department's (29 Dec). */
+export async function employeeCostCentres(tx: Tx, companyId: string, empIds: string[]) {
+  return new Map((await tx.query<{ id: string; cc: string | null }>(`SELECT e.id, COALESCE(e.cost_centre, d.cost_centre) AS cc FROM employee e LEFT JOIN department d ON d.company_id=e.company_id AND d.name=e.department
+    WHERE e.company_id=$1 AND e.id = ANY($2)`, [companyId, empIds])).rows.map(r => [r.id, r.cc]))
+}
+export async function projectCostCentre(tx: Tx, companyId: string, projectId: string | null | undefined) {
+  return projectId ? (await tx.query<{ cc: string | null }>('SELECT cost_centre AS cc FROM project WHERE company_id=$1 AND id=$2', [companyId, projectId])).rows[0]?.cc ?? null : null
+}
+/** The cost centre of an invoice's entries, and of its delivery and credit notes: the project it bills, else the customer's. */
+export async function invoiceCostCentre(tx: Tx, companyId: string, invoiceId: string, customerId: string) {
+  return (await tx.query<{ cc: string | null }>(`SELECT COALESCE(
+      (SELECT pr.cost_centre FROM project_bill b JOIN project pr ON pr.company_id=b.company_id AND pr.id=b.project_id WHERE b.company_id=$1 AND b.invoice_id=$2 LIMIT 1),
+      (SELECT cost_centre FROM party WHERE company_id=$1 AND id=$3)) AS cc`, [companyId, invoiceId, customerId])).rows[0]?.cc ?? null
 }
 /** The cost centre set on a customer or supplier, if any. */
 export async function partyCostCentre(tx: Tx, companyId: string, partyId: string | null | undefined) {
@@ -94,8 +98,8 @@ export async function postJournal(tx: Tx, j: { companyId: string; userId: string
     if (stockName) throw badRequest(`${account} · ${stockName} holds the stock of items and is kept by their own documents (stock entries). Choose another account.`)
     if ((l.account && !l.item) || l.purpose === 'bank' || l.purpose === 'cash' || l.purpose === 'till') maybeBank.add(account)
     const branchId = l.branchId ?? j.branchId
-    // a cost centre given on the line is kept; an income or expense line otherwise takes its item's, the journal's (customer or supplier), then its branch's
-    const cc = l.costCentre ?? (await isPl(tx, j.companyId, account) ? (l.ccDefault ?? j.costCentre ?? await branchCostCentre(tx, j.companyId, branchId)) : null)
+    // a cost centre given on the line is kept; an income or expense line otherwise takes its item's or the journal's (customer or supplier, project, the employee's department); its branch is on the line already
+    const cc = l.costCentre ?? (await isPl(tx, j.companyId, account) ? (l.ccDefault ?? j.costCentre ?? null) : null)
     const side = debit.gt(0) ? 'D' : 'C'
     const key = [account, side, l.partyId ?? '', branchId, cc ?? ''].join('|')
     const cur = merged.get(key)
