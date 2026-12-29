@@ -332,12 +332,12 @@ test('UAE accounts manager: receives part of an invoice, pays the rest of a bill
   await page.getByTestId('bill-save').click()
   await expect(toast(page)).toContainText(/Bill .+ recorded/)
   await closeAll(page)
-  // rent accrual on the Dubai cost centre
+  // rent accrual on the Sales department's cost centre
   await page.goto('/#/finance/journal')
   await page.getByTestId('journal-new').click()
   dr = page.locator('.drawer').last()
   await dr.getByTestId('jv-memo').fill(`Accrued showroom rent December ${T}`)
-  await dr.getByTestId('jv-cc').selectOption('DXB')
+  await dr.getByTestId('jv-cc').selectOption('SALES')
   await dr.getByRole('combobox', { name: 'Account line 1' }).selectOption('6100')
   await dr.getByTestId('jv-dr-0').fill('8000')
   await dr.getByRole('combobox', { name: 'Account line 2' }).selectOption('2300')
@@ -399,7 +399,7 @@ test('UAE accounts manager: receives part of an invoice, pays the rest of a bill
   await expect(page.getByTestId('vat-in')).toContainText(Number(vr.box11.vat).toLocaleString('en-US', { minimumFractionDigits: 2 }))
   await shot(page, 'accounts', 'vat-return')
   await page.goto('/#/finance/cost-centre-master')
-  await expect(page.getByTestId('cc-report')).toContainText('DXB')
+  await expect(page.getByTestId('cc-report')).toContainText('SALES')
   await shot(page, 'accounts', 'cost-centre-report')
   await page.goto('/#/finance/balances')
   await expect(page.locator('main')).toContainText('Gulf Spark Contracting LLC')

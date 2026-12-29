@@ -27,6 +27,8 @@ export const LISTS = {
 export type ListName = keyof typeof LISTS
 export const LIST_NAMES = Object.keys(LISTS) as ListName[]
 
+/** What a cost centre was made for: with a branch (before 29 Dec), a department or a project. */
+export type MadeFor = 'branch' | 'department' | 'project' | null
 export const canAddTo = (p: Principal, list: ListName) => (LISTS[list].modules as readonly ModuleId[]).some(m => can(p, m, 'create'))
 
 /** The company's own lists (dynamic masters): 'u_' + a slug. Who may add values follows the masters it is shown on. */

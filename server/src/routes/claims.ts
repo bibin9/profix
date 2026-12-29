@@ -6,7 +6,7 @@ import { audit } from '../audit.js'
 import { can, canBranch, requirePerm, requireBranch, notFound, badRequest, conflict, forbidden, type Principal } from '../access.js'
 import { nextDocNo } from '../numbering.js'
 import { D, parseDec, Decimal } from '../money.js'
-import { postJournal, type PostLine } from '../ledger.js'
+import { employeeCostCentres, postJournal, type PostLine } from '../ledger.js'
 import { today } from '../stock.js'
 import { me } from '../app.js'
 import { gatePosting } from '../process/posting.js'
@@ -92,7 +92,7 @@ export async function decideClaim(tx: Tx, p: Principal, id: string, approve: boo
     const lines: PostLine[] = c.lines.map(l => ({ account: l.account, debit: l.amount, branchId: c.branchId, narration: l.description }))
     if (D(c.vat).gt(0)) lines.push({ purpose: 'vat_in', debit: c.vat, branchId: c.branchId })
     lines.push({ purpose: 'claims_payable', credit: c.total, branchId: c.branchId })
-    const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date, branchId: c.branchId, sourceType: 'expense_claim', sourceId: id, narration: `Expense claim ${c.no} · ${c.empName}`, lines })
+    const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date, branchId: c.branchId, sourceType: 'expense_claim', sourceId: id, narration: `Expense claim ${c.no} · ${c.empName}`, costCentre: (await employeeCostCentres(tx, p.companyId, [c.empId])).get(c.empId) ?? null, lines })
     await tx.query('UPDATE expense_claim SET journal_no=$3 WHERE company_id=$1 AND id=$2', [p.companyId, id, j?.docNo ?? null])
   }
   await audit(tx, p, approve ? 'approve' : 'reject', 'expense_claim', id, { status: 'Submitted' }, { status: approve ? 'Approved' : 'Rejected', note }, ip)

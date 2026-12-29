@@ -7,9 +7,10 @@ import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import type { FastifyInstance } from 'fastify'
 import type { Db } from '../src/db.js'
+// the whole app first: the order, invoice and process files import each other, and only the app's own order loads them all
+import { setup, login } from './helpers.js'
 import { runActions } from '../src/process/actions.js'
 import { checkAddress, isPublic, sendAllLinks, sendLinks } from '../src/process/links.js'
-import { setup, login } from './helpers.js'
 
 let app: FastifyInstance, db: Db, owner: Db, teardown: () => Promise<void>, other: Server, base = '', CO = ''
 type R = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any

@@ -1,16 +1,17 @@
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import type { FastifyInstance } from 'fastify'
+import type { Db } from '../src/db.js'
 import { setup, login } from './helpers.js'
 import { ibanOk } from '../src/routes/banks.js'
 
-/* Masters on the server: stock categories and groups, cost centres (one per branch plus head office) on items, parties,
+/* Masters on the server: stock categories and groups, cost centres (one per department plus head office) on items, parties,
    journal lines and bank accounts, the company's own lists shown as fields on items and customers, and the bank
    account master with IBAN checks and an opening balance. */
-let app: FastifyInstance, teardown: () => Promise<void>
+let app: FastifyInstance, owner: Db, teardown: () => Promise<void>
 let OWN = '', FIN = '', SAL = '', WH = ''
 before(async () => {
-  ({ app, teardown } = await setup())
+  ({ app, owner, teardown } = await setup())
   const c = await Promise.all(['layla', 'arjun', 'aisha', 'yousuf'].map(u => login(app, `${u}@marwacoast.example`)))
   OWN = c[0]!; FIN = c[1]!; SAL = c[2]!; WH = c[3]!
 })
@@ -37,10 +38,12 @@ test('stock categories and groups: add, group under its category, rename, deacti
   await ok(req('PUT', '/api/items/SOL-1', OWN, { ...cur, name: 'Power cable 2.5mm sq', version: cur.version }))
 })
 
-test('cost centres: head office and each branch to start with; a new branch adds one; finance adds more; on items and customers', async () => {
+test('cost centres: head office and each department, not the branches; finance adds more; on items and customers', async () => {
   const all = await ok(req('GET', '/api/list-values', SAL))
   const cc = all.filter((v: { list: string }) => v.list === 'cost_centre').map((v: { code: string }) => v.code).sort()
-  assert.deepEqual(cc, ['AUH', 'DXB', 'HO', 'SHJ'])
+  const depts = (await owner.query(`SELECT cost_centre AS c FROM department WHERE company_id='marwa'`)).rows.map(r => String(r.c))
+  assert.ok(depts.includes('SALES') && depts.includes('HR-ADMIN'), depts.join())
+  assert.deepEqual(cc, ['HO', ...depts].sort())
   assert.equal((await req('POST', '/api/lists/cost_centre', SAL, { code: 'PRJ1', name: 'Projects' })).statusCode, 403)
   assert.equal((await req('POST', '/api/lists/cost_centre', FIN, { name: 'Projects' })).statusCode, 400, 'a cost centre needs a code')
   await ok(req('POST', '/api/lists/cost_centre', FIN, { code: 'prj', name: 'Projects' }))
@@ -52,10 +55,10 @@ test('cost centres: head office and each branch to start with; a new branch adds
   assert.equal(kept.costCentre, 'PRJ', 'left out = unchanged')
   const cleared = await ok(req('PUT', '/api/items/CC-1', OWN, { name: cur.name, uom: 'PCS', costCentre: '', version: kept.version }))
   assert.equal(cleared.costCentre, null)
-  const c = await ok(req('POST', '/api/customers', OWN, { name: 'Projects Customer LLC', costCentre: 'DXB' }))
-  assert.equal(c.costCentre, 'DXB')
-  const s = await ok(req('POST', '/api/suppliers', OWN, { name: 'Projects Supplier LLC', costCentre: 'SHJ' }))
-  assert.equal(s.costCentre, 'SHJ')
+  const c = await ok(req('POST', '/api/customers', OWN, { name: 'Projects Customer LLC', costCentre: 'SALES' }))
+  assert.equal(c.costCentre, 'SALES')
+  const s = await ok(req('POST', '/api/suppliers', OWN, { name: 'Projects Supplier LLC', costCentre: 'WAREHOUSE' }))
+  assert.equal(s.costCentre, 'WAREHOUSE')
 })
 
 test('a manual journal carries cost centres (the journal\'s, or a line\'s own); the cost centre report totals income and expense', async () => {
@@ -124,7 +127,7 @@ test('bank accounts: existing bank ledgers already have one; a new one makes its
   assert.equal((await req('POST', '/api/bank-accounts', FIN, { bankName: 'Emirates NBD', iban: 'AE07 0331 2345 6789 0123 457' })).statusCode, 400, 'bad IBAN')
   assert.equal((await req('POST', '/api/bank-accounts', FIN, { bankName: 'Emirates NBD', swift: 'EBI' })).statusCode, 400, 'bad SWIFT')
   const b = await ok(req('POST', '/api/bank-accounts', FIN, { bankName: 'Emirates NBD', accountName: 'Marwa Coast Trading LLC', accountNo: '1015123456701',
-    iban: 'ae07 0331 2345 6789 0123 456', swift: 'ebiliaead'.slice(0, 8), bankBranch: 'Deira', currency: 'aed', branchId: 'BR-DXB', costCentre: 'DXB', openingBalance: '25000', openingDate: '2026-01-01' }))
+    iban: 'ae07 0331 2345 6789 0123 456', swift: 'ebiliaead'.slice(0, 8), bankBranch: 'Deira', currency: 'aed', branchId: 'BR-DXB', costCentre: 'SALES', openingBalance: '25000', openingDate: '2026-01-01' }))
   assert.equal(b.iban, 'AE070331234567890123456'); assert.equal(b.account, '1111'); assert.equal(b.ledgerName, 'Emirates NBD 6701')
   assert.equal(Number(b.balance), 25000); assert.ok(b.openingDocNo)
   const accs = await ok(req('GET', '/api/accounts', FIN))

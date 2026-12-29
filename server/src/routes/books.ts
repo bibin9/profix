@@ -46,7 +46,7 @@ export async function bookRoutes(app: FastifyInstance) {
     const ofStaff = (name: string, table: string, ok: boolean) => ok ? [`SELECT '${name}' AS name, count(*)::int AS n FROM ${table} x JOIN employee e ON e.company_id=x.company_id AND e.id=x.emp_id WHERE x.company_id=$1 AND ${mine('e.branch_id')}`] : []
     const parts = [
       ...(see('hr:employees') ? [`SELECT 'employees' AS name, count(*)::int AS n FROM employee x WHERE x.company_id=$1 AND x.status='Active' AND ${mine('x.branch_id')}`] : []),
-      ...(see('hr:departments') ? [`SELECT 'departments' AS name, count(DISTINCT x.department)::int AS n FROM employee x WHERE x.company_id=$1 AND x.status='Active' AND ${mine('x.branch_id')}`] : []),
+      ...(see('hr:departments') ? [`SELECT 'departments' AS name, count(*)::int AS n FROM (SELECT x.name FROM department x WHERE x.company_id=$1 UNION SELECT x.department FROM employee x WHERE x.company_id=$1 AND x.status='Active' AND ${mine('x.branch_id')}) q`] : []),
       ...(see('hr:devices') ? [`SELECT 'devices' AS name, count(*)::int AS n FROM punch_device x LEFT JOIN project j ON j.company_id=x.company_id AND j.id=x.project_id WHERE x.company_id=$1 AND ${mine('COALESCE(x.branch_id, j.branch_id)')}`] : []),
       ...ofStaff('leave', 'leave_request', see('hr:leave')),
       ...ofStaff('settlement', 'final_settlement', see('hr:gratuity')),

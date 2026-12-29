@@ -22,6 +22,7 @@ import { DataTable, type Row } from '../components/DataTable'
 import { Btn, Modal, PageHeader, Section, StatusBadge, EmptyState, Field, ScopeBadge, FormCtl } from '../components/ui'
 import { BulkDeleteModal, SelectBar, useSelection } from '../components/Selection'
 import { Kpi } from '../components/Kpi'
+import { ListSelect } from '../components/ListSelect'
 import { MasterSelect } from '../components/MasterSelect'
 import { DemoScope } from './Finance'
 import { avgCostAsOf, key } from '../lib/engine'
@@ -78,7 +79,7 @@ export function SalesmenPage() {
   // On the server a salesman is a user (invoices credit the user who sold); setting them up is for a sales manager.
   const [srvNew, setSrvNew] = useState(false)
   // a new salesman on the server: a new person by name, who does not sign in (default), or a user who does (UAT 8 Dec)
-  const [who, setWho] = useState<'person' | 'user'>('person')
+  const [who, setWho] = useState<'person' | 'staff' | 'user'>('person')
   const mayEdit = SERVER ? can('sales', 'create') && can('sales', 'post') : can('sales', 'create')
   // 25 Dec: a bin on each salesman nothing uses, as on Item Categories. The server says which, again whenever the books reload
   const [canGo, setCanGo] = useState<{ id: string; login: boolean }[]>([])
@@ -99,14 +100,14 @@ export function SalesmenPage() {
   const freeUsers = d.users.filter(u => u.active && !salesmenOf(d).some(s => s.id === u.id && (s.area || s.target || s.branchId)))
   const from = `${monthKey(today())}-01`
   const sum = useMemo(() => salesmanSummary(idx, from, today()), [idx, from])
-  const rows: Row[] = salesmenOf(d).map(s => { const x = sum.find(r => r.id === s.id); return { _id: s.id, code: s.code, name: s.name, area: s.area, branch: d.branches.find(b => b.id === s.branchId)?.name ?? t('All'), emp: s.empId ? d.employees.find(e => e.id === s.empId)?.name ?? '' : t('Agent (not on payroll)'), customers: d.customers.filter(c => (c.salesmanId ?? salesmenOf(d).find(m => m.empId === c.salesRep)?.id) === s.id).length, target: s.target, mtd: x?.net ?? 0, pct: s.target ? (x?.net ?? 0) / s.target : null, status: s.active ? 'Active' : 'Inactive' } })
+  const rows: Row[] = salesmenOf(d).map(s => { const x = sum.find(r => r.id === s.id); return { _id: s.id, code: s.code, name: s.name, area: s.area, branch: d.branches.find(b => b.id === s.branchId)?.name ?? t('All'), emp: s.empId ? d.employees.find(e => e.id === s.empId)?.name ?? '' : s.empName ?? (s.waiting ? t('Waiting for HR to complete') : t('Agent (not on payroll)')), customers: d.customers.filter(c => (c.salesmanId ?? salesmenOf(d).find(m => m.empId === c.salesRep)?.id) === s.id).length, target: s.target, mtd: x?.net ?? 0, pct: s.target ? (x?.net ?? 0) / s.target : null, status: s.active ? 'Active' : 'Inactive' } })
   /** again: "Save and add another" (round 7). Save on a new salesman closes the form onto the list, where they flash on top. */
   const save = (again = false) => {
     if (!f) return
     if (SERVER) {
-      if (srvNew && who === 'person') {
+      if (srvNew && who !== 'user') {
         if (!f.name.trim()) { toast('err', 'Fill in the required fields: Name.'); return }
-        void serverAct(() => salesmanNewOnServer({ name: f.name, code: f.code, area: f.area, branchId: f.branchId, phone: f.phone, target: f.target }), r => `${tf('Salesman {name} ({code}) added.', { name: r.name, code: r.code })}${again ? nextLine('salesman') : ''}`)
+        void serverAct(() => salesmanNewOnServer({ name: f.name, code: f.code, area: f.area, branchId: f.branchId, phone: f.phone, target: f.target, staff: who === 'staff' }), r => `${tf('Salesman {name} ({code}) added.', { name: r.name, code: r.code })}${again ? nextLine('salesman') : ''}`)
           .then(r => { if (!r) return; markCreated(r.id); if (again) { setF(blankSalesman()); setSrvNew(true) } else { setF(null); setSrvNew(false) } })
         return
       }
@@ -136,16 +137,17 @@ export function SalesmenPage() {
         <div className="form-grid">
           {SERVER && srvNew && <div className="field" role="radiogroup" aria-label="Who"><FieldLabel text="Who" />
             <label className="check-row"><input type="radio" name="sm-who" checked={who === 'person'} onChange={() => { setWho('person'); setF({ ...f, id: undefined, name: '', email: '' }) }} data-testid="sm-who-person" /> {t('A new person (no login)')}</label>
+            <label className="check-row"><input type="radio" name="sm-who" checked={who === 'staff'} onChange={() => { setWho('staff'); setF({ ...f, id: undefined, ...(who === 'user' ? { name: '', email: '' } : {}) }) }} data-testid="sm-who-staff" /> {t('An employee (HR completes the record)')}</label>
             <label className="check-row"><input type="radio" name="sm-who" checked={who === 'user'} onChange={() => { setWho('user'); setF({ ...f, name: '' }) }} data-testid="sm-who-user" /> {t('A user who signs in')}</label></div>}
           {SERVER && srvNew && who === 'user' ? <Field label="User" hint="Salesmen sign in as users; sales they make are credited to them"><select value={f.id ?? ''} onChange={e => { const u = d.users.find(x => x.id === e.target.value); setF({ ...f, id: u?.id, name: u?.name ?? '', email: u?.email ?? '' }) }} data-testid="sm-user"><option value="">{t('Choose a user…')}</option>{freeUsers.map(u => <option key={u.id} value={u.id}>{u.name} ({u.email})</option>)}</select></Field>
-            : <Field label="Name" required={SERVER && srvNew}><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} readOnly={SERVER && !(srvNew && who === 'person')} data-testid="sm-name" /></Field>}
+            : <Field label="Name" required={SERVER && srvNew}><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} readOnly={SERVER && !(srvNew && who !== 'user')} data-testid="sm-name" /></Field>}
           {SERVER && <Field label="Code"><input value={f.code ?? ''} onChange={e => setF({ ...f, code: e.target.value.toUpperCase() })} placeholder="SM-01" data-testid="sm-code" /></Field>}
           {!SERVER && <Field label="Employee record" hint="Leave blank for an outside agent"><select value={f.empId ?? ''} onChange={e => { const emp = d.employees.find(x => x.id === e.target.value); setF({ ...f, empId: e.target.value || undefined, ...(emp && !f.name ? { name: emp.name, phone: emp.phone, email: emp.email, branchId: emp.branchId } : {}) }) }} data-testid="sm-emp"><option value="">{tx('None (agent)')}</option>{d.employees.filter(e => e.status !== 'Left').map(e => <option key={e.id} value={e.id}>{e.name} · {e.designation}</option>)}</select></Field>}
           <Field label="Area / route"><input value={f.area} onChange={e => setF({ ...f, area: e.target.value })} placeholder={t('Dubai projects, Sharjah counter…')} data-testid="sm-area" /></Field>
           <Field label="Branch"><MasterSelect kind="branch" newOnServer value={f.branchId ?? ''} onChange={v => setF(x => x && ({ ...x, branchId: v || undefined }))} testid="sm-branch"><option value="">{t('All branches')}</option>{d.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect></Field>
           <Field label="Monthly target (AED, before VAT)"><input type="number" min={0} step={1000} value={f.target} onChange={e => setF({ ...f, target: Number(e.target.value) })} data-testid="sm-target" /></Field>
           <Field label="Phone"><input value={f.phone} onChange={e => setF({ ...f, phone: e.target.value })} /></Field>
-          {!(SERVER && srvNew && who === 'person') && <Field label="Email"><input value={f.email} onChange={e => setF({ ...f, email: e.target.value })} readOnly={SERVER} /></Field>}
+          {!(SERVER && srvNew && who !== 'user') && <Field label="Email"><input value={f.email} onChange={e => setF({ ...f, email: e.target.value })} readOnly={SERVER} /></Field>}
           <label className="check-row"><input type="checkbox" checked={f.active} onChange={e => setF({ ...f, active: e.target.checked })} /> {t('Active')}</label>
         </div>
         <div className="inline-form"><Btn variant="primary" onClick={() => save()} data-testid="sm-save">{f.id && !srvNew ? 'Save changes' : 'Save'}</Btn>{offersAddAnother({ editing: !adding }) && <Btn onClick={() => save(true)} data-testid="sm-save-again">Save and add another</Btn>}<Btn variant="ghost" onClick={() => setF(null)}>Cancel</Btn></div>
@@ -431,21 +433,21 @@ export function AmortizationPage() {
   const due = amortDue(d, month)
   // the server books a month only once it has ended
   const notEnded = server && month >= monthKey(today())
-  const rows: Row[] = list.map(a => ({ _id: a.id, no: a.no, name: a.name, account: `${a.expenseAccount} ${d.accounts.find(x => x.code === a.expenseAccount)?.name ?? ''}`, cc: d.branches.find(b => b.id === a.cc)?.name ?? 'Head office', period: `${a.start} to ${amortEnd(a)}`, amount: a.amount, monthly: round2(a.amount / a.months), done: a.posted.length, months: a.months, left: amortLeft(a), status: amortLeft(a) <= 0 ? 'Completed' : 'Active' })).reverse()
+  const rows: Row[] = list.map(a => ({ _id: a.id, no: a.no, name: a.name, account: `${a.expenseAccount} ${d.accounts.find(x => x.code === a.expenseAccount)?.name ?? ''}`, branch: d.branches.find(b => b.id === a.branchId)?.name ?? '', cc: server ? d.lists?.values.find(v => v.list === 'cost_centre' && v.code === a.cc)?.name ?? a.cc ?? '' : d.branches.find(b => b.id === a.cc)?.name ?? 'Head office', period: `${a.start} to ${amortEnd(a)}`, amount: a.amount, monthly: round2(a.amount / a.months), done: a.posted.length, months: a.months, left: amortLeft(a), status: amortLeft(a) <= 0 ? 'Completed' : 'Active' })).reverse()
   const amzBlank = () => ({ name: '', expenseAccount: '6100', amount: '', start: monthKey(today()), months: '12', cc: '', paidFrom: '1110', branchId: prefs.branch !== 'all' ? prefs.branch : myBranches[0]?.id ?? '' })
   const amzOf = (a: Amortization) => ({ name: a.name, expenseAccount: a.expenseAccount, amount: String(a.amount), start: a.start, months: String(a.months), cc: a.cc ?? '', paidFrom: a.paidFrom ?? '', branchId: a.branchId ?? '' })
   const first = () => ed ? amzOf(ed) : amzBlank()
   const create = () => {
     if (!f) return
-    if (ed) { void serverAct(() => amortizationEditOnServer(ed.id, ed.rev ?? '', { name: f.name, expenseAccount: f.expenseAccount, amount: Number(f.amount), start: f.start, months: Number(f.months), costCentre: f.cc || undefined, branchId: f.cc || f.branchId }), r => tf('{name} saved.', { name: r.no })).then(r => { if (r) close() }); return }
+    if (ed) { void serverAct(() => amortizationEditOnServer(ed.id, ed.rev ?? '', { name: f.name, expenseAccount: f.expenseAccount, amount: Number(f.amount), start: f.start, months: Number(f.months), costCentre: f.cc || undefined, branchId: f.branchId }), r => tf('{name} saved.', { name: r.no })).then(r => { if (r) close() }); return }
     const ok = f.paidFrom ? 'Schedule created and the payment booked to Prepaid Expenses.' : 'Schedule created.'
-    if (server) { void serverAct(() => amortizationOnServer({ name: f.name, expenseAccount: f.expenseAccount, amount: Number(f.amount), start: f.start, months: Number(f.months), costCentre: f.cc || undefined, branchId: f.cc || f.branchId, paidFrom: f.paidFrom || undefined }), ok).then(r => { if (r) setF(null) }); return }
+    if (server) { void serverAct(() => amortizationOnServer({ name: f.name, expenseAccount: f.expenseAccount, amount: Number(f.amount), start: f.start, months: Number(f.months), costCentre: f.cc || undefined, branchId: f.branchId, paidFrom: f.paidFrom || undefined }), ok).then(r => { if (r) setF(null) }); return }
     if (act(dd => createAmortization(dd, { name: f.name, expenseAccount: f.expenseAccount, amount: Number(f.amount), start: f.start, months: Number(f.months), cc: f.cc || undefined, paidFrom: f.paidFrom || undefined }, user.id), ok)) setF(null)
   }
   const runMonth = () => server ? void serverAct(() => postAmortizationOnServer(month), `Amortization for ${month} posted.`) : act(dd => postAmortization(dd, month, user.id), `Amortization for ${month} posted.`)
   const expenses = d.accounts.filter(a => (a.type === 'Expense' && !a.system) || a.code === ed?.expenseAccount)
   const booked = held('booked') ? t('Already posted to the books, so it stays.') : undefined, monthly = held('months') ? t('A month is already posted, so it stays.') : undefined
-  const ccName = f ? d.branches.find(b => b.id === f.cc)?.name ?? t('Head office') : ''
+  const ccName = f ? d.lists?.values.find(v => v.list === 'cost_centre' && v.code === f.cc)?.name ?? f.cc : ''
   return (
     <div>
       <PageHeader title="Spread Prepaid Costs (Amortization)" subtitle={<span className="muted">Costs paid in advance (rent, insurance, licences, annual software) sit in {PREPAID_ACC} Prepaid Expenses and are charged to the P&L month by month.</span>}
@@ -463,8 +465,8 @@ export function AmortizationPage() {
           <Field label="Charge each month to"><MasterSelect kind="account" value={f.expenseAccount} onChange={v => setF({ ...f, expenseAccount: v })} testid="amz-account">{expenses.map(a => <option key={a.code} value={a.code}>{a.code} {a.name}</option>)}</MasterSelect></Field>
           <Field label="First month" hint={monthly}><input type="month" value={f.start} disabled={!!monthly} onChange={e => setF({ ...f, start: e.target.value })} data-testid="amz-start" /></Field>
           <Field label="Months" hint={monthly}><input type="number" min={2} max={120} value={f.months} disabled={!!monthly} onChange={e => setF({ ...f, months: e.target.value })} data-testid="amz-months" /></Field>
-          <Field label="Cost centre" hint={booked}>{booked ? <input value={ccName} disabled data-testid="amz-cc" /> : <MasterSelect kind="branch" newOnServer value={f.cc} onChange={v => setF({ ...f, cc: v })} testid="amz-cc"><option value="">{tx('Head office')}</option>{(server ? myBranches : d.branches).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect>}</Field>
-          {server && !f.cc && !booked && myBranches.length > 1 && <Field label="Booked in branch" hint="Head office costs are recorded in the branch you work in"><MasterSelect kind="branch" newOnServer value={f.branchId} onChange={v => setF({ ...f, branchId: v })} testid="amz-branch">{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect></Field>}
+          {server && <Field label="Branch" hint={booked}>{booked ? <input value={d.branches.find(b => b.id === f.branchId)?.name ?? ''} disabled data-testid="amz-branch" /> : <MasterSelect kind="branch" newOnServer value={f.branchId} onChange={v => setF({ ...f, branchId: v })} testid="amz-branch">{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect>}</Field>}
+          <Field label="Cost centre" hint={booked}>{booked ? <input value={ccName} disabled data-testid="amz-cc" /> : server ? <ListSelect list="cost_centre" noun="cost centre" value={f.cc} onChange={cc => setF({ ...f, cc })} testid="amz-cc" /> : <MasterSelect kind="branch" newOnServer value={f.cc} onChange={v => setF({ ...f, cc: v })} testid="amz-cc"><option value="">{tx('Head office')}</option>{d.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect>}</Field>
           {!ed && <Field label="Paid from" hint="Blank if a purchase bill already booked it to Prepaid Expenses"><MasterSelect kind="bank" newOnServer value={f.paidFrom} onChange={v => setF({ ...f, paidFrom: v })} testid="amz-paid"><option value="">{tx('Already booked (from a bill)')}</option>{d.accounts.filter(a => a.bank).map(a => <option key={a.code} value={a.code}>{a.code} {a.name}</option>)}</MasterSelect></Field>}
         </div>
         {Number(f.amount) > 0 && Number(f.months) > 1 && <p className="small muted">{fmtAED(Number(f.amount) / Number(f.months))} a month from {f.start} to {addMonths(f.start, Number(f.months) - 1)}: debit {f.expenseAccount}, credit {PREPAID_ACC}, on the last day of each month.</p>}
@@ -477,7 +479,7 @@ export function AmortizationPage() {
         {due.length > 0 && <span className="muted small">{due.map(a => `${a.no} ${fmtAED(amortFor(a, month))}`).join(' · ')}</span>}
       </div>
       <div className="card table-card"><DataTable rows={rows} empty={<EmptyState title="No schedules">Add rent, insurance or a licence paid in advance.</EmptyState>}
-        cols={[{ key: 'no', label: 'Schedule' }, { key: 'name', label: 'Description' }, { key: 'account', label: 'Charged to' }, { key: 'cc', label: 'Cost centre' }, { key: 'period', label: 'Period' }, { key: 'amount', label: 'Amount', type: 'aed', total: true }, { key: 'monthly', label: 'Per month', type: 'aed' },
+        cols={[{ key: 'no', label: 'Schedule' }, { key: 'name', label: 'Description' }, { key: 'account', label: 'Charged to' }, ...(server ? [{ key: 'branch', label: 'Branch' }] : []), { key: 'cc', label: 'Cost centre' }, { key: 'period', label: 'Period' }, { key: 'amount', label: 'Amount', type: 'aed', total: true }, { key: 'monthly', label: 'Per month', type: 'aed' },
           { key: 'done', label: 'Months posted', render: r => `${r.done} of ${r.months}` }, { key: 'left', label: 'Still prepaid', type: 'aed', total: true }, { key: 'status', label: 'Status', render: r => <StatusBadge status={r.status} /> },
           ...(list.some(a => a.canEdit) ? [{ key: 'edit', label: '', noSort: true, noCsv: true, render: (r: Row) => { const a = list.find(x => x.id === r._id); return a?.canEdit ? <button className="btn btn-sm btn-edit" onClick={e => { e.stopPropagation(); setEd(a); setF(amzOf(a)); showForm('amz-form') }} data-testid={`amz-edit-${a.no}`}><Pencil size={13} /> {t('Edit')}</button> : null } }] : [])]} /></div>
       <DemoScope>Each month's charge is an automatic journal (Finance › Journal Entries) dated the last day of the month, split by cost centre. Deferred income (money received in advance) works the same way in reverse and is next.</DemoScope>

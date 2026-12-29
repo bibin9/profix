@@ -92,3 +92,31 @@ table[data-testid="att-table"] .num-input { width: 7em; max-width: 100%; text-al
 .card.inset table.dt td { white-space: normal; }
 .card.inset table.dt td.num { white-space: nowrap; }
 @media (max-width: 760px) { .card.inset { padding: 10px; } .card.inset table.dt { min-width: 0; width: 100%; } }
+
+/* 29 Dec, one Employee master: sign-in and sales blocks on the employee form, and the matching list */
+.emp-type { margin-bottom: 12px; }
+.emp-access { display: grid; gap: 12px; margin: 12px 0; }
+.emp-block { border: 1px solid var(--line-2); border-radius: 12px; padding: 12px 14px; margin: 0; min-width: 0; }
+.emp-block > .check { flex-wrap: wrap; }
+.emp-block > .form-grid { margin-top: 10px; border: 0; padding: 0; background: none; box-shadow: none; }
+.emp-branches > .label { font-size: .85em; font-weight: 700; color: var(--text-2); }
+.emp-branches { grid-column: 1 / -1; }
+.emp-branch-row { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.emp-person { display: grid; gap: 4px; margin: 0 0 12px; font-size: .93em; }
+.emp-person > div { display: grid; grid-template-columns: 160px 1fr; gap: 8px; }
+.emp-person dt { color: var(--text-2); }
+.emp-person dd { margin: 0; overflow-wrap: anywhere; }
+.match-list { display: grid; }
+.match-row { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) 330px; gap: 12px; align-items: start; padding: 12px 0; border-top: 1px solid var(--line-2); }
+.match-who { display: flow-root; overflow-wrap: anywhere; }
+.match-who .badge { margin-inline-start: 6px; }
+.match-pick select { width: 100%; }
+.match-acts { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; max-width: 330px; }
+@media (max-width: 760px) {
+  .match-row { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .match-acts { justify-content: flex-start; max-width: none; }
+  .emp-person > div { grid-template-columns: 120px 1fr; }
+}
+
+/* 29 Dec: the four views of the cost centre report, two by two on a phone */
+@media (max-width: 640px) { .cc-views { display: grid; grid-template-columns: 1fr 1fr; width: 100%; } }
