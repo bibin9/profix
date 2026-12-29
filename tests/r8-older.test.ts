@@ -207,7 +207,7 @@ test('4: posting with a line at a price of 0 asks to confirm, and never blocks',
   assert.match(docs, /const post = \(\) => \{ if \(zeroWarn\) \{ setZeroAsk\('post'\); return \} save2\(false\) \}/)
   assert.match(docs, /const postAndInvoice = \(\) => \{ if \(zeroInvWarn\) \{ setZeroAsk\('invoice'\); return \} save2\(true\) \}/)
   assert.match(docs, /onClick=\{postAndInvoice\} data-testid="so-save-invoice"/)
-  assert.match(docs, /<Modal title="Post with a price of 0\?"/)
+  assert.match(docs, /<Modal ask title="Post with a price of 0\?"/)
   assert.match(docs, /data-testid="zero-price-confirm">Post anyway</)
   assert.match(docs, /save2\(k === 'invoice'\)/)
   setLang('ar')

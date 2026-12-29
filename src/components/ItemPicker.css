@@ -1,7 +1,7 @@
-/* The universal item picker (BR-22 to BR-25, BR-64): a side panel over the document, filters on the left, results on the
+/* The universal item picker (BR-22 to BR-25, BR-64): full screen over the document (29 Dec), filters on the left, results on the
    right, the basket along the bottom. Its own file, so the shared stylesheets stay untouched. */
 .ip-wrap { z-index: 60; }
-.ip-panel { position: absolute; inset-inline-end: 0; top: 0; bottom: 0; width: min(1040px, 100vw); background: var(--bg); display: flex; flex-direction: column; box-shadow: -12px 0 32px rgba(15, 27, 45, .25); animation: slide .16s ease-out; }
+.ip-panel { position: absolute; inset-inline-end: 0; top: 0; bottom: 0; width: 100%; background: var(--bg); display: flex; flex-direction: column; box-shadow: -12px 0 32px rgba(15, 27, 45, .25); animation: slide .16s ease-out; }
 @media (prefers-reduced-motion: reduce) { .ip-panel { animation: none; } }
 .ip-head { display: flex; align-items: center; gap: 12px; padding: 12px 16px; background: var(--card); border-bottom: 1px solid var(--line); }
 .ip-title { display: flex; flex-direction: column; flex: 1; min-width: 0; }
@@ -60,7 +60,8 @@
   .ip-row { grid-template-columns: 28px minmax(0, 1fr); }
   .ip-ctx, .ip-qty { grid-column: 2; }
   .ip-keys { display: none; }
-  .ip-head { flex-wrap: wrap; }
+  .ip-head { flex-wrap: wrap; row-gap: 8px; }
+  .ip-modes { order: 1; flex: 1 0 100%; }
   .ip-title .small { display: none; }
   .ip-facet { margin-bottom: 4px; }
 }
@@ -99,7 +100,6 @@
 .ip-corrected { margin: 2px 0 6px; padding: 6px 10px; border-radius: 6px; background: #fff7e0; color: #5c4400; }
 .ip-bywh { display: block; max-width: 100%; white-space: normal; }
 /* the item's whole record beside the results (client, 21 Dec: "see everything like view screen or mouse over"), on wide screens */
-.ip-panel.ip-wide { width: min(1400px, 100vw); }
 .ip-body.ip-has-detail { grid-template-columns: 230px minmax(0, 1fr) 340px; }
 /* sales and purchase screens: the pane also holds the smart preview's tables, so it is wider */
 .ip-body.ip-has-detail.ip-has-insight { grid-template-columns: 230px minmax(0, 1fr) 440px; }
