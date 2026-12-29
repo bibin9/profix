@@ -65,7 +65,8 @@ export function openLayers(doc: Document = document): HTMLElement[] {
 /** The popup that takes the keyboard: the last one shown (a later popup is drawn over an earlier one). */
 export function topLayer(doc: Document = document): HTMLElement | null {
   const all = openLayers(doc)
-  return all.length ? all[all.length - 1]! : null
+  // a popup marked data-behind has a + New panel drawn over it, though that panel comes earlier in the page (Drawer in ui.tsx)
+  return all.findLast(el => !el.closest('[data-behind]')) ?? all[all.length - 1] ?? null
 }
 
 /** Where Tab (or Shift+Tab) goes from here inside the popup: the next stop in page order, wrapping round. */
@@ -113,7 +114,7 @@ function setInert(top: HTMLElement | null) {
       for (const s of Array.from(parent.children) as HTMLElement[]) {
         if (s === n) continue
         // on the page's body only the app itself waits; the helpers beside it (lists, help, tips) stay live
-        if (parent === document.body && s.id !== 'root') continue
+        if (parent === document.body && s.id !== 'root' && !s.matches('[data-behind]')) continue
         wait(s, want, bar)
       }
       n = parent
@@ -159,15 +160,18 @@ function openerOf(layer: HTMLElement): HTMLElement | undefined {
 
 function refresh() {
   const layers = openLayers()
-  const top = layers.length ? layers[layers.length - 1]! : null
+  const top = topLayer()
   for (const l of layers) if (!known.includes(l)) {
     const o = lastFocusedOutside(l), id = pressedGone(l)
     if (o) openers.set(l, o)
     if (id) openerIds.set(l, id)
   }
   const gone = known.filter(l => !layers.includes(l))
+  const fresh = !!top && !known.includes(top)
   known = layers
   setInert(top)
+  // the panel opened itself while the popup under it still held the keyboard: the cursor goes to its first field now
+  if (fresh && top.closest('.drawer-over') && !top.contains(document.activeElement)) (top.querySelector<HTMLElement>('.drawer-body input:not([disabled])') ?? tabStops(top)[0] ?? top).focus({ preventScroll: true })
   if (gone.length) {
     const closed = gone[gone.length - 1]!
     // after the closing popup's own clean-up: put the cursor back only if it was lost
@@ -234,7 +238,7 @@ export function installDialogLayer() {
   installed = true
   let queued = false
   const mo = new MutationObserver(() => { if (queued) return; queued = true; queueMicrotask(() => { queued = false; refresh() }) })
-  mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-modal', 'hidden', 'open'] })
+  mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-modal', 'hidden', 'open', 'data-behind'] })
   window.addEventListener('keydown', onKey, true)
   document.addEventListener('focusin', onFocusIn, true)
   window.addEventListener('mousedown', onPressStart, true)

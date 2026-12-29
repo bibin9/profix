@@ -150,8 +150,10 @@ test('the registers filter by salesperson and cost centre; Arabic', async ({ pag
   await enter(page, 'layla')
   for (const [menu, name] of [['sales', '20-sales-register'], ['procurement', '21-purchase-register']] as const) {
     await page.goto(`/#/${menu}/register`); await page.reload(); await ready(page)
-    await page.getByTestId('reg-cc').selectOption(CC.FAIR); await expect(page.getByTestId('reg-table').locator('tbody tr').first()).toContainText('Trade fair')
-    for (const r of await page.getByTestId('reg-table').locator('tbody tr:has(td:nth-child(3))').allInnerTexts()) expect(r).toContain('Trade fair')
+    await page.getByTestId('reg-cc').selectOption(CC.FAIR)
+    // the filtered answer comes from the server: the rows shown before it are still there for a moment
+    const shown = () => page.getByTestId('reg-table').locator('tbody tr:has(td:nth-child(3))').allInnerTexts()
+    await expect.poll(async () => { const r = await shown(); return r.length > 0 && r.every(x => x.includes('Trade fair')) }).toBe(true)
     await pic(page, name, 'reg-cc')
   }
   await page.evaluate(() => { const v = JSON.parse(localStorage.getItem('qanat.prefs') || '{}'); v.lang = 'ar'; localStorage.setItem('qanat.prefs', JSON.stringify(v)) })

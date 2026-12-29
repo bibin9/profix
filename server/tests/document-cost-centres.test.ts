@@ -117,3 +117,24 @@ test('the registers show and filter it, with the salesman, for those who may see
   assert.ok((await reg('sales', 'arjun', '&type=sales_invoice&cc=-')).rows.every((r: R) => !r.costCentre))
   assert.ok((await reg('purchase', 'arjun', '&cc=EVENT')).rows.some((r: R) => r.type === 'purchase_order'))
 })
+
+test('the registers by line show each line\'s own cost centre, and a goods receipt has its order\'s', async () => {
+  const lines = async (side: string, type: string, x = '') => (await ok('GET', `/registers/${side}?from=${T}&to=${T}&type=${type}&detail=1${x}`, 'layla')).lines as R[]
+  const id = await order({ costCentre: 'EVENT', lines: [L('CC-A', 2, '100'), L('CC-B', 1, '100', 'ONLINE'), L('CC-SRV', 1, '50')] })
+  await ok('POST', `/sales-orders/${id}/deliver`, 'yousuf', { lines: [{ lineNo: 1, qty: 1 }, { lineNo: 2, qty: 1 }] })
+  const inv = await ok('POST', `/sales-orders/${id}/invoice`, 'arjun', { date: T })
+  const cc = (ls: R[], doc: string) => Object.fromEntries(ls.filter(l => l.id === doc).map(l => [l.sku, l.costCentre]))
+  assert.deepEqual(cc(await lines('sales', 'sales_order'), id), { 'CC-A': 'Trade fair', 'CC-B': 'Online shop', 'CC-SRV': 'Trade fair' })
+  const got = cc(await lines('sales', 'sales_invoice'), inv.id); assert.equal(got['CC-B'], 'Online shop'); assert.equal(got['CC-A'], 'Trade fair')
+  // filtered by a cost centre: only its lines, though the document has both
+  assert.deepEqual(Object.keys(cc(await lines('sales', 'sales_order', '&cc=ONLINE'), id)), ['CC-B'])
+  assert.ok((await lines('sales', 'delivery_note', '&cc=ONLINE')).every(l => l.costCentre === 'Online shop'))
+  // nothing chosen on the sale: a line without any stays blank and does not take its neighbour's item default
+  await owner.query(`UPDATE item SET cost_centre='ONLINE' WHERE company_id='marwa' AND sku='CC-B'`); await owner.query(`UPDATE party SET cost_centre=NULL WHERE company_id='marwa' AND id=$1`, [cust])
+  const bare = await ok('POST', '/sales-invoices', 'layla', { customerId: cust, wh: WH, date: T, deliver: true, salesmanId: null, lines: [L('CC-A', 1, '100'), L('CC-B', 1, '100')] })
+  assert.deepEqual(cc(await lines('sales', 'sales_invoice'), bare.id), { 'CC-A': '', 'CC-B': 'Online shop' })
+  await owner.query(`UPDATE item SET cost_centre=NULL WHERE company_id='marwa' AND sku='CC-B'`)
+  // a goods receipt of an order for a cost centre is found by it
+  const reg = await ok('GET', `/registers/purchase?from=${T}&to=${T}&detail=1&cc=EVENT`, 'layla'), grns = reg.rows.filter((r: R) => r.type === 'goods_receipt')
+  assert.ok(grns.length, 'a receipt under Trade fair'); assert.ok(reg.lines.some((l: R) => l.type === 'goods_receipt' && l.costCentre === 'Trade fair')); assert.ok(reg.lines.every((l: R) => l.costCentre !== 'Online shop'))
+})
