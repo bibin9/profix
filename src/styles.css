@@ -1208,6 +1208,8 @@ html[dir="rtl"] .kpi-sub, html[dir="rtl"] .note-card li button > span, html[dir=
 .sr-filters .field { min-width: 140px; flex: 1 1 140px; margin: 0; }
 .sr-filters .sr-months { flex: 1 1 100%; grid-template-columns: repeat(12, auto); justify-content: start; }
 @media (max-width: 760px) { .sr-filters .sr-months { grid-template-columns: repeat(4, 1fr); } }
+/* a last filter alone on its row keeps the size of the others */
+@media (min-width: 761px) { .sr-filters.rb-read .field { max-width: 240px; } }
 .rb-cols .check { margin: 0; font-size: 13px; }
 .rb-move { display: inline-flex; gap: 2px; }
 .rb-move .icon-btn { width: 22px; height: 22px; font-size: 12px; }
