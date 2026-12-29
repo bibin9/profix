@@ -87,7 +87,7 @@ test('who may not open the document neither reads nor writes its notes: by role 
 test('every kind of document and master takes notes, and one that does not exist is not found', async () => {
   for (const k of NOTE_KINDS) assert.equal(await code(req('GET', `/doc-notes/${k}/nope`, 'layla')), 404, k)
   assert.equal(await code(req('GET', '/doc-notes/deal/nope', 'layla')), 400)
-  for (const k of ['sales_invoice', 'sales_order', 'quotation', 'purchase_order', 'delivery_note', 'landed_cost', 'expense_claim', 'fixed_asset', 'customer_advance', 'supplier_advance', 'customer', 'supplier', 'item', 'letter_of_credit', 'contra', 'pdc']) assert.ok((NOTE_KINDS as string[]).includes(k), k)
+  for (const k of ['sales_invoice', 'sales_order', 'quotation', 'purchase_order', 'delivery_note', 'landed_cost', 'expense_claim', 'fixed_asset', 'customer_advance', 'supplier_advance', 'customer', 'supplier', 'item', 'letter_of_credit', 'contra', 'pdc', 'commission_policy', 'commission_sheet', 'commission_settlement']) assert.ok((NOTE_KINDS as string[]).includes(k), k)
 })
 
 test('notes on a draft go with it to the invoice, and stay with it when the invoice is edited', async () => {

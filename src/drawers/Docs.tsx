@@ -74,7 +74,7 @@ import { isFullAdmin } from '../lib/access'
 import { SOInvoiceEdit, type InvEditForm, ServerPostings, LinkedPostings, type LinkedDoc } from './AnyStage'
 import { mayDeliverShort, numbered } from '../lib/noStock'
 import { soProgress } from '../lib/soProgress'
-import { lineVariance, linesNet, quotedLines } from '../lib/lineVariance'
+import { invoiceVariance, lineVariance, linesNet, quotedLines } from '../lib/lineVariance'
 import { VarianceNote } from '../components/VarianceNote'
 import { chainPostingDocs, soPanelStatus, invoicedMessage, type ChainDoc } from '../lib/chain'
 import { ApprovalBox, History } from '../components/Approvals'
@@ -1038,7 +1038,7 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines
   // 26 Dec: a customer frozen for not paying gets no new order or invoice; a confirmed order may still be changed to the same or less
   const stopped = !!customerId && !amendSo && !postingDraft?.amend && frozen(d, customerId)
   const risk = { canOverride: can('finance', 'post'), reason: riskReason }
-  const orderedNow = lines.map(l => ({ sku: l.sku, qty: l.qty, price: (l.amount ?? 0) * (1 - (l.disc ?? 0) / 100) * factor }))
+  const orderedNow = lines.map(l => { const price = (l.amount ?? 0) * (1 - (l.disc ?? 0) / 100); return { sku: l.sku, qty: l.qty, price: price * factor, docShare: l.qty * price * (1 - factor) } })
   const save = () => {
     let id = '', held = false, invId = '', invNo = ''
     const ok = act(dd => {
@@ -1669,7 +1669,7 @@ export function InvoiceView({ id, draft }: { id: string; draft?: DraftEdit }) {
         {inv.serviceId && <p className="small"><button className="link" onClick={() => openDrawer({ kind: 'service', id: inv.serviceId! })}>{tx('Open the service call')}</button></p>}
       </Section>}
       {/* UAT 28 Dec: a price changed or an item added between the order and its invoice is said too; a part invoiced is not a change */}
-      {so && !inv.soIds?.length && <VarianceNote testid="inv-variance" title={tf('This invoice differs from sales order {no}', { no: so.no })} list={lineVariance(so.lines, lines).filter(v => v.kind === 'price' || v.kind === 'added')} />}
+      {so && !inv.soIds?.length && <VarianceNote testid="inv-variance" title={tf('This invoice differs from sales order {no}', { no: so.no })} list={invoiceVariance(so.lines, lines)} />}
       {lines.length > 0 && <Section title="Lines" className="lines-lead">
         <table data-qcols="5" className="dt dt-stack" data-testid="inv-lines"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th>{tx('HS code · origin')}</th><th className="num">{tx('Qty')}</th>{invDisc && <th className="num">{tx('List price')}</th>}{invDisc && <th className="num">{tx('Disc %')}</th>}<th className="num">{tx(invDisc ? 'Net price' : 'Unit price')}</th><th className="num">{tx('Net')}</th><th className="num">{tx('Amount incl. VAT')}</th></tr></thead>
           <tbody>{(lines as ({ sku: string; qty: number; price: number } & import('../lib/types').LineDisc & import('../lib/types').LineUnit & { lineNet?: number; lineVat?: number })[]).map(l => <tr key={l.sku}><td><b><ItemLink sku={l.sku} /></b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><ItemCols sku={l.sku} desc={l.desc} /><td className="small muted">{[idx.items.get(l.sku)?.hsCode, idx.items.get(l.sku)?.origin].filter(Boolean).join(' · ')}</td><td className="num"><QtyShown sku={l.sku} qty={l.qty} {...unitShown(l)} /></td>{invDisc && <td className="num">{fmtAED(l.list ?? l.price)}</td>}{invDisc && <td className="num">{l.disc ? `${l.disc}%` : ''}</td>}<td className="num">{fmtAED(l.price)}</td><td className="num">{fmtAED(l.qty * l.price)}</td><td className="num" data-testid={`inv-incl-${l.sku}`}>{fmtAED(l.lineVat != null && l.lineNet != null ? round2(l.lineNet + l.lineVat) : lineInclVat(l.qty * l.price, undefined))}</td></tr>)}</tbody></table>
