@@ -25,7 +25,7 @@ export async function salesmenRoutes(app: FastifyInstance) {
     return (await cq(db, p.companyId,
       `SELECT u.id, u.name, u.email, u.active AS "userActive", u.role_id AS "roleId",
               COALESCE(s.code, '') AS code, COALESCE(s.area, '') AS area, s.branch_id AS "branchId", COALESCE(s.phone, '') AS phone,
-              COALESCE(s.target, 0) AS target, COALESCE(s.active, u.active) AS active, s.user_id IS NOT NULL AS profile, u.agent,
+              COALESCE(s.target, 0) AS target, u.active AND COALESCE(s.active, true) AS active, s.user_id IS NOT NULL AS profile, u.agent,
               EXISTS (SELECT 1 FROM sales_invoice v WHERE v.company_id=u.company_id AND v.salesman_id=u.id) AS sold
          FROM app_user u LEFT JOIN salesman_profile s ON s.company_id=u.company_id AND s.user_id=u.id
         WHERE u.company_id=$1 ORDER BY u.name`, [p.companyId])).rows
@@ -84,8 +84,10 @@ export async function salesmenRoutes(app: FastifyInstance) {
       phone: z.string().trim().max(40).default(''), target: amount.default('0'), active: z.boolean().default(true),
     }).parse(req.body)
     return withCompany(db, p.companyId, async tx => {
-      const u = (await tx.query('SELECT id FROM app_user WHERE company_id=$1 AND id=$2', [p.companyId, id])).rows[0]
+      const u = (await tx.query('SELECT id, name, active FROM app_user WHERE company_id=$1 AND id=$2', [p.companyId, id])).rows[0]
       if (!u) throw notFound('User')
+      // someone who left, or was switched off under Users & Roles, cannot be sold under again until their sign-in is back on
+      if (b.active && !u.active) throw badRequest(`${u.name} is switched off under Users & Roles, so they cannot be an active salesman.`)
       if (b.branchId && !(await tx.query('SELECT 1 FROM branch WHERE company_id=$1 AND id=$2', [p.companyId, b.branchId])).rowCount) throw badRequest('Choose one of the branches.')
       const before = (await tx.query('SELECT code, area, branch_id, phone, target, active FROM salesman_profile WHERE company_id=$1 AND user_id=$2', [p.companyId, id])).rows[0] ?? null
       checkFields(b, before, { phone: 'phone' })
