@@ -32,6 +32,11 @@ import { setChartZoom } from '../reports/charts/WrapTick'
 import { loadUserSettings, forgetUserSettings, flushUserSettings, saveUserSetting, userSettingsOwner, pickDisplay, useUserSettings, userSettingsApplied, DISPLAY_KEYS } from './userSettings'
 import { SERVER, ApiError, type AskedFor, booksChanged, booksOf, forgetBooks, isLightScreen, loadServerData, loadStats, serverChangePassword, serverLogin, serverLogout, serverMe, serverSaveBranch, switchCompanyOnServer, isReturnRequest, isDraftSaved } from './server'
 
+/** How often an open dashboard asks for new figures. */
+const DASH_MS = 60_000
+/** A screen of live figures: Home, the dashboards of each area, My dashboards and Executive MIS. */
+export const isDashboard = (r: { module: string; page?: string }) => r.module === 'reports' ? ['home', 'overview', 'my-dashboards', 'mis'].includes(r.page ?? 'home') : r.module !== 'masters' && (r.page ?? 'home') === 'home'
+
 export const MODULES: { id: ModuleId; label: string; optional: boolean; pages: { id: string; label: string }[] }[] = [
   { id: 'reports', label: 'Reports', optional: false, pages: [
     // Home: the server build's landing page after sign-in (KPI board and big buttons, 8 Dec request); not in the offline demo
@@ -713,6 +718,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
     document.addEventListener('visibilitychange', go)
     return () => { off(); window.clearTimeout(timer); document.removeEventListener('visibilitychange', go) }
   }, [signedIn, refresh])
+  // 29 Dec (Delmon: "real-time business figures on the Dashboard"): a dashboard left open shows what others post by itself. It
+  // asks what changed once a minute, only while it is on the screen with nothing open over it, and reads again only then.
+  const onDash = SERVER && signedIn && isDashboard(route) && !drawers.length
+  useEffect(() => {
+    if (!onDash) return
+    let last = '', live = true
+    const look = async () => {
+      if (document.visibilityState !== 'visible' || busyNow.current || refreshRun.current) return
+      const c = await booksChanged()
+      if (!live || !c) return
+      const now = JSON.stringify([c.version, c.today, c.tables])
+      if (c.all || now !== last) { last = now; if (c.all || Object.keys(c.tables).length) await refresh({ quiet: true }) }
+    }
+    const h = window.setInterval(() => void look(), DASH_MS)
+    const back = () => void look()
+    document.addEventListener('visibilitychange', back)
+    return () => { live = false; window.clearInterval(h); document.removeEventListener('visibilitychange', back) }
+  }, [onDash, refresh])
   const switchCompany = useCallback(async (companyId: string) => {
     setBusy(true)
     try {
