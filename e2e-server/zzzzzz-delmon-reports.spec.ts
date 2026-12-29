@@ -161,6 +161,85 @@ test('Owner: a library report is narrowed by date and by name above its figures,
   await expect(page.getByTestId('rb-read')).toHaveCount(0)
 })
 
+// found on UAT, 29 Dec: the total line of a customer in Customer + Item Wise opened a list of 0 documents
+test('Owner: in every two-level sales report, a line and a total line open their invoices', async ({ page }) => {
+  test.setTimeout(150_000)
+  await signIn(page, 'layla')
+  // two invoices of one customer, each with two items: the customer's total line covers both
+  for (const qty of [2, 4]) await post(page, '/sales-invoices', { customerId: 'c1', wh: 'WH-DXB-MAIN', deliver: true, riskReason: 'Regular customer', lines: [{ sku: 'LED-12', qty }, { sku: 'SWT-1G', qty: 1 }] })
+  await page.reload()
+  await page.goto('/#/reports/sales-reports')
+  await page.locator('.sr-list label').filter({ hasText: /^\s*Customer \+ Item Wise\s*$/ }).click()
+  await page.getByTestId('sr-table').locator('tbody tr').filter({ hasText: / total/ }).first().click()
+  await expect(page.getByTestId('drill-count')).toContainText(/^([2-9]|\d\d+) /)
+  await shot(page, '14-customer-total-line')
+  await page.getByTestId('drill-close').click()
+  for (const name of ['Customer + Item Wise', 'Salesman + Item Wise', 'Customer Type + Category Wise', 'Business Type + Customer Wise', 'Customer Slab Wise (ABC)', 'Customer Wise', 'Item Wise', 'Brand Wise', 'Customer Month Wise']) {
+    await page.locator('.sr-list label').filter({ hasText: new RegExp(`^\\s*${name.replace(/[+()]/g, '\\$&')}\\s*$`) }).click()
+    const rows = page.getByTestId('sr-table').locator('tbody tr'), n = await rows.count()
+    expect(n, name).toBeGreaterThan(0)
+    for (const i of [...new Set([0, 1, n - 1])].filter(x => x < n)) {
+      await rows.nth(i).locator('td').last().click()
+      const panel = page.getByTestId('drill-panel'), doc = page.locator('.drawer')
+      await expect(panel.or(doc).first()).toBeVisible()
+      if (await panel.count()) {
+        await expect(page.getByTestId('drill-count'), `${name}, line ${i + 1}`).not.toContainText(/^0 /)
+        if (name === 'Customer + Item Wise') await shot(page, `14-customer-item-line-${i + 1}`)
+        await page.getByTestId('drill-close').click(); await expect(panel).toHaveCount(0)
+      } else { await page.keyboard.press('Escape'); await expect(doc).toHaveCount(0) }
+    }
+  }
+})
+
+test('Owner: invoices and bills are narrowed by item and by brand', async ({ page }) => {
+  await signIn(page, 'layla')
+  await (await find(page, 'Overdue Invoices')).first().click()
+  await expect(page.getByTestId('rb-r-items')).toBeVisible(); await expect(page.getByTestId('rb-r-brands')).toBeVisible()
+  await (await find(page, 'Year-on-Year Comparison')).first().click()
+  const count = page.getByTestId('rb-count')
+  await expect(count).not.toContainText(/^0 /)
+  await page.getByTestId('rb-r-items').fill('no such item'); await expect(count).toContainText('0 records')
+  await page.getByTestId('rb-r-items').fill('led panel'); await expect(count).not.toContainText(/^0 /)
+  await shot(page, '15-invoices-of-one-item')
+  const bills = await get(page, '/purchase-bills')
+  expect(bills.every((b: { skus: string[] }) => Array.isArray(b.skus))).toBe(true)
+  for (const [name, item, brand] of [['Supplier-wise Purchase History', 'item', 'brand'], ['Daily Purchases', 'items', 'brands']]) {
+    await (await find(page, name)).first().click()
+    for (const k of ['supplier', item, brand]) await expect(page.getByTestId(`rb-r-${k}`), `${name}: ${k}`).toBeVisible()
+  }
+  await shot(page, '16-bills-by-supplier-item-brand')
+  for (const [name, k] of [['Quotation Report', 'items'], ['Customer Credit Balance', 'name'], ['Credit Note Report', 'brands'], ['Purchase Return Report', 'brands']] as const) {
+    await (await find(page, name)).first().click(); await expect(page.getByTestId(`rb-r-${k}`), name).toBeVisible() }
+})
+
+test('Every report that can be downloaded gives an Excel and a PDF file', async ({ page }) => {
+  await signIn(page, 'layla')
+  for (const [url, kind] of [['/#/reports/sales-reports', 'sales'], ['/#/finance/vat-transactions', 'vat'], ['/#/finance/cancelled-invoices', 'cancelled'], ['/#/reports/profitability', 'profit'], ['/#/finance/balances', 'balances'], ['/#/inventory/stock', 'stock']] as const) {
+    await page.goto(url); await expect(page.getByTestId('share-export')).toBeVisible(); await page.waitForTimeout(500)
+    await page.getByTestId('share-export').click()
+    if (kind === 'sales') await shot(page, '17-export-excel-pdf')
+    await expect(page.getByRole('menuitem', { name: /PDF/ })).toBeVisible()
+    const [d] = await Promise.all([page.waitForEvent('download'), page.getByRole('menuitem', { name: /Excel/ }).click()])
+    expect(d.suggestedFilename(), kind).toMatch(/\.xlsx$/)
+  }
+})
+
+test('Home and the Sales dashboard, left open, show what someone else posts without a refresh', async ({ page, browser }) => {
+  test.setTimeout(240_000)
+  await signIn(page, 'layla')
+  const ctx = await browser.newContext({ baseURL: test.info().project.use.baseURL, timezoneId: 'Asia/Dubai' }), other = await ctx.newPage()
+  await signIn(other, 'aisha')
+  for (const [url, box] of [['/#/reports/home', '[data-testid=home-kpis]'], ['/#/sales/home', 'main']] as const) {
+    await page.goto(url); await expect(page.locator(box)).toBeVisible(); await page.waitForTimeout(1500)
+    const was = await page.locator(box).innerText()
+    await shot(page, `18-live${url.replace(/\W+/g, '-')}-before`)
+    await post(other, '/sales-invoices', { customerId: 'c1', wh: 'WH-DXB-MAIN', deliver: true, riskReason: 'Regular customer', lines: [{ sku: 'LED-12', qty: 3 }] })
+    await expect.poll(() => page.locator(box).innerText(), { timeout: 80_000, intervals: [2000] }).not.toBe(was)
+    await shot(page, `18-live${url.replace(/\W+/g, '-')}-after`)
+  }
+  await ctx.close()
+})
+
 test('Owner: Top N and Compare with in the report builder', async ({ page }) => {
   await signIn(page, 'layla')
   await (await find(page, 'Year-on-Year Comparison')).first().click()
@@ -212,7 +291,9 @@ test('Phone: the library, a report, its invoices, VAT and cancelled invoices fit
   await page.goto('/#/finance/cancelled-invoices'); await expect(page.getByTestId('ci-table')).toBeVisible(); await fits(page); await shot(page, 'p7-cancelled')
   await (await find(page, 'Year-on-Year Comparison')).first().click()
   await expect(page.getByTestId('rb-compare-chip')).toBeInViewport(); await fits(page); await shot(page, 'p8-year-on-year')
-  await page.getByTestId('rb-read-open').click(); await expect(page.getByTestId('rb-r-from')).toBeVisible(); await fits(page)
+  await page.getByTestId('rb-read-open').click(); await expect(page.getByTestId('rb-r-from')).toBeVisible(); await expect(page.getByTestId('rb-r-items')).toBeVisible(); await fits(page); await shot(page, 'p9-filters')
+  await page.goto('/#/reports/sales-reports'); await page.locator('.sr-list label').filter({ hasText: /^\s*Customer \+ Item Wise\s*$/ }).click()
+  await page.getByTestId('sr-table').locator('tbody tr').filter({ hasText: / total/ }).first().click(); await expect(page.getByTestId('drill-count')).not.toContainText(/^0 /); await fits(page); await shot(page, 'p10-customer-total-line')
   await ctx.close()
 })
 
