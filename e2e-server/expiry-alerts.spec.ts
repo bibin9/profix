@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { forgetBranches } from './branch-memory'
-import { drawer, get, go, list, post, shot, signIn, toast, uniq, type Row } from './acceptance-helpers'
+import { at, drawer, get, go, list, post, shot, signIn, toast, uniq, type Row } from './acceptance-helpers'
 
 /* 26 Dec: every expiry date is required on the forms and popups that ask for it, and alerted ahead of the day to the role
    that can act on it. Each step is on the screen, as that role. */
@@ -95,8 +95,8 @@ test('Sharjah warehouse: only its own batch is alerted; a receipt says the batch
   await expect(page.getByTestId('sa-batchExpiry')).toContainText(`S-${n}`); await expect(page.getByTestId('sa-batchExpiry')).not.toContainText(`D-${n}`)
   await expect(page.getByTestId('sa-staffDocs')).toHaveCount(0); await shot(page, '14-sharjah-warehouse-batch-alert')
   await go(page, `/#/procurement/orders`); await page.getByRole('row', { name: new RegExp(po.docNo) }).first().locator('td').first().click()
-  await page.getByTestId(`po-batch-${sku}`).fill(`N-${n}`); await expect(page.getByTestId(`po-exp-missing-${sku}`)).toContainText('Enter the expiry date'); await page.getByTestId(`po-exp-${sku}`).scrollIntoViewIfNeeded(); await shot(page, '15-warehouse-receipt-expiry-missing')
-  await page.getByTestId(`po-receive-${sku}`).fill('5'); await page.getByTestId(`po-exp-${sku}`).fill(day(25)); await expect(page.getByTestId(`po-exp-missing-${sku}`)).toHaveCount(0)
+  await at(page, `po-batch-${sku}`).fill(`N-${n}`); await expect(page.getByTestId(`po-exp-missing-${sku}`)).toContainText('Enter the expiry date'); await at(page, `po-exp-${sku}`).scrollIntoViewIfNeeded(); await shot(page, '15-warehouse-receipt-expiry-missing')
+  await at(page, `po-receive-${sku}`).fill('5'); await at(page, `po-exp-${sku}`).fill(day(25)); await expect(page.getByTestId(`po-exp-missing-${sku}`)).toHaveCount(0)
 })
 
 test('Finance: a letter of credit is not opened without its expiry, and is alerted 14 days ahead', async ({ page }) => {

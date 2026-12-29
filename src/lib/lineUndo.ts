@@ -44,7 +44,7 @@ export function useLineUndo<T>(lines: T[], set: (to: T[]) => void, box: RefObjec
     if (was.length === lines.length && firstChange(was, lines) === lines.length) return
     const a = document.activeElement
     // typing is one step for each box; anything else (a pick, a removed line) is a step of its own
-    const typing = was.length === lines.length && isField(a) && !(a instanceof HTMLSelectElement) && !!box.current?.contains(a)
+    const typing = was.length === lines.length && isField(a) && !(a instanceof HTMLSelectElement) && (!!box.current?.contains(a) || !!a.closest('.batch-panel'))
     history.current.record(was, typing ? `${firstChange(was, lines)}:${a.getAttribute('data-testid') ?? a.getAttribute('aria-label') ?? ''}` : null)
   })
   useEffect(() => {
