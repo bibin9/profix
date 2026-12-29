@@ -84,17 +84,16 @@ export async function nextLedgerCodeIn(tx: Tx, companyId: string, groupId: strin
 }
 
 type PlAccount = { code: string; type: string; groupId: string | null; itemUse?: string[] | null }
-/** Where the profit and loss shows an income or expense account, as the screens do: its main group decides. Income with no group
- *  chosen goes by its code (from 4100 it is other income); an item's own sales or cost ledger is always above gross profit. */
+/** Where the profit and loss shows an income or expense account, as the screens do: the group chosen for it decides, also for a
+ *  ledger items use. Income with no group chosen goes by its code (from 4100 it is other income), unless items keep their sales on it. */
 export async function plPlace(tx: Tx, companyId: string) {
   const roots = await ledgerRoots(tx, companyId)
   return (a: PlAccount): 'revenue' | 'cost' | 'other' | 'expense' => {
     const root = roots.of(a.code, a.type, a.groupId)
     if (a.type === 'Income') {
-      if (a.itemUse?.some(k => k === 'sales' || k === 'sales_return')) return 'revenue'
-      return (roots.chosen(a.type, a.groupId) ? ['g-sales', 'g-direct-inc'].includes(root) : a.code < '4100') ? 'revenue' : 'other'
+      return (roots.chosen(a.type, a.groupId) ? ['g-sales', 'g-direct-inc'].includes(root) : a.code < '4100' || a.itemUse?.some(k => k === 'sales' || k === 'sales_return')) ? 'revenue' : 'other'
     }
-    return a.itemUse?.includes('cogs') || ['g-purchase', 'g-direct-exp'].includes(root) ? 'cost' : 'expense'
+    return ['g-purchase', 'g-direct-exp'].includes(root) ? 'cost' : 'expense'
   }
 }
 /** The operating expense accounts: every expense that is not cost of sales. */

@@ -32,7 +32,9 @@ test('only what changed is sent; cleared is the usual account; nothing changed s
 const acc = (x: Partial<Account>): Account => ({ code: '4110', name: 'LED sales', type: 'Income', ...x })
 test('an account an item keeps its sales on is trading income whatever its code', () => {
   assert.equal(isOtherIncome(d, acc({})), true); assert.equal(isOtherIncome(d, acc({ itemUse: ['sales'] })), false)
-  assert.equal(isOtherIncome(d, acc({ itemUse: ['stock_adjust'] })), true)
+  assert.equal(isOtherIncome(d, acc({ itemUse: ['stock_adjust'] })), true); assert.equal(isOtherIncome(d, acc({ itemUse: ['sales_other'] })), true)
+  // a group chosen for it decides, also for a ledger items use
+  assert.equal(isOtherIncome(d, acc({ itemUse: ['sales'], groupId: 'g-indirect-inc' })), true); assert.equal(isOtherIncome(d, acc({ itemUse: ['sales_other'], groupId: 'g-sales' })), false)
 })
 test('every name on it is in Arabic too', () => {
   setLang('ar')

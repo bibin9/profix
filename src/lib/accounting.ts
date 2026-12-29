@@ -267,13 +267,13 @@ export function trialBalance(idx: Index, entries: JournalEntry[], asOf: string) 
   return { rows, dr, cr, balanced: Math.abs(dr - cr) < 0.01 }
 }
 
-/** Income outside trading (other income, exchange gains and losses, discounts received: 4100 and up), as the server's P&L shows it. An
- *  account an item keeps its sales on is trading whatever its code. */
+/** Income outside trading (other income, exchange gains and losses, discounts received: 4100 and up), as the server's P&L shows it. With
+ *  no group chosen, an account an item keeps its sales on is trading whatever its code. */
 export const isOtherIncome = (d: Data, a: Account) => {
-  if (a.type !== 'Income' || a.itemUse?.some(k => k === 'sales' || k === 'sales_return')) return false
+  if (a.type !== 'Income') return false
   // a group chosen for it decides (Sales Accounts and Direct Incomes are trading); without one, its code does
   const g = groupById(d, a.groupId)
-  return g?.type === 'Income' ? !['g-sales', 'g-direct-inc'].includes(rootOf(d, g.id)?.id ?? '') : a.code >= '4100'
+  return g?.type === 'Income' ? !['g-sales', 'g-direct-inc'].includes(rootOf(d, g.id)?.id ?? '') : a.code >= '4100' && !a.itemUse?.some(k => k === 'sales' || k === 'sales_return')
 }
 export function profitAndLoss(idx: Index, entries: JournalEntry[], from: string, to: string, o: { otherIncome?: boolean } = {}) {
   const b = balances(idx, entries, from, to)
