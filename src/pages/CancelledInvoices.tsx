@@ -47,8 +47,8 @@ export function CancelledInvoicesPage() {
     <div className="report" data-testid="cancelled-invoices">
       <PageHeader title="Cancelled Invoices" subtitle={<span className="muted">{t('Sales invoices that were deleted, or credited in full, in the period: when, by whom and why.')}</span>} actions={exportBtn} />
       <div className="toolbar slim">
-        <label className="tf"><span>From</span><input type="date" value={from} max={to} onChange={e => setFrom(e.target.value || from)} data-testid="ci-from" /></label>
-        <label className="tf"><span>To</span><input type="date" value={to} min={from} onChange={e => setTo(e.target.value || to)} data-testid="ci-to" /></label>
+        <label className="tf"><span>{t('From')}</span><input type="date" value={from} max={to} onChange={e => setFrom(e.target.value || from)} data-testid="ci-from" /></label>
+        <label className="tf"><span>{t('To')}</span><input type="date" value={to} min={from} onChange={e => setTo(e.target.value || to)} data-testid="ci-to" /></label>
         <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a || from); setTo(b || to) }} />
         <div className="seg" role="group" aria-label={t('How')}>{([['', 'All'], ['deleted', 'Deleted'], ['credited', 'Credited in full']] as const).map(([k, l]) => <button key={k} type="button" aria-pressed={how === k} className={how === k ? 'on' : ''} onClick={() => setHow(k)} data-testid={`ci-how-${k || 'all'}`}>{t(l)}</button>)}</div>
       </div>

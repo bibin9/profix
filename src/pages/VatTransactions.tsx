@@ -65,8 +65,8 @@ export function VatTransactionsPage() {
     <div className="report" data-testid="vat-transactions">
       <PageHeader title="VAT Transaction Details" subtitle={<span className="muted">{t('Every document in the VAT figures of the period. The totals are the same as the VAT 201 return.')}</span>} actions={exportBtn} />
       <div className="toolbar slim">
-        <label className="tf"><span>From</span><input type="date" value={from} max={to} onChange={e => setFrom(e.target.value || from)} data-testid="vt-from" /></label>
-        <label className="tf"><span>To</span><input type="date" value={to} min={from} onChange={e => setTo(e.target.value || to)} data-testid="vt-to" /></label>
+        <label className="tf"><span>{t('From')}</span><input type="date" value={from} max={to} onChange={e => setFrom(e.target.value || from)} data-testid="vt-from" /></label>
+        <label className="tf"><span>{t('To')}</span><input type="date" value={to} min={from} onChange={e => setTo(e.target.value || to)} data-testid="vt-to" /></label>
         <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a || from); setTo(b || to) }} />
       </div>
       {got.err && <p className="field-error" role="alert" data-testid="vt-error">{got.err}</p>}
