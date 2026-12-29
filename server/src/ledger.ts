@@ -66,8 +66,9 @@ export async function projectCostCentre(tx: Tx, companyId: string, projectId: st
 }
 /** The cost centre of an invoice's entries, and of its delivery and credit notes: the project it bills, else the customer's. */
 export async function invoiceCostCentre(tx: Tx, companyId: string, invoiceId: string, customerId: string) {
-  const pr = (await tx.query<{ id: string }>('SELECT project_id AS id FROM project_bill WHERE company_id=$1 AND invoice_id=$2', [companyId, invoiceId])).rows[0]
-  return await projectCostCentre(tx, companyId, pr?.id) ?? await partyCostCentre(tx, companyId, customerId)
+  return (await tx.query<{ cc: string | null }>(`SELECT COALESCE(
+      (SELECT pr.cost_centre FROM project_bill b JOIN project pr ON pr.company_id=b.company_id AND pr.id=b.project_id WHERE b.company_id=$1 AND b.invoice_id=$2 LIMIT 1),
+      (SELECT cost_centre FROM party WHERE company_id=$1 AND id=$3)) AS cc`, [companyId, invoiceId, customerId])).rows[0]?.cc ?? null
 }
 /** The cost centre set on a customer or supplier, if any. */
 export async function partyCostCentre(tx: Tx, companyId: string, partyId: string | null | undefined) {
