@@ -4,6 +4,7 @@ import { buildApp } from './app.js'
 import { syncAdmin } from './admin-sync.js'
 import { withTx, withCompany } from './db.js'
 import { sweep } from './process/engine.js'
+import { leaversSweep } from './people.js'
 import { tick } from './process/actions.js'
 import { sendAllMessages } from './messages.js'
 import { crmSweep } from './crmReminders.js'
@@ -107,6 +108,15 @@ setInterval(async () => {
     const late = await withTx(db, async tx => (await tx.query<{ id: string }>('SELECT crm_tickets_due() AS id')).rows.map(r => r.id))
     for (const id of late) await withCompany(db, id, tx => ticketSweep(tx, id)).catch(e => console.error(`Complaint times failed for ${id}:`, (e as Error).message))
   } catch (e) { console.error('CRM reminders failed:', (e as Error).message) } finally { reminding = false }
+}, 60_000).unref()
+
+// Employees (29 Dec): the day after a planned last working day, the sign-in and the sales setup go off. The dates are in the
+// database, so a restart loses nothing.
+setInterval(async () => {
+  try {
+    const ids = await withTx(db, async tx => (await tx.query<{ id: string }>('SELECT leavers_companies_due() AS id')).rows.map(r => r.id))
+    for (const id of ids) await withCompany(db, id, tx => leaversSweep(tx, id)).catch(e => console.error(`closing the access of leavers failed for ${id}:`, (e as Error).message))
+  } catch (e) { console.error('closing the access of leavers failed:', (e as Error).message) }
 }, 60_000).unref()
 
 // CRM stage 3: campaign emails and WhatsApp messages leave from the queue in the database, a few a minute, one run at a time.

@@ -5,10 +5,13 @@ import { randomUUID } from 'node:crypto'
 import { withCompany, type Tx } from '../db.js'
 import { audit } from '../audit.js'
 import { closeAccess } from '../leavers.js'
+import { SESSION_COOKIE } from '../session.js'
+import { LoginIn, SalesIn, checkManager, givableRoles, matchPerson, personOf, savePerson, sessionHashOf, unmatched } from '../people.js'
 import { requirePerm, requireBranch, canBranch, can, forbidden, notFound, badRequest, conflict, type Principal } from '../access.js'
 import { nextDocNo, nextCode } from '../numbering.js'
 import { D, parseDec, Decimal } from '../money.js'
-import { postJournal, type PostLine } from '../ledger.js'
+import { checkListValue } from '../lists.js'
+import { employeeCostCentres, postJournal, type PostLine } from '../ledger.js'
 import { today } from '../stock.js'
 import { forPayroll, payWithPayroll } from '../commission/service.js'
 import { me } from '../app.js'
@@ -88,13 +91,15 @@ export async function unpaidDaysTo(tx: Tx, companyId: string, empIds: string[], 
 interface Emp {
   id: string; empNo: string; name: string; nationality: string; department: string; designation: string; branchId: string; branchName: string; joinDate: string; status: 'Active' | 'Left'; leftOn: string | null
   leaveReason: string | null; email: string; phone: string; basic: string; housing: string; transport: string; other: string; visaType: string; visaExpiry: string | null; eidNo: string; eidExpiry: string | null
-  passportNo: string; passportExpiry: string | null; laborCardNo: string; payMethod: 'bank' | 'card' | 'cash'; bankName: string; iban: string; routingCode: string; leaveBalance: string; advance: string; userId: string | null; userName: string | null; version: number
+  passportNo: string; passportExpiry: string | null; laborCardNo: string; payMethod: 'bank' | 'card' | 'cash'; bankName: string; iban: string; routingCode: string; leaveBalance: string; advance: string; userId: string | null; userName: string | null; managerId: string | null; managerName: string | null; lastDay: string | null; costCentre: string | null; signsIn: boolean; sells: boolean; version: number
 }
 const EMP_COLS = `e.id, e.emp_no AS "empNo", e.name, e.nationality, e.department, e.designation, e.branch_id AS "branchId", b.name AS "branchName", to_char(e.join_date,'YYYY-MM-DD') AS "joinDate", e.status,
   to_char(e.left_on,'YYYY-MM-DD') AS "leftOn", e.leave_reason AS "leaveReason", e.email, e.phone, e.basic, e.housing, e.transport, e.other, e.visa_type AS "visaType", to_char(e.visa_expiry,'YYYY-MM-DD') AS "visaExpiry",
   e.eid_no AS "eidNo", to_char(e.eid_expiry,'YYYY-MM-DD') AS "eidExpiry", e.passport_no AS "passportNo", to_char(e.passport_expiry,'YYYY-MM-DD') AS "passportExpiry", e.labor_card_no AS "laborCardNo",
-  e.pay_method AS "payMethod", e.bank_name AS "bankName", e.iban, e.routing_code AS "routingCode", e.leave_balance AS "leaveBalance", e.advance, e.user_id AS "userId", u.name AS "userName", e.version`
-const EMP_FROM = `FROM employee e JOIN branch b ON b.company_id=e.company_id AND b.id=e.branch_id LEFT JOIN app_user u ON u.company_id=e.company_id AND u.id=e.user_id`
+  e.pay_method AS "payMethod", e.bank_name AS "bankName", e.iban, e.routing_code AS "routingCode", e.leave_balance AS "leaveBalance", e.advance, e.user_id AS "userId", u.name AS "userName", e.manager_emp_id AS "managerId", me.name AS "managerName", to_char(e.last_day,'YYYY-MM-DD') AS "lastDay", e.cost_centre AS "costCentre",
+  COALESCE(u.active AND NOT u.agent, false) AS "signsIn", COALESCE(u.active AND COALESCE(sp.active, u.role_id='sales' AND NOT u.agent), false) AS sells, e.version`
+const EMP_FROM = `FROM employee e JOIN branch b ON b.company_id=e.company_id AND b.id=e.branch_id LEFT JOIN app_user u ON u.company_id=e.company_id AND u.id=e.user_id
+  LEFT JOIN salesman_profile sp ON sp.company_id=e.company_id AND sp.user_id=e.user_id LEFT JOIN employee me ON me.company_id=e.company_id AND me.id=e.manager_emp_id`
 const fixedPay = (e: { basic: string; housing: string; transport: string; other: string }) => D(e.basic).plus(e.housing).plus(e.transport).plus(e.other)
 const branchesOf = (p: Principal) => p.branches === 'all' ? null : p.branches
 
@@ -109,7 +114,7 @@ async function readEmp(tx: Tx, p: Principal, id: string, lock = false) {
   if (!e || !canBranch(p, e.branchId)) throw notFound('Employee')
   return e
 }
-const empActions = (p: Principal, e: Emp) => e.status === 'Left' ? [] : [...(can(p, 'hr', 'create') ? ['edit'] : []), ...(can(p, 'hr', 'post') ? ['advance', 'settle'] : [])]
+const empActions = (p: Principal, e: Emp) => e.status === 'Left' ? [] : [...(can(p, 'hr', 'create') ? ['edit', ...((e.signsIn || e.sells) && e.userId !== p.userId ? ['stop_access'] : [])] : []), ...(can(p, 'hr', 'post') ? ['advance', 'settle'] : [])]
 /** Gratuity accrued for an employee through approved payrolls. */
 const accrued = async (tx: Tx, companyId: string, empId: string) => D((await tx.query<{ s: string }>(
   `SELECT coalesce(sum(l.gratuity_accrual),0) AS s FROM payroll_line l JOIN payroll_run r ON r.company_id=l.company_id AND r.id=l.run_id WHERE l.company_id=$1 AND l.emp_id=$2 AND r.status <> 'Draft'`, [companyId, empId])).rows[0]!.s)
@@ -223,12 +228,12 @@ export async function approvePayroll(tx: Tx, p: Principal, id: string, ip?: stri
   if (linesDiffer(r.lines, fresh)) throw conflict('Attendance, leave, pay or commissions changed since this draft was made. Recalculate it, check it, then approve.')
   const t = today(), me_ = monthEnd(r.month)
   const date = t < me_ ? t : me_
-  const lines: PostLine[] = []
+  const lines: PostLine[] = [], ccs = await employeeCostCentres(tx, p.companyId, fresh.map(f => f.empId))
   for (const f of fresh) {
-    const br = f.branchId
-    lines.push({ purpose: 'salaries_expense', debit: f.gross.minus(f.commission), branchId: br }, { purpose: 'commission_payable', debit: f.commission.minus(f.managed), branchId: br },
+    const br = f.branchId, ccDefault = ccs.get(f.empId) ?? null
+    lines.push({ purpose: 'salaries_expense', debit: f.gross.minus(f.commission), branchId: br, ccDefault }, { purpose: 'commission_payable', debit: f.commission.minus(f.managed), branchId: br },
       { purpose: 'salaries_payable', credit: f.net, branchId: br }, { purpose: 'staff_advance', credit: f.advanceDeduction, branchId: br },
-      { purpose: 'gratuity_expense', debit: f.gratuityAccrual, branchId: br }, { purpose: 'eosb_provision', credit: f.gratuityAccrual, branchId: br })
+      { purpose: 'gratuity_expense', debit: f.gratuityAccrual, branchId: br, ccDefault }, { purpose: 'eosb_provision', credit: f.gratuityAccrual, branchId: br })
     for (const s of f.settlements) lines.push(...await payWithPayroll(tx, p.companyId, s, id, br))
     if (f.advanceDeduction.gt(0)) await tx.query('UPDATE employee SET advance = advance - $3, version=version+1 WHERE company_id=$1 AND id=$2', [p.companyId, f.empId, f.advanceDeduction.toFixed(2)])
     for (const c of f.commissionLines) await tx.query('UPDATE commission_run_line SET paid_run_id=$4 WHERE company_id=$1 AND run_id=$2 AND user_id=$3', [p.companyId, c.runId, c.userId, id])
@@ -250,6 +255,9 @@ const EmpIn = z.object({
   leaveBalance: z.number().min(0).max(365).default(0), userId: z.string().trim().max(60).nullable().optional(),
   // 26 Dec: the expiry dates are required; this says one is not issued yet (a new joiner), and the alerts ask for it until it is filled in
   docsLater: z.boolean().default(false),
+  // 29 Dec, one Employee master: who they report to, the planned last working day, their sign-in and their sales setup. Left out, each stays as it is
+  managerId: z.string().max(60).nullable().optional(), lastDay: dateStr.nullable().optional(), login: LoginIn.nullish(), sales: SalesIn.nullish(),
+  /** where their pay and claims count; empty = their department's */ costCentre: z.string().max(20).nullable().optional(),
 })
 const EMP_TEXT = { name: 'person', nationality: 'person', email: 'email', phone: 'phone', eidNo: 'eid', passportNo: 'passport', laborCardNo: 'labourCard', iban: 'iban', routingCode: 'routing', bankName: 'name' } as const
 type DocDates = { visaType: string; visaExpiry?: string | null; eidExpiry?: string | null; passportExpiry?: string | null }
@@ -259,12 +267,18 @@ function checkEmp(b: z.infer<typeof EmpIn>, before?: DocDates) {
   if (b.joinDate > today()) throw badRequest('The joining date cannot be in the future.')
   if (b.payMethod === 'bank' && !/^AE\d{21}$/.test(b.iban.replace(/\s/g, ''))) throw badRequest('Enter the UAE IBAN for salary by bank: AE and 21 digits.')
   if (b.payMethod !== 'cash' && !b.laborCardNo) throw badRequest('Enter the labour card (MOHRE person) number: the WPS salary file needs it.')
+  if (b.lastDay && b.lastDay < b.joinDate) throw badRequest('The last working day cannot be before the joining date.')
   // a mission visa gets its dates when the mission is started; a date missing since before the rule does not stop other changes
   const old = before ? missingDocs(before) : []
   const miss = missingDocs(b).filter(d => !(d === 'Visa' && b.visaType === 'Mission') && !old.includes(d))
   if (miss.length && !b.docsLater) throw badRequest(`Enter the expiry date of: ${miss.join(', ')}. If one is not issued yet, tick "Some documents are not issued yet".`)
 }
 
+/** Keep the employee's own cost centre, when the form sends one. */
+async function saveCostCentre(tx: Tx, companyId: string, id: string, cc: string | null | undefined, before?: string | null) {
+  if (cc === undefined || (cc || null) === (before ?? null)) return
+  await tx.query('UPDATE employee SET cost_centre=$3 WHERE company_id=$1 AND id=$2', [companyId, id, cc ? (await checkListValue(tx, companyId, 'cost_centre', cc)).code : null])
+}
 /** The next valid steps for this user on a leave request; nobody approves their own (the Owner may). */
 export const leaveActions = (p: Principal, l: { status: string; empUserId: string | null; from: string }) => !can(p, 'hr', 'create') ? [] : l.status === 'Requested' ? (l.empUserId === p.userId && p.roleId !== 'owner' ? [] : ['approve', 'reject']) : l.status === 'Approved' && l.from > today() ? ['cancel'] : []
 
@@ -347,6 +361,12 @@ export async function hrRoutes(app: FastifyInstance) {
         rows: rows.map(e => ({ ...e, monthlyPay: fixedPay(e).toFixed(2), onLeave: onLeave.has(e.id), docs: e.status === 'Active' ? docAlert(e, t, q.within) : [], missingDocs: e.status === 'Active' ? missingDocs(e) : [], gratuity: gratuityOf(e.basic, e.joinDate, e.leftOn ?? t, unpaid.get(e.id)).amount.toFixed(2) })),
         leaveWaiting: waiting, canCreate: can(p, 'hr', 'create'),
         users: can(p, 'hr', 'create') ? (await tx.query<{ id: string; name: string }>(`SELECT u.id, u.name FROM app_user u WHERE u.company_id=$1 AND u.active AND NOT EXISTS (SELECT 1 FROM employee e WHERE e.company_id=u.company_id AND e.user_id=u.id) ORDER BY u.name`, [p.companyId])).rows : [],
+        // 29 Dec: the roles this user may give on the record, the outside agents, and the people still to be matched to an employee
+        roles: await givableRoles(tx, p),
+        agents: (await tx.query(`SELECT u.id, u.name, COALESCE(s.code,'') AS code, COALESCE(s.area,'') AS area, s.branch_id AS "branchId", b.name AS "branchName", COALESCE(s.phone,'') AS phone, COALESCE(s.target,0)::text AS target, u.active AND COALESCE(s.active,true) AS active
+          FROM app_user u LEFT JOIN salesman_profile s ON s.company_id=u.company_id AND s.user_id=u.id LEFT JOIN branch b ON b.company_id=s.company_id AND b.id=s.branch_id
+          WHERE u.company_id=$1 AND u.agent AND u.person_kind='agent' AND ($2::text[] IS NULL OR s.branch_id IS NULL OR s.branch_id = ANY($2)) ORDER BY u.name`, [p.companyId, branchesOf(p)])).rows,
+        toMatch: can(p, 'hr', 'create') ? (await unmatched(tx, p.companyId, branchesOf(p))).people.length : 0,
       }
     })
   })
@@ -364,7 +384,7 @@ export async function hrRoutes(app: FastifyInstance) {
       const settlement = (await tx.query(`SELECT doc_no AS "docNo", to_char(doc_date,'YYYY-MM-DD') AS date, to_char(last_day,'YYYY-MM-DD') AS "lastDay", reason, years, gratuity_days AS "gratuityDays", gratuity, leave_days AS "leaveDays", leave_pay AS "leavePay", advance, net
         FROM final_settlement WHERE company_id=$1 AND emp_id=$2`, [p.companyId, e.id])).rows[0] ?? null
       const g = gratuityOf(e.basic, e.joinDate, asOf, (await unpaidDaysTo(tx, p.companyId, [e.id], asOf)).get(e.id))
-      return { ...e, monthlyPay: fixedPay(e).toFixed(2), docs: docAlert(e, t, 3650), service: g.text, missingDocs: e.status === 'Active' ? missingDocs(e) : [], gratuity: { years: g.years.toFixed(2), days: g.days.toFixed(2), amount: g.amount.toFixed(2), accrued: (await accrued(tx, p.companyId, e.id)).toFixed(2) },
+      return { ...e, ...await personOf(tx, p.companyId, e.userId), monthlyPay: fixedPay(e).toFixed(2), docs: docAlert(e, t, 3650), service: g.text, missingDocs: e.status === 'Active' ? missingDocs(e) : [], gratuity: { years: g.years.toFixed(2), days: g.days.toFixed(2), amount: g.amount.toFixed(2), accrued: (await accrued(tx, p.companyId, e.id)).toFixed(2) },
         leaves, payslips: pay, advances, settlement, actions: empActions(p, e) }
     })
   })
@@ -379,18 +399,47 @@ export async function hrRoutes(app: FastifyInstance) {
     checkFields({ ...b, iban: b.iban.replace(/\s/g, '') }, null, EMP_TEXT)
     return withCompany(db, p.companyId, async tx => {
       if (b.userId && (await tx.query('SELECT 1 FROM employee WHERE company_id=$1 AND user_id=$2', [p.companyId, b.userId])).rowCount) throw conflict('That user is already linked to another employee.')
+      await checkManager(tx, p.companyId, null, b.managerId)
       const id = randomUUID()
       const taken = async (x: string) => !!(await tx.query('SELECT 1 FROM employee WHERE company_id=$1 AND lower(emp_no)=lower($2)', [p.companyId, x])).rowCount
       if (b.empNo && await taken(b.empNo)) throw conflict(`Employee number ${b.empNo} is already used.`)
       let no = b.empNo ?? ''
       while (!no) { const x = await nextCode(tx, p.companyId, 'EMPLOYEE', 'EMP'); if (!(await taken(x))) no = x }
       await tx.query(`INSERT INTO employee (company_id, id, emp_no, name, nationality, department, designation, branch_id, join_date, email, phone, basic, housing, transport, other, visa_type, visa_expiry, eid_no, eid_expiry,
-          passport_no, passport_expiry, labor_card_no, pay_method, bank_name, iban, routing_code, leave_balance, user_id)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28)`,
+          passport_no, passport_expiry, labor_card_no, pay_method, bank_name, iban, routing_code, leave_balance, user_id, manager_emp_id, last_day)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30)`,
         [p.companyId, id, no, b.name, b.nationality, b.department, b.designation, b.branchId, b.joinDate, b.email, b.phone, b.basic.toFixed(2), b.housing.toFixed(2), b.transport.toFixed(2), b.other.toFixed(2), b.visaType,
-          b.visaExpiry ?? null, b.eidNo, b.eidExpiry ?? null, b.passportNo, b.passportExpiry ?? null, b.laborCardNo, b.payMethod, b.bankName, b.iban.replace(/\s/g, ''), b.routingCode, b.leaveBalance, b.userId || null])
+          b.visaExpiry ?? null, b.eidNo, b.eidExpiry ?? null, b.passportNo, b.passportExpiry ?? null, b.laborCardNo, b.payMethod, b.bankName, b.iban.replace(/\s/g, ''), b.routingCode, b.leaveBalance, b.userId || null, b.managerId || null, b.lastDay ?? null])
+      await saveCostCentre(tx, p.companyId, id, b.costCentre)
       await audit(tx, p, 'create', 'employee', id, null, { empNo: no, name: b.name, branchId: b.branchId, basic: b.basic.toFixed(2) }, req.ip)
+      await savePerson(tx, p, id, { login: b.login?.on ? b.login : undefined, sales: b.sales ?? undefined }, sessionHashOf(req.cookies[SESSION_COOKIE]), req.ip)
       return { id, empNo: no }
+    })
+  })
+
+  /** 29 Dec: the salesmen and users with no employee record, each with the employees they may be. A person decides; nothing is linked by itself. */
+  app.get('/employees/unmatched', async req => {
+    const p = me(req)
+    requirePerm(p, 'hr', 'create')
+    return withCompany(db, p.companyId, tx => unmatched(tx, p.companyId, branchesOf(p)))
+  })
+  app.post('/employees/unmatched/:userId', async req => {
+    const p = me(req)
+    requirePerm(p, 'hr', 'create')
+    const b = z.object({ as: z.enum(['employee', 'staff', 'agent', 'other']), empId: z.string().max(60).optional() }).parse(req.body)
+    return withCompany(db, p.companyId, tx => matchPerson(tx, p, (req.params as { userId: string }).userId, b.as, b.empId, req.ip))
+  })
+
+  /** 29 Dec: switch off an employee's sign-in and sales setup now, without waiting for the last working day or the final settlement. */
+  app.post('/employees/:id/stop-access', async req => {
+    const p = me(req)
+    requirePerm(p, 'hr', 'create')
+    return withCompany(db, p.companyId, async tx => {
+      const e = await readEmp(tx, p, (req.params as { id: string }).id, true)
+      if (!e.userId || !(e.signsIn || e.sells)) throw conflict(`${e.name} has no sign-in or sales setup to stop.`)
+      if (e.userId === p.userId) throw forbidden('You cannot switch off your own sign-in.')
+      await closeAccess(tx, p, e.userId, { employee: e.empNo, name: e.name }, req.ip)
+      return { ok: true }
     })
   })
 
@@ -477,11 +526,21 @@ export async function hrRoutes(app: FastifyInstance) {
       checkFields({ ...b, iban: b.iban.replace(/\s/g, '') }, e, EMP_TEXT)
       if (b.joinDate !== e.joinDate && (await tx.query('SELECT 1 FROM payroll_line WHERE company_id=$1 AND emp_id=$2', [p.companyId, id])).rowCount) throw conflict('The joining date cannot change once the employee has been on a payroll.')
       if (b.userId && b.userId !== e.userId && (await tx.query('SELECT 1 FROM employee WHERE company_id=$1 AND user_id=$2', [p.companyId, b.userId])).rowCount) throw conflict('That user is already linked to another employee.')
+      if (b.managerId !== undefined && b.managerId !== e.managerId) await checkManager(tx, p.companyId, id, b.managerId)
       await tx.query(`UPDATE employee SET name=$3, nationality=$4, department=$5, designation=$6, branch_id=$7, join_date=$8, email=$9, phone=$10, basic=$11, housing=$12, transport=$13, other=$14, visa_type=$15, visa_expiry=$16,
-          eid_no=$17, eid_expiry=$18, passport_no=$19, passport_expiry=$20, labor_card_no=$21, pay_method=$22, bank_name=$23, iban=$24, routing_code=$25, leave_balance=$26, user_id=$27, version=version+1 WHERE company_id=$1 AND id=$2`,
+          eid_no=$17, eid_expiry=$18, passport_no=$19, passport_expiry=$20, labor_card_no=$21, pay_method=$22, bank_name=$23, iban=$24, routing_code=$25, leave_balance=$26, user_id=$27, manager_emp_id=$28, last_day=$29, version=version+1 WHERE company_id=$1 AND id=$2`,
         [p.companyId, id, b.name, b.nationality, b.department, b.designation, b.branchId, b.joinDate, b.email, b.phone, b.basic.toFixed(2), b.housing.toFixed(2), b.transport.toFixed(2), b.other.toFixed(2), b.visaType, b.visaExpiry ?? null,
-          b.eidNo, b.eidExpiry ?? null, b.passportNo, b.passportExpiry ?? null, b.laborCardNo, b.payMethod, b.bankName, b.iban.replace(/\s/g, ''), b.routingCode, b.leaveBalance, b.userId || null])
+          b.eidNo, b.eidExpiry ?? null, b.passportNo, b.passportExpiry ?? null, b.laborCardNo, b.payMethod, b.bankName, b.iban.replace(/\s/g, ''), b.routingCode, b.leaveBalance, b.userId || null, b.managerId === undefined ? e.managerId : b.managerId || null, b.lastDay === undefined ? e.lastDay : b.lastDay])
+      await saveCostCentre(tx, p.companyId, id, b.costCentre, e.costCentre)
       await audit(tx, p, 'update', 'employee', id, { basic: e.basic, housing: e.housing, transport: e.transport, other: e.other, branchId: e.branchId, iban: e.iban }, { basic: b.basic.toFixed(2), housing: b.housing.toFixed(2), transport: b.transport.toFixed(2), other: b.other.toFixed(2), branchId: b.branchId, iban: b.iban }, req.ip)
+      // the approver was cleared here: their approvals no longer go to that manager
+      if (b.managerId === null && e.managerId && b.userId) await tx.query('UPDATE app_user SET manager_user_id=NULL WHERE company_id=$1 AND id=$2', [p.companyId, b.userId])
+      const last = b.lastDay === undefined ? e.lastDay : b.lastDay
+      if (last && last < today()) {
+        // the last working day is over: whatever the form still shows, their access ends
+        await savePerson(tx, p, id, {}, '', req.ip)
+        if (e.signsIn || e.sells) await closeAccess(tx, p, e.userId!, { employee: e.empNo, name: b.name }, req.ip)
+      } else await savePerson(tx, p, id, { login: b.login ?? undefined, sales: b.sales ?? undefined }, sessionHashOf(req.cookies[SESSION_COOKIE]), req.ip)
       return { ok: true }
     })
   })
@@ -560,7 +619,7 @@ export async function hrRoutes(app: FastifyInstance) {
       ]
       if (s.net.gt(0)) lines.push(...(await payLines(tx, p.companyId, b.bankAccount, new Map([[e.branchId, s.net]]), 'salaries_payable')).lines, { purpose: 'salaries_payable', credit: s.net, branchId: e.branchId })
       const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: t, branchId: e.branchId, sourceType: 'final_settlement', sourceId: fsId,
-        narration: `Final settlement ${docNo}: ${e.name} (${e.empNo}), ${b.reason.toLowerCase()}, last day ${b.lastDay}`, lines })
+        narration: `Final settlement ${docNo}: ${e.name} (${e.empNo}), ${b.reason.toLowerCase()}, last day ${b.lastDay}`, costCentre: (await employeeCostCentres(tx, p.companyId, [id])).get(id) ?? null, lines })
       await audit(tx, p, 'settle', 'employee', id, { status: 'Active' }, { status: 'Left', docNo, gratuity: s.gratuity.toFixed(2), leavePay: s.leavePay.toFixed(2), advance: s.advance.toFixed(2), net: s.net.toFixed(2) }, req.ip)
       return { docNo, accessClosed, journal: j?.docNo ?? null, gratuity: s.gratuity.toFixed(2), leavePay: s.leavePay.toFixed(2), advance: s.advance.toFixed(2), net: s.net.toFixed(2) }
     })

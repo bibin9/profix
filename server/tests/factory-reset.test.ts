@@ -117,7 +117,7 @@ test('factory reset: Owner only, password and company name checked, backup kept,
   assert.deepEqual((await get('/api/uoms', o)).json().map((u: { code: string }) => u.code), ['PCS'])
   assert.equal(await n(`SELECT count(*) n FROM uom_compound WHERE company_id='marwa'`), 0)
   assert.deepEqual(await codes('currency'), currencies)
-  assert.deepEqual(await codes('cost_centre'), ['HO', ...(await owner.query(`SELECT upper(code) c FROM branch WHERE company_id='marwa'`)).rows.map(x => String(x.c)).filter(c => c !== 'HO')].sort())
+  assert.deepEqual(await codes('cost_centre'), ['HO', ...(await owner.query(`SELECT cost_centre c FROM department WHERE company_id='marwa'`)).rows.map(x => String(x.c))].sort())
   for (const [list, code, value] of DEFAULT_LIST_VALUES) assert.ok((await codes(list)).includes(code), `${list} ${value}`)
   assert.ok(!(await codes('city')).includes('Reset City')); assert.ok(!(await codes('country')).includes('ZW'))
   assert.equal(await n(`SELECT count(*) n FROM list_value WHERE company_id='marwa-sister-co' AND list='brand'`), 1)

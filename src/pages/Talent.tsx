@@ -1,3 +1,4 @@
+import { DepartmentSelect } from '../components/DepartmentSelect'
 import { useEffect, useState } from 'react'
 import { Award, Briefcase, CalendarCheck, ClipboardCheck, Pencil, TrendingUp, UserPlus, Users } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -69,7 +70,7 @@ export function RecruitmentPage() {
       {newJob && <Section title={edJob ? tf('Edit {name}', { name: edJob.no }) : 'New job opening'}>
         <div className="form-grid" data-testid="rec-job-form">
           <Field label="Job title"><input value={jf.title} onChange={e => setJf({ ...jf, title: e.target.value })} placeholder={tAttr('e.g. Accountant')} data-testid="rec-job-title" /></Field>
-          <Field label="Department"><select value={jf.department} onChange={e => setJf({ ...jf, department: e.target.value })}>{[...new Set([...DEPARTMENTS, jf.department])].map(x => <option key={x}>{x}</option>)}</select></Field>
+          <Field label="Department">{server ? <DepartmentSelect value={jf.department} onChange={department => setJf(x => ({ ...x, department }))} testid="rec-job-dept" /> : <select value={jf.department} onChange={e => setJf({ ...jf, department: e.target.value })}>{[...new Set([...DEPARTMENTS, jf.department])].map(x => <option key={x}>{x}</option>)}</select>}</Field>
           <Field label="Branch"><MasterSelect kind="branch" newOnServer value={jf.branchId} onChange={v => setJf({ ...jf, branchId: v })} testid="rec-job-branch">{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect></Field>
           <Field label="People to hire"><input value={jf.positions} onChange={e => setJf({ ...jf, positions: e.target.value })} inputMode="numeric" /></Field>
           <Field label="Monthly package from (AED)" hint="Basic plus allowances"><input value={jf.payMin} onChange={e => setJf({ ...jf, payMin: e.target.value })} inputMode="decimal" data-testid="rec-job-min" /></Field>

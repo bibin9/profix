@@ -32,7 +32,7 @@ async function resolve(tx: Tx, p: Principal, name: string) {
   if (!d) throw notFound('List')
   return { list: name, label: d.label, parent: null, code: 'name' as const, canCreate: d.active && canAddToCustom(p, d), custom: true }
 }
-const VALUE_COLS = 'code, name, parent, active, sort, version'
+const VALUE_COLS = 'code, name, parent, active, sort, version, made_for AS "madeFor"'
 const slug = (label: string) => 'u_' + label.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 36)
 
 /**

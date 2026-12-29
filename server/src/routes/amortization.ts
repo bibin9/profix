@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify'
+import { checkListValue } from '../lists.js'
 import { z } from 'zod'
 import { randomUUID } from 'node:crypto'
 import { withCompany, type Tx } from '../db.js'
@@ -48,7 +49,11 @@ export async function amortizationDue(tx: Tx, companyId: string, months: string[
 async function account(tx: Tx, companyId: string, code: string) {
   return (await tx.query<{ type: string; active: boolean; bank: boolean; system: boolean }>('SELECT type, active, bank, system FROM account WHERE company_id=$1 AND code=$2', [companyId, code])).rows[0]
 }
-const ccOf = (a: Pick<Row, 'costCentre'>) => a.costCentre ? undefined : 'HO'
+/** The branch it is booked in, and the cost centre if one is given. Until 29 Dec the branch was sent as the cost centre; that still works. */
+async function placeOf(tx: Tx, companyId: string, b: { costCentre?: string | null; branchId?: string }, now?: Row) {
+  if (b.costCentre && (await tx.query('SELECT 1 FROM branch WHERE company_id=$1 AND id=$2', [companyId, b.costCentre])).rowCount) return { branchId: b.costCentre, costCentre: null }
+  return { branchId: b.branchId || now?.branchId, costCentre: b.costCentre ? (await checkListValue(tx, companyId, 'cost_centre', b.costCentre, now?.costCentre)).code : null }
+}
 
 export async function amortizationRoutes(app: FastifyInstance) {
   const db = app.db
@@ -86,8 +91,7 @@ export async function amortizationRoutes(app: FastifyInstance) {
     return withCompany(db, p.companyId, async tx => {
       await checkExpense(tx, p, b.expenseAccount)
       if (!(await account(tx, p.companyId, PREPAID))) throw badRequest('The prepaid expenses account (1450) is missing from the chart of accounts.')
-      // charged to a branch: its journals post there; Head Office: the branch the user is working in
-      const branchId = b.costCentre || b.branchId
+      const { branchId, costCentre } = await placeOf(tx, p.companyId, b)
       if (!branchId) throw badRequest('Choose the branch.')
       requireBranch(p, branchId)
       if (!(await tx.query('SELECT 1 FROM branch WHERE company_id=$1 AND id=$2', [p.companyId, branchId])).rowCount) throw notFound('Branch')
@@ -104,7 +108,7 @@ export async function amortizationRoutes(app: FastifyInstance) {
       }
       await tx.query(`INSERT INTO amortization (company_id, id, doc_no, name, expense_account, prepaid_account, amount, start_month, months, branch_id, cost_centre, paid_from, open_journal_no, created_on, created_by)
                       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
-        [p.companyId, id, no, b.name, b.expenseAccount, PREPAID, amount.toFixed(2), b.start, b.months, branchId, b.costCentre || null, b.paidFrom || null, openNo, date, p.userId])
+        [p.companyId, id, no, b.name, b.expenseAccount, PREPAID, amount.toFixed(2), b.start, b.months, branchId, costCentre, b.paidFrom || null, openNo, date, p.userId])
       await audit(tx, p, 'create', 'amortization', id, null, { no, name: b.name, amount: amount.toFixed(2), start: b.start, months: b.months, paidFrom: b.paidFrom || null }, req.ip)
       return shape(p, (await read(tx, p.companyId, id))[0]!)
     })
@@ -124,11 +128,11 @@ export async function amortizationRoutes(app: FastifyInstance) {
       requireBranch(p, a.branchId)
       if (!left(a).gt(0)) throw conflict(`${a.no} is completed: every month is already charged.`)
       if (a.rev !== b.rev) throw changedSince(a.no)
-      const costCentre = b.costCentre || null
-      const next = { name: b.name, expenseAccount: b.expenseAccount, amount: amount.toFixed(2), start: b.start, months: b.months, branchId: costCentre || b.branchId || a.branchId, costCentre }
+      const at = await placeOf(tx, p.companyId, b, a), costCentre = at.costCentre
+      const next = { name: b.name, expenseAccount: b.expenseAccount, amount: amount.toFixed(2), start: b.start, months: b.months, branchId: at.branchId!, costCentre }
       const was = { name: a.name, expenseAccount: a.expenseAccount, amount: D(a.amount).toFixed(2), start: a.start, months: a.months, branchId: a.branchId, costCentre: a.costCentre }
       const locks = locksOf(a)
-      if (locks.includes('booked') && (['amount', 'branchId', 'costCentre'] as const).some(k => next[k] !== was[k])) throw conflict(`The amount and cost centre of ${a.no} can no longer change: they are already posted to the books.`)
+      if (locks.includes('booked') && (['amount', 'branchId', 'costCentre'] as const).some(k => next[k] !== was[k])) throw conflict(`The amount, branch and cost centre of ${a.no} can no longer change: they are already posted to the books.`)
       if (locks.includes('months') && (next.start !== was.start || next.months !== was.months)) throw conflict(`The months of ${a.no} can no longer change: ${a.posted.length} already posted.`)
       if (next.expenseAccount !== was.expenseAccount) await checkExpense(tx, p, next.expenseAccount)
       if (next.branchId !== was.branchId) {
@@ -157,7 +161,7 @@ export async function amortizationRoutes(app: FastifyInstance) {
       for (const a of due) {
         const amt = chargeFor(a, b.month)
         const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date, branchId: a.branchId, sourceType: 'amortization', sourceId: a.id, narration: `${a.no} amortization ${b.month}: ${a.name}`,
-          costCentre: ccOf(a), lines: [{ account: a.expenseAccount, debit: amt }, { account: a.prepaidAccount, credit: amt }] })
+          costCentre: a.costCentre ?? undefined, lines: [{ account: a.expenseAccount, debit: amt }, { account: a.prepaidAccount, credit: amt }] })
         await tx.query('INSERT INTO amortization_post (company_id, amortization_id, month, amount, journal_no, posted_by) VALUES ($1,$2,$3,$4,$5,$6)', [p.companyId, a.id, b.month, amt.toFixed(2), j?.docNo ?? null, p.userId])
         await audit(tx, p, 'post', 'amortization', a.id, null, { month: b.month, amount: amt.toFixed(2), journal: j?.docNo ?? null }, req.ip)
         done.push({ id: a.id, no: a.no, amount: amt.toFixed(2), journal: j?.docNo ?? null })

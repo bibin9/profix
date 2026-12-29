@@ -6,9 +6,9 @@ import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import type { FastifyInstance } from 'fastify'
 import type { Db } from '../src/db.js'
+import { setup, login, PW } from './helpers.js' // first: it starts the whole app, whose parts need each other
 import { today } from '../src/stock.js'
 import { runActions } from '../src/process/actions.js'
-import { setup, login, PW } from './helpers.js'
 
 let app: FastifyInstance, db: Db, owner: Db, teardown: () => Promise<void>, company = ''
 type R = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
