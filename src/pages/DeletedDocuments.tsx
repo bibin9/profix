@@ -43,8 +43,8 @@ export function DeletedDocuments() {
       onRowClick={r => setOpen(rows.find(x => x.id === r._id) ?? null)} rowName={r => String(r.docNo)}
       cols={[
         { key: 'docNo', label: 'Deletion', card: 'title' },
-        { key: 'at', label: 'When', type: 'date', render: r => String(r.when), value: r => String(r.deletedAt) },
-        { key: 'deletedBy', label: 'By' },
+        { key: 'at', label: 'When', type: 'date', card: 'amount', render: r => String(r.when), value: r => String(r.deletedAt) },
+        { key: 'deletedBy', label: 'By', card: 'party' },
         { key: 'reason', label: 'Reason', wrap: true },
         { key: 'n', label: 'Documents', type: 'num' },
         { key: 'list', label: 'Numbers', wrap: true },

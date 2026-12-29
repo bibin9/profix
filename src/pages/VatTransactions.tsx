@@ -46,10 +46,10 @@ export function VatTransactionsPage() {
   const sideName = (r: VatTxn) => t(r.side === 'output' ? 'Output' : 'Input')
 
   const docCols: Col[] = [
-    { key: 'no', label: 'Document', sticky: true, card: 'title' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'type', label: 'Type' },
+    { key: 'no', label: 'Document', sticky: true, card: 'title' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'type', label: 'Type', card: 'status' },
     ...(tab === 'all' || tab === 'notes' ? [{ key: 'side', label: 'Side' } as Col] : []),
-    { key: 'party', label: 'Customer or supplier', noProfile: true }, { key: 'trn', label: 'TRN' }, { key: 'branch', label: 'Branch', defaultHidden: true }, { key: 'rate', label: 'VAT rate' },
-    { key: 'net', label: 'Net amount', type: 'aed', total: true }, { key: 'vat', label: 'VAT', type: 'aed', total: true }, { key: 'gross', label: 'Total with VAT', type: 'aed', total: true },
+    { key: 'party', label: 'Customer or supplier', noProfile: true, card: 'party' }, { key: 'trn', label: 'TRN' }, { key: 'branch', label: 'Branch', defaultHidden: true }, { key: 'rate', label: 'VAT rate' },
+    { key: 'net', label: 'Net amount', type: 'aed', total: true }, { key: 'vat', label: 'VAT', type: 'aed', total: true, card: 'amount' }, { key: 'gross', label: 'Total with VAT', type: 'aed', total: true },
   ]
   const docRows: Row[] = list.map((r, i) => ({ _id: `${r.side}|${r.doc}|${r.id}|${r.kind}|${i}`, _txn: r, no: r.docNo, date: r.date, type: t(VAT_DOC_NAME[r.doc]), side: sideName(r), party: r.party, trn: r.trn, branch: r.branch, rate: t(RATE[r.kind] ?? r.kind), net: Number(r.amount), vat: Number(r.vat), gross: round2(Number(r.amount) + Number(r.vat)) }))
   // the summary: one line for each side and rate, credit and debit notes apart; a click opens the list behind it
@@ -57,7 +57,7 @@ export function VatTransactionsPage() {
     const rs = all.filter(r => r.side === side && r.kind === kind && NOTES.has(r.doc) === notes)
     return rs.length ? [{ _id: `${side}|${kind}|${notes}`, _tab: notes ? 'notes' : kind === 'standard' ? (side === 'output' ? 'sales5' : 'purchases5') : side, side: t(side === 'output' ? 'Output' : 'Input'), rate: t(RATE[kind]!), what: t(notes ? (side === 'output' && kind !== 'reverse' ? 'Credit notes' : 'Debit notes') : side === 'output' && kind !== 'reverse' ? 'Sales' : 'Purchases and expenses'), docs: rs.length, net: sum(rs, 'amount'), vat: sum(rs, 'vat') }] : []
   })))
-  const sumCols: Col[] = [{ key: 'side', label: 'Side', card: 'title' }, { key: 'rate', label: 'VAT rate' }, { key: 'what', label: 'Documents' }, { key: 'docs', label: 'Count', type: 'num' }, { key: 'net', label: 'Net amount', type: 'aed' }, { key: 'vat', label: 'VAT', type: 'aed' }]
+  const sumCols: Col[] = [{ key: 'side', label: 'Side', card: 'title' }, { key: 'rate', label: 'VAT rate', card: 'status' }, { key: 'what', label: 'Documents', card: 'party' }, { key: 'docs', label: 'Count', type: 'num' }, { key: 'net', label: 'Net amount', type: 'aed' }, { key: 'vat', label: 'VAT', type: 'aed', card: 'amount' }]
   const cols = tab === 'summary' ? sumCols : docCols, rows = tab === 'summary' ? sumRows : docRows
   const label = TABS.find(x => x[0] === tab)![1]
   const exportBtn = usePageExport({ own: rows.length ? { csv: () => downloadText(`vat-${tab}-${from}-${to}.csv`, toCsv(cols, rows)) } : {}, allow: can('reports', 'export'), onBar, testid: 'vt-export' })
@@ -75,7 +75,7 @@ export function VatTransactionsPage() {
         <Kpi label="Input VAT" value={fmtAEDShort(sum(inp, 'vat'))} sub={tf('On {n}', { n: fmtAED(sum(inp, 'amount')) })} icon={<ArrowDownLeft size={18} />} />
         <Kpi label={due < 0 ? 'VAT to claim back' : 'VAT to pay'} value={fmtAEDShort(Math.abs(due))} sub={fmtRange(from, to)} tone={due > 0 ? 'amber' : 'green'} icon={<Scale size={18} />} />
       </div>}
-      <div className="toolbar slim vt-tabs"><div className="seg" role="tablist" aria-label={t('VAT lists')}>{TABS.map(([id, l]) => <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)} data-testid={`vt-tab-${id}`}>{t(l)}</button>)}</div></div>
+      {!got.err && <div className="toolbar slim vt-tabs"><div className="seg" role="tablist" aria-label={t('VAT lists')}>{TABS.map(([id, l]) => <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)} data-testid={`vt-tab-${id}`}>{t(l)}</button>)}</div></div>}
       {!got.err && <div className="card table-card" data-testid="vt-table"><DataTable key={tab} tools={tab !== 'summary'} caption={label} cols={cols} rows={rows} rowName={r => String(r.no ?? r.what)}
         onRowClick={r => { if (r._tab) setTab(r._tab as Tab); else { const o = vatDocOpens(r._txn as VatTxn); if (o) openDrawer(o) } }}
         empty={got.rows ? <EmptyState title="No VAT documents">{t('Nothing with VAT in this period. Widen the dates.')}</EmptyState> : t('Loading…')} /></div>}
