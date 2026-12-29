@@ -30,9 +30,9 @@ export interface HubEntry {
   also?: string[]
 }
 
-const AREA_CAT: Record<string, CatId> = { Dashboards: 'executive', Accounts: 'finance', Selling: 'sales', CRM: 'sales', Buying: 'purchasing', Stock: 'inventory', 'HR and payroll': 'hr', Manufacturing: 'hr', Projects: 'hr' }
+const AREA_CAT: Record<string, CatId> = { Dashboards: 'executive', Management: 'executive', Accounts: 'finance', Selling: 'sales', CRM: 'sales', Buying: 'purchasing', Stock: 'inventory', 'HR and payroll': 'hr', Manufacturing: 'hr', Projects: 'hr' }
 /** Reports that belong to another area than their library area: landed cost is a purchasing question. */
-const CAT_OF_NAME: Record<string, CatId> = { 'Landed Cost Report': 'purchasing' }
+const CAT_OF_NAME: Record<string, CatId> = { 'Landed Cost Report': 'purchasing', 'Purchase Register with Discounts and Returns': 'purchasing' }
 /** Views of Profitability & Margins that answer a purchasing question sit under Purchasing. */
 const MIS_CAT: Record<string, CatId> = { ppv: 'purchasing', landed: 'purchasing', 'write-offs': 'purchasing' }
 /** Existing library reports that answer a profitability question are also listed under Profitability. */
@@ -140,31 +140,79 @@ export function hubDistinct(list: HubEntry[]): HubEntry[] {
 /* ---------- one heading per subject, so near-duplicates sit together (UAT review 11 Dec) ---------- */
 const SUBJECTS: Partial<Record<CatId, [RegExp, string][]>> = {
   sales: [
-    [/CRM|Pipeline|Opportunit|Forecast|Enquir|Quotation/, 'Enquiries, quotations and pipeline'],
-    [/Sales ?Man|Salesman|Sales Person|Target/i, 'Sales by salesman'],
-    [/Pending SO|Order Analysis|Delivery Note|Returns/, 'Orders, deliveries and returns'],
-    [/Customer|Business Type/, 'Sales by customer'],
-    [/Item|Category|Brand|Group|Department|Division/, 'Sales by item'],
-    [/Region|Area|Territory/, 'Sales by region'],
-    [/Month|Date|Trend/, 'Sales by period'],
-    [/Cash|Credit Card|Credit Sales|Transaction Mode/, 'Sales by payment type'],
-    [/Profit|Cost/, 'Sales profit'],
-    [/./, 'Sales overview'],
+    [/Quotation|Enquir/, 'Quotations and enquiries'], [/CRM|Pipeline|Opportunit|Forecast|Lead|Deal/, 'Leads and CRM'],
+    [/Sales ?Man|Salesman|Sales ?Person|Target/i, 'By salesman'], [/Return|Credit Note|Cancelled/, 'Returns, credit notes and cancelled invoices'],
+    [/Order|Deliver/, 'Orders and deliveries'], [/Customer Type|Business Type/, 'By customer type and business type'], [/Customer/, 'By customer'],
+    [/Item|Category|Brand|Group|Department|Division/, 'By item and brand'], [/Region|Area|Territory|Branch/, 'By branch, region and area'],
+    [/Month|Date|Week|Year/, 'By day, week, month and year'], [/Cash|Credit|Card/, 'Cash, card and credit sales'], [/Profit|Cost/, 'Sales profit'], [/./, 'Sales summary'],
   ],
   finance: [
-    [/VAT|E-Invoicing|FTA|Tax/, 'VAT and tax'],
-    [/Financial Statements|Trial Balance|Profit and Loss|Balance Sheet|Cash Flow|Budget|Gross Profit/, 'Statements and profit and loss'],
-    [/Receivable|Customer|Statement of Account|Monthly Ageing/, 'Customers and receivables'],
-    [/Payable|Supplier|Payment Entries/, 'Suppliers and payables'],
-    [/Asset|Depreciation/, 'Fixed assets'],
-    [/Register/, 'Sales and purchase registers'],
-    [/Cheque|Bank/, 'Bank and cheques'],
-    [/./, 'Ledgers'],
+    [/VAT|E-Invoicing|FTA|Tax/, 'VAT and tax'], [/Statements|Trial|Profit|Balance Sheet|Cash Flow|Budget/, 'Financial statements'],
+    [/Receivable|Customer|Invoice/, 'Customers and receivables'], [/Payable|Supplier|Bill/, 'Suppliers and payables'],
+    [/Asset|Depreciation/, 'Fixed assets'], [/Cheque|Bank|Cash|Payment/, 'Cash, bank and cheques'], [/./, 'Ledger and registers'],
   ],
-  purchasing: [[/Price|Landed|Write-off|Rates/i, 'Prices and costs'], [/Supplier/, 'Suppliers'], [/./, 'Orders and receipts']],
-  executive: [[/Executive|My dashboard/, 'Company and your own'], [/./, 'Dashboards by area']],
+  purchasing: [[/Return|Write-off|Debit/, 'Returns and write-offs'], [/Price|Landed|Rate/i, 'Prices and costs'], [/Supplier/, 'By supplier'], [/Item|Brand/, 'By item and brand'], [/Order|Receipt|Request/, 'Orders and receipts'], [/./, 'Purchase summary']],
+  inventory: [[/Adjust|Damage|Expire/, 'Adjustments and damage'], [/Transfer|Transit|Ledger|Movement/, 'Movements and transfers'], [/Age?ing|Aging/, 'Ageing'], [/Value|Valuation|Price/, 'Stock value and prices'], [/Short|Out of|Low|Back|Reorder/, 'Low, out of stock and on order'], [/./, 'Stock on hand']],
+  executive: [[/dashboard/i, 'Dashboards by area'], [/Top|Best/, 'Top 20 and best performers'], [/Growth|Comparison|Performance/, 'Growth and comparison'], [/./, 'Money and stock position']],
 }
-/** The heading a report is listed under in its tab ('' when the tab has no headings). */
+/* 29 Dec (the owner: "ordered in such way that user won't get any confusions, segregated properly"): every tab in clear
+   sections, always in this order, the main report of each section first. A report is placed by name; one added later
+   without a place falls to the word rules above and joins the section they name (tests/report-order.test.ts asks for a place). */
+export const SECTIONS: Partial<Record<CatId, [string, string[]][]>> = {
+  executive: [
+    ['Company and your own', ['Executive MIS', 'My dashboards', 'My dashboard']],
+    ['Top 20 and best performers', ['Top 20 Customers by Sales', 'Top 20 Items by Sales', 'Best Profit-Making Items']],
+    ['Growth and comparison', ['Year-on-Year Comparison', 'Monthly Sales Comparison', 'Customer Sales Growth', 'Brand-wise Sales Performance']],
+    ['Money and stock position', ['Receivables vs Payables Summary', 'Purchases vs Sales', 'Total Inventory Investment', 'Dead Stock Value']],
+    ['Dashboards by area', ['Sales dashboard', 'Purchase dashboard', 'Inventory dashboard', 'Finance dashboard', 'HR dashboard', 'Projects dashboard', 'Manufacturing dashboard']],
+  ],
+  sales: [
+    ['Sales summary', ['Sales Reports', 'Sales Register (all documents)', 'Sales Performance', 'Daily Sales & Collection', 'Sales Report All Type', 'Summarized Sales Report']],
+    ['By day, week, month and year', ['By Invoice Date', 'By Week', 'Sales Analytics', 'Sales Month Wise', 'By Year']],
+    ['By customer', ['Customer-wise Sales', 'Customer Wise', 'Customer + Item Wise', 'Customer Month Wise', 'Customer Sales Trend', 'Customer Last Rates', 'Customer Credit Balance', 'Customer Slab Wise (ABC)', 'Customer Retention', 'Customer Lifetime Value', 'Inactive Customers']],
+    ['By customer type and business type', ['Customer Type Wise', 'Customer Type + Category Wise', 'Customer Type Month Wise', 'Business Type Wise', 'Business Type + Customer Wise', 'Business Type + Category Wise', 'Business Type + Item Wise', 'Business Type Month Wise']],
+    ['By item and brand', ['Item-wise Sales History', 'Item Wise', 'Item Wise Sales with Date', 'Brand Wise', 'Category Wise', 'Category & Brand Reports', 'Group Wise', 'Department Wise', 'Item Month Wise (Qty)', 'Item Month Wise (Price)', 'Division Month Wise']],
+    ['By salesman', ['Salesman Reports', 'Salesman Wise', 'Salesman + Date Wise', 'Salesman + Item Wise', 'Salesman by month', 'Salesman Target vs Achievement', 'Region + Salesman Wise', 'Area + Salesman Wise', 'Business Type + Salesman Wise', 'Salesperson Performance']],
+    ['By branch, region and area', ['Territory-wise Sales', 'Region Wise', 'Area Wise', 'Region Month Wise']],
+    ['Cash, card and credit sales', ['Cash Sales Collection', 'By Transaction Mode', 'Cash Sales (POS)', 'Cash Sales (Direct)', 'Credit Card Sales (POS)', 'Credit Card Sales (Direct)', 'Credit Sales (POS)', 'Credit Sales (Direct)']],
+    ['Quotations and enquiries', ['Quotation Report', 'Quotation Conversion', 'Quotation Trends', 'Sales Person-wise Quotations', 'Lost Quotations', 'Pending Enquiry List', 'Lost Opportunity', 'Opportunity Summary by Source']],
+    ['Orders and deliveries', ['Sales Order Analysis', 'Pending Deliveries', 'Pending Orders by Salesman', 'Delivery Note Trends']],
+    ['Returns, credit notes and cancelled invoices', ['Credit Note Report', 'Sales Returns', 'Cancelled Invoices']],
+    ['Sales profit', ['Profit Report', 'Sales Profit Analysis Report', 'Sales with Cost']],
+    ['Leads and CRM', ['CRM dashboard', 'CRM Reports', 'Sales Forecast vs Target', 'Sales Pipeline Analytics', 'Sales Funnel', 'Lead Conversion', 'Lead Source Effectiveness', 'Open Deals Ageing', 'Lost Deals', 'Follow-up Effectiveness', 'Campaign Return (ROI)', 'Complaints and Response']],
+  ],
+  purchasing: [
+    ['Purchase summary', ['Purchase Register with Discounts and Returns', 'Purchase Register (all documents)', 'Daily Purchases', 'Purchase Analytics']],
+    ['By supplier', ['Supplier-wise Purchases', 'Supplier-wise Purchase History', 'Supplier Scorecards']],
+    ['By item and brand', ['Item-wise Purchase History', 'Brand-wise Purchases']],
+    ['Prices and costs', ['Supplier Last Rates', 'Purchase Price Comparison', 'Supplier Quotation Comparison', 'Purchase price trend and variance', 'Landed Cost Report', 'Landed cost impact']],
+    ['Orders and receipts', ['Purchase Order Analysis', 'Purchase Order Items To Be Received', 'Goods Receipt Register', 'Purchase Tracker', 'Requested Items To Order and Receive']],
+    ['Returns and write-offs', ['Purchase Return Report', 'Write-offs and adjustments']],
+  ],
+  inventory: [
+    ['Stock on hand', ['Stock by Location', 'Stock Balance', 'Brand-wise Stock', 'Stock by Category, Brand and Family', 'Batch-wise Balance History', 'Serial No Ledger']],
+    ['Stock value and prices', ['Stock Value and Valuation', 'Warehouse-wise Stock Value', 'Stock Value by Category', 'Item Prices']],
+    ['Low, out of stock and on order', ['Item Shortage Report', 'Out of Stock Items', 'Stock Projected Qty', 'Back Orders']],
+    ['Ageing', ['Stock Ageing']],
+    ['Movements and transfers', ['Stock Ledger', 'Stock Ledger Entries', 'Stock Transfers', 'Stock in Transit']],
+    ['Adjustments and damage', ['Stock Adjustments', 'Damaged and Expired Stock']],
+  ],
+  finance: [
+    ['Financial statements', ['Financial Statements', 'Gross Profit']],
+    ['Customers and receivables', ['Customer Balances', 'Statement of Account', 'Accounts Receivable', 'Accounts Receivable Summary', 'Monthly Ageing', 'Overdue Invoices', 'Salesman Outstanding', 'Customer Ledger Summary', 'Customer Payment History', 'Customer Advance Payments']],
+    ['Suppliers and payables', ['Payables Ageing', 'Payables Due', 'Accounts Payable', 'Accounts Payable Summary', 'Overdue Purchase Bills', 'Supplier Ledger Summary', 'Supplier Payment History', 'Supplier Advance Payments']],
+    ['VAT and tax', ['UAE VAT 201', 'VAT Transaction Details', 'E-Invoicing (PINT AE)', 'UAE Corporate Tax']],
+    ['Cash, bank and cheques', ['Cash and Bank Book', 'Bank Reconciliation Statement', 'Payment Entries', 'Post-Dated Cheques', 'Cheque Maturity by Month']],
+    ['Ledger and registers', ['General Ledger', 'Sales Register', 'Item-wise Sales Register', 'Purchase Register', 'Item-wise Purchase Register']],
+    ['Fixed assets', ['Fixed Asset Register', 'Asset Depreciation Ledger']],
+  ],
+}
+const PLACE = new Map<string, [number, number]>()
+for (const [cat, secs] of Object.entries(SECTIONS)) secs!.forEach(([, names], i) => names.forEach((n, j) => PLACE.set(`${cat}|${n}`, [i, j])))
+/** Where a report sits in its tab: its section, then its place in it. Without a place of its own: after the placed ones. */
+const placeOf = (e: HubEntry): [number, number] => PLACE.get(`${e.cat}|${e.name}`) ?? [Math.max(0, SECTIONS[e.cat]?.findIndex(([h]) => h === subjectOf(e)) ?? 0) , 999]
+
+/** The heading a report is listed under in its tab. */
 export function subjectOf(e: HubEntry): string {
   if (e.cat === 'profit') {
     if ('mis' in e.target) { const v = misView(e.target.mis); return v ? v.family.replace(/^[A-Z] · /, '') : '' }
@@ -172,18 +220,29 @@ export function subjectOf(e: HubEntry): string {
     return /Loss|Budget/.test(e.name) ? 'Company financial performance' : /Project/.test(e.name) ? 'Projects and services' : 'Transaction profitability'
   }
   if (e.cat === 'hr') return e.module === 'hr' ? 'HR and payroll' : e.module === 'manufacturing' ? 'Production' : 'Projects'
+  const at = PLACE.get(`${e.cat}|${e.name}`)
+  if (at) return SECTIONS[e.cat]![at[0]]![0]
   const rules = SUBJECTS[e.cat]
   return rules?.find(([re]) => re.test(e.name))?.[1] ?? ''
 }
 /** A report that cannot show figures until something is set up. */
 export const needsSetup = (e: HubEntry) => e.readiness === 'needs-data' || 'later' in e.target
-/** A tab's reports in sections: each subject together, in the order it first appears; reports that need setup last. */
+/** A tab's reports in sections: always in the order of SECTIONS (Profit and HR: as they come); reports that need setup last. */
 export function hubSections(list: HubEntry[]): { subject: string; entries: HubEntry[] }[] {
   const out: { subject: string; entries: HubEntry[] }[] = []
   const add = (subject: string, e: HubEntry) => { const s = out.find(x => x.subject === subject); if (s) s.entries.push(e); else out.push({ subject, entries: [e] }) }
-  for (const e of list) if (!needsSetup(e)) add(subjectOf(e), e)
+  const at = new Map(list.map(e => [e, placeOf(e)] as const))
+  const tab = (e: HubEntry) => CATEGORIES.findIndex(c => c.id === e.cat)
+  for (const e of [...list].sort((a, b) => tab(a) - tab(b) || (SECTIONS[a.cat] ? at.get(a)![0] - at.get(b)![0] || at.get(a)![1] - at.get(b)![1] : 0))) if (!needsSetup(e)) add(subjectOf(e), e)
   for (const e of list) if (needsSetup(e)) add(NEEDS_SETUP, e)
   return out
+}
+/** The same sections for library entries shown elsewhere (All reports, an area's page, the Sales Reports list), so a report
+ *  is under the same heading wherever it is listed. */
+export function sectionsOf<T extends { name: string }>(list: T[], areaOf: (x: T) => string): { subject: string; entries: T[] }[] {
+  const by = new Map<string, HubEntry>(hubEntries().map(e => [e.id, e])), back = new Map<HubEntry, T>()
+  const hub = list.flatMap(x => { const id = `${slug(areaOf(x))}-${OLD_SLUG[x.name] ?? slug(x.name)}`, e = by.get(`lib-${id}`); if (!e) return []; back.set(e, x); return [e] })
+  return hubSections(hub).map(s => ({ subject: s.subject, entries: s.entries.map(e => back.get(e)!) }))
 }
 export const NEEDS_SETUP = 'Needs setup'
 

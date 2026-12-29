@@ -9,10 +9,10 @@ import { vatBoxDocs } from '../lib/accounting'
 import { t as tr, tCount } from '../lib/i18n'
 import { fmtAED, fmtRange, round2 } from '../lib/util'
 
-const NAME: Record<VatDoc['doc'], string> = {
+export const VAT_DOC_NAME: Record<VatDoc['doc'], string> = {
   invoice: 'Invoice', 'credit-note': 'Credit note', bill: 'Purchase bill', 'purchase-return': 'Debit note', deposit: 'Customer deposit', 'deposit-used': 'Deposit used or refunded', interco: 'Inter-company charge', journal: 'Journal entry',
 }
-const opens = (d: VatDoc): DrawerSpec | null => d.doc === 'invoice' ? { kind: 'invoice', id: d.id } : d.doc === 'credit-note' ? { kind: 'srn', id: d.id } : d.doc === 'bill' ? { kind: 'bill', id: d.id }
+export const vatDocOpens = (d: Pick<VatDoc, 'doc' | 'id'>): DrawerSpec | null => d.doc === 'invoice' ? { kind: 'invoice', id: d.id } : d.doc === 'credit-note' ? { kind: 'srn', id: d.id } : d.doc === 'bill' ? { kind: 'bill', id: d.id }
   : d.doc === 'purchase-return' ? { kind: 'prn', id: d.id } : d.doc === 'journal' ? { kind: 'journal', id: d.id } : d.doc === 'interco' ? null : { kind: 'deposit', side: 'customer', id: d.id }
 
 export function VatBox({ from, to, box, emirate, label }: { from: string; to: string; box: string; emirate?: string; label: string }) {
@@ -31,8 +31,8 @@ export function VatBox({ from, to, box, emirate, label }: { from: string; to: st
   return (
     <Drawer wide title={label} subtitle={`${fmtRange(from, to)}${docs ? ` · ${tCount(docs.length, 'document', 'documents')} · ${fmtAED(net)}${taxed ? ` · ${tr('VAT')} ${fmtAED(vat)}` : ''}` : ''}`}>
       {got.err && <p className="banner warn small" role="alert">{got.err}</p>}
-      {!got.err && <div data-testid="vat-box-docs"><DataTable compact tools caption="Documents in this box" rows={(docs ?? []).map((d, i) => ({ _id: `${i}`, _doc: d, no: d.no, type: tr(NAME[d.doc]), date: d.date, party: d.party, branch: d.branch, net: d.net, vat: d.vat }))}
-        onRowClick={r => { const o = opens(r._doc as VatDoc); if (o) openDrawer(o) }} rowName={r => String(r.no)}
+      {!got.err && <div data-testid="vat-box-docs"><DataTable compact tools caption="Documents in this box" rows={(docs ?? []).map((d, i) => ({ _id: `${i}`, _doc: d, no: d.no, type: tr(VAT_DOC_NAME[d.doc]), date: d.date, party: d.party, branch: d.branch, net: d.net, vat: d.vat }))}
+        onRowClick={r => { const o = vatDocOpens(r._doc as VatDoc); if (o) openDrawer(o) }} rowName={r => String(r.no)}
         cols={[{ key: 'no', label: 'Document' }, { key: 'type', label: 'Type' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'party', label: 'Customer or supplier', wrap: true }, ...(docs?.some(d => d.branch) ? [{ key: 'branch', label: 'Branch', wrap: true }] : []),
           { key: 'net', label: 'Amount before VAT', type: 'aed', total: true }, ...(taxed ? [{ key: 'vat', label: 'VAT', type: 'aed' as const, total: true }] : [])]}
         empty={docs ? 'No documents in this box for the period.' : 'Loading…'} /></div>}

@@ -7,7 +7,7 @@ import { useApp } from '../../lib/store'
 import { t } from '../../lib/i18n'
 import { cx } from '../../lib/util'
 import type { ModuleId } from '../../lib/types'
-import { builderLink, builderStart, sourceById } from '../reportBuilder'
+import { builderLink, openReport, builderStart, presetOpens, sourceById } from '../reportBuilder'
 import { CATEGORIES, catOf, savedJustOpened, savedShownOnce, favourites, HUB_CAT, hubDistinct, hubEntries, hubSections, misView, needsSetup, noteRecent, openMisView, recents, toggleFavourite, type CatId, type HubEntry } from './catalog'
 import { MisPage, ReportHead } from './ui'
 import { SavedReports } from '../SavedReports'
@@ -44,7 +44,7 @@ export function ReportHub() {
       if (m === 'reports' && p === 'profitability') return ok('sales') || financeOk
       return (m === 'reports' || ok(m)) && allPagesOf(m).some(x => x.id === p) && ok(e.module)
     }
-    return ok(e.module)
+    return ok(e.module) && presetOpens(tg, ok, idx.data)
   }
   const visible = useMemo(() => all.filter(allowed), [all, can, available]) // eslint-disable-line react-hooks/exhaustive-deps
   const byId = useMemo(() => new Map(visible.map(e => [e.id, e])), [visible])
@@ -60,7 +60,7 @@ export function ReportHub() {
     const tg = e.target
     if ('mis' in tg) openMisView(tg.mis)
     else if ('page' in tg) navigate({ module: tg.page[0], page: tg.page[1] })
-    else if ('preset' in tg) builderLink({ ...tg.preset, name: e.name })
+    else if ('preset' in tg) openReport({ ...tg.preset, name: e.name })
   }
   const star = (id: string) => setFavs(toggleFavourite(user.id, id))
   const pick = (c: CatId | 'favs' | 'saved') => { setCat(c); try { sessionStorage.setItem(HUB_CAT, c) } catch { /* ignore */ } }
@@ -127,9 +127,19 @@ export function ReportHub() {
     )
   }
   /** A tab's reports by subject, so near-duplicates sit together under one heading; reports that need setup come last. */
-  const sections = (list: HubEntry[]) => hubSections(list).map(x => <div key={x.subject || '-'} className="hub-section" data-testid={`hub-section-${x.subject ? x.subject.toLowerCase().replace(/[^a-z0-9]+/g, '-') : 'all'}`}>
+  // 29 Dec: a button for each section above them; it shows that section alone, and All brings the rest back
+  const [only, setOnly] = useState<Partial<Record<string, string>>>({})
+  const sectionId = (h: string) => h.toLowerCase().replace(/[^a-z0-9]+/g, '-')
+  const sections = (list: HubEntry[], c: string) => {
+    const all = hubSections(list), on = all.some(x => x.subject === only[c]) ? only[c] : undefined
+    const chip = (label: string, n: number, h?: string) => <button key={h ?? ''} type="button" className="hub-chip" aria-pressed={on === h} onClick={() => setOnly(o => ({ ...o, [c]: h }))} data-testid={`hub-only-${h ? sectionId(h) : 'all'}`}>{t(label)} <span className="n">{n}</span></button>
+    return <>
+      {all.length > 2 && <div className="hub-chips" role="group" aria-label={t('Sections')}>{chip('All', list.length)}{all.map(x => chip(x.subject, x.entries.length, x.subject))}</div>}
+      {all.filter(x => !on || x.subject === on).map(x => <div key={x.subject || '-'} className="hub-section" data-testid={`hub-section-${x.subject ? sectionId(x.subject) : 'all'}`}>
     {x.subject && <h3 className={cx('hub-subject', x.entries.every(needsSetup) && 'need')}>{t(x.subject)} <span className="n">{x.entries.length}</span></h3>}
-    <ul className="hub-items">{x.entries.map(item)}</ul></div>)
+    <ul className="hub-items">{x.entries.map(item)}</ul></div>)}
+    </>
+  }
   const catButton = (c: CatId | 'favs' | 'saved', i: number) => {
     const meta = c === 'favs' || c === 'saved' ? null : CATEGORIES.find(x => x.id === c)!
     const Ic = meta ? ICON[meta.icon] ?? BookOpen : c === 'saved' ? Folder : Star
@@ -175,7 +185,7 @@ export function ReportHub() {
             <p>{s ? t('Matching the name, purpose or keywords.') : onSaved ? t('Reports saved from the report builder, by folder. Move, rename or remove them here.') : curCat ? t(curCat.blurb) : t('Reports you starred, in the order you starred them.')}</p>
           </div>
           {!phone && savedResults}
-          {onSaved ? (!phone && <SavedReports q="" ok={ok} embedded />) : listed.length ? (s || view === 'favs' ? <ul className="hub-items">{listed.map(item)}</ul> : sections(listed))
+          {onSaved ? (!phone && <SavedReports q="" ok={ok} embedded />) : listed.length ? (s || view === 'favs' ? <ul className="hub-items">{listed.map(item)}</ul> : sections(listed, view))
             : savedHit ? null : <p className="mis-empty-line" data-testid="hub-empty">{s ? t('No report matches. Try a shorter word, or build one in the report builder.') : view === 'favs' ? t('No favourites yet. Use the star next to a report to keep it here.') : t('No reports here for your role.')}</p>}
         </section>
 
@@ -189,7 +199,7 @@ export function ReportHub() {
           {s ? <ul className="hub-items">{listed.map(item)}</ul> : CATEGORIES.filter(c => counts.get(c.id)).map(c => (
             <details key={c.id} open={c.id === cat} onToggle={ev => { if ((ev.target as HTMLDetailsElement).open) pick(c.id) }}>
               <summary>{t(c.label)}<span className="n">{counts.get(c.id)}</span></summary>
-              {sections(listable.filter(e => e.cat === c.id))}
+              {sections(listable.filter(e => e.cat === c.id), c.id)}
             </details>))}
         </div>
 

@@ -347,6 +347,8 @@ html.presentation .dt { font-size: 1em; }
 .modal.modal-wide { width: min(980px, 94vw); margin-top: 6vh; }
 .modal.modal-wide .dt input.amt { width: 96px; }
 .modal-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+/* 29 Dec: the buttons under an email or WhatsApp message sit apart and in line, as in every other popup */
+.modal-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 10px; }
 /* 27 Dec: on a phone a page's buttons stay in view at the bottom, a layer of their own under the page's "Jump to" strip. A popup
    opened from one of them was drawn in that layer, so the strip covered its buttons. The layer comes to the front while it holds a popup. */
 .drawer-foot:has(.modal-wrap), .drawer-head:has(.modal-wrap) { z-index: 50; }
@@ -1220,6 +1222,11 @@ html[dir="rtl"] .kpi-sub, html[dir="rtl"] .note-card li button > span, html[dir=
 .lib-area h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 15px; }
 .lib-area h3 .muted { margin-inline-start: auto; font-weight: 500; }
 .lib-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.lib-sub { margin: 12px 0 2px; font-size: 12px; font-weight: 700; color: var(--muted); }
+/* 29 Dec: the total of a report, a click away from the documents behind it */
+.drill-total { white-space: nowrap; }
+.vt-tabs .seg { flex-wrap: wrap; }
+.rb-topcmp { margin-top: 10px; }
 .lib-list li { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--line); }
 .lib-list li:first-child { border-top: 0; }
 .lib-item { flex: 1; display: flex; flex-direction: column; gap: 1px; text-align: start; background: none; border: 0; padding: 8px 4px; cursor: pointer; color: var(--text); border-radius: 6px; }
@@ -4736,6 +4743,8 @@ html:has(.cv-full) .topnav { z-index: 1; }
   .line-cards td.lc-vat > input[type=checkbox] { width: 22px; height: 22px; min-height: 0; margin: 11px 0; }
 }
 /* ---- 25 Dec: customer documents and statements, full screen (components/DocumentViewer.tsx) ---- */
+/* 29 Dec: a document opened from the list behind a figure takes the screen; closing it comes back to the list */
+html:has(.drawer-wrap) .modal-wrap:has(> [data-testid='drill-panel']) { display: none; }
 .modal-wrap.doc-view { z-index: 60; }
 .doc-view ~ .modal-wrap { z-index: 62; }
 .doc-screen { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--bg, #eef2f2); outline: none; }
