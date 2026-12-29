@@ -679,7 +679,9 @@ const SOIn = z.object({ customerId: z.string().min(1), wh: z.string().min(1), da
   // 21 Dec: the screen saves a draft (its Save); where Process Setup switches the draft off for orders, the order is submitted too
   draft: z.boolean().optional(),
   // 26 Dec: what the order is short of, bought in the same save: a draft purchase order for each supplier, linked to the order
-  buyShort: BuyShortIn.optional(), ...BuyFields })
+  // read when an order is checked, not as this file loads: buyshort.ts reaches this file through the purchase routes and the
+  // app, so when a test or module loads buyshort.ts first, it is not ready yet here (29 Dec)
+  buyShort: z.lazy(() => BuyShortIn).optional(), ...BuyFields })
 
 /**
  * Round 8: who an invoice raised from a sales order is credited to. A salesman (or none) chosen on the invoice wins; then
