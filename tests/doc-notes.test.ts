@@ -33,7 +33,9 @@ test('the bell opens every kind of document the server takes notes on, in a pane
   const docs = [...history.slice(history.indexOf('export const DOCS'), history.indexOf('export type HistoryKind')).matchAll(/^ {2}(\w+): \{ table/gm)].map(m => m[1]!).filter(k => !['deal', 'lead', 'activity', 'ticket'].includes(k))
   const other = [...server.slice(server.indexOf('const OTHER'), server.indexOf('type OtherKind')).matchAll(/^ {2}(\w+): \{ table/gm)].map(m => m[1]!)
   assert.ok(docs.length > 18 && other.length >= 9)
-  for (const k of [...docs, ...other]) {
+  const paid = [...server.slice(server.indexOf('const COMMISSION'), server.indexOf('type CommissionKind')).matchAll(/^ {2}(\w+): async/gm)].map(m => m[1]!)
+  assert.equal(paid.length, 3)
+  for (const k of [...docs, ...other, ...paid]) {
     const to = openNoted({ contras: [{ id: 'x', customerId: 'c1' }] } as unknown as Data, k, 'x')
     assert.ok(to, k)
     if ('drawer' in to) assert.ok(drawers.includes(`case '${to.drawer.kind}':`), `${k} → ${to.drawer.kind}`)

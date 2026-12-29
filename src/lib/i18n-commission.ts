@@ -1,5 +1,16 @@
 /** Arabic for Sales Commission Management (28 Dec). */
 export const COMMISSION_AR: Record<string, string> = {
+  '{no} submitted. It waits for an approval first.': 'تم إرسال {no}. ينتظر موافقة أولاً.',
+  '{done} of {n} done.': 'تم إنجاز {done} من {n}.',
+  'No sales or commission in this period.': 'لا مبيعات ولا عمولة في هذه الفترة.',
+  'paid in full within {n} days': 'السداد الكامل خلال {n} يوماً',
+  'first invoice of a new customer': 'أول فاتورة لعميل جديد',
+  'till sales count': 'تُحتسب مبيعات نقطة البيع',
+  'Use the latest version': 'استخدم أحدث إصدار',
+  'Each salesman gets this share of the sale, and earns commission on it by their own policy.': 'يحصل كل مندوب على هذه الحصة من البيع، ويكسب عمولته عليها حسب سياسته.',
+  '{no} paid.': 'تم دفع {no}.',
+  '{no} goes with the next payroll.': 'سيُدفع {no} مع الرواتب القادمة.',
+  '{no} cancelled.': 'تم إلغاء {no}.',
   'Bring up to date': 'تحديثها',
   '{no} submitted.': 'تم إرسال {no}.',
   '{no} is up to date.': '{no} محدّثة.',

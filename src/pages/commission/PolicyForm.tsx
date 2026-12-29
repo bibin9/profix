@@ -21,13 +21,13 @@ function Slabs({ c, put, k }: { c: Extract<Component, { method: 'slab' }>; put: 
   const add = () => { const last = c.slabs.at(-1); put({ ...c, slabs: [...c.slabs.slice(0, -1), ...(last ? [last] : []), { from: last?.to ?? '', to: null, rate: '' }] }) }
   const wrong = slabProblems(c.slabs, c.pay), filled = c.slabs.every(s => s.from !== '' && s.rate !== ''), unit = c.measure === 'quantity' ? t('quantity') : c.measure === 'achievement' ? t('% of target') : 'AED'
   return <div className="cm-slabs" data-testid={`${k}-slabs`}>
-    <table className="cm-grid"><thead><tr><th>{t('From')} ({unit})</th><th>{t('To')} ({unit})</th><th>{t(c.pay === 'rate' ? 'Commission %' : c.pay === 'unit' ? 'Amount per unit' : 'Fixed amount')}</th><th /></tr></thead>
+    <table className="cm-grid" data-grid={`${k}-slabs`}><thead><tr><th>{t('From')} ({unit})</th><th>{t('To')} ({unit})</th><th>{t(c.pay === 'rate' ? 'Commission %' : c.pay === 'unit' ? 'Amount per unit' : 'Fixed amount')}</th><th /></tr></thead>
       <tbody>{c.slabs.map((s, i) => <tr key={i} data-testid={`${k}-slab-${i}`}>
         <td><Num value={s.from} onChange={v => set(i, { from: v })} testid={`${k}-from-${i}`} label="From" /></td>
         <td><Num value={s.to} onChange={v => set(i, { to: v === '' ? null : v })} testid={`${k}-to-${i}`} label="To" placeholder="No limit" /></td>
         <td><Num value={s.rate} onChange={v => set(i, { rate: v })} testid={`${k}-rate-${i}`} label="Rate" /></td>
-        <td>{c.slabs.length > 1 && <button type="button" className="icon-btn" onClick={() => put({ ...c, slabs: c.slabs.filter((_, j) => j !== i) })} aria-label={tf('Remove slab {n}', { n: i + 1 })} data-testid={`${k}-slab-x-${i}`}><Trash2 size={15} /></button>}</td></tr>)}</tbody></table>
-    <Btn size="sm" icon={<Plus size={14} />} onClick={add} data-testid={`${k}-slab-add`}>Add a slab</Btn>
+        <td className="lc-remove">{c.slabs.length > 1 && <button type="button" className="icon-btn" onClick={() => put({ ...c, slabs: c.slabs.filter((_, j) => j !== i) })} aria-label={tf('Remove slab {n}', { n: i + 1 })} data-testid={`${k}-slab-x-${i}`}><Trash2 size={15} /></button>}</td></tr>)}</tbody></table>
+    <Btn size="sm" icon={<Plus size={14} />} onClick={add} data-grid-add={`${k}-slabs`} data-testid={`${k}-slab-add`}>Add a slab</Btn>
     {filled && wrong.length > 0 && <ul className="cm-wrong" role="alert" data-testid={`${k}-slab-problems`}>{wrong.map(w => <li key={w}>{w}</li>)}</ul>}
     <p className="small muted">{t(c.mode === 'progressive' ? 'Progressive: each part earns the rate of the slab it falls in.' : 'Flat: the slab reached sets one rate for everything.')} {t('The upper limit belongs to its own slab.')}</p>
   </div>
@@ -35,14 +35,14 @@ function Slabs({ c, put, k }: { c: Extract<Component, { method: 'slab' }>; put: 
 function Rates({ c, put, k }: { c: Extract<Component, { method: 'product' }>; put: Put; k: string }) {
   const set = (i: number, x: Partial<(typeof c.rates)[number]>) => put({ ...c, rates: c.rates.map((r, j) => j === i ? { ...r, ...x } : r) })
   return <div className="cm-slabs" data-testid={`${k}-rates`}>
-    <table className="cm-grid cm-rates"><thead><tr><th>{t('Kind')}</th><th>{t('Item, category or brand')}</th><th>{t('Paid as')}</th><th>{t('Rate')}</th><th /></tr></thead>
+    <table className="cm-grid cm-rates" data-grid={`${k}-rates`}><thead><tr><th>{t('Kind')}</th><th>{t('Item, category or brand')}</th><th>{t('Paid as')}</th><th>{t('Rate')}</th><th /></tr></thead>
       <tbody>{c.rates.map((r, i) => <tr key={i}>
         <td><Pick value={r.by} onChange={by => set(i, { by, id: '' })} list={[{ id: 'item', label: 'Item' }, { id: 'category', label: 'Category' }, { id: 'brand', label: 'Brand' }]} testid={`${k}-by-${i}`} /></td>
         <td>{r.by === 'item' ? <ItemSelect value={r.id} onChange={id => set(i, { id })} testid={`${k}-of-${i}`} /> : r.by === 'category' ? <CategorySelect value={r.id} onChange={id => set(i, { id })} blank="Choose…" testid={`${k}-of-${i}`} /> : <ListSelect list="brand" value={r.id} onChange={id => set(i, { id })} blank="Choose…" testid={`${k}-of-${i}`} />}</td>
         <td><Pick value={r.pay} onChange={pay => set(i, { pay })} list={[{ id: 'rate', label: '%' }, { id: 'unit', label: 'AED per unit' }]} testid={`${k}-pay-${i}`} /></td>
         <td><Num value={r.rate} onChange={rate => set(i, { rate })} testid={`${k}-rrate-${i}`} label="Rate" placeholder="Rate" /></td>
-        <td>{c.rates.length > 1 && <button type="button" className="icon-btn" onClick={() => put({ ...c, rates: c.rates.filter((_, j) => j !== i) })} aria-label={tf('Remove line {n}', { n: i + 1 })}><Trash2 size={15} /></button>}</td></tr>)}</tbody></table>
-    <Btn size="sm" icon={<Plus size={14} />} onClick={() => put({ ...c, rates: [...c.rates, { by: c.rates.at(-1)?.by ?? 'item', id: '', pay: c.rates.at(-1)?.pay ?? 'rate', rate: '' }] })} data-testid={`${k}-rate-add`}>Add a product</Btn>
+        <td className="lc-remove">{c.rates.length > 1 && <button type="button" className="icon-btn" onClick={() => put({ ...c, rates: c.rates.filter((_, j) => j !== i) })} aria-label={tf('Remove line {n}', { n: i + 1 })}><Trash2 size={15} /></button>}</td></tr>)}</tbody></table>
+    <Btn size="sm" icon={<Plus size={14} />} onClick={() => put({ ...c, rates: [...c.rates, { by: c.rates.at(-1)?.by ?? 'item', id: '', pay: c.rates.at(-1)?.pay ?? 'rate', rate: '' }] })} data-grid-add={`${k}-rates`} data-testid={`${k}-rate-add`}>Add a product</Btn>
     <p className="small muted">{t('An item\'s own rate comes first, then its category, then its brand, then the rate for everything else.')}</p>
   </div>
 }
@@ -93,7 +93,7 @@ export function PolicyForm({ first, cur, choices, onClose, onSaved, onTest }: { 
   const wrong = useMemo(() => formProblems(p), [p]), ready = !wrong.length && (!live || reason.trim().length >= 3)
   const lim = [c.minMargin, c.minSales, c.maxCommission, ...Object.values(c.conditions)].filter(v => v !== '' && v !== null && v !== false).length
   const save = () => void serverAct(() => com.save(clean(p), cur?.id, live ? { rev: cur!.versionNo, reason: reason.trim(), appliesFrom: applies } : cur ? { rev: cur.versionNo } : {}), r => live ? tf('{name} saved as version {n}.', { name: r.name, n: r.versionNo }) : tf('{name} saved as a draft. Activate it when it is ready.', { name: r.name })).then(r => { if (r) onSaved(r) })
-  return <Modal help="sales:commission-policies#Set up a policy" entry title={cur ? tf('Change {name}', { name: cur.name }) : 'New commission policy'} onClose={onClose} testid="cp-form" actions={<>
+  return <Modal help="sales:commission-policies#Set up a policy" entry title={cur ? tf('Edit {name}', { name: cur.name }) : 'New commission policy'} onClose={onClose} testid="cp-form" actions={<>
     <Btn variant="primary" disabled={busy || !ready} title={wrong[0]} onClick={save} data-testid="cp-save">Save</Btn><Btn disabled={busy || wrong.length > 0} onClick={() => onTest(clean(p))} data-testid="cp-test">Test it</Btn><Btn onClick={onClose}>Cancel</Btn></>}>
     <Part no={1} title="What it is">
       <div className="form-grid">
