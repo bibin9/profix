@@ -361,7 +361,7 @@ const FX_RO = (t: string) => `CASE WHEN ${t}.currency IS NULL THEN NULL ELSE COA
 /** What is left of an order's round-off (o), after the invoices that billed this order alone: the invoice that completes the order takes it. */
 const RO_LEFT = `(o.round_off - COALESCE((SELECT sum(v.round_off) FROM sales_invoice v WHERE v.company_id=o.company_id AND v.so_id=o.id
    AND NOT EXISTS (SELECT 1 FROM sales_invoice_line il WHERE il.company_id=v.company_id AND il.invoice_id=v.id AND il.so_id <> o.id)), 0))`
-interface SODoc { roundOff: string; fxRoundOff?: string | null; roundOffLeft: string; creditHeld?: boolean; id: string; docNo: string; date: string; customerId: string; customerName: string; wh: string; whName: string; branchId: string; status: string; subtotal: string; vat: string; total: string; customerRef: string; notes: string; quotationId: string | null; version: number; currency: string | null; fxRate: string | null; fxTotal?: string | null; /** Workflow Studio 2A: the orders of documents it follows, when they are not the usual ones */ saleOrder?: SaleOrder[]; lines: SLine[]; deliveries?: { id: string; docNo: string; date: string; invoiceId: string | null; lines: { sku: string; qty: string }[] }[] }
+interface SODoc { salesmanId?: string | null; roundOff: string; fxRoundOff?: string | null; roundOffLeft: string; creditHeld?: boolean; id: string; docNo: string; date: string; customerId: string; customerName: string; wh: string; whName: string; branchId: string; status: string; subtotal: string; vat: string; total: string; customerRef: string; notes: string; quotationId: string | null; version: number; currency: string | null; fxRate: string | null; fxTotal?: string | null; /** Workflow Studio 2A: the orders of documents it follows, when they are not the usual ones */ saleOrder?: SaleOrder[]; lines: SLine[]; deliveries?: { id: string; docNo: string; date: string; invoiceId: string | null; lines: { sku: string; qty: string }[] }[] }
 export async function readSO(tx: Tx, companyId: string, id: string): Promise<SODoc | null> {
   const r = await tx.query(
     `SELECT o.id, o.doc_no AS "docNo", o.doc_date AS date, o.customer_id AS "customerId", c.name AS "customerName", o.wh, w.name AS "whName", o.branch_id AS "branchId",
@@ -695,8 +695,9 @@ async function soSalesman(tx: Tx, companyId: string, soId: string, given: string
   const o = (await tx.query<{ createdBy: string | null; salesmanId: string | null; salesmanSet: boolean }>(
     'SELECT created_by AS "createdBy", salesman_id AS "salesmanId", salesman_set AS "salesmanSet" FROM sales_order WHERE company_id=$1 AND id=$2', [companyId, soId])).rows[0]
   const sm = orderInvoiceSalesman(given, o, userId)
-  // one chosen on the invoice itself is checked as before; the order's own was checked when the order was saved
-  return given ? await salesman(tx, companyId, given) : sm ?? null
+  // one chosen on the invoice itself is checked as before; the order's own was checked when the order was saved, and stays
+  // even when they have left since: the sale was theirs
+  return given && given !== o?.salesmanId ? await salesman(tx, companyId, given) : (given || sm) ?? null
 }
 
 const SaleIn = {
@@ -711,7 +712,8 @@ const SaleIn = {
   advances: AdvancesZ,
 }
 async function salesman(tx: Tx, companyId: string, id: string) {
-  const u = (await tx.query<{ id: string; active: boolean }>('SELECT id, active FROM app_user WHERE company_id=$1 AND id=$2', [companyId, id])).rows[0]
+  const u = (await tx.query<{ id: string; active: boolean }>(`SELECT u.id, u.active AND COALESCE(s.active, true) AS active FROM app_user u
+    LEFT JOIN salesman_profile s ON s.company_id=u.company_id AND s.user_id=u.id WHERE u.company_id=$1 AND u.id=$2`, [companyId, id])).rows[0]
   if (!u || !u.active) throw badRequest('Choose an active salesman.')
   return u.id
 }
@@ -1679,7 +1681,7 @@ export async function salesRoutes(app: FastifyInstance) {
         [p.companyId, id, b.date, c.id, w.id, w.branchId, b.customerRef, b.notes, b.version])
       if (!r.rowCount) throw conflict('Someone else changed this order after you opened it. Reload and try again.')
       // round 8: a salesman (or none) sent with the change replaces the order's; left out, it stays as it was
-      if (b.salesmanId !== undefined) await tx.query('UPDATE sales_order SET salesman_id=$3, salesman_set=true WHERE company_id=$1 AND id=$2', [p.companyId, id, b.salesmanId ? await salesman(tx, p.companyId, b.salesmanId) : null])
+      if (b.salesmanId !== undefined) await tx.query('UPDATE sales_order SET salesman_id=$3, salesman_set=true WHERE company_id=$1 AND id=$2', [p.companyId, id, b.salesmanId ? (b.salesmanId === before.salesmanId ? b.salesmanId : await salesman(tx, p.companyId, b.salesmanId)) : null])
       await tx.query(`DELETE FROM sales_line WHERE company_id=$1 AND doc_kind='so' AND doc_id=$2`, [p.companyId, id])
       await writeLines(tx, p.companyId, 'so', id, priced)
       await keep()
@@ -2296,7 +2298,7 @@ export async function salesRoutes(app: FastifyInstance) {
     // the discount on the whole invoice and its round-off come back out of their own ledgers
     const adjLed = await adjustLedgers(tx, p.companyId)
     const jl: PostLine[] = [
-      ...rows.map((r): PostLine => ({ ...led.to('sales_return', r.sku), debit: r.netC.plus(r.docC), ccDefault: iccs.get(r.sku) ?? null })), { purpose: 'vat_out', debit: vat },
+      ...rows.map((r): PostLine => ({ ...led.to('sales', r.sku), debit: r.netC.plus(r.docC), ccDefault: iccs.get(r.sku) ?? null })), { purpose: 'vat_out', debit: vat },
       ...rows.map((r): PostLine => ({ ...adjLed.salesDiscount, credit: r.docC, ccDefault: iccs.get(r.sku) ?? null, narration: 'Discount on the whole invoice' })), roundOffLine(adjLed, roundOff.neg()),
       { purpose: 'ar', credit: applied, partyId: v.customerId }, { purpose: 'customer_advance', credit: total.minus(applied), partyId: v.customerId },
       ...led.split('inventory', 'debit', retBySku), ...retBySku.map((x): PostLine => ({ ...led.to('cogs', x.sku), credit: x.value, ccDefault: iccs.get(x.sku) ?? null })),
@@ -2428,7 +2430,7 @@ export async function salesRoutes(app: FastifyInstance) {
       const led = await itemPosting(tx, p.companyId, rows.map(r => r.sku)), iccs = led.costCentres
       const adjLed = await adjustLedgers(tx, p.companyId)
       const jl: PostLine[] = [
-        ...rows.map((r, i): PostLine => ({ ...led.to('sales_return', r.sku), debit: calc.lines[i]!.taxable.plus(calc.lines[i]!.docDiscountShare), ccDefault: iccs.get(r.sku) ?? null })), { purpose: 'vat_out', debit: vat },
+        ...rows.map((r, i): PostLine => ({ ...led.to('sales', r.sku), debit: calc.lines[i]!.taxable.plus(calc.lines[i]!.docDiscountShare), ccDefault: iccs.get(r.sku) ?? null })), { purpose: 'vat_out', debit: vat },
         ...rows.map((r, i): PostLine => ({ ...adjLed.salesDiscount, credit: calc.lines[i]!.docDiscountShare, ccDefault: iccs.get(r.sku) ?? null, narration: 'Discount on the whole credit note' })), roundOffLine(adjLed, roundOff.neg()),
         { purpose: 'customer_advance', credit: total, partyId: c.id },
         ...led.split('inventory', 'debit', retBySku), ...retBySku.map((x): PostLine => ({ ...led.to('cogs', x.sku), credit: x.value, ccDefault: iccs.get(x.sku) ?? null })),

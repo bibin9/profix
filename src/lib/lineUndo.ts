@@ -1,5 +1,5 @@
 import { useEffect, useRef, type RefObject } from 'react'
-import { fieldsOf, goTo, isField, linesOf } from './gridKeys'
+import { fieldsOf, goTo, isField, letterOf, linesOf } from './gridKeys'
 import { topLayer } from './dialogLayer'
 
 /* 28 Dec (client: "Undo keyboard? And redo keyboard"): Ctrl+Z takes back the last change to the lines of a form, whatever made it
@@ -23,9 +23,9 @@ export class LineHistory<T> {
   redo(now: T[]): T[] | undefined { const to = this.ahead.pop(); if (to) { this.back.push(now); this.step = null } return to }
 }
 
-export const undoKey = (e: { key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean }): 'undo' | 'redo' | null => {
+export const undoKey = (e: { key: string; code?: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean }): 'undo' | 'redo' | null => {
   if (!(e.ctrlKey || e.metaKey) || e.altKey) return null
-  const k = e.key.toLowerCase()
+  const k = letterOf(e)
   return k === 'z' ? (e.shiftKey ? 'redo' : 'undo') : k === 'y' && !e.shiftKey ? 'redo' : null
 }
 /** The first line that is not the same in both. */
@@ -44,7 +44,7 @@ export function useLineUndo<T>(lines: T[], set: (to: T[]) => void, box: RefObjec
     if (was.length === lines.length && firstChange(was, lines) === lines.length) return
     const a = document.activeElement
     // typing is one step for each box; anything else (a pick, a removed line) is a step of its own
-    const typing = was.length === lines.length && isField(a) && !(a instanceof HTMLSelectElement) && !!box.current?.contains(a)
+    const typing = was.length === lines.length && isField(a) && !(a instanceof HTMLSelectElement) && (!!box.current?.contains(a) || !!a.closest('.batch-panel'))
     history.current.record(was, typing ? `${firstChange(was, lines)}:${a.getAttribute('data-testid') ?? a.getAttribute('aria-label') ?? ''}` : null)
   })
   useEffect(() => {

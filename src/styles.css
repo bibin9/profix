@@ -665,7 +665,6 @@ html.presentation .search { max-width: 380px; min-width: 120px; }
 .doc-lines .dt th, .doc-lines .dt td { padding-inline: 8px; }
 .doc-lines .dt input.qty-now, .doc-lines .dt input.amt { width: 72px; }
 .doc-lines .dt .qty-mix { width: 130px; }
-.doc-lines .po-lot input { width: 8.5em; }
 .item-head { display: flex; flex-wrap: wrap; gap: 8px 26px; align-items: center; }
 .item-head > div:not(.item-flags) { display: flex; flex-direction: column; }
 .item-head span { color: var(--muted); font-size: .82em; } .item-head b { font-size: 1.1em; }
@@ -2047,6 +2046,8 @@ html.dark .einv-pdf { background: #3a2a0a; border-color: #78350f; color: #fde68a
 .paper-lbl { display: block; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
 .paper-bill select { width: 100%; font-size: 15px; padding: 8px 10px; border-radius: 9px; }
 .paper-bill .master-select, .paper-bill > div:has(select) { width: 100%; }
+/* 28 Dec: on a wide screen the box where the party is chosen takes two columns, so the name and the address have room */
+@media (min-width: 1100px) { .drawer:not(.drawer-quick) .form-grid > .field:not(.field-wide):has(> .paper-cust) { grid-column: span 2; } }
 .paper-cust { display: flex; flex-direction: column; gap: 2px; margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: var(--bg); font-size: 13px; color: var(--text-2); animation: fade-up .25s both; }
 .paper-cust b { font-size: 15px; color: var(--text); }
 .paper-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
@@ -2523,6 +2524,8 @@ input.auto-code { background: var(--surface-2); color: var(--text-2); cursor: de
 /* Type-to-search in every dropdown (components/SelectSearch.tsx) */
 .ss-pop { position: fixed; z-index: 2000; display: flex; flex-direction: column; background: var(--card); color: var(--text); border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: 0 10px 30px rgba(16, 24, 40, .18); overflow: hidden; font-size: 14px; }
 .ss-input { margin: 8px; padding: 7px 10px; border: 1px solid var(--field-line); border-radius: 8px; font: inherit; background: var(--card); color: var(--text); min-height: 34px; }
+/* 28 Dec: a list that opens upwards has its search box at the bottom, next to its field, so the cursor does not jump to the top */
+.ss-up .ss-input { order: 9; }
 .ss-input:focus { outline: 2px solid var(--teal); outline-offset: 0; border-color: var(--teal); }
 .ss-list { overflow-y: auto; overscroll-behavior: contain; padding: 0 4px 6px; min-height: 0; flex: 1; }
 .ss-opt { padding: 7px 10px; border-radius: 6px; cursor: pointer; overflow-wrap: anywhere; line-height: 1.35; }
@@ -3074,6 +3077,8 @@ html[dir="rtl"] .drawer-head .drawer-back svg { transform: scaleX(-1); }
   .flow-strip ol { grid-template-columns: minmax(0, 1fr) !important; }
   /* a dropdown or field never runs past its panel */
   .drawer select, .drawer input:not([type=checkbox]):not([type=radio]), .info-note select { max-width: 100%; }
+  /* 28 Dec: the hint after a list in a note starts on its own line, not with one word beside the list */
+  .info-note > select + .small.muted { display: block; margin-top: 4px; }
   /* every table in a panel or on a screen scrolls sideways inside its own box (phone card lists and line cards are unchanged) */
   .drawer table.dt:not(.line-cards), .content table.dt.jv-table:not(.line-cards) { display: block; max-width: 100%; overflow-x: auto; }
   /* MIS figures: the Balance tag wraps under the label instead of being cut by the card */
@@ -3698,6 +3703,12 @@ html.dark .p360-tip { color: #E6ECF6; }
   .dt-cardable .dt tbody td.acts-cell, .dt-cardable .dt tbody td.acts-cell:has(.row-key-act), .dt-cardable .dt tbody tr:hover td.acts-cell:has(.row-key-act) { width: auto; padding: 4px 0 0 !important; justify-content: flex-end; background: transparent !important; box-shadow: none !important; }
   .dt-cardable .dt tfoot tr { justify-content: space-between; align-items: baseline; margin: 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-2); }
   .dt-cardable .dt tfoot td { position: static !important; padding: 0 !important; background: transparent !important; border: 0 !important; white-space: normal; }
+  /* 28 Dec: a card list with more than one total says which is which, one under the other (they were amounts with no name) */
+  .dt-cardable .dt tfoot tr:has(td[data-total] ~ td[data-total]) { row-gap: 4px; }
+  .dt-cardable .dt tfoot tr:has(td[data-total] ~ td[data-total]) td { flex: 1 1 100%; }
+  .dt-cardable .dt tfoot tr:has(td[data-total] ~ td[data-total]) td[data-total] { display: flex; justify-content: space-between; gap: 12px; }
+  .dt-cardable .dt tfoot tr:has(td[data-total] ~ td[data-total]) td[data-total]::before { content: attr(data-total); color: var(--muted); font-weight: 500; }
+  .dt-cardable .dt tfoot tr:has(td[data-total] ~ td[data-total]) td:empty { display: none; }
 }
 /* the Details and Bank details cards share the narrow column on a wide screen */
 .profile-side { display: flex; flex-direction: column; min-width: 0; }
@@ -4013,7 +4024,7 @@ html[data-theme="midnight"] .lv-eyebrow { color: #d6ccff; }
 @media (max-width: 760px) { .drawer-new-window, .rp-new-window { display: none !important; } }
 /* Master forms on one page with headed segments (BRD v1.3: BR-75 customers and suppliers, BR-85 to BR-87 items): a short
    jump bar stays at the top while the page scrolls; a segment holding a field to fix is marked red on the bar */
-.form-jump { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; position: sticky; top: -16px; z-index: 3; margin: -16px -18px 12px; padding: 10px 18px; background: var(--card); border-bottom: 1px solid var(--line); }
+.form-jump { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; position: sticky; top: -16px; z-index: 5; margin: -16px -18px 12px; padding: 10px 18px; background: var(--card); border-bottom: 1px solid var(--line); }
 /* on a phone everything in a panel is held to the panel's inner width: the bar goes edge to edge, or what scrolls under it shows beside it */
 .drawer .drawer-body > nav.form-jump { max-width: none; }
 .drawer-full .form-jump { margin-inline: calc(-1 * max(18px, calc((100vw - 1180px) / 2))); padding-inline: max(18px, calc((100vw - 1180px) / 2)); }
@@ -4347,8 +4358,6 @@ section.card > .bill-totals.paper-totals.totals { margin-inline-start: auto; }
   .dt[data-qcols~="9"] > tbody > tr > td:nth-child(9) input,
   .dt td.qty-col input { text-align: start; }
   .dt td.qty-col .qty-inline, .dt[data-qcols] td .qty-inline { align-items: flex-start; }
-  /* 28 Dec: the batch cards, their sum and Add another batch start where the quantity box above them starts */
-  .dt td.qty-col .po-lot, .dt[data-qcols] td .po-lot, .line-table td.lc-qty .po-lot { align-items: flex-start; }
 }
 
 /* 17 Dec (screen recording of a purchase bill): a line whose quantity or price is over its limit showed an amount of
@@ -4599,6 +4608,7 @@ html:has(.cv-full) .topnav { z-index: 1; }
 .cmp-why { margin: 4px 0 12px; padding-inline-start: 18px; color: var(--text-2); font-size: 13px; }
 .cmp-send .table-wrap, .cmp-send .dt-wrap, .cmp-send > .inline-form { margin-block: 12px; }
 .cmp-sent > div { padding-block: 6px; }
+.toolbar input[data-testid="pick-filter"] { flex: 1; min-width: 0; max-width: 320px; }
 .toolbar input[data-testid="conv-search"] { flex: 1; min-width: 200px; max-width: 420px; }
 .conv-row .badge { margin-inline-end: 6px; }
 /* CRM stage 3c: complaints */
@@ -4821,7 +4831,6 @@ html:has(.cv-full) .topnav { z-index: 1; }
 .po-lot-add { display: inline-flex; align-items: center; gap: 4px; }
 /* a line in several batches: each batch is a small card with its boxes two by two, so three batches still fit the line */
 .po-lots .po-lot-part { display: grid; grid-template-columns: repeat(2, 7.6em); gap: 4px 6px; padding: 6px 8px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); text-align: start; }
-.line-table .po-lots .po-lot-part { grid-template-columns: repeat(2, 9em); }
 .po-lots .po-lot-head { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; font-size: 12px; }
 .po-lots .po-lot-part > label { flex-direction: column; align-items: stretch; gap: 2px; }
 .po-lots .po-lot-part > label > input, .line-table .po-lots .po-lot-part > label > input { width: 100%; }
@@ -4846,23 +4855,11 @@ html:has(.cv-full) .topnav { z-index: 1; }
 .po-lots .po-lot-part > label > .pack-qty > input.qty-mix, .doc-lines .dt .po-lot-part > label > .pack-qty > input.qty-mix, .line-table .po-lots .po-lot-part > label > .pack-qty > input.qty-mix { width: 100%; min-width: 0; max-width: none; text-align: start; }
 .po-lot-sum { font-size: 12px; font-weight: 600; white-space: nowrap; }
 @media (max-width: 760px) {
-  /* the batch boxes take the full width of the line's card, under the quantity */
-  td:has(> .po-lot) { flex-wrap: wrap; }
-  td > .po-lot { flex: 1 1 100%; align-items: stretch; gap: 8px; }
-  td > .po-lot label { justify-content: space-between; font-size: 13px; }
-  .drawer td > .po-lot label > input:not([type=checkbox]), .line-cards td > .po-lot label > input { flex: none; width: 60%; max-width: none; }
-  .line-cards td > .po-lot { margin-top: 8px; }
-  td > .po-lots .po-lot-part, .line-table td > .po-lots .po-lot-part { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .drawer td > .po-lots .po-lot-part label > input:not([type=checkbox]), .line-cards td > .po-lots .po-lot-part label > input { width: 100%; min-width: 0; }
-  td > .po-lot .po-lot-add { min-height: 44px; align-self: flex-end; }
   .line-cards td > .lot-said { white-space: normal; }
   /* the batches of a line, each on a row of its own under the quantity */
   td:has(> .lot-said) { flex-wrap: wrap; }
   td > .lot-said { flex: 1 1 100%; text-align: end; }
-  .line-table td > .po-lots .po-lot-part { padding-inline: 6px; margin-inline: -9px; }
-  /* a page's own card (the stock count) has the room: its batches stay inside the card */
-  .table-card .line-table td > .po-lots .po-lot-part { margin-inline: 0; }
-  .table-card .line-cards td > .po-lot label > input, .table-card .line-cards td .qty-mix, .table-card .line-cards td.lc-info > input.amt { min-height: 44px; font-size: 16px; }
+  .table-card .line-cards td .qty-mix, .table-card .line-cards td.lc-info > input.amt { min-height: 44px; font-size: 16px; }
   /* a saved draft's lines read from the start of the card, so their batches do too */
   .line-cards td > .lot-said, .line-cards td > .packs-said { flex: 1 1 100%; text-align: start; }
   /* an item sold in packs: − quantity + on one row, the unit on the next, so "CTN = 12 BOX (144 PCS)" reads on one line */
@@ -4870,13 +4867,9 @@ html:has(.cv-full) .topnav { z-index: 1; }
   .line-cards .qty-in:has(> .qty-step) > input { flex: 1 1 0; }
   .line-cards .qty-in:has(> .qty-step) > .uom-sel { flex: 1 1 60%; max-width: none; margin-inline-start: 0; font-size: 14px; }
   .line-cards .qty-in:has(> .qty-step):has(> .uom-sel) > .uom-eq { flex: 0 0 auto; }
-  .line-table td > .po-lots .po-lot-part label > input:not([type=checkbox]) { padding-inline: 6px; }
   /* a long button in a form's note ("Invoice pending orders together (3)") takes a second line, never the edge of the screen */
   :is(.drawer-body, .modal-body) :is(.notice, .info-note) .btn, .drawer .btn[data-testid^=pending-] { max-width: 100%; white-space: normal; }
   /* the whole date shows in half a card, the year too, in the larger sizes */
-  td > .po-lots .po-lot-part input[type=date] { padding-inline: 5px 3px; }
-  td > .po-lots .po-lot-part input[type=date]::-webkit-calendar-picker-indicator { margin-inline-start: 0; padding: 0; }
-  td > .po-lots .po-lot-sum { align-self: flex-end; }
   /* opening stock lines read as cards; a batch box an item does not use is left out */
   .line-cards td.lc-none { display: none; }
   .line-cards td select, .line-cards td .ms-pick { width: 100%; max-width: none; }
@@ -4983,6 +4976,10 @@ html[dir="rtl"] input.qty-mix[dir="ltr"] { text-align: right !important; }
 @media (max-width: 380px) { .drawer-top-actions:has(> .btn-wa) { gap: 6px; } .drawer-top-actions:has(> .btn-wa) > .btn { padding-inline: 5px; gap: 5px; } }
 
 /* 28 Dec: the new line Enter starts at the end of a document's lines: its item list, across the line */
+.line-end { display: inline-flex; align-items: center; gap: 6px; margin: 6px 3px 3px; padding: 5px 8px; border-radius: 7px; font-size: 13px; }
+.line-end kbd { font: inherit; font-size: 11px; padding: 1px 6px; border: 1px solid var(--line-strong); border-radius: 5px; color: var(--muted); }
+.line-end:focus { outline: 2px solid var(--teal); outline-offset: 0; background: var(--teal-soft); }
+@media (pointer: coarse) { .line-end { display: none; } }
 .line-table tr.line-new > td { padding-block: 6px; background: var(--teal-soft); }
 .line-table tr.line-new .ms-pick, .line-table tr.line-new .ms-sel, .line-table tr.line-new select { width: 100%; }
 .line-table tr.line-new select { min-height: 34px; font-size: 15px; border: 1px solid var(--field-line); border-radius: 7px; padding: 6px 8px; background: var(--card); color: var(--text); }
@@ -5031,6 +5028,7 @@ ul.cm-wrong { padding-inline-start: 18px; }
 .cm-chip-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cm-share-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .cm-share-row > :first-child { flex: 1 1 200px; max-width: 320px; min-width: 0; }
+.modal-body > .btn + .field, .modal-body > .btn + .muted + .field { margin-top: 12px; }
 .cm-pct { display: inline-flex; align-items: center; gap: 4px; }
 .cm-pct input { width: 74px; font-size: 15px; border: 1px solid var(--field-line); border-radius: 8px; padding: 7px 9px; background: var(--card); color: var(--text); }
 .cm-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; margin: 10px 0; }
@@ -5047,9 +5045,21 @@ ul.cm-wrong { padding-inline-start: 18px; }
 @media (max-width: 760px) {
   .cm-charts { grid-template-columns: 1fr; }
   .cm-bar > select, .cm-period, .cm-period > select { flex: 1 1 100%; width: 100%; }
+  .cm-bar > .seg { display: grid; grid-template-columns: 1fr 1fr; flex: 1 1 100%; }
   .cm-period > input { flex: 1 1 45%; min-width: 0; }
   .cm-rates thead { display: none; }
   .cm-rates tr { display: grid; grid-template-columns: 1fr 1fr 44px; gap: 6px; padding: 8px 0; border-bottom: 1px solid var(--line); }
   .cm-rates td { padding: 0; } .cm-rates td:nth-child(1), .cm-rates td:nth-child(2) { grid-column: 1 / -1; }
   .cm-grid td { padding: 3px; }
+}
+
+/* 28 Dec: a saved document on a phone. Its steps stand above the document, and with several of them on a small phone they took
+   all the room: the document had no height left to scroll in, and the delete links lay over the last buttons. The whole panel
+   scrolls instead, under its title, and the delete links come at the end of the document. */
+@media (max-width: 760px) {
+  .drawer:has(> .drawer-next) { overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
+  .drawer:has(> .drawer-next) > .drawer-head, .drawer:has(> .drawer-next) > .drawer-strip, .drawer:has(> .drawer-next) > .drawer-foot { flex: 0 0 auto; }
+  .drawer:has(> .drawer-next) > .drawer-head { position: sticky; top: 0; z-index: 6; background: var(--card); }
+  .drawer:has(> .drawer-next) > .drawer-body { flex: 1 0 auto; overflow: visible; }
+  .drawer:has(> .drawer-next) > .drawer-foot:not(.drawer-next) { position: static; }
 }

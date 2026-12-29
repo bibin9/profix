@@ -102,15 +102,18 @@ export function DocPick({ kind }: { kind: 'grn' | 'srn' | 'prn' }) {
   const { idx, openDrawer, server, can, branchesAllowed } = useApp()
   const d = idx.data
   const [q, setQ] = useState('')
+  // owner 28 Dec: the customer or supplier first, then only their documents; a number typed in the filter finds its own
+  const [party, setParty] = useState(''), buys = kind !== 'srn'
   // Workflow Studio 2A: goods with no order come in only where the receipt may come before the bill
   const alone = kind !== 'grn' || anyBranch(d, branchesAllowed, receivesAlone)
   const s = q.trim().toLowerCase()
-  const rows = kind === 'grn' ? d.pos.filter(p => (p.status === 'Open' || p.status === 'Partially Received') && p.lines.some(l => receivableNow(p, l) > 0)).map(p => ({ id: p.id, no: p.no, date: p.date, who: idx.suppliers.get(p.supplierId)?.name ?? '', what: p.lines.filter(l => receivableNow(p, l) > 0).map(l => `${receivableNow(p, l)} × ${l.sku}`).join(', ') }))
-    : kind === 'prn' ? d.pos.filter(p => returnable(d, p.id).some(r => r.left > 0)).map(p => ({ id: p.id, no: p.no, date: p.date, who: idx.suppliers.get(p.supplierId)?.name ?? '', what: returnable(d, p.id).filter(r => r.left > 0).map(r => `${r.left} × ${r.sku}`).join(', ') }))
+  const rows = kind === 'grn' ? d.pos.filter(p => (p.status === 'Open' || p.status === 'Partially Received') && p.lines.some(l => receivableNow(p, l) > 0)).map(p => ({ id: p.id, party: p.supplierId, no: p.no, date: p.date, who: idx.suppliers.get(p.supplierId)?.name ?? '', what: p.lines.filter(l => receivableNow(p, l) > 0).map(l => `${receivableNow(p, l)} × ${l.sku}`).join(', ') }))
+    : kind === 'prn' ? d.pos.filter(p => returnable(d, p.id).some(r => r.left > 0)).map(p => ({ id: p.id, party: p.supplierId, no: p.no, date: p.date, who: idx.suppliers.get(p.supplierId)?.name ?? '', what: returnable(d, p.id).filter(r => r.left > 0).map(r => `${r.left} × ${r.sku}`).join(', ') }))
     // newest first, whichever order the books were loaded in (the server lists newest first, the demo oldest first)
-    : [...d.invoices].sort((a, b) => b.date.localeCompare(a.date) || b.no.localeCompare(a.no)).filter(i => returnableOnInvoice(d, i.id).some(r => r.left > 0)).map(i => ({ id: i.id, no: i.no, date: i.date, who: idx.customers.get(i.customerId)?.name ?? '', what: returnableOnInvoice(d, i.id).filter(r => r.left > 0).map(r => `${r.left} × ${r.sku}`).join(', ') }))
+    : [...d.invoices].sort((a, b) => b.date.localeCompare(a.date) || b.no.localeCompare(a.no)).filter(i => returnableOnInvoice(d, i.id).some(r => r.left > 0)).map(i => ({ id: i.id, party: i.customerId, no: i.no, date: i.date, who: idx.customers.get(i.customerId)?.name ?? '', what: returnableOnInvoice(d, i.id).filter(r => r.left > 0).map(r => `${r.left} × ${r.sku}`).join(', ') }))
   // the filter searches every invoice that can take a return; only the list shown is capped at the 80 newest matches
-  const matched = rows.filter(r => !s || `${r.no} ${r.who} ${r.what}`.toLowerCase().includes(s))
+  const waits = server && !party && !s
+  const matched = waits ? [] : rows.filter(r => (!party || r.party === party) && (!s || `${r.no} ${r.who} ${r.what}`.toLowerCase().includes(s)))
   const shown = kind === 'srn' ? matched.slice(0, 80) : matched
   const go = (id: string) => openDrawer(kind === 'grn' ? { kind: 'po', id } : kind === 'prn' ? { kind: 'prn-new', poId: id } : { kind: 'srn-new', invoiceId: id }, true)
   const title = kind === 'grn' ? 'New goods receipt' : kind === 'prn' ? 'New purchase return' : 'New sales return'
@@ -124,14 +127,16 @@ export function DocPick({ kind }: { kind: 'grn' | 'srn' | 'prn' }) {
         <div className="drawer-actions">{alone && <Btn variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer(kind === 'grn' ? { kind: 'grn-new' } : { kind: 'ret-direct', for: kind }, true)} data-testid="pick-without-btn">
           {kind === 'grn' ? tx('Receive without a purchase order') : kind === 'prn' ? tx('Return without a purchase order') : tx('Return without an invoice')}</Btn>}
         {/* BR-40: one delivery that brings goods of several open orders of one supplier */}
-        {kind === 'grn' && rows.length > 1 && <Btn icon={<PackageCheck size={16} />} onClick={() => openDrawer({ kind: 'grn-multi' }, true)} data-testid="pick-multi-btn">{tx('Receive several orders together')}</Btn>}
+        {kind === 'grn' && rows.length > 1 && <Btn icon={<PackageCheck size={16} />} onClick={() => openDrawer({ kind: 'grn-multi', ...(party ? { supplierId: party } : {}) }, true)} data-testid="pick-multi-btn">{tx('Receive several orders together')}</Btn>}
         {/* Phase 3: goods back from several invoices of a customer, or on several orders of a supplier, in one step */}
-        {kind !== 'grn' && rows.length > 1 && <Btn icon={<Undo2 size={16} />} onClick={() => openDrawer({ kind: 'return-multi', side: kind === 'srn' ? 'customer' : 'supplier' }, true)} data-testid="pick-multi-btn">{kind === 'srn' ? tx('Return from several invoices') : tx('Return on several orders')}</Btn>}</div></div>}
+        {kind !== 'grn' && rows.length > 1 && <Btn icon={<Undo2 size={16} />} onClick={() => openDrawer({ kind: 'return-multi', side: kind === 'srn' ? 'customer' : 'supplier', ...(party ? { partyId: party } : {}) }, true)} data-testid="pick-multi-btn">{kind === 'srn' ? tx('Return from several invoices') : tx('Return on several orders')}</Btn>}</div></div>}
       {server && (kind === 'srn' ? can('finance', 'create') : can('procurement', 'post')) && alone && <p className="small muted" data-testid="pick-or">{kind === 'srn' ? tx('Or choose the invoice the goods were sold on (optional):') : kind === 'grn' ? tx('Or choose the purchase order the goods came in on (optional):') : tx('Or choose the purchase order whose goods go back (optional):')}</p>}
-      <div className="toolbar slim"><input value={q} onChange={e => setQ(e.target.value)} placeholder={tAttr('Filter by number, party or item')} aria-label={tAttr('Filter')} data-testid="pick-filter" autoFocus /><span className="chips-count">{tf('{n} to choose from', { n: matched.length })}{matched.length > shown.length ? ` · ${tf('the newest {n} shown: type to find another', { n: shown.length })}` : ''}</span></div>
+      {server && <div className="form-grid"><Field label={buys ? 'Supplier' : 'Customer'}><MasterSelect kind={buys ? 'supplier' : 'customer'} noOpen value={party} onChange={setParty} testid="pick-party"><option value="">{tx('Choose…')}</option>{(buys ? d.suppliers : d.customers).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</MasterSelect></Field></div>}
+      <div className="toolbar slim"><input value={q} onChange={e => setQ(e.target.value)} placeholder={tAttr('Filter by number, party or item')} aria-label={tAttr('Filter')} data-testid="pick-filter" autoFocus /><span className="chips-count">{!waits && tf('{n} to choose from', { n: matched.length })}{matched.length > shown.length ? ` · ${tf('the newest {n} shown: type to find another', { n: shown.length })}` : ''}</span></div>
       {shown.length ? <table data-qcols="4" className="dt dt-stack" data-testid="pick-list"><thead><tr><th>{tx(kind === 'srn' ? 'Invoice' : 'Purchase order')}</th><th>{tx('Date')}</th><th>{tx(kind === 'srn' ? 'Customer' : 'Supplier')}</th><th>{tx(kind === 'grn' ? 'Still to receive' : 'Can be returned')}</th></tr></thead>
         <tbody>{shown.map(r => <tr key={r.id} className="clickable" onClick={() => go(r.id)} data-testid={`pick-${r.no}`}><td className="link">{r.no}</td><td>{fmtDate(r.date)}</td><td>{r.who}</td><td className="small">{r.what}</td></tr>)}</tbody></table>
-        : <p className="muted">{kind === 'grn' ? alone ? tx('No purchase order is waiting for goods. Raise a purchase order first.') : tx('No billed purchase order is waiting for goods. An order shows here once its supplier bill is in.') : tx('Nothing that can be returned.')}</p>}
+        : <p className="muted" data-testid="pick-none">{waits && rows.length ? tx(buys ? 'Choose the supplier to see their orders, or type an order number.' : 'Choose the customer to see their invoices, or type an invoice number.')
+          : rows.length ? tx('Nothing here matches. Choose another party or clear the filter.') : kind === 'grn' ? alone ? tx('No purchase order is waiting for goods. Raise a purchase order first.') : tx('No billed purchase order is waiting for goods. An order shows here once its supplier bill is in.') : tx('Nothing that can be returned.')}</p>}
     </Drawer>
   )
 }

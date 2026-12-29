@@ -337,7 +337,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     { title: 'Change a price or reorder level', clicks: [{ do: 'Double-click the price or reorder level in the list, type the new value and press Enter.' }] },
     { title: 'Give an item its own ledger accounts (Owner and Finance)', clicks: [
       { do: 'Open the item and click Change under Ledger accounts, or go to Ledger accounts on the item form.' },
-      { do: 'Choose an account only for the entries that need their own, such as sales, cost or stock. + New makes one without leaving the form.', see: 'Entries posted from now on go there. Everything left on Usual posts as before.' },
+      { do: 'Choose an account only for the entries that need their own, such as income, expense or stock. Income lists every ledger under Income, and Expense every ledger under Expenses. + New makes one without leaving the form.', see: 'Entries posted from now on go there. Everything left on Usual posts as before. A credit note goes back to the same income account.' },
     ] },
   ], mistakes: ['Two items with the same product under different codes. Search before you add.', 'Leaving the reorder level at 0: the item will never show as low stock.'], terms: ['SKU', 'Barcode', 'Unit (UOM)', 'Reorder level'] },
   'inventory:stock': { purpose: 'A grid of every item against every warehouse. Red cells are below the reorder level.', steps: [
@@ -406,6 +406,17 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Choose Expiring soon or Expired to see what needs action.' },
       { do: 'Click a lot to see where it is and which deliveries used it.' },
     ] },
+    { title: 'Enter the batches of a line', clicks: [
+      { do: 'On a goods receipt, a purchase bill or any form that brings stock in, type the quantity of the item and click Enter batch under it.', see: 'A panel opens at the side, or from the bottom on a phone. The line itself stays one short row.' },
+      { do: 'Type the batch number, the made-on date and the expiry.' },
+      { do: 'The goods came in several batches? Click Add another batch and give each its own quantity and dates.', see: 'The panel adds the batches up against the quantity of the line and marks the one that expires first.' },
+      { do: 'Click Done.', see: 'The line shows the batch, or how many there are, such as 3 batches.' },
+    ] },
+    { title: 'Choose the batches of a sale', clicks: [
+      { do: 'Leave the button under the quantity on Auto and the batch that expires first goes.' },
+      { do: 'To send another one, click that button and click Sell from this, or type how much to take from each batch.' },
+      { do: 'Click Use these batches.', see: 'The line shows what you chose. Nearest expiry first in the panel goes back to Auto.' },
+    ] },
   ], terms: ['Batch / lot'] },
   'inventory:serials': { purpose: 'Every unit of serial-tracked items: where it is, who bought it and whether it is still under warranty.', steps: [
     { title: 'Find a unit', clicks: [
@@ -435,7 +446,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   'procurement:orders': { purpose: 'Your orders to suppliers. Receive goods against them fully or in parts, record the supplier\'s bill and return faulty goods.', steps: [
     list('orders', 'New purchase order'),
     { title: 'Order from a supplier', clicks: [
-      { do: 'Click New purchase order. Choose the supplier and the warehouse to deliver to.' },
+      { do: 'Click New purchase order. Choose the supplier and the warehouse to deliver to.', see: 'The supplier\'s contact, phone, email, address and TRN show under the name.' },
       { do: 'Add each item, quantity and price, and the date you expect it.' },
       { do: 'Click Save.', see: 'The order is kept under the Draft tab. Nothing is ordered yet.' },
       { do: 'Click Submit.', see: 'The order shows as Pending receipt, or waits for approval if Workflow Studio asks for it.' },
@@ -464,15 +475,15 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   ], flows: ['procure-to-pay'], terms: ['RFQ', 'Supplier scorecard'] },
   'procurement:receipts': { purpose: 'Every goods receipt (GRN) posted against a purchase order, so you can check what came in and when. Start a new one here too.', steps: [
     { title: 'Receive goods', clicks: [
-      { do: 'Click New goods receipt.', see: 'A list of purchase orders still waiting for goods opens, with what is still to come.' },
-      { do: 'Type a number, supplier or item in the filter, then click the order the goods came in on.', see: 'The purchase order opens at its receive form.' },
+      { do: 'Click New goods receipt.', see: 'No order is listed yet.' },
+      { do: 'Choose the supplier. Only their purchase orders still waiting for goods are listed. Or type an order number in the filter. Then click the order the goods came in on.', see: 'The purchase order opens at its receive form.' },
       { do: 'Enter the quantities that arrived (all, or part) and click Receive.', see: 'Stock goes up, a GRN number is given and the order shows Partially received, or Pending billing once everything is in.' },
     ] },
     { title: 'Check a receipt', clicks: [{ do: 'Click a row to open the receipt and its purchase order.' }] },
   ], flows: ['procure-to-pay'], terms: ['GRN'] },
   'procurement:returns': { purpose: 'Goods sent back to suppliers, each with a debit note that reduces what you owe.', steps: [
     { title: 'Return goods', clicks: [
-      { do: 'Click New purchase return.', see: 'Purchase orders with received goods that can still go back are listed.' },
+      { do: 'Click New purchase return and choose the supplier.', see: 'Only their purchase orders with received goods that can still go back are listed. Typing an order number in the filter finds it too.' },
       { do: 'Click the order, type the quantity going back on each line and the reason, then post.', see: 'Stock goes down and a debit note is raised against the supplier.' },
       { do: 'You can also start a return from the purchase order itself with Return goods.' },
     ] },
@@ -529,7 +540,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   'sales:quotations': { purpose: 'Prices you offer customers. Accepting one creates the sales order with the same lines.', steps: [
     list('quotations', 'New quotation'),
     { title: 'Make a quotation', clicks: [
-      { do: 'Click New quotation. Choose "From an enquiry" and pick it, or "Direct quote" and add the customer and items.' },
+      { do: 'Click New quotation. Choose "From an enquiry", then the customer and one of their enquiries, or "Direct quote" and add the customer and items.' },
       { do: 'Check the prices and click Save, then Submit.', see: 'Save waits until there is a customer and an item line, and says which is missing. After Submit it is Ready to send. The button says Send for approval when Workflow Studio asks for it.' },
       { do: 'Click Email or WhatsApp to send it, or Mark as sent after handing it over.', see: 'The status becomes Sent.' },
     ] },
@@ -555,7 +566,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   'sales:invoices': { purpose: 'Tax invoices to customers, with 5% VAT. Raise an invoice directly (goods leave the warehouse in the same step), or let a sales order\'s delivery raise it. Record payments, print invoices and start returns from here.', steps: [
     { title: 'Raise a sales invoice directly', clicks: [
       { do: 'Click New invoice.', see: 'The New sales invoice panel opens.' },
-      { do: 'Choose the customer, the invoice date and the warehouse the goods go from.', see: 'Credit limit and overdue warnings show at once if the customer is over their limit.' },
+      { do: 'Choose the customer, the invoice date and the warehouse the goods go from.', see: 'Their phone, email, address and TRN show under the name, and only their orders waiting to be invoiced are offered. Credit limit and overdue warnings show at once if the customer is over their limit.' },
       { do: 'Scan or type each item, then the quantity, unit price and any discount. Available stock, the last price they paid and the bottom price show under each line.' },
       { do: 'Click Save, then Submit on the draft.', see: 'Stock is issued, the tax invoice is posted with VAT, and it opens ready to print. Behind it a sales order and delivery note are made so every report stays the same.' },
       { do: 'If the customer is over the credit controls, it is saved as a sales order on credit hold instead; deliver it once Finance releases it.' },
@@ -568,8 +579,8 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   ], mistakes: ['Raising a direct invoice for goods already invoiced from a sales order: use the order\'s delivery instead, or the goods are issued twice.'], flows: ['direct-invoice', 'quote-to-cash', 'sales-return'], terms: ['Tax invoice (INV)', 'TRN'] },
   'sales:returns': { purpose: 'Goods customers sent back. Each return puts the stock back and issues a credit note that reverses the sale and its VAT.', steps: [
     { title: 'Return goods', clicks: [
-      { do: 'Click New sales return.', see: 'Recent invoices with goods that can still come back are listed.' },
-      { do: 'Filter by invoice number, customer or item and click the invoice.', see: 'The return form opens with what can be returned on each line.' },
+      { do: 'Click New sales return and choose the customer.', see: 'Only their invoices with goods that can still come back are listed.' },
+      { do: 'Click the invoice. Or type an invoice number or an item in the filter to find it.', see: 'The return form opens with what can be returned on each line.' },
       { do: 'Enter the quantities coming back, the reason and the warehouse, click Save, then Submit on the draft.', see: 'Stock goes back and a credit note (CN) reduces what the customer owes.' },
       { do: 'Or open the invoice and click Return goods.' },
     ] },
@@ -615,6 +626,10 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Click Save.', see: 'The policy is a draft. It pays nothing yet.' },
       { do: 'Open it and click Activate.', see: 'Commission is worked out from its start date.' },
     ] },
+    { title: 'Copy or delete a policy', clicks: [
+      { do: 'Open the policy and click Copy at the top for a new one filled in from it.' },
+      { do: 'Delete is beside it while the policy is a draft.', see: 'A policy that was used is stopped with Stop using it, not deleted.' },
+    ] },
     { title: 'Test a policy', clicks: [
       { do: 'Click Test it on the policy or on its form, or Test and compare above the list.' },
       { do: 'Choose past sales and a period, or type sample sales.' },
@@ -622,7 +637,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Tick more than one policy to compare them.' },
     ] },
     { title: 'Change a policy that is in use', clicks: [
-      { do: 'Open the policy and click Change.' },
+      { do: 'Open the policy and click Edit at the top.' },
       { do: 'Change what you need, choose the first day of the month it applies from, and write the reason.' },
       { do: 'Click Save.', see: 'A new version. Commission already approved keeps its old version.' },
     ] },
@@ -689,6 +704,9 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Choose payroll or a payment voucher. For a voucher, choose the bank.' },
       { do: 'Untick anyone you do not pay now, then click Save.' },
       { do: 'Open the settlement and click Submit.', see: 'With payroll, it is on the next payroll run. With a voucher, it is paid and booked at once.' },
+    ] },
+    { title: 'Correct or delete a draft settlement', clicks: [
+      { do: 'Click the settlement, then Edit or Delete at the top.', see: 'Once it is submitted, neither is there: cancel it instead.' },
     ] },
     { title: 'Cancel a settlement', clicks: [
       { do: 'Click the settlement, then Cancel the settlement, and write the reason.' },
@@ -759,10 +777,10 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     ] },
     { title: 'Add an account', clicks: [{ do: 'Click New account, give it a name and choose the group or sub-group it goes under. Its ledger code is given automatically from the group (the next free code after the highest one in it) and its type (asset, liability, equity, income, expense) comes from the group too. Click Save.' }] },
     { title: 'Move or rename', clicks: [
-      { do: 'Click an account to rename it or move it to another group of the same nature. Click Open ledger to see its postings.' },
-      { do: 'Click one of your own groups to rename it, move it under another group, or delete it once it is empty. The primary groups (such as Current Assets or Indirect Expenses) are fixed.' },
+      { do: 'Click an account to rename it or move it to any group: Under (group) lists them all, with + New group at the top. Click Open ledger to see its postings.', see: 'Its nature follows the group. When it changes, for example from income to expense, the form says so before you save.' },
+      { do: 'Click one of your own groups to rename it, move it under any other group (what is in it moves too), or delete it once it is empty. The primary groups (such as Current Assets or Indirect Expenses) are fixed.' },
     ] },
-  ], mistakes: ['Moving an expense account under Purchase Accounts or Direct Expenses makes it cost of sales, so gross profit changes (net profit does not).'], terms: ['Chart of accounts', 'Account group'] },
+  ], mistakes: ['Moving an expense account under Purchase Accounts or Direct Expenses makes it cost of sales, so gross profit changes (net profit does not).', 'Moving an account to a group of another nature changes past reports too. Bank and cash accounts, and balances kept from your documents such as customers, suppliers, stock and VAT, cannot go under income or expense.'], terms: ['Chart of accounts', 'Account group'] },
   'finance:bills': { purpose: 'Supplier invoices (bills), matched to what you received, plus expense bills such as rent.', steps: [
     list('bills', 'New bill'),
     { title: 'Record a bill', clicks: [
@@ -906,8 +924,8 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   'finance:cash-flow': { purpose: 'Where the money in bank and cash came from and went: operating, investing and financing.', steps: [
     { title: 'Read it', clicks: [{ do: 'Set the dates. Click a line to see the entries behind it.' }] },
   ] },
-  'finance:cost-centres': { purpose: 'Profit & Loss for each branch. Anything not tied to a branch sits under Head Office.', steps: [
-    { title: 'Compare branches', clicks: [{ do: 'Set the dates. Click Export, then Excel, to analyse it.' }] },
+  'finance:cost-centres': { purpose: 'Profit & Loss for each branch, Head Office and each cost centre you added, such as a project or a department.', steps: [
+    { title: 'Compare branches', clicks: [{ do: 'Set the dates. Click Export, then Excel, to analyse it.', see: 'One column for each branch and cost centre. The columns add up to the Total.' }] },
   ], terms: ['Cost centre'] },
   'finance:group': { purpose: 'For groups with several legal companies: each keeps its own TRN, charges between them raise an invoice and a matching bill, and the consolidated P&L removes them.', steps: [
     { title: 'Charge another company', clicks: [{ do: 'Click Raise charge, choose the two companies, the amount and what it is for.', see: 'An invoice in one and a matching bill in the other.' }] },
@@ -1420,7 +1438,10 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     ] },
   ], mistakes: ['Weights that do not add up to 100%: the goals cannot be saved.', 'Applying the rise after the month\'s payroll is approved: it shows from the next run.'], flows: ['appraisal'], terms: ['Appraisal', 'Goal weight', 'Pay rise'] },
   'hr:gratuity': { purpose: 'End-of-service gratuity for each employee under UAE law, and the final settlement when someone leaves.', steps: [
-    { title: 'Check or settle', clicks: [{ do: 'Pick the employee and last working day to see the gratuity and final settlement.' }] },
+    { title: 'Check or settle', clicks: [
+      { do: 'Pick the employee and last working day to see the gratuity and final settlement.' },
+      { do: 'Choose the reason and the account to pay from, then click Settle and close the record.', see: 'Their sign-in is switched off and they can no longer be chosen as a salesman. Past documents keep their name.' },
+    ] },
   ], flows: ['gratuity'], terms: ['Gratuity'] },
   // ---------- Manufacturing ----------
   'manufacturing:home': home('production', ['make']),

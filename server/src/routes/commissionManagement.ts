@@ -20,7 +20,7 @@ const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter a date.')
 const optDay = day.nullish().transform(v => v ?? null)
 const reasonZ = z.string().trim().min(3, 'Give a reason.').max(500)
 const idOf = (req: { params: unknown }) => (req.params as { id: string }).id
-const view = (p: Principal) => { if (!['sales', 'finance'].some(m => Object.entries(p.perms).some(([k, a]) => (k === m || k.startsWith(`${m}:`)) && a?.includes('view')))) throw forbidden('Your role cannot see commissions.') }
+export const view = (p: Principal) => { if (!['sales', 'finance'].some(m => Object.entries(p.perms).some(([k, a]) => (k === m || k.startsWith(`${m}:`)) && a?.includes('view')))) throw forbidden('Your role cannot see commissions.') }
 
 interface VersionRow { versionNo: number; name: string; priority: number; effectiveFrom: string; effectiveTo: string | null; appliesFrom: string; config: PolicyIn['config']; reason: string; createdByName: string | null; createdAt: string }
 const VERSION = `v.version_no AS "versionNo", v.name, v.priority, to_char(v.effective_from,'YYYY-MM-DD') AS "effectiveFrom", to_char(v.effective_to,'YYYY-MM-DD') AS "effectiveTo", to_char(v.applies_from,'YYYY-MM-DD') AS "appliesFrom", v.config, v.reason,
@@ -40,7 +40,7 @@ async function policyRows(tx: Tx, p: Principal, id?: string) {
   return rows.filter(x => r.all || (x.mine && x.status === 'Active')).filter(x => r.all && p.branches !== 'all' ? !x.config.scope.branches.length || x.config.scope.branches.some(b => canBranch(p, b)) : true)
     .map(x => ({ ...x, actions: [...(r.policies ? ['edit', 'duplicate'] : []), ...(r.activate && x.status !== 'Active' ? ['activate'] : []), ...(r.activate && x.status === 'Active' ? ['deactivate'] : []), ...(r.policies && x.status === 'Draft' ? ['delete'] : [])] }))
 }
-async function policy(tx: Tx, p: Principal, id: string) {
+export async function policy(tx: Tx, p: Principal, id: string) {
   const x = (await policyRows(tx, p, id))[0]
   if (!x) throw notFound('Commission policy')
   return x

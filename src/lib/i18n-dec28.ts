@@ -3,6 +3,7 @@
 export const DEC28_AR: Record<string, string> = {
   'This order differs from quotation {no}': 'يختلف هذا الأمر عن عرض السعر {no}',
   'This invoice differs from sales order {no}': 'تختلف هذه الفاتورة عن أمر البيع {no}',
+  'Discount on the whole document': 'خصم على المستند بالكامل', '{a} to {b}': 'من {a} إلى {b}',
   'price {a} to {b}': 'السعر من {a} إلى {b}', 'quantity {a} to {b}': 'الكمية من {a} إلى {b}',
   'added, quantity {n}': 'أُضيف، الكمية {n}', 'left out, quantity {n}': 'لم يُدرج، الكمية {n}',
   'Net (before VAT): {a} to {b}, {d}': 'الصافي (قبل الضريبة): من {a} إلى {b}، {d}', '{n} more': 'زيادة {n}', '{n} less': 'نقص {n}',

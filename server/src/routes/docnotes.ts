@@ -7,6 +7,8 @@ import { me } from '../app.js'
 import { sender } from '../process/follow.js'
 import { DOCS, openDoc, type HistoryKind } from './history.js'
 import { mayViewDraft } from './postingDrafts.js'
+import { settlement, sheet } from '../commission/service.js'
+import { policy, view as seesCommission } from './commissionManagement.js'
 
 /**
  * Notes on a document or a master record (client request, 28 Dec 2026): anyone who may open the document reads them and adds
@@ -29,8 +31,15 @@ const OTHER = {
   item: { table: 'item', label: 'Item', view: ['inventory', 'sales', 'procurement'], branch: 'NULL', no: 'd.sku', key: 'd.sku' },
 } as const satisfies Record<string, { table: string; label: string; view: readonly ModuleId[]; branch: string; no: string; only?: string; key?: string }>
 type OtherKind = keyof typeof OTHER
-export type NoteKind = FromHistory | OtherKind
-export const NOTE_KINDS = [...Object.keys(DOCS).filter(k => !(CRM_ONLY as readonly string[]).includes(k)), ...Object.keys(OTHER)] as [NoteKind, ...NoteKind[]]
+/** Commission has its own rule of who sees what: a salesman only their own, and somebody kept to some branches only those. */
+const COMMISSION = {
+  commission_policy: async (tx: Tx, p: Principal, id: string) => (await policy(tx, p, id)).code,
+  commission_sheet: async (tx: Tx, p: Principal, id: string) => (await sheet(tx, p, id)).docNo,
+  commission_settlement: async (tx: Tx, p: Principal, id: string) => (await settlement(tx, p, id)).docNo,
+}
+type CommissionKind = keyof typeof COMMISSION
+export type NoteKind = FromHistory | OtherKind | CommissionKind
+export const NOTE_KINDS = [...Object.keys(DOCS).filter(k => !(CRM_ONLY as readonly string[]).includes(k)), ...Object.keys(OTHER), ...Object.keys(COMMISSION)] as [NoteKind, ...NoteKind[]]
 const KindZ = z.enum(NOTE_KINDS)
 const words = (k: NoteKind) => k in OTHER ? OTHER[k as OtherKind].label : k === 'pdc' ? 'Cheque' : k === 'rfq' ? 'Request for quotation' : k === 'contra' ? 'Set-off' : k === 'posting_draft' ? 'Draft' : k === 'adjustment' ? 'Stock entry'
   : k.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase())
@@ -44,6 +53,7 @@ async function mayOpen(tx: Tx, p: Principal, kind: NoteKind, id: string): Promis
     if (!r || (r.b && !canBranch(p, r.b))) throw notFound(o.label)
     return { id, no: r.no }
   }
+  if (kind in COMMISSION) { seesCommission(p); return { id, no: await COMMISSION[kind as CommissionKind](tx, p, id) } }
   const d = await openDoc(tx, p, kind as HistoryKind, id)
   if ((kind === 'sales_invoice' || kind === 'purchase_bill') && !await docVisible(tx, p, kind, id)) throw notFound('Document')
   if (kind === 'posting_draft') {

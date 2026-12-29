@@ -1,10 +1,12 @@
 /* Account groups, the Tally way: fixed primary groups (Current Assets, Sundry Debtors, Indirect Expenses …), any number of
    your own groups and sub-groups under them, nested as deep as you like, and every ledger account under one group.
    Group totals roll up from the accounts and sub-groups beneath them. A group takes its nature (Asset, Liability, Equity,
-   Income or Expense) from the primary group it sits under, so an account can only move to a group of its own nature. */
+   Income or Expense) from the primary group it sits under, and an account takes the nature of the group it is moved to
+   (client, 29 Dec: a ledger may move to any group). Only what would break the books is refused: see moveBlock. */
 import type { Account, AccountType, Data } from './types'
 import { PostingError, addAccount } from './engine'
 import { round2, uid } from './util'
+import { tf } from './i18n'
 
 const fail = (msg: string): never => { throw new PostingError(msg) }
 
@@ -78,6 +80,26 @@ export function groupOptions(d: Data, type?: AccountType): { group: AccountGroup
   return out
 }
 
+const isPL = (t: AccountType) => t === 'Income' || t === 'Expense'
+/** The system accounts that are income or expense by what they are for: they may go anywhere and come back. The other ones hold a
+ *  running balance (customers, stock, VAT …), whatever group they are under now. The demo books have no purposes: there the code tells. */
+const PL_PURPOSES = new Set(['sales', 'interco_income', 'disposal_gain', 'fx', 'fx_unrealised', 'discount_received', 'cogs', 'price_diff', 'stock_adjust', 'discount_allowed', 'cash_over_short',
+  'salaries_expense', 'gratuity_expense', 'commission_expense', 'bank_charges', 'tr_interest', 'rounding', 'interco_expense', 'ct_expense', 'depreciation', 'disposal_loss'])
+const keepsBalance = (a: Account) => !!a.system && (a.purpose ? !PL_PURPOSES.has(a.purpose) : a.code < '4000')
+/** Why this account cannot take the nature of a group of this type; undefined when it can. The server has the same rules
+ *  and the last word (server/src/routes/coa.ts). */
+export function moveBlock(a: Account, type: AccountType): string | undefined {
+  if (a.type === type) return undefined
+  if (a.bank && type !== 'Asset') return tf('{name} is a bank or cash account, so it stays under an asset group.', { name: a.name })
+  if (keepsBalance(a) && isPL(type)) return tf('{name} holds a balance PROfix keeps from your documents, so it stays under an asset, liability or equity group.', { name: a.name })
+  if (a.itemUse?.length) return tf('{name} holds entries of items, so it stays under groups of its own nature.', { name: a.name })
+  return undefined
+}
+/** A group and every sub-group under it, with the accounts filed in them. */
+export function groupContents(d: Data, id: string): { groups: AccountGroup[]; accounts: Account[] } {
+  return { groups: allGroups(d).filter(g => isWithin(d, g.id, id)), accounts: accountsWithin(d, id) }
+}
+
 const cleanName = (s: string) => s.trim().replace(/\s+/g, ' ')
 function checkName(d: Data, name: string, selfId?: string) {
   if (!name) fail('Enter a group name.')
@@ -98,7 +120,13 @@ export function updateGroup(d: Data, id: string, p: { name?: string; parentId?: 
   if (p.parentId !== undefined && p.parentId !== g.parentId) {
     const parent = groupById(d, p.parentId) ?? fail('Choose the group it goes under.')
     if (isWithin(d, parent.id, g.id)) fail('A group can’t go under itself or one of its own sub-groups.')
-    if (parent.type !== g.type) fail(`${g.name} holds ${g.type.toLowerCase()} accounts, so it can only move under another ${g.type.toLowerCase()} group.`)
+    if (parent.type !== g.type) {
+      // everything in it takes the new nature with it
+      const inside = groupContents(d, g.id)
+      for (const a of inside.accounts) { const why = moveBlock(a, parent.type); if (why) fail(why) }
+      for (const a of inside.accounts) { a.type = parent.type; a.groupId = groupById(d, a.groupId)?.id ?? g.id }
+      for (const x of inside.groups) x.type = parent.type
+    }
     g.parentId = parent.id
   }
 }
@@ -152,7 +180,7 @@ export function addAccountUnder(d: Data, p: { code: string; name: string; groupI
   if (allGroups(d).some(x => x.name.toLowerCase() === name.toLowerCase())) fail(`“${name}” is a group name. Use a different account name.`)
   addAccount(d, { code: p.code, name, type: g.type, groupId: g.id })
 }
-/** Put an account under a group (the group must be of the same nature), and optionally rename it. */
+/** Put an account under any group (it takes the group's nature), and optionally rename it. */
 export function updateAccount(d: Data, code: string, p: { name?: string; groupId?: string }) {
   const a = d.accounts.find(x => x.code === code) ?? fail('Account not found.')
   if (p.name !== undefined) {
@@ -162,7 +190,8 @@ export function updateAccount(d: Data, code: string, p: { name?: string; groupId
   }
   if (p.groupId !== undefined) {
     const g = groupById(d, p.groupId) ?? fail('Choose a group.')
-    if (g.type !== a.type) fail(`${a.name} is ${a.type === 'Asset' || a.type === 'Expense' || a.type === 'Income' ? 'an' : 'a'} ${a.type.toLowerCase()} account, so it can only go under ${a.type.toLowerCase()} groups.`)
+    const why = moveBlock(a, g.type); if (why) fail(why)
+    a.type = g.type
     a.groupId = g.id
   }
 }
