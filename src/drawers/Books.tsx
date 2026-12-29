@@ -182,7 +182,7 @@ export function BillNew({ poId, supplierId, einv, draft, start }: { poId?: strin
   const [account, setAccount] = useState(df.account ?? '6200')
   const [net, setNet] = useState(df.net ?? '')
   const [memo, setMemo] = useState(df.memo ?? '')
-  // server: the cost centre for the bill (blank: the item's, the supplier's, then the branch's)
+  // server: the cost centre for the bill (blank: the item's, then the supplier's)
   const [billCc, setBillCc] = useState(df.billCc ?? '')
   const [supTotal, setSupTotal] = useState(df.supTotal ?? '')
   const [fxp, setFxp] = useState<FxPick>(() => df.fxp ?? fxPick(idx.data, idx.data.suppliers.find(s => s.id === supplierId)?.currency, today()))
@@ -421,7 +421,7 @@ export function BillNew({ poId, supplierId, einv, draft, start }: { poId?: strin
           {server && <div className="field-wide"><AdjustTotals sum={esum} a={adj} id="bill-exp" testid="bill-exp-totals" cur={eForeign ? fxp.currency : undefined} /></div>}
           {server && myBranches.length > 1 && <Field label="Branch"><MasterSelect kind="branch" value={branchId} onChange={setBranchId} testid="bill-branch">{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect></Field>}
         </>}
-        {server && mode !== 'po' && <Field label="Cost centre" hint="Blank: the item's, the supplier's, then the branch's"><ListSelect list="cost_centre" value={billCc} onChange={setBillCc} blank="Default" testid="bill-cc" /></Field>}
+        {server && mode !== 'po' && <Field label="Cost centre" hint="Blank: the item's, then the supplier's"><ListSelect list="cost_centre" value={billCc} onChange={setBillCc} blank="Default" testid="bill-cc" /></Field>}
       </div>
       {adv.panel}
       {att.picker}

@@ -435,7 +435,8 @@ export interface LandedCost {
 
 /** Server value lists: built-in ones (stock categories and groups, cost centres, countries …) and the company's own. */
 export interface ListDef { list: string; label: string; parent: string | null; enterCode: boolean; canCreate: boolean; custom: boolean; appliesTo: string[]; active: boolean; version?: number }
-export interface ListValue { list: string; code: string; name: string; parent: string | null; active: boolean; sort: number; version: number }
+export interface ListValue { list: string; code: string; name: string; parent: string | null; active: boolean; sort: number; version: number
+  /** a cost centre made with a branch (before 29 Dec), a department or a project */ madeFor?: 'branch' | 'department' | 'project' | null }
 /** Server: a bank account's details behind its bank ledger account. */
 export interface BankAccountRec { id: string; account: string; ledgerName: string; bankName: string; accountName: string; accountNo: string; iban: string | null; swift: string | null; bankBranch: string; currency: string; branchId: string | null; costCentre: string | null; active: boolean; version: number; balance: string
   /** A bank kept in a foreign currency: its balance in that currency (null for a base-currency bank). */

@@ -45,6 +45,7 @@ export function ListMaster({ list, title, heading, counts }: { list: string; tit
       <div data-testid={`lm-${list}`}><DataTable tools compact cols={[
         { key: 'name', label: 'Name' },
         ...(def.enterCode || rows.some(r => r.code !== r.name) ? [{ key: 'code', label: 'Code' }] : []),
+        ...(list === 'cost_centre' ? [{ key: 'made', label: 'Made for' }] : []),
         ...(parentDef ? [{ key: 'parent', label: parentDef.label.replace(/ies$/, 'y').replace(/s$/, '') }] : []),
         ...(counts ? [{ key: 'n', label: 'Used by', type: 'num' as const }] : []),
         { key: 'status', label: 'Status', render: r => r.active ? <Badge tone="green">Active</Badge> : <Badge>Switched off</Badge> },
@@ -53,10 +54,10 @@ export function ListMaster({ list, title, heading, counts }: { list: string; tit
           return def.canCreate ? <span className="rem-acts" onClick={e => e.stopPropagation()}>
             <button className="link small" onClick={() => setEdit({ v, name: v.name, parent: v.parent ?? '' })} data-testid={`lm-${list}-${tid(v.code)}-edit`}>Rename</button>
             <button className="link small" onClick={() => void serverAct(() => listValueUpdateOnServer(list, v, { active: !v.active }), `${v.name} ${v.active ? 'switched off' : 'switched on'}.`)} data-testid={`lm-${list}-${tid(v.code)}-toggle`}>{v.active ? 'Switch off' : 'Switch on'}</button>
-            <DeleteRecord lazy type={`list:${list}`} id={v.code} />
+            {/* one made with a department or a project goes with it */ v.madeFor !== 'department' && v.madeFor !== 'project' && <DeleteRecord lazy type={`list:${list}`} id={v.code} />}
           </span> : delOnly ? <span className="rem-acts" onClick={e => e.stopPropagation()}><DeleteRecord lazy type={`list:${list}`} id={v.code} /></span> : null
         } },
-      ]} rows={rows.map(v => ({ _id: v.code, name: v.name, code: v.code, parent: parentDef ? listName(d, parentDef.list, v.parent) : '', n: counts?.(v.code) ?? 0, status: v.active ? 'Active' : 'Switched off', active: v.active }))}
+      ]} rows={rows.map(v => ({ _id: v.code, name: v.name, code: v.code, made: v.madeFor ? tx(({ branch: 'Branch', department: 'Department', project: 'Project' } as const)[v.madeFor]) : '', parent: parentDef ? listName(d, parentDef.list, v.parent) : '', n: counts?.(v.code) ?? 0, status: v.active ? 'Active' : 'Switched off', active: v.active }))}
         empty={`No ${label.toLowerCase()} yet.`} /></div>
       {nw && <Modal help={listHelpAt(list)} title={`New ${one}`} onClose={() => setNw(null)} actions={<><Btn onClick={() => setNw(null)}>Cancel</Btn>
         <Btn disabled={!nw.name.trim() || (def.enterCode && !nw.code.trim()) || (!!parentDef && !nw.parent)} onClick={() => add(true)} data-testid={`lm-${list}-save-again`}>Save and add another</Btn>
@@ -167,7 +168,7 @@ export function CostCentresMaster() {
   const used = (c: string) => d.items.filter(i => i.costCentre === c).length + d.customers.filter(p => p.costCentre === c).length + d.suppliers.filter(p => p.costCentre === c).length + (d.bankAccounts ?? []).filter(b => b.costCentre === c).length
   return (
     <div>
-      <PageHeader title="Cost Centres" subtitle={<span className="muted">Head office and each branch to start with; add projects, divisions or departments. Set one on items, customers, suppliers and bank accounts, and on each journal line, to see income and expense by cost centre.</span>} />
+      <PageHeader title="Cost Centres" subtitle={<span className="muted">Each department and project has its own cost centre, made with it. Add others here, such as a campaign or a vehicle. A branch is not a cost centre: every entry already carries its branch. Set one on items, customers, suppliers, bank accounts and journal lines.</span>} />
       <ListMaster list="cost_centre" counts={used} />
       {fin && <Section title="Income and expense by cost centre" actions={<span className="inline-form"><input type="date" value={from} onChange={e => setFrom(e.target.value)} aria-label={tAttr('From')} /><input type="date" value={to} onChange={e => setTo(e.target.value)} aria-label="To" /><DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} /></span>}>
         <div data-testid="cc-report"><DataTable tools compact cols={[{ key: 'cc', label: 'Cost centre' }, { key: 'income', label: 'Income', type: 'aed' }, { key: 'expense', label: 'Expense', type: 'aed' }, { key: 'net', label: 'Net', type: 'aed' }]}

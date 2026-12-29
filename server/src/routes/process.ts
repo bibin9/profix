@@ -72,6 +72,7 @@ export async function processRoutes(app: FastifyInstance) {
       const roles = (await tx.query<{ id: string; name: string }>('SELECT id, name FROM role WHERE company_id=$1 ORDER BY name', [p.companyId])).rows
       const branches = (await tx.query<{ id: string; name: string; code: string; managerId: string | null }>('SELECT id, name, code, manager_user_id AS "managerId" FROM branch WHERE company_id=$1 AND active ORDER BY name', [p.companyId])).rows
       const departments = [...new Set([
+        ...(await tx.query<{ name: string }>('SELECT name FROM department WHERE company_id=$1 AND active', [p.companyId])).rows.map(r => r.name),
         ...users.map(u => u.department),
         ...(await tx.query<{ department: string }>(`SELECT DISTINCT department FROM employee WHERE company_id=$1 AND status='Active'`, [p.companyId])).rows.map(r => r.department),
         ...tpls.map(t => t.department ?? ''),
@@ -145,6 +146,8 @@ export async function processRoutes(app: FastifyInstance) {
         if (x.managerId === x.id) throw badRequest(`${cur.name} cannot report to themselves.`)
         if (cur.department === x.department && cur.manager_user_id === x.managerId) continue
         await tx.query('UPDATE app_user SET department=$3, manager_user_id=$4 WHERE company_id=$1 AND id=$2', [p.companyId, x.id, x.department, x.managerId])
+        // one place for both (29 Dec): the employee record shows the same department and reporting manager
+        await tx.query(`UPDATE employee e SET department=CASE WHEN $3 <> '' THEN $3 ELSE e.department END, manager_emp_id=(SELECT m.id FROM employee m WHERE m.company_id=e.company_id AND m.user_id=$4::text AND m.id<>e.id), version=version+1 WHERE e.company_id=$1 AND e.user_id=$2`, [p.companyId, x.id, x.department, x.managerId])
         before[cur.name] = { department: cur.department, reportsTo: users.get(cur.manager_user_id ?? '')?.name ?? null }; after[cur.name] = { department: x.department, reportsTo: users.get(x.managerId ?? '')?.name ?? null }
       }
       if (Object.keys(after).length) await audit(tx, p, 'update', 'approver_setup', 'people', before, after, req.ip)
