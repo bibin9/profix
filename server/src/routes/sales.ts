@@ -2296,7 +2296,7 @@ export async function salesRoutes(app: FastifyInstance) {
     // the discount on the whole invoice and its round-off come back out of their own ledgers
     const adjLed = await adjustLedgers(tx, p.companyId)
     const jl: PostLine[] = [
-      ...rows.map((r): PostLine => ({ ...led.to('sales_return', r.sku), debit: r.netC.plus(r.docC), ccDefault: iccs.get(r.sku) ?? null })), { purpose: 'vat_out', debit: vat },
+      ...rows.map((r): PostLine => ({ ...led.to('sales', r.sku), debit: r.netC.plus(r.docC), ccDefault: iccs.get(r.sku) ?? null })), { purpose: 'vat_out', debit: vat },
       ...rows.map((r): PostLine => ({ ...adjLed.salesDiscount, credit: r.docC, ccDefault: iccs.get(r.sku) ?? null, narration: 'Discount on the whole invoice' })), roundOffLine(adjLed, roundOff.neg()),
       { purpose: 'ar', credit: applied, partyId: v.customerId }, { purpose: 'customer_advance', credit: total.minus(applied), partyId: v.customerId },
       ...led.split('inventory', 'debit', retBySku), ...retBySku.map((x): PostLine => ({ ...led.to('cogs', x.sku), credit: x.value, ccDefault: iccs.get(x.sku) ?? null })),
@@ -2428,7 +2428,7 @@ export async function salesRoutes(app: FastifyInstance) {
       const led = await itemPosting(tx, p.companyId, rows.map(r => r.sku)), iccs = led.costCentres
       const adjLed = await adjustLedgers(tx, p.companyId)
       const jl: PostLine[] = [
-        ...rows.map((r, i): PostLine => ({ ...led.to('sales_return', r.sku), debit: calc.lines[i]!.taxable.plus(calc.lines[i]!.docDiscountShare), ccDefault: iccs.get(r.sku) ?? null })), { purpose: 'vat_out', debit: vat },
+        ...rows.map((r, i): PostLine => ({ ...led.to('sales', r.sku), debit: calc.lines[i]!.taxable.plus(calc.lines[i]!.docDiscountShare), ccDefault: iccs.get(r.sku) ?? null })), { purpose: 'vat_out', debit: vat },
         ...rows.map((r, i): PostLine => ({ ...adjLed.salesDiscount, credit: calc.lines[i]!.docDiscountShare, ccDefault: iccs.get(r.sku) ?? null, narration: 'Discount on the whole credit note' })), roundOffLine(adjLed, roundOff.neg()),
         { purpose: 'customer_advance', credit: total, partyId: c.id },
         ...led.split('inventory', 'debit', retBySku), ...retBySku.map((x): PostLine => ({ ...led.to('cogs', x.sku), credit: x.value, ccDefault: iccs.get(x.sku) ?? null })),
