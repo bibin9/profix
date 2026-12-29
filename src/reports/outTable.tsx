@@ -6,6 +6,7 @@ import { isNumeric, monthLabel, type BuilderOut } from './reportBuilder'
 import type { BuilderSpec } from '../lib/types'
 import { rateOut, round2 } from '../lib/util'
 import { writeSheet, type XRow } from '../lib/xlsx'
+import { t } from '../lib/i18n'
 
 export type TableKind = 'records' | 'groups' | 'levels' | 'pivot' | 'matrix'
 export interface OutTable { kind: TableKind; cols: Col[]; rows: Row[]; bold: (r: Row) => boolean; clickable: (r: Row) => boolean }
@@ -70,9 +71,18 @@ export function outTable(out: BuilderOut, spec: BuilderSpec): OutTable {
   }
   if (out.groups && out.levels[0]) {
     const g = out.levels[0]
+    // 29 Dec: against last year or the period before: the earlier figure, the change and the change in percent, beside the value compared
+    const c = out.compare, before = (x: { before?: number }) => x.before ?? 0
+    const wasAll = round2(out.groups.reduce((t, x) => t + before(x), 0)), nowAll = c ? out.totals[c.measure.key] ?? 0 : 0
+    const share = (now: number, was: number) => (was ? (now - was) / Math.abs(was) : now ? null : 0)
+    const cmpCols: Col[] = c ? [
+      { key: '_was', label: c.label, type: c.measure.type, total: true, totalFn: () => wasAll },
+      { key: '_change', label: 'Change', type: c.measure.type, total: true, totalFn: () => round2(nowAll - wasAll), render: r => <span className={r._change < 0 ? 'neg' : undefined}>{fmtCell({ key: '_change', label: '', type: c.measure.type }, r._change)}</span> },
+      { key: '_changePct', label: 'Change %', type: 'pct', total: true, totalFn: () => share(nowAll, wasAll) as number, render: r => (r._changePct == null ? <span className="muted">{t('New')}</span> : <span className={r._changePct < 0 ? 'neg' : undefined}>{fmtCell({ key: '_changePct', label: '', type: 'pct' }, r._changePct)}</span>), value: r => r._changePct ?? '' },
+    ] : []
     const cols: Col[] = [{ key: 'group', label: g.label }, { key: 'count', label: 'Lines', type: 'num', total: true, totalFn: sumRecords('count') },
-      ...out.fields.filter(f => f.key !== g.key && isNumeric(f.type) && f.type !== 'pct' && sumKeys.has(f.key)).map(f => ({ key: f.key, label: lab(f), type: typ(f), total: true, totalFn: sumRecords(f.key) }) as Col)]
-    return { kind: 'groups', cols, rows: out.groups.map(x => ({ _id: x.name, group: x.name, count: x.count, ...x.sums })), bold: () => false, clickable: () => true }
+      ...out.fields.filter(f => f.key !== g.key && isNumeric(f.type) && f.type !== 'pct' && sumKeys.has(f.key)).flatMap(f => [{ key: f.key, label: lab(f), type: typ(f), total: true, totalFn: sumRecords(f.key) } as Col, ...(c?.measure.key === f.key ? cmpCols : [])])]
+    return { kind: 'groups', cols, rows: out.groups.map(x => { const now = c ? x.sums[c.measure.key] ?? 0 : 0; return { _id: x.name, group: x.name, count: x.count, ...x.sums, ...(c ? { _was: before(x), _change: round2(now - before(x)), _changePct: share(now, before(x)) } : {}) } }), bold: () => false, clickable: () => true }
   }
   const cols: Col[] = out.fields.map(f => { const t = isNumeric(f.type) && f.type !== 'pct' && sumKeys.has(f.key); return { key: f.key, label: f.label, type: f.type, total: t, totalFn: t ? sumRecords(f.key) : undefined } })
   return { kind: 'records', cols, rows: out.rows.map(r => ({ ...r, _id: String(r._id) })), bold: () => false, clickable: () => true }

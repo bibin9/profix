@@ -34,6 +34,7 @@ test('Report builder: two group levels, footer sums and month-wise pivot', async
   await page.goto('/#/reports/report-hub')
   await page.getByTestId('hub-search').fill('Customer + Item')
   await page.getByTestId('hub-panel').getByTestId('hub-lib-selling-customer-item-wise').click()
+  await page.getByTestId('rb-steps-open').click() // 29 Dec: a library report opens on its figures; Steps changes it
   await expect(page.getByTestId('rb-levels')).toBeVisible()
   await expect(page.getByTestId('rb-table').locator('thead')).toContainText('Item')
   await page.getByTestId('rb-values-remove-qty').click()

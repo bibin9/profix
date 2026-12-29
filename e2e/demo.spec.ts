@@ -1069,6 +1069,7 @@ test('report builder: all reports library, presets, filters, group by with chart
   await page.getByTestId('hub-panel').getByTestId('hub-lib-accounts-sales-register').click()
   await expect(page).toHaveURL(/#\/reports\/builder/)
   await expect(page.getByRole('heading', { name: 'Sales Register' })).toBeVisible()
+  await page.getByTestId('rb-steps-open').click() // 29 Dec: a library report opens on its figures; Steps changes it
   await expect(page.getByTestId('rb-source')).toHaveValue('sales-invoices')
   const n = Number((await page.getByTestId('rb-count').innerText()).split(' ')[0])
   expect(n).toBeGreaterThan(0)
