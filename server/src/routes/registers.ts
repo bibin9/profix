@@ -114,6 +114,12 @@ const TYPE_SQL = (p: Principal): Record<string, string> => ({
     FROM supplier_payment s WHERE s.company_id=$1 AND s.doc_date BETWEEN $2 AND $3 ${noSku}`,
 })
 
+/** 29 Dec: (document, cost centre) of the documents listed: where its entries went, and what was chosen on it or a line. $1 company, $2 ids. */
+const DOC_CC = `SELECT DISTINCT id, cc FROM (
+  SELECT j.source_id AS id, l.cost_centre AS cc FROM journal j JOIN journal_line l ON l.company_id=j.company_id AND l.journal_id=j.id WHERE j.company_id=$1 AND j.source_id = ANY($2)
+  ${[['sales_order', 'id'], ['sales_line', 'doc_id'], ['purchase_order', 'id'], ['purchase_order_line', 'po_id'], ['purchase_bill', 'id'], ['purchase_bill_line', 'bill_id'], ['sales_invoice', 'id'], ['sales_invoice_line', 'invoice_id'], ['credit_note', 'id'], ['purchase_return', 'id']]
+    .map(([t, k]) => `UNION ALL SELECT ${k}, cost_centre FROM ${t} WHERE company_id=$1 AND ${k} = ANY($2)`).join('\n  ')}) x WHERE cc IS NOT NULL`
+
 // Links between documents: (from type, id, number) -> (to type, id, number). $1 company, $2 the document ids listed.
 // An order is linked by the document's own header or by its lines, as two lists and not as one "this or that": joined that way
 // every invoice was tried against every order, and with two years of documents the register ran for many minutes (25 Dec).
@@ -183,7 +189,7 @@ export async function registerRoutes(app: FastifyInstance) {
     const p = me(req)
     const { side } = z.object({ side: z.enum(['sales', 'purchase']) }).parse(req.params)
     const q = z.object({ from: dateStr, to: dateStr, type: z.string().optional(), partyId: z.string().optional(), branchId: z.string().optional(), wh: z.string().optional(),
-      person: z.string().optional(), status: z.string().max(40).optional(), sku: z.string().trim().toUpperCase().optional(), q: z.string().trim().max(80).optional(),
+      person: z.string().optional(), cc: z.string().max(40).optional(), status: z.string().max(40).optional(), sku: z.string().trim().toUpperCase().optional(), q: z.string().trim().max(80).optional(),
       min: z.coerce.number().optional(), max: z.coerce.number().optional(), detail: z.string().optional() }).parse(req.query)
     if (q.to < q.from) throw badRequest('The end date is before the start date.')
     if (q.branchId && !canBranch(p, q.branchId)) throw badRequest('You do not work in that branch.')
@@ -218,6 +224,11 @@ export async function registerRoutes(app: FastifyInstance) {
         if (typeVisible(p, e.ft)) add(src, `${e.tt}:${e.tid}`, { type: e.ft, id: e.fid, docNo: e.fno })
         if (typeVisible(p, e.tt)) add(next, `${e.ft}:${e.fid}`, { type: e.tt, id: e.tid, docNo: e.tno })
       }
+      // 29 Dec: the cost centres of each document: those its entries went to, and those chosen on it or on its lines
+      const ccs = new Map<string, Set<string>>()
+      if (ids.length) for (const c of (await tx.query<{ id: string; cc: string }>(DOC_CC, [p.companyId, ids])).rows) ccs.set(c.id, (ccs.get(c.id) ?? new Set()).add(c.cc))
+      const ccNames = new Map((await tx.query<{ code: string; name: string }>(`SELECT code, name FROM list_value WHERE company_id=$1 AND list='cost_centre'`, [p.companyId])).rows.map(c => [c.code, c.name]))
+      const ccName = (c: string) => ccNames.get(c) ?? c
       let rows = docs.map(d => {
         const net = num(d.net), vat = num(d.vat), total = num(d.total), settled = num(d.settled)
         const balance = total !== null && settled !== null ? total.minus(settled) : null
@@ -225,15 +236,16 @@ export async function registerRoutes(app: FastifyInstance) {
         const status = d.status ?? (total === null ? '' : settled === null || settled.isZero() ? (total.isZero() ? 'paid' : 'unpaid') : balance!.lte(0) ? 'paid' : 'partly_paid')
         const show = prices
         return { type: d.t, id: d.id, docNo: d.doc_no, date: d.date, partyId: d.party_id, partyName: d.party_name ?? '', branchId: d.branch_id, branchName: d.branch_name ?? '', wh: d.wh, whName: d.wh_name ?? '',
-          personId: d.person_id, personName: d.person_name ?? '', ref: d.ref ?? '', status, currency: d.currency,
+          personId: d.person_id, personName: d.person_name ?? '', costCentres: [...ccs.get(d.id) ?? []].sort(), costCentre: [...ccs.get(d.id) ?? []].map(ccName).sort().join(', '), ref: d.ref ?? '', status, currency: d.currency,
           net: show ? f2(net) : null, vat: show ? f2(vat) : null, total: show ? f2(total) : null, settled: show ? f2(settled) : null, balance: show ? f2(balance) : null,
           source: src.get(`${d.t}:${d.id}`) ?? [], next: next.get(`${d.t}:${d.id}`) ?? [] }
       })
+      if (q.cc) rows = rows.filter(r => q.cc === '-' ? !r.costCentres.length : r.costCentres.includes(q.cc!))
       if (q.status) rows = rows.filter(r => r.status === q.status)
       if (prices && (q.min !== undefined || q.max !== undefined)) rows = rows.filter(r => r.total !== null && (q.min === undefined || Math.abs(Number(r.total)) >= q.min) && (q.max === undefined || Math.abs(Number(r.total)) <= q.max))
       if (q.q) {
         const s = q.q.toLowerCase()
-        rows = rows.filter(r => [r.docNo, r.partyName, r.ref, r.branchName, r.whName, r.personName, r.status, ...r.source.map(x => x.docNo), ...r.next.map(x => x.docNo)].some(v => v.toLowerCase().includes(s)))
+        rows = rows.filter(r => [r.docNo, r.partyName, r.ref, r.branchName, r.whName, r.personName, r.costCentre, r.status, ...r.source.map(x => x.docNo), ...r.next.map(x => x.docNo)].some(v => v.toLowerCase().includes(s)))
       }
       // totals by type (base currency); a type's total never mixes with another's on screen
       const byType = types.map(t => {
@@ -261,8 +273,9 @@ export async function registerRoutes(app: FastifyInstance) {
         lines = (lines as { type: string; id: string; lineNo: number | null }[]).sort((a, b) => order.get(`${a.type}:${a.id}`)! - order.get(`${b.type}:${b.id}`)! || (a.lineNo ?? 0) - (b.lineNo ?? 0))
       }
       const people = [...new Map(docs.filter(d => d.person_id && d.person_name).map(d => [d.person_id!, { id: d.person_id!, name: d.person_name! }])).values()].sort((a, b) => a.name.localeCompare(b.name))
+      const centres = [...new Set([...ccs.values()].flatMap(c => [...c]))].map(id => ({ id, name: ccName(id) })).sort((a, b) => a.name.localeCompare(b.name))
       const statuses = [...new Set(docs.map(d => d.status).filter(Boolean) as string[]), ...(docs.some(d => d.status === null) ? ['unpaid', 'partly_paid', 'paid'] : [])]
-      return { side, from: q.from, to: q.to, prices, types: byType, rows, lines, people, statuses: [...new Set(statuses)], truncated }
+      return { side, from: q.from, to: q.to, prices, types: byType, rows, lines, people, centres, statuses: [...new Set(statuses)], truncated }
     })
   })
 }

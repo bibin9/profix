@@ -5080,6 +5080,15 @@ ul.cm-wrong { padding-inline-start: 18px; }
 .cashvat-bar-fill.p80, .cashvat-bar-fill.p95 { background: var(--amber, #b45309); }
 .cashvat-bar-fill.over { background: var(--red, #b91c1c); }
 .cashvat-bar-mark { position: absolute; inset-block: 0; width: 2px; background: var(--ink-3, #6b7280); opacity: .5; }
+/* 29 Dec: the cost centre of a document, with its lines one press away (CostCentreField) */
+.cc-field { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.cc-field > .ms-pick { flex: 1 1 auto; min-width: 0; }
+.cc-field .cc-by-line { flex: none; white-space: nowrap; }
+.cc-lines { display: flex; flex-direction: column; margin-bottom: 12px; }
+.cc-line { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.cc-line-name { min-width: 0; overflow-wrap: anywhere; }
+.cc-line select { width: 100%; }
+@media (max-width: 480px) { .cc-line { grid-template-columns: 1fr; } }
 /* Report step 4 (21 Dec): the setup checklist on a new company's Home */
 .setup-list { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px 18px; margin: 0 0 20px; }
 .setup-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
