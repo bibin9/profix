@@ -81,7 +81,7 @@ test('Owner: report builder and sales reports keep their own formatted Excel ins
   await page.getByTestId('rs-go').click()
   await expect(page.getByTestId('rb-save')).toBeVisible()
   await oneExport(page)
-  await expect(page.getByTestId('rb-email')).toBeVisible()
+  await expect(page.getByTestId('share-email')).toBeVisible()
   await expect(await menu(page, 'share-export')).toHaveText(ALL)
   await shot(page, 'exp-03-report-builder-menu')
   const bx = await take(page, 'share-export', 'excel')

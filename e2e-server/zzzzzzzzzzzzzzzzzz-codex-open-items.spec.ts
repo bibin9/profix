@@ -99,6 +99,7 @@ test('stock value chart: Warehouse-wise Stock Value plots value, and the builder
   await openReport(page, 'Warehouse-wise Stock Value')
   const card = page.getByTestId('rb-chartcard')
   await expect(card.locator('h3')).toHaveText(/^Stock value by warehouse$/i)
+  await page.getByTestId('rb-steps-open').click() // 29 Dec: a library report opens on its figures; Steps changes it
   await expect(page.getByTestId('rb-chart-of')).toHaveValue('value')
   await shot(page, 'chart-01-warehouse-stock-value')
   // the builder can switch it to quantity and back
@@ -108,6 +109,7 @@ test('stock value chart: Warehouse-wise Stock Value plots value, and the builder
   await expect(card.locator('h3')).toHaveText(/value by warehouse/i)
   // a similar place: Accounts Receivable Summary charts what is outstanding, not the invoice total
   await openReport(page, 'Accounts Receivable Summary')
+  await page.getByTestId('rb-steps-open').click()
   // (the fresh test books may have nothing outstanding, so no bars: the figure the chart is set to plot is checked)
   await expect(page.getByTestId('rb-chart-of')).toHaveValue('outstanding')
   await shot(page, 'chart-02-receivable-outstanding')

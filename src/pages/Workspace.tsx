@@ -23,7 +23,7 @@ import { invoiceBalance, key, lowStock, stockAsOf, stockLineValue, type Index } 
 import { billBalance, cashPosition, journalFor, vatPeriods, vatSummary } from '../lib/accounting'
 import { pdcMaturity } from '../lib/tax'
 import { dunning } from '../lib/reminders'
-import { LIBRARY, builderLink, homeKey, LIST_SOURCE, sourceById } from '../reports/reportBuilder'
+import { LIBRARY, builderLink, openReport, homeKey, LIST_SOURCE, sourceById } from '../reports/reportBuilder'
 import { RxPie } from '../reports/rx/RxPie'
 
 export { WORKSPACE_MODULES } from './workspaceModules'
@@ -288,7 +288,7 @@ export function Workspace({ module: m }: { module: ModuleId }) {
             {ws.create.filter(c => can(c.perm, 'create')).map(c => <li key={c.label}><button className="link" onClick={() => openDrawer(c.spec)} data-testid={`ws-new-${c.label}`}>{tr(`New ${c.label.toLowerCase()}`)}</button></li>)}
           </LinkCard>}
           {!lite && lib.length > 0 && can('reports', 'view') && <LinkCard icon={<Wand2 size={15} />} title="Reports">
-            {reports.slice(0, 12).map(r => <li key={r.name}><button className="link" onClick={() => 'page' in r.target ? navigate({ module: r.target.page[0], page: r.target.page[1] }) : 'preset' in r.target && builderLink({ ...r.target.preset, name: r.name })}>{tr(r.name)}</button></li>)}
+            {reports.slice(0, 12).map(r => <li key={r.name}><button className="link" onClick={() => 'page' in r.target ? navigate({ module: r.target.page[0], page: r.target.page[1] }) : 'preset' in r.target && openReport({ ...r.target.preset, name: r.name })}>{tr(r.name)}</button></li>)}
             <li><button className="link small" onClick={() => navigate({ module: 'reports', page: 'report-hub' })}>{tr('Report library →')}</button></li>
           </LinkCard>}
         </div>

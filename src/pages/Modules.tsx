@@ -63,6 +63,8 @@ import { PackagesPage } from './Shipping'
 import { DeliveryNotesPage } from './DeliveryNotes'
 import { LcPage } from './Lc'
 import { ServerPayablesAgeingPage, ServerPayablesDuePage, ServerPurchaseRegisterPage, ServerGrnRegisterPage, ServerOnlyNote } from './ServerProcReports'
+import { VatTransactionsPage } from './VatTransactions'
+import { CancelledInvoicesPage } from './CancelledInvoices'
 import { SalesRegisterPage, PurchaseRegisterPage } from './ServerRegisters'
 import { ServerMaterialRequestsPage, ServerSupplierQuotesPage } from './ServerProcurement'
 import { PaperPage } from './Paper'
@@ -721,6 +723,8 @@ export function ModulePage({ route }: { route: Route }) {
     case 'procurement/last-rates': return <LastRatesPage key="s" kind="supplier" />
     case 'finance/monthly-ageing': return <MonthlyAgeingPage />
     case 'finance/payables-ageing': return SERVER ? <ServerPayablesAgeingPage /> : <ServerOnlyNote what="Payables Ageing" />
+    case 'finance/vat-transactions': return SERVER ? <VatTransactionsPage /> : <ServerOnlyNote what="VAT Transaction Details" />
+    case 'finance/cancelled-invoices': return SERVER ? <CancelledInvoicesPage /> : <ServerOnlyNote what="Cancelled Invoices" />
     case 'finance/payables-due': return SERVER ? <ServerPayablesDuePage /> : <ServerOnlyNote what="Payables Due" />
     case 'finance/cash-vat': return SERVER ? <CashVatPage /> : <ServerOnlyNote what="Cash Purchases & VAT" />
     case 'finance/purchase-register': return SERVER ? <ServerPurchaseRegisterPage /> : <ServerOnlyNote what="Purchase Register" />

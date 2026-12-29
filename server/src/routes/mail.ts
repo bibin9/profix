@@ -101,7 +101,7 @@ export async function mailRoutes(app: FastifyInstance) {
     })
   })
 
-  const log = (tx: Parameters<Parameters<typeof withCompany>[2]>[0], p: Principal, x: { docType: DocType | 'test'; docId: string; docNo: string; to: string[]; cc?: string[]; subject: string; attachment: string; ok: boolean; error?: string }) =>
+  const log = (tx: Parameters<Parameters<typeof withCompany>[2]>[0], p: Principal, x: { docType: DocType | 'test' | 'report'; docId: string; docNo: string; to: string[]; cc?: string[]; subject: string; attachment: string; ok: boolean; error?: string }) =>
     tx.query(`INSERT INTO mail_log (company_id, user_id, doc_type, doc_id, doc_no, recipients, cc, subject, attachment, status, error) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
       [p.companyId, p.userId, x.docType, x.docId, x.docNo, x.to.join(', '), (x.cc ?? []).join(', '), x.subject, x.attachment, x.ok ? 'sent' : 'failed', x.error ?? null])
 
@@ -183,6 +183,47 @@ export async function mailRoutes(app: FastifyInstance) {
     await withCompany(db, p.companyId, async tx => {
       await log(tx, p, { ...entry, ok: true })
       await audit(tx, p, 'email', AUDIT_ENTITY[b.docType], b.docId, null, { to: b.to, ...(b.cc.length ? { cc: b.cc } : {}), subject: b.subject, attachment: b.filename }, req.ip)
+    })
+    return { sent: true, to: b.to, from: s.fromEmail }
+  })
+
+  /* 29 Dec (Delmon's required reports): the report on the screen, as the PDF and the Excel file the person sees, to whoever
+     they choose. It needs the right to export reports; the files are what that person could already download. */
+  app.post('/mail/report', { bodyLimit: 24 * 1024 * 1024 }, async req => {
+    const p = me(req)
+    const name = (ext: string) => z.string().trim().min(1).max(160).regex(new RegExp(`^[^/\\\\]+\\.${ext}$`, 'i'), `The attachment must be a .${ext} file.`)
+    const b = z.object({
+      title: z.string().trim().min(1).max(200), to: addresses('To', 10), cc: addresses('Cc', 10).default([]),
+      subject: z.string().trim().min(1, 'Enter a subject.').max(200), body: z.string().max(10000),
+      pdf: z.object({ filename: name('pdf'), content: z.string().max(11 * 1024 * 1024) }).strict().optional(),
+      excel: z.object({ filename: name('xlsx'), content: z.string().max(11 * 1024 * 1024) }).strict().optional(),
+    }).strict().parse(req.body)
+    if (!can(p, 'reports', 'export')) throw forbidden('Your role cannot email reports.')
+    if (!b.to.length) throw badRequest('Enter the address the email goes to.')
+    if (!b.pdf && !b.excel) throw badRequest('Attach the report as a PDF, an Excel file or both.')
+    const pdf = b.pdf && Buffer.from(b.pdf.content, 'base64'), xlsx = b.excel && Buffer.from(b.excel.content, 'base64')
+    if (pdf && (pdf.length < 100 || pdf.subarray(0, 5).toString('latin1') !== '%PDF-')) throw badRequest('The attachment is not a PDF. Close the popup and try again.')
+    if (xlsx && (xlsx.length < 100 || xlsx.subarray(0, 2).toString('latin1') !== 'PK')) throw badRequest('The attachment is not an Excel file. Close the popup and try again.')
+    if ((pdf?.length ?? 0) + (xlsx?.length ?? 0) > 12 * 1024 * 1024) throw badRequest('The files are over 12 MB together, too large to email. Send one of them, or a shorter period.')
+    const s = await withCompany(db, p.companyId, async tx => {
+      const recent = (await tx.query<{ n: string }>(`SELECT count(*) AS n FROM mail_log WHERE company_id=$1 AND user_id=$2 AND at > now() - interval '1 hour'`, [p.companyId, p.userId])).rows[0]!
+      if (Number(recent.n) >= PER_HOUR) throw new HttpError(429, `You have sent ${PER_HOUR} emails in the last hour. Wait a little, then send again.`, 'rate_limited')
+      return mailSettings(tx, p.companyId)
+    })
+    if (!mailReady(s)) throw badRequest('Email sending is not set up. An administrator sets up the company\'s mail account in Settings › Email Sending.')
+    const files = [...(pdf ? [{ filename: b.pdf!.filename, content: pdf, contentType: 'application/pdf' }] : []), ...(xlsx ? [{ filename: b.excel!.filename, content: xlsx, contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }] : [])]
+    const names = files.map(f => f.filename).join(', ')
+    const entry = { docType: 'report' as const, docId: '', docNo: b.title, to: b.to, cc: b.cc, subject: b.subject, attachment: names }
+    try {
+      await sendMail(s, { to: b.to, cc: b.cc, subject: b.subject, text: b.body, files })
+    } catch (e) {
+      const msg = mailErrorText(e)
+      await withCompany(db, p.companyId, async tx => { await log(tx, p, { ...entry, ok: false, error: msg }) })
+      throw new HttpError(502, msg, 'mail_failed')
+    }
+    await withCompany(db, p.companyId, async tx => {
+      await log(tx, p, { ...entry, ok: true })
+      await audit(tx, p, 'email', 'report', b.title, null, { to: b.to, ...(b.cc.length ? { cc: b.cc } : {}), subject: b.subject, attachment: names }, req.ip)
     })
     return { sent: true, to: b.to, from: s.fromEmail }
   })
