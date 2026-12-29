@@ -14,6 +14,7 @@ import {
   type SEmployeeRow, type SEmployeeDetail, type SEmployeeIn, type SSettlementQuote, type SAttendanceRow, type SLeave, type SPayrollRow, type SPayrollRun, type SGratuityRow, type SEmployees, type SEmpLogin, type SEmpSales, type SAgent, stopAccessOnServer,
 } from '../lib/server'
 import { ProcessBox } from '../components/ProcessBox'
+import { DepartmentSelect } from '../components/DepartmentSelect'
 import { AgentForm, AgentPopup, MatchPeople, PersonAccess, PersonJob } from './EmployeePerson'
 import { countryOf } from '../lib/country'
 import { DataTable, type Row } from '../components/DataTable'
@@ -44,7 +45,7 @@ const HrNote = () => <p className="small muted">UAE rules, simplified: check cur
 const docText = (d: { doc: string; days: number }) => `${d.doc} ${d.days < 0 ? `expired ${-d.days} days ago` : `in ${d.days} days`}`
 
 /* ---------------- employees ---------------- */
-const toIn = (f: EmpForm): SEmployeeIn => ({ ...f, managerId: f.managerId || null, lastDay: f.lastDay || null, housing: f.housing || '0', transport: f.transport || '0', other: f.other || '0', leaveBalance: Number(f.leaveBalance) || 0, visaExpiry: f.visaExpiry || null, eidExpiry: f.eidExpiry || null, passportExpiry: f.passportExpiry || null, userId: f.userId || null })
+const toIn = (f: EmpForm): SEmployeeIn => ({ ...f, managerId: f.managerId || null, lastDay: f.lastDay || null, costCentre: f.costCentre || null, housing: f.housing || '0', transport: f.transport || '0', other: f.other || '0', leaveBalance: Number(f.leaveBalance) || 0, visaExpiry: f.visaExpiry || null, eidExpiry: f.eidExpiry || null, passportExpiry: f.passportExpiry || null, userId: f.userId || null })
 
 export function EmployeeForm({ initial, id, users, was, onAgent, onClose, onSaved, onAnother }: { initial: EmpForm; id?: string; users: { id: string; name: string }[]; onClose: () => void; onSaved: (id: string) => void
   /** the sign-in and sales setup they have now */ was?: { login: SEmpLogin | null; sales: SEmpSales | null }
@@ -69,7 +70,7 @@ export function EmployeeForm({ initial, id, users, was, onAgent, onClose, onSave
         <div className="form-grid">
           <Field label="Full name (as on passport)" required><input value={f.name} onChange={set('name')} data-testid="emp-name" /></Field>
           <Field label="Nationality"><input value={f.nationality} onChange={set('nationality')} data-testid="emp-nationality" /></Field>
-          <Field label="Department"><input value={f.department} onChange={set('department')} list="hr-depts" data-testid="emp-department" /></Field>
+          <Field label="Department"><DepartmentSelect value={f.department} onChange={department => setF(x => ({ ...x, department }))} testid="emp-department" /></Field>
           <Field label="Designation"><input value={f.designation} onChange={set('designation')} data-testid="emp-designation" /></Field>
           <Field label="Branch" required><MasterSelect kind="branch" value={f.branchId} onChange={v => setF(x => x && ({ ...x, branchId: v }))} testid="emp-branch">{branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect></Field>
           <Field label="Joining date" required><input type="date" value={f.joinDate} max={today()} onChange={set('joinDate')} data-testid="emp-join" /></Field>
@@ -98,7 +99,6 @@ export function EmployeeForm({ initial, id, users, was, onAgent, onClose, onSave
         <PersonAccess f={f} set={p => setF(x => ({ ...x, ...p }))} was={was} linked={!!f.userId && f.userId !== initial.userId} />
         {(noDate.length > 0 || f.docsLater) && <label className="check"><input type="checkbox" checked={!!f.docsLater} onChange={e => setF({ ...f, docsLater: e.target.checked })} data-testid="emp-docs-later" /> {tr('Some documents are not issued yet. Alert me until their dates are filled in.')}</label>}
         {tried && held && <p className="small bad-text" role="alert" data-testid="emp-docs-missing">{tf('Enter the expiry date of: {list}. If one is not issued yet, tick the box above.', { list: noDate.map(d => tr(d)).join(', ') })}</p>}
-        <datalist id="hr-depts">{['Management', 'Sales', 'Warehouse', 'Logistics', 'Finance', 'HR & Admin'].map(d => <option key={d} value={d} />)}</datalist>
         <div className="inline-form"><span className="small muted">Monthly pay: <b data-testid="emp-total">{fmtAED(n(f.basic) + n(f.housing) + n(f.transport) + n(f.other))}</b></span>
           {!id && onAnother && <Btn disabled={busy || f.name.trim().length < 2 || !(n(f.basic) > 0)} onClick={() => save(true)} data-testid="emp-save-again">Save and add another</Btn>}
           <Btn variant="primary" disabled={busy || f.name.trim().length < 2 || !(n(f.basic) > 0)} onClick={() => save()} data-testid="emp-save">{id ? 'Save changes' : 'Add employee'}</Btn></div>
@@ -254,7 +254,7 @@ export function ServerEmployeesPage() {
       {open && !form && <EmployeePanel id={open} users={data?.users ?? []} onClose={() => setOpen(null)} onChanged={() => void reload()}
         onEdit={e => setForm({ id: e.id, initial: { name: e.name, nationality: e.nationality, department: e.department, designation: e.designation, branchId: e.branchId, joinDate: e.joinDate, email: e.email, phone: e.phone,
           basic: String(n(e.basic)), housing: String(n(e.housing)), transport: String(n(e.transport)), other: String(n(e.other)), visaType: e.visaType, visaExpiry: e.visaExpiry, eidNo: e.eidNo, eidExpiry: e.eidExpiry, passportNo: e.passportNo,
-          passportExpiry: e.passportExpiry, laborCardNo: e.laborCardNo, payMethod: e.payMethod, bankName: e.bankName, iban: e.iban, routingCode: e.routingCode, leaveBalance: String(n(e.leaveBalance)), userId: e.userId, managerId: e.managerId, lastDay: e.lastDay, version: e.version }, was: { login: e.login, sales: e.sales } })} />}
+          passportExpiry: e.passportExpiry, laborCardNo: e.laborCardNo, payMethod: e.payMethod, bankName: e.bankName, iban: e.iban, routingCode: e.routingCode, leaveBalance: String(n(e.leaveBalance)), userId: e.userId, managerId: e.managerId, lastDay: e.lastDay, costCentre: e.costCentre, version: e.version }, was: { login: e.login, sales: e.sales } })} />}
       <div className="toolbar slim">
         <div className="seg" role="tablist">{(['Active', 'Left', 'agents'] as const).map(s => <button key={s} role="tab" aria-selected={status === s} className={status === s ? 'on' : ''} onClick={() => { setStatus(s); setOpen(null) }} data-testid={`emp-tab-${s}`}>{s === 'Active' ? 'Working' : s === 'Left' ? 'Left' : 'External agents'}</button>)}</div>
         {status !== 'agents' && <div className="seg" role="tablist">{depts.map(d => <button key={d} role="tab" aria-selected={dept === d} className={dept === d ? 'on' : ''} onClick={() => setDept(d)}>{d}</button>)}</div>}

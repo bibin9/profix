@@ -1,11 +1,13 @@
 import { t, tf } from '../lib/i18n'
 import { DeleteRecord } from '../components/DeleteRecord'
 import { useEffect, useState } from 'react'
-import { departmentsOnServer, renameDeptOnServer, unitUpdateOnServer, compoundUnitEditOnServer, type SDeptRow } from '../lib/server'
+import { departmentDeleteOnServer, departmentSaveOnServer, departmentsOnServer, renameDeptOnServer, type SDepartment, unitUpdateOnServer, compoundUnitEditOnServer, type SDeptRow } from '../lib/server'
 import { Plus } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { DataTable } from '../components/DataTable'
-import { Btn, Field, Modal, PageHeader, Section } from '../components/ui'
+import { ListSelect } from '../components/ListSelect'
+import { NewDepartment } from '../components/DepartmentSelect'
+import { Btn, Field, Modal, PageHeader, Section, StatusBadge } from '../components/ui'
 import { compoundUnits, nestedLabel, renameEmpClass, renameItemClass, setUnitUqc, simpleUnits, type UnitDef } from '../lib/units'
 
 /** Masters › Units of Measure: the unit codes, and which items are packed in more than one. */
@@ -67,7 +69,7 @@ export function UnitsPage() {
 
 function Rename({ what, onSave, testid }: { what: string; onSave: (to: string) => void; testid: string }) {
   const [v, setV] = useState<string | null>(null)
-  if (v === null) return <button className="link small" onClick={e => { e.stopPropagation(); setV(what) }} data-testid={`${testid}-rename`}>Rename</button>
+  if (v === null) return <button className="link small" onClick={e => { e.stopPropagation(); setV(what) }} data-testid={`${testid}-rename`}>{t('Rename')}</button>
   return <span className="rem-acts" onClick={e => e.stopPropagation()}><input value={v} onChange={e => setV(e.target.value)} aria-label={`New name for ${what}`} data-testid={`${testid}-to`} style={{ width: 160 }} />
     <Btn size="sm" variant="primary" onClick={() => { onSave(v); setV(null) }} data-testid={`${testid}-save`}>Save</Btn><button className="link small" onClick={() => setV(null)}>Cancel</button></span>
 }
@@ -99,18 +101,22 @@ export function DepartmentsPage() {
 /** Departments on the server (full test, 9 Dec): read from the employees there; a rename is saved there. Job titles can be renamed too. */
 function ServerDepartmentsPage() {
   const { idx, serverAct } = useApp()
-  const [d, setD] = useState<{ departments: SDeptRow[]; titles: SDeptRow[]; canEdit: boolean } | null>(null)
-  useEffect(() => { departmentsOnServer().then(setD, () => setD({ departments: [], titles: [], canEdit: false })) }, [idx.data])
+  const [d, setD] = useState<{ departments: SDepartment[]; titles: SDeptRow[]; canEdit: boolean } | null>(null)
+  const [adding, setAdding] = useState(false), [open, setOpen] = useState<SDepartment | null>(null)
+  const load = () => departmentsOnServer().then(setD, () => setD({ departments: [], titles: [], canEdit: false }))
+  useEffect(() => { void load() }, [idx.data])
   const edit = !!d?.canEdit
   const rename = (kind: 'department' | 'designation', from: string, to: string) => void serverAct(() => renameDeptOnServer(kind, from, to), r => `${kind === 'department' ? 'Department' : 'Job title'} renamed to ${to}: ${r.moved} ${r.moved === 1 ? 'person' : 'people'} moved.`)
   return (
     <div>
-      <PageHeader title="Departments" subtitle={<span className="muted">The departments and job titles your people are grouped by. Payroll, leave and the HR reports total by department. Set them on each employee; rename one here and everyone in it follows.</span>} />
+      <PageHeader title="Departments" subtitle={<span className="muted">One list of departments, used by employees, users, approvals and job openings. Rename one here and everything follows. Each has a cost centre, so pay and claims split by department.</span>}
+        actions={edit ? <Btn variant="primary" icon={<Plus size={16} />} onClick={() => setAdding(true)} data-testid="dept-new">New department</Btn> : undefined} />
       <div className="ms-two">
         <Section title="Departments">
           <div data-testid="dept-list"><DataTable tools compact cols={[{ key: 'name', label: 'Department' }, { key: 'n', label: 'People', type: 'num' }, { key: 'pay', label: 'Monthly pay', type: 'aed' },
-            { key: 'act', label: '', noSort: true, noCsv: true, render: r => edit ? <Rename what={String(r.name)} testid={`dept-${String(r.name).replace(/\W+/g, '-')}`} onSave={to => rename('department', String(r.name), to)} /> : null }]}
-            rows={(d?.departments ?? []).map(x => ({ _id: x.name, name: x.name, n: x.people, pay: Number(x.pay) }))} empty={d ? 'No employees yet.' : 'Loading…'} /></div>
+            { key: 'head', label: 'Head' }, { key: 'cc', label: 'Cost centre' }, { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> },
+            { key: 'act', label: '', noSort: true, noCsv: true, render: r => r.can ? <button className="link small" onClick={() => setOpen(d!.departments.find(x => x.name === r.name)!)} data-testid={`dept-${String(r.name).replace(/\W+/g, '-')}-edit`}>{t('Edit')}</button> : null }]}
+            rows={(d?.departments ?? []).map(x => ({ _id: x.name, name: x.name, n: x.people, pay: Number(x.pay), head: x.head ?? '', cc: x.costCentreName ?? x.costCentre ?? '', status: x.active ? 'Active' : 'Inactive', can: x.actions.includes('edit') }))} empty={d ? 'No departments yet.' : 'Loading…'} /></div>
         </Section>
         <Section title="Job titles">
           <div data-testid="title-list"><DataTable tools compact cols={[{ key: 'name', label: 'Job title' }, { key: 'dept', label: 'Department' }, { key: 'n', label: 'People', type: 'num' },
@@ -118,8 +124,26 @@ function ServerDepartmentsPage() {
             rows={(d?.titles ?? []).map(x => ({ _id: x.name, name: x.name, dept: x.departments.join(', '), n: x.people }))} empty={d ? 'No employees yet.' : 'Loading…'} /></div>
         </Section>
       </div>
+      {adding && <NewDepartment onClose={() => setAdding(false)} onSaved={() => { setAdding(false); void load() }} />}
+      {open && <EditDepartment d={open} onClose={() => setOpen(null)} onSaved={() => { setOpen(null); void load() }} />}
     </div>
   )
+}
+
+/** Name, cost centre and on or off, in one popup with one Save. Delete shows only while nothing uses the department. */
+function EditDepartment({ d, onClose, onSaved }: { d: SDepartment; onClose: () => void; onSaved: () => void }) {
+  const { busy, serverAct } = useApp()
+  const [f, setF] = useState({ name: d.name, cc: d.costCentre ?? '', active: d.active })
+  const save = () => void serverAct(() => departmentSaveOnServer({ was: d.name, name: f.name.trim(), costCentre: f.cc || null, active: f.active, version: d.version }), tf('{name} saved.', { name: f.name.trim() })).then(r => { if (r) onSaved() })
+  return <Modal title={tf('Edit {name}', { name: d.name })} onClose={onClose} testid="dept-edit" help="hr:departments#Rename a department" actions={<>
+    {d.actions.includes('delete') && <Btn variant="danger" disabled={busy} onClick={() => void serverAct(() => departmentDeleteOnServer(d.name), tf('{name} deleted.', { name: d.name })).then(r => { if (r) onSaved() })} data-testid="dept-delete">Delete</Btn>}
+    <Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" disabled={busy || !f.name.trim()} onClick={save} data-testid="dept-save">Save</Btn></>}>
+    <div className="form-grid flat">
+      <Field label="Name" required hint="Everyone and everything in it follows the new name"><input value={f.name} maxLength={80} onChange={e => setF({ ...f, name: e.target.value })} data-testid="dept-name" /></Field>
+      <Field label="Cost centre"><ListSelect list="cost_centre" noun="cost centre" blank={false} value={f.cc} onChange={cc => setF({ ...f, cc })} testid="dept-cc" /></Field>
+      <label className="check-row"><input type="checkbox" checked={f.active} disabled={d.active && d.people > 0} onChange={e => setF({ ...f, active: e.target.checked })} data-testid="dept-active" /> {t('Active')}{d.active && d.people > 0 ? <span className="small muted"> {t('Move its people first to switch it off')}</span> : null}</label>
+    </div>
+  </Modal>
 }
 
 function DemoDepartmentsPage() {

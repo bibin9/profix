@@ -318,7 +318,7 @@ const M = (purpose: string, where: string, clicks: ScreenHelp['steps'][number]['
 
 /** Masters that exist only with the server (masters.ts SERVER_MASTERS). */
 export const SERVER_MASTER_HELP: Record<string, ScreenHelp> = {
-  'finance:cost-centre-master': M('Head office, each branch, projects or departments. Set one on items, customers, suppliers, bank accounts and journal lines to see income and expense by cost centre.', 'a journal, an item or a customer', [{ do: 'Click New cost centre, type the name and a short code, and click Add.' }]),
+  'finance:cost-centre-master': M('Each department and project has one, made with it, and you can add your own. Set one on items, customers, suppliers, bank accounts and journal lines to see income and expense by cost centre.', 'a journal, an item or a customer', [{ do: 'Click New cost centre, type the name and a short code, and click Add.' }]),
   'finance:bank-accounts': { purpose: 'Your bank accounts with IBAN, SWIFT, account number and currency. Receipts, payments and cheques pick from these.', steps: [
     { title: 'Add a bank account', clicks: [
       { do: 'Click New bank account. Type the bank, account number, IBAN, SWIFT and currency, and save.', see: 'A ledger account is made for it in the chart of accounts, or it uses one you already have. An opening balance can be posted at the same time.' },

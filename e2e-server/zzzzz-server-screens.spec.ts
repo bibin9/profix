@@ -284,8 +284,7 @@ test.describe('amortization on the server', () => {
     await page.getByTestId('amz-account').selectOption('6100')
     await page.getByTestId('amz-start').fill(ym(2))
     await page.getByTestId('amz-months').fill('3')
-    await page.getByTestId('amz-cc').selectOption('BR-DXB')
-    await expect(page.getByTestId('amz-branch')).toHaveCount(0) // a branch cost centre books in that branch
+    await page.getByTestId('amz-branch').selectOption('BR-DXB'); await page.getByTestId('amz-cc').selectOption('SALES') // the branch, and what it was for
     await page.getByTestId('amz-paid').selectOption('1110')
     await shot(page, 'srv-amz-01-form')
     await page.getByTestId('amz-save').click()
@@ -331,7 +330,7 @@ test.describe('amortization on the server', () => {
     const a = (await apiGet<{ name: string; branchId: string; costCentre: string | null; openJournalNo: string | null }[]>(page, '/amortizations')).find(x => x.name === name)!
     expect(a).toMatchObject({ branchId: 'BR-AUH', costCentre: null, openJournalNo: null })
     await expect(page.locator('main').getByText(name)).toBeVisible()
-    await expect(page.locator('main').getByText('Head office').first()).toBeVisible()
+    await expect(page.locator('main table.dt').last()).toContainText('Abu Dhabi') // its branch, in a column of its own
   })
 
   test('sales and warehouse: no amortization screen and no access', async ({ page }) => {

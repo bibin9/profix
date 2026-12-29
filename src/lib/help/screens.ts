@@ -924,8 +924,8 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   'finance:cash-flow': { purpose: 'Where the money in bank and cash came from and went: operating, investing and financing.', steps: [
     { title: 'Read it', clicks: [{ do: 'Set the dates. Click a line to see the entries behind it.' }] },
   ] },
-  'finance:cost-centres': { purpose: 'Profit & Loss for each branch, Head Office and each cost centre you added, such as a project or a department.', steps: [
-    { title: 'Compare branches', clicks: [{ do: 'Set the dates. Click Export, then Excel, to analyse it.', see: 'One column for each branch and cost centre. The columns add up to the Total.' }] },
+  'finance:cost-centres': { purpose: 'Profit & Loss side by side for each branch, department, project or cost centre.', steps: [
+    { title: 'Compare branches', clicks: [{ do: 'Click Branch, Department, Project or All cost centres, and set the dates.', see: 'One column for each. The columns always add up to the Total, and what has no department or project is under Not assigned.' }, { do: 'Click Export, then Excel, to analyse it.' }] },
   ], terms: ['Cost centre'] },
   'finance:group': { purpose: 'For groups with several legal companies: each keeps its own TRN, charges between them raise an invoice and a matching bill, and the consolidated P&L removes them.', steps: [
     { title: 'Charge another company', clicks: [{ do: 'Click Raise charge, choose the two companies, the amount and what it is for.', see: 'An invoice in one and a matching bill in the other.' }] },
@@ -1246,9 +1246,15 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'To start a new category or group, type it on an item (Edit item › Stock category or Stock group).' },
     ] },
   ], terms: ['Master data'] },
-  'hr:departments': { purpose: 'Departments and job titles your people are grouped by, with headcount and monthly pay. Payroll, leave and HR reports total by department.', steps: [
+  'hr:departments': { purpose: 'The one list of departments, used by employees, users, approvals and job openings, with headcount, monthly pay, head and cost centre. Job titles are listed beside it.', steps: [
+    { title: 'Add a department', clicks: [
+      { do: 'Click New department and type its name. You can also choose + New department on an employee or a job opening.' },
+      { do: 'Leave Cost centre blank and one with the same name is made for it. Click Save.', see: 'Pay, expense claims and commission of its people are reported under that cost centre.' },
+    ] },
     { title: 'Rename a department', clicks: [
-      { do: 'Click Rename next to the department, type the new name and click Save.', see: 'Every employee in it moves to the new name.' },
+      { do: 'Click Edit on the department\'s row, type the new name and click Save.', see: 'Its employees, users, head, approvals and job openings move to the new name.' },
+      { do: 'To stop using one, click Edit, untick Active and click Save. Move its people first. Delete shows only while nothing uses the department.' },
+      { do: 'For a job title, click Rename beside it.' },
       { do: 'To put someone in a department, edit the employee and set Department.' },
     ] },
   ], terms: ['Master data'] },
@@ -1345,7 +1351,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   'finance:monthly-ageing': report('Open customer or supplier balances split by the month each invoice or bill was raised, with the overdue part.', { extra: [{ do: 'Switch between Receivables and Payables. Choose 3, 6 or 12 months.' }], terms: ['Monthly ageing'] }),
   'finance:amortization': { purpose: 'Spread costs paid in advance (rent, insurance, licences) over the months they cover.', steps: [
     { title: 'Set up and post', clicks: [
-      { do: 'Click New schedule: what it is, amount, expense account, first month and number of months, and the bank it was paid from.' },
+      { do: 'Click New schedule: what it is, amount, expense account, first month and number of months, the branch, and the bank it was paid from. Choose a cost centre if it is for one department or project.' },
       { do: 'Click Edit beside a schedule to correct it. What is already posted, such as the amount paid from the bank, stays.' },
       { do: 'Each month, click Post amortization for the month.', see: 'A journal charges the expense and reduces Prepaid Expenses.' },
     ] },

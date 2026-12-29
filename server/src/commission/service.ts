@@ -61,13 +61,15 @@ export const lock = (tx: Tx, companyId: string) => tx.query('SELECT pg_advisory_
 const signed = (account: string, v: Decimal, branchId: string): PostLine => v.gte(0) ? { account, debit: v, branchId } : { account, credit: v.neg(), branchId }
 /** What the ledger should hold for one earning at the stage the company books commission. */
 const STAGE_SQL: Record<Stage, string> = { earned: `CASE WHEN refused IS NOT NULL AND refused = released THEN approved ELSE released END`, approved: 'approved', settled: 'settled' }
-/** Book the difference between what the ledger holds and what it should: Dr commission expense, Cr commission payable. */
+/** Book the difference between what the ledger holds and what it should: Dr commission expense (on the salesman's department), Cr commission payable. */
 export async function book(tx: Tx, who: { companyId: string; userId: string | null }, source: { type: string; id: string; narration: string }) {
   const s = await setting(tx, who.companyId), at = STAGE_SQL[s.stage]
-  const rows = (await tx.query<{ branch_id: string; amount: string }>(`SELECT branch_id, sum(${at} - booked) AS amount FROM commission_earning WHERE company_id=$1 AND booked <> ${at} GROUP BY branch_id ORDER BY branch_id`, [who.companyId])).rows
+  const rows = (await tx.query<{ branch_id: string; cc: string | null; amount: string }>(`SELECT branch_id, cc, sum(${at} - booked) AS amount FROM (SELECT c.*,
+      (SELECT COALESCE(e.cost_centre, d.cost_centre) FROM employee e LEFT JOIN department d ON d.company_id=e.company_id AND d.name=e.department WHERE e.company_id=c.company_id AND e.user_id=c.user_id ORDER BY e.status, e.id LIMIT 1) AS cc
+      FROM commission_earning c WHERE c.company_id=$1) c WHERE booked <> ${at} GROUP BY branch_id, cc ORDER BY branch_id, cc`, [who.companyId])).rows
   if (!rows.length) return null
   if (!s.expenseAccount || !s.payableAccount) throw badRequest('Choose the commission expense and payable accounts under Commission settings first.')
-  const lines = rows.filter(r => !D(r.amount).isZero()).flatMap(r => [signed(s.expenseAccount, D(r.amount), r.branch_id), signed(s.payableAccount, D(r.amount).neg(), r.branch_id)])
+  const lines = rows.filter(r => !D(r.amount).isZero()).flatMap(r => [{ ...signed(s.expenseAccount, D(r.amount), r.branch_id), ccDefault: r.cc }, signed(s.payableAccount, D(r.amount).neg(), r.branch_id)])
   await tx.query(`UPDATE commission_earning SET booked = ${at}, updated_at=now() WHERE company_id=$1 AND booked <> ${at}`, [who.companyId])
   return lines.length ? postJournal(tx, { companyId: who.companyId, userId: who.userId as string, date: today(), branchId: rows[0]!.branch_id, sourceType: source.type, sourceId: source.id, narration: source.narration, lines }) : null
 }

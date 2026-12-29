@@ -215,7 +215,7 @@ export const GLOSSARY: Term[] = [
   { term: 'Gross margin', meaning: 'Sales minus cost of goods sold, often shown as a percentage of sales.' },
   { term: 'Sales target', meaning: 'The net sales (before VAT) a salesman is expected to make in a month. Achievement is what they sold divided by the target.' },
   { term: 'ABC class', meaning: 'Customers ranked by sales: A customers make the first 80% of revenue, B the next 15%, C the rest. Look after the A customers first.' },
-  { term: 'Cost centre', meaning: 'A part of the business you want a separate profit figure for, such as a branch.' },
+  { term: 'Cost centre', meaning: 'A part of the business you want a separate profit figure for, such as a department or a project. A branch is not a cost centre: every entry carries its branch as well.' },
   { term: 'Opening balances', meaning: 'What you owned, owed and were owed on the day you started using the system.' },
   { term: 'Period close', meaning: 'Locking a finished month so nothing more can be posted into it.' },
   { term: 'Fixed asset', meaning: 'Something the company keeps for years, such as a van or a forklift.' },

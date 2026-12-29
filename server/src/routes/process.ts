@@ -72,6 +72,7 @@ export async function processRoutes(app: FastifyInstance) {
       const roles = (await tx.query<{ id: string; name: string }>('SELECT id, name FROM role WHERE company_id=$1 ORDER BY name', [p.companyId])).rows
       const branches = (await tx.query<{ id: string; name: string; code: string; managerId: string | null }>('SELECT id, name, code, manager_user_id AS "managerId" FROM branch WHERE company_id=$1 AND active ORDER BY name', [p.companyId])).rows
       const departments = [...new Set([
+        ...(await tx.query<{ name: string }>('SELECT name FROM department WHERE company_id=$1 AND active', [p.companyId])).rows.map(r => r.name),
         ...users.map(u => u.department),
         ...(await tx.query<{ department: string }>(`SELECT DISTINCT department FROM employee WHERE company_id=$1 AND status='Active'`, [p.companyId])).rows.map(r => r.department),
         ...tpls.map(t => t.department ?? ''),

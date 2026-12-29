@@ -72,6 +72,7 @@ test('An added cost centre has its own column, the columns add up, and Budgets c
   await signIn(page, 'arjun')
   await post(page, '/journals', { date: T, narration: 'Exhibition stand', branchId: 'BR-DXB', lines: [{ account: '6300', debit: '1234', costCentre: 'MKT' }, { account: '1110', credit: '1234' }] })
   await go(page, 'finance/financial-statements/cost-centres')
+  await page.getByTestId('cc-view-centre').click()
   const t = page.getByTestId('cc-table')
   await expect(t.locator('th', { hasText: 'Marketing' })).toBeVisible()
   const row = t.locator('tbody tr', { hasText: '6300' }).first(); await expect(row).toContainText('1,234.00')

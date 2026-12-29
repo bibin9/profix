@@ -5,6 +5,7 @@ import { employeesOnServer, matchPersonOnServer, salesmanNewOnServer, salesmanOn
 import type { EmpForm } from '../lib/empform'
 import { Badge, Btn, EmptyState, Field, Modal } from '../components/ui'
 import { MasterSelect } from '../components/MasterSelect'
+import { ListSelect } from '../components/ListSelect'
 import { EmployeeSelect } from '../components/EmployeeSelect'
 
 /* 29 Dec, one Employee master: the parts of the employee form about the person rather than their pay (who they report to,
@@ -22,6 +23,7 @@ export function PersonJob({ f, set, id }: { f: EmpForm; set: Set; id?: string })
   return <>
     <Field label="Reports to"><EmployeeSelect value={f.managerId ?? ''} onChange={managerId => set({ managerId: managerId || null })} none={tr('Nobody')} branchId={f.branchId} label={tAttr('Reports to')} testid="emp-manager"
       employees={(d?.rows ?? []).filter(e => e.id !== id).map(e => ({ id: e.id, name: e.name, detail: e.designation || undefined }))} /></Field>
+    <Field label="Cost centre" hint="Blank: the one of the department"><ListSelect list="cost_centre" noun="cost centre" blank="The department's" value={f.costCentre ?? ''} onChange={costCentre => set({ costCentre: costCentre || null })} testid="emp-cost-centre" /></Field>
     {id && <Field label="Last working day" hint="Their access stops at the end of this day"><input type="date" value={f.lastDay ?? ''} min={f.joinDate} onChange={e => set({ lastDay: e.target.value || null })} data-testid="emp-last-day" /></Field>}
   </>
 }

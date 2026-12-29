@@ -117,3 +117,6 @@ table[data-testid="att-table"] .num-input { width: 7em; max-width: 100%; text-al
   .match-acts { justify-content: flex-start; max-width: none; }
   .emp-person > div { grid-template-columns: 120px 1fr; }
 }
+
+/* 29 Dec: the four views of the cost centre report, two by two on a phone */
+@media (max-width: 640px) { .cc-views { display: grid; grid-template-columns: 1fr 1fr; width: 100%; } }

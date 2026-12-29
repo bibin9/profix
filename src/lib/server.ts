@@ -2125,7 +2125,7 @@ export interface SEmployee {
   id: string; empNo: string; name: string; nationality: string; department: string; designation: string; branchId: string; branchName: string; joinDate: string; status: 'Active' | 'Left'; leftOn: string | null; leaveReason: string | null
   email: string; phone: string; basic: string; housing: string; transport: string; other: string; visaType: string; visaExpiry: string | null; eidNo: string; eidExpiry: string | null; passportNo: string; passportExpiry: string | null
   laborCardNo: string; payMethod: 'bank' | 'card' | 'cash'; bankName: string; iban: string; routingCode: string; leaveBalance: string; advance: string; userId: string | null; userName: string | null; version: number
-  /** 29 Dec, one Employee master */ managerId: string | null; managerName: string | null; lastDay: string | null; signsIn: boolean; sells: boolean
+  /** 29 Dec, one Employee master */ managerId: string | null; managerName: string | null; lastDay: string | null; costCentre: string | null; signsIn: boolean; sells: boolean
   monthlyPay: string; docs: SDocAlert[]
   /** documents that should have an expiry date and do not */ missingDocs: SDocAlert['doc'][]
 }
@@ -2143,7 +2143,7 @@ export interface SEmployeeDetail extends SEmployee {
   payslips: { runId: string; docNo: string; month: string; status: string; gross: string; net: string }[]; advances: { docNo: string; date: string; amount: string; note: string }[]
   settlement: { docNo: string; date: string; lastDay: string; reason: string; years: string; gratuityDays: string; gratuity: string; leaveDays: string; leavePay: string; advance: string; net: string } | null; actions: string[]
 }
-export type SEmployeeIn = Omit<SEmployee, 'id' | 'empNo' | 'branchName' | 'status' | 'leftOn' | 'leaveReason' | 'advance' | 'userName' | 'version' | 'monthlyPay' | 'docs' | 'missingDocs' | 'leaveBalance' | 'managerId' | 'managerName' | 'lastDay' | 'signsIn' | 'sells'> & { managerId?: string | null; lastDay?: string | null; /** left out, they stay as they are */ login?: SEmpLogin; sales?: SEmpSales; leaveBalance: number; version?: number; /** an expiry date may stay blank: the document is not issued yet */ docsLater?: boolean }
+export type SEmployeeIn = Omit<SEmployee, 'id' | 'empNo' | 'branchName' | 'status' | 'leftOn' | 'leaveReason' | 'advance' | 'userName' | 'version' | 'monthlyPay' | 'docs' | 'missingDocs' | 'leaveBalance' | 'managerId' | 'managerName' | 'lastDay' | 'costCentre' | 'signsIn' | 'sells'> & { managerId?: string | null; lastDay?: string | null; /** empty: their department's */ costCentre?: string | null; /** left out, they stay as they are */ login?: SEmpLogin; sales?: SEmpSales; leaveBalance: number; version?: number; /** an expiry date may stay blank: the document is not issued yet */ docsLater?: boolean }
 export interface SSettlementQuote { years: string; gratuityDays: string; gratuity: string; service: string; leaveDays: string; leavePay: string; advance: string; net: string; accrued: string; /** the sign-in that settling switches off, when they have one */ signsInAs?: string | null }
 export interface SPayLine { empId: string; empNo: string; name: string; designation: string; branchName: string; payMethod: string; basic: string; housing: string; transport: string; other: string; overtime: string; commission: string; unpaidDays: string; absenceDeduction: string; advanceDeduction: string; gross: string; net: string; gratuityAccrual: string }
 export interface SPayrollRun {
@@ -2321,7 +2321,11 @@ export const billProjectOnServer = (id: string, b: { percent?: string }) => api<
 
 /* ---------------- departments and job titles (full test 9 Dec) ---------------- */
 export interface SDeptRow { name: string; people: number; pay: string; departments: string[] }
-export const departmentsOnServer = () => api<{ departments: SDeptRow[]; titles: SDeptRow[]; canEdit: boolean }>('GET', '/departments')
+export interface SDepartment extends SDeptRow { head: string | null; costCentre: string | null; costCentreName: string | null; active: boolean; version: number; actions: ('edit' | 'delete')[] }
+export const departmentNewOnServer = (b: { name: string; costCentre?: string }) => api<{ name: string }>('POST', '/departments', b)
+export const departmentSaveOnServer = (b: { was: string; name: string; costCentre: string | null; active: boolean; version: number }) => api<{ moved: number }>('PUT', '/departments', b)
+export const departmentDeleteOnServer = (name: string) => api<{ ok: true }>('POST', '/departments/delete', { name })
+export const departmentsOnServer = () => api<{ departments: SDepartment[]; titles: SDeptRow[]; canEdit: boolean }>('GET', '/departments')
 export const renameDeptOnServer = (kind: 'department' | 'designation', from: string, to: string) => api<{ moved: number }>('POST', '/departments/rename', { kind, from, to })
 
 /* ---------------- lead assignment rules (full test 9 Dec) ---------------- */
