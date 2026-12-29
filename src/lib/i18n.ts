@@ -60,6 +60,7 @@ import { CRM_AR } from './i18n-crm'
 import { READ_BILL_AR } from './i18n-readbill'
 import { CLASSIC_AR } from './i18n-classic'
 import { DEC27_AR } from './i18n-dec27'
+import { CASHVAT_AR } from './i18n-cashvat'
 export type Lang = 'en' | 'ar'
 let current: Lang = 'en'
 export const getLang = () => current
@@ -242,6 +243,7 @@ for (const [k, v] of Object.entries(R12_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(MOBILE_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(R13_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(R14_AR)) if (!(k in AR)) AR[k] = v
+for (const [k, v] of Object.entries(CASHVAT_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(R15_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(AUDIT_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(DN_AR)) if (!(k in AR)) AR[k] = v

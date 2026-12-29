@@ -1,6 +1,7 @@
 // UAT retest 11 Dec: on a posted invoice, "Used by Ledger entry JV-2026-00020" was a link that opened "Journal not found".
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import '../src/app.js' // first: it starts the whole app, whose parts need each other
 import { ledgerBlocker } from '../src/routes/records.js'
 
 test('a document\'s own posting is named, with no link to a journal screen that does not have it', () => {

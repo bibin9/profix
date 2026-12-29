@@ -1621,7 +1621,7 @@ test('masters on the server: stock categories and groups, your own list on items
   // cost centre for projects
   await page.goto('/#/finance/cost-centre-master')
   await expect(page.getByTestId('lm-cost_centre')).toContainText('Head Office')
-  await expect(page.getByTestId('lm-cost_centre')).toContainText('Sharjah')
+  await expect(page.getByTestId('lm-cost_centre')).toContainText('Warehouse') // a department's; a branch is not a cost centre (29 Dec)
   await page.getByTestId('lm-cost_centre-new').click()
   await page.getByTestId('lm-cost_centre-code').fill('prj')
   await page.getByTestId('lm-cost_centre-name').fill('Projects')
@@ -1670,7 +1670,7 @@ test('masters on the server: stock categories and groups, your own list on items
   await page.getByTestId('bank-iban').fill('AE07 0331 2345 6789 0123 457')
   await page.getByTestId('bank-swift').fill('EBILAEAD')
   await page.getByTestId('bank-br').selectOption('BR-DXB')
-  await page.getByTestId('bank-cc').selectOption('DXB')
+  await page.getByTestId('bank-cc').selectOption('SALES')
   await page.getByTestId('bank-ob').fill('25000')
   await page.getByTestId('bank-save').click()
   // a mistyped IBAN is caught
@@ -1826,7 +1826,7 @@ test('finance screens from the server books: the trial balance, profit and loss 
   await page.getByTestId('journal-new').click()
   const dr = page.locator('.drawer').last()
   await dr.getByTestId('jv-memo').fill('Accrued office rent December')
-  await dr.getByTestId('jv-cc').selectOption('DXB')
+  await dr.getByTestId('jv-cc').selectOption('SALES')
   await dr.getByRole('combobox', { name: 'Account line 1' }).selectOption('6100')
   await dr.getByTestId('jv-dr-0').fill('2500')
   await dr.getByRole('combobox', { name: 'Account line 2' }).selectOption('2300')
