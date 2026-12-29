@@ -615,6 +615,10 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Click Save.', see: 'The policy is a draft. It pays nothing yet.' },
       { do: 'Open it and click Activate.', see: 'Commission is worked out from its start date.' },
     ] },
+    { title: 'Copy or delete a policy', clicks: [
+      { do: 'Open the policy and click Copy at the top for a new one filled in from it.' },
+      { do: 'Delete is beside it while the policy is a draft.', see: 'A policy that was used is stopped with Stop using it, not deleted.' },
+    ] },
     { title: 'Test a policy', clicks: [
       { do: 'Click Test it on the policy or on its form, or Test and compare above the list.' },
       { do: 'Choose past sales and a period, or type sample sales.' },
@@ -622,7 +626,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Tick more than one policy to compare them.' },
     ] },
     { title: 'Change a policy that is in use', clicks: [
-      { do: 'Open the policy and click Change.' },
+      { do: 'Open the policy and click Edit at the top.' },
       { do: 'Change what you need, choose the first day of the month it applies from, and write the reason.' },
       { do: 'Click Save.', see: 'A new version. Commission already approved keeps its old version.' },
     ] },
@@ -689,6 +693,9 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Choose payroll or a payment voucher. For a voucher, choose the bank.' },
       { do: 'Untick anyone you do not pay now, then click Save.' },
       { do: 'Open the settlement and click Submit.', see: 'With payroll, it is on the next payroll run. With a voucher, it is paid and booked at once.' },
+    ] },
+    { title: 'Correct or delete a draft settlement', clicks: [
+      { do: 'Click the settlement, then Edit or Delete at the top.', see: 'Once it is submitted, neither is there: cancel it instead.' },
     ] },
     { title: 'Cancel a settlement', clicks: [
       { do: 'Click the settlement, then Cancel the settlement, and write the reason.' },
