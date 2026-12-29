@@ -44,20 +44,33 @@
   .card-head > .card-actions:has(> .ed-slots .btn) { flex: 1 1 100%; width: 100%; }
 }
 
-/* ---------- large entry popups ---------- */
-/* a popup that enters or changes a large record floats over the page, which stays in view and dimmed behind it, and takes nearly
-   the whole window; its form uses the width. On a phone it takes the whole screen. The same size as .drawer-quick-big (styles.css) */
-.modal.modal-entry { width: calc(100vw - 80px); max-width: none; height: calc(100% - 56px); max-height: none; margin: 28px auto 0; display: flex; flex-direction: column; }
-.modal.modal-entry > .modal-body { flex: 1 0 auto; }
-.modal.modal-entry > .modal-actions { border-top: 1px solid var(--line); padding-top: 12px; }
-.modal.modal-entry .form-grid { grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); }
-.modal.modal-entry .form-grid > * { min-width: 0; }
-@media (max-width: 760px) {
-  .drawer.drawer-quick.drawer-quick-big { width: 100%; height: 100%; margin: 0; border-radius: 0; box-shadow: none; }
-  .modal.modal-entry { width: 100%; height: 100%; margin: 0; border-radius: 0; }
-  .modal.modal-entry > .modal-actions { border-radius: 0; }
-  .modal.modal-entry .form-grid { grid-template-columns: minmax(0, 1fr); }
-}
+/* ---------- full-screen popups ---------- */
+/* 29 Dec (client): every popup takes the whole window, on a computer and a phone: Back and the title at the top, the buttons at the
+   bottom, and what it holds scrolls between them. The same as a "+ New" popup (.drawer-quick, styles.css) and a document. A plain
+   question stays small (.modal) and the batches of a line stay at the side (.modal-side). */
+.modal.modal-full { position: absolute; inset: 0; margin: 0; padding: 0; width: auto; max-width: none; height: auto; max-height: none; border-radius: 0; border: 0; box-shadow: none; overflow: hidden; display: flex; flex-direction: column; text-align: start; }
+.modal.modal-full > * { flex: none; }
+.modal.modal-full > .modal-head { position: sticky; top: 0; z-index: 3; background: inherit; align-items: center; padding: 14px 18px 12px; border-bottom: 1px solid var(--line); }
+.modal.modal-full > .modal-body { flex: 1 1 0; min-height: 0; overflow: auto; margin: 0; padding: 16px 18px; }
+.modal.modal-full > .modal-actions { position: sticky; bottom: 0; margin: 0; padding: 12px 18px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); border-radius: 0; }
+:is(.popup-back, .side-panel-head > .drawer-back) { display: inline-flex; align-items: center; gap: 4px; width: auto; flex: none; white-space: nowrap; padding: 0 10px 0 6px; font-weight: 600; font-size: 13px; color: var(--teal-2); }
+html[dir="rtl"] :is(.popup-back, .side-panel-head > .drawer-back) svg { transform: scaleX(-1); }
+.modal-head > .modal-help { position: static; flex: none; margin-inline-start: auto; }
+/* words and a box of their own keep a readable length; a grid of boxes and a table use the width */
+.modal.modal-full .form-grid { grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); }
+.modal.modal-full .form-grid > * { min-width: 0; }
+.modal.modal-full .modal-body :is(p, ul, ol, .notice, .info-note) { max-width: 960px; }
+.modal.modal-full .modal-body :is(.cp-grid, .field:not(.form-grid .field)) { max-width: 720px; }
+/* email, WhatsApp, editions and a new company have headings of their own; the whole of them scrolls */
+.modal.modal-full:is(.wa-modal, .signup, .ed-modal) { padding: 16px 18px; }
+.modal.modal-full.wa-modal { overflow: auto; }
+.modal.modal-full.wa-modal > .modal-body { flex: 1 0 auto; display: flex; flex-direction: column; padding: 0; margin: 10px 0 0; overflow: visible; }
+.modal.modal-full.wa-modal .modal-foot { margin-top: auto; padding-top: 12px; }
+.wa-modal-head > h2, .signup-head > div { flex: 1; min-width: 0; }
+.fp-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
+/* a card gives what it holds a margin at the sides; a popup drawn inside one still reaches the edges of the window */
+.modal-wrap, .drawer-wrap { margin: 0 !important; }
+.modal.modal-full > :is(.signup-body, .ed-scroll) { flex: 1 1 0; min-height: 0; overflow: auto; }
 
 /* 28 Dec, Copy on every document: on a phone the note at the top of a copy keeps its icon beside the words, and a fourth
    button (Preview, Email, WhatsApp, Copy) makes two rows of two instead of one alone on its row */
@@ -79,6 +92,9 @@
 @media (max-width: 760px) {
   .modal-head { flex-wrap: wrap; }
   .modal-head > h2 { flex: 1 1 100%; }
+  /* Back and ? on the first row, the title under them, as in a panel */
+  .modal-full > .modal-head > :not(.popup-back, .modal-help) { order: 1; }
+  .modal-full > .modal-head { row-gap: 6px; }
   .modal-head > .drawer-top-actions { flex: 1 1 100%; }
   .modal-head > .drawer-top-actions > .btn { flex: 1 1 auto; justify-content: center; min-height: 44px; }
 }

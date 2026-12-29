@@ -3,7 +3,7 @@ import { forgetBranches } from './branch-memory'
 import { get, go, list, post, ready, shot, signIn, today, uniq } from './acceptance-helpers'
 
 /* Client, 27 Dec: Edit always in the same place and the same colour, Delete the same; both on every entry screen while they are a
-   valid step; and every large entry popup floats large over the page behind it (a small one, like a category, stays small). */
+   valid step; and every entry popup takes the whole window (29 Dec). */
 test.use({ actionTimeout: 10_000 })
 test.describe.configure({ timeout: 240_000 })
 test.beforeEach(() => forgetBranches())
@@ -65,15 +65,14 @@ for (const [size, view] of [['desktop', DESK], ['phone', PHONE]] as const) test(
   expect(edits[0]!.bg).not.toBe(dels[0]!.bg)
 })
 
-test('a large entry popup floats large over the page, and fills a phone; a small one stays small', async ({ page }) => {
+test('every entry popup takes the whole window, on a desktop and a phone', async ({ page }) => {
   await signIn(page, 'layla')
   const { so, po } = await records(page)
-  /** floats: 40px of the page behind stays in view each side on a computer; a phone, and a record's own screen, use every pixel */
-  const large = async (sel: string, name: string, floats = true) => {
+  const large = async (sel: string, name: string, popup = true) => {
     for (const [size, view] of [['desktop', DESK], ['phone', PHONE]] as const) {
-      await page.setViewportSize(view); const b = page.locator(sel).last(), rim = floats && size === 'desktop' ? [40, 28] : [0, 0]; await expect(b).toBeVisible()
-      await expect.poll(async () => { const r = (await b.boundingBox())!; return [r.x, r.width].map(Math.round) }, { message: name }).toEqual([rim[0], view.width - 2 * rim[0]!])
-      if (floats) expect(Math.round((await b.boundingBox())!.height), name).toBe(view.height - 2 * rim[1]!)
+      await page.setViewportSize(view); const b = page.locator(sel).last(); await expect(b).toBeVisible()
+      await expect.poll(async () => { const r = (await b.boundingBox())!; return [r.x, r.width].map(Math.round) }, { message: name }).toEqual([0, view.width])
+      if (popup) expect(Math.round((await b.boundingBox())!.height), name).toBe(view.height)
       await shot(page, `large-${size}-${name}`)
     }
     await page.setViewportSize(DESK)
@@ -90,8 +89,7 @@ test('a large entry popup floats large over the page, and fills a phone; a small
   await pop.getByTestId('drawer-close').click(); await expect(page.locator('.drawer-quick')).toHaveCount(0); await expect(page.getByTestId('so-customer')).toBeVisible()
   // popups on a page
   await go(page, '/#/settings/users'); await page.getByRole('button', { name: /Add user/ }).first().click(); await large('.modal', 'add-user')
-  await go(page, '/#/inventory/categories'); await page.getByRole('button', { name: /New category/ }).first().click(); await expect(page.locator('.modal')).toBeVisible()
-  expect((await page.locator('.modal').boundingBox())!.width, 'a category stays a small popup').toBeLessThan(600); await shot(page, 'small-new-category')
+  await go(page, '/#/inventory/categories'); await page.getByRole('button', { name: /New category/ }).first().click(); await large('.modal', 'new-category')
   expect(po.id).toBeTruthy()
 })
 
