@@ -22,6 +22,13 @@ const on = (page: Page) => page.evaluate(() => (document.activeElement as HTMLEl
 const at = (page: Page, id: string) => expect.poll(() => on(page), { message: `cursor on ${id}` }).toBe(id)
 const open = async (page: Page, route: string, button: RegExp) => { await page.goto(route); await page.getByRole('button', { name: button }).first().click(); await expect(drawer(page).getByTestId('line-add-item')).toBeVisible() }
 
+/** To the lines of a new form: without a document to start from, and on a bill by items (it opens on Match a purchase order when an order waits for its bill). */
+const toItems = async (page: Page) => {
+  const alone = page.getByTestId('pick-without-btn'), items = page.getByTestId('bill-mode-items'), add = page.getByTestId('line-add-item')
+  await expect(alone.or(items).or(add).first()).toBeVisible(); if (await alone.isVisible()) await alone.click()
+  await expect(items.or(add).first()).toBeVisible(); if (await items.isVisible()) await items.click()
+}
+
 test.describe.configure({ mode: 'default' })
 test.beforeEach(() => forgetBranches())
 
@@ -112,7 +119,7 @@ for (const [who, route, button, tag] of [
 ] as const) test(`${tag} (${who}): two items one after the other from the keyboard`, async ({ page }) => {
   await signIn(page, who); await page.goto(route); await page.getByTestId(button).click()
   // a receipt asks first what it is made from
-  const alone = page.getByTestId('pick-without-btn'); await expect(alone.or(page.getByTestId('line-add-item')).first()).toBeVisible(); if (await alone.isVisible()) await alone.click()
+  await toItems(page)
   await expect(page.getByTestId('line-add-item').last()).toBeVisible()
   // a request for quotation and a material request are written on their list, not in a panel
   const d = page.locator('body')
@@ -290,7 +297,7 @@ for (const [who, route, button, tag] of [
   await page.setViewportSize({ width: 1024, height: 768 }) // a small Mac window
   await signIn(page, who); await page.goto(route)
   await (typeof button === 'string' ? page.getByTestId(button) : page.getByRole('button', { name: button }).first()).click()
-  const alone = page.getByTestId('pick-without-btn'); await expect(alone.or(page.getByTestId('line-add-item')).first()).toBeVisible(); if (await alone.isVisible()) await alone.click()
+  await toItems(page)
   await page.getByTestId('line-add-item').last().focus()
   await type(page, A); await key(page, 'Enter'); await at(page, `desc-${A}`)
   // every stop from the quantity to the end of the line, buttons too: Enter starts the new line, Backspace takes it away again
@@ -381,7 +388,7 @@ for (const [who, route, button, tag] of [
 ] as const) test(`Backspace, ${tag} (${who}): price to quantity to description, each cleared, and Ctrl+Z brings them back`, async ({ page }) => {
   await signIn(page, who); await page.goto(route)
   await (typeof button === 'string' ? page.getByTestId(button) : page.getByRole('button', { name: button }).first()).click()
-  const alone = page.getByTestId('pick-without-btn'); await expect(alone.or(page.getByTestId('line-add-item')).first()).toBeVisible(); if (await alone.isVisible()) await alone.click()
+  await toItems(page)
   await page.getByTestId('line-add-item').last().focus(); await type(page, A); await key(page, 'Enter'); await at(page, `desc-${A}`)
   await type(page, 'White'); await key(page, 'Tab'); await type(page, '5'); await key(page, 'Tab'); await at(page, `uom-${A}`); await key(page, 'Tab'); await at(page, `amt-${A}`); await type(page, '12')
   const amt = page.getByTestId(`amt-${A}`), qty = page.getByTestId(`qty-${A}`), desc = page.getByTestId(`desc-${A}`)

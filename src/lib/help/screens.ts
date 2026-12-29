@@ -406,6 +406,17 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Choose Expiring soon or Expired to see what needs action.' },
       { do: 'Click a lot to see where it is and which deliveries used it.' },
     ] },
+    { title: 'Enter the batches of a line', clicks: [
+      { do: 'On a goods receipt, a purchase bill or any form that brings stock in, type the quantity of the item and click Enter batch under it.', see: 'A panel opens at the side, or from the bottom on a phone. The line itself stays one short row.' },
+      { do: 'Type the batch number, the made-on date and the expiry.' },
+      { do: 'The goods came in several batches? Click Add another batch and give each its own quantity and dates.', see: 'The panel adds the batches up against the quantity of the line and marks the one that expires first.' },
+      { do: 'Click Done.', see: 'The line shows the batch, or how many there are, such as 3 batches.' },
+    ] },
+    { title: 'Choose the batches of a sale', clicks: [
+      { do: 'Leave the button under the quantity on Auto and the batch that expires first goes.' },
+      { do: 'To send another one, click that button and click Sell from this, or type how much to take from each batch.' },
+      { do: 'Click Use these batches.', see: 'The line shows what you chose. Nearest expiry first in the panel goes back to Auto.' },
+    ] },
   ], terms: ['Batch / lot'] },
   'inventory:serials': { purpose: 'Every unit of serial-tracked items: where it is, who bought it and whether it is still under warranty.', steps: [
     { title: 'Find a unit', clicks: [

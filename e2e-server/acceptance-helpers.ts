@@ -75,3 +75,30 @@ export const makeKeeper = async (browser: Browser) => {
   } else expect(u.status(), await u.text()).toBe(409)
   await page.close()
 }
+
+/* 29 Dec: a line shows its batches as one button; the boxes are in a panel it opens. */
+const BATCH_BOX = /^(po|line|review-extra|review|grn-multi|count)-(batch|lotqty|mfg|exp-missing|exp|lot-add|lot-drop|lot-sum|lot)-(.+)$/
+const inBatchPanel = (id: string) => { const m = id === `${id}`.replace(/-lot-(gap|open).*$/, '') ? BATCH_BOX.exec(id) : null; return m && !/^(gap|open-)/.test(m[3]!) ? { start: m[1]!, line: m[3]!.replace(/-eq$/, '') } : null }
+/** Done on the batch panel, if one is open. */
+export const batchesDone = async (page: Page) => { const b = page.getByTestId('batch-enter-done'); if (await b.isVisible()) { await b.click(); await expect(b).toHaveCount(0) } }
+/** The batch panel of one line: opened with the line's button, unless it is open. Any box's test id will do. */
+export const openBatches = async (page: Page, boxId: string) => {
+  const m = inBatchPanel(boxId); if (!m) throw new Error(`${boxId} is not in a batch panel`)
+  const short = m.line.replace(/-\d$/, ''), open = (l: string) => page.getByTestId(`${m.start}-lot-${l}`)
+  if (await open(m.line).isVisible() || await open(short).isVisible()) return
+  await batchesDone(page)
+  const btn = page.getByTestId(`${m.start}-lot-open-${m.line}`).or(page.getByTestId(`${m.start}-lot-open-${short}`))
+  await btn.click(); await expect(page.getByTestId('batch-enter')).toBeVisible()
+}
+/** A test id, used the way a person does: acting on a batch box opens its line's panel first, acting on anything else presses Done first. */
+export const at = (page: Page, id: string) => {
+  const l = page.getByTestId(id), box = inBatchPanel(id), own = /^batch-enter/.test(id)
+  for (const k of ['click', 'fill', 'check', 'selectOption', 'boundingBox', 'evaluate', 'scrollIntoViewIfNeeded'] as const) {
+    const was = (l[k] as (...a: unknown[]) => Promise<unknown>).bind(l)
+    ;(l as unknown as Record<string, unknown>)[k] = async (...a: unknown[]) => { if (box) await openBatches(page, id); else if (!own && /^(click|fill|check|selectOption)$/.test(k)) await batchesDone(page); return was(...a) }
+  }
+  return l
+}
+/** The batches of a saved document's line that has several: its button lists them, with this test id on each. */
+export const openBatchList = async (page: Page, id: string) => { await page.getByTestId(`${id}-open`).first().click(); await expect(page.getByTestId('batch-list')).toBeVisible() }
+export const closeBatchList = async (page: Page) => { await page.getByTestId('batch-list-close').click(); await expect(page.getByTestId('batch-list')).toHaveCount(0) }

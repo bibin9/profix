@@ -3,6 +3,7 @@ import { billForOrder } from './pick-order'
 import { completeTax, partyTab } from './party-helpers'
 import { switchToFourMenus } from './menu-view'
 import { addItem } from './add-item'
+import { at, batchesDone } from './acceptance-helpers'
 
 // item catalogue (BR-15): a new item needs its brand; the brand these scripts pick is added once, before they run
 test.beforeAll(async ({ playwright }) => {
@@ -1549,10 +1550,10 @@ test('opening stock page and goods receipt with batches on the server: several i
   await signInMarwa(page, 'yousuf')
   await page.goto('/#/procurement/orders')
   await page.getByRole('row', { name: new RegExp(po.docNo) }).first().click()
-  await page.getByTestId('po-batch-CRT-1').fill('c-2502')
-  await page.getByTestId('po-mfg-CRT-1').fill('2026-10-01')
-  await page.getByTestId('po-exp-CRT-1').fill('2027-10-01')
-  await shot(page, 'srv-70-receive-with-batch')
+  await at(page, 'po-batch-CRT-1').fill('c-2502')
+  await at(page, 'po-mfg-CRT-1').fill('2026-10-01')
+  await at(page, 'po-exp-CRT-1').fill('2027-10-01')
+  await shot(page, 'srv-70-receive-with-batch'); await batchesDone(page)
   await page.getByTestId('po-receive').click()
   await page.getByTestId('review-post').click()
   await expect(page.locator('.toast').last()).toContainText('Goods received into Sharjah Branch Warehouse')
