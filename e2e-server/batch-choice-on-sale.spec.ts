@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { forgetBranches } from './branch-memory'
 import { addItem } from './add-item'
-import { get, go, kept, KEEPER, KPW, list, makeKeeper, openRow, post, shot, signIn, submit, uniq } from './acceptance-helpers'
+import { at, closeBatchList, get, go, KEEPER, kept, KPW, list, makeKeeper, openBatches, openBatchList, openRow, post, shot, signIn, submit, uniq } from './acceptance-helpers'
 
 /* 27 Dec (client: "an item is held in 3 batches: I must be able to select the one about to expire, it must be on top, and it must be
    sold from that batch; the stock kept that way, this many gone from it, this many left in the other"). The batch is chosen
@@ -18,7 +18,6 @@ const plain = 'LED-12', SOON = `SOON-${n}`, MID = `MID-${n}`, LATE = `LATE-${n}`
 const left = async (page: Page, wh: string) => Object.fromEntries((await list(page, `/stock/batches?all=1&sku=${glue}&wh=${wh}`)).map(b => [b.batchNo, Number(b.onHand)]))
 /** What each batch lost while f ran. */
 const taken = async (page: Page, wh: string, f: () => Promise<unknown>) => { const was = await left(page, wh); await f(); const now = await left(page, wh); return Object.fromEntries(Object.keys(was).map(k => [k, was[k]! - (now[k] ?? 0)]).filter(x => x[1])) }
-const at = (page: Page, id: string) => page.getByTestId(id)
 const open = async (page: Page, start: string, id = glue) => { await at(page, `${start}-pick-${id}`).click(); await expect(at(page, 'batch-pick')).toBeVisible(); await expect(at(page, `batch-row-${SOON}`)).toBeVisible() }
 const use = async (page: Page, start: string, batch: string, id = glue) => { await open(page, start, id); await at(page, `batch-use-${batch}`).click(); await expect(at(page, 'batch-pick')).toHaveCount(0); await expect(at(page, `${start}-picked-${id}`)).toContainText(batch) }
 const newOrder = async (page: Page, wh: string, qty: number) => {
@@ -43,7 +42,7 @@ test.beforeAll(async ({ browser }) => {
 test('Sales: the batches of an item, the one that expires first on top; the order is sold from the one chosen', async ({ page }) => {
   await signIn(page, 'aisha'); await newOrder(page, DXB, 8); await addItem(page, plain); await addItem(page, fit)
   // without a choice the nearest expiry goes, and the button says so; an item without batches and a service have no button
-  await expect(at(page, `line-picked-${glue}`)).toContainText(SOON); await expect(at(page, `line-pick-${glue}`)).toContainText('Nearest expiry first')
+  await expect(at(page, `line-picked-${glue}`)).toContainText(SOON); await expect(at(page, `line-pick-${glue}`)).toHaveAttribute('title', /Nearest expiry first/)
   await expect(at(page, `line-pick-${plain}`)).toHaveCount(0); await expect(at(page, `line-pick-${fit}`)).toHaveCount(0)
   await at(page, `line-pick-${glue}`).scrollIntoViewIfNeeded(); await shot(page, '01-sales-order-line')
   await open(page, 'line')
@@ -65,19 +64,19 @@ test('Sales: Edit order opens with the batch chosen, and it can be changed', asy
   await signIn(page, 'aisha'); await openRow(page, '/#/sales/orders', soNo); await at(page, 'so-amend').click()
   await expect(at(page, `line-picked-${glue}`)).toContainText(LATE); await open(page, 'line'); await at(page, `batch-qty-${LATE}`).fill('7'); await at(page, `batch-qty-${MID}`).fill('5')
   await expect(at(page, 'batch-pick-sum')).toContainText('12 of 12'); await shot(page, '05-sales-split-two-batches'); await at(page, 'batch-pick-save').click()
-  await expect(at(page, `line-picked-${glue}`)).toHaveCount(2); await at(page, 'so-amend-save').click(); await expect(at(page, `so-batch-${glue}`)).toHaveCount(2)
+  await expect(at(page, `line-picked-${glue}`)).toHaveText(/2 batches/); await at(page, 'so-amend-save').click(); await openBatchList(page, `so-batch-${glue}`); await expect(at(page, `so-batch-${glue}`)).toHaveCount(2)
 })
 
 test('Dubai storekeeper: the delivery note opens with the batches of the order; part of it, then the rest', async ({ page }) => {
   await signIn(page, KEEPER, KPW); await openRow(page, '/#/sales/orders', soNo); await at(page, 'so-send-dn').click()
-  await expect(at(page, `review-picked-${glue}`)).toHaveCount(2); await expect(at(page, `review-pick-${plain}`)).toHaveCount(0)
-  await at(page, `review-qty-${glue}`).fill('9'); await expect(at(page, `review-picked-${glue}`).last()).toContainText(`${LATE} × 4`); await shot(page, '06-storekeeper-review')
-  await at(page, 'review-post').click(); await kept(page, '07-storekeeper-delivery'); await expect(at(page, `pdraft-lot-${glue}`)).toHaveCount(2)
+  await expect(at(page, `review-picked-${glue}`)).toHaveText(/2 batches/); await expect(at(page, `review-pick-${plain}`)).toHaveCount(0)
+  await at(page, `review-qty-${glue}`).fill('9'); await expect(at(page, `review-pick-${glue}`)).toHaveAttribute('title', new RegExp(`${LATE} × 4`)); await shot(page, '06-storekeeper-review')
+  await at(page, 'review-post').click(); await kept(page, '07-storekeeper-delivery'); await openBatchList(page, `pdraft-lot-${glue}`); await expect(at(page, `pdraft-lot-${glue}`)).toHaveCount(2); await shot(page, '07b-storekeeper-draft-batches'); await closeBatchList(page)
   // Edit on the draft keeps them
-  await at(page, 'pdraft-edit').click(); await expect(at(page, `review-picked-${glue}`)).toHaveCount(2); await at(page, 'review-post').click(); await kept(page, '07-storekeeper-delivery-again')
+  await at(page, 'pdraft-edit').click(); await expect(at(page, `review-picked-${glue}`)).toHaveText(/2 batches/); await at(page, 'review-post').click(); await kept(page, '07-storekeeper-delivery-again')
   let dn = ''
   expect(await taken(page, DXB, async () => { dn = await submit(page, '08-storekeeper-delivery') })).toEqual({ [MID]: 5, [LATE]: 4 })
-  await openRow(page, '/#/sales/delivery-notes', dn); await expect(at(page, 'dn-lines')).toContainText(`${LATE} × 4`); await at(page, 'dn-lines').scrollIntoViewIfNeeded(); await shot(page, '09-delivery-note-batches')
+  await openRow(page, '/#/sales/delivery-notes', dn); await expect(at(page, 'dn-batch-0-open')).toHaveAttribute('title', new RegExp(`${LATE}.*× 4`)); await at(page, 'dn-lines').scrollIntoViewIfNeeded(); await shot(page, '09-delivery-note-batches')
   // the rest: what is left of the choice comes by itself, and going back to the nearest expiry names that batch
   await openRow(page, '/#/sales/orders', soNo); await at(page, 'so-send-dn').click(); await expect(at(page, `review-picked-${glue}`)).toContainText(LATE)
   await open(page, 'review'); await at(page, 'batch-pick-auto').click(); await expect(at(page, `review-picked-${glue}`)).toContainText(SOON)
@@ -94,7 +93,7 @@ test('Owner: deliver and invoice together from the batch about to expire', async
 
 test('Owner and Finance: a direct invoice over two batches; Edit on the posted invoice shows them', async ({ page }) => {
   await signIn(page, 'layla'); await go(page, '/#/sales/invoices'); await at(page, 'inv-new').click(); await at(page, 'so-customer').selectOption(cust); await at(page, 'so-wh').selectOption(DXB); await addItem(page, glue); await at(page, `qty-${glue}`).fill('12')
-  await expect(at(page, `line-picked-${glue}`)).toHaveCount(2) // more than the soonest has: the rest from the next
+  await expect(at(page, `line-picked-${glue}`)).toHaveText(/2 batches/) // more than the soonest has: the rest from the next
   await use(page, 'line', MID); await shot(page, '13-owner-direct-invoice'); await at(page, 'inv-save').click(); await kept(page, '14-owner-direct-invoice')
   let no = ''; expect(await taken(page, DXB, async () => { no = await submit(page, '14-owner-direct-invoice') })).toEqual({ [MID]: 12 })
   // Finance may not deliver goods, so the invoice that sent them is the Owner's to change, and the screen says why

@@ -23,7 +23,9 @@ export const EXPIRY_AR: Record<string, string> = {
   '{sku}: enter the number of batch {n}, or remove it.': '{sku}: أدخل رقم الدفعة {n} أو أزلها.', '{sku}: batch {no} is entered twice.': '{sku}: الدفعة {no} مُدخلة مرتين.',
   '{sku}: enter the expiry date of batch {no}.': '{sku}: أدخل تاريخ انتهاء الدفعة {no}.', '{sku}: enter how many came in batch {no}.': '{sku}: أدخل الكمية الواردة من الدفعة {no}.',
   '{sku}: the batches add up to {a}, more than the {b} coming in.': '{sku}: مجموع الدفعات {a} وهو أكثر من {b} الواردة.', '{sku}: the batches add up to {a} of {b}.': '{sku}: مجموع الدفعات {a} من {b}.',
-  'Click Edit to enter the batch under the quantity, then save and submit again.': 'اضغط تعديل لإدخال الدفعة تحت الكمية، ثم احفظ وأرسل من جديد.',
+  'Click Edit to enter the batch with the button under the quantity, then save and submit again.': 'اضغط تعديل لإدخال الدفعة بالزر الذي تحت الكمية، ثم احفظ وأرسل من جديد.',
+  // 29 Dec: a line's batches behind one button, in a panel
+  'Auto': 'تلقائي', 'Batches of {sku}': 'دفعات {sku}', '{n} batches': '{n} دفعات', 'Enter batch': 'أدخل الدفعة', '{n} coming in': '{n} واردة',
   'Date missing': 'التاريخ ناقص', '{list}: date missing': '{list}: التاريخ ناقص', 'Add date': 'إضافة التاريخ', 'Save date': 'حفظ التاريخ', '{doc} expiry: {name}': 'انتهاء {doc}: {name}', '{doc} for {name}: expiry {date} saved.': '{doc} لـ {name}: حُفظ تاريخ الانتهاء {date}.',
   'Number on the document': 'الرقم على المستند', 'Expires on': 'ينتهي في', 'Leave blank to keep the number on file': 'اتركه فارغاً للإبقاء على الرقم المحفوظ',
   'Added as {no}, joining today and paid in cash. Add the bank, labour card, and visa and passport expiry on the employee.': 'أُضيف برقم {no}، يلتحق اليوم ويُدفع له نقداً. أضف البنك وبطاقة العمل وتاريخي انتهاء التأشيرة وجواز السفر على سجل الموظف.',

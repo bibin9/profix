@@ -106,6 +106,8 @@ export const HELP_ASK_AR: Record<string, string> = {
   'Tell the item what each pack holds once. After that pick CTN or BOX on any line.': 'حدد مرة واحدة في الصنف ما تحتويه كل عبوة. بعد ذلك اختر CTN أو BOX في أي بند.',
   'Which batch is sold first?': 'أي دفعة تُباع أولاً؟',
   'The batch that expires first goes by itself, and never an expired one. The seller can pick another batch on the line. Batches & Expiry shows what is left of each.': 'تُصرف تلقائياً الدفعة التي تنتهي صلاحيتها أولاً، ولا تُصرف دفعة منتهية أبداً. ويمكن للبائع اختيار دفعة أخرى في البند. تعرض شاشة الدفعات والصلاحية المتبقي من كل دفعة.',
+  'How do I enter several batches on one line?': 'كيف أدخل عدة دفعات في بند واحد؟',
+  'Click the batch button under the quantity. A panel opens where each batch gets its own number, quantity and expiry, and the line stays one row.': 'انقر زر الدفعة تحت الكمية. تفتح لوحة تعطي فيها كل دفعة رقمها وكميتها وتاريخ انتهائها، ويبقى البند في صف واحد.',
   'How do I add a brand, a division or a department?': 'كيف أضيف علامة تجارية أو قسماً أو إدارة؟',
   'On the item form open the Brand list and choose + New. Division and Department are on the same form, under More.': 'في نموذج الصنف افتح قائمة العلامة التجارية واختر + جديد. القسم والإدارة في النموذج نفسه تحت المزيد.',
   'How do I add an item category or a subcategory?': 'كيف أضيف فئة أصناف أو فئة فرعية؟',
