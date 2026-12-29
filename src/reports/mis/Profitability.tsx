@@ -284,7 +284,8 @@ function DimensionView({ ctx, spec }: { ctx: Ctx; spec: DimSpec }) {
   const shown = sorted.slice(0, 12)
   const rest = sorted.length - shown.length
   const open = (r: Row) => {
-    const [k1, k2] = String(r.key).split('|')
+    // only a split table has two names in one key; one name may hold a | of its own
+    const [k1, k2] = two ? String(r.key).split('|') : [String(r.key)]
     if (spec.field === 'invoiceId') { if (!k1.startsWith('cn:')) ctx.openDrawer({ kind: 'invoice', id: k1 }); return }
     if (two && k2 !== undefined) { const nm = String(r.label).split(' › '); ctx.set({ where: [...s.where.filter(w => w.field !== spec.field && w.field !== spec.second!.field), { field: spec.field, value: k1, label: nm[0] }, { field: spec.second!.field, value: k2, label: nm[1] ?? k2 }], view: 'line', trail: [...s.trail, { view: s.view, label: ctx.view.name }] }); return }
     drill(spec.field, k1, String(r.label), spec.next ?? 'line')

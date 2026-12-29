@@ -625,6 +625,7 @@ export interface Bill {
   /** Server: what the bill pays for, from its lines. 'goods' are items bought straight on the bill (they come into stock),
    *  'expense' is account lines only, 'mixed' is both; 'receipt' bills a goods receipt (receiptNo), 'order' a purchase order. */
   source?: 'order' | 'receipt' | 'goods' | 'expense' | 'mixed'; receiptNo?: string
+  /** Server: the items on its lines, each once, so a report can find a bill by item or brand (29 Dec). */ skus?: string[]
 }
 /** Post-dated cheque: received from a customer or issued to a supplier, held until its date. */
 export type PDCStatus = 'In hand' | 'Deposited' | 'Cleared' | 'Bounced' | 'Issued' | 'Cancelled'

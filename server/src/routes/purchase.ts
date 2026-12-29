@@ -1594,7 +1594,9 @@ export async function purchaseRoutes(app: FastifyInstance) {
               (SELECT min(g.doc_no) FROM purchase_bill_line l JOIN goods_receipt g ON g.company_id=l.company_id AND g.id=l.receipt_id
                 WHERE l.company_id=b.company_id AND l.bill_id=b.id) AS "receiptNo",
               -- 14 Dec: every order the bill pays for (more than one when several orders were billed together)
-              ARRAY(SELECT DISTINCT COALESCE(l.po_id, b.po_id) FROM purchase_bill_line l WHERE l.company_id=b.company_id AND l.bill_id=b.id AND l.po_line_no IS NOT NULL) AS "poIds"
+              ARRAY(SELECT DISTINCT COALESCE(l.po_id, b.po_id) FROM purchase_bill_line l WHERE l.company_id=b.company_id AND l.bill_id=b.id AND l.po_line_no IS NOT NULL) AS "poIds",
+              -- 29 Dec (Delmon's required reports): the items on it, so a report finds a bill by item or brand
+              ARRAY(SELECT DISTINCT l.sku FROM purchase_bill_line l WHERE l.company_id=b.company_id AND l.bill_id=b.id AND l.sku IS NOT NULL) AS skus
          FROM purchase_bill b JOIN party s ON s.company_id=b.company_id AND s.id=b.supplier_id
         WHERE b.company_id=$1 AND ($2::text IS NULL OR b.supplier_id=$2) AND ($3::boolean IS NULL OR (b.paid < b.total) = $3)${roleDocsSql(p, 'b')}
         ORDER BY b.due_date, b.doc_no`, [p.companyId, q.supplierId ?? null, q.open == null ? null : q.open === 'true'])).rows
