@@ -130,6 +130,8 @@ export const HELP_ASK_AR: Record<string, string> = {
   'Customer Balances shows what each customer owes. Receivables Ageing shows how late it is.': 'تعرض أرصدة العملاء ما على كل عميل، ويعرض تقرير أعمار الذمم المدينة مدة التأخير.',
   'How do I send a statement of account?': 'كيف أرسل كشف حساب؟',
   'Pick the customer and the dates, then print it or send it.': 'اختر العميل والتواريخ، ثم اطبعه أو أرسله.',
+  'How do I move a ledger account to another group?': 'كيف أنقل حساباً إلى مجموعة أخرى؟',
+  'Open it in Chart of Accounts and choose any group under Under (group). Its nature follows the group, and past reports show it there too.': 'افتحه في دليل الحسابات واختر أي مجموعة من تحت (المجموعة). تتبع طبيعته المجموعة، وتظهره التقارير السابقة هناك أيضاً.',
   'How do I make a journal entry?': 'كيف أنشئ قيد يومية؟',
   'Use it only for accruals and corrections without a document. Debits must equal credits.': 'استخدمه فقط للاستحقاقات والتصحيحات التي ليس لها مستند. يجب أن يتساوى المدين والدائن.',
   'How do I reconcile the bank?': 'كيف أسوّي البنك؟',

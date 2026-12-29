@@ -7,7 +7,7 @@ import { PostingError, VAT_RATE, docFx, inheritFx, assertVatOpen, deliveriesOf, 
 import { addDays, daysBetween, fmtAED, round2, today, uid } from './util'
 import { ADV_ACC, termsOnCreate } from './terms'
 import { RETAINER_ACC } from './books'
-import { isDirectExpense } from './coa'
+import { groupById, isDirectExpense, rootOf } from './coa'
 
 const fail = (msg: string): never => { throw new PostingError(msg) }
 
@@ -269,13 +269,18 @@ export function trialBalance(idx: Index, entries: JournalEntry[], asOf: string) 
 
 /** Income outside trading (other income, exchange gains and losses, discounts received: 4100 and up), as the server's P&L shows it. An
  *  account an item keeps its sales on is trading whatever its code. */
-export const isOtherIncome = (a: { code: string; type: string; itemUse?: string[] }) => a.type === 'Income' && a.code >= '4100' && !a.itemUse?.some(k => k === 'sales' || k === 'sales_return')
+export const isOtherIncome = (d: Data, a: Account) => {
+  if (a.type !== 'Income' || a.itemUse?.some(k => k === 'sales' || k === 'sales_return')) return false
+  // a group chosen for it decides (Sales Accounts and Direct Incomes are trading); without one, its code does
+  const g = groupById(d, a.groupId)
+  return g?.type === 'Income' ? !['g-sales', 'g-direct-inc'].includes(rootOf(d, g.id)?.id ?? '') : a.code >= '4100'
+}
 export function profitAndLoss(idx: Index, entries: JournalEntry[], from: string, to: string, o: { otherIncome?: boolean } = {}) {
   const b = balances(idx, entries, from, to)
   const pick = (t: Account['type']) => idx.data.accounts.filter(a => a.type === t).map(a => ({ code: a.code, name: a.name, amount: round2(t === 'Income' ? -(b.get(a.code)?.net ?? 0) : b.get(a.code)?.net ?? 0) })).filter(r => r.amount)
   const allIncome = pick('Income'), exp = pick('Expense')
   // with otherIncome, non-trading income comes below gross profit (server build); otherwise all income is revenue (demo)
-  const outside = new Set(o.otherIncome ? idx.data.accounts.filter(isOtherIncome).map(a => a.code) : [])
+  const outside = new Set(o.otherIncome ? idx.data.accounts.filter(a => isOtherIncome(idx.data, a)).map(a => a.code) : [])
   const other = allIncome.filter(r => outside.has(r.code)), income = allIncome.filter(r => !outside.has(r.code))
   // cost of sales: accounts under Purchase Accounts or Direct Expenses (by default every 5xxx account)
   const direct = new Set(idx.data.accounts.filter(a => isDirectExpense(idx.data, a)).map(a => a.code))
