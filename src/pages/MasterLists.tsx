@@ -113,13 +113,13 @@ function ServerDepartmentsPage() {
         actions={edit ? <Btn variant="primary" icon={<Plus size={16} />} onClick={() => setAdding(true)} data-testid="dept-new">New department</Btn> : undefined} />
       <div className="ms-two">
         <Section title="Departments">
-          <div data-testid="dept-list"><DataTable tools compact cols={[{ key: 'name', label: 'Department' }, { key: 'n', label: 'People', type: 'num' }, { key: 'pay', label: 'Monthly pay', type: 'aed' },
+          <div data-testid="dept-list"><DataTable tools compact phoneStack cols={[{ key: 'name', label: 'Department' }, { key: 'n', label: 'People', type: 'num' }, { key: 'pay', label: 'Monthly pay', type: 'aed' },
             { key: 'head', label: 'Head' }, { key: 'cc', label: 'Cost centre' }, { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> },
             { key: 'act', label: '', noSort: true, noCsv: true, render: r => r.can ? <button className="link small" onClick={() => setOpen(d!.departments.find(x => x.name === r.name)!)} data-testid={`dept-${String(r.name).replace(/\W+/g, '-')}-edit`}>{t('Edit')}</button> : null }]}
             rows={(d?.departments ?? []).map(x => ({ _id: x.name, name: x.name, n: x.people, pay: Number(x.pay), head: x.head ?? '', cc: x.costCentreName ?? x.costCentre ?? '', status: x.active ? 'Active' : 'Inactive', can: x.actions.includes('edit') }))} empty={d ? 'No departments yet.' : 'Loading…'} /></div>
         </Section>
         <Section title="Job titles">
-          <div data-testid="title-list"><DataTable tools compact cols={[{ key: 'name', label: 'Job title' }, { key: 'dept', label: 'Department' }, { key: 'n', label: 'People', type: 'num' },
+          <div data-testid="title-list"><DataTable tools compact phoneStack cols={[{ key: 'name', label: 'Job title' }, { key: 'dept', label: 'Department' }, { key: 'n', label: 'People', type: 'num' },
             { key: 'act', label: '', noSort: true, noCsv: true, render: r => edit ? <Rename what={String(r.name)} testid={`title-${String(r.name).replace(/\W+/g, '-')}`} onSave={to => rename('designation', String(r.name), to)} /> : null }]}
             rows={(d?.titles ?? []).map(x => ({ _id: x.name, name: x.name, dept: x.departments.join(', '), n: x.people }))} empty={d ? 'No employees yet.' : 'Loading…'} /></div>
         </Section>

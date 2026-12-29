@@ -121,7 +121,9 @@ export function DocRegisterPage({ side }: { side: RegisterSide }) {
     <FinancialStatementsCtx.Provider value={{ tabs: strip, dates, setDates: p => setDatesState(d => ({ ...d, ...p })) }}>
       <div className="fs-page" data-testid={`${side}-register`} data-tab={shown}>
         {err && !types ? <><PageHeader title={TITLE[side][0]} /><p className="field-error" data-testid="reg-error">{err}</p></>
-          : own ? own() : <RegisterView key={side} side={side} type={shown === 'all' ? '' : shown} from={from} to={to} setFrom={setFrom} setTo={setTo} />}
+          : own ? own() : !types && tab !== 'all' ? <PageHeader title={TITLE[side][0]} />
+          // the tab last used on this device waits for the role's own tabs: it may be one this person cannot open
+          : <RegisterView key={side} side={side} type={shown === 'all' ? '' : shown} from={from} to={to} setFrom={setFrom} setTo={setTo} />}
       </div>
     </FinancialStatementsCtx.Provider>
   )
@@ -164,7 +166,7 @@ function RegisterView({ side, type, from, to, setFrom, setTo }: { side: Register
   const rows: Row[] = docs.map(x => ({ _id: `${x.type}:${x.id}`, _type: x.type, _doc: x, type: t(TYPE_NAME[x.type] ?? x.type), no: x.docNo, date: x.date, party: x.partyName, branch: x.branchName, wh: x.whName,
     person: x.personName, cc: x.costCentre ?? '', ref: x.ref, status: statusOf(x), cur: x.currency ?? '', net: x.net === null ? null : n(x.net), vat: x.vat === null ? null : n(x.vat), total: x.total === null ? null : n(x.total),
     settled: x.settled === null ? null : n(x.settled), balance: x.balance === null ? null : n(x.balance), source: linkText(x.source), next: linkText(x.next) }))
-  const lines: Row[] = (r?.lines ?? []).filter(l => !kept || kept.has(`${l.type}:${l.id}`)).map((l, i) => ({ _id: `${l.type}:${l.id}:${l.lineNo}:${i}`, _type: l.type, _docId: l.id, type: t(TYPE_NAME[l.type] ?? l.type), no: l.docNo, date: l.date, party: l.partyName, branch: l.branchName,
+  const lines: Row[] = (r?.lines ?? []).filter(l => !kept || kept.has(`${l.type}:${l.id}`)).map((l, i) => ({ _id: `${l.type}:${l.id}:${l.lineNo}:${i}`, _type: l.type, _docId: l.id, type: t(TYPE_NAME[l.type] ?? l.type), no: l.docNo, date: l.date, party: l.partyName, branch: l.branchName, cc: l.costCentre ?? '',
     sku: l.sku, item: l.item, qty: l.qty === null ? null : n(l.qty), uom: l.uom, rate: l.rate === null ? null : n(l.rate), discount: l.discount === null ? null : n(l.discount), net: l.net === null ? null : n(l.net) }))
   const href = (x: SDocRegRow) => { const s = panelOf(x.type, x.id, x); return s && typeof location !== 'undefined' ? panelHref(s as never, { href: location.href, hash: location.hash }) : null }
   const money = (c: Col): Col => ({ ...c, type: 'aed', total: !!type })
@@ -186,8 +188,8 @@ function RegisterView({ side, type, from, to, setFrom, setTo }: { side: Register
   ]
   const lineCols: Col[] = [
     { key: 'no', label: 'Number', sticky: true }, ...(!type ? [{ key: 'type', label: 'Type' } as Col] : []), { key: 'date', label: 'Date', type: 'date' },
-    { key: 'party', label: side === 'sales' ? 'Customer' : 'Supplier', noProfile: true }, { key: 'sku', label: 'Item code', noProfile: true }, { key: 'item', label: 'Item', wrap: true },
-    { key: 'qty', label: 'Quantity', type: 'qty' }, { key: 'uom', label: 'Unit' },
+    { key: 'party', label: side === 'sales' ? 'Customer' : 'Supplier', noProfile: true }, { key: 'sku', label: 'Item code', noProfile: true }, { key: 'item', label: 'Item', wrap: true, cls: 'reg-line-text' },
+    { key: 'qty', label: 'Quantity', type: 'qty' }, { key: 'uom', label: 'Unit' }, { key: 'cc', label: 'Cost centre', wrap: true, cls: 'reg-line-text' },
     ...(prices ? [{ key: 'rate', label: 'Rate', type: 'rate' } as Col, { key: 'discount', label: 'Discount', type: 'aed', total: true } as Col, { key: 'net', label: 'Net', type: 'aed', total: !!type } as Col] : []),
   ]
   const title = TITLE[side]
@@ -195,8 +197,8 @@ function RegisterView({ side, type, from, to, setFrom, setTo }: { side: Register
   const sub = `${fmtDate(from)} to ${fmtDate(to)} · ${t(typeLabel)}${party ? ` · ${parties.find(p => p.id === party)?.name ?? ''}` : ''}${branch ? ` · ${idx.branches.get(branch)?.name ?? ''}` : ''}${prices ? ' · amounts in base currency, returns negative' : ''}`
   const printRows = (list: Row[]) => printHtml(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(title[0])}</title><style>${STYLE(docColour(idx.data.company))} .grand td{font-weight:700;border-top:2px solid #111827}</style></head><body>
     ${header(idx.data, title)}<p class="m" style="margin:10px 0">${esc(sub)}</p>
-    <table><thead><tr><th>Number</th>${type ? '' : '<th>Type</th>'}<th>Date</th><th>${side === 'sales' ? 'Customer' : 'Supplier'}</th><th>Branch</th><th>Reference</th><th>Status</th>${prices ? '<th class="n">Net (before VAT)</th><th class="n">VAT</th><th class="n">Total incl. VAT</th><th class="n">Balance</th>' : ''}</tr></thead><tbody>
-    ${list.map(x => `<tr><td>${esc(String(x.no))}</td>${type ? '' : `<td>${esc(String(x.type))}</td>`}<td>${dmy(String(x.date))}</td><td>${esc(String(x.party ?? ''))}</td><td>${esc(String(x.branch ?? ''))}</td><td>${esc(String(x.ref ?? ''))}</td><td>${esc(said(String(x.status ?? '')))}</td>${prices ? `<td class="n">${x.net === null ? '' : aed(n(x.net as number))}</td><td class="n">${x.vat === null ? '' : aed(n(x.vat as number))}</td><td class="n">${x.total === null ? '' : aed(n(x.total as number))}</td><td class="n">${x.balance === null ? '' : aed(n(x.balance as number))}</td>` : ''}</tr>`).join('')}
+    <table><thead><tr><th>Number</th>${type ? '' : '<th>Type</th>'}<th>Date</th><th>${side === 'sales' ? 'Customer' : 'Supplier'}</th><th>Branch</th><th>Cost centre</th><th>Reference</th><th>Status</th>${prices ? '<th class="n">Net (before VAT)</th><th class="n">VAT</th><th class="n">Total incl. VAT</th><th class="n">Balance</th>' : ''}</tr></thead><tbody>
+    ${list.map(x => `<tr><td>${esc(String(x.no))}</td>${type ? '' : `<td>${esc(String(x.type))}</td>`}<td>${dmy(String(x.date))}</td><td>${esc(String(x.party ?? ''))}</td><td>${esc(String(x.branch ?? ''))}</td><td>${esc(String(x.cc ?? ''))}</td><td>${esc(String(x.ref ?? ''))}</td><td>${esc(said(String(x.status ?? '')))}</td>${prices ? `<td class="n">${x.net === null ? '' : aed(n(x.net as number))}</td><td class="n">${x.vat === null ? '' : aed(n(x.vat as number))}</td><td class="n">${x.total === null ? '' : aed(n(x.total as number))}</td><td class="n">${x.balance === null ? '' : aed(n(x.balance as number))}</td>` : ''}</tr>`).join('')}
     </tbody></table>
     ${prices && r ? `<h3 style="margin-top:14px">${esc(t('Totals by type'))}</h3><table><thead><tr><th>Type</th><th class="n">Documents</th><th class="n">Net (before VAT)</th><th class="n">VAT</th><th class="n">Total incl. VAT</th><th class="n">Balance</th></tr></thead><tbody>${r.types.filter(x => list.some(y => y._type === x.id)).map(x => { const mine = list.filter(y => y._type === x.id); const s = (k: string) => mine.reduce((a, y) => a + n(y[k] as number), 0)
       return `<tr><td>${esc(t(x.label))}</td><td class="n">${mine.length}</td><td class="n">${aed(s('net'))}</td><td class="n">${aed(s('vat'))}</td><td class="n">${aed(s('total'))}</td><td class="n">${aed(s('balance'))}</td></tr>` }).join('')}</tbody></table>` : ''}
@@ -225,19 +227,19 @@ function RegisterView({ side, type, from, to, setFrom, setTo }: { side: Register
         <Kpi label="Balance" value={type ? fmtAEDShort(money2('balance')) : '—'} sub={type ? (side === 'sales' ? t('Still to receive or apply') : t('Still to pay or apply')) : t('Totals by type are below')} tone={type && money2('balance') ? 'amber' : 'green'} icon={<Wallet size={18} />} />
       </div>}
       <SlideBar testid="reg-bar"><div className="toolbar slim" data-testid="reg-filters">
-        <label className="tf"><span>From</span><input type="date" value={from} onChange={e => setFrom(e.target.value || from)} data-testid="reg-from" /></label>
-        <label className="tf"><span>To</span><input type="date" value={to} onChange={e => setTo(e.target.value || to)} data-testid="reg-to" /></label>
+        <label className="tf"><span>{t('From')}</span><input type="date" value={from} onChange={e => setFrom(e.target.value || from)} data-testid="reg-from" /></label>
+        <label className="tf"><span>{t('To')}</span><input type="date" value={to} onChange={e => setTo(e.target.value || to)} data-testid="reg-to" /></label>
         <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} />
-        <label className="tf"><span>{side === 'sales' ? 'Customer' : 'Supplier'}</span><WrapSelect value={party} onChange={e => setParty(e.target.value)} data-testid="reg-party"><option value="">{side === 'sales' ? t('All customers') : t('All suppliers')}</option>{parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</WrapSelect></label>
-        <label className="tf"><span>Branch</span><select value={branch} onChange={e => { setBranch(e.target.value); setWh('') }} data-testid="reg-branch"><option value="">{t('All my branches')}</option>{branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
-        <label className="tf"><span>Warehouse</span><select value={wh} onChange={e => setWh(e.target.value)} data-testid="reg-wh"><option value="">{t('All warehouses')}</option>{whs.filter(w => !branch || w.branchId === branch).map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
-        <label className="tf"><span>{side === 'sales' ? 'Salesperson' : 'Buyer'}</span><select value={person} onChange={e => setPerson(e.target.value)} data-testid="reg-person"><option value="">{t('Anyone')}</option>{(r?.people ?? []).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-        <label className="tf"><span>Cost centre</span><select value={cc} onChange={e => setCc(e.target.value)} data-testid="reg-cc"><option value="">{t('Any')}</option><option value="-">{t('Not assigned')}</option>{(r?.centres ?? []).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
-        <label className="tf"><span>Status</span><select value={status} onChange={e => setStatus(e.target.value)} data-testid="reg-status"><option value="">{t('Any')}</option>{statuses.map(s => <option key={s} value={s}>{said(s)}</option>)}</select></label>
-        <label className="tf"><span>Item</span><select value={sku} onChange={e => setSku(e.target.value)} data-testid="reg-sku"><option value="">{t('All items')}</option><ItemOptions items={idx.data.items} value={sku} format="space" /></select></label>
-        {prices && <label className="tf"><span>Amount from</span><input type="number" min="0" inputMode="decimal" value={min} onChange={e => setMin(e.target.value)} style={{ width: 110 }} data-testid="reg-min" /></label>}
-        {prices && <label className="tf"><span>Amount to</span><input type="number" min="0" inputMode="decimal" value={max} onChange={e => setMax(e.target.value)} style={{ width: 110 }} data-testid="reg-max" /></label>}
-        <label className="tf"><span>Search</span><input value={text} onChange={e => setText(e.target.value)} placeholder={t('Any part of a number, name or reference')} data-testid="reg-search" /></label>
+        <label className="tf"><span>{t(side === 'sales' ? 'Customer' : 'Supplier')}</span><WrapSelect value={party} onChange={e => setParty(e.target.value)} data-testid="reg-party"><option value="">{side === 'sales' ? t('All customers') : t('All suppliers')}</option>{parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</WrapSelect></label>
+        <label className="tf"><span>{t('Branch')}</span><select value={branch} onChange={e => { setBranch(e.target.value); setWh('') }} data-testid="reg-branch"><option value="">{t('All my branches')}</option>{branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
+        <label className="tf"><span>{t('Warehouse')}</span><select value={wh} onChange={e => setWh(e.target.value)} data-testid="reg-wh"><option value="">{t('All warehouses')}</option>{whs.filter(w => !branch || w.branchId === branch).map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
+        <label className="tf"><span>{t(side === 'sales' ? 'Salesperson' : 'Buyer')}</span><select value={person} onChange={e => setPerson(e.target.value)} data-testid="reg-person"><option value="">{t('Anyone')}</option>{(r?.people ?? []).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+        <label className="tf"><span>{t('Cost centre')}</span><select value={cc} onChange={e => setCc(e.target.value)} data-testid="reg-cc"><option value="">{t('Any')}</option><option value="-">{t('Not assigned')}</option>{(r?.centres ?? []).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+        <label className="tf"><span>{t('Status')}</span><select value={status} onChange={e => setStatus(e.target.value)} data-testid="reg-status"><option value="">{t('Any')}</option>{statuses.map(s => <option key={s} value={s}>{said(s)}</option>)}</select></label>
+        <label className="tf"><span>{t('Item')}</span><select value={sku} onChange={e => setSku(e.target.value)} data-testid="reg-sku"><option value="">{t('All items')}</option><ItemOptions items={idx.data.items} value={sku} format="space" /></select></label>
+        {prices && <label className="tf"><span>{t('Amount from')}</span><input type="number" min="0" inputMode="decimal" value={min} onChange={e => setMin(e.target.value)} style={{ width: 110 }} data-testid="reg-min" /></label>}
+        {prices && <label className="tf"><span>{t('Amount to')}</span><input type="number" min="0" inputMode="decimal" value={max} onChange={e => setMax(e.target.value)} style={{ width: 110 }} data-testid="reg-max" /></label>}
+        <label className="tf"><span>{t('Search')}</span><input value={text} onChange={e => setText(e.target.value)} placeholder={t('Any part of a number, name or reference')} data-testid="reg-search" /></label>
         <div className="seg" role="tablist">{([[false, 'Summary'], [true, 'By line']] as const).map(([v, l]) => <button key={l} role="tab" aria-selected={detail === v} className={detail === v ? 'on' : ''} onClick={() => setDetail(v)} data-testid={`reg-${v ? 'lines' : 'summary'}`}>{t(l)}</button>)}</div>
       </div></SlideBar>
       {err && <p className="field-error" data-testid="reg-error">{err}</p>}
