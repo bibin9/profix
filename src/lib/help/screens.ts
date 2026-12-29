@@ -20,6 +20,10 @@ const reportSteps = (extra: Click[] = []): ScreenHelp['steps'] => [
     { do: 'Click Save view to keep these filters under a name; it appears in the Reports menu under Saved views.' },
     { do: 'Click Export and choose Excel, PDF, CSV or HTML, or Print to print it.' },
   ] },
+  { title: 'Send it by email', clicks: [
+    { do: 'Click Email, above the page.' },
+    { do: 'Type the address, tick the Excel file, the PDF file or both, and click Send.', see: 'The email goes from the company\'s mail account. If that is not set up, click Open in email: your own email program opens and the files are downloaded for you to attach.' },
+  ] },
 ]
 const report = (purpose: string, o: Partial<ScreenHelp> & { extra?: Click[] } = {}): ScreenHelp => ({ purpose, steps: reportSteps(o.extra), mistakes: o.mistakes, flows: o.flows, terms: o.terms, tips: o.tips })
 const home = (area: string, flows: string[]): ScreenHelp => ({
@@ -233,9 +237,24 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'No mouse? Every box also has a + list to pick a field from.' },
       { do: 'Tick Month wise for one column per month, with years, months and a trend.' },
     ] },
+    { title: 'Read a report from the library', clicks: [
+      { do: 'Open the report from Report Library.', see: 'It opens on its figures, not on the steps.' },
+      { do: 'Set From and To, or type in a box above the figures, such as Customer, Supplier, Item, Brand or Salesman. On a phone, tap Filters first.', see: 'The figures follow. Any part of the name finds it.' },
+      { do: 'To change its columns or grouping, click Steps at the side.' },
+    ] },
+    { title: 'Show the top ones or compare with last year', clicks: [
+      { do: 'Group the report by one field, such as Customer or Month.' },
+      { do: 'Under Show, pick Top 20 (or 5, 10, 50, 100) to keep only the largest.', see: 'The totals are of those lines.' },
+      { do: 'Under Compare with, pick Same period last year or The period before.', see: 'The earlier figure, the change and the change in percent, beside this year\'s. Without dates it covers this year so far.' },
+    ] },
+    { title: 'See what is behind a figure', clicks: [
+      { do: 'Run the report and click a line.', see: 'The records of that line. In a report with subtotals, month wise or a matrix, a panel lists the documents behind it.' },
+      { do: 'Click a document.', see: 'It opens over the report.' },
+    ] },
     { title: 'Save and share', clicks: [
       { do: 'Click Save, give it a name, and choose Everyone in the company or Only me.', see: 'Report Library opens on Saved reports, with your report in the folder you chose. It is there for everyone, or only in your login.' },
-      { do: 'Click Export and choose Excel, PDF, CSV or HTML, or click Print or Email to share it.' },
+      { do: 'Click Export and choose Excel, PDF, CSV or HTML, or click Print.' },
+      { do: 'Click Email or WhatsApp above the page to send it.' },
     ] },
   ] },
   'reports:sales-reports': { purpose: 'Every sales report on one screen, as in the old ERP: all types, cash, card and credit sales (POS and direct), customer, salesman, category, department, item, brand and group wise, month wise reports, customer sales trend, profit and pending enquiries.', steps: [
@@ -244,6 +263,10 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Choose Summary for totals per group, or Detailed to see every invoice line under its group.' },
       { do: 'Set From and To dates. For a month wise report pick the years and tick the months instead.' },
       { do: 'Narrow it with Transaction code (POS or SI), Doc no, Customer name, Salesman, Item name, Department, Category or Brand.' },
+    ] },
+    { title: 'Open the invoices behind a total', clicks: [
+      { do: 'Click a line, such as a customer or a day, or the total above the table.', see: 'A panel lists the invoices behind it, with their total.' },
+      { do: 'Click an invoice.', see: 'It opens over the report.' },
     ] },
     { title: 'Share or change it', clicks: [
       { do: 'Click Export and choose Excel, PDF, CSV or HTML, or click Print.' },
@@ -262,10 +285,11 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Click Done.', see: 'The editing buttons go away.' },
     ] },
   ], terms: ['Gross margin'] },
-  'reports:report-hub': { purpose: 'Every report in eight business categories (Executive MIS, sales, profitability, purchasing, inventory, finance, HR, projects), with what each one answers. Find a report by name or purpose, star the ones you use and reopen recent ones.', steps: [
+  'reports:report-hub': { purpose: 'Every report in seven areas (Overview, Sales and customers, Profit, Purchasing, Stock, Finance and VAT, HR and Projects). Each area is in sections, always in the same order, such as By customer, By salesman or VAT and tax. Find a report by name or purpose, star the ones you use and reopen recent ones.', steps: [
     { title: 'Find a report', clicks: [
-      { do: 'Pick a category on the left (on a phone, tap a category to open it).', see: 'Its reports in the middle, each with one line on what it shows.' },
-      { do: 'Or type in the search box, for example margin, overdue or stock.', see: 'Matching reports from every category.' },
+      { do: 'Pick an area on the left (on a phone, tap an area to open it).', see: 'Its reports in the middle, under a heading for each section, the main report of each section first.' },
+      { do: 'Click a section button at the top, such as By customer, to see only that section. All brings the rest back.' },
+      { do: 'Or type in the search box, for example margin, overdue or stock.', see: 'Matching reports from every area.' },
       { do: 'Click the report.', see: 'It opens. Reports marked Needs data open with what the books are missing instead of figures.' },
     ] },
     { title: 'Keep your reports close', clicks: [
@@ -1343,6 +1367,8 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   'reports:category-brand': report('Sales, profitability, stock availability, variant valuation, family summary, fast and slow moving items and customer purchases, grouped by category (any level of the tree), subcategory, brand, product family, an attribute such as colour or size, or the item. Each item is counted once, and quantities are only added within one unit.', { extra: [{ do: 'Pick a report on the left. Choose the dates, Group by, and any category (its subcategories come with it), brand, family, attribute value, branch or warehouse.' }, { do: 'Click a group to see its items, then an item to see the invoices, credit notes and stock behind its figures. Click a document to open it. The trail above the table takes you back.' }, { do: 'Print or save as PDF, or export CSV, at any level.' }],
     mistakes: ['A group whose items are kept in different units (pieces and boxes, say) shows each unit\'s quantity side by side: units are never added together.'] }),
   'finance:payables-ageing': report('What the company owes each supplier on a date, by days past the due date (not due, due today, 1–30, 31–60, 61–90, over 90), with the bills behind each figure.', { extra: [{ do: 'Choose the as-of date, supplier, branch, currency or age. Click a supplier to list its bills, click a bill to open it. Print, save as PDF or export CSV.' }] }),
+  'finance:vat-transactions': report('Every document in the VAT figures of a period: output VAT, input VAT, 5% sales, 5% purchases, and credit and debit notes. The totals are the same as the VAT 201 return.', { extra: [{ do: 'Pick a tab: Summary, Output VAT, Input VAT, 5% sales, 5% purchases, Credit and debit notes or All transactions.' }, { do: 'On Summary, click a line to see its documents. On the other tabs, click a line to open the document.' }], tips: ['Reverse charge purchases are in both output and input, as in the return.', 'It needs view access to Finance and to every branch, like the VAT return.'] }),
+  'finance:cancelled-invoices': report('Sales invoices that no longer stand: deleted, or credited in full by credit notes. It shows when, by whom and why.', { extra: [{ do: 'Click Deleted or Credited in full to see one kind only.' }, { do: 'Click an invoice credited in full to open it. The record of a deleted one is in Settings › Deleted Documents.' }] }),
   'finance:payables-due': report('Supplier bills due today and overdue on a date, grouped by supplier with subtotals, ready to print or save as PDF for a payment run.', { extra: [{ do: 'Choose Due and overdue, Overdue only or All open, the date, supplier and branch. Print or PDF, or export CSV.' }] }),
   'finance:cash-vat': report('From 1 Jan 2027 the VAT on a purchase paid in cash (or any way a bank cannot verify) may not be reclaimable when the purchase is over AED 100,000, or once cash purchases pass AED 1,000,000 in any 12 months in a row (Ministerial Decision No. 256 of 2026). This shows the cash total for the 12 months, the room left, the VAT at risk and the bills whose way of paying is not known yet. It warns only: VAT 201 figures do not change.', { extra: [{ do: 'Pick All bills, Cash, Needs a look or How paid not known. Click a bill to see how it is paid and set how the rest will be paid or its date of supply. Tick bills to set how they are paid in one go. Administrators change the limits in Settings, subject to FTA guidance.' }] }),
   'finance:purchase-register': report('Every supplier bill in a period with its order and goods receipt, gross, line and bill discounts, net, VAT, total and payment status. Purchase returns are shown negative.', { extra: [{ do: 'Choose the dates and any supplier, branch, currency, item, status or invoice number. Switch to Detail by line for each item, unit, quantity and rate.' }] }),

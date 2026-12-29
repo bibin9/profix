@@ -8,9 +8,12 @@ import { insideOf } from '../lib/oneHome'
 import type { Agg, BuilderSpec, Cond, Invoice, ModuleId } from '../lib/types'
 export type { BuilderSpec, Cond, Op } from '../lib/types'
 import type { DrawerSpec } from '../lib/store'
-import { avgCostAsOf, customerExposure, customerPriceList, invoiceBalance, invoiceLines, key, notBelowZero, stockAsOf, stockTotal, type Index } from '../lib/engine'
+import { avgCostAsOf, customerExposure, customerPriceList, deliveredQty, invoiceBalance, invoiceLines, key, notBelowZero, stockAsOf, stockTotal, type Index } from '../lib/engine'
 import { billBalance, billPoIds, journalFor } from '../lib/accounting'
-import { daysBetween, round2, today } from '../lib/util'
+import { addDays, daysBetween, round2, today } from '../lib/util'
+import { costRestricted } from '../lib/costAccess'
+import { retApplied, retLeft, retRefunded, retainers } from '../lib/books'
+import { advLeft, advRecovered, advances } from '../lib/terms'
 import { SALES_REPORTS } from './salesReportRows'
 import { addMonths, areaOf, daysInMonth, regionOf, salesFacts, targetOf } from '../lib/salesperf'
 import { salesmenOf } from '../lib/trade'
@@ -18,17 +21,25 @@ import { poStatusOf } from '../lib/docFacts'
 
 export type FieldType = 'text' | 'date' | 'aed' | 'rate' | 'qty' | 'num' | 'pct'
 export interface Field { key: string; label: string; type?: FieldType; /** A rate or size: never added up. */ noSum?: boolean
-  /** Its total is worked out from the records in its own way, not by adding them (a stock item's available, netted over its warehouses). */ totalOf?: (rows: Row[]) => number }
+  /** Its total is worked out from the records in its own way, not by adding them (a stock item's available, netted over its warehouses). */ totalOf?: (rows: Row[]) => number
+  /** Stock cost, or worked out from it: left out for a role that may not see cost, as everywhere else (lib/costAccess). */ cost?: boolean }
 export type Row = Record<string, any>
 export interface Source {
   id: string; label: string; module: ModuleId; doc: string; dateField?: string
   fields: Field[]; defaults: string[]; rows: (idx: Index) => Row[]
+  /** The list it reads holds only the newest documents (lib/types NewestList): the report says so when there are more. */
+  newest?: import('../lib/types').NewestList
 }
 
 export const isNumeric = (t?: FieldType) => t === 'aed' || t === 'rate' || t === 'qty' || t === 'num' || t === 'pct'
 const month = (d?: string) => (d ? d.slice(0, 7) : '')
+/** The Monday of the week a date is in (UAE working week). */
+export const weekOf = (d?: string) => { if (!d) return ''; const [y, m, x] = d.split('-').map(Number) as [number, number, number]; return addDays(d, -((new Date(Date.UTC(y, m - 1, x)).getUTCDay() + 6) % 7)) }
+const year = (d?: string) => (d ? d.slice(0, 4) : '')
 const status = (outstanding: number, total: number, due: string) =>
   outstanding <= 0.005 ? 'Paid' : outstanding < total - 0.005 ? (due < today() ? 'Partly paid, overdue' : 'Partly paid') : due < today() ? 'Overdue' : 'Unpaid'
+/** A cost field: hidden with everything worked out from it where the role may not see cost. */
+const C = (key: string, label: string, type?: FieldType, noSum?: boolean): Field => ({ ...F(key, label, type, noSum), cost: true })
 const F = (key: string, label: string, type?: FieldType, noSum?: boolean): Field => ({ key, label, type, ...(noSum ? { noSum } : {}) })
 /** Available or back order over several records of the stock balance: each item netted over its warehouses, as its own page does (client, 26 Dec). */
 const nettedStock = (k: 'available' | 'backOrder') => (rows: Row[]) => {
@@ -60,29 +71,34 @@ export function salesCtx(idx: Index) {
   return { head }
 }
 
+/** What the customer decided on a quotation, in the three words a sales manager asks for. A version that was revised is replaced by its next one. */
+const QUOTE_DECISION: Record<string, string> = { Accepted: 'Approved', Declined: 'Rejected', Expired: 'Rejected', Revised: 'Replaced by a new version', Draft: 'Pending', 'Awaiting approval': 'Pending', 'Ready to send': 'Pending', Sent: 'Pending' }
+/** The day each item last sold, from every invoice held. */
+const lastSoldOf = (idx: Index) => { const m = new Map<string, string>(); for (const i of idx.data.invoices) for (const l of invoiceLines(idx.data, i)) if (i.date > (m.get(l.sku) ?? '')) m.set(l.sku, i.date); return m }
+
 export const SOURCES: Source[] = [
   {
     id: 'sales-invoices', label: 'Sales invoices', module: 'sales', doc: 'Sales Invoice', dateField: 'date',
-    fields: [F('no', 'Invoice'), F('date', 'Date', 'date'), F('month', 'Month'), F('dueDate', 'Due date', 'date'), F('transactionCode', 'Transaction code'), F('transactionMode', 'Transaction mode'), F('customerCode', 'Customer code'), F('customer', 'Customer'), F('customerTrn', 'Customer TRN'),
+    fields: [F('no', 'Invoice'), F('date', 'Date', 'date'), F('week', 'Week starting', 'date'), F('month', 'Month'), F('year', 'Year'), F('dueDate', 'Due date', 'date'), F('transactionCode', 'Transaction code'), F('transactionMode', 'Transaction mode'), F('customerCode', 'Customer code'), F('customer', 'Customer'), F('customerTrn', 'Customer TRN'),
       F('customerCity', 'Customer city'), F('customerCategory', 'Business type'), F('customerType', 'Customer type'), F('customerSlab', 'Customer slab'), F('region', 'Region'), F('customerArea', 'Customer area'),
       F('salesman', 'Salesman'), F('salesmanArea', 'Salesman area'), F('branch', 'Branch'), F('so', 'Sales order'),
-      F('net', 'Net', 'aed'), F('vat', 'VAT 5%', 'aed'), F('total', 'Grand total', 'aed'), F('paid', 'Paid', 'aed'), F('outstanding', 'Outstanding', 'aed'), F('status', 'Status'), F('overdueDays', 'Days overdue', 'num')],
+      F('net', 'Net', 'aed'), F('vat', 'VAT 5%', 'aed'), F('total', 'Grand total', 'aed'), F('paid', 'Paid', 'aed'), F('outstanding', 'Outstanding', 'aed'), F('status', 'Status'), F('overdueDays', 'Days overdue', 'num', true)],
     defaults: ['no', 'date', 'customer', 'branch', 'net', 'vat', 'total', 'outstanding', 'status'],
     rows: idx => { const x = salesCtx(idx); const soById = byId(idx.data.salesOrders); return idx.data.invoices.map(i => {
       const out = invoiceBalance(i); const c = idx.customers.get(i.customerId)
-      return { ...x.head(i), _id: i.id, _open: { kind: 'invoice', id: i.id }, no: i.no, date: i.date, month: month(i.date), dueDate: i.dueDate, customer: c?.name, customerTrn: c?.trn, branch: idx.branches.get(i.branchId)?.name,
+      return { ...x.head(i), _id: i.id, _open: { kind: 'invoice', id: i.id }, no: i.no, date: i.date, week: weekOf(i.date), month: month(i.date), year: year(i.date), dueDate: i.dueDate, customer: c?.name, customerTrn: c?.trn, branch: idx.branches.get(i.branchId)?.name,
         so: [i.soId, ...(i.soIds ?? [])].map(id => (id ? soById.get(id) : undefined)?.no).filter(Boolean).join(', '), net: i.net, vat: i.vat, total: i.total, paid: i.paid, outstanding: out, status: status(out, i.total, i.dueDate), overdueDays: out > 0 ? Math.max(0, daysBetween(i.dueDate, today())) : 0 }
     }) },
   },
   {
     id: 'sales-items', label: 'Sales invoice items', module: 'sales', doc: 'Sales Invoice Item', dateField: 'date',
-    fields: [F('invoice', 'Invoice'), F('date', 'Date', 'date'), F('month', 'Month'), F('year', 'Year'), F('transactionCode', 'Transaction code'), F('transactionMode', 'Transaction mode'),
+    fields: [F('invoice', 'Invoice'), F('date', 'Date', 'date'), F('week', 'Week starting', 'date'), F('month', 'Month'), F('year', 'Year'), F('transactionCode', 'Transaction code'), F('transactionMode', 'Transaction mode'),
       F('customerCode', 'Customer code'), F('customer', 'Customer'), F('customerCity', 'Customer city'), F('customerCategory', 'Business type'), F('customerType', 'Customer type'), F('customerSlab', 'Customer slab'),
       F('region', 'Region'), F('customerArea', 'Customer area'), F('salesman', 'Salesman'), F('salesmanArea', 'Salesman area'), F('branchCode', 'Branch code'), F('branch', 'Branch'), F('warehouse', 'Warehouse'),
       F('sku', 'Item code'), F('item', 'Item'), F('brand', 'Brand'), F('division', 'Division'), F('department', 'Department'), F('category', 'Category'), F('group', 'Stock group'), F('itemType', 'Item type'),
       F('color', 'Colour'), F('finish', 'Finish'), F('size', 'Size'), F('width', 'Width (cm)', 'num', true), F('height', 'Height (cm)', 'num', true), F('substance', 'Substance (GSM)', 'num', true), F('unit', 'Unit'), F('factor', 'Pack factor', 'num', true),
       F('qty', 'Qty', 'qty'), F('listRate', 'List price', 'aed', true), F('rate', 'Unit price', 'aed', true), F('discount', 'Discount', 'aed'), F('amount', 'Amount', 'aed'), F('vat', 'VAT', 'aed'), F('totalWithVat', 'Total with VAT', 'aed'),
-      F('cost', 'Cost', 'aed'), F('margin', 'Gross profit', 'aed'), F('marginPct', 'Margin %', 'pct')],
+      C('cost', 'Cost', 'aed'), C('margin', 'Gross profit', 'aed'), C('marginPct', 'Margin %', 'pct')],
     defaults: ['invoice', 'date', 'customer', 'sku', 'item', 'qty', 'rate', 'amount', 'vat'],
     rows: idx => {
       const x = salesCtx(idx); const soById = byId(idx.data.salesOrders)
@@ -93,7 +109,7 @@ export const SOURCES: Source[] = [
           const it = idx.items.get(l.sku); const amount = round2(l.qty * l.price); const cost = round2(l.qty * avgCostAsOf(idx, l.sku, inv.date))
           const vat = inv.zeroRated || !inv.vat ? 0 : round2(amount * 0.05)
           const sell = it?.sellUom ? it.uoms?.find(u => u.uom === it.sellUom) : undefined
-          return { _id: inv.id + l.sku + n, _open: { kind: 'invoice', id: inv.id }, invoice: inv.no, date: inv.date, month: month(inv.date), year: inv.date.slice(0, 4), ...h,
+          return { _id: inv.id + l.sku + n, _open: { kind: 'invoice', id: inv.id }, invoice: inv.no, date: inv.date, week: weekOf(inv.date), month: month(inv.date), year: inv.date.slice(0, 4), ...h,
             warehouse: so ? idx.whs.get(so.wh)?.name : '', sku: l.sku, item: it?.name, brand: it?.brand ?? '', division: it?.division ?? '', department: it?.department ?? '', category: it?.category, group: it?.group, itemType: it?.itemType ?? '',
             color: it?.color ?? '', finish: it?.finish ?? '', size: it?.size ?? (it?.paper ? `${it.paper.widthCm} × ${it.paper.lengthCm}` : ''), width: it?.paper?.widthCm ?? 0, height: it?.paper?.lengthCm ?? 0, substance: it?.paper?.gsm ?? 0,
             unit: it?.uom ?? '', factor: sell?.factor ?? 1, qty: l.qty, listRate: l.list ?? l.price, rate: l.price, discount: round2(((l.list ?? l.price) - l.price) * l.qty), amount, vat, totalWithVat: round2(amount + vat),
@@ -104,41 +120,51 @@ export const SOURCES: Source[] = [
   },
   {
     id: 'purchase-bills', label: 'Purchase bills', module: 'finance', doc: 'Purchase Invoice', dateField: 'date',
-    fields: [F('no', 'Bill'), F('supplierRef', 'Supplier invoice no.'), F('date', 'Date', 'date'), F('month', 'Month'), F('dueDate', 'Due date', 'date'), F('supplier', 'Supplier'), F('supplierTrn', 'Supplier TRN'), F('branch', 'Branch'), F('po', 'Purchase order'), F('kind', 'Type'),
-      F('net', 'Net', 'aed'), F('vat', 'Input VAT', 'aed'), F('total', 'Grand total', 'aed'), F('paid', 'Paid', 'aed'), F('credits', 'Debit notes', 'aed'), F('outstanding', 'Outstanding', 'aed'), F('status', 'Status'), F('hold', 'On hold')],
+    fields: [F('no', 'Bill'), F('supplierRef', 'Supplier invoice no.'), F('date', 'Date', 'date'), F('week', 'Week starting', 'date'), F('month', 'Month'), F('year', 'Year'), F('dueDate', 'Due date', 'date'), F('supplier', 'Supplier'), F('supplierTrn', 'Supplier TRN'), F('branch', 'Branch'), F('po', 'Purchase order'), F('kind', 'Type'),
+      F('net', 'Net', 'aed'), F('vat', 'Input VAT', 'aed'), F('total', 'Grand total', 'aed'), F('paid', 'Paid', 'aed'), F('credits', 'Debit notes', 'aed'), F('outstanding', 'Outstanding', 'aed'), F('status', 'Status'), F('hold', 'On hold'), F('overdueDays', 'Days overdue', 'num', true)],
     defaults: ['no', 'supplierRef', 'date', 'supplier', 'net', 'vat', 'total', 'outstanding', 'status'],
     rows: idx => { const poById = byId(idx.data.pos); return idx.data.bills.map(b => {
       const out = billBalance(b); const s = idx.suppliers.get(b.supplierId)
-      return { _id: b.id, _open: { kind: 'bill', id: b.id }, no: b.no, supplierRef: b.supplierRef, date: b.date, month: month(b.date), dueDate: b.dueDate, supplier: s?.name, supplierTrn: s?.trn, branch: idx.branches.get(b.branchId)?.name,
+      return { _id: b.id, _open: { kind: 'bill', id: b.id }, no: b.no, supplierRef: b.supplierRef, date: b.date, week: weekOf(b.date), month: month(b.date), year: year(b.date), overdueDays: out > 0.005 ? Math.max(0, daysBetween(b.dueDate, today())) : 0, dueDate: b.dueDate, supplier: s?.name, supplierTrn: s?.trn, branch: idx.branches.get(b.branchId)?.name,
         po: billPoIds(b).map(id => poById.get(id)?.no).filter(Boolean).join(', '), kind: b.poId ? 'Stock purchase' : 'Expense', net: b.net, vat: b.vat, total: b.total, paid: b.paid, credits: b.credits ?? 0, outstanding: out, status: b.hold && !b.releasedBy ? 'On hold' : status(out, b.total, b.dueDate), hold: b.hold && !b.releasedBy ? 'Yes' : 'No' }
     }) },
   },
   {
-    id: 'po-items', label: 'Purchase order items', module: 'procurement', doc: 'Purchase Order Item', dateField: 'date',
+    id: 'po-items', label: 'Purchase order items', module: 'procurement', doc: 'Purchase Order Item', dateField: 'date', newest: 'purchaseOrders',
     fields: [F('po', 'Purchase order'), F('date', 'Date', 'date'), F('month', 'Month'), F('expected', 'Expected', 'date'), F('supplier', 'Supplier'), F('warehouse', 'Warehouse'), F('sku', 'SKU'), F('item', 'Item'), F('category', 'Category'),
-      F('qty', 'Ordered', 'qty'), F('received', 'Received', 'qty'), F('pending', 'To receive', 'qty'), F('rate', 'Rate', 'aed'), F('amount', 'Amount', 'aed'), F('pendingAmount', 'Amount to receive', 'aed'), F('status', 'Status'), F('late', 'Late')],
+      F('qty', 'Ordered', 'qty'), F('received', 'Received', 'qty'), F('pending', 'To receive', 'qty'), F('rate', 'Rate', 'aed'), F('amount', 'Amount', 'aed'), F('pendingAmount', 'Amount to receive', 'aed'), F('status', 'Status'), F('late', 'Late'), F('brand', 'Brand'), F('group', 'Stock group')],
     defaults: ['po', 'date', 'supplier', 'sku', 'qty', 'received', 'pending', 'amount', 'status'],
     rows: idx => idx.data.pos.flatMap(p => p.lines.map(l => {
-      const it = idx.items.get(l.sku); const pending = Math.max(0, l.qty - l.received)
-      return { _id: p.id + l.sku, _open: { kind: 'po', id: p.id }, po: p.no, date: p.date, month: month(p.date), expected: p.expected, supplier: idx.suppliers.get(p.supplierId)?.name, warehouse: idx.whs.get(p.wh)?.name, sku: l.sku, item: it?.name, category: it?.category,
+      const it = idx.items.get(l.sku); const pending = p.cancelled || p.closedShort ? 0 : Math.max(0, l.qty - l.received) // nothing more comes in on an order cancelled or closed short
+      return { _id: p.id + l.sku, _open: { kind: 'po', id: p.id }, po: p.no, date: p.date, month: month(p.date), expected: p.expected, supplier: idx.suppliers.get(p.supplierId)?.name, warehouse: idx.whs.get(p.wh)?.name, sku: l.sku, item: it?.name, category: it?.category, brand: it?.brand ?? '', group: it?.group ?? '',
         qty: l.qty, received: l.received, pending, rate: l.cost, amount: round2(l.qty * l.cost), pendingAmount: round2(pending * l.cost), status: poStatusOf(idx.data, p), late: pending > 0 && p.expected < today() ? 'Yes' : 'No' }
     })),
   },
   {
-    id: 'so-items', label: 'Sales order items', module: 'sales', doc: 'Sales Order Item', dateField: 'date',
+    id: 'so-items', label: 'Sales order items', module: 'sales', doc: 'Sales Order Item', dateField: 'date', newest: 'salesOrders',
     fields: [F('so', 'Sales order'), F('date', 'Date', 'date'), F('month', 'Month'), F('customer', 'Customer'), F('warehouse', 'Warehouse'), F('sku', 'SKU'), F('item', 'Item'), F('category', 'Category'),
-      F('qty', 'Ordered', 'qty'), F('delivered', 'Delivered', 'qty'), F('pending', 'To deliver', 'qty'), F('rate', 'Rate', 'aed'), F('amount', 'Amount', 'aed'), F('status', 'Status'), F('billed', 'Invoiced')],
+      F('qty', 'Ordered', 'qty'), F('delivered', 'Delivered', 'qty'), F('pending', 'To deliver', 'qty'), F('rate', 'Rate', 'aed'), F('amount', 'Amount', 'aed'), F('status', 'Status'), F('billed', 'Invoiced'), F('salesman', 'Salesman'), F('brand', 'Brand'), F('branch', 'Branch'), F('pendingAmount', 'Amount to deliver', 'aed')],
     defaults: ['so', 'date', 'customer', 'sku', 'qty', 'delivered', 'pending', 'amount', 'status'],
-    rows: idx => idx.data.salesOrders.flatMap(s => s.lines.map(l => {
-      const it = idx.items.get(l.sku); const delivered = s.delivery?.lines.find(x => x.sku === l.sku)?.qty ?? 0
-      return { _id: s.id + l.sku, _open: { kind: 'so', id: s.id }, so: s.no, date: s.date, month: month(s.date), customer: idx.customers.get(s.customerId)?.name, warehouse: idx.whs.get(s.wh)?.name, sku: l.sku, item: it?.name, category: it?.category,
-        qty: l.qty, delivered, pending: l.qty - delivered, rate: l.price, amount: round2(l.qty * l.price), status: s.status, billed: s.invoiceId ? 'Yes' : 'No' }
-    })),
+    rows: idx => { const sm = new Map((idx.data.salesmen ?? []).map(x => [x.id, x.name])); return idx.data.salesOrders.flatMap(s => {
+      // what went out of each item is shared over its lines in order: the demo's delivery events, or the server's delivery notes
+      const left = new Map<string, number>(); for (const l of s.lines) if (!left.has(l.sku)) left.set(l.sku, deliveredQty(s, l.sku))
+      const over = s.status === 'Cancelled' || !!s.closedShort
+      return s.lines.map((l, n) => {
+        const it = idx.items.get(l.sku), flow = s.serverFlow?.lines.find(x => x.lineNo === l.lineNo && x.sku === l.sku)
+        const took = Math.min(l.qty, left.get(l.sku) ?? 0); left.set(l.sku, round2((left.get(l.sku) ?? 0) - took))
+        const delivered = flow ? Math.max(flow.delivered, 0) : took
+        // a service or other non-stock line is never delivered, so it is never waited for
+        const pending = over || (flow ? flow.kind !== 'stock' : !!it?.kind) ? 0 : Math.max(0, round2(l.qty - delivered)), w = idx.whs.get(s.wh)
+        const net = l.lineNet ?? round2(l.qty * l.price)
+        return { _id: s.id + l.sku + (n || ''), _open: { kind: 'so', id: s.id }, so: s.no, date: s.date, month: month(s.date), customer: idx.customers.get(s.customerId)?.name, warehouse: w?.name, branch: w ? idx.branches.get(w.branchId)?.name : '', sku: l.sku, item: it?.name, category: it?.category, brand: it?.brand ?? '',
+          salesman: sm.get(s.salesmanId ?? '') ?? '', qty: l.qty, delivered, pending, rate: l.price, amount: round2(l.qty * l.price), pendingAmount: l.qty ? round2(net * pending / l.qty) : 0, status: s.status, billed: s.invoiceId || (flow?.invoiced ?? 0) > 0 ? 'Yes' : 'No' }
+      })
+    }) },
   },
   {
     id: 'salesman-targets', label: 'Salesman targets', module: 'sales', doc: 'Sales Person Target', dateField: 'date',
     fields: [F('salesman', 'Salesman'), F('code', 'Salesman code'), F('area', 'Salesman area'), F('month', 'Month'), F('date', 'Month start', 'date'), F('target', 'Target', 'aed'), F('net', 'Net sales', 'aed'), F('gap', 'Short of target', 'aed'),
-      F('excess', 'Above target', 'aed'), F('achieved', 'Achieved %', 'pct', true), F('met', 'Target met'), F('invoices', 'Invoices', 'num'), F('customers', 'Customers', 'num'), F('margin', 'Gross profit', 'aed'), F('marginPct', 'Margin %', 'pct', true)],
+      F('excess', 'Above target', 'aed'), F('achieved', 'Achieved %', 'pct', true), F('met', 'Target met'), F('invoices', 'Invoices', 'num'), F('customers', 'Customers', 'num'), C('margin', 'Gross profit', 'aed'), C('marginPct', 'Margin %', 'pct', true)],
     defaults: ['salesman', 'area', 'month', 'target', 'net', 'achieved', 'gap', 'met'],
     rows: idx => {
       const facts = salesFacts(idx); if (!facts.length) return []
@@ -158,11 +184,11 @@ export const SOURCES: Source[] = [
     },
   },
   {
-    id: 'quotations', label: 'Quotations', module: 'sales', doc: 'Quotation', dateField: 'date',
-    fields: [F('no', 'Quotation'), F('date', 'Date', 'date'), F('month', 'Month'), F('validUntil', 'Valid until', 'date'), F('customer', 'Customer'), F('owner', 'Sales person'), F('lines', 'Lines', 'num'), F('value', 'Value', 'aed'), F('status', 'Status'), F('converted', 'Became an order')],
+    id: 'quotations', label: 'Quotations', module: 'sales', doc: 'Quotation', dateField: 'date', newest: 'quotations',
+    fields: [F('no', 'Quotation'), F('date', 'Date', 'date'), F('month', 'Month'), F('validUntil', 'Valid until', 'date'), F('customer', 'Customer'), F('owner', 'Sales person'), F('lines', 'Lines', 'num'), F('value', 'Value', 'aed'), F('status', 'Status'), F('converted', 'Became an order'), F('decision', 'Approved, pending or rejected')],
     defaults: ['no', 'date', 'customer', 'owner', 'value', 'status'],
     rows: idx => idx.data.quotations.map(q => ({ _id: q.id, _open: { kind: 'quote', id: q.id }, no: q.no, date: q.date, month: month(q.date), validUntil: q.validUntil, customer: idx.customers.get(q.customerId)?.name,
-      owner: idx.data.users.find(u => u.id === q.owner)?.name ?? q.owner, lines: q.lines.length, value: round2(q.lines.reduce((s, l) => s + l.qty * l.price, 0)), status: q.status, converted: q.soId ? 'Yes' : 'No' })),
+      owner: idx.data.users.find(u => u.id === q.owner)?.name ?? q.owner, lines: q.lines.length, value: round2(q.lines.reduce((s, l) => s + l.qty * l.price, 0)), status: q.status, converted: q.soId ? 'Yes' : 'No', decision: QUOTE_DECISION[q.status] ?? 'Pending' })),
   },
   {
     id: 'enquiries', label: 'Enquiries (opportunities)', module: 'sales', doc: 'Opportunity', dateField: 'date',
@@ -174,7 +200,7 @@ export const SOURCES: Source[] = [
   {
     id: 'stock-balance', label: 'Stock balance', module: 'inventory', doc: 'Bin',
     fields: [F('sku', 'SKU'), F('item', 'Item'), F('category', 'Category'), F('group', 'Stock group'), F('uom', 'Unit'), F('branch', 'Branch'), F('warehouse', 'Warehouse'), F('brand', 'Brand'),
-      F('qty', 'On hand', 'qty'), F('reserved', 'Reserved', 'qty'), { ...F('available', 'Available', 'qty'), totalOf: nettedStock('available') }, { ...F('backOrder', 'Back order', 'qty'), totalOf: nettedStock('backOrder') }, F('reorder', 'Reorder level', 'qty'), F('avg', 'Valuation rate', 'rate', true), F('value', 'Stock value', 'aed'), F('price', 'Selling price', 'aed'), F('belowReorder', 'Below reorder')],
+      F('qty', 'On hand', 'qty'), F('reserved', 'Reserved', 'qty'), { ...F('available', 'Available', 'qty'), totalOf: nettedStock('available') }, { ...F('backOrder', 'Back order', 'qty'), totalOf: nettedStock('backOrder') }, F('reorder', 'Reorder level', 'qty'), C('avg', 'Valuation rate', 'rate', true), C('value', 'Stock value', 'aed'), F('price', 'Selling price', 'aed'), F('belowReorder', 'Below reorder')],
     defaults: ['sku', 'item', 'warehouse', 'qty', 'reserved', 'available', 'avg', 'value'],
     rows: idx => {
       const st = stockAsOf(idx, today()); const out: Row[] = []
@@ -191,7 +217,7 @@ export const SOURCES: Source[] = [
   {
     id: 'stock-ledger', label: 'Stock movements', module: 'inventory', doc: 'Stock Ledger Entry', dateField: 'date',
     fields: [F('date', 'Date', 'date'), F('month', 'Month'), F('docNo', 'Document'), F('kind', 'Type'), F('sku', 'SKU'), F('item', 'Item'), F('category', 'Category'), F('branch', 'Branch'), F('warehouse', 'Warehouse'), F('party', 'Party'), F('brand', 'Brand'),
-      F('qtyIn', 'In', 'qty'), F('qtyOut', 'Out', 'qty'), F('qty', 'Net qty', 'qty'), F('rate', 'Rate', 'aed'), F('value', 'Value change', 'aed')],
+      F('qtyIn', 'In', 'qty'), F('qtyOut', 'Out', 'qty'), F('qty', 'Net qty', 'qty'), C('rate', 'Rate', 'aed'), C('value', 'Value change', 'aed')],
     defaults: ['date', 'docNo', 'kind', 'sku', 'warehouse', 'qtyIn', 'qtyOut', 'value'],
     rows: idx => {
       const K: Record<string, string> = { OPENING: 'Opening stock', RECEIPT: 'Purchase receipt', ISSUE: 'Sales delivery', TRANSFER_OUT: 'Transfer out', TRANSFER_IN: 'Transfer in', RETURN_OUT: 'Purchase return' }
@@ -245,11 +271,11 @@ export const SOURCES: Source[] = [
   },
   {
     id: 'payments', label: 'Payments and receipts', module: 'finance', doc: 'Payment Entry', dateField: 'date',
-    fields: [F('no', 'Payment'), F('date', 'Date', 'date'), F('month', 'Month'), F('kind', 'Type'), F('party', 'Party'), F('bank', 'Bank or cash account'), F('ref', 'Reference'), F('amount', 'Amount', 'aed'), F('docs', 'Documents settled', 'num')],
+    fields: [F('no', 'Payment'), F('date', 'Date', 'date'), F('month', 'Month'), F('kind', 'Type'), F('party', 'Party'), F('bank', 'Bank or cash account'), F('ref', 'Reference'), F('amount', 'Amount', 'aed'), F('docs', 'Documents settled', 'num'), F('settled', 'Settled documents'), F('state', 'Status')],
     defaults: ['no', 'date', 'kind', 'party', 'bank', 'amount'],
     rows: idx => {
-      const acc = new Map(idx.data.accounts.map(a => [a.code, a.name]))
-      return idx.data.payments.map(p => ({ _id: p.id, _open: { kind: 'payment', id: p.id }, no: p.no, date: p.date, month: month(p.date), kind: p.kind === 'receipt' ? 'Customer receipt' : p.kind === 'supplier' ? 'Supplier payment' : 'Payroll',
+      const acc = new Map(idx.data.accounts.map(a => [a.code, a.name])), inv = byId(idx.data.invoices), bill = byId(idx.data.bills)
+      return idx.data.payments.map(p => ({ settled: p.allocations.map(a => (p.kind === 'supplier' ? bill.get(a.docId) : inv.get(a.docId))?.no).filter(Boolean).join(', '), state: p.reversed ? 'Reversed' : 'Posted', _id: p.id, _open: { kind: 'payment', id: p.id }, no: p.no, date: p.date, month: month(p.date), kind: p.kind === 'receipt' ? 'Customer receipt' : p.kind === 'supplier' ? 'Supplier payment' : 'Payroll',
         party: idx.customers.get(p.partyId)?.name ?? idx.suppliers.get(p.partyId)?.name ?? p.partyId, bank: acc.get(p.bankAccount) ?? p.bankAccount, ref: p.ref, amount: p.amount, docs: p.allocations.length }))
     },
   },
@@ -276,10 +302,19 @@ export const SOURCES: Source[] = [
   },
   {
     id: 'items', label: 'Items and prices', module: 'inventory', doc: 'Item',
-    fields: [F('sku', 'SKU'), F('name', 'Item'), F('barcode', 'Barcode'), F('category', 'Category'), F('group', 'Stock group'), F('uom', 'Unit'), F('cost', 'Standard cost', 'aed'), F('brand', 'Brand'), F('price', 'Selling price', 'aed'), F('markup', 'Margin %', 'pct'), F('reorder', 'Reorder level', 'qty'), F('onHand', 'On hand, all', 'qty')],
+    fields: [F('sku', 'SKU'), F('name', 'Item'), F('barcode', 'Barcode'), F('category', 'Category'), F('group', 'Stock group'), F('uom', 'Unit'), C('cost', 'Standard cost', 'aed'), F('brand', 'Brand'), F('price', 'Selling price', 'aed'), C('markup', 'Margin %', 'pct'), F('reorder', 'Reorder level', 'qty'), F('onHand', 'On hand, all', 'qty'), F('stocked', 'Kept in stock'), F('lastSold', 'Last sold', 'date'), F('idleDays', 'Days without a sale', 'num', true), C('stockValue', 'Stock value', 'aed')],
     defaults: ['sku', 'name', 'category', 'cost', 'price', 'markup', 'onHand'],
-    rows: idx => idx.data.items.map(i => ({ _id: i.sku, _open: { kind: 'item', sku: i.sku }, sku: i.sku, name: i.name, barcode: i.barcode, category: i.category, brand: i.brand ?? '', group: i.group, uom: i.uom, cost: i.costHidden ? null : i.cost, price: i.price,
-      markup: i.costHidden ? null : i.price ? (i.price - i.cost) / i.price : 0, reorder: i.reorderLevel, onHand: idx.data.warehouses.reduce((s, w) => s + notBelowZero(idx.balance.get(key(i.sku, w.id)) ?? 0), 0) })),
+    rows: idx => {
+      const sold = lastSoldOf(idx), since = new Map<string, string>(), st = stockAsOf(idx, today())
+      for (const m of idx.sorted) if (m.qty > 0 && !since.has(m.sku)) since.set(m.sku, m.date)
+      return idx.data.items.map(i => {
+        const last = sold.get(i.sku) ?? '', from = last || since.get(i.sku) || '', avg = avgCostAsOf(idx, i.sku, today())
+        return { _id: i.sku, _open: { kind: 'item', sku: i.sku }, sku: i.sku, name: i.name, barcode: i.barcode, category: i.category, brand: i.brand ?? '', group: i.group, uom: i.uom, cost: i.costHidden ? null : i.cost, price: i.price,
+          markup: i.costHidden ? null : i.price ? (i.price - i.cost) / i.price : 0, reorder: i.reorderLevel, onHand: idx.data.warehouses.reduce((s, w) => s + notBelowZero(idx.balance.get(key(i.sku, w.id)) ?? 0), 0),
+          stocked: i.kind || i.hasVariants ? 'No' : 'Yes', lastSold: last, idleDays: from ? Math.max(0, daysBetween(from, today())) : 0,
+          stockValue: round2(idx.data.warehouses.reduce((s, w) => s + round2((st.get(key(i.sku, w.id)) ?? 0) * avg), 0)) }
+      })
+    },
   },
   {
     id: 'material-requests', label: 'Material request items', module: 'procurement', doc: 'Material Request Item', dateField: 'date',
@@ -319,8 +354,104 @@ export const SOURCES: Source[] = [
     rows: idx => idx.data.deals.map(d => ({ _id: d.id, _open: { kind: 'deal', id: d.id }, no: d.no, title: d.title, created: d.created, month: month(d.created), expectedClose: d.expectedClose, customer: idx.customers.get(d.customerId)?.name,
       owner: idx.data.users.find(u => u.id === d.owner)?.name ?? d.owner, stage: stageLabel(idx.data, d.stage), value: round2(d.lines.reduce((s, l) => s + l.qty * l.price, 0)) })),
   },
+  // Delmon's required reports (29 Dec): lists no source covered yet
+  {
+    id: 'credit-notes', label: 'Credit notes (sales returns)', module: 'sales', doc: 'Credit Note', dateField: 'date', newest: 'salesReturns',
+    fields: [F('no', 'Credit note'), F('date', 'Date', 'date'), F('month', 'Month'), F('customer', 'Customer'), F('customerTrn', 'Customer TRN'), F('invoice', 'Invoice'), F('salesman', 'Salesman'), F('warehouse', 'Warehouse'), F('reason', 'Reason'), F('items', 'Items'), F('qty', 'Qty returned', 'qty'), F('net', 'Net', 'aed'), F('vat', 'VAT', 'aed'), F('total', 'Total', 'aed')],
+    defaults: ['no', 'date', 'customer', 'invoice', 'reason', 'net', 'vat', 'total'],
+    rows: idx => { const inv = byId(idx.data.invoices), sm = new Map((idx.data.salesmen ?? []).map(x => [x.id, x.name])); return (idx.data.salesReturns ?? []).map(r => { const c = idx.customers.get(r.customerId), i = inv.get(r.invoiceId)
+      return { _id: r.id, _open: { kind: 'srn', id: r.id }, no: r.creditNoteNo, date: r.date, month: month(r.date), customer: c?.name, customerTrn: c?.trn, invoice: i?.no ?? '', salesman: sm.get(i?.salesmanId ?? '') ?? '', warehouse: idx.whs.get(r.wh)?.name ?? '', reason: r.reason,
+        items: r.lines.map(l => idx.items.get(l.sku)?.name ?? l.desc ?? l.sku).join('; '), qty: round2(r.lines.reduce((s, l) => s + l.qty, 0)), net: r.net, vat: r.vat, total: r.total } }) },
+  },
+  {
+    id: 'debit-notes', label: 'Debit notes (purchase returns)', module: 'procurement', doc: 'Debit Note', dateField: 'date',
+    fields: [F('no', 'Debit note'), F('date', 'Date', 'date'), F('month', 'Month'), F('supplier', 'Supplier'), F('supplierTrn', 'Supplier TRN'), F('po', 'Purchase order'), F('warehouse', 'Warehouse'), F('reason', 'Reason'), F('items', 'Items'), F('qty', 'Qty returned', 'qty'), F('net', 'Net', 'aed'), F('vat', 'VAT', 'aed'), F('total', 'Total', 'aed'), F('mode', 'Set against')],
+    defaults: ['no', 'date', 'supplier', 'po', 'reason', 'net', 'vat', 'total'],
+    rows: idx => { const po = byId(idx.data.pos); return idx.data.purchaseReturns.map(r => { const s = idx.suppliers.get(r.supplierId)
+      return { _id: r.id, _open: { kind: 'prn', id: r.id }, no: r.debitNoteNo || r.no, date: r.date, month: month(r.date), supplier: s?.name, supplierTrn: s?.trn, po: po.get(r.poId)?.no ?? '', warehouse: idx.whs.get(r.wh)?.name ?? '', reason: r.reason,
+        items: r.lines.map(l => idx.items.get(l.sku)?.name ?? l.desc ?? l.sku).join('; '), qty: round2(r.lines.reduce((t, l) => t + l.qty, 0)), net: r.net, vat: r.vat, total: r.total, mode: r.mode === 'before-bill' ? 'Goods not billed yet' : 'A supplier bill' } }) },
+  },
+  {
+    id: 'transfer-items', label: 'Stock transfer items', module: 'inventory', doc: 'Stock Transfer', dateField: 'date', newest: 'transfers',
+    fields: [F('no', 'Transfer'), F('date', 'Date', 'date'), F('month', 'Month'), F('from', 'From warehouse'), F('to', 'To warehouse'), F('fromBranch', 'From branch'), F('toBranch', 'To branch'), F('sku', 'SKU'), F('item', 'Item'), F('brand', 'Brand'), F('category', 'Category'), F('qty', 'Qty', 'qty'), F('received', 'Received', 'qty'), F('pending', 'Still to receive', 'qty'), F('status', 'Status')],
+    defaults: ['no', 'date', 'from', 'to', 'sku', 'item', 'qty', 'received', 'pending', 'status'],
+    rows: idx => idx.data.transfers.flatMap(x => { const a = idx.whs.get(x.fromWh), b = idx.whs.get(x.toWh); return x.lines.map((l, n) => { const it = idx.items.get(l.sku)
+      return { _id: `${x.id}|${n}`, _open: { kind: 'transfer', id: x.id }, no: x.no, date: x.date, month: month(x.date), from: a?.name ?? x.fromName, to: b?.name ?? x.toName, fromBranch: (a && idx.branches.get(a.branchId)?.name) ?? x.fromBranchName, toBranch: (b && idx.branches.get(b.branchId)?.name) ?? x.toBranchName,
+        sku: l.sku, item: it?.name, brand: it?.brand ?? '', category: it?.category, qty: l.qty, received: l.received, pending: x.status === 'Received' ? 0 : Math.max(0, round2(l.qty - l.received)), status: x.status } }) }),
+  },
+  {
+    id: 'stock-adjustments', label: 'Stock adjustments and damage', module: 'inventory', doc: 'Stock Entry', dateField: 'date', newest: 'stockEntries',
+    fields: [F('no', 'Entry'), F('date', 'Date', 'date'), F('month', 'Month'), F('kind', 'Type'), F('damage', 'Damage type'), F('warehouse', 'Warehouse'), F('branch', 'Branch'), F('sku', 'SKU'), F('item', 'Item'), F('brand', 'Brand'), F('category', 'Category'), F('reason', 'Reason'), F('by', 'By'), F('qty', 'Qty change', 'qty'), C('rate', 'Unit cost', 'rate', true), C('value', 'Value change', 'aed')],
+    defaults: ['no', 'date', 'kind', 'warehouse', 'sku', 'item', 'qty', 'value', 'reason'],
+    rows: idx => { const who = byId(idx.data.users); return (idx.data.stockEntries ?? []).flatMap(e => { const w = idx.whs.get(e.wh); return e.lines.map((l, n) => {
+      // a count's line is what it changed; the demo keeps the book and counted figures instead
+      const it = idx.items.get(l.sku), qty = e.purpose === 'Stock Count' ? (l.counted != null && l.book != null ? round2(l.counted - l.book) : l.qty) : e.purpose === 'Material Receipt' ? l.qty : -l.qty, rate = l.cost || avgCostAsOf(idx, l.sku, e.date)
+      return { _id: `${e.id}|${n}`, _open: { kind: 'ste', id: e.id }, no: e.no, date: e.date, month: month(e.date), kind: e.purpose, damage: e.damageType ?? '', warehouse: w?.name, branch: w ? idx.branches.get(w.branchId)?.name : '', sku: l.sku, item: it?.name ?? l.desc, brand: it?.brand ?? '', category: it?.category,
+        reason: e.reason, by: who.get(e.by)?.name ?? e.by, qty, rate, value: round2(qty * rate) } }) }) },
+  },
+  {
+    id: 'advances', label: 'Advance payments', module: 'finance', doc: 'Advance', dateField: 'date',
+    fields: [F('no', 'Advance'), F('date', 'Date', 'date'), F('month', 'Month'), F('kind', 'From or to'), F('party', 'Party'), F('bank', 'Bank or cash account'), F('amount', 'Amount', 'aed'), F('used', 'Used', 'aed'), F('refunded', 'Refunded', 'aed'), F('left', 'Left', 'aed')],
+    defaults: ['no', 'date', 'kind', 'party', 'amount', 'used', 'refunded', 'left'],
+    rows: idx => {
+      const acc = new Map(idx.data.accounts.map(a => [a.code, a.name]))
+      return [
+        ...retainers(idx.data).map(a => ({ _id: a.id, _open: { kind: 'deposit', side: 'customer', id: a.id }, no: a.no, date: a.date, month: month(a.date), kind: 'Customer', party: idx.customers.get(a.customerId)?.name, bank: acc.get(a.bankAccount) ?? a.bankAccount, amount: a.amount, used: retApplied(a), refunded: retRefunded(a), left: retLeft(a) })),
+        ...advances(idx.data).map(a => ({ _id: a.id, _open: { kind: 'deposit', side: 'supplier', id: a.id }, no: a.no, date: a.date, month: month(a.date), kind: 'Supplier', party: idx.suppliers.get(a.supplierId)?.name, bank: acc.get(a.bankAccount) ?? a.bankAccount, amount: a.amount, used: advRecovered(a), refunded: 0, left: advLeft(a) })),
+      ]
+    },
+  },
+  {
+    id: 'cash-book', label: 'Cash and bank book', module: 'finance', doc: 'Cash Book', dateField: 'date',
+    fields: [F('account', 'Cash or bank account'), F('date', 'Date', 'date'), F('month', 'Month'), F('docNo', 'Voucher'), F('memo', 'Details'), F('ref', 'Reference'), F('in', 'Money in', 'aed'), F('out', 'Money out', 'aed'), F('balance', 'Balance', 'aed', true)],
+    defaults: ['account', 'date', 'docNo', 'memo', 'in', 'out', 'balance'],
+    rows: idx => {
+      const bank = new Map(idx.data.accounts.filter(a => a.bank).map(a => [a.code, a.name])), run = new Map<string, number>(), out: Row[] = []
+      // oldest first, so each line carries the balance after it from the first posting in the books, whatever dates are shown
+      const es = journalFor(idx).map((e, n) => ({ e, n })).sort((a, b) => a.e.date.localeCompare(b.e.date) || b.n - a.n)
+      for (const { e } of es) e.lines.forEach((l, i) => {
+        const name = bank.get(l.account); if (!name) return
+        const balance = round2((run.get(l.account) ?? 0) + l.debit - l.credit); run.set(l.account, balance)
+        out.push({ _id: `${e.id}|${i}`, _open: OPEN_FROM.has(e.source?.kind ?? '') ? { kind: e.source!.kind, id: e.source!.id } : e.manual ? { kind: 'journal', id: e.id } : null, account: `${l.account} ${name}`, date: e.date, month: month(e.date), docNo: e.docNo, memo: e.memo, ref: e.ref, in: l.debit, out: l.credit, balance })
+      })
+      return out
+    },
+  },
+  {
+    id: 'open-balances', label: 'Receivables and payables', module: 'finance', doc: 'Open Invoice', dateField: 'date',
+    fields: [F('side', 'Receivable or payable'), F('no', 'Document'), F('date', 'Date', 'date'), F('dueDate', 'Due date', 'date'), F('dueMonth', 'Due month'), F('party', 'Customer or supplier'), F('age', 'Age'), F('overdueDays', 'Days overdue', 'num', true), F('receivable', 'To receive', 'aed'), F('payable', 'To pay', 'aed'), F('netDue', 'Net', 'aed')],
+    defaults: ['side', 'no', 'dueDate', 'party', 'age', 'receivable', 'payable', 'netDue'],
+    rows: idx => {
+      const row = (side: string, id: string, open: DrawerSpec, no: string, date: string, due: string, party: string | undefined, left: number): Row => { const late = Math.max(0, daysBetween(due, today()))
+        return { _id: id, _open: open, side, no, date, dueDate: due, dueMonth: month(due), party, age: late === 0 ? 'Not overdue' : late <= 30 ? '1 to 30 days' : late <= 60 ? '31 to 60 days' : late <= 90 ? '61 to 90 days' : late <= 120 ? '91 to 120 days' : 'Over 120 days', overdueDays: late,
+          receivable: side === 'Receivable' ? left : 0, payable: side === 'Payable' ? left : 0, netDue: side === 'Receivable' ? left : -left } }
+      return [
+        ...idx.data.invoices.flatMap(i => { const left = invoiceBalance(i); return Math.abs(left) > 0.005 ? [row('Receivable', i.id, { kind: 'invoice', id: i.id }, i.no, i.date, i.dueDate, idx.customers.get(i.customerId)?.name, left)] : [] }),
+        ...idx.data.bills.flatMap(b => { const left = billBalance(b); return Math.abs(left) > 0.005 ? [row('Payable', b.id, { kind: 'bill', id: b.id }, b.no, b.date, b.dueDate, idx.suppliers.get(b.supplierId)?.name, left)] : [] }),
+      ]
+    },
+  },
+  {
+    id: 'sales-purchases', label: 'Sales and purchases', module: 'finance', doc: 'Invoice', dateField: 'date',
+    fields: [F('month', 'Month'), F('year', 'Year'), F('date', 'Date', 'date'), F('kind', 'Type'), F('no', 'Document'), F('party', 'Customer or supplier'), F('sales', 'Net sales', 'aed'), F('purchases', 'Net purchases', 'aed'), F('diff', 'Sales less purchases', 'aed'), F('outVat', 'VAT on sales', 'aed'), F('inVat', 'VAT on purchases', 'aed')],
+    defaults: ['date', 'kind', 'no', 'party', 'sales', 'purchases', 'diff'],
+    rows: idx => {
+      const row = (kind: string, id: string, open: DrawerSpec, no: string, date: string, party: string | undefined, sales: number, purchases: number, outVat: number, inVat: number): Row => ({ _id: id, _open: open, kind, no, date, month: month(date), year: year(date), party, sales, purchases, diff: round2(sales - purchases), outVat, inVat })
+      return [
+        // balances brought in from the old system are not sales or purchases of these months
+        ...idx.data.invoices.filter(i => !i.opening).map(i => row('Sales invoice', i.id, { kind: 'invoice', id: i.id }, i.no, i.date, idx.customers.get(i.customerId)?.name, i.net, 0, i.vat, 0)),
+        ...(idx.data.salesReturns ?? []).map(r => row('Credit note', r.id, { kind: 'srn', id: r.id }, r.creditNoteNo, r.date, idx.customers.get(r.customerId)?.name, -r.net, 0, -r.vat, 0)),
+        ...idx.data.bills.filter(b => !b.opening).map(b => row(b.poId ? 'Stock purchase' : 'Expense bill', b.id, { kind: 'bill', id: b.id }, b.no, b.date, idx.suppliers.get(b.supplierId)?.name, 0, b.net, 0, b.vat)),
+        ...idx.data.purchaseReturns.filter(r => r.mode === 'debit-note').map(r => row('Debit note', r.id, { kind: 'prn', id: r.id }, r.debitNoteNo || r.no, r.date, idx.suppliers.get(r.supplierId)?.name, 0, -r.net, 0, -r.vat)),
+      ]
+    },
+  },
 ]
+/** The documents a ledger entry's side panel can open. */
+const OPEN_FROM = new Set(['po', 'transfer', 'so', 'srn', 'bill', 'payment', 'pdc', 'ste', 'payroll', 'journal', 'invoice', 'prn', 'claim'])
 export const sourceById = (id: string) => SOURCES.find(s => s.id === id)
+/** The source as this role may see it: without cost, and everything worked out from it, where cost is withheld. */
+export const sourceFor = (idx: Pick<Index, 'data'>, id: string): Source | undefined => { const s = sourceById(id); return s && costRestricted(idx.data) && s.fields.some(f => f.cost) ? { ...s, fields: s.fields.filter(f => !f.cost), defaults: s.defaults.filter(k => !s.fields.find(f => f.key === k)?.cost) } : s }
 
 function match(v: any, c: Cond, t?: FieldType) {
   if (c.value === '' && c.op !== '=' && c.op !== '!=') return true
@@ -334,7 +465,8 @@ function match(v: any, c: Cond, t?: FieldType) {
 }
 
 export interface PivotOut { by: Field | null; measure: Field; months: string[]; rows: Row[]; totals: Record<string, number>; trend: boolean }
-export interface BuilderOut { rows: Row[]; fields: Field[]; groups: { name: string; count: number; sums: Record<string, number>; rows: Row[] }[] | null; totals: Record<string, number>
+export interface BuilderOut { rows: Row[]; fields: Field[]; groups: { name: string; count: number; sums: Record<string, number>; rows: Row[]; /** 29 Dec: its figure in the period compared with */ before?: number }[] | null
+  /** 29 Dec: the period shown and the one it is compared with. */ compare: CompareOut | null; totals: Record<string, number>
   /** Several group levels, or records under their group: one table with group rows, subtotals and the records (detailed) or totals only (summary). */
   levels: Field[]; flat: Row[] | null; sumFields: Field[]
   /** Month-wise view. */
@@ -347,12 +479,35 @@ export interface MatrixOut { rows: Field; cols: Field; measure: Field | null; ag
 export const MATRIX_MAX_COLS = 24
 export const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 export const monthLabel = (ym: string) => `${MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`
+export interface CompareOut { from: string; to: string; /** what the earlier figure is: Same period last year… */ label: string; measure: Field }
+/** Groups that read in their own order, not largest first: dates and months, and the age bands from not overdue to oldest. */
+const byName = (f: Field) => f.type === 'date' || f.key === 'month' || f.key === 'year' || f.key === 'dueMonth'
+const ageAt = (n: string) => (n.startsWith('Over') ? 1000 : Number(n.match(/^\d+/)?.[0] ?? 0))
+const isTime = (k: string) => k === 'date' || k === 'week' || k === 'month' || k === 'year'
+const timeKey = (k: string, d: string) => (k === 'month' ? month(d) : k === 'year' ? year(d) : k === 'week' ? weekOf(d) : d)
+const plusYear = (d: string, n: number) => { const y = `${Number(d.slice(0, 4)) + n}${d.slice(4)}`; return y.endsWith('-02-29') && new Date(Date.UTC(Number(y.slice(0, 4)), 1, 29)).getUTCMonth() !== 1 ? `${y.slice(0, 4)}-02-28` : y }
+/** The dates a comparison covers and which earlier records belong to each group. Without dates it is this year so far (every
+ *  year when grouped by year). Months, weeks and days are set against their own turn a year before, or the one just before. */
+function compareDates(spec: BuilderSpec, rows: Row[], df: string) {
+  const g = spec.groupBy, to = spec.to || today(), first = rows.reduce((m, r) => (r[df] && r[df] < m ? String(r[df]) : m), to)
+  const from = spec.from || (g === 'year' ? `${first.slice(0, 4)}-01-01` : `${to.slice(0, 4)}-01-01`), time = isTime(g)
+  if (spec.compare === 'last-year') return { from, to, label: 'Same period last year', keyOf: (r: Row, k: string) => { const d = plusYear(String(r[df]), 1); return d >= from && d <= to ? (time ? timeKey(k, d) : String(r[k] ?? '')) : null } }
+  if (time) {
+    const next = (d: string) => (g === 'year' ? plusYear(d, 1) : g === 'month' ? `${addMonths(month(d), 1)}-01` : addDays(d, g === 'week' ? 7 : 1)), lo = timeKey(g, from), hi = timeKey(g, to)
+    return { from, to, label: g === 'month' ? 'Month before' : g === 'year' ? 'Year before' : g === 'week' ? 'Week before' : 'Day before', keyOf: (r: Row, k: string) => { const x = timeKey(k, next(String(r[df]))); return x >= lo && x <= hi ? x : null } }
+  }
+  const last = addDays(from, -1), start = addDays(last, -daysBetween(from, to))
+  return { from, to, label: 'Period before', keyOf: (r: Row, k: string) => (r[df] >= start && r[df] <= last ? String(r[k] ?? '') : null) }
+}
 /** Run a spec: filter, group and total. */
 export function runSpec(idx: Index, spec: BuilderSpec): BuilderOut {
-  const src = sourceById(spec.source)!
+  const src = sourceFor(idx, spec.source)!
   const fmap = new Map(src.fields.map(f => [f.key, f]))
   let rows = src.rows(idx)
   const df = src.dateField
+  const every = rows
+  const cmp0 = spec.compare && df && fmap.has(spec.groupBy) && !spec.thenBy?.length && !spec.detail && !spec.pivot && !spec.matrix ? compareDates(spec, every, df) : null
+  if (cmp0) spec = { ...spec, from: cmp0.from, to: cmp0.to }
   if (df) rows = rows.filter(r => (!spec.from || r[df] >= spec.from) && (!spec.to || r[df] <= spec.to))
   for (const c of spec.conds) if (fmap.has(c.field)) rows = rows.filter(r => match(r[c.field], c, fmap.get(c.field)!.type))
   const cmp = (k: string, dir: 'asc' | 'desc') => (a: Row, b: Row) => { const x = a[k] ?? '', y = b[k] ?? ''; return (x < y ? -1 : x > y ? 1 : 0) * (dir === 'asc' ? 1 : -1) }
@@ -365,10 +520,29 @@ export function runSpec(idx: Index, spec: BuilderSpec): BuilderOut {
     return [f.key, a === 'count' ? rs.length : !vs.length ? 0 : a === 'avg' ? round2(vs.reduce((s, v) => s + v, 0) / vs.length) : a === 'min' ? vs.reduce((m, v) => Math.min(m, v)) : a === 'max' ? vs.reduce((m, v) => Math.max(m, v)) : round2(f.totalOf ? f.totalOf(rs) : vs.reduce((s, v) => s + v, 0))] }))
   let groups: BuilderOut['groups'] = null
   const levels = [spec.groupBy, ...(spec.thenBy ?? [])].filter((k, i, a) => k && fmap.has(k) && a.indexOf(k) === i).map(k => fmap.get(k)!)
-  const ordered = (f: Field, m: Map<string, Row[]>) => [...m].sort((a, b) => f.type === 'date' || f.key === 'month' || f.key === 'year' ? a[0].localeCompare(b[0]) : nums[0] ? sum(b[1])[nums[0].key] - sum(a[1])[nums[0].key] : b[1].length - a[1].length)
+  const ordered = (f: Field, m: Map<string, Row[]>) => [...m].sort((a, b) => byName(f) ? a[0].localeCompare(b[0]) : f.key === 'age' ? ageAt(a[0]) - ageAt(b[0]) : nums[0] ? sum(b[1])[nums[0].key] - sum(a[1])[nums[0].key] : b[1].length - a[1].length)
   const bucket = (rs: Row[], f: Field) => { const m = new Map<string, Row[]>(); for (const r of rs) { const g = String(r[f.key] ?? '') || '(blank)'; const a = m.get(g); if (a) a.push(r); else m.set(g, [r]) } return m }
   if (spec.groupBy && fmap.has(spec.groupBy)) {
     groups = ordered(fmap.get(spec.groupBy)!, bucket(rows, fmap.get(spec.groupBy)!)).map(([name, rs]) => ({ name, count: rs.length, sums: sum(rs), rows: rs }))
+  }
+  let compare: CompareOut | null = null
+  if (cmp0 && groups) {
+    const f = fmap.get(spec.chartOf ?? '') ?? nums[0], g = fmap.get(spec.groupBy)!
+    if (f && isNumeric(f.type) && nums.includes(f)) {
+      let old = every
+      for (const c of spec.conds) if (fmap.has(c.field)) old = old.filter(r => match(r[c.field], c, fmap.get(c.field)!.type))
+      const before = new Map<string, number>()
+      for (const r of old) { const k = cmp0.keyOf(r, g.key); if (k != null) before.set(k || '(blank)', round2((before.get(k || '(blank)') ?? 0) + (Number(r[f.key]) || 0))) }
+      const have = new Set(groups.map(x => x.name))
+      groups = [...groups.map(x => ({ ...x, before: before.get(x.name) ?? 0 })), ...[...before].filter(([k]) => !have.has(k)).map(([k, v]) => ({ name: k, count: 0, sums: sum([]), rows: [], before: v }))]
+      if (isTime(g.key)) groups.sort((a, b) => a.name.localeCompare(b.name))
+      compare = { from: cmp0.from, to: cmp0.to, label: cmp0.label, measure: f }
+    }
+  }
+  // 29 Dec: only the first groups or records (Top 20 customers); the totals are then of those shown
+  if (spec.top && spec.top > 0) {
+    if (groups && !spec.thenBy?.length && !spec.detail) { groups = groups.slice(0, spec.top); rows = groups.flatMap(x => x.rows) }
+    else if (!groups) rows = rows.slice(0, spec.top)
   }
   let flat: Row[] | null = null
   if (levels.length && (levels.length > 1 || spec.detail)) {
@@ -383,7 +557,7 @@ export function runSpec(idx: Index, spec: BuilderSpec): BuilderOut {
         else if (spec.detail) for (const r of sub) flat!.push({ ...r, _kind: 'row', _level: depth + 1 })
         const leaf = last && !spec.detail
         const lab = Object.fromEntries(levels.map((_, i) => [`_g${i}`, leaf ? (p[i] ?? '') : i === depth ? `${name} total` : '']))
-        flat!.push({ _id: 's' + p.join('|'), _kind: leaf ? 'leaf' : 'sub', _level: depth, ...lab, _label: leaf ? name : `${f.label} ${name} total`, count: sub.length, ...sum(sub) })
+        flat!.push({ _id: 's' + p.join('|'), _kind: leaf ? 'leaf' : 'sub', _level: depth, _path: p, ...lab, _label: leaf ? name : `${f.label} ${name} total`, count: sub.length, ...sum(sub) })
       }
     }
     walk(rows, 0, [])
@@ -420,7 +594,7 @@ export function runSpec(idx: Index, spec: BuilderSpec): BuilderOut {
       if (!vs.length) return 0
       return agg === 'avg' ? round2(vs.reduce((t, v) => t + v, 0) / vs.length) : agg === 'min' ? Math.min(...vs) : agg === 'max' ? Math.max(...vs) : round2(measure.totalOf ? measure.totalOf(rs) : vs.reduce((t, v) => t + v, 0))
     }
-    const order = (f: Field, m: Map<string, Row[]>) => [...m].sort((a, b) => f.type === 'date' || f.key === 'month' || f.key === 'year' ? a[0].localeCompare(b[0]) : val(b[1]) - val(a[1]) || a[0].localeCompare(b[0]))
+    const order = (f: Field, m: Map<string, Row[]>) => [...m].sort((a, b) => byName(f) ? a[0].localeCompare(b[0]) : f.key === 'age' ? ageAt(a[0]) - ageAt(b[0]) : val(b[1]) - val(a[1]) || a[0].localeCompare(b[0]))
     let colList = order(cf, bucket(rows, cf))
     if (colList.length > MATRIX_MAX_COLS) {
       const rest = colList.slice(MATRIX_MAX_COLS - 1).flatMap(([, rs]) => rs)
@@ -437,7 +611,7 @@ export function runSpec(idx: Index, spec: BuilderSpec): BuilderOut {
     const totals: Record<string, number> = { ...Object.fromEntries(colKeys.map((c, i) => [c.key, val(colList[i]![1])])), total: val(rows) }
     matrix = { rows: rf, cols: cf, measure, agg, colKeys, data, totals }
   }
-  return { rows, fields, groups, totals: sum(rows), levels, flat, sumFields: nums, pivot, matrix }
+  return { rows, fields, groups, totals: sum(rows), levels, flat, sumFields: nums, pivot, matrix, compare }
 }
 
 /** ERPNext's standard reports, mapped to a screen here, a builder preset, or the roadmap. */
@@ -499,6 +673,16 @@ export const LIBRARY: { area: string; module: ModuleId; reports: LibEntry[] }[] 
     { name: 'Profit and Loss by Cost Centre', erp: 'Accounting dimensions', what: 'Income, costs and profit for each branch and Head Office.', target: { page: ['finance', 'cost-centres'] } },
     { name: 'Fixed Asset Register', what: 'Cost, depreciation and book value of every asset.', target: P('assets', ['no', 'name', 'category', 'branch', 'cost', 'accumulated', 'bookValue', 'status']) },
     { name: 'Asset Depreciation Ledger', what: 'Fixed assets and depreciation.', target: P('assets', ['category', 'cost', 'accumulated', 'bookValue'], { groupBy: 'category', chart: 'bar' }) },
+    // 29 Dec, Delmon's required reports
+    { name: 'Overdue Invoices', erp: 'Overdue invoice report', what: 'Customer invoices past their due date, longest overdue first.', target: P('sales-invoices', ['no', 'date', 'dueDate', 'overdueDays', 'customer', 'salesman', 'total', 'paid', 'outstanding'], { conds: [{ field: 'overdueDays', op: '>', value: '0' }], sort: { key: 'overdueDays', dir: 'desc' } }) },
+    { name: 'Salesman Outstanding', erp: 'Outstanding by salesman', what: 'What customers still owe on each salesman\'s invoices, and how much of it is overdue.', target: P('sales-invoices', ['salesman', 'outstanding', 'total', 'paid'], { groupBy: 'salesman', conds: [{ field: 'outstanding', op: '>', value: '0' }], chart: 'bar', chartOf: 'outstanding' }) },
+    { name: 'Customer Payment History', erp: 'Receipts by customer, collection', what: 'Every receipt from each customer, with the account it went into and the invoices it paid.', target: P('payments', ['party', 'no', 'date', 'bank', 'ref', 'settled', 'state', 'amount'], { groupBy: 'party', detail: true, conds: [{ field: 'kind', op: '=', value: 'Customer receipt' }], sort: { key: 'date', dir: 'desc' } }) },
+    { name: 'Customer Advance Payments', erp: 'Deposits, retainers, advance payment report', what: 'Money customers paid in advance: used against invoices, given back and what is left.', target: P('advances', ['no', 'date', 'party', 'bank', 'amount', 'used', 'refunded', 'left'], { conds: [{ field: 'kind', op: '=', value: 'Customer' }], sort: { key: 'date', dir: 'desc' } }) },
+    { name: 'Overdue Purchase Bills', erp: 'Overdue supplier bills', what: 'Supplier bills past their due date, longest overdue first.', target: P('purchase-bills', ['no', 'supplierRef', 'date', 'dueDate', 'overdueDays', 'supplier', 'total', 'paid', 'outstanding'], { conds: [{ field: 'overdueDays', op: '>', value: '0' }], sort: { key: 'overdueDays', dir: 'desc' } }) },
+    { name: 'Supplier Payment History', erp: 'Payments by supplier', what: 'Every payment to each supplier, with the account it came from and the bills it paid.', target: P('payments', ['party', 'no', 'date', 'bank', 'ref', 'settled', 'state', 'amount'], { groupBy: 'party', detail: true, conds: [{ field: 'kind', op: '=', value: 'Supplier payment' }], sort: { key: 'date', dir: 'desc' } }) },
+    { name: 'Supplier Advance Payments', erp: 'Advance payment to suppliers', what: 'Money paid to suppliers in advance: used against bills and what is left.', target: P('advances', ['no', 'date', 'party', 'bank', 'amount', 'used', 'left'], { conds: [{ field: 'kind', op: '=', value: 'Supplier' }], sort: { key: 'date', dir: 'desc' } }) },
+    { name: 'Cash and Bank Book', erp: 'Cash book, bank book', what: 'Money in and out of each cash and bank account, line by line, with the balance after it.', target: P('cash-book', ['account', 'date', 'docNo', 'memo', 'ref', 'in', 'out', 'balance'], { groupBy: 'account', detail: true }) },
+    { name: 'VAT Transaction Details', erp: 'VAT transactions, VAT output, VAT input, VAT summary, 5% sales, 5% purchase, tax credit note, tax debit note, VAT transaction details', what: 'Every document in the VAT figures of a period: output, input, 5% sales, 5% purchases, credit and debit notes, with a summary.', target: { page: ['finance', 'vat-transactions'] } },
   ] },
   { area: 'Selling', module: 'sales', reports: [
     // 20 Dec, BR-111: every sales document type on one page, each type a tab (Sales › Sales Register)
@@ -527,6 +711,11 @@ export const LIBRARY: { area: string; module: ModuleId; reports: LibEntry[] }[] 
     { name: 'Customer Credit Balance', what: 'Credit limit against what each customer owes and has on order.', target: P('customers', ['name', 'creditLimit', 'outstanding', 'available', 'priceList'], { conds: [{ field: 'creditLimit', op: '>', value: '0' }] }) },
     { name: 'Delivery Note Trends', what: 'Invoiced deliveries by month.', target: P('sales-items', ['month', 'qty', 'amount'], { groupBy: 'month', chart: 'line' }) },
     { name: 'Sales Returns', erp: 'Sales Return (credit notes)', what: 'Credit notes by customer and reason.', target: { page: ['sales', 'returns'] } },
+    // 29 Dec, Delmon's required reports
+    { name: 'Quotation Report', erp: 'Approved, pending, rejected quotations', what: 'Quotations as approved, pending and rejected, with the value of each.', target: P('quotations', ['decision', 'no', 'date', 'customer', 'owner', 'status', 'value'], { groupBy: 'decision', detail: true, conds: [{ field: 'status', op: '!=', value: 'Revised' }], sort: { key: 'date', dir: 'desc' } }) },
+    { name: 'Pending Orders by Salesman', erp: 'Order pending', what: 'What each salesman\'s customers have ordered and not yet received.', target: P('so-items', ['salesman', 'pendingAmount', 'pending', 'qty', 'delivered'], { groupBy: 'salesman', conds: [{ field: 'pending', op: '>', value: '0' }], chart: 'bar', chartOf: 'pendingAmount' }) },
+    { name: 'Credit Note Report', erp: 'Tax credit note, sales return report', what: 'Every credit note with its invoice, reason, net, VAT and total.', target: P('credit-notes', ['no', 'date', 'customer', 'invoice', 'salesman', 'reason', 'net', 'vat', 'total'], { sort: { key: 'date', dir: 'desc' } }) },
+    { name: 'Cancelled Invoices', erp: 'Cancelled invoice report, deleted invoices', what: 'Sales invoices that were deleted or credited in full, with who did it, when and why.', target: { page: ['finance', 'cancelled-invoices'] } },
     ...SALES_REPORTS.map(r => ({ name: r.name, what: r.what, target: { preset: r.spec } as LibTarget })),
   ] },
   { area: 'CRM', module: 'crm', reports: [
@@ -558,6 +747,12 @@ export const LIBRARY: { area: string; module: ModuleId; reports: LibEntry[] }[] 
     { name: 'Requested Items To Order and Receive', what: 'Material request lines still to arrange.', target: P('material-requests', ['mr', 'date', 'neededBy', 'warehouse', 'sku', 'qty', 'viaTransfer', 'viaPurchase', 'pending', 'status']) },
     { name: 'Supplier Quotation Comparison', what: 'Offers side by side per item.', target: { page: ['procurement', 'rfqs'] } },
     { name: 'Item-wise Purchase History', what: 'Quantity and value bought per item.', target: P('po-items', ['sku', 'item', 'qty', 'amount'], { groupBy: 'sku', chart: 'bar' }) },
+    // 29 Dec, Delmon's required reports
+    { name: 'Daily Purchases', erp: 'Daily purchase report', what: 'Supplier bills added up per day.', target: P('purchase-bills', ['date', 'net', 'vat', 'total'], { groupBy: 'date' }) },
+    { name: 'Brand-wise Purchases', erp: 'Brand-wise purchase report', what: 'Ordered value and quantity per brand.', target: P('po-items', ['brand', 'amount', 'qty', 'received'], { groupBy: 'brand', chart: 'bar' }) },
+    { name: 'Supplier-wise Purchase History', what: 'What was bought from each supplier, item by item.', target: P('po-items', ['supplier', 'item', 'amount', 'qty', 'received'], { groupBy: 'supplier', thenBy: ['item'] }) },
+    { name: 'Purchase Price Comparison', what: 'Each item\'s average price from every supplier, side by side.', target: P('po-items', ['supplier', 'item', 'qty', 'rate'], { matrix: { rows: 'item', cols: 'supplier', measure: 'rate', agg: 'avg' } }) },
+    { name: 'Purchase Return Report', erp: 'Debit note report, tax debit note', what: 'Every debit note for goods sent back, with its reason, net, VAT and total.', target: P('debit-notes', ['no', 'date', 'supplier', 'po', 'reason', 'net', 'vat', 'total'], { sort: { key: 'date', dir: 'desc' } }) },
   ] },
   { area: 'Stock', module: 'inventory', reports: [
     { name: 'Stock by Location', what: 'Available (on hand less reserved) per item and warehouse, with reorder levels.', target: { page: ['inventory', 'stock'] } },
@@ -567,6 +762,12 @@ export const LIBRARY: { area: string; module: ModuleId; reports: LibEntry[] }[] 
     { name: 'Stock Value by Category', erp: 'Item Group-wise Stock Value', what: 'Stock value per category.', target: P('stock-balance', ['category', 'value'], { groupBy: 'category', chart: 'bar' }) },
     { name: 'Stock Ledger', what: 'Every in and out, with running balance.', target: { page: ['reports', 'ledger'] } },
     { name: 'Stock Ledger Entries', erp: 'Stock Ledger (flat)', what: 'Every movement as rows you can filter and group.', target: P('stock-ledger', ['date', 'docNo', 'kind', 'sku', 'warehouse', 'qtyIn', 'qtyOut', 'value']) },
+    // 29 Dec, Delmon's required reports
+    { name: 'Out of Stock Items', what: 'Items kept in stock with nothing on hand anywhere.', target: P('items', ['sku', 'name', 'brand', 'category', 'reorder', 'onHand', 'lastSold'], { conds: [{ field: 'stocked', op: '=', value: 'Yes' }, { field: 'onHand', op: '<=', value: '0' }], sort: { key: 'lastSold', dir: 'desc' } }) },
+    { name: 'Brand-wise Stock', erp: 'Brand-wise stock report', what: 'Quantity and value on hand per brand.', target: P('stock-balance', ['brand', 'value', 'qty'], { groupBy: 'brand', chart: 'bar', chartOf: 'value' }) },
+    { name: 'Stock Transfers', erp: 'Stock transfer report', what: 'Every transfer line with what was sent, received and is still on the way.', target: P('transfer-items', ['no', 'date', 'from', 'to', 'sku', 'item', 'qty', 'received', 'pending', 'status'], { sort: { key: 'date', dir: 'desc' } }) },
+    { name: 'Stock Adjustments', erp: 'Stock adjustment report', what: 'Every stock entry and count with its reason, quantity and value.', target: P('stock-adjustments', ['no', 'date', 'kind', 'warehouse', 'sku', 'item', 'qty', 'value', 'reason'], { sort: { key: 'date', dir: 'desc' } }) },
+    { name: 'Damaged and Expired Stock', erp: 'Damaged stock, expired stock', what: 'Stock written off as damaged or expired, by type, with its cost.', target: P('stock-adjustments', ['damage', 'no', 'date', 'warehouse', 'sku', 'item', 'qty', 'value', 'reason'], { groupBy: 'damage', detail: true, conds: [{ field: 'damage', op: '!=', value: '' }] }) },
     { name: 'Stock Projected Qty', what: 'On hand less reserved against reorder level.', target: P('stock-balance', ['sku', 'item', 'warehouse', 'qty', 'reserved', 'available', 'reorder', 'belowReorder']) },
     { name: 'Item Shortage Report', what: 'Locations below reorder level.', target: { page: ['reports', 'low-stock'] } },
     { name: 'Stock Ageing', what: 'How long stock has been sitting.', target: { page: ['reports', 'stock-aging'] } },
@@ -605,10 +806,31 @@ export const LIBRARY: { area: string; module: ModuleId; reports: LibEntry[] }[] 
     { name: 'Project-wise Stock Tracking', what: 'Materials issued from stock to each project.', target: { page: ['inventory', 'entries'] } },
     { name: 'Service Call Analysis', erp: 'Issue Summary', what: 'Calls by priority and status, with response times.', target: { page: ['projects', 'service'] } },
   ] },
+  // 29 Dec, Delmon's required reports: the owner's questions, on one tab (Overview)
+  { area: 'Management', module: 'reports', reports: [
+    { name: 'Top 20 Customers by Sales', erp: 'Best performing customers', what: 'The 20 customers who bought most this year, beside the same period last year.', target: P('sales-invoices', ['customer', 'net', 'vat', 'total'], { groupBy: 'customer', top: 20, compare: 'last-year', chart: 'bar', chartOf: 'net' }) },
+    { name: 'Top 20 Items by Sales', erp: 'Top selling items', what: 'The 20 items that sold most this year, beside the same period last year.', target: P('sales-items', ['item', 'amount', 'qty'], { groupBy: 'item', top: 20, compare: 'last-year', chart: 'bar', chartOf: 'amount' }) },
+    { name: 'Best Profit-Making Items', erp: 'Most profitable items', what: 'The 20 items with the most gross profit this year, beside the same period last year.', target: P('sales-items', ['item', 'margin', 'amount', 'cost', 'qty'], { groupBy: 'item', top: 20, compare: 'last-year', chart: 'bar', chartOf: 'margin' }) },
+    { name: 'Customer Sales Growth', what: 'Each customer\'s sales this year against the same period last year.', target: P('sales-invoices', ['customer', 'net'], { groupBy: 'customer', compare: 'last-year' }) },
+    { name: 'Brand-wise Sales Performance', what: 'Each brand\'s sales this year against the same period last year.', target: P('sales-items', ['brand', 'amount', 'qty'], { groupBy: 'brand', compare: 'last-year', chart: 'bar', chartOf: 'amount' }) },
+    { name: 'Monthly Sales Comparison', what: 'Sales of each month this year against the month before.', target: P('sales-invoices', ['month', 'net'], { groupBy: 'month', compare: 'previous', chart: 'bar' }) },
+    { name: 'Year-on-Year Comparison', erp: 'Current year against previous year', what: 'Sales of each month this year against the same month last year.', target: P('sales-invoices', ['month', 'net'], { groupBy: 'month', compare: 'last-year', chart: 'bar' }) },
+    { name: 'Purchases vs Sales', erp: 'Purchase vs sales analysis', what: 'Net sales, net purchases and the difference, month by month.', target: P('sales-purchases', ['month', 'sales', 'purchases', 'diff'], { groupBy: 'month' }) },
+    { name: 'Receivables vs Payables Summary', what: 'What customers owe you against what you owe suppliers, by how late it is.', target: P('open-balances', ['age', 'receivable', 'payable', 'netDue'], { groupBy: 'age' }) },
+    { name: 'Total Inventory Investment', what: 'Money held in stock, by branch and warehouse.', target: P('stock-balance', ['branch', 'warehouse', 'value', 'qty'], { groupBy: 'branch', thenBy: ['warehouse'] }) },
+    { name: 'Dead Stock Value', erp: 'Non-moving stock', what: 'Items on hand with no sale for 180 days or more, and the money in them.', target: P('items', ['sku', 'name', 'brand', 'category', 'onHand', 'lastSold', 'idleDays', 'stockValue'], { conds: [{ field: 'stocked', op: '=', value: 'Yes' }, { field: 'idleDays', op: '>=', value: '180' }, { field: 'onHand', op: '>', value: '0' }], sort: { key: 'stockValue', dir: 'desc' } }) },
+  ] },
 ]
 
+/** Whether this role can open the list a ready-made report is built on. A report on a list of another module is not offered
+ *  (it opened on some other list before), nor one that is only about cost where the role may not see cost. */
+export const presetOpens = (t: LibTarget, ok: (m: ModuleId) => boolean, d: Index['data']) => {
+  if (!('preset' in t)) return true
+  const src = sourceById(t.preset.source), of = src?.fields.find(f => f.key === t.preset.chartOf)
+  return !!src && ok(src.module) && !(of?.cost && costRestricted(d))
+}
 /** Reports are grouped like Transactions. Each library area belongs to one group; a few pipeline reports go under CRM. */
-const AREA_GROUP: Record<string, string> = { Dashboards: 'dashboards', Accounts: 'finance', Selling: 'sales', CRM: 'crm', Buying: 'purchase', Stock: 'inventory', 'HR and payroll': 'hr', Manufacturing: 'production', Projects: 'production' }
+const AREA_GROUP: Record<string, string> = { Dashboards: 'dashboards', Accounts: 'finance', Selling: 'sales', CRM: 'crm', Management: 'dashboards', Buying: 'purchase', Stock: 'inventory', 'HR and payroll': 'hr', Manufacturing: 'production', Projects: 'production' }
 const CRM_REPORTS = new Set(['CRM Reports', 'Sales Forecast vs Target', 'Lost Opportunity', 'Opportunity Summary by Source', 'Sales Pipeline Analytics'])
 export const reportGroupOf = (area: string, e: LibEntry) => (CRM_REPORTS.has(e.name) ? 'crm' : AREA_GROUP[area] ?? 'dashboards')
 /** Every report in a group, in library order, with the area it comes from. */
@@ -657,14 +879,20 @@ const OTHER_NAMES = (() => {
 export const REPORT_PAGE_GROUP: Record<string, string> = Object.fromEntries(LIBRARY.flatMap(a => a.reports.flatMap(e => 'page' in e.target && e.target.page[0] === 'reports' ? [[e.target.page[1], reportGroupOf(a.area, e)]] : [])))
 
 export const BUILDER_KEY = 'qanat.builder'
+/** Set while the report on the builder page was opened to read, not to build. */
+export const READY_KEY = 'qanat.builder.ready'
 /** Open the builder with a spec (from the library, a saved report, or a list page). */
-export function builderLink(spec: Omit<BuilderSpec, 'id' | 'name'> & { id?: string; name?: string }) {
-  try { ss.set(BUILDER_KEY, JSON.stringify({ id: '', name: '', ...spec })) } catch { /* ignore */ }
+export function builderLink(spec: Omit<BuilderSpec, 'id' | 'name'> & { id?: string; name?: string }, ready = false) {
+  try { if (ready) ss.set(READY_KEY, '1'); else ss.remove(READY_KEY); ss.set(BUILDER_KEY, JSON.stringify({ id: '', name: '', ...spec })) } catch { /* ignore */ }
   location.hash = '#/reports/builder'
   window.dispatchEvent(new Event('qanat-builder'))
 }
+/** 29 Dec: open a finished report of the library on its figures, with its dates and filters above them.
+ *  Its steps are one click away. */
+export const openReport = (spec: Parameters<typeof builderLink>[0]) => builderLink(spec, true)
 /** Open the builder on its first page, for a new report. */
 export function builderStart() {
+  ss.remove(READY_KEY)
   ss.remove(BUILDER_KEY)
   location.hash = '#/reports/builder'
   window.dispatchEvent(new Event('qanat-builder'))

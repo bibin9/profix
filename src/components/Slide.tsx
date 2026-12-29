@@ -55,8 +55,8 @@ export function SlideSide({ s, label, away, back, testid, end, row, stack, class
 }
 
 /** A filter bar across the page with its arrow. What was typed in it is kept while it is away. */
-export function SlideBar({ testid, children }: { testid: string; children: ReactNode }) {
-  const s = useSlide()
+export function SlideBar({ testid, away = false, children }: { testid: string; /** starts slid away */ away?: boolean; children: ReactNode }) {
+  const s = useSlide(undefined, away)
   return <>
     {s.off && <SlideTab s={s} label="Filters" back="Slide the filters back" testid={`${testid}-open`} flat />}
     <div className={cx('slide-bar', s.moving && `slide-${s.moving}`)} hidden={s.off}>{children}
