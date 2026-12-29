@@ -6,7 +6,7 @@ import { t, tf } from './i18n'
 export type NoteKind = 'enquiry' | 'quotation' | 'sales_order' | 'delivery_note' | 'sales_invoice' | 'credit_note' | 'return_request' | 'customer_receipt'
   | 'material_request' | 'rfq' | 'purchase_order' | 'goods_receipt' | 'purchase_bill' | 'purchase_return' | 'supplier_payment' | 'landed_cost'
   | 'transfer' | 'adjustment' | 'journal' | 'contra' | 'pdc' | 'letter_of_credit' | 'customer_advance' | 'supplier_advance' | 'expense_claim' | 'fixed_asset' | 'payroll_run'
-  | 'posting_draft' | 'customer' | 'supplier' | 'item'
+  | 'posting_draft' | 'customer' | 'supplier' | 'item' | 'commission_policy' | 'commission_sheet' | 'commission_settlement'
 export interface NotePerson { id: string; name: string }
 
 export const noteLabel = (n: number) => n ? tf('Notes ({n})', { n }) : t('Notes')
@@ -44,6 +44,8 @@ export const focusNotes = (kind: string, id: string) => { focus = `${kind}|${id}
 // a manual journal goes by two ids, its own and the one of the entry it was typed as, and the panel may show either
 export const takeNotesFocus = (kind: string, id: string) => { if (focus !== `${kind}|${id}` && !(kind === 'journal' && focus.startsWith('journal|'))) return false; focus = ''; return true }
 
+/** The document of a kind whose notes are waiting to be opened, for a screen that shows its documents in a popup. The notes themselves take the focus. */
+export const notesWaiting = (kind: string) => focus.startsWith(`${kind}|`) ? focus.slice(kind.length + 1) : null
 /** Where a document with notes opens: its panel, or its list when it has no panel of its own. */
 export function openNoted(d: Data, kind: string, id: string): { drawer: DrawerSpec } | { route: Route } | null {
   switch (kind as NoteKind) {
@@ -77,6 +79,9 @@ export function openNoted(d: Data, kind: string, id: string): { drawer: DrawerSp
     case 'contra': { const c = d.contras?.find(x => x.id === id); return c ? { drawer: { kind: 'party', type: 'customers', id: c.customerId } } : null }
     case 'letter_of_credit': return { route: { module: 'procurement', page: 'lcs' } as Route }
     case 'payroll_run': return { route: { module: 'hr', page: 'payroll' } as Route }
+    case 'commission_policy': return { route: { module: 'sales', page: 'commission-policies' } as Route }
+    case 'commission_sheet': return { route: { module: 'sales', page: 'commission-approvals' } as Route }
+    case 'commission_settlement': return { route: { module: 'sales', page: 'commission-settlements' } as Route }
     default: return null
   }
 }

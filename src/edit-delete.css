@@ -71,3 +71,14 @@
 /* 28 Dec: a draft or a delivery note has no Open in new tab; on a computer its place stays, so Edit and Delete do not move */
 .no-new-window { visibility: hidden; pointer-events: none; }
 @media (max-width: 1024px) { .no-new-window { display: none; } }
+
+/* 28 Dec: a saved record shown in a popup (a commission policy, sheet or settlement) has the same places at the end of its heading;
+   on a phone they are a row of their own under the title, as in a panel */
+.modal-head { display: flex; align-items: flex-start; gap: 8px 12px; }
+.modal-head > h2 { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  .modal-head { flex-wrap: wrap; }
+  .modal-head > h2 { flex: 1 1 100%; }
+  .modal-head > .drawer-top-actions { flex: 1 1 100%; }
+  .modal-head > .drawer-top-actions > .btn { flex: 1 1 auto; justify-content: center; min-height: 44px; }
+}

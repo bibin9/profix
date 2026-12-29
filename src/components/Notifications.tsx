@@ -68,7 +68,7 @@ export function Notifications() {
       // a colleague named this user in a note: the document opens with its notes open
       if (s.event === 'note.mention' && s.docType && s.docId) {
         const to = openNoted(idx.data, s.docType, s.docId)
-        if (to) { focusNotes(s.docType, s.docId); if ('drawer' in to) openDrawer(to.drawer); else navigate(to.route) }
+        if (to) { focusNotes(s.docType, s.docId); if ('drawer' in to) openDrawer(to.drawer); else { navigate(to.route); window.dispatchEvent(new Event('profix-notes')) } }
         return
       }
       // a customer or a lead wrote: the conversation with them

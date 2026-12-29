@@ -60,9 +60,10 @@ test('all six flows are set up at their standard', async ({ page }) => {
   for (const t of company) expect(t.live.definition, `${t.flow} is at its standard`).toEqual({})
   // a leave request by HR, for the approver's My Tasks below
   await signIn(page, 'mariam')
+  // four days in a row always hold a working day: two fell on a weekend when this ran on a Monday
   const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10)
   const emp = ((await (await page.request.get('/api/employees')).json()).rows as { id: string; status: string; onLeave: boolean }[]).find(e => e.status === 'Active' && !e.onLeave)!
-  const r = await page.request.post('/api/leaves', { data: { empId: emp.id, type: 'Unpaid', from: day(40), to: day(41), reason: 'Screen states' }, headers: H }); expect(r.ok(), await r.text()).toBe(true)
+  const r = await page.request.post('/api/leaves', { data: { empId: emp.id, type: 'Unpaid', from: day(40), to: day(43), reason: 'Screen states' }, headers: H }); expect(r.ok(), await r.text()).toBe(true)
 })
 
 for (const name of ['English light', 'Arabic dark'] as const) test(`${name}: four screens at five widths`, async ({ page }) => {
