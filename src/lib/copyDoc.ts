@@ -22,10 +22,10 @@ export interface CopyCtx { data: Data; server: boolean; branches: 'all' | readon
 type Spec = { kind: string } & Record<string, unknown>
 type Perm = [ModuleId, PermAction]
 /** What a posted invoice's own reading gives beyond the list's. */
-interface SInvCopy { wh: string; salesmanId: string | null; saleType: string | null
-  lines: { sku: string; description?: string; qty: string; unitPrice: string; discount: string; docDiscount?: string | null; taxCode?: string | null; uom?: string | null; uomFactor?: string; uomMix?: boolean }[] }
+interface SInvCopy { costCentre?: string | null; wh: string; salesmanId: string | null; saleType: string | null
+  lines: { sku: string; description?: string; qty: string; unitPrice: string; discount: string; docDiscount?: string | null; taxCode?: string | null; costCentre?: string | null; uom?: string | null; uomFactor?: string; uomMix?: boolean }[] }
 /** A form line as the line editor keeps it. */
-interface Line { sku: string; qty: number; amount?: number; uom?: string; mix?: boolean; disc?: number; tax?: string; desc?: string }
+interface Line { sku: string; qty: number; amount?: number; uom?: string; mix?: boolean; disc?: number; tax?: string; desc?: string; cc?: string }
 
 /** The right that Save on each form asks for: Copy shows only to those who can save the copy. */
 const PERM: Record<string, Perm> = {
@@ -113,8 +113,8 @@ function money(data: Data, fx: DocFx | undefined): { fxp: { currency: string; ra
   return { fxp: { currency: fx.currency, rate: String(rate) }, at: x => (k === 1 ? x : Math.round(x * k * 1e6) / 1e6), same: k === 1 }
 }
 const unit = (l: { uom?: string; mix?: boolean; desc?: string }) => ({ ...(l.mix ? { mix: true } : l.uom ? { uom: l.uom } : {}), ...(l.desc ? { desc: l.desc } : {}) })
-const sale = (l: { sku: string; qty: number; price: number; list?: number; disc?: number; tax?: string; uom?: string; mix?: boolean; desc?: string }, at: (x: number) => number): Line =>
-  ({ sku: l.sku, qty: l.qty, amount: at(l.list ?? l.price), ...(l.disc ? { disc: l.disc } : {}), ...unit(l), ...(l.tax ? { tax: l.tax } : {}) })
+const sale = (l: { sku: string; qty: number; price: number; list?: number; disc?: number; tax?: string; uom?: string; mix?: boolean; desc?: string; cc?: string }, at: (x: number) => number): Line =>
+  ({ sku: l.sku, qty: l.qty, amount: at(l.list ?? l.price), ...(l.disc ? { disc: l.disc } : {}), ...unit(l), ...(l.tax ? { tax: l.tax } : {}), ...(l.cc ? { cc: l.cc } : {}) })
 const gone = () => new Error(t('This document could not be read. Refresh and try again.'))
 const must = <T,>(x: T | undefined | null): T => { if (!x) throw gone(); return x }
 
@@ -133,21 +133,21 @@ export async function copyOf(spec: Spec, ctx: CopyCtx): Promise<DrawerSpec> {
     }
     case 'so': {
       const s = must(d.salesOrders.find(x => x.id === id)), m = money(d, s.fx)
-      return { kind: 'so-new', ...copy(s.no, { customerId: c.party('customers', s.customerId), ...(s.salesmanId ? { salesmanId: s.salesmanId } : {}), wh: c.wh(s.wh), lines: c.lines(s.lines).map(l => sale(l, m.at)), discount: text(m.at(s.discount ?? 0)), roundOff: m.same ? text(s.roundOff ?? 0) : '', fxp: m.fxp }) }
+      return { kind: 'so-new', ...copy(s.no, { customerId: c.party('customers', s.customerId), ...(s.salesmanId ? { salesmanId: s.salesmanId } : {}), ...(s.costCentre ? { cc: s.costCentre } : {}), wh: c.wh(s.wh), lines: c.lines(s.lines).map(l => sale(l, m.at)), discount: text(m.at(s.discount ?? 0)), roundOff: m.same ? text(s.roundOff ?? 0) : '', fxp: m.fxp }) }
     }
     case 'invoice': {
       const i = must(d.invoices.find(x => x.id === id)), m = money(d, i.fx)
       const so = i.soId ? d.salesOrders.find(x => x.id === i.soId) : undefined
-      let lines: Line[], wh = so?.wh, salesmanId = i.salesmanId, saleType = i.saleType, discount = i.docDiscount ?? 0
+      let lines: Line[], wh = so?.wh, salesmanId = i.salesmanId, saleType = i.saleType, discount = i.docDiscount ?? 0, cc = ''
       if (server) {
         const v = await api<SInvCopy>('GET', `/sales-invoices/${encodeURIComponent(id)}`)
-        wh = v.wh; salesmanId = v.salesmanId ?? undefined; saleType = v.saleType === 'cash' ? 'cash' : 'credit'
+        wh = v.wh; cc = v.costCentre ?? ''; salesmanId = v.salesmanId ?? undefined; saleType = v.saleType === 'cash' ? 'cash' : 'credit'
         discount = v.lines.reduce((s, l) => s + num(l.docDiscount), 0)
         lines = v.lines.map(l => { const gross = num(l.qty) * num(l.unitPrice), own = Math.max(0, num(l.discount) - num(l.docDiscount))
-          return { sku: l.sku, qty: num(l.qty), amount: m.at(num(l.unitPrice)), ...(own && gross ? { disc: Math.round(own / gross * 1e6) / 1e4 } : {}), ...unitIn(l), ...(l.taxCode ? { tax: l.taxCode } : {}) } })
+          return { sku: l.sku, qty: num(l.qty), amount: m.at(num(l.unitPrice)), ...(own && gross ? { disc: Math.round(own / gross * 1e6) / 1e4 } : {}), ...unitIn(l), ...(l.taxCode ? { tax: l.taxCode } : {}), ...(l.costCentre ? { cc: l.costCentre } : {}) } })
       } else lines = (i.lines?.length ? i.lines : so?.lines ?? []).map(l => sale(l, m.at))
       const kept = c.lines(lines)
-      return { kind: 'invoice-new', ...copy(i.no, { customerId: c.party('customers', i.customerId), ...(salesmanId ? { salesmanId } : {}), ...(saleType ? { saleType } : {}), wh: c.wh(wh), lines: kept, discount: text(m.at(discount)), roundOff: m.same ? text(i.roundOff ?? 0) : '', fxp: m.fxp }) }
+      return { kind: 'invoice-new', ...copy(i.no, { customerId: c.party('customers', i.customerId), ...(salesmanId ? { salesmanId } : {}), ...(cc ? { cc } : {}), ...(saleType ? { saleType } : {}), wh: c.wh(wh), lines: kept, discount: text(m.at(discount)), roundOff: m.same ? text(i.roundOff ?? 0) : '', fxp: m.fxp }) }
     }
     case 'dn': {
       const n = await api<{ docNo: string; customerId: string; wh: string; vehicle?: string | null; invoices: { id: string }[] | null; lines: { sku: string; description?: string; qty: string; soId: string | null; soLineNo: number | null }[] }>('GET', `/delivery-notes/${encodeURIComponent(id)}`)
@@ -160,7 +160,8 @@ export async function copyOf(spec: Spec, ctx: CopyCtx): Promise<DrawerSpec> {
         if (of && o.qty !== num(l.qty)) { delete of.uom; delete of.mix }
         return { sku: l.sku, qty: num(l.qty), amount: priceFor(d, n.customerId, l.sku), ...of, ...(l.description ? { desc: l.description } : {}) }
       })
-      return { kind: 'dn-new', ...copy(n.docNo, { cust: c.party('customers', n.customerId), wh: c.wh(n.wh), vehicle: n.vehicle ?? '', lines: c.lines(lines, true) }) }
+      const cc = d.salesOrders.find(x => x.id === n.lines[0]?.soId)?.costCentre
+      return { kind: 'dn-new', ...copy(n.docNo, { cust: c.party('customers', n.customerId), ...(cc ? { cc } : {}), wh: c.wh(n.wh), vehicle: n.vehicle ?? '', lines: c.lines(lines, true) }) }
     }
     case 'srn': {
       const r = must((d.salesReturns ?? []).find(x => x.id === id))
@@ -168,11 +169,11 @@ export async function copyOf(spec: Spec, ctx: CopyCtx): Promise<DrawerSpec> {
       const disc = (n?.lines ?? []).reduce((s, l) => s + num(l.docDiscount), 0)
       const lines: Line[] = n ? n.lines.map(l => ({ sku: l.sku, qty: num(l.qty), amount: num(l.qty) ? Math.round((num(l.net) + num(l.docDiscount)) / num(l.qty) * 1e6) / 1e6 : 0, ...(l.taxCode ? { tax: l.taxCode } : {}), ...(l.description ? { desc: l.description } : {}) }))
         : r.lines.map(l => ({ sku: l.sku, qty: l.qty, amount: l.price, ...(l.desc ? { desc: l.desc } : {}) }))
-      return { kind: 'ret-direct', for: 'srn', ...copy(r.creditNoteNo || r.no, { party: c.party('customers', r.customerId), wh: c.wh(r.wh), reason: r.reason, lines: c.lines(lines), adj: { ...(disc ? { disc: text(disc) } : {}), ...(r.roundOff ? { ro: text(r.roundOff) } : {}) } }) }
+      return { kind: 'ret-direct', for: 'srn', ...copy(r.creditNoteNo || r.no, { party: c.party('customers', r.customerId), ...(r.costCentre ? { cc: r.costCentre } : {}), wh: c.wh(r.wh), reason: r.reason, lines: c.lines(lines), adj: { ...(disc ? { disc: text(disc) } : {}), ...(r.roundOff ? { ro: text(r.roundOff) } : {}) } }) }
     }
     case 'prn': {
       const r = must(d.purchaseReturns.find(x => x.id === id))
-      return { kind: 'ret-direct', for: 'prn', ...copy(r.no, { party: c.party('suppliers', r.supplierId), wh: c.wh(r.wh), reason: r.reason, lines: c.lines(r.lines).map(l => ({ sku: l.sku, qty: l.qty, amount: l.cost, ...(l.desc ? { desc: l.desc } : {}) })), adj: { ...(r.docDiscount ? { disc: text(r.docDiscount) } : {}), ...(r.roundOff ? { ro: text(r.roundOff) } : {}) } }) }
+      return { kind: 'ret-direct', for: 'prn', ...copy(r.no, { party: c.party('suppliers', r.supplierId), ...(r.costCentre ? { cc: r.costCentre } : {}), wh: c.wh(r.wh), reason: r.reason, lines: c.lines(r.lines).map(l => ({ sku: l.sku, qty: l.qty, amount: l.cost, ...(l.desc ? { desc: l.desc } : {}) })), adj: { ...(r.docDiscount ? { disc: text(r.docDiscount) } : {}), ...(r.roundOff ? { ro: text(r.roundOff) } : {}) } }) }
     }
     case 'mr': {
       const r = server ? await materialRequestOnServer(id) : must(d.materialRequests.find(x => x.id === id))
@@ -185,14 +186,14 @@ export async function copyOf(spec: Spec, ctx: CopyCtx): Promise<DrawerSpec> {
     case 'po': {
       const p = must(d.pos.find(x => x.id === id)), m = money(d, p.fx)
       // reverse charge follows the supplier, never the line
-      return { kind: 'po-new', ...copy(p.no, { supplierId: c.party('suppliers', p.supplierId), wh: c.wh(p.wh), lines: c.lines(p.lines, true).map(l => ({ sku: l.sku, qty: l.qty, amount: m.at(l.cost), ...unit(l), ...(l.discPct ? { disc: l.discPct } : {}), ...(l.tax && l.tax !== 'RC' ? { tax: l.tax } : {}) })), docDisc: text(m.at(p.docDiscount ?? 0)), roundOff: m.same ? text(p.roundOff ?? 0) : '', fxp: m.fxp }) }
+      return { kind: 'po-new', ...copy(p.no, { supplierId: c.party('suppliers', p.supplierId), ...(p.costCentre ? { cc: p.costCentre } : {}), wh: c.wh(p.wh), lines: c.lines(p.lines, true).map(l => ({ sku: l.sku, qty: l.qty, amount: m.at(l.cost), ...unit(l), ...(l.discPct ? { disc: l.discPct } : {}), ...(l.tax && l.tax !== 'RC' ? { tax: l.tax } : {}), ...(l.cc ? { cc: l.cc } : {}) })), docDisc: text(m.at(p.docDiscount ?? 0)), roundOff: m.same ? text(p.roundOff ?? 0) : '', fxp: m.fxp }) }
     }
     case 'grn': {
       const g = must((d.grns ?? []).find(x => x.id === id))
       return { kind: 'grn-new', ...copy(g.no, { sup: c.party('suppliers', g.supplierId), wh: c.wh(g.wh), lines: c.lines(g.lines, true).map(l => ({ sku: l.sku, qty: l.qty, amount: l.cost, ...unit({ uom: l.uom, mix: l.mix, desc: l.description }) })) }) }
     }
     case 'bill': {
-      const b = must(d.bills.find(x => x.id === id)), m = money(d, b.fx), common = { branchId: c.branch(b.branchId), sup: c.party('suppliers', b.supplierId), fxp: m.fxp }
+      const b = must(d.bills.find(x => x.id === id)), m = money(d, b.fx), common = { branchId: c.branch(b.branchId), sup: c.party('suppliers', b.supplierId), fxp: m.fxp, ...(b.costCentre ? { billCc: b.costCentre } : {}) }
       if (!server) return { kind: 'bill-new', ...copy(b.no, { ...common, mode: 'expense', account: b.expenseAccount, net: String(b.net), memo: b.memo }) }
       const ls = await billLinesOnServer(id), goods = ls.filter(l => l.sku), costs = ls.filter(l => !l.sku && l.account)
       const disc = ls.reduce((s, l) => s + num(l.docDiscount), 0)
@@ -201,7 +202,7 @@ export async function copyOf(spec: Spec, ctx: CopyCtx): Promise<DrawerSpec> {
         for (const l of costs) c.say(tf('{what}, {amt}: enter it on a bill of its own', { what: l.chargeType ?? l.accountName ?? l.account ?? '', amt: num(l.net).toFixed(2) }))
         const wh = goods.find(l => l.wh)?.wh ?? d.pos.find(p => p.id === b.poId)?.wh ?? d.grns?.find(g => g.no === b.receiptNo)?.wh ?? d.warehouses.find(w => w.branchId === b.branchId)?.id
         // the form has no discount of its own on a line, so the price is what the line came to
-        const lines = goods.map((l): Line => ({ sku: l.sku!, qty: num(l.qty), amount: num(l.qty) ? Math.round(m.at((num(l.net) + num(l.docDiscount)) / num(l.qty)) * 1e6) / 1e6 : 0, ...unitIn(l), ...(l.taxCode && l.taxCode !== 'RC' ? { tax: l.taxCode } : {}) }))
+        const lines = goods.map((l): Line => ({ sku: l.sku!, qty: num(l.qty), amount: num(l.qty) ? Math.round(m.at((num(l.net) + num(l.docDiscount)) / num(l.qty)) * 1e6) / 1e6 : 0, ...unitIn(l), ...(l.taxCode && l.taxCode !== 'RC' ? { tax: l.taxCode } : {}), ...(l.costCentre ? { cc: l.costCentre } : {}) }))
         return { kind: 'bill-new', ...copy(b.no, { ...common, mode: 'items', wh: c.wh(wh), glines: c.lines(lines), adj }) }
       }
       if (!costs.length) throw gone()
@@ -277,7 +278,7 @@ async function copyJournal(id: string, { data: d, server }: CopyCtx, c: ReturnTy
     const rate = cur ? rateOn(d, cur, today()) || num(h.fxRate) : 0
     const own = (r: JRow, v: string) => (num(v) ? (cur ? num(r.fxAmount) : num(v)) : 0)
     return { kind: 'journal-new', ...copy(h.docNo, { memo: h.narration, cc: cc.length === 1 ? cc[0] : '', branchId: c.branch(h.branchId), fxp: cur ? { currency: cur, rate: String(rate) } : { currency: currencyCode(), rate: '' },
-      lines: typed.map(r => ({ account: r.account, debit: amt(own(r, r.debit)), credit: amt(own(r, r.credit)), ...(r.lineNarration && r.lineNarration !== h.narration ? { note: r.lineNarration } : {}), ...(r.partyId ? { party: r.partyId } : {}), ...(r.taxCode ? { tax: r.taxCode } : {}) })) }) }
+      lines: typed.map(r => ({ account: r.account, debit: amt(own(r, r.debit)), credit: amt(own(r, r.credit)), ...(r.lineNarration && r.lineNarration !== h.narration ? { note: r.lineNarration } : {}), ...(r.partyId ? { party: r.partyId } : {}), ...(r.taxCode ? { tax: r.taxCode } : {}), ...(cc.length > 1 && r.costCentre ? { cc: r.costCentre } : {}) })) }) }
   }
   const j = must(d.journals.find(x => x.id === id))
   const fx = j.fx
@@ -286,7 +287,7 @@ async function copyJournal(id: string, { data: d, server }: CopyCtx, c: ReturnTy
 }
 
 /** What belongs to one document only, in the words the forms keep it: dates, references, batches, what it settles, what was read from its bill. */
-const OWN = ['date', 'invDate', 'chequeDate', 'dn', 'ref', 'chequeNo', 'picked', 'ticked', 'typed', 'asAdvance', 'adv', 'riskReason', 'supTotal', 'aiRead', 'landed', 'shown', 'po', 'bq', 'bp', 'bt', 'bd', 'bextra', 'charges', 'spreadBy', 'adjPo', 'billDisc']
+const OWN = ['date', 'invDate', 'chequeDate', 'dn', 'ref', 'chequeNo', 'picked', 'ticked', 'typed', 'asAdvance', 'adv', 'riskReason', 'supTotal', 'aiRead', 'landed', 'shown', 'po', 'bq', 'bp', 'bt', 'bd', 'bcc', 'bextra', 'charges', 'spreadBy', 'adjPo', 'billDisc']
 /** A posting draft keeps its own form: the copy opens with it, less what is that draft's alone. */
 export function copyDraft(p: SPostingDraft & { form?: Record<string, unknown> }, { data: d }: CopyCtx, c: ReturnType<typeof checker>, copy: Copier): DrawerSpec {
   const f: Record<string, unknown> = Object.fromEntries(Object.entries(p.form ?? {}).filter(([k]) => !OWN.includes(k)))
