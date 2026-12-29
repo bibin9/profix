@@ -7,6 +7,7 @@
  */
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import type { FastifyInstance } from 'fastify'
 import type { Db } from '../src/db.js'
 import { setup, login } from './helpers.js'
@@ -24,11 +25,11 @@ before(async () => {
 })
 after(async () => teardown?.())
 
-const ACCS = [['4110', 'LED sales', 'Income', 'g-sales'], ['4111', 'LED sales returns', 'Income', 'g-sales'], ['6910', 'LED cost', 'Expense', 'g-direct-exp'], ['1310', 'LED stock', 'Asset', 'g-stock'], ['1360X', 'x', 'Asset', 'g-stock'],
+const ACCS = [['4110', 'LED sales', 'Income', 'g-sales'], ['4910', 'Commission received', 'Income', 'g-indirect-inc'], ['6910', 'LED cost', 'Expense', 'g-direct-exp'], ['1310', 'LED stock', 'Asset', 'g-stock'], ['1360X', 'x', 'Asset', 'g-stock'],
   ['1351', 'LED on the way', 'Asset', 'g-stock'], ['2151', 'LED received not billed', 'Liability', 'g-current-liab'], ['5110', 'LED stock differences', 'Expense', 'g-direct-exp'], ['5051', 'LED price differences', 'Expense', 'g-direct-exp'],
   ['1311', 'LED stock two', 'Asset', 'g-stock'], ['6911', 'Showroom costs', 'Expense', 'g-indirect-exp']].filter(a => /^\d+$/.test(a[0]!))
-const LED = { sales: '4110', sales_return: '4111', cogs: '6910', inventory: '1310', transit: '1351', grni: '2151', stock_adjust: '5110', price_diff: '5051' }
-const USUAL: Record<string, string> = { 4110: '4000', 4111: '4000', 6910: '5000', 1310: '1300', 1351: '1350', 2151: '2150', 5110: '5100', 5051: '5050' }
+const LED = { sales: '4110', cogs: '6910', inventory: '1310', transit: '1351', grni: '2151', stock_adjust: '5110', price_diff: '5051' }
+const USUAL: Record<string, string> = { 4110: '4000', 6910: '5000', 1310: '1300', 1351: '1350', 2151: '2150', 5110: '5100', 5051: '5050' }
 
 const req = (method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, cookie: string, payload?: object) => app.inject({ method, url: `/api${url}`, headers: { cookie }, ...(payload ? { payload } : {}) })
 const ok = async (r: Promise<{ statusCode: number; body: string; json: () => any }>): Promise<Row> => { const x = await r; assert.equal(x.statusCode, 200, x.body); return x.json() } // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -113,7 +114,7 @@ const so2 = await ok(req('POST', '/sales-orders', OWN, { customerId: 'c5', wh: D
 
 test('the same documents on an item with its own ledgers and on one without: the same journals, only the accounts differ', async () => {
   await item('TW-PLAIN'); await item('TW-OWN', { ledgers: LED })
-  await item('TW-SVC-P', { kind: 'service' }); await item('TW-SVC-O', { kind: 'service', ledgers: { sales: '4110', sales_return: '4111', cogs: '6910', grni: '2151' } })
+  await item('TW-SVC-P', { kind: 'service' }); await item('TW-SVC-O', { kind: 'service', ledgers: { sales: '4110', cogs: '6910', grni: '2151' } })
   const n0 = await lastJournal()
   await flows('TW-PLAIN', 'TW-SVC-P')
   const plain = await journalsAfter(n0), n1 = await lastJournal()
@@ -144,7 +145,7 @@ test('one document with both kinds of item: each part goes to its own accounts a
 test('the profit and loss, the stock check and the group figures count the items\' own accounts', async () => {
   const pl = await ok(req('GET', '/reports/profit-loss', FIN))
   const codes = (t: string) => pl.sections.find((s: Row) => s.title === t).rows.map((r: Row) => r.code)
-  assert.ok(codes('Revenue').includes('4110') && codes('Revenue').includes('4111')); assert.ok(codes('Cost of sales').includes('6910'))
+  assert.ok(codes('Revenue').includes('4110')); assert.ok(codes('Cost of sales').includes('6910'))
   assert.ok(!codes('Other income').includes('4110')); assert.ok(!codes('Expenses').includes('6910'))
   const stock = Number((await q(`SELECT sum(book_value) AS b FROM item_cost WHERE company_id='marwa'`))[0]!.b)
   near((await balance('1300')) + (await balance('1310')), stock)
@@ -214,13 +215,41 @@ test('deleting a bill after the received-not-billed account changed is refused, 
   await refused(req('POST', `/posted-delete/purchase_bill/${b.id}`, OWN, { reason: 'x' }), 400, /./)
 })
 
+test('Income and Expense take any ledger of that kind; one filed as indirect stays below gross profit, with all it held before', async () => {
+  // both have entries of their own before an item uses them
+  await ok(req('POST', '/journals', FIN, { branchId: 'BR-DXB', narration: 'Showroom rent and commission', lines: [{ account: '6911', debit: '500', credit: '0' }, { account: '4910', debit: '0', credit: '500' }] }))
+  await item('TW-IND', { kind: 'service', ledgers: { sales: '4910', cogs: '6911' } })
+  const pl0 = await ok(req('GET', '/reports/profit-loss', FIN)), n = await lastJournal()
+  const inv = await ok(req('POST', '/sales-invoices', OWN, { customerId: 'c5', wh: 'WH-DXB-MAIN', lines: [{ sku: 'TW-IND', qty: 2, unitPrice: 100 }] }))
+  await ok(req('POST', '/purchase-bills', FIN, { supplierId: 's2', supplierInvoiceNo: ref(), branchId: 'BR-DXB', wh: 'WH-DXB-MAIN', lines: [{ sku: 'TW-IND', qty: '1', unitPrice: '70' }] }))
+  // the credit note comes off the same income account
+  await ok(req('POST', `/sales-invoices/${inv.id}/credit-note`, FIN, { reason: 'Not done', lines: [{ lineNo: 1, qty: 1 }] }))
+  const at = (await journalsAfter(n)).flatMap(j => j[1])
+  assert.deepEqual(at.filter(l => l[0] === '4910').map(l => [l[1], l[2]]), [[0, 200], [100, 0]]); assert.deepEqual(at.filter(l => l[0] === '6911').map(l => [l[1], l[2]]), [[70, 0]])
+  assert.ok(!at.some(l => l[0] === '4000' || l[0] === '5000'))
+  const pl = await ok(req('GET', '/reports/profit-loss', FIN))
+  const amount = (r: Row, t: string, code: string) => Number(r.sections.find((s: Row) => s.title === t).rows.find((x: Row) => x.code === code)?.amount ?? 0)
+  assert.equal(amount(pl, 'Other income', '4910'), 600); assert.equal(amount(pl, 'Expenses', '6911'), 570)
+  assert.equal(amount(pl, 'Revenue', '4910'), 0); assert.equal(amount(pl, 'Cost of sales', '6911'), 0)
+  assert.equal(pl.grossProfit, pl0.grossProfit); near(Number(pl.netProfit) - Number(pl0.netProfit), 30)
+  // its type cannot change while items use it
+  assert.deepEqual((await q(`SELECT item_use FROM account WHERE company_id='marwa' AND code='6911'`))[0]!.item_use, ['cogs_other'])
+})
+
+test('a Sales return account chosen before is taken off the item, and the change is kept', async () => {
+  await item('TW-OLD', { ledgers: { sales: '4110' } })
+  await owner.query(`UPDATE item SET ledgers = ledgers || '{"sales_return":"4910"}' WHERE sku='TW-OLD'`)
+  await owner.query(readFileSync(new URL('../migrations/331_item_income_expense.sql', import.meta.url), 'utf8'))
+  assert.deepEqual((await ok(req('GET', '/items/TW-OLD', OWN))).ledgers, { sales: '4110' })
+  assert.deepEqual((await q(`SELECT from_account, to_account FROM item_ledger_change WHERE sku='TW-OLD' AND kind='sales_return'`)), [{ from_account: '4910', to_account: null }])
+})
+
 test('only an account that fits is taken', async () => {
   const no = (ledgers: Row, words: RegExp, code = 400) => refused(setLed('TW-PLAIN', ledgers), code, words)
   await no({ sales: '9999' }, /not in the chart/)
   await no({ sales: '4000' }, /kept by the system/)
   await no({ sales: '6910' }, /is an expense account. Choose an income/)
-  await no({ sales: '4100' }, /not under Sales Accounts/)
-  await no({ cogs: '6911' }, /not under Purchase Accounts or Direct Expenses/)
+  await no({ cogs: '4910' }, /is an income account. Choose an expense/)
   await no({ grni: '1310' }, /asset account. Choose a liability|asset account. Choose an liability/)
   await no({ inventory: '1351' }, /already has other entries|already used/)
   await no({ transit: '1310' }, /is a stock account/)
@@ -340,7 +369,7 @@ test('a discount on the whole document and a round-off: the same journals but fo
   // what the item's stock account moved by is what the item's stock moved by
   near(await onStock() - acc0, await held('DR-OWN') - own0, 'stock account and stock value')
   const used = new Set(own.flatMap(([, ls]) => ls.map(l => l[0] as string)))
-  for (const a of ['4110', '4111', '6910', '1310', '2151', '5051']) assert.ok(used.has(a), `nothing on ${a}`)
+  for (const a of ['4110', '6910', '1310', '2151', '5051']) assert.ok(used.has(a), `nothing on ${a}`)
   for (const a of ['4000', '5000', '1300', '2150', '5050']) assert.ok(!used.has(a), `still on ${a}`)
   for (const p of ['discount_allowed', 'discount_received', 'rounding']) assert.ok(used.has((await q(`SELECT code FROM account WHERE company_id='marwa' AND purpose=$1`, [p]))[0]!.code), p)
 })

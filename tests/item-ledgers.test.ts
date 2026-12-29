@@ -17,12 +17,12 @@ test('the screens and the server have the same kinds of entry, names and account
   assert.deepEqual(LEDGER_FIELDS.map(f => f.kind), [...LEDGER_KINDS])
   for (const f of LEDGER_FIELDS) assert.deepEqual([f.label, f.purpose, f.types, !!f.stock], [LEDGER_RULES[f.kind].label, LEDGER_RULES[f.kind].purpose, LEDGER_RULES[f.kind].types, LEDGER_RULES[f.kind].stock], f.kind)
 })
-test('only accounts that fit are offered: right type and group, none kept by the system, no bank, stock accounts for stock only', () => {
-  assert.deepEqual(choices('sales'), ['4110']); assert.deepEqual(choices('cogs'), ['6910'])
+test('only accounts that fit are offered: right type, every income and every expense ledger, none kept by the system, no bank, stock accounts for stock only', () => {
+  assert.deepEqual(choices('sales'), ['4110', '4900']); assert.deepEqual(choices('cogs'), ['6910', '6000'])
   assert.deepEqual(choices('inventory'), ['1310']); assert.deepEqual(choices('transit'), ['1351'])
 })
 test('a service or non-stock item has no stock entries', () => {
-  assert.deepEqual(ledgerFieldsFor('service').map(f => f.kind), ['sales', 'sales_return', 'cogs', 'grni']); assert.equal(ledgerFieldsFor(undefined).length, 8)
+  assert.deepEqual(ledgerFieldsFor('service').map(f => f.kind), ['sales', 'cogs', 'grni']); assert.equal(ledgerFieldsFor(undefined).length, 7)
 })
 test('only what changed is sent; cleared is the usual account; nothing changed sends nothing', () => {
   assert.equal(ledgerChanges({ sales: '4110' }, { sales: '4110' }), undefined); assert.equal(ledgerChanges(undefined, {}), undefined)
