@@ -130,7 +130,7 @@ export function DocRegisterPage({ side }: { side: RegisterSide }) {
 function RegisterView({ side, type, from, to, setFrom, setTo }: { side: RegisterSide; type: string; from: string; to: string; setFrom: (v: string) => void; setTo: (v: string) => void }) {
   const onBar = useOnReportBar()
   const { idx, user, openDrawer } = useApp()
-  const [party, setParty] = useState(''), [branch, setBranch] = useState(''), [wh, setWh] = useState(''), [person, setPerson] = useState('')
+  const [party, setParty] = useState(''), [branch, setBranch] = useState(''), [wh, setWh] = useState(''), [person, setPerson] = useState(''), [cc, setCc] = useState('')
   // statuses differ by type (a quotation's are not an invoice's): each tab keeps its own status choice
   const [statusBy, setStatusBy] = useState<Record<string, string>>({})
   const status = statusBy[type] ?? '', setStatus = (v: string) => setStatusBy(m => ({ ...m, [type]: v }))
@@ -143,10 +143,10 @@ function RegisterView({ side, type, from, to, setFrom, setTo }: { side: Register
   useEffect(() => { const h = setTimeout(() => setQ(text.trim()), 300); return () => clearTimeout(h) }, [text])
   useEffect(() => {
     let on = true
-    docRegisterOnServer(side, qs({ from, to, type, partyId: party, branchId: branch, wh, person, sku, min, max, q, detail: detail ? '1' : '' }))
+    docRegisterOnServer(side, qs({ from, to, type, partyId: party, branchId: branch, wh, person, cc, sku, min, max, q, detail: detail ? '1' : '' }))
       .then(x => { if (on) { setR(x); setErr('') } }, (e: Error) => { if (on) { setR(null); setErr(e.message || 'The register could not be read.') } })
     return () => { on = false }
-  }, [side, type, from, to, party, branch, wh, person, sku, min, max, q, detail, idx.data])
+  }, [side, type, from, to, party, branch, wh, person, cc, sku, min, max, q, detail, idx.data])
   // UAT 28 Dec: every type's status reads as on its own list and panel (an order Pending delivery there read Confirmed here), so
   // the filter lists and picks those words too; one not among the records loaded keeps the server's word
   const read = useMemo(() => statusReader(idx.data), [idx.data])
@@ -162,7 +162,7 @@ function RegisterView({ side, type, from, to, setFrom, setTo }: { side: Register
   const linkText = (ls: SRegLink[]) => linkList(ls).join(', ')
   const open = (x: { type: string; id: string; source: SRegLink[] }) => { const s = panelOf(x.type, x.id, x); if (s) openDrawer(s as Parameters<typeof openDrawer>[0]) }
   const rows: Row[] = docs.map(x => ({ _id: `${x.type}:${x.id}`, _type: x.type, _doc: x, type: t(TYPE_NAME[x.type] ?? x.type), no: x.docNo, date: x.date, party: x.partyName, branch: x.branchName, wh: x.whName,
-    person: x.personName, ref: x.ref, status: statusOf(x), cur: x.currency ?? '', net: x.net === null ? null : n(x.net), vat: x.vat === null ? null : n(x.vat), total: x.total === null ? null : n(x.total),
+    person: x.personName, cc: x.costCentre ?? '', ref: x.ref, status: statusOf(x), cur: x.currency ?? '', net: x.net === null ? null : n(x.net), vat: x.vat === null ? null : n(x.vat), total: x.total === null ? null : n(x.total),
     settled: x.settled === null ? null : n(x.settled), balance: x.balance === null ? null : n(x.balance), source: linkText(x.source), next: linkText(x.next) }))
   const lines: Row[] = (r?.lines ?? []).filter(l => !kept || kept.has(`${l.type}:${l.id}`)).map((l, i) => ({ _id: `${l.type}:${l.id}:${l.lineNo}:${i}`, _type: l.type, _docId: l.id, type: t(TYPE_NAME[l.type] ?? l.type), no: l.docNo, date: l.date, party: l.partyName, branch: l.branchName,
     sku: l.sku, item: l.item, qty: l.qty === null ? null : n(l.qty), uom: l.uom, rate: l.rate === null ? null : n(l.rate), discount: l.discount === null ? null : n(l.discount), net: l.net === null ? null : n(l.net) }))
@@ -176,6 +176,7 @@ function RegisterView({ side, type, from, to, setFrom, setTo }: { side: Register
     { key: 'party', label: side === 'sales' ? 'Customer' : 'Supplier', noProfile: true, card: 'party' },
     { key: 'branch', label: 'Branch' }, { key: 'wh', label: 'Warehouse', defaultHidden: true },
     { key: 'person', label: side === 'sales' ? 'Salesperson' : 'Buyer' },
+    { key: 'cc', label: 'Cost centre' },
     { key: 'ref', label: 'Reference' },
     { key: 'status', label: 'Status', card: 'status', render: x => x.status ? <StatusBadge status={String(x.status)} /> : <span className="muted">—</span>, value: x => said(String(x.status ?? '')) },
     ...(prices ? [{ key: 'cur', label: 'Currency', defaultHidden: true } as Col, money({ key: 'net', label: 'Net (before VAT)' }), money({ key: 'vat', label: 'VAT' }), { ...money({ key: 'total', label: 'Total incl. VAT' }), card: 'amount' } as Col,
@@ -231,6 +232,7 @@ function RegisterView({ side, type, from, to, setFrom, setTo }: { side: Register
         <label className="tf"><span>Branch</span><select value={branch} onChange={e => { setBranch(e.target.value); setWh('') }} data-testid="reg-branch"><option value="">{t('All my branches')}</option>{branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
         <label className="tf"><span>Warehouse</span><select value={wh} onChange={e => setWh(e.target.value)} data-testid="reg-wh"><option value="">{t('All warehouses')}</option>{whs.filter(w => !branch || w.branchId === branch).map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
         <label className="tf"><span>{side === 'sales' ? 'Salesperson' : 'Buyer'}</span><select value={person} onChange={e => setPerson(e.target.value)} data-testid="reg-person"><option value="">{t('Anyone')}</option>{(r?.people ?? []).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+        <label className="tf"><span>Cost centre</span><select value={cc} onChange={e => setCc(e.target.value)} data-testid="reg-cc"><option value="">{t('Any')}</option><option value="-">{t('Not assigned')}</option>{(r?.centres ?? []).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
         <label className="tf"><span>Status</span><select value={status} onChange={e => setStatus(e.target.value)} data-testid="reg-status"><option value="">{t('Any')}</option>{statuses.map(s => <option key={s} value={s}>{said(s)}</option>)}</select></label>
         <label className="tf"><span>Item</span><select value={sku} onChange={e => setSku(e.target.value)} data-testid="reg-sku"><option value="">{t('All items')}</option><ItemOptions items={idx.data.items} value={sku} format="space" /></select></label>
         {prices && <label className="tf"><span>Amount from</span><input type="number" min="0" inputMode="decimal" value={min} onChange={e => setMin(e.target.value)} style={{ width: 110 }} data-testid="reg-min" /></label>}
