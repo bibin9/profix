@@ -1123,7 +1123,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   ], mistakes: ['Not tagging enquiries with the campaign: the campaign then looks like it brought in nothing.'], flows: ['campaign'], terms: ['Campaign', 'Marketing consent'] },
   // ---------- HR ----------
   'hr:home': home('people', ['payroll', 'leave', 'visas']),
-  'hr:employees': { purpose: 'Everyone who works for you: designation, department, branch, salary and documents.', steps: [
+  'hr:employees': { purpose: 'One record for everyone who works for you: job, department, manager, salary, documents, their sign-in and whether they sell. Outside agents have their own tab.', steps: [
     { title: 'Find and update', clicks: [
       { do: 'Use the department tabs or the filter. Click a person to open their record.' },
       { do: 'Add a new employee from their Emirates ID with PROfix Assist › Read a document.' },
@@ -1132,6 +1132,23 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Click New employee. Type the name as on the passport, the branch, the joining date and the basic salary. Fields marked * are required.' },
       { do: 'Enter the visa, Emirates ID and passport with their expiry dates. If some are not issued yet, tick the box that says so.', see: 'You are alerted before a document expires.' },
       { do: 'Choose how the salary is paid. For a bank transfer type the labour card number and the IBAN. Click Save.' },
+    ] },
+    { title: 'Let an employee sign in or sell', clicks: [
+      { do: 'Open their record and click Edit. Choose who they report to under Reports to.' },
+      { do: 'Tick Can sign in to PROfix. Type a username or an email, choose the role and the branches, and type a starting password.', see: 'They change the password when they first sign in. HR can give every role except Owner and those that manage the system settings.' },
+      { do: 'Tick Sales representative and enter the area, sales branch and monthly target. Click Save changes.', see: 'They can be chosen as the salesman on every sale, under the name on their employee record.' },
+    ] },
+    { title: 'Stop access when someone leaves', clicks: [
+      { do: 'Click Edit and enter the Last working day.', see: 'At the end of that day their sign-in stops and they can no longer be chosen as a salesman. Past documents keep their name.' },
+      { do: 'To stop it at once, open their record and click Stop access now.' },
+    ] },
+    { title: 'Add an outside agent', clicks: [
+      { do: 'Click New employee and choose External agent. Type the name, area, sales branch and monthly target, then click Save.', see: 'They are under the External agents tab and can be chosen as the salesman. They are not on the payroll and do not sign in.' },
+    ] },
+    { title: 'Match existing salesmen and users', clicks: [
+      { do: 'Click Match people. It shows only while a salesman or user has no employee record.' },
+      { do: 'Check the suggested employee, or choose another, and click Same person.', see: 'Customers, open orders and leads follow the employee. Posted invoices and their commission stay as they were.' },
+      { do: 'Not on the list? Click New employee record, External agent or Not an employee.' },
     ] },
   ], flows: ['leave', 'visas'], terms: ['Emirates ID'] },
   'hr:documents': { purpose: 'Residence visas, Emirates IDs and passports that expire soon, plus mission visas for project staff.', steps: [
@@ -1285,7 +1302,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   ], terms: ['Document'] },
   'sales:salesmen': { purpose: 'The salesmen master: staff and outside agents who sell, with area, branch and monthly target.', steps: [
     { title: 'Add a salesman', clicks: [
-      { do: 'Click New salesman. Pick their employee record, or leave it blank for an outside agent.' },
+      { do: 'Click New salesman. Under Who, choose A new person (no login) for an outside agent, An employee (HR completes the record), or A user who signs in.' },
       { do: 'Enter the area and monthly target, then click Save.' },
       { do: 'Open a customer and set Salesman so their orders and invoices are tagged automatically.' },
     ] },

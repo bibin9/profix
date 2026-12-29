@@ -77,7 +77,7 @@ export function SalesmenPage() {
   // On the server a salesman is a user (invoices credit the user who sold); setting them up is for a sales manager.
   const [srvNew, setSrvNew] = useState(false)
   // a new salesman on the server: a new person by name, who does not sign in (default), or a user who does (UAT 8 Dec)
-  const [who, setWho] = useState<'person' | 'user'>('person')
+  const [who, setWho] = useState<'person' | 'staff' | 'user'>('person')
   const mayEdit = SERVER ? can('sales', 'create') && can('sales', 'post') : can('sales', 'create')
   // 25 Dec: a bin on each salesman nothing uses, as on Item Categories. The server says which, again whenever the books reload
   const [canGo, setCanGo] = useState<{ id: string; login: boolean }[]>([])
@@ -98,14 +98,14 @@ export function SalesmenPage() {
   const freeUsers = d.users.filter(u => u.active && !salesmenOf(d).some(s => s.id === u.id && (s.area || s.target || s.branchId)))
   const from = `${monthKey(today())}-01`
   const sum = useMemo(() => salesmanSummary(idx, from, today()), [idx, from])
-  const rows: Row[] = salesmenOf(d).map(s => { const x = sum.find(r => r.id === s.id); return { _id: s.id, code: s.code, name: s.name, area: s.area, branch: d.branches.find(b => b.id === s.branchId)?.name ?? t('All'), emp: s.empId ? d.employees.find(e => e.id === s.empId)?.name ?? '' : t('Agent (not on payroll)'), customers: d.customers.filter(c => (c.salesmanId ?? salesmenOf(d).find(m => m.empId === c.salesRep)?.id) === s.id).length, target: s.target, mtd: x?.net ?? 0, pct: s.target ? (x?.net ?? 0) / s.target : null, status: s.active ? 'Active' : 'Inactive' } })
+  const rows: Row[] = salesmenOf(d).map(s => { const x = sum.find(r => r.id === s.id); return { _id: s.id, code: s.code, name: s.name, area: s.area, branch: d.branches.find(b => b.id === s.branchId)?.name ?? t('All'), emp: s.empId ? d.employees.find(e => e.id === s.empId)?.name ?? '' : s.empName ?? (s.waiting ? t('Waiting for HR to complete') : t('Agent (not on payroll)')), customers: d.customers.filter(c => (c.salesmanId ?? salesmenOf(d).find(m => m.empId === c.salesRep)?.id) === s.id).length, target: s.target, mtd: x?.net ?? 0, pct: s.target ? (x?.net ?? 0) / s.target : null, status: s.active ? 'Active' : 'Inactive' } })
   /** again: "Save and add another" (round 7). Save on a new salesman closes the form onto the list, where they flash on top. */
   const save = (again = false) => {
     if (!f) return
     if (SERVER) {
-      if (srvNew && who === 'person') {
+      if (srvNew && who !== 'user') {
         if (!f.name.trim()) { toast('err', 'Fill in the required fields: Name.'); return }
-        void serverAct(() => salesmanNewOnServer({ name: f.name, code: f.code, area: f.area, branchId: f.branchId, phone: f.phone, target: f.target }), r => `${tf('Salesman {name} ({code}) added.', { name: r.name, code: r.code })}${again ? nextLine('salesman') : ''}`)
+        void serverAct(() => salesmanNewOnServer({ name: f.name, code: f.code, area: f.area, branchId: f.branchId, phone: f.phone, target: f.target, staff: who === 'staff' }), r => `${tf('Salesman {name} ({code}) added.', { name: r.name, code: r.code })}${again ? nextLine('salesman') : ''}`)
           .then(r => { if (!r) return; markCreated(r.id); if (again) { setF(blankSalesman()); setSrvNew(true) } else { setF(null); setSrvNew(false) } })
         return
       }
@@ -135,16 +135,17 @@ export function SalesmenPage() {
         <div className="form-grid">
           {SERVER && srvNew && <div className="field" role="radiogroup" aria-label="Who"><FieldLabel text="Who" />
             <label className="check-row"><input type="radio" name="sm-who" checked={who === 'person'} onChange={() => { setWho('person'); setF({ ...f, id: undefined, name: '', email: '' }) }} data-testid="sm-who-person" /> {t('A new person (no login)')}</label>
+            <label className="check-row"><input type="radio" name="sm-who" checked={who === 'staff'} onChange={() => { setWho('staff'); setF({ ...f, id: undefined, ...(who === 'user' ? { name: '', email: '' } : {}) }) }} data-testid="sm-who-staff" /> {t('An employee (HR completes the record)')}</label>
             <label className="check-row"><input type="radio" name="sm-who" checked={who === 'user'} onChange={() => { setWho('user'); setF({ ...f, name: '' }) }} data-testid="sm-who-user" /> {t('A user who signs in')}</label></div>}
           {SERVER && srvNew && who === 'user' ? <Field label="User" hint="Salesmen sign in as users; sales they make are credited to them"><select value={f.id ?? ''} onChange={e => { const u = d.users.find(x => x.id === e.target.value); setF({ ...f, id: u?.id, name: u?.name ?? '', email: u?.email ?? '' }) }} data-testid="sm-user"><option value="">{t('Choose a user…')}</option>{freeUsers.map(u => <option key={u.id} value={u.id}>{u.name} ({u.email})</option>)}</select></Field>
-            : <Field label="Name" required={SERVER && srvNew}><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} readOnly={SERVER && !(srvNew && who === 'person')} data-testid="sm-name" /></Field>}
+            : <Field label="Name" required={SERVER && srvNew}><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} readOnly={SERVER && !(srvNew && who !== 'user')} data-testid="sm-name" /></Field>}
           {SERVER && <Field label="Code"><input value={f.code ?? ''} onChange={e => setF({ ...f, code: e.target.value.toUpperCase() })} placeholder="SM-01" data-testid="sm-code" /></Field>}
           {!SERVER && <Field label="Employee record" hint="Leave blank for an outside agent"><select value={f.empId ?? ''} onChange={e => { const emp = d.employees.find(x => x.id === e.target.value); setF({ ...f, empId: e.target.value || undefined, ...(emp && !f.name ? { name: emp.name, phone: emp.phone, email: emp.email, branchId: emp.branchId } : {}) }) }} data-testid="sm-emp"><option value="">{tx('None (agent)')}</option>{d.employees.filter(e => e.status !== 'Left').map(e => <option key={e.id} value={e.id}>{e.name} · {e.designation}</option>)}</select></Field>}
           <Field label="Area / route"><input value={f.area} onChange={e => setF({ ...f, area: e.target.value })} placeholder={t('Dubai projects, Sharjah counter…')} data-testid="sm-area" /></Field>
           <Field label="Branch"><MasterSelect kind="branch" newOnServer value={f.branchId ?? ''} onChange={v => setF(x => x && ({ ...x, branchId: v || undefined }))} testid="sm-branch"><option value="">{t('All branches')}</option>{d.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect></Field>
           <Field label="Monthly target (AED, before VAT)"><input type="number" min={0} step={1000} value={f.target} onChange={e => setF({ ...f, target: Number(e.target.value) })} data-testid="sm-target" /></Field>
           <Field label="Phone"><input value={f.phone} onChange={e => setF({ ...f, phone: e.target.value })} /></Field>
-          {!(SERVER && srvNew && who === 'person') && <Field label="Email"><input value={f.email} onChange={e => setF({ ...f, email: e.target.value })} readOnly={SERVER} /></Field>}
+          {!(SERVER && srvNew && who !== 'user') && <Field label="Email"><input value={f.email} onChange={e => setF({ ...f, email: e.target.value })} readOnly={SERVER} /></Field>}
           <label className="check-row"><input type="checkbox" checked={f.active} onChange={e => setF({ ...f, active: e.target.checked })} /> {t('Active')}</label>
         </div>
         <div className="inline-form"><Btn variant="primary" onClick={() => save()} data-testid="sm-save">{f.id && !srvNew ? 'Save changes' : 'Save'}</Btn>{offersAddAnother({ editing: !adding }) && <Btn onClick={() => save(true)} data-testid="sm-save-again">Save and add another</Btn>}<Btn variant="ghost" onClick={() => setF(null)}>Cancel</Btn></div>

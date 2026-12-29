@@ -213,11 +213,11 @@ export async function personOf(tx: Tx, companyId: string, userId: string | null)
 /* ---------------- matching the existing salesmen and users to employees ---------------- */
 const clean = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N} ]/gu, ' ').replace(/\s+/g, ' ').trim()
 const digits = (s: string) => s.replace(/\D/g, '').replace(/^(00)?971/, '').replace(/^0+/, '')
-/** How alike two names are: the same, or one's words all found in the other ("Aisha K" is not enough). */
+/** How alike two names are: the same (spaces aside: Al Marri, Almarri), or one's words all found in the other ("Aisha K" is not enough). */
 const alike = (a: string, b: string) => {
   const x = clean(a), y = clean(b)
   if (!x || !y) return false
-  if (x === y) return true
+  if (x === y || x.replace(/ /g, '') === y.replace(/ /g, '')) return true
   const [s, l] = x.split(' ').length <= y.split(' ').length ? [x.split(' '), y.split(' ')] : [y.split(' '), x.split(' ')]
   return s.length >= 2 && s.every(w => l.includes(w))
 }

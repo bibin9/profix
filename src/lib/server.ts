@@ -200,7 +200,7 @@ interface SCostAdj { id: string; date: string; sku: string; amount: string; qty?
 interface SMove { id: string; date: string; sku: string; wh: string; kind: string; qtyIn: string; qtyOut: string; unitCost: string; docType: string; docId: string; docNo: string; batchNo: string | null }
 interface SInvList { id: string; docNo: string; date: string; dueDate: string; customerId: string; total: string; paid: string; credited: string; opening: boolean; delivered?: boolean; payFirst?: boolean }
 interface SReportInv { termsId?: string | null; currency?: string | null; fxRate?: string | null; id: string; docNo: string; date: string; dueDate: string; customerId: string; branchId: string; soId: string | null; subtotal: string; vat: string; total: string; paid: string; credited: string; opening: boolean; saleType: 'cash' | 'credit'; salesmanId: string | null; lines: { sku: string; qty: string; unitPrice: string; discount: string; net?: string; vat?: string; docDiscount?: string | null; soId?: string | null; uom?: string | null; uomFactor?: string; uomMix?: boolean; description?: string }[]; roundOff?: string; deliveries?: { id: string; docNo: string }[] }
-interface SSalesman { id: string; name: string; email: string; roleId: string; code: string; area: string; branchId: string | null; phone: string; target: string; active: boolean; profile: boolean; sold: boolean }
+interface SSalesman { id: string; name: string; email: string; roleId: string; code: string; area: string; branchId: string | null; phone: string; target: string; active: boolean; profile: boolean; sold: boolean; empId: string | null; empName: string | null; kind: string | null }
 interface SEnquiry extends SOwn { id: string; docNo: string; date: string; customerId: string; source: string; subject: string; owner: string; wh: string | null; status: 'Draft' | 'Open' | 'Quoted' | 'Lost'; quoteId: string | null; lostReason: string | null; campaignId?: string | null; lines: { sku: string; qty: string; unitPrice: string; uom?: string | null; uomFactor?: string; uomMix?: boolean; description?: string }[] }
 interface SDeal extends SOwn { id: string; docNo: string; title: string; customerId: string; owner: string; stage: DealStage; created: string; expectedClose: string; wh: string | null; amount: string | null; source: string; lostReason: string | null; nextStep: string; soId: string | null; quoteId: string | null; currency: string | null; fxRate: string | null; competitor: string; contactId: string | null; members: string[]; version: number; lastTouch: string; lines: { sku: string; qty: string; unitPrice: string; uom?: string | null; uomFactor?: string; uomMix?: boolean; description?: string }[]; history: { date: string; stage: DealStage }[] }
 interface SReceipt { reversed?: boolean; advance?: string | null; currency?: string | null; fxRate?: string | null; fxAmount?: string | null; fxDiff?: string | null; id: string; docNo: string; date: string; customerId: string; bankAccount: string; amount: string; reference: string; branchId?: string | null; allocations: { invoiceId: string; amount: string }[] }
@@ -728,7 +728,7 @@ export async function loadServerData(me: Me, changes: BookChanges | null = null,
     // salesmen: users with a salesman profile, credited with sales, or in the sales role; their area, branch and targets
     const [sms, tgts] = await Promise.all([early.salesmen, early.targets])
     d.salesmen = sms.filter(u => u.profile || u.sold || u.roleId === 'sales').map(u => ({ id: u.id, code: u.code || u.email.split('@')[0].toUpperCase(), name: u.name, phone: u.phone, email: u.email, area: u.area,
-      target: n(u.target), active: u.active, ...(u.branchId ? { branchId: u.branchId } : {}) }))
+      target: n(u.target), active: u.active, ...(u.branchId ? { branchId: u.branchId } : {}), ...(u.empName ? { empName: u.empName } : {}), ...(u.kind === 'staff' ? { waiting: true } : {}) }))
     d.salesmanTargets = tgts.map(t => ({ salesmanId: t.salesmanId, month: t.month, amount: n(t.amount) }))
   } else {
   // invoices with their lines (the list has none)
@@ -1422,8 +1422,8 @@ export async function savePartyOnServer(type: 'customers' | 'suppliers', id: str
 /** The salesmen nothing uses, so each can be deleted; login: they sign in, and keep their login when taken off the list. */
 export const salesmenDeletableOnServer = () => api<{ id: string; login: boolean }[]>('GET', '/salesmen/deletable')
 export const salesmanDeleteOnServer = (id: string) => api<{ ok: boolean; deleted: string }>('DELETE', `/records/salesman/${encodeURIComponent(id)}`)
-export const salesmanNewOnServer = (p: { name: string; code?: string; area: string; branchId?: string; phone: string; target: number }) =>
-  api<{ id: string; code: string; name: string }>('POST', '/salesmen', { name: p.name.trim(), code: p.code ?? '', area: p.area, branchId: p.branchId || null, phone: p.phone, target: dec(p.target, 2) })
+export const salesmanNewOnServer = (p: { name: string; code?: string; area: string; branchId?: string; phone: string; target: number; /** an employee whose record HR completes; else an outside agent */ staff?: boolean }) =>
+  api<{ id: string; code: string; name: string }>('POST', '/salesmen', { name: p.name.trim(), code: p.code ?? '', area: p.area, branchId: p.branchId || null, phone: p.phone, target: dec(p.target, 2), staff: !!p.staff })
 /** A user as a salesman: code, area or route, branch, phone and standing monthly target (sales managers only). */
 export const salesmanOnServer = (userId: string, p: { code?: string; area: string; branchId?: string; phone: string; target: number; active: boolean }) =>
   api('PUT', `/salesmen/${encodeURIComponent(userId)}`, { code: p.code ?? '', area: p.area, branchId: p.branchId ?? null, phone: p.phone, target: dec(p.target, 2), active: p.active })
@@ -2125,17 +2125,25 @@ export interface SEmployee {
   id: string; empNo: string; name: string; nationality: string; department: string; designation: string; branchId: string; branchName: string; joinDate: string; status: 'Active' | 'Left'; leftOn: string | null; leaveReason: string | null
   email: string; phone: string; basic: string; housing: string; transport: string; other: string; visaType: string; visaExpiry: string | null; eidNo: string; eidExpiry: string | null; passportNo: string; passportExpiry: string | null
   laborCardNo: string; payMethod: 'bank' | 'card' | 'cash'; bankName: string; iban: string; routingCode: string; leaveBalance: string; advance: string; userId: string | null; userName: string | null; version: number
+  /** 29 Dec, one Employee master */ managerId: string | null; managerName: string | null; lastDay: string | null; signsIn: boolean; sells: boolean
   monthlyPay: string; docs: SDocAlert[]
   /** documents that should have an expiry date and do not */ missingDocs: SDocAlert['doc'][]
 }
+/** The person's sign-in and sales setup, kept on the employee record. */
+export interface SEmpLogin { on: boolean; email: string; username: string; roleId: string; roleName?: string; branches: 'all' | string[]; password?: string }
+export interface SEmpSales { on: boolean; code: string; area: string; branchId: string | null; target: string }
+export interface SAgent { id: string; name: string; code: string; area: string; branchId: string | null; branchName: string | null; phone: string; target: string; active: boolean }
+export interface SEmployees { rows: SEmployeeRow[]; leaveWaiting: number; canCreate: boolean; users: { id: string; name: string }[]; roles: { id: string; name: string }[]; agents: SAgent[]; toMatch: number }
+export interface SUnmatchedPeople { people: { id: string; name: string; email: string; phone: string; agent: boolean; active: boolean; code: string; salesman: boolean; kind: string | null; invoices: number; roleName: string; branchId: string | null; suggestions: { empId: string; why: string[] }[] }[]; employees: { id: string; empNo: string; name: string; status: string; signsInAs: string | null }[] }
 export interface SEmployeeRow extends SEmployee { onLeave: boolean; gratuity: string }
 export interface SLeave { id: string; docNo: string; empId: string; empNo: string; name: string; branchId: string; balance: string; type: 'Annual' | 'Sick' | 'Unpaid'; from: string; to: string; days: string; status: 'Requested' | 'Approved' | 'Rejected' | 'Cancelled'; note: string; requestedByName: string | null; requested: string; decidedByName: string | null; decideNote: string | null; actions: string[] }
 export interface SEmployeeDetail extends SEmployee {
+  login: SEmpLogin | null; sales: SEmpSales | null
   service: string; gratuity: { years: string; days: string; amount: string; accrued: string }; leaves: Pick<SLeave, 'id' | 'docNo' | 'type' | 'from' | 'to' | 'days' | 'status' | 'note'>[]
   payslips: { runId: string; docNo: string; month: string; status: string; gross: string; net: string }[]; advances: { docNo: string; date: string; amount: string; note: string }[]
   settlement: { docNo: string; date: string; lastDay: string; reason: string; years: string; gratuityDays: string; gratuity: string; leaveDays: string; leavePay: string; advance: string; net: string } | null; actions: string[]
 }
-export type SEmployeeIn = Omit<SEmployee, 'id' | 'empNo' | 'branchName' | 'status' | 'leftOn' | 'leaveReason' | 'advance' | 'userName' | 'version' | 'monthlyPay' | 'docs' | 'missingDocs' | 'leaveBalance'> & { leaveBalance: number; version?: number; /** an expiry date may stay blank: the document is not issued yet */ docsLater?: boolean }
+export type SEmployeeIn = Omit<SEmployee, 'id' | 'empNo' | 'branchName' | 'status' | 'leftOn' | 'leaveReason' | 'advance' | 'userName' | 'version' | 'monthlyPay' | 'docs' | 'missingDocs' | 'leaveBalance' | 'managerId' | 'managerName' | 'lastDay' | 'signsIn' | 'sells'> & { managerId?: string | null; lastDay?: string | null; /** left out, they stay as they are */ login?: SEmpLogin; sales?: SEmpSales; leaveBalance: number; version?: number; /** an expiry date may stay blank: the document is not issued yet */ docsLater?: boolean }
 export interface SSettlementQuote { years: string; gratuityDays: string; gratuity: string; service: string; leaveDays: string; leavePay: string; advance: string; net: string; accrued: string; /** the sign-in that settling switches off, when they have one */ signsInAs?: string | null }
 export interface SPayLine { empId: string; empNo: string; name: string; designation: string; branchName: string; payMethod: string; basic: string; housing: string; transport: string; other: string; overtime: string; commission: string; unpaidDays: string; absenceDeduction: string; advanceDeduction: string; gross: string; net: string; gratuityAccrual: string }
 export interface SPayrollRun {
@@ -2145,7 +2153,10 @@ export interface SPayrollRun {
 export interface SPayrollRow { id: string; docNo: string; month: string; status: 'Draft' | 'Approved' | 'Paid'; createdByName: string | null; approvedByName: string | null; approvedOn: string | null; paidOn: string | null; gross: string; net: string; employees: number; actions: string[]; /** where a rule of Workflow Studio holds it, and what this user may do about that */ approval?: ApprovalView; approvalActions?: string[] }
 export interface SAttendanceRow { empId: string; empNo: string; name: string; branchName: string; absent: number; late: number; otHours: number; leave: number; present: number }
 export interface SGratuityRow { empId: string; empNo: string; name: string; branchName: string; joinDate: string; basic: string; service: string; years: string; days: string; amount: string; accrued: string; actions: string[] }
-export const employeesOnServer = (status: 'Active' | 'Left' | 'all' = 'Active', within = 60) => api<{ rows: SEmployeeRow[]; leaveWaiting: number; canCreate: boolean; users: { id: string; name: string }[] }>('GET', `/employees?status=${status}&within=${within}`)
+export const employeesOnServer = (status: 'Active' | 'Left' | 'all' = 'Active', within = 60) => api<SEmployees>('GET', `/employees?status=${status}&within=${within}`)
+export const unmatchedOnServer = () => api<SUnmatchedPeople>('GET', '/employees/unmatched')
+export const matchPersonOnServer = (userId: string, b: { as: 'employee' | 'staff' | 'agent' | 'other'; empId?: string }) => api<{ name: string; joined: boolean; policies: string[] }>('POST', `/employees/unmatched/${encodeURIComponent(userId)}`, b)
+export const stopAccessOnServer = (id: string) => api<{ ok: true }>('POST', `/employees/${id}/stop-access`, {})
 export const employeeOnServer = (id: string) => api<SEmployeeDetail>('GET', `/employees/${id}`)
 export const createEmployeeOnServer = (b: SEmployeeIn & { empNo?: string }) => api<{ id: string; empNo: string }>('POST', '/employees', b)
 export const updateEmployeeOnServer = (id: string, b: SEmployeeIn) => api<{ ok: true }>('PUT', `/employees/${id}`, b)
