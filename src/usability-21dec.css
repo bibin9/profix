@@ -85,3 +85,10 @@ table[data-testid="att-table"] .num-input { width: 7em; max-width: 100%; text-al
 @media (min-width: 761px) and (max-width: 959px) {
   .drawer .line-table .qty-in input, .drawer .line-table input.amt:not(.disc) { width: 64px; }
 }
+
+/* 29 Dec: the final settlement form had no space inside its box, and on a phone its amounts were off the screen */
+.card.inset { padding: 16px; }
+.card.inset > h4 { margin-top: 0; }
+.card.inset table.dt td { white-space: normal; }
+.card.inset table.dt td.num { white-space: nowrap; }
+@media (max-width: 760px) { .card.inset { padding: 10px; } .card.inset table.dt { min-width: 0; width: 100%; } }

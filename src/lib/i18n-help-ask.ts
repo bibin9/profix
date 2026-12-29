@@ -202,6 +202,8 @@ export const HELP_ASK_AR: Record<string, string> = {
   'Choose a template, fill in your own rates, test it on past sales, then activate it.': 'اختر نموذجاً، واكتب نسبك، وجرّبها على مبيعات سابقة، ثم فعّلها.',
   'Why did a sale earn no commission?': 'لماذا لم تحقق عملية بيع أي عمولة؟',
   'The preview lists every sale that earns nothing, with the reason: no policy fits it, the profit is too low, or a limit applies.': 'تعرض المعاينة كل عملية بيع بلا عمولة مع السبب: لا توجد سياسة تنطبق عليها، أو الربح منخفض، أو ينطبق عليها حد.',
+  'What happens to the sign-in of someone who leaves?': 'ماذا يحدث لتسجيل دخول الموظف الذي يغادر؟',
+  'The final settlement switches it off and takes them off the salesmen you can choose. An administrator can switch it on again under Users & Roles.': 'تُوقفه التسوية النهائية وتزيله من قائمة البائعين المتاحين للاختيار. ويمكن للمسؤول تشغيله مرة أخرى من المستخدمين والأدوار.',
   'How do I pay commission to salesmen?': 'كيف أدفع العمولة للبائعين؟',
   'Only approved commission can be paid, with payroll or from the bank, and only once.': 'لا تُدفع إلا العمولة المعتمدة، مع الرواتب أو من البنك، ومرة واحدة فقط.',
   'What happens to approved commission when I change a policy?': 'ماذا يحدث للعمولة المعتمدة عندما أغيّر سياسة؟',

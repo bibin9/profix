@@ -124,8 +124,9 @@ function SettlementForm({ empId, name, onDone, onClose }: { empId: string; name:
         <tr><td><b>Paid to {name}</b></td><td className="num"><b data-testid="fs-net">{fmtAED(n(q.net))}</b></td></tr>
         <tr><td className="muted small" colSpan={2}>Provision built up through payroll: {fmtAED(n(q.accrued))}. Any difference goes to gratuity expense.</td></tr>
       </tbody></table>}
+      {q?.signsInAs && <p className="small" data-testid="fs-access">{tf('They sign in as {name}. Settling switches that sign-in off at once, and they can no longer be chosen as a salesman. Their past documents keep their name.', { name: q.signsInAs })}</p>}
       <div className="inline-form">
-        <Btn variant="danger" icon={<UserMinus size={15} />} disabled={busy || !bank || !q || n(q.net) < 0} onClick={() => void serverAct(() => settleOnServer(empId, { lastDay, reason, bankAccount: bank }), r => `Final settlement ${r.docNo}: ${fmtAED(n(r.net))} paid to ${name}.`).then(r => { if (r) onDone() })} data-testid="fs-save">Settle and close the record</Btn>
+        <Btn variant="danger" icon={<UserMinus size={15} />} disabled={busy || !bank || !q || n(q.net) < 0} onClick={() => void serverAct(() => settleOnServer(empId, { lastDay, reason, bankAccount: bank }), r => r.accessClosed ? tf('Final settlement {no}: {amount} paid to {name}. Their sign-in is switched off.', { no: r.docNo, amount: fmtAED(n(r.net)), name }) : `Final settlement ${r.docNo}: ${fmtAED(n(r.net))} paid to ${name}.`).then(r => { if (r) onDone() })} data-testid="fs-save">Settle and close the record</Btn>
         <Btn onClick={onClose}>Cancel</Btn>
       </div>
     </div>

@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { randomUUID } from 'node:crypto'
 import { withCompany, type Tx } from '../db.js'
 import { audit } from '../audit.js'
+import { closeAccess } from '../leavers.js'
 import { requirePerm, requireBranch, canBranch, can, forbidden, notFound, badRequest, conflict, type Principal } from '../access.js'
 import { nextDocNo, nextCode } from '../numbering.js'
 import { D, parseDec, Decimal } from '../money.js'
@@ -523,7 +524,8 @@ export async function hrRoutes(app: FastifyInstance) {
     return withCompany(db, p.companyId, async tx => {
       const e = await readEmp(tx, p, (req.params as { id: string }).id)
       const s = await settlementFor(tx, p, e, q.lastDay ?? today())
-      return Object.fromEntries(Object.entries(s).map(([k, v]) => [k, v instanceof Decimal ? v.toFixed(2) : v]))
+      const signsInAs = e.userId ? (await tx.query<{ name: string }>('SELECT name FROM app_user WHERE company_id=$1 AND id=$2 AND active AND NOT agent', [p.companyId, e.userId])).rows[0]?.name ?? null : null
+      return { ...Object.fromEntries(Object.entries(s).map(([k, v]) => [k, v instanceof Decimal ? v.toFixed(2) : v])), signsInAs }
     })
   })
   app.post('/employees/:id/settle', async req => {
@@ -547,6 +549,7 @@ export async function hrRoutes(app: FastifyInstance) {
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
         [p.companyId, fsId, docNo, t, id, b.lastDay, b.reason, s.years.toFixed(2), s.gratuityDays.toFixed(2), s.gratuity.toFixed(2), s.leaveDays.toFixed(2), s.leavePay.toFixed(2), s.advance.toFixed(2), s.net.toFixed(2), b.bankAccount, p.userId])
       await tx.query(`UPDATE employee SET status='Left', left_on=$3, leave_reason=$4, advance=0, leave_balance=0, version=version+1 WHERE company_id=$1 AND id=$2`, [p.companyId, id, b.lastDay, b.reason])
+      const accessClosed = e.userId ? await closeAccess(tx, p, e.userId, { employee: e.empNo, name: e.name }, req.ip) : false
       // the provision built up by payroll is used first; the rest of the gratuity (or a release of any excess) goes to gratuity expense
       const extra = s.gratuity.minus(s.accrued)
       const lines: PostLine[] = [
@@ -559,7 +562,7 @@ export async function hrRoutes(app: FastifyInstance) {
       const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: t, branchId: e.branchId, sourceType: 'final_settlement', sourceId: fsId,
         narration: `Final settlement ${docNo}: ${e.name} (${e.empNo}), ${b.reason.toLowerCase()}, last day ${b.lastDay}`, lines })
       await audit(tx, p, 'settle', 'employee', id, { status: 'Active' }, { status: 'Left', docNo, gratuity: s.gratuity.toFixed(2), leavePay: s.leavePay.toFixed(2), advance: s.advance.toFixed(2), net: s.net.toFixed(2) }, req.ip)
-      return { docNo, journal: j?.docNo ?? null, gratuity: s.gratuity.toFixed(2), leavePay: s.leavePay.toFixed(2), advance: s.advance.toFixed(2), net: s.net.toFixed(2) }
+      return { docNo, accessClosed, journal: j?.docNo ?? null, gratuity: s.gratuity.toFixed(2), leavePay: s.leavePay.toFixed(2), advance: s.advance.toFixed(2), net: s.net.toFixed(2) }
     })
   })
 
