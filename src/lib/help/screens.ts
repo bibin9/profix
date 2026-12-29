@@ -777,10 +777,10 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     ] },
     { title: 'Add an account', clicks: [{ do: 'Click New account, give it a name and choose the group or sub-group it goes under. Its ledger code is given automatically from the group (the next free code after the highest one in it) and its type (asset, liability, equity, income, expense) comes from the group too. Click Save.' }] },
     { title: 'Move or rename', clicks: [
-      { do: 'Click an account to rename it or move it to another group of the same nature. Click Open ledger to see its postings.' },
-      { do: 'Click one of your own groups to rename it, move it under another group, or delete it once it is empty. The primary groups (such as Current Assets or Indirect Expenses) are fixed.' },
+      { do: 'Click an account to rename it or move it to any group: Under (group) lists them all, with + New group at the top. Click Open ledger to see its postings.', see: 'Its nature follows the group. When it changes, for example from income to expense, the form says so before you save.' },
+      { do: 'Click one of your own groups to rename it, move it under any other group (what is in it moves too), or delete it once it is empty. The primary groups (such as Current Assets or Indirect Expenses) are fixed.' },
     ] },
-  ], mistakes: ['Moving an expense account under Purchase Accounts or Direct Expenses makes it cost of sales, so gross profit changes (net profit does not).'], terms: ['Chart of accounts', 'Account group'] },
+  ], mistakes: ['Moving an expense account under Purchase Accounts or Direct Expenses makes it cost of sales, so gross profit changes (net profit does not).', 'Moving an account to a group of another nature changes past reports too. Bank and cash accounts, and balances kept from your documents such as customers, suppliers, stock and VAT, cannot go under income or expense.'], terms: ['Chart of accounts', 'Account group'] },
   'finance:bills': { purpose: 'Supplier invoices (bills), matched to what you received, plus expense bills such as rent.', steps: [
     list('bills', 'New bill'),
     { title: 'Record a bill', clicks: [

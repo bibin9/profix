@@ -236,6 +236,21 @@ test('Income and Expense take any ledger of that kind; one filed as indirect sta
   assert.deepEqual((await q(`SELECT item_use FROM account WHERE company_id='marwa' AND code='6911'`))[0]!.item_use, ['cogs_other'])
 })
 
+test('a ledger items use follows the group it is moved to on the profit and loss, both ways', async () => {
+  const usedAs = async (code: string) => (await q(`SELECT item_use FROM account WHERE company_id='marwa' AND code='${code}'`))[0]!.item_use as string[]
+  assert.ok((await usedAs('4110')).includes('sales')); assert.ok((await usedAs('6910')).includes('cogs')); assert.deepEqual(await usedAs('6911'), ['cogs_other'])
+  const pl0 = await ok(req('GET', '/reports/profit-loss', FIN))
+  const at = (pl: Row, code: string) => pl.sections.filter((s: Row) => s.rows.some((x: Row) => x.code === code)).map((s: Row) => s.title)
+  const move = async (code: string, groupId: string) => { const a = (await ok(req('GET', '/accounts', FIN))).find((x: Row) => x.code === code); await ok(req('PUT', `/accounts/${code}`, FIN, { name: a.name, type: a.type, groupId, version: a.version })) }
+  assert.deepEqual([at(pl0, '4110'), at(pl0, '6910'), at(pl0, '4910'), at(pl0, '6911')], [['Revenue'], ['Cost of sales'], ['Other income'], ['Expenses']])
+  await move('4110', 'g-indirect-inc'); await move('6910', 'g-indirect-exp'); await move('4910', 'g-sales'); await move('6911', 'g-direct-exp')
+  const pl = await ok(req('GET', '/reports/profit-loss', FIN))
+  assert.deepEqual([at(pl, '4110'), at(pl, '6910'), at(pl, '4910'), at(pl, '6911')], [['Other income'], ['Expenses'], ['Revenue'], ['Cost of sales']])
+  assert.equal(pl.netProfit, pl0.netProfit)
+  await move('4110', 'g-sales'); await move('6910', 'g-direct-exp'); await move('4910', 'g-indirect-inc'); await move('6911', 'g-indirect-exp')
+  assert.deepEqual(await ok(req('GET', '/reports/profit-loss', FIN)), pl0)
+})
+
 test('a Sales return account chosen before is taken off the item, and the change is kept', async () => {
   await item('TW-OLD', { ledgers: { sales: '4110' } })
   await owner.query(`UPDATE item SET ledgers = ledgers || '{"sales_return":"4910"}' WHERE sku='TW-OLD'`)

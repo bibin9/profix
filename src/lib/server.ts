@@ -1095,10 +1095,11 @@ export const warehouseOnServer = (w: { code: string; name: string; branchId: str
 /** A new ledger account. Leave the code out and the server gives it the next code of its group. */
 export const accountOnServer = (a: { code?: string; name: string; type: AccountType; groupId?: string }) => api<{ code: string }>('POST', '/accounts', { ...(a.code?.trim() ? { code: a.code.trim() } : {}), name: a.name.trim(), type: a.type, ...(a.groupId ? { groupId: a.groupId } : {}) })
 /** Rename an account; its type, bank flag and active state stay as they are. */
-export async function renameAccountOnServer(code: string, name: string, groupId?: string) {
+/** type: the nature of the group it moves to; left out = unchanged. */
+export async function renameAccountOnServer(code: string, name: string, groupId?: string, type?: AccountType) {
   const cur = (await api<{ code: string; name: string; type: AccountType; bank: boolean; active: boolean; version: number }[]>('GET', '/accounts')).find(a => a.code === code)
   if (!cur) throw new ApiError(404, `No account ${code}.`)
-  return api('PUT', `/accounts/${code}`, { name: name.trim(), type: cur.type, bank: cur.bank, active: cur.active, version: cur.version, ...(groupId !== undefined ? { groupId } : {}) })
+  return api('PUT', `/accounts/${code}`, { name: name.trim(), type: type ?? cur.type, bank: cur.bank, active: cur.active, version: cur.version, ...(groupId !== undefined ? { groupId } : {}) })
 }
 /** Account groups (Tally style): your own groups and sub-groups under the fixed main groups. */
 export const groupCreateOnServer = (g: { name: string; parentId: string }) => api<{ id: string; name: string }>('POST', '/account-groups', { name: g.name.trim(), parentId: g.parentId })
