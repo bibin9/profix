@@ -29,8 +29,7 @@ export async function itemPosting(tx: Tx, companyId: string, skus: string[]): Pr
     }
   const to: ItemPosting['to'] = (kind, sku) => {
     const l = own.get(sku)
-    // a return goes against the item's own sales account unless it names one for returns
-    const account = l?.[kind] ?? (kind === 'sales_return' ? l?.sales : undefined)
+    const account = l?.[kind]
     return account ? { account, item: true } : { purpose: LEDGER_RULES[kind].purpose }
   }
   return {
@@ -61,7 +60,7 @@ export const readLedgers = (x: unknown): ItemLedgers => (x && typeof x === 'obje
 /** May this role choose an item's ledgers? Whoever may set up the chart of accounts. */
 export const maySetLedgers = (p: Principal) => can(p, 'finance', 'create')
 
-/** Is the account right for this kind? Says what to choose instead. */
+/** Is the account right for this kind? Says what to choose instead. Gives the mark the account gets for it (account.item_use). */
 async function checkAccount(tx: Tx, companyId: string, kind: LedgerKind, code: string) {
   const rule = LEDGER_RULES[kind]
   const a = (await tx.query<{ code: string; name: string; type: string; purpose: string | null; bank: boolean; active: boolean; group_id: string | null; item_use: string[] }>(
@@ -72,17 +71,17 @@ async function checkAccount(tx: Tx, companyId: string, kind: LedgerKind, code: s
   if (a.purpose) throw badRequest(`${rule.label}: ${nm} is kept by the system for all items. Choose an account of your own, or leave it empty for the usual account.`)
   if (!rule.types.includes(a.type)) throw badRequest(`${rule.label}: ${nm} is ${/^[AEIOU]/.test(a.type) ? 'an' : 'a'} ${a.type.toLowerCase()} account. Choose an ${rule.types.map(t => t.toLowerCase()).join(' or ')} account.`.replace('an liability', 'a liability'))
   if (a.bank || (await tx.query('SELECT 1 FROM bank_account WHERE company_id=$1 AND account=$2', [companyId, code])).rowCount) throw badRequest(`${rule.label}: ${nm} is a bank or cash account.`)
-  // the profit and loss puts it with sales or cost of sales, so it must be filed there
-  if (kind === 'sales' || kind === 'sales_return' || kind === 'cogs') {
-    const root = (await ledgerRoots(tx, companyId)).of(a.code, a.type, a.group_id)
-    const ok = kind === 'cogs' ? ['g-purchase', 'g-direct-exp'] : ['g-sales', 'g-direct-inc']
-    if (!ok.includes(root)) throw badRequest(`${rule.label}: ${nm} is not under ${kind === 'cogs' ? 'Purchase Accounts or Direct Expenses' : 'Sales Accounts'}, so the profit and loss would show it in the wrong place. Choose one filed there, or create one with + New.`)
-  }
   // a stock account holds stock only, so it always agrees with the stock valuation
   if (kind === 'inventory' && !a.item_use.includes('inventory') && (await tx.query('SELECT 1 FROM journal_line WHERE company_id=$1 AND account=$2 LIMIT 1', [companyId, code])).rowCount)
     throw badRequest(`${rule.label}: ${nm} already has other entries. A stock account holds only stock, so its balance agrees with the stock value. Choose one with no entries, or create one with + New.`)
   if (kind !== 'inventory' && a.item_use.includes('inventory')) throw badRequest(`${rule.label}: ${nm} is a stock account. Choose another account.`)
   if (kind === 'inventory' && a.item_use.some(k => k !== 'inventory')) throw badRequest(`${rule.label}: ${nm} is already used for ${LEDGER_RULES[a.item_use.find(k => k !== 'inventory') as LedgerKind].label.toLowerCase()}. Choose another account.`)
+  // Income and Expense take any ledger of that kind (29 Dec, client). One filed under Sales or Direct Expenses is marked as the
+  // item's sales or cost, which puts it above gross profit. Any other (Rent, Commission received) stays where the chart files it:
+  // marking it would move everything ever posted to it above gross profit.
+  if (kind !== 'sales' && kind !== 'cogs') return kind
+  const root = (await ledgerRoots(tx, companyId)).of(a.code, a.type, a.group_id)
+  return (kind === 'cogs' ? ['g-purchase', 'g-direct-exp'] : ['g-sales', 'g-direct-inc']).includes(root) ? kind : `${kind}_other`
 }
 
 /** What of this item is still open on an account that one document fills and another empties: the ledger stays until it is closed. */
@@ -151,13 +150,13 @@ export async function setItemLedgers(tx: Tx, p: Principal, sku: string, want: Pa
   for (const k of changed) {
     const code = want[k] || undefined
     if (code && it.kind !== 'stock' && LEDGER_RULES[k].stock) throw badRequest(`${sku} is not a stock item, so it has no ${LEDGER_RULES[k].label.toLowerCase()} account.`)
-    if (code) await checkAccount(tx, p.companyId, k, code)
+    const use = code ? await checkAccount(tx, p.companyId, k, code) : k
     if (k === 'transit' || k === 'grni') {
       const open = await openOn(tx, p.companyId, sku, k)
       if (open.length) throw conflict(`${sku} still has ${k === 'transit' ? 'goods on the way' : 'goods received and not billed'} on ${open.slice(0, 5).join(', ')}${open.length > 5 ? ` and ${open.length - 5} more` : ''}. ${k === 'transit' ? 'Receive them' : 'Enter the bill'} first, then change the account.`)
     }
     if (code) next[k] = code; else delete next[k]
-    if (code) await tx.query(`UPDATE account SET item_use = array_append(item_use, $3) WHERE company_id=$1 AND code=$2 AND NOT ($3 = ANY(item_use))`, [p.companyId, code, k])
+    if (code) await tx.query(`UPDATE account SET item_use = array_append(item_use, $3) WHERE company_id=$1 AND code=$2 AND NOT ($3 = ANY(item_use))`, [p.companyId, code, use])
     if (k === 'inventory') moved = await moveStockValue(tx, p, sku, before.inventory, code)
     await tx.query('INSERT INTO item_ledger_change (company_id, sku, kind, from_account, to_account, changed_by) VALUES ($1,$2,$3,$4,$5,$6)', [p.companyId, sku, k, before[k] ?? null, code ?? null, p.userId])
   }

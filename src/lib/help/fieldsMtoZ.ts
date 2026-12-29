@@ -78,7 +78,7 @@ export const FIELD_HELP_M_Z: Record<string, string> = {
   'name-of-the-list': 'The name of your own list, such as Warranty or Sales region. It appears as a field on the forms you choose.',
   'narrative-contains': 'Words the bank statement line must contain for the rule to match. Separate with commas; all must appear.',
   'nationality': 'The person\'s nationality, as on the passport.',
-  'nature': 'Whether the account is an asset, liability, equity, income or expense. It decides which statement it shows in; it cannot change later.',
+  'nature': 'Whether the account is an asset, liability, equity, income or expense. It decides which statement it shows in, and it follows the group the account is under.',
   'needed': 'The quantity needed.',
   'needed-at': 'The warehouse the materials are needed at.',
   'needed-by': 'The date the materials are needed by. Purchase and transfer dates are planned from it.',
