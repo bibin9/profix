@@ -6,14 +6,9 @@ import { audit } from '../audit.js'
 import { requirePerm, badRequest, conflict, notFound } from '../access.js'
 import { me } from '../app.js'
 import { checkFields } from '../masterFields.js'
+import { PRIMARY_GROUPS } from '../primaryGroups.js'
+import { itemsOnAccount } from '../itemLedger.js'
 
-/** The fixed primary groups (as in Tally), by id and nature; the screens show their names. Your own groups go under them. */
-export const PRIMARY_GROUPS: Record<string, string> = {
-  'g-fixed': 'Asset', 'g-investments': 'Asset', 'g-current-assets': 'Asset', 'g-bank': 'Asset', 'g-cash': 'Asset', 'g-debtors': 'Asset', 'g-stock': 'Asset',
-  'g-loans-adv': 'Asset', 'g-deposits': 'Asset', 'g-loans': 'Liability', 'g-current-liab': 'Liability', 'g-duties': 'Liability', 'g-creditors': 'Liability',
-  'g-provisions': 'Liability', 'g-capital': 'Equity', 'g-reserves': 'Equity', 'g-sales': 'Income', 'g-direct-inc': 'Income', 'g-indirect-inc': 'Income',
-  'g-purchase': 'Expense', 'g-direct-exp': 'Expense', 'g-indirect-exp': 'Expense',
-}
 const PRIMARY_NAMES = ['Fixed Assets', 'Investments', 'Current Assets', 'Bank Accounts', 'Cash-in-Hand', 'Sundry Debtors', 'Stock-in-Hand', 'Loans & Advances (Asset)', 'Deposits (Asset)',
   'Loans (Liability)', 'Current Liabilities', 'Duties & Taxes', 'Sundry Creditors', 'Provisions', 'Capital Account', 'Reserves & Surplus', 'Sales Accounts', 'Direct Incomes',
   'Indirect Incomes', 'Purchase Accounts', 'Direct Expenses', 'Indirect Expenses'].map(n => n.toLowerCase())
@@ -26,6 +21,22 @@ export async function groupType(tx: Tx, companyId: string, id: string): Promise<
   if (PRIMARY_GROUPS[id]) return PRIMARY_GROUPS[id]!
   return (await tx.query<{ type: string }>('SELECT type FROM account_group WHERE company_id=$1 AND id=$2', [companyId, id])).rows[0]?.type ?? null
 }
+export interface MovedAccount { code: string; name: string; type: string; bank: boolean; system: boolean; purpose: string | null; itemUse: string[] }
+export const MOVE_COLS = 'code, name, type, bank, system, purpose, item_use AS "itemUse"'
+/** The system accounts that are income or expense by what they are for: they may go anywhere and come back. The others hold a
+ *  running balance (customers, stock, VAT …), whatever group they are under now. The same list is in src/lib/coa.ts. */
+export const PL_PURPOSES = new Set(['sales', 'interco_income', 'disposal_gain', 'fx', 'fx_unrealised', 'discount_received', 'cogs', 'price_diff', 'stock_adjust', 'discount_allowed', 'cash_over_short',
+  'salaries_expense', 'gratuity_expense', 'commission_expense', 'bank_charges', 'tr_interest', 'rounding', 'interco_expense', 'ct_expense', 'depreciation', 'disposal_loss'])
+const isPL = (t: string) => t === 'Income' || t === 'Expense'
+/** May this account take another nature? Refused only where the books would break; the screens say the same (moveBlock in src/lib/coa.ts). */
+export async function checkNatureChange(tx: Tx, companyId: string, a: MovedAccount, type: string) {
+  if (a.type === type) return
+  if (a.bank && type !== 'Asset') throw conflict(`${a.name} is a bank or cash account, so it stays under an asset group.`)
+  if (a.system && !(a.purpose ? PL_PURPOSES.has(a.purpose) : a.code >= '4000') && isPL(type)) throw conflict(`${a.name} holds a balance PROfix keeps from your documents, so it stays under an asset, liability or equity group.`)
+  const used = await itemsOnAccount(tx, companyId, a.code)
+  if (used) throw conflict(`${a.code} ${a.name} is the ledger of ${used}. Choose another account on the item first.`)
+  if (a.itemUse.length) throw conflict(`${a.name} holds entries of items, so it stays under groups of its own nature.`)
+}
 async function checkName(tx: Tx, companyId: string, name: string, self?: string) {
   if (PRIMARY_NAMES.includes(name.toLowerCase())) throw conflict(`${name} is a main group. Use a different name.`)
   if ((await tx.query('SELECT 1 FROM account_group WHERE company_id=$1 AND lower(name)=lower($2) AND id IS DISTINCT FROM $3', [companyId, name, self ?? null])).rowCount) throw conflict(`A group called ${name} already exists.`)
@@ -34,7 +45,7 @@ async function checkName(tx: Tx, companyId: string, name: string, self?: string)
 
 /**
  * Account groups and sub-groups (Tally style) and compound units. Groups nest as deep as needed; a group's nature comes from
- * the primary group at its top, so an account only moves between groups of its own nature.
+ * the primary group at its top, and an account moved to a group takes its nature (client, 29 Dec: a ledger may move to any group).
  */
 export async function coaRoutes(app: FastifyInstance) {
   const db = app.db
@@ -62,7 +73,7 @@ export async function coaRoutes(app: FastifyInstance) {
     })
   })
 
-  /** Rename or move under another group of the same nature (never under itself or its own sub-groups). */
+  /** Rename or move under any other group (never under itself or its own sub-groups); what is in it takes the new nature. */
   app.put('/account-groups/:id', async req => {
     const p = me(req)
     requirePerm(p, 'finance', 'create')
@@ -74,10 +85,10 @@ export async function coaRoutes(app: FastifyInstance) {
       if (!before) throw notFound('Group')
       checkFields(b, before, { name: 'name' })
       await checkName(tx, p.companyId, b.name, id)
+      let type: string | null = before.type
       if (b.parentId !== before.parentId) {
-        const type = await groupType(tx, p.companyId, b.parentId)
+        type = await groupType(tx, p.companyId, b.parentId)
         if (!type) throw badRequest('Choose the group it goes under.')
-        if (type !== before.type) throw badRequest(`${before.name} holds ${before.type.toLowerCase()} accounts, so it can only move under another ${before.type.toLowerCase()} group.`)
         // not under itself or one of its own sub-groups
         for (let g: string | undefined = b.parentId, n = 0; g && n < 100; n++) {
           if (g === id) throw badRequest('A group can’t go under itself or one of its own sub-groups.')
@@ -86,6 +97,16 @@ export async function coaRoutes(app: FastifyInstance) {
       }
       const r = await tx.query('UPDATE account_group SET name=$3, parent_id=$4, version=version+1 WHERE company_id=$1 AND id=$2 AND version=$5', [p.companyId, id, b.name, b.parentId, b.version])
       if (!r.rowCount) throw conflict('Someone else saved this group after you opened it. Reload and try again.')
+      if (type !== before.type) {
+        const inside = (await tx.query<{ id: string }>(
+          `WITH RECURSIVE t AS (SELECT id FROM account_group WHERE company_id=$1 AND id=$2
+             UNION SELECT g.id FROM account_group g JOIN t ON g.parent_id=t.id WHERE g.company_id=$1) SELECT id FROM t`, [p.companyId, id])).rows.map(x => x.id)
+        const accounts = (await tx.query<MovedAccount>(`SELECT ${MOVE_COLS} FROM account WHERE company_id=$1 AND group_id = ANY($2) AND type=$3 ORDER BY code FOR UPDATE`, [p.companyId, inside, before.type])).rows
+        for (const a of accounts) await checkNatureChange(tx, p.companyId, a, type)
+        await tx.query('UPDATE account_group SET type=$3 WHERE company_id=$1 AND id = ANY($2)', [p.companyId, inside, type])
+        await tx.query('UPDATE account SET type=$3, version=version+1 WHERE company_id=$1 AND code = ANY($2)', [p.companyId, accounts.map(a => a.code), type])
+        for (const a of accounts) await audit(tx, p, 'update', 'account', a.code, { type: a.type }, { type, movedWithGroup: b.name }, req.ip)
+      }
       await audit(tx, p, 'update', 'account_group', id, before, b, req.ip)
       return (await tx.query<GroupRow>(`SELECT ${GCOLS} FROM account_group WHERE company_id=$1 AND id=$2`, [p.companyId, id])).rows[0]
     })

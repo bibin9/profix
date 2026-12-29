@@ -50,11 +50,20 @@ test('Owner: own accounts chosen and made on a new item, nothing typed is lost; 
   await field(page, 'Standard cost').fill('10'); await field(page, 'List price').fill('20')
   await dr(page).getByTestId('item-form-tab-ledgers').click()
   await expect(led(page, 'sales').locator('option').first()).toHaveText(/^Usual: 4000 /)
-  for (const k of ['sales', 'sales_return', 'cogs', 'inventory', 'transit', 'grni', 'stock_adjust', 'price_diff']) await expect(led(page, k)).toHaveValue('')
+  for (const k of ['sales', 'cogs', 'inventory', 'transit', 'grni', 'stock_adjust', 'price_diff']) await expect(led(page, k)).toHaveValue('')
+  // 29 Dec, client: Income and Expense list every ledger of that kind, indirect ones too; no separate Sales return
+  await expect(led(page, 'sales_return')).toHaveCount(0)
+  await expect(dr(page).getByTestId('item-ledgers').locator('.field').first()).toContainText('Income'); await expect(dr(page).getByTestId('item-ledgers').locator('.field').nth(1)).toContainText('Expense')
+  const chart = (await get(page, '/accounts')) as Row[]
+  for (const [k, type] of [['sales', 'Income'], ['cogs', 'Expense']] as const) {
+    const want = chart.filter(a => a.type === type && !a.purpose && a.active).map(a => a.code)
+    expect(want.length).toBeGreaterThan(0)
+    expect((await led(page, k).locator('option').evaluateAll(os => os.map(o => (o as HTMLOptionElement).value))).filter(v => v && v !== '__new__').sort()).toEqual(want.sort())
+  }
+  await led(page, 'cogs').click(); await shot(page, '01b-owner-expense-list-open'); await page.keyboard.press('Escape')
+  await led(page, 'sales').click(); await shot(page, '01c-owner-income-list-open'); await page.keyboard.press('Escape')
   await shot(page, '01-owner-new-item-all-on-usual')
   await newAccount(page, 'sales', 'LED Panel Sales', '02-owner-new-account-popup')
-  // a return follows the item's own sales account until it has one of its own
-  await expect(led(page, 'sales_return').locator('option').first()).toContainText('Same as sales: ')
   await newAccount(page, 'cogs', 'LED Panel Cost'); await newAccount(page, 'inventory', 'LED Panel Stock')
   await newAccount(page, 'transit', 'LED Panel On The Way'); await newAccount(page, 'stock_adjust', 'LED Panel Stock Loss')
   await expect(dr(page).getByTestId('item-sku')).toHaveValue('OWN-LED'); await expect(field(page, 'Item name')).toHaveValue('Panel with own ledgers')
@@ -70,7 +79,7 @@ test('Owner: own accounts chosen and made on a new item, nothing typed is lost; 
   const tb = (await get(page, '/journals?limit=5')) as Row[]
   expect(tb.some(l => l.account === it.ledgers.inventory && Number(l.debit) === 400)).toBe(true)
   await openItem(page, 'OWN-LED')
-  await expect(posts(page, 'sales')).toContainText('LED Panel Sales'); await expect(posts(page, 'sales_return')).toContainText('LED Panel Sales')
+  await expect(posts(page, 'sales')).toContainText('LED Panel Sales'); await expect(posts(page, 'sales_return')).toHaveCount(0)
   await expect(posts(page, 'grni')).toContainText('usual')
   await dr(page).getByTestId('item-ledgers-table').scrollIntoViewIfNeeded()
   await shot(page, '04-owner-item-page')
@@ -181,6 +190,8 @@ test('a service item has only the entries it posts; back to Usual on the form cl
   await dr(page).getByTestId('item-form-tab-ledgers').click()
   for (const k of ['inventory', 'transit', 'stock_adjust', 'price_diff']) await expect(led(page, k)).toHaveCount(0)
   await newAccount(page, 'sales', 'Fitting Income')
+  // the heading of the units table goes under the bar on top, not over its first words
+  expect(await dr(page).locator('.form-jump').evaluate(e => { const r = e.getBoundingClientRect(); return [r.left + 25, r.left + 120].every(x => e.contains(document.elementFromPoint(x, r.top + 18))) })).toBe(true)
   await shot(page, '14-service-item')
   await dr(page).getByTestId('item-save').click(); await expect(toast(page)).toContainText('OWN-SVC created')
   await openItem(page, 'OWN-SVC'); await dr(page).getByTestId('item-edit-btn').click()
