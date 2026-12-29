@@ -28,7 +28,7 @@ export const mailReady = (s: MailSettingsRow) => s.enabled && !!s.host && !!s.fr
 
 export const EMAIL_RE = /^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/
 
-export interface OutMail { to: string[]; cc?: string[]; subject: string; text: string; attachment?: { filename: string; content: Buffer }
+export interface OutMail { to: string[]; cc?: string[]; subject: string; text: string; attachment?: { filename: string; content: Buffer }; /** a report's files, each with its own type */ files?: { filename: string; content: Buffer; contentType: string }[]
   /** Campaigns: the opt-out headers, and no blind copy of each one to the company's own mailbox. */
   headers?: Record<string, string>; noCopy?: boolean }
 
@@ -45,7 +45,7 @@ export async function sendMail(s: MailSettingsRow, m: OutMail): Promise<{ messag
   const info = await t.sendMail({
     from, to: m.to, ...(m.cc?.length ? { cc: m.cc } : {}), subject: m.subject, text: m.text,
     ...(s.replyTo ? { replyTo: s.replyTo } : {}), ...(s.bcc && !m.noCopy ? { bcc: s.bcc } : {}), ...(m.headers ? { headers: m.headers } : {}),
-    ...(m.attachment ? { attachments: [{ filename: m.attachment.filename, content: m.attachment.content, contentType: 'application/pdf' }] } : {}),
+    ...(m.attachment ? { attachments: [{ filename: m.attachment.filename, content: m.attachment.content, contentType: 'application/pdf' }] } : m.files?.length ? { attachments: m.files } : {}),
   })
   t.close()
   // a mailbox the server refused while others (the blind copy) were taken: the customer did not get it

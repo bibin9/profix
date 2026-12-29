@@ -323,7 +323,7 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
   // layout effect: Esc works from the first painted frame, so a fast Tally user's F6 then Esc never misses
   useLayoutEffect(() => {
     if (!top) return
-    const h = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('.modal-wrap')) { viaEsc.current = true; closeDrawer() } }
+    const h = (e: KeyboardEvent) => { if (e.key === 'Escape' && ![...document.querySelectorAll('.modal-wrap')].some(m => m.getClientRects().length) /* a popup on the screen; the list behind a report's figure steps aside for the document */) { viaEsc.current = true; closeDrawer() } }
     window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h)
   }, [closeDrawer, top])
   return (
