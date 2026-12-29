@@ -182,7 +182,7 @@ export function ProfitLoss() {
   const amt = new Map([...p.income, ...p.cogs, ...p.opex, ...p.other].map(r => [r.code, r.amount]))
   const byAcc = (a: Account) => amt.get(a.code) ?? 0
   // on the server, income outside trading (exchange differences, other income) is shown below gross profit
-  const tradingAcc = (a: Account) => (SERVER && isOtherIncome(a) ? 0 : byAcc(a)), otherAcc = (a: Account) => (isOtherIncome(a) ? byAcc(a) : 0)
+  const tradingAcc = (a: Account) => (SERVER && isOtherIncome(idx.data, a) ? 0 : byAcc(a)), otherAcc = (a: Account) => (isOtherIncome(idx.data, a) ? byAcc(a) : 0)
   const expRoots = PRIMARY_GROUPS.filter(g => g.type === 'Expense' && !g.parentId).map(g => g.id)
   const margin = p.revenue ? p.net / p.revenue : 0
   return (

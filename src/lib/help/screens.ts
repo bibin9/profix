@@ -337,7 +337,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     { title: 'Change a price or reorder level', clicks: [{ do: 'Double-click the price or reorder level in the list, type the new value and press Enter.' }] },
     { title: 'Give an item its own ledger accounts (Owner and Finance)', clicks: [
       { do: 'Open the item and click Change under Ledger accounts, or go to Ledger accounts on the item form.' },
-      { do: 'Choose an account only for the entries that need their own, such as sales, cost or stock. + New makes one without leaving the form.', see: 'Entries posted from now on go there. Everything left on Usual posts as before.' },
+      { do: 'Choose an account only for the entries that need their own, such as income, expense or stock. Income lists every ledger under Income, and Expense every ledger under Expenses. + New makes one without leaving the form.', see: 'Entries posted from now on go there. Everything left on Usual posts as before. A credit note goes back to the same income account.' },
     ] },
   ], mistakes: ['Two items with the same product under different codes. Search before you add.', 'Leaving the reorder level at 0: the item will never show as low stock.'], terms: ['SKU', 'Barcode', 'Unit (UOM)', 'Reorder level'] },
   'inventory:stock': { purpose: 'A grid of every item against every warehouse. Red cells are below the reorder level.', steps: [
@@ -777,10 +777,10 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     ] },
     { title: 'Add an account', clicks: [{ do: 'Click New account, give it a name and choose the group or sub-group it goes under. Its ledger code is given automatically from the group (the next free code after the highest one in it) and its type (asset, liability, equity, income, expense) comes from the group too. Click Save.' }] },
     { title: 'Move or rename', clicks: [
-      { do: 'Click an account to rename it or move it to another group of the same nature. Click Open ledger to see its postings.' },
-      { do: 'Click one of your own groups to rename it, move it under another group, or delete it once it is empty. The primary groups (such as Current Assets or Indirect Expenses) are fixed.' },
+      { do: 'Click an account to rename it or move it to any group: Under (group) lists them all, with + New group at the top. Click Open ledger to see its postings.', see: 'Its nature follows the group. When it changes, for example from income to expense, the form says so before you save.' },
+      { do: 'Click one of your own groups to rename it, move it under any other group (what is in it moves too), or delete it once it is empty. The primary groups (such as Current Assets or Indirect Expenses) are fixed.' },
     ] },
-  ], mistakes: ['Moving an expense account under Purchase Accounts or Direct Expenses makes it cost of sales, so gross profit changes (net profit does not).'], terms: ['Chart of accounts', 'Account group'] },
+  ], mistakes: ['Moving an expense account under Purchase Accounts or Direct Expenses makes it cost of sales, so gross profit changes (net profit does not).', 'Moving an account to a group of another nature changes past reports too. Bank and cash accounts, and balances kept from your documents such as customers, suppliers, stock and VAT, cannot go under income or expense.'], terms: ['Chart of accounts', 'Account group'] },
   'finance:bills': { purpose: 'Supplier invoices (bills), matched to what you received, plus expense bills such as rent.', steps: [
     list('bills', 'New bill'),
     { title: 'Record a bill', clicks: [
@@ -924,8 +924,8 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   'finance:cash-flow': { purpose: 'Where the money in bank and cash came from and went: operating, investing and financing.', steps: [
     { title: 'Read it', clicks: [{ do: 'Set the dates. Click a line to see the entries behind it.' }] },
   ] },
-  'finance:cost-centres': { purpose: 'Profit & Loss for each branch. Anything not tied to a branch sits under Head Office.', steps: [
-    { title: 'Compare branches', clicks: [{ do: 'Set the dates. Click Export, then Excel, to analyse it.' }] },
+  'finance:cost-centres': { purpose: 'Profit & Loss for each branch, Head Office and each cost centre you added, such as a project or a department.', steps: [
+    { title: 'Compare branches', clicks: [{ do: 'Set the dates. Click Export, then Excel, to analyse it.', see: 'One column for each branch and cost centre. The columns add up to the Total.' }] },
   ], terms: ['Cost centre'] },
   'finance:group': { purpose: 'For groups with several legal companies: each keeps its own TRN, charges between them raise an invoice and a matching bill, and the consolidated P&L removes them.', steps: [
     { title: 'Charge another company', clicks: [{ do: 'Click Raise charge, choose the two companies, the amount and what it is for.', see: 'An invoice in one and a matching bill in the other.' }] },
@@ -1439,7 +1439,10 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     ] },
   ], mistakes: ['Weights that do not add up to 100%: the goals cannot be saved.', 'Applying the rise after the month\'s payroll is approved: it shows from the next run.'], flows: ['appraisal'], terms: ['Appraisal', 'Goal weight', 'Pay rise'] },
   'hr:gratuity': { purpose: 'End-of-service gratuity for each employee under UAE law, and the final settlement when someone leaves.', steps: [
-    { title: 'Check or settle', clicks: [{ do: 'Pick the employee and last working day to see the gratuity and final settlement.' }] },
+    { title: 'Check or settle', clicks: [
+      { do: 'Pick the employee and last working day to see the gratuity and final settlement.' },
+      { do: 'Choose the reason and the account to pay from, then click Settle and close the record.', see: 'Their sign-in is switched off and they can no longer be chosen as a salesman. Past documents keep their name.' },
+    ] },
   ], flows: ['gratuity'], terms: ['Gratuity'] },
   // ---------- Manufacturing ----------
   'manufacturing:home': home('production', ['make']),

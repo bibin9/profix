@@ -15,9 +15,7 @@ export function ItemLedgerFields({ kind, value, onChange, readOnly }: { kind: It
     {ledgerFieldsFor(kind).map(f => {
       const now = value?.[f.kind] ?? '', list = ledgerChoices(data, f), usual = usualLedger(data, f)
       const cur = now && !list.some(a => a.code === now) ? data.accounts.find(a => a.code === now) ?? { code: now, name: '' } : undefined
-      // a return goes against the item's own sales account unless it names one for returns
-      const own = f.kind === 'sales_return' && value?.sales ? data.accounts.find(a => a.code === value.sales) : undefined
-      const blank = own ? tf('Same as sales: {account}', { account: `${own.code} ${own.name}` }) : usual ? tf('Usual: {account}', { account: `${usual.code} ${usual.name}` }) : tx('Usual account')
+      const blank = usual ? tf('Usual: {account}', { account: `${usual.code} ${usual.name}` }) : tx('Usual account')
       return <Field key={f.kind} label={f.label} hint={tx(f.hint)} helpId={`item-ledger:${f.kind}`} help={f.help}>
         <MasterSelect kind="account" newOnServer noOpen accountType={f.types.length === 1 ? f.types[0] : undefined} groupId={f.group} value={now} disabled={readOnly} testid={`il-${f.kind}`}
           onChange={v => { const { [f.kind]: _was, ...rest } = value ?? {}; onChange(v ? { ...rest, [f.kind]: v } : rest) }}>
@@ -38,7 +36,7 @@ export function ItemLedgerSection({ it }: { it: Item }) {
   return <Section title="Ledger accounts" actions={!it.inactive && can('finance', 'create') && <button type="button" className="btn btn-sm btn-edit" onClick={() => openDrawer({ kind: 'item-ledgers', sku: it.sku, keep: true })} data-testid="item-ledgers-change">{tx('Change')}</button>}>
     <table className="dt compact-table" data-testid="item-ledgers-table"><thead><tr><th>{tx('Entry')}</th><th>{tx('Posts to')}</th></tr></thead>
       <tbody>{fields.map(f => {
-        const own = it.ledgers?.[f.kind] ?? (f.kind === 'sales_return' ? it.ledgers?.sales : undefined), a = own ? data.accounts.find(x => x.code === own) : usualLedger(data, f)
+        const own = it.ledgers?.[f.kind], a = own ? data.accounts.find(x => x.code === own) : usualLedger(data, f)
         return <tr key={f.kind} data-kind={f.kind}><td className="wrap">{tx(f.label)}</td><td className="wrap">{own ? <b>{own} {a?.name}</b> : <>{a ? `${a.code} ${a.name}` : ''} <span className="muted small">{tx('usual')}</span></>}</td></tr>
       })}</tbody></table>
   </Section>
