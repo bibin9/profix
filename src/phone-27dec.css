@@ -24,6 +24,14 @@
   .mobile-layout .page-header > .page-actions:has(> .btn ~ .btn ~ .btn):not(:has(> :not(.btn))) > .btn-primary { order: -1; }
 }
 
+@media (max-width: 760px) {
+  /* 8. Phones (29 Dec): the report bar gained an Email button beside WhatsApp, which pushed Export, WhatsApp, Email, Refresh
+     and Help onto a second line under Back on CRM home and the other module homes. On a phone WhatsApp and Email show their
+     icons only; each keeps its name for screen readers and its tooltip, and the five buttons stay on Back's line. */
+  .mobile-layout .crumbs:has(> .page-back) .report-share > .wa,
+  .mobile-layout .crumbs:has(> .page-back) .report-share > [data-testid="share-email"] { font-size: 0; gap: 0; padding-inline: 8px; }
+}
+
 @media (max-width: 600px) {
   /* 4. Top bar with two pickers (company and branch, the Owner's case) beside the search: each picker was 75 px wide and
      showed four letters. The two pickers now share their own row and the search has the next; with one picker (or none)

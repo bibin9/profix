@@ -5,7 +5,7 @@ import { test, expect, type Page } from '@playwright/test'
      and on Home, with no search box, they take the whole row;
    - CRM home's nine shortcuts are all inside the screen (they ran off the right edge);
    - Sales Orders' New sales order comes first among the header buttons on a 390 phone, and the header has no more rows than before (3);
-   - Back and the Export, WhatsApp, Refresh and Help buttons stay on one line at 360;
+   - Back and the Export, WhatsApp, Email, Refresh and Help buttons stay on one line at 360 and 390 (WhatsApp and Email as icons);
    - nothing in the top bar or the page runs off the screen, and a computer keeps its layout (pickers beside the search). */
 const PW = 'Profix-e2e-2026'
 const SHOTS = process.env.SHOTS_DIR
