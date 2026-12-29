@@ -97,7 +97,8 @@ const entry = async (id: string, cookie: string) => (await ok(get('/api/projects
 const form = (r: any) => ({ rev: r.rev, name: r.name, customerId: r.customerId, branchId: r.branchId, managerId: r.managerId ?? undefined, start: r.start, end: r.end, billing: r.billing, rate: r.rate, contractValue: r.contractValue }) // eslint-disable-line @typescript-eslint/no-explicit-any
 const line = (e: any) => ({ rev: e.rev, projectId: e.projectId, taskId: e.taskId ?? undefined, empId: e.empId, date: e.date, hours: e.hours, billable: e.billable, note: e.note }) // eslint-disable-line @typescript-eslint/no-explicit-any
 
-test('a branch and a warehouse are renamed by the Owner only; codes stay and the cost centre follows the name', async () => {
+test('a branch and a warehouse are renamed by the Owner only; codes stay and a cost centre made with it before 29 Dec follows the name', async () => {
+  await owner.query(`INSERT INTO list_value (company_id, list, code, name, made_for) VALUES ('marwa','cost_centre','SHJ',(SELECT name FROM branch WHERE company_id='marwa' AND id=$1),'branch') ON CONFLICT DO NOTHING`, [BR_SHJ])
   const cc = async () => (await owner.query(`SELECT v.name FROM list_value v JOIN branch b ON b.company_id=v.company_id AND v.code=upper(b.code) WHERE v.company_id='marwa' AND v.list='cost_centre' AND b.id=$1`, [BR_SHJ])).rows[0].name
   await ok(change('PATCH', `/api/branches/${BR_SHJ}`, { name: 'Sharjah' }, OWN))
   const own = await cc() === 'Sharjah'

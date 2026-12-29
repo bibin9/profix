@@ -2,8 +2,8 @@ import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { FastifyInstance } from 'fastify'
 import type { Db } from '../src/db.js'
+import { setup, login, PW } from './helpers.js' // first: it starts the whole app, whose parts need each other
 import { tick } from '../src/process/actions.js'
-import { setup, login, PW } from './helpers.js'
 
 /* Performance test 24 Dec, the approvals: with thousands waiting every one is listed, the oldest first; opening the list writes
    nothing; several people approving at the same moment all hear that it is approved; automatic tasks do not wait for the next look. */
