@@ -57,6 +57,7 @@ export interface Salesman {
   phone: string; email: string; branchId?: string; area: string
   /** Monthly sales target, AED before VAT. */
   target: number; active: boolean
+  /** On the server: where their sales are reported when nothing nearer says so (their employee record's cost centre, else their department's). */ costCentre?: string
   /** On the server: the employee record linked to them, or that HR still has to complete it. */ empName?: string; waiting?: boolean
 }
 export const salesmenOf = (d: Data) => d.salesmen ?? []

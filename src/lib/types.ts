@@ -172,7 +172,7 @@ export interface LineUnit { uom?: string; mix?: boolean
   /** 25 Dec (client): the item description typed on this document's line. None: the item master's. */
   desc?: string }
 /** BRD v1.3, stream E (server mode): the tax code on a saved line, such as SR, ZR or EX. */
-export interface LineTax { tax?: string }
+export interface LineTax { tax?: string; /** 29 Dec: the line's own cost centre, when it is not the document's */ cc?: string }
 export interface PostingEvent { id: string; no: string; date: string; lines: DocLine[]; wh?: string
   /** Server mode: goods already billed on the server. */
   billed?: boolean }
@@ -207,6 +207,8 @@ export type POStatus = 'Awaiting approval' | 'Open' | 'Partially Received' | 'Re
  *  discount, and the cost one stock unit comes in at after both. Absent when the line has no discount. */
 export interface POLineDiscount { discPct?: number; lineDiscount?: number; docShare?: number; netUnit?: number; net?: number }
 export interface PurchaseOrder {
+  /** Server mode (29 Dec): the cost centre chosen for the whole document; a line can have its own (cc) */
+  costCentre?: string
   id: string; no: string; date: string; expected: string; supplierId: string; wh: string
   /** Server mode: saved and not submitted yet (22 Dec); one sent for approval is Awaiting approval, not a draft. */
   draft?: true
@@ -244,6 +246,8 @@ export interface LineDisc { list?: number; disc?: number; /** Server mode: the l
 /** A purchase order or transfer raised for a back-ordered sales order line, and when the goods are expected. */
 export interface BackOrderSource { type?: 'po' | 'transfer'; id?: string; no?: string; expected?: string }
 export interface SalesOrder {
+  /** Server mode (29 Dec): the cost centre chosen for the whole document; a line can have its own (cc) */
+  costCentre?: string
   /** Server mode: closed with something still undelivered, which was given up. */
   closedShort?: true
   id: string; no: string; date: string; customerId: string; wh: string; status: SOStatus
@@ -360,6 +364,7 @@ export interface Invoice {
 }
 /** Goods a customer sends back against an invoice, with the credit note that reverses the sale. */
 export interface SalesReturn {
+  /** Server mode (29 Dec): chosen on a return without an invoice or order */ costCentre?: string
   /** Server mode (26 Dec): the discount on the whole document and the round-off, part of its total */
   docDiscount?: number; roundOff?: number
   id: string; no: string; creditNoteNo: string; date: string; invoiceId: string; soId?: string; customerId: string; wh: string; reason: string; by: string
@@ -400,6 +405,7 @@ export interface GoodsReceiptDoc {
 }
 
 export interface PurchaseReturn {
+  /** Server mode (29 Dec): chosen on a return without an invoice or order */ costCentre?: string
   /** Server mode (26 Dec): the discount on the whole document and the round-off, part of its total */
   docDiscount?: number; roundOff?: number
   id: string; no: string; date: string; poId: string; supplierId: string; wh: string; reason: string; by: string
@@ -594,6 +600,8 @@ export interface PayrollRun { id: string; no: string; month: string; created: st
 
 /* ---------- accounts (demo scope) ---------- */
 export interface Bill {
+  /** Server mode (29 Dec): the cost centre chosen for the whole document; a line can have its own (cc) */
+  costCentre?: string
   /** Server mode (26 Dec): the discount on the whole document and the round-off, part of its total */
   docDiscount?: number; roundOff?: number
   id: string; no: string; supplierRef: string; date: string; dueDate: string; supplierId: string; branchId: string
@@ -645,7 +653,7 @@ export interface Payment { id: string; no: string; date: string; kind: PaymentKi
   reversed?: true
   /** Paid or received in a foreign currency: amount in that currency, the rate on the day, and the realised exchange difference (AED, + = gain). */
   fx?: { currency: string; rate: number; amount: number; diff: number; journalId?: string } }
-export interface ManualJournal { id: string; no: string; date: string; memo: string; lines: { account: string; debit: number; credit: number; cc?: string }[]; auto?: boolean; costCentre?: string
+export interface ManualJournal { id: string; no: string; date: string; memo: string; lines: { account: string; debit: number; credit: number; cc?: string; /** Server mode: the cost centre the line went to */ costCentre?: string }[]; auto?: boolean; costCentre?: string
   /** Entered in a foreign currency: currency, rate, and each line's amount in that currency (lines hold the AED). */
   fx?: DocFx & { lines: { debit: number; credit: number }[] } }
 /** A document's currency when it is not AED: the currency and how many AED one unit was worth. */

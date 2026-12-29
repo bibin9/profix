@@ -30,6 +30,16 @@ test('what can no longer be used, or is another branch\'s, is left out and said'
   assert.equal(s.copy.form.lines.length, so.lines.length - 1); assert.ok(!s.copy.form.wh)
   assert.ok(s.copy.left.some(x => x.includes(so.lines[0]!.sku))); assert.ok(s.copy.left.some(x => /not one of yours/.test(x)))
 })
+test('29 Dec: the cost centre of the document and of its lines is copied with it', async () => {
+  const d = seedData(), ctx = { data: d, ...ALL }, so = d.salesOrders.find(s => s.lines.length > 1)!, po = d.pos.find(p => p.lines.length > 1)!, pr = d.purchaseReturns[0]
+  type F = { copy: { form: { cc?: string; lines: { sku: string; cc?: string }[] } } }
+  for (const [kind, r] of [['so', so], ['po', po]] as const) {
+    r.costCentre = 'SALES'; r.lines[1]!.cc = 'HO'
+    const f = (await copyOf({ kind, id: r.id }, ctx) as unknown as F).copy.form
+    assert.equal(f.cc, 'SALES', kind); assert.equal(f.lines.find(l => l.sku === r.lines[1]!.sku)!.cc, 'HO', kind); assert.ok(!f.lines[0]!.cc, kind)
+  }
+  if (pr) { pr.costCentre = 'HO'; assert.equal((await copyOf({ kind: 'prn', id: pr.id }, ctx) as unknown as F).copy.form.cc, 'HO') }
+})
 test('no Copy on what the system makes, on a form, or on a draft made from an order', () => {
   const d = seedData(), auto = d.journals.find(j => j.auto)
   if (auto) assert.equal(copyPerm({ kind: 'journal', id: auto.id }, d, true), null)

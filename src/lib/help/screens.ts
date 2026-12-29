@@ -3,6 +3,12 @@ import { REPORT_HELP, REPORT_TERMS } from './reports'
 import { CRM_REPORT_HELP } from './crmReports'
 import { GLOSSARY } from './basics'
 import { DEC22_SCREENS, DEC22_TERMS, SERVER_MASTER_HELP } from './dec22'
+/** 29 Dec: the same field on every sales and purchase form. */
+const CC_STEPS = (own: string) => ({ title: 'Choose the cost centre', clicks: [
+  { do: 'In the header, choose Cost centre once for the whole document. A cost centre not on the list is added with + New.', see: `Every line goes to it. Left blank, it shows what applies: ${own}` },
+  { do: 'Only if one line belongs elsewhere: click By line and choose that line\'s own cost centre in the side panel. Close the panel to go on.', see: 'The button counts the lines that differ, such as By line (1). The line grid stays as it was.' },
+  { do: 'Use the same for all lines, in the panel, takes the differences off again.' },
+] })
 
 /** The user manual, part 3: help for every screen. Keys are `module:page`. */
 export interface ScreenHelp { purpose: string; steps: { title: string; clicks: Click[] }[]; mistakes?: string[]; flows?: string[]; terms?: string[]; tips?: string[]
@@ -480,6 +486,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Click Save, then Submit on the draft.', see: 'The goods receipt (GRN) gets its number and stock goes up.' },
       { do: 'Click Record supplier bill when their invoice comes, or Return goods for anything faulty.' },
     ] },
+    CC_STEPS('the item\'s, then the supplier\'s.'),
   ], mistakes: ['Receiving the full quantity when only part arrived.'], flows: ['procure-to-pay', 'purchase-return'], terms: ['Purchase order (PO)', 'GRN'] },
   'procurement:requests': { purpose: 'Branches and sites ask for items here. Once approved, fill the request from a warehouse with spare stock, or ask suppliers for quotes.', steps: [
     list('requests', 'New material request'),
@@ -586,6 +593,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Open the order and look at Amounts on the side.', see: 'Invoiced so far shows the share already on invoices, and Left to invoice (before VAT) what is still to come.' },
       { do: 'Read the note above the lines when the order came from a quotation.', see: 'It lists each price or quantity changed, and each item added or left out. It only informs: nothing is held back.' },
     ] },
+    CC_STEPS('the item\'s, then the customer\'s, then the salesman\'s.'),
   ], mistakes: ['Delivering an order that is On credit hold: Finance must release it first.'], flows: ['quote-to-cash', 'quick-sale'], terms: ['Sales order (SO)', 'Credit hold', 'Proforma invoice'] },
   'sales:invoices': { purpose: 'Tax invoices to customers, with 5% VAT. Raise an invoice directly (goods leave the warehouse in the same step), or let a sales order\'s delivery raise it. Record payments, print invoices and start returns from here.', steps: [
     { title: 'Raise a sales invoice directly', clicks: [
@@ -600,6 +608,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Choose the Overdue tab to see who to chase.' },
     ] },
     { title: 'Other actions', clicks: [{ do: 'Preview / PDF for the customer’s copy (save it as PDF or HTML, or print it), or Return goods to issue a credit note.' }] },
+    CC_STEPS('the item\'s, then the customer\'s, then the salesman\'s.'),
   ], mistakes: ['Raising a direct invoice for goods already invoiced from a sales order: use the order\'s delivery instead, or the goods are issued twice.'], flows: ['direct-invoice', 'quote-to-cash', 'sales-return'], terms: ['Tax invoice (INV)', 'TRN'] },
   'sales:returns': { purpose: 'Goods customers sent back. Each return puts the stock back and issues a credit note that reverses the sale and its VAT.', steps: [
     { title: 'Return goods', clicks: [
@@ -792,6 +801,11 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Use the tabs (Sales, Purchases, Stock, Payments, Payroll, Manual) to filter.' },
       { do: 'To correct something manually, click New journal entry, add lines whose debits equal credits and click Save, then Submit on the draft.' },
     ] },
+    { title: 'Split a journal between cost centres', clicks: [
+      { do: 'In New journal entry, choose Cost centre once for the whole journal.' },
+      { do: 'To split it, add a line for each part, click By line and choose the cost centre of each line in the side panel.', see: 'Each line shows its account and amount. A line left blank uses the journal\'s cost centre.' },
+      { do: 'Click Save, then Submit on the draft.', see: 'Profit & Loss by cost centre shows each part under its own. A journal made recurring repeats the same split.' },
+    ] },
   ], mistakes: ['Using a manual journal to fix stock or an invoice. Use the right document (return, credit note, count) so stock and customer balances also change.'], terms: ['Journal entry', 'Debit and credit'] },
   'finance:accounts': { purpose: 'The chart of accounts: the headings money is recorded under, filed in groups and sub-groups. Group totals roll up from the accounts and sub-groups beneath them. System accounts are used by automatic postings and cannot be removed.', steps: [
     { title: 'Add a group or sub-group', clicks: [
@@ -814,6 +828,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Type the supplier\'s invoice number, date and amounts from their paper and click Save, then Submit on the draft.', see: 'The supplier is owed the amount. A price that differs from the order is posted as a price difference.' },
       { do: 'Click Pay this bill to pay it now.' },
     ] },
+    CC_STEPS('the order\'s on a bill for a purchase order, else the item\'s, then the supplier\'s.'),
   ], flows: ['procure-to-pay', 'ai-bill'], terms: ['Purchase bill', 'Payables'] },
   'finance:supplier-payments': { purpose: 'Payments you made to suppliers, allocated to the bills you tick, or to their oldest open bills first. You can type the amount to pay on each bill.', steps: [
     { title: 'Pay a supplier', clicks: [{ do: 'Click Pay supplier, choose the supplier and bank account, tick the bills (or type the amount for the oldest first) and click Save payment, then Submit on the draft.' }] },
@@ -1342,6 +1357,10 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'No bin? Click the row: the note beside Save names the invoices, orders or customers that use them.' },
       { do: 'To stop using a salesman who has sales, untick Active and click Save changes.', see: 'They are not offered on new documents, and their past sales stay in the reports.' },
     ] },
+    { title: 'Tag a salesman\'s sales to a cost centre', clicks: [
+      { do: 'Set the cost centre on the salesman\'s employee record, or on their department in HR › Departments.', see: 'When they are chosen on a sale, Cost centre shows it as the default. Nothing has to be typed.' },
+      { do: 'To report it, open the Sales Register and choose the Salesperson and the Cost centre together.' },
+    ] },
   ], terms: ['Salesman', 'Sales target'] },
   'sales:salesman-reports': report('Sales, gross margin, target achieved, collections, outstanding and overdue by salesman, by customer, by item and by month.', { extra: [{ do: 'Use the tabs for Summary, By customer, By item, By month or the invoice register. Pick one salesman to narrow it.' }], terms: ['Salesman', 'Sales target'] }),
   'sales:cash-collection': report('Every cash sale and how long its money took to come in. A cash sale is due the day it is made. It shows as collected on time, collected late (it took more than the allowed days) or not collected yet, with a summary by salesman so slow payers and slow collectors stand out.', { extra: [{ do: 'Pick the dates and, if you like, one salesman. Use Show to see only the sales still unpaid past the allowed days, or those collected late.' }, { do: 'Click a row to open the invoice and record the payment.' }, { do: 'An administrator can change the allowed days with Change next to the allowed days.' }], terms: ['Salesman'] }),
@@ -1373,8 +1392,8 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   'finance:cash-vat': report('From 1 Jan 2027 the VAT on a purchase paid in cash (or any way a bank cannot verify) may not be reclaimable when the purchase is over AED 100,000, or once cash purchases pass AED 1,000,000 in any 12 months in a row (Ministerial Decision No. 256 of 2026). This shows the cash total for the 12 months, the room left, the VAT at risk and the bills whose way of paying is not known yet. It warns only: VAT 201 figures do not change.', { extra: [{ do: 'Pick All bills, Cash, Needs a look or How paid not known. Click a bill to see how it is paid and set how the rest will be paid or its date of supply. Tick bills to set how they are paid in one go. Administrators change the limits in Settings, subject to FTA guidance.' }] }),
   'finance:purchase-register': report('Every supplier bill in a period with its order and goods receipt, gross, line and bill discounts, net, VAT, total and payment status. Purchase returns are shown negative.', { extra: [{ do: 'Choose the dates and any supplier, branch, currency, item, status or invoice number. Switch to Detail by line for each item, unit, quantity and rate.' }] }),
   'procurement:grn-register': report('Every goods receipt in a period with the supplier delivery note, the orders it received, the warehouse, quantities, value, batches and how much is billed.', { extra: [{ do: 'Choose the dates and any supplier, branch, warehouse, item, billing state, GRN or batch number. Switch to Detail by line for each order line, unit and batch.' }] }),
-  'sales:register': report('Every sales document in a period on one page: enquiries, quotations, sales orders, delivery notes, invoices, returns and credit notes, customer receipts and customer advances, each with where it came from and what followed. Each document shows the same status as on its own screen. Pick All or one type at the top; each type is totalled on its own.', { extra: [{ do: 'Choose the dates and any customer, branch, warehouse, salesperson, status, item, amount or text. Switch to By line for each item, quantity, unit, rate, discount and net. Tick rows to print or export only those.' }] }),
-  'procurement:register': report('Every purchase document in a period on one page: material requests, RFQs, purchase orders, goods receipts, bills, returns and debit notes, landed costs, supplier payments and supplier advances, each with where it came from and what followed. Each document shows the same status as on its own screen. The Purchase bills and Goods receipts tabs are the detailed purchase and goods receipt registers.', { extra: [{ do: 'Choose the dates and any supplier, branch, warehouse, buyer, status, item, amount or text. Switch to By line for each item, quantity, unit, rate, discount and net. Tick rows to print or export only those.' }] }),
+  'sales:register': report('Every sales document in a period on one page: enquiries, quotations, sales orders, delivery notes, invoices, returns and credit notes, customer receipts and customer advances, each with where it came from and what followed. Each document shows the same status as on its own screen. Pick All or one type at the top; each type is totalled on its own.', { extra: [{ do: 'Choose the dates and any customer, branch, warehouse, salesperson, cost centre, status, item, amount or text. Switch to By line for each item, quantity, unit, rate, discount and net. Tick rows to print or export only those.' }] }),
+  'procurement:register': report('Every purchase document in a period on one page: material requests, RFQs, purchase orders, goods receipts, bills, returns and debit notes, landed costs, supplier payments and supplier advances, each with where it came from and what followed. Each document shows the same status as on its own screen. The Purchase bills and Goods receipts tabs are the detailed purchase and goods receipt registers.', { extra: [{ do: 'Choose the dates and any supplier, branch, warehouse, buyer, cost centre, status, item, amount or text. Switch to By line for each item, quantity, unit, rate, discount and net. Tick rows to print or export only those.' }] }),
   'finance:monthly-ageing': report('Open customer or supplier balances split by the month each invoice or bill was raised, with the overdue part.', { extra: [{ do: 'Switch between Receivables and Payables. Choose 3, 6 or 12 months.' }], terms: ['Monthly ageing'] }),
   'finance:amortization': { purpose: 'Spread costs paid in advance (rent, insurance, licences) over the months they cover.', steps: [
     { title: 'Set up and post', clicks: [
