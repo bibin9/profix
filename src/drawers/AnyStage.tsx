@@ -1,3 +1,4 @@
+import { CostCentreField, saleCc } from '../components/CostCentreField'
 import { DocNotes } from '../components/DocNotes'
 import { Packs } from '../components/Packs'
 import { BatchBoxes, LotGapNote, LotLines } from '../components/BatchBoxes'
@@ -349,7 +350,8 @@ export function DirectReturnNew({ kind, partyId, draft, start }: { kind: 'prn' |
   const { idx, serverAct, openDrawer, busy } = useApp()
   const { whs, first } = useMyStores()
   // BR-104 stage 3: opened again from a saved draft, the form starts with what was saved
-  const df = (draft?.form ?? start ?? {}) as Partial<{ party: string; wh: string; reason: string; warranty: boolean; lines: EditLine[]; adj: AdjustForm }>
+  const df = (draft?.form ?? start ?? {}) as Partial<{ party: string; wh: string; reason: string; warranty: boolean; lines: EditLine[]; adj: AdjustForm; cc: string }>
+  const [cc, setCc] = useState(df.cc ?? '')
   const [party, setParty] = useState(df.party ?? partyId ?? '')
   const [wh, setWh] = useState(df.wh ?? first)
   const [reason, setReason] = useState(df.reason ?? '')
@@ -374,11 +376,11 @@ export function DirectReturnNew({ kind, partyId, draft, start }: { kind: 'prn' |
   const save = () => {
     const ls = lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...(l.tax && taxOk(l.tax) ? { tax: l.tax } : {}), ...lineDesc(l) }))
     // PROfix save concept (BR-104 stage 3): Save keeps a draft; Submit posts the return (or raises its return request)
-    const keep = <T,>(fn: () => Promise<T>) => asDraft({ docType: prn ? 'purchase_return' : 'credit_note', form: { party, wh, reason, warranty, lines, adj: adj.form }, summary: { party: (prn ? idx.data.suppliers : idx.data.customers).find(x => x.id === party)?.name ?? '', amount: sum.total, date: today(), text: [reason.trim(), lines.filter(l => l.sku).map(l => `${l.qty} × ${l.sku}`).join(', ')].filter(Boolean).join(' · ') }, edit: draft, files: id => att.uploadTo('posting_draft', id) }, fn)
-    if (prn) void serverAct(() => keep(() => directPurchaseReturnOnServer({ supplierId: party, wh, reason, warranty, lines: ls, ...adj.sent })),
+    const keep = <T,>(fn: () => Promise<T>) => asDraft({ docType: prn ? 'purchase_return' : 'credit_note', form: { party, wh, reason, warranty, lines, cc, adj: adj.form }, summary: { party: (prn ? idx.data.suppliers : idx.data.customers).find(x => x.id === party)?.name ?? '', amount: sum.total, date: today(), text: [reason.trim(), lines.filter(l => l.sku).map(l => `${l.qty} × ${l.sku}`).join(', ')].filter(Boolean).join(' · ') }, edit: draft, files: id => att.uploadTo('posting_draft', id) }, fn)
+    if (prn) void serverAct(() => keep(() => directPurchaseReturnOnServer({ costCentre: cc || undefined, supplierId: party, wh, reason, warranty, lines: ls, ...adj.sent })),
       r => `Return ${r.docNo} posted with debit note ${r.debitNoteNo}. ${fmtAED(Number(r.refundDue))} is held with the supplier to set against their bills.`)
       .then(async r => { if (r && isReturnRequest(r)) { await att.uploadTo('return_request', r.returnRequest.id); openDrawer({ kind: 'retreq', id: r.returnRequest.id }, true); return } if (r) { await att.uploadTo('purchase_return', r.id); openDrawer({ kind: 'prn', id: r.id }, true) } })
-    else void serverAct(() => keep(() => directCreditNoteOnServer({ customerId: party, wh, reason, warranty, lines: ls.map((l, i) => ({ ...l, lot: lines[i]!.lot })), ...adj.sent })),
+    else void serverAct(() => keep(() => directCreditNoteOnServer({ costCentre: cc || undefined, customerId: party, wh, reason, warranty, lines: ls.map((l, i) => ({ ...l, lot: lines[i]!.lot })), ...adj.sent })),
       r => `Goods received back. Credit note ${r.docNo} issued; ${fmtAED(Number(r.refundDue))} is held as the customer's credit: Apply advance on their next invoice uses it.`)
       .then(async r => { if (r && isReturnRequest(r)) { await att.uploadTo('return_request', r.returnRequest.id); openDrawer({ kind: 'retreq', id: r.returnRequest.id }, true); return } if (r) { await att.uploadTo('credit_note', r.id); openDrawer({ kind: 'srn', id: r.id }, true) } })
   }
@@ -392,6 +394,7 @@ export function DirectReturnNew({ kind, partyId, draft, start }: { kind: 'prn' |
           : <MasterSelect kind="customer" value={party} onChange={setParty} testid="ret-party"><option value="">{tx('Choose…')}</option>{idx.data.customers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>}{party && <PartyDetails type={prn ? 'suppliers' : 'customers'} id={party} />}</Field>
         <Field label={prn ? 'Goods leave from' : 'Goods come back to'} required><MasterSelect kind="warehouse" value={wh} onChange={setWh} testid="ret-wh">{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
         <Field label="Reason" required wide><input value={reason} onChange={e => setReason(e.target.value)} placeholder={tAttr('e.g. damaged, wrong item, surplus')} data-testid="ret-reason" /></Field>
+        <Field label="Cost centre"><CostCentreField value={cc} onChange={setCc} blank="Default" fallback={(prn ? idx.data.suppliers : idx.data.customers).find(x => x.id === party)?.costCentre} testid="ret-cc" /></Field>
         <WarrantyTick value={warranty} set={setWarranty} />
       </div>
       {/* Phase 3: goods from several invoices or orders of this party go back in one step */}
@@ -497,10 +500,11 @@ function SOInvoiceEditForm({ so, flow, onDone, draft, start }: { so: SalesOrder;
 /** A delivery note without a sales order (10 Dec): the customer, the store and the goods going out. The stock leaves at
  *  cost now; an order is kept behind the note so the goods are invoiced from it later, in part if need be. */
 export function DNNew({ customerId, fromQuote, draft, start }: { customerId?: string; fromQuote?: string; draft?: DraftEdit; /** 28 Dec: what Copy on a saved document starts it with */ start?: Record<string, unknown> } = {}) {
-  const { idx, serverAct, openDrawer, busy } = useApp()
+  const { idx, serverAct, openDrawer, busy, user } = useApp()
   const { whs, first } = useMyStores()
   // BR-104 stage 3: opened again from a saved draft, the form starts with what was saved
-  const df = (draft?.form ?? start ?? {}) as Partial<{ fromQuote: string; cust: string; wh: string; date: string; vehicle: string; ref: string; lines: EditLine[]; adj: AdjustForm }>
+  const df = (draft?.form ?? start ?? {}) as Partial<{ fromQuote: string; cust: string; wh: string; date: string; vehicle: string; ref: string; lines: EditLine[]; adj: AdjustForm; cc: string }>
+  const [cc, setCc] = useState(df.cc ?? '')
   if (df.fromQuote) fromQuote = df.fromQuote
   // 21 Dec (stationery checklist 1.1): a submitted quotation goes straight to a delivery note, its lines, prices and
   // discounts copied; the quotation is accepted when the goods go out, and the order kept behind the note names it
@@ -532,8 +536,8 @@ export function DNNew({ customerId, fromQuote, draft, start }: { customerId?: st
   // 26 Dec: nothing new goes out to a customer frozen for not paying
   const stopped = !!cust && !draft?.amend && frozen(idx.data, cust)
   // PROfix save concept (BR-104 stage 3): Save keeps a draft; Submit sends the goods out
-  const save = () => void serverAct(() => asDraft({ docType: 'delivery', form: { ...(quote ? { fromQuote: quote.id } : {}), cust, wh, date, vehicle, ref, lines, adj: adj.form }, summary: { party: idx.data.customers.find(x => x.id === cust)?.name ?? '', amount: net, date, text: [quote?.no, vehicle.trim(), lines.filter(l => l.sku).map(l => `${l.qty} × ${l.sku}`).join(', ')].filter(Boolean).join(' · ') }, edit: draft, files: id => att.uploadTo('posting_draft', id) },
-    () => deliveryNoteOnServer({ customerId: cust, wh, date, vehicle, customerRef: ref, ...(quote ? { quotationId: quote.id } : {}), docDisc: adj.docDisc, roundOff: adj.roundOff, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount, disc: l.disc, uom: l.uom, mix: l.mix, desc: l.desc, tax: l.tax, batches: fitPick(l.batches, l.qty, wh) })) })),
+  const save = () => void serverAct(() => asDraft({ docType: 'delivery', form: { ...(quote ? { fromQuote: quote.id } : {}), cust, wh, date, vehicle, ref, lines, cc, adj: adj.form }, summary: { party: idx.data.customers.find(x => x.id === cust)?.name ?? '', amount: net, date, text: [quote?.no, vehicle.trim(), lines.filter(l => l.sku).map(l => `${l.qty} × ${l.sku}`).join(', ')].filter(Boolean).join(' · ') }, edit: draft, files: id => att.uploadTo('posting_draft', id) },
+    () => deliveryNoteOnServer({ costCentre: cc || undefined, customerId: cust, wh, date, vehicle, customerRef: ref, ...(quote ? { quotationId: quote.id } : {}), docDisc: adj.docDisc, roundOff: adj.roundOff, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount, disc: l.disc, uom: l.uom, mix: l.mix, desc: l.desc, tax: l.tax, ...(l.cc ? { cc: l.cc } : {}), batches: fitPick(l.batches, l.qty, wh) })) })),
     r => quote ? `Delivery note ${r.docNo} posted from quotation ${quote.no}: the goods left ${idx.whs.get(wh)?.name}. ${quote.no} is accepted; invoice the goods from order ${r.soNo} when you are ready.`
       : `Delivery note ${r.docNo} posted: the goods left ${idx.whs.get(wh)?.name}. Invoice them from order ${r.soNo} when you are ready.`)
     .then(async r => { if (r) { await att.uploadTo('delivery_note', r.id); openDrawer(draft?.amend ? { kind: 'dn', id: r.id } : { kind: 'so', id: r.soId }, true) } })
@@ -546,6 +550,7 @@ export function DNNew({ customerId, fromQuote, draft, start }: { customerId?: st
         <Field label="Date"><input type="date" value={date} {...keptDate(draft)} onChange={e => setDate(e.target.value)} data-testid="dn-date" /></Field>
         <Field label="Vehicle"><input value={vehicle} onChange={e => setVehicle(e.target.value)} placeholder={tAttr('Optional')} data-testid="dn-vehicle" /></Field>
         <Field label="Customer reference"><input value={ref} onChange={e => setRef(e.target.value)} placeholder={tAttr('Optional, e.g. their PO number')} data-testid="dn-ref" /></Field>
+        <Field label="Cost centre"><CostCentreField value={cc} onChange={setCc} fallback={saleCc(idx.data, cust, user.id)} testid="dn-cc" items={lines} onItems={setLines} /></Field>
       </div>
       {!draft?.amend && <FrozenBanner id={cust} />}
       {!alone && <div className="info-note" data-testid="dn-not-first">{tf('At {wh} the goods go out with or after their invoice, not before it. Raise a sales invoice instead.', { wh: idx.whs.get(wh)?.name ?? '' })}{' '}

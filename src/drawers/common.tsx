@@ -42,6 +42,8 @@ export interface EditLine { sku: string; qty: number; amount?: number; uom?: str
   tax?: string
   /** 25 Dec (client): the description on this document's line. Not set: the item master's. */
   desc?: string
+  /** 29 Dec: the line's own cost centre, when it is not the document's (CostCentreField). */
+  cc?: string
   /** 27 Dec: the batch the line comes into stock with, on forms that bring goods in (LineEditor's lots). */
   lot?: Lot
   /** 27 Dec: the batches the line is sold from, on forms that sell (LineEditor's picks). */
