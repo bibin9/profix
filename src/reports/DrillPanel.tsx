@@ -16,16 +16,24 @@ export interface Drill { title: string; rows: Row[] }
 const docField = (src: Source): Field | undefined => src.fields.find(f => /^(no|invoice|so|po|mr|docNo)$/.test(f.key))
 const WHO = /^(customer|supplier|party|employee)$/
 
+/** The records of a group. One with nothing in this period, there only for the period it is compared with, gives that period's. */
+export function behindGroup(out: BuilderOut, name: string, title: string): Drill {
+  const g = out.groups?.find(x => x.name === name)
+  if (g && !g.rows.length && g.beforeRows?.length && out.compare) return { title: `${title} · ${t(out.compare.label)}`, rows: g.beforeRows }
+  return { title, rows: g?.rows ?? [] }
+}
+
 /** What was clicked in a table made by outTable, as the records behind it. */
 export function drillOf(out: BuilderOut, r: Row | null, title: string, dateField = 'date'): Drill | null {
   // a month-wise report shows only its months
   if (out.pivot) { const ms = new Set(out.pivot.months); out = { ...out, rows: out.rows.filter(x => ms.has(String(x[dateField]).slice(0, 7))) } }
   if (!r) return { title, rows: out.rows }
-  const at = (keys: string[], names: string[]) => out.rows.filter(x => keys.every((k, i) => (String(x[k] ?? '') || '(blank)') === names[i]))
+  // the total of a customer in a report by customer, then item, names the customer only: match as far down as the line goes
+  const at = (keys: string[], names: string[]) => out.rows.filter(x => names.every((n, i) => (String(x[keys[i]!] ?? '') || '(blank)') === n))
   if (r._path) return { title: (r._path as string[]).join(' · '), rows: at(out.levels.map(l => l.key), r._path) }
   if (out.pivot) return { title: String(r.name), rows: out.pivot.by ? at([out.pivot.by.key], [String(r.name)]) : out.rows }
   if (out.matrix) return { title: String(r.name), rows: at([out.matrix.rows.key], [String(r.name)]) }
-  if (out.groups && out.levels[0]) return { title: String(r.group), rows: out.groups.find(g => g.name === r.group)?.rows ?? [] }
+  if (out.groups && out.levels[0]) return behindGroup(out, String(r.group), String(r.group))
   return null
 }
 
