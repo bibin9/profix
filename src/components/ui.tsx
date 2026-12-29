@@ -320,14 +320,21 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
     ;(first ?? ref.current)?.focus({ preventScroll: !quick })
   // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the panel opens or comes back on top, as before
   }, [title, top, quick])
+  // 29 Dec: + New from a popup that floats over the whole app (New employee): this panel opens over that popup, not behind it
+  const [over] = useState(() => quick ? [...document.querySelectorAll('body > :is(.emp-pop, .modal-wrap)')].filter(m => m.getClientRects().length) : [])
+  useLayoutEffect(() => {
+    if (!top) return
+    over.forEach(m => m.setAttribute('data-behind', ''))
+    return () => over.forEach(m => m.removeAttribute('data-behind'))
+  }, [over, top])
   // layout effect: Esc works from the first painted frame, so a fast Tally user's F6 then Esc never misses
   useLayoutEffect(() => {
     if (!top) return
-    const h = (e: KeyboardEvent) => { if (e.key === 'Escape' && ![...document.querySelectorAll('.modal-wrap')].some(m => m.getClientRects().length) /* a popup on the screen; the list behind a report's figure steps aside for the document */) { viaEsc.current = true; closeDrawer() } }
+    const h = (e: KeyboardEvent) => { if (e.key === 'Escape' && ![...document.querySelectorAll('.modal-wrap:not([data-behind])')].some(m => m.getClientRects().length) /* a popup on the screen; the list behind a report's figure steps aside for the document */) { viaEsc.current = true; closeDrawer() } }
     window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h)
   }, [closeDrawer, top])
   return (
-    <div className={cx('drawer-wrap', ((full && !quick) || txn) && 'drawer-wrap-page')} role="presentation">
+    <div className={cx('drawer-wrap', over.length > 0 && 'drawer-over', ((full && !quick) || txn) && 'drawer-wrap-page')} role="presentation">
       <div className="drawer-backdrop" onClick={shut} />
       <aside className={cx('drawer', wide && 'drawer-wide', (!!aside || xwide) && 'drawer-doc', full && !quick && 'drawer-full', txn && 'drawer-txn', quick && 'drawer-quick', quick && big && 'drawer-quick-big')} role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : 'Details'} tabIndex={-1} ref={ref} onInputCapture={onTyped} onChangeCapture={onTyped} onFocus={e => { if (e.target !== ref.current) lastField.current = e.target as HTMLElement }}
 >

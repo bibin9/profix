@@ -58,7 +58,7 @@ export interface Salesman {
   /** Monthly sales target, AED before VAT. */
   target: number; active: boolean
   /** On the server: where their sales are reported when nothing nearer says so (their employee record's cost centre, else their department's). */ costCentre?: string
-  /** On the server: the employee record linked to them, or that HR still has to complete it. */ empName?: string; waiting?: boolean
+  /** On the server: the employee record linked to them, or that HR still has to complete it. */ empName?: string; /** signs in: someone of the company, not an outside agent */ user?: boolean; waiting?: boolean
 }
 export const salesmenOf = (d: Data) => d.salesmen ?? []
 export const salesmanName = (d: Data, id?: string) => (id ? salesmenOf(d).find(s => s.id === id)?.name ?? '' : '')

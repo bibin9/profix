@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { withCompany, type Tx } from '../db.js'
 import { audit } from '../audit.js'
-import { forbidden, notFound, conflict, badRequest, can, type Principal } from '../access.js'
+import { canBranch, forbidden, notFound, conflict, badRequest, can, type Principal } from '../access.js'
 import { changedSince, evenStockAccounts, netOn } from '../itemLedger.js'
 import { LEDGER_RULES } from '../itemLedgerKinds.js'
 import { me } from '../app.js'
@@ -623,8 +623,15 @@ export async function chainDeleteRoutes(app: FastifyInstance) {
   app.get('/deleted-documents', async req => {
     const p = me(req)
     if (p.roleId !== 'owner' && !can(p, 'finance', 'view')) throw forbidden('Only the Owner and Finance see deleted documents.')
-    return withCompany(db, p.companyId, async tx => ({ rows: (await tx.query(
+    // the Cancelled Invoices report: only the invoices, and for someone kept to their branches only those of their branches
+    const { of } = z.object({ of: z.literal('invoices').optional() }).parse(req.query)
+    return withCompany(db, p.companyId, async tx => {
+      const rows = (await tx.query<{ docs: { type: string; id: string }[] }>(
       `SELECT d.id, d.doc_no AS "docNo", d.deleted_at AS "deletedAt", u.name AS "deletedBy", d.reason, d.docs, d.impact
-         FROM chain_deletion d LEFT JOIN app_user u ON u.company_id=d.company_id AND u.id=d.deleted_by WHERE d.company_id=$1 ORDER BY d.deleted_at DESC LIMIT 5000`, [p.companyId])).rows }))
+         FROM chain_deletion d LEFT JOIN app_user u ON u.company_id=d.company_id AND u.id=d.deleted_by WHERE d.company_id=$1 ORDER BY d.deleted_at DESC LIMIT 5000`, [p.companyId])).rows
+      if (!of) return { rows }
+      const mine = p.branches === 'all' ? null : new Set((await tx.query<{ id: string; branch_id: string }>('SELECT id, branch_id FROM deleted_invoice_branches()')).rows.filter(v => canBranch(p, v.branch_id)).map(v => v.id))
+      return { rows: rows.map(r => ({ ...r, docs: r.docs.filter(d => d.type === 'sales_invoice' && (!mine || mine.has(d.id))) })).filter(r => r.docs.length) }
+    })
   })
 }
