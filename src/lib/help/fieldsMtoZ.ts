@@ -267,6 +267,7 @@ export const FIELD_HELP_M_Z: Record<string, string> = {
   'shop-address': 'The address of your WooCommerce shop.',
   'short': 'How much is missing to make the quantity.',
   'short-name': 'A short name for the company in pickers and lists.',
+  'show': 'How many lines to keep, largest first, such as the top 20 customers. The totals are then of those lines only.',
   'show-it-on': 'The forms this list appears on as a field.',
   'shown-as': 'The title shown for this approval step, such as Finance Manager. Optional.',
   'sick': 'Days of sick leave.',

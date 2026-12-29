@@ -186,6 +186,13 @@ html.dark .mis-plot .recharts-default-tooltip { background: #16213A !important; 
 .hub-tag.need { border-style: dashed; color: var(--mis-amber-text); border-color: var(--mis-amber); }
 .hub-tag.limited { color: var(--mis-blue-text); border-color: var(--mis-blue); }
 .hub-tag.new { background: var(--mis-primary); color: var(--mis-on-primary); border-color: var(--mis-primary); }
+/* 29 Dec: a button for each section of the tab, above them */
+.hub-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 12px 8px; }
+.hub-chip { border: 1px solid var(--mis-line); background: transparent; color: var(--mis-text); border-radius: 999px; padding: 5px 12px; font: inherit; font-size: .86em; cursor: pointer; }
+.hub-chip:hover { background: var(--mis-th); }
+.hub-chip[aria-pressed='true'] { background: var(--select-soft); border-color: var(--select); color: var(--select-2); font-weight: 700; }
+.hub-chip .n { color: var(--mis-text-2); font-size: .9em; }
+.hub-chips ~ .hub-section + .hub-section { border-top: 1px solid var(--mis-line); padding-top: 8px; }
 /* one heading per subject in a Library tab, so near-duplicates sit together (UAT review 11 Dec) */
 .hub-section + .hub-section { margin-top: 10px; }
 .hub-subject { margin: 6px 12px 4px; font-size: .78em; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--mis-text-2); display: flex; align-items: center; gap: 6px; }
@@ -227,11 +234,14 @@ html.dark .hub-search { background: #101a30; }
   .mis { padding: 12px 10px 20px; margin: 0; border-radius: 0; }
   .hub { grid-template-columns: 1fr; }
   .hub-cats, .hub-list { display: none; }
-  .hub-acc { display: grid; gap: 8px; }
+  .hub-acc { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .hub-acc details { background: var(--mis-panel); border: 1px solid var(--mis-line); border-radius: 12px; }
   .hub-acc summary { padding: 12px 14px; font-weight: 700; cursor: pointer; display: flex; gap: 8px; align-items: center; min-height: 44px; }
   .hub-acc summary .n { margin-inline-start: auto; font-size: .8em; color: var(--mis-text-2); }
   .hub-acc .hub-items { padding: 0 6px 8px; }
+  /* one row to swipe, not a wall of buttons */
+  .hub-acc .hub-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .hub-acc .hub-chip { flex: none; min-height: 40px; }
   .mis-f { min-width: calc(50% - 8px); flex: 1 1 calc(50% - 8px); }
   .mis-f select, .mis-f input { max-width: none; width: 100%; }
   .mis-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }

@@ -13,6 +13,7 @@ export const FIELD_HELP_A_L: Record<string, string> = {
   'customer-lpo-no': "The customer's own purchase order number. It prints on the order and goes on its invoices.",
   'customer-rating': 'How happy the customer is with the way the complaint was handled, from 1 to 5 stars. Leave it empty if you could not ask.',
   'hours-after-its-time': 'How many hours after the time to resolve has passed the manager gets the message. 0 is at once.',
+  'compare-with': 'An earlier period to set beside each line: the same dates last year, or the period just before. The report then shows the change and the change in percent.',
   'compare': 'The version to start from. The list below says what changed from this one to the other.',
   'how-many-people': 'How many different people of those named must approve before this step is passed.',
   'group-is': 'Off keeps the group for old approvals but no rule can choose it any more.',
