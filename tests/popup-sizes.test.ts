@@ -1,5 +1,5 @@
 // Client, 28 Dec ("have you checked all the entry and popup screens are on wide screen?"): every document, record and entry form
-// opens at the full window width, and a popup takes one of the sizes in styles.css. A new screen or popup that skips them fails here.
+// opens at the full window width; since 29 Dec a popup does too. A new screen or popup that skips this fails here.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
@@ -17,27 +17,30 @@ test('every screen opened by Drawers is full width, except the three that are po
   assert.deepEqual([...kinds].filter(k => !full.has(k)).sort(), ['item-ledgers', 'order-advance', 'rfq-suppliers'])
 })
 
-test('a popup is as wide as what it holds: 720px for three or more boxes, 980px for a table', () => {
-  assert.match(css, /\.modal:where\(:has\(\.field ~ \.field ~ \.field\)\) \{ width: min\(720px,/)
-  assert.match(css, /\.modal:where\(:has\(> \.modal-body table\)\) \{ width: min\(980px,/)
-  assert.match(css, /\.drawer\.drawer-quick \{[^}]*width: min\(720px,/)
+const look = readFileSync('src/edit-delete.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+/** Every <Modal …>…</Modal> of the app, with the file it is in. */
+const modals = files.flatMap(({ f, s }) => [...s.matchAll(/<Modal\b/g)].map(m => ({ f, body: s.slice(m.index, s.indexOf('</Modal>', m.index)) })))
+
+// 29 Dec (client: "popups should all be full screen, nothing half")
+test('a popup and a "+ New" popup take the whole window', () => {
+  assert.match(look, /\.modal\.modal-full \{ position: absolute; inset: 0; margin: 0;[^}]*max-width: none; height: auto; max-height: none;/)
+  assert.match(css, /\.drawer\.drawer-quick \{[^}]*width: 100%; height: 100%; max-height: none;/)
+  assert.match(readFileSync('src/components/ui.tsx', 'utf8'), /full = !ask && !side/)
 })
 
-test('a popup with seven or more boxes is a large one', () => {
-  const small = files.flatMap(({ f, s }) => [...s.matchAll(/<Modal\b/g)].flatMap(m => {
-    const body = s.slice(m.index, s.indexOf('</Modal>', m.index))
-    return (body.match(/<Field\b/g)?.length ?? 0) >= 7 && !/^<Modal[^>]*\bentry\b/.test(body) ? [`${f}: ${body.slice(0, 80)}`] : []
-  }))
-  assert.deepEqual(small, [])
+test('only a plain question stays small: nothing to fill in, no table', () => {
+  const asks = modals.filter(m => /^<Modal ask\b/.test(m.body))
+  assert.ok(modals.length > 120 && asks.length > 20)
+  assert.deepEqual(asks.filter(m => /<(Field|input|select|textarea|table|DataTable|\w+(Select|Input|Table))\b/.test(m.body)).map(m => `${m.f}: ${m.body.slice(0, 80)}`), [])
 })
 
-test('the ledger accounts of an item, eight boxes, are a large popup', () => {
-  assert.doesNotMatch(readFileSync('src/drawers/ItemLedgers.tsx', 'utf8'), /<Drawer quick (?!big)/)
+test('the list behind a figure of a report says Back to report', () => {
+  for (const f of ['reports/DrillPanel.tsx', 'pages/commission/Reports.tsx']) assert.ok(modals.some(m => m.f === f && /back="Back to report"/.test(m.body)), f)
 })
 
 test('no popup is drawn with a size of its own', () => {
   const own = files.flatMap(({ f, s }) => [...s.matchAll(/className="modal ([\w -]+)"/g)].map(m => `${f}: ${m[1]}`)).sort()
-  assert.deepEqual(own, ['components/EditionCompare.tsx: ed-modal', 'components/EmailDoc.tsx: wa-modal', 'components/Tenancy.tsx: signup', 'components/WhatsApp.tsx: wa-modal', 'components/WhatsAppCompany.tsx: wa-modal'])
+  assert.deepEqual(own, ['components/EditionCompare.tsx: ed-modal modal-full', 'components/EmailDoc.tsx: wa-modal modal-full', 'components/Tenancy.tsx: signup modal-full', 'components/WhatsApp.tsx: wa-modal modal-full', 'components/WhatsAppCompany.tsx: wa-modal modal-full'])
 })
 
 // 28 Dec: on a phone these tables squeezed or cut off a column; each line is now a card there (dt-stack)

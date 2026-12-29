@@ -83,7 +83,7 @@ export function GoalsSection() {
         rows={goalLines(idx, chosen.goal).map(l => ({ _id: l.id, inv: l.invoiceId, date: l.date, no: l.no, customer: l.customer, amount: l.amount }))} onRowClick={r => openDrawer({ kind: 'invoice', id: String(r.inv) })} empty="Nothing counts towards it yet." /></div>
     </Section>}
     {pop && <GoalPop first={pop === 'new' ? undefined : pop} busy={busy} onClose={() => setPop(null)} onSave={save} />}
-    {del && <Modal title="Remove the target?" onClose={() => setDel(null)} actions={<><Btn onClick={() => setDel(null)}>Cancel</Btn><Btn variant="danger" disabled={busy} onClick={() => remove(del)} data-testid="goal-remove-ok">Remove</Btn></>}>
+    {del && <Modal ask title="Remove the target?" onClose={() => setDel(null)} actions={<><Btn onClick={() => setDel(null)}>Cancel</Btn><Btn variant="danger" disabled={busy} onClick={() => remove(del)} data-testid="goal-remove-ok">Remove</Btn></>}>
       <p>{nameOf(del)}: {what(del)}, {periodLabel(del.period, del.starts)}, {amountText(del, del.amount)}</p></Modal>}
   </>
 }

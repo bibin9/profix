@@ -99,10 +99,10 @@ export function SavedReports({ q, ok, embedded }: { q: string; ok: (m: ModuleId)
             </div>
           </div>)
       })}
-      {ask?.kind === 'del-report' && <Modal title="Delete this report?" onClose={() => setAsk(null)} testid="lib-confirm"
+      {ask?.kind === 'del-report' && <Modal ask title="Delete this report?" onClose={() => setAsk(null)} testid="lib-confirm"
         actions={<><Btn onClick={() => setAsk(null)}>Keep it</Btn><Btn variant="danger" onClick={() => { removeReport(ask.r); setAsk(null) }} data-testid="lib-confirm-yes">Delete</Btn></>}>
         <p>{tf(ask.r.visibility === 'private' ? '“{name}” goes for you. The records it shows are not touched.' : '“{name}” goes for everyone in the company. The records it shows are not touched.', { name: ask.r.name })}</p></Modal>}
-      {ask?.kind === 'del-folder' && <Modal title="Remove this folder?" onClose={() => setAsk(null)} testid="lib-confirm"
+      {ask?.kind === 'del-folder' && <Modal ask title="Remove this folder?" onClose={() => setAsk(null)} testid="lib-confirm"
         actions={<><Btn onClick={() => setAsk(null)}>Keep it</Btn><Btn variant="danger" onClick={() => { removeFolder(ask.f); setAsk(null) }} data-testid="lib-confirm-yes">Remove folder</Btn></>}>
         <p>{ask.n ? tf(ask.n === 1 ? 'Its report stays, in no folder.' : 'Its {n} reports stay, in no folder.', { n: ask.n }) : tAria('It is empty.')}</p></Modal>}
       {ask?.kind === 'rename' && <Modal title="Rename folder" onClose={() => setAsk(null)} testid="lib-rename"
