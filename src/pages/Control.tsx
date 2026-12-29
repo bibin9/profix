@@ -1,6 +1,6 @@
 import { useDraftTab } from '../drawers/PostingDraft'
 import { DateSlicer } from '../components/DateSlicer'
-import { t as tx, tStatus, tAttr } from '../lib/i18n'
+import { t as tx, tf, tStatus, tAttr } from '../lib/i18n'
 import { useMemo, useState } from 'react'
 import { useOnReportBar } from '../lib/exportActions'
 import { usePageExport } from '../lib/exportActions'
@@ -10,7 +10,7 @@ import { ServerPeriodClosePage } from './ServerClosing'
 import { depreciateOnServer, budgetsOnServer } from '../lib/server'
 import { journalFor } from '../lib/accounting'
 import { fiscalYear } from '../lib/tax'
-import { pnlByCostCentre, budgetVsActual, setBudget, costCentres, closeChecklist, lockBooks, reopenBooks, postDepreciation, accumulated, bookValue, monthlyDep, depreciationLeft, claimTotal, cashFlow } from '../lib/control'
+import { NONE, type CcView, pnlByCostCentre, budgetVsActual, setBudget, costCentres, closeChecklist, lockBooks, reopenBooks, postDepreciation, accumulated, bookValue, monthlyDep, depreciationLeft, claimTotal, cashFlow } from '../lib/control'
 import { DataTable, type Row } from '../components/DataTable'
 import { useFinancialStatements, useShareDates } from '../components/statementTabs'
 import { Btn, PageHeader, Section, StatusBadge, EmptyState, Field } from '../components/ui'
@@ -25,7 +25,7 @@ const lastMonth = () => addDays(`${today().slice(0, 7)}-01`, -1).slice(0, 7)
 /* ---------------- P&L by cost centre ---------------- */
 export function CostCentresPage() {
   const onBar = useOnReportBar()
-  const { idx, navigate } = useApp()
+  const { idx, navigate, server } = useApp()
   const t = today()
   const fy = fiscalYear(idx.data, t)
   const sd = useFinancialStatements()?.dates
@@ -33,35 +33,40 @@ export function CostCentresPage() {
   const [to, setTo] = useState(sd?.to ?? t)
   useShareDates({ from, to })
   const entries = useMemo(() => journalFor(idx), [idx])
-  const r = useMemo(() => pnlByCostCentre(idx, entries, from, to), [idx, entries, from, to])
-  const best = [...r.ccs].sort((a, b) => r.profit[b.id] - r.profit[a.id])[0]
+  // 29 Dec: a branch is not a cost centre. Every line has its branch; departments, projects and other cost centres are views of the same amounts
+  const [view, setView] = useState<CcView>('branch')
+  const r = useMemo(() => pnlByCostCentre(idx, entries, from, to, view), [idx, entries, from, to, view])
+  const best = r.ccs.filter(c => c.id !== NONE && r.profit[c.id] > 0).sort((a, b) => r.profit[b.id] - r.profit[a.id])[0]
+  // three cards: the branches in their order, else the ones with the most booked on them
+  const top = view === 'branch' ? r.ccs : [...r.ccs].sort((a, b) => r.income[b.id] + r.expense[b.id] - r.income[a.id] - r.expense[a.id])
   const rows: Row[] = [
     ...r.lines.filter(l => l.type === 'Income').map(l => ({ _id: l.code, acc: `${l.code} · ${l.name}`, ...l.by, total: l.total })),
-    { _id: 'inc', acc: <b>Total income</b>, ...r.income, total: Object.values(r.income).reduce((s, x) => s + x, 0) },
+    { _id: 'inc', acc: <b>{tx('Total income')}</b>, ...r.income, total: Object.values(r.income).reduce((s, x) => s + x, 0) },
     ...r.lines.filter(l => l.type === 'Expense').map(l => ({ _id: l.code, acc: `${l.code} · ${l.name}`, ...l.by, total: l.total })),
-    { _id: 'exp', acc: <b>Total expenses</b>, ...r.expense, total: Object.values(r.expense).reduce((s, x) => s + x, 0) },
-    { _id: 'net', acc: <b>Net profit</b>, ...r.profit, total: Object.values(r.profit).reduce((s, x) => s + x, 0) },
+    { _id: 'exp', acc: <b>{tx('Total expenses')}</b>, ...r.expense, total: Object.values(r.expense).reduce((s, x) => s + x, 0) },
+    { _id: 'net', acc: <b>{tx('Net profit')}</b>, ...r.profit, total: Object.values(r.profit).reduce((s, x) => s + x, 0) },
   ]
-  const csv = () => downloadText(`pnl-by-cost-centre-${from}-${to}.csv`, ['Account,' + r.ccs.map(c => c.name).join(',') + ',Total',
+  const csv = () => downloadText(`pnl-by-${view === 'centre' ? 'cost-centre' : view}-${from}-${to}.csv`, ['Account,' + r.ccs.map(c => c.name).join(',') + ',Total',
     ...r.lines.map(l => `"${l.code} ${l.name}",${r.ccs.map(c => l.by[c.id].toFixed(2)).join(',')},${l.total.toFixed(2)}`),
     `Net profit,${r.ccs.map(c => r.profit[c.id].toFixed(2)).join(',')},${Object.values(r.profit).reduce((s, x) => s + x, 0).toFixed(2)}`].join('\n'), 'text/csv')
   const exportBtn = usePageExport({ own: { csv }, allow: true, onBar, testid: 'cc-export' })
   return (
     <div>
-      <PageHeader title="Profit & Loss by Cost Centre" subtitle={<span className="muted">Every branch, Head Office and each cost centre you added has its own column, and the columns add up to the total. Sales, purchases, payroll and journals are tagged automatically.</span>}
+      <PageHeader title="Profit & Loss by Cost Centre" subtitle={<span className="muted">The same profit by branch, department, project or cost centre. The columns always add up to the total; what has no department or project is under Not assigned.</span>}
         actions={exportBtn ?? undefined} />
       <div className="kpis kpis-4">
-        {r.ccs.slice(0, 3).map(c => <Kpi key={c.id} testid={`cc-${c.id}`} label={c.name} value={fmtAEDShort(r.profit[c.id])} sub={`Income ${fmtAEDShort(r.income[c.id])} · costs ${fmtAEDShort(r.expense[c.id])}`} tone={r.profit[c.id] >= 0 ? 'green' : 'red'} icon={<Building2 size={18} />} />)}
-        <Kpi label="Most profitable" value={best?.name ?? '—'} sub={best ? fmtAEDShort(r.profit[best.id]) : ''} tone="navy" icon={<Target size={18} />} onClick={() => navigate({ module: 'finance', page: 'budgets' })} />
+        {top.slice(0, 3).map(c => <Kpi key={c.id} testid={`cc-${c.id}`} label={c.id === NONE ? tx(c.name) : c.name} value={fmtAEDShort(r.profit[c.id])} sub={tf('Income {a} · costs {b}', { a: fmtAEDShort(r.income[c.id]), b: fmtAEDShort(r.expense[c.id]) })} tone={r.profit[c.id] >= 0 ? 'green' : 'red'} icon={<Building2 size={18} />} />)}
+        <Kpi testid="cc-best" label={tx('Most profitable')} value={best ? fmtAEDShort(r.profit[best.id]) : '—'} sub={best?.name ?? tx('No profit in this period')} tone="navy" icon={<Target size={18} />} onClick={() => navigate({ module: 'finance', page: 'budgets' })} />
       </div>
       <div className="toolbar slim">
+        {server && <div className="seg cc-views" role="tablist" aria-label={tAttr('Show by')}>{([['branch', 'Branch'], ['department', 'Department'], ['project', 'Project'], ['centre', 'All cost centres']] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={view === k} className={view === k ? 'on' : ''} onClick={() => setView(k)} data-testid={`cc-view-${k}`}>{tx(l)}</button>)}</div>}
         <Field label="From"><input type="date" value={from} onChange={e => setFrom(e.target.value)} data-testid="cc-from" /></Field>
         <Field label="To"><input type="date" value={to} onChange={e => setTo(e.target.value)} data-testid="cc-to" /></Field>
         <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} />
       </div>
       <div className="card table-card" data-testid="cc-table"><DataTable tools rows={rows}
-        cols={[{ key: 'acc', label: 'Account', render: x => x.acc }, ...r.ccs.map(c => ({ key: c.id, label: c.name, type: 'aed' as const })), { key: 'total', label: 'Total', type: 'aed' as const }]} /></div>
-      <DemoScope>Each branch is a cost centre, kept on every ledger line; a journal can name its cost centre, and payroll is split by where each employee works.</DemoScope>
+        cols={[{ key: 'acc', label: 'Account', render: x => x.acc }, ...r.ccs.map(c => ({ key: c.id, label: c.id === NONE ? tx(c.name) : c.name, type: 'aed' as const })), { key: 'total', label: 'Total', type: 'aed' as const }]} /></div>
+      <DemoScope>{tx(server ? 'Every entry keeps its branch. Pay, claims and commission go to the employee\'s department; project invoices and goods issued to a project go to that project.' : 'Every ledger line keeps its branch; a journal can name a cost centre, and payroll is split by where each employee works.')}</DemoScope>
     </div>
   )
 }
@@ -74,6 +79,7 @@ export function BudgetsPage() {
   const [cc, setCc] = useState('all')
   const [edit, setEdit] = useState<Record<string, string>>({})
   const entries = useMemo(() => journalFor(idx), [idx])
+  const ccs = costCentres(idx.data), projects = new Set((idx.data.lists?.values ?? []).filter(v => v.list === 'cost_centre' && v.madeFor === 'project').map(v => v.code)) // there can be many projects: a list, not a tab each
   const rows = useMemo(() => budgetVsActual(idx, entries, year, cc, t), [idx, entries, year, cc, t])
   const exp = rows.filter(r => r.type === 'Expense' && r.budget > 0)
   const tBudget = exp.reduce((s, r) => s + r.toDate, 0), tAct = exp.reduce((s, r) => s + r.actual, 0)
@@ -95,7 +101,8 @@ export function BudgetsPage() {
         <Kpi label="Sales against target" value={income ? `${Math.round(income.actual / (income.toDate || 1) * 100)}%` : '—'} sub={income ? `${fmtAEDShort(income.actual)} of ${fmtAEDShort(income.toDate)} to date` : 'No sales target'} tone="navy" icon={<CheckCircle2 size={18} />} />
       </div>
       <div className="toolbar slim">
-        <div className="seg" role="tablist">{[{ id: 'all', name: 'Whole company' }, ...costCentres(idx.data)].map(c => <button key={c.id} role="tab" aria-selected={cc === c.id} className={cc === c.id ? 'on' : ''} onClick={() => { setCc(c.id); setEdit({}) }} data-testid={`bud-cc-${c.id}`}>{c.name}</button>)}</div>
+        <div className="seg" role="tablist">{[{ id: 'all', name: 'Whole company' }, ...ccs.filter(c => !projects.has(c.id))].map(c => <button key={c.id} role="tab" aria-selected={cc === c.id} className={cc === c.id ? 'on' : ''} onClick={() => { setCc(c.id); setEdit({}) }} data-testid={`bud-cc-${c.id}`}>{c.name}</button>)}</div>
+        {projects.size > 0 && <Field label="Project"><select value={projects.has(cc) ? cc : ''} onChange={e => { setCc(e.target.value || 'all'); setEdit({}) }} data-testid="bud-project"><option value="">{tx('Choose…')}</option>{ccs.filter(c => projects.has(c.id)).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>}
       </div>
       <div className="card table-card"><DataTable tools rows={rows.filter(r => r.budget > 0 || !['5000', '5100'].includes(r.code)).map(r => ({ _id: r.code, ...r, acc: `${r.code} · ${r.name}`, status: r.budget === 0 ? 'No budget' : r.over ? 'Over budget' : r.type === 'Income' ? (r.actual >= r.toDate ? 'On track' : 'Behind') : 'On track' }))}
         empty={<EmptyState title="No budgets yet">Type a yearly amount against an account.</EmptyState>}

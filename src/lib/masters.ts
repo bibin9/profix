@@ -12,7 +12,7 @@ export interface MasterDef { id: string; label: string; module: ModuleId; page: 
 const SERVER_BUILD = import.meta.env?.VITE_SERVER === '1'
 /** Masters that exist only on the server (kept in its value lists and bank master). */
 const SERVER_MASTERS: MasterDef[] = [
-  { id: 'cost-centre-master', group: 'finance', label: 'Cost Centres', module: 'finance', page: 'cost-centre-master', blurb: 'Head office, each branch, projects: set on items, customers, suppliers, banks and journal lines.', count: d => (d.lists?.values ?? []).filter(v => v.list === 'cost_centre' && v.active).length },
+  { id: 'cost-centre-master', group: 'finance', label: 'Cost Centres', module: 'finance', page: 'cost-centre-master', blurb: 'Departments, projects and your own: set on items, customers, suppliers, banks and journal lines.', count: d => (d.lists?.values ?? []).filter(v => v.list === 'cost_centre' && v.active).length },
   { id: 'bank-accounts', group: 'finance', label: 'Bank Accounts', module: 'finance', page: 'bank-accounts', blurb: 'Your banks: IBAN, SWIFT, account number and currency, each with its ledger account.', count: d => (d.bankAccounts ?? []).filter(b => b.active).length },
   { id: 'item-lists', group: 'inventory', label: 'Brands, Divisions & Item Types', module: 'inventory', page: 'item-lists', blurb: 'Brands, divisions, departments and item types items are reported by.', count: d => (d.lists?.values ?? []).filter(v => ['brand', 'division', 'department', 'item_type'].includes(v.list) && v.active).length },
   // BRD BR-06: customer type is a master, picked on the customer

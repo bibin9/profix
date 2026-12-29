@@ -64,7 +64,7 @@ test('FX revaluation posts one journal per branch with its own unrealised gain o
   assert.deepEqual(await branchesBalance(), [])
 })
 
-test('cost centres: a bill line keeps its own; income and expense default to the item, the party, then the branch', async () => {
+test('cost centres: a bill line keeps its own; income and expense default to the item, then the party; the branch is on the line, not a cost centre', async () => {
   const bill = await ok(send('/api/purchase-bills', { supplierId: 's3', supplierInvoiceNo: 'RENT-1', branchId: 'BR-AUH', lines: [{ account: '6100', description: 'Rent', unitPrice: 1000, costCentre: 'HO' }] }, FIN))
   const bl = await linesOf(bill.id)
   assert.equal(bl.find(l => l.account === '6100')!.cc, 'HO')
@@ -72,30 +72,30 @@ test('cost centres: a bill line keeps its own; income and expense default to the
   // header cost centre for the whole bill
   const b2 = await ok(send('/api/purchase-bills', { supplierId: 's3', supplierInvoiceNo: 'UTIL-1', branchId: 'BR-AUH', costCentre: 'HO', lines: [{ account: '6300', unitPrice: 50 }] }, FIN))
   assert.equal((await linesOf(b2.id)).find(l => l.account === '6300')!.cc, 'HO')
-  // a bill without one falls back to the branch's cost centre
+  // a bill without one: its branch says where it was spent, and it has no cost centre (29 Dec)
   const b3 = await ok(send('/api/purchase-bills', { supplierId: 's3', supplierInvoiceNo: 'UTIL-2', branchId: 'BR-AUH', lines: [{ account: '6300', unitPrice: 60 }] }, FIN))
-  const branchCc = (await owner.query(`SELECT upper(code) AS c FROM branch WHERE company_id='marwa' AND id='BR-AUH'`)).rows[0].c
-  assert.equal((await linesOf(b3.id)).find(l => l.account === '6300')!.cc, branchCc)
+  assert.equal((await linesOf(b3.id)).find(l => l.account === '6300')!.cc, null)
+  assert.equal((await linesOf(b3.id)).find(l => l.account === '6300')!.branch, 'BR-AUH')
   // an unknown cost centre is refused
   assert.equal((await send('/api/purchase-bills', { supplierId: 's3', supplierInvoiceNo: 'UTIL-3', branchId: 'BR-AUH', lines: [{ account: '6300', unitPrice: 1, costCentre: 'NOPE' }] }, FIN)).statusCode, 400)
-  // item cost centre wins over the customer's; the customer's over the branch's
+  // item cost centre wins over the customer's
   await owner.query(`UPDATE item SET cost_centre='HO' WHERE company_id='marwa' AND sku='LED-12'`)
-  const dxbCc = (await owner.query(`SELECT upper(code) AS c FROM branch WHERE company_id='marwa' AND id='BR-DXB'`)).rows[0].c
+  const dxbCc = (await owner.query(`SELECT cost_centre AS c FROM department WHERE company_id='marwa' AND name='Sales'`)).rows[0].c
   await owner.query(`UPDATE party SET cost_centre=$1 WHERE company_id='marwa' AND id='c2'`, [dxbCc])
   const inv = await ok(send('/api/sales-invoices', { customerId: 'c2', wh: 'WH-AUH-MUS', lines: [{ sku: 'LED-12', qty: 1, unitPrice: '50' }, { sku: 'MCB-32', qty: 1, unitPrice: '30' }] }, OWN))
   const il = await linesOf(inv.id)
   const sales = il.filter(l => l.account === '4000')
-  assert.deepEqual(sales.map(l => [l.cc, l.cr]).sort(), [[dxbCc, 30], ['HO', 50]])
+  assert.deepEqual(sales.map(l => [l.cc, l.cr]).sort(), [['HO', 50], [dxbCc, 30]])
   await ok(send(`/api/sales-invoices/${inv.id}/deliver`, {}, OWN))
   const dl = (await owner.query(`SELECT l.account, l.cost_centre AS cc FROM journal j JOIN journal_line l ON l.company_id=j.company_id AND l.journal_id=j.id
     WHERE j.company_id='marwa' AND j.source_type='delivery_note' AND j.narration LIKE '%' || $1 || '%'`, [inv.docNo])).rows
-  assert.deepEqual(dl.filter(l => l.account === '5000').map(l => l.cc).sort(), [dxbCc, 'HO'], 'cost of sales on each item\'s cost centre')
+  assert.deepEqual(dl.filter(l => l.account === '5000').map(l => l.cc).sort(), ['HO', dxbCc], 'cost of sales on each item\'s cost centre')
   await owner.query(`UPDATE item SET cost_centre=NULL WHERE company_id='marwa' AND sku='LED-12'`)
   await owner.query(`UPDATE party SET cost_centre=NULL WHERE company_id='marwa' AND id='c2'`)
-  // every income and expense line posted by documents now carries a cost centre
+  // every income and expense line carries its branch
   const untagged = (await owner.query(`SELECT count(*)::int AS n FROM journal_line l JOIN account a ON a.company_id=l.company_id AND a.code=l.account
     JOIN journal j ON j.company_id=l.company_id AND j.id=l.journal_id
-    WHERE l.company_id='marwa' AND a.type IN ('Income','Expense') AND l.cost_centre IS NULL AND j.source_type <> 'adjustment'`)).rows[0].n
+    WHERE l.company_id='marwa' AND a.type IN ('Income','Expense') AND l.branch_id IS NULL AND j.source_type <> 'adjustment'`)).rows[0].n
   assert.equal(untagged, 0)
 })
 

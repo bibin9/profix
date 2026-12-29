@@ -924,8 +924,8 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   'finance:cash-flow': { purpose: 'Where the money in bank and cash came from and went: operating, investing and financing.', steps: [
     { title: 'Read it', clicks: [{ do: 'Set the dates. Click a line to see the entries behind it.' }] },
   ] },
-  'finance:cost-centres': { purpose: 'Profit & Loss for each branch, Head Office and each cost centre you added, such as a project or a department.', steps: [
-    { title: 'Compare branches', clicks: [{ do: 'Set the dates. Click Export, then Excel, to analyse it.', see: 'One column for each branch and cost centre. The columns add up to the Total.' }] },
+  'finance:cost-centres': { purpose: 'Profit & Loss side by side for each branch, department, project or cost centre.', steps: [
+    { title: 'Compare branches', clicks: [{ do: 'Click Branch, Department, Project or All cost centres, and set the dates.', see: 'One column for each. The columns always add up to the Total, and what has no department or project is under Not assigned.' }, { do: 'Click Export, then Excel, to analyse it.' }] },
   ], terms: ['Cost centre'] },
   'finance:group': { purpose: 'For groups with several legal companies: each keeps its own TRN, charges between them raise an invoice and a matching bill, and the consolidated P&L removes them.', steps: [
     { title: 'Charge another company', clicks: [{ do: 'Click Raise charge, choose the two companies, the amount and what it is for.', see: 'An invoice in one and a matching bill in the other.' }] },
@@ -1123,7 +1123,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   ], mistakes: ['Not tagging enquiries with the campaign: the campaign then looks like it brought in nothing.'], flows: ['campaign'], terms: ['Campaign', 'Marketing consent'] },
   // ---------- HR ----------
   'hr:home': home('people', ['payroll', 'leave', 'visas']),
-  'hr:employees': { purpose: 'Everyone who works for you: designation, department, branch, salary and documents.', steps: [
+  'hr:employees': { purpose: 'One record for everyone who works for you: job, department, manager, salary, documents, their sign-in and whether they sell. Outside agents have their own tab.', steps: [
     { title: 'Find and update', clicks: [
       { do: 'Use the department tabs or the filter. Click a person to open their record.' },
       { do: 'Add a new employee from their Emirates ID with PROfix Assist › Read a document.' },
@@ -1132,6 +1132,23 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Click New employee. Type the name as on the passport, the branch, the joining date and the basic salary. Fields marked * are required.' },
       { do: 'Enter the visa, Emirates ID and passport with their expiry dates. If some are not issued yet, tick the box that says so.', see: 'You are alerted before a document expires.' },
       { do: 'Choose how the salary is paid. For a bank transfer type the labour card number and the IBAN. Click Save.' },
+    ] },
+    { title: 'Let an employee sign in or sell', clicks: [
+      { do: 'Open their record and click Edit. Choose who they report to under Reports to.' },
+      { do: 'Tick Can sign in to PROfix. Type a username or an email, choose the role and the branches, and type a starting password.', see: 'They change the password when they first sign in. HR can give every role except Owner and those that manage the system settings.' },
+      { do: 'Tick Sales representative and enter the area, sales branch and monthly target. Click Save changes.', see: 'They can be chosen as the salesman on every sale, under the name on their employee record.' },
+    ] },
+    { title: 'Stop access when someone leaves', clicks: [
+      { do: 'Click Edit and enter the Last working day.', see: 'At the end of that day their sign-in stops and they can no longer be chosen as a salesman. Past documents keep their name.' },
+      { do: 'To stop it at once, open their record and click Stop access now.' },
+    ] },
+    { title: 'Add an outside agent', clicks: [
+      { do: 'Click New employee and choose External agent. Type the name, area, sales branch and monthly target, then click Save.', see: 'They are under the External agents tab and can be chosen as the salesman. They are not on the payroll and do not sign in.' },
+    ] },
+    { title: 'Match existing salesmen and users', clicks: [
+      { do: 'Click Match people. It shows only while a salesman or user has no employee record.' },
+      { do: 'Check the suggested employee, or choose another, and click Same person.', see: 'Customers, open orders and leads follow the employee. Posted invoices and their commission stay as they were.' },
+      { do: 'Not on the list? Click New employee record, External agent or Not an employee.' },
     ] },
   ], flows: ['leave', 'visas'], terms: ['Emirates ID'] },
   'hr:documents': { purpose: 'Residence visas, Emirates IDs and passports that expire soon, plus mission visas for project staff.', steps: [
@@ -1229,9 +1246,15 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'To start a new category or group, type it on an item (Edit item › Stock category or Stock group).' },
     ] },
   ], terms: ['Master data'] },
-  'hr:departments': { purpose: 'Departments and job titles your people are grouped by, with headcount and monthly pay. Payroll, leave and HR reports total by department.', steps: [
+  'hr:departments': { purpose: 'The one list of departments, used by employees, users, approvals and job openings, with headcount, monthly pay, head and cost centre. Job titles are listed beside it.', steps: [
+    { title: 'Add a department', clicks: [
+      { do: 'Click New department and type its name. You can also choose + New department on an employee or a job opening.' },
+      { do: 'Leave Cost centre blank and one with the same name is made for it. Click Save.', see: 'Pay, expense claims and commission of its people are reported under that cost centre.' },
+    ] },
     { title: 'Rename a department', clicks: [
-      { do: 'Click Rename next to the department, type the new name and click Save.', see: 'Every employee in it moves to the new name.' },
+      { do: 'Click Edit on the department\'s row, type the new name and click Save.', see: 'Its employees, users, head, approvals and job openings move to the new name.' },
+      { do: 'To stop using one, click Edit, untick Active and click Save. Move its people first. Delete shows only while nothing uses the department.' },
+      { do: 'For a job title, click Rename beside it.' },
       { do: 'To put someone in a department, edit the employee and set Department.' },
     ] },
   ], terms: ['Master data'] },
@@ -1285,7 +1308,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   ], terms: ['Document'] },
   'sales:salesmen': { purpose: 'The salesmen master: staff and outside agents who sell, with area, branch and monthly target.', steps: [
     { title: 'Add a salesman', clicks: [
-      { do: 'Click New salesman. Pick their employee record, or leave it blank for an outside agent.' },
+      { do: 'Click New salesman. Under Who, choose A new person (no login) for an outside agent, An employee (HR completes the record), or A user who signs in.' },
       { do: 'Enter the area and monthly target, then click Save.' },
       { do: 'Open a customer and set Salesman so their orders and invoices are tagged automatically.' },
     ] },
@@ -1328,7 +1351,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   'finance:monthly-ageing': report('Open customer or supplier balances split by the month each invoice or bill was raised, with the overdue part.', { extra: [{ do: 'Switch between Receivables and Payables. Choose 3, 6 or 12 months.' }], terms: ['Monthly ageing'] }),
   'finance:amortization': { purpose: 'Spread costs paid in advance (rent, insurance, licences) over the months they cover.', steps: [
     { title: 'Set up and post', clicks: [
-      { do: 'Click New schedule: what it is, amount, expense account, first month and number of months, and the bank it was paid from.' },
+      { do: 'Click New schedule: what it is, amount, expense account, first month and number of months, the branch, and the bank it was paid from. Choose a cost centre if it is for one department or project.' },
       { do: 'Click Edit beside a schedule to correct it. What is already posted, such as the amount paid from the bank, stays.' },
       { do: 'Each month, click Post amortization for the month.', see: 'A journal charges the expense and reduces Prepaid Expenses.' },
     ] },

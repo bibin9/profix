@@ -11,9 +11,11 @@ import {
   employeesOnServer, employeeOnServer, createEmployeeOnServer, updateEmployeeOnServer, advanceOnServer, settlementQuoteOnServer, settleOnServer,
   attendanceOnServer, setAttendanceOnServer, leavesOnServer, decideLeaveOnServer,
   payrollsOnServer, payrollOnServer, createPayrollOnServer, payrollStepOnServer, discardPayrollOnServer, payPayrollOnServer, gratuityOnServer, downloadSif, renewDocOnServer, missionVisasOnServer, startMissionOnServer, renewMissionOnServer,
-  type SEmployeeRow, type SEmployeeDetail, type SEmployeeIn, type SSettlementQuote, type SAttendanceRow, type SLeave, type SPayrollRow, type SPayrollRun, type SGratuityRow,
+  type SEmployeeRow, type SEmployeeDetail, type SEmployeeIn, type SSettlementQuote, type SAttendanceRow, type SLeave, type SPayrollRow, type SPayrollRun, type SGratuityRow, type SEmployees, type SEmpLogin, type SEmpSales, type SAgent, stopAccessOnServer,
 } from '../lib/server'
 import { ProcessBox } from '../components/ProcessBox'
+import { DepartmentSelect } from '../components/DepartmentSelect'
+import { AgentForm, AgentPopup, MatchPeople, PersonAccess, PersonJob } from './EmployeePerson'
 import { countryOf } from '../lib/country'
 import { DataTable, type Row } from '../components/DataTable'
 import { Kpi } from '../components/Kpi'
@@ -43,13 +45,16 @@ const HrNote = () => <p className="small muted">UAE rules, simplified: check cur
 const docText = (d: { doc: string; days: number }) => `${d.doc} ${d.days < 0 ? `expired ${-d.days} days ago` : `in ${d.days} days`}`
 
 /* ---------------- employees ---------------- */
-const toIn = (f: EmpForm): SEmployeeIn => ({ ...f, housing: f.housing || '0', transport: f.transport || '0', other: f.other || '0', leaveBalance: Number(f.leaveBalance) || 0, visaExpiry: f.visaExpiry || null, eidExpiry: f.eidExpiry || null, passportExpiry: f.passportExpiry || null, userId: f.userId || null })
+const toIn = (f: EmpForm): SEmployeeIn => ({ ...f, managerId: f.managerId || null, lastDay: f.lastDay || null, costCentre: f.costCentre || null, housing: f.housing || '0', transport: f.transport || '0', other: f.other || '0', leaveBalance: Number(f.leaveBalance) || 0, visaExpiry: f.visaExpiry || null, eidExpiry: f.eidExpiry || null, passportExpiry: f.passportExpiry || null, userId: f.userId || null })
 
-export function EmployeeForm({ initial, id, users, onClose, onSaved, onAnother }: { initial: EmpForm; id?: string; users: { id: string; name: string }[]; onClose: () => void; onSaved: (id: string) => void
+export function EmployeeForm({ initial, id, users, was, onAgent, onClose, onSaved, onAnother }: { initial: EmpForm; id?: string; users: { id: string; name: string }[]; onClose: () => void; onSaved: (id: string) => void
+  /** the sign-in and sales setup they have now */ was?: { login: SEmpLogin | null; sales: SEmpSales | null }
+  /** Employees page only: the type can be an outside agent, who has no pay, visa or sign-in */ onAgent?: (id: string) => void
   /** Round 7, Masters › Employees only: "Save and add another" saves, says so and opens a blank form again. */
   onAnother?: (id: string) => void }) {
   const { idx, busy, serverAct, branchesAllowed } = useApp()
   const [f, setF] = useState(initial)
+  const [agent, setAgent] = useState(false)
   const set = (k: keyof EmpForm) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value })
   const branches = idx.data.branches.filter(b => branchesAllowed === 'all' || branchesAllowed.includes(b.id))
   // 26 Dec: the expiry dates are required. A UAE national has no visa, and a mission visa gets its dates when the mission starts
@@ -60,11 +65,12 @@ export function EmployeeForm({ initial, id, users, onClose, onSaved, onAnother }
   const save = (again = false) => held ? setTried(true) : void serverAct(() => id ? updateEmployeeOnServer(id, toIn(f)).then(() => ({ id, empNo: '' })) : createEmployeeOnServer(toIn(f)), r => id ? tf('{name} saved.', { name: f.name }) : tf('{name} added as {no}.', { name: f.name, no: r.empNo })).then(r => { if (!r) return; if (again && onAnother) { setF(initial); setTried(false); onAnother(r.id) } else onSaved(r.id) })
   return (
     <Section title={id ? `Edit ${initial.name}` : 'New employee'} actions={<><FormHelp title={id ? `Edit ${initial.name}` : 'New employee'} help="hr:employees#Add an employee" /><Btn onClick={onClose}>Cancel</Btn></>}>
-      <div data-testid="emp-form">
+      {onAgent && !id && !initial.userId && <div className="seg emp-type" role="tablist" aria-label={tAttr('Type')}>{[false, true].map(a => <button key={String(a)} type="button" role="tab" aria-selected={agent === a} className={agent === a ? 'on' : ''} onClick={() => setAgent(a)} data-testid={a ? 'emp-type-agent' : 'emp-type-staff'}>{tr(a ? 'External agent' : 'Employee')}</button>)}</div>}
+      {agent && onAgent ? <AgentForm start={{ name: f.name, phone: f.phone }} onSaved={onAgent} /> : <div data-testid="emp-form">
         <div className="form-grid">
           <Field label="Full name (as on passport)" required><input value={f.name} onChange={set('name')} data-testid="emp-name" /></Field>
           <Field label="Nationality"><input value={f.nationality} onChange={set('nationality')} data-testid="emp-nationality" /></Field>
-          <Field label="Department"><input value={f.department} onChange={set('department')} list="hr-depts" data-testid="emp-department" /></Field>
+          <Field label="Department"><DepartmentSelect value={f.department} onChange={department => setF(x => ({ ...x, department }))} testid="emp-department" /></Field>
           <Field label="Designation"><input value={f.designation} onChange={set('designation')} data-testid="emp-designation" /></Field>
           <Field label="Branch" required><MasterSelect kind="branch" value={f.branchId} onChange={v => setF(x => x && ({ ...x, branchId: v }))} testid="emp-branch">{branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect></Field>
           <Field label="Joining date" required><input type="date" value={f.joinDate} max={today()} onChange={set('joinDate')} data-testid="emp-join" /></Field>
@@ -73,8 +79,9 @@ export function EmployeeForm({ initial, id, users, onClose, onSaved, onAnother }
           <Field label="Transport allowance"><input value={f.transport} onChange={set('transport')} inputMode="decimal" data-testid="emp-transport" /></Field>
           <Field label="Other allowance"><input value={f.other} onChange={set('other')} inputMode="decimal" data-testid="emp-other" /></Field>
           <Field label="Annual leave balance (days)"><input value={f.leaveBalance} onChange={set('leaveBalance')} inputMode="decimal" data-testid="emp-leave" /></Field>
-          <Field label="Signs in as (for commission)"><select value={f.userId ?? ''} onChange={e => setF({ ...f, userId: e.target.value || null })} data-testid="emp-user"><option value="">{tr('Not a system user')}</option>
-            {[...(initial.userId && !users.some(u => u.id === initial.userId) ? [{ id: initial.userId, name: initial.userId }] : []), ...users].map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</select></Field>
+          {!(f.login?.on && !f.userId) && <Field label="Signs in as (for commission)"><select value={f.userId ?? ''} onChange={e => setF({ ...f, userId: e.target.value || null })} data-testid="emp-user"><option value="">{tr('Not a system user')}</option>
+            {[...(initial.userId && !users.some(u => u.id === initial.userId) ? [{ id: initial.userId, name: initial.userId }] : []), ...users].map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</select></Field>}
+          <PersonJob f={f} set={p => setF(x => ({ ...x, ...p }))} id={id} />
           <Field label="Visa"><select value={f.visaType} onChange={set('visaType')} data-testid="emp-visa-type">{['Employment', 'Mission', 'Own visa', 'National'].map(v => <option key={v}>{v}</option>)}</select></Field>
           <Field label="Visa expiry" required={f.visaType !== 'National' && f.visaType !== 'Mission' && !f.docsLater} hint={f.visaType === 'National' ? 'A UAE national needs no visa' : f.visaType === 'Mission' ? 'Filled in when the mission visa is started' : undefined}><input type="date" value={f.visaExpiry ?? ''} onChange={set('visaExpiry')} className={bad('Visa')} data-testid="emp-visa" /></Field>
           <Field label="Emirates ID number"><input value={f.eidNo} onChange={set('eidNo')} placeholder="784-…" data-testid="emp-eid" /></Field>
@@ -89,13 +96,13 @@ export function EmployeeForm({ initial, id, users, onClose, onSaved, onAnother }
           <Field label="Email"><input value={f.email} onChange={set('email')} data-testid="emp-email" /></Field>
           <Field label="Mobile"><input value={f.phone} onChange={set('phone')} data-testid="emp-phone" /></Field>
         </div>
+        <PersonAccess f={f} set={p => setF(x => ({ ...x, ...p }))} was={was} linked={!!f.userId && f.userId !== initial.userId} />
         {(noDate.length > 0 || f.docsLater) && <label className="check"><input type="checkbox" checked={!!f.docsLater} onChange={e => setF({ ...f, docsLater: e.target.checked })} data-testid="emp-docs-later" /> {tr('Some documents are not issued yet. Alert me until their dates are filled in.')}</label>}
         {tried && held && <p className="small bad-text" role="alert" data-testid="emp-docs-missing">{tf('Enter the expiry date of: {list}. If one is not issued yet, tick the box above.', { list: noDate.map(d => tr(d)).join(', ') })}</p>}
-        <datalist id="hr-depts">{['Management', 'Sales', 'Warehouse', 'Logistics', 'Finance', 'HR & Admin'].map(d => <option key={d} value={d} />)}</datalist>
         <div className="inline-form"><span className="small muted">Monthly pay: <b data-testid="emp-total">{fmtAED(n(f.basic) + n(f.housing) + n(f.transport) + n(f.other))}</b></span>
           {!id && onAnother && <Btn disabled={busy || f.name.trim().length < 2 || !(n(f.basic) > 0)} onClick={() => save(true)} data-testid="emp-save-again">Save and add another</Btn>}
           <Btn variant="primary" disabled={busy || f.name.trim().length < 2 || !(n(f.basic) > 0)} onClick={() => save()} data-testid="emp-save">{id ? 'Save changes' : 'Add employee'}</Btn></div>
-      </div>
+      </div>}
     </Section>
   )
 }
@@ -149,7 +156,8 @@ function EmployeePanel({ id, users, onClose, onChanged, onEdit }: { id: string; 
   return (
     <Section del={{ type: 'employee', id: e.id, onDeleted: () => { onChanged(); onClose() } }} edit={e.actions.includes('edit') && <Btn icon={<Pencil size={15} />} onClick={() => onEdit(e)} data-testid="emp-edit">Edit</Btn>} title={<>{e.empNo} · {e.name} <StatusBadge status={e.status} /></>} actions={<Btn onClick={onClose}>Close</Btn>}>
       <div data-testid="emp-panel">
-        <p className="small">{e.designation}{e.department ? `, ${e.department}` : ''} · {e.branchName} · joined {fmtDate(e.joinDate)} ({e.service}){e.leftOn ? ` · left ${fmtDate(e.leftOn)}, ${e.leaveReason?.toLowerCase()}` : ''}{e.userName ? ` · signs in as ${e.userName}` : ''}</p>
+        <p className="small">{[[e.designation, e.department].filter(Boolean).join(', '), e.branchName].filter(Boolean).join(' · ')} · joined {fmtDate(e.joinDate)} ({e.service}){e.leftOn ? ` · left ${fmtDate(e.leftOn)}, ${e.leaveReason?.toLowerCase()}` : ''}</p>
+        <PersonLine e={e} />
         <div className="kpis kpis-4">
           <Kpi icon={<Wallet size={18} />} label="Monthly pay" value={fmtAED(n(e.monthlyPay))} sub={`basic ${fmtAED(n(e.basic))}, housing ${fmtAED(n(e.housing))}`} />
           <Kpi icon={<CalendarDays size={18} />} label="Annual leave left" value={`${n(e.leaveBalance)} days`} sub={`${e.leaves.filter(l => l.status === 'Requested').length} requests waiting`} />
@@ -163,7 +171,8 @@ function EmployeePanel({ id, users, onClose, onChanged, onEdit }: { id: string; 
           <tr><td>Salary by</td><td colSpan={2} className="wrap">{e.payMethod === 'bank' ? `${e.bankName} ${e.iban}` : e.payMethod === 'card' ? `Payroll card, ${e.bankName}` : 'Cash'}{e.laborCardNo ? ` · labour card ${e.laborCardNo}` : ''}</td></tr>
         </tbody></table>
         {e.settlement && <div className="callout" data-testid="emp-settlement">Final settlement {e.settlement.docNo} on {fmtDate(e.settlement.date)}: gratuity {fmtAED(n(e.settlement.gratuity))}, leave {fmtAED(n(e.settlement.leavePay))}{n(e.settlement.advance) ? `, less advance ${fmtAED(n(e.settlement.advance))}` : ''}; paid {fmtAED(n(e.settlement.net))}.</div>}
-        {e.actions.some(a => a !== 'edit') && !step && <div className="inline-form">
+        {e.actions.includes('stop_access') && !step && <StopAccess e={e} onDone={done} />}
+        {e.actions.some(a => a !== 'edit' && a !== 'stop_access') && !step && <div className="inline-form">
           {e.actions.includes('advance') && <Btn icon={<Banknote size={15} />} onClick={() => setStep('advance')} data-testid="emp-advance-open">Give salary advance</Btn>}
           {e.actions.includes('settle') && <Btn variant="ghost" icon={<UserMinus size={15} />} onClick={() => setStep('settle')} data-testid="emp-settle-open">Final settlement</Btn>}
         </div>}
@@ -185,14 +194,38 @@ function EmployeePanel({ id, users, onClose, onChanged, onEdit }: { id: string; 
   )
 }
 
+/** Who they report to, how they sign in, what they sell and when they leave, in one line under the name. */
+function PersonLine({ e }: { e: SEmployeeDetail }) {
+  const { idx } = useApp()
+  const at = (b: 'all' | string[]) => b === 'all' ? tr('All branches') : b.map(x => idx.data.branches.find(y => y.id === x)?.name ?? x).join(', ')
+  const rows: [string, string][] = [
+    ...(e.managerName ? [[tr('Reports to'), e.managerName] as [string, string]] : []),
+    [tr('Signs in'), !e.login ? tr('No') : `${e.login.on ? '' : `${tr('Switched off')} · `}${[e.login.username, e.login.email].filter(Boolean).join(' / ')} · ${e.login.roleName} · ${at(e.login.branches)}`],
+    [tr('Sales representative'), !e.sales?.on ? tr('No') : [e.sales.code, e.sales.area, e.sales.branchId ? at([e.sales.branchId]) : tr('All branches'), n(e.sales.target) ? `${tr('Monthly target')} ${fmtAED(n(e.sales.target))}` : ''].filter(Boolean).join(' · ')],
+    ...(e.lastDay && e.status === 'Active' ? [[tr('Last working day'), fmtDate(e.lastDay)] as [string, string]] : []),
+  ]
+  return <dl className="emp-person" data-testid="emp-person">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+}
+/** Switch off the sign-in and sales setup now, asked once. The button goes once it is done. */
+function StopAccess({ e, onDone }: { e: SEmployeeDetail; onDone: () => void }) {
+  const { busy, serverAct } = useApp()
+  const [ask, setAsk] = useState(false)
+  return <div className="inline-form"><Btn variant="ghost" icon={<UserMinus size={15} />} onClick={() => setAsk(true)} data-testid="emp-stop">Stop access now</Btn>
+    {ask && <Modal title={tf('Stop access for {name}?', { name: e.name })} onClose={() => setAsk(false)} actions={<><Btn variant="danger" disabled={busy} data-testid="emp-stop-yes"
+      onClick={() => void serverAct(() => stopAccessOnServer(e.id), tf('Access stopped for {name}.', { name: e.name })).then(r => { if (r) { setAsk(false); onDone() } })}>Stop access now</Btn><Btn onClick={() => setAsk(false)}>Cancel</Btn></>}>
+      <p>{tr('They are signed out at once and can no longer sign in or be chosen as a salesman. Their record, pay and past documents stay. You can switch both on again with Edit.')}</p></Modal>}
+  </div>
+}
+
 export function ServerEmployeesPage() {
   const { idx, prefs, branchesAllowed } = useApp()
-  const [data, setData] = useState<{ rows: SEmployeeRow[]; leaveWaiting: number; canCreate: boolean; users: { id: string; name: string }[] } | null>(null)
-  const [status, setStatus] = useState<'Active' | 'Left'>('Active')
+  const [data, setData] = useState<SEmployees | null>(null)
+  const [status, setStatus] = useState<'Active' | 'Left' | 'agents'>('Active')
+  const [matching, setMatching] = useState(false), [agent, setAgent] = useState<SAgent | null>(null)
   const [dept, setDept] = useState('All')
   const [open, setOpen] = useState<string | null>(null)
-  const [form, setForm] = useState<{ initial: EmpForm; id?: string } | null>(null)
-  const reload = () => employeesOnServer(status).then(setData, () => setData({ rows: [], leaveWaiting: 0, canCreate: false, users: [] }))
+  const [form, setForm] = useState<{ initial: EmpForm; id?: string; was?: { login: SEmpLogin | null; sales: SEmpSales | null } } | null>(null)
+  const reload = () => employeesOnServer(status === 'agents' ? 'Active' : status).then(setData, () => setData({ rows: [], leaveWaiting: 0, canCreate: false, users: [], roles: [], agents: [], toMatch: 0 }))
   useEffect(() => { void reload() }, [status, idx.data])
   const rows = data?.rows ?? []
   const depts = ['All', ...new Set(rows.map(e => e.department).filter(Boolean))]
@@ -201,8 +234,10 @@ export function ServerEmployeesPage() {
   const alerts = rows.filter(e => e.docs.length)
   return (
     <div>
-      <PageHeader title="Employees" subtitle={<span className="muted">{tf(status === 'Active' ? '{n} people working. HR adds and edits people; Finance pays advances and final settlements.' : '{n} people who have left. HR adds and edits people; Finance pays advances and final settlements.', { n: rows.length })}</span>}
-        actions={data?.canCreate && !form ? <Btn variant="primary" icon={<Plus size={16} />} onClick={() => { setForm({ initial: blankEmp(firstBranch) }); setOpen(null) }} data-testid="emp-new">New employee</Btn> : undefined} />
+      <PageHeader title="Employees" subtitle={<span className="muted">{tf(status !== 'Left' ? '{n} people working. HR adds and edits people; Finance pays advances and final settlements.' : '{n} people who have left. HR adds and edits people; Finance pays advances and final settlements.', { n: rows.length })}</span>}
+        actions={data?.canCreate && !form ? <>{data.toMatch > 0 && <Btn icon={<Users size={16} />} onClick={() => setMatching(true)} data-testid="emp-match">{tf('Match people ({n})', { n: data.toMatch })}</Btn>}<Btn variant="primary" icon={<Plus size={16} />} onClick={() => { setForm({ initial: blankEmp(firstBranch) }); setOpen(null) }} data-testid="emp-new">New employee</Btn></> : undefined} />
+      {matching && <MatchPeople onClose={() => setMatching(false)} onChanged={() => void reload()} onRecord={p => { setMatching(false); setForm({ initial: { ...blankEmp(p.branchId || firstBranch), name: p.name, phone: p.phone, email: p.email, userId: p.id } }) }} />}
+      {agent && <AgentPopup agent={agent} onClose={() => setAgent(null)} onSaved={() => { setAgent(null); void reload() }} />}
       {status === 'Active' && <div className="kpis kpis-4">
         <Kpi testid="hr-headcount" label="Headcount" value={String(rows.length)} sub={`${new Set(rows.map(e => e.branchId)).size} branches`} icon={<Users size={18} />} onClick={() => setDept('All')} />
         <Kpi testid="hr-payroll" label="Monthly payroll" value={fmtAEDShort(rows.reduce((s, e) => s + n(e.monthlyPay), 0))} sub="basic plus allowances" tone="blue" icon={<Wallet size={18} />} />
@@ -213,23 +248,26 @@ export function ServerEmployeesPage() {
       {form && createPortal(<div className="drawer-wrap emp-pop" role="presentation" data-testid="emp-pop"><div className="drawer-backdrop" />
         <FocusBox className="drawer drawer-quick drawer-quick-big" label={form.id ? 'Edit employee' : 'New employee'}><div className="drawer-body">
           {/* round 7: a new employee flashes on top of the list behind their panel; an edit goes back to the panel as before */}
-          <EmployeeForm key={form.id ?? 'new'} initial={form.initial} id={form.id} users={data?.users ?? []} onClose={() => setForm(null)} onSaved={id => { if (!form.id) markCreated(id); setForm(null); setOpen(id); void reload() }}
+          <EmployeeForm key={form.id ?? 'new'} initial={form.initial} id={form.id} was={form.was} onAgent={id => { markCreated(id); setForm(null); setStatus('agents') }} users={data?.users ?? []} onClose={() => setForm(null)} onSaved={id => { if (!form.id) markCreated(id); setForm(null); setOpen(id); void reload() }}
             onAnother={id => { markCreated(id); void reload() }} />
         </div></FocusBox></div>, document.body)}
       {open && !form && <EmployeePanel id={open} users={data?.users ?? []} onClose={() => setOpen(null)} onChanged={() => void reload()}
         onEdit={e => setForm({ id: e.id, initial: { name: e.name, nationality: e.nationality, department: e.department, designation: e.designation, branchId: e.branchId, joinDate: e.joinDate, email: e.email, phone: e.phone,
           basic: String(n(e.basic)), housing: String(n(e.housing)), transport: String(n(e.transport)), other: String(n(e.other)), visaType: e.visaType, visaExpiry: e.visaExpiry, eidNo: e.eidNo, eidExpiry: e.eidExpiry, passportNo: e.passportNo,
-          passportExpiry: e.passportExpiry, laborCardNo: e.laborCardNo, payMethod: e.payMethod, bankName: e.bankName, iban: e.iban, routingCode: e.routingCode, leaveBalance: String(n(e.leaveBalance)), userId: e.userId, version: e.version } })} />}
+          passportExpiry: e.passportExpiry, laborCardNo: e.laborCardNo, payMethod: e.payMethod, bankName: e.bankName, iban: e.iban, routingCode: e.routingCode, leaveBalance: String(n(e.leaveBalance)), userId: e.userId, managerId: e.managerId, lastDay: e.lastDay, costCentre: e.costCentre, version: e.version }, was: { login: e.login, sales: e.sales } })} />}
       <div className="toolbar slim">
-        <div className="seg" role="tablist">{(['Active', 'Left'] as const).map(s => <button key={s} role="tab" aria-selected={status === s} className={status === s ? 'on' : ''} onClick={() => { setStatus(s); setOpen(null) }} data-testid={`emp-tab-${s}`}>{s === 'Active' ? 'Working' : 'Left'}</button>)}</div>
-        <div className="seg" role="tablist">{depts.map(d => <button key={d} role="tab" aria-selected={dept === d} className={dept === d ? 'on' : ''} onClick={() => setDept(d)}>{d}</button>)}</div>
+        <div className="seg" role="tablist">{(['Active', 'Left', 'agents'] as const).map(s => <button key={s} role="tab" aria-selected={status === s} className={status === s ? 'on' : ''} onClick={() => { setStatus(s); setOpen(null) }} data-testid={`emp-tab-${s}`}>{s === 'Active' ? 'Working' : s === 'Left' ? 'Left' : 'External agents'}</button>)}</div>
+        {status !== 'agents' && <div className="seg" role="tablist">{depts.map(d => <button key={d} role="tab" aria-selected={dept === d} className={dept === d ? 'on' : ''} onClick={() => setDept(d)}>{d}</button>)}</div>}
       </div>
-      <div className="card table-card" data-testid="emp-list"><DataTable tools rows={shown.map(e => ({ _id: e.id, no: e.empNo, name: e.name, designation: e.designation, department: e.department, branch: e.branchName, nationality: e.nationality, joinDate: e.joinDate,
+      {status === 'agents' ? <div className="card table-card" data-testid="agent-list"><DataTable tools rows={(data?.agents ?? []).map(a => ({ _id: a.id, code: a.code, name: a.name, area: a.area, branch: a.branchName ?? tr('All'), phone: a.phone, target: n(a.target), status: a.active ? 'Active' : 'Inactive' }))}
+        onRowClick={data?.canCreate ? r => setAgent(data.agents.find(a => a.id === r._id) ?? null) : undefined} empty={data ? tr('No outside agents. Add one with New employee, type External agent.') : 'Loading…'}
+        cols={[{ key: 'code', label: 'Code' }, { key: 'name', label: 'Name' }, { key: 'area', label: 'Area' }, { key: 'branch', label: 'Branch' }, { key: 'phone', label: 'Phone' }, { key: 'target', label: 'Monthly target', type: 'aed', total: true }, { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> }]} /></div>
+      : <div className="card table-card" data-testid="emp-list"><DataTable tools rows={shown.map(e => ({ _id: e.id, no: e.empNo, name: e.name, designation: e.designation, department: e.department, access: [e.signsIn ? tr('Signs in') : '', e.sells ? tr('Sales') : ''].filter(Boolean).join(' · '), branch: e.branchName, nationality: e.nationality, joinDate: e.joinDate,
           pay: n(e.monthlyPay), status: e.status === 'Left' ? 'Left' : e.onLeave ? 'On leave' : 'Active', docs: e.docs[0] ? docText(e.docs[0]) : e.missingDocs.length ? tf('{list}: date missing', { list: e.missingDocs.map(d => tr(d)).join(', ') }) : '', urgent: !!e.docs[0] && e.docs[0].days < 15 }))}
         onRowClick={r => { setOpen(String(r._id)); setForm(null) }} empty={data ? 'No employees here.' : 'Loading…'}
-        cols={[{ key: 'no', label: 'No.' }, { key: 'name', label: 'Name', render: r => <span data-rec={`employee:${r._id}`}>{String(r.name)}</span> }, { key: 'designation', label: 'Designation' }, { key: 'department', label: 'Department' }, { key: 'branch', label: 'Branch' }, { key: 'nationality', label: 'Nationality' },
+        cols={[{ key: 'no', label: 'No.' }, { key: 'name', label: 'Name', render: r => <span data-rec={`employee:${r._id}`}>{String(r.name)}</span> }, { key: 'designation', label: 'Designation' }, { key: 'department', label: 'Department' }, { key: 'branch', label: 'Branch' }, { key: 'access', label: 'Access' }, { key: 'nationality', label: 'Nationality' },
           { key: 'joinDate', label: 'Joined', type: 'date' }, { key: 'pay', label: 'Monthly pay', type: 'aed', total: true }, { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> },
-          { key: 'docs', label: 'Documents', render: r => r.docs ? <Badge tone={r.urgent ? 'red' : 'amber'}>{String(r.docs)}</Badge> : <span className="muted">OK</span> }]} /></div>
+          { key: 'docs', label: 'Documents', render: r => r.docs ? <Badge tone={r.urgent ? 'red' : 'amber'}>{String(r.docs)}</Badge> : <span className="muted">OK</span> }]} /></div>}
       <HrNote />
     </div>
   )

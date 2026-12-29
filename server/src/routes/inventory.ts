@@ -8,7 +8,7 @@ import { audit } from '../audit.js'
 import { requirePerm, requireBranch, canBranch, can, screenCan, seesStockCost, notFound, badRequest, conflict, forbidden, type Principal } from '../access.js'
 import { nextDocNo } from '../numbering.js'
 import { D, r2, parseDec, Decimal } from '../money.js'
-import { postJournal, type PostLine } from '../ledger.js'
+import { postJournal, projectCostCentre, type PostLine } from '../ledger.js'
 import { itemPosting } from '../itemLedger.js'
 import { stockIn, stockOut, stockItem, warehouse, writeOffInTransit, checkQty, currentCost, today } from '../stock.js'
 import { checkListValue } from '../lists.js'
@@ -192,7 +192,8 @@ export async function postAdjustment(tx: Tx, p: Principal, b: AdjBody, ip: strin
     const own = led.to('stock_adjust', sku)
     return contraAcc && (chosen || !own.account) ? { account: contraAcc } : own
   }
-  const iccs = led.costCentres
+  // goods issued to a project belong to it, whatever cost centre the item has
+  const iccs = b.projectId ? new Map<string, string>() : led.costCentres
   const jl: PostLine[] = []
   let n = 0
   for (const l of [...b.lines].sort(bySku)) {
@@ -214,7 +215,7 @@ export async function postAdjustment(tx: Tx, p: Principal, b: AdjBody, ip: strin
       [p.companyId, id, ++n, l.sku, l.qty.toFixed(4), unit.toFixed(4), l.description ?? ''])
   }
   const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId: w.branchId, sourceType: 'adjustment', sourceId: id,
-    narration: `${b.reason === 'opening' ? 'Opening stock' : 'Stock adjustment'} ${docNo} at ${w.name}`, lines: jl })
+    narration: `${b.reason === 'opening' ? 'Opening stock' : 'Stock adjustment'} ${docNo} at ${w.name}`, costCentre: await projectCostCentre(tx, p.companyId, b.projectId), lines: jl })
   await audit(tx, p, 'post', 'adjustment', id, null, { docNo, wh: b.wh, reason: b.reason, lines: b.lines.map(l => ({ sku: l.sku, qty: l.qty.toFixed() })) }, ip)
   return { id, docNo, journal: j?.docNo ?? null }
 }

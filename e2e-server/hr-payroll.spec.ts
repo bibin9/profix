@@ -29,7 +29,7 @@ test('employees: HR adds a new accountant with the WPS details; Finance pays a s
   await page.getByTestId('emp-new').click()
   await page.getByTestId('emp-name').fill('Fatima Noor')
   await page.getByTestId('emp-nationality').fill('Pakistani')
-  await page.getByTestId('emp-department').fill('Finance')
+  await page.getByTestId('emp-department').selectOption({ label: '+ New department…' }); await page.getByTestId('dept-new-name').fill('Finance'); await page.getByTestId('dept-new-save').click(); await expect(page.getByTestId('emp-department')).toHaveValue('Finance')
   await page.getByTestId('emp-designation').fill('Accountant')
   await page.getByTestId('emp-branch').selectOption('BR-AUH')
   await page.getByTestId('emp-join').fill(`${M}-01`)
