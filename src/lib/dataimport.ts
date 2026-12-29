@@ -645,6 +645,7 @@ export function applyRows(d: Data, kind: ImportKind, rows: CheckedRow[], o: Impo
     for (const r of ok) at(r, () => {
       const v = r.values, name = v.name.trim().replace(/\s+/g, ' '), g = findGroup(d, v.group)!
       const a = (v.code ? d.accounts.find(x => x.code === v.code.trim()) : undefined) ?? d.accounts.find(x => lc(x.name) === lc(name))
+      if (a && a.type !== g.type) fail(`${a.name} is under ${a.type.toLowerCase()} groups. To move it to ${g.name}, change its group in Chart of Accounts.`)
       if (a) { updateAccount(d, a.code, a.system ? { groupId: g.id } : { name, groupId: g.id }); res.updated++; res.refs.push(a.code); return }
       const code = v.code?.trim() || nextCode(d, g.type, taken)
       taken.add(code)

@@ -105,4 +105,13 @@ export const FORMS26_AR: Record<string, string> = {
   'Head Office (default)': 'المكتب الرئيسي (افتراضي)', 'Head office': 'المكتب الرئيسي', 'Choose an order…': 'اختر أمراً…', 'Choose a quotation…': 'اختر عرض سعر…', 'None (agent)': 'بلا (وكيل)', 'Choose item…': 'اختر صنفاً…',
   'Already booked (from a bill)': 'مقيّد مسبقاً (من فاتورة شراء)', 'Choose an approval': 'اختر موافقة', 'All currencies': 'كل العملات', 'No templates yet': 'لا توجد قوالب بعد', 'All my warehouses': 'كل مستودعاتي',
   'Not a system user': 'ليس مستخدماً للنظام', 'All salesmen': 'كل المندوبين', 'General advance': 'دفعة مقدمة عامة', Default: 'افتراضي',
+  // moving a ledger to any group (29 Dec)
+  'Follows the group it is under.': 'تتبع المجموعة التي يندرج تحتها.',
+  'Any group. The nature follows the group you choose.': 'أي مجموعة. تتبع الطبيعة المجموعة التي تختارها.',
+  'Any group. Its sub-groups and accounts move with it.': 'أي مجموعة. تنتقل معها مجموعاتها الفرعية وحساباتها.',
+  '{name} changes from {from} to {to}. Reports for every period, past ones too, will show it there.': 'يتغير {name} من {from} إلى {to}. ستظهره تقارير كل الفترات هناك، بما فيها السابقة.',
+  '{name} and its accounts ({n}) change from {from} to {to}. Reports for every period, past ones too, will show them there.': 'تتغير {name} والحسابات التي فيها ({n}) من {from} إلى {to}. ستظهرها تقارير كل الفترات هناك، بما فيها السابقة.',
+  '{name} is a bank or cash account, so it stays under an asset group.': '{name} حساب بنك أو نقد، لذلك يبقى تحت مجموعة أصول.',
+  '{name} holds a balance PROfix keeps from your documents, so it stays under an asset, liability or equity group.': 'يحمل {name} رصيداً يحتفظ به PROfix من مستنداتك، لذلك يبقى تحت مجموعة أصول أو خصوم أو حقوق ملكية.',
+  '{name} holds entries of items, so it stays under groups of its own nature.': 'يحمل {name} قيود أصناف، لذلك يبقى تحت مجموعات من نفس طبيعته.',
 }
