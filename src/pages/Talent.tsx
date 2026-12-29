@@ -84,9 +84,9 @@ export function RecruitmentPage() {
           void run(dd => { id = addOpening(dd, p, user.id).id }, async () => { id = (await jobOnServer(p)).id }, 'Job opening created.').then(done => { if (done) { setNewJob(false); setJobId(id); setSel(null) } }) }} data-testid="rec-job-save">{edJob ? 'Save changes' : 'Create opening'}</Btn><Btn onClick={closeJob}>Cancel</Btn></div>
       </Section>}
 
-      <div className="toolbar slim">
+      {jobs.length > 0 && <div className="toolbar slim">
         <div className="seg" role="tablist" aria-label={tAttr('Job openings')}>{jobs.map(o => <button key={o.id} role="tab" aria-selected={o.id === jobId} className={o.id === jobId ? 'on' : ''} onClick={() => { closeJob(); closeApp(); setJobId(o.id); setSel(null) }} data-testid={`rec-job-${o.no}`}>{o.title} <span className="muted">· {o.status}</span></button>)}</div>
-      </div>
+      </div>}
 
       {job && <Section del={{ type: 'job_opening', id: job.id, onDeleted: () => setJobId('') }} edit={canEdit && server && !edJob && (job.status === 'Open' || job.status === 'On hold') && <Btn icon={<Pencil size={15} />} onClick={() => editJob(job)} data-testid="rec-job-edit">Edit</Btn>} title={<>{job.no} · {job.title} <Badge tone={job.status === 'Open' ? 'green' : job.status === 'Filled' ? 'teal' : 'neutral'}>{job.status}</Badge></>}
         actions={canEdit ? <>

@@ -73,6 +73,6 @@ test('statement tabs on a phone: smaller, chosen one in view, edge fades while m
   assert.match(r14, /\.fs-tabs button \{ padding: 7px 12px; font-size: 14px;/)
   assert.match(r14, /\.fs-tabs\.more-after \{/)
   assert.match(r14, /\[dir="rtl"\] \.fs-tabs\.more-after/)
-  assert.match(fs, /scrollIntoView\?\.\(\{ block: 'nearest', inline: 'nearest' \}\)/)
+  assert.match(fs, /scrollIntoView\?\.\(\{ block: 'nearest', inline: 'center' \}\)/)
   assert.match(fs, /className=\{moreAfter \? 'fs-tabs more-after' : 'fs-tabs'\}/)
 })
