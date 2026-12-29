@@ -129,6 +129,27 @@ export async function reportRoutes(app: FastifyInstance) {
     if (q.from > q.to) throw badRequest('The period starts after it ends.')
     return withCompany(db, p.companyId, tx => vatBoxDocuments(tx, p.companyId, q.from, q.to, q.box, q.emirate))
   })
+
+  /** 29 Dec (Delmon's required reports): every document in the return's figures, by its side and VAT rate. Output adds up to
+   *  box 12 and input to box 13; reverse charge is in both, as in the return. */
+  app.get('/reports/vat-transactions', async req => {
+    const p = me(req)
+    requirePerm(p, 'finance', 'view')
+    if (p.branches !== 'all') throw forbidden('The VAT return covers every branch, so it needs access to all of them.')
+    const q = z.object({ from: dateStr, to: dateStr }).parse(req.query)
+    if (q.from > q.to) throw badRequest('The period starts after it ends.')
+    return withCompany(db, p.companyId, async tx => {
+      type Line = { kind: string; branch: string; doc: string; doc_id: string; doc_no: string; doc_date: string; party: string | null; trn: string | null; net: string; vat: string }
+      const read = async (src: string, tax: string) => (await tx.query<Line>(
+        `SELECT ${tax} AS kind, coalesce(b.name, '') AS branch, x.doc, x.doc_id, x.doc_no, to_char(x.doc_date,'YYYY-MM-DD') AS doc_date, coalesce(p.name, x.peer) AS party, p.trn, sum(x.net) AS net, sum(x.vat) AS vat
+           FROM (${src}) x LEFT JOIN branch b ON b.company_id=$1 AND b.id=x.branch_id LEFT JOIN party p ON p.company_id=$1 AND p.id=x.party_id
+           ${tax === 't.kind' ? 'JOIN tax_code t ON t.company_id=$1 AND t.code=x.tax_code' : ''}
+          GROUP BY 1, 2, 3, 4, 5, 6, 7, 8 ORDER BY 6 DESC, 5 DESC`, [p.companyId, q.from, q.to])).rows
+      const row = (side: 'output' | 'input') => (r: Line) => ({ side, kind: r.kind, doc: r.doc, id: r.doc_id, docNo: r.doc_no, date: r.doc_date, party: r.party ?? '', trn: r.trn ?? '', branch: r.branch, amount: f2(D(r.net)), vat: f2(r.kind === 'zero' || r.kind === 'exempt' ? D(0) : D(r.vat)) })
+      const buys = await read(VAT_BUYS, 'x.kind')
+      return { from: q.from, to: q.to, rows: [...(await read(VAT_SALES, 't.kind')).map(row('output')), ...buys.filter(r => r.kind === 'reverse').map(row('output')), ...buys.map(row('input'))] }
+    })
+  })
 }
 
 /** Every VAT line of a period with the document it comes from ($1 company, $2 from, $3 to). The return adds these up, and a
