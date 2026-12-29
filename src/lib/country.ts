@@ -17,7 +17,7 @@ export interface CountryPack {
   /** Screens that exist only for this country's rules, as module:page. */
   only: string[]
 }
-const UAE_ONLY = ['finance:vat', 'finance:corporate-tax', 'finance:einvoicing']
+const UAE_ONLY = ['finance:vat', 'finance:vat-transactions', 'finance:corporate-tax', 'finance:einvoicing']
 
 export const COUNTRY_PACKS: CountryPack[] = [
   { id: 'ae', name: 'United Arab Emirates', flag: '🇦🇪', currency: 'AED', depth: 'full',

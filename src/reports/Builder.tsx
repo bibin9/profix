@@ -10,7 +10,7 @@ import { useApp } from '../lib/store'
 import type { Agg, ModuleId, ReportFolder } from '../lib/types'
 import { addReportFolderOnServer, saveCustomReportOnServer } from '../lib/server'
 import { foldersFor, seen } from './savedReportList'
-import { openSavedTab } from './mis/catalog'
+import { openSavedTab, sectionsOf } from './mis/catalog'
 import { SavedReports } from './SavedReports'
 import { findReports } from '../lib/reportSearch'
 import { DataTable, toCsv, type Col, type Sort } from '../components/DataTable'
@@ -18,13 +18,15 @@ import { Btn, EmptyState, Modal, PageHeader, Section } from '../components/ui'
 import { downloadText, fmtAED, fmtAEDShort, fmtQty, today, uid, cx } from '../lib/util'
 import { useChartMotion } from '../lib/motion'
 import { ReportViz } from './rx/ReportViz'
-import { aboutField, BUILDER_KEY as KEY, builderStart, groupableOf, LIBRARY, withKind, MATRIX_MAX_COLS, MONTHS, reportsInGroup, SOURCES, builderLink, isNumeric, runSpec, sourceById, type BuilderSpec, type Cond, type LibEntry, type Op } from './reportBuilder'
+import { aboutField, BUILDER_KEY as KEY, builderStart, groupableOf, LIBRARY, withKind, MATRIX_MAX_COLS, MONTHS, presetOpens, reportsInGroup, SOURCES, openReport, READY_KEY, isNumeric, runSpec, sourceById, sourceFor, type BuilderSpec, type Cond, type Field, type LibEntry, type Op, type Row, type Source } from './reportBuilder'
 import { outTable, tableXlsx } from './outTable'
+import { DrillPanel, drillOf, soleDoc, type Drill } from './DrillPanel'
+import { NewestNote } from '../components/NewestNote'
 import { downloadBytes } from '../lib/xlsx'
 import { REPORT_GROUPS, reportGroupLabel } from '../lib/transactions'
 import { PageExport } from '../components/ExportMenu'
 import { useOnReportBar } from '../lib/exportActions'
-import { SlideSide, SlideTab, useSlide } from '../components/Slide'
+import { SlideBar, SlideSide, SlideTab, useSlide } from '../components/Slide'
 import { FullViewButton } from '../components/FullView'
 import { BuilderStart } from './BuilderStart'
 import { lineH, mostLines, WrapTick } from './charts/WrapTick'
@@ -65,10 +67,15 @@ export function ReportBuilder() {
   const side = useSlide(undefined, view === 'steps')
   // 24 Dec: a first page (name, kind, what it is about), then the steps, then the finished report on the whole page
   const begun = () => !!ss.get(KEY)
-  const [stage, setStage] = useState<'start' | 'steps' | 'result'>(() => (begun() ? 'steps' : 'start'))
+  // 29 Dec: a ready-made report of the library opens on its figures; Steps beside it changes it
+  const firstStage = () => (!begun() ? 'start' as const : ss.get(READY_KEY) ? 'result' as const : 'steps' as const)
+  const [stage, setStage] = useState<'start' | 'steps' | 'result'>(firstStage)
   const [fresh, setFresh] = useState(() => !begun())
-  useEffect(() => { const h = () => { setSpecRaw(initial()); setFresh(!begun()); setStage(begun() ? 'steps' : 'start'); setOpenSteps([1]) }; window.addEventListener('qanat-builder', h); return () => window.removeEventListener('qanat-builder', h) }, [])
-  const src = sourceById(spec.source)
+  useEffect(() => { const h = () => { setSpecRaw(initial()); setFresh(!begun()); setStage(firstStage()); setOpenSteps([1]) }; window.addEventListener('qanat-builder', h); return () => window.removeEventListener('qanat-builder', h) }, [])
+  const src = sourceFor(idx, spec.source)
+  // 29 Dec: from a figure in a two-level, month-wise or matrix report, or the total, to the documents behind it
+  const [behind, setBehind] = useState<Drill | null>(null)
+  const goBehind = (d: Drill | null) => { const one = soleDoc(d); if (one) openDrawer(one); else setBehind(d) }
   const out = useMemo(() => (src ? runSpec(idx, spec) : null), [idx, spec, src])
   const onBar = useOnReportBar()
   // round 6: the draw-in always ends with the chart drawn (hard stop), and starts again only when a figure changes
@@ -180,7 +187,8 @@ export function ReportBuilder() {
     if (act(d => { if (nf) d.reportFolders = [...(d.reportFolders ?? []), nf]; d.customReports = [...(d.customReports ?? []).filter(r => r.id !== id), n] }, said)) { setSpec(() => n); showIt() }
     setSaving(false)
   }
-  const drill = (g: string) => setSpec(s => ({ ...s, groupBy: '', thenBy: [], chart: 'none', conds: [...s.conds, { field: s.groupBy, op: '=', value: g === '(blank)' ? '' : g }] }))
+  // a group opens as its own records; against an earlier period, over the dates the report shows
+  const drill = (g: string) => setSpec(s => ({ ...s, ...(out.compare ? { from: out.compare.from, to: out.compare.to } : {}), compare: null, top: undefined, groupBy: '', thenBy: [], chart: 'none', conds: [...s.conds, { field: s.groupBy, op: '=', value: g === '(blank)' ? '' : g }] }))
   const fields = src.fields.filter(f => !fq || f.label.toLowerCase().includes(fq.toLowerCase()))
 
   // ---- the step-by-step layout (20 Dec) ----
@@ -213,12 +221,12 @@ export function ReportBuilder() {
       <b>{tf('Step {n}', { n })}: {tAria(title)}</b>{!openSteps.includes(n) && <span className="small muted rb-step-sum">{stepSummary[n]}</span>}
       <span className="rb-step-pm" aria-hidden>{openSteps.includes(n) ? <Minus size={14} /> : <Plus size={14} />}</span>
     </button>)
-  const starting = view === 'steps' && stage === 'start', result = view === 'steps' && stage === 'result'
+  const starting = view === 'steps' && stage === 'start', result = stage === 'result'
   const top = () => requestAnimationFrame(() => document.querySelector('.report.builder')?.scrollIntoView({ block: 'start' }))
   /** Run report: the steps slide away and the report takes the whole page. */
   const run = () => { setOpenSteps([]); setStage('result'); top() }
   /** The tab beside the finished report: back to the steps, as they were left. */
-  const backToSteps = () => { setStage('steps'); top() }
+  const backToSteps = () => { ss.remove(READY_KEY); setStage('steps'); top() }
   const begin = (p: { name: string; kind: Parameters<typeof withKind>[1]; source: string }) => {
     // the same list keeps its columns and filters; another list, or a new report, starts from that list's own columns
     setSpec(s2 => withKind({ ...(fresh || s2.source !== p.source ? { ...blank(p.source), ...(fresh ? {} : { id: s2.id, version: s2.version, createdBy: s2.createdBy, createdAt: s2.createdAt, visibility: s2.visibility, folderId: s2.folderId, from: s2.from, to: s2.to }) } : s2), name: p.name }, p.kind))
@@ -280,6 +288,7 @@ export function ReportBuilder() {
           {levels.length > 0 && <div className="rb-seg" role="radiogroup" aria-label={tAria('Layout')}>
             <label className="check"><input type="radio" name="rb-s-layout" checked={!spec.detail} onChange={() => setSpec(s2 => ({ ...s2, detail: false }))} data-testid="rb-s-summary" /> {tAria('Totals only')}</label>
             <label className="check"><input type="radio" name="rb-s-layout" checked={!!spec.detail} onChange={() => setSpec(s2 => ({ ...s2, detail: true }))} data-testid="rb-s-detailed" /> {tAria('Records under each group')}</label></div>}
+          <TopCompare spec={spec} levels={levels.length} dated={!!src.dateField} onChange={p => setSpec(s2 => ({ ...s2, ...p }))} testid="rb-s" />
         </div>}
       </section>
       <section className={cx('rb-step', openSteps.includes(4) && 'open')} data-testid="rb-step-4">
@@ -334,7 +343,8 @@ export function ReportBuilder() {
           <Btn icon={<Save size={16} />} variant="primary" onClick={() => setSaving(true)} data-testid="rb-save">Save</Btn>
           <PageExport own={files} allow={can('reports', 'export')} onBar={onBar} testid="rb-export" />
           <Btn perm={['reports', 'export']} icon={<Printer size={16} />} onClick={() => window.print()}>Print</Btn>
-          <Btn icon={<Mail size={16} />} onClick={email} data-testid="rb-email">Email</Btn>
+          {/* the bar above has Email with the files attached; without the right to export, the summary alone goes as before */}
+          {!onBar && <Btn icon={<Mail size={16} />} onClick={email} data-testid="rb-email">Email</Btn>}
           <FullViewButton testid="rb-full-view" />
         </>} />
       <div className="print-header">
@@ -380,7 +390,8 @@ export function ReportBuilder() {
             <button type="button" className={cx('rb-viewbtn', view === 'design' && 'on')} aria-pressed={view === 'design'} onClick={() => setView('design')} data-testid="rb-view-design">{tAria('Drag and drop')}</button>
           </div>}
           {view === 'steps' && !result && stepsCard}
-          {view === 'design' && <div className="card rb-design" data-testid="rb-design">
+          {result && <ReadFilters src={src} spec={spec} rows={() => src.rows(idx)} onChange={p => setSpec(s2 => ({ ...s2, ...p }))} />}
+          {view === 'design' && !result && <div className="card rb-design" data-testid="rb-design">
             <div className={cx('rb-zone', over === 'columns' && 'over')} {...zoneProps('columns')} data-testid="rb-zone-columns">
               <div className="rb-zone-head"><Columns3 size={14} aria-hidden /><b>Columns</b><span className="small muted">in this order</span></div>
               <div className="rb-chips">{spec.columns.map((k, i) => chip('columns', k, i, null, () => toggleCol(k, false)))}
@@ -399,6 +410,7 @@ export function ReportBuilder() {
                   <option value="none">No chart</option><option value="bar">Bar chart</option><option value="line">Line chart</option><option value="pie">Pie chart</option></select>}
                 {levels.length > 0 && spec.chart !== 'none' && <select className="rb-add" value={firstNum ? firstNum.key : 'count'} onChange={e => setSpec(s => ({ ...s, chartOf: e.target.value }))} aria-label={tAria('Chart shows')} data-testid="rb-chart-of">
                   {out.sumFields.map(f => <option key={f.key} value={f.key}>{tAria('Chart')}: {f.label}</option>)}<option value="count">{tAria('Chart')}: {tAria('Count')}</option></select>}</div>
+              <TopCompare spec={spec} levels={levels.length} dated={!!src.dateField} onChange={p => setSpec(s2 => ({ ...s2, ...p }))} testid="rb" />
             </div>
             <div className={cx('rb-zone', over === 'values' && 'over')} {...zoneProps('values')} data-testid="rb-footer">
               <div className="rb-zone-head"><Sigma size={14} aria-hidden /><b>Values</b><span className="small muted">totals in groups and the footer</span></div>
@@ -464,12 +476,15 @@ export function ReportBuilder() {
             </details>}
           </div>}
 
+          {src.newest && <NewestNote list={src.newest} held={new Set(src.rows(idx).map(r => r._open?.id)).size} />}
           <div className="chips" role="group" aria-label={tAria('Applied filters')} id="rb-result">
             <span className="chip">{src.label}</span>
             {(spec.from || spec.to) && <span className="chip">{spec.from ?? '…'} – {spec.to ?? '…'}<button aria-label={tAria('Clear dates')} onClick={() => setSpec(s => ({ ...s, from: undefined, to: undefined }))}><X size={13} /></button></span>}
             {spec.conds.filter(c => c.value !== '' || c.op === '=' || c.op === '!=').map((c, i) => <span key={i} className="chip chip-teal">{fmap.get(c.field)?.label} {OPS.find(o => o.op === c.op)?.label} {c.value || '(blank)'}</span>)}
             {gField && <span className="chip">Grouped by {out.levels.map(l => l.label).join(' › ')}{spec.detail ? ', detailed' : ''}</span>}
             {out.matrix && <span className="chip" data-testid="rb-matrix-chip">{tf('Matrix: {rows} by {cols}', { rows: out.matrix.rows.label, cols: out.matrix.cols.label })}</span>}
+            {!!spec.top && !out.pivot && !out.matrix && !out.flat && <span className="chip" data-testid="rb-top-chip">{tf('Top {n}', { n: spec.top })}<button aria-label={tAria('Show all')} onClick={() => setSpec(s => ({ ...s, top: undefined }))}><X size={13} /></button></span>}
+            {out.compare && <span className="chip" data-testid="rb-compare-chip">{tf('{from} to {to}, against {what}', { from: out.compare.from, to: out.compare.to, what: tAria(out.compare.label).toLowerCase() })}</span>}
             {out.pivot && !out.matrix && <span className="chip">Month wise{out.pivot.by ? ` by ${out.pivot.by.label}` : ''}, {out.pivot.measure.label}</span>}
             <span className="chips-count" data-testid="rb-count">{out.rows.length} {out.rows.length === 1 ? 'record' : 'records'}{gField ? ` in ${groupRows.length} groups` : ''}</span>
           </div>
@@ -498,15 +513,31 @@ export function ReportBuilder() {
           <div className="card table-card" data-testid="rb-table">
             <DataTable cols={tableCols} rows={tableRows} sort={table.kind === 'levels' ? null : sort} onSort={table.kind === 'levels' ? undefined : setSort} caption={title}
               highlight={table.bold}
-              onRowClick={table.kind === 'groups' ? r => drill(String(r.group)) : table.kind === 'pivot' || table.kind === 'matrix' ? undefined : r => { if (table.clickable(r) && r._open) openDrawer(r._open) }}
+              onRowClick={table.kind === 'groups' ? r => drill(String(r.group)) : table.kind === 'pivot' || table.kind === 'matrix' ? r => goBehind(drillOf(out, r, title, src.dateField)) : r => { if (r._path) goBehind(drillOf(out, r, title, src.dateField)); else if (table.clickable(r) && r._open) openDrawer(r._open) }}
               empty={spec.columns.length ? 'No records match. Loosen a filter or widen the dates.' : 'Tick at least one column.'} />
           </div>
           {table.kind === 'groups' && <p className="small muted">Click a group to see its records.</p>}
+          {tableRows.length > 0 && (table.kind === 'levels' || table.kind === 'pivot' || table.kind === 'matrix') && <p className="small muted" data-testid="rb-drill-hint">{tAria('Click a line to see the documents behind it.')}</p>}
         </section>
       </div>}
+      {behind && <DrillPanel of={behind} src={src} show={out.pivot ? [out.pivot.measure.key] : out.matrix?.measure ? [out.matrix.measure.key] : spec.columns} onClose={() => setBehind(null)} />}
       {saving && <SaveModal initial={spec.name} existing={!!spec.id} visibility={spec.visibility ?? (canShare ? 'global' : 'private')} canShare={canShare} folders={seen(idx.data.reportFolders, user.id)} folderId={spec.folderId} onClose={() => setSaving(false)} onSave={(n, a, v, f) => void save(n, a, v, f)} />}
     </div>
   )
+}
+
+/** 29 Dec: how many groups to keep, and an earlier period to set each beside. Both work on one level of totals only. */
+function TopCompare({ spec, levels, dated, onChange, testid }: { spec: BuilderSpec; levels: number; dated: boolean; onChange: (p: Partial<BuilderSpec>) => void; testid: string }) {
+  if (spec.pivot || spec.matrix || levels > 1 || (levels && spec.detail)) return null
+  return (
+    <div className="rb-s-dates rb-topcmp">
+      <label className="field"><FieldLabel text="Show" />
+        <select value={spec.top ?? ''} onChange={e => onChange({ top: Number(e.target.value) || undefined })} data-testid={`${testid}-top`}>
+          <option value="">{tAria('All')}</option>{[...new Set([5, 10, 20, 50, 100, ...(spec.top ? [spec.top] : [])])].sort((a, b) => a - b).map(n => <option key={n} value={n}>{tf('Top {n}', { n })}</option>)}</select></label>
+      {levels === 1 && dated && <label className="field"><FieldLabel text="Compare with" />
+        <select value={spec.compare ?? ''} onChange={e => onChange({ compare: (e.target.value || null) as BuilderSpec['compare'] })} data-testid={`${testid}-compare`}>
+          <option value="">{tAria('Nothing')}</option><option value="last-year">{tAria('Same period last year')}</option><option value="previous">{tAria('The period before')}</option></select></label>}
+    </div>)
 }
 
 function CondValue({ rows, spec, cond, type, onChange, testId }: { rows: Record<string, unknown>[]; spec: BuilderSpec; cond: Cond; type?: string; onChange: (v: string) => void; testId: string }) {
@@ -555,7 +586,7 @@ const NEW_FOLDER = '__new'
 
 /** Every standard report, grouped like ERPNext's report list, plus the company's saved reports. */
 export function ReportLibrary() {
-  const { can, available, navigate, allPagesOf } = useApp()
+  const { can, available, navigate, allPagesOf, idx } = useApp()
   const [q, setQ] = useState('')
   const [more, setMore] = useState<string[]>([])
   const ok = (m: ModuleId) => available(m) && can(m, 'view')
@@ -563,11 +594,11 @@ export function ReportLibrary() {
   const openEntry = (e: LibEntry) => {
     const t = e.target
     if ('page' in t) navigate({ module: t.page[0], page: t.page[1] })
-    else if ('preset' in t) builderLink({ ...t.preset, name: e.name })
+    else if ('preset' in t) openReport({ ...t.preset, name: e.name })
   }
   // counts come from the same areas and entries the page shows: an entry that is "later" or switched off is not ready (UAT-003)
   const isReady = (e: LibEntry) => !('later' in e.target) && !('page' in e.target && !pageOk(e.target.page[0], e.target.page[1]))
-  const areas = LIBRARY.filter(a => ok(a.module))
+  const areas = LIBRARY.filter(a => ok(a.module)).map(a => ({ ...a, reports: a.reports.filter(e => presetOpens(e.target, ok, idx.data)) })).filter(a => a.reports.length)
   // 26 Dec: found word by word (lib/reportSearch), over every area at once
   const found = new Set(findReports(areas.flatMap(a => a.reports), q, e => ({ name: e.name, rest: `${e.erp ?? ''} ${e.what}` })))
   const match = (e: LibEntry) => found.has(e)
@@ -589,8 +620,10 @@ export function ReportLibrary() {
           return (
             <section key={a.area} className="card lib-area" data-testid={`lib-area-${a.module}`}>
               <h3>{a.area} <span className="small muted" data-testid={`lib-area-count-${a.module}`}>{all.filter(isReady).length} ready{all.some(r => !isReady(r)) ? ` · ${all.filter(r => !isReady(r)).length} off` : ''}</span></h3>
+              {(folded || q || all.length <= MAIN_REPORTS + 1 ? [{ subject: '', entries: list }] : sectionsOf(list, () => a.area)).map(x => <div key={x.subject} className="lib-sec">
+              {x.subject && <h4 className="lib-sub">{tAria(x.subject)}</h4>}
               <ul className="lib-list">
-                {list.map(e => {
+                {x.entries.map(e => {
                   const later = 'later' in e.target ? e.target.later : ''
                   const blocked = 'page' in e.target && !pageOk(e.target.page[0], e.target.page[1])
                   return (
@@ -601,7 +634,7 @@ export function ReportLibrary() {
                       {later ? <span className="tag">{later}</span> : blocked ? <span className="tag">Off</span> : 'preset' in e.target ? <span className="tag tag-teal">Builder</span> : <Download size={0} aria-hidden />}
                     </li>)
                 })}
-              </ul>
+              </ul></div>)}
               {!q && all.length > MAIN_REPORTS + 1 && <button className="link small lib-more" onClick={() => setMore(m => m.includes(a.area) ? m.filter(x => x !== a.area) : [...m, a.area])} aria-expanded={!folded} data-testid={`lib-more-${a.module}`}>
                 {folded ? <><ChevronDown size={14} /> More reports ({all.length - MAIN_REPORTS})</> : <><ChevronUp size={14} /> Fewer</>}</button>}
             </section>
@@ -612,22 +645,46 @@ export function ReportLibrary() {
   )
 }
 
+/** Who and what a report can be narrowed to while reading it. */
+const READ_BY = ['customer', 'supplier', 'party', 'salesman', 'owner', 'employee', 'item', 'brand', 'category', 'warehouse', 'branch']
+/** 29 Dec (Delmon's required reports): the dates and the customer, supplier, item, brand and salesman of a finished report,
+ *  above its figures. Each box finds any part of the name; other filters stay in the steps. */
+function ReadFilters({ src, spec, rows, onChange }: { src: Source; spec: BuilderSpec; rows: () => Row[]; onChange: (p: Partial<BuilderSpec>) => void }) {
+  const fields = READ_BY.map(k => src.fields.find(f => f.key === k)).filter((f): f is Field => !!f)
+  const all = useMemo(rows, [src]) // eslint-disable-line react-hooks/exhaustive-deps
+  if (!src.dateField && !fields.length) return null
+  // on a phone the figures come first; Filters above them opens the boxes
+  const phone = window.matchMedia('(max-width: 760px)').matches
+  const mine = (c: Cond, k: string) => c.field === k && c.op === 'contains'
+  const put = (k: string, value: string) => onChange({ conds: value ? (spec.conds.some(c => mine(c, k)) ? spec.conds.map(c => (mine(c, k) ? { ...c, value } : c)) : [...spec.conds, { field: k, op: 'contains', value }]) : spec.conds.filter(c => !mine(c, k)) })
+  return (
+    <SlideBar testid="rb-read" away={phone}><div className="card sr-filters no-print" data-testid="rb-read">
+      {src.dateField && <>
+        <label className="field"><FieldLabel text="From" /><input type="date" value={spec.from ?? ''} max={spec.to} onChange={e => onChange({ from: e.target.value || undefined })} data-testid="rb-r-from" /></label>
+        <label className="field"><FieldLabel text="To" /><input type="date" value={spec.to ?? ''} min={spec.from} onChange={e => onChange({ to: e.target.value || undefined })} data-testid="rb-r-to" /></label>
+        <DateSlicer from={spec.from ?? ''} to={spec.to ?? ''} onChange={(a, b) => onChange({ from: a || undefined, to: b || undefined })} /></>}
+      {fields.map(f => <label key={f.key} className="field"><FieldLabel text={f.label} />
+        <input list={`rb-r-list-${f.key}`} value={spec.conds.find(c => mine(c, f.key))?.value ?? ''} placeholder={tAttr('All')} onChange={e => put(f.key, e.target.value)} data-testid={`rb-r-${f.key}`} />
+        <datalist id={`rb-r-list-${f.key}`}>{[...new Set(all.map(r => String(r[f.key] ?? '')).filter(Boolean))].sort().slice(0, 300).map(v => <option key={v} value={v} />)}</datalist></label>)}
+    </div></SlideBar>)
+}
+
 /** How many reports each area or group shows before "More". */
 const MAIN_REPORTS = 6
 
 /** Reports › Sales reports (or Purchase, Inventory…): the group's main reports first, the rest under More, like the Transactions groups. */
 export function ReportGroupPage({ group }: { group: string }) {
-  const { can, available, navigate, allPagesOf } = useApp()
+  const { can, available, navigate, allPagesOf, idx } = useApp()
   const [q, setQ] = useState('')
   const [all, setAll] = useState(false)
   const g = REPORT_GROUPS.find(x => x.id === group)
   const ok = (m: ModuleId) => available(m) && can(m, 'view')
   const pageOk = (m: ModuleId, p: string) => ok(m) || m === 'reports' ? allPagesOf(m).some(x => x.id === p) : false
   const s = q.trim().toLowerCase()
-  const list = findReports(reportsInGroup(group).filter(e => ok(e.module) && !('later' in e.target) && !('page' in e.target && !pageOk(e.target.page[0], e.target.page[1]))), q, e => ({ name: e.name, rest: `${e.erp ?? ''} ${e.what} ${(e.also ?? []).join(' ')}` }))
+  const list = findReports(reportsInGroup(group).filter(e => ok(e.module) && presetOpens(e.target, ok, idx.data) && !('later' in e.target) && !('page' in e.target && !pageOk(e.target.page[0], e.target.page[1]))), q, e => ({ name: e.name, rest: `${e.erp ?? ''} ${e.what} ${(e.also ?? []).join(' ')}` }))
   const folded = !s && !all && list.length > MAIN_REPORTS + 1
   const shown = folded ? list.slice(0, MAIN_REPORTS) : list
-  const open = (e: LibEntry) => { const t = e.target; if ('page' in t) navigate({ module: t.page[0], page: t.page[1] }); else if ('preset' in t) builderLink({ ...t.preset, name: e.name }) }
+  const open = (e: LibEntry) => { const t = e.target; if ('page' in t) navigate({ module: t.page[0], page: t.page[1] }); else if ('preset' in t) openReport({ ...t.preset, name: e.name }) }
   const card = (e: LibEntry) => (
     <div key={e.name} className="ms-card card" data-testid={`rg-${e.name}`}>
       <button className="ms-open" onClick={() => open(e)} data-testid={`rg-open-${e.name}`}><b>{e.name}</b><ArrowRight size={14} aria-hidden /></button>
@@ -642,7 +699,8 @@ export function ReportGroupPage({ group }: { group: string }) {
       <div className="toolbar slim"><label className="list-search tx-search"><Search size={15} aria-hidden /><input value={q} onChange={e => setQ(e.target.value)} placeholder={tAttr('Find a report…')} aria-label={tAria('Find a report')} data-testid="rg-search" /></label>
         <span className="chips-count">{list.length} reports</span></div>
       {list.length === 0 ? <EmptyState title="No report matches">Try another word, or open the Report Library.</EmptyState> : <>
-        <Section title={folded ? 'Main reports' : title}><div className="ms-grid tx-grid">{shown.map(card)}</div></Section>
+        {folded || s || list.length <= MAIN_REPORTS + 1 ? <Section title={folded ? 'Main reports' : title}><div className="ms-grid tx-grid">{shown.map(card)}</div></Section>
+          : sectionsOf(list, e => e.area).map(x => <Section key={x.subject} title={x.subject}><div className="ms-grid tx-grid">{x.entries.map(card)}</div></Section>)}
         {list.length > MAIN_REPORTS + 1 && !s && <div className="rg-more"><Btn icon={all ? <ChevronUp size={16} /> : <ChevronDown size={16} />} onClick={() => setAll(x => !x)} data-testid="rg-more">{all ? 'Show only the main reports' : `More reports (${list.length - MAIN_REPORTS})`}</Btn></div>}
       </>}
     </div>
