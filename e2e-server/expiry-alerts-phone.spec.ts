@@ -1,6 +1,6 @@
 import { test, expect, type Locator, type Page } from '@playwright/test'
 import { forgetBranches } from './branch-memory'
-import { drawer, go, post, shot, signIn, toast, uniq, type Row } from './acceptance-helpers'
+import { at, drawer, go, post, shot, signIn, toast, uniq, type Row } from './acceptance-helpers'
 
 /* 26 Dec: "check phone and layouts always, don't congested in phones". Every place an expiry date is typed, and every place
    an expiry is alerted, at 390 px: nothing runs off the screen, the two batch dates say which is which, and no message or
@@ -43,7 +43,7 @@ test('warehouse receives a batch: each box is named, and the order heading has r
   const lot = page.getByTestId(`po-lot-${sku}`)
   const title = drawer(page).locator('.drawer-titles'); await expect(title).toContainText(po.docNo); expect((await box(title)).width).toBeGreaterThan(300); expect((await box(title)).height).toBeLessThan(80)
   await shot(page, 'p-receipt-top')
-  await page.getByTestId(`po-batch-${sku}`).fill(`P-${n}`)
+  await at(page, `po-batch-${sku}`).fill(`P-${n}`)
   for (const w of ['Batch no.', 'Made on', 'Expiry *']) await expect(lot.locator('label', { hasText: w })).toBeVisible()
   for (const id of ['batch', 'mfg', 'exp']) await fits(page, page.getByTestId(`po-${id}-${sku}`), id, 150)
   await expect(page.getByTestId(`po-exp-missing-${sku}`)).toBeVisible(); await fits(page, page.getByTestId(`po-exp-missing-${sku}`), 'message'); await shot(page, 'p-receipt-batch')
@@ -53,7 +53,7 @@ test('warehouse receives a batch: each box is named, and the order heading has r
 test('warehouse receives two orders at once: the batch boxes are named and on the screen', async ({ page }) => {
   await signIn(page, 'yousuf'); await go(page, '/#/procurement/receipts'); await page.getByTestId('grn-new').click(); await page.getByTestId('pick-multi-btn').click()
   await page.getByTestId('grn-multi-supplier').selectOption('s4'); for (const o of [po, po2]) await page.getByTestId(`grn-multi-pick-${o.docNo}`).check()
-  const b = page.getByTestId(`grn-multi-batch-${po.docNo}-1`); await b.fill(`P-${n}`); await b.scrollIntoViewIfNeeded(); await shot(page, 'p-receipt-two-orders'); await fits(page, b, 'batch', 150)
+  const b = at(page, `grn-multi-batch-${po.docNo}-1`); await b.fill(`P-${n}`); await b.scrollIntoViewIfNeeded(); await shot(page, 'p-receipt-two-orders'); await fits(page, b, 'batch', 150)
   const e = page.getByLabel(`Expiry for ${po.docNo} line 1`, { exact: true }); await fits(page, e, 'expiry', 150); await expect(page.locator('.po-lot label', { hasText: 'Expiry *' }).first()).toBeVisible(); await shot(page, 'p-receipt-two-orders')
 })
 
