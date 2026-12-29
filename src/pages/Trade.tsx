@@ -151,7 +151,7 @@ export function SalesmenPage() {
         </div>
         <div className="inline-form"><Btn variant="primary" onClick={() => save()} data-testid="sm-save">{f.id && !srvNew ? 'Save changes' : 'Save'}</Btn>{offersAddAnother({ editing: !adding }) && <Btn onClick={() => save(true)} data-testid="sm-save-again">Save and add another</Btn>}<Btn variant="ghost" onClick={() => setF(null)}>Cancel</Btn></div>
       </Section>}
-      {deleting && <Modal title={tf('Delete {name}?', { name: deleting.name })} onClose={() => setDeleting(null)} actions={<>
+      {deleting && <Modal ask title={tf('Delete {name}?', { name: deleting.name })} onClose={() => setDeleting(null)} actions={<>
         <Btn variant="primary" onClick={() => setDeleting(null)} data-testid="sm-delete-keep" autoFocus>Keep it</Btn>
         <Btn variant="danger" onClick={() => remove(deleting)} data-testid="sm-delete-yes">Delete</Btn></>}>
         <p>{tf('Nothing uses {name}, so it can be deleted. This cannot be undone; the audit trail keeps a note of it.', { name: deleting.name })}</p>

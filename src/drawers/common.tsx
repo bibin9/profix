@@ -372,7 +372,7 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaul
         <button type="button" className="link small" onClick={() => { onChange(restoreLines(lines, undo.removed, l => l.sku)); setUndo(null) }} data-testid="lines-undo">{tr('Undo')}</button>
         <button type="button" className="link small muted" onClick={() => setUndo(null)} aria-label={tr('Close')} data-testid="lines-undo-close">×</button>
       </div>}
-      {asking && <Modal title={tfsel(ticked.size === 1 ? 'Remove {n} line?' : 'Remove {n} lines?', { n: ticked.size })} onClose={() => setAsking(false)}
+      {asking && <Modal ask title={tfsel(ticked.size === 1 ? 'Remove {n} line?' : 'Remove {n} lines?', { n: ticked.size })} onClose={() => setAsking(false)}
         actions={<><Btn variant="primary" onClick={() => setAsking(false)} data-testid="lines-remove-keep" autoFocus>Keep them</Btn><Btn variant="danger" onClick={removeTicked} data-testid="lines-remove-yes">Remove</Btn></>}>
         <p>{tr('These lines come off this draft. The quantities, discounts and totals are worked out again. Nothing is saved until you save the document.')}</p>
         <ul className="small" data-testid="lines-remove-list">{lines.filter(l => ticked.has(l.sku)).map(l => <li key={l.sku}><b>{l.sku}</b> {idx.items.get(l.sku)?.name} · {fmtQty(l.qty)} {idx.items.get(l.sku)?.uom}<ItemFacts sku={l.sku} desc={l.desc} /></li>)}</ul>

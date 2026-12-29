@@ -720,7 +720,7 @@ export function PONew({ preset, amend, start }: { /** 28 Dec: what Copy on a sav
       {server && <div className="totals"><RoundOff value={roundOff} onChange={setRoundOff} before={round2(net + poVat)} testid="po-round-off" {...(fxp.currency === currencyCode() ? {} : { rate: pickRate(fxp), currency: fxp.currency })} /></div>}
       <div className="totals">{server && (lineDisc > 0 || orderDisc > 0) && <><span data-testid="po-gross">{tx('Gross')} {fmtAED(gross)}</span>{lineDisc > 0 && <span data-testid="po-line-disc">{tx('Line discounts')} −{fmtAED(lineDisc)}</span>}{orderDisc > 0 && <span data-testid="po-order-disc">{tx('Order discount')} −{fmtAED(orderDisc)}</span>}</>}<span>{tx('Net')} {fmtAED(net)}</span><span data-testid="po-vat">{showTax && lines.some(l => lineTax(l) !== 'SR') ? tx('VAT') : tx(VAT_LABEL)} {fmtAED(poVat)}</span><RoundOffShown value={ro} testid="po-round-off-shown" /><b data-testid="po-total">{tx('Total')} {fmtAED(net + poVat + ro)}</b>{fxp.currency !== currencyCode() && <FxTotal fx={fxp} aed={round2(net + poVat + ro)} label={`Total in ${fxp.currency}`} testid="po-fx-total" />}</div>
       {att.picker}
-      {confirming && <Modal title="This stock may already be covered" onClose={() => setConfirming(false)}
+      {confirming && <Modal ask title="This stock may already be covered" onClose={() => setConfirming(false)}
         actions={<><Btn onClick={() => setConfirming(false)} data-testid="buy-confirm-back">Go back</Btn><Btn variant="primary" onClick={save} data-testid="buy-confirm-issue">{amendPo ? tx('Save the changes anyway') : server ? 'Save anyway' : 'Issue purchase order anyway'}</Btn></>}>
         <BuyConfirmBody checks={checks} skus={lines.map(l => l.sku)} change={!!amendPo} />
       </Modal>}
@@ -1169,7 +1169,7 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines
         {!server && !direct && !quote && !amendSo && <Btn perm={['sales', 'post']} icon={<FileText size={16} />} disabled={missing.length > 0} onClick={postAndInvoice} data-testid="so-save-invoice">{server ? 'Confirm, deliver and invoice' : 'Confirm and create invoice'}</Btn>}
         <span className="paper-foot-total" aria-hidden>{lines.length ? <>{tx('Total')} <b>{fmtAED((net + vatAmt + ro))}</b></> : null}</span>
       </Actions>}>
-      {zeroAsking && zeroInvWarn && <Modal title="Post with a price of 0?" onClose={() => setZeroAsk('')}
+      {zeroAsking && zeroInvWarn && <Modal ask title="Post with a price of 0?" onClose={() => setZeroAsk('')}
         actions={<><Btn variant="primary" onClick={() => { const k = zeroAsk; setZeroAsk(''); save2(k === 'invoice') }} data-testid="zero-price-confirm">Post anyway</Btn>
           <Btn onClick={() => { const sku = zeroAll[0]?.sku; setZeroAsk(''); if (sku) jumpToLine(sku) }} data-testid="zero-price-back">Check the price</Btn></>}>
         <p data-testid="zero-price-ask">{tf(zeroInvWarn.key, zeroInvWarn.vars)}</p>

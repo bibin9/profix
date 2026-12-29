@@ -131,12 +131,12 @@ export function BulkDeleteModal({ type, rows, nameOf, onClose, onDone }: { type:
     onDone(r.results.filter(x => x.ok).map(x => x.id))
   }
   const name = (id: string) => { const r = rows.find(x => x._id === id); return r ? nameOf(r) : id }
-  if (result) return <Modal title="Delete selected: done" onClose={onClose} actions={<Btn variant="primary" onClick={onClose} data-testid="bulk-del-ok" autoFocus>OK</Btn>}>
+  if (result) return <Modal ask title="Delete selected: done" onClose={onClose} actions={<Btn variant="primary" onClick={onClose} data-testid="bulk-del-ok" autoFocus>OK</Btn>}>
     <p data-testid="bulk-del-summary">{outcomeLine(result, 'deleted')}</p>
     <ul className="small sel-results" data-testid="bulk-del-results">{result.map(x => <li key={x.id} className={cx(!x.ok && 'danger')}>{x.name ?? name(x.id)}: {x.ok ? t('deleted') : x.error}</li>)}</ul>
   </Modal>
   return (
-    <Modal title={checks ? (can.length ? tf('Delete {n} selected?', { n: can.length }) : t('Nothing selected can be deleted')) : t('Checking the selected records…')} onClose={onClose}
+    <Modal ask title={checks ? (can.length ? tf('Delete {n} selected?', { n: can.length }) : t('Nothing selected can be deleted')) : t('Checking the selected records…')} onClose={onClose}
       actions={<><Btn variant="primary" onClick={onClose} data-testid="bulk-del-keep" autoFocus>{can.length ? 'Keep them' : 'OK'}</Btn>
         {can.length > 0 && <Btn variant="danger" disabled={busy} onClick={() => void go()} data-testid="bulk-del-yes">{tf('Delete {n}', { n: can.length })}</Btn>}</>}>
       {!checks ? <p className="muted" aria-busy="true">{t('Checking the selected records…')}</p> : <div data-testid="bulk-del-check">

@@ -354,7 +354,7 @@ export function PostingDraftView({ id }: { id: string }) {
         <DocNotes kind="posting_draft" id={d.id} />
         <RecordDetails ledger={false}><History docId={d.id} kind="posting_draft" /></RecordDetails>
       </div>
-      {ask && <Modal title={tf('Delete draft {no}?', { no: d.draftNo })} onClose={() => setAsk(false)} testid="pdraft-delete-ask"
+      {ask && <Modal ask title={tf('Delete draft {no}?', { no: d.draftNo })} onClose={() => setAsk(false)} testid="pdraft-delete-ask"
         actions={<><Btn onClick={() => setAsk(false)}>Keep it</Btn><Btn variant="danger" onClick={del} disabled={busy} data-testid="pdraft-delete-yes">Delete draft</Btn></>}>
         <p>{tx('The draft goes. Nothing was posted from it, so there is nothing to reverse.')}</p>
       </Modal>}

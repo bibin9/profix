@@ -8,7 +8,7 @@ import {
   advanceWhatsApp, clickToChat, contactOf, draftForDocument, fillTemplate, isUaeLandline, messagesFor, sendWhatsApp, showNumber, templateFor, templatesOf, waNumber, waPending,
   waLabel, type WaDraft, type WaMessage, type WaStatus,
 } from '../lib/whatsapp'
-import { Badge, Btn, Field } from './ui'
+import { Badge, Btn, Field, PopupBack } from './ui'
 import { WaSentBefore } from './WaSentBefore'
 import { canShareFromComputer, pdfFile, sendPdfAndText, sharePdf, touchDevice, viewPdf } from '../lib/docPdf'
 import { useDocPdf } from '../lib/useDocPdf'
@@ -149,8 +149,8 @@ function WhatsAppOwn({ draft, onClose, onSent, pdf: pdfHtml, record: remind, sta
   return createPortal(
     <div className="modal-wrap" onKeyDown={e => { if (e.key === 'Escape') onClose() }} data-testid="wa-modal">
       <div className="drawer-backdrop" onClick={onClose} />
-      <div className="modal wa-modal" role="dialog" aria-modal="true" aria-label={title}>
-        <div className="wa-modal-head"><h2><MessageCircle size={18} aria-hidden /> {title}</h2><button className="icon-btn" aria-label={tAttr('Close')} onClick={onClose}><X size={16} /></button></div>
+      <div className="modal wa-modal modal-full" role="dialog" aria-modal="true" aria-label={title}>
+        <div className="wa-modal-head"><PopupBack onBack={onClose} /><h2><MessageCircle size={18} aria-hidden /> {title}</h2><button className="icon-btn" aria-label={tAttr('Close')} onClick={onClose}><X size={16} /></button></div>
         <p className="small muted wa-mode" data-testid="wa-mode">{cloud
           ? <>Sends from <b>{showNumber(s!.number)}</b> through the WhatsApp Cloud API{s!.env === 'sandbox' ? ' (demo sandbox: nothing leaves the browser)' : ''}. Delivered and read ticks come back here.</>
           : <>Opens {s?.openWith === 'web' ? 'WhatsApp Web' : 'WhatsApp'} with the message filled in, on your own number. Press Send there.{s || other ? '' : ' To send straight from PROfix with the PDF attached, connect the Meta Cloud API in Settings › WhatsApp.'}</>}</p>

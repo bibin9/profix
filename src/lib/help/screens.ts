@@ -255,7 +255,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Under Compare with, pick Same period last year or The period before.', see: 'The earlier figure, the change and the change in percent, beside this year\'s. Without dates it covers this year so far.' },
     ] },
     { title: 'See what is behind a figure', clicks: [
-      { do: 'Run the report and click a line.', see: 'The records of that line. In a report with subtotals, month wise or a matrix, a panel lists the documents behind it.' },
+      { do: 'Run the report and click a line.', see: 'The records of that line. In a report with subtotals, month wise or a matrix, the documents behind it open full screen; Back to report returns to it.' },
       { do: 'Click a document.', see: 'It opens over the report.' },
     ] },
     { title: 'Save and share', clicks: [
@@ -272,8 +272,9 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Narrow it with Transaction code (POS or SI), Doc no, Customer name, Salesman, Item name, Department, Category or Brand.' },
     ] },
     { title: 'Open the invoices behind a total', clicks: [
-      { do: 'Click a line, such as a customer or a day, or the total above the table.', see: 'A panel lists the invoices behind it, with their total.' },
-      { do: 'Click an invoice.', see: 'It opens over the report.' },
+      { do: 'Click a line, such as a customer or a day, or the total above the table.', see: 'The invoices behind it open full screen, with their total.' },
+      { do: 'Click an invoice.', see: 'It opens. Click Back to return to the list.' },
+      { do: 'Click Back to report.', see: 'The report is as you left it, with the same dates and filters.' },
     ] },
     { title: 'Share or change it', clicks: [
       { do: 'Click Export and choose Excel, PDF, CSV or HTML, or click Print.' },

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useBackLayer } from '../lib/backLayer'
 import { Mail, X, Eye, Paperclip, Download, Send } from 'lucide-react'
-import { Btn, Field } from './ui'
+import { Btn, Field, PopupBack } from './ui'
 import type { ModuleId, PermAction } from '../lib/types'
 import { useDocPdf } from '../lib/useDocPdf'
 import { canShareFile, canShareFiles, pdfFile, viewPdf } from '../lib/docPdf'
@@ -117,8 +117,8 @@ export function EmailSend({ draft, pdf: pdfHtml, onClose, onSent, doc, vars, rep
   return createPortal(
     <div className="modal-wrap" onKeyDown={e => { if (e.key === 'Escape') onClose() }} data-testid="email-modal">
       <div className="drawer-backdrop" onClick={onClose} />
-      <div className="modal wa-modal" role="dialog" aria-modal="true" aria-label={tx('Send by email')}>
-        <div className="wa-modal-head"><h2><Mail size={18} aria-hidden /> {tx('Send by email')}</h2><button className="icon-btn" aria-label={tx('Close')} onClick={onClose}><X size={16} /></button></div>
+      <div className="modal wa-modal modal-full" role="dialog" aria-modal="true" aria-label={tx('Send by email')}>
+        <div className="wa-modal-head"><PopupBack onBack={onClose} /><h2><Mail size={18} aria-hidden /> {tx('Send by email')}</h2><button className="icon-btn" aria-label={tx('Close')} onClick={onClose}><X size={16} /></button></div>
         {!done ? <div className="modal-body">
           <div className="form-grid">
             <Field label="To" wide hint={to && !okTo ? <span className="bad-text">{tx('Check the email address, for example accounts@company.ae. Separate several with a comma.')}</span> : !to ? tx(ofReport ? 'Type the address the report goes to. Separate several with a comma.' : 'This customer has no email address saved. Type one here.') : undefined}>

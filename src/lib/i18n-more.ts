@@ -196,6 +196,7 @@ export const MORE_AR: Record<string, string> = {
   "Award reason": "سبب الترسية",
   "BOM": "قائمة المواد",
   "Back at cost": "إرجاع بالتكلفة",
+  "Back to report": "العودة إلى التقرير",
   "Back to the previous panel": "العودة إلى اللوحة السابقة",
   "Back to the screen": "العودة إلى الشاشة",
   "Bank name": "اسم البنك",
