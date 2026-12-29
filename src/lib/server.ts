@@ -2136,7 +2136,7 @@ export interface SEmployeeDetail extends SEmployee {
   settlement: { docNo: string; date: string; lastDay: string; reason: string; years: string; gratuityDays: string; gratuity: string; leaveDays: string; leavePay: string; advance: string; net: string } | null; actions: string[]
 }
 export type SEmployeeIn = Omit<SEmployee, 'id' | 'empNo' | 'branchName' | 'status' | 'leftOn' | 'leaveReason' | 'advance' | 'userName' | 'version' | 'monthlyPay' | 'docs' | 'missingDocs' | 'leaveBalance'> & { leaveBalance: number; version?: number; /** an expiry date may stay blank: the document is not issued yet */ docsLater?: boolean }
-export interface SSettlementQuote { years: string; gratuityDays: string; gratuity: string; service: string; leaveDays: string; leavePay: string; advance: string; net: string; accrued: string }
+export interface SSettlementQuote { years: string; gratuityDays: string; gratuity: string; service: string; leaveDays: string; leavePay: string; advance: string; net: string; accrued: string; /** the sign-in that settling switches off, when they have one */ signsInAs?: string | null }
 export interface SPayLine { empId: string; empNo: string; name: string; designation: string; branchName: string; payMethod: string; basic: string; housing: string; transport: string; other: string; overtime: string; commission: string; unpaidDays: string; absenceDeduction: string; advanceDeduction: string; gross: string; net: string; gratuityAccrual: string }
 export interface SPayrollRun {
   id: string; docNo: string; month: string; status: 'Draft' | 'Approved' | 'Paid'; createdByName: string | null; approvedByName: string | null; approvedOn: string | null; paidOn: string | null; bankAccount: string | null
@@ -2151,7 +2151,7 @@ export const createEmployeeOnServer = (b: SEmployeeIn & { empNo?: string }) => a
 export const updateEmployeeOnServer = (id: string, b: SEmployeeIn) => api<{ ok: true }>('PUT', `/employees/${id}`, b)
 export const advanceOnServer = (id: string, b: { amount: string; bankAccount: string; note: string }) => api<{ docNo: string; advance: string }>('POST', `/employees/${id}/advance`, b)
 export const settlementQuoteOnServer = (id: string, lastDay: string) => api<SSettlementQuote>('GET', `/employees/${id}/settlement?lastDay=${lastDay}`)
-export const settleOnServer = (id: string, b: { lastDay: string; reason: string; bankAccount: string }) => api<{ docNo: string; gratuity: string; leavePay: string; advance: string; net: string }>('POST', `/employees/${id}/settle`, b)
+export const settleOnServer = (id: string, b: { lastDay: string; reason: string; bankAccount: string }) => api<{ docNo: string; accessClosed?: boolean; gratuity: string; leavePay: string; advance: string; net: string }>('POST', `/employees/${id}/settle`, b)
 export const attendanceOnServer = (month: string) => api<{ month: string; workDays: number; locked: string | null; canEdit: boolean; rows: SAttendanceRow[] }>('GET', `/attendance?month=${month}`)
 export const setAttendanceOnServer = (empId: string, month: string, b: { absent: number; late: number; otHours: number }) => api<{ ok: true; name: string }>('PUT', `/attendance/${empId}/${month}`, b)
 export const leavesOnServer = () => api<{ rows: SLeave[]; canCreate: boolean }>('GET', '/leaves')

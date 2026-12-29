@@ -924,8 +924,8 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   'finance:cash-flow': { purpose: 'Where the money in bank and cash came from and went: operating, investing and financing.', steps: [
     { title: 'Read it', clicks: [{ do: 'Set the dates. Click a line to see the entries behind it.' }] },
   ] },
-  'finance:cost-centres': { purpose: 'Profit & Loss for each branch. Anything not tied to a branch sits under Head Office.', steps: [
-    { title: 'Compare branches', clicks: [{ do: 'Set the dates. Click Export, then Excel, to analyse it.' }] },
+  'finance:cost-centres': { purpose: 'Profit & Loss for each branch, Head Office and each cost centre you added, such as a project or a department.', steps: [
+    { title: 'Compare branches', clicks: [{ do: 'Set the dates. Click Export, then Excel, to analyse it.', see: 'One column for each branch and cost centre. The columns add up to the Total.' }] },
   ], terms: ['Cost centre'] },
   'finance:group': { purpose: 'For groups with several legal companies: each keeps its own TRN, charges between them raise an invoice and a matching bill, and the consolidated P&L removes them.', steps: [
     { title: 'Charge another company', clicks: [{ do: 'Click Raise charge, choose the two companies, the amount and what it is for.', see: 'An invoice in one and a matching bill in the other.' }] },
@@ -1438,7 +1438,10 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     ] },
   ], mistakes: ['Weights that do not add up to 100%: the goals cannot be saved.', 'Applying the rise after the month\'s payroll is approved: it shows from the next run.'], flows: ['appraisal'], terms: ['Appraisal', 'Goal weight', 'Pay rise'] },
   'hr:gratuity': { purpose: 'End-of-service gratuity for each employee under UAE law, and the final settlement when someone leaves.', steps: [
-    { title: 'Check or settle', clicks: [{ do: 'Pick the employee and last working day to see the gratuity and final settlement.' }] },
+    { title: 'Check or settle', clicks: [
+      { do: 'Pick the employee and last working day to see the gratuity and final settlement.' },
+      { do: 'Choose the reason and the account to pay from, then click Settle and close the record.', see: 'Their sign-in is switched off and they can no longer be chosen as a salesman. Past documents keep their name.' },
+    ] },
   ], flows: ['gratuity'], terms: ['Gratuity'] },
   // ---------- Manufacturing ----------
   'manufacturing:home': home('production', ['make']),

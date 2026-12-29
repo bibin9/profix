@@ -141,7 +141,9 @@ async function partyFreezeDays(tx: Tx, p: Principal, id: string, want: number | 
 async function partyAttrs(tx: Tx, companyId: string, id: string, a: { category?: string; customerType?: string; slab?: string; salesmanId?: string | null }) {
   // the customer's own salesman: left out = unchanged, null = none; only an active user of this company
   if (a.salesmanId !== undefined) {
-    if (a.salesmanId && !(await tx.query('SELECT 1 FROM app_user WHERE company_id=$1 AND id=$2 AND active', [companyId, a.salesmanId])).rowCount) throw badRequest('That salesman is not an active user.')
+    // one already on the customer stays, so a customer of someone who has left can still be edited
+    if (a.salesmanId && !(await tx.query('SELECT 1 FROM party WHERE company_id=$1 AND id=$2 AND salesman_id=$3', [companyId, id, a.salesmanId])).rowCount
+      && !(await tx.query('SELECT 1 FROM app_user u LEFT JOIN salesman_profile s ON s.company_id=u.company_id AND s.user_id=u.id WHERE u.company_id=$1 AND u.id=$2 AND u.active AND COALESCE(s.active, true)', [companyId, a.salesmanId])).rowCount) throw badRequest('That salesman is not an active user.')
     await tx.query('UPDATE party SET salesman_id=$3 WHERE company_id=$1 AND id=$2', [companyId, id, a.salesmanId || null])
   }
   // BRD BR-06: customer type is a master list. A type picked from the list keeps its stored code; one typed by hand
