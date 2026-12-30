@@ -128,6 +128,23 @@ export function ReportExplorer({ draw }: { draw: (route: Route) => ReactNode }) 
 
   /* ---- the report as tables, for the preview and the files ---- */
   const pane = useRef<HTMLDivElement>(null)
+  // a table wider than the page is set tighter, names on two lines, so its last column is seen without scrolling
+  useEffect(() => {
+    const el = pane.current
+    if (!el) return
+    let at = 0, was = 0
+    const fit = () => { for (const b of el.querySelectorAll<HTMLElement>('.table-wrap')) {
+      b.removeAttribute('data-tight')
+      if (!b.clientWidth || b.scrollWidth <= b.clientWidth + 1) continue
+      // only long names go on two lines: a number, a date or a document number stays whole
+      for (const c of b.querySelectorAll('tbody td:not(.num)')) c.toggleAttribute('data-long', (c.textContent?.length ?? 0) > 16)
+      b.setAttribute('data-tight', '')
+    } }
+    const soon = () => { cancelAnimationFrame(at); at = requestAnimationFrame(fit) }
+    const seen = new MutationObserver(soon), size = new ResizeObserver(() => { if (el.clientWidth !== was) { was = el.clientWidth; soon() } })
+    seen.observe(el, { childList: true, subtree: true, characterData: true }); size.observe(el)
+    return () => { cancelAnimationFrame(at); seen.disconnect(); size.disconnect() }
+  }, [report?.id])
   const own = usePageExportOverride()
   const read = useCallback((): ShareReport => {
     // a list shown 50 rows at a time gives every row, as when it prints

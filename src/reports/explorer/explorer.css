@@ -54,7 +54,6 @@
 .xp-sheet .mis-table:not(:has(.dt, table, p, button)), .xp-sheet :is(th, td):has(> input[type="checkbox"]) { display: none !important; }
 /* a figure that can be typed on the report's own screen (a budget) only reads here */
 .xp-sheet tbody td input:not([type="checkbox"]) { border-color: transparent; background: none; box-shadow: none; pointer-events: none; }
-.xp-sheet td.wrap { min-width: 210px; }
 .xp-sheet .mis { padding: 0; margin: 0; max-width: none; min-height: 0; }
 .xp-sheet :is(.sel-cell, .btn-primary) { display: none !important; }
 /* a screen of several reports (Category and brand) has them in a row above, not in a second list beside the folders */
@@ -64,6 +63,52 @@
 .xp-sheet .cat-reports .rb-side { max-height: none; padding: 8px 10px; }
 .xp-sheet .cat-reports .sr-list { display: flex; flex-wrap: wrap; gap: 4px; max-height: none; }
 .xp-sheet .rb.rb-side-off { grid-template-columns: minmax(0, 1fr) !important; }
+/* alignment (30 Dec): every report has the same edges, the same boxes for its filters and the same table */
+@media (min-width: 901px) {
+  /* the filters are as wide as the table under them, with the slide arrow inside their corner */
+  .xp-sheet .slide-bar { padding-inline-end: 0; margin-bottom: 10px; }
+  .xp-sheet .slide-bar > :is(.toolbar, .sr-filters, .mis-filters) { margin: 0; padding-inline-end: 40px; }
+  .xp-sheet .slide-bar > .slide-arrow { inset-inline-end: 8px; top: 50%; height: 44px; box-shadow: none; }
+  /* one width for every filter, so they stand in columns however many rows they take */
+  .xp-sheet :is(.toolbar, .sr-filters, .mis-filter-row) { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: flex-start; gap: 10px 12px; }
+  .xp-sheet :is(.toolbar, .sr-filters, .mis-filter-row) > :is(label.field, label.tf, label.mis-f) { flex: 0 0 152px; width: 152px; min-width: 0; max-width: none; margin: 0; }
+  .xp-sheet :is(.toolbar, .sr-filters, .mis-filter-row) > label :is(input:not([type="checkbox"]), select, .combo, .popover-anchor) { width: 100% !important; min-width: 0; max-width: none; }
+  .xp-sheet :is(.toolbar, .sr-filters, .mis-filter-row) > .date-slicer { flex: 0 0 316px; width: 316px; min-width: 0; max-width: none; }
+  .xp-sheet :is(.toolbar, .sr-filters, .mis-filter-row) > label :is(input:not([type="checkbox"]), select) { height: 36px; min-height: 0; padding-block: 0; }
+  /* a long name to choose (an account, a customer, the age buckets) has the room of two */
+  .xp-sheet .toolbar > :is(label.age-set, label.tf:has(> :is([data-testid="soa-party"], [data-testid="gl-account"]))) { flex-basis: 316px; width: 316px; }
+  .xp-sheet .toolbar > .toolbar-spacer { display: none; }
+  /* the table: closer columns and headings on two lines when they are long, so the last column is not cut off */
+  .xp-sheet .dt { font-size: 13px; }
+  .xp-sheet .dt th { white-space: normal; vertical-align: bottom; padding: 8px; line-height: 1.25; }
+  .xp-sheet .dt td { padding: 7px 8px; }
+  .xp-sheet .dt :is(th, td):first-child { padding-inline-start: 14px; }
+  .xp-sheet .dt :is(th, td):last-child:not(.acts-cell) { padding-inline-end: 14px; }
+  .xp-sheet .dt th .th-btn { white-space: normal; text-align: inherit; }
+  .xp-sheet .dt th .th-idle { display: none; }
+  .xp-sheet .dt td.wrap { min-width: 180px; }
+  /* a group's name runs over the empty cells after it and does not widen the first column */
+  .xp-sheet .dt tr.row-hl:has(> td:nth-child(2):empty) > td:first-child { max-width: 120px; overflow: visible; white-space: nowrap; z-index: 2; }
+  .xp-sheet [data-tight] .dt { font-size: 12px; }
+  .xp-sheet [data-tight] .dt :is(th, td) { padding-inline: 5px; }
+  .xp-sheet [data-tight] .dt td[data-long] { white-space: normal; min-width: 104px; }
+  .xp-sheet [data-tight] .dt td.wrap { min-width: 110px; }
+}
+@media (max-width: 900px) {
+  /* on a phone too the filters have the width of the page, and their arrow has the corner to itself */
+  .xp-sheet .slide-bar { padding-inline-end: 0; }
+  .xp-sheet .slide-bar > .slide-arrow { inset-inline-end: 8px; top: 8px; transform: none; width: 40px; height: 32px; }
+  .xp-sheet .slide-bar > :is(.toolbar, .sr-filters, .mis-filters) { padding-block-start: 46px; }
+  .xp-sheet .toolbar > label.tf:only-child { width: 100%; } .xp-sheet .toolbar > label.tf:only-child select { width: 100%; max-width: none; }
+  /* a card shows only what it has: no labels beside nothing */
+  .xp-sheet .dt-cardable .dt tbody td:empty { display: none; }
+}
+/* the statement of one customer or supplier, picked in the filters: no second list of names beside it */
+.xp-sheet .soa-layout { grid-template-columns: minmax(0, 1fr); }
+.xp-sheet .soa-layout > :is(.slide-side, .slide-tab) { display: none; }
+/* the total is one quiet line on every report, as on the paper */
+.xp-sheet .dt tfoot td { background: var(--surface-3); color: var(--text); border-top: 2px solid var(--line-strong); }
+.xp-sheet .mis-heat th:not(:first-child) { text-align: end; }
 
 /* the paper before it is saved */
 .xp-saves { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }

@@ -132,6 +132,24 @@ test('on a phone the folders open over the report and close when one is chosen',
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
 })
 
+test('neat: filters and table share their edges, headings stand over their figures, no column is cut off', async ({ page }) => {
+  await signIn(page, 'layla')
+  for (const id of ['lib-accounts-accounts-receivable', 'lib-selling-customer-wise-sales', 'mis-item', 'lib-accounts-general-ledger', 'lib-stock-stock-value-and-valuation']) {
+    await open(page, id)
+    await expect(page.locator('.xp-sheet').getByRole('table').first()).toBeVisible({ timeout: 20_000 })
+    await expect.poll(() => page.evaluate(() => {
+      const sheet = document.querySelector('.xp-sheet')!, b = sheet.getBoundingClientRect(), bad: string[] = []
+      for (const e of sheet.querySelectorAll('.toolbar, .sr-filters, .mis-filters, .table-card')) { const r = e.getBoundingClientRect(); if (r.width && (Math.abs(r.left - b.left) > 1 || Math.abs(r.right - b.right) > 1)) bad.push(e.className) }
+      for (const w of sheet.querySelectorAll('.table-wrap')) {
+        if (w.scrollWidth > w.clientWidth + 2) bad.push(`cut ${w.scrollWidth - w.clientWidth}`)
+        const t = w.querySelector('table')!, row = t.tBodies[0]?.rows[0], head = t.tHead?.rows[0]
+        if (row && head && row.cells.length === head.cells.length) [...head.cells].forEach((h, i) => { if (getComputedStyle(h).textAlign !== getComputedStyle(row.cells[i]!).textAlign) bad.push(h.textContent ?? '') })
+      }
+      return bad
+    }), { message: id }).toEqual([])
+  }
+})
+
 test('in Arabic on a phone the preview shows the page, not an empty sheet', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await signIn(page, 'layla'); await open(page)
