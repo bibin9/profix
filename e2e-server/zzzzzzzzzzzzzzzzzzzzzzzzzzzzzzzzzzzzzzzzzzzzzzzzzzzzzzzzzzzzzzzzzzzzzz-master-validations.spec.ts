@@ -82,7 +82,7 @@ test('customer saved long ago with a bad phone: it opens with a warning and save
 test('employees as HR: mobile, email, Emirates ID, passport, labour card, IBAN, routing code, leave balance', async ({ page }) => {
   await signIn(page, 'mariam'); await page.goto('/#/hr/employees'); await page.getByTestId('emp-new').click()
   const g = (id: string) => page.getByTestId(`emp-${id}`), save = g('save')
-  await g('name').fill(`Nadia Checks ${n}`); await g('department').fill('Finance'); await g('designation').fill('Clerk'); await g('branch').selectOption('BR-DXB')
+  await g('name').fill(`Nadia Checks ${n}`); await g('department').selectOption('Sales'); await g('designation').fill('Clerk'); await g('branch').selectOption('BR-DXB')
   await g('join').fill('2024-01-01'); await g('basic').fill('4000'); await g('bank').fill('ADCB'); await g('visa').fill('2030-01-01'); await g('eid-expiry').fill('2030-01-01'); await g('passport-expiry').fill('2030-01-01')
   await stops(g('phone'), LONG, '0501234567'); await stops(g('eid'), '7841990123456719999', '784199012345671'); await stops(g('labour'), '10000000000099123', '10000000000099'); await stops(g('routing'), '8033201019', '803320101')
   await refuses(g('phone'), LONG, /9 digits for a mobile/); await refuses(g('email'), 'nadia', /not complete/); await refuses(g('eid'), '784-1990', /15 digits/)

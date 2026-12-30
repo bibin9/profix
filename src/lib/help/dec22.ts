@@ -313,7 +313,7 @@ const M = (purpose: string, where: string, clicks: ScreenHelp['steps'][number]['
       { do: 'Rename changes it everywhere it is used. Switch off takes it out of the dropdowns and keeps old records as they are.' },
       { do: 'Delete is only for one that nothing uses.', see: 'Used by says how many records have it.' },
     ] },
-    { title: 'Add one while filling in a form', clicks: [{ do: `On ${where}, choose + New in the dropdown.`, see: 'A popup opens, nothing you typed is lost, and the new one is chosen for you.' }] },
+    { title: 'Add one while filling in a form', clicks: [{ do: `On ${where}, choose + New in the dropdown.`, see: 'It opens full screen. Save or Back returns to your form with nothing you typed lost, and a new one saved is chosen for you.' }] },
   ], ...o })
 
 /** Masters that exist only with the server (masters.ts SERVER_MASTERS). */

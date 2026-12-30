@@ -47,7 +47,7 @@ export function FinancialStatementsPage() {
     const el = rowRef.current
     if (!el) return
     const check = () => setMoreAfter(Math.abs(el.scrollLeft) + el.clientWidth < el.scrollWidth - 4)
-    el.querySelector<HTMLElement>('button.on')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+    el.querySelector<HTMLElement>('button.on')?.scrollIntoView?.({ block: 'nearest', inline: 'center' })
     check()
     el.addEventListener('scroll', check, { passive: true }); window.addEventListener('resize', check)
     return () => { el.removeEventListener('scroll', check); window.removeEventListener('resize', check) }

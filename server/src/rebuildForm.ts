@@ -19,11 +19,13 @@ const FOREIGN = 'It is in a foreign currency and the form it was entered on was 
 
 /** One line's own unit, tax code and description, as the line editor keeps them. */
 const lineOf = (l: R, price: unknown) => ({ sku: l.sku, qty: num(l.qty), amount: num(price), ...(l.uom_mix ? { mix: true } : l.uom && num(l.uom_factor) !== 1 ? { uom: l.uom } : {}),
-  ...(l.tax_code ? { tax: l.tax_code } : {}), ...(l.description ? { desc: l.description } : {}) })
+  ...(l.tax_code ? { tax: l.tax_code } : {}), ...(l.description ? { desc: l.description } : {}), ...(l.cost_centre ? { cc: l.cost_centre } : {}) })
 /** The discount % of a line, from its amount. */
 const pctOf = (l: R, off: unknown) => { const g = D(l.qty).mul(l.unit_price); return g.gt(0) && D(off).gt(0) ? D(off).div(g).mul(100).toDecimalPlaces(4).toNumber() : 0 }
 /** What a form over several documents keeps: each line's quantity, and the lines left off. */
 const picks = (on: Map<string, Decimal>, all: string[]) => ({ qty: Object.fromEntries([...on].map(([k, q]) => [k, q.toString()])), offLines: all.filter(k => !on.has(k)) })
+/** 29 Dec: the cost centre chosen on the document or its line. */
+const ccOf = (r: R) => r.cost_centre ? { costCentre: r.cost_centre } : {}
 const sumBy = (rows: R[], key: (r: R) => string) => { const m = new Map<string, Decimal>(); for (const r of rows) m.set(key(r), (m.get(key(r)) ?? D(0)).plus(r.qty)); return m }
 
 export async function rebuildForm(tx: Tx, companyId: string, type: string, id: string): Promise<Rebuilt | { why: string }> {
@@ -59,8 +61,8 @@ export async function rebuildForm(tx: Tx, companyId: string, type: string, id: s
     const line = (l: R) => { const pct = pctOf(l, l.discount); return { ...lineOf(l, l.unit_price), ...(pct ? { disc: pct } : {}), ...(outOf(l) ? { batches: outOf(l)!.map(b => ({ ...b, qty: num(b.qty) })) } : {}) } }
     const sos = [...new Set(ordered.map(l => l.so as string))]
     if (!sos.length) return { docType: 'invoice', path: '/sales-invoices', text: said(ls),
-      payload: { customerId: v.customer_id, wh: v.wh, date: v.day, deliver, lines: ls.map(l => ({ sku: l.sku, qty: str(l.qty), unitPrice: str(l.unit_price), ...withBatches(l) })) },
-      form: { customerId: v.customer_id, salesmanId: v.salesman_id ?? '', invDate: v.day, saleType: v.sale_type ?? 'credit', wh: v.wh, lines: ls.map(line), discount: docDisc.gt(0) ? docDisc.toString() : '', roundOff: D(v.round_off).isZero() ? '' : str(v.round_off), riskReason: '' } }
+      payload: { customerId: v.customer_id, wh: v.wh, date: v.day, deliver, ...ccOf(v), lines: ls.map(l => ({ sku: l.sku, qty: str(l.qty), unitPrice: str(l.unit_price), ...withBatches(l), ...ccOf(l) })) },
+      form: { customerId: v.customer_id, salesmanId: v.salesman_id ?? '', cc: v.cost_centre ?? '', invDate: v.day, saleType: v.sale_type ?? 'credit', wh: v.wh, lines: ls.map(line), discount: docDisc.gt(0) ? docDisc.toString() : '', roundOff: D(v.round_off).isZero() ? '' : str(v.round_off), riskReason: '' } }
     const of = await orderLines(sos)
     if (sos.length > 1) {
       if (extra.length) return { why: OTHER }
@@ -148,15 +150,15 @@ export async function rebuildForm(tx: Tx, companyId: string, type: string, id: s
       const of = await q(`SELECT po_id, line_no, unit_price FROM purchase_order_line WHERE company_id=$1 AND po_id = ANY($2) ORDER BY po_id, line_no`, pos)
       // only a price that is not the order's is said, so the order's own discounts still come over
       const changed = ls.filter(l => { const o = of.find(x => x.po_id === l.po && x.line_no === l.po_line_no); return o && !D(o.unit_price).eq(l.unit_price) })
-      const payload = { ...common, ...(pos.length === 1 ? { poId: pos[0] } : { poIds: pos }), lines: ls.map(l => ({ ...(pos.length > 1 ? { poId: l.po } : {}), poLineNo: l.po_line_no, qty: str(l.qty), unitPrice: str(l.unit_price) })) }
+      const payload = { ...common, ...(pos.length === 1 ? { poId: pos[0] } : { poIds: pos }), lines: ls.map(l => ({ ...(pos.length > 1 ? { poId: l.po } : {}), poLineNo: l.po_line_no, qty: str(l.qty), unitPrice: str(l.unit_price), ...ccOf(l) })), ...ccOf(v) }
       if (pos.length > 1) return { docType: 'bill', path: '/purchase-bills', text, payload, form: { multi: true, sup: v.supplier_id, picked: pos, ...picks(sumBy(ls, l => `${l.po}:${l.po_line_no}`), of.map(l => `${l.po_id}:${l.line_no}`)),
         price: Object.fromEntries(changed.map(l => [`${l.po}:${l.po_line_no}`, str(l.unit_price)])), ref: v.supplier_invoice_no, date: v.day, adj } }
-      return { docType: 'bill', path: '/purchase-bills', text, payload, form: { mode: 'po', branchId: v.branch_id, po: pos[0], ref: v.supplier_invoice_no, date: v.day, sup: v.supplier_id, memo: v.notes ?? '',
+      return { docType: 'bill', path: '/purchase-bills', text, payload, form: { mode: 'po', billCc: v.cost_centre ?? '', bcc: Object.fromEntries(ls.filter(l => l.cost_centre).map(l => [l.po_line_no, l.cost_centre])), branchId: v.branch_id, po: pos[0], ref: v.supplier_invoice_no, date: v.day, sup: v.supplier_id, memo: v.notes ?? '',
         bq: { ...Object.fromEntries(of.map(l => [l.line_no, '0'])), ...byKey(l => String(l.po_line_no), l => l.qty) }, bp: Object.fromEntries(changed.map(l => [l.po_line_no, str(l.unit_price)])), bt: Object.fromEntries(ls.map(l => [l.po_line_no, l.tax_code])), bd: {}, bextra: [], charges: [], spreadBy: 'value', adjPo: adj } }
     }
     const one = ls[0]
-    if (ls.length === 1 && one!.account && !one!.sku) return { docType: 'bill', path: '/purchase-bills', text, payload: { ...common, branchId: v.branch_id, lines: [{ account: one!.account, qty: str(one!.qty), unitPrice: str(one!.unit_price) }] },
-      form: { mode: 'expense', branchId: v.branch_id, sup: v.supplier_id, ref: v.supplier_invoice_no, date: v.day, account: one!.account, net: str(D(one!.net).plus(one!.doc_discount ?? 0)), memo: one!.description || v.notes || '', adj } }
+    if (ls.length === 1 && one!.account && !one!.sku) return { docType: 'bill', path: '/purchase-bills', text, payload: { ...common, ...ccOf({ cost_centre: one!.cost_centre ?? v.cost_centre }), branchId: v.branch_id, lines: [{ account: one!.account, qty: str(one!.qty), unitPrice: str(one!.unit_price) }] },
+      form: { mode: 'expense', billCc: one!.cost_centre ?? v.cost_centre ?? '', branchId: v.branch_id, sup: v.supplier_id, ref: v.supplier_invoice_no, date: v.day, account: one!.account, net: str(D(one!.net).plus(one!.doc_discount ?? 0)), memo: one!.description || v.notes || '', adj } }
     return { why: OTHER }
   }
 

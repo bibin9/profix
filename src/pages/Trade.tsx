@@ -99,7 +99,7 @@ export function SalesmenPage() {
   const freeUsers = d.users.filter(u => u.active && !salesmenOf(d).some(s => s.id === u.id && (s.area || s.target || s.branchId)))
   const from = `${monthKey(today())}-01`
   const sum = useMemo(() => salesmanSummary(idx, from, today()), [idx, from])
-  const rows: Row[] = salesmenOf(d).map(s => { const x = sum.find(r => r.id === s.id); return { _id: s.id, code: s.code, name: s.name, area: s.area, branch: d.branches.find(b => b.id === s.branchId)?.name ?? t('All'), emp: s.empId ? d.employees.find(e => e.id === s.empId)?.name ?? '' : s.empName ?? (s.waiting ? t('Waiting for HR to complete') : t('Agent (not on payroll)')), customers: d.customers.filter(c => (c.salesmanId ?? salesmenOf(d).find(m => m.empId === c.salesRep)?.id) === s.id).length, target: s.target, mtd: x?.net ?? 0, pct: s.target ? (x?.net ?? 0) / s.target : null, status: s.active ? 'Active' : 'Inactive' } })
+  const rows: Row[] = salesmenOf(d).map(s => { const x = sum.find(r => r.id === s.id); return { _id: s.id, code: s.code, name: s.name, area: s.area, branch: d.branches.find(b => b.id === s.branchId)?.name ?? t('All'), emp: s.empId ? d.employees.find(e => e.id === s.empId)?.name ?? '' : s.empName ?? (s.waiting ? t('Waiting for HR to complete') : t(s.user ? 'Not an employee' : 'Agent (not on payroll)')), customers: d.customers.filter(c => (c.salesmanId ?? salesmenOf(d).find(m => m.empId === c.salesRep)?.id) === s.id).length, target: s.target, mtd: x?.net ?? 0, pct: s.target ? (x?.net ?? 0) / s.target : null, status: s.active ? 'Active' : 'Inactive' } })
   /** again: "Save and add another" (round 7). Save on a new salesman closes the form onto the list, where they flash on top. */
   const save = (again = false) => {
     if (!f) return
@@ -151,7 +151,7 @@ export function SalesmenPage() {
         </div>
         <div className="inline-form"><Btn variant="primary" onClick={() => save()} data-testid="sm-save">{f.id && !srvNew ? 'Save changes' : 'Save'}</Btn>{offersAddAnother({ editing: !adding }) && <Btn onClick={() => save(true)} data-testid="sm-save-again">Save and add another</Btn>}<Btn variant="ghost" onClick={() => setF(null)}>Cancel</Btn></div>
       </Section>}
-      {deleting && <Modal title={tf('Delete {name}?', { name: deleting.name })} onClose={() => setDeleting(null)} actions={<>
+      {deleting && <Modal ask title={tf('Delete {name}?', { name: deleting.name })} onClose={() => setDeleting(null)} actions={<>
         <Btn variant="primary" onClick={() => setDeleting(null)} data-testid="sm-delete-keep" autoFocus>Keep it</Btn>
         <Btn variant="danger" onClick={() => remove(deleting)} data-testid="sm-delete-yes">Delete</Btn></>}>
         <p>{tf('Nothing uses {name}, so it can be deleted. This cannot be undone; the audit trail keeps a note of it.', { name: deleting.name })}</p>

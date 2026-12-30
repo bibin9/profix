@@ -11,7 +11,7 @@ import { WA_KIND_LABEL, fillTemplate, isUaeLandline, showNumber, templateFor, wa
 import { useDocPdf } from '../lib/useDocPdf'
 import { viewPdf } from '../lib/docPdf'
 import { cx } from '../lib/util'
-import { Btn, Field } from './ui'
+import { Btn, Field, PopupBack } from './ui'
 import { WaSentBefore, WaServerStatus, waWhen } from './WaSentBefore'
 
 export function WhatsAppCompanySend({ draft, state: first, doc, pdf: pdfHtml, onClose, onSent, onOwn, record }: { draft: WaDraft; state: WaDocState; doc: { type: WaDocType; id: string }; pdf?: () => string; onClose: () => void; onSent?: (m: WaMessage) => void; onOwn: () => void
@@ -68,8 +68,8 @@ export function WhatsAppCompanySend({ draft, state: first, doc, pdf: pdfHtml, on
   return createPortal(
     <div className="modal-wrap" onKeyDown={e => { if (e.key === 'Escape') onClose() }} data-testid="wa-modal">
       <div className="drawer-backdrop" onClick={onClose} />
-      <div className="modal wa-modal" role="dialog" aria-modal="true" aria-label={title}>
-        <div className="wa-modal-head"><h2><MessageCircle size={18} aria-hidden /> {title}</h2><button className="icon-btn" aria-label={tx('Close')} onClick={onClose}><X size={16} /></button></div>
+      <div className="modal wa-modal modal-full" role="dialog" aria-modal="true" aria-label={title}>
+        <div className="wa-modal-head"><PopupBack onBack={onClose} /><h2><MessageCircle size={18} aria-hidden /> {title}</h2><button className="icon-btn" aria-label={tx('Close')} onClick={onClose}><X size={16} /></button></div>
         <p className="small muted wa-mode" data-testid="wa-mode">{tf('Sends from your company number {number}. Delivered and read come back here.', { number: showNumber('+' + state.number) })}</p>
         {!sent ? <div className="modal-body">
           <div className="form-grid">

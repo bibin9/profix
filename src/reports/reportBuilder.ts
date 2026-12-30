@@ -22,7 +22,8 @@ import { poStatusOf } from '../lib/docFacts'
 export type FieldType = 'text' | 'date' | 'aed' | 'rate' | 'qty' | 'num' | 'pct'
 export interface Field { key: string; label: string; type?: FieldType; /** A rate or size: never added up. */ noSum?: boolean
   /** Its total is worked out from the records in its own way, not by adding them (a stock item's available, netted over its warehouses). */ totalOf?: (rows: Row[]) => number
-  /** Stock cost, or worked out from it: left out for a role that may not see cost, as everywhere else (lib/costAccess). */ cost?: boolean }
+  /** Stock cost, or worked out from it: left out for a role that may not see cost, as everywhere else (lib/costAccess). */ cost?: boolean
+  /** The items or brands on a document, joined in one text: to filter by and to show, not to group by. */ joined?: boolean }
 export type Row = Record<string, any>
 export interface Source {
   id: string; label: string; module: ModuleId; doc: string; dateField?: string
@@ -76,17 +77,25 @@ const QUOTE_DECISION: Record<string, string> = { Accepted: 'Approved', Declined:
 /** The day each item last sold, from every invoice held. */
 const lastSoldOf = (idx: Index) => { const m = new Map<string, string>(); for (const i of idx.data.invoices) for (const l of invoiceLines(idx.data, i)) if (i.date > (m.get(l.sku) ?? '')) m.set(l.sku, i.date); return m }
 
+/** The items and brands on a document, so an invoice, bill or quotation can be found by what is on it (29 Dec, Delmon). */
+const WITH_ITEMS: Field[] = [{ key: 'items', label: 'Items', joined: true }, { key: 'brands', label: 'Brands', joined: true }]
+const withItems = (idx: Index, lines: { sku?: string | null; desc?: string }[]) => {
+  const names = new Set<string>(), brands = new Set<string>()
+  for (const l of lines) { const it = l.sku ? idx.items.get(l.sku) : undefined, n = it?.name ?? l.desc ?? l.sku; if (n) names.add(n); if (it?.brand) brands.add(it.brand) }
+  return { items: [...names].join('; '), brands: [...brands].join('; ') }
+}
+
 export const SOURCES: Source[] = [
   {
     id: 'sales-invoices', label: 'Sales invoices', module: 'sales', doc: 'Sales Invoice', dateField: 'date',
     fields: [F('no', 'Invoice'), F('date', 'Date', 'date'), F('week', 'Week starting', 'date'), F('month', 'Month'), F('year', 'Year'), F('dueDate', 'Due date', 'date'), F('transactionCode', 'Transaction code'), F('transactionMode', 'Transaction mode'), F('customerCode', 'Customer code'), F('customer', 'Customer'), F('customerTrn', 'Customer TRN'),
       F('customerCity', 'Customer city'), F('customerCategory', 'Business type'), F('customerType', 'Customer type'), F('customerSlab', 'Customer slab'), F('region', 'Region'), F('customerArea', 'Customer area'),
       F('salesman', 'Salesman'), F('salesmanArea', 'Salesman area'), F('branch', 'Branch'), F('so', 'Sales order'),
-      F('net', 'Net', 'aed'), F('vat', 'VAT 5%', 'aed'), F('total', 'Grand total', 'aed'), F('paid', 'Paid', 'aed'), F('outstanding', 'Outstanding', 'aed'), F('status', 'Status'), F('overdueDays', 'Days overdue', 'num', true)],
+      F('net', 'Net', 'aed'), F('vat', 'VAT 5%', 'aed'), F('total', 'Grand total', 'aed'), F('paid', 'Paid', 'aed'), F('outstanding', 'Outstanding', 'aed'), F('status', 'Status'), F('overdueDays', 'Days overdue', 'num', true), ...WITH_ITEMS],
     defaults: ['no', 'date', 'customer', 'branch', 'net', 'vat', 'total', 'outstanding', 'status'],
     rows: idx => { const x = salesCtx(idx); const soById = byId(idx.data.salesOrders); return idx.data.invoices.map(i => {
       const out = invoiceBalance(i); const c = idx.customers.get(i.customerId)
-      return { ...x.head(i), _id: i.id, _open: { kind: 'invoice', id: i.id }, no: i.no, date: i.date, week: weekOf(i.date), month: month(i.date), year: year(i.date), dueDate: i.dueDate, customer: c?.name, customerTrn: c?.trn, branch: idx.branches.get(i.branchId)?.name,
+      return { ...x.head(i), ...withItems(idx, invoiceLines(idx.data, i)), _id: i.id, _open: { kind: 'invoice', id: i.id }, no: i.no, date: i.date, week: weekOf(i.date), month: month(i.date), year: year(i.date), dueDate: i.dueDate, customer: c?.name, customerTrn: c?.trn, branch: idx.branches.get(i.branchId)?.name,
         so: [i.soId, ...(i.soIds ?? [])].map(id => (id ? soById.get(id) : undefined)?.no).filter(Boolean).join(', '), net: i.net, vat: i.vat, total: i.total, paid: i.paid, outstanding: out, status: status(out, i.total, i.dueDate), overdueDays: out > 0 ? Math.max(0, daysBetween(i.dueDate, today())) : 0 }
     }) },
   },
@@ -121,11 +130,11 @@ export const SOURCES: Source[] = [
   {
     id: 'purchase-bills', label: 'Purchase bills', module: 'finance', doc: 'Purchase Invoice', dateField: 'date',
     fields: [F('no', 'Bill'), F('supplierRef', 'Supplier invoice no.'), F('date', 'Date', 'date'), F('week', 'Week starting', 'date'), F('month', 'Month'), F('year', 'Year'), F('dueDate', 'Due date', 'date'), F('supplier', 'Supplier'), F('supplierTrn', 'Supplier TRN'), F('branch', 'Branch'), F('po', 'Purchase order'), F('kind', 'Type'),
-      F('net', 'Net', 'aed'), F('vat', 'Input VAT', 'aed'), F('total', 'Grand total', 'aed'), F('paid', 'Paid', 'aed'), F('credits', 'Debit notes', 'aed'), F('outstanding', 'Outstanding', 'aed'), F('status', 'Status'), F('hold', 'On hold'), F('overdueDays', 'Days overdue', 'num', true)],
+      F('net', 'Net', 'aed'), F('vat', 'Input VAT', 'aed'), F('total', 'Grand total', 'aed'), F('paid', 'Paid', 'aed'), F('credits', 'Debit notes', 'aed'), F('outstanding', 'Outstanding', 'aed'), F('status', 'Status'), F('hold', 'On hold'), F('overdueDays', 'Days overdue', 'num', true), ...WITH_ITEMS],
     defaults: ['no', 'supplierRef', 'date', 'supplier', 'net', 'vat', 'total', 'outstanding', 'status'],
     rows: idx => { const poById = byId(idx.data.pos); return idx.data.bills.map(b => {
       const out = billBalance(b); const s = idx.suppliers.get(b.supplierId)
-      return { _id: b.id, _open: { kind: 'bill', id: b.id }, no: b.no, supplierRef: b.supplierRef, date: b.date, week: weekOf(b.date), month: month(b.date), year: year(b.date), overdueDays: out > 0.005 ? Math.max(0, daysBetween(b.dueDate, today())) : 0, dueDate: b.dueDate, supplier: s?.name, supplierTrn: s?.trn, branch: idx.branches.get(b.branchId)?.name,
+      return { ...withItems(idx, b.skus ? b.skus.map(sku => ({ sku })) : billPoIds(b).flatMap(id => poById.get(id)?.lines ?? [])), _id: b.id, _open: { kind: 'bill', id: b.id }, no: b.no, supplierRef: b.supplierRef, date: b.date, week: weekOf(b.date), month: month(b.date), year: year(b.date), overdueDays: out > 0.005 ? Math.max(0, daysBetween(b.dueDate, today())) : 0, dueDate: b.dueDate, supplier: s?.name, supplierTrn: s?.trn, branch: idx.branches.get(b.branchId)?.name,
         po: billPoIds(b).map(id => poById.get(id)?.no).filter(Boolean).join(', '), kind: b.poId ? 'Stock purchase' : 'Expense', net: b.net, vat: b.vat, total: b.total, paid: b.paid, credits: b.credits ?? 0, outstanding: out, status: b.hold && !b.releasedBy ? 'On hold' : status(out, b.total, b.dueDate), hold: b.hold && !b.releasedBy ? 'Yes' : 'No' }
     }) },
   },
@@ -185,16 +194,16 @@ export const SOURCES: Source[] = [
   },
   {
     id: 'quotations', label: 'Quotations', module: 'sales', doc: 'Quotation', dateField: 'date', newest: 'quotations',
-    fields: [F('no', 'Quotation'), F('date', 'Date', 'date'), F('month', 'Month'), F('validUntil', 'Valid until', 'date'), F('customer', 'Customer'), F('owner', 'Sales person'), F('lines', 'Lines', 'num'), F('value', 'Value', 'aed'), F('status', 'Status'), F('converted', 'Became an order'), F('decision', 'Approved, pending or rejected')],
+    fields: [F('no', 'Quotation'), F('date', 'Date', 'date'), F('month', 'Month'), F('validUntil', 'Valid until', 'date'), F('customer', 'Customer'), F('owner', 'Sales person'), F('lines', 'Lines', 'num'), F('value', 'Value', 'aed'), F('status', 'Status'), F('converted', 'Became an order'), F('decision', 'Approved, pending or rejected'), ...WITH_ITEMS],
     defaults: ['no', 'date', 'customer', 'owner', 'value', 'status'],
-    rows: idx => idx.data.quotations.map(q => ({ _id: q.id, _open: { kind: 'quote', id: q.id }, no: q.no, date: q.date, month: month(q.date), validUntil: q.validUntil, customer: idx.customers.get(q.customerId)?.name,
+    rows: idx => idx.data.quotations.map(q => ({ ...withItems(idx, q.lines), _id: q.id, _open: { kind: 'quote', id: q.id }, no: q.no, date: q.date, month: month(q.date), validUntil: q.validUntil, customer: idx.customers.get(q.customerId)?.name,
       owner: idx.data.users.find(u => u.id === q.owner)?.name ?? q.owner, lines: q.lines.length, value: round2(q.lines.reduce((s, l) => s + l.qty * l.price, 0)), status: q.status, converted: q.soId ? 'Yes' : 'No', decision: QUOTE_DECISION[q.status] ?? 'Pending' })),
   },
   {
     id: 'enquiries', label: 'Enquiries (opportunities)', module: 'sales', doc: 'Opportunity', dateField: 'date',
-    fields: [F('no', 'Enquiry'), F('date', 'Date', 'date'), F('month', 'Month'), F('customer', 'Customer'), F('source', 'Source'), F('subject', 'Subject'), F('owner', 'Owner'), F('value', 'Value', 'aed'), F('status', 'Status'), F('lostReason', 'Lost reason')],
+    fields: [F('no', 'Enquiry'), F('date', 'Date', 'date'), F('month', 'Month'), F('customer', 'Customer'), F('source', 'Source'), F('subject', 'Subject'), F('owner', 'Owner'), F('value', 'Value', 'aed'), F('status', 'Status'), F('lostReason', 'Lost reason'), ...WITH_ITEMS],
     defaults: ['no', 'date', 'customer', 'source', 'value', 'status'],
-    rows: idx => idx.data.enquiries.map(e => ({ _id: e.id, _open: { kind: 'enquiry', id: e.id }, no: e.no, date: e.date, month: month(e.date), customer: idx.customers.get(e.customerId)?.name, source: e.source, subject: e.subject,
+    rows: idx => idx.data.enquiries.map(e => ({ ...withItems(idx, e.lines), _id: e.id, _open: { kind: 'enquiry', id: e.id }, no: e.no, date: e.date, month: month(e.date), customer: idx.customers.get(e.customerId)?.name, source: e.source, subject: e.subject,
       owner: idx.data.users.find(u => u.id === e.owner)?.name ?? e.owner, value: round2(e.lines.reduce((s, l) => s + l.qty * l.price, 0)), status: e.status, lostReason: e.lostReason ?? '' })),
   },
   {
@@ -357,18 +366,18 @@ export const SOURCES: Source[] = [
   // Delmon's required reports (29 Dec): lists no source covered yet
   {
     id: 'credit-notes', label: 'Credit notes (sales returns)', module: 'sales', doc: 'Credit Note', dateField: 'date', newest: 'salesReturns',
-    fields: [F('no', 'Credit note'), F('date', 'Date', 'date'), F('month', 'Month'), F('customer', 'Customer'), F('customerTrn', 'Customer TRN'), F('invoice', 'Invoice'), F('salesman', 'Salesman'), F('warehouse', 'Warehouse'), F('reason', 'Reason'), F('items', 'Items'), F('qty', 'Qty returned', 'qty'), F('net', 'Net', 'aed'), F('vat', 'VAT', 'aed'), F('total', 'Total', 'aed')],
+    fields: [F('no', 'Credit note'), F('date', 'Date', 'date'), F('month', 'Month'), F('customer', 'Customer'), F('customerTrn', 'Customer TRN'), F('invoice', 'Invoice'), F('salesman', 'Salesman'), F('warehouse', 'Warehouse'), F('reason', 'Reason'), F('items', 'Items'), F('qty', 'Qty returned', 'qty'), F('net', 'Net', 'aed'), F('vat', 'VAT', 'aed'), F('total', 'Total', 'aed'), WITH_ITEMS[1]!],
     defaults: ['no', 'date', 'customer', 'invoice', 'reason', 'net', 'vat', 'total'],
     rows: idx => { const inv = byId(idx.data.invoices), sm = new Map((idx.data.salesmen ?? []).map(x => [x.id, x.name])); return (idx.data.salesReturns ?? []).map(r => { const c = idx.customers.get(r.customerId), i = inv.get(r.invoiceId)
-      return { _id: r.id, _open: { kind: 'srn', id: r.id }, no: r.creditNoteNo, date: r.date, month: month(r.date), customer: c?.name, customerTrn: c?.trn, invoice: i?.no ?? '', salesman: sm.get(i?.salesmanId ?? '') ?? '', warehouse: idx.whs.get(r.wh)?.name ?? '', reason: r.reason,
+      return { brands: withItems(idx, r.lines).brands, _id: r.id, _open: { kind: 'srn', id: r.id }, no: r.creditNoteNo, date: r.date, month: month(r.date), customer: c?.name, customerTrn: c?.trn, invoice: i?.no ?? '', salesman: sm.get(i?.salesmanId ?? '') ?? '', warehouse: idx.whs.get(r.wh)?.name ?? '', reason: r.reason,
         items: r.lines.map(l => idx.items.get(l.sku)?.name ?? l.desc ?? l.sku).join('; '), qty: round2(r.lines.reduce((s, l) => s + l.qty, 0)), net: r.net, vat: r.vat, total: r.total } }) },
   },
   {
     id: 'debit-notes', label: 'Debit notes (purchase returns)', module: 'procurement', doc: 'Debit Note', dateField: 'date',
-    fields: [F('no', 'Debit note'), F('date', 'Date', 'date'), F('month', 'Month'), F('supplier', 'Supplier'), F('supplierTrn', 'Supplier TRN'), F('po', 'Purchase order'), F('warehouse', 'Warehouse'), F('reason', 'Reason'), F('items', 'Items'), F('qty', 'Qty returned', 'qty'), F('net', 'Net', 'aed'), F('vat', 'VAT', 'aed'), F('total', 'Total', 'aed'), F('mode', 'Set against')],
+    fields: [F('no', 'Debit note'), F('date', 'Date', 'date'), F('month', 'Month'), F('supplier', 'Supplier'), F('supplierTrn', 'Supplier TRN'), F('po', 'Purchase order'), F('warehouse', 'Warehouse'), F('reason', 'Reason'), F('items', 'Items'), F('qty', 'Qty returned', 'qty'), F('net', 'Net', 'aed'), F('vat', 'VAT', 'aed'), F('total', 'Total', 'aed'), F('mode', 'Set against'), WITH_ITEMS[1]!],
     defaults: ['no', 'date', 'supplier', 'po', 'reason', 'net', 'vat', 'total'],
     rows: idx => { const po = byId(idx.data.pos); return idx.data.purchaseReturns.map(r => { const s = idx.suppliers.get(r.supplierId)
-      return { _id: r.id, _open: { kind: 'prn', id: r.id }, no: r.debitNoteNo || r.no, date: r.date, month: month(r.date), supplier: s?.name, supplierTrn: s?.trn, po: po.get(r.poId)?.no ?? '', warehouse: idx.whs.get(r.wh)?.name ?? '', reason: r.reason,
+      return { brands: withItems(idx, r.lines).brands, _id: r.id, _open: { kind: 'prn', id: r.id }, no: r.debitNoteNo || r.no, date: r.date, month: month(r.date), supplier: s?.name, supplierTrn: s?.trn, po: po.get(r.poId)?.no ?? '', warehouse: idx.whs.get(r.wh)?.name ?? '', reason: r.reason,
         items: r.lines.map(l => idx.items.get(l.sku)?.name ?? l.desc ?? l.sku).join('; '), qty: round2(r.lines.reduce((t, l) => t + l.qty, 0)), net: r.net, vat: r.vat, total: r.total, mode: r.mode === 'before-bill' ? 'Goods not billed yet' : 'A supplier bill' } }) },
   },
   {
@@ -465,7 +474,7 @@ function match(v: any, c: Cond, t?: FieldType) {
 }
 
 export interface PivotOut { by: Field | null; measure: Field; months: string[]; rows: Row[]; totals: Record<string, number>; trend: boolean }
-export interface BuilderOut { rows: Row[]; fields: Field[]; groups: { name: string; count: number; sums: Record<string, number>; rows: Row[]; /** 29 Dec: its figure in the period compared with */ before?: number }[] | null
+export interface BuilderOut { rows: Row[]; fields: Field[]; groups: { name: string; count: number; sums: Record<string, number>; rows: Row[]; /** 29 Dec: its figure in the period compared with, and the records behind it */ before?: number; beforeRows?: Row[] }[] | null
   /** 29 Dec: the period shown and the one it is compared with. */ compare: CompareOut | null; totals: Record<string, number>
   /** Several group levels, or records under their group: one table with group rows, subtotals and the records (detailed) or totals only (summary). */
   levels: Field[]; flat: Row[] | null; sumFields: Field[]
@@ -531,10 +540,10 @@ export function runSpec(idx: Index, spec: BuilderSpec): BuilderOut {
     if (f && isNumeric(f.type) && nums.includes(f)) {
       let old = every
       for (const c of spec.conds) if (fmap.has(c.field)) old = old.filter(r => match(r[c.field], c, fmap.get(c.field)!.type))
-      const before = new Map<string, number>()
-      for (const r of old) { const k = cmp0.keyOf(r, g.key); if (k != null) before.set(k || '(blank)', round2((before.get(k || '(blank)') ?? 0) + (Number(r[f.key]) || 0))) }
+      const before = new Map<string, number>(), was = new Map<string, Row[]>()
+      for (const r of old) { const k = cmp0.keyOf(r, g.key); if (k == null) continue; const n = k || '(blank)'; before.set(n, round2((before.get(n) ?? 0) + (Number(r[f.key]) || 0))); const a = was.get(n); if (a) a.push(r); else was.set(n, [r]) }
       const have = new Set(groups.map(x => x.name))
-      groups = [...groups.map(x => ({ ...x, before: before.get(x.name) ?? 0 })), ...[...before].filter(([k]) => !have.has(k)).map(([k, v]) => ({ name: k, count: 0, sums: sum([]), rows: [], before: v }))]
+      groups = [...groups.map(x => ({ ...x, before: before.get(x.name) ?? 0 })), ...[...before].filter(([k]) => !have.has(k)).map(([k, v]) => ({ name: k, count: 0, sums: sum([]), rows: [], before: v, beforeRows: was.get(k) }))]
       if (isTime(g.key)) groups.sort((a, b) => a.name.localeCompare(b.name))
       compare = { from: cmp0.from, to: cmp0.to, label: cmp0.label, measure: f }
     }
@@ -881,9 +890,13 @@ export const REPORT_PAGE_GROUP: Record<string, string> = Object.fromEntries(LIBR
 export const BUILDER_KEY = 'qanat.builder'
 /** Set while the report on the builder page was opened to read, not to build. */
 export const READY_KEY = 'qanat.builder.ready'
+/** The report the builder page shows next, without going there (the Report Explorer draws it in its own page). */
+export function holdSpec(spec: Omit<BuilderSpec, 'id' | 'name'> & { id?: string; name?: string }, ready = false) {
+  try { if (ready) ss.set(READY_KEY, '1'); else ss.remove(READY_KEY); ss.set(BUILDER_KEY, JSON.stringify({ id: '', name: '', ...spec })) } catch { /* ignore */ }
+}
 /** Open the builder with a spec (from the library, a saved report, or a list page). */
 export function builderLink(spec: Omit<BuilderSpec, 'id' | 'name'> & { id?: string; name?: string }, ready = false) {
-  try { if (ready) ss.set(READY_KEY, '1'); else ss.remove(READY_KEY); ss.set(BUILDER_KEY, JSON.stringify({ id: '', name: '', ...spec })) } catch { /* ignore */ }
+  holdSpec(spec, ready)
   location.hash = '#/reports/builder'
   window.dispatchEvent(new Event('qanat-builder'))
 }
@@ -900,7 +913,7 @@ export function builderStart() {
 
 /* ---- the kinds of report on the builder's first page (24 Dec) ---- */
 export type ReportKind = 'list' | 'summary' | 'matrix' | 'month'
-export const groupableOf = (src: Source) => src.fields.filter(f => !isNumeric(f.type) || f.type === 'num')
+export const groupableOf = (src: Source) => src.fields.filter(f => !f.joined && (!isNumeric(f.type) || f.type === 'num'))
 export const summable = (f: Field) => isNumeric(f.type) && f.type !== 'pct' && !f.noSum
 /** Who or what the records are about (customer, supplier, item…), not each record's own number. */
 export const aboutField = (src: Source) => { const g = groupableOf(src); return g.find(f => /^(customer|supplier|party|item|employee|branch)$/i.test(f.key)) ?? g.find(f => /customer|supplier|party|item|employee|branch/i.test(f.key)) ?? g[0] }

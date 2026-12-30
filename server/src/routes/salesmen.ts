@@ -29,8 +29,9 @@ export async function salesmenRoutes(app: FastifyInstance) {
       `SELECT u.id, u.name, u.email, u.active AS "userActive", u.role_id AS "roleId",
               COALESCE(s.code, '') AS code, COALESCE(s.area, '') AS area, s.branch_id AS "branchId", COALESCE(s.phone, '') AS phone,
               COALESCE(s.target, 0) AS target, u.active AND COALESCE(s.active, true) AS active, s.user_id IS NOT NULL AS profile, u.agent, e.id AS "empId", e.name AS "empName", u.person_kind AS kind,
+              COALESCE(e.cost_centre, dep.cost_centre) AS "costCentre",
               EXISTS (SELECT 1 FROM sales_invoice v WHERE v.company_id=u.company_id AND v.salesman_id=u.id) AS sold
-         FROM app_user u LEFT JOIN salesman_profile s ON s.company_id=u.company_id AND s.user_id=u.id LEFT JOIN employee e ON e.company_id=u.company_id AND e.user_id=u.id
+         FROM app_user u LEFT JOIN salesman_profile s ON s.company_id=u.company_id AND s.user_id=u.id LEFT JOIN employee e ON e.company_id=u.company_id AND e.user_id=u.id LEFT JOIN department dep ON dep.company_id=e.company_id AND dep.name=e.department
         WHERE u.company_id=$1 ORDER BY u.name`, [p.companyId])).rows
   })
 

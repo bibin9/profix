@@ -49,7 +49,7 @@ test('a prepaid schedule: its amount stays once paid from the bank, its months o
   const b = { name: 'Rent', expenseAccount: '6100', amount: '1200', start: ym(2), months: 2, costCentre: 'BR-SHJ' }
   const free = await ok(post('/amortizations', { ...b, name: 'Insurance from a bill' }, FIN)); assert.deepEqual(free.locks, [])
   const f2 = await ok(put(`/amortizations/${free.id}`, { ...b, name: 'Insurance', amount: '900', months: 3, costCentre: 'BR-DXB', rev: free.rev }, FIN))
-  assert.deepEqual([Number(f2.amount), f2.months, f2.branchId, f2.costCentre], [900, 3, 'BR-DXB', 'BR-DXB'])
+  assert.deepEqual([Number(f2.amount), f2.months, f2.branchId, f2.costCentre], [900, 3, 'BR-DXB', null] /* since 334 a branch is not a cost centre: its name only picks the branch */)
   await no(put(`/amortizations/${free.id}`, { ...b, rev: free.rev }, FIN), 409, /changed by someone else/)
   const a = await ok(post('/amortizations', { ...b, paidFrom: '1110' }, FIN)); assert.deepEqual(a.locks, ['booked'])
   await no(put(`/amortizations/${a.id}`, { ...b, rev: a.rev }, SAL), 403)

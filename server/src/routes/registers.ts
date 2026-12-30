@@ -114,6 +114,34 @@ const TYPE_SQL = (p: Principal): Record<string, string> => ({
     FROM supplier_payment s WHERE s.company_id=$1 AND s.doc_date BETWEEN $2 AND $3 ${noSku}`,
 })
 
+/** 29 Dec: (document, cost centre) of the documents listed: where its entries went, and what was chosen on it or a line. $1 company, $2 ids. */
+const DOC_CC = `SELECT DISTINCT id, cc FROM (
+  SELECT j.source_id AS id, l.cost_centre AS cc FROM journal j JOIN journal_line l ON l.company_id=j.company_id AND l.journal_id=j.id WHERE j.company_id=$1 AND j.source_id = ANY($2)
+  ${[['sales_order', 'id'], ['sales_line', 'doc_id'], ['purchase_order', 'id'], ['purchase_order_line', 'po_id'], ['purchase_bill', 'id'], ['purchase_bill_line', 'bill_id'], ['sales_invoice', 'id'], ['sales_invoice_line', 'invoice_id'], ['credit_note', 'id'], ['purchase_return', 'id']]
+    .map(([t, k]) => `UNION ALL SELECT ${k}, cost_centre FROM ${t} WHERE company_id=$1 AND ${k} = ANY($2)`).join('\n  ')}
+  UNION ALL SELECT l.receipt_id, COALESCE(pl.cost_centre, o.cost_centre) FROM goods_receipt_line l JOIN goods_receipt g ON g.company_id=l.company_id AND g.id=l.receipt_id
+    JOIN purchase_order o ON o.company_id=l.company_id AND o.id=COALESCE(l.po_id, g.po_id) LEFT JOIN purchase_order_line pl ON pl.company_id=l.company_id AND pl.po_id=o.id AND pl.line_no=l.po_line_no WHERE l.company_id=$1 AND l.receipt_id = ANY($2)
+  UNION ALL SELECT l.delivery_id, COALESCE(sl.cost_centre, o.cost_centre) FROM delivery_note_line l JOIN delivery_note d ON d.company_id=l.company_id AND d.id=l.delivery_id
+    JOIN sales_order o ON o.company_id=l.company_id AND o.id=COALESCE(l.so_id, d.so_id) LEFT JOIN sales_line sl ON sl.company_id=l.company_id AND sl.doc_kind='so' AND sl.doc_id=o.id AND sl.line_no=l.so_line_no WHERE l.company_id=$1 AND l.delivery_id = ANY($2)) x WHERE cc IS NOT NULL`
+
+/** 29 Dec: the cost centre chosen for each line listed: the line's own, else its document's (a receipt or delivery takes its
+ *  order's, a return its invoice's or order's). $1 company, $2 ids. The other types have none on their lines. */
+const CHOSEN_CC: Record<string, string> = {
+  sales_order: `SELECT l.doc_id id, l.line_no, l.sku, COALESCE(l.cost_centre, o.cost_centre) cc FROM sales_line l JOIN sales_order o ON o.company_id=l.company_id AND o.id=l.doc_id WHERE l.company_id=$1 AND l.doc_kind='so' AND l.doc_id = ANY($2)`,
+  sales_invoice: `SELECT l.invoice_id id, l.line_no, l.sku, COALESCE(l.cost_centre, v.cost_centre) cc FROM sales_invoice_line l JOIN sales_invoice v ON v.company_id=l.company_id AND v.id=l.invoice_id WHERE l.company_id=$1 AND l.invoice_id = ANY($2)`,
+  credit_note: `SELECT l.credit_id id, COALESCE(l.line_no, l.invoice_line_no) line_no, l.sku, COALESCE(c.cost_centre, il.cost_centre, v.cost_centre) cc FROM credit_note_line l JOIN credit_note c ON c.company_id=l.company_id AND c.id=l.credit_id
+    LEFT JOIN sales_invoice v ON v.company_id=c.company_id AND v.id=c.invoice_id LEFT JOIN sales_invoice_line il ON il.company_id=l.company_id AND il.invoice_id=v.id AND il.line_no=l.invoice_line_no WHERE l.company_id=$1 AND l.credit_id = ANY($2)`,
+  delivery_note: `SELECT l.delivery_id id, COALESCE(l.invoice_line_no, l.so_line_no) line_no, l.sku, COALESCE(sl.cost_centre, o.cost_centre, il.cost_centre, v.cost_centre) cc FROM delivery_note_line l JOIN delivery_note d ON d.company_id=l.company_id AND d.id=l.delivery_id
+    LEFT JOIN sales_order o ON o.company_id=l.company_id AND o.id=COALESCE(l.so_id, d.so_id) LEFT JOIN sales_line sl ON sl.company_id=l.company_id AND sl.doc_kind='so' AND sl.doc_id=o.id AND sl.line_no=l.so_line_no
+    LEFT JOIN sales_invoice v ON v.company_id=d.company_id AND v.id=d.invoice_id LEFT JOIN sales_invoice_line il ON il.company_id=l.company_id AND il.invoice_id=v.id AND il.line_no=l.invoice_line_no WHERE l.company_id=$1 AND l.delivery_id = ANY($2)`,
+  purchase_order: `SELECT l.po_id id, l.line_no, l.sku, COALESCE(l.cost_centre, o.cost_centre) cc FROM purchase_order_line l JOIN purchase_order o ON o.company_id=l.company_id AND o.id=l.po_id WHERE l.company_id=$1 AND l.po_id = ANY($2)`,
+  goods_receipt: `SELECT l.receipt_id id, COALESCE(l.line_no, l.po_line_no) line_no, l.sku, COALESCE(pl.cost_centre, o.cost_centre) cc FROM goods_receipt_line l JOIN goods_receipt g ON g.company_id=l.company_id AND g.id=l.receipt_id
+    JOIN purchase_order o ON o.company_id=l.company_id AND o.id=COALESCE(l.po_id, g.po_id) LEFT JOIN purchase_order_line pl ON pl.company_id=l.company_id AND pl.po_id=o.id AND pl.line_no=l.po_line_no WHERE l.company_id=$1 AND l.receipt_id = ANY($2)`,
+  purchase_bill: `SELECT l.bill_id id, l.line_no, l.sku, COALESCE(l.cost_centre, b.cost_centre) cc FROM purchase_bill_line l JOIN purchase_bill b ON b.company_id=l.company_id AND b.id=l.bill_id WHERE l.company_id=$1 AND l.bill_id = ANY($2)`,
+  purchase_return: `SELECT l.return_id id, COALESCE(l.line_no, l.po_line_no) line_no, l.sku, COALESCE(r.cost_centre, pl.cost_centre, o.cost_centre) cc FROM purchase_return_line l JOIN purchase_return r ON r.company_id=l.company_id AND r.id=l.return_id
+    LEFT JOIN purchase_order o ON o.company_id=r.company_id AND o.id=r.po_id LEFT JOIN purchase_order_line pl ON pl.company_id=l.company_id AND pl.po_id=o.id AND pl.line_no=l.po_line_no WHERE l.company_id=$1 AND l.return_id = ANY($2)`,
+}
+
 // Links between documents: (from type, id, number) -> (to type, id, number). $1 company, $2 the document ids listed.
 // An order is linked by the document's own header or by its lines, as two lists and not as one "this or that": joined that way
 // every invoice was tried against every order, and with two years of documents the register ran for many minutes (25 Dec).
@@ -160,13 +188,13 @@ const LINE_SQL: Record<string, string> = {
   sales_order: `SELECT l.doc_id id, l.line_no, l.sku, l.description, l.qty, l.uom, l.unit_price, l.discount, l.net FROM sales_line l WHERE l.company_id=$1 AND l.doc_kind='so' AND l.doc_id = ANY($2)`,
   delivery_note: `SELECT l.delivery_id id, COALESCE(l.invoice_line_no, l.so_line_no) line_no, l.sku, NULLIF(l.description,''), l.qty, NULL::text, NULL::numeric, NULL::numeric, NULL::numeric FROM delivery_note_line l WHERE l.company_id=$1 AND l.delivery_id = ANY($2)`,
   sales_invoice: `SELECT l.invoice_id id, l.line_no, l.sku, l.description, l.qty, l.uom, l.unit_price, l.discount, l.net FROM sales_invoice_line l WHERE l.company_id=$1 AND l.invoice_id = ANY($2)`,
-  credit_note: `SELECT l.credit_id id, l.line_no, l.sku, NULLIF(l.description,''), -l.qty, NULL::text, l.unit_price, NULL::numeric, -l.net FROM credit_note_line l WHERE l.company_id=$1 AND l.credit_id = ANY($2)`,
+  credit_note: `SELECT l.credit_id id, COALESCE(l.line_no, l.invoice_line_no) line_no, l.sku, NULLIF(l.description,''), -l.qty, NULL::text, l.unit_price, NULL::numeric, -l.net FROM credit_note_line l WHERE l.company_id=$1 AND l.credit_id = ANY($2)`,
   material_request: `SELECT l.mr_id id, l.line_no, l.sku, NULLIF(l.description,''), l.qty, NULL::text, NULL::numeric, NULL::numeric, NULL::numeric FROM material_request_line l WHERE l.company_id=$1 AND l.mr_id = ANY($2)`,
   rfq: `SELECT l.rfq_id id, l.line_no, l.sku, NULLIF(l.description,''), l.qty, NULL::text, NULL::numeric, NULL::numeric, NULL::numeric FROM rfq_line l WHERE l.company_id=$1 AND l.rfq_id = ANY($2)`,
   purchase_order: `SELECT l.po_id id, l.line_no, l.sku, l.description, l.qty, l.uom, l.unit_price, l.line_discount + l.doc_discount, l.net FROM purchase_order_line l WHERE l.company_id=$1 AND l.po_id = ANY($2)`,
-  goods_receipt: `SELECT l.receipt_id id, l.line_no, l.sku, l.description, l.qty, l.uom, l.unit_cost, NULL::numeric, l.value FROM goods_receipt_line l WHERE l.company_id=$1 AND l.receipt_id = ANY($2)`,
+  goods_receipt: `SELECT l.receipt_id id, COALESCE(l.line_no, l.po_line_no) line_no, l.sku, l.description, l.qty, l.uom, l.unit_cost, NULL::numeric, l.value FROM goods_receipt_line l WHERE l.company_id=$1 AND l.receipt_id = ANY($2)`,
   purchase_bill: `SELECT l.bill_id id, l.line_no, l.sku, COALESCE(NULLIF(l.description,''), l.charge_type), l.qty, l.uom, l.unit_price, l.line_discount + l.doc_discount, l.net FROM purchase_bill_line l WHERE l.company_id=$1 AND l.bill_id = ANY($2)`,
-  purchase_return: `SELECT l.return_id id, l.line_no, l.sku, NULLIF(l.description,''), -l.qty, NULL::text, l.unit_price, NULL::numeric, -l.net FROM purchase_return_line l WHERE l.company_id=$1 AND l.return_id = ANY($2)`,
+  purchase_return: `SELECT l.return_id id, COALESCE(l.line_no, l.po_line_no) line_no, l.sku, NULLIF(l.description,''), -l.qty, NULL::text, l.unit_price, NULL::numeric, -l.net FROM purchase_return_line l WHERE l.company_id=$1 AND l.return_id = ANY($2)`,
   landed_voucher: `SELECT l.voucher_id id, l.line_no, NULL::text sku, l.label, NULL::numeric, NULL::text, NULL::numeric, NULL::numeric, l.amount FROM landed_voucher_charge l WHERE l.company_id=$1 AND l.voucher_id = ANY($2)`,
 }
 
@@ -183,7 +211,7 @@ export async function registerRoutes(app: FastifyInstance) {
     const p = me(req)
     const { side } = z.object({ side: z.enum(['sales', 'purchase']) }).parse(req.params)
     const q = z.object({ from: dateStr, to: dateStr, type: z.string().optional(), partyId: z.string().optional(), branchId: z.string().optional(), wh: z.string().optional(),
-      person: z.string().optional(), status: z.string().max(40).optional(), sku: z.string().trim().toUpperCase().optional(), q: z.string().trim().max(80).optional(),
+      person: z.string().optional(), cc: z.string().max(40).optional(), status: z.string().max(40).optional(), sku: z.string().trim().toUpperCase().optional(), q: z.string().trim().max(80).optional(),
       min: z.coerce.number().optional(), max: z.coerce.number().optional(), detail: z.string().optional() }).parse(req.query)
     if (q.to < q.from) throw badRequest('The end date is before the start date.')
     if (q.branchId && !canBranch(p, q.branchId)) throw badRequest('You do not work in that branch.')
@@ -218,6 +246,11 @@ export async function registerRoutes(app: FastifyInstance) {
         if (typeVisible(p, e.ft)) add(src, `${e.tt}:${e.tid}`, { type: e.ft, id: e.fid, docNo: e.fno })
         if (typeVisible(p, e.tt)) add(next, `${e.ft}:${e.fid}`, { type: e.tt, id: e.tid, docNo: e.tno })
       }
+      // 29 Dec: the cost centres of each document: those its entries went to, and those chosen on it or on its lines
+      const ccs = new Map<string, Set<string>>()
+      if (ids.length) for (const c of (await tx.query<{ id: string; cc: string }>(DOC_CC, [p.companyId, ids])).rows) ccs.set(c.id, (ccs.get(c.id) ?? new Set()).add(c.cc))
+      const ccNames = new Map((await tx.query<{ code: string; name: string }>(`SELECT code, name FROM list_value WHERE company_id=$1 AND list='cost_centre'`, [p.companyId])).rows.map(c => [c.code, c.name]))
+      const ccName = (c: string) => ccNames.get(c) ?? c
       let rows = docs.map(d => {
         const net = num(d.net), vat = num(d.vat), total = num(d.total), settled = num(d.settled)
         const balance = total !== null && settled !== null ? total.minus(settled) : null
@@ -225,15 +258,16 @@ export async function registerRoutes(app: FastifyInstance) {
         const status = d.status ?? (total === null ? '' : settled === null || settled.isZero() ? (total.isZero() ? 'paid' : 'unpaid') : balance!.lte(0) ? 'paid' : 'partly_paid')
         const show = prices
         return { type: d.t, id: d.id, docNo: d.doc_no, date: d.date, partyId: d.party_id, partyName: d.party_name ?? '', branchId: d.branch_id, branchName: d.branch_name ?? '', wh: d.wh, whName: d.wh_name ?? '',
-          personId: d.person_id, personName: d.person_name ?? '', ref: d.ref ?? '', status, currency: d.currency,
+          personId: d.person_id, personName: d.person_name ?? '', costCentres: [...ccs.get(d.id) ?? []].sort(), costCentre: [...ccs.get(d.id) ?? []].map(ccName).sort().join(', '), ref: d.ref ?? '', status, currency: d.currency,
           net: show ? f2(net) : null, vat: show ? f2(vat) : null, total: show ? f2(total) : null, settled: show ? f2(settled) : null, balance: show ? f2(balance) : null,
           source: src.get(`${d.t}:${d.id}`) ?? [], next: next.get(`${d.t}:${d.id}`) ?? [] }
       })
+      if (q.cc) rows = rows.filter(r => q.cc === '-' ? !r.costCentres.length : r.costCentres.includes(q.cc!))
       if (q.status) rows = rows.filter(r => r.status === q.status)
       if (prices && (q.min !== undefined || q.max !== undefined)) rows = rows.filter(r => r.total !== null && (q.min === undefined || Math.abs(Number(r.total)) >= q.min) && (q.max === undefined || Math.abs(Number(r.total)) <= q.max))
       if (q.q) {
         const s = q.q.toLowerCase()
-        rows = rows.filter(r => [r.docNo, r.partyName, r.ref, r.branchName, r.whName, r.personName, r.status, ...r.source.map(x => x.docNo), ...r.next.map(x => x.docNo)].some(v => v.toLowerCase().includes(s)))
+        rows = rows.filter(r => [r.docNo, r.partyName, r.ref, r.branchName, r.whName, r.personName, r.costCentre, r.status, ...r.source.map(x => x.docNo), ...r.next.map(x => x.docNo)].some(v => v.toLowerCase().includes(s)))
       }
       // totals by type (base currency); a type's total never mixes with another's on screen
       const byType = types.map(t => {
@@ -247,12 +281,24 @@ export async function registerRoutes(app: FastifyInstance) {
         const head = new Map(rows.map(r => [`${r.type}:${r.id}`, r]))
         for (const k of kinds) {
           const lids = rows.filter(r => r.type === k).map(r => r.id)
-          const got = (await tx.query<{ id: string; line_no: number | null; sku: string | null; descr: string | null; qty: string | null; uom: string | null; rate: string | null; disc: string | null; net: string | null; name: string | null; stock_uom: string | null }>(
-            `SELECT x.*, i.name, i.uom AS stock_uom FROM (${LINE_SQL[k]}) AS x(id, line_no, sku, descr, qty, uom, rate, disc, net) LEFT JOIN item i ON i.company_id=$1 AND i.sku=x.sku
+          const chosen = new Map(CHOSEN_CC[k] ? (await tx.query<{ id: string; line_no: number | null; sku: string | null; cc: string | null }>(CHOSEN_CC[k]!, [p.companyId, lids])).rows.filter(c => c.cc).map(c => [`${c.id}:${c.line_no}:${c.sku}`, c.cc!]) : [])
+          // documents whose income and expense entries all have a cost centre
+          const full = new Set((await tx.query<{ id: string }>(`SELECT j.source_id AS id FROM journal j JOIN journal_line l ON l.company_id=j.company_id AND l.journal_id=j.id JOIN account a ON a.company_id=l.company_id AND a.code=l.account
+            WHERE j.company_id=$1 AND j.source_id = ANY($2) AND a.type IN ('Income','Expense') GROUP BY 1 HAVING bool_and(l.cost_centre IS NOT NULL)`, [p.companyId, lids])).rows.map(x => x.id))
+          const got = (await tx.query<{ item_cc: string | null; id: string; line_no: number | null; sku: string | null; descr: string | null; qty: string | null; uom: string | null; rate: string | null; disc: string | null; net: string | null; name: string | null; stock_uom: string | null }>(
+            `SELECT x.*, i.name, i.uom AS stock_uom, i.cost_centre AS item_cc FROM (${LINE_SQL[k]}) AS x(id, line_no, sku, descr, qty, uom, rate, disc, net) LEFT JOIN item i ON i.company_id=$1 AND i.sku=x.sku
               WHERE ($3::text IS NULL OR x.sku=$3) ORDER BY x.id, x.line_no`, [p.companyId, lids, q.sku ?? null])).rows
+          // the cost centre of a line: the one chosen; else, where its entries went, its item's; else the one left over for the document
+          const ccOf = (l: { id: string; line_no: number | null; sku: string | null; item_cc: string | null }, all: Set<string> | undefined) => chosen.get(`${l.id}:${l.line_no}:${l.sku}`) ?? (l.item_cc && all?.has(l.item_cc) ? l.item_cc : null)
+          const taken = new Map<string, Set<string>>()
+          for (const l of got) { const c = ccOf(l, ccs.get(l.id)); if (c) taken.set(l.id, (taken.get(l.id) ?? new Set()).add(c)) }
           for (const l of got) {
-            const h = head.get(`${k}:${l.id}`)!
-            lines.push({ type: k, id: l.id, docNo: h.docNo, date: h.date, partyName: h.partyName, branchName: h.branchName, status: h.status, lineNo: l.line_no, sku: l.sku ?? '', item: l.name ?? l.descr ?? '',
+            const h = head.get(`${k}:${l.id}`)!, all = ccs.get(l.id)
+            const rest = [...all ?? []].filter(c => !taken.get(l.id)?.has(c))
+            const cc = ccOf(l, all) ?? (rest.length === 1 ? rest[0]! : all?.size === 1 && full.has(l.id) ? [...all][0]! : null)
+            // filtered by a cost centre, a line that belongs to another one is left out
+            if (q.cc && cc && cc !== q.cc) continue
+            lines.push({ type: k, id: l.id, docNo: h.docNo, date: h.date, partyName: h.partyName, branchName: h.branchName, status: h.status, lineNo: l.line_no, costCentre: cc ? ccName(cc) : '', sku: l.sku ?? '', item: l.name ?? l.descr ?? '',
               qty: l.qty === null ? null : D(l.qty).toFixed(4), uom: l.uom ?? l.stock_uom ?? '', rate: prices && l.rate !== null ? D(l.rate).toFixed(4) : null,
               discount: prices && l.disc !== null ? f2(D(l.disc)) : null, net: prices && l.net !== null ? f2(D(l.net)) : null })
           }
@@ -261,8 +307,9 @@ export async function registerRoutes(app: FastifyInstance) {
         lines = (lines as { type: string; id: string; lineNo: number | null }[]).sort((a, b) => order.get(`${a.type}:${a.id}`)! - order.get(`${b.type}:${b.id}`)! || (a.lineNo ?? 0) - (b.lineNo ?? 0))
       }
       const people = [...new Map(docs.filter(d => d.person_id && d.person_name).map(d => [d.person_id!, { id: d.person_id!, name: d.person_name! }])).values()].sort((a, b) => a.name.localeCompare(b.name))
+      const centres = [...new Set([...ccs.values()].flatMap(c => [...c]))].map(id => ({ id, name: ccName(id) })).sort((a, b) => a.name.localeCompare(b.name))
       const statuses = [...new Set(docs.map(d => d.status).filter(Boolean) as string[]), ...(docs.some(d => d.status === null) ? ['unpaid', 'partly_paid', 'paid'] : [])]
-      return { side, from: q.from, to: q.to, prices, types: byType, rows, lines, people, statuses: [...new Set(statuses)], truncated }
+      return { side, from: q.from, to: q.to, prices, types: byType, rows, lines, people, centres, statuses: [...new Set(statuses)], truncated }
     })
   })
 }

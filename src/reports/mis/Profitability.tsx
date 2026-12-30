@@ -38,14 +38,14 @@ import { contributeQuestion } from './question'
 /* ---------- state kept for the session, so leaving and coming back keeps the context ---------- */
 type Field = 'customerId' | 'salesmanId' | 'category' | 'brand' | 'sku' | 'channel' | 'customerType' | 'businessType' | 'region' | 'area' | 'group' | 'division' | 'department' | 'warehouse' | 'month' | 'template' | 'invoiceId' | 'slab'
 interface Drill { field: Field; value: string; label: string }
-interface State { view: string; p: PeriodState; where: Drill[]; trail: { view: string; label: string }[]; threshold: number; measure: 'gp' | 'net' | 'margin'; grain: 'month' | 'quarter' | 'year'; heatBy: 'branch' | 'category'; scenario: Scenario }
+interface State { view: string; p: PeriodState; where: Drill[]; trail: { view: string; label: string }[]; threshold: number; measure: 'gp' | 'net' | 'margin'; grain: 'month' | 'quarter' | 'year'; heatBy: 'branch' | 'category'; scenario: Scenario; /** opened with its second field already split out (Region and area), as the Report Explorer does */ split?: boolean }
 const KEY = 'qanat.misState'
 const FIELD_LABEL: Record<Field, string> = { customerId: 'Customer', salesmanId: 'Salesperson', category: 'Category', brand: 'Brand', sku: 'Item', channel: 'Channel', customerType: 'Customer type', businessType: 'Business type', region: 'Region', area: 'Area', group: 'Stock group', division: 'Division', department: 'Department', warehouse: 'Warehouse', month: 'Month', template: 'Variant template', invoiceId: 'Invoice', slab: 'Customer slab' }
 function initial(): State {
   const ytd = presets(today()).find(p => p.id === 'ytd')!
   const base: State = { view: 'item', p: { from: ytd.from, to: ytd.to, preset: 'ytd', compare: 'previous' }, where: [], trail: [], threshold: 10, measure: 'gp', grain: 'month', heatBy: 'branch', scenario: { pricePct: 0, costPct: 0, discountPct: 0, volumePct: 0 } }
   try { const s = JSON.parse(ss.get(KEY) ?? 'null'); if (s && typeof s === 'object') Object.assign(base, s) } catch { /* ignore */ }
-  try { const n = JSON.parse(ss.get(MIS_NAV) ?? 'null'); if (n?.view) { base.view = n.view; if (Array.isArray(n.where)) base.where = n.where; if (n.p) base.p = { ...base.p, ...n.p } } ss.remove(MIS_NAV) } catch { /* ignore */ }
+  try { const n = JSON.parse(ss.get(MIS_NAV) ?? 'null'); base.split = !!n?.split; if (n?.view) { base.view = n.view; if (Array.isArray(n.where)) base.where = n.where; if (n.p) base.p = { ...base.p, ...n.p } } ss.remove(MIS_NAV) } catch { /* ignore */ }
   if (!misView(base.view)) base.view = 'item'
   return base
 }
@@ -73,7 +73,7 @@ export function ProfitabilityPage() {
   useEffect(() => { ss.set(KEY, JSON.stringify(s)) }, [s])
   // another screen opened a view with its context (library, Executive MIS)
   useEffect(() => {
-    const h = () => { try { const n = JSON.parse(ss.get(MIS_NAV) ?? 'null'); if (n?.view && misView(n.view)) setS(x => ({ ...x, view: n.view, where: Array.isArray(n.where) ? n.where : [], trail: [], ...(n.p ? { p: { ...x.p, ...n.p } } : {}) })); ss.remove(MIS_NAV) } catch { /* ignore */ } }
+    const h = () => { try { const n = JSON.parse(ss.get(MIS_NAV) ?? 'null'); if (n?.view && misView(n.view)) setS(x => ({ ...x, view: n.view, where: Array.isArray(n.where) ? n.where : [], trail: [], split: !!n.split, ...(n.p ? { p: { ...x.p, ...n.p } } : {}) })); ss.remove(MIS_NAV) } catch { /* ignore */ } }
     window.addEventListener('qanat-mis-nav', h); return () => window.removeEventListener('qanat-mis-nav', h)
   }, [])
   useEffect(() => { noteRecent(user.id, `mis-${s.view}`) }, [s.view, user.id])
@@ -265,7 +265,7 @@ function useExport(ctx: Ctx, title: string, cols: Col[], rows: Row[], extraHead:
 
 function DimensionView({ ctx, spec }: { ctx: Ctx; spec: DimSpec }) {
   const { lines, prevLines, cmp, s, set, drill } = ctx
-  const [pair, setPair] = useState(false)
+  const [pair, setPair] = useState(!!s.split)
   const two = pair && spec.second
   const keyFn = two ? (l: ProfitLine) => `${spec.key(l)}|${spec.second!.key(l)}` : spec.key
   const nameFn = two ? (l: ProfitLine) => `${spec.name(l)} › ${spec.second!.name(l)}` : spec.name
@@ -284,7 +284,8 @@ function DimensionView({ ctx, spec }: { ctx: Ctx; spec: DimSpec }) {
   const shown = sorted.slice(0, 12)
   const rest = sorted.length - shown.length
   const open = (r: Row) => {
-    const [k1, k2] = String(r.key).split('|')
+    // only a split table has two names in one key; one name may hold a | of its own
+    const [k1, k2] = two ? String(r.key).split('|') : [String(r.key)]
     if (spec.field === 'invoiceId') { if (!k1.startsWith('cn:')) ctx.openDrawer({ kind: 'invoice', id: k1 }); return }
     if (two && k2 !== undefined) { const nm = String(r.label).split(' › '); ctx.set({ where: [...s.where.filter(w => w.field !== spec.field && w.field !== spec.second!.field), { field: spec.field, value: k1, label: nm[0] }, { field: spec.second!.field, value: k2, label: nm[1] ?? k2 }], view: 'line', trail: [...s.trail, { view: s.view, label: ctx.view.name }] }); return }
     drill(spec.field, k1, String(r.label), spec.next ?? 'line')

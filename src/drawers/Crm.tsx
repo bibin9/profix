@@ -242,7 +242,7 @@ export function ActivityCancel({ a, testid }: { a: Activity; testid: string }) {
 export function CancelRepeating({ a, onClose }: { a: Activity; onClose: () => void }) {
   const { user, busy } = useApp(), run = useRun()
   const go = (skip: boolean) => void run(x => cancelActivity(x, a.id, user.id, skip), () => cancelActivityOnServer(a.id, skip), skip ? 'This date is skipped.' : 'Cancelled.').then(onClose)
-  return <Modal title={tf('Cancel {no}: {subject}', { no: a.no, subject: a.subject })} onClose={onClose} testid="act-cancel-ask" actions={<>
+  return <Modal ask title={tf('Cancel {no}: {subject}', { no: a.no, subject: a.subject })} onClose={onClose} testid="act-cancel-ask" actions={<>
     <Btn onClick={onClose}>Keep it</Btn><Btn icon={<RepeatIcon size={15} />} disabled={busy} onClick={() => go(true)} data-testid="act-skip-one">Skip this date only</Btn>
     <Btn variant="danger" disabled={busy} onClick={() => go(false)} data-testid="act-cancel-all">Stop repeating</Btn></>}>
     <p>{tx('This activity repeats. Skip only this date and keep the next one, or stop it altogether?')}</p></Modal>

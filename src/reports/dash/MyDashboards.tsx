@@ -152,7 +152,7 @@ export function MyDashboards() {
 
       {panel && <WidgetPanel w={panel} isNew={panelNew} set={setPanel} onSave={savePanel} onClose={() => setPanel(null)} ok={okMeasure} ctx={ctx} cache={cache} ages={ages.key} onAges={setAges} />}
       {creating && <NewBoard templates={templates} onCreate={newBoard} onClose={() => setCreating(false)} count={st.boards.length} />}
-      {deleting && <Modal title={t('Delete this dashboard?')} onClose={() => setDeleting(false)}
+      {deleting && <Modal ask title={t('Delete this dashboard?')} onClose={() => setDeleting(false)}
         actions={<><Btn variant="danger" onClick={removeBoard} data-testid="dash-delete-confirm">Delete</Btn><Btn onClick={() => setDeleting(false)}>Cancel</Btn></>}>
         <p>{t('The dashboard')} <b>{board.name}</b> {t('and its widgets are removed for you. Reports and the books are not changed.')}</p></Modal>}
     </div>
