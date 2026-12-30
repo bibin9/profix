@@ -111,7 +111,7 @@ export function PDCNew({ direction, partyId, draft, start }: { direction: 'in' |
     <Drawer title={draftTitle(draft, 'post-dated cheque', inbound ? 'Receive a post-dated cheque' : 'Issue a post-dated cheque')} subtitle={inbound ? 'Customer pays with a cheque dated in the future' : 'Pay a supplier with a cheque dated in the future'}
       footer={<Actions><Btn perm={['finance', 'post']} variant="primary" disabled={busy || !party} onClick={save} data-testid="pdc-save">{tx(server ? 'Save' : inbound ? 'Record cheque' : 'Issue cheque')}</Btn></Actions>}>
       <div className="form-grid">
-        <Field label={inbound ? 'Customer' : 'Supplier'}><WrapSelect value={party} onChange={e => { setParty(e.target.value); setPicked(null) }} data-testid="pdc-party"><option value="">{tx('Choose…')}</option>{parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</WrapSelect></Field>
+        <Field label={inbound ? 'Customer' : 'Supplier'}><WrapSelect value={party} onChange={e => { setParty(e.target.value); setPicked(null) }} data-testid="pdc-party" data-rec-kind={inbound ? 'customer' : 'supplier'}><option value="">{tx('Choose…')}</option>{parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</WrapSelect></Field>
         <Field label="Cheque number"><input value={chequeNo} onChange={e => setChequeNo(e.target.value)} data-testid="pdc-no" /></Field>
         {inbound && <Field label="Drawn on (bank)"><input value={bankName} onChange={e => setBankName(e.target.value)} placeholder={tAttr('Emirates NBD, ADCB, FAB…')} data-testid="pdc-bank" /></Field>}
         <Field label="Cheque date"><input type="date" value={chequeDate} onChange={e => setChequeDate(e.target.value)} data-testid="pdc-date" /></Field>

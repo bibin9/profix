@@ -57,7 +57,7 @@ export function RxPie({ data, fmt, fmtFull = fmt, centre = 'Total', variant = 'd
           {/* the centre always gives the true total, the same figure as the card above it; a part below zero is not drawn
               and the note under the legend names it (UAT check 11 Dec: 140 on the card, 142.40 in the pie) */}
           <span className="v" data-testid={testid ? `${testid}-centre` : undefined}>{fmt(cur ? cur.value : Math.round((total + negSum) * 100) / 100)}</span>
-          <span className="l">{cur ? `${labelOf(cur.name).length > 16 ? labelOf(cur.name).slice(0, 15) + '…' : labelOf(cur.name)} · ${pctTxt(cur.share)}` : t(centre)}</span>
+          <span className="l">{cur ? labelOf(cur.name).length > 40 ? pctTxt(cur.share) : `${labelOf(cur.name)} · ${pctTxt(cur.share)}` : t(centre)}</span>
         </div>}
       </div>
       <ul className="rx-pie-legend" aria-label={`${label}: ${t('legend')}`}>

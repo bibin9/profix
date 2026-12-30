@@ -192,7 +192,7 @@ export function TransferRequestPopups({ t, fromName, toName, ask: [ask, setAsk] 
       <div className="dt-scroll"><table className="dt dt-stack" data-testid="trq-approve-lines"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th className="num">{tx('Asked')}</th><th className="num">{tf('{wh} available', { wh: fromName.replace(' Warehouse', '') })}</th><th className="num">{tx('Approve')}</th><th>{tx('Why less')}</th></tr></thead>
         <tbody>{approveLines.map(l => {
           const it = idx.items.get(l.sku), a = src?.get(l.sku)
-          return <tr key={l.lineNo}><td><b>{l.sku}</b> <span className="muted small">{it?.name}</span></td><ItemCols sku={l.sku} desc={l.desc} /><td className="num">{fmtQty(l.asked)}</td>
+          return <tr key={l.lineNo}><td className="nm-cell"><b>{l.sku}</b> <span className="muted small">{it?.name}</span></td><ItemCols sku={l.sku} desc={l.desc} /><td className="num">{fmtQty(l.asked)}</td>
             <td className={a !== undefined && a < l.qty ? 'num neg' : 'num'} data-testid={`trq-src-${l.sku}`}>{src ? fmtQty(a ?? 0) : '…'}</td>
             <td className="num"><QtyInput it={it} max={l.asked} value={l.qty} label={tf('Approve quantity for {sku}', { sku: l.sku })} testid={`trq-qty-${l.sku}`} onChange={n => setQty(q => ({ ...q, [l.lineNo]: n }))} /></td>
             <td>{l.qty < l.asked ? <input value={why[l.lineNo] ?? ''} maxLength={200} onChange={e => setWhy(w => ({ ...w, [l.lineNo]: e.target.value }))} placeholder={tx('Reason for the cut')} data-testid={`trq-why-${l.sku}`} /> : <span className="muted small">{tx('In full')}</span>}</td></tr>
