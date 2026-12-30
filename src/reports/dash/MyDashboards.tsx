@@ -17,6 +17,7 @@ import { useSteadyChart } from '../../lib/chartData'
 import { Btn, Modal, PageHeader } from '../../components/ui'
 import { EditDelete } from '../../components/editDelete'
 import { money, moneyShort, pct } from '../mis/fmt'
+import { lineH, mostLines, WrapTick } from '../charts/WrapTick'
 import { RxSpark } from '../rx/ReportViz'
 import { RxEmpty } from '../rx/RxEmpty'
 import { WIDGET_THEMES, widgetTheme } from '../rx/palette'
@@ -30,7 +31,6 @@ import {
 
 const VIZ_ICON: Record<VizId, typeof Hash> = { kpi: Hash, trend: TrendingUp, bar: BarChart3, donut: CircleDot, pie: PieIcon, table: List }
 const axisNum = (v: number) => { const a = Math.abs(v), sg = v < 0 ? '−' : ''; return a >= 1e6 ? `${sg}${+(a / 1e6).toFixed(1)}M` : a >= 1e3 ? `${sg}${+(a / 1e3).toFixed(a >= 1e4 ? 0 : 1)}K` : `${sg}${Math.round(a * 100) / 100}` }
-const short = (s: string, n = 20) => (s.length > n ? s.slice(0, n - 1) + '…' : s)
 const fmtShort = (m: MeasureDef, v: number | null) => v == null ? t('Not available') : m.kind === 'aed' ? moneyShort(v) : m.kind === 'pct' ? pct(v) : m.id === 'qty' ? fmtQty(v) : v.toLocaleString('en-GB')
 const fmtFull = (m: MeasureDef, v: number | null) => v == null ? '' : m.kind === 'aed' ? money(v) : m.kind === 'pct' ? pct(v, 2) : v.toLocaleString('en-GB')
 
@@ -249,13 +249,14 @@ function WidgetBody({ w, m, r, pick, picked = null, asTable }: { w: Widget; m: M
         </AreaChart>
       </ResponsiveContainer>
     </div>)
+  const nameW = w.size === 's' ? 110 : 150
   if (w.viz === 'bar') return (
     <div className={cx('dw-plot', pick && 'pickable')} role="img" aria-label={label}>
-      <ResponsiveContainer width="100%" height={Math.max(140, r.data.length * 26 + 16)}>
+      <ResponsiveContainer width="100%" height={Math.max(140, r.data.length * Math.max(26, 6 + lineH() * mostLines(r.data.map(d => d.name), nameW - 6, 11)) + 16)}>
         <BarChart data={r.data} layout="vertical" margin={{ top: 0, right: 12, left: 0, bottom: 0 }}>
           <defs><linearGradient id={gid} x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="var(--w-chart)" stopOpacity={0.6} /><stop offset="1" stopColor="var(--w-chart)" stopOpacity={1} /></linearGradient></defs>
           <XAxis reversed={isRtl()} type="number" hide domain={[(d: number) => Math.min(0, d), 'dataMax']} />
-          <YAxis orientation={isRtl() ? 'right' : 'left'} type="category" dataKey="name" width={w.size === 's' ? 90 : 130} tick={{ fontSize: 11, fill: 'currentColor' }} tickFormatter={s => short(String(s), w.size === 's' ? 13 : 20)} tickLine={false} axisLine={false} />
+          <YAxis orientation={isRtl() ? 'right' : 'left'} type="category" dataKey="name" width={nameW} interval={0} tick={tk => <WrapTick {...tk} axis="y" px={nameW} fontSize={11} fill="currentColor" />} tickLine={false} axisLine={false} />
           <Tooltip formatter={tip} cursor={{ fillOpacity: 0.08 }} />
           <Bar dataKey="value" radius={[0, 6, 6, 0]} maxBarSize={18} {...anim} cursor={pick ? 'pointer' : undefined}
             onClick={pick ? (d: { name?: string }) => { if (d?.name != null) pick(String(d.name)) } : undefined}>

@@ -102,6 +102,8 @@ export const HELP_ASK_AR: Record<string, string> = {
   'Record a damage entry. The goods leave stock and their cost goes to a loss account.': 'سجّل قيد تلف. تخرج البضاعة من المخزون وتذهب تكلفتها إلى حساب الخسائر.',
   'How do I enter opening stock?': 'كيف أدخل مخزون أول المدة؟',
   'Enter the quantity and cost of each item in each location, once, on your start date.': 'أدخل كمية كل صنف وتكلفته في كل موقع مرة واحدة في تاريخ البداية.',
+  'Can one box or carton have two barcodes?': 'هل يمكن أن يكون للعلبة أو الكرتون باركودان؟',
+  'Yes. Add the other barcode to the same unit of the item. Scanning either one picks the same item.': 'نعم. أضف الباركود الآخر إلى الوحدة نفسها في الصنف. مسح أي منهما يختار الصنف نفسه.',
   'How do I sell or buy in cartons and boxes?': 'كيف أبيع أو أشتري بالكرتون والعلبة؟',
   'Tell the item what each pack holds once. After that pick CTN or BOX on any line.': 'حدد مرة واحدة في الصنف ما تحتويه كل عبوة. بعد ذلك اختر CTN أو BOX في أي بند.',
   'Which batch is sold first?': 'أي دفعة تُباع أولاً؟',
@@ -257,4 +259,6 @@ export const HELP_ASK_AR: Record<string, string> = {
   'Click the small formatting button inside the Description box of the line. The description opens in a larger box beside the document, and the line keeps showing the plain words on one row.': 'اضغط زر التنسيق الصغير داخل مربع الوصف في السطر. يُفتح الوصف في مربع أكبر بجانب المستند، ويبقى السطر يعرض الكلمات العادية في صف واحد.',
   'Why is there no underline or heading in a WhatsApp message?': 'لماذا لا يوجد تسطير أو عنوان في رسالة واتساب؟',
   'WhatsApp shows only bold, italic, strikethrough and lists, so only those buttons are there. When you change a message from email to WhatsApp, the rest becomes plain words.': 'يعرض واتساب العريض والمائل والمشطوب والقوائم فقط، لذلك تظهر هذه الأزرار وحدها. وعند تغيير الرسالة من البريد إلى واتساب يصبح الباقي كلمات عادية.',
+  'How do I see the full name of a customer, supplier or item?': 'كيف أرى الاسم الكامل للعميل أو المورد أو الصنف؟',
+  'The whole name is always shown: a long one takes two or more lines in lists, documents and boxes. Point at a box or a name with the mouse and the full name also shows beside it.': 'يظهر الاسم كاملاً دائماً: الاسم الطويل يأخذ سطرين أو أكثر في القوائم والمستندات والمربعات. ضع مؤشر الفأرة على مربع أو اسم فيظهر الاسم الكامل بجانبه أيضاً.',
 }

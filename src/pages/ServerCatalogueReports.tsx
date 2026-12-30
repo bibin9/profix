@@ -3,6 +3,7 @@
 // click a group to see its items and an item to see the invoices, credit notes and stock behind its figures; a document
 // opens in its own panel on top. Figures come from the server (posted documents and the stock ledger) for the branches
 // the user works in. Each item is counted once and quantities are only added within one unit.
+import { WrapSelect } from '../components/MasterSelect'
 import { t as tx } from '../lib/i18n'
 import { docColour } from '../lib/letterhead'
 import { tAttr } from '../lib/i18n'
@@ -201,7 +202,7 @@ export function ServerCatalogueReportsPage() {
             <label className="field"><span className="field-label">Brand</span>
               <select value={f.brand} onChange={e => set({ brand: e.target.value })} data-testid="cr-brand"><option value="">{tx('All brands')}</option>{o.brands.map(b => <option key={b}>{b}</option>)}<option value={NONE}>No brand</option></select></label>
             <label className="field"><span className="field-label">Product family</span>
-              <select value={f.family} onChange={e => set({ family: e.target.value })} data-testid="cr-family"><option value="">{tx('All items')}</option>{o.families.map(x => <option key={x.sku} value={x.sku}>{x.name} ({x.sku})</option>)}<option value={NONE}>Not in a family</option></select></label>
+              <WrapSelect value={f.family} onChange={e => set({ family: e.target.value })} data-testid="cr-family" data-rec-kind="item"><option value="">{tx('All items')}</option>{o.families.map(x => <option key={x.sku} value={x.sku}>{x.name} ({x.sku})</option>)}<option value={NONE}>Not in a family</option></WrapSelect></label>
             {o.attributes.length > 0 && <>
               <label className="field"><span className="field-label">Attribute</span>
                 <select value={f.attrName} onChange={e => set({ attrName: e.target.value, attrValue: '' })} data-testid="cr-attr-name"><option value="">{tx('Any')}</option>{o.attributes.map(a => <option key={a.name}>{a.name}</option>)}</select></label>

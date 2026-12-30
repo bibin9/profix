@@ -90,7 +90,7 @@ export const FIELD_HELP_A_L: Record<string, string> = {
   'bank-details': 'Your bank name, account name, account number, IBAN and SWIFT, as customers should see them. Printed on invoices.',
   'bank-name': 'The name of the bank, for example Emirates NBD. Used for payments to this party.',
   'bank-s-lc-number': 'The letter of credit number the bank issued. Quote it on every document and letter about this LC.',
-  'barcode': 'The number printed under the bars on the product or box. Type it or scan it. Scanning it on a document picks this item.',
+  'barcode': 'The number printed under the bars on the product or box. Type it or scan it. Scanning it on a document picks this item. If the same unit also comes with another barcode, click + Another barcode under the box.',
   'base-cost': 'The purchase cost of the base product before any variant surcharge. Variants copy it.',
   'base-currency': 'The currency your books are kept in. Every report and balance is shown in it; it cannot be changed once you post.',
   'base-price': 'The selling price of the base product. Each variant starts from it plus its own surcharge.',

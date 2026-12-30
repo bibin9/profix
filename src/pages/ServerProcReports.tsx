@@ -53,7 +53,7 @@ function PartyFilters({ sup, setSup, branch, setBranch, cur, setCur }: { sup: st
   const branches = idx.data.branches.filter(b => !user.branches || user.branches === 'all' || (user.branches as string[]).includes(b.id))
   const currencies = [...new Set(idx.data.suppliers.map(s => s.currency).filter(Boolean) as string[])]
   return <>
-    <label className="tf"><span>Supplier</span><WrapSelect value={sup} onChange={e => setSup(e.target.value)} data-testid="pr-supplier"><option value="">{tx('All suppliers')}</option>{idx.data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</WrapSelect></label>
+    <label className="tf"><span>Supplier</span><WrapSelect value={sup} onChange={e => setSup(e.target.value)} data-testid="pr-supplier" data-rec-kind="supplier"><option value="">{tx('All suppliers')}</option>{idx.data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</WrapSelect></label>
     <label className="tf"><span>Branch</span><select value={branch} onChange={e => setBranch(e.target.value)} data-testid="pr-branch"><option value="">{tx('All my branches')}</option>{branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
     {setCur && <label className="tf"><span>Currency</span><select value={cur} onChange={e => setCur(e.target.value)} data-testid="pr-currency"><option value="">{tx('All currencies')}</option><option value="BASE">Base currency only</option>{currencies.map(c => <option key={c} value={c}>{c}</option>)}</select></label>}
   </>
@@ -224,7 +224,7 @@ export function ServerPurchaseRegisterPage() {
         <label className="tf"><span>To</span><input type="date" value={to} onChange={e => setTo(e.target.value || to)} data-testid="preg-to" /></label>
         <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} />
         <PartyFilters sup={sup} setSup={setSup} branch={branch} setBranch={setBranch} cur={cur} setCur={setCur} />
-        <label className="tf"><span>Item</span><select value={sku} onChange={e => setSku(e.target.value)} data-testid="preg-sku"><option value="">{tx('All items')}</option><ItemOptions items={idx.data.items} value={sku} format="space" /></select></label>
+        <label className="tf"><span>Item</span><WrapSelect value={sku} onChange={e => setSku(e.target.value)} data-testid="preg-sku" data-rec-kind="item"><option value="">{tx('All items')}</option><ItemOptions items={idx.data.items} value={sku} format="space" /></WrapSelect></label>
         <label className="tf"><span>Status</span><select value={status} onChange={e => setStatus(e.target.value)} data-testid="preg-status"><option value="">{tx('Any')}</option><option value="unpaid">Unpaid</option><option value="partly_paid">Partly paid</option><option value="paid">Paid</option></select></label>
         <label className="tf"><span>Returns</span><select value={returns} onChange={e => setReturns(e.target.value)} data-testid="preg-returns"><option value="include">Include</option><option value="exclude">Leave out</option><option value="only">Only returns</option></select></label>
         <label className="tf"><span>Invoice no.</span><input value={invoice} onChange={e => setInvoice(e.target.value)} placeholder={tAttr('Any part of it')} data-testid="preg-invoice" /></label>
@@ -282,7 +282,7 @@ export function ServerGrnRegisterPage() {
         <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} />
         <PartyFilters sup={sup} setSup={setSup} branch={branch} setBranch={v => { setBranch(v); setWh('') }} />
         <label className="tf"><span>Warehouse</span><select value={wh} onChange={e => setWh(e.target.value)} data-testid="greg-wh"><option value="">{tx('All')}</option>{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
-        <label className="tf"><span>Item</span><select value={sku} onChange={e => setSku(e.target.value)} data-testid="greg-sku"><option value="">{tx('All items')}</option><ItemOptions items={idx.data.items} value={sku} format="space" /></select></label>
+        <label className="tf"><span>Item</span><WrapSelect value={sku} onChange={e => setSku(e.target.value)} data-testid="greg-sku" data-rec-kind="item"><option value="">{tx('All items')}</option><ItemOptions items={idx.data.items} value={sku} format="space" /></WrapSelect></label>
         <label className="tf"><span>Billing</span><select value={billing} onChange={e => setBilling(e.target.value)} data-testid="greg-billing"><option value="">{tx('Any')}</option><option value="unbilled">Not billed</option><option value="partly_billed">Partly billed</option><option value="billed">Billed</option></select></label>
         <label className="tf"><span>GRN no.</span><input value={grn} onChange={e => setGrn(e.target.value)} placeholder={tAttr('Any part of it')} data-testid="greg-grn" /></label>
         <label className="tf"><span>Batch</span><input value={batch} onChange={e => setBatch(e.target.value)} placeholder={tAttr('Any part of it')} data-testid="greg-batch" /></label>

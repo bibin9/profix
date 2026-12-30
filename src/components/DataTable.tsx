@@ -4,7 +4,7 @@ import { Fragment, isValidElement, useEffect, useMemo, useRef, useState, type Re
 import { Pager, usePrinting } from './Pager'
 import { ArrowDown, ArrowUp, ChevronsUpDown, MoreHorizontal, Search } from 'lucide-react'
 import { DATE_PRESETS, presetRange, type DatePreset } from './dateRange'
-import { cx, csvEscape, fmtAED, fmtDate, fmtQty, fmtRate, rateOut, round2 } from '../lib/util'
+import { cx, isLongName, csvEscape, fmtAED, fmtDate, fmtQty, fmtRate, rateOut, round2 } from '../lib/util'
 import { useApp } from '../lib/store'
 import { ProfileLink } from './ProfileLink'
 import { SelCheck, type Selection } from './Selection'
@@ -198,6 +198,18 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
   // a quantity shows its unit (UAT 8 Dec: UOM in reports), unless the table already has a unit column
   const unitCol = cols.some(c => c.key === 'uom')
   const cell = (c: Col, r: Row) => { if (c.render) return c.render(r); const pf = profileOf(c, r); const v = cellValue(c, r); const shown = c.type === 'qty' && r._uom && !unitCol && v != null && v !== '' ? isoLtr(`${fmtQty(v)} ${r._uom}`) : fmtCell(c, v); return pf ? <ProfileLink type={pf.type} id={pf.id} compact={!!onRowClick && pf.type !== 'items'}>{shown}</ProfileLink> : shown }
+  // 30 Dec (client): a column holding a long name (customer, supplier, item) wraps it onto a second line instead of pushing the
+  // columns after it off the screen; a column of short words keeps its one line
+  const longCols = useMemo(() => {
+    const out = new Map<string, string>()
+    for (const c of cols) {
+      if (isNum(c) || c.type === 'date') continue
+      let most = 0
+      for (const r of rows) { const v: unknown = c.value || !c.render ? cellValue(c, r) : r[c.key]; if (isLongName(v)) most = Math.max(most, (v as string).length) }
+      if (most) out.set(c.key, most > 64 ? 'col-name col-name-long' : 'col-name')
+    }
+    return out
+  }, [cols, rows])
   const groups = useMemo(() => {
     if (!groupBy) return null
     const gc = cols.find(c => c.key === groupBy)
@@ -227,7 +239,7 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
     <tr key={r._id} className={cx(onRowClick && 'clickable', highlight?.(r) && 'row-hl', fresh === r._id && 'row-new', rowCards && openCards.has(r._id) && 'card-open', select?.has(r._id) && 'row-sel', actsOf(r).length > 1 && 'row-acts-more')} onClick={onRowClick ? () => onRowClick(r) : undefined} data-new={fresh === r._id || undefined}
       tabIndex={onRowClick ? 0 : undefined} onKeyDown={onRowClick ? e => { if (e.key === 'Enter' && e.target === e.currentTarget) onRowClick(r) } : undefined}>
       {select && <td className="sel-cell" onClick={e => e.stopPropagation()}>{(!selectable || selectable(r)) && <SelCheck state={select.has(r._id)} onChange={() => select.toggle(r._id)} label={`${t('Select')} ${rowName ? rowName(r) : String(r.no ?? r.name ?? r._id)}`} testid={`sel-${r._id}`} />}</td>}
-      {cols.map(c => <td key={c.key} data-label={t(c.label)} data-card={rowCards ? c.card ?? 'more' : undefined} className={cx(isNum(c) && 'num', c.sticky && 'sticky-r', c.wrap && 'wrap', phoneStack && !isNum(c) && 'st-text', inHead(c) && 'st-head', c.cls)}>{cell(c, r)}</td>)}
+      {cols.map(c => <td key={c.key} data-label={t(c.label)} data-card={rowCards ? c.card ?? 'more' : undefined} className={cx(isNum(c) && 'num', c.sticky && 'sticky-r', c.wrap && 'wrap', longCols.get(c.key), phoneStack && !isNum(c) && 'st-text', inHead(c) && 'st-head', c.cls)}>{cell(c, r)}</td>)}
       {rowCards && <td className="card-more-cell"><button type="button" className="link small" aria-expanded={openCards.has(r._id)} data-testid="card-more"
         onClick={e => { e.stopPropagation(); toggleCard(r._id) }}>{openCards.has(r._id) ? t('Less') : t('More')}</button></td>}
       {rowActions && (() => {

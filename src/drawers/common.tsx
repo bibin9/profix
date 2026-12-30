@@ -1,3 +1,4 @@
+import { barcodesOf } from '../lib/barcodes'
 import { ItemCols, ItemFacts, ItemHeads } from '../components/ItemFacts'
 import { ItemLink } from '../components/ProfileLink'
 import { BatchBoxes, LotGapNote } from '../components/BatchBoxes'
@@ -78,7 +79,7 @@ const AddItemSelect = memo(function AddItemSelect({ choices, avail, nodes, onPic
     <MasterSelect kind="item" value="" data-wh={wh || undefined} data-insight={insight || undefined} data-multi="" data-cats={cats || undefined} data-new-line={newLine ? '' : undefined} aria-label={tr(newLine ? 'Item for the new line' : 'Add item')} title={tr('Pick an item, or type or scan its barcode or SKU and press Enter. F2: Find items')} data-type-opens=""
       onInput={e => { searched.current = e.currentTarget.dataset.searched ?? ''; scanned.current = e.currentTarget.dataset.scanned === '1' }} onKeyDown={e => onKeyDown.current(e)}
       onChange={v => { const q = searched.current; searched.current = ''; onPick.current(v, q, scanned.current) }} testid={newLine ? 'line-new-item' : 'line-add-item'}>
-      <option value="">{tr('Add item…')}</option><LazyOptions value="" options={choices.map((i, k) => { const n = avail?.[k]; return { value: i.sku, label: `${i.sku} · ${i.name}${n != null ? ` · ${fmtQty(n)} ${tr('available')}` : ''}`, keys: [i.sku, i.barcode, ...(i.uoms ?? []).map(u => u.barcode)].filter(Boolean).join(' '), find: itemFindText(i, nodes) || undefined } })} />
+      <option value="">{tr('Add item…')}</option><LazyOptions value="" options={choices.map((i, k) => { const n = avail?.[k]; return { value: i.sku, label: `${i.sku} · ${i.name}${n != null ? ` · ${fmtQty(n)} ${tr('available')}` : ''}`, keys: [i.sku, ...barcodesOf(i).map(b => b.barcode)].join(' '), find: itemFindText(i, nodes) || undefined } })} />
     </MasterSelect>
   )
 }, (a, b) => a.items === b.items && a.nodes === b.nodes && a.choices.length === b.choices.length && a.availKey === b.availKey && a.lang === b.lang && a.onPick === b.onPick && a.onKeyDown === b.onKeyDown && a.insight === b.insight && a.cats === b.cats && a.wh === b.wh)

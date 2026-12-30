@@ -447,7 +447,7 @@ function Suppliers({ rows, uom, open, onToggle, sku, buying }: { rows: SupplierP
     {open && <table className="dt compact-table ip-sup-table" data-testid={`ip-sup-table-${sku}`}>
       <thead><tr><th>{t('Supplier')}</th><th className="num">{t('Last price')}</th><th>{t('Last bought')}</th><th className="num">{t('Lowest paid')}</th></tr></thead>
       <tbody>{[...rows].sort((a, b) => Number(a.lastPrice) - Number(b.lastPrice)).map(r => <tr key={r.supplierId} className={Number(r.lastPrice) === best ? 'ip-sup-best' : undefined}>
-        <td>{r.supplierName}{Number(r.lastPrice) === best && <span className="ip-badge ip-badge-best">{t('Lowest')}</span>}</td>
+        <td className="nm-cell">{r.supplierName}{Number(r.lastPrice) === best && <span className="ip-badge ip-badge-best">{t('Lowest')}</span>}</td>
         <td className="num">{price(r)}</td><td>{doc(r)}</td><td className="num">{fmtAED(Number(r.lowestPrice))}<div className="muted small" data-testid="ip-sup-times">{r.times === 1 ? t('bought once') : `${t('bought')} ${r.times} ${t('times')}`}</div></td></tr>)}</tbody>
     </table>}
   </div>

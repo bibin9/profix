@@ -4,6 +4,7 @@
  * for: the references on it (LPO, supplier invoice, receipt, cheque), the documents it belongs to and the items on it. A document found by
  * something not on screen says what that was. The dates and the status narrow the same list.
  */
+import { barcodesOf } from './barcodes'
 import type { TxRow } from '../drawers/ProfileParts'
 import type { Bill, Data, DocLine, Payment, PurchaseOrder, SalesOrder } from './types'
 import { invoiceLines } from './engine'
@@ -76,7 +77,7 @@ export function txDetails(d: Data) {
     return m
   })
   const text = (label: string, v?: string | null) => v ? [`${t(label)}: ${v}`] : []
-  const items = (lines: { sku: string; desc?: string }[]) => [...new Set(lines.map(l => { const i = names().get(l.sku); return [l.sku, toPlain(l.desc ?? '') || i?.name, i?.barcode].filter(Boolean).join(' · ') }))]
+  const items = (lines: { sku: string; desc?: string }[]) => [...new Set(lines.map(l => { const i = names().get(l.sku); return [l.sku, toPlain(l.desc ?? '') || i?.name, ...(i ? barcodesOf(i).map(b => b.barcode) : [])].filter(Boolean).join(' · ') }))]
   const against = (p: Pick<Payment, 'allocations'>) => p.allocations.flatMap(a => text('Against', docNos().get(a.docId)))
   const salesOrder = (o: SalesOrder) => [...text('Customer PO', o.customerRef), ...items(o.lines)]
   const purchaseOrder = (o: PurchaseOrder) => [...text('Supplier reference', o.supplierRef), ...text('Notes', o.notes || o.note), ...(o.grns ?? []).flatMap(g => [...text('Goods receipt', g.no), ...text('Delivery note', g.deliveryNote)]), ...items(o.lines)]

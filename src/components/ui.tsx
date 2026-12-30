@@ -11,7 +11,7 @@ import { pageIcon } from './PageIcon'
 import { BarChart3, Pencil, X, ExternalLink, ChevronLeft, ChevronRight, CheckCircle2, AlertTriangle, Info, MapPin, Check, Clock3, AlertCircle } from 'lucide-react'
 import { useApp, useScope } from '../lib/store'
 import { useBackLayer } from '../lib/backLayer'
-import { cx, fmtDate } from '../lib/util'
+import { cx, fmtDate, isLongName } from '../lib/util'
 import { getLang, t, tf, tStatus, tAttr } from '../lib/i18n'
 import { DrawerReset } from './drawerReset'
 import { DrawerSpecOf } from './drawerSpec'
@@ -634,11 +634,13 @@ export function DocStepper({ steps }: { steps: Step[] }) {
  */
 const SHOW_STEP_BAR = false
 export const stepBarOn = () => { try { return SHOW_STEP_BAR || localStorage.getItem('profix.e2e.stepBar') === '1' } catch { return SHOW_STEP_BAR } }
+/** The words inside a piece of the screen, as far as they are written there (not what a component draws by itself). */
+const textOf = (n: ReactNode): string => typeof n === 'string' || typeof n === 'number' ? String(n) : Array.isArray(n) ? n.map(textOf).join('') : isValidElement<{ children?: ReactNode }>(n) ? textOf(n.props.children) : ''
 export type Fact = [string, ReactNode]
 /** The document's own details (dates, references, places) in the strip under its title, laid out the same on every document. */
 export function DocFacts({ items }: { items: (Fact | false | null | undefined)[] }) {
   const shown = items.filter((x): x is Fact => !!x)
-  return shown.length ? <dl className="doc-facts" data-testid="doc-facts">{shown.map(([k, v]) => <div key={k}><dt>{t(k)}</dt><dd>{valueOf(v)}</dd></div>)}</dl> : null
+  return shown.length ? <dl className="doc-facts" data-testid="doc-facts">{shown.map(([k, v]) => <div key={k} className={isLongName(textOf(v)) ? 'df-long' : undefined}><dt>{t(k)}</dt><dd>{valueOf(v)}</dd></div>)}</dl> : null
 }
 /** The strip of a document that has steps: the step bar (while it is shown) and the details. */
 export function DocHead({ steps, items }: { steps?: Step[]; items: (Fact | false | null | undefined)[] }) {

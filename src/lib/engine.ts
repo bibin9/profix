@@ -1,4 +1,5 @@
 import { transitLineLeft } from './moneyfigures'
+import { barcodesOf } from './barcodes'
 import { riskCheck } from './ratings'
 import { refuseFrozen } from './freeze'
 import { termsOnCreate } from './terms'
@@ -471,12 +472,12 @@ export function deliverInvoice(d: Data, invoiceId: string, date = today()): SODe
 export function addItem(d: Data, it: Item) {
   if (!it.sku.trim() || !it.name.trim()) fail('SKU and item name are required.')
   if (d.items.some(i => i.sku.toLowerCase() === it.sku.trim().toLowerCase())) fail(`SKU ${it.sku} already exists.`)
-  if (it.barcode && d.items.some(i => i.barcode === it.barcode.trim())) fail(`Barcode ${it.barcode} is already used.`)
+  if (it.barcode && d.items.some(i => barcodesOf(i).some(b => b.barcode === it.barcode.trim()))) fail(`Barcode ${it.barcode} is already used.`)
   d.items.push({ ...it, sku: it.sku.trim().toUpperCase(), barcode: it.barcode.trim() })
 }
 export function updateItem(d: Data, sku: string, patch: Partial<Item>) {
   const it = d.items.find(i => i.sku === sku) ?? fail('Item not found.')
-  if (patch.barcode && d.items.some(i => i.sku !== sku && i.barcode === patch.barcode)) fail(`Barcode ${patch.barcode} is already used.`)
+  if (patch.barcode && d.items.some(i => i.sku !== sku && barcodesOf(i).some(b => b.barcode === patch.barcode))) fail(`Barcode ${patch.barcode} is already used.`)
   Object.assign(it, patch, { sku })
 }
 export function addParty(d: Data, kind: 'customers' | 'suppliers', p: Omit<Party, 'id' | 'code'>): Party {

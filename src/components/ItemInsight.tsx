@@ -116,7 +116,7 @@ function BuyInsight({ d, uom, compact }: { d: Insight; uom: string; compact?: bo
     {d.sales.length > 0 && <>
       <h4>{t('Last 5 sales')}</h4>
       <table className="ii-table" data-testid="ii-sales"><thead><tr><th>{t('Date')}</th><th>{t('Customer')}</th><th>{t('Invoice')}</th><th className="num">{t('Qty')}</th><th className="num">{t('Net rate')}</th></tr></thead>
-        <tbody>{d.sales.map(s => <tr key={s.docId + s.qty}><td className="ii-nw">{fmtDate(s.date)}</td><td>{s.customerName}</td><td className="ii-nw"><DocLink kind="invoice" id={s.docId} no={s.docNo} /></td><td className="num">{fmtQty(num(s.qty))}</td><td className="num">{fmtAED(num(s.net))}</td></tr>)}</tbody></table></>}
+        <tbody>{d.sales.map(s => <tr key={s.docId + s.qty}><td className="ii-nw">{fmtDate(s.date)}</td><td className="nm-cell">{s.customerName}</td><td className="ii-nw"><DocLink kind="invoice" id={s.docId} no={s.docNo} /></td><td className="num">{fmtQty(num(s.qty))}</td><td className="num">{fmtAED(num(s.net))}</td></tr>)}</tbody></table></>}
   </>
 }
 
@@ -126,7 +126,7 @@ function Suppliers({ d, short }: { d: Insight; short?: boolean }) {
     <h4>{t('Last 5 suppliers')} · {t('purchase cost')}</h4>
     <table className="ii-table" data-testid="ii-suppliers"><thead><tr><th>{t('Date')}</th><th>{t('Supplier')}</th>{!short && <th>{t('Document')}</th>}<th className="num">{t('Qty')}</th><th className="num">{t('Lead')}</th><th className="num">{t('Cost')}</th></tr></thead>
       <tbody>{d.suppliers.map(s => <tr key={s.supplierId} className={cx(d.best?.supplierId === s.supplierId && 'ii-is-best')} data-testid={`ii-sup-${s.supplierId}`}>
-        <td className="ii-nw">{fmtDate(s.date)}</td><td>{s.supplierName}</td>
+        <td className="ii-nw">{fmtDate(s.date)}</td><td className="nm-cell">{s.supplierName}</td>
         {!short && <td className="ii-nw"><DocLink kind={s.docType === 'purchase_bill' ? 'bill' : 'po'} id={s.docId} no={s.docNo} /></td>}
         <td className="num">{fmtQty(num(s.qty))}</td><td className="num">{s.leadDays == null ? '—' : `${s.leadDays}${t('d')}`}</td><td className="num"><b>{fmtAED(num(s.cost))}</b></td></tr>)}</tbody></table>
   </>
