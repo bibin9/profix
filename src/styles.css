@@ -3025,6 +3025,10 @@ html.dark .logo-box:not(.has) { background: var(--surface-2); }
 .fs-tabs button.on { background: var(--navy); border-color: var(--navy); color: #fff; }
 .fs-tabs button:focus-visible { outline: 2px solid var(--teal, #0f766e); outline-offset: 2px; }
 @media (max-width: 760px) { .fs-tabs-row { width: 100%; max-width: 100%; } .fs-tabs { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; -webkit-overflow-scrolling: touch; } .fs-tabs button { flex: 0 0 auto; } }
+/* 30 Dec: a register's two small views, the usual one above and All below it with the document types beside */
+.reg-views { display: grid; gap: 6px; margin-top: 4px; }
+.reg-views .fs-tabs { gap: 6px; margin-top: 0; }
+.reg-views .fs-tabs button { padding: 4px 12px; font-size: 13px; }
 /* round 14 (15 Dec role review): on a phone the statement tabs still scroll sideways, but smaller pills fit three on screen,
    the edge fades so a cut tab reads as "more this way", and the fade goes once the row is scrolled to its end */
 @media (max-width: 760px) {

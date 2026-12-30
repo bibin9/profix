@@ -184,9 +184,9 @@ export const SOURCES: Source[] = [
         if (first) for (let m = first; m <= last; m = addMonths(m, 1)) {
         const mine = facts.filter(f => f.salesmanId === s.id && f.month === m); const target = targetOf(idx.data, s.id, m)
         if (!s.active && !mine.length) continue
-        const net = round2(mine.reduce((a, f) => a + f.net, 0)), margin = round2(mine.reduce((a, f) => a + f.margin, 0))
+        const net = round2(mine.reduce((a, f) => a + f.net, 0)), costed = round2(mine.reduce((a, f) => a + f.costedNet, 0)), margin = net && !costed ? null : round2(mine.reduce((a, f) => a + f.margin, 0))
         out.push({ _id: s.id + m, salesman: s.name, code: s.code, area: s.area, month: m, date: `${m}-01`, target, net, gap: round2(Math.max(0, target - net)), excess: round2(Math.max(0, net - target)), achieved: target ? net / target : 0,
-          met: m === today().slice(0, 7) && today() < `${m}-${daysInMonth(m)}` ? (net >= target ? 'Yes' : 'In progress') : net >= target ? 'Yes' : 'No', invoices: mine.length, customers: new Set(mine.map(f => f.customerId)).size, margin, marginPct: net ? margin / net : 0 })
+          met: m === today().slice(0, 7) && today() < `${m}-${daysInMonth(m)}` ? (net >= target ? 'Yes' : 'In progress') : net >= target ? 'Yes' : 'No', invoices: mine.length, customers: new Set(mine.map(f => f.customerId)).size, margin, marginPct: costed && margin != null ? margin / costed : net ? null : 0 })
         }
       }
       return out
