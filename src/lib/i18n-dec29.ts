@@ -294,5 +294,7 @@ export const DEC29_AR: Record<string, string> = {
   'Sales less cost of goods sold: gross profit and margin % by invoice, item, customer or salesperson': 'المبيعات ناقص تكلفة البضاعة المباعة: إجمالي الربح ونسبة الهامش حسب الفاتورة أو الصنف أو العميل أو المندوب',
   'Sales invoices and sales returns in the period, returns negative. Click All for every sales document.': 'فواتير المبيعات ومرتجعاتها في الفترة، والمرتجعات بالسالب. اضغط الكل لعرض كل مستندات المبيعات.',
   'Purchase bills and purchase returns in the period, returns negative. Click All for every purchase document.': 'فواتير المشتريات ومرتجعاتها في الفترة، والمرتجعات بالسالب. اضغط الكل لعرض كل مستندات المشتريات.',
+  'Not shown for your role': 'غير معروض لدورك',
+  '{p}% of costed sales · {a} not costed yet': '{p}% من المبيعات المحتسبة تكلفتها · {a} لم تُحتسب تكلفتها بعد',
   'Returns are negative, so the figures at the top are net of what came back.': 'المرتجعات بالسالب، لذا الأرقام في الأعلى صافية بعد المرتجعات.',
 }

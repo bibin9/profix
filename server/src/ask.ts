@@ -134,21 +134,29 @@ export async function runTool(tx: Tx, p: Principal, name: string, input: Record<
       if (!seesSales(p)) throw new NotAllowed('Your role cannot see sales.')
       const q = z.object({ from: z.string(), to: z.string(), group_by: z.enum(SALES_BY), top: z.number() }).parse(input)
       const [from, to] = period(q.from, q.to)
-      const key = { customer: 'c.id', item: 'f.sku', category: "coalesce(nullif(i.category,''),'(none)')", brand: "coalesce(nullif(i.brand,''),'(none)')", branch: 'b.id', salesman: "coalesce(v.salesman_id,'')", month: "to_char(f.d,'YYYY-MM')" }[q.group_by]
+      const key = { customer: 'c.id', item: 'f.sku', category: "coalesce(nullif(i.category,''),'(none)')", brand: "coalesce(nullif(i.brand,''),'(none)')", branch: 'b.id', salesman: "coalesce(f.sm,'')", month: "to_char(f.d,'YYYY-MM')" }[q.group_by]
       const label = { customer: 'c.name', item: "i.name || ' (' || f.sku || ')'", category: key, brand: key, branch: 'b.name', salesman: "coalesce(u.name,'(no salesman)')", month: key }[q.group_by]
       const margin = seesMargin(p)
-      const rows = (await tx.query<{ k: string; label: string; net: string; cost: string; docs: string }>(
+      const rows = (await tx.query<{ k: string; label: string; net: string; matched: string; cost: string; docs: string }>(
+        // matched: the sales whose goods went out (a service in full), so a margin never sets an undelivered sale against no cost;
+        // a credit note, with or without an invoice, takes back its sale and the cost it returned to stock. The same rule as the category reports.
         `WITH f AS (
-           SELECT l.invoice_id AS inv, l.sku, v0.doc_date AS d, l.net, l.delivered_value AS cost FROM sales_invoice_line l JOIN sales_invoice v0 ON v0.company_id=l.company_id AND v0.id=l.invoice_id
+           SELECT l.invoice_id AS inv, v0.customer_id AS cust, v0.branch_id AS br, v0.salesman_id AS sm, l.sku, v0.doc_date AS d, l.net, CASE WHEN l.stock THEN round(l.net * l.delivered_qty / l.qty, 2) ELSE l.net END AS matched, l.delivered_value AS cost FROM sales_invoice_line l JOIN sales_invoice v0 ON v0.company_id=l.company_id AND v0.id=l.invoice_id
             WHERE l.company_id=$1 AND NOT v0.opening AND v0.doc_date BETWEEN $2::date AND $3::date
            UNION ALL
-           SELECT n.invoice_id, cl.sku, n.doc_date, -cl.net, 0 FROM credit_note_line cl JOIN credit_note n ON n.company_id=cl.company_id AND n.id=cl.credit_id
-            WHERE cl.company_id=$1 AND n.doc_date BETWEEN $2::date AND $3::date)
-         SELECT ${key} AS k, min(${label}) AS label, sum(f.net) AS net, sum(f.cost) AS cost, count(DISTINCT f.inv) AS docs
-           FROM f JOIN sales_invoice v ON v.company_id=$1 AND v.id=f.inv JOIN party c ON c.company_id=v.company_id AND c.id=v.customer_id
-           JOIN branch b ON b.company_id=v.company_id AND b.id=v.branch_id JOIN item i ON i.company_id=v.company_id AND i.sku=f.sku
-           LEFT JOIN app_user u ON u.company_id=v.company_id AND u.id=v.salesman_id
-          WHERE ($4::text[] IS NULL OR v.branch_id = ANY($4))
+           SELECT n.invoice_id, n.customer_id, COALESCE(v1.branch_id, n.branch_id), v1.salesman_id, cl.sku, n.doc_date, -cl.net, -CASE WHEN COALESCE(il.stock, ci.kind='stock') THEN round(cl.net * cl.returned_qty / cl.qty, 2) ELSE cl.net END, 0 FROM credit_note_line cl JOIN credit_note n ON n.company_id=cl.company_id AND n.id=cl.credit_id
+            JOIN item ci ON ci.company_id=cl.company_id AND ci.sku=cl.sku LEFT JOIN sales_invoice v1 ON v1.company_id=n.company_id AND v1.id=n.invoice_id
+            LEFT JOIN sales_invoice_line il ON il.company_id=cl.company_id AND il.invoice_id=n.invoice_id AND il.line_no=cl.invoice_line_no
+            WHERE cl.company_id=$1 AND n.doc_date BETWEEN $2::date AND $3::date
+           UNION ALL
+           SELECT n.invoice_id, n.customer_id, COALESCE(v2.branch_id, n.branch_id), v2.salesman_id, m.sku, n.doc_date, 0, 0, -m.value FROM stock_move m JOIN credit_note n ON n.company_id=m.company_id AND n.id=m.doc_id
+            LEFT JOIN sales_invoice v2 ON v2.company_id=n.company_id AND v2.id=n.invoice_id
+            WHERE m.company_id=$1 AND m.doc_type='CN' AND n.doc_date BETWEEN $2::date AND $3::date)
+         SELECT ${key} AS k, min(${label}) AS label, sum(f.net) AS net, sum(f.matched) AS matched, sum(f.cost) AS cost, count(DISTINCT f.inv) AS docs
+           FROM f JOIN party c ON c.company_id=$1 AND c.id=f.cust
+           JOIN branch b ON b.company_id=$1 AND b.id=f.br JOIN item i ON i.company_id=$1 AND i.sku=f.sku
+           LEFT JOIN app_user u ON u.company_id=$1 AND u.id=f.sm
+          WHERE ($4::text[] IS NULL OR f.br = ANY($4))
           GROUP BY 1 ORDER BY ${q.group_by === 'month' ? '1' : 'sum(f.net) DESC'}`, [p.companyId, from, to, br])).rows
       const total = rows.reduce((t, r) => t.plus(r.net), D(0))
       const top = q.group_by === 'month' ? rows : rows.slice(0, clampTop(q.top))
@@ -156,9 +164,9 @@ export async function runTool(tx: Tx, p: Principal, name: string, input: Record<
       if (margin) cols.push({ key: 'margin', label: 'Margin', type: 'pct' })
       return { ref, title: `Sales ${from} to ${to} by ${q.group_by}`, columns: cols,
         rows: top.map(r => ({ name: r.label, net: D(r.net).toFixed(2), invoices: Number(r.docs), share: total.isZero() ? null : D(r.net).div(total).times(100).toFixed(1),
-          ...(margin ? { margin: D(r.cost).isZero() || D(r.net).lte(0) ? null : D(r.net).minus(r.cost).div(r.net).times(100).toFixed(1) } : {}) })),
+          ...(margin ? { margin: D(r.cost).isZero() || D(r.matched).lte(0) ? null : D(r.matched).minus(r.cost).div(r.matched).times(100).toFixed(1) } : {}) })),
         totals: { net: f2(total), groups: String(rows.length) },
-        notes: [`Before VAT, credit notes deducted${br ? `; only your branches` : ''}.`, ...(margin ? ['Margin counts delivered stock lines with a cost.'] : []), ...(rows.length > top.length ? [`${rows.length - top.length} more not shown.`] : [])],
+        notes: [`Before VAT, credit notes deducted${br ? `; only your branches` : ''}.`, ...(margin ? ['Margin counts only the sales whose goods went out, less returns.'] : []), ...(rows.length > top.length ? [`${rows.length - top.length} more not shown.`] : [])],
         report: { module: 'reports', page: 'sales-reports' } }
     }
     case 'purchases_summary': {

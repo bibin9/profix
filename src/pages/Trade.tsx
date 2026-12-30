@@ -35,6 +35,7 @@ import {
 } from '../lib/trade'
 import { monthName } from '../lib/accounting'
 import { SERVER, salesmanOnServer, salesmanNewOnServer, salesmenDeletableOnServer, salesmanDeleteOnServer, openingStockOnServer, amortizationOnServer, amortizationEditOnServer, postAmortizationOnServer } from '../lib/server'
+import { RESTRICTED, RESTRICTED_NOTE, costRestricted } from '../lib/costAccess'
 import { addDays, csvEscape, cx, fmtAED, fmtAEDShort, fmtDate, fmtQty, round2, today, fmtRange, showForm } from '../lib/util'
 import { useCompanyFreezeDays } from '../drawers/PartyRating'
 import { controlsOnServer, setFreezeAfterOnServer } from '../lib/server'
@@ -183,13 +184,15 @@ export function SalesmanReportsPage() {
   const summary = useMemo(() => salesmanSummary(idx, from, to, prefs.branch), [idx, from, to, prefs.branch])
   const invs = d.invoices.filter(i => i.date >= from && i.date <= to && (prefs.branch === 'all' || i.branchId === prefs.branch) && !i.interco && (sm === 'all' || (i.salesmanId ?? UNTAGGED) === sm))
   const name = (id?: string) => salesmenOf(d).find(s => s.id === id)?.name ?? t('Not tagged')
-  const tot = summary.reduce((s, r) => ({ net: s.net + r.net, margin: s.margin + r.margin, overdue: s.overdue + r.overdue }), { net: 0, margin: 0, overdue: 0 })
+  const tot = summary.reduce((s, r) => ({ net: s.net + r.net, costed: s.costed + r.costedNet, margin: s.margin + (r.margin ?? 0), overdue: s.overdue + r.overdue }), { net: 0, costed: 0, margin: 0, overdue: 0 })
+  // the margin is on the sales that carry a cost, as in Sales Profitability; a role that may not see cost sees no margin at all
+  const hidden = costRestricted(d), waiting = round2(tot.net - tot.costed), noCost = <span className="muted">{t('Not costed yet')}</span>
   const tagged = summary.filter(r => r.id !== UNTAGGED).reduce((s, r) => s + r.net, 0)
   let rows: Row[] = [], cols: Parameters<typeof DataTable>[0]['cols'] = []
   if (tab === 'Summary') {
     rows = summary.filter(r => sm === 'all' || r.id === sm).map(r => ({ _id: r.id, ...r }))
     cols = [{ key: 'name', label: 'Salesman' }, { key: 'area', label: 'Area' }, { key: 'invoices', label: 'Invoices', type: 'num', total: true }, { key: 'customers', label: 'Customers', type: 'num' }, { key: 'net', label: 'Net sales', type: 'aed', total: true },
-      { key: 'margin', label: 'Gross margin', type: 'aed', total: true }, { key: 'marginPct', label: 'Margin %', type: 'num', render: r => `${r.marginPct.toFixed(1)}%` }, { key: 'target', label: 'Target (period)', type: 'aed', total: true },
+      ...(hidden ? [] : [{ key: 'margin', label: 'Gross margin', type: 'aed' as const, total: true, render: (r: Row) => r.margin == null ? noCost : fmtAED(r.margin) }, { key: 'marginPct', label: 'Margin %', type: 'num' as const, render: (r: Row) => r.marginPct == null ? <span className="muted">—</span> : `${r.marginPct.toFixed(1)}%` }]), { key: 'target', label: 'Target (period)', type: 'aed', total: true },
       { key: 'achieved', label: 'Achieved', render: r => r.achieved == null ? <span className="muted">—</span> : <span className={cx('sm-ach', r.achieved >= 100 ? 'ok' : r.achieved >= 70 ? 'mid' : 'low')}><i style={{ width: `${Math.min(100, r.achieved)}%` }} />{r.achieved.toFixed(0)}%</span>, value: r => r.achieved ?? 0 },
       { key: 'collected', label: 'Collected', type: 'aed', total: true }, { key: 'outstanding', label: 'Outstanding', type: 'aed', total: true }, { key: 'overdue', label: 'Overdue', type: 'aed', total: true }]
   } else if (tab === 'By customer') {
@@ -222,7 +225,7 @@ export function SalesmanReportsPage() {
         actions={<><SalesProfitBtn view="salesman" from={from} to={to} where={sm === 'all' || sm === UNTAGGED ? [] : [{ field: 'salesmanId', value: sm, label: name(sm) }]} />{exportBtn}<Btn icon={<Printer size={16} />} onClick={() => window.print()}>Print</Btn></>} />
       <div className="kpis kpis-4">
         <Kpi label="Net sales" value={fmtAEDShort(tot.net)} sub={`${fmtRange(from, to)}`} icon={<TrendingUp size={18} />} />
-        <Kpi label="Gross margin" value={fmtAEDShort(tot.margin)} sub={tot.net ? `${(tot.margin / tot.net * 100).toFixed(1)}% of sales` : ''} tone="blue" icon={<CircleDollarSign size={18} />} />
+        <Kpi label="Gross margin" testid="smr-margin" value={hidden ? t(RESTRICTED) : tot.net && !tot.costed ? '—' : fmtAEDShort(tot.margin)} sub={hidden ? t('Not shown for your role') : !tot.net ? '' : !tot.costed ? t('Not costed yet') : waiting > 0.005 ? tf('{p}% of costed sales · {a} not costed yet', { p: (tot.margin / tot.costed * 100).toFixed(1), a: fmtAEDShort(waiting) }) : tf('{n}% of sales', { n: (tot.margin / tot.net * 100).toFixed(1) })} tone="blue" icon={<CircleDollarSign size={18} />} />
         <Kpi label="Tagged to a salesman" value={tot.net ? `${(tagged / tot.net * 100).toFixed(0)}%` : '—'} sub={`${fmtAEDShort(tot.net - tagged)} not tagged`} tone="navy" icon={<Users size={18} />} />
         <Kpi label="Overdue on their accounts" value={fmtAEDShort(tot.overdue)} sub="Past due date, still unpaid" tone={tot.overdue ? 'amber' : 'green'} icon={<AlertTriangle size={18} />} />
       </div>
@@ -233,6 +236,7 @@ export function SalesmanReportsPage() {
         <label className="tf"><span>To</span><input type="date" value={to} onChange={e => setTo(e.target.value)} /></label>
         <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} />
       </div>
+      {hidden && tab === 'Summary' && <p className="rv-restricted muted" role="note" data-testid="smr-restricted">{t(RESTRICTED)}: {t(RESTRICTED_NOTE)}</p>}
       <div className="card table-card" data-testid="smr-table"><DataTable rows={rows} cols={cols} onRowClick={tab === 'Invoices' ? r => openDrawer({ kind: 'invoice', id: r._id }) : undefined} empty={<EmptyState title="No sales in this period">Widen the dates or choose all salesmen.</EmptyState>} /></div>
       <DemoScope>Margin is net sales less the cost of the goods delivered (average cost). Targets are monthly, multiplied by the months in the period. Sales are credited to the salesman on the invoice, which comes from the sales order and can be changed on the invoice.</DemoScope>
     </div>
