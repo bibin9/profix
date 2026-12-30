@@ -5,7 +5,7 @@
 import type { Data, Invoice, Party } from './types'
 import { PostingError, invoiceLines, type Index } from './engine'
 import { audit } from './approvals'
-import { UNTAGGED, invoiceCogs, salesmenOf } from './trade'
+import { UNTAGGED, invoiceProfit, salesmenOf } from './trade'
 import { addDays, daysBetween, round2, today } from './util'
 
 const fail = (m: string): never => { throw new PostingError(m) }
@@ -68,23 +68,26 @@ export interface Fact {
   salesmanId: string; salesman: string; salesmanArea: string
   customerId: string; customer: string; region: string; area: string; city: string
   category: string; customerType: string; slab: string
-  net: number; cost: number; margin: number; total: number; paid: number
+  /** cost and margin cover `costedNet` only: the part of the net sales whose cost is known (never 100% on goods not issued) */
+  net: number; costedNet: number; cost: number; margin: number; total: number; paid: number
 }
 /** Customers' sales tagged with salesman, region, area, category and type. Group-company invoices are left out. */
 export function salesFacts(idx: Index, from?: string, to?: string, branch = 'all'): Fact[] {
-  const d = idx.data, cogs = invoiceCogs(idx)
+  const d = idx.data, profit = invoiceProfit(idx)
   const sm = new Map(salesmenOf(d).map(s => [s.id, s]))
   return d.invoices.filter(i => !i.interco && !i.opening && (!from || i.date >= from) && (!to || i.date <= to) && (branch === 'all' || i.branchId === branch)).map(i => {
     const c = idx.customers.get(i.customerId); const s = sm.get(i.salesmanId ?? '')
-    const cost = cogs(i)
+    const { costedNet, cost, margin } = profit(i)
     return { invoiceId: i.id, no: i.no, date: i.date, month: monthOf(i.date), salesmanId: s?.id ?? UNTAGGED, salesman: s?.name ?? (i.posShiftId ? 'Counter (POS)' : 'Not tagged'), salesmanArea: s?.area ?? '',
       customerId: i.customerId, customer: c?.name ?? 'Walk-in customer', region: regionOf(c), area: areaOf(c), city: c?.city ?? '',
       category: c?.category || 'Not set', customerType: c?.customerType || 'Not set', slab: c?.slab || 'Not set',
-      net: i.net, cost, margin: round2(i.net - cost), total: i.total, paid: i.paid }
+      net: i.net, costedNet, cost, margin, total: i.total, paid: i.paid }
   })
 }
 
 const sum = <T,>(xs: T[], f: (x: T) => number) => round2(xs.reduce((s, x) => s + f(x), 0))
+/** Gross margin on the sales that carry a cost; null when there are sales but none is costed yet. */
+const grossOf = (fs: Fact[]) => { const net = sum(fs, f => f.net), base = sum(fs, f => f.costedNet), gp = sum(fs, f => f.margin); return { margin: net && !base ? null : gp, marginPct: base ? gp / base : net ? null : 0 } }
 const groupBy = <T,>(xs: T[], k: (x: T) => string) => { const m = new Map<string, T[]>(); for (const x of xs) { const key = k(x); const a = m.get(key); if (a) a.push(x); else m.set(key, [x]) } return m }
 /** The period of the same length just before [from, to]. */
 export function previousPeriod(from: string, to: string) { const days = daysBetween(from, to) + 1; const pTo = addDays(from, -1); return { from: addDays(pTo, -(days - 1)), to: pTo } }
@@ -129,7 +132,7 @@ export function targetHistory(idx: Index, months: string[], branch = 'all') {
 }
 
 /* ================= leaderboard ================= */
-export interface LeaderRow { id: string; rank: number; name: string; area: string; net: number; prev: number; growth: number | null; margin: number; marginPct: number; invoices: number; customers: number; newCustomers: number; avgInvoice: number; collectedPct: number; target: number; achieved: number | null; share: number }
+export interface LeaderRow { id: string; rank: number; name: string; area: string; net: number; prev: number; growth: number | null; margin: number | null; marginPct: number | null; invoices: number; customers: number; newCustomers: number; avgInvoice: number; collectedPct: number; target: number; achieved: number | null; share: number }
 /** Who brought in the most, with growth on the previous period, margin, new customers won, collections and target. */
 export function leaderboard(idx: Index, from: string, to: string, branch = 'all'): LeaderRow[] {
   const d = idx.data
@@ -140,11 +143,11 @@ export function leaderboard(idx: Index, from: string, to: string, branch = 'all'
   const rows = [...ids].map(id => {
     const s = salesmenOf(d).find(x => x.id === id)
     const mine = cur.filter(f => f.salesmanId === id), net = sum(mine, f => f.net), pr = sum(prev.filter(f => f.salesmanId === id), f => f.net)
-    const margin = sum(mine, f => f.margin), tot = sum(mine, f => f.total), paid = sum(mine, f => f.paid)
+    const tot = sum(mine, f => f.total), paid = sum(mine, f => f.paid)
     const custs = new Set(mine.map(f => f.customerId))
     const fresh = [...custs].filter(c => { const fs = first.get(c); return fs && fs.date >= from && fs.date <= to && fs.salesmanId === id }).length
     const target = s ? targetForPeriod(d, id, from, to) : 0
-    return { id, rank: 0, name: s?.name ?? mine[0]?.salesman ?? 'Not tagged', area: s?.area ?? '', net, prev: pr, growth: growth(net, pr), margin, marginPct: net ? margin / net : 0, invoices: mine.length, customers: custs.size, newCustomers: fresh,
+    return { id, rank: 0, name: s?.name ?? mine[0]?.salesman ?? 'Not tagged', area: s?.area ?? '', net, prev: pr, growth: growth(net, pr), ...grossOf(mine), invoices: mine.length, customers: custs.size, newCustomers: fresh,
       avgInvoice: mine.length ? round2(net / mine.length) : 0, collectedPct: tot ? paid / tot : 0, target, achieved: target ? net / target : null, share: total ? net / total : 0 }
   }).filter(r => r.net || r.target).sort((a, b) => b.net - a.net)
   rows.forEach((r, i) => { r.rank = i + 1 })
@@ -153,12 +156,13 @@ export function leaderboard(idx: Index, from: string, to: string, branch = 'all'
 /** The award cards on top of the leaderboard: most sales, best margin, most new customers, best target achievement. */
 export function stars(rows: LeaderRow[]) {
   const real = rows.filter(r => r.id !== UNTAGGED && r.net > 0)
-  const best = (f: (r: LeaderRow) => number) => real.length ? [...real].sort((a, b) => f(b) - f(a))[0] : undefined
-  return { top: best(r => r.net), margin: best(r => r.marginPct), hunter: best(r => r.newCustomers), target: best(r => r.achieved ?? -1), growth: best(r => r.growth ?? -1) }
+  const bestOf = (rs: LeaderRow[], f: (r: LeaderRow) => number) => rs.length ? [...rs].sort((a, b) => f(b) - f(a))[0] : undefined
+  const best = (f: (r: LeaderRow) => number) => bestOf(real, f)
+  return { top: best(r => r.net), margin: bestOf(real.filter(r => r.marginPct != null), r => r.marginPct!), hunter: best(r => r.newCustomers), target: best(r => r.achieved ?? -1), growth: best(r => r.growth ?? -1) }
 }
 
 /* ================= by region and area ================= */
-export interface AreaRow { key: string; region: string; net: number; prev: number; growth: number | null; share: number; customers: number; invoices: number; margin: number; marginPct: number; top: string; topNet: number; topShare: number; salesmen: Record<string, number> }
+export interface AreaRow { key: string; region: string; net: number; prev: number; growth: number | null; share: number; customers: number; invoices: number; margin: number | null; marginPct: number | null; top: string; topNet: number; topShare: number; salesmen: Record<string, number> }
 /** Revenue by region or by area, the salesman who brought most in each, and the split by salesman. */
 export function byArea(idx: Index, from: string, to: string, level: 'region' | 'area' = 'region', branch = 'all'): AreaRow[] {
   const cur = salesFacts(idx, from, to, branch), p = previousPeriod(from, to), prev = salesFacts(idx, p.from, p.to, branch)
@@ -166,10 +170,10 @@ export function byArea(idx: Index, from: string, to: string, level: 'region' | '
   const k = (f: Fact) => level === 'region' ? f.region : f.area
   const prevBy = groupBy(prev, k)
   return [...groupBy(cur, k)].map(([key, fs]) => {
-    const net = sum(fs, f => f.net), pr = sum(prevBy.get(key) ?? [], f => f.net), margin = sum(fs, f => f.margin)
+    const net = sum(fs, f => f.net), pr = sum(prevBy.get(key) ?? [], f => f.net)
     const salesmen = Object.fromEntries([...groupBy(fs, f => f.salesman)].map(([n, x]) => [n, sum(x, f => f.net)]))
     const [top, topNet] = Object.entries(salesmen).sort((a, b) => b[1] - a[1])[0] ?? ['', 0]
-    return { key, region: fs[0].region, net, prev: pr, growth: growth(net, pr), share: total ? net / total : 0, customers: new Set(fs.map(f => f.customerId)).size, invoices: fs.length, margin, marginPct: net ? margin / net : 0, top, topNet, topShare: net ? topNet / net : 0, salesmen }
+    return { key, region: fs[0].region, net, prev: pr, growth: growth(net, pr), share: total ? net / total : 0, customers: new Set(fs.map(f => f.customerId)).size, invoices: fs.length, ...grossOf(fs), top, topNet, topShare: net ? topNet / net : 0, salesmen }
   }).sort((a, b) => b.net - a.net)
 }
 
@@ -178,18 +182,18 @@ export function byArea(idx: Index, from: string, to: string, level: 'region' | '
 export const BUSINESS_TYPES = ['Contractor', 'Interior fit-out', 'Facility management', 'Hospitality', 'Education', 'Healthcare', 'Industrial', 'Retail & malls', 'Distributor', 'Government', 'Real estate developer', 'Walk-in'] as const
 export type CustomerDim = 'customerType' | 'category' | 'slab' | 'region'
 export const CUSTOMER_DIMS: { id: CustomerDim; label: string }[] = [{ id: 'category', label: 'Business type' }, { id: 'customerType', label: 'Customer type' }, { id: 'slab', label: 'Customer slab (ABC)' }, { id: 'region', label: 'Region' }]
-export interface SegmentRow { key: string; net: number; prev: number; growth: number | null; share: number; customers: number; perCustomer: number; invoices: number; marginPct: number; topCategory: string; topItem: string; topSalesman: string }
+export interface SegmentRow { key: string; net: number; prev: number; growth: number | null; share: number; customers: number; perCustomer: number; invoices: number; marginPct: number | null; topCategory: string; topItem: string; topSalesman: string }
 /** Revenue per customer type (or segment, slab, region): how many customers, spend per customer, margin, and what they buy most. */
 export function bySegment(idx: Index, from: string, to: string, dim: CustomerDim, branch = 'all'): SegmentRow[] {
   const cur = salesFacts(idx, from, to, branch), p = previousPeriod(from, to), prev = salesFacts(idx, p.from, p.to, branch)
   const total = sum(cur, f => f.net), prevBy = groupBy(prev, f => f[dim])
   const lines = factLines(idx, cur)
   return [...groupBy(cur, f => f[dim])].map(([key, fs]) => {
-    const net = sum(fs, f => f.net), margin = sum(fs, f => f.margin), pr = sum(prevBy.get(key) ?? [], f => f.net), customers = new Set(fs.map(f => f.customerId)).size
+    const net = sum(fs, f => f.net), pr = sum(prevBy.get(key) ?? [], f => f.net), customers = new Set(fs.map(f => f.customerId)).size
     const ls = lines.filter(l => l.fact[dim] === key)
     const topOf = (k: (l: typeof ls[number]) => string) => [...groupBy(ls, k)].map(([n, x]) => [n, sum(x, l => l.amount)] as const).sort((a, b) => b[1] - a[1])[0]?.[0] ?? ''
     const topSalesman = [...groupBy(fs, f => f.salesman)].map(([n, x]) => [n, sum(x, f => f.net)] as const).sort((a, b) => b[1] - a[1])[0]?.[0] ?? ''
-    return { key, net, prev: pr, growth: growth(net, pr), share: total ? net / total : 0, customers, perCustomer: customers ? round2(net / customers) : 0, invoices: fs.length, marginPct: net ? margin / net : 0, topCategory: topOf(l => l.category), topItem: topOf(l => l.item), topSalesman }
+    return { key, net, prev: pr, growth: growth(net, pr), share: total ? net / total : 0, customers, perCustomer: customers ? round2(net / customers) : 0, invoices: fs.length, marginPct: grossOf(fs).marginPct, topCategory: topOf(l => l.category), topItem: topOf(l => l.item), topSalesman }
   }).sort((a, b) => b.net - a.net)
 }
 /** Invoice lines with the item's category and name, for "what did each type of customer buy". */

@@ -102,6 +102,8 @@ function pick(items: ItemRow[], tree: CatNode[], f: Filters) {
     && (!f.attrName || !f.attrValue || (f.attrValue === NONE ? !valueOf(i.vals, f.attrName) : valueOf(i.vals, f.attrName).toLowerCase() === f.attrValue.trim().toLowerCase())))
 }
 
+/** A credit note's own scope: raised without an invoice, it has its own branch and return store ($1, $4, $5, $6, $8 as the invoices). */
+const CREDIT_SCOPE = `cn.company_id=$1 AND ($4::text IS NULL OR COALESCE(v.branch_id, cn.branch_id)=$4) AND ($5::text IS NULL OR COALESCE(v.wh, cn.return_wh)=$5) AND ($6::text[] IS NULL OR COALESCE(v.branch_id, cn.branch_id) = ANY($6)) AND ($8::text IS NULL OR cn.customer_id=$8)`
 interface SaleFact { sku: string; docId: string; customerId: string; customer: string; date: string; qty: Decimal; net: Decimal; matched: Decimal; cost: Decimal }
 /** Invoice lines in the period (opening invoices aside), less credit notes in the period, per item, document and customer. */
 async function salesFacts(tx: Tx, p: Principal, f: Filters, skus: string[] | null): Promise<SaleFact[]> {
@@ -116,13 +118,14 @@ async function salesFacts(tx: Tx, p: Principal, f: Filters, skus: string[] | nul
       GROUP BY l.sku, v.id, v.customer_id, c.name, v.doc_date`, args)).rows
   const cn = (await tx.query<{ sku: string; docId: string; customerId: string; customer: string; date: string; qty: string; net: string; matched: string; cost: string }>(
     `SELECT cl.sku, cn.id AS "docId", cn.customer_id AS "customerId", c.name AS customer, to_char(cn.doc_date,'YYYY-MM-DD') AS date, sum(cl.returned_qty) AS qty, sum(cl.net) AS net,
-            sum(CASE WHEN il.stock THEN round(cl.net * cl.returned_qty / cl.qty, 2) ELSE cl.net END) AS matched,
+            sum(CASE WHEN COALESCE(il.stock, ci.kind='stock') THEN round(cl.net * cl.returned_qty / cl.qty, 2) ELSE cl.net END) AS matched,
             COALESCE((SELECT sum(m.value) FROM stock_move m WHERE m.company_id=cn.company_id AND m.doc_type='CN' AND m.doc_id=cn.id AND m.sku=cl.sku), 0) AS cost
-       FROM credit_note cn JOIN sales_invoice v ON v.company_id=cn.company_id AND v.id=cn.invoice_id
+       FROM credit_note cn LEFT JOIN sales_invoice v ON v.company_id=cn.company_id AND v.id=cn.invoice_id
        JOIN credit_note_line cl ON cl.company_id=cn.company_id AND cl.credit_id=cn.id
-       JOIN sales_invoice_line il ON il.company_id=cl.company_id AND il.invoice_id=cn.invoice_id AND il.line_no=cl.invoice_line_no
+       JOIN item ci ON ci.company_id=cl.company_id AND ci.sku=cl.sku
+       LEFT JOIN sales_invoice_line il ON il.company_id=cl.company_id AND il.invoice_id=cn.invoice_id AND il.line_no=cl.invoice_line_no
        JOIN party c ON c.company_id=cn.company_id AND c.id=cn.customer_id
-      WHERE ${scope} AND cn.doc_date BETWEEN $2 AND $3 AND ($7::text[] IS NULL OR cl.sku = ANY($7))
+      WHERE ${CREDIT_SCOPE} AND cn.doc_date BETWEEN $2 AND $3 AND ($7::text[] IS NULL OR cl.sku = ANY($7))
       GROUP BY cn.company_id, cl.sku, cn.id, cn.customer_id, c.name, cn.doc_date`, args)).rows
   return [
     ...inv.map(r => ({ sku: r.sku, docId: r.docId, customerId: r.customerId, customer: r.customer, date: r.date, qty: D(r.qty), net: D(r.net), matched: D(r.matched), cost: D(r.cost) })),
@@ -368,9 +371,9 @@ export async function catReportRoutes(app: FastifyInstance) {
          UNION ALL
          SELECT 'credit_note', cn.id, cn.doc_no, to_char(cn.doc_date,'YYYY-MM-DD'), cn.customer_id, c.name, b.name, -sum(cl.returned_qty), -sum(cl.net),
                 -COALESCE((SELECT sum(m.value) FROM stock_move m WHERE m.company_id=cn.company_id AND m.doc_type='CN' AND m.doc_id=cn.id AND m.sku=$7), 0)
-           FROM credit_note cn JOIN sales_invoice v ON v.company_id=cn.company_id AND v.id=cn.invoice_id JOIN credit_note_line cl ON cl.company_id=cn.company_id AND cl.credit_id=cn.id
-           JOIN party c ON c.company_id=cn.company_id AND c.id=cn.customer_id JOIN branch b ON b.company_id=v.company_id AND b.id=v.branch_id
-          WHERE ${scope} AND cn.doc_date BETWEEN $2 AND $3 AND cl.sku=$7 GROUP BY cn.company_id, cn.id, c.name, b.name
+           FROM credit_note cn LEFT JOIN sales_invoice v ON v.company_id=cn.company_id AND v.id=cn.invoice_id JOIN credit_note_line cl ON cl.company_id=cn.company_id AND cl.credit_id=cn.id
+           JOIN party c ON c.company_id=cn.company_id AND c.id=cn.customer_id JOIN branch b ON b.company_id=cn.company_id AND b.id=COALESCE(v.branch_id, cn.branch_id)
+          WHERE ${CREDIT_SCOPE} AND cn.doc_date BETWEEN $2 AND $3 AND cl.sku=$7 GROUP BY cn.company_id, cn.id, c.name, b.name
           ORDER BY 4, 3`, args)).rows
         // by date, the invoice before a credit note against it on the same day
         .sort((a, b) => a.date.localeCompare(b.date) || (a.kind === 'invoice' ? 0 : 1) - (b.kind === 'invoice' ? 0 : 1) || a.docNo.localeCompare(b.docNo))

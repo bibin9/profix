@@ -149,7 +149,7 @@ test('a journal split between cost centres, kept as a draft, posted and reported
 test('the registers filter by salesperson and cost centre; Arabic', async ({ page }) => {
   await enter(page, 'layla')
   for (const [menu, name] of [['sales', '20-sales-register'], ['procurement', '21-purchase-register']] as const) {
-    await page.goto(`/#/${menu}/register`); await page.reload(); await ready(page)
+    await page.goto(`/#/${menu}/register/all`); await page.reload(); await ready(page)
     await page.getByTestId('reg-cc').selectOption(CC.FAIR)
     // the filtered answer comes from the server: the rows shown before it are still there for a moment
     const shown = () => page.getByTestId('reg-table').locator('tbody tr:has(td:nth-child(3))').allInnerTexts()

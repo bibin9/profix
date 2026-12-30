@@ -48,7 +48,7 @@ export function FinanceDash() {
       buckets[lateBand(late, ages.bounds)].value += bal
       if (late > 0) { const e = byCust.get(i.customerId) ?? { id: i.customerId, v: 0, late: 0 }; e.v += bal; e.late = Math.max(e.late, late); byCust.set(i.customerId, e) }
     }
-    const cats = [...salesBetween(idx, addDays(t, -(catDays - 1)), t, prefs.branch).byCat].map(([name, v]) => ({ name, margin: Math.round(v.margin), pct: v.revenue ? v.margin / v.revenue : 0 })).sort((a, b) => b.margin - a.margin)
+    const cats = [...salesBetween(idx, addDays(t, -(catDays - 1)), t, prefs.branch).byCat].map(([name, v]) => ({ name, margin: Math.round(v.margin), pct: v.costed ? v.margin / v.costed : 0 })).sort((a, b) => b.margin - a.margin)
     return { cash, cur, prev, ar, ap, inv, buckets: buckets.map(b => ({ ...b, value: Math.round(b.value) })), cats, overdueCust: [...byCust.values()].sort((a, b) => b.v - a.v).slice(0, 5), months: monthly(idx, t, 6) }
   }, [idx, prefs.branch, from, t, pFrom, pTo, catDays, ages.key]) // eslint-disable-line react-hooks/exhaustive-deps
   const tones = [chart.accent, chart.light, '#d9a441', '#d97706', '#b42318']
