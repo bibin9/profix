@@ -74,7 +74,7 @@ test('every document with a line editor gets Find items, and no document screen 
   assert.doesNotMatch(common, /data-testid="scan-input"/)
   assert.match(common, /testid="line-add-item"/)
   assert.match(common, /data-type-opens=""/)
-  assert.match(common, /keys: \[i\.sku, i\.barcode/)
+  assert.match(common, /keys: \[i\.sku, \.\.\.barcodesOf\(i\)/)
 })
 
 test('the demo lists who each item was bought from: last price, lowest and times, cancelled orders left out', async () => {

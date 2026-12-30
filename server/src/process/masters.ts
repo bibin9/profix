@@ -195,7 +195,7 @@ const LABELS: Record<string, string> = {
   name: 'Name', code: 'Code', sku: 'Item code', creditLimit: 'Credit limit', creditDays: 'Payment days', freezeDays: 'Freeze after (days past due)', paymentTermsId: 'Payment terms', bankName: 'Bank', bankAccountName: 'Bank account name', bankAccountNo: 'Bank account number', iban: 'IBAN', swift: 'SWIFT',
   priceListId: 'Price list', defaultDiscount: 'Default discount', customerGroupId: 'Customer group', trn: 'TRN', vatTreatment: 'VAT treatment', vatStatus: 'VAT status', partyType: 'Type', currency: 'Currency', allowedCurrencies: 'Allowed currencies', active: 'Active', salesmanId: 'Salesman',
   contact: 'Contact', phone: 'Phone', email: 'Email', address: 'Address', address2: 'Address line 2', city: 'City', state: 'State', country: 'Country', poBox: 'PO box', postalCode: 'Postal code', stage: 'Stage', costCentre: 'Cost centre', ledgers: 'Ledger accounts', attrs: 'Your own fields',
-  salePrice: 'Selling price', minPrice: 'Lowest price', stdCost: 'Standard cost', units: 'Packs', uom: 'Stock unit', kind: 'What it is', taxCode: 'Tax code', category: 'Category', group: 'Group', barcode: 'Barcode', reorderLevel: 'Reorder level', brand: 'Brand', description: 'Description',
+  salePrice: 'Selling price', minPrice: 'Lowest price', stdCost: 'Standard cost', units: 'Packs', uom: 'Stock unit', kind: 'What it is', taxCode: 'Tax code', category: 'Category', group: 'Group', barcode: 'Barcode', moreBarcodes: 'More barcodes', reorderLevel: 'Reorder level', brand: 'Brand', description: 'Description',
   hsCode: 'HS code', oldCode: 'Old code', catId: 'Category in the tree', spec: 'Details', attributes: 'Details', hasExpiry: 'Has an expiry date', batchTracked: 'Tracked by batch', serialTracked: 'Tracked by serial number', ctNo: 'Corporate tax number', dln: 'Licence number', din: 'DIN', idNo: 'ID number', tin: 'TIN',
 }
 const label = (k: string) => LABELS[k] ?? k.replace(/Id$/, '').replace(/([A-Z])/g, ' $1').toLowerCase().replace(/^./, c => c.toUpperCase())
@@ -227,6 +227,7 @@ export async function changeLines(tx: Tx, p: Principal, c: Pick<Change, 'kind' |
     if (typeof v === 'boolean') return v ? 'Yes' : 'No'
     if (k === 'allowedCurrencies') return (v as string[]).join(', ') || (c.action === 'change' ? 'Billing currency only' : '')
     if (k === 'ledgers') return Object.entries(v as Record<string, string>).map(([a, x]) => `${LEDGER_RULES[a as LedgerKind]?.label ?? a}: ${x}`).join(', ') || 'Usual accounts'
+    if (k === 'moreBarcodes') return (v as { uom: string; barcode: string }[]).map(b => `${b.uom} ${b.barcode}`).join(', ') || 'None'
     if (k === 'units') return (v as { uom: string; factor: string; price: string | null }[]).map(u => `${u.uom} of ${Number(u.factor)}${u.price != null ? ` at AED ${Number(u.price).toFixed(2)}` : ''}`).join(', ')
     if (typeof v === 'object') return Object.entries(v as Record<string, unknown>).filter(([, x]) => x !== '' && x !== null).map(([a, x]) => `${a.replace(/^u_/, '')}: ${typeof x === 'object' ? JSON.stringify(x) : String(x)}`).join(', ')
     return names.get(String(v)) ?? WORDS[String(v)] ?? String(v)

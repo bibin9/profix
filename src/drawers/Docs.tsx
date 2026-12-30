@@ -1,3 +1,4 @@
+import { unitBarcodes } from '../lib/barcodes'
 import { DocNotes } from '../components/DocNotes'
 import { Packs } from '../components/Packs'
 import { BatchBoxes, LotLines } from '../components/BatchBoxes'
@@ -194,7 +195,7 @@ function itemFacts(d: Data, it: Item, taxName?: string): FactGroup[] {
       ...Object.entries(it.attrs ?? {}).map(([k, v]): [string, string] => [k, v]),
       ['Division', it.division], ['Department', it.department], ['Item type', it.itemType], ['Colour', it.color], ['Finish', it.finish], ['Size', it.size], ['Cost centre', listName(d, 'cost_centre', it.costCentre)],
       ...(d.lists?.defs ?? []).filter(l => l.custom && l.active && l.appliesTo.includes('item')).map((l): [string, string] => [l.label, listName(d, l.list, it.fields?.[l.list])])])],
-    ['Codes and tax', filled([['Barcode', it.barcode], ["Maker's code (alias)", it.partNumber], ['Old code (alias)', it.oldCode], ['HS code', it.hsCode], ['Country of origin', it.origin && tx(countryName(it.origin))], ['Tax code', pct]])],
+    ['Codes and tax', filled([['Barcode', it.barcode && unitBarcodes(it, it.uom).join(', ')], ["Maker's code (alias)", it.partNumber], ['Old code (alias)', it.oldCode], ['HS code', it.hsCode], ['Country of origin', it.origin && tx(countryName(it.origin))], ['Tax code', pct]])],
     ['Prices and units', filled([['List price', fmtAED(it.price)], ['Bottom price', it.minPrice ? fmtAED(it.minPrice) : ''], ['Stock unit', it.uom], ['Buy in', it.buyUom ?? it.uom], ['Sell in', it.sellUom ?? it.uom]])],
     ['Stock rules', it.kind ? [] : filled([['Reorder level', `${it.reorderLevel} ${it.uom}`], ['Shelf / bin', it.bin], ['Batches', it.batchTracked ? 'Yes' : 'No'], ['Expiry dates', it.hasExpiry ? 'Yes' : ''], ['Shelf life', it.shelfLifeDays ? tf('{n} days', { n: it.shelfLifeDays }) : ''], ['Serial numbers', it.serialTracked ? ['Yes', it.serialPrefix].filter(Boolean).join(' · ') : 'No']])],
   ]
@@ -360,7 +361,7 @@ export function ItemDrawer({ sku }: { sku: string }) {
       </Section>}
       {!!it.uoms?.length && <Section title="Units and packs">
         <table className="dt compact-table" data-testid="item-units-table"><thead><tr><th>{tx('Unit')}</th><th>{tx('Holds')}</th><th>{tx('Barcode')}</th><th className="num">{tx('Price')}</th><th>{tx('Used for')}</th></tr></thead>
-          <tbody>{unitsOf(it).map(u => <tr key={u.uom}><td><b>{u.uom}</b> <span className="muted small">{unitDef(idx.data, u.uom)?.name}</span></td><td>{u.factor === 1 ? tx('Stock unit') : nestedLabel(it, u)}</td><td>{u.barcode || '—'}</td><td className="num">{fmtAED(u.factor === 1 ? it.price : unitPrice(it, u.uom))}</td>
+          <tbody>{unitsOf(it).map(u => <tr key={u.uom}><td><b>{u.uom}</b> <span className="muted small">{unitDef(idx.data, u.uom)?.name}</span></td><td>{u.factor === 1 ? tx('Stock unit') : nestedLabel(it, u)}</td><td>{unitBarcodes(it, u.uom).join(', ') || '—'}</td><td className="num">{fmtAED(u.factor === 1 ? it.price : unitPrice(it, u.uom))}</td>
             <td className="small">{[(it.buyUom ?? it.uom) === u.uom && tx('Buying'), (it.sellUom ?? it.uom) === u.uom && tx('Selling'), u.factor === 1 && tx('Stock')].filter(Boolean).join(tx(', ')) || '—'}</td></tr>)}</tbody></table>
       </Section>}
       {!!ledger?.length && <Section title={tf('Batches in stock ({n})', { n: ledger.length })}><table className="dt compact-table dt-stack" data-testid="item-lots"><thead><tr><th>{tx('Batch')}</th><th>{tx('Warehouse')}</th><th>{tx('Expires')}</th><th className="num">{tx('Came in')}</th><th className="num">{tx('Sold to customers')}</th><th className="num">{tx('Left')}</th></tr></thead>

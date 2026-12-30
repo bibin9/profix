@@ -28,6 +28,8 @@ export interface Item {
   /** Lot tracking with shelf life (days, 0 = no expiry), unit serial numbers, and buying/selling units other than the stock unit. */
   batchTracked?: boolean; shelfLifeDays?: number; serialTracked?: boolean; serialPrefix?: string
   uoms?: ItemUnit[]
+  /** Further barcodes of the stock unit or of a pack, besides its first one (lib/barcodes.ts). */
+  moreBarcodes?: import('./barcodes').UnitBarcode[]
   /** Units used by default on purchase and sales documents (the stock unit when blank). */
   buyUom?: string; sellUom?: string
   /** Item variants: a template (not stocked or sold itself) lists its attributes; each variant names its template and values. */

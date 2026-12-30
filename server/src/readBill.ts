@@ -199,8 +199,9 @@ export async function matchBill(tx: Tx, p: Principal, read: BillRead, today: str
 
   // items named on the lines, by any of their codes or by their exact name
   const codes = [...new Set(lines.flatMap(l => [l.code, ...l.description.split(/[\s,;()]+/)]).map(s => s.toUpperCase()).filter(s => s.length > 2))]
-  const found = lines.length ? (await tx.query<{ sku: string; name: string; codes: string[] }>(`SELECT sku, name, array_remove(ARRAY[upper(sku), upper(barcode), upper(nullif(part_number,'')), upper(old_code)], NULL) AS codes FROM item
-      WHERE company_id=$1 AND active AND NOT has_variants AND (upper(sku)=ANY($2) OR upper(barcode)=ANY($2) OR upper(nullif(part_number,''))=ANY($2) OR upper(old_code)=ANY($2) OR upper(name)=ANY($3))`,
+  const found = lines.length ? (await tx.query<{ sku: string; name: string; codes: string[] }>(`SELECT sku, name, array_remove(ARRAY[upper(sku), upper(barcode), upper(nullif(part_number,'')), upper(old_code)], NULL)
+        || ARRAY(SELECT upper(b.barcode) FROM item_barcode b WHERE b.company_id=item.company_id AND b.sku=item.sku AND b.uom=item.uom) AS codes FROM item
+      WHERE company_id=$1 AND active AND NOT has_variants AND (upper(sku)=ANY($2) OR upper(barcode)=ANY($2) OR sku IN (SELECT b.sku FROM item_barcode b WHERE b.company_id=$1 AND b.uom=item.uom AND upper(b.barcode)=ANY($2)) OR upper(nullif(part_number,''))=ANY($2) OR upper(old_code)=ANY($2) OR upper(name)=ANY($3))`,
     [p.companyId, codes, lines.map(l => l.description.toUpperCase())])).rows : []
   const itemOf = (l: Line): { sku: string; sure: boolean } | null => {
     const printed = found.filter(i => i.codes.includes(l.code.toUpperCase()))
