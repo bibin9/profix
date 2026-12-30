@@ -12,6 +12,7 @@ import { useApp } from '../../lib/store'
 import { saveUserSetting, useUserSettings } from '../../lib/userSettings'
 import { ls } from '../../lib/tenants'
 import { t, isRtl } from '../../lib/i18n'
+import { multipleText, riseMultiple } from '../../lib/bigChange'
 import { cx, fmtQty, today } from '../../lib/util'
 import { useSteadyChart } from '../../lib/chartData'
 import { Btn, Modal, PageHeader } from '../../components/ui'
@@ -219,8 +220,10 @@ function WidgetBody({ w, m, r, pick, picked = null, asTable }: { w: Widget; m: M
       const d = m.kind === 'pct' ? (r.value - r.prev) * 100 : Math.abs(r.prev) > 0.005 ? (r.value - r.prev) / Math.abs(r.prev) : null
       const dir = r.value > r.prev + 1e-9 ? 'up' : r.value < r.prev - 1e-9 ? 'down' : 'flat'
       const good = m.fav === 'none' || dir === 'flat' ? 'neutral' : dir === m.fav ? 'good' : 'bad'
-      const txt = d == null ? t('new') : m.kind === 'pct' ? `${d > 0 ? '+' : d < 0 ? '−' : '±'}${Math.abs(d).toFixed(1)} pp` : `${d > 0 ? '+' : d < 0 ? '−' : '±'}${Math.abs(d * 100).toFixed(1)}%`
-      delta = <span className={cx('dw-delta', good)} title={`${t('Previous period')}: ${fmtFull(m, r.prev)}`}><span aria-hidden>{dir === 'up' ? '▲' : dir === 'down' ? '▼' : '■'}</span> {txt} <span className="was">{t('vs previous period')}</span></span>
+      const exact = d == null ? t('new') : m.kind === 'pct' ? `${d > 0 ? '+' : d < 0 ? '−' : '±'}${Math.abs(d).toFixed(1)} pp` : `${d > 0 ? '+' : d < 0 ? '−' : '±'}${Math.abs(d * 100).toFixed(1)}%`
+      // a rise of ten times or more reads as a multiple ("42×"), as on the other change badges; the exact percentage stays in the tooltip (27 Dec)
+      const times = m.kind === 'pct' ? null : riseMultiple(d), txt = times == null ? exact : multipleText(times)
+      delta = <span className={cx('dw-delta', good)} title={`${times == null ? '' : `${exact} · `}${t('Previous period')}: ${fmtFull(m, r.prev)}`}><span aria-hidden>{dir === 'up' ? '▲' : dir === 'down' ? '▼' : '■'}</span> {txt} <span className="was">{t('vs previous period')}</span></span>
     }
     return (
       <div className="dw-kpi">
