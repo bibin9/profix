@@ -31,6 +31,7 @@ import { MisBoundary, MisLoading } from './reports/mis/shell'
 import { AppErrorBoundary } from './components/AppErrorBoundary'
 // the MIS report screens load on first use, with their charts, so the first screen stays light
 const ReportHub = lazy(() => import('./reports/mis/ReportHub'))
+const ReportExplorer = lazy(() => import('./reports/explorer/ReportExplorer'))
 const ExecutiveMis = lazy(() => import('./reports/mis/ExecutiveMis'))
 const ProfitabilityPage = lazy(() => import('./reports/mis/Profitability'))
 const MyDashboards = lazy(() => import('./reports/dash/MyDashboards'))
@@ -125,6 +126,11 @@ function DemoGate({ signedIn }: { signedIn: boolean }) {
   if (signedIn) return <Main />
   return picked ? <><Login onChangeIndustry={() => { ss.remove(INDUSTRY_PICKED); setPicked(false) }} /><Toasts /></> : <><IndustryPick onDone={() => setPicked(true)} /><Toasts /></>
 }
+/** A report's own screen, by its page name; undefined when the page is not one report. The page itself and the Report Explorer draw the same one. */
+const reportScreen = (rp: string) => rp === 'builder' ? <ReportBuilder /> : rp === 'sales-reports' ? <SalesReportsPage /> : rp === 'sales-performance' ? <SalesPerformancePage /> : rp === 'category-brand' ? (SERVER ? <ServerCatalogueReportsPage /> : <ServerOnlyNote what="Category & Brand Reports" />)
+  : rp === 'profitability' ? <MisBoundary><Suspense fallback={<MisLoading />}><ProfitabilityPage /></Suspense></MisBoundary> : reportById(rp) ? <ReportView key={rp} id={rp} /> : undefined
+const drawReport = (r: Route) => <Suspense fallback={<MisLoading />}>{r.module === 'reports' ? reportScreen(r.page ?? '') : <ModulePage route={r} />}</Suspense>
+
 function Main({ held }: { held?: boolean } = {}) {
   const { route, prefs, shown, role, defaultPage, can, data, navigate, pagesOf, allPagesOf, screenOpen, booksReady, closeAllDrawers } = useApp()
   const mobile = useMedia('(max-width: 760px)')
@@ -177,7 +183,10 @@ function Main({ held }: { held?: boolean } = {}) {
   // the server's Dashboard is part of Home now: an old link or bookmark goes there, and the trail says Home (UX-015)
   useEffect(() => { if (SERVER && route.module === 'reports' && route.page === 'overview') redirect({ module: 'reports', page: 'home' }) }, [route, redirect])
   // a shared #/reports link opens Reports, the Report Library, after sign-in too; Home has its own address (UX review 11 Dec, problem 5)
-  useEffect(() => { if (route.module === 'reports' && !route.page && askedForReports()) redirect({ module: 'reports', page: pagesOf('reports').some(p => p.id === 'report-hub') ? 'report-hub' : 'home' }) }, [route, redirect, pagesOf])
+  // the Report Library, or the Report Explorer in a company that has switched the library off (every link to the library then leads there)
+  const reportList = ['report-hub', 'report-explorer'].find(x => pagesOf('reports').some(p => p.id === x))
+  useEffect(() => { if (route.module === 'reports' && !route.page && askedForReports()) redirect({ module: 'reports', page: reportList ?? 'home' }) }, [route, redirect, reportList])
+  useEffect(() => { if (route.module === 'reports' && route.page === 'report-hub' && reportList === 'report-explorer' && companyHidesPage(data.company, 'reports', 'report-hub')) redirect({ module: 'reports', page: 'report-explorer' }) }, [route, redirect, reportList, data.company])
   // the Report Library is the one list of reports (10 Dec): an old All Reports link or bookmark opens it
   useEffect(() => { if (route.module === 'reports' && route.page === 'library') redirect({ module: 'reports', page: 'report-hub' }) }, [route, redirect])
   // UAT 11 Dec: a chart's label measuring span keeps its last word (e.g. "Abu Dhabi") at the end of the page; empty it when the screen changes
@@ -203,12 +212,13 @@ function Main({ held }: { held?: boolean } = {}) {
   else if (!shown(route.module) && route.module !== 'reports') page = <EmptyState art="lock" title="No access">The {role.name} role cannot open this module, or it is switched off. Ask an Owner to change it in Settings › Users & Roles.</EmptyState>
   else if (route.module === 'reports') {
     const rp = route.page ?? defaultPage('reports')
-    const landing = rp === 'insights' || rp === 'overview' || (!reportById(rp) && !isReportGroup(rp) && !['approvals', 'assist', 'help', 'library', 'builder', 'sales-reports', 'sales-performance', 'category-brand', 'report-hub', 'mis', 'profitability', 'my-dashboards'].includes(rp))
+    const landing = rp === 'insights' || rp === 'overview' || (!reportById(rp) && !isReportGroup(rp) && !['approvals', 'assist', 'help', 'library', 'builder', 'sales-reports', 'sales-performance', 'category-brand', 'report-hub', 'report-explorer', 'mis', 'profitability', 'my-dashboards'].includes(rp))
     page = rp === 'insights' ? (can('finance', 'view') ? <Insights /> : <EmptyState art="lock" title="No access">Company Insights includes receivables, payables and margin, so it needs view access to Finance. Your role ({role.name}) has its own dashboard under Reports.</EmptyState>)
-      : rp === 'approvals' ? <ApprovalsPage /> : rp === 'assist' ? <AssistPage /> : rp === 'help' ? <HelpPage /> : rp === 'builder' ? <ReportBuilder /> : rp === 'sales-reports' ? <SalesReportsPage /> : rp === 'sales-performance' ? <SalesPerformancePage /> : rp === 'category-brand' ? (SERVER ? <ServerCatalogueReportsPage /> : <ServerOnlyNote what="Category & Brand Reports" />)
+      : rp === 'approvals' ? <ApprovalsPage /> : rp === 'assist' ? <AssistPage /> : rp === 'help' ? <HelpPage /> : rp === 'report-explorer' ? <MisBoundary><Suspense fallback={<MisLoading />}><ReportExplorer draw={drawReport} /></Suspense></MisBoundary>
+      : reportScreen(rp) ? reportScreen(rp)
       : rp === 'my-dashboards' ? <MisBoundary><Suspense fallback={<MisLoading />}><MyDashboards /></Suspense></MisBoundary>
-      : rp === 'report-hub' || rp === 'library' ? <MisBoundary><Suspense fallback={<MisLoading />}><ReportHub /></Suspense></MisBoundary> : rp === 'mis' ? <MisBoundary><Suspense fallback={<MisLoading />}><ExecutiveMis /></Suspense></MisBoundary> : rp === 'profitability' ? <MisBoundary><Suspense fallback={<MisLoading />}><ProfitabilityPage /></Suspense></MisBoundary>
-      : isReportGroup(rp) ? <ReportGroupPage key={rp} group={rp} /> : rp === 'overview' || !reportById(rp) ? <Overview /> : <ReportView key={rp} id={rp} />
+      : rp === 'report-hub' || rp === 'library' ? <MisBoundary><Suspense fallback={<MisLoading />}><ReportHub /></Suspense></MisBoundary> : rp === 'mis' ? <MisBoundary><Suspense fallback={<MisLoading />}><ExecutiveMis /></Suspense></MisBoundary>
+      : isReportGroup(rp) ? <ReportGroupPage key={rp} group={rp} /> : <Overview />
     // the home page: one box that searches everything, above the dashboard (8 Dec request)
     // on the server the role dashboard is part of Home, so an old Dashboard link opens Home (usability audit UX-015)
     if ((rp === 'home' || rp === 'overview') && SERVER) { homeSearch = true; page = <HomePage search={<GlobalSearch home />} /> }

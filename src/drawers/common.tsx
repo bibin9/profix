@@ -42,6 +42,8 @@ export interface EditLine { sku: string; qty: number; amount?: number; uom?: str
   tax?: string
   /** 25 Dec (client): the description on this document's line. Not set: the item master's. */
   desc?: string
+  /** 29 Dec: the line's own cost centre, when it is not the document's (CostCentreField). */
+  cc?: string
   /** 27 Dec: the batch the line comes into stock with, on forms that bring goods in (LineEditor's lots). */
   lot?: Lot
   /** 27 Dec: the batches the line is sold from, on forms that sell (LineEditor's picks). */
@@ -370,7 +372,7 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaul
         <button type="button" className="link small" onClick={() => { onChange(restoreLines(lines, undo.removed, l => l.sku)); setUndo(null) }} data-testid="lines-undo">{tr('Undo')}</button>
         <button type="button" className="link small muted" onClick={() => setUndo(null)} aria-label={tr('Close')} data-testid="lines-undo-close">×</button>
       </div>}
-      {asking && <Modal title={tfsel(ticked.size === 1 ? 'Remove {n} line?' : 'Remove {n} lines?', { n: ticked.size })} onClose={() => setAsking(false)}
+      {asking && <Modal ask title={tfsel(ticked.size === 1 ? 'Remove {n} line?' : 'Remove {n} lines?', { n: ticked.size })} onClose={() => setAsking(false)}
         actions={<><Btn variant="primary" onClick={() => setAsking(false)} data-testid="lines-remove-keep" autoFocus>Keep them</Btn><Btn variant="danger" onClick={removeTicked} data-testid="lines-remove-yes">Remove</Btn></>}>
         <p>{tr('These lines come off this draft. The quantities, discounts and totals are worked out again. Nothing is saved until you save the document.')}</p>
         <ul className="small" data-testid="lines-remove-list">{lines.filter(l => ticked.has(l.sku)).map(l => <li key={l.sku}><b>{l.sku}</b> {idx.items.get(l.sku)?.name} · {fmtQty(l.qty)} {idx.items.get(l.sku)?.uom}<ItemFacts sku={l.sku} desc={l.desc} /></li>)}</ul>

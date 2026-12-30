@@ -320,21 +320,28 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
     ;(first ?? ref.current)?.focus({ preventScroll: !quick })
   // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the panel opens or comes back on top, as before
   }, [title, top, quick])
+  // 29 Dec: + New from a popup that floats over the whole app (New employee): this panel opens over that popup, not behind it
+  const [over] = useState(() => quick ? [...document.querySelectorAll('body > :is(.emp-pop, .modal-wrap)')].filter(m => m.getClientRects().length) : [])
+  useLayoutEffect(() => {
+    if (!top) return
+    over.forEach(m => m.setAttribute('data-behind', ''))
+    return () => over.forEach(m => m.removeAttribute('data-behind'))
+  }, [over, top])
   // layout effect: Esc works from the first painted frame, so a fast Tally user's F6 then Esc never misses
   useLayoutEffect(() => {
     if (!top) return
-    const h = (e: KeyboardEvent) => { if (e.key === 'Escape' && ![...document.querySelectorAll('.modal-wrap')].some(m => m.getClientRects().length) /* a popup on the screen; the list behind a report's figure steps aside for the document */) { viaEsc.current = true; closeDrawer() } }
+    const h = (e: KeyboardEvent) => { if (e.key === 'Escape' && ![...document.querySelectorAll('.modal-wrap:not([data-behind])')].some(m => m.getClientRects().length) /* a popup on the screen; the list behind a report's figure steps aside for the document */) { viaEsc.current = true; closeDrawer() } }
     window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h)
   }, [closeDrawer, top])
   return (
-    <div className={cx('drawer-wrap', ((full && !quick) || txn) && 'drawer-wrap-page')} role="presentation">
+    <div className={cx('drawer-wrap', over.length > 0 && 'drawer-over', ((full && !quick) || txn) && 'drawer-wrap-page')} role="presentation">
       <div className="drawer-backdrop" onClick={shut} />
       <aside className={cx('drawer', wide && 'drawer-wide', (!!aside || xwide) && 'drawer-doc', full && !quick && 'drawer-full', txn && 'drawer-txn', quick && 'drawer-quick', quick && big && 'drawer-quick-big')} role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : 'Details'} tabIndex={-1} ref={ref} onInputCapture={onTyped} onChangeCapture={onTyped} onFocus={e => { if (e.target !== ref.current) lastField.current = e.target as HTMLElement }}
 >
         <header className="drawer-head">
           {/* Back on every panel (10 Dec request): over another panel it returns to that one; a panel opened from a
-              screen returns to the screen. A small "+ New" popup alone keeps just its Cancel and Close. */}
-          {(drawers.length > 1 || !quick) && <button className="icon-btn drawer-back" onClick={closeDrawer} aria-label={tAttr('Back')} title={t(drawers.length > 1 ? 'Back to the previous panel' : 'Back to the screen')} data-testid="drawer-back"><ChevronLeft size={20} /><span>{t('Back')}</span></button>}
+              screen returns to the screen. 29 Dec: a "+ New" popup is full screen too, so it has Back like every other panel. */}
+          <button className="icon-btn drawer-back" onClick={closeDrawer} aria-label={tAttr('Back')} title={t(drawers.length > 1 ? 'Back to the previous panel' : 'Back to the screen')} data-testid="drawer-back"><ChevronLeft size={20} /><span>{t('Back')}</span></button>
           <div className="drawer-titles">
             <h2>{typeof title === 'string' ? t(title) : title}</h2>
             {subtitle && <div className="drawer-sub">{subtitleText(subtitle)}</div>}
@@ -362,7 +369,7 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
           : del ? <footer className={nextTop ? 'drawer-foot' : footCls} ref={nextTop ? undefined : footRef}><div className="drawer-foot-row">{nextTop ? null : footer}<div className="drawer-del"><DeleteSlot.Provider value={delSlot}><PostedEditState.Provider value={postedEdit}><DeleteRecord type={del.type} id={del.id} instead={del.instead} /></PostedEditState.Provider></DeleteSlot.Provider><PostedEditWhy e={postedEdit} own={del.noEdit} /><ChainDelete type={del.type} id={del.id} /></div></div>{nextTop ? null : more}</footer>
           : footer && !nextTop && <footer className={footCls} ref={footRef}>{footer}{more}</footer>}
       </aside>
-      {ask && <Modal title="Discard what you entered?" onClose={() => setAsk(null)} onEscape={discard} actions={<>
+      {ask && <Modal ask title="Discard what you entered?" onClose={() => setAsk(null)} onEscape={discard} actions={<>
         <Btn variant="primary" onClick={() => setAsk(null)} data-testid="discard-keep" autoFocus>Keep editing</Btn>
         <Btn variant="danger" onClick={discard} data-testid="discard-yes">Discard</Btn></>}>
         <p data-testid="discard-note">{t(discardNote(askEsc))}</p>
@@ -382,7 +389,7 @@ export function FormCtl({ onReset, onCancel, dirty = true }: { onReset: () => vo
   return <FootSaving.Provider value={foot ?? { saving: false }}>
     <Btn variant="ghost" onClick={() => { if (dirty) setAsk(true); else onReset() }} data-testid="form-reset">Reset</Btn>
     {onCancel && <Btn onClick={onCancel} data-testid="form-cancel">Cancel</Btn>}
-    {ask && <Modal title="Clear what you entered?" onClose={() => setAsk(false)} actions={<>
+    {ask && <Modal ask title="Clear what you entered?" onClose={() => setAsk(false)} actions={<>
       <Btn variant="primary" onClick={() => setAsk(false)} data-testid="reset-keep" autoFocus>Keep editing</Btn>
       <Btn variant="danger" onClick={() => { setAsk(false); onReset() }} data-testid="reset-yes">Clear the form</Btn></>}>
       <p>{t('Reset clears everything entered on this form and starts it again. Nothing has been saved.')}</p>
@@ -407,14 +414,29 @@ export function FocusBox({ label, className, testid, onKeyDown, children }: { la
   useFocusInside(box)
   return <aside className={className} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} ref={box} onKeyDown={onKeyDown} data-testid={testid}>{children}</aside>
 }
-export function Modal({ title, children, onClose, actions, onEscape, wide, entry, side, testid, help, top, edit, remove }: { title: string; children: ReactNode; onClose: () => void; actions: ReactNode; /** Esc does this instead of onClose */ onEscape?: () => void
+/** Back at the start of a popup's heading, the same on every one. A popup drawn over the whole app is not inside its screen, so it
+ *  steps aside with it: when the screen is left while the popup is open (the browser's back), it would cover the next one. Back on
+ *  that screen, it shows again as it was. (A screen out of sight stops its effects: components/Keep.) */
+export function PopupBack({ onBack, words = 'Back' }: { onBack: () => void; words?: string }) {
+  const btn = useRef<HTMLButtonElement>(null)
+  useLayoutEffect(() => {
+    const wrap = btn.current?.closest<HTMLElement>('.modal-wrap')
+    if (!wrap) return
+    wrap.style.display = ''
+    return () => { wrap.style.display = 'none' }
+  }, [])
+  return <button type="button" className="icon-btn drawer-back popup-back" onClick={onBack} ref={btn} data-testid="modal-back"><ChevronLeft size={20} aria-hidden /><span>{t(words)}</span></button>
+}
+/** 29 Dec (client: "popups should all be full screen, nothing half"): a popup takes the whole window, with Back at the start of its
+ *  heading and its buttons at the bottom. Only a plain question (`ask`: delete it? discard it?), with nothing to fill in, stays small. */
+export function Modal({ title, children, onClose, actions, onEscape, wide, entry, side, ask, back = 'Back', testid, help, top, edit, remove }: { title: string; children: ReactNode; onClose: () => void; actions: ReactNode; /** Esc does this instead of onClose */ onEscape?: () => void
   /** 16 Dec 2.2: a popup with document lines to review (the goods receipt and delivery review) is wider */
   wide?: boolean
   /** 27 Dec (client): a popup that enters or changes a large record is large itself, floating over the page behind it */
-  entry?: boolean; /** 29 Dec: at the side of the screen, full height; on a phone it comes up from the bottom (BatchPanel) */ side?: boolean; testid?: string; /** 28 Dec: a popup that creates something has a ? with its help, '<screen>#<steps to put first>' (tests/help-ask.test.ts asks for it) */ help?: string
+  entry?: boolean; /** 29 Dec: at the side of the screen, full height; on a phone it comes up from the bottom (BatchPanel) */ side?: boolean; /** a plain question: small, in the middle of the screen */ ask?: boolean; /** the words of its Back button, e.g. Back to report */ back?: string; testid?: string; /** 28 Dec: a popup that creates something has a ? with its help, '<screen>#<steps to put first>' (tests/help-ask.test.ts asks for it) */ help?: string
   /** 28 Dec: a saved record shown in a popup has Copy, Edit and Delete at the end of its heading, as in a panel (editDelete.tsx) */
   top?: ReactNode; edit?: ReactNode; remove?: ReactNode }) {
-  const box = useRef<HTMLDivElement>(null)
+  const box = useRef<HTMLDivElement>(null), full = !ask && !side
   useFocusInside(box)
   useBackLayer(onClose)
   // what it asked for was kept as a draft that waits for approval: the draft opens, so the popup is done
@@ -423,9 +445,12 @@ export function Modal({ title, children, onClose, actions, onEscape, wide, entry
   return (
     <div className="modal-wrap" onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); (onEscape ?? onClose)() } }}>
       <div className="drawer-backdrop" onClick={onClose} />
-      <div className={cx('modal', wide && 'modal-wide', entry && 'modal-entry', side && 'modal-side')} role="alertdialog" aria-modal="true" aria-label={t(title)} ref={box} tabIndex={-1} data-testid={testid}>
-        {top || edit || remove ? <div className="modal-head"><h2>{t(title)}</h2>{top && <div className="drawer-top-actions">{top}</div>}<EditDelete edit={edit} remove={remove} /></div> : <h2>{t(title)}</h2>}
-        {help && <div className="modal-help"><FormHelp title={title} help={help} /></div>}
+      <div className={cx('modal', wide && 'modal-wide', entry && 'modal-entry', side && 'modal-side', full && 'modal-full')} role="alertdialog" aria-modal="true" aria-label={t(title)} ref={box} tabIndex={-1} data-testid={testid}>
+        {full || top || edit || remove ? <div className="modal-head">
+          {full && <PopupBack onBack={onClose} words={back} />}
+          <h2>{t(title)}</h2>{top && <div className="drawer-top-actions">{top}</div>}{(top || edit || remove) && <EditDelete edit={edit} remove={remove} />}
+          {full && help && <div className="modal-help"><FormHelp title={title} help={help} /></div>}</div> : <h2>{t(title)}</h2>}
+        {!full && help && <div className="modal-help"><FormHelp title={title} help={help} /></div>}
         <div className="modal-body">{children}</div>
         <div className="modal-actions">{saveFirst(actions)}</div>
       </div>

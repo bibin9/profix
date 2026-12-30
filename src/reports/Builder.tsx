@@ -20,7 +20,7 @@ import { useChartMotion } from '../lib/motion'
 import { ReportViz } from './rx/ReportViz'
 import { aboutField, BUILDER_KEY as KEY, builderStart, groupableOf, LIBRARY, withKind, MATRIX_MAX_COLS, MONTHS, presetOpens, reportsInGroup, SOURCES, openReport, READY_KEY, isNumeric, runSpec, sourceById, sourceFor, type BuilderSpec, type Cond, type Field, type LibEntry, type Op, type Row, type Source } from './reportBuilder'
 import { outTable, tableXlsx } from './outTable'
-import { DrillPanel, drillOf, soleDoc, type Drill } from './DrillPanel'
+import { DrillPanel, behindGroup, drillOf, soleDoc, type Drill } from './DrillPanel'
 import { NewestNote } from '../components/NewestNote'
 import { downloadBytes } from '../lib/xlsx'
 import { REPORT_GROUPS, reportGroupLabel } from '../lib/transactions'
@@ -188,7 +188,12 @@ export function ReportBuilder() {
     setSaving(false)
   }
   // a group opens as its own records; against an earlier period, over the dates the report shows
-  const drill = (g: string) => setSpec(s => ({ ...s, ...(out.compare ? { from: out.compare.from, to: out.compare.to } : {}), compare: null, top: undefined, groupBy: '', thenBy: [], chart: 'none', conds: [...s.conds, { field: s.groupBy, op: '=', value: g === '(blank)' ? '' : g }] }))
+  const drill = (g: string) => {
+    // a customer who bought only last year: the list of this year is empty, so the earlier records open instead
+    const old = out.groups?.find(x => x.name === g)
+    if (old && !old.rows.length && old.beforeRows?.length) { goBehind(behindGroup(out, g, g)); return }
+    setSpec(s => ({ ...s, ...(out.compare ? { from: out.compare.from, to: out.compare.to } : {}), compare: null, top: undefined, groupBy: '', thenBy: [], chart: 'none', conds: [...s.conds, { field: s.groupBy, op: '=', value: g === '(blank)' ? '' : g }] }))
+  }
   const fields = src.fields.filter(f => !fq || f.label.toLowerCase().includes(fq.toLowerCase()))
 
   // ---- the step-by-step layout (20 Dec) ----
@@ -646,7 +651,7 @@ export function ReportLibrary() {
 }
 
 /** Who and what a report can be narrowed to while reading it. */
-const READ_BY = ['customer', 'supplier', 'party', 'salesman', 'owner', 'employee', 'item', 'brand', 'category', 'warehouse', 'branch']
+const READ_BY = ['customer', 'supplier', 'party', 'name', 'salesman', 'owner', 'employee', 'item', 'items', 'brand', 'brands', 'category', 'warehouse', 'branch']
 /** 29 Dec (Delmon's required reports): the dates and the customer, supplier, item, brand and salesman of a finished report,
  *  above its figures. Each box finds any part of the name; other filters stay in the steps. */
 function ReadFilters({ src, spec, rows, onChange }: { src: Source; spec: BuilderSpec; rows: () => Row[]; onChange: (p: Partial<BuilderSpec>) => void }) {
@@ -658,14 +663,14 @@ function ReadFilters({ src, spec, rows, onChange }: { src: Source; spec: Builder
   const mine = (c: Cond, k: string) => c.field === k && c.op === 'contains'
   const put = (k: string, value: string) => onChange({ conds: value ? (spec.conds.some(c => mine(c, k)) ? spec.conds.map(c => (mine(c, k) ? { ...c, value } : c)) : [...spec.conds, { field: k, op: 'contains', value }]) : spec.conds.filter(c => !mine(c, k)) })
   return (
-    <SlideBar testid="rb-read" away={phone}><div className="card sr-filters no-print" data-testid="rb-read">
+    <SlideBar testid="rb-read" away={phone}><div className="card sr-filters rb-read no-print" data-testid="rb-read">
       {src.dateField && <>
         <label className="field"><FieldLabel text="From" /><input type="date" value={spec.from ?? ''} max={spec.to} onChange={e => onChange({ from: e.target.value || undefined })} data-testid="rb-r-from" /></label>
         <label className="field"><FieldLabel text="To" /><input type="date" value={spec.to ?? ''} min={spec.from} onChange={e => onChange({ to: e.target.value || undefined })} data-testid="rb-r-to" /></label>
         <DateSlicer from={spec.from ?? ''} to={spec.to ?? ''} onChange={(a, b) => onChange({ from: a || undefined, to: b || undefined })} /></>}
-      {fields.map(f => <label key={f.key} className="field"><FieldLabel text={f.label} />
+      {fields.map(f => <label key={f.key} className="field"><FieldLabel text={f.key === 'items' ? 'Item' : f.key === 'brands' ? 'Brand' : f.label} />
         <input list={`rb-r-list-${f.key}`} value={spec.conds.find(c => mine(c, f.key))?.value ?? ''} placeholder={tAttr('All')} onChange={e => put(f.key, e.target.value)} data-testid={`rb-r-${f.key}`} />
-        <datalist id={`rb-r-list-${f.key}`}>{[...new Set(all.map(r => String(r[f.key] ?? '')).filter(Boolean))].sort().slice(0, 300).map(v => <option key={v} value={v} />)}</datalist></label>)}
+        <datalist id={`rb-r-list-${f.key}`}>{[...new Set(all.flatMap(r => (f.joined ? String(r[f.key] ?? '').split('; ') : [String(r[f.key] ?? '')])).filter(Boolean))].sort().slice(0, 300).map(v => <option key={v} value={v} />)}</datalist></label>)}
     </div></SlideBar>)
 }
 

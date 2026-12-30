@@ -69,7 +69,7 @@ export function DeleteRecord({ type, id, onDeleted, lazy, perm, instead, also }:
     }
     return <>
       <button className="link small danger" onClick={e => { e.stopPropagation(); void check() }} data-testid={`rec-del-${id}`}>{tx('Delete')}</button>
-      {ask && c && <Modal title={c.deletable ? tf('Delete {name}?', { name: c.name }) : tf("{name} can't be deleted", { name: c.name })} onClose={() => setAsk(false)} actions={c.deletable ? <>
+      {ask && c && <Modal ask title={c.deletable ? tf('Delete {name}?', { name: c.name }) : tf("{name} can't be deleted", { name: c.name })} onClose={() => setAsk(false)} actions={c.deletable ? <>
         <Btn variant="primary" onClick={() => setAsk(false)} data-testid="rec-delete-keep" autoFocus>Keep it</Btn>
         <Btn variant="danger" onClick={() => void go()} data-testid="rec-delete-yes">Delete</Btn></> : <Btn variant="primary" onClick={() => setAsk(false)} data-testid="rec-delete-ok" autoFocus>OK</Btn>}>
         {!c.allowed ? <p>{tx('Your role cannot delete it.')}</p> : c.deletable ? <p>{tf('Nothing uses {name}, so it can be deleted. This cannot be undone; the audit trail keeps a note of it.', { name: c.name })}</p>
@@ -89,7 +89,7 @@ export function DeleteRecord({ type, id, onDeleted, lazy, perm, instead, also }:
         {instead && <span className="small" data-testid="rec-delete-instead">{instead}</span>}
         <span className="small muted" data-testid="rec-delete-why" title={c.blockers.map(b => usedByCount(b) ?? `${tx(b.label)} ${b.no}`).join(listComma())}>{tx(cant)} {reasonText(c)} {tf('It has {n} linked records.', { n })}{' '}
           <button type="button" className="link small" onClick={() => setList(true)} data-testid="rec-delete-list">{tx('Show list')}</button></span>
-        {list && <Modal title={tf("{name} can't be deleted", { name: c.name })} onClose={() => setList(false)} actions={<Btn variant="primary" onClick={() => setList(false)} data-testid="rec-delete-list-close" autoFocus>OK</Btn>}>
+        {list && <Modal ask title={tf("{name} can't be deleted", { name: c.name })} onClose={() => setList(false)} actions={<Btn variant="primary" onClick={() => setList(false)} data-testid="rec-delete-list-close" autoFocus>OK</Btn>}>
           <div data-testid="rec-delete-list-body"><p>{reasonText(c)}</p><p className="small">{tf('Linked records ({n}):', { n })}</p><ul className="small del-list">{blockList(c, true)}</ul></div>
         </Modal>}
       </span>
@@ -114,7 +114,7 @@ export function DeleteRecord({ type, id, onDeleted, lazy, perm, instead, also }:
   }
   return <InDeleteSlot>
     <Btn variant="danger" icon={<Trash2 size={15} />} disabled={busy} onClick={() => setAsk(true)} data-testid="rec-delete">Delete</Btn>
-    {ask && <Modal title={`Delete ${c.name}?`} onClose={() => setAsk(false)} actions={<>
+    {ask && <Modal ask title={`Delete ${c.name}?`} onClose={() => setAsk(false)} actions={<>
       <Btn variant="primary" onClick={() => setAsk(false)} data-testid="rec-delete-keep" autoFocus>Keep it</Btn>
       <Btn variant="danger" onClick={() => void go()} data-testid="rec-delete-yes">Delete</Btn></>}>
       <p>Nothing uses {c.name}, so it can be deleted. This cannot be undone; the audit trail keeps a note of it.</p>

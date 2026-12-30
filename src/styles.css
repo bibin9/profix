@@ -304,21 +304,15 @@ html.presentation .dt { font-size: 1em; }
   .drawer-top-actions { order: 10; flex-basis: 100%; margin-inline-start: 0; }
   .drawer-top-actions > .btn { flex: 1 1 0; justify-content: center; }
 }
-.drawer.drawer-quick { inset: 0; margin: auto; width: min(720px, 94vw); height: fit-content; max-height: 88vh; border-radius: 12px; overflow: hidden; animation: quick-pop .14s ease-out; box-shadow: 0 18px 48px rgba(15, 27, 45, .3); }
-/* UAT 17 Dec: Safari sized a small "+ New" popup by its body's zero flex basis, leaving the form ~30px tall behind a scrollbar.
-   Its body now takes its own height, and shrinks (scrolling) only when the popup reaches 88vh; title and buttons never shrink. */
-.drawer.drawer-quick:not(.drawer-quick-big) > .drawer-body { flex: 0 1 auto; min-height: 0; }
+/* 29 Dec (client: "popups should all be full screen, nothing half"): a "+ New" popup and a record's full form take the whole window,
+   as a document does. The document under it keeps what is typed in it; Back or × returns to it. Their boxes share the width.
+   The height is set, never worked out from the form: Safari once drew a popup sized by its form ~30px tall (UAT 17 Dec). */
+.drawer.drawer-quick { inset: 0; margin: 0; width: 100%; height: 100%; max-height: none; border-radius: 0; box-shadow: none; animation: quick-pop .14s ease-out; }
+.drawer.drawer-quick > .drawer-body { flex: 1; min-height: 0; overflow: auto; }
 .drawer.drawer-quick > .drawer-head, .drawer.drawer-quick > .drawer-foot, .drawer.drawer-quick > .drawer-strip { flex-shrink: 0; }
-.drawer-quick .form-grid { grid-template-columns: 1fr 1fr; }
-.drawer-quick .quick-note { margin: 0 0 10px; }
-/* the full form of a record opened from a document (More details): over the document, which keeps what is typed in it.
-   27 Dec (client): a large popup floating over the page, which stays in view behind it; a small "+ New" popup (category, unit,
-   bank account) stays small. Phones: the whole screen (edit-delete.css) */
-.drawer.drawer-quick.drawer-quick-big { width: calc(100vw - 80px); height: calc(100% - 56px); max-height: none; display: flex; flex-direction: column; }
-.drawer-quick-big .drawer-body { flex: 1; overflow: auto; }
-.drawer-quick-big .form-grid { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+.drawer-quick .form-grid { grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); }
 .drawer-quick .form-grid > * { min-width: 0; }
-@media (max-width: 560px) { .drawer-quick .form-grid, .drawer-quick-big .form-grid { grid-template-columns: minmax(0, 1fr); } }
+.drawer-quick .quick-note { margin: 0 0 10px; }
 @keyframes quick-pop { from { opacity: 0; transform: scale(.97); } to { opacity: 1; transform: none; } }
 @keyframes slide { from { transform: translateX(24px); } to { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .drawer { animation: none; } }
@@ -338,13 +332,8 @@ html.presentation .dt { font-size: 1em; }
 .modal-body > .field + .field { margin-top: 12px; }
 /* 15 Dec: a popup opened from a table row (row Delete) inherited the cell's nowrap, so its text ran past the edge */
 .modal { white-space: normal; }
-/* 28 Dec (client): every popup opens at one of three sizes, so nothing in it is squeezed. A question or one or two boxes: 500px.
-   Three or more boxes: 720px with two columns, the same as a small "+ New" popup (.drawer-quick). A table: 980px (.modal-wide).
-   A large record: nearly the whole window (.modal-entry, .drawer-quick-big). The size follows what the popup holds. */
-.modal:where(:has(.field ~ .field ~ .field)) { width: min(720px, 92vw); }
-.modal:where(:has(> .modal-body table)) { width: min(980px, 94vw); margin-top: 6vh; }
-/* 16 Dec 2.2: the goods receipt and delivery review popups hold the document's lines */
-.modal.modal-wide { width: min(980px, 94vw); margin-top: 6vh; }
+/* 29 Dec (client: "popups should all be full screen, nothing half"): a popup is .modal-full, the whole window (edit-delete.css).
+   What is left at this 500px size is a plain question with nothing to fill in, such as "Delete it?" (<Modal ask>). */
 .modal.modal-wide .dt input.amt { width: 96px; }
 .modal-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 /* 29 Dec: the buttons under an email or WhatsApp message sit apart and in line, as in every other popup */
@@ -899,7 +888,6 @@ tr:hover .inline-pen, .inline-pen:focus-visible { opacity: 1; }
 .mobile-layout .scan.big { flex: 1 1 100%; }
 .mobile-layout .crumbs { display: none; }
 .mobile-layout .drawer, .mobile-layout .drawer-doc, .mobile-layout .drawer-wide { width: 100vw; }
-.mobile-layout .drawer.drawer-quick:not(.drawer-quick-big) { width: 94vw; }
 .mobile-layout .search-pop { min-width: 0; }
 .mob-sheet { position: fixed; inset: 0; z-index: 60; background: rgba(15, 27, 45, .45); animation: page-in .2s both; }
 .mob-sheet .sidebar.sb-mobile { position: absolute; inset-block: 0; inset-inline-start: 0; height: 100%; width: min(300px, 86vw); animation: fade-up .2s both; }
@@ -1208,6 +1196,8 @@ html[dir="rtl"] .kpi-sub, html[dir="rtl"] .note-card li button > span, html[dir=
 .sr-filters .field { min-width: 140px; flex: 1 1 140px; margin: 0; }
 .sr-filters .sr-months { flex: 1 1 100%; grid-template-columns: repeat(12, auto); justify-content: start; }
 @media (max-width: 760px) { .sr-filters .sr-months { grid-template-columns: repeat(4, 1fr); } }
+/* a last filter alone on its row keeps the size of the others */
+@media (min-width: 761px) { .sr-filters.rb-read .field { max-width: 240px; } }
 .rb-cols .check { margin: 0; font-size: 13px; }
 .rb-move { display: inline-flex; gap: 2px; }
 .rb-move .icon-btn { width: 22px; height: 22px; font-size: 12px; }
@@ -1515,7 +1505,6 @@ h4.mt { margin-top: 14px; }
 .sb-signout { margin-bottom: 6px; }
 .demo-intro { margin: 0 0 6px; }
 .demo-head .link { margin-inline-end: 8px; }
-.ed-modal { width: min(940px, 96vw); margin: 4vh auto 0; max-height: 92vh; display: flex; flex-direction: column; }
 .ed-top { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
 .ed-top h2 { margin: 0; margin-inline-end: auto; font-size: 20px; }
 .ed-diff { display: flex; gap: 6px; align-items: center; }
@@ -1760,7 +1749,6 @@ h4.mt { margin-top: 14px; }
 .org-tick { color: var(--teal); }
 .org-pop .org-row.on { background: var(--teal-soft); }
 /* sign-up */
-.modal.signup { width: min(720px, 94vw); margin-top: 6vh; max-height: 88vh; display: flex; flex-direction: column; }
 .signup-head { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; }
 .signup-head p { margin: 4px 0 0; }
 .signup-steps { list-style: none; display: flex; gap: 6px; padding: 0; margin: 14px 0 6px; flex-wrap: wrap; }
@@ -2144,7 +2132,6 @@ html.dark .einv-pdf { background: #3a2a0a; border-color: #78350f; color: #fde68a
 .wa-attach-pdf p { flex-basis: 100%; margin: 0; }
 .wa-attach-pdf b, .wa-link-pdf b { overflow-wrap: anywhere; }
 .wa-link-pdf { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
-.modal.wa-modal { width: min(720px, 94vw); margin-top: 7vh; max-height: 86vh; overflow: auto; }
 .wa-modal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .wa-modal-head h2 { display: flex; align-items: center; gap: 8px; margin: 0; }
 .wa-modal-head h2 svg { color: #25d366; }
@@ -2860,8 +2847,8 @@ html[data-theme="daylight"] .kpi:where(:not(.kpi-rich)):nth-child(2n), html[data
 .fp-btn svg { color: var(--teal-2); }
 .fp-btn.btn-on svg { color: #fff; }
 .fp-btn span { margin-inline-start: 4px; }
-.fp-wrap { position: fixed; inset: 0; z-index: 46; background: rgba(15, 27, 45, .32); display: flex; justify-content: center; align-items: flex-start; padding: 8vh 12px 12px; }
-.fp { width: min(680px, 100%); max-height: 84vh; display: flex; flex-direction: column; background: var(--card); border-radius: 14px; box-shadow: 0 24px 60px rgba(15, 27, 45, .3); animation: pop-in .14s ease-out; overflow: hidden; }
+.fp-wrap { position: fixed; inset: 0; z-index: 46; background: rgba(15, 27, 45, .32); display: flex; }
+.fp { width: 100%; display: flex; flex-direction: column; background: var(--card); animation: pop-in .14s ease-out; overflow: hidden; }
 .fp-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 14px 16px 10px; }
 .fp-head h2 { display: flex; align-items: center; gap: 8px; margin: 2px 0 0; font-size: 1.15em; }
 .fp-head h2 svg { color: var(--teal-2); }
@@ -2888,7 +2875,7 @@ html[data-theme="daylight"] .kpi:where(:not(.kpi-rich)):nth-child(2n), html[data
 .fp-step-a, .fp-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .fp-actions { margin-top: 10px; }
 .fp-detail .link { display: inline-flex; align-items: center; gap: 4px; }
-@media (max-width: 700px) { .fp-wrap { padding-top: 10px; } .fp-btn span { display: none; } }
+@media (max-width: 700px) { .fp-btn span { display: none; } }
 .mobile-layout .top-actions .layout-toggle.fp-btn.fp-btn { display: inline-flex; }
 /* combined regression 9 Dec: with "Find a process" in the top bar, the bar ran 27px past a 1440px screen (Present cut off).
    Up to 1600px the button shows its icon only; the name stays as its tooltip and accessible label. */
@@ -3217,7 +3204,7 @@ html[dir="rtl"] .drawer-head .drawer-back svg { transform: scaleX(-1); }
 .ps-holiday > input { flex: 1 1 100%; }
 .ps-holiday > select { flex: 1 1 110px; }
 .ps-holiday-days { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
-.ps-pop { max-height: 68vh; overflow: auto; padding-inline-end: 4px; min-width: min(640px, 86vw); }
+.ps-pop { padding-inline-end: 4px; }
 @media (max-width: 640px) { .ps-pop { min-width: 0; } .ps-pop .btn { white-space: normal; text-align: start; } }
 .ps-auto-soon { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; }
 .ps-auto-days { display: inline-flex; align-items: center; gap: 6px; }
@@ -3267,7 +3254,6 @@ html[dir="rtl"] .drawer-head .drawer-back svg { transform: scaleX(-1); }
 .ps-need ol { font-weight: 400; margin: 2px 0 0; }
 .proc-box { flex-direction: column; align-items: flex-start; }
 .proc-box .inline-form { margin: 0; }
-.modal:has(.ps-pop) { width: min(720px, 94vw); margin-top: 6vh; }
 .ps-pop { min-width: 0; }
 
 /* UX review 11 Dec, problem 7: the payment form wraps instead of pushing Record payment past the edge */
@@ -3283,7 +3269,7 @@ html[dir="rtl"] .drawer-head .drawer-back svg { transform: scaleX(-1); }
   .dt-rowcards .dt tbody tr:not(.group-row) { display: flex; flex-wrap: wrap; align-items: center; column-gap: 10px; row-gap: 2px; padding: 8px 12px; }
   .dt-rowcards .dt tbody td[data-card] { padding: 0 !important; }
   .dt-rowcards .dt tbody td[data-card]::before { content: none; }
-  .dt-rowcards .dt tbody td[data-card='title'] { order: 1; flex: 1 1 auto; font-weight: 600; justify-content: flex-start; }
+  .dt-rowcards .dt tbody td[data-card='title'] { order: 1; flex: 1 1 50%; font-weight: 600; justify-content: flex-start; }
   .dt-rowcards .dt tbody td[data-card='status'] { order: 2; flex: 0 0 auto; }
   .dt-rowcards .dt tbody td[data-card='party'] { order: 3; flex: 1 1 55%; justify-content: flex-start; text-align: start; color: var(--muted); font-weight: 400; min-width: 0; }
   .dt-rowcards .dt tbody td[data-card='amount'] { order: 4; flex: 0 0 auto; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -5078,3 +5064,24 @@ ul.cm-wrong { padding-inline-start: 18px; }
 .cashvat-bar-fill.p80, .cashvat-bar-fill.p95 { background: var(--amber, #b45309); }
 .cashvat-bar-fill.over { background: var(--red, #b91c1c); }
 .cashvat-bar-mark { position: absolute; inset-block: 0; width: 2px; background: var(--ink-3, #6b7280); opacity: .5; }
+/* 29 Dec: the cost centre of a document, with its lines one press away (CostCentreField) */
+.cc-field { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.cc-field > .ms-pick { flex: 1 1 auto; min-width: 0; }
+.cc-field .cc-by-line { flex: none; white-space: nowrap; }
+.cc-lines { display: flex; flex-direction: column; margin-bottom: 12px; }
+.cc-line { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.cc-line-name { min-width: 0; overflow-wrap: anywhere; }
+.cc-line select { width: 100%; }
+@media (max-width: 480px) { .cc-line { grid-template-columns: 1fr; } }
+
+/* 29 Dec, combined check: a choice of who, as on New salesman: the dot beside its words, one compact row each */
+.field[role="radiogroup"] > .check-row { margin: 0; align-items: center; grid-template-columns: auto minmax(0, 1fr); }
+.field[role="radiogroup"] > .check-row input[type="radio"] { min-height: 0; margin: 0; }
+/* the branch and warehouse box under a report's name stands clear of the words above it and inside the panel */
+@media (max-width: 760px) { .mis-what .scope { margin-top: 8px; max-width: 100%; box-sizing: border-box; } }
+.dt td.reg-line-text { min-width: 170px; }
+/* Departments on a phone: each figure and each name under its own heading */
+@media (max-width: 760px) { :is([data-testid="dept-list"], [data-testid="title-list"]) table.dt[data-phone="stack"] tbody tr td.st-text:not(:first-child) { grid-column: auto; }
+  :is([data-testid="dept-list"], [data-testid="title-list"]) table.dt[data-phone="stack"] tbody tr td.st-text:not(:first-child)::before { content: attr(data-label); } }
+/* + New from a popup that floats over the whole app (a branch from New employee): its panel opens over that popup, not behind it */
+.drawer-wrap.drawer-over { z-index: 52; }

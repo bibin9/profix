@@ -105,10 +105,16 @@ export function goBack(): boolean {
 /** Start the list again on one screen: on signing in, the person's first screen has nothing before it. */
 export function clearTrail(start?: string) { base += trail.length; write(start ? [norm(start)] : []); if (start && norm(location.hash) === norm(start)) tag() }
 
+/** The Report Explorer draws other screens inside itself. While its address is open, a tab chosen in one of them does not
+ *  put that screen's own address in its place, so a reload or a shared link still opens the Explorer. */
+let holds = ''
+export function holdAddress(start: string) { holds = start; return () => { if (holds === start) holds = '' } }
+
 /** An address that only leads on to another screen (#/masters/items opens #/inventory/items): the browser's entry and
  *  the list's newest screen become the new address, without a step of their own. */
 export function replaceScreen(h: string) {
   const to = norm(h)
+  if (holds && norm(location.hash).startsWith(holds) && !to.startsWith(holds)) return
   // a link inside the app changes the address before the browser reports it: that screen is not in the list yet, so the
   // new address is added after the screen the link was on instead of taking its place
   const from = trail.at(-1), listed = from === norm(location.hash)

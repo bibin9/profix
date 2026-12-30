@@ -33,7 +33,7 @@ export interface RecurringProfile {
   /** Bill: the supplier, the expense account and the amount before VAT. The supplier reference gets the period added. */
   supplierId?: string; account?: string; net?: number; supplierRef?: string
   /** Journal: balanced lines posted each time. */
-  journal?: { account: string; debit: number; credit: number; partyId?: string; taxCode?: string; narration?: string }[]
+  journal?: { account: string; debit: number; credit: number; partyId?: string; taxCode?: string; narration?: string; costCentre?: string }[]
   /** Journal: its amounts are in this currency; each run takes the rate of its day (this rate when none is set). */
   fx?: { currency: string; rate: number }
   memo: string; by: string; created: { date: string; docId: string; docNo: string; total: number }[]
@@ -89,7 +89,7 @@ export const isDue = (p: RecurringProfile, on = today()) => p.status === 'Active
 export interface RecurInput {
   id?: string; name: string; kind: RecurKind; frequency: Frequency; start: string; end?: string; branchId?: string; memo?: string
   customerId?: string; lines?: RecurLine[]; supplierId?: string; account?: string; net?: number; supplierRef?: string
-  journal?: { account: string; debit: number; credit: number; partyId?: string; taxCode?: string; narration?: string }[]
+  journal?: { account: string; debit: number; credit: number; partyId?: string; taxCode?: string; narration?: string; costCentre?: string }[]
   /** Journal: its amounts are in this currency; each run takes the rate of its day (this rate when none is set). */
   fx?: { currency: string; rate: number }
 }

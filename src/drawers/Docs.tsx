@@ -46,6 +46,7 @@ import { Pencil, ArrowRight, Truck, PackageCheck, FileText, BookOpen, Send, Undo
 import { txDetails } from '../lib/txSearch'
 import { FactGroups, PageOutput, TxFilter, TxPager, TxSearch, TxTable, filled, noneWords, pageOf, useTransactions, type FactGroup, type TxRow } from './ProfileParts'
 import { listName } from '../components/ListSelect'
+import { CostCentreField, CostCentreShown, saleCc } from '../components/CostCentreField'
 import type { Data, Item, LineDisc, Movement } from '../lib/types'
 import { useApp, useScope, defaultFilters } from '../lib/store'
 import { recordPayment, unbilledReceipts, billBalance, billStatus } from '../lib/accounting'
@@ -594,7 +595,7 @@ export function PONew({ preset, amend, start }: { /** 28 Dec: what Copy on a sav
   const att = usePendingFiles('buy')
   const { idx, prefs, act, openDrawer, user, server, serverAct, branchesAllowed } = useApp()
   const st = useStock()
-  const cf = (start ?? {}) as Partial<{ supplierId: string; wh: string; lines: EditLine[]; docDisc: string; roundOff: string; fxp: FxPick }>
+  const cf = (start ?? {}) as Partial<{ supplierId: string; wh: string; lines: EditLine[]; docDisc: string; roundOff: string; fxp: FxPick; cc: string }>
   const supFor = (sku?: string) => idx.data.pos.slice().reverse().find(p => p.lines.some(l => l.sku === sku))?.supplierId
   // changing an order (10 Dec, server): it opens with its own lines to change, add to or remove
   const amendPo = amend ? idx.data.pos.find(x => x.id === amend) : undefined
@@ -614,8 +615,10 @@ export function PONew({ preset, amend, start }: { /** 28 Dec: what Copy on a sav
   const [expected, setExp] = useState(amendPo?.expected && amendPo.expected >= today() ? amendPo.expected : addDays(today(), 7))
   const cost = (sku: string) => round2(avgCostAsOf(idx, sku, today()))
   // round 8: the lines it opened with, so Cancel asks first once any are added or changed
-  const [startLines] = useState<EditLine[]>(() => amendPo ? amendPo.lines.map(l => ({ sku: l.sku, qty: l.qty, amount: l.cost, ...lineUnit(l), ...(l.discPct ? { disc: l.discPct } : {}), ...(l.tax && l.tax !== 'RC' ? { tax: l.tax } : {}) })) : cf.lines ?? (preset?.sku ? [{ sku: preset.sku, qty: preset.qty ?? 10, amount: cost(preset.sku) }] : []))
+  const [startLines] = useState<EditLine[]>(() => amendPo ? amendPo.lines.map(l => ({ sku: l.sku, qty: l.qty, amount: l.cost, ...lineUnit(l), ...(l.discPct ? { disc: l.discPct } : {}), ...(l.tax && l.tax !== 'RC' ? { tax: l.tax } : {}), ...(l.cc ? { cc: l.cc } : {}) })) : cf.lines ?? (preset?.sku ? [{ sku: preset.sku, qty: preset.qty ?? 10, amount: cost(preset.sku) }] : []))
   const [lines, setLines] = useState<EditLine[]>(startLines)
+  // 29 Dec: the cost centre of the whole order; a line can have its own
+  const [cc, setCc] = useState(amendPo?.costCentre ?? cf.cc ?? '')
   // BR-42 (server): a discount % on each line, then a discount on the whole order spread over the lines by net; VAT on what is left
   const [docDisc, setDocDisc] = useState<string>(amendPo?.docDiscount ? String(amendPo.docDiscount) : cf.docDisc ?? '')
   const orderDisc = server ? Math.max(0, Number(docDisc) || 0) : 0
@@ -626,7 +629,7 @@ export function PONew({ preset, amend, start }: { /** 28 Dec: what Copy on a sav
   const lineDisc = server ? lines.reduce((s, l) => s + round2(l.qty * (l.amount ?? 0) * (l.disc ?? 0) / 100), 0) : 0
   const net = gross - lineDisc - orderDisc
   // an overseas supplier is reverse charge on the server whatever the line says, so no code is sent for it
-  const sendLines = () => lines.map(l => ({ sku: l.sku, qty: l.qty, cost: l.amount ?? 0, ...(l.disc ? { disc: l.disc } : {}), ...lineUnit(l), ...(l.tax && taxOk(l.tax) ? { tax: l.tax } : {}) }))
+  const sendLines = () => lines.map(l => ({ sku: l.sku, qty: l.qty, cost: l.amount ?? 0, ...(l.disc ? { disc: l.disc } : {}), ...lineUnit(l), ...(l.tax && taxOk(l.tax) ? { tax: l.tax } : {}), ...(amendPo || l.cc ? { cc: l.cc ?? '' } : {}) }))
   // BRD v1.3, stream E (BR-97): each line's tax code from the Tax Codes master. It starts as the item's; an overseas supplier
   // is always reverse charge (shown, not offered). VAT below follows each line's code.
   const taxCodes = useTaxCodes()
@@ -678,13 +681,13 @@ export function PONew({ preset, amend, start }: { /** 28 Dec: what Copy on a sav
   const save = () => {
     setConfirming(false)
     if (server && amendPo) {
-      void serverAct(() => amendPOOnServer(amendPo.id, { supplierId, wh, expected, lines: sendLines(), docDiscount: orderDisc, roundOff: ro, fx: fxp.currency === currencyCode() ? undefined : { currency: fxp.currency, rate: pickRate(fxp) } }),
+      void serverAct(() => amendPOOnServer(amendPo.id, { costCentre: cc, supplierId, wh, expected, lines: sendLines(), docDiscount: orderDisc, roundOff: ro, fx: fxp.currency === currencyCode() ? undefined : { currency: fxp.currency, rate: pickRate(fxp) } }),
         r => r.status === 'partly_received' || r.status === 'received' ? `Purchase order ${r.docNo} changed. ${r.status === 'partly_received' ? 'It is waiting for the rest of the goods.' : 'Everything on it has been received.'}` : r.approvalNeeded ? `Purchase order ${r.docNo} changed. It is a draft again: ${r.approvalNeeded}. Send it for approval from the order.` : r.status === 'open' ? `Purchase order ${r.docNo} changed and issued again.` : `Purchase order ${r.docNo} changed. It is still a draft: submit it to issue it.`)
         .then(async r => { if (r) { await att.uploadTo('purchase_order', r.id); openDrawer({ kind: 'po', id: r.id }, true) } })
       return
     }
     if (server) {
-      void serverAct(() => purchaseOrderOnServer({ supplierId, wh, date: today(), expected, lines: sendLines(), docDiscount: orderDisc, roundOff: ro, fx: { currency: fxp.currency, rate: pickRate(fxp) } }), r => r.waiting ? `Purchase order ${r.docNo} saved as draft. ${r.waiting}` : r.status === 'open' && !r.autoSubmit ? `Purchase order ${r.docNo} issued.` : draftSaved(r, `Purchase order ${r.docNo}`, `Purchase order ${r.docNo} saved as draft. Submit it to issue it to the supplier.`, `Purchase order ${r.docNo} saved and issued.`))
+      void serverAct(() => purchaseOrderOnServer({ costCentre: cc || undefined, supplierId, wh, date: today(), expected, lines: sendLines(), docDiscount: orderDisc, roundOff: ro, fx: { currency: fxp.currency, rate: pickRate(fxp) } }), r => r.waiting ? `Purchase order ${r.docNo} saved as draft. ${r.waiting}` : r.status === 'open' && !r.autoSubmit ? `Purchase order ${r.docNo} issued.` : draftSaved(r, `Purchase order ${r.docNo}`, `Purchase order ${r.docNo} saved as draft. Submit it to issue it to the supplier.`, `Purchase order ${r.docNo} saved and issued.`))
         .then(async r => { if (r) { await att.uploadTo('purchase_order', r.id); openDrawer({ kind: 'po', id: r.id }, true) } })
       return
     }
@@ -693,7 +696,7 @@ export function PONew({ preset, amend, start }: { /** 28 Dec: what Copy on a sav
     if (act(d => { const po = createPOWithApproval(d, { supplierId, wh, expected, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, cost: l.amount ?? 0, ...lineUnit(l) })), fx: { currency: fxp.currency, rate: Number(fxp.rate) } }, user.id); id = po.id; waiting = po.status === 'Awaiting approval' }, () => waiting ? 'Purchase order sent for approval.' : 'Purchase order issued.')) openDrawer({ kind: 'po', id }, true)
   }
   return (
-    <Drawer wide dirty={linesEntered(startLines, lines) || orderDisc !== (amendPo?.docDiscount ?? typed(cf.docDisc ?? '')) || ro !== (amendPo?.roundOff ?? typed(cf.roundOff ?? ''))} title={amendPo ? `Change purchase order ${amendPo.no}` : 'New purchase order'} subtitle={<ScopeLine />} footer={<Actions saving={checking}>{badWhy && <span className="small neg save-missing foot-reason" role="status" data-testid="po-nonstock-why">{badWhy}</span>}{!badWhy && <SaveNeeds needs={poNeeds} />}<Btn perm={['procurement', 'create']} variant="primary" disabled={badLines.length > 0 || belowReceived.length > 0 || poNeeds.some(Boolean)} title={badWhy || undefined} onClick={() => void issue()} data-testid={amendPo ? 'po-amend-save' : 'po-issue'}>{amendPo ? 'Save changes' : server ? 'Save' : 'Issue purchase order'}</Btn></Actions>}>
+    <Drawer wide dirty={linesEntered(startLines, lines) || orderDisc !== (amendPo?.docDiscount ?? typed(cf.docDisc ?? '')) || ro !== (amendPo?.roundOff ?? typed(cf.roundOff ?? '')) || cc !== (amendPo?.costCentre ?? cf.cc ?? '') || lines.some((l, i) => (l.cc ?? '') !== (startLines[i]?.cc ?? ''))} title={amendPo ? `Change purchase order ${amendPo.no}` : 'New purchase order'} subtitle={<ScopeLine />} footer={<Actions saving={checking}>{badWhy && <span className="small neg save-missing foot-reason" role="status" data-testid="po-nonstock-why">{badWhy}</span>}{!badWhy && <SaveNeeds needs={poNeeds} />}<Btn perm={['procurement', 'create']} variant="primary" disabled={badLines.length > 0 || belowReceived.length > 0 || poNeeds.some(Boolean)} title={badWhy || undefined} onClick={() => void issue()} data-testid={amendPo ? 'po-amend-save' : 'po-issue'}>{amendPo ? 'Save changes' : server ? 'Save' : 'Issue purchase order'}</Btn></Actions>}>
       {amendPo && !afterReceipt && <p className="info-note" data-testid="po-amend-note">Changing <b>{amendPo.no}</b>: change any quantity or cost, add items or remove lines. Nothing has been received on it yet.</p>}
       {amendPo && afterReceipt && <p className="info-note" data-testid="po-amend-note">Changing <b>{amendPo.no}</b> after goods came in: add items, raise quantities, change the expected date, and change lines with nothing received yet. A received line keeps its price, unit{showTax ? <> and tax code</> : null} and cannot go below what came in; a line on a supplier bill is locked. The supplier, warehouse and currency stay.</p>}
       <div className="form-grid">
@@ -702,6 +705,7 @@ export function PONew({ preset, amend, start }: { /** 28 Dec: what Copy on a sav
         <Field label="Expected delivery"><input type="date" value={expected} min={today()} onChange={e => setExp(e.target.value)} /></Field>
         {afterReceipt ? <Field label="Currency"><div className="muted" data-testid="po-currency-kept">{amendPo!.fx ? `${amendPo!.fx.currency} · ${tx('rate kept from the order')}` : currencyCode()}</div></Field>
           : <CurrencyPicker value={fxp} onChange={setFxp} date={today()} partyCurrency={idx.data.suppliers.find(s => s.id === supplierId)?.currency} side="suppliers" allowed={allowedCurrencies(idx.data.suppliers.find(s => s.id === supplierId))} kept={amendPo && amendPo.supplierId === supplierId ? amendPo.fx?.currency ?? currencyCode() : undefined} testid="po" />}
+        {server && <Field label="Cost centre"><CostCentreField value={cc} onChange={setCc} fallback={idx.data.suppliers.find(s => s.id === supplierId)?.costCentre} testid="po-cc" items={lines} onItems={setLines} /></Field>}
       </div>
       <LineEditor side="buy" withDisc={server} pick={server ? transferable : undefined} pickRefused={i => notOnPO(i.sku)} wh={wh} party={supplierId || undefined} locks={afterReceipt ? lockOf : undefined} fx={fxp.currency === currencyCode() ? undefined : { currency: fxp.currency, rate: pickRate(fxp) }} lines={lines} onChange={setLines} amountLabel="Unit cost" startsFilled={!amendPo && !start} defaultAmount={i => cost(i.sku)} taxCol={showTax && taxCodes ? { all: taxCodes, choices: taxChoices(taxCodes, 'buy', supVat), defaultFor: buyTax } : undefined}
         info={sku => { const it = idx.items.get(sku), last = lastPriceIn(lastBuys, it, lines.find(l => l.sku === sku)?.uom)
@@ -716,7 +720,7 @@ export function PONew({ preset, amend, start }: { /** 28 Dec: what Copy on a sav
       {server && <div className="totals"><RoundOff value={roundOff} onChange={setRoundOff} before={round2(net + poVat)} testid="po-round-off" {...(fxp.currency === currencyCode() ? {} : { rate: pickRate(fxp), currency: fxp.currency })} /></div>}
       <div className="totals">{server && (lineDisc > 0 || orderDisc > 0) && <><span data-testid="po-gross">{tx('Gross')} {fmtAED(gross)}</span>{lineDisc > 0 && <span data-testid="po-line-disc">{tx('Line discounts')} −{fmtAED(lineDisc)}</span>}{orderDisc > 0 && <span data-testid="po-order-disc">{tx('Order discount')} −{fmtAED(orderDisc)}</span>}</>}<span>{tx('Net')} {fmtAED(net)}</span><span data-testid="po-vat">{showTax && lines.some(l => lineTax(l) !== 'SR') ? tx('VAT') : tx(VAT_LABEL)} {fmtAED(poVat)}</span><RoundOffShown value={ro} testid="po-round-off-shown" /><b data-testid="po-total">{tx('Total')} {fmtAED(net + poVat + ro)}</b>{fxp.currency !== currencyCode() && <FxTotal fx={fxp} aed={round2(net + poVat + ro)} label={`Total in ${fxp.currency}`} testid="po-fx-total" />}</div>
       {att.picker}
-      {confirming && <Modal title="This stock may already be covered" onClose={() => setConfirming(false)}
+      {confirming && <Modal ask title="This stock may already be covered" onClose={() => setConfirming(false)}
         actions={<><Btn onClick={() => setConfirming(false)} data-testid="buy-confirm-back">Go back</Btn><Btn variant="primary" onClick={save} data-testid="buy-confirm-issue">{amendPo ? tx('Save the changes anyway') : server ? 'Save anyway' : 'Issue purchase order anyway'}</Btn></>}>
         <BuyConfirmBody checks={checks} skus={lines.map(l => l.sku)} change={!!amendPo} />
       </Modal>}
@@ -828,7 +832,7 @@ export function POView({ id, draft }: { id: string; draft?: DraftEdit }) {
       // BR-93 uniformity: Edit and Print side by side at the top, as on the sales order. Edit only before anything is received.
       top={<>{!po.cancelled && <Btn icon={<Printer size={16} />} data-testid="po-print" onClick={() => void (server ? poForPrintOnServer(po.id).then(x => printPurchaseOrder(idx.data, po, x), () => printPurchaseOrder(idx.data, po)) : Promise.resolve(printPurchaseOrder(idx.data, po)))}>Print or PDF</Btn>}{!po.cancelled && <PoEmail po={po} />}</>} title={<>{po.no} <StatusBadge status={poStatusOf(idx.data, po)} />{overdue && <Badge tone="red">Overdue</Badge>}</>}
       // UAT 11 Dec: the purchase chain's one stepper (Order, Receipt, Bill, Payment), the same on the order, its receipts and its bills
-      head={<PurchaseChain here="po" poId={po.id} hint={<ForOrders type="po" id={po.id} />} testid="po-steps" facts={[['Order date', fmtDate(po.date)], ['Expected', <>{fmtDate(po.expected)}{overdue ? ` · ${tx('overdue')}` : ''}</>], ['Warehouse', idx.whs.get(po.wh)?.name], ['Branch', idx.branches.get(idx.whs.get(po.wh)!.branchId)?.name], ['Total incl. VAT', fmtAED(net + poVatShown + (po.roundOff ?? 0))]]} receiptExtra={receiptProgress} next={next} />}
+      head={<PurchaseChain here="po" poId={po.id} hint={<ForOrders type="po" id={po.id} />} testid="po-steps" facts={[['Order date', fmtDate(po.date)], ['Expected', <>{fmtDate(po.expected)}{overdue ? ` · ${tx('overdue')}` : ''}</>], ['Warehouse', idx.whs.get(po.wh)?.name], ['Branch', idx.branches.get(idx.whs.get(po.wh)!.branchId)?.name], server && ['Cost centre', <CostCentreShown key="cc" cc={po.costCentre} items={po.lines} testid="po-cc-view" />], ['Total incl. VAT', fmtAED(net + poVatShown + (po.roundOff ?? 0))]]} receiptExtra={receiptProgress} next={next} />}
       aside={<>
         <PartyBlock title="Supplier" id={po.supplierId} type="suppliers" />
         <AsideBlock title="Amounts">
@@ -934,7 +938,7 @@ function PoEmail({ po }: { po: import('../lib/types').PurchaseOrder }) {
 export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines = [], accepted, postingDraft, start }: { /** 28 Dec: what Copy on a saved document starts it with */ start?: Record<string, unknown>; /** who at the customer accepted the quotation, and when */ accepted?: { by?: string; on?: string }; direct?: boolean; customerId?: string; fromQuote?: string; amend?: string; declines?: import('../lib/server').QuoteDeclineIn[]
   /** BR-104 stage 3: a direct sales invoice opened again from its saved draft */ postingDraft?: DraftEdit } = {}) {
   const att = usePendingFiles()
-  const pdf = (postingDraft?.form ?? start ?? {}) as Partial<{ customerId: string; salesmanId: string; invDate: string; saleType: 'credit' | 'cash'; wh: string; lines: EditLine[]; discount: string; roundOff: string; riskReason: string; fxp: FxPick; adv: AdvanceForm }>
+  const pdf = (postingDraft?.form ?? start ?? {}) as Partial<{ customerId: string; salesmanId: string; invDate: string; saleType: 'credit' | 'cash'; wh: string; lines: EditLine[]; discount: string; roundOff: string; riskReason: string; fxp: FxPick; adv: AdvanceForm; cc: string }>
   const { idx, prefs, act, openDrawer, user, can, server, serverAct } = useApp()
   const st = useStock()
   const d = idx.data
@@ -979,8 +983,11 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines
   const [whTouched, setWhTouched] = useState(false)
   const setWh = (v: string) => { setWhState(v); setWhFrom(''); setWhTouched(true); try { if (v) localStorage.setItem(lastKey, v) } catch { /* private mode */ } }
   // round 8: the lines it opened with, so Cancel asks first once any are added or changed
-  const [startLines] = useState<EditLine[]>(() => start && pdf.lines ? pdf.lines : amendSo ? amendSo.lines.map(l => ({ sku: l.sku, qty: l.qty, amount: l.list ?? l.price, ...(l.disc ? { disc: l.disc } : {}), ...lineUnit(l), ...(l.tax ? { tax: l.tax } : {}), ...(l.batches ? { batches: l.batches } : {}) })) : quote ? quote.lines.map((l: import('../lib/types').Quotation['lines'][number] & { list?: number; disc?: number }) => ({ sku: l.sku, qty: l.qty, amount: l.list ?? l.price, ...(l.disc ? { disc: l.disc } : {}), ...lineUnit(l), ...(l.tax ? { tax: l.tax } : {}) })) : [])
+  const [startLines] = useState<EditLine[]>(() => start && pdf.lines ? pdf.lines : amendSo ? amendSo.lines.map(l => ({ sku: l.sku, qty: l.qty, amount: l.list ?? l.price, ...(l.disc ? { disc: l.disc } : {}), ...lineUnit(l), ...(l.tax ? { tax: l.tax } : {}), ...(l.batches ? { batches: l.batches } : {}), ...(l.cc ? { cc: l.cc } : {}) })) : quote ? quote.lines.map((l: import('../lib/types').Quotation['lines'][number] & { list?: number; disc?: number }) => ({ sku: l.sku, qty: l.qty, amount: l.list ?? l.price, ...(l.disc ? { disc: l.disc } : {}), ...lineUnit(l), ...(l.tax ? { tax: l.tax } : {}) })) : [])
   const [lines, setLines] = useState<EditLine[]>(() => pdf.lines ?? startLines)
+  // 29 Dec: the cost centre of the whole document; a line can have its own
+  const startCc = pdf.cc ?? amendSo?.costCentre ?? ''
+  const [cc, setCc] = useState(startCc)
   // client 26 Dec: a changed order opens with its own discount on the whole order and round-off; one made from a quotation with
   // the quotation's (for the quantities accepted; its round-off only when all of it was)
   const startDisc = amendSo ? String(amendSo.discount || '') : quote0 ? String(round2(quote0.lines.reduce((s, l, i) => s + ((l as LineDisc).docShare ?? 0) * (l.qty ? (l.qty - declinedOf(l, i)) / l.qty : 0), 0)) || '') : ''
@@ -1093,25 +1100,25 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines
   const owes = customerId ? d.invoices.filter(i => i.customerId === customerId).reduce((s, i) => s + invoiceBalance(i), 0) : 0
   const nextDoc = (p: string) => `${p}-${String((d.counters[p] ?? 0) + 1).padStart(4, '0')}`
   // the list price and line discount % as entered; the document discount goes with them and is spread over the lines on the way to the server
-  const serverLines = () => lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...(l.disc ? { disc: l.disc } : {}), ...lineUnit(l), ...(l.tax ? { tax: l.tax } : {}), batches: fitPick(l.batches, l.qty, wh) }))
+  const serverLines = () => lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...(l.disc ? { disc: l.disc } : {}), ...lineUnit(l), ...(l.tax ? { tax: l.tax } : {}), ...(amendSo || l.cc ? { cc: l.cc ?? '' } : {}), batches: fitPick(l.batches, l.qty, wh) }))
   const saveOnServer = (thenInvoice: boolean, draft = false) => {
     const reason = riskReason.trim() || undefined
-    if (amendSo) return void serverAct(() => amendSOOnServer(amendSo.id, { lines: serverLines(), docDisc, roundOff: ro, riskReason: reason, salesmanId, customerRef: lpo, fx: saveFx }),
+    if (amendSo) return void serverAct(() => amendSOOnServer(amendSo.id, { lines: serverLines(), docDisc, roundOff: ro, riskReason: reason, salesmanId, customerRef: lpo, costCentre: cc, fx: saveFx }),
       r => 'stillDraft' in r && r.stillDraft ? `Sales order ${r.docNo} changed. It is still a draft: Submit it from the order when it is ready.` : r.approvalNeeded ? `Sales order ${r.docNo} changed. It is a draft again: ${r.approvalNeeded}. Send it for approval from the order.` : `Sales order ${r.docNo} changed and confirmed again.${r.shortages?.length ? ` Waiting for stock: ${r.shortages.join(', ')}.` : ''}`)
       .then(async r => { if (r) { await att.uploadTo('sales_order', r.id); openDrawer({ kind: 'so', id: r.id }, true) } })
-    if (quote && draft) return void serverAct(() => convertQuoteOnServer(quote.id, wh, { lines: serverLines(), docDisc, roundOff: ro }, { salesmanId, customerRef: lpo }, true, declines, accepted, buying.body),
+    if (quote && draft) return void serverAct(() => convertQuoteOnServer(quote.id, wh, { lines: serverLines(), docDisc, roundOff: ro }, { salesmanId, customerRef: lpo, costCentre: cc }, true, declines, accepted, buying.body),
       r => boughtText(r.bought, r.waiting ? `${quote.no} is not accepted yet. ${r.waiting}` : draftSaved(r, `Sales order ${r.docNo}`, `${quote.no} ${declines.length ? 'partly accepted' : 'accepted'}. Sales order ${r.docNo} saved as a draft with the ${declines.length ? 'accepted' : 'quoted'} lines${changedFromQuote() ? ', as you changed them' : ''}. The quotation itself is unchanged. Submit it from the order.`, `${quote.no} accepted. Sales order ${r.docNo} saved and confirmed.`)))
       .then(async r => { if (r && !r.id) openDrawer({ kind: 'quote', id: quote.id }, true); else if (r) { await att.uploadTo('sales_order', r.id); openDrawer({ kind: 'so', id: r.id }, true) } })
-    if (quote) return void serverAct(() => convertQuoteOnServer(quote.id, wh, { lines: serverLines(), docDisc, roundOff: ro }, { salesmanId, customerRef: lpo }, false, declines, accepted),
+    if (quote) return void serverAct(() => convertQuoteOnServer(quote.id, wh, { lines: serverLines(), docDisc, roundOff: ro }, { salesmanId, customerRef: lpo, costCentre: cc }, false, declines, accepted),
       r => r.waiting ? (r.id ? `${quote.no} accepted. Sales order ${r.docNo} saved as draft. ${r.waiting}` : `${quote.no} is not accepted yet. ${r.waiting}`) : r.held ? `${quote.no} accepted. Sales order ${r.docNo} saved on credit hold: ${r.held} Finance or the Owner can release it from the order.` : `${quote.no} accepted. Sales order ${r.docNo} confirmed with the quoted lines${changedFromQuote() ? ', as you changed them' : ''}. The quotation itself is unchanged.`)
       .then(async r => { if (r && !r.id) openDrawer({ kind: 'quote', id: quote.id }, true); else if (r) { await att.uploadTo('sales_order', r.id); openDrawer({ kind: 'so', id: r.id }, true) } })
     // PROfix save concept (BR-104 stage 3): Save keeps the invoice as a draft; Submit posts it (and issues the stock)
-    if (direct) return void serverAct(() => asDraft({ docType: 'invoice', form: { customerId, salesmanId, invDate, saleType, wh, lines, discount, roundOff, riskReason, fxp, adv: adv.form }, summary: { party: d.customers.find(c => c.id === customerId)?.name ?? '', amount: invTotalForDraft(), date: invDate, text: lines.filter(l => l.sku).map(l => `${l.qty} × ${l.sku}`).join(', ') }, edit: postingDraft, files: id => att.uploadTo('posting_draft', id) },
-      () => directInvoiceOnServer({ customerId, wh, date: invDate, lines: serverLines(), docDisc, roundOff: ro, riskReason: reason, salesmanId: salesmanId || undefined, fx: saveFx, saleType, advances: adv.body })), r => r.delivery || !lines.some(l => { const k = idx.items.get(l.sku)?.kind; return k !== 'service' && k !== 'nonstock' }) ? `Sales invoice ${r.docNo} raised. ${r.delivery ? 'Stock issued and the sale posted.' : 'The sale is posted.'}` : `Sales invoice ${r.docNo} raised and the sale posted. The goods are still in the warehouse: the warehouse sends the delivery note when they go out.`)
+    if (direct) return void serverAct(() => asDraft({ docType: 'invoice', form: { customerId, salesmanId, invDate, saleType, wh, lines, discount, roundOff, riskReason, fxp, cc, adv: adv.form }, summary: { party: d.customers.find(c => c.id === customerId)?.name ?? '', amount: invTotalForDraft(), date: invDate, text: lines.filter(l => l.sku).map(l => `${l.qty} × ${l.sku}`).join(', ') }, edit: postingDraft, files: id => att.uploadTo('posting_draft', id) },
+      () => directInvoiceOnServer({ customerId, wh, date: invDate, lines: serverLines(), docDisc, roundOff: ro, riskReason: reason, salesmanId: salesmanId || undefined, fx: saveFx, saleType, costCentre: cc || undefined, advances: adv.body })), r => r.delivery || !lines.some(l => { const k = idx.items.get(l.sku)?.kind; return k !== 'service' && k !== 'nonstock' }) ? `Sales invoice ${r.docNo} raised. ${r.delivery ? 'Stock issued and the sale posted.' : 'The sale is posted.'}` : `Sales invoice ${r.docNo} raised and the sale posted. The goods are still in the warehouse: the warehouse sends the delivery note when they go out.`)
       .then(async r => { if (r) { await att.uploadTo('sales_invoice', r.id); openDrawer({ kind: 'invoice', id: r.id }, true) } })
-    if (draft) return void serverAct(() => salesOrderOnServer({ customerId, wh, date: today(), lines: serverLines(), docDisc, roundOff: ro, salesmanId: salesmanId || undefined, fx: saveFx, customerRef: lpo, draft: true, buyShort: buying.body }),
+    if (draft) return void serverAct(() => salesOrderOnServer({ customerId, wh, date: today(), lines: serverLines(), docDisc, roundOff: ro, salesmanId: salesmanId || undefined, fx: saveFx, customerRef: lpo, costCentre: cc || undefined, draft: true, buyShort: buying.body }),
       r => boughtText(r.bought, draftSaved(r, `Sales order ${r.so.docNo}`, `Sales order ${r.so.docNo} saved as a draft. Submit it from the order when it is ready.`, `Sales order ${r.so.docNo} saved and confirmed.`))).then(async r => { if (r) { if (reason) sessionStorage.setItem(`so-risk-${r.so.id}`, reason); await att.uploadTo('sales_order', r.so.id); openDrawer({ kind: 'so', id: r.so.id }, true) } })
-    void serverAct(() => salesOrderOnServer({ customerId, wh, date: today(), lines: serverLines(), docDisc, roundOff: ro, riskReason: reason, invoice: thenInvoice, salesmanId: salesmanId || undefined, fx: saveFx, customerRef: lpo }),
+    void serverAct(() => salesOrderOnServer({ customerId, wh, date: today(), lines: serverLines(), docDisc, roundOff: ro, riskReason: reason, invoice: thenInvoice, salesmanId: salesmanId || undefined, fx: saveFx, customerRef: lpo, costCentre: cc || undefined }),
       r => r.waiting ? `Sales order ${r.so.docNo} saved as draft. ${r.waiting}` : r.held ? `Sales order ${r.so.docNo} saved on credit hold: ${r.held} Finance or the Owner can release it from the order.` : r.so.status !== 'confirmed' ? `Sales order ${r.so.docNo} saved and waiting for Finance to release it.` : r.invWaiting ? `Sales order ${r.so.docNo} confirmed. ${r.invWaiting}` : r.inv ? `Sales order ${r.so.docNo} confirmed${server ? ', delivered' : ''} and invoice ${r.inv.docNo} raised.` : `Sales order ${r.so.docNo} confirmed. Stock is reserved until delivery.`)
       .then(async r => { if (r) { await att.uploadTo('sales_order', r.so.id); openDrawer(r.inv ? { kind: 'invoice', id: r.inv.id } : { kind: 'so', id: r.so.id }, true) } })
   }
@@ -1150,7 +1157,7 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines
     if (ok) openDrawer(invId ? { kind: 'invoice', id: invId } : { kind: 'so', id }, true)
   }
   return (
-    <Drawer wide xwide dirty={linesEntered(startLines, lines) || typed(discount) !== typed(pdf.discount ?? startDisc) || typed(roundOff) !== typed(pdf.roundOff ?? startRo)} title={direct ? draftTitle(postingDraft, 'sales invoice', 'New sales invoice') : amendSo ? `Change sales order ${amendSo.no}` : 'New sales order'} subtitle={direct ? <><span className="sub-explain" data-testid="inv-explain">{tx(!server || can('sales', 'post') ? 'Bill and deliver in one step: stock leaves the warehouse and the tax invoice is posted.' : 'The tax invoice is posted. The goods stay in the warehouse until the warehouse sends the delivery note.')}</span> <ScopeLine /></> : <ScopeLine />}
+    <Drawer wide xwide dirty={linesEntered(startLines, lines) || typed(discount) !== typed(pdf.discount ?? startDisc) || typed(roundOff) !== typed(pdf.roundOff ?? startRo) || cc !== startCc || lines.some((l, i) => (l.cc ?? '') !== (startLines[i]?.cc ?? ''))} title={direct ? draftTitle(postingDraft, 'sales invoice', 'New sales invoice') : amendSo ? `Change sales order ${amendSo.no}` : 'New sales order'} subtitle={direct ? <><span className="sub-explain" data-testid="inv-explain">{tx(!server || can('sales', 'post') ? 'Bill and deliver in one step: stock leaves the warehouse and the tax invoice is posted.' : 'The tax invoice is posted. The goods stay in the warehouse until the warehouse sends the delivery note.')}</span> <ScopeLine /></> : <ScopeLine />}
       footer={<Actions>
         {missing.length > 0 && !stopped && <span className="small muted save-missing save-needs foot-reason" data-testid="save-missing">{tf(direct ? 'Add {what} to post the invoice.' : 'Add {what} to confirm the order.', { what: missingText })}</span>}
         {/* round 3: the reason sits on its own line above the buttons (styles.css), so the buttons stay on one row */}
@@ -1162,7 +1169,7 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines
         {!server && !direct && !quote && !amendSo && <Btn perm={['sales', 'post']} icon={<FileText size={16} />} disabled={missing.length > 0} onClick={postAndInvoice} data-testid="so-save-invoice">{server ? 'Confirm, deliver and invoice' : 'Confirm and create invoice'}</Btn>}
         <span className="paper-foot-total" aria-hidden>{lines.length ? <>{tx('Total')} <b>{fmtAED((net + vatAmt + ro))}</b></> : null}</span>
       </Actions>}>
-      {zeroAsking && zeroInvWarn && <Modal title="Post with a price of 0?" onClose={() => setZeroAsk('')}
+      {zeroAsking && zeroInvWarn && <Modal ask title="Post with a price of 0?" onClose={() => setZeroAsk('')}
         actions={<><Btn variant="primary" onClick={() => { const k = zeroAsk; setZeroAsk(''); save2(k === 'invoice') }} data-testid="zero-price-confirm">Post anyway</Btn>
           <Btn onClick={() => { const sku = zeroAll[0]?.sku; setZeroAsk(''); if (sku) jumpToLine(sku) }} data-testid="zero-price-back">Check the price</Btn></>}>
         <p data-testid="zero-price-ask">{tf(zeroInvWarn.key, zeroInvWarn.vars)}</p>
@@ -1219,6 +1226,7 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines
                 : <CurrencyPicker compact value={fxp} onChange={setFxp} date={direct ? invDate : today()} partyCurrency={cust?.currency} allowed={allowedCurrencies(cust)} kept={madeFrom ? madeFrom.fx?.currency ?? currencyCode() : postingDraft?.amend && pdf.customerId === customerId ? pdf.fxp?.currency : undefined} testid="so" />}</dd>
               {!direct && <><dt>{tx('Customer LPO no.')}</dt><dd><input value={lpo} maxLength={60} onChange={e => setLpo(e.target.value)} placeholder={tx('Optional')} aria-label={tAttr('Customer LPO number')} title={tAttr("The customer's own purchase order number. It prints on the order and goes on its invoices.")} data-testid="so-lpo" /></dd></>}
               <dt>{tx('Salesman')}</dt><dd><MasterSelect kind="salesman" noOpen value={salesmanId} onChange={setSalesman} testid="so-salesman" aria-label={tAttr('Salesman')} title={tAttr('From the customer; change it if someone else made the sale')}><option value="">{tx('Not tagged')}</option>{salesmenOf(d).filter(s => s.active || s.id === salesmanId).map(s => <option key={s.id} value={s.id}>{s.name}{s.area ? ` · ${s.area}` : ''}</option>)}</MasterSelect></dd>
+              {server && <><dt>{tx('Cost centre')}</dt><dd><CostCentreField value={cc} onChange={setCc} fallback={saleCc(d, customerId, salesmanId)} testid="so-cc" items={lines} onItems={setLines} /></dd></>}
               {direct && <><dt>{tx('Sale type')}</dt><dd><select value={saleType} onChange={e => setSaleType(e.target.value === 'cash' ? 'cash' : 'credit')} data-testid="inv-sale-type" aria-label={tAttr('Sale type')} title={tAttr("Cash: due today, and tracked on Cash Sales Collection until the money is in. Credit: due after the customer's credit days.")}><option value="credit">{cust ? tf('Credit sale ({n} days)', { n: cust.creditDays }) : tx('Credit sale')}</option><option value="cash">{tx('Cash sale (due today)')}</option></select></dd></>}
             </dl>
           </div>
@@ -1457,6 +1465,7 @@ export function SOView({ id, draft }: { id: string; draft?: DraftEdit }) {
       // UAT 11 Dec: one stepper, the same five steps as the quotation and the invoice (Quotation, Order, Delivery, Invoice, Payment)
       head={<SalesChain here="so" facts={[['Order date', fmtDate(so.date)], ['Warehouse', idx.whs.get(so.wh)?.name], ['Branch', idx.branches.get(idx.whs.get(so.wh)!.branchId)?.name],
         ['Salesman', <span key="sm" data-testid="so-salesman-view">{salesmanName(idx.data, so.salesmanId) || tx('Not tagged')}</span>],
+        server && ['Cost centre', <CostCentreShown key="cc" cc={so.costCentre} items={so.lines} testid="so-cc-view" />],
         // client feedback 16 Dec (5b): the customer's own purchase order number
         ['Customer LPO no.', <span key="lpo" data-testid="so-lpo-view">{so.customerRef || <span className="muted">-</span>}</span>],
         ['Delivery notes', dels.length ? dels.map(x => x.event.no).join(', ') : tx('Not yet')],
@@ -1592,6 +1601,8 @@ export function InvoiceView({ id, draft }: { id: string; draft?: DraftEdit }) {
   const [amt, setAmt] = useState('')
   // server mode (9 Dec): the invoice's own delivery notes and the customer's delivery receipts, read fresh from the server
   const { detail, put: putDetail } = useInvoiceDetail(server && (inv?.soId || draft) ? id : null)
+  // an invoice without an order is read only for its cost centre: nothing else on it changes
+  const { detail: alone } = useInvoiceDetail(server && inv && !inv.soId && !inv.opening && !draft ? id : null), ccOf = detail ?? alone
   // 22 Dec: its delivery note and payment buttons save drafts; one that waits is shown in place of its button
   const waits = useDraftsFrom(id, draft?.id)
   const [drcOpen, setDrcOpen] = useState(false)
@@ -1645,6 +1656,7 @@ export function InvoiceView({ id, draft }: { id: string; draft?: DraftEdit }) {
             : <span data-testid="inv-salesman-view">{salesmanName(idx.data, inv.salesmanId) || tx('Not tagged')}</span>}
           <p className="muted small">{tx('Credits the sale in Salesman Reports.')}</p>
         </AsideBlock>}
+        {server && ccOf && <AsideBlock title="Cost centre"><CostCentreShown cc={ccOf.costCentre} items={ccOf.lines.map(l => ({ sku: l.sku, qty: Number(l.qty), ...(l.costCentre ? { cc: l.costCentre } : {}) }))} testid="inv-cc-view" /></AsideBlock>}
         {inv.saleType === 'cash' && <AsideBlock title="Sale type"><span data-testid="inv-sale-type-view"><b>{tx('Cash sale')}</b>, {tf('due {date}', { date: fmtDate(inv.dueDate) })}</span><p className="muted small">{tx('Followed up on Sales › Cash Sales Collection until the money is in.')}</p></AsideBlock>}</>} subtitle={<><ProfileLink type="customers" id={inv.customerId} /></>}
       footer={<Actions>
         {waiting && !payHold && !waits.some(d => d.docType === 'delivery') && <Btn perm={['sales', 'post']} variant={next === 'deliver' ? 'primary' : undefined} icon={<Truck size={16} />} onClick={sendDn} data-testid="inv-deliver">Create delivery note</Btn>}
