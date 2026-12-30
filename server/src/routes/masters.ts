@@ -176,6 +176,8 @@ const ItemIn = z.object({
   // report attributes: left out = unchanged
   brand: z.string().trim().max(80).optional(), division: z.string().trim().max(80).optional(), department: z.string().trim().max(80).optional(), itemType: z.string().trim().max(80).optional(),
   units: z.array(z.object({ uom: z.string().trim().toUpperCase().min(1), factor: dec('Factor', 6), barcode: barcode.nullish(), price: dec('Pack price', 4).nullish() })).default([]),
+  // further barcodes of the stock unit or a pack (30 Dec): left out = unchanged
+  moreBarcodes: z.array(z.object({ uom: z.string().trim().toUpperCase().min(1), barcode })).max(200).optional(),
   // more details: left out = unchanged
   partNumber: z.string().trim().max(60).optional(), description: z.string().trim().max(2000).optional(),
   shelfLifeDays: z.number().int().min(0).max(36500).optional(), serialTracked: z.boolean().optional(), serialPrefix: z.string().trim().toUpperCase().max(20).regex(/^[A-Z0-9-]*$/, 'Serial prefix: letters, digits and dashes').optional(),
@@ -268,11 +270,26 @@ function partyPerm(p: Principal, kind: 'customer' | 'supplier', action: 'view' |
   if (!ok) throw forbidden(`Your role cannot ${action} ${kind}s.`)
 }
 
+/** A unit's further barcodes, put in order before the item is saved (the screens do the same, src/lib/barcodes.ts). Left out: the
+ *  ones it has stay, except those of a pack taken off. The first of them takes the place of a unit's own barcode once that is cleared. */
+function settleBarcodes(it: ItemInT, had: { uom: string; barcode: string }[] = []) {
+  const sent = it.moreBarcodes, main = new Set([it.barcode, ...it.units.map(u => u.barcode)])
+  const out: { uom: string; barcode: string }[] = []
+  for (const b of sent ?? had) {
+    const unit = b.uom === it.uom ? it : it.units.find(u => u.uom === b.uom)
+    if (!unit) { if (sent) throw badRequest(`Barcode ${b.barcode}: ${b.uom} is not the stock unit or one of the item's packs.`); continue }
+    if (b.barcode === unit.barcode || (!sent && main.has(b.barcode))) continue
+    if (unit.barcode) out.push(b); else unit.barcode = b.barcode
+  }
+  it.moreBarcodes = out
+}
+
 /** Check the barcodes of an item and its units are unused by any other item, then (re)write the scanner lookup. */
 async function writeBarcodes(tx: Tx, companyId: string, it: ItemInT) {
   const codes: [string, string][] = []
   if (it.barcode) codes.push([it.barcode, it.uom])
   for (const u of it.units) if (u.barcode) codes.push([u.barcode, u.uom])
+  for (const b of it.moreBarcodes ?? []) codes.push([b.barcode, b.uom])
   const seen = new Set<string>()
   for (const [b] of codes) { if (seen.has(b)) throw conflict(`Barcode ${b} is used twice on this item.`); seen.add(b) }
   if (codes.length) {
@@ -303,6 +320,8 @@ const ITEM_COLS = `i.sku, i.name, i.barcode, i.uom, i.category, i.item_group AS 
   i.min_price AS "minPrice", i.reorder_level AS "reorderLevel", i.tax_code AS "taxCode", i.hs_code AS "hsCode", i.origin, i.old_code AS "oldCode", i.batch_tracked AS "batchTracked", i.has_expiry AS "hasExpiry", i.active, i.version, i.unapproved,
   i.brand, i.division, i.department, i.item_type AS "itemType", i.part_number AS "partNumber", i.description, i.shelf_life_days AS "shelfLifeDays", i.serial_tracked AS "serialTracked",
   i.serial_prefix AS "serialPrefix", i.buy_uom AS "buyUom", i.sell_uom AS "sellUom", i.bin, i.color, i.finish, i.size, i.cost_centre AS "costCentre", i.attrs, i.paper, i.ledgers,
+  COALESCE((SELECT json_agg(json_build_object('uom', b.uom, 'barcode', b.barcode) ORDER BY b.uom, b.barcode) FROM item_barcode b WHERE b.company_id=i.company_id AND b.sku=i.sku AND b.barcode IS DISTINCT FROM i.barcode
+    AND NOT EXISTS (SELECT 1 FROM item_unit bu WHERE bu.company_id=b.company_id AND bu.sku=b.sku AND bu.barcode=b.barcode)), '[]') AS "moreBarcodes",
   i.cat_id AS "catId", i.spec, i.has_variants AS "hasVariants", i.variant_of AS "variantOf",
   (SELECT pp.id FROM item_picture pp WHERE pp.company_id=i.company_id AND pp.sku=i.sku AND pp.removed_at IS NULL) AS "pictureId",
   (SELECT pp.id FROM item_picture pp WHERE pp.company_id=i.company_id AND pp.sku=i.variant_of AND pp.removed_at IS NULL) AS "familyPictureId"`
@@ -530,6 +549,7 @@ async function addItem(tx: Tx, p: Principal, body: ItemInT, ip?: string) {
   }
   const it = { ...body, sku: code }
   checkItem(it)
+  settleBarcodes(it)
   checkFields(it, null, ITEM_TEXT)
   // Brand is optional for every item (owner's choice, 22 Dec; changes BRD v1.3 BR-84)
   await itemLists(tx, p.companyId, it)
@@ -562,6 +582,7 @@ async function saveItem(tx: Tx, p: Principal, s: string, raw: unknown, ip?: stri
   checkItem(it)
   const before = await readItem(tx, p.companyId, s)
   if (!before) throw notFound('Item')
+  settleBarcodes(it, (before as { moreBarcodes?: { uom: string; barcode: string }[] }).moreBarcodes)
   checkFields(it, before, ITEM_TEXT)
   await itemLists(tx, p.companyId, it, before)
   await oldCodeFree(tx, p.companyId, it.oldCode, s)
@@ -745,7 +766,7 @@ export async function masterRoutes(app: FastifyInstance) {
       `SELECT ${ITEM_COLS}, COALESCE((SELECT json_agg(json_build_object('uom', u.uom, 'factor', u.factor, 'barcode', u.barcode, 'price', u.price) ORDER BY u.factor)
                 FROM item_unit u WHERE u.company_id=i.company_id AND u.sku=i.sku), '[]') AS units, count(*) OVER() AS total FROM item i
         WHERE company_id=$1 AND ${activeSql(q.active)}
-          AND ($2::text IS NULL OR i.sku ILIKE '%'||$2||'%' OR i.name ILIKE '%'||$2||'%' OR i.barcode = $2 OR i.old_code ILIKE '%'||$2||'%' OR i.part_number ILIKE '%'||$2||'%'
+          AND ($2::text IS NULL OR i.sku ILIKE '%'||$2||'%' OR i.name ILIKE '%'||$2||'%' OR EXISTS (SELECT 1 FROM item_barcode b WHERE b.company_id = i.company_id AND b.sku = i.sku AND b.barcode = $2) OR i.barcode = $2 OR i.old_code ILIKE '%'||$2||'%' OR i.part_number ILIKE '%'||$2||'%'
                OR i.brand ILIKE '%'||$2||'%' OR i.spec::text ILIKE '%'||$2||'%')
           AND ($3::text IS NULL OR i.category = $3)
         ORDER BY i.sku LIMIT $4 OFFSET $5`, [p.companyId, q.q ?? null, q.category ?? null, q.limit, q.offset])

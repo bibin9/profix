@@ -1,3 +1,4 @@
+import { MoreBarcodes } from '../components/MoreBarcodes'
 import { PackQty } from '../components/QtyInput'
 import { badQty } from '../lib/units'
 import { WithTax } from '../components/LinePrice'
@@ -99,7 +100,11 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
   const family = server && !existing && mode === 'variants'
   const s = (k: keyof Item) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setF(x => ({ ...x, [k]: ['cost', 'price', 'reorderLevel'].includes(k) ? Number(e.target.value) : e.target.value }))
   const cats = categoryOptions(idx.data.items), groups = [...new Set(idx.data.items.map(i => i.group))]
-  const setUnit = (i: number, p: Partial<ItemUnit>) => setF(x => ({ ...x, uoms: (x.uoms ?? []).map((u, j) => (j === i ? { ...u, ...p } : u)) }))
+  const setUnit = (i: number, p: Partial<ItemUnit>) => setF(x => ({ ...x, uoms: (x.uoms ?? []).map((u, j) => (j === i ? { ...u, ...p } : u)), ...('uom' in p ? movedCodes(x, x.uoms?.[i]?.uom, p.uom) : {}) }))
+  // a unit's further barcodes (30 Dec) go with it when another unit is chosen on its row, and with the row when that is removed
+  const movedCodes = (x: Item, from: string | undefined, to: string | undefined) => (x.moreBarcodes && from && from !== to ? { moreBarcodes: to ? x.moreBarcodes.map(b => (b.uom === from ? { ...b, uom: to } : b)) : x.moreBarcodes.filter(b => b.uom !== from) } : {})
+  const setStockUnit = (v: string) => setF(x => ({ ...x, uom: v, ...movedCodes(x, x.uom, v) }))
+  const moreCodes = (uom: string, testid: string) => <MoreBarcodes item={f} uom={uom} onChange={more => setF(x => ({ ...x, moreBarcodes: more }))} testid={testid} />
   // 26 Dec: the item's own ledger accounts, seen by whoever sees the books and chosen by whoever sets up the chart
   const showLedgers = server && can('finance', 'view'), setsLedgers = showLedgers && can('finance', 'create')
   const ledgers = setsLedgers ? ledgerChanges(existing?.ledgers, f.ledgers, f.kind) : undefined
@@ -215,12 +220,12 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
           <Field label="Brand" hint={tx('Optional. From the Brands list; + New adds one')}><ListSelect list="brand" noun="brand" value={f.brand ?? ''} onChange={v => setF(x => ({ ...x, brand: v || undefined }))} testid="item-brand" /></Field>
           <Field label="Category" hint={tx('Optional')}><CategorySelect value={f.catId ?? ''} onChange={v => setF(x => ({ ...x, catId: v }))} /></Field>
           <div className="field field-wide" data-label="Picture"><FieldLabel text="Picture" /><PictureField item={existing} change={pic} onChange={setPic} /></div>
-          <Field label="Stock unit" required><MasterSelect kind="unit" noOpen value={f.uom} onChange={v => setF(x => ({ ...x, uom: v }))} testid="item-uom">{simpleUnits(idx.data).map(u => <option key={u.code} value={u.code}>{u.code} · {u.name}</option>)}</MasterSelect></Field>
+          <Field label="Stock unit" required><MasterSelect kind="unit" noOpen value={f.uom} onChange={setStockUnit} testid="item-uom">{simpleUnits(idx.data).map(u => <option key={u.code} value={u.code}>{u.code} · {u.name}</option>)}</MasterSelect></Field>
           <Field label="Standard cost (AED)"><input type="number" min={0} step={0.01} value={f.cost} onChange={s('cost')} /><WithTax sku="cost" excl={f.cost} rate={taxRate} onExcl={v => setF(x => ({ ...x, cost: v }))} testid="item-cost-tax" /></Field>
           <Field label="List price (AED)"><input type="number" min={0} step={0.01} value={f.price} onChange={s('price')} /><WithTax sku="price" excl={f.price} rate={taxRate} onExcl={v => setF(x => ({ ...x, price: v }))} testid="item-price-tax" /></Field>
         </> : <>
         <Field label="SKU"><input value={f.sku} onChange={s('sku')} placeholder={tAttr('e.g. LED-24')} /></Field>
-        <Field label="Stock unit"><MasterSelect kind="unit" noOpen value={f.uom} onChange={v => setF(x => ({ ...x, uom: v }))} testid="item-uom">{simpleUnits(idx.data).map(u => <option key={u.code} value={u.code}>{u.code} · {u.name}</option>)}</MasterSelect></Field>
+        <Field label="Stock unit"><MasterSelect kind="unit" noOpen value={f.uom} onChange={setStockUnit} testid="item-uom">{simpleUnits(idx.data).map(u => <option key={u.code} value={u.code}>{u.code} · {u.name}</option>)}</MasterSelect></Field>
         <Field label="Item name" wide><NameInput value={f.name} onChange={s('name')} /></Field>
         <Field label="Stock group"><input list="groups" value={f.group} onChange={s('group')} /><datalist id="groups">{groups.map(c => <option key={c} value={c} />)}</datalist></Field>
         <Field label="Standard cost (AED)"><input type="number" min={0} step={0.01} value={f.cost} onChange={s('cost')} /><WithTax sku="cost" excl={f.cost} rate={taxRate} onExcl={v => setF(x => ({ ...x, cost: v }))} testid="item-cost-tax" /></Field>
@@ -300,9 +305,9 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
           <td className="num ue-holds" data-label={`${tAttr('Holds')} (${f.uom})`}><input type="number" min={2} step={1} value={u.factor || ''} onChange={e => setUnit(i, { factor: Math.floor(Number(e.target.value)) })} aria-label={`${u.uom || 'Unit'} holds`} data-testid={`iu-factor-${i}`} list={u.uom && f.uom && packSizes(idx.data, u.uom, f.uom).length > 1 ? `iu-sizes-${i}` : undefined} />
             {u.uom && f.uom && packSizes(idx.data, u.uom, f.uom).length > 1 && <><datalist id={`iu-sizes-${i}`}>{packSizes(idx.data, u.uom, f.uom).map(k => <option key={k} value={k} />)}</datalist>
               <span className="pack-sizes" data-testid={`iu-sizes-${i}`}>{packSizes(idx.data, u.uom, f.uom).map(k => <button key={k} type="button" className={`link small${u.factor === k ? ' on' : ''}`} aria-pressed={u.factor === k} onClick={() => setUnit(i, { factor: k })} data-testid={`iu-size-${i}-${k}`}>{k}</button>)}</span></>}</td>
-          <td className="ue-code" data-label={tAttr('Barcode')}><input value={u.barcode ?? ''} onChange={e => setUnit(i, { barcode: e.target.value })} aria-label={`${u.uom || 'Unit'} barcode`} data-testid={`iu-barcode-${i}`} /></td>
+          <td className="ue-code" data-label={tAttr('Barcode')}><input value={u.barcode ?? ''} onChange={e => setUnit(i, { barcode: e.target.value })} aria-label={`${u.uom || 'Unit'} barcode`} data-testid={`iu-barcode-${i}`} />{moreCodes(u.uom, `iu-barcode-${i}`)}</td>
           <td className="num ue-price" data-label={tAttr('Price (AED)')}><input type="number" min={0} step={0.01} value={u.price ?? ''} placeholder={u.factor ? String(Math.round(f.price * u.factor * 100) / 100) : ''} className={priceBad?.at === u.uom ? 'input-bad' : undefined} aria-invalid={priceBad?.at === u.uom || undefined} onChange={e => setUnit(i, { price: e.target.value === '' ? undefined : Number(e.target.value) })} aria-label={`${u.uom || 'Unit'} price`} data-testid={`iu-price-${i}`} /><WithTax sku={u.uom || 'Unit'} excl={u.price} rate={taxRate} onExcl={v => setUnit(i, { price: v || undefined })} testid={`iu-price-tax-${i}`} /></td>
-          <td className="ue-remove"><button className="icon-btn" aria-label={`Remove ${u.uom || 'unit'}`} onClick={() => setF(x => ({ ...x, uoms: (x.uoms ?? []).filter((_, j) => j !== i) }))}><Trash2 size={15} /></button></td>
+          <td className="ue-remove"><button className="icon-btn" aria-label={`Remove ${u.uom || 'unit'}`} onClick={() => setF(x => ({ ...x, uoms: (x.uoms ?? []).filter((_, j) => j !== i), ...movedCodes(x, u.uom, undefined) }))}><Trash2 size={15} /></button></td>
         </tr>)}</tbody></table>
       {priceBad && <p className="small neg pack-price-bad" role="alert" data-testid="iu-price-bad">{priceBad.text}</p>}
       <div className="inline-form"><button className="link small" onClick={() => setF(x => ({ ...x, uoms: [...(x.uoms ?? []), { uom: '', factor: 0 }] }))} data-testid="iu-add">{tx('Add a unit')}</button></div>
@@ -370,7 +375,7 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
           <Field label="SKU / Part Number" required hint="One code for the item. The maker's code and old code are search aliases under More"><input value={f.sku} disabled={!!existing} onChange={s('sku')} placeholder={tAttr('e.g. LED-24')} data-testid="item-sku" /></Field>
           <Field label="Item name" wide required><NameInput value={f.name} onChange={s('name')} /></Field>
           {descField}
-          <Field label="Barcode (optional)" hint="Type it or scan with a keyboard-style scanner"><input value={f.barcode} onChange={s('barcode')} placeholder={tAttr('e.g. 100004')} data-testid="item-barcode" /></Field>
+          <Field label="Barcode (optional)" hint="Type it or scan with a keyboard-style scanner"><input value={f.barcode} onChange={s('barcode')} placeholder={tAttr('e.g. 100004')} data-testid="item-barcode" />{moreCodes(f.uom, 'item-barcode')}</Field>
           {/* optional for every item (owner's choice, 22 Dec; changes BR-84) */}
           <Field label="Brand" hint={f.kind ? tx('Optional for a service or non-stock item') : existing && !existing.brand ? tx('Optional. No brand yet: items with no brand show as "No brand" in the stock reports') : tx('Optional. From the Brands list; + New adds one')}><ListSelect list="brand" noun="brand" value={f.brand ?? ''} onChange={v => setF(x => ({ ...x, brand: v || undefined }))} testid="item-brand" /></Field>
           <Field label="Category" hint={existing && !existing.catId && existing.category ? `Was ${[existing.category, existing.group].filter(Boolean).join(' › ')}` : tx('Optional')}><CategorySelect value={f.catId ?? ''} onChange={v => setF(x => ({ ...x, catId: v }))} /></Field>
@@ -389,7 +394,7 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
       </FormSeg>
       <FormSeg id="units" title="Unit & Pack">
         <div className="form-grid">
-          <Field label="Stock unit" required hint="The smallest unit you count, such as PCS"><MasterSelect kind="unit" noOpen value={f.uom} disabled={!!existing} onChange={v => setF(x => ({ ...x, uom: v }))} testid="item-uom">{simpleUnits(idx.data).map(u => <option key={u.code} value={u.code}>{u.code} · {u.name}</option>)}</MasterSelect></Field>
+          <Field label="Stock unit" required hint="The smallest unit you count, such as PCS"><MasterSelect kind="unit" noOpen value={f.uom} disabled={!!existing} onChange={setStockUnit} testid="item-uom">{simpleUnits(idx.data).map(u => <option key={u.code} value={u.code}>{u.code} · {u.name}</option>)}</MasterSelect></Field>
           <Field label="UQC" hint={tx('Unit Quantity Code of the stock unit, for e-invoices')}><input value={f.uom ? uqcOf(f.uom) : ''} disabled={!f.uom} maxLength={10} placeholder={tAttr('e.g. H87')} onChange={e => setUqcEd(x => ({ ...x, [f.uom]: e.target.value.toUpperCase().slice(0, 10) }))} data-testid="item-uqc" /></Field>
         </div>
         {unitsBody}
@@ -422,14 +427,14 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
           <Field label="Category" hint={tx('Optional')}><CategorySelect value={f.catId ?? ''} onChange={v => setF(x => ({ ...x, catId: v }))} /></Field>
           {!existing && !pick && <ItemModeChoice mode={mode} onChange={setMode} />}
           {picField}
-          <Field label="Stock unit" required hint="The smallest unit you count, such as PCS"><MasterSelect kind="unit" noOpen value={f.uom} disabled={!!existing} onChange={v => setF(x => ({ ...x, uom: v }))} testid="item-uom">{simpleUnits(idx.data).map(u => <option key={u.code} value={u.code}>{u.code} · {u.name}</option>)}</MasterSelect></Field>
+          <Field label="Stock unit" required hint="The smallest unit you count, such as PCS"><MasterSelect kind="unit" noOpen value={f.uom} disabled={!!existing} onChange={setStockUnit} testid="item-uom">{simpleUnits(idx.data).map(u => <option key={u.code} value={u.code}>{u.code} · {u.name}</option>)}</MasterSelect></Field>
         </> : <>
         <Field label="SKU" required={server}><input value={f.sku} disabled={!!existing} onChange={s('sku')} placeholder={tAttr('e.g. LED-24')} data-testid="item-sku" /></Field>
         <Field label="Part number" hint="Maker's or supplier's part number"><input value={f.partNumber ?? ''} onChange={e => setF(x => ({ ...x, partNumber: e.target.value }))} placeholder={tAttr('e.g. PH-929002')} data-testid="item-part" /></Field>
         <Field label="Old code" hint="Its code in the old system (e.g. Tally); search still finds it"><input value={f.oldCode ?? ''} onChange={e => setF(x => ({ ...x, oldCode: e.target.value }))} data-testid="item-old-code" /></Field>
         <Field label="Item name" wide required={server}><NameInput value={f.name} onChange={s('name')} /></Field>
         <Field label="Description" wide hint="Longer text for quotations and invoices; the name is used when blank"><textarea rows={2} value={f.description ?? ''} onChange={e => setF(x => ({ ...x, description: e.target.value }))} data-testid="item-desc" /></Field>
-        <Field label="Stock unit" required={server} hint="The smallest unit you count, such as PCS"><MasterSelect kind="unit" noOpen value={f.uom} disabled={!!existing} onChange={v => setF(x => ({ ...x, uom: v }))} testid="item-uom">{simpleUnits(idx.data).map(u => <option key={u.code} value={u.code}>{u.code} · {u.name}</option>)}</MasterSelect></Field>
+        <Field label="Stock unit" required={server} hint="The smallest unit you count, such as PCS"><MasterSelect kind="unit" noOpen value={f.uom} disabled={!!existing} onChange={setStockUnit} testid="item-uom">{simpleUnits(idx.data).map(u => <option key={u.code} value={u.code}>{u.code} · {u.name}</option>)}</MasterSelect></Field>
         </>}
         {server && !family && <Field label="What it is" hint={f.kind === 'service' ? 'Labour, installation, delivery: sold, never in stock' : f.kind === 'nonstock' ? 'Bought and sold but not counted in stock' : 'Counted in stock, by store'}>
           <select value={f.kind ?? ''} disabled={!!existing && stocked} onChange={e => setF(x => ({ ...x, kind: (e.target.value || undefined) as Item['kind'], ...(e.target.value ? { reorderLevel: 0, batchTracked: false, hasExpiry: false, bin: undefined, serialTracked: false, serialPrefix: undefined } : {}) }))} data-testid="item-kind">
@@ -445,7 +450,7 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
         <Field label={family ? 'List price (AED), each' : 'List price (AED)'}><input type="number" min={0} step={0.01} value={f.price} onChange={s('price')} /><WithTax sku="price" excl={f.price} rate={taxRate} onExcl={v => setF(x => ({ ...x, price: v }))} testid="item-price-tax" /></Field>
         {!family && <>
         {reorderField}
-        <Field label="Barcode (optional)" hint="Type it or scan with a keyboard-style scanner"><input value={f.barcode} onChange={s('barcode')} placeholder={tAttr('e.g. 100004')} data-testid="item-barcode" /></Field>
+        <Field label="Barcode (optional)" hint="Type it or scan with a keyboard-style scanner"><input value={f.barcode} onChange={s('barcode')} placeholder={tAttr('e.g. 100004')} data-testid="item-barcode" />{moreCodes(f.uom, 'item-barcode')}</Field>
         {/* round 3: a service or non-stock item sits on no shelf, as it has no reorder level */}
         {binField}
         {minPriceField}

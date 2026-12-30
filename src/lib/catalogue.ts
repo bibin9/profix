@@ -1,3 +1,4 @@
+import { barcodesOf } from './barcodes'
 import type { CatAttr, CatNode, Data, Item } from './types'
 
 /* Item catalogue on the screens (BR-16 to BR-20): the category tree, the attributes an item is asked for, and the variant
@@ -101,7 +102,7 @@ export function previewProblems(rows: VariantRow[], d: Data, familySku: string):
   const out: Record<string, string> = {}
   const on = rows.filter(r => r.on)
   const taken = new Set([...d.items, ...(d.inactiveItems ?? [])].map(i => i.sku.toUpperCase()))
-  const bars = new Set([...d.items, ...(d.inactiveItems ?? [])].flatMap(i => [i.barcode, ...(i.uoms ?? []).map(u => u.barcode ?? '')]).filter(Boolean))
+  const bars = new Set([...d.items, ...(d.inactiveItems ?? [])].flatMap(i => barcodesOf(i).map(b => b.barcode)))
   for (const r of on) {
     const s = r.sku.trim().toUpperCase()
     if (!s) out[r.key] = 'Needs its SKU / Part Number'

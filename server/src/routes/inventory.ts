@@ -333,7 +333,7 @@ export async function inventoryRoutes(app: FastifyInstance) {
          JOIN warehouse w ON w.company_id=b.company_id AND w.id=b.wh
          LEFT JOIN item_cost c ON c.company_id=b.company_id AND c.sku=b.sku
         WHERE b.company_id=$1 AND ($2::text IS NULL OR w.branch_id=$2) AND ($3::text IS NULL OR b.wh=$3) AND ($4::text IS NULL OR b.sku=upper($4))
-          AND ($5::text IS NULL OR i.sku ILIKE '%'||$5||'%' OR i.name ILIKE '%'||$5||'%' OR i.barcode=$5) AND ($6::text IS NULL OR i.category=$6)
+          AND ($5::text IS NULL OR i.sku ILIKE '%'||$5||'%' OR i.name ILIKE '%'||$5||'%' OR i.barcode=$5 OR EXISTS (SELECT 1 FROM item_barcode x WHERE x.company_id=i.company_id AND x.sku=i.sku AND x.barcode=$5)) AND ($6::text IS NULL OR i.category=$6)
         ORDER BY b.sku, b.wh`, [p.companyId, q.branch ?? null, q.wh ?? null, q.sku ?? null, q.q ?? null, q.category ?? null])
     const showValue = seesCost(p)
     return r.rows.map(x => showValue ? x : { ...x, avgCost: null, value: null })
