@@ -1,3 +1,4 @@
+import { unitOfBarcode } from '../lib/barcodes'
 import { t as tx } from '../lib/i18n'
 import { DocWhatsApp } from '../components/WhatsApp'
 import { ItemFacts } from '../components/ItemFacts'
@@ -55,7 +56,7 @@ export function PosPage() {
   const sellable = d.items.filter(i => !i.hasVariants)
   const hits = useMemo(() => {
     const s = q.trim().toLowerCase()
-    const list = s ? sellable.filter(i => i.barcode.toLowerCase() === s || !!i.uoms?.some(u => u.barcode?.toLowerCase() === s) || i.sku.toLowerCase().includes(s) || i.name.toLowerCase().includes(s)) : sellable.filter(i => stock(i.sku) > 0).sort((a, b) => a.name.localeCompare(b.name))
+    const list = s ? sellable.filter(i => !!unitOfBarcode(i, s) || i.sku.toLowerCase().includes(s) || i.name.toLowerCase().includes(s)) : sellable.filter(i => stock(i.sku) > 0).sort((a, b) => a.name.localeCompare(b.name))
     return list.slice(0, 20)
   }, [q, d, till]) // eslint-disable-line react-hooks/exhaustive-deps
   // a pack's own barcode (a box of 24) rings up the whole pack at the pack's price

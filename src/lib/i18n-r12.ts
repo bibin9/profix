@@ -239,7 +239,7 @@ export const R12_AR: Record<string, string> = {
   // notes on report headings that come from the field help (round 12: shown in Arabic too)
   "The item's own code (stock keeping unit). Unique for each item; used to search, scan and import.": 'رمز الصنف الخاص به (وحدة حفظ المخزون). فريد لكل صنف؛ يُستخدم للبحث والمسح والاستيراد.',
   'The product or service on this line. Its unit, price and VAT are filled in from the item record.': 'المنتج أو الخدمة في هذا البند. تُعبأ وحدته وسعره وضريبته من سجل الصنف.',
-  'The number printed under the bars on the product or box. Type it or scan it. Scanning it on a document picks this item.': 'الرقم المطبوع تحت الخطوط على المنتج أو العلبة. اكتبه أو امسحه. مسحه في مستند يختار هذا الصنف.',
+  'The number printed under the bars on the product or box. Type it or scan it. Scanning it on a document picks this item. If the same unit also comes with another barcode, click + Another barcode under the box.': 'الرقم المطبوع تحت الخطوط على المنتج أو العلبة. اكتبه أو امسحه. مسحه في مستند يختار هذا الصنف. إذا كانت الوحدة نفسها تأتي بباركود آخر أيضاً، فانقر على + باركود آخر تحت الخانة.',
   'The group this item, asset or record belongs to. Used to find it, to report on it and to set defaults.': 'المجموعة التي ينتمي إليها هذا الصنف أو الأصل أو السجل. تُستخدم للعثور عليه وإعداد التقارير عنه وضبط القيم الافتراضية.',
   'The brand or maker of the item. Used to search items and to report sales and stock by brand.': 'العلامة التجارية أو الشركة المصنعة للصنف. تُستخدم للبحث عن الأصناف وعرض المبيعات والمخزون حسب العلامة.',
   'The stock group the item belongs to.': 'مجموعة المخزون التي ينتمي إليها الصنف.',
