@@ -26,7 +26,7 @@ export const START_HERE: string[] = ['mis', 'profitability', 'my-dashboards']
 
 export const REPORT_AREAS: ReportArea[] = [
   { id: 'overview', label: 'Overview', cat: 'executive', blurb: 'The library of every report, company insights and your own reports.',
-    entries: [pg('reports', 'report-hub'), pg('reports', 'insights'), pg('reports', 'builder'), pg('reports', 'assist')], groups: ['dashboards'] },
+    entries: [pg('reports', 'report-hub'), pg('reports', 'report-explorer'), pg('reports', 'insights'), pg('reports', 'builder'), pg('reports', 'assist')], groups: ['dashboards'] },
   { id: 'sales', label: 'Sales and customers', cat: 'sales', blurb: 'What sold, to whom, by whom, and the CRM pipeline.',
     entries: [pg('sales', 'register'), pg('reports', 'sales-reports'), pg('reports', 'sales-performance'), pg('sales', 'salesman-reports'), pg('crm', 'reports'), pg('sales', 'last-rates')], groups: ['sales', 'crm'] },
   { id: 'profit', label: 'Profit', cat: 'profit', blurb: 'Gross profit by line, item, customer, salesperson and branch.',

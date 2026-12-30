@@ -890,9 +890,13 @@ export const REPORT_PAGE_GROUP: Record<string, string> = Object.fromEntries(LIBR
 export const BUILDER_KEY = 'qanat.builder'
 /** Set while the report on the builder page was opened to read, not to build. */
 export const READY_KEY = 'qanat.builder.ready'
+/** The report the builder page shows next, without going there (the Report Explorer draws it in its own page). */
+export function holdSpec(spec: Omit<BuilderSpec, 'id' | 'name'> & { id?: string; name?: string }, ready = false) {
+  try { if (ready) ss.set(READY_KEY, '1'); else ss.remove(READY_KEY); ss.set(BUILDER_KEY, JSON.stringify({ id: '', name: '', ...spec })) } catch { /* ignore */ }
+}
 /** Open the builder with a spec (from the library, a saved report, or a list page). */
 export function builderLink(spec: Omit<BuilderSpec, 'id' | 'name'> & { id?: string; name?: string }, ready = false) {
-  try { if (ready) ss.set(READY_KEY, '1'); else ss.remove(READY_KEY); ss.set(BUILDER_KEY, JSON.stringify({ id: '', name: '', ...spec })) } catch { /* ignore */ }
+  holdSpec(spec, ready)
   location.hash = '#/reports/builder'
   window.dispatchEvent(new Event('qanat-builder'))
 }

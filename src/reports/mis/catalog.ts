@@ -272,8 +272,12 @@ export function noteRecent(user: string, id: string) { ls.set(`${RECENT}.${user}
 
 /* ---------- opening a hub view with its context ---------- */
 export const MIS_NAV = 'qanat.misNav'
-export function openMisView(view: string, patch: Record<string, unknown> = {}) {
+/** The view the profitability screen shows next, without going there (the Report Explorer draws it in its own page). */
+export function holdMisView(view: string, patch: Record<string, unknown> = {}) {
   try { ss.set(MIS_NAV, JSON.stringify({ view, ...patch })) } catch { /* ignore */ }
+}
+export function openMisView(view: string, patch: Record<string, unknown> = {}) {
+  holdMisView(view, patch)
   if (location.hash !== '#/reports/profitability') location.hash = '#/reports/profitability'
   window.dispatchEvent(new Event('qanat-mis-nav'))
 }
