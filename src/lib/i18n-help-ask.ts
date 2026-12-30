@@ -225,6 +225,8 @@ export const HELP_ASK_AR: Record<string, string> = {
   // reports (29 Dec)
   "Where do I find a report?": "أين أجد تقريراً؟",
   "Open Report Library in the Reports menu. Reports are in seven areas, each in sections such as By customer or VAT and tax; you can also search by name.": "افتح مكتبة التقارير من قائمة التقارير. التقارير في سبعة مجالات، وكل مجال في أقسام مثل حسب العميل أو الضريبة، ويمكنك البحث بالاسم أيضاً.",
+  "How do I preview a report before I export it?": "كيف أعاين التقرير قبل تصديره؟",
+  "Open Report Explorer in the Reports menu, pick a report and click Preview. Then save it as PDF, Excel, CSV or HTML, or print it.": "افتح مستكشف التقارير من قائمة التقارير، واختر تقريراً ثم اضغط معاينة. بعد ذلك احفظه بصيغة PDF أو Excel أو CSV أو HTML، أو اطبعه.",
   "How do I email a report?": "كيف أرسل تقريراً بالبريد الإلكتروني؟",
   "Open the report and click Email, above it. The Excel file and the PDF are attached for you.": "افتح التقرير واضغط البريد الإلكتروني أعلاه. يُرفق ملف Excel وملف PDF تلقائياً.",
   "How do I see the invoices behind a total on a report?": "كيف أرى الفواتير التي يتكون منها إجمالي في تقرير؟",
