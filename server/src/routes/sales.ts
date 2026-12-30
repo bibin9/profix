@@ -26,7 +26,7 @@ import { partyTerms } from './pricing.js'
 import { BatchInZ, BatchOutZ } from '../batchz.js'
 import { checkedChoice, goneForInvoice, goneForOrder, keptBatches, namedThenNearest, orderChoice, plannedBatches, withInvoiceLeft, withOrderLeft, type KeptBatch } from '../batchChoice.js'
 import { customerRatings } from '../insights.js'
-import { checkCreditDays, ownControls } from '../controls.js'
+import { checkCreditDays, ownControls, type OwnControls } from '../controls.js'
 import { freezeSql, refuseFrozen, type FreezeFacts } from '../freeze.js'
 import { HttpError } from '../access.js'
 import { recordHeldCredit } from './settle.js'
@@ -125,7 +125,7 @@ async function taxCode(tx: Tx, companyId: string, code: string) {
 
 interface Priced { unit: SaleUnit; sku: string; name: string; description: string; stock: boolean; qty: Decimal; unitPrice: Decimal; /** the line's whole discount, its share of the document's (docShare) included */ discount: Decimal; docShare: Decimal; tax: { code: string; rate: Decimal }; net: Decimal; vat: Decimal; /** the batches chosen for it, null for none */ batchChoice: KeptBatch[] | null; costCentre?: string | null }
 /** roundOff is part of the total: base currency; fxRoundOff as typed in the document's own currency. */
-interface PricedDoc { lines: Priced[]; subtotal: Decimal; vat: Decimal; roundOff: Decimal; total: Decimal; fxTotal?: Decimal; fxRoundOff?: Decimal }
+interface PricedDoc { lines: Priced[]; subtotal: Decimal; vat: Decimal; roundOff: Decimal; total: Decimal; fxTotal?: Decimal; fxRoundOff?: Decimal; /** the company's selling rules it was priced under, so the credit check does not read them again */ controls?: OwnControls }
 
 /**
  * Check and price sales lines: active items, whole units where required, the item's minimum price,
@@ -181,7 +181,7 @@ export async function priceLines(tx: Tx, p: Principal, cust: { vat_treatment: st
     return { ...l, discount: c.lineDiscount.plus(c.docDiscountShare), docShare: l.docShare.plus(c.docDiscountShare), net: c.taxable, vat: c.vat }
   })
   const ro = D(roundOff).toDecimalPlaces(dp, Decimal.ROUND_HALF_UP)
-  return { lines: out, subtotal: calc.taxable, vat: calc.vat, roundOff: ro, total: withRoundOff(calc.total, ro) }
+  return { lines: out, subtotal: calc.taxable, vat: calc.vat, roundOff: ro, total: withRoundOff(calc.total, ro), controls: ctl }
 }
 
 /**
@@ -602,9 +602,9 @@ async function invActs(tx: Tx, p: Principal, v: IDoc) {
  * check; an account on stop is still stopped), or approval (a sales order over the limit is sent for approval; a
  * document with no draft to hold cannot wait for one, so it is still stopped and says so).
  */
-export async function creditCheck(tx: Tx, p: Principal, branchId: string, cust: Parameters<typeof checkCredit>[2], adding: Decimal, excludeSo?: string): Promise<string | null> {
+export async function creditCheck(tx: Tx, p: Principal, branchId: string, cust: Parameters<typeof checkCredit>[2], adding: Decimal, excludeSo?: string, own?: OwnControls): Promise<string | null> {
   const mode = await proc.ruleOf(tx, p, 'sales', 'creditLimit', { branchId })
-  const days = await askOrder(() => checkCreditDays(tx, p.companyId, cust))
+  const days = await askOrder(() => checkCreditDays(tx, p.companyId, cust, own))
   if (mode === 'off') { await checkCredit(tx, p.companyId, { ...cust, credit_limit: '0' }, adding, excludeSo); return days }
   try { await checkCredit(tx, p.companyId, cust, adding, excludeSo) } catch (e) {
     if (mode === 'warn' && e instanceof HttpError && e.code === 'credit_limit') return [days, e.message].filter(Boolean).join(' ')
@@ -2081,7 +2081,7 @@ export async function salesRoutes(app: FastifyInstance) {
       const unpaid = priced.total.minus(b.payment?.amount ?? 0)
       // Process Setup: where a sales order is mandatory, an invoice comes from an order (unless a skip allows it: cash sales, services…)
       await proc.requirePrior(tx, p, 'sales', 'sales_order', w.branchId, 'raise the sales order first and invoice from it', async () => ({ ...await saleFacts(tx, p.companyId, priced), cashSale: b.saleType === 'cash' }))
-      const creditWarning = unpaid.gt(0) ? await creditCheck(tx, p, w.branchId, c, unpaid) : null
+      const creditWarning = unpaid.gt(0) ? await creditCheck(tx, p, w.branchId, c, unpaid, undefined, priced.controls) : null
       const risk = unpaid.gt(0) ? await checkRisk(tx, p, c, unpaid, 'sales invoice', b.riskReason, req.ip) : null
       const sm = b.salesmanId ? await salesman(tx, p.companyId, b.salesmanId) : b.salesmanId === null ? null : p.userId
       const inv = await postInvoice(tx, p, { date: b.date, cust: c, wh: w.id, branchId: w.branchId, customerRef: b.customerRef, docCostCentre: b.costCentre, saleType: b.saleType, salesmanId: sm, fx: fxc, fxTotal: priced.fxTotal, roundOff: priced.roundOff, fxRoundOff: priced.fxRoundOff,

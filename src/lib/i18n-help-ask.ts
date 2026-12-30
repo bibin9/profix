@@ -102,6 +102,8 @@ export const HELP_ASK_AR: Record<string, string> = {
   'Record a damage entry. The goods leave stock and their cost goes to a loss account.': 'سجّل قيد تلف. تخرج البضاعة من المخزون وتذهب تكلفتها إلى حساب الخسائر.',
   'How do I enter opening stock?': 'كيف أدخل مخزون أول المدة؟',
   'Enter the quantity and cost of each item in each location, once, on your start date.': 'أدخل كمية كل صنف وتكلفته في كل موقع مرة واحدة في تاريخ البداية.',
+  'Can one box or carton have two barcodes?': 'هل يمكن أن يكون للعلبة أو الكرتون باركودان؟',
+  'Yes. Add the other barcode to the same unit of the item. Scanning either one picks the same item.': 'نعم. أضف الباركود الآخر إلى الوحدة نفسها في الصنف. مسح أي منهما يختار الصنف نفسه.',
   'How do I sell or buy in cartons and boxes?': 'كيف أبيع أو أشتري بالكرتون والعلبة؟',
   'Tell the item what each pack holds once. After that pick CTN or BOX on any line.': 'حدد مرة واحدة في الصنف ما تحتويه كل عبوة. بعد ذلك اختر CTN أو BOX في أي بند.',
   'Which batch is sold first?': 'أي دفعة تُباع أولاً؟',
@@ -249,4 +251,6 @@ export const HELP_ASK_AR: Record<string, string> = {
   'The goods on those invoices have not gone out, so their cost is not known. Their sales are counted, but they stay out of the gross margin until you deliver them. If your role may not see cost, margins say Restricted or are left out.': 'لم تخرج بضاعة تلك الفواتير بعد، لذا لا تُعرف تكلفتها. تُحتسب مبيعاتها، لكنها تبقى خارج الهامش الإجمالي حتى تسلّمها. إذا كان دورك لا يرى التكلفة، فتظهر الهوامش «مقيّد» أو لا تُعرض.',
   'Why does the Sales Register show only invoices and returns?': 'لماذا يعرض سجل المبيعات الفواتير والمرتجعات فقط؟',
   'The Sales Register and the Purchase Register open on invoices, or bills, and returns. The small All button below lists every other document, such as quotations, orders and receipts.': 'يفتح سجل المبيعات وسجل المشتريات على الفواتير والمرتجعات. اضغط الكل أسفل ذلك الزر لعرض كل المستندات الأخرى، مثل عروض الأسعار والأوامر والإيصالات.',
+  'How do I see the full name of a customer, supplier or item?': 'كيف أرى الاسم الكامل للعميل أو المورد أو الصنف؟',
+  'The whole name is always shown: a long one takes two or more lines in lists, documents and boxes. Point at a box or a name with the mouse and the full name also shows beside it.': 'يظهر الاسم كاملاً دائماً: الاسم الطويل يأخذ سطرين أو أكثر في القوائم والمستندات والمربعات. ضع مؤشر الفأرة على مربع أو اسم فيظهر الاسم الكامل بجانبه أيضاً.',
 }

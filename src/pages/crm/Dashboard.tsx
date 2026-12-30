@@ -73,8 +73,8 @@ export function CrmDashboard({ dash, more, children }: { dash: Dash; more: boole
           <option value="all">{tr('All customers')}</option>{d.customers.filter(c => !c.internal).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</WrapSelect></label>
         <label className="tf"><span>{tr('Territory')}</span><select value={f.city} onChange={e => set({ city: e.target.value })} data-testid="cd-city">
           <option value="all">{tr('All territories')}</option>{crmCities(d).map(c => <option key={c} value={c}>{tr(c)}</option>)}</select></label>
-        <label className="tf"><span>{tr('Product')}</span><select value={f.sku} onChange={e => set({ sku: e.target.value })} data-testid="cd-sku">
-          <option value="all">{tr('All products')}</option><ItemOptions items={d.items} value={f.sku} /></select></label></>}
+        <label className="tf"><span>{tr('Product')}</span><WrapSelect value={f.sku} onChange={e => set({ sku: e.target.value })} data-testid="cd-sku" data-rec-kind="item">
+          <option value="all">{tr('All products')}</option><ItemOptions items={d.items} value={f.sku} /></WrapSelect></label></>}
         <div className="toolbar-spacer" />
         {dash.changed && <Btn variant="link" onClick={dash.clear} data-testid="cd-clear">{tr('Clear all')}</Btn>}
         {!filters && <Btn icon={<Filter size={16} />} onClick={() => setWide(true)} data-testid="cd-more-filters">{tr('More filters')}</Btn>}

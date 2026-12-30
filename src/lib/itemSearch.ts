@@ -1,3 +1,4 @@
+import { barcodesOf, unitOfBarcode } from './barcodes'
 import type { CatNode, Item } from './types'
 import { api } from './server'
 import { wordFound } from './searchWords'
@@ -94,7 +95,7 @@ function attrsOf(it: Item): Record<string, string> {
 }
 function docOf(it: Item, path: string) {
   const a = attrsOf(it)
-  return [it.sku, it.name, it.partNumber, it.oldCode, it.barcode, ...(it.uoms ?? []).map(u => u.barcode), it.brand, it.finish, it.itemType, path,
+  return [it.sku, it.name, it.partNumber, it.oldCode, ...barcodesOf(it).map(b => b.barcode), it.brand, it.finish, it.itemType, path,
     ...Object.entries(a).flatMap(([k, v]) => [k, v]), ...[it.sku, it.partNumber, it.oldCode].filter(Boolean).map(c => compact(c!)),
     compact(it.name)].filter(Boolean).join(' ').toLowerCase()
 }
@@ -117,7 +118,7 @@ export function searchLocal(src: LocalSource, q: PickQuery): PickResult {
     && Object.entries(q.attrs).every(([k, vs]) => except === `a:${k}` || !vs.length || lower(vs).includes((r.attrs[k] ?? '').toLowerCase()))
   const rank = (it: Item) => {
     if (!full) return 3
-    const codes = [it.sku, it.barcode, it.partNumber, it.oldCode, ...(it.uoms ?? []).map(u => u.barcode)].filter(Boolean).map(c => c!.toLowerCase())
+    const codes = [it.sku, it.partNumber, it.oldCode, ...barcodesOf(it).map(b => b.barcode)].filter(Boolean).map(c => c!.toLowerCase())
     if (codes.includes(full)) return 0
     if (it.sku.toLowerCase().startsWith(full) || it.name.toLowerCase().startsWith(full)) return 1
     return it.name.toLowerCase().includes(full) ? 2 : 3
@@ -128,7 +129,7 @@ export function searchLocal(src: LocalSource, q: PickQuery): PickResult {
     barcode: it.barcode || null, partNumber: it.partNumber ?? '', oldCode: it.oldCode ?? null, salePrice: it.price, buyUom: it.buyUom ?? null, sellUom: it.sellUom ?? null,
     variantOf: it.variantOf ?? null, units: (it.uoms ?? []).map(u => ({ uom: u.uom, factor: u.factor, price: u.price ?? null })),
     available: it.kind ? null : src.stockOf?.(it.sku) ?? null, exact: rank(it) === 0,
-    scannedUom: (it.uoms ?? []).find(u => u.barcode && u.barcode.toLowerCase() === full)?.uom ?? null,
+    scannedUom: [unitOfBarcode(it, full)].find(u => u && u !== it.uom) ?? null,
   }))
   const count = (except: string, key: (r: typeof rows[number]) => string[]) => {
     const m = new Map<string, { value: string; count: number }>()
@@ -154,9 +155,9 @@ function matchLocal(src: LocalSource, ctx: PickCtx, r: { code: string; qty?: num
   if (!code) return { ...base, status: 'notFound', reason: 'No code or name on this row' }
   let it: Item | undefined, uom: string | null = null
   for (const x of src.items) {
-    if (x.sku.toLowerCase() === c || (x.barcode && x.barcode.toLowerCase() === c) || (x.partNumber && x.partNumber.toLowerCase() === c) || (x.oldCode && x.oldCode.toLowerCase() === c) || x.name.toLowerCase() === c) { it = x; break }
-    const u = x.uoms?.find(y => y.barcode && y.barcode.toLowerCase() === c)
-    if (u) { it = x; uom = u.uom; break }
+    if (x.sku.toLowerCase() === c || unitOfBarcode(x, c) === x.uom || (x.partNumber && x.partNumber.toLowerCase() === c) || (x.oldCode && x.oldCode.toLowerCase() === c) || x.name.toLowerCase() === c) { it = x; break }
+    const u = unitOfBarcode(x, c)
+    if (u) { it = x; uom = u; break }
   }
   if (!it) {
     const res = searchLocal(src, { q: code, ctx, brands: [], cat: null, attrs: {}, limit: 5, offset: 0 })

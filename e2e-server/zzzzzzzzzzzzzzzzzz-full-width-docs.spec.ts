@@ -131,7 +131,8 @@ test('BR-90: a "+ New warehouse" popup on a full-width sales order stays a popup
   const pop = page.locator('.drawer.drawer-quick').last()
   await expect(pop).toBeVisible()
   await expect(pop).not.toHaveClass(/drawer-txn/)
-  expect((await pop.boundingBox())!.width).toBeLessThan(1000)
+  // client, 29 Dec: every popup is full screen; it still lies over the order, which stays open under it
+  expect(Math.round((await pop.boundingBox())!.width)).toBe(1440)
   await expect(page.locator('[data-under] .drawer.drawer-txn')).toBeVisible()
   await shot(page, 'br90-new-warehouse-popup-over-order')
   await pop.getByTestId('drawer-back').click()

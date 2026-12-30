@@ -1,3 +1,4 @@
+import { NameInput } from '../components/NameInput'
 import { ItemCols, ItemHeads } from '../components/ItemFacts'
 import { CustomerSummary } from '../components/CrmWriting'
 import { ConversationPanel } from '../components/Conversation'
@@ -141,7 +142,7 @@ export function LeadForm({ id }: { id?: string }) {
       <div className="form-grid">
         <Field label="Type"><select value={f.partyType ?? 'company'} onChange={e => set('partyType', e.target.value as Lead['partyType'])} data-testid="lead-type"><option value="company">Company</option><option value="individual">Individual</option></select></Field>
         <Field label="Name"><input value={f.name} onChange={e => set('name', e.target.value)} placeholder={tAttr('e.g. Omar Haddad')} data-testid="lead-name" /></Field>
-        <Field label="Company"><input value={f.company} onChange={e => set('company', e.target.value)} placeholder={tAttr('e.g. Sky Towers Facilities LLC')} data-testid="lead-company" /></Field>
+        <Field label="Company"><NameInput twoWide value={f.company} onChange={e => set('company', e.target.value)} placeholder={tAttr('e.g. Sky Towers Facilities LLC')} data-testid="lead-company" /></Field>
         <Field label="Job title"><input value={f.designation ?? ''} onChange={e => set('designation', e.target.value)} placeholder={tAttr('e.g. Facilities Manager')} /></Field>
         <Field label="Email"><input type="email" value={f.email} onChange={e => set('email', e.target.value)} data-testid="lead-email" /></Field>
         <Field label="Mobile / WhatsApp"><input value={f.phone} onChange={e => set('phone', e.target.value)} data-testid="lead-phone" /></Field>

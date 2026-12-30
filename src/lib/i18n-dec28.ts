@@ -25,6 +25,11 @@ export const DEC28_AR: Record<string, string> = {
   'No other location has free stock: what it holds is reserved for orders': 'لا يوجد مخزون متاح في موقع آخر: الموجود محجوز للأوامر',
   'No returns yet. Open an invoice and choose Return goods.': 'لا توجد مرتجعات بعد. افتح فاتورة واختر إرجاع البضاعة.',
   '{what} {n} of {total}': '{what} {n} من {total}', 'Previous {what}': '{what}: السابق', 'Next {what}': '{what}: التالي', 'Edit {what}': 'تعديل {what}',
+  // 30 Dec: more than one barcode for one unit
+  '+ Another barcode': '+ باركود آخر', '+{n} more': '+{n} أخرى', 'Barcodes of {uom}': 'باركودات {uom}', 'Another barcode': 'باركود آخر', 'Remove barcode {code}': 'إزالة الباركود {code}', 'Done': 'تم', 'Type or scan': 'اكتب أو امسح',
+  'The same {uom} can carry another barcode, such as in new packing. Scanning any of these picks one {uom}.': 'قد تحمل {uom} نفسها باركوداً آخر، مثلاً في عبوة جديدة. مسح أي منها يختار {uom} واحدة.',
+  'A barcode has 4 to 40 letters, digits or dashes.': 'يتكون الباركود من 4 إلى 40 حرفاً أو رقماً أو شرطة.', '{code} is already on this item, for {uom}.': '{code} موجود بالفعل على هذا الصنف للوحدة {uom}.',
+  '{code} already belongs to {sku}.': '{code} يخص بالفعل {sku}.', 'They are saved when you save the item.': 'تُحفظ عند حفظ الصنف.',
 }
 export const DEC28_COUNT_AR: Record<string, { one: string; two: string; few: string; many: string }> = {
   type: { one: 'نوع واحد', two: 'نوعان', few: '{n} أنواع', many: '{n} نوعاً' },

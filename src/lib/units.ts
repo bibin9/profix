@@ -3,6 +3,7 @@ import { PostingError } from './engine'
 import { weightToSheets } from './paper'
 import { isoLtr, tf } from './i18n'
 import { fmtQty } from './util'
+import { barcodesOf, settleBarcodes, unitOfBarcode } from './barcodes'
 
 /** Units master: the codes items can be counted in. `whole` units cannot be split (no 2.5 PCS). */
 export interface UnitDef {
@@ -223,9 +224,9 @@ export function findByCode(items: Item[], code: string): { it: Item; uom: string
   const c = code.trim().toLowerCase()
   if (!c) return undefined
   for (const it of items) {
-    if (it.barcode?.toLowerCase() === c || it.sku.toLowerCase() === c) return { it, uom: it.uom }
-    const u = it.uoms?.find(x => x.barcode && x.barcode.toLowerCase() === c)
-    if (u) return { it, uom: u.uom }
+    if (it.sku.toLowerCase() === c) return { it, uom: it.uom }
+    const uom = unitOfBarcode(it, c)
+    if (uom) return { it, uom }
   }
   return undefined
 }
@@ -269,12 +270,16 @@ export function saveItemUnits(d: Data, sku: string, units: ItemUnit[], buyUom?: 
     if (codes.has(u.uom)) fail(`${u.uom} is listed twice. Each unit once, please.`)
     codes.add(u.uom)
     if (!(u.factor > 1) || !Number.isInteger(u.factor)) fail(`${u.uom} must hold a whole number of ${it.uom}, more than 1 (for example 24).`)
-    if (u.barcode && (d.items.some(x => x.barcode === u.barcode) || d.items.some(x => x.sku !== sku && x.uoms?.some(y => y.barcode === u.barcode)) || clean.filter(y => y.barcode === u.barcode).length > 1))
-      fail(`Barcode ${u.barcode} is already used.`)
     if (u.price != null && u.price < 0) fail('A price cannot be negative.')
   }
   if (new Set(clean.map(u => u.factor)).size < clean.length) fail('Two units hold the same number of pieces. Give each a different size.')
   for (const x of [buyUom, sellUom]) if (x && !codes.has(x)) fail(`${x} is not one of this item's units.`)
+  const next = { uom: it.uom, barcode: it.barcode, uoms: clean, moreBarcodes: it.moreBarcodes }
+  settleBarcodes(next)
+  const mine = barcodesOf(next).map(b => b.barcode), taken = new Set(d.items.filter(x => x.sku !== sku).flatMap(x => barcodesOf(x).map(b => b.barcode)))
+  const twice = mine.find((b, i) => taken.has(b) || mine.indexOf(b) !== i)
+  if (twice) fail(`Barcode ${twice} is already used.`)
+  it.barcode = next.barcode; if (next.moreBarcodes) it.moreBarcodes = next.moreBarcodes
   it.uoms = clean.length ? clean : undefined
   it.buyUom = buyUom && buyUom !== it.uom ? buyUom : undefined
   it.sellUom = sellUom && sellUom !== it.uom ? sellUom : undefined
