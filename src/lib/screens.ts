@@ -6,8 +6,9 @@
 import type { ModuleId, PermAction, Perms, Role } from './types'
 
 /** Pages that share another screen's tick: the Delivery Notes list (report step 2, 20 Dec) reads what the Sales Orders
- *  screen already lets a role see (the server gives /delivery-notes the same screen). */
-const SAME_SCREEN: Record<string, string> = { 'sales:delivery-notes': 'sales:orders' }
+ *  screen already lets a role see (the server gives /delivery-notes the same screen). The Report Explorer shows the
+ *  reports of the Report Library, so it goes with the library's tick. */
+const SAME_SCREEN: Record<string, string> = { 'sales:delivery-notes': 'sales:orders', 'reports:report-explorer': 'reports:report-hub' }
 export const screenKey = (m: string, page: string) => SAME_SCREEN[`${m}:${page}`] ?? `${m}:${page}`
 
 /** Does the role give rights screen by screen? */
