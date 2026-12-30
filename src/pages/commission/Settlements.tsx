@@ -32,7 +32,7 @@ function SettleForm({ owed, banks, setting, cur, onClose, onSaved }: { owed: Owe
 }
 function SettlementPop({ id, onClose, onEdit, onChanged }: { id: string; onClose: () => void; onEdit: (s: Settlement) => void; onChanged: () => void }) {
   const { serverAct, busy } = useApp(), [s, again] = useRead(() => com.settlement(id), [id]), [ask, setAsk] = useState<'cancel' | 'discard' | null>(null)
-  if (!s) return <Modal title="Commission settlement" onClose={onClose} actions={<Btn onClick={onClose}>Close</Btn>}><p>{t(waitText(s, ''))}</p></Modal>
+  if (!s) return <Modal ask title="Commission settlement" onClose={onClose} actions={<Btn onClick={onClose}>Close</Btn>}><p>{t(waitText(s, ''))}</p></Modal>
   const step = (what: string, reason = '') => void serverAct(() => com.settlementStep(id, what, reason), r => what === 'submit' ? tf(r.settlement?.status === 'Paid' ? '{no} paid.' : '{no} goes with the next payroll.', { no: s.docNo }) : tf(what === 'cancel' ? '{no} cancelled.' : '{no} deleted.', { no: s.docNo })).then(r => { if (r) { setAsk(null); onChanged(); if (r.settlement) void again(); else onClose() } }), can = (a: string) => s.actions.includes(a)
   return <Modal entry title={`${s.docNo} · ${s.salesman}`} onClose={onClose} testid="cl-pop" edit={can('edit') && <Btn icon={<Pencil size={15} />} onClick={() => onEdit(s)} data-testid="cl-edit">Edit</Btn>} remove={can('discard') && <Btn variant="danger" disabled={busy} onClick={() => setAsk('discard')} data-testid="cl-discard">Delete</Btn>}
     actions={<>{can('submit') && <Btn variant="primary" disabled={busy || s.changed} onClick={() => step('submit')} data-testid="cl-submit">Submit</Btn>}{can('cancel') && <Btn variant="danger" disabled={busy} onClick={() => setAsk('cancel')} data-testid="cl-cancel">Cancel the settlement</Btn>}<Btn onClick={onClose}>Close</Btn></>}>
@@ -41,7 +41,7 @@ function SettlementPop({ id, onClose, onEdit, onChanged }: { id: string; onClose
     <EarningsTable testid="cl-lines" rows={s.lines} cols={['no', 'date', 'customer', 'policy', 'period', 'sales', 'approved', 'amount']} empty={t('Nothing is on this settlement.')} />
     <DocNotes kind="commission_settlement" id={id} />
     {ask === 'cancel' && <ReasonPop title={tf('Cancel {no}?', { no: s.docNo })} text={t(s.method === 'payment' ? 'The payment is reversed in the books and the commission is owed again.' : 'It is taken out of the next payroll and the commission is owed again.')} button="Cancel the settlement" danger busy={busy} onClose={() => setAsk(null)} onOk={r => step('cancel', r)} />}
-    {ask === 'discard' && <Modal title={tf('Delete {no}?', { no: s.docNo })} onClose={() => setAsk(null)} actions={<><Btn onClick={() => setAsk(null)}>Cancel</Btn><Btn variant="danger" disabled={busy} onClick={() => step('discard')} data-testid="cl-discard-ok">Delete</Btn></>}><p>{t('The commission on it can be paid with another settlement.')}</p></Modal>}
+    {ask === 'discard' && <Modal ask title={tf('Delete {no}?', { no: s.docNo })} onClose={() => setAsk(null)} actions={<><Btn onClick={() => setAsk(null)}>Cancel</Btn><Btn variant="danger" disabled={busy} onClick={() => step('discard')} data-testid="cl-discard-ok">Delete</Btn></>}><p>{t('The commission on it can be paid with another settlement.')}</p></Modal>}
   </Modal>
 }
 export function CommissionSettlements() {

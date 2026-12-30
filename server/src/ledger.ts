@@ -64,11 +64,24 @@ export async function employeeCostCentres(tx: Tx, companyId: string, empIds: str
 export async function projectCostCentre(tx: Tx, companyId: string, projectId: string | null | undefined) {
   return projectId ? (await tx.query<{ cc: string | null }>('SELECT cost_centre AS cc FROM project WHERE company_id=$1 AND id=$2', [companyId, projectId])).rows[0]?.cc ?? null : null
 }
-/** The cost centre of an invoice's entries, and of its delivery and credit notes: the project it bills, else the customer's. */
+/** The cost centre of a salesman (a user): their employee record's own, else their department's. */
+const SALESMAN_CC = (user: string) => `(SELECT COALESCE(e.cost_centre, d.cost_centre) FROM employee e LEFT JOIN department d ON d.company_id=e.company_id AND d.name=e.department
+        WHERE e.company_id=$1 AND e.user_id=${user} ORDER BY e.status, e.id LIMIT 1)`
+/** The cost centre of an invoice's entries, and of its delivery and credit notes: the one chosen on it, the project it bills,
+ *  the customer's, else its salesman's (29 Dec). */
 export async function invoiceCostCentre(tx: Tx, companyId: string, invoiceId: string, customerId: string) {
-  return (await tx.query<{ cc: string | null }>(`SELECT COALESCE(
+  return (await tx.query<{ cc: string | null }>(`SELECT COALESCE(v.cost_centre,
       (SELECT pr.cost_centre FROM project_bill b JOIN project pr ON pr.company_id=b.company_id AND pr.id=b.project_id WHERE b.company_id=$1 AND b.invoice_id=$2 LIMIT 1),
-      (SELECT cost_centre FROM party WHERE company_id=$1 AND id=$3)) AS cc`, [companyId, invoiceId, customerId])).rows[0]?.cc ?? null
+      (SELECT cost_centre FROM party WHERE company_id=$1 AND id=$3), ${SALESMAN_CC('v.salesman_id')}) AS cc FROM sales_invoice v WHERE v.company_id=$1 AND v.id=$2`, [companyId, invoiceId, customerId])).rows[0]?.cc ?? null
+}
+/** The same for goods that go out on a sales order, before its invoice: as the invoice raised from it will have it. */
+export async function orderCostCentre(tx: Tx, companyId: string, soId: string, customerId: string) {
+  return (await tx.query<{ cc: string | null }>(`SELECT COALESCE(o.cost_centre, (SELECT cost_centre FROM party WHERE company_id=$1 AND id=$3),
+      ${SALESMAN_CC('CASE WHEN o.salesman_set THEN o.salesman_id ELSE o.created_by END')}) AS cc FROM sales_order o WHERE o.company_id=$1 AND o.id=$2`, [companyId, soId, customerId])).rows[0]?.cc ?? null
+}
+/** The cost centre of a salesman's sales, when nothing nearer names one. */
+export async function salesmanCostCentre(tx: Tx, companyId: string, userId: string | null | undefined) {
+  return userId ? (await tx.query<{ cc: string | null }>(`SELECT ${SALESMAN_CC('$2')} AS cc`, [companyId, userId])).rows[0]?.cc ?? null : null
 }
 /** The cost centre set on a customer or supplier, if any. */
 export async function partyCostCentre(tx: Tx, companyId: string, partyId: string | null | undefined) {

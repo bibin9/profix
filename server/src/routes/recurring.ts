@@ -11,6 +11,7 @@ import { D, parseDec } from '../money.js'
 import { today } from '../stock.js'
 import { FxIn, fxCols, rateOn } from '../fx.js'
 import { me } from '../app.js'
+import { CostCentreIn, checkCostCentres } from '../docCostCentre.js'
 
 /* Recurring transactions (Finance > Recurring). A profile makes an invoice, an expense bill or a journal on a schedule.
    Each run claims its scheduled date first (one row per date, so a double click or two people cannot make it twice),
@@ -40,14 +41,14 @@ const ProfileIn = z.object({
   supplierId: z.string().optional(), account: z.string().optional(), net: amount('Amount').optional(), supplierRef: z.string().trim().max(40).default(''),
   // client notes 17 Dec: a journal line may also name its customer or supplier, a tax code and its own narration
   journal: z.array(z.object({ account: z.string().trim().min(1), debit: amount('Debit').default(D(0)), credit: amount('Credit').default(D(0)),
-    partyId: z.string().trim().max(60).nullish(), taxCode: z.string().trim().max(20).nullish(), narration: z.string().trim().max(300).nullish() })).max(50).optional(),
+    partyId: z.string().trim().max(60).nullish(), taxCode: z.string().trim().max(20).nullish(), narration: z.string().trim().max(300).nullish(), costCentre: CostCentreIn })).max(50).optional(),
   // a journal entered in a foreign currency: its amounts are in it, and each run takes the rate of its day (this rate when none is kept)
   fx: FxIn,
 })
 type ProfileInT = z.infer<typeof ProfileIn>
 
 interface Row { id: string; no: string; name: string; kind: 'invoice' | 'bill' | 'journal'; frequency: Frequency; start: string; end: string | null; nextRun: string; status: 'Active' | 'Paused' | 'Ended'; branchId: string; memo: string
-  customerId: string | null; supplierId: string | null; account: string | null; net: string | null; supplierRef: string; lines: { sku: string; description: string; qty: string; price: string }[] | null; journal: { account: string; debit: string; credit: string; partyId?: string; taxCode?: string; narration?: string }[] | null; version: number; createdBy: string | null; currency: string | null; fxRate: string | null }
+  customerId: string | null; supplierId: string | null; account: string | null; net: string | null; supplierRef: string; lines: { sku: string; description: string; qty: string; price: string }[] | null; journal: { account: string; debit: string; credit: string; partyId?: string; taxCode?: string; narration?: string; costCentre?: string }[] | null; version: number; createdBy: string | null; currency: string | null; fxRate: string | null }
 
 async function read(tx: Tx, companyId: string, id?: string) {
   const ps = (await tx.query<Row>(
@@ -114,6 +115,7 @@ async function check(tx: Tx, p: Principal, b: ProfileInT): Promise<{ lines?: Non
     if (l.debit.gt(0)) dr = dr.plus(l.debit).plus(vat); else cr = cr.plus(l.credit).plus(vat)
   }
   if (!dr.eq(cr)) throw badRequest(`Debits (${dr.toFixed(2)}) and credits (${cr.toFixed(2)}) must be equal.`)
+  await checkCostCentres(tx, p.companyId, { lines: ls })
   return { journal: ls, fx: await fxCols(tx, p.companyId, b.fx) }
 }
 
@@ -121,7 +123,7 @@ const cols = (b: ProfileInT, c: Awaited<ReturnType<typeof check>>) => ({
   customer_id: b.kind === 'invoice' ? b.customerId! : null,
   lines: b.kind === 'invoice' ? JSON.stringify(c.lines!.map(l => ({ sku: l.sku, description: l.description, qty: l.qty.toFixed(), price: l.price.toFixed(4) }))) : null,
   supplier_id: b.kind === 'bill' ? b.supplierId! : null, account: b.kind === 'bill' ? b.account! : null, net: b.kind === 'bill' ? b.net!.toFixed(2) : null, supplier_ref: b.kind === 'bill' ? b.supplierRef : '',
-  journal: b.kind === 'journal' ? JSON.stringify(c.journal!.map(l => ({ account: l.account, debit: l.debit.toFixed(2), credit: l.credit.toFixed(2), ...(l.partyId ? { partyId: l.partyId } : {}), ...(l.taxCode ? { taxCode: l.taxCode } : {}), ...(l.narration ? { narration: l.narration } : {}) }))) : null,
+  journal: b.kind === 'journal' ? JSON.stringify(c.journal!.map(l => ({ account: l.account, debit: l.debit.toFixed(2), credit: l.credit.toFixed(2), ...(l.partyId ? { partyId: l.partyId } : {}), ...(l.taxCode ? { taxCode: l.taxCode } : {}), ...(l.narration ? { narration: l.narration } : {}), ...(l.costCentre ? { costCentre: l.costCentre } : {}) }))) : null,
 })
 
 /**
@@ -269,7 +271,7 @@ export async function recurringRoutes(app: FastifyInstance) {
     } else {
       // in its own currency, at the rate of the day it is made for
       const rate = x.currency ? (await withCompany(db, p.companyId, tx => rateOn(tx, p.companyId, x.currency!, docDate)))?.rate.toFixed(6) ?? x.fxRate : null
-      call = { url: '/api/journals', payload: { ...(x.currency && rate ? { fx: { currency: x.currency, rate } } : {}), date: docDate, branchId: x.branchId, narration: `${x.memo || x.name} (${period})`, lines: (x.journal ?? []).map(l => ({ account: l.account, debit: l.debit, credit: l.credit, ...(l.partyId ? { partyId: l.partyId } : {}), ...(l.taxCode ? { taxCode: l.taxCode } : {}), ...(l.narration ? { narration: l.narration } : {}) })) } }
+      call = { url: '/api/journals', payload: { ...(x.currency && rate ? { fx: { currency: x.currency, rate } } : {}), date: docDate, branchId: x.branchId, narration: `${x.memo || x.name} (${period})`, lines: (x.journal ?? []).map(l => ({ account: l.account, debit: l.debit, credit: l.credit, ...(l.partyId ? { partyId: l.partyId } : {}), ...(l.taxCode ? { taxCode: l.taxCode } : {}), ...(l.narration ? { narration: l.narration } : {}), ...(l.costCentre ? { costCentre: l.costCentre } : {}) })) } }
     }
     const s: Submitting = {}
     const r = await submitting.run(s, async () => await app.inject({ method: 'POST', url: call.url, payload: call.payload, headers: { cookie: req.headers.cookie ?? '', 'content-type': 'application/json' } }))

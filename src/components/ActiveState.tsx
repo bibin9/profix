@@ -20,7 +20,7 @@ export function ActiveToggle({ kind, id, name, inactive, merged }: { kind: Kind;
   if (!may) return null
   return <>
     <Btn icon={<EyeOff size={15} />} onClick={() => setAsk(true)} data-testid="active-off">Make inactive</Btn>
-    {ask && <Modal title={`Make ${name} inactive?`} onClose={() => setAsk(false)} actions={<>
+    {ask && <Modal ask title={`Make ${name} inactive?`} onClose={() => setAsk(false)} actions={<>
       <Btn onClick={() => setAsk(false)}>Cancel</Btn>
       <Btn variant="primary" data-testid="active-off-confirm" onClick={() => void serverAct(() => setActiveOnServer(kind, id, false), `${name} is inactive. It no longer shows in lists or on new documents.`).then(r => { if (r !== undefined) setAsk(false) })}>Make inactive</Btn></>}>
       <p className="small">The {one[kind]} leaves the {one[kind]} list and can't be picked on new documents. Its history stays: old documents, ledgers and reports still show it{kind === 'items' ? ', and any stock it has stays counted' : ', and open balances can still be paid'}. You can make it active again at any time from the Inactive list.</p>

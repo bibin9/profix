@@ -8,6 +8,7 @@ import { nextDocNo } from '../numbering.js'
 import { putBatches } from '../receiptLots.js'
 import { D, r2, parseDec, Decimal } from '../money.js'
 import { postJournal, partyCostCentre, type PostLine } from '../ledger.js'
+import { CostCentreIn, checkCostCentres } from '../docCostCentre.js'
 import { itemPosting } from '../itemLedger.js'
 import { stockOut, warehouse, checkQty, stockItem, today, valuationOf, addCostToLayers, addBookValue } from '../stock.js'
 import { me } from '../app.js'
@@ -132,8 +133,8 @@ interface PRLine { lineNo: number; sku: string; name: string; qty: string; unitP
 
 /** Send received goods back to the supplier: used by the purchase return screen and by quality (return to supplier). */
 export async function postPurchaseReturn(tx: Tx, p: Principal, b: { poId: string; date: string; reason: string; /** left out: the return that sends back all that was billed takes what is left of the bills' round-off */ roundOff?: Decimal; lines: { lineNo: number; qty: Decimal }[] }, ip?: string, group?: string) {
-  const po = (await tx.query<{ doc_no: string; supplier_id: string; wh: string; branch_id: string; doc_date: string }>(
-    'SELECT doc_no, supplier_id, wh, branch_id, doc_date::text FROM purchase_order WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, b.poId])).rows[0]
+  const po = (await tx.query<{ doc_no: string; supplier_id: string; wh: string; branch_id: string; doc_date: string; cost_centre: string | null }>(
+    'SELECT doc_no, supplier_id, wh, branch_id, doc_date::text, cost_centre FROM purchase_order WHERE company_id=$1 AND id=$2 FOR UPDATE', [p.companyId, b.poId])).rows[0]
   if (!po) throw notFound('Purchase order')
   requireBranch(p, po.branch_id)
   const sup = (await tx.query<{ name: string; vat_treatment: string }>('SELECT name, vat_treatment FROM party WHERE company_id=$1 AND id=$2', [p.companyId, po.supplier_id])).rows[0]!
@@ -200,9 +201,9 @@ export async function postPurchaseReturn(tx: Tx, p: Principal, b: { poId: string
     left = left.minus(a)
   }
   const applied = debit.minus(left)
-  await tx.query(`INSERT INTO purchase_return (company_id, id, doc_no, debit_note_no, doc_date, po_id, supplier_id, wh, branch_id, reason, net, vat, total, applied, unbilled, bill_id, posted_by, round_off)
-                  VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
-    [p.companyId, id, docNo, dnNo, doc.date, b.poId, po.supplier_id, po.wh, po.branch_id, b.reason, net.plus(grniValue).toFixed(2), vat.toFixed(2), debit.plus(grniValue).toFixed(2), applied.toFixed(2), grniValue.toFixed(2), billId, p.userId, roundOff.toFixed(2)])
+  await tx.query(`INSERT INTO purchase_return (company_id, id, doc_no, debit_note_no, doc_date, po_id, supplier_id, wh, branch_id, reason, net, vat, total, applied, unbilled, bill_id, posted_by, round_off, cost_centre)
+                  VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)`,
+    [p.companyId, id, docNo, dnNo, doc.date, b.poId, po.supplier_id, po.wh, po.branch_id, b.reason, net.plus(grniValue).toFixed(2), vat.toFixed(2), debit.plus(grniValue).toFixed(2), applied.toFixed(2), grniValue.toFixed(2), billId, p.userId, roundOff.toFixed(2), po.cost_centre])
   for (const r of rows) {
     await tx.query(`INSERT INTO purchase_return_line (company_id, return_id, po_line_no, sku, qty, unbilled_qty, unit_price, unit_cost, value, net, vat, description, doc_discount) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,
         COALESCE((SELECT l.description FROM purchase_order_line l WHERE l.company_id=$1 AND l.po_id=$12 AND l.line_no=$3), ''), $13)`,
@@ -240,7 +241,7 @@ export async function postPurchaseReturn(tx: Tx, p: Principal, b: { poId: string
     { ...adjLed.purchaseDiscount, debit: disc, narration: 'Discount on the whole bill' }, roundOffLine(adjLed, roundOff),
   ]
   const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: doc.date, branchId: po.branch_id, sourceType: 'purchase_return', sourceId: id,
-    narration: `Purchase return ${docNo} (debit note ${dnNo}) to ${sup.name} on ${po.doc_no}: ${b.reason}`, costCentre: await partyCostCentre(tx, p.companyId, po.supplier_id), lines: jl })
+    narration: `Purchase return ${docNo} (debit note ${dnNo}) to ${sup.name} on ${po.doc_no}: ${b.reason}`, costCentre: po.cost_centre ?? await partyCostCentre(tx, p.companyId, po.supplier_id), lines: jl })
   await recordHeldCredit(tx, p, { kind: 'supplier', partyId: po.supplier_id, branchId: po.branch_id, date: doc.date, amount: left, bankAccount: '',
     ref: `Debit note ${dnNo}`, note: `Debit note ${dnNo} on ${po.doc_no} above what its bills still owed` })
   // Phase 3: returned together with other orders of the supplier in one step
@@ -255,13 +256,15 @@ export async function postPurchaseReturn(tx: Tx, p: Principal, b: { poId: string
  * is held with the supplier as an advance, to set against their bills. Dr Advances to Suppliers, Cr Inventory,
  * Cr VAT input (reverse charge: Dr VAT output too), and the gap between price and cost to Purchase Price Differences.
  */
-export async function postDirectPurchaseReturn(tx: Tx, p: Principal, b: { supplierId: string; wh: string; date: string; reason: string; docDiscount?: Decimal; roundOff?: Decimal; lines: { sku: string; qty: Decimal; unitPrice: Decimal; taxCode?: string; description?: string }[] }, ip?: string) {
+export async function postDirectPurchaseReturn(tx: Tx, p: Principal, b: { supplierId: string; wh: string; date: string; reason: string; costCentre?: string | null; docDiscount?: Decimal; roundOff?: Decimal; lines: { sku: string; qty: Decimal; unitPrice: Decimal; taxCode?: string; description?: string }[] }, ip?: string) {
   const sup = (await tx.query<{ name: string; vat_treatment: string; kind: string }>('SELECT name, vat_treatment, kind FROM party WHERE company_id=$1 AND id=$2', [p.companyId, b.supplierId])).rows[0]
   if (!sup || sup.kind !== 'supplier') throw notFound('Supplier')
   const w = await warehouse(tx, p.companyId, b.wh)
   requireBranch(p, w.branchId)
   const want = b.lines.filter(l => l.qty.gt(0))
   if (!want.length) throw badRequest('Enter a return quantity above zero for at least one line.')
+  const cc = { costCentre: b.costCentre }
+  await checkCostCentres(tx, p.companyId, cc)
   const id = randomUUID()
   const docNo = await nextDocNo(tx, p.companyId, 'PRN', b.date)
   const dnNo = await nextDocNo(tx, p.companyId, 'DBN', b.date)
@@ -288,9 +291,9 @@ export async function postDirectPurchaseReturn(tx: Tx, p: Principal, b: { suppli
   const vat = rows.reduce((s, r) => s.plus(r.vat), D(0))
   const rcVat = rows.reduce((s, r) => r.reverse ? s.plus(r.vat) : s, D(0))
   const debit = withRoundOff(net.plus(vat).minus(rcVat), roundOff)
-  await tx.query(`INSERT INTO purchase_return (company_id, id, doc_no, debit_note_no, doc_date, po_id, supplier_id, wh, branch_id, reason, net, vat, total, applied, unbilled, bill_id, posted_by, round_off)
-                  VALUES ($1,$2,$3,$4,$5,NULL,$6,$7,$8,$9,$10,$11,$12,0,0,NULL,$13,$14)`,
-    [p.companyId, id, docNo, dnNo, b.date, b.supplierId, b.wh, w.branchId, b.reason, net.toFixed(2), vat.toFixed(2), debit.toFixed(2), p.userId, roundOff.toFixed(2)])
+  await tx.query(`INSERT INTO purchase_return (company_id, id, doc_no, debit_note_no, doc_date, po_id, supplier_id, wh, branch_id, reason, net, vat, total, applied, unbilled, bill_id, posted_by, round_off, cost_centre)
+                  VALUES ($1,$2,$3,$4,$5,NULL,$6,$7,$8,$9,$10,$11,$12,0,0,NULL,$13,$14,$15)`,
+    [p.companyId, id, docNo, dnNo, b.date, b.supplierId, b.wh, w.branchId, b.reason, net.toFixed(2), vat.toFixed(2), debit.toFixed(2), p.userId, roundOff.toFixed(2), cc.costCentre ?? null])
   for (const [i, r] of rows.entries())
     await tx.query(`INSERT INTO purchase_return_line (company_id, return_id, line_no, sku, qty, unbilled_qty, unit_price, unit_cost, value, net, vat, tax_code, description, doc_discount) VALUES ($1,$2,$3,$4,$5,0,$6,$7,$8,$9,$10,$11,$12,$13)`,
       [p.companyId, id, i + 1, r.sku, r.qty.toFixed(4), r.price.toFixed(4), r.unitCost.toFixed(4), r.value.toFixed(2), r.net.toFixed(2), r.vat.toFixed(2), r.taxCode, r.description, r.disc.toFixed(2)])
@@ -305,7 +308,7 @@ export async function postDirectPurchaseReturn(tx: Tx, p: Principal, b: { suppli
     { ...adjLed.purchaseDiscount, debit: disc, narration: 'Discount on the whole bill' }, roundOffLine(adjLed, roundOff),
   ]
   const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId: w.branchId, sourceType: 'purchase_return', sourceId: id,
-    narration: `Purchase return ${docNo} (debit note ${dnNo}) to ${sup.name}: ${b.reason}`, costCentre: await partyCostCentre(tx, p.companyId, b.supplierId), lines: jl })
+    narration: `Purchase return ${docNo} (debit note ${dnNo}) to ${sup.name}: ${b.reason}`, costCentre: cc.costCentre ?? await partyCostCentre(tx, p.companyId, b.supplierId), lines: jl })
   await recordHeldCredit(tx, p, { kind: 'supplier', partyId: b.supplierId, branchId: w.branchId, date: b.date, amount: debit, bankAccount: '',
     ref: `Debit note ${dnNo}`, note: `Debit note ${dnNo} for goods returned without an order` })
   await audit(tx, p, 'post', 'purchase_return', id, null, { docNo, debitNote: dnNo, poId: null, total: debit.toFixed(2), lines: rows.map(r => ({ sku: r.sku, qty: r.qty.toFixed() })) }, ip)
@@ -408,7 +411,7 @@ export async function settleRoutes(app: FastifyInstance) {
   const readPR = async (tx: Tx, companyId: string, id?: string) => {
     const r = await tx.query(
       `SELECT r.id, r.doc_no AS "docNo", r.debit_note_no AS "debitNoteNo", r.doc_date AS date, r.po_id AS "poId", o.doc_no AS "poNo", r.supplier_id AS "supplierId", s.name AS "supplierName",
-              r.wh, r.branch_id AS "branchId", r.reason, r.net, r.vat, r.round_off AS "roundOff", r.total, r.applied, r.unbilled, r.bill_id AS "billId", b.doc_no AS "billNo", r.posted_by AS "postedBy", r.return_group AS "returnGroup",
+              r.wh, r.branch_id AS "branchId", r.reason, r.net, r.vat, r.round_off AS "roundOff", r.total, r.applied, r.unbilled, r.bill_id AS "billId", b.doc_no AS "billNo", r.posted_by AS "postedBy", r.return_group AS "returnGroup", r.cost_centre AS "costCentre",
               COALESCE((SELECT json_agg(json_build_object('lineNo', l.po_line_no, 'ownLineNo', l.line_no, 'sku', l.sku, 'qty', l.qty, 'unbilledQty', l.unbilled_qty, 'unitPrice', l.unit_price, 'unitCost', l.unit_cost, 'value', l.value, 'net', l.net, 'vat', l.vat, 'docDiscount', l.doc_discount, 'description', l.description) ORDER BY l.po_line_no, l.line_no)
                           FROM purchase_return_line l WHERE l.company_id=r.company_id AND l.return_id=r.id), '[]') AS lines
          FROM purchase_return r LEFT JOIN purchase_order o ON o.company_id=r.company_id AND o.id=r.po_id JOIN party s ON s.company_id=r.company_id AND s.id=r.supplier_id
@@ -449,7 +452,7 @@ export async function settleRoutes(app: FastifyInstance) {
       await proc.requireStep(tx, p, 'purchase', 'purchase_return', null)
       const r = direct
         ? await postDirectPurchaseReturn(tx, p, z.object({
-            supplierId: z.string().min(1, 'Choose the supplier the goods go back to.'), wh: z.string().min(1, 'Choose the store the goods leave from.'), date: docDate, reason, docDiscount: decIn('Document discount', 2, false).optional(), roundOff: RoundOffIn,
+            supplierId: z.string().min(1, 'Choose the supplier the goods go back to.'), wh: z.string().min(1, 'Choose the store the goods leave from.'), date: docDate, reason, costCentre: CostCentreIn, docDiscount: decIn('Document discount', 2, false).optional(), roundOff: RoundOffIn,
             lines: z.array(z.object({ sku: z.string().trim().min(1), qty: decIn('Quantity', 4, false), unitPrice: decIn('Price', 4, false), taxCode: z.string().trim().toUpperCase().optional(), description: LineDesc })).min(1).max(500),
           }).parse(raw), ip)
         : await postPurchaseReturn(tx, p, z.object({ poId: z.string().min(1), date: docDate, reason, roundOff: RoundOffIn,

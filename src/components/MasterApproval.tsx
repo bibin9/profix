@@ -47,7 +47,7 @@ export function MasterApproval({ kind, id }: { kind: MasterKind; id: string }) {
           onClick={() => void serverAct(() => withdrawApprovalOnServer(c.requestId!), tf('{no} is no longer waiting for approval. You can change it or send it again.', { no })).then(done)}>{tx('Withdraw from approval')}</Btn>}
         {can('drop') && <Btn icon={<X size={15} />} disabled={busy} onClick={() => setAsk('drop')} data-testid="ma-drop">{tx('Drop the change')}</Btn>}
       </div>}
-      {ask === 'drop' && <Modal title={tx('Drop this change?')} onClose={() => setAsk(null)} actions={<>
+      {ask === 'drop' && <Modal ask title={tx('Drop this change?')} onClose={() => setAsk(null)} actions={<>
         <Btn variant="danger" disabled={busy} onClick={() => act('drop')} data-testid="ma-drop-yes">{tx('Drop the change')}</Btn><Btn onClick={() => setAsk(null)}>Cancel</Btn></>}>
         <p className="small">{tx('What was entered is removed. The values in use stay as they are.')}</p></Modal>}
       {(ask === 'reject' || ask === 'send-back') && <Modal title={tf(ask === 'reject' ? 'Reject {no}' : 'Send {no} back for revision', { no })} onClose={() => setAsk(null)} actions={<>

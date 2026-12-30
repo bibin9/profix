@@ -32,11 +32,16 @@ import { setChartZoom } from '../reports/charts/WrapTick'
 import { loadUserSettings, forgetUserSettings, flushUserSettings, saveUserSetting, userSettingsOwner, pickDisplay, useUserSettings, userSettingsApplied, DISPLAY_KEYS } from './userSettings'
 import { SERVER, ApiError, type AskedFor, booksChanged, booksOf, forgetBooks, isLightScreen, loadServerData, loadStats, serverChangePassword, serverLogin, serverLogout, serverMe, serverSaveBranch, switchCompanyOnServer, isReturnRequest, isDraftSaved } from './server'
 
+/** How often an open dashboard asks for new figures. */
+const DASH_MS = 60_000
+/** A screen of live figures: Home, the dashboards of each area, My dashboards and Executive MIS. */
+export const isDashboard = (r: { module: string; page?: string }) => r.module === 'reports' ? ['home', 'overview', 'my-dashboards', 'mis'].includes(r.page ?? 'home') : r.module !== 'masters' && (r.page ?? 'home') === 'home'
+
 export const MODULES: { id: ModuleId; label: string; optional: boolean; pages: { id: string; label: string }[] }[] = [
   { id: 'reports', label: 'Reports', optional: false, pages: [
     // Home: the server build's landing page after sign-in (KPI board and big buttons, 8 Dec request); not in the offline demo
     { id: 'home', label: 'Home' },
-    { id: 'insights', label: 'Company Insights' }, { id: 'assist', label: 'PROfix Assist (AI)' }, { id: 'overview', label: 'Dashboard' }, { id: 'approvals', label: 'My Tasks' }, { id: 'library', label: 'All Reports' }, { id: 'report-hub', label: 'Report Library' }, { id: 'mis', label: 'Executive MIS' }, { id: 'profitability', label: 'Profitability & Margins' }, { id: 'my-dashboards', label: 'My dashboards' }, { id: 'help', label: 'Help & User Manual' }, { id: 'builder', label: 'Report Builder' }, { id: 'stock-valuation', label: 'Stock on Hand & Valuation' },
+    { id: 'insights', label: 'Company Insights' }, { id: 'assist', label: 'PROfix Assist (AI)' }, { id: 'overview', label: 'Dashboard' }, { id: 'approvals', label: 'My Tasks' }, { id: 'library', label: 'All Reports' }, { id: 'report-hub', label: 'Report Library' }, { id: 'report-explorer', label: 'Report Explorer' }, { id: 'mis', label: 'Executive MIS' }, { id: 'profitability', label: 'Profitability & Margins' }, { id: 'my-dashboards', label: 'My dashboards' }, { id: 'help', label: 'Help & User Manual' }, { id: 'builder', label: 'Report Builder' }, { id: 'stock-valuation', label: 'Stock on Hand & Valuation' },
     { id: 'ledger', label: 'Stock Movement Ledger' }, { id: 'in-transit', label: 'Stock in Transit' }, { id: 'low-stock', label: 'Low Stock' }, { id: 'stock-status', label: 'Item Stock Status' },
     { id: 'procurement-status', label: 'Purchase Status' }, { id: 'receivables-aging', label: 'Receivables Ageing' },
     { id: 'stock-aging', label: 'Stock Ageing' }, { id: 'sales-margin', label: 'Sales & Gross Margin' }, { id: 'sales-reports', label: 'Sales Reports' }, { id: 'sales-performance', label: 'Sales Performance' }, { id: 'category-brand', label: 'Category & Brand Reports' },
@@ -231,6 +236,14 @@ export function WithBooks({ change, amending, children }: { change: (d: Data) =>
   const { data } = app.idx
   const idx = useMemo(() => buildIndex(change(data)), [data, change])
   const value = useMemo(() => ({ ...app, idx, amending }), [app, idx, amending])
+  return <C.Provider value={value}>{children}</C.Provider>
+}
+
+/** The app as one screen sees it when that screen is drawn inside another (a report in the Report Explorer): its own place, the same books. */
+export function AtScreen({ route, children }: { route: Route; children: ReactNode }) {
+  const app = useApp()
+  const { module, page } = route
+  const value = useMemo(() => ({ ...app, route: { module, page } }), [app, module, page])
   return <C.Provider value={value}>{children}</C.Provider>
 }
 
@@ -713,6 +726,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
     document.addEventListener('visibilitychange', go)
     return () => { off(); window.clearTimeout(timer); document.removeEventListener('visibilitychange', go) }
   }, [signedIn, refresh])
+  // 29 Dec (Delmon: "real-time business figures on the Dashboard"): a dashboard left open shows what others post by itself. It
+  // asks what changed once a minute, only while it is on the screen with nothing open over it, and reads again only then.
+  const onDash = SERVER && signedIn && isDashboard(route) && !drawers.length
+  useEffect(() => {
+    if (!onDash) return
+    let last = '', live = true
+    const look = async () => {
+      if (document.visibilityState !== 'visible' || busyNow.current || refreshRun.current) return
+      const c = await booksChanged()
+      if (!live || !c) return
+      const now = JSON.stringify([c.version, c.today, c.tables])
+      if (c.all || now !== last) { last = now; if (c.all || Object.keys(c.tables).length) await refresh({ quiet: true }) }
+    }
+    const h = window.setInterval(() => void look(), DASH_MS)
+    const back = () => void look()
+    document.addEventListener('visibilitychange', back)
+    return () => { live = false; window.clearInterval(h); document.removeEventListener('visibilitychange', back) }
+  }, [onDash, refresh])
   const switchCompany = useCallback(async (companyId: string) => {
     setBusy(true)
     try {

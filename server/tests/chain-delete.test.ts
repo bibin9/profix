@@ -2,17 +2,18 @@ import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import type { FastifyInstance } from 'fastify'
 import { setup, login, PW } from './helpers.js'
+import type { Db } from '../src/db.js'
 
 /* BR-106: the Owner deletes a whole transaction chain. Quotation → order → delivery → invoice → part receipt: after the
    delete, stock, the customer's balance, the ledger and VAT are back where they were before the quotation, the record
    under Deleted documents lists all five, and the numbers are not given out again. Partly deleting keeps the earlier
    documents right (the order back to confirmed, the invoice unpaid). Finance, Sales and the warehouse cannot. A filed VAT
    return, closed books, a wrong password and a return in the chain refuse it. The purchase chain goes the same way. */
-let app: FastifyInstance, teardown: () => Promise<void>
+let app: FastifyInstance, owner: Db, teardown: () => Promise<void>
 let OWN = '', FIN = '', WH = '', SAL = ''
 
 before(async () => {
-  ({ app, teardown } = await setup())
+  ({ app, owner, teardown } = await setup())
   const c = await Promise.all(['layla', 'arjun', 'yousuf', 'aisha'].map(u => login(app, `${u}@marwacoast.example`)))
   OWN = c[0]!; FIN = c[1]!; WH = c[2]!; SAL = c[3]!
 })
@@ -191,6 +192,18 @@ test('a return request waiting for approval on the invoice refuses it, naming th
     assert.match(pv.problems.map((x: R) => x.text).join(' '), new RegExp(`Return request ${r.returnRequest.docNo} on Sales invoice ${inv.docNo} is waiting for approval`))
     assert.equal((await req('POST', `/api/chain-delete/sales_invoice/${inv.id}`, OWN, { ids: [inv.id], reason: 'Duplicate', password: PW })).statusCode, 409)
   } finally { await draft({}) }
+})
+
+test('Cancelled Invoices: only the invoices, and a branch manager sees only those of their own branches (29 Dec)', async () => {
+  const sale = async (wh: string) => { const v = await ok(req('POST', '/api/sales-invoices', OWN, { customerId: 'c1', wh, date: today(), lines: [{ sku: 'LED-12', qty: 1, unitPrice: '100' }] }))
+    await ok(req('POST', `/api/chain-delete/sales_invoice/${v.id}`, OWN, { ids: [v.id], reason: 'Entered twice', password: PW })); return v.docNo as string }
+  const dxb = await sale(WHS), shj = await sale('WH-SHJ')
+  const nos = async (c: string) => { const r = await ok(req('GET', '/api/deleted-documents?of=invoices', c)); assert.ok(r.rows.every((x: R) => x.docs.every((d: R) => d.type === 'sales_invoice'))); return r.rows.flatMap((x: R) => x.docs.map((d: R) => d.no)) as string[] }
+  const all = await nos(FIN); assert.ok(all.includes(dxb) && all.includes(shj))
+  const u = await ok(req('POST', '/api/users', OWN, { name: 'Sharjah Manager', email: 'shj.mgr@marwacoast.example', roleId: 'branch_manager', password: 'Quiet-lantern-2026', allBranches: false, branches: ['BR-SHJ'] }))
+  assert.ok(u.id); await owner.query('UPDATE app_user SET must_change_pw=false WHERE id=$1', [u.id])
+  const MGR = await login(app, 'shj.mgr@marwacoast.example', 'Quiet-lantern-2026'), mine = await nos(MGR)
+  assert.ok(mine.includes(shj) && !mine.includes(dxb)); assert.equal((await req('GET', '/api/deleted-documents?of=invoices', SAL)).statusCode, 403)
 })
 
 test('a document in a filed VAT return is refused (Q4); last, since the return closes that day for everyone', async () => {
