@@ -11,6 +11,7 @@ import { cx, fmtQty, monthLabel } from '../../lib/util'
 import { money, moneyShort } from '../mis/fmt'
 import type { Field, Row } from '../reportBuilder'
 import { RxPie } from './RxPie'
+import { lineH, mostLines, WrapTick } from '../charts/WrapTick'
 import { TONE_COLOR, toneOf, type MetricTone } from './palette'
 import { oneHeadline } from '../../lib/headline'
 
@@ -19,7 +20,6 @@ const PREF = ['amount', 'net', 'totalWithVat', 'margin', 'achieved', 'value', 'i
 const TOP_DIMS = ['customer', 'item', 'salesman', 'supplier', 'name', 'employee', 'project', 'category']
 const SHARE_DIMS = ['transactionCode', 'transactionMode', 'branch', 'customerType', 'region', 'category', 'status', 'department', 'kind', 'brand']
 const axisNum = (v: number) => { const a = Math.abs(v), sg = v < 0 ? '−' : ''; return a >= 1e6 ? `${sg}${+(a / 1e6).toFixed(1)}M` : a >= 1e3 ? `${sg}${+(a / 1e3).toFixed(a >= 1e4 ? 0 : 1)}K` : `${sg}${Math.round(a)}` }
-const short = (s: string, n = 18) => (s.length > n ? s.slice(0, n - 1) + '…' : s)
 const sum = (rows: Row[], k: string) => rows.reduce((s, r) => s + (Number(r[k]) || 0), 0)
 
 /** Tiny line of a series, no axes. White on a rich widget, the metric colour elsewhere. */
@@ -133,11 +133,11 @@ export function ReportViz({ rows, fields, dateField, groupKey, testid = 'rx-viz'
         {v.top && <figure className="rx-panel rx-panel-ana" data-testid={`${testid}-top`}>
           <figcaption><BarChart3 size={15} aria-hidden /> {t('Top')} {t(v.top.label).toLowerCase()} {t('by')} {pl.toLowerCase()}{v.top.more ? <span className="rx-more">({v.top.more} {t('more in the table')})</span> : null}</figcaption>
           <div className="rx-plot" role="img" aria-label={`${t('Top')} ${t(v.top.label)}: ${v.top.data.slice(0, 5).map(d => `${d.name} ${moneyShort(d.value)}`).join(', ')}`}>
-            <ResponsiveContainer width="100%" height={Math.max(150, v.top.data.length * 24 + 20)}>
+            <ResponsiveContainer width="100%" height={Math.max(150, v.top.data.length * Math.max(24, 6 + lineH() * mostLines(v.top.data.map(d => d.name), 150 - 6, 11)) + 20)}>
               <BarChart data={v.top.data} layout="vertical" margin={{ top: 0, right: 12, left: 0, bottom: 0 }}>
                 <defs><linearGradient id={`tp${gid}`} x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor={color} stopOpacity={0.65} /><stop offset="1" stopColor={color} stopOpacity={1} /></linearGradient></defs>
                 <XAxis reversed={isRtl()} type="number" hide domain={[0, 'dataMax']} />
-                <YAxis orientation={isRtl() ? 'right' : 'left'} type="category" dataKey="name" width={118} tick={{ fontSize: 11, fill: 'currentColor' }} tickFormatter={s => short(String(s))} tickLine={false} axisLine={false} />
+                <YAxis orientation={isRtl() ? 'right' : 'left'} type="category" dataKey="name" width={150} interval={0} tick={tk => <WrapTick {...tk} axis="y" px={150} fontSize={11} fill="currentColor" />} tickLine={false} axisLine={false} />
                 <Tooltip formatter={x => [money(Number(x)), pl]} cursor={{ fillOpacity: 0.08 }} />
                 <Bar dataKey="value" radius={[0, 6, 6, 0]} maxBarSize={18} {...topAnim}>
                   {v.top.data.map(d => <Cell key={d.name} fill={d.value < 0 ? '#B42318' : `url(#tp${gid})`} />)}

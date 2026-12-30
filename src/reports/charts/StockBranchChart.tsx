@@ -3,6 +3,8 @@
  * reorder level. For all items: the value at cost (or, without the right to see stock value, the number of items) in each
  * branch, split into what is fine and what is below reorder level. Used on the Items page and in the item's panel; loaded
  * with the chart library only when shown. */
+import { WrapSelect } from '../../components/MasterSelect'
+import { WrapTick } from './WrapTick'
 import { useMemo, useState } from 'react'
 import { ItemOptions } from '../../components/LazyOptions'
 import { AlertTriangle } from 'lucide-react'
@@ -16,7 +18,6 @@ import { lowItemsNote, stockByBranch, stockChartItems, type BranchStock } from '
 import { ChartCard, FcEmpty, FcKey, FcTable, FcTip, type FcTipRow } from './ChartCard'
 import { FC, fcAxisNum, fcMoney, fcTick } from './fc'
 
-const clip = (s: string, n = 16) => (s.length > n ? s.slice(0, n - 1) + '…' : s)
 const Warn = () => <AlertTriangle size={13} color="var(--fc-low)" aria-hidden />
 /* Round 8: stock at or above reorder level carries no status, so its bars are the brand teal, not blue; red stays for below
    reorder level. */
@@ -55,10 +56,10 @@ export default function StockByBranchCard({ sku: fixed, picker }: { sku?: string
   // stock items only: a service or non-stock item has no stock to chart (round 3)
   const items = useMemo(() => (picker ? stockChartItems([...idx.data.items]) : []), [picker, idx.data.items])
   const tools = <>
-    {picker && <select value={chosen} onChange={e => setChosen(e.target.value)} aria-label={tr('Item')} data-testid="stock-chart-item">
+    {picker && <WrapSelect value={chosen} onChange={e => setChosen(e.target.value)} aria-label={tr('Item')} data-testid="stock-chart-item" data-rec-kind="item">
       <option value="all">{tr('All items')}</option>
-      <ItemOptions items={items} value={chosen} format={{ clip: 34 }} />
-    </select>}
+      <ItemOptions items={items} value={chosen} />
+    </WrapSelect>}
     {!sku && seeValue && <select value={measure} onChange={e => setMeasure(e.target.value as 'value' | 'items')} aria-label={tr('Show')} data-testid="stock-chart-measure">
       <option value="value">{tr('Value at cost')}</option><option value="items">{tr('Number of items')}</option>
     </select>}
@@ -85,7 +86,7 @@ export default function StockByBranchCard({ sku: fixed, picker }: { sku?: string
               <CartesianGrid horizontal={false} stroke={FC.grid} />
               <XAxis reversed={isRtl()} type="number" tick={fcTick} tickFormatter={by === 'value' ? fcAxisNum : (v: number) => fmtQty(v)} allowDecimals={false}
                 label={{ value: unit, position: isRtl() ? 'insideBottomLeft' : 'insideBottomRight', offset: -2, fontSize: 11, fill: 'var(--fc-axis)' }} height={36} />
-              <YAxis orientation={isRtl() ? 'right' : 'left'} type="category" dataKey="name" tick={fcTick} width={104} tickFormatter={(v: string) => clip(v)} interval={0} tickLine={false} />
+              <YAxis orientation={isRtl() ? 'right' : 'left'} type="category" dataKey="name" tick={tk => <WrapTick {...tk} axis="y" px={104} fontSize={12} fill="var(--fc-axis)" />} width={104} interval={0} tickLine={false} />
               <Tooltip content={tip} cursor={{ fill: 'rgba(8,127,131,.08)' }} />
               <ReferenceLine x={0} stroke="var(--fc-axis)" />
               {by === 'qty'

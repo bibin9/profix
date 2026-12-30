@@ -2,7 +2,7 @@ import { t as tr, tf, tAttr } from '../lib/i18n'
 import { useMemo, useRef, useState } from 'react'
 import { SERVER } from '../lib/server'
 import type { Data } from '../lib/types'
-import { MasterSelect } from '../components/MasterSelect'
+import { MasterSelect, WrapSelect } from '../components/MasterSelect'
 import { FileScan, Upload, CheckCircle2, AlertTriangle, Ruler, Landmark, LineChart } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { classify, readBill, readDelivery, readEid, samples, postBillDraft, postDeliveryDraft, addEmployeeFromEid, eidValid, type BillDraft, type DeliveryDraft, type EidDraft } from '../lib/docread'
@@ -128,7 +128,7 @@ export function DocReader({ bills }: { /** Phase 5: supplier bills are read on t
           {draft?.kind === 'delivery' && <div data-testid="doc-draft-delivery">
             <div className="form-grid">
               <Field label="Supplier"><input className={sureCls(draft.supplierId.sure)} value={d.suppliers.find(s => s.id === draft.supplierId.value)?.name ?? ''} readOnly /></Field>
-              <Field label="Purchase order"><select className={sureCls(draft.poId.sure)} value={draft.poId.value} onChange={e => setDraft(readDelivery(d, text, e.target.value || undefined))}><option value="">{tr('Choose…')}</option>{d.pos.filter(p => p.status !== 'Received' && !p.cancelled && (!server || p.status !== 'Awaiting approval')).map(p => <option key={p.id} value={p.id}>{p.no} · {d.suppliers.find(s => s.id === p.supplierId)?.name}</option>)}</select></Field>
+              <Field label="Purchase order"><WrapSelect className={sureCls(draft.poId.sure)} value={draft.poId.value} onChange={e => setDraft(readDelivery(d, text, e.target.value || undefined))} data-long-name=""><option value="">{tr('Choose…')}</option>{d.pos.filter(p => p.status !== 'Received' && !p.cancelled && (!server || p.status !== 'Awaiting approval')).map(p => <option key={p.id} value={p.id}>{p.no} · {d.suppliers.find(s => s.id === p.supplierId)?.name}</option>)}</WrapSelect></Field>
               <Field label="Supplier note no."><input value={draft.dnNo} readOnly /></Field>
             </div>
             <DataTable compact cols={[{ key: 'sku', label: 'Item' }, { key: 'text', label: 'Line on the note' }, { key: 'qty', label: 'Delivered', type: 'qty' }, { key: 'left', label: 'Left on PO', type: 'qty' }, { key: 'ok', label: '', noSort: true, render: r => r.ok ? <Badge tone="green">Matches</Badge> : <Badge tone="amber">Check</Badge> }]}

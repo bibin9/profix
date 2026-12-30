@@ -118,6 +118,8 @@ export function downloadText(filename: string, text: string, type = 'text/csv;ch
   document.body.appendChild(a); a.click(); a.remove()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
+/** Words long enough (a customer's, supplier's or item's full name) to need a second line in a list or a wide place on a form. */
+export const isLongName = (v: unknown): boolean => typeof v === 'string' && v.length > 32 && v.trim().includes(' ')
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ')
 /** Compact axis label: AED 140K, AED 1.2M. */
 export const fmtAxis = (v: number) => {

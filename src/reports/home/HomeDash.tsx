@@ -47,7 +47,6 @@ export const pct = (v: number | null | undefined, dp = 1) => (v == null || !Numb
 export const axisNum = (v: number) => { const a = Math.abs(v), sg = v < 0 ? '−' : ''; return a >= 1e6 ? `${sg}${+(a / 1e6).toFixed(1)}M` : a >= 1e3 ? `${sg}${+(a / 1e3).toFixed(a >= 1e4 ? 0 : 1)}K` : `${sg}${Math.round(a)}` }
 /** Bar-end labels: short and without the currency, which the widget names once in its subtitle. */
 export const compact = (v: number) => { const a = Math.abs(v), sg = v < 0 ? '−' : ''; return a >= 1e6 ? `${sg}${(a / 1e6).toFixed(2)}M` : a >= 1e3 ? `${sg}${(a / 1e3).toFixed(a >= 1e5 ? 0 : 1)}K` : `${sg}${Math.round(a)}` }
-const clip = (s: string, n = 22) => (s.length > n ? s.slice(0, n - 1) + '…' : s)
 const change = (cur: number, prev: number | null) => (prev == null || Math.abs(prev) < 0.005 ? null : (cur - prev) / Math.abs(prev))
 /** Metric colours: the same on every chart (sales blue, gross profit teal, cost violet, comparison amber). */
 export const C = { net: '#3275CC', gp: '#087F83', cost: '#7054D6', prior: '#B57616', navy: '#22345C', grid: 'var(--hd-grid)', axis: 'var(--hd-axis)', late: ['#087F83', '#D19A3A', '#B57616', '#9A4A1E', '#B42318'] }
@@ -337,7 +336,7 @@ function Donut({ rows, total, label, tip, pick, isSel, anySel, testid, colors = 
           </PieChart>
         </ResponsiveContainer>
         <div className="hw-donut-center" aria-live="polite">
-          <span>{shown ? clip(shown.name, 16) : tr('Total')}</span>
+          {(!shown || shown.name.length <= 40) && <span>{shown ? shown.name : tr('Total')}</span>}
           <b className="num">{short(shown ? shown.value : total)}</b>
           <span>{shown ? pct(shown.share) : label}</span>
         </div>

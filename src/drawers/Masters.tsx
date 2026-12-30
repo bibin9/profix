@@ -16,6 +16,7 @@ import { addBranch, addItem, addParty, addWarehouse, updateItem, updateParty } f
 import { findPartyDupes } from '../lib/partyDupes'
 import { postOpeningBalances } from '../lib/tax'
 import { addUnit, addCompoundUnit, setUnitUqc, compoundName, compoundUnits, packPriceProblem, packProblem, packSizes, resolveFactor, saveItemUnits, simpleUnits } from '../lib/units'
+import { NameInput } from '../components/NameInput'
 import { MasterSelect } from '../components/MasterSelect'
 import { ListSelect, listValues } from '../components/ListSelect'
 import { NewList } from '../pages/Selling'
@@ -209,7 +210,7 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
           {/* BRD v1.3 BR-85: the same order as the full form: Part Number, Item Name, Barcode, Brand, Category, Picture; then the
               stock unit and prices. Brand (22 Dec) and Category are optional */}
           <Field label="SKU / Part Number" required><input value={f.sku} onChange={s('sku')} placeholder={tAttr('e.g. LED-24')} data-testid="item-sku" /></Field>
-          <Field label="Item name" wide required><input value={f.name} onChange={s('name')} /></Field>
+          <Field label="Item name" wide required><NameInput value={f.name} onChange={s('name')} /></Field>
           <Field label="Barcode (optional)"><input value={f.barcode} onChange={s('barcode')} placeholder={tAttr('Type or scan')} data-testid="item-barcode" /></Field>
           <Field label="Brand" hint={tx('Optional. From the Brands list; + New adds one')}><ListSelect list="brand" noun="brand" value={f.brand ?? ''} onChange={v => setF(x => ({ ...x, brand: v || undefined }))} testid="item-brand" /></Field>
           <Field label="Category" hint={tx('Optional')}><CategorySelect value={f.catId ?? ''} onChange={v => setF(x => ({ ...x, catId: v }))} /></Field>
@@ -220,7 +221,7 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
         </> : <>
         <Field label="SKU"><input value={f.sku} onChange={s('sku')} placeholder={tAttr('e.g. LED-24')} /></Field>
         <Field label="Stock unit"><MasterSelect kind="unit" noOpen value={f.uom} onChange={v => setF(x => ({ ...x, uom: v }))} testid="item-uom">{simpleUnits(idx.data).map(u => <option key={u.code} value={u.code}>{u.code} · {u.name}</option>)}</MasterSelect></Field>
-        <Field label="Item name" wide><input value={f.name} onChange={s('name')} /></Field>
+        <Field label="Item name" wide><NameInput value={f.name} onChange={s('name')} /></Field>
         <Field label="Stock group"><input list="groups" value={f.group} onChange={s('group')} /><datalist id="groups">{groups.map(c => <option key={c} value={c} />)}</datalist></Field>
         <Field label="Standard cost (AED)"><input type="number" min={0} step={0.01} value={f.cost} onChange={s('cost')} /><WithTax sku="cost" excl={f.cost} rate={taxRate} onExcl={v => setF(x => ({ ...x, cost: v }))} testid="item-cost-tax" /></Field>
         <Field label="List price (AED)"><input type="number" min={0} step={0.01} value={f.price} onChange={s('price')} /><WithTax sku="price" excl={f.price} rate={taxRate} onExcl={v => setF(x => ({ ...x, price: v }))} testid="item-price-tax" /></Field>
@@ -367,7 +368,7 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
       <FormSeg id="basic" title="Item information">
         <div className="form-grid">
           <Field label="SKU / Part Number" required hint="One code for the item. The maker's code and old code are search aliases under More"><input value={f.sku} disabled={!!existing} onChange={s('sku')} placeholder={tAttr('e.g. LED-24')} data-testid="item-sku" /></Field>
-          <Field label="Item name" wide required><input value={f.name} onChange={s('name')} /></Field>
+          <Field label="Item name" wide required><NameInput value={f.name} onChange={s('name')} /></Field>
           {descField}
           <Field label="Barcode (optional)" hint="Type it or scan with a keyboard-style scanner"><input value={f.barcode} onChange={s('barcode')} placeholder={tAttr('e.g. 100004')} data-testid="item-barcode" /></Field>
           {/* optional for every item (owner's choice, 22 Dec; changes BR-84) */}
@@ -415,7 +416,7 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
           {/* the server build shows this page for a product family (a single item has the one-page form above). BR-85: Part
               Number, name and description, Brand, Category, picture. Brand (22 Dec) and Category are optional */}
           <Field label="SKU / Part Number" required hint={family ? "The family's own code; each variant gets its own below" : "One code for the item. The maker's code and old code are search aliases under More details"}><input value={f.sku} disabled={!!existing} onChange={s('sku')} placeholder={tAttr('e.g. LED-24')} data-testid="item-sku" /></Field>
-          <Field label="Item name" wide required hint={family ? 'The family name, e.g. Faber Castell Ball Pen 1423' : undefined}><input value={f.name} onChange={s('name')} /></Field>
+          <Field label="Item name" wide required hint={family ? 'The family name, e.g. Faber Castell Ball Pen 1423' : undefined}><NameInput value={f.name} onChange={s('name')} /></Field>
           {descField}
           <Field label="Brand" hint={tx('Optional. From the Brands list; + New adds one')}><ListSelect list="brand" noun="brand" value={f.brand ?? ''} onChange={v => setF(x => ({ ...x, brand: v || undefined }))} testid="item-brand" /></Field>
           <Field label="Category" hint={tx('Optional')}><CategorySelect value={f.catId ?? ''} onChange={v => setF(x => ({ ...x, catId: v }))} /></Field>
@@ -426,7 +427,7 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
         <Field label="SKU" required={server}><input value={f.sku} disabled={!!existing} onChange={s('sku')} placeholder={tAttr('e.g. LED-24')} data-testid="item-sku" /></Field>
         <Field label="Part number" hint="Maker's or supplier's part number"><input value={f.partNumber ?? ''} onChange={e => setF(x => ({ ...x, partNumber: e.target.value }))} placeholder={tAttr('e.g. PH-929002')} data-testid="item-part" /></Field>
         <Field label="Old code" hint="Its code in the old system (e.g. Tally); search still finds it"><input value={f.oldCode ?? ''} onChange={e => setF(x => ({ ...x, oldCode: e.target.value }))} data-testid="item-old-code" /></Field>
-        <Field label="Item name" wide required={server}><input value={f.name} onChange={s('name')} /></Field>
+        <Field label="Item name" wide required={server}><NameInput value={f.name} onChange={s('name')} /></Field>
         <Field label="Description" wide hint="Longer text for quotations and invoices; the name is used when blank"><textarea rows={2} value={f.description ?? ''} onChange={e => setF(x => ({ ...x, description: e.target.value }))} data-testid="item-desc" /></Field>
         <Field label="Stock unit" required={server} hint="The smallest unit you count, such as PCS"><MasterSelect kind="unit" noOpen value={f.uom} disabled={!!existing} onChange={v => setF(x => ({ ...x, uom: v }))} testid="item-uom">{simpleUnits(idx.data).map(u => <option key={u.code} value={u.code}>{u.code} · {u.name}</option>)}</MasterSelect></Field>
         </>}
@@ -673,7 +674,7 @@ export function PartyForm({ type, id, pick, typed, trn }: { type: 'customers' | 
     <Drawer quick title={`New ${label}`} subtitle={`Fill in the required fields; the ${label} is picked on your document as soon as it is created.`} footer={<Actions><button className="link small" onClick={() => setMore(true)} data-testid="quick-more">{tx('More details')}</button>{createBtn}</Actions>}>
       <div className="form-grid flat" data-testid="quick-party">
         {server && srvType}
-        {server && indivP ? srvPerson : <Field label="Company name" wide required={server}><input value={f.name} onChange={s('name')} data-testid="party-name" /></Field>}
+        {server && indivP ? srvPerson : <Field label="Company name" wide required={server}><NameInput value={f.name} onChange={s('name')} data-testid="party-name" /></Field>}
         {/* round 3 (13 Dec): the popup also takes the country (which fills the calling code), the VAT status and what it needs */}
         {server ? <>
           {srvPhoneCode}{srvPhone}{srvCountry}{srvCity}{srvStatus}{srvTrn}{srvForeignTax}
@@ -730,7 +731,7 @@ export function PartyForm({ type, id, pick, typed, trn }: { type: 'customers' | 
         <Field label="First name" required={server}><input value={f.firstName ?? ''} onChange={e => setName('firstName', e.target.value)} data-testid="party-first-name" /></Field>
         <Field label="Last name"><input value={f.lastName ?? ''} onChange={e => setName('lastName', e.target.value)} data-testid="party-last-name" /></Field>
       </> : <>
-        <Field label="Company name" wide required={server}><input value={f.name} onChange={s('name')} data-testid="party-name" /></Field>
+        <Field label="Company name" wide required={server}><NameInput value={f.name} onChange={s('name')} data-testid="party-name" /></Field>
         {txt('legalName', 'Legal name', 'party-legal-name', 'As on the trade licence, if different')}
       </>}
       <Field label="Contact person"><input value={f.contact} onChange={s('contact')} /></Field>
@@ -822,7 +823,7 @@ export function PartyForm({ type, id, pick, typed, trn }: { type: 'customers' | 
             {srvType}
             {indivP ? srvPerson : <>
               {/* BR-73: a company shows and prints as M/s; the name itself is kept without it */}
-              <Field label="Company name" wide required hint="Shown and printed as M/s followed by the name"><span className="party-ms"><span className="party-ms-prefix" aria-hidden="true" data-testid="party-ms">{MS_PREFIX}</span><input value={f.name} onChange={s('name')} aria-label={tAttr('Company name (printed after M/s)')} data-testid="party-name" /></span></Field>
+              <Field label="Company name" wide required hint="Shown and printed as M/s followed by the name"><span className="party-ms"><span className="party-ms-prefix" aria-hidden="true" data-testid="party-ms">{MS_PREFIX}</span><NameInput value={f.name} onChange={s('name')} aria-label={tAttr('Company name (printed after M/s)')} data-testid="party-name" /></span></Field>
               {txt('legalName', 'Legal name', 'party-legal-name', 'As on the trade licence; leave blank when it is the same')}
             </>}
             <Field label="Contact title"><ListSelect list="title" noun="title" value={f.contactTitle ?? ''} onChange={v => setF(x => ({ ...x, contactTitle: v || undefined }))} testid="party-contact-title" /></Field>
@@ -920,7 +921,7 @@ export function PartyForm({ type, id, pick, typed, trn }: { type: 'customers' | 
   return (
     <Drawer full={!pick} quick={!!pick} big={!!pick} cancel={!pick} title={existing ? `Edit ${existing.name}` : `New ${label}`} subtitle={pick && !existing ? `Fields marked * are required; the ${label} is picked on your document as soon as it is saved.` : undefined} footer={<Actions>{pick && !existing && <button className="link small" onClick={() => setMore(false)} data-testid="quick-less">{tx('Required fields only')}</button>}{againBtn}{createBtn}</Actions>}>
       <div className="form-grid">
-        <Field label="Company name" wide required={server}><input value={f.name} onChange={s('name')} data-testid="party-name" /></Field>
+        <Field label="Company name" wide required={server}><NameInput value={f.name} onChange={s('name')} data-testid="party-name" /></Field>
         <Field label="Contact person"><input value={f.contact} onChange={s('contact')} /></Field>
         <Field label="Phone" required={server}><input value={f.phone} onChange={s('phone')} data-testid="party-phone" /></Field>
         <Field label="Email"><input type="email" value={f.email} onChange={s('email')} data-testid="party-email" /></Field>

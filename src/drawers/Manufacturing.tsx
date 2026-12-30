@@ -29,7 +29,7 @@ export function BOMView({ id }: { id: string }) {
         <Btn perm={['manufacturing', 'create']} variant="primary" onClick={() => openDrawer({ kind: 'wo-new', bomId: b.id })} data-testid="bom-make">Make this</Btn></Actions>}>
       <Section title="Components">
         <table className="dt dt-stack"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th className="num">{tx('Qty')}</th><th className="num">{tx('Unit cost')}</th><th className="num">{tx('Cost per unit made')}</th></tr></thead>
-          <tbody>{c.lines.map(l => <tr key={l.sku}><td><b><ItemLink sku={l.sku} /></b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><ItemCols sku={l.sku} /><td data-stack-label={tx('Qty')} className="num">{l.qty}</td><td data-stack-label={tx('Unit cost')} className="num">{fmtAED(l.unit)}</td><td data-stack-label={tx('Cost per unit made')} className="num">{fmtAED(l.cost)}</td></tr>)}</tbody></table>
+          <tbody>{c.lines.map(l => <tr key={l.sku}><td className="nm-cell"><b><ItemLink sku={l.sku} /></b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><ItemCols sku={l.sku} /><td data-stack-label={tx('Qty')} className="num">{l.qty}</td><td data-stack-label={tx('Unit cost')} className="num">{fmtAED(l.unit)}</td><td data-stack-label={tx('Cost per unit made')} className="num">{fmtAED(l.cost)}</td></tr>)}</tbody></table>
       </Section>
       <Section title={`Operations (${opsMinutes(b)} minutes)`}>
         <table className="dt dt-stack"><thead><tr><th>{tx('Step')}</th><th className="num">{tx('Minutes')}</th><th className="num">{tx('Rate per hour')}</th><th className="num">{tx('Cost')}</th></tr></thead>
@@ -59,7 +59,7 @@ export function BOMNew({ start }: { /** 28 Dec: what Copy on a saved document st
       </div>
       <Section title="Components">
         <table className="dt jv-table" ref={grid}><tbody>{lines.map((l, i) => <tr key={i}>
-          <td><WrapSelect value={l.sku} onChange={e => setLines(ls => ls.map((x, j) => j === i ? { ...x, sku: e.target.value } : x))} aria-label={`Component ${i + 1}`} data-testid={`bom-line-${i}`}><option value="">{tx('Choose…')}</option>{items.filter(x => x.sku !== sku).map(x => <option key={x.sku} value={x.sku}>{x.sku} · {x.name}</option>)}</WrapSelect></td>
+          <td><WrapSelect value={l.sku} onChange={e => setLines(ls => ls.map((x, j) => j === i ? { ...x, sku: e.target.value } : x))} aria-label={`Component ${i + 1}`} data-testid={`bom-line-${i}`} data-rec-kind="item"><option value="">{tx('Choose…')}</option>{items.filter(x => x.sku !== sku).map(x => <option key={x.sku} value={x.sku}>{x.sku} · {x.name}</option>)}</WrapSelect></td>
           <td className="num"><input type="number" min={0} className="amt" value={l.qty} onChange={e => setLines(ls => ls.map((x, j) => j === i ? { ...x, qty: e.target.value } : x))} aria-label={`Quantity ${i + 1}`} data-testid={`bom-qty-${i}`} /></td>
           <td className="lc-remove">{lines.length > 1 && <button className="icon-btn" onClick={() => setLines(ls => ls.filter((_, j) => j !== i))} aria-label={`Remove component ${i + 1}`}><Trash2 size={16} /></button>}</td></tr>)}</tbody></table>
         <button className="link small" data-grid-add="" onClick={() => setLines(ls => [...ls, { sku: '', qty: '1' }])} data-testid="bom-add-line"><Plus size={13} /> Add component</button>
@@ -103,7 +103,7 @@ export function WOView({ id }: { id: string }) {
       </Actions> : undefined}>
       <Section title={live ? `Materials for the ${left} still to make` : 'Materials'}>
         <table className="dt dt-stack" data-testid="wo-needs"><thead><tr><th>{tx('Component')}</th><ItemHeads /><th className="num">{tx('Needed')}</th><th className="num">{tx('Free in stock')}</th><th className="num">{tx('Short')}</th></tr></thead>
-          <tbody>{needs.map(n => <tr key={n.sku}><td><b>{n.sku}</b> <span className="muted">{idx.items.get(n.sku)?.name}</span></td><ItemCols sku={n.sku} /><td data-stack-label={tx('Needed')} className="num">{n.need}</td><td data-stack-label={tx('Free in stock')} className="num">{n.free}</td><td data-stack-label={tx('Short')} className="num">{n.short ? <b className="neg">{n.short}</b> : '—'}</td></tr>)}</tbody></table>
+          <tbody>{needs.map(n => <tr key={n.sku}><td className="nm-cell"><b>{n.sku}</b> <span className="muted">{idx.items.get(n.sku)?.name}</span></td><ItemCols sku={n.sku} /><td data-stack-label={tx('Needed')} className="num">{n.need}</td><td data-stack-label={tx('Free in stock')} className="num">{n.free}</td><td data-stack-label={tx('Short')} className="num">{n.short ? <b className="neg">{n.short}</b> : '—'}</td></tr>)}</tbody></table>
       </Section>
       {(wo.mrIds ?? []).length > 0 && <p className="small" data-testid="wo-mrs">Materials requested: {(wo.mrIds ?? []).map(id => idx.data.materialRequests.find(m => m.id === id)).filter(Boolean).map(m => <button key={m!.id} className="link" onClick={() => openDrawer({ kind: 'mr', id: m!.id })}>{m!.no} ({m!.status})</button>)}</p>}
       {live && <Section title="Book production">
@@ -133,7 +133,7 @@ export function WONew({ bomId, start }: { bomId?: string; /** 28 Dec: what Copy 
     <Drawer title="New work order" subtitle="Make or assemble items from their bill of materials."
       footer={<Actions><Btn perm={['manufacturing', 'create']} variant="primary" disabled={busy} onClick={save} data-testid="wo-save">Create work order</Btn></Actions>}>
       <div className="form-grid">
-        <Field label="Bill of materials"><select value={f.bomId} onChange={e => setF({ ...f, bomId: e.target.value })} data-testid="wo-bom">{boms.map(b => <option key={b.id} value={b.id}>{b.no} · {b.sku} · {idx.items.get(b.sku)?.name}</option>)}</select></Field>
+        <Field label="Bill of materials"><WrapSelect value={f.bomId} onChange={e => setF({ ...f, bomId: e.target.value })} data-testid="wo-bom" data-long-name="">{boms.map(b => <option key={b.id} value={b.id}>{b.no} · {b.sku} · {idx.items.get(b.sku)?.name}</option>)}</WrapSelect></Field>
         <Field label="Quantity to make"><input type="number" min={1} value={f.qty} onChange={e => setF({ ...f, qty: e.target.value })} data-testid="wo-new-qty" /></Field>
         <Field label="Materials from and goods to"><MasterSelect kind="warehouse" value={f.wh} onChange={v => setF({ ...f, wh: v })}>{idx.data.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
         <Field label="Planned date"><input type="date" value={f.planned} onChange={e => setF({ ...f, planned: e.target.value })} /></Field>

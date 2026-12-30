@@ -2,7 +2,7 @@ import { isRtl, t } from '../../lib/i18n'
 /* Chart wrappers for the MIS screens (Recharts, two-dimensional, zero-based value axes). Loaded with the lazy screens. */
 import { Bar, BarChart, CartesianGrid, Cell, LabelList, Line, LineChart, ReferenceLine, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis, ZAxis } from 'recharts'
 import { AGE_BAR, AgeBarLabel, slant } from '../charts/AgeBar'
-import { chartZoom } from '../charts/WrapTick'
+import { chartZoom, lineH, mostLines, WrapTick as NameTick } from '../charts/WrapTick'
 import { useSteadyChart } from '../../lib/chartData'
 import { currencyCode } from '../../lib/util'
 import { MEASURE, money, pct } from './fmt'
@@ -12,7 +12,6 @@ const axis = { fontSize: 12, fill: MEASURE.axis }
 /** Axis numbers without the currency, which is named once at the top of the axis (no wrapped tick labels). */
 const axisNum = (v: number) => { const a = Math.abs(v), sg = v < 0 ? '−' : ''; return a >= 1e6 ? `${sg}${+(a / 1e6).toFixed(1)}M` : a >= 1e3 ? `${sg}${+(a / 1e3).toFixed(a >= 1e4 ? 0 : 1)}K` : `${sg}${Math.round(a)}` }
 const unitTop = () => ({ value: currencyCode(), position: 'top' as const, offset: 10, fontSize: 11, fill: MEASURE.axis })
-const short = (s: string, n = 22) => (s.length > n ? s.slice(0, n - 1) + '…' : s)
 
 /** An axis label that wraps onto up to two lines instead of running into its neighbour ("31–60 days61–90 days"). */
 export function wrapLabel(s: string, width = 12): string[] {
@@ -74,14 +73,15 @@ export function TrendChart({ data, series, height = 260, thin = 'month' }: { dat
 export function SortedBars({ data, measure = 'aed', color = MEASURE.gp, onPick, selected, label = 'Value', height }: {
   data: { name: string; value: number; id?: string }[]; measure?: Fmt; color?: string; onPick?: (d: { name: string; id?: string }) => void; selected?: string; label?: string; height?: number
 }) {
-  const h = height ?? Math.max(160, Math.min(520, 34 * data.length + 40))
+  const row = Math.max(34, 8 + lineH() * mostLines(data.map(d => d.name), 150 - 6))
+  const h = Math.max(height ?? 0, row > 34 ? row * data.length + 40 : height ?? Math.max(160, Math.min(520, 34 * data.length + 40)))
   const { data: plot, anim } = useSteadyChart(data)
   return (
     <ResponsiveContainer width="100%" height={h}>
       <BarChart data={plot} layout="vertical" margin={{ top: 4, right: 24, bottom: 4, left: 4 }}>
         <CartesianGrid horizontal={false} stroke={MEASURE.grid} />
         <XAxis reversed={isRtl()} type="number" tick={axis} tickFormatter={measure === 'pct' ? (v: number) => `${Math.round(v * 100)}%` : axisNum} label={measure === 'aed' ? { value: currencyCode(), position: 'insideBottomRight', offset: -2, fontSize: 11, fill: MEASURE.axis } : undefined} height={measure === 'aed' ? 36 : 30} />
-        <YAxis orientation={isRtl() ? 'right' : 'left'} type="category" dataKey="name" tick={axis} width={150} tickFormatter={(v: string) => short(v)} interval={0} />
+        <YAxis orientation={isRtl() ? 'right' : 'left'} type="category" dataKey="name" tick={tk => <NameTick {...tk} axis="y" px={150} fontSize={12} fill={MEASURE.axis} />} width={150} interval={0} />
         <Tooltip content={<Tip f={{ value: measure }} labels={{ value: label }} />} cursor={{ fill: 'rgba(97,70,217,.06)' }} />
         <ReferenceLine x={0} stroke={MEASURE.axis} />
         <Bar dataKey="value" name={label} radius={[0, 5, 5, 0]} maxBarSize={22} cursor={onPick ? 'pointer' : undefined} {...anim}
@@ -101,7 +101,7 @@ export function GroupedBars({ data, series, height = 260 }: { data: Record<strin
     <ResponsiveContainer width="100%" height={height}>
       <BarChart data={plot} margin={{ top: 22, right: 12, bottom: 4, left: 4 }}>
         <CartesianGrid vertical={false} stroke={MEASURE.grid} />
-        <XAxis reversed={isRtl()} dataKey="name" tick={{ ...axis, fontSize: 11 }} interval={0} angle={-25} textAnchor="end" height={64} tickFormatter={(v: string) => short(v, 18)} />
+        <XAxis reversed={isRtl()} dataKey="name" tick={tk => <NameTick {...tk} axis="x" fontSize={11} fill={MEASURE.axis} />} interval={0} height={8 + lineH() * mostLines(plot.map(d => String(d.name)), Math.max(48, 640 / Math.max(1, plot.length)), 11)} />
         <YAxis orientation={isRtl() ? 'right' : 'left'} tick={axis} tickFormatter={axisNum} width={52} label={unitTop()} />
         <Tooltip content={<Tip f={f} labels={Object.fromEntries(series.map(s => [s.key, s.label]))} />} cursor={{ fill: 'rgba(97,70,217,.06)' }} />
         <ReferenceLine y={0} stroke={MEASURE.axis} />
