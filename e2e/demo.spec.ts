@@ -59,6 +59,12 @@ async function openDemoGuide(page: Page) {
   await expect(page.getByTestId('demo-card')).toBeVisible()
 }
 
+/** The number of a distribution board that was sold. It carries the month it came in, and the demo books move with today's date. */
+const soldBoard = async (page: Page) => {
+  await page.goto('/#/inventory/serials'); await page.getByRole('tab', { name: /^Sold/ }).click()
+  return (await page.getByRole('cell', { name: /^DB12-\d{4}-\d{5}$/ }).first().innerText()).trim()
+}
+
 test('three-minute client demo: LED-12 low stock to resolved transfer', async ({ page }, info) => {
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Company Insights' })).toBeVisible()
@@ -1312,8 +1318,8 @@ test('stock depth: count with differences, material issue, batches and expiry, s
   await shot(page, `106-batches-${info.project.name}`)
 
   // serial lookup: who bought this distribution board, is it under warranty
-  await page.goto('/#/inventory/serials')
-  await page.getByTestId('serial-q').fill('DB12-2608-00001')
+  const serial = await soldBoard(page)
+  await page.getByTestId('serial-q').fill(serial)
   await expect(page.getByTestId('serial-found')).toContainText('Sold to')
   await shot(page, `107-serial-${info.project.name}`)
 
@@ -1436,10 +1442,11 @@ test('projects and service: project costing and billing, log time, task board, s
   await expect(page.getByTestId('task-board')).toContainText('Second fix')
   await shot(page, `121-tasks-${info.project.name}`)
 
+  const board = await soldBoard(page)
   await page.goto('/#/projects/service')
   await page.getByTestId('service-new').click()
   await page.getByTestId('svc-issue').fill('Board tripping')
-  await page.getByTestId('svc-serial').fill('DB12-2608-00001')
+  await page.getByTestId('svc-serial').fill(board)
   await expect(page.getByTestId('svc-warranty')).toContainText('warranty')
   await page.getByTestId('svc-save').click()
   await expect(page.getByRole('dialog').first()).toContainText('Covered')

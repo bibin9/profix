@@ -12,9 +12,11 @@ html.dark .rt { background: var(--surface-2); border-color: var(--line-strong); 
 .rt-box ol, .rich ol { list-style: decimal; }
 .rt-box li, .rich li { margin: 0; padding: 0; border: 0; }
 /* an Arabic list on an English screen has its bullets on its own side; on an Arabic screen every bullet is on the right, English words too */
-html[dir="rtl"] :is(.rt-box, .rich) :is(ul, ol, li) { direction: rtl; text-align: right; }
+html[dir="rtl"] :is(.rt-box, .rich) :is(ul, ol, li, li > p) { direction: rtl; text-align: right; }
 html[dir="rtl"] :is(.rt-box, .rich) li, html[dir="rtl"] .rt-box li > p { unicode-bidi: plaintext; text-align: right; }
-html:not([dir="rtl"]) .rt-box li:has(> p:dir(rtl)) { direction: rtl; }
+/* while writing, the line inside the item knows its own language: the bullet belongs to it */
+.rt-box li { display: block; }
+.rt-box li > p { display: list-item; }
 .rt-box a, .rich a { color: var(--teal); text-decoration: underline; }
 .rt-box p.is-editor-empty:first-child::before { content: attr(data-placeholder); color: var(--muted); float: inline-start; height: 0; pointer-events: none; white-space: normal; }
 .rich { white-space: pre-wrap; overflow-wrap: anywhere; text-align: start; }
