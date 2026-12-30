@@ -11,8 +11,8 @@ const esc = (s: unknown) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g,
 const dash = (c = '') => /^[-–—]?$/.test(c.trim())
 const isPct = (c = '') => /^-?[\d,.]+\s*%$/.test(c.trim())
 const isNum = (c: string) => typeof parseCell(c) === 'number' || isPct(c)
-/** A column whose own rows are all figures stands on the right as a whole, its heading and its dashes too. */
-export const numberCols = (t: ShareTable) => t.header.map((_, i) => { const own = t.rows.filter(x => !x.bold).map(x => x.cells[i] ?? '').filter(c => !dash(c)); return own.length > 0 && own.every(isNum) })
+/** A column of figures stands on the right as a whole: its heading, its dashes and a word among the figures ("New") too. */
+export const numberCols = (t: ShareTable) => t.header.map((_, i) => { const own = t.rows.filter(x => !x.bold).map(x => x.cells[i] ?? '').filter(c => !dash(c)); return own.length > 0 && own.filter(isNum).length * 2 >= own.length })
 /** More columns than an upright page holds: the paper lies on its side. */
 export const isWide = (r: ShareReport) => Math.max(0, ...r.tables.map(t => t.header.length)) > 7
 export const rowCount = (r: ShareReport) => r.tables.reduce((n, t) => n + t.rows.filter(x => !/^(total|المجموع|الإجمالي)/i.test(x.cells[0] ?? '')).length, 0)
@@ -23,7 +23,7 @@ export function paperHtml(r: ShareReport, company: CompanyProfile, w: PaperWords
   const table = (t: ShareTable, first: boolean) => {
     const n = numberCols(t)
     return `${first && t.caption === r.title ? '' : `<h2>${esc(t.caption)}</h2>`}<table>${t.header.some(Boolean) ? `<thead><tr>${t.header.map((h, i) => `<th${n[i] ? ' class="n"' : ''}>${esc(h)}</th>`).join('')}</tr></thead>` : ''}<tbody>${
-      t.rows.map(x => `<tr${x.bold ? ' class="b"' : ''}>${x.cells.map((c, i) => `<td${n[i] || typeof parseCell(c) === 'number' ? ` class="n${/^\(|^-\s*[\d]|^-\s*[A-Z]{3}/.test(c) ? ' neg' : ''}"` : ''}>${esc(c)}${x.packs?.[i] ? `<small>${esc(x.packs[i])}</small>` : ''}</td>`).join('')}</tr>`).join('')}</tbody></table>`
+      t.rows.map(x => `<tr${x.bold ? ' class="b"' : ''}>${x.cells.map((c, i) => `<td${(t.header.length ? n[i] : typeof parseCell(c) === 'number') ? ` class="n${/^\(|^-\s*[\d]|^-\s*[A-Z]{3}/.test(c) ? ' neg' : ''}"` : ''}>${esc(c)}${x.packs?.[i] ? `<small>${esc(x.packs[i])}</small>` : ''}</td>`).join('')}</tr>`).join('')}</tbody></table>`
   }
   return `<!DOCTYPE html><html lang="${w.rtl ? 'ar' : 'en'}" dir="${w.rtl ? 'rtl' : 'ltr'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${esc(r.title)}</title><style>
   @page { size: A4 ${wide ? 'landscape' : 'portrait'}; margin: 12mm }
