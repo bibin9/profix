@@ -107,7 +107,7 @@ test('phone: the request opened from the search fits at 390 wide', async ({ page
   const open = await post(page, '/rfqs', { wh: 'WH-SHJ', supplierIds: ['s2', 's3'], lines: [{ sku: 'LED-12', qty: 5 }], soId: undefined })
   const list = (await (await page.request.get('/api/rfqs')).json()) as { rows: Row[] }
   expect(list.rows.some(r => r.id === open.id)).toBe(true)
-  await page.goto('/#/procurement/register'); await page.reload(); await in_(page)
+  await page.goto('/#/procurement/register/all'); await page.reload(); await in_(page)
   await page.getByText(open.docNo, { exact: true }).first().click()
   await expect(drawer(page).getByTestId('rfq-panel')).toBeVisible()
   expect(await drawer(page).evaluate(e => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1)

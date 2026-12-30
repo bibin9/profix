@@ -11,6 +11,7 @@ import { Bar, BarChart, CartesianGrid, Cell, ComposedChart, Legend, ResponsiveCo
 import { Award, Building2, CalendarClock, Copy, Crown, Flame, Gauge, Medal, Printer, Repeat, Sparkles, Target, TrendingUp, UserMinus, UserPlus, Users, Wand2 } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { DataTable, toCsv, type Col, type Row } from '../components/DataTable'
+import { SalesProfitBtn } from '../components/SalesProfitBtn'
 import { Badge, Btn, EmptyState, PageHeader, ScopeBadge } from '../components/ui'
 import { Delta, Kpi } from '../components/Kpi'
 import { chart } from '../lib/theme'
@@ -267,6 +268,7 @@ export function SalesPerformancePage() {
     <div className="report sales-perf">
       <PageHeader title="Sales Performance" subtitle={<><ScopeBadge /> <span className="muted">Targets, who sold the most, where the revenue came from and what each type of customer buys. Net sales before VAT.</span></>}
         actions={<>
+          <SalesProfitBtn view="salesman" {...(usesPeriod ? { from, to } : {})} />
           {exportBtn}
           <Btn icon={<Printer size={16} />} onClick={() => window.print()}>Print</Btn>
           <Btn icon={<Wand2 size={16} />} variant="primary" onClick={() => builderLink(spec)} data-testid="sp-builder">Open in report builder</Btn>

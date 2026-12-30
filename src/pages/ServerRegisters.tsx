@@ -20,6 +20,7 @@ import { docRegisterOnServer, type SDocRegister, type SDocRegRow, type SRegLink 
 import { printHtml, STYLE, header, esc, aed, dmy } from '../lib/printDoc'
 import { panelHref } from '../lib/panelLink'
 import { DataTable, type Col, type Row } from '../components/DataTable'
+import { SalesProfitBtn, type ProfitWhere } from '../components/SalesProfitBtn'
 import { MoreCell } from '../components/MoreCell'
 import { Btn, PageHeader, EmptyState, StatusBadge } from '../components/ui'
 import { Kpi } from '../components/Kpi'
@@ -31,7 +32,13 @@ import { addDays, csvEscape, downloadText, fmtAEDShort, fmtDate, round2, today }
 import { ServerPurchaseRegisterPage, ServerGrnRegisterPage } from './ServerProcReports'
 
 export type RegisterSide = 'sales' | 'purchase'
-const REGISTER_TAB_KEY: Record<RegisterSide, string> = { sales: 'qanat.salesRegTab', purchase: 'qanat.purchaseRegTab' }
+/** The tab an old address hands over (lib/oneHome.ts): read once, then forgotten, so the menu always opens the usual view. */
+const OPEN_KEY: Record<RegisterSide, string> = { sales: 'qanat.salesRegOpen', purchase: 'qanat.purchaseRegOpen' }
+/** 30 Dec, the user's ask: a register opens on what was sold or bought, its invoices (bills) and returns only. All, the small
+ *  button below, lists every document type, each with its own button beside it as before. */
+const MAIN = 'main'
+const MAIN_TYPES: Record<RegisterSide, string[]> = { sales: ['sales_invoice', 'credit_note'], purchase: ['purchase_bill', 'purchase_return'] }
+const MAIN_LABEL: Record<RegisterSide, string> = { sales: 'Sales invoices and returns', purchase: 'Purchase bills and returns' }
 const TITLE: Record<RegisterSide, [string, string]> = { sales: ['Sales Register', 'سجل المبيعات'], purchase: ['Purchase Register', 'سجل المشتريات'] }
 const PAGE: Record<RegisterSide, [string, string]> = { sales: ['sales', 'register'], purchase: ['procurement', 'register'] }
 /** The purchase tabs that are the existing detailed registers (BR-45, BR-46), shown as they were. */
@@ -97,22 +104,27 @@ export function DocRegisterPage({ side }: { side: RegisterSide }) {
     docRegisterOnServer(side, { from: today(), to: today() }).then(r => { if (on) setTypes(r.types) }, (e: Error) => { if (on) setErr(e.message || 'The register could not be read.') })
     return () => { on = false }
   }, [side, idx.data])
-  const KEY = REGISTER_TAB_KEY[side]
-  const [tab, setTab] = useState<string>(() => tabFromHash(side) ?? (() => { try { return ls.get(KEY) ?? 'all' } catch { return 'all' } })())
-  const ok = (id: string) => id === 'all' || !types || types.some(x => x.id === id)
+  const KEY = OPEN_KEY[side], home = `#/${PAGE[side].join('/')}`
+  const [tab, setTab] = useState<string>(() => tabFromHash(side) ?? (() => { try { return ls.get(KEY) || MAIN } catch { return MAIN } })())
+  // the invoices and returns this role may open; a role with neither (the storekeeper) has All alone
+  const mine = MAIN_TYPES[side].filter(id => types?.some(x => x.id === id))
+  const ok = (id: string) => id === 'all' || !types || (id === MAIN ? mine.length > 0 : types.some(x => x.id === id))
   const shown = ok(tab) ? tab : 'all'
+  // the handed over tab goes into the address, where Back and Refresh find it
+  useEffect(() => { try { if (ls.get(KEY)) { ls.remove(KEY); if (!tabFromHash(side)) replaceScreen(`${home}/${tab}`) } } catch { /* ignore */ } }, []) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    const on = () => { const h = tabFromHash(side); if (h && h !== tab) setTab(h) }
+    const on = () => { const h = tabFromHash(side) ?? (location.hash === home ? MAIN : undefined); if (h && h !== tab) setTab(h) }
     window.addEventListener('hashchange', on)
     return () => window.removeEventListener('hashchange', on)
   })
-  useEffect(() => { try { ls.set(KEY, shown) } catch { /* ignore */ } }, [KEY, shown])
-  const choose = (id: string) => { setTab(id); replaceScreen(`#/${PAGE[side].join('/')}/${id}`) }
+  const choose = (id: string) => { setTab(id); replaceScreen(`${home}/${id}`) }
   const rowRef = useRef<HTMLDivElement>(null)
   useEffect(() => { rowRef.current?.querySelector<HTMLElement>('button.on')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }) }, [shown])
+  const pill = (id: string, label: string) => <button key={id} role="tab" aria-selected={shown === id} className={shown === id ? 'on' : ''} onClick={() => choose(id)} data-testid={`reg-tab-${id}`}>{t(label)}</button>
   const strip = (
-    <div ref={rowRef} className="fs-tabs" role="tablist" aria-label={t(TITLE[side][0])} data-testid={`${side}-reg-tabs`}>
-      {[{ id: 'all', label: 'All' }, ...(types ?? [])].map(x => <button key={x.id} role="tab" aria-selected={shown === x.id} className={shown === x.id ? 'on' : ''} onClick={() => choose(x.id)} data-testid={`reg-tab-${x.id}`}>{t(x.label)}</button>)}
+    <div className="reg-views" role="tablist" aria-label={t(TITLE[side][0])} data-testid={`${side}-reg-tabs`}>
+      {(!types || mine.length > 0) && <div className="fs-tabs">{pill(MAIN, mine.length === 1 ? types!.find(x => x.id === mine[0])!.label : MAIN_LABEL[side])}</div>}
+      <div ref={rowRef} className="fs-tabs">{pill('all', 'All')}{shown !== MAIN && types?.map(x => pill(x.id, x.label))}</div>
     </div>
   )
   const [dates, setDatesState] = useState<FsDates>({})
@@ -123,13 +135,13 @@ export function DocRegisterPage({ side }: { side: RegisterSide }) {
         {err && !types ? <><PageHeader title={TITLE[side][0]} /><p className="field-error" data-testid="reg-error">{err}</p></>
           : own ? own() : !types && tab !== 'all' ? <PageHeader title={TITLE[side][0]} />
           // the tab last used on this device waits for the role's own tabs: it may be one this person cannot open
-          : <RegisterView key={side} side={side} type={shown === 'all' ? '' : shown} from={from} to={to} setFrom={setFrom} setTo={setTo} />}
+          : <RegisterView key={side} side={side} type={shown === 'all' ? '' : shown} mine={mine} from={from} to={to} setFrom={setFrom} setTo={setTo} />}
       </div>
     </FinancialStatementsCtx.Provider>
   )
 }
 
-function RegisterView({ side, type, from, to, setFrom, setTo }: { side: RegisterSide; type: string; from: string; to: string; setFrom: (v: string) => void; setTo: (v: string) => void }) {
+function RegisterView({ side, type, mine, from, to, setFrom, setTo }: { side: RegisterSide; type: string; /** the types of the opening view */ mine: string[]; from: string; to: string; setFrom: (v: string) => void; setTo: (v: string) => void }) {
   const onBar = useOnReportBar()
   const { idx, user, openDrawer } = useApp()
   const [party, setParty] = useState(''), [branch, setBranch] = useState(''), [wh, setWh] = useState(''), [person, setPerson] = useState(''), [cc, setCc] = useState('')
@@ -137,6 +149,7 @@ function RegisterView({ side, type, from, to, setFrom, setTo }: { side: Register
   const [statusBy, setStatusBy] = useState<Record<string, string>>({})
   const status = statusBy[type] ?? '', setStatus = (v: string) => setStatusBy(m => ({ ...m, [type]: v }))
   const [sku, setSku] = useState(''), [min, setMin] = useState(''), [max, setMax] = useState(''), [text, setText] = useState(''), [detail, setDetail] = useState(false)
+  const main = type === MAIN, asked = main ? mine.join(',') : type, many = !type || (main && mine.length > 1)
   const [r, setR] = useState<SDocRegister | null>(null)
   const [err, setErr] = useState('')
   const sel = useSelection()
@@ -145,10 +158,10 @@ function RegisterView({ side, type, from, to, setFrom, setTo }: { side: Register
   useEffect(() => { const h = setTimeout(() => setQ(text.trim()), 300); return () => clearTimeout(h) }, [text])
   useEffect(() => {
     let on = true
-    docRegisterOnServer(side, qs({ from, to, type, partyId: party, branchId: branch, wh, person, cc, sku, min, max, q, detail: detail ? '1' : '' }))
+    docRegisterOnServer(side, qs({ from, to, type: asked, partyId: party, branchId: branch, wh, person, cc, sku, min, max, q, detail: detail ? '1' : '' }))
       .then(x => { if (on) { setR(x); setErr('') } }, (e: Error) => { if (on) { setR(null); setErr(e.message || 'The register could not be read.') } })
     return () => { on = false }
-  }, [side, type, from, to, party, branch, wh, person, cc, sku, min, max, q, detail, idx.data])
+  }, [side, asked, from, to, party, branch, wh, person, cc, sku, min, max, q, detail, idx.data])
   // UAT 28 Dec: every type's status reads as on its own list and panel (an order Pending delivery there read Confirmed here), so
   // the filter lists and picks those words too; one not among the records loaded keeps the server's word
   const read = useMemo(() => statusReader(idx.data), [idx.data])
@@ -173,7 +186,7 @@ function RegisterView({ side, type, from, to, setFrom, setTo }: { side: Register
   const cols: Col[] = [
     { key: 'no', label: 'Number', sticky: true, card: 'title', render: x => { const d = x._doc as SDocRegRow; const h = href(d)
       return h ? <a className="link" href={h} onClick={e => { if (!e.ctrlKey && !e.metaKey && !e.shiftKey && e.button === 0) { e.preventDefault(); e.stopPropagation(); open(d) } }} data-testid="reg-doc-link">{d.docNo}</a> : d.docNo }, value: x => String(x.no) },
-    ...(!type ? [{ key: 'type', label: 'Type' } as Col] : []),
+    ...(many ? [{ key: 'type', label: 'Type' } as Col] : []),
     { key: 'date', label: 'Date', type: 'date' },
     { key: 'party', label: side === 'sales' ? 'Customer' : 'Supplier', noProfile: true, card: 'party' },
     { key: 'branch', label: 'Branch' }, { key: 'wh', label: 'Warehouse', defaultHidden: true },
@@ -187,18 +200,22 @@ function RegisterView({ side, type, from, to, setFrom, setTo }: { side: Register
     { key: 'next', label: 'Next documents', render: x => <MoreCell list={linkList((x._doc as SDocRegRow).next)} testid={`reg-next-${x.no}`} /> },
   ]
   const lineCols: Col[] = [
-    { key: 'no', label: 'Number', sticky: true }, ...(!type ? [{ key: 'type', label: 'Type' } as Col] : []), { key: 'date', label: 'Date', type: 'date' },
+    { key: 'no', label: 'Number', sticky: true }, ...(many ? [{ key: 'type', label: 'Type' } as Col] : []), { key: 'date', label: 'Date', type: 'date' },
     { key: 'party', label: side === 'sales' ? 'Customer' : 'Supplier', noProfile: true }, { key: 'sku', label: 'Item code', noProfile: true }, { key: 'item', label: 'Item', wrap: true, cls: 'reg-line-text' },
     { key: 'qty', label: 'Quantity', type: 'qty' }, { key: 'uom', label: 'Unit' }, { key: 'cc', label: 'Cost centre', wrap: true, cls: 'reg-line-text' },
     ...(prices ? [{ key: 'rate', label: 'Rate', type: 'rate' } as Col, { key: 'discount', label: 'Discount', type: 'aed', total: true } as Col, { key: 'net', label: 'Net', type: 'aed', total: !!type } as Col] : []),
   ]
+  // the profitability report opens on the customer, salesperson and item chosen here
+  const sm = idx.data.salesmen?.find(x => x.id === person)
+  const profitOf: ProfitWhere[] = [...(party ? [{ field: 'customerId' as const, value: party, label: parties.find(p => p.id === party)?.name ?? party }] : []),
+    ...(sm ? [{ field: 'salesmanId' as const, value: sm.id, label: sm.name }] : []), ...(sku ? [{ field: 'sku' as const, value: sku, label: `${sku} ${idx.items.get(sku)?.name ?? ''}` }] : [])]
   const title = TITLE[side]
-  const typeLabel = type ? r?.types.find(x => x.id === type)?.label ?? '' : 'All documents'
+  const typeLabel = main && many ? MAIN_LABEL[side] : type ? r?.types.find(x => x.id === (main ? asked : type))?.label ?? '' : 'All documents'
   const sub = `${fmtDate(from)} to ${fmtDate(to)} · ${t(typeLabel)}${party ? ` · ${parties.find(p => p.id === party)?.name ?? ''}` : ''}${branch ? ` · ${idx.branches.get(branch)?.name ?? ''}` : ''}${prices ? ' · amounts in base currency, returns negative' : ''}`
   const printRows = (list: Row[]) => printHtml(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(title[0])}</title><style>${STYLE(docColour(idx.data.company))} .grand td{font-weight:700;border-top:2px solid #111827}</style></head><body>
     ${header(idx.data, title)}<p class="m" style="margin:10px 0">${esc(sub)}</p>
-    <table><thead><tr><th>Number</th>${type ? '' : '<th>Type</th>'}<th>Date</th><th>${side === 'sales' ? 'Customer' : 'Supplier'}</th><th>Branch</th><th>Cost centre</th><th>Reference</th><th>Status</th>${prices ? '<th class="n">Net (before VAT)</th><th class="n">VAT</th><th class="n">Total incl. VAT</th><th class="n">Balance</th>' : ''}</tr></thead><tbody>
-    ${list.map(x => `<tr><td>${esc(String(x.no))}</td>${type ? '' : `<td>${esc(String(x.type))}</td>`}<td>${dmy(String(x.date))}</td><td>${esc(String(x.party ?? ''))}</td><td>${esc(String(x.branch ?? ''))}</td><td>${esc(String(x.cc ?? ''))}</td><td>${esc(String(x.ref ?? ''))}</td><td>${esc(said(String(x.status ?? '')))}</td>${prices ? `<td class="n">${x.net === null ? '' : aed(n(x.net as number))}</td><td class="n">${x.vat === null ? '' : aed(n(x.vat as number))}</td><td class="n">${x.total === null ? '' : aed(n(x.total as number))}</td><td class="n">${x.balance === null ? '' : aed(n(x.balance as number))}</td>` : ''}</tr>`).join('')}
+    <table><thead><tr><th>Number</th>${many ? '<th>Type</th>' : ''}<th>Date</th><th>${side === 'sales' ? 'Customer' : 'Supplier'}</th><th>Branch</th><th>Cost centre</th><th>Reference</th><th>Status</th>${prices ? '<th class="n">Net (before VAT)</th><th class="n">VAT</th><th class="n">Total incl. VAT</th><th class="n">Balance</th>' : ''}</tr></thead><tbody>
+    ${list.map(x => `<tr><td>${esc(String(x.no))}</td>${many ? `<td>${esc(String(x.type))}</td>` : ''}<td>${dmy(String(x.date))}</td><td>${esc(String(x.party ?? ''))}</td><td>${esc(String(x.branch ?? ''))}</td><td>${esc(String(x.cc ?? ''))}</td><td>${esc(String(x.ref ?? ''))}</td><td>${esc(said(String(x.status ?? '')))}</td>${prices ? `<td class="n">${x.net === null ? '' : aed(n(x.net as number))}</td><td class="n">${x.vat === null ? '' : aed(n(x.vat as number))}</td><td class="n">${x.total === null ? '' : aed(n(x.total as number))}</td><td class="n">${x.balance === null ? '' : aed(n(x.balance as number))}</td>` : ''}</tr>`).join('')}
     </tbody></table>
     ${prices && r ? `<h3 style="margin-top:14px">${esc(t('Totals by type'))}</h3><table><thead><tr><th>Type</th><th class="n">Documents</th><th class="n">Net (before VAT)</th><th class="n">VAT</th><th class="n">Total incl. VAT</th><th class="n">Balance</th></tr></thead><tbody>${r.types.filter(x => list.some(y => y._type === x.id)).map(x => { const mine = list.filter(y => y._type === x.id); const s = (k: string) => mine.reduce((a, y) => a + n(y[k] as number), 0)
       return `<tr><td>${esc(t(x.label))}</td><td class="n">${mine.length}</td><td class="n">${aed(s('net'))}</td><td class="n">${aed(s('vat'))}</td><td class="n">${aed(s('total'))}</td><td class="n">${aed(s('balance'))}</td></tr>` }).join('')}</tbody></table>` : ''}
@@ -206,20 +223,22 @@ function RegisterView({ side, type, from, to, setFrom, setTo }: { side: Register
   const exportCsv = () => {
     if (!r) return
     const use = (detail ? lineCols : cols).filter(c => c.label)
-    downloadText(`${side}-register${type ? `-${type}` : ''}${detail ? '-lines' : ''}-${from}-${to}.csv`, [use.map(c => csvEscape(c.label)).join(','), ...(detail ? lines : rows).map(x => use.map(c => csvEscape((c.value ? c.value(x) : x[c.key]) as string ?? '')).join(','))].join('\n'))
+    downloadText(`${side}-register${main ? '-invoices-returns' : type ? `-${type}` : ''}${detail ? '-lines' : ''}-${from}-${to}.csv`, [use.map(c => csvEscape(c.label)).join(','), ...(detail ? lines : rows).map(x => use.map(c => csvEscape((c.value ? c.value(x) : x[c.key]) as string ?? '')).join(','))].join('\n'))
   }
   const exportBtn = usePageExport({ own: { csv: exportCsv }, allow: !!r, onBar, testid: 'reg-export', print: r ? () => printRows(rows) : undefined })
   const ticked = rows.filter(x => sel.has(String(x._id)))
   // the totals follow the status picked here; without one they are the server's own
   const totalOf = (id: string, k: 'net' | 'vat' | 'total' | 'settled' | 'balance') => { const mine = docs.filter(x => x.type === id && x[k] !== null); return mine.length ? String(round2(mine.reduce((a, x) => a + n(x[k]), 0))) : null }
-  const types = (r?.types ?? []).filter(x => !type || x.id === type).map(x => !kept ? x : { ...x, count: docs.filter(y => y.type === x.id).length, net: totalOf(x.id, 'net'), vat: totalOf(x.id, 'vat'), total: totalOf(x.id, 'total'), settled: totalOf(x.id, 'settled'), balance: totalOf(x.id, 'balance') })
+  const types = (r?.types ?? []).filter(x => !type || (main ? mine.includes(x.id) : x.id === type)).map(x => !kept ? x : { ...x, count: docs.filter(y => y.type === x.id).length, net: totalOf(x.id, 'net'), vat: totalOf(x.id, 'vat'), total: totalOf(x.id, 'total'), settled: totalOf(x.id, 'settled'), balance: totalOf(x.id, 'balance') })
   const money2 = (k: 'net' | 'vat' | 'total' | 'balance') => types.reduce((a, x) => a + n(x[k]), 0)
   return (
     <div data-testid="doc-register" data-side={side}>
-      <PageHeader title={title[0]} subtitle={<span className="muted">{side === 'sales'
+      <PageHeader title={title[0]} subtitle={<span className="muted">{main ? (side === 'sales'
+        ? 'Sales invoices and sales returns in the period, returns negative. Click All for every sales document.'
+        : 'Purchase bills and purchase returns in the period, returns negative. Click All for every purchase document.') : side === 'sales'
         ? 'Every enquiry, quotation, order, delivery note, invoice, return and receipt in the period on one page, with where each came from and what followed. Click a number to open it; open it in a new tab with the middle button.'
         : 'Every material request, RFQ, order, goods receipt, bill, return, landed cost and payment in the period on one page, with where each came from and what followed. Click a number to open it; open it in a new tab with the middle button.'}</span>}
-        actions={<><Btn icon={<Printer size={16} />} onClick={() => printRows(rows)} disabled={!r} data-testid="reg-print">Print or PDF</Btn>{exportBtn}</>} />
+        actions={<>{side === 'sales' && prices && <SalesProfitBtn from={from} to={to} where={profitOf} />}<Btn icon={<Printer size={16} />} onClick={() => printRows(rows)} disabled={!r} data-testid="reg-print">Print or PDF</Btn>{exportBtn}</>} />
       {r && prices && <div className="kpis kpis-4" data-testid="reg-kpis">
         <Kpi label="Documents" value={String(rows.length)} sub={type ? t(typeLabel) : tCount(types.filter(x => x.count).length, 'type', 'types')} icon={<BookOpen size={18} />} />
         <Kpi label="Net" value={type ? fmtAEDShort(money2('net')) : '—'} sub={type ? t('Before VAT') : t('Pick a type for its totals')} icon={<Receipt size={18} />} />
@@ -258,7 +277,7 @@ function RegisterView({ side, type, from, to, setFrom, setTo }: { side: Register
         <DataTable rows={types.map(x => ({ _id: x.id, type: t(x.label), count: x.count, net: x.net === null ? null : n(x.net), vat: x.vat === null ? null : n(x.vat), total: x.total === null ? null : n(x.total), settled: x.settled === null ? null : n(x.settled), balance: x.balance === null ? null : n(x.balance) }))}
           cols={[{ key: 'type', label: 'Type' }, { key: 'count', label: 'Documents', type: 'num' }, { key: 'net', label: 'Net (before VAT)', type: 'aed' }, { key: 'vat', label: 'VAT', type: 'aed' }, { key: 'total', label: 'Total incl. VAT', type: 'aed' },
             { key: 'settled', label: side === 'sales' ? 'Received or settled' : 'Paid or settled', type: 'aed' }, { key: 'balance', label: 'Balance', type: 'aed' }]} compact />
-        <p className="muted small card-note">{t('Each type is totalled on its own: an order and the invoice made from it are the same sale, so the types are not added together. Returns and credit notes are negative.')} {t(side === 'sales' ? 'Received or settled on an invoice counts receipts, customer advances set against it and credit notes.' : 'Paid or settled on a bill counts payments and supplier advances set against it.')}</p>
+        <p className="muted small card-note">{t(main ? 'Returns are negative, so the figures at the top are net of what came back.' : 'Each type is totalled on its own: an order and the invoice made from it are the same sale, so the types are not added together. Returns and credit notes are negative.')} {t(side === 'sales' ? 'Received or settled on an invoice counts receipts, customer advances set against it and credit notes.' : 'Paid or settled on a bill counts payments and supplier advances set against it.')}</p>
       </div>}
     </div>
   )

@@ -106,7 +106,7 @@ export const misView = (id: string) => MIS_VIEWS.find(v => v.id === id)
 export function hubEntries(): HubEntry[] {
   const out: HubEntry[] = [
     { id: 'mis-executive', name: 'Executive MIS', what: 'Sales, margin, profit, cash, receivables, payables and stock on one page, against the previous period.', cat: 'executive', module: 'finance', target: { page: ['reports', 'mis'] }, keywords: 'dashboard kpi summary management' },
-    { id: 'mis-profit-hub', name: 'Profitability & Margins', what: 'Every profitability report in one workspace: P&L, branch, item, customer, salesperson, invoice and more.', cat: 'profit', module: 'sales', target: { page: ['reports', 'profitability'] }, keywords: 'gross profit margin markup' },
+    { id: 'mis-profit-hub', name: 'Profitability & Margins', what: 'Every profitability report in one workspace: P&L, branch, item, customer, salesperson, invoice and more.', cat: 'profit', module: 'sales', target: { page: ['reports', 'profitability'] }, keywords: 'sales profitability report gross profit margin markup' },
   ]
   for (const v of MIS_VIEWS) out.push({ id: `mis-${v.id}`, name: v.name, what: v.what, cat: MIS_CAT[v.id] ?? 'profit', module: v.module, target: { mis: v.id }, readiness: v.readiness, needs: v.needs, keywords: v.family })
   for (const a of LIBRARY) for (const e of a.reports as LibEntry[]) {

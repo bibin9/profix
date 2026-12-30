@@ -1,3 +1,4 @@
+import { SalesProfitBtn } from '../components/SalesProfitBtn'
 import { useLineUndo } from '../lib/lineUndo'
 import { byMouse, fieldsOf, goTo, onTouch } from '../lib/gridKeys'
 import { PackQty } from '../components/QtyInput'
@@ -218,7 +219,7 @@ export function SalesmanReportsPage() {
   return (
     <div>
       <PageHeader title="Salesman Reports" subtitle={<><ScopeBadge /> <span className="muted">Sales, margin, target, collections and overdue by the salesman tagged on each invoice.</span></>}
-        actions={<>{exportBtn}<Btn icon={<Printer size={16} />} onClick={() => window.print()}>Print</Btn></>} />
+        actions={<><SalesProfitBtn view="salesman" from={from} to={to} where={sm === 'all' || sm === UNTAGGED ? [] : [{ field: 'salesmanId', value: sm, label: name(sm) }]} />{exportBtn}<Btn icon={<Printer size={16} />} onClick={() => window.print()}>Print</Btn></>} />
       <div className="kpis kpis-4">
         <Kpi label="Net sales" value={fmtAEDShort(tot.net)} sub={`${fmtRange(from, to)}`} icon={<TrendingUp size={18} />} />
         <Kpi label="Gross margin" value={fmtAEDShort(tot.margin)} sub={tot.net ? `${(tot.margin / tot.net * 100).toFixed(1)}% of sales` : ''} tone="blue" icon={<CircleDollarSign size={18} />} />

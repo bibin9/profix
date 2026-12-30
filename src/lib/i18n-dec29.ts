@@ -287,4 +287,12 @@ export const DEC29_AR: Record<string, string> = {
   'Credit and debit notes': 'الإشعارات الدائنة والمدينة',
   'Click a line to see its documents.': 'اضغط سطراً لعرض مستنداته.',
   'Credited in full': 'مقيدة دائناً بالكامل',
+  // 30 Dec: the registers open on invoices and returns, and link to the profitability report
+  'Sales invoices and returns': 'فواتير المبيعات والمرتجعات',
+  'Purchase bills and returns': 'فواتير المشتريات والمرتجعات',
+  'Sales Profitability': 'ربحية المبيعات',
+  'Sales less cost of goods sold: gross profit and margin % by invoice, item, customer or salesperson': 'المبيعات ناقص تكلفة البضاعة المباعة: إجمالي الربح ونسبة الهامش حسب الفاتورة أو الصنف أو العميل أو المندوب',
+  'Sales invoices and sales returns in the period, returns negative. Click All for every sales document.': 'فواتير المبيعات ومرتجعاتها في الفترة، والمرتجعات بالسالب. اضغط الكل لعرض كل مستندات المبيعات.',
+  'Purchase bills and purchase returns in the period, returns negative. Click All for every purchase document.': 'فواتير المشتريات ومرتجعاتها في الفترة، والمرتجعات بالسالب. اضغط الكل لعرض كل مستندات المشتريات.',
+  'Returns are negative, so the figures at the top are net of what came back.': 'المرتجعات بالسالب، لذا الأرقام في الأعلى صافية بعد المرتجعات.',
 }

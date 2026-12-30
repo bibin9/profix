@@ -239,4 +239,8 @@ export const HELP_ASK_AR: Record<string, string> = {
   "Open the report and use the boxes above the figures. Dates are there too, and any part of the name finds it. On profit reports click More filters.": "افتح التقرير واستخدم الخانات فوق الأرقام. التواريخ هناك أيضاً، وأي جزء من الاسم يجده. في تقارير الربح اضغط «مرشحات إضافية».",
   "Are the figures on the dashboard live?": "هل أرقام لوحة المعلومات مباشرة؟",
   "Yes. A dashboard left open looks for new entries every minute and updates by itself. The round Refresh button does it at once.": "نعم. لوحة المعلومات المفتوحة تبحث عن القيود الجديدة كل دقيقة وتتحدّث وحدها. زر التحديث الدائري يفعل ذلك فوراً.",
+  'Where is the sales profitability report?': 'أين تقرير ربحية المبيعات؟',
+  'Open the Sales Register, Sales Reports, Sales Performance or Salesman Reports and click Sales Profitability. It shows sales less cost of goods sold, gross profit and margin % by invoice, item, customer or salesperson. Only roles that may see cost have the button.': 'افتح سجل المبيعات أو تقارير المبيعات أو أداء المبيعات أو تقارير المندوبين واضغط ربحية المبيعات. يعرض المبيعات ناقص تكلفة البضاعة المباعة وإجمالي الربح ونسبة الهامش حسب الفاتورة أو الصنف أو العميل أو المندوب. يظهر الزر فقط للأدوار المسموح لها برؤية التكلفة.',
+  'Why does the Sales Register show only invoices and returns?': 'لماذا يعرض سجل المبيعات الفواتير والمرتجعات فقط؟',
+  'The Sales Register and the Purchase Register open on invoices, or bills, and returns. The small All button below lists every other document, such as quotations, orders and receipts.': 'يفتح سجل المبيعات وسجل المشتريات على الفواتير والمرتجعات. اضغط الكل أسفل ذلك الزر لعرض كل المستندات الأخرى، مثل عروض الأسعار والأوامر والإيصالات.',
 }

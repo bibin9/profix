@@ -15,9 +15,9 @@ export const INSIDE: Readonly<Record<string, { module: ModuleId; page: string; t
   'finance:cost-centres': { module: 'finance', page: FS_PAGE, tab: 'cost-centres' },
   'finance:budgets': { module: 'finance', page: FS_PAGE, tab: 'budgets' },
   // 20 Dec, BR-111: the purchase register (bills, BR-45) and the goods receipt register (BR-46) are tabs of Purchase › Purchase
-  // Register, which lists every purchase document; their old addresses open it at their tab. `key` keeps the tab chosen there.
-  'finance:purchase-register': { module: 'procurement', page: 'register', tab: 'purchase_bill', key: 'qanat.purchaseRegTab' },
-  'procurement:grn-register': { module: 'procurement', page: 'register', tab: 'goods_receipt', key: 'qanat.purchaseRegTab' },
+  // Register, which lists every purchase document; their old addresses open it at their tab. `key` hands the tab over, once.
+  'finance:purchase-register': { module: 'procurement', page: 'register', tab: 'purchase_bill', key: 'qanat.purchaseRegOpen' },
+  'procurement:grn-register': { module: 'procurement', page: 'register', tab: 'goods_receipt', key: 'qanat.purchaseRegOpen' },
 }
 /** The screen a page now lives inside, or undefined when it has its own place in the menus. */
 export const insideOf = (module: string, page?: string) => (page && Object.hasOwn(INSIDE, `${module}:${page}`) ? INSIDE[`${module}:${page}`] : undefined)
