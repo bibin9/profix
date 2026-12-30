@@ -510,4 +510,6 @@ export const FIELD_HELP_A_L: Record<string, string> = {
   'how-will-you-pay': 'How you plan to pay this bill. From 1 Jan 2027 the VAT on a purchase paid in cash may not be reclaimable when it is over AED 100,000, or once cash purchases pass AED 1,000,000 in 12 months. Leave it blank if not decided.',
   'limit-for-12-months-in-a-row': 'Cash purchases above this total in any 12 months in a row may lose their VAT. The announced limit is AED 1,000,000.',
   'limit-for-one-purchase': 'A cash purchase above this value may lose its VAT. The announced limit is AED 100,000.',
+  // tidy test branches and users (report step 7, 21 Dec)
+  'last-sign-in': "When this user last signed in. Never means the account was made but not used.",
 }

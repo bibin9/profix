@@ -20,7 +20,7 @@ import { useApp } from '../lib/store'
 import { ServerMonthlyAgeingPage } from './ServerClosing'
 import { TRANSACTIONS, TX_GROUPS, type TxGroup } from '../lib/transactions'
 import { DataTable, type Row } from '../components/DataTable'
-import { Btn, Modal, PageHeader, Section, StatusBadge, EmptyState, ChartLoading, Field, ScopeBadge, FormCtl } from '../components/ui'
+import { Btn, Modal, PageHeader, Section, StatusBadge, EmptyState, Field, ScopeBadge, FormCtl } from '../components/ui'
 import { BulkDeleteModal, SelectBar, useSelection } from '../components/Selection'
 import { Kpi } from '../components/Kpi'
 import { ListSelect } from '../components/ListSelect'
@@ -37,6 +37,7 @@ import { monthName } from '../lib/accounting'
 import { SERVER, salesmanOnServer, salesmanNewOnServer, salesmenDeletableOnServer, salesmanDeleteOnServer, openingStockOnServer, amortizationOnServer, amortizationEditOnServer, postAmortizationOnServer } from '../lib/server'
 import { RESTRICTED, RESTRICTED_NOTE, costRestricted } from '../lib/costAccess'
 import { addDays, csvEscape, cx, fmtAED, fmtAEDShort, fmtDate, fmtQty, round2, today, fmtRange, showForm } from '../lib/util'
+import { ChartLoading as SlowChartLoading } from '../components/SlowNote'
 import { useCompanyFreezeDays } from '../drawers/PartyRating'
 import { controlsOnServer, setFreezeAfterOnServer } from '../lib/server'
 
@@ -387,7 +388,7 @@ export function MonthlyAgeingPage() {
   const { server, shown } = useApp()
   // four charts (12 Dec): receivables and payables side by side by days past due, under the monthly table
   return <>{server ? <ServerMonthlyAgeingPage /> : <DemoMonthlyAgeingPage />}
-    {shown('finance') && <Suspense fallback={<ChartLoading />}><AgeingCard /></Suspense>}</>
+    {shown('finance') && <Suspense fallback={<SlowChartLoading testid="ageing-chart-slow" />}><AgeingCard /></Suspense>}</>
 }
 
 function DemoMonthlyAgeingPage() {
