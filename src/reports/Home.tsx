@@ -37,6 +37,7 @@ import { TRANSACTIONS } from '../lib/transactions'
 import { openMisView } from './mis/catalog'
 import { HOME_PERIODS, changeOf, loadedTime, periodRange, previousRange, salesIn, totals, type HomePeriod, type Scope, type Selection } from './home/data'
 import { TAB_WIDGETS, clearLayout, kindDef, loadLayout, moveBy, normaliseLayout, saveLayout, starterLayout, type HomeLayout, type Size, type Starter, type ThemeId, type WidgetCfg } from './home/layout'
+import { SetupChecklist } from '../components/SetupChecklist'
 import { SEL_LABEL } from './home/data'
 import { HomeScene } from './home/Home3D'
 import { useCardTilt, useHostTilt } from './home/tilt'
@@ -456,6 +457,9 @@ export function HomePage({ search }: { search?: ReactNode }) {
           <button type="button" className="btn btn-primary" onClick={saveEdit} disabled={saving} data-testid="home-save">{tr(saving ? 'Saving…' : 'Save layout')}</button>
         </span>
       </div>}
+
+      {/* report step 4: a new company's Owner sees the setup checklist first; every other Home is as before */}
+      {!editing && <SetupChecklist />}
 
       {board.length > 0 && <section aria-labelledby="home-kpi-h" className="home-sec">
         <div className="hd-sec-head"><h2 id="home-kpi-h" className="home-h">{tr('At a glance')}</h2>
