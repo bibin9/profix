@@ -102,6 +102,8 @@ export const HELP_ASK_AR: Record<string, string> = {
   'Record a damage entry. The goods leave stock and their cost goes to a loss account.': 'سجّل قيد تلف. تخرج البضاعة من المخزون وتذهب تكلفتها إلى حساب الخسائر.',
   'How do I enter opening stock?': 'كيف أدخل مخزون أول المدة؟',
   'Enter the quantity and cost of each item in each location, once, on your start date.': 'أدخل كمية كل صنف وتكلفته في كل موقع مرة واحدة في تاريخ البداية.',
+  'Can one box or carton have two barcodes?': 'هل يمكن أن يكون للعلبة أو الكرتون باركودان؟',
+  'Yes. Add the other barcode to the same unit of the item. Scanning either one picks the same item.': 'نعم. أضف الباركود الآخر إلى الوحدة نفسها في الصنف. مسح أي منهما يختار الصنف نفسه.',
   'How do I sell or buy in cartons and boxes?': 'كيف أبيع أو أشتري بالكرتون والعلبة؟',
   'Tell the item what each pack holds once. After that pick CTN or BOX on any line.': 'حدد مرة واحدة في الصنف ما تحتويه كل عبوة. بعد ذلك اختر CTN أو BOX في أي بند.',
   'Which batch is sold first?': 'أي دفعة تُباع أولاً؟',

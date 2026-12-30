@@ -1286,6 +1286,10 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Add CTN holding 240 (a carton of 10 boxes). Give each its barcode and, if you like, its own price.', see: 'The item now shows BOX = 24 PCS and CTN = 10 BOX (240 PCS).' },
       { do: 'Choose Buy in CTN and Sell in BOX.', see: 'New purchase orders start in cartons and new sales orders in boxes, at the box price.' },
     ] },
+    { title: 'Give one unit a second barcode', clicks: [
+      { do: 'Open the item and click Edit item. Under the barcode of the piece, box or carton, click + Another barcode.' },
+      { do: 'Scan or type the other barcode and press Enter. Click Done, then Save changes.', see: 'The link now reads +1 more. Scanning either barcode picks the same unit of the same item, and stock stays together.' },
+    ] },
     { title: 'Enter mixed units', clicks: [
       { do: 'On a document line, open the unit list and pick Mixed units…, then type for example 2 CTN 3 BOX 5.', see: 'The line shows = 557 PCS. Scanning a carton\'s barcode adds one carton.' },
       { do: 'Save the order and open it again.', see: 'The quantity still reads 2 CTN 3 BOX 5 PCS, with 557 PCS underneath. Printed copies show it the same way.' },
