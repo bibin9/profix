@@ -56,7 +56,8 @@ export function ReportShare() {
 }
 
 /** What goes to WhatsApp: the message, and the report the files are made from. */
-interface WaReport { text: string; r: ShareReport; /** the page's own printed page, where it has one */ html?: string }
+export interface WaReport { text: string; r: ShareReport; /** the page's own printed page, where it has one */ html?: string
+  /** the Report Explorer: its own paper as the PDF, sent on its own (Excel is a tick away) */ make?: (html: string, title: string) => Promise<Uint8Array> }
 /** The rows a PDF takes: a longer report is cut there and says so; the Excel file always has every row. */
 const PDF_ROWS = 1000
 /** The report as it would print: a list shown 50 rows at a time gives every row, not only the page on the screen. */
@@ -66,13 +67,14 @@ function reportForWhatsApp(screen: () => ShareReport, own?: (() => ShareReport) 
   const html = print ? printedHtml(print) : ''
   return { text: whatsAppText(seen), r: own?.() ?? seen, ...(html ? { html } : {}) }
 }
-/** The page of the PDF, cut at PDF_ROWS with a line that says so. */
-function pdfPage(r: ShareReport): string {
+/** The report cut at PDF_ROWS, with a line that says so. */
+export function forPdf(r: ShareReport): ShareReport {
   let left = PDF_ROWS
   const all = r.tables.reduce((n, x) => n + x.rows.length, 0)
   const tables = all <= PDF_ROWS ? r.tables : r.tables.map(x => { const rows = x.rows.slice(0, left); left -= rows.length; return { ...x, rows } }).filter(x => x.rows.length)
-  return reportHtml({ ...r, tables, ...(all > PDF_ROWS ? { subtitle: [r.subtitle, `first ${PDF_ROWS.toLocaleString('en-US')} of ${all.toLocaleString('en-US')} rows, the Excel file has them all`].filter(Boolean).join(' · ') } : {}) })
+  return { ...r, tables, ...(all > PDF_ROWS ? { subtitle: [r.subtitle, `first ${PDF_ROWS.toLocaleString('en-US')} of ${all.toLocaleString('en-US')} rows, the Excel file has them all`].filter(Boolean).join(' · ') } : {}) }
 }
+const pdfPage = (r: ShareReport) => reportHtml(forPdf(r))
 
 /** The report by email: the same popup as a document's, with the Excel file beside the PDF. */
 function ReportEmailPopup({ of: { r, html }, onClose }: { of: WaReport; onClose: () => void }) {
@@ -85,12 +87,12 @@ function ReportEmailPopup({ of: { r, html }, onClose }: { of: WaReport; onClose:
 }
 
 /** The popup: who to, the message, and the report as a PDF, an Excel file or both. */
-function ReportWaPopup({ of: { r, html, text: first }, onClose }: { of: WaReport; onClose: () => void }) {
+export function ReportWaPopup({ of: { r, html, make, text: first }, onClose }: { of: WaReport; onClose: () => void }) {
   const { toast, idx } = useApp()
   const phoneHere = touchDevice()
   // 28 Dec: the PDF is ticked from the start. A phone hands only the PDF to WhatsApp (its share sheet refuses Excel files), so there Excel is a choice
-  const [wa, setWa] = useState({ text: first, phone: '', attach: !phoneHere, attachPdf: true })
-  const pdf = useDocPdf(() => html ?? pdfPage({ ...r, logo: idx.data.company.logo }), r.title)
+  const [wa, setWa] = useState({ text: first, phone: '', attach: !phoneHere && !make, attachPdf: true })
+  const pdf = useDocPdf(() => html ?? pdfPage({ ...r, logo: idx.data.company.logo }), r.title, make)
   const stem = fileStem(r.title, today()), pdfName = `${stem}.pdf`
   const excel = () => {
     if (!r.tables.length) { toast('err', 'There is no table on this report to export. Change the filters so it shows some rows.'); return null }
@@ -114,26 +116,26 @@ function ReportWaPopup({ of: { r, html, text: first }, onClose }: { of: WaReport
     if (f) downloadBytes(f.name, f.bytes)
     if (p) downloadBytes(p.name, p.bytes, 'application/pdf')
     window.open(whatsAppLink(wa.text, wa.phone), '_blank', 'noopener')
-    const names = [f?.name, p?.name].filter(Boolean).join(' and ')
-    toast('ok', names ? `WhatsApp opened with the summary. ${names} ${f && p ? 'are' : 'is'} downloaded: attach ${f && p ? 'them' : 'it'} in the chat.` : 'WhatsApp opened with the summary.')
+    toast('ok', f && p ? tf('WhatsApp opened with the summary. {a} and {b} are downloaded: attach them in the chat.', { a: f.name, b: p.name })
+      : f || p ? tf('WhatsApp opened with the summary. {file} is downloaded: attach it in the chat.', { file: (f ?? p)!.name }) : 'WhatsApp opened with the summary.')
     onClose()
   }
   const direct = wa.attachPdf && !!pdf.bytes && canShareFromComputer(pdfFile(pdf.bytes, pdfName))
   const share = () => void sharePdf({ bytes: pdf.bytes!, name: pdfName, text: wa.text }).then(x => { if (x === 'shared') onClose(); else if (x === 'failed') toast('err', t('This computer could not share the file. Open WhatsApp and attach it there.')) })
   const phones = [...new Map([...idx.data.customers, ...idx.data.suppliers].filter(p => p.phone && !p.internal).map(p => [p.phone, `${p.contact || p.name} · ${p.name}`])).entries()]
   // drawn on the page itself, not inside the small bar it opens from, so its buttons and text keep their own look
-  return createPortal(<Modal testid="report-wa-popup" title={`Send "${r.title}" on WhatsApp`} onClose={onClose} actions={<>
+  return createPortal(<Modal testid="report-wa-popup" title={tf('Send "{name}" on WhatsApp', { name: r.title })} onClose={onClose} actions={<>
         <Btn onClick={onClose}>Cancel</Btn>
-        <Btn variant="primary" icon={<Send size={15} />} onClick={send} disabled={wa.attachPdf && pdf.state === 'making'} data-testid="wa-send">Open WhatsApp</Btn>
+        <Btn variant="primary" icon={<Send size={15} />} onClick={send} disabled={wa.attachPdf && pdf.state === 'making'} data-testid="wa-send">{t('Open WhatsApp')}</Btn>
         {direct && <Btn icon={<Share2 size={15} />} onClick={share} title={t('Opens this computer’s share window with the PDF: choose WhatsApp there')} data-testid="wa-share">{t('Share PDF')}</Btn>}</>}>
         <label className="field"><FieldLabel text="To (mobile with country code, or leave blank to choose in WhatsApp)" />
           <input list="wa-phones" value={wa.phone} onChange={e => setWa({ ...wa, phone: e.target.value })} placeholder="+971 50 123 4567" data-testid="wa-phone" />
           <datalist id="wa-phones">{phones.map(([p, n]) => <option key={p} value={p}>{n}</option>)}</datalist></label>
         <label className="field"><FieldLabel text="Message" />
           <textarea rows={10} value={wa.text} onChange={e => setWa({ ...wa, text: e.target.value })} data-testid="wa-text" /></label>
-        <label className="check"><input type="checkbox" checked={wa.attach} onChange={e => setWa({ ...wa, attach: e.target.checked })} data-testid="wa-attach" /> Attach the report as an Excel file</label>
-        {pdf.state !== 'failed' && <label className="check"><input type="checkbox" checked={wa.attachPdf} onChange={e => setWa({ ...wa, attachPdf: e.target.checked })} data-testid="wa-attach-pdf" /> Attach the report as a PDF file{pdf.state === 'making' ? <span className="muted small" data-testid="wa-pdf-making"> (preparing…)</span> : null}</label>}
-        <p className="small muted">On a phone or tablet the file goes straight into the chat. On a computer WhatsApp opens with the message and the file is downloaded for you to attach.{pdf.state === 'failed' ? ' For a PDF, click Export, then PDF, and choose Save as PDF.' : ''}</p>
+        <label className="check"><input type="checkbox" checked={wa.attach} onChange={e => setWa({ ...wa, attach: e.target.checked })} data-testid="wa-attach" /> {t('Attach the report as an Excel file')}</label>
+        {pdf.state !== 'failed' && <label className="check"><input type="checkbox" checked={wa.attachPdf} onChange={e => setWa({ ...wa, attachPdf: e.target.checked })} data-testid="wa-attach-pdf" /> {t('Attach the report as a PDF file')}{pdf.state === 'making' ? <span className="muted small" data-testid="wa-pdf-making"> ({t('preparing…')})</span> : null}</label>}
+        <p className="small muted">{t('On a phone or tablet the file goes straight into the chat. On a computer WhatsApp opens with the message and the file is downloaded for you to attach.')}{pdf.state === 'failed' ? ` ${t('For a PDF, click Export, then PDF, and choose Save as PDF.')}` : ''}</p>
       </Modal>, document.body)
 }
 

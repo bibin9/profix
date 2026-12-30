@@ -11,6 +11,7 @@ import { Bar, BarChart, CartesianGrid, Cell, ComposedChart, Legend, ResponsiveCo
 import { Award, Building2, CalendarClock, Copy, Crown, Flame, Gauge, Medal, Printer, Repeat, Sparkles, Target, TrendingUp, UserMinus, UserPlus, Users, Wand2 } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { DataTable, toCsv, type Col, type Row } from '../components/DataTable'
+import { SalesProfitBtn } from '../components/SalesProfitBtn'
 import { Badge, Btn, EmptyState, PageHeader, ScopeBadge } from '../components/ui'
 import { Delta, Kpi } from '../components/Kpi'
 import { chart } from '../lib/theme'
@@ -20,6 +21,7 @@ import { pieSlices } from './rx/pieSlices'
 import { useSteadyChart } from '../lib/chartData'
 import { addDays, cx, downloadText, fmtAED, fmtAEDShort, fmtAxis, today, fmtRange } from '../lib/util'
 import { UNTAGGED, salesmenOf } from '../lib/trade'
+import { RESTRICTED, RESTRICTED_NOTE, costRestricted } from '../lib/costAccess'
 import { SERVER, salesTargetOnServer } from '../lib/server'
 import { targetOf } from '../lib/salesperf'
 import { builderLink } from './reportBuilder'
@@ -90,6 +92,11 @@ export function SalesPerformancePage() {
   const baseSum = useMemo(() => baseSummary(base), [base])
   const periodText = `${fmtRange(from, to)}`
 
+  // gross margin is on the sales that carry a cost, as in Sales Profitability; a role that may not see cost gets no margin columns
+  const hidden = costRestricted(d), noCost = <span className="muted">{tAria('Not costed yet')}</span>
+  const marginCols = (gp = false): Col[] => hidden ? [] : [...(gp ? [{ key: 'margin', label: 'Gross profit', type: 'aed', total: true, render: (r: Row) => r.margin == null ? noCost : fmtAED(r.margin) } as Col] : []),
+    { key: 'marginPct', label: 'Margin %', type: 'pct', render: r => r.marginPct == null ? (gp ? <span className="muted">—</span> : noCost) : pct(r.marginPct, 1) }]
+
   /* ---------- each tab: its table, a builder spec and a chart ---------- */
   let cols: Col[] = [], rows: Row[] = [], spec: Omit<BuilderSpec, 'id' | 'name'> & { name: string }, body: ReactNode = null
   const items: Omit<BuilderSpec, 'id' | 'name'> = { source: 'sales-items', columns: ['invoice', 'date', 'customer', 'salesman', 'item', 'qty', 'amount', 'margin'], conds: [], groupBy: '', chart: 'bar', from, to }
@@ -140,7 +147,7 @@ export function SalesPerformancePage() {
     cols = [{ key: 'rank', label: '#', render: r => r.rank <= 3 && r.net > 0 ? <span className={`sp-medal m${r.rank}`}><Medal size={14} />{r.rank}</span> : r.rank, value: r => r.rank },
       { key: 'name', label: 'Salesman' }, { key: 'area', label: 'Area' }, { key: 'net', label: 'Net sales', type: 'aed', total: true }, { key: 'share', label: 'Share', type: 'pct' },
       { key: 'growth', label: 'vs previous', render: r => r.growth == null ? <Badge tone="green">New</Badge> : <Delta value={r.growth} label="" />, value: r => r.growth ?? 0 },
-      { key: 'margin', label: 'Gross profit', type: 'aed', total: true }, { key: 'marginPct', label: 'Margin %', type: 'pct' }, { key: 'invoices', label: 'Invoices', type: 'num', total: true },
+      ...marginCols(true), { key: 'invoices', label: 'Invoices', type: 'num', total: true },
       { key: 'customers', label: 'Customers', type: 'num' }, { key: 'newCustomers', label: 'New customers', type: 'num', total: true }, { key: 'avgInvoice', label: 'Avg invoice', type: 'aed' },
       { key: 'collectedPct', label: 'Collected', type: 'pct' }, { key: 'target', label: 'Target (period)', type: 'aed', total: true }, { key: 'achieved', label: 'Achieved', render: r => <Ach v={r.achieved} />, value: r => r.achieved ?? 0 }]
     spec = { ...items, name: 'Salesman performance', columns: ['salesman', 'customer', 'invoice', 'item', 'qty', 'amount', 'cost', 'margin'], groupBy: 'salesman', thenBy: ['customer'] }
@@ -150,7 +157,9 @@ export function SalesPerformancePage() {
       <div className="kpis kpis-5 sp-awards">
         {award('Top seller', s.top, s.top ? `${fmtAEDShort(s.top.net)} · ${pct(s.top.share)} of sales` : '', <Crown size={18} />, 'navy', 'sp-star-top')}
         {award('Best vs target', s.target, s.target ? `${pct(s.target.achieved)} of target` : '', <Target size={18} />, 'green', 'sp-star-target')}
-        {award('Best margin', s.margin, s.margin ? `${pct(s.margin.marginPct, 1)} gross margin` : '', <Sparkles size={18} />, 'teal', 'sp-star-margin')}
+        {hidden ? <Kpi label="Best margin" value={tAria(RESTRICTED)} sub={tAria('Not shown for your role')} icon={<Sparkles size={18} />} tone="teal" testid="sp-star-margin" />
+          : !s.margin && s.top ? <Kpi label="Best margin" value="—" sub={tAria('Not costed yet')} icon={<Sparkles size={18} />} tone="teal" testid="sp-star-margin" />
+          : award('Best margin', s.margin, s.margin ? `${pct(s.margin.marginPct, 1)} gross margin` : '', <Sparkles size={18} />, 'teal', 'sp-star-margin')}
         {award('New-customer hunter', s.hunter, s.hunter ? `${s.hunter.newCustomers} new customer${s.hunter.newCustomers === 1 ? '' : 's'} won` : '', <UserPlus size={18} />, 'blue', 'sp-star-hunter')}
         {award('Fastest growing', s.growth, s.growth?.growth != null ? `+${pct(s.growth.growth)} on the previous period` : '', <Flame size={18} />, 'amber', 'sp-star-growth')}
       </div>
@@ -175,7 +184,7 @@ export function SalesPerformancePage() {
     rows = areas.map(a => ({ _id: a.key, ...a }))
     cols = [{ key: 'key', label: level === 'region' ? 'Region' : 'Area' }, ...(level === 'area' ? [{ key: 'region', label: 'Region' } as Col] : []), { key: 'net', label: 'Net sales', type: 'aed', total: true }, { key: 'share', label: 'Share', type: 'pct' },
       { key: 'growth', label: 'vs previous', render: r => r.growth == null ? <Badge tone="green">New</Badge> : <Delta value={r.growth} label="" />, value: r => r.growth ?? 0 },
-      { key: 'customers', label: 'Customers', type: 'num' }, { key: 'invoices', label: 'Invoices', type: 'num', total: true }, { key: 'marginPct', label: 'Margin %', type: 'pct' },
+      { key: 'customers', label: 'Customers', type: 'num' }, { key: 'invoices', label: 'Invoices', type: 'num', total: true }, ...marginCols(),
       { key: 'top', label: 'Top salesman', render: r => <b className="sp-top"><Crown size={13} /> {r.top}</b>, value: r => r.top }, { key: 'topNet', label: 'Top salesman sales', type: 'aed' }, { key: 'topShare', label: 'Top salesman share', type: 'pct' }]
     spec = { ...items, name: level === 'region' ? 'Region + salesman wise' : 'Area + salesman wise', columns: ['region', 'customerArea', 'salesman', 'customer', 'qty', 'amount', 'margin'], groupBy: level === 'region' ? 'region' : 'customerArea', thenBy: ['salesman'] }
     body = <>
@@ -201,7 +210,7 @@ export function SalesPerformancePage() {
     rows = segs.map(r => ({ _id: r.key, ...r }))
     cols = [{ key: 'key', label }, { key: 'net', label: 'Net sales', type: 'aed', total: true }, { key: 'share', label: 'Share', type: 'pct' },
       { key: 'growth', label: 'vs previous', render: r => r.growth == null ? <Badge tone="green">New</Badge> : <Delta value={r.growth} label="" />, value: r => r.growth ?? 0 },
-      { key: 'customers', label: 'Customers', type: 'num', total: true }, { key: 'perCustomer', label: 'Sales per customer', type: 'aed' }, { key: 'invoices', label: 'Invoices', type: 'num', total: true }, { key: 'marginPct', label: 'Margin %', type: 'pct' },
+      { key: 'customers', label: 'Customers', type: 'num', total: true }, { key: 'perCustomer', label: 'Sales per customer', type: 'aed' }, { key: 'invoices', label: 'Invoices', type: 'num', total: true }, ...marginCols(),
       { key: 'topCategory', label: 'Buys most (category)' }, { key: 'topItem', label: 'Top item' }, { key: 'topSalesman', label: 'Top salesman' }]
     const f = dim === 'customerType' ? 'customerType' : dim === 'category' ? 'customerCategory' : dim === 'slab' ? 'customerSlab' : 'region'
     spec = { ...items, name: `${label} + ${mcol} wise`, columns: [f, 'category', 'item', 'customer', 'qty', 'amount', 'margin'], groupBy: f, thenBy: [mcol] }
@@ -267,6 +276,7 @@ export function SalesPerformancePage() {
     <div className="report sales-perf">
       <PageHeader title="Sales Performance" subtitle={<><ScopeBadge /> <span className="muted">Targets, who sold the most, where the revenue came from and what each type of customer buys. Net sales before VAT.</span></>}
         actions={<>
+          <SalesProfitBtn view="salesman" {...(usesPeriod ? { from, to } : {})} />
           {exportBtn}
           <Btn icon={<Printer size={16} />} onClick={() => window.print()}>Print</Btn>
           <Btn icon={<Wand2 size={16} />} variant="primary" onClick={() => builderLink(spec)} data-testid="sp-builder">Open in report builder</Btn>
@@ -285,6 +295,7 @@ export function SalesPerformancePage() {
         {tab === 'customers' && <label className="tf"><span>Group customers by</span><select value={dim} onChange={e => setDim(e.target.value as CustomerDim)} data-testid="sp-dim">{CUSTOMER_DIMS.map(x => <option key={x.id} value={x.id}>{x.label}</option>)}</select></label>}
       </div>
       {body}
+      {hidden && ['leaders', 'areas', 'customers'].includes(tab) && <p className="rv-restricted muted" role="note" data-testid="sp-restricted">{tAria(RESTRICTED)}: {tAria(RESTRICTED_NOTE)}</p>}
       <div className="card table-card" data-testid="sp-table">
         <DataTable tools cols={cols} rows={rows} caption={TABS.find(x => x.id === tab)!.label} highlight={tab === 'leaders' ? r => r.rank === 1 && r.net > 0 : undefined}
           onRowClick={tab === 'base' ? r => openDrawer({ kind: 'party', type: 'customers', id: r._id }) : undefined}

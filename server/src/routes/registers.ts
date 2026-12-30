@@ -217,9 +217,11 @@ export async function registerRoutes(app: FastifyInstance) {
     if (q.branchId && !canBranch(p, q.branchId)) throw badRequest('You do not work in that branch.')
     const types = registerTypes(p, side)
     if (!types.length) throw forbidden('Your role cannot open any document of this register.')
-    if (q.type && !types.some(t => t.id === q.type)) throw badRequest('That document type is not in this register, or your role cannot open it.')
+    // 30 Dec: one type, or several with commas (invoices and returns, the view a register opens on)
+    const asked = q.type ? q.type.split(',') : []
+    if (asked.some(a => !types.some(t => t.id === a))) throw badRequest('That document type is not in this register, or your role cannot open it.')
     const prices = seesPrices(p)
-    const pick = q.type ? types.filter(t => t.id === q.type) : types
+    const pick = asked.length ? types.filter(t => asked.includes(t.id)) : types
     const sqlOf = TYPE_SQL(p)
     return withCompany(db, p.companyId, async tx => {
       const union = pick.map(t => sqlOf[t.id]).join('\n UNION ALL ')
