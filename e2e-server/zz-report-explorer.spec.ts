@@ -73,6 +73,23 @@ test('preview, then each file; the closed preview leaves the report as it was', 
   await expect(page.getByTestId('fs-tab-trial-balance')).toHaveAttribute('aria-selected', 'true')
 })
 
+test('WhatsApp: the report goes as a PDF, from the report and from the preview; a role that may not export has no button', async ({ page }) => {
+  await page.addInitScript(() => { window.open = u => { (window as never as { wa: string }).wa = String(u); return null } })
+  await signIn(page, 'layla'); await open(page, 'lib-stock-stock-by-location')
+  await expect(page.locator('.xp-sheet').getByRole('table').first()).toBeVisible({ timeout: 20_000 })
+  await page.getByTestId('xp-whatsapp').click()
+  await expect(page.getByTestId('wa-attach-pdf')).toBeChecked(); await expect(page.getByTestId('wa-attach')).not.toBeChecked()
+  await page.getByTestId('wa-phone').fill('+971 50 123 4567')
+  const [d] = await Promise.all([page.waitForEvent('download'), page.getByTestId('wa-send').click()])
+  expect(d.suggestedFilename()).toMatch(/^Stock-by-Location-.*\.pdf$/); expect(readFileSync(await d.path()).subarray(0, 5).toString()).toBe('%PDF-')
+  expect(await page.evaluate(() => (window as never as { wa: string }).wa)).toContain('https://wa.me/971501234567?text=')
+  await page.getByTestId('xp-preview').click(); await page.getByTestId('xp-save-whatsapp').click()
+  await expect(page.getByTestId('report-wa-popup')).toBeVisible()
+  await page.context().clearCookies(); await signIn(page, 'aisha'); await page.reload()
+  await expect(page.getByTestId('xp-title')).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByTestId('xp-export')).toBeVisible(); await expect(page.getByTestId('xp-whatsapp')).toHaveCount(0)
+})
+
 test('each role sees the reports the library lets it open, and no other', async ({ page }) => {
   const seen: Record<string, number> = {}
   for (const who of ['layla', 'arjun', 'aisha', 'yousuf']) {
@@ -113,4 +130,33 @@ test('on a phone the folders open over the report and close when one is chosen',
   await page.getByTestId('xp-show').click(); await expect(page.getByTestId('xp-side')).toBeVisible()
   await page.getByTestId('xp-hide').click()
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
+})
+
+test('neat: filters and table share their edges, headings stand over their figures, no column is cut off', async ({ page }) => {
+  await signIn(page, 'layla')
+  for (const id of ['lib-accounts-accounts-receivable', 'lib-selling-customer-wise-sales', 'mis-item', 'lib-accounts-general-ledger', 'lib-stock-stock-value-and-valuation']) {
+    await open(page, id)
+    await expect(page.locator('.xp-sheet').getByRole('table').first()).toBeVisible({ timeout: 20_000 })
+    await expect.poll(() => page.evaluate(() => {
+      const sheet = document.querySelector('.xp-sheet')!, b = sheet.getBoundingClientRect(), bad: string[] = []
+      for (const e of sheet.querySelectorAll('.toolbar, .sr-filters, .mis-filters, .table-card')) { const r = e.getBoundingClientRect(); if (r.width && (Math.abs(r.left - b.left) > 1 || Math.abs(r.right - b.right) > 1)) bad.push(e.className) }
+      for (const w of sheet.querySelectorAll('.table-wrap')) {
+        if (w.scrollWidth > w.clientWidth + 2) bad.push(`cut ${w.scrollWidth - w.clientWidth}`)
+        const t = w.querySelector('table')!, row = t.tBodies[0]?.rows[0], head = t.tHead?.rows[0]
+        if (row && head && row.cells.length === head.cells.length) [...head.cells].forEach((h, i) => { if (getComputedStyle(h).textAlign !== getComputedStyle(row.cells[i]!).textAlign) bad.push(h.textContent ?? '') })
+      }
+      return bad
+    }), { message: id }).toEqual([])
+  }
+})
+
+test('in Arabic on a phone the preview shows the page, not an empty sheet', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await signIn(page, 'layla'); await open(page)
+  await page.evaluate(() => { const k = 'qanat.prefs'; localStorage.setItem(k, JSON.stringify({ ...JSON.parse(localStorage.getItem(k) ?? '{}'), lang: 'ar' })) })
+  await open(page, 'lib-stock-stock-by-location'); await page.reload()
+  await expect(page.locator('html')).toHaveAttribute('dir', 'rtl')
+  await page.getByTestId('xp-preview').click()
+  const sheet = page.locator('.xp-paper'), paper = page.getByTestId('xp-paper')
+  await expect.poll(async () => { const a = await sheet.boundingBox(), b = await paper.boundingBox(); return a && b ? Math.round(Math.abs(a.x - b.x) + Math.abs(a.width - b.width)) : 999 }).toBeLessThanOrEqual(2)
 })

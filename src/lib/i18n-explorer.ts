@@ -25,4 +25,17 @@ export const EXPLORER_AR: Record<string, string> = {
   'Exported {name}.': 'تم تصدير {name}.',
   'This report is long. Choose "Save as PDF" as the printer to save every row.': 'هذا التقرير طويل. اختر "حفظ بصيغة PDF" كطابعة لحفظ كل السطور.',
   'The PDF could not be made. Use Print and choose Save as PDF.': 'تعذّر إنشاء ملف PDF. استخدم الطباعة واختر حفظ بصيغة PDF.',
+  // the WhatsApp popup of a report
+  'Send "{name}" on WhatsApp': 'إرسال "{name}" عبر واتساب',
+  'Send on WhatsApp': 'إرسال عبر واتساب',
+  'To (mobile with country code, or leave blank to choose in WhatsApp)': 'إلى (رقم الجوال مع رمز الدولة، أو اتركه فارغاً للاختيار في واتساب)',
+  'Attach the report as an Excel file': 'إرفاق التقرير كملف Excel',
+  'Attach the report as a PDF file': 'إرفاق التقرير كملف PDF',
+  'preparing…': 'جارٍ التجهيز…',
+  'Open WhatsApp': 'فتح واتساب',
+  'On a phone or tablet the file goes straight into the chat. On a computer WhatsApp opens with the message and the file is downloaded for you to attach.': 'على الهاتف أو الجهاز اللوحي يذهب الملف مباشرة إلى المحادثة. وعلى الكمبيوتر يفتح واتساب مع الرسالة ويُنزَّل الملف لترفقه.',
+  'For a PDF, click Export, then PDF, and choose Save as PDF.': 'للحصول على PDF اضغط تصدير ثم PDF واختر حفظ بصيغة PDF.',
+  'WhatsApp opened with the summary.': 'فُتح واتساب مع الملخّص.',
+  'WhatsApp opened with the summary. {file} is downloaded: attach it in the chat.': 'فُتح واتساب مع الملخّص. تم تنزيل {file}: أرفقه في المحادثة.',
+  'WhatsApp opened with the summary. {a} and {b} are downloaded: attach them in the chat.': 'فُتح واتساب مع الملخّص. تم تنزيل {a} و{b}: أرفقهما في المحادثة.',
 }

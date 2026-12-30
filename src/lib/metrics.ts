@@ -1,6 +1,7 @@
 import { dealValue, deliveredLines, invoiceBalance, key, lowStock, stockAsOf, stockLineValue, transitLines, whInScope, VAT_RATE, type Index } from './engine'
 import { stageProb } from './stages'
 import { addDays, daysBetween, round2 } from './util'
+import { profitLines } from '../reports/mis/profit'
 
 const ON_SERVER = (import.meta as { env?: { VITE_SERVER?: string } }).env?.VITE_SERVER === '1'
 
@@ -18,33 +19,41 @@ export function fmtByUnit(units: [string, number][], fmt: (n: number) => string 
   return units.length > 3 ? `${shown} · +${units.length - 3} more units` : shown
 }
 
+/** Sales, cost and gross profit from the posted invoice lines (credit notes taken off): the same lines as Sales Profitability.
+ *  A line whose goods have not gone out has no cost yet: it counts in the sales and stays out of the margin. */
+export function salesFromLines(idx: Index, from: string, to: string, branch = 'all') {
+  let revenue = 0, costed = 0, cogs = 0
+  const orders = new Set<string>(), byCat = new Map<string, { revenue: number; costed: number; margin: number }>()
+  for (const l of profitLines(idx)) {
+    if (!l.sku || l.date < from || l.date > to || (branch !== 'all' && l.branchId !== branch)) continue
+    if (l.kind === 'sale') orders.add(l.invoiceId)
+    const cat = idx.items.get(l.sku)?.category ?? 'Other', e = byCat.get(cat) ?? { revenue: 0, costed: 0, margin: 0 }
+    revenue += l.net; e.revenue += l.net
+    if (l.cost != null) { costed += l.net; cogs += l.cost; e.costed += l.net; e.margin += l.net - l.cost }
+    byCat.set(cat, e)
+  }
+  return { revenue: round2(revenue), cogs: round2(cogs), margin: round2(costed - cogs), pct: costed ? (costed - cogs) / costed : 0, orders: orders.size, byCat }
+}
 /** Company-level figures shared by Insights and the role dashboards. Everything comes from the posted records. */
 export function salesBetween(idx: Index, from: string, to: string, branch = 'all') {
+  // On the server a sale is the tax invoice (a direct invoice has no sales order), with the cost its own goods posted.
+  // The demo keeps reading its sales orders as before.
+  if (ON_SERVER) return salesFromLines(idx, from, to, branch)
   const whs = new Set(whInScope(idx, branch, 'all').map(w => w.id))
   const cost = new Map<string, number>()
   for (const m of idx.sorted) if (m.kind === 'ISSUE') cost.set(m.refNo + '|' + m.sku, idx.movCost.get(m.id) ?? 0)
   let revenue = 0, cogs = 0, orders = 0
-  const byCat = new Map<string, { revenue: number; margin: number }>()
+  const byCat = new Map<string, { revenue: number; costed: number; margin: number }>()
   const add = (sku: string, r: number, c: number) => {
     revenue += r; cogs += c
-    const cat = idx.items.get(sku)?.category ?? 'Other'; const e = byCat.get(cat) ?? { revenue: 0, margin: 0 }
-    e.revenue += r; e.margin += r - c; byCat.set(cat, e)
+    const cat = idx.items.get(sku)?.category ?? 'Other'; const e = byCat.get(cat) ?? { revenue: 0, costed: 0, margin: 0 }
+    e.revenue += r; e.costed += r; e.margin += r - c; byCat.set(cat, e)
   }
   for (const so of idx.data.salesOrders) {
     if (!whs.has(so.wh)) continue
     const ls = deliveredLines(so).filter(l => l.date >= from && l.date <= to)
     if (ls.length) orders++
     for (const l of ls) add(l.sku, l.qty * l.price, l.qty * (cost.get(l.no + '|' + l.sku) ?? 0))
-  }
-  // On the server a sale is the tax invoice (a direct invoice has no sales order), and its cost is what the delivery
-  // took out of stock. The demo keeps reading its sales orders as before.
-  if (ON_SERVER) {
-    for (const inv of idx.data.invoices) {
-      if (inv.opening || inv.date < from || inv.date > to || (branch !== 'all' && inv.branchId !== branch) || !inv.lines?.length) continue
-      orders++
-      for (const l of inv.lines) add(l.sku, l.qty * l.price, 0)
-    }
-    for (const m of idx.sorted) if (m.kind === 'ISSUE' && m.docType === 'SO' && m.date >= from && m.date <= to && whs.has(m.wh)) add(m.sku, 0, -m.qty * (m.unitCost || idx.movCost.get(m.id) || 0))
   }
   // returns reverse revenue and cost of goods in the period they come back
   for (const r of idx.data.salesReturns ?? []) {

@@ -101,6 +101,17 @@ test('BR-111: filters by type, status, party, text anywhere, amount, item, and t
   assert.equal((await get(`/api/registers/sales?${P}&type=purchase_bill`, OWN)).statusCode, 400)
 })
 
+test('30 Dec: several types at once, the invoices and returns a register opens on, and none the role may not open', async () => {
+  const both = await ok(get(`/api/registers/sales?${P}&type=sales_invoice,credit_note`, OWN)), all = await ok(get(`/api/registers/sales?${P}`, OWN))
+  const want = all.rows.filter((x: Row) => ['sales_invoice', 'credit_note'].includes(x.type)).map((x: Row) => x.id)
+  assert.ok(want.includes(inv.id)); assert.deepEqual(both.rows.map((x: Row) => x.id), want)
+  assert.equal(both.types.length, all.types.length)
+  const buys = await ok(get(`/api/registers/purchase?${P}&type=purchase_bill,purchase_return`, FIN))
+  assert.ok(buys.rows.some((x: Row) => x.id === bill.id) && buys.rows.every((x: Row) => ['purchase_bill', 'purchase_return'].includes(x.type)))
+  assert.equal((await get(`/api/registers/sales?${P}&type=sales_invoice,purchase_bill`, OWN)).statusCode, 400)
+  assert.equal((await get(`/api/registers/purchase?${P}&type=goods_receipt,purchase_bill`, WH)).statusCode, 400)
+})
+
 test('BR-111: the purchase register lists orders, receipts, bills and payments with their links', async () => {
   const r = await ok(get(`/api/registers/purchase?${P}`, FIN))
   assert.deepEqual(r.types.map((t: Row) => t.id), ['material_request', 'rfq', 'purchase_order', 'goods_receipt', 'purchase_bill', 'purchase_return', 'landed_voucher', 'supplier_payment', 'supplier_advance'])

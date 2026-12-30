@@ -30,7 +30,7 @@ const pic = async (page: Page, name: string, at?: string) => {
 const panel = async (page: Page, spec: object, at = 'sales/orders') => { await page.goto('about:blank'); await page.goto(`/?panel=${encodeURIComponent(JSON.stringify(spec))}#/${at}`); await ready(page); await expect(page.locator('.drawer-head').last()).toBeVisible() }
 const screen = async (page: Page, at: string) => { await page.goto('about:blank'); await page.goto(`/#/${at}`); await ready(page) }
 const inRegister = async (page: Page, side: string, type: string, no: string) => {
-  await screen(page, `${side}/register`); await page.getByTestId(`reg-tab-${type}`).click()
+  await screen(page, `${side}/register/all`); await page.getByTestId(`reg-tab-${type}`).click()
   const row = page.getByTestId('reg-table').getByRole('row', { name: new RegExp(no) }).first(); await expect(row).toBeVisible(); return row
 }
 test.beforeEach(() => forgetBranches())

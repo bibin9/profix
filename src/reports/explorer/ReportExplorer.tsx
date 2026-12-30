@@ -3,9 +3,9 @@
    screen with its filters, drawn as a plain report (explorer.css leaves out its cards, charts and buttons). Preview shows
    it on paper and saves it as PDF, Excel, CSV or HTML. The folders slide away and come back without closing the report. */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Eye, FileText, PanelLeftClose, PanelLeftOpen, Search, X } from 'lucide-react'
+import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Eye, FileText, MessageCircle, PanelLeftClose, PanelLeftOpen, Search, X } from 'lucide-react'
 import { AtScreen, useApp, type Route } from '../../lib/store'
-import { isRtl, t } from '../../lib/i18n'
+import { isRtl, t, tAttr } from '../../lib/i18n'
 import { cx, fmtDate, fmtRange } from '../../lib/util'
 import { ls } from '../../lib/tenants'
 import { holdAddress, replaceScreen } from '../../lib/backTrail'
@@ -24,6 +24,7 @@ import { useReportAccess } from '../mis/access'
 import { seen } from '../savedReportList'
 import { explorerFolders, type FolderId, type XReport } from './folders'
 import { ReportPreview, useSaveReport } from './ReportPreview'
+import { ReportWaPopup, type WaReport } from '../../components/ReportShare'
 import './explorer.css'
 
 const HOME = '#/reports/report-explorer'
@@ -127,6 +128,23 @@ export function ReportExplorer({ draw }: { draw: (route: Route) => ReactNode }) 
 
   /* ---- the report as tables, for the preview and the files ---- */
   const pane = useRef<HTMLDivElement>(null)
+  // a table wider than the page is set tighter, names on two lines, so its last column is seen without scrolling
+  useEffect(() => {
+    const el = pane.current
+    if (!el) return
+    let at = 0, was = 0
+    const fit = () => { for (const b of el.querySelectorAll<HTMLElement>('.table-wrap')) {
+      b.removeAttribute('data-tight')
+      if (!b.clientWidth || b.scrollWidth <= b.clientWidth + 1) continue
+      // only long names go on two lines: a number, a date or a document number stays whole
+      for (const c of b.querySelectorAll('tbody td:not(.num)')) c.toggleAttribute('data-long', (c.textContent?.length ?? 0) > 16)
+      b.setAttribute('data-tight', '')
+    } }
+    const soon = () => { cancelAnimationFrame(at); at = requestAnimationFrame(fit) }
+    const seen = new MutationObserver(soon), size = new ResizeObserver(() => { if (el.clientWidth !== was) { was = el.clientWidth; soon() } })
+    seen.observe(el, { childList: true, subtree: true, characterData: true }); size.observe(el)
+    return () => { cancelAnimationFrame(at); seen.disconnect(); size.disconnect() }
+  }, [report?.id])
   const own = usePageExportOverride()
   const read = useCallback((): ShareReport => {
     // a list shown 50 rows at a time gives every row, as when it prints
@@ -148,7 +166,8 @@ export function ReportExplorer({ draw }: { draw: (route: Route) => ReactNode }) 
     } finally { window.dispatchEvent(new Event('afterprint')) }
   }, [own, report, prefs.branch, idx])
   const [preview, setPreview] = useState<ShareReport | null>(null)
-  const { save, busy } = useSaveReport()
+  const { save, busy, wa } = useSaveReport()
+  const [sending, setSending] = useState<WaReport | null>(null)
   const withRows = (go: (r: ShareReport) => void) => {
     const r = read()
     if (!r.tables.length) { toast('err', 'There is nothing to export on this screen yet. Change the filters so it shows some rows.'); return }
@@ -186,13 +205,15 @@ export function ReportExplorer({ draw }: { draw: (route: Route) => ReactNode }) 
         {report && <div className="xp-acts">
           <Btn variant="primary" icon={<Eye size={16} />} onClick={() => withRows(setPreview)} data-testid="xp-preview">{t('Preview')}</Btn>
           <ExportMenu formats={formats} onPick={f => withRows(r => void save(f, r))} testid="xp-export" />
+          {can('reports', 'export') && <Btn className="btn-wa" icon={<MessageCircle size={16} />} onClick={() => withRows(r => setSending(wa(r)))} title={tAttr('Send on WhatsApp')} aria-label="WhatsApp" data-testid="xp-whatsapp">WhatsApp</Btn>}
           <FullViewButton testid="xp-full" /></div>}
       </header>}
       {busy && <p className="xp-busy" role="status">{t('Making the PDF…')}</p>}
       {report ? <div className="xp-sheet" ref={pane} data-testid="xp-sheet"><Sheet key={`${report.id}:${turn}`} r={report} draw={draw} /></div>
         : <EmptyState art="search" title={id ? 'No access' : 'Choose a report'}>{t(id ? 'This report is not open to your role, or is no longer there. Choose another from the folders.' : 'Open a folder and choose a report. It fills this side of the page, ready to preview, print or export.')}</EmptyState>}
     </section>
-    {preview && report && <ReportPreview r={preview} formats={formats} onClose={() => setPreview(null)} />}
+    {preview && report && <ReportPreview r={preview} formats={formats} onWhatsApp={can('reports', 'export') ? () => setSending(wa(preview)) : undefined} onClose={() => setPreview(null)} />}
+    {sending && <ReportWaPopup of={sending} onClose={() => setSending(null)} />}
   </div>
 }
 export default ReportExplorer
