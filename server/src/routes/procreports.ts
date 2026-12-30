@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify'
+import { plainOf } from '../../../src/lib/richText.js'
 import { z } from 'zod'
 import { withCompany, type Tx } from '../db.js'
 import { requirePerm, canBranch, badRequest, type Principal } from '../access.js'
@@ -243,7 +244,7 @@ export async function procReportRoutes(app: FastifyInstance) {
              LEFT JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku LEFT JOIN account a ON a.company_id=l.company_id AND a.code=l.account
              LEFT JOIN goods_receipt g ON g.company_id=l.company_id AND g.id=l.receipt_id LEFT JOIN purchase_order o ON o.company_id=b.company_id AND o.id=COALESCE(l.po_id, b.po_id)
             WHERE l.company_id=$1 AND l.bill_id = ANY($2) AND ($3::text IS NULL OR l.sku=$3) AND ($4::text IS NULL OR i.category=$4)
-            ORDER BY b.doc_date, b.doc_no, l.line_no`, [p.companyId, billIds, q.sku ?? null, q.category ?? null])).rows
+            ORDER BY b.doc_date, b.doc_no, l.line_no`, [p.companyId, billIds, q.sku ?? null, q.category ?? null])).rows.map(l => ({ ...l, description: plainOf(l.description as string | null) }))
       }
       return { from: q.from, to: q.to, rows, totals, lines,
         control: { bills: f2(billTotal), postedAp: f2(posted), difference: f2(posted.minus(billTotal)) } }

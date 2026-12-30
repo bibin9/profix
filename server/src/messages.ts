@@ -12,7 +12,7 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { withCompany, withTx, type Db, type Tx } from './db.js'
 import type { Principal } from './access.js'
 import { crmSql } from './crmAccess.js'
-import { mailErrorText, mailReady, mailSettings, sendMail } from './mail.js'
+import { mailBody, mailErrorText, mailReady, mailSettings, sendMail } from './mail.js'
 import { WA_OPTED_OUT, WaError, sendWhatsApp, waMobile, waReady, waSettings, type WaFile, type WaTemplate } from './whatsapp.js'
 
 export type Channel = 'Email' | 'WhatsApp'
@@ -175,7 +175,7 @@ export async function sendMessages(db: Db, companyId: string, only?: string): Pr
     else try {
       if (m.channel === 'Email') {
         const link = m.marketing ? stopLink({ base_url: m.base_url, token: m.token! }) : ''
-        const r = await sendMail(got!.mail, { to: [m.address], subject: m.subject, text: m.body + (link ? footer(got!.company, link, /[\u0600-\u06FF]/.test(m.body)) : ''),
+        const r = await sendMail(got!.mail, { to: [m.address], subject: m.subject, ...mailBody(m.body, link ? footer(got!.company, link, /[\u0600-\u06FF]/.test(m.body)) : ''),
           ...(link ? { noCopy: true, headers: { 'List-Unsubscribe': `<${link}>`, ...(link.startsWith('https:') ? { 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' } : {}) } } : {}) })
         provider = r.messageId || null
       } else provider = await sendWhatsApp(got!.wa, m.address, { ...(m.template ? { template: m.template } : { text: m.body }), file: m.file })

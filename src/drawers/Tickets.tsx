@@ -19,6 +19,8 @@ import { ItemOptions } from '../components/LazyOptions'
 import { Attachments } from '../components/Attachments'
 import { History } from '../components/Approvals'
 import { Badge, Btn, Drawer, Field, KV, Modal, Section } from '../components/ui'
+import { RichText, RichView } from '../components/RichText'
+import { toPlain } from '../lib/richText'
 import { Actions } from './common'
 
 /** What each step asks for, in one popup. */
@@ -71,13 +73,13 @@ export function TicketView({ id }: { id: string }) {
       ...(t.serial ? [['Serial number', `${t.serial} · ${t.warrantyNote}`] as [string, string]] : [])]} />
     {(t.invoiceId || t.orderId || t.serviceCallId) && <p className="small" data-testid="tk-links">{tr('About')}: {[t.invoiceId && <span key="i">{tr('Invoice')} {opens('invoice', t.invoiceId, t.invoiceNo, can('sales', 'view') || can('finance', 'view'))}</span>, t.orderId && <span key="o">{tr('Sales order')} {opens('so', t.orderId, t.orderNo, can('sales', 'view'))}</span>,
       t.serviceCallId && <span key="s">{tr('Service call')} {opens('service', t.serviceCallId, t.serviceCallNo, can('projects', 'view'))}</span>].filter(Boolean).flatMap((x, i) => (i ? [' · ', x] : [x]))}</p>}
-    {t.details && <Section title="Details"><p className="pre-wrap">{t.details}</p></Section>}
+    {t.details && <Section title="Details"><RichView text={t.details} /></Section>}
     {(t.resolution || t.rating || t.feedback) && <Section title={t.status === 'Cancelled' ? 'Why it was cancelled' : isOpenTicket(t) ? 'What was done before' : 'How it ended'}><div data-testid="tk-outcome">
       {t.result && <p><b>{tr(t.result)}</b>{t.resolvedAt && <span className="muted small"> · {companyWhen(t.resolvedAt)} · {tr(met ? 'in time' : 'after its time')}</span>}</p>}<p className="pre-wrap">{t.resolution}</p>
       {(t.rating || t.feedback) && <p>{t.rating && <Stars n={t.rating} />} {t.feedback && <q>{t.feedback}</q>}</p>}</div></Section>}
     <Section title="Notes" actions={can('crm', 'create') ? <Btn size="sm" icon={<MessageSquare size={14} />} onClick={() => openDrawer({ kind: 'message-new', about: { kind: 'customer', id: t.customerId } })} data-testid="tk-message">Write to the customer</Btn> : undefined}>
-      {t.canNote && <div className="note-add"><textarea rows={2} maxLength={2000} value={note} onChange={e => setNote(e.target.value)} placeholder={tr('What happened, for your colleagues')} aria-label={tr('New note')} data-testid="tk-note" />{note.trim() && <Btn size="sm" variant="primary" disabled={busy} onClick={() => void addNote()} data-testid="tk-note-save">Add note</Btn>}</div>}
-      {t.notes.length ? <ul className="plain note-list" data-testid="tk-notes">{t.notes.map(n => <li key={n.id}><div className="pre-wrap">{n.body}</div><div className="muted small">{n.by} · {companyWhen(n.at)}</div></li>)}</ul> : !t.canNote && <p className="muted small">{tr('No notes.')}</p>}
+      {t.canNote && <div className="note-add"><RichText rows={2} maxLength={2000} value={note} onChange={setNote} placeholder={tr('What happened, for your colleagues')} aria-label={tr('New note')} data-testid="tk-note" />{toPlain(note).trim() && <Btn size="sm" variant="primary" disabled={busy} onClick={() => void addNote()} data-testid="tk-note-save">Add note</Btn>}</div>}
+      {t.notes.length ? <ul className="plain note-list" data-testid="tk-notes">{t.notes.map(n => <li key={n.id}><RichView text={n.body} /><div className="muted small">{n.by} · {companyWhen(n.at)}</div></li>)}</ul> : !t.canNote && <p className="muted small">{tr('No notes.')}</p>}
     </Section>
     <Attachments docType="ticket" docId={t.id} canAdd={can('crm', 'create')} />
     <History key={t.version} docId={t.id} kind="ticket" />
@@ -126,7 +128,7 @@ function Form({ t, preset }: { t: TicketFull | null; preset?: TicketPreset }) {
       <Field label="Subject *" wide><input value={f.subject} maxLength={200} onChange={e => set({ subject: e.target.value })} placeholder={tr('e.g. Two LED panels flicker')} data-testid="tk-subject" /></Field>
       <Field label="Category *"><WrapSelect value={f.category} onChange={e => (e.target.value === '__new__' ? setAdding('category') : set({ category: e.target.value }))} data-testid="tk-category"><option value="">{tr('Choose…')}</option>{manager && <option value="__new__">{tr('+ New category')}</option>}{cats.map(c => <option key={c.id} value={c.id}>{tr(c.label)}</option>)}</WrapSelect></Field>
       <Field label="Priority *" hint={hours ? tf('To be resolved within {time}', { time: hours[f.priority] >= 48 ? tCount(Math.round(hours[f.priority] / 24), 'day', 'days') : tCount(hours[f.priority], 'hour', 'hours') }) : undefined}><select value={f.priority} onChange={e => set({ priority: e.target.value as TicketPriority })} data-testid="tk-priority">{TICKET_PRIORITIES.map(p => <option key={p} value={p}>{tr(p)}</option>)}</select></Field>
-      <Field label="Details" wide><textarea rows={3} maxLength={4000} value={f.details} onChange={e => set({ details: e.target.value })} data-testid="tk-details" /></Field>
+      <Field label="Details" wide><RichText rows={3} maxLength={4000} value={f.details} onChange={details => set({ details })} data-testid="tk-details" /></Field>
       <Field label="Invoice"><WrapSelect value={f.invoiceId} disabled={!f.customerId} onChange={e => set({ invoiceId: e.target.value })} data-testid="tk-invoice">{doc(mine?.invoices, f.invoiceId, t?.invoiceId, t?.invoiceNo)}</WrapSelect></Field>
       <Field label="Sales order"><WrapSelect value={f.orderId} disabled={!f.customerId} onChange={e => set({ orderId: e.target.value })} data-testid="tk-order">{doc(mine?.orders, f.orderId, t?.orderId, t?.orderNo)}</WrapSelect></Field>
       <Field label="Serial number" hint={w ? <span className={w.covered ? 'ok-text' : 'warn-text'} data-testid="tk-warranty">{tr(w.note)}</span> : tr('Checks the warranty')}><input value={f.serial} maxLength={60} onChange={e => set({ serial: e.target.value })} data-testid="tk-serial" /></Field>

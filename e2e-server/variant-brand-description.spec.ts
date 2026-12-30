@@ -96,7 +96,7 @@ test('Owner: a new common description reaches every variant but the one with its
   await open(page, '/inventory/variants')
   await page.getByTestId('var-template').selectOption(FAM)
   await page.getByTestId('var-edit-family').click()
-  await expect(dr(page).getByTestId('item-desc')).toHaveValue(DESC)
+  await expect(dr(page).getByTestId('item-desc')).toHaveText(DESC)
   await expect(dr(page)).toContainText('every variant starts with it')
   await dr(page).getByTestId('item-desc').fill(NEWDESC)
   await shot(page, 'v05-owner-edit-common-details')
@@ -108,7 +108,7 @@ test('Owner: a new common description reaches every variant but the one with its
   await closeAll(page)
   await page.getByTestId('var-list').getByText(plain, { exact: true }).click()
   await dr(page).getByTestId('item-edit-btn').click()
-  await expect(dr(page).getByTestId('item-desc')).toHaveValue(NEWDESC); await expect(dr(page).getByTestId('item-brand')).toHaveValue('Philips')
+  await expect(dr(page).getByTestId('item-desc')).toHaveText(NEWDESC); await expect(dr(page).getByTestId('item-brand')).toHaveValue('Philips')
   await shot(page, 'v06-owner-edit-one-variant')
 })
 

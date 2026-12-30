@@ -8,6 +8,7 @@
 import nodemailer from 'nodemailer'
 import type { Tx } from './db.js'
 import { openKey } from './ask.js'
+import { isRich, richHtml, toPlain } from '../../src/lib/richText.js'
 
 export interface MailSettingsRow {
   enabled: boolean; host: string; port: number; secure: boolean; username: string; passwordEnc: string | null; passHint: string | null
@@ -28,9 +29,16 @@ export const mailReady = (s: MailSettingsRow) => s.enabled && !!s.host && !!s.fr
 
 export const EMAIL_RE = /^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/
 
-export interface OutMail { to: string[]; cc?: string[]; subject: string; text: string; attachment?: { filename: string; content: Buffer }; /** a report's files, each with its own type */ files?: { filename: string; content: Buffer; contentType: string }[]
+export interface OutMail { to: string[]; cc?: string[]; subject: string; text: string; /** the same message with its bold words and lists, when it has any */ html?: string; attachment?: { filename: string; content: Buffer }; /** a report's files, each with its own type */ files?: { filename: string; content: Buffer; contentType: string }[]
   /** Campaigns: the opt-out headers, and no blind copy of each one to the company's own mailbox. */
   headers?: Record<string, string>; noCopy?: boolean }
+
+/** A message as it was written (lib/richText): its words, and an HTML copy only when something in it is formatted, so a plain email
+ *  stays a plain one. `foot`: plain lines under it. */
+export function mailBody(body: string, foot = ''): { text: string; html?: string } {
+  const arabic = /[\u0600-\u06FF]/.test(body)
+  return { text: toPlain(body) + foot, ...(isRich(body) ? { html: `<div${arabic ? ' dir="rtl"' : ''} style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#1f2933">${richHtml(body)}${foot ? `<div style="color:#6b7280;font-size:12px">${richHtml(foot)}</div>` : ''}</div>` } : {}) }
+}
 
 /** Send one email through the company's account. Throws with the mail server's own words when it refuses. */
 export async function sendMail(s: MailSettingsRow, m: OutMail): Promise<{ messageId: string }> {
@@ -43,7 +51,7 @@ export async function sendMail(s: MailSettingsRow, m: OutMail): Promise<{ messag
   })
   const from = s.fromName ? { name: s.fromName, address: s.fromEmail } : s.fromEmail
   const info = await t.sendMail({
-    from, to: m.to, ...(m.cc?.length ? { cc: m.cc } : {}), subject: m.subject, text: m.text,
+    from, to: m.to, ...(m.cc?.length ? { cc: m.cc } : {}), subject: m.subject, text: m.text, ...(m.html ? { html: m.html } : {}),
     ...(s.replyTo ? { replyTo: s.replyTo } : {}), ...(s.bcc && !m.noCopy ? { bcc: s.bcc } : {}), ...(m.headers ? { headers: m.headers } : {}),
     ...(m.attachment ? { attachments: [{ filename: m.attachment.filename, content: m.attachment.content, contentType: 'application/pdf' }] } : m.files?.length ? { attachments: m.files } : {}),
   })

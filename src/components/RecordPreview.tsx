@@ -4,6 +4,8 @@ import { createPortal } from 'react-dom'
 import { Info, X, ExternalLink, PanelRightOpen } from 'lucide-react'
 import './recordPreview.css'
 import { ItemInsight, type InsightMode } from './ItemInsight'
+import { RichView } from './RichText'
+import { toPlain } from '../lib/richText'
 import { useApp } from '../lib/store'
 import { t } from '../lib/i18n'
 import { cx, fmtAED, fmtDate, fmtQty } from '../lib/util'
@@ -373,7 +375,7 @@ function PreviewCard({ c, ctx, cache, server, onDetails }: { c: Card; ctx: Previ
 }
 
 function CardBody({ rec, server, onDetails, viewRef }: { rec: RecordPreview; server: boolean; onDetails: () => void; viewRef: React.RefObject<(HTMLButtonElement & HTMLAnchorElement) | null> }) {
-  const desc = shortText(rec.description)
+  const desc = shortText(rec.description && toPlain(rec.description))
   // client, 18 Dec: View details on an item's card opens the item in a new tab (from the item finder, a popup, the side
   // panel could not show over it). Other records keep the details panel.
   const itemTab = rec.open?.kind === 'item' && typeof location !== 'undefined' ? panelHref(rec.open as { kind: string } & Record<string, unknown>, { href: location.href, hash: location.hash }) : null
@@ -415,7 +417,7 @@ export function RecordSummary({ kind, id, testid }: { kind: RecKind; id: string;
         <span className="rp-sub"><span className="rp-code">{rec.code}</span><span className={`rp-status rp-st-${rec.status.tone}`}>{t(rec.status.label)}</span></span>
       </div>
     </div>
-    {rec.description && <p className="rp-full-desc">{rec.description}</p>}
+    {rec.description && <RichView className="rp-full-desc" text={rec.description} />}
     {rec.sections.map(sec => <section key={sec.id} className="rp-sec" data-testid={testid ? `${testid}-${sec.id}` : undefined}>
       <h3>{t(sec.title)}</h3>
       {sec.rows.length ? <dl className="rp-rows">{sec.rows.map((f, i) => <div key={f.label + i}><dt>{t(f.label)}</dt><dd><Value f={f} /></dd></div>)}</dl> : null}
@@ -454,7 +456,7 @@ function DetailsPanel({ p, ctx, cache, server, onOpenFull }: { p: Panel; ctx: Pr
       <div className="rp-panel-body">
         {!res.ok && <Message reason={res.reason} retry={retry} testid="rp-panel-error" />}
         {rec && <>
-          {rec.description && <section className="rp-sec" aria-labelledby="rp-sec-desc-h"><h3 id="rp-sec-desc-h">{t('Description')}</h3><p className="rp-full-desc" data-testid="rp-full-desc">{rec.description}</p></section>}
+          {rec.description && <section className="rp-sec" aria-labelledby="rp-sec-desc-h"><h3 id="rp-sec-desc-h">{t('Description')}</h3><RichView className="rp-full-desc" testid="rp-full-desc" text={rec.description} /></section>}
           {rec.sections.map(s => <section key={s.id} id={`rp-sec-${s.id}`} className="rp-sec" data-testid={`rp-sec-${s.id}`} aria-labelledby={`rp-sec-${s.id}-h`}>
             <h3 id={`rp-sec-${s.id}-h`}>{t(s.title)}</h3>
             {s.rows.length ? <dl className="rp-rows">{s.rows.map((f, i) => <div key={f.label + i}><dt>{t(f.label)}</dt><dd><Value f={f} /></dd></div>)}</dl> : null}

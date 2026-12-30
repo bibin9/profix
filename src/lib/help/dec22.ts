@@ -105,7 +105,7 @@ export const DEC22_WORKFLOWS: Workflow[] = [
       { title: 'Read and write a note', screen: 'sales:orders', clicks: [
         { do: 'Open the document and scroll to Notes at the bottom.', see: 'Notes is closed. The number beside it says how many there are.' },
         { do: 'Click Notes to open it.', see: 'The newest note is on top, with who wrote it, the date and the time. Click Notes again to hide them.' },
-        { do: 'Type in the box and click Add note.', see: 'Your note is on top. The document itself does not change, so a note can go on a posted document too.' },
+        { do: 'Type in the box and click Add note. The buttons above the box make words bold, add a list or a link.', see: 'Your note is on top. The document itself does not change, so a note can go on a posted document too.' },
       ] },
       { title: 'Tell a colleague', screen: 'sales:orders', clicks: [
         { do: 'In the note type @ and the first letters of the name, then click the name.', see: 'The full name is in the note.' },
@@ -116,6 +116,26 @@ export const DEC22_WORKFLOWS: Workflow[] = [
       ] },
     ],
     mistakes: ['Trying to change a note: it stays as it was written. Remove it and write a new one.', 'Expecting the customer to read it: use the notes box of the quotation or invoice form for words that should be printed.'] },
+  { id: 'rich-text', area: 'Setup', title: 'Make words bold, add a list or a link', who: 'Everyone',
+    intro: 'Notes, descriptions, the closing message, the company\'s notes and terms, emails and WhatsApp messages are written in a box with buttons above it, called a rich text box. What you make bold there is bold on the screen, on the print and in the message. Short boxes, such as names, references and reasons, stay plain.',
+    steps: [
+      { title: 'Format what you write', screen: 'sales:orders', clicks: [
+        { do: 'Select the words and click Bold, Italic or Underline above the box. The keys are Ctrl+B, Ctrl+I and Ctrl+U.', see: 'The words change at once. Click the same button again to take it off.' },
+        { do: 'For a list, click Bulleted list or Numbered list and press Enter after each line. Press Enter twice to end the list.', see: 'Each line has its bullet or its number.' },
+        { do: 'For a small title over a paragraph, click Heading.' },
+      ] },
+      { title: 'Add a link', screen: 'sales:orders', clicks: [
+        { do: 'Select the words and click Link. Type a web address, an email address or a phone number, then click Add link.', see: 'The words are a link, also in the email the customer gets. Click Link again to change it or take it off.' },
+      ] },
+      { title: 'Format the description of a line', screen: 'sales:quotations', clicks: [
+        { do: 'On the line click the small formatting button inside the Description box, or press Ctrl+B there.', see: 'The description opens in a larger box beside the document, and the lines stay as they are.' },
+        { do: 'Write it, then click Done.', see: 'The line shows the plain words on one row. The print and the PDF show the formatting.' },
+      ] },
+      { title: 'Format a WhatsApp message', screen: 'crm:conversations', clicks: [
+        { do: 'Use Bold, Italic, Strikethrough and the lists above the message.', see: 'WhatsApp has no headings, underline or named links, so those buttons are not there.' },
+      ] },
+    ],
+    mistakes: ['Looking for the buttons on a message template Meta has approved: its wording is fixed, so it can only be read.', 'Expecting bold words when the email opens in your own mail program: it takes plain words only. Send it from PROfix to keep the formatting.'] },
   { id: 'order-of-documents', area: 'Setup', title: 'Choose which document comes first', who: 'Owner',
     intro: 'Some companies deliver first and invoice later. Others invoice first, or wait for the money before the goods leave. Choose the order for the whole company, and a different one for a branch if it works another way.',
     steps: [
@@ -278,7 +298,7 @@ export const DEC22_SCREENS: Record<string, Add> = {
   'settings:email': { steps: [
     { title: 'Write your own message for each document', clicks: [
       { do: 'Under Message templates choose the kind of document, such as Quotation or Invoice.' },
-      { do: 'Change the subject and the message. Click a field under Add a field to have it filled in from the document.', see: 'The preview shows it with sample values.' },
+      { do: 'Change the subject and the message. The buttons above the message make words bold, add a list or a link. Click a field under Add a field to put it where the cursor is; it is filled in from the document.', see: 'The preview shows it with sample values.' },
       { do: 'Click Save template. Back to standard brings the first wording back.' },
     ] },
   ] },

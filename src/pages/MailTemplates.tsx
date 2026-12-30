@@ -3,9 +3,10 @@
    number and the amount filled in from the document. Without one, PROfix's standard wording is used. An administrator
    changes them; everyone else's Email popup uses them. */
 import { useOnRefresh } from '../lib/useOnRefresh'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { FileText, RotateCcw, Save } from 'lucide-react'
 import { Btn, Field, Section } from '../components/ui'
+import { RichText, RichView, type RichBox } from '../components/RichText'
 import { t as tx } from '../lib/i18n'
 import { fillTemplate, mailTemplatesOnServer, resetMailTemplateOnServer, saveMailTemplateOnServer, TEMPLATE_FIELDS, type MailDocType, type MailTemplate, type TemplateVars } from '../lib/mailServer'
 import { useLoadOnce } from '../lib/useLoadOnce'
@@ -34,6 +35,7 @@ export function MailTemplatesSection({ admin }: { admin: boolean }) {
   const [f, setF] = useState(STANDARD.quotation)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
+  const box = useRef<RichBox>(null)
   const own = rows?.find(r => r.docType === kind)
   const startOf = (k: MailDocType, rs: MailTemplate[] | null) => { const o = rs?.find(r => r.docType === k); return o ? { subject: o.subject, body: o.body } : STANDARD[k] }
   useLoadOnce(() => { mailTemplatesOnServer().then(rs => { setRows(rs); setF(startOf('quotation', rs)) }, () => setRows([])) }, [])
@@ -62,9 +64,9 @@ export function MailTemplatesSection({ admin }: { admin: boolean }) {
       <div className="form-grid">
         <Field label="Subject" wide><input value={f.subject} maxLength={200} disabled={!admin} onChange={e => setF({ ...f, subject: e.target.value })} data-testid="mt-subject" /></Field>
       </div>
-      <Field label="Message" wide><textarea rows={8} value={f.body} maxLength={5000} disabled={!admin} onChange={e => setF({ ...f, body: e.target.value })} data-testid="mt-body" /></Field>
-      {admin && <p className="small" data-testid="mt-fields">{tx('Add a field')}: {TEMPLATE_FIELDS.map(k => <button key={k} type="button" className="chip-lite" title={tx(FIELD_HELP[k] ?? '')} onClick={() => setF({ ...f, body: `${f.body}{${k}}` })} data-testid={`mt-field-${k}`}>{`{${k}}`}</button>)}</p>}
-      <div className="card" style={{ padding: 12, whiteSpace: 'pre-wrap' }} data-testid="mt-preview"><b>{fillTemplate(f.subject, SAMPLE)}</b>{'\n\n'}{fillTemplate(f.body, SAMPLE)}</div>
+      <Field label="Message" wide><RichText key={kind} rows={8} value={f.body} maxLength={5000} readOnly={!admin} box={box} onChange={body => setF(x => ({ ...x, body }))} data-testid="mt-body" /></Field>
+      {admin && <p className="small" data-testid="mt-fields">{tx('Add a field')}: {TEMPLATE_FIELDS.map(k => <button key={k} type="button" className="chip-lite" title={tx(FIELD_HELP[k] ?? '')} onClick={() => box.current ? box.current.insert(`{${k}}`) : setF({ ...f, body: `${f.body}{${k}}` })} data-testid={`mt-field-${k}`}>{`{${k}}`}</button>)}</p>}
+      <div className="card" style={{ padding: 12, display: 'grid', gap: 14 }} data-testid="mt-preview"><b>{fillTemplate(f.subject, SAMPLE)}</b><RichView text={fillTemplate(f.body, SAMPLE)} /></div>
       <p className="small muted">{tx('Preview with sample values.')}</p>
       {admin && <div className="inline-form">
         <Btn variant="primary" icon={<Save size={15} />} disabled={busy || !dirty || !f.subject.trim() || !f.body.trim()} onClick={() => void save()} data-testid="mt-save">Save template</Btn>

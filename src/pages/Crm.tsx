@@ -1,4 +1,6 @@
 import { useBranchName } from '../components/CrmFields'
+import { richFormat } from '../lib/richText'
+import { RichView } from '../components/RichText'
 import { SlideBar } from '../components/Slide'
 import { t, tCount, tf, tStatus, tAttr } from '../lib/i18n'
 import { useEffect, useMemo, useState } from 'react'
@@ -123,7 +125,7 @@ export function CampaignsPage() {
         <div data-testid="cmp-detail">
           <p className="small muted">{sel.no} · {sel.channel} · {fmtRange(sel.start, sel.end)} · audience: {sel.stages.length ? sel.stages.join(', ') : 'all stages'}{sel.cities.length ? ` in ${sel.cities.join(', ')}` : ''}{sel.sentOn && sel.reached != null && !server ? ` · sent ${fmtDate(sel.sentOn)} to ${sel.reached} contacts` : ''}</p>
           {sel.subject && <p className="small"><b>{sel.subject}</b></p>}
-          {sel.message && <p className="cmp-msg">“{sel.message}”</p>}
+          {sel.message && <RichView className="cmp-msg" text={sel.message} format={richFormat(sel.channel)} />}
           {server && goesOut(sel.channel) && <CampaignSend c={sel} />}
           <div className="cmp-funnel" data-testid="cmp-funnel">
             {([...(server && goesOut(sel.channel) ? [] : [['Reached', sel.reached ?? (goesOut(sel.channel) ? 0 : '—')]]), ['Leads', res.leads], ['Enquiries', res.enquiries], ['Quotations', res.quotes], ['Orders', res.orders], ['Won', fmtAED(res.won)], ['Spent', `${fmtAED(sel.spent)} of ${fmtAED(sel.budget)}`], ['Return', res.roi === null ? '—' : `${res.roi.toFixed(1)} ×`], ['Cost per enquiry', res.costPerEnquiry === null ? '—' : fmtAED(res.costPerEnquiry)]] as [string, string | number][]).map(([k, v]) => <div key={k}><small>{t(k)}</small><b>{v}</b></div>)}

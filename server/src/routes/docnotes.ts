@@ -4,6 +4,7 @@ import { withCompany, type Tx } from '../db.js'
 import { audit } from '../audit.js'
 import { badRequest, can, canBranch, docVisible, forbidden, isFullAdmin, notFound, type ModuleId, type Principal } from '../access.js'
 import { me } from '../app.js'
+import { toPlain } from '../../../src/lib/richText.js'
 import { sender } from '../process/follow.js'
 import { DOCS, openDoc, type HistoryKind } from './history.js'
 import { mayViewDraft } from './postingDrafts.js'
@@ -114,18 +115,18 @@ export async function docNoteRoutes(app: FastifyInstance) {
     return withCompany(db, p.companyId, async tx => {
       const d = await mayOpen(tx, p, q.kind, q.id)
       // only a colleague whose name is in the note, who still signs in and may open this document, is told
-      const told: string[] = [], notTold: string[] = []
+      const plain = toPlain(b.body), told: string[] = [], notTold: string[] = []
       for (const uid of new Set(b.tell)) {
         const u = uid === p.userId ? null : await sender(tx, p.companyId, uid, '')
-        if (!u || !b.body.includes(`@${u.name}`)) continue
+        if (!u || !plain.includes(`@${u.name}`)) continue
         const role = (await tx.query<{ docs: boolean | null; scope: 'all' | 'team' | 'own' | null }>('SELECT r.role_docs_only AS docs, r.crm_scope AS scope FROM app_user u JOIN role r ON r.company_id=u.company_id AND r.id=u.role_id WHERE u.company_id=$1 AND u.id=$2', [p.companyId, uid])).rows[0]
         const full: Principal = { ...u, ...(role?.docs ? { roleDocsOnly: true } : {}), ...(role?.scope && role.scope !== 'all' ? { crmScope: role.scope } : {}) }
         if (await mayOpen(tx, full, q.kind, q.id).then(() => true, () => false)) told.push(uid); else notTold.push(u.name)
       }
       const id = (await tx.query<{ id: string }>('INSERT INTO document_note (company_id, doc_type, doc_id, body, by_user, told) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id::text AS id', [p.companyId, q.kind, d.id, b.body, p.userId, told])).rows[0]!.id
       if (told.length) await tx.query(`INSERT INTO notification (company_id, user_id, event, doc_type, doc_id, doc_no, title, body) SELECT $1, u, 'note.mention', $3, $4, $5, $6, $7 FROM unnest($2::text[]) u`,
-        [p.companyId, told, q.kind, q.id, d.no, `${p.name} named you in a note on ${words(q.kind).toLowerCase()} ${d.no}`, b.body.slice(0, 300)])
-      await audit(tx, p, 'note', 'document_note', id, null, { docNo: d.no, document: words(q.kind), note: b.body }, req.ip)
+        [p.companyId, told, q.kind, q.id, d.no, `${p.name} named you in a note on ${words(q.kind).toLowerCase()} ${d.no}`, plain.slice(0, 300)])
+      await audit(tx, p, 'note', 'document_note', id, null, { docNo: d.no, document: words(q.kind), note: plain }, req.ip)
       return { id, notTold, notes: await list(tx, p, q.kind, d.id) }
     })
   })
@@ -140,7 +141,7 @@ export async function docNoteRoutes(app: FastifyInstance) {
       if (n.by_user !== p.userId && !isFullAdmin(p)) throw forbidden('Only the person who wrote a note, or an administrator, can remove it.')
       if (n.removed_at) throw badRequest('This note was already removed.')
       await tx.query('UPDATE document_note SET removed_by=$3, removed_at=now() WHERE company_id=$1 AND id=$2', [p.companyId, q.note, p.userId])
-      await audit(tx, p, 'note_remove', 'document_note', q.note, { docNo: d.no, document: words(q.kind), note: n.body }, null, req.ip)
+      await audit(tx, p, 'note_remove', 'document_note', q.note, { docNo: d.no, document: words(q.kind), note: toPlain(n.body) }, null, req.ip)
       return { notes: await list(tx, p, q.kind, d.id) }
     })
   })

@@ -1781,7 +1781,7 @@ test('point of sale and variants: variant stock grid, open a shift, scan a varia
   // 28 Dec: the receipt goes to WhatsApp from the till as well
   await page.getByTestId('pos-wa').click()
   await expect(page.getByTestId('wa-pdf-view')).toBeVisible({ timeout: 30_000 })
-  await expect(page.getByTestId('wa-text')).toHaveValue(/receipt/)
+  await expect(page.getByTestId('wa-text')).toHaveText(/receipt/)
   await shot(page, `148b-till-receipt-whatsapp-${info.project.name}`)
   await page.getByRole('button', { name: 'Cancel' }).click()
   await page.getByTestId('pos-wa').scrollIntoViewIfNeeded(); await shot(page, `148c-till-${info.project.name}`)

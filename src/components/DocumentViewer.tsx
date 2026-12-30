@@ -20,6 +20,7 @@ import { t as tx, tf } from '../lib/i18n'
 import type { Party, VatStatus } from '../lib/types'
 import { ListSelect } from './ListSelect'
 import { Btn, Field, useFocusInside } from './ui'
+import { RichText } from './RichText'
 
 /* 25 Dec: every document a customer receives opens here first, full screen: preview, PDF, HTML and print from the one
    page. The Customise panel changes how it looks; an administrator may save that for the whole company. Details
@@ -137,7 +138,7 @@ function Customise({ paper, s, set, onHide, foot }: { paper: Paper; s: PaperSett
         {days.length > 1 && <button type="button" className="icon-btn" aria-label={tf('Remove period {n}', { n: i + 1 })} onClick={() => typed(days.filter((_, j) => j !== i))} data-testid={`doc-age-remove-${i}`}><X size={14} /></button>}</span>)}
         {days.length < AGEING_MAX && <Btn size="sm" icon={<Plus size={14} />} onClick={() => typed([...days, String((Number(days[days.length - 1]) || 0) + 30)])} data-testid="doc-age-add">Add period</Btn>}</div>
       {!wrong && <p className="small" data-testid="doc-age-shows">{[...s.ageing.map((n, i) => `${(s.ageing[i - 1] ?? 0) + 1}–${n}`), tf('over {n} days', { n: s.ageing[s.ageing.length - 1] })].join(', ')}</p>}</fieldset>}
-    <fieldset><legend>{tx('Closing message')}</legend><textarea rows={4} maxLength={1000} aria-label={tx('Closing message')} value={s.message} placeholder={paper.message ?? ''} onChange={e => set({ ...s, message: e.target.value })} data-testid="doc-message" />
+    <fieldset><legend>{tx('Closing message')}</legend><RichText rows={3} maxLength={1000} aria-label={tx('Closing message')} value={s.message} placeholder={paper.message ?? ''} onChange={message => set({ ...s, message })} data-testid="doc-message" />
       <p className="small muted">{tx('Leave it blank to keep each document’s own message.')}</p></fieldset>
     <div className="doc-custom-foot">{foot}</div>
   </aside>

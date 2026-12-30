@@ -235,7 +235,7 @@ test('5: Company Profile has a small index of its sections', () => {
 test('5: bank details and the demo VAT line read as examples; saved data and fields stay', () => {
   const st = src('src/pages/Settings.tsx')
   // the fields and what they save are unchanged
-  for (const k of ["s('printBank')", "s('printNotes')", 'data-testid="company-print-bank"', 'data-testid="company-vat-note"']) assert.ok(st.includes(k), k)
+  for (const k of ["s('printBank')", 'printNotes: v', 'data-testid="company-print-bank"', 'data-testid="company-vat-note"']) assert.ok(st.includes(k), k)
   assert.match(st, /!f\.printBank\?\.trim\(\) && <p[^>]*data-testid="company-bank-example"/)
   assert.ok(!st.includes('% for illustration.'))
   assert.match(st, /tf\('Example only: this demo shows amounts in \{cc\} and VAT at \{pct\}%\. It is not a setting\./)

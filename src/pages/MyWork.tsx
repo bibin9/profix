@@ -7,6 +7,7 @@ import { ActivityCancel, ActivityDone, typeIcon } from '../drawers/Crm'
 import { HandOver, useMayHandOver } from '../drawers/CrmActs'
 import { DataTable } from '../components/DataTable'
 import { Kpi } from '../components/Kpi'
+import { RichView } from '../components/RichText'
 import { Badge, Btn, PageHeader, Section } from '../components/ui'
 import { isOwn, relatedLabel, type Activity } from '../lib/crm'
 import { chaseWhy, myWork } from '../lib/myWork'
@@ -67,7 +68,7 @@ function WorkList({ list, empty, testid }: { list: Activity[]; empty: string; te
     <div className="act-body">
       <div><b>{a.subject}</b> {a.due < today() && <Badge tone="red">Overdue</Badge>}{a.priority === 'High' && <> <Badge tone="amber">High</Badge></>}</div>
       <div className="muted small">{fmtDate(a.due)}{a.time ? ` · ${a.time}` : ''}{a.location ? ` · ${a.location}` : ''} · <button type="button" className="link small" onClick={() => open(a)}>{relatedLabel(idx.data, a.related)}</button>{isOwn(a, user) ? '' : ` · ${a.owner}`}</div>
-      {a.notes && <div className="muted small">{a.notes}</div>}
+      {a.notes && <RichView className="muted small" text={a.notes} />}
       {closing === a.id && <ActivityDone a={a} onDone={() => setClosing(null)} />}
     </div>
     {can('crm', 'create') && closing !== a.id && <span className="rem-acts">

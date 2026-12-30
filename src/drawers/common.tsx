@@ -31,6 +31,7 @@ import { fmtFx } from '../lib/currency'
 import { lastPriceFor, lastPriceIn, useLastPrices } from '../lib/lastPrices'
 import type { CatNode, Item } from '../lib/types'
 import { itemFindText } from '../lib/itemFind'
+import { toPlain } from '../lib/richText'
 import { TaxCodeSelect } from '../components/TaxCodeSelect'
 import { lineInclVat, rateOf, type TaxCodeRow } from '../lib/taxCodes'
 import { addToLine, compound, compoundHint, docUnit, factorOf, findByCode, growChars, growOnFocus, mixPrice, mixQty, nestedLabel, parseQty, qtyTip, unitDef, unitPrice, unitsOf } from '../lib/units'
@@ -436,7 +437,7 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaul
             return (
               <tr key={l.sku} data-line={i} data-sku={l.sku} className={[ticked.has(l.sku) && 'row-sel', at === i && 'row-insert-above'].filter(Boolean).join(' ') || undefined}>
                 {multi && <td className="sel-cell">{!lk?.keep && <SelCheck state={ticked.has(l.sku)} onChange={() => { setUndo(null); setTicked(toggle(ticked, l.sku)) }} label={`${tr('Select')} ${l.sku}`} testid={`line-sel-${l.sku}`} />}</td>}
-                <td className="lc-item" title={it ? `${l.sku} · ${it.name}${l.desc || it.description ? `\n${l.desc || it.description}` : ''}` : l.sku}><ItemLink sku={l.sku} bold /> <span className="muted">{it?.name}</span>{lk?.note && <div className="small muted line-lock-note" data-testid={`line-lock-${l.sku}`}><Lock size={11} aria-hidden /> {lk.note}</div>}
+                <td className="lc-item" title={it ? `${l.sku} · ${it.name}${l.desc || it.description ? `\n${toPlain(l.desc || it.description || '')}` : ''}` : l.sku}><ItemLink sku={l.sku} bold /> <span className="muted">{it?.name}</span>{lk?.note && <div className="small muted line-lock-note" data-testid={`line-lock-${l.sku}`}><Lock size={11} aria-hidden /> {lk.note}</div>}
                   {side === 'sell' && (withDisc || priceOf) && l.qty * (l.amount ?? 0) > 0 && namedLikeDiscount(it) && <div className="small warn-text line-disc-note" role="note" data-testid={`line-adds-${l.sku}`}><AlertTriangle size={11} aria-hidden /> {tfsel('This line adds {amount} to the total. It does not take it off.', { amount: money(l.qty * (l.amount ?? 0) * (1 - (l.disc ?? 0) / 100)) })} {tr(withDisc ? 'To give a discount, remove this line and use Disc %, or the discount on the whole document.' : 'To give a discount, remove this line and set the discount on the quotation, order or invoice.')}</div>}</td>
                 <ItemCols sku={l.sku} desc={l.desc} edit={<DescInput sku={l.sku} desc={l.desc} disabled={!!lk?.all} onChange={desc => setLine(i, { desc })} />} />
                 <td className="num lc-qty" data-label={tr('Quantity')}><span className="qty-in">

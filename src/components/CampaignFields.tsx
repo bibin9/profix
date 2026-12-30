@@ -9,6 +9,8 @@ import { CAMPAIGN_CHANNELS, LEAD_INDUSTRIES, audience, createCampaign, type Camp
 import { reachOnServer, templatesOnServer, useServerRead, type Reach } from '../lib/crmMessages'
 import { addDays, today } from '../lib/util'
 import { t as tr, tCount, tf } from '../lib/i18n'
+import { convertRich, richFormat } from '../lib/richText'
+import { RichText } from './RichText'
 import { Btn, Drawer, Field } from './ui'
 import { WrapSelect } from './MasterSelect'
 import { ItemOptions } from './LazyOptions'
@@ -40,7 +42,7 @@ export function CampaignFields({ f, setF, sent }: { f: CampaignDraft; setF: (f: 
   const reach = useServerRead(server && out && !sent ? () => reachOnServer(JSON.parse(asked) as Parameters<typeof reachOnServer>[0]) : null, `reach:${server && out && !sent}:${asked}`)
   const pickTemplate = (id: string, list = templates) => { const t = list.find(x => x.id === id); setF({ ...f, templateId: id, ...(t ? { message: t.body, ...(t.subject ? { subject: t.subject } : {}) } : {}) }) }
   const types = [...new Set(d.customers.map(c => c.category).filter((x): x is NonNullable<typeof x> => !!x))].sort(), cats = [...new Set(d.items.map(i => i.category).filter(Boolean))].sort()
-  const channel = (c: CampaignChannel) => setF({ ...f, channel: c, templateId: '', ...(f.templateId ? { message: '', subject: '' } : {}) })
+  const channel = (c: CampaignChannel) => setF({ ...f, channel: c, templateId: '', ...(f.templateId ? { message: '', subject: '' } : { message: convertRich(f.message, richFormat(f.channel), richFormat(c)) }) })
   return <div className="form-grid" data-testid="cmp-form">
     <Field label="Name" wide><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} placeholder={tAttr('e.g. Summer switchgear offer')} data-testid="cmp-name" /></Field>
     {!sent && <Field label="Channel"><select value={f.channel} onChange={e => channel(e.target.value as CampaignChannel)} data-testid="cmp-channel">{CAMPAIGN_CHANNELS.map(c => <option key={c}>{c}</option>)}</select></Field>}
@@ -65,7 +67,7 @@ export function CampaignFields({ f, setF, sent }: { f: CampaignDraft; setF: (f: 
       {server && out && <Field label="Message template" wide hint={f.channel === 'WhatsApp' ? tr('WhatsApp takes only a template Meta has approved for a campaign.') : undefined}><span className="inline-form"><select value={f.templateId} onChange={e => pickTemplate(e.target.value)} data-testid="cmp-template"><option value="">{tr(f.channel === 'WhatsApp' ? 'Choose…' : 'None: I write it here')}</option>{templates.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
         {tpl.data?.canEdit && <Btn size="sm" onClick={() => setPop(true)} data-testid="cmp-template-new">{tr('+ New template')}</Btn>}</span></Field>}
       {server && f.channel === 'Email' && <Field label="Subject" wide><input value={f.subject} maxLength={200} onChange={e => setF({ ...f, subject: e.target.value })} placeholder={tr('What the customer sees first')} data-testid="cmp-subject" /></Field>}
-      <Field label="Message" wide hint={server && f.channel === 'Email' ? tr('{contact}, {party}, {company} and {user} are filled in for each person. The way to stop offers is added at the end.') : undefined}><textarea value={f.message} readOnly={server && f.channel === 'WhatsApp'} onChange={e => setF({ ...f, message: e.target.value })} rows={server && out ? 6 : 3} placeholder={server && f.channel === 'WhatsApp' ? tr('The text of the template shows here.') : 'What you are offering, and how to reply'} data-testid="cmp-message" /></Field>
+      <Field label="Message" wide hint={server && f.channel === 'Email' ? tr('{contact}, {party}, {company} and {user} are filled in for each person. The way to stop offers is added at the end.') : undefined}><RichText key={richFormat(f.channel)} format={richFormat(f.channel)} value={f.message} readOnly={server && f.channel === 'WhatsApp'} onChange={message => setF({ ...f, message })} rows={server && out ? 6 : 3} placeholder={server && f.channel === 'WhatsApp' ? tr('The text of the template shows here.') : 'What you are offering, and how to reply'} data-testid="cmp-message" /></Field>
       {!(server && out) ? <Field label="Will reach">{audience(d, f).length} contacts who agreed to marketing</Field>
         : <Field label="Will reach" wide><span data-testid="cmp-reach">{reach.data ? <><b>{tCount(reach.data.reach, 'person', 'people')}</b><LeftOut r={reach.data} /></> : reach.error || '…'}</span></Field>}
     </>}

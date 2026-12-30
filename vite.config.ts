@@ -13,7 +13,9 @@ const vendor = [
   { name: 'vendor-charts', test: /node_modules[\\/](recharts|d3-(?!drag|zoom|selection|transition|dispatch)[^\\/]+|victory-vendor|@reduxjs|react-redux|redux|redux-thunk|reselect|immer|es-toolkit|decimal\.js-light|eventemitter3|use-sync-external-store|tiny-invariant|internmap|clsx)[\\/]/ },
   // the chart of Workflow Studio (23 Dec) loads only when its Canvas view is opened
   { name: 'vendor-canvas', test: /node_modules[\\/](@xyflow|zustand|classcat|react-compiler-runtime|d3-(drag|zoom|selection|transition|dispatch))[\\/]/ },
+  // the rich text box (30 Dec) loads when the first screen with one opens
+  { name: 'vendor-editor', test: /node_modules[\\/](@tiptap|prosemirror-[^\\/]+|orderedmap|rope-sequence|w3c-keyname|linkifyjs|fast-equals)[\\/]/ },
   // html2canvas-pro (the WhatsApp PDF, 13 Dec) loads only when a WhatsApp popup opens, like pdfjs-dist
-  { name: 'vendor', test: /node_modules[\\/](?!pdfjs-dist|html2canvas-pro|@xyflow|zustand|classcat|react-compiler-runtime)/ },
+  { name: 'vendor', test: /node_modules[\\/](?!pdfjs-dist|html2canvas-pro|@xyflow|zustand|classcat|react-compiler-runtime|@tiptap|prosemirror-|orderedmap|rope-sequence|w3c-keyname|linkifyjs|fast-equals)/ },
 ]
 export default defineConfig({ plugins: [react()], base: './', css: { postcss: { plugins: [scaleText()] } }, build: { chunkSizeWarningLimit: 1200, rolldownOptions: { output: { codeSplitting: { groups: vendor } } } }, server: { proxy }, preview: { proxy } })

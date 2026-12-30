@@ -157,7 +157,7 @@ test('quotation on WhatsApp only once it is sent to the customer; statement and 
   await page.getByRole('tab', { name: /Supplier/ }).click()
   await expect(page.getByTestId('soa-wa')).toHaveCount(0)
   // one WhatsApp button only: since 28 Dec a supplier's statement goes as its own PDF too
-  await page.getByTestId('share-whatsapp').click(); await expect(page.getByTestId('wa-text')).toHaveValue(/statement of your account/)
+  await page.getByTestId('share-whatsapp').click(); await expect(page.getByTestId('wa-text')).toHaveText(/statement of your account/)
   await expect(page.getByTestId('wa-attach-manual')).toContainText('Statement-'); await page.getByRole('button', { name: 'Cancel' }).click()
 
   // payment reminder: sent and recorded in one step; the Prepare link goes once done

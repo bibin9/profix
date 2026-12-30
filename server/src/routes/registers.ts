@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify'
+import { toPlain } from '../../../src/lib/richText.js'
 import { z } from 'zod'
 import { withCompany } from '../db.js'
 import { badRequest, canBranch, forbidden, isScreenBased, permsCan, roleDocsSql, screenCan, type Principal } from '../access.js'
@@ -300,7 +301,7 @@ export async function registerRoutes(app: FastifyInstance) {
             const cc = ccOf(l, all) ?? (rest.length === 1 ? rest[0]! : all?.size === 1 && full.has(l.id) ? [...all][0]! : null)
             // filtered by a cost centre, a line that belongs to another one is left out
             if (q.cc && cc && cc !== q.cc) continue
-            lines.push({ type: k, id: l.id, docNo: h.docNo, date: h.date, partyName: h.partyName, branchName: h.branchName, status: h.status, lineNo: l.line_no, costCentre: cc ? ccName(cc) : '', sku: l.sku ?? '', item: l.name ?? l.descr ?? '',
+            lines.push({ type: k, id: l.id, docNo: h.docNo, date: h.date, partyName: h.partyName, branchName: h.branchName, status: h.status, lineNo: l.line_no, costCentre: cc ? ccName(cc) : '', sku: l.sku ?? '', item: l.name ?? toPlain(l.descr ?? ''),
               qty: l.qty === null ? null : D(l.qty).toFixed(4), uom: l.uom ?? l.stock_uom ?? '', rate: prices && l.rate !== null ? D(l.rate).toFixed(4) : null,
               discount: prices && l.disc !== null ? f2(D(l.disc)) : null, net: prices && l.net !== null ? f2(D(l.net)) : null })
           }

@@ -1,6 +1,7 @@
 // Printable documents (tax invoice, proforma, credit note, delivery note, statement of account) as a clean bilingual A4 page.
 import { itemFactsOf } from './itemFacts'
 import { PRINT_TAGLINE } from './brand'
+import { isRich, richHtml } from './richText'
 import { compound, factorOf } from './units'
 // Printed through a hidden frame so it works offline and without pop-ups; "Save as PDF" in the print dialog gives the PDF.
 import qrcode from 'qrcode-generator'
@@ -86,7 +87,7 @@ export function qtyPrint(it: Item | undefined, l: { qty: number; uom?: string; m
 export function factsPrint(it: Item | undefined, description?: string) {
   const f = itemFactsOf(it, description), d = f.description
   const top = [f.brand && `Brand: ${esc(f.brand)}`, f.part && `Part no.: ${esc(f.part)}`].filter(Boolean).join(' · ')
-  return `${top ? `<br><span class="m" data-print="facts">${top}</span>` : ''}${d ? `<br><span class="m">${esc(d)}</span>` : ''}`
+  return `${top ? `<br><span class="m" data-print="facts">${top}</span>` : ''}${d ? isRich(f.rich) ? `<div class="m">${richHtml(f.rich)}</div>` : `<br><span class="m">${esc(d)}</span>` : ''}`
 }
 export const customerOf = (d: Data, id: string) => d.customers.find(x => x.id === id) ?? d.inactiveCustomers?.find(x => x.id === id)
 /** The company's side of every customer document. */
@@ -108,7 +109,7 @@ export const ITEM_DETAILS = [{ key: 'code', label: 'Item code' }, { key: 'facts'
 /** `desc` is the line's own description; without one the item master's is used. */
 export function itemNotes(it: Item | undefined, sku: string, desc?: string): PaperRow['notes'] {
   const f = itemFactsOf(it, desc)
-  return [{ key: 'code', text: it ? sku : '' }, { key: 'facts', text: [f.brand && `Brand: ${f.brand}`, f.part && `Part no.: ${f.part}`].filter(Boolean).join(' · ') }, { key: 'description', text: f.description ?? '' },
+  return [{ key: 'code', text: it ? sku : '' }, { key: 'facts', text: [f.brand && `Brand: ${f.brand}`, f.part && `Part no.: ${f.part}`].filter(Boolean).join(' · ') }, { key: 'description', text: f.rich, rich: true },
     { key: 'origin', text: [it?.hsCode && `HS ${it.hsCode}`, it?.origin && `Origin ${it.origin}`].filter(Boolean).join(' · ') }]
 }
 /** What each document says beside its total, or nothing for one without an amount to pay. */

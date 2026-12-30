@@ -3,6 +3,8 @@
    PaperSettings, so a user can change them from the document itself and every document follows.
    The page is one self-contained HTML string: the same string is the preview, the PDF, the HTML file and the print. */
 
+import { footHtml, isRich, richHtml } from './richText'
+
 export const PAPER_LOOKS = [['cards', 'Summary cards'], ['band', 'Colour header'], ['letterhead', 'White letterhead'], ['plain', 'Plain black']] as const
 export type PaperLook = typeof PAPER_LOOKS[number][0]
 export interface PaperSettings {
@@ -33,7 +35,7 @@ export interface PaperParty { label: [string, string]; name: string; code?: stri
 export interface PaperRow {
   cells: Record<string, string>
   /** Quiet lines under the item, each a detail the user can switch off by its key */
-  notes?: { key: string; text: string }[]
+  notes?: { key: string; text: string; /** kept with bold words and lists (lib/richText) */ rich?: boolean }[]
   strong?: boolean
   /** a heading across the table */
   section?: string
@@ -152,7 +154,7 @@ export function paperCss(s: PaperSettings): string {
 .pp-age{padding-top:6mm;break-inside:avoid}.pp-bar{display:flex;height:3mm;gap:.6mm;margin:0 0 2.5mm}.pp-bar i{background:var(--a);min-width:.8mm}.pp-bar .late{background:#a3271f}
 .pp-ages{display:grid;gap:3mm}.pp-ages b{display:block;font-weight:600;font-size:10.4pt;white-space:nowrap}.pp-ages .late b{color:#a3271f}
 .pp-letter{padding:3mm 0 6mm}.pp-letter h2{font-size:13pt;font-weight:600;margin-bottom:4mm}.pp-letter p{white-space:pre-line;font-size:10pt;line-height:1.6;max-width:165mm}
-.pp-foot{display:grid;grid-template-columns:1fr 1fr;gap:5mm 12mm;padding-top:6mm;break-inside:avoid}.pp-foot h2{font-weight:600;margin-bottom:1mm}.pp-foot .wide{grid-column:1/-1}.pp-pre{white-space:pre-line;overflow-wrap:anywhere}
+.pp-foot{display:grid;grid-template-columns:1fr 1fr;gap:5mm 12mm;padding-top:6mm;break-inside:avoid}.pp-foot h2{font-weight:600;margin-bottom:1mm}.pp-foot .wide{grid-column:1/-1}.pp-pre{white-space:pre-line;overflow-wrap:anywhere}.pp-rich{overflow-wrap:anywhere}.pp a{color:inherit}
 .pp-sign{display:flex;justify-content:space-between;gap:20mm;padding-top:14mm;break-inside:avoid}.pp-sign div{flex:1;max-width:70mm;border-top:.25mm solid var(--ink);padding-top:1.5mm;position:relative;font-size:8.6pt}.pp-sign img{position:absolute;bottom:100%;left:0;max-height:16mm;max-width:52mm}
 .pp-thanks{color:var(--mute);font-size:8pt;margin-top:5mm;padding-top:2.5mm;border-top:.2mm solid var(--line);break-inside:avoid}
 .pp.band .pp-head{background:var(--a);color:var(--on)}.pp.band .pp-logo{background:#fff;padding:1.5mm 2mm}
@@ -193,7 +195,7 @@ export function paperBody(p: Paper, s: PaperSettings, ids = false): string {
     return `<table${id(testid)}><thead><tr>${cols.map(c => `<th${c.num ? ' class="n"' : ''}>${esc(c.label)}${ar(c.ar)}</th>`).join('')}</tr></thead><tbody>${t.rows.map(r => r.section !== undefined
       ? `<tr class="sec"><td colspan="${cols.length}">${esc(r.section)}</td></tr>`
       : `<tr${r.strong ? ' class="strong"' : ''}${r.line ? ` data-line="${esc(r.line)}"` : ''}>${cols.map(c => { const [top, ...under] = (r.cells[c.key] ?? '').split('\n')
-        const notes = c.key === 'item' ? (r.notes ?? []).filter(n => n.text && shown(n.key)).map(n => `<small data-print="${esc(n.key)}">${esc(n.text)}</small>`).join('') : ''
+        const notes = c.key === 'item' ? (r.notes ?? []).filter(n => n.text && shown(n.key)).map(n => `<small data-print="${esc(n.key)}">${n.rich && isRich(n.text) ? richHtml(n.text) : esc(n.text)}</small>`).join('') : ''
         return `<td${c.num ? ' class="n"' : c.key === 'doc' || c.key === 'date' || c.key === 'due' ? ' class="k"' : ''}${id(r.ids?.[c.key])}>${c.key === 'item' ? `<b>${esc(top)}</b>` : esc(top)}${under.map(u => `<small>${esc(u)}</small>`).join('')}${notes}</td>` }).join('')}</tr>`).join('')}</tbody></table>`
   }
   const co = p.seller, w = p.party
@@ -215,8 +217,8 @@ ${facts.length > top ? `<dl class="pp-strip">${facts.slice(top).map(f => `<div><
 <dl class="pp-kv pp-facts">${[...(p.period ? [{ label: 'Period', ar: 'الفترة', value: p.period }] : []), ...facts].map(f => `<dt>${esc(f.label)}${ar(f.ar)}</dt><dd>${esc(f.value)}</dd>`).join('')}</dl></section>
 ${sum ? `<section class="pp-sum"><div><p>${esc(sum.label)} ${ar(sum.ar)}</p>${sum.sub ? `<p class="${sum.late ? 'late' : 'pp-lab'}">${esc(sum.sub)}</p>` : ''}</div><strong>${esc(sum.value)}</strong></section>` : ''}`
   const h = (title: string, note = '') => `<h3 class="pp-h"><span>${esc(title)}</span>${note ? `<small>${esc(note)}</small>` : ''}</h3>`
-  const note = (title: string, text: string | undefined, mark: string) => text?.trim() ? `<div data-print="${mark}"><h2>${title}</h2><p class="pp-pre">${esc(text.trim())}</p></div>` : ''
-  const notes = [on('bank') ? note(p.aging || p.letter ? 'Payment instructions' : 'Bank details', co.bank, 'bank') : '', on('message') ? note('Please note', (p.office ? '' : s.message.trim()) || p.message, 'message') : '', on('terms') ? note('Notes and terms', co.terms, 'notes') : ''].filter(Boolean)
+  const note = (title: string, text: string | undefined, mark: string, rich = false) => text?.trim() ? `<div data-print="${mark}"><h2>${title}</h2>${rich && isRich(text) ? `<div class="pp-rich">${richHtml(text.trim())}</div>` : `<p class="pp-pre">${esc(text.trim())}</p>`}</div>` : ''
+  const notes = [on('bank') ? note(p.aging || p.letter ? 'Payment instructions' : 'Bank details', co.bank, 'bank') : '', on('message') ? note('Please note', (p.office ? '' : s.message.trim()) || p.message, 'message', !p.office && !!s.message.trim()) : '', on('terms') ? note('Notes and terms', co.terms, 'notes', true) : ''].filter(Boolean)
   const side = `${p.qr && on('qr') ? `<div class="pp-qr" data-qr="${esc(p.qr.text)}">${p.qr.svg}</div>` : ''}${p.words && on('words') ? `<div><p class="pp-lab">Amount in words</p><p>${esc(p.words)}</p></div>` : ''}`
   return `<div class="pp ${s.look}" data-doc="${esc(p.kind)}" dir="ltr">
 ${head}
@@ -228,7 +230,7 @@ ${p.totals.length ? `<dl class="pp-tot">${p.totals.map(t => `<div${t.strong ? ' 
 ${p.aging && on('aging') ? `<section class="pp-age"${id('st-aging')}>${h('Outstanding ageing', p.agingNote)}<div class="pp-bar">${p.aging.filter(x => x.share > 0).map(x => `<i style="flex:${x.share}"${x.late ? ' class="late"' : ''}></i>`).join('')}</div><div class="pp-ages" style="grid-template-columns:repeat(${p.aging.length > 6 ? Math.ceil(p.aging.length / 2) : p.aging.length},1fr)">${p.aging.map((x, i) => `<div class="${x.share > 0 ? `a${Math.min(i, 3)}${x.late ? ' late' : ''}` : ''}"><span class="pp-lab">${esc(x.label)}${ar(x.ar)}</span><b>${esc(x.value)}</b></div>`).join('')}</div></section>` : ''}
 ${notes.length ? `<section class="pp-foot">${notes.map((x, i) => i === notes.length - 1 && notes.length % 2 ? x.replace('<div ', '<div class="wide" ') : x).join('')}</section>` : ''}
 ${p.signatures?.length && on('signature') ? `<section class="pp-sign">${p.signatures.map(x => `<div>${x.image && co.signature && IMAGE.test(co.signature) ? `<img src="${esc(co.signature)}" alt="" data-print="signature">` : ''}${esc(x.label)} ${ar(x.ar)}</div>`).join('')}</section>` : ''}
-<div class="pp-thanks foot">${esc(co.footer)}${co.tagline ?? ''}</div>
+<div class="pp-thanks foot">${footHtml(co.footer)}${co.tagline ?? ''}</div>
 </div></div>`
 }
 

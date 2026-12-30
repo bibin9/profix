@@ -57,7 +57,7 @@ for (const [w, h] of [[1440, 900], [390, 844]] as const) test(`the one button on
   expect(cut).toBe(false)
   await page.getByTestId('share-whatsapp').evaluate(x => x.scrollIntoView({ block: 'center' })); await shot(page, `one-whatsapp-statements-${w}`)
   await page.getByTestId('share-whatsapp').click()
-  await expect(page.getByTestId('wa-modal')).toBeVisible(); await expect(page.getByTestId('wa-text')).toHaveValue(/statement of account/i)
+  await expect(page.getByTestId('wa-modal')).toBeVisible(); await expect(page.getByTestId('wa-text')).toHaveText(/statement of account/i)
   await expect(page.getByTestId('wa-attach-manual')).toContainText('Statement-'); await expect(page.getByTestId('wa-pdf-view')).toBeVisible({ timeout: 20_000 })
   await shot(page, `one-whatsapp-popup-${w}`)
 })

@@ -1,4 +1,5 @@
 import { inPacks } from '../alerts.js'
+import { toPlain } from '../../../src/lib/richText.js'
 import type { FastifyInstance } from 'fastify'
 import { afterDraftSave } from '../draftSwitch.js'
 import { z } from 'zod'
@@ -2425,7 +2426,7 @@ export async function salesRoutes(app: FastifyInstance) {
         if (ret.gt(0) && !w) throw badRequest('Choose the store the goods come back to.')
         let code = l.taxCode ?? it.tax_code
         if (c.vat_treatment === 'zero' && code === 'SR') code = 'ZR'
-        rows.push({ sku: l.sku, qty: l.qty, ret, batches: l.returnBatches, unitPrice: l.unitPrice, tax: await taxCode(tx, p.companyId, code), stock, name: l.description || it.name, description: l.description })
+        rows.push({ sku: l.sku, qty: l.qty, ret, batches: l.returnBatches, unitPrice: l.unitPrice, tax: await taxCode(tx, p.companyId, code), stock, name: toPlain(l.description ?? '') || it.name, description: l.description })
       }
       let calc: ReturnType<typeof calcDocument>
       try { calc = calcDocument(rows.map((r, i) => ({ key: String(i), qty: r.qty, unitPrice: r.unitPrice, vatRate: r.tax.rate })), b.docDiscount ?? 0) } catch (e) { throw badRequest((e as Error).message) }

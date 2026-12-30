@@ -16,6 +16,8 @@ import { ExportButton } from '../components/ExportMenu'
 import { rowsReport } from '../lib/share'
 import { rowKey } from '../lib/party360'
 import { printHtml } from '../lib/printDoc'
+import { isRich, richHtml } from '../lib/richText'
+import { RichView } from '../components/RichText'
 import { docColour, headCss, letterhead } from '../lib/letterhead'
 import { t as tx, tf } from '../lib/i18n'
 import { cx, downloadText, fmtAED, fmtDate, fmtQty, today } from '../lib/util'
@@ -38,13 +40,15 @@ export const latestFacts = (kinds: string[], rows: TxRow[]): FactGroup => ['Late
 ])]
 
 /** Details that the checks look up by name. */
+/** Kept with bold words and lists (lib/richText), so it is drawn that way. */
+const RICH = 'Description'
 const FACT_ID: Record<string, string> = { 'Allowed currencies': 'party-allowed-view' }
 
 export function FactGroups({ groups, testid }: { groups: FactGroup[]; testid?: string }) {
   const { openDrawer } = useApp()
   return <div className="fact-groups" data-testid={testid}>{groups.filter(([, facts]) => facts.length).map(([title, facts]) => <div key={title} className="fact-group">
     <h4>{tx(title)}</h4>
-    <dl className="profile-facts">{facts.map(([k, v, open]) => <div key={k}><dt>{tx(k)}</dt><dd data-testid={FACT_ID[k]}>{open ? <button className="link" onClick={() => openDrawer(open)}><Iso>{v}</Iso></button> : <Iso>{tx(v)}</Iso>}</dd></div>)}</dl>
+    <dl className="profile-facts">{facts.map(([k, v, open]) => <div key={k}><dt>{tx(k)}</dt><dd data-testid={FACT_ID[k]}>{open ? <button className="link" onClick={() => openDrawer(open)}><Iso>{v}</Iso></button> : k === RICH ? <RichView text={v} /> : <Iso>{tx(v)}</Iso>}</dd></div>)}</dl>
   </div>)}</div>
 }
 
@@ -141,7 +145,7 @@ export function PageOutput({ title, sub, tiles, groups, rows, item, note }: { ti
     dl{display:grid;grid-template-columns:140px 1fr;gap:4px 12px;margin:0}dt{color:#64748b}dd{margin:0;overflow-wrap:anywhere}table{width:100%;border-collapse:collapse}th,td{border-bottom:1px solid #e2e8f0;padding:5px 6px;text-align:left}td.n,th.n{text-align:right}</style></head><body>
     ${letterhead(idx.data.company, [title, ''])}<div class="sub">${esc(sub)}</div>
     <div class="tiles">${tiles.map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div>
-    <div class="groups">${groups.filter(g => g[1].length).map(([h, facts]) => `<section><h2>${esc(h)}</h2><dl>${facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl></section>`).join('')}</div>
+    <div class="groups">${groups.filter(g => g[1].length).map(([h, facts]) => `<section><h2>${esc(h)}</h2><dl>${facts.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${k === RICH && isRich(v) ? richHtml(v) : esc(v)}</dd>`).join('')}</dl></section>`).join('')}</div>
     ${note ? `<p><b>${esc(tx('Transactions'))}:</b> ${esc(note)}</p>` : ''}<table><thead><tr>${heads.map((h, i) => `<th${right(i)}>${h}</th>`).join('')}</tr></thead><tbody>
     ${rows.map(r => `<tr>${cells(r).map((c, i) => `<td${right(i)}>${esc(c)}</td>`).join('')}</tr>`).join('')}
     </tbody></table><p style="color:#64748b;margin-top:14px">Printed ${esc(fmtDate(today()))} · PROfix</p></body></html>`

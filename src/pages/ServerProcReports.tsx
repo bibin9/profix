@@ -21,6 +21,7 @@ import { AgeBucketPicker } from '../components/AgeBucketPicker'
 import { boundsOf, isStd, keepBounds, lastBounds, overdueIndex, overdueLabels } from '../lib/ageBuckets'
 import { addDays, csvEscape, downloadText, fmtAED, fmtAEDShort, fmtDate, today } from '../lib/util'
 import { WrapSelect } from '../components/MasterSelect'
+import { footHtml } from '../lib/richText'
 
 const n = (s: string | number | null | undefined) => Number(s ?? 0)
 const qs = (o: Record<string, string>) => Object.fromEntries(Object.entries(o).filter(([, v]) => v)) as Record<string, string>
@@ -59,7 +60,7 @@ function PartyFilters({ sup, setSup, branch, setBranch, cur, setCur }: { sup: st
 }
 
 const printPage = (d: ReturnType<typeof useApp>['idx']['data'], title: [string, string], sub: string, body: string) => printHtml(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(title[0])}</title><style>${STYLE(docColour(d.company))} .sub td{background:#f9fafb;font-weight:600} .grand td{font-weight:700;border-top:2px solid #111827}</style></head><body>
-  ${header(d, title)}<p class="m" style="margin:10px 0">${esc(sub)}</p>${body}<div class="foot">${esc(d.company.docFooter)} · Prepared in PROfix · printed ${dmy(today())}${PRINT_TAGLINE}</div></body></html>`, 'report')
+  ${header(d, title)}<p class="m" style="margin:10px 0">${esc(sub)}</p>${body}<div class="foot">${footHtml(d.company.docFooter)} · Prepared in PROfix · printed ${dmy(today())}${PRINT_TAGLINE}</div></body></html>`, 'report')
 
 /* =================== BR-43: payables ageing =================== */
 export function ServerPayablesAgeingPage() {

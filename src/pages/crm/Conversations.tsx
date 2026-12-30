@@ -1,5 +1,6 @@
 /* CRM › Conversations (CRM stage 3b): the latest message with each customer, lead or unknown number, those waiting for an answer
    first, and the whole conversation beside it. */
+import { richFormat, toPlain } from '../../lib/richText'
 import { useEffect, useState } from 'react'
 import { Check, ExternalLink, NotebookPen, Send } from 'lucide-react'
 import { useApp } from '../../lib/store'
@@ -36,7 +37,7 @@ export function ConversationsPage() {
     <div className={cx('conv', key && 'conv-open')}>
       <div className="card conv-list" data-testid="conv-list">{!rows.length ? <EmptyState title={list.data ? (show === 'waiting' ? 'Nobody is waiting' : 'No conversations yet') : 'Loading…'}>{list.data && show === 'all' ? tr('Write the first message from a lead, a deal or a customer.') : null}</EmptyState> : <ul>{rows.map(r => <li key={r.key}><button type="button" className={cx('conv-row', r.key === sel && 'on')} aria-current={r.key === sel || undefined} onClick={() => setSel(r.key)} data-testid="conv-row">
         <span className="conv-name"><b>{r.name || `+${r.address}`}</b><span className="small muted">{at(r.at)}</span></span>
-        <span className="small conv-last">{tr(r.channel)} · {r.direction === 'out' ? `${tr('You')}: ` : ''}{r.subject || r.body}</span>
+        <span className="small conv-last">{tr(r.channel)} · {r.direction === 'out' ? `${tr('You')}: ` : ''}{r.subject || toPlain(r.body, richFormat(r.channel))}</span>
         {r.waiting > 0 && <Badge tone="amber">{tf('{n} waiting', { n: r.waiting })}</Badge>}{!r.partyId && !r.leadId && <Badge>{tr('Unknown number')}</Badge>}</button></li>)}</ul>}</div>
       <div className="card conv-thread" data-testid="conv-thread">{!key ? <EmptyState title="Choose a conversation" /> : !th ? <p className="small muted">{thread.error || tr('Loading…')}</p> : <>
         <div className="card-head"><button type="button" className="link small conv-back" onClick={() => setSel(null)}>{tr('Back to the list')}</button><h3>{th.name}</h3>

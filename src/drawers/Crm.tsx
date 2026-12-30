@@ -24,6 +24,7 @@ import { outcomesOf } from '../lib/outcomes'
 import { History } from '../components/Approvals'
 import { ProfileLink } from '../components/ProfileLink'
 import { Drawer, Field, KV, Modal, Section, Badge, Btn } from '../components/ui'
+import { RichText, RichView } from '../components/RichText'
 import { Actions } from './common'
 import { addDays, fmtQty, fmtAED, fmtDate, today, cx } from '../lib/util'
 
@@ -105,7 +106,7 @@ export function LeadView({ id }: { id: string }) {
       </Section>}
       {!!l.items?.length && <Section title="Products of interest"><div className="table-card"><table className="dt compact-table dt-stack" data-testid="lead-products"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th className="num">{tx('Quantity')}</th><th>{tx('Note')}</th></tr></thead>
         <tbody>{l.items.map(i => <tr key={i.sku}><td><ProfileLink type="items" id={i.sku}>{idx.items.get(i.sku)?.name ?? i.sku}</ProfileLink> <span className="muted small">{i.sku}</span></td><ItemCols sku={i.sku} /><td data-stack-label={tx('Quantity')} className="num">{fmtQty(i.qty)}</td><td data-stack-label={tx('Note')}>{i.note}</td></tr>)}</tbody></table></div></Section>}
-      {l.notes && <Section title="Notes"><p className="small">{l.notes}</p></Section>}
+      {l.notes && <Section title="Notes"><RichView className="small" text={l.notes} /></Section>}
       {!closed && <CustomerSummary about={{ kind: 'lead', id: l.id }} />}
       <ActivityPanel kind="lead" id={l.id} closed={closed} />
       <ConversationPanel about={{ kind: 'lead', id: l.id }} closed={closed} />
@@ -156,7 +157,7 @@ export function LeadForm({ id }: { id?: string }) {
         <BranchField value={f.branchId} onChange={v => setF(x => ({ ...x, branchId: v }))} testid="lead-branch" />
         <Field label="Estimated value (AED)"><input type="number" min={0} step={500} value={f.estValue} onChange={e => set('estValue', Number(e.target.value))} data-testid="lead-value" /></Field>
         {!existing && <Field label="Next follow-up" hint="Books a call on this day for the owner"><input type="date" value={f.followUp ?? ''} min={today()} onChange={e => set('followUp', e.target.value)} data-testid="lead-followup" /></Field>}
-        <Field label="Notes" wide><textarea rows={3} value={f.notes ?? ''} onChange={e => set('notes', e.target.value)} placeholder={tAttr('What they need, budget, timing, who decides')} /></Field>
+        <Field label="Notes" wide><RichText rows={3} maxLength={2000} value={f.notes ?? ''} onChange={v => set('notes', v)} placeholder={tAttr('What they need, budget, timing, who decides')} /></Field>
       </div>
       <LeadItems items={f.items ?? []} onChange={fn => setF(x => ({ ...x, items: fn(x.items ?? []) }))} />
     </Drawer>
@@ -205,7 +206,7 @@ export function ActivityForm({ id, type, related, due, time, subject }: { id?: s
         {<BranchField value={f.branchId} onChange={v => setF(x => ({ ...x, branchId: v }))} testid="act-branch" />}
         {timed && <Field label="Minutes"><input type="number" min={0} value={f.minutes} onChange={e => set('minutes', Number(e.target.value))} /></Field>}
         {placed && <Field label="Where" wide><input data-testid="act-where" value={f.location} onChange={e => set('location', e.target.value)} placeholder={tAttr('Client office, site, showroom or video call')} /></Field>}
-        <Field label="Notes" wide><textarea rows={2} value={f.notes} onChange={e => set('notes', e.target.value)} /></Field>
+        <Field label="Notes" wide><RichText rows={2} maxLength={2000} value={f.notes} onChange={v => set('notes', v)} data-testid="act-notes" /></Field>
         {!f.done && <Field label="Repeat"><select value={f.repeat ?? ''} onChange={e => set('repeat', (e.target.value || undefined) as Repeat | undefined)} data-testid="act-repeat"><option value="">{tx('Does not repeat')}</option>{REPEATS.map(r => <option key={r} value={r}>{tx(r)}</option>)}</select></Field>}
         {!f.done && f.repeat && <Field label="Repeat until" hint={tx('Leave empty to go on until you cancel it')}><input type="date" min={f.due} value={f.repeatUntil} onChange={e => set('repeatUntil', e.target.value)} data-testid="act-repeat-until" /></Field>}
         {!f.done && server && <Field label="Remind" hint={f.remindMin != null && !f.time ? tx('Without a time, it counts from 08:00') : undefined}><select value={f.remindMin ?? ''} onChange={e => set('remindMin', e.target.value === '' ? undefined : Number(e.target.value))} data-testid="act-remind"><option value="">{tx('No reminder')}</option>{REMINDERS.map(([v, l]) => <option key={v} value={v}>{tx(l)}</option>)}</select></Field>}
@@ -271,7 +272,7 @@ export function ActivityPanel({ kind, id, closed }: { kind: RelatedKind; id: str
               <div><b>{a.subject}</b> <Badge tone={bucketTone(b)}>{b}</Badge>{a.priority === 'High' && a.status === 'Open' && <> <Badge tone="red">High</Badge></>}</div>
               <div className="muted small">{a.type}{a.direction ? ` · ${a.direction.toLowerCase()}` : ''} · {fmtDate(a.status === 'Done' ? a.doneOn ?? a.due : a.due)}{a.time ? ` ${a.time}` : ''} · {a.owner}{a.minutes ? ` · ${a.minutes} min` : ''}{a.location ? ` · ${a.location}` : ''}{a.repeat && a.status === 'Open' ? ` · ${tx('repeats')} ${tx(a.repeat).toLowerCase()}` : ''}{kind === 'customer' && a.related.kind !== 'customer' ? ` · ${relatedLabel(d, a.related)}` : ''}</div>
               {a.outcome && <div className="small">→ {a.outcome}</div>}
-              {a.notes && <div className="muted small">{a.notes}</div>}
+              {a.notes && <RichView className="muted small" text={a.notes} />}
               {closing === a.id && <ActivityDone a={a} onDone={() => setClosing(null)} />}
             </div>
             {a.status === 'Open' && edit && closing !== a.id && <span className="rem-acts">

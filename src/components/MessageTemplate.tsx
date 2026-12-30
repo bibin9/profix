@@ -4,6 +4,8 @@ import { useState } from 'react'
 import { useApp } from '../lib/store'
 import { t as tr } from '../lib/i18n'
 import { TPL_FIELDS, TPL_KIND, saveMsgTemplateOnServer, type MsgTemplate, type TplKind } from '../lib/crmMessages'
+import { convertRich, richFormat } from '../lib/richText'
+import { RichText } from './RichText'
 import { Btn, Field, Modal } from './ui'
 
 export function TemplatePop({ first, onClose, onSaved }: { first: Partial<MsgTemplate>; onClose: () => void; onSaved: (t: MsgTemplate) => void }) {
@@ -14,10 +16,10 @@ export function TemplatePop({ first, onClose, onSaved }: { first: Partial<MsgTem
   return <Modal help="settings:whatsapp#Templates and customers" entry title={t.id ? 'Edit the message template' : 'New message template'} onClose={onClose} testid="tpl-form" actions={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" disabled={busy || !!problem} title={problem || undefined} onClick={() => void save()} data-testid="tpl-save">Save</Btn></>}>
     <div className="form-grid">
       <Field label="Name" required><input value={t.name} maxLength={120} onChange={e => setT({ ...t, name: e.target.value })} data-testid="tpl-name" /></Field>
-      <Field label="Channel"><select value={t.channel} disabled={!!t.id || !!first.channel} onChange={e => setT({ ...t, channel: e.target.value as MsgTemplate['channel'] })} data-testid="tpl-channel"><option>Email</option><option>WhatsApp</option></select></Field>
+      <Field label="Channel"><select value={t.channel} disabled={!!t.id || !!first.channel} onChange={e => { const channel = e.target.value as MsgTemplate['channel']; setT({ ...t, channel, body: convertRich(t.body, richFormat(t.channel), richFormat(channel)) }) }} data-testid="tpl-channel"><option>Email</option><option>WhatsApp</option></select></Field>
       {wa && !first.channel && <Field label="Used for" hint={tr('A template for a document is offered on that document only, and can take its number, dates and amounts.')}><select value={t.kind} onChange={e => setT({ ...t, kind: e.target.value as TplKind })} data-testid="tpl-kind">{(Object.keys(TPL_KIND) as TplKind[]).map(k => <option key={k} value={k}>{tr(TPL_KIND[k])}</option>)}</select></Field>}
       {!wa && <Field label="Subject" wide><input value={t.subject} maxLength={200} onChange={e => setT({ ...t, subject: e.target.value })} data-testid="tpl-subject" /></Field>}
-      <Field label="Message" wide required hint={<>{tr('{contact}, {party}, {company} and {user} are filled in for each person.')}{fields.length > 0 && <> <span data-testid="tpl-fields">{tr('From the document:')} {fields.map(f => `{${f}}`).join(', ')}.</span></>}</>}><textarea rows={7} value={t.body} maxLength={4000} onChange={e => setT({ ...t, body: e.target.value })} data-testid="tpl-body" /></Field>
+      <Field label="Message" wide required hint={<>{tr('{contact}, {party}, {company} and {user} are filled in for each person.')}{fields.length > 0 && <> <span data-testid="tpl-fields">{tr('From the document:')} {fields.map(f => `{${f}}`).join(', ')}.</span></>}</>}><RichText rows={7} format={richFormat(t.channel)} value={t.body} maxLength={4000} onChange={body => setT(x => ({ ...x, body }))} data-testid="tpl-body" /></Field>
       {wa && <>
         <Field label="Name at Meta" hint={tr('Needed for campaigns and to write first. Leave empty for a text you only use in your own WhatsApp.')}><input value={t.waName} onChange={e => setT({ ...t, waName: e.target.value })} placeholder={tAttr('summer_offer')} data-testid="tpl-waname" /></Field>
         <Field label="Language at Meta" hint={tr('As Meta writes it, such as en, en_US or ar.')}><input value={t.waLang} onChange={e => setT({ ...t, waLang: e.target.value })} placeholder="en" data-testid="tpl-walang" /></Field></>}

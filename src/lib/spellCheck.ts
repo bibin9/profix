@@ -80,7 +80,7 @@ export function markSpellCheck(el: Element) {
 }
 
 /** Keys that finish a word. "i" becomes "I" only before a space, so "i.e." is left alone. */
-const ENDS = new Set([' ', '\n', ',', '.', ';', ':', '!', '?', ')'])
+export const ENDS = new Set([' ', '\n', ',', '.', ';', ':', '!', '?', ')'])
 
 export interface Correction { value: string; caret: number; from: string; to: string }
 
@@ -119,8 +119,8 @@ function setTyped(el: HTMLInputElement | HTMLTextAreaElement, value: string, car
 
 let note: HTMLElement | null = null
 let noteTimer = 0
-function hideNote() { if (note) { note.remove(); note = null } window.clearTimeout(noteTimer) }
-function showNote(el: HTMLElement, text: string) {
+export function hideNote() { if (note) { note.remove(); note = null } window.clearTimeout(noteTimer) }
+export function showNote(el: HTMLElement, text: string) {
   hideNote()
   const r = el.getBoundingClientRect()
   note = el.ownerDocument.createElement('div')

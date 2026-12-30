@@ -53,7 +53,7 @@ const send = async (page: Page, opened: string[], button: string, name: string, 
   await unfold(page, button); await page.getByTestId(button).last().click() // the click scrolls there itself, and waits when the page is drawn again
   const m = page.getByTestId('wa-modal'); await expect(m).toBeVisible()
   await expect(m.getByTestId('wa-pdf-view')).toBeVisible({ timeout: 30_000 })
-  for (const s of says) await expect(m.getByTestId('wa-text')).toHaveValue(typeof s === 'string' ? new RegExp(s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i') : s)
+  for (const s of says) await expect(m.getByTestId('wa-text')).toHaveText(typeof s === 'string' ? new RegExp(s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i') : s)
   if (to !== undefined) await m.getByTestId('wa-to').fill(to)
   await tidy(page, '.wa-modal'); await shot(page, name)
   const seen = opened.length

@@ -15,6 +15,7 @@ import { roleDocsSql, type Principal } from './access.js'
 import { crmSql } from './crmAccess.js'
 import { customerSuggestions, opens } from './crmSuggest.js'
 import type { AiSettingsRow } from './ask.js'
+import { toPlain } from '../../src/lib/richText.js'
 
 export interface Facts { name: string; /** what was read, for the person: how many of each */ used: Record<string, number>; facts: Record<string, unknown> }
 const day = (c: string) => `to_char(${c},'YYYY-MM-DD')`
@@ -22,7 +23,10 @@ const day = (c: string) => `to_char(${c},'YYYY-MM-DD')`
 /** Everything this person may open about a customer (or about a lead that is no customer yet). */
 export async function factsOf(tx: Tx, p: Principal, on: string, a: { partyId: string | null; leadId: string | null; dealId: string | null; name: string }): Promise<Facts> {
   const facts: Record<string, unknown> = { today: on, name: a.name }, used: Record<string, number> = {}
-  const read = async (key: string, sql: string, params: unknown[]) => { const rows = (await tx.query(sql, params)).rows; if (rows.length) { facts[key] = rows; used[key] = rows.length } return rows }
+  const read = async (key: string, sql: string, params: unknown[]) => { const rows = (await tx.query<Record<string, unknown>>(sql, params)).rows
+    // notes and messages may be written with bold words and lists: only the words are read
+    for (const r of rows) { if (typeof r.notes === 'string') r.notes = toPlain(r.notes); if (key === 'messages' && typeof r.text === 'string') r.text = toPlain(r.text, r.channel === 'WhatsApp' ? 'whatsapp' : 'doc') }
+    if (rows.length) { facts[key] = rows; used[key] = rows.length } return rows }
   const co = p.companyId, id = a.partyId, sales = opens(p, 'sales-invoices', 'sales', 'finance')
   const br = p.branches === 'all' ? null : p.branches
   if (id) {

@@ -1,3 +1,4 @@
+import { toPlain } from './richText'
 import type { CatNode, Item } from './types'
 
 /*
@@ -14,6 +15,6 @@ export function itemFindText(it: Findable, nodes?: readonly CatNode[]): string {
   const path = it.catId && nodes?.length ? nodes.find(n => n.id === it.catId)?.path : undefined
   const pairs = (o?: Record<string, string>) => (o && typeof o === 'object' ? Object.entries(o).flatMap(([k, v]) => [k, String(v ?? '')]) : [])
   return [it.brand, path, it.category, it.group, it.color, it.size, it.finish, it.itemType, it.division, it.department, it.partNumber, it.oldCode,
-    ...pairs(it.spec), ...(!it.spec ? pairs(it.attrs) : []), it.description?.slice(0, DESC_MAX)]
+    ...pairs(it.spec), ...(!it.spec ? pairs(it.attrs) : []), it.description && toPlain(it.description).slice(0, DESC_MAX)]
     .filter((x): x is string => typeof x === 'string' && !!x.trim()).join(' ')
 }

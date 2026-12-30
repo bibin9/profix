@@ -20,6 +20,7 @@ import { OwnerField, type OwnerPick } from '../components/CrmFields'
 import { SelectBar, type Selection } from '../components/Selection'
 import type { Row } from '../components/DataTable'
 import { Badge, Btn, Drawer, Field, Section } from '../components/ui'
+import { toPlain } from '../lib/richText'
 import { Actions } from './common'
 
 /* ---------------- products of interest ---------------- */
@@ -170,7 +171,7 @@ export function LeadMerge({ id, from }: { id: string; from?: string }) {
   const keep = leadOf(d, id), [other, setOther] = useState(from ?? ''), [take, setTake] = useState<MergeField[]>([])
   if (!keep) return <Drawer title="Lead not found"><p>This lead no longer exists.</p></Drawer>
   const gone = leads(d).find(l => l.id === other)
-  const show = (l: Lead, f: MergeField) => f === 'estValue' ? (l.estValue ? fmtAED(l.estValue) : '') : f === 'campaignId' ? campaigns(d).find(c => c.id === l.campaignId)?.name ?? '' : String((l as unknown as Record<string, unknown>)[f] ?? '')
+  const show = (l: Lead, f: MergeField) => f === 'estValue' ? (l.estValue ? fmtAED(l.estValue) : '') : f === 'campaignId' ? campaigns(d).find(c => c.id === l.campaignId)?.name ?? '' : f === 'notes' ? toPlain(l.notes ?? '') : String((l as unknown as Record<string, unknown>)[f] ?? '')
   const merge = () => void run(x => mergeLeads(x, keep.id, other, take, user.id), () => leadMergeOnServer(keep.id, other, take), `${gone?.no} merged into ${keep.no}.`).then(ok => { if (ok) closeDrawer() })
   const list = leads(d).filter(l => l.id !== keep.id && l.status !== 'Converted')
   return <Drawer wide title={<>Merge a double into {keep.no}</>} subtitle={`${keep.no} stays. The other lead goes into it with its calls, tasks and products, and its number then opens ${keep.no}.`}

@@ -1,4 +1,5 @@
 import { tStatus, tAttr } from '../lib/i18n'
+import { RichText, RichView } from '../components/RichText'
 import { useState } from 'react'
 import { MessageCircle, PlugZap, ScrollText, FileText, Users, Send, CheckCheck, AlertTriangle, Smartphone, Cloud, Plus, Trash2 } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -152,7 +153,7 @@ function Messages() {
       {x.kind === 'invoice' && x.docId && d.invoices.some(i => i.id === x.docId) && <Btn onClick={() => openDrawer({ kind: 'invoice', id: x.docId! })}>Open the invoice</Btn>}
       {x.kind === 'quotation' && x.docId && <Btn onClick={() => openDrawer({ kind: 'quote', id: x.docId! })}>Open the quotation</Btn>}</>}>
       <div className="wa-detail" data-testid="wa-detail">
-        <div className="wa-bubble"><pre>{x.text}</pre>{x.attachment && <span className="small">📎 {x.attachment}</span>}</div>
+        <div className="wa-bubble"><RichView text={x.text} format="whatsapp" />{x.attachment && <span className="small">📎 {x.attachment}</span>}</div>
         <ol className="einv-events">{[...x.events].reverse().map((e, i) => <li key={i}><span className="muted small">{waTime(e.at)}</span> <b>{e.status}</b>{e.note ? <span className="small muted"> · {e.note}</span> : null}</li>)}</ol>
         {x.error && <p className="small bad-text" role="alert">{x.error}</p>}
         {x.wamid && <p className="small muted">Message id <code>{x.wamid}</code></p>}
@@ -176,7 +177,7 @@ function Templates({ admin }: { admin: boolean }) {
       <div data-testid="wa-templates"><DataTable compact rows={list.map(t => ({ _id: t.id, label: t.label, name: t.name, kind: WA_KIND_LABEL[t.kind], lang: t.language === 'ar' ? 'Arabic' : 'English', pdf: t.pdf ? 'PDF' : '', status: t.status, preview: fillTemplate(t, SAMPLE), custom: t.custom ? 'yes' : '' }))}
         cols={[{ key: 'label', label: 'Template' }, { key: 'name', label: 'Name at Meta', render: r => <code>{String(r.name)}</code> }, { key: 'kind', label: 'Used for' }, { key: 'lang', label: 'Language' }, { key: 'pdf', label: 'Attachment' },
           { key: 'status', label: 'Status', render: r => <Badge tone={r.status === 'Approved' ? 'green' : r.status === 'In review' ? 'amber' : 'red'}>{String(r.status)}</Badge> },
-          { key: 'preview', label: 'Message (sample values)', render: r => <span className="small wa-preview" dir={r.lang === 'Arabic' ? 'rtl' : undefined}>{String(r.preview)}</span> },
+          { key: 'preview', label: 'Message (sample values)', render: r => <span className="small wa-preview" dir={r.lang === 'Arabic' ? 'rtl' : undefined}><RichView as="span" format="whatsapp" text={String(r.preview)} /></span> },
           { key: 'x', label: '', noSort: true, noCsv: true, render: r => admin && r.custom ? <button className="icon-btn" aria-label={`Remove ${r.label}`} onClick={() => act(dd => removeTemplate(dd, String(r._id), user.id), 'Template removed.')}><Trash2 size={14} /></button> : null }]} /></div>
     </Section>
     {adding && <Section title="New template">
@@ -185,10 +186,10 @@ function Templates({ admin }: { admin: boolean }) {
         <Field label="Used for"><select value={f.kind} onChange={e => setF({ ...f, kind: e.target.value as WaKind })} data-testid="wa-tpl-kind">{(['invoice', 'quotation', 'statement', 'reminder'] as WaKind[]).map(k => <option key={k} value={k}>{WA_KIND_LABEL[k]}</option>)}</select></Field>
         <Field label="Language"><select value={f.language} onChange={e => setF({ ...f, language: e.target.value as 'en' | 'ar' })}><option value="en">English</option><option value="ar">Arabic</option></select></Field>
         <Field label="Attachment"><label className="check"><input type="checkbox" checked={f.pdf} onChange={e => setF({ ...f, pdf: e.target.checked })} /> Send the PDF with it</label></Field>
-        <Field label="Message" wide hint="Put {{1}}, {{2}} … where a value from the document goes, then choose what fills each one."><textarea rows={4} value={f.body} onChange={e => setF({ ...f, body: e.target.value })} data-testid="wa-tpl-body" dir={f.language === 'ar' ? 'rtl' : undefined} /></Field>
+        <Field label="Message" wide hint="Put {{1}}, {{2}} … where a value from the document goes, then choose what fills each one."><RichText format="whatsapp" rows={4} value={f.body} onChange={body => setF(x => ({ ...x, body }))} data-testid="wa-tpl-body" /></Field>
         {vars.map((v, i) => <Field key={i} label={`{{${i + 1}}} is`}><select value={v} onChange={e => { const nv = [...vars]; nv[i] = e.target.value as WaVar; setF({ ...f, vars: nv }) }} data-testid={`wa-tpl-var-${i + 1}`}>{WA_VARS.map(x => <option key={x} value={x}>{WA_VAR_LABEL[x]}</option>)}</select></Field>)}
       </div>
-      {n > 0 && <p className="small"><b>Preview:</b> <span className="wa-preview">{fillTemplate({ body: f.body, vars }, SAMPLE)}</span></p>}
+      {n > 0 && <p className="small"><b>Preview:</b> <RichView as="span" className="wa-preview" format="whatsapp" text={fillTemplate({ body: f.body, vars }, SAMPLE)} /></p>}
       <div className="inline-form">
         <Btn variant="primary" onClick={() => { if (act(dd => { addTemplate(dd, { ...f, vars }, user.id) }, cloud ? 'Template sent to Meta for review. It is usually approved within minutes.' : 'Template added.')) { setAdding(false); setF({ label: '', kind: 'invoice', language: 'en', body: 'Dear {{1}}, ', vars: ['contact'], pdf: true }) } }} data-testid="wa-tpl-save">{cloud ? 'Submit to Meta' : 'Add template'}</Btn>
         <Btn onClick={() => setAdding(false)}>Cancel</Btn>

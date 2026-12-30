@@ -404,7 +404,7 @@ export function FormCtl({ onReset, onCancel, dirty = true }: { onReset: () => vo
 export function useFocusInside(ref: { current: HTMLElement | null }) {
   useEffect(() => {
     const el = ref.current; if (!el || el.contains(document.activeElement)) return
-    const f = el.querySelector<HTMLElement>('input:not([disabled]):not([type=hidden]):not([type=checkbox]):not([type=radio]), select:not([disabled]), textarea:not([disabled])')
+    const f = el.querySelector<HTMLElement>('input:not([disabled]):not([type=hidden]):not([type=checkbox]):not([type=radio]), select:not([disabled]), textarea:not([disabled]), [contenteditable="true"]')
     ;(f ?? el).focus()
   }, [ref])
 }
@@ -481,7 +481,7 @@ export function Field({ label, children, hint, wide, required, help, helpId }: {
   // a field marked "Required" loses the mark when what was chosen elsewhere makes it optional (26 Dec: a person needs no tax details)
   useEffect(() => { if (!required) box.current?.dispatchEvent(new Event('field-ok')) }, [required])
   useEffect(() => {
-    const c = box.current?.querySelector('input, select, textarea')
+    const c = box.current?.querySelector('input, select, textarea, [contenteditable="true"]')
     if (!c) return
     if (required) { if (!c.hasAttribute('aria-required')) c.setAttribute('aria-required', 'true') } else if (c.getAttribute('aria-required') === 'true') c.removeAttribute('aria-required')
   })
@@ -510,7 +510,7 @@ function markInvalidFields(text: string) {
     return f.classList.contains('field-required') && new RegExp(`(^|[^A-Za-z])${esc(n)}([^A-Za-z]|$)`).test(text)
   })
   hits.forEach(f => {
-    const c = f.querySelector<HTMLElement>('input, select, textarea, [role="combobox"], button')
+    const c = f.querySelector<HTMLElement>('input, select, textarea, [role="combobox"], [contenteditable="true"], button')
     if (f.classList.contains('field-invalid')) return
     // a field folded under More details is shown
     for (let d = f.closest('details'); d; d = d.parentElement?.closest('details') ?? null) if (!d.open) d.open = true
@@ -536,7 +536,7 @@ function markInvalidFields(text: string) {
   const firstTab = hits[0] ? tabOf(hits[0]) : null
   const switching = !!firstTab && firstTab.getAttribute('aria-selected') !== 'true'
   if (switching) firstTab!.click()
-  const first = hits[0]?.querySelector<HTMLElement>('input, select, textarea, [role="combobox"], button')
+  const first = hits[0]?.querySelector<HTMLElement>('input, select, textarea, [role="combobox"], [contenteditable="true"], button')
   if (first && switching) setTimeout(() => { first.scrollIntoView({ block: 'center' }); first.focus({ preventScroll: true }) }, 50)
   else if (first) { first.scrollIntoView({ block: 'center' }); first.focus({ preventScroll: true }) }
 }

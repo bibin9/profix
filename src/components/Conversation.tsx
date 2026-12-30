@@ -8,6 +8,8 @@ import { opensWaiting } from '../lib/openDoc'
 import { t as tr, tf } from '../lib/i18n'
 import { cx, fmtDate } from '../lib/util'
 import { Badge, Btn, Drawer, Field, Section } from './ui'
+import { convertRich, richFormat } from '../lib/richText'
+import { RichText, RichView } from './RichText'
 import { MasterSelect } from './MasterSelect'
 import { DraftHelp } from './CrmWriting'
 import { showNumber } from '../lib/whatsapp'
@@ -27,7 +29,7 @@ export function MessageList({ rows, canWrite, all }: { rows: Msg[]; canWrite: bo
       <div className="msg-top">{m.channel === 'Email' ? <Mail size={14} aria-label={tr('Email')} /> : <MessageCircle size={14} aria-label="WhatsApp" />}{m.direction === 'in' ? <ArrowDownLeft size={13} aria-hidden /> : <ArrowUpRight size={13} aria-hidden />}
         <b>{m.direction === 'in' ? tf('From {name}', { name: m.person || m.address }) : tf('To {name}', { name: m.person || m.address })}</b> <Badge tone={tone}>{tr(label)}</Badge><span className="muted small msg-at">{at(m.at)}{m.by ? ` · ${m.by}` : ''}</span></div>
       {m.subject && <div><b>{m.subject}</b></div>}
-      {m.docType ? <div className="small">{tr('With the document')} {about ? <button type="button" className="link" onClick={() => openDrawer(about)}>{m.docNo}</button> : m.docNo}</div> : <div className="msg-body" dir="auto">{m.body}</div>}
+      {m.docType ? <div className="small">{tr('With the document')} {about ? <button type="button" className="link" onClick={() => openDrawer(about)}>{m.docNo}</button> : m.docNo}</div> : <RichView className="msg-body" text={m.body} format={richFormat(m.channel)} />}
       {(m.campaign || (m.quoteNo && !m.docType) || m.dealNo) && <div className="small muted">{[m.campaign && `${tr('Campaign')}: ${m.campaign}`, m.dealNo && `${tr('Deal')} ${m.dealNo}`].filter(Boolean).join(' · ')}{m.quoteNo && !m.docType && <>{m.campaign || m.dealNo ? ' · ' : ''}{about ? <button type="button" className="link small" onClick={() => openDrawer(about)}>{m.quoteNo}</button> : m.quoteNo}</>}</div>}
       {m.error && <div className="small neg" role="note">{whyFailed(m.error)} {canWrite && !m.docType && !m.marketing && (m.status === 'failed' || m.status === 'queued') && <button type="button" className="link small" disabled={busy} onClick={() => void again(m.id)} data-testid="msg-retry"><RotateCcw size={12} aria-hidden /> {tr('Try again')}</button>}</div>}
     </li> })}</ul>
@@ -78,13 +80,13 @@ function Compose({ th, about, note, reload, templates, quotes, busy, onSend }: {
       <Field label="Person">{customerId
         ? <MasterSelect kind="contact" partyId={customerId} value={f.personId} onChange={v => { setF(o => ({ ...o, personId: v })); if (!th.people.some(p => p.id === v)) void reload() }} testid="msg-person"><option value="">{tr('Choose…')}</option>{th.people.map(p => <option key={p.id} value={p.id}>{p.name}{p.role ? `, ${p.role}` : ''}</option>)}</MasterSelect>
         : <select value={f.personId} onChange={e => setF({ ...f, personId: e.target.value })} data-testid="msg-person">{th.people.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select>}</Field>
-      <Field label="Channel" hint={to ? (wa ? showNumber(to) : to) : undefined}><select value={f.channel} onChange={e => setF({ ...f, channel: e.target.value as MsgChannel, templateId: '' })} data-testid="msg-channel"><option>Email</option><option>WhatsApp</option></select></Field>
+      <Field label="Channel" hint={to ? (wa ? showNumber(to) : to) : undefined}><select value={f.channel} onChange={e => { const channel = e.target.value as MsgChannel; setF({ ...f, channel, templateId: '', body: convertRich(f.body, richFormat(f.channel), richFormat(channel)) }) }} data-testid="msg-channel"><option>Email</option><option>WhatsApp</option></select></Field>
       {note && <Field label="When"><input type="datetime-local" value={f.on} max={nowUae()} onChange={e => setF({ ...f, on: e.target.value })} data-testid="msg-on" /></Field>}
       {!note && list.length > 0 && <Field label="Message template"><select value={f.templateId} onChange={e => pick(e.target.value)} data-testid="msg-template"><option value="">{tr('None: I write it here')}</option>{list.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field>}
       {quotes.length > 0 && <Field label="About the quotation"><select value={f.quoteId} onChange={e => setF({ ...f, quoteId: e.target.value })} data-testid="msg-quote"><option value="">{tr('None')}</option>{quotes.map(q => <option key={q.id} value={q.id}>{q.no}</option>)}</select></Field>}
       {!wa && <Field label="Subject" wide><input value={f.subject} maxLength={200} onChange={e => setF({ ...f, subject: e.target.value })} data-testid="msg-subject" /></Field>}
       {!note && !(wa && approved && sends) && <DraftHelp about={about} channel={f.channel} to={who?.name ?? ''} filled={!!f.body.trim()} onDraft={(subject, body) => setF(o => ({ ...o, body, templateId: '', ...(subject ? { subject } : {}) }))} />}
-      <Field label="Message" wide hint={!note && t ? tr('The words in { } are filled in when it is sent.') : undefined}><textarea rows={8} value={f.body} readOnly={!note && wa && approved && sends} maxLength={4000} dir="auto" onChange={e => setF({ ...f, body: e.target.value })} data-testid="msg-body" /></Field>
+      <Field label="Message" wide hint={!note && t ? tr('The words in { } are filled in when it is sent.') : undefined}><RichText key={f.channel} rows={8} format={richFormat(f.channel)} value={f.body} readOnly={!note && wa && approved && sends} maxLength={4000} onChange={body => setF(o => ({ ...o, body }))} data-testid="msg-body" /></Field>
     </div>
     {!note && !sends && <p className="small muted" data-testid="msg-why">{tr(!wa ? 'Email sending is not set up yet. An administrator does it in Settings › Email Sending.' : th.whatsapp ? 'They have not written on WhatsApp in the last 24 hours, so WhatsApp takes only a template Meta has approved. Choose one, or open the message in your own WhatsApp.' : 'WhatsApp is not connected to PROfix, so the message opens in your own WhatsApp and is kept here.')}</p>}
   </Drawer>

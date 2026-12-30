@@ -1,4 +1,6 @@
 /* CRM Settings › Message templates (CRM stage 3): the wording people start from, and how campaigns are sent. */
+import { richFormat } from '../../lib/richText'
+import { RichView } from '../../components/RichText'
 import { useState } from 'react'
 import { Download, Pencil, Plus, Save } from 'lucide-react'
 import { useApp } from '../../lib/store'
@@ -19,7 +21,7 @@ export function MessageTemplates() {
       <p className="small muted">{tr('The wording your team starts from when they write to a lead or a customer, and in campaigns. The email that goes with a quotation or an invoice is set in Settings › Email Sending.')}</p>
       {!d.rows.length ? <EmptyState title="No message templates yet">{tr('Add the first one, such as a thank you after a visit.')}</EmptyState>
         : <div className="table-wrap"><table className="dt" data-testid="tpl-table"><thead><tr><th>{tr('Name')}</th><th>{tr('Channel')}</th><th>{tr('Message')}</th><th>{tr('In use')}</th><th aria-label={tr('Edit')} /></tr></thead>
-          <tbody>{d.rows.map(t => <tr key={t.id} data-testid={`tpl-row-${t.name}`}><td><b>{t.name}</b>{t.waName && <div className="small muted">{t.waName} · {t.waLang}</div>}{t.kind && <div className="small">{tr(TPL_KIND[t.kind])}{t.docFile ? ` · ${tr('with the PDF')}` : ''}</div>}</td><td>{tr(t.channel)}</td><td className="msg-cell">{t.subject && <b>{t.subject}<br /></b>}{t.body}</td>
+          <tbody>{d.rows.map(t => <tr key={t.id} data-testid={`tpl-row-${t.name}`}><td><b>{t.name}</b>{t.waName && <div className="small muted">{t.waName} · {t.waLang}</div>}{t.kind && <div className="small">{tr(TPL_KIND[t.kind])}{t.docFile ? ` · ${tr('with the PDF')}` : ''}</div>}</td><td>{tr(t.channel)}</td><td className="msg-cell">{t.subject && <b>{t.subject}<br /></b>}<RichView text={t.body} format={richFormat(t.channel)} /></td>
             <td>{t.active ? <Badge tone="green">{tr('Yes')}</Badge> : <Badge>{tr('No')}</Badge>}</td><td className="row-save"><Btn size="sm" icon={<Pencil size={14} />} aria-label={`${tr('Edit')} ${t.name}`} onClick={() => setPop(t)} data-testid={`tpl-edit-${t.name}`}>Edit</Btn></td></tr>)}</tbody></table></div>}
     </Section>
     <Section title="Sending campaigns">
