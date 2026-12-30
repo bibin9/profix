@@ -8,6 +8,7 @@ import { audit } from './approvals'
 import { createStockEntry } from './stock'
 import { monthEnd } from './hr'
 import { addDays, daysBetween, round2, round4, today, uid } from './util'
+import { profitLines } from '../reports/mis/profit'
 
 const fail = (msg: string): never => { throw new PostingError(msg) }
 
@@ -351,30 +352,46 @@ export function chequeHtml(c: ChequeSpec) {
 }
 
 /* ---------------- salesman reports ---------------- */
-export function invoiceCogs(idx: Index) {
-  const byRef = new Map<string, number>()
-  for (const m of idx.sorted) if (m.kind === 'ISSUE' && m.docType === 'SO') byRef.set(m.refNo, (byRef.get(m.refNo) ?? 0) - m.qty * (idx.movCost.get(m.id) ?? 0))
-  return (inv: Invoice) => round2(inv.deliveryNo ? byRef.get(inv.deliveryNo) ?? 0 : 0)
+/** An invoice's cost and gross profit, from the same lines as Sales Profitability. `costedNet` is the part of its net sales
+ *  that carries a posted cost (a service costs nothing); the rest (goods not issued yet, an opening invoice, a cost the role
+ *  may not see) is `uncostedNet` and is never counted as profit. */
+export interface InvoiceProfit { costedNet: number; cost: number; margin: number; uncostedNet: number }
+export function invoiceProfit(idx: Index): (inv: Invoice) => InvoiceProfit {
+  const by = new Map<string, { cost: number; uncosted: number; costedLines: number }>()
+  for (const l of profitLines(idx)) {
+    if (l.kind !== 'sale') continue
+    const e = by.get(l.invoiceId) ?? { cost: 0, uncosted: 0, costedLines: 0 }
+    if (l.cost == null) e.uncosted += l.net; else { e.cost += l.cost; e.costedLines++ }
+    by.set(l.invoiceId, e)
+  }
+  return inv => {
+    const e = by.get(inv.id)
+    if (!e?.costedLines) return { costedNet: 0, cost: 0, margin: 0, uncostedNet: inv.net }
+    const costedNet = round2(inv.net - e.uncosted), cost = round2(e.cost)
+    return { costedNet, cost, margin: round2(costedNet - cost), uncostedNet: round2(e.uncosted) }
+  }
 }
 export const UNTAGGED = '__none__'
 export function salesmanSummary(idx: Index, from: string, to: string, branch = 'all') {
-  const d = idx.data, cogs = invoiceCogs(idx)
+  const d = idx.data, profit = invoiceProfit(idx)
   const invs = d.invoices.filter(i => i.date >= from && i.date <= to && (branch === 'all' || i.branchId === branch) && !i.interco)
   const months = Math.max(1, Math.round(daysBetween(from, to) / 30.4))
-  const rows = new Map<string, { id: string; invoices: number; customers: Set<string>; net: number; vat: number; total: number; cost: number; collected: number; outstanding: number; overdue: number }>()
+  const rows = new Map<string, { id: string; invoices: number; customers: Set<string>; net: number; vat: number; total: number; cost: number; costedNet: number; collected: number; outstanding: number; overdue: number }>()
   for (const i of invs) {
     const k = i.salesmanId ?? UNTAGGED
-    const r = rows.get(k) ?? { id: k, invoices: 0, customers: new Set(), net: 0, vat: 0, total: 0, cost: 0, collected: 0, outstanding: 0, overdue: 0 }
-    r.invoices += 1; r.customers.add(i.customerId); r.net += i.net; r.vat += i.vat; r.total += i.total; r.cost += cogs(i); r.collected += i.paid
+    const r = rows.get(k) ?? { id: k, invoices: 0, customers: new Set(), net: 0, vat: 0, total: 0, cost: 0, costedNet: 0, collected: 0, outstanding: 0, overdue: 0 }
+    const p = profit(i)
+    r.invoices += 1; r.customers.add(i.customerId); r.net += i.net; r.vat += i.vat; r.total += i.total; r.cost += p.cost; r.costedNet += p.costedNet; r.collected += i.paid
     const bal = invoiceBalance(i); r.outstanding += bal; if (i.dueDate < today()) r.overdue += bal
     rows.set(k, r)
   }
-  for (const s of salesmenOf(d)) if (s.active && !rows.has(s.id)) rows.set(s.id, { id: s.id, invoices: 0, customers: new Set(), net: 0, vat: 0, total: 0, cost: 0, collected: 0, outstanding: 0, overdue: 0 })
+  for (const s of salesmenOf(d)) if (s.active && !rows.has(s.id)) rows.set(s.id, { id: s.id, invoices: 0, customers: new Set(), net: 0, vat: 0, total: 0, cost: 0, costedNet: 0, collected: 0, outstanding: 0, overdue: 0 })
   return [...rows.values()].map(r => {
     const s = salesmenOf(d).find(x => x.id === r.id)
     const target = s ? round2(s.target * months) : 0
-    const margin = round2(r.net - r.cost)
-    return { id: r.id, name: s?.name ?? 'Not tagged', code: s?.code ?? '', area: s?.area ?? '', invoices: r.invoices, customers: r.customers.size, net: round2(r.net), vat: round2(r.vat), total: round2(r.total), cost: round2(r.cost), margin, marginPct: r.net ? round2(margin / r.net * 100) : 0,
+    // gross margin is on the sales that carry a cost; none of them costed yet: no margin (null), not 100%
+    const costedNet = round2(r.costedNet), margin = r.net && !costedNet ? null : round2(costedNet - r.cost)
+    return { id: r.id, name: s?.name ?? 'Not tagged', code: s?.code ?? '', area: s?.area ?? '', invoices: r.invoices, customers: r.customers.size, net: round2(r.net), vat: round2(r.vat), total: round2(r.total), cost: round2(r.cost), margin, marginPct: costedNet && margin != null ? round2(margin / costedNet * 100) : r.net ? null : 0, costedNet, uncostedNet: round2(r.net - costedNet),
       collected: round2(r.collected), outstanding: round2(r.outstanding), overdue: round2(r.overdue), target, achieved: target ? round2(r.net / target * 100) : null }
   }).sort((a, b) => b.net - a.net)
 }
