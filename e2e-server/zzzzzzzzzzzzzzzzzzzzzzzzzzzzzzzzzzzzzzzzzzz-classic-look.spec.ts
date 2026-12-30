@@ -56,6 +56,8 @@ test('classic, Windows 11 style: the field in use has the accent line, and a lon
   await page.goto('/#/finance/receipts')
   await page.locator('main').getByRole('button', { name: /Receive|New/ }).first().click()
   const sel = page.getByTestId('rcpt-customer'), full = page.getByTestId('rcpt-customer-full')
+  // 30 Dec: the customer box is two columns wide, so its opening words fit on one line; a really long name still takes more
+  await sel.evaluate((e: HTMLSelectElement) => { e.options[e.selectedIndex].text = 'Al Noor Electromechanical Works and Building Maintenance Establishment, Sole Proprietorship, Jebel Ali Free Zone Branch, Dubai'; e.dispatchEvent(new Event('change')) })
   await expect(full).toBeVisible()
   const a = (await sel.boundingBox())!, b = (await full.boundingBox())!
   expect(b.x).toBeGreaterThanOrEqual(a.x); expect(b.x + b.width).toBeLessThanOrEqual(a.x + a.width + 1)

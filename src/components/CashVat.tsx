@@ -168,7 +168,7 @@ export function CashVatPage() {
           <th>{t('Bill')}</th><th>{t('Supplier')}</th><th>{t('Date of supply')}</th><th className="num">{t('Value')}</th><th className="num">{t('Cash')}</th><th className="num">{t('Bank')}</th><th className="num">{t('Not known')}</th><th className="num">{t('VAT at risk')}</th><th>{t('Needs a look')}</th>
         </tr></thead><tbody>{rows.map(x => <tr key={x.billId} data-testid={`cv-row-${x.docNo}`} className="clickable" onClick={() => setOpen(x)}>
           {canSet && <td onClick={e => e.stopPropagation()}><input type="checkbox" aria-label={tf('Pick {no}', { no: x.docNo })} checked={picked.includes(x.billId)} onChange={e => setPicked(p => e.target.checked ? [...p, x.billId] : p.filter(y => y !== x.billId))} data-testid={`cv-pick-${x.docNo}`} /></td>}
-          <td>{x.docNo}<div className="muted small">{x.supplierInvoiceNo}</div></td><td>{x.supplierName}</td><td>{fmtDate(x.supplyDate)}</td>
+          <td>{x.docNo}<div className="muted small">{x.supplierInvoiceNo}</div></td><td className="col-name">{x.supplierName}</td><td>{fmtDate(x.supplyDate)}</td>
           <td className="num">{fmtAED(n(x.value))}{x.currency && <div className="muted small" data-testid={`cv-fx-${x.docNo}`}>{x.currency} {n(x.fxTotal).toFixed(2)}</div>}</td>
           <td className="num">{n(x.cash) ? fmtAED(n(x.cash)) : ''}</td><td className="num">{n(x.bank) ? fmtAED(n(x.bank)) : ''}</td><td className="num">{n(x.unknown) ? fmtAED(n(x.unknown)) : ''}</td>
           <td className={`num ${n(x.vatAtRisk) ? 'neg' : ''}`}>{n(x.vatAtRisk) ? fmtAED(n(x.vatAtRisk)) : ''}</td>
