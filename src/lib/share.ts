@@ -49,7 +49,8 @@ export function whatsAppLink(text: string, phone?: string) {
   const to = (phone ?? '').replace(/[^\d]/g, '').replace(/^00/, '')
   return `https://wa.me/${to}?text=${encodeURIComponent(text)}`
 }
-export const fileStem = (title: string, date: string) => `${title.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '')}-${date}`
+/** An Arabic title has no letters a file name keeps: it is then report-2026-12-30. */
+export const fileStem = (title: string, date: string) => `${title.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'report'}-${date}`
 
 /** Read the report from the screen: every visible table in the page (not the menus or a side panel). */
 export function readReport(root: ParentNode, title: string, subtitle: string, company: string): ShareReport {

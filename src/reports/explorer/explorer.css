@@ -68,7 +68,7 @@
 /* the paper before it is saved */
 .xp-saves { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 .xp-desk { background: var(--surface-3); border-radius: 10px; padding: 18px 0; overflow: hidden; }
-.xp-paper { margin: 0 auto; background: #fff; box-shadow: 0 2px 14px rgba(16, 24, 40, .18); overflow: hidden; }
+.xp-paper { direction: ltr; margin: 0 auto; background: #fff; box-shadow: 0 2px 14px rgba(16, 24, 40, .18); overflow: hidden; }
 .xp-paper iframe { display: block; border: 0; transform-origin: 0 0; background: #fff; }
 
 @media (max-width: 1200px) { .xp { --xp-side: 280px; } }
@@ -86,9 +86,10 @@
   .xp-title { order: 3; flex: 1 0 100%; } .xp-title h1 { font-size: 19px; }
   .xp-show { margin-inline-end: auto; }
   .xp-head { gap: 6px; } .xp-acts { gap: 6px; } .xp-head .btn { padding-inline: 10px; gap: 6px; }
+  /* beside Reports and Preview there is room for the pictures of Export and WhatsApp */
+  .xp-acts .export-menu .btn, .xp-acts .btn-wa { font-size: 0; gap: 2px; }
   .xp-saves { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); width: 100%; }
   .xp-saves > * { grid-column: span 2; justify-content: center; padding-inline: 6px; }
-  .xp-saves > :nth-child(n + 4) { grid-column: span 3; }
   .xp-saves > :only-child, .xp-saves > :nth-child(-n + 2):nth-last-child(-n + 2) { grid-column: span 3; }
   .xp-desk { padding: 10px 0; }
 }

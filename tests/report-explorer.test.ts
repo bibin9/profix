@@ -5,6 +5,7 @@ import { strFromU8, unzipSync } from 'fflate'
 import { explorerFolders, FOLDERS, isPlainReport } from '../src/reports/explorer/folders'
 import { hubDistinct, hubEntries } from '../src/reports/mis/catalog'
 import { isWide, paperHtml, paperXlsx, rowCount } from '../src/reports/explorer/paper'
+import { fileStem } from '../src/lib/share'
 import { findReports } from '../src/lib/reportSearch'
 import type { CompanyProfile } from '../src/lib/types'
 
@@ -44,4 +45,8 @@ test('the paper: text is escaped, totals are not counted as rows, and a wide rep
 test('Excel: a workbook with numbers as numbers', () => {
   const s = strFromU8(unzipSync(paperXlsx(sheet, company))['xl/worksheets/sheet1.xml']!)
   assert.ok(s.includes('<v>1200.5</v>')); assert.ok(s.includes('INV-2 &amp; '))
+})
+test('a report with an Arabic title still has a name for its file', () => {
+  assert.equal(fileStem('الفواتير المتأخرة', '2026-12-30'), 'report-2026-12-30')
+  assert.equal(fileStem('Overdue Invoices', '2026-12-30'), 'Overdue-Invoices-2026-12-30')
 })

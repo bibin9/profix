@@ -304,6 +304,10 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Click PDF, Excel, CSV, HTML or Print at the bottom.', see: 'The file is saved to your device, or the print window opens.' },
       { do: 'Or click Export and pick a format, without the preview.' },
     ] },
+    { title: 'Send it on WhatsApp', clicks: [
+      { do: 'Click WhatsApp, beside Export or in the preview.', see: 'A short message with the report ready as a PDF.' },
+      { do: 'Type the mobile number, or leave it blank to choose the chat in WhatsApp. Then click Open WhatsApp.', see: 'On a phone the PDF goes into the chat. On a computer WhatsApp opens and the PDF is downloaded for you to attach.' },
+    ] },
   ], tips: ['An administrator switches Report Explorer or Report Library off for the company in Settings › Company Profile › Industry and features › Fine-tune › Reports.', 'You see only the reports your role may open.'], terms: ['TRN'] },
   'reports:report-hub': { purpose: 'Every report in seven areas (Overview, Sales and customers, Profit, Purchasing, Stock, Finance and VAT, HR and Projects). Each area is in sections, always in the same order, such as By customer, By salesman or VAT and tax. Find a report by name or purpose, star the ones you use and reopen recent ones.', steps: [
     { title: 'Find a report', clicks: [
