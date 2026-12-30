@@ -2,6 +2,7 @@
    ledger balances in from Excel or CSV when a company moves from another system or from spreadsheets.
    Reading the sheet, matching its columns, checking every row and posting the good ones all happen here, with no browser
    needed, so the same steps run in the tests. A Tally export is turned into the same rows in tally.ts. */
+import { BARCODE, barcodesOf, codesIn, unitBarcodes, withCodes } from './barcodes'
 import type { Data, Employee, EmpStatus, Item, ItemUnit, ModuleId, Party, PermAction } from './types'
 import { textProblem } from './fieldRules'
 import { addItem, addParty, fail, nextNo, updateItem, updateParty } from './engine'
@@ -48,7 +49,7 @@ export const IMPORT_DEFS: ImportDef[] = [
   { id: 'items', label: 'Items', blurb: 'Products and services with unit, category, cost and price. Add an opening quantity to bring in stock in the same go.', perm: ['inventory', 'create'], matchBy: 'SKU', posts: true, cols: [
     C('sku', 'SKU', 'Your item code. Existing SKUs are updated.', 'LED-50', { ...R, aliases: ['item code', 'code', 'product code', 'part no', 'part number', 'stock code'] }),
     C('name', 'Item name', 'Required for a new item.', 'LED Panel 50W', { ...R, aliases: ['name', 'description', 'item', 'product', 'product name', 'item description'] }),
-    C('barcode', 'Barcode', 'Must not repeat.', '6291000000501', { aliases: ['ean', 'upc'] }),
+    C('barcode', 'Barcode', 'Must not repeat. More than one for the same unit: separate them with commas.', '6291000000501', { aliases: ['ean', 'upc'] }),
     C('uom', 'Unit', 'Stock unit, such as PCS, BOX or KG. A unit not yet in Units of Measure is added.', 'PCS', { aliases: ['stock unit', 'uom', 'base unit', 'units'] }),
     C('category', 'Category', 'Optional. Blank: none (General on the demo edition).', 'Lighting', { aliases: ['stock category', 'item category'] }),
     C('group', 'Stock group', 'Blank: the category.', 'Indoor Lighting', { aliases: ['group', 'item group', 'sub category'] }),
@@ -69,7 +70,7 @@ export const IMPORT_DEFS: ImportDef[] = [
     ...([[1, 'BOX', '12', '6291000000518', '740', ['box']], [2, 'CTN', '144', '6291000000525', '8600', ['carton', 'ctn']]] as const).flatMap(([n, unit, holds, code, price, names]) => [
       C(`pack${n}Unit`, `Pack ${n} unit`, 'A bigger pack it is bought, sold or counted in, such as BOX or CTN.', unit),
       C(`pack${n}Holds`, `Pack ${n} holds`, 'How many stock units one pack holds.', holds, { aliases: names.map(x => `${x} qty`) }),
-      C(`pack${n}Barcode`, `Pack ${n} barcode`, 'The barcode on the pack. Must not repeat.', code, { aliases: names.map(x => `${x} barcode`) }),
+      C(`pack${n}Barcode`, `Pack ${n} barcode`, 'The barcode on the pack. Must not repeat. More than one: separate them with commas.', code, { aliases: names.map(x => `${x} barcode`) }),
       C(`pack${n}Price`, `Pack ${n} price`, 'Selling price of one pack, in AED. Blank: the list price times what it holds.', price, { aliases: names.map(x => `${x} price`) }),
     ]),
   ] },
@@ -292,7 +293,7 @@ export function missingValues(d: Data, kind: ImportKind, recs: ImportRecord[]): 
 /** The packs a row of the items file names, with what is filled in for each. */
 const packsIn = (d: Data, v: Record<string, string>) => [1, 2].flatMap(n => {
   const g = (k: string) => (v[`pack${n}${k}`] ?? '').trim()
-  return ['Unit', 'Holds', 'Barcode', 'Price'].some(g) ? [{ n, uom: g('Unit') ? unitCode(d, g('Unit')) : '', factor: parseNum(g('Holds')) ?? undefined, barcode: g('Barcode') || undefined, price: parseNum(g('Price')) ?? undefined }] : []
+  return ['Unit', 'Holds', 'Barcode', 'Price'].some(g) ? [{ n, uom: g('Unit') ? unitCode(d, g('Unit')) : '', factor: parseNum(g('Holds')) ?? undefined, barcode: codesIn(g('Barcode'))[0], codes: codesIn(g('Barcode')), price: parseNum(g('Price')) ?? undefined }] : []
 })
 /** The item's packs once the row is in: a pack it has is changed only in what the row fills in, and packs the row does not name stay. */
 const mergePacks = (had: ItemUnit[] | undefined, packs: ReturnType<typeof packsIn>): ItemUnit[] => {
@@ -319,7 +320,7 @@ export function checkRows(d: Data, kind: ImportKind, recs: ImportRecord[], o: Im
 
   if (kind === 'items') {
     const seen = new Set<string>(), codes = new Set<string>()
-    const owner = new Map([...d.items, ...(d.inactiveItems ?? [])].flatMap(i => [i.barcode, ...(i.uoms ?? []).map(u => u.barcode)].filter(Boolean).map(b => [b!, i.sku.toUpperCase()] as const)))
+    const owner = new Map([...d.items, ...(d.inactiveItems ?? [])].flatMap(i => barcodesOf(i).map(b => [b.barcode, i.sku.toUpperCase()] as const)))
     for (const r of recs) {
       const v = r.values, sku = (v.sku ?? '').trim().toUpperCase(), c = row(r, sku ? `${sku}${v.name ? ' · ' + v.name : ''}` : v.name || '(no SKU)')
       if (!sku) { c.errors.push('Enter the SKU.'); continue }
@@ -328,7 +329,9 @@ export function checkRows(d: Data, kind: ImportKind, recs: ImportRecord[], o: Im
       existing(c, !!it, sku)
       if (!it && !v.name?.trim()) c.errors.push('Enter the item name.')
       const packs = packsIn(d, v)
-      for (const code of [v.barcode, ...packs.map(p => p.barcode)]) if (code) {
+      const own = codesIn(v.barcode)
+      if (own.length > 1) for (const code of own) if (!BARCODE.test(code)) c.errors.push(`Barcode “${code}”: 4 to 40 letters, digits and dashes.`)
+      for (const code of [...own, ...packs.flatMap(p => p.codes)]) {
         if (owner.has(code) && owner.get(code) !== sku) c.errors.push(`Barcode ${code} is already used by another item.`)
         if (codes.has(code)) c.errors.push(`Barcode ${code} appears twice in the file.`); codes.add(code)
       }
@@ -343,7 +346,7 @@ export function checkRows(d: Data, kind: ImportKind, recs: ImportRecord[], o: Im
         num(c, `pack${p.n}Price`, `${l} price`)
         if (!v[`pack${p.n}Holds`] && !had) c.errors.push(`${l}: enter how many ${stockUnit} one ${p.uom} holds.`)
         if (holds !== undefined && holds < 2) c.errors.push(`${l}: one ${p.uom} must hold more than 1 ${stockUnit}.`)
-        if (p.barcode && !/^[A-Za-z0-9-]{4,40}$/.test(p.barcode)) c.errors.push(`${l} barcode “${p.barcode}”: 4 to 40 letters, digits and dashes.`)
+        for (const code of p.codes) if (!BARCODE.test(code)) c.errors.push(`${l} barcode “${code}”: 4 to 40 letters, digits and dashes.`)
       }
       const after = mergePacks(it?.uoms, packs), sizes = after.map(u => u.factor)
       // only when the row changes a price or a pack: an item already out of step can still have its other columns updated
@@ -385,7 +388,7 @@ export function checkRows(d: Data, kind: ImportKind, recs: ImportRecord[], o: Im
     const seen = new Set<string>()
     for (const r of recs) {
       const v = r.values, code = (v.sku ?? '').trim()
-      const it = d.items.find(i => lc(i.sku) === lc(code)) ?? d.items.find(i => i.barcode && i.barcode === code)
+      const it = d.items.find(i => lc(i.sku) === lc(code)) ?? d.items.find(i => unitBarcodes(i, i.uom).includes(code))
       const c = row(r, it ? `${it.sku} · ${it.name}` : code || '(no item)')
       if (!code) { c.errors.push('Enter the SKU.'); continue }
       if (!it) { c.errors.push(`No item ${code}. Import or add the item first.`); continue }
@@ -554,7 +557,7 @@ export function applyRows(d: Data, kind: ImportKind, rows: CheckedRow[], o: Impo
       const v = r.values, sku = v.sku.trim().toUpperCase()
       if (v.uom) { const u = unitCode(d, v.uom); if (!simpleUnits(d).some(x => x.code === u)) addUnit(d, { code: u, whole: !['KG', 'MTR', 'LTR'].includes(u) }) }
       const patch: Partial<Item> = set({} as Partial<Item>, {
-        name: v.name?.trim(), barcode: v.barcode?.trim(), category: v.category?.trim(), group: v.group?.trim(), cost: n(v.cost), price: n(v.price), reorderLevel: n(v.reorderLevel), minPrice: n(v.minPrice),
+        name: v.name?.trim(), barcode: codesIn(v.barcode)[0], category: v.category?.trim(), group: v.group?.trim(), cost: n(v.cost), price: n(v.price), reorderLevel: n(v.reorderLevel), minPrice: n(v.minPrice),
         brand: v.brand?.trim(), hsCode: v.hsCode?.trim(), origin: v.origin?.trim().toUpperCase(), shelfLifeDays: n(v.shelfLifeDays),
         batchTracked: v.batchTracked ? yes(v.batchTracked) : undefined, serialTracked: v.serialTracked ? yes(v.serialTracked) : undefined,
       })
@@ -565,10 +568,12 @@ export function applyRows(d: Data, kind: ImportKind, rows: CheckedRow[], o: Impo
         res.created++
       }
       const packs = packsIn(d, v)
+      withCodes(d.items.find(i => i.sku.toUpperCase() === sku)!, d.items.find(i => i.sku.toUpperCase() === sku)!.uom, codesIn(v.barcode))
       if (packs.length) {
         for (const p of packs) if (!simpleUnits(d).some(x => x.code === p.uom)) addUnit(d, { code: p.uom, whole: true })
         const it = d.items.find(i => i.sku.toUpperCase() === sku)!
         saveItemUnits(d, it.sku, mergePacks(it.uoms, packs), it.buyUom, it.sellUom)
+        for (const p of packs) withCodes(it, p.uom, p.codes)
       }
       res.refs.push(sku)
       const q = n(v.openingQty)
@@ -583,7 +588,7 @@ export function applyRows(d: Data, kind: ImportKind, rows: CheckedRow[], o: Impo
 
   if (kind === 'opening-stock' && ok.length) {
     const lines: OpeningLine[] = ok.map(r => {
-      const v = r.values, it = d.items.find(i => lc(i.sku) === lc(v.sku)) ?? d.items.find(i => i.barcode === v.sku.trim())!
+      const v = r.values, it = d.items.find(i => lc(i.sku) === lc(v.sku)) ?? d.items.find(i => unitBarcodes(i, i.uom).includes(v.sku.trim()))!
       const qty = n(v.qty)!, rate = n(v.rate) || round4((n(v.value) ?? 0) / qty)
       return { sku: it.sku, wh: (v.location ? findWh(d, v.location) : d.warehouses.find(w => w.id === o.wh))!.id, qty, cost: rate, batch: it.batchTracked ? v.batch?.trim() : undefined, expiry: it.batchTracked ? parseDate(v.expiry) ?? undefined : undefined }
     })
@@ -702,8 +707,8 @@ export const templateHeader = (k: ImportKind) => importDef(k).cols.map(c => c.la
 export function exportRows(d: Data, k: ImportKind): string[][] {
   const S = (v: unknown) => (v == null ? '' : String(v))
   const yn = (b?: boolean) => (b ? 'Yes' : 'No')
-  if (k === 'items') return d.items.filter(i => !i.hasVariants).map(i => [i.sku, i.name, i.barcode, i.uom, i.category, i.group, S(i.cost), S(i.price), S(i.reorderLevel), S(i.minPrice), S(i.brand), S(i.hsCode), S(i.origin), yn(i.batchTracked), S(i.shelfLifeDays || ''), yn(i.serialTracked), '', '', '',
-    ...[0, 1].flatMap(k => { const u = [...(i.uoms ?? [])].sort((a, b) => a.factor - b.factor)[k]; return u ? [u.uom, S(u.factor), S(u.barcode), S(u.price)] : ['', '', '', ''] })])
+  if (k === 'items') return d.items.filter(i => !i.hasVariants).map(i => [i.sku, i.name, unitBarcodes(i, i.uom).join(', '), i.uom, i.category, i.group, S(i.cost), S(i.price), S(i.reorderLevel), S(i.minPrice), S(i.brand), S(i.hsCode), S(i.origin), yn(i.batchTracked), S(i.shelfLifeDays || ''), yn(i.serialTracked), '', '', '',
+    ...[0, 1].flatMap(k => { const u = [...(i.uoms ?? [])].sort((a, b) => a.factor - b.factor)[k]; return u ? [u.uom, S(u.factor), unitBarcodes(i, u.uom).join(', '), S(u.price)] : ['', '', '', ''] })])
   if (k === 'customers' || k === 'suppliers') return d[k].filter(p => !p.internal).map(p => [p.code, p.name, p.contact, p.phone, p.email, p.city, p.trn, S(p.creditDays), ...(k === 'customers' ? [S(p.creditLimit || ''), S(p.category)] : []), p.currency ?? currencyCode(), '', '', '', '',
     ...(k === 'customers' ? [p.tin, p.peppolId, ZONE_LABEL[p.partyZone ?? ''] ?? '', p.freeZoneNo, p.dlnIssuer, p.dln, p.dinIssuer, p.din, p.agencyId, p.legalAgencyId, p.tradeLicenceNo, p.agencyName, p.ctNo, p.tradeLicenceExpiry].map(S) : [])])
   if (k === 'employees') return d.employees.map(e => [e.no, e.name, e.nationality, e.department, e.designation, d.branches.find(b => b.id === e.branchId)?.code ?? '', e.joinDate, e.email, e.phone, S(e.basic), S(e.housing), S(e.transport), S(e.other), S(e.eidNo), e.eidExpiry, e.visaExpiry, e.passportExpiry, e.laborCardNo, e.bank, e.iban, e.routingCode, S(e.leaveBalance), e.status])
