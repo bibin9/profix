@@ -88,6 +88,8 @@ import './components/slide.css'
 import './usability-21dec.css'
 import './row-height.css'
 import './classic.css'
+// phone usability pass (27 Dec): phone-width rules only, so a computer and a tablet look as before
+import './phone-27dec.css'
 
 /** While the books load: how many of the lists have arrived, so a slow connection shows progress rather than a still screen. */
 function ServerWait() {
