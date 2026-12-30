@@ -1,5 +1,5 @@
 import { useLoadOnce } from '../lib/useLoadOnce'
-import { t, tf, tAttr } from '../lib/i18n'
+import { plainAttr, t, tf, tAttr } from '../lib/i18n'
 import { FieldLabel } from '../components/FieldHelp'
 import { profileChanges } from '../lib/profileForm'
 import { EditionCompare } from '../components/EditionCompare'
@@ -28,6 +28,8 @@ import { EDITIONS, EDITION_HIDES, INDUSTRIES, editionOf, industriesOf, toggleInd
 
 const move = <T,>(a: T[], i: number, d: number) => { const b = [...a]; const j = i + d; if (j < 0 || j >= b.length) return a; [b[i], b[j]] = [b[j], b[i]]; return b }
 
+/** 27 Dec (Arabic): a group still under the name PROfix gave it reads in the screen's language; a name typed here stays as typed. */
+const SHIPPED_GROUPS = new Set(defaultPrefs().sections.map(x => x.label))
 export function NavigationSettings() {
   const { prefs, setPrefs, idx, toast } = useApp()
   const [confirm, setConfirm] = useState(false)
@@ -46,7 +48,7 @@ export function NavigationSettings() {
             {([['simple', 'Four menus', 'Masters, Transactions, Reports and Settings. Together they open every screen.'], ['full', 'Every module (default)', 'Adds Inventory, Sales, Finance, HR and the other module menus, in the groups below.']] as const).map(([v, l, d]) => (
               <label key={v} className={`layout-opt ${(prefs.menu ?? 'full') === v ? 'on' : ''}`} data-testid={`menu-${v}`}>
                 <input type="radio" name="menuMode" checked={(prefs.menu ?? 'full') === v} onChange={() => setPrefs(p => ({ ...p, menu: v }))} />
-                <span><b>{l}</b><span className="muted small">{d}</span></span>
+                <span><b>{t(l)}</b><span className="muted small">{t(d)}</span></span>
               </label>
             ))}
           </div>
@@ -57,37 +59,37 @@ export function NavigationSettings() {
               <label key={v} className={`layout-opt ${prefs.navLayout === v ? 'on' : ''}`} data-testid={`layout-${v}`}>
                 <input type="radio" name="navLayout" checked={prefs.navLayout === v} onChange={() => setPrefs(p => ({ ...p, navLayout: v }))} />
                 <span className={`layout-thumb thumb-${v}`} aria-hidden><i /><i /><i /></span>
-                <span><b>{l}</b><span className="muted small">{d}</span></span>
+                <span><b>{t(l)}</b><span className="muted small">{t(d)}</span></span>
               </label>
             ))}
           </div>
-          <p className="muted small">Both layouts use these groups when the menu shows every module. Rename a group, move modules between groups, reorder them, and hide optional modules. In the top menu each group becomes a dropdown. Reports and Settings always stay available.</p>
+          <p className="muted small">{t('Both layouts use these groups when the menu shows every module. Rename a group, move modules between groups, reorder them, and hide optional modules. In the top menu each group becomes a dropdown. Reports and Settings always stay available.')}</p>
           {prefs.sections.map((sec, si) => (
             <div key={sec.id} className="nav-sec">
               <div className="nav-sec-head">
-                <input className="sec-name" value={sec.label} aria-label={`Rename group ${sec.label}`} data-testid={`group-name-${sec.id}`}
+                <input className="sec-name" value={SHIPPED_GROUPS.has(sec.label) ? t(sec.label) : sec.label} aria-label={plainAttr(tf('Rename group {name}', { name: t(sec.label) }))} data-testid={`group-name-${sec.id}`}
                   onChange={e => setPrefs(p => ({ ...p, sections: p.sections.map(x => x.id === sec.id ? { ...x, label: e.target.value } : x) }))} />
-                {!sec.modules.length && <button className="link small" onClick={() => setPrefs(p => ({ ...p, sections: p.sections.filter(x => x.id !== sec.id) }))}>Remove empty group</button>}
+                {!sec.modules.length && <button className="link small" onClick={() => setPrefs(p => ({ ...p, sections: p.sections.filter(x => x.id !== sec.id) }))}>{t('Remove empty group')}</button>}
                 <span className="nav-move">
-                  <button className="icon-btn" aria-label={`Move section ${sec.label} up`} disabled={si === 0} onClick={() => setPrefs(p => ({ ...p, sections: move(p.sections, si, -1) }))}><ArrowUp size={16} /></button>
-                  <button className="icon-btn" aria-label={`Move section ${sec.label} down`} disabled={si === prefs.sections.length - 1} onClick={() => setPrefs(p => ({ ...p, sections: move(p.sections, si, 1) }))}><ArrowDown size={16} /></button>
+                  <button className="icon-btn" aria-label={plainAttr(tf('Move section {name} up', { name: t(sec.label) }))} disabled={si === 0} onClick={() => setPrefs(p => ({ ...p, sections: move(p.sections, si, -1) }))}><ArrowUp size={16} /></button>
+                  <button className="icon-btn" aria-label={plainAttr(tf('Move section {name} down', { name: t(sec.label) }))} disabled={si === prefs.sections.length - 1} onClick={() => setPrefs(p => ({ ...p, sections: move(p.sections, si, 1) }))}><ArrowDown size={16} /></button>
                 </span>
               </div>
               {sec.modules.map((id, mi) => {
                 const m = moduleById(id); const hidden = prefs.hidden.includes(id)
                 return (
                   <div key={id} className={`nav-row ${hidden ? 'is-hidden' : ''}`} data-testid={`navrow-${id}`}>
-                    <span className="nav-name">{MODULE_ICON[id]} {m.label}{!m.optional && <span className="muted small"><Lock size={11} /> always shown</span>}</span>
+                    <span className="nav-name">{MODULE_ICON[id]} {t(m.label)}{!m.optional && <span className="muted small"><Lock size={11} /> {t('always shown')}</span>}</span>
                     <span className="nav-ctrls">
-                      <select className="move-group" value={sec.id} aria-label={`Group for ${m.label}`} data-testid={`group-of-${id}`}
+                      <select className="move-group" value={sec.id} aria-label={plainAttr(tf('Group for {name}', { name: t(m.label) }))} data-testid={`group-of-${id}`}
                         onChange={e => { const to = e.target.value; setPrefs(p => ({ ...p, sections: p.sections.map(x => x.id === sec.id ? { ...x, modules: x.modules.filter(y => y !== id) } : x.id === to ? { ...x, modules: [...x.modules, id] } : x) })) }}>
-                        {prefs.sections.map(x => <option key={x.id} value={x.id}>{x.label || 'Untitled group'}</option>)}
+                        {prefs.sections.map(x => <option key={x.id} value={x.id}>{t(x.label || 'Untitled group')}</option>)}
                       </select>
-                      <button className="icon-btn" aria-label={`Move ${m.label} up`} disabled={mi === 0} onClick={() => setPrefs(p => ({ ...p, sections: p.sections.map((s, k) => k === si ? { ...s, modules: move(s.modules, mi, -1) } : s) }))}><ArrowUp size={16} /></button>
-                      <button className="icon-btn" aria-label={`Move ${m.label} down`} disabled={mi === sec.modules.length - 1} onClick={() => setPrefs(p => ({ ...p, sections: p.sections.map((s, k) => k === si ? { ...s, modules: move(s.modules, mi, 1) } : s) }))}><ArrowDown size={16} /></button>
+                      <button className="icon-btn" aria-label={plainAttr(tf('Move {name} up', { name: t(m.label) }))} disabled={mi === 0} onClick={() => setPrefs(p => ({ ...p, sections: p.sections.map((s, k) => k === si ? { ...s, modules: move(s.modules, mi, -1) } : s) }))}><ArrowUp size={16} /></button>
+                      <button className="icon-btn" aria-label={plainAttr(tf('Move {name} down', { name: t(m.label) }))} disabled={mi === sec.modules.length - 1} onClick={() => setPrefs(p => ({ ...p, sections: p.sections.map((s, k) => k === si ? { ...s, modules: move(s.modules, mi, 1) } : s) }))}><ArrowDown size={16} /></button>
                       <button className={`btn btn-sm ${hidden ? '' : 'btn-ghost'}`} disabled={!m.optional} aria-pressed={!hidden} onClick={() => setPrefs(p => ({ ...p, hidden: hidden ? p.hidden.filter(x => x !== id) : [...p.hidden, id], landing: p.landing === id ? 'reports' : p.landing }))}>
-                        {hidden ? <><EyeOff size={14} /> Hidden</> : <><Eye size={14} /> Shown</>}</button>
-                      <button className={`btn btn-sm ${prefs.pinned.includes(id) ? 'btn-on' : ''}`} aria-pressed={prefs.pinned.includes(id)} onClick={() => togglePin(id)} data-testid={`pin-toggle-${id}`}><Pin size={14} /> {prefs.pinned.includes(id) ? 'Pinned' : 'Pin'}</button>
+                        {hidden ? <><EyeOff size={14} /> {t('Hidden')}</> : <><Eye size={14} /> {t('Shown')}</>}</button>
+                      <button className={`btn btn-sm ${prefs.pinned.includes(id) ? 'btn-on' : ''}`} aria-pressed={prefs.pinned.includes(id)} onClick={() => togglePin(id)} data-testid={`pin-toggle-${id}`}><Pin size={14} /> {t(prefs.pinned.includes(id) ? 'Pinned' : 'Pin')}</button>
                     </span>
                   </div>
                 )
@@ -96,31 +98,31 @@ export function NavigationSettings() {
           ))}
           <Btn size="sm" onClick={() => setPrefs(p => ({ ...p, sections: [...p.sections, { id: `grp-${Date.now().toString(36)}`, label: 'New group', modules: [] }] }))} data-testid="add-group">Add group</Btn>
         </Section>
-        <Section title={`Top-bar shortcuts (${prefs.pinned.length}/4)`}>
-          <p className="muted small">Pin up to four modules or reports to the top menu.</p>
+        <Section title={tf('Top-bar shortcuts ({count})', { count: `${prefs.pinned.length}/4` })}>
+          <p className="muted small">{t('Pin up to four modules or reports to the top menu.')}</p>
           {SHORTCUTS.filter(s => !MODULES.some(m => m.id === s.id) || !prefs.hidden.includes(s.id as ModuleId)).map(s => (
-            <label key={s.id} className="check"><input type="checkbox" checked={prefs.pinned.includes(s.id)} disabled={!prefs.pinned.includes(s.id) && prefs.pinned.length >= 4} onChange={() => togglePin(s.id)} data-testid={`shortcut-${s.id}`} /> {s.label}{s.route.page ? <span className="muted small"> · {moduleById(s.route.module).label}</span> : null}</label>
+            <label key={s.id} className="check"><input type="checkbox" checked={prefs.pinned.includes(s.id)} disabled={!prefs.pinned.includes(s.id) && prefs.pinned.length >= 4} onChange={() => togglePin(s.id)} data-testid={`shortcut-${s.id}`} /> {t(s.label)}{s.route.page ? <span className="muted small"> · {t(moduleById(s.route.module).label)}</span> : null}</label>
           ))}
         </Section>
         <Section title="Quick Create actions">
-          <p className="muted small">Choose what appears under Quick Create.</p>
+          <p className="muted small">{t('Choose what appears under Quick Create.')}</p>
           {QUICK_ACTIONS.map(q => (
-            <label key={q.id} className="check"><input type="checkbox" checked={prefs.quickCreate.includes(q.id as QuickActionId)} onChange={e => setPrefs(p => ({ ...p, quickCreate: e.target.checked ? QUICK_ACTIONS.map(x => x.id).filter(x => x === q.id || p.quickCreate.includes(x)) as QuickActionId[] : p.quickCreate.filter(x => x !== q.id) }))} /> {q.label}</label>
+            <label key={q.id} className="check"><input type="checkbox" checked={prefs.quickCreate.includes(q.id as QuickActionId)} onChange={e => setPrefs(p => ({ ...p, quickCreate: e.target.checked ? QUICK_ACTIONS.map(x => x.id).filter(x => x === q.id || p.quickCreate.includes(x)) as QuickActionId[] : p.quickCreate.filter(x => x !== q.id) }))} /> {t(q.label)}</label>
           ))}
         </Section>
         <Section title="Defaults">
           <label className="field"><FieldLabel text="Default branch" />
-            <select value={prefs.defaultBranch} onChange={e => setPrefs(p => ({ ...p, defaultBranch: e.target.value }))} data-testid="default-branch"><option value="all">All branches</option>{idx.data.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select>
-            <span className="field-hint">Used when a new browser session starts.</span></label>
+            <select value={prefs.defaultBranch} onChange={e => setPrefs(p => ({ ...p, defaultBranch: e.target.value }))} data-testid="default-branch"><option value="all">{t('All branches')}</option>{idx.data.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select>
+            <span className="field-hint">{t('Used when a new browser session starts.')}</span></label>
           <label className="field"><FieldLabel text="Landing page" />
-            <select value={prefs.landing} onChange={e => setPrefs(p => ({ ...p, landing: e.target.value as ModuleId }))} data-testid="landing-page">{MODULES.filter(m => !prefs.hidden.includes(m.id)).map(m => <option key={m.id} value={m.id}>{m.label}</option>)}</select>
-            <span className="field-hint">Opens when you launch the app.</span></label>
-          <label className="check"><input type="checkbox" checked={prefs.demoGuide} onChange={e => setPrefs(p => ({ ...p, demoGuide: e.target.checked }))} /> Show the demo checklist</label>
+            <select value={prefs.landing} onChange={e => setPrefs(p => ({ ...p, landing: e.target.value as ModuleId }))} data-testid="landing-page">{MODULES.filter(m => !prefs.hidden.includes(m.id)).map(m => <option key={m.id} value={m.id}>{t(m.label)}</option>)}</select>
+            <span className="field-hint">{t('Opens when you launch the app.')}</span></label>
+          <label className="check"><input type="checkbox" checked={prefs.demoGuide} onChange={e => setPrefs(p => ({ ...p, demoGuide: e.target.checked }))} /> {t('Show the demo checklist')}</label>
         </Section>
       </div>
       {confirm && <Modal ask title="Restore default navigation?" onClose={() => setConfirm(false)}
         actions={<><Btn onClick={() => setConfirm(false)}>Cancel</Btn><Btn variant="primary" data-testid="confirm-restore" onClick={() => { setPrefs(p => ({ ...defaultPrefs(), branch: p.branch, warehouse: p.warehouse, presentation: p.presentation })); setConfirm(false); toast('ok', 'Navigation restored to defaults.') }}>Restore defaults</Btn></>}>
-        <p>Menu layout, groups and order, hidden modules, pinned shortcuts, Quick Create actions, default branch and landing page go back to their original settings. Your data and saved views are not affected.</p>
+        <p>{t('Menu layout, groups and order, hidden modules, pinned shortcuts, Quick Create actions, default branch and landing page go back to their original settings. Your data and saved views are not affected.')}</p>
       </Modal>}
     </div>
   )

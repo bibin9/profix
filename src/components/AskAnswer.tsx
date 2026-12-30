@@ -3,6 +3,7 @@
 import './smart-alerts.css'
 import { ArrowRight } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { t, tf } from '../lib/i18n'
 import { useApp, type Route } from '../lib/store'
 import { DataTable } from './DataTable'
 import { chart as palette } from '../lib/theme'
@@ -16,8 +17,8 @@ const pct = (used: number, cap: number) => Math.min(100, Math.round(used / Math.
 /** Tokens used this month against the company's cap. */
 export function AskUsage({ used, cap, month }: { used: number; cap: number; month: string }) {
   const p = pct(used, cap)
-  return <p className="ask-usage" data-testid="ask-usage"><span>AI allowance for {month}:</span><span className={`ask-meter${p >= 100 ? ' full' : ''}`} aria-hidden><span style={{ width: `${p}%` }} /></span>
-    <span>{used.toLocaleString('en-US')} of {cap.toLocaleString('en-US')} tokens used ({p}%)</span></p>
+  return <p className="ask-usage" data-testid="ask-usage"><span>{tf('AI allowance for {month}:', { month })}</span><span className={`ask-meter${p >= 100 ? ' full' : ''}`} aria-hidden><span style={{ width: `${p}%` }} /></span>
+    <span>{tf('{used} of {cap} tokens used ({pct}%)', { used: used.toLocaleString('en-US'), cap: cap.toLocaleString('en-US'), pct: p })}</span></p>
 }
 
 export function AskResult({ q, a }: { q: string; a: Answer }) {
@@ -52,7 +53,7 @@ export function AskResult({ q, a }: { q: string; a: Answer }) {
 export function AskOffNote({ st }: { st: AiStatus | null }) {
   const { navigate } = useApp()
   if (!st || st.enabled) return null
-  return <p className="small muted ask-off" data-testid="ask-off">Answers here come from fixed questions. For any question in your own words, answered by Claude from your reports, {st.canManage
-    ? <><button className="link small" onClick={() => navigate({ module: 'settings', page: 'assist' })} data-testid="ask-turn-on">turn on AI Ask</button> (a paid add-on, off by default).</>
-    : <>ask your administrator to turn on AI Ask (a paid add-on).</>}</p>
+  return <p className="small muted ask-off" data-testid="ask-off">{t('Answers here come from fixed questions. For any question in your own words, answered by Claude from your reports,')} {st.canManage
+    ? <><button className="link small" onClick={() => navigate({ module: 'settings', page: 'assist' })} data-testid="ask-turn-on">{t('turn on AI Ask')}</button> {t('(a paid add-on, off by default).')}</>
+    : <>{t('ask your administrator to turn on AI Ask (a paid add-on).')}</>}</p>
 }

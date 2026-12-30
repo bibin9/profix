@@ -19,7 +19,7 @@ import type { Index } from '../../lib/engine'
 import { t as tr } from '../../lib/i18n'
 import { avgCostAsOf, invoiceBalance, key, lowStock, stockAsOf, whInScope } from '../../lib/engine'
 import { addDays, daysBetween, monthLabel, round2 } from '../../lib/util'
-import { comparePeriod, marginOf, monthsBetween, presets, profitLines, total, type ProfitLine } from '../mis/profit'
+import { comparePeriod, marginOf, monthsBetween, presets, profitLines, sysLabel, total, type ProfitLine } from '../mis/profit'
 
 /* ---------- periods ---------- */
 export type HomePeriod = '30d' | 'mtd' | 'last-month' | 'qtd' | 'ytd' | '90d' | '12m'
@@ -127,7 +127,7 @@ export function salesBy(s: Scope, r: Range, dim: SalesDim, measure: 'net' | 'gp'
   const group = (ls: ProfitLine[]) => { const m = new Map<string, ProfitLine[]>(); for (const l of ls) { const x = k(l) || 'Not set'; const a = m.get(x); if (a) a.push(l); else m.set(x, [l]) } return m }
   const g = group(cur), gp = group(prev)
   const val = (t: Totals) => (measure === 'gp' ? t.gp : t.net)
-  let rows: Slice[] = [...g].map(([key, ls]) => { const t = totals(ls); const pt = gp.get(key); return { key, name: dimName[dim](ls[0]) || tr('Not set'), value: val(t), net: t.net, gp: t.gp, margin: t.margin, share: null, prev: pt ? val(totals(pt)) : null, count: t.invoices } })
+  let rows: Slice[] = [...g].map(([key, ls]) => { const t = totals(ls); const pt = gp.get(key); return { key, name: (dim === 'category' || dim === 'channel' ? sysLabel(dimName[dim](ls[0])) : dimName[dim](ls[0])) || tr('Not set'), value: val(t), net: t.net, gp: t.gp, margin: t.margin, share: null, prev: pt ? val(totals(pt)) : null, count: t.invoices } })
   rows = rows.filter(x => Math.abs(x.value) > 0.004).sort((a, b) => b.value - a.value)
   const total = round2(rows.reduce((a, x) => a + x.value, 0))
   for (const x of rows) x.share = total > 0.005 ? x.value / total : null

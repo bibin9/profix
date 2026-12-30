@@ -5,9 +5,9 @@ import { ArrowDown, ArrowUp, Pencil, Plus, Save, Workflow } from 'lucide-react'
 import { useApp } from '../lib/store'
 import type { Route } from '../lib/store'
 import { showFlow } from '../lib/process'
-import { t as tr, tf } from '../lib/i18n'
+import { plainAttr, t as tr, tf } from '../lib/i18n'
 import { crmLimitsOnServer, crmMatchOwnerOnServer, crmOutcomesOnServer, crmStagesOnServer, crmUnmatchedOnServer, type SUnmatched } from '../lib/server'
-import { saveInactiveDays, saveStages, setupOf, stageDefs, stagesProblem, type DealStageDef } from '../lib/stages'
+import { saveInactiveDays, saveStages, setupOf, stageDefs, stagesProblem, stageWord, type DealStageDef } from '../lib/stages'
 import { ACTIVITY_TYPES } from '../lib/crm'
 import { allOutcomes, outcomesProblem, saveOutcomes, type Outcome } from '../lib/outcomes'
 import { suggestionsSwitchOnServer } from '../lib/suggestions'
@@ -67,15 +67,15 @@ function Stages({ canEdit }: { canEdit: boolean }) {
       <thead><tr>{canEdit && <th>{tr('Order')}</th>}<th>{tr('Stage')}</th><th className="num">{tr('Chance of winning %')}</th><th>{tr('Committed in the forecast')}</th><th className="num">{tr('Deals now')}</th><th>{tr('In use')}</th></tr></thead>
       <tbody>{rows.map((s, i) => <tr key={s.key || `new-${i}`} data-testid={`stage-row-${i}`}>
         {canEdit && <td><span className="row-btns">
-          <Btn size="sm" variant="ghost" icon={<ArrowUp size={14} />} disabled={i === 0} aria-label={tf('Move {name} up', { name: s.label })} onClick={() => swap(i, i - 1)} data-testid={`stage-up-${i}`} />
-          <Btn size="sm" variant="ghost" icon={<ArrowDown size={14} />} disabled={i === rows.length - 1} aria-label={tf('Move {name} down', { name: s.label })} onClick={() => swap(i, i + 1)} data-testid={`stage-down-${i}`} /></span></td>}
-        <td>{canEdit ? <input className="cell-in" value={s.label} maxLength={40} aria-label={tr('Stage name')} onChange={e => set(i, { label: e.target.value })} data-testid={`stage-name-${i}`} /> : s.label}</td>
-        <td className="num">{canEdit ? <input className="cell-in num" type="number" min={0} max={100} step={1} value={Number.isNaN(s.probability) ? '' : s.probability} aria-label={tf('Chance of winning at {name}', { name: s.label })} onChange={e => set(i, { probability: e.target.value === '' ? NaN : Number(e.target.value) })} data-testid={`stage-prob-${i}`} /> : `${s.probability}%`}</td>
-        <td><input type="checkbox" checked={s.committed} disabled={!canEdit} aria-label={tf('{name} counts as committed', { name: s.label })} onChange={e => set(i, { committed: e.target.checked })} data-testid={`stage-commit-${i}`} /></td>
+          <Btn size="sm" variant="ghost" icon={<ArrowUp size={14} />} disabled={i === 0} aria-label={plainAttr(tf('Move {name} up', { name: stageWord(s.label) }))} onClick={() => swap(i, i - 1)} data-testid={`stage-up-${i}`} />
+          <Btn size="sm" variant="ghost" icon={<ArrowDown size={14} />} disabled={i === rows.length - 1} aria-label={plainAttr(tf('Move {name} down', { name: stageWord(s.label) }))} onClick={() => swap(i, i + 1)} data-testid={`stage-down-${i}`} /></span></td>}
+        <td>{canEdit ? <input className="cell-in" value={s.label} maxLength={40} aria-label={tr('Stage name')} onChange={e => set(i, { label: e.target.value })} data-testid={`stage-name-${i}`} /> : stageWord(s.label)}</td>
+        <td className="num">{canEdit ? <input className="cell-in num" type="number" min={0} max={100} step={1} value={Number.isNaN(s.probability) ? '' : s.probability} aria-label={plainAttr(tf('Chance of winning at {name}', { name: stageWord(s.label) }))} onChange={e => set(i, { probability: e.target.value === '' ? NaN : Number(e.target.value) })} data-testid={`stage-prob-${i}`} /> : `${s.probability}%`}</td>
+        <td><input type="checkbox" checked={s.committed} disabled={!canEdit} aria-label={plainAttr(tf('{name} counts as committed', { name: stageWord(s.label) }))} onChange={e => set(i, { committed: e.target.checked })} data-testid={`stage-commit-${i}`} /></td>
         <td className="num">{deals(s.key)}</td>
         {/* a stage with deals in it stays in use; an unsaved one is taken out again */}
         <td>{!s.key ? <Btn size="sm" variant="ghost" onClick={() => setDraft(rows.filter((_, j) => j !== i))} data-testid={`stage-remove-${i}`}>Remove</Btn>
-          : <input type="checkbox" checked={s.active} disabled={!canEdit || (s.active && deals(s.key) > 0)} title={s.active && deals(s.key) > 0 ? tr('Move its deals to another stage first') : undefined} aria-label={tf('{name} is in use', { name: s.label })} onChange={e => set(i, { active: e.target.checked })} data-testid={`stage-active-${i}`} />}</td>
+          : <input type="checkbox" checked={s.active} disabled={!canEdit || (s.active && deals(s.key) > 0)} title={s.active && deals(s.key) > 0 ? tr('Move its deals to another stage first') : undefined} aria-label={plainAttr(tf('{name} is in use', { name: stageWord(s.label) }))} onChange={e => set(i, { active: e.target.checked })} data-testid={`stage-active-${i}`} />}</td>
       </tr>)}
       {['Won', 'Lost'].map(k => <tr key={k} className="muted">{canEdit && <td />}<td>{tr(k)}</td><td className="num">{k === 'Won' ? '100%' : '0%'}</td><td>{tr('Always there')}</td><td className="num">{deals(k)}</td><td /></tr>)}</tbody>
     </table></div>

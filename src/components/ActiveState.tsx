@@ -3,7 +3,7 @@ import { Power, EyeOff } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { setActiveOnServer } from '../lib/server'
 import { Badge, Btn, Modal } from './ui'
-import { tf } from '../lib/i18n'
+import { t, tf } from '../lib/i18n'
 
 type Kind = 'items' | 'customers' | 'suppliers'
 const PERM = { items: ['inventory', 'create'], customers: ['crm', 'create'], suppliers: ['crm', 'create'] } as const
@@ -40,9 +40,9 @@ export function InactiveList({ kind }: { kind: Kind }) {
   const key = (r: (typeof rows)[number]) => 'sku' in r ? r.sku : r.id
   const label = (r: (typeof rows)[number]) => 'sku' in r ? `${r.sku} · ${r.name}` : `${r.code} · ${r.name}`
   return <>
-    <Btn icon={<EyeOff size={16} />} onClick={() => setOpen(true)} data-testid="inactive-list">Inactive ({rows.length})</Btn>
-    {open && <Modal title={`Inactive ${kind}`} onClose={() => setOpen(false)} actions={<Btn onClick={() => setOpen(false)}>Close</Btn>}>
-      <p className="small muted">Not shown in lists or on new documents. Their history and reports are unchanged.</p>
+    <Btn icon={<EyeOff size={16} />} onClick={() => setOpen(true)} data-testid="inactive-list">{tf('Inactive ({n})', { n: rows.length })}</Btn>
+    {open && <Modal title={t(`Inactive ${kind}`)} onClose={() => setOpen(false)} actions={<Btn onClick={() => setOpen(false)}>Close</Btn>}>
+      <p className="small muted">{t('Not shown in lists or on new documents. Their history and reports are unchanged.')}</p>
       <div data-testid="inactive-rows">{rows.map(r => <div key={key(r)} className="wh-row">
         <button className="link" onClick={() => { setOpen(false); openDrawer('sku' in r ? { kind: 'item', sku: r.sku } : { kind: 'party', type: kind as 'customers' | 'suppliers', id: r.id }) }}>{label(r)}</button>
         {'mergedInto' in r && r.mergedInto ? <span className="muted small">{tf('Merged into {name}', { name: data.customers.concat(data.inactiveCustomers ?? []).find(c => c.id === r.mergedInto)?.name ?? '' })}</span> : may && <Btn size="sm" onClick={() => void serverAct(() => setActiveOnServer(kind, key(r), true), `${r.name} is active again.`)} data-testid={`inactive-on-${key(r)}`}>Make active</Btn>}

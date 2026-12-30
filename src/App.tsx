@@ -14,7 +14,7 @@ import { DocumentViewerHost } from './components/DocumentViewer'
 import { Keep } from './components/Keep'
 import { Btn, Toasts, EmptyState, FocusBox } from './components/ui'
 import { FullViewExit } from './components/FullView'
-import { t, tf, tAttr } from './lib/i18n'
+import { t, tf, tAttr, tRole } from './lib/i18n'
 // screens with charts load when first opened, so the chart code is not in the first download (redesign 9 Dec)
 const Overview = lazy(() => import('./reports/Overview').then(m => ({ default: m.Overview })))
 const Insights = lazy(() => import('./reports/Insights').then(m => ({ default: m.Insights })))
@@ -207,7 +207,7 @@ function Main({ held }: { held?: boolean } = {}) {
   else if (route.page && !screenOpen(route.module, route.page)) page = <EmptyState art="lock" title="No access">{tf('The {role} role cannot open this screen. Ask an Owner to add it in Settings › Users & Roles.', { role: t(role.name) })}</EmptyState>
   // a module switched off for the company says so, instead of blaming the role (usability audit UX-026)
   else if (route.module !== 'reports' && route.module !== 'masters' && route.module !== 'transactions' && companyHidesModule(data.company, route.module) && can(route.module, 'view')) page = <EmptyState art="lock" title="Switched off for this company">This module is not used for {industryLabel(data.company)}. An Owner can switch it back on in Settings › Company Profile › Industry and features.</EmptyState>
-  else if (!shown(route.module) && route.module !== 'reports') page = <EmptyState art="lock" title="No access">The {role.name} role cannot open this module, or it is switched off. Ask an Owner to change it in Settings › Users & Roles.</EmptyState>
+  else if (!shown(route.module) && route.module !== 'reports') page = <EmptyState art="lock" title="No access">{tf('The {role} role cannot open this module, or it is switched off. Ask an Owner to change it in Settings › Users & Roles.', { role: tRole(role.name) })}</EmptyState>
   else if (route.module === 'reports') {
     const rp = route.page ?? defaultPage('reports')
     const landing = rp === 'insights' || rp === 'overview' || (!reportById(rp) && !isReportGroup(rp) && !['approvals', 'assist', 'help', 'library', 'builder', 'sales-reports', 'sales-performance', 'category-brand', 'report-hub', 'report-explorer', 'mis', 'profitability', 'my-dashboards'].includes(rp))

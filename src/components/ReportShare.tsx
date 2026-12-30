@@ -46,7 +46,7 @@ export function ReportShare() {
   return (
     <span className="report-share" role="group" aria-label={t('Share this report')} data-testid="report-share">
       <ExportMenu bar formats={files ? ['excel', 'pdf', 'csv', 'html'] : ['pdf']} onPick={pick} testid="share-export" />
-      {canExport && <button onClick={ownWa ?? openWa} className="wa" title={tAttr('Send on WhatsApp')} data-testid="share-whatsapp"><MessageCircle size={14} /> WhatsApp</button>}
+      {canExport && <button onClick={ownWa ?? openWa} className="wa" title={tAttr('Send on WhatsApp')} data-testid="share-whatsapp"><MessageCircle size={14} /> {t('WhatsApp')}</button>}
       {/* 29 Dec (Delmon's required reports, "Send by Email"): the same report by email, as a PDF and an Excel file */}
       {canExport && <button onClick={() => setMail(reportForWhatsApp(read, page?.read, page?.print))} title={tAttr('Send this report by email')} data-testid="share-email"><Mail size={14} /> {t('Email')}</button>}
       {wa && <ReportWaPopup of={wa} onClose={() => setWa(null)} />}

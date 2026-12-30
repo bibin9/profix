@@ -1,7 +1,7 @@
 /* Settings › Smart Alerts & AI Ask (15 Dec). One place for both: which alerts are checked and their limits, and the AI
    Ask add-on (off by default): the company's own Anthropic API key, the model, the monthly token cap and what has been
    used. Only an administrator changes anything; the key is never shown again after it is saved. */
-import { tAttr } from '../lib/i18n'
+import { getLang, plainAttr, t, tAs, tAttr, tf } from '../lib/i18n'
 import { useOnRefresh } from '../lib/useOnRefresh'
 import '../components/smart-alerts.css'
 import { useState } from 'react'
@@ -82,70 +82,69 @@ export function AssistSettingsPage() {
   return (
     <div>
       <PageHeader title="Smart Alerts & AI Ask" subtitle={<span className="muted">What PROfix Assist checks on your books, and the AI Ask add-on. Alerts and answers always follow each user's role and branches.</span>} />
-      <Section title={<span><BellRing size={16} aria-hidden /> Smart alerts <Badge tone="green">Free · no AI</Badge></span>}>
-        <p className="small muted">Rule-based checks shown on Reports › PROfix Assist and in the Alerts bell. Switch a check off for the whole company, or change what counts.</p>
-        {!al ? <p className="small muted">Loading…</p> : <div className="card pad ctl-list" data-testid="alert-settings">
+      <Section title={<span><BellRing size={16} aria-hidden /> {t('Smart alerts')} <Badge tone="green">Free · no AI</Badge></span>}>
+        <p className="small muted">{t('Rule-based checks shown on Reports › PROfix Assist and in the Alerts bell. Switch a check off for the whole company, or change what counts.')}</p>
+        {!al ? <p className="small muted">{t('Loading…')}</p> : <div className="card pad ctl-list" data-testid="alert-settings">
           {RULES.map(r => { const v = al[r.id] as Record<string, number | boolean>; return (
-            <div className="ctl-row" key={r.id} data-testid={`as-${r.id}`}><div><b>{r.label}</b><p className="small muted">{r.hint}</p></div>
+            <div className="ctl-row" key={r.id} data-testid={`as-${r.id}`}><div><b>{t(r.label)}</b><p className="small muted">{t(r.hint)}</p></div>
               <div className="seg-wrap" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                {r.nums.map(n => <label key={n.k} className="small" style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>{n.label}
-                  <input type="number" min={n.min} max={n.max} value={String(v[n.k])} disabled={!admin || !v.on} aria-label={`${r.label}: ${n.label}`} style={{ width: 90 }}
-                    onChange={e => setRule(r.id, { [n.k]: e.target.value === '' ? n.min : Number(e.target.value) })} data-testid={`as-${r.id}-${n.k}`} />{n.unit}</label>)}
-                <div className="seg" role="group" aria-label={r.label}>
-                  <button className={v.on ? 'on' : ''} disabled={!admin} onClick={() => setRule(r.id, { on: true })} data-testid={`as-${r.id}-on`}>On</button>
-                  <button className={!v.on ? 'on' : ''} disabled={!admin} onClick={() => setRule(r.id, { on: false })} data-testid={`as-${r.id}-off`}>Off</button></div>
+                {r.nums.map(n => <label key={n.k} className="small" style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>{t(n.label)}
+                  <input type="number" min={n.min} max={n.max} value={String(v[n.k])} disabled={!admin || !v.on} aria-label={plainAttr(`${t(r.label)}: ${t(n.label)}`)} style={{ width: 90 }}
+                    onChange={e => setRule(r.id, { [n.k]: e.target.value === '' ? n.min : Number(e.target.value) })} data-testid={`as-${r.id}-${n.k}`} />{t(n.unit)}</label>)}
+                <div className="seg" role="group" aria-label={plainAttr(t(r.label))}>
+                  <button className={v.on ? 'on' : ''} disabled={!admin} onClick={() => setRule(r.id, { on: true })} data-testid={`as-${r.id}-on`}>{tAs('On', 'switch')}</button>
+                  <button className={!v.on ? 'on' : ''} disabled={!admin} onClick={() => setRule(r.id, { on: false })} data-testid={`as-${r.id}-off`}>{tAs('Off', 'switch')}</button></div>
               </div></div>) })}
         </div>}
         {admin && al && <div className="form-actions" style={{ display: 'flex', gap: 8, marginTop: 10 }}>
           {dirtyAlerts && <Btn variant="primary" disabled={busy} onClick={saveAlerts} data-testid="as-save">Save alert settings</Btn>}
           {dirtyAlerts && <Btn disabled={busy} onClick={() => setAl(saved)} data-testid="as-cancel">Cancel changes</Btn>}
         </div>}
-        {msg?.part === 'alerts' && <p className={`small ${msg.ok ? '' : 'neg'}`} role="status" data-testid="as-msg">{msg.text}</p>}
-        {!admin && <p className="small muted">Only an administrator can change these.</p>}
+        {msg?.part === 'alerts' && <p className={`small ${msg.ok ? '' : 'neg'}`} role="status" data-testid="as-msg">{t(msg.text)}</p>}
+        {!admin && <p className="small muted">{t('Only an administrator can change these.')}</p>}
       </Section>
 
-      <Section title={<span><Sparkles size={16} aria-hidden /> AI Ask <Badge tone="blue">Paid add-on</Badge> {ai && <Badge tone={ai.enabled ? 'green' : 'neutral'}>{ai.enabled ? 'On' : 'Off'}</Badge>}</span>}>
-        <p className="small muted">Lets users type any question about the books on Reports › PROfix Assist, such as “sales last month by customer”. Claude reads only the reports the user's own role may open and answers with a figure, a chart and a link to the report.
-          Each question uses AI tokens, billed to your company's own Anthropic account through its API key (usually a fraction of a cent a question). The monthly cap below stops questions once it is reached.</p>
-        {!ai ? <p className="small muted">Loading…</p> : <div className="card pad ctl-list" data-testid="ai-settings">
-          <div className="ctl-row"><div><b><KeyRound size={14} aria-hidden /> Anthropic API key</b><p className="small muted">Create one in the Claude Console (console.anthropic.com › API keys). It is kept encrypted on the server and never shown again{ai.hasKey ? '; enter a new one only to replace it' : ''}.</p></div>
+      <Section title={<span><Sparkles size={16} aria-hidden /> {t('AI Ask')} <Badge tone="blue">Paid add-on</Badge> {ai && <Badge tone={ai.enabled ? 'green' : 'neutral'}>{tAs(ai.enabled ? 'On' : 'Off', 'state')}</Badge>}</span>}>
+        <p className="small muted">{t('Lets users type any question about the books on Reports › PROfix Assist, such as “sales last month by customer”. Claude reads only the reports the user\'s own role may open and answers with a figure, a chart and a link to the report. Each question uses AI tokens, billed to your company\'s own Anthropic account through its API key (usually a fraction of a cent a question). The monthly cap below stops questions once it is reached.')}</p>
+        {!ai ? <p className="small muted">{t('Loading…')}</p> : <div className="card pad ctl-list" data-testid="ai-settings">
+          <div className="ctl-row"><div><b><KeyRound size={14} aria-hidden /> {t('Anthropic API key')}</b><p className="small muted">{t(ai.hasKey ? 'Create one in the Claude Console (console.anthropic.com › API keys). It is kept encrypted on the server and never shown again; enter a new one only to replace it.' : 'Create one in the Claude Console (console.anthropic.com › API keys). It is kept encrypted on the server and never shown again.')}</p></div>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-              {ai.hasKey && <span className="small" data-testid="ai-key-hint">Saved key ending …{ai.keyHint}</span>}
-              {admin && <input type="password" autoComplete="off" spellCheck={false} placeholder={ai.hasKey ? 'New key (optional)' : 'sk-ant-…'} value={form.key} onChange={e => setForm(f => ({ ...f, key: e.target.value }))} aria-label={tAttr('Anthropic API key')} style={{ width: 260 }} data-testid="ai-key" />}
+              {ai.hasKey && <span className="small" data-testid="ai-key-hint">{tf('Saved key ending …{hint}', { hint: ai.keyHint ?? '' })}</span>}
+              {admin && <input type="password" autoComplete="off" spellCheck={false} placeholder={ai.hasKey ? tAttr('New key (optional)') : 'sk-ant-…'} value={form.key} onChange={e => setForm(f => ({ ...f, key: e.target.value }))} aria-label={tAttr('Anthropic API key')} style={{ width: 260 }} data-testid="ai-key" />}
               {admin && ai.hasKey && <Btn size="sm" variant="danger" disabled={busy} onClick={() => saveAi(true)} data-testid="ai-key-remove">Remove key</Btn>}
             </div></div>
-          <div className="ctl-row"><div><b>Model</b><p className="small muted">Claude Opus 5.5 gives the best answers. Sonnet and Haiku cost less per question.</p></div>
+          <div className="ctl-row"><div><b>{t('Model')}</b><p className="small muted">{t('Claude Opus 5.5 gives the best answers. Sonnet and Haiku cost less per question.')}</p></div>
             <select value={form.model} disabled={!admin} onChange={e => setForm(f => ({ ...f, model: e.target.value }))} aria-label={tAttr('Model')} data-testid="ai-model">{ai.models.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}</select></div>
-          <div className="ctl-row"><div><b>Monthly token cap</b><p className="small muted">For the whole company, each calendar month. A typical question uses 2,000 to 10,000 tokens.</p></div>
+          <div className="ctl-row"><div><b>{t('Monthly token cap')}</b><p className="small muted">{t('For the whole company, each calendar month. A typical question uses 2,000 to 10,000 tokens.')}</p></div>
             <input type="number" min={1000} step={1000} value={form.cap} disabled={!admin} onChange={e => setForm(f => ({ ...f, cap: e.target.value }))} aria-label={tAttr('Monthly token cap')} style={{ width: 140 }} data-testid="ai-cap" /></div>
-          <div className="ctl-row"><div><b>AI Ask</b><p className="small muted">{ai.hasKey || form.key.trim() ? 'Turn on to let users ask questions.' : 'Enter the API key first.'}</p></div>
-            <div className="seg" role="group" aria-label="AI Ask">
-              <button className={form.enabled ? 'on' : ''} disabled={!admin || (!ai.hasKey && !form.key.trim())} onClick={() => setForm(f => ({ ...f, enabled: true }))} data-testid="ai-on">On</button>
-              <button className={!form.enabled ? 'on' : ''} disabled={!admin} onClick={() => setForm(f => ({ ...f, enabled: false }))} data-testid="ai-off">Off</button></div></div>
-          <div className="ctl-row"><div><b>Read supplier bills from a file</b><p className="small muted">{ai.hasKey || form.key.trim() ? 'Adds Read from file to New purchase bill, for those who enter bills. The PDF or photo is sent to Claude with the key above and counts towards the same monthly cap: usually 5,000 to 10,000 tokens a page.' : 'Enter the API key first.'}</p></div>
+          <div className="ctl-row"><div><b>{t('AI Ask')}</b><p className="small muted">{t(ai.hasKey || form.key.trim() ? 'Turn on to let users ask questions.' : 'Enter the API key first.')}</p></div>
+            <div className="seg" role="group" aria-label={tAttr('AI Ask')}>
+              <button className={form.enabled ? 'on' : ''} disabled={!admin || (!ai.hasKey && !form.key.trim())} onClick={() => setForm(f => ({ ...f, enabled: true }))} data-testid="ai-on">{tAs('On', 'switch')}</button>
+              <button className={!form.enabled ? 'on' : ''} disabled={!admin} onClick={() => setForm(f => ({ ...f, enabled: false }))} data-testid="ai-off">{tAs('Off', 'switch')}</button></div></div>
+          <div className="ctl-row"><div><b>{t('Read supplier bills from a file')}</b><p className="small muted">{t(ai.hasKey || form.key.trim() ? 'Adds Read from file to New purchase bill, for those who enter bills. The PDF or photo is sent to Claude with the key above and counts towards the same monthly cap: usually 5,000 to 10,000 tokens a page.' : 'Enter the API key first.')}</p></div>
             <div className="seg" role="group" aria-label={tAttr('Read supplier bills from a file')}>
-              <button className={form.bills ? 'on' : ''} disabled={!admin || (!ai.hasKey && !form.key.trim())} onClick={() => setForm(f => ({ ...f, bills: true }))} data-testid="ai-bills-on">On</button>
-              <button className={!form.bills ? 'on' : ''} disabled={!admin} onClick={() => setForm(f => ({ ...f, bills: false }))} data-testid="ai-bills-off">Off</button></div></div>
-          <div className="ctl-row"><div><b>Customer summaries and message drafts</b><p className="small muted">{ai.hasKey || form.key.trim() ? 'For those who work in the CRM: a short summary of a customer, deal or lead before a meeting, and a first draft of a message. Claude gets what that person may open, without phone numbers and email addresses. Nothing is sent by itself.' : 'Enter the API key first.'}</p></div>
+              <button className={form.bills ? 'on' : ''} disabled={!admin || (!ai.hasKey && !form.key.trim())} onClick={() => setForm(f => ({ ...f, bills: true }))} data-testid="ai-bills-on">{tAs('On', 'switch')}</button>
+              <button className={!form.bills ? 'on' : ''} disabled={!admin} onClick={() => setForm(f => ({ ...f, bills: false }))} data-testid="ai-bills-off">{tAs('Off', 'switch')}</button></div></div>
+          <div className="ctl-row"><div><b>{t('Customer summaries and message drafts')}</b><p className="small muted">{t(ai.hasKey || form.key.trim() ? 'For those who work in the CRM: a short summary of a customer, deal or lead before a meeting, and a first draft of a message. Claude gets what that person may open, without phone numbers and email addresses. Nothing is sent by itself.' : 'Enter the API key first.')}</p></div>
             <div className="seg" role="group" aria-label={tAttr('Customer summaries and message drafts')}>
-              <button className={form.crm ? 'on' : ''} disabled={!admin || (!ai.hasKey && !form.key.trim())} onClick={() => setForm(f => ({ ...f, crm: true }))} data-testid="ai-crm-on">On</button>
-              <button className={!form.crm ? 'on' : ''} disabled={!admin} onClick={() => setForm(f => ({ ...f, crm: false }))} data-testid="ai-crm-off">Off</button></div></div>
+              <button className={form.crm ? 'on' : ''} disabled={!admin || (!ai.hasKey && !form.key.trim())} onClick={() => setForm(f => ({ ...f, crm: true }))} data-testid="ai-crm-on">{tAs('On', 'switch')}</button>
+              <button className={!form.crm ? 'on' : ''} disabled={!admin} onClick={() => setForm(f => ({ ...f, crm: false }))} data-testid="ai-crm-off">{tAs('Off', 'switch')}</button></div></div>
         </div>}
         {admin && ai && dirtyAi && <div className="form-actions" style={{ display: 'flex', gap: 8, marginTop: 10 }}>
           <Btn variant="primary" disabled={busy} onClick={() => saveAi()} data-testid="ai-save">Save AI settings</Btn>
           <Btn disabled={busy} onClick={() => setForm({ enabled: ai.enabled, bills: ai.readBills, crm: ai.crmHelp, model: ai.model, cap: String(ai.monthlyTokenCap), key: '' })} data-testid="ai-cancel">Cancel changes</Btn></div>}
-        {msg?.part === 'ai' && <p className={`small ${msg.ok ? '' : 'neg'}`} role="status" data-testid="ai-msg">{msg.text}</p>}
-        {ai?.updatedAt && <p className="small muted">Last changed {ai.updatedAt.slice(0, 10)}{ai.updatedBy ? ` by ${ai.updatedBy}` : ''}.</p>}
-        {!admin && <p className="small muted">Only an administrator can change these.</p>}
+        {msg?.part === 'ai' && <p className={`small ${msg.ok ? '' : 'neg'}`} role="status" data-testid="ai-msg">{t(msg.text)}</p>}
+        {ai?.updatedAt && <p className="small muted">{ai.updatedBy ? tf('Last changed {date} by {name}.', { date: ai.updatedAt.slice(0, 10), name: ai.updatedBy }) : tf('Last changed {date}.', { date: ai.updatedAt.slice(0, 10) })}</p>}
+        {!admin && <p className="small muted">{t('Only an administrator can change these.')}</p>}
       </Section>
 
-      {usage && <Section title={<span><BarChart3 size={16} aria-hidden /> AI usage this month</span>}>
+      {usage && <Section title={<span><BarChart3 size={16} aria-hidden /> {t('AI usage this month')}</span>}>
         <AskUsage used={usage.used} cap={usage.cap} month={usage.month} />
-        <p className="small muted">{usage.questions} question{usage.questions === 1 ? '' : 's'} answered this month.{usage.bills > 0 && ` ${usage.bills} supplier bill${usage.bills === 1 ? '' : 's'} read.`}{usage.written > 0 && ` ${tCount(usage.written, 'summary or draft written.', 'summaries and drafts written.')}`}</p>
+        <p className="small muted">{getLang() === 'ar' ? tf('Questions answered this month: {n}.', { n: usage.questions }) : `${usage.questions} question${usage.questions === 1 ? '' : 's'} answered this month.`}{usage.bills > 0 && ` ${getLang() === 'ar' ? tf('Supplier bills read: {n}.', { n: usage.bills }) : `${usage.bills} supplier bill${usage.bills === 1 ? '' : 's'} read.`}`}{usage.written > 0 && ` ${tCount(usage.written, 'summary or draft written.', 'summaries and drafts written.')}`}</p>
         {usage.byUser.length > 0 && <div data-testid="ai-usage-users"><DataTable compact cols={[{ key: 'user', label: 'User', noProfile: true }, { key: 'questions', label: 'Questions', type: 'num' }, { key: 'tokens', label: 'Tokens', type: 'num' }]}
           rows={usage.byUser.map(u => ({ _id: u.user, ...u }))} /></div>}
         <div data-testid="ai-usage-recent"><DataTable compact cols={[{ key: 'at', label: 'When', noProfile: true }, { key: 'user', label: 'User', noProfile: true }, { key: 'question', label: 'Question', noProfile: true },
-          { key: 'status', label: 'Result', render: r => <Badge tone={r.status === 'ok' ? 'green' : r.status === 'capped' ? 'amber' : 'red'}>{r.status === 'ok' ? 'Answered' : r.status === 'capped' ? 'Cap reached' : r.status === 'refused' ? 'Declined' : 'Failed'}</Badge> },
+          { key: 'status', label: 'Result', render: r => <Badge tone={r.status === 'ok' ? 'green' : r.status === 'capped' ? 'amber' : 'red'}>{tAs(r.status === 'ok' ? 'Answered' : r.status === 'capped' ? 'Cap reached' : r.status === 'refused' ? 'Declined' : 'Failed', 'question')}</Badge> },
           { key: 'tokens', label: 'Tokens', type: 'num' }]} rows={usage.recent.map((r, i) => ({ _id: String(i), ...r }))} empty="No questions asked yet." /></div>
       </Section>}
     </div>

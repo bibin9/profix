@@ -4,13 +4,13 @@ import { useApp } from '../lib/store'
 import { dealValue, moveDeal, convertDeal } from '../lib/engine'
 import { convertDealOnServer, dealStageOnServer } from '../lib/server'
 import { type Deal, type DealStage } from '../lib/types'
-import { boardStages, isOpenStage, openStages, stageLabel, stageProb } from '../lib/stages'
+import { boardStages, isOpenStage, openStages, stageLabel, stageProb, stageWord, ownerWord } from '../lib/stages'
 import { Badge, Btn, PageHeader } from '../components/ui'
 import { DataTable } from '../components/DataTable'
 import { useBranchName } from '../components/CrmFields'
 import { dealQuietDays, dealTouched, isOwn, liveQuote } from '../lib/crm'
 import { fmtFx } from '../lib/currency'
-import { t, tf, tAttr } from '../lib/i18n'
+import { listComma, plainAttr, t, tf, tAttr } from '../lib/i18n'
 
 type Show = 'all' | 'mine' | 'inactive' | 'late'
 const VIEW_KEY = 'profix.pipeline.view'
@@ -70,32 +70,32 @@ export function Pipeline() {
   const openValue = open.reduce((s, d) => s + dealValue(d), 0)
   const weighted = open.reduce((s, d) => s + dealValue(d) * stageProb(idx.data, d.stage), 0)
   // the columns: the company's own stages (CRM Settings), then Won and Lost
-  const columns = boardStages(idx.data), named = (k?: DealStage) => columns.find(c => c.key === k)?.label ?? ''
+  const columns = boardStages(idx.data), named = (k?: DealStage) => stageWord(columns.find(c => c.key === k)?.label ?? '')
   const won = deals.filter(d => d.stage === 'Won'), lost = deals.filter(d => d.stage === 'Lost')
   const winRate = won.length + lost.length ? won.length / (won.length + lost.length) : 0
   const { can, server, serverAct } = useApp()
   const multi = server && idx.data.branches.length > 1
   const rows = view === 'list' ? deals.map(d => { const v = dealValue(d), quiet = dealQuietDays(idx.data, d)
-    return { _id: d.id, no: d.no, title: d.title, customer: idx.customers.get(d.customerId)?.name ?? '', key: d.stage, stage: stageLabel(idx.data, d.stage), value: v, cur: d.fx ? fmtFx(round2(v / d.fx.rate), d.fx.currency) : '', weighted: isOpenStage(d.stage) ? round2(v * stageProb(idx.data, d.stage)) : 0,
+    return { _id: d.id, no: d.no, title: d.title, customer: idx.customers.get(d.customerId)?.name ?? '', key: d.stage, stage: stageWord(stageLabel(idx.data, d.stage)), value: v, cur: d.fx ? fmtFx(round2(v / d.fx.rate), d.fx.currency) : '', weighted: isOpenStage(d.stage) ? round2(v * stageProb(idx.data, d.stage)) : 0,
       close: d.expectedClose, late: isOpenStage(d.stage) && d.expectedClose < today(), owner: d.owner, branch: branchName(d.branchId), next: d.nextStep ?? '', quote: idx.data.quotations.find(x => x.id === d.quoteId)?.no ?? '', touched: dealTouched(idx.data, d), quiet } }) : []
-  const move = (d: Deal, stage: DealStage) => { if (!can('crm', 'post')) return; if (d.stage !== stage) { if (server) { if (!d.soId) void serverAct(() => dealStageOnServer(d.id, stage), `${d.no} moved to ${named(stage)}.`) } else act(x => moveDeal(x, d.id, stage), `${d.no} moved to ${named(stage)}.`) } }
+  const move = (d: Deal, stage: DealStage) => { if (!can('crm', 'post')) return; if (d.stage !== stage) { if (server) { if (!d.soId) void serverAct(() => dealStageOnServer(d.id, stage), tf('{no} moved to {stage}.', { no: d.no, stage: named(stage) })) } else act(x => moveDeal(x, d.id, stage), tf('{no} moved to {stage}.', { no: d.no, stage: named(stage) })) } }
 
   return (
     <div>
       <PageHeader title="Sales Pipeline" subtitle={<span className="muted">Drag deals between stages, or use the arrows. Won deals convert into sales orders.</span>}
         actions={<Btn perm={['crm', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'deal-new' })} data-testid="new-deal">New deal</Btn>} />
       <div className="pipe-kpis">
-        <div><span>Open pipeline</span><b data-testid="pipe-open">{fmtAED(openValue)}</b><small>{open.length} open deals</small></div>
-        <div><span>Weighted forecast</span><b>{fmtAED(weighted)}</b><small>Value × stage probability</small></div>
-        <div><span>Won</span><b>{fmtAED(won.reduce((s, d) => s + dealValue(d), 0))}</b><small>{won.length} deals · {won.filter(d => !d.soId).length} awaiting sales order</small></div>
-        <div><span>Win rate</span><b>{Math.round(winRate * 100)}%</b><small>{won.length} won · {lost.length} lost</small></div>
+        <div><span>{t('Open pipeline')}</span><b data-testid="pipe-open">{fmtAED(openValue)}</b><small>{tf('{n} open deals', { n: open.length })}</small></div>
+        <div><span>{t('Weighted forecast')}</span><b>{fmtAED(weighted)}</b><small>{t('Value × stage probability')}</small></div>
+        <div><span>{stageWord('Won')}</span><b>{fmtAED(won.reduce((s, d) => s + dealValue(d), 0))}</b><small>{tf('{n} deals · {m} awaiting sales order', { n: won.length, m: won.filter(d => !d.soId).length })}</small></div>
+        <div><span>{t('Win rate')}</span><b>{Math.round(winRate * 100)}%</b><small>{tf('{n} won · {m} lost', { n: won.length, m: lost.length })}</small></div>
       </div>
       <div className="toolbar slim">
         <label className="list-search"><Search size={15} aria-hidden /><input value={q} onChange={e => setQ(e.target.value)} placeholder={tAttr('Filter deals…')} aria-label={tAttr('Filter deals')} /></label>
-        <label className="tf inline"><span>Owner</span><select value={owner} onChange={e => setOwner(e.target.value)}><option value="all">Everyone</option>{owners.map(o => <option key={o}>{o}</option>)}</select></label>
-        <label className="tf inline"><span>Show</span><select value={show} onChange={e => setShow(e.target.value as Show)} data-testid="pipe-show"><option value="all">{t('All deals')}</option><option value="mine">{t('Mine and those I work on')}</option><option value="inactive">{tf('Inactive for {n} days or more', { n: idx.data.crmSetup?.inactiveDays ?? 14 })}</option><option value="late">{t('Past the expected close')}</option></select></label>
+        <label className="tf inline"><span>{t('Owner')}</span><select value={owner} onChange={e => setOwner(e.target.value)}><option value="all">{t('Everyone')}</option>{owners.map(o => <option key={o}>{o}</option>)}</select></label>
+        <label className="tf inline"><span>{t('Show')}</span><select value={show} onChange={e => setShow(e.target.value as Show)} data-testid="pipe-show"><option value="all">{t('All deals')}</option><option value="mine">{t('Mine and those I work on')}</option><option value="inactive">{tf('Inactive for {n} days or more', { n: idx.data.crmSetup?.inactiveDays ?? 14 })}</option><option value="late">{t('Past the expected close')}</option></select></label>
         <div className="seg" role="tablist" aria-label={t('View')}>{([['board', 'Board'], ['list', 'List']] as const).map(([k, l]) => <button key={k} role="tab" aria-selected={view === k} className={view === k ? 'on' : ''} onClick={() => pickView(k)} data-testid={`pipe-view-${k}`}>{t(l)}</button>)}</div>
-        <span className="chips-count">Values exclude VAT · probability: {openStages(idx.data).map(s => `${s.label} ${s.probability}%`).join(', ')}</span>
+        <span className="chips-count">{tf('Values exclude VAT · probability: {list}', { list: openStages(idx.data).map(s => `${stageWord(s.label)} ${s.probability}%`).join(listComma()) })}</span>
       </div>
       {view === 'list' && <div className="card table-card" data-testid="deal-list"><DataTable rows={rows} onRowClick={r => openDrawer({ kind: 'deal', id: String(r._id) })} rowName={r => String(r.no)} empty={<span>{t('No deals here. Change the filters, or add one with New deal.')}</span>}
         cols={[{ key: 'no', label: 'Deal' }, { key: 'title', label: 'Title' }, { key: 'customer', label: 'Customer' },
@@ -109,13 +109,13 @@ export function Pipeline() {
           const col = deals.filter(d => d.stage === stage).sort((a, b) => a.expectedClose.localeCompare(b.expectedClose))
           const total = col.reduce((s, d) => s + dealValue(d), 0)
           return (
-            <section key={stage} role="listitem" className={cx('col', `col-${stage.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`, over === stage && 'col-over')} data-testid={`stage-${stage}`} aria-label={`${label}: ${col.length} deals`}
+            <section key={stage} role="listitem" className={cx('col', `col-${stage.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`, over === stage && 'col-over')} data-testid={`stage-${stage}`} aria-label={plainAttr(tf('{stage}: {n} deals', { stage: stageWord(label), n: col.length }))}
               onDragOver={e => { e.preventDefault(); setOver(stage) }} onDragLeave={() => setOver(o => (o === stage ? null : o))}
               onDrop={e => { e.preventDefault(); setOver(null); const d = idx.data.deals.find(x => x.id === (dragId ?? e.dataTransfer.getData('text/plain'))); if (d) move(d, stage); setDragId(null) }}>
               <header className="col-head">
-                <div className="col-title"><b>{label}</b><span className="col-count">{col.length}</span></div>
+                <div className="col-title"><b>{stageWord(label)}</b><span className="col-count">{col.length}</span></div>
                 <div className="col-total" data-testid={`total-${stage}`}>{fmtAEDShort(total)}</div>
-                {isOpenStage(stage) && <div className="col-sub">{Math.round(stageProb(idx.data, stage) * 100)}% · weighted {fmtAEDShort(total * stageProb(idx.data, stage))}</div>}
+                {isOpenStage(stage) && <div className="col-sub">{tf('{pct}% · weighted {amt}', { pct: Math.round(stageProb(idx.data, stage) * 100), amt: fmtAEDShort(total * stageProb(idx.data, stage)) })}</div>}
               </header>
               <div className="col-body">
                 {col.length === 0 && <div className="col-empty" data-testid={`col-empty-${stage}`}><StageArt stage={stage} /><span>{t('Drop a deal here')}</span><small>{t(STAGE_HINT[stage] ?? 'Move a deal here when it reaches this stage.')}</small></div>}
@@ -127,21 +127,21 @@ export function Pipeline() {
                     <article key={d.id} className={cx('deal', dragId === d.id && 'dragging', d.soId && 'closed')} draggable={!d.soId} data-testid={`deal-${d.no}`}
                       onDragStart={e => { setDragId(d.id); e.dataTransfer.setData('text/plain', d.id); e.dataTransfer.effectAllowed = 'move' }} onDragEnd={() => { setDragId(null); setOver(null) }}
                       onClick={() => openDrawer({ kind: 'deal', id: d.id })} tabIndex={0} onKeyDown={e => { if (e.key === 'Enter' && e.target === e.currentTarget) openDrawer({ kind: 'deal', id: d.id }) }}>
-                      <div className="deal-top"><span className="deal-no">{d.no}</span><span className="avatar" title={d.owner}>{initials(d.owner)}</span></div>
+                      <div className="deal-top"><span className="deal-no">{d.no}</span><span className="avatar" title={plainAttr(ownerWord(d.owner))}>{initials(d.owner)}</span></div>
                       <div className="deal-title">{d.title}</div>
-                      <div className="deal-cust">{cust?.name}{cust && customerStage(cust) !== 'Customer' ? <span className="muted"> · {customerStage(cust)}</span> : null}</div>
+                      <div className="deal-cust">{cust?.name}{cust && customerStage(cust) !== 'Customer' ? <span className="muted"> · {t(customerStage(cust))}</span> : null}</div>
                       <div className="deal-foot">
                         <b className="deal-value">{fmtAED(dealValue(d))}</b>
-                        <span className={cx('deal-date', late && 'neg')} title={tAttr('Expected close')}><CalendarClock size={12} /> {shortDate(d.expectedClose)}{late ? ` · ${daysBetween(d.expectedClose, today())}d late` : ''}</span>
+                        <span className={cx('deal-date', late && 'neg')} title={tAttr('Expected close')}><CalendarClock size={12} /> {shortDate(d.expectedClose)}{late ? ` · ${tf('{n}d late', { n: daysBetween(d.expectedClose, today()) })}` : ''}</span>
                       </div>
                       {dealQuietDays(idx.data, d) > 0 && <div className="deal-quiet"><Badge tone="amber">{tf('Inactive for {n} days', { n: dealQuietDays(idx.data, d) })}</Badge></div>}
                       {d.stage === 'Won' && (d.soId
-                        ? <button className="link small" onClick={e => { e.stopPropagation(); openDrawer({ kind: 'so', id: d.soId! }) }}>{idx.data.salesOrders.find(s => s.id === d.soId)?.no} created</button>
+                        ? <button className="link small" onClick={e => { e.stopPropagation(); openDrawer({ kind: 'so', id: d.soId! }) }}>{tf('{no} created', { no: idx.data.salesOrders.find(s => s.id === d.soId)?.no ?? '' })}</button>
                         : liveQuote(idx.data, d) ? <button className="link small" onClick={e => { e.stopPropagation(); openDrawer({ kind: 'quote', id: d.quoteId! }) }}>{tf('Open {no}', { no: liveQuote(idx.data, d)!.no })}</button>
                         : <Btn perm={['crm', 'post']} size="sm" variant="primary" icon={<FileText size={14} />} data-testid={`convert-${d.no}`} onClick={e => { e.stopPropagation(); if (server) { void serverAct(() => convertDealOnServer({ id: d.id, customerId: d.customerId, wh: d.wh, lines: d.lines }), r => `${d.no} converted into sales order ${r.docNo}.`).then(r => { if (r) openDrawer({ kind: 'so', id: r.id }) }); return } let id = ''; if (act(x => { id = convertDeal(x, d.id).id }, `${d.no} converted into a sales order.`)) openDrawer({ kind: 'so', id }) }}>Create sales order</Btn>)}
                       {!d.soId && <div className="deal-move" onClick={e => e.stopPropagation()}>
-                        <button className="icon-btn" aria-label={`Move ${d.no} back to ${back?.label ?? ''}`} disabled={!back} onClick={() => back && move(d, back.key)}><ChevronLeft size={15} /></button>
-                        <button className="icon-btn" aria-label={`Move ${d.no} forward to ${fwd?.label ?? ''}`} disabled={!fwd} onClick={() => fwd && move(d, fwd.key)} data-testid={`fwd-${d.no}`}><ChevronRight size={15} /></button>
+                        <button className="icon-btn" aria-label={plainAttr(tf('Move {no} back to {stage}', { no: d.no, stage: stageWord(back?.label ?? '') }))} disabled={!back} onClick={() => back && move(d, back.key)}><ChevronLeft size={15} /></button>
+                        <button className="icon-btn" aria-label={plainAttr(tf('Move {no} forward to {stage}', { no: d.no, stage: stageWord(fwd?.label ?? '') }))} disabled={!fwd} onClick={() => fwd && move(d, fwd.key)} data-testid={`fwd-${d.no}`}><ChevronRight size={15} /></button>
                       </div>}
                     </article>
                   )
