@@ -514,4 +514,16 @@ export const FIELD_HELP_M_Z: Record<string, string> = {
   'not-known': 'The part of the bill whose way of paying is not known yet. It is never counted as cash; set it from the list or the bill.',
   'paid-by': 'How the payment was made. It starts from the account it is paid from (Petty Cash is cash, the bank account a bank transfer); change it if, say, a card was used.',
   'vat-at-risk': 'The VAT on this bill that may not be reclaimable under the cash limits. It is a warning only: the VAT 201 does not change.',
+  // Finance › Corporate Tax, report step 8 (21 Dec)
+  'member-of-a-multinational-group': "Tick if the company belongs to a multinational group with consolidated revenue over AED 3.15 billion. Such members cannot take Small Business Relief.",
+  'net-interest-expense': "Interest paid less interest received in the period. Over AED 12,000,000 the interest limit may apply; your accountant works it out.",
+  'other-non-deductible-expenses': "Other expenses the law does not allow, such as bribes, recoverable VAT or foreign income tax. Describe them in the box that appears.",
+  'period-ended-on': "The last day of an earlier tax period from before the company used PROfix.",
+  'qualifying-free-zone-person': "Tick if the company is a Qualifying Free Zone Person. PROfix does not work out its tax yet; your accountant does.",
+  'reason-for-reopening': "Why the period is reopened, for example a correction the accountant found. Kept in the audit log.",
+  'related-party-transactions-in-all': "All transactions with related parties in the period, dividends left out. Over AED 40,000,000 a Related Party Transactions schedule is needed.",
+  'return-filed-on': "The day the Corporate Tax return for this period was filed with the FTA. PROfix does not file it.",
+  'revenue-of-that-period': "The total revenue of that earlier tax period, from its accounts. Over AED 3,000,000 ends Small Business Relief for good.",
+  'what-the-other-non-deductible-expenses-are': "A short description of the other non-deductible expenses, shown to the accountant in the pack.",
+  'where-the-figure-comes-from': "Where the revenue figure comes from, such as the audited accounts. Optional.",
 }
