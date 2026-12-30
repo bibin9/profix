@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { isLongName } from '../src/lib/util'
 import { wrapName, mostLines, charsIn } from '../src/reports/charts/WrapTick'
 
 /* 20 Dec (client): "+ New" for customers and suppliers on every document, and their names shown in full on every screen. */
@@ -51,4 +52,14 @@ test('the full-name styles load last and cover every place a name was cut', () =
   for (const sel of ['.rank-name', '.p360-top-name', '.dw-table .nm > span:first-child', '.dw-pick', '.hw-leg-name', '.rx-legend .nm', '.sa-row-t > span', '.att-link.att-link-full', '.rx-pie-legend .nm', '.drawer-sub:not(:has(> .scope-line))', '.party-title-name'])
     assert.ok(css.includes(sel), sel)
   assert.doesNotMatch(css, /text-overflow: ellipsis/)
+})
+
+test('30 Dec: long names wrap in lists, boxes and document details instead of being cut or pushing columns away', () => {
+  const css = noComments(read('src/full-names.css'))
+  for (const sel of ['.dt td.col-name', 'td.nm-cell', '.name-in-full', '.doc-facts > .df-long', 'select:is([data-rec-kind="customer"], [data-rec-kind="supplier"], [data-rec-kind="item"]'])
+    assert.ok(css.includes(sel), sel)
+  assert.ok(isLongName(LONG)); assert.ok(!isLongName('Gulf Spark LLC')); assert.ok(!isLongName('A'.repeat(60))); assert.ok(!isLongName(null))
+  // no dropdown or chart that names an item, a customer or a supplier cuts the name to a number of letters
+  for (const f of ['src/reports/dash/MyDashboards.tsx', 'src/reports/rx/ReportViz.tsx', 'src/reports/mis/charts.tsx', 'src/reports/charts/StockBranchChart.tsx', 'src/components/AskAnswer.tsx'])
+    assert.doesNotMatch(read(f), /tickFormatter=\{\(?\w+(: string)?\)? => (short|clip)\(|clip: \d+|slice\(0, 18\)/, f)
 })

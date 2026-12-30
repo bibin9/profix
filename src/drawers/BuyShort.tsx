@@ -151,7 +151,7 @@ export function SOSources({ so }: { so: SalesOrder }) {
     <div className="pa-stack"><table className="dt dt-stack" data-testid="so-sources"><thead><tr><th>{t('Document')}</th><th>{t('From')}</th><th>{t('Items')}</th><th>{t('Expected')}</th><th>{t('Status')}</th></tr></thead>
       <tbody>{list.map(s => { const spec = sourceSpec(s); return <tr key={s.id} data-testid={`so-source-${s.docNo}`}>
         <td>{spec ? <button type="button" className="link" onClick={() => openDrawer({ ...spec, keep: true } as DrawerSpec)}><b>{s.docNo}</b></button> : <b>{s.docNo}</b>} <span className="muted small">{t(s.type === 'po' ? 'Purchase order' : 'Transfer')}</span></td>
-        <td>{s.supplierName ?? <span className="muted">-</span>}</td>
+        <td className="nm-cell">{s.supplierName ?? <span className="muted">-</span>}</td>
         <td>{s.lines.map(l => `${fmtQty(Number(l.qty))} × ${l.sku}`).join(', ') || <span className="muted">-</span>}</td>
         <td>{s.expected ? fmtDate(s.expected) : <span className="muted">-</span>}</td>
         <td><StatusBadge status={status(s)} /></td></tr> })}</tbody></table></div>

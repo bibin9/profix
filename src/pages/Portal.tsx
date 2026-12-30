@@ -2,7 +2,7 @@ import { t as tx } from '../lib/i18n'
 import { tAttr } from '../lib/i18n'
 import { useEffect, useMemo, useState } from 'react'
 import { ItemOptions } from '../components/LazyOptions'
-import { MasterSelect } from '../components/MasterSelect'
+import { MasterSelect, WrapSelect } from '../components/MasterSelect'
 import { portalAccessOnServer, invitePortalOnServer, revokePortalOnServer, type SPortalAccess } from '../lib/server'
 import { Globe, UserPlus, Lock, CreditCard, FileText, Package, LifeBuoy, MessageSquarePlus, Download, X } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -135,7 +135,7 @@ function PortalPreview({ customerId }: { customerId: string }) {
         {tab === 'request' && <>
           <div className="form-grid" data-testid="portal-request">
             <Field label="What do you need?"><input value={req.subject} onChange={e => setReq({ ...req, subject: e.target.value })} placeholder={tAttr('e.g. Lighting for new villa project')} data-testid="pr-subject" /></Field>
-            <Field label="Item"><select value={req.sku} onChange={e => setReq({ ...req, sku: e.target.value })} data-testid="pr-sku"><option value="">{tx('Choose…')}</option>{d.items.filter(i => i.price > 0).map(i => <option key={i.sku} value={i.sku}>{i.sku} · {i.name}</option>)}</select></Field>
+            <Field label="Item"><WrapSelect value={req.sku} onChange={e => setReq({ ...req, sku: e.target.value })} data-testid="pr-sku" data-rec-kind="item"><option value="">{tx('Choose…')}</option>{d.items.filter(i => i.price > 0).map(i => <option key={i.sku} value={i.sku}>{i.sku} · {i.name}</option>)}</WrapSelect></Field>
             <Field label="Quantity"><input type="number" min={1} value={req.qty} onChange={e => setReq({ ...req, qty: e.target.value })} data-testid="pr-qty" /></Field>
           </div>
           <Btn variant="primary" disabled={busy} onClick={() => { if (act(dd => portalRequestQuote(dd, customerId, { subject: req.subject, lines: [{ sku: req.sku, qty: Number(req.qty) }] }), 'Request sent. The sales team will reply with a quotation.')) setReq({ subject: '', sku: '', qty: '' }) }} data-testid="pr-send">Send request</Btn>
@@ -144,7 +144,7 @@ function PortalPreview({ customerId }: { customerId: string }) {
         {tab === 'support' && <>
           <div className="form-grid" data-testid="portal-ticket">
             <Field label="What is wrong?" wide><input value={tk.issue} onChange={e => setTk({ ...tk, issue: e.target.value })} placeholder={tAttr('e.g. Floodlight flickers after rain')} data-testid="pt-issue" /></Field>
-            <Field label="Product (optional)"><select value={tk.sku} onChange={e => setTk({ ...tk, sku: e.target.value })}><option value="">—</option><ItemOptions items={d.items} value={tk.sku} /></select></Field>
+            <Field label="Product (optional)"><WrapSelect value={tk.sku} onChange={e => setTk({ ...tk, sku: e.target.value })} data-rec-kind="item"><option value="">—</option><ItemOptions items={d.items} value={tk.sku} /></WrapSelect></Field>
             <Field label="Serial number (optional)"><input value={tk.serial} onChange={e => setTk({ ...tk, serial: e.target.value })} /></Field>
             <Field label="Urgent"><label className="check"><input type="checkbox" checked={tk.urgent} onChange={e => setTk({ ...tk, urgent: e.target.checked })} /> Site is affected</label></Field>
           </div>

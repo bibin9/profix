@@ -83,9 +83,9 @@ export function BackOrdersPage() {
       </div>
       <Section title="Waiting for stock">
         <div data-testid="bo-table"><DataTable compact tools cols={[
-          { key: 'soNo', label: 'Sales order', render: r => <><button className="link" onClick={e => { e.stopPropagation(); openDrawer({ kind: 'so', id: String(r.soId) }) }} data-testid={`bo-so-${r.soNo}`}>{String(r.soNo)}</button> <span className="muted small">{fmtDate(String(r.date))}</span><div className="small">{String(r.customer)}</div></> },
+          { key: 'soNo', label: 'Sales order', cls: 'col-name', render: r => <><button className="link" onClick={e => { e.stopPropagation(); openDrawer({ kind: 'so', id: String(r.soId) }) }} data-testid={`bo-so-${r.soNo}`}>{String(r.soNo)}</button> <span className="muted small">{fmtDate(String(r.date))}</span><div className="small">{String(r.customer)}</div></> },
           { key: 'whName', label: 'Warehouse', render: r => <span title={String(r.whName)}>{short(String(r.whName))}</span> },
-          { key: 'sku', label: 'Item', render: r => <><b>{String(r.sku)}</b><div className="muted small">{String(r.name)}</div></> },
+          { key: 'sku', label: 'Item', cls: 'col-name', render: r => <><b>{String(r.sku)}</b><div className="muted small">{String(r.name)}</div></> },
           { key: 'ordered', label: 'Ordered', type: 'qty' }, { key: 'allocated', label: 'Held', type: 'qty', title: 'Stock held for this line in its warehouse' },
           { key: 'backOrdered', label: 'Back-ordered', type: 'qty', total: true, render: r => <b className="neg" data-testid={`bo-qty-${r.soNo}-${r.sku}`}>{Number(r.backOrdered)}</b> },
           { key: 'free', label: 'Free elsewhere', noSort: true, render: r => { const e = (r._row as BORow).elsewhere; return e.length ? <span className="small" title={e.map(x => `${x.name}: ${x.free}`).join('\n')}>{short(e[0].name)} <b>{e[0].free}</b>{e.length > 1 ? <span className="muted"> +{e.length - 1}</span> : ''}</span> : <span className="muted small">None</span> } },
@@ -171,7 +171,7 @@ export function SOBackOrderPanel({ so }: { so: SalesOrder }) {
     <Section title="Waiting for stock" actions={shown('inventory') && pagesOf('inventory').some(p => p.id === 'back-orders') ? <Btn size="sm" onClick={() => navigate({ module: 'inventory', page: 'back-orders' })} data-testid="so-open-back-orders">Open Back Orders</Btn> : undefined}>
       <div className="banner warn" data-testid="so-back-ordered"><b>Back-ordered.</b> {idx.whs.get(so.wh)?.name} does not have all of this order yet. What it has is held for the order; the rest comes to it first when stock arrives. You can deliver what is held now.</div>
       <table className="dt"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th className="num">{tx('Held')}</th><th className="num">{tx('Back-ordered')}</th><th>{tx('Sourcing')}</th><th>{tx('Expected')}</th></tr></thead>
-        <tbody>{waitingLines.map(a => { const s = src(a.sku); return <tr key={a.sku}><td><b>{a.sku}</b> <span className="muted">{idx.items.get(a.sku)?.name}</span></td><ItemCols sku={a.sku} desc={so.lines.find(l => l.sku === a.sku)?.desc} /><td className="num">{a.allocated}</td><td className="num"><b className="neg" data-testid={`so-bo-${a.sku}`}>{a.backOrdered}</b></td>
+        <tbody>{waitingLines.map(a => { const s = src(a.sku); return <tr key={a.sku}><td className="nm-cell"><b>{a.sku}</b> <span className="muted">{idx.items.get(a.sku)?.name}</span></td><ItemCols sku={a.sku} desc={so.lines.find(l => l.sku === a.sku)?.desc} /><td className="num">{a.allocated}</td><td className="num"><b className="neg" data-testid={`so-bo-${a.sku}`}>{a.backOrdered}</b></td>
           <td>{s?.id && s.no ? <button className="link" onClick={() => openDrawer(s.type === 'po' ? { kind: 'po', id: s.id! } : { kind: 'transfer', id: s.id! })}>{s.no}</button> : <span className="muted">Not sourced yet</span>}</td>
           <td>{s?.expected ? fmtDate(s.expected) : <span className="muted">—</span>}</td></tr> })}</tbody></table>
     </Section>
