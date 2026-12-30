@@ -126,7 +126,7 @@ export function CustomerMerge({ id }: { id: string }) {
     {gone && counts && <>
       <Section title="What to keep"><p className="small muted">{t('An empty detail is filled from the other customer. Where both have one, choose which stays. Prices, credit limit and payment terms stay as they are. This cannot be undone.')}</p>
         <div className="table-card"><table className="dt compact-table" data-testid="cmerge-table"><thead><tr><th aria-label={t('Details')} /><th>{keep.code}</th><th>{gone.code}</th></tr></thead><tbody>
-          <tr><td>{t('Name')}</td><td>{keep.name}</td><td><span className="muted">{gone.name}</span></td></tr>
+          <tr><td>{t('Name')}</td><td className="nm-cell">{keep.name}</td><td><span className="muted">{gone.name}</span></td></tr>
           {TAKES.filter(([k]) => shown(keep, k) || shown(gone, k)).map(([k, label]) => { const a = shown(keep, k), b = shown(gone, k), choice = has(keep, k) && has(gone, k) && a !== b
             const cell = (v: string, theirs: boolean) => { if (!v) return <span className="muted">—</span>
               return choice ? <label className="check"><input type="radio" name={`cm-${k}`} checked={take.includes(k) === theirs} onChange={() => setTake(x => (theirs ? [...x, k] : x.filter(y => y !== k)))} data-testid={`cmerge-${k}-${theirs ? 'other' : 'keep'}`} /> {v}</label>

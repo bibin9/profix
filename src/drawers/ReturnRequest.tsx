@@ -80,7 +80,7 @@ export function ReturnRequestView({ id }: { id: string }) {
       <Section title={sales ? 'Goods coming back' : 'Goods going back'}>
         {!lines.length ? <EmptyState title="No lines">This request has no item lines.</EmptyState> :
           <table className="dt dt-stack" data-testid="rr-lines"><thead><tr><th>{tx('Item')}</th><ItemHeads />{!!r.summary.refs?.length && <th>{tx(sales ? 'Invoice' : 'Order')}</th>}<th className="num">{tx(sales ? 'Credit' : 'Return')}</th>{sales && <th className="num">{tx('Back into stock')}</th>}</tr></thead>
-            <tbody>{lines.map((l, i) => <tr key={i}><td><b><ItemLink sku={l.sku} /></b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><ItemCols sku={l.sku} />{!!r.summary.refs?.length && <td data-stack-label={tx(sales ? 'Invoice' : 'Order')}>{l.ref ?? ''}</td>}<td data-stack-label={tx(sales ? 'Credit' : 'Return')} className="num">{Number(l.qty)}</td>{sales && <td data-stack-label={tx('Back into stock')} className="num">{Number(l.back)}</td>}</tr>)}</tbody></table>}
+            <tbody>{lines.map((l, i) => <tr key={i}><td className="nm-cell"><b><ItemLink sku={l.sku} /></b> <span className="muted">{idx.items.get(l.sku)?.name}</span></td><ItemCols sku={l.sku} />{!!r.summary.refs?.length && <td data-stack-label={tx(sales ? 'Invoice' : 'Order')}>{l.ref ?? ''}</td>}<td data-stack-label={tx(sales ? 'Credit' : 'Return')} className="num">{Number(l.qty)}</td>{sales && <td data-stack-label={tx('Back into stock')} className="num">{Number(l.back)}</td>}</tr>)}</tbody></table>}
       </Section>
       <Attachments docType="return_request" docId={r.id} canAdd={mayPost(can, r.kind) || r.createdBy !== null} />
       <DocNotes kind="return_request" id={r.id} />
@@ -117,7 +117,7 @@ export function ReturnRequestList({ kind }: { kind: 'sales' | 'purchase' }) {
           {pages.box}{pages.none}
           {!pages.none && <table className="dt"><thead><tr><th>Request</th><th>Date</th><th>{kind === 'sales' ? 'Customer' : 'Supplier'}</th><th>Reason</th><th className="num">Total</th><th>Where it is</th></tr></thead>
             <tbody>{pages.rows.map(r => <tr key={r.id} className="clickable" onClick={() => openDrawer({ kind: 'retreq', id: r.id })} data-testid={`rr-row-${r.docNo}`}>
-              <td><b>{r.docNo}</b>{r.warranty && <> <Badge tone="blue">Warranty</Badge></>}</td><td>{fmtDate(r.date)}</td><td>{r.partyName}</td><td>{r.reason}</td><td className="num">{fmtAED(Number(r.amount))}</td><td>{stage(r)}</td></tr>)}</tbody></table>}
+              <td><b>{r.docNo}</b>{r.warranty && <> <Badge tone="blue">Warranty</Badge></>}</td><td>{fmtDate(r.date)}</td><td className="nm-cell">{r.partyName}</td><td>{r.reason}</td><td className="num">{fmtAED(Number(r.amount))}</td><td>{stage(r)}</td></tr>)}</tbody></table>}
           {pages.pager}</>}
       </div>
     </Section>

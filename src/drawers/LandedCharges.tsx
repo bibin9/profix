@@ -99,7 +99,7 @@ export function useLandedCharges({ on, initial, lines, start, shared: sharedAtFi
       {table()}
       <div className="form-grid">{spreadField()}</div>
       {preview && chargeTotal > 0 && taken.length > 0 && <table className="dt dt-stack" data-testid="landed-preview"><thead><tr><th>{tx('Item')}</th><th className="num">{tx('Goods')}</th><th className="num">{tx('Landed cost')}</th><th className="num">{tx('Cost per unit after')}</th></tr></thead>
-        <tbody>{taken.map(l => <tr key={l.key} data-testid={`landed-preview-${l.sku}`}><td><ItemLink sku={l.sku} /></td><td data-stack-label={tx('Goods')} className="num">{fmtAED(round2(l.qty * l.cost))}</td>
+        <tbody>{taken.map(l => <tr key={l.key} data-testid={`landed-preview-${l.sku}`}><td className="nm-cell"><ItemLink sku={l.sku} /></td><td data-stack-label={tx('Goods')} className="num">{fmtAED(round2(l.qty * l.cost))}</td>
           <td data-stack-label={tx('Landed cost')} className="num">{fmtAED(share(l.key))}</td><td data-stack-label={tx('Cost per unit after')} className="num">{fmtAED(round2((l.qty * l.cost + share(l.key)) / l.qty))}</td></tr>)}</tbody></table>}
       {note('{total} of landed costs go into the cost of these goods. Each supplier invoice becomes its own bill, posted with this receipt.')}
     </>}

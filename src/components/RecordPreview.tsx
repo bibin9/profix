@@ -122,7 +122,7 @@ export function RecordPreviewHost() {
         const value = opt.dataset.recValue ?? ''
         let kind = (pop?.dataset.recKind || null) as RecKind | null
         if (!kind && pop) kind = listKind(live.current.ctx.idx, Array.from(pop.querySelectorAll<HTMLElement>('[data-rec-value]')).map(o => o.dataset.recValue ?? ''))
-        if (kind && value && !value.startsWith('__')) return { anchor: opt, kind, id: value }
+        if (kind && value && value !== 'all' && !value.startsWith('__')) return { anchor: opt, kind, id: value }
         return null
       }
       const link = el.closest<HTMLElement>('button.link, a.link, td.link, .link-like, .item-cell-name')
@@ -161,11 +161,12 @@ export function RecordPreviewHost() {
       const c = getCard()
       if (c && !c.pinned) leave(); else { window.clearTimeout(showT); pending = null }
       // a cut-off text: its full words in a small dark tip, while the pointer is still on it
-      const cut = truncated(el)
+      const box = el.matches('input, select, textarea') && !el.getAttribute('title')?.includes(boxWords(el) || '\n') && boxWords(el) ? el : null
+      const cut = box ?? truncated(el) ?? nameCell(el)
       if (cut && cut === tipFor) return
       if (!cut) { if (tipFor?.matches(':hover')) return; window.clearTimeout(tipT); tipFor = null; setTip(null); return }
       window.clearTimeout(tipT); tipFor = cut
-      tipT = window.setTimeout(() => { if (!getCard() && cut.isConnected && cut.matches(':hover') && isCut(cut)) setTip({ anchor: cut, text: (cut.textContent ?? '').trim() }) }, HOVER_MS)
+      tipT = window.setTimeout(() => { if (!getCard() && cut.isConnected && cut.matches(':hover') && (box ? boxWords(cut) : cut.matches('td.col-name') || isCut(cut))) setTip({ anchor: cut, text: box ? boxWords(cut) : (cut.textContent ?? '').trim() }) }, HOVER_MS)
     }
     const out = (e: PointerEvent) => { if (e.pointerType === 'mouse' && !e.relatedTarget) { leave(); window.clearTimeout(tipT); tipFor = null; setTip(null) } }
 
@@ -473,6 +474,26 @@ function DetailsPanel({ p, ctx, cache, server, onOpenFull }: { p: Panel; ctx: Pr
 /* ---------- cut-off text ---------- */
 const CUT_SCOPE = 'td, th, .ellipsis, .truncate, .chip, .pill, .badge, .kpi-label, .kpi-sub, .item-cell-name, .item-cell-code, .doc-party, .crumb, .tab, .seg button, .card-title'
 const isCut = (el: HTMLElement) => el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 2 && getComputedStyle(el).webkitLineClamp !== 'none'
+/** 30 Dec (client): the full name on pointing also for a dropdown and a text box. A box naming a customer, supplier or item
+ *  always gives its chosen name; any other one only when its words do not fit. Never while it is being typed in. */
+let boxCtx: CanvasRenderingContext2D | null = null
+function boxWords(el: HTMLElement): string {
+  if (el === document.activeElement && !(el instanceof HTMLSelectElement)) return ''
+  if (el instanceof HTMLSelectElement) {
+    const text = el.value ? (el.selectedOptions[0]?.text ?? '').trim() : ''
+    if (!text || el.multiple) return ''
+    if (el.dataset.recKind || 'longName' in el.dataset) return text
+    const cs = getComputedStyle(el); boxCtx ??= document.createElement('canvas').getContext('2d')
+    if (!boxCtx) return ''
+    boxCtx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`
+    return boxCtx.measureText(text).width > el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 16 ? text : ''
+  }
+  if (el instanceof HTMLTextAreaElement) return el.readOnly || el.scrollHeight > el.clientHeight + 2 ? el.value.trim().slice(0, 400) : ''
+  if (el instanceof HTMLInputElement && /^(text|search|email|url|tel)$/.test(el.type)) return el.scrollWidth > el.clientWidth + 1 ? el.value.trim().slice(0, 400) : ''
+  return ''
+}
+/** A name in a plain list cell (not a link): all its words are in the cell, and pointing at it gives them on their own too. */
+const nameCell = (el: HTMLElement) => { const td = el.closest<HTMLElement>('td.col-name'); return td && !el.closest('button, a, [title]') ? td : null }
 /** The element under the pointer whose words are cut off with "…" and that has no hover text of its own. */
 function truncated(el: HTMLElement): HTMLElement | null {
   if (el.closest(EDITABLE) || el.closest('[title]')) return null

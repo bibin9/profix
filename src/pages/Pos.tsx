@@ -4,7 +4,7 @@ import { DocWhatsApp } from '../components/WhatsApp'
 import { ItemFacts } from '../components/ItemFacts'
 import { useMemo, useState } from 'react'
 import { tf, tAttr } from '../lib/i18n'
-import { MasterSelect } from '../components/MasterSelect'
+import { MasterSelect, WrapSelect } from '../components/MasterSelect'
 import { compoundHint, factorOf, findByCode, unitPrice } from '../lib/units'
 import { ScanLine, Minus, Plus, Trash2, Banknote, CreditCard, Lock, Unlock, Receipt, Store, Printer, Layers, Pencil } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -228,7 +228,7 @@ export function VariantsPage() {
         <Kpi icon={<Store size={18} />} label="In stock" value={m ? String(m.total) : '—'} sub={m ? `${m.template.name}, ${wh ? d.warehouses.find(w => w.id === wh)?.name : 'all warehouses'}` : ''} testid="var-total" />
       </div>
       {m && <Section title={<>Stock by {m.rowName}{m.colName ? ` and ${m.colName}` : ''}</>} actions={<>
-        <select value={sel} onChange={e => setSel(e.target.value)} aria-label={tAttr('Template')} data-testid="var-template">{tpls.map(x => <option key={x.sku} value={x.sku}>{x.sku} · {x.name}</option>)}</select>
+        <WrapSelect value={sel} onChange={e => setSel(e.target.value)} aria-label={tAttr('Template')} data-testid="var-template" data-rec-kind="item">{tpls.map(x => <option key={x.sku} value={x.sku}>{x.sku} · {x.name}</option>)}</WrapSelect>
         <select value={wh} onChange={e => setWh(e.target.value)} aria-label={tAttr('Warehouse')}><option value="">{tx('All warehouses')}</option>{d.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></>}>
         <table className="dt var-matrix" data-testid="var-matrix"><thead><tr><th>{m.rowName}</th>{m.cols.map(c => <th key={c} className="num">{c}</th>)}</tr></thead>
           <tbody>{m.rows.map(r => <tr key={r.value}><th>{r.value}</th>{r.cells.map((c, i) => <td key={i} className={cx('num', c && c.qty === 0 && 'var-zero')} title={c?.skus.join(', ')}>{c ? c.qty : <span className="muted">—</span>}</td>)}</tr>)}</tbody></table>
