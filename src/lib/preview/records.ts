@@ -3,6 +3,7 @@
  * fields) and what the details panel shows, in sections. Every value comes from the record as loaded; a value the
  * record does not have shows as "Not set", never a made-up one. Every field names who may see it, by the same module
  * permissions the rest of the app uses: sales staff never see cost, and bank details stay with Finance. */
+import { unitBarcodes } from '../barcodes'
 import { allowedCurrencies } from '../currency'
 import type { Index } from '../engine'
 import { invoiceBalance, stockShown, stockTotal } from '../engine'
@@ -120,7 +121,7 @@ function itemPreview(c: PreviewCtx, sku: string): RecordPreview | null {
     { label: 'SKU', value: it.sku }, { label: 'Name', value: it.name }, { label: 'Type', value: kindName },
     { label: 'Category', value: v(cat) }, { label: 'Brand', value: v(it.brand) }, { label: 'Unit', value: v(it.uom) },
     ...itemAttrRows(c.idx.data, it).map(([label, value]) => ({ label, value })),
-    { label: 'Barcode', value: v(it.barcode) }, { label: 'Part number', value: v(it.partNumber) },
+    { label: 'Barcode', value: v(unitBarcodes(it, it.uom).join(', ')) }, { label: 'Part number', value: v(it.partNumber) },
     { label: 'HS code', value: v(it.hsCode) }, { label: 'Country of origin', value: v(it.origin) },
     { label: 'Status', value: it.inactive ? 'Inactive' : 'Active' },
   ] }]

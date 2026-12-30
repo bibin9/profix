@@ -3,6 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { addToLine, basketMore, compound, findByCode, mixPrice, mixQty, packPriceProblem } from '../src/lib/units'
+import { settleBarcodes } from '../src/lib/barcodes'
 import { packPriceProblem as serverSays } from '../server/src/packPrices'
 import { itemAttention, itemChecks } from '../src/lib/itemChecks'
 import { lineMargin, orderMargin } from '../src/components/LineMargin'
@@ -98,4 +99,27 @@ test('pack prices: the items file refuses them, and items already out of step ar
   const it = d.items.find(i => i.sku === 'S1')!; assert.deepEqual(itemChecks([...d.items]).packPrices, [])
   it.price = 4; assert.deepEqual(itemChecks([...d.items]).packPrices, ['S1']); assert.match(itemAttention(it, [...d.items]).join(), /dearer per piece/)
   assert.deepEqual(run({ sku: 'S1', brand: 'Other' })[0]!.errors, []) // nothing about its prices in the row
+})
+
+/* 30 Dec: more than one barcode for one unit */
+const two = { ...soap, moreBarcodes: [{ uom: 'BOX', barcode: 'BX-new' }, { uom: 'PCS', barcode: 'PC-new' }] } as Item
+test('any barcode of a unit finds that unit', () => {
+  for (const [c, u] of [['BX-012', 'BOX'], ['bx-NEW', 'BOX'], ['PC-new', 'PCS'], ['CT-144', 'CTN']]) assert.equal(findByCode([two], c!)?.uom, u, c)
+  assert.equal(findByCode([two], 'BX-none'), undefined)
+})
+test('a cleared barcode is replaced by the next one of its unit; a pack taken off takes its barcodes with it', () => {
+  const a = structuredClone(two); a.uoms![0]!.barcode = ''; settleBarcodes(a)
+  assert.equal(a.uoms![0]!.barcode, 'BX-new'); assert.deepEqual(a.moreBarcodes, [{ uom: 'PCS', barcode: 'PC-new' }])
+  const b = structuredClone(two); b.uoms = [b.uoms![1]!]; settleBarcodes(b); assert.deepEqual(b.moreBarcodes, [{ uom: 'PCS', barcode: 'PC-new' }])
+})
+test('the items file takes several barcodes in one cell, keeps the others for a single one, and gives them back', () => {
+  const d = seedData(), o = defaultOptions(d), run = (row: Record<string, string>) => { const recs = [{ line: 2, values: row }]; const c = checkRows(d, 'items', recs, o); if (!c[0]!.errors.length) applyRows(d, 'items', c, o, 'u1'); return c[0]! }
+  assert.deepEqual(run({ sku: 'TWO-1', name: 'Two codes', uom: 'PCS', price: '5', barcode: '77001, 77002', pack1Unit: 'BOX', pack1Holds: '12', pack1Barcode: '77011,77012,77013', pack1Price: '55' }).errors, [])
+  const it = () => d.items.find(i => i.sku === 'TWO-1')!
+  assert.equal(it().barcode, '77001'); assert.equal(it().uoms![0]!.barcode, '77011')
+  assert.deepEqual(it().moreBarcodes, [{ uom: 'PCS', barcode: '77002' }, { uom: 'BOX', barcode: '77012' }, { uom: 'BOX', barcode: '77013' }])
+  const row = exportRows(d, 'items').find(r => r[0] === 'TWO-1')!; assert.equal(row[2], '77001, 77002'); assert.ok(row.includes('77011, 77012, 77013'))
+  assert.deepEqual(run({ sku: 'TWO-1', barcode: '77001', price: '5' }).errors, []); assert.equal(it().moreBarcodes!.length, 3)
+  assert.match(run({ sku: 'TWO-2', name: 'Copy', barcode: '77013' }).errors.join(), /already used by another item/)
+  assert.match(run({ sku: 'TWO-3', name: 'Bad', barcode: '77031, 7!' }).errors.join(), /4 to 40 letters/)
 })
