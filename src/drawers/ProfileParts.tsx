@@ -115,7 +115,7 @@ export function TxTable({ of: x, item }: { of: Tx; item?: boolean }) {
     <div className="dt-scroll"><table className="dt dt-stack" id="profile-tx" data-testid="profile-tx"><thead><tr><th>{tx('Date')}</th><th>{tx('Type')}</th><th>{tx('Document')}</th>{item ? <><th>{tx('Warehouse')}</th><th className="num">{tx('Qty')}</th></> : <><th>{tx('Due')}</th><th className="num">{tx('Amount')}</th><th className="num">{tx('Balance')}</th><th>{tx('Status')}</th></>}</tr></thead>
       <tbody>{pageOf(x).length ? pageOf(x).map((r, i) => <tr key={r.no + r.kind + i} className="clickable" onClick={() => openDrawer(r.open)}>
         <td>{fmtDate(r.date)}</td><td>{tx(r.kind)}</td><td><span className="link">{r.no}</span>{r.ref && r.ref !== r.no ? <span className="muted small"> {r.ref}</span> : null}{why.has(r) && <span className="tx-why muted small" data-testid="tx-why"><Iso>{why.get(r)}</Iso></span>}</td>
-        {item ? <><td>{r.party}</td><td className={cx('num', (r.qty ?? 0) < 0 ? 'neg' : 'pos')}>{(r.qty ?? 0) > 0 ? '+' : ''}{fmtQty(r.qty ?? 0)}</td></>
+        {item ? <><td className="nm-cell">{r.party}</td><td className={cx('num', (r.qty ?? 0) < 0 ? 'neg' : 'pos')}>{(r.qty ?? 0) > 0 ? '+' : ''}{fmtQty(r.qty ?? 0)}</td></>
           : <><td>{r.due ? fmtDate(r.due) : ''}</td><td className="num">{r.amount != null ? fmtAED(r.amount) : ''}</td><td className="num">{r.balance != null ? fmtAED(r.balance) : ''}</td><td>{r.status ? <StatusBadge status={r.status} /> : null}</td></>}
       </tr>) : <tr><td colSpan={item ? 5 : 7} className="empty-cell">{noneWords(x, 'No transactions yet.')}</td></tr>}</tbody></table></div>
     <TxPager of={x} />

@@ -291,8 +291,8 @@ export function ReportView({ id }: { id: string }) {
           <option value="all">{tr('All brands')}</option>{brands.map(b => <option key={b} value={b}>{b}</option>)}</select></label>}
         {def.filters.includes('group') && <label className="tf"><span>{tr('Stock group')}</span><select value={f.group} onChange={e => setF({ group: e.target.value })}>
           <option value="all">{tr('All groups')}</option>{groups.map(c => <option key={c}>{c}</option>)}</select></label>}
-        {def.filters.includes('sku') && <label className="tf"><span>{tr('SKU')}</span><select value={f.sku} onChange={e => setF({ sku: e.target.value })}>
-          <option value="all">{tr('All SKUs')}</option><ItemOptions items={idx.data.items} value={f.sku} /></select></label>}
+        {def.filters.includes('sku') && <label className="tf"><span>{tr('SKU')}</span><WrapSelect value={f.sku} onChange={e => setF({ sku: e.target.value })} data-rec-kind="item">
+          <option value="all">{tr('All SKUs')}</option><ItemOptions items={idx.data.items} value={f.sku} /></WrapSelect></label>}
         {def.filters.includes('customer') && <label className="tf"><span>{tr('Customer')}</span><WrapSelect value={f.customer} onChange={e => setF({ customer: e.target.value })}>
           <option value="all">{tr('All customers')}</option>{idx.data.customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</WrapSelect></label>}
         {def.filters.includes('person') && <label className="tf"><span>{tr('Salesperson')}</span><select value={f.person ?? 'all'} onChange={e => setF({ person: e.target.value })} data-testid="rf-person">

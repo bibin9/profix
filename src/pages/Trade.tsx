@@ -24,7 +24,7 @@ import { Btn, Modal, PageHeader, Section, StatusBadge, EmptyState, ChartLoading,
 import { BulkDeleteModal, SelectBar, useSelection } from '../components/Selection'
 import { Kpi } from '../components/Kpi'
 import { ListSelect } from '../components/ListSelect'
-import { MasterSelect } from '../components/MasterSelect'
+import { MasterSelect, WrapSelect } from '../components/MasterSelect'
 import { DemoScope } from './Finance'
 import { avgCostAsOf, key } from '../lib/engine'
 import { printHtml } from '../lib/printDoc'
@@ -264,7 +264,7 @@ export function LastRatesPage({ kind }: { kind: 'customer' | 'supplier' }) {
       <PageHeader title={kind === 'customer' ? 'Customer Last Rates' : 'Supplier Last Rates'} subtitle={<span className="muted">{kind === 'customer' ? 'The last price each customer paid for each item (net, after discount), the price before that, and today\'s list price. The same rate shows on a new sales order line.' : 'The last rate each supplier charged for each item, the rate before that, and today\'s average cost. The same rate is filled in on a new purchase order.'}</span>} />
       <div className="toolbar slim">
         <label className="tf"><span>{kind === 'customer' ? 'Customer' : 'Supplier'}</span><MasterSelect kind={kind} value={party} onChange={setParty} testid="lr-party"><option value="">{tx('All')}</option>{parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</MasterSelect></label>
-        <label className="tf"><span>Item</span><select value={sku} onChange={e => setSku(e.target.value)} data-testid="lr-item"><option value="">{tx('All items')}</option>{d.items.filter(i => !i.hasVariants).map(i => <option key={i.sku} value={i.sku}>{i.sku} · {i.name}</option>)}</select></label>
+        <label className="tf"><span>Item</span><WrapSelect value={sku} onChange={e => setSku(e.target.value)} data-testid="lr-item" data-rec-kind="item"><option value="">{tx('All items')}</option>{d.items.filter(i => !i.hasVariants).map(i => <option key={i.sku} value={i.sku}>{i.sku} · {i.name}</option>)}</WrapSelect></label>
         <label className="list-search"><Search size={15} aria-hidden /><input value={q} onChange={e => setQ(e.target.value)} placeholder={tAttr('Filter…')} aria-label={tAttr('Filter last rates')} /></label>
         <span className="chips-count">{tCount(rows.length, 'rate', 'rates')}</span>
       </div>

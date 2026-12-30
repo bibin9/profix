@@ -1,7 +1,7 @@
 import { firstStore } from '../components/CrmFields'
 import { tGoods } from '../lib/goodsWords'
 import { useState } from 'react'
-import { MasterSelect } from '../components/MasterSelect'
+import { MasterSelect, WrapSelect } from '../components/MasterSelect'
 import { Factory, PackageOpen, Receipt, Truck } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { billSubcontract, cancelSubcontract, createSubcontractOrder, needsFor, receiveFinished, receivedQty, scos, sendMaterials, toSend } from '../lib/subcontract'
@@ -46,7 +46,7 @@ export function SubcontractingPage() {
       {canPost && <Section title="New subcontract order">
         <div className="form-grid" data-testid="sco-form">
           <Field label="Subcontractor"><MasterSelect kind="supplier" value={f.supplierId} onChange={v => setF({ ...f, supplierId: v })} testid="sco-supplier">{d.suppliers.filter(s => !s.internal).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>{f.supplierId && <PartyRating type="suppliers" id={f.supplierId} />}</Field>
-          <Field label="Item to make (bill of materials)"><select value={f.bomId} onChange={e => setF({ ...f, bomId: e.target.value })} data-testid="sco-bom">{boms.map(b => <option key={b.id} value={b.id}>{b.sku} · {d.items.find(i => i.sku === b.sku)?.name} ({b.no})</option>)}</select></Field>
+          <Field label="Item to make (bill of materials)"><WrapSelect value={f.bomId} onChange={e => setF({ ...f, bomId: e.target.value })} data-testid="sco-bom" data-long-name="">{boms.map(b => <option key={b.id} value={b.id}>{b.sku} · {d.items.find(i => i.sku === b.sku)?.name} ({b.no})</option>)}</WrapSelect></Field>
           <Field label="Quantity"><input value={f.qty} onChange={e => setF({ ...f, qty: e.target.value })} inputMode="numeric" data-testid="sco-qty" /></Field>
           <Field label="Their charge per unit (AED)"><input value={f.rate} onChange={e => setF({ ...f, rate: e.target.value })} inputMode="decimal" data-testid="sco-rate" /></Field>
           <Field label="Our warehouse"><select value={f.wh} onChange={e => setF({ ...f, wh: e.target.value })}>{ourWhs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></Field>
