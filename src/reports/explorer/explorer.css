@@ -1,0 +1,97 @@
+/* Report Explorer: folders on one side, the report on the rest of the page */
+.xp { --xp-side: 316px; display: grid; grid-template-columns: var(--xp-side) minmax(0, 1fr); gap: 16px; align-items: start; }
+.xp.xp-away { grid-template-columns: minmax(0, 1fr); }
+.xp-side { position: sticky; top: 118px; display: flex; flex-direction: column; height: calc(100dvh - 134px); min-height: 320px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.xp-in .xp-side { animation: slide-in .24s ease-out; }
+.xp-out .xp-side { animation: slide-out .2s ease-in forwards; }
+[dir="rtl"] .xp { --slide-to: 60%; }
+@media (min-width: 901px) { html.full-view .xp-side { top: 12px; height: calc(100dvh - 24px); } }
+.xp-side-head { display: flex; align-items: center; gap: 4px; padding: 10px 8px 6px 14px; }
+[dir="rtl"] .xp-side-head { padding: 10px 14px 6px 8px; }
+.xp-side-head h2 { flex: 1; margin: 0; font-size: 15px; }
+.xp .n { color: var(--muted); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.xp-search { display: flex; align-items: center; gap: 8px; margin: 0 12px 8px; padding: 0 10px; height: 38px; border: 1px solid var(--field-line); border-radius: 8px; color: var(--muted); background: var(--card); }
+.xp-search:focus-within { outline: 2px solid var(--teal); outline-offset: 1px; }
+.xp-search input { flex: 1; min-width: 0; border: 0; outline: 0; padding: 0; background: none; color: var(--text); font: inherit; font-size: 14px; box-shadow: none; }
+.xp-tree { flex: 1; min-height: 0; overflow-y: auto; padding: 0 8px 12px; border-top: 1px solid var(--line-2); padding-top: 6px; }
+.xp-folder, .xp-item { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; border-radius: 7px; background: none; color: var(--text); font: inherit; text-align: start; cursor: pointer; }
+.xp-folder { padding: 7px 8px; font-size: 14px; font-weight: 600; }
+.xp-folder > svg { flex: none; }
+.xp-item { padding: 6px 8px; font-size: 13.5px; color: var(--text-2); }
+.xp-item > svg { flex: none; color: var(--muted); }
+.xp-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.xp-folder:hover, .xp-item:hover { background: var(--surface-2); }
+.xp-item[aria-selected="true"] { background: var(--teal-soft); color: var(--teal-2); font-weight: 600; }
+[data-theme="dark"] .xp-item[aria-selected="true"] { color: var(--text); }
+.xp-item[aria-selected="true"] > svg { color: var(--teal); }
+.xp-folder:focus-visible, .xp-item:focus-visible { outline: 2px solid var(--teal); outline-offset: -2px; }
+.xp-items { margin-inline-start: 22px; padding-inline-start: 6px; border-inline-start: 1px solid var(--line); margin-block-end: 6px; }
+.xp-section { padding: 9px 8px 3px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.xp-none { padding: 16px 10px; color: var(--muted); font-size: 14px; }
+
+.xp-main { min-width: 0; }
+.xp-head { display: flex; align-items: flex-start; gap: 12px; margin-block-end: 12px; }
+.xp-title { flex: 1; min-width: 0; }
+.xp-title h1 { margin: 0; font-size: 21px; line-height: 1.25; overflow-wrap: anywhere; }
+.xp-title p { margin: 2px 0 0; color: var(--muted); font-size: 13.5px; }
+.xp-acts { display: flex; align-items: center; gap: 8px; flex: none; }
+.xp-show { flex: none; }
+.xp-busy { margin: 0 0 8px; color: var(--muted); font-size: 13.5px; }
+.xp-main > .empty { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding-block: 56px; }
+
+/* The report's own screen as a plain report: its filters and its tables. Its heading is the Explorer's, and its cards,
+   charts, tips and buttons belong to the full screen in the Report Library. */
+.xp-sheet :is(.page-head, .mis-head, .page-header:not(:has(> .fs-tabs-row)), .print-header, .kpis, .rv-kpi-wrap, .rx-kpis, .mis-metrics, .mis-obs, .mis-defs, .mis-view-pick, .mis-chart, .mis-chart-tools, .dt-total-bar, .charts-toggle, .rx-toggle, .first-hint, .chart-card, .rx-viz, .export-menu, .fv-btn, .rv-filters-hide, .hc-tools),
+.xp-sheet :is(.mis-panel, .card, .mis-grid):has(> .recharts-responsive-container, > * .recharts-responsive-container):not(:has(.table-card)),
+.xp-sheet [data-testid="mis-no-compare"] { display: none !important; }
+.xp-sheet .mis-work { grid-template-columns: minmax(0, 1fr) !important; }
+.xp-sheet .mis-work > :is(.slide-side, .slide-tab), .xp-sheet .rb-side-off > .slide-tab { display: none !important; }
+/* a report in tabs (the statements, the registers) keeps its tabs, without the page's own heading */
+.xp-sheet .page-header:has(> .fs-tabs-row) { display: block !important; margin: 0 0 10px; padding: 0; border: 0; background: none; box-shadow: none; }
+.xp-sheet .fs-page .page-header > :is(div:first-child, .page-actions) { display: none !important; }
+.xp-sheet .fs-tabs-row { margin: 0; }
+/* a heading over nothing once its chart is gone, and the boxes for picking rows */
+.xp-sheet .mis-table:not(:has(.dt, table, p, button)), .xp-sheet :is(th, td):has(> input[type="checkbox"]) { display: none !important; }
+/* a figure that can be typed on the report's own screen (a budget) only reads here */
+.xp-sheet tbody td input:not([type="checkbox"]) { border-color: transparent; background: none; box-shadow: none; pointer-events: none; }
+.xp-sheet td.wrap { min-width: 210px; }
+.xp-sheet .mis { padding: 0; margin: 0; max-width: none; min-height: 0; }
+.xp-sheet :is(.sel-cell, .btn-primary) { display: none !important; }
+/* a screen of several reports (Category and brand) has them in a row above, not in a second list beside the folders */
+.xp-sheet .cat-reports .rb { grid-template-columns: minmax(0, 1fr) !important; gap: 10px; }
+.xp-sheet .cat-reports .rb > .slide-side { position: static; }
+.xp-sheet .cat-reports .rb > .slide-side > .slide-arrow, .xp-sheet .cat-reports .rb > .slide-tab, .xp-sheet .cat-reports .rb-side > p, .xp-sheet .cat-reports .rb-head { display: none; }
+.xp-sheet .cat-reports .rb-side { max-height: none; padding: 8px 10px; }
+.xp-sheet .cat-reports .sr-list { display: flex; flex-wrap: wrap; gap: 4px; max-height: none; }
+.xp-sheet .rb.rb-side-off { grid-template-columns: minmax(0, 1fr) !important; }
+
+/* the paper before it is saved */
+.xp-saves { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.xp-desk { background: var(--surface-3); border-radius: 10px; padding: 18px 0; overflow: hidden; }
+.xp-paper { margin: 0 auto; background: #fff; box-shadow: 0 2px 14px rgba(16, 24, 40, .18); overflow: hidden; }
+.xp-paper iframe { display: block; border: 0; transform-origin: 0 0; background: #fff; }
+
+@media (max-width: 1200px) { .xp { --xp-side: 280px; } }
+/* phone and small tablet: the folders come over the report, and close when a report is chosen */
+.xp-phone, .xp-phone.xp-away { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 900px) {
+  .xp-side { position: static; height: auto; min-height: 0; }
+  .xp-tree { overflow: visible; }
+  .xp:has(.xp-shade) .xp-side { position: fixed; inset-block: 0; inset-inline-start: 0; z-index: 90; width: min(340px, 88vw); height: 100dvh; border-radius: 0; }
+  .xp:has(.xp-shade) .xp-tree { overflow-y: auto; }
+  .xp-shade { position: fixed; inset: 0; z-index: 89; border: 0; background: rgba(15, 23, 42, .45); }
+  .xp-folder { min-height: 44px; } .xp-item { min-height: 42px; }
+  .xp:not(:has(.xp-title)) .xp-main { display: none; }
+  .xp-head { flex-wrap: wrap; }
+  .xp-title { order: 3; flex: 1 0 100%; } .xp-title h1 { font-size: 19px; }
+  .xp-show { margin-inline-end: auto; }
+  .xp-head { gap: 6px; } .xp-acts { gap: 6px; } .xp-head .btn { padding-inline: 10px; gap: 6px; }
+  .xp-saves { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); width: 100%; }
+  .xp-saves > * { grid-column: span 2; justify-content: center; padding-inline: 6px; }
+  .xp-saves > :nth-child(n + 4) { grid-column: span 3; }
+  .xp-saves > :only-child, .xp-saves > :nth-child(-n + 2):nth-last-child(-n + 2) { grid-column: span 3; }
+  .xp-desk { padding: 10px 0; }
+}
+@media (max-width: 380px) { .xp-head, .xp-acts { gap: 4px; } .xp-head .btn { padding-inline: 7px; } }
+@media (prefers-reduced-motion: reduce) { .xp-in .xp-side, .xp-out .xp-side { animation: none; } }
+@media print { .xp-side, .xp-head .btn, .xp-acts { display: none !important; } .xp { display: block; } }

@@ -6,9 +6,9 @@ import { BookOpen, Boxes, Folder, Clock, Gauge, Kanban, Landmark, Percent, Searc
 import { useApp } from '../../lib/store'
 import { t } from '../../lib/i18n'
 import { cx } from '../../lib/util'
-import type { ModuleId } from '../../lib/types'
-import { builderLink, openReport, builderStart, presetOpens, sourceById } from '../reportBuilder'
-import { CATEGORIES, catOf, savedJustOpened, savedShownOnce, favourites, HUB_CAT, hubDistinct, hubEntries, hubSections, misView, needsSetup, noteRecent, openMisView, recents, toggleFavourite, type CatId, type HubEntry } from './catalog'
+import { builderLink, openReport, builderStart, sourceById } from '../reportBuilder'
+import { CATEGORIES, catOf, savedJustOpened, savedShownOnce, favourites, HUB_CAT, hubDistinct, hubEntries, hubSections, needsSetup, noteRecent, openMisView, recents, toggleFavourite, type CatId, type HubEntry } from './catalog'
+import { useReportAccess } from './access'
 import { MisPage, ReportHead } from './ui'
 import { SavedReports } from '../SavedReports'
 import { SlideSide, useSlide } from '../../components/Slide'
@@ -19,7 +19,7 @@ import { findReports } from '../../lib/reportSearch'
 const ICON: Record<string, typeof Gauge> = { gauge: Gauge, cart: ShoppingCart, percent: Percent, truck: Truck, boxes: Boxes, landmark: Landmark, users: Users, kanban: Kanban }
 
 export function ReportHub() {
-  const { can, available, navigate, allPagesOf, user, idx } = useApp()
+  const { can, available, navigate, user, idx } = useApp()
   const all = useMemo(() => hubEntries(), [])
   const [q, setQ] = useState('')
   const [cat, setCat] = useState<CatId | 'favs' | 'saved'>(() => { const v = sessionStorage.getItem(HUB_CAT); return v === 'favs' || v === 'saved' ? v : catOf(v) })
@@ -32,20 +32,7 @@ export function ReportHub() {
     window.addEventListener('qanat-hub-cat', h); return () => window.removeEventListener('qanat-hub-cat', h)
   }, [])
 
-  const ok = (m: ModuleId) => available(m) && can(m, 'view')
-  const financeOk = available('finance') && can('finance', 'view')
-  /** Whether this user may open the entry; a report they may not open is not listed at all. */
-  const allowed = (e: HubEntry) => {
-    const tg = e.target
-    if ('mis' in tg) { const v = misView(tg.mis); return (ok('sales') || financeOk) && (!v?.finance || financeOk) }
-    if ('page' in tg) {
-      const [m, p] = tg.page
-      if (m === 'reports' && p === 'mis') return financeOk
-      if (m === 'reports' && p === 'profitability') return ok('sales') || financeOk
-      return (m === 'reports' || ok(m)) && allPagesOf(m).some(x => x.id === p) && ok(e.module)
-    }
-    return ok(e.module) && presetOpens(tg, ok, idx.data)
-  }
+  const { ok, allowed } = useReportAccess()
   const visible = useMemo(() => all.filter(allowed), [all, can, available]) // eslint-disable-line react-hooks/exhaustive-deps
   const byId = useMemo(() => new Map(visible.map(e => [e.id, e])), [visible])
   // PF8-010: a role that may open neither has no empty box here, and the pair is a named group
