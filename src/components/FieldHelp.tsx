@@ -34,7 +34,7 @@ export function FieldHelp({ label, text, hkey }: { label: string; text: string; 
   // the field's own box is described by the help, so a screen reader reads it on focus
   useEffect(() => {
     const field = ref.current?.closest('.field, fieldset, .ctx-sel')
-    const c = field?.querySelector<HTMLElement>('input:not([type=hidden]), select, textarea, [role="combobox"]')
+    const c = field?.querySelector<HTMLElement>('input:not([type=hidden]), select, textarea, [role="combobox"], [contenteditable="true"]')
     if (!c) return
     const was = c.getAttribute('aria-describedby') ?? ''
     if (!was.split(' ').includes(id)) c.setAttribute('aria-describedby', `${was} ${id}`.trim())
@@ -100,7 +100,7 @@ export function FieldHelpHost() {
     const down = (e: PointerEvent) => { const el = e.target as HTMLElement; if (tip && !pop.current?.contains(el) && !tip.anchor.contains(el)) hideFieldHelp() }
     // F1 or Ctrl+/ in a field, or in a box of a table column, opens its help; Esc closes the bubble before anything else
     const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && tip) { e.preventDefault(); e.stopImmediatePropagation(); const back = tip.pinned ? tip.anchor.closest('.field, fieldset, .ctx-sel')?.querySelector<HTMLElement>('input, select, textarea') : null; hideFieldHelp(); back?.focus(); return }
+      if (e.key === 'Escape' && tip) { e.preventDefault(); e.stopImmediatePropagation(); const back = tip.pinned ? tip.anchor.closest('.field, fieldset, .ctx-sel')?.querySelector<HTMLElement>('input, select, textarea, [contenteditable="true"]') : null; hideFieldHelp(); back?.focus(); return }
       if (!(e.key === 'F1' || (e.key === '/' && (e.ctrlKey || e.metaKey)))) return
       const el = document.activeElement as HTMLElement | null
       if (!el || el === document.body) return

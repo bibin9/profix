@@ -22,6 +22,7 @@ import { useApp, MODULES, SHORTCUTS, QUICK_ACTIONS, defaultPrefs, moduleById } f
 import { isReportGroup } from '../lib/transactions'
 import type { Data, ModuleId, QuickActionId } from '../lib/types'
 import { Btn, Modal, PageHeader, Section, Field } from '../components/ui'
+import { RichText } from '../components/RichText'
 import { MODULE_ICON } from '../Shell'
 import { DEMO } from '../lib/seed'
 import { EDITIONS, EDITION_HIDES, INDUSTRIES, editionOf, industriesOf, toggleIndustry, pageKey, serverLacksPage } from '../lib/industry'
@@ -203,7 +204,7 @@ export function CompanySettings() {
 {server ? <ServerValuation /> :             <Field label="Stock valuation" hint="Changes every cost from the first movement on; the books follow."><select value={data.company.valuation ?? 'average'} onChange={e => act(d => { d.company.valuation = e.target.value as 'average' | 'fifo' }, e.target.value === 'fifo' ? 'Stock is now valued first in, first out.' : 'Stock is now valued at moving average cost.')} data-testid="company-valuation">
               <option value="average">Moving average</option><option value="fifo">First in, first out (FIFO)</option></select></Field>}
             <Field label="Address" wide><input value={f.address} onChange={s('address')} /></Field>
-            <Field label="Document footer" wide><input value={f.docFooter} onChange={s('docFooter')} /></Field>
+            <Field label="Document footer" wide><RichText inline maxLength={300} value={f.docFooter ?? ''} onChange={v => setF(x => ({ ...x, docFooter: v }))} data-testid="company-footer" /></Field>
           </div>
           {/* the server is the real product: its line states the VAT rate the books use, with no demo wording (UX review 11 Dec) */}
           {/* round 8: the demo line reads as an example (a hint with its mark), not as a setting to change */}
@@ -220,7 +221,7 @@ export function CompanySettings() {
           <div className="form-grid flat">
             <Field label="Bank details" wide hint="Bank, account name, account number, IBAN and SWIFT, as customers should pay"><textarea rows={4} value={f.printBank ?? ''} onChange={s('printBank')} placeholder={t(BANK_HINT)} className="ph-hint" aria-describedby="company-bank-example" data-testid="company-print-bank" /></Field>
             {!f.printBank?.trim() && <p className="small muted bank-example-note" id="company-bank-example" data-testid="company-bank-example">{t('The grey lines in the box are only an example. Type your own bank details.')}</p>}
-            <Field label="Notes and terms" wide hint="Printed above the signatures on every document, e.g. payment terms or warranty"><textarea rows={3} value={f.printNotes ?? ''} onChange={s('printNotes')} data-testid="company-print-notes" /></Field>
+            <Field label="Notes and terms" wide hint="Printed above the signatures on every document, e.g. payment terms or warranty"><RichText rows={4} maxLength={2000} value={f.printNotes ?? ''} onChange={v => setF(x => ({ ...x, printNotes: v }))} data-testid="company-print-notes" /></Field>
           </div>
           <LogoField value={f.signature} name={f.name} what="signature" onChange={v => setF({ ...f, signature: v || undefined })} testid="company-signature"
             help="An image of the authorised signature (and stamp, if you use one), printed above Authorised signatory. Keep it to the signature on a white or transparent background." />

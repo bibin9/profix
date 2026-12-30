@@ -33,7 +33,7 @@ export function TallyKeys() {
       if (modal) {
         // Ctrl+A saves a small "+ New …" popup (new price list, unit, category …), the way it saves a form.
         // A question with nothing to fill in (Discard what you entered?) is left to its buttons.
-        if ((e.ctrlKey || e.metaKey) && !e.altKey && e.code === 'KeyA' && modal.querySelector('.modal-body input:not([type=checkbox]):not([type=radio]), .modal-body select, .modal-body textarea')) {
+        if ((e.ctrlKey || e.metaKey) && !e.altKey && e.code === 'KeyA' && modal.querySelector('.modal-body input:not([type=checkbox]):not([type=radio]), .modal-body select, .modal-body textarea, .modal-body [contenteditable="true"]')) {
           const btn = [...modal.querySelectorAll<HTMLButtonElement>('.modal-actions .btn-primary:not([disabled])')].pop()
           if (btn) { e.preventDefault(); btn.click() }
         }

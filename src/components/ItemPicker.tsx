@@ -13,6 +13,7 @@ import { fmtFx } from '../lib/currency'
 import { matchRows, parsePaste, searchItems, supplierPrices, unrelated, type Facet, type SupplierPrice, type MatchRow, type PickCtx, type PickItem, type PickResult } from '../lib/itemSearch'
 import { RecordInfo, RecordSummary } from './RecordPreview'
 import { ItemInsight, type InsightMode } from './ItemInsight'
+import { toPlain } from '../lib/richText'
 import { ItemBatches } from './ItemBatches'
 import { mouseOver } from '../lib/mouseOver'
 import { keyIsForControl } from '../lib/rowKeys'
@@ -300,7 +301,7 @@ export function ItemPicker({ ctx, onClose, onAdd, allow, rateOf, stockAt, onDoc,
                     <b>{it.name}{!wide && <> <RecordInfo kind="item" id={it.sku} name={it.name} testid={`ip-info-${it.sku}`} /></>}</b>
                     <span className="muted small ip-sub">{[it.sku, it.brand, it.catPath, it.partNumber && it.partNumber !== it.sku ? it.partNumber : ''].filter(Boolean).join(' · ')}</span>
                     {/* 14 Dec (owner's ask): the item's description under its code, cut to two lines; the full text on hover */}
-                    {(() => { const d = idx.items.get(it.sku)?.description; return d ? <span className="ip-desc small muted" title={d} data-testid={`ip-desc-${it.sku}`}>{d}</span> : null })()}
+                    {(() => { const d = toPlain(idx.items.get(it.sku)?.description ?? ''); return d ? <span className="ip-desc small muted" title={d} data-testid={`ip-desc-${it.sku}`}>{d}</span> : null })()}
                     {Object.keys(it.attrs).length > 0 && <span className="ip-attrs small">{Object.entries(it.attrs).map(([k, v]) => <span key={k}>{k}: <b>{v}</b></span>)}</span>}
                     {why && <span className="ip-why small">{why}</span>}
                     {it.exact && <span className="ip-badge">{t('Exact match')}</span>}

@@ -9,6 +9,8 @@ import { canShareFile, canShareFiles, pdfFile, viewPdf } from '../lib/docPdf'
 import { downloadBytes } from '../lib/xlsx'
 import { t as tx, tAttr } from '../lib/i18n'
 import { SERVER } from '../lib/server'
+import { toPlain } from '../lib/richText'
+import { RichText } from './RichText'
 import { fillTemplate, mailLogOnServer, mailStatusOnServer, mailTemplatesOnServer, sendDocMailOnServer, sendReportMailOnServer, type MailDocType, type MailLogRow, type TemplateVars } from '../lib/mailServer'
 
 /* BRD 20 Dec (BR-108), first step: Email beside WhatsApp on a document, with its PDF.
@@ -96,22 +98,22 @@ export function EmailSend({ draft, pdf: pdfHtml, onClose, onSent, doc, vars, rep
       const f = files(), list = [f.pdf && pdfFile(f.pdf.bytes, f.pdf.name), f.excel && new File([f.excel.bytes as BlobPart], f.excel.name, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })].filter((x): x is File => !!x)
       if (!list.length) { setSendErr(tx('There is no table on this report to export. Change the filters so it shows some rows.')); return }
       if (canShareFiles(list)) {
-        try { await navigator.share({ files: list, title: subject, text: body }); setDone('shared'); return }
+        try { await navigator.share({ files: list, title: subject, text: toPlain(body) }); setDone('shared'); return }
         catch (e) { if ((e as Error)?.name === 'AbortError') return }
       }
       if (f.pdf) downloadBytes(f.pdf.name, f.pdf.bytes, 'application/pdf')
       if (f.excel) downloadBytes(f.excel.name, f.excel.bytes)
-      window.location.href = `mailto:${encodeURIComponent(to.trim()).replace(/%40/g, '@').replace(/%2C/g, ',')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
+      window.location.href = `mailto:${encodeURIComponent(to.trim()).replace(/%40/g, '@').replace(/%2C/g, ',')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(toPlain(body))}`
       setDone('opened'); return
     }
     if (!pdf.bytes) return
     const file = pdfFile(pdf.bytes, draft.attachment)
     if (canShareFile(file)) {
-      try { await navigator.share({ files: [file], title: subject, text: body }); setDone('shared'); onSent?.(to.trim()); return }
+      try { await navigator.share({ files: [file], title: subject, text: toPlain(body) }); setDone('shared'); onSent?.(to.trim()); return }
       catch (e) { if ((e as Error)?.name === 'AbortError') return }
     }
     downloadBytes(draft.attachment, pdf.bytes, 'application/pdf')
-    window.location.href = `mailto:${encodeURIComponent(to.trim()).replace(/%40/g, '@').replace(/%2C/g, ',')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
+    window.location.href = `mailto:${encodeURIComponent(to.trim()).replace(/%40/g, '@').replace(/%2C/g, ',')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(toPlain(body))}`
     setDone('opened'); onSent?.(to.trim())
   }
   return createPortal(
@@ -128,7 +130,7 @@ export function EmailSend({ draft, pdf: pdfHtml, onClose, onSent, doc, vars, rep
             <Field label="Subject" wide><input value={subject} onChange={e => setSubject(e.target.value)} data-testid="email-subject" /></Field>
           </div>
           {fromTemplate && <p className="small muted" data-testid="email-from-template">{tx('Subject and message from the company\'s template for this kind of document.')}</p>}
-          <Field label="Message" wide><textarea rows={6} value={body} onChange={e => setBody(e.target.value)} data-testid="email-body" /></Field>
+          <Field label="Message" wide><RichText rows={6} maxLength={10000} value={body} onChange={setBody} data-testid="email-body" /></Field>
           <div className="wa-attach-pdf" data-testid="email-attach">
             {report && <label className="check"><input type="checkbox" checked={withExcel} onChange={e => setWithExcel(e.target.checked)} data-testid="email-with-excel" /> <span className="small">{tx('Excel file')}: <b>{report.excelName}</b></span></label>}
             {report ? <label className="check"><input type="checkbox" checked={withPdf} onChange={e => setWithPdf(e.target.checked)} data-testid="email-with-pdf" /> <span className="small">{tx('PDF file')}: <b>{draft.attachment}</b></span></label>

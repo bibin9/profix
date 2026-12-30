@@ -1,4 +1,5 @@
 /* Export (Excel, PDF, CSV, HTML in one menu) and WhatsApp on every report, next to Help above the page. */
+import { RichText } from './RichText'
 import { PrintBrand } from './PrintBrand'
 import { tAttr } from '../lib/i18n'
 import { t, tf } from '../lib/i18n'
@@ -132,7 +133,7 @@ export function ReportWaPopup({ of: { r, html, make, text: first }, onClose }: {
           <input list="wa-phones" value={wa.phone} onChange={e => setWa({ ...wa, phone: e.target.value })} placeholder="+971 50 123 4567" data-testid="wa-phone" />
           <datalist id="wa-phones">{phones.map(([p, n]) => <option key={p} value={p}>{n}</option>)}</datalist></label>
         <label className="field"><FieldLabel text="Message" />
-          <textarea rows={10} value={wa.text} onChange={e => setWa({ ...wa, text: e.target.value })} data-testid="wa-text" /></label>
+          <RichText format="whatsapp" rows={10} value={wa.text} onChange={text => setWa(x => ({ ...x, text }))} data-testid="wa-text" /></label>
         <label className="check"><input type="checkbox" checked={wa.attach} onChange={e => setWa({ ...wa, attach: e.target.checked })} data-testid="wa-attach" /> {t('Attach the report as an Excel file')}</label>
         {pdf.state !== 'failed' && <label className="check"><input type="checkbox" checked={wa.attachPdf} onChange={e => setWa({ ...wa, attachPdf: e.target.checked })} data-testid="wa-attach-pdf" /> {t('Attach the report as a PDF file')}{pdf.state === 'making' ? <span className="muted small" data-testid="wa-pdf-making"> ({t('preparing…')})</span> : null}</label>}
         <p className="small muted">{t('On a phone or tablet the file goes straight into the chat. On a computer WhatsApp opens with the message and the file is downloaded for you to attach.')}{pdf.state === 'failed' ? ` ${t('For a PDF, click Export, then PDF, and choose Save as PDF.')}` : ''}</p>

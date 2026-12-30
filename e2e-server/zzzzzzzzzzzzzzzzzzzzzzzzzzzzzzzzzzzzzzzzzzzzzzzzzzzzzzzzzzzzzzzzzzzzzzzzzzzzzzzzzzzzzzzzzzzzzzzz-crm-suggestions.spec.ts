@@ -96,7 +96,7 @@ test('sales: a first draft fills in the message, names a figure to check, and no
   answer = { subject: 'Your next order', body: 'Dear Huda, your LED panels are due again. We can give 15% off this week. Regards, Aisha' }
   await signIn(page, 'aisha'); await customer(page, cust.repeat!.id); await page.getByTestId('msg-write').click(); await page.getByTestId('draft-open').click()
   await page.getByTestId('draft-purpose').selectOption('Something else'); await expect(page.getByTestId('draft-write')).toBeDisabled(); await page.getByTestId('draft-words').fill('Ask for the monthly order'); await shot(page, 'sales-ask-for-a-draft', 'draft-help')
-  await page.getByTestId('draft-write').click(); await expect(page.getByTestId('msg-body')).toHaveValue(/due again/); await expect(page.getByTestId('msg-subject')).toHaveValue('Your next order')
+  await page.getByTestId('draft-write').click(); await expect(page.getByTestId('msg-body')).toHaveText(/due again/); await expect(page.getByTestId('msg-subject')).toHaveValue('Your next order')
   await expect(page.getByTestId('draft-note')).toContainText('15%'); await shot(page, 'sales-draft-to-read-and-change', 'msg-body')
   await customer(page, cust.repeat!.id); await expect(page.getByTestId('msg-write')).toBeVisible(); await expect(page.getByTestId('msg-list').filter({ hasText: 'Your next order' })).toHaveCount(0)
 })

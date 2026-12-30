@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify'
+import { toPlain } from '../../../src/lib/richText.js'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { newToken, sha256 } from '../password.js'
@@ -269,7 +270,7 @@ export async function payloads(tx: Tx, p: Principal, s: Settings | null, list: D
   const lines = [
     ...(await tx.query<L>(`SELECT l.invoice_id AS "docId", l.line_no AS n, COALESCE(NULLIF(l.description,''), i.name, l.sku) || ' (' || l.sku || ')' AS name, l.qty::text, l.net::text, l.vat::text, l.vat_rate::text AS rate, i.uom, NULLIF(u.uqc,'') AS uqc, t.kind
         FROM sales_invoice_line l LEFT JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku LEFT JOIN uom u ON u.company_id=i.company_id AND u.code=i.uom
-        LEFT JOIN tax_code t ON t.company_id=l.company_id AND t.code=l.tax_code WHERE l.company_id=$1 AND l.invoice_id = ANY($2) ORDER BY l.line_no`, [p.companyId, invIds])).rows,
+        LEFT JOIN tax_code t ON t.company_id=l.company_id AND t.code=l.tax_code WHERE l.company_id=$1 AND l.invoice_id = ANY($2) ORDER BY l.line_no`, [p.companyId, invIds])).rows.map(l => ({ ...l, name: toPlain(l.name) })), // words only: a tax invoice has no bold
     ...(await tx.query<L>(`SELECT l.credit_id AS "docId", l.invoice_line_no AS n, COALESCE(i.name, l.sku) || ' (' || l.sku || ')' AS name, l.qty::text, l.net::text, l.vat::text, COALESCE(sl.vat_rate, CASE WHEN l.net > 0 THEN round(l.vat / l.net, 2) ELSE 0 END)::text AS rate, i.uom, NULLIF(u.uqc,'') AS uqc, t.kind
         FROM credit_note_line l LEFT JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku LEFT JOIN uom u ON u.company_id=i.company_id AND u.code=i.uom
         LEFT JOIN credit_note c ON c.company_id=l.company_id AND c.id=l.credit_id

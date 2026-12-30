@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { toPlain } from '../../../src/lib/richText.js'
 import { savepoint, type Tx } from '../db.js'
 import { audit } from '../audit.js'
 import { can, conflict, forbidden, isScreenBased, notFound, screenOfPath, seesStockCost, type Principal } from '../access.js'
@@ -225,6 +226,7 @@ export async function changeLines(tx: Tx, p: Principal, c: Pick<Change, 'kind' |
     if (k === 'freezeDays') return Number(v) ? `${Number(v)} days` : 'Never'
     if (k === 'creditDays') return `${Number(v)} days`
     if (typeof v === 'boolean') return v ? 'Yes' : 'No'
+    if (k === 'description') return toPlain(String(v))
     if (k === 'allowedCurrencies') return (v as string[]).join(', ') || (c.action === 'change' ? 'Billing currency only' : '')
     if (k === 'ledgers') return Object.entries(v as Record<string, string>).map(([a, x]) => `${LEDGER_RULES[a as LedgerKind]?.label ?? a}: ${x}`).join(', ') || 'Usual accounts'
     if (k === 'moreBarcodes') return (v as { uom: string; barcode: string }[]).map(b => `${b.uom} ${b.barcode}`).join(', ') || 'None'

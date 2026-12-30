@@ -1,5 +1,6 @@
 /* A document sent on WhatsApp from the company's own number, with its PDF (findings 14 and 15, 25 Dec). The popup keeps the
    layout of the one that opens the user's own WhatsApp: the number, the template, the message as it will read, then what became of it. */
+import { RichText, RichView } from './RichText'
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useBackLayer } from '../lib/backLayer'
@@ -10,7 +11,6 @@ import { TPL_FIELDS, sendWaDocOnServer, waDocOnServer, waSentOnServer, type WaDo
 import { WA_KIND_LABEL, fillTemplate, isUaeLandline, showNumber, templateFor, waNumber, type WaDraft, type WaMessage } from '../lib/whatsapp'
 import { useDocPdf } from '../lib/useDocPdf'
 import { viewPdf } from '../lib/docPdf'
-import { cx } from '../lib/util'
 import { Btn, Field, PopupBack } from './ui'
 import { WaSentBefore, WaServerStatus, waWhen } from './WaSentBefore'
 
@@ -81,7 +81,7 @@ export function WhatsAppCompanySend({ draft, state: first, doc, pdf: pdfHtml, on
           </div>
           {noWay ? <div className="banner info" data-testid="wa-no-template"><span>{tx('WhatsApp takes a first message only with a template Meta has approved. A sales manager adds one for this document in CRM Settings › Message templates. Until then, open it in your own WhatsApp.')}</span></div>
             : <Field label="Message" wide hint={tx(tpl ? 'Templates are approved by Meta, so their wording is fixed. The values come from the document.' : 'They wrote to you in the last 24 hours, so your own words may go.')}>
-              <textarea className={cx('wa-text', tpl?.lang.startsWith('ar') && 'rtl')} dir={tpl?.lang.startsWith('ar') ? 'rtl' : undefined} rows={6} value={shown} readOnly={!!tpl} maxLength={withPdf ? 1024 : 4000} onChange={e => setText(e.target.value)} data-testid="wa-text" /></Field>}
+              <RichText format="whatsapp" rows={6} value={shown} readOnly={!!tpl} maxLength={withPdf ? 1024 : 4000} onChange={setText} data-testid="wa-text" /></Field>}
           {file && !noWay && (tpl && !tpl.docFile ? <p className="small muted" data-testid="wa-attach">{tx('Meta approved this template without a document, so the PDF does not go with it.')}</p>
             : <div className="wa-attach-pdf" data-testid="wa-attach">
               {tpl ? <span className="small"><Paperclip size={14} aria-hidden /> <b>{draft.attachment}</b> {tx('goes with it as a PDF.')}</span>
@@ -93,7 +93,7 @@ export function WhatsAppCompanySend({ draft, state: first, doc, pdf: pdfHtml, on
           {state.sent.length > 0 && <WaSentBefore rows={state.sent} />}
         </div>
           : <div className="modal-body wa-done" data-testid="wa-sent">
-            <div className="wa-bubble"><pre>{sent.body}</pre>{sent.file && <span className="small"><Paperclip size={13} aria-hidden /> {sent.file}</span>}</div>
+            <div className="wa-bubble"><RichView text={sent.body} format="whatsapp" />{sent.file && <span className="small"><Paperclip size={13} aria-hidden /> {sent.file}</span>}</div>
             <p><WaServerStatus status={sent.status} /> <span className="small">{tf('to {number}', { number: showNumber('+' + sent.to) })} · {waWhen(sent.at)}</span></p>
             {sent.error && <p className="small bad-text" role="alert" data-testid="wa-failed"><AlertTriangle size={14} aria-hidden /> {tx(sent.error)}</p>}
           </div>}

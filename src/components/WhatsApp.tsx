@@ -1,4 +1,5 @@
 import { useEffect, useState, type MouseEvent, type ReactNode } from 'react'
+import { RichText, RichView } from './RichText'
 import { createPortal } from 'react-dom'
 import { useBackLayer } from '../lib/backLayer'
 import { MessageCircle, Send, Paperclip, CheckCheck, Check, AlertTriangle, ExternalLink, X, Eye, Download, Share2 } from 'lucide-react'
@@ -18,7 +19,6 @@ import { SERVER } from '../lib/server'
 import { WhatsAppCompanySend } from './WhatsAppCompany'
 import { sendWaDocOnServer, waDocOnServer, type WaDocSent, type WaDocState, type WaDocType } from '../lib/crmMessages'
 import { t as tx, tf, tAttr } from '../lib/i18n'
-import { cx } from '../lib/util'
 
 const TONE: Record<WaStatus, 'green' | 'blue' | 'amber' | 'red' | 'neutral' | 'teal'> = { Read: 'green', Delivered: 'teal', Sent: 'blue', 'Opened in WhatsApp': 'neutral', Failed: 'red' }
 export const WaStatusBadge = ({ status }: { status: WaStatus }) => <Badge tone={TONE[status]}>{status === 'Read' ? <><CheckCheck size={12} aria-hidden /> Read</> : status === 'Delivered' ? <><CheckCheck size={12} aria-hidden /> Delivered</> : status === 'Sent' ? <><Check size={12} aria-hidden /> Sent</> : status}</Badge>
@@ -165,7 +165,7 @@ function WhatsAppOwn({ draft, onClose, onSent, pdf: pdfHtml, record: remind, sta
               </select></Field>}
           </div>
           <Field label="Message" wide hint={cloud ? 'Templates are approved by Meta, so their wording is fixed. The values come from the document.' : 'You can change the wording before it opens in WhatsApp.'}>
-            <textarea className={cx('wa-text', t?.language === 'ar' && 'rtl')} dir={t?.language === 'ar' ? 'rtl' : undefined} rows={5} value={cloud ? (t ? fillTemplate(t, draft.values) : '') : text} readOnly={cloud} onChange={e => setText(e.target.value)} data-testid="wa-text" /></Field>
+            <RichText format="whatsapp" rows={5} value={cloud ? (t ? fillTemplate(t, draft.values) : '') : text} readOnly={cloud} onChange={setText} data-testid="wa-text" /></Field>
           {draft.attachment && (cloud ? (t?.pdf && s!.attachPdf ? <p className="small wa-attach" data-testid="wa-attach"><Paperclip size={14} aria-hidden /> {draft.attachment} is attached as a PDF.</p> : null)
             : withPdf && pdf.state !== 'failed' ? <div className="wa-attach-pdf" data-testid="wa-attach-manual">
               <label className="check"><input type="checkbox" checked={attach} onChange={e => setAttach(e.target.checked)} data-testid="wa-attach-pdf" /> <span><Paperclip size={14} aria-hidden /> Send <b>{draft.attachment}</b> with the message</span></label>
@@ -180,7 +180,7 @@ function WhatsAppOwn({ draft, onClose, onSent, pdf: pdfHtml, record: remind, sta
             <ul>{earlier.slice(0, 4).map(m => <li key={m.id} className="small"><span className="muted">{waTime(m.at)}</span>{m.to ? ` to ${showNumber(m.to)}` : ''} <WaStatusBadge status={m.status} /></li>)}</ul></div>}
         </div>
           : <div className="modal-body wa-done" data-testid="wa-sent">
-            <div className="wa-bubble"><pre>{sent.text}</pre>{sent.attachment && <span className="small"><Paperclip size={13} aria-hidden /> {sent.attachment}</span>}</div>
+            <div className="wa-bubble"><RichView text={sent.text} format="whatsapp" />{sent.attachment && <span className="small"><Paperclip size={13} aria-hidden /> {sent.attachment}</span>}</div>
             <p><WaStatusBadge status={sent.status} /> <span className="small">{sent.to ? <>to {showNumber(sent.to)} · </> : null}{waTime(sent.at)}</span></p>
             {sent.status === 'Failed' && <p className="small bad-text" role="alert" data-testid="wa-failed"><AlertTriangle size={14} aria-hidden /> {sent.error} Check the number with the customer and send again.</p>}
             {sent.via === 'manual' && sent.attachment && pdf.bytes && <p className="small" data-testid="wa-sent-pdf">{phone || handed ? <>The PDF went into WhatsApp with the message.</> : <><b>{sent.attachment}</b> is in your downloads: attach it in the chat.</>} <button type="button" className="link small" onClick={() => downloadBytes(sent.attachment!, pdf.bytes!, 'application/pdf')} data-testid="wa-pdf-download"><Download size={12} aria-hidden /> Download again</button></p>}

@@ -13,6 +13,8 @@ import {
 import { DataTable } from '../components/DataTable'
 import { Kpi } from '../components/Kpi'
 import { Btn, PageHeader, Section, Field, Badge, FormCtl, Modal } from '../components/ui'
+import { RichText } from '../components/RichText'
+import { toPlain } from '../lib/richText'
 import { t, t as tr, tCount, tf, tAttr } from '../lib/i18n'
 import { MAX_AXES, MAX_PREVIEW, MAX_VARIANTS } from '../lib/catalogue'
 import { ListSelect } from '../components/ListSelect'
@@ -66,7 +68,7 @@ export function ServerVariantsPage() {
           <Field label="Template code" required><input value={form.sku} onChange={e => setForm({ ...form, sku: e.target.value.toUpperCase() })} placeholder="e.g. LSP" data-testid="var-sku" /></Field>
           <Field label="Name" required><input value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder={tAttr('e.g. LED slim panel')} data-testid="var-name" /></Field>
           <Field label="Brand" hint={tr('Optional. Every variant takes it')}><ListSelect list="brand" noun="brand" value={form.brand} onChange={v => setForm(f => f && { ...f, brand: v || '' })} testid="var-brand" /></Field>
-          <Field label="Description" wide hint={tr('The common description: every variant starts with it. One variant can have its own')}><textarea rows={2} maxLength={2000} value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} data-testid="var-desc" /></Field>
+          <Field label="Description" wide hint={tr('The common description: every variant starts with it. One variant can have its own')}><RichText rows={2} maxLength={2000} value={form.description} onChange={v => setForm({ ...form, description: v })} data-testid="var-desc" /></Field>
           <Field label="Base cost (AED)" required><input value={form.cost} onChange={e => setForm({ ...form, cost: e.target.value })} inputMode="decimal" data-testid="var-cost" /><WithTax sku="cost" excl={form.cost.trim() === '' ? undefined : Number(form.cost)} rate={rateFor('')} onExcl={v => setForm({ ...form, cost: String(v) })} testid="var-cost-tax" /></Field>
           <Field label="Base selling price (AED)" required><input value={form.price} onChange={e => setForm({ ...form, price: e.target.value })} inputMode="decimal" data-testid="var-price" /><WithTax sku="price" excl={form.price.trim() === '' ? undefined : Number(form.price)} rate={rateFor('')} onExcl={v => setForm({ ...form, price: String(v) })} testid="var-price-tax" /></Field>
           <Field label="Reorder level per variant"><input value={form.reorderLevel} onChange={e => setForm({ ...form, reorderLevel: e.target.value })} inputMode="decimal" data-testid="var-reorder" /></Field>
@@ -113,7 +115,7 @@ export function ServerVariantsPage() {
           <div data-testid="var-list"><DataTable tools cols={[
             { key: 'sku', label: 'Item code' }, { key: 'name', label: 'Name' }, { key: 'brand', label: 'Brand' }, { key: 'description', label: 'Description' }, ...t.attributes.map(a => ({ key: `a_${a.name}`, label: a.name })),
             { key: 'barcode', label: 'Barcode' }, { key: 'cost', label: 'Cost', type: 'aed' as const }, { key: 'price', label: 'Price', type: 'aed' as const }, { key: 'stock', label: 'Stock', type: 'num' as const },
-          ]} rows={t.variants.map(v => ({ _id: v.sku, sku: v.sku, name: v.name, brand: v.brand || '—', description: v.description || '—', barcode: v.barcode ?? '', cost: n(v.cost), price: n(v.price), stock: n(v.stock), ...Object.fromEntries(t.attributes.map(a => [`a_${a.name}`, v.values[a.name] ?? ''])) }))} onRowClick={r => openDrawer({ kind: 'item', sku: r._id })} empty="No variants yet." /></div>
+          ]} rows={t.variants.map(v => ({ _id: v.sku, sku: v.sku, name: v.name, brand: v.brand || '—', description: toPlain(v.description) || '—', barcode: v.barcode ?? '', cost: n(v.cost), price: n(v.price), stock: n(v.stock), ...Object.fromEntries(t.attributes.map(a => [`a_${a.name}`, v.values[a.name] ?? ''])) }))} onRowClick={r => openDrawer({ kind: 'item', sku: r._id })} empty="No variants yet." /></div>
           <p className="small muted">{tr('Click a variant to open it; its brand and description can be its own. A new common brand or description on the family goes to every variant that has not been given its own.')}</p>
           <p className="small muted">Each variant is an ordinary item: buy it, transfer it, count it and sell it by its own code or barcode.</p>
         </Section>

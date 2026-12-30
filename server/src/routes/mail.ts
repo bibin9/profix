@@ -5,7 +5,7 @@ import { audit } from '../audit.js'
 import { can, canBranch, docVisible, forbidden, badRequest, notFound, HttpError, type Principal } from '../access.js'
 import { me } from '../app.js'
 import { sealKey } from '../ask.js'
-import { EMAIL_RE, mailErrorText, mailReady, mailSettings, sendMail } from '../mail.js'
+import { EMAIL_RE, mailBody, mailErrorText, mailReady, mailSettings, sendMail } from '../mail.js'
 
 /*
  * Email from PROfix (21 Dec, stationery checklist 8.8).
@@ -174,7 +174,7 @@ export async function mailRoutes(app: FastifyInstance) {
     if (!mailReady(s)) throw badRequest('Email sending is not set up. An administrator sets up the company\'s mail account in Settings › Email Sending.')
     const entry = { docType: b.docType, docId: b.docId, docNo, to: b.to, cc: b.cc, subject: b.subject, attachment: b.filename }
     try {
-      await sendMail(s, { to: b.to, cc: b.cc, subject: b.subject, text: b.body, attachment: { filename: b.filename, content: pdf } })
+      await sendMail(s, { to: b.to, cc: b.cc, subject: b.subject, ...mailBody(b.body), attachment: { filename: b.filename, content: pdf } })
     } catch (e) {
       const msg = mailErrorText(e)
       await withCompany(db, p.companyId, async tx => { await log(tx, p, { ...entry, ok: false, error: msg }) })
@@ -215,7 +215,7 @@ export async function mailRoutes(app: FastifyInstance) {
     const names = files.map(f => f.filename).join(', ')
     const entry = { docType: 'report' as const, docId: '', docNo: b.title, to: b.to, cc: b.cc, subject: b.subject, attachment: names }
     try {
-      await sendMail(s, { to: b.to, cc: b.cc, subject: b.subject, text: b.body, files })
+      await sendMail(s, { to: b.to, cc: b.cc, subject: b.subject, ...mailBody(b.body), files })
     } catch (e) {
       const msg = mailErrorText(e)
       await withCompany(db, p.companyId, async tx => { await log(tx, p, { ...entry, ok: false, error: msg }) })

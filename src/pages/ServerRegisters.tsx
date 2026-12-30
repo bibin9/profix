@@ -29,6 +29,7 @@ import { WrapSelect } from '../components/MasterSelect'
 import { SelectBar, useSelection, exportSelectedCsv } from '../components/Selection'
 import { FinancialStatementsCtx, type FsDates } from '../components/statementTabs'
 import { addDays, csvEscape, downloadText, fmtAEDShort, fmtDate, round2, today } from '../lib/util'
+import { footHtml } from '../lib/richText'
 import { ServerPurchaseRegisterPage, ServerGrnRegisterPage } from './ServerProcReports'
 
 export type RegisterSide = 'sales' | 'purchase'
@@ -219,7 +220,7 @@ function RegisterView({ side, type, mine, from, to, setFrom, setTo }: { side: Re
     </tbody></table>
     ${prices && r ? `<h3 style="margin-top:14px">${esc(t('Totals by type'))}</h3><table><thead><tr><th>Type</th><th class="n">Documents</th><th class="n">Net (before VAT)</th><th class="n">VAT</th><th class="n">Total incl. VAT</th><th class="n">Balance</th></tr></thead><tbody>${r.types.filter(x => list.some(y => y._type === x.id)).map(x => { const mine = list.filter(y => y._type === x.id); const s = (k: string) => mine.reduce((a, y) => a + n(y[k] as number), 0)
       return `<tr><td>${esc(t(x.label))}</td><td class="n">${mine.length}</td><td class="n">${aed(s('net'))}</td><td class="n">${aed(s('vat'))}</td><td class="n">${aed(s('total'))}</td><td class="n">${aed(s('balance'))}</td></tr>` }).join('')}</tbody></table>` : ''}
-    <div class="foot">${esc(idx.data.company.docFooter)} · Prepared in PROfix · printed ${dmy(today())}${PRINT_TAGLINE}</div></body></html>`, 'report')
+    <div class="foot">${footHtml(idx.data.company.docFooter)} · Prepared in PROfix · printed ${dmy(today())}${PRINT_TAGLINE}</div></body></html>`, 'report')
   const exportCsv = () => {
     if (!r) return
     const use = (detail ? lineCols : cols).filter(c => c.label)

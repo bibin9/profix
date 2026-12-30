@@ -4,6 +4,7 @@ import { attrHelp } from '../lib/help/fields'
 import { comboCount, effectiveAttrs, familyRows, MAX_AXES, MAX_PREVIEW, previewProblems, specValue, type FamilyBase, type FamilyState, type VariantAxis, type VariantRow } from '../lib/catalogue'
 import { simpleUnits } from '../lib/units'
 import { Field } from './ui'
+import { DescBox } from './DescBox'
 import { t as tx, tf, tAttr } from '../lib/i18n'
 
 /* The item form's catalogue parts (BR-16, BR-19, BR-20): the attributes its category asks for, the Simple / With variants
@@ -98,7 +99,7 @@ export function VariantPreview({ axes, count, rows, problems, edits, onEdits, em
           <td className="var-sku" data-label={tx('SKU / Part Number')}><input value={r.sku} title={r.sku} disabled={!r.on} onChange={e => edit(r.key, { sku: e.target.value.toUpperCase() })} aria-label={`SKU of ${r.name}`} data-testid={`variant-sku-${i}`} />
             {r.on && problems[r.key] && <span className="field-error-msg" role="note" data-testid={`variant-problem-${i}`}>{problems[r.key]}</span>}</td>
           <td className="var-name" data-label={tx('Item name')}><input value={r.name} title={r.name} disabled={!r.on} onChange={e => edit(r.key, { name: e.target.value })} aria-label={`Name of ${r.key}`} data-testid={`variant-name-${i}`} /></td>
-          <td className="var-desc" data-label={tx('Description')}><input value={r.description} title={r.description} maxLength={2000} disabled={!r.on} onChange={e => edit(r.key, { description: e.target.value })} aria-label={`${tx('Description')}: ${r.name}`} data-testid={`variant-desc-${i}`} /></td>
+          <td className="var-desc" data-label={tx('Description')}><DescBox input value={r.description} title={r.description} name={r.name} disabled={!r.on} onChange={v => edit(r.key, { description: v })} label={`${tx('Description')}: ${r.name}`} testid={`variant-desc-${i}`} /></td>
           <td data-label={tx('Barcode')}><input value={r.barcode} disabled={!r.on} onChange={e => edit(r.key, { barcode: e.target.value })} aria-label={`Barcode of ${r.name}`} data-testid={`variant-barcode-${i}`} style={{ width: 110 }} /></td>
           <td data-label={tx('Unit')}><WrapSelect value={r.uom} disabled={!r.on} onChange={e => edit(r.key, { uom: e.target.value })} aria-label={`Unit of ${r.name}`} data-testid={`variant-uom-${i}`}>{simpleUnits(d).map(u => <option key={u.code} value={u.code}>{u.code}</option>)}</WrapSelect></td>
           <td className="num" data-label={tx('Cost')}><input type="number" min={0} step={0.01} value={r.cost} disabled={!r.on} onChange={e => edit(r.key, { cost: e.target.value })} aria-label={`Cost of ${r.name}`} data-testid={`variant-cost-${i}`} style={{ width: 80 }} /></td>

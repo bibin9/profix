@@ -84,7 +84,7 @@ export function GridKeys() {
         if (b) { e.preventDefault(); b.click() }
         return
       }
-      if (e.key !== 'Enter' || e.altKey || e.ctrlKey || e.metaKey || el instanceof HTMLTextAreaElement) return
+      if (e.key !== 'Enter' || e.altKey || e.ctrlKey || e.metaKey || el instanceof HTMLTextAreaElement || el.isContentEditable) return
       const lines = linesOf(row), at = lines.indexOf(row), to = lines[at + (e.shiftKey ? -1 : 1)]
       e.preventDefault()
       if (e.repeat) return

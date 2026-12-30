@@ -1,4 +1,5 @@
 import type { Tx } from '../db.js'
+import { toPlain } from '../../../src/lib/richText.js'
 import { D, Decimal } from '../money.js'
 import { today } from '../stock.js'
 import { heldKey, type Money, type Policy, type PolicyVersion, type Sale, type SaleLine, type World } from './engine.js'
@@ -67,7 +68,7 @@ export async function loadSales(tx: Tx, companyId: string, x: { from?: string | 
         gross = gross.plus(qty.mul(num(l.unit_price))); cut = cut.plus(num(l.discount)).plus(num(l.doc_discount))
         // profit is on what was delivered and kept, less what it cost, as in the profit reports; a service has no cost
         const rest = qty.minus(off), out = num(l.delivered_qty).minus(came), part = !l.stock || !rest.gt(0) ? D(1) : Decimal.min(1, Decimal.max(0, out.div(rest)))
-        return { no: l.line_no, sku: l.sku, name: l.name, category: l.category ?? '', cats: chain(l.cat_id, l.item_group), brand: l.brand ?? '', qty: rest, net: kept, profit: kept.mul(part).minus(l.stock ? cost : 0).toDecimalPlaces(2) }
+        return { no: l.line_no, sku: l.sku, name: toPlain(l.name ?? ''), category: l.category ?? '', cats: chain(l.cat_id, l.item_group), brand: l.brand ?? '', qty: rest, net: kept, profit: kept.mul(part).minus(l.stock ? cost : 0).toDecimalPlaces(2) }
       })
       out.push({ kind: 'invoice', id: h.id, no: h.no, date: h.date, branchId: h.branch_id, customerId: h.customer_id, customer: h.customer, groupId: h.group_id, currency: h.currency ?? '', rate: String(h.fx_rate ?? 1),
         net, due, paid, money: list, discountPct: gross.gt(0) ? cut.div(gross).mul(100) : D(0), till: h.till, newCustomer: h.fresh,
@@ -83,7 +84,7 @@ export async function loadSales(tx: Tx, companyId: string, x: { from?: string | 
         FROM credit_note_line l JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku WHERE l.company_id=$1 AND l.credit_id = ANY($2) ORDER BY 2`, [companyId, loose.map(l => l.id)])).rows, r => r.credit_id)
     for (const n of loose) out.push({ kind: 'credit', id: n.id, no: n.no, date: n.date, branchId: n.branch_id, customerId: n.customer_id, customer: n.customer, groupId: n.group_id, currency: n.currency ?? '', rate: String(n.fx_rate ?? 1),
       net: num(n.subtotal).neg(), due: num(n.total).neg(), paid: D(0), money: [], discountPct: D(0), till: false, newCustomer: false, sellers: [{ userId: n.salesman_id, percent: '100' }],
-      lines: (rows.get(n.id) ?? []).map((l, i) => ({ no: i + 1, sku: l.sku, name: l.name, category: l.category ?? '', cats: chain(l.cat_id, l.item_group), brand: l.brand ?? '', qty: num(l.qty).neg(), net: num(l.net).neg(), profit: num(l.net).neg().plus(num(l.cost)).toDecimalPlaces(2) })) })
+      lines: (rows.get(n.id) ?? []).map((l, i) => ({ no: i + 1, sku: l.sku, name: toPlain(l.name ?? ''), category: l.category ?? '', cats: chain(l.cat_id, l.item_group), brand: l.brand ?? '', qty: num(l.qty).neg(), net: num(l.net).neg(), profit: num(l.net).neg().plus(num(l.cost)).toDecimalPlaces(2) })) })
   }
   return out
 }

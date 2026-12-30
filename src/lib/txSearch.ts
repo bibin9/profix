@@ -11,6 +11,7 @@ import { invoiceLines } from './engine'
 import { presetRange, type DatePreset } from '../components/dateRange'
 import { hasWords, searchWords } from './rowSearch'
 import { statusCase } from './itemChecks'
+import { toPlain } from './richText'
 import { t, tStatus } from './i18n'
 import { fmtAED, fmtDate, fmtQty } from './util'
 
@@ -76,7 +77,7 @@ export function txDetails(d: Data) {
     return m
   })
   const text = (label: string, v?: string | null) => v ? [`${t(label)}: ${v}`] : []
-  const items = (lines: { sku: string; desc?: string }[]) => [...new Set(lines.map(l => { const i = names().get(l.sku); return [l.sku, l.desc || i?.name, ...(i ? barcodesOf(i).map(b => b.barcode) : [])].filter(Boolean).join(' · ') }))]
+  const items = (lines: { sku: string; desc?: string }[]) => [...new Set(lines.map(l => { const i = names().get(l.sku); return [l.sku, toPlain(l.desc ?? '') || i?.name, ...(i ? barcodesOf(i).map(b => b.barcode) : [])].filter(Boolean).join(' · ') }))]
   const against = (p: Pick<Payment, 'allocations'>) => p.allocations.flatMap(a => text('Against', docNos().get(a.docId)))
   const salesOrder = (o: SalesOrder) => [...text('Customer PO', o.customerRef), ...items(o.lines)]
   const purchaseOrder = (o: PurchaseOrder) => [...text('Supplier reference', o.supplierRef), ...text('Notes', o.notes || o.note), ...(o.grns ?? []).flatMap(g => [...text('Goods receipt', g.no), ...text('Delivery note', g.deliveryNote)]), ...items(o.lines)]

@@ -25,6 +25,7 @@ import { CustomerGroupForm } from '../pages/CustomerGroups'
 import { Trash2 } from 'lucide-react'
 import type { AccountType, Data, Item, ItemUnit, Party } from '../lib/types'
 import { Drawer, Field, Section, Modal, missingFields } from '../components/ui'
+import { RichText } from '../components/RichText'
 import { categoryOptions, itemRequired, newItemStart, showsStockFields } from '../lib/itemChecks'
 import { FormJump, FormSeg, type JumpSeg } from '../components/FormSegments'
 import { CategorySelect } from '../components/CategorySelect'
@@ -253,7 +254,7 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
   const showOpeningSeg = showOs || (stocked && !f.hasVariants && !f.kind)
   const segs: JumpSeg[] = ([['basic', 'Item information'], ['units', 'Unit & Pack'], ['opening', 'Opening stock'], ['tracking', 'Tracking'], ['ledgers', 'Ledger accounts'], ['more', 'More']] as [ItemTab, string][])
     .filter(([k]) => k !== 'tracking' || showsStockFields(f.kind)).filter(([k]) => k !== 'opening' || showOpeningSeg).filter(([k]) => k !== 'ledgers' || showLedgers).map(([k, l]) => [k, l, segNote[k]])
-  const descField = <Field label="Description" wide hint={family || existing?.hasVariants ? tx('The common description: every variant starts with it. One variant can have its own') : 'Longer text for quotations and invoices; the name is used when blank'}><textarea rows={2} maxLength={2000} value={f.description ?? ''} onChange={e => setF(x => ({ ...x, description: e.target.value }))} data-testid="item-desc" /></Field>
+  const descField = <Field label="Description" wide hint={family || existing?.hasVariants ? tx('The common description: every variant starts with it. One variant can have its own') : 'Longer text for quotations and invoices; the name is used when blank'}><RichText rows={2} maxLength={2000} value={f.description ?? ''} onChange={v => setF(x => ({ ...x, description: v }))} data-testid="item-desc" /></Field>
   const picField = <div className="field field-wide" data-label="Picture"><FieldLabel text="Picture" /><PictureField item={existing} change={pic} onChange={setPic} /></div>
   const reorderField = showsStockFields(f.kind) && <Field label="Reorder level"><input type="number" min={0} step={1} value={f.reorderLevel} onChange={s('reorderLevel')} /></Field>
   const binField = showsStockFields(f.kind) && <Field label="Shelf / bin" hint="Where it sits, e.g. A-02-1; blank: worked out from the category"><input value={f.bin ?? ''} onChange={e => setF(x => ({ ...x, bin: e.target.value.toUpperCase() || undefined }))} data-testid="item-bin" /></Field>
@@ -433,7 +434,7 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
         <Field label="Part number" hint="Maker's or supplier's part number"><input value={f.partNumber ?? ''} onChange={e => setF(x => ({ ...x, partNumber: e.target.value }))} placeholder={tAttr('e.g. PH-929002')} data-testid="item-part" /></Field>
         <Field label="Old code" hint="Its code in the old system (e.g. Tally); search still finds it"><input value={f.oldCode ?? ''} onChange={e => setF(x => ({ ...x, oldCode: e.target.value }))} data-testid="item-old-code" /></Field>
         <Field label="Item name" wide required={server}><NameInput value={f.name} onChange={s('name')} /></Field>
-        <Field label="Description" wide hint="Longer text for quotations and invoices; the name is used when blank"><textarea rows={2} value={f.description ?? ''} onChange={e => setF(x => ({ ...x, description: e.target.value }))} data-testid="item-desc" /></Field>
+        <Field label="Description" wide hint="Longer text for quotations and invoices; the name is used when blank"><RichText rows={2} maxLength={2000} value={f.description ?? ''} onChange={v => setF(x => ({ ...x, description: v }))} data-testid="item-desc" /></Field>
         <Field label="Stock unit" required={server} hint="The smallest unit you count, such as PCS"><MasterSelect kind="unit" noOpen value={f.uom} disabled={!!existing} onChange={setStockUnit} testid="item-uom">{simpleUnits(idx.data).map(u => <option key={u.code} value={u.code}>{u.code} · {u.name}</option>)}</MasterSelect></Field>
         </>}
         {server && !family && <Field label="What it is" hint={f.kind === 'service' ? 'Labour, installation, delivery: sold, never in stock' : f.kind === 'nonstock' ? 'Bought and sold but not counted in stock' : 'Counted in stock, by store'}>

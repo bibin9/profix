@@ -723,7 +723,7 @@ export function GlobalSearch({ home }: { home?: boolean } = {}) {
   useEffect(() => () => window.clearTimeout(leaving.current), [])
   // Ctrl+K or / focuses the search on screen: the top bar's, or on the home page the big box (only one is shown at a time)
   useEffect(() => {
-    const h = (e: KeyboardEvent) => { if ((e.key.toLowerCase() === 'k' && (e.metaKey || e.ctrlKey)) || (e.key === '/' && !(e.target as HTMLElement).closest('input,textarea,select'))) { e.preventDefault(); ref.current?.focus() } }
+    const h = (e: KeyboardEvent) => { if ((e.key.toLowerCase() === 'k' && (e.metaKey || e.ctrlKey)) || (e.key === '/' && !(e.target as HTMLElement).closest('input,textarea,select,[contenteditable="true"]'))) { e.preventDefault(); ref.current?.focus() } }
     window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h)
   }, [])
   const remote = useServerSearch(q, server)

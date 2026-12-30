@@ -9,6 +9,7 @@
  * - Nothing is saved or posted here. The answer fills a form; what Claude was unsure of, and every check that fails, comes
  *   back as a point to check, and the draft cannot be submitted while one is open (routes/postingDrafts.ts).
  */
+import { toPlain } from '../../src/lib/richText.js'
 import Anthropic from '@anthropic-ai/sdk'
 import { z } from 'zod'
 import type { Tx } from './db.js'
@@ -240,7 +241,7 @@ export async function matchBill(tx: Tx, p: Principal, read: BillRead, today: str
         const it = itemOf(l)
         let best: typeof left[number] | null = null, score = 0
         for (const x of free) {
-          const s = it?.sku === x.l.sku ? (it.sure ? 1 : 0.8) : Math.max(alike(l.description, x.l.name), x.l.description ? alike(l.description, x.l.description) : 0) * 0.79
+          const s = it?.sku === x.l.sku ? (it.sure ? 1 : 0.8) : Math.max(alike(l.description, x.l.name), x.l.description ? alike(l.description, toPlain(x.l.description)) : 0) * 0.79
           if (s > score) { score = s; best = x }
         }
         if (!best || score < 0.45) { place(l, m.extra, m.flags); continue }

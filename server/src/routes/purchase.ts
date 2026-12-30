@@ -1,4 +1,5 @@
 import { lotsByLine, putBatches, receiptMoves, type ReceivedLot } from '../receiptLots.js'
+import { toPlain } from '../../../src/lib/richText.js'
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { DocIds } from '../docIds.js'
@@ -1166,7 +1167,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
       const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId, sourceType: 'goods_receipt', sourceId: rid,
         narration: `Goods received ${docNo}${onOrders.length ? ` against ${onOrders.join(', ')}` : o ? ` against ${o.docNo}` : ''} from ${s.name}`,
         lines: [...led.split('inventory', 'debit', stockIns),
-          ...rows.filter(l => !l.stock).map((l): PostLine => ({ ...led.to('cogs', l.sku), debit: r2(l.qty.mul(l.cost)), narration: l.description, ccDefault: l.po?.costCentre ?? o?.costCentre ?? iccs.get(l.sku) ?? null })),
+          ...rows.filter(l => !l.stock).map((l): PostLine => ({ ...led.to('cogs', l.sku), debit: r2(l.qty.mul(l.cost)), narration: toPlain(l.description), ccDefault: l.po?.costCentre ?? o?.costCentre ?? iccs.get(l.sku) ?? null })),
           ...orderCredits, ...led.split('grni', 'credit', direct, { partyId: s.id })] })
       await audit(tx, p, 'post', 'goods_receipt', rid, null, { docNo, poId: o?.id ?? null, ...(orders.size > 1 ? { orders: onOrders } : {}), lines: rows.map(l => ({ sku: l.sku, qty: l.qty.toFixed(), onOrder: !!l.poLine, ...(l.po && orders.size > 1 ? { po: l.po.docNo } : {}) })) }, req.ip)
       // the landed costs typed with the receipt: one voucher and bill per supplier invoice, in the same transaction, so the
@@ -1502,14 +1503,14 @@ export async function purchaseRoutes(app: FastifyInstance) {
           if (diff.lt(0)) jl.push({ ...led.to('price_diff', l.item.sku), credit: diff.neg(), ...cc })
         } else if (l.item) {
           // a service or non-stock item is a cost straight away
-          jl.push({ ...led.to('cogs', l.item.sku), debit: goods, narration: l.description, ...cc })
+          jl.push({ ...led.to('cogs', l.item.sku), debit: goods, narration: toPlain(l.description), ...cc })
         } else if (l.receipt && !l.receipt.stock) {
           // a service or non-stock item received on a goods receipt: its cost was booked then; clear GRNI, the rest is a price difference
           const received = r2(l.qty.mul(l.receipt.line.unitCost))
           jl.push({ ...led.to('grni', l.receipt.line.sku), debit: received, partyId: s.id })
           const diff = goods.minus(received)
-          if (diff.gt(0)) jl.push({ ...led.to('cogs', l.receipt.line.sku), debit: diff, narration: l.description, ...cc })
-          if (diff.lt(0)) jl.push({ ...led.to('cogs', l.receipt.line.sku), credit: diff.neg(), narration: l.description, ...cc })
+          if (diff.gt(0)) jl.push({ ...led.to('cogs', l.receipt.line.sku), debit: diff, narration: toPlain(l.description), ...cc })
+          if (diff.lt(0)) jl.push({ ...led.to('cogs', l.receipt.line.sku), credit: diff.neg(), narration: toPlain(l.description), ...cc })
         } else if (l.poLine || l.receipt) {
           // Clear GRNI at the value the goods were received at; the rest is a price difference.
           // the order line's goods were received at its net cost (after discounts: BR-42), so GRNI clears at that
@@ -1552,7 +1553,7 @@ export async function purchaseRoutes(app: FastifyInstance) {
           if (l.poLine) await tx.query('UPDATE purchase_order_line SET billed_qty = billed_qty + $4, transit_qty = transit_qty + $5, transit_value = transit_value + $6, recv_cost_adj = recv_cost_adj - $7 WHERE company_id=$1 AND po_id=$2 AND line_no=$3',
             [p.companyId, (l.poDoc ?? po)!.id, l.poLine.lineNo, l.qty.toFixed(4), ahead.toFixed(4), aheadVal.toFixed(2), adjShare.toFixed(2)])
         } else {
-          jl.push({ account: l.account, debit: goods, narration: l.description, ...cc })
+          jl.push({ account: l.account, debit: goods, narration: toPlain(l.description), ...cc })
         }
         if (c.vat.gt(0)) {
           jl.push({ purpose: 'vat_in', debit: c.vat })

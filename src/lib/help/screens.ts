@@ -1614,7 +1614,10 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     ] },
   ], terms: ['Branch', 'Warehouse'] },
   'settings:company': { purpose: 'Your company details, brand colour, industry and edition. Details appear on printed invoices and reports.', steps: [
-    { title: 'Company details', clicks: [{ do: 'Fill in the name, TRN, address and contact, and click Save profile.' }] },
+    { title: 'Company details', clicks: [
+      { do: 'Fill in the name, TRN, address and contact, and click Save profile.' },
+      { do: 'Write your terms and conditions in Notes and terms. The buttons above the box make words bold and number the lines.', see: 'They are printed above the signatures, formatted as you wrote them.' },
+    ] },
     { title: 'Industry and edition', clicks: [
       { do: 'Tick every industry the company works in. Screens nobody uses are hidden; no data is deleted.' },
       { do: 'Pick the edition. Click Compare editions to see what each includes.' },

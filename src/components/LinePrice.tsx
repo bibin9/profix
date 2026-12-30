@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { t as tr } from '../lib/i18n'
 import { useApp } from '../lib/store'
 import { itemFactsOf } from '../lib/itemFacts'
+import { DescBox } from './DescBox'
 import { withTax, withoutTax } from '../lib/priceTax'
 
 /** The second half of a unit price (client, 25 Dec): the same price with tax, beside the box for the price without tax. Typing
@@ -32,8 +33,8 @@ export function WithTax({ sku, excl, rate, onExcl, disabled, testid, bare, row }
  *  Cleared, it goes back to the item master's. */
 export function DescInput({ sku, desc, onChange, disabled }: { sku: string; desc?: string; onChange: (desc: string | undefined) => void; disabled?: boolean }) {
   const { idx } = useApp()
-  const it = idx.items.get(sku), master = itemFactsOf(it).description
+  const it = idx.items.get(sku), master = itemFactsOf(it).rich
   const value = desc != null && desc.trim().toLowerCase() !== it?.name.trim().toLowerCase() ? desc : master
-  return <textarea className="line-desc small" rows={1} maxLength={2000} value={value} disabled={disabled} placeholder={tr('Description')} aria-label={`${tr('Description')} ${sku}`}
-    title={tr('From the item master. Change it here for this document only.')} data-testid={`desc-${sku}`} onChange={e => onChange(e.target.value)} onBlur={e => { if (!e.target.value.trim()) onChange(master || undefined) }} />
+  return <DescBox className="line-desc small" value={value} disabled={disabled} placeholder={tr('Description')} label={`${tr('Description')} ${sku}`} name={`${sku} · ${it?.name ?? ''}`}
+    title={tr('From the item master. Change it here for this document only.')} testid={`desc-${sku}`} onChange={onChange} onLeave={v => { if (!v.trim()) onChange(master || undefined) }} />
 }

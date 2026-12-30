@@ -1,4 +1,5 @@
 import { stageLabel } from '../lib/stages'
+import { plainOf } from '../lib/richText'
 import { ss } from '../lib/tenants'
 import { serverMoveDoc } from '../lib/movedoc'
 import { insideOf } from '../lib/oneHome'
@@ -81,7 +82,7 @@ const lastSoldOf = (idx: Index) => { const m = new Map<string, string>(); for (c
 const WITH_ITEMS: Field[] = [{ key: 'items', label: 'Items', joined: true }, { key: 'brands', label: 'Brands', joined: true }]
 const withItems = (idx: Index, lines: { sku?: string | null; desc?: string }[]) => {
   const names = new Set<string>(), brands = new Set<string>()
-  for (const l of lines) { const it = l.sku ? idx.items.get(l.sku) : undefined, n = it?.name ?? l.desc ?? l.sku; if (n) names.add(n); if (it?.brand) brands.add(it.brand) }
+  for (const l of lines) { const it = l.sku ? idx.items.get(l.sku) : undefined, n = it?.name ?? plainOf(l.desc) ?? l.sku; if (n) names.add(n); if (it?.brand) brands.add(it.brand) }
   return { items: [...names].join('; '), brands: [...brands].join('; ') }
 }
 
@@ -370,7 +371,7 @@ export const SOURCES: Source[] = [
     defaults: ['no', 'date', 'customer', 'invoice', 'reason', 'net', 'vat', 'total'],
     rows: idx => { const inv = byId(idx.data.invoices), sm = new Map((idx.data.salesmen ?? []).map(x => [x.id, x.name])); return (idx.data.salesReturns ?? []).map(r => { const c = idx.customers.get(r.customerId), i = inv.get(r.invoiceId)
       return { brands: withItems(idx, r.lines).brands, _id: r.id, _open: { kind: 'srn', id: r.id }, no: r.creditNoteNo, date: r.date, month: month(r.date), customer: c?.name, customerTrn: c?.trn, invoice: i?.no ?? '', salesman: sm.get(i?.salesmanId ?? '') ?? '', warehouse: idx.whs.get(r.wh)?.name ?? '', reason: r.reason,
-        items: r.lines.map(l => idx.items.get(l.sku)?.name ?? l.desc ?? l.sku).join('; '), qty: round2(r.lines.reduce((s, l) => s + l.qty, 0)), net: r.net, vat: r.vat, total: r.total } }) },
+        items: r.lines.map(l => idx.items.get(l.sku)?.name ?? plainOf(l.desc) ?? l.sku).join('; '), qty: round2(r.lines.reduce((s, l) => s + l.qty, 0)), net: r.net, vat: r.vat, total: r.total } }) },
   },
   {
     id: 'debit-notes', label: 'Debit notes (purchase returns)', module: 'procurement', doc: 'Debit Note', dateField: 'date',
@@ -378,7 +379,7 @@ export const SOURCES: Source[] = [
     defaults: ['no', 'date', 'supplier', 'po', 'reason', 'net', 'vat', 'total'],
     rows: idx => { const po = byId(idx.data.pos); return idx.data.purchaseReturns.map(r => { const s = idx.suppliers.get(r.supplierId)
       return { brands: withItems(idx, r.lines).brands, _id: r.id, _open: { kind: 'prn', id: r.id }, no: r.debitNoteNo || r.no, date: r.date, month: month(r.date), supplier: s?.name, supplierTrn: s?.trn, po: po.get(r.poId)?.no ?? '', warehouse: idx.whs.get(r.wh)?.name ?? '', reason: r.reason,
-        items: r.lines.map(l => idx.items.get(l.sku)?.name ?? l.desc ?? l.sku).join('; '), qty: round2(r.lines.reduce((t, l) => t + l.qty, 0)), net: r.net, vat: r.vat, total: r.total, mode: r.mode === 'before-bill' ? 'Goods not billed yet' : 'A supplier bill' } }) },
+        items: r.lines.map(l => idx.items.get(l.sku)?.name ?? plainOf(l.desc) ?? l.sku).join('; '), qty: round2(r.lines.reduce((t, l) => t + l.qty, 0)), net: r.net, vat: r.vat, total: r.total, mode: r.mode === 'before-bill' ? 'Goods not billed yet' : 'A supplier bill' } }) },
   },
   {
     id: 'transfer-items', label: 'Stock transfer items', module: 'inventory', doc: 'Stock Transfer', dateField: 'date', newest: 'transfers',

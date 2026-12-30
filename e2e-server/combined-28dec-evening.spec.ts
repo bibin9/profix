@@ -56,9 +56,9 @@ test('Sales: an order from a quotation written by keyboard, its differences, a n
   await page.locator('.drawer-foot .btn-primary').last().click(); await expect(at(page, 'doc-notes')).toBeVisible({ timeout: 20_000 })
   await expect(at(page, 'so-variance')).toBeVisible(); await expect(at(page, 'so-variance').locator('li')).toHaveCount(2)
   await shot(page, 'desktop-02-order-saved')
-  await at(page, 'doc-notes-toggle').click(); const box = at(page, 'doc-note-text'); await box.focus(); await page.keyboard.type('Deliver before noon'); await key(page, 'Backspace'); await expect(box).toHaveValue('Deliver before noo')
+  await at(page, 'doc-notes-toggle').click(); const box = at(page, 'doc-note-text'); await box.focus(); await page.keyboard.type('Deliver before noon'); await key(page, 'Backspace'); await expect(box).toHaveText('Deliver before noo')
   await page.keyboard.type('n'); await key(page, 'Enter'); await page.keyboard.type('Gate 4'); await key(page, 'ArrowUp'); expect(await on(page)).toBe('doc-note-text')
-  await expect(box).toHaveValue('Deliver before noon\nGate 4'); await at(page, 'doc-note-add').click(); await expect(at(page, 'doc-notes-title')).toHaveText('Notes (1)')
+  await expect(box).toHaveText('Deliver before noon Gate 4', { useInnerText: true }); await at(page, 'doc-note-add').click(); await expect(at(page, 'doc-notes-title')).toHaveText('Notes (1)')
   await shot(page, 'desktop-03-order-note')
   const no = /(SO|DRF)-[\w-]+/.exec(await page.locator('.drawer-head').last().innerText())![0]
   await page.locator('.drawer-head').last().getByTestId('doc-copy').click(); await expect(at(page, 'copied-from')).toContainText(no)

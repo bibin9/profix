@@ -47,8 +47,10 @@ test('goods asked for beyond the store: once per item, and items with batch or s
   assert.ok(shortForDelivery(lines, false, () => false).every(x => x.stops))
 })
 test('item details leave out what the line already says', () => {
-  assert.deepEqual(itemFactsOf({ sku: 'LED-12', name: 'LED lamp', brand: 'Philips', partNumber: 'led-12', description: 'LED Lamp' }), { brand: 'Philips', part: '', description: '' })
-  assert.deepEqual(itemFactsOf({ sku: 'LED-12', name: 'LED lamp', brand: ' Philips ', partNumber: 'P-9', description: '12W warm' }), { brand: 'Philips', part: 'P-9', description: '12W warm' })
+  assert.deepEqual(itemFactsOf({ sku: 'LED-12', name: 'LED lamp', brand: 'Philips', partNumber: 'led-12', description: 'LED Lamp' }), { brand: 'Philips', part: '', description: '', rich: '' })
+  assert.deepEqual(itemFactsOf({ sku: 'LED-12', name: 'LED lamp', brand: ' Philips ', partNumber: 'P-9', description: '12W warm' }), { brand: 'Philips', part: 'P-9', description: '12W warm', rich: '12W warm' })
+  // the grids show the words; only the paper draws the formatting
+  assert.deepEqual(itemFactsOf({ sku: 'LED-12', name: 'LED lamp', description: '**12W** warm' }), { brand: '', part: '', description: '12W warm', rich: '**12W** warm' })
 })
 test('a receipt\'s billing: the order\'s bills go to its oldest receipts first; its own lines are billed from it', () => {
   const g = (no: string, date: string, qty: number, poId?: string, billed = 0) => ({ id: no, no, date, poId, lines: [{ lineNo: poId ? null : 1, poLineNo: poId ? 1 : null, sku: 'A', qty, billed, toBill: qty - billed }] }) as unknown as GoodsReceiptDoc

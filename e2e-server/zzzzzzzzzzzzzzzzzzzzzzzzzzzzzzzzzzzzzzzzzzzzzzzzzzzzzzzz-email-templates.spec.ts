@@ -34,7 +34,7 @@ test('owner writes the tax invoice template with fields; the preview fills them;
   await page.getByTestId('mt-body').fill('Dear {nickname},\n\n')
   await page.getByTestId('mt-save').click()
   await expect(page.getByTestId('mt-msg')).toContainText('Unknown field {nickname}')
-  await page.getByTestId('mt-body').fill('Hello {contact},\n\nOur invoice {docNo} of {date} for {amount} is due on ')
+  await page.getByTestId('mt-body').fill(''); await page.keyboard.type('Hello {contact},\n\nOur invoice {docNo} of {date} for {amount} is due on ') // typed, as a person does, so the cursor is at the end
   await page.getByTestId('mt-field-dueDate').click()
   await expect(page.getByTestId('mt-preview')).toContainText('Hello Rashid Al Amiri')
   await expect(page.getByTestId('mt-preview')).toContainText('is due on 20 Jan 2027')
@@ -55,7 +55,7 @@ test('finance: the invoice Email popup starts with the template, filled from the
   await page.getByRole('row', { name: new RegExp(inv.docNo) }).first().click()
   await page.locator('.drawer').last().getByTestId('inv-email').click()
   await expect(page.getByTestId('email-subject')).toHaveValue(new RegExp(`^Invoice ${inv.docNo} from `))
-  await expect(page.getByTestId('email-body')).toHaveValue(new RegExp(`^Hello .+,\\n\\nOur invoice ${inv.docNo} of .+ for AED.+ is due on .+`))
+  await expect(page.getByTestId('email-body')).toHaveText(new RegExp(`^Hello .+,\\s+Our invoice ${inv.docNo} of .+ for AED.+ is due on .+`), { useInnerText: true })
   await expect(page.getByTestId('email-from-template')).toBeVisible()
   await shot(page, 'mt-02-finance-invoice-email-from-template')
   await page.keyboard.press('Escape')

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ChevronRight, MessageSquare } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { api, ApiError } from '../lib/server'
@@ -6,6 +6,8 @@ import { useOnRefresh } from '../lib/useOnRefresh'
 import { companyWhen } from '../lib/when'
 import { t, tf, tAttr } from '../lib/i18n'
 import { atWord, noteLabel, noteParts, notesWaiting, takeNotesFocus, toldIn, type NoteKind, type NotePerson } from '../lib/docNotes'
+import { toPlain } from '../lib/richText'
+import { RichText, RichView, type RichBox } from './RichText'
 import { Btn, Modal } from './ui'
 
 interface DocNote { id: string; body: string | null; at: string; by: string; removedAt: string | null; removedBy: string | null; told: string[]; canRemove: boolean }
@@ -25,13 +27,14 @@ export function DocNotes({ kind, id, popup, onCount }: { kind: NoteKind; id: str
   const [people, setPeople] = useState<NotePerson[]>([])
   const [failed, setFailed] = useState<'' | 'closed' | 'error'>('')
   const [text, setText] = useState(typed.get(key) ?? '')
-  const [caret, setCaret] = useState(0)
+  /** what is written before the cursor in its line */
+  const [before, setBefore] = useState<string | null>(null)
   const [on, setOn] = useState(0)
   const [busy, setBusy] = useState(false)
   const [asking, setAsking] = useState('')
   const [open, setOpen] = useState(() => takeNotesFocus(kind, id))
   const arrived = useRef(open)
-  const box = useRef<HTMLTextAreaElement>(null), all = useRef<HTMLDetailsElement>(null)
+  const box = useRef<RichBox>(null), all = useRef<HTMLDetailsElement>(null)
   const show = useCallback((rows: DocNote[]) => { setNotes(rows); onCount?.(rows.filter(n => !n.removedAt).length) }, [onCount])
   const load = useCallback(() => api<{ notes: DocNote[]; people: NotePerson[] }>('GET', url(kind, id)).then(r => { show(r.notes); setPeople(r.people); setFailed('') },
     // a role that sees the document only inside another one has no notes on it
@@ -56,18 +59,18 @@ export function DocNotes({ kind, id, popup, onCount }: { kind: NoteKind; id: str
   if (!server || failed === 'closed') return null
 
   const change = (v: string) => { setText(v); if (v) typed.set(key, v); else typed.delete(key) }
-  const word = atWord(text, caret)
+  const word = before === null ? null : atWord(before, before.length)
   const found = word === null ? [] : people.filter(p => p.name.toLowerCase().split(/\s+/).some((_, i, a) => a.slice(i).join(' ').startsWith(word.toLowerCase()))).slice(0, 6)
   const pick = (p: NotePerson) => {
-    const from = caret - (word ?? '').length, next = `${text.slice(0, from)}${p.name} ${text.slice(caret)}`, at = from + p.name.length + 1
-    change(next); setCaret(at); setOn(0)
-    requestAnimationFrame(() => { box.current?.focus(); box.current?.setSelectionRange(at, at) })
+    setOn(0); box.current?.replaceBefore((word ?? '').length, `${p.name} `)
   }
   const keys = (e: KeyboardEvent) => {
-    if (!found.length) return
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); setOn(i => (i + (e.key === 'ArrowDown' ? 1 : found.length - 1)) % found.length) }
-    else if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); pick(found[Math.min(on, found.length - 1)]!) }
-    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setCaret(-1) }
+    if (!found.length) return false
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') setOn(i => (i + (e.key === 'ArrowDown' ? 1 : found.length - 1)) % found.length)
+    else if (e.key === 'Enter' || e.key === 'Tab') pick(found[Math.min(on, found.length - 1)]!)
+    else if (e.key === 'Escape') { e.stopPropagation(); setBefore(null) }
+    else return false
+    return true
   }
   const send = async (work: () => Promise<{ notes: DocNote[]; notTold?: string[] }>) => {
     if (busy) return
@@ -78,16 +81,16 @@ export function DocNotes({ kind, id, popup, onCount }: { kind: NoteKind; id: str
       if (r.notTold?.length) toast('info', tf('{names} cannot open this document, so they were not told.', { names: r.notTold.join(', ') }))
     } catch (e) { toast('err', (e as Error).message) } finally { setBusy(false) }
   }
-  const add = () => void send(async () => { const r = await api<{ notes: DocNote[]; notTold: string[] }>('POST', url(kind, id), { body: text, tell: toldIn(text, people) }); change(''); return r })
+  const add = () => void send(async () => { const r = await api<{ notes: DocNote[]; notTold: string[] }>('POST', url(kind, id), { body: text, tell: toldIn(toPlain(text), people) }); change(''); return r })
   const n = notes?.filter(x => !x.removedAt).length ?? 0
 
   const body = <div className="doc-notes-body">
     <div className="note-add">
-      <textarea ref={box} rows={2} maxLength={2000} value={text} placeholder={tAttr('Write a note for your team. Type @ to tell a colleague.')} aria-label={tAttr('New note')} data-testid="doc-note-text"
-        onChange={e => { change(e.target.value); setCaret(e.target.selectionStart); setOn(0) }} onSelect={e => setCaret(e.currentTarget.selectionStart)} onKeyDown={keys} />
+      <RichText box={box} rows={2} maxLength={2000} value={text} placeholder={tAttr('Write a note for your team. Type @ to tell a colleague.')} aria-label={tAttr('New note')} data-testid="doc-note-text"
+        onChange={v => { change(v); setOn(0) }} onCaret={setBefore} onKey={keys} />
       {found.length > 0 && <div className="note-people" role="listbox" aria-label={tAttr('Colleagues')} data-testid="doc-note-people">{found.map((p, i) =>
         <button key={p.id} type="button" role="option" aria-selected={i === on} className={i === on ? 'on' : ''} onMouseDown={e => e.preventDefault()} onClick={() => pick(p)}>{p.name}</button>)}</div>}
-      {text.trim() && <Btn size="sm" variant="primary" disabled={busy} onClick={add} data-testid="doc-note-add">Add note</Btn>}
+      {toPlain(text).trim() && <Btn size="sm" variant="primary" disabled={busy} onClick={add} data-testid="doc-note-add">Add note</Btn>}
     </div>
     {failed === 'error' && !notes ? <p className="small" role="alert">{t('The notes could not be read.')} <button type="button" className="link" onClick={() => void load()}>{t('Try again')}</button></p>
       : !notes ? <p className="muted small">{t('Loading…')}</p>
@@ -96,7 +99,7 @@ export function DocNotes({ kind, id, popup, onCount }: { kind: NoteKind; id: str
         <div className="doc-note-head"><b data-testid="doc-note-by">{x.by}</b><span className="muted small" data-testid="doc-note-at">{companyWhen(x.at)}</span>
           {x.canRemove && asking !== x.id && <button type="button" className="link small" disabled={busy} onClick={() => setAsking(x.id)} data-testid="doc-note-remove">{t('Remove')}</button>}</div>
         {x.removedAt ? <p className="muted small">{tf('Removed by {name}, {when}', { name: x.removedBy ?? '', when: companyWhen(x.removedAt) })}</p>
-          : <p className="doc-note-text" dir="auto">{noteParts(x.body ?? '', x.told).map((s, i) => s.at ? <b key={i} className="note-at">{s.text}</b> : <span key={i}>{s.text}</span>)}</p>}
+          : <RichView className="doc-note-text" text={x.body ?? ''} words={w => noteParts(w, x.told).map((s, i) => s.at ? <b key={i} className="note-at">{s.text}</b> : <span key={i}>{s.text}</span>)} />}
         {asking === x.id && <div className="inline-form doc-note-ask"><span className="small">{t('Remove this note?')}</span><Btn size="sm" onClick={() => setAsking('')}>Keep it</Btn>
           <Btn size="sm" variant="danger" disabled={busy} onClick={() => void send(() => api('POST', `${url(kind, id)}/${x.id}/remove`, {}))} data-testid="doc-note-remove-yes">Remove</Btn></div>}
       </li>)}</ul>}
