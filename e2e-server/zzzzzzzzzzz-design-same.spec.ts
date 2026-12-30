@@ -38,7 +38,7 @@ test('D3: in the four-menu layout a stock screen names Reports in its trail, mat
   await expect(page).toHaveURL(/#\/reports\/report-hub$/)
   // a transaction screen still names Transactions, not Reports
   await page.goto('/#/sales/invoices')
-  await expect(page.getByTestId('breadcrumbs')).toContainText('Transactions')
+  await expect(page.getByTestId('breadcrumbs')).toContainText('All documents')
   await expect(page.getByTestId('crumb-reports')).toHaveCount(0)
 })
 

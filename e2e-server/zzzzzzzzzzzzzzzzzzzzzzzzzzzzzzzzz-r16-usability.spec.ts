@@ -159,7 +159,7 @@ test('Home More follows each role\'s rights: Finance, Sales, Warehouse and HR', 
 test('protected: the top menu opens in place, and a phone keeps the header starts in reach', async ({ page }) => {
   await signIn(page)
   await page.goto('/#/crm/customers'); await settle(page)
-  await page.getByRole('button', { name: 'Masters', exact: true }).first().click()
+  await page.getByRole('button', { name: 'Lists', exact: true }).first().click()
   await expect(page).toHaveURL(/#\/crm\/customers/)
   await page.keyboard.press('Escape')
   await page.setViewportSize({ width: 390, height: 844 })

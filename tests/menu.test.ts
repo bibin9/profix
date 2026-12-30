@@ -9,8 +9,8 @@ import { LIBRARY } from '../src/reports/reportBuilder'
 test('every-module menus are the default (13 Dec), in the asked order; the four menus are still a choice', () => {
   assert.equal(defaultPrefs().menu, 'full')
   assert.deepEqual(menuSections(defaultPrefs()), defaultPrefs().sections)
-  assert.deepEqual(defaultPrefs().sections.map(s => s.label), ['Masters', 'Transactions', 'Operations', 'Finance & Relationships', 'People', 'Insights', 'Setup'])
-  assert.deepEqual(menuSections({ ...defaultPrefs(), menu: 'simple' }).map(s => s.label), ['Masters', 'Transactions', 'Reports', 'Settings'])
+  assert.deepEqual(defaultPrefs().sections.map(s => s.label), ['Lists', 'All documents', 'Sell, Buy & Stock', 'Money & Contacts', 'People', 'Insights', 'Setup'])
+  assert.deepEqual(menuSections({ ...defaultPrefs(), menu: 'simple' }).map(s => s.label), ['Lists', 'All documents', 'Reports', 'Settings'])
 })
 
 test('the four menus reach every screen of every module', () => {

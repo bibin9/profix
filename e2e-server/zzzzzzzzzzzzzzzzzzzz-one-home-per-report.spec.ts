@@ -274,7 +274,7 @@ test('Every-module menus: a module report (Stock by Location) lights Reports and
   await shot(page, 'oh-20-stock-report-trail')
   // an entry screen still names its own menu
   await page.goto('/#/sales/invoices')
-  await expect(page.getByTestId('breadcrumbs')).toContainText('Operations')
+  await expect(page.getByTestId('breadcrumbs')).toContainText('Sell, Buy & Stock')
   await expect(page.getByTestId('topnav-operations')).toHaveClass(/active/)
 })
 

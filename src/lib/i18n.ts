@@ -61,6 +61,7 @@ import { CRM_AR } from './i18n-crm'
 import { READ_BILL_AR } from './i18n-readbill'
 import { CLASSIC_AR } from './i18n-classic'
 import { CASHVAT_AR } from './i18n-cashvat'
+import { MENU5_AR } from './i18n-menu5'
 export type Lang = 'en' | 'ar'
 let current: Lang = 'en'
 export const getLang = () => current
@@ -274,6 +275,7 @@ for (const [k, v] of Object.entries(HELP_ASK_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(COPY_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(NOTES_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(COMMISSION_AR)) if (!(k in AR)) AR[k] = v
+for (const [k, v] of Object.entries(MENU5_AR)) if (!(k in AR)) AR[k] = v
 
 export function t(s: string): string {
   return current === 'ar' ? AR[s] ?? s : s

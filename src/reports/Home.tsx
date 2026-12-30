@@ -351,8 +351,8 @@ export function HomePage({ search }: { search?: ReactNode }) {
     ...(opens('reports', 'insights') ? [{ id: 'insights', label: 'Company Insights', icon: <BarChart3 size={16} />, go: () => navigate({ module: 'reports', page: 'insights' }) }] : []),
     ...(!SERVER && opens('reports', 'overview') ? [{ id: 'overview', label: 'My Dashboard', icon: <LayoutDashboard size={16} />, go: () => navigate({ module: 'reports', page: 'overview' }) }] : []),
     ...(opens('reports', 'report-hub') ? [{ id: 'library', label: 'Report Library', icon: <BarChart3 size={16} />, go: () => navigate({ module: 'reports', page: 'report-hub' }) }] : []),
-    ...(shown('transactions') ? [{ id: 'transactions', label: 'All Transactions', icon: <ReceiptText size={16} />, go: () => navigate({ module: 'transactions', page: 'home' }) }] : []),
-    ...(shown('masters') ? [{ id: 'masters', label: 'All Masters', icon: <Database size={16} />, go: () => navigate({ module: 'masters', page: 'home' }) }] : []),
+    ...(shown('transactions') ? [{ id: 'transactions', label: 'All documents', icon: <ReceiptText size={16} />, go: () => navigate({ module: 'transactions', page: 'home' }) }] : []),
+    ...(shown('masters') ? [{ id: 'masters', label: 'All lists', icon: <Database size={16} />, go: () => navigate({ module: 'masters', page: 'home' }) }] : []),
   ]
   // a role given screens one by one starts here only what its rights on that very screen allow (28 Dec: such a role that
   // sells, buys and receives had no quick buttons at all); one that only views still has none
