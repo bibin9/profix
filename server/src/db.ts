@@ -54,24 +54,49 @@ async function withChecks<T>(tx: Tx, fn: (tx: Tx) => Promise<T>): Promise<T> {
   } finally { if (outer) closing.set(tx, outer); else closing.delete(tx) }
 }
 
+/*
+ * PostgreSQL rolls the whole transaction back on a deadlock (40P01) or a serialization failure (40001); nothing of it
+ * is left, so the same work can be run again from BEGIN. Writes already lock rows in a fixed order so two of the same
+ * kind of document cannot deadlock (inventory.ts, sales.ts, purchase.ts), but no one order covers every pair of
+ * different documents, and under load the database still reports the odd deadlock, which used to surface as a 500.
+ * A fresh top-level transaction is retried a few times with a short, growing, jittered back-off. A transaction joined
+ * to an amend (ambient) is NOT retried here: it is a savepoint inside an already-open transaction holding locks, so the
+ * amend as a whole decides. The caller's fn must do its work in the database alone (no outside side effect that a
+ * re-run would repeat); every withTx/withCompany posting path does.
+ */
+const RETRYABLE_SQLSTATE = new Set(['40P01', '40001'])
+export const isRetryableTxError = (e: unknown): boolean =>
+  typeof (e as { code?: unknown } | null)?.code === 'string' && RETRYABLE_SQLSTATE.has((e as { code: string }).code)
+const TX_MAX_RETRIES = 4
+
 async function run<T>(db: Db, setup: (tx: Tx) => string, fn: (tx: Tx) => Promise<T>): Promise<T> {
   const reader = reading.getStore(), limit = reader && readLimit.get(db)
   if (reader && limit) await limit.take(reader)
-  const tx = await db.connect().catch(e => { if (reader && limit) limit.give(reader); throw e })
   try {
-    // BEGIN and the transaction's settings in one round trip (a simple query may hold several statements), since each
-    // trip to the database costs its network latency (UAT 8 Dec: about 150 ms each)
-    // PostgreSQL's own compiling of queries (jit) is off: it only pays off in queries of many seconds, and cost more than the
-    // query itself here (performance report, 25 Dec: the alerts of Home 1.4 s with it, 0.6 s without)
-    await tx.query(`BEGIN; SET LOCAL jit = off; ${setup(tx)}`)
-    const out = await withChecks(tx, fn)
-    await tx.query('COMMIT')
-    return out
-  } catch (e) {
-    await tx.query('ROLLBACK').catch(() => {})
-    throw e
+    for (let attempt = 0; ; attempt++) {
+      const tx = await db.connect()
+      try {
+        // BEGIN and the transaction's settings in one round trip (a simple query may hold several statements), since each
+        // trip to the database costs its network latency (UAT 8 Dec: about 150 ms each)
+        // PostgreSQL's own compiling of queries (jit) is off: it only pays off in queries of many seconds, and cost more than the
+        // query itself here (performance report, 25 Dec: the alerts of Home 1.4 s with it, 0.6 s without)
+        await tx.query(`BEGIN; SET LOCAL jit = off; ${setup(tx)}`)
+        const out = await withChecks(tx, fn)
+        await tx.query('COMMIT')
+        return out
+      } catch (e) {
+        await tx.query('ROLLBACK').catch(() => {})
+        if (attempt < TX_MAX_RETRIES && isRetryableTxError(e) && !ambient.getStore()) {
+          // a short, growing, jittered wait lets the transactions that deadlocked take their turns instead of colliding again
+          await new Promise(r => setTimeout(r, Math.round((attempt + 1) * 15 * (1 + Math.random()))))
+          continue
+        }
+        throw e
+      } finally {
+        tx.release()
+      }
+    }
   } finally {
-    tx.release()
     if (reader && limit) limit.give(reader)
   }
 }
