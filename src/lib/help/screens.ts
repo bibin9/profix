@@ -293,6 +293,18 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Click Done.', see: 'The editing buttons go away.' },
     ] },
   ], terms: ['Gross margin'] },
+  'reports:report-explorer': { purpose: 'Only reports, with no charts or dashboards. The reports are in folders on the left and the chosen report fills the page. Look at it on paper first, then save it as PDF, Excel, CSV or HTML.', steps: [
+    { title: 'Open a report', clicks: [
+      { do: 'Click a folder, such as Sales, to open it, then click a report.', see: 'The report on the page, with its filters above it.' },
+      { do: 'Or type in Search reports, for example overdue or margin.', see: 'Every report that matches, whatever its folder.' },
+      { do: 'Click Hide the folders to give the report the whole width. Show the folders brings them back.' },
+    ] },
+    { title: 'Preview and export', clicks: [
+      { do: 'Set the filters, then click Preview.', see: 'The report as it will print, with your company name, the period and the total.' },
+      { do: 'Click PDF, Excel, CSV, HTML or Print at the bottom.', see: 'The file is saved to your device, or the print window opens.' },
+      { do: 'Or click Export and pick a format, without the preview.' },
+    ] },
+  ], tips: ['An administrator switches Report Explorer or Report Library off for the company in Settings › Company Profile › Industry and features › Fine-tune › Reports.', 'You see only the reports your role may open.'], terms: ['TRN'] },
   'reports:report-hub': { purpose: 'Every report in seven areas (Overview, Sales and customers, Profit, Purchasing, Stock, Finance and VAT, HR and Projects). Each area is in sections, always in the same order, such as By customer, By salesman or VAT and tax. Find a report by name or purpose, star the ones you use and reopen recent ones.', steps: [
     { title: 'Find a report', clicks: [
       { do: 'Pick an area on the left (on a phone, tap an area to open it).', see: 'Its reports in the middle, under a heading for each section, the main report of each section first.' },

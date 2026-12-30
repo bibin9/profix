@@ -81,7 +81,7 @@ function MegaGroups({ variant, top, groups, aside, idle }: { variant: 'sb' | 'tn
 }
 /** One line under each Reports and Settings screen in the wide menu (10 Dec: Reports and Settings get the same panel as Masters and Transactions). */
 const PAGE_BLURB: Record<string, string> = {
-  'reports:report-hub': 'Every report in one place, by area, with search.', 'reports:my-dashboards': 'Your own dashboards: pick widgets, colours and layout.', 'reports:mis': 'Sales, margin, profit, cash and stock for the period.',
+  'reports:report-hub': 'Every report in one place, by area, with search.', 'reports:report-explorer': 'Folders of reports on one side, the full report beside them.', 'reports:my-dashboards': 'Your own dashboards: pick widgets, colours and layout.', 'reports:mis': 'Sales, margin, profit, cash and stock for the period.',
   'reports:profitability': 'Margin by item, customer, salesman and branch.', 'reports:insights': 'What changed and what needs you, in charts.',
   'reports:sales-reports': 'Pick a sales report: summary or detailed, filtered.', 'reports:category-brand': 'Sales, profit and stock by category, brand, family or attribute.', 'reports:sales-performance': 'Salesmen against target, month by month.',
   'reports:sales-margin': 'Revenue, cost and gross margin by invoice line.', 'reports:stock-valuation': 'Quantity and value on hand at each location.',

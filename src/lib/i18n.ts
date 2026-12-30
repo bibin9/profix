@@ -44,6 +44,7 @@ import { DEC28_AR, DEC28_COUNT_AR } from './i18n-dec28'
 import { DEC29_AR } from './i18n-dec29'
 import { COMMISSION_AR } from './i18n-commission'
 import { FREEZE_AR } from './i18n-freeze'
+import { EXPLORER_AR } from './i18n-explorer'
 import { UAT26_AR } from './i18n-uat26'
 import { FORMS26_AR } from './i18n-forms26'
 import { DEC24_AR } from './i18n-dec24'
@@ -253,6 +254,7 @@ for (const [k, v] of Object.entries(DEC28_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(DEC29_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(DEC28_COUNT_AR)) if (!(k in COUNT_AR)) COUNT_AR[k] = v
 for (const [k, v] of Object.entries(FREEZE_AR)) if (!(k in AR)) AR[k] = v
+for (const [k, v] of Object.entries(EXPLORER_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(UAT26_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(FORMS26_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(DEC23_AR)) if (!(k in AR)) AR[k] = v
