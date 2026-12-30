@@ -1,3 +1,4 @@
+import { WrapSelect } from '../components/MasterSelect'
 import { useItemRate } from '../lib/priceTax'
 import { WithTax } from '../components/LinePrice'
 import { Fragment, useEffect, useState } from 'react'
@@ -82,10 +83,10 @@ export function ServerVariantsPage() {
       </Section>}
 
       <div className="toolbar slim">
-        <select value={sel} onChange={e => setSel(e.target.value)} aria-label={tAttr('Template')} data-testid="var-template">
+        <WrapSelect value={sel} onChange={e => setSel(e.target.value)} aria-label={tAttr('Template')} data-testid="var-template" data-rec-kind="item">
           {!list?.rows.length && <option value="">{tr('No templates yet')}</option>}
           {list?.rows.map(r => <option key={r.sku} value={r.sku}>{r.sku} · {r.name} ({r.variants} variants)</option>)}
-        </select>
+        </WrapSelect>
         <select value={wh} onChange={e => setWh(e.target.value)} aria-label={tAttr('Warehouse')} data-testid="var-wh"><option value="">{tr('All my warehouses')}</option>{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select>
       </div>
 

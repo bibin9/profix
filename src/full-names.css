@@ -24,3 +24,79 @@ html .rx-pie-legend .nm { display: block; -webkit-line-clamp: unset; line-clamp:
   html .drawer-head h2:has(> .party-title-name) { display: block; white-space: normal; overflow: visible; overflow-wrap: anywhere; -webkit-line-clamp: unset; }
   html .drawer-head h2 > .party-title-name { overflow: visible; text-overflow: clip; white-space: normal; }
 }
+
+/* 30 Dec (client): every customer, supplier and item name in full, straight and inside its own box, on every screen. */
+
+/* lists and reports: a long name takes a second line in its own column, so the columns after it stay on the screen */
+@media (min-width: 761px) {
+  html .dt td.col-name { white-space: normal; overflow-wrap: anywhere; min-width: 240px; }
+  html .compact .dt td.col-name { min-width: 200px; }
+  html .dt td.col-name-long { min-width: 300px; }
+  html .bills-fit .dt td.wrap.col-name { min-width: 230px; max-width: none; }
+  html .dt td.col-name :is(.profile-inline, .more-cell) { white-space: normal; }
+  html .dt td.col-name :is(button.link, a.link) { white-space: normal; text-align: start; }
+}
+
+/* forms: the box that names a customer, supplier or item is two columns wide, or the whole row where the form is narrow */
+@media (min-width: 761px) {
+  html .form-grid > .field:not(.field-wide):has(select:is([data-rec-kind="customer"], [data-rec-kind="supplier"], [data-rec-kind="item"], [data-long-name]), .name-in-wide) { grid-column: 1 / -1; }
+}
+@media (min-width: 1100px) {
+  html :is(.drawer, .modal-full) .form-grid > .field:not(.field-wide):has(select:is([data-rec-kind="customer"], [data-rec-kind="supplier"], [data-rec-kind="item"], [data-long-name]), .name-in-wide) { grid-column: span 2; }
+}
+/* a text box with a long name: the full name lies over the box on as many lines as it needs, until the box is typed in */
+html .name-in { display: grid; flex: 1; min-width: 0; width: 100%; }
+html .name-in > * { grid-area: 1 / 1; min-width: 0; width: 100%; box-sizing: border-box; }
+html .name-in-full { align-self: center; pointer-events: none; border: 0 solid transparent; color: var(--text); white-space: normal; overflow-wrap: anywhere; text-align: start; line-height: 1.35 !important; }
+html .name-in-long > input:not(:focus) { color: transparent; -webkit-text-fill-color: transparent; }
+html .name-in-long > input:focus + .name-in-full { visibility: hidden; }
+/* filter bars: the same box is wide enough for a name in two or three lines */
+@media (min-width: 761px) {
+  html .tf select:is([data-rec-kind="customer"], [data-rec-kind="supplier"], [data-rec-kind="item"]) { width: 320px; max-width: 320px; }
+  html .tf .ms-pick > .ms-sel:has(> select:is([data-rec-kind="customer"], [data-rec-kind="supplier"], [data-rec-kind="item"])) { max-width: 320px; }
+}
+
+/* a document's details under its title: a long value takes two places */
+html .doc-facts > .df-long { grid-column: span 2; }
+@media (max-width: 760px) {
+  /* phone: the same boxes take the whole row */
+  html :is(.tf, .inline-form > label.tf):has(select:is([data-rec-kind="customer"], [data-rec-kind="supplier"], [data-rec-kind="item"])) { flex: 1 1 100%; min-width: 0; width: 100%; }
+  html .tf select:is([data-rec-kind="customer"], [data-rec-kind="supplier"], [data-rec-kind="item"]), html .tf .ms-pick > .ms-sel:has(> select:is([data-rec-kind="customer"], [data-rec-kind="supplier"], [data-rec-kind="item"])) { width: 100%; max-width: none; }
+  /* a list that stays a table on a phone: the name wraps in its column, and the rest of the table moves sideways */
+  html .table-wrap:not(.dt-cardable, .dt-rowcards) > .dt:not([data-phone="stack"]) td.col-name { white-space: normal; overflow-wrap: anywhere; min-width: 190px; }
+  html .table-wrap:not(.dt-cardable, .dt-rowcards) > .dt:not([data-phone="stack"]) td.col-name :is(.link, .more-cell, .profile-inline) { white-space: normal; text-align: start; }
+  /* "Email to …": the whole name on the button */
+  html .page-actions > .btn { white-space: normal; max-width: 100%; height: auto; }
+}
+@media (max-width: 760px) { html .doc-facts > .df-long { grid-column: 1 / -1; } }
+
+/* document lines: the item name keeps enough room beside the added columns */
+@media (min-width: 1400px) { html .line-table.line-cards > tbody > tr > td.lc-item { min-width: 230px; } }
+
+/* the name in the middle of a ring chart */
+html .rx-pie-centre .l { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+
+/* the estimate's own table scrolls inside its card, and its totals stay beside it on the screen */
+@media (min-width: 1201px) { html .est-grid { grid-template-columns: minmax(0, 1fr) 280px; } }
+@media (max-width: 1200px) { html .est-grid { grid-template-columns: minmax(0, 1fr); } }
+html .est-grid > :first-child { min-width: 0; overflow-x: auto; }
+/* a button beside a box that grew to two or three lines keeps its own height, at the foot of the row */
+html .inline-form:has(> .tf) > .btn { align-self: flex-end; }
+
+/* tables written by hand (document lines, related lists, popups): the item, customer or supplier cell wraps the same way */
+@media (min-width: 761px) { html .dt td:is(.nm-cell, :has(> .profile-link)):not(.col-name) { white-space: normal; overflow-wrap: anywhere; } html .dt td.nm-cell { min-width: 200px; } }
+/* side cards: a name on more lines starts at the edge, like the words under it */
+html .aside-block :is(button.link, a.link) { text-align: start; }
+/* a tablet (the lines already move sideways there): the same room for the item name on document lines */
+@media (min-width: 761px) and (max-width: 1199px) { html .line-table.line-cards > tbody > tr > td.lc-item { min-width: 155px; } }
+/* stock by location: the item column wraps, so the warehouses stay on the screen */
+@media (min-width: 761px) { html .stock-matrix .dt td.sbl-name { white-space: normal; overflow-wrap: anywhere; min-width: 220px; } }
+/* a document's title and party keep at least half the row; the buttons go under them when there is no room beside */
+@media (min-width: 761px) { html .drawer-head:has(> .drawer-top-actions > *):has(.drawer-sub) > .drawer-titles { min-width: min(420px, 45%); } }
+@media (min-width: 761px) and (max-width: 1199px) {
+  html .drawer-head:has(> .drawer-top-actions > *):has(.drawer-sub) { flex-wrap: wrap; justify-content: flex-end; }
+  /* a document wider than a tablet: its tables move sideways inside their own card, not the whole page */
+  html .doc-grid > :is(.doc-main, .doc-aside) { min-width: 0; }
+  html .doc-main > section.card:has(> table.dt:not(.line-table)) { overflow-x: auto; }
+}
+html .ms-two > * { min-width: 0; }

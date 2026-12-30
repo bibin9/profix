@@ -1,3 +1,4 @@
+import { WrapSelect } from '../components/MasterSelect'
 import { useMemo, useState } from 'react'
 import { DateSlicer } from '../components/DateSlicer'
 import { Banknote, CalendarDays, CreditCard, HandCoins, PackageCheck, PackageX, Truck, Hourglass } from 'lucide-react'
@@ -106,7 +107,7 @@ export function PendingDeliveriesPage() {
   return (
     <div>
       <PageHeader title="Pending Deliveries" subtitle={<><ScopeBadge /> <span className="muted">Every confirmed sales order line whose goods have not all gone out yet, oldest first, with the stock on hand in the order's warehouse. Click a line to open the order and deliver it.</span></>}
-        actions={<select value={customer} onChange={e => setCustomer(e.target.value)} aria-label={tAttr('Customer')} data-testid="pd-customer"><option value="">{t('All customers')}</option>{custs.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select>} />
+        actions={<WrapSelect value={customer} onChange={e => setCustomer(e.target.value)} aria-label={tAttr('Customer')} data-testid="pd-customer" data-rec-kind="customer"><option value="">{t('All customers')}</option>{custs.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</WrapSelect>} />
       <div className="kpis kpis-4">
         <Kpi icon={<Truck size={18} />} label="Still to deliver" value={fmtAED(base.reduce((t, x) => t + x.value, 0))} sub={`${base.length} ${base.length === 1 ? 'line' : 'lines'} on ${orders} ${orders === 1 ? 'order' : 'orders'}`} onClick={() => setShow('all')} testid="pd-kpi-all" />
         <Kpi icon={<PackageCheck size={18} />} label="Ready to send" value={String(count('ready'))} sub="enough stock on hand" tone="green" onClick={() => pick('ready')} testid="pd-kpi-ready" />

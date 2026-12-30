@@ -57,7 +57,7 @@ export function TallySalesImport() {
           {pre.errors.map(e => <p key={e} className="imp-err" data-testid="tsh-error">{e}</p>)}
           {pre.warnings.map(w => <p key={w} className="small" data-testid="tsh-warning">{w}</p>)}
           {pre.sample.length > 0 && <table className="dt compact-table" data-testid="tsh-sample"><thead><tr><th>Date</th><th>Voucher</th><th>Customer</th><th>Item</th><th className="num">Qty</th><th className="num">Rate</th></tr></thead>
-            <tbody>{pre.sample.map((r, i) => <tr key={i}><td>{fmtDate(r.date)}</td><td>{r.voucherNo}</td><td>{r.customer}</td><td>{r.sku} · {r.item}</td><td className="num">{Number(r.qty)}</td><td className="num">{Number(r.rate).toFixed(2)}</td></tr>)}</tbody></table>}
+            <tbody>{pre.sample.map((r, i) => <tr key={i}><td>{fmtDate(r.date)}</td><td>{r.voucherNo}</td><td className="nm-cell">{r.customer}</td><td className="nm-cell">{r.sku} · {r.item}</td><td className="num">{Number(r.qty)}</td><td className="num">{Number(r.rate).toFixed(2)}</td></tr>)}</tbody></table>}
           <div className="imp-actions">
             <Btn variant="primary" disabled={busy || !!pre.errors.length || !c.lines} onClick={() => void run()} data-testid="tsh-run">Import {c.lines} lines of sales history</Btn>
             <Btn variant="ghost" onClick={() => { setPre(null); setXml(''); setName('') }}>Clear</Btn>
