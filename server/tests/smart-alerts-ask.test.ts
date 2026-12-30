@@ -216,3 +216,26 @@ test('Ask: a failure at the AI service is a plain message, logged, never the key
   // with Ask off, nobody can ask, whatever their role
   assert.equal((await send('POST', '/api/ai/ask', { question: 'anything' }, HR)).statusCode, 409)
 })
+
+test('Ask: the margin counts only the sales whose goods went out, less the returns and the cost they put back', async () => {
+  const sku = 'ASK-MARGIN'
+  assert.equal((await send('POST', '/api/items', { brand: 'Generic', sku, name: 'Ask margin bracket', uom: 'PCS', salePrice: '100' }, OWN)).statusCode, 200)
+  const adj = await send('POST', '/api/adjustments', { wh: 'WH-DXB-MAIN', reason: 'found', lines: [{ sku, qty: 50, unitCost: '60' }] }, OWN); assert.equal(adj.statusCode, 200, adj.body)
+  const sell = async (qty: number, deliver: boolean) => { const r = await send('POST', '/api/sales-invoices', { customerId: 'c1', wh: 'WH-DXB-MAIN', lines: [{ sku, qty, unitPrice: '100' }], deliver }, OWN); assert.equal(r.statusCode, 200, r.body); return r.json() }
+  const out = await sell(10, true); await sell(5, false)
+  const cn = await send('POST', `/api/sales-invoices/${out.id}/credit-note`, { reason: 'Surplus', lines: [{ lineNo: 1, qty: 2, returnQty: 2 }] }, OWN); assert.equal(cn.statusCode, 200, cn.body)
+  // one more comes back with no invoice behind it: 100 off the sales and its cost back in stock
+  const own = await send('POST', '/api/credit-notes', { customerId: 'c1', wh: 'WH-DXB-MAIN', reason: 'No invoice at hand', lines: [{ sku, qty: 1, unitPrice: '100', returnQty: 1 }] }, OWN); assert.equal(own.statusCode, 200, own.body)
+  script = body => typeof lastUser(body).content === 'string'
+    ? msg([toolUse('m1', 'sales_summary', { from: today(), to: today(), group_by: 'item', top: 20 })])
+    : msg([toolUse('m2', 'show_answer', { answer: 'By item.', data_ref: 't1', chart: 'none' })])
+  const s = (await get('/api/settings/ai', OWN)).json()
+  assert.equal((await send('PUT', '/api/settings/ai', { enabled: true, model: s.model, monthlyTokenCap: 100000, apiKey: 'sk-ant-api03-TESTKEY_abcdefghijklmnop-WXYZ' }, OWN)).statusCode, 200)
+  const r = await send('POST', '/api/ai/ask', { question: 'margin by item today' }, OWN); assert.equal(r.statusCode, 200, r.body)
+  const row = r.json().data.rows.find((x: any) => x.name.includes(sku))
+  // sold 15 at 100 less 3 back = 1,200; margin on the 7 that stayed out: 700 less 420 = 40%
+  assert.equal(row.net, '1200.00'); assert.equal(Number(row.margin), 40)
+  // the category reports count the same returns, in the total and in the item's documents
+  const rep = await get(`/api/reports/catalogue?report=profit&from=${today()}&to=${today()}`, OWN); assert.equal(rep.statusCode, 200, rep.body)
+  const it = rep.json().items.find((x: any) => x.sku === sku); assert.equal(it.net, '1200.00'); assert.equal(it.cost, '420.00'); assert.equal(it.marginPct, 0.4)
+})
