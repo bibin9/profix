@@ -1,0 +1,160 @@
+{
+  "_about": "Settings of the public pages under /site (step 6). Edit and save this file: the pages read it again on the next visit, with no code change and no restart. Every text has English (en) and Arabic (ar). A part with \"confirmed\": false is shown on the pages marked To be confirmed. Prices stay marked Prices to be confirmed while pricesConfirmed is false.",
+  "trialSignup": false,
+  "pricesConfirmed": false,
+  "currency": "AED",
+  "contact": {
+    "confirmed": false,
+    "demoEmail": "demo@example.com",
+    "demoWhatsApp": "",
+    "demoSubject": {
+      "en": "PROfix demo",
+      "ar": "عرض توضيحي لـ PROfix"
+    }
+  },
+  "company": {
+    "confirmed": false,
+    "legalName": {
+      "en": "Company legal name",
+      "ar": "الاسم القانوني للشركة"
+    },
+    "supportHours": {
+      "en": "Support hours",
+      "ar": "ساعات الدعم"
+    },
+    "supportEmail": ""
+  },
+  "tiers": [
+    {
+      "id": "starter",
+      "name": {
+        "en": "Starter",
+        "ar": "البداية"
+      },
+      "summary": {
+        "en": "One branch, up to 3 users.",
+        "ar": "فرع واحد، وحتى 3 مستخدمين."
+      },
+      "quoteOnly": false,
+      "monthly": 299,
+      "yearly": 2990,
+      "includes": [
+        {
+          "en": "One branch with its warehouses",
+          "ar": "فرع واحد بمستودعاته"
+        },
+        {
+          "en": "Up to 3 users, each with a role",
+          "ar": "حتى 3 مستخدمين، لكل منهم دور"
+        },
+        {
+          "en": "Quotations, orders, delivery notes, invoices and payments",
+          "ar": "عروض الأسعار والطلبات وإشعارات التسليم والفواتير والمدفوعات"
+        },
+        {
+          "en": "Purchase orders, goods receipts and supplier bills",
+          "ar": "أوامر الشراء واستلام البضائع وفواتير الموردين"
+        },
+        {
+          "en": "VAT 201 return and corporate tax estimate",
+          "ar": "إقرار ضريبة القيمة المضافة VAT 201 وتقدير ضريبة الشركات"
+        },
+        {
+          "en": "Moving from Tally or Excel",
+          "ar": "الانتقال من Tally أو Excel"
+        }
+      ]
+    },
+    {
+      "id": "business",
+      "name": {
+        "en": "Business",
+        "ar": "الأعمال"
+      },
+      "summary": {
+        "en": "Several branches, e-invoicing and WhatsApp.",
+        "ar": "عدة فروع، والفوترة الإلكترونية وواتساب."
+      },
+      "quoteOnly": false,
+      "monthly": 699,
+      "yearly": 6990,
+      "includes": [
+        {
+          "en": "Everything in Starter",
+          "ar": "كل ما في باقة البداية"
+        },
+        {
+          "en": "Several branches, with stock transfers between them",
+          "ar": "عدة فروع، مع تحويل المخزون بينها"
+        },
+        {
+          "en": "Number of users to be confirmed",
+          "ar": "عدد المستخدمين قيد التأكيد"
+        },
+        {
+          "en": "E-invoicing readiness checks and PINT AE XML",
+          "ar": "فحوص الجاهزية للفوترة الإلكترونية وملف PINT AE XML"
+        },
+        {
+          "en": "Quotations and invoices sent by WhatsApp",
+          "ar": "إرسال عروض الأسعار والفواتير عبر واتساب"
+        }
+      ]
+    },
+    {
+      "id": "group",
+      "name": {
+        "en": "Group",
+        "ar": "المجموعة"
+      },
+      "summary": {
+        "en": "Sister companies under one sign-in.",
+        "ar": "شركات شقيقة بتسجيل دخول واحد."
+      },
+      "quoteOnly": true,
+      "monthly": null,
+      "yearly": null,
+      "includes": [
+        {
+          "en": "Everything in Business",
+          "ar": "كل ما في باقة الأعمال"
+        },
+        {
+          "en": "Sister companies, each with its own books, under one sign-in",
+          "ar": "شركات شقيقة، لكل منها دفاترها، بتسجيل دخول واحد"
+        },
+        {
+          "en": "Charges and netting between the group's companies",
+          "ar": "الرسوم والمقاصة بين شركات المجموعة"
+        }
+      ]
+    }
+  ],
+  "faq": {
+    "dataLocation": {
+      "confirmed": false,
+      "en": "Your data is kept in a PostgreSQL database at our hosting provider. The country and region where it is stored will be stated here once confirmed.",
+      "ar": "تُحفظ بياناتك في قاعدة بيانات PostgreSQL لدى مزود الاستضافة. ستُذكر هنا الدولة والمنطقة التي تُخزن فيها بعد تأكيدها."
+    },
+    "support": {
+      "confirmed": false,
+      "en": "How to reach support, and when, will be stated here once confirmed.",
+      "ar": "ستُذكر هنا طريقة التواصل مع الدعم وأوقاته بعد تأكيدها."
+    },
+    "cancelling": {
+      "confirmed": false,
+      "en": "How to cancel, and the notice needed, will be stated here once confirmed.",
+      "ar": "ستُذكر هنا طريقة الإلغاء ومدة الإشعار المطلوبة بعد تأكيدها."
+    },
+    "afterTrial": {
+      "confirmed": false,
+      "en": "What happens to the data entered during a trial, and for how long it is kept, will be stated here once confirmed.",
+      "ar": "سيُذكر هنا ما يحدث للبيانات المُدخلة خلال الفترة التجريبية ومدة الاحتفاظ بها بعد تأكيد ذلك."
+    },
+    "tallyImport": {
+      "confirmed": false,
+      "en": "Who runs the Tally import with you, and how, will be stated here once confirmed.",
+      "ar": "سيُذكر هنا من يتولى معك استيراد بيانات Tally وكيف، بعد تأكيد ذلك."
+    }
+  }
+}
