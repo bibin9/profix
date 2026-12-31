@@ -79,6 +79,8 @@ export function paperSlices(bottoms: number[], total: number, tables: TableSpan[
     let to = total
     if (total - top > room) { const fit = ends.filter(y => y > top + room * 0.5 && y <= top + room); to = fit.length ? fit[fit.length - 1] : top + room }
     out.push({ from: top, to, ...(t ? { head: t.head } : {}) }); top = to
+    // what is left is only the blank edge under the last block: it does not take a page of its own
+    if (total - top <= 12 && !ends.some(y => y > top)) break
   } while (top < total)
   return out
 }
@@ -98,12 +100,13 @@ async function paperPdf(doc: Document, f: HTMLIFrameElement, title: string): Pro
   }
   // the closing line goes at the foot of every page, so it never takes a page of its own
   const line = page.querySelector<HTMLElement>('.pp-thanks'), foot = line && await html2canvas(line, { scale: 2, backgroundColor: '#ffffff', logging: false })
+  const footAt = line ? Math.round(line.getBoundingClientRect().left) : 0
   if (line) line.style.display = 'none'
   const total = Math.ceil(page.getBoundingClientRect().height)
   f.style.height = `${total}px`
   const box = (e: Element) => e.getBoundingClientRect()
   // a page never ends just under a heading, or inside a block that is kept together
-  const keep = Array.from(page.querySelectorAll('.pp-end,.pp-age,.pp-foot,.pp-sign,.pp-figs,.pp-cards,.pp-sum,.pp-head')).map(box)
+  const keep = Array.from(page.querySelectorAll('.pp-end,.pp-age,.pp-foot,.pp-sign,.pp-figs,.pp-cards,.pp-sum,.pp-head,.pt-keep')).map(box)
   const bottoms = [...Array.from(page.querySelectorAll('tbody tr, .pp-letter p')).filter(e => !e.nextElementSibling?.classList.contains('strong')).map(e => box(e).bottom), ...keep.map(b => b.bottom)].filter(y => !keep.some(k => y > k.top + 1 && y < k.bottom - 1)).map(y => y + 1)
   const tables = Array.from(page.querySelectorAll('table')).map(t => { const h = box(t.tHead!); return { head: [Math.floor(h.top), Math.ceil(h.bottom)] as [number, number], end: box(t).bottom } })
   const scale = 2, slices = paperSlices(bottoms, total, tables)
@@ -124,7 +127,7 @@ async function paperPdf(doc: Document, f: HTMLIFrameElement, title: string): Pro
     }
     if (s.head) await put(s.head[0], s.head[1], true)
     await put(s.from, s.to, false)
-    if (foot) g.drawImage(foot, 53 * scale, c.height - Math.round(mm(4) * scale) - foot.height)
+    if (foot) g.drawImage(foot, footAt * scale, c.height - Math.round(mm(4) * scale) - foot.height)
     g.fillStyle = '#566463'; g.font = `${10.5 * scale}px "IBM Plex Sans", sans-serif`; g.textAlign = 'right'
     g.fillText(`${i + 1} / ${slices.length}`, (FULL_W - mm(14)) * scale, (FULL_H - mm(5.5)) * scale)
     pages.push({ jpeg: dataUrlBytes(c.toDataURL('image/jpeg', 0.9)), w: c.width, h: c.height, drawW: PAGE_W, drawH: PAGE_H, full: true })

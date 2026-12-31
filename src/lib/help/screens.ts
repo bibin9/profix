@@ -943,7 +943,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   'finance:statements': { purpose: 'Everything with one customer or supplier in date order, with a running balance and aging. Send it when chasing payment.', steps: [
     { title: 'Send a statement', clicks: [
       { do: 'Choose the customer or supplier at the top. Open balances, beside it, lists who owes.' },
-      { do: 'Set the dates and click Preview / PDF, or email it. Customise, on that page, changes the look and the ageing periods.' },
+      { do: 'Set the dates and click Preview / PDF, or email it. Customise, on that page, changes the look and the ageing periods. A page of your own is made in Settings › Print Templates.' },
     ] },
   ], terms: ['Statement of account', 'Ageing'] },
   'finance:payment-terms': { purpose: 'Split an invoice or bill into instalments with their own due dates, such as 40% on invoice, 50% at 60 days and 10% retention at 180 days. Common in contracting, where clients pay in stages and hold back retention.', steps: [
@@ -1726,6 +1726,34 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     ] },
     { title: 'Arrange', clicks: [{ do: 'Tick or untick items, use Pin for top-bar shortcuts and Add group for your own menu groups. Restore defaults undoes it.' }] },
   ] },
+  'settings:print-templates': { purpose: 'Design your own documents. Make one template for invoices, another for quotations, or one for everything: where the logo goes, which details are shown and in what order, the font, the colours, the columns and the words. A document type without a template prints on the standard design. The preview, print, PDF, email and WhatsApp all use the same page.', steps: [
+    { title: 'Make a template', clicks: [
+      { do: 'Click New template and type a name, such as Invoice with logo on the right.' },
+      { do: 'Choose the page to start from: logo on the left, on the right or in the centre, a colour band, boxed, or for paper with your heading already printed on it.' },
+      { do: 'Under Use it for, tick the documents that print on it. All documents ticks every one.' },
+      { do: 'Click Save and design.', see: 'The designer opens with the page as it prints.' },
+    ] },
+    { title: 'Move the logo and the other parts', clicks: [
+      { do: 'Choose a document at the top to see the template on it. The names and amounts are samples; the company details and logo are yours.' },
+      { do: 'Drag a part, such as the logo, to its new place. A green line shows where it goes: beside another part, above it or below it.' },
+      { do: 'On a phone, or with the keyboard, choose the part from the list and use Up, Down, Left and Right. Beside the row above puts it in the same row.' },
+      { do: 'Click a part to set its position, text size, background and the width of its column. Take off removes it from the page; Add a part, in the list, brings it back.' },
+      { do: 'Click Undo to take back the last change.' },
+      { do: 'Click Save template.', see: 'Every document of that type prints on the new page from now on, older ones too.' },
+    ] },
+    { title: 'Choose the details, columns and words', clicks: [
+      { do: 'Click the customer, company or document details on the page. Untick what you do not want, use the arrows to change the order, and type your own words over a name to change it on paper.' },
+      { do: 'Open the Columns tab for the items table: untick, rename and reorder its columns, set a width in millimetres, and choose what is shown under each item.' },
+      { do: 'Add Your own text for anything else, such as delivery conditions. Put in from the document adds the number, the customer or the total to it.' },
+      { do: 'Open the Page tab for the font, the text size, the colour, Arabic beside English, the logo height, the margins and blank space at the top for printed paper.' },
+    ] },
+    { title: 'Choose the template for each document', clicks: [
+      { do: 'Under Template for each document, choose a template beside the document. All documents sets them all at once.', see: 'It is saved straight away.' },
+      { do: 'The eye beside it shows that document on its template.' },
+      { do: 'Standard design takes a document back to the page it had before.' },
+    ] },
+  ], tips: ['For one document only, open it and click Customise: another template can be chosen there without changing anything for the others.', 'Copy makes a second template from the first, for example the same page with the logo on the other side.', 'A yellow note shows when a tax invoice would go out without something the UAE law asks for, such as the TRN.'],
+  mistakes: ['Deleting a template that is in use: its documents go back to the standard design. Choose another template for them first.'] },
   'settings:custom-fields': { purpose: 'Add your own fields to customers, items, orders and more, without code.', steps: [
     { title: 'Add a field', clicks: [{ do: 'Choose the record type, then fill in Add a field: name, type, required or not, show in list. Click Add field.' }] },
     { title: 'Fill it in', clicks: [{ do: 'Open the customer, item, order or other record. Under More details click Edit, fill in the fields and click Save.' }] },

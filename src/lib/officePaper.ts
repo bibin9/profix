@@ -8,7 +8,7 @@ import type { Paper, PaperCol, PaperParty, PaperRow } from './customerPaper'
 import type { PaperView } from './paperView'
 import { ITEM_DETAILS, aed, customerOf, dmy, fact, itemNotes, paperParty, paperSeller, qtyPrint } from './printDoc'
 import { amountInWords } from './trade'
-import type { Bill, Data, GoodsReceiptDoc, ManualJournal, Payment, PDC, PayrollLine, PayrollRun, PurchaseReturn, StockEntry } from './types'
+import type { Bill, Data, GoodsReceiptDoc, ManualJournal, Payment, PDC, PayrollLine, PayrollRun, PurchaseReturn, StockEntry, Transfer } from './types'
 
 const supplierOf = (d: Data, id: string) => d.suppliers.find(x => x.id === id) ?? d.inactiveSuppliers?.find(x => x.id === id)
 const whOf = (d: Data, id: string) => d.warehouses.find(w => w.id === id)?.name ?? ''
@@ -143,3 +143,11 @@ export const payslipView = (r: PayrollRun, l: PayrollLine, month: string): Paper
     rows: [{ section: 'Earnings', cells: {} }, ...pay.filter(([, v]) => v).map(row), { section: 'Deductions', cells: {} }, ...off.filter(([, v]) => v).map(row)],
     totals: [{ label: 'Gross pay', value: `${cur} ${aed(l.gross)}` }, { label: 'Deductions', value: `−${cur} ${aed(r2(l.absenceDeduction + l.advanceDeduction))}` }, { label: 'Net pay', ar: 'صافي الراتب', value: `${cur} ${aed(l.net)}`, strong: true, id: 'paper-total' }], message: 'Paid by WPS salary transfer.' }
 }) }
+
+/** The two warehouse sheets as papers, for a company that prints them on a template of its own (Settings, Print Templates). Quantities only. */
+export const transferPaper = (d: Data, t: Transfer, from: string, to: string): Paper => ({ kind: 'transfer-note', office: true, title: ['Stock Transfer Dispatch Note', 'إذن صرف تحويل مخزون'], no: t.no, seller: seller(d), party: own(['Deliver to', 'التسليم إلى'], to),
+  facts: [{ label: 'From', ar: 'من', value: from }, { label: 'Dispatched', ar: 'تاريخ الصرف', value: dmy(t.dispatch?.date ?? t.date) }, { label: 'Vehicle', ar: 'المركبة', value: t.vehicle ?? '' }, { label: 'Driver', ar: 'السائق', value: t.driver ?? '' }, { label: 'Reason', ar: 'السبب', value: t.reason ?? '' }],
+  cols: [NO, ITEM, num('qty', 'Qty sent', 'الكمية المرسلة'), { key: 'got', label: 'Qty received / remarks', ar: 'المستلم / ملاحظات' }], details: ITEM_DETAILS, rows: t.lines.filter(l => l.qty > 0).map((l, i) => itemRow(d, i, l)), totals: [], signatures: [{ label: 'Dispatched by (name, signature)', ar: 'صرفه' }, SIGN.got] })
+export const pickListPaper = (d: Data, p: { no: string; date: string; wh: string; orders: string[]; lines: { sku: string; name: string; bin: string; batch: string; qty: string; orders: string }[] }): Paper => ({ kind: 'pick-list', office: true, title: ['Pick List', 'قائمة الالتقاط'], no: p.no, seller: seller(d), party: own(['Warehouse', 'المستودع'], p.wh),
+  facts: [fact('Date', dmy(p.date)), { label: 'Orders', ar: 'الطلبات', value: p.orders.join(', ') }], cols: [{ key: 'bin', label: 'Shelf', ar: 'الرف' }, ITEM, { key: 'batch', label: 'Batch', ar: 'الدفعة', optional: true }, num('qty', 'To pick', 'المطلوب'), { key: 'picked', label: 'Picked', ar: 'الملتقط' }, { key: 'orders', label: 'For orders', ar: 'للطلبات', optional: true }], details: ITEM_DETAILS,
+  rows: p.lines.map(l => ({ line: l.sku, cells: { bin: l.bin, item: l.name, batch: l.batch, qty: l.qty, picked: '', orders: l.orders }, notes: itemNotes(itemOf(d, l.sku), l.sku) })), totals: [], signatures: [{ label: 'Picked by', ar: 'التقطه' }, { label: 'Checked by', ar: 'راجعه' }] })

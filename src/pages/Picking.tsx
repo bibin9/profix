@@ -14,6 +14,9 @@ import { useApp } from '../lib/store'
 import { awaitingApproval, cancelPickList, confirmPicked, createPickList, deliverPickList, readyToPick, type PickList } from '../lib/picking'
 import { soOutstanding } from '../lib/engine'
 import { printHtml } from '../lib/printDoc'
+import { pickListPaper } from '../lib/officePaper'
+import { templateFor } from '../lib/paperTemplate'
+import { viewHtml } from '../lib/paperView'
 import { docColour, headCss, letterhead } from '../lib/letterhead'
 import { DataTable, type Col } from '../components/DataTable'
 import { Btn, PageHeader, Section, Badge } from '../components/ui'
@@ -51,7 +54,8 @@ function DemoPickLists() {
   const soNo = (soId: string) => d.salesOrders.find(s => s.id === soId)?.no ?? ''
   const whName = (id: string) => d.warehouses.find(w => w.id === id)?.name ?? id
 
-  const printSheet = (p: PickList) => printHtml(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${p.no}</title><style>body{font:12px/1.4 system-ui,sans-serif;margin:28px;color:#0f1b2d}${headCss(docColour(d.company))}table{width:100%;border-collapse:collapse;margin-top:12px}th,td{border:1px solid #ccd3dd;padding:6px;text-align:left}td.n{text-align:right}.box{width:60px}</style></head><body>
+  const printSheet = (p: PickList) => templateFor(d.company, 'pick-list') ? printHtml(viewHtml(d, { file: p.no, make: x => pickListPaper(x, { no: p.no, date: p.date, wh: whName(p.wh), orders: p.soIds.map(id => `${soNo(id)} (${cust(id)})`),
+    lines: p.lines.map(l => ({ sku: l.sku, name: item(l.sku)?.name ?? l.sku, bin: l.bin, batch: batchesInPacks(l.batch ?? '', item(l.sku)), qty: qtyWithUnit(item(l.sku), l.qty), orders: l.orders.filter(o => o.qty).map(o => `${soNo(o.soId)} × ${qtyShort(item(l.sku), o.qty)}`).join(', ') })) }) }), 'pick-list') : printHtml(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${p.no}</title><style>body{font:12px/1.4 system-ui,sans-serif;margin:28px;color:#0f1b2d}${headCss(docColour(d.company))}table{width:100%;border-collapse:collapse;margin-top:12px}th,td{border:1px solid #ccd3dd;padding:6px;text-align:left}td.n{text-align:right}.box{width:60px}</style></head><body>
 ${letterhead(d.company, [`Pick list ${p.no}`, 'قائمة الالتقاط'])}<p>${esc(whName(p.wh))} · ${fmtDate(p.date)} · Orders: ${p.soIds.map(id => `${esc(soNo(id))} (${esc(cust(id))})`).join(', ')}</p>
 <table><thead><tr><th>Shelf</th><th>Item</th><th>Batch</th><th>To pick</th><th class="box">Picked</th><th>For orders</th></tr></thead><tbody>${p.lines.map(l => `<tr><td><b>${esc(l.bin)}</b></td><td>${esc(l.sku)} · ${esc(item(l.sku)?.name ?? '')}${factsOnSheet(item(l.sku))}</td><td>${esc(batchesInPacks(l.batch ?? '', item(l.sku)))}</td><td class="n">${esc(qtyWithUnit(item(l.sku), l.qty))}</td><td></td><td>${l.orders.filter(o => o.qty).map(o => `${esc(soNo(o.soId))} × ${esc(qtyShort(item(l.sku), o.qty))}`).join(', ')}</td></tr>`).join('')}</tbody></table>
 <p>Picked by: ____________________ &nbsp; Checked by: ____________________</p></body></html>`, 'pick-list')
@@ -140,7 +144,8 @@ function ServerPickLists() {
     return [...m.values()].sort((a, b) => a.bin.localeCompare(b.bin) || a.sku.localeCompare(b.sku))
   }
   const orders = (p: SPickList) => [...new Map(p.lines.map(l => [l.soId, `${l.soNo} (${l.customer})`])).values()]
-  const printSheet = (p: SPickList) => printHtml(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${p.docNo}</title><style>body{font:12px/1.4 system-ui,sans-serif;margin:28px;color:#0f1b2d}${headCss(docColour(d.company))}table{width:100%;border-collapse:collapse;margin-top:12px}th,td{border:1px solid #ccd3dd;padding:6px;text-align:left}td.n{text-align:right}.box{width:60px}</style></head><body>
+  const printSheet = (p: SPickList) => templateFor(d.company, 'pick-list') ? printHtml(viewHtml(d, { file: p.docNo, make: x => pickListPaper(x, { no: p.docNo, date: p.date, wh: p.whName, orders: orders(p),
+    lines: bySku(p).map(l => ({ sku: l.sku, name: l.name, bin: l.bin, batch: batchesInPacks(l.batch, idx.items.get(l.sku)), qty: qtyWithUnit(idx.items.get(l.sku), l.qty, l.uom), orders: l.orders.join(', ') })) }) }), 'pick-list') : printHtml(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${p.docNo}</title><style>body{font:12px/1.4 system-ui,sans-serif;margin:28px;color:#0f1b2d}${headCss(docColour(d.company))}table{width:100%;border-collapse:collapse;margin-top:12px}th,td{border:1px solid #ccd3dd;padding:6px;text-align:left}td.n{text-align:right}.box{width:60px}</style></head><body>
 ${letterhead(d.company, [`Pick list ${p.docNo}`, 'قائمة الالتقاط'])}<p>${esc(p.whName)} · ${fmtDate(p.date)} · Orders: ${orders(p).map(esc).join(', ')}</p>
 <table><thead><tr><th>Shelf</th><th>Item</th><th>Batch</th><th>To pick</th><th class="box">Picked</th><th>For orders</th></tr></thead><tbody>${bySku(p).map(l => `<tr><td><b>${esc(l.bin)}</b></td><td>${esc(l.sku)} · ${esc(l.name)}${factsOnSheet(idx.items.get(l.sku))}</td><td>${esc(batchesInPacks(l.batch, idx.items.get(l.sku)))}</td><td class="n">${esc(qtyWithUnit(idx.items.get(l.sku), l.qty, l.uom))}</td><td></td><td>${esc(l.orders.join(', '))}</td></tr>`).join('')}</tbody></table>
 <p>Picked by: ____________________ &nbsp; Checked by: ____________________</p></body></html>`, 'pick-list')

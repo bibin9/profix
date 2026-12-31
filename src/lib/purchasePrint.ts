@@ -3,7 +3,10 @@
 import { docColour } from './letterhead'
 import { PRINT_TAGLINE } from './brand'
 import { footHtml, isRich, richHtml } from './richText'
-import { STYLE, factsPrint, header, esc, aed, dmy, printHtml } from './printDoc'
+import { ITEM_DETAILS, STYLE, fact, factsPrint, header, esc, aed, dmy, itemNotes, paperParty, paperSeller, printHtml } from './printDoc'
+import type { Paper } from './customerPaper'
+import { templateFor } from './paperTemplate'
+import { viewHtml } from './paperView'
 import { compound, factorOf } from './units'
 import type { Data, PurchaseOrder } from './types'
 import type { SPOPrint } from './server'
@@ -35,7 +38,33 @@ function linesOf(d: Data, po: PurchaseOrder, s?: SPOPrint): { lines: PLine[]; do
   return { lines, docDiscount: po.docDiscount ?? 0, net, vat, roundOff: po.roundOff ?? 0, total: po.amounts?.total ?? net + vat }
 }
 
+/** The order described as every other document is, for a company that prints it on a template of its own (Settings, Print Templates). */
+export function purchaseOrderPaper(d: Data, po: PurchaseOrder, s?: SPOPrint): Paper {
+  const c = d.company, sup = d.suppliers.find(x => x.id === po.supplierId), wh = d.warehouses.find(w => w.id === po.wh), br = d.branches.find(b => b.id === wh?.branchId)
+  const { lines, docDiscount, net, vat, roundOff, total } = linesOf(d, po, s), fx = po.fx && po.fx.rate > 0 ? po.fx : undefined, cur = 'AED'
+  const lineDisc = lines.reduce((t, l) => t + l.discount, 0), anyDisc = lineDisc > 0 || docDiscount > 0, notes = s?.notes || po.notes
+  const amt = (v: number) => aed(v) + (fx ? `\n${fx.currency} ${aed(Math.round(v / fx.rate * 100) / 100)}` : '')
+  const packed = (l: PLine) => l.factor !== 1 && l.uom !== l.stockUom
+  const col = (key: string, label: string, ar: string, optional = false) => ({ key, label, ar, num: true, ...(optional ? { optional } : {}) })
+  return { kind: 'purchase-order', title: ['Purchase Order', 'أمر شراء'], no: po.no, office: true, seller: { ...paperSeller(d, false) }, party: paperParty(sup, 'Supplier'),
+    facts: [fact('Date', dmy(po.date)), { label: 'Delivery by', ar: 'التسليم قبل', value: dmy(po.expected) }, { label: 'Your quotation', value: s?.supplierRef || po.supplierRef || '' }, fact('Payment terms', sup?.creditDays ? `${sup.creditDays} days from the supplier's invoice` : 'As agreed'),
+      fact('Currency', fx ? `${fx.currency} (1 ${fx.currency} = AED ${fx.rate})` : cur), fact('Deliver to', [wh?.name, br?.name, c.legalName, c.address].filter(Boolean).join(', '))],
+    summary: { label: 'Order total', ar: 'الإجمالي', value: `${cur} ${aed(total)}`, ...(fx ? { sub: `${fx.currency} ${aed(Math.round(total / fx.rate * 100) / 100)}` } : {}) },
+    cols: [{ key: 'no', label: '#', optional: true }, { key: 'item', label: 'Item', ar: 'الصنف' }, col('qty', 'Qty', 'الكمية'), col('price', `Unit price (${cur})`, 'سعر الوحدة'), ...(anyDisc ? [col('discount', 'Line discount', 'الخصم')] : []), col('net', 'Net', 'الصافي', true), col('rate', 'VAT rate', 'نسبة الضريبة', true), col('vat', 'VAT', 'الضريبة', true), col('total', `Total (${cur})`, 'الإجمالي')],
+    details: ITEM_DETAILS,
+    rows: lines.map((l, i) => { const it = d.items.find(x => x.sku === l.sku)
+      return { line: l.sku, notes: itemNotes(it, l.sku, l.description && l.description !== l.name ? l.description : undefined), cells: { no: String(i + 1), item: l.name || l.sku,
+        qty: l.mixText ? `${l.mixText}\n${l.qty} ${l.stockUom}` : packed(l) ? `${+(l.qty / l.factor).toFixed(4)} ${l.uom}\n${l.qty} ${l.stockUom} · ${l.factor} ${l.stockUom} per ${l.uom}` : `${l.qty} ${l.uom}`,
+        price: amt(l.price) + (packed(l) ? `\n${aed(l.price * l.factor)} per ${l.uom}` : ''), discount: l.discount > 0 ? `−${aed(l.discount)}${l.discPct ? `\n${l.discPct}%` : ''}` : '', net: amt(l.net), rate: `${Math.round(l.rate * 10000) / 100}%`, vat: amt(l.vat), total: amt(l.net + l.vat) } } }),
+    totals: [...(anyDisc ? [{ label: 'Gross', value: `${cur} ${aed(lines.reduce((t, l) => t + l.gross, 0))}` }, ...(lineDisc > 0 ? [{ label: 'Line discounts', value: `−${cur} ${aed(lineDisc)}` }] : []), ...(docDiscount > 0 ? [{ label: 'Order discount', value: `−${cur} ${aed(docDiscount)}` }] : [])] : []),
+      fact('Total excluding VAT', `${cur} ${aed(net)}`), fact('VAT', `${cur} ${aed(vat)}`), ...(roundOff ? [fact('Round off', `${roundOff < 0 ? '−' : '+'}${cur} ${aed(Math.abs(roundOff))}`)] : []),
+      { ...fact('Total including VAT', `${cur} ${aed(total)}`), strong: true, id: 'paper-total' }, ...(fx ? [{ label: `Total in ${fx.currency}`, value: `${fx.currency} ${aed(Math.round(total / fx.rate * 100) / 100)}` }] : [])],
+    message: `Please quote ${po.no} on your delivery note and invoice. Deliver to ${wh?.name ?? ''} by ${dmy(po.expected)}. Goods are received against this order; anything over the ordered quantity is not accepted.${notes ? `\n${notes}` : ''}`,
+    signatures: [fact('Prepared by', ''), { ...fact('Authorised signatory', ''), image: true }] }
+}
+
 export function purchaseOrderHtml(d: Data, po: PurchaseOrder, s?: SPOPrint): string {
+  if (templateFor(d.company, 'purchase-order')) return viewHtml(d, { file: po.no, make: x => purchaseOrderPaper(x, po, s) })
   const c = d.company, sup = d.suppliers.find(x => x.id === po.supplierId), wh = d.warehouses.find(w => w.id === po.wh), br = d.branches.find(b => b.id === wh?.branchId)
   const { lines, docDiscount, net, vat, roundOff, total } = linesOf(d, po, s)
   const anyDisc = lines.some(l => l.discount > 0) || docDiscount > 0

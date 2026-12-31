@@ -1,13 +1,18 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useBackLayer } from '../lib/backLayer'
 import { Download, FileCode2, Plus, Printer, SlidersHorizontal, X } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { markQuoteSentOnServer, paperOnServer, savePartyOnServer } from '../lib/server'
-import { AGEING_LAST, AGEING_MAX, PAPER_LOOKS, PAPER_PARTS, ageingProblem, paperBody, paperCss, paperHtml, type Paper, type PaperSettings, type PartKey } from '../lib/customerPaper'
+import { AGEING_LAST, AGEING_MAX, PAPER_LOOKS, PAPER_PARTS, ageingProblem, paperHtml, type Paper, type PaperSettings, type PartKey } from '../lib/customerPaper'
 import { AgeBucketPicker } from './AgeBucketPicker'
+import { PaperSheet } from './PaperSheet'
+import { PAPER_COLOURS } from './paperColours'
 import { boundsKey, boundsOf } from '../lib/ageBuckets'
-import { companyPaper, paperFor, embeddedFonts, onShowPaper, paperFonts, type PaperView } from '../lib/paperView'
+import { companyPaper, kindPaper, paperFor, embeddedFonts, onShowPaper, paperFonts, type PaperView } from '../lib/paperView'
+import { blocksOf, withTemplate } from '../lib/paperTemplate'
+import { loadTemplateFonts } from '../lib/fonts'
+import { askTemplate } from '../lib/templateAsk'
 import { printHtml } from '../lib/printDoc'
 import { paperWhatsApp } from '../lib/paperWhatsApp'
 import { WhatsAppButton } from './WhatsApp'
@@ -29,18 +34,30 @@ import { RichText } from './RichText'
 /** The viewer for the whole app: the Preview buttons open documents in it. */
 export function DocumentViewerHost() {
   const [view, setView] = useState<PaperView | null>(null)
+  const { idx } = useApp(), { paperTemplates, paperUse } = idx.data.company
   useEffect(() => { onShowPaper(setView); return () => onShowPaper(null) }, [])
+  // the typefaces of the print templates in use, ready before the first document is printed or sent
+  useEffect(() => { const used = new Set(Object.values(paperUse ?? {})); loadTemplateFonts((paperTemplates ?? []).filter(t => used.has(t.id)).map(t => t.layout?.font)) }, [paperTemplates, paperUse])
   return view && <PaperScreen key={view.file} view={view} onClose={() => setView(null)} />
 }
 
 export function PaperScreen({ view, onClose, title, toolbar, actions, waiting, testid = 'doc-view' }: { view: PaperView | null; onClose: () => void; title?: string; /** the statement's own choices, above the page */ toolbar?: ReactNode
   /** Email and WhatsApp, given the page as it is shown */ actions?: (html: () => string) => ReactNode; /** shown in place of the page while there is none */ waiting?: ReactNode; testid?: string }) {
-  const { idx, can, server, serverAct, act, toast, busy } = useApp()
+  const { idx, can, server, serverAct, act, toast, busy, navigate } = useApp()
   const box = useRef<HTMLDivElement>(null)
   useFocusInside(box)
   useBackLayer(onClose)
-  const company = companyPaper(idx.data.company)
-  const [s, setS] = useState<PaperSettings>(() => paperFor(idx.data.company, view))
+  const co = idx.data.company, standard = companyPaper(co)
+  // 31 Dec: each document type has the print template chosen for it in Settings, or the company's standard design. What is changed
+  // here is kept for the type it was changed on, as one screen can show more than one (a statement, then a reminder)
+  const [own, setOwn] = useState<{ kind: string; s: PaperSettings } | null>(null)
+  const first = useMemo(() => paperFor(co, view), [co, view])
+  const kind = useMemo(() => view?.make(idx.data, own?.s ?? first).kind ?? '', [view, idx.data, own, first])
+  const company = kindPaper(co, kind)
+  const s = useMemo<PaperSettings>(() => { const base = kindPaper(co, kind)
+    if (!own) return { ...base, ageing: first.ageing }
+    return own.kind === kind || !own.s.layout && !base.layout ? own.s : { ...base, ageing: own.s.ageing } }, [co, kind, own, first])
+  const setS = (v: PaperSettings | ((s: PaperSettings) => PaperSettings)) => setOwn({ kind, s: typeof v === 'function' ? v(s) : v })
   const [customise, setCustomise] = useState(false)
   const [making, setMaking] = useState<'' | 'pdf' | 'html'>('')
   const paper = useMemo(() => view?.make(idx.data, s) ?? null, [view, idx.data, s])
@@ -48,19 +65,25 @@ export function PaperScreen({ view, onClose, title, toolbar, actions, waiting, t
   const missing = documentMissing(customer)
   const changed = JSON.stringify(s) !== JSON.stringify(company)
   const wa = paper && view && !actions ? paperWhatsApp(idx.data, paper, view, server) : null
-  const html = () => paperHtml(paper!, s, paperFonts())
+  const html = () => paperHtml(paper!, s, paperFonts(s.layout?.font))
   const file = view?.file.replace(/[\\/:*?"<>|]+/g, '-') ?? ''
   const save = async (as: 'pdf' | 'html') => {
     if (!paper) return
     setMaking(as)
     try {
       if (as === 'pdf') downloadBytes(`${file}.pdf`, await htmlToPdf(html(), `${paper.title[0]} ${paper.no}`), 'application/pdf')
-      else downloadBytes(`${file}.html`, new TextEncoder().encode(paperHtml(paper, s, await embeddedFonts())), 'text/html')
+      else downloadBytes(`${file}.html`, new TextEncoder().encode(paperHtml(paper, s, await embeddedFonts(s.layout?.font))), 'text/html')
       toast('ok', tf('{file} is in your downloads.', { file: `${file}.${as}` }))
     } catch { toast('err', tx('The file could not be made on this device. Use Print, then Save as PDF.')) }
     finally { setMaking('') }
   }
-  const saveForAll = () => server ? void serverAct(() => paperOnServer(s), tx('Saved. Every customer document now uses this design.')) : void act(d => { d.company.paper = s }, tx('Saved. Every customer document now uses this design.'))
+  // a document on a print template is designed in Settings: only the ageing periods, which every statement shares, are saved from here
+  const forAll: PaperSettings = s.layout ? { ...standard, ageing: s.ageing } : s
+  const canSave = can('settings', 'create') && (s.layout ? s.ageing.join() !== standard.ageing.join() : changed)
+  const saveForAll = () => server ? void serverAct(() => paperOnServer(forAll), tx('Saved. Every customer document now uses this design.')) : void act(d => { d.company.paper = forAll }, tx('Saved. Every customer document now uses this design.'))
+  const templates = co.paperTemplates ?? [], template = templates.find(t => t.id === s.template)
+  const applyTemplate = (id: string) => { const t = templates.find(x => x.id === id), base = { ...standard, ageing: s.ageing }
+    if (t) void loadTemplateFonts([t.layout?.font]); setS(t ? withTemplate(base, t) : base) }
   return createPortal(
     <div className="modal-wrap doc-view" onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onClose() } }}>
       <div className="doc-screen" role="dialog" aria-modal="true" aria-label={title ?? (paper ? `${paper.title[0]} ${paper.no}` : tx('Document'))} ref={box} tabIndex={-1} data-testid={testid}>
@@ -83,39 +106,27 @@ export function PaperScreen({ view, onClose, title, toolbar, actions, waiting, t
         <div className="doc-work">
           <div className="doc-desk">
             {paper && missing.length > 0 && customer && <MissingDetails key={customer.id} party={customer} close={onClose} />}
-            {paper ? <Preview paper={paper} s={s} /> : waiting}
+            {paper ? <PaperSheet paper={paper} s={s} testid="doc-preview" /> : waiting}
           </div>
           {customise && paper && <Customise paper={paper} s={s} set={setS} onHide={() => setCustomise(false)}
-            foot={<>{changed && can('settings', 'create') && <Btn variant="primary" disabled={busy || !!ageingProblem(s.ageing)} onClick={saveForAll} data-testid="doc-save-all">Save for everyone</Btn>}
+            top={(templates.length > 0 || can('settings', 'create')) && <fieldset><legend>{tx('Template')}</legend>
+              {templates.length > 0 && <select value={s.template ?? ''} aria-label={tx('Template')} onChange={e => applyTemplate(e.target.value)} data-testid="doc-template"><option value="">{tx('Standard design')}</option>{templates.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select>}
+              {can('settings', 'create') && <button type="button" className="link small" onClick={() => { askTemplate(template?.id ?? ''); onClose(); navigate({ module: 'settings', page: 'print-templates' }) }} data-testid="doc-template-edit">{tx(template ? 'Change this template in Settings' : 'Design your own template in Settings')}</button>}</fieldset>}
+            foot={<>{canSave && <Btn variant="primary" disabled={busy || !!ageingProblem(s.ageing)} onClick={saveForAll} data-testid="doc-save-all">Save for everyone</Btn>}
               {changed && <Btn onClick={() => setS(company)} data-testid="doc-reset">Undo changes</Btn>}
-              <p className="small muted">{changed ? (can('settings', 'create') ? tx('The change is on this document only until you save it for everyone.') : tx('The change is on this document only. An administrator can save a design for everyone.')) : tx('This is the design every customer document uses.')}</p></>} />}
+              <p className="small muted">{template && !canSave ? (changed ? tx('The change is on this document only.') : tx('This is the print template chosen for this document type.')) : changed ? (can('settings', 'create') ? tx('The change is on this document only until you save it for everyone.') : tx('The change is on this document only. An administrator can save a design for everyone.')) : tx('This is the design every customer document uses.')}</p></>} />}
         </div>
       </div>
     </div>, document.body)
 }
 
-/** The page in its own shadow, so the app's styles never reach it and it is drawn exactly as it is saved. */
-function Preview({ paper, s }: { paper: Paper; s: PaperSettings }) {
-  const host = useRef<HTMLDivElement>(null)
-  const page = useMemo(() => `<style>${paperCss(s)}.pp{width:210mm;min-height:297mm}</style>${paperBody(paper, s, true)}`, [paper, s])
-  useLayoutEffect(() => { const h = host.current!; (h.shadowRoot ?? h.attachShadow({ mode: 'open' })).innerHTML = page }, [page])
-  // a page wider than the space for it is made smaller to fit, as on a phone
-  useLayoutEffect(() => {
-    const h = host.current!, room = h.parentElement!
-    const fit = () => { h.style.zoom = String(Math.min(1, (room.clientWidth - 24) / 794)) }
-    fit()
-    const seen = new ResizeObserver(fit); seen.observe(room)
-    return () => seen.disconnect()
-  }, [])
-  return <div className="doc-sheet" ref={host} data-testid="doc-preview" />
-}
-
-const COLOURS = ['#0f5c63', '#1f3a5f', '#7a2e3a', '#4b3f8f', '#2f5d3a', '#8a4b12']
-function Customise({ paper, s, set, onHide, foot }: { paper: Paper; s: PaperSettings; set: (s: PaperSettings) => void; onHide: () => void; foot: ReactNode }) {
+function Customise({ paper, s, set, onHide, top, foot }: { paper: Paper; s: PaperSettings; set: (s: PaperSettings) => void; onHide: () => void; /** the choice of print template */ top: ReactNode; foot: ReactNode }) {
   const flip = (list: string[], k: string, on: boolean) => on ? list.filter(x => x !== k) : [...list, k]
   // only what this document has
   const has: Record<PartKey, boolean> = { logo: !!paper.seller.logo, summary: !!paper.summary, figures: !!paper.figures, words: !!paper.words, bank: !!paper.seller.bank?.trim(), qr: !!paper.qr, aging: !!paper.aging, message: !!(paper.message || !paper.office && s.message.trim()), terms: !!paper.seller.terms?.trim(), signature: !!paper.signatures?.length }
-  const cols = [...paper.cols.filter(c => c.optional).map(c => ({ key: c.key, label: c.key === 'no' ? 'Line number' : c.label })), ...(paper.details ?? [])]
+  // on a print template, only what the template has on its page
+  const onPage = s.layout ? blocksOf(s.layout.rows) : null
+  const cols = [...paper.cols.filter(c => c.optional).map(c => ({ key: c.key, label: c.key === 'no' ? 'Line number' : c.label })), ...(paper.details ?? [])].filter(c => !s.layout?.offCols.includes(c.key))
   // the periods as typed; the page follows once they make sense
   const [days, setDays] = useState(s.ageing.map(String))
   useEffect(() => { setDays(d => d.map(Number).join() === s.ageing.join() ? d : s.ageing.map(String)) }, [s.ageing])
@@ -124,12 +135,13 @@ function Customise({ paper, s, set, onHide, foot }: { paper: Paper; s: PaperSett
   const Tick = ({ on, label, id, onChange }: { on: boolean; label: string; id: string; onChange: (on: boolean) => void }) => <label className="check"><input type="checkbox" checked={on} onChange={e => onChange(e.target.checked)} data-testid={id} /> {tx(label)}</label>
   return <aside className="doc-custom" aria-label={tx('Customise')} data-testid="doc-custom">
     <div className="doc-custom-head"><h3>{tx('Customise')}</h3><button type="button" className="icon-btn" aria-label={tx('Hide')} onClick={onHide}><X size={16} /></button></div>
-    <fieldset><legend>{tx('Look')}</legend>{PAPER_LOOKS.map(([k, label]) => <label key={k} className="check"><input type="radio" name="doc-look" checked={s.look === k} onChange={() => set({ ...s, look: k })} data-testid={`doc-look-${k}`} /> {tx(label)}</label>)}</fieldset>
-    {s.look !== 'plain' && <fieldset><legend>{tx('Colour')}</legend><div className="doc-colours">{COLOURS.map(c => <button key={c} type="button" style={{ background: c }} aria-label={c} aria-pressed={s.accent === c} onClick={() => set({ ...s, accent: c })} data-testid={`doc-colour-${c.slice(1)}`} />)}
+    {top}
+    {!s.layout && <fieldset><legend>{tx('Look')}</legend>{PAPER_LOOKS.map(([k, label]) => <label key={k} className="check"><input type="radio" name="doc-look" checked={s.look === k} onChange={() => set({ ...s, look: k })} data-testid={`doc-look-${k}`} /> {tx(label)}</label>)}</fieldset>}
+    {(s.layout || s.look !== 'plain') && <fieldset><legend>{tx('Colour')}</legend><div className="doc-colours">{PAPER_COLOURS.map(c => <button key={c} type="button" style={{ background: c }} aria-label={c} aria-pressed={s.accent === c} onClick={() => set({ ...s, accent: c })} data-testid={`doc-colour-${c.slice(1)}`} />)}
       <input type="color" aria-label={tx('Your own colour')} value={s.accent} onChange={e => set({ ...s, accent: e.target.value })} data-testid="doc-colour" /></div></fieldset>}
     <fieldset><legend>{tx('Show')}</legend>
       <Tick on={s.arabic} label="Arabic beside English" id="doc-arabic" onChange={on => set({ ...s, arabic: on })} />
-      {PAPER_PARTS.filter(([k]) => has[k]).map(([k, label]) => <Tick key={k} on={!s.hide.includes(k)} label={label} id={`doc-part-${k}`} onChange={on => set({ ...s, hide: flip(s.hide, k, on) })} />)}</fieldset>
+      {PAPER_PARTS.filter(([k]) => has[k] && (!onPage || onPage.includes(k))).map(([k, label]) => <Tick key={k} on={!s.hide.includes(k)} label={label} id={`doc-part-${k}`} onChange={on => set({ ...s, hide: flip(s.hide, k, on) })} />)}</fieldset>
     {cols.length > 0 && <fieldset><legend>{tx('Columns and details')}</legend>{cols.map(c => { const k = `${paper.kind}:${c.key}`; return <Tick key={k} on={!s.hideCols.includes(k)} label={c.label} id={`doc-col-${c.key}`} onChange={on => set({ ...s, hideCols: flip(s.hideCols, k, on) })} /> })}</fieldset>}
     {paper.aging && <fieldset data-testid="doc-ageing"><legend>{tx('Ageing periods')}</legend>
       <p className="small muted">{tx('The last day of each period, counted from the due date.')}</p>

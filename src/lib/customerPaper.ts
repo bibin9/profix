@@ -4,6 +4,8 @@
    The page is one self-contained HTML string: the same string is the preview, the PDF, the HTML file and the print. */
 
 import { footHtml, isRich, richHtml } from './richText'
+import type { PaperLayout } from './paperTemplate'
+import { templateBody, templateCss } from './templatePage'
 
 export const PAPER_LOOKS = [['cards', 'Summary cards'], ['band', 'Colour header'], ['letterhead', 'White letterhead'], ['plain', 'Plain black']] as const
 export type PaperLook = typeof PAPER_LOOKS[number][0]
@@ -20,6 +22,9 @@ export interface PaperSettings {
   message: string
   /** Last day of each ageing period on statements: [30, 60, 90] gives 1–30, 31–60, 61–90 and over 90 days */
   ageing: number[]
+  /** The print template in use and its page (lib/paperTemplate): the look and the hidden parts above then do not apply. Never saved with the company's own design. */
+  template?: string
+  layout?: PaperLayout
 }
 export const DEFAULT_PAPER: PaperSettings = { look: 'cards', accent: '#0f5c63', arabic: true, hide: [], hideCols: [], message: '', ageing: [30, 60, 90] }
 export const PAPER_PARTS = [
@@ -76,8 +81,8 @@ export interface Paper extends PaperTable {
 
 export const escHtml = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!))
 const esc = escHtml
-const IMAGE = /^(data:image\/(png|jpeg|gif|webp|svg\+xml);base64,|https:\/\/)/
-const COLOUR = /^#[0-9a-f]{6}$/i
+export const IMAGE = /^(data:image\/(png|jpeg|gif|webp|svg\+xml);base64,|https:\/\/)/
+export const COLOUR = /^#[0-9a-f]{6}$/i
 const channels = (hex: string) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16))
 
 /** White or near-black, whichever reads better on the colour (a pale brand colour keeps readable text). */
@@ -108,7 +113,8 @@ export function ageingRows(open: { days: number; amount: number }[], limits: num
     { label: `Over ${limits[limits.length - 1]} days`, amount: sum(limits[limits.length - 1] + 1, Infinity), late: true }]
 }
 
-export function paperCss(s: PaperSettings): string {
+export const paperCss = (s: PaperSettings): string => s.layout ? templateCss(s, s.layout, standardCss(s)) : standardCss(s)
+function standardCss(s: PaperSettings): string {
   const a = COLOUR.test(s.accent) ? s.accent : DEFAULT_PAPER.accent
   // an accent too pale to read as text is only used as a fill
   const text = inkOn(a) === '#ffffff' ? a : '#14201f'
@@ -146,6 +152,7 @@ export function paperCss(s: PaperSettings): string {
 .pp th [dir=rtl]{display:block;color:var(--mute);font-weight:400;text-align:inherit}
 .pp td{padding:2.1mm 2mm;vertical-align:top;border-bottom:.2mm solid var(--line)}.pp td small{display:block;color:var(--mute);font-size:8.2pt;line-height:1.4}
 .pp .n{text-align:right;white-space:nowrap}.pp .k{white-space:nowrap}.pp th:first-child,.pp td:first-child{padding-left:0}.pp th:last-child,.pp td:last-child{padding-right:0}
+.pp table.many{font-size:.8em}.pp table.many th{white-space:normal;vertical-align:bottom}.pp table.many :is(th,td){padding-left:1mm;padding-right:1mm}
 .pp tr.strong td,.pp tr.sec td{font-weight:600}
 .pp-end{display:flex;justify-content:space-between;gap:12mm;padding-top:5mm;break-inside:avoid}
 .pp-side{flex:1;display:flex;gap:5mm;align-items:flex-start}.pp-qr{width:25mm;flex:none}.pp-qr svg{display:block;width:25mm;height:25mm}
@@ -185,6 +192,7 @@ export function paperCss(s: PaperSettings): string {
 
 /** The page's content, to put in a preview or inside paperHtml. ids: test ids on the figures (the screen's preview only). */
 export function paperBody(p: Paper, s: PaperSettings, ids = false): string {
+  if (s.layout) return templateBody(p, s, s.layout, ids)
   const on = (k: PartKey) => !s.hide.includes(k)
   const shown = (key: string) => !s.hideCols.includes(`${p.kind}:${key}`)
   const ar = (t?: string) => s.arabic && t ? ` <span dir="rtl" lang="ar">${esc(t)}</span>` : ''
@@ -192,7 +200,7 @@ export function paperBody(p: Paper, s: PaperSettings, ids = false): string {
   const cards = s.look === 'cards'
   const table = (t: PaperTable, testid?: string) => {
     const cols = t.cols.filter(c => !c.optional || shown(c.key))
-    return `<table${id(testid)}><thead><tr>${cols.map(c => `<th${c.num ? ' class="n"' : ''}>${esc(c.label)}${ar(c.ar)}</th>`).join('')}</tr></thead><tbody>${t.rows.map(r => r.section !== undefined
+    return `<table${id(testid)}${cols.length > 9 ? ' class="many"' : ''}><thead><tr>${cols.map(c => `<th${c.num ? ' class="n"' : ''}>${esc(c.label)}${ar(c.ar)}</th>`).join('')}</tr></thead><tbody>${t.rows.map(r => r.section !== undefined
       ? `<tr class="sec"><td colspan="${cols.length}">${esc(r.section)}</td></tr>`
       : `<tr${r.strong ? ' class="strong"' : ''}${r.line ? ` data-line="${esc(r.line)}"` : ''}>${cols.map(c => { const [top, ...under] = (r.cells[c.key] ?? '').split('\n')
         const notes = c.key === 'item' ? (r.notes ?? []).filter(n => n.text && shown(n.key)).map(n => `<small data-print="${esc(n.key)}">${n.rich && isRich(n.text) ? richHtml(n.text) : esc(n.text)}</small>`).join('') : ''

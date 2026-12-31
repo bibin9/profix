@@ -26,6 +26,7 @@ const PAGE: Record<string, LucideIcon> = {
   'finance:bank': Banknote, 'finance:balances': Scale, 'finance:journal': BookOpen, 'finance:vat': Percent,
   'crm:leads': UserPlus, 'crm:my-work': ListChecks, 'crm:conversations': MessageSquareText, 'crm:complaints': MessageSquareWarning, 'crm:pipeline': Kanban, 'crm:forecast': Target, 'crm:customers': Contact, 'crm:suppliers': Building2,
   'hr:employees': IdCard, 'hr:attendance': CalendarCheck, 'hr:leave': CalendarDays, 'hr:payroll': Banknote,
+  'settings:print-templates': FileText,
   'projects:tasks': ListChecks, 'projects:timesheets': Clock3, 'manufacturing:work-orders': Hammer,
 }
 
