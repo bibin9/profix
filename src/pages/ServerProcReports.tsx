@@ -1,7 +1,7 @@
 // BRD v1.2 stream B: payables ageing (BR-43), due and overdue payables printout (BR-44), purchase register (BR-45) and
 // goods receipt register (BR-46). Server books only: each figure is read from the server, in base currency, for the
 // branches the user works in. Each report filters, drills to its documents, prints (or saves as PDF) and exports CSV.
-import { t as tx } from '../lib/i18n'
+import { t as tx, tCount, tf } from '../lib/i18n'
 import { tAttr } from '../lib/i18n'
 import { FiltersBtn, ReportFilters } from '../components/ReportFilters'
 import { DateSlicer } from '../components/DateSlicer'
@@ -99,8 +99,8 @@ export function ServerPayablesAgeingPage() {
         <label className="tf"><span>{tx('Age')}</span><select value={bucket} onChange={e => setBucket(e.target.value)} data-testid="pa-bucket"><option value="">{tx('All')}</option>{buckets.map(b => <option key={b.id} value={b.id}>{b.label}</option>)}</select></label>
       </div></ReportFilters>
       {r && <div className="kpis kpis-4">
-        <Kpi label="Payable" value={fmtAEDShort(totals.total)} sub={`${suppliers.length} suppliers · ${allDocs.length} bills`} icon={<Wallet size={18} />} />
-        <Kpi label="Overdue" value={fmtAEDShort(overdue)} sub={totals.total ? `${(overdue / totals.total * 100).toFixed(0)}% of what is owed` : ''} tone={overdue ? 'amber' : 'green'} icon={<AlertTriangle size={18} />} />
+        <Kpi label="Payable" value={fmtAEDShort(totals.total)} sub={`${tCount(suppliers.length, 'supplier', 'suppliers')} · ${tCount(allDocs.length, 'bill', 'bills')}`} icon={<Wallet size={18} />} />
+        <Kpi label="Overdue" value={fmtAEDShort(overdue)} sub={totals.total ? tf('{p}% of what is owed', { p: (overdue / totals.total * 100).toFixed(0) }) : ''} tone={overdue ? 'amber' : 'green'} icon={<AlertTriangle size={18} />} />
         <Kpi label="Over 90 days" value={fmtAEDShort(over90)} sub="Oldest bills" tone={over90 ? 'red' : 'green'} icon={<CalendarClock size={18} />} />
         <Kpi label="Advances paid" value={fmtAEDShort(n(r.advanceTotal))} sub="Kept apart, not netted" tone="blue" icon={<Receipt size={18} />} />
       </div>}
@@ -108,13 +108,13 @@ export function ServerPayablesAgeingPage() {
       <div className="card table-card" data-testid="pa-table"><DataTable tools searchScope caption="Payables Ageing" rows={rows} onRowClick={x => setDrill(String(x._id) === drill ? null : String(x._id))} highlight={x => String(x._id) === drill}
         empty={r || err ? <EmptyState title="Nothing owed">No supplier bill is open on this date.</EmptyState> : 'Loading…'}
         cols={[{ key: 'name', label: 'Supplier', sticky: true, noProfile: true }, { key: 'code', label: 'Code', defaultHidden: true }, ...buckets.map(b => ({ key: b.id, label: b.label, type: 'aed' as const, total: true })), { key: 'total', label: 'Total', type: 'aed', total: true }, { key: 'docs', label: 'Bills', type: 'num' }, { key: 'oldest', label: 'Oldest (days past due)', type: 'num', render: x => Number(x.oldest) > 0 ? String(x.oldest) : '-' }, { key: 'cur', label: 'Foreign currency', defaultHidden: true }]} /></div>
-      {r && <Section title={drill ? `Bills of ${idx.suppliers.get(drill)?.name ?? ''}` : 'Bills behind the figures'}>
+      {r && <Section title={drill ? tf('Bills of {name}', { name: idx.suppliers.get(drill)?.name ?? '' }) : 'Bills behind the figures'}>
         <PayDocsTable docs={docs} onOpen={id => openDrawer({ kind: 'bill', id })} />
         {drill && <Btn variant="link" onClick={() => setDrill(null)} data-testid="pa-drill-clear">Show every supplier's bills</Btn>}
       </Section>}
       {r && <Section title="Checks">
         {r.byCurrency.length > 0 && <p className="small" data-testid="pa-fx">Owed in foreign currency (never added to another currency): {r.byCurrency.map(c => `${c.currency} ${fmtAED(n(c.amount)).replace(/^[A-Z]{3}\s?/, '')} (${fmtAED(n(c.base))} in base)`).join(' · ')}</p>}
-        {r.control && <p className="small" data-testid="pa-control">Open bills {fmtAED(n(r.control.documents))} · Accounts Payable ledger on {fmtDate(asOf)} {fmtAED(n(r.control.ledger))} · difference {fmtAED(n(r.control.difference))}{n(r.control.difference) !== 0 ? ' (opening balances, manual journals or supplier debit notes not yet set against a bill)' : ''}</p>}
+        {r.control && <p className="small" data-testid="pa-control">{tf('Open bills {a} · Accounts Payable ledger on {date} {b} · difference {c}', { a: fmtAED(n(r.control.documents)), date: fmtDate(asOf), b: fmtAED(n(r.control.ledger)), c: fmtAED(n(r.control.difference)) })}{n(r.control.difference) !== 0 ? ` ${tx('(opening balances, manual journals or supplier debit notes not yet set against a bill)')}` : ''}</p>}
         {r.advances.length > 0 && <p className="small" data-testid="pa-advances">Advances paid and not applied: {r.advances.map(a => `${a.name} ${fmtAED(n(a.amount))}`).join(' · ')}</p>}
         {r.notes.map(x => <p key={x} className="muted small">{x}</p>)}
       </Section>}
@@ -173,7 +173,7 @@ export function ServerPayablesDuePage() {
       {r && <div className="kpis kpis-3">
         <Kpi label="Overdue" value={fmtAEDShort(sum(docs.filter(d => d.status === 'overdue'), d => n(d.outstanding)))} sub="Past the due date" tone="red" icon={<AlertTriangle size={18} />} />
         <Kpi label="Due today" value={fmtAEDShort(sum(docs.filter(d => d.status === 'due_today'), d => n(d.outstanding)))} sub={fmtDate(asOf)} tone="amber" icon={<CalendarClock size={18} />} />
-        <Kpi label={label} value={fmtAEDShort(sum(docs, d => n(d.outstanding)))} sub={`${docs.length} bills · ${bySup.length} suppliers`} icon={<Wallet size={18} />} />
+        <Kpi label={label} value={fmtAEDShort(sum(docs, d => n(d.outstanding)))} sub={`${tCount(docs.length, 'bill', 'bills')} · ${tCount(bySup.length, 'supplier', 'suppliers')}`} icon={<Wallet size={18} />} />
       </div>}
       <div className="card table-card"><PayDocsTable docs={docs} onOpen={id => openDrawer({ kind: 'bill', id })} /></div>
     </div>
@@ -272,9 +272,9 @@ export function ServerGrnRegisterPage() {
         <div className="seg" role="tablist">{([[false, 'Summary'], [true, 'Detail by line']] as const).map(([v, l]) => <button key={l} role="tab" aria-selected={detail === v} className={detail === v ? 'on' : ''} onClick={() => setDetail(v)} data-testid={`greg-${v ? 'detail' : 'summary'}`}>{tx(l)}</button>)}</div>
       </div></ReportFilters>
       {r && <div className="kpis kpis-3">
-        <Kpi label="Received" value={fmtAEDShort(n(r.totals.value))} sub={`${r.rows.length} receipts`} icon={<PackageCheck size={18} />} />
+        <Kpi label="Received" value={fmtAEDShort(n(r.totals.value))} sub={tCount(r.rows.length, 'goods receipt', 'goods receipts')} icon={<PackageCheck size={18} />} />
         <Kpi label="Received, not billed" value={fmtAEDShort(n(r.totals.unbilledValue))} sub="Goods received not invoiced" tone={n(r.totals.unbilledValue) ? 'amber' : 'green'} icon={<Receipt size={18} />} />
-        <Kpi label="Against the stock ledger" value={n(r.control.difference) === 0 ? 'Agrees' : `${r.control.difference} off`} sub={`${n(r.control.registerQty)} units in, ${n(r.control.stockLedgerQty)} in the stock ledger`} tone={n(r.control.difference) === 0 ? 'green' : 'red'} icon={<Scale size={18} />} />
+        <Kpi label="Against the stock ledger" value={n(r.control.difference) === 0 ? tx('Agrees') : tf('{n} off', { n: r.control.difference })} sub={tf('{a} units in, {b} in the stock ledger', { a: n(r.control.registerQty), b: n(r.control.stockLedgerQty) })} tone={n(r.control.difference) === 0 ? 'green' : 'red'} icon={<Scale size={18} />} />
       </div>}
       {err && <p className="field-error" data-testid="greg-error">{err}</p>}
       {!detail ? <div className="card table-card" data-testid="greg-table"><DataTable rows={rows} onRowClick={open} empty={r || err ? <EmptyState title="No receipts">No goods receipt in this period for this choice.</EmptyState> : 'Loading…'}

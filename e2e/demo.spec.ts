@@ -1445,6 +1445,7 @@ test('projects and service: project costing and billing, log time, task board, s
   const board = await soldBoard(page)
   await page.goto('/#/projects/service')
   await page.getByTestId('service-new').click()
+  await pickFirst(page, 'svc-customer') // a new call starts with no customer
   await page.getByTestId('svc-issue').fill('Board tripping')
   await page.getByTestId('svc-serial').fill(board)
   await expect(page.getByTestId('svc-warranty')).toContainText('warranty')
@@ -2155,6 +2156,9 @@ test('subcontracting: send components to the workshop, receive finished boards i
   await expect(page.getByTestId('sco-detail')).toContainText('BILL-')
   await shot(page, `173-subcontracting-${info.project.name}`)
   // a new order is refused without a charge per unit
+  // it starts with no subcontractor and no item chosen
+  await pickFirst(page, 'sco-supplier')
+  await pickFirst(page, 'sco-bom')
   await page.getByTestId('sco-qty').fill('2')
   await page.getByTestId('sco-create').click()
   await expect(page.locator('.toast').last()).toContainText('charge per unit')

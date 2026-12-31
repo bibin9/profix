@@ -6,12 +6,15 @@ import { isNumeric, monthLabel, type BuilderOut } from './reportBuilder'
 import type { BuilderSpec } from '../lib/types'
 import { rateOut, round2 } from '../lib/util'
 import { writeSheet, type XRow } from '../lib/xlsx'
-import { t } from '../lib/i18n'
+import { t, tCount, tf } from '../lib/i18n'
 
 export type TableKind = 'records' | 'groups' | 'levels' | 'pivot' | 'matrix'
 export interface OutTable { kind: TableKind; cols: Col[]; rows: Row[]; bold: (r: Row) => boolean; clickable: (r: Row) => boolean }
 
 const AGG_LABEL: Record<string, string> = { avg: 'average', min: 'lowest', max: 'highest', count: 'count' }
+
+/** "3 records in 1 group": what a report holds, worded once for the report screens. */
+export const countLine = (records: string, groups?: number) => groups === undefined ? records : tf('{records} in {groups}', { records, groups: tCount(groups, 'group', 'groups') })
 
 export function outTable(out: BuilderOut, spec: BuilderSpec): OutTable {
   const sumKeys = new Set(out.sumFields.map(f => f.key))

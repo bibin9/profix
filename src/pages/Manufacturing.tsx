@@ -7,6 +7,7 @@ import { useRun } from '../lib/useRun'
 import { DataTable, type Row } from '../components/DataTable'
 import { Btn, PageHeader, StatusBadge, EmptyState } from '../components/ui'
 import { Kpi } from '../components/Kpi'
+import { t as tr, tf } from '../lib/i18n'
 import { DemoScope } from './Finance'
 import { fmtAEDShort, today } from '../lib/util'
 
@@ -23,7 +24,7 @@ export function BOMsPage() {
         cols={[{ key: 'no', label: 'BOM' }, { key: 'sku', label: 'Makes' }, { key: 'name', label: 'Item' }, { key: 'comps', label: 'Components', type: 'num' }, { key: 'minutes', label: 'Minutes', type: 'num' },
           ...(cost ? [{ key: 'materials', label: 'Materials / unit', type: 'aed' as const }, { key: 'ops', label: 'Operations / unit', type: 'aed' as const }, { key: 'unit', label: 'Cost / unit', type: 'aed' as const }] : []), { key: 'price', label: 'Selling price', type: 'aed' }, ...(cost ? [{ key: 'margin', label: 'Margin', type: 'pct' as const }] : []),
           { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> }]} /></div>
-      <DemoScope>Components and operations are costed at the current average cost. Multi-level BOMs and scrap items are next.</DemoScope>
+      <DemoScope>Components and operations are costed at the current average cost.</DemoScope>
     </div>
   )
 }
@@ -38,13 +39,13 @@ export function WorkOrdersPage() {
   // a role that does not see what stock costs is shown how many were made
   const units = runs30.some(e => e.noCost), made30 = runs30.reduce((s, e) => s + e.qty * (units ? 1 : e.unitCost), 0)
   const rows: Row[] = wos.slice().reverse().map(w => { const n = woNeeds(idx.data, w); const sh = n.filter(x => x.short > 0)
-    return { _id: w.id, no: w.no, sku: w.sku, name: idx.items.get(w.sku)?.name, qty: w.qty, made: produced(w), planned: w.planned, wh: idx.whs.get(w.wh)?.name, materials: w.status === 'Completed' || w.status === 'Cancelled' ? '' : sh.length ? `Short: ${sh.map(s => `${s.short} × ${s.sku}`).join(', ')}` : 'All in stock', _short: sh.length > 0, status: w.status } })
+    return { _id: w.id, no: w.no, sku: w.sku, name: idx.items.get(w.sku)?.name, qty: w.qty, made: produced(w), planned: w.planned, wh: idx.whs.get(w.wh)?.name, materials: w.status === 'Completed' || w.status === 'Cancelled' ? '' : sh.length ? tf('Short: {list}', { list: sh.map(s => `${s.short} × ${s.sku}`).join(', ') }) : tr('All in stock'), _short: sh.length > 0, status: w.status } })
   return (
     <div>
       <PageHeader title="Work Orders" subtitle={<span className="muted">Orders to make or assemble items: check the materials, request what is short, then book what was made.</span>}
         actions={<Btn perm={['manufacturing', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'wo-new' })} data-testid="wo-new">New work order</Btn>} />
       <div className="kpis kpis-4">
-        <Kpi testid="wo-open" label="Open work orders" value={String(live.length)} sub={`${live.reduce((s, w) => s + w.qty - produced(w), 0)} units still to make`} icon={<ClipboardList size={18} />} />
+        <Kpi testid="wo-open" label="Open work orders" value={String(live.length)} sub={tf('{n} units still to make', { n: live.reduce((s, w) => s + w.qty - produced(w), 0) })} icon={<ClipboardList size={18} />} />
         <Kpi testid="wo-short" label="Waiting for materials" value={String(short.length)} sub={short.map(w => w.no).join(', ') || 'None'} tone={short.length ? 'red' : 'green'} icon={<AlertTriangle size={18} />} />
         <Kpi label="Made in the last 30 days" value={units ? String(made30) : fmtAEDShort(made30)} sub={units ? 'Units' : 'At cost'} tone="green" icon={<PackageCheck size={18} />} />
         <Kpi label="Due this week" value={String(live.filter(w => w.planned <= new Date(Date.parse(t) + 7 * 86400000).toISOString().slice(0, 10)).length)} sub="By planned date" tone="navy" icon={<Factory size={18} />} />
@@ -74,10 +75,10 @@ export function ProductionPlanPage() {
         actions={ask.length > 0 && <Btn perm={['manufacturing', 'create']} variant="primary" disabled={busy} onClick={() => void run(d => { for (const x of ask) requestShortages(d, x.wo.id, user.id, x.ask) }, planRequest, 'Material requests raised for the shortages.')} data-testid="plan-request">Request all shortages</Btn>} />
       <div className="card table-card"><DataTable tools rows={rows} highlight={r => Number(r.short) > 0} empty={<EmptyState title="No open work orders" />}
         cols={[{ key: 'sku', label: 'Component' }, { key: 'name', label: 'Name' }, { key: 'wh', label: 'Warehouse' }, { key: 'need', label: 'Needed', type: 'num', total: true }, { key: 'free', label: 'Free in stock', type: 'num' }, { key: 'short', label: 'Short', type: 'num', render: r => Number(r.short) ? <b className="neg">{String(r.short)}</b> : '0' }, { key: 'orders', label: 'For' }]} /></div>
-      <h3 className="mt">Schedule</h3>
+      <h3 className="mt">{tr('Schedule')}</h3>
       <div className="card table-card"><DataTable tools rows={live.map(w => ({ _id: w.id, no: w.no, sku: w.sku, left: w.qty - produced(w), planned: w.planned, status: w.status }))} onRowClick={r => openDrawer({ kind: 'wo', id: String(r._id) })}
         cols={[{ key: 'planned', label: 'Planned', type: 'date' }, { key: 'no', label: 'Work order' }, { key: 'sku', label: 'Item' }, { key: 'left', label: 'To make', type: 'num' }, { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> }]} /></div>
-      <DemoScope>Material needs are summed across work orders. Planning from sales orders and capacity by workstation are next.</DemoScope>
+      <DemoScope>Material needs are summed across work orders.</DemoScope>
     </div>
   )
 }

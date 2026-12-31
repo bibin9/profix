@@ -42,6 +42,9 @@ test('every foreign key to a user is either the salesman\'s own setup, goes by c
 test('an unused agent goes with targets and plan, cannot come back, and the audit trail keeps it; the name can be used again', async () => {
   const id = await agent('Unused Agent')
   await ok(req('PUT', '/salesman-targets', OWN, { salesmanId: id, month: '2026-12', amount: '500' }))
+  // 31 Dec: a figure of the company's own (Commission › Targets and figures) typed for them goes with them, like the target
+  await owner.query(`INSERT INTO commission_figure (company_id, id, name, unit) VALUES ($1, 'fig-del', 'Visits', 'number') ON CONFLICT DO NOTHING`, [CO])
+  await owner.query(`INSERT INTO commission_figure_value (company_id, figure_id, user_id, month, value) VALUES ($1, 'fig-del', $2, '2026-12', 12)`, [CO, id])
   assert.ok(await canGo(id))
   assert.deepEqual(await ok(req('DELETE', `/records/salesman/${id}`, OWN)), { ok: true, deleted: 'Unused Agent' })
   assert.equal((await owner.query('SELECT 1 FROM app_user WHERE id=$1', [id])).rowCount, 0)

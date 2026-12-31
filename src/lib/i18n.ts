@@ -43,7 +43,7 @@ import { DEC26_AR } from './i18n-dec26'
 import { DEC28_AR, DEC28_COUNT_AR } from './i18n-dec28'
 import { DEC29_AR } from './i18n-dec29'
 import { DEC30_AR } from './i18n-dec30'
-import { DEC31_AR } from './i18n-dec31'
+import { DEC31_AR, DEC31_COUNT_AR } from './i18n-dec31'
 import { CASH_SALE_AR } from './i18n-cash-sale'
 import { COMMISSION_AR } from './i18n-commission'
 import { FREEZE_AR } from './i18n-freeze'
@@ -256,6 +256,7 @@ for (const [k, v] of Object.entries(DEC28_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(DEC29_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(DEC30_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(DEC31_AR)) if (!(k in AR)) AR[k] = v
+for (const [k, v] of Object.entries(DEC31_COUNT_AR)) if (!(k in COUNT_AR)) COUNT_AR[k] = v
 for (const [k, v] of Object.entries(CASH_SALE_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(DEC28_COUNT_AR)) if (!(k in COUNT_AR)) COUNT_AR[k] = v
 for (const [k, v] of Object.entries(FREEZE_AR)) if (!(k in AR)) AR[k] = v

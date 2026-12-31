@@ -34,7 +34,7 @@ export function SubcontractingPage() {
   const list = [...scos(d)].sort((a, b) => b.date.localeCompare(a.date) || b.no.localeCompare(a.no))
   const boms = (d.boms ?? []).filter(b => b.active)
   const ourWhs = d.warehouses.filter(w => !w.subcontractor)
-  const scoBlank = () => ({ supplierId: d.suppliers.find(s => s.id === 's-scw1')?.id ?? d.suppliers[0]?.id ?? '', bomId: boms[0]?.id ?? '', qty: '', rate: '', wh: firstStore(ourWhs, 'all'), expected: addDays(today(), 10) })
+  const scoBlank = () => ({ supplierId: '', bomId: '', qty: '', rate: '', wh: firstStore(ourWhs, 'all'), expected: addDays(today(), 10) })
   const [f, setF] = useState(scoBlank)
   const [open, setOpen] = useState<string | null>(list[0]?.id ?? null)
   const [recv, setRecv] = useState('')
@@ -77,19 +77,19 @@ export function SubcontractingPage() {
 
       {canSave && <Section gridKeys title={edit ? tf('Change {name}', { name: list.find(o => o.id === edit)?.no ?? '' }) : 'New subcontract order'}>
         <div className="form-grid" data-testid="sco-form">
-          <Field label="Subcontractor"><MasterSelect kind="supplier" value={f.supplierId} onChange={v => setF(x => ({ ...x, supplierId: v }))} testid="sco-supplier">{d.suppliers.filter(s => !s.internal).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>{f.supplierId && <PartyRating type="suppliers" id={f.supplierId} />}</Field>
-          <Field label="Item to make (bill of materials)"><MasterSelect kind="bom" value={f.bomId} onChange={v => setF(x => ({ ...x, bomId: v }))} testid="sco-bom" data-long-name=""><option value="">{tx('Choose…')}</option>{boms.map(b => <option key={b.id} value={b.id}>{b.sku} · {d.items.find(i => i.sku === b.sku)?.name} ({b.no})</option>)}</MasterSelect></Field>
-          <Field label="Quantity"><input value={f.qty} onChange={e => setF({ ...f, qty: e.target.value })} inputMode="numeric" data-testid="sco-qty" /></Field>
-          <Field label="Their charge per unit (AED)"><input value={f.rate} onChange={e => setF({ ...f, rate: e.target.value })} inputMode="decimal" data-testid="sco-rate" /></Field>
-          <Field label="Our warehouse"><MasterSelect kind="warehouse" value={f.wh} onChange={v => setF(x => ({ ...x, wh: v }))} testid="sco-wh">{ourWhs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
+          <Field label="Subcontractor" required><MasterSelect kind="supplier" value={f.supplierId} onChange={v => setF(x => ({ ...x, supplierId: v }))} testid="sco-supplier"><option value="">{tx('Choose…')}</option>{d.suppliers.filter(s => !s.internal).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>{f.supplierId && <PartyRating type="suppliers" id={f.supplierId} />}</Field>
+          <Field label="Item to make (bill of materials)" required><MasterSelect kind="bom" value={f.bomId} onChange={v => setF(x => ({ ...x, bomId: v }))} testid="sco-bom" data-long-name=""><option value="">{tx('Choose…')}</option>{boms.map(b => <option key={b.id} value={b.id}>{b.sku} · {d.items.find(i => i.sku === b.sku)?.name} ({b.no})</option>)}</MasterSelect></Field>
+          <Field label="Quantity" required><input value={f.qty} onChange={e => setF({ ...f, qty: e.target.value })} inputMode="numeric" data-testid="sco-qty" /></Field>
+          <Field label="Their charge per unit (AED)" required><input value={f.rate} onChange={e => setF({ ...f, rate: e.target.value })} inputMode="decimal" data-testid="sco-rate" /></Field>
+          <Field label="Our warehouse" required><MasterSelect kind="warehouse" value={f.wh} onChange={v => setF(x => ({ ...x, wh: v }))} testid="sco-wh">{ourWhs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
           <Field label="Expected back"><input type="date" value={f.expected} onChange={e => setF({ ...f, expected: e.target.value })} /></Field>
         </div>
         <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={() => void save()} data-testid="sco-create">Save</Btn><FormCtl dirty={!!edit || JSON.stringify(f) !== JSON.stringify(scoBlank())} onReset={blank} onCancel={blank} /></div>
       </Section>}
 
-      {sel && <Section del={{ type: 'subcontract_order', id: sel.id, onDeleted: () => setOpen(null) }} edit={acts.includes('edit') && canSave && <Btn icon={<Pencil size={16} />} onClick={() => { setEdit(sel.id); setF({ supplierId: sel.supplierId, bomId: sel.bomId, qty: String(sel.qty), rate: String(sel.rate), wh: sel.wh, expected: sel.expected }); document.querySelector('[data-testid="sco-form"]')?.scrollIntoView({ block: 'center' }) }} data-testid="sco-edit">Edit</Btn>} title={<>{sel.no} · {sel.qty} × {sel.sku} from {sup(sel)} <Badge tone={tone(sel.status)}>{sel.status}</Badge></>}>
+      {sel && <Section del={{ type: 'subcontract_order', id: sel.id, onDeleted: () => setOpen(null) }} edit={acts.includes('edit') && canSave && <Btn icon={<Pencil size={16} />} onClick={() => { setEdit(sel.id); setF({ supplierId: sel.supplierId, bomId: sel.bomId, qty: String(sel.qty), rate: String(sel.rate), wh: sel.wh, expected: sel.expected }); document.querySelector('[data-testid="sco-form"]')?.scrollIntoView({ block: 'center' }) }} data-testid="sco-edit">Edit</Btn>} title={<>{tf('{no} · {q} × {sku} from {name}', { no: sel.no, q: sel.qty, sku: sel.sku, name: sup(sel) })} <Badge tone={tone(sel.status)}>{sel.status}</Badge></>}>
         <div data-testid="sco-detail">
-          <p className="small muted">Ordered {fmtDate(sel.date)} · expected back {fmtDate(sel.expected)} · their charge {fmtAED(sel.rate)} per unit · received {receivedQty(sel)} of {sel.qty}</p>
+          <p className="small muted">{tf('Ordered {date} · expected back {back} · their charge {rate} per unit · received {got} of {q}', { date: fmtDate(sel.date), back: fmtDate(sel.expected), rate: fmtAED(sel.rate), got: receivedQty(sel), q: sel.qty })}</p>
           <DataTable compact cols={[
             { key: 'sku', label: 'Component' }, { key: 'need', label: 'Needed', type: 'qty' }, { key: 'sent', label: 'Sent', type: 'qty' }, { key: 'left', label: 'To send', type: 'qty' },
             { key: 'here', label: 'Free here', type: 'qty' }, { key: 'there', label: 'At subcontractor', type: 'qty' },

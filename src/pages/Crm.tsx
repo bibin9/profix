@@ -39,7 +39,7 @@ export function ContactsPage() {
   const [q, setQ] = useState('')
   const [kind, setKind] = useState<'all' | 'customer' | 'supplier'>('all')
   const [add, setAdd] = useState(false)
-  const [f, setF] = useState<Omit<Contact, 'id'>>({ name: '', partyType: 'customer', partyId: d.customers[0]?.id ?? '', role: '', email: '', phone: '', optIn: false })
+  const [f, setF] = useState<Omit<Contact, 'id'>>({ name: '', partyType: 'customer', partyId: '', role: '', email: '', phone: '', optIn: false })
   const [touch, setTouch] = useState<{ id: string; note: string } | null>(null)
   const [fix, setFix] = useState<Contact | null>(null)
   const canEdit = can('crm', 'create')

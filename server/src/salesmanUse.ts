@@ -49,7 +49,7 @@ export const SALESMAN_REFS: SalesmanRef[] = [
   { label: 'Employee', table: 'employee', col: 'user_id', no: 'x.name', id: 'x.id', agentOnly: true },
 ]
 /** The salesman's own setup: goes with them. The user row's own rows (session, user_branch) go by cascade. */
-export const SALESMAN_OWN = ['salesman_target', 'commission_plan', 'salesman_profile']
+export const SALESMAN_OWN = ['salesman_target', 'commission_plan', 'salesman_profile', 'commission_figure_value']
 
 const cond = (r: SalesmanRef, id: string) => (r.on ?? `x.${r.col} = $ID`).replaceAll('$ID', id)
 const usedSql = (refs: SalesmanRef[]) => refs.map(r => `EXISTS (SELECT 1 FROM ${r.table} x WHERE x.company_id = u.company_id AND ${cond(r, 'u.id')})`).join(' OR ')

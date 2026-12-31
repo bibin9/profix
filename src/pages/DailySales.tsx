@@ -7,7 +7,7 @@ import { useMemo, useState } from 'react'
 import { DateSlicer } from '../components/DateSlicer'
 import { Banknote, CalendarDays, CreditCard, HandCoins, PackageCheck, PackageX, Truck, Hourglass } from 'lucide-react'
 import { useApp } from '../lib/store'
-import { t, tAttr } from '../lib/i18n'
+import { t, tAttr, tCount, tf } from '../lib/i18n'
 import { key, notBelowZero } from '../lib/engine'
 import { dailySales, pendingDeliveries, type PendingState } from '../lib/dailysales'
 import { DataTable } from '../components/DataTable'
@@ -27,25 +27,24 @@ export function DailySalesPage() {
   const mineOnly = !can('finance', 'view')
   const r = useMemo(() => dailySales(d, { from, to, branch: prefs.branch, mineOnly, userId: user.id }), [d, from, to, prefs.branch, mineOnly, user.id])
   const one = from === to
-  const day = one ? fmtDate(from) : `${fmtDate(from)} to ${fmtDate(to)}`
+  const day = one ? fmtDate(from) : tf('{from} to {to}', { from: fmtDate(from), to: fmtDate(to) })
   const shift = (n: number) => { setFrom(addDays(from, n)); setTo(addDays(to, n)) }
-  const plural = (k: number, w: string) => `${k} ${w}${k === 1 ? '' : 's'}`
 
   return (
     <div>
-      <PageHeader title="Daily Sales & Collection" subtitle={<><ScopeBadge /> <span className="muted">What was sold and what money came in, for {day}. Cash and credit sales apart; collections by salesman and by the account the money went into.{mineOnly ? ' You see your own sales.' : ''}</span></>} />
+      <PageHeader title="Daily Sales & Collection" subtitle={<><ScopeBadge /> <span className="muted">{tf('What was sold and what money came in, for {day}. Cash and credit sales apart; collections by salesman and by the account the money went into.', { day })}{mineOnly ? ` ${t('You see your own sales.')}` : ''}</span></>} />
       <ReportFilters testid="ds-bar"><div className="toolbar slim ds-bar">
           <button className="btn" onClick={() => shift(-1)} data-testid="ds-prev" aria-label={tAttr('Previous day')}>‹</button>
           <label className="tf"><span>{tAttr('From')}</span><input type="date" value={from} max={to} onChange={e => setFrom(e.target.value)} data-testid="ds-from" aria-label={tAttr('From')} /></label>
-          <label className="tf"><span>{tAttr('To')}</span><input type="date" value={to} min={from} onChange={e => setTo(e.target.value)} data-testid="ds-to" aria-label="To" /></label>
+          <label className="tf"><span>{tAttr('To')}</span><input type="date" value={to} min={from} onChange={e => setTo(e.target.value)} data-testid="ds-to" aria-label={tAttr('To')} /></label>
           <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} />
           <button className="btn" onClick={() => shift(1)} data-testid="ds-next" aria-label={tAttr('Next day')}>›</button>
-          {(from !== today() || to !== today()) && <button className="btn" onClick={() => { setFrom(today()); setTo(today()) }} data-testid="ds-today">Today</button>}
+          {(from !== today() || to !== today()) && <button className="btn" onClick={() => { setFrom(today()); setTo(today()) }} data-testid="ds-today">{t('Today')}</button>}
           <FiltersBtn /><BranchFilter />
       </div></ReportFilters>
       <div className="kpis kpis-4">
-        <Kpi icon={<CalendarDays size={18} />} label="Sales" value={fmtAED(r.totals.sales)} sub={`${plural(r.totals.invoices, 'invoice')}, VAT ${fmtAED(r.totals.vat)}`} testid="ds-kpi-sales" />
-        <Kpi icon={<Banknote size={18} />} label="Cash sales" value={fmtAED(r.totals.cash)} sub={r.totals.cashUnpaid > 0 ? `${fmtAED(r.totals.cashUnpaid)} not paid yet` : 'all paid'} tone={r.totals.cashUnpaid > 0 ? 'amber' : 'green'} testid="ds-kpi-cash" />
+        <Kpi icon={<CalendarDays size={18} />} label="Sales" value={fmtAED(r.totals.sales)} sub={tf('{invoices}, VAT {amount}', { invoices: plural(r.totals.invoices, 'invoice'), amount: fmtAED(r.totals.vat) })} testid="ds-kpi-sales" />
+        <Kpi icon={<Banknote size={18} />} label="Cash sales" value={fmtAED(r.totals.cash)} sub={r.totals.cashUnpaid > 0 ? tf('{amount} not paid yet', { amount: fmtAED(r.totals.cashUnpaid) }) : 'all paid'} tone={r.totals.cashUnpaid > 0 ? 'amber' : 'green'} testid="ds-kpi-cash" />
         <Kpi icon={<CreditCard size={18} />} label="Credit sales" value={fmtAED(r.totals.credit)} sub={plural(r.invoices.filter(i => i.saleType === 'credit').length, 'invoice')} testid="ds-kpi-credit" />
         <Kpi icon={<HandCoins size={18} />} label="Collected" value={fmtAED(r.totals.collected)} sub={plural(r.totals.receipts, 'receipt')} tone="green" testid="ds-kpi-collected" />
       </div>
@@ -57,13 +56,13 @@ export function DailySalesPage() {
           { key: 'total', label: 'Total sales', type: 'aed', total: true }, { key: 'collected', label: 'Collected', type: 'aed', total: true },
         ]} rows={r.bySalesman.map(s => ({ _id: s.salesmanId || '-', name: s.salesman || t(NO.salesman), invoices: s.invoices, cash: s.cash, credit: s.credit, total: s.total, collected: s.collected }))}
           empty="No sales or collections on these dates." /></div>
-        <p className="small muted">Collected: money received on these dates against the salesman's invoices (of any date). Money not set against an invoice shows as No salesman.</p>
+        <p className="small muted">{t('Collected: money received on these dates against the salesman\'s invoices (of any date). Money not set against an invoice shows as No salesman.')}</p>
       </Section>
 
       <Section title="Sales">
         <div data-testid="ds-invoices"><DataTable tools cols={[
           { key: 'date', label: 'Date', type: 'date' }, { key: 'doc', label: 'Invoice' }, { key: 'customer', label: 'Customer' }, ...(mineOnly ? [] : [{ key: 'salesman', label: 'Salesman' }]),
-          { key: 'type', label: 'Cash or credit', render: x => <span data-testid={`ds-type-${x.doc}`}><Badge tone={x.type === 'Cash' ? 'green' : 'blue'}>{String(x.type)}</Badge></span> },
+          { key: 'type', label: 'Cash or credit', render: x => <span data-testid={`ds-type-${x.doc}`}><Badge tone={x.type === 'Cash' ? 'green' : 'blue'}>{t(String(x.type))}</Badge></span> },
           { key: 'net', label: 'Before VAT', type: 'aed' as const, total: true }, { key: 'vat', label: 'VAT', type: 'aed' as const, total: true },
           { key: 'total', label: 'Total', type: 'aed' as const, total: true }, { key: 'due', label: 'Still unpaid', type: 'aed' as const, total: true },
         ]} rows={r.invoices.map(i => ({ _id: i.id, date: i.date, doc: i.no, customer: i.customer, salesman: i.salesman || t(NO.salesman), type: i.saleType === 'cash' ? 'Cash' : 'Credit', net: i.net, vat: i.vat, total: i.total, due: i.due }))}
@@ -90,6 +89,7 @@ const STATE: Record<PendingState, { label: string; tone: 'green' | 'amber' | 're
   waiting: { label: 'Waiting for stock', tone: 'red' },
   hold: { label: 'On credit hold', tone: 'blue' },
 }
+const plural = (k: number, w: string) => tCount(k, w, `${w}s`)
 type Show = 'all' | PendingState
 
 /* Sales › Pending Deliveries (stationery checklist 8.5): every confirmed sales order line whose goods have not all gone
@@ -112,26 +112,30 @@ export function PendingDeliveriesPage() {
 
   return (
     <div>
-      <PageHeader title="Pending Deliveries" subtitle={<><ScopeBadge /> <span className="muted">Every confirmed sales order line whose goods have not all gone out yet, oldest first, with the stock on hand in the order's warehouse. Click a line to open the order and deliver it.</span></>}
-        actions={<><DateSpan from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} testid="pd" /><WrapSelect value={customer} onChange={e => setCustomer(e.target.value)} aria-label={tAttr('Customer')} data-testid="pd-customer" data-rec-kind="customer"><option value="">{t('All customers')}</option>{custs.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</WrapSelect></>} />
+      <PageHeader title="Pending Deliveries" subtitle={<><ScopeBadge /> <span className="muted">{t('Every confirmed sales order line whose goods have not all gone out yet, oldest first, with the stock on hand in the order\'s warehouse. Click a line to open the order and deliver it.')}</span></>} />
+      <ReportFilters testid="pd-bar"><div className="toolbar slim">
+          <DateSpan from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} testid="pd" />
+          <FiltersBtn /><BranchFilter />
+          <label className="tf mis-f"><span>{t('Customer')}</span><WrapSelect value={customer} onChange={e => setCustomer(e.target.value)} aria-label={tAttr('Customer')} data-testid="pd-customer" data-rec-kind="customer"><option value="">{t('All customers')}</option>{custs.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</WrapSelect></label>
+      </div></ReportFilters>
       <div className="kpis kpis-4">
-        <Kpi icon={<Truck size={18} />} label="Still to deliver" value={fmtAED(base.reduce((t, x) => t + x.value, 0))} sub={`${base.length} ${base.length === 1 ? 'line' : 'lines'} on ${orders} ${orders === 1 ? 'order' : 'orders'}`} onClick={() => setShow('all')} testid="pd-kpi-all" />
+        <Kpi icon={<Truck size={18} />} label="Still to deliver" value={fmtAED(base.reduce((t, x) => t + x.value, 0))} sub={tf('{lines} on {orders}', { lines: plural(base.length, 'line'), orders: plural(orders, 'order') })} onClick={() => setShow('all')} testid="pd-kpi-all" />
         <Kpi icon={<PackageCheck size={18} />} label="Ready to send" value={String(count('ready'))} sub="enough stock on hand" tone="green" onClick={() => pick('ready')} testid="pd-kpi-ready" />
         <Kpi icon={<Hourglass size={18} />} label="Part in stock" value={String(count('part'))} sub="some can go now" tone="amber" onClick={() => pick('part')} testid="pd-kpi-part" />
-        <Kpi icon={<PackageX size={18} />} label="Waiting for stock" value={String(count('waiting'))} sub={count('hold') ? `${count('hold')} more on credit hold` : 'nothing on hand'} tone="red" onClick={() => pick('waiting')} testid="pd-kpi-waiting" />
+        <Kpi icon={<PackageX size={18} />} label="Waiting for stock" value={String(count('waiting'))} sub={count('hold') ? tf('{n} more on credit hold', { n: count('hold') }) : 'nothing on hand'} tone="red" onClick={() => pick('waiting')} testid="pd-kpi-waiting" />
       </div>
       <Section title="Order lines to deliver" actions={<select value={show} onChange={e => setShow(e.target.value as Show)} aria-label={tAttr('Show')} data-testid="pd-show">
-        <option value="all">All lines</option>{(Object.keys(STATE) as PendingState[]).map(k => <option key={k} value={k}>{STATE[k].label}</option>)}</select>}>
+        <option value="all">{t('All lines')}</option>{(Object.keys(STATE) as PendingState[]).map(k => <option key={k} value={k}>{t(STATE[k].label)}</option>)}</select>}>
         <div data-testid="pd-rows"><DataTable tools cols={[
           { key: 'doc', label: 'Sales order' }, { key: 'age', label: 'Days waiting', type: 'num' }, { key: 'customer', label: 'Customer' },
           { key: 'wh', label: 'Warehouse' }, { key: 'item', label: 'Item' },
           { key: 'ordered', label: 'Ordered', type: 'num' }, { key: 'delivered', label: 'Delivered', type: 'num' }, { key: 'toDeliver', label: 'To deliver', type: 'num', total: true },
           { key: 'onHand', label: 'On hand', type: 'num' }, { key: 'value', label: 'Value', type: 'aed', total: true },
-          { key: 'state', label: 'Status', render: x => <span data-testid={`pd-state-${x.doc}-${x.sku}`}><Badge tone={STATE[x.st as PendingState].tone}>{STATE[x.st as PendingState].label}</Badge></span> },
+          { key: 'state', label: 'Status', render: x => <span data-testid={`pd-state-${x.doc}-${x.sku}`}><Badge tone={STATE[x.st as PendingState].tone}>{t(STATE[x.st as PendingState].label)}</Badge></span> },
         ]} rows={rows.map(x => ({ _id: x.key, so: x.soId, date: x.date, age: x.ageDays, doc: x.soNo, customer: x.customer, salesman: x.salesman || t(NO.salesman), wh: x.whName, sku: x.sku, item: `${x.sku} · ${x.name}`,
           ordered: x.ordered, delivered: x.delivered, toDeliver: x.toDeliver, onHand: x.onHand, value: x.value, st: x.state, state: STATE[x.state].label }))}
           onRowClick={x => openDrawer({ kind: 'so', id: String(x.so) })} empty={show === 'all' ? 'Nothing waiting to be delivered.' : 'None.'} /></div>
-        <p className="small muted">Quantities are in each item's base unit. On hand counts all stock in the warehouse, including what is held for other orders. Lines waiting for stock are sourced from Inventory › Back Orders.</p>
+        <p className="small muted">{t('Quantities are in each item\'s base unit. On hand counts all stock in the warehouse, including what is held for other orders. Lines waiting for stock are sourced from Inventory › Back Orders.')}</p>
       </Section>
     </div>
   )

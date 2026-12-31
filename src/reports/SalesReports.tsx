@@ -20,7 +20,7 @@ import { downloadBytes } from '../lib/xlsx'
 import { MONTHS, builderLink, runSpec, sourceFor } from './reportBuilder'
 import { DrillPanel, drillOf, soleDoc, type Drill } from './DrillPanel'
 import { sectionsOf } from './mis/catalog'
-import { outTable, tableXlsx } from './outTable'
+import { countLine, outTable, tableXlsx } from './outTable'
 import { SALES_REPORTS, salesSpec, type SalesFilters } from './salesReportRows'
 import { usePageExport } from '../lib/exportActions'
 import { ReportViz } from './rx/ReportViz'
@@ -117,7 +117,7 @@ export function SalesReportsPage() {
           </div></ReportFilters>
           {src.newest && <NewestNote list={src.newest} held={new Set(out.rows.map(r => r._open?.id)).size} />}
           <div className="chips"><span className="chip">{def.name}</span><span className="chip">{period}</span>
-            <span className="chips-count" data-testid="sr-count">{tCount(out.rows.length, 'line', 'lines')}{out.groups ? ` in ${out.groups.length} groups` : ''}</span>
+            <span className="chips-count" data-testid="sr-count">{countLine(tCount(out.rows.length, 'line', 'lines'), out.groups?.length)}</span>
             {main && out.rows.length > 0 && <button type="button" className="link small drill-total" onClick={() => setDrill(drillOf(out, null, def.name, src.dateField))} title={tAria('See the documents behind this total')} data-testid="sr-total">{tAria('Total')} {tAria(main.label)}: <b>{fmtAED(out.totals[main.key] ?? 0)}</b></button>}</div>
           {!monthWise && <ReportViz rows={out.rows} fields={sourceFor(idx, spec.source)?.fields ?? []} dateField={sourceFor(idx, spec.source)?.dateField} groupKey={spec.groupBy || undefined} testid="sr-viz" />}
           <div className="card table-card" data-testid="sr-table">

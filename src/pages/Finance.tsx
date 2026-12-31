@@ -95,7 +95,7 @@ function useView() {
 
 /** The demo's scope note. The server build posts real books, so the default note is left out there (a page's own note stays). */
 export const DemoScope = ({ children }: { children?: React.ReactNode }) => (SERVER && children == null ? null :
-  <p className="demo-note scope-note">{typeof children === 'string' ? productWording(children) : children ?? 'Demo scope: simplified double-entry books with 5% UAE VAT. Not a statutory accounting or tax filing configuration.'}</p>
+  <p className="demo-note scope-note">{typeof children === 'string' ? tr(productWording(children)) : children ?? 'Demo scope: simplified double-entry books with 5% UAE VAT. Not a statutory accounting or tax filing configuration.'}</p>
 )
 
 export function openSource(openDrawer: (d: DrawerSpec) => void, s: JournalEntry['source']) {

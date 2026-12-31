@@ -135,6 +135,10 @@ test('Profitability & Margins: views, drill-down to lines and back, filters, nee
   await page.getByTestId('mis-back').click()
   await expect(page.getByRole('heading', { name: 'Item (SKU) gross profit', level: 1 })).toBeVisible()
   // more filters behind disclosure
+  // the bar opens with all its filters: they close and open with this button
+  await expect(page.getByTestId('mis-f-customer')).toBeVisible()
+  await page.getByTestId('mis-more-filters').click()
+  await expect(page.getByTestId('mis-f-customer')).toHaveCount(0)
   await page.getByTestId('mis-more-filters').click()
   await expect(page.getByTestId('mis-f-customer')).toBeVisible()
   for (const v of ['customer', 'salesman', 'branch', 'category', 'channel', 'invoice', 'discount', 'below-cost']) {

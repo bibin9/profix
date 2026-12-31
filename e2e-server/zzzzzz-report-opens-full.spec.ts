@@ -23,7 +23,7 @@ const fits = async (page: Page, what: string) => expect(await page.evaluate(() =
 const behind = (page: Page) => page.locator('.rf-btn').first().evaluate(b => { let n = 0; for (let e = b.nextElementSibling; e; e = e.nextElementSibling) if (!e.matches('.rf-break, .toolbar-spacer') && (e as HTMLElement).offsetParent) n++; return n })
 
 const REPORTS = ['reports/stock-valuation', 'reports/ledger', 'reports/receivables-aging', 'reports/sales-margin', 'reports/low-stock', 'reports/procurement-status', 'reports/sales-reports', 'reports/sales-performance',
-  'reports/category-brand', 'reports/profitability', 'reports/crm-leads', 'sales/register', 'sales/daily-sales', 'sales/last-rates', 'procurement/register', 'procurement/grn-register', 'procurement/last-rates', 'finance/purchase-register',
+  'reports/category-brand', 'reports/profitability', 'reports/crm-leads', 'sales/register', 'sales/daily-sales', 'sales/cash-collection', 'sales/pending-deliveries', 'sales/last-rates', 'procurement/register', 'procurement/grn-register', 'procurement/last-rates', 'finance/purchase-register',
   'finance/statements', 'finance/ledger', 'finance/trial-balance', 'finance/pnl', 'finance/balance-sheet', 'finance/payables-ageing', 'finance/payables-due', 'finance/monthly-ageing', 'finance/cost-centres',
   'finance/cancelled-invoices', 'finance/vat-transactions', 'finance/cash-vat']
 for (const phone of [false, true]) for (const who of ['layla', 'arjun', 'yousuf', 'aisha', 'mariam']) test(`every report opens on the whole window with only its dates: ${who}${phone ? ' on a phone, in Arabic' : ''}`, async ({ page }) => {

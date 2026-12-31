@@ -66,15 +66,15 @@ export function ProjectView({ id }: { id: string }) {
 export function ProjectNew() {
   const { idx, act, user, busy, openDrawer } = useApp()
   const t = today()
-  const [f, setF] = useState({ name: '', customerId: idx.data.customers[0]?.id ?? '', branchId: idx.data.branches[0]?.id ?? '', manager: idx.data.employees[0]?.id ?? '', start: t, end: addDays(t, 60), billing: 'fixed' as 'fixed' | 'time', rate: '180', contractValue: '', budgetCost: '' })
+  const [f, setF] = useState({ name: '', customerId: '', branchId: idx.data.branches[0]?.id ?? '', manager: idx.data.employees[0]?.id ?? '', start: t, end: addDays(t, 60), billing: 'fixed' as 'fixed' | 'time', rate: '180', contractValue: '', budgetCost: '' })
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF(s => ({ ...s, [k]: e.target.value }))
   const save = () => { let id = ''; if (act(d => { id = createProject(d, { ...f, rate: Number(f.rate) || 0, contractValue: Number(f.contractValue) || 0, budgetCost: Number(f.budgetCost) || 0 }, user.id).id }, 'Project created. Add tasks and log time against it.')) openDrawer({ kind: 'project', id }, true) }
   return (
     <Drawer title="New project" subtitle="A job for a customer, billed by the hour or as a fixed price in stages."
       footer={<Actions><Btn perm={['projects', 'create']} variant="primary" disabled={busy} onClick={save} data-testid="project-save">Create project</Btn></Actions>}>
       <div className="form-grid">
-        <Field label="Name"><input value={f.name} onChange={set('name')} placeholder={tAttr('Office lighting upgrade, JLT')} data-testid="project-name" /></Field>
-        <Field label="Customer"><MasterSelect kind="customer" allowNew value={f.customerId} onChange={v => set('customerId')({ target: { value: v } })}>{idx.data.customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect>{f.customerId && <PartyRating type="customers" id={f.customerId} />}</Field>
+        <Field label="Name" required><input value={f.name} onChange={set('name')} placeholder={tAttr('Office lighting upgrade, JLT')} data-testid="project-name" /></Field>
+        <Field label="Customer" required><MasterSelect kind="customer" allowNew value={f.customerId} onChange={v => set('customerId')({ target: { value: v } })} testid="project-customer"><option value="">{tx('Choose…')}</option>{idx.data.customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect>{f.customerId && <PartyRating type="customers" id={f.customerId} />}</Field>
         <Field label="Branch (cost centre)"><select value={f.branchId} onChange={set('branchId')}>{idx.data.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>
         <Field label="Project manager"><select value={f.manager} onChange={set('manager')}>{idx.data.employees.filter(e => e.status !== 'Left').map(e => <option key={e.id} value={e.id}>{e.name}</option>)}</select></Field>
         <Field label="Start"><input type="date" value={f.start} onChange={set('start')} /></Field>
@@ -148,7 +148,7 @@ export function ServiceView({ id }: { id: string }) {
 
 export function ServiceNew() {
   const { idx, act, user, busy, openDrawer } = useApp()
-  const [f, setF] = useState({ customerId: idx.data.customers[0]?.id ?? '', issue: '', serial: '', sku: '', priority: 'Medium' as ServicePriority })
+  const [f, setF] = useState({ customerId: '', issue: '', serial: '', sku: '', priority: 'Medium' as ServicePriority })
   const units = tracking(idx).units
   const w = f.serial ? warrantyFor(units, f.serial) : null
   const save = () => { let id = ''; if (act(d => { id = openServiceCall(d, { ...f, sku: f.sku || w?.sku, warranty: w ? w.covered : undefined }, user.id).id }, 'Service call opened.')) openDrawer({ kind: 'service', id }, true) }
@@ -156,9 +156,9 @@ export function ServiceNew() {
     <Drawer title="New service call" subtitle="A fault or a visit request from a customer. Enter the serial number to check the warranty."
       footer={<Actions><Btn perm={['projects', 'create']} variant="primary" disabled={busy} onClick={save} data-testid="svc-save">Open call</Btn></Actions>}>
       <div className="form-grid">
-        <Field label="Customer"><MasterSelect kind="customer" allowNew value={f.customerId} onChange={v => setF({ ...f, customerId: v })} testid="svc-customer">{idx.data.customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect>{f.customerId && <PartyRating type="customers" id={f.customerId} />}</Field>
+        <Field label="Customer" required><MasterSelect kind="customer" allowNew value={f.customerId} onChange={v => setF({ ...f, customerId: v })} testid="svc-customer"><option value="">{tx('Choose…')}</option>{idx.data.customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect>{f.customerId && <PartyRating type="customers" id={f.customerId} />}</Field>
         <Field label="Priority"><select value={f.priority} onChange={e => setF({ ...f, priority: e.target.value as ServicePriority })} data-testid="svc-priority">{(['Urgent', 'High', 'Medium', 'Low'] as const).map(p => <option key={p}>{p}</option>)}</select></Field>
-        <Field label="Problem" wide><input value={f.issue} onChange={e => setF({ ...f, issue: e.target.value })} placeholder={tAttr('What the customer reports')} data-testid="svc-issue" /></Field>
+        <Field label="Problem" wide required><input value={f.issue} onChange={e => setF({ ...f, issue: e.target.value })} placeholder={tAttr('What the customer reports')} data-testid="svc-issue" /></Field>
         <Field label="Serial number" hint={w ? <span className={w.covered ? 'ok-text' : 'warn-text'} data-testid="svc-warranty">{w.note}{w.party ? ` · sold to ${w.party}` : ''}</span> : 'Optional'}><input value={f.serial} onChange={e => setF({ ...f, serial: e.target.value })} placeholder="DB12-2608-00001" data-testid="svc-serial" /></Field>
         <Field label="Item (if no serial)"><MasterSelect kind="item" newOnServer value={f.sku} onChange={v => setF({ ...f, sku: v })}><option value="">—</option><ItemOptions items={idx.data.items} value={f.sku} /></MasterSelect></Field>
       </div>

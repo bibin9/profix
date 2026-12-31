@@ -72,8 +72,8 @@ export function BOMNew({ start, pick }: { /** opened with "+ New" from a list, w
     <Drawer wide title="New bill of materials" subtitle="What goes into an item you make, and the work it takes."
       footer={<Actions><Btn perm={['manufacturing', 'create']} variant="primary" disabled={busy} onClick={() => void save()} data-testid="bom-save">Save BOM</Btn></Actions>}>
       <div className="form-grid">
-        <Field label="Item made"><MasterSelect kind="item" value={sku} onChange={v => setSku(v)} testid="bom-sku"><option value="">{tx('Choose item…')}</option><ItemOptions items={items} value={sku} /></MasterSelect></Field>
-        <Field label="Quantity this makes"><input type="number" min={0} step="any" value={qty} onChange={e => setQty(e.target.value)} data-testid="bom-qty" /></Field>
+        <Field label="Item made" required><MasterSelect kind="item" value={sku} onChange={v => setSku(v)} testid="bom-sku"><option value="">{tx('Choose item…')}</option><ItemOptions items={items} value={sku} /></MasterSelect></Field>
+        <Field label="Quantity this makes" required><input type="number" min={0} step="any" value={qty} onChange={e => setQty(e.target.value)} data-testid="bom-qty" /></Field>
       </div>
       <Section title="Components">
         <table className="dt jv-table bom-lines" ref={grid}><thead><tr><th>{tx('Component')}</th><th className="num">{tx('Qty')}</th><th aria-label={tAttr('Remove')} /></tr></thead><tbody>{lines.map((l, i) => <tr key={i}>
@@ -155,7 +155,7 @@ export function WONew({ bomId, start, edit }: { bomId?: string; /** 28 Dec: what
   const run = useRun()
   const was = edit ? (idx.data.workOrders ?? []).find(w => w.id === edit) : undefined
   const boms = (idx.data.boms ?? []).filter(b => b.active)
-  const [f, setF] = useState(was ? { bomId: was.bomId, qty: String(was.qty), wh: was.wh, planned: was.planned } : { bomId: cf.bomId ?? bomId ?? boms.find(b => b.isDefault)?.id ?? '', qty: cf.qty ?? '10', wh: cf.wh ?? firstStore(idx.data.warehouses, 'all'), planned: today() })
+  const [f, setF] = useState(was ? { bomId: was.bomId, qty: String(was.qty), wh: was.wh, planned: was.planned } : { bomId: cf.bomId ?? bomId ?? '', qty: cf.qty ?? '', wh: cf.wh ?? firstStore(idx.data.warehouses, 'all'), planned: today() })
   const save = async () => {
     let id = edit ?? ''
     const body = { bomId: f.bomId, qty: Number(f.qty), wh: f.wh, planned: f.planned }
@@ -166,9 +166,9 @@ export function WONew({ bomId, start, edit }: { bomId?: string; /** 28 Dec: what
     <Drawer title={was ? tf('Change {name}', { name: was.no }) : 'New work order'} subtitle="Make or assemble items from their bill of materials."
       footer={<Actions><Btn perm={['manufacturing', 'create']} variant="primary" disabled={busy} onClick={() => void save()} data-testid="wo-save">Save</Btn></Actions>}>
       <div className="form-grid">
-        <Field label="Bill of materials"><MasterSelect kind="bom" value={f.bomId} onChange={v => setF(x => ({ ...x, bomId: v }))} testid="wo-bom" data-long-name=""><option value="">{tx('Choose…')}</option>{boms.map(b => <option key={b.id} value={b.id}>{b.no} · {b.sku} · {idx.items.get(b.sku)?.name}</option>)}</MasterSelect></Field>
-        <Field label="Quantity to make"><input type="number" min={0} step="any" value={f.qty} onChange={e => setF({ ...f, qty: e.target.value })} data-testid="wo-new-qty" /></Field>
-        <Field label="Materials from and goods to"><MasterSelect kind="warehouse" value={f.wh} onChange={v => setF(x => ({ ...x, wh: v }))} testid="wo-wh">{idx.data.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
+        <Field label="Bill of materials" required><MasterSelect kind="bom" value={f.bomId} onChange={v => setF(x => ({ ...x, bomId: v }))} testid="wo-bom" data-long-name=""><option value="">{tx('Choose…')}</option>{boms.map(b => <option key={b.id} value={b.id}>{b.no} · {b.sku} · {idx.items.get(b.sku)?.name}</option>)}</MasterSelect></Field>
+        <Field label="Quantity to make" required><input type="number" min={0} step="any" value={f.qty} onChange={e => setF({ ...f, qty: e.target.value })} data-testid="wo-new-qty" /></Field>
+        <Field label="Materials from and goods to" required><MasterSelect kind="warehouse" value={f.wh} onChange={v => setF(x => ({ ...x, wh: v }))} testid="wo-wh">{idx.data.warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></Field>
         <Field label="Planned date"><input type="date" value={f.planned} onChange={e => setF({ ...f, planned: e.target.value })} data-testid="wo-planned" /></Field>
       </div>
     </Drawer>
