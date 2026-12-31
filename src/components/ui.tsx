@@ -216,6 +216,7 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
   if (missing && isFromLink(specOf)) { title = NOT_AVAILABLE.title; children = <p data-testid="panel-not-available">{t(NOT_AVAILABLE.text)}</p> }
   const canCopy = !missing && !formFoot && !quick && copy !== null && !!specOf && 'id' in specOf
   const [ask, setAsk] = useState<null | 'top' | 'all'>(null)
+  const [closing, setClosing] = useState<null | 'top' | 'all'>(null)
   const reset = useContext(DrawerReset)
   // any form: once something is typed or picked in it and not yet saved, closing asks first (usability audit UX-003).
   // A success message after the typing counts as saved; so does moving to another record.
@@ -228,8 +229,14 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
   const [seen, setSeen] = useState({ titleKey, lastOk })
   if (seen.titleKey !== titleKey || seen.lastOk !== lastOk) {
     setSeen({ titleKey, lastOk })
+    if (seen.titleKey !== titleKey) { if (closing) setClosing(null); if (ask) setAsk(null) }
     // another record opened here, or this form's own save (a "+ New …" popup saved on top of it leaves it unsaved)
-    if (typed && (seen.titleKey !== titleKey || (top0 && lastOk >= typed))) setTyped(0)
+    const own = top0 && lastOk >= typed
+    if (typed && (seen.titleKey !== titleKey || own)) {
+      setTyped(0)
+      // closing was asked for while this form was still being saved: it is saved now, so it closes and nothing is asked
+      if (ask && own && !dirty) { setAsk(null); setClosing(ask) }
+    }
   }
   const onTyped = (e: React.FormEvent) => {
     if (!e.isTrusted || typed) return
@@ -253,6 +260,12 @@ export function Drawer({ title, subtitle, children, footer, wide, xwide, nav, as
   // the browser's or the phone's back does what this panel's own Back does (26 Dec)
   useBackLayer(closeDrawer, top0)
   const discard = () => { const a = ask; setAsk(null); setTyped(0); if (a === 'all') closeAll(); else closeTop() }
+  // most forms close by themselves once saved, or open the record: only one that is still here a moment later is closed
+  useEffect(() => {
+    if (!closing) return
+    const wait = setTimeout(() => { setClosing(null); if (closing === 'all') closeAll(); else closeTop() }, 400)
+    return () => clearTimeout(wait)
+  }, [closing, closeAll, closeTop])
   // stream J: while unsaved, Back, the address bar and a reload ask first (lib/unsavedDrafts)
   useEffect(() => unsaved ? holdUnsaved() : undefined, [unsaved])
   useEffect(() => {

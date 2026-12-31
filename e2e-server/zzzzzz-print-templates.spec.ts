@@ -78,6 +78,21 @@ test('owner: makes an invoice template, moves the logo by dragging, changes fiel
   await expect(page.getByTestId('tp-use-tax-invoice').locator('option:checked')).toHaveText('Invoice, logo on the right')
 })
 
+test('owner: Close pressed at once after Save closes the designer; a save that is refused asks', async ({ page }) => {
+  await signIn(page, 'layla'); await templates(page); const card = page.locator('.tp-card', { hasText: 'Invoice, logo on the right' }), save = page.getByTestId('td-save'), size = page.getByTestId('td-top')
+  let answer: 'slow' | 'refuse' = 'slow'
+  await page.route('**/api/company/print-templates/*', async r => { await new Promise(d => setTimeout(d, 900)); if (answer === 'refuse') await r.fulfill({ status: 500, json: { error: 'x', message: 'Try again later.' } }); else await r.continue() })
+  const open = async () => { await card.locator('.tp-mini').click(); await page.getByTestId('td-tab-page').click() }
+  // Close while the save is on its way: nothing is asked, it closes once saved, and the change is kept
+  await open(); await size.fill('12'); await save.click(); await page.getByTestId('doc-close').click(); await expect(page.getByTestId('td-leave')).toHaveCount(0); await expect(page.getByTestId('td')).toHaveCount(0)
+  await open(); await expect(size).toHaveValue('12')
+  // what is changed while it is being saved stays on the screen, still to be saved
+  await size.fill('14'); await save.click(); await size.fill('16'); await expect(page.locator('.toast').first()).toContainText('saved.'); await expect(size).toHaveValue('16'); await expect(save).toBeEnabled()
+  // a save that is refused: the designer asks, nothing is lost
+  answer = 'refuse'; await save.click(); await page.getByTestId('doc-close').click(); await expect(page.getByTestId('td-leave')).toBeVisible(); await shot(page, '12b-refused-save-asks'); await page.getByTestId('td-leave-stay').click(); await expect(size).toHaveValue('16')
+  answer = 'slow'; await size.fill('0'); await save.click(); await page.keyboard.press('Escape'); await expect(page.getByTestId('td')).toHaveCount(0)
+})
+
 test('owner: a second template for the quotation with the logo in the centre, and one for the office and the store', async ({ page }) => {
   test.setTimeout(90_000); await signIn(page, 'layla'); await templates(page)
   const make = async (name: string, preset: string, kinds: string[]) => { await page.getByTestId('tp-new').click(); await page.getByTestId('tp-new-name').fill(name); await page.getByTestId(`tp-preset-${preset}`).check(); for (const k of kinds) await page.getByTestId(`tp-kind-${k}`).check(); await page.getByTestId('tp-new-save').click(); await expect(page.getByTestId('td')).toBeVisible(); await neat(page.getByTestId('td-page')); await page.getByTestId('doc-close').click(); await expect(page.getByTestId('td')).toHaveCount(0) }

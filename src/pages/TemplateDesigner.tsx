@@ -34,12 +34,18 @@ export function TemplateDesigner({ saved, onClose }: { saved: PaperTemplate; onC
   const [kind, setKind] = useState(used[0] ?? 'tax-invoice')
   const [tab, setTab] = useState<Tab>('parts')
   const [sel, setSel] = useState('')
-  const [asking, setAsking] = useState(false)
+  const [asking, setAsking] = useState(false), [saving, setSaving] = useState(false)
   const box = useRef<HTMLDivElement>(null), page = useRef<HTMLDivElement>(null)
   useFocusInside(box)
   const dirty = JSON.stringify(t) !== JSON.stringify(base)
   const close = () => dirty ? setAsking(true) : onClose()
-  useBackLayer(close, !(asking && dirty))
+  // Close pressed while a save is on its way waits for it: saved, the designer closes; refused, it asks (31 Dec: Close right
+  // after Save left the designer open)
+  const question = asking && dirty && !saving
+  const done = useRef(onClose)
+  useEffect(() => { done.current = onClose })
+  useEffect(() => { if (asking && !dirty && !saving) done.current() }, [asking, dirty, saving])
+  useBackLayer(close, !question)
   useEffect(() => dirty ? holdUnsaved() : undefined, [dirty])
   useEffect(() => { void loadTemplateFonts([t.layout.font]) }, [t.layout.font])
 
@@ -62,12 +68,18 @@ export function TemplateDesigner({ saved, onClose }: { saved: PaperTemplate; onC
   const pick = (id: string) => { setSel(id); if (id) setTab('parts') }
   const wrong = nameProblem(t.name, T.list.filter(x => x.id !== t.id))
   const gaps = taxGaps(L, used.length ? used : [kind])
-  const save = async () => { const r = await T.save({ ...t, rev: base.rev }, [], tf('{name} saved.', { name: t.name.trim() })); if (r) { const b = { ...r, layout: readLayout(r.layout) }; setBase(b); setT(b) } }
+  const save = async () => {
+    setSaving(true)
+    const r = await T.save({ ...t, rev: base.rev }, [], tf('{name} saved.', { name: t.name.trim() }))
+    // what was changed while it was being saved stays, still to be saved
+    if (r) { const b = { ...r, layout: readLayout(r.layout) }; setBase(b); setT(now => now === t ? b : { ...now, rev: b.rev }) }
+    setSaving(false)
+  }
   const drop = (id: string, target: string, side: Side) => { const r = placeBlock(rows, id, target, side); if (r !== rows) set({ rows: r }) }
   const drag = useDrag(page, pick, drop)
   const extra = `[data-b]{cursor:grab}[data-b]:hover{outline:.3mm dashed #0d9488;outline-offset:1mm}${sel && at ? `[data-b="${sel}"]{outline:.5mm solid #0d9488!important;outline-offset:1mm}` : ''}${drag ? `[data-b="${drag}"]{opacity:.4}` : ''}.pt-logo.pt-none{display:block;border:.3mm dashed #8b9796;padding:4mm;text-align:center;color:#566463}.pt-logo.pt-none::after{content:"Logo"}.pt-row.pt-none:has(>.pt-cell>.pt-logo){display:grid}`
   const keys = (e: React.KeyboardEvent) => {
-    if (asking && dirty) return
+    if (question) return
     if (e.key === 'Escape') { e.stopPropagation(); if (sel) setSel(''); else close(); return }
     if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'z' || (e.target as HTMLElement).closest('input[type=text],[contenteditable=true],textarea')) return
     e.preventDefault(); if (e.shiftKey) redo(); else undo()
@@ -100,7 +112,7 @@ export function TemplateDesigner({ saved, onClose }: { saved: PaperTemplate; onC
           <div className="doc-custom-foot"><p className="small muted">{used.length ? tf('Used for: {list}.', { list: joinList(used.length > 3 ? [...used.slice(0, 3).map(k => tx(kindName(k))), tf('{n} more', { n: used.length - 3 })] : used.map(k => tx(kindName(k)))) }) : tx('No document uses it yet. Choose it for a document on the Print Templates screen.')}</p></div>
         </aside>
       </div>
-      {asking && dirty && <Modal ask title="Save the changes to this template?" onClose={() => setAsking(false)} testid="td-leave" actions={<>
+      {question && <Modal ask title="Save the changes to this template?" onClose={() => setAsking(false)} testid="td-leave" actions={<>
         <Btn variant="primary" disabled={busy || !!wrong} onClick={() => void T.save({ ...t, rev: base.rev }, [], tf('{name} saved.', { name: t.name.trim() })).then(r => { if (r) onClose() })} data-testid="td-leave-save">Save and close</Btn>
         <Btn variant="danger" onClick={onClose} data-testid="td-leave-discard">Discard changes</Btn><Btn onClick={() => setAsking(false)} data-testid="td-leave-stay">Keep editing</Btn></>}>
         <p>{wrong ? tx(wrong) : tx('Your changes are not saved yet.')}</p></Modal>}
