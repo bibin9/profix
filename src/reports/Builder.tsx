@@ -1,6 +1,7 @@
 import { PrintBrand } from '../components/PrintBrand'
 import { isRtl, t as tAria, tf, tAttr } from '../lib/i18n'
 import { DateSlicer } from '../components/DateSlicer'
+import { SalesProfitBtn, profitViewOf } from '../components/SalesProfitBtn'
 import { FieldLabel } from '../components/FieldHelp'
 import { ss } from '../lib/tenants'
 import { useEffect, useMemo, useState } from 'react'
@@ -337,6 +338,8 @@ export function ReportBuilder() {
       </div>
     </div>)
 
+  // a report of invoices sold leads to their profit; a list of what customers owe does not
+  const ofSales = (spec.source === 'sales-invoices' || spec.source === 'sales-items') && !spec.conds.some(c => c.field === 'outstanding' || c.field === 'overdueDays')
   return (
     <div className="report builder">
       <PageHeader title={starting ? tAria(fresh ? 'New report' : 'Change the report') : title}
@@ -345,6 +348,7 @@ export function ReportBuilder() {
         actions={starting ? undefined : <>
           <Btn icon={<Plus size={16} />} onClick={() => { if (view === 'steps') { setFresh(true); setStage('start'); top() } else setSpec(() => blank(spec.source)) }} data-testid="rb-new">New</Btn>
           <Btn icon={<Save size={16} />} variant="primary" onClick={() => setSaving(true)} data-testid="rb-save">Save</Btn>
+          {ofSales && <SalesProfitBtn view={profitViewOf(spec.groupBy)} from={spec.from} to={spec.to} />}
           <PageExport own={files} allow={can('reports', 'export')} onBar={onBar} testid="rb-export" />
           {/* the bar above has Email with the files attached; without the right to export, the summary alone goes as before */}
           {!onBar && <Btn icon={<Mail size={16} />} onClick={email} data-testid="rb-email">Email</Btn>}
