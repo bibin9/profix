@@ -69,7 +69,11 @@ const SQL: Record<PostingDoc, string> = {
       NULL AS "partyId", left(x.narration, 120) AS "partyName", NULL AS wh, x.currency FROM journal x WHERE x.company_id=$1 AND x.id=$2`,
   pdc: `SELECT x.id, x.doc_no AS "docNo", x.branch_id AS "branchId", x.amount::text AS amount, x.party_id AS "partyId", c.name AS "partyName", NULL AS wh, NULL AS currency FROM pdc x ${PARTY('x', 'party_id')} WHERE x.company_id=$1 AND x.id=$2`,
   stock_entry: `SELECT x.id, x.doc_no AS "docNo", w.branch_id AS "branchId", COALESCE((SELECT sum(m.value) FROM stock_move m WHERE m.company_id=x.company_id AND m.doc_id=x.id),0)::numeric(18,2)::text AS amount,
-      NULL AS "partyId", w.name AS "partyName", x.wh, NULL AS currency FROM stock_adjustment x JOIN warehouse w ON w.company_id=x.company_id AND w.id=x.wh WHERE x.company_id=$1 AND x.id=$2`,
+      NULL AS "partyId", w.name AS "partyName", x.wh, NULL AS currency FROM stock_adjustment x JOIN warehouse w ON w.company_id=x.company_id AND w.id=x.wh WHERE x.company_id=$1 AND x.id=$2
+    UNION ALL SELECT r.id, r.doc_no, o.branch_id, (r.material + r.ops_cost)::text, NULL, w.name, o.wh, NULL FROM production_run r JOIN work_order o ON o.company_id=r.company_id AND o.id=r.work_order_id
+      JOIN warehouse w ON w.company_id=o.company_id AND w.id=o.wh WHERE r.company_id=$1 AND r.id=$2
+    UNION ALL SELECT r.id, r.doc_no, o.branch_id, (r.material + r.service)::text, NULL, w.name, o.wh, NULL FROM subcontract_receipt r JOIN subcontract_order o ON o.company_id=r.company_id AND o.id=r.subcontract_id
+      JOIN warehouse w ON w.company_id=o.company_id AND w.id=o.wh WHERE r.company_id=$1 AND r.id=$2`,
   landed_cost: `SELECT x.id, x.doc_no AS "docNo", COALESCE(g.branch_id, w.branch_id) AS "branchId", COALESCE((SELECT b.total FROM purchase_bill b WHERE b.company_id=x.company_id AND b.id=x.charge_bill_id), x.total)::text AS amount,
       x.supplier_id AS "partyId", COALESCE(c.name, g.doc_no) AS "partyName", g.wh, NULL AS currency FROM landed_voucher x JOIN goods_receipt g ON g.company_id=x.company_id AND g.id=x.receipt_id JOIN warehouse w ON w.company_id=g.company_id AND w.id=g.wh
       LEFT JOIN party c ON c.company_id=x.company_id AND c.id=x.supplier_id WHERE x.company_id=$1 AND x.id=$2`,
@@ -85,7 +89,8 @@ const LINES: Partial<Record<PostingDoc, string>> = {
   invoice: `SELECT sku, qty::text AS qty, unit_price::text AS "unitPrice", discount::text AS discount, net::text AS net FROM sales_invoice_line WHERE company_id=$1 AND invoice_id=$2 ORDER BY line_no`,
   grn: `SELECT sku, qty::text AS qty, ${NO_PRICE} FROM goods_receipt_line WHERE company_id=$1 AND receipt_id=$2 ORDER BY 1, 2`,
   bill: `SELECT COALESCE(sku,'') AS sku, qty::text AS qty, ${NO_PRICE} FROM purchase_bill_line WHERE company_id=$1 AND bill_id=$2 ORDER BY line_no`,
-  stock_entry: `SELECT sku, qty::text AS qty, ${NO_PRICE} FROM stock_adjustment_line WHERE company_id=$1 AND adjustment_id=$2 ORDER BY line_no`,
+  stock_entry: `SELECT sku, qty::text AS qty, ${NO_PRICE} FROM (SELECT line_no, sku, qty FROM stock_adjustment_line WHERE company_id=$1 AND adjustment_id=$2
+    UNION ALL SELECT 0, sku, qty FROM production_run WHERE company_id=$1 AND id=$2 UNION ALL SELECT 0, sku, qty FROM subcontract_receipt WHERE company_id=$1 AND id=$2) x ORDER BY line_no`,
   // what was approved: each expense with its amount, and the days of the leave
   expense_claim: `SELECT account || '|' || description AS sku, (amount+vat)::text AS qty, ${NO_PRICE} FROM expense_claim_line WHERE company_id=$1 AND claim_id=$2 ORDER BY line_no`,
   leave: `SELECT type || '|' || from_date || '|' || to_date AS sku, days::text AS qty, ${NO_PRICE} FROM leave_request WHERE company_id=$1 AND id=$2`,

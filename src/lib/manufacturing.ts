@@ -14,7 +14,7 @@ export const opsCostPerUnit = (b: BOM) => round2(b.operations.reduce((s, o) => s
 export const opsMinutes = (b: BOM) => b.operations.reduce((s, o) => s + o.minutes, 0)
 /** Material and operations cost of one finished unit at today's average costs. */
 export function bomCost(idx: Index, b: BOM, asOf = today()) {
-  const lines = b.lines.map(l => { const c = avgCostAsOf(idx, l.sku, asOf); return { ...l, unit: c, cost: round2(c * l.qty / b.qty) } })
+  const lines = b.lines.map(l => { const c = l.cost ?? (b.noCost ? 0 : avgCostAsOf(idx, l.sku, asOf)); return { ...l, unit: c, cost: round2(c * l.qty / b.qty) } })
   const materials = round2(lines.reduce((s, l) => s + l.cost, 0)), ops = opsCostPerUnit(b)
   return { lines, materials, ops, unit: round2(materials + ops) }
 }
@@ -39,29 +39,76 @@ export function setDefaultBOM(d: Data, id: string, by: string) {
   audit(d, by, b.id, b.no, 'Made default')
 }
 
-/** What a work order still needs, against what is free in its warehouse. */
-export function woNeeds(d: Data, wo: WorkOrder, qty = wo.qty - produced(wo)) {
+/** What a work order still needs, against what is free in its warehouse. The server counts its own. */
+export function woNeeds(d: Data, wo: WorkOrder, qty = wo.qty - produced(wo)): { sku: string; need: number; free: number; net: number; short: number }[] {
+  if (wo.srv) return wo.srv.needs.map(x => ({ ...x, free: notBelowZero(x.net) }))
   const b = (d.boms ?? []).find(x => x.id === wo.bomId)!
   return b.lines.map(l => { const need = Math.ceil(l.qty * qty / b.qty - 1e-9), net = balance(d, l.sku, wo.wh) - reservedQty(d, l.sku, wo.wh)
     return { sku: l.sku, need, free: notBelowZero(net), net, short: Math.max(0, need - net) } })
 }
+const LIVE: readonly string[] = ['Not started', 'In process']
+export const woLive = (wo: WorkOrder) => LIVE.includes(wo.status)
+/** The material requests raised for an order. */
+export const woRequests = (d: Data, wo: WorkOrder) => wo.srv?.mrs ?? (wo.mrIds ?? []).flatMap(id => { const m = d.materialRequests.find(x => x.id === id); return m ? [{ id, no: m.no, status: m.status as string }] : [] })
+const MR_OPEN = ['Draft', 'Awaiting approval', 'Approved', 'Partly fulfilled']
+/** What is short and nobody has asked for yet: a request on its way is not raised twice. */
+function woAsk(d: Data, wo: WorkOrder, needs = woNeeds(d, wo)) {
+  const open = (wo.mrIds ?? []).flatMap(id => d.materialRequests.filter(m => m.id === id && MR_OPEN.includes(m.status)))
+  return needs.map(n => ({ sku: n.sku, qty: Math.max(0, n.short - open.flatMap(m => m.lines).filter(l => l.sku === n.sku).reduce((s, l) => s + l.qty, 0)) })).filter(n => n.qty > 0)
+}
+/** The open orders in turn, the earliest first, each taking its part of the free stock: which still have something to ask for. */
+export function planAsk(d: Data): { wo: WorkOrder; ask: { sku: string; qty: number }[] }[] {
+  const live = (d.workOrders ?? []).filter(woLive).sort((a, b) => a.planned.localeCompare(b.planned) || a.no.localeCompare(b.no))
+  if (live.some(w => w.srv)) return live.filter(w => w.srv!.planAsk).map(wo => ({ wo, ask: [] }))
+  const taken = new Map<string, number>()
+  return live.map(wo => {
+    const needs = woNeeds(d, wo).map(n => { const net = n.net - (taken.get(`${wo.wh}|${n.sku}`) ?? 0); return { ...n, net, short: Math.max(0, n.need - net) } })
+    for (const n of needs) taken.set(`${wo.wh}|${n.sku}`, (taken.get(`${wo.wh}|${n.sku}`) ?? 0) + Math.min(n.need, Math.max(0, n.net)))
+    return { wo, ask: woAsk(d, wo, needs) }
+  }).filter(x => x.ask.length > 0)
+}
+/** The steps open on a work order now: a button shows only when its step is the valid next one. */
+export function woActions(d: Data, wo: WorkOrder): string[] {
+  if (wo.srv) return wo.srv.actions
+  if (wo.status === 'Draft') return ['edit', 'submit']
+  if (!woLive(wo)) return []
+  return [...(woAsk(d, wo).length ? ['request'] : []), ...(woNeeds(d, wo, 1).every(n => n.short === 0) ? ['produce'] : []), wo.entries.length ? 'close_short' : 'cancel']
+}
+/** Whether the materials in the store are enough for so many units. */
+export const woEnough = (d: Data, wo: WorkOrder, qty: number) => wo.srv ? qty <= wo.srv.canMake : woNeeds(d, wo, qty).every(n => n.short === 0)
 export const produced = (wo: WorkOrder) => wo.entries.reduce((s, e) => s + e.qty, 0)
 
-export function createWorkOrder(d: Data, p: { bomId: string; qty: number; wh: string; fgWh?: string; planned?: string; projectId?: string }, by: string): WorkOrder {
+export function createWorkOrder(d: Data, p: { bomId: string; qty: number; wh: string; fgWh?: string; planned?: string; projectId?: string; draft?: boolean }, by: string): WorkOrder {
   const b = (d.boms ?? []).find(x => x.id === p.bomId && x.active) ?? fail('Choose an active bill of materials.')
   if (!(p.qty > 0) || !Number.isInteger(p.qty)) fail('Enter a whole quantity to make.')
   if (!d.warehouses.find(w => w.id === p.wh)) fail('Choose the warehouse the materials come from.')
-  const wo: WorkOrder = { id: uid('wo'), no: nextNo(d, 'WO'), bomId: b.id, sku: b.sku, qty: p.qty, wh: p.wh, fgWh: p.fgWh || p.wh, planned: p.planned ?? today(), status: 'Not started', entries: [], ...(p.projectId ? { projectId: p.projectId } : {}) }
+  const wo: WorkOrder = { id: uid('wo'), no: nextNo(d, 'WO'), bomId: b.id, sku: b.sku, qty: p.qty, wh: p.wh, fgWh: p.fgWh || p.wh, planned: p.planned ?? today(), status: p.draft ? 'Draft' : 'Not started', entries: [], ...(p.projectId ? { projectId: p.projectId } : {}) }
   d.workOrders = [...(d.workOrders ?? []), wo]
   audit(d, by, wo.id, wo.no, 'Work order created', `${p.qty} × ${b.sku}`)
   return wo
 }
-/** Raise a material request for the components that are short. */
-export function requestShortages(d: Data, id: string, by: string) {
+/** Change a work order that is still a draft. */
+export function changeWorkOrder(d: Data, id: string, p: { bomId: string; qty: number; wh: string; planned: string }, by: string) {
   const wo = (d.workOrders ?? []).find(x => x.id === id) ?? fail('Work order not found.')
-  const short = woNeeds(d, wo).filter(n => n.short > 0)
-  if (!short.length) fail('Nothing is short: all materials are in stock.')
-  const mr = createMR(d, { wh: wo.wh, neededBy: wo.planned > today() ? wo.planned : addDays(today(), 3), purpose: `Materials for ${wo.no} (${wo.qty} × ${wo.sku})`, lines: short.map(s => ({ sku: s.sku, qty: s.short })) }, by)
+  if (wo.status !== 'Draft') fail(`${wo.no} is ${wo.status.toLowerCase()}. Only a draft can be changed.`)
+  const b = (d.boms ?? []).find(x => x.id === p.bomId && x.active) ?? fail('Choose an active bill of materials.')
+  if (!(p.qty > 0) || !Number.isInteger(p.qty)) fail('Enter a whole quantity to make.')
+  Object.assign(wo, { bomId: b.id, sku: b.sku, qty: p.qty, wh: p.wh, fgWh: p.wh, planned: p.planned })
+  audit(d, by, wo.id, wo.no, 'Draft changed', `${p.qty} × ${b.sku}`)
+}
+export function submitWorkOrder(d: Data, id: string, by: string) {
+  const wo = (d.workOrders ?? []).find(x => x.id === id) ?? fail('Work order not found.')
+  if (wo.status !== 'Draft') fail(`${wo.no} is already submitted (${wo.status.toLowerCase()}).`)
+  wo.status = 'Not started'
+  audit(d, by, wo.id, wo.no, 'Submitted')
+}
+/** Raise a material request for the components that are short. */
+export function requestShortages(d: Data, id: string, by: string, plan?: { sku: string; qty: number }[]) {
+  const wo = (d.workOrders ?? []).find(x => x.id === id) ?? fail('Work order not found.')
+  if (!plan && !woNeeds(d, wo).some(n => n.short > 0)) fail('Nothing is short: all materials are in stock.')
+  const short = plan ?? woAsk(d, wo)
+  if (!short.length) fail('What is short is already requested.')
+  const mr = createMR(d, { wh: wo.wh, neededBy: wo.planned > today() ? wo.planned : addDays(today(), 3), purpose: `Materials for ${wo.no} (${wo.qty} × ${wo.sku})`, lines: short }, by)
   wo.mrIds = [...(wo.mrIds ?? []), mr.id]
   audit(d, by, wo.id, wo.no, 'Materials requested', mr.no)
   return mr
@@ -70,6 +117,7 @@ export function requestShortages(d: Data, id: string, by: string) {
 export function produce(d: Data, id: string, p: { qty: number; date?: string; inspection?: { passed: boolean; note: string } }, by: string) {
   const wo = (d.workOrders ?? []).find(x => x.id === id) ?? fail('Work order not found.')
   if (wo.status === 'Completed' || wo.status === 'Cancelled') fail(`${wo.no} is ${wo.status.toLowerCase()}.`)
+  if (wo.status === 'Draft') fail(`${wo.no} is a draft. Submit it first.`)
   const left = wo.qty - produced(wo)
   if (!(p.qty > 0) || !Number.isInteger(p.qty)) fail('Enter a whole quantity.')
   if (p.qty > left) fail(`Only ${left} left to make on ${wo.no}.`)

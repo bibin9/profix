@@ -62,7 +62,7 @@ export async function itemInsightRoutes(app: FastifyInstance) {
       // stock in the user's warehouses, and what open orders still bring
       const st = (await tx.query<{ avail: string; net: string }>(
         `SELECT ${availableTotal('b')}::text AS avail, COALESCE(sum(b.on_hand - ${committedAt('b')}), 0)::text AS net FROM stock_balance b JOIN warehouse w ON w.company_id=b.company_id AND w.id=b.wh
-          WHERE b.company_id=$1 AND b.sku=$2 AND ($3::text[] IS NULL OR w.branch_id = ANY($3))`, [p.companyId, q.sku, br])).rows[0]!
+          WHERE b.company_id=$1 AND b.sku=$2 AND w.active AND ($3::text[] IS NULL OR w.branch_id = ANY($3))`, [p.companyId, q.sku, br])).rows[0]!
       const inbound = Number((await tx.query<{ q: string }>(
         `SELECT COALESCE(sum(l.qty - l.received_qty), 0)::text AS q FROM purchase_order_line l JOIN purchase_order o ON o.company_id=l.company_id AND o.id=l.po_id
           WHERE l.company_id=$1 AND l.sku=$2 AND o.status NOT IN ('draft','cancelled','closed') AND l.qty > l.received_qty AND ($3::text[] IS NULL OR o.branch_id = ANY($3))`,

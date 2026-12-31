@@ -74,6 +74,9 @@ const TABLES: Record<string, { label: string; kind?: string; parent?: { table: s
   landed_voucher: { label: 'Landed cost voucher' }, item_cost_adjust: { label: 'Stock cost change' }, landed_voucher_alloc: { label: 'Landed cost voucher' },
   party: { label: 'Customer or supplier', kind: 'party' }, item: { label: 'Item', kind: 'item' }, warehouse: { label: 'Warehouse' },
   bank_account: { label: 'Bank account' }, payroll_run: { label: 'Payroll' }, pdc: { label: 'Post-dated cheque' }, package: { label: 'Package' },
+  bom: { label: 'Bill of materials', kind: 'bom' }, bom_line: { label: 'Bill of materials', kind: 'bom', parent: { table: 'bom', fk: 'bom_id' } }, work_order: { label: 'Work order', kind: 'wo' },
+  production_run: { label: 'Work order', kind: 'wo', parent: { table: 'work_order', fk: 'work_order_id' } }, subcontract_order: { label: 'Subcontract order', kind: 'sco' },
+  subcontract_sent: { label: 'Subcontract order', kind: 'sco', parent: { table: 'subcontract_order', fk: 'subcontract_id' } }, subcontract_receipt: { label: 'Subcontract order', kind: 'sco', parent: { table: 'subcontract_order', fk: 'subcontract_id' } },
   qc_inspection: { label: 'Quality inspection' }, ncr: { label: 'Non-conformance report' }, contra: { label: 'Contra (set-off)' },
   letter_of_credit: { label: 'Letter of credit' }, trust_receipt: { label: 'Trust receipt' }, project: { label: 'Project' }, service_call: { label: 'Service call' },
   estimate: { label: 'Estimate' }, recurring_profile: { label: 'Recurring document' }, fixed_asset: { label: 'Fixed asset' }, expense_claim: { label: 'Expense claim' },
@@ -243,6 +246,20 @@ const DOCS: Record<string, DocSpec> = {
     draft: row => (row.transfer_ids as string[] | null)?.length || (row.rfq_ids as string[] | null)?.length ? 'Transfers or requests for quotation were raised from it.' : null,
     refs: [{ table: 'rfq', col: 'mr_id', label: 'Request for quotation', kind: 'rfq' }],
     remove: async (tx, p, row) => { await tx.query('DELETE FROM material_request_line WHERE company_id=$1 AND mr_id=$2', [p.companyId, row.id]) } },
+  // 31 Dec: a recipe goes while no order was made from it, and an order while it is a draft
+  bom: { table: 'bom', label: 'Bill of materials', module: 'manufacturing', draft: () => null,
+    refs: [{ table: 'work_order', col: 'bom_id', label: 'Work order', kind: 'wo' }, { table: 'subcontract_order', col: 'bom_id', label: 'Subcontract order', kind: 'sco' }],
+    remove: async (tx, p, row) => {
+      await tx.query('DELETE FROM bom_line WHERE company_id=$1 AND bom_id=$2', [p.companyId, row.id])
+      if (!row.is_default) return
+      // the newest of the item's other recipes takes over as the default
+      await tx.query('UPDATE bom SET is_default=false WHERE company_id=$1 AND id=$2', [p.companyId, row.id])
+      await tx.query(`UPDATE bom SET is_default=true WHERE company_id=$1 AND id=(SELECT id FROM bom WHERE company_id=$1 AND sku=$2 AND id<>$3 AND active ORDER BY doc_date DESC, doc_no DESC LIMIT 1)`, [p.companyId, row.sku, row.id])
+    } },
+  work_order: { table: 'work_order', label: 'Work order', module: 'manufacturing', branchSql: 'x.branch_id',
+    draft: row => statusOf(row) === 'Draft' ? null : 'It was submitted. Cancel it instead, or close it short once some of it is made.', refs: [], remove: async () => {} },
+  subcontract_order: { table: 'subcontract_order', label: 'Subcontract order', module: 'manufacturing', branchSql: 'x.branch_id',
+    draft: row => statusOf(row) === 'Draft' ? null : 'It was submitted. Cancel it instead, or close it once some of it is received.', refs: [], remove: async () => {} },
   rfq: { table: 'rfq', label: 'Request for quotation', module: 'procurement', branchSql: 'x.branch_id',
     draft: row => statusOf(row) === 'Awarded' ? 'It was awarded and its purchase order raised.' : null,
     refs: [{ table: 'purchase_order', col: 'id', label: 'Purchase order', kind: 'po', where: `id = (SELECT po_id FROM rfq WHERE company_id=$1 AND id=$2)` }],

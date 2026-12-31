@@ -7,6 +7,7 @@ import { ItemOptions } from '../components/LazyOptions'
 import { t as tr, tf, tStatus, tAttr } from '../lib/i18n'
 import { useEffect, useState } from 'react'
 import { Plus, FolderKanban, Clock, Receipt, AlertTriangle, Wrench, ShieldCheck, Pencil } from 'lucide-react'
+import { CustomFieldsSection } from '../components/Customize'
 import { useApp } from '../lib/store'
 import { noteRecent } from '../lib/recentNoted'
 import { MasterSelect } from '../components/MasterSelect'
@@ -134,6 +135,7 @@ export function ServerProjectView({ id }: { id: string }) {
           : <div className="dt-wrap"><table className="dt compact dt-stack" data-testid="prj-materials"><thead><tr><th>{tr('Date')}</th><th>{tr('Stock entry')}</th><th>{tr('Item')}</th><ItemHeads /><th className="num">{tr('Qty')}</th><th className="num">{tr('Cost')}</th></tr></thead>
             <tbody>{mats.flatMap(m => m.lines.map((l, i) => <tr key={`${m.id}-${i}`}><td>{fmtDate(m.date)}</td><td data-stack-label={tr('Stock entry')}><span>{m.no}{m.purpose === 'receipt' && <span className="muted"> · {tr('returned')}</span>}</span></td><td className="nm-cell" data-stack-label={tr('Item')}><span>{l.sku} <span className="muted">{l.name}</span></span></td><ItemCols sku={l.sku} /><td data-stack-label={tr('Qty')} className="num">{fmtQty(n(String(l.qty)))}</td><td data-stack-label={tr('Cost')} className="num">{l.value == null ? tr(RESTRICTED) : fmtAED(l.value)}</td></tr>))}</tbody></table></div>}
       </Section>
+      <CustomFieldsSection doctype="project" id={p.id} perm={['projects', 'create']} />
       <History docId={p.id} />
     </Drawer>
   )
