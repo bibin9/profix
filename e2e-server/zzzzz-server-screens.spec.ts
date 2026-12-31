@@ -193,7 +193,7 @@ test.describe('recurring on the server', () => {
     await page.getByTestId('rec-kind-bill').click()
     const name = `Warehouse rent ${uniq()}`
     await page.getByTestId('rec-name').fill(name)
-    const d = new Date(); d.setMonth(d.getMonth() - 1)
+    const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1)
     const start = new Date(Date.UTC(d.getFullYear(), d.getMonth(), 1)).toISOString().slice(0, 10)
     await page.getByTestId('rec-start').fill(start)
     await page.getByTestId('rec-branch').selectOption('BR-DXB')
