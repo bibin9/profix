@@ -110,7 +110,6 @@
 .xp-sheet .soa-layout > :is(.slide-side, .slide-tab) { display: none; }
 /* the total is one quiet line on every report, as on the paper */
 .xp-sheet .dt tfoot td { background: var(--surface-3); color: var(--text); border-top: 2px solid var(--line-strong); }
-.xp-sheet .mis-heat th:not(:first-child) { text-align: end; }
 
 /* the paper before it is saved */
 .xp-saves { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }

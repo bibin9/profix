@@ -8,7 +8,7 @@ import { FieldLabel } from '../components/FieldHelp'
 import { filterHelp } from '../lib/help/fields'
 import { Printer, Wand2 } from 'lucide-react'
 import { useApp } from '../lib/store'
-import { tCount, t as tAria } from '../lib/i18n'
+import { getLang, tCount, t as tAria } from '../lib/i18n'
 import { NewestNote } from '../components/NewestNote'
 import { DataTable, toCsv, type Row } from '../components/DataTable'
 import { usePicturesShown, withPictureCol } from '../components/ItemPicture'
@@ -38,7 +38,8 @@ export function SalesReportsPage() {
   const [f, setF] = useState<SalesFilters>(() => ({ from: firstOfYear(), to: today(), code: '', detail: false }))
   const def = SALES_REPORTS.find(r => r.id === id)!
   const spec = useMemo(() => salesSpec(def, f), [def, f])
-  const out = useMemo(() => runSpec(idx, spec), [idx, spec])
+  const lang = getLang()
+  const out = useMemo(() => runSpec(idx, spec), [idx, spec, lang])
   const table = outTable(out, spec)
   const src = sourceFor(idx, spec.source)!
   // 29 Dec: from a total to the invoices behind it

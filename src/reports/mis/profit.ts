@@ -10,6 +10,7 @@
  * - Gross profit = net sales − recognised cost of goods sold. Gross margin % = gross profit ÷ net sales.
  *   Markup % = gross profit ÷ cost. Ratios are weighted totals, never averages of row percentages.
  */
+import { NO } from '../../lib/noName'
 import type { Index } from '../../lib/engine'
 import { deliveriesOf, invoiceLines } from '../../lib/engine'
 import { areaOf, regionOf } from '../../lib/salesperf'
@@ -31,11 +32,13 @@ export interface ProfitLine {
   cost: number | null; gp: number | null; status: CostStatus; currency: string
 }
 
-/** Row names the report makes itself ("Not set", the sales channels, the regions) are said in the screen's language (round 6,
+/** Row names the report makes itself ("No category", the sales channels, the regions) are said in the screen's language (round 6,
  *  Arabic report pages); names from the books (items, customers, warehouses) stay exactly as entered. A pair of names joined
  *  with " › " is read part by part. */
-export const SYSTEM_ROWS: readonly string[] = ['Not set', 'Not assigned', 'Not a variant', 'Walk-in customer', 'Services', 'Point of sale', 'Direct invoice',
-  'Project billing', 'Service call', 'Counter sales', 'GCC & export', 'Dubai', 'Abu Dhabi', 'Northern Emirates', 'Unassigned']
+export const SYSTEM_ROWS: readonly string[] = [...Object.values(NO), 'Not set', 'Not assigned', 'Not a variant', 'Walk-in customer', 'Services', 'Point of sale', 'Direct invoice',
+  'Project billing', 'Service call', 'Counter sales', 'GCC & export', 'Dubai', 'Abu Dhabi', 'Northern Emirates']
+/** The key of lines without an item (labour, call-out charges); every other field has its own words (lib/noName). */
+export const NO_KEY = 'Not set'
 const SYSTEM_ROW_SET = new Set(SYSTEM_ROWS)
 export const sysLabel = (s: string): string => s.split(' › ').map(p => (SYSTEM_ROW_SET.has(p) ? t(p) : p)).join(' › ')
 
@@ -88,11 +91,11 @@ function makeProfitLines(idx: Index): ProfitLine[] {
   const head = (invId: string) => invById.get(invId)
   const party = (customerId: string) => {
     const c = idx.customers.get(customerId) as (ReturnType<typeof idx.customers.get> & { customerType?: string; category?: string; slab?: string; country?: string }) | undefined
-    return { customer: c?.name ?? 'Walk-in customer', customerType: c?.customerType || 'Not set', businessType: c?.category || 'Not set', slab: c?.slab || 'Not set', region: regionOf(c), area: areaOf(c) || 'Not set' }
+    return { customer: c?.name ?? 'Walk-in customer', customerType: c?.customerType || NO.customerType, businessType: c?.category || NO.businessType, slab: c?.slab || NO.slab, region: regionOf(c), area: areaOf(c) || NO.area }
   }
   const itemAttrs = (sku: string, name?: string) => {
     const it = idx.items.get(sku)
-    return { item: it?.name ?? name ?? sku, category: it?.category || 'Not set', group: it?.group || 'Not set', brand: it?.brand || 'Not set', division: it?.division || 'Not set', department: it?.department || 'Not set', template: it?.variantOf ? (idx.items.get(it.variantOf)?.name ?? it.variantOf) : '' }
+    return { item: it?.name ?? name ?? sku, category: it?.category || NO.category, group: it?.group || NO.group, brand: it?.brand || NO.brand, division: it?.division || NO.division, department: it?.department || NO.department, template: it?.variantOf ? (idx.items.get(it.variantOf)?.name ?? it.variantOf) : '' }
   }
   const channelOf = (inv: { id: string; posShiftId?: string; projectId?: string; serviceId?: string }) =>
     pos.has(inv.id) || inv.posShiftId ? 'Point of sale' : inv.projectId ? 'Project billing' : inv.serviceId ? 'Service call' : 'Direct invoice'
@@ -107,8 +110,8 @@ function makeProfitLines(idx: Index): ProfitLine[] {
     const p = party(inv.customerId)
     const s = sm.get(inv.salesmanId ?? '')
     const base = { invoiceId: inv.id, invoice: inv.no, doc: inv.no, date: inv.date, month: month(inv.date), customerId: inv.customerId, ...p,
-      salesmanId: inv.salesmanId ?? '', salesman: s?.name ?? 'Not assigned', branchId: inv.branchId, branch: idx.branches.get(inv.branchId)?.name ?? 'Not set',
-      warehouse: so ? idx.whs.get(so.wh)?.name ?? 'Not set' : 'Not set', channel: channelOf(inv), currency: inv.fx?.currency ?? currencyCode() }
+      salesmanId: inv.salesmanId ?? '', salesman: s?.name ?? NO.salesman, branchId: inv.branchId, branch: idx.branches.get(inv.branchId)?.name ?? NO.branch,
+      warehouse: so ? idx.whs.get(so.wh)?.name ?? NO.warehouse : NO.warehouse, channel: channelOf(inv), currency: inv.fx?.currency ?? currencyCode() }
     const lines = invoiceLines(d, inv)
     lines.forEach((l, n) => {
       const it = idx.items.get(l.sku) as (ReturnType<typeof idx.items.get> & { kind?: string }) | undefined
@@ -129,7 +132,7 @@ function makeProfitLines(idx: Index): ProfitLine[] {
     // project and service-call invoices: lines without an item (labour, stages, call-out charges)
     if (!lines.length) (inv.serviceLines ?? []).forEach((l, n) => {
       const net = round2(l.qty * l.price)
-      out.push({ id: `${inv.id}#s${n}`, kind: 'sale', ...base, sku: '', item: l.description, category: 'Services', group: 'Services', brand: 'Not set', division: 'Not set', department: 'Not set', template: '',
+      out.push({ id: `${inv.id}#s${n}`, kind: 'sale', ...base, sku: '', item: l.description, category: 'Services', group: 'Services', brand: NO.brand, division: NO.division, department: NO.department, template: '',
         qty: l.qty, list: net, discount: 0, net, ...(hidden ? { cost: null, gp: null, status: 'restricted' as const } : { cost: 0, gp: net, status: 'no-stock' as const }) })
     })
   }
@@ -142,8 +145,8 @@ function makeProfitLines(idx: Index): ProfitLine[] {
       // the cost the credit note put back, a posted zero included
       const net = round2(-l.qty * l.price), cost = round2(-l.qty * (l.cost ?? 0)), svc = it?.kind === 'service' || it?.kind === 'nonstock'
       out.push({ id: `${r.id}#${n}`, kind: 'return', date: r.date, month: month(r.date), invoiceId: r.invoiceId, invoice: inv?.no ?? '', doc: r.creditNoteNo, customerId: r.customerId, ...p,
-        salesmanId: inv?.salesmanId ?? '', salesman: s?.name ?? 'Not assigned', branchId: inv?.branchId ?? idx.whs.get(r.wh)?.branchId ?? '', branch: idx.branches.get(inv?.branchId ?? idx.whs.get(r.wh)?.branchId ?? '')?.name ?? 'Not set',
-        warehouse: idx.whs.get(r.wh)?.name ?? 'Not set', channel: inv ? channelOf(inv) : 'Direct invoice', currency: inv?.fx?.currency ?? currencyCode(),
+        salesmanId: inv?.salesmanId ?? '', salesman: s?.name ?? NO.salesman, branchId: inv?.branchId ?? idx.whs.get(r.wh)?.branchId ?? '', branch: idx.branches.get(inv?.branchId ?? idx.whs.get(r.wh)?.branchId ?? '')?.name ?? NO.branch,
+        warehouse: idx.whs.get(r.wh)?.name ?? NO.warehouse, channel: inv ? channelOf(inv) : 'Direct invoice', currency: inv?.fx?.currency ?? currencyCode(),
         sku: l.sku, ...itemAttrs(l.sku), qty: -l.qty, list: net, discount: 0, net,
         ...(hidden ? { cost: null, gp: null, status: 'restricted' as const } : { cost: svc ? 0 : cost, gp: round2(net - cost), status: svc ? 'no-stock' as const : 'return' as const }) })
     })
@@ -189,8 +192,8 @@ export function total(lines: ProfitLine[]): Agg {
 export function groupBy(lines: ProfitLine[], key: (l: ProfitLine) => string, label: (l: ProfitLine) => string = key): Agg[] {
   const m = new Map<string, { a: Agg; docs: Set<string> }>()
   for (const l of lines) {
-    const k = key(l) || 'Not set'
-    let e = m.get(k); if (!e) { e = { a: emptyAgg(k, label(l) || 'Not set'), docs: new Set() }; m.set(k, e) }
+    const k = key(l) || NO_KEY
+    let e = m.get(k); if (!e) { e = { a: emptyAgg(k, label(l) || NO.item), docs: new Set() }; m.set(k, e) }
     addTo(e.a, l, e.docs)
   }
   return [...m.values()].map(({ a, docs }) => { a.docs = docs.size; return fix(a) }).sort((x, y) => y.net - x.net)
@@ -238,6 +241,14 @@ export function monthsBetween(from: string, to: string): string[] {
   const out: string[] = []; let [y, m] = from.split('-').map(Number); const [ty, tm] = to.split('-').map(Number)
   while (y < ty || (y === ty && m <= tm)) { out.push(`${y}-${String(m).padStart(2, '0')}`); m++; if (m > 12) { m = 1; y++ } if (out.length > 240) break }
   return out
+}
+
+/** 31 Dec: the months a table or chart by month shows: from the first month with a record to the last, so a long period does not
+ *  open on a row of empty months with the figures out of sight. A month in between without any stays, as a gap. With no record
+ *  at all, the last twelve months of the period. */
+export function monthsWithRecords(found: Iterable<string>, from: string, to: string): string[] {
+  const a = from.slice(0, 7), b = to.slice(0, 7), ms = [...found].filter(m => m >= a && m <= b).sort()
+  return ms.length ? monthsBetween(ms[0]!, ms.at(-1)!) : monthsBetween(from, to).slice(-12)
 }
 
 /* ---------- customers: new or returning ---------- */

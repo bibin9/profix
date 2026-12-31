@@ -63,7 +63,7 @@ test('Owner: every CRM report opens from All CRM reports, once each, with its ke
 test('Lead conversion and sources: the lead, its campaign and what it was worth; a click opens it', async ({ page }) => {
   await signIn(page, 'layla'); await open(page, 'crm-leads', 'Lead Conversion')
   await find(page, `Rima Fitout ${T}`); await expect(row(page, `Rima Fitout ${T}`)).toContainText('Yes'); await find(page, `Zaid Stores ${T}`); await expect(row(page, `Zaid Stores ${T}`)).toContainText('No')
-  await page.getByTestId('dt-search').fill(''); await page.getByTestId('rf-person').selectOption('Not assigned'); await expect(table(page)).not.toContainText(`Rima Fitout ${T}`); await expect(page.locator('.chips')).toContainText('Salesperson: Not assigned')
+  await page.getByTestId('dt-search').fill(''); await page.getByTestId('rf-person').selectOption('No salesperson'); await expect(table(page)).not.toContainText(`Rima Fitout ${T}`); await expect(page.locator('.chips')).toContainText('Salesperson: No salesperson')
   // the dates and the grouping the report opened with stay when a filter changes
   await expect(page.getByLabel('From', { exact: true })).toHaveValue(day(-89)); await page.getByTestId('rf-person').selectOption('Aisha Karim'); await page.getByLabel('Group by').selectOption('campaign')
   await expect(table(page)).toContainText(`Expo ${T}`); await shot(page, 'leads-by-campaign-one-salesperson'); await row(page, `Rima Fitout ${T}`).click(); await expect(page.getByRole('dialog')).toContainText(`Rima ${T}`); await shot(page, 'lead-opened-from-the-report')
@@ -100,7 +100,7 @@ test('Salesperson performance: a figure leads to its records, and the report exp
 
 test('Roles: finance reads them, a salesperson sees only their own, and warehouse and HR do not get them', async ({ page }) => {
   await signIn(page, 'arjun'); await open(page, 'crm-customer-value', 'Customer Lifetime Value'); await expect(table(page)).toContainText('Lifetime gross profit'); await shot(page, 'finance-lifetime-value')
-  await salesSees('own'); await signIn(page, 'aisha'); await page.getByTestId('branch-select').first().selectOption('BR-DXB'); await open(page, 'crm-people', 'Salesperson Performance'); await expect(row(page, 'Aisha Karim')).toBeVisible(); const people = await page.getByTestId('rf-person').locator('option').allInnerTexts(); expect(people).toEqual(['All salespeople', 'Aisha Karim', 'Not assigned']); await shot(page, 'salesperson-sees-own')
+  await salesSees('own'); await signIn(page, 'aisha'); await page.getByTestId('branch-select').first().selectOption('BR-DXB'); await open(page, 'crm-people', 'Salesperson Performance'); await expect(row(page, 'Aisha Karim')).toBeVisible(); const people = await page.getByTestId('rf-person').locator('option').allInnerTexts(); expect(people).toEqual(['All salespeople', 'Aisha Karim', 'No salesperson']); await shot(page, 'salesperson-sees-own')
   await open(page, 'crm-customer-value', 'Customer Lifetime Value'); await expect(page.getByTestId('rv-cost-restricted')).toBeVisible(); await expect(table(page)).not.toContainText('Lifetime gross profit'); await shot(page, 'salesperson-no-cost')
   for (const who of ['yousuf', 'mariam']) { await signIn(page, who); await page.goto('/#/reports/crm-people'); await page.reload(); await expect(page.getByTestId('user-menu')).toBeVisible(); await expect(page.locator('main')).toContainText(/cannot open this screen|No access/); if (who === 'yousuf') await shot(page, 'warehouse-no-access') }
 })

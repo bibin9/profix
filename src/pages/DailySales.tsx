@@ -1,3 +1,4 @@
+import { NO } from '../lib/noName'
 import { WrapSelect } from '../components/MasterSelect'
 import { useMemo, useState } from 'react'
 import { DateSlicer } from '../components/DateSlicer'
@@ -50,9 +51,9 @@ export function DailySalesPage() {
           { key: 'name', label: 'Salesman' }, { key: 'invoices', label: 'Invoices', type: 'num', total: true },
           { key: 'cash', label: 'Cash sales', type: 'aed', total: true }, { key: 'credit', label: 'Credit sales', type: 'aed', total: true },
           { key: 'total', label: 'Total sales', type: 'aed', total: true }, { key: 'collected', label: 'Collected', type: 'aed', total: true },
-        ]} rows={r.bySalesman.map(s => ({ _id: s.salesmanId || '-', name: s.salesman || t('Not tagged'), invoices: s.invoices, cash: s.cash, credit: s.credit, total: s.total, collected: s.collected }))}
+        ]} rows={r.bySalesman.map(s => ({ _id: s.salesmanId || '-', name: s.salesman || t(NO.salesman), invoices: s.invoices, cash: s.cash, credit: s.credit, total: s.total, collected: s.collected }))}
           empty="No sales or collections on these dates." /></div>
-        <p className="small muted">Collected: money received on these dates against the salesman's invoices (of any date). Money not set against an invoice shows as Not tagged.</p>
+        <p className="small muted">Collected: money received on these dates against the salesman's invoices (of any date). Money not set against an invoice shows as No salesman.</p>
       </Section>
 
       <Section title="Sales">
@@ -61,7 +62,7 @@ export function DailySalesPage() {
           { key: 'type', label: 'Cash or credit', render: x => <span data-testid={`ds-type-${x.doc}`}><Badge tone={x.type === 'Cash' ? 'green' : 'blue'}>{String(x.type)}</Badge></span> },
           { key: 'net', label: 'Before VAT', type: 'aed' as const, total: true }, { key: 'vat', label: 'VAT', type: 'aed' as const, total: true },
           { key: 'total', label: 'Total', type: 'aed' as const, total: true }, { key: 'due', label: 'Still unpaid', type: 'aed' as const, total: true },
-        ]} rows={r.invoices.map(i => ({ _id: i.id, date: i.date, doc: i.no, customer: i.customer, salesman: i.salesman || t('Not tagged'), type: i.saleType === 'cash' ? 'Cash' : 'Credit', net: i.net, vat: i.vat, total: i.total, due: i.due }))}
+        ]} rows={r.invoices.map(i => ({ _id: i.id, date: i.date, doc: i.no, customer: i.customer, salesman: i.salesman || t(NO.salesman), type: i.saleType === 'cash' ? 'Cash' : 'Credit', net: i.net, vat: i.vat, total: i.total, due: i.due }))}
           onRowClick={x => openDrawer({ kind: 'invoice', id: String(x._id) })} empty="No sales invoices on these dates." /></div>
       </Section>
 
@@ -122,7 +123,7 @@ export function PendingDeliveriesPage() {
           { key: 'ordered', label: 'Ordered', type: 'num' }, { key: 'delivered', label: 'Delivered', type: 'num' }, { key: 'toDeliver', label: 'To deliver', type: 'num', total: true },
           { key: 'onHand', label: 'On hand', type: 'num' }, { key: 'value', label: 'Value', type: 'aed', total: true },
           { key: 'state', label: 'Status', render: x => <span data-testid={`pd-state-${x.doc}-${x.sku}`}><Badge tone={STATE[x.st as PendingState].tone}>{STATE[x.st as PendingState].label}</Badge></span> },
-        ]} rows={rows.map(x => ({ _id: x.key, so: x.soId, date: x.date, age: x.ageDays, doc: x.soNo, customer: x.customer, salesman: x.salesman || t('Not tagged'), wh: x.whName, sku: x.sku, item: `${x.sku} · ${x.name}`,
+        ]} rows={rows.map(x => ({ _id: x.key, so: x.soId, date: x.date, age: x.ageDays, doc: x.soNo, customer: x.customer, salesman: x.salesman || t(NO.salesman), wh: x.whName, sku: x.sku, item: `${x.sku} · ${x.name}`,
           ordered: x.ordered, delivered: x.delivered, toDeliver: x.toDeliver, onHand: x.onHand, value: x.value, st: x.state, state: STATE[x.state].label }))}
           onRowClick={x => openDrawer({ kind: 'so', id: String(x.so) })} empty={show === 'all' ? 'Nothing waiting to be delivered.' : 'None.'} /></div>
         <p className="small muted">Quantities are in each item's base unit. On hand counts all stock in the warehouse, including what is held for other orders. Lines waiting for stock are sourced from Inventory › Back Orders.</p>

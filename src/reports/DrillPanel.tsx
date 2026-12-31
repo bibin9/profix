@@ -1,6 +1,7 @@
 /* 29 Dec (Delmon's required reports): from a total to what makes it up. Click a group, a month-wise row, a subtotal or the
    report's total and the documents behind it open over the report, one line per document, with their total; click one to
    open it. The report underneath keeps its filters. Shared by Sales Reports and the report builder. */
+import { noName } from '../lib/noName'
 import { useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import { useApp, type DrawerSpec } from '../lib/store'
@@ -29,10 +30,10 @@ export function drillOf(out: BuilderOut, r: Row | null, title: string, dateField
   if (out.pivot) { const ms = new Set(out.pivot.months); out = { ...out, rows: out.rows.filter(x => ms.has(String(x[dateField]).slice(0, 7))) } }
   if (!r) return { title, rows: out.rows }
   // the total of a customer in a report by customer, then item, names the customer only: match as far down as the line goes
-  const at = (keys: string[], names: string[]) => out.rows.filter(x => names.every((n, i) => (String(x[keys[i]!] ?? '') || '(blank)') === n))
-  if (r._path) return { title: (r._path as string[]).join(' · '), rows: at(out.levels.map(l => l.key), r._path) }
-  if (out.pivot) return { title: String(r.name), rows: out.pivot.by ? at([out.pivot.by.key], [String(r.name)]) : out.rows }
-  if (out.matrix) return { title: String(r.name), rows: at([out.matrix.rows.key], [String(r.name)]) }
+  const at = (by: Field[], names: string[]) => out.rows.filter(x => names.every((n, i) => (String(x[by[i]!.key] ?? '') || noName(by[i]!.label)) === n))
+  if (r._path) return { title: (r._path as string[]).join(' · '), rows: at(out.levels, r._path) }
+  if (out.pivot) return { title: String(r.name), rows: out.pivot.by ? at([out.pivot.by], [String(r.name)]) : out.rows }
+  if (out.matrix) return { title: String(r.name), rows: at([out.matrix.rows], [String(r.name)]) }
   if (out.groups && out.levels[0]) return behindGroup(out, String(r.group), String(r.group))
   return null
 }
