@@ -2,8 +2,9 @@ import type { Tx } from '../db.js'
 import { toPlain } from '../../../src/lib/richText.js'
 import { D, Decimal } from '../money.js'
 import { today } from '../stock.js'
-import { heldKey, type Money, type Policy, type PolicyVersion, type Sale, type SaleLine, type World } from './engine.js'
+import { heldKey, wantsDues, type Due, type Money, type Policy, type PolicyVersion, type Sale, type SaleLine, type World } from './engine.js'
 import type { Config, Metric, Period } from './policy.js'
+import type { OwnFigure, Unit } from './logic.js'
 
 /* What the calculation reads, from the books as they stand now. Amounts are in the company's own currency at the rate each document
    was posted at. A deleted document is not here (row security hides it), so its commission goes by itself. */
@@ -15,6 +16,32 @@ const group = <T>(rows: T[], key: (r: T) => string) => { const m = new Map<strin
 export async function categoryChains(tx: Tx, companyId: string) {
   const up = new Map((await tx.query<{ id: string; parent_id: string | null }>('SELECT id, parent_id FROM item_cat WHERE company_id=$1', [companyId])).rows.map(c => [c.id, c.parent_id]))
   return (id: string | null, group?: string | null) => { const out: string[] = []; for (let c = id; c && !out.includes(c); c = up.get(c) ?? null) out.push(c); return group ? [...out, group] : out }
+}
+
+/** What was paid on each invoice, and on which day. */
+async function payments(tx: Tx, companyId: string, ids: string[]) {
+  const q = async (sql: string) => (await tx.query(sql, [companyId, ids])).rows
+  // every way an invoice gets paid. A cheque counts once it is cleared; what is reversed or taken back does not count
+  const money = group(await q(`
+      SELECT a.invoice_id AS id, to_char(r.doc_date,'YYYY-MM-DD') AS date, r.doc_no AS no, a.amount FROM customer_receipt_allocation a JOIN customer_receipt r ON r.company_id=a.company_id AND r.id=a.receipt_id
+       WHERE a.company_id=$1 AND a.invoice_id = ANY($2) AND NOT EXISTS (SELECT 1 FROM settlement_reversal x WHERE x.company_id=r.company_id AND x.kind='customer_receipt' AND x.source_id=r.id)
+      UNION ALL SELECT i.doc_id, to_char(c.cleared_on,'YYYY-MM-DD'), c.doc_no, i.amount FROM pdc_allocation i JOIN pdc c ON c.company_id=i.company_id AND c.id=i.pdc_id
+       WHERE i.company_id=$1 AND i.doc_id = ANY($2) AND c.direction='in' AND c.status='Cleared'
+      UNION ALL SELECT a.doc_id, to_char(a.doc_date,'YYYY-MM-DD'), a.doc_no, a.amount FROM advance_application a
+       WHERE a.company_id=$1 AND a.kind='customer' AND a.doc_id = ANY($2) AND a.reverses IS NULL AND NOT EXISTS (SELECT 1 FROM advance_application z WHERE z.company_id=a.company_id AND z.reverses=a.id)
+      UNION ALL SELECT i.invoice_id, to_char(c.doc_date,'YYYY-MM-DD'), c.doc_no, i.amount FROM contra_invoice i JOIN contra c ON c.company_id=i.company_id AND c.id=i.contra_id WHERE i.company_id=$1 AND i.invoice_id = ANY($2)
+      ORDER BY 2, 3`), r => r.id)
+  const waiting = new Map((await q(`SELECT i.doc_id AS id, sum(i.amount) AS amount FROM pdc_allocation i JOIN pdc c ON c.company_id=i.company_id AND c.id=i.pdc_id
+      WHERE i.company_id=$1 AND i.doc_id = ANY($2) AND c.direction='in' AND c.status NOT IN ('Cleared','Bounced','Cancelled','Returned') GROUP BY i.doc_id`)).map(r => [r.id as string, num(r.amount)]))
+  return (id: string, kept: Decimal, date: string) => {
+    const paid = Decimal.max(0, kept.minus(waiting.get(id) ?? 0))
+    const list: Money[] = []
+    let left = paid
+    for (const m of money.get(id) ?? []) { const a = Decimal.min(left, num(m.amount)); if (a.gt(0)) { list.push({ date: m.date, no: m.no, amount: a }); left = left.minus(a) } }
+    // paid in a way that has no document here (the till): on the day of the last payment, or of the invoice
+    if (left.gt(0)) list.push({ date: list.at(-1)?.date ?? date, no: '', amount: left })
+    return { paid, money: list }
+  }
 }
 
 /** Sales dated in the range, or paid in it: what was sold, returned and paid, by salesman. */
@@ -41,26 +68,10 @@ export async function loadSales(tx: Tx, companyId: string, x: { from?: string | 
         COALESCE((SELECT sum(s.value) FROM stock_move s WHERE s.company_id=n.company_id AND s.doc_type='CN' AND s.doc_id=n.id AND s.kind='return_in' AND s.sku=l.sku), 0) * l.returned_qty / NULLIF((SELECT sum(z.returned_qty) FROM credit_note_line z WHERE z.company_id=l.company_id AND z.credit_id=l.credit_id AND z.sku=l.sku), 0) AS cost
         FROM credit_note_line l JOIN credit_note n ON n.company_id=l.company_id AND n.id=l.credit_id WHERE l.company_id=$1 AND n.invoice_id = ANY($2)`), r => `${r.invoice_id}:${r.line_no}`)
     const shares = group(await q('SELECT invoice_id, user_id, percent FROM commission_invoice_share WHERE company_id=$1 AND invoice_id = ANY($2) ORDER BY percent DESC, user_id'), r => r.invoice_id)
-    // every way an invoice gets paid. A cheque counts once it is cleared; what is reversed or taken back does not count
-    const money = group(await q(`
-        SELECT a.invoice_id AS id, to_char(r.doc_date,'YYYY-MM-DD') AS date, r.doc_no AS no, a.amount FROM customer_receipt_allocation a JOIN customer_receipt r ON r.company_id=a.company_id AND r.id=a.receipt_id
-         WHERE a.company_id=$1 AND a.invoice_id = ANY($2) AND NOT EXISTS (SELECT 1 FROM settlement_reversal x WHERE x.company_id=r.company_id AND x.kind='customer_receipt' AND x.source_id=r.id)
-        UNION ALL SELECT i.doc_id, to_char(c.cleared_on,'YYYY-MM-DD'), c.doc_no, i.amount FROM pdc_allocation i JOIN pdc c ON c.company_id=i.company_id AND c.id=i.pdc_id
-         WHERE i.company_id=$1 AND i.doc_id = ANY($2) AND c.direction='in' AND c.status='Cleared'
-        UNION ALL SELECT a.doc_id, to_char(a.doc_date,'YYYY-MM-DD'), a.doc_no, a.amount FROM advance_application a
-         WHERE a.company_id=$1 AND a.kind='customer' AND a.doc_id = ANY($2) AND a.reverses IS NULL AND NOT EXISTS (SELECT 1 FROM advance_application z WHERE z.company_id=a.company_id AND z.reverses=a.id)
-        UNION ALL SELECT i.invoice_id, to_char(c.doc_date,'YYYY-MM-DD'), c.doc_no, i.amount FROM contra_invoice i JOIN contra c ON c.company_id=i.company_id AND c.id=i.contra_id WHERE i.company_id=$1 AND i.invoice_id = ANY($2)
-        ORDER BY 2, 3`), r => r.id)
-    const waiting = new Map((await q(`SELECT i.doc_id AS id, sum(i.amount) AS amount FROM pdc_allocation i JOIN pdc c ON c.company_id=i.company_id AND c.id=i.pdc_id
-        WHERE i.company_id=$1 AND i.doc_id = ANY($2) AND c.direction='in' AND c.status NOT IN ('Cleared','Bounced','Cancelled','Returned') GROUP BY i.doc_id`)).map(r => [r.id as string, num(r.amount)]))
+    const paidOn = await payments(tx, companyId, ids)
     for (const h of heads) {
       const cn = credits.get(h.id) ?? [], net = cn.reduce((s, c) => s.minus(c.subtotal), num(h.subtotal)), due = Decimal.max(0, cn.reduce((s, c) => s.minus(c.total), num(h.total)))
-      const paid = Decimal.max(0, num(h.paid).minus(waiting.get(h.id) ?? 0))
-      const list: Money[] = []
-      let left = paid
-      for (const m of money.get(h.id) ?? []) { const a = Decimal.min(left, num(m.amount)); if (a.gt(0)) { list.push({ date: m.date, no: m.no, amount: a }); left = left.minus(a) } }
-      // paid in a way that has no document here (the till): on the day of the last payment, or of the invoice
-      if (left.gt(0)) list.push({ date: list.at(-1)?.date ?? h.date, no: '', amount: left })
+      const { paid, money: list } = paidOn(h.id, num(h.paid), h.date)
       let gross = D(0), cut = D(0)
       const rows: SaleLine[] = (lines.get(h.id) ?? []).map(l => {
         const b = back.get(`${h.id}:${l.line_no}`) ?? [], qty = num(l.qty), off = b.reduce((s, x) => s.plus(x.qty), D(0)), came = b.reduce((s, x) => s.plus(x.returned_qty), D(0))
@@ -71,7 +82,7 @@ export async function loadSales(tx: Tx, companyId: string, x: { from?: string | 
         return { no: l.line_no, sku: l.sku, name: toPlain(l.name ?? ''), category: l.category ?? '', cats: chain(l.cat_id, l.item_group), brand: l.brand ?? '', qty: rest, net: kept, profit: kept.mul(part).minus(l.stock ? cost : 0).toDecimalPlaces(2) }
       })
       out.push({ kind: 'invoice', id: h.id, no: h.no, date: h.date, branchId: h.branch_id, customerId: h.customer_id, customer: h.customer, groupId: h.group_id, currency: h.currency ?? '', rate: String(h.fx_rate ?? 1),
-        net, due, paid, money: list, discountPct: gross.gt(0) ? cut.div(gross).mul(100) : D(0), till: h.till, newCustomer: h.fresh,
+        net, due, paid, money: list, list: gross, cut, returned: cn.reduce((s, c) => s.plus(c.subtotal), D(0)), discountPct: gross.gt(0) ? cut.div(gross).mul(100) : D(0), till: h.till, newCustomer: h.fresh,
         sellers: shares.get(h.id)?.map(s => ({ userId: s.user_id, percent: s.percent })) ?? (h.salesman_id ? [{ userId: h.salesman_id, percent: '100' }] : []), lines: rows })
     }
   }
@@ -142,13 +153,46 @@ export async function loadElsewhere(tx: Tx, companyId: string) {
   return new Set((await tx.query<{ k: string }>(`SELECT DISTINCT l.user_id || '|' || (e->>'invoiceId') AS k FROM commission_run_line l, jsonb_array_elements(l.detail) e WHERE l.company_id=$1 AND e->>'invoiceId' IS NOT NULL`, [companyId])).rows.map(r => r.k))
 }
 
+/** The figures a company enters itself, and what was entered: a month's own, or a quarter or year added up or averaged. */
+export async function loadOwn(tx: Tx, companyId: string) {
+  const defs = (await tx.query<{ id: string; name: string; unit: Unit; over: 'sum' | 'average' }>('SELECT id, name, unit, over FROM commission_figure WHERE company_id=$1 ORDER BY lower(name)', [companyId])).rows
+  const rows = defs.length ? (await tx.query<{ figure_id: string; user_id: string; month: string; value: string }>('SELECT figure_id, user_id, month, value FROM commission_figure_value WHERE company_id=$1', [companyId])).rows : []
+  const at = new Map(rows.map(r => [`${r.figure_id}|${r.user_id}|${r.month}`, num(r.value)]))
+  return { defs, list: defs.map(d => ({ name: d.name, unit: d.unit })) as OwnFigure[], users: new Set(rows.map(r => r.user_id)), valueOf: (u: string, name: string, p: Period) => {
+    const d = defs.find(x => x.name === name), got: Decimal[] = []
+    for (let m = Number(p.start.slice(5, 7)); d && m <= Number(p.end.slice(5, 7)); m++) { const v = at.get(`${d.id}|${u}|${p.start.slice(0, 4)}-${String(m).padStart(2, '0')}`); if (v) got.push(v) }
+    if (!d || !got.length) return null
+    const all = got.reduce((s, v) => s.plus(v), D(0)), v = d.over === 'average' ? all.div(got.length) : all
+    return d.unit === 'percent' ? v.div(100) : v
+  } }
+}
+/** The branch commission of a period without a sale is booked to: the person's own, else the company's first. */
+async function homes(tx: Tx, companyId: string) {
+  return new Map((await tx.query<{ id: string; branch: string }>(`SELECT u.id, COALESCE((SELECT v.branch_id FROM sales_invoice v WHERE v.company_id=u.company_id AND v.salesman_id=u.id ORDER BY v.doc_date DESC, v.doc_no DESC LIMIT 1),
+      (SELECT e.branch_id FROM employee e WHERE e.company_id=u.company_id AND e.user_id=u.id AND e.branch_id IS NOT NULL ORDER BY e.id LIMIT 1), (SELECT b.id FROM branch b WHERE b.company_id=u.company_id ORDER BY b.id LIMIT 1)) AS branch FROM app_user u WHERE u.company_id=$1`, [companyId])).rows.map(r => [r.id, r.branch]))
+}
+/** Every invoice still open, or paid since the day given, as money to collect. Opening invoices are here too: they are owed all the same. */
+export async function loadDues(tx: Tx, companyId: string, from: string): Promise<{ dues: Due[]; limits: Map<string, Decimal> }> {
+  const heads = (await tx.query(`SELECT v.id, to_char(v.doc_date,'YYYY-MM-DD') AS date, to_char(COALESCE(v.due_date, v.doc_date),'YYYY-MM-DD') AS due_date, v.branch_id, v.customer_id, c.customer_group_id AS group_id, c.credit_limit, COALESCE(v.salesman_id, c.salesman_id) AS salesman_id, v.paid,
+        v.total - COALESCE((SELECT sum(n.total) FROM credit_note n WHERE n.company_id=v.company_id AND n.invoice_id=v.id), 0) AS total
+       FROM sales_invoice v JOIN party c ON c.company_id=v.company_id AND c.id=v.customer_id WHERE v.company_id=$1 AND c.counterpart_id IS NULL ORDER BY v.doc_date, v.doc_no`, [companyId])).rows
+  const ids = heads.map(h => h.id as string)
+  if (!ids.length) return { dues: [], limits: new Map() }
+  const paidOn = await payments(tx, companyId, ids), shares = group((await tx.query('SELECT invoice_id, user_id, percent FROM commission_invoice_share WHERE company_id=$1 AND invoice_id = ANY($2) ORDER BY percent DESC, user_id', [companyId, ids])).rows, r => r.invoice_id)
+  const dues = heads.map((h): Due => ({ id: h.id, date: h.date, dueDate: h.due_date, branchId: h.branch_id, customerId: h.customer_id, groupId: h.group_id, amount: Decimal.max(0, num(h.total)), money: paidOn(h.id, num(h.paid), h.date).money,
+    sellers: shares.get(h.id)?.map(s => ({ userId: s.user_id, percent: s.percent })) ?? (h.salesman_id ? [{ userId: h.salesman_id, percent: '100' }] : []) }))
+  return { dues: dues.filter(d => d.date >= from || d.money.some(m => m.date >= from) || d.amount.gt(d.money.reduce((s, m) => s.plus(m.amount), D(0)))), limits: new Map(heads.map(h => [h.customer_id as string, num(h.credit_limit)])) }
+}
+
 /** Everything for a calculation. `policies` given (the simulator): those only, with nothing held and nothing taken elsewhere. */
 export async function loadWorld(tx: Tx, companyId: string, x: { policies?: Policy[]; from?: string; to?: string } = {}): Promise<World> {
   const policies = x.policies ?? await loadPolicies(tx, companyId)
   const first = policies.flatMap(p => p.versions).reduce((a, v) => (v.effectiveFrom < a ? v.effectiveFrom : a), today())
   const old = policies.some(p => p.versions.some(v => v.config.conditions.oldInvoices))
   const held = x.policies ? new Map<string, Set<number>>() : await loadHeld(tx, companyId)
-  return { policies, today: today(), sales: await loadSales(tx, companyId, x.from ? { from: x.from, to: x.to, paidToo: true } : { from: first, paidToo: old }),
+  const own = await loadOwn(tx, companyId), custom = policies.some(p => p.versions.some(v => v.config.logic)), logic = !custom ? {} : {
+    own: own.list, ownOf: own.valueOf, ownUsers: own.users, branchOf: await homes(tx, companyId), ...(wantsDues(policies, own.list) ? await loadDues(tx, companyId, x.from ?? first) : {}) }
+  return { policies, today: today(), ...logic, ...(x.policies ? { until: x.to ?? today() } : {}), sales: await loadSales(tx, companyId, x.from ? { from: x.from, to: x.to, paidToo: true } : { from: first, paidToo: old }),
     teams: await loadTeams(tx, companyId), targetOf: await loadTargets(tx, companyId), held, elsewhere: x.policies ? new Set() : await loadElsewhere(tx, companyId) }
 }
 export type { Period }

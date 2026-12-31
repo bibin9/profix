@@ -4,16 +4,18 @@
 // (BR-46) the Goods receipts tab. Their old menu entries open this page at that tab (lib/oneHome.ts).
 // Server books only: every figure is read from the server, in base currency, for the branches and documents the role has.
 import { NO } from '../lib/noName'
+import { costRestricted } from '../lib/costAccess'
+import { emptyAgg, marginOf, profitLines, total as totalProfit, type Agg, type ProfitLine } from '../reports/mis/profit'
 import { docColour } from '../lib/letterhead'
 import { SlideBar } from '../components/Slide'
 import { DateSlicer } from '../components/DateSlicer'
 import { PRINT_TAGLINE } from '../lib/brand'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { BookOpen, Printer, Receipt, Scale, Wallet } from 'lucide-react'
+import { BookOpen, Printer, Receipt, Scale, TrendingUp, Wallet } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { replaceScreen } from '../lib/backTrail'
 import { ls } from '../lib/tenants'
-import { t, tCount, tStatus } from '../lib/i18n'
+import { t, tAttr, tCount, tf, tStatus } from '../lib/i18n'
 import { statusCase } from '../lib/itemChecks'
 import { statusReader, type StatusDoc } from '../lib/shownStatus'
 import { useOnReportBar, usePageExport } from '../lib/exportActions'
@@ -21,7 +23,6 @@ import { docRegisterOnServer, type SDocRegister, type SDocRegRow, type SRegLink 
 import { printHtml, STYLE, header, esc, aed, dmy } from '../lib/printDoc'
 import { panelHref } from '../lib/panelLink'
 import { DataTable, type Col, type Row } from '../components/DataTable'
-import { SalesProfitBtn, type ProfitWhere } from '../components/SalesProfitBtn'
 import { MoreCell } from '../components/MoreCell'
 import { Btn, PageHeader, EmptyState, StatusBadge } from '../components/ui'
 import { Kpi } from '../components/Kpi'
@@ -29,7 +30,7 @@ import { ItemOptions } from '../components/LazyOptions'
 import { WrapSelect } from '../components/MasterSelect'
 import { SelectBar, useSelection, exportSelectedCsv } from '../components/Selection'
 import { FinancialStatementsCtx, type FsDates } from '../components/statementTabs'
-import { addDays, csvEscape, downloadText, fmtAEDShort, fmtDate, round2, today } from '../lib/util'
+import { addDays, csvEscape, cx, downloadText, fmtAED, fmtAEDShort, fmtDate, round2, today } from '../lib/util'
 import { footHtml } from '../lib/richText'
 import { ServerPurchaseRegisterPage, ServerGrnRegisterPage } from './ServerProcReports'
 
@@ -45,6 +46,14 @@ const TITLE: Record<RegisterSide, [string, string]> = { sales: ['Sales Register'
 const PAGE: Record<RegisterSide, [string, string]> = { sales: ['sales', 'register'], purchase: ['procurement', 'register'] }
 /** The purchase tabs that are the existing detailed registers (BR-45, BR-46), shown as they were. */
 const OWN_TAB: Record<string, () => React.JSX.Element> = { purchase_bill: () => <ServerPurchaseRegisterPage />, goods_receipt: () => <ServerGrnRegisterPage /> }
+
+/** 31 Dec, the user's ask: what each invoice and return earned, on the register itself. The figures are the profit reports' own
+ *  (reports/mis/profit.ts), so the register and Profitability always agree. A return takes back its profit. */
+const PROFIT_TYPES = ['sales_invoice', 'credit_note']
+const waits = (a: Agg) => a.lines > 0 && a.uncostedLines === a.lines
+const profitCells = (a?: Agg) => !a ? { cost: null, gp: null, margin: null } : { _agg: a, ...(waits(a) ? { cost: null, gp: null, margin: null, _waits: true } : { cost: a.cost, gp: a.gp, margin: marginOf(a) }) }
+const sumAgg = (rows: Row[]) => { const s = emptyAgg(); for (const x of rows) { const a = x._agg as Agg | undefined; if (a) { s.cost += a.cost; s.gp += a.gp; s.costedNet += a.costedNet; s.uncostedLines += a.uncostedLines } } return s }
+const pctText = (m: number | null) => m === null ? '' : `${(m * 100).toFixed(1)}%`
 
 const n = (s: string | number | null | undefined) => Number(s ?? 0)
 const qs = (o: Record<string, string>) => Object.fromEntries(Object.entries(o).filter(([, v]) => v)) as Record<string, string>
@@ -178,49 +187,68 @@ function RegisterView({ side, type, mine, from, to, setFrom, setTo }: { side: Re
   const linkList = (ls: SRegLink[]) => ls.map(l => `${t(TYPE_NAME[l.type] ?? l.type)} ${l.docNo}`)
   const linkText = (ls: SRegLink[]) => linkList(ls).join(', ')
   const open = (x: { type: string; id: string; source: SRegLink[] }) => { const s = panelOf(x.type, x.id, x); if (s) openDrawer(s as Parameters<typeof openDrawer>[0]) }
-  const rows: Row[] = docs.map(x => ({ _id: `${x.type}:${x.id}`, _type: x.type, _doc: x, type: t(TYPE_NAME[x.type] ?? x.type), no: x.docNo, date: x.date, party: x.partyName, branch: x.branchName, wh: x.whName,
+  // what each invoice and return earned: only for a role that may see cost, and only where every document listed is one of these
+  const profit = side === 'sales' && prices && !costRestricted(idx.data) && (main || PROFIT_TYPES.includes(type))
+  const earned = useMemo(() => {
+    const m = new Map<string, ProfitLine[]>()
+    if (profit) for (const l of profitLines(idx)) { const k = l.kind === 'return' ? `credit_note:${l.id.slice(0, l.id.lastIndexOf('#'))}` : `sales_invoice:${l.invoiceId}`; const a = m.get(k); if (a) a.push(l); else m.set(k, [l]) }
+    return m
+  }, [profit, idx])
+  const profitOfDoc = (k: string) => { const ls = earned.get(k); return profitCells(ls && totalProfit(ls)) }
+  const rows: Row[] = docs.map(x => ({ ...(profit ? profitOfDoc(`${x.type}:${x.id}`) : {}), _id: `${x.type}:${x.id}`, _type: x.type, _doc: x, type: t(TYPE_NAME[x.type] ?? x.type), no: x.docNo, date: x.date, party: x.partyName, branch: x.branchName, wh: x.whName,
     person: x.personName, cc: x.costCentre ?? '', ref: x.ref, status: statusOf(x), cur: x.currency ?? '', net: x.net === null ? null : n(x.net), vat: x.vat === null ? null : n(x.vat), total: x.total === null ? null : n(x.total),
     settled: x.settled === null ? null : n(x.settled), balance: x.balance === null ? null : n(x.balance), source: linkText(x.source), next: linkText(x.next) }))
-  const lines: Row[] = (r?.lines ?? []).filter(l => !kept || kept.has(`${l.type}:${l.id}`)).map((l, i) => ({ _id: `${l.type}:${l.id}:${l.lineNo}:${i}`, _type: l.type, _docId: l.id, type: t(TYPE_NAME[l.type] ?? l.type), no: l.docNo, date: l.date, party: l.partyName, branch: l.branchName, cc: l.costCentre ?? '',
+  // a line of the register is the profit line of the same item, quantity and amount on that document
+  const used = new Set<string>()
+  const profitOfLine = (l: SDocRegister['lines'][number]) => {
+    const free = (earned.get(`${l.type}:${l.id}`) ?? []).filter(x => !used.has(x.id) && x.sku === (l.sku || ''))
+    const hit = free.find(x => Math.abs(x.qty - n(l.qty)) < 0.0001 && Math.abs(x.net - n(l.net)) < 0.01) ?? free[0]
+    if (hit) used.add(hit.id)
+    return profitCells(hit && totalProfit([hit]))
+  }
+  const lines: Row[] = (r?.lines ?? []).filter(l => !kept || kept.has(`${l.type}:${l.id}`)).map((l, i) => ({ ...(profit ? profitOfLine(l) : {}), _id: `${l.type}:${l.id}:${l.lineNo}:${i}`, _type: l.type, _docId: l.id, type: t(TYPE_NAME[l.type] ?? l.type), no: l.docNo, date: l.date, party: l.partyName, branch: l.branchName, cc: l.costCentre ?? '',
     sku: l.sku, item: l.item, qty: l.qty === null ? null : n(l.qty), uom: l.uom, rate: l.rate === null ? null : n(l.rate), discount: l.discount === null ? null : n(l.discount), net: l.net === null ? null : n(l.net) }))
   const href = (x: SDocRegRow) => { const s = panelOf(x.type, x.id, x); return s && typeof location !== 'undefined' ? panelHref(s as never, { href: location.href, hash: location.hash }) : null }
   const money = (c: Col): Col => ({ ...c, type: 'aed', total: !!type })
+  const profitCols: Col[] = profit ? [
+    { key: 'cost', label: 'Cost', type: 'aed', total: true, title: tAttr('Cost of the goods that went out') },
+    { key: 'gp', label: 'Gross profit', type: 'aed', total: true, cls: 'reg-gp', render: x => x._waits ? <span className="muted">{t('Not costed yet')}</span> : x.gp === null ? <span className="muted">—</span> : <span className={n(x.gp as number) < -0.004 ? 'neg' : undefined}>{fmtAED(n(x.gp as number))}</span>, value: x => (x.gp ?? '') as number },
+    { key: 'margin', label: 'Margin %', type: 'pct', total: true, totalFn: rs => marginOf(sumAgg(rs)) ?? ('' as unknown as number) },
+  ] : []
   const cols: Col[] = [
     { key: 'no', label: 'Number', sticky: true, card: 'title', render: x => { const d = x._doc as SDocRegRow; const h = href(d)
       return h ? <a className="link" href={h} onClick={e => { if (!e.ctrlKey && !e.metaKey && !e.shiftKey && e.button === 0) { e.preventDefault(); e.stopPropagation(); open(d) } }} data-testid="reg-doc-link">{d.docNo}</a> : d.docNo }, value: x => String(x.no) },
     ...(many ? [{ key: 'type', label: 'Type' } as Col] : []),
     { key: 'date', label: 'Date', type: 'date' },
-    { key: 'party', label: side === 'sales' ? 'Customer' : 'Supplier', noProfile: true, card: 'party' },
-    { key: 'branch', label: 'Branch' }, { key: 'wh', label: 'Warehouse', defaultHidden: true },
+    { key: 'party', label: side === 'sales' ? 'Customer' : 'Supplier', noProfile: true, card: 'party', cls: 'reg-name' },
+    { key: 'branch', label: 'Branch' }, { key: 'wh', label: 'Warehouse', defaultHidden: true, cls: 'reg-name' },
     { key: 'person', label: side === 'sales' ? 'Salesperson' : 'Buyer' },
     { key: 'cc', label: 'Cost centre' },
     { key: 'ref', label: 'Reference' },
     { key: 'status', label: 'Status', card: 'status', render: x => x.status ? <StatusBadge status={String(x.status)} /> : <span className="muted">—</span>, value: x => said(String(x.status ?? '')) },
-    ...(prices ? [{ key: 'cur', label: 'Currency', defaultHidden: true } as Col, money({ key: 'net', label: 'Net (before VAT)' }), money({ key: 'vat', label: 'VAT' }), { ...money({ key: 'total', label: 'Total incl. VAT' }), card: 'amount' } as Col,
+    ...(prices ? [{ key: 'cur', label: 'Currency', defaultHidden: true } as Col, money({ key: 'net', label: 'Net (before VAT)' }), ...profitCols, money({ key: 'vat', label: 'VAT' }), { ...money({ key: 'total', label: 'Total incl. VAT' }), card: 'amount' } as Col,
       money({ key: 'settled', label: side === 'sales' ? 'Received or settled' : 'Paid or settled' }), money({ key: 'balance', label: 'Balance' })] : []),
     { key: 'source', label: 'From', render: x => <MoreCell list={linkList((x._doc as SDocRegRow).source)} testid={`reg-from-${x.no}`} /> },
     { key: 'next', label: 'Next documents', render: x => <MoreCell list={linkList((x._doc as SDocRegRow).next)} testid={`reg-next-${x.no}`} /> },
   ]
   const lineCols: Col[] = [
     { key: 'no', label: 'Number', sticky: true }, ...(many ? [{ key: 'type', label: 'Type' } as Col] : []), { key: 'date', label: 'Date', type: 'date' },
-    { key: 'party', label: side === 'sales' ? 'Customer' : 'Supplier', noProfile: true }, { key: 'sku', label: 'Item code', noProfile: true }, { key: 'item', label: 'Item', wrap: true, cls: 'reg-line-text' },
+    { key: 'party', label: side === 'sales' ? 'Customer' : 'Supplier', noProfile: true, cls: 'reg-name' }, { key: 'sku', label: 'Item code', noProfile: true }, { key: 'item', label: 'Item', wrap: true, cls: 'reg-line-text' },
     { key: 'qty', label: 'Quantity', type: 'qty' }, { key: 'uom', label: 'Unit' }, { key: 'cc', label: 'Cost centre', wrap: true, cls: 'reg-line-text' },
-    ...(prices ? [{ key: 'rate', label: 'Rate', type: 'rate' } as Col, { key: 'discount', label: 'Discount', type: 'aed', total: true } as Col, { key: 'net', label: 'Net', type: 'aed', total: !!type } as Col] : []),
+    ...(prices ? [{ key: 'rate', label: 'Rate', type: 'rate' } as Col, { key: 'discount', label: 'Discount', type: 'aed', total: true } as Col, { key: 'net', label: 'Net', type: 'aed', total: !!type } as Col, ...profitCols] : []),
   ]
-  // the profitability report opens on the customer, salesperson and item chosen here
-  const sm = idx.data.salesmen?.find(x => x.id === person)
-  const profitOf: ProfitWhere[] = [...(party ? [{ field: 'customerId' as const, value: party, label: parties.find(p => p.id === party)?.name ?? party }] : []),
-    ...(sm ? [{ field: 'salesmanId' as const, value: sm.id, label: sm.name }] : []), ...(sku ? [{ field: 'sku' as const, value: sku, label: `${sku} ${idx.items.get(sku)?.name ?? ''}` }] : [])]
   const title = TITLE[side]
   const typeLabel = main && many ? MAIN_LABEL[side] : type ? r?.types.find(x => x.id === (main ? asked : type))?.label ?? '' : 'All documents'
   const sub = `${fmtDate(from)} to ${fmtDate(to)} · ${t(typeLabel)}${party ? ` · ${parties.find(p => p.id === party)?.name ?? ''}` : ''}${branch ? ` · ${idx.branches.get(branch)?.name ?? ''}` : ''}${prices ? ' · amounts in base currency, returns negative' : ''}`
+  const profitHead = profit ? `<th class="n">${esc(t('Cost'))}</th><th class="n">${esc(t('Gross profit'))}</th><th class="n">${esc(t('Margin %'))}</th>` : ''
+  const profitTd = (x: { cost: number | null; gp: number | null; margin: number | null; wait?: boolean }) => !profit ? '' : `<td class="n">${x.cost === null ? '' : aed(x.cost)}</td><td class="n">${x.wait ? esc(t('Not costed yet')) : x.gp === null ? '' : aed(x.gp)}</td><td class="n">${pctText(x.margin)}</td>`
   const printRows = (list: Row[]) => printHtml(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(title[0])}</title><style>${STYLE(docColour(idx.data.company))} .grand td{font-weight:700;border-top:2px solid #111827}</style></head><body>
     ${header(idx.data, title)}<p class="m" style="margin:10px 0">${esc(sub)}</p>
-    <table><thead><tr><th>Number</th>${many ? '<th>Type</th>' : ''}<th>Date</th><th>${side === 'sales' ? 'Customer' : 'Supplier'}</th><th>Branch</th><th>Cost centre</th><th>Reference</th><th>Status</th>${prices ? '<th class="n">Net (before VAT)</th><th class="n">VAT</th><th class="n">Total incl. VAT</th><th class="n">Balance</th>' : ''}</tr></thead><tbody>
-    ${list.map(x => `<tr><td>${esc(String(x.no))}</td>${many ? `<td>${esc(String(x.type))}</td>` : ''}<td>${dmy(String(x.date))}</td><td>${esc(String(x.party ?? ''))}</td><td>${esc(String(x.branch ?? ''))}</td><td>${esc(String(x.cc ?? ''))}</td><td>${esc(String(x.ref ?? ''))}</td><td>${esc(said(String(x.status ?? '')))}</td>${prices ? `<td class="n">${x.net === null ? '' : aed(n(x.net as number))}</td><td class="n">${x.vat === null ? '' : aed(n(x.vat as number))}</td><td class="n">${x.total === null ? '' : aed(n(x.total as number))}</td><td class="n">${x.balance === null ? '' : aed(n(x.balance as number))}</td>` : ''}</tr>`).join('')}
+    <table><thead><tr><th>Number</th>${many ? '<th>Type</th>' : ''}<th>Date</th><th>${side === 'sales' ? 'Customer' : 'Supplier'}</th><th>Branch</th><th>Cost centre</th><th>Reference</th><th>Status</th>${prices ? `<th class="n">Net (before VAT)</th>${profitHead}<th class="n">VAT</th><th class="n">Total incl. VAT</th><th class="n">Balance</th>` : ''}</tr></thead><tbody>
+    ${list.map(x => `<tr><td>${esc(String(x.no))}</td>${many ? `<td>${esc(String(x.type))}</td>` : ''}<td>${dmy(String(x.date))}</td><td>${esc(String(x.party ?? ''))}</td><td>${esc(String(x.branch ?? ''))}</td><td>${esc(String(x.cc ?? ''))}</td><td>${esc(String(x.ref ?? ''))}</td><td>${esc(said(String(x.status ?? '')))}</td>${prices ? `<td class="n">${x.net === null ? '' : aed(n(x.net as number))}</td>${profitTd({ cost: x.cost as number | null, gp: x.gp as number | null, margin: x.margin as number | null, wait: !!x._waits })}<td class="n">${x.vat === null ? '' : aed(n(x.vat as number))}</td><td class="n">${x.total === null ? '' : aed(n(x.total as number))}</td><td class="n">${x.balance === null ? '' : aed(n(x.balance as number))}</td>` : ''}</tr>`).join('')}
     </tbody></table>
-    ${prices && r ? `<h3 style="margin-top:14px">${esc(t('Totals by type'))}</h3><table><thead><tr><th>Type</th><th class="n">Documents</th><th class="n">Net (before VAT)</th><th class="n">VAT</th><th class="n">Total incl. VAT</th><th class="n">Balance</th></tr></thead><tbody>${r.types.filter(x => list.some(y => y._type === x.id)).map(x => { const mine = list.filter(y => y._type === x.id); const s = (k: string) => mine.reduce((a, y) => a + n(y[k] as number), 0)
-      return `<tr><td>${esc(t(x.label))}</td><td class="n">${mine.length}</td><td class="n">${aed(s('net'))}</td><td class="n">${aed(s('vat'))}</td><td class="n">${aed(s('total'))}</td><td class="n">${aed(s('balance'))}</td></tr>` }).join('')}</tbody></table>` : ''}
+    ${prices && r ? `<h3 style="margin-top:14px">${esc(t('Totals by type'))}</h3><table><thead><tr><th>Type</th><th class="n">Documents</th><th class="n">Net (before VAT)</th>${profitHead}<th class="n">VAT</th><th class="n">Total incl. VAT</th><th class="n">Balance</th></tr></thead><tbody>${r.types.filter(x => list.some(y => y._type === x.id)).map(x => { const mine = list.filter(y => y._type === x.id); const s = (k: string) => mine.reduce((a, y) => a + n(y[k] as number), 0)
+      return `<tr><td>${esc(t(x.label))}</td><td class="n">${mine.length}</td><td class="n">${aed(s('net'))}</td>${profitTd({ ...sumAgg(mine), margin: marginOf(sumAgg(mine)) })}<td class="n">${aed(s('vat'))}</td><td class="n">${aed(s('total'))}</td><td class="n">${aed(s('balance'))}</td></tr>` }).join('')}</tbody></table>` : ''}
     <div class="foot">${footHtml(idx.data.company.docFooter)} · Prepared in PROfix · printed ${dmy(today())}${PRINT_TAGLINE}</div></body></html>`, 'report')
   const exportCsv = () => {
     if (!r) return
@@ -232,6 +260,7 @@ function RegisterView({ side, type, mine, from, to, setFrom, setTo }: { side: Re
   // the totals follow the status picked here; without one they are the server's own
   const totalOf = (id: string, k: 'net' | 'vat' | 'total' | 'settled' | 'balance') => { const mine = docs.filter(x => x.type === id && x[k] !== null); return mine.length ? String(round2(mine.reduce((a, x) => a + n(x[k]), 0))) : null }
   const types = (r?.types ?? []).filter(x => !type || (main ? mine.includes(x.id) : x.id === type)).map(x => !kept ? x : { ...x, count: docs.filter(y => y.type === x.id).length, net: totalOf(x.id, 'net'), vat: totalOf(x.id, 'vat'), total: totalOf(x.id, 'total'), settled: totalOf(x.id, 'settled'), balance: totalOf(x.id, 'balance') })
+  const all = sumAgg(rows), later = rows.filter(x => (x._agg as Agg | undefined)?.uncostedLines).length
   const money2 = (k: 'net' | 'vat' | 'total' | 'balance') => types.reduce((a, x) => a + n(x[k]), 0)
   return (
     <div data-testid="doc-register" data-side={side}>
@@ -240,10 +269,11 @@ function RegisterView({ side, type, mine, from, to, setFrom, setTo }: { side: Re
         : 'Purchase bills and purchase returns in the period, returns negative. Click All for every purchase document.') : side === 'sales'
         ? 'Every enquiry, quotation, order, delivery note, invoice, return and receipt in the period on one page, with where each came from and what followed. Click a number to open it; open it in a new tab with the middle button.'
         : 'Every material request, RFQ, order, goods receipt, bill, return, landed cost and payment in the period on one page, with where each came from and what followed. Click a number to open it; open it in a new tab with the middle button.'}</span>}
-        actions={<>{side === 'sales' && prices && <SalesProfitBtn from={from} to={to} where={profitOf} />}<Btn icon={<Printer size={16} />} onClick={() => printRows(rows)} disabled={!r} data-testid="reg-print">Print or PDF</Btn>{exportBtn}</>} />
-      {r && prices && <div className="kpis kpis-4" data-testid="reg-kpis">
+        actions={<><Btn icon={<Printer size={16} />} onClick={() => printRows(rows)} disabled={!r} data-testid="reg-print">Print or PDF</Btn>{exportBtn}</>} />
+      {r && prices && <div className={cx('kpis', profit ? 'reg-kpis-5' : 'kpis-4')} data-testid="reg-kpis">
         <Kpi label="Documents" value={String(rows.length)} sub={type ? t(typeLabel) : tCount(types.filter(x => x.count).length, 'type', 'types')} icon={<BookOpen size={18} />} />
         <Kpi label="Net" value={type ? fmtAEDShort(money2('net')) : '—'} sub={type ? t('Before VAT') : t('Pick a type for its totals')} icon={<Receipt size={18} />} />
+        {profit && <Kpi testid="reg-kpi-profit" label="Gross profit" value={fmtAEDShort(all.gp)} sub={marginOf(all) === null ? t('Before VAT') : tf('{pct} margin', { pct: pctText(marginOf(all)) })} tone={all.gp < -0.004 ? 'red' : 'green'} icon={<TrendingUp size={18} />} />}
         <Kpi label="VAT" value={type ? fmtAEDShort(money2('vat')) : '—'} sub={type ? t('On these documents') : t('Totals by type are below')} icon={<Scale size={18} />} />
         <Kpi label="Balance" value={type ? fmtAEDShort(money2('balance')) : '—'} sub={type ? (side === 'sales' ? t('Still to receive or apply') : t('Still to pay or apply')) : t('Totals by type are below')} tone={type && money2('balance') ? 'amber' : 'green'} icon={<Wallet size={18} />} />
       </div>}
@@ -265,19 +295,20 @@ function RegisterView({ side, type, mine, from, to, setFrom, setTo }: { side: Re
       </div></SlideBar>
       {err && <p className="field-error" data-testid="reg-error">{err}</p>}
       {r?.truncated && <p className="muted small" data-testid="reg-truncated">{t('Only the latest 5,000 documents are listed. Narrow the dates or filters to see the rest.')}</p>}
+      {profit && later > 0 && <p className="muted small" data-testid="reg-uncosted">{tf('{n} not costed yet: the goods have not gone out, so these sales are left out of gross profit and margin.', { n: tCount(later, 'document', 'documents') })}</p>}
       {!detail ? <>
         <SelectBar sel={sel} shown={rows as never} matching={rows as never} noun={['document', 'documents']} testid="reg-sel">
           <Btn size="sm" icon={<Printer size={14} />} onClick={() => printRows(ticked)} data-testid="reg-sel-print">Print or PDF selected</Btn>
           <Btn size="sm" onClick={() => exportSelectedCsv(cols, ticked, title[0])} data-testid="reg-sel-export">Export selected</Btn>
         </SelectBar>
-        <div className="card table-card" data-testid="reg-table"><DataTable rows={rows} select={sel} onRowClick={x => open(x._doc as SDocRegRow)} cols={cols}
+        <div className="card table-card reg-fit" data-testid="reg-table"><DataTable rows={rows} select={sel} onRowClick={x => open(x._doc as SDocRegRow)} cols={cols}
           empty={r || err ? <EmptyState title="No documents">{t('Nothing matches these dates and filters.')}</EmptyState> : 'Loading…'} /></div>
-      </> : <div className="card table-card" data-testid="reg-lines"><DataTable rows={lines} onRowClick={x => { const d = r?.rows.find(y => y.type === x._type && y.id === x._docId); if (d) open(d) }} cols={lineCols}
+      </> : <div className="card table-card reg-fit" data-testid="reg-lines"><DataTable rows={lines} onRowClick={x => { const d = r?.rows.find(y => y.type === x._type && y.id === x._docId); if (d) open(d) }} cols={lineCols}
         empty={r || err ? <EmptyState title="No lines">{t('Nothing matches these dates and filters.')}</EmptyState> : 'Loading…'} /></div>}
       {r && prices && !detail && <div className="card" style={{ marginTop: 12 }} data-testid="reg-type-totals">
         <h3 className="card-note">{t('Totals by type')}</h3>
-        <DataTable rows={types.map(x => ({ _id: x.id, type: t(x.label), count: x.count, net: x.net === null ? null : n(x.net), vat: x.vat === null ? null : n(x.vat), total: x.total === null ? null : n(x.total), settled: x.settled === null ? null : n(x.settled), balance: x.balance === null ? null : n(x.balance) }))}
-          cols={[{ key: 'type', label: 'Type' }, { key: 'count', label: 'Documents', type: 'num' }, { key: 'net', label: 'Net (before VAT)', type: 'aed' }, { key: 'vat', label: 'VAT', type: 'aed' }, { key: 'total', label: 'Total incl. VAT', type: 'aed' },
+        <DataTable rows={types.map(x => ({ ...(profit ? (a => ({ cost: a.cost, gp: a.gp, margin: marginOf(a) }))(sumAgg(rows.filter(y => y._type === x.id))) : {}), _id: x.id, type: t(x.label), count: x.count, net: x.net === null ? null : n(x.net), vat: x.vat === null ? null : n(x.vat), total: x.total === null ? null : n(x.total), settled: x.settled === null ? null : n(x.settled), balance: x.balance === null ? null : n(x.balance) }))}
+          cols={[{ key: 'type', label: 'Type' }, { key: 'count', label: 'Documents', type: 'num' }, { key: 'net', label: 'Net (before VAT)', type: 'aed' }, ...(profit ? [{ key: 'cost', label: 'Cost', type: 'aed' }, { key: 'gp', label: 'Gross profit', type: 'aed' }, { key: 'margin', label: 'Margin %', type: 'pct' }] as Col[] : []), { key: 'vat', label: 'VAT', type: 'aed' }, { key: 'total', label: 'Total incl. VAT', type: 'aed' },
             { key: 'settled', label: side === 'sales' ? 'Received or settled' : 'Paid or settled', type: 'aed' }, { key: 'balance', label: 'Balance', type: 'aed' }]} compact />
         <p className="muted small card-note">{t(main ? 'Returns are negative, so the figures at the top are net of what came back.' : 'Each type is totalled on its own: an order and the invoice made from it are the same sale, so the types are not added together. Returns and credit notes are negative.')} {t(side === 'sales' ? 'Received or settled on an invoice counts receipts, customer advances set against it and credit notes.' : 'Paid or settled on a bill counts payments and supplier advances set against it.')}</p>
       </div>}
