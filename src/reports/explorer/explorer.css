@@ -52,6 +52,10 @@
 .xp-sheet .page-header:has(> .fs-tabs-row) { display: block !important; margin: 0 0 10px; padding: 0; border: 0; background: none; box-shadow: none; }
 .xp-sheet .fs-page .page-header > :is(div:first-child, .page-actions) { display: none !important; }
 .xp-sheet .fs-tabs-row { margin: 0; }
+/* a report whose dates stand in its page's heading (Daily Sales, Cash Sales Collection, Supplier Scorecards) keeps them as its filters */
+.xp-sheet .page-header:not(:has(> .fs-tabs-row)):has(> .page-actions :is(input[type="date"], [data-testid="sc-period"])) { display: flex !important; margin: 0 0 10px; padding: 10px 12px; min-height: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); box-shadow: none; }
+.xp-sheet .page-header:has(> .page-actions :is(input[type="date"], [data-testid="sc-period"])) > div:first-child { display: none; }
+.xp-sheet .page-header:has(> .page-actions :is(input[type="date"], [data-testid="sc-period"])) > .page-actions { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: flex-start; gap: 10px 12px; margin: 0; width: 100%; }
 /* a heading over nothing once its chart is gone, and the boxes for picking rows */
 .xp-sheet .mis-table:not(:has(.dt, table, p, button)), .xp-sheet :is(th, td):has(> input[type="checkbox"]) { display: none !important; }
 /* a figure that can be typed on the report's own screen (a budget) only reads here */

@@ -35,7 +35,7 @@ test('1: on a phone the open footer folds the "Can\'t delete" reason until Why? 
 test('2a: Insights reads business type and top category from the profit facts, as Profitability does', () => {
   const src = read('src/reports/Insights.tsx')
   assert.match(src, /import \{ facts as profitFacts \} from '\.\/home\/data'/)
-  assert.match(src, /filterLines\(profitFacts\(idx\), \{ from, to: t, branch \}\)/)
+  assert.match(src, /filterLines\(profitFacts\(idx\), \{ from, to, branch \}\)/)
   assert.match(src, /pgroup\(pl, l => l\.businessType\)/)
   assert.match(src, /pgroup\(pl, l => l\.category\)\.filter\(r => r\.costedNet\)\.sort\(\(a, b\) => b\.gp - a\.gp\)\[0\]/)
   assert.doesNotMatch(src, /from '\.\.\/lib\/salesperf'/)

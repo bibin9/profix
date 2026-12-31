@@ -32,6 +32,9 @@ html.dark main.content:has(> .page-anim > .hd) { background: #0E1626; }
 .hd .hd-head .scope select option, .hd-period select option { color: #17243B; }
 .hd-period { display: inline-flex; align-items: center; gap: 6px; }
 .hd-period span { color: #C9D5E8; }
+/* 31 Dec: Custom dates in the header, as the Period list beside them */
+.hd-custom input { background: rgba(255, 255, 255, .12); border: 1px solid rgba(255, 255, 255, .28); color: #fff; color-scheme: dark; border-radius: 999px; padding: 4px 10px; min-height: 32px; height: auto; }
+.hd-custom { color: #C9D5E8; }
 .hd-period select { background: rgba(255, 255, 255, .12); border: 1px solid rgba(255, 255, 255, .28); color: #fff; border-radius: 999px; padding: 4px 10px; font-weight: 600; min-height: 32px; }
 .hd-dates { color: #fff; font-weight: 600; }
 .hd-refresh { display: inline-flex; align-items: center; gap: 6px; }
@@ -587,6 +590,7 @@ html.dark .hd-checks li > svg { color: #5BC48E; } html.dark .hd-checks li.bad > 
   .hd-calm .hd-context .scope select { min-width: 0; width: 100%; max-width: 100%; text-overflow: ellipsis; }
   .hd-calm .hd-period span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .hd-calm .hd-period select { min-height: 44px; }
+  .hd-calm .hd-custom { grid-column: 1 / -1; }
   .hd-calm .hd-refresh { grid-column: 1 / -1; justify-content: space-between; }
   .hd-calm .hd-customize { padding: 6px 4px; margin-inline-start: auto; }
   .hd-calm .hd-context .scope { display: flex; flex-wrap: nowrap; align-items: center; min-height: 44px; }

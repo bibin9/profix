@@ -4,6 +4,7 @@
  * and a widget the role may not see is skipped however the layout was saved. */
 import { SERVER, api } from '../../lib/server'
 import type { HomePeriod } from './data'
+import { isCustomPeriod } from '../../lib/customPeriod'
 
 export type Starter = 'owner' | 'finance' | 'sales' | 'warehouse' | 'hr'
 export type Size = 's' | 'm' | 'l' | 'xl'
@@ -101,7 +102,7 @@ export function normaliseLayout(raw: unknown, fallback: Starter): HomeLayout {
     const id = typeof k === 'string' ? k : k?.id; if (!id || kids.has(id)) return []
     kids.add(id); return [{ id, ...(typeof k === 'object' && THEMES.includes(k.theme!) && k.theme !== 'auto' ? { theme: k.theme } : {}), ...(typeof k === 'object' && k.hidden ? { hidden: true } : {}) }]
   })
-  return { v: 1, starter, period: PERIODS.includes(r.period!) ? r.period! : '30d', kpis, widgets }
+  return { v: 1, starter, period: PERIODS.includes(r.period!) || isCustomPeriod(r.period) ? r.period! : '30d', kpis, widgets }
 }
 /** Moves an entry one place earlier or later (the keyboard alternative to dragging). */
 export function moveBy<T>(list: T[], i: number, by: number): T[] {

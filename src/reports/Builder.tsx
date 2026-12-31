@@ -18,7 +18,7 @@ import { SavedReports } from './SavedReports'
 import { findReports } from '../lib/reportSearch'
 import { DataTable, toCsv, type Col, type Sort } from '../components/DataTable'
 import { Btn, EmptyState, Modal, PageHeader, Section } from '../components/ui'
-import { downloadText, fmtAED, fmtAEDShort, fmtQty, today, uid, cx } from '../lib/util'
+import { downloadText, fmtAED, fmtAEDShort, fmtDate, fmtQty, today, uid, cx } from '../lib/util'
 import { useChartMotion } from '../lib/motion'
 import { ReportViz } from './rx/ReportViz'
 import { aboutField, BUILDER_KEY as KEY, builderStart, groupableOf, LIBRARY, withKind, MATRIX_MAX_COLS, MONTHS, presetOpens, reportsInGroup, SOURCES, openReport, READY_KEY, isNumeric, runSpec, sourceById, sourceFor, type BuilderSpec, type Cond, type Field, type LibEntry, type Op, type Row, type Source } from './reportBuilder'
@@ -110,7 +110,7 @@ export function ReportBuilder() {
   const values = numCols.filter(f => spec.columns.includes(f.key) && (!spec.sumCols?.length || spec.sumCols.includes(f.key))).map(f => f.key)
   const sorts = [spec.sort, spec.sort2].filter(Boolean) as { key: string; dir: 'asc' | 'desc' }[]
 
-  const setSource = (id: string) => setSpec(() => ({ ...blank(id), from: spec.from, to: spec.to }))
+  const setSource = (id: string) => setSpec(() => ({ ...blank(id), from: sourceById(id)?.period === 'asOf' ? undefined : spec.from, to: spec.to }))
   const toggleCol = (k: string, on: boolean) => setSpec(s => ({ ...s, columns: on ? (s.columns.includes(k) ? s.columns : [...s.columns, k]) : s.columns.filter(c => c !== k) }))
   const setCond = (i: number, patch: Partial<Cond>) => setSpec(s => ({ ...s, conds: s.conds.map((c, k) => k === i ? { ...c, ...patch } : c) }))
   const setLevels = (ls: string[]) => setSpec(s => ({ ...s, groupBy: ls[0] ?? '', thenBy: ls.slice(1), chart: ls[0] ? (s.chart === 'none' && !s.groupBy ? (ls[0] === 'month' ? 'line' : 'bar') : s.chart) : 'none', detail: ls[0] ? s.detail : false }))
@@ -147,7 +147,7 @@ export function ReportBuilder() {
   const title = spec.name || (spec.id ? 'Saved report' : `${src.label} report`)
   const fileName = (spec.name || src.label).replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '')
   const exportCsv = () => { downloadText(`${fileName}-${today()}.csv`, toCsv(tableCols, tableRows)); toast('ok', `Exported ${tableRows.length} rows to CSV. It opens in Excel.`) }
-  const subtitle = `${src.label}${spec.from || spec.to ? ` · ${spec.from ?? '…'} to ${spec.to ?? '…'}` : ''}${spec.conds.length ? ' · ' + spec.conds.map(c => `${fmap.get(c.field)?.label} ${OPS.find(o => o.op === c.op)?.label} ${c.value || (c.op === '=' || c.op === '!=' ? noName(fmap.get(c.field)?.label ?? '') : '')}`).join(', ') : ''}`
+  const subtitle = `${src.label}${src.period === 'asOf' ? (spec.to ? ` · ${tAria('As of')} ${fmtDate(spec.to)}` : '') : spec.from || spec.to ? ` · ${spec.from ?? '…'} to ${spec.to ?? '…'}` : ''}${spec.conds.length ? ' · ' + spec.conds.map(c => `${fmap.get(c.field)?.label} ${OPS.find(o => o.op === c.op)?.label} ${c.value || (c.op === '=' || c.op === '!=' ? noName(fmap.get(c.field)?.label ?? '') : '')}`).join(', ') : ''}`
   const exportXlsx = () => { downloadBytes(`${fileName}-${today()}.xlsx`, tableXlsx(title, [`${idx.data.company.legalName} · ${title}`, subtitle, `Printed ${today()} · Values in AED`], table)); toast('ok', `Exported ${tableRows.length} rows to Excel.`) }
   // the formatted Excel and the CSV of this table go to the one Export button (9 Dec 2026)
   const files = tableRows.length ? { excel: exportXlsx, csv: exportCsv } : {}
@@ -269,7 +269,8 @@ export function ReportBuilder() {
       <section className={cx('rb-step', openSteps.includes(2) && 'open')} data-testid="rb-step-2">
         {stepHead(2, 'Filter options')}
         {openSteps.includes(2) && <div id="rb-step-2" className="rb-step-body">
-          {src.dateField && <div className="rb-s-dates">
+          {src.period === 'asOf' && <div className="rb-s-dates"><AsOfDay spec={spec} onChange={p => setSpec(s2 => ({ ...s2, ...p }))} testid="rb-s" /></div>}
+          {(src.dateField || src.period === 'range') && <div className="rb-s-dates">
             <label className="field"><FieldLabel text="From" /><input type="date" value={spec.from ?? ''} max={spec.to} onChange={e => setSpec(s2 => ({ ...s2, from: e.target.value || undefined }))} data-testid="rb-s-from" /></label>
             <label className="field"><FieldLabel text="To" /><input type="date" value={spec.to ?? ''} min={spec.from} onChange={e => setSpec(s2 => ({ ...s2, to: e.target.value || undefined }))} data-testid="rb-s-to" /></label>
             <DateSlicer from={spec.from ?? ''} to={spec.to ?? ''} onChange={(a, b) => setSpec(s2 => ({ ...s2, from: a || undefined, to: b || undefined }))} /></div>}
@@ -375,7 +376,8 @@ export function ReportBuilder() {
             <select value={spec.id} onChange={e => { const r = saved.find(x => x.id === e.target.value); if (r) setSpec(() => r) }} data-testid="rb-open">
               <option value="">{tAria('Choose…')}</option>{saved.filter(r => sources.some(s => s.id === r.source)).map(r => <option key={r.id} value={r.id}>{r.name}{r.visibility === 'private' ? ' (only me)' : ''}</option>)}
             </select></label>}
-          {src.dateField && <div className="rb-dates">
+          {src.period === 'asOf' && <div className="rb-dates"><AsOfDay spec={spec} onChange={p => setSpec(s2 => ({ ...s2, ...p }))} testid="rb" /></div>}
+          {(src.dateField || src.period === 'range') && <div className="rb-dates">
             <label className="field"><FieldLabel text="From" /><input type="date" value={spec.from ?? ''} onChange={e => setSpec(s => ({ ...s, from: e.target.value || undefined }))} data-testid="rb-from" /></label>
             <label className="field"><FieldLabel text="To" /><input type="date" value={spec.to ?? ''} onChange={e => setSpec(s => ({ ...s, to: e.target.value || undefined }))} data-testid="rb-to" /></label>
             <DateSlicer from={spec.from ?? ''} to={spec.to ?? ''} onChange={(a, b) => setSpec(s2 => ({ ...s2, from: a || undefined, to: b || undefined }))} />
@@ -485,10 +487,11 @@ export function ReportBuilder() {
             </details>}
           </div>}
 
+          {src.period && src.periodNote && (spec.from || spec.to) && <p className="muted small no-print" data-testid="rb-period-note">{tAria(src.periodNote)}</p>}
           {src.newest && <NewestNote list={src.newest} held={new Set(src.rows(idx).map(r => r._open?.id)).size} />}
           <div className="chips" role="group" aria-label={tAria('Applied filters')} id="rb-result">
             <span className="chip">{src.label}</span>
-            {(spec.from || spec.to) && <span className="chip">{spec.from ?? '…'} – {spec.to ?? '…'}<button aria-label={tAria('Clear dates')} onClick={() => setSpec(s => ({ ...s, from: undefined, to: undefined }))}><X size={13} /></button></span>}
+            {(spec.from || spec.to) && <span className="chip">{src.period === 'asOf' ? `${tAria('As of')} ${fmtDate(spec.to!)}` : <>{spec.from ?? '…'} – {spec.to ?? '…'}</>}<button aria-label={tAria('Clear dates')} onClick={() => setSpec(s => ({ ...s, from: undefined, to: undefined }))}><X size={13} /></button></span>}
             {spec.conds.filter(c => c.value !== '' || c.op === '=' || c.op === '!=').map((c, i) => <span key={i} className="chip chip-teal">{fmap.get(c.field)?.label} {OPS.find(o => o.op === c.op)?.label} {c.value || noName(fmap.get(c.field)?.label ?? '')}</span>)}
             {gField && <span className="chip">Grouped by {out.levels.map(l => l.label).join(' › ')}{spec.detail ? ', detailed' : ''}</span>}
             {out.matrix && <span className="chip" data-testid="rb-matrix-chip">{tf('Matrix: {rows} by {cols}', { rows: out.matrix.rows.label, cols: out.matrix.cols.label })}</span>}
@@ -654,6 +657,12 @@ export function ReportLibrary() {
   )
 }
 
+/** One day for a report of how things stood (stock): empty is today. */
+function AsOfDay({ spec, onChange, testid }: { spec: BuilderSpec; onChange: (p: Partial<BuilderSpec>) => void; testid: string }) {
+  const set = (d: string) => onChange({ from: undefined, to: d && d < today() ? d : undefined })
+  return <><label className="field"><FieldLabel text="As of" /><input type="date" value={spec.to ?? today()} max={today()} onChange={e => set(e.target.value)} data-testid={`${testid}-asof`} /></label>
+    <DateSlicer from={spec.to ?? today()} onChange={set} /></>
+}
 /** Who and what a report can be narrowed to while reading it. */
 const READ_BY = ['customer', 'supplier', 'party', 'name', 'salesman', 'owner', 'employee', 'item', 'items', 'brand', 'brands', 'category', 'warehouse', 'branch']
 /** 29 Dec (Delmon's required reports): the dates and the customer, supplier, item, brand and salesman of a finished report,
@@ -661,14 +670,15 @@ const READ_BY = ['customer', 'supplier', 'party', 'name', 'salesman', 'owner', '
 function ReadFilters({ src, spec, rows, onChange }: { src: Source; spec: BuilderSpec; rows: () => Row[]; onChange: (p: Partial<BuilderSpec>) => void }) {
   const fields = READ_BY.map(k => src.fields.find(f => f.key === k)).filter((f): f is Field => !!f)
   const all = useMemo(rows, [src]) // eslint-disable-line react-hooks/exhaustive-deps
-  if (!src.dateField && !fields.length) return null
+  if (!src.dateField && !src.period && !fields.length) return null
   // on a phone the figures come first; Filters above them opens the boxes
   const phone = window.matchMedia('(max-width: 760px)').matches
   const mine = (c: Cond, k: string) => c.field === k && c.op === 'contains'
   const put = (k: string, value: string) => onChange({ conds: value ? (spec.conds.some(c => mine(c, k)) ? spec.conds.map(c => (mine(c, k) ? { ...c, value } : c)) : [...spec.conds, { field: k, op: 'contains', value }]) : spec.conds.filter(c => !mine(c, k)) })
   return (
     <SlideBar testid="rb-read" away={phone}><div className="card sr-filters rb-read no-print" data-testid="rb-read">
-      {src.dateField && <>
+      {src.period === 'asOf' && <AsOfDay spec={spec} onChange={onChange} testid="rb-r" />}
+      {(src.dateField || src.period === 'range') && <>
         <label className="field"><FieldLabel text="From" /><input type="date" value={spec.from ?? ''} max={spec.to} onChange={e => onChange({ from: e.target.value || undefined })} data-testid="rb-r-from" /></label>
         <label className="field"><FieldLabel text="To" /><input type="date" value={spec.to ?? ''} min={spec.from} onChange={e => onChange({ to: e.target.value || undefined })} data-testid="rb-r-to" /></label>
         <DateSlicer from={spec.from ?? ''} to={spec.to ?? ''} onChange={(a, b) => onChange({ from: a || undefined, to: b || undefined })} /></>}

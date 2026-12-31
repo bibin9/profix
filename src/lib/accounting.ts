@@ -569,7 +569,7 @@ export function receiveCustomer(d: Data, invoiceId: string, amount: number, bank
 }
 export const recordPayment = (d: Data, invoiceId: string, amount: number) => receiveCustomer(d, invoiceId, amount)
 /** One customer receipt allocated over several invoices: the ones ticked, or the oldest first. */
-export function receiveFromCustomer(d: Data, p: { customerId: string; amount: number; bankAccount: string; date?: string; ref?: string; invoiceIds?: string[]; allocations?: { id: string; amount: number }[] }): Payment {
+export function receiveFromCustomer(d: Data, p: { customerId: string; amount: number; bankAccount: string; date?: string; ref?: string; invoiceIds?: string[]; allocations?: { id: string; amount: number }[]; method?: Payment['method'] }): Payment {
   const date = p.date ?? today()
   bankOk(d, p.bankAccount)
   assertVatOpen(d, date, 'The receipt')
@@ -584,7 +584,7 @@ export function receiveFromCustomer(d: Data, p: { customerId: string; amount: nu
   // 17 Dec: amounts chosen per invoice are used as they are
   if (p.allocations?.length) explicitAllocations(p.allocations, p.amount, id => open.find(i => i.id === id), due, (i, a) => { i.paid = round2(i.paid + a); allocations.push({ docId: i.id, amount: a }) })
   else for (const i of open) { if (left <= 0) break; const a = Math.min(left, due(i)); i.paid = round2(i.paid + a); left = round2(left - a); allocations.push({ docId: i.id, amount: round2(a) }) }
-  const pay: Payment = { id: uid('rcpt'), no: nextNo(d, 'RV'), date, kind: 'receipt', partyId: p.customerId, bankAccount: p.bankAccount, amount: round2(p.amount), ref: p.ref?.trim() || allocations.map(a => d.invoices.find(i => i.id === a.docId)?.no).join(', '), allocations }
+  const pay: Payment = { id: uid('rcpt'), no: nextNo(d, 'RV'), date, kind: 'receipt', partyId: p.customerId, bankAccount: p.bankAccount, amount: round2(p.amount), ref: p.ref?.trim() || allocations.map(a => d.invoices.find(i => i.id === a.docId)?.no).join(', '), ...(p.method ? { method: p.method } : {}), allocations }
   d.payments.push(pay)
   return pay
 }

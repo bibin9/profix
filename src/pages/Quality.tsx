@@ -1,5 +1,6 @@
 import { t as tx } from '../lib/i18n'
-import { tAttr } from '../lib/i18n'
+import { t, tAttr } from '../lib/i18n'
+import { CustomDates } from '../components/CustomDates'
 import { ItemFacts } from '../components/ItemFacts'
 import { useDraftsFrom } from '../drawers/PostingDraft'
 import { useEffect, useMemo, useState } from 'react'
@@ -124,14 +125,14 @@ export function ScorecardsPage() { const { server } = useApp(); return server ? 
 function DemoScorecardsPage() {
   const { idx } = useApp()
   const d = idx.data
-  const [days, setDays] = useState(365)
-  const sc = useMemo(() => scorecards(d, addDays(today(), -days)), [d, days])
+  const [days, setDays] = useState(365), [own, setOwn] = useState<{ from: string; to: string }>()
+  const sc = useMemo(() => own ? scorecards(d, own.from, own.to) : scorecards(d, addDays(today(), -days)), [d, days, own])
   const W = SCORE_WEIGHTS
   const avg = (k: 'onTime' | 'fill') => sc.length ? sc.reduce((s, x) => s + x[k], 0) / sc.length : 0
   return (
     <div>
       <PageHeader title="Supplier Scorecards" subtitle={<span className="muted">Each supplier scored out of 100: on time {W.onTime}, quality {W.quality}, quantity filled {W.fill}, price against standard cost {W.price}. A supplier with no inspections yet is scored on the rest.</span>}
-        actions={<select value={days} onChange={e => setDays(Number(e.target.value))} aria-label={tAttr('Period')}><option value={90}>Last 90 days</option><option value={180}>Last 6 months</option><option value={365}>Last 12 months</option></select>} />
+        actions={<><select value={own ? 'custom' : days} onChange={e => { if (e.target.value === 'custom') setOwn({ from: addDays(today(), -days), to: today() }); else { setOwn(undefined); setDays(Number(e.target.value)) } }} aria-label={tAttr('Period')} data-testid="sc-period"><option value={90}>Last 90 days</option><option value={180}>Last 6 months</option><option value={365}>Last 12 months</option><option value="custom">{t('Custom dates')}</option></select>{own && <CustomDates from={own.from} to={own.to} onChange={(from, to) => setOwn({ from, to })} testid="sc-custom" />}</>} />
       <div className="kpis kpis-4">
         <Kpi icon={<Award size={18} />} label="Grade A suppliers" value={`${sc.filter(s => s.grade === 'A').length} of ${sc.length}`} sub="score 85 or more" />
         <Kpi icon={<Truck size={18} />} label="On time" value={`${(avg('onTime') * 100).toFixed(0)}%`} sub="receipts on or before the expected date" />

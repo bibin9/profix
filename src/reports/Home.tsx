@@ -35,7 +35,9 @@ import type { Filters, ModuleId } from '../lib/types'
 import { SERVER, employeesOnServer, type SEmployeeRow } from '../lib/server'
 import { TRANSACTIONS } from '../lib/transactions'
 import { openMisView } from './mis/catalog'
-import { HOME_PERIODS, changeOf, loadedTime, periodRange, previousRange, salesIn, totals, type HomePeriod, type Scope, type Selection } from './home/data'
+import { CustomDates } from '../components/CustomDates'
+import { customPeriod, isCustomPeriod } from '../lib/customPeriod'
+import { HOME_PERIODS, changeOf, loadedTime, misPreset, periodRange, previousRange, salesIn, totals, type HomePeriod, type Scope, type Selection } from './home/data'
 import { TAB_WIDGETS, clearLayout, kindDef, loadLayout, moveBy, normaliseLayout, saveLayout, starterLayout, type HomeLayout, type Size, type Starter, type ThemeId, type WidgetCfg } from './home/layout'
 import { SEL_LABEL } from './home/data'
 import { HomeScene } from './home/Home3D'
@@ -257,7 +259,7 @@ export function HomePage({ search }: { search?: ReactNode }) {
     cards.push({ key: 'sales', label: 'Net sales, before VAT', value: fmtAEDShort(c.net), basis: periodBasis, icon: <Banknote size={18} />, tone: 'blue',
       sub: `${tCount(c.invoices, 'invoice', 'invoices')} · ${c.restricted ? `${tr('Gross profit')}: ${tr('Restricted')}` : c.margin != null ? `${tr('gross profit on costed sales')} ${fmtAEDShort(c.gp)} (${marginMeaningful(c.margin) ? `${(c.margin * 100).toFixed(1)}% ${tr('margin')}` : tr('margin not meaningful: sales are very small')})` : c.net ? tr('gross profit not available: no posted cost yet') : tr('no sales')}${c.uncostedNet && c.margin != null ? ` · ${fmtAEDShort(c.uncostedNet)} ${tr('not costed')}` : ''}`,
       delta: sales.change != null ? <Delta value={sales.change} label={tr('vs previous period')} /> : <span className="hk-nocmp">{tr('No sales in the previous period to compare')}</span>, spark: sales.spark,
-      onClick: opens('reports', 'profitability') && (can('sales', 'view') || seeFin) ? () => openMisView('trend', { p: { from: range.from, to: range.to, preset: range.id === '30d' ? 'custom' : range.id, compare: 'previous' }, where: [] }) : opens('reports', 'sales-margin') ? () => goReport('sales-margin', { from: range.from, to: range.to }) : undefined })
+      onClick: opens('reports', 'profitability') && (can('sales', 'view') || seeFin) ? () => openMisView('trend', { p: { from: range.from, to: range.to, preset: misPreset(range.id), compare: 'previous' }, where: [] }) : opens('reports', 'sales-margin') ? () => goReport('sales-margin', { from: range.from, to: range.to }) : undefined })
   }
   if (k.ar) cards.push({ key: 'ar', label: 'Overdue receivables', value: fmtAEDShort(k.ar.overdue), sub: `${tr('of')} ${fmtAEDShort(k.ar.total)} ${tr('unpaid')}, ${tr('incl. VAT')}${k.ar.over60 ? ` · ${fmtAEDShort(k.ar.over60)} ${tr('over 60 days')}` : ''}`, basis: today_, alert: k.ar.over60 > 0, tone: k.ar.over60 ? 'red' : k.ar.overdue ? 'amber' : 'green', icon: <Wallet size={18} />, onClick: () => goReport('receivables-aging') })
   if (seeFin) cards.push({ key: 'ap', label: PAY_DUE_LABEL, value: fmtAEDShort(k.apLate + k.apSoon), sub: `${payDueText(k.apLate, k.apSoon, tr)} · ${tr('of')} ${fmtAEDShort(k.apTotal)} ${tr('open')}, ${tr('incl. VAT')}`, basis: today_, alert: k.apLate > 0, tone: k.apLate > 0 ? 'amber' : 'navy', icon: <ReceiptText size={18} />, onClick: opens('finance', 'bills') ? () => { if (k.apLate > 0) openTabNext(BILLS_TAB_KEY, 'Overdue'); navigate({ module: 'finance', page: 'bills' }) } : undefined })
@@ -418,10 +420,11 @@ export function HomePage({ search }: { search?: ReactNode }) {
           <div className="hd-context">
             <ScopeBadge branch={false} />
             <label className="hd-period"><span>{tr('Period')}</span>
-              <select value={layout.period} onChange={e => setPeriod(e.target.value as HomePeriod)} data-testid="home-period">
-                {HOME_PERIODS.map(p => <option key={p.id} value={p.id}>{tr(p.label)}</option>)}
+              <select value={isCustomPeriod(period) ? 'custom' : period} onChange={e => setPeriod(e.target.value === 'custom' ? customPeriod(range.from, range.to) : e.target.value as HomePeriod)} data-testid="home-period">
+                {HOME_PERIODS.map(p => <option key={p.id} value={p.id}>{tr(p.label)}</option>)}<option value="custom">{tr('Custom dates')}</option>
               </select></label>
-            <span className="hd-dates num" data-testid="home-dates">{fmtRange(range.from, range.to)}</span>
+            {isCustomPeriod(period) ? <CustomDates className="hd-custom" from={range.from} to={range.to} onChange={(a, b) => setPeriod(customPeriod(a, b))} testid="home-custom" />
+              : <span className="hd-dates num" data-testid="home-dates">{fmtRange(range.from, range.to)}</span>}
             <span className="hd-refresh" data-testid="home-refreshed"><span className="hd-loaded">{longDate()} · {tr('Figures loaded')} {clock(loadedAt)}</span> <Ago at={loadedAt} />
               {phone && customize}<RefreshRound testid="home-refresh" /></span>
           </div>

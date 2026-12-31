@@ -24,6 +24,8 @@ import { WIDGET_THEMES, widgetTheme } from '../rx/palette'
 import { RxPie } from '../rx/RxPie'
 import { openMisView } from '../mis/catalog'
 import { pieSlices } from '../rx/pieSlices'
+import { CustomDates } from '../../components/CustomDates'
+import { customPeriod, isCustomPeriod } from '../../lib/customPeriod'
 import {
   DASH_KEY, DIMS, MEASURES, PERIODS, TEMPLATES, VIZ, compute, defaultTitle, dimsFor, fromTemplate, measureById, move, normalise, parseStore, periodOf, vizFor,
   type Access, type Cache, type DashCtx, type DashSel, type DashStore, type DimId, type Dashboard, type MeasureDef, type Result, type SizeId, type VizId, type Widget,
@@ -176,7 +178,7 @@ function WidgetCard({ w, m, allowed, ctx, cache, editing, first, last, onMove, o
   const th = widgetTheme(w.theme, m.tone)
   const style = { '--w-solid': th.solid, '--w-solid2': th.solid2, '--w-chart': th.chart, '--w-soft': th.soft, '--w-line': th.line } as CSSProperties
   const title = w.title?.trim() || t(defaultTitle(w))
-  const per = PERIODS.find(p => p.id === w.period)!
+  const per = PERIODS.find(p => p.id === w.period) ?? periodOf(w.period, ctx.today)
   const Ic = VIZ_ICON[w.viz]
   const tid = preview ? 'dash-preview' : `dw-${w.id}`
   const solid = w.viz === 'kpi' && allowed
@@ -297,7 +299,7 @@ function drillOf(w: Widget, m: MeasureDef, sel: DashSel | null, today: string, n
     const view = w.viz === 'kpi' ? 'trend' : w.viz === 'trend' ? 'trend' : MIS_VIEW[w.dim ?? 'customer'] ?? 'trend'
     const per = periodOf(w.period, today)
     const other = sel && sel.from !== w.id ? sel : null
-    let p: Record<string, string> = { from: per.from, to: per.to, preset: w.period, compare: 'previous' }
+    let p: Record<string, string> = { from: per.from, to: per.to, preset: per.id, compare: 'previous' }
     const where: { field: string; value: string; label: string }[] = []
     if (other?.dim === 'month') { const v = other.value; p = v.length === 7 ? { from: `${v}-01`, to: new Date(Date.UTC(+v.slice(0, 4), +v.slice(5, 7), 0)).toISOString().slice(0, 10), preset: 'custom', compare: 'previous' } : { from: v, to: v, preset: 'custom', compare: 'previous' } }
     else if (other && other.dim === 'item') where.push({ field: 'sku', value: other.value.split(' ')[0], label: other.label })
@@ -333,7 +335,8 @@ function WidgetPanel({ w, isNew, set, onSave, onClose, ok, ctx, cache, ages, onA
           {dims.length > 1 && <label className="field"><FieldLabel text="Break down by" id="dashboard-break-down-by" />
             <select value={w.dim} onChange={e => upd({ dim: e.target.value as Widget['dim'] })} data-testid="dp-dim">{dims.map(d => <option key={d} value={d}>{t(DIMS.find(x => x.id === d)!.label)}</option>)}</select></label>}
           {m.flow ? <label className="field"><FieldLabel text="Period" id="dashboard-period" />
-            <select value={w.period} onChange={e => upd({ period: e.target.value as Widget['period'] })} data-testid="dp-period">{PERIODS.map(p => <option key={p.id} value={p.id}>{t(p.label)}</option>)}</select>
+            <select value={isCustomPeriod(w.period) ? 'custom' : w.period} onChange={e => upd({ period: e.target.value === 'custom' ? customPeriod(per.from, per.to) : e.target.value as Widget['period'] })} data-testid="dp-period">{PERIODS.map(p => <option key={p.id} value={p.id}>{t(p.label)}</option>)}<option value="custom">{t('Custom dates')}</option></select>
+            {isCustomPeriod(w.period) && <CustomDates from={per.from} to={per.to} onChange={(a, b) => upd({ period: customPeriod(a, b) })} testid="dp-custom" />}
             <span className="field-hint">{per.from} – {per.to}{w.viz === 'kpi' ? ` · ${t('compared with the period before')}` : ''}</span></label>
             : <p className="field-hint">{t('A balance: shown as it stands today.')}</p>}
           {(w.viz === 'bar' || w.viz === 'table') && <label className="field"><FieldLabel text="How many" id="dashboard-how-many" />

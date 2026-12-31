@@ -42,6 +42,7 @@ const PO_STATE: Record<string, string> = { open: 'Pending receipt', partly_recei
 import { MasterSelect } from '../components/MasterSelect'
 import { FxAmt } from './Fx'
 import { useAdvancePick, type AdvanceForm } from './AdvancePick'
+import { useSalePay, type SalePayForm } from './SalePay'
 import { useLandedCharges, type LandedValue } from './LandedCharges'
 import { ItemLink, ProfileLink } from '../components/ProfileLink'
 import { api, deliveryNoteOnServer, goodsReceiptOnServer, openPOLinesOnServer, multiReceiptOnServer, type LandedMade, type SOpenPOLine, billReceiptOnServer, directPurchaseReturnOnServer, directCreditNoteOnServer, invoiceSOEditedOnServer, isReturnRequest, asDraft, type DraftEdit } from '../lib/server'
@@ -415,7 +416,7 @@ export function DirectReturnNew({ kind, partyId, draft, start }: { kind: 'prn' |
  * invoiced at the quantity, rate and description wanted, lines left out, and items the order did not have. The order
  * itself is unchanged; what is left to invoice on it stays right.
  */
-export interface InvEditForm { qty?: Record<number, string>; price?: Record<number, string>; desc?: Record<number, string>; gone?: Record<number, boolean>; extra?: EditLine[]; /** the customer's advances used on it (26 Dec) */ adv?: AdvanceForm; /** the discount and round-off typed on it (26 Dec) */ adj?: AdjustForm
+export interface InvEditForm { qty?: Record<number, string>; price?: Record<number, string>; desc?: Record<number, string>; gone?: Record<number, boolean>; extra?: EditLine[]; /** the customer's advances used on it (26 Dec) */ adv?: AdvanceForm; /** the sale type, and the payment of a cash sale (31 Dec) */ sale?: SalePayForm; /** the discount and round-off typed on it (26 Dec) */ adj?: AdjustForm
   /** client list 23 Dec (SI-03): created from this delivery note, which it bills first */ dn?: { id: string; no: string }
   /** 27 Dec: its goods go out with it, on their own delivery note (a delivered invoice opened again with Edit) */ withGoods?: boolean
   /** 27 Dec: the batches chosen for the goods that go out with it, by line */ batches?: Record<number, OutBatch[] | undefined> }
@@ -423,10 +424,10 @@ export interface InvEditForm { qty?: Record<number, string>; price?: Record<numb
 export function SOInvoiceAmend({ soId, draft }: { soId: string; draft: DraftEdit }) {
   const { idx, closeDrawer } = useApp()
   const so = idx.data.salesOrders.find(s => s.id === soId)
-  const f = (draft.form ?? {}) as { mode?: string; inv?: InvEditForm; review?: { qty?: Record<string, number>; adv?: AdvanceForm } }
+  const f = (draft.form ?? {}) as { mode?: string; inv?: InvEditForm; review?: { qty?: Record<string, number>; adv?: AdvanceForm; sale?: SalePayForm } }
   // delivered and invoiced together, in a form that could not be written again (a foreign currency): its own quantities
   const lines = (draft.payload as { lines?: { lineNo: number; qty: string | number }[] } | undefined)?.lines
-  const start = f.mode !== 'both' ? f.inv : { withGoods: true, adv: f.review?.adv,
+  const start = f.mode !== 'both' ? f.inv : { withGoods: true, adv: f.review?.adv, sale: f.review?.sale,
     ...(lines ? { qty: Object.fromEntries(lines.map(l => [l.lineNo, String(l.qty)])), gone: Object.fromEntries((so?.serverFlow?.lines ?? []).filter(l => !lines.some(x => x.lineNo === l.lineNo)).map(l => [l.lineNo, true])) } : {}) }
   return <Drawer wide title={draftTitle(draft, 'sales invoice', '')} subtitle={so && <>{idx.customers.get(so.customerId)?.name} · {tf('from order {no}', { no: so.no })}</>}>
     {so ? <SOInvoiceEdit soId={soId} draft={draft} start={start} onDone={closeDrawer} /> : <p>{tx('Its order cannot be opened.')}</p>}
@@ -474,11 +475,12 @@ function SOInvoiceEditForm({ so, flow, onDone, draft, start }: { so: SalesOrder;
   const someAhead = rows.some(r => (r.ahead ?? 0) > 0)
   // client 26 Dec: the advance of this order by itself, one received on account when it is tagged here
   const adv = useAdvancePick({ customerId: so.customerId, soIds: [so.id], branchId: idx.whs.get(so.wh)?.branchId ?? '', date: today(), total: sum.total, initial: start?.adv })
-  const ready = !over && net > 0 && !adv.gap
+  const sale = useSalePay({ withType: true, total: round2(sum.total - adv.used), foreign: !!so.fx, initial: start?.sale })
+  const ready = !over && net > 0 && !adv.gap && !sale.gap
   // 22 Dec (PROfix save concept): kept as a draft; Submit raises the invoice
-  const post = () => void serverAct(() => asDraft({ docType: 'invoice', form: { from: 'so', fromId: so.id, mode: 'inv', inv: { qty, price, desc, gone, extra, adv: adv.form, adj: adj.form, ...(start?.dn ? { dn: start.dn } : {}), ...(withGoods ? { withGoods, ...picksOn() } : {}) }, shown: [...rows, ...extra].map((r, i) => { const q = 'lineNo' in r ? qOf(r) : r.qty; const batches = 'lineNo' in r ? pickOn(r) : fitPick(r.batches, r.qty, so.wh); return { sku: r.sku, qty: q, price: q ? round2(nets[i] / q) : 0, ...(batches.length ? { batches } : {}) } }).filter(l => l.sku && l.qty > 0) }, edit: draft, over: !draft,
+  const post = () => void serverAct(() => asDraft({ docType: 'invoice', form: { from: 'so', fromId: so.id, mode: 'inv', inv: { qty, price, desc, gone, extra, adv: adv.form, sale: sale.form, adj: adj.form, ...(start?.dn ? { dn: start.dn } : {}), ...(withGoods ? { withGoods, ...picksOn() } : {}) }, shown: [...rows, ...extra].map((r, i) => { const q = 'lineNo' in r ? qOf(r) : r.qty; const batches = 'lineNo' in r ? pickOn(r) : fitPick(r.batches, r.qty, so.wh); return { sku: r.sku, qty: q, price: q ? round2(nets[i] / q) : 0, ...(batches.length ? { batches } : {}) } }).filter(l => l.sku && l.qty > 0) }, edit: draft, over: !draft,
     summary: { party: idx.customers.get(so.customerId)?.name ?? '', amount: sum.total, date: today(), text: [so.no, ...(start?.dn ? [start.dn.no] : []), [...rows.map(r => ({ sku: r.sku, qty: qOf(r) })), ...extra].filter(l => l.sku && l.qty > 0).map(l => `${l.qty} × ${l.sku}`).join(', ')].join(' · ') } }, () => invoiceSOEditedOnServer(so.id, today(), rows.map(r => ({ lineNo: r.lineNo, qty: qOf(r), ...(price[r.lineNo] !== undefined ? { price: pOf(r) } : {}), ...(desc[r.lineNo] ? { description: desc[r.lineNo] } : {}), batches: pickOn(r) })),
-    extra.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...(l.disc ? { disc: l.disc } : {}), ...lineDesc(l), batches: fitPick(l.batches, l.qty, so.wh) })), start?.dn?.id, adv.body, adj.sent, withGoods)),
+    extra.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...(l.disc ? { disc: l.disc } : {}), ...lineDesc(l), batches: fitPick(l.batches, l.qty, so.wh) })), start?.dn?.id, adv.body, adj.sent, withGoods, { saleType: sale.saleType, payment: sale.body })),
     r => draft?.amend ? tf('Tax invoice {no} changed. The order is unchanged.', { no: r.docNo }) : `Tax invoice ${r.docNo} raised from ${so.no} with your changes${r.delivery ? `; items not on the order went out on ${r.delivery.docNo}` : ''}. The order is unchanged.`)
     .then(r => { if (r) { if (!draft?.amend) onDone(); openDrawer({ kind: 'invoice', id: r.id }, !!draft?.amend) } })
   return (
@@ -493,6 +495,7 @@ function SOInvoiceEditForm({ so, flow, onDone, draft, start }: { so: SalesOrder;
       <LineEditor picks wh={so.wh} side="sell" lines={extra} onChange={setExtra} amountLabel="Rate" withDisc defaultDisc={customerDiscount(idx.data, so.customerId)} defaultAmount={(it, u) => priceFor(idx.data, so.customerId, it.sku, undefined, u)} priceOf={{ customerId: so.customerId }} />
       <AdjustTotals sum={sum} a={adj} id="so-inv" testid="so-inv-totals" fx={so.fx} />
       {adv.section}
+      {sale.section}
       <Actions><Btn variant="ghost" onClick={onDone} data-testid="so-inv-edit-cancel">Cancel</Btn><Btn variant="primary" icon={<FileText size={16} />} disabled={busy || !ready} onClick={post} data-testid="so-inv-edit-post">Save</Btn></Actions>
     </Section>
   )
