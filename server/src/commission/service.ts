@@ -77,7 +77,7 @@ export async function book(tx: Tx, who: { companyId: string; userId: string | nu
 /* ---------------- calculation ---------------- */
 const keyOf = (r: { policyId: string; start: string; userId: string; sellerId: string; kind: string; ref: string }) => [r.policyId, r.start, r.userId, r.sellerId, r.kind, r.ref].join('|')
 interface Kept { id: string; policy_id: string; start: string; user_id: string; seller_id: string; kind: string; ref_id: string; version_no: number; calculated: string; released: string; waits: string; approved: string; settled: string; booked: string; used: boolean; hash: string }
-const detailOf = (e: Earned) => ({ parts: e.parts, lines: e.lines, currency: e.currency, rate: e.rate, share: e.share, credit: e.credit, paidPct: e.paidPct, ...(e.logic ? { logic: e.logic } : {}) })
+const detailOf = (e: Earned) => ({ parts: e.parts, lines: e.lines, currency: e.currency, rate: e.rate, share: e.share, credit: e.credit, paidPct: e.paidPct, ...(e.logic ? { logic: e.logic } : {}), ...(e.calcOn ? { calcOn: e.calcOn } : {}), ...(e.payOn ? { payOn: e.payOn } : {}), ...(e.overhead ? { overhead: e.overhead } : {}) })
 // key order of jsonb is not ours, so what is compared is written the same way on both sides
 const hashOf = (e: Earned) => JSON.stringify([e.no, e.date, e.customerId, e.branchId, e.sales.toFixed(2), e.profit.toFixed(2), e.collected.toFixed(2), detailOf(e)])
 
@@ -249,8 +249,8 @@ export async function sheetStep(tx: Tx, p: Principal, id: string, step: 'refresh
 
 /* ---------------- settlements ---------------- */
 export interface Settlement { id: string; docNo: string; date: string; userId: string; salesman: string; method: 'payroll' | 'payment'; status: 'Draft' | 'Submitted' | 'Paid' | 'Cancelled'; total: string; bankAccount: string | null; bankName: string | null; reference: string; note: string; reason: string; payrollNo: string | null; payrollId: string | null; createdByName: string | null; journals: string[]; changed: boolean; actions: string[] }
-const settlementActions = (p: Principal, s: Pick<Settlement, 'status' | 'userId' | 'method' | 'payrollId'>) => !rights(p).settle || (s.userId === p.userId && !isFullAdmin(p)) ? []
-  : s.status === 'Draft' ? ['submit', 'edit', 'discard'] : s.status === 'Submitted' || (s.status === 'Paid' && s.method === 'payment') ? ['cancel'] : []
+const settlementActions = (p: Principal, s: Pick<Settlement, 'status' | 'userId' | 'method' | 'payrollId' | 'date'>) => !rights(p).settle || (s.userId === p.userId && !isFullAdmin(p)) ? []
+  : s.status === 'Draft' ? [...(s.date <= today() ? ['submit'] : []), 'edit', 'discard'] : s.status === 'Submitted' || (s.status === 'Paid' && s.method === 'payment') ? ['cancel'] : []
 export async function settlements(tx: Tx, p: Principal, ids?: string[]): Promise<Settlement[]> {
   const all = rights(p).all && everywhere(p)
   return (await tx.query<Settlement>(`SELECT s.id, s.doc_no AS "docNo", to_char(s.doc_date,'YYYY-MM-DD') AS date, s.user_id AS "userId", u.name AS salesman, s.method, s.status, s.total, s.bank_account AS "bankAccount", b.bank_name AS "bankName", s.reference, s.note, s.reason, r.doc_no AS "payrollNo", r.id AS "payrollId", cu.name AS "createdByName",
@@ -266,17 +266,19 @@ export async function settlement(tx: Tx, p: Principal, id: string, keep = false)
   if (!s) throw notFound('Settlement')
   return s
 }
+const dmy = (d: string) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
 const DUE = `e.approved <> e.settled AND NOT EXISTS (SELECT 1 FROM commission_settlement_line ol WHERE ol.company_id=e.company_id AND ol.earning_id=e.id AND ol.open)`
 /** What each salesman is owed: approved, not settled and not on an open settlement; and whether payroll can pay them. */
 export async function owed(tx: Tx, p: Principal) {
-  return (await tx.query<{ userId: string; salesman: string; amount: string; sales: number; employee: boolean }>(`SELECT e.user_id AS "userId", u.name AS salesman, sum(e.approved - e.settled) AS amount, count(*)::int AS sales,
+  return (await tx.query<{ userId: string; salesman: string; amount: string; sales: number; employee: boolean; payOn: string | null }>(`SELECT e.user_id AS "userId", u.name AS salesman, sum(e.approved - e.settled) AS amount, count(*)::int AS sales, max(e.detail->>'payOn') AS "payOn",
       EXISTS (SELECT 1 FROM employee x WHERE x.company_id=e.company_id AND x.user_id=e.user_id AND x.status='Active') AS employee
      FROM commission_earning e JOIN app_user u ON u.company_id=e.company_id AND u.id=e.user_id WHERE e.company_id=$1 AND ${DUE} AND ($2 OR e.user_id=$3) GROUP BY e.company_id, e.user_id, u.name HAVING sum(e.approved - e.settled) <> 0 ORDER BY u.name`,
     [p.companyId, rights(p).all && everywhere(p), p.userId])).rows
 }
 export interface SettleIn { userIds: string[]; method: 'payroll' | 'payment'; date: string; bankAccount: string | null; reference: string; note: string }
-async function checkSettle(tx: Tx, p: Principal, x: Omit<SettleIn, 'userIds'>, userId: string) {
-  if (x.date > today()) throw badRequest('The date cannot be in the future.')
+async function checkSettle(tx: Tx, p: Principal, x: Omit<SettleIn, 'userIds'>, userId: string, payOn: string | null = null) {
+  // it may be prepared ahead for the payment day of the policy, and submitted once that day has come
+  if (x.date > today() && !(payOn && x.date <= payOn)) throw badRequest(payOn && payOn > today() ? `The date cannot be after the payment day, ${dmy(payOn)}.` : 'The date cannot be in the future.')
   if (x.method === 'payment') {
     const b = (await tx.query<{ active: boolean; currency: string; base: string; cash: boolean }>(`SELECT a.active, COALESCE((SELECT currency FROM bank_account b WHERE b.company_id=a.company_id AND b.account=a.code LIMIT 1), c.base_currency) AS currency, c.base_currency AS base, EXISTS (SELECT 1 FROM bank_account b WHERE b.company_id=a.company_id AND b.account=a.code AND b.active) OR a.purpose='cash' AS cash
         FROM account a JOIN company c ON c.id=a.company_id WHERE a.company_id=$1 AND a.code=$2`, [p.companyId, x.bankAccount ?? ''])).rows[0]
@@ -296,7 +298,7 @@ export async function prepareSettlements(tx: Tx, p: Principal, x: SettleIn, ip?:
     const o = due.find(d => d.userId === userId)
     if (!o) throw conflict('One of them has no approved commission left to settle. Look at the list again.')
     if (!D(o.amount).gt(0)) throw conflict(`${o.salesman} owes ${D(o.amount).neg().toFixed(2)} back. It comes off their next commission.`)
-    await checkSettle(tx, p, x, userId)
+    await checkSettle(tx, p, x, userId, o.payOn)
     const id = randomUUID(), docNo = await nextDocNo(tx, p.companyId, 'CMS', x.date)
     await tx.query(`INSERT INTO commission_settlement (company_id, id, doc_no, doc_date, user_id, method, total, bank_account, reference, note, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
       [p.companyId, id, docNo, x.date, userId, x.method, D(o.amount).toFixed(2), x.method === 'payment' ? x.bankAccount : null, x.reference, x.note, p.userId])
@@ -309,7 +311,8 @@ export async function prepareSettlements(tx: Tx, p: Principal, x: SettleIn, ip?:
 export async function editSettlement(tx: Tx, p: Principal, id: string, x: Omit<SettleIn, 'userIds'>, ip?: string) {
   const s = await settlement(tx, p, id, true)
   if (!s.actions.includes('edit')) throw s.status === 'Draft' ? forbidden('Your role cannot change this settlement.') : conflict(`${s.docNo} is already ${s.status.toLowerCase()}.`)
-  await checkSettle(tx, p, x, s.userId)
+  const payOn = (await tx.query<{ d: string | null }>(`SELECT max(e.detail->>'payOn') AS d FROM commission_settlement_line l JOIN commission_earning e ON e.company_id=l.company_id AND e.id=l.earning_id WHERE l.company_id=$1 AND l.settlement_id=$2`, [p.companyId, id])).rows[0]?.d ?? null
+  await checkSettle(tx, p, x, s.userId, payOn)
   await tx.query(`UPDATE commission_settlement SET method=$3, doc_date=$4, bank_account=$5, reference=$6, note=$7 WHERE company_id=$1 AND id=$2`, [p.companyId, id, x.method, x.date, x.method === 'payment' ? x.bankAccount : null, x.reference, x.note])
   await audit(tx, p, 'update', 'commission_settlement', id, { method: s.method, date: s.date, bankAccount: s.bankAccount, reference: s.reference, note: s.note }, x, ip)
   return settlement(tx, p, id)
@@ -324,6 +327,7 @@ const clearing = (account: string, payer: string, shares: { branchId: string; am
 export async function settlementStep(tx: Tx, p: Principal, id: string, step: 'submit' | 'discard' | 'cancel', reason: string, ip?: string) {
   await lock(tx, p.companyId)
   const s = await settlement(tx, p, id, true), was = s.status
+  if (step === 'submit' && was === 'Draft' && s.date > today() && s.actions.includes('edit')) throw conflict(`${s.docNo} is dated ${dmy(s.date)}. Submit it on that day, or change its date to pay it sooner.`)
   if (!s.actions.includes(step)) throw (step === 'cancel' ? was === 'Submitted' || was === 'Paid' : was === 'Draft') ? forbidden(s.method === 'payroll' && s.payrollNo ? `${s.docNo} is paid with ${s.payrollNo}.` : `You cannot ${step} ${s.docNo}.`) : conflict(`${s.docNo} is already ${was.toLowerCase()}.`)
   if (step === 'discard') {
     await tx.query('DELETE FROM commission_settlement WHERE company_id=$1 AND id=$2', [p.companyId, id])

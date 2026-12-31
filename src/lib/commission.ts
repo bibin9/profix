@@ -1,6 +1,7 @@
 /* Sales Commission Management (28 Dec), server only: what the screens send and get, the ready-made templates, and a policy said in
    words. Nothing here works out commission: the server does (server/src/commission), so a screen can never show another figure. */
 import { api } from './server'
+import { nextDay, paidOn } from './commissionDays'
 import { fmtAED, fmtDate, today } from './util'
 import { t, tf } from './i18n'
 
@@ -32,13 +33,14 @@ export interface Logic { steps: LogicStep[]; earned: string; share: string | nul
 export interface Figure { name: string; unit: Unit; group: string; about: string }
 export interface OwnFigure { id: string; name: string; unit: Unit; over: 'sum' | 'average'; usedBy: string[] }
 export interface LogicCheck { problems: { step: number | null; text: string }[]; formulas: string[]; uses: { name: string; unit: Unit }[]; results: { name: string; unit: Unit; value: string }[]; earned: string | null; share: string | null; notes: string[] }
-export interface LogicDetail { earned: string; share: string; steps: { name: string; unit: Unit; text: string; value: string }[]; figures: { name: string; unit: Unit; value: string }[]; releases: { start: string; end: string; share: string }[]; total: string }
+export interface LogicDetail { earned: string; share: string; steps: { name: string; unit: Unit; text: string; value: string }[]; figures: { name: string; unit: Unit; value: string }[]; releases: { start: string; end: string; share: string; on?: string }[]; total: string }
 export interface FigureMonth { month: string; rights: Rights; figures: OwnFigure[]; people: Named[]; values: { figureId: string; userId: string; value: string }[] }
 export interface Config {
   description: string; components: Component[]; logic?: Logic | null; scope: Scope; frequency: Frequency
   target: { source: 'policy' | 'targets'; metric: Metric; amount: string | null } | null
   minMargin: string | null; minSales: string | null; maxCommission: string | null
-  release: { on: ReleaseOn; reach: string | null }; allowOthers: boolean; sharing: { userId: string; percent: string }[]
+  /** taken off the profit before commission */ overhead?: { of: 'sales' | 'cost' | 'profit'; percent: string } | null
+  release: { on: ReleaseOn; reach: string | null; /** days of the month; none: as soon as it is due */ calcDay?: number | null; payDay?: number | null }; allowOthers: boolean; sharing: { userId: string; percent: string }[]
   conditions: { till: boolean; maxDiscount: string | null; paidWithin: number | string | null; minInvoice: string | null; newCustomers: boolean; oldInvoices: boolean }
 }
 export interface PolicyIn { name: string; priority: number | string; effectiveFrom: string; effectiveTo: string | null; config: Config }
@@ -60,13 +62,13 @@ export interface Earning {
   id: string; policyId: string | null; policy: string | null; policyCode: string | null; versionNo: number | null; periodStart: string; periodEnd: string; userId: string; salesman: string; sellerId: string; seller: string
   kind: 'invoice' | 'credit' | 'adjustment' | 'period'; refId: string; docNo: string; date: string; customerId: string | null; customer: string | null; branchId: string; branch: string
   sales: string; profit: string; collected: string; quantity: string; calculated: string; released: string; approved: string; settled: string; booked: string; waits: string; reason: string; refused: boolean; inPayroll: string
-  detail: { parts: EarnedPart[]; lines: EarnedLine[]; currency?: string; rate?: string; share?: string; credit?: string; paidPct?: string; refNo?: string; logic?: LogicDetail } | null
+  detail: { parts: EarnedPart[]; lines: EarnedLine[]; currency?: string; rate?: string; share?: string; credit?: string; paidPct?: string; refNo?: string; logic?: LogicDetail; calcOn?: string; payOn?: string; overhead?: { of: 'sales' | 'cost' | 'profit'; percent: string; amount: string } } | null
   sheet: { id: string; no: string; status: string; amount: string } | null
   calculation: string; eligibility: string; approval: string; settlement: string; /** on a sheet or a settlement: what is on it */ amount?: string
 }
 export interface Sheet { id: string; docNo: string; date: string; userId: string; salesman: string; status: 'Draft' | 'Submitted' | 'Approved' | 'Rejected'; total: string; note: string; reason: string; createdByName: string | null; submittedByName: string | null; submittedAt: string | null; decidedByName: string | null; decidedAt: string | null; sales: number; changed: boolean; journals: string[]; actions: string[]; approval?: { status: string; message: string } }
 export interface Settlement { id: string; docNo: string; date: string; userId: string; salesman: string; method: 'payroll' | 'payment'; status: 'Draft' | 'Submitted' | 'Paid' | 'Cancelled'; total: string; bankAccount: string | null; bankName: string | null; reference: string; note: string; reason: string; payrollNo: string | null; payrollId: string | null; createdByName: string | null; journals: string[]; changed: boolean; actions: string[] }
-export interface Owed { userId: string; salesman: string; amount: string; sales: number; employee: boolean }
+export interface Owed { userId: string; salesman: string; amount: string; sales: number; employee: boolean; payOn: string | null }
 export interface SettleIn { method: 'payroll' | 'payment'; date: string; bankAccount: string | null; reference: string; note: string }
 export interface SimRow { key: string; docNo: string; refId: string | null; date: string; customer: string; salesman: string; sales: string; profit: string; collected: string; calculated: string; released: string; paidPct: string; parts: EarnedPart[]; lines: EarnedLine[]; logic: LogicDetail | null }
 export interface SimPolicy { id: string; name: string; total: string; released: string; sales: number; people: { userId: string; name: string; start: string; end: string; sales: string; profit: string; collected: string; quantity: string; target: string | null; achieved: string | null; commission: string; notes: string[]; logic: LogicDetail | null }[]; rows: SimRow[]; skipped: { no: string; salesman: string; why: string }[] }
@@ -200,6 +202,14 @@ export function componentWords(c: Component): string {
 }
 export const howWords = (c: Config) => c.logic ? tf('Custom logic: {steps}', { steps: c.logic.steps.map(s => s.name).join(', ') }) : c.components.map(componentWords).join(' + ')
 export const releaseWords = (c: Config) => c.release.on === 'logic' ? tf('By the step "{step}"', { step: c.logic?.share ?? '' }) : label(RELEASES, c.release.on)
+/** The day the period before today's is worked out on, and paid on: the example the form and the policy show. */
+export function dayExample(c: Config, now: string) {
+  if (!c.release.calcDay) return null
+  const len = c.frequency === 'monthly' ? 1 : c.frequency === 'quarterly' ? 3 : 12, y = Number(now.slice(0, 4)), a = Math.floor((Number(now.slice(5, 7)) - 1) / len) * len, iso = (m: number, d: number) => new Date(Date.UTC(y, m, d)).toISOString().slice(0, 10)
+  const end = iso(a, 0), calc = nextDay(end, c.release.calcDay)
+  return { period: periodName(iso(a - len, 1), end), calc: fmtDate(calc), pay: c.release.payDay ? fmtDate(paidOn(calc, c.release.payDay)) : null }
+}
+export const dayWords = (day: number) => tf('Day {n} of the month', { n: day })
 export const frequencyWords = (c: Config) => label(FREQUENCIES, c.frequency)
 export const datesWords = (p: Pick<PolicyIn, 'effectiveFrom' | 'effectiveTo'>) => p.effectiveTo ? tf('{from} to {to}', { from: fmtDate(p.effectiveFrom), to: fmtDate(p.effectiveTo) }) : tf('From {date}', { date: fmtDate(p.effectiveFrom) })
 
@@ -247,6 +257,17 @@ export function renameStep(l: Logic, i: number, name: string): Logic {
     : s.type === 'if' ? { ...s, tests: s.tests.map(x => ({ ...x, a: put(x.a), b: put(x.b) })), then: put(s.then), other: put(s.other) } : { ...s, text: s.text.replace(words!, () => name) })
   return { ...l, steps, earned: same(l.earned, old) ? name : l.earned, share: l.share !== null && same(l.share, old) ? name : l.share }
 }
+/** Read one figure in place of another in every step, leaving steps whose own name holds it as they are. */
+export function swapFigure(l: Logic, old: string, name: string): Logic {
+  const put = (o: Operand): Operand => (o.is === 'name' && same(o.v, old) ? { ...o, v: name } : o), longer = l.steps.map(s => s.name).filter(x => x.length > old.length && x.toLowerCase().includes(old.toLowerCase())).sort((a, b) => b.length - a.length)
+  const words = new RegExp(`(?<![\\p{L}\\p{N}])(?:${[...longer, old].map(esc).join('|')})(?![\\p{L}\\p{N}])`, 'giu')
+  return { ...l, steps: l.steps.map((s): LogicStep => s.type === 'calc' ? { ...s, first: put(s.first), more: s.more.map(m => ({ ...m, by: put(m.by) })) } : s.type === 'table' ? { ...s, of: put(s.of) }
+    : s.type === 'if' ? { ...s, tests: s.tests.map(x => ({ ...x, a: put(x.a), b: put(x.b) })), then: put(s.then), other: put(s.other) } : { ...s, text: s.text.replace(words, m => (same(m, old) ? name : m)) }) }
+}
+/** Whether the commission is worked out on profit, so that an overhead can come off it. */
+export const usesProfit = (c: Config) => !!c.logic || c.components.some(x => x.method === 'profit' || ((x.method === 'slab' || x.method === 'product') && x.basis === 'profit') || (x.method === 'target' && c.target?.metric === 'profit'))
+export const OVERHEADS = [{ id: 'sales' as const, label: '% of sales' }, { id: 'cost' as const, label: '% of what the goods cost' }, { id: 'profit' as const, label: '% of gross profit' }]
+export const overheadWords = (o: { of: 'sales' | 'cost' | 'profit'; percent: string }) => tf(o.of === 'sales' ? '{n}% of sales' : o.of === 'cost' ? '{n}% of what the goods cost' : '{n}% of gross profit', { n: plain(o.percent) })
 const TARGET_FIGURES = ['Target', 'Target reached %', 'Team target']
 /** Whether the rule reads a target, so that the form asks where it comes from. */
 export function logicUsesTarget(l: Logic): boolean {

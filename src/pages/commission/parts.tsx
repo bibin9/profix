@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 import { useApp } from '../../lib/store'
 import { catNodes, catPath } from '../../lib/catalogue'
-import { type Choices, type Earning, type EarnedLine, type EarnedPart, PERIOD_CHOICES, periodName, rangeOf, type PeriodChoice, type Scope } from '../../lib/commission'
+import { type Choices, type Earning, type EarnedLine, type EarnedPart, overheadWords, PERIOD_CHOICES, periodName, rangeOf, type PeriodChoice, type Scope } from '../../lib/commission'
 import { fmtAED, fmtDate, fmtQty } from '../../lib/util'
 import { t, tAttr, tCount, tf } from '../../lib/i18n'
 import { CategorySelect } from '../../components/CategorySelect'
@@ -31,7 +31,7 @@ export function useRead<T>(read: () => Promise<T>, deps: unknown[]): [T | null |
 export const waitText = (v: unknown, empty: string) => v === undefined ? 'Loading…' : v === null ? 'This could not be loaded. Check your connection and open the screen again.' : empty
 
 type Tone = 'neutral' | 'teal' | 'amber' | 'red' | 'blue' | 'green' | 'navy'
-const TONES: Record<string, Tone> = { Active: 'green', Draft: 'neutral', Inactive: 'amber', Submitted: 'blue', Approved: 'green', Rejected: 'red', Paid: 'green', Cancelled: 'red', Released: 'green', 'Part released': 'blue', 'Waiting for payment': 'amber', 'Waiting for target': 'amber', 'Held by the rule': 'amber', 'Waiting for the period to end': 'amber', 'Released on approval': 'blue',
+const TONES: Record<string, Tone> = { Active: 'green', Draft: 'neutral', Inactive: 'amber', Submitted: 'blue', Approved: 'green', Rejected: 'red', Paid: 'green', Cancelled: 'red', Released: 'green', 'Part released': 'blue', 'Waiting for payment': 'amber', 'Waiting for target': 'amber', 'Held by the rule': 'amber', 'Waiting for the period to end': 'amber', 'Waiting for the calculation day': 'amber', 'Released on approval': 'blue',
   'Ready for approval': 'teal', 'Change to approve': 'teal', 'On a draft sheet': 'neutral', Settled: 'green', 'In payroll': 'blue', 'Part settled': 'blue', 'To recover': 'red', 'Not settled': 'amber', Reversed: 'red', 'Adjusted by hand': 'navy' }
 export const Status = ({ is }: { is: string }) => <Badge tone={TONES[is] ?? 'neutral'}>{is}</Badge>
 
@@ -135,8 +135,9 @@ export function EarningPop({ e, onClose, actions, remove }: { e: Earning; onClos
   return <Modal entry title={`${e.docNo} · ${e.salesman}`} onClose={onClose} testid="cm-earning" remove={remove} actions={<>{actions}{e.kind === 'invoice' && <Btn onClick={() => openDrawer({ kind: 'invoice', id: e.refId })} data-testid="cm-open-invoice">Open the invoice</Btn>}<Btn onClick={onClose}>Close</Btn></>}>
     <KV items={[['Policy', e.policy ? `${e.policy} (${tf('version {n}', { n: e.versionNo ?? 1 })})` : t('Adjustment')], ['Period', periodName(e.periodStart, e.periodEnd)], ['Date', fmtDate(e.date)], ['Customer', e.customer ?? '—'], ['Branch', e.branch], ...(e.sellerId !== e.userId ? [['Sold by', e.seller] as [string, ReactNode]] : []),
       ['Calculation', <Status is={e.calculation} />], ['Release', <Status is={e.eligibility} />], ['Approval', <>{<Status is={e.approval} />} {e.sheet?.no}</>], ['Payment', <Status is={e.settlement} />],
-      ['Commission', aed(e.calculated)], ['Released', aed(e.released)], ['Approved', aed(e.approved)], ['Paid', aed(n(e.settled) - n(e.inPayroll))], ...(d?.currency && n(d.rate) !== 1 ? [['Currency', tf('{currency} at {rate}', { currency: d.currency, rate: String(n(d.rate)) })] as [string, ReactNode]] : []), ...(e.reason ? [['Reason', e.reason] as [string, ReactNode]] : []), ...(d?.refNo ? [['Reference', d.refNo] as [string, ReactNode]] : [])]} />
+      ...(d?.calcOn ? [['Worked out on', fmtDate(d.calcOn)] as [string, ReactNode]] : []), ...(d?.payOn ? [['Pay on', fmtDate(d.payOn)] as [string, ReactNode]] : []), ['Commission', aed(e.calculated)], ['Released', aed(e.released)], ['Approved', aed(e.approved)], ['Paid', aed(n(e.settled) - n(e.inPayroll))], ...(d?.currency && n(d.rate) !== 1 ? [['Currency', tf('{currency} at {rate}', { currency: d.currency, rate: String(n(d.rate)) })] as [string, ReactNode]] : []), ...(e.reason ? [['Reason', e.reason] as [string, ReactNode]] : []), ...(d?.refNo ? [['Reference', d.refNo] as [string, ReactNode]] : [])]} />
     {d && e.kind !== 'adjustment' && <Parts parts={d.parts} lines={d.lines} total={e.calculated} released={e.released} paidPct={e.kind === 'invoice' && !d.logic?.share ? d.paidPct : undefined} share={d.share} credit={d.credit} />}
+    {d?.overhead && <p className="small muted" data-testid="cm-overhead">{tf('Gross profit {profit}, less overhead {overhead} ({how}): {left}.', { profit: aed(e.profit), overhead: aed(d.overhead.amount), how: overheadWords(d.overhead), left: aed(n(e.profit) - n(d.overhead.amount)) })}</p>}
     {d?.logic && <LogicSteps d={d.logic} />}
   </Modal>
 }

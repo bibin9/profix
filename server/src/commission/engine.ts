@@ -1,6 +1,7 @@
 import { Decimal, D, r2 } from '../money.js'
 import { compile, needsDues, FIGURES, work as workOut, type Compiled, type OwnFigure, type Unit, type Worked } from './logic.js'
-import { logicOf, periodOf, type Basis, type Component, type Config, type Metric, type Period, type Slab } from './policy.js'
+import { lastDay, nextDay } from '../../../src/lib/commissionDays.js'
+import { calcOn, logicOf, payOn, periodOf, type Basis, type Component, type Config, type Metric, type Period, type Slab } from './policy.js'
 
 /* The calculation of commission: figures in, figures out. It reads and writes nothing, so the same code works out real commission,
    the simulator's figures and the tests. A sale is given as it stands now (what was returned, what is paid), and commission is
@@ -8,7 +9,8 @@ import { logicOf, periodOf, type Basis, type Component, type Config, type Metric
    invoice needs no rule of its own: the figure changes, and only the difference to what was approved goes for approval. */
 
 export interface SaleLine { no: number; sku: string; name: string; category: string; brand: string; qty: Decimal; net: Decimal; profit: Decimal
-  /** The categories the item is filed under, the closest first: a rate on a main category covers everything below it. */ cats?: string[] }
+  /** The categories the item is filed under, the closest first: a rate on a main category covers everything below it. */ cats?: string[]
+  /** What the goods sold cost; not given: sales less profit. */ cost?: Decimal }
 export interface Money { date: string; no: string; amount: Decimal }
 export interface Sale {
   /** 'period': no sale at all, for commission of a period in which the salesman sold nothing (custom logic only). */
@@ -44,13 +46,17 @@ export interface World {
   /** A test: a period that is not over counts as it stands, and nothing after this day is looked at. */
   until?: string
 }
-export interface LogicDetail { earned: string; share: string; steps: { name: string; unit: Unit; text: string; value: string }[]; figures: { name: string; unit: Unit; value: string }[]; releases: { start: string; end: string; share: string }[]; total: string }
+export interface LogicDetail { earned: string; share: string; steps: { name: string; unit: Unit; text: string; value: string }[]; figures: { name: string; unit: Unit; value: string }[]; releases: { start: string; end: string; share: string; on?: string }[]; total: string }
 export interface EarnedLine { no: number; sku: string; name: string; category: string; brand: string; qty: string; sales: string; profit: string; amount: string }
 export interface EarnedPart { method: Component['method'] | 'logic'; label: string; base: string; amount: string }
 export interface Earned {
   policyId: string; version: number; period: Period; userId: string; sellerId: string; kind: Sale['kind']; ref: string; no: string; date: string; customerId: string; branchId: string
   sales: Decimal; profit: Decimal; collected: Decimal; qty: Decimal; calculated: Decimal; released: Decimal; waits: string
   parts: EarnedPart[]; lines: EarnedLine[]; currency: string; rate: string; share: string; credit: string; paidPct: string; logic?: LogicDetail
+  /** With a calculation day: the day this is worked out on, and the day what is released is paid. */
+  calcOn?: string; payOn?: string
+  /** The overhead taken off the profit of this sale before commission. */
+  overhead?: { of: string; percent: string; amount: string }
 }
 export interface Summary { policyId: string; version: number; period: Period; sellerId: string; sales: Decimal; profit: Decimal; collected: Decimal; qty: Decimal; target: Decimal | null; achieved: Decimal | null; commission: Decimal; notes: string[]; logic?: LogicDetail }
 export interface Skipped { policyId: string; sellerId: string; ref: string; no: string; why: string }
@@ -93,10 +99,18 @@ export function slabAmount(slabs: Slab[], mode: 'progressive' | 'flat', pay: 'ra
   })
 }
 
-interface Work { sale: Sale; weight: Decimal; lines: SaleLine[]; /** sold in this period, not only paid in it */ sold: boolean; sales: Decimal; profit: Decimal; qty: Decimal; collected: Decimal }
+interface Work { sale: Sale; weight: Decimal; lines: SaleLine[]; /** sold in this period, not only paid in it */ sold: boolean; sales: Decimal; profit: Decimal; /** the policy's overhead on it, not taken off `profit` */ over: Decimal; qty: Decimal; collected: Decimal }
 
 const has = (list: string[], v: string | null) => !list.length || (v !== null && list.includes(v))
 const fold = (s: string) => s.trim().toLowerCase()
+
+/** The overhead of a line: a share of what was sold and delivered, of its cost, or of its profit. A return takes its own overhead back; a loss has none on profit. */
+function overheadOf(c: Config, sale: Sale, l: SaleLine): Decimal {
+  if (!c.overhead) return zero
+  const cost = l.cost ?? l.net.minus(l.profit), on = c.overhead.of === 'sales' ? l.profit.plus(cost) : c.overhead.of === 'cost' ? cost : sale.kind === 'invoice' ? Decimal.max(0, l.profit) : l.profit
+  return on.mul(c.overhead.percent).div(100)
+}
+const netOf = (x: Work) => x.profit.minus(x.over)
 
 /** How close a category is to a line: 0 the item's own, more the further up; -1 not its category. */
 const catAt = (id: string, l: SaleLine) => { const k = l.cats?.indexOf(id) ?? -1; return k >= 0 ? k : fold(id) === fold(l.category) ? 1000 : -1 }
@@ -114,6 +128,7 @@ export function versionFor(p: Policy, period: Period): PolicyVersion {
 
 type Book = { period: Period; version: PolicyVersion; work: Work[] }
 type Books = Map<string, Map<string, Book>>
+const dayBefore = (d: string) => dayAfter(d, -1)
 const dayAfter = (d: string, n = 1) => new Date(Date.parse(d) + n * 86400000).toISOString().slice(0, 10)
 const inScope = (c: Config, x: { branchId: string; customerId: string; groupId: string | null }) => has(c.scope.branches, x.branchId) && ((!c.scope.customers.length && !c.scope.customerGroups.length) || c.scope.customers.includes(x.customerId) || (!!x.groupId && c.scope.customerGroups.includes(x.groupId)))
 
@@ -130,26 +145,28 @@ function addPeriods(w: World, policy: Policy, books: Books) {
   }
 }
 /** A line of its own for commission earned in a period without a sale to put it on. */
-const noSale = (w: World, policy: Policy, v: PolicyVersion, userId: string, p: Period): Work => ({ weight: D(1), lines: [], sold: false, sales: zero, profit: zero, qty: zero, collected: zero,
+const noSale = (w: World, policy: Policy, v: PolicyVersion, userId: string, p: Period): Work => ({ weight: D(1), lines: [], sold: false, sales: zero, profit: zero, over: zero, qty: zero, collected: zero,
   sale: { kind: 'period', id: p.start, no: policy.code, date: p.end < w.today ? p.end : w.today, branchId: v.config.scope.branches[0] ?? w.branchOf?.get(userId) ?? '', customerId: '', customer: '', groupId: null, currency: '', rate: '1', net: zero, due: zero, paid: zero, money: [], discountPct: zero, till: false, newCustomer: false, sellers: [{ userId, percent: '100' }], lines: [] } })
 
 const byUser = new WeakMap<Due[], Map<string, { due: Due; part: Decimal }[]>>()
-/** What a salesman had to collect in a period, and what came in. An invoice is overdue from the day after its due date. */
-export function duesOf(w: Pick<World, 'dues' | 'limits' | 'today'>, userId: string, p: Period, fits: (d: Due) => boolean = () => true) {
-  const end = p.end < w.today ? p.end : w.today, before = dayAfter(p.start, -1), all = w.dues ?? [], out = { toCollect: zero, collected: zero, left: zero, over30: zero, over60: zero, over90: zero, open: zero, above: zero, days: zero }
+/** What a salesman had to collect in a period, and what came in. An invoice is overdue from the day after its due date.
+    `days`, for a policy with a calculation day: the invoices are still those of the period, but money counts up to and on `upTo`, and what
+    the period before counted already (up to and on `since`) is not counted twice. */
+export function duesOf(w: Pick<World, 'dues' | 'limits' | 'today'>, userId: string, p: Period, fits: (d: Due) => boolean = () => true, days: { since?: string; upTo?: string } = {}) {
+  const end = p.end < w.today ? p.end : w.today, before = dayAfter(p.start, -1), cut = days.upTo ?? end, since = days.since ?? before, all = w.dues ?? [], out = { toCollect: zero, collected: zero, left: zero, over30: zero, over60: zero, over90: zero, open: zero, above: zero, days: zero }
   let lists = byUser.get(all)
   if (!lists) { byUser.set(all, lists = new Map()); for (const due of all) for (const s of due.sellers) { const at = lists.get(s.userId) ?? []; at.push({ due, part: D(s.percent).div(100) }); lists.set(s.userId, at) } }
   const leftOn = (d: Due, day: string) => Decimal.max(0, d.amount.minus(sum(d.money.filter(m => m.date <= day), m => m.amount)))
-  const owes = new Map<string, Decimal>(), settled: number[] = [], past = [30, 60, 90].map(n => dayAfter(end, -n)) as [string, string, string]
+  const owes = new Map<string, Decimal>(), settled: number[] = [], past = [30, 60, 90].map(n => dayAfter(cut, -n)) as [string, string, string]
   for (const { due: d, part } of lists.get(userId) ?? []) {
     if (d.date > end || !fits(d)) continue
-    const left = leftOn(d, end), mine = left.mul(part)
+    const left = leftOn(d, cut), mine = left.mul(part)
     if (mine.gt(0)) { owes.set(d.customerId, (owes.get(d.customerId) ?? zero).plus(mine)); out.open = out.open.plus(mine) } else {
-      const last = d.money.reduce((a, m) => (m.date <= end && m.date > a ? m.date : a), '')
-      if (last >= p.start) settled.push(Math.max(0, (Date.parse(last) - Date.parse(d.date)) / 86400000))
+      const last = d.money.reduce((a, m) => (m.date <= cut && m.date > a ? m.date : a), '')
+      if (last > (d.date <= before ? since : before)) settled.push(Math.max(0, (Date.parse(last) - Date.parse(d.date)) / 86400000))
     }
     if (d.dueDate >= end) continue
-    const first = leftOn(d, d.dueDate > before ? d.dueDate : before).mul(part)
+    const first = leftOn(d, d.dueDate >= before ? d.dueDate : since).mul(part)
     out.toCollect = out.toCollect.plus(first); out.collected = out.collected.plus(first.minus(mine)); out.left = out.left.plus(mine)
     if (d.dueDate < past[0]) out.over30 = out.over30.plus(mine)
     if (d.dueDate < past[1]) out.over60 = out.over60.plus(mine)
@@ -157,15 +174,22 @@ export function duesOf(w: Pick<World, 'dues' | 'limits' | 'today'>, userId: stri
   }
   // a customer above the limit: this salesman's part of what is above it
   const capped = [...owes].filter(([id]) => w.limits?.get(id)?.gt(0)), totals = new Map<string, Decimal>()
-  if (capped.length) { const ids = new Set(capped.map(([id]) => id)); for (const d of all) if (ids.has(d.customerId) && d.date <= end) totals.set(d.customerId, (totals.get(d.customerId) ?? zero).plus(leftOn(d, end))) }
+  if (capped.length) { const ids = new Set(capped.map(([id]) => id)); for (const d of all) if (ids.has(d.customerId) && d.date <= end) totals.set(d.customerId, (totals.get(d.customerId) ?? zero).plus(leftOn(d, cut))) }
   for (const [id, mine] of capped) { const whole = totals.get(id)!, lim = w.limits!.get(id)!; if (whole.gt(lim)) out.above = out.above.plus(whole.minus(lim).mul(mine).div(whole)) }
   return { ...out, days: settled.length ? D(settled.reduce((s, x) => s + x, 0)).div(settled.length) : zero }
 }
 
 function custom(w: World) {
+  const byToday = (d: string) => (d < w.today ? d : w.today)
+  /** Up to which day the money of a period counts, and up to which day the period before it counted. */
+  const countedIn = (policy: Policy, c: Config, p: Period) => {
+    const before = dayAfter(p.start, -1), first = policy.versions.reduce((a, v) => (v.effectiveFrom < a ? v.effectiveFrom : a), p.end), was = versionFor(policy, periodOf(before, c.frequency)).config
+    const calc = calcOn(c, p), prev = before < first ? null : calcOn(was, periodOf(before, was.frequency))
+    return { ...(calc ? { upTo: byToday(calc) } : {}), ...(prev ? { since: byToday(prev) } : {}) }
+  }
   const rules = new Map<PolicyVersion, Compiled | null>(), nos = new Map<PolicyVersion, number>(), done = new Map<string, Worked & { figures: { name: string; unit: Unit; value: Decimal }[] }>(), dues = new Map<string, ReturnType<typeof duesOf>>()
   const logicFor = (v: PolicyVersion) => { let c = rules.get(v); if (c === undefined) rules.set(v, c = compile(logicOf(v.config)!, w.own).ok); return c }
-  const runLogic = (rule: Compiled, v: PolicyVersion, userId: string, p: Period, books: Books) => {
+  const runLogic = (rule: Compiled, v: PolicyVersion, userId: string, p: Period, books: Books, policy: Policy) => {
     if (!nos.has(v)) nos.set(v, nos.size)
     const key = `${nos.get(v)}|${userId}|${p.start}|${p.end}`, was = done.get(key)
     if (was) return was
@@ -176,9 +200,9 @@ function custom(w: World) {
     const target = () => { const t = targetFor(userId); if (!t?.gt(0)) notes.push('No target is set for this period'); return t?.gt(0) ? t : zero }
     const total = { sales: () => sum(sold, x => x.sales), profit: () => sum(sold, x => x.profit), collection: () => sum(mine, x => x.collected), quantity: () => sum(sold, x => x.qty) }
     const over = (a: Decimal, b: Decimal) => (b.isZero() ? zero : a.div(b))
-    const owed = () => { let d = dues.get(key); if (!d) dues.set(key, d = duesOf(w, userId, p, x => inScope(c, x))); return d }
+    const owed = () => { let d = dues.get(key); if (!d) dues.set(key, d = duesOf(w, userId, p, x => inScope(c, x), countedIn(policy, c, p))); return d }
     const read: Record<string, () => Decimal> = {
-      'Sales': total.sales, 'Gross profit': total.profit, 'Margin %': () => over(total.profit(), total.sales()), 'Quantity sold': total.quantity, 'Money collected': total.collection,
+      'Sales': total.sales, 'Gross profit': total.profit, 'Overhead cost': () => sum(sold, x => x.over), 'Profit after overhead': () => sum(sold, netOf), 'Margin %': () => over(total.profit(), total.sales()), 'Quantity sold': total.quantity, 'Money collected': total.collection,
       'Invoices': () => D(sold.filter(x => x.sale.kind === 'invoice').length), 'New customers': () => D(sold.filter(x => x.sale.kind === 'invoice' && x.sale.newCustomer).length),
       'Discount %': () => over(sum(sold, x => (x.sale.cut ?? zero).mul(x.weight)), sum(sold, x => (x.sale.list ?? zero).mul(x.weight))), 'Returns': () => sum(sold, x => (x.sale.returned ?? zero).mul(x.weight)),
       'Overdue to collect': () => owed().toCollect, 'Overdue collected': () => owed().collected, 'Overdue collected %': () => (owed().toCollect.isZero() ? D(1) : owed().collected.div(owed().toCollect)), 'Overdue left': () => owed().left,
@@ -201,11 +225,11 @@ function custom(w: World) {
     return out
   }
   /** The share released of what a period earned: by its own period once it is over, then by each period after it when what is held is carried on. */
-  const releases = (rule: Compiled, v: PolicyVersion, userId: string, p: Period, books: Books) => {
-    const out: { start: string; end: string; share: Decimal }[] = [], until = w.until && w.until < w.today ? w.until : w.today
-    for (let q = p; q.start <= until && (w.until || q.end < w.today); q = periodOf(dayAfter(q.end), v.config.frequency)) {
-      const share = runLogic(rule, v, userId, q, books).share
-      out.push({ ...q, share })
+  const releases = (rule: Compiled, v: PolicyVersion, userId: string, p: Period, books: Books, policy: Policy) => {
+    const out: { start: string; end: string; share: Decimal; on?: string }[] = [], until = w.until && w.until < w.today ? w.until : w.today
+    for (let q = p; q.start <= until && (w.until || (calcOn(v.config, q) ?? dayAfter(q.end)) <= w.today); q = periodOf(dayAfter(q.end), v.config.frequency)) {
+      const share = runLogic(rule, v, userId, q, books, policy).share, on = calcOn(v.config, q)
+      out.push({ ...q, share, ...(on ? { on } : {}) })
       if (rule.held === 'drop' || share.eq(1)) break
     }
     return out
@@ -271,9 +295,9 @@ export function calculate(w: World): { earned: Earned[]; summaries: Summary[]; s
         let mine = books.get(seller.userId); if (!mine) books.set(seller.userId, mine = new Map())
         let b = mine.get(period.start); if (!b) mine.set(period.start, b = { period, version, work: [] })
         let x = b.work.find(y => y.sale === sale)
-        if (!x) b.work.push(x = { sale, weight, lines, sold: false, sales: zero, profit: zero, qty: zero, collected: zero })
+        if (!x) b.work.push(x = { sale, weight, lines, sold: false, sales: zero, profit: zero, over: zero, qty: zero, collected: zero })
         x.collected = x.collected.plus(collected)
-        if (sold) { x.sold = true; x.sales = sum(lines, l => l.net).mul(weight); x.profit = sum(lines, l => l.profit).mul(weight); x.qty = sum(lines, l => l.qty).mul(weight) }
+        if (sold) { x.sold = true; x.sales = sum(lines, l => l.net).mul(weight); x.profit = sum(lines, l => l.profit).mul(weight); x.over = sum(lines, l => overheadOf(version.config, sale, l)).mul(weight); x.qty = sum(lines, l => l.qty).mul(weight) }
       }
       if (!early) put(soldIn, zero, true)
       // money received counts in the period it came in, before VAT, for the lines the policy covers
@@ -291,18 +315,20 @@ export function calculate(w: World): { earned: Earned[]; summaries: Summary[]; s
     if (policy.versions.some(v => v.config.logic)) addPeriods(w, policy, books)
     for (const [sellerId, periods] of books) for (const { period, version, work } of periods.values()) {
       const c = version.config, notes: string[] = [], rule = c.logic && logicFor(version)
-      const ran = rule ? runLogic(rule, version, sellerId, period, books) : null
+      const ran = rule ? runLogic(rule, version, sellerId, period, books, policy) : null
       if (ran?.earned.gt(0) && !work.some(x => x.sales.gt(0) || x.collected.gt(0))) work.push(noSale(w, policy, version, sellerId, period))
       const tot = { sales: sum(work, x => x.sales), profit: sum(work, x => x.profit), collection: sum(work, x => x.collected), quantity: sum(work, x => x.qty) }
       const target = !c.target ? null : c.target.source === 'policy' ? D(c.target.amount) : w.targetOf(sellerId, c.target.metric, period)
       const achieved = target?.gt(0) ? tot[c.target!.metric].div(target).mul(100) : null
-      const base = (x: Work, b: Basis) => b === 'sales' ? x.sales : b === 'profit' ? x.profit : x.collected
+      // the target is read on gross profit, as Sales Targets counts it; what is paid on profit is paid on what is left after the overhead
+      const net = sum(work, netOf), paidOnTot = { ...tot, profit: net }, PROFIT = c.overhead ? 'profit after overhead' : LABEL.profit, label = { ...LABEL, profit: PROFIT }
+      const base = (x: Work, b: Basis) => b === 'sales' ? x.sales : b === 'profit' ? netOf(x) : x.collected
       const totals: Decimal[] = work.map(() => zero), parts: EarnedPart[][] = work.map(() => []), byLine: Map<number, Decimal>[] = work.map(() => new Map()), fromMoney: Decimal[] = work.map(() => zero)
       const give = (i: number, method: EarnedPart['method'], label: string, b: Decimal, amount: Decimal, basis: Basis, perLine?: Decimal[]) => {
         if (amount.isZero()) return
         if (basis === 'collection') fromMoney[i] = fromMoney[i]!.plus(amount)
         totals[i] = totals[i]!.plus(amount); parts[i]!.push({ method, label, base: r2(b).toFixed(2), amount: amount.toFixed(4) })
-        const x = work[i]!, ws = perLine ?? x.lines.map(l => (basis === 'profit' && x.profit.gt(0) ? Decimal.max(0, l.profit) : l.net.abs())), all = sum(ws, v => v)
+        const x = work[i]!, ws = perLine ?? x.lines.map(l => (basis === 'profit' && netOf(x).gt(0) ? Decimal.max(0, l.profit.minus(overheadOf(c, x.sale, l))) : l.net.abs())), all = sum(ws, v => v)
         x.lines.forEach((l, k) => byLine[i]!.set(l.no, (byLine[i]!.get(l.no) ?? zero).plus(all.isZero() ? amount.div(x.lines.length) : amount.mul(ws[k]!).div(all))))
       }
       /** An amount for the whole period, given to its sales by what each brought. */
@@ -321,9 +347,9 @@ export function calculate(w: World): { earned: Earned[]; summaries: Summary[]; s
       }
       if (enough) for (const comp of c.components) switch (comp.method) {
         case 'sales': case 'collection':
-          work.forEach((x, i) => { const b = base(x, comp.method as Basis); give(i, comp.method, `${f(comp.rate)}% of ${LABEL[comp.method as Basis]}`, b, b.mul(comp.rate).div(100), comp.method as Basis) }); break
+          work.forEach((x, i) => { const b = base(x, comp.method as Basis); give(i, comp.method, `${f(comp.rate)}% of ${label[comp.method as Basis]}`, b, b.mul(comp.rate).div(100), comp.method as Basis) }); break
         case 'profit':
-          work.forEach((x, i) => { const b = comp.losses || x.sale.kind === 'credit' ? x.profit : Decimal.max(0, x.profit); give(i, 'profit', `${f(comp.rate)}% of gross profit`, b, b.mul(comp.rate).div(100), 'profit') }); break
+          work.forEach((x, i) => { const b = comp.losses || x.sale.kind === 'credit' ? netOf(x) : Decimal.max(0, netOf(x)); give(i, 'profit', `${f(comp.rate)}% of ${PROFIT}`, b, b.mul(comp.rate).div(100), 'profit') }); break
         case 'fixed':
           work.forEach((x, i) => {
             if (comp.per === 'quantity') give(i, 'fixed', `${f(comp.amount)} for each unit sold`, x.qty, x.qty.mul(comp.amount), 'sales')
@@ -333,16 +359,16 @@ export function calculate(w: World): { earned: Earned[]; summaries: Summary[]; s
           work.forEach((x, i) => {
             const rows = x.lines.map(l => {
               const r = comp.rates.find(z => z.by === 'item' && fold(z.id) === fold(l.sku)) ?? comp.rates.filter(z => z.by === 'category' && catAt(z.id, l) >= 0).sort((a, b) => catAt(a.id, l) - catAt(b.id, l))[0] ?? comp.rates.find(z => z.by === 'brand' && fold(z.id) === fold(l.brand))
-              const all = sum(x.lines, y => y.net), b = comp.basis === 'sales' ? (x.sold ? l.net.mul(x.weight) : zero) : comp.basis === 'profit' ? (x.sold ? l.profit.mul(x.weight) : zero) : all.isZero() ? zero : x.collected.mul(l.net).div(all)
+              const all = sum(x.lines, y => y.net), b = comp.basis === 'sales' ? (x.sold ? l.net.mul(x.weight) : zero) : comp.basis === 'profit' ? (x.sold ? l.profit.minus(overheadOf(c, x.sale, l)).mul(x.weight) : zero) : all.isZero() ? zero : x.collected.mul(l.net).div(all)
               const amount = !r ? b.mul(comp.otherwise ?? 0).div(100) : r.pay === 'unit' ? (x.sold ? l.qty.mul(x.weight).mul(r.rate) : zero) : b.mul(r.rate).div(100)
               return { b, amount: comp.basis === 'profit' && x.sale.kind === 'invoice' ? Decimal.max(0, amount) : amount }
             })
-            give(i, 'product', `Item, category and brand rates on ${LABEL[comp.basis]}`, sum(rows, r => r.b), sum(rows, r => r.amount), comp.basis, rows.map(r => r.amount.abs()))
+            give(i, 'product', `Item, category and brand rates on ${label[comp.basis]}`, sum(rows, r => r.b), sum(rows, r => r.amount), comp.basis, rows.map(r => r.amount.abs()))
           }); break
         case 'slab': {
-          const total = tot[comp.basis], measure = comp.measure === 'amount' ? total : comp.measure === 'quantity' ? tot.quantity : achieved ?? zero
+          const total = paidOnTot[comp.basis], measure = comp.measure === 'amount' ? total : comp.measure === 'quantity' ? tot.quantity : achieved ?? zero
           const amount = slabAmount(comp.slabs, comp.mode, comp.pay, measure, total, tot.quantity)
-          const what = comp.measure === 'amount' ? LABEL[comp.basis] : comp.measure === 'quantity' ? 'quantity sold' : 'target achieved'
+          const what = comp.measure === 'amount' ? label[comp.basis] : comp.measure === 'quantity' ? 'quantity sold' : 'target achieved'
           share('slab', `${comp.mode === 'flat' ? 'Flat' : 'Progressive'} slabs on ${what}`, amount, comp.basis, x => comp.pay === 'unit' ? x.qty : base(x, comp.basis)); break
         }
         case 'target': {
@@ -350,7 +376,7 @@ export function calculate(w: World): { earned: Earned[]; summaries: Summary[]; s
           if (!achieved || achieved.lt(comp.reach)) { notes.push(`${achieved ? achieved.toFixed(1) : 0}% of the target is reached; commission starts at ${f(comp.reach)}%`); break }
           const by = (x: Work) => base(x, b)
           if (comp.pay === 'amount') share('target', `Target reached (${achieved.toFixed(1)}%)`, D(comp.amount), b, by)
-          else { const on = comp.on === 'above' ? Decimal.max(0, tot[metric].minus(target!)) : tot[b]; share('target', `${f(comp.rate!)}% ${comp.on === 'above' ? 'above target' : 'for reaching target'} (${achieved.toFixed(1)}%)`, on.mul(comp.rate!).div(100), b, by) }
+          else { const on = comp.on === 'above' ? Decimal.max(0, tot[metric].minus(target!)).mul(metric === 'profit' && tot.profit.gt(0) ? Decimal.max(0, net).div(tot.profit) : 1) : paidOnTot[b]; share('target', `${f(comp.rate!)}% ${comp.on === 'above' ? 'above target' : 'for reaching target'} (${achieved.toFixed(1)}%)`, on.mul(comp.rate!).div(100), b, by) }
         }
       }
       // the most one salesman can earn in the period: everything is scaled down by the same share
@@ -359,23 +385,31 @@ export function calculate(w: World): { earned: Earned[]; summaries: Summary[]; s
       // what is worked out for the whole period (slabs, targets, the cap) comes to exactly that in fils
       const whole = k.lt(1) || (all.gt(0) && (!!ran || c.components.some(x => x.method === 'slab' || x.method === 'target')))
       const amounts = whole ? spread(k.lt(1) ? cap! : all, totals) : totals.map(x => r2(x))
-      const after = ran && c.release.on === 'logic' ? releases(rule!, version, sellerId, period, books) : null
+      const after = ran && c.release.on === 'logic' ? releases(rule!, version, sellerId, period, books, policy) : null
       const kept = after ? after.reduce((s, x) => s.mul(D(1).minus(x.share)), D(1)) : zero
-      const said: LogicDetail | undefined = ran ? { earned: rule!.earned, share: rule!.share ?? '', total: sum(amounts, x => x).toFixed(2), steps: ran.steps.map((s, i) => ({ name: s.name, unit: s.unit, text: rule!.steps[i]!.text, value: s.value.toDecimalPlaces(6).toString() })), figures: ran.figures.map(x => ({ ...x, value: x.value.toDecimalPlaces(6).toString() })), releases: (after ?? []).map(x => ({ start: x.start, end: x.end, share: x.share.toDecimalPlaces(6).toString() })) } : undefined
+      const said: LogicDetail | undefined = ran ? { earned: rule!.earned, share: rule!.share ?? '', total: sum(amounts, x => x).toFixed(2), steps: ran.steps.map((s, i) => ({ name: s.name, unit: s.unit, text: rule!.steps[i]!.text, value: s.value.toDecimalPlaces(6).toString() })), figures: ran.figures.map(x => ({ ...x, value: x.value.toDecimalPlaces(6).toString() })), releases: (after ?? []).map(x => ({ start: x.start, end: x.end, share: x.share.toDecimalPlaces(6).toString(), ...(x.on ? { on: x.on } : {}) })) } : undefined
       const targetReached = achieved !== null && c.release.reach !== null && achieved.gte(c.release.reach)
       // someone named in the shares who also made the sale has one row, with both shares
       const parted = new Map<string, Decimal>()
       for (const x of c.sharing.length ? c.sharing : [{ userId: 'seller', percent: '100' }]) { const id = x.userId === 'seller' ? sellerId : x.userId; parted.set(id, (parted.get(id) ?? zero).plus(x.percent)) }
       const people = [...parted].map(([userId, percent]) => ({ userId, percent }))
+      // with a calculation day nothing is released before it, and from then on what is paid counts as of the last such day; a test shows it as it stands
+      const calc = calcOn(c, period), asOf = !calc ? null : calc <= w.today ? lastDay(w.today, c.release.calcDay!) : w.until ? w.today : null, early = !!calc && !asOf
       work.forEach((x, i) => {
         const amount = amounts[i]!, s = x.sale
         if (amount.isZero() && x.collected.isZero() && x.lines.every(l => l.net.isZero() && l.qty.isZero())) return
-        const paid = s.due.gt(0) ? Decimal.min(1, Decimal.max(0, s.paid.div(s.due))) : D(1), full = s.paid.gte(s.due.minus('0.005'))
+        const got = asOf ? sum(s.money.filter(m => m.date <= asOf), m => m.amount) : s.paid
+        const paid = s.due.gt(0) ? Decimal.min(1, Decimal.max(0, got.div(s.due))) : D(1), full = got.gte(s.due.minus('0.005'))
         // money already collected needs no second share for the part that is paid
         const total = totals[i]!, moneyPart = total.isZero() ? zero : fromMoney[i]!.div(total)
-        const ratio = after ? D(1).minus(kept) : s.kind === 'credit' || s.kind === 'period' ? D(1) : c.release.on === 'partial' ? moneyPart.plus(D(1).minus(moneyPart).mul(paid)) : c.release.on === 'full' ? (full ? D(1) : zero) : c.release.on === 'target' ? (targetReached ? D(1) : zero) : D(1)
+        const ratio = early ? zero : after ? D(1).minus(kept) : s.kind === 'credit' || s.kind === 'period' ? D(1) : c.release.on === 'partial' ? moneyPart.plus(D(1).minus(moneyPart).mul(paid)) : c.release.on === 'full' ? (full ? D(1) : zero) : c.release.on === 'target' ? (targetReached ? D(1) : zero) : D(1)
         const window = c.conditions.paidWithin !== null && s.kind === 'invoice' && !full
-        const waits = after && !window ? (ratio.lt(1) ? (after.length ? 'rule' : 'period') : '') : window || (ratio.lt(1) && (c.release.on === 'partial' || c.release.on === 'full')) ? 'payment' : ratio.lt(1) ? 'target' : c.release.on === 'approval' ? 'approval' : ''
+        // paid since the last calculation day: it is counted on the next one
+        const later = !!asOf && s.paid.gt(got) && (window || c.release.on === 'partial' || c.release.on === 'full')
+        // the day it was released on: the first calculation day after what released it
+        const shared = after?.filter(z => z.share.gt(0)).at(-1)?.on, lastPaid = c.release.on === 'partial' || c.release.on === 'full' ? s.money.reduce((a, m) => (m.date > a && (!asOf || m.date <= asOf) ? m.date : a), period.end) : period.end
+        const on = !calc ? null : later && ratio.isZero() ? nextDay(w.today, c.release.calcDay!) : shared ?? (lastPaid < calc ? calc : nextDay(dayBefore(lastPaid), c.release.calcDay!)), pays = on && payOn(c, on)
+        const waits = early || (later && ratio.lt(1)) || (later && window) ? 'day' : after && !window ? (ratio.lt(1) ? (after.length ? 'rule' : 'period') : '') : window || (ratio.lt(1) && (c.release.on === 'partial' || c.release.on === 'full')) ? 'payment' : ratio.lt(1) ? 'target' : c.release.on === 'approval' ? 'approval' : ''
         const each = spread(amount, people.map(q => q.percent))
         // the lines' own commission adds up to the document's
         const lineAmounts = spread(amount, x.lines.map(l => (byLine[i]!.get(l.no) ?? zero).abs()))
@@ -385,7 +419,7 @@ export function calculate(w: World): { earned: Earned[]; summaries: Summary[]; s
             policyId: policy.id, version: version.no, period, userId: q.userId, sellerId, kind: s.kind, ref: s.id, no: s.no, date: s.date, customerId: s.customerId, branchId: s.branchId,
             // the sale's own figures are the seller's: a share of the commission is not a second sale
             sales: q.userId === sellerId ? r2(x.sales) : zero, profit: q.userId === sellerId ? r2(x.profit) : zero, collected: q.userId === sellerId ? r2(x.collected) : zero, qty: q.userId === sellerId ? x.qty.toDecimalPlaces(4) : zero,
-            calculated: mine, released: window ? zero : r2(mine.mul(ratio)), waits, currency: s.currency, rate: s.rate, share: q.percent.toString(), credit: x.weight.mul(100).toString(), paidPct: paid.mul(100).toFixed(2), ...(said ? { logic: said } : {}),
+            calculated: mine, released: window ? zero : r2(mine.mul(ratio)), waits, currency: s.currency, rate: s.rate, share: q.percent.toString(), credit: x.weight.mul(100).toString(), paidPct: paid.mul(100).toFixed(2), ...(said ? { logic: said } : {}), ...(on ? { calcOn: on } : {}), ...(pays ? { payOn: pays } : {}), ...(c.overhead && !x.over.isZero() && q.userId === sellerId ? { overhead: { ...c.overhead, amount: r2(x.over).toFixed(2) } } : {}),
             parts: parts[i]!.map(z => ({ ...z, amount: D(z.amount).mul(k).mul(part).toFixed(2) })),
             lines: x.lines.map((l, j) => ({ no: l.no, sku: l.sku, name: l.name, category: l.category, brand: l.brand, qty: x.sold ? l.qty.mul(x.weight).toString() : '0', sales: !x.sold ? '0.00' : r2(l.net.mul(x.weight)).toFixed(2), profit: !x.sold ? '0.00' : r2(l.profit.mul(x.weight)).toFixed(2), amount: split[j]!.toFixed(2) })),
           })

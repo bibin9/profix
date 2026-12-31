@@ -693,6 +693,17 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Under When it is released, choose what happens to the part that is not paid: held for the next period, or lost.' },
       { do: 'Click Save, then Test it, then Activate.', see: 'If 70% of the overdue was collected in the month, 70% of the commission is released when the month is over.' },
     ] },
+    { title: 'Work out last month on a fixed day', clicks: [
+      { do: 'Open the policy form and, under When it is released, choose the Calculation day, such as day 9.', see: 'An example with dates is under the field: December is worked out on 9 January.' },
+      { do: 'Choose the Payment day, such as day 10, if commission is paid on a fixed day too.' },
+      { do: 'Click Save.', see: 'Until that day, commission shows Waiting for the calculation day. On the day, everything of the month before is released by the rule of the policy, with what was paid and what is overdue as of that day.' },
+      { do: 'Send it for approval and prepare the settlement.', see: 'The settlement is dated on the payment day. Submit appears when that day comes.' },
+    ] },
+    { title: 'Take overhead off the profit', clicks: [
+      { do: 'In a policy paid on profit, find Overhead cost under How commission is worked out.' },
+      { do: 'Under Take off the profit, choose a share of sales, of what the goods cost, or of gross profit, and type the percentage.', see: 'Sales of 100,000 that cost 70,000 make 30,000. With overhead at 10% of sales, commission is worked out on 20,000.' },
+      { do: 'Click Save, then Test it.', see: 'Open any sale to read the gross profit, the overhead and what is left.' },
+    ] },
     { title: 'Add a figure of your own', clicks: [
       { do: 'In any list of figures inside a step, choose + New figure of your own.' },
       { do: 'Give it a name, say what it is, and click Save.', see: 'It is chosen in the step. Enter it for each salesman on Sales Targets.' },
@@ -720,7 +731,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Click Settings.' },
       { do: 'Choose the expense account, the payable account, when the expense is booked, and whether it is usually paid with payroll or by a payment voucher.' },
     ] },
-  ], flows: ['commission-management'], terms: ['Commission', 'Sales target'], tips: ['Priority 1 goes first when two policies fit the same sale. Tick Another policy may pay on the same sale too to let both pay.'] },
+  ], flows: ['commission-management'], terms: ['Commission', 'Sales target'], tips: ['Priority 1 goes first when two policies fit the same sale. Tick Another policy may pay on the same sale too to let both pay.', 'Profit is sales before VAT, less returns, less what the goods cost.', 'An invoice is overdue from the day after its due date, which is its date plus the credit days or payment terms of the customer.'] },
   'sales:commission-targets': { purpose: 'What each salesman should sell in each month. Commission policies and Sales Performance read the same targets.', steps: [
     { title: 'Set the targets of a year', clicks: [
       { do: 'Choose the year with the arrows.' },
@@ -777,7 +788,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     { title: 'Pay approved commission', clicks: [
       { do: 'Click Pay commission.' },
       { do: 'Choose payroll or a payment voucher. For a voucher, choose the bank.' },
-      { do: 'Untick anyone you do not pay now, then click Save.' },
+      { do: 'Untick anyone you do not pay now, then click Save.', see: 'When the policy has a payment day, the settlement is dated on it. To pay sooner, change the date to today.' },
       { do: 'Open the settlement and click Submit.', see: 'With payroll, it is on the next payroll run. With a voucher, it is paid and booked at once.' },
     ] },
     { title: 'Correct or delete a draft settlement', clicks: [

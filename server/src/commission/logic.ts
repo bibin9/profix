@@ -12,6 +12,8 @@ export interface FigureDef { name: string; unit: Unit; group: 'Sales' | 'Collect
 export const FIGURES: FigureDef[] = [
   { name: 'Sales', unit: 'amount', group: 'Sales', about: 'Sold in the period, before VAT, after discounts and returns.' },
   { name: 'Gross profit', unit: 'amount', group: 'Sales', about: 'Sales less what the goods cost, before VAT and after returns.' },
+  { name: 'Overhead cost', unit: 'amount', group: 'Sales', about: 'The overhead set on the policy, on the sales of the period. 0 when none is set.' },
+  { name: 'Profit after overhead', unit: 'amount', group: 'Sales', about: 'Gross profit less the overhead cost.' },
   { name: 'Margin %', unit: 'percent', group: 'Sales', about: 'Gross profit as a share of sales.' },
   { name: 'Quantity sold', unit: 'number', group: 'Sales', about: 'Units sold, after returns.' },
   { name: 'Invoices', unit: 'number', group: 'Sales', about: 'How many invoices were made.' },
@@ -20,12 +22,12 @@ export const FIGURES: FigureDef[] = [
   { name: 'Returns', unit: 'amount', group: 'Sales', about: 'What came back on the sales of the period, before VAT.' },
   { name: 'Money collected', unit: 'amount', group: 'Collection', about: 'Received in the period on the sales this policy covers, before VAT.' },
   { name: 'Overdue to collect', unit: 'amount', group: 'Collection', about: 'Overdue at the start of the period, plus what passed its due date unpaid during it.' },
-  { name: 'Overdue collected', unit: 'amount', group: 'Collection', about: 'Received in the period on invoices already past their due date.' },
+  { name: 'Overdue collected', unit: 'amount', group: 'Collection', about: 'Received on invoices already past their due date, in the period or up to the calculation day.' },
   { name: 'Overdue collected %', unit: 'percent', group: 'Collection', about: 'Overdue collected out of overdue to collect. 100% when nothing was overdue.' },
-  { name: 'Overdue left', unit: 'amount', group: 'Collection', about: 'Still overdue at the end of the period.' },
-  { name: 'Overdue over 30 days', unit: 'amount', group: 'Collection', about: 'More than 30 days past the due date at the end of the period.' },
-  { name: 'Overdue over 60 days', unit: 'amount', group: 'Collection', about: 'More than 60 days past the due date at the end of the period.' },
-  { name: 'Overdue over 90 days', unit: 'amount', group: 'Collection', about: 'More than 90 days past the due date at the end of the period.' },
+  { name: 'Overdue left', unit: 'amount', group: 'Collection', about: 'Still overdue at the end of the period, or on the calculation day.' },
+  { name: 'Overdue over 30 days', unit: 'amount', group: 'Collection', about: 'More than 30 days past the due date at the end of the period, or on the calculation day.' },
+  { name: 'Overdue over 60 days', unit: 'amount', group: 'Collection', about: 'More than 60 days past the due date at the end of the period, or on the calculation day.' },
+  { name: 'Overdue over 90 days', unit: 'amount', group: 'Collection', about: 'More than 90 days past the due date at the end of the period, or on the calculation day.' },
   { name: 'Open balance', unit: 'amount', group: 'Collection', about: 'Everything customers still owe on the salesman\'s invoices, due or not.' },
   { name: 'Above credit limit', unit: 'amount', group: 'Collection', about: 'The part of that balance above each customer\'s credit limit.' },
   { name: 'Average days to pay', unit: 'number', group: 'Collection', about: 'From the invoice to its last payment, for invoices settled in the period.' },
@@ -36,6 +38,7 @@ export const FIGURES: FigureDef[] = [
   { name: 'Team target', unit: 'amount', group: 'Team', about: 'The targets of everyone in the team, added up.' },
   { name: 'Team members', unit: 'number', group: 'Team', about: 'How many people are in the team.' },
 ]
+export const AFTER_OVERHEAD = ['Overhead cost', 'Profit after overhead']
 const WITH_TARGET = ['Target', 'Target reached %', 'Team target']
 export const DUES = FIGURES.filter(f => f.group === 'Collection' && f.name !== 'Money collected').map(f => f.name)
 
@@ -216,7 +219,9 @@ export interface Compiled { steps: { name: string; unit: Unit; text: string; nod
 export interface Problem { step: number | null; text: string }
 /** Reads the steps in order: each may use the figures and the steps before it, so a rule can never go round in a circle. */
 export function compile(l: Logic, own: OwnFigure[] = []): { ok: Compiled | null; problems: Problem[]; formulas: string[] } {
-  const problems: Problem[] = [], names = new Map([...FIGURES, ...own].map(f => [fold(f.name), f.name])), figures = new Set(names.keys()), steps: Compiled['steps'] = [], uses = new Set<string>(), formulas: string[] = []
+  const problems: Problem[] = [], taken = new Set([...l.steps.map(s => fold(s.name)), ...own.map(o => fold(o.name))]),
+    // these two came later: a rule or a figure already named so keeps its name
+    names = new Map([...FIGURES.filter(f => !AFTER_OVERHEAD.includes(f.name) || !taken.has(fold(f.name))), ...own].map(f => [fold(f.name), f.name])), figures = new Set(names.keys()), steps: Compiled['steps'] = [], uses = new Set<string>(), formulas: string[] = []
   l.steps.forEach((s, i) => {
     const k = fold(s.name), text = formulaOf(s); formulas.push(text)
     if (FUNCTIONS.includes(s.name.toUpperCase())) problems.push({ step: i, text: `"${s.name}" is a word formulas use. Choose another name.` })

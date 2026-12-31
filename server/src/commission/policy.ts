@@ -1,6 +1,7 @@
 import { z } from 'zod'
+import { nextDay, paidOn } from '../../../src/lib/commissionDays.js'
 import { Decimal, D, parseDec } from '../money.js'
-import { compile, LogicZ, needsTarget, type OwnFigure } from './logic.js'
+import { AFTER_OVERHEAD, compile, LogicZ, needsTarget, type OwnFigure } from './logic.js'
 
 /* Sales Commission Management (28 Dec): what a commission policy holds. Every rate, target, slab and condition is data a company
    types in on the Commission Policies screen; nothing about one company's commission is written in the code. */
@@ -39,6 +40,8 @@ const ConfigShape = z.object({
   components: z.array(ComponentZ).max(8),
   /** Custom logic (31 Dec): the company's own steps, in place of the methods above. */
   logic: LogicZ.nullable().default(null),
+  /** What running the company costs (31 Dec), as a share of the sales, the cost or the gross profit: taken off the profit before commission. */
+  overhead: z.object({ of: z.enum(['sales', 'cost', 'profit']), percent: pct('Overhead %') }).nullable().default(null),
   /** Each list empty: all of them. */
   scope: z.object({ branches: ids, salesmen: ids, teams: ids, customers: ids, customerGroups: ids, items: ids, categories: ids, brands: ids }),
   frequency: z.enum(['monthly', 'quarterly', 'annually']),
@@ -47,7 +50,11 @@ const ConfigShape = z.object({
   minMargin: maybe(dec('Minimum margin %', { max: '100', dp: 2 })),
   minSales: maybe(dec('Minimum sales')),
   maxCommission: maybe(dec('Most commission')),
-  release: z.object({ on: z.enum(['invoice', 'partial', 'full', 'target', 'approval', 'logic']), reach: maybe(dec('Target to reach', { max: '1000', dp: 2 })) }),
+  release: z.object({ on: z.enum(['invoice', 'partial', 'full', 'target', 'approval', 'logic']), reach: maybe(dec('Target to reach', { max: '1000', dp: 2 })),
+    /** The day of the month (31 Dec) on which the period before is worked out, with what is paid and overdue as of that day; empty: at once, as things happen. */
+    calcDay: maybe(z.coerce.number().int('The calculation day is a day of the month, 1 to 31.').min(1, 'The calculation day is a day of the month, 1 to 31.').max(31, 'The calculation day is a day of the month, 1 to 31.')),
+    /** The day of the month it is paid on, on or after the calculation day. */
+    payDay: maybe(z.coerce.number().int('The payment day is a day of the month, 1 to 31.').min(1, 'The payment day is a day of the month, 1 to 31.').max(31, 'The payment day is a day of the month, 1 to 31.')) }),
   allowOthers: z.boolean().default(false),
   /** Who gets the commission; empty: the salesman who sold. 'seller' stands for that salesman. */
   sharing: z.array(z.object({ userId: z.string().min(1, 'Choose the salesman.').max(80), percent: dec('Share %', { max: '100', dp: 3 }) })).max(20).default([]),
@@ -128,6 +135,9 @@ export function policyProblems(p: PolicyIn, own: OwnFigure[] = []): string[] {
     if (c.conditions.oldInvoices) out.push('Payments on older invoices count only for a policy on money collected.')
   } else if (c.release.on === 'logic') out.push('Only custom logic can say how much is released.')
   if (c.release.on === 'target') { wantsTarget = true; if (c.release.reach === null || !D(c.release.reach).gt(0)) out.push('Enter how much of the target must be reached before commission is released.') }
+  if (c.overhead && !D(c.overhead.percent).gt(0)) out.push('Enter the overhead %, above zero.')
+  if (c.overhead && c.logic) { const uses = compile(logicOf(c)!, own).ok?.uses; if (uses && !AFTER_OVERHEAD.some(x => uses.has(x))) out.push('The steps do not take the overhead off. Use "Profit after overhead" in place of "Gross profit".') }
+  if (c.release.payDay && !c.release.calcDay) out.push('Choose the calculation day before the payment day.')
   if (wantsTarget) {
     if (!c.target) out.push('Set the target.')
     else if (c.target.source === 'policy' && (c.target.amount === null || !D(c.target.amount).gt(0))) out.push('Enter the target, above zero.')
@@ -150,3 +160,8 @@ export function periodOf(date: string, f: Frequency): Period {
   const len = f === 'monthly' ? 1 : f === 'quarterly' ? 3 : 12, a = Math.floor(m / len) * len
   return { start: iso(y, a, 1), end: iso(y, a + len, 0) }
 }
+/* ---------------- calculation day and payment day (31 Dec) ---------------- */
+/** The day a period is worked out on, and null for a policy without one. */
+export const calcOn = (c: Config, p: Period) => (c.release.calcDay ? nextDay(p.end, c.release.calcDay) : null)
+/** The day what was worked out on `calc` is paid. */
+export const payOn = (c: Config, calc: string) => (!c.release.payDay ? null : paidOn(calc, c.release.payDay))
