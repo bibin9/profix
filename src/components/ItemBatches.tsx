@@ -49,7 +49,7 @@ function useStockReader(): StockReader {
   const { idx, can, branchesAllowed } = useApp()
   return useMemo(() => {
     const sees = SEES.stock({ can } as Parameters<typeof SEES.stock>[0])
-    const whs = idx.data.warehouses.filter(w => branchesAllowed === 'all' || !w.branchId || branchesAllowed.includes(w.branchId))
+    const whs = idx.data.warehouses.filter(w => !w.subcontractor).filter(w => branchesAllowed === 'all' || !w.branchId || branchesAllowed.includes(w.branchId))
     return (sku, wh) => {
       const it = idx.items.get(sku)
       if (!it || !sees) return null

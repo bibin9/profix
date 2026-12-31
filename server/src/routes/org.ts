@@ -18,10 +18,10 @@ export async function orgRoutes(app: FastifyInstance) {
     const p = me(req)
     const b = await cq<{ id: string; code: string; name: string; city: string; active: boolean }>(db, p.companyId, 
       'SELECT id, code, name, city, active FROM branch WHERE company_id=$1 ORDER BY code', [p.companyId])
-    const w = await cq<{ id: string; code: string; name: string; branch_id: string; active: boolean }>(db, p.companyId, 
-      'SELECT id, code, name, branch_id, active FROM warehouse WHERE company_id=$1 ORDER BY code', [p.companyId])
+    const w = await cq<{ id: string; code: string; name: string; branch_id: string; active: boolean; subcontractor?: string | null }>(db, p.companyId, 
+      'SELECT id, code, name, branch_id, active, subcontractor_id AS subcontractor FROM warehouse WHERE company_id=$1 ORDER BY code', [p.companyId])
     return b.rows.filter(x => canBranch(p, x.id)).map(x => ({
-      ...x, warehouses: w.rows.filter(y => y.branch_id === x.id).map(({ branch_id, ...y }) => ({ ...y, branchId: branch_id })),
+      ...x, warehouses: w.rows.filter(y => y.branch_id === x.id).map(({ branch_id, subcontractor, ...y }) => ({ ...y, branchId: branch_id, ...(subcontractor ? { subcontractor } : {}) })),
     }))
   })
 

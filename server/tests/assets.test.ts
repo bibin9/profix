@@ -32,7 +32,7 @@ test('a forklift bought 3 months ago for 12,600 with 600 salvage over 60 months:
     assert.deepEqual((await lines(`${no} depreciation ${ym(m)}%`)).map(l => [l.account, l.dr, l.cr]), [['1590', 0, 200], ['6950', 200, 0]])
   }
   assert.equal((await send('/api/assets/depreciate', { month: ym(1) }, FIN)).statusCode, 409) // once a month
-  const fut = await send('/api/assets/depreciate', { month: ym(0) }, FIN); assert.equal(fut.statusCode, 400); assert.match(fut.body, /has not ended/)
+  const fut = await send('/api/assets/depreciate', { month: ym(-1) }, FIN) /* next month: this month may be booked on its last day */; assert.equal(fut.statusCode, 400); assert.match(fut.body, /has not ended/)
   const got = (await ok(get('/api/assets', FIN)) as { id: string; depreciated: unknown[] }[]).find(x => x.id === id)!
   assert.equal(got.depreciated.length, 2)
 })

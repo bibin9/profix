@@ -3,9 +3,11 @@
    has no /api, so it keeps running on the browser data exactly as before.
    Flow by flow, a screen's save calls the API and then reloads what changed. A screen not moved yet refuses to save
    in server mode (see store.act), so nothing is ever kept only in one browser. */
+import { mapBom, mapWo, mapSco, type SBom, type SWo, type SSco } from './mfgMap'
 import { deliverBody, pickBody, pickOf, type OutBatch, type StockBatch } from './batchPick'
 import { noteSave } from './saves'
 import type { Freeze } from './freeze'
+import type { CustomField } from './customize'
 import type { BranchOrders, SaleOrderId, BuyOrderId } from './docOrder'
 import { lotQtys, partsOf, type Lot, type LotPart, type SavedLot } from './lots'
 import { tellOtherTabs } from './dataRefresh'
@@ -166,7 +168,7 @@ export async function detectServer(): Promise<boolean> {
 export interface Me { user: { id: string; name: string; email: string; username?: string | null; roleId: string; roleName?: string | null; roleDocsOnly?: boolean; crmScope?: 'all' | 'team' | 'own'; branches: 'all' | string[]; lastBranch?: string | null }; perms: Role['perms']; company: { id: string; name: string; base_currency: string }; mustChangePassword?: boolean }
 /** One document's history (its audit trail and the documents linked to it), oldest first. */
 export type HistoryKind = 'ticket' | 'sales_invoice' | 'sales_order' | 'quotation' | 'credit_note' | 'customer_receipt' | 'enquiry' | 'deal' | 'purchase_order' | 'purchase_bill'
-  | 'supplier_payment' | 'purchase_return' | 'transfer' | 'adjustment' | 'journal' | 'contra' | 'pdc' | 'material_request' | 'rfq' | 'letter_of_credit' | 'payroll_run' | 'return_request' | 'goods_receipt' | 'posting_draft' | 'lead' | 'activity'
+  | 'supplier_payment' | 'purchase_return' | 'transfer' | 'adjustment' | 'journal' | 'contra' | 'pdc' | 'material_request' | 'rfq' | 'letter_of_credit' | 'payroll_run' | 'return_request' | 'goods_receipt' | 'posting_draft' | 'lead' | 'activity' | 'bom' | 'work_order' | 'subcontract_order'
 export interface SHistory { at: string; action: string; entity: string; userName: string | null; roleName: string | null; before: unknown; after: unknown; fromDoc?: { kind: HistoryKind; id: string; docNo: string }; stamp?: true; dateOnly?: true }
 export const historyOnServer = (kind: HistoryKind, id: string) => api<SHistory[]>('GET', `/history/${kind}/${encodeURIComponent(id)}`)
 export const serverMe = () => api<Me>('GET', '/auth/me')
@@ -195,7 +197,7 @@ interface SItem { moreBarcodes?: { uom: string; barcode: string }[] | null; unap
   units?: { uom: string; factor: string | number; barcode: string | null; price: string | number | null }[]; sku: string; name: string; barcode: string | null; uom: string; category: string; group: string; stdCost: string | null; salePrice: string; minPrice: string; reorderLevel: string; hsCode: string | null; origin: string | null; batchTracked: boolean; active: boolean; kind: string; taxCode?: string | null; brand?: string; division?: string; department?: string; itemType?: string }
 type SFreeze = Omit<Freeze, 'late'> & { late?: { days: number; count: number; amount: string; docNo: string } }
 interface SParty extends Partial<Record<typeof PARTY_PROFILE_KEYS[number], string>> { freezeDays?: number | null; onStop?: boolean; freeze?: SFreeze | null; unapproved?: boolean; mergedInto?: string | null; mergedOn?: string | null; priceListId?: string | null; defaultDiscount?: string | null; customerGroupId?: string | null; paymentTermsId?: string | null; salesmanId?: string | null; costCentre?: string | null; attrs?: Record<string, string> | null; address?: string; address2?: string; state?: string; poBox?: string; postalCode?: string; id: string; code: string; name: string; contact: string; phone: string; email: string; city: string; trn: string | null; creditDays: number; creditLimit: string; vatTreatment: 'standard' | 'zero' | 'overseas'; currency: string; allowedCurrencies?: string[]; stage: string | null; country: string; counterpartId: string | null; active: boolean; category?: string; customerType?: string; slab?: string; area?: string; bankName?: string; bankAccountName?: string; bankAccountNo?: string; iban?: string; swift?: string }
-interface SBranch { id: string; code: string; name: string; city: string; active: boolean; warehouses: { id: string; code: string; name: string; branchId: string; active: boolean }[] }
+interface SBranch { id: string; code: string; name: string; city: string; active: boolean; warehouses: { id: string; code: string; name: string; branchId: string; active: boolean; subcontractor?: string }[] }
 interface SCostAdj { id: string; date: string; sku: string; amount: string; qty?: string; afterMoveId: string; sourceType: CostAdjustment['source']; docNo: string }
 interface SMove { id: string; date: string; sku: string; wh: string; kind: string; qtyIn: string; qtyOut: string; unitCost: string; docType: string; docId: string; docNo: string; batchNo: string | null }
 interface SInvList { id: string; docNo: string; date: string; dueDate: string; customerId: string; total: string; paid: string; credited: string; opening: boolean; delivered?: boolean; payFirst?: boolean }
@@ -219,7 +221,7 @@ interface SBankRec { account: string; statementDate: string; statementBalance: s
 interface SBill { skus?: string[] | null; costCentre?: string | null; source?: Bill['source'] | null; receiptNo?: string | null; poIds?: string[] | null; landedFor?: string | null; termsId?: string | null; poId?: string | null; opening?: boolean; branchId?: string; currency?: string | null; fxRate?: string | null; fxTotal?: string | null; id: string; docNo: string; date: string; dueDate: string; supplierInvoiceNo: string; supplierId: string; subtotal: string; vat: string; total: string; paid: string; docDiscount?: string; roundOff?: string }
 
 const KIND: Record<string, MovementKind> = { opening: 'OPENING', receipt: 'RECEIPT', issue: 'ISSUE', return_in: 'RETURN_IN', return_out: 'RETURN_OUT', adjust_in: 'ADJUST_IN', adjust_out: 'ADJUST_OUT', transfer_out: 'TRANSFER_OUT', transfer_in: 'TRANSFER_IN' }
-const DOC: Record<string, DocType> = { OPN: 'OPEN', GRN: 'PO', PO: 'PO', BILL: 'PO', DN: 'SO', INV: 'SO', SO: 'SO', TRF: 'TRF', ADJ: 'STE', CN: 'SRN', PRN: 'PRN' }
+const DOC: Record<string, DocType> = { OPN: 'OPEN', GRN: 'PO', PO: 'PO', BILL: 'PO', DN: 'SO', INV: 'SO', SO: 'SO', TRF: 'TRF', ADJ: 'STE', CN: 'SRN', PRN: 'PRN', WO: 'WO', SCO: 'SCO' }
 const PO_STATUS: Record<string, PurchaseOrder['status']> = { draft: 'Awaiting approval', open: 'Open', partly_received: 'Partially Received', received: 'Received', closed: 'Received' }
 const SO_STATUS: Record<string, SalesOrder['status']> = { draft: 'On credit hold', confirmed: 'Confirmed', partly_invoiced: 'Partly delivered', invoiced: 'Delivered', closed: 'Delivered', cancelled: 'Cancelled' }
 /** An invoiced order's delivery state from what actually went out: nothing out yet stays Confirmed (its stock is still
@@ -615,6 +617,10 @@ export async function loadServerData(me: Me, changes: BookChanges | null = null,
     totals: only(sal || fin || proc || inv, () => api<NonNullable<Data['listTotals']>>('GET', '/books/totals'), {}),
     counts: only(hrv || sal || fin || proc || inv || has('projects'), () => api<NonNullable<Data['screenCounts']>>('GET', '/books/counts'), {}),
     grns: only(proc, () => withOlder<SGrn>('grn', '/goods-receipts', api), []),
+    // 31 Dec: the fields the company added to its records, and what was filled in
+    customs: safe(api<{ fields: CustomField[]; values: Record<string, Record<string, string | number | boolean>> }>('GET', '/custom-fields'), null),
+    // 31 Dec: manufacturing
+    boms: only(has('manufacturing'), () => api<SBom[]>('GET', '/boms'), []), wos: only(has('manufacturing'), () => api<SWo[]>('GET', '/work-orders'), []), scos: only(has('manufacturing'), () => api<SSco[]>('GET', '/subcontract-orders'), []),
     costAdj: only(inv, () => api<SCostAdj[]>('GET', '/stock-cost-adjustments'), []),
   }
   // when the read is given up (signed out, or the session ended), those not waited for yet fail quietly with it
@@ -649,7 +655,9 @@ export async function loadServerData(me: Me, changes: BookChanges | null = null,
       printBank: co.printBank ?? '', printNotes: co.printNotes ?? '', ...(co.signatureUrl ? { signature: co.signatureUrl } : {}), ...(co.docFooter ? { docFooter: co.docFooter } : {}), itemPicturesInReports: !!co.itemPicturesInReports }
   }
   d.branches = branches.map(b => ({ id: b.id, code: b.code, name: b.name, city: b.city }))
-  d.warehouses = branches.flatMap(b => b.warehouses.map(w => ({ id: w.id, code: w.code, name: w.name, branchId: w.branchId })))
+  d.warehouses = branches.flatMap(b => b.warehouses.map(w => ({ id: w.id, code: w.code, name: w.name, branchId: w.branchId, ...(w.subcontractor ? { subcontractor: w.subcontractor } : {}) })))
+    // our goods at a subcontractor's come after our own stores, so no form starts on one
+    .sort((a, b) => Number(!!a.subcontractor) - Number(!!b.subcontractor))
   // the screens' items, made again only when an item changed since the last read
   const held = items?.mapped ?? (items ? { items: [...items.bySku.values()].filter(i => i.active).map(mapItem), inactive: [...items.bySku.values()].filter(i => !i.active).map(i => ({ ...mapItem(i), inactive: true as const })) } : { items: [], inactive: [] })
   if (items) items.mapped = held
@@ -822,6 +830,10 @@ export async function loadServerData(me: Me, changes: BookChanges | null = null,
     ...(v.paidOn ? { paidOn: v.paidOn } : {}), ...(v.paymentJournalId ? { paymentJournalId: v.paymentJournalId } : {}) }))
   d.bankRecs = Object.fromEntries(recs.map(r => [r.account, { statementDate: r.statementDate, statementBalance: n(r.statementBalance), cleared: r.cleared }]))
   // landed cost vouchers on goods receipts, and the receipts that can still take one
+  const customs = await early.customs
+  d.customFields = customs?.fields ?? []; d.customValues = customs?.values ?? {}
+  const [boms, wos, scos] = await Promise.all([early.boms, early.wos, early.scos])
+  d.boms = boms.map(mapBom); d.workOrders = wos.map(mapWo).reverse(); d.subcontractOrders = scos.map(mapSco)
   const [landed, landedOpen] = await Promise.all([early.landed, early.landedOpen])
   // goods receipts as posted (with or without an order), with what is still to bill on lines not on an order
   d.grns = (await early.grns).map(mapGrn)
@@ -1058,7 +1070,7 @@ export async function setActiveOnServer(kind: 'items' | 'customers' | 'suppliers
 
 /* ---------------- the general ledger ---------------- */
 interface SGl { id: string; docNo: string; date: string; sourceType: string; sourceId: string; sourceNo?: string | null; narration: string; branchId: string; currency?: string | null; fxRate?: string | number | null; lines: { account: string; debit: string | number; credit: string | number; costCentre: string | null; partyId: string | null; branchId: string; narration?: string | null; fxAmount?: string | number | null }[] }
-const GL_SOURCE: Record<string, SourceKind> = { sales_invoice: 'invoice', purchase_bill: 'bill', customer_receipt: 'payment', supplier_payment: 'payment', manual: 'journal', purchase_return: 'prn', pdc: 'pdc', supplier_advance: 'advance', customer_advance: 'cadvance', expense_claim: 'claim' }
+const GL_SOURCE: Record<string, SourceKind> = { sales_invoice: 'invoice', purchase_bill: 'bill', customer_receipt: 'payment', supplier_payment: 'payment', manual: 'journal', purchase_return: 'prn', pdc: 'pdc', supplier_advance: 'advance', customer_advance: 'cadvance', expense_claim: 'claim', work_order: 'wo', subcontract_order: 'sco' }
 /** A server journal as the finance screens use it; the cost centre of a line is its own, else its branch. */
 const mapGl = (j: SGl): JournalEntry => ({ id: j.id, date: String(j.date).slice(0, 10), docNo: j.docNo, ref: j.sourceNo || j.docNo, memo: j.narration,
   source: GL_SOURCE[j.sourceType] ? { kind: GL_SOURCE[j.sourceType]!, id: j.sourceId } : null, ...(j.sourceType === 'manual' ? { manual: true } : {}), cc: j.branchId,
@@ -1776,7 +1788,7 @@ export const cancelPOOnServer = (poId: string) => api<{ id: string; docNo: strin
 /** The batches a line comes in with, as typed on the form: one for the whole quantity, or several with a quantity each. */
 export type LotIn = Lot
 const lotOf = (b: LotPart) => ({ batchNo: b.batch.trim().toUpperCase(), mfgDate: b.mfg || null, expiryDate: b.expiry || null })
-const lotBody = (l: { qty: number; lot?: LotIn }) => { if (!l.lot?.batch.trim()) return {}; const qtys = lotQtys(l.lot, l.qty); return { batches: partsOf(l.lot).map((b, i) => ({ ...lotOf(b), qty: dec(qtys[i]!) })) } }
+export const lotBody = (l: { qty: number; lot?: LotIn }) => { if (!l.lot?.batch.trim()) return {}; const qtys = lotQtys(l.lot, l.qty); return { batches: partsOf(l.lot).map((b, i) => ({ ...lotOf(b), qty: dec(qtys[i]!) })) } }
 /** Goods received on a purchase order: qty by line, in the order's line order. */
 export async function receivePOOnServer(poId: string, date: string, qtys: number[], lots?: (LotIn | undefined)[],
   /** 16 Dec 2.2 / 2.3: the supplier's delivery note from the review, and the cost an Admin changed on a line (by line index) */

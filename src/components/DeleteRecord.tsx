@@ -21,7 +21,7 @@ export interface DeleteCheck { type: string; id: string; name: string; allowed: 
 /** Posted documents that never have an Edit (28 Dec): the reason they are kept is said for both buttons, not for Delete alone. */
 const NO_EDIT = new Set(['credit_note', 'purchase_return', 'journal', 'stock_adjustment', 'landed_cost', 'pdc', 'customer_advance', 'supplier_advance', 'expense_claim'])
 /** Screens that a blocking document opens in. */
-const OPENS = new Set(['quote', 'so', 'invoice', 'po', 'bill', 'srn', 'prn', 'mr', 'rfq', 'transfer', 'journal', 'ste', 'deal', 'enquiry', 'payment', 'grn'])
+const OPENS = new Set(['quote', 'so', 'invoice', 'po', 'bill', 'srn', 'prn', 'mr', 'rfq', 'transfer', 'journal', 'ste', 'deal', 'enquiry', 'payment', 'grn', 'bom', 'wo'])
 
 /**
  * Delete on a master or document (9 Dec). Server mode only: the server decides. Offered only to a role that may delete it.

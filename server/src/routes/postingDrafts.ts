@@ -68,7 +68,8 @@ export const POSTING_TYPES: Record<string, TypeInfo> = {
   journal: { attach: 'journal', label: 'Journal entry', flow: 'books', step: 'journal', modules: ['finance'], view: 'journal', paths: [/^\/journals$/] },
   pdc: { label: 'Post-dated cheque', flow: 'books', step: 'pdc', modules: ['finance'], view: 'pdc', paths: [/^\/pdcs\/(receive|issue)$/] },
   stock_entry: { attach: 'adjustment', label: 'Stock entry', flow: 'books', step: 'stock_entry', modules: ['inventory'], view: 'ste', paths: [/^\/adjustments$/],
-    held: [new RegExp(`^/quality/ncrs/${ID}/decide$`)] },
+    // 31 Dec: production booked on a work order, and goods back from a subcontractor, move stock at cost like a stock entry
+    held: [new RegExp(`^/quality/ncrs/${ID}/decide$`), new RegExp(`^/work-orders/${ID}/produce$`), new RegExp(`^/subcontract-orders/${ID}/receive$`)] },
   landed_cost: { label: 'Landed cost', flow: 'books', step: 'landed_cost', modules: ['procurement'], view: 'landed', paths: [/^\/landed-costs$/] },
   // 22 Dec (gaps found writing the manual): counts, claims and leave follow the same Save, then Submit
   stock_count: { attach: 'adjustment', label: 'Stock count', flow: 'books', step: 'stock_count', modules: ['inventory'], view: 'ste', paths: [/^\/stock-counts$/] },
@@ -116,8 +117,10 @@ const mayView = (p: Principal, t: TypeInfo, path: string) => {
 }
 export const mayViewDraft = (p: Principal, r: { doc_type: string; path: string }) => { const t = POSTING_TYPES[r.doc_type]; return !!t && mayView(p, t, r.path) }
 /** Who may submit a draft: whoever the posting itself lets post it, so Submit never shows to someone it would refuse. */
+const MFG_PATH = /^\/(work-orders\/[^/]+\/produce|subcontract-orders\/[^/]+\/receive)$/
 const maySubmit = (p: Principal, r: Pick<Row, 'doc_type' | 'path' | 'payload'>) => {
   if (/^\/pick-lists\//.test(r.path)) return can(p, 'inventory', 'post')
+  if (MFG_PATH.test(r.path)) return can(p, 'manufacturing', 'post')
   const q = onScreen(p, r.path)
   // an invoice of an order that also delivers is refused to a role that cannot deliver; a direct one is posted without its delivery
   const deliver = (r.payload as { deliver?: boolean } | null)?.deliver === true
@@ -155,7 +158,9 @@ async function branchOf(tx: Tx, p: Principal, path: string, b: Record<string, un
   const table = m ? { 'sales-orders': 'sales_order', 'sales-invoices': 'sales_invoice', 'purchase-orders': 'purchase_order' }[m[1]!]! : null
   const orders = Array.isArray(b.orders) ? (b.orders as { soId?: string; poId?: string; id?: string }[])[0] : undefined
   const invoices = Array.isArray(b.invoices) ? (b.invoices as { invoiceId?: string }[])[0] : undefined
+  const mfg = /^\/(work-orders|subcontract-orders)\/([^/]+)\//.exec(path)
   return s(b.branchId)
+    ?? (mfg ? await one(`SELECT branch_id AS b FROM ${mfg[1] === 'work-orders' ? 'work_order' : 'subcontract_order'} WHERE company_id=$1 AND id=$2`, mfg[2]!) : null)
     ?? await one('SELECT branch_id AS b FROM warehouse WHERE company_id=$1 AND id=$2', s(b.wh))
     ?? (table ? await one(`SELECT branch_id AS b FROM ${table} WHERE company_id=$1 AND id=$2`, m![2]!) : null)
     ?? await one('SELECT branch_id AS b FROM purchase_order WHERE company_id=$1 AND id=$2', s(b.poId) ?? first(b.poIds) ?? s(orders?.poId))
@@ -171,7 +176,7 @@ async function branchOf(tx: Tx, p: Principal, path: string, b: Record<string, un
 export function sourcesOf(path: string, payload: unknown): string[] {
   const b = (payload ?? {}) as Record<string, unknown>
   const rows = (v: unknown) => (Array.isArray(v) ? v : []) as Record<string, unknown>[]
-  const ids: unknown[] = [/^\/(?:sales-orders|sales-invoices|purchase-orders|projects|service-calls|pick-lists|quality\/ncrs)\/([^/]+)\//.exec(path)?.[1], b.poId, b.receiptId, b.orderId, b.deliveryId, b.invoiceId, b.billId, ...rows(b.poIds), ...rows(b.invoiceIds), ...rows(b.billIds)]
+  const ids: unknown[] = [/^\/(?:sales-orders|sales-invoices|purchase-orders|projects|service-calls|pick-lists|quality\/ncrs|work-orders|subcontract-orders)\/([^/]+)\//.exec(path)?.[1], b.poId, b.receiptId, b.orderId, b.deliveryId, b.invoiceId, b.billId, ...rows(b.poIds), ...rows(b.invoiceIds), ...rows(b.billIds)]
   for (const x of [...rows(b.orders), ...rows(b.invoices), ...rows(b.lines), ...rows(b.allocations)]) ids.push(x?.soId, x?.poId, x?.invoiceId, x?.billId, x?.receiptId, x?.docId)
   return [...new Set(ids.filter((x): x is string => typeof x === 'string' && !!x))]
 }
