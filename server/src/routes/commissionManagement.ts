@@ -10,7 +10,8 @@ import { today } from '../stock.js'
 import { me } from '../app.js'
 import { calculate, type Policy, type Sale } from '../commission/engine.js'
 import { periodOf, policyProblems, PolicyZ, type PolicyIn } from '../commission/policy.js'
-import { categoryChains, loadSales, loadTargets, loadWorld } from '../commission/world.js'
+import { compile, FIGURES, LogicZ, nameZ, StepZ, work, type Problem, type Step } from '../commission/logic.js'
+import { categoryChains, loadOwn, loadSales, loadTargets, loadWorld } from '../commission/world.js'
 import { book, decideSheet, editSettlement, lock, need, owed, prepareSettlements, prepareSheets, READY, rights, runCalculation, seesSql, setting, settlements, settlement, settlementStep, sheet, sheets, sheetStep, submitSheet, type Stage } from '../commission/service.js'
 
 /* Sales Commission Management (28 Dec): the screens' API. Policies, simulator, processing, approvals, settlements, dashboard and
@@ -56,7 +57,7 @@ async function full(tx: Tx, p: Principal, id: string) {
 }
 /** Refuse what cannot work, and names that are not in the company's lists. */
 async function checkPolicy(tx: Tx, p: Principal, b: PolicyIn) {
-  const wrong = policyProblems(b)
+  const wrong = policyProblems(b, (await loadOwn(tx, p.companyId)).list)
   if (wrong.length) throw badRequest(wrong.join(' '))
   const s = b.config.scope
   const known = async (list: string[], sql: string, what: string) => {
@@ -98,12 +99,12 @@ export function statuses(e: EarningRow) {
   const calc = D(e.calculated), rel = D(e.released), app = D(e.approved), set = D(e.settled), pay = D(e.inPayroll)
   return {
     calculation: e.kind === 'adjustment' ? 'Adjusted by hand' : calc.isZero() && !app.isZero() ? 'Reversed' : 'Calculated',
-    eligibility: calc.isZero() && rel.isZero() ? 'Nothing due' : e.waits === 'approval' && app.isZero() ? 'Released on approval' : rel.eq(calc) ? 'Released' : rel.isZero() ? (e.waits === 'target' ? 'Waiting for target' : 'Waiting for payment') : 'Part released',
+    eligibility: calc.isZero() && rel.isZero() ? 'Nothing due' : e.waits === 'approval' && app.isZero() ? 'Released on approval' : rel.eq(calc) ? 'Released' : rel.isZero() ? (e.waits === 'target' ? 'Waiting for target' : e.waits === 'rule' ? 'Held by the rule' : e.waits === 'period' ? 'Waiting for the period to end' : 'Waiting for payment') : 'Part released',
     approval: e.sheet?.status === 'Submitted' ? 'Submitted' : e.sheet ? 'On a draft sheet' : e.refused ? 'Rejected' : rel.eq(app) ? (app.isZero() ? 'Not due yet' : 'Approved') : app.isZero() ? 'Ready for approval' : 'Change to approve',
     settlement: app.isZero() && set.isZero() ? 'Not due yet' : set.eq(app) ? (pay.gt(0) ? 'In payroll' : 'Settled') : set.isZero() ? 'Not settled' : set.abs().gt(app.abs()) ? 'To recover' : 'Part settled',
   }
 }
-const MONEY = ['estimated', 'earned', 'pendingApproval', 'pendingCollection', 'pendingTarget', 'approved', 'payable', 'paid'] as const
+const MONEY = ['estimated', 'earned', 'pendingApproval', 'pendingCollection', 'pendingTarget', 'pendingRule', 'approved', 'payable', 'paid'] as const
 const RangeZ = z.object({ from: day.optional(), to: day.optional(), userId: z.string().max(80).optional(), policyId: z.string().max(80).optional() })
 /** By the period of the commission; a sale's own date is on the row. */
 async function earnings(tx: Tx, p: Principal, x: z.infer<typeof RangeZ> & { id?: string; sheetId?: string; settlementId?: string }) {
@@ -226,11 +227,11 @@ export async function commissionManagementRoutes(app: FastifyInstance) {
     if (Date.parse(b.to) - Date.parse(b.from) > 750 * 86400000) throw badRequest('Test at most two years at a time.')
     return withCompany(db, p.companyId, async tx => {
       const names = new Map((await tx.query<{ id: string; name: string }>('SELECT id, name FROM app_user WHERE company_id=$1', [p.companyId])).rows.map(u => [u.id, u.name]))
-      const list: Policy[] = []
+      const list: Policy[] = [], own = (await loadOwn(tx, p.companyId)).list
       for (const [i, x] of b.policies.entries()) {
         const saved = x.id ? await policy(tx, p, x.id) : null, use = x.policy ?? (saved && { name: saved.name, priority: saved.priority, effectiveFrom: saved.effectiveFrom, effectiveTo: saved.effectiveTo, config: saved.config })
         if (!use) throw badRequest('Choose a policy to test.')
-        const wrong = policyProblems(use)
+        const wrong = policyProblems(use, own)
         if (wrong.length) throw badRequest(`${use.name}: ${wrong.join(' ')}`)
         // tested on the whole range, whatever dates it will run on later
         list.push({ id: x.policy ? `test-${i}` : x.id!, code: saved?.code ?? `Test ${i + 1}`, inactiveFrom: null, pinned: new Map(), versions: [{ no: 1, name: use.name, priority: use.priority, appliesFrom: b.from, effectiveFrom: b.from, effectiveTo: b.to, config: use.config }] })
@@ -246,16 +247,107 @@ export async function commissionManagementRoutes(app: FastifyInstance) {
       })
       const typed = new Map(Object.entries(b.targets))
       // each policy by itself, so that methods can be compared on the same sales
-      const world = await loadWorld(tx, p.companyId, { policies: [list[0]!], from: b.from, to: b.to }), sales = b.data === 'sample' ? samples() : world.sales
+      const world = await loadWorld(tx, p.companyId, { policies: list, from: b.from, to: b.to }), sales = b.data === 'sample' ? samples() : world.sales
       const targetOf: typeof world.targetOf = (u, m, x) => typed.get(u) ?? world.targetOf(u, m, x)
       const out = list.map(one => {
         const r = calculate({ ...world, sales, targetOf, policies: [one] }), sum = (k: 'calculated' | 'released') => r.earned.reduce((s, e) => s.plus(e[k]), D(0)).toFixed(2)
         return { id: one.id, name: one.versions[0]!.name, total: sum('calculated'), released: sum('released'), sales: new Set(r.earned.filter(e => !e.calculated.isZero()).map(e => e.ref)).size,
-          people: r.summaries.map(s => ({ userId: s.sellerId, name: names.get(s.sellerId) ?? '', start: s.period.start, end: s.period.end, sales: s.sales.toFixed(2), profit: s.profit.toFixed(2), collected: s.collected.toFixed(2), quantity: s.qty.toString(), target: s.target?.toFixed(2) ?? null, achieved: s.achieved?.toFixed(1) ?? null, commission: s.commission.toFixed(2), notes: s.notes })),
-          rows: r.earned.slice(0, 2000).map(e => ({ key: `${e.period.start}|${e.userId}|${e.sellerId}|${e.ref}`, docNo: e.no, refId: b.data === 'history' && e.kind === 'invoice' ? e.ref : null, date: e.date, customer: sales.find(s => s.id === e.ref)?.customer ?? '', salesman: names.get(e.userId) ?? '', sales: e.sales.toFixed(2), profit: e.profit.toFixed(2), collected: e.collected.toFixed(2), calculated: e.calculated.toFixed(2), released: e.released.toFixed(2), paidPct: e.paidPct, parts: e.parts, lines: e.lines })),
+          people: r.summaries.map(s => ({ userId: s.sellerId, name: names.get(s.sellerId) ?? '', start: s.period.start, end: s.period.end, sales: s.sales.toFixed(2), profit: s.profit.toFixed(2), collected: s.collected.toFixed(2), quantity: s.qty.toString(), target: s.target?.toFixed(2) ?? null, achieved: s.achieved?.toFixed(1) ?? null, commission: s.commission.toFixed(2), notes: s.notes, logic: s.logic ?? null })),
+          rows: r.earned.slice(0, 2000).map(e => ({ key: `${e.period.start}|${e.userId}|${e.sellerId}|${e.ref}`, docNo: e.no, refId: b.data === 'history' && e.kind === 'invoice' ? e.ref : null, date: e.date, customer: sales.find(s => s.id === e.ref)?.customer ?? '', salesman: names.get(e.userId) ?? '', sales: e.sales.toFixed(2), profit: e.profit.toFixed(2), collected: e.collected.toFixed(2), calculated: e.calculated.toFixed(2), released: e.released.toFixed(2), paidPct: e.paidPct, parts: e.parts, lines: e.lines, logic: e.logic ?? null })),
           skipped: r.skipped.slice(0, 200).map(s => ({ no: s.no, salesman: names.get(s.sellerId) ?? '', why: s.why })) }
       })
       return { tested: sales.length, policies: out }
+    })
+  })
+
+  /* ---------------- the logic builder ---------------- */
+  /** Reads a rule while it is being built: what is wrong with each step, its formula, and its result on the figures typed to try it. */
+  app.post('/commission-policies/check', async req => {
+    const p = me(req); need(p, 'policies', 'set up commission policies')
+    const b = z.object({ logic: z.object({ steps: z.array(z.unknown()).max(20, 'Use at most 20 steps.'), earned: z.string().max(60).default(''), share: z.string().max(60).nullish(), held: z.enum(['carry', 'drop']).default('carry') }), byShare: z.boolean().default(false), values: z.record(z.string().max(60), z.string().max(30)).default({}) }).parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      const own = (await loadOwn(tx, p.companyId)).list, problems: Problem[] = [], good: Step[] = []
+      let broken = -1
+      b.logic.steps.forEach((s, i) => { const r = StepZ.safeParse(s); if (r.success) { if (broken < 0) good.push(r.data) } else { if (broken < 0) broken = i; problems.push({ step: i, text: [...new Set(r.error.issues.map(x => x.message))].slice(0, 2).join(' ') }) } })
+      if (!good.length) return { problems, formulas: [], uses: [], results: [], earned: null, share: null, notes: [] }
+      // one step cannot be read yet: the ones above it still show their result
+      const r = compile(LogicZ.parse({ ...b.logic, steps: good, earned: b.logic.earned || '-', share: b.byShare ? b.logic.share || '-' : null }), own)
+      problems.unshift(...r.problems.filter(x => broken < 0 || x.step !== null))
+      const whole = r.ok ?? compile(LogicZ.parse({ steps: good.map(s => ({ ...s, unit: 'amount' })), earned: good.at(-1)!.name }), own).ok
+      if (!whole) return { problems, formulas: r.formulas, uses: [], results: [], earned: null, share: null, notes: [] }
+      const unit = (n: string) => [...FIGURES, ...own].find(f => f.name === n)!.unit, typed = (n: string) => { try { const v = parseDec(b.values[n] || '0', n, { min: '-999999999999', max: '999999999999' }); return unit(n) === 'percent' ? v.div(100) : v } catch { return D(0) } }
+      const out = work(whole, typed)
+      return { problems, formulas: r.formulas, uses: [...whole.uses].map(name => ({ name, unit: unit(name) })), results: out.steps.map((s, i) => ({ name: s.name, unit: good[i]!.unit, value: s.value.toDecimalPlaces(6).toString() })), earned: r.ok ? out.earned.toFixed(2) : null, share: r.ok?.share ? out.share.toDecimalPlaces(6).toString() : null, notes: out.notes }
+    })
+  })
+  /* figures the company enters itself */
+  const monthZ = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Choose the month.')
+  const figureRows = async (tx: Tx, companyId: string) => {
+    const versions = (await tx.query<{ name: string; config: PolicyIn['config'] }>(`SELECT v.name, v.config FROM commission_policy_version v WHERE v.company_id=$1 AND jsonb_typeof(v.config->'logic')='object'`, [companyId])).rows, { defs, list } = await loadOwn(tx, companyId)
+    const by = versions.map(v => ({ name: v.name, uses: compile({ ...v.config.logic!, share: null }, list).ok?.uses ?? new Set<string>(), steps: v.config.logic!.steps.map(s => s.name.toLowerCase()) }))
+    return { rows: defs.map(d => ({ ...d, usedBy: [...new Set(by.filter(v => v.uses.has(d.name)).map(v => v.name))] })), steps: by }
+  }
+  app.get('/commission-policies/figures', async req => {
+    const p = me(req); view(p)
+    const r = rights(p)
+    if (!r.all) throw forbidden('Your role cannot see the figures of other salesmen.')
+    return withCompany(db, p.companyId, async tx => ({ ready: FIGURES, own: (await figureRows(tx, p.companyId)).rows, rights: r }))
+  })
+  app.post('/commission-policies/figures', async req => {
+    const p = me(req); need(p, 'policies', 'add figures for commission')
+    const b = z.object({ name: nameZ, unit: z.enum(['amount', 'percent', 'number']), over: z.enum(['sum', 'average']).default('sum') }).parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      await lock(tx, p.companyId)
+      const low = b.name.toLowerCase(), had = await figureRows(tx, p.companyId)
+      if (FIGURES.some(f => f.name.toLowerCase() === low) || had.rows.some(f => f.name.toLowerCase() === low)) throw conflict(`There is already a figure called ${b.name}.`)
+      if (['if', 'and', 'or', 'not', 'min', 'max', 'round', 'abs', 'band', 'parts'].includes(low)) throw badRequest(`"${b.name}" is a word formulas use. Choose another name.`)
+      const step = had.steps.find(v => v.steps.includes(low))
+      if (step) throw conflict(`${step.name} already has a step called ${b.name}. Choose another name.`)
+      const id = randomUUID()
+      await tx.query('INSERT INTO commission_figure (company_id, id, name, unit, over, created_by) VALUES ($1,$2,$3,$4,$5,$6)', [p.companyId, id, b.name, b.unit, b.over, p.userId])
+      await audit(tx, p, 'create', 'commission_figure', id, null, b, req.ip)
+      return { id, ...b, usedBy: [] }
+    })
+  })
+  app.delete('/commission-policies/figures/:id', async req => {
+    const p = me(req), id = idOf(req); need(p, 'policies', 'delete figures for commission')
+    return withCompany(db, p.companyId, async tx => {
+      await lock(tx, p.companyId)
+      const f = (await figureRows(tx, p.companyId)).rows.find(x => x.id === id)
+      if (!f) throw notFound('Figure')
+      if (f.usedBy.length) throw conflict(`${f.name} is used by ${f.usedBy.slice(0, 3).join(', ')}, so it is kept.`)
+      await tx.query('DELETE FROM commission_figure WHERE company_id=$1 AND id=$2', [p.companyId, id])
+      await audit(tx, p, 'delete', 'commission_figure', id, { name: f.name, unit: f.unit }, null, req.ip)
+      return { ok: true }
+    })
+  })
+  const figureValues = async (tx: Tx, p: Principal, month: string) => ({ month, rights: rights(p), figures: (await figureRows(tx, p.companyId)).rows, people: await people(tx, p.companyId), values: (await tx.query(`SELECT figure_id AS "figureId", user_id AS "userId", trim_scale(value)::text AS value FROM commission_figure_value WHERE company_id=$1 AND month=$2`, [p.companyId, month])).rows })
+  app.get('/commission-targets/figures/:month', async req => {
+    const p = me(req); view(p); const month = monthZ.parse((req.params as { month: string }).month)
+    if (!rights(p).all && !rights(p).targets) throw forbidden('Your role cannot see the figures of other salesmen.')
+    return withCompany(db, p.companyId, tx => figureValues(tx, p, month))
+  })
+  app.put('/commission-targets/figures/:month', async req => {
+    const p = me(req); need(p, 'targets', 'enter figures for commission'); const month = monthZ.parse((req.params as { month: string }).month)
+    const b = z.object({ values: z.array(z.object({ figureId: z.string().max(80), userId: z.string().max(80), value: z.union([z.string(), z.number()]).transform((v, ctx) => { if (String(v).trim() === '') return null; try { return parseDec(v, 'The figure', { dp: 4, min: '-999999999', max: '999999999' }).toString() } catch (e) { ctx.addIssue({ code: 'custom', message: (e as Error).message + '.' }); return z.NEVER } }) })).max(5000) }).parse(req.body)
+    return withCompany(db, p.companyId, async tx => {
+      await lock(tx, p.companyId)
+      const defs = new Map((await loadOwn(tx, p.companyId)).defs.map(d => [d.id, d.name])), was = new Map((await figureValues(tx, p, month)).values.map(v => [`${v.figureId}|${v.userId}`, v.value as string]))
+      const who = new Map((await tx.query<{ id: string; name: string }>('SELECT id, name FROM app_user WHERE company_id=$1', [p.companyId])).rows.map(u => [u.id, u.name])), before: Record<string, unknown> = {}, after: Record<string, unknown> = {}
+      for (const v of b.values) {
+        if (!defs.has(v.figureId) || !who.has(v.userId)) throw badRequest('A figure or salesman is not in your lists any more. Open the page again.')
+        const old = was.get(`${v.figureId}|${v.userId}`) ?? null
+        if (old === null ? v.value === null : v.value !== null && D(old).eq(v.value)) continue
+        if (v.userId === p.userId && !isFullAdmin(p)) throw forbidden('This is your own figure, so someone else has to enter it.')
+        if (v.value === null) await tx.query('DELETE FROM commission_figure_value WHERE company_id=$1 AND figure_id=$2 AND user_id=$3 AND month=$4', [p.companyId, v.figureId, v.userId, month])
+        else await tx.query('INSERT INTO commission_figure_value (company_id, figure_id, user_id, month, value, set_by) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (company_id, figure_id, user_id, month) DO UPDATE SET value=EXCLUDED.value, set_by=EXCLUDED.set_by, set_at=now()', [p.companyId, v.figureId, v.userId, month, v.value, p.userId])
+        const k = `${defs.get(v.figureId)}, ${who.get(v.userId)}`; before[k] = old; after[k] = v.value
+      }
+      if (Object.keys(after).length) {
+        await audit(tx, p, 'update', 'commission_figure', month, before, { month, ...after }, req.ip)
+        await runCalculation(tx, p, { how: 'manual', reason: `Own figures of ${month} entered`, ip: req.ip })
+      }
+      return figureValues(tx, p, month)
     })
   })
 
@@ -473,7 +565,7 @@ export async function commissionManagementRoutes(app: FastifyInstance) {
       const r = rights(p), back = new Date(Date.UTC(Number(q.to.slice(0, 4)), Number(q.to.slice(5, 7)) - 12, 1)).toISOString().slice(0, 10)
       const perf = await performance(tx, p, q.from, q.to), year = q.from <= back ? perf : await performance(tx, p, back, q.to), targetOf = await loadTargets(tx, p.companyId)
       const money = (await tx.query(`SELECT e.user_id AS "userId", sum(e.calculated) AS estimated, sum(e.released) AS earned, sum(CASE WHEN ${READY} OR EXISTS (SELECT 1 FROM commission_sheet_line l WHERE l.company_id=e.company_id AND l.earning_id=e.id AND l.open) THEN e.released - e.approved ELSE 0 END) AS "pendingApproval",
-          sum(CASE WHEN e.waits='payment' THEN e.calculated - e.released ELSE 0 END) AS "pendingCollection", sum(CASE WHEN e.waits='target' THEN e.calculated - e.released ELSE 0 END) AS "pendingTarget", sum(e.approved) AS approved, sum(e.approved - e.settled) AS payable,
+          sum(CASE WHEN e.waits='payment' THEN e.calculated - e.released ELSE 0 END) AS "pendingCollection", sum(CASE WHEN e.waits='target' THEN e.calculated - e.released ELSE 0 END) AS "pendingTarget", sum(CASE WHEN e.waits IN ('rule','period') THEN e.calculated - e.released ELSE 0 END) AS "pendingRule", sum(e.approved) AS approved, sum(e.approved - e.settled) AS payable,
           sum(e.settled) - COALESCE(sum((SELECT sum(l.amount) FROM commission_settlement_line l JOIN commission_settlement s ON s.company_id=l.company_id AND s.id=l.settlement_id WHERE l.company_id=e.company_id AND l.earning_id=e.id AND s.status='Submitted')), 0) AS paid
          FROM commission_earning e WHERE e.company_id=$1 AND ${seesSql(p)} AND e.period_end >= $2 AND e.period_start <= $3 GROUP BY e.user_id`, [p.companyId, q.from, q.to])).rows
       const trend = (await tx.query(`SELECT to_char(e.period_start,'YYYY-MM') AS month, e.user_id AS "userId", sum(e.calculated) AS estimated, sum(e.released) AS earned, sum(e.settled) AS paid FROM commission_earning e WHERE e.company_id=$1 AND ${seesSql(p)} AND e.period_end >= $2 AND e.period_start <= $3 GROUP BY 1, 2`, [p.companyId, back, q.to])).rows
