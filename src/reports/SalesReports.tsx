@@ -1,5 +1,6 @@
 /* Sales Reports: every sales report on one screen, the way the old ERP lists them.
    Pick a report on the left, Detailed or Summary, dates and filters at the top. */
+import { NameInput } from '../components/NameInput'
 import { PrintBrand } from '../components/PrintBrand'
 import { useMemo, useState } from 'react'
 import { DateSlicer } from '../components/DateSlicer'
@@ -58,7 +59,7 @@ export function SalesReportsPage() {
   const exportBtn = usePageExport({ own: table.rows.length ? { excel: xlsx, csv } : {}, allow: can('reports', 'export'), onBar: useOnReportBar(), testid: 'sr-export' })
   const text = (k: keyof SalesFilters, label: string, field: string) => (
     <label className="field"><FieldLabel text={label} id={`report-filter:${k}`} help={filterHelp(label)} />
-      <input list={`sr-${k}`} value={String(f[k] ?? '')} onChange={e => set({ [k]: e.target.value })} data-testid={`sr-${k}`} placeholder="All" />
+      <NameInput list={`sr-${k}`} value={String(f[k] ?? '')} onChange={e => set({ [k]: e.target.value })} data-testid={`sr-${k}`} placeholder="All" />
       <datalist id={`sr-${k}`}>{opts(field).map(o => <option key={o} value={o} />)}</datalist></label>)
 
   return (

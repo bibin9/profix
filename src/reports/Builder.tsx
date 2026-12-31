@@ -1,3 +1,4 @@
+import { NameInput } from '../components/NameInput'
 import { PrintBrand } from '../components/PrintBrand'
 import { isRtl, t as tAria, tf, tAttr } from '../lib/i18n'
 import { DateSlicer } from '../components/DateSlicer'
@@ -552,7 +553,7 @@ function CondValue({ rows, spec, cond, type, onChange, testId }: { rows: Record<
   if (type && type !== 'text') return <input type="number" value={cond.value} onChange={e => onChange(e.target.value)} aria-label={tAria('Value')} data-testid={testId} />
   const opts = [...new Set(rows.map(r => String(r[cond.field] ?? '')).filter(Boolean))].sort().slice(0, 200)
   const id = `dl-${testId}`
-  return <><input list={id} value={cond.value} onChange={e => onChange(e.target.value)} aria-label={tAria('Value')} placeholder={tAttr('Value')} data-testid={testId} /><datalist id={id}>{opts.map(o => <option key={o} value={o} />)}</datalist></>
+  return <><NameInput list={id} value={cond.value} onChange={e => onChange(e.target.value)} aria-label={tAria('Value')} placeholder={tAttr('Value')} data-testid={testId} /><datalist id={id}>{opts.map(o => <option key={o} value={o} />)}</datalist></>
 }
 
 /** The folder a report is saved in: one that exists, or a new one made with it. */
@@ -670,7 +671,7 @@ function ReadFilters({ src, spec, rows, onChange }: { src: Source; spec: Builder
         <label className="field"><FieldLabel text="To" /><input type="date" value={spec.to ?? ''} min={spec.from} onChange={e => onChange({ to: e.target.value || undefined })} data-testid="rb-r-to" /></label>
         <DateSlicer from={spec.from ?? ''} to={spec.to ?? ''} onChange={(a, b) => onChange({ from: a || undefined, to: b || undefined })} /></>}
       {fields.map(f => <label key={f.key} className="field"><FieldLabel text={f.key === 'items' ? 'Item' : f.key === 'brands' ? 'Brand' : f.label} />
-        <input list={`rb-r-list-${f.key}`} value={spec.conds.find(c => mine(c, f.key))?.value ?? ''} placeholder={tAttr('All')} onChange={e => put(f.key, e.target.value)} data-testid={`rb-r-${f.key}`} />
+        <NameInput list={`rb-r-list-${f.key}`} value={spec.conds.find(c => mine(c, f.key))?.value ?? ''} placeholder={tAttr('All')} onChange={e => put(f.key, e.target.value)} data-testid={`rb-r-${f.key}`} />
         <datalist id={`rb-r-list-${f.key}`}>{[...new Set(all.flatMap(r => (f.joined ? String(r[f.key] ?? '').split('; ') : [String(r[f.key] ?? '')])).filter(Boolean))].sort().slice(0, 300).map(v => <option key={v} value={v} />)}</datalist></label>)}
     </div></SlideBar>)
 }
