@@ -37,4 +37,7 @@ export const DEC30_AR: Record<string, string> = {
   'Each record is on one row. Empty columns are left out already, and a wide report turns the page sideways.': 'كل سجل في صف واحد. الأعمدة الفارغة مستبعدة مسبقاً، والتقرير العريض يُطبع على صفحة أفقية.',
   'Click Print to print it, or Export and choose Excel, PDF, CSV or HTML.': 'اضغط طباعة لطباعته، أو تصدير واختر Excel أو PDF أو CSV أو HTML.',
   'Click Full screen to give the report the whole window. Exit full screen, or Esc, brings the menus back.': 'اضغط ملء الشاشة ليأخذ التقرير النافذة كاملة. الخروج من ملء الشاشة أو مفتاح Esc يعيد القوائم.',
+  'Subtotal': 'المجموع الفرعي',
+  'Advances paid to suppliers, not yet applied:': 'دفعات مقدمة للموردين لم تُستخدم بعد:',
+  '(shown apart, not netted).': '(معروضة منفصلة وغير مخصومة).',
 }

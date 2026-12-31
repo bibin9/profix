@@ -3,7 +3,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Code2, Columns3, FileSpreadsheet, FileText, MessageCircle, Printer, Table2 } from 'lucide-react'
 import { useApp } from '../../lib/store'
-import { isRtl, t, tAttr, tf } from '../../lib/i18n'
+import { isRtl, t, tAttr, tCount, tf } from '../../lib/i18n'
 import { downloadText, fmtDate, today } from '../../lib/util'
 import { downloadBytes } from '../../lib/xlsx'
 import { printHtml } from '../../lib/printDoc'
@@ -23,7 +23,7 @@ export function useSaveReport() {
   const { idx, toast, user } = useApp()
   const [busy, setBusy] = useState(false)
   const company = idx.data.company
-  const page = (r: ShareReport, bare = false) => paperHtml(r, company, { rtl: isRtl(), none: t('No rows'), printed: [tf('Printed {date}', { date: fmtDate(today()) }), user.name, `${rowCount(r)} ${t(rowCount(r) === 1 ? 'row' : 'rows')}`].join(' · ') }, bare)
+  const page = (r: ShareReport, bare = false) => paperHtml(r, company, { rtl: isRtl(), none: t('No rows'), printed: [tf('Printed {date}', { date: fmtDate(today()) }), user.name, tCount(rowCount(r), 'row', 'rows')].join(' · ') }, bare)
   const pageOf = (n: number, of: number) => `${t('Page')} ${n} / ${of}`
   /** The page without its empty columns and the ones this person left out in the preview. */
   const fit = (r: ShareReport) => forPage(r, columnChoice(r.title))

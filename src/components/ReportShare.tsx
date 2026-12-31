@@ -56,12 +56,13 @@ export function ReportShare() {
   const [preview, setPreview] = useState<ShareReport | null>(null)
   const sheet = () => {
     const main = document.getElementById('main') ?? document.body, root = main.querySelector<HTMLElement>('.page-anim') ?? main
-    return readPage(root, { name: (root.querySelector('.print-header h1') ?? root.querySelector('h1'))?.textContent?.trim() || document.title, said: page?.subtitle || page?.read?.().subtitle, branch: prefs.branch === 'all' ? t('All branches') : idx.branches.get(prefs.branch)?.name ?? '', company: idx.data.company.legalName })
+    const r = readPage(root, { name: (root.querySelector('.print-header h1') ?? root.querySelector('h1'))?.textContent?.trim() || document.title, said: page?.subtitle || page?.read?.().subtitle, branch: prefs.branch === 'all' ? t('All branches') : idx.branches.get(prefs.branch)?.name ?? '', company: idx.data.company.legalName })
+    return page?.paper?.(r) ?? r
   }
   const show = () => { const r = sheet(); if (r.tables.length) setPreview(r); else toast('err', 'There is nothing to export on this screen yet. Change the filters so it shows some rows.') }
   // a report whose figures are not in a table prints as it is on the screen
   const print = () => { const r = onScreen ? null : sheet(); if (r?.tables.length) paper.print(r); else window.print() }
-  const openWa = () => setWa(reportForWhatsApp(read, page?.read, page?.print, page?.subtitle))
+  const openWa = () => setWa(reportForWhatsApp(read, page?.read, page?.print, page?.subtitle, page?.paper ? r => pdfPage({ ...page.paper!(r), logo: idx.data.company.logo }) : undefined))
   if (useNoReportYet()) return null
   return (
     <span className="report-share" role="group" aria-label={t('Share this report')} data-testid="report-share">
@@ -70,7 +71,7 @@ export function ReportShare() {
       <ExportMenu bar formats={files ? ['excel', 'pdf', 'csv', 'html'] : ['pdf']} onPick={pick} testid="share-export" />
       {canExport && <button onClick={ownWa ?? openWa} className="wa" title={tAttr('Send on WhatsApp')} data-testid="share-whatsapp"><MessageCircle size={14} /> WhatsApp</button>}
       {/* 29 Dec (Delmon's required reports, "Send by Email"): the same report by email, as a PDF and an Excel file */}
-      {canExport && <button onClick={() => setMail(reportForWhatsApp(read, page?.read, page?.print, page?.subtitle))} title={tAttr('Send this report by email')} data-testid="share-email"><Mail size={14} /> {t('Email')}</button>}
+      {canExport && <button onClick={() => setMail(reportForWhatsApp(read, page?.read, page?.print, page?.subtitle, page?.paper ? r => pdfPage({ ...page.paper!(r), logo: idx.data.company.logo }) : undefined))} title={tAttr('Send this report by email')} data-testid="share-email"><Mail size={14} /> {t('Email')}</button>}
       <FullViewButton testid="share-full" said="bar" />
       {preview && createPortal(<ReportPreview r={preview} formats={files ? ['excel', 'pdf', 'csv', 'html'] : ['pdf']} onWhatsApp={canExport ? r => setWa(paper.wa(r)) : undefined} onClose={() => setPreview(null)} />, document.body)}
       {wa && <ReportWaPopup of={wa} onClose={() => setWa(null)} />}
@@ -83,10 +84,10 @@ export function ReportShare() {
 export interface WaReport { text: string; r: ShareReport; /** the page's own printed page, where it has one */ html?: string
   /** the Report Explorer: its own paper as the PDF, sent on its own (Excel is a tick away) */ make?: (html: string, title: string) => Promise<Uint8Array> }
 /** The report as it would print: a list shown 50 rows at a time gives every row, not only the page on the screen. */
-function reportForWhatsApp(screen: () => ShareReport, own?: (() => ShareReport) | null, print?: (() => void) | null, /** the period and filters, where the page says them itself */ said?: string): WaReport {
+function reportForWhatsApp(screen: () => ShareReport, own?: (() => ShareReport) | null, print?: (() => void) | null, /** the period and filters, where the page says them itself */ said?: string, /** the page of a report that adds to its paper (subtotals, notes); the Excel file keeps the plain list */ paper?: (r: ShareReport) => string): WaReport {
   window.dispatchEvent(new Event('beforeprint'))
   const seen = (() => { try { const r = screen(); return said ? { ...r, subtitle: said } : r } finally { window.dispatchEvent(new Event('afterprint')) } })()
-  const html = print ? printedHtml(print) : ''
+  const html = print ? printedHtml(print) : paper ? paper(own?.() ?? seen) : ''
   return { text: whatsAppText(seen), r: own?.() ?? seen, ...(html ? { html } : {}) }
 }
 const pdfPage = (r: ShareReport) => reportHtml(forPdf(r))

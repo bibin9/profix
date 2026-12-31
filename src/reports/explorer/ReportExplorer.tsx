@@ -165,7 +165,8 @@ export function ReportExplorer({ draw }: { draw: (route: Route) => ReactNode }) 
   }, [report?.id])
   const own = usePageExportOverride()
   const read = useCallback((): ShareReport => {
-    return readPage(pane.current!, { name: report ? t(report.name) : '', said: own?.subtitle || own?.read?.().subtitle, branch: prefs.branch === 'all' ? t('All branches') : idx.branches.get(prefs.branch)?.name ?? '', company: idx.data.company.legalName })
+    const r = readPage(pane.current!, { name: report ? t(report.name) : '', said: own?.subtitle || own?.read?.().subtitle, branch: prefs.branch === 'all' ? t('All branches') : idx.branches.get(prefs.branch)?.name ?? '', company: idx.data.company.legalName })
+    return own?.paper?.(r) ?? r
   }, [own, report, prefs.branch, idx])
   const [preview, setPreview] = useState<ShareReport | null>(null)
   const { save, busy, wa, print } = useSaveReport()

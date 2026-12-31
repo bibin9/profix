@@ -144,7 +144,7 @@ export function ServerCatalogueReportsPage() {
   }
   const exportOk = can('reports', 'export')
   // one Export button (9 Dec rule): the report's own CSV sits in the Export menu with Excel, PDF and HTML
-  const exportBtn = usePageExport({ own: { csv: exportCsv }, allow: exportOk && tbl.rows.length > 0, onBar, testid: 'cr-export', subtitle: `${tx(def.name)} · ${filterText} · amounts in base currency, net of VAT` })
+  const exportBtn = usePageExport({ own: { csv: exportCsv }, allow: exportOk && tbl.rows.length > 0, onBar, testid: 'cr-export', subtitle: `${tx(def.name)} · ${filterText} · amounts in base currency, net of VAT`, paper: p => ({ ...p, titleAr: 'تقارير الفئات والعلامات التجارية', notes: r?.notes.map(x => tx(x)) ?? [] }) })
 
   const o = opts.data
   const whs = (o?.warehouses ?? []).filter(w => !f.branchId || w.branchId === f.branchId)

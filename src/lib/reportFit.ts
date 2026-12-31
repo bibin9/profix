@@ -55,10 +55,12 @@ export function emWidth(s: string): number {
 export const onPaper = (x: ShareTable['rows'][number], i: number) => x.short?.[i] ?? x.cells[i] ?? ''
 /** A line that only names the group under it (one filled cell at its start) runs across the table. */
 export const isBand = (x: ShareTable['rows'][number]) => x.cells.length > 2 && !!x.cells[0]?.trim() && x.cells.slice(1).every(c => !c.trim())
+/** How many columns the first cell of a total runs across: the empty ones after its words. */
+export const leadOf = (x: ShareTable['rows'][number]) => { if (!x.bold || !x.cells[0]?.trim()) return 1; const k = x.cells.findIndex((c, i) => i > 0 && !!c.trim()); return k < 0 ? 1 : k }
 export interface PageFit { side: boolean; /** letter size of the tables, in pixels */ size: number; /** by table: its columns of long names, which may take a second line */ wrap: boolean[][] }
 export function fitPage(r: ShareReport): PageFit {
   const cols = r.tables.map(t => t.header.map((h, i) => {
-    const own = t.rows.filter(x => !isBand(x)).map(x => onPaper(x, i))
+    const own = t.rows.filter(x => !isBand(x)).map(x => i === 0 && leadOf(x) > 1 ? '' : onPaper(x, i))
     const head = Math.max(0, ...h.split(/\s+/).map(w => emWidth(w) * 1.07)), widest = Math.max(0, ...own.map((c, k) => emWidth(c) * (t.rows[k]?.bold ? 1.06 : 1)))
     const long = own.some(c => c.length > LONG && /\s/.test(c))
     return { long, full: Math.max(head, widest) + 1, least: long ? Math.max(head, ...own.flatMap(c => c.split(/\s+/)).map(emWidth), 9) + 1 : Math.max(head, widest) + 1 }

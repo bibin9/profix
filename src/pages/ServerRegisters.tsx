@@ -220,7 +220,7 @@ function RegisterView({ side, type, mine, from, to, setFrom, setTo }: { side: Re
       use.forEach((c, i) => { const l = c.key === 'source' ? d.source : c.key === 'next' ? d.next : []; if (l.length > 1) s[i] = `${l[0]!.docNo} ${tf('+{n} more', { n: l.length - 1 })}` }); return s }
     const totals = (id: string) => { const mine = list.filter(y => y._type === id), s = (k: string) => aed(mine.reduce((a, y) => a + n(y[k] as number), 0)); return [String(mine.length), s('net'), s('vat'), s('total'), s('balance')] }
     const kinds = (r?.types ?? []).filter(x => list.some(y => y._type === x.id))
-    paper.print({ title: t(title[0]), subtitle: `${sub} · ${tCount(list.length, 'document', 'documents')}`, company: idx.data.company.legalName, tables: [
+    paper.print({ title: t(title[0]), titleAr: title[1], subtitle: `${sub} · ${tCount(list.length, 'document', 'documents')}`, company: idx.data.company.legalName, tables: [
       { caption: t(title[0]), header: use.map(c => t(c.label)), rows: list.map(x => ({ cells: use.map(c => cell(c, x)), short: short(x) })) },
       ...(prices ? [{ caption: t('Totals by type'), header: ['Type', 'Documents', 'Net (before VAT)', 'VAT', 'Total incl. VAT', 'Balance'].map(h => t(h)), rows: kinds.map(k => ({ cells: [t(k.label), ...totals(k.id)] })) }] : [])] })
   }
@@ -229,7 +229,7 @@ function RegisterView({ side, type, mine, from, to, setFrom, setTo }: { side: Re
     const use = (detail ? lineCols : cols).filter(c => c.label)
     downloadText(`${side}-register${main ? '-invoices-returns' : type ? `-${type}` : ''}${detail ? '-lines' : ''}-${from}-${to}.csv`, [use.map(c => csvEscape(c.label)).join(','), ...(detail ? lines : rows).map(x => use.map(c => csvEscape((c.value ? c.value(x) : x[c.key]) as string ?? '')).join(','))].join('\n'))
   }
-  const exportBtn = usePageExport({ own: { csv: exportCsv }, allow: !!r, onBar, testid: 'reg-export', subtitle: sub })
+  const exportBtn = usePageExport({ own: { csv: exportCsv }, allow: !!r, onBar, testid: 'reg-export', subtitle: sub, paper: p => ({ ...p, titleAr: title[1] }) })
   const ticked = rows.filter(x => sel.has(String(x._id)))
   // the totals follow the status picked here; without one they are the server's own
   const totalOf = (id: string, k: 'net' | 'vat' | 'total' | 'settled' | 'balance') => { const mine = docs.filter(x => x.type === id && x[k] !== null); return mine.length ? String(round2(mine.reduce((a, x) => a + n(x[k]), 0))) : null }

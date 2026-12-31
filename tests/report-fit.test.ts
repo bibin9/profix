@@ -1,8 +1,9 @@
 /* 31 Dec: a report made to fit its page: one row a record, no empty columns, a wide one on its side. */
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { currencyOnce, emptyCols, fitPage, fitted, forPage, NO_CHOICE, pickColumns, toggleColumn } from '../src/lib/reportFit'
-import { paperHtml } from '../src/reports/explorer/paper'
+import { currencyOnce, emptyCols, fitPage, fitted, forPage, leadOf, NO_CHOICE, pickColumns, toggleColumn } from '../src/lib/reportFit'
+import { paperHtml, rowCount } from '../src/reports/explorer/paper'
+import { groupedBy } from '../src/lib/reportGroups'
 import { reportCsv, type ShareReport } from '../src/lib/share'
 import { heldOnAccount } from '../src/lib/deposits'
 import type { CompanyProfile } from '../src/lib/types'
@@ -52,4 +53,18 @@ test('what a receipt or a payment left on account is found by its number, with w
   assert.equal(heldOnAccount(d, { kind: 'receipt', no: 'RCT-1' })!.id, 'a1')
   assert.deepEqual(heldOnAccount(d, { kind: 'receipt', no: 'RCT-1' })!.docIds, ['inv1'])
   assert.equal(heldOnAccount(d, { kind: 'receipt', no: 'RCT-2' }), undefined)
+})
+
+test('a list grouped by supplier: the name, its rows and a subtotal, with the total last', () => {
+  const t0 = { caption: 'Payables Due', header: ['Bill', 'Supplier', 'Date', 'Bill amount', 'Outstanding'], rows: [
+    { cells: ['B-1', 'Zed LLC', '01 Dec 2026', 'AED 1,000.00', 'AED 400.50'] }, { cells: ['B-2', 'Alpha LLC', '02 Dec 2026', 'AED 200.00', '(50.00)'] }, { cells: ['B-3', 'Zed LLC', '03 Dec 2026', 'AED 5.00', '—'] },
+    { cells: ['Total', '', '', 'AED 1,205.00', 'AED 350.50'], bold: true }] }
+  const g = groupedBy(t0, 'Supplier', n => `Subtotal ${n}`)
+  assert.deepEqual(g.header, ['Bill', 'Date', 'Bill amount', 'Outstanding'])
+  assert.deepEqual(g.rows.map(x => x.cells[0]), ['Alpha LLC', 'B-2', 'Subtotal Alpha LLC', 'Zed LLC', 'B-1', 'B-3', 'Subtotal Zed LLC', 'Total'])
+  assert.deepEqual(g.rows[6]!.cells.slice(1), ['', 'AED 1,005.00', 'AED 400.50'])
+  assert.equal(g.rows.at(-1)!.cells[2], 'AED 1,205.00')
+  assert.deepEqual([leadOf(g.rows[6]!), leadOf(g.rows[1]!)], [2, 1])
+  assert.equal(rowCount({ title: 'x', subtitle: '', company: '', tables: [g, { caption: 'Summary', aside: true, header: ['a', 'b'], rows: [{ cells: ['c', '1'] }] }] }), 3) // the bills
+  assert.equal(groupedBy(t0, 'Vendor', n => n), t0) // the column is hidden: the plain list
 })
