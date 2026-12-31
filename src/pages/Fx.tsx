@@ -59,7 +59,6 @@ export function CurrenciesPage() {
           <Btn variant="primary" icon={<Plus size={16} />} disabled={busy} onClick={() => { const okMsg = `1 ${cur} = AED ${rate} from ${fmtDate(date)}.`
             if (server) { if (!(Number(rate) > 0)) return; void serverAct(() => fxRateOnServer(cur, date, Number(rate)), okMsg).then(x => { if (x) setRateIn('') }); return }
             if (act(dd => setRate(dd, { currency: cur, date, rate: Number(rate) }, user.id), okMsg)) setRateIn('') }} data-testid="fx-save-rate">Save rate</Btn>
-          <p className="muted small">A version for sale can fetch daily rates from the Central Bank of the UAE.</p>
         </Section>}
       </div>
       {server && can('finance', 'view') && <FxGainLossSection />}

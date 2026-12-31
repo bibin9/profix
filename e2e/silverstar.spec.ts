@@ -54,6 +54,9 @@ test('letters of credit: open, documents in, settle by trust receipt, repay', as
   await expect(page.getByRole('heading', { name: 'Letters of Credit (LC) & Trust Receipts', level: 1 })).toBeVisible()
   await expect(page.getByTestId('tr-owed')).not.toContainText('AED 0')
   await page.getByTestId('lc-new').click()
+  // a new LC starts with no supplier: choose the first real one, past the blank and the "+ New" line
+  const sup = page.getByTestId('lcf-supplier')
+  await sup.selectOption(await sup.locator('option').evaluateAll(os => os.map(o => o as HTMLOptionElement).find(o => o.value && !/^\s*\+/.test(o.text))!.value))
   await page.getByTestId('lcf-ref').fill('ENBD/ILC/26/09999')
   await page.getByTestId('lcf-amount').fill('12000')
   await page.getByTestId('lcf-charges').fill('450')

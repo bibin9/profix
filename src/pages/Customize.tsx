@@ -1,4 +1,4 @@
-import { t, tf, tAttr } from '../lib/i18n'
+import { t, t as tx, tf, tAttr } from '../lib/i18n'
 import { useState } from 'react'
 import { Plus, Trash2, GitBranch, ArrowRight, SlidersHorizontal } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -19,7 +19,7 @@ export function CustomFieldsPage() {
   const all = idx.data.customFields ?? []
   const fields = all.filter(x => x.doctype === doctype)
   const filled = (id: string) => Object.entries(idx.data.customValues ?? {}).filter(([k, v]) => k.startsWith(`${doctype}:`) && v[id] !== undefined && v[id] !== '').length
-  const rows: Row[] = fields.map(x => ({ _id: x.id, label: x.label, type: TYPES.find(t => t.id === x.type)?.label ?? x.type, options: x.options?.join(', ') ?? '', flags: [x.required && 'Required', x.showInList && 'In list'].filter(Boolean).join(' · '), filled: filled(x.id) }))
+  const rows: Row[] = fields.map(x => ({ _id: x.id, label: x.label, type: tx(TYPES.find(t => t.id === x.type)?.label ?? x.type), options: x.options?.join(', ') ?? '', flags: [x.required && tx('Required'), x.showInList && tx('In list')].filter(Boolean).join(' · '), filled: filled(x.id) }))
   const editable = can('settings', 'create')
   const typed = () => ({ doctype, label: f.label, type: f.type, options: f.options.split(','), required: f.required, showInList: f.showInList, hint: f.hint || undefined })
   const add = () => {
@@ -37,23 +37,23 @@ export function CustomFieldsPage() {
       <PageHeader title="Custom Fields" subtitle={<span className="muted">Add your own fields to customers, items, orders and more. No code, no upgrade: they show on the record, can be required, and can appear as a list column.</span>} />
       <div className="login-chips cf-tabs" role="tablist" aria-label={tAttr('Record type')}>
         {CF_DOCTYPES.map(t => { const n = all.filter(x => x.doctype === t.id).length
-          return <button key={t.id} role="tab" aria-selected={doctype === t.id} className={cx('chip-toggle', doctype === t.id && 'on')} onClick={() => setDoctype(t.id)} data-testid={`cf-type-${t.id}`}>{t.label}{n ? ` · ${n}` : ''}</button> })}
+          return <button key={t.id} role="tab" aria-selected={doctype === t.id} className={cx('chip-toggle', doctype === t.id && 'on')} onClick={() => setDoctype(t.id)} data-testid={`cf-type-${t.id}`}>{tx(t.label)}{n ? ` · ${n}` : ''}</button> })}
       </div>
-      <Section title={`Fields on ${CF_DOCTYPES.find(t => t.id === doctype)?.label}`}>
+      <Section title={tf('Fields on {record}', { record: tx(CF_DOCTYPES.find(t => t.id === doctype)?.label ?? '') })}>
         {fields.length ? <DataTable compact cols={[
           { key: 'label', label: 'Field' }, { key: 'type', label: 'Type' }, { key: 'options', label: 'Choices' }, { key: 'flags', label: 'Rules' }, { key: 'filled', label: 'Records filled', type: 'num' },
-          ...(editable ? [{ key: 'x', label: '', noSort: true, noCsv: true, render: (r: Row) => <button className="link small danger-text" onClick={() => server && Number(r.filled) > 0 ? setDrop(r) : remove(r)} aria-label={`Remove ${r.label}`} data-testid={`cf-remove-${r.label}`}><Trash2 size={14} aria-hidden /> Remove</button> }] : []),
+          ...(editable ? [{ key: 'x', label: '', noSort: true, noCsv: true, render: (r: Row) => <button className="link small danger-text" onClick={() => server && Number(r.filled) > 0 ? setDrop(r) : remove(r)} aria-label={`Remove ${r.label}`} data-testid={`cf-remove-${r.label}`}><Trash2 size={14} aria-hidden /> {tx('Remove')}</button> }] : []),
         ]} rows={rows} /> : <EmptyState title="No custom fields here yet">Add one below and it appears on every record of this type.</EmptyState>}
       </Section>
       {editable && <Section title="Add a field">
         <div className="form-grid" data-testid="cf-new">
-          <Field label="Field name"><input value={f.label} onChange={e => setF({ ...f, label: e.target.value })} placeholder={tAttr('e.g. Account manager')} data-testid="cfn-label" /></Field>
-          <Field label="Type"><select value={f.type} onChange={e => setF({ ...f, type: e.target.value as CFType })} data-testid="cfn-type">{TYPES.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}</select></Field>
+          <Field label="Field name" required><input value={f.label} onChange={e => setF({ ...f, label: e.target.value })} placeholder={tAttr('e.g. Account manager')} data-testid="cfn-label" /></Field>
+          <Field label="Type"><select value={f.type} onChange={e => setF({ ...f, type: e.target.value as CFType })} data-testid="cfn-type">{TYPES.map(t => <option key={t.id} value={t.id}>{tx(t.label)}</option>)}</select></Field>
           {f.type === 'select' && <Field label="Choices" hint="Separate with commas"><input value={f.options} onChange={e => setF({ ...f, options: e.target.value })} placeholder={tAttr('Gold, Silver, Bronze')} data-testid="cfn-options" /></Field>}
           <Field label="Help text"><input value={f.hint} onChange={e => setF({ ...f, hint: e.target.value })} placeholder={tAttr('Optional')} /></Field>
           <Field label="Rules"><span className="inline-form">
-            <label className="check"><input type="checkbox" checked={f.required} onChange={e => setF({ ...f, required: e.target.checked })} data-testid="cfn-required" /> Required</label>
-            <label className="check"><input type="checkbox" checked={f.showInList} onChange={e => setF({ ...f, showInList: e.target.checked })} data-testid="cfn-list" /> Show in list</label>
+            <label className="check"><input type="checkbox" checked={f.required} onChange={e => setF({ ...f, required: e.target.checked })} data-testid="cfn-required" /> {tx('Required')}</label>
+            <label className="check"><input type="checkbox" checked={f.showInList} onChange={e => setF({ ...f, showInList: e.target.checked })} data-testid="cfn-list" /> {tx('Show in list')}</label>
           </span></Field>
         </div>
         <Btn variant="primary" icon={<Plus size={16} />} disabled={busy} onClick={add} data-testid="cfn-add">Add field</Btn>

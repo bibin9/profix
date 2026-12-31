@@ -128,7 +128,7 @@ export function DocRegisterPage({ side }: { side: RegisterSide }) {
   })
   const choose = (id: string) => { setTab(id); replaceScreen(`${home}/${id}`) }
   const rowRef = useRef<HTMLDivElement>(null)
-  useEffect(() => { rowRef.current?.querySelector<HTMLElement>('button.on')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }) }, [shown])
+  useEffect(() => { rowRef.current?.querySelector<HTMLElement>('button.on')?.scrollIntoView?.({ block: 'nearest', inline: 'center' }) }, [shown, types])
   const pill = (id: string, label: string) => <button key={id} role="tab" aria-selected={shown === id} className={shown === id ? 'on' : ''} onClick={() => choose(id)} data-testid={`reg-tab-${id}`}>{t(label)}</button>
   const strip = (
     <div className="reg-views" role="tablist" aria-label={t(TITLE[side][0])} data-testid={`${side}-reg-tabs`}>

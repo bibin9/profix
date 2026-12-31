@@ -1,7 +1,7 @@
 import { noName } from '../lib/noName'
 import { NameInput } from '../components/NameInput'
 import { PrintBrand } from '../components/PrintBrand'
-import { getLang, isRtl, t as tAria, tf, tAttr } from '../lib/i18n'
+import { getLang, isRtl, t as tAria, tCount, tf, tAttr } from '../lib/i18n'
 import { DateSlicer } from '../components/DateSlicer'
 import { SalesProfitBtn, profitViewOf } from '../components/SalesProfitBtn'
 import { FieldLabel } from '../components/FieldHelp'
@@ -22,7 +22,7 @@ import { downloadText, fmtAED, fmtAEDShort, fmtDate, fmtQty, today, uid, cx } fr
 import { useChartMotion } from '../lib/motion'
 import { ReportViz } from './rx/ReportViz'
 import { aboutField, BUILDER_KEY as KEY, builderStart, groupableOf, LIBRARY, withKind, MATRIX_MAX_COLS, MONTHS, presetOpens, reportsInGroup, SOURCES, openReport, READY_KEY, isNumeric, runSpec, sourceById, sourceFor, type BuilderSpec, type Cond, type Field, type LibEntry, type Op, type Row, type Source } from './reportBuilder'
-import { outTable, tableXlsx } from './outTable'
+import { countLine, outTable, tableXlsx } from './outTable'
 import { DrillPanel, behindGroup, drillOf, soleDoc, type Drill } from './DrillPanel'
 import { NewestNote } from '../components/NewestNote'
 import { downloadBytes } from '../lib/xlsx'
@@ -502,7 +502,7 @@ export function ReportBuilder() {
             {!!spec.top && !out.pivot && !out.matrix && !out.flat && <span className="chip" data-testid="rb-top-chip">{tf('Top {n}', { n: spec.top })}<button aria-label={tAria('Show all')} onClick={() => setSpec(s => ({ ...s, top: undefined }))}><X size={13} /></button></span>}
             {out.compare && <span className="chip" data-testid="rb-compare-chip">{tf('{from} to {to}, against {what}', { from: out.compare.from, to: out.compare.to, what: tAria(out.compare.label).toLowerCase() })}</span>}
             {out.pivot && !out.matrix && <span className="chip">Month wise{out.pivot.by ? ` by ${out.pivot.by.label}` : ''}, {out.pivot.measure.label}</span>}
-            <span className="chips-count" data-testid="rb-count">{out.rows.length} {out.rows.length === 1 ? 'record' : 'records'}{gField ? ` in ${groupRows.length} groups` : ''}</span>
+            <span className="chips-count" data-testid="rb-count">{countLine(tCount(out.rows.length, 'record', 'records'), gField ? groupRows.length : undefined)}</span>
           </div>
           {!out.pivot && !out.matrix && <ReportViz rows={out.rows} fields={src.fields} dateField={src.dateField} groupKey={spec.groupBy || undefined} charts={false} testid="rb-viz" />}
           {gField && !out.pivot && !out.matrix && spec.chart !== 'none' && chartData.length > 0 && (

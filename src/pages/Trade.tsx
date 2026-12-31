@@ -226,7 +226,7 @@ export function SalesmanReportsPage() {
   const exportBtn = usePageExport({ own: rows.length ? { csv: exportCsv } : {}, allow: true, onBar, testid: 'trade-export' })
   return (
     <div>
-      <PageHeader title="Salesman Reports" subtitle={<><ScopeBadge /> <span className="muted">Sales, margin, target, collections and overdue by the salesman tagged on each invoice.</span></>}
+      <PageHeader title="Salesman Reports" subtitle={<><ScopeBadge /> <span className="muted">{t('Sales, margin, target, collections and overdue by the salesman tagged on each invoice.')}</span></>}
         actions={<><SalesProfitBtn view="salesman" from={from} to={to} where={sm === 'all' || sm === UNTAGGED ? [] : [{ field: 'salesmanId', value: sm, label: name(sm) }]} />{exportBtn}</>} />
       <ReportFilters testid="smr-bar"><div className="toolbar slim">
         <div className="seg" role="tablist">{(['Summary', 'By customer', 'By item', 'By month', 'Invoices'] as SmTab[]).map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)} data-testid={`smr-tab-${o}`}>{tStatus(o)}</button>)}</div>
@@ -238,7 +238,7 @@ export function SalesmanReportsPage() {
       <div className="kpis kpis-4">
         <Kpi label="Net sales" value={fmtAEDShort(tot.net)} sub={`${fmtRange(from, to)}`} icon={<TrendingUp size={18} />} />
         <Kpi label="Gross margin" testid="smr-margin" value={hidden ? t(RESTRICTED) : tot.net && !tot.costed ? '—' : fmtAEDShort(tot.margin)} sub={hidden ? t('Not shown for your role') : !tot.net ? '' : !tot.costed ? t('Not costed yet') : waiting > 0.005 ? tf('{p}% of costed sales · {a} not costed yet', { p: (tot.margin / tot.costed * 100).toFixed(1), a: fmtAEDShort(waiting) }) : tf('{n}% of sales', { n: (tot.margin / tot.net * 100).toFixed(1) })} tone="blue" icon={<CircleDollarSign size={18} />} />
-        <Kpi label="Tagged to a salesman" value={tot.net ? `${(tagged / tot.net * 100).toFixed(0)}%` : '—'} sub={`${fmtAEDShort(tot.net - tagged)} not tagged`} tone="navy" icon={<Users size={18} />} />
+        <Kpi label="Tagged to a salesman" value={tot.net ? `${(tagged / tot.net * 100).toFixed(0)}%` : '—'} sub={tf('{amount} not tagged', { amount: fmtAEDShort(tot.net - tagged) })} tone="navy" icon={<Users size={18} />} />
         <Kpi label="Overdue on their accounts" value={fmtAEDShort(tot.overdue)} sub="Past due date, still unpaid" tone={tot.overdue ? 'amber' : 'green'} icon={<AlertTriangle size={18} />} />
       </div>
       {hidden && tab === 'Summary' && <p className="rv-restricted muted" role="note" data-testid="smr-restricted">{t(RESTRICTED)}: {t(RESTRICTED_NOTE)}</p>}
@@ -285,7 +285,7 @@ export function LastRatesPage({ kind }: { kind: 'customer' | 'supplier' }) {
         <table className="dt" data-testid="lr-history"><thead><tr><th>Date</th><th>{kind === 'customer' ? 'Invoice' : 'PO'}</th><th className="num">Qty</th>{kind === 'customer' && <th className="num">List</th>}{kind === 'customer' && <th className="num">Disc %</th>}<th className="num">Rate</th></tr></thead>
           <tbody>{history.slice(0, 20).map(h => <tr key={h.doc + h.date} className={h.docId ? 'clickable' : undefined} onClick={() => { if (h.docId) openDrawer(kind === 'customer' ? { kind: 'invoice', id: h.docId } : { kind: 'po', id: h.docId }) }} data-testid={h.tally ? `lr-tally-${h.doc.slice(6)}` : undefined}><td>{fmtDate(h.date)}</td><td className={h.docId ? 'link' : undefined}>{h.doc}{h.tally && <span className="muted small"> ({t('imported from Tally')})</span>}</td><td className="num">{fmtQty(h.qty)}</td>{kind === 'customer' && <td className="num">{h.list ? fmtAED(h.list) : ''}</td>}{kind === 'customer' && <td className="num">{h.disc ? `${h.disc}%` : ''}</td>}<td className="num"><b>{fmtAED(h.price)}</b></td></tr>)}</tbody></table>
       </Section>}
-      {!(party && sku) && <p className="muted small">Choose a {kind} and an item to see every rate in order.</p>}
+      {!(party && sku) && <p className="muted small">{t(kind === 'customer' ? 'Choose a customer and an item to see every rate in order.' : 'Choose a supplier and an item to see every rate in order.')}</p>}
     </div>
   )
 }
@@ -493,7 +493,7 @@ export function AmortizationPage() {
         cols={[{ key: 'no', label: 'Schedule' }, { key: 'name', label: 'Description' }, { key: 'account', label: 'Charged to' }, ...(server ? [{ key: 'branch', label: 'Branch' }] : []), { key: 'cc', label: 'Cost centre' }, { key: 'period', label: 'Period' }, { key: 'amount', label: 'Amount', type: 'aed', total: true }, { key: 'monthly', label: 'Per month', type: 'aed' },
           { key: 'done', label: 'Months posted', render: r => `${r.done} of ${r.months}` }, { key: 'left', label: 'Still prepaid', type: 'aed', total: true }, { key: 'status', label: 'Status', render: r => <StatusBadge status={r.status} /> },
           ...(list.some(a => a.canEdit) ? [{ key: 'edit', label: '', noSort: true, noCsv: true, render: (r: Row) => { const a = list.find(x => x.id === r._id); return a?.canEdit ? <button className="btn btn-sm btn-edit" onClick={e => { e.stopPropagation(); setEd(a); setF(amzOf(a)); showForm('amz-form') }} data-testid={`amz-edit-${a.no}`}><Pencil size={13} /> {t('Edit')}</button> : null } }] : [])]} /></div>
-      <DemoScope>Each month's charge is an automatic journal (Finance › Journal Entries) dated the last day of the month, split by cost centre. Deferred income (money received in advance) works the same way in reverse and is next.</DemoScope>
+      <DemoScope>Each month's charge is an automatic journal (Finance › Journal Entries) dated the last day of the month, split by cost centre.</DemoScope>
     </div>
   )
 }

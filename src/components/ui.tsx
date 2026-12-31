@@ -81,7 +81,7 @@ export function EmptyState({ title, children, action, art = 'empty' }: { title: 
     <div className="empty">
       <Art name={art} />
       <div className="empty-title">{t(title)}</div>
-      {children && <div className="empty-text">{children}</div>}
+      {children && <div className="empty-text">{typeof children === 'string' ? t(children) : children}</div>}
       {action}
     </div>
   )

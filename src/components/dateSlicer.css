@@ -34,7 +34,10 @@
   .grid-dates:has(> .date-slicer) > select { flex: 1 1 100%; }
   .grid-dates:has(> .date-slicer) > input { flex: 1 1 0; min-width: 0; }
   /* Daily Sales: the day before and the day after stay on the line of the dates */
-  :is(.page-actions, .ds-bar) > .date-slicer:has(+ .btn) { order: 1; }
-  :is(.page-actions, .ds-bar):has(> .date-slicer + .btn) > label { flex-basis: 110px; }
+  .page-actions > .date-slicer:has(+ .btn) { order: 1; }
+  .page-actions:has(> .date-slicer + .btn) > label { flex-basis: 110px; }
+  /* 31 Dec: beside the dates the two arrows left them too narrow for a date, so they stand at the ends of the days below */
+  .ds-bar > :is(.date-slicer, .btn) { order: 1; }
+  .ds-bar > .date-slicer { flex: 1 1 0; min-width: 0; }
 }
 @media print { .date-slicer { display: none !important; } }

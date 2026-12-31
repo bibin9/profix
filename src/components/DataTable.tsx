@@ -1,4 +1,5 @@
 import { t, tCount, tf, tTotalRows, isoLtr } from '../lib/i18n'
+import { countedRows } from './tableCount'
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { Fragment, isValidElement, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Pager, usePrinting } from './Pager'
@@ -317,7 +318,7 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
           <tfoot>
             <tr>
               {select && <td className="sel-cell" />}
-              {cols.map((c, i) => <td key={c.key} data-label={phoneStack && c.total ? t(c.label) : undefined} data-total={c.total ? t(c.label) : undefined} className={cx(isNum(c) && 'num', phoneStack && !isNum(c) && 'st-text')}>{c.total ? totalOf(c, totalsOf ?? sorted) : i === 0 ? tTotalRows((totalsOf ?? sorted).length) : null}</td>)}
+              {cols.map((c, i) => <td key={c.key} data-label={phoneStack && c.total ? t(c.label) : undefined} data-total={c.total ? t(c.label) : undefined} className={cx(isNum(c) && 'num', phoneStack && !isNum(c) && 'st-text')}>{c.total ? totalOf(c, totalsOf ?? sorted) : i === 0 ? tTotalRows(countedRows(totalsOf ?? sorted)) : null}</td>)}
               {rowCards && <td className="card-more-cell" />}
               {rowActions && <td className="acts-cell" />}
             </tr>
@@ -327,7 +328,7 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
     </div>
       {wide && !printing && hasTotals && sorted.length > 0 && !groups && (
         <p className="dt-total-bar" role="note" data-testid="dt-total-bar">
-          <b>{tTotalRows((totalsOf ?? sorted).length)}</b>
+          <b>{tTotalRows(countedRows(totalsOf ?? sorted))}</b>
           {cols.filter(c => c.total).map(c => <span key={c.key}><span className="muted">{t(c.label)}</span> <b className="num">{totalOf(c, totalsOf ?? sorted)}</b></span>)}
         </p>
       )}

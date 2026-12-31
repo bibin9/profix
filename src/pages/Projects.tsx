@@ -1,4 +1,4 @@
-import { t as tr, tf, tStatus, tAttr } from '../lib/i18n'
+import { getLang, isoLtr, t as tr, tf, tStatus, tAttr } from '../lib/i18n'
 import { DateSlicer } from '../components/DateSlicer'
 import { useEffect, useMemo, useState } from 'react'
 import { Plus, FolderKanban, Clock, Receipt, AlertTriangle, Wrench, ShieldCheck, Copy, ChevronLeft, ChevronRight } from 'lucide-react'
@@ -201,24 +201,24 @@ export function ShiftsPage() {
         actions={<Btn perm={['hr', 'create']} icon={<Copy size={16} />} disabled={busy || (server && !shifts.some(s => days.includes(s.date)))} onClick={copy} data-testid="roster-copy">Copy this week to next week</Btn>} />
       <div className="toolbar slim">
         <button className="icon-btn" onClick={() => setWs(addDays(ws, -7))} aria-label={tAttr('Previous week')}><ChevronLeft size={18} /></button>
-        <b data-testid="roster-week">Week of {fmtDate(ws)}</b>
+        <b data-testid="roster-week">{tf('Week of {day}', { day: fmtDate(ws) })}</b>
         <button className="icon-btn" onClick={() => setWs(addDays(ws, 7))} aria-label={tAttr('Next week')} data-testid="roster-next"><ChevronRight size={18} /></button>
-        <span className="muted small">{types.map(t => `${t.name} ${t.start}–${t.end}`).join(' · ')}</span>
+        <span className="muted small">{types.map(t => `${tr(t.name)} ${isoLtr(`${t.start}–${t.end}`)}`).join(' · ')}</span>
       </div>
       <div className="card table-card"><div className="dt-wrap"><table className="dt roster" data-testid="roster">
-        <thead><tr><th>Employee</th>{days.map(d => <th key={d}>{new Date(d + 'T00:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', timeZone: 'UTC' })}</th>)}</tr></thead>
+        <thead><tr><th>{tr('Employee')}</th>{days.map(d => <th key={d}>{new Date(d + 'T00:00:00Z').toLocaleDateString(getLang() === 'ar' ? 'ar-u-nu-latn' : 'en-GB', { weekday: 'short', day: 'numeric', timeZone: 'UTC' })}</th>)}</tr></thead>
         <tbody>
           {emps.map(e => <tr key={e.id}><td><b>{e.name}</b><br /><span className="muted small">{e.designation}</span></td>
             {days.map(day => { const v = get(e.id, day), lv = onLeave(e.id, day)
               return <td key={day} className={cx('roster-cell', v && `shift-${types.find(t => t.id === v)?.color}`)}>
-                {lv ? <span className="muted small">On leave</span> : server && day < e.joinDate ? <span className="muted small">{tr('Not joined')}</span> : edit
-                  ? <select value={v} aria-label={`${e.name} ${day}`} onChange={ev => assign(e.id, day, ev.target.value)} data-testid={`shift-${e.id}-${day}`}><option value="">{tr('Off')}</option>{types.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
-                  : (types.find(t => t.id === v)?.name ?? 'Off')}
+                {lv ? <span className="muted small">{tr('On leave')}</span> : server && day < e.joinDate ? <span className="muted small">{tr('Not joined')}</span> : edit
+                  ? <select value={v} aria-label={`${e.name} ${day}`} onChange={ev => assign(e.id, day, ev.target.value)} data-testid={`shift-${e.id}-${day}`}><option value="">{tr('Off')}</option>{types.map(t => <option key={t.id} value={t.id}>{tr(t.name)}</option>)}</select>
+                  : tr(types.find(t => t.id === v)?.name ?? 'Off')}
               </td> })}</tr>)}
           {server && !emps.length && <tr><td colSpan={8} className="muted small">{tr(srv ? 'No employees in your branches.' : 'Loading…')}</td></tr>}
-          {types.map(t => <tr key={t.id} className="st-total"><td>{t.name} headcount</td>{days.map(day => <td key={day} className="num">{count(t.id, day)}</td>)}</tr>)}
+          {types.map(t => <tr key={t.id} className="st-total"><td>{tf('{shift} headcount', { shift: tr(t.name) })}</td>{days.map(day => <td key={day} className="num">{count(t.id, day)}</td>)}</tr>)}
         </tbody></table></div></div>
-      <DemoScope>Each employee is given a shift type for each day. A version for sale can mark attendance from biometric check-ins against the shift times and flag late arrivals.</DemoScope>
+      <DemoScope>Each employee is given a shift type for each day.</DemoScope>
     </div>
   )
 }

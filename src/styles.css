@@ -3116,8 +3116,11 @@ html[dir="rtl"] .drawer-head .drawer-back svg { transform: scaleX(-1); }
   .branch-grid, .lib-grid, .grp-cards, .org-cards { grid-template-columns: minmax(0, 1fr); }
   .wf-cards { grid-template-columns: minmax(0, 1fr); }
   /* the location badge on a screen wraps instead of running past the edge */
-  .scope { white-space: normal; flex-wrap: wrap; max-width: 100%; row-gap: 0; }
-  .scope .scope-wh { max-width: 100%; white-space: normal; text-align: start; }
+  /* one line: the branch, the dot and the warehouse. The list is as wide as the warehouse chosen, not as the longest one,
+     so it does not fall under the pin and leave the dot alone on the line above (31 Dec). A long name wraps in its place. */
+  .scope { white-space: normal; max-width: 100%; }
+  .scope > svg, .scope > .scope-sep { flex: none; }
+  .scope .scope-wh { max-width: 100%; min-width: 0; field-sizing: content; white-space: normal; text-align: start; }
   /* a document's steps (Issued, Delivered, Due, Paid): two per row, labels never overlap */
   .doc-steps { flex-wrap: wrap; row-gap: 10px; }
   .doc-steps li { flex: 1 1 45%; }

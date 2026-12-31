@@ -25,7 +25,7 @@ function DemoLcPage() {
   const sum = lcSummary(d, t)
   const canPost = can('finance', 'post')
   const banks = d.accounts.filter(a => a.bank && a.code !== '1120' && a.code !== '1130')
-  const blank = (): Form => ({ supplierId: d.suppliers.find(s => s.vatTreatment === 'overseas')?.id ?? '', poId: '', bankAccount: banks[0]?.code ?? '', bankRef: '', currency: 'USD', amountFx: '', rate: String(rateOn(d, 'USD', t) || ''), marginPct: '15', charges: '', terms: 'sight', usanceDays: '90', lastShipment: addDays(t, 30), expiry: addDays(t, 45), incoterm: 'CFR', port: 'Jebel Ali' })
+  const blank = (): Form => ({ supplierId: '', poId: '', bankAccount: banks[0]?.code ?? '', bankRef: '', currency: 'USD', amountFx: '', rate: String(rateOn(d, 'USD', t) || ''), marginPct: '15', charges: '', terms: 'sight', usanceDays: '90', lastShipment: addDays(t, 30), expiry: addDays(t, 45), incoterm: 'CFR', port: 'Jebel Ali' })
   const [f, setF] = useState<Form | null>(null)
   const [settle, setSettle] = useState<{ id: string; billId: string; mode: 'cash' | 'tr'; days: string; rate: string } | null>(null)
   const sup = (id: string) => idx.suppliers.get(id)?.name ?? id
@@ -51,12 +51,12 @@ function DemoLcPage() {
 
       {f && <Section title="Open a letter of credit">
         <div className="form-grid" data-testid="lc-form">
-          <Field label="Supplier (beneficiary)"><MasterSelect kind="supplier" newOnServer value={f.supplierId} onChange={v => setF(x => x && ({ ...x, supplierId: v }))} testid="lcf-supplier"><option value="">{tx('Choose…')}</option>{d.suppliers.filter(s => !s.internal).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>{f.supplierId && <PartyRating type="suppliers" id={f.supplierId} />}</Field>
+          <Field label="Supplier (beneficiary)" required><MasterSelect kind="supplier" newOnServer value={f.supplierId} onChange={v => setF(x => x && ({ ...x, supplierId: v }))} testid="lcf-supplier"><option value="">{tx('Choose…')}</option>{d.suppliers.filter(s => !s.internal).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>{f.supplierId && <PartyRating type="suppliers" id={f.supplierId} />}</Field>
           <Field label="Purchase order" hint="Optional"><select value={f.poId} onChange={set('poId')}><option value="">{tx('None')}</option>{d.pos.filter(p => p.supplierId === f.supplierId).map(p => <option key={p.id} value={p.id}>{p.no} · {fmtDate(p.date)}</option>)}</select></Field>
           <Field label="Issuing bank account"><select value={f.bankAccount} onChange={set('bankAccount')} data-testid="lcf-bank">{banks.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</select></Field>
           <Field label="Bank's LC number"><input value={f.bankRef} onChange={set('bankRef')} placeholder="e.g. ENBD/ILC/26/05120" data-testid="lcf-ref" /></Field>
           <Field label="Currency"><select value={f.currency} onChange={set('currency')} data-testid="lcf-cur"><option>AED</option>{CURRENCIES.map(c => <option key={c.code}>{c.code}</option>)}</select></Field>
-          <Field label={`Amount (${f.currency})`}><input type="number" min={0} step={0.01} value={f.amountFx} onChange={set('amountFx')} data-testid="lcf-amount" /></Field>
+          <Field label={`Amount (${f.currency})`} required><input type="number" min={0} step={0.01} value={f.amountFx} onChange={set('amountFx')} data-testid="lcf-amount" /></Field>
           {f.currency !== currencyCode() && <Field label={`Rate (${currencyCode()} for 1)`}><input type="number" min={0} step={0.0001} value={f.rate} onChange={set('rate')} data-testid="lcf-rate" /></Field>}
           <Field label="Cash margin %" hint={amt > 0 ? `${fmtAED(amt * Number(f.marginPct) / 100)} held from the account` : 'Share of the LC the bank blocks'}><input type="number" min={0} max={100} value={f.marginPct} onChange={set('marginPct')} data-testid="lcf-margin" /></Field>
           <Field label="Bank charges (AED)" hint="Opening commission, SWIFT"><input type="number" min={0} step={0.01} value={f.charges} onChange={set('charges')} data-testid="lcf-charges" /></Field>
