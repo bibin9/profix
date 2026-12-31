@@ -2,7 +2,7 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { useApp } from '../../lib/store'
-import { BASES, blankLogic, BY_STEP, com, COM_METRICS, type Component, type Config, FREQUENCIES, type Logic, logicUsesTarget, type Method, METHODS, newComponent, type PolicyFull, type PolicyIn, type Policy, RELEASES, slabProblems, type Choices, type Slab } from '../../lib/commission'
+import { BASES, blankLogic, BY_STEP, com, COM_METRICS, type Component, type Config, dayExample, dayWords, FREQUENCIES, type Logic, logicUsesTarget, type Method, METHODS, newComponent, OVERHEADS, swapFigure, usesProfit, type PolicyFull, type PolicyIn, type Policy, RELEASES, slabProblems, type Choices, type Slab } from '../../lib/commission'
 import { today } from '../../lib/util'
 import { t, tAttr, tf } from '../../lib/i18n'
 import { Btn, Field, Modal } from '../../components/ui'
@@ -16,6 +16,9 @@ const Num = ({ value, onChange, testid, label, placeholder, disabled }: { value:
   <input inputMode="decimal" value={value ?? ''} onChange={e => onChange(e.target.value.replace(/,/g, ''))} aria-label={label && tAttr(label)} placeholder={placeholder && tAttr(placeholder)} disabled={disabled} data-testid={testid} />
 const Pick = <T extends string>({ value, onChange, list, testid }: { value: T; onChange: (v: T) => void; list: { id: T; label: string }[]; testid: string }) =>
   <select value={value} onChange={e => onChange(e.target.value as T)} data-testid={testid}>{list.map(x => <option key={x.id} value={x.id}>{t(x.label)}</option>)}</select>
+/** A day of the month, or none. */
+const DayPick = ({ value, onChange, testid }: { value: number | null | undefined; onChange: (v: number | null) => void; testid: string }) =>
+  <select value={value ?? ''} onChange={e => onChange(Number(e.target.value) || null)} data-testid={testid}><option value="">{t('No fixed day')}</option>{Array.from({ length: 31 }, (_, i) => i + 1).map(d => <option key={d} value={d}>{d === 31 ? t('Last day of the month') : dayWords(d)}</option>)}</select>
 
 function Slabs({ c, put, k }: { c: Extract<Component, { method: 'slab' }>; put: Put; k: string }) {
   const set = (i: number, x: Partial<Slab>) => put({ ...c, slabs: c.slabs.map((s, j) => j === i ? { ...s, ...x } : j === i + 1 && x.to !== undefined && s.from === (c.slabs[i]!.to ?? '') ? { ...s, from: x.to ?? '' } : s) })
@@ -77,13 +80,14 @@ export function formProblems(p: PolicyIn): string[] {
     if (need) out.push(tf('Fill in the rates of "{method}".', { method: t(METHODS.find(m => m.id === x.method)!.label) }))
     else if (x.method === 'slab') out.push(...slabProblems(x.slabs, x.pay))
   }
+  if (usesProfit(c) && c.overhead && !(Number(c.overhead.percent) > 0 && Number(c.overhead.percent) <= 100)) out.push(t('Enter the overhead %, up to 100.'))
   if (c.release.on === 'logic' && !c.logic?.share) out.push(t('Choose the step that says what share is paid.'))
   if (usesTarget(c) && c.target?.source !== 'targets' && !(Number(c.target?.amount) > 0)) out.push(t('Enter the target.'))
   if (c.sharing.length && c.sharing.reduce((s, x) => s + Number(x.percent || 0), 0) !== 100) out.push(t('The shares must come to 100%.'))
   if (c.sharing.some(x => !x.userId)) out.push(t('Choose the salesman of each share.'))
   return out
 }
-export const clean = (p: PolicyIn): PolicyIn => ({ ...p, name: p.name.trim(), effectiveTo: p.effectiveTo || null, config: { ...p.config, target: usesTarget(p.config) ? p.config.target ?? { source: 'targets', metric: 'sales', amount: null } : null } })
+export const clean = (p: PolicyIn): PolicyIn => ({ ...p, name: p.name.trim(), effectiveTo: p.effectiveTo || null, config: { ...p.config, overhead: usesProfit(p.config) ? p.config.overhead ?? null : null, target: usesTarget(p.config) ? p.config.target ?? { source: 'targets', metric: 'sales', amount: null } : null } })
 
 /** A new policy, a change of one, or a copy. `cur` is the policy being changed. */
 export function PolicyForm({ first, cur, choices, onClose, onSaved, onTest }: { first: PolicyIn; cur?: Policy; choices: Choices | null; onClose: () => void; onSaved: (p: PolicyFull) => void; onTest: (p: PolicyIn) => void }) {
@@ -91,10 +95,12 @@ export function PolicyForm({ first, cur, choices, onClose, onSaved, onTest }: { 
   const [p, setP] = useState(first), [adding, setAdding] = useState(false), live = !!cur && cur.status !== 'Draft', [reason, setReason] = useState(''), [applies, setApplies] = useState(`${today().slice(0, 7)}-01`)
   const c = p.config, put = (x: Partial<Config>) => setP(o => ({ ...o, config: { ...o.config, ...x } })), cond = (x: Partial<Config['conditions']>) => put({ conditions: { ...c.conditions, ...x } })
   const comp = (i: number, x: Component) => put({ components: c.components.map((y, j) => j === i ? x : y), ...(!c.target && usesTarget({ ...c, components: [x] }) ? { target: { source: 'targets' as const, metric: 'sales' as const, amount: '' } } : {}) })
-  const method = (i: number, m: Method) => comp(i, newComponent(m)), target = usesTarget(c), needsTarget = c.target ?? { source: 'targets' as const, metric: 'sales' as const, amount: '' }
+  const method = (i: number, m: Method) => comp(i, newComponent(m)), target = usesTarget(c), example = dayExample(c, today()), needsTarget = c.target ?? { source: 'targets' as const, metric: 'sales' as const, amount: '' }
   const [bad, setBad] = useState<string[]>([]), kept = useRef<{ components: Component[]; logic: Logic | null; release?: Config['release'] }>({ components: [newComponent('sales')], logic: null })
   // from one way to the other and back: what was set up in each is kept while the form is open
   const own = (on: boolean) => { if (on === !!c.logic) return; const was = kept.current; kept.current = { components: c.components.length ? c.components : was.components, logic: c.logic ?? was.logic, release: c.release }; setBad([]); put(on ? { components: [], logic: was.logic ?? blankLogic(), conditions: { ...c.conditions, oldInvoices: false }, ...(was.release?.on === 'logic' ? { release: was.release } : {}) } : { components: was.components, logic: null, ...(c.release.on === 'logic' ? { release: was.release ?? { on: 'full', reach: '100' } } : {}) }) }
+  // custom logic reads the profit by name: with an overhead its steps take the profit after it, and without one the gross profit again
+  const overhead = (of: '' | 'sales' | 'cost' | 'profit') => put({ overhead: of ? { of, percent: c.overhead?.percent ?? '' } : null, ...(c.logic && !!of !== !!c.overhead ? { logic: of ? swapFigure(c.logic, 'Gross profit', 'Profit after overhead') : swapFigure(c.logic, 'Profit after overhead', 'Gross profit') } : {}) })
   const putLogic = (logic: Logic) => put({ logic, ...(!c.target && logicUsesTarget(logic) ? { target: { source: 'targets' as const, metric: 'sales' as const, amount: '' } } : {}) })
   const wrong = useMemo(() => [...formProblems(p), ...(p.config.logic ? bad : [])], [p, bad]), ready = !wrong.length && (!live || reason.trim().length >= 3)
   const lim = [c.minMargin, c.minSales, c.maxCommission, ...Object.values(c.conditions)].filter(v => v !== '' && v !== null && v !== false).length
@@ -121,6 +127,9 @@ export function PolicyForm({ first, cur, choices, onClose, onSaved, onTest }: { 
         <p className="small muted">{t(METHODS.find(m => m.id === x.method)!.blurb)}</p><How c={x} put={y => comp(i, y)} k={`cp-m${i}`} /></div>)}
       {!c.logic && c.components.length < 8 && (adding ? <div className="chips" data-testid="cp-add-list">{METHODS.map(m => <Btn key={m.id} size="sm" onClick={() => { setAdding(false); const next = newComponent(m.id); put({ components: [...c.components, next], ...(!c.target && usesTarget({ ...c, components: [next] }) ? { target: { source: 'targets' as const, metric: 'sales' as const, amount: '' } } : {}) }) }} data-testid={`cp-add-${m.id}`}>{m.label}</Btn>)}</div>
         : <Btn size="sm" icon={<Plus size={14} />} onClick={() => setAdding(true)} data-testid="cp-add">Add another method</Btn>)}
+      {usesProfit(c) && <div className="cm-target" data-testid="cp-overhead"><h4>{t('Overhead cost')}</h4><p className="small muted">{t('Profit is sales before VAT, less returns, less what the goods cost. Take a share for rent, salaries and other running costs off it too, if you want.')}</p><div className="form-grid">
+        <Field label="Take off the profit" helpId="commission-overhead"><Pick value={c.overhead?.of ?? ''} onChange={overhead} list={[{ id: '', label: 'Nothing' }, ...OVERHEADS]} testid="cp-overhead-of" /></Field>
+        {c.overhead && <Field label="Overhead %" required helpId="commission-overhead-percent" hint={c.logic ? t('The steps now read "Profit after overhead" in place of "Gross profit".') : undefined}><Num value={c.overhead.percent} onChange={percent => put({ overhead: { ...c.overhead!, percent } })} testid="cp-overhead-pct" /></Field>}</div></div>}
       {target && <div className="cm-target" data-testid="cp-target"><h4>{t('The target')}</h4><div className="form-grid">
         <Field label="Target comes from" helpId="commission-target-source"><Pick value={needsTarget.source} onChange={source => put({ target: { ...needsTarget, source } })} list={[{ id: 'targets', label: 'Each salesman\'s own, from Sales Targets' }, { id: 'policy', label: 'One target for everyone, typed here' }]} testid="cp-target-source" /></Field>
         <Field label="Target is on" helpId="commission-target-metric"><Pick value={needsTarget.metric} onChange={metric => put({ target: { ...needsTarget, metric } })} list={COM_METRICS} testid="cp-target-metric" /></Field>
@@ -129,7 +138,9 @@ export function PolicyForm({ first, cur, choices, onClose, onSaved, onTest }: { 
     <Part no={3} title="When it is released">
       <div className="form-grid"><Field label="Released" helpId="commission-release" hint={[...RELEASES, BY_STEP].find(x => x.id === c.release.on)!.blurb}><Pick value={c.release.on} onChange={on => put({ release: { ...c.release, on }, ...(on === 'logic' && c.logic && !c.logic.share ? { logic: { ...c.logic, share: c.logic.steps.filter(s => s.unit === 'percent').at(-1)?.name ?? null } } : {}) })} list={c.logic ? [...RELEASES, BY_STEP] : RELEASES} testid="cp-release" /></Field>
         {c.logic && c.release.on === 'logic' && <LogicRelease logic={c.logic} onChange={putLogic} />}
-        {c.release.on === 'target' && <Field label="Target to reach (%)" required helpId="commission-release-reach"><Num value={c.release.reach} onChange={reach => put({ release: { ...c.release, reach } })} testid="cp-release-reach" /></Field>}</div>
+        {c.release.on === 'target' && <Field label="Target to reach (%)" required helpId="commission-release-reach"><Num value={c.release.reach} onChange={reach => put({ release: { ...c.release, reach } })} testid="cp-release-reach" /></Field>}
+        <Field label="Calculation day" helpId="commission-calc-day" hint={example ? tf('{period} is worked out on {date}, with what is paid and overdue as of that day.', { period: example.period, date: example.calc }) : t('No fixed day: commission is released as soon as it is due.')}><DayPick value={c.release.calcDay} onChange={calcDay => put({ release: { ...c.release, calcDay, ...(calcDay ? {} : { payDay: null }) } })} testid="cp-calc-day" /></Field>
+        {example && <Field label="Payment day" helpId="commission-pay-day" hint={example.pay ? tf('{period} is paid on {date}.', { period: example.period, date: example.pay }) : t('No fixed day: it can be paid once it is approved.')}><DayPick value={c.release.payDay} onChange={payDay => put({ release: { ...c.release, payDay } })} testid="cp-pay-day" /></Field>}</div>
     </Part>
     <Part no={4} title="Who and what it covers"><p className="small muted">{t('Leave a list as it is to cover all of them. Add as many as you need.')}</p><ScopePicks scope={c.scope} onChange={scope => put({ scope })} choices={choices} /></Part>
     <Part no={5} title="Limits, conditions and sharing">

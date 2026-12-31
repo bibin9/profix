@@ -485,14 +485,14 @@ export const WORKFLOWS: Workflow[] = [
         { do: 'Click a salesman and type the months. Skip this if no policy uses a target.' },
       ] },
       { title: 'Prepare the commission', screen: 'sales:commission-processing', clicks: [
-        { do: 'Check the sales of the period, then click Prepare for approval.', see: 'One draft sheet for each salesman.' },
+        { do: 'Check the sales of the period, then click Prepare for approval. If the policy has a calculation day, do this on or after it.', see: 'One draft sheet for each salesman.' },
       ] },
       { title: 'Submit and approve', screen: 'sales:commission-approvals', clicks: [
         { do: 'Click the sheet and click Submit.' },
         { do: 'The approver clicks Approve.', see: 'The commission is owed to the salesman.' },
       ] },
       { title: 'Pay it', screen: 'sales:commission-settlements', clicks: [
-        { do: 'Click Pay commission, choose payroll or a payment voucher, click Save, then Submit.', see: 'With payroll, the next payroll run has it in the Commission column.' },
+        { do: 'Click Pay commission, choose payroll or a payment voucher, click Save, then Submit. If the policy has a payment day, Submit appears on that day.', see: 'With payroll, the next payroll run has it in the Commission column.' },
       ] },
     ] },
   { id: 'muster', area: 'People', title: 'Site muster to project cost and payroll', who: 'Foreman, site engineer, then HR', industries: ['services', 'contracting'], minEdition: 'business',

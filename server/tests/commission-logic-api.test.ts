@@ -102,3 +102,33 @@ test('returns lower it; policies of ready methods are not touched by custom logi
   await calc(); const total = async (x: string) => (await rows(x)).reduce((s, r) => s + Number(r.calculated), 0)
   assert.equal(await total(u), 30); assert.equal(await total(v), 30)
 })
+
+test('a calculation day and a payment day: last month on the 9th, overdue as of that day, paid on the 10th', async () => {
+  const u = await seller('Qadir'), days = { on: 'logic', calcDay: 9, payDay: 10 }, passed = Number(today().slice(8)) >= 9
+  const p = await active(u, { ...overdue(), release: days }); assert.deepEqual([p.config.release.calcDay, p.config.release.payDay], [9, 10])
+  const old = await sell(u, 1000, month(-3), 0); await sell(u, 10000, month(-2, 10)); await sell(u, 2000, month(0))
+  await pay(old, '525.00', month(-2, 15)); await pay(old, '210.00', month(-1, 9)); await pay(old, '315.00', month(-1, 10)); await calc()
+  const of = async (m: string) => (await rows(u)).find(x => x.periodStart === m)!
+  let r = await of(month(-2)); assert.equal(r.calculated, '500.00'); assert.equal(r.detail.logic.releases[0].share, '0.7', '525 and 210 of 1,050, not the 315 of the day after'); assert.equal(r.detail.logic.releases[0].on, month(-1, 9))
+  assert.equal(r.released, passed ? '500.00' : '350.00'); assert.equal(r.detail.payOn, passed ? month(0, 10) : month(-1, 10))
+  r = await of(month(0)); assert.deepEqual([r.calculated, r.released, r.eligibility, r.approval, r.detail.calcOn, r.detail.payOn], ['100.00', '0.00', 'Waiting for the calculation day', 'Not due yet', month(1, 9), month(1, 10)])
+  await no(req('POST', '/commission-policies', 'arjun', body(u, { components: [{ method: 'sales', rate: '1' }], release: { on: 'full', payDay: 10 } })), 400, /calculation day/); await no(req('POST', '/commission-policies', 'arjun', body(u, { components: [{ method: 'sales', rate: '1' }], release: { on: 'full', calcDay: 32 } })), 400, /1 to 31/)
+  const t = (await post('/commission-policies/simulate', { policies: [{ policy: body(u, { ...overdue('drop'), release: days }) }], data: 'history', from: month(-2), to: month(-1, 0) })).policies[0]; assert.deepEqual([t.total, t.released], ['500.00', '350.00'])
+  // approved, then prepared ahead for the payment day: it can be submitted when that day comes, or sooner with its date changed
+  await approve(u); const ahead = month(1, 10)
+  await owner.query(`UPDATE commission_earning SET detail = detail || jsonb_build_object('payOn', $2::text) WHERE user_id=$1 AND approved <> 0`, [u, ahead])
+  const owed = (await get('/commission-settlements')).owed.find((o: R) => o.userId === u); assert.equal(owed.payOn, ahead)
+  const settle = (date: string, who = 'arjun') => req('POST', '/commission-settlements', who, { userIds: [u], method: 'payment', bankAccount: '1110', date })
+  await no(settle(month(1, 11)), 400, /after the payment day/); for (const who of ['aisha', 'yousuf', 'omar']) await no(settle(today(), who), 403)
+  const s = (await ok(settle(ahead))).settlements[0]; assert.deepEqual(s.actions, ['edit', 'discard'], 'no Submit before its day'); await no(req('POST', `/commission-settlements/${s.id}/submit`, 'arjun', {}), 409, /Submit it on that day/)
+  await ok(req('PUT', `/commission-settlements/${s.id}`, 'arjun', { method: 'payment', bankAccount: '1110', date: today() })); const paid = (await post(`/commission-settlements/${s.id}/submit`)).settlement; assert.equal(paid.status, 'Paid'); assert.equal(paid.total, passed ? '500.00' : '350.00')
+})
+
+test('overhead comes off the profit, after VAT and a return are out of it', async () => {
+  const u = await seller('Omnia'), v = await seller('Badr'); await active(u, { components: [{ method: 'profit', rate: '10' }], overhead: { of: 'sales', percent: '10' } }); await active(v, { components: [{ method: 'profit', rate: '10' }] })
+  for (const x of [u, v]) { const inv = await sell(x, 0, month(0), 180, { lines: [{ sku: 'LED-12', qty: 4, unitPrice: '100' }] }); await ok(req('POST', `/sales-invoices/${inv.id}/credit-note`, 'layla', { date: today(), reason: 'Damaged goods', lines: [{ lineNo: 1, qty: 1, returnQty: 1 }] })) }
+  await calc(); const [a, b] = [(await rows(u))[0]!, (await rows(v))[0]!]
+  assert.equal(b.sales, '300.00', 'three kept, before VAT'); assert.equal(a.profit, b.profit); assert.equal(Number(b.calculated), Math.round(Number(b.profit) * 10) / 100)
+  assert.equal(a.detail.overhead.amount, '30.00'); assert.equal(Number(a.calculated), Math.round((Number(a.profit) - 30) * 10) / 100)
+  await no(req('POST', '/commission-policies', 'arjun', body(u, { components: [{ method: 'profit', rate: '10' }], overhead: { of: 'sales', percent: '0' } })), 400, /overhead/)
+})
