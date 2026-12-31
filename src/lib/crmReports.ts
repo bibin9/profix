@@ -2,6 +2,7 @@
    records it was made from. Money is before VAT in the company's own currency, and sales are the invoices and credit notes of
    the books. Nothing is kept for these reports: they are worked out each time from the same records the CRM and Sales screens
    show, and a role limited to its own or its team's records gets the figures of those people only. */
+import { NO } from './noName'
 import type { Data, Deal, Quotation } from './types'
 import { dealValue, quoteExpired, type Index } from './engine'
 import { activities, campaigns, campaignStatus, dealTouched, leads, partyOf, relatedLabel, contacts, type Activity, type Campaign, type Lead } from './crm'
@@ -13,7 +14,7 @@ import { profitLines, type ProfitLine } from '../reports/mis/profit'
 import { addDays, daysBetween, round2, today } from './util'
 
 export interface CrmFilter { from: string; to: string; asOf: string; branch: string; customer: string; sku: string; person?: string; /** the city of the customer, or of the lead before there is one */ city?: string }
-export const NOBODY = 'Not assigned'
+export const NOBODY = NO.salesperson
 const isAll = (v?: string) => !v || v === 'all'
 const pct = (part: number, whole: number) => (whole ? part / whole : 0)
 const sum = <T,>(a: T[], f: (x: T) => number) => round2(a.reduce((s, x) => s + f(x), 0))
@@ -31,11 +32,11 @@ export function crmPeople(d: Data): string[] {
 const person = (name: string | undefined) => (!name || name === 'Unassigned' ? NOBODY : name)
 /** A record with no branch belongs to every branch, as on the CRM lists. */
 const inBranch = (f: CrmFilter, branchId: string | undefined) => isAll(f.branch) || !branchId || branchId === f.branch
-const inCity = (f: CrmFilter, city: string | undefined) => isAll(f.city) || (city || 'Not set') === f.city
+const inCity = (f: CrmFilter, city: string | undefined) => isAll(f.city) || (city || NO.city) === f.city
 const isCust = (f: CrmFilter, id: string | undefined) => isAll(f.customer) || id === f.customer
 const custCity = (idx: Index, id: string | undefined) => (id ? idx.customers.get(id)?.city : undefined)
 /** Every city a customer or a lead is in, for the Territory filter. */
-export const crmCities = (d: Data): string[] => [...new Set([...d.customers.filter(c => !c.internal).map(c => c.city), ...leads(d).map(l => l.city)].map(c => c || 'Not set'))].sort((a, b) => a.localeCompare(b))
+export const crmCities = (d: Data): string[] => [...new Set([...d.customers.filter(c => !c.internal).map(c => c.city), ...leads(d).map(l => l.city)].map(c => c || NO.city))].sort((a, b) => a.localeCompare(b))
 const byPerson = (f: CrmFilter, name: string) => isAll(f.person) || f.person === name
 const dealBranch = (idx: Index, x: Deal) => x.branchId ?? (x.noStore ? undefined : idx.whs.get(x.wh)?.branchId)
 const branchName = (idx: Index, id: string | undefined) => (id ? idx.branches.get(id)?.name ?? '' : 'All branches')
@@ -58,7 +59,7 @@ export function leadRows(idx: Index, f: CrmFilter): LeadRow[] {
   for (const a of activities(d)) if (a.related.kind === 'lead' && a.status === 'Done' && a.doneOn) { const t = touch.get(a.related.id); if (!t || a.doneOn < t) touch.set(a.related.id, a.doneOn) }
   return leads(d).filter(l => l.created >= f.from && l.created <= f.to && inBranch(f, l.branchId) && byPerson(f, person(l.owner)) && isCust(f, l.customerId) && inCity(f, l.city) && hasSku(l.items, f.sku)).map(l => {
     const deal = l.dealId ? deals.get(l.dealId) : undefined, first = touch.get(l.id), won = deal?.stage === 'Won'
-    return { id: l.id, no: l.no, name: l.name, company: l.company, created: l.created, month: monthOf(l.created), source: l.source || 'Not set', owner: person(l.owner), branch: branchName(idx, l.branchId), city: l.city || 'Not set', industry: l.industry || 'Not set', campaign: (l.campaignId && camp.get(l.campaignId)) || 'No campaign',
+    return { id: l.id, no: l.no, name: l.name, company: l.company, created: l.created, month: monthOf(l.created), source: l.source || NO.source, owner: person(l.owner), branch: branchName(idx, l.branchId), city: l.city || NO.city, industry: l.industry || NO.industry, campaign: (l.campaignId && camp.get(l.campaignId)) || 'No campaign',
       status: l.status, estValue: l.estValue, leads: 1, qualified: l.status === 'Qualified' || l.status === 'Converted' ? 1 : 0, converted: l.status === 'Converted' ? 1 : 0,
       days: l.convertedOn ? Math.max(0, daysBetween(l.created, l.convertedOn)) : null, firstTouch: first ? Math.max(0, daysBetween(l.created, first)) : null,
       ...(deal ? { dealId: deal.id } : {}), dealNo: deal?.no ?? '', quoted: deal?.quoteId ? dealValue(deal) : 0, won: won ? 1 : 0, wonValue: won ? dealValue(deal!) : 0 }
@@ -83,13 +84,13 @@ export function funnelRows(idx: Index, f: CrmFilter): FunnelRow[] {
     const deal = l.dealId ? dealOf.get(l.dealId) : undefined
     if (!hasSku([...(l.items ?? []), ...(deal?.lines ?? [])], f.sku)) continue
     const reached = deal ? at(deal) : l.status === 'Qualified' || l.status === 'Converted' ? 2 : l.status === 'Contacted' || spoken.has(l.id) ? 1 : 0
-    out.push(row({ id: l.id, kind: 'lead', no: l.no, title: l.company || l.name, date: l.created, owner: person(l.owner), branch: branchName(idx, l.branchId), source: l.source || 'Not set', start: 0, reached,
+    out.push(row({ id: l.id, kind: 'lead', no: l.no, title: l.company || l.name, date: l.created, owner: person(l.owner), branch: branchName(idx, l.branchId), source: l.source || NO.source, start: 0, reached,
       state: deal ? state(deal) : l.status === 'Unqualified' ? 'Not qualified' : 'Open', value: deal ? dealValue(deal) : l.estValue }))
   }
   for (const x of d.deals) {
     const b = dealBranch(idx, x)
     if (fromLead.has(x.id) || x.leadId || !inRange(x.created) || !inBranch(f, b) || !byPerson(f, person(x.owner)) || !isCust(f, x.customerId) || !inCity(f, custCity(idx, x.customerId)) || !hasSku(x.lines, f.sku)) continue
-    out.push(row({ id: x.id, kind: 'deal', no: x.no, title: x.title, date: x.created, owner: person(x.owner), branch: branchName(idx, b), source: x.source || 'Not set', start: 3, reached: at(x), state: state(x), value: dealValue(x) }))
+    out.push(row({ id: x.id, kind: 'deal', no: x.no, title: x.title, date: x.created, owner: person(x.owner), branch: branchName(idx, b), source: x.source || NO.source, start: 3, reached: at(x), state: state(x), value: dealValue(x) }))
   }
   return out.sort((a, b) => b.date.localeCompare(a.date))
 }
@@ -110,7 +111,7 @@ export function dealAgeRows(idx: Index, f: CrmFilter, on = today()): DealAgeRow[
   const d = idx.data
   return d.deals.filter(x => x.stage !== 'Won' && x.stage !== 'Lost' && inBranch(f, dealBranch(idx, x)) && byPerson(f, person(x.owner)) && isCust(f, x.customerId) && inCity(f, custCity(idx, x.customerId)) && hasSku(x.lines, f.sku)).map(x => {
     const days = Math.max(0, daysBetween(x.created, on)), since = x.history.at(-1)?.date ?? x.created, value = dealWorth(x, f.sku)
-    return { id: x.id, no: x.no, title: x.title, customerId: x.customerId, customer: custName(idx, x.customerId), city: idx.customers.get(x.customerId)?.city || 'Not set', owner: person(x.owner), branch: branchName(idx, dealBranch(idx, x)), stage: stageLabel(d, x.stage), created: x.created,
+    return { id: x.id, no: x.no, title: x.title, customerId: x.customerId, customer: custName(idx, x.customerId), city: idx.customers.get(x.customerId)?.city || NO.city, owner: person(x.owner), branch: branchName(idx, dealBranch(idx, x)), stage: stageLabel(d, x.stage), created: x.created,
       days, inStage: Math.max(0, daysBetween(since, on)), quiet: Math.max(0, daysBetween(dealTouched(d, x), on)), close: x.expectedClose, late: x.expectedClose && x.expectedClose < on ? daysBetween(x.expectedClose, on) : 0, band: ageBand(days), value, weighted: round2(value * stageProb(d, x.stage)) }
   }).sort((a, b) => b.days - a.days)
 }
@@ -121,7 +122,7 @@ export function lostRows(idx: Index, f: CrmFilter): LostRow[] {
   const d = idx.data
   return d.deals.filter(x => x.stage === 'Lost' && lostOn(x) >= f.from && lostOn(x) <= f.to && inBranch(f, dealBranch(idx, x)) && byPerson(f, person(x.owner)) && isCust(f, x.customerId) && inCity(f, custCity(idx, x.customerId)) && hasSku(x.lines, f.sku)).map(x => {
     const before = [...x.history].reverse().find(h => h.stage !== 'Lost')
-    return { id: x.id, no: x.no, title: x.title, customer: custName(idx, x.customerId), city: idx.customers.get(x.customerId)?.city || 'Not set', owner: person(x.owner), branch: branchName(idx, dealBranch(idx, x)), source: x.source || 'Not set', reason: x.lostReason || 'Not recorded', competitor: x.competitor || 'Not recorded',
+    return { id: x.id, no: x.no, title: x.title, customer: custName(idx, x.customerId), city: idx.customers.get(x.customerId)?.city || NO.city, owner: person(x.owner), branch: branchName(idx, dealBranch(idx, x)), source: x.source || NO.source, reason: x.lostReason || 'Not recorded', competitor: x.competitor || 'Not recorded',
       from: before ? stageLabel(d, before.stage) : '', lostOn: lostOn(x), month: monthOf(lostOn(x)), days: Math.max(0, daysBetween(x.created, lostOn(x))), deals: 1 as const, value: dealWorth(x, f.sku) }
   }).sort((a, b) => b.lostOn.localeCompare(a.lostOn))
 }
@@ -142,7 +143,7 @@ export function quoteRows(idx: Index, f: CrmFilter, on = today()): QuoteRow[] {
     && isCust(f, q.customerId) && inCity(f, custCity(idx, q.customerId)) && hasSku(q.lines, f.sku) && sees(owner(q)) && byPerson(f, owner(q))).map(q => {
     const value = quoteWorth(q, f.sku), ok = q.status === 'Accepted', refused = ok ? sum((q.declines ?? []).filter(x => isAll(f.sku) || x.sku === f.sku), x => x.value) : 0
     const decided = q.accepted?.on ?? q.decidedOn
-    return { id: q.id, no: q.no, date: q.date, month: monthOf(q.date), customer: custName(idx, q.customerId), city: idx.customers.get(q.customerId)?.city || 'Not set', owner: owner(q), branch: branchName(idx, idx.whs.get(q.wh)?.branchId), from: withDeal.has(q.id) ? 'From a deal' : q.enquiryId ? 'From an enquiry' : 'Made directly',
+    return { id: q.id, no: q.no, date: q.date, month: monthOf(q.date), customer: custName(idx, q.customerId), city: idx.customers.get(q.customerId)?.city || NO.city, owner: owner(q), branch: branchName(idx, idx.whs.get(q.wh)?.branchId), from: withDeal.has(q.id) ? 'From a deal' : q.enquiryId ? 'From an enquiry' : 'Made directly',
       result: (ok ? (refused > 0.005 ? 'Partly accepted' : 'Accepted') : q.status === 'Declined' ? 'Declined' : q.status === 'Expired' || quoteExpired(q, on) ? 'Expired' : 'Waiting') as QuoteRow['result'], quotes: 1 as const, accepted: (ok ? 1 : 0) as 0 | 1, value, acceptedValue: ok ? round2(Math.max(0, value - refused)) : 0,
       days: ok && decided ? Math.max(0, daysBetween(q.date, decided)) : null }
   }).sort((a, b) => b.date.localeCompare(a.date))
@@ -171,7 +172,7 @@ export function customerValueRows(idx: Index, f: CrmFilter): CustomerValueRow[] 
     const first = sales.reduce((m, l) => (l.date < m ? l.date : m), sales[0]!.date), last = sales.reduce((m, l) => (l.date > m ? l.date : m), sales[0]!.date)
     const net = sum(ls, l => l.net), n = new Set(sales.map(l => l.invoiceId)).size, months = Math.max(1, round2((daysBetween(first, f.asOf) + 1) / 30.4375)), known = ls.every(l => l.cost != null)
     const profit = known ? sum(ls, l => l.gp!) : null, monthly = round2(net / months)
-    out.push({ id, customer: c.name, city: c.city || 'Not set', owner, first, last, months: Math.round(months), invoices: n, sales: net, cost: known ? round2(net - profit!) : null, profit, margin: profit != null && net ? profit / net : null, average: round2(net / n), monthly, yearly: round2(monthly * 12), since: daysBetween(last, f.asOf) })
+    out.push({ id, customer: c.name, city: c.city || NO.city, owner, first, last, months: Math.round(months), invoices: n, sales: net, cost: known ? round2(net - profit!) : null, profit, margin: profit != null && net ? profit / net : null, average: round2(net / n), monthly, yearly: round2(monthly * 12), since: daysBetween(last, f.asOf) })
   }
   return out.sort((a, b) => b.sales - a.sales)
 }
@@ -188,7 +189,7 @@ export function quietRows(idx: Index, f: CrmFilter): QuietRow[] {
     if (c.internal || c.inactive || c.mergedInto || c.id === 'c-walkin' || (!isAll(f.customer) && c.id !== f.customer)) continue
     const v = value.get(c.id), owner = who(c.id, c.salesmanId)
     if (!byPerson(f, owner) || !inCity(f, c.city) || (v && v.since <= 30)) continue
-    out.push({ id: c.id, customer: c.name, city: c.city || 'Not set', phone: c.phone, owner, last: v?.last ?? null, days: v?.since ?? null, band: !v ? 'Never bought' : v.since <= 60 ? QUIET_BANDS[0] : v.since <= 90 ? QUIET_BANDS[1] : v.since <= 180 ? QUIET_BANDS[2] : QUIET_BANDS[3],
+    out.push({ id: c.id, customer: c.name, city: c.city || NO.city, phone: c.phone, owner, last: v?.last ?? null, days: v?.since ?? null, band: !v ? 'Never bought' : v.since <= 60 ? QUIET_BANDS[0] : v.since <= 90 ? QUIET_BANDS[1] : v.since <= 180 ? QUIET_BANDS[2] : QUIET_BANDS[3],
       every: v && v.invoices > 1 ? Math.round(daysBetween(v.first, v.last) / (v.invoices - 1)) : null, invoices: v?.invoices ?? 0, sales: v?.sales ?? 0, contacted: spoke.get(c.id) ?? null, openDeals: d.deals.filter(x => x.customerId === c.id && x.stage !== 'Won' && x.stage !== 'Lost').length })
   }
   return out.sort((a, b) => (b.days ?? 1e9) - (a.days ?? 1e9) || a.customer.localeCompare(b.customer))
@@ -212,7 +213,7 @@ export function retentionRows(idx: Index, f: CrmFilter): RetentionRow[] {
     for (let k = monthOf(f.from); k <= monthOf(f.to); k = nextMonth(k, 1)) {
       const now = m.has(k), prev = m.has(nextMonth(k, -1))
       if (!now && !prev) continue
-      out.push({ key: `${k}|${id}`, id, month: k, customer: c.name, city: c.city || 'Not set', owner, status: !now ? 'Not kept' : months[0] === k ? 'New' : prev ? 'Kept' : 'Came back', bought: now ? 1 : 0, kept: now && prev ? 1 : 0, before: prev ? 1 : 0, sales: now ? m.get(k)! : 0 })
+      out.push({ key: `${k}|${id}`, id, month: k, customer: c.name, city: c.city || NO.city, owner, status: !now ? 'Not kept' : months[0] === k ? 'New' : prev ? 'Kept' : 'Came back', bought: now ? 1 : 0, kept: now && prev ? 1 : 0, before: prev ? 1 : 0, sales: now ? m.get(k)! : 0 })
     }
   }
   return out.sort((a, b) => b.month.localeCompare(a.month) || b.sales - a.sales)

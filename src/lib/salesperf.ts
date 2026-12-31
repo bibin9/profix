@@ -2,6 +2,7 @@
    customer type the revenue came from, what each type of customer bought, and how the customer base is moving
    (new, returning, slipping away). Every figure is net sales before VAT from the invoices, group-company sales left
    out, so it agrees with Salesman Reports and the Sales Reports screen. */
+import { NO } from './noName'
 import type { Data, Invoice, Party } from './types'
 import { PostingError, invoiceLines, type Index } from './engine'
 import { audit } from './approvals'
@@ -59,9 +60,9 @@ export function regionOf(c?: Pick<Party, 'city' | 'country'>) {
   if (c.city === 'Dubai' || c.city === 'Jebel Ali') return 'Dubai'
   if (c.city === 'Abu Dhabi' || c.city === 'Al Ain') return 'Abu Dhabi'
   if (UAE.has(c.city)) return 'Northern Emirates'
-  return c.city ? 'GCC & export' : 'Unassigned'
+  return c.city ? 'GCC & export' : NO.region
 }
-export const areaOf = (c?: Pick<Party, 'city' | 'area'>) => c ? (c.area ? `${c.area}, ${c.city}` : c.city || 'Unassigned') : 'Counter sales'
+export const areaOf = (c?: Pick<Party, 'city' | 'area'>) => c ? (c.area ? `${c.area}, ${c.city}` : c.city || NO.area) : 'Counter sales'
 
 export interface Fact {
   invoiceId: string; no: string; date: string; month: string
@@ -78,9 +79,9 @@ export function salesFacts(idx: Index, from?: string, to?: string, branch = 'all
   return d.invoices.filter(i => !i.interco && !i.opening && (!from || i.date >= from) && (!to || i.date <= to) && (branch === 'all' || i.branchId === branch)).map(i => {
     const c = idx.customers.get(i.customerId); const s = sm.get(i.salesmanId ?? '')
     const { costedNet, cost, margin } = profit(i)
-    return { invoiceId: i.id, no: i.no, date: i.date, month: monthOf(i.date), salesmanId: s?.id ?? UNTAGGED, salesman: s?.name ?? (i.posShiftId ? 'Counter (POS)' : 'Not tagged'), salesmanArea: s?.area ?? '',
+    return { invoiceId: i.id, no: i.no, date: i.date, month: monthOf(i.date), salesmanId: s?.id ?? UNTAGGED, salesman: s?.name ?? (i.posShiftId ? 'Counter (POS)' : NO.salesman), salesmanArea: s?.area ?? '',
       customerId: i.customerId, customer: c?.name ?? 'Walk-in customer', region: regionOf(c), area: areaOf(c), city: c?.city ?? '',
-      category: c?.category || 'Not set', customerType: c?.customerType || 'Not set', slab: c?.slab || 'Not set',
+      category: c?.category || NO.businessType, customerType: c?.customerType || NO.customerType, slab: c?.slab || NO.slab,
       net: i.net, costedNet, cost, margin, total: i.total, paid: i.paid }
   })
 }
@@ -147,7 +148,7 @@ export function leaderboard(idx: Index, from: string, to: string, branch = 'all'
     const custs = new Set(mine.map(f => f.customerId))
     const fresh = [...custs].filter(c => { const fs = first.get(c); return fs && fs.date >= from && fs.date <= to && fs.salesmanId === id }).length
     const target = s ? targetForPeriod(d, id, from, to) : 0
-    return { id, rank: 0, name: s?.name ?? mine[0]?.salesman ?? 'Not tagged', area: s?.area ?? '', net, prev: pr, growth: growth(net, pr), ...grossOf(mine), invoices: mine.length, customers: custs.size, newCustomers: fresh,
+    return { id, rank: 0, name: s?.name ?? mine[0]?.salesman ?? NO.salesman, area: s?.area ?? '', net, prev: pr, growth: growth(net, pr), ...grossOf(mine), invoices: mine.length, customers: custs.size, newCustomers: fresh,
       avgInvoice: mine.length ? round2(net / mine.length) : 0, collectedPct: tot ? paid / tot : 0, target, achieved: target ? net / target : null, share: total ? net / total : 0 }
   }).filter(r => r.net || r.target).sort((a, b) => b.net - a.net)
   rows.forEach((r, i) => { r.rank = i + 1 })
@@ -199,15 +200,15 @@ export function bySegment(idx: Index, from: string, to: string, dim: CustomerDim
 /** Invoice lines with the item's category and name, for "what did each type of customer buy". */
 export function factLines(idx: Index, facts: Fact[]) {
   const byId = new Map(idx.data.invoices.map(i => [i.id, i] as [string, Invoice]))
-  return facts.flatMap(fact => invoiceLines(idx.data, byId.get(fact.invoiceId)!).map(l => { const it = idx.items.get(l.sku); return { fact, sku: l.sku, item: it?.name ?? l.sku, category: it?.category ?? 'Other', brand: it?.brand ?? '', qty: l.qty, amount: round2(l.qty * l.price) } }))
+  return facts.flatMap(fact => invoiceLines(idx.data, byId.get(fact.invoiceId)!).map(l => { const it = idx.items.get(l.sku); return { fact, sku: l.sku, item: it?.name ?? l.sku, category: it?.category || NO.category, brand: it?.brand ?? '', qty: l.qty, amount: round2(l.qty * l.price) } }))
 }
 /** Rows by customer dimension, columns by item category: what was sold to which kind of customer. */
 export function segmentMatrix(idx: Index, from: string, to: string, dim: CustomerDim, col: 'category' | 'brand' | 'item' = 'category', branch = 'all', maxCols = 8) {
   const lines = factLines(idx, salesFacts(idx, from, to, branch))
-  const ranked = [...groupBy(lines, l => l[col] || 'Other')].map(([k, x]) => [k, sum(x, l => l.amount)] as const).sort((a, b) => b[1] - a[1]).map(([k]) => k)
+  const ranked = [...groupBy(lines, l => l[col] || NO[col])].map(([k, x]) => [k, sum(x, l => l.amount)] as const).sort((a, b) => b[1] - a[1]).map(([k]) => k)
   // the biggest columns, the rest together as Other
   const keep = new Set(ranked.length > maxCols ? ranked.slice(0, maxCols - 1) : ranked)
-  const colOf = (l: { category: string; brand: string; item: string }) => keep.has(l[col] || 'Other') ? l[col] || 'Other' : 'All other'
+  const colOf = (l: { category: string; brand: string; item: string }) => keep.has(l[col] || NO[col]) ? l[col] || NO[col] : 'All other'
   const cols = ranked.length > maxCols ? [...keep, 'All other'] : ranked
   const rows = [...groupBy(lines, l => l.fact[dim])].map(([key, ls]) => {
     const cells = Object.fromEntries(cols.map(c => [c, sum(ls.filter(l => colOf(l) === c), l => l.amount)]))

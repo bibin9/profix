@@ -1,3 +1,4 @@
+import { NO } from '../lib/noName'
 import { PrintBrand } from '../components/PrintBrand'
 import { isRtl, t, t as tAria } from '../lib/i18n'
 import { DateSlicer } from '../components/DateSlicer'
@@ -215,7 +216,7 @@ export function SalesPerformancePage() {
     const f = dim === 'customerType' ? 'customerType' : dim === 'category' ? 'customerCategory' : dim === 'slab' ? 'customerSlab' : 'region'
     spec = { ...items, name: `${label} + ${mcol} wise`, columns: [f, 'category', 'item', 'customer', 'qty', 'amount', 'margin'], groupBy: f, thenBy: [mcol] }
     const total = segs.reduce((s, r) => s + r.net, 0)
-    const real = segs.filter(r => r.key !== 'Not set')
+    const real = segs.filter(r => r.key !== NO.businessType)
     const most = (k: (r: typeof segs[number]) => number) => [...real].sort((a, b) => k(b) - k(a))[0]
     const top = most(r => r.net), many = most(r => r.customers), spend = most(r => r.perCustomer), grow = most(r => r.growth ?? -1)
     const unset = d.customers.filter(c => !c.internal && c.stage !== 'Lead' && !c.category).length
@@ -226,7 +227,7 @@ export function SalesPerformancePage() {
         <Kpi label="Biggest spend per customer" value={spend?.key ?? '—'} sub={spend ? `${fmtAEDShort(spend.perCustomer)} each` : ''} icon={<TrendingUp size={18} />} tone="teal" />
         <Kpi label="Growing fastest" value={grow?.key ?? '—'} sub={grow ? grow.growth == null ? 'New this period' : `${grow.growth >= 0 ? '+' : ''}${pct(grow.growth)} on the previous period` : ''} icon={<Flame size={18} />} tone="amber" />
       </div>}
-      {dim === 'category' && unset > 0 && <div className="sp-note" data-testid="sp-bt-unset"><b>{unset} customer{unset === 1 ? ' has' : 's have'} no business type.</b> Their sales show as Not set. <button className="link" onClick={() => navigate({ module: 'crm', page: 'customers' })}>Set it on the customer card</button>.</div>}
+      {dim === 'category' && unset > 0 && <div className="sp-note" data-testid="sp-bt-unset"><b>{unset} customer{unset === 1 ? ' has' : 's have'} no business type.</b> Their sales show as No business type. <button className="link" onClick={() => navigate({ module: 'crm', page: 'customers' })}>Set it on the customer card</button>.</div>}
       <div className="sp-grid">
         <div className="card chart-card"><div className="card-head"><h3>Net sales by {label.toLowerCase()}</h3><span className="muted small">{periodText}</span></div>
           <ResponsiveContainer width="100%" height={Math.max(200, segs.length * 34)}>
@@ -342,7 +343,7 @@ function Matrix({ title, rows, cols, testid, leader, share, actions }: { title: 
     <div className="card sp-matrix" data-testid={testid}>
       <div className="card-head"><h3>{title}</h3>{actions}</div>
       <div className="sp-scroll"><table>
-        <thead><tr><th />{cols.map(c => <th key={c}>{c === UNTAGGED ? t('Not tagged') : c}</th>)}<th>Total</th></tr></thead>
+        <thead><tr><th />{cols.map(c => <th key={c}>{c === UNTAGGED ? t(NO.salesman) : c}</th>)}<th>Total</th></tr></thead>
         <tbody>{rows.map(r => {
           const best = Math.max(...cols.map(c => r.cells[c] ?? 0))
           return <tr key={r.key}><th>{r.key}</th>{cols.map(c => { const v = r.cells[c] ?? 0

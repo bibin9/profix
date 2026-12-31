@@ -134,8 +134,8 @@ export async function runTool(tx: Tx, p: Principal, name: string, input: Record<
       if (!seesSales(p)) throw new NotAllowed('Your role cannot see sales.')
       const q = z.object({ from: z.string(), to: z.string(), group_by: z.enum(SALES_BY), top: z.number() }).parse(input)
       const [from, to] = period(q.from, q.to)
-      const key = { customer: 'c.id', item: 'f.sku', category: "coalesce(nullif(i.category,''),'(none)')", brand: "coalesce(nullif(i.brand,''),'(none)')", branch: 'b.id', salesman: "coalesce(f.sm,'')", month: "to_char(f.d,'YYYY-MM')" }[q.group_by]
-      const label = { customer: 'c.name', item: "i.name || ' (' || f.sku || ')'", category: key, brand: key, branch: 'b.name', salesman: "coalesce(u.name,'(no salesman)')", month: key }[q.group_by]
+      const key = { customer: 'c.id', item: 'f.sku', category: "coalesce(nullif(i.category,''),'No category')", brand: "coalesce(nullif(i.brand,''),'No brand')", branch: 'b.id', salesman: "coalesce(f.sm,'')", month: "to_char(f.d,'YYYY-MM')" }[q.group_by]
+      const label = { customer: 'c.name', item: "i.name || ' (' || f.sku || ')'", category: key, brand: key, branch: 'b.name', salesman: "coalesce(u.name,'No salesman')", month: key }[q.group_by]
       const margin = seesMargin(p)
       const rows = (await tx.query<{ k: string; label: string; net: string; matched: string; cost: string; docs: string }>(
         // matched: the sales whose goods went out (a service in full), so a margin never sets an undelivered sale against no cost;
@@ -284,7 +284,7 @@ export async function runTool(tx: Tx, p: Principal, name: string, input: Record<
       if (!opens(p, 'deals', 'crm')) throw new NotAllowed('Your role cannot see deals.')
       const q = z.object({ which: z.enum(['open', 'won', 'lost']), from: z.string(), to: z.string(), group_by: z.enum(DEALS_BY), top: z.number() }).parse(input), [from, to] = q.which === 'open' ? [on, on] : period(q.from, q.to)
       const closed = `COALESCE((SELECT max(g.at_date) FROM deal_stage_log g WHERE g.company_id=x.company_id AND g.deal_id=x.id AND g.stage=x.stage), x.created)`
-      const key = { stage: 'COALESCE((SELECT s.label FROM crm_stage s WHERE s.company_id=x.company_id AND s.key=x.stage), x.stage)', owner: 'x.owner', customer: 'c.name', lost_reason: "COALESCE(NULLIF(x.lost_reason,''),'(none)')", month: `to_char(${q.which === 'open' ? 'x.expected_close' : closed},'YYYY-MM')` }[q.group_by]
+      const key = { stage: 'COALESCE((SELECT s.label FROM crm_stage s WHERE s.company_id=x.company_id AND s.key=x.stage), x.stage)', owner: 'x.owner', customer: 'c.name', lost_reason: "COALESCE(NULLIF(x.lost_reason,''),'No reason')", month: `to_char(${q.which === 'open' ? 'x.expected_close' : closed},'YYYY-MM')` }[q.group_by]
       // a deal with items is worth its items, one without them its estimate, as on the pipeline
       const rows = (await tx.query<{ name: string; n: number; value: string }>(`SELECT ${key} AS name, count(*)::int AS n, sum(COALESCE((SELECT sum(l.qty * l.unit_price) FROM deal_line l WHERE l.company_id=x.company_id AND l.deal_id=x.id), x.amount, 0))::text AS value FROM deal x JOIN party c ON c.company_id=x.company_id AND c.id=x.customer_id
           WHERE x.company_id=$1 AND ${q.which === 'open' ? `x.stage NOT IN ('Won','Lost') AND $2::date IS NOT NULL AND $3::date IS NOT NULL` : `x.stage='${q.which === 'won' ? 'Won' : 'Lost'}' AND ${closed} BETWEEN $2::date AND $3::date`}${crmSql(p, 'x', 'deal')} GROUP BY 1 ORDER BY ${q.group_by === 'month' ? '1' : '3 DESC, 1'}`, [p.companyId, from, to])).rows

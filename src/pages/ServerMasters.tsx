@@ -1,3 +1,4 @@
+import { NO } from '../lib/noName'
 import { listHelpAt } from '../lib/help/formHelp'
 import { t as tx } from '../lib/i18n'
 import { CategoryTree } from './ItemCategories'
@@ -172,7 +173,7 @@ export function CostCentresMaster() {
       <ListMaster list="cost_centre" counts={used} />
       {fin && <Section title="Income and expense by cost centre" actions={<span className="inline-form"><input type="date" value={from} onChange={e => setFrom(e.target.value)} aria-label={tAttr('From')} /><input type="date" value={to} onChange={e => setTo(e.target.value)} aria-label="To" /><DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} /></span>}>
         <div data-testid="cc-report"><DataTable tools compact cols={[{ key: 'cc', label: 'Cost centre' }, { key: 'income', label: 'Income', type: 'aed' }, { key: 'expense', label: 'Expense', type: 'aed' }, { key: 'net', label: 'Net', type: 'aed' }]}
-          rows={(rep ?? []).map(r => ({ _id: r.costCentre ?? '-', cc: r.costCentre ? `${r.name ?? r.costCentre} (${r.costCentre})` : 'Unassigned', income: Number(r.income), expense: Number(r.expense), net: Number(r.net) }))}
+          rows={(rep ?? []).map(r => ({ _id: r.costCentre ?? '-', cc: r.costCentre ? `${r.name ?? r.costCentre} (${r.costCentre})` : tx(NO.costCentre), income: Number(r.income), expense: Number(r.expense), net: Number(r.net) }))}
           empty={rep ? 'Nothing posted in this period.' : 'Loading…'} /></div>
       </Section>}
     </div>

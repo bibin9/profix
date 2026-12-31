@@ -1,6 +1,7 @@
 /* Trading controls and registers asked for by trading clients: salesmen, line and total discounts, bottom price, negative
    stock, credit limit and credit days, last sales and purchase rates, opening stock by location and batch, damage write-off,
    monthly ageing, prepaid amortization and cheque printing. */
+import { NO } from './noName'
 import type { Data, Invoice, Item, LineDisc } from './types'
 import { PostingError, assertVatOpen, invoiceBalance, invoiceLines, nextNo, post, type Index } from './engine'
 import { addJournal, billBalance } from './accounting'
@@ -391,7 +392,7 @@ export function salesmanSummary(idx: Index, from: string, to: string, branch = '
     const target = s ? round2(s.target * months) : 0
     // gross margin is on the sales that carry a cost; none of them costed yet: no margin (null), not 100%
     const costedNet = round2(r.costedNet), margin = r.net && !costedNet ? null : round2(costedNet - r.cost)
-    return { id: r.id, name: s?.name ?? 'Not tagged', code: s?.code ?? '', area: s?.area ?? '', invoices: r.invoices, customers: r.customers.size, net: round2(r.net), vat: round2(r.vat), total: round2(r.total), cost: round2(r.cost), margin, marginPct: costedNet && margin != null ? round2(margin / costedNet * 100) : r.net ? null : 0, costedNet, uncostedNet: round2(r.net - costedNet),
+    return { id: r.id, name: s?.name ?? NO.salesman, code: s?.code ?? '', area: s?.area ?? '', invoices: r.invoices, customers: r.customers.size, net: round2(r.net), vat: round2(r.vat), total: round2(r.total), cost: round2(r.cost), margin, marginPct: costedNet && margin != null ? round2(margin / costedNet * 100) : r.net ? null : 0, costedNet, uncostedNet: round2(r.net - costedNet),
       collected: round2(r.collected), outstanding: round2(r.outstanding), overdue: round2(r.overdue), target, achieved: target ? round2(r.net / target * 100) : null }
   }).sort((a, b) => b.net - a.net)
 }

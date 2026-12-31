@@ -30,7 +30,7 @@ export const REPORTS_AR: Record<string, string> = {
   'Gross profit by the customer\'s region and area.': 'إجمالي الربح حسب منطقة العميل وحيّه.',
   'Warehouse-related gross profit': 'إجمالي الربح حسب المستودع',
   'Gross profit of sales shipped from each warehouse (sales-order deliveries only).': 'إجمالي ربح المبيعات المشحونة من كل مستودع (تسليمات أوامر البيع فقط).',
-  'Direct invoices and point-of-sale sales do not carry a warehouse in the report data, so they show as "Not set".': 'الفواتير المباشرة ومبيعات نقطة البيع لا تحمل مستودعاً في بيانات التقرير، لذلك تظهر كـ "غير محدد".',
+  'Direct invoices and point-of-sale sales do not carry a warehouse in the report data, so they show as "No warehouse".': 'الفواتير المباشرة ومبيعات نقطة البيع لا تحمل مستودعاً في بيانات التقرير، لذلك تظهر كـ "بدون مستودع".',
   'Quantity, net sales, cost, gross profit, margin and markup per item.': 'الكمية وصافي المبيعات والتكلفة وإجمالي الربح والهامش ونسبة الإضافة لكل صنف.',
   'Category gross profit': 'إجمالي الربح حسب الفئة',
   'Gross profit per item category.': 'إجمالي الربح لكل فئة أصناف.',

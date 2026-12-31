@@ -59,7 +59,7 @@ test('Finance: an expense for a department at a branch shows under each; the vie
   await go(page, 'finance/cost-centres')
   const t = page.getByTestId('cc-table'), total = async () => (await t.locator('tbody tr').last().innerText()).trim().split(/\s+/).pop()
   await expect(t.locator('thead')).toContainText('Sharjah'); const all = await total(); await shot(page, 'dc-10-by-branch'); await fits(page)
-  await page.getByTestId('cc-view-department').click(); await expect(t.locator('thead')).toContainText('Warehouse'); await expect(t.locator('thead')).toContainText('Not assigned'); await expect(t.locator('thead')).not.toContainText('Sharjah'); expect(await total()).toBe(all); await shot(page, 'dc-11-by-department')
+  await page.getByTestId('cc-view-department').click(); await expect(t.locator('thead')).toContainText('Warehouse'); await expect(t.locator('thead')).toContainText('No department'); await expect(t.locator('thead')).not.toContainText('Sharjah'); expect(await total()).toBe(all); await shot(page, 'dc-11-by-department')
   await page.getByTestId('cc-view-centre').click(); await expect(t.locator('thead')).toContainText('Head Office'); expect(await total()).toBe(all)
   await phone(page); await page.getByTestId('cc-view-department').click(); await fits(page); await shot(page, 'dc-12-phone-by-department')
 })
@@ -85,5 +85,5 @@ test('Finance: a prepaid cost has its branch and, if wanted, a cost centre; a bu
 })
 test('In Arabic', async ({ page }) => {
   await signIn(page, 'mariam', 'ar'); await go(page, 'hr/departments'); await expect(page.getByTestId('dept-new')).toContainText('قسم جديد'); await shot(page, 'dc-19-arabic-departments'); await fits(page)
-  await signIn(page, 'arjun', 'ar'); await go(page, 'finance/cost-centres'); await page.getByTestId('cc-view-department').click(); await expect(page.getByTestId('cc-table')).toContainText('غير معيّن'); await shot(page, 'dc-20-arabic-report'); await fits(page)
+  await signIn(page, 'arjun', 'ar'); await go(page, 'finance/cost-centres'); await page.getByTestId('cc-view-department').click(); await expect(page.getByTestId('cc-table')).toContainText('بدون قسم'); await shot(page, 'dc-20-arabic-report'); await fits(page)
 })
