@@ -6,7 +6,7 @@ import { useMemo, useState } from 'react'
 import { DateSlicer } from '../components/DateSlicer'
 import { FieldLabel } from '../components/FieldHelp'
 import { filterHelp } from '../lib/help/fields'
-import { Printer, Wand2 } from 'lucide-react'
+import { Wand2 } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { getLang, tCount, t as tAria } from '../lib/i18n'
 import { NewestNote } from '../components/NewestNote'
@@ -69,7 +69,6 @@ export function SalesReportsPage() {
         actions={<>
           <SalesProfitBtn view={profitViewOf(spec.groupBy)} from={f.from} to={f.to} />
           {exportBtn}
-          <Btn icon={<Printer size={16} />} onClick={() => window.print()}>Print</Btn>
           <Btn icon={<Wand2 size={16} />} onClick={() => builderLink(spec)} data-testid="sr-builder">Customise</Btn>
         </>} />
       <div className="print-header">

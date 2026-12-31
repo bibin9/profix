@@ -1004,7 +1004,7 @@ export const skipRecurringOnServer = (id: string) => api<SRecurring>('POST', `/r
 /* ---------------- supplier and customer advances ---------------- */
 export interface SAdvance { id: string; docNo: string; kind: 'customer' | 'supplier'; date: string; partyId: string; branchId: string; amount: string; bankAccount: string; recoveryPct: string | null; orderId: string | null; orderNo: string | null
   ref: string; note: string; postedBy: string | null; left: string; vat?: string; vatLeft?: string; uses: { id: string; kind: 'apply' | 'refund' | 'release'; reverses?: string | null; auto?: boolean; docId: string | null; docNo: string | null; date: string; amount: string; bankAccount: string | null; reason: string }[] }
-export const mapSupplierAdvance = (a: SAdvance): SupplierAdvance => ({ id: a.id, no: a.docNo, date: a.date, supplierId: a.partyId, ...(a.orderId ? { poId: a.orderId } : {}), amount: n(a.amount), bankAccount: a.bankAccount,
+export const mapSupplierAdvance = (a: SAdvance): SupplierAdvance => ({ id: a.id, no: a.docNo, date: a.date, supplierId: a.partyId, ...(a.orderId ? { poId: a.orderId } : {}), amount: n(a.amount), bankAccount: a.bankAccount, ...(a.ref ? { ref: a.ref } : {}),
   recoveryPct: n(a.recoveryPct ?? 100), note: a.note, by: a.postedBy ?? '', uses: mapUses(a.uses), recoveries: a.uses.filter(u => u.kind !== 'refund').map(u => ({ id: u.id, billId: u.docId ?? '', date: u.date, amount: n(u.amount) })) })
 export const mapCustomerAdvance = (a: SAdvance): CustomerAdvance => ({ id: a.id, no: a.docNo, date: a.date, customerId: a.partyId, amount: n(a.amount), bankAccount: a.bankAccount, ref: a.ref, note: a.note, by: a.postedBy ?? '',
   ...(n(a.vat ?? 0) > 0 ? { vat: n(a.vat) } : {}),

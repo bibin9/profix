@@ -1,3 +1,4 @@
+import { heldOnAccount } from '../lib/deposits'
 import { ls, ss } from '../lib/tenants'
 import { DateSlicer } from '../components/DateSlicer'
 import { useOnReportBar } from '../lib/exportActions'
@@ -10,7 +11,7 @@ const BankBalanceChart = lazy(() => import('../reports/charts/BankBalanceChart')
 import { BankMatch } from './AiTools'
 import { fundedAccount, overdrawnAccounts, receiptAdvance, recState } from '../lib/moneyfigures'
 import { takeFocus } from '../components/AiBadge'
-import { Plus, Printer, CheckCircle2, AlertTriangle, Landmark, Wallet, Scale } from 'lucide-react'
+import { Plus, CheckCircle2, AlertTriangle, Landmark, Wallet, Scale } from 'lucide-react'
 import { useApp, type DrawerSpec } from '../lib/store'
 import { replaceScreen } from '../lib/backTrail'
 import { useDraftTab } from '../drawers/PostingDraft'
@@ -169,8 +170,6 @@ function FragmentRows({ s, onAccount }: { s: { title: string; rows: { code: stri
     </>
   )
 }
-const PrintBtn = () => <Btn icon={<Printer size={16} />} onClick={() => window.print()}>{tr('Print')}</Btn>
-const printBtn = <PrintBtn />
 
 /* ---------------- statements ---------------- */
 export function ProfitLoss() {
@@ -187,7 +186,7 @@ export function ProfitLoss() {
   const margin = p.revenue ? p.net / p.revenue : 0
   return (
     <div>
-      <PageHeader title="Profit & Loss" subtitle={<span className="muted">{fmtRange(from, to)} · {tr('from posted documents and journals')}<BranchNote /></span>} actions={printBtn} />
+      <PageHeader title="Profit & Loss" subtitle={<span className="muted">{fmtRange(from, to)} · {tr('from posted documents and journals')}<BranchNote /></span>} />
       {bar}
       <div className="kpis kpis-4">
         <Kpi testid="pl-revenue" label="Revenue" value={fmtAEDShort(p.revenue)} sub="Sales net of VAT" icon={<Landmark size={18} />} onClick={() => {}} />
@@ -230,7 +229,7 @@ export function BalanceSheetPage() {
   const byAcc = (a: Account) => amt.get(a.code) ?? 0
   return (
     <div>
-      <PageHeader title="Balance Sheet" subtitle={<span className="muted">As of {fmtDate(asOf)}<BranchNote /></span>} actions={printBtn} />
+      <PageHeader title="Balance Sheet" subtitle={<span className="muted">As of {fmtDate(asOf)}<BranchNote /></span>} />
       <div className="toolbar slim"><label className="tf"><span>As of</span><input type="date" value={asOf} onChange={e => setAsOf(e.target.value || today())} /></label>
       <DateSlicer from={asOf} onChange={setAsOf} />
         <span className={cx('balance-chip', b.balanced ? 'ok' : 'bad')} data-testid="bs-check">{b.balanced ? <><CheckCircle2 size={15} /> Assets = Liabilities + Equity</> : <><AlertTriangle size={15} /> Out of balance</>}</span><ViewSwitch view={view} setView={setView} /></div>
@@ -275,7 +274,7 @@ export function TrialBalancePage() {
   return (
     <div>
       <PageHeader title="Trial Balance" subtitle={<span className="muted">Closing balance of every account as of {fmtDate(asOf)}<BranchNote /></span>}
-        actions={<>{exportBtn}{printBtn}</>} />
+        actions={exportBtn} />
       <div className="toolbar slim"><label className="tf"><span>As of</span><input type="date" value={asOf} onChange={e => setAsOf(e.target.value || today())} /></label>
       <DateSlicer from={asOf} onChange={setAsOf} />
         <span className={cx('balance-chip', tb.balanced ? 'ok' : 'bad')} data-testid="tb-check">{tb.balanced ? <><CheckCircle2 size={15} /> Debits equal credits · {fmtAED(tb.dr)}</> : <><AlertTriangle size={15} /> Difference {fmtAED(tb.dr - tb.cr)}</>}</span><ViewSwitch view={view} setView={setView} /><DensityToggle /></div>
@@ -303,7 +302,7 @@ export function GeneralLedger() {
   const rows: Row[] = g.lines.map(l => ({ _id: l.id, _src: l.source, date: l.date, doc: l.docNo, ref: l.ref, memo: tMemo(l.memo), branch: l.br ? brName.get(l.br) ?? l.br : '', cc: l.cc ?? '', debit: l.debit || null, credit: l.credit || null, balance: l.balance }))
   return (
     <div>
-      <PageHeader title="General Ledger" subtitle={<span className="muted">{tr('Every posting to one account with a running balance (debit positive).')}</span>} actions={printBtn} />
+      <PageHeader title="General Ledger" subtitle={<span className="muted">{tr('Every posting to one account with a running balance (debit positive).')}</span>} />
       <div className="toolbar slim">
         <label className="tf"><span>{tr('Account')}</span><select value={account} onChange={e => { setAccount(e.target.value); ss.set('qanat.glAccount', e.target.value) }} data-testid="gl-account">
           {idx.data.accounts.map(x => <option key={x.code} value={x.code}>{x.code} · {tAccount(x.name)}</option>)}</select></label>
@@ -463,10 +462,10 @@ export function PaymentsList({ kind }: { kind: 'supplier' | 'receipt' }) {
   const acc = new Map(idx.data.accounts.map(a => [a.code, a.name]))
   // the invoices (or bills) each receipt settled, by number, so a row links straight to them (review 11 Dec)
   const docs = new Map<string, { no: string; kind: 'invoice' | 'bill' }>([...idx.data.invoices.map(i => [i.id, { no: i.no, kind: 'invoice' as const }] as const), ...idx.data.bills.map(b => [b.id, { no: b.no, kind: 'bill' as const }] as const)])
-  const settled = (p: Payment) => p.allocations.filter(a => a.amount > 0 && docs.has(a.docId)).map(a => ({ id: a.docId, ...docs.get(a.docId)! }))
-  const rows: Row[] = idx.data.payments.filter(p => p.kind === kind).map(p => { const s = settled(p); return { _id: p.id, no: p.no, date: p.date, party: kind === 'receipt' ? idx.customers.get(p.partyId)?.name : idx.suppliers.get(p.partyId)?.name, ref: p.ref, bank: acc.get(p.bankAccount), amount: p.amount, status: p.reversed ? 'Reversed' : 'Paid', settles: s.map(x => x.no).join(', '), _settles: s, ...(kind === 'receipt' ? { toAdvance: receiptAdvance(p) } : {}) } }).reverse()
+  const settled = (p: Payment) => [...new Set([...p.allocations.filter(a => a.amount > 0).map(a => a.docId), ...(heldOnAccount(idx.data, p)?.docIds ?? [])])].filter(id => docs.has(id)).map(id => ({ id, ...docs.get(id)! }))
+  const rows: Row[] = idx.data.payments.filter(p => p.kind === kind).map(p => { const s = settled(p); return { _id: p.id, no: p.no, date: p.date, party: kind === 'receipt' ? idx.customers.get(p.partyId)?.name : idx.suppliers.get(p.partyId)?.name, ref: p.ref, bank: acc.get(p.bankAccount), amount: p.amount, status: p.reversed ? 'Reversed' : 'Paid', settles: s.map(x => x.no).join(', '), _settles: s, _own: p.allocations.length > 0, ...(kind === 'receipt' ? { toAdvance: receiptAdvance(p) } : {}) } }).reverse()
   const payCols: Col[] = [{ key: 'no', label: kind === 'receipt' ? 'Receipt' : 'Voucher' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'party', label: kind === 'receipt' ? 'Customer' : 'Supplier', wrap: true }, { key: 'ref', label: 'Reference', wrap: true },
-    { key: 'settles', label: kind === 'receipt' ? 'Invoices settled' : 'Bills paid', wrap: true, render: r => { const s = r._settles as { id: string; no: string; kind: 'invoice' | 'bill' }[]; return s.length ? <span className="settles" data-testid={`settles-${r.no}`}>{s.map((x, i) => <span key={x.id}>{i ? ', ' : ''}<button type="button" className="link small" onClick={e => { e.stopPropagation(); openDrawer({ kind: x.kind, id: x.id }) }}>{x.no}</button></span>)}</span> : <span className="muted small">{tr(kind === 'receipt' ? 'Not matched to an invoice' : 'Not matched to a bill')}</span> } },
+    { key: 'settles', label: kind === 'receipt' ? 'Invoices settled' : 'Bills paid', wrap: true, render: r => { const s = r._settles as { id: string; no: string; kind: 'invoice' | 'bill' }[]; return s.length ? <span className="settles" data-testid={`settles-${r.no}`}>{s.map((x, i) => <span key={x.id}>{i ? ', ' : ''}<button type="button" className="link small" onClick={e => { e.stopPropagation(); openDrawer({ kind: x.kind, id: x.id }) }}>{x.no}</button></span>)}</span> : <span className="muted small">{tr(r._own ? kind === 'receipt' ? 'Not matched to an invoice' : 'Not matched to a bill' : 'On account')}</span> } },
     { key: 'bank', label: 'Paid via', wrap: true }, { key: 'amount', label: 'Amount', type: 'aed', total: true },
     // review 11 Dec: the part of a receipt kept as a customer advance (more than the invoices matched); blank when none
     ...(kind === 'receipt' ? [{ key: 'toAdvance', label: 'To advance', type: 'aed', total: true, render: r => (r.toAdvance as number) > 0 ? <span data-testid={`to-advance-${r.no}`}>{fmtAED(r.toAdvance as number)}</span> : '' } as Col] : []),

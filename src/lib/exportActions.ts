@@ -52,7 +52,7 @@ export function useExportActions(read: () => ShareReport, own: ExportHandlers = 
 }
 
 /* A page's own files, handed to the Export button in the bar above report pages. */
-interface PageExport { pick: (f: ExportFormat) => void; has: ExportFormat[]; allow: boolean; /** the page's own printed page, for the PDF on WhatsApp */ print: (() => void) | null; /** every row of the report, where the page builds it itself */ read: (() => ShareReport) | null }
+interface PageExport { pick: (f: ExportFormat) => void; has: ExportFormat[]; allow: boolean; /** the page's own printed page, for the PDF on WhatsApp */ print: (() => void) | null; /** every row of the report, where the page builds it itself */ read: (() => ShareReport) | null; /** the period and filters shown, for the page's heading */ subtitle?: string; /** what the page adds to its report on paper: groups with subtotals, notes, the Arabic name */ paper: ((r: ShareReport) => ShareReport) | null }
 let current: PageExport | null = null
 const subs = new Set<() => void>()
 const emit = () => subs.forEach(f => f())
@@ -80,18 +80,18 @@ export function useNothingToExport() { useLayoutEffect(() => { noReport = true; 
  * `allow` is who may export here, as the screen decided before (for example only roles that may export reports).
  * `read` reads the screen into tables for the formats the screen does not build itself.
  */
-export function usePageExport({ own = {}, allow, read, onBar, testid, print }: { own?: ExportHandlers; allow: boolean; read?: () => ShareReport; onBar: boolean; testid?: string; /** what the page's own Print or PDF button prints */ print?: () => void }): ReactNode {
+export function usePageExport({ own = {}, allow, read, onBar, testid, print, subtitle, paper }: { own?: ExportHandlers; allow: boolean; read?: () => ShareReport; onBar: boolean; testid?: string; /** what the page's own Print or PDF button prints */ print?: () => void; /** the period and filters shown, for the heading of the report's page */ subtitle?: string; /** what this screen adds to its report on paper */ paper?: (r: ShareReport) => ShareReport }): ReactNode {
   const screen = useScreenReport()
-  const ref = useRef({ own, read: read ?? screen, print })
-  useLayoutEffect(() => { ref.current = { own, read: read ?? screen, print } })
-  const prints = !!print, reads = !!read
+  const ref = useRef({ own, read: read ?? screen, print, paper })
+  useLayoutEffect(() => { ref.current = { own, read: read ?? screen, print, paper } })
+  const prints = !!print, reads = !!read, papers = !!paper
   const has = (Object.keys(own) as ExportFormat[]).sort().join(',')
   useEffect(() => {
     if (!onBar) return
-    const me: PageExport = { pick: f => { ref.current.own[f]?.() }, has: has ? has.split(',') as ExportFormat[] : [], allow, print: prints ? () => ref.current.print?.() : null, read: reads ? () => ref.current.read() : null }
+    const me: PageExport = { pick: f => { ref.current.own[f]?.() }, has: has ? has.split(',') as ExportFormat[] : [], allow, print: prints ? () => ref.current.print?.() : null, read: reads ? () => ref.current.read() : null, subtitle, paper: papers ? r => ref.current.paper?.(r) ?? r : null }
     current = me; emit()
     return () => { if (current === me) { current = null; emit() } }
-  }, [onBar, allow, has, prints, reads])
+  }, [onBar, allow, has, prints, reads, papers, subtitle])
   const run = useExportActions(() => ref.current.read(), own)
   if (onBar || !allow) return null
   return createElement(ExportMenu, { formats: ALL_FORMATS, onPick: run, testid })

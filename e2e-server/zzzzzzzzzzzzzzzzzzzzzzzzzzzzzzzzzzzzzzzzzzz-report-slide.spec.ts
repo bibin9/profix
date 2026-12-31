@@ -42,7 +42,7 @@ for (const dev of Object.keys(DEVICES) as Dev[]) {
       let opened = 0
       for (const hash of REPORTS) {
         await page.goto('/' + hash)
-        if (!(await page.getByTestId('report-full-view').waitFor({ timeout: 8_000 }).then(() => true, () => false))) continue
+        if (!(await page.getByTestId('share-full').waitFor({ timeout: 8_000 }).then(() => true, () => false))) continue
         opened++
         const bar = page.locator('.report .toolbar[role="search"]')
         const arrow = page.getByTestId('report-filters-slide'), tab = page.getByTestId('report-filters-slide-open')

@@ -35,7 +35,10 @@ html:not(.full-view) .mobile-layout:has(.crumbs .page-back) .hd-refresh .refresh
 
 /* full screen: the menus, top bar and phone tabs fold away, and the page gets the whole width */
 html.full-view .app { grid-template-columns: 1fr; }
-html.full-view .sidebar, html.full-view .topnav, html.full-view .topbar, html.full-view .mob-bar, html.full-view .crumbs { display: none !important; }
+html.full-view .sidebar, html.full-view .topnav, html.full-view .topbar, html.full-view .mob-bar, html.full-view .crumbs:not(:has(.report-share)) { display: none !important; }
+/* a report keeps Preview, Print and Export in full screen; the trail beside them folds away */
+html.full-view .crumbs > :not(.crumbs-help) { display: none; }
+html.full-view .crumbs > .crumbs-help { margin-inline-start: auto; }
 html.full-view .app.top-layout .drawer-wrap.drawer-wrap-page { top: 0; }
 html.full-view .content { padding-bottom: 72px; }
 .fv-exit { position: fixed; z-index: 45; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); inset-inline-end: 16px; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--card); color: var(--text); font-weight: 600; box-shadow: 0 4px 16px rgba(16, 24, 40, .18); cursor: pointer; }

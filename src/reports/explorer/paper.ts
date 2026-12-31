@@ -3,6 +3,9 @@
    same heading, colours and totals. No scripts, and every text is escaped. */
 import { strToU8, zipSync } from 'fflate'
 import { docColour, headCss, letterhead } from '../../lib/letterhead'
+import { PRINT_TAGLINE } from '../../lib/brand'
+import { footHtml } from '../../lib/richText'
+import { fitPage, fitted, isBand, leadOf, onPaper } from '../../lib/reportFit'
 import { parseCell, type ShareReport, type ShareTable } from '../../lib/share'
 import { colRef } from '../../lib/xlsx'
 import type { CompanyProfile } from '../../lib/types'
@@ -13,37 +16,39 @@ const isPct = (c = '') => /^-?[\d,.]+\s*%$/.test(c.trim())
 const isNum = (c: string) => typeof parseCell(c) === 'number' || isPct(c)
 /** A column of figures stands on the right as a whole: its heading, its dashes and a word among the figures ("New") too. */
 export const numberCols = (t: ShareTable) => t.header.map((_, i) => { const own = t.rows.filter(x => !x.bold).map(x => x.cells[i] ?? '').filter(c => !dash(c)); return own.length > 0 && own.filter(isNum).length * 2 >= own.length })
-/** More columns than an upright page holds: the paper lies on its side. */
-export const isWide = (r: ShareReport) => Math.max(0, ...r.tables.map(t => t.header.length)) > 7
-export const rowCount = (r: ShareReport) => r.tables.reduce((n, t) => n + t.rows.filter(x => !/^(total|المجموع|الإجمالي)/i.test(x.cells[0] ?? '')).length, 0)
+/** More than an upright page holds: the paper lies on its side. */
+export const isWide = (r: ShareReport) => fitPage(r).side
+export const rowCount = (r: ShareReport) => r.tables.reduce((n, t) => n + (t.aside ? [] : t.rows).filter(x => !isBand(x) && leadOf(x) < 2 && !/^(total|المجموع|الإجمالي)/i.test(x.cells[0] ?? '')).length, 0)
 
 export interface PaperWords { printed: string; none: string; rtl: boolean }
-export function paperHtml(r: ShareReport, company: CompanyProfile, w: PaperWords, bare = false): string {
-  const ink = docColour(company), wide = isWide(r)
-  const table = (t: ShareTable, first: boolean) => {
+export function paperHtml(whole: ShareReport, company: CompanyProfile, w: PaperWords, bare = false): string {
+  const ink = docColour(company), { r, fit } = fitted(whole)
+  const table = (t: ShareTable, first: boolean, at: number) => {
     const n = numberCols(t)
     return `${first && t.caption === r.title ? '' : `<h2>${esc(t.caption)}</h2>`}<table>${t.header.some(Boolean) ? `<thead><tr>${t.header.map((h, i) => `<th${n[i] ? ' class="n"' : ''}>${esc(h)}</th>`).join('')}</tr></thead>` : ''}<tbody>${
-      t.rows.map(x => `<tr${x.bold ? ' class="b"' : ''}>${x.cells.map((c, i) => `<td${(t.header.length ? n[i] : typeof parseCell(c) === 'number') ? ` class="n${/^\(|^-\s*[\d]|^-\s*[A-Z]{3}/.test(c) ? ' neg' : ''}"` : ''}>${esc(c)}${x.packs?.[i] ? `<small>${esc(x.packs[i])}</small>` : ''}</td>`).join('')}</tr>`).join('')}</tbody></table>`
+      t.rows.map(x => `<tr${x.bold ? ' class="b"' : ''}>${isBand(x) ? `<td colspan="${x.cells.length}">${esc(x.cells[0]!)}</td>` : x.cells.map((c, i) => i > 0 && i < leadOf(x) ? '' : `<td${i === 0 && leadOf(x) > 1 ? ` colspan=\"${leadOf(x)}\"` : ''}${(t.header.length ? n[i] : typeof parseCell(c) === 'number') ? ` class="n${/^\(|^-\s*[\d]|^-\s*[A-Z]{3}/.test(c) ? ' neg' : ''}"` : fit.wrap[at]?.[i] ? ' class="w"' : ''}${x.short?.[i] ? ` title="${esc(c)}"` : ''}>${esc(onPaper(x, i))}${x.packs?.[i] ? `<small>${esc(x.packs[i])}</small>` : ''}</td>`).join('')}</tr>`).join('')}</tbody></table>`
   }
   return `<!DOCTYPE html><html lang="${w.rtl ? 'ar' : 'en'}" dir="${w.rtl ? 'rtl' : 'ltr'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${esc(r.title)}</title><style>
-  @page { size: A4 ${wide ? 'landscape' : 'portrait'}; margin: 12mm }
+  @page { size: A4 ${fit.side ? 'landscape' : 'portrait'}; margin: 10mm }
   * { box-sizing: border-box } body { margin: 0; ${bare ? '' : 'padding: 28px 32px;'} background: #fff; color: #1e293b; font: 12px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Arabic", sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact }
   ${headCss(ink)}
   .top h1, .lh-title h1 { font-size: 20px } .lh-title h1 { text-align: start } .top .co b ~ b { font-size: 12px }
   .sub { margin: 10px 0 14px; padding: 7px 10px; background: #f5f7fa; border-inline-start: 3px solid ${esc(ink)}; color: #475569; font-size: 11.5px }
   h2 { font-size: 13.5px; margin: 18px 0 6px; color: ${esc(ink)} }
-  table { border-collapse: collapse; width: 100%; font-size: 11px } thead { display: table-header-group } tr { break-inside: avoid }
-  th { background: ${esc(ink)}; color: #fff; font-weight: 600; text-align: start; padding: 6px 7px; vertical-align: bottom }
-  td { padding: 5px 7px; border-bottom: 1px solid #e2e8f0; text-align: start; vertical-align: top; overflow-wrap: break-word }
+  table { border-collapse: collapse; width: 100%; font-size: ${fit.size}px } thead { display: table-header-group } tr { break-inside: avoid }
+  th { background: ${esc(ink)}; color: #fff; font-weight: 600; text-align: start; padding: .55em .5em; vertical-align: bottom }
+  td { padding: .45em .5em; white-space: nowrap; border-bottom: 1px solid #e2e8f0; text-align: start; vertical-align: top; overflow-wrap: break-word }
   tbody tr:nth-child(even) td { background: #f8fafc }
-  th.n, td.n { text-align: end } td.n { font-variant-numeric: tabular-nums; white-space: nowrap; direction: ltr } td.neg { color: #991b1b }
+  td.w { white-space: normal }
+  th.n, td.n { text-align: right } td.n { font-variant-numeric: tabular-nums; white-space: nowrap; direction: ltr } td.neg { color: #991b1b }
   tbody tr.b td { font-weight: 700; background: #eef2f6; border-top: 1px solid ${esc(ink)}; border-bottom: 1px solid ${esc(ink)} }
-  td small { display: block; color: #64748b; font-size: 10px }
+  .note { margin: 10px 0 0; color: #475569; font-size: 10.5px }
+  td small { display: block; color: #64748b; font-size: .9em }
   .end { margin-top: 14px; padding-top: 6px; border-top: 1px solid #e2e8f0; color: #64748b; font-size: 10.5px }
   @media print { body { padding: 0 } }
-  </style></head><body>${letterhead(company, [r.title, ''])}${r.subtitle ? `<div class="sub">${esc(r.subtitle)}</div>` : ''}
-${r.tables.map((t, i) => table(t, i === 0)).join('\n') || `<p>${esc(w.none)}</p>`}
-<div class="end">${esc(w.printed)}</div></body></html>`
+  </style></head><body>${letterhead(company, [r.title, w.rtl ? '' : r.titleAr ?? ''])}${r.subtitle ? `<div class="sub">${esc(r.subtitle)}</div>` : ''}
+${r.tables.map((t, i) => table(t, i === 0, i)).join('\n') || `<p>${esc(w.none)}</p>`}${(r.notes ?? []).map(x => `<p class="note">${esc(x)}</p>`).join('')}
+<div class="end"><div class="foot">${company.docFooter ? `${footHtml(company.docFooter)} · ` : ''}${esc(w.printed)} · Prepared in PROfix${PRINT_TAGLINE}</div></div></body></html>`
 }
 
 /** The Excel file: the company, the report and its period on top, a coloured heading row, thin lines, bold totals, amounts

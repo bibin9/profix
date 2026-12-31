@@ -117,6 +117,10 @@
 
 /* the paper before it is saved */
 .xp-saves { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+/* the Columns picker above the page: it opens over the page, on the side the button is on */
+.xp-cols { display: flex; justify-content: flex-start; margin-block-end: 10px; }
+.xp-cols .col-chooser { position: relative; }
+.xp-cols .col-chooser-pop { inset-inline: 0 auto; min-width: 230px; max-height: 50vh; overflow: auto; }
 .xp-desk { background: var(--surface-3); border-radius: 10px; padding: 18px 0; overflow: hidden; }
 .xp-paper { direction: ltr; margin: 0 auto; background: #fff; box-shadow: 0 2px 14px rgba(16, 24, 40, .18); overflow: hidden; }
 .xp-paper iframe { display: block; border: 0; transform-origin: 0 0; background: #fff; }

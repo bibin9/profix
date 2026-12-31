@@ -168,9 +168,9 @@ export async function rebuildForm(tx: Tx, companyId: string, type: string, id: s
     if (!v) return { why: OTHER }
     if (v.currency) return { why: FOREIGN }
     const al = await q(`SELECT ${doc} AS doc, amount FROM ${inbound ? 'customer_receipt_allocation' : 'supplier_payment_allocation'} WHERE company_id=$1 AND ${inbound ? 'receipt_id' : 'payment_id'}=$2`, id)
-    const kept = { branchId: v.branch_id, bank: v.bank_account, date: v.day, ref: v.reference ?? '', ticked: al.map(a => a.doc), typed: Object.fromEntries(al.map(a => [a.doc, str(a.amount)])), amt: D(v.amount).toFixed(2), asAdvance: D(v.advance).gt(0) }
+    const kept = { branchId: v.branch_id, bank: v.bank_account, date: v.day, ref: v.reference ?? '', ticked: al.map(a => a.doc), typed: Object.fromEntries(al.map(a => [a.doc, str(a.amount)])), amt: D(v.amount).toFixed(2), asAdvance: D(v.advance).gt(0), onAccount: !al.length }
     return { docType: inbound ? 'receipt' : 'supplier_payment', path: inbound ? '/customer-receipts' : '/supplier-payments', text: v.reference ?? '',
-      payload: { [inbound ? 'customerId' : 'supplierId']: v[party], date: v.day, bankAccount: v.bank_account, amount: str(v.amount), allocations: al.map(a => ({ [inbound ? 'invoiceId' : 'billId']: a.doc, amount: str(a.amount) })) },
+      payload: { [inbound ? 'customerId' : 'supplierId']: v[party], date: v.day, bankAccount: v.bank_account, amount: str(v.amount), ...(al.length ? {} : { branchId: v.branch_id }), allocations: al.map(a => ({ [inbound ? 'invoiceId' : 'billId']: a.doc, amount: str(a.amount) })) },
       form: { ...(inbound ? { cust: v[party] } : { sup: v[party] }), ...kept } }
   }
   return { why: OTHER }

@@ -90,6 +90,7 @@ export const WORKFLOWS: Workflow[] = [
       { title: 'Receive payment', screen: 'finance:receipts', clicks: [
         { do: 'Click New receipt, choose the customer and the bank account.' },
         { do: 'Tick the invoices paid (or none for oldest first), type the amount and reference, and click Save receipt.', see: 'A draft receipt opens.' },
+        { do: 'Money that is not for an invoice yet: click On account. Later open the receipt and click Set against invoices.' },
         { do: 'Click Submit.', see: 'The invoices show Paid or Partly paid.' },
       ] },
     ] },
@@ -185,6 +186,7 @@ export const WORKFLOWS: Workflow[] = [
       { title: 'Pay the supplier', screen: 'finance:supplier-payments', clicks: [
         { do: 'Click Pay supplier, choose the supplier and the bank account.' },
         { do: 'Tick the bills to pay, or type the amount for the oldest first. Click Save payment.', see: 'A draft payment opens.' },
+        { do: 'Paying before a bill comes: click On account. Later open the payment and click Set against bills.' },
         { do: 'Click Submit.', see: 'The bills show Paid or Partly paid. Print the payment voucher.' },
       ] },
     ],
@@ -338,7 +340,7 @@ export const WORKFLOWS: Workflow[] = [
         { do: 'Book the supplier\'s bill as usual when it arrives.' },
       ] },
       { title: 'Recover, then pay the rest', screen: 'procurement:advances', clicks: [
-        { do: 'Open the advance and click Recover on the bill.', see: 'The bill needs that much less cash.' },
+        { do: 'Open the advance and click Allocate beside the bill.', see: 'The bill needs that much less cash.' },
         { do: 'Pay what is left from Supplier Payments.' },
       ] },
     ] },

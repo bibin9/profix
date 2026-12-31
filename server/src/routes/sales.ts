@@ -2533,7 +2533,7 @@ export async function salesRoutes(app: FastifyInstance) {
         narration: `Receipt ${docNo} from ${c.name}${b.reference ? ` (${b.reference})` : ''}`,
         lines: [{ account: b.bankAccount, debit: b.amount }, { purpose: 'ar', credit: allocated, partyId: c.id }, { purpose: 'customer_advance', credit: advance, partyId: c.id }] })
       await recordHeldCredit(tx, p, { kind: 'customer', partyId: c.id, branchId, date: b.date, amount: advance, bankAccount: b.bankAccount,
-        ref: `Receipt ${docNo}`, note: `Receipt ${docNo} above the invoices it settled` })
+        ref: `Receipt ${docNo}`, note: allocated.gt(0) ? `Receipt ${docNo} above the invoices it settled` : `Receipt ${docNo} on account` })
       await audit(tx, p, 'post', 'customer_receipt', id, null, { docNo, customerId: c.id, amount: b.amount.toFixed(2) }, req.ip)
       return { id, docNo, allocated: allocated.toFixed(2), advance: advance.toFixed(2), journal: j?.docNo ?? null }
     })

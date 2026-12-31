@@ -232,7 +232,7 @@ export async function copyOf(spec: Spec, ctx: CopyCtx): Promise<DrawerSpec> {
     }
     case 'payment': {
       const p = must(d.payments.find(x => x.id === id)), inbound = p.kind === 'receipt'
-      const form = { branchId: c.branch(p.branchId), ...(c.account(p.bankAccount) ? { bank: p.bankAccount } : {}), amt: p.amount.toFixed(2) }
+      const form = { branchId: c.branch(p.branchId), ...(c.account(p.bankAccount) ? { bank: p.bankAccount } : {}), amt: p.amount.toFixed(2), ...(p.allocations.length ? {} : { onAccount: true }) }
       return inbound ? { kind: 'receipt-new', ...copy(p.no, { cust: c.party('customers', p.partyId), ...form }) } : { kind: 'supplier-pay', ...copy(p.no, { sup: c.party('suppliers', p.partyId), ...form }) }
     }
     case 'pdc': {

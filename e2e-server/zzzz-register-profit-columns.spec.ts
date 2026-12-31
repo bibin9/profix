@@ -68,6 +68,18 @@ test('owner: the branch filter and the download carry the profit; All and an ord
   await page.getByTestId('reg-tab-sales_invoice').click(); await expect(page.getByTestId('reg-table').locator('thead')).toContainText('Gross profit')
   await page.getByTestId('reg-tab-sales_order').click(); await expect(page.getByTestId('reg-table').locator('thead')).not.toContainText('Gross profit')
 })
+const printed = (page: Page) => page.getByTestId('print-frame').last().evaluate((f: HTMLIFrameElement) => f.contentDocument!.documentElement.outerHTML)
+test('owner: the printed register, and the printed ticked documents, carry the profit too', async ({ page }) => {
+  await page.addInitScript(() => { window.print = () => {} })
+  await signIn(page, 'layla'); await at(page, 'sales/register'); await page.getByTestId('reg-party').selectOption(cust.id); await expect(table(page)).toContainText(shj.docNo)
+  await page.getByTestId('share-print').click()
+  await expect.poll(() => printed(page)).toContain(shj.docNo); const all = await printed(page)
+  for (const x of ['Cost', 'Gross profit', 'Margin %', '225.00', '42.9%', 'Not costed yet']) expect(all, x).toContain(x)
+  for (const d of [good, wait]) await page.getByTestId('reg-table').locator('tbody tr', { hasText: d.docNo }).first().locator('input[type=checkbox]').check()
+  await page.getByTestId('reg-sel-print').click()
+  await expect.poll(() => printed(page)).toMatch(/· 2 documents/); const some = await printed(page)
+  expect(some).not.toContain(shj.docNo); for (const x of ['Cost', 'Gross profit', 'Margin %', '225.00', '42.9%', 'Not costed yet', 'Totals by type']) expect(some, x).toContain(x)
+})
 for (const who of ['aisha', 'yousuf']) test(`${who}: may not see cost, so no profit anywhere on the register`, async ({ page }) => {
   await signIn(page, who)
   for (const w of ['sales/register', XP]) { await at(page, w); await expect(page.getByTestId('reg-table')).toBeVisible(); await expect(page.getByTestId('sales-register')).not.toContainText(/Gross profit|Margin %|Not costed/); await expect(page.getByTestId('reg-kpi-profit')).toHaveCount(0) }

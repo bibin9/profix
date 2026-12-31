@@ -112,7 +112,7 @@ for (const dev of Object.keys(DEVICES) as Dev[]) {
       // reports: Hide filters on a wide screen, Full screen everywhere
       for (const hash of REPORTS) {
         await page.goto('/' + hash)
-        const fv = page.getByTestId('report-full-view')
+        const fv = page.getByTestId('share-full')
         if (!(await fv.waitFor({ timeout: 8_000 }).then(() => true, () => false))) continue
         const bar = page.locator('.report .toolbar[role="search"]')
         if (!phone) {

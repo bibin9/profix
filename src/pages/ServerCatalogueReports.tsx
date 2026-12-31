@@ -5,15 +5,12 @@
 // the user works in. Each item is counted once and quantities are only added within one unit.
 import { WrapSelect } from '../components/MasterSelect'
 import { t as tx } from '../lib/i18n'
-import { docColour } from '../lib/letterhead'
 import { tAttr } from '../lib/i18n'
-import { PRINT_TAGLINE } from '../lib/brand'
 import { DateSlicer } from '../components/DateSlicer'
 import { useEffect, useState } from 'react'
-import { BarChart3, Boxes, ChevronRight, Layers, Printer, TrendingUp, Users } from 'lucide-react'
+import { BarChart3, Boxes, ChevronRight, Layers, TrendingUp, Users } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { catalogueItemOnServer, catalogueOptionsOnServer, catalogueReportOnServer, type CatDimension, type CatReportId, type SCatGroup, type SCatItem, type SCatItemDocs, type SCatOptions, type SCatReport, type SCatUnits } from '../lib/server'
-import { printHtml, STYLE, header, esc, aed } from '../lib/printDoc'
 import { DataTable, type Col, type Row } from '../components/DataTable'
 import { stockTotal } from '../lib/engine'
 import { useOnReportBar, usePageExport } from '../lib/exportActions'
@@ -21,8 +18,7 @@ import { usePicturesShown, withPictureCol } from '../components/ItemPicture'
 import { Badge, Btn, EmptyState, PageHeader, Section } from '../components/ui'
 import { Kpi } from '../components/Kpi'
 import { SlideBar, SlideSide, useSlide } from '../components/Slide'
-import { cx, csvEscape, downloadText, fmtAEDShort, fmtDate, fmtQty, fmtRate, rateOut, today } from '../lib/util'
-import { footHtml } from '../lib/richText'
+import { cx, csvEscape, downloadText, fmtAEDShort, fmtDate, fmtQty, rateOut, today } from '../lib/util'
 
 const n = (s: string | number | null | undefined) => Number(s ?? 0)
 const NONE = '__none'
@@ -146,20 +142,9 @@ export function ServerCatalogueReportsPage() {
     downloadText(`${def.name.replace(/[^a-z0-9]+/gi, '-')}-${today()}.csv`, [cols.map(c => csvEscape(c.label + (c.type === 'aed' || c.type === 'rate' ? ' (AED)' : ''))).join(','), ...tbl.rows.map(x => cols.map(c => csvEscape(cell(c, x))).join(','))].join('\r\n') + '\r\n')
     toast('ok', `Exported ${def.name} to CSV.`)
   }
-  const print = () => {
-    if (!tbl.rows.length) return
-    const cols = shown(tbl.cols), num = (c: Col) => c.type === 'aed' || c.type === 'rate' || c.type === 'qty' || c.type === 'num' || c.type === 'pct'
-    const tot = (c: Col) => (c.total && c.type === 'aed' ? aed(tbl.rows.reduce((t, x) => t + n(x[c.key]), 0)) : '')
-    printHtml(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(def.name)}</title><style>${STYLE(docColour(idx.data.company))} .grand td{font-weight:700;border-top:2px solid #111827}</style></head><body>
-      ${header(idx.data, [def.name, 'تقارير الفئات والعلامات التجارية'])}<p class="m" style="margin:10px 0">${esc(filterText)} · amounts in base currency, net of VAT</p>
-      <table><thead><tr>${cols.map(c => `<th${num(c) ? ' class="n"' : ''}>${esc(c.label)}</th>`).join('')}</tr></thead><tbody>
-      ${tbl.rows.map(x => `<tr>${cols.map(c => `<td${num(c) ? ' class="n"' : ''}>${esc(c.type === 'aed' ? aed(n(x[c.key])) : c.type === 'rate' ? fmtRate(n(x[c.key])) : c.type === 'date' ? fmtDate(String(x[c.key] ?? '')) : cell(c, x))}</td>`).join('')}</tr>`).join('')}
-      <tr class="grand">${cols.map((c, i) => `<td${num(c) ? ' class="n"' : ''}>${i === 0 ? 'Total' : esc(tot(c))}</td>`).join('')}</tr></tbody></table>
-      ${r ? `<p class="note">${esc(r.notes.join(' '))}</p>` : ''}<div class="foot">${footHtml(idx.data.company.docFooter)} · Prepared in PROfix · printed ${fmtDate(today())}${PRINT_TAGLINE}</div></body></html>`, 'report')
-  }
   const exportOk = can('reports', 'export')
   // one Export button (9 Dec rule): the report's own CSV sits in the Export menu with Excel, PDF and HTML
-  const exportBtn = usePageExport({ own: { csv: exportCsv }, allow: exportOk && tbl.rows.length > 0, onBar, testid: 'cr-export', print: tbl.rows.length ? print : undefined })
+  const exportBtn = usePageExport({ own: { csv: exportCsv }, allow: exportOk && tbl.rows.length > 0, onBar, testid: 'cr-export', subtitle: `${tx(def.name)} · ${filterText} · amounts in base currency, net of VAT`, paper: p => ({ ...p, titleAr: 'تقارير الفئات والعلامات التجارية', notes: r?.notes.map(x => tx(x)) ?? [] }) })
 
   const o = opts.data
   const whs = (o?.warehouses ?? []).filter(w => !f.branchId || w.branchId === f.branchId)
@@ -170,7 +155,6 @@ export function ServerCatalogueReportsPage() {
       <PageHeader title="Category & Brand Reports" subtitle={<span className="muted">Sales, profit and stock by category, brand, product family or attribute. Click a group to see its items, and an item to see the documents behind it.</span>}
         actions={<>
           {exportBtn}
-          <Btn icon={<Printer size={16} />} onClick={print} disabled={!tbl.rows.length} data-testid="cr-print">Print or PDF</Btn>
         </>} />
       {opts.err && <EmptyState art="lock" title="Not for your role">{opts.err}</EmptyState>}
       {o && <div className={cx('rb', side.off && 'rb-side-off')}>

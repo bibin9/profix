@@ -226,7 +226,7 @@ export function SalesmanReportsPage() {
   return (
     <div>
       <PageHeader title="Salesman Reports" subtitle={<><ScopeBadge /> <span className="muted">Sales, margin, target, collections and overdue by the salesman tagged on each invoice.</span></>}
-        actions={<><SalesProfitBtn view="salesman" from={from} to={to} where={sm === 'all' || sm === UNTAGGED ? [] : [{ field: 'salesmanId', value: sm, label: name(sm) }]} />{exportBtn}<Btn icon={<Printer size={16} />} onClick={() => window.print()}>Print</Btn></>} />
+        actions={<><SalesProfitBtn view="salesman" from={from} to={to} where={sm === 'all' || sm === UNTAGGED ? [] : [{ field: 'salesmanId', value: sm, label: name(sm) }]} />{exportBtn}</>} />
       <div className="kpis kpis-4">
         <Kpi label="Net sales" value={fmtAEDShort(tot.net)} sub={`${fmtRange(from, to)}`} icon={<TrendingUp size={18} />} />
         <Kpi label="Gross margin" testid="smr-margin" value={hidden ? t(RESTRICTED) : tot.net && !tot.costed ? '—' : fmtAEDShort(tot.margin)} sub={hidden ? t('Not shown for your role') : !tot.net ? '' : !tot.costed ? t('Not costed yet') : waiting > 0.005 ? tf('{p}% of costed sales · {a} not costed yet', { p: (tot.margin / tot.costed * 100).toFixed(1), a: fmtAEDShort(waiting) }) : tf('{n}% of sales', { n: (tot.margin / tot.net * 100).toFixed(1) })} tone="blue" icon={<CircleDollarSign size={18} />} />
@@ -407,8 +407,7 @@ function DemoMonthlyAgeingPage() {
   const rows: Row[] = r.rows.map(x => ({ _id: x.partyId, name: parties.get(x.partyId)?.name ?? x.partyId, terms: `${parties.get(x.partyId)?.creditDays ?? ''} days`, ...Object.fromEntries(r.cols.map((c, i) => [c, x.byMonth[i]])), older: x.older, total: x.total, overdue: x.overdue, docs: x.docs }))
   return (
     <div>
-      <PageHeader title="Monthly Ageing" subtitle={<><ScopeBadge /> <span className="muted">What is still open, split by the month each {kind === 'customer' ? 'invoice' : 'bill'} was raised, with the overdue part. Click a row for the {kind}'s details and statement.</span></>}
-        actions={<Btn icon={<Printer size={16} />} onClick={() => window.print()}>Print</Btn>} />
+      <PageHeader title="Monthly Ageing" subtitle={<><ScopeBadge /> <span className="muted">What is still open, split by the month each {kind === 'customer' ? 'invoice' : 'bill'} was raised, with the overdue part. Click a row for the {kind}'s details and statement.</span></>} />
       <div className="kpis kpis-4">
         <Kpi label={kind === 'customer' ? 'Receivable' : 'Payable'} value={fmtAEDShort(r.totals.total)} sub={`${r.rows.length} ${kind}s with a balance`} icon={<Wallet size={18} />} />
         <Kpi label="Overdue" value={fmtAEDShort(r.totals.overdue)} sub={r.totals.total ? `${(r.totals.overdue / r.totals.total * 100).toFixed(0)}% of the balance` : ''} tone={r.totals.overdue ? 'amber' : 'green'} icon={<AlertTriangle size={18} />} />

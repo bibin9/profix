@@ -156,7 +156,7 @@ test('Owner: profitability, stock availability, variant valuation, family summar
   await page.getByTestId('share-export').click()
   await page.getByTestId('share-export-csv').click()
   expect((await dl).suggestedFilename()).toMatch(/^Customer-purchase-analysis-.*\.csv$/)
-  await expect(page.getByTestId('cr-print')).toBeEnabled()
+  await expect(page.getByTestId('share-print')).toBeVisible()
 })
 
 test('Finance: cost and margin by brand', async ({ page }) => {

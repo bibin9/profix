@@ -1,4 +1,5 @@
-/* Export (Excel, PDF, CSV, HTML in one menu) and WhatsApp on every report, next to Help above the page. */
+/* Preview, Print, Export (Excel, PDF, CSV, HTML in one menu), WhatsApp, Email and Full screen on every report, next to Help
+   above the page. Preview and Print are the Report Explorer's own, so a report looks the same on paper wherever it is opened. */
 import { NameInput } from './NameInput'
 import { RichText } from './RichText'
 import { PrintBrand } from './PrintBrand'
@@ -7,10 +8,10 @@ import { t, tf } from '../lib/i18n'
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { FieldLabel } from './FieldHelp'
-import { Mail, MessageCircle, Send, Share2 } from 'lucide-react'
+import { Eye, Mail, MessageCircle, Printer, Send, Share2 } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { LIBRARY } from '../reports/reportBuilder'
-import { fileStem, reportHtml, reportXlsx, whatsAppLink, whatsAppText, type ShareReport } from '../lib/share'
+import { forPdf, fileStem, reportHtml, reportXlsx, whatsAppLink, whatsAppText, type ShareReport } from '../lib/share'
 import { canShareFiles, canShareFromComputer, pdfFile, sharePdf, touchDevice } from '../lib/docPdf'
 import { useDocPdf } from '../lib/useDocPdf'
 import { printedHtml } from '../lib/printDoc'
@@ -18,6 +19,9 @@ import { downloadBytes } from '../lib/xlsx'
 import { fmtDate, today } from '../lib/util'
 import { Btn, Modal } from './ui'
 import { ExportMenu } from './ExportMenu'
+import { FullViewButton } from './FullView'
+import { readPage } from '../reports/explorer/readPage'
+import { ReportPreview, useSaveReport } from '../reports/explorer/ReportPreview'
 import { EmailSend } from './EmailDoc'
 import { useExportActions, useNoReportYet, useOnReportBar, useScreenReport, usePageExportOverride, usePageWhatsApp, type ExportFormat } from '../lib/exportActions'
 
@@ -27,6 +31,10 @@ const NOT_REPORTS = new Set(['help', 'assist', 'approvals', 'library', 'home', '
 const REPORT_PAGES = new Set(LIBRARY.flatMap(a => a.reports.flatMap(r => 'page' in r.target ? [r.target.page.join(':')] : [])))
 export const isReportPage = (module: string, page?: string) => module === 'reports' ? !NOT_REPORTS.has(page ?? 'insights') : REPORT_PAGES.has(`${module}:${page ?? 'home'}`)
 
+/** Dashboards: cards and charts, not a table. They print as the screen they are, and have no page to preview. */
+const DASHBOARDS = new Set(['home', 'insights', 'overview', 'mis', 'my-dashboards', 'dashboards', 'sales', 'purchase', 'inventory', 'finance', 'hr', 'production', 'crm'])
+export const isDashboard = (module: string, page?: string) => page === 'home' || !page || (module === 'reports' && DASHBOARDS.has(page))
+
 /** True where the page already has the Export / WhatsApp bar with Excel, so a separate export or WhatsApp button would repeat it. */
 export function useExcelBar() {
   const { route, can } = useApp()
@@ -34,23 +42,39 @@ export function useExcelBar() {
 }
 
 export function ReportShare() {
-  const { can } = useApp()
+  const { can, idx, prefs, route, defaultPage, toast } = useApp()
   const read = useScreenReport()
   const [wa, setWa] = useState<WaReport | null>(null), [mail, setMail] = useState<WaReport | null>(null)
   const canExport = can('reports', 'export')
   // the page's own files (for example the report builder's formatted Excel) win; the rest are read off the screen
   const page = usePageExportOverride(), ownWa = usePageWhatsApp()
   const fromScreen = useExportActions(read)
-  const pick = (f: ExportFormat) => { if (page?.has.includes(f)) page.pick(f); else fromScreen(f) }
+  const pick = (f: ExportFormat) => { if (page?.has.includes(f)) page.pick(f); else if (f === 'pdf' && !onScreen) { const r = sheet(); if (r.tables.length) { toast('info', 'Choose "Save as PDF" as the printer to save it as a PDF.'); paper.print(r) } else fromScreen(f) } else fromScreen(f) }
   const files = canExport || page?.allow
-  const openWa = () => setWa(reportForWhatsApp(read, page?.read, page?.print))
+  // the report on its page: the same preview, columns and paper as in the Report Explorer
+  const onScreen = isDashboard(route.module, route.page ?? defaultPage(route.module))
+  const paper = useSaveReport()
+  const [preview, setPreview] = useState<ShareReport | null>(null)
+  const sheet = () => {
+    const main = document.getElementById('main') ?? document.body, root = main.querySelector<HTMLElement>('.page-anim') ?? main
+    const r = readPage(root, { name: (root.querySelector('.print-header h1') ?? root.querySelector('h1'))?.textContent?.trim() || document.title, said: page?.subtitle || page?.read?.().subtitle, branch: prefs.branch === 'all' ? t('All branches') : idx.branches.get(prefs.branch)?.name ?? '', company: idx.data.company.legalName })
+    return page?.paper?.(r) ?? r
+  }
+  const show = () => { const r = sheet(); if (r.tables.length) setPreview(r); else toast('err', 'There is nothing to export on this screen yet. Change the filters so it shows some rows.') }
+  // a report whose figures are not in a table prints as it is on the screen
+  const print = () => { const r = onScreen ? null : sheet(); if (r?.tables.length) paper.print(r); else window.print() }
+  const openWa = () => setWa(reportForWhatsApp(read, page?.read, page?.print, page?.subtitle, page?.paper ? r => pdfPage({ ...page.paper!(r), logo: idx.data.company.logo }) : undefined))
   if (useNoReportYet()) return null
   return (
     <span className="report-share" role="group" aria-label={t('Share this report')} data-testid="report-share">
+      {!onScreen && <button onClick={show} title={tAttr('Preview')} data-testid="share-preview"><Eye size={14} aria-hidden /> {t('Preview')}</button>}
+      <button onClick={print} title={tAttr('Print')} data-testid="share-print"><Printer size={14} aria-hidden /> {t('Print')}</button>
       <ExportMenu bar formats={files ? ['excel', 'pdf', 'csv', 'html'] : ['pdf']} onPick={pick} testid="share-export" />
       {canExport && <button onClick={ownWa ?? openWa} className="wa" title={tAttr('Send on WhatsApp')} data-testid="share-whatsapp"><MessageCircle size={14} /> WhatsApp</button>}
       {/* 29 Dec (Delmon's required reports, "Send by Email"): the same report by email, as a PDF and an Excel file */}
-      {canExport && <button onClick={() => setMail(reportForWhatsApp(read, page?.read, page?.print))} title={tAttr('Send this report by email')} data-testid="share-email"><Mail size={14} /> {t('Email')}</button>}
+      {canExport && <button onClick={() => setMail(reportForWhatsApp(read, page?.read, page?.print, page?.subtitle, page?.paper ? r => pdfPage({ ...page.paper!(r), logo: idx.data.company.logo }) : undefined))} title={tAttr('Send this report by email')} data-testid="share-email"><Mail size={14} /> {t('Email')}</button>}
+      <FullViewButton testid="share-full" said="bar" />
+      {preview && createPortal(<ReportPreview r={preview} formats={files ? ['excel', 'pdf', 'csv', 'html'] : ['pdf']} onWhatsApp={canExport ? r => setWa(paper.wa(r)) : undefined} onClose={() => setPreview(null)} />, document.body)}
       {wa && <ReportWaPopup of={wa} onClose={() => setWa(null)} />}
       {mail && <ReportEmailPopup of={mail} onClose={() => setMail(null)} />}
     </span>
@@ -60,21 +84,12 @@ export function ReportShare() {
 /** What goes to WhatsApp: the message, and the report the files are made from. */
 export interface WaReport { text: string; r: ShareReport; /** the page's own printed page, where it has one */ html?: string
   /** the Report Explorer: its own paper as the PDF, sent on its own (Excel is a tick away) */ make?: (html: string, title: string) => Promise<Uint8Array> }
-/** The rows a PDF takes: a longer report is cut there and says so; the Excel file always has every row. */
-const PDF_ROWS = 1000
 /** The report as it would print: a list shown 50 rows at a time gives every row, not only the page on the screen. */
-function reportForWhatsApp(screen: () => ShareReport, own?: (() => ShareReport) | null, print?: (() => void) | null): WaReport {
+function reportForWhatsApp(screen: () => ShareReport, own?: (() => ShareReport) | null, print?: (() => void) | null, /** the period and filters, where the page says them itself */ said?: string, /** the page of a report that adds to its paper (subtotals, notes); the Excel file keeps the plain list */ paper?: (r: ShareReport) => string): WaReport {
   window.dispatchEvent(new Event('beforeprint'))
-  const seen = (() => { try { return screen() } finally { window.dispatchEvent(new Event('afterprint')) } })()
-  const html = print ? printedHtml(print) : ''
+  const seen = (() => { try { const r = screen(); return said ? { ...r, subtitle: said } : r } finally { window.dispatchEvent(new Event('afterprint')) } })()
+  const html = print ? printedHtml(print) : paper ? paper(own?.() ?? seen) : ''
   return { text: whatsAppText(seen), r: own?.() ?? seen, ...(html ? { html } : {}) }
-}
-/** The report cut at PDF_ROWS, with a line that says so. */
-export function forPdf(r: ShareReport): ShareReport {
-  let left = PDF_ROWS
-  const all = r.tables.reduce((n, x) => n + x.rows.length, 0)
-  const tables = all <= PDF_ROWS ? r.tables : r.tables.map(x => { const rows = x.rows.slice(0, left); left -= rows.length; return { ...x, rows } }).filter(x => x.rows.length)
-  return { ...r, tables, ...(all > PDF_ROWS ? { subtitle: [r.subtitle, `first ${PDF_ROWS.toLocaleString('en-US')} of ${all.toLocaleString('en-US')} rows, the Excel file has them all`].filter(Boolean).join(' · ') } : {}) }
 }
 const pdfPage = (r: ShareReport) => reportHtml(forPdf(r))
 

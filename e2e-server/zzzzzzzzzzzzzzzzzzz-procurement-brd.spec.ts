@@ -218,7 +218,7 @@ test('finance: payables ageing with drill-down to the bills, and the due and ove
   await page.getByTestId('pd-all').click()
   await expect(page.getByTestId('pa-docs')).toContainText('NSW-INV-BRD-1')
   await shot(page, 'brd-b-15-payables-due-all-open')
-  await page.getByTestId('pd-print').click()
+  await page.getByTestId('share-print').click()
   const html = await page.getByTestId('print-frame').last().evaluate((f: HTMLIFrameElement) => f.contentDocument!.documentElement.outerHTML)
   expect(html).toContain('Payables Due'); expect(html).toContain('Subtotal Northgate Switchgear Trading LLC')
   const p2 = await page.context().newPage(); await p2.setContent(html)

@@ -111,6 +111,8 @@ export async function relatedOf(tx: Tx, p: Principal, type: RelatedType, id: str
     if (type === 'advance') {
       await find('bill', 'advance', `SELECT doc_id AS id FROM party_advance_use WHERE company_id=$1 AND advance_id = ANY($2) AND doc_id IS NOT NULL GROUP BY doc_id HAVING sum(amount) > 0`)
       await find('po', 'advance', `SELECT order_id AS id FROM party_advance WHERE company_id=$1 AND id = ANY($2)`)
+      // what a payment left on account names the payment
+      await find('payment', 'advance', `SELECT r.id FROM party_advance a JOIN supplier_payment r ON r.company_id=a.company_id AND a.ref = 'Payment ' || r.doc_no WHERE a.company_id=$1 AND a.id = ANY($2)`)
       await find('return', 'advance', `SELECT r.id FROM party_advance a JOIN purchase_return r ON r.company_id=a.company_id AND a.ref = 'Debit note ' || r.debit_note_no WHERE a.company_id=$1 AND a.id = ANY($2)`)
     }
     if (type === 'return') {
@@ -146,6 +148,7 @@ export async function relatedOf(tx: Tx, p: Principal, type: RelatedType, id: str
     if (type !== 'advance') {
       await find('advance', 'po', `SELECT id FROM party_advance WHERE company_id=$1 AND kind='supplier' AND order_id = ANY($2)`)
       await find('advance', 'bill', `SELECT advance_id AS id FROM party_advance_use WHERE company_id=$1 AND doc_id = ANY($2) GROUP BY advance_id, doc_id HAVING sum(amount) > 0`)
+      if (type === 'payment') await find('advance', 'payment', `SELECT a.id FROM supplier_payment r JOIN party_advance a ON a.company_id=r.company_id AND a.kind='supplier' AND a.ref = 'Payment ' || r.doc_no WHERE r.company_id=$1 AND r.id = ANY($2)`)
       if (type === 'return') await find('advance', 'return', `SELECT a.id FROM purchase_return r JOIN party_advance a ON a.company_id=r.company_id AND a.kind='supplier' AND a.ref = 'Debit note ' || r.debit_note_no WHERE r.company_id=$1 AND r.id = ANY($2)`)
     }
     if (type !== 'return') await find('return', 'po', `SELECT id FROM purchase_return WHERE company_id=$1 AND po_id = ANY($2)`)

@@ -209,7 +209,8 @@ function DraftLines({ payload, path = '', shown }: { payload: Record<string, unk
   // everything left on the order, sent without naming its lines: the lines as they were on the screen
   const lines = Array.isArray(shown) ? rowsOf(shown) : Array.isArray(payload.lines) ? rowsOf(payload.lines) : Array.isArray(payload.charges) ? rowsOf(payload.charges) : nested
   const allocs = (Array.isArray(payload.allocations) ? payload.allocations : []) as Record<string, unknown>[]
-  if (!lines.length && !allocs.length) return null
+  // a receipt or payment that settles nothing yet: whoever submits it is told where the money goes
+  if (!lines.length && !allocs.length) return path === '/customer-receipts' || path === '/supplier-payments' ? <Section title={tx('Against')} className="doc-lines"><p data-testid="pdraft-on-account">{tx(path === '/customer-receipts' ? 'On account: kept for the customer and set against their invoices later.' : 'On account: kept with the supplier and set against their bills later.')}</p></Section> : null
   const n = (v: unknown) => Number(v ?? 0)
   const fx = payload.fx as { currency?: string; rate?: string | number } | null | undefined
   if (fx?.currency && fx.currency !== currencyCode() && Number(fx.rate) > 0 && lines.some(l => 'account' in l && ('debit' in l || 'credit' in l))) {
