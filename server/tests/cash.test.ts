@@ -93,3 +93,24 @@ test('the sale type and salesman cannot be changed after posting, even in the da
   await assert.rejects(owner.query(`UPDATE sales_invoice SET sale_type='credit' WHERE company_id='marwa' AND id=$1`, [unpaid]))
   await assert.rejects(owner.query(`UPDATE sales_invoice SET salesman_id='arjun' WHERE company_id='marwa' AND id=$1`, [unpaid]))
 })
+
+test('31 Dec: how a cash sale was paid is kept on its receipt, for a direct invoice and for several orders on one', async () => {
+  const body = (payment: object) => ({ customerId: 'c5', wh: 'WH-DXB-MAIN', saleType: 'cash', lines: [{ sku: 'LED-06', qty: 1 }], payment })
+  for (const method of ['card', 'bank_transfer', 'cheque', 'cash']) {
+    const r = await send('POST', '/api/sales-invoices', body({ bankAccount: method === 'cash' ? '1120' : '1110', amount: '25.20', method, reference: 'R-1' }), SAL)
+    assert.equal(r.statusCode, 200, r.body)
+    const v = (await get(`/api/sales-invoices/${r.json().id}`, SAL)).json()
+    assert.equal(v.outstanding, '0.00'); assert.ok(v.settled.some((s: Row) => s.method === method), JSON.stringify(v.settled))
+  }
+  assert.equal((await send('POST', '/api/sales-invoices', body({ bankAccount: '1110', amount: '25.20', method: 'barter' }), SAL)).statusCode, 400)
+  const orders: Row[] = []
+  for (let i = 0; i < 2; i++) {
+    const o = (await send('POST', '/api/sales-orders', { customerId: 'c5', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-06', qty: '1' }] }, OWN)).json()
+    assert.equal((await send('POST', `/api/sales-orders/${o.id}/confirm`, {}, OWN)).statusCode, 200); orders.push(o)
+  }
+  const many = await send('POST', '/api/sales-orders/invoice-many', { orders: orders.map(o => ({ soId: o.id, lines: [{ lineNo: 1, qty: '1' }] })), saleType: 'cash', payment: { bankAccount: '1110', amount: '50.40', method: 'card' }, deliver: true }, OWN)
+  assert.equal(many.statusCode, 200, many.body)
+  assert.equal((await owner.query(`SELECT count(*)::int n FROM customer_receipt WHERE company_id='marwa' AND pay_method='card'`)).rows[0].n, 2)
+  const tb = await owner.query(`SELECT COALESCE(sum(debit)-sum(credit),0)::numeric d FROM journal_line WHERE company_id='marwa'`)
+  assert.equal(Number(tb.rows[0].d), 0)
+})

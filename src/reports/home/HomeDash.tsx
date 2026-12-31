@@ -28,7 +28,7 @@ import {
   type Applied, type Range, type Scope, type SelDim, type Selection, type Slice,
 } from './data'
 import { fewBars, fillRows, kindDef, pairsEvenly, rankBarsHeight, SIZE_LABEL, SPAN_MID, SPAN_WIDE, type Size, type WidgetCfg } from './layout'
-import { select, transitAttention } from './data'
+import { misPreset, select, transitAttention } from './data'
 import { apDueDetail, apDueTitle, attTitle, lowDetail, overdrawnDetail, overdueDetail, poDetail, transitDetail } from './attentionText'
 import { salesMarginMonths, salesMarginTotal } from '../charts/salesMargin'
 import { AgeBucketPicker } from '../../components/AgeBucketPicker'
@@ -171,7 +171,7 @@ const misWhere = (s: Selection | null) => {
 }
 const misPeriod = (r: Range, sel: Selection | null) => {
   if (sel?.dim === 'month') { const [y, m] = sel.value.split('-').map(Number); return { from: `${sel.value}-01`, to: new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10), preset: 'custom', compare: 'previous' } }
-  return { from: r.from, to: r.to, preset: r.id === '30d' ? 'custom' : r.id, compare: 'previous' }
+  return { from: r.from, to: r.to, preset: misPreset(r.id), compare: 'previous' }
 }
 
 /** What a gross profit with no figure says: Restricted when the role may not see cost (SME review 14 Dec), else no posted cost. */

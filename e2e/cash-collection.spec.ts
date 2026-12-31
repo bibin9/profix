@@ -22,6 +22,7 @@ test('Cash Sales Collection: a cash invoice is due today, shows as not collected
   await addItem(page, 'LED-12')
   await page.getByRole('dialog').locator('input[type=number]').first().fill('2')
   await page.getByTestId('inv-sale-type').selectOption('cash')
+  await page.getByTestId('sale-pay-method').selectOption('') // 31 Dec: how it was paid is asked on the invoice; this sale is paid later
   await page.getByTestId('inv-save').click()
   await expect(page.getByRole('dialog').locator('h2').first()).toContainText('INV-')
   const no = ((await page.getByRole('dialog').locator('h2').first().textContent()) ?? '').match(/INV-\d+/)![0]

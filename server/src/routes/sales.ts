@@ -30,6 +30,7 @@ import { customerRatings } from '../insights.js'
 import { checkCreditDays, ownControls, type OwnControls } from '../controls.js'
 import { freezeSql, refuseFrozen, type FreezeFacts } from '../freeze.js'
 import { HttpError } from '../access.js'
+import { METHODS, type Method } from '../cashVat.js'
 import { recordHeldCredit } from './settle.js'
 import { autoDeposits, usableAdvances, AdvancesZ, type AdvancePicks } from './advances.js'
 import { FxIn, fxCols, tagFx, pricingRate, foreignOpenOf, withPartyCurrency, requireAllowedCurrency, currencyDecimals, foreignSettle, ForeignSettleIn, checkBankCurrency, baseCurrency } from '../fx.js'
@@ -562,19 +563,19 @@ export async function readInvoice(tx: Tx, companyId: string, id: string): Promis
   })
   // client list 23 Dec (SI-05): the payments, deposits and credits set against it, each with its own document
   // (an invoice nothing was set against yet, as one just posted, needs no look)
-  const settled = !D(r.rows[0].paid).gt(0) && !D(r.rows[0].credited).gt(0) ? [] : (await tx.query<{ kind: string; id: string; docNo: string; date: string; amount: string; useId: string | null; auto: boolean | null }>(
+  const settled = !D(r.rows[0].paid).gt(0) && !D(r.rows[0].credited).gt(0) ? [] : (await tx.query<{ kind: string; id: string; docNo: string; date: string; amount: string; useId: string | null; auto: boolean | null; method: Method | null }>(
     `SELECT * FROM (
-       SELECT 'receipt' AS kind, x.id, x.doc_no AS "docNo", to_char(x.doc_date,'YYYY-MM-DD') AS date, a.amount, NULL::text AS "useId", NULL::boolean AS auto
+       SELECT 'receipt' AS kind, x.id, x.doc_no AS "docNo", to_char(x.doc_date,'YYYY-MM-DD') AS date, a.amount, NULL::text AS "useId", NULL::boolean AS auto, x.pay_method AS method
          FROM customer_receipt_allocation a JOIN customer_receipt x ON x.company_id=a.company_id AND x.id=a.receipt_id
         WHERE a.company_id=$1 AND a.invoice_id=$2 AND NOT EXISTS (SELECT 1 FROM settlement_reversal r WHERE r.company_id=x.company_id AND r.source_id=x.id)
        UNION ALL
-       SELECT 'deposit', x.id, x.doc_no, to_char(u.doc_date,'YYYY-MM-DD'), u.amount, u.id, u.auto
+       SELECT 'deposit', x.id, x.doc_no, to_char(u.doc_date,'YYYY-MM-DD'), u.amount, u.id, u.auto, NULL
          FROM party_advance_use u JOIN party_advance x ON x.company_id=u.company_id AND x.id=u.advance_id
         WHERE u.company_id=$1 AND u.doc_id=$2 AND u.kind='apply' AND NOT EXISTS (SELECT 1 FROM party_advance_use r WHERE r.company_id=u.company_id AND r.reverses=u.id)
        UNION ALL
-       SELECT 'credit', x.id, x.doc_no, to_char(x.doc_date,'YYYY-MM-DD'), x.applied, NULL, NULL FROM credit_note x WHERE x.company_id=$1 AND x.invoice_id=$2 AND x.applied > 0
+       SELECT 'credit', x.id, x.doc_no, to_char(x.doc_date,'YYYY-MM-DD'), x.applied, NULL, NULL, NULL FROM credit_note x WHERE x.company_id=$1 AND x.invoice_id=$2 AND x.applied > 0
        UNION ALL
-       SELECT 'contra', x.id, x.doc_no, to_char(x.doc_date,'YYYY-MM-DD'), a.amount, NULL, NULL FROM contra_invoice a JOIN contra x ON x.company_id=a.company_id AND x.id=a.contra_id WHERE a.company_id=$1 AND a.invoice_id=$2
+       SELECT 'contra', x.id, x.doc_no, to_char(x.doc_date,'YYYY-MM-DD'), a.amount, NULL, NULL, NULL FROM contra_invoice a JOIN contra x ON x.company_id=a.company_id AND x.id=a.contra_id WHERE a.company_id=$1 AND a.invoice_id=$2
      ) s ORDER BY date, "docNo"`, [companyId, id])).rows
   return { ...r.rows[0], lines: await withInvoiceLeft(tx, companyId, id, lines), settled }
 }
@@ -715,12 +716,15 @@ async function soSalesman(tx: Tx, companyId: string, soId: string, given: string
   return given && given !== o?.salesmanId ? await salesman(tx, companyId, given) : (given || sm) ?? null
 }
 
+/** Client 31 Dec: the money of a cash sale taken with its invoice, and how it was paid. */
+const PaymentZ = z.object({ bankAccount: z.string().min(1), amount: decIn('Amount received', 2, true), reference: z.string().max(60).default(''), method: z.enum(METHODS).optional() })
+type PaymentIn = { bankAccount: string; amount: Decimal; reference: string; method?: Method }
 const SaleIn = {
   // salesmanId null (round 2): the form said Not tagged, so the invoice stores no salesman; left out, it goes as before to the
   // order's maker or the user posting it
   saleType: z.enum(['cash', 'credit']).default('credit'), salesmanId: z.string().min(1).nullable().optional(),
   // Cash taken at the counter with the sale, into a cash or bank account.
-  payment: z.object({ bankAccount: z.string().min(1), amount: decIn('Amount received', 2, true), reference: z.string().max(60).default('') }).optional(),
+  payment: PaymentZ.optional(),
   // Why the salesman goes ahead on credit with a customer rated D.
   riskReason: RiskZ.optional(),
   // client 26 Dec: advances named on the invoice (on account), or an order's own kept off it with 0
@@ -734,16 +738,16 @@ async function salesman(tx: Tx, companyId: string, id: string) {
 }
 /** Money received with the invoice: a receipt allocated to it (Dr cash or bank, Cr Accounts Receivable). */
 async function receiveWithInvoice(tx: Tx, p: Principal, f: { date: string; customer: { id: string; name: string }; invoiceId: string; invoiceNo: string; total: Decimal; branchId: string;
-  payment: { bankAccount: string; amount: Decimal; reference: string } }) {
+  payment: PaymentIn }) {
   const bank = (await tx.query<{ bank: boolean; active: boolean }>('SELECT bank, active FROM account WHERE company_id=$1 AND code=$2', [p.companyId, f.payment.bankAccount])).rows[0]
   if (!bank || !bank.active || !bank.bank) throw badRequest('Receive into a bank or cash account.')
   await checkBankCurrency(tx, p.companyId, f.payment.bankAccount, null)
   if (f.payment.amount.gt(f.total)) throw badRequest(`The amount received (${f.payment.amount.toFixed(2)}) is more than the invoice (${f.total.toFixed(2)}). Record any extra as a separate receipt.`)
   const id = randomUUID()
   const docNo = await nextDocNo(tx, p.companyId, 'RCT', f.date)
-  await tx.query(`INSERT INTO customer_receipt (company_id, id, doc_no, doc_date, customer_id, bank_account, amount, advance, reference, branch_id, posted_by)
-                  VALUES ($1,$2,$3,$4,$5,$6,$7,0,$8,$9,$10)`,
-    [p.companyId, id, docNo, f.date, f.customer.id, f.payment.bankAccount, f.payment.amount.toFixed(2), f.payment.reference, f.branchId, p.userId])
+  await tx.query(`INSERT INTO customer_receipt (company_id, id, doc_no, doc_date, customer_id, bank_account, amount, advance, reference, branch_id, posted_by, pay_method)
+                  VALUES ($1,$2,$3,$4,$5,$6,$7,0,$8,$9,$10,$11)`,
+    [p.companyId, id, docNo, f.date, f.customer.id, f.payment.bankAccount, f.payment.amount.toFixed(2), f.payment.reference, f.branchId, p.userId, f.payment.method ?? null])
   gatePosting(tx, p, 'receipt', id)
   await tx.query('INSERT INTO customer_receipt_allocation (company_id, receipt_id, invoice_id, amount) VALUES ($1,$2,$3,$4)', [p.companyId, id, f.invoiceId, f.payment.amount.toFixed(2)])
   await tx.query('UPDATE sales_invoice SET paid = paid + $3 WHERE company_id=$1 AND id=$2', [p.companyId, f.invoiceId, f.payment.amount.toFixed(2)])
@@ -966,7 +970,7 @@ async function setDocDiscount(tx: Tx, companyId: string, lines: Parameters<typeo
 
 /** Invoice all or part of a confirmed order (the order's own amounts, in proportion). Used by the order screen and pick lists. */
 export async function invoiceOrder(tx: Tx, p: Principal, id: string, b: { advances?: AdvancePicks; date: string; lines?: { lineNo: number; qty: Decimal; unitPrice?: Decimal; description?: string }[]; saleType?: 'cash' | 'credit'; salesmanId?: string | null;
-  payment?: { bankAccount: string; amount: Decimal; reference: string }; extra?: LineInT[];
+  payment?: PaymentIn; extra?: LineInT[];
   /** a discount on the whole invoice, in place of the order's own share, and the round-off (base currency); left out, the order's */ docDiscount?: Decimal; roundOff?: Decimal
   /** the goods went out in this same step: only what is delivered is invoiced */ delivered?: boolean
   /** created from this delivery note: it is billed first */ deliveryId?: string }, ip?: string) {
@@ -1163,7 +1167,7 @@ export async function deliverOrders(tx: Tx, p: Principal, b: { date: string; veh
 }
 
 /** One invoice for what was delivered (and services) on several orders of one customer: each order's own amounts, in proportion. */
-export async function invoiceOrders(tx: Tx, p: Principal, b: { advances?: AdvancePicks; date: string; saleType?: 'cash' | 'credit'; salesmanId?: string | null; orders: MultiPick[]; delivered?: boolean; deliveryId?: string; docDiscount?: Decimal; roundOff?: Decimal }, ip?: string) {
+export async function invoiceOrders(tx: Tx, p: Principal, b: { advances?: AdvancePicks; date: string; saleType?: 'cash' | 'credit'; payment?: PaymentIn; salesmanId?: string | null; orders: MultiPick[]; delivered?: boolean; deliveryId?: string; docDiscount?: Decimal; roundOff?: Decimal }, ip?: string) {
   const all = await multiOrders(tx, p, b.orders, 'invoiced')
   const base = all[0]!.o
   const c = await customer(tx, p.companyId, base.customerId, 'finish')
@@ -1213,6 +1217,7 @@ export async function invoiceOrders(tx: Tx, p: Principal, b: { advances?: Advanc
     const out = Decimal.min(l.qty, sent.get(`${l.soId}:${l.soLineNo}`)!)
     if (out.gt(0)) await billDelivered(tx, p.companyId, l.soId, l.soLineNo, inv.id, k + 1, out, b.deliveryId)
   }
+  if (b.payment) await receiveWithInvoice(tx, p, { date: b.date, customer: c, invoiceId: inv.id, invoiceNo: inv.docNo, total: inv.total, branchId: base.branchId, payment: b.payment })
   const deposits = !c.held && !b.advances?.length ? [] : await autoDeposits(tx, p, { invoiceId: inv.id, ip, picks: b.advances })
   const nos = all.map(x => x.o.docNo).join(', ')
   for (const { o, status } of all) {
@@ -1949,7 +1954,7 @@ export async function salesRoutes(app: FastifyInstance) {
     // deliver (14 Dec, combine pending documents): bill and deliver in one step. Stock not yet delivered on the orders
     // goes out on one delivery note first (one order: its own), then the invoice bills it with what was already
     // delivered, in one transaction, so short stock refuses the whole step (as Deliver and invoice together on one order).
-    const b = z.object({ date: docDate, saleType: z.enum(['cash', 'credit']).default('credit'), salesmanId: z.string().min(1).nullable().optional(), orders: MultiZ,
+    const b = z.object({ date: docDate, saleType: z.enum(['cash', 'credit']).default('credit'), payment: PaymentZ.optional(), salesmanId: z.string().min(1).nullable().optional(), orders: MultiZ,
       deliver: z.boolean().default(false), deliveryId: z.string().min(1).max(100).optional(), vehicle: z.string().max(40).default(''), docDiscount: DocDiscountIn, roundOff: RoundOffIn, advances: AdvancesZ }).parse(req.body ?? {})
     if (b.deliver && !can(p, 'sales', 'post')) throw forbidden('Your role cannot deliver goods.')
     return withCompany(db, p.companyId, async tx => {
@@ -2909,9 +2914,9 @@ export async function salesRoutes(app: FastifyInstance) {
       await requireApproved(tx, p.companyId, 'invoice', [inv.id])
       if (priced.lines.some(l => l.stock)) await deliverInvoice(tx, p, inv.id, { date, vehicle: 'Counter' }, req.ip)
       if (b.card.gt(0)) await receiveWithInvoice(tx, p, { date, customer: c, invoiceId: inv.id, invoiceNo: inv.docNo, total: inv.total, branchId: sh.branch_id,
-        payment: { bankAccount: await acct(tx, p.companyId, 'bank'), amount: b.card, reference: `Card ${b.cardRef}` } })
+        payment: { bankAccount: await acct(tx, p.companyId, 'bank'), amount: b.card, reference: `Card ${b.cardRef}`, method: 'card' } })
       if (cashKept.gt(0)) await receiveWithInvoice(tx, p, { date, customer: c, invoiceId: inv.id, invoiceNo: inv.docNo, total: inv.total.minus(b.card), branchId: sh.branch_id,
-        payment: { bankAccount: await acct(tx, p.companyId, 'till'), amount: cashKept, reference: sh.doc_no } })
+        payment: { bankAccount: await acct(tx, p.companyId, 'till'), amount: cashKept, reference: sh.doc_no, method: 'cash' } })
       // Workflow Studio 1B: the customer is at the counter, so a sale here never waits for approval
       neverWaits(tx, p)
       const id = randomUUID()

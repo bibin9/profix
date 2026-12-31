@@ -8,6 +8,7 @@ import { Packs } from '../components/Packs'
 import { BatchesShown } from '../components/BatchPanel'
 import { ProgressStrip, type OwnStep } from './ProgressPanel'
 import { useAdvancePick } from './AdvancePick'
+import { DraftSalePay } from './SalePay'
 import { ItemCols, ItemHeads } from '../components/ItemFacts'
 import { useOnRefresh } from '../lib/useOnRefresh'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -346,6 +347,7 @@ export function PostingDraftView({ id }: { id: string }) {
         {fx && <FxLine fx={fx} total={Number(d.amount)} own={typed} what={d.docType === 'journal' ? 'journal' : 'document'} />}
         {d.payload && <DraftLines payload={d.payload} path={d.path} shown={d.form?.shown} />}
         {d.docType === 'invoice' && <DraftAdvances d={d} mayEdit={may('edit')} />}
+        {d.docType === 'invoice' && <DraftSalePay payload={d.payload} />}
         {d.docType === 'grn' && <DraftLanded landed={d.payload?.landed} />}
         {d.docType === 'landed_cost' && ((d.payload?.charges ?? []) as object[]).some(c => 'supplierId' in c) && <DraftLanded landed={d.payload} />}
         {/* a claim and a leave request hold no files of their own to carry them to, so none are asked for on the draft */}

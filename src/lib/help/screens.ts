@@ -17,7 +17,7 @@ export interface ScreenHelp { purpose: string; steps: { title: string; clicks: C
 const reportSteps = (extra: Click[] = []): ScreenHelp['steps'] => [
   { title: 'Read the report', clicks: [
     { do: 'Choose Branch and Warehouse at the top to narrow it to one location, or keep "All branches".' },
-    { do: 'Set the date range or "as of" date if the report has one.' },
+    { do: 'Set the date range or "as of" date if the report has one. Period has quick ranges; choose Custom dates for any From and To.' },
     { do: 'Click a column heading to sort by it. Click a code (such as LED-12 or INV-0005) to open that record.' },
     ...extra,
   ] },
@@ -170,6 +170,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     { title: 'Use Home', clicks: [
       { do: 'Type in the search box to find an item, customer, supplier or document, and pick it to open it.' },
       { do: 'Choose a branch at the top to see just that branch.', see: 'Every number on the board changes to that branch. You only see the branches you are allowed.' },
+      { do: 'Choose the Period beside the branch, or Custom dates and your own From and To.', see: 'Your choice is kept for the next time you sign in.' },
       { do: 'Click a number on the board to open the report or list behind it.' },
       { do: 'Leave it open to watch the day.', see: 'New sales, receipts and stock movements posted by anyone show by themselves within a minute.' },
       { do: 'Click a big button to go straight to that screen. The buttons show only screens your role can open.' },
@@ -178,7 +179,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   ], flows: ['low-stock'] },
   'reports:insights': { purpose: 'The owner\'s view of the business: sales, margin, money owed both ways, stock and what needs attention, compared with the period before.', steps: [
     { title: 'Read the page', clicks: [
-      { do: 'Pick Last 30 days, Last 90 days or Year to date at the top right.', see: 'Every figure and the green or red change against the previous period update.' },
+      { do: 'Pick Last 30 days, Last 90 days, Year to date or Custom dates at the top right.', see: 'Every figure and the green or red change against the previous period update.' },
       { do: 'Read "Needs attention" on the right first: overdue customers, low stock, late purchase orders and more. Click a line to go straight to it.' },
       { do: 'Click any figure, bar or branch to open the report behind it.' },
     ] },
@@ -284,7 +285,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   'reports:my-dashboards': { purpose: 'Your own dashboards. Each widget shows one figure, trend, bar chart, share or top list from the books, for the period and branch you choose. Saved for you, for this company, in this browser.', steps: [
     { title: 'Make a dashboard', clicks: [
       { do: 'Click New dashboard, give it a name and pick a template (Sales overview, Profitability, Cash and receivables, Inventory) or Blank.', see: 'The dashboard opens with the template widgets, or empty.' },
-      { do: 'Click Edit dashboard, then Add widget.', see: 'A side panel with what to show, how to show it, the period, size and colour, and a live preview.' },
+      { do: 'Click Edit dashboard, then Add widget.', see: 'A side panel with what to show, how to show it, the period (or Custom dates), size and colour, and a live preview.' },
       { do: 'Click Add to dashboard.', see: 'The widget is added at the end.' },
     ] },
     { title: 'Arrange and colour', clicks: [
@@ -569,7 +570,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     ] },
   ], mistakes: ['Paying the full bill before recovering the advance: the supplier is then paid twice. Recover first, then pay what is left.', 'Recovering 100% from a progress bill when the contract says 20%: the subcontractor runs short of cash and the account no longer matches the contract.'], flows: ['advance'], terms: ['Supplier advance', 'Advance recovery'] },
   'procurement:scorecards': { purpose: 'Each supplier scored out of 100: on time 40, quality 30, quantity filled 20 and price 10. Grades A to D help you pick suppliers.', steps: [
-    { title: 'Read the scores', clicks: [{ do: 'Click a supplier to see their late orders, rejected goods and price history.' }] },
+    { title: 'Read the scores', clicks: [{ do: 'Choose the period at the top right, or Custom dates for your own From and To.' }, { do: 'Click a supplier to see their late orders, rejected goods and price history.' }] },
   ], terms: ['Supplier scorecard'] },
   // ---------- Sales ----------
   'sales:home': home('selling', ['quote-to-cash', 'quick-sale']),
@@ -622,6 +623,12 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Scan or type each item, then the quantity, unit price and any discount. Available stock, the last price they paid and the bottom price show under each line.' },
       { do: 'Click Save, then Submit on the draft.', see: 'Stock is issued, the tax invoice is posted with VAT, and it opens ready to print. Behind it a sales order and delivery note are made so every report stays the same.' },
       { do: 'If the customer is over the credit controls, it is saved as a sales order on credit hold instead; deliver it once Finance releases it.' },
+    ] },
+    { title: 'Make a cash sale', clicks: [
+      { do: 'On the new invoice, set Sale type to Cash sale.', see: 'A Payment section shows under the total, filled with the whole amount paid in cash.' },
+      { do: 'Choose Paid by: Cash, Card, Bank transfer or Cheque. Check Received into and the amount, and type a reference if there is one.', see: 'Received into follows how it was paid. A smaller amount leaves the rest to be paid on the invoice.' },
+      { do: 'If the money has not come yet, choose Not paid yet.', see: 'The invoice stays unpaid and is followed up on Cash Sales Collection.' },
+      { do: 'Click Save, then Submit on the draft.', see: 'The invoice and its receipt are recorded together, with the delivery note if you may send goods, and the invoice shows as paid.' },
     ] },
     { title: 'Collect payment', clicks: [
       { do: 'Click Receive payment to record money against one or several invoices of a customer, or open an invoice, click Receive payment, then Save and Submit.' },
@@ -1409,7 +1416,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     ] },
   ], terms: ['Salesman', 'Sales target'] },
   'sales:salesman-reports': report('Sales, gross margin, target achieved, collections, outstanding and overdue by salesman, by customer, by item and by month.', { extra: [{ do: 'Use the tabs for Summary, By customer, By item, By month or the invoice register. Pick one salesman to narrow it.' }], tips: ['Gross margin is net sales less the cost of the goods that went out, before returns. Sales whose goods have not gone out show as Not costed yet and stay out of the margin.'], terms: ['Salesman', 'Sales target'] }),
-  'sales:cash-collection': report('Every cash sale and how long its money took to come in. A cash sale is due the day it is made. It shows as collected on time, collected late (it took more than the allowed days) or not collected yet, with a summary by salesman so slow payers and slow collectors stand out.', { extra: [{ do: 'Pick the dates and, if you like, one salesman. Use Show to see only the sales still unpaid past the allowed days, or those collected late.' }, { do: 'Click a row to open the invoice and record the payment.' }, { do: 'An administrator can change the allowed days with Change next to the allowed days.' }], terms: ['Salesman'] }),
+  'sales:cash-collection': report('Every cash sale and how long its money took to come in. A cash sale is due the day it is made; one paid on its own invoice is collected at once. It shows as collected on time, collected late (it took more than the allowed days) or not collected yet, with a summary by salesman so slow payers and slow collectors stand out.', { extra: [{ do: 'Pick the dates and, if you like, one salesman. Use Show to see only the sales still unpaid past the allowed days, or those collected late.' }, { do: 'Click a row to open the invoice and record the payment.' }, { do: 'An administrator can change the allowed days with Change next to the allowed days.' }], terms: ['Salesman'] }),
   'sales:daily-sales': report('The day\'s sales and collections in one place: every sales invoice of the day, cash and credit apart, and every customer receipt, with totals by salesman and by the account the money went into. A salesperson sees their own sales.', { extra: [{ do: 'The dates start on today. Use the arrows to step a day back or forward, or pick From and To for a longer period.' }, { do: 'Click an invoice or a receipt to open it.' }], terms: ['Salesman'] }),
   'sales:pending-deliveries': report('Every confirmed sales order line whose goods have not all gone out yet, oldest first, with the stock on hand in the order\'s warehouse: ready to send, part in stock, waiting for stock, or on credit hold.', { extra: [{ do: 'Use the tiles or Show to see only the lines ready to send, and Customer for one customer.' }, { do: 'Click a line to open the sales order and deliver it.' }, { do: 'Lines waiting for stock are sourced (purchase order or transfer) from Inventory › Back Orders.' }] }),
   'sales:last-rates': report('The last price each customer paid for each item, the price before it and the change. The same rate shows on each new sales order line.', { extra: [{ do: 'Choose a customer and an item to see every rate they paid, newest first.' }] }),

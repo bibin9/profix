@@ -14,6 +14,8 @@ import { t as tx, tf } from '../lib/i18n'
 import { fmtAED, fmtQty, round2, round4 } from '../lib/util'
 import { FxAmt } from './Fx'
 import { useAdvancePick, type AdvanceForm } from './AdvancePick'
+import { useSalePay, type SalePayForm } from './SalePay'
+import type { SaleTerms } from '../lib/server'
 import type { AdvanceUse } from '../lib/server'
 import { BatchBoxes, LotGapNote } from '../components/BatchBoxes'
 import { lotGap, takesBatch, type Lot } from '../lib/lots'
@@ -37,7 +39,8 @@ export interface ReviewLine {
 }
 
 /** What the review holds: each line's quantity and changed cost, the supplier's note and the landed costs. */
-export interface ReviewResult { qty: Record<string, number>; cost: Record<string, number>; note: string; landed?: LandedValue
+/** `sale`: a delivery with its invoice, the sale type and payment as they were typed; `terms` is what is posted (31 Dec). */
+export interface ReviewResult { sale?: SalePayForm; terms?: SaleTerms; qty: Record<string, number>; cost: Record<string, number>; note: string; landed?: LandedValue
   /** a delivery with its invoice: the customer's advances used on it (26 Dec) */ advances?: AdvanceUse[]; adv?: AdvanceForm
   /** a delivery: the batches each line goes out from, where they are chosen (27 Dec) */ batches?: Record<string, OutBatch[]> }
 
@@ -102,15 +105,16 @@ export function ReviewPost({ kind, title, intro, lines, costEditable, fx, onClos
   // landed costs, if any: none until "Add landed cost" is pressed (26 Dec: the same block on every goods receipt)
   const landed = useLandedCharges({ on: receipt && !!landedOk, initial: initial?.landed, lines: [...lines.map(l => ({ key: l.key, sku: l.sku, qty: q(l), cost: c(l) })), ...(extra ?? [])] })
   const adv = useAdvancePick({ on: !!invoice, customerId: invoice?.customerId ?? '', soIds: invoice ? [invoice.soId] : [], branchId: invoice?.branchId ?? '', date: invoice?.date ?? '', total: invoice?.total(Object.fromEntries(lines.map(l => [l.key, q(l)]))) ?? 0, initial: initial?.adv })
+  const sale = useSalePay({ on: !!invoice, withType: true, total: round2((invoice?.total(Object.fromEntries(lines.map(l => [l.key, q(l)]))) ?? 0) - adv.used), foreign: !!fx, initial: initial?.sale })
   const post = async () => {
     setPosting(true)
     try {
       const changed = Object.fromEntries(lines.filter(l => cost[l.key] !== undefined && cost[l.key] !== '' && Number(cost[l.key]) !== l.price).map(l => [l.key, Number(cost[l.key])]))
-      if (await onPost({ qty: Object.fromEntries(lines.map(l => [l.key, q(l)])), cost: changed, note: note.trim(), ...(store && lines.some(l => pickOn(l).length) ? { batches: Object.fromEntries(lines.filter(l => pickOn(l).length).map(l => [l.key, pickOn(l)])) } : {}), ...(landed.value ? { landed: landed.value } : {}), ...(invoice ? { advances: adv.body, adv: adv.form } : {}) })) onClose()
+      if (await onPost({ qty: Object.fromEntries(lines.map(l => [l.key, q(l)])), cost: changed, note: note.trim(), ...(store && lines.some(l => pickOn(l).length) ? { batches: Object.fromEntries(lines.filter(l => pickOn(l).length).map(l => [l.key, pickOn(l)])) } : {}), ...(landed.value ? { landed: landed.value } : {}), ...(invoice ? { advances: adv.body, adv: adv.form, sale: sale.form, terms: { saleType: sale.saleType, payment: sale.body } } : {}) })) onClose()
     } finally { setPosting(false) }
   }
   const also = page ? round2((extra ?? []).reduce((s, l) => s + l.qty * l.cost, 0)) : 0
-  const actions = <><Btn variant="primary" icon={receipt ? <PackageCheck size={16} /> : <Truck size={16} />} disabled={busy || posting || !any || !!over || !!badCost || !!landed.gap || !!adv.gap || !!gap || short.some(x => x.stops)} title={landed.gap || adv.gap || gap || undefined} onClick={() => void post()} data-testid="review-post">Save</Btn>
+  const actions = <><Btn variant="primary" icon={receipt ? <PackageCheck size={16} /> : <Truck size={16} />} disabled={busy || posting || !any || !!over || !!badCost || !!landed.gap || !!adv.gap || !!sale.gap || !!gap || short.some(x => x.stops)} title={landed.gap || adv.gap || sale.gap || gap || undefined} onClick={() => void post()} data-testid="review-post">Save</Btn>
       <Btn onClick={onClose} data-testid="review-back">Cancel</Btn></>
   const table = <table data-qcols="4 5 6 7" className="dt dt-stack" data-testid="review-lines">
       <thead><tr><th>{tx('Item')}</th><ItemHeads /><th className="num">{tx('Ordered')}</th><th className="num">{tx(receipt ? 'Received before' : 'Delivered before')}</th><th className="num">{tx('Still due')}</th>
@@ -137,6 +141,7 @@ export function ReviewPost({ kind, title, intro, lines, costEditable, fx, onClos
     <div className="totals"><b data-testid="review-total">{tx('Total')} {fmtAED(round2(total + also))}</b></div>
     <LotGapNote gap={gap} testid="review-lot-gap" />
     {adv.section}
+    {sale.section}
     {receipt && <div className="form-grid">
       <Field label="Supplier delivery note"><input value={note} maxLength={60} onChange={e => setNote(e.target.value)} placeholder={tx('Optional')} data-testid="review-dn" /></Field>
     </div>}

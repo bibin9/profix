@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { withCompany } from '../db.js'
 import { me } from '../app.js'
+import { isCustomPeriod } from '../../../src/lib/customPeriod.js'
 
 /* The personal Home dashboard layout (home redesign 10 Dec): saved per company and per signed-in user, so it follows the
    user to any browser. Only the layout is kept (which cards and widgets, order, size, chart type, colour, breakdown and
@@ -18,7 +19,8 @@ const Kpi = z.object({ id, theme: Theme.optional(), hidden: z.boolean().optional
 export const HomeLayout = z.object({
   v: z.literal(1),
   starter: z.enum(['owner', 'finance', 'sales', 'warehouse', 'hr']),
-  period: z.enum(['30d', 'mtd', 'last-month', 'qtd', 'ytd', '90d', '12m']).default('30d'),
+  // 31 Dec: or two dates of the user's own
+  period: z.enum(['30d', 'mtd', 'last-month', 'qtd', 'ytd', '90d', '12m']).or(z.string().refine(isCustomPeriod, 'Choose a period, or a From and To date.')).default('30d'),
   kpis: z.array(Kpi).max(16),
   widgets: z.array(Widget).max(24),
 }).strict()

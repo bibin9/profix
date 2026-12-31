@@ -15,6 +15,8 @@ import { change, inventory, monthly, pipeline, receivables, salesBetween, fmtByU
 import { payablesFromBills, journalFor, profitAndLoss, cashPosition } from '../lib/accounting'
 import { docAlerts, monthOf } from '../lib/hr'
 import { reportById } from './defs'
+import { CustomDates } from '../components/CustomDates'
+import { daysBetween, fmtRange } from '../lib/util'
 import { facts as profitFacts } from './home/data'
 import { filterLines, groupBy as pgroup, total as ptotal } from './mis/profit'
 import { Greeting, useGoReport, SalesFunnel, PeriodSelect } from './RoleDash'
@@ -35,22 +37,24 @@ export function Insights() {
   const [period, setPeriod] = useState('30')
   const [months, setMonths] = useState(6)
   const t = today()
-  const P = PERIODS.find(p => p.id === period)!
+  // 31 Dec: or the user's own From and To. Sales, profit and won deals follow it; balances are as they stand today
+  const [own, setOwn] = useState({ from: addDays(t, -29), to: t }), custom = period === 'custom'
+  const P = custom ? { label: fmtRange(own.from, own.to), days: daysBetween(own.from, own.to) + 1 } : PERIODS.find(p => p.id === period)!
   const days = P.days || Math.max(1, Math.round((Date.parse(t) - Date.parse(t.slice(0, 4) + '-01-01')) / 86400000) + 1)
-  const from = addDays(t, -(days - 1)), pTo = addDays(from, -1), pFrom = addDays(pTo, -(days - 1))
+  const to = custom ? own.to : t, from = addDays(to, -(days - 1)), pTo = addDays(from, -1), pFrom = addDays(pTo, -(days - 1))
   const branch = prefs.branch
 
   const m = useMemo(() => {
-    const cur = salesBetween(idx, from, t, branch), prev = salesBetween(idx, pFrom, pTo, branch)
+    const cur = salesBetween(idx, from, to, branch), prev = salesBetween(idx, pFrom, pTo, branch)
     const ar = receivables(idx, t, branch), ap = payablesFromBills(idx, t)
-    const je = journalFor(idx), pl = profitAndLoss(idx, je, from, t), cash = cashPosition(idx, je, t), docs = docAlerts(idx.data, t, 30), payrollDue = !idx.data.payrolls.some(r => r.month === monthOf(t) && r.status === 'Paid')
+    const je = journalFor(idx), pl = profitAndLoss(idx, je, from, to), cash = cashPosition(idx, je, t), docs = docAlerts(idx.data, t, 30), payrollDue = !idx.data.payrolls.some(r => r.month === monthOf(t) && r.status === 'Paid')
     const inv = inventory(idx, t, branch), invPrev = inventory(idx, pTo, branch)
-    const pipe = pipeline(idx, from, t)
+    const pipe = pipeline(idx, from, to)
     const f = { ...defaultFilters(), branch, warehouse: 'all', asOf: t }
     const aged = reportById('stock-aging')!.build({ idx, f, open: openDrawer }).rows.filter(r => r.band === 'Over 90 days').reduce((s, r) => s + r.value, 0)
     const po = reportById('procurement-status')!.build({ idx, f, open: openDrawer }).rows.filter(r => r.outstanding > 0 && r.overdue > 0)
     const branches = idx.data.branches.filter(b => branch === 'all' || b.id === branch).map(b => {
-      const s = salesBetween(idx, from, t, b.id), sp = salesBetween(idx, pFrom, pTo, b.id), i = inventory(idx, t, b.id), r = receivables(idx, t, b.id)
+      const s = salesBetween(idx, from, to, b.id), sp = salesBetween(idx, pFrom, pTo, b.id), i = inventory(idx, t, b.id), r = receivables(idx, t, b.id)
       return { id: b.id, name: b.name, sales: s.revenue, prev: sp.revenue, pct: s.pct, margin: s.margin, inv: i.value, low: i.low, overdue: r.overdue }
     })
     const low = lowStock(idx, new Set(whInScope(idx, branch, 'all').map(w => w.id))).sort((a, b) => b.shortfall / b.reorder - a.shortfall / a.reorder)
@@ -59,9 +63,9 @@ export function Insights() {
     for (const i of idx.data.invoices) if ((branch === 'all' || i.branchId === branch) && i.total - i.paid > 0 && Date.parse(t) - Date.parse(i.dueDate) > 60 * 86400000) byCust.set(i.customerId, (byCust.get(i.customerId) ?? 0) + i.total - i.paid)
     const worstCust = [...byCust].sort((a, b) => b[1] - a[1])[0]
     return { pl, cash, docs, payrollDue, cur, prev, ar, ap, inv, invPrev, pipe, aged, po, branches, low, cats, worstCust, months: (() => { const ms = monthly(idx, t, months, branch); const i = ms.findIndex(x => x.revenue > 0); return i > 0 ? ms.slice(i) : ms })() }
-  }, [idx, branch, from, t, pFrom, pTo, openDrawer, months])
+  }, [idx, branch, from, to, t, pFrom, pTo, openDrawer, months])
 
-  const salesRange = { from, to: t }
+  const salesRange = { from, to }
   const highlights: Note[] = [], risks: Note[] = []
   const dS = change(m.cur.revenue, m.prev.revenue)
   if (m.cur.revenue || m.prev.revenue) (dS >= 0 ? highlights : risks).push({ id: 'sales', go: () => goReport('sales-margin', salesRange),
@@ -71,7 +75,7 @@ export function Insights() {
     text: <>Gross margin {dM > 0 ? 'improved' : 'slipped'} by <b>{Math.abs(dM * 100).toFixed(1)} points</b> to {pct(m.cur.pct)}.</> })
   // round 10: the business-type and category highlights count the same sales lines as Home and Profitability (credit notes
   // taken off, each line rounded first), so 90.8% and 4,514.68 read the same on every screen
-  const pl = useMemo(() => filterLines(profitFacts(idx), { from, to: t, branch }), [idx, from, t, branch])
+  const pl = useMemo(() => filterLines(profitFacts(idx), { from, to, branch }), [idx, from, to, branch])
   const bt = useMemo(() => {
     const top = pgroup(pl, l => l.businessType).filter(r => r.key !== NO.businessType)[0], all = ptotal(pl).net
     return top && { key: top.key, net: top.net, share: all ? top.net / all : 0, customers: new Set(pl.filter(l => l.businessType === top.key && l.kind === 'sale').map(l => l.customerId)).size }
@@ -112,7 +116,9 @@ export function Insights() {
     <div className="overview insights">
       <Greeting />
       <PageHeader title="Company Insights" subtitle={<><ScopeBadge /> <span className="muted">{P.label} compared with the {days} days before · {tr('the whole company on one page')}</span></>}
-        actions={<div className="seg" role="tablist" aria-label={tAria('Period')}>{PERIODS.map(p => <button key={p.id} role="tab" aria-selected={p.id === period} className={cx('seg-btn', p.id === period && 'on')} onClick={() => setPeriod(p.id)} data-testid={`period-${p.id}`}>{tr(p.label)}</button>)}</div>} />
+        actions={<><div className="seg" role="tablist" aria-label={tAria('Period')}>{PERIODS.map(p => <button key={p.id} role="tab" aria-selected={p.id === period} className={cx('seg-btn', p.id === period && 'on')} onClick={() => setPeriod(p.id)} data-testid={`period-${p.id}`}>{tr(p.label)}</button>)}
+          <button role="tab" aria-selected={custom} className={cx('seg-btn', custom && 'on')} onClick={() => { if (!custom) setOwn({ from, to: t }); setPeriod('custom') }} data-testid="period-custom">{tr('Custom dates')}</button></div>
+          {custom && <CustomDates from={own.from} to={own.to} onChange={(a, b) => setOwn({ from: a, to: b })} testid="period-custom" />}</>} />
       <div className={cx('kpis', stock ? 'kpis-6' : 'kpis-4')}>
         <Kpi rich="blue" testid="ins-sales" label="Sales" value={fmtAEDShort(m.cur.revenue)} sub={`${m.cur.orders} deliveries`} icon={<Banknote size={18} />} spark={m.months.map(x => x.revenue)} delta={<Delta value={dS} />} onClick={() => goReport('sales-margin', salesRange)} />
         <Kpi testid="ins-margin" label="Gross margin" value={pct(m.cur.pct)} sub={`${fmtAEDShort(m.cur.margin)} gross profit`} tone="green" icon={<Percent size={18} />} spark={m.months.map(x => x.margin)} delta={<Delta value={dM} points />} onClick={() => goReport('sales-margin', salesRange)} />

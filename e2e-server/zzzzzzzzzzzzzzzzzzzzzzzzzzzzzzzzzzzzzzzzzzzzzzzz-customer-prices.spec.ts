@@ -31,7 +31,7 @@ const toast = (page: Page) => page.locator('.toast').last()
 const n = String(Date.now()).slice(-5)
 const PEN = `PN${n}`, NAME = `Deli Gel Pen ${n}`
 const day = (k: number) => new Date(Date.now() + 4 * 3600000 + k * 86400000).toISOString().slice(0, 10)
-const fmt = (iso: string) => { const [y, m, d] = iso.split('-').map(Number); return `${d} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m! - 1]} ${y}` }
+const fmt = (iso: string) => { const [y, m, d] = iso.split('-').map(Number); return `${String(d).padStart(2, '0')} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][m! - 1]} ${y}` }
 const choose = async (page: Page, sel: ReturnType<Page['getByTestId']>, typed: string, option: RegExp | string) => {
   await sel.click()
   await page.getByTestId('select-search-input').fill(typed)
