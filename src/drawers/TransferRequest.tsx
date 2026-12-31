@@ -20,6 +20,9 @@ import { QtyInput } from '../components/QtyInput'
 import { transferable } from '../lib/itemChecks'
 import { fmtDate, fmtQty, today, addDays } from '../lib/util'
 import { printHtml, factsPrint } from '../lib/printDoc'
+import { transferPaper } from '../lib/officePaper'
+import { templateFor } from '../lib/paperTemplate'
+import { viewHtml } from '../lib/paperView'
 import { docColour, headCss, letterhead } from '../lib/letterhead'
 import type { CompanyProfile } from '../lib/types'
 import { transferLeft } from '../lib/docFacts'
@@ -147,7 +150,7 @@ export function TransferRequestButtons({ t, fromName, toName, ask: [, setAsk] }:
   const { idx, serverAct, busy, closeDrawer } = useApp()
   const may = (a: string) => !!t.actions?.includes(a)
   const open = (a: Ask) => setAsk(a)
-  const note = () => printTransferNote(t, { from: fromName, to: toName, company: idx.data.company }, sku => idx.items.get(sku)?.name ?? sku, (sku, desc) => factsPrint(idx.items.get(sku), desc))
+  const note = () => templateFor(idx.data.company, 'transfer-note') ? printHtml(viewHtml(idx.data, { file: t.no, make: d => transferPaper(d, t, fromName, toName) }), 'transfer-note') : printTransferNote(t, { from: fromName, to: toName, company: idx.data.company }, sku => idx.items.get(sku)?.name ?? sku, (sku, desc) => factsPrint(idx.items.get(sku), desc))
   return <>
     {may('submit_request') && <Btn perm={['inventory', 'create']} variant="primary" icon={<Send size={16} />} disabled={busy} data-testid="trq-submit"
       onClick={() => void serverAct(() => submitTransferRequestOnServer(t.id), r => tf('Request {no} sent to {wh}. They approve it and dispatch the stock.', { no: r.docNo, wh: fromName }))}>{tx('Submit')}</Btn>}

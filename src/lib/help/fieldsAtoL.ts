@@ -1,5 +1,8 @@
 /** Field help, A to L (see fields.ts). Plain words: what the field is for, what to type, and what it changes. */
 export const FIELD_HELP_A_L: Record<string, string> = {
+  'all-documents': 'Puts every document type on one print template at once. Standard design takes all of them back to the design PROfix comes with.',
+  'closing-message': 'The last words on the document, such as your thanks or how to pay. Leave it empty to print the usual message of that document.',
+  'font': 'The typeface of the whole document. It is the same on the screen, on paper and in the PDF.',
   'after-a-rejection': 'Most networks refuse a corrected document under the ID that was rejected. Untick it only if your provider\'s documentation says to keep the same ID.',
   'api-address': 'The web address of your provider\'s API, without the path of each call. It starts with https:// and is in the provider\'s API documentation.',
   'bill-and-date': 'The supplier bill this stock came in on and its date. Goods not billed yet show their receipt.',

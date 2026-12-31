@@ -96,6 +96,7 @@ const PAGE_BLURB: Record<string, string> = {
   'settings:company': 'Name, logo, TRN, address and the look of documents.', 'settings:organization': 'Companies in the group and your plan.',
   'settings:users': 'Who can sign in, their role and branches.', 'settings:controls': 'Credit limits, negative stock, prices and approvals.',
   'settings:import': 'Bring in items, customers, suppliers and balances.', 'settings:navigation': 'Which menus and screens each person sees.',
+  'settings:print-templates': 'Your own design for invoices, quotations and every other document.',
   'settings:custom-fields': 'Your own fields on items, customers and documents.', 'settings:workflows': 'Approval steps and automatic actions.', 'settings:process': 'Steps, approvals and rules of sales, purchase and transfers, per company, branch or department.',
   'settings:api': 'Keys and webhooks for other systems.', 'settings:web-shop': 'Stock and orders with your WooCommerce shop.',
   'settings:whatsapp': 'Send invoices, statements and reminders on WhatsApp.', 'settings:assist': 'Which smart alerts run, and the paid AI Ask with its monthly limit.', 'settings:country': 'VAT, e-invoicing and the rules of your country.',
@@ -111,7 +112,7 @@ const SETTINGS_GROUPS: { id: string; label: string; pages: string[] }[] = [
   // UAT check 11 Dec: Sample Data (load or clear) sat beside Company Profile; it now sits with the other data tools
   { id: 'set-company', label: 'Company', pages: ['company', 'organization', 'country'] },
   { id: 'set-people', label: 'People & access', pages: ['users', 'navigation', 'audit', 'deleted'] },
-  { id: 'set-rules', label: 'Rules & forms', pages: ['controls', 'custom-fields', 'workflows', 'process', 'assist'] },
+  { id: 'set-rules', label: 'Rules & forms', pages: ['controls', 'print-templates', 'custom-fields', 'workflows', 'process', 'assist'] },
   { id: 'set-connect', label: 'Connections & data', pages: ['import', 'api', 'web-shop', 'whatsapp'] },
   // review 11 Dec, batch 6: Sample Data and Factory reset sit apart from everyday settings, Owner only
   { id: 'set-data', label: 'Data tools', pages: ['demo', 'danger'] },
