@@ -97,7 +97,7 @@ async function mrPlan(tx: Tx, companyId: string, mr: MR) {
 const isOwner = (p: Principal) => p.roleId === 'owner'
 // BRD 20 Dec (BR-104): draft true saves the request as a draft; left out it goes for approval at once, as before
 const MrIn = z.object({ wh: z.string().min(1), neededBy: dateStr, purpose: z.string().trim().max(200).default(''), lines: Lines, draft: z.boolean().default(false) })
-const canRaiseMR = (p: Principal) => can(p, 'procurement', 'create') || can(p, 'inventory', 'create')
+export const canRaiseMR = (p: Principal) => can(p, 'procurement', 'create') || can(p, 'inventory', 'create')
 export function mrActions(p: Principal, mr: Pick<MR, 'branchId' | 'status' | 'requestedBy'>, plan: { transfer: string; buy: string }[]) {
   const a: string[] = []
   if (!canBranch(p, mr.branchId)) return a
@@ -160,6 +160,27 @@ export async function startMR(tx: Tx, p: Principal, id: string, branchId: string
   await tx.query(`UPDATE material_request SET status='Draft' WHERE company_id=$1 AND id=$2`, [p.companyId, id])
   // with an item nobody has approved yet it stays a draft; its message says why
   if (!needs.held) await holdMR(tx, p, id, ip)
+}
+/** Save a material request (the Material Requests screen, and what a work order is short of). */
+export async function insertMR(tx: Tx, p: Principal, b: z.infer<typeof MrIn>, ip?: string) {
+  if (!canRaiseMR(p)) throw forbidden('Your role cannot raise material requests.')
+  const w = await warehouse(tx, p.companyId, b.wh)
+  requireBranch(p, w.branchId)
+  await checkLines(tx, p.companyId, b.lines)
+  if (!b.purpose) throw badRequest('Say what the items are needed for.')
+  await proc.requireStep(tx, p, 'purchase', 'material_request', w.branchId)
+  const t = today()
+  if (b.neededBy < t) throw badRequest('The needed-by date cannot be in the past.')
+  const id = randomUUID()
+  const docNo = await nextDocNo(tx, p.companyId, 'MR', t)
+  await tx.query(`INSERT INTO material_request (company_id, id, doc_no, doc_date, needed_by, wh, branch_id, purpose, status, requested_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$10,$9)`,
+    [p.companyId, id, docNo, t, b.neededBy, w.id, w.branchId, b.purpose, p.userId, b.draft ? 'Draft' : 'Awaiting approval'])
+  let n = 0
+  for (const l of b.lines) await tx.query('INSERT INTO material_request_line (company_id, mr_id, line_no, sku, qty, description) VALUES ($1,$2,$3,$4,$5,$6)', [p.companyId, id, ++n, l.sku, l.qty.toFixed(4), l.description])
+  await audit(tx, p, 'create', 'material_request', id, null, { docNo, wh: w.id, purpose: b.purpose, lines: b.lines.map(l => ({ sku: l.sku, qty: l.qty.toFixed() })) }, ip)
+  if (b.draft) await proc.pin(tx, p, 'material_request', id, w.branchId)
+  else await startMR(tx, p, id, w.branchId, ip)
+  return mrOut(tx, p, id)
 }
 /** The buyers' decision on a request. Nobody approves their own (the Owner may). */
 export async function decideMR(tx: Tx, p: Principal, id: string, decision: 'approve' | 'reject', note: string, ip?: string) {
@@ -309,25 +330,7 @@ export async function procurementRoutes(app: FastifyInstance) {
     const p = me(req)
     if (!canRaiseMR(p)) throw forbidden('Your role cannot raise material requests.')
     const b = MrIn.parse(req.body)
-    const saved = await withCompany(db, p.companyId, async tx => {
-      const w = await warehouse(tx, p.companyId, b.wh)
-      requireBranch(p, w.branchId)
-      await checkLines(tx, p.companyId, b.lines)
-      if (!b.purpose) throw badRequest('Say what the items are needed for.')
-      await proc.requireStep(tx, p, 'purchase', 'material_request', w.branchId)
-      const t = today()
-      if (b.neededBy < t) throw badRequest('The needed-by date cannot be in the past.')
-      const id = randomUUID()
-      const docNo = await nextDocNo(tx, p.companyId, 'MR', t)
-      await tx.query(`INSERT INTO material_request (company_id, id, doc_no, doc_date, needed_by, wh, branch_id, purpose, status, requested_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$10,$9)`,
-        [p.companyId, id, docNo, t, b.neededBy, w.id, w.branchId, b.purpose, p.userId, b.draft ? 'Draft' : 'Awaiting approval'])
-      let n = 0
-      for (const l of b.lines) await tx.query('INSERT INTO material_request_line (company_id, mr_id, line_no, sku, qty, description) VALUES ($1,$2,$3,$4,$5,$6)', [p.companyId, id, ++n, l.sku, l.qty.toFixed(4), l.description])
-      await audit(tx, p, 'create', 'material_request', id, null, { docNo, wh: w.id, purpose: b.purpose, lines: b.lines.map(l => ({ sku: l.sku, qty: l.qty.toFixed() })) }, req.ip)
-      if (b.draft) await proc.pin(tx, p, 'material_request', id, w.branchId)
-      else await startMR(tx, p, id, w.branchId, req.ip)
-      return mrOut(tx, p, id)
-    })
+    const saved = await withCompany(db, p.companyId, tx => insertMR(tx, p, b, req.ip))
     return !b.draft ? saved : afterDraftSave(app, req, { flow: 'purchase', step: 'material_request', branchId: await branchOfWh(db, p.companyId, b.wh), saved, submit: `/api/material-requests/${saved.id}/submit` })
   })
 

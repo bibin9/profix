@@ -25,7 +25,7 @@ export interface MovedAccount { code: string; name: string; type: string; bank: 
 export const MOVE_COLS = 'code, name, type, bank, system, purpose, item_use AS "itemUse"'
 /** The system accounts that are income or expense by what they are for: they may go anywhere and come back. The others hold a
  *  running balance (customers, stock, VAT …), whatever group they are under now. The same list is in src/lib/coa.ts. */
-export const PL_PURPOSES = new Set(['sales', 'interco_income', 'disposal_gain', 'fx', 'fx_unrealised', 'discount_received', 'cogs', 'price_diff', 'stock_adjust', 'discount_allowed', 'cash_over_short',
+export const PL_PURPOSES = new Set(['sales', 'interco_income', 'disposal_gain', 'fx', 'fx_unrealised', 'discount_received', 'cogs', 'price_diff', 'stock_adjust', 'mfg_absorbed', 'discount_allowed', 'cash_over_short',
   'salaries_expense', 'gratuity_expense', 'commission_expense', 'bank_charges', 'tr_interest', 'rounding', 'interco_expense', 'ct_expense', 'depreciation', 'disposal_loss'])
 const isPL = (t: string) => t === 'Income' || t === 'Expense'
 /** May this account take another nature? Refused only where the books would break; the screens say the same (moveBlock in src/lib/coa.ts). */
