@@ -606,6 +606,11 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Check the prices and click Save, then Submit.', see: 'Save waits until there is a customer and an item line, and says which is missing. After Submit it is Ready to send. The button says Send for approval when Workflow Studio asks for it.' },
       { do: 'Click Email or WhatsApp to send it, or Mark as sent after handing it over.', see: 'The status becomes Sent.' },
     ] },
+    { title: 'Send the item pictures to the customer', clicks: [
+      { do: 'Add the picture on the item itself, in Items. The item then shows under Item pictures beside its quotations and orders.', see: 'Click a picture there to see it larger.' },
+      { do: 'Open the quotation or the sales order and click Preview / PDF.', see: 'The pictures print under Item pictures, above the signatures, each with its line number and name. The PDF, the email and WhatsApp have the same page. An item without a picture is left out.' },
+      { do: 'On the preview click Customise. Untick Item pictures to leave them out, or tick it on another document, such as the proforma, to have them there too. Someone who may change the settings can save it for everyone.' },
+    ] },
     { title: 'Send a new version', clicks: [
       { do: 'On a sent or expired quotation click Revise, change what is different and click Save.', see: 'The new version has the same number with -R1, -R2 and so on. The one before it is marked Revised: it stays readable but can no longer be accepted.' },
       { do: 'Open any version from Versions on the quotation.' },
@@ -1744,6 +1749,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     { title: 'Choose the details, columns and words', clicks: [
       { do: 'Click the customer, company or document details on the page. Untick what you do not want, use the arrows to change the order, and type your own words over a name to change it on paper.' },
       { do: 'Open the Columns tab for the items table: untick, rename and reorder its columns, set a width in millimetres, and choose what is shown under each item.' },
+      { do: 'Tick or untick Item pictures there too. Quotations and sales orders have them unless you untick it.', see: 'They print above the signatures, not in the items table.' },
       { do: 'Add Your own text for anything else, such as delivery conditions. Put in from the document adds the number, the customer or the total to it.' },
       { do: 'Open the Page tab for the font, the text size, the colour, Arabic beside English, the logo height, the margins and blank space at the top for printed paper.' },
     ] },

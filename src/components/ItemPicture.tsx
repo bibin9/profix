@@ -2,9 +2,11 @@ import { useRef, useState } from 'react'
 import './ItemPicture.css'
 import { ImagePlus, RefreshCw, Trash2, Undo2 } from 'lucide-react'
 import { useApp } from '../lib/store'
+import type { Index } from '../lib/engine'
 import type { Item } from '../lib/types'
+import type { ReactNode } from 'react'
 import type { Col, Row } from './DataTable'
-import { Modal } from './ui'
+import { AsideBlock, Modal } from './ui'
 import { t } from '../lib/i18n'
 
 /*
@@ -148,4 +150,12 @@ export function PictureField({ item, change, onChange, disabled }: { item?: Item
       {preview && shownSrc && <PicturePreview src={change.kind === 'new' ? change.picture : undefined} id={change.kind === 'new' ? undefined : (current || family) || undefined} title={item ? `${item.sku} · ${item.name}` : t('Item picture')} onClose={() => setPreview(false)} />}
     </div>
   )
+}
+
+/** The pictures of a document's items, for the cards beside the document and not in its lines, so the line grid stays compact
+ *  (client, 31 Dec). Each item once; an item without a picture is left out, and with none at all there is no card. */
+export function docPictures(idx: Index, lines: { sku?: string | null }[] | null | undefined): ReactNode {
+  const skus = [...new Set((lines ?? []).map(l => l.sku ?? ''))].filter(s => s && pictureOf(idx.items.get(s)))
+  if (!skus.length) return null
+  return <AsideBlock title="Item pictures"><ul className="doc-pics" data-testid="doc-pics">{skus.map(s => <li key={s}><ItemThumb sku={s} size={64} /><span className="small" title={idx.items.get(s)?.name}>{idx.items.get(s)?.name}</span></li>)}</ul></AsideBlock>
 }

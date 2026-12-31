@@ -30,6 +30,14 @@ test('the owner saves the design for everyone; others cannot; a wrong one is ref
 })
 
 const base = { name: 'Rule Trading LLC', phone: '0501234567', city: 'Dubai', vatStatus: 'unregistered', tradeLicenceNo: 'TL-77', tradeLicenceExpiry: '2099-06-30' }
+test('the document types that print item pictures are kept with the design, each once; a wrong list is refused', async () => {
+  await ok(req('PUT', '/api/company/paper', OWN, { ...PAPER, pictures: ['quotation', 'proforma', 'quotation'] }))
+  assert.deepEqual((await ok(req('GET', '/api/company', SAL))).features.paper.pictures, ['quotation', 'proforma'])
+  await ok(req('PUT', '/api/company/paper', OWN, { ...PAPER, pictures: [] })); assert.deepEqual((await ok(req('GET', '/api/company', SAL))).features.paper.pictures, [])
+  for (const pictures of ['quotation', ['<b>'], [1]]) await fails(req('PUT', '/api/company/paper', OWN, { ...PAPER, pictures }), 400)
+  await ok(req('PUT', '/api/company/paper', OWN, PAPER))
+})
+
 test('the form: a customer company gives a contact person, email and address; an individual no contact person; a supplier as before', async () => {
   await fails(req('POST', '/api/customers', SAL, base), 400, /Contact person, Email, Address line 1/)
   await ok(req('POST', '/api/customers', SAL, { ...base, contact: 'Rana', email: 'rana@rule.example', address: 'Shop 1' }))

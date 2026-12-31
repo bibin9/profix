@@ -1,5 +1,6 @@
 // Printable documents (tax invoice, proforma, credit note, delivery note, statement of account) as a clean bilingual A4 page.
 import { itemFactsOf } from './itemFacts'
+import { itemPic } from './itemPic'
 import { PRINT_TAGLINE } from './brand'
 import { isRich, richHtml } from './richText'
 import { compound, factorOf } from './units'
@@ -139,7 +140,7 @@ export function docPaper(d: Data, p: PrintSpec): Paper {
     details: ITEM_DETAILS,
     rows: p.lines.map((l, i) => {
       const it = d.items.find(x => x.sku === l.sku) ?? d.inactiveItems?.find(x => x.sku === l.sku); const ln = l.lineNet ?? l.qty * (l.price ?? 0); const lv = l.lineVat ?? ln * rate, r = l.lineVat != null && ln ? Math.round(lv / ln * 200) / 200 : rate
-      return { line: l.sku, cells: { no: String(i + 1), item: it?.name ?? l.sku, qty: qtyPrint(it, l), price: aed(unit(l)), net: aed(ln), rate: r ? `${Math.round(r * 1000) / 10}%` : '0%', vat: aed(lv), total: aed(ln + lv) }, notes: itemNotes(it, l.sku, l.desc) }
+      return { line: l.sku, ...itemPic(it), cells: { no: String(i + 1), item: it?.name ?? l.sku, qty: qtyPrint(it, l), price: aed(unit(l)), net: aed(ln), rate: r ? `${Math.round(r * 1000) / 10}%` : '0%', vat: aed(lv), total: aed(ln + lv) }, notes: itemNotes(it, l.sku, l.desc) }
     }),
     empty: 'No lines on this document.',
     totals: priced ? [...(docDisc ? [{ ...fact('Total before discount', `${sign}${cur} ${aed(net + docDisc)}`), id: 'paper-before' }, { ...fact('Total discount', `${sign ? '' : '−'}${cur} ${aed(docDisc)}`), id: 'paper-discount' }] : []), { ...fact('Total excluding VAT', `${sign}${cur} ${aed(net)}`) }, { label: `VAT${oneRate ? ` ${rate ? Math.round(rate * 100) : 0}%` : ''}`, ar: AR.VAT, value: `${sign}${cur} ${aed(vat)}` },
@@ -258,8 +259,8 @@ export function printHtml(html: string, kind: string) {
   const back = document.activeElement as HTMLElement | null
   // after the print dialog closes, focus returns to the screen, so the Tally keys (Esc, F-keys, Ctrl+A) keep working
   const go = () => { try { w.focus(); w.print() } catch { /* ignore */ } window.focus(); if (back?.isConnected) back.focus(); setTimeout(() => f.remove(), 60000) }
-  // the page's own typefaces are read first (3 seconds at most), so the paper looks like the preview
-  setTimeout(() => { void Promise.race([w.document.fonts?.ready, new Promise(r => setTimeout(r, 3000))]).then(go, go) }, 250)
+  // the page's own typefaces and pictures are read first (3 seconds at most), so the paper looks like the preview
+  setTimeout(() => { void Promise.race([Promise.all([w.document.fonts?.ready, ...Array.from(w.document.images).map(im => im.complete ? null : new Promise(r => { im.onload = im.onerror = r }))]), new Promise(r => setTimeout(r, 3000))]).then(go, go) }, 250)
 }
 /** Show a document on the full-screen viewer, where it is saved as PDF or HTML, or printed. */
 export const printDocument = (d: Data, p: PrintSpec) => showPaper(d, docView(p), !!capture)
@@ -275,6 +276,6 @@ export const packageSlipView = (pk: SlipPackage): PaperView => ({ customerId: pk
   facts: [fact('Date', dmy(pk.date)), fact('Sales order', d.salesOrders.find(x => x.id === pk.soId)?.no ?? ''), fact('Boxes', `${pk.boxes} box${pk.boxes > 1 ? 'es' : ''}`), fact('Weight', `${pk.weightKg} kg`), fact('Size', pk.dims),
     ...(pk.shipment ? [fact('Carrier', `${pk.shipment.carrier} ${pk.shipment.tracking || pk.shipment.driver || ''}`.trim()), fact('Expected', dmy(pk.shipment.expected))] : [])],
   cols: [{ key: 'no', label: '#', optional: true }, { key: 'item', label: 'Item', ar: AR.Item }, { key: 'qty', label: 'Qty', ar: AR.Qty, num: true }], details: ITEM_DETAILS,
-  rows: pk.lines.map((l, i) => { const it = d.items.find(x => x.sku === l.sku); return { line: l.sku, cells: { no: String(i + 1), item: it?.name ?? l.sku, qty: `${l.qty} ${it?.uom ?? ''}` }, notes: itemNotes(it, l.sku, d.salesOrders.find(x => x.id === pk.soId)?.lines.find(x => x.sku === l.sku)?.desc) } }),
+  rows: pk.lines.map((l, i) => { const it = d.items.find(x => x.sku === l.sku); return { line: l.sku, ...itemPic(it), cells: { no: String(i + 1), item: it?.name ?? l.sku, qty: `${l.qty} ${it?.uom ?? ''}` }, notes: itemNotes(it, l.sku, d.salesOrders.find(x => x.id === pk.soId)?.lines.find(x => x.sku === l.sku)?.desc) } }),
   totals: [], message: pk.notes, signatures: [fact('Prepared by', ''), fact('Received by (name, signature, date)', '')] }) })
 export const packageSlipHtml = (d: Data, pk: SlipPackage) => viewHtml(d, packageSlipView(pk))

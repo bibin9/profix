@@ -1,3 +1,4 @@
+import { docPictures } from '../components/ItemPicture'
 import { unitBarcodes } from '../lib/barcodes'
 import { DocNotes } from '../components/DocNotes'
 import { Packs } from '../components/Packs'
@@ -538,7 +539,7 @@ export function TransferView({ id }: { id: string }) {
             {t.receipts.map(r => <li key={r.id}>{tx('Received')} · {r.no}<small>{fmtDate(r.date)} · {r.lines.map(l => `${l.qty} ${l.sku}`).join(', ')}</small></li>)}
           </ul>
         </AsideBlock>
-      </>}
+      {docPictures(idx, t.lines)}</>}
       footer={<Actions>
         {t.status === 'Draft' && may('dispatch') && <Btn perm={['inventory', 'post']} variant="primary" icon={<Send size={16} />} disabled={busy} data-testid="transfer-dispatch" onClick={() => server
           ? void serverAct(() => submitTransferOnServer(t.id), r => r.waiting ? `${t.no}: ${r.waiting}` : `${t.no} dispatched. ${from.name} reduced; stock is in transit to ${to.name}.`)
@@ -845,7 +846,7 @@ export function POView({ id, draft }: { id: string; draft?: DraftEdit }) {
           {showBilled && !po.cancelled && poAll > 0 && <AsideRow label="Billed so far"><span data-testid="po-billed-pct">{Math.round(poBilled / poAll * 100)}%</span></AsideRow>}
           {showBilled && !po.cancelled && poAll > 0 && <AsideRow label="Left to bill (before VAT)"><span data-testid="po-left-to-bill">{fmtAED(round2(poAll - poBilled))}</span></AsideRow>}
         </AsideBlock>
-      </>} subtitle={<><ProfileLink type="suppliers" id={po.supplierId} /></>}
+      {docPictures(idx, po.lines)}</>} subtitle={<><ProfileLink type="suppliers" id={po.supplierId} /></>}
       footer={canReceive || canReturn || isDraft || combinable.length > 0 || billNow || payAdvanceNow ? <Actions>{payAdvanceNow && <Btn perm={['finance', 'post']} icon={<Banknote size={16} />} disabled={busy} onClick={() => openDrawer({ kind: 'order-advance', side: 'po', id: po.id, keep: true })} data-testid="po-pay-advance">Pay advance</Btn>}{billNow && <Btn perm={['finance', 'create']} variant={next === 'bill' ? 'primary' : undefined} icon={<FileText size={16} />} onClick={() => openDrawer({ kind: 'bill-new', poId: po.id })} data-testid="po-bill">Record supplier bill</Btn>}{combinable.length > 0 && can('procurement', 'post') && <Btn icon={<PackageCheck size={16} />} disabled={busy} data-testid="po-receive-multi" onClick={() => openDrawer({ kind: 'grn-multi', poId: po.id })}>{tf('Receive with {n} other order(s)', { n: combinable.length })}</Btn>}{isDraft && <>{!heldForApproval(po.proc, 'confirm') && <Btn perm={['procurement', 'create']} variant="primary" icon={<Send size={16} />} disabled={busy} data-testid="po-confirm" onClick={() => void serverAct(() => submitPOOnServer(po.id), r => r.waiting ? `${po.no}: ${r.waiting}` : `Purchase order ${po.no} submitted and issued. Receive the goods when they arrive.`)}>Submit</Btn>}<Btn perm={['procurement', 'create']} variant="ghost" disabled={busy} data-testid="po-cancel" onClick={() => void serverAct(() => cancelPOOnServer(po.id), r => `Purchase order ${r.docNo} cancelled.`)}>Cancel order</Btn></>}{canReceive && <Btn perm={['procurement', 'post']} variant={next === 'receive' ? 'primary' : undefined} icon={<PackageCheck size={16} />} disabled={busy} data-testid="po-receive" onClick={() => { if (server) { setReviewing(true); return } if (act(d => { receivePO(d, po.id, po.lines.map(l => ({ sku: l.sku, qty: q(l.sku, l.qty - l.received) }))); audit(d, user.id, po.id, po.no, 'Goods received', po.receipts.at(-1)?.no) }, `Goods received into ${idx.whs.get(po.wh)?.name}.`)) setRec({}) }}>Receive goods</Btn>}
         {canReturn && <Btn perm={['procurement', 'post']} variant="ghost" icon={<Undo2 size={16} />} onClick={() => openDrawer({ kind: 'prn-new', poId: po.id })} data-testid="po-return">Return goods</Btn>}</Actions> : undefined}>
       <WorkflowBar doctype="po" id={po.id} />
@@ -1493,7 +1494,7 @@ export function SOView({ id, draft }: { id: string; draft?: DraftEdit }) {
           {invs.length > 0 && <AsideRow label={invs.length > 1 ? 'Invoices' : 'Invoice'}><span data-testid="so-amounts-invoices">{invs.map((inv, i) => <span key={inv.id}>{i ? ', ' : ''}<button className="link" onClick={() => openDrawer({ kind: 'invoice', id: inv.id })}>{inv.no}</button></span>)}</span></AsideRow>}
           {invs.length > 0 && <AsideRow label="Balance due">{fmtAED(bal)}</AsideRow>}
         </AsideBlock>
-      </>} subtitle={<><ProfileLink type="customers" id={so.customerId} /></>}
+      {docPictures(idx, so.lines)}</>} subtitle={<><ProfileLink type="customers" id={so.customerId} /></>}
       // UAT 11 Dec: at most three steps in view; the delivery and invoice steps stay in view, the rest go under More
       footer={<SOFootActions so={so} first={[
         // 20 Dec (client): a saved order is a draft; Submit confirms it (stock held, credit check), through the approval flow where one applies
@@ -1663,7 +1664,7 @@ export function InvoiceView({ id, draft }: { id: string; draft?: DraftEdit }) {
           <p className="muted small">{tx('Credits the sale in Salesman Reports.')}</p>
         </AsideBlock>}
         {server && ccOf && <AsideBlock title="Cost centre"><CostCentreShown cc={ccOf.costCentre} items={ccOf.lines.map(l => ({ sku: l.sku, qty: Number(l.qty), ...(l.costCentre ? { cc: l.costCentre } : {}) }))} testid="inv-cc-view" /></AsideBlock>}
-        {inv.saleType === 'cash' && <AsideBlock title="Sale type"><span data-testid="inv-sale-type-view"><b>{tx('Cash sale')}</b>, {tf('due {date}', { date: fmtDate(inv.dueDate) })}</span><p className="muted small">{tx('Followed up on Sales › Cash Sales Collection until the money is in.')}</p></AsideBlock>}</>} subtitle={<><ProfileLink type="customers" id={inv.customerId} /></>}
+        {inv.saleType === 'cash' && <AsideBlock title="Sale type"><span data-testid="inv-sale-type-view"><b>{tx('Cash sale')}</b>, {tf('due {date}', { date: fmtDate(inv.dueDate) })}</span><p className="muted small">{tx('Followed up on Sales › Cash Sales Collection until the money is in.')}</p></AsideBlock>}{docPictures(idx, lines)}</>} subtitle={<><ProfileLink type="customers" id={inv.customerId} /></>}
       footer={<Actions>
         {waiting && !payHold && !waits.some(d => d.docType === 'delivery') && <Btn perm={['sales', 'post']} variant={next === 'deliver' ? 'primary' : undefined} icon={<Truck size={16} />} onClick={sendDn} data-testid="inv-deliver">Create delivery note</Btn>}
         {canPay && !payOpen && <Btn perm={['finance', 'post']} variant={next === 'pay' ? 'primary' : undefined} icon={<Banknote size={16} />} onClick={toPay} data-testid="inv-receive">Receive payment</Btn>}

@@ -1,3 +1,4 @@
+import { docPictures } from '../components/ItemPicture'
 import { CostCentreField, saleCc } from '../components/CostCentreField'
 import { DocNotes } from '../components/DocNotes'
 import { Packs } from '../components/Packs'
@@ -307,7 +308,7 @@ export function GRNView({ id, draft }: { id: string; draft?: DraftEdit }) {
     r => `Bill ${r.docNo} posted for ${fmtAED(Number(r.total))}.${advancesTaken(r.advances)}`).then(r => { if (r && draft?.amend) { openDrawer({ kind: 'bill', id: r.id }, true); return } if (r) { setRef(''); setQty({}); setPrice({}) } })
   const amend = !!draft?.amend // its posted bill, opened again with Edit: only the bill's form, without the receipt's own buttons
   return (
-    <Drawer wide top={amend ? undefined : <Btn icon={<Eye size={16} />} onClick={() => printView(idx.data, goodsReceiptView(g))} data-testid="grn-print">{tx('Preview / PDF')}</Btn>} del={amend ? undefined : { type: 'goods_receipt', id: g.id }} title={amend ? draftTitle(draft, 'supplier bill', '') : <>{g.no} <span data-testid="grn-status"><StatusBadge status={grnBilling(idx.data.grns ?? [], idx.data.pos).get(g.id) ?? 'Received'} /></span></>} subtitle={<><ProfileLink type="suppliers" id={g.supplierId} /></>}
+    <Drawer wide linesWide aside={docPictures(idx, g.lines)} top={amend ? undefined : <Btn icon={<Eye size={16} />} onClick={() => printView(idx.data, goodsReceiptView(g))} data-testid="grn-print">{tx('Preview / PDF')}</Btn>} del={amend ? undefined : { type: 'goods_receipt', id: g.id }} title={amend ? draftTitle(draft, 'supplier bill', '') : <>{g.no} <span data-testid="grn-status"><StatusBadge status={grnBilling(idx.data.grns ?? [], idx.data.pos).get(g.id) ?? 'Received'} /></span></>} subtitle={<><ProfileLink type="suppliers" id={g.supplierId} /></>}
       // the same progress steps as the other panels (problem 29); UAT 11 Dec: the purchase chain's one stepper (Order, Receipt, Bill, Payment)
       head={<PurchaseChain here="receipt" facts={[['Received on', fmtDate(g.date)], ['Warehouse', idx.whs.get(g.wh)?.name], [g.orders ? 'Purchase orders' : 'Purchase order', g.orders ? <span data-testid="grn-orders">{g.orders.map((o, i) => <span key={o.id}>{i ? ', ' : ''}<button className="link" onClick={() => openDrawer({ kind: 'po', id: o.id })}>{o.docNo}</button></span>)}</span> : po ? po.no : 'None: received without an order'], ['Supplier delivery note', g.deliveryNote || '-']]} receiptId={g.id} poId={po?.id} billable={billable.length > 0} testid="grn-steps" />}
       // BRD v1.2, BR-55: from the goods receipt straight to its supplier bill, while any of its order goods are still to bill (the
