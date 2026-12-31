@@ -616,8 +616,10 @@ export async function procurementRoutes(app: FastifyInstance) {
   app.get('/scorecards', async req => {
     const p = me(req)
     requirePerm(p, 'procurement', 'view')
-    const q = z.object({ days: z.coerce.number().int().min(7).max(1095).default(365) }).parse(req.query)
-    const to = today(), from = addDays(to, -q.days)
+    // 31 Dec: or a From and To of the user's own
+    const q = z.object({ days: z.coerce.number().int().min(7).max(1095).default(365), from: dateStr.optional(), to: dateStr.optional() }).parse(req.query)
+    if (q.from && q.to && q.from > q.to) throw badRequest('The From date is after the To date.')
+    const to = q.to ?? today(), from = q.from ?? addDays(to, -q.days)
     const br = branchesOf(p)
     return withCompany(db, p.companyId, async tx => {
       const pos = (await tx.query<{ id: string; supplier_id: string; name: string; expected: string | null; date: string }>(

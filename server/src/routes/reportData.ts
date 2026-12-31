@@ -60,7 +60,7 @@ export async function reportDataRoutes(app: FastifyInstance) {
     if (!can(p, 'finance', 'view') && !can(p, 'sales', 'view')) throw forbidden('Your role cannot see receipts.')
     const q = range.extend({ customerId: z.string().optional(), ...since.shape }).parse(req.query)
     const select = (more = '') =>
-      `SELECT r.id, r.doc_no AS "docNo", r.doc_date AS date, r.customer_id AS "customerId", r.bank_account AS "bankAccount", r.amount, r.advance, r.reference, r.branch_id AS "branchId", r.currency, r.fx_rate AS "fxRate", round(r.fx_amount, GREATEST(2, scale(trim_scale(r.fx_amount)))) AS "fxAmount", r.fx_diff AS "fxDiff", EXISTS (SELECT 1 FROM settlement_reversal x WHERE x.company_id=r.company_id AND x.source_id=r.id) AS reversed,
+      `SELECT r.id, r.doc_no AS "docNo", r.doc_date AS date, r.customer_id AS "customerId", r.bank_account AS "bankAccount", r.amount, r.advance, r.reference, r.pay_method AS "payMethod", r.branch_id AS "branchId", r.currency, r.fx_rate AS "fxRate", round(r.fx_amount, GREATEST(2, scale(trim_scale(r.fx_amount)))) AS "fxAmount", r.fx_diff AS "fxDiff", EXISTS (SELECT 1 FROM settlement_reversal x WHERE x.company_id=r.company_id AND x.source_id=r.id) AS reversed,
               COALESCE((SELECT json_agg(json_build_object('invoiceId', a.invoice_id, 'amount', a.amount)) FROM customer_receipt_allocation a
                          WHERE a.company_id=r.company_id AND a.receipt_id=r.id), '[]'::json) AS allocations
          FROM customer_receipt r

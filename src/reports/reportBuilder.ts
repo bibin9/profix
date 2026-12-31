@@ -26,9 +26,15 @@ export interface Field { key: string; label: string; type?: FieldType; /** A rat
   /** Stock cost, or worked out from it: left out for a role that may not see cost, as everywhere else (lib/costAccess). */ cost?: boolean
   /** The items or brands on a document, joined in one text: to filter by and to show, not to group by. */ joined?: boolean }
 export type Row = Record<string, any>
+/** The dates a report was asked for, and the columns it shows. */
+export interface ReportDates { from?: string; to?: string; columns?: string[] }
+const within = (d: string | undefined, s?: ReportDates) => (!s?.from || (d ?? '') >= s.from) && (!s?.to || (!!d && d <= s.to))
 export interface Source {
   id: string; label: string; module: ModuleId; doc: string; dateField?: string
-  fields: Field[]; defaults: string[]; rows: (idx: Index) => Row[]
+  fields: Field[]; defaults: string[]; rows: (idx: Index, dates?: ReportDates) => Row[]
+  /** 31 Dec ("Date range in all report"): records with no date of their own still answer to dates. 'range': their figures, or the
+   *  records, are those of the period; 'asOf': they are shown as they stood at the end of one day. `periodNote` says which. */
+  period?: 'range' | 'asOf'; periodNote?: string
   /** The list it reads holds only the newest documents (lib/types NewestList): the report says so when there are more. */
   newest?: import('../lib/types').NewestList
 }
@@ -45,6 +51,7 @@ const C = (key: string, label: string, type?: FieldType, noSum?: boolean): Field
 const F = (key: string, label: string, type?: FieldType, noSum?: boolean): Field => ({ key, label, type, ...(noSum ? { noSum } : {}) })
 /** Available or back order over several records of the stock balance: each item netted over its warehouses, as its own page does (client, 26 Dec). */
 const nettedStock = (k: 'available' | 'backOrder') => (rows: Row[]) => {
+  if (rows.some(r => r[k] === null)) return 0 // stock of a past day: what was reserved then is not kept
   const by = new Map<string, { onHand: number; committed: number }[]>()
   for (const r of rows) { const x = { onHand: Number(r.qty) || 0, committed: Number(r.reserved) || 0 }, a = by.get(r.sku); if (a) a.push(x); else by.set(r.sku, [x]) }
   return [...by.values()].reduce((s, x) => s + stockTotal(x)[k], 0)
@@ -58,11 +65,11 @@ export function salesCtx(idx: Index) {
   const cash = new Set(d.accounts.filter(a => a.bank && /cash|till/i.test(a.name)).map(a => a.code))
   const paidCash = new Map<string, number>()
   const invById = byId(d.invoices)
-  for (const p of d.payments) if (p.kind === 'receipt' && cash.has(p.bankAccount)) for (const a of p.allocations) { const inv = invById.get(a.docId); if (inv && p.date === inv.date) paidCash.set(a.docId, (paidCash.get(a.docId) ?? 0) + a.amount) }
+  for (const p of d.payments) if (p.kind === 'receipt' && (p.method ? p.method === 'cash' : cash.has(p.bankAccount))) for (const a of p.allocations) { const inv = invById.get(a.docId); if (inv && p.date === inv.date) paidCash.set(a.docId, (paidCash.get(a.docId) ?? 0) + a.amount) }
   // server invoices: paid on the day into a card account (card terminal, card settlements) is a card sale
   const card = new Set(d.accounts.filter(a => a.bank && /card|terminal|network/i.test(a.name)).map(a => a.code))
   const paidCard = new Map<string, number>()
-  if (card.size) for (const p of d.payments) if (p.kind === 'receipt' && card.has(p.bankAccount)) for (const a of p.allocations) { const inv = invById.get(a.docId); if (inv?.saleType && p.date === inv.date) paidCard.set(a.docId, (paidCard.get(a.docId) ?? 0) + a.amount) }
+  for (const p of d.payments) if (p.kind === 'receipt' && (p.method ? p.method === 'card' : card.has(p.bankAccount))) for (const a of p.allocations) { const inv = invById.get(a.docId); if (inv?.saleType && p.date === inv.date) paidCard.set(a.docId, (paidCard.get(a.docId) ?? 0) + a.amount) }
   const sm = new Map((d.salesmen ?? []).map(s => [s.id, s]))
   const head = (inv: Invoice) => {
     const p = pos.get(inv.id); const c = idx.customers.get(inv.customerId); const br = idx.branches.get(inv.branchId)
@@ -76,7 +83,7 @@ export function salesCtx(idx: Index) {
 /** What the customer decided on a quotation, in the three words a sales manager asks for. A version that was revised is replaced by its next one. */
 const QUOTE_DECISION: Record<string, string> = { Accepted: 'Approved', Declined: 'Rejected', Expired: 'Rejected', Revised: 'Replaced by a new version', Draft: 'Pending', 'Awaiting approval': 'Pending', 'Ready to send': 'Pending', Sent: 'Pending' }
 /** The day each item last sold, from every invoice held. */
-const lastSoldOf = (idx: Index) => { const m = new Map<string, string>(); for (const i of idx.data.invoices) for (const l of invoiceLines(idx.data, i)) if (i.date > (m.get(l.sku) ?? '')) m.set(l.sku, i.date); return m }
+const lastSoldOf = (idx: Index, upTo = '') => { const m = new Map<string, string>(); for (const i of idx.data.invoices) if (!upTo || i.date <= upTo) for (const l of invoiceLines(idx.data, i)) if (i.date > (m.get(l.sku) ?? '')) m.set(l.sku, i.date); return m }
 
 /** The items and brands on a document, so an invoice, bill or quotation can be found by what is on it (29 Dec, Delmon). */
 const WITH_ITEMS: Field[] = [{ key: 'items', label: 'Items', joined: true }, { key: 'brands', label: 'Brands', joined: true }]
@@ -208,18 +215,19 @@ export const SOURCES: Source[] = [
       owner: idx.data.users.find(u => u.id === e.owner)?.name ?? e.owner, value: round2(e.lines.reduce((s, l) => s + l.qty * l.price, 0)), status: e.status, lostReason: e.lostReason ?? '' })),
   },
   {
-    id: 'stock-balance', label: 'Stock balance', module: 'inventory', doc: 'Bin',
+    id: 'stock-balance', label: 'Stock balance', module: 'inventory', doc: 'Bin', period: 'asOf', periodNote: 'Quantity and value on hand are as they stood at the end of this day. Reserved, available and back order are only known for today.',
     fields: [F('sku', 'SKU'), F('item', 'Item'), F('category', 'Category'), F('group', 'Stock group'), F('uom', 'Unit'), F('branch', 'Branch'), F('warehouse', 'Warehouse'), F('brand', 'Brand'),
       F('qty', 'On hand', 'qty'), F('reserved', 'Reserved', 'qty'), { ...F('available', 'Available', 'qty'), totalOf: nettedStock('available') }, { ...F('backOrder', 'Back order', 'qty'), totalOf: nettedStock('backOrder') }, F('reorder', 'Reorder level', 'qty'), C('avg', 'Valuation rate', 'rate', true), C('value', 'Stock value', 'aed'), F('price', 'Selling price', 'aed'), F('belowReorder', 'Below reorder')],
     defaults: ['sku', 'item', 'warehouse', 'qty', 'reserved', 'available', 'avg', 'value'],
-    rows: idx => {
-      const st = stockAsOf(idx, today()); const out: Row[] = []
+    rows: (idx, dates) => {
+      const past = dates?.to && dates.to < today() ? dates.to : '', day = past || today()
+      const st = stockAsOf(idx, day); const out: Row[] = []
       for (const w of idx.data.warehouses) for (const it of idx.data.items) {
-        const qty = st.get(key(it.sku, w.id)) ?? 0, reserved = idx.reserved.get(key(it.sku, w.id)) ?? 0
+        const qty = st.get(key(it.sku, w.id)) ?? 0, reserved = past ? 0 : idx.reserved.get(key(it.sku, w.id)) ?? 0
         if (!qty && !reserved) continue // sold out and still waited for is a row too, or an item's total would leave those orders out
-        const avg = avgCostAsOf(idx, it.sku, today())
+        const avg = avgCostAsOf(idx, it.sku, day)
         out.push({ _id: key(it.sku, w.id), _open: { kind: 'item', sku: it.sku }, sku: it.sku, item: it.name, category: it.category, brand: it.brand ?? '', group: it.group, uom: it.uom, branch: idx.branches.get(w.branchId)?.name, warehouse: w.name,
-          qty: notBelowZero(qty), reserved, available: notBelowZero(qty - reserved), backOrder: notBelowZero(reserved - notBelowZero(qty)), reorder: it.reorderLevel, avg, value: round2(qty * avg), price: it.price, belowReorder: qty - reserved < it.reorderLevel ? 'Yes' : 'No' })
+          qty: notBelowZero(qty), ...(past ? { reserved: null, available: null, backOrder: null } : { reserved, available: notBelowZero(qty - reserved), backOrder: notBelowZero(reserved - notBelowZero(qty)) }), reorder: it.reorderLevel, avg, value: round2(qty * avg), price: it.price, belowReorder: past ? '' : qty - reserved < it.reorderLevel ? 'Yes' : 'No' })
       }
       return out
     },
@@ -290,38 +298,39 @@ export const SOURCES: Source[] = [
     },
   },
   {
-    id: 'customers', label: 'Customers', module: 'crm', doc: 'Customer',
+    id: 'customers', label: 'Customers', module: 'crm', doc: 'Customer', period: 'range', periodNote: 'Only invoices dated in this period are counted, with what has been paid on them so far.',
     fields: [F('code', 'Code'), F('name', 'Customer'), F('city', 'City'), F('businessType', 'Business type'), F('customerType', 'Customer type'), F('trn', 'TRN'), F('stage', 'Stage'), F('creditDays', 'Credit days', 'num'), F('invoiced', 'Invoiced', 'aed'), F('outstanding', 'Outstanding', 'aed'), F('overdue', 'Overdue', 'aed'), F('invoices', 'Invoices', 'num'), F('lastInvoice', 'Last invoice', 'date'), F('creditLimit', 'Credit limit', 'aed'), F('available', 'Credit available', 'aed'), F('priceList', 'Price list')],
     defaults: ['code', 'name', 'city', 'invoiced', 'outstanding', 'overdue'],
-    rows: idx => idx.data.customers.map(c => {
-      const inv = idx.data.invoices.filter(i => i.customerId === c.id)
+    rows: (idx, dates) => idx.data.customers.map(c => {
+      const inv = idx.data.invoices.filter(i => i.customerId === c.id && within(i.date, dates))
       return { _id: c.id, _open: { kind: 'party', type: 'customers', id: c.id }, code: c.code, name: c.name, city: c.city, businessType: c.category ?? '', customerType: c.customerType ?? '', trn: c.trn, stage: c.stage ?? 'Customer', creditDays: c.creditDays,
         invoiced: round2(inv.reduce((s, i) => s + i.total, 0)), outstanding: round2(inv.reduce((s, i) => s + invoiceBalance(i), 0)), overdue: round2(inv.filter(i => i.dueDate < today()).reduce((s, i) => s + invoiceBalance(i), 0)),
         invoices: inv.length, lastInvoice: inv.map(i => i.date).sort().pop() ?? '', creditLimit: c.creditLimit ?? 0, available: c.creditLimit ? round2(c.creditLimit - customerExposure(idx.data, c.id)) : 0, priceList: customerPriceList(idx.data, c.id)?.list.name ?? 'Standard selling' }
     }),
   },
   {
-    id: 'suppliers', label: 'Suppliers', module: 'crm', doc: 'Supplier',
+    id: 'suppliers', label: 'Suppliers', module: 'crm', doc: 'Supplier', period: 'range', periodNote: 'Only orders and bills dated in this period are counted, with what has been paid on them so far.',
     fields: [F('code', 'Code'), F('name', 'Supplier'), F('city', 'City'), F('trn', 'TRN'), F('creditDays', 'Credit days', 'num'), F('ordered', 'Ordered', 'aed'), F('billed', 'Billed', 'aed'), F('outstanding', 'Outstanding', 'aed'), F('orders', 'Orders', 'num')],
     defaults: ['code', 'name', 'city', 'ordered', 'billed', 'outstanding'],
-    rows: idx => idx.data.suppliers.map(s => {
-      const pos = idx.data.pos.filter(p => p.supplierId === s.id); const bills = idx.data.bills.filter(b => b.supplierId === s.id)
+    rows: (idx, dates) => idx.data.suppliers.map(s => {
+      const pos = idx.data.pos.filter(p => p.supplierId === s.id && within(p.date, dates)); const bills = idx.data.bills.filter(b => b.supplierId === s.id && within(b.date, dates))
       return { _id: s.id, _open: { kind: 'party', type: 'suppliers', id: s.id }, code: s.code, name: s.name, city: s.city, trn: s.trn, creditDays: s.creditDays,
         ordered: round2(pos.reduce((t, p) => t + p.lines.reduce((u, l) => u + l.qty * l.cost, 0), 0)), billed: round2(bills.reduce((t, b) => t + b.total, 0)), outstanding: round2(bills.reduce((t, b) => t + billBalance(b), 0)), orders: pos.length }
     }),
   },
   {
-    id: 'items', label: 'Items and prices', module: 'inventory', doc: 'Item',
+    id: 'items', label: 'Items and prices', module: 'inventory', doc: 'Item', period: 'asOf', periodNote: 'Stock, stock value and last sale are as they stood at the end of this day. Prices are today\'s.',
     fields: [F('sku', 'SKU'), F('name', 'Item'), F('barcode', 'Barcode'), F('category', 'Category'), F('group', 'Stock group'), F('uom', 'Unit'), C('cost', 'Standard cost', 'aed'), F('brand', 'Brand'), F('price', 'Selling price', 'aed'), C('markup', 'Margin %', 'pct'), F('reorder', 'Reorder level', 'qty'), F('onHand', 'On hand, all', 'qty'), F('stocked', 'Kept in stock'), F('lastSold', 'Last sold', 'date'), F('idleDays', 'Days without a sale', 'num', true), C('stockValue', 'Stock value', 'aed')],
     defaults: ['sku', 'name', 'category', 'cost', 'price', 'markup', 'onHand'],
-    rows: idx => {
-      const sold = lastSoldOf(idx), since = new Map<string, string>(), st = stockAsOf(idx, today())
+    rows: (idx, dates) => {
+      const past = dates?.to && dates.to < today() ? dates.to : '', day = past || today()
+      const sold = lastSoldOf(idx, past), since = new Map<string, string>(), st = stockAsOf(idx, day)
       for (const m of idx.sorted) if (m.qty > 0 && !since.has(m.sku)) since.set(m.sku, m.date)
       return idx.data.items.map(i => {
-        const last = sold.get(i.sku) ?? '', from = last || since.get(i.sku) || '', avg = avgCostAsOf(idx, i.sku, today())
+        const last = sold.get(i.sku) ?? '', from = last || since.get(i.sku) || '', avg = avgCostAsOf(idx, i.sku, day)
         return { _id: i.sku, _open: { kind: 'item', sku: i.sku }, sku: i.sku, name: i.name, barcode: i.barcode, category: i.category, brand: i.brand ?? '', group: i.group, uom: i.uom, cost: i.costHidden ? null : i.cost, price: i.price,
-          markup: i.costHidden ? null : i.price ? (i.price - i.cost) / i.price : 0, reorder: i.reorderLevel, onHand: idx.data.warehouses.reduce((s, w) => s + notBelowZero(idx.balance.get(key(i.sku, w.id)) ?? 0), 0),
-          stocked: i.kind || i.hasVariants ? 'No' : 'Yes', lastSold: last, idleDays: from ? Math.max(0, daysBetween(from, today())) : 0,
+          markup: i.costHidden ? null : i.price ? (i.price - i.cost) / i.price : 0, reorder: i.reorderLevel, onHand: idx.data.warehouses.reduce((s, w) => s + notBelowZero((past ? st : idx.balance).get(key(i.sku, w.id)) ?? 0), 0),
+          stocked: i.kind || i.hasVariants ? 'No' : 'Yes', lastSold: last, idleDays: from ? Math.max(0, daysBetween(from, day)) : 0,
           stockValue: round2(idx.data.warehouses.reduce((s, w) => s + round2((st.get(key(i.sku, w.id)) ?? 0) * avg), 0)) }
       })
     },
@@ -334,11 +343,11 @@ export const SOURCES: Source[] = [
       sku: l.sku, item: idx.items.get(l.sku)?.name, qty: l.qty, viaTransfer: l.viaTransfer, viaPurchase: l.viaPurchase, pending: l.qty - l.viaTransfer - l.viaPurchase, status: m.status }))),
   },
   {
-    id: 'employees', label: 'Employees', module: 'hr', doc: 'Employee',
+    id: 'employees', label: 'Employees', module: 'hr', doc: 'Employee', period: 'range', periodNote: 'Employees whose visa or Emirates ID expires in this period, or who joined in it when the report does not show expiry dates.',
     fields: [F('no', 'Employee'), F('name', 'Name'), F('nationality', 'Nationality'), F('department', 'Department'), F('designation', 'Designation'), F('branch', 'Branch'), F('joinDate', 'Joined', 'date'), F('years', 'Years of service', 'num'), F('status', 'Status'),
       F('basic', 'Basic', 'aed'), F('gross', 'Monthly gross', 'aed'), F('leaveBalance', 'Leave balance (days)', 'num'), F('visaExpiry', 'Visa expiry', 'date'), F('eidExpiry', 'Emirates ID expiry', 'date'), F('advance', 'Advance outstanding', 'aed')],
     defaults: ['no', 'name', 'department', 'designation', 'branch', 'gross', 'leaveBalance', 'visaExpiry'],
-    rows: idx => idx.data.employees.map(e => ({ _id: e.id, _open: { kind: 'employee', id: e.id }, no: e.no, name: e.name, nationality: e.nationality, department: e.department, designation: e.designation, branch: idx.branches.get(e.branchId)?.name,
+    rows: (idx, dates) => idx.data.employees.filter(e => !dates?.from && !dates?.to || (dates.columns?.some(k => k === 'visaExpiry' || k === 'eidExpiry') && !dates.columns.includes('joinDate') ? within(e.visaExpiry || undefined, dates) && !!e.visaExpiry || within(e.eidExpiry || undefined, dates) && !!e.eidExpiry : within(e.joinDate, dates))).map(e => ({ _id: e.id, _open: { kind: 'employee', id: e.id }, no: e.no, name: e.name, nationality: e.nationality, department: e.department, designation: e.designation, branch: idx.branches.get(e.branchId)?.name,
       joinDate: e.joinDate, years: round2(daysBetween(e.joinDate, today()) / 365), status: e.status, basic: e.basic, gross: e.basic + e.housing + e.transport + e.other, leaveBalance: e.leaveBalance, visaExpiry: e.visaExpiry, eidExpiry: e.eidExpiry, advance: e.advance })),
   },
   {
@@ -513,7 +522,7 @@ function compareDates(spec: BuilderSpec, rows: Row[], df: string) {
 export function runSpec(idx: Index, spec: BuilderSpec): BuilderOut {
   const src = sourceFor(idx, spec.source)!
   const fmap = new Map(src.fields.map(f => [f.key, f]))
-  let rows = src.rows(idx)
+  let rows = src.rows(idx, src.period ? { from: spec.from, to: spec.to, columns: spec.columns } : undefined)
   const df = src.dateField
   const every = rows
   const cmp0 = spec.compare && df && fmap.has(spec.groupBy) && !spec.thenBy?.length && !spec.detail && !spec.pivot && !spec.matrix ? compareDates(spec, every, df) : null

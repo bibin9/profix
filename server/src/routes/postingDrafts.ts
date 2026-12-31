@@ -491,11 +491,17 @@ export async function postingDraftRoutes(app: FastifyInstance) {
       `SELECT n.id FROM delivery_note n JOIN sales_invoice v ON v.company_id=n.company_id AND v.id=$2 WHERE n.company_id=$1 AND (n.posted_at = v.posted_at OR $3)
           AND (n.invoice_id=v.id OR n.id IN (SELECT delivery_id FROM delivery_invoice WHERE company_id=$1 AND invoice_id=$2))`,
       [p.companyId, id, (d?.payload as { deliver?: boolean } | undefined)?.deliver === true])).rows.map(r => r.id)
+    // client 31 Dec: the money a cash sale took on the invoice itself is part of the same posting: it is taken back and
+    // recorded again with the changed invoice. A receipt recorded later is not, and still stops the change.
+    const paidIt = t !== 'sales_invoice' || !(d?.payload as { payment?: unknown } | undefined)?.payment ? [] : (await tx.query<{ id: string }>(
+      `SELECT r.id FROM customer_receipt r JOIN sales_invoice v ON v.company_id=r.company_id AND v.id=$2 WHERE r.company_id=$1 AND r.posted_at = v.posted_at
+          AND EXISTS (SELECT 1 FROM customer_receipt_allocation a WHERE a.company_id=$1 AND a.receipt_id=r.id AND a.invoice_id=$2)
+          AND NOT EXISTS (SELECT 1 FROM settlement_reversal x WHERE x.company_id=$1 AND x.source_id=r.id)`, [p.companyId, id])).rows.map(r => r.id)
     const row = (await tx.query<{ doc_no: string; date: string }>(`SELECT doc_no, to_char(doc_date,'YYYY-MM-DD') AS date FROM ${SPECS[t].table} WHERE company_id=$1 AND id=$2`, [p.companyId, id])).rows[0]
     if (!row) throw notFound(SPECS[t].label)
     // no form was kept with it (posted before drafts, or with the draft switched off): it is written again from the document
     const formless = !d || noForm(d) || !Object.keys((d.form ?? {}) as object).length
-    return { t, d, formless, withIt, no: row.doc_no, date: row.date }
+    return { t, d, formless, withIt, again: [...withIt, ...paidIt], no: row.doc_no, date: row.date }
   }
   /** a goods receipt whose order goods are already on a supplier bill: at another quantity the bill would say more than came in */
   const billedAlready = async (tx: Tx, p: Principal, t: string, id: string): Promise<{ text: string; no?: string }[]> => {
@@ -512,7 +518,7 @@ export async function postingDraftRoutes(app: FastifyInstance) {
     const { type, id } = req.params as { type: string; id: string }
     return withCompany(app.db, p.companyId, async tx => {
       const b = await amendBase(tx, p, type, id)
-      const x = await postedPlan(tx, p, b.t, id, b.withIt)
+      const x = await postedPlan(tx, p, b.t, id, b.again)
       // only what stops the change and not the delete is said here; x.problems stop both, and Delete says them (own)
       const made = b.formless && !x.problems.length ? await rebuildForm(tx, p.companyId, b.t, id) : null
       const own = [...await billedAlready(tx, p, b.t, id), ...(made && 'why' in made ? [{ text: made.why }] : []),
@@ -530,7 +536,7 @@ export async function postingDraftRoutes(app: FastifyInstance) {
       await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`chain-delete|${p.companyId}`])
       const b = await amendBase(tx, p, type, id)
       if (!b.formless) return { draftId: b.d!.id }
-      const x = await postedPlan(tx, p, b.t, id, b.withIt)
+      const x = await postedPlan(tx, p, b.t, id, b.again)
       if (x.problems.length) throw conflict(`It cannot be changed: ${x.problems.map(q => q.text).join(' ')}`)
       const m = await rebuildForm(tx, p.companyId, b.t, id)
       if ('why' in m) throw conflict(m.why)
@@ -556,7 +562,7 @@ export async function postingDraftRoutes(app: FastifyInstance) {
     if (!order && !kept.multi) return undefined
     const m = await rebuildForm(tx, p.companyId, t, id)
     if ('why' in m) return undefined
-    if (order) return m.form.from !== 'so' ? undefined : { ...m.form, inv: { ...(m.form.inv as object), adv: kept.inv?.adv ?? kept.review?.adv, dn: kept.inv?.dn } }
+    if (order) return m.form.from !== 'so' ? undefined : { ...m.form, inv: { ...(m.form.inv as object), adv: kept.inv?.adv ?? kept.review?.adv, sale: kept.inv?.sale ?? kept.review?.sale, dn: kept.inv?.dn } }
     return !m.form.multi ? undefined : { ...kept, picked: m.form.picked, qty: m.form.qty, offLines: m.form.offLines, ...(m.form.batches ? { batches: m.form.batches } : {}) }
   }
   const AS_REVERSED = [/^\/sales-orders\/open-lines\?/, /^\/goods-receipts\/open-lines\?/, /^\/sales-invoices\/usable-advances\?/, /^\/stock\/batches\?/, new RegExp(`^/(sales-invoices|purchase-orders)/${ID}$`)]
@@ -575,7 +581,7 @@ export async function postingDraftRoutes(app: FastifyInstance) {
       await withCompany(app.db, p.companyId, async tx => {
         await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`chain-delete|${p.companyId}`])
         const b = await amendBase(tx, p, type, id)
-        const x = await postedPlan(tx, p, b.t, id, b.withIt)
+        const x = await postedPlan(tx, p, b.t, id, b.again)
         if (x.problems.length) throw conflict(`It cannot be amended: ${x.problems.map(q => q.text).join(' ')}`)
         const form = path === undefined ? await asPosted(tx, p, b.t, id, b.d?.form) : undefined
         await removeDocs(tx, p, b.t, id, x, 'Read for its form', req.ip, 'posted_amend')
@@ -611,7 +617,7 @@ export async function postingDraftRoutes(app: FastifyInstance) {
       const dt = typeOf(b.d.doc_type)
       if (body.docType !== b.d.doc_type) throw badRequest('The amended document must be the same kind of document.')
       checkPath(dt, body.path)
-      const x = await postedPlan(tx, p, b.t, id, b.withIt)
+      const x = await postedPlan(tx, p, b.t, id, b.again)
       if (x.problems.length) throw conflict(`It cannot be amended: ${x.problems.map(q => q.text).join(' ')}`)
       const billed = await billedAlready(tx, p, b.t, id)
       if (billed.length) throw conflict(billed[0]!.text)

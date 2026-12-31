@@ -44,6 +44,7 @@ test('sales: Aisha marks a counter sale as Cash on the new invoice; it is due to
   await addItem(page, 'LED-12')
   await page.getByTestId('qty-LED-12').fill('2')
   await page.getByTestId('inv-sale-type').selectOption('cash')
+  await page.getByTestId('sale-pay-method').selectOption('') // 31 Dec: how it was paid is asked on the invoice; this sale is paid later
   // round 2: the invoice credits the salesman on the form (none when it says Not tagged), so Aisha puts her own name on it
   await expect(page.getByTestId('so-salesman')).toHaveValue('')
   await page.getByTestId('so-salesman').selectOption('aisha')

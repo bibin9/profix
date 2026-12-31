@@ -654,6 +654,8 @@ export interface Payment { id: string; no: string; date: string; kind: PaymentKi
   advance?: number
   /** Server: taken back with a reversal (its status reads Reversed). */
   reversed?: true
+  /** How the customer paid, when the receipt says (a cash sale paid on its invoice, 31 Dec). */
+  method?: 'bank_transfer' | 'cheque' | 'card' | 'cash' | 'other'
   /** Paid or received in a foreign currency: amount in that currency, the rate on the day, and the realised exchange difference (AED, + = gain). */
   fx?: { currency: string; rate: number; amount: number; diff: number; journalId?: string } }
 export interface ManualJournal { id: string; no: string; date: string; memo: string; lines: { account: string; debit: number; credit: number; cc?: string; /** Server mode: the cost centre the line went to */ costCentre?: string }[]; auto?: boolean; costCentre?: string

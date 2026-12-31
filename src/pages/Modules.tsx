@@ -1,3 +1,5 @@
+import { DateSpan } from '../components/DateSpan'
+import { inSpan } from '../lib/customPeriod'
 import { CommissionDashboard, CommissionPolicies, CommissionTargets, CommissionProcessing, CommissionApprovals, CommissionSettlements, CommissionReports } from './commission'
 import { CrmSettingsPage } from './CrmSettings'
 import { SlideTab, useSlide } from '../components/Slide'
@@ -603,13 +605,16 @@ function Invoices() {
 /* ---------------- Finance ---------------- */
 function Balances() {
   const { idx, openDrawer } = useApp()
+  const [from, setFrom] = useState(''), [to, setTo] = useState('')
   const rows: Row[] = idx.data.customers.map(c => {
-    const inv = idx.data.invoices.filter(i => i.customerId === c.id)
+    const inv = idx.data.invoices.filter(i => i.customerId === c.id && inSpan(i.date, from, to))
     const bal = inv.reduce((s, i) => s + invoiceBalance(i), 0)
     const overdue = inv.filter(i => i.dueDate < today()).reduce((s, i) => s + invoiceBalance(i), 0)
     return { _id: c.id, name: c.name, city: c.city, terms: `${c.creditDays} days`, invoiced: inv.reduce((s, i) => s + i.total, 0), paid: inv.reduce((s, i) => s + i.paid, 0), balance: bal, overdue }
   })
   return <ListPage scope={false} title="Customer Balances" sub="Outstanding balance per customer. See Reports › Receivables Ageing for age buckets." rows={rows} onRow={r => openDrawer({ kind: 'party', type: 'customers', id: r._id })}
+    actions={<DateSpan from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} testid="bal" />}
+    notice={(from || to) && <p className="muted small" data-testid="bal-dates-note">{t('Only invoices dated in this period are counted, with what has been paid on them so far.')}</p>}
     cols={[{ key: 'name', label: 'Customer' }, { key: 'city', label: 'City' }, { key: 'terms', label: 'Terms' }, { key: 'invoiced', label: 'Invoiced', type: 'aed', total: true }, { key: 'paid', label: 'Paid', type: 'aed', total: true }, { key: 'balance', label: 'Balance', type: 'aed', total: true }, { key: 'overdue', label: 'Overdue', type: 'aed', total: true }]} />
 }
 

@@ -1,3 +1,5 @@
+import { DateSpan } from '../components/DateSpan'
+import { inSpan } from '../lib/customPeriod'
 import { WrapSelect } from '../components/MasterSelect'
 import { useMemo, useState } from 'react'
 import { DateSlicer } from '../components/DateSlicer'
@@ -97,8 +99,9 @@ export function PendingDeliveriesPage() {
   const [show, setShow] = useState<Show>('all')
   const [customer, setCustomer] = useState('')
   const all = useMemo(() => pendingDeliveries(d, (sku, wh) => notBelowZero(idx.balance.get(key(sku, wh)) ?? 0), { branch: prefs.branch, asOf: today(), branchesAllowed }), [d, idx.balance, prefs.branch, branchesAllowed])
+  const [from, setFrom] = useState(''), [to, setTo] = useState('')
   const custs = [...new Map(all.map(x => [x.customerId, x.customer])).entries()].sort((a, b) => a[1].localeCompare(b[1]))
-  const base = all.filter(x => !customer || x.customerId === customer)
+  const base = all.filter(x => (!customer || x.customerId === customer) && inSpan(x.date, from, to))
   const rows = base.filter(x => show === 'all' || x.state === show)
   const count = (s: PendingState) => base.filter(x => x.state === s).length
   const orders = new Set(base.map(x => x.soId)).size
@@ -107,7 +110,7 @@ export function PendingDeliveriesPage() {
   return (
     <div>
       <PageHeader title="Pending Deliveries" subtitle={<><ScopeBadge /> <span className="muted">Every confirmed sales order line whose goods have not all gone out yet, oldest first, with the stock on hand in the order's warehouse. Click a line to open the order and deliver it.</span></>}
-        actions={<WrapSelect value={customer} onChange={e => setCustomer(e.target.value)} aria-label={tAttr('Customer')} data-testid="pd-customer" data-rec-kind="customer"><option value="">{t('All customers')}</option>{custs.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</WrapSelect>} />
+        actions={<><DateSpan from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} testid="pd" /><WrapSelect value={customer} onChange={e => setCustomer(e.target.value)} aria-label={tAttr('Customer')} data-testid="pd-customer" data-rec-kind="customer"><option value="">{t('All customers')}</option>{custs.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</WrapSelect></>} />
       <div className="kpis kpis-4">
         <Kpi icon={<Truck size={18} />} label="Still to deliver" value={fmtAED(base.reduce((t, x) => t + x.value, 0))} sub={`${base.length} ${base.length === 1 ? 'line' : 'lines'} on ${orders} ${orders === 1 ? 'order' : 'orders'}`} onClick={() => setShow('all')} testid="pd-kpi-all" />
         <Kpi icon={<PackageCheck size={18} />} label="Ready to send" value={String(count('ready'))} sub="enough stock on hand" tone="green" onClick={() => pick('ready')} testid="pd-kpi-ready" />

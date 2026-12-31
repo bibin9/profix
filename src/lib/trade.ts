@@ -156,9 +156,9 @@ export function purchaseHistory(d: Data, supplierId: string, sku: string): LastR
 }
 export const lastPurchaseRate = (d: Data, supplierId: string, sku: string) => purchaseHistory(d, supplierId, sku)[0]
 /** One row per party and item: the last rate, the one before it, and how often it was traded. */
-export function lastRateTable(d: Data, kind: 'customer' | 'supplier') {
+export function lastRateTable(d: Data, kind: 'customer' | 'supplier', from = '', to = '') {
   const map = new Map<string, LastRate[]>()
-  const add = (party: string, sku: string, r: LastRate) => { const k = `${party}|${sku}`; const a = map.get(k) ?? []; a.push(r); map.set(k, a) }
+  const add = (party: string, sku: string, r: LastRate) => { if ((from && r.date < from) || (to && r.date > to)) return; const k = `${party}|${sku}`; const a = map.get(k) ?? []; a.push(r); map.set(k, a) }
   if (kind === 'customer') { for (const inv of d.invoices) for (const l of invoiceLines(d, inv) as ({ sku: string; qty: number; price: number } & LineDisc)[]) add(inv.customerId, l.sku, { date: inv.date, price: l.price, qty: l.qty, doc: inv.no, docId: inv.id, list: l.list, disc: l.disc }); for (const h of d.salesHistory ?? []) add(h.customerId, h.sku, fromTally(h)) }
   else for (const po of d.pos) for (const l of po.lines) add(po.supplierId, l.sku, { date: po.date, price: l.cost, qty: l.qty, doc: po.no, docId: po.id })
   return [...map].map(([k, rs]) => {
