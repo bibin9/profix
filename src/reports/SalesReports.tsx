@@ -24,12 +24,10 @@ import { usePageExport } from '../lib/exportActions'
 import { ReportViz } from './rx/ReportViz'
 import { RxEmpty } from './rx/RxEmpty'
 import { useOnReportBar } from '../lib/exportActions'
-import { SalesProfitBtn } from '../components/SalesProfitBtn'
+import { SalesProfitBtn, profitViewOf } from '../components/SalesProfitBtn'
 
 // 29 Dec: under the Report Library's own headings, in its order, so a report is found in the same place in both
 const LIST = sectionsOf(SALES_REPORTS, () => 'Selling')
-/** The profitability report opens split the way the sales report on screen is. */
-const PROFIT_VIEW: Record<string, 'item' | 'customer' | 'salesman'> = { item: 'item', sku: 'item', customer: 'customer', salesman: 'salesman' }
 const firstOfYear = () => today().slice(0, 4) + '-01-01'
 
 export function SalesReportsPage() {
@@ -67,7 +65,7 @@ export function SalesReportsPage() {
     <div className="report sales-reports">
       <PageHeader title="Sales Reports" subtitle={<span className="muted">Every sales report in one place. Pick one, choose Detailed or Summary, then filter.</span>}
         actions={<>
-          <SalesProfitBtn view={PROFIT_VIEW[spec.groupBy ?? ''] ?? 'invoice'} from={f.from} to={f.to} />
+          <SalesProfitBtn view={profitViewOf(spec.groupBy)} from={f.from} to={f.to} />
           {exportBtn}
           <Btn icon={<Printer size={16} />} onClick={() => window.print()}>Print</Btn>
           <Btn icon={<Wand2 size={16} />} onClick={() => builderLink(spec)} data-testid="sr-builder">Customise</Btn>
