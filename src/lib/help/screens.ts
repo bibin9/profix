@@ -299,6 +299,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Click a folder, such as Sales, to open it, then click a report.', see: 'The report on the page, with its filters above it.' },
       { do: 'Or type in Search reports, for example overdue or margin.', see: 'Every report that matches, whatever its folder.' },
       { do: 'Click Hide the folders to give the report the whole width. Show the folders brings them back.' },
+      { do: 'On the Sales Register or another sales report, click Sales Profitability beside Preview.', see: 'Gross profit and margin % for the same dates, on the same page. Back returns to the report. Only roles that may see cost have the button.' },
     ] },
     { title: 'Preview and export', clicks: [
       { do: 'Set the filters, then click Preview.', see: 'The report as it will print, with your company name, the period and the total.' },
@@ -340,6 +341,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     ] },
     { title: 'Drill down', clicks: [
       { do: 'Click a bar or a row.', see: 'The invoice lines behind it, with the filter kept. Back returns to the report you came from.' },
+      { do: 'In Gross profit heatmap, choose Branches or Categories.', see: 'Gross profit of every month, from the first month with sales to the last. Items with no category are under No category: click Show these items to find them.' },
       { do: 'Click Export.', see: 'The full filtered result, with the period, filters and definitions.' },
     ] },
   ], mistakes: ['Margin is gross profit ÷ net sales; markup is gross profit ÷ cost. They are different numbers.', 'Lines whose goods have not left stock yet have no cost, so they are kept out of the margin and listed as Not costed yet.'], tips: ['Cost is the cost posted when the goods left stock, never today\'s purchase price.', 'Reports marked needs data show what the books are missing instead of figures.'] },
@@ -989,7 +991,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     { title: 'Read it', clicks: [{ do: 'Set the dates. Click a line to see the entries behind it.' }] },
   ] },
   'finance:cost-centres': { purpose: 'Profit & Loss side by side for each branch, department, project or cost centre.', steps: [
-    { title: 'Compare branches', clicks: [{ do: 'Click Branch, Department, Project or All cost centres, and set the dates.', see: 'One column for each. The columns always add up to the Total, and what has no department or project is under Not assigned.' }, { do: 'Click Export, then Excel, to analyse it.' }] },
+    { title: 'Compare branches', clicks: [{ do: 'Click Branch, Department, Project or All cost centres, and set the dates.', see: 'One column for each. The columns always add up to the Total, and what has none is under No department, No project or No cost centre.' }, { do: 'Click Export, then Excel, to analyse it.' }] },
   ], terms: ['Cost centre'] },
   'finance:group': { purpose: 'For groups with several legal companies: each keeps its own TRN, charges between them raise an invoice and a matching bill, and the consolidated P&L removes them.', steps: [
     { title: 'Charge another company', clicks: [{ do: 'Click Raise charge, choose the two companies, the amount and what it is for.', see: 'An invoice in one and a matching bill in the other.' }] },
@@ -1494,8 +1496,8 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   ], flows: ['claims'] },
   'hr:shifts': { purpose: 'Who works which shift each day.', steps: [
     { title: 'Plan the week', clicks: [
-      { do: 'Click a cell to change someone\'s shift.' },
-      { do: 'Click Copy this week to next week to repeat the pattern.' },
+      { do: 'Choose a shift in someone\'s cell for that day, or Off. It is saved at once.', see: 'You see the people of your branches. A day of approved leave shows On leave and takes no shift.' },
+      { do: 'Click Copy this week to next week to repeat the pattern. Days of leave next week are left out.' },
     ] },
   ] },
   'hr:recruitment': { purpose: 'Hiring a new person: post a job opening with its pay range and skills, collect applicants, and move each one through screening, interview and offer. Hiring them adds them to Employees.', steps: [
@@ -1544,19 +1546,29 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   // ---------- Manufacturing ----------
   'manufacturing:home': home('production', ['make']),
   'manufacturing:boms': { purpose: 'The recipe for each item you make: components, work and the cost of one unit.', steps: [
-    { title: 'Add a recipe', clicks: [{ do: 'Click New BOM, choose the finished item, add each component and quantity, and click Save BOM.' }] },
+    { title: 'Add a recipe', clicks: [
+      { do: 'Click New BOM and choose the finished item and how many the recipe makes.' },
+      { do: 'Add each component and its quantity. If a component is not in the items yet, pick "+ New" in the list: it opens in a popup and is selected here after you save it.' },
+      { do: 'Add the work under Operations, with its minutes and rate per hour, if you want the labour in the cost. Click Save BOM.', see: 'The recipe opens with the cost of one unit. The first recipe of an item is its default.' },
+    ] },
+    { title: 'Use another recipe', clicks: [{ do: 'An item can have more than one. Open the one to use and click Make default.' }] },
   ], flows: ['make'], terms: ['BOM'] },
   'manufacturing:work-orders': { purpose: 'Orders to make items: check materials, request what is short, then book what was made.', steps: [
     { title: 'Make items', clicks: [
-      { do: 'Click New work order, choose item, quantity and date, then Create work order.' },
+      { do: 'Click New work order, choose the recipe, quantity, warehouse and date, then Save. It is a draft: click Edit to change it.' },
+      { do: 'Click Submit to start it.' },
       { do: 'Click Request missing materials if anything is short.' },
-      { do: 'When done, fill in Book production with the quantity made.' },
+      { do: 'When done, fill in Book production with the quantity made. You can book part now and the rest later.', see: 'The components leave the stock and the finished goods come in at their cost.' },
+    ] },
+    { title: 'Stop an order', clicks: [
+      { do: 'Before anything is made, click Cancel. After part of it is made, click Close short to end it at what was made.' },
     ] },
   ], flows: ['make'], terms: ['Work order'] },
   'manufacturing:subcontracting': { purpose: 'When an outside workshop makes or finishes goods for you from your own materials, for example wiring distribution boards. You send them the components, they send back the finished item and bill you only for their work.', steps: [
     { title: 'Create the order', clicks: [
       { do: 'Under New subcontract order, choose the subcontractor and the item to make (its bill of materials says which components they need).' },
-      { do: 'Enter the quantity and their charge per unit, then click Create order.', see: 'The order appears as To send, with the list of components needed.' },
+      { do: 'Enter the quantity and their charge per unit, then click Save.', see: 'The order is a draft, with the list of components needed. Click Edit to change it.' },
+      { do: 'Click Submit.', see: 'The order appears as To send.' },
     ] },
     { title: 'Send the materials', clicks: [
       { do: 'Click Send materials when the components leave.', see: 'They move to a warehouse named after the subcontractor, such as "At Al Noor Panel Wiring Workshop". They are still your stock and still counted in its value.' },
@@ -1565,6 +1577,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     { title: 'Receive the finished goods', clicks: [
       { do: 'Type how many finished units came back and click Receive finished goods.', see: 'The components they used come off their warehouse, and the finished goods arrive in yours at material cost plus their charge.' },
       { do: 'Part deliveries are fine: the order shows Partly received until everything is back.' },
+      { do: 'If no more will come, click Close and take the rest back. The materials they did not use come back to your warehouse.' },
     ] },
     { title: 'Book their bill', clicks: [
       { do: 'Type their invoice number and click Book their bill.', see: 'A purchase bill for their work only (plus VAT) is created, ready to pay in Finance.' },
@@ -1572,7 +1585,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   ], mistakes: ['Raising a normal purchase order for the finished item: you would pay for the materials twice.', 'Forgetting to send the materials in the system: the finished goods cannot be received until the subcontractor holds the components.'],
   flows: ['subcontract'], terms: ['Subcontracting', 'BOM'] },
   'manufacturing:plan': { purpose: 'Everything the open work orders need, added up against free stock, so purchasing sees the whole picture.', steps: [
-    { title: 'Cover shortages', clicks: [{ do: 'Click Request all shortages to raise material requests for everything missing.' }] },
+    { title: 'Cover shortages', clicks: [{ do: 'Click Request all shortages to raise material requests for everything missing. Each warehouse is counted on its own, and what is already requested is not asked for twice.' }] },
   ], flows: ['make'] },
   // ---------- Projects ----------
   'projects:home': home('projects', ['estimate-to-invoice', 'service-call']),
@@ -1655,6 +1668,8 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   ] },
   'settings:custom-fields': { purpose: 'Add your own fields to customers, items, orders and more, without code.', steps: [
     { title: 'Add a field', clicks: [{ do: 'Choose the record type, then fill in Add a field: name, type, required or not, show in list. Click Add field.' }] },
+    { title: 'Fill it in', clicks: [{ do: 'Open the customer, item, order or other record. Under More details click Edit, fill in the fields and click Save.' }] },
+    { title: 'Remove a field', clicks: [{ do: 'Click Remove on its row. What was filled in under it is removed too, so PROfix asks first when records use it.' }] },
   ] },
   'settings:workflows': { purpose: 'Design approval stages: who approves, in what order, from what amount. Enterprise only.', steps: [
     { title: 'Create a workflow', clicks: [{ do: 'Click New workflow, choose the document, the amount it applies from and add stages with approver roles. Switch it on.' }] },

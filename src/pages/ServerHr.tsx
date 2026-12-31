@@ -26,6 +26,7 @@ import { blankEmp, empDocsMissing, type DocName, type EmpForm } from '../lib/emp
 import { EmployeePopup, EmployeeSelect } from '../components/EmployeeSelect'
 import { MasterSelect } from '../components/MasterSelect'
 import { markCreated } from '../lib/masterSave'
+import { CustomFieldsSection } from '../components/Customize'
 import { RecordDetails } from '../components/RecordDetails'
 import { LeaveForm } from '../drawers/LeaveForm'
 import { useDraftTab } from '../drawers/PostingDraft'
@@ -184,6 +185,7 @@ function EmployeePanel({ id, users, onClose, onChanged, onEdit }: { id: string; 
           <Btn onClick={() => setStep(null)}>Cancel</Btn>
         </div>}
         {step === 'settle' && <SettlementForm empId={e.id} name={e.name} onDone={done} onClose={() => setStep(null)} />}
+        <CustomFieldsSection doctype="employee" id={e.id} perm={['hr', 'create']} />
         {e.payslips.length > 0 && <><h4>Payroll</h4><DataTable compact cols={[{ key: 'no', label: 'Run' }, { key: 'month', label: 'Month' }, { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> }, { key: 'gross', label: 'Gross', type: 'aed' }, { key: 'net', label: 'Net', type: 'aed' }]}
           rows={e.payslips.map(p => ({ _id: p.runId, no: p.docNo, month: monthLabel(p.month), status: p.status, gross: n(p.gross), net: n(p.net) }))} /></>}
         {e.leaves.length > 0 && <><h4>Leave</h4><DataTable compact cols={[{ key: 'no', label: 'Request' }, { key: 'type', label: 'Type' }, { key: 'from', label: 'From', type: 'date' }, { key: 'to', label: 'To', type: 'date' }, { key: 'days', label: 'Days', type: 'num' }, { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> }]}

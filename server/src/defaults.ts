@@ -63,6 +63,7 @@ export const DEFAULT_ACCOUNTS: { code: string; name: string; type: string; bank?
   { code: '5000', name: 'Cost of Goods Sold', type: 'Expense', purpose: 'cogs' },
   { code: '5050', name: 'Purchase Price Differences', type: 'Expense', purpose: 'price_diff' },
   { code: '5100', name: 'Stock Adjustments', type: 'Expense', purpose: 'stock_adjust' },
+  { code: '5200', name: 'Manufacturing Overhead Absorbed', type: 'Expense', purpose: 'mfg_absorbed' },
   { code: '5300', name: 'Discount Allowed', type: 'Expense', purpose: 'discount_allowed' },
   { code: '6100', name: 'Rent', type: 'Expense' },
   { code: '6610', name: 'Cash Over / Short', type: 'Expense', purpose: 'cash_over_short' },

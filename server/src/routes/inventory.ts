@@ -351,7 +351,7 @@ export async function inventoryRoutes(app: FastifyInstance) {
       `SELECT b.sku, i.name, b.wh, w.name AS "whName", w.branch_id AS "branchId", greatest(b.on_hand - b.reserved, 0) AS available, b.on_hand - b.reserved AS net, i.reorder_level AS "reorderLevel",
               (SELECT COALESCE(json_agg(json_build_object('wh', o.wh, 'whName', ow.name, 'available', o.on_hand - o.reserved) ORDER BY o.on_hand - o.reserved DESC), '[]')
                  FROM stock_balance o JOIN warehouse ow ON ow.company_id=o.company_id AND ow.id=o.wh
-                WHERE o.company_id=b.company_id AND o.sku=b.sku AND o.wh<>b.wh AND o.on_hand - o.reserved > 0) AS elsewhere,
+                WHERE o.company_id=b.company_id AND o.sku=b.sku AND o.wh<>b.wh AND ow.active AND o.on_hand - o.reserved > 0) AS elsewhere,
               COALESCE((SELECT sum(l.dispatched_qty - l.received_qty - l.returned_qty - l.written_off_qty) FROM transfer_line l JOIN transfer t ON t.company_id=l.company_id AND t.id=l.transfer_id
                  WHERE l.company_id=b.company_id AND l.sku=b.sku AND t.to_wh=b.wh AND t.status IN ('dispatched','partly_received')), 0) AS "inTransitHere"
          FROM stock_balance b JOIN item i ON i.company_id=b.company_id AND i.sku=b.sku AND i.active AND i.kind='stock'

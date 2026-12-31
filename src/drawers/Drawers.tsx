@@ -153,7 +153,7 @@ function one(d: DrawerSpec, k: string) {
     case 'quote-edit': return <QuoteNew key={k} editId={d.id} />
     case 'quote': return <OlderDoc key={k} kind="quote" id={d.id}><QuoteView id={d.id} /></OlderDoc>
     case 'mr': return SERVER ? <ServerMRView key={k} id={d.id} /> : <MRView key={k} id={d.id} />
-    case 'mr-new': return SERVER && d.copy ? <ServerMRCopy key={k} start={d.copy.form} /> : <MRNew key={k} start={d.copy?.form} />
+    case 'mr-new': return SERVER ? <ServerMRCopy key={k} start={d.copy?.form} /> : <MRNew key={k} start={d.copy?.form} />
     case 'rfq': return SERVER ? <ServerRFQView key={k} id={d.id} /> : <RFQView key={k} id={d.id} />
     case 'rfq-new': return <RFQNew key={k} start={d.copy?.form} />
     case 'rfq-ask': return <RFQNew key={k} preset={d.preset} />
@@ -166,9 +166,9 @@ function one(d: DrawerSpec, k: string) {
     case 'lcv-new': return d.draftOf ? <DraftLoader key={k} id={d.draftOf} amend={d.amendPosted}>{x => <LCVNew draft={x} />}</DraftLoader> : <LCVNew key={k} receiptNo={d.receiptNo} start={d.copy?.form} />
     case 'pdc': return <PDCView key={k} id={d.id} />
     case 'wo': return <WOView key={k} id={d.id} />
-    case 'wo-new': return <WONew key={k} bomId={d.bomId} start={d.copy?.form} />
+    case 'wo-new': return <WONew key={k} bomId={d.bomId} edit={d.edit} start={d.copy?.form} />
     case 'bom': return <BOMView key={k} id={d.id} />
-    case 'bom-new': return <BOMNew key={k} start={d.copy?.form} />
+    case 'bom-new': return <BOMNew key={k} pick={d.pick} start={d.copy?.form} />
     case 'project': return SERVER ? <ServerProjectView key={k} id={d.id} /> : <ProjectView key={k} id={d.id} />
     case 'project-new': return SERVER ? <ServerProjectNew key={k} /> : <ProjectNew key={k} />
     case 'time-new': return SERVER ? <ServerTimeNew key={k} projectId={d.projectId} /> : <TimeNew key={k} projectId={d.projectId} />

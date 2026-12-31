@@ -4,6 +4,7 @@
  * As in data.ts, no figure has a second definition here: sales per salesperson are salesFacts (Sales Performance), what is
  * owed is invoiceBalance, slow stock is the Executive MIS rule (no issue in 90 days). Each result says whether the
  * selection made on another chart applied to it. */
+import { NO } from '../../lib/noName'
 import { avgCostAsOf, key, stockAsOf, whInScope } from '../../lib/engine'
 import { addMonths, daysInMonth, salesFacts, targetOf } from '../../lib/salesperf'
 import { salesmenOf } from '../../lib/trade'
@@ -178,7 +179,7 @@ export function slowStock(s: Scope, sel: Selection | null): { rows: SlowRow[]; t
   let value = 0, total = 0
   const rows: SlowRow[] = []
   for (const it of s.idx.data.items) {
-    if ((cat && (it.category || 'Not set') !== cat) || (item && it.sku !== item)) continue
+    if ((cat && (it.category || NO.category) !== cat) || (item && it.sku !== item)) continue
     let qty = 0, v = 0, idle = 0, never = false
     for (const w of whs) {
       const q = st.get(key(it.sku, w.id)) ?? 0; if (q <= 0) continue

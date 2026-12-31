@@ -1,9 +1,10 @@
-import { t as tr, tStatus, tAttr } from '../lib/i18n'
+import { t as tr, tf, tStatus, tAttr } from '../lib/i18n'
 import { DateSlicer } from '../components/DateSlicer'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Plus, FolderKanban, Clock, Receipt, AlertTriangle, Wrench, ShieldCheck, Copy, ChevronLeft, ChevronRight } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { addTask, projectSummary, setTaskStatus, slaDue, assignShift, copyWeek, weekStart, SHIFT_TYPES, hourlyCost } from '../lib/projects'
+import { rosterCopy, rosterSet, rosterWeek, type SRoster } from '../lib/extrasServer'
 import { DataTable, type Row } from '../components/DataTable'
 import { Btn, PageHeader, StatusBadge, EmptyState, Field, Section } from '../components/ui'
 import { Kpi } from '../components/Kpi'
@@ -170,19 +171,34 @@ function DemoServiceCallsPage() {
 }
 
 export function ShiftsPage() {
-  const { idx, act, user, busy, can } = useApp()
+  const { idx, act, user, busy, can, server, serverAct } = useApp()
   const [ws, setWs] = useState(weekStart(today()))
   const days = [...Array(7)].map((_, i) => addDays(ws, i))
   const types = idx.data.shiftTypes ?? SHIFT_TYPES
-  const emps = idx.data.employees.filter(e => e.status !== 'Left')
-  const get = (emp: string, day: string) => (idx.data.shifts ?? []).find(s => s.empId === emp && s.date === day)?.shiftId ?? ''
-  const onLeave = (emp: string, day: string) => idx.data.leaves.some(l => l.empId === emp && l.status === 'Approved' && l.from <= day && l.to >= day)
-  const count = (sid: string, day: string) => (idx.data.shifts ?? []).filter(s => s.shiftId === sid && s.date === day).length
-  const edit = can('hr', 'create')
+  // on the server the week is read from there: the people of the user's branches, their shifts and their leave
+  const [week, setWeek] = useState<(SRoster & { from: string }) | null>(null)
+  useEffect(() => { let on = true; if (server) rosterWeek(ws).then(r => { if (on) setWeek({ ...r, from: ws }) }, () => { if (on) setWeek({ employees: [], shifts: [], leaves: [], canEdit: false, from: ws }) }); return () => { on = false } }, [server, ws, idx.data])
+  const srv = week?.from === ws ? week : null
+  const emps: { id: string; name: string; designation: string; joinDate: string }[] = server ? srv?.employees ?? [] : idx.data.employees.filter(e => e.status !== 'Left')
+  const shifts: { empId: string; date: string; shiftId: string }[] = server ? srv?.shifts ?? [] : idx.data.shifts ?? []
+  const leaves = server ? srv?.leaves ?? [] : idx.data.leaves.filter(l => l.status === 'Approved')
+  const assign = (empId: string, date: string, shiftId: string) => {
+    if (!server) { act(d => assignShift(d, { empId, date, shiftId }, user.id)); return }
+    // the cell shows the choice at once; the week is read again after the save, or after a refusal
+    setWeek(w => w && { ...w, shifts: [...w.shifts.filter(s => s.empId !== empId || s.date !== date), ...(shiftId ? [{ empId, date, shiftId }] : [])] })
+    void serverAct(() => rosterSet({ empId, date, shiftId })).then(r => { if (!r) void rosterWeek(ws).then(x => setWeek({ ...x, from: ws }), () => undefined) })
+  }
+  const copy = () => server
+    ? void serverAct(() => rosterCopy(ws), r => `${tf('Roster copied to the week of {day}.', { day: fmtDate(addDays(ws, 7)) })}${r.onLeave ? ` ${tf('{n} shifts left out: on leave.', { n: String(r.onLeave) })}` : ''}`)
+    : void act(d => copyWeek(d, ws, user.id), `Roster copied to the week of ${fmtDate(addDays(ws, 7))}.`)
+  const get = (emp: string, day: string) => shifts.find(s => s.empId === emp && s.date === day)?.shiftId ?? ''
+  const onLeave = (emp: string, day: string) => leaves.some(l => l.empId === emp && l.from <= day && l.to >= day)
+  const count = (sid: string, day: string) => shifts.filter(s => s.shiftId === sid && s.date === day).length
+  const edit = server ? !!srv?.canEdit : can('hr', 'create')
   return (
     <div>
       <PageHeader title="Shift Roster" subtitle={<span className="muted">Who works which shift each day. Warehouse and delivery teams run morning and evening shifts; the office works day hours.</span>}
-        actions={<Btn perm={['hr', 'create']} icon={<Copy size={16} />} disabled={busy} onClick={() => act(d => copyWeek(d, ws, user.id), `Roster copied to the week of ${fmtDate(addDays(ws, 7))}.`)} data-testid="roster-copy">Copy this week to next week</Btn>} />
+        actions={<Btn perm={['hr', 'create']} icon={<Copy size={16} />} disabled={busy || (server && !shifts.some(s => days.includes(s.date)))} onClick={copy} data-testid="roster-copy">Copy this week to next week</Btn>} />
       <div className="toolbar slim">
         <button className="icon-btn" onClick={() => setWs(addDays(ws, -7))} aria-label={tAttr('Previous week')}><ChevronLeft size={18} /></button>
         <b data-testid="roster-week">Week of {fmtDate(ws)}</b>
@@ -195,10 +211,11 @@ export function ShiftsPage() {
           {emps.map(e => <tr key={e.id}><td><b>{e.name}</b><br /><span className="muted small">{e.designation}</span></td>
             {days.map(day => { const v = get(e.id, day), lv = onLeave(e.id, day)
               return <td key={day} className={cx('roster-cell', v && `shift-${types.find(t => t.id === v)?.color}`)}>
-                {lv ? <span className="muted small">On leave</span> : edit
-                  ? <select value={v} aria-label={`${e.name} ${day}`} onChange={ev => act(d => assignShift(d, { empId: e.id, date: day, shiftId: ev.target.value }, user.id))} data-testid={`shift-${e.id}-${day}`}><option value="">{tr('Off')}</option>{types.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
+                {lv ? <span className="muted small">On leave</span> : server && day < e.joinDate ? <span className="muted small">{tr('Not joined')}</span> : edit
+                  ? <select value={v} aria-label={`${e.name} ${day}`} onChange={ev => assign(e.id, day, ev.target.value)} data-testid={`shift-${e.id}-${day}`}><option value="">{tr('Off')}</option>{types.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
                   : (types.find(t => t.id === v)?.name ?? 'Off')}
               </td> })}</tr>)}
+          {server && !emps.length && <tr><td colSpan={8} className="muted small">{tr(srv ? 'No employees in your branches.' : 'Loading…')}</td></tr>}
           {types.map(t => <tr key={t.id} className="st-total"><td>{t.name} headcount</td>{days.map(day => <td key={day} className="num">{count(t.id, day)}</td>)}</tr>)}
         </tbody></table></div></div>
       <DemoScope>Each employee is given a shift type for each day. A version for sale can mark attendance from biometric check-ins against the shift times and flag late arrivals.</DemoScope>

@@ -25,17 +25,18 @@ import { seen } from '../savedReportList'
 import { explorerFolders, type FolderId, type XReport } from './folders'
 import { ReportPreview, useSaveReport } from './ReportPreview'
 import { ReportWaPopup, type WaReport } from '../../components/ReportShare'
+import { ExplorerHostCtx, type ExplorerHost } from './host'
 import './explorer.css'
 
 const HOME = '#/reports/report-explorer'
 const idInAddress = () => { const [m, p, id] = location.hash.replace(/^#\/?/, '').split('/'); return m === 'reports' && p === 'report-explorer' && id ? decodeURIComponent(id) : '' }
 
 /** The screen a report is drawn by, told beforehand what to show there. */
-function screenOf(r: XReport): Route {
+function screenOf(r: XReport, asked?: Record<string, unknown>): Route {
   const tg = r.entry?.target
   if (r.saved) holdSpec(r.saved, true)
   else if (tg && 'preset' in tg) holdSpec({ ...tg.preset, name: r.name }, true)
-  else if (tg && 'mis' in tg) { holdMisView(tg.mis, { where: [], split: true }); return { module: 'reports', page: 'profitability' } }
+  else if (tg && 'mis' in tg) { holdMisView(tg.mis, { where: [], split: true, ...asked }); return { module: 'reports', page: 'profitability' } }
   else if (tg && 'page' in tg) {
     const [module, page] = tg.page, inside = insideOf(module, page)
     if (!inside) return { module, page }
@@ -45,9 +46,12 @@ function screenOf(r: XReport): Route {
   return { module: 'reports', page: 'builder' }
 }
 
+/** What a sales report hands to its profitability report: kept here because the address change draws the Explorer afresh. */
+let handed: { id: string; patch: Record<string, unknown> } | null = null
+
 /** One report: its own screen, in its own place, on this page. */
-function Sheet({ r, draw }: { r: XReport; draw: (route: Route) => ReactNode }) {
-  const [route] = useState(() => screenOf(r))
+function Sheet({ r, draw, asked }: { r: XReport; draw: (route: Route) => ReactNode; /** the dates and filters another report handed over */ asked?: Record<string, unknown> }) {
+  const [route] = useState(() => screenOf(r, asked))
   return <AtScreen route={route}>{draw(route)}</AtScreen>
 }
 
@@ -88,7 +92,17 @@ export function ReportExplorer({ draw }: { draw: (route: Route) => ReactNode }) 
     return () => { window.removeEventListener('qanat-builder', mark); window.removeEventListener('qanat-mis-nav', mark); window.removeEventListener('hashchange', back) }
   }, [])
 
+  // Sales Profitability on a sales report: its profitability report opens here with the same dates and filters, and Back returns
+  const [bar, setBar] = useState<HTMLElement | null>(null)
+  useEffect(() => { if (handed && report?.id !== handed.id) handed = null }, [report?.id])
+  const host = useMemo<ExplorerHost>(() => ({ bar, profit: (view, patch) => {
+    const to = all.find(r => r.id === `mis-${view}`)
+    if (!to) return false
+    handed = { id: to.id, patch }; location.hash = `${HOME}/${to.id}`; window.scrollTo({ top: 0 })
+    return true
+  } }), [bar, all])
   const pick = (r: XReport) => {
+    handed = null
     if (r.entry) noteRecent(user.id, r.id)
     setId(r.id); setDrawer(false)
     replaceScreen(`${HOME}/${encodeURIComponent(r.id)}`)
@@ -202,6 +216,7 @@ export function ReportExplorer({ draw }: { draw: (route: Route) => ReactNode }) 
       {(report || away) && <header className="xp-head">
         {away && <button type="button" className="btn btn-default xp-show" onClick={show} aria-label={t('Show the folders')} title={t('Show the folders')} data-testid="xp-show"><PanelLeftOpen size={17} aria-hidden className="slide-ic" /><span>{t('Reports')}</span></button>}
         {report && <div className="xp-title"><h1 data-testid="xp-title">{report.saved ? report.name : t(report.name)}</h1>{report.what && <p>{t(report.what)}</p>}</div>}
+        {report && <span className="xp-own" ref={setBar} data-testid="xp-own" />}
         {report && <div className="xp-acts">
           <Btn variant="primary" icon={<Eye size={16} />} onClick={() => withRows(setPreview)} data-testid="xp-preview">{t('Preview')}</Btn>
           <ExportMenu formats={formats} onPick={f => withRows(r => void save(f, r))} testid="xp-export" />
@@ -209,7 +224,7 @@ export function ReportExplorer({ draw }: { draw: (route: Route) => ReactNode }) 
           <FullViewButton testid="xp-full" /></div>}
       </header>}
       {busy && <p className="xp-busy" role="status">{t('Making the PDF…')}</p>}
-      {report ? <div className="xp-sheet" ref={pane} data-testid="xp-sheet"><Sheet key={`${report.id}:${turn}`} r={report} draw={draw} /></div>
+      {report ? <div className="xp-sheet" ref={pane} data-testid="xp-sheet"><ExplorerHostCtx.Provider value={host}><Sheet key={`${report.id}:${turn}`} r={report} draw={draw} asked={handed?.id === report.id ? handed.patch : undefined} /></ExplorerHostCtx.Provider></div>
         : <EmptyState art="search" title={id ? 'No access' : 'Choose a report'}>{t(id ? 'This report is not open to your role, or is no longer there. Choose another from the folders.' : 'Open a folder and choose a report. It fills this side of the page, ready to preview, print or export.')}</EmptyState>}
     </section>
     {preview && report && <ReportPreview r={preview} formats={formats} onWhatsApp={can('reports', 'export') ? () => setSending(wa(preview)) : undefined} onClose={() => setPreview(null)} />}

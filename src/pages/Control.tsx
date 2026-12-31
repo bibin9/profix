@@ -1,3 +1,4 @@
+import { WrapSelect } from '../components/MasterSelect'
 import { useDraftTab } from '../drawers/PostingDraft'
 import { DateSlicer } from '../components/DateSlicer'
 import { t as tx, tf, tStatus, tAttr } from '../lib/i18n'
@@ -52,7 +53,7 @@ export function CostCentresPage() {
   const exportBtn = usePageExport({ own: { csv }, allow: true, onBar, testid: 'cc-export' })
   return (
     <div>
-      <PageHeader title="Profit & Loss by Cost Centre" subtitle={<span className="muted">The same profit by branch, department, project or cost centre. The columns always add up to the total; what has no department or project is under Not assigned.</span>}
+      <PageHeader title="Profit & Loss by Cost Centre" subtitle={<span className="muted">The same profit by branch, department, project or cost centre. The columns always add up to the total; what has none is under No department, No project or No cost centre.</span>}
         actions={exportBtn ?? undefined} />
       <div className="kpis kpis-4">
         {top.slice(0, 3).map(c => <Kpi key={c.id} testid={`cc-${c.id}`} label={c.id === NONE ? tx(c.name) : c.name} value={fmtAEDShort(r.profit[c.id])} sub={tf('Income {a} · costs {b}', { a: fmtAEDShort(r.income[c.id]), b: fmtAEDShort(r.expense[c.id]) })} tone={r.profit[c.id] >= 0 ? 'green' : 'red'} icon={<Building2 size={18} />} />)}
@@ -102,7 +103,7 @@ export function BudgetsPage() {
       </div>
       <div className="toolbar slim">
         <div className="seg" role="tablist">{[{ id: 'all', name: 'Whole company' }, ...ccs.filter(c => !projects.has(c.id))].map(c => <button key={c.id} role="tab" aria-selected={cc === c.id} className={cc === c.id ? 'on' : ''} onClick={() => { setCc(c.id); setEdit({}) }} data-testid={`bud-cc-${c.id}`}>{c.name}</button>)}</div>
-        {projects.size > 0 && <Field label="Project"><select value={projects.has(cc) ? cc : ''} onChange={e => { setCc(e.target.value || 'all'); setEdit({}) }} data-testid="bud-project"><option value="">{tx('Choose…')}</option>{ccs.filter(c => projects.has(c.id)).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>}
+        {projects.size > 0 && <Field label="Project"><WrapSelect value={projects.has(cc) ? cc : ''} onChange={e => { setCc(e.target.value || 'all'); setEdit({}) }} data-testid="bud-project"><option value="">{tx('Choose…')}</option>{ccs.filter(c => projects.has(c.id)).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</WrapSelect></Field>}
       </div>
       <div className="card table-card"><DataTable tools rows={rows.filter(r => r.budget > 0 || !['5000', '5100'].includes(r.code)).map(r => ({ _id: r.code, ...r, acc: `${r.code} · ${r.name}`, status: r.budget === 0 ? 'No budget' : r.over ? 'Over budget' : r.type === 'Income' ? (r.actual >= r.toDate ? 'On track' : 'Behind') : 'On track' }))}
         empty={<EmptyState title="No budgets yet">Type a yearly amount against an account.</EmptyState>}

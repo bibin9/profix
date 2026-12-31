@@ -236,7 +236,7 @@ export async function estimateRoutes(app: FastifyInstance) {
       if (need.size) {
         const stock = new Map((await tx.query<{ sku: string; q: string }>(`SELECT sku, sum(on_hand)::text AS q FROM stock_balance WHERE company_id=$1 AND sku = ANY($2) GROUP BY sku`, [p.companyId, [...need.keys()]])).rows.map(r => [r.sku, Number(r.q)]))
         const short = [...need].map(([sku, q]) => ({ sku, qty: Math.max(0, Math.ceil(q - 1e-9) - (stock.get(sku) ?? 0)) })).filter(x => x.qty > 0)
-        const wh = (await tx.query<{ id: string }>(`SELECT id FROM warehouse WHERE company_id=$1 AND branch_id=$2 ORDER BY id LIMIT 1`, [p.companyId, e.branchId])).rows[0]?.id
+        const wh = (await tx.query<{ id: string }>(`SELECT id FROM warehouse WHERE company_id=$1 AND branch_id=$2 AND active ORDER BY id LIMIT 1`, [p.companyId, e.branchId])).rows[0]?.id
         if (short.length && wh) {
           mrId = randomUUID()
           const t = today(), before = new Date(`${b.start}T00:00:00Z`); before.setUTCDate(before.getUTCDate() - 3)

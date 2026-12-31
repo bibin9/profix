@@ -687,14 +687,18 @@ export interface ServiceCall {
 }
 /* ---------- manufacturing (ERPNext BOM and Work Order ideas) ---------- */
 export interface BOM {
-  id: string; no: string; sku: string; qty: number; lines: { sku: string; qty: number }[]
+  id: string; no: string; sku: string; qty: number; lines: { sku: string; qty: number; /** Server books: what one costs now */ cost?: number }[]
+  /** Server books: this role does not see what stock costs */ noCost?: true
   operations: { name: string; minutes: number; ratePerHour: number }[]; isDefault: boolean; active: boolean; createdOn: string
 }
-export type WOStatus = 'Not started' | 'In process' | 'Completed' | 'Cancelled'
+/** A work order is saved as a draft and submitted (PROfix save concept); nothing is made on a draft. */
+export type WOStatus = 'Draft' | 'Not started' | 'In process' | 'Completed' | 'Cancelled'
 export interface WorkOrder {
   id: string; no: string; bomId: string; sku: string; qty: number; wh: string; fgWh: string; planned: string; status: WOStatus; projectId?: string; mrIds?: string[]
   /** Each production run: quantity made, unit cost put on the finished goods, and the operations cost absorbed. */
-  entries: { id: string; no: string; date: string; qty: number; unitCost: number; opsCost: number; inspection?: { passed: boolean; note: string; by: string } }[]
+  entries: { id: string; no: string; date: string; qty: number; unitCost: number; opsCost: number; noCost?: true; inspection?: { passed: boolean; note: string; by: string } }[]
+  /** Server books: the steps this user may take now, and the materials as the server counts them. */
+  srv?: { actions: string[]; version: number; canMake: number; /** the production plan has something to ask for it */ planAsk: boolean; mrs: { id: string; no: string; status: string }[]; needs: { sku: string; need: number; net: number; short: number }[] }
 }
 export interface FxRate { id: string; date: string; currency: string; rate: number }
 export interface Budget { id: string; year: string; account: string; cc: string; amount: number }

@@ -250,7 +250,7 @@ function SalesBreakW(p: WP) {
   const [table, setTable] = useState(p.cfg.viz === 'table')
   const measure = p.cfg.measure ?? 'net'
   const donut = p.cfg.viz === 'donut'
-  const lang = getLang() // round 8: "Not set" and "Others" in the reader's language
+  const lang = getLang() // round 8: "No category" and "Others" in the reader's language
   const r = useMemo(() => salesBy(p.scope, p.range, b.dim, measure, p.sel, { top: p.cfg.top ?? (donut ? 6 : 8), others: donut }), [p.scope, p.range, b.dim, measure, p.sel, p.cfg.top, donut, lang]) // eslint-disable-line react-hooks/exhaustive-deps
   const mLabel = measure === 'gp' ? tr('Gross profit') : tr('Net sales')
   const color = p.cfg.theme !== 'auto' ? widgetTheme(p.cfg.theme, 'blue').chart : measure === 'gp' ? C.gp : C.net
@@ -412,7 +412,7 @@ function InventoryW(p: WP) {
   const [table, setTable] = useState(p.cfg.viz === 'table')
   const by = (p.cfg.dim === 'category' ? 'category' : 'warehouse') as 'warehouse' | 'category'
   const donut = p.cfg.viz === 'donut'
-  const lang = getLang() // round 8: "Not set" and "Others" in the reader's language
+  const lang = getLang() // round 8: "No category" and "Others" in the reader's language
   const r = useMemo(() => inventoryBy(p.scope, by, p.sel, p.cfg.top ?? (donut ? 6 : 8)), [p.scope, by, p.sel, p.cfg.top, donut, lang]) // eslint-disable-line react-hooks/exhaustive-deps
   const color = p.cfg.theme !== 'auto' ? widgetTheme(p.cfg.theme, 'violet').chart : C.cost
   const testid = `hw-${p.cfg.id}`

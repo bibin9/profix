@@ -100,7 +100,7 @@ function MrBody({ mr, after, inPanel }: { /** the side panel shows the details i
               {mr.plan.length > 0 && <td className="small lc-info" data-label={tx('Suggestion')} data-testid={`mr-plan-${l.sku}`}>{p ? <>{n(p.transfer) > 0 && <span>Move <b>{q(p.transfer)}</b> from {p.fromName}. </span>}{n(p.buy) > 0 && <span>Buy <b>{q(p.buy)}</b>.</span>}{n(p.onOrder) > 0 && <div className="bad-text" data-testid={`mr-on-order-${l.sku}`}>Already on order for {mr.whName}: <b>{q(p.onOrder ?? '0')}</b> ({p.onOrderPOs?.join(', ')}).</div>}</> : <span className="muted">Covered</span>}</td>}</tr> })}</tbody></table>
           {(mr.transfers.length > 0 || mr.rfqs.length > 0) && <p className="small" data-testid="mr-links">{mr.transfers.map(t => <span key={t.id}>Transfer {t.docNo} ({t.status}) · </span>)}{mr.rfqs.map(r => <span key={r.id}>Quotes {r.docNo} ({r.status}) · </span>)}</p>}
           {mr.actions.includes('rfq') && <Field label="Suppliers to ask for quotes" wide><SupplierChips value={sups} onChange={setSups} testid="mr-sups" /></Field>}
-          {(draft ? ['submit'] : mr.actions).some(a => mr.actions.includes(a)) && <div className="inline-form">
+          {(draft ? ['submit'] : mr.actions).some(a => mr.actions.includes(a)) && <div className="inline-form doc-acts">
             {mr.actions.includes('submit') && <Btn variant="primary" icon={<Send size={16} />} disabled={busy} onClick={() => void serverAct(() => submitMrOnServer(mr.id), r => r.approval?.status === 'pending' ? `${r.docNo} sent for approval. ${r.approval.message}.` : `${r.docNo} submitted and sent for approval.`).then(done)} data-testid="mr-submit">Submit</Btn>}
             {!draft && mr.actions.includes('approve') && <Btn variant="primary" icon={<Check size={16} />} disabled={busy} onClick={() => void serverAct(() => decideMrOnServer(mr.id, 'approve', note), `${mr.docNo} approved.`).then(done)} data-testid="mr-approve">Approve</Btn>}
             {!draft && mr.actions.includes('reject') && <><input className="inline-reason" value={note} onChange={e => setNote(e.target.value)} placeholder={tAttr('Reason, needed to reject')} aria-label={tAttr('Reason')} data-testid="mr-note" />
@@ -129,8 +129,9 @@ export function ServerMRView({ id }: { id: string }) {
     <RecordDetails ledger={false}><History docId={mr.id} kind="material_request" /></RecordDetails>
   </Drawer>
 }
-/** 28 Dec: Copy on a request opens this: a new one with its lines, saved as a draft of its own. */
-export function ServerMRCopy({ start }: { start: Record<string, unknown> }) {
+/** 28 Dec: Copy on a request opens this: a new one with its lines, saved as a draft of its own. 31 Dec: so does New material
+ *  request on the Create menu and the Purchase home, which opened a form that could not be saved. */
+export function ServerMRCopy({ start = {} }: { start?: Record<string, unknown> }) {
   const { openDrawer, closeDrawer } = useApp()
   const blank = useBlankMr()
   const f = start as Partial<{ wh: string; purpose: string; lines: EditLine[] }>

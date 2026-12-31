@@ -1,3 +1,4 @@
+import { NameInput } from '../../components/NameInput'
 import { onWord } from '../../lib/setupWords'
 import { FindTicks, useFindPages } from '../../components/PagedRows'
 import { useState } from 'react'
@@ -71,7 +72,7 @@ export function ApproversBody({ setup, onSaved }: { setup: Setup; onSaved: () =>
       {setup.users.length > 12 && people.box}{people.none}
       {!people.none && <div className="table-scroll"><table className="dt" data-testid="ps-people"><thead><tr><th>{tx('User')}</th><th>{tx('Department')}</th><th>{tx('Reports to')}</th></tr></thead><tbody>{people.rows.map(u => <tr key={u.id}>
         <td>{u.name}<div className="small muted">{setup.roles.find(r => r.id === u.roleId)?.name}</div></td>
-        <td><input list="ps-people-depts" value={f.users[u.id]?.department ?? ''} disabled={ro} maxLength={80} aria-label={tf('Department of {name}', { name: u.name })} onChange={e => setF({ ...f, users: { ...f.users, [u.id]: { ...f.users[u.id]!, department: e.target.value } } })} data-testid={`ps-dept-${u.name}`} /></td>
+        <td><NameInput list="ps-people-depts" value={f.users[u.id]?.department ?? ''} disabled={ro} maxLength={80} aria-label={tf('Department of {name}', { name: u.name })} onChange={e => setF({ ...f, users: { ...f.users, [u.id]: { ...f.users[u.id]!, department: e.target.value } } })} data-testid={`ps-dept-${u.name}`} /></td>
         <td>{person(f.users[u.id]?.managerId ?? '', v => setF({ ...f, users: { ...f.users, [u.id]: { ...f.users[u.id]!, managerId: v } } }), tf('{name} reports to', { name: u.name }), `ps-mgr-${u.name}`, u.id)}</td></tr>)}</tbody></table></div>}
       {people.pager}
     </Section>

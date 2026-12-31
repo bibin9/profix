@@ -20,7 +20,7 @@ test('each amount is in the column of its cost centre, and the columns add up to
   const r = pnlByCostCentre(idx(), entries, '2026-12-01', '2026-12-31')
   assert.deepEqual(r.income, { 'BR-DXB': 900, 'BR-SHJ': 300 }); assert.deepEqual(r.expense, { 'BR-DXB': 165, 'BR-SHJ': 60 }) // by branch: where it is booked, whatever its cost centre
   const c = pnlByCostCentre(idx(), entries, '2026-12-01', '2026-12-31', 'centre')
-  assert.deepEqual(c.ccs.map(x => x.name), ['Head Office', 'Marketing', 'Old project', 'Not assigned']) // DXB and SHJ only repeat their branch
+  assert.deepEqual(c.ccs.map(x => x.name), ['Head Office', 'Marketing', 'Old project', 'No cost centre']) // DXB and SHJ only repeat their branch
   assert.deepEqual(c.expense, { HO: 40, MKT: 100, OLD: 25, '-': 60 }); assert.equal(c.income['-'], 1200)
   const d = pnlByCostCentre(idx(), entries, '2026-12-01', '2026-12-31', 'department')
   assert.deepEqual(d.expense, { MKT: 100, '-': 125 })

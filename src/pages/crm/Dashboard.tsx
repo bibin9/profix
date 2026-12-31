@@ -1,5 +1,6 @@
 /* CRM stage 2d: the dashboard on CRM Home (BRD CRM-12). One row of filters for everything on the page, the figures this person
    chose (or the usual ones for an owner, a manager or a salesperson) with the period before, and what is behind them. */
+import { NO } from '../../lib/noName'
 import { useMemo, useState, type ReactNode } from 'react'
 import { DateSlicer } from '../../components/DateSlicer'
 import { ArrowRight, Filter, SlidersHorizontal } from 'lucide-react'
@@ -139,12 +140,12 @@ function Behind({ what, f, onClose }: { what: 'sales' | 'won'; f: DashFilter; on
   const rows = useMemo(() => {
     if (what === 'won') return wonRows(idx, f).map(w => ({ _id: w.id, no: w.no, date: w.wonOn, title: w.title, customer: w.customer, owner: w.owner, amount: w.value }))
     const by = new Map<string, { _id: string; no: string; date: string; customer: string; owner: string; amount: number; inv: string }>()
-    for (const l of soldLines(idx, f)) { const k = `${l.kind}|${l.doc}|${l.invoiceId}`, r = by.get(k); if (r) r.amount = round2(r.amount + l.net); else by.set(k, { _id: k, no: l.kind === 'return' ? l.doc : l.invoice, date: l.date, customer: l.customer, owner: l.salesmanId ? l.salesman : 'Not assigned', amount: round2(l.net), inv: l.invoiceId }) }
+    for (const l of soldLines(idx, f)) { const k = `${l.kind}|${l.doc}|${l.invoiceId}`, r = by.get(k); if (r) r.amount = round2(r.amount + l.net); else by.set(k, { _id: k, no: l.kind === 'return' ? l.doc : l.invoice, date: l.date, customer: l.customer, owner: l.salesmanId ? l.salesman : NO.salesman, amount: round2(l.net), inv: l.invoiceId }) }
     return [...by.values()].sort((a, b) => b.date.localeCompare(a.date))
   }, [what, idx, f])
   return <Modal wide title={what === 'won' ? 'Deals won in the period' : 'Invoices and credit notes in the period'} onClose={onClose} testid="cd-behind" actions={<Btn onClick={onClose}>Close</Btn>}>
     <p className="small muted">{fmtRange(f.from, f.to)} · {tCount(rows.length, 'row', 'rows')}</p>
     <DataTable compact rows={rows} empty={tr('Nothing in this period.')} onRowClick={r => { onClose(); openDrawer(what === 'won' ? { kind: 'deal', id: String(r._id) } : { kind: 'invoice', id: String(r.inv) }) }}
-      cols={[{ key: 'no', label: 'Number' }, { key: 'date', label: 'Date', type: 'date' }, ...(what === 'won' ? [{ key: 'title', label: 'Deal' }] : []), { key: 'customer', label: 'Customer' }, { key: 'owner', label: 'Salesperson', render: r => (r.owner === 'Not assigned' ? tr('Not assigned') : String(r.owner)) }, { key: 'amount', label: 'Amount', type: 'aed', total: true }]} />
+      cols={[{ key: 'no', label: 'Number' }, { key: 'date', label: 'Date', type: 'date' }, ...(what === 'won' ? [{ key: 'title', label: 'Deal' }] : []), { key: 'customer', label: 'Customer' }, { key: 'owner', label: 'Salesperson', render: r => (r.owner === NO.salesman ? tr(NO.salesman) : String(r.owner)) }, { key: 'amount', label: 'Amount', type: 'aed', total: true }]} />
   </Modal>
 }

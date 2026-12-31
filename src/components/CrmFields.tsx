@@ -1,4 +1,5 @@
 /* The owner and the branch of a CRM record (CRM stage 0): the same two fields on every lead, deal, activity and enquiry. */
+import { NameInput } from './NameInput'
 import { useApp } from '../lib/store'
 import { t } from '../lib/i18n'
 import { CRM_OWNERS } from '../lib/crm'
@@ -26,7 +27,7 @@ export function OwnerField({ value, onChange, testid, auto, label = 'Owner' }: {
   const hint = auto ? 'Leave empty to assign by the lead assignment rules' : undefined
   if (!server || !setup) {
     const owners = [...new Set([firstName(user.name), ...CRM_OWNERS(idx.data)])]
-    return <Field label={label} hint={hint}><input list={`${testid}-list`} value={value.owner} placeholder={auto ? 'Auto-assign' : ''} onChange={e => onChange({ owner: e.target.value })} data-testid={testid} /><datalist id={`${testid}-list`}>{owners.map(o => <option key={o} value={o} />)}</datalist></Field>
+    return <Field label={label} hint={hint}><NameInput list={`${testid}-list`} value={value.owner} placeholder={auto ? 'Auto-assign' : ''} onChange={e => onChange({ owner: e.target.value })} data-testid={testid} /><datalist id={`${testid}-list`}>{owners.map(o => <option key={o} value={o} />)}</datalist></Field>
   }
   const none = !value.owner || value.owner === 'Unassigned'
   const listed = !!value.ownerId && setup.people.some(p => p.id === value.ownerId)

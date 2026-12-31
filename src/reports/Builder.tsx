@@ -1,6 +1,9 @@
+import { noName } from '../lib/noName'
+import { NameInput } from '../components/NameInput'
 import { PrintBrand } from '../components/PrintBrand'
-import { isRtl, t as tAria, tf, tAttr } from '../lib/i18n'
+import { getLang, isRtl, t as tAria, tf, tAttr } from '../lib/i18n'
 import { DateSlicer } from '../components/DateSlicer'
+import { SalesProfitBtn, profitViewOf } from '../components/SalesProfitBtn'
 import { FieldLabel } from '../components/FieldHelp'
 import { ss } from '../lib/tenants'
 import { useEffect, useMemo, useState } from 'react'
@@ -76,7 +79,8 @@ export function ReportBuilder() {
   // 29 Dec: from a figure in a two-level, month-wise or matrix report, or the total, to the documents behind it
   const [behind, setBehind] = useState<Drill | null>(null)
   const goBehind = (d: Drill | null) => { const one = soleDoc(d); if (one) openDrawer(one); else setBehind(d) }
-  const out = useMemo(() => (src ? runSpec(idx, spec) : null), [idx, spec, src])
+  const lang = getLang() // the rows with nothing in the field are named in the reader's language (lib/noName)
+  const out = useMemo(() => (src ? runSpec(idx, spec) : null), [idx, spec, src, lang])
   const onBar = useOnReportBar()
   // round 6: the draw-in always ends with the chart drawn (hard stop), and starts again only when a figure changes
   const anim = useChartMotion(out)
@@ -144,7 +148,7 @@ export function ReportBuilder() {
   const title = spec.name || (spec.id ? 'Saved report' : `${src.label} report`)
   const fileName = (spec.name || src.label).replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '')
   const exportCsv = () => { downloadText(`${fileName}-${today()}.csv`, toCsv(tableCols, tableRows)); toast('ok', `Exported ${tableRows.length} rows to CSV. It opens in Excel.`) }
-  const subtitle = `${src.label}${src.period === 'asOf' ? (spec.to ? ` · ${tAria('As of')} ${fmtDate(spec.to)}` : '') : spec.from || spec.to ? ` · ${spec.from ?? '…'} to ${spec.to ?? '…'}` : ''}${spec.conds.length ? ' · ' + spec.conds.map(c => `${fmap.get(c.field)?.label} ${OPS.find(o => o.op === c.op)?.label} ${c.value}`).join(', ') : ''}`
+  const subtitle = `${src.label}${src.period === 'asOf' ? (spec.to ? ` · ${tAria('As of')} ${fmtDate(spec.to)}` : '') : spec.from || spec.to ? ` · ${spec.from ?? '…'} to ${spec.to ?? '…'}` : ''}${spec.conds.length ? ' · ' + spec.conds.map(c => `${fmap.get(c.field)?.label} ${OPS.find(o => o.op === c.op)?.label} ${c.value || (c.op === '=' || c.op === '!=' ? noName(fmap.get(c.field)?.label ?? '') : '')}`).join(', ') : ''}`
   const exportXlsx = () => { downloadBytes(`${fileName}-${today()}.xlsx`, tableXlsx(title, [`${idx.data.company.legalName} · ${title}`, subtitle, `Printed ${today()} · Values in AED`], table)); toast('ok', `Exported ${tableRows.length} rows to Excel.`) }
   // the formatted Excel and the CSV of this table go to the one Export button (9 Dec 2026)
   const files = tableRows.length ? { excel: exportXlsx, csv: exportCsv } : {}
@@ -192,7 +196,7 @@ export function ReportBuilder() {
     // a customer who bought only last year: the list of this year is empty, so the earlier records open instead
     const old = out.groups?.find(x => x.name === g)
     if (old && !old.rows.length && old.beforeRows?.length) { goBehind(behindGroup(out, g, g)); return }
-    setSpec(s => ({ ...s, ...(out.compare ? { from: out.compare.from, to: out.compare.to } : {}), compare: null, top: undefined, groupBy: '', thenBy: [], chart: 'none', conds: [...s.conds, { field: s.groupBy, op: '=', value: g === '(blank)' ? '' : g }] }))
+    setSpec(s => ({ ...s, ...(out.compare ? { from: out.compare.from, to: out.compare.to } : {}), compare: null, top: undefined, groupBy: '', thenBy: [], chart: 'none', conds: [...s.conds, { field: s.groupBy, op: '=', value: g === noName(fmap.get(s.groupBy)?.label ?? '') ? '' : g }] }))
   }
   const fields = src.fields.filter(f => !fq || f.label.toLowerCase().includes(fq.toLowerCase()))
 
@@ -339,6 +343,8 @@ export function ReportBuilder() {
       </div>
     </div>)
 
+  // a report of invoices sold leads to their profit; a list of what customers owe does not
+  const ofSales = (spec.source === 'sales-invoices' || spec.source === 'sales-items') && !spec.conds.some(c => c.field === 'outstanding' || c.field === 'overdueDays')
   return (
     <div className="report builder">
       <PageHeader title={starting ? tAria(fresh ? 'New report' : 'Change the report') : title}
@@ -347,6 +353,7 @@ export function ReportBuilder() {
         actions={starting ? undefined : <>
           <Btn icon={<Plus size={16} />} onClick={() => { if (view === 'steps') { setFresh(true); setStage('start'); top() } else setSpec(() => blank(spec.source)) }} data-testid="rb-new">New</Btn>
           <Btn icon={<Save size={16} />} variant="primary" onClick={() => setSaving(true)} data-testid="rb-save">Save</Btn>
+          {ofSales && <SalesProfitBtn view={profitViewOf(spec.groupBy)} from={spec.from} to={spec.to} />}
           <PageExport own={files} allow={can('reports', 'export')} onBar={onBar} testid="rb-export" />
           <Btn perm={['reports', 'export']} icon={<Printer size={16} />} onClick={() => window.print()}>Print</Btn>
           {/* the bar above has Email with the files attached; without the right to export, the summary alone goes as before */}
@@ -488,7 +495,7 @@ export function ReportBuilder() {
           <div className="chips" role="group" aria-label={tAria('Applied filters')} id="rb-result">
             <span className="chip">{src.label}</span>
             {(spec.from || spec.to) && <span className="chip">{src.period === 'asOf' ? `${tAria('As of')} ${fmtDate(spec.to!)}` : <>{spec.from ?? '…'} – {spec.to ?? '…'}</>}<button aria-label={tAria('Clear dates')} onClick={() => setSpec(s => ({ ...s, from: undefined, to: undefined }))}><X size={13} /></button></span>}
-            {spec.conds.filter(c => c.value !== '' || c.op === '=' || c.op === '!=').map((c, i) => <span key={i} className="chip chip-teal">{fmap.get(c.field)?.label} {OPS.find(o => o.op === c.op)?.label} {c.value || '(blank)'}</span>)}
+            {spec.conds.filter(c => c.value !== '' || c.op === '=' || c.op === '!=').map((c, i) => <span key={i} className="chip chip-teal">{fmap.get(c.field)?.label} {OPS.find(o => o.op === c.op)?.label} {c.value || noName(fmap.get(c.field)?.label ?? '')}</span>)}
             {gField && <span className="chip">Grouped by {out.levels.map(l => l.label).join(' › ')}{spec.detail ? ', detailed' : ''}</span>}
             {out.matrix && <span className="chip" data-testid="rb-matrix-chip">{tf('Matrix: {rows} by {cols}', { rows: out.matrix.rows.label, cols: out.matrix.cols.label })}</span>}
             {!!spec.top && !out.pivot && !out.matrix && !out.flat && <span className="chip" data-testid="rb-top-chip">{tf('Top {n}', { n: spec.top })}<button aria-label={tAria('Show all')} onClick={() => setSpec(s => ({ ...s, top: undefined }))}><X size={13} /></button></span>}
@@ -554,7 +561,7 @@ function CondValue({ rows, spec, cond, type, onChange, testId }: { rows: Record<
   if (type && type !== 'text') return <input type="number" value={cond.value} onChange={e => onChange(e.target.value)} aria-label={tAria('Value')} data-testid={testId} />
   const opts = [...new Set(rows.map(r => String(r[cond.field] ?? '')).filter(Boolean))].sort().slice(0, 200)
   const id = `dl-${testId}`
-  return <><input list={id} value={cond.value} onChange={e => onChange(e.target.value)} aria-label={tAria('Value')} placeholder={tAttr('Value')} data-testid={testId} /><datalist id={id}>{opts.map(o => <option key={o} value={o} />)}</datalist></>
+  return <><NameInput list={id} value={cond.value} onChange={e => onChange(e.target.value)} aria-label={tAria('Value')} placeholder={tAttr('Value')} data-testid={testId} /><datalist id={id}>{opts.map(o => <option key={o} value={o} />)}</datalist></>
 }
 
 /** The folder a report is saved in: one that exists, or a new one made with it. */
@@ -679,7 +686,7 @@ function ReadFilters({ src, spec, rows, onChange }: { src: Source; spec: Builder
         <label className="field"><FieldLabel text="To" /><input type="date" value={spec.to ?? ''} min={spec.from} onChange={e => onChange({ to: e.target.value || undefined })} data-testid="rb-r-to" /></label>
         <DateSlicer from={spec.from ?? ''} to={spec.to ?? ''} onChange={(a, b) => onChange({ from: a || undefined, to: b || undefined })} /></>}
       {fields.map(f => <label key={f.key} className="field"><FieldLabel text={f.key === 'items' ? 'Item' : f.key === 'brands' ? 'Brand' : f.label} />
-        <input list={`rb-r-list-${f.key}`} value={spec.conds.find(c => mine(c, f.key))?.value ?? ''} placeholder={tAttr('All')} onChange={e => put(f.key, e.target.value)} data-testid={`rb-r-${f.key}`} />
+        <NameInput list={`rb-r-list-${f.key}`} value={spec.conds.find(c => mine(c, f.key))?.value ?? ''} placeholder={tAttr('All')} onChange={e => put(f.key, e.target.value)} data-testid={`rb-r-${f.key}`} />
         <datalist id={`rb-r-list-${f.key}`}>{[...new Set(all.flatMap(r => (f.joined ? String(r[f.key] ?? '').split('; ') : [String(r[f.key] ?? '')])).filter(Boolean))].sort().slice(0, 300).map(v => <option key={v} value={v} />)}</datalist></label>)}
     </div></SlideBar>)
 }

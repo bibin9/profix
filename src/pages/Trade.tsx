@@ -1,5 +1,7 @@
 import { DateSpan } from '../components/DateSpan'
 import { inSpan } from '../lib/customPeriod'
+import { NO } from '../lib/noName'
+import { NameInput } from '../components/NameInput'
 import { SalesProfitBtn } from '../components/SalesProfitBtn'
 import { useLineUndo } from '../lib/lineUndo'
 import { byMouse, fieldsOf, goTo, onTouch } from '../lib/gridKeys'
@@ -185,7 +187,7 @@ export function SalesmanReportsPage() {
   const [sm, setSm] = useState('all')
   const summary = useMemo(() => salesmanSummary(idx, from, to, prefs.branch), [idx, from, to, prefs.branch])
   const invs = d.invoices.filter(i => i.date >= from && i.date <= to && (prefs.branch === 'all' || i.branchId === prefs.branch) && !i.interco && (sm === 'all' || (i.salesmanId ?? UNTAGGED) === sm))
-  const name = (id?: string) => salesmenOf(d).find(s => s.id === id)?.name ?? t('Not tagged')
+  const name = (id?: string) => salesmenOf(d).find(s => s.id === id)?.name ?? t(NO.salesman)
   const tot = summary.reduce((s, r) => ({ net: s.net + r.net, costed: s.costed + r.costedNet, margin: s.margin + (r.margin ?? 0), overdue: s.overdue + r.overdue }), { net: 0, costed: 0, margin: 0, overdue: 0 })
   // the margin is on the sales that carry a cost, as in Sales Profitability; a role that may not see cost sees no margin at all
   const hidden = costRestricted(d), waiting = round2(tot.net - tot.costed), noCost = <span className="muted">{t('Not costed yet')}</span>
@@ -233,7 +235,7 @@ export function SalesmanReportsPage() {
       </div>
       <div className="toolbar slim">
         <div className="seg" role="tablist">{(['Summary', 'By customer', 'By item', 'By month', 'Invoices'] as SmTab[]).map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)} data-testid={`smr-tab-${o}`}>{tStatus(o)}</button>)}</div>
-        <label className="tf"><span>Salesman</span><select value={sm} onChange={e => setSm(e.target.value)} data-testid="smr-salesman"><option value="all">All salesmen</option>{salesmenOf(d).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}<option value={UNTAGGED}>Not tagged</option></select></label>
+        <label className="tf"><span>Salesman</span><select value={sm} onChange={e => setSm(e.target.value)} data-testid="smr-salesman"><option value="all">All salesmen</option>{salesmenOf(d).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}<option value={UNTAGGED}>{t(NO.salesman)}</option></select></label>
         <label className="tf"><span>From</span><input type="date" value={from} onChange={e => setFrom(e.target.value)} /></label>
         <label className="tf"><span>To</span><input type="date" value={to} onChange={e => setTo(e.target.value)} /></label>
         <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} />
@@ -515,7 +517,7 @@ export function ChequePrintingPage() {
       <div className="ms-two">
         <Section title="Printer and layout" className="card pad">
           <div className="form-grid">
-            <Field label="Cheque book (bank layout)"><select value={layout} onChange={e => { setLayout(e.target.value); remember({ layout: e.target.value }) }} data-testid="chq-layout">{CHEQUE_LAYOUTS.map(l => <option key={l.id} value={l.id}>{l.name} · {l.w}×{l.h} mm</option>)}</select></Field>
+            <Field label="Cheque book (bank layout)"><WrapSelect value={layout} onChange={e => { setLayout(e.target.value); remember({ layout: e.target.value }) }} data-testid="chq-layout">{CHEQUE_LAYOUTS.map(l => <option key={l.id} value={l.id}>{l.name} · {l.w}×{l.h} mm</option>)}</WrapSelect></Field>
             <Field label="Move right (mm)"><input type="number" step={0.5} value={nx} onChange={e => { setNx(Number(e.target.value)); remember({ nx: Number(e.target.value) }) }} /></Field>
             <Field label="Move down (mm)"><input type="number" step={0.5} value={ny} onChange={e => { setNy(Number(e.target.value)); remember({ ny: Number(e.target.value) }) }} /></Field>
             <label className="check-row"><input type="checkbox" checked={guide} onChange={e => setGuide(e.target.checked)} data-testid="chq-guide" /> Test on plain paper (print the leaf outline)</label>
@@ -523,7 +525,7 @@ export function ChequePrintingPage() {
         </Section>
         <Section title="Write a cheque" className="card pad">
           <div className="form-grid">
-            <Field label="Pay to" wide><input list="chq-payees" value={f.payee} onChange={e => setF({ ...f, payee: e.target.value })} placeholder={tAttr('Supplier or payee name')} data-testid="chq-payee" /><datalist id="chq-payees">{d.suppliers.map(s => <option key={s.id} value={s.name} />)}</datalist></Field>
+            <Field label="Pay to" wide><NameInput list="chq-payees" value={f.payee} onChange={e => setF({ ...f, payee: e.target.value })} placeholder={tAttr('Supplier or payee name')} data-testid="chq-payee" /><datalist id="chq-payees">{d.suppliers.map(s => <option key={s.id} value={s.name} />)}</datalist></Field>
             <Field label="Amount (AED)"><input type="number" min={0} step={0.01} value={f.amount} onChange={e => setF({ ...f, amount: e.target.value })} data-testid="chq-amount" /></Field>
             <Field label="Cheque date"><input type="date" value={f.date} onChange={e => setF({ ...f, date: e.target.value })} /></Field>
             <label className="check-row"><input type="checkbox" checked={f.acPayee} onChange={e => setF({ ...f, acPayee: e.target.checked })} /> Cross "A/C Payee Only"</label>

@@ -24,6 +24,9 @@ import { pickingRoutes } from './routes/picking.js'
 import { backOrderRoutes } from './routes/backorders.js'
 import { stockStatusRoutes } from './routes/stockstatus.js'
 import { qualityRoutes } from './routes/quality.js'
+import { manufacturingRoutes } from './routes/manufacturing.js'
+import { rosterRoutes } from './routes/roster.js'
+import { customFieldRoutes } from './routes/customfields.js'
 import { closingRoutes } from './routes/closing.js'
 import { procurementRoutes } from './routes/procurement.js'
 import { variantRoutes } from './routes/variants.js'
@@ -274,6 +277,9 @@ export async function buildApp(db: Db, opts: { logger?: boolean; webDir?: string
   await app.register(backOrderRoutes, { prefix: '/api' })
   await app.register(stockStatusRoutes, { prefix: '/api' })
   await app.register(qualityRoutes, { prefix: '/api' })
+  await app.register(manufacturingRoutes, { prefix: '/api' })
+  await app.register(rosterRoutes, { prefix: '/api' })
+  await app.register(customFieldRoutes, { prefix: '/api' })
   await app.register(closingRoutes, { prefix: '/api' })
   await app.register(procurementRoutes, { prefix: '/api' })
   await app.register(variantRoutes, { prefix: '/api' })

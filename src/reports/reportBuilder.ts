@@ -1,3 +1,5 @@
+import { noName, totalName } from '../lib/noName'
+import { t as tr } from '../lib/i18n'
 import { stageLabel } from '../lib/stages'
 import { plainOf } from '../lib/richText'
 import { ss } from '../lib/tenants'
@@ -540,7 +542,7 @@ export function runSpec(idx: Index, spec: BuilderSpec): BuilderOut {
   let groups: BuilderOut['groups'] = null
   const levels = [spec.groupBy, ...(spec.thenBy ?? [])].filter((k, i, a) => k && fmap.has(k) && a.indexOf(k) === i).map(k => fmap.get(k)!)
   const ordered = (f: Field, m: Map<string, Row[]>) => [...m].sort((a, b) => byName(f) ? a[0].localeCompare(b[0]) : f.key === 'age' ? ageAt(a[0]) - ageAt(b[0]) : nums[0] ? sum(b[1])[nums[0].key] - sum(a[1])[nums[0].key] : b[1].length - a[1].length)
-  const bucket = (rs: Row[], f: Field) => { const m = new Map<string, Row[]>(); for (const r of rs) { const g = String(r[f.key] ?? '') || '(blank)'; const a = m.get(g); if (a) a.push(r); else m.set(g, [r]) } return m }
+  const bucket = (rs: Row[], f: Field) => { const m = new Map<string, Row[]>(); for (const r of rs) { const g = String(r[f.key] ?? '') || noName(f.label); const a = m.get(g); if (a) a.push(r); else m.set(g, [r]) } return m }
   if (spec.groupBy && fmap.has(spec.groupBy)) {
     groups = ordered(fmap.get(spec.groupBy)!, bucket(rows, fmap.get(spec.groupBy)!)).map(([name, rs]) => ({ name, count: rs.length, sums: sum(rs), rows: rs }))
   }
@@ -551,7 +553,7 @@ export function runSpec(idx: Index, spec: BuilderSpec): BuilderOut {
       let old = every
       for (const c of spec.conds) if (fmap.has(c.field)) old = old.filter(r => match(r[c.field], c, fmap.get(c.field)!.type))
       const before = new Map<string, number>(), was = new Map<string, Row[]>()
-      for (const r of old) { const k = cmp0.keyOf(r, g.key); if (k == null) continue; const n = k || '(blank)'; before.set(n, round2((before.get(n) ?? 0) + (Number(r[f.key]) || 0))); const a = was.get(n); if (a) a.push(r); else was.set(n, [r]) }
+      for (const r of old) { const k = cmp0.keyOf(r, g.key); if (k == null) continue; const n = k || noName(g.label); before.set(n, round2((before.get(n) ?? 0) + (Number(r[f.key]) || 0))); const a = was.get(n); if (a) a.push(r); else was.set(n, [r]) }
       const have = new Set(groups.map(x => x.name))
       groups = [...groups.map(x => ({ ...x, before: before.get(x.name) ?? 0 })), ...[...before].filter(([k]) => !have.has(k)).map(([k, v]) => ({ name: k, count: 0, sums: sum([]), rows: [], before: v, beforeRows: was.get(k) }))]
       if (isTime(g.key)) groups.sort((a, b) => a.name.localeCompare(b.name))
@@ -575,8 +577,8 @@ export function runSpec(idx: Index, spec: BuilderSpec): BuilderOut {
         if (!last) walk(sub, depth + 1, p)
         else if (spec.detail) for (const r of sub) flat!.push({ ...r, _kind: 'row', _level: depth + 1 })
         const leaf = last && !spec.detail
-        const lab = Object.fromEntries(levels.map((_, i) => [`_g${i}`, leaf ? (p[i] ?? '') : i === depth ? `${name} total` : '']))
-        flat!.push({ _id: 's' + p.join('|'), _kind: leaf ? 'leaf' : 'sub', _level: depth, _path: p, ...lab, _label: leaf ? name : `${f.label} ${name} total`, count: sub.length, ...sum(sub) })
+        const lab = Object.fromEntries(levels.map((_, i) => [`_g${i}`, leaf ? (p[i] ?? '') : i === depth ? totalName(name) : '']))
+        flat!.push({ _id: 's' + p.join('|'), _kind: leaf ? 'leaf' : 'sub', _level: depth, _path: p, ...lab, _label: leaf ? name : totalName(`${tr(f.label)} ${name}`), count: sub.length, ...sum(sub) })
       }
     }
     walk(rows, 0, [])
@@ -590,7 +592,7 @@ export function runSpec(idx: Index, spec: BuilderSpec): BuilderOut {
     const months = [...new Set(inRange.map(r => String(r[df]).slice(0, 7)))].sort()
     const m = new Map<string, Row>()
     for (const r of inRange) {
-      const k = by ? String(r[by.key] ?? '') || '(blank)' : 'All sales'
+      const k = by ? String(r[by.key] ?? '') || noName(by.label) : 'All sales'
       const row = m.get(k) ?? { _id: k, name: k, total: 0, ...Object.fromEntries(months.map(x => [x, 0])) }
       const ym = String(r[df]).slice(0, 7), v = Number(r[measure.key]) || 0
       row[ym] = round2(row[ym] + v); row.total = round2(row.total + v); m.set(k, row)

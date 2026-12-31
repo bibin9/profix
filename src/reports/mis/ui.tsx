@@ -1,5 +1,6 @@
 /* Shared pieces of the MIS report screens: header, period and filters, metric cards, chart panels with a table
    alternative, observations, definitions and data-requirement notes. Every number shown comes from the caller. */
+import { WrapSelect } from '../../components/MasterSelect'
 import { useState, type ReactNode } from 'react'
 import { DateSlicer } from '../../components/DateSlicer'
 import { BarChart3, ChevronDown, ChevronUp, CircleHelp, Info, RotateCcw, Table2, X, AlertTriangle, Lightbulb, Database } from 'lucide-react'
@@ -66,7 +67,7 @@ export function PeriodBar({ p, set, today, children, more, moreCount = 0, asOf }
 export function Select({ label, value, onChange, options, all = 'All', testid }: { label: string; value: string; onChange: (v: string) => void; options: { id: string; name: string }[]; all?: string; testid?: string }) {
   return (
     <label className="mis-f"><span>{t(label)}</span>
-      <select value={value} onChange={e => onChange(e.target.value)} data-testid={testid}><option value="">{t(all)}</option>{options.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}</select></label>
+      <WrapSelect value={value} onChange={e => onChange(e.target.value)} data-testid={testid}><option value="">{t(all)}</option>{options.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}</WrapSelect></label>
   )
 }
 export function ActiveFilters({ chips, onRemove, onReset, count }: { chips: { k: string; label: string; fixed?: boolean }[]; onRemove: (k: string) => void; onReset: () => void; count?: ReactNode }) {

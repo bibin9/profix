@@ -1,3 +1,4 @@
+import { NameInput } from '../components/NameInput'
 import { cx } from '../lib/util'
 import { SlideSide, useSlide } from '../components/Slide'
 import { useOnRefresh } from '../lib/useOnRefresh'
@@ -613,7 +614,7 @@ function TestPanel({ setup, flow, tpl, work, hasDraft, dirty, saveDraft, onResul
   return (
     <SidePanel title={tx('Test a document')} onClose={onClose} testid="ps-test-panel">
       <p className="small muted">{tx('Describe a document and see which steps it goes through and who would have to approve it. Nothing is saved.')}</p>
-      {flow !== 'books' && !records && <Field label="Use a saved document" wide hint={tx('Type its number to test with its own amount, lines, branch and sender. Leave empty to describe one below.')}><input list="ps-t-docs" value={f.docNo} maxLength={60} placeholder={tx(flow === 'sales' ? 'e.g. a quotation or sales order number' : flow === 'purchase' ? 'e.g. a purchase order or purchase request number' : 'e.g. a transfer number')} onChange={e => { setF({ ...f, docNo: e.target.value }); setRes(null) }} data-testid="ps-t-doc" /></Field>}
+      {flow !== 'books' && !records && <Field label="Use a saved document" wide hint={tx('Type its number to test with its own amount, lines, branch and sender. Leave empty to describe one below.')}><NameInput list="ps-t-docs" value={f.docNo} maxLength={60} placeholder={tx(flow === 'sales' ? 'e.g. a quotation or sales order number' : flow === 'purchase' ? 'e.g. a purchase order or purchase request number' : 'e.g. a transfer number')} onChange={e => { setF({ ...f, docNo: e.target.value }); setRes(null) }} data-testid="ps-t-doc" /></Field>}
       {flow !== 'books' && !records && <datalist id="ps-t-docs">{savedDocs.map(x => <option key={x.no} value={x.no}>{x.name}</option>)}</datalist>}
       {!f.docNo.trim() && <><div className="form-grid">
         {records && <Field label="What is new or changed"><select value={f.masterWhat} onChange={e => setF({ ...f, masterWhat: e.target.value })} data-testid="ps-t-what">{setup.catalog.masterWhat.map(x => <option key={x.id} value={x.id}>{tx(x.label)}</option>)}</select></Field>}
@@ -689,7 +690,7 @@ function ScopePop({ setup, flow, taken, busy, onClose, onSave }: { setup: Setup;
         <p className="small muted">{tx('The most specific setup wins: a department\'s over its branch\'s, a branch\'s over the company\'s. Anything it does not set follows the company.')}</p>
         <Field label="For" required><select value={kind} onChange={e => setKind(e.target.value as 'branch' | 'department')} data-testid="ps-scope-kind">{flow !== 'masters' && <option value="branch">{tx('A branch')}</option>}<option value="department">{tx('A department')}</option></select></Field>
         {kind === 'branch' ? <Field label="Branch" required hint={free.length ? undefined : tx('Every branch already has its own setup for this flow.')}><MasterSelect kind="branch" noOpen value={branchId} onChange={setBranchId} testid="ps-scope-branch">{setup.branches.map(b => <option key={b.id} value={b.id} disabled={!free.some(x => x.id === b.id)}>{b.name}{free.some(x => x.id === b.id) ? '' : tx(' (has its own setup)')}</option>)}</MasterSelect></Field>
-          : <Field label="Department" required hint={dup ? tx('This department already has its own setup for this flow.') : tx('Choose one or type a new name. A user\'s department is set in Approvers.')}><input list="ps-depts" value={department} onChange={e => setDepartment(e.target.value)} maxLength={80} data-testid="ps-scope-dept" /><datalist id="ps-depts">{setup.departments.map(d => <option key={d} value={d} />)}</datalist></Field>}
+          : <Field label="Department" required hint={dup ? tx('This department already has its own setup for this flow.') : tx('Choose one or type a new name. A user\'s department is set in Approvers.')}><NameInput list="ps-depts" value={department} onChange={e => setDepartment(e.target.value)} maxLength={80} data-testid="ps-scope-dept" /><datalist id="ps-depts">{setup.departments.map(d => <option key={d} value={d} />)}</datalist></Field>}
       </div>
     </Modal>
   )
