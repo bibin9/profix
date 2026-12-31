@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { Decimal, D, parseDec } from '../money.js'
+import { compile, LogicZ, needsTarget, type OwnFigure } from './logic.js'
 
 /* Sales Commission Management (28 Dec): what a commission policy holds. Every rate, target, slab and condition is data a company
    types in on the Commission Policies screen; nothing about one company's commission is written in the code. */
@@ -33,9 +34,11 @@ export const ComponentZ = z.discriminatedUnion('method', [
 export type Component = z.infer<typeof ComponentZ>
 
 const ids = z.array(z.string().trim().min(1).max(200)).max(1000).default([]).transform(v => [...new Set(v)])
-export const ConfigZ = z.object({
+const ConfigShape = z.object({
   description: z.string().trim().max(1000).default(''),
-  components: z.array(ComponentZ).min(1, 'Choose how commission is worked out.').max(8),
+  components: z.array(ComponentZ).max(8),
+  /** Custom logic (31 Dec): the company's own steps, in place of the methods above. */
+  logic: LogicZ.nullable().default(null),
   /** Each list empty: all of them. */
   scope: z.object({ branches: ids, salesmen: ids, teams: ids, customers: ids, customerGroups: ids, items: ids, categories: ids, brands: ids }),
   frequency: z.enum(['monthly', 'quarterly', 'annually']),
@@ -44,7 +47,7 @@ export const ConfigZ = z.object({
   minMargin: maybe(dec('Minimum margin %', { max: '100', dp: 2 })),
   minSales: maybe(dec('Minimum sales')),
   maxCommission: maybe(dec('Most commission')),
-  release: z.object({ on: z.enum(['invoice', 'partial', 'full', 'target', 'approval']), reach: maybe(dec('Target to reach', { max: '1000', dp: 2 })) }),
+  release: z.object({ on: z.enum(['invoice', 'partial', 'full', 'target', 'approval', 'logic']), reach: maybe(dec('Target to reach', { max: '1000', dp: 2 })) }),
   allowOthers: z.boolean().default(false),
   /** Who gets the commission; empty: the salesman who sold. 'seller' stands for that salesman. */
   sharing: z.array(z.object({ userId: z.string().min(1, 'Choose the salesman.').max(80), percent: dec('Share %', { max: '100', dp: 3 }) })).max(20).default([]),
@@ -57,6 +60,9 @@ export const ConfigZ = z.object({
     oldInvoices: z.boolean().default(false),
   }),
 })
+export const ConfigZ = ConfigShape.superRefine((c, ctx) => { if (!c.components.length && !c.logic) ctx.addIssue({ code: 'custom', path: ['components'], message: 'Choose how commission is worked out.' }) })
+/** The logic as the policy uses it: the share released counts only when the policy releases by it. */
+export const logicOf = (c: Config) => c.logic && { ...c.logic, share: c.release.on === 'logic' ? c.logic.share : null }
 export type Config = z.infer<typeof ConfigZ>
 export const PolicyZ = z.object({
   name: z.string().trim().min(2, 'Give the policy a name.').max(120),
@@ -87,7 +93,7 @@ export function slabProblems(slabs: Slab[], pay: 'rate' | 'unit' | 'amount' = 'r
 }
 
 /** Everything that stops a policy from being used, beyond the shape of each field. */
-export function policyProblems(p: PolicyIn): string[] {
+export function policyProblems(p: PolicyIn, own: OwnFigure[] = []): string[] {
   const out: string[] = [], c = p.config
   if (p.effectiveTo && p.effectiveTo < p.effectiveFrom) out.push('The end date is before the start date.')
   let wantsTarget = false
@@ -113,6 +119,14 @@ export function policyProblems(p: PolicyIn): string[] {
       }
     }
   }
+  if (c.logic) {
+    if (c.components.length) out.push('Use the ready-made methods or custom logic, not both.')
+    const r = compile(logicOf(c)!, own)
+    out.push(...r.problems.map(x => x.step === null ? x.text : `Step ${x.step + 1}, ${c.logic!.steps[x.step]!.name}: ${x.text}`))
+    if (c.release.on === 'logic' && !c.logic.share) out.push('Choose the step that says how much is released.')
+    if (r.ok && needsTarget(r.ok.uses)) wantsTarget = true
+    if (c.conditions.oldInvoices) out.push('Payments on older invoices count only for a policy on money collected.')
+  } else if (c.release.on === 'logic') out.push('Only custom logic can say how much is released.')
   if (c.release.on === 'target') { wantsTarget = true; if (c.release.reach === null || !D(c.release.reach).gt(0)) out.push('Enter how much of the target must be reached before commission is released.') }
   if (wantsTarget) {
     if (!c.target) out.push('Set the target.')

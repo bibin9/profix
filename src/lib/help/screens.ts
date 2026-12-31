@@ -300,7 +300,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Click a folder, such as Sales, to open it, then click a report.', see: 'The report on the page, with its filters above it.' },
       { do: 'Or type in Search reports, for example overdue or margin.', see: 'Every report that matches, whatever its folder.' },
       { do: 'Click Hide the folders to give the report the whole width. Show the folders brings them back.' },
-      { do: 'On the Sales Register or another sales report, click Sales Profitability beside Preview.', see: 'Gross profit and margin % for the same dates, on the same page. Back returns to the report. Only roles that may see cost have the button.' },
+      { do: 'On a sales report, such as Item Wise or Salesman Reports, click Sales Profitability beside Preview.', see: 'Gross profit and margin % for the same dates, on the same page. Back returns to the report. Only roles that may see cost have the button.' },
     ] },
     { title: 'Preview and export', clicks: [
       { do: 'Set the filters, then click Preview.', see: 'The report as it will print, with your company name, the period and the total.' },
@@ -681,10 +681,28 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     { title: 'Set up a policy', clicks: [
       { do: 'Click New policy and choose the template closest to what you pay, or a plan you already have in Sales Commissions.' },
       { do: 'Fill in the name, the start date and your own rates. Only the fields the method needs are shown.' },
-      { do: 'Choose when the commission is released: when invoiced, as the customer pays, when paid in full, when a target is reached, or on approval.' },
+      { do: 'Choose when the commission is released: when invoiced, as the customer pays, when paid in full, when a target is reached, on approval, or by a step of your own logic.' },
       { do: 'Under Who and what it covers, leave a list as it is for all of them, or add the salesmen, teams, branches, customers and products it is for.' },
       { do: 'Click Save.', see: 'The policy is a draft. It pays nothing yet.' },
       { do: 'Open it and click Activate.', see: 'Commission is worked out from its start date.' },
+    ] },
+    { title: 'Build your own rule in steps', clicks: [
+      { do: 'Click New policy and, under Custom logic, choose the rule closest to yours, or Build your own. On a policy that is open for editing, click Custom logic under How commission is worked out.' },
+      { do: 'Give each step a name and choose what it does: Calculate, Read from a table, If, then, otherwise, or Type a formula.', see: 'Each step can use the figures of the period, your own figures, and the steps above it.' },
+      { do: 'Fill in your rates. Under Add a step, add as many steps as the rule needs, up to 20.', see: 'Under each step, its result on example figures. A step that cannot be worked out says why.' },
+      { do: 'Under The commission is, choose the step whose result is paid.' },
+      { do: 'Change the example figures under Try it until the answer is what you expect, then click Save.' },
+      { do: 'Click Test it to see what the rule would have paid on past sales.', see: 'Click a salesman for every figure and every step.' },
+    ] },
+    { title: 'Pay by the share of overdue collected', clicks: [
+      { do: 'Click New policy and choose % of profit, by overdue collected.' },
+      { do: 'Type your percentage in the first step.' },
+      { do: 'Under When it is released, choose what happens to the part that is not paid: held for the next period, or lost.' },
+      { do: 'Click Save, then Test it, then Activate.', see: 'If 70% of the overdue was collected in the month, 70% of the commission is released when the month is over.' },
+    ] },
+    { title: 'Add a figure of your own', clicks: [
+      { do: 'In any list of figures inside a step, choose + New figure of your own.' },
+      { do: 'Give it a name, say what it is, and click Save.', see: 'It is chosen in the step. Enter it for each salesman on Sales Targets.' },
     ] },
     { title: 'Copy or delete a policy', clicks: [
       { do: 'Open the policy and click Copy at the top for a new one filled in from it.' },
@@ -718,6 +736,10 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     ] },
     { title: 'Add another kind of target', clicks: [
       { do: 'Under Targets, click New target for a team, a branch, gross profit, quantity or new customers.' },
+    ] },
+    { title: 'Enter your own figures', clicks: [
+      { do: 'Under Your own figures, choose the month. Click New figure if the figure is not there yet.' },
+      { do: 'Click a salesman, type the figures and click Save.', see: 'Commission that uses them is worked out again.' },
     ] },
   ], flows: ['commission-management'], terms: ['Commission', 'Sales target'], tips: ['A month you have not set uses the standing monthly target from the Salesmen list.'] },
   'sales:commission-processing': { purpose: 'Every sale that earns commission, what it earned and how far it has come.', steps: [
@@ -1440,7 +1462,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   'finance:cash-vat': report('From 1 Jan 2027 the VAT on a purchase paid in cash (or any way a bank cannot verify) may not be reclaimable when the purchase is over AED 100,000, or once cash purchases pass AED 1,000,000 in any 12 months in a row (Ministerial Decision No. 256 of 2026). This shows the cash total for the 12 months, the room left, the VAT at risk and the bills whose way of paying is not known yet. It warns only: VAT 201 figures do not change.', { extra: [{ do: 'Pick All bills, Cash, Needs a look or How paid not known. Click a bill to see how it is paid and set how the rest will be paid or its date of supply. Tick bills to set how they are paid in one go. Administrators change the limits in Settings, subject to FTA guidance.' }] }),
   'finance:purchase-register': report('Every supplier bill in a period with its order and goods receipt, gross, line and bill discounts, net, VAT, total and payment status. Purchase returns are shown negative.', { extra: [{ do: 'Choose the dates and any supplier, branch, currency, item, status or invoice number. Switch to Detail by line for each item, unit, quantity and rate.' }] }),
   'procurement:grn-register': report('Every goods receipt in a period with the supplier delivery note, the orders it received, the warehouse, quantities, value, batches and how much is billed.', { extra: [{ do: 'Choose the dates and any supplier, branch, warehouse, item, billing state, GRN or batch number. Switch to Detail by line for each order line, unit and batch.' }] }),
-  'sales:register': report('Every sales document in a period on one page: enquiries, quotations, sales orders, delivery notes, invoices, returns and credit notes, customer receipts and customer advances, each with where it came from and what followed. Each document shows the same status as on its own screen. It opens on Sales invoices and returns, with returns negative. The small All button below it lists every document, or for one type; each type is totalled on its own.', { extra: [{ do: 'Click Sales Profitability to see sales less cost of goods sold, gross profit and margin % by invoice, item, customer or salesperson, for the same dates, customer, salesperson and item. It shows only to roles that may see cost.' }, { do: 'Choose the dates and any customer, branch, warehouse, salesperson, cost centre, status, item, amount or text. Switch to By line for each item, quantity, unit, cost centre, rate, discount and net. Tick rows to print or export only those.' }] }),
+  'sales:register': report('Every sales document in a period on one page: enquiries, quotations, sales orders, delivery notes, invoices, returns and credit notes, customer receipts and customer advances, each with where it came from and what followed. Each document shows the same status as on its own screen. It opens on Sales invoices and returns, with returns negative. The small All button below it lists every document, or for one type; each type is totalled on its own.', { extra: [{ do: 'Read Cost, Gross profit and Margin % beside the net amount of each invoice and return. A sale below cost is in red, and By line shows the profit of each item.', see: 'The total and the Gross profit figure at the top follow your filters. Not costed yet means the goods have not gone out. Only roles that may see cost have these columns.' }, { do: 'Choose the dates and any customer, branch, warehouse, salesperson, cost centre, status, item, amount or text. Switch to By line for each item, quantity, unit, cost centre, rate, discount and net. Tick rows to print or export only those.' }] }),
   'procurement:register': report('Every purchase document in a period on one page: material requests, RFQs, purchase orders, goods receipts, bills, returns and debit notes, landed costs, supplier payments and supplier advances, each with where it came from and what followed. Each document shows the same status as on its own screen. It opens on Purchase bills and returns, with returns negative. The small All button below it lists every document, or for one type. The Purchase bills and Goods receipts buttons are the detailed purchase and goods receipt registers.', { extra: [{ do: 'Choose the dates and any supplier, branch, warehouse, buyer, cost centre, status, item, amount or text. Switch to By line for each item, quantity, unit, cost centre, rate, discount and net. Tick rows to print or export only those.' }] }),
   'finance:monthly-ageing': report('Open customer or supplier balances split by the month each invoice or bill was raised, with the overdue part.', { extra: [{ do: 'Switch between Receivables and Payables. Choose 3, 6 or 12 months.' }], terms: ['Monthly ageing'] }),
   'finance:amortization': { purpose: 'Spread costs paid in advance (rent, insurance, licences) over the months they cover.', steps: [

@@ -84,18 +84,18 @@ test('owner: the Purchase Register opens on bills and returns; All, each type an
   await at(page, 'procurement/register'); await expect(page.locator('.fs-page')).toHaveAttribute('data-tab', 'main')
 })
 
-test('owner: Sales Profitability opens for the same dates, customer and item, agrees with the cost, and splits four ways', async ({ page }) => {
+test('owner: Sales Profitability splits four ways, and the other sales reports open it', async ({ page }) => {
   await signIn(page, 'layla'); await at(page, 'sales/register')
   const from = await page.getByTestId('reg-from').inputValue(), to = await page.getByTestId('reg-to').inputValue()
-  await page.getByTestId('reg-party').selectOption(cust.id); await page.getByTestId('sales-profit').click()
+  // 31 Dec, the user's answer: the register shows the profit itself, so its button is gone; the other sales reports keep theirs
+  await expect(page.getByTestId('sales-profit')).toHaveCount(0)
+  await at(page, 'reports/profitability'); await page.getByTestId('mis-from').fill(from); await page.getByTestId('mis-to').fill(to); await page.getByTestId('mis-view-invoice').click()
   await expect(page.getByTestId('mis-body-invoice')).toBeVisible()
-  await expect(page.getByTestId('mis-from')).toHaveValue(from); await expect(page.getByTestId('mis-to')).toHaveValue(to)
   // 6 delivered at 100 less 2 returned, and the service: sales 425, goods cost 4 at 60 = 240, profit 185
-  const body = page.getByTestId('mis-body-invoice'); await expect(body).toContainText(inv.docNo); await expect(body).not.toContainText(`Other Trading ${n}`)
+  const body = page.getByTestId('mis-body-invoice'); await expect(body).toContainText(inv.docNo)
   console.log('METRICS', (await page.getByTestId('mis-metrics').innerText()).replace(/\s+/g, ' '), 'INV', inv.subtotal)
   await pic(page, '06-profit-by-invoice')
   for (const v of ['item', 'customer', 'salesman']) { await page.getByTestId(`mis-view-${v}`).click(); await expect(page.getByTestId(`mis-body-${v}`)).toBeVisible(); await expect(page.getByTestId('mis-metrics')).toBeVisible(); await pic(page, `07-profit-by-${v}`) }
-  await page.goBack(); await expect(page.getByTestId('sales-register')).toHaveAttribute('data-tab', 'main')
   for (const [r, v] of [['reports/sales-reports', 'invoice'], ['reports/sales-performance', 'salesman'], ['sales/salesman-reports', 'salesman']] as const) {
     await at(page, r); await expect(page.getByTestId('sales-profit')).toBeVisible(); await pic(page, `08-button-${r.split('/')[1]}`)
     await page.getByTestId('sales-profit').click(); await expect(page.getByTestId(`mis-body-${v}`)).toBeVisible()
@@ -108,7 +108,7 @@ for (const [who, main, purchase] of [['arjun', true, true], ['aisha', true, fals
     await expect(page.getByTestId('sales-register')).toHaveAttribute('data-tab', main ? 'main' : 'all')
     await expect(page.getByTestId('reg-tab-main')).toHaveCount(main ? 1 : 0)
     await expect(table(page)).toBeVisible()
-    if (who !== 'arjun') await expect(page.getByTestId('sales-profit')).toHaveCount(0); else await expect(page.getByTestId('sales-profit')).toBeVisible()
+    await expect(page.getByTestId('sales-profit')).toHaveCount(0); await expect(page.getByTestId('reg-kpi-profit')).toHaveCount(who === 'arjun' ? 1 : 0)
     await pic(page, `09-${who}-sales-register`)
     if (purchase) { await at(page, 'procurement/register'); await expect(page.locator('.fs-page')).toHaveAttribute('data-tab', main ? 'main' : 'all'); await pic(page, `10-${who}-purchase-register`) }
   })
@@ -118,6 +118,6 @@ test('mariam (HR) has neither register; Arabic', async ({ page }) => {
   await signIn(page, 'mariam'); await at(page, 'sales/register'); await expect(page.getByTestId('sales-reg-tabs')).toHaveCount(0)
   await signIn(page, 'layla')
   await page.evaluate(() => { const v = JSON.parse(localStorage.getItem('qanat.prefs') || '{}'); v.lang = 'ar'; localStorage.setItem('qanat.prefs', JSON.stringify(v)) })
-  await at(page, 'sales/register'); await expect(page.getByTestId('reg-tab-main')).toHaveText('فواتير المبيعات والمرتجعات'); await expect(page.getByTestId('sales-profit')).toContainText('ربحية المبيعات')
+  await at(page, 'sales/register'); await expect(page.getByTestId('reg-tab-main')).toHaveText('فواتير المبيعات والمرتجعات'); await expect(table(page)).toContainText('إجمالي الربح')
   await pic(page, '11-arabic')
 })

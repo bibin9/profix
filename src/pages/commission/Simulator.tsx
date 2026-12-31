@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { useApp } from '../../lib/store'
-import { com, periodName, type Choices, type Policy, type PolicyIn, type Sample, type SimPolicy, type SimRow } from '../../lib/commission'
+import { com, periodName, type Choices, type Policy, type PolicyIn, type LogicDetail, type Sample, type SimPolicy, type SimRow } from '../../lib/commission'
 import { today } from '../../lib/util'
 import { t, tAttr, tf } from '../../lib/i18n'
 import { DataTable } from '../../components/DataTable'
@@ -10,6 +10,7 @@ import { Btn, Field, Modal } from '../../components/ui'
 import { CategorySelect } from '../../components/CategorySelect'
 import { ListSelect } from '../../components/ListSelect'
 import { aed, BranchSelect, CustomerSelect, ItemSelect, n, Parts, PeriodPick, SalesmanSelect, spanOf } from './parts'
+import { LogicSteps } from './LogicBuilder'
 import { usesTarget } from './PolicyForm'
 
 const blank = (userId = ''): Sample => ({ date: today(), userId, sales: '', cost: '', quantity: '1', returned: '', paid: '100', item: '', category: '', brand: '', customerId: '', branchId: '' })
@@ -18,7 +19,7 @@ export function Simulator({ draft, ids, policies, choices, onClose }: { draft?: 
   const { serverAct, busy } = useApp()
   const [chosen, setChosen] = useState<string[]>(ids ?? []), [data, setData] = useState<'history' | 'sample'>('history'), [span, setSpan] = useState(spanOf('This month'))
   const [samples, setSamples] = useState<Sample[]>([blank(choices?.salesmen[0]?.id)]), [target, setTarget] = useState(''), [more, setMore] = useState(false)
-  const [out, setOut] = useState<{ tested: number; policies: SimPolicy[] } | null>(null), [open, setOpen] = useState<string | null>(null), [row, setRow] = useState<SimRow | null>(null)
+  const [out, setOut] = useState<{ tested: number; policies: SimPolicy[] } | null>(null), [open, setOpen] = useState<string | null>(null), [row, setRow] = useState<SimRow | null>(null), [who, setWho] = useState<{ title: string; d: LogicDetail } | null>(null)
   const configs = [...(draft ? [draft.config] : []), ...policies.filter(p => chosen.includes(p.id)).map(p => p.config)], needsTarget = data === 'sample' && configs.some(c => usesTarget(c) && c.target?.source === 'targets')
   const count = chosen.length + (draft ? 1 : 0), sampleOk = samples.every(s => s.date && s.userId && n(s.sales) > 0), put = (i: number, x: Partial<Sample>) => { setOut(null); setSamples(samples.map((s, j) => j === i ? { ...s, ...x } : s)) }
   const dates = samples.map(s => s.date).filter(Boolean).sort()
@@ -49,10 +50,11 @@ export function Simulator({ draft, ids, policies, choices, onClose }: { draft?: 
       ...(out.policies.length > 1 ? [{ key: 'act', label: '', noSort: true, noCsv: true, render: (r: { _id?: unknown }) => <button type="button" className="link small" onClick={() => setOpen(open === r._id ? null : String(r._id))} data-testid={`cs-open-${r._id}`}>{t(open === r._id ? 'Hide' : 'Details')}</button> }] : [])]}
       rows={out.policies.map(p => ({ _id: p.id, name: p.name || t('This policy'), sales: p.sales, total: n(p.total), released: n(p.released) }))} />
       {sel && <><h4>{t('By salesman')}</h4><DataTable compact cols={[{ key: 'name', label: 'Salesman' }, { key: 'period', label: 'Period' }, { key: 'sales', label: 'Sales', type: 'aed', total: true }, { key: 'profit', label: 'Gross profit', type: 'aed', total: true }, { key: 'collected', label: 'Collected', type: 'aed', total: true }, ...(sel.people.some(p => p.target) ? [{ key: 'target', label: 'Target', type: 'num' as const }, { key: 'achieved', label: 'Reached', type: 'pct' as const }] : []), { key: 'commission', label: 'Commission', type: 'aed', total: true }, { key: 'note', label: 'Note', wrap: true }]}
-        rows={sel.people.map((p, i) => ({ _id: String(i), name: p.name, period: periodName(p.start, p.end), sales: n(p.sales), profit: n(p.profit), collected: n(p.collected), target: p.target === null ? null : n(p.target), achieved: p.achieved === null ? null : n(p.achieved) / 100, commission: n(p.commission), note: p.notes.join(' ') }))} empty="Nothing in this period earns commission on this policy." />
+        rows={sel.people.map((p, i) => ({ _id: String(i), name: p.name, period: periodName(p.start, p.end), sales: n(p.sales), profit: n(p.profit), collected: n(p.collected), target: p.target === null ? null : n(p.target), achieved: p.achieved === null ? null : n(p.achieved) / 100, commission: n(p.commission), note: p.notes.join('. '), _d: p.logic }))} {...(sel.people.some(p => p.logic) ? { onRowClick: r => r._d && setWho({ title: `${String(r.name)} · ${String(r.period)}`, d: r._d as LogicDetail }), rowName: r => String(r.name) } : {})} empty="Nothing in this period earns commission on this policy." />
         <h4>{t('Sale by sale')}</h4><div data-testid="cs-rows"><DataTable compact cols={[{ key: 'no', label: 'Document', card: 'title' }, { key: 'date', label: 'Date', type: 'date' }, { key: 'who', label: 'Salesman' }, { key: 'customer', label: 'Customer', wrap: true, noProfile: true, card: 'party' }, { key: 'sales', label: 'Sales', type: 'aed', total: true }, { key: 'total', label: 'Commission', type: 'aed', total: true, card: 'amount' }, { key: 'released', label: 'Released', type: 'aed', total: true }]}
           rows={sel.rows.map(r => ({ _id: r.key, _r: r, no: r.docNo, date: r.date, who: r.salesman, customer: r.customer, sales: n(r.sales), total: n(r.calculated), released: n(r.released) }))} onRowClick={r => setRow(r._r as SimRow)} rowName={r => String(r.no)} empty="No sale earns commission on this policy." /></div>
         {sel.skipped.length > 0 && <details data-testid="cs-skipped"><summary>{tf('{n} sales earn nothing, and why', { n: sel.skipped.length })}</summary><DataTable compact cols={[{ key: 'no', label: 'Document' }, { key: 'who', label: 'Salesman' }, { key: 'why', label: 'Why', wrap: true }]} rows={sel.skipped.map((s, i) => ({ _id: String(i), no: s.no, who: s.salesman, why: s.why }))} /></details>}</>}</div>}
-    {row && <Modal entry title={`${row.docNo} · ${row.salesman}`} onClose={() => setRow(null)} testid="cs-row" actions={<Btn onClick={() => setRow(null)}>Close</Btn>}><p>{tf('Sales {sales}, gross profit {profit}, collected {collected}.', { sales: aed(row.sales), profit: aed(row.profit), collected: aed(row.collected) })}</p><Parts parts={row.parts} lines={row.lines} total={row.calculated} released={row.released} paidPct={row.paidPct} /></Modal>}
+    {row && <Modal entry title={`${row.docNo} · ${row.salesman}`} onClose={() => setRow(null)} testid="cs-row" actions={<Btn onClick={() => setRow(null)}>Close</Btn>}><p>{tf('Sales {sales}, gross profit {profit}, collected {collected}.', { sales: aed(row.sales), profit: aed(row.profit), collected: aed(row.collected) })}</p><Parts parts={row.parts} lines={row.lines} total={row.calculated} released={row.released} paidPct={row.paidPct} />{row.logic && <LogicSteps d={row.logic} />}</Modal>}
+    {who && <Modal entry title={who.title} onClose={() => setWho(null)} testid="cs-who" actions={<Btn onClick={() => setWho(null)}>Close</Btn>}><LogicSteps d={who.d} /></Modal>}
   </Modal>
 }
