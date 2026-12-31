@@ -1,3 +1,4 @@
+import { WrapSelect } from '../../components/MasterSelect'
 import { PrintBrand } from '../../components/PrintBrand'
 import { SlideSide, useSlide } from '../../components/Slide'
 import { tGoods } from '../../lib/goodsWords'
@@ -138,7 +139,7 @@ export function ProfitabilityPage() {
       </PeriodBar>
       <ActiveFilters chips={chips} onRemove={removeChip} onReset={reset} count={<>{lines.length.toLocaleString('en-GB')} {t('lines')}</>} />
       <div className="mis-view-pick mis-filters"><label className="mis-f" style={{ flex: 1 }}><span>{t('Report')}</span>
-        <select value={s.view} onChange={e => go(e.target.value)} data-testid="mis-view-select">{FAMILIES.map(f => <optgroup key={f} label={t(f)}>{MIS_VIEWS.filter(v => v.family === f).map(v => <option key={v.id} value={v.id}>{t(v.name)}{v.readiness === 'needs-data' ? ` (${t('needs data')})` : ''}</option>)}</optgroup>)}</select></label></div>
+        <WrapSelect value={s.view} onChange={e => go(e.target.value)} data-testid="mis-view-select">{FAMILIES.map(f => <optgroup key={f} label={t(f)}>{MIS_VIEWS.filter(v => v.family === f).map(v => <option key={v.id} value={v.id}>{t(v.name)}{v.readiness === 'needs-data' ? ` (${t('needs data')})` : ''}</option>)}</optgroup>)}</WrapSelect></label></div>
       <div className={cx('mis-work', views.off && 'mis-views-off')}>
         <SlideSide s={views} label="Reports" away="Slide the report list away" back="Slide the report list back" testid="mis-views"><nav className="mis-views" aria-label={t('Profitability reports')}>
           {FAMILIES.map(f => (
