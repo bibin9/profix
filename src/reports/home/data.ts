@@ -13,6 +13,7 @@
  * - A cross-filter (the user's selection on a chart) is applied only where the figure carries that field; every
  *   result says whether the selection applied, so a widget never shows an unfiltered total as if it were filtered.
  */
+import { NO } from '../../lib/noName'
 import { STD_BOUNDS, lateBand, overdueLabels } from '../../lib/ageBuckets'
 import { costRestricted } from '../../lib/costAccess'
 import type { Index } from '../../lib/engine'
@@ -127,7 +128,7 @@ export function salesBy(s: Scope, r: Range, dim: SalesDim, measure: 'net' | 'gp'
   const group = (ls: ProfitLine[]) => { const m = new Map<string, ProfitLine[]>(); for (const l of ls) { const x = k(l) || 'Not set'; const a = m.get(x); if (a) a.push(l); else m.set(x, [l]) } return m }
   const g = group(cur), gp = group(prev)
   const val = (t: Totals) => (measure === 'gp' ? t.gp : t.net)
-  let rows: Slice[] = [...g].map(([key, ls]) => { const t = totals(ls); const pt = gp.get(key); return { key, name: dimName[dim](ls[0]) || tr('Not set'), value: val(t), net: t.net, gp: t.gp, margin: t.margin, share: null, prev: pt ? val(totals(pt)) : null, count: t.invoices } })
+  let rows: Slice[] = [...g].map(([key, ls]) => { const t = totals(ls); const pt = gp.get(key); return { key, name: dimName[dim](ls[0]) || tr(NO.item), value: val(t), net: t.net, gp: t.gp, margin: t.margin, share: null, prev: pt ? val(totals(pt)) : null, count: t.invoices } })
   rows = rows.filter(x => Math.abs(x.value) > 0.004).sort((a, b) => b.value - a.value)
   const total = round2(rows.reduce((a, x) => a + x.value, 0))
   for (const x of rows) x.share = total > 0.005 ? x.value / total : null
@@ -187,13 +188,13 @@ export function inventoryBy(s: Scope, by: 'warehouse' | 'category', sel: Selecti
   const st = stockAsOf(s.idx, s.today), vals = new Map<string, { name: string; value: number }>()
   let total = 0
   for (const w of whs) for (const it of s.idx.data.items) {
-    if (sel?.dim === 'category' && (it.category || 'Not set') !== sel.value) continue
+    if (sel?.dim === 'category' && (it.category || NO.category) !== sel.value) continue
     if (sel?.dim === 'item' && it.sku !== sel.value) continue
     const q = st.get(key(it.sku, w.id)) ?? 0; if (!q) continue
     // round 10 follow-up: each line rounds to the fils, as the stock valuation report does, so the totals agree to the fils
     const v = round2(q * avgCostAsOf(s.idx, it.sku, s.today)); total += v
-    const k = by === 'warehouse' ? w.id : it.category || 'Not set'
-    const e = vals.get(k) ?? { name: by === 'warehouse' ? w.name : it.category || tr('Not set'), value: 0 }
+    const k = by === 'warehouse' ? w.id : it.category || NO.category
+    const e = vals.get(k) ?? { name: by === 'warehouse' ? w.name : it.category || tr(NO.category), value: 0 }
     e.value += v; vals.set(k, e)
   }
   const tot = round2(total)
@@ -219,7 +220,7 @@ export function stockFlow(s: Scope, months: number, sel: Selection | null): { da
   for (const m of s.idx.sorted) {
     if (m.date > s.today || !ids.has(m.wh) || m.kind === 'OPENING') continue
     const p = pts.get(m.date.slice(0, 7)); if (!p) continue
-    if (sel?.dim === 'category' && (s.idx.items.get(m.sku)?.category || 'Not set') !== sel.value) continue
+    if (sel?.dim === 'category' && (s.idx.items.get(m.sku)?.category || NO.category) !== sel.value) continue
     if (sel?.dim === 'item' && m.sku !== sel.value) continue
     const v = Math.abs(m.qty) * (s.idx.movCost.get(m.id) ?? 0)
     if (m.kind === 'RECEIPT') p.received += v; else if (m.kind === 'RETURN_OUT') p.received -= v

@@ -340,6 +340,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     ] },
     { title: 'Drill down', clicks: [
       { do: 'Click a bar or a row.', see: 'The invoice lines behind it, with the filter kept. Back returns to the report you came from.' },
+      { do: 'In Gross profit heatmap, choose Branches or Categories.', see: 'Gross profit of every month, from the first month with sales to the last. Items with no category are under No category: click Show these items to find them.' },
       { do: 'Click Export.', see: 'The full filtered result, with the period, filters and definitions.' },
     ] },
   ], mistakes: ['Margin is gross profit ÷ net sales; markup is gross profit ÷ cost. They are different numbers.', 'Lines whose goods have not left stock yet have no cost, so they are kept out of the margin and listed as Not costed yet.'], tips: ['Cost is the cost posted when the goods left stock, never today\'s purchase price.', 'Reports marked needs data show what the books are missing instead of figures.'] },
@@ -1005,7 +1006,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     { title: 'Read it', clicks: [{ do: 'Set the dates. Click a line to see the entries behind it.' }] },
   ] },
   'finance:cost-centres': { purpose: 'Profit & Loss side by side for each branch, department, project or cost centre.', steps: [
-    { title: 'Compare branches', clicks: [{ do: 'Click Branch, Department, Project or All cost centres, and set the dates.', see: 'One column for each. The columns always add up to the Total, and what has no department or project is under Not assigned.' }, { do: 'Click Export, then Excel, to analyse it.' }] },
+    { title: 'Compare branches', clicks: [{ do: 'Click Branch, Department, Project or All cost centres, and set the dates.', see: 'One column for each. The columns always add up to the Total, and what has none is under No department, No project or No cost centre.' }, { do: 'Click Export, then Excel, to analyse it.' }] },
   ], terms: ['Cost centre'] },
   'finance:group': { purpose: 'For groups with several legal companies: each keeps its own TRN, charges between them raise an invoice and a matching bill, and the consolidated P&L removes them.', steps: [
     { title: 'Charge another company', clicks: [{ do: 'Click Raise charge, choose the two companies, the amount and what it is for.', see: 'An invoice in one and a matching bill in the other.' }] },

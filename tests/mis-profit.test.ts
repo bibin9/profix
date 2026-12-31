@@ -4,7 +4,7 @@ import { seedData } from '../src/lib/seed'
 import { buildIndex, invoiceLines } from '../src/lib/engine'
 import { addDays, round2, today } from '../src/lib/util'
 import {
-  comparePeriod, concentration, filterLines, groupBy, marginOf, markupOf, monthsBetween, pointsChange, presets, profitBridge, profitLines, total, whatIf, type ProfitLine,
+  comparePeriod, concentration, filterLines, groupBy, marginOf, markupOf, monthsBetween, monthsWithRecords, pointsChange, presets, profitBridge, profitLines, total, whatIf, type ProfitLine,
 } from '../src/reports/mis/profit'
 import { hubEntries, MIS_VIEWS, CATEGORIES } from '../src/reports/mis/catalog'
 import { MODULES } from '../src/lib/store'
@@ -88,6 +88,10 @@ test('comparison periods and month lists', () => {
   assert.deepEqual(comparePeriod({ from: '2024-02-01', to: '2024-02-29' }, 'last-year'), { from: '2023-02-01', to: '2023-02-28', label: 'Same period last year' })
   assert.equal(comparePeriod({ from: '2026-01-01', to: '2026-01-31' }, 'none'), null)
   assert.deepEqual(monthsBetween('2025-11-15', '2026-02-03'), ['2025-11', '2025-12', '2026-01', '2026-02'])
+  // 31 Dec: a table by month starts at the first month with a sale and ends at the last, with the gaps between kept
+  assert.deepEqual(monthsWithRecords(['2026-12', '2026-10', '2026-12'], '2025-01-01', '2026-12-31'), ['2026-10', '2026-11', '2026-12'])
+  assert.deepEqual(monthsWithRecords(['2026-12'], '2000-01-01', '2026-12-31'), ['2026-12'], 'a period longer than twenty years still reaches its newest month')
+  assert.equal(monthsWithRecords([], '2025-01-01', '2026-12-31').length, 12)
 })
 
 test('concentration and what-if', () => {

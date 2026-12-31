@@ -1,3 +1,4 @@
+import { NO } from '../lib/noName'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { DateSlicer } from '../components/DateSlicer'
 import { AlarmClock, Banknote, CheckCircle2, Hourglass, Timer } from 'lucide-react'
@@ -45,7 +46,7 @@ export function CashCollectionPage() {
   // the branch chosen in the top bar, as on Salesman Reports
   const inBranch = useMemo(() => (all?.rows ?? []).filter(r => prefs.branch === 'all' || r.branchId === prefs.branch), [all, prefs.branch])
   const bySalesman = useMemo(() => cashBySalesman(inBranch), [inBranch])
-  const people = bySalesman.map(s => ({ id: s.salesmanId, name: s.salesmanName || t('Not tagged') }))
+  const people = bySalesman.map(s => ({ id: s.salesmanId, name: s.salesmanName || t(NO.salesman) }))
   const base = inBranch.filter(r => !salesman || (r.salesmanId ?? '') === salesman)
   const rows = base.filter(r => show === 'all' || (show === 'slow' ? r.status === 'overdue' || r.status === 'collected_late' : r.status === show))
   const count = (s: CashStatus) => base.filter(r => r.status === s).length
@@ -92,7 +93,7 @@ export function CashCollectionPage() {
           { key: 'onTime', label: 'Collected on time', type: 'num', total: true }, { key: 'late', label: 'Collected late', type: 'num', total: true },
           { key: 'avg', label: 'Average days to collect', type: 'num' },
           { key: 'overdue', label: 'Unpaid past allowed days', type: 'num', total: true }, { key: 'overdueAmount', label: 'Unpaid amount', type: 'aed', total: true },
-        ]} rows={bySalesman.map(s => ({ _id: s.salesmanId || '-', sid: s.salesmanId, name: s.salesmanName || t('Not tagged'), cashSales: s.cashSales, amount: n(s.amount), onTime: s.collectedOnTime, late: s.collectedLate, avg: s.avgDaysToCollect == null ? null : n(s.avgDaysToCollect), overdue: s.overdue, overdueAmount: n(s.overdueAmount) }))}
+        ]} rows={bySalesman.map(s => ({ _id: s.salesmanId || '-', sid: s.salesmanId, name: s.salesmanName || t(NO.salesman), cashSales: s.cashSales, amount: n(s.amount), onTime: s.collectedOnTime, late: s.collectedLate, avg: s.avgDaysToCollect == null ? null : n(s.avgDaysToCollect), overdue: s.overdue, overdueAmount: n(s.overdueAmount) }))}
           onRowClick={r => { setSalesman(String(r.sid ?? '')); setShow('slow') }} empty="No cash sales in these dates." /></div>
         <p className="small muted">Click a salesman to see only their slow cash sales. Sorted with the most unpaid first.</p>
       </Section>}
@@ -103,7 +104,7 @@ export function CashCollectionPage() {
           { key: 'total', label: 'Amount', type: 'aed' as const, total: true }, { key: 'outstanding', label: 'Still unpaid', type: 'aed' as const, total: true },
           { key: 'settledOn', label: 'Collected on', type: 'date' as const }, { key: 'days', label: 'Days taken', type: 'num' as const },
           { key: 'status', label: 'Status', render: r => <span data-testid={`cc-status-${r.doc}`}><Badge tone={STATUS[r.st as CashStatus].tone}>{STATUS[r.st as CashStatus].label}</Badge></span> },
-        ]} rows={rows.map(r => ({ _id: r.invoiceId, doc: r.docNo, date: r.date, customer: r.customerName, salesman: r.salesmanName ?? t('Not tagged'), total: n(r.total), outstanding: n(r.outstanding),
+        ]} rows={rows.map(r => ({ _id: r.invoiceId, doc: r.docNo, date: r.date, customer: r.customerName, salesman: r.salesmanName ?? t(NO.salesman), total: n(r.total), outstanding: n(r.outstanding),
           settledOn: r.settledOn ?? '', days: r.settledOn ? n(r.daysToCollect) : n(r.daysOpen), st: r.status, status: STATUS[r.status].label }))}
           onRowClick={r => openDrawer({ kind: 'invoice', id: String(r._id) })} empty={show === 'all' ? 'No cash sales in these dates. Choose Cash sale on a new sales invoice to track it here.' : 'None in these dates.'} /></div>
         <p className="small muted">Days taken: from the invoice date to the payment or credit note that cleared it, or to today ({fmtDate(today())}) while it is unpaid. A cash sale is one marked Cash sale on the invoice{server ? '' : ', or paid in full into a cash account on the day'}.</p>

@@ -1,12 +1,13 @@
 /* Coloured summary above a report table: KPI widgets with sparklines and up to three charts, all worked out from the
    rows the report shows (after its filters). Nothing is invented: a widget or chart that the rows cannot support is
    left out, and an empty report shows no strip at all. Used by Sales Reports and the report builder. */
+import { noName } from '../../lib/noName'
 import { useId, useMemo, useState } from 'react'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { BarChart3, ChevronDown, ChevronUp, Hash, PieChart as PieIcon, TrendingUp } from 'lucide-react'
 import { useChartMotion } from '../../lib/motion'
 import { ls } from '../../lib/tenants'
-import { t, tCount, isRtl } from '../../lib/i18n'
+import { getLang, t, tCount, isRtl } from '../../lib/i18n'
 import { cx, fmtQty, monthLabel } from '../../lib/util'
 import { money, moneyShort } from '../mis/fmt'
 import type { Field, Row } from '../reportBuilder'
@@ -54,6 +55,7 @@ export function ReportViz({ rows, fields, dateField, groupKey, testid = 'rx-viz'
   const gid = useId().replace(/[^a-zA-Z0-9]/g, '')
   const [open, setOpen] = useState(() => ls.get(KEY) !== 'off')
   const toggle = () => setOpen(o => { ls.set(KEY, o ? 'off' : 'on'); return !o })
+  const lang = getLang()
   const v = useMemo(() => {
     if (!rows.length) return null
     const have = new Set(fields.map(f => f.key).filter(k => rows.some(r => r[k] != null && r[k] !== '')))
@@ -84,7 +86,7 @@ export function ReportViz({ rows, fields, dateField, groupKey, testid = 'rx-viz'
     const trend = primary && buckets.length >= 2 ? buckets.map((b, i) => ({ name: b.length === 7 ? monthLabel(b) : b.slice(8, 10) + '/' + b.slice(5, 7), value: series(primary.key)[i] })) : null
     const dims = [groupKey, ...TOP_DIMS].filter((k): k is string => !!k && have.has(k) && fields.find(f => f.key === k)?.type !== 'date' && !fields.find(f => f.key === k && f.type && f.type !== 'text'))
     const topDim = dims[0]
-    const by = (k: string) => { const m = new Map<string, number>(); for (const r of rows) { const n = String(r[k] ?? '') || t('(blank)'); m.set(n, (m.get(n) ?? 0) + (primary ? Number(r[primary.key]) || 0 : 1)) } return [...m].map(([name, value]) => ({ name, value: Math.round(value * 100) / 100 })).sort((a, b) => b.value - a.value) }
+    const by = (k: string) => { const m = new Map<string, number>(); for (const r of rows) { const n = String(r[k] ?? '') || noName(fields.find(f => f.key === k)?.label ?? ''); m.set(n, (m.get(n) ?? 0) + (primary ? Number(r[primary.key]) || 0 : 1)) } return [...m].map(([name, value]) => ({ name, value: Math.round(value * 100) / 100 })).sort((a, b) => b.value - a.value) }
     const top = primary && topDim ? by(topDim) : null
     let shareDim: string | undefined, share: { name: string; value: number }[] | null = null
     if (primary) for (const k of SHARE_DIMS) {
@@ -98,7 +100,7 @@ export function ReportViz({ rows, fields, dateField, groupKey, testid = 'rx-viz'
       top: top && top.length >= 2 ? { label: fields.find(f => f.key === topDim)!.label, data: top.slice(0, 8), more: Math.max(0, top.length - 8) } : null,
       share: share && shareDim ? { label: fields.find(f => f.key === shareDim)!.label, data: share } : null,
     }
-  }, [rows, fields, dateField, groupKey])
+  }, [rows, fields, dateField, groupKey, lang])
   // round 6: each chart's draw-in always ends with it drawn (hard stop, as Bank & Cash)
   const trendAnim = useChartMotion(v?.trend), topAnim = useChartMotion(v?.top?.data)
   if (!v) return null

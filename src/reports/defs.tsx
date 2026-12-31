@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { NO } from '../lib/noName'
 import { tAttr } from '../lib/i18n'
 import { serverMoveDoc } from '../lib/movedoc'
 import { displayCase } from '../lib/itemChecks'
@@ -60,7 +61,7 @@ export interface ReportDef {
 }
 
 /** An item with no brand set shows, groups and filters as "No brand" on the stock reports (12 Dec). */
-export const NO_BRAND = 'No brand'
+export const NO_BRAND = NO.brand
 export const brandOf = (it: Item | undefined) => it?.brand?.trim() || NO_BRAND
 const brandOk = (it: Item, f: Filters) => !f.brand || f.brand === 'all' || brandOf(it) === f.brand
 const itemOk = (it: Item | undefined, f: Filters) => !!it && (f.category === 'all' || it.category === f.category) && brandOk(it, f) && (f.group === 'all' || it.group === f.group) && (f.sku === 'all' || it.sku === f.sku)
@@ -478,7 +479,7 @@ const salesMargin: ReportDef = {
         const it = idx.items.get(l.sku); if (!itemOk(it, f)) continue
         const costed = l.cost != null
         rows.push({ _id: l.id, _uom: it!.uom, _inv: l.invoiceId, _srn: l.kind === 'return' ? (idx.data.salesReturns ?? []).find(r => r.creditNoteNo === l.doc)?.id : undefined,
-          date: l.date, so: l.doc, customer: l.customer, branch: l.branch, warehouse: l.warehouse === 'Not set' ? '' : l.warehouse,
+          date: l.date, so: l.doc, customer: l.customer, branch: l.branch, warehouse: l.warehouse === NO.warehouse ? '' : l.warehouse,
           sku: l.sku, name: it!.name, category: it!.category, brand: brandOf(it), qty: l.qty, price: l.qty ? round2(l.net / l.qty) : 0,
           revenue: l.net, cogs: costed ? l.cost : null, margin: costed ? l.gp : null, pct: costed && l.net ? l.gp! / l.net : null })
       }

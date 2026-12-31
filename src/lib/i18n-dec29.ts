@@ -88,7 +88,7 @@ export const DEC29_AR: Record<string, string> = {
   'Not assigned': 'غير محدد',
   'Show by': 'العرض حسب',
   'One list of departments, used by employees, users, approvals and job openings. Rename one here and everything follows. Each has a cost centre, so pay and claims split by department.': 'قائمة واحدة للأقسام يستخدمها الموظفون والمستخدمون والموافقات والوظائف الشاغرة. غيّر الاسم هنا فيتغير في كل مكان. لكل قسم مركز تكلفة، فتُوزَّع الرواتب والمطالبات حسب القسم.',
-  'The same profit by branch, department, project or cost centre. The columns always add up to the total; what has no department or project is under Not assigned.': 'الربح نفسه حسب الفرع أو القسم أو المشروع أو مركز التكلفة. مجموع الأعمدة يساوي الإجمالي دائماً، وما ليس له قسم أو مشروع يظهر تحت «غير معيّن».',
+  'The same profit by branch, department, project or cost centre. The columns always add up to the total; what has none is under No department, No project or No cost centre.': 'الربح نفسه حسب الفرع أو القسم أو المشروع أو مركز التكلفة. مجموع الأعمدة يساوي الإجمالي دائماً، وما ليس له شيء منها يظهر تحت «بدون قسم» أو «بدون مشروع» أو «بدون مركز تكلفة».',
   'Each department and project has its own cost centre, made with it. Add others here, such as a campaign or a vehicle. A branch is not a cost centre: every entry already carries its branch. Set one on items, customers, suppliers, bank accounts and journal lines.': 'لكل قسم ومشروع مركز تكلفة يُنشأ معه. أضف غيرها هنا، مثل حملة أو مركبة. الفرع ليس مركز تكلفة، فكل قيد يحمل فرعه. حدّد مركزاً للأصناف والعملاء والموردين والحسابات البنكية وسطور القيود.',
   "Blank: the item's, then the supplier's": 'فارغ: مركز الصنف ثم مركز المورد',
   "Most profitable": 'الأكثر ربحاً',

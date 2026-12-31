@@ -58,7 +58,7 @@ export function dailySales(d: Data, o: { from: string; to: string; branch: strin
     .sort((a, b) => a.date.localeCompare(b.date) || a.no.localeCompare(b.no))
 
   // money collected by salesman: each receipt's allocations go to the salesman of the invoice they settled;
-  // what was not set against an invoice (an advance) is shown as Not tagged
+  // what was not set against an invoice (an advance) is shown as No salesman
   const bySm = new Map<string, DailySalesmanRow>()
   const row = (id: string) => { let g = bySm.get(id); if (!g) { g = { salesmanId: id, salesman: sm.get(id) ?? '', invoices: 0, cash: 0, credit: 0, total: 0, collected: 0 }; bySm.set(id, g) } return g }
   for (const i of invoices) { const g = row(i.salesmanId); g.invoices++; g.total = r2(g.total + i.total); if (i.saleType === 'cash') g.cash = r2(g.cash + i.total); else g.credit = r2(g.credit + i.total) }

@@ -211,11 +211,39 @@ html.dark .hub-search { background: #101a30; }
 .hub-acc-saved { scroll-margin-top: 164px; } /* clears the phone header with its branch and search row */
 .hub-def dt { font-weight: 700; font-size: .86em; } .hub-def dd { margin: 0 0 6px; font-size: .84em; color: var(--mis-text-2); }
 
-/* heatmap */
-.mis-heat { border-collapse: separate; border-spacing: 3px; font-size: .82em; width: 100%; }
-.mis-heat th { font-weight: 700; color: var(--mis-text-2); text-align: start; padding: 4px 6px; white-space: nowrap; }
-.mis-heat td { text-align: end; padding: 6px 8px; border-radius: 6px; white-space: nowrap; color: var(--mis-text); }
-.mis-heat td.neg { outline: 2px dashed var(--mis-neg); outline-offset: -2px; }
+/* gross profit by month (31 Dec): every month is in sight, nothing runs off the end */
+.mis-heat-panel { margin-top: 14px; }
+.mis-heat-head { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: flex-start; justify-content: space-between; margin-bottom: 10px; }
+.mis-heat-head .mis-seg button[aria-pressed='true'] { background: var(--select-2, #087F83); color: #fff; } html.dark .mis-heat-head .mis-seg button[aria-pressed='true'] { color: #0b1424; }
+.mis-heat-year { overflow-x: auto; } .mis-heat-year + .mis-heat-year { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--mis-line); }
+.mis-heat { border-collapse: separate; border-spacing: 4px; font-size: .82em; width: 100%; font-variant-numeric: tabular-nums; }
+.mis-heat caption { text-align: start; font-size: 1.15em; font-weight: 700; color: var(--mis-text); padding: 0 4px 4px; }
+.mis-heat th { font-weight: 600; color: var(--mis-text-2); text-align: start; padding: 4px; }
+.mis-heat thead th { vertical-align: bottom; } .mis-heat thead th:not(:first-child) { text-align: center; } .mis-heat thead th:last-child:not(:first-child) { text-align: end; }
+.mis-heat :is(tbody, tfoot) th { min-width: 92px; max-width: 220px; color: var(--mis-text); overflow-wrap: anywhere; }
+.mis-heat td { height: 42px; padding: 4px 5px; border-radius: 8px; color: var(--mis-text); white-space: nowrap; }
+.mis-heat td.m { text-align: center; max-width: 150px; } .mis-heat tbody td.m { background: color-mix(in srgb, var(--mis-th) 45%, transparent); }
+.mis-heat td b { display: block; font-weight: 600; } .mis-heat td small { display: block; font-size: .86em; color: var(--mis-text-2); } .mis-heat td.has small { color: inherit; }
+.mis-heat tbody td.neg:not(.sum) { background: color-mix(in srgb, var(--mis-neg) 12%, var(--mis-panel)); outline: 1.5px dashed var(--mis-neg); outline-offset: -1.5px; }
+.mis-heat td.neg b { color: var(--mis-neg); }
+.mis-heat tbody td.wait { color: var(--mis-text-2); font-style: italic; white-space: normal; }
+.mis-heat td.sum { text-align: end; min-width: 84px; } .mis-heat td.sum b { font-weight: 700; }
+.mis-heat td.sum > i { display: block; height: 4px; margin-top: 3px; border-radius: 4px; background: var(--mis-th); overflow: hidden; } .mis-heat td.sum > i > i { display: block; height: 100%; border-radius: 4px; background: #087F83; } .mis-heat td.sum.neg > i > i { background: var(--mis-neg); }
+.mis-heat tfoot :is(th, td) { border-top: 1px solid var(--mis-line); border-radius: 0; font-weight: 700; }
+.mis-heat-key { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 10px; font-size: .78em; color: var(--mis-text-2); }
+.mis-heat-key .scale { width: 90px; height: 10px; border-radius: 6px; background: linear-gradient(to right, color-mix(in srgb, #087F83 10%, var(--mis-panel)), color-mix(in srgb, #087F83 55%, var(--mis-panel))); } [dir="rtl"] .mis-heat-key .scale { transform: scaleX(-1); }
+.mis-heat-key .loss { width: 16px; height: 12px; margin-inline-start: 10px; border-radius: 4px; border: 1.5px dashed var(--mis-neg); background: color-mix(in srgb, var(--mis-neg) 12%, var(--mis-panel)); }
+.mis-heat-note { margin: 10px 0 0; }
+/* where the months do not fit side by side (a phone, long amounts), each name has its months in a small grid under it; the page
+   measures it (HeatmapView) */
+.mis-heat-stack :is(.mis-heat, caption, tbody, tfoot) { display: block; width: 100%; } .mis-heat-stack thead { display: none; } .mis-heat-stack caption { padding-inline: 0; }
+.mis-heat-stack tr { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; padding: 10px 0; } .mis-heat-stack :is(tr + tr, tfoot tr) { border-top: 1px solid var(--mis-line); }
+.mis-heat-stack .mis-heat :is(tbody, tfoot) th { grid-column: 1 / -1; max-width: none; padding: 0; font-size: 1.08em; font-weight: 700; border: 0; }
+.mis-heat-stack .mis-heat td:is(.m, .sum) { text-align: start; height: auto; min-width: 0; max-width: none; padding: 6px 8px; border: 0; border-radius: 8px; } .mis-heat-stack .mis-heat :is(td.sum, tfoot td) { background: var(--mis-th); }
+.mis-heat-stack .mis-heat td.sum > i { background: var(--mis-panel); }
+.mis-heat-stack .mis-heat td:empty { display: none; }
+.mis-heat-stack td::before { content: attr(data-month); display: block; font-size: .86em; font-style: normal; font-weight: 500; color: var(--mis-text-2); } .mis-heat-stack td.has::before { color: inherit; }
+@media print { .mis-heat-key, .mis-heat-note { display: none; } .mis-heat-panel:not(.mis-heat-stack) .mis-heat { font-size: 7.5px; border-spacing: 2px; } .mis-heat-panel:not(.mis-heat-stack) .mis-heat :is(th, td) { min-width: 0 !important; padding: 2px; } }
 
 /* skeleton while loading */
 .mis-skel { background: linear-gradient(90deg, var(--mis-th) 0%, color-mix(in srgb, var(--mis-th) 40%, var(--mis-panel)) 50%, var(--mis-th) 100%); background-size: 200% 100%; border-radius: 12px; animation: mis-shimmer 1.4s ease-in-out infinite; }
