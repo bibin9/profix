@@ -210,11 +210,13 @@ export async function companyRoutes(app: FastifyInstance) {
       look: z.enum(['cards', 'band', 'letterhead', 'plain']),
       accent: z.string().trim().regex(/^#[0-9a-fA-F]{6}$/, 'The colour must be a hex code such as #0f5c63.'),
       arabic: z.boolean(), hide: z.array(key).max(20), hideCols: z.array(key).max(200), message: text(1000),
+      /** 31 Dec: the document types that print the items' pictures; left out, the standard (quotations and sales orders) */
+      pictures: z.array(z.string().regex(/^[a-z-]{2,30}$/)).max(60).optional(),
       ageing: z.array(z.number().int().min(1).max(3650)).min(1, 'Enter at least one ageing period.').max(10, 'Enter at most ten ageing periods.')
         .refine(a => a.every((n, i) => !i || n > a[i - 1]!), 'Each ageing period must end later than the one before it.'),
     }).strict().safeParse(req.body)
     if (!parsed.success) throw badRequest(parsed.error.issues[0]?.message ?? 'Check the document design.')
-    const paper = { ...parsed.data, accent: parsed.data.accent.toLowerCase(), hide: [...new Set(parsed.data.hide)], hideCols: [...new Set(parsed.data.hideCols)] }
+    const paper = { ...parsed.data, accent: parsed.data.accent.toLowerCase(), hide: [...new Set(parsed.data.hide)], hideCols: [...new Set(parsed.data.hideCols)], ...(parsed.data.pictures ? { pictures: [...new Set(parsed.data.pictures)] } : {}) }
     return withCompany(db, p.companyId, async tx => {
       const cur = (await tx.query<Row>('SELECT features FROM company WHERE id=$1 FOR UPDATE', [p.companyId])).rows[0]
       if (!cur) throw notFound('Company')

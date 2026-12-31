@@ -47,6 +47,7 @@ export interface PaperLayout {
   rows: Row[]
   /** fields switched off, as "block:field" */ off: string[]
   /** columns switched off, whatever the document */ offCols: string[]
+  /** the items' pictures on or off for every document on this template; not set: as the company chose for each type */ pictures?: boolean
   /** the order of the fields inside a block, and of the columns (cols) */ order: Record<string, string[]>
   /** the company's own words for a label: "title:quotation", "col:qty", "facts:Due date", "party:phone" */ labels: Record<string, string>
   /** column widths in mm; a column not here takes what it needs */ widths: Record<string, number>
@@ -76,7 +77,7 @@ export function readLayout(raw: Partial<PaperLayout> | undefined): PaperLayout {
     items: (Array.isArray(c?.items) ? c.items : []).filter(b => b && isBlock(b.id) && !seen.has(b.id) && !!seen.add(b.id)) })).filter(c => c.items.length) })).filter(r => r.cells.length)
   if (!seen.has('lines')) rows.push({ cells: [{ w: 1, items: [{ id: 'lines' }] }] })
   return { font: TEMPLATE_FONTS.some(f => f.id === x.font) ? x.font! : 'plex', size: clamp(x.size, 80, 130, 100), margin: clamp(x.margin, 6, 30, 14), top: clamp(x.top, 0, 90, 0), logo: clamp(x.logo, 6, 60, 18),
-    table: TABLE_LOOKS.some(([k]) => k === x.table) ? x.table! : 'colour', rows, off: strings(x.off), offCols: strings(x.offCols),
+    table: TABLE_LOOKS.some(([k]) => k === x.table) ? x.table! : 'colour', rows, off: strings(x.off), offCols: strings(x.offCols), ...(typeof x.pictures === 'boolean' ? { pictures: x.pictures } : {}),
     order: Object.fromEntries(Object.entries(x.order ?? {}).map(([k, v]) => [k, strings(v)])), labels: words(x.labels),
     widths: Object.fromEntries(Object.entries(x.widths ?? {}).filter(([, v]) => typeof v === 'number' && v >= 5 && v <= 150)), texts: words(x.texts) }
 }

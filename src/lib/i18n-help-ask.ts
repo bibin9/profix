@@ -297,4 +297,6 @@ export const HELP_ASK_AR: Record<string, string> = {
   'They fold away so the report fills the window. Click Show the menus, in the corner, or leave the report.': 'تُطوى ليملأ التقرير النافذة. اضغط إظهار القوائم في الزاوية، أو اخرج من التقرير.',
   'Where are the filters and the list of reports?': 'أين عوامل التصفية وقائمة التقارير؟',
   'Click Filters, beside the dates, for the filters. Click Reports, at the start of the bar, for the list.': 'اضغط عوامل التصفية بجانب التواريخ لعرضها. واضغط التقارير في بداية الشريط لعرض القائمة.',
+  'How do I show item pictures on a quotation or sales order?': 'كيف أعرض صور الأصناف في عرض السعر أو أمر البيع؟',
+  'Add the picture on the item. It then prints by itself under Item pictures, above the signatures, on quotations and sales orders. For another document, open Customise on its preview and tick Item pictures.': 'أضف الصورة إلى الصنف نفسه، فتُطبع تلقائياً تحت صور الأصناف فوق التوقيعات في عروض الأسعار وأوامر البيع. ولمستند آخر افتح تخصيص في معاينته وحدد صور الأصناف.',
 }

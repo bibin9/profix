@@ -17,7 +17,7 @@ import { COMPANY_FIELDS, ownWords, partyList } from '../lib/templatePage'
 import { BLOCKS, BLOCK_LOOKS, DOC_KINDS, TABLE_LOOKS, TEMPLATE_FONTS, addBlock, arrange, besideAbove, blockName, blocksOf, canBeside, cellShare, editBlock, editRow, freeOwn, kindName, mayHide, nameProblem, newOrder, placeBlock, readLayout, removeBlock, shareCell, stepBlock, swapCell, taxGaps, usedFor, whereIs, withTemplate, type Block, type PaperLayout, type PaperTemplate, type Side } from '../lib/paperTemplate'
 import { PAPER_COLOURS } from '../components/paperColours'
 import { useTemplates } from './PrintTemplates'
-import type { Paper } from '../lib/customerPaper'
+import { picturesOn, type Paper } from '../lib/customerPaper'
 
 const kindOf = (id: string) => id.replace(/\d$/, '')
 type Tab = 'parts' | 'page' | 'columns'
@@ -233,6 +233,7 @@ function PartPanel({ id, block, paper, t, change, set, back, pick }: { id: strin
 }
 
 function ColumnsTab({ paper, L, set }: { paper: Paper; L: PaperLayout; set: Set }) {
+  const { idx } = useApp()
   const cols = arrange(paper.cols, L.order.cols, c => c.key)
   const move = (i: number, d: number) => { const k = cols.map(c => c.key);[k[i], k[i + d]] = [k[i + d], k[i]]; set({ order: { ...L.order, cols: newOrder(k, L.order.cols) } }) }
   const name = (c: { key: string; label: string }) => c.key === 'no' ? tx('Line number') : c.label
@@ -245,6 +246,7 @@ function ColumnsTab({ paper, L, set }: { paper: Paper; L: PaperLayout; set: Set 
         <button type="button" className="icon-btn" disabled={i === cols.length - 1} aria-label={tf('Move {name} down', { name: name(c) })} onClick={() => move(i, 1)} data-testid={`td-col-down-${c.key}`}><ArrowDown size={15} /></button></div> })}
       <p className="small muted">{tx('The order here is the order on paper, from the left. A blank width takes the room it needs. A tax invoice keeps the columns the law asks for.')}</p></fieldset>}
     {!!paper.details?.length && <fieldset><legend>{tx('Under each item')}</legend>{paper.details.map(c => <Tick key={c.key} on={!L.offCols.includes(c.key)} label={c.label} id={`td-col-${c.key}`} onChange={on => set({ offCols: flip(L.offCols, c.key, on) })} />)}</fieldset>}
+    {paper.rows.some(r => r.pic) && <fieldset><legend>{tx('Pictures')}</legend><Tick on={picturesOn({ ...companyPaper(idx.data.company), layout: L }, paper.kind)} label="Item pictures" id="td-pictures" onChange={pictures => set({ pictures })} /><p className="small muted">{tx('In a part of their own above the signatures. An item without a picture is left out.')}</p></fieldset>}
     <Seg label="Look of the table" id="td-table" value={L.table} list={TABLE_LOOKS} onChange={table => set({ table })} />
   </>
 }

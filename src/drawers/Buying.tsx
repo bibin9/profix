@@ -1,3 +1,4 @@
+import { docPictures } from '../components/ItemPicture'
 import { CostCentreShown } from '../components/CostCentreField'
 import { DocNotes } from '../components/DocNotes'
 import { LotLines } from '../components/BatchBoxes'
@@ -95,8 +96,8 @@ export function MRView({ id }: { id: string }) {
         { label: 'Transfer or buy', sub: trfs.length || rfqs.length ? [...trfs.map(t => t.no), ...rfqs.map(r => r.no)].join(', ') : 'Next', state: mr.status === 'Fulfilled' ? 'done' : actionable ? 'current' : 'todo' },
         { label: 'Fulfilled', sub: mr.status === 'Fulfilled' ? 'All lines covered' : '', state: mr.status === 'Fulfilled' ? 'done' : 'todo' },
       ]} />}
-      aside={trfs.length + rfqs.length > 0 && <AsideBlock title="Request">{trfs.map(t => <AsideRow key={t.id} label="Transfer"><button className="link" onClick={() => openDrawer({ kind: 'transfer', id: t.id })}>{t.no}</button> <StatusBadge status={t.status} /></AsideRow>)}
-        {rfqs.map(r => <AsideRow key={r.id} label="Quotes"><button className="link" onClick={() => openDrawer({ kind: 'rfq', id: r.id })}>{r.no}</button> <StatusBadge status={r.status} /></AsideRow>)}</AsideBlock>}
+      aside={(trfs.length + rfqs.length > 0 || docPictures(idx, mr.lines)) && <>{trfs.length + rfqs.length > 0 && <AsideBlock title="Request">{trfs.map(t => <AsideRow key={t.id} label="Transfer"><button className="link" onClick={() => openDrawer({ kind: 'transfer', id: t.id })}>{t.no}</button> <StatusBadge status={t.status} /></AsideRow>)}
+        {rfqs.map(r => <AsideRow key={r.id} label="Quotes"><button className="link" onClick={() => openDrawer({ kind: 'rfq', id: r.id })}>{r.no}</button> <StatusBadge status={r.status} /></AsideRow>)}</AsideBlock>}{docPictures(idx, mr.lines)}</>}
       footer={actionable ? <Actions>
         <Btn perm={['inventory', 'create']} variant={canMove ? 'primary' : 'default'} icon={<ArrowLeftRight size={16} />} disabled={busy || !canMove} onClick={() => act(d => { mrTransfer(d, mr.id, user.id) }, 'Draft transfer raised from the warehouse with spare stock. Dispatch it from Transfers.')} data-testid="mr-transfer">Transfer what's spare</Btn>
         <Btn perm={['procurement', 'create']} variant={!canMove ? 'primary' : 'default'} icon={<FileSearch size={16} />} disabled={busy || (canMove && toBuy === 0)} onClick={() => { let rid = ''; if (act(d => { rid = mrToRFQ(d, mr.id, sups, user.id).id }, 'Request for quotation sent to the chosen suppliers.')) openDrawer({ kind: 'rfq', id: rid }) }} data-testid="mr-rfq">Request quotes for the rest</Btn>
@@ -237,13 +238,13 @@ export function RFQView({ id }: { id: string }) {
         { label: 'Awarded', sub: rfq.award ? idx.suppliers.get(rfq.award.supplierId)?.name ?? '' : '', state: rfq.status === 'Awarded' ? 'done' : 'todo' },
         { label: 'Purchase order', sub: po ? po.no : '', state: po ? 'done' : 'todo' },
       ]} />}
-      aside={<AsideBlock title="Comparison">
+      aside={<><AsideBlock title="Comparison">
         {c.best && <AsideRow label="Lowest complete"><ProfileLink type="suppliers" id={c.best} /></AsideRow>}
         {c.saving > 0 && <AsideRow label="Saving vs highest">{fmtAED(c.saving)}</AsideRow>}
         {mr && <AsideRow label="From"><button className="link" onClick={() => openDrawer({ kind: 'mr', id: mr.id })}>{mr.no}</button></AsideRow>}
         {po && <AsideRow label="Purchase order"><button className="link" onClick={() => openDrawer({ kind: 'po', id: po.id })}>{po.no}</button> <StatusBadge status={poStatusOf(idx.data, po)} /></AsideRow>}
         {rfq.award?.reason && <AsideRow label="Award reason">{rfq.award.reason}</AsideRow>}
-      </AsideBlock>}
+      </AsideBlock>{docPictures(idx, rfq.lines)}</>}
       footer={<Actions>
         {rfq.status === 'Open' && <>
           <WrapSelect value={chosen} onChange={e => setPick(e.target.value)} aria-label="Supplier to award" data-testid="rfq-pick" data-rec-kind="supplier">{c.suppliers.filter(s => s.complete).length === 0 && <option value="">{tx('No complete quote yet')}</option>}
@@ -330,7 +331,7 @@ export function PRNView({ id }: { id: string }) {
       head={<ProgressStrip items={[['Date', fmtDate(r.date)], ['Reason', r.reason], !!r.costCentre && ['Cost centre', <CostCentreShown key="cc" cc={r.costCentre} testid="prn-cc-view" />], ['Total', fmtAED(r.total)], ['Treatment', r.mode === 'debit-note' ? `Set off against ${bill?.no ?? 'supplier account'}` : bill ? `Taken off ${bill.no}` : 'Comes off the next bill'], !!po && ['Purchase order', <button key="po" className="link" onClick={() => openDrawer({ kind: 'po', id: po.id })}>{po.no}</button>], !!bill && ['Bill', <button key="b" className="link" onClick={() => openDrawer({ kind: 'bill', id: bill.id })}>{bill.no}</button>]]} of={(!!r.poId || !!r.billId) && { type: 'purchase_return', id: r.id }} testid="prn-progress" />}
       aside={<><PartyBlock title="Supplier" id={r.supplierId} type="suppliers" />
         <AsideBlock title="Debit note"><AsideRow label="Net">{fmtAED(r.net)}</AsideRow><AsideRow label="VAT 5%">{fmtAED(r.vat)}</AsideRow>{r.docDiscount ? <AsideRow label="Discount given back"><span data-testid="prn-view-discount">{fmtAED(r.docDiscount)}</span></AsideRow> : null}{r.roundOff ? <AsideRow label="Round off"><span data-testid="prn-view-round-off">{roundShown(r.roundOff)}</span></AsideRow> : null}<AsideRow label="Total">{fmtAED(r.total)}</AsideRow>
-</AsideBlock></>}
+</AsideBlock>{docPictures(idx, r.lines)}</>}
       footer={<Actions><Btn variant="ghost" icon={<Mail size={15} />} onClick={mail}>Email debit note</Btn></Actions>}>
       <FxLine fx={bill?.fx ?? po?.fx} total={r.total} what="debit note" />
       <ReturnedTogether side="supplier" id={r.id} />

@@ -1,3 +1,4 @@
+import { docPictures } from '../components/ItemPicture'
 import { DocNotes } from '../components/DocNotes'
 import { lotGap } from '../lib/lots'
 import { BatchesShown } from '../components/BatchPanel'
@@ -38,9 +39,9 @@ export function STEView({ id }: { id: string }) {
   const count = e.purpose === 'Stock Count'
   const acc = idx.data.accounts.find(a => a.code === e.account)
   return (
-    <Drawer wide top={<Btn icon={<Eye size={16} />} onClick={() => printView(idx.data, stockEntryView(e))} data-testid="ste-print">{tx('Preview / PDF')}</Btn>} del={{ type: 'stock_adjustment', id: e.id }} title={<>{e.no} <StatusBadge status={e.purpose} /></>} subtitle={<>{e.damageType ? `${e.damageType} · ` : ''}{e.reason}</>}
+    <Drawer wide linesWide aside={docPictures(idx, e.lines)} top={<Btn icon={<Eye size={16} />} onClick={() => printView(idx.data, stockEntryView(e))} data-testid="ste-print">{tx('Preview / PDF')}</Btn>} del={{ type: 'stock_adjustment', id: e.id }} title={<>{e.no} <StatusBadge status={e.purpose} /></>} subtitle={<>{e.damageType ? `${e.damageType} · ` : ''}{e.reason}</>}
       head={<DocFacts items={[['Date', fmtDate(e.date)], ['Warehouse', idx.whs.get(e.wh)?.name], [count ? 'Net difference' : 'Stock value', fmtAED(value)], ['Posted to', acc ? `${acc.code} ${acc.name}` : e.account], !!e.projectId && ['Project', <span key="p" data-testid="ste-project-of">{e.projectName ?? (idx.data.projects ?? []).find(p => p.id === e.projectId)?.name ?? ''}</span>], ['By', idx.data.users.find(u => u.id === e.by)?.name ?? '']]} />}>
-      <table data-qcols={count ? '4 5 6' : '4'} className="dt dt-stack"><thead><tr><th>{tx('Item')}</th><ItemHeads />{count && <th className="num">{tx('System')}</th>}{count && <th className="num">{tx('Counted')}</th>}<th className="num">{tx(count ? 'Difference' : 'Quantity')}</th><th className="num">{tx('Unit cost')}</th><th className="num">{tx('Value')}</th><th>{tx('Lots / serials')}</th></tr></thead>
+      <table data-qcols={count ? '4 5 6' : '4'} className="dt dt-stack lines-lead"><thead><tr><th>{tx('Item')}</th><ItemHeads />{count && <th className="num">{tx('System')}</th>}{count && <th className="num">{tx('Counted')}</th>}<th className="num">{tx(count ? 'Difference' : 'Quantity')}</th><th className="num">{tx('Unit cost')}</th><th className="num">{tx('Value')}</th><th>{tx('Lots / serials')}</th></tr></thead>
         <tbody>{e.lines.map(l => { const ms = mv.filter(x => x.sku === l.sku), m = ms[0] // goods that came in as several batches moved once for each
           const worth = round2(ms.reduce((s, x) => s + Math.abs(x.qty) * (idx.movCost.get(x.id) ?? 0), 0)), c = ms.length > 1 ? worth / ms.reduce((s, x) => s + Math.abs(x.qty), 0) : m ? idx.movCost.get(m.id) ?? 0 : 0
           const lots = ms.flatMap(x => tr.lotsByMovement.get(x.id) ?? []).map(x => ({ batchNo: x.batch, qty: x.qty, expiryDate: x.expiry })), units = ms.flatMap(x => tr.unitsByMovement.get(x.id) ?? [])

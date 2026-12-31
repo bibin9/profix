@@ -6,6 +6,7 @@ import { billPoIds } from './accounting'
 import type { BillLineRow } from './payDue'
 import type { Paper, PaperCol, PaperParty, PaperRow } from './customerPaper'
 import type { PaperView } from './paperView'
+import { itemPic } from './itemPic'
 import { ITEM_DETAILS, aed, customerOf, dmy, fact, itemNotes, paperParty, paperSeller, qtyPrint } from './printDoc'
 import { amountInWords } from './trade'
 import type { Bill, Data, GoodsReceiptDoc, ManualJournal, Payment, PDC, PayrollLine, PayrollRun, PurchaseReturn, StockEntry, Transfer } from './types'
@@ -24,7 +25,7 @@ const NO: PaperCol = { key: 'no', label: '#', optional: true }, ITEM: PaperCol =
 const num = (key: string, label: string, ar?: string): PaperCol => ({ key, label, ar, num: true })
 const itemRow = (d: Data, i: number, l: { sku: string; qty: number; desc?: string; uom?: string; mix?: boolean }, cells: Record<string, string> = {}): PaperRow => {
   const it = itemOf(d, l.sku)
-  return { line: l.sku, cells: { no: String(i + 1), item: it?.name ?? l.sku, qty: qtyPrint(it, l), ...cells }, notes: itemNotes(it, l.sku, l.desc) }
+  return { line: l.sku, ...itemPic(it), cells: { no: String(i + 1), item: it?.name ?? l.sku, qty: qtyPrint(it, l), ...cells }, notes: itemNotes(it, l.sku, l.desc) }
 }
 const words = (d: Data, n: number) => curOf(d) === 'AED' && n > 0 ? { words: amountInWords(n) } : {}
 const view = (file: string, make: (d: Data) => Omit<Paper, 'seller' | 'office'>): PaperView => ({ file, make: d => ({ ...make(d), seller: seller(d), office: true }) })
@@ -150,4 +151,4 @@ export const transferPaper = (d: Data, t: Transfer, from: string, to: string): P
   cols: [NO, ITEM, num('qty', 'Qty sent', 'الكمية المرسلة'), { key: 'got', label: 'Qty received / remarks', ar: 'المستلم / ملاحظات' }], details: ITEM_DETAILS, rows: t.lines.filter(l => l.qty > 0).map((l, i) => itemRow(d, i, l)), totals: [], signatures: [{ label: 'Dispatched by (name, signature)', ar: 'صرفه' }, SIGN.got] })
 export const pickListPaper = (d: Data, p: { no: string; date: string; wh: string; orders: string[]; lines: { sku: string; name: string; bin: string; batch: string; qty: string; orders: string }[] }): Paper => ({ kind: 'pick-list', office: true, title: ['Pick List', 'قائمة الالتقاط'], no: p.no, seller: seller(d), party: own(['Warehouse', 'المستودع'], p.wh),
   facts: [fact('Date', dmy(p.date)), { label: 'Orders', ar: 'الطلبات', value: p.orders.join(', ') }], cols: [{ key: 'bin', label: 'Shelf', ar: 'الرف' }, ITEM, { key: 'batch', label: 'Batch', ar: 'الدفعة', optional: true }, num('qty', 'To pick', 'المطلوب'), { key: 'picked', label: 'Picked', ar: 'الملتقط' }, { key: 'orders', label: 'For orders', ar: 'للطلبات', optional: true }], details: ITEM_DETAILS,
-  rows: p.lines.map(l => ({ line: l.sku, cells: { bin: l.bin, item: l.name, batch: l.batch, qty: l.qty, picked: '', orders: l.orders }, notes: itemNotes(itemOf(d, l.sku), l.sku) })), totals: [], signatures: [{ label: 'Picked by', ar: 'التقطه' }, { label: 'Checked by', ar: 'راجعه' }] })
+  rows: p.lines.map(l => ({ line: l.sku, ...itemPic(itemOf(d, l.sku)), cells: { bin: l.bin, item: l.name, batch: l.batch, qty: l.qty, picked: '', orders: l.orders }, notes: itemNotes(itemOf(d, l.sku), l.sku) })), totals: [], signatures: [{ label: 'Picked by', ar: 'التقطه' }, { label: 'Checked by', ar: 'راجعه' }] })

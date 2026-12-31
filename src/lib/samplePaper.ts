@@ -10,13 +10,17 @@ import type { PaperView } from './paperView'
 import type { Bill, Data, Employee, GoodsReceiptDoc, Item, ManualJournal, Party, Payment, PayrollLine, PayrollRun, PDC, PurchaseOrder, PurchaseReturn, StockEntry, Transfer } from './types'
 
 const AGEING = [30, 60, 90]
+/** Two drawn products, so the sample shows where the items' pictures go. */
+const drawn = (body: string) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160">${body}</svg>`)}`
+const CABLE = drawn('<g fill="none" stroke="#2b3736"><circle cx="80" cy="80" r="52" stroke-width="16"/><circle cx="80" cy="80" r="30" stroke-width="10" stroke="#5b6967"/><path d="M128 100q14 30 24 34" stroke-width="12"/></g>')
+const BREAKER = drawn('<rect x="50" y="16" width="60" height="128" rx="5" fill="#e6ebea" stroke="#7a8685" stroke-width="3"/><rect x="62" y="56" width="36" height="48" rx="3" fill="#fff" stroke="#7a8685" stroke-width="2"/><rect x="70" y="62" width="20" height="22" rx="2" fill="#2b3736"/><circle cx="80" cy="34" r="7" fill="#7a8685"/><circle cx="80" cy="126" r="7" fill="#7a8685"/>')
 /** The company with sample records in place of its own, so no real customer or price is on the screen. */
 function sampleData(d: Data) {
   const t = today(), ago = (n: number) => addDays(t, -n)
   const item = (sku: string, name: string, uom: string, price: number, more: Partial<Item> = {}) => ({ sku, name, uom, price, cost: Math.round(price * 70) / 100, barcode: '', category: '', group: '', reorderLevel: 0, ...more }) as unknown as Item
   const items = [
-    item('CBL-0416', 'Armoured Cable 4C x 16 mm² XLPE', 'MTR', 38.5, { brand: 'Ducab', partNumber: 'XLPE-4C16', description: 'Copper conductor, 0.6/1 kV, black sheath', hsCode: '85446000', origin: 'AE' }),
-    item('BRK-0032', 'MCB 32A Single Pole, C Curve', 'PCS', 24, { brand: 'Schneider', partNumber: 'EZ9F56132', hsCode: '85362000', origin: 'FR' }),
+    item('CBL-0416', 'Armoured Cable 4C x 16 mm² XLPE', 'MTR', 38.5, { brand: 'Ducab', partNumber: 'XLPE-4C16', description: 'Copper conductor, 0.6/1 kV, black sheath', hsCode: '85446000', origin: 'AE', pictureId: CABLE }),
+    item('BRK-0032', 'MCB 32A Single Pole, C Curve', 'PCS', 24, { brand: 'Schneider', partNumber: 'EZ9F56132', hsCode: '85362000', origin: 'FR', pictureId: BREAKER }),
     item('SVC-INST', 'Installation and testing', 'HRS', 95, { description: 'Two electricians, at your site' }),
   ]
   const person = (id: string, code: string, name: string, contact: string, city: string) => ({ id, code, name, contactTitle: 'Mr', contact, phone: '501234567', phoneCode: '971', email: `accounts@${id}.example`, address: 'Office 1204, Al Reem Tower, Sheikh Zayed Road', city, state: city, poBox: '12345', country: 'AE', trn: '100123456700003', creditDays: 30 }) as unknown as Party

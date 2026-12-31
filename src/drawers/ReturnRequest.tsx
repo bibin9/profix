@@ -1,3 +1,4 @@
+import { docPictures } from '../components/ItemPicture'
 import { DocNotes } from '../components/DocNotes'
 import { ProgressStrip } from './ProgressPanel'
 import { ItemCols, ItemHeads } from '../components/ItemFacts'
@@ -63,14 +64,14 @@ export function ReturnRequestView({ id }: { id: string }) {
     <Drawer wide title={<>{r.docNo} <Badge tone={st.tone}>{st.label}</Badge>{r.warranty && <> <Badge tone="blue">Warranty case</Badge></>}</>}
       head={<ProgressStrip items={[]} of={!!r.summary.refs?.length && { type: 'return_request', id: r.id }} testid="rr-progress" />}
       subtitle={<>{WORD[r.kind]} · <ProfileLink type={sales ? 'customers' : 'suppliers'} id={r.partyId}>{r.partyName}</ProfileLink> · {fmtDate(r.date)} · {r.reason}</>}
-      aside={<AsideBlock title={sales ? 'Credit note' : 'Debit note'}>
+      aside={<><AsideBlock title={sales ? 'Credit note' : 'Debit note'}>
         <AsideRow label="Total (incl. VAT)">{fmtAED(Number(r.amount))}</AsideRow>
         <AsideRow label="Branch">{r.branchName ?? ''}</AsideRow>
         {!!r.summary.refs?.length && <AsideRow label={sales ? 'Invoice' : 'Purchase order'}>{r.summary.refs.join(', ')}</AsideRow>}
         <AsideRow label="Raised by">{r.createdByName ?? ''}</AsideRow>
         {r.status === 'posted' && <AsideRow label="Posted">{r.postedDocs.map((d, i) => <span key={d.id}>{i ? ', ' : ''}<button className="link" onClick={() => openDoc(d)} data-testid={`rr-doc-${d.docNo}`}>{d.docNo}</button></span>)}{r.postedByName ? ` by ${r.postedByName}` : ''}</AsideRow>}
         {r.status === 'cancelled' && <AsideRow label="Why cancelled">{r.cancelReason}</AsideRow>}
-      </AsideBlock>}
+      </AsideBlock>{docPictures(idx, lines)}</>}
       footer={<Actions>
         {r.actions.includes('post') && <Btn variant="primary" icon={<Check size={16} />} disabled={busy} onClick={post} data-testid="rr-post">{sales ? 'Post return and credit note' : 'Post return and debit note'}</Btn>}
         {r.actions.includes('cancel') && <Btn variant="danger" icon={<X size={16} />} disabled={busy} onClick={() => { setWhy(''); setAsking(true) }} data-testid="rr-cancel">Cancel request</Btn>}

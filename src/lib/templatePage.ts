@@ -1,7 +1,7 @@
 /* The page of a print template (lib/paperTemplate) as HTML and CSS: the same Paper every document is described with, laid out in
    the company's own blocks. It is one self-contained string, like the standard design of lib/customerPaper, so the preview, the
    PDF, the HTML file, the email, WhatsApp and the print are all this one page. */
-import { IMAGE, escHtml as esc, inkOn, washOf, type Paper, type PaperSettings, type PaperTable } from './customerPaper'
+import { IMAGE, escHtml as esc, inkOn, picturesPart, washOf, type Paper, type PaperSettings, type PaperTable } from './customerPaper'
 import { TEMPLATE_FONTS, arrange, mayHide, type Block, type PaperLayout } from './paperTemplate'
 import { footHtml, isRich, richHtml } from './richText'
 
@@ -96,13 +96,17 @@ export function templateBody(p: Paper, s: PaperSettings, l: PaperLayout, ids = f
     const size = b.size && b.size !== 100 ? ` style="--k:${Math.round(l.size * Math.min(250, Math.max(50, b.size))) / 10000}"` : ''
     return `<div class="pt-b pt-${kind} ${b.align ?? 'left'}${b.look && b.look !== 'plain' && html ? ` ${b.look}` : ''}${html ? '' : ' pt-none'}"${ids ? ` data-b="${b.id}"` : ''}${size}>${html}</div>`
   }
-  const rows = l.rows.map(r => {
+  // the items' pictures, above the row the signatures stand in, or last on a template without signatures
+  const pics = picturesPart(p, s, ids), above = l.rows.findIndex(r => r.cells.some(c => c.items.some(b => b.id === 'signature')))
+  const drawn = l.rows.map(r => {
     const cells = r.cells.map(c => c.items.map(block).join(''))
     // a row with nothing on this document takes no room; a column with nothing keeps its place, so the others stay where they were put
     const empty = cells.every(c => !c.replace(/<div class="pt-b [^>]*pt-none"[^>]*><\/div>/g, ''))
     if (empty && !ids) return ''
     return `<div class="pt-row${r.band ? ' pt-band' : ''}${r.cells.some(c => c.items.some(b => b.id === 'lines')) ? '' : ' pt-keep'}${empty ? ' pt-none' : ''}" style="grid-template-columns:${r.cells.map(c => `minmax(0,${c.w}fr)`).join(' ')}">${cells.map(c => `<div class="pt-cell">${c}</div>`).join('')}</div>`
-  }).join('\n')
+  })
+  if (pics) drawn.splice(above < 0 ? drawn.length : above, 0, pics)
+  const rows = drawn.join('\n')
   return `<div class="pp tpl" data-doc="${esc(p.kind)}" data-template="${esc(s.template ?? '')}" dir="ltr" style="--on:${inkOn(s.accent)}"><div class="pt-main">
 ${rows}
 </div><div class="pp-thanks foot">${footHtml(co.footer)}${co.tagline ?? ''}</div></div>`

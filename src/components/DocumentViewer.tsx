@@ -4,7 +4,7 @@ import { useBackLayer } from '../lib/backLayer'
 import { Download, FileCode2, Plus, Printer, SlidersHorizontal, X } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { markQuoteSentOnServer, paperOnServer, savePartyOnServer } from '../lib/server'
-import { AGEING_LAST, AGEING_MAX, PAPER_LOOKS, PAPER_PARTS, ageingProblem, paperHtml, type Paper, type PaperSettings, type PartKey } from '../lib/customerPaper'
+import { AGEING_LAST, AGEING_MAX, PAPER_LOOKS, PAPER_PARTS, ageingProblem, paperHtml, picturesOn, type Paper, type PaperSettings, type PartKey } from '../lib/customerPaper'
 import { AgeBucketPicker } from './AgeBucketPicker'
 import { PaperSheet } from './PaperSheet'
 import { PAPER_COLOURS } from './paperColours'
@@ -17,6 +17,7 @@ import { printHtml } from '../lib/printDoc'
 import { paperWhatsApp } from '../lib/paperWhatsApp'
 import { WhatsAppButton } from './WhatsApp'
 import { htmlToPdf } from '../lib/docPdf'
+import { embeddedPictures } from '../lib/itemPic'
 import { downloadBytes } from '../lib/xlsx'
 import { updateParty } from '../lib/engine'
 import { EMIRATES } from '../lib/accounting'
@@ -72,7 +73,7 @@ export function PaperScreen({ view, onClose, title, toolbar, actions, waiting, t
     setMaking(as)
     try {
       if (as === 'pdf') downloadBytes(`${file}.pdf`, await htmlToPdf(html(), `${paper.title[0]} ${paper.no}`), 'application/pdf')
-      else downloadBytes(`${file}.html`, new TextEncoder().encode(paperHtml(paper, s, await embeddedFonts(s.layout?.font))), 'text/html')
+      else downloadBytes(`${file}.html`, new TextEncoder().encode(await embeddedPictures(paperHtml(paper, s, await embeddedFonts(s.layout?.font)))), 'text/html')
       toast('ok', tf('{file} is in your downloads.', { file: `${file}.${as}` }))
     } catch { toast('err', tx('The file could not be made on this device. Use Print, then Save as PDF.')) }
     finally { setMaking('') }
@@ -127,6 +128,7 @@ function Customise({ paper, s, set, onHide, top, foot }: { paper: Paper; s: Pape
   // on a print template, only what the template has on its page
   const onPage = s.layout ? blocksOf(s.layout.rows) : null
   const cols = [...paper.cols.filter(c => c.optional).map(c => ({ key: c.key, label: c.key === 'no' ? 'Line number' : c.label })), ...(paper.details ?? [])].filter(c => !s.layout?.offCols.includes(c.key))
+  const hasPics = paper.rows.some(r => r.pic)
   // the periods as typed; the page follows once they make sense
   const [days, setDays] = useState(s.ageing.map(String))
   useEffect(() => { setDays(d => d.map(Number).join() === s.ageing.join() ? d : s.ageing.map(String)) }, [s.ageing])
@@ -141,7 +143,8 @@ function Customise({ paper, s, set, onHide, top, foot }: { paper: Paper; s: Pape
       <input type="color" aria-label={tx('Your own colour')} value={s.accent} onChange={e => set({ ...s, accent: e.target.value })} data-testid="doc-colour" /></div></fieldset>}
     <fieldset><legend>{tx('Show')}</legend>
       <Tick on={s.arabic} label="Arabic beside English" id="doc-arabic" onChange={on => set({ ...s, arabic: on })} />
-      {PAPER_PARTS.filter(([k]) => has[k] && (!onPage || onPage.includes(k))).map(([k, label]) => <Tick key={k} on={!s.hide.includes(k)} label={label} id={`doc-part-${k}`} onChange={on => set({ ...s, hide: flip(s.hide, k, on) })} />)}</fieldset>
+      {PAPER_PARTS.filter(([k]) => has[k] && (!onPage || onPage.includes(k))).map(([k, label]) => <Tick key={k} on={!s.hide.includes(k)} label={label} id={`doc-part-${k}`} onChange={on => set({ ...s, hide: flip(s.hide, k, on) })} />)}
+      {hasPics && <Tick on={picturesOn(s, paper.kind)} label="Item pictures" id="doc-pictures" onChange={on => set(s.layout ? { ...s, layout: { ...s.layout, pictures: on } } : { ...s, pictures: flip(s.pictures, paper.kind, !on) })} />}</fieldset>
     {cols.length > 0 && <fieldset><legend>{tx('Columns and details')}</legend>{cols.map(c => { const k = `${paper.kind}:${c.key}`; return <Tick key={k} on={!s.hideCols.includes(k)} label={c.label} id={`doc-col-${c.key}`} onChange={on => set({ ...s, hideCols: flip(s.hideCols, k, on) })} /> })}</fieldset>}
     {paper.aging && <fieldset data-testid="doc-ageing"><legend>{tx('Ageing periods')}</legend>
       <p className="small muted">{tx('The last day of each period, counted from the due date.')}</p>
