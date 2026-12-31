@@ -48,9 +48,11 @@ const openReceipt = async (page: Page, fix = true) => {
 }
 
 test('without the rules the fault shows as reported', async ({ page }) => {
-  await page.setViewportSize({ width: 1240, height: 900 }) // a column narrow enough for the long choice to need two lines
+  await page.setViewportSize({ width: 1240, height: 900 })
   await signIn(page, 'layla'); await openReceipt(page, false)
-  await expect.poll(() => spills(page).then(x => x.length)).toBeGreaterThan(0)
+  // the box now grows with a long choice by itself, so what still shows without the rules is the squashed dropdown beside its neighbour
+  const h = async (id: string) => (await page.getByTestId(id).boundingBox())!.height
+  expect(await h('rcpt-amount') - await h('rcpt-bank')).toBeGreaterThan(9)
   await shot(page, '0-before')
 })
 
@@ -67,9 +69,10 @@ for (const [name, width, height] of [['desktop', 1240, 900], ['phone', 390, 844]
     const h = async (l: typeof sel) => (await l.boundingBox())!.height
     expect(Math.abs(await h(bank) - await h(amount)), 'a dropdown is as high as the box beside it').toBeLessThan(name === 'phone' ? 8 : 9)
     await shot(page, `1-receipt-${name}-${look}`)
-    const some = await sel.locator('option').nth(1).getAttribute('value')
-    await sel.selectOption(some!)
-    await expect(sel).toHaveValue(some!)
+    // the first real customer, past the blank and the "+ New" line
+    const some = await sel.locator('option').evaluateAll(os => os.map(o => o as HTMLOptionElement).find(o => o.value && !/^\s*\+/.test(o.text))!.value)
+    await sel.selectOption(some)
+    await expect(sel).toHaveValue(some)
     await expect.poll(() => spills(page)).toEqual([])
     await shot(page, `2-receipt-chosen-${name}-${look}`)
     await page.setViewportSize({ width: 1440, height: 900 }); await page.goto('/#/reports/home'); await page.reload(); await choose(page, 'display-reset')
