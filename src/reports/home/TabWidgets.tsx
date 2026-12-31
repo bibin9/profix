@@ -2,6 +2,7 @@
  * lost, collected against due, post-dated cheques, data checks, slow stock and suppliers' delivery dates. They sit in the
  * same frame as the other Home charts, follow the same selection, and each bar opens the list of documents behind it in a
  * panel beside the chart, so the user never leaves Home to see what a figure is made of. */
+import { NO } from '../../lib/noName'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Bar, BarChart, CartesianGrid, Cell, LabelList, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react'
@@ -99,7 +100,7 @@ export function DailyW(p: WP) {
           <caption className="sr-only">{tr('Daily sales against target')}, {monthLabel(month)}</caption>
           <thead><tr><th scope="col">{tr('Salesperson')}</th><th scope="col" className="num">{tr('Target to date')}</th><th scope="col" className="num">{tr('Sold')}</th><th scope="col" className="num">%</th>
             {g.days.map(x => <th key={x} scope="col" className={cx('dg-day', x === p.scope.today && 'dg-today')} data-today={x === p.scope.today || undefined}><span>{weekday(x)}</span>{Number(x.slice(8))}</th>)}</tr></thead>
-          <tbody>{g.rows.map(r => <tr key={r.id} data-testid={`hw-daily-row-${r.id}`}><th scope="row">{r.name === 'Not tagged' || r.name === 'Counter (POS)' ? tr(r.name) : r.name}</th>
+          <tbody>{g.rows.map(r => <tr key={r.id} data-testid={`hw-daily-row-${r.id}`}><th scope="row">{r.name === NO.salesman || r.name === 'Counter (POS)' ? tr(r.name) : r.name}</th>
             <td className="num" title={`${tr('Month target')} ${money(r.target)} · ${tf('{done} of {n} working days', { done: r.doneDays, n: r.workDays })}`}>{r.target ? compact(r.toDate) : '–'}</td><td className="num">{compact(r.sold)}</td>
             <td className={cx('num', r.pct != null && (r.pct >= 1 ? 'dg-ok' : r.pct < 0.9 && 'dg-low'))}>{pct(r.pct, 0)}</td>
             {r.cells.map(c => <td key={c.date} className={cx('dg-cell', `dg-${c.state}`)}><button type="button" onClick={() => day(r, c)} aria-label={say(r, c)} title={say(r, c)} disabled={c.state === 'future' && !c.net} data-testid={`hw-daily-${r.id}-${c.date}`}>

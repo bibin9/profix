@@ -3,6 +3,7 @@
 // tabs: the purchase register with discounts and returns (BR-45) is the Purchase bills tab, the goods receipt register
 // (BR-46) the Goods receipts tab. Their old menu entries open this page at that tab (lib/oneHome.ts).
 // Server books only: every figure is read from the server, in base currency, for the branches and documents the role has.
+import { NO } from '../lib/noName'
 import { docColour } from '../lib/letterhead'
 import { SlideBar } from '../components/Slide'
 import { DateSlicer } from '../components/DateSlicer'
@@ -254,7 +255,7 @@ function RegisterView({ side, type, mine, from, to, setFrom, setTo }: { side: Re
         <label className="tf"><span>{t('Branch')}</span><select value={branch} onChange={e => { setBranch(e.target.value); setWh('') }} data-testid="reg-branch"><option value="">{t('All my branches')}</option>{branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
         <label className="tf"><span>{t('Warehouse')}</span><select value={wh} onChange={e => setWh(e.target.value)} data-testid="reg-wh"><option value="">{t('All warehouses')}</option>{whs.filter(w => !branch || w.branchId === branch).map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
         <label className="tf"><span>{t(side === 'sales' ? 'Salesperson' : 'Buyer')}</span><select value={person} onChange={e => setPerson(e.target.value)} data-testid="reg-person"><option value="">{t('Anyone')}</option>{(r?.people ?? []).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-        <label className="tf"><span>{t('Cost centre')}</span><select value={cc} onChange={e => setCc(e.target.value)} data-testid="reg-cc"><option value="">{t('Any')}</option><option value="-">{t('Not assigned')}</option>{(r?.centres ?? []).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+        <label className="tf"><span>{t('Cost centre')}</span><select value={cc} onChange={e => setCc(e.target.value)} data-testid="reg-cc"><option value="">{t('Any')}</option><option value="-">{t(NO.costCentre)}</option>{(r?.centres ?? []).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
         <label className="tf"><span>{t('Status')}</span><select value={status} onChange={e => setStatus(e.target.value)} data-testid="reg-status"><option value="">{t('Any')}</option>{statuses.map(s => <option key={s} value={s}>{said(s)}</option>)}</select></label>
         <label className="tf"><span>{t('Item')}</span><WrapSelect value={sku} onChange={e => setSku(e.target.value)} data-testid="reg-sku" data-rec-kind="item"><option value="">{t('All items')}</option><ItemOptions items={idx.data.items} value={sku} format="space" /></WrapSelect></label>
         {prices && <label className="tf"><span>{t('Amount from')}</span><input type="number" min="0" inputMode="decimal" value={min} onChange={e => setMin(e.target.value)} style={{ width: 110 }} data-testid="reg-min" /></label>}

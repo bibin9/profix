@@ -70,7 +70,7 @@ test('system row names read in Arabic; item, customer and warehouse names stay a
     assert.equal(sysLabel(s), s, 'English shows the row as before')
     assert.notEqual(inAr(() => sysLabel(s)), s, `${s} has Arabic`)
   }
-  assert.equal(inAr(() => sysLabel('Not assigned')), 'غير معيّن')
+  assert.equal(inAr(() => sysLabel('No salesman')), 'بدون مندوب مبيعات')
   assert.equal(inAr(() => sysLabel('Dubai › Walk-in customer')), 'دبي › عميل عابر')
   assert.equal(inAr(() => sysLabel('Customer 1')), 'Customer 1')
   assert.equal(inAr(() => sysLabel('Al Noor Trading › Services')), 'Al Noor Trading › الخدمات')

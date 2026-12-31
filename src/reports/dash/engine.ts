@@ -3,6 +3,7 @@
    receivables and payables lists, the ledger's cash accounts and the stock movements). A widget whose figure the
    books cannot give, or that the role may not see, says so instead of showing a number. Dashboards are saved per user
    and per company in this browser. */
+import { NO, noName } from '../../lib/noName'
 import { STD_BOUNDS, lateBand, overdueLabels } from '../../lib/ageBuckets'
 import type { Index } from '../../lib/engine'
 import { invoiceBalance, key, lowStock, stockAsOf, stockLineValue, whInScope } from '../../lib/engine'
@@ -135,8 +136,8 @@ const dimKey: Partial<Record<DimId, (l: ProfitLine) => string>> = {
   customer: l => l.customer, item: l => `${l.sku} ${l.item}`.trim(), category: l => l.category, brand: l => l.brand, branch: l => l.branch,
   salesman: l => l.salesman, channel: l => l.channel, region: l => l.region, month: l => l.month,
 }
-function topList(m: Map<string, number>, top: number) {
-  const all = [...m].map(([name, value]) => ({ name: name || '(blank)', value: round2(value) })).filter(x => Math.abs(x.value) > 0.004)
+function topList(m: Map<string, number>, top: number, label: string) {
+  const all = [...m].map(([name, value]) => ({ name: name || noName(label), value: round2(value) })).filter(x => Math.abs(x.value) > 0.004)
   all.sort((a, b) => b.value - a.value)
   return { data: all.slice(0, top), more: Math.max(0, all.length - top) }
 }
@@ -188,7 +189,7 @@ export function compute(w0: Widget, ctx: DashCtx, cache: Cache = {}, sel0: DashS
     const fn = dimKey[w.dim ?? 'customer']!
     const groups = new Map<string, ProfitLine[]>(); for (const l of ls) { const k = fn(l); const a = groups.get(k); if (a) a.push(l); else groups.set(k, [l]) }
     const vals = new Map([...groups].map(([k, v]) => [k, flowValue(m.id, v) ?? 0]))
-    const r = topList(vals, isPart(w.viz) ? PART_MAX : w.top ?? 8)
+    const r = topList(vals, isPart(w.viz) ? PART_MAX : w.top ?? 8, DIMS.find(d => d.id === w.dim)?.label ?? 'Name')
     return { kind: 'series', ...r, missing: ls.length ? undefined : 'No sales in this period.', applied }
   }
   // balances today: a month or a sales-only dimension does not apply to them
@@ -215,7 +216,7 @@ export function compute(w0: Widget, ctx: DashCtx, cache: Cache = {}, sel0: DashS
     if (w.viz === 'kpi') return { kind: 'value', value: round2(total), prev: null, spark: [], applied }
     // every age, from not due to the oldest
     if (w.dim === 'age') return { kind: 'series', data: bands.map(name => ({ name, value: round2(vals.get(name) ?? 0) })).filter(x => Math.abs(x.value) > 0.004), more: 0, applied }
-    return { kind: 'series', ...topList(vals, isPart(w.viz) ? PART_MAX : w.top ?? 8), applied }
+    return { kind: 'series', ...topList(vals, isPart(w.viz) ? PART_MAX : w.top ?? 8, DIMS.find(d => d.id === w.dim)?.label ?? 'Name'), applied }
   }
   if (m.id === 'ap') return { kind: 'value', value: ctx.branch === 'all' && !owned ? payablesFromBills(idx, today).total : null, prev: null, spark: [], missing: 'Supplier bills are not split by branch.', applied: own ?? (sel ? notSplit(m.label, sel.dim) : undefined) }
   if (m.id === 'cash') {
@@ -231,14 +232,14 @@ export function compute(w0: Widget, ctx: DashCtx, cache: Cache = {}, sel0: DashS
   const st = stockAsOf(idx, today); const vals = new Map<string, number>(); let total = 0
   for (const wh of whs) for (const it of idx.data.items) {
     const q = st.get(key(it.sku, wh.id)) ?? 0; if (q <= 0) continue
-    const keys: Partial<Record<DimId, string>> = { warehouse: wh.name, item: `${it.sku} ${it.name}`, category: it.category || '(blank)', branch: idx.branches.get(wh.branchId)?.name ?? wh.branchId }
+    const keys: Partial<Record<DimId, string>> = { warehouse: wh.name, item: `${it.sku} ${it.name}`, category: it.category || NO.category, branch: idx.branches.get(wh.branchId)?.name ?? wh.branchId }
     if (can && !same && sel && keys[sel.dim] !== sel.value) continue
     const v = stockLineValue(idx, it.sku, q, today); total += v
     const k = keys[w.dim === 'warehouse' || w.dim === 'item' ? w.dim : 'category']!
     vals.set(k, (vals.get(k) ?? 0) + v)
   }
   if (w.viz === 'kpi') return { kind: 'value', value: whs.length ? round2(total) : null, prev: null, spark: [], missing: 'No warehouse in this branch.', applied }
-  return { kind: 'series', ...topList(vals, isPart(w.viz) ? PART_MAX : w.top ?? 8), applied }
+  return { kind: 'series', ...topList(vals, isPart(w.viz) ? PART_MAX : w.top ?? 8, DIMS.find(d => d.id === w.dim)?.label ?? 'Name'), applied }
 }
 
 /* ---------- saving ---------- */

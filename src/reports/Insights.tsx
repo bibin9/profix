@@ -1,3 +1,4 @@
+import { NO } from '../lib/noName'
 import { AiHighlights } from '../pages/AiTools'
 import { t as tr, isRtl, t as tAria } from '../lib/i18n'
 import { useChartMotion } from '../lib/motion'
@@ -72,7 +73,7 @@ export function Insights() {
   // taken off, each line rounded first), so 90.8% and 4,514.68 read the same on every screen
   const pl = useMemo(() => filterLines(profitFacts(idx), { from, to: t, branch }), [idx, from, t, branch])
   const bt = useMemo(() => {
-    const top = pgroup(pl, l => l.businessType).filter(r => r.key !== 'Not set')[0], all = ptotal(pl).net
+    const top = pgroup(pl, l => l.businessType).filter(r => r.key !== NO.businessType)[0], all = ptotal(pl).net
     return top && { key: top.key, net: top.net, share: all ? top.net / all : 0, customers: new Set(pl.filter(l => l.businessType === top.key && l.kind === 'sale').map(l => l.customerId)).size }
   }, [pl])
   const topCat = useMemo(() => pgroup(pl, l => l.category).filter(r => r.costedNet).sort((a, b) => b.gp - a.gp)[0], [pl])

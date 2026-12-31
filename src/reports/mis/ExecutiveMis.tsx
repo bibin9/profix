@@ -3,6 +3,7 @@
    with the previous period or the same period last year. Balances (receivables, payables, cash, stock) are shown as of
    the period's end date and are labelled as balances. A figure the books cannot support is shown as "Not available",
    never as zero. Nothing here is written back. */
+import { NO } from '../../lib/noName'
 import { PrintBrand } from '../../components/PrintBrand'
 import { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, ArrowRight, Banknote, Boxes, HandCoins, Printer, Receipt, ShoppingCart, TrendingUp, Wallet } from 'lucide-react'
@@ -98,7 +99,7 @@ export function ExecutiveMis() {
   const facts = useMemo(() => profitLines(idx), [idx])
   const lines = useMemo(() => filterLines(facts, { from: p.from, to: p.to, branch }), [facts, p.from, p.to, branch])
   const byBranch = useMemo(() => groupBy(lines, l => l.branchId, l => l.branch), [lines])
-  const byCategory = useMemo(() => groupBy(lines, l => l.category || 'Not set'), [lines])
+  const byCategory = useMemo(() => groupBy(lines, l => l.category || NO.category), [lines])
   const lineTotal = useMemo(() => total(lines), [lines])
   // gross profit and margin: the one shared calculation (costed invoice lines), as Home and Profitability show them
   const prevLineTotal = useMemo(() => (cmp ? total(filterLines(facts, { from: cmp.from, to: cmp.to, branch })) : null), [facts, cmp?.from, cmp?.to, branch]) // eslint-disable-line react-hooks/exhaustive-deps

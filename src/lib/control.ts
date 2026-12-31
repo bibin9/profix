@@ -1,5 +1,6 @@
 /* Financial control: profit by branch, department, project and cost centre, budgets against actuals, period close,
    fixed assets with depreciation, and employee expense claims. Ideas follow ERPNext's accounts and HR modules; the code is our own. */
+import { NO } from './noName'
 import type { Asset, Data, ExpenseClaim, ListValue } from './types'
 import { PostingError, VAT_RATE, assertVatOpen, buildIndex, nextNo, type Index } from './engine'
 import { ACC, addJournal, balances, journalFor, unbilledReceipts, vatPeriods, type JournalEntry } from './accounting'
@@ -65,7 +66,7 @@ export function pnlByCostCentre(idx: Index, entries: JournalEntry[], from: strin
   // a project can be one of hundreds: only those with amounts have a column. One switched off since still shows its amounts
   const known = madeFor(idx.data), ccs = view === 'project' ? v.ccs.filter(c => used.has(c.id)) : [...v.ccs]
   for (const c of used) if (c !== NONE && !ccs.some(x => x.id === c)) ccs.push({ id: c, name: known.get(c)?.name ?? (c === HO ? 'Head Office' : c) })
-  if (view !== 'branch') ccs.push({ id: NONE, name: 'Not assigned' })
+  if (view !== 'branch') ccs.push({ id: NONE, name: view === 'department' ? NO.department : view === 'project' ? NO.project : NO.costCentre })
   const lines = [...rows].map(([code, v]) => ({ code, name: acc.get(code)!.name, type: acc.get(code)!.type, by: Object.fromEntries(ccs.map(c => [c.id, round2(v[c.id] ?? 0)])), total: round2(Object.values(v).reduce((s, x) => s + x, 0)) }))
     .sort((a, b) => a.code.localeCompare(b.code))
   const tot = (type: 'Income' | 'Expense') => Object.fromEntries(ccs.map(c => [c.id, round2(lines.filter(l => l.type === type).reduce((s, l) => s + l.by[c.id], 0))]))

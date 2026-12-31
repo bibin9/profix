@@ -1,3 +1,4 @@
+import { NO } from '../../lib/noName'
 import { PrintBrand } from '../../components/PrintBrand'
 import { SlideSide, useSlide } from '../../components/Slide'
 import { tGoods } from '../../lib/goodsWords'
@@ -25,7 +26,7 @@ import { currencyCode, cx, fmtDate, fmtNum, fmtRange, monthYear, round2, today }
 import { MIS_NAV, MIS_VIEWS, FAMILIES, misView, noteRecent, type MisView } from './catalog'
 import {
   changeOf, comparePeriod, concentration, filterLines, firstPurchase, groupBy, marginOf, markupOf, monthsBetween, monthsWithRecords, pointsChange, presets, profitBridge, profitLines, shareOf, total, whatIf,
-  STATUS_LABEL, sysLabel, type Agg, type ProfitLine, type Scenario,
+  STATUS_LABEL, sysLabel, NO_KEY, type Agg, type ProfitLine, type Scenario,
 } from './profit'
 import { GP_LABEL } from '../../lib/moneyfigures'
 import { ActiveFilters, ChartPanel, DataNeeded, Definitions, GpWhyDiffer, Metric, MisPage, Notice, Observations, PeriodBar, ReportHead, Select, type Obs, type PeriodState } from './ui'
@@ -508,7 +509,7 @@ function TrendView({ ctx }: { ctx: Ctx }) {
 function ItemTrendView({ ctx }: { ctx: Ctx }) {
   const { lines, s } = ctx
   const months = monthsWithRecords(lines.map(l => l.month), s.p.from, s.p.to)
-  const top = groupBy(lines, l => l.sku, l => l.item).filter(a => a.key && a.key !== 'Not set').sort((a, b) => b.gp - a.gp).slice(0, 4)
+  const top = groupBy(lines, l => l.sku, l => l.item).filter(a => a.key && a.key !== NO_KEY).sort((a, b) => b.gp - a.gp).slice(0, 4)
   const data = months.map(m => { const row: Record<string, string | number | null> = { name: m }; for (const a of top) { const ls = lines.filter(l => l.sku === a.key && l.month === m); row[a.key] = ls.length ? total(ls).gp : null } return row })
   const cols: Col[] = [{ key: 'name', label: 'Month' }, ...top.map(a => ({ key: a.key, label: a.label, type: 'aed' as const, total: true }))]
   const rows = data.map(d => ({ _id: String(d.name), ...d }))
@@ -843,7 +844,7 @@ function GmroiView({ ctx }: { ctx: Ctx }) {
     const points = [s.p.from, ...monthsBetween(s.p.from, s.p.to).map(m => { const [y, mm] = m.split('-').map(Number); const e = new Date(Date.UTC(y, mm, 0)).toISOString().slice(0, 10); return e > s.p.to ? s.p.to : e })]
     const whs = idx.data.warehouses.filter(w => branch === 'all' || w.branchId === branch)
     const sums = new Map<string, number>()
-    for (const d of points) { const st = stockAsOf(idx, d); for (const it of idx.data.items) { let q = 0; for (const w of whs) q += st.get(key(it.sku, w.id)) ?? 0; if (q > 0) { const k = by === 'item' ? it.sku : it.category || 'Not set'; sums.set(k, (sums.get(k) ?? 0) + q * avgCostAsOf(idx, it.sku, d)) } } }
+    for (const d of points) { const st = stockAsOf(idx, d); for (const it of idx.data.items) { let q = 0; for (const w of whs) q += st.get(key(it.sku, w.id)) ?? 0; if (q > 0) { const k = by === 'item' ? it.sku : it.category || NO.category; sums.set(k, (sums.get(k) ?? 0) + q * avgCostAsOf(idx, it.sku, d)) } } }
     const avg = new Map([...sums].map(([k, v]) => [k, v / points.length]))
     const gp = groupBy(lines.filter(l => l.sku), by === 'item' ? l => l.sku : l => l.category, by === 'item' ? l => l.item : l => l.category)
     const keys = new Set([...avg.keys(), ...gp.map(a => a.key)])
@@ -1024,7 +1025,7 @@ function HeatmapView({ ctx }: { ctx: Ctx }) {
     const size = new ResizeObserver(fit); size.observe(el)
     return () => size.disconnect()
   })
-  const unset = !byBranch && names.includes('Not set')
+  const unset = !byBranch && names.includes(NO.category)
   // the figure, with its margin under it; the margin is left out of the files, where a cell is one number
   const says = (a: Agg | undefined, at: string) => !a ? `${at}: ${t('no sales')}` : waits(a) ? `${at}: ${t('Not costed yet')}` : `${at}: ${money(a.gp)} · ${pct(marginOf(a))}`
   const inside = (a?: Agg) => !a ? '' : waits(a) ? t('Not costed yet') : <><b><span dir="ltr">{figure(a.gp)}</span></b>{marginOf(a) != null && <small aria-hidden="true"><span dir="ltr">{pct(marginOf(a)).replace('-', '−')}</span></small>}</>
@@ -1042,7 +1043,7 @@ function HeatmapView({ ctx }: { ctx: Ctx }) {
               <td data-month={t('Total')} className={cx('sum', loss(all) && 'neg', waits(all) && 'wait')} title={says(all, sysLabel(n))}>{inside(all)}<i aria-hidden="true"><i style={{ width: `${waits(all) ? 0 : Math.max(2, Math.abs(all.gp) / b.top * 100)}%` }} /></i></td></tr> })}</tbody>
             {b.names.length > 1 && <tfoot><tr><th scope="row">{t('Total')}</th>{b.months.map(m => <td key={m} data-month={monthYear(m)} className={cx('m', loss(b.byMonth.get(m)) && 'neg')}>{inside(b.byMonth.get(m))}</td>)}<td data-month={t('Total')} className={cx('sum', loss(b.all) && 'neg')}>{inside(b.all)}</td></tr></tfoot>}</table></div>)}
         {!!names.length && <div className="mis-heat-key" aria-hidden="true"><span>{t('Less')}</span><i className="scale" /><span>{t('More gross profit')}</span><i className="loss" /><span>{t('Loss')}</span></div>}
-        {unset && <p className="mis-question mis-heat-note" data-testid="mis-heat-unset">{t('Not set = items with no category. Give each item its category in Items to split them.')} <button type="button" className="mis-link" onClick={() => ctx.drill('category', 'Not set', t('Not set'), 'item')} data-testid="mis-heat-unset-items">{t('Show these items')}</button></p>}
+        {unset && <p className="mis-question mis-heat-note" data-testid="mis-heat-unset">{t('No category = items without a category. Give each item its category in Items to split them.')} <button type="button" className="mis-link" onClick={() => ctx.drill('category', NO.category, t(NO.category), 'item')} data-testid="mis-heat-unset-items">{t('Show these items')}</button></p>}
       </section>
     </>
   )

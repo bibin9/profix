@@ -52,7 +52,7 @@ export function CostCentresPage() {
   const exportBtn = usePageExport({ own: { csv }, allow: true, onBar, testid: 'cc-export' })
   return (
     <div>
-      <PageHeader title="Profit & Loss by Cost Centre" subtitle={<span className="muted">The same profit by branch, department, project or cost centre. The columns always add up to the total; what has no department or project is under Not assigned.</span>}
+      <PageHeader title="Profit & Loss by Cost Centre" subtitle={<span className="muted">The same profit by branch, department, project or cost centre. The columns always add up to the total; what has none is under No department, No project or No cost centre.</span>}
         actions={exportBtn ?? undefined} />
       <div className="kpis kpis-4">
         {top.slice(0, 3).map(c => <Kpi key={c.id} testid={`cc-${c.id}`} label={c.id === NONE ? tx(c.name) : c.name} value={fmtAEDShort(r.profit[c.id])} sub={tf('Income {a} · costs {b}', { a: fmtAEDShort(r.income[c.id]), b: fmtAEDShort(r.expense[c.id]) })} tone={r.profit[c.id] >= 0 ? 'green' : 'red'} icon={<Building2 size={18} />} />)}

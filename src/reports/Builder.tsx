@@ -1,5 +1,6 @@
+import { noName } from '../lib/noName'
 import { PrintBrand } from '../components/PrintBrand'
-import { isRtl, t as tAria, tf, tAttr } from '../lib/i18n'
+import { getLang, isRtl, t as tAria, tf, tAttr } from '../lib/i18n'
 import { DateSlicer } from '../components/DateSlicer'
 import { SalesProfitBtn, profitViewOf } from '../components/SalesProfitBtn'
 import { FieldLabel } from '../components/FieldHelp'
@@ -77,7 +78,8 @@ export function ReportBuilder() {
   // 29 Dec: from a figure in a two-level, month-wise or matrix report, or the total, to the documents behind it
   const [behind, setBehind] = useState<Drill | null>(null)
   const goBehind = (d: Drill | null) => { const one = soleDoc(d); if (one) openDrawer(one); else setBehind(d) }
-  const out = useMemo(() => (src ? runSpec(idx, spec) : null), [idx, spec, src])
+  const lang = getLang() // the rows with nothing in the field are named in the reader's language (lib/noName)
+  const out = useMemo(() => (src ? runSpec(idx, spec) : null), [idx, spec, src, lang])
   const onBar = useOnReportBar()
   // round 6: the draw-in always ends with the chart drawn (hard stop), and starts again only when a figure changes
   const anim = useChartMotion(out)
@@ -145,7 +147,7 @@ export function ReportBuilder() {
   const title = spec.name || (spec.id ? 'Saved report' : `${src.label} report`)
   const fileName = (spec.name || src.label).replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '')
   const exportCsv = () => { downloadText(`${fileName}-${today()}.csv`, toCsv(tableCols, tableRows)); toast('ok', `Exported ${tableRows.length} rows to CSV. It opens in Excel.`) }
-  const subtitle = `${src.label}${spec.from || spec.to ? ` · ${spec.from ?? '…'} to ${spec.to ?? '…'}` : ''}${spec.conds.length ? ' · ' + spec.conds.map(c => `${fmap.get(c.field)?.label} ${OPS.find(o => o.op === c.op)?.label} ${c.value}`).join(', ') : ''}`
+  const subtitle = `${src.label}${spec.from || spec.to ? ` · ${spec.from ?? '…'} to ${spec.to ?? '…'}` : ''}${spec.conds.length ? ' · ' + spec.conds.map(c => `${fmap.get(c.field)?.label} ${OPS.find(o => o.op === c.op)?.label} ${c.value || (c.op === '=' || c.op === '!=' ? noName(fmap.get(c.field)?.label ?? '') : '')}`).join(', ') : ''}`
   const exportXlsx = () => { downloadBytes(`${fileName}-${today()}.xlsx`, tableXlsx(title, [`${idx.data.company.legalName} · ${title}`, subtitle, `Printed ${today()} · Values in AED`], table)); toast('ok', `Exported ${tableRows.length} rows to Excel.`) }
   // the formatted Excel and the CSV of this table go to the one Export button (9 Dec 2026)
   const files = tableRows.length ? { excel: exportXlsx, csv: exportCsv } : {}
@@ -193,7 +195,7 @@ export function ReportBuilder() {
     // a customer who bought only last year: the list of this year is empty, so the earlier records open instead
     const old = out.groups?.find(x => x.name === g)
     if (old && !old.rows.length && old.beforeRows?.length) { goBehind(behindGroup(out, g, g)); return }
-    setSpec(s => ({ ...s, ...(out.compare ? { from: out.compare.from, to: out.compare.to } : {}), compare: null, top: undefined, groupBy: '', thenBy: [], chart: 'none', conds: [...s.conds, { field: s.groupBy, op: '=', value: g === '(blank)' ? '' : g }] }))
+    setSpec(s => ({ ...s, ...(out.compare ? { from: out.compare.from, to: out.compare.to } : {}), compare: null, top: undefined, groupBy: '', thenBy: [], chart: 'none', conds: [...s.conds, { field: s.groupBy, op: '=', value: g === noName(fmap.get(s.groupBy)?.label ?? '') ? '' : g }] }))
   }
   const fields = src.fields.filter(f => !fq || f.label.toLowerCase().includes(fq.toLowerCase()))
 
@@ -489,7 +491,7 @@ export function ReportBuilder() {
           <div className="chips" role="group" aria-label={tAria('Applied filters')} id="rb-result">
             <span className="chip">{src.label}</span>
             {(spec.from || spec.to) && <span className="chip">{spec.from ?? '…'} – {spec.to ?? '…'}<button aria-label={tAria('Clear dates')} onClick={() => setSpec(s => ({ ...s, from: undefined, to: undefined }))}><X size={13} /></button></span>}
-            {spec.conds.filter(c => c.value !== '' || c.op === '=' || c.op === '!=').map((c, i) => <span key={i} className="chip chip-teal">{fmap.get(c.field)?.label} {OPS.find(o => o.op === c.op)?.label} {c.value || '(blank)'}</span>)}
+            {spec.conds.filter(c => c.value !== '' || c.op === '=' || c.op === '!=').map((c, i) => <span key={i} className="chip chip-teal">{fmap.get(c.field)?.label} {OPS.find(o => o.op === c.op)?.label} {c.value || noName(fmap.get(c.field)?.label ?? '')}</span>)}
             {gField && <span className="chip">Grouped by {out.levels.map(l => l.label).join(' › ')}{spec.detail ? ', detailed' : ''}</span>}
             {out.matrix && <span className="chip" data-testid="rb-matrix-chip">{tf('Matrix: {rows} by {cols}', { rows: out.matrix.rows.label, cols: out.matrix.cols.label })}</span>}
             {!!spec.top && !out.pivot && !out.matrix && !out.flat && <span className="chip" data-testid="rb-top-chip">{tf('Top {n}', { n: spec.top })}<button aria-label={tAria('Show all')} onClick={() => setSpec(s => ({ ...s, top: undefined }))}><X size={13} /></button></span>}

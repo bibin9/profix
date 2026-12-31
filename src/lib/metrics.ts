@@ -1,3 +1,4 @@
+import { NO } from './noName'
 import { dealValue, deliveredLines, invoiceBalance, key, lowStock, stockAsOf, stockLineValue, transitLines, whInScope, VAT_RATE, type Index } from './engine'
 import { stageProb } from './stages'
 import { addDays, daysBetween, round2 } from './util'
@@ -27,7 +28,7 @@ export function salesFromLines(idx: Index, from: string, to: string, branch = 'a
   for (const l of profitLines(idx)) {
     if (!l.sku || l.date < from || l.date > to || (branch !== 'all' && l.branchId !== branch)) continue
     if (l.kind === 'sale') orders.add(l.invoiceId)
-    const cat = idx.items.get(l.sku)?.category ?? 'Other', e = byCat.get(cat) ?? { revenue: 0, costed: 0, margin: 0 }
+    const cat = idx.items.get(l.sku)?.category || NO.category, e = byCat.get(cat) ?? { revenue: 0, costed: 0, margin: 0 }
     revenue += l.net; e.revenue += l.net
     if (l.cost != null) { costed += l.net; cogs += l.cost; e.costed += l.net; e.margin += l.net - l.cost }
     byCat.set(cat, e)
@@ -46,7 +47,7 @@ export function salesBetween(idx: Index, from: string, to: string, branch = 'all
   const byCat = new Map<string, { revenue: number; costed: number; margin: number }>()
   const add = (sku: string, r: number, c: number) => {
     revenue += r; cogs += c
-    const cat = idx.items.get(sku)?.category ?? 'Other'; const e = byCat.get(cat) ?? { revenue: 0, costed: 0, margin: 0 }
+    const cat = idx.items.get(sku)?.category || NO.category; const e = byCat.get(cat) ?? { revenue: 0, costed: 0, margin: 0 }
     e.revenue += r; e.costed += r; e.margin += r - c; byCat.set(cat, e)
   }
   for (const so of idx.data.salesOrders) {

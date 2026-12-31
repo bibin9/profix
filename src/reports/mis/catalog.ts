@@ -59,7 +59,7 @@ export const MIS_VIEWS: MisView[] = [
   V(1, 'cost-centre', 'Profit by cost centre', 'Income, costs and profit for each cost centre from the ledger (opens the existing Finance screen).', { module: 'finance', finance: true }),
   V(1, 'division', 'Division and department', 'Gross profit by the item\'s division and department.'),
   V(1, 'region', 'Region and area', 'Gross profit by the customer\'s region and area.'),
-  V(1, 'warehouse', 'Warehouse-related gross profit', 'Gross profit of sales shipped from each warehouse (sales-order deliveries only).', { readiness: 'limited', needs: 'Direct invoices and point-of-sale sales do not carry a warehouse in the report data, so they show as "Not set".' }),
+  V(1, 'warehouse', 'Warehouse-related gross profit', 'Gross profit of sales shipped from each warehouse (sales-order deliveries only).', { readiness: 'limited', needs: 'Direct invoices and point-of-sale sales do not carry a warehouse in the report data, so they show as "No warehouse".' }),
   V(2, 'item', 'Item (SKU) gross profit', 'Quantity, net sales, cost, gross profit, margin and markup per item.'),
   V(2, 'category', 'Category gross profit', 'Gross profit per item category.'),
   V(2, 'group', 'Stock group gross profit', 'Gross profit per stock group.'),
