@@ -1,6 +1,7 @@
 // Landed costs on a goods receipt (client, 20 Dec; 26 Dec on every receipt): freight, customs duty and clearing typed while
 // receiving, each from its own supplier, and what every item takes of them. One block for the receipt of one order, of
 // several orders together, and without an order; and the charges of the Add landed cost screen (27 Dec), after the goods came in.
+import { NameInput } from '../components/NameInput'
 import { useLineUndo } from '../lib/lineUndo'
 import { useEffect, useState, useRef } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
@@ -122,7 +123,7 @@ export function useLandedCharges({ on, initial, lines, start, shared: sharedAtFi
               <option value="">{!x.chargeType && x.label ? x.label : tx('Choose…')}</option>
               {types.canEdit && <option value="__new">{tx('+ New charge type…')}</option>}
               {types.rows.filter(r => r.active || r.code === x.chargeType).map(r => <option key={r.code} value={r.code}>{r.name}</option>)}</select>
-            : <input value={x.label} maxLength={80} list="landed-names" onChange={e => setCharge(i, { label: e.target.value })} aria-label={tx('Charge')} data-testid={`${ids}-label-${i}`} />}</td>
+            : <NameInput value={x.label} maxLength={80} list="landed-names" onChange={e => setCharge(i, { label: e.target.value })} aria-label={tx('Charge')} data-testid={`${ids}-label-${i}`} />}</td>
           <td className="lc-info" data-label={tx('Charges billed by')}>{owedOn(x) ? <span className="muted small" data-testid={`${ids}-owed-${i}`}>{tf('Owed on {account}: no supplier bill', { account: `${owedOn(x)} ${idx.data.accounts.find(a => a.code === owedOn(x))?.name ?? ''}` })}</span>
             : <MasterSelect kind="supplier" value={x.supplierId} onChange={v => pickSupplier(i, v)} testid={`${ids}-supplier-${i}`}><option value="">{tx('Choose…')}</option>{idx.data.suppliers.filter(s => !s.internal || s.id === x.supplierId).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</MasterSelect>}</td>
           <td data-label={tx('Their invoice no.')}><input value={x.supplierInvoiceNo} maxLength={60} onChange={e => setCharge(i, { supplierInvoiceNo: e.target.value })} placeholder={owedOn(x) ? tx('Reference, optional') : undefined} aria-label={tx(owedOn(x) ? 'Reference' : 'Their invoice no.')} data-testid={`${ids}-inv-${i}`} /></td>

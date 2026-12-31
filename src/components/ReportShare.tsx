@@ -1,4 +1,5 @@
 /* Export (Excel, PDF, CSV, HTML in one menu) and WhatsApp on every report, next to Help above the page. */
+import { NameInput } from './NameInput'
 import { RichText } from './RichText'
 import { PrintBrand } from './PrintBrand'
 import { tAttr } from '../lib/i18n'
@@ -130,7 +131,7 @@ export function ReportWaPopup({ of: { r, html, make, text: first }, onClose }: {
         <Btn variant="primary" icon={<Send size={15} />} onClick={send} disabled={wa.attachPdf && pdf.state === 'making'} data-testid="wa-send">{t('Open WhatsApp')}</Btn>
         {direct && <Btn icon={<Share2 size={15} />} onClick={share} title={t('Opens this computer’s share window with the PDF: choose WhatsApp there')} data-testid="wa-share">{t('Share PDF')}</Btn>}</>}>
         <label className="field"><FieldLabel text="To (mobile with country code, or leave blank to choose in WhatsApp)" />
-          <input list="wa-phones" value={wa.phone} onChange={e => setWa({ ...wa, phone: e.target.value })} placeholder="+971 50 123 4567" data-testid="wa-phone" />
+          <NameInput list="wa-phones" value={wa.phone} onChange={e => setWa({ ...wa, phone: e.target.value })} placeholder="+971 50 123 4567" data-testid="wa-phone" />
           <datalist id="wa-phones">{phones.map(([p, n]) => <option key={p} value={p}>{n}</option>)}</datalist></label>
         <label className="field"><FieldLabel text="Message" />
           <RichText format="whatsapp" rows={10} value={wa.text} onChange={text => setWa(x => ({ ...x, text }))} data-testid="wa-text" /></label>

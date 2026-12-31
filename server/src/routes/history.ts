@@ -55,6 +55,10 @@ export const DOCS = {
   pdc: { table: 'pdc', entities: ['pdc'], view: ['finance'], branches: B, stamps: [['posted_by', 'created_at', 'create']] },
   material_request: { table: 'material_request', entities: ['material_request'], view: ['procurement', 'inventory'], branches: B,
     stamps: [['requested_by', 'created_at', 'create'], ['decided_by', 'decided_at', 'decide']] },
+  // 31 Dec: manufacturing
+  bom: { table: 'bom', entities: ['bom'], view: ['manufacturing'], branches: 'ARRAY[]::text[]', stamps: [['created_by', 'created_at', 'create']] },
+  work_order: { table: 'work_order', entities: ['work_order'], view: ['manufacturing'], branches: B, stamps: [['created_by', 'created_at', 'create']] },
+  subcontract_order: { table: 'subcontract_order', entities: ['subcontract_order'], view: ['manufacturing'], branches: B, stamps: [['created_by', 'created_at', 'create']] },
   rfq: { table: 'rfq', entities: ['rfq'], view: ['procurement'], branches: B, stamps: [['created_by', 'created_at', 'create'], ['awarded_by', 'awarded_on', 'award']] },
   letter_of_credit: { table: 'letter_of_credit', entities: ['letter_of_credit'], view: ['finance'], branches: B, stamps: [['created_by', 'created_at', 'open']] },
   // BR-104 stage 3: a saved draft of a posting document: who saved, changed, submitted or deleted it

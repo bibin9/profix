@@ -8,8 +8,8 @@ import type { Data } from '../src/lib/types'
    app, so a document added later without its Notes fails here. */
 const drawers = readFileSync('src/drawers/Drawers.tsx', 'utf8').replace(/<OlderDoc [^>]*>(<\w+ [^>]*>)<\/OlderDoc>/g, '$1')
 const sources = ['src/drawers', 'src/pages'].flatMap(d => readdirSync(d).filter(f => f.endsWith('.tsx')).map(f => ({ f, s: readFileSync(`${d}/${f}`, 'utf8') })))
-/** opening stock has no document people come back to; work orders are of the demo only */
-const WITHOUT = new Set(['OpeningView', 'WOView'])
+/** opening stock has no document people come back to */
+const WITHOUT = new Set(['OpeningView'])
 
 test('every section with the history of a document has Notes right above it', () => {
   let n = 0

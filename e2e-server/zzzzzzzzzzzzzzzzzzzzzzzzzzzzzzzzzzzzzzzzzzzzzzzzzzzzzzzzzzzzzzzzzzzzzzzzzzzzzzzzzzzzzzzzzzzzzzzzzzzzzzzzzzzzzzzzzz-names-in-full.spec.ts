@@ -115,3 +115,39 @@ test('phone: the order list and the order show the long names inside the screen'
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
   await shot(page, 'nf-06-phone-order')
 })
+
+/* 31 Dec (client): "Customer Impo" in the Customer box over the Summarized Sales Report. A name picked in a report's filter box
+   shows whole at once, while the box is still the one in use. */
+for (const [size, w, h] of [['desktop', 1440, 900], ['phone', 390, 844]] as const) test(`${size}: a name picked in a report's filter box shows in full`, async ({ page }) => {
+  await page.setViewportSize({ width: w, height: h })
+  await signIn(page, 'layla')
+  await page.goto('/#/reports/report-explorer/lib-selling-summarized-sales-report')
+  const box = page.getByTestId('rb-r-customer')
+  await expect(page.getByTestId('rb-read')).toBeAttached()
+  if (!await box.isVisible()) await page.getByTestId('rb-read-open').click()
+  // picked from the box's own suggestions, as the browser does it
+  const pick = (name: string) => box.evaluate((e: HTMLInputElement, v) => {
+    e.focus()
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(e, v)
+    e.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertReplacementText' }))
+  }, name)
+  await pick('Customer Import test')
+  await expect(box).toBeFocused()
+  // it fits on its line, with room for the arrow
+  await expect.poll(() => box.evaluate((e: HTMLInputElement) => {
+    const cs = getComputedStyle(e), c = document.createElement('canvas').getContext('2d')!
+    c.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`
+    return e.offsetWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - c.measureText(e.value).width
+  })).toBeGreaterThan(18)
+  await shot(page, `nf-07-filter-short-${size}`)
+  await pick(CUST)
+  const full = page.getByTestId('rb-r-customer-full')
+  await whole(full, CUST)
+  await expect.poll(async () => { const a = (await full.boundingBox())!, b = (await box.boundingBox())!; return a.height <= b.height + 1 && a.width <= b.width + 1 }).toBe(true)
+  await shot(page, `nf-08-filter-long-${size}`)
+  // typing goes on as in any box
+  await box.press('End'); await box.pressSequentially('Z')
+  await expect(full).toBeHidden()
+  await expect(box).toHaveValue(`${CUST}Z`)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
+})

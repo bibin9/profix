@@ -1,4 +1,5 @@
 /* CRM stage 3c: one complaint with its next step, and the form for a new one. */
+import { NameInput } from '../components/NameInput'
 import { ItemFacts } from '../components/ItemFacts'
 import { useEffect, useState } from 'react'
 import { Ban, Hourglass, MessageSquare, Pencil, Play, RotateCcw, Star, Wrench } from 'lucide-react'
@@ -124,7 +125,7 @@ function Form({ t, preset }: { t: TicketFull | null; preset?: TicketPreset }) {
     footer={<Actions><Btn perm={['crm', 'create']} variant="primary" disabled={busy || !ready} onClick={() => void save()} data-testid="tk-save">{t ? 'Save' : 'Save complaint'}</Btn></Actions>}>
     <div className="form-grid">
       <Field label="Customer *"><MasterSelect kind="customer" newOnServer allowNew noOpen value={f.customerId} onChange={v => set({ customerId: v, contact: '', invoiceId: '', orderId: '' })} testid="tk-customer"><option value="">{tr('Choose…')}</option>{d.customers.filter(c => !c.internal && (!c.inactive || c.id === f.customerId)).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</MasterSelect></Field>
-      <Field label="Contact"><input list="tk-people" value={f.contact} maxLength={160} onChange={e => set({ contact: e.target.value })} placeholder={tr('Who complained')} data-testid="tk-contact" /><datalist id="tk-people">{people.map(c => <option key={c.id} value={[c.name, c.phone].filter(Boolean).join(' · ')} />)}</datalist></Field>
+      <Field label="Contact"><NameInput list="tk-people" value={f.contact} maxLength={160} onChange={e => set({ contact: e.target.value })} placeholder={tr('Who complained')} data-testid="tk-contact" /><datalist id="tk-people">{people.map(c => <option key={c.id} value={[c.name, c.phone].filter(Boolean).join(' · ')} />)}</datalist></Field>
       <Field label="Subject *" wide><input value={f.subject} maxLength={200} onChange={e => set({ subject: e.target.value })} placeholder={tr('e.g. Two LED panels flicker')} data-testid="tk-subject" /></Field>
       <Field label="Category *"><WrapSelect value={f.category} onChange={e => (e.target.value === '__new__' ? setAdding('category') : set({ category: e.target.value }))} data-testid="tk-category"><option value="">{tr('Choose…')}</option>{manager && <option value="__new__">{tr('+ New category')}</option>}{cats.map(c => <option key={c.id} value={c.id}>{tr(c.label)}</option>)}</WrapSelect></Field>
       <Field label="Priority *" hint={hours ? tf('To be resolved within {time}', { time: hours[f.priority] >= 48 ? tCount(Math.round(hours[f.priority] / 24), 'day', 'days') : tCount(hours[f.priority], 'hour', 'hours') }) : undefined}><select value={f.priority} onChange={e => set({ priority: e.target.value as TicketPriority })} data-testid="tk-priority">{TICKET_PRIORITIES.map(p => <option key={p} value={p}>{tr(p)}</option>)}</select></Field>

@@ -23,7 +23,7 @@ const ENTITY: Record<string, string> = {
   purchase_return: 'Purchase return', return_request: 'Return request', goods_receipt: 'Goods receipt', transfer: 'Transfer', journal: 'Journal',
   pdc: 'Post-dated cheque', material_request: 'Material request', rfq: 'Request for quotation', item: 'Item', party: 'Customer or supplier',
   user: 'User', role: 'Role', company: 'Company', branch: 'Branch', warehouse: 'Warehouse', company_setting: 'Company setting',
-  document_note: 'Note',
+  document_note: 'Note', shift_roster: 'Shift roster', custom_field: 'Custom field', custom_value: 'Custom field values',
 }
 export const actionLabel = (a: string) => ACTION[a] ?? a.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase())
 export const entityLabel = (e: string) => ENTITY[e] ?? e.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase())
@@ -47,6 +47,8 @@ export function auditTarget(e: Pick<AuditEntry, 'doc' | 'entity' | 'entityId'>):
     case 'pdc': return { kind: 'pdc', id }
     case 'material_request': return { kind: 'mr', id }
     case 'rfq': return { kind: 'rfq', id }
+    case 'bom': return { kind: 'bom', id }
+    case 'work_order': return { kind: 'wo', id }
   }
   if (e.entity === 'item') return { kind: 'item', sku: id }
   return null
