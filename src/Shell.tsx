@@ -1,3 +1,4 @@
+import { bestHit, byRank } from './lib/searchRank'
 import { barcodesOf } from './lib/barcodes'
 import { TaskCount } from './components/TaskCount'
 import { RefreshRound } from './components/ListTools'
@@ -686,7 +687,7 @@ function useFold() {
   return split
 }
 
-interface Hit { group: string; label: string; sub: string; open: () => void }
+interface Hit { group: string; label: string; /** its code, when the label is a name */ code?: string; sub: string; open: () => void }
 /** What a search result of each kind opens. */
 const SEARCH_OPEN: Record<string, (h: { id: string; ref: string | null }) => DrawerSpec> = {
   items: h => ({ kind: 'item', sku: h.id }), customers: h => ({ kind: 'party', type: 'customers', id: h.id }), suppliers: h => ({ kind: 'party', type: 'suppliers', id: h.id }),
@@ -729,6 +730,7 @@ export function GlobalSearch({ home }: { home?: boolean } = {}) {
     window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h)
   }, [])
   const remote = useServerSearch(q, server)
+  const moved = useRef(false)
   const hits = useMemo<Hit[]>(() => {
     const s = q.trim().toLowerCase(); if (s.length < 2 && !/^\d+$/.test(s)) return []
     const out: Hit[] = []
@@ -738,15 +740,15 @@ export function GlobalSearch({ home }: { home?: boolean } = {}) {
       for (const g of remote.groups) for (const h of g.hits) {
         // a goods receipt found by search opens its own screen (UAT 15 Dec: it opened its purchase order), the order only
         // when the receipt is not among those loaded for this role
-        const to = g.type === 'goods-receipts' && idx.data.grns?.some(x => x.id === h.id) ? (): DrawerSpec => ({ kind: 'grn', id: h.id }) : SEARCH_OPEN[g.type]; if (to) out.push({ group: g.label, label: h.title, sub: [h.sub, h.date ? fmtDate(h.date) : ''].filter(Boolean).join(' · '), open: go(to(h)) }) }
+        const to = g.type === 'goods-receipts' && idx.data.grns?.some(x => x.id === h.id) ? (): DrawerSpec => ({ kind: 'grn', id: h.id }) : SEARCH_OPEN[g.type]; if (to) out.push({ group: g.label, label: h.title, ...(g.type === 'customers' || g.type === 'suppliers' ? { code: h.sub.split(' · ')[0] } : {}), sub: [h.sub, h.date ? fmtDate(h.date) : ''].filter(Boolean).join(' · '), open: go(to(h)) }) }
       return out
     }
     // several words match anywhere, in any order: "panel led" finds LED Panel 12W (UAT 8 Dec: "searching in between")
     const words = s.split(/\s+/).filter(Boolean)
     const hit = (...t: string[]) => { const x = t.join(' ').toLowerCase(); return x.includes(s) || (words.length > 1 && words.every(w => x.includes(w))) }
     for (const i of idx.data.items) if (hit(i.sku, i.name) || barcodesOf(i).some(b => b.barcode.toLowerCase().includes(s))) out.push({ group: 'Items', label: `${i.sku} · ${i.name}`, sub: `Barcode ${i.barcode} · ${itemCatPath(idx.data, i)}`, open: go({ kind: 'item', sku: i.sku }) })
-    for (const c of idx.data.customers) if (hit(c.name) || c.code.toLowerCase().includes(s)) out.push({ group: 'Customers', label: c.name, sub: `${c.code} · ${c.city} · ${customerStage(c)}`, open: go({ kind: 'party', type: 'customers', id: c.id }) })
-    for (const c of idx.data.suppliers) if (hit(c.name) || c.code.toLowerCase().includes(s)) out.push({ group: 'Suppliers', label: c.name, sub: `${c.code} · ${c.city}`, open: go({ kind: 'party', type: 'suppliers', id: c.id }) })
+    for (const c of idx.data.customers) if (hit(c.name) || c.code.toLowerCase().includes(s)) out.push({ group: 'Customers', label: c.name, code: c.code, sub: `${c.code} · ${c.city} · ${customerStage(c)}`, open: go({ kind: 'party', type: 'customers', id: c.id }) })
+    for (const c of idx.data.suppliers) if (hit(c.name) || c.code.toLowerCase().includes(s)) out.push({ group: 'Suppliers', label: c.name, code: c.code, sub: `${c.code} · ${c.city}`, open: go({ kind: 'party', type: 'suppliers', id: c.id }) })
     for (const p of [...idx.data.pos].reverse()) if (p.no.toLowerCase().includes(s) || (idx.suppliers.get(p.supplierId)?.name.toLowerCase().includes(s) && s.length > 3)) out.push({ group: 'Purchase orders', label: p.no, sub: `${idx.suppliers.get(p.supplierId)?.name} · ${p.status}`, open: go({ kind: 'po', id: p.id }) })
     for (const t of [...idx.data.transfers].reverse()) if (t.no.toLowerCase().includes(s) || t.dispatch?.no.toLowerCase() === s || t.receipts.some(r => r.no.toLowerCase() === s)) out.push({ group: 'Transfers', label: t.no, sub: `${idx.whs.get(t.fromWh)?.name} → ${idx.whs.get(t.toWh)?.name} · ${t.status}`, open: go({ kind: 'transfer', id: t.id }) })
     for (const dl of [...idx.data.deals].reverse()) if (dl.no.toLowerCase().includes(s) || dl.title.toLowerCase().includes(s)) out.push({ group: 'Pipeline deals', label: `${dl.no} · ${dl.title}`, sub: `${idx.customers.get(dl.customerId)?.name} · ${dl.stage}`, open: go({ kind: 'deal', id: dl.id }) })
@@ -755,9 +757,13 @@ export function GlobalSearch({ home }: { home?: boolean } = {}) {
     for (const o of [...idx.data.salesOrders].reverse()) if (o.no.toLowerCase().includes(s)) out.push({ group: 'Sales orders', label: o.no, sub: `${idx.customers.get(o.customerId)?.name} · ${o.status}`, open: go({ kind: 'so', id: o.id }) })
     for (const i of [...idx.data.invoices].reverse()) if (i.no.toLowerCase().includes(s)) out.push({ group: 'Invoices', label: i.no, sub: idx.customers.get(i.customerId)?.name ?? '', open: go({ kind: 'invoice', id: i.id }) })
     const groups = new Map<string, Hit[]>()
-    for (const h of out) { const g = groups.get(h.group) ?? []; if (g.length < 5) g.push(h); groups.set(h.group, g) }
-    return [...groups.values()].flat()
+    for (const h of out) { const g = groups.get(h.group) ?? []; g.push(h); groups.set(h.group, g) }
+    // the name that fits best on top of its group, before the group is cut to five
+    return [...groups.values()].flatMap(g => byRank(q, g, h => [h.label, h.code, ...h.label.split(' · ')]).slice(0, 5))
   }, [q, idx, openDrawer, remote])
+  // the row Enter opens: the exact match when there is one. Results that arrive under a resting mouse, or after the first
+  // ones, do not move it; only the arrow keys and a mouse that moves do
+  useEffect(() => { if (!moved.current) setSel(bestHit(q, hits)) }, [hits, q])
   const enter = () => {
     const it = findItem(idx.data.items, q)
     if (it && it.sku.toLowerCase() !== q.trim().toLowerCase()) { openDrawer({ kind: 'item', sku: it.sku }); setQ(''); setOpen(false); return }
@@ -769,10 +775,10 @@ export function GlobalSearch({ home }: { home?: boolean } = {}) {
     <div className={cx('search', home && 'search-home')} role="combobox" aria-expanded={open && hits.length > 0} aria-haspopup="listbox">
       <Search size={home ? 20 : 17} aria-hidden />
       <input ref={ref} value={q} placeholder={t(home ? 'Search anything: items, customers, suppliers, invoices, orders, bills, payments…' : 'Search items, barcodes, customers, orders…')} aria-label={t(home ? 'Search everything' : 'Global search')} data-testid={home ? 'home-search' : 'global-search'}
-        onChange={e => { setQ(e.target.value); show(); setSel(0) }} onFocus={show} onBlur={leave}
+        onChange={e => { setQ(e.target.value); show(); setSel(0); moved.current = false }} onFocus={show} onBlur={leave}
         onKeyDown={e => {
-          if (e.key === 'ArrowDown') { e.preventDefault(); setSel(s => Math.min(hits.length - 1, s + 1)) }
-          else if (e.key === 'ArrowUp') { e.preventDefault(); setSel(s => Math.max(0, s - 1)) }
+          if (e.key === 'ArrowDown') { e.preventDefault(); moved.current = true; setSel(s => Math.min(hits.length - 1, s + 1)) }
+          else if (e.key === 'ArrowUp') { e.preventDefault(); moved.current = true; setSel(s => Math.max(0, s - 1)) }
           else if (e.key === 'Enter') { e.preventDefault(); enter() }
           else if (e.key === 'Escape') { setQ(''); setOpen(false) }
         }} />
@@ -782,9 +788,9 @@ export function GlobalSearch({ home }: { home?: boolean } = {}) {
           {hits.length === 0 && (!booksReady || server && remote?.q !== q.trim()) && <div className="search-empty" data-testid="search-pending">Searching…</div>}
           {hits.length === 0 && booksReady && !(server && remote?.q !== q.trim()) && <div className="search-empty">No matches. Try a SKU (LED-12), a barcode (100002), a customer, or a document number (TRF-0042).</div>}
           {hits.map((h, i) => (
-            <div key={h.group + h.label}>
+            <div key={`${h.group}|${h.label}|${i}`}>
               {(i === 0 || hits[i - 1].group !== h.group) && <div className="search-group">{h.group}</div>}
-              <button role="option" aria-selected={i === sel} className={cx('search-hit', i === sel && 'sel')} onMouseDown={e => { e.preventDefault(); h.open() }} onMouseEnter={() => setSel(i)}>
+              <button role="option" aria-selected={i === sel} className={cx('search-hit', i === sel && 'sel')} onMouseDown={e => { e.preventDefault(); h.open() }} onMouseMove={() => { if (i !== sel) { moved.current = true; setSel(i) } }}>
                 <span>{h.label}</span><span className="muted small">{h.sub}</span>
               </button>
             </div>

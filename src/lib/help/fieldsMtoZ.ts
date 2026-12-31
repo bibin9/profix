@@ -519,4 +519,5 @@ export const FIELD_HELP_M_Z: Record<string, string> = {
   'not-known': 'The part of the bill whose way of paying is not known yet. It is never counted as cash; set it from the list or the bill.',
   'paid-by': 'How the payment was made. It starts from the account it is paid from (Petty Cash is cash, the bank account a bank transfer); change it if, say, a card was used.',
   'vat-at-risk': 'The VAT on this bill that may not be reclaimable under the cash limits. It is a warning only: the VAT 201 does not change.',
+  'what-is-billed': 'The words printed on this line of each new invoice, such as Monthly maintenance visit.',
 }

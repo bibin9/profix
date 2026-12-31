@@ -1,7 +1,8 @@
 /* Smart alerts (15 Dec, phase 1 of the Zia-style assistant): rule-based checks the server works out from the books for
    the signed-in user's role and branches. No AI and no cost per use. Shown once, on PROfix Assist; the Alerts bell
    points here for the kinds it does not list itself. */
-import { tAttr } from '../lib/i18n'
+import { t as tr, tf, tAttr } from '../lib/i18n'
+import { alertText } from '../lib/alertText'
 import { useOnRefresh } from '../lib/useOnRefresh'
 import './smart-alerts.css'
 import { useEffect, useMemo, useState } from 'react'
@@ -48,33 +49,33 @@ export function SmartAlerts() {
   const admin = can('settings', 'create')
   if (data && !data.rules.length) return null
   return (
-    <div id="ai-alerts"><Section className="smart-alerts" title={<span><BellRing size={16} aria-hidden /> Smart alerts <Badge tone="green">Free · no AI</Badge></span>}
+    <div id="ai-alerts"><Section className="smart-alerts" title={<span><BellRing size={16} aria-hidden /> {tr('Smart alerts')} <Badge tone="green">Free · no AI</Badge></span>}
       actions={<span className="sa-actions">
-        <button className="btn btn-ghost btn-sm" onClick={() => { setErr(''); setTick(x => x + 1) }} data-testid="sa-refresh" title={tAttr('Check again')}>Check again</button>
-        {admin && <button className="btn btn-ghost btn-sm" onClick={() => navigate({ module: 'settings', page: 'assist' })} data-testid="sa-settings"><Cog size={14} /> Settings</button>}
+        <button className="btn btn-ghost btn-sm" onClick={() => { setErr(''); setTick(x => x + 1) }} data-testid="sa-refresh" title={tAttr('Check again')}>{tr('Check again')}</button>
+        {admin && <button className="btn btn-ghost btn-sm" onClick={() => navigate({ module: 'settings', page: 'assist' })} data-testid="sa-settings"><Cog size={14} /> {tr('Settings')}</button>}
       </span>}>
-      <p className="small muted">Checked from your books each time you open this page, for your role and branches only{data ? ` (as of ${fmtDate(data.asOf)})` : ''}. Click a line to open it.</p>
+      <p className="small muted">{data ? tf('Checked from your books each time you open this page, for your role and branches only (as of {date}).', { date: fmtDate(data.asOf) }) : tr('Checked from your books each time you open this page, for your role and branches only.')} {tr('Click a line to open it.')}</p>
       {err && <p className="neg small" role="alert">{err}</p>}
-      {!data && !err && <p className="small muted" data-testid="sa-loading">Checking…</p>}
+      {!data && !err && <p className="small muted" data-testid="sa-loading">{tr('Checking…')}</p>}
       {data && areas.length > 1 && <div className="login-chips sa-filter" role="group" aria-label={tAttr('Show alerts for')}>
-        <button className={cx('chip-toggle', area === 'all' && 'on')} aria-pressed={area === 'all'} onClick={() => setArea('all')} data-testid="sa-area-all">All ({data.alerts.length})</button>
+        <button className={cx('chip-toggle', area === 'all' && 'on')} aria-pressed={area === 'all'} onClick={() => setArea('all')} data-testid="sa-area-all">{tr('All')} ({data.alerts.length})</button>
         {areas.map(a => { const n = data.alerts.filter(x => x.area === a.id).length; return (
-          <button key={a.id} className={cx('chip-toggle', area === a.id && 'on')} aria-pressed={area === a.id} onClick={() => setArea(a.id)} data-testid={`sa-area-${a.id}`}>{a.icon} {a.label} ({n})</button>) })}
+          <button key={a.id} className={cx('chip-toggle', area === a.id && 'on')} aria-pressed={area === a.id} onClick={() => setArea(a.id)} data-testid={`sa-area-${a.id}`}>{a.icon} {tr(a.label)} ({n})</button>) })}
       </div>}
-      {data && !list.length && <div className="sa-empty" data-testid="sa-empty"><p><b>Nothing needs attention{area !== 'all' ? ' here' : ''}.</b></p>
-        <p className="small muted">Checked: {data.rules.filter(r => r.on).map(r => r.label).join(', ') || 'no rules are switched on'}.{data.rules.some(r => !r.on) ? ` Switched off: ${data.rules.filter(r => !r.on).map(r => r.label).join(', ')}.` : ''}</p></div>}
+      {data && !list.length && <div className="sa-empty" data-testid="sa-empty"><p><b>{tr(area !== 'all' ? 'Nothing needs attention here.' : 'Nothing needs attention.')}</b></p>
+        <p className="small muted">{tr('Checked')}: {data.rules.filter(r => r.on).map(r => tr(r.label)).join(', ') || tr('no rules are switched on')}.{data.rules.some(r => !r.on) ? ` ${tr('Switched off')}: ${data.rules.filter(r => !r.on).map(r => tr(r.label)).join(', ')}.` : ''}</p></div>}
       {!!list.length && <div className="sa-grid" data-testid="sa-list">{list.map(a => (
         <article key={a.id} id={`ai-alert-${a.id}`} className={cx('sa-card', `sa-${a.severity}`)} data-testid={`sa-${a.id}`}>
           <header><span className={`notif-ic nt-${SEV[a.severity].tone}`}>{AREAS.find(x => x.id === a.area)?.icon}</span>
-            <div><b>{a.title}</b><Badge tone={SEV[a.severity].tone}>{SEV[a.severity].label}</Badge></div>
+            <div><b>{alertText(a.title)}</b><Badge tone={SEV[a.severity].tone}>{SEV[a.severity].label}</Badge></div>
             {a.amount != null && a.id !== 'cashFlow' && <span className="sa-amt">{aed(a.amount)}</span>}</header>
-          <p className="small">{a.detail}</p>
+          <p className="small">{alertText(a.detail)}</p>
           <ul>{a.rows.map(r => {
-            const body = <><span className="sa-row-t"><span>{r.label}</span><small className="muted">{r.sub}</small></span>{r.amount != null && <span className={cx('sa-row-a', Number(r.amount) < 0 && 'neg')}>{aed(r.amount)}</span>}</>
+            const body = <><span className="sa-row-t"><span>{alertText(r.label, true)}</span><small className="muted">{alertText(r.sub)}</small></span>{r.amount != null && <span className={cx('sa-row-a', Number(r.amount) < 0 && 'neg')}>{aed(r.amount)}</span>}</>
             return <li key={r.key}>{r.open && (r.open.kind !== 'page' || canOpen(r.open)) ? <button onClick={() => open(r.open!)} data-testid={`sa-row-${a.id}`}>{body}</button> : <div className="sa-row-static">{body}</div>}</li>
           })}</ul>
-          {(a.more > 0 || canOpen(a.report)) && <footer>{a.more > 0 && <span className="small muted">{a.more} more</span>}
-            {canOpen(a.report) && <button className="link small" onClick={() => navigate(a.report as Route)} data-testid={`sa-report-${a.id}`}>Open the report <ArrowRight size={13} /></button>}</footer>}
+          {(a.more > 0 || canOpen(a.report)) && <footer>{a.more > 0 && <span className="small muted">{tf('{n} more', { n: a.more })}</span>}
+            {canOpen(a.report) && <button className="link small" onClick={() => navigate(a.report as Route)} data-testid={`sa-report-${a.id}`}>{tr('Open the report')} <ArrowRight size={13} /></button>}</footer>}
         </article>))}</div>}
     </Section></div>
   )

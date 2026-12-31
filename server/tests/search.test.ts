@@ -61,3 +61,12 @@ test('search: too short a text answers nothing, and % or _ are taken literally',
   const r = await get('/api/search?q=LED', '')
   assert.equal(r.statusCode, 401)
 })
+
+test('the best fit comes first (31 Dec): the exact name, then names that begin with it, then the rest', async () => {
+  const o = await login(app, 'layla@marwacoast.example')
+  for (const name of ['Best Zedco C Consult', 'Zedco C', 'Zedco Cables']) {
+    const r = await app.inject({ method: 'POST', url: '/api/customers', payload: { name, partyType: 'company', vatStatus: 'unregistered', phone: '+971501234567', email: 'a@example.com', city: 'Dubai', state: 'Dubai', country: 'AE', address: 'Al Quoz', contact: 'Sam Lee', tradeLicenceNo: 'TL-1', tradeLicenceExpiry: '2030-01-01' }, headers: { cookie: o } })
+    assert.equal(r.statusCode, 200, r.body)
+  }
+  assert.deepEqual(group(await search('zedco c', o), 'customers')?.hits.map(h => h.title), ['Zedco C', 'Zedco Cables', 'Best Zedco C Consult'])
+})

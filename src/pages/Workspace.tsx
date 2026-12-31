@@ -1,5 +1,5 @@
 import { chartZoom } from '../reports/charts/WrapTick'
-import { isRtl, t as tr, tCount, tf } from '../lib/i18n'
+import { isRtl, t as tr, tCount, tf, tNum } from '../lib/i18n'
 // Module home pages, after ERPNext's "workspaces": shortcuts with live counts, number cards,
 // one trend chart, and link cards for every screen, report and create action of the module.
 import { backOrderRows } from '../lib/backorders'
@@ -245,16 +245,16 @@ export function Workspace({ module: m }: { module: ModuleId }) {
   const pie = ws.pie && <section className="card chart-card ws-pie" data-testid={`ws-pie-${m}`}>
       <div className="card-head"><h3>{tr(ws.pie.title)}</h3><span className="small muted">{tr(ws.pie.sub)}</span></div>
       {ws.pie.data.some(x => x.value > 0)
-        ? <RxPie data={ws.pie.data} fmt={v => ws.pie!.aed ? fmtAEDShort(v) : n(v)} fmtFull={v => ws.pie!.aed ? fmtAED(v) : n(v)} label={tr(ws.pie.title)} centre={ws.pie.aed ? 'Total' : 'Count'} testid={`ws-pie-${m}-chart`} minSlices={1} />
+        ? <RxPie data={ws.pie.data} fmt={v => ws.pie!.aed ? fmtAEDShort(v) : n(v)} fmtFull={v => ws.pie!.aed ? fmtAED(v) : n(v)} label={tr(ws.pie.title)} centre={tr(ws.pie.aed ? 'Total' : 'Count')} testid={`ws-pie-${m}-chart`} minSlices={1} />
         : <p className="ws-pie-empty muted" data-testid={`ws-pie-${m}-empty`}>{tr(ws.pie.empty ?? 'Nothing to show here yet. This fills in as you post.')}</p>}
     </section>
   return (
     <div className={m === 'crm' ? 'ws-page ws-crm' : 'ws-page'} data-testid={`ws-${m}`}>
-      <PageHeader title={`${moduleById(m).label} home`} subtitle={<span className="muted">{tr(ws.blurb)}</span>} />
+      <PageHeader title={tf('{module} home', { module: tr(moduleById(m).label) })} subtitle={<span className="muted">{tr(ws.blurb)}</span>} />
       <div className="ws-shorts" role="group" aria-label={tr('Shortcuts')}>
         {shorts.map(s => { const p = pages.find(x => x.id === s.page)!; return (
           <span key={s.page} className="ws-short-pair"><button className="ws-short" onClick={() => navigate({ module: m, page: s.page })} data-testid={`ws-short-${s.page}`}>
-            <b>{tr(p.label)}</b>{s.count && <span className={s.tone === 'warn' ? 'ws-count warn' : 'ws-count'}>{s.count}</span>}<ArrowRight size={14} aria-hidden />
+            <b>{tr(p.label)}</b>{s.count && <span className={s.tone === 'warn' ? 'ws-count warn' : 'ws-count'}>{tNum(s.count)}</span>}<ArrowRight size={14} aria-hidden />
           </button>{!lite && asReport(p)}</span>) })}
       </div>
       {m === 'crm' ? <CrmDashboard dash={crmDash} more={!lite}>{pie}</CrmDashboard> : <div className="ws-cards">
@@ -262,7 +262,7 @@ export function Workspace({ module: m }: { module: ModuleId }) {
           const link = c.go && ok(c.go[0], c.go[1])
           return (
             <button key={c.label} className={`ws-card${c.tone ? ' ' + c.tone : ''}`} disabled={!link} onClick={() => go(c)} data-testid={`ws-card-${c.label}`}>
-              <span className="ws-card-label">{c.label}</span><span className="ws-card-value">{c.value}</span>{c.sub && <span className="small muted">{c.sub}</span>}
+              <span className="ws-card-label">{tr(c.label)}</span><span className="ws-card-value">{c.value}</span>{c.sub && <span className="small muted">{tNum(c.sub)}</span>}
             </button>)
         })}
       </div>}

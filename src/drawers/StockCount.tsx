@@ -11,7 +11,7 @@ import { asDraft, isDraftSaved, stockCountOnServer, type DraftEdit } from '../li
 import { Drawer } from '../components/ui'
 import { Btn, Actions } from './common'
 import { cx, fmtAED, round2, round4, today } from '../lib/util'
-import { t, tf } from '../lib/i18n'
+import { t, tCount, tf } from '../lib/i18n'
 import { hasWords, searchWords } from '../lib/rowSearch'
 import { usePages } from '../components/PagedRows'
 import { BatchBoxes, LotGapNote } from '../components/BatchBoxes'
@@ -77,22 +77,22 @@ export function CountSheet({ c: { whs, wh, pickWh, counts, setCounts, blind, set
   const pages = usePages(shown, 'Stock Count', `${wh}|${q}`)
   return <>
       <div className="toolbar slim">
-        <label className="tf"><span>Warehouse</span><MasterSelect kind="warehouse" newOnServer value={wh} onChange={pickWh} testid="count-wh">{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></label>
-        <label className="tf"><span>Find or scan</span><input value={q} onChange={e => setQ(e.target.value)} placeholder={tAttr('SKU, name or barcode')} title={tAttr('Scan a piece, box or carton: each scan adds one of it to the count')} data-testid="count-scan"
+        <label className="tf"><span>{t('Warehouse')}</span><MasterSelect kind="warehouse" newOnServer value={wh} onChange={pickWh} testid="count-wh">{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></label>
+        <label className="tf"><span>{t('Find or scan')}</span><input value={q} onChange={e => setQ(e.target.value)} placeholder={tAttr('SKU, name or barcode')} title={tAttr('Scan a piece, box or carton: each scan adds one of it to the count')} data-testid="count-scan"
           onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); scan(); e.currentTarget.select() } }} /></label>
-        <label className="check-row" style={{ margin: 0 }}><input type="checkbox" checked={blind} onChange={e => setBlind(e.target.checked)} data-testid="count-blind" /> Blind count (hide system quantities)</label>
+        <label className="check-row" style={{ margin: 0 }}><input type="checkbox" checked={blind} onChange={e => setBlind(e.target.checked)} data-testid="count-blind" /> {t('Blind count (hide system quantities)')}</label>
         <Btn size="sm" onClick={() => setCounts(Object.fromEntries(sheet.map(s => [s.sku, String(s.book)])))} data-testid="count-fill">Fill with system quantities</Btn>
-        <div className={cx('ob-check', diffs.length ? 'warn' : 'ok')} data-testid="count-summary"><span>{diffs.length} differences</span><b>{fmtAED(value)}</b></div>
+        <div className={cx('ob-check', diffs.length ? 'warn' : 'ok')} data-testid="count-summary"><span>{tCount(diffs.length, 'difference', 'differences')}</span><b>{fmtAED(value)}</b></div>
       </div>
       {scanned && <p className={cx('small count-scanned', scanned.ok ? 'muted' : 'neg')} role="status" data-testid="count-scanned">{scanned.text}</p>}
       <LotGapNote gap={gap} testid="count-lot-gap" />
-      <div className="card table-card"><table className="dt line-table line-cards"><thead><tr><th>SKU</th><th>Item</th><th>Unit</th>{!blind && <th className="num">System</th>}<th className="num">Counted</th>{!blind && <th className="num">Difference</th>}{!blind && <th className="num">Value</th>}</tr></thead><tbody>
+      <div className="card table-card"><table className="dt line-table line-cards"><thead><tr><th>SKU</th><th>{t('Item')}</th><th>{t('Unit')}</th>{!blind && <th className="num">{t('System')}</th>}<th className="num">{t('Counted')}</th>{!blind && <th className="num">{t('Difference')}</th>}{!blind && <th className="num">{t('Value')}</th>}</tr></thead><tbody>
         {!shown.length && <tr><td colSpan={7} className="empty-cell">{t('No records match these filters.')}</td></tr>}
         {pages.rows.map(s => { const c = counts[s.sku]; const it = idx.items.get(s.sku); const packed = !!it?.uoms?.length; const n = read(s.sku); const diff = n === null ? null : n - s.book; const bad = c !== undefined && c !== '' && n === null
           return <tr key={s.sku} className={diff ? 'row-warn' : undefined}><td className="lc-item"><b>{s.sku}</b></td><td className="lc-info">{s.name}</td><td data-label={t('Unit')}>{s.uom}{packed && <div className="muted small">{it!.uoms!.map(u => `${u.uom} ${u.factor}`).join(' · ')}</div>}</td>{!blind && <td className="num" data-label={t('System')}>{s.book}{packed && compoundHint(it, s.book) && <div className="muted small">{compoundHint(it, s.book)}</div>}</td>}
             <td className="num lc-info" data-label={t('Counted')}>{packed
-              ? <><span className="qty-mix-wrap"><input dir="ltr" className={cx('amt qty-mix', bad && 'input-bad')} value={c ?? ''} placeholder={`e.g. 2 ${it!.uoms![it!.uoms!.length - 1].uom} 3 ${it!.uom}`} onChange={e => setCounts({ ...counts, [s.sku]: e.target.value })} aria-label={`Counted ${s.sku}`} data-testid={`count-${s.sku}`} title={qtyTip(it, n ?? 0, { mix: true })} style={growChars(c ?? '', `e.g. 2 ${it!.uoms![it!.uoms!.length - 1].uom} 3 ${it!.uom}`)} onFocus={growOnFocus} /></span>{n !== null && /[a-z]/i.test(c ?? '') && <div className="muted small" data-testid={`count-eq-${s.sku}`}>= {n} {it!.uom}</div>}</>
-              : <input type="number" min={0} className="amt" value={c ?? ''} onChange={e => setCounts({ ...counts, [s.sku]: e.target.value })} aria-label={`Counted ${s.sku}`} data-testid={`count-${s.sku}`} />}
+              ? <><span className="qty-mix-wrap"><input dir="ltr" className={cx('amt qty-mix', bad && 'input-bad')} value={c ?? ''} placeholder={`e.g. 2 ${it!.uoms![it!.uoms!.length - 1].uom} 3 ${it!.uom}`} onChange={e => setCounts({ ...counts, [s.sku]: e.target.value })} aria-label={`${tAttr('Counted')} ${s.sku}`} data-testid={`count-${s.sku}`} title={qtyTip(it, n ?? 0, { mix: true })} style={growChars(c ?? '', `e.g. 2 ${it!.uoms![it!.uoms!.length - 1].uom} 3 ${it!.uom}`)} onFocus={growOnFocus} /></span>{n !== null && /[a-z]/i.test(c ?? '') && <div className="muted small" data-testid={`count-eq-${s.sku}`}>= {n} {it!.uom}</div>}</>
+              : <input type="number" min={0} className="amt" value={c ?? ''} onChange={e => setCounts({ ...counts, [s.sku]: e.target.value })} aria-label={`${tAttr('Counted')} ${s.sku}`} data-testid={`count-${s.sku}`} />}
               {!!diff && diff > 0 && <BatchBoxes sku={s.sku} qty={diff} lot={lots[s.sku]} onChange={lot => setLots(x => ({ ...x, [s.sku]: lot }))} testid="count" />}</td>
             {!blind && <td data-label={t('Difference')} className={cx('num', !!diff && diff < 0 && 'bad-text')}>{diff === null ? '' : diff > 0 ? `+${diff}` : diff}</td>}{!blind && <td className="num" data-label={t('Value')}>{diff ? fmtAED(diff * s.cost) : ''}</td>}</tr> })}
       </tbody></table>{pages.pager}</div>

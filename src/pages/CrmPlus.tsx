@@ -1,5 +1,4 @@
 /* CRM › Forecast & Targets, and CRM › Lead Scoring & Assignment. */
-import { tAttr } from '../lib/i18n'
 import { WrapSelect } from '../components/MasterSelect'
 import { useState } from 'react'
 import { ArrowDown, ArrowUp, Copy, Gauge, Pencil, Plus, Route, Save, Target, TrendingUp, Trophy, Users } from 'lucide-react'
@@ -14,10 +13,10 @@ import { GoalsSection } from './crm/Goals'
 import { DataTable } from '../components/DataTable'
 import { Btn, Modal, PageHeader, Section, Badge, Field } from '../components/ui'
 import { Kpi } from '../components/Kpi'
-import { fmtAED, today, uid } from '../lib/util'
-import { t as tr, tf } from '../lib/i18n'
+import { fmtAED, monthInFull, today, uid } from '../lib/util'
+import { t as tr, tf, tAttr, plainAttr } from '../lib/i18n'
 
-const monthLabel = (m: string) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+const monthLabel = monthInFull
 const pctText = (p: number | null) => (p === null ? 'no target' : `${Math.round(p * 100)}%`)
 
 /* ================= Forecast & Targets ================= */
@@ -55,40 +54,40 @@ export function ForecastPage() {
 
   return (
     <div>
-      <PageHeader title="Forecast & Targets" subtitle={<span className="muted">A monthly sales target for each salesperson, and how the month is shaping up: what is already won, what is committed (deals in a stage marked as committed, closing this month), the best case (every open deal closing this month) and the weighted pipeline (each deal times its stage probability).</span>}
+      <PageHeader title="Forecast & Targets" subtitle={<span className="muted">{tr('A monthly sales target for each salesperson, and how the month is shaping up: what is already won, what is committed (deals in a stage marked as committed, closing this month), the best case (every open deal closing this month) and the weighted pipeline (each deal times its stage probability).')}</span>}
         actions={<>
-          <label className="tf inline"><span>Month</span><select value={month} onChange={e => { setMonth(e.target.value); setEdit(null); setSel(null) }} data-testid="fc-month">{[prevM, ...months].map(m => <option key={m} value={m}>{monthLabel(m)}</option>)}</select></label>
+          <label className="tf inline"><span>{tr('Month')}</span><select value={month} onChange={e => { setMonth(e.target.value); setEdit(null); setSel(null) }} data-testid="fc-month">{[prevM, ...months].map(m => <option key={m} value={m}>{monthLabel(m)}</option>)}</select></label>
           {canEdit && !edit && <Btn variant="primary" icon={<Target size={16} />} onClick={startEdit} data-testid="fc-set-targets">Set targets</Btn>}
           {canEdit && !edit && <Btn icon={<Copy size={16} />} disabled={busy} onClick={() => { if (server) { copyOnServer(); return } let n = 0; act(dd => { n = copyTargets(dd, month, later, user.id) }, () => copied(n)) }} data-testid="fc-copy">Copy to next 3 months</Btn>}
         </>} />
       <div className="kpis kpis-4" data-testid="fc-kpis">
         <Kpi icon={<Target size={18} />} label="Team target" value={fmtAED(tot.target)} sub={monthLabel(month)} />
-        <Kpi icon={<Trophy size={18} />} label="Won so far" value={fmtAED(tot.won)} sub={tot.target ? `${Math.round(tot.won / tot.target * 100)}% of target` : 'no target set'} tone={tot.target && tot.won >= tot.target ? 'green' : 'teal'} />
-        <Kpi icon={<TrendingUp size={18} />} label="Won + committed" value={fmtAED(tot.won + tot.commit)} sub={`if every ${committedWords(d) || 'committed'} deal closes`} />
-        <Kpi icon={<Gauge size={18} />} label="Gap to target" value={fmtAED(Math.max(0, tot.target - tot.won))} sub={`weighted pipeline ${fmtAED(tot.weighted)}`} tone={tot.target - tot.won > tot.weighted ? 'amber' : 'teal'} />
+        <Kpi icon={<Trophy size={18} />} label="Won so far" value={fmtAED(tot.won)} sub={tot.target ? tf('{pct} of target', { pct: `${Math.round(tot.won / tot.target * 100)}%` }) : 'no target set'} tone={tot.target && tot.won >= tot.target ? 'green' : 'teal'} />
+        <Kpi icon={<TrendingUp size={18} />} label="Won + committed" value={fmtAED(tot.won + tot.commit)} sub={tf('if every {stage} deal closes', { stage: committedWords(d) || tr('committed') })} />
+        <Kpi icon={<Gauge size={18} />} label="Gap to target" value={fmtAED(Math.max(0, tot.target - tot.won))} sub={tf('weighted pipeline {amount}', { amount: fmtAED(tot.weighted) })} tone={tot.target - tot.won > tot.weighted ? 'amber' : 'teal'} />
       </div>
 
-      {edit && <Section title={`Targets for ${monthLabel(month)}`} actions={<><Btn variant="primary" disabled={busy} icon={<Save size={14} />} onClick={saveAll} data-testid="fc-save">Save targets</Btn><Btn onClick={() => setEdit(null)}>Cancel</Btn></>}>
-        <p className="small muted">The amount each salesperson should win this month, before VAT. Leave a box empty for someone with no target.</p>
+      {edit && <Section title={tf('Targets for {month}', { month: monthLabel(month) })} actions={<><Btn variant="primary" disabled={busy} icon={<Save size={14} />} onClick={saveAll} data-testid="fc-save">Save targets</Btn><Btn onClick={() => setEdit(null)}>Cancel</Btn></>}>
+        <p className="small muted">{tr('The amount each salesperson should win this month, before VAT. Leave a box empty for someone with no target.')}</p>
         <div className="form-grid" data-testid="fc-target-form">{owners.map(o => <Field key={o} label={o} helpId="sales-target-person" help={`What ${o} should win this month, before VAT. The forecast compares their won deals with it. Leave empty for no target.`}><input inputMode="decimal" value={edit[o] ?? ''} onChange={e => setEdit({ ...edit, [o]: e.target.value })} data-testid={`fc-target-${o}`} /></Field>)}</div>
       </Section>}
 
-      <Section title={by === 'team' ? tf('{month} by team', { month: monthLabel(month) }) : by === 'branch' ? tf('{month} by branch', { month: monthLabel(month) }) : `${monthLabel(month)} by salesperson`}
+      <Section title={by === 'team' ? tf('{month} by team', { month: monthLabel(month) }) : by === 'branch' ? tf('{month} by branch', { month: monthLabel(month) }) : tf('{month} by salesperson', { month: monthLabel(month) })}
         actions={(teams.length > 0 || d.branches.length > 1) && <div className="seg" role="tablist" aria-label={tr('Show by')}>{([['owner', 'Salesperson'], ...(teams.length ? [['team', 'Team']] : []), ...(d.branches.length > 1 ? [['branch', 'Branch']] : [])] as [RollBy, string][]).map(([k, l]) => <button key={k} role="tab" aria-selected={by === k} className={`seg-btn${by === k ? ' on' : ''}`} onClick={() => { setBy(k); setSel(null) }} data-testid={`fc-by-${k}`}>{tr(l)}</button>)}</div>}>
         <div data-testid="fc-table"><DataTable tools cols={[
           { key: 'owner', label: by === 'team' ? 'Team' : by === 'branch' ? 'Branch' : 'Salesperson', render: r => by !== 'owner' && (r.owner === NO_TEAM || r.owner === NO_BRANCH) ? tr(String(r.owner)) : String(r.owner) }, { key: 'target', label: 'Target', type: 'aed', total: true }, { key: 'won', label: 'Won', type: 'aed', total: true },
-          { key: 'bar', label: 'Progress', render: r => <div className={`fc-bar${Number(r.won) >= Number(r.target) && Number(r.target) > 0 ? ' done' : ''}`} title={`won ${pctText(r.pct as number | null)}; with committed deals ${Number(r.target) ? Math.round((Number(r.won) + Number(r.commit)) / Number(r.target) * 100) : 0}%`}>
+          { key: 'bar', label: 'Progress', render: r => <div className={`fc-bar${Number(r.won) >= Number(r.target) && Number(r.target) > 0 ? ' done' : ''}`} title={plainAttr(tf('won {won}; with committed deals {all}', { won: pctText(r.pct as number | null), all: `${Number(r.target) ? Math.round((Number(r.won) + Number(r.commit)) / Number(r.target) * 100) : 0}%` }))}>
             <i className="w" style={{ width: `${Math.min(100, Number(r.target) ? (Number(r.won) + Number(r.commit)) / Number(r.target) * 100 : 0)}%` }} /><i style={{ width: `${Math.min(100, Number(r.target) ? Number(r.won) / Number(r.target) * 100 : 0)}%` }} /></div> },
           { key: 'pctT', label: '% of target', render: r => <Badge tone={r.pct === null ? 'neutral' : Number(r.pct) >= 1 ? 'green' : Number(r.pct) >= 0.6 ? 'teal' : 'amber'}>{pctText(r.pct as number | null)}</Badge> },
           { key: 'commit', label: 'Committed', type: 'aed', total: true }, { key: 'best', label: 'Best case', type: 'aed', total: true }, { key: 'weighted', label: 'Weighted', type: 'aed', total: true },
           { key: 'gap', label: 'Still to win', type: 'aed', total: true },
         ]} rows={rows.map(r => ({ _id: r.owner, ...r, deals: r.deals.length }))} onRowClick={r => setSel(String(r._id))} rowName={r => String(r.owner)}
           empty="No deals or targets for this month. Set targets, or pick another month." /></div>
-        <p className="small muted">The light part of each bar is won plus committed; the solid part is won. Click a row to see the deals behind it.</p>
+        <p className="small muted">{tr('The light part of each bar is won plus committed; the solid part is won. Click a row to see the deals behind it.')}</p>
         {by !== 'owner' && <p className="small muted" data-testid="fc-by-note">{tr(by === 'team' ? 'Someone in two teams counts in both, so the teams can add up to more than the company.' : 'A deal counts in its own branch, a salesperson\'s target in the branch they are set up in.')}</p>}
       </Section>
 
-      {selRow && <Section title={`${selRow.owner}: deals in ${monthLabel(month)}`} actions={<Btn onClick={() => setSel(null)}>Close</Btn>}>
+      {selRow && <Section title={tf('{name}: deals in {month}', { name: selRow.owner, month: monthLabel(month) })} actions={<Btn onClick={() => setSel(null)}>Close</Btn>}>
         <div data-testid="fc-deals"><DataTable compact cols={[{ key: 'no', label: 'Deal' }, { key: 'title', label: 'Title' }, { key: 'stage', label: 'Stage', render: r => <Badge tone={r.stage === 'Won' ? 'green' : isCommitted(d, String(r.key)) ? 'teal' : 'blue'}>{String(r.stage)}</Badge> }, { key: 'close', label: 'Expected close', type: 'date' }, { key: 'amount', label: 'Amount', type: 'aed', total: true }]}
           rows={selRow.deals.map(x => ({ _id: x.id, no: x.no, title: x.title, key: x.stage, stage: stageLabel(d, x.stage), close: x.expectedClose, amount: x.lines.reduce((s, l) => s + l.qty * l.price, 0) }))} onRowClick={r => openDrawer({ kind: 'deal', id: String(r._id) })} /></div>
       </Section>}
@@ -154,12 +153,12 @@ export function LeadRulesPage() {
 
   return (
     <div>
-      <PageHeader title="Lead Scoring & Assignment" subtitle={<span className="muted">Every lead gets a score from 0 to 100, so the team calls the best ones first. New leads added with no owner are given to a salesperson automatically, by city or in turn, so no lead waits for someone to pick it up.</span>} />
+      <PageHeader title="Lead Scoring & Assignment" subtitle={<span className="muted">{tr('Every lead gets a score from 0 to 100, so the team calls the best ones first. New leads added with no owner are given to a salesperson automatically, by city or in turn, so no lead waits for someone to pick it up.')}</span>} />
       <div className="kpis kpis-4">
         <Kpi icon={<Gauge size={18} />} label="Grade A leads" value={String(grades[0])} sub="score 60 or more: call today" tone="green" testid="lr-grade-a" />
         <Kpi icon={<Gauge size={18} />} label="Grade B" value={String(grades[1])} sub="40 to 59" />
         <Kpi icon={<Gauge size={18} />} label="Grade C and D" value={String(grades[2] + grades[3])} sub="under 40: nurture or close" tone="amber" />
-        <Kpi icon={<Route size={18} />} label="Assignment" value={MODES.find(m => m[0] === r.mode)![1]} sub={nextUp ? `next lead goes to ${nextUp}` : r.rules?.length ? 'by the rules, the rest by hand' : 'owners picked by hand'} />
+        <Kpi icon={<Route size={18} />} label="Assignment" value={tr(MODES.find(m => m[0] === r.mode)![1])} sub={nextUp ? tf('next lead goes to {name}', { name: nextUp }) : r.rules?.length ? 'by the rules, the rest by hand' : 'owners picked by hand'} />
       </div>
 
       <div className="two-col">
@@ -177,14 +176,14 @@ export function LeadRulesPage() {
               </li>)}</ol>}
             {canEdit && <Btn size="sm" icon={<Plus size={14} />} onClick={() => setRule({ i: -1, r: { id: uid('lr'), name: '', sources: [], industries: [], cities: [], branchIds: [], minValue: null, owners: [] } })} data-testid="lr-rule-add">Add a rule</Btn>}
             <h4>{tr('Then, for every other lead')}</h4>
-            <div className="radio-list">{MODES.map(([k, label, help]) => <label key={k} className="check"><input type="radio" name="mode" checked={f.mode === k} disabled={!canEdit} onChange={() => setF({ ...f, mode: k })} data-testid={`lr-mode-${k}`} /> <span><b>{label}</b><br /><span className="small muted">{help}</span></span></label>)}</div>
+            <div className="radio-list">{MODES.map(([k, label, help]) => <label key={k} className="check"><input type="radio" name="mode" checked={f.mode === k} disabled={!canEdit} onChange={() => setF({ ...f, mode: k })} data-testid={`lr-mode-${k}`} /> <span><b>{tr(label)}</b><br /><span className="small muted">{tr(help)}</span></span></label>)}</div>
             {f.mode !== 'manual' && <>
-              <h4>Salespeople who receive leads</h4>
-              <div className="chips">{all.map(o => <label key={o} className="check"><input type="checkbox" disabled={!canEdit} checked={f.owners.includes(o)} onChange={e => setF({ ...f, owners: e.target.checked ? [...f.owners, o] : f.owners.filter(x => x !== o) })} data-testid={`lr-owner-${o}`} /> {o} <span className="muted small">({load.get(o) ?? 0} open)</span></label>)}</div>
+              <h4>{tr('Salespeople who receive leads')}</h4>
+              <div className="chips">{all.map(o => <label key={o} className="check"><input type="checkbox" disabled={!canEdit} checked={f.owners.includes(o)} onChange={e => setF({ ...f, owners: e.target.checked ? [...f.owners, o] : f.owners.filter(x => x !== o) })} data-testid={`lr-owner-${o}`} /> {o} <span className="muted small">({tf('{n} open', { n: load.get(o) ?? 0 })})</span></label>)}</div>
             </>}
             {f.mode === 'by-city' && <>
-              <h4>City rules</h4>
-              <table className="dt line-table" data-testid="lr-cities"><thead><tr><th>City / emirate</th><th>Goes to</th><th aria-label={tAttr('Remove')} /></tr></thead><tbody>
+              <h4>{tr('City rules')}</h4>
+              <table className="dt line-table" data-testid="lr-cities"><thead><tr><th>{tr('City / emirate')}</th><th>{tr('Goes to')}</th><th aria-label={tAttr('Remove')} /></tr></thead><tbody>
                 {f.cities.map((c, i) => <tr key={i}>
                   <td><input value={c.city} disabled={!canEdit} onChange={e => setF({ ...f, cities: f.cities.map((x, j) => j === i ? { ...x, city: e.target.value } : x) })} aria-label={`City ${i + 1}`} data-testid={`lr-city-${i}`} /></td>
                   <td><WrapSelect value={c.owner} disabled={!canEdit} onChange={e => setF({ ...f, cities: f.cities.map((x, j) => j === i ? { ...x, owner: e.target.value } : x) })} aria-label={`Owner ${i + 1}`} data-testid={`lr-city-owner-${i}`}>{all.map(o => <option key={o}>{o}</option>)}</WrapSelect></td>
@@ -201,15 +200,15 @@ export function LeadRulesPage() {
             ['Rating: Hot / Warm / Cold', '+30 / +15 / 0'], ['Estimated value: 100k+ / 50k+ / 20k+', '+20 / +12 / +6'], ['Source: referral or partner / exhibition or website / other / cold call', '+12 / +8 / +4 / 0'],
             ['Both email and phone known', '+5'], ['Job title known', '+3'], ['Status: Qualified / Contacted', '+20 / +8'], ['Each call or meeting held (up to 3)', '+5 each'],
             ['Talked in the last 2 weeks', '+10'], ['Next step booked', '+5'], ['Follow-up overdue', '−10'], ['No contact for a month', '−10'], ['Never contacted after a week', '−15'],
-          ].map(([what, pts], i) => ({ _id: String(i), what, pts }))} />
-          <p className="small muted">Grades: A is 60 or more, B 40 to 59, C 20 to 39, D under 20. A lead's page shows exactly where its points came from.</p>
+          ].map(([what, pts], i) => ({ _id: String(i), what: tr(what), pts: tr(pts) }))} />
+          <p className="small muted">{tr("Grades: A is 60 or more, B 40 to 59, C 20 to 39, D under 20. A lead's page shows exactly where its points came from.")}</p>
         </Section>
       </div>
 
       {rule && <RulePop first={rule.r} isNew={rule.i < 0} people={[...new Set([...staff, ...rule.r.owners])]} branches={d.branches} onClose={() => setRule(null)}
         onSave={x => { setF({ ...f, rules: rule.i < 0 ? [...f.rules, x] : f.rules.map((y, j) => j === rule.i ? x : y) }); setRule(null) }} />}
 
-      <Section title={<><Users size={16} aria-hidden /> Open leads, best first</>}>
+      <Section title={<><Users size={16} aria-hidden /> {tr('Open leads, best first')}</>}>
         <div data-testid="lr-leads"><DataTable tools cols={[
           { key: 'score', label: 'Score', type: 'num', render: x => <Badge tone={gradeTone(String(x.grade))}>{String(x.score)} · {String(x.grade)}</Badge> }, { key: 'no', label: 'Lead' }, { key: 'name', label: 'Name' }, { key: 'company', label: 'Company' },
           { key: 'city', label: 'City' }, { key: 'owner', label: 'Owner' }, { key: 'why', label: 'Top reasons' },

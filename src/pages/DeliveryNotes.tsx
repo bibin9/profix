@@ -1,3 +1,4 @@
+import { useReading } from '../lib/useReading'
 import { DocNotes } from '../components/DocNotes'
 import { Packs } from '../components/Packs'
 import { DocWhatsApp } from '../components/WhatsApp'
@@ -58,6 +59,7 @@ export function DeliveryNotesPage() {
   const dDraftTab = dDrafts.tab && <button type="button" role="tab" aria-selected={dDrafts.on} className={dDrafts.on ? 'on' : ''} onClick={dDrafts.show} data-testid="dn-tab-draft">{t('Draft')}<span className="tab-count" aria-hidden="true">{dDrafts.count}</span></button>
   const [tab, setTab] = useState<(typeof DN_TABS)[number]>('All')
   const [rows, setRows] = useState<DNRow[] | null>(null)
+  useReading(rows === null)
   const [err, setErr] = useState('')
   const [tick, setTick] = useState(0)
   useOnRefresh(() => setTick(n => n + 1))

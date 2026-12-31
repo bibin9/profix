@@ -12,7 +12,7 @@ import { addAccountUnder, allGroups, updateAccount } from './coa'
 import { audit } from './approvals'
 import { ACC } from './accounting'
 import { CURRENCIES } from './currency'
-import { addUnit, setUnitUqc, simpleUnits, packPriceProblem, saveItemUnits } from './units'
+import { addUnit, setUnitUqc, simpleUnits, packInverted, resolveFactor, packPriceProblem, saveItemUnits } from './units'
 import { addDays, round2, round4, today, uid, currencyCode } from './util'
 
 export type ImportKind = 'items' | 'opening-stock' | 'customers' | 'suppliers' | 'employees' | 'accounts' | 'ledger-balances' | 'units'
@@ -350,7 +350,9 @@ export function checkRows(d: Data, kind: ImportKind, recs: ImportRecord[], o: Im
       }
       const after = mergePacks(it?.uoms, packs), sizes = after.map(u => u.factor)
       // only when the row changes a price or a pack: an item already out of step can still have its other columns updated
-      const priceBad = v.price || packs.length ? packPriceProblem(stockUnit, parseNum(v.price) ?? it?.price ?? 0, after) : null
+      const turned = packs.length ? packInverted(stockUnit, after, (a, b) => resolveFactor(d, a, b), !!it) : null
+      if (turned) c.errors.push(turned.text)
+      const priceBad = !turned && (v.price || packs.length) ? packPriceProblem(stockUnit, parseNum(v.price) ?? it?.price ?? 0, after) : null
       if (priceBad) c.errors.push(priceBad.text)
       if (packs.length && new Set(sizes).size < sizes.length) c.errors.push(`Two packs of ${sku} hold the same number of ${stockUnit}. Give each a different size.`)
       if (v.uom) {

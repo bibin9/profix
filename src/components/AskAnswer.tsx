@@ -7,6 +7,7 @@ import { useApp, type Route } from '../lib/store'
 import { DataTable } from './DataTable'
 import { chart as palette } from '../lib/theme'
 import { fmtAxis } from '../lib/util'
+import { t } from '../lib/i18n'
 import { lineH, mostLines, WrapTick } from '../reports/charts/WrapTick'
 import type { AskAnswer as Answer, AiStatus } from '../lib/assistServer'
 
@@ -52,7 +53,7 @@ export function AskResult({ q, a }: { q: string; a: Answer }) {
 export function AskOffNote({ st }: { st: AiStatus | null }) {
   const { navigate } = useApp()
   if (!st || st.enabled) return null
-  return <p className="small muted ask-off" data-testid="ask-off">Answers here come from fixed questions. For any question in your own words, answered by Claude from your reports, {st.canManage
-    ? <><button className="link small" onClick={() => navigate({ module: 'settings', page: 'assist' })} data-testid="ask-turn-on">turn on AI Ask</button> (a paid add-on, off by default).</>
-    : <>ask your administrator to turn on AI Ask (a paid add-on).</>}</p>
+  return <p className="small muted ask-off" data-testid="ask-off">{t('Answers here come from fixed questions. For any question in your own words, answered by Claude from your reports,')} {st.canManage
+    ? <><button className="link small" onClick={() => navigate({ module: 'settings', page: 'assist' })} data-testid="ask-turn-on">{t('turn on AI Ask')}</button> {t('(a paid add-on, off by default).')}</>
+    : t('ask your administrator to turn on AI Ask (a paid add-on).')}</p>
 }

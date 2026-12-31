@@ -421,10 +421,10 @@ export function useDraftTab(types: PostingDocType[]) {
   const rows = usePostingDrafts(server ? types : null)
   const [on, setOn] = useState(false)
   const n = rows?.length ?? 0
-  const tab = server ? <button key="__draft" role="tab" aria-selected={on} className={on ? 'on' : ''} onClick={() => setOn(true)} title={tf('{n} drafts', { n })} data-testid="tab-draft">{tx('Draft')}<span className="tab-count" aria-hidden="true" data-testid="tab-count-Draft">{n}</span></button> : null
+  const tab = server ? <button key="__draft" role="tab" aria-selected={on} className={on ? 'on' : ''} onClick={() => setOn(true)} title={tf('{n} drafts', { n })} data-testid="tab-draft">{tx('Draft')}<span className="tab-count" aria-hidden="true" data-testid="tab-count-Draft">{rows ? n : '…'}</span></button> : null
   const table = <div className="card table-card" data-testid="list-drafts"><PostingDraftTable rows={rows} /></div>
   // a page with no tabs of its own: All and Draft
   const bar = server ? <div className="toolbar slim" data-testid="draft-tabbar"><div className="seg" role="tablist">
     <button role="tab" aria-selected={!on} className={on ? '' : 'on'} onClick={() => setOn(false)} data-testid="tab-all">{tx('All')}</button>{tab}</div></div> : null
-  return { on: server && on, off: () => setOn(false), show: () => setOn(true), tab, table, bar, count: n }
+  return { on: server && on, off: () => setOn(false), show: () => setOn(true), tab, table, bar, count: rows ? n : '…' }
 }

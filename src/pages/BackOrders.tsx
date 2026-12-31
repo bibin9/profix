@@ -1,7 +1,8 @@
+import { useReading } from '../lib/useReading'
 import { useItemRate } from '../lib/priceTax'
 import { WithTax } from '../components/LinePrice'
 import { ItemCols, ItemFacts, ItemHeads } from '../components/ItemFacts'
-import { t as tx, tAttr } from '../lib/i18n'
+import { t as tx, tAttr, tfParts, tf } from '../lib/i18n'
 import { useEffect, useMemo, useState } from 'react'
 import { CalendarClock, PackageX, ShoppingCart, Truck, ClipboardList } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -39,6 +40,7 @@ export function BackOrdersPage() {
   const whs = d.warehouses.filter(w => !w.subcontractor && inScope(w.id))
   const [wh, setWh] = useState(prefs.warehouse !== 'all' && whs.some(w => w.id === prefs.warehouse) ? prefs.warehouse : 'all')
   const [srv, setSrv] = useState<SBackOrder[] | null>(null)
+  useReading(server && srv === null)
   const [pop, setPop] = useState<Pop>(null)
   useEffect(() => { if (server) backOrdersOnServer().then(setSrv, () => setSrv([])) }, [server, idx.data])
   const whName = (id: string) => d.warehouses.find(w => w.id === id)?.name ?? id
@@ -73,8 +75,8 @@ export function BackOrdersPage() {
 
   return (
     <div>
-      <PageHeader title="Back Orders" subtitle={<span className="muted">Sales order lines still waiting for stock. A confirmed order holds what is free in its warehouse and the rest waits here. Stock that comes in goes to the line it was bought or moved for first, then to the oldest order. Raise a purchase order or ask another warehouse in one step, and record when the goods are expected so Sales can tell the customer.</span>}
-        actions={<select value={wh} onChange={e => setWh(e.target.value)} aria-label={tAttr('Warehouse')} data-testid="bo-wh"><option value="all">All warehouses</option>{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select>} />
+      <PageHeader title="Back Orders" subtitle={<span className="muted">{tx('Sales order lines still waiting for stock. A confirmed order holds what is free in its warehouse and the rest waits here. Stock that comes in goes to the line it was bought or moved for first, then to the oldest order. Raise a purchase order or ask another warehouse in one step, and record when the goods are expected so Sales can tell the customer.')}</span>}
+        actions={<select value={wh} onChange={e => setWh(e.target.value)} aria-label={tAttr('Warehouse')} data-testid="bo-wh"><option value="all">{tx('All warehouses')}</option>{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select>} />
       <div className="kpis kpis-4">
         <Kpi icon={<PackageX size={18} />} label="Lines waiting" value={String(shown.length)} sub={(n => `${n} ${n === 1 ? 'order' : 'orders'}`)(new Set(shown.map(r => r.soId)).size)} tone={shown.length ? 'amber' : 'teal'} testid="bo-lines" />
         <Kpi icon={<ClipboardList size={18} />} label="Units back-ordered" value={String(units)} sub="still to come in" />
@@ -86,9 +88,9 @@ export function BackOrdersPage() {
           { key: 'soNo', label: 'Sales order', cls: 'col-name', render: r => <><button className="link" onClick={e => { e.stopPropagation(); openDrawer({ kind: 'so', id: String(r.soId) }) }} data-testid={`bo-so-${r.soNo}`}>{String(r.soNo)}</button> <span className="muted small">{fmtDate(String(r.date))}</span><div className="small">{String(r.customer)}</div></> },
           { key: 'whName', label: 'Warehouse', render: r => <span title={String(r.whName)}>{short(String(r.whName))}</span> },
           { key: 'sku', label: 'Item', cls: 'col-name', render: r => <><b>{String(r.sku)}</b><div className="muted small">{String(r.name)}</div></> },
-          { key: 'ordered', label: 'Ordered', type: 'qty' }, { key: 'allocated', label: 'Held', type: 'qty', title: 'Stock held for this line in its warehouse' },
+          { key: 'ordered', label: 'Ordered', type: 'qty' }, { key: 'allocated', label: 'Held', type: 'qty', title: tAttr('Stock held for this line in its warehouse') },
           { key: 'backOrdered', label: 'Back-ordered', type: 'qty', total: true, render: r => <b className="neg" data-testid={`bo-qty-${r.soNo}-${r.sku}`}>{Number(r.backOrdered)}</b> },
-          { key: 'free', label: 'Free elsewhere', noSort: true, render: r => { const e = (r._row as BORow).elsewhere; return e.length ? <span className="small" title={e.map(x => `${x.name}: ${x.free}`).join('\n')}>{short(e[0].name)} <b>{e[0].free}</b>{e.length > 1 ? <span className="muted"> +{e.length - 1}</span> : ''}</span> : <span className="muted small">None</span> } },
+          { key: 'free', label: 'Free elsewhere', noSort: true, render: r => { const e = (r._row as BORow).elsewhere; return e.length ? <span className="small" title={e.map(x => `${x.name}: ${x.free}`).join('\n')}>{short(e[0].name)} <b>{e[0].free}</b>{e.length > 1 ? <span className="muted"> +{e.length - 1}</span> : ''}</span> : <span className="muted small">{tx('None')}</span> } },
           { key: 'sourceNo', label: 'Sourcing', render: r => { const x = r._row as BORow; return x.source ? <button className="link" onClick={e => { e.stopPropagation(); openSource(x) }} data-testid={`bo-source-${r.soNo}-${r.sku}`}>{x.source.no}</button> : <Badge tone="amber">Not sourced</Badge> } },
           { key: 'expected', label: 'Expected', type: 'date', render: r => r.expected ? <span className={String(r.expected) < today() ? 'neg' : ''}>{fmtDate(String(r.expected))}</span> : <span className="muted">—</span> },
           { key: 'acts', label: '', noSort: true, noCsv: true, sticky: true, render: r => { const x = r._row as BORow; return <span className="row-btns" onClick={e => e.stopPropagation()}>
@@ -99,7 +101,7 @@ export function BackOrdersPage() {
         ]} rows={shown.map(r => ({ _id: r.key, _row: r, soId: r.soId, soNo: r.soNo, date: r.date, customer: r.customer, whName: r.whName, sku: r.sku, name: r.name, ordered: r.ordered, allocated: r.allocated, backOrdered: r.backOrdered, sourceNo: r.source?.no ?? '', expected: r.expected ?? '' }))}
           onRowClick={r => openDrawer({ kind: 'so', id: String(r.soId) })}
           empty={server && srv === null ? 'Loading…' : 'Nothing is waiting for stock. Every open order has what it needs.'} /></div>
-        {shown.length > 0 && !rows.some(r => r.actions.length) && <p className="small muted" data-testid="bo-readonly">You can see these lines but not source them. Purchasing raises purchase orders and the warehouse requests transfers.</p>}
+        {shown.length > 0 && !rows.some(r => r.actions.length) && <p className="small muted" data-testid="bo-readonly">{tx('You can see these lines but not source them. Purchasing raises purchase orders and the warehouse requests transfers.')}</p>}
       </Section>
       {pop && <SourcePopup pop={pop} busy={busy} onClose={() => setPop(null)} onDone={() => setPop(null)}
         save={async (kind, v) => {
@@ -139,7 +141,7 @@ function SourcePopup({ pop, busy, onClose, onDone, save }: { pop: NonNullable<Po
   const go = async () => { if (await save(pop.kind, { supplierId, cost: Number(cost), fromWh, expected: expected || undefined })) onDone() }
   return (
     <Modal title={title} onClose={onClose} actions={<><Btn onClick={onClose}>Cancel</Btn><Btn variant="primary" disabled={busy || !ok} onClick={() => void go()} data-testid="bo-save">{pop.kind === 'po' ? 'Raise PO' : pop.kind === 'transfer' ? 'Request transfer' : 'Save date'}</Btn></>}>
-      <p className="small muted" data-testid="bo-pop-line">{r.soNo} · {r.customer} · {r.whName}: <b>{r.backOrdered} {r.uom}</b> of {r.sku} {r.name} waiting{r.allocated ? ` (${r.allocated} already held)` : ''}.</p>
+      <p className="small muted" data-testid="bo-pop-line">{tfParts('{soNo} · {customer} · {whName}: {backOrdered} of {sku} {name} waiting{allocated}.', { soNo: r.soNo, customer: r.customer, whName: r.whName, backOrdered: <b key="backOrdered">{r.backOrdered} {r.uom}</b>, sku: r.sku, name: r.name, allocated: r.allocated ? ` (${r.allocated} already held)` : '' })}</p>
       <p><ItemFacts sku={r.sku} /></p>
       <div className="form-grid">
         {pop.kind === 'po' && <>
@@ -148,12 +150,12 @@ function SourcePopup({ pop, busy, onClose, onDone, save }: { pop: NonNullable<Po
           <Field label="Quantity"><input value={`${r.backOrdered} ${r.uom}`} readOnly /></Field>
         </>}
         {pop.kind === 'transfer' && <>
-          <Field label="From warehouse" required><select value={fromWh} onChange={e => setFromWh(e.target.value)} data-testid="bo-from">{r.elsewhere.map(e => <option key={e.wh} value={e.wh}>{e.name}: {e.free} free</option>)}</select></Field>
+          <Field label="From warehouse" required><select value={fromWh} onChange={e => setFromWh(e.target.value)} data-testid="bo-from">{r.elsewhere.map(e => <option key={e.wh} value={e.wh}>{tf('{name}: {free} free', { name: e.name, free: e.free })}</option>)}</select></Field>
           <Field label="Quantity" hint={from && from.free < r.backOrdered ? `Only ${from.free} free there; the rest stays back-ordered.` : undefined}><input value={`${Math.min(r.backOrdered, from?.free ?? 0)} ${r.uom}`} readOnly data-testid="bo-transfer-qty" /></Field>
         </>}
         <Field label={pop.kind === 'expected' ? 'Expected on' : 'Expected on (optional)'} required={pop.kind === 'expected'}><input type="date" min={today()} value={expected} onChange={e => setExpected(e.target.value)} data-testid="bo-expected" /></Field>
       </div>
-      {pop.kind !== 'expected' && <p className="small muted">The {pop.kind === 'po' ? 'purchase order' : 'transfer'} is linked to this line: when the goods arrive they go to {r.soNo} first.</p>}
+      {pop.kind !== 'expected' && <p className="small muted">{tf('The {kind} is linked to this line: when the goods arrive they go to {soNo} first.', { kind: tx(pop.kind === 'po' ? 'purchase order' : 'transfer'), soNo: r.soNo })}</p>}
     </Modal>
   )
 }
@@ -169,10 +171,10 @@ export function SOBackOrderPanel({ so }: { so: SalesOrder }) {
   const src = (sku: string) => { const l = so.lines.find(x => x.sku === sku); return l?.boSource ? l.boSource : liveSource(d, so.boSources?.[sku]) }
   return (
     <Section title="Waiting for stock" actions={shown('inventory') && pagesOf('inventory').some(p => p.id === 'back-orders') ? <Btn size="sm" onClick={() => navigate({ module: 'inventory', page: 'back-orders' })} data-testid="so-open-back-orders">Open Back Orders</Btn> : undefined}>
-      <div className="banner warn" data-testid="so-back-ordered"><b>Back-ordered.</b> {idx.whs.get(so.wh)?.name} does not have all of this order yet. What it has is held for the order; the rest comes to it first when stock arrives. You can deliver what is held now.</div>
+      <div className="banner warn" data-testid="so-back-ordered">{tfParts('{n} {name} does not have all of this order yet. What it has is held for the order; the rest comes to it first when stock arrives. You can deliver what is held now.', { n: <b key="n">{tx('Back-ordered.')}</b>, name: idx.whs.get(so.wh)?.name })}</div>
       <table className="dt"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th className="num">{tx('Held')}</th><th className="num">{tx('Back-ordered')}</th><th>{tx('Sourcing')}</th><th>{tx('Expected')}</th></tr></thead>
         <tbody>{waitingLines.map(a => { const s = src(a.sku); return <tr key={a.sku}><td className="nm-cell"><b>{a.sku}</b> <span className="muted">{idx.items.get(a.sku)?.name}</span></td><ItemCols sku={a.sku} desc={so.lines.find(l => l.sku === a.sku)?.desc} /><td className="num">{a.allocated}</td><td className="num"><b className="neg" data-testid={`so-bo-${a.sku}`}>{a.backOrdered}</b></td>
-          <td>{s?.id && s.no ? <button className="link" onClick={() => openDrawer(s.type === 'po' ? { kind: 'po', id: s.id! } : { kind: 'transfer', id: s.id! })}>{s.no}</button> : <span className="muted">Not sourced yet</span>}</td>
+          <td>{s?.id && s.no ? <button className="link" onClick={() => openDrawer(s.type === 'po' ? { kind: 'po', id: s.id! } : { kind: 'transfer', id: s.id! })}>{s.no}</button> : <span className="muted">{tx('Not sourced yet')}</span>}</td>
           <td>{s?.expected ? fmtDate(s.expected) : <span className="muted">—</span>}</td></tr> })}</tbody></table>
     </Section>
   )

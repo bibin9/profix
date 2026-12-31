@@ -2179,6 +2179,8 @@ html.dark .einv-pdf { background: #3a2a0a; border-color: #78350f; color: #fde68a
 .mobile-layout .report-share { order: 3; flex: 1 0 100%; min-width: 0; }
 .mobile-layout .report-share > button, .mobile-layout .report-share > .export-menu { flex: 1 1 0; min-width: 0; }
 .mobile-layout .report-share > button, .mobile-layout .report-share > .export-menu > .export-trigger { flex-direction: column; justify-content: center; gap: 3px; min-height: 48px; width: 100%; padding: 5px 2px; font-size: 11px; line-height: 1.2; }
+/* UAT 31 Dec: the Arabic word for email is longer than its sixth of a phone's width, and ran into the next button */
+[dir="rtl"] .mobile-layout .report-share > button { white-space: normal; }
 .mobile-layout .report-share > .export-menu > .export-trigger > svg:last-child:not(:first-child) { display: none; }
 .against-pick { margin-block: 2px 10px; }
 /* what a receipt or payment left on account, with its button on the same line */
@@ -4880,6 +4882,12 @@ html:has(.drawer-wrap) .modal-wrap:has(> [data-testid='drill-panel']) { display:
   .item-os td.num > .qty-inline, .item-os td.num > .qty-inline > .pack-qty, .item-os td.num > .qty-inline > .pack-qty > input.qty-mix { width: 100%; }
   /* opening stock: the location keeps room for a warehouse's name beside the batch, its dates and the quantity */
   [data-testid=os-lines] td:has(> .ms-pick) select, [data-testid=os-lines] .ms-pick select { min-width: 150px; }
+}
+/* 31 Dec: an item with a batch filled more than the row, so its value and its bin were past the edge of the screen */
+@media (min-width: 1200px) {
+  [data-testid=os-lines] tbody input[data-testid^="os-batch-"] { width: 118px; min-width: 0; }
+  [data-testid=os-lines] tbody input[type="date"] { width: 122px; min-width: 0; padding-inline: 5px; }
+  [data-testid=os-lines] tbody td.num > .qty-inline > .pack-qty > input.qty-mix { width: 122px; }
 }
 .po-lots .po-lot-part > label > .pack-qty { display: block; width: 100%; }
 .po-lots .po-lot-part > label > .pack-qty > input.qty-mix, .doc-lines .dt .po-lot-part > label > .pack-qty > input.qty-mix, .line-table .po-lots .po-lot-part > label > .pack-qty > input.qty-mix { width: 100%; min-width: 0; max-width: none; text-align: start; }

@@ -1,6 +1,6 @@
 import { ArrowRight, TrendingDown, TrendingUp } from 'lucide-react'
 import { CountUp, parseShown } from '../lib/motion'
-import { t } from '../lib/i18n'
+import { t, tAttr, tNum } from '../lib/i18n'
 
 export type Tone = 'teal' | 'blue' | 'amber' | 'red' | 'green' | 'navy'
 
@@ -23,11 +23,11 @@ export function Delta({ value, good = true, points, label = 'vs previous' }: { v
   if (!isFinite(value)) return null
   const up = value > 0.0005, down = value < -0.0005
   const cls = !up && !down ? 'flat' : (up === good ? 'good' : 'bad')
-  const txt = points ? `${value > 0 ? '+' : ''}${(value * 100).toFixed(1)} pts` : `${value > 0 ? '+' : ''}${(value * 100).toFixed(value !== 0 && Math.abs(value) < 0.1 ? 1 : 0)}%`
+  const txt = points ? `${value > 0 ? '+' : ''}${(value * 100).toFixed(1)} ${t('pts')}` : `${value > 0 ? '+' : ''}${(value * 100).toFixed(value !== 0 && Math.abs(value) < 0.1 ? 1 : 0)}%`
   return (
-    <span className={`delta delta-${cls}`} title={label}>
+    <span className={`delta delta-${cls}`} title={tAttr(label)}>
       {up ? <TrendingUp size={13} aria-hidden /> : down ? <TrendingDown size={13} aria-hidden /> : null}{txt}
-      <span className="delta-label">{label}</span>
+      <span className="delta-label">{t(label)}</span>
     </span>
   )
 }
@@ -46,7 +46,7 @@ export function Kpi({ label, value, sub, icon, onClick, tone = 'teal', testid, d
       <span className="kpi-top"><span className="kpi-icon" aria-hidden>{icon}</span><span className="kpi-label">{t(label)}</span>{spark && <Spark values={spark} tone={tone} />}</span>
       <span className="kpi-value"><CountUp value={value} /></span>
       {delta && <span className="kpi-delta">{delta}</span>}
-      <span className="kpi-sub">{t(sub)} {onClick && <ArrowRight size={14} aria-hidden />}</span>
+      <span className="kpi-sub">{tNum(sub)} {onClick && <ArrowRight size={14} aria-hidden />}</span>
     </button>
   )
 }

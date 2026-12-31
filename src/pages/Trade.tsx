@@ -39,6 +39,7 @@ import {
   type OpeningLine, type Salesman, type TradeControls,
 } from '../lib/trade'
 import { monthName } from '../lib/accounting'
+import { jumpOfChange } from '../lib/priceJump'
 import { SERVER, salesmanOnServer, salesmanNewOnServer, salesmenDeletableOnServer, salesmanDeleteOnServer, openingStockOnServer, amortizationOnServer, amortizationEditOnServer, postAmortizationOnServer } from '../lib/server'
 import { RESTRICTED, RESTRICTED_NOTE, costRestricted } from '../lib/costAccess'
 import { addDays, csvEscape, cx, fmtAED, fmtAEDShort, fmtDate, fmtQty, round2, today, fmtRange, showForm } from '../lib/util'
@@ -135,7 +136,7 @@ export function SalesmenPage() {
   const adding = !!f && (SERVER ? srvNew : !f.id)
   return (
     <div>
-      <PageHeader title="Salesmen" subtitle={<span className="muted">Everyone who sells: staff and outside agents. A customer's salesman is tagged on their orders and invoices, and Salesman Reports adds up sales, margin and collections by salesman.</span>}
+      <PageHeader title="Salesmen" subtitle={<span className="muted">{tx("Everyone who sells: staff and outside agents. A customer's salesman is tagged on their orders and invoices, and Salesman Reports adds up sales, margin and collections by salesman.")}</span>}
         actions={<><Btn onClick={() => navigate({ module: 'sales', page: 'salesman-reports' })}>Salesman reports</Btn>{(canGo.length > 0 || selMode) && <Btn icon={<ListChecks size={16} />} aria-pressed={selMode} onClick={() => { if (selMode) sel.clear(); setSelMode(m => !m) }} title={t('Tick the salesmen nothing uses, to delete them together')} data-testid="sm-select">{selMode ? 'Done selecting' : 'Select'}</Btn>}{mayEdit && <Btn perm={['sales', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => { setF(blankSalesman()); setSrvNew(SERVER); setWho('person') }} data-testid="sm-new">New salesman</Btn>}</>} />
       {f && <Section title={f.id ? tf('Edit {name}', { name: f.name }) : 'New salesman'} className="card pad"
         del={SERVER && f.id && !srvNew && mayEdit ? { type: 'salesman', id: f.id, onDeleted: () => setF(null), also: loginStays(f.id),
@@ -279,10 +280,10 @@ export function LastRatesPage({ kind }: { kind: 'customer' | 'supplier' }) {
       <div className="card table-card" data-testid="lr-table"><DataTable rows={rows} onRowClick={r => { if (r.docId) openDrawer(kind === 'customer' ? { kind: 'invoice', id: r.docId } : { kind: 'po', id: r.docId }) }}
         cols={[{ key: 'party', label: kind === 'customer' ? 'Customer' : 'Supplier' }, { key: 'sku', label: 'SKU' }, { key: 'item', label: 'Item' }, { key: 'date', label: 'Last date', type: 'date' }, { key: 'rate', label: 'Last rate', type: 'aed' },
           ...(kind === 'customer' ? [{ key: 'disc', label: 'Disc %', type: 'num' as const }] : []), { key: 'qty', label: 'Qty', type: 'qty' }, { key: 'doc', label: kind === 'customer' ? 'Invoice' : 'PO' }, { key: 'prev', label: 'Previous rate', type: 'aed' },
-          { key: 'change', label: 'Change', render: r => r.change == null ? <span className="muted">—</span> : <span className={r.change > 0 ? (kind === 'customer' ? 'pos' : 'neg') : r.change < 0 ? (kind === 'customer' ? 'neg' : 'pos') : ''}>{r.change > 0 ? '+' : ''}{r.change.toFixed(1)}%</span>, value: r => r.change ?? 0 },
+          { key: 'change', label: 'Change', render: r => r.change == null ? <span className="muted">—</span> : <span className={r.change > 0 ? (kind === 'customer' ? 'pos' : 'neg') : r.change < 0 ? (kind === 'customer' ? 'neg' : 'pos') : ''}>{jumpOfChange(r.change) && <AlertTriangle size={13} className="warn-text" role="img" aria-label={tAttr('Far from the rate before it. Check the price and the unit.')} data-testid="lr-jump" />} {r.change > 0 ? '+' : ''}{r.change.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%</span>, value: r => r.change ?? 0 },
           { key: 'ref', label: kind === 'customer' ? 'List price now' : 'Avg cost now', type: 'aed' }, { key: 'times', label: 'Times', type: 'num' }]} /></div>
       {history.length > 0 && <Section title={`History: ${idx.items.get(sku)?.name} · ${parties.find(p => p.id === party)?.name}`}>
-        <table className="dt" data-testid="lr-history"><thead><tr><th>Date</th><th>{kind === 'customer' ? 'Invoice' : 'PO'}</th><th className="num">Qty</th>{kind === 'customer' && <th className="num">List</th>}{kind === 'customer' && <th className="num">Disc %</th>}<th className="num">Rate</th></tr></thead>
+        <table className="dt" data-testid="lr-history"><thead><tr><th>{tx('Date')}</th><th>{kind === 'customer' ? 'Invoice' : 'PO'}</th><th className="num">{tx('Qty')}</th>{kind === 'customer' && <th className="num">{tx('List')}</th>}{kind === 'customer' && <th className="num">{tx('Disc %')}</th>}<th className="num">{tx('Rate')}</th></tr></thead>
           <tbody>{history.slice(0, 20).map(h => <tr key={h.doc + h.date} className={h.docId ? 'clickable' : undefined} onClick={() => { if (h.docId) openDrawer(kind === 'customer' ? { kind: 'invoice', id: h.docId } : { kind: 'po', id: h.docId }) }} data-testid={h.tally ? `lr-tally-${h.doc.slice(6)}` : undefined}><td>{fmtDate(h.date)}</td><td className={h.docId ? 'link' : undefined}>{h.doc}{h.tally && <span className="muted small"> ({t('imported from Tally')})</span>}</td><td className="num">{fmtQty(h.qty)}</td>{kind === 'customer' && <td className="num">{h.list ? fmtAED(h.list) : ''}</td>}{kind === 'customer' && <td className="num">{h.disc ? `${h.disc}%` : ''}</td>}<td className="num"><b>{fmtAED(h.price)}</b></td></tr>)}</tbody></table>
       </Section>}
       {!(party && sku) && <p className="muted small">{t(kind === 'customer' ? 'Choose a customer and an item to see every rate in order.' : 'Choose a supplier and an item to see every rate in order.')}</p>}
@@ -323,19 +324,19 @@ export function OpeningStockPage() {
   const fill = () => { const skus = d.items.filter(i => !i.hasVariants && !i.kind && !(idx.balance.get(key(i.sku, wh)) ?? 0)); setLines(ls => [...ls, ...skus.slice(0, 12).map(it => ({ sku: it.sku, wh, qty: '', cost: '', batch: it.batchTracked ? '' : undefined }))]) }
   return (
     <div>
-      <PageHeader title="Opening Stock" subtitle={<span className="muted">Bring in stock on hand when you start: the quantity and value of each item by location (enter the rate or the total value; the other is worked out), with the batch (lot) and expiry for batch-tracked items. Posting debits Inventory and credits Opening Balance Equity.</span>}
+      <PageHeader title="Opening Stock" subtitle={<span className="muted">{tx('Bring in stock on hand when you start: the quantity and value of each item by location (enter the rate or the total value; the other is worked out), with the batch (lot) and expiry for batch-tracked items. Posting debits Inventory and credits Opening Balance Equity.')}</span>}
         actions={<>{can('settings', 'view') && <Btn perm={['inventory', 'post']} icon={<FileUp size={16} />} onClick={() => openImport(navigate, 'opening-stock')} data-testid="os-import">Import from Excel</Btn>}
-          <Btn perm={['inventory', 'post']} variant="primary" icon={<PackagePlus size={16} />} disabled={busy || !lines.some(l => Number(l.qty) > 0)} onClick={save} data-testid="os-post">Post opening stock{value ? ` · ${fmtAED(value)}` : ''}</Btn></>} />
+          <Btn perm={['inventory', 'post']} variant="primary" icon={<PackagePlus size={16} />} disabled={busy || !lines.some(l => Number(l.qty) > 0)} onClick={save} data-testid="os-post">{tf('Post opening stock{value}', { value: value ? ` · ${fmtAED(value)}` : '' })}</Btn></>} />
       <div className="toolbar slim">
-        <label className="tf"><span>Opening date</span><input type="date" value={date} onChange={e => setDate(e.target.value)} data-testid="os-date" /></label>
-        <label className="tf"><span>Default location</span><MasterSelect kind="warehouse" newOnServer value={wh} onChange={v => setWh(v)} testid="os-wh">{myStores.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></label>
-        <label className="tf"><span>Add item</span><MasterSelect kind="item" value={pick} onChange={v => { add(v); setPick('') }} testid="os-add" data-grid-add="os"><option value="">{tx('Choose item…')}</option>{d.items.filter(i => !i.hasVariants).map(i => <option key={i.sku} value={i.sku}>{i.sku} · {i.name}{i.batchTracked ? ' (batch)' : ''}</option>)}</MasterSelect></label>
+        <label className="tf"><span>{tx('Opening date')}</span><input type="date" value={date} onChange={e => setDate(e.target.value)} data-testid="os-date" /></label>
+        <label className="tf"><span>{tx('Default location')}</span><MasterSelect kind="warehouse" newOnServer value={wh} onChange={v => setWh(v)} testid="os-wh">{myStores.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></label>
+        <label className="tf"><span>{tx('Add item')}</span><MasterSelect kind="item" value={pick} onChange={v => { add(v); setPick('') }} testid="os-add" data-grid-add="os"><option value="">{tx('Choose item…')}</option>{d.items.filter(i => !i.hasVariants).map(i => <option key={i.sku} value={i.sku}>{i.sku} · {i.name}{i.batchTracked ? ' (batch)' : ''}</option>)}</MasterSelect></label>
         <Btn size="sm" onClick={fill}>Add items with no stock here</Btn>
       </div>
-      <div className="card table-card"><table className="dt line-table line-cards" data-grid-keys="" data-grid="os" ref={grid} data-testid="os-lines"><thead><tr><th>Item</th><ItemHeads /><th>Location</th><th>Batch no.</th><th>Made on</th><th>Expiry</th><th className="num">Quantity</th><th className="num">Rate (AED)</th><th className="num">Value (AED)</th><th aria-label={tAttr('Remove')} /></tr></thead><tbody>
-        {!lines.length && <tr><td colSpan={11} className="empty-cell">No lines yet. Pick an item above. Add the same item again for another location or batch.</td></tr>}
+      <div className="card table-card"><table className="dt line-table line-cards" data-grid-keys="" data-grid="os" ref={grid} data-testid="os-lines"><thead><tr><th>{tx('Item')}</th><ItemHeads /><th>{tx('Location')}</th><th>{tx('Batch no.')}</th><th>{tx('Made on')}</th><th>{tx('Expiry')}</th><th className="num">{tx('Quantity')}</th><th className="num">{tx('Rate (AED)')}</th><th className="num">{tx('Value (AED)')}</th><th aria-label={tAttr('Remove')} /></tr></thead><tbody>
+        {!lines.length && <tr><td colSpan={11} className="empty-cell">{tx('No lines yet. Pick an item above. Add the same item again for another location or batch.')}</td></tr>}
         {lines.map((l, i) => { const it = idx.items.get(l.sku)!; return <tr key={i}>
-          <td className="lc-item"><b>{l.sku}</b> <span className="muted">{it.name}</span>{it.batchTracked && <div className="muted small">Batch tracked{it.shelfLifeDays ? ` · ${it.shelfLifeDays} days shelf life` : ''}</div>}</td><ItemCols sku={l.sku} />
+          <td className="lc-item"><b>{l.sku}</b> <span className="muted">{it.name}</span>{it.batchTracked && <div className="muted small">{tf('Batch tracked{shelfLifeDays}', { shelfLifeDays: it.shelfLifeDays ? ` · ${tf('{n} days shelf life', { n: it.shelfLifeDays })}` : '' })}</div>}</td><ItemCols sku={l.sku} />
           <td data-label={tx('Location')}><MasterSelect kind="warehouse" newOnServer value={l.wh} onChange={v => set(i, { wh: v })} aria-label={`Location for ${l.sku}`} testid={`os-wh-${i}`}>{myStores.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</MasterSelect></td>
           <td data-label={tx('Batch no.')} className={it.batchTracked ? undefined : 'lc-none'}>{it.batchTracked ? <input value={l.batch ?? ''} onChange={e => set(i, { batch: e.target.value })} placeholder="e.g. LOT-2411" aria-label={`Batch for ${l.sku}`} data-testid={`os-batch-${i}`} /> : <span className="muted">—</span>}</td>
           <td data-label={tx('Made on')} className={it.batchTracked ? undefined : 'lc-none'}>{it.batchTracked ? <input type="date" value={l.mfg ?? ''} onChange={e => set(i, { mfg: e.target.value || undefined })} aria-label={`Manufacturing date for ${l.sku}`} data-testid={`os-mfg-${i}`} /> : <span className="muted">—</span>}</td>
@@ -348,13 +349,13 @@ export function OpeningStockPage() {
       </tbody></table></div>
       <div className="ms-two">
         <Section title="Location summary (this entry)">
-          {byWh.length ? <table className="dt compact-table" data-testid="os-summary"><thead><tr><th>Location</th><th className="num">Items</th><th className="num">Batches</th><th className="num">Quantity</th><th className="num">Value</th></tr></thead>
+          {byWh.length ? <table className="dt compact-table" data-testid="os-summary"><thead><tr><th>{tx('Location')}</th><th className="num">{tx('Items')}</th><th className="num">{tx('Batches')}</th><th className="num">{tx('Quantity')}</th><th className="num">{tx('Value')}</th></tr></thead>
             <tbody>{byWh.map(x => <tr key={x.w.id}><td>{x.w.name}</td><td className="num">{new Set(x.ls.map(l => l.sku)).size}</td><td className="num">{x.ls.filter(l => l.batch).length}</td><td className="num">{fmtQty(x.ls.reduce((s, l) => s + Number(l.qty), 0))}</td><td className="num">{fmtAED(x.ls.reduce((s, l) => s + Number(l.qty) * Number(l.cost), 0))}</td></tr>)}
-              <tr className="total-row"><td><b>Total</b></td><td /><td /><td className="num"><b>{fmtQty(byWh.reduce((s, x) => s + x.ls.reduce((a, l) => a + Number(l.qty), 0), 0))}</b></td><td className="num"><b>{fmtAED(value)}</b></td></tr></tbody></table>
-            : <p className="muted small">Enter quantities to see the totals by location before posting.</p>}
+              <tr className="total-row"><td><b>{tx('Total')}</b></td><td /><td /><td className="num"><b>{fmtQty(byWh.reduce((s, x) => s + x.ls.reduce((a, l) => a + Number(l.qty), 0), 0))}</b></td><td className="num"><b>{fmtAED(value)}</b></td></tr></tbody></table>
+            : <p className="muted small">{tx('Enter quantities to see the totals by location before posting.')}</p>}
         </Section>
         <Section title="Opening stock already posted, by location">
-          <table className="dt compact-table" data-testid="os-posted"><thead><tr><th>Location</th><th className="num">Items</th><th className="num">Batches</th><th className="num">Quantity</th><th className="num">Value</th></tr></thead>
+          <table className="dt compact-table" data-testid="os-posted"><thead><tr><th>{tx('Location')}</th><th className="num">{tx('Items')}</th><th className="num">{tx('Batches')}</th><th className="num">{tx('Quantity')}</th><th className="num">{tx('Value')}</th></tr></thead>
             <tbody>{posted.map(x => <tr key={x.wh}><td>{idx.whs.get(x.wh)?.name}</td><td className="num">{x.items}</td><td className="num">{x.batches || ''}</td><td className="num">{fmtQty(x.qty)}</td><td className="num">{fmtAED(x.value)}</td></tr>)}</tbody></table>
           <p className="small">{docs.slice(0, 6).map(o => <button key={o.id} className="link small" style={{ marginRight: 10 }} onClick={() => openDrawer({ kind: 'opening', id: o.id })}>{o.no} · {fmtDate(o.date)}</button>)}</p>
         </Section>
@@ -375,7 +376,7 @@ export function DamagePage() {
   const mtd = list.filter(e => e.date.startsWith(month)).reduce((s, e) => s + val(e.id), 0), ytd = list.filter(e => e.date.startsWith(year)).reduce((s, e) => s + val(e.id), 0)
   return (
     <div>
-      <PageHeader title="Damage & Write-off" subtitle={<span className="muted">Goods broken, expired, water-damaged or missing come off stock at average cost and are charged to 5150 Stock Damage & Write-off in the profit and loss.</span>}
+      <PageHeader title="Damage & Write-off" subtitle={<span className="muted">{tx('Goods broken, expired, water-damaged or missing come off stock at average cost and are charged to 5150 Stock Damage & Write-off in the profit and loss.')}</span>}
         actions={<Btn perm={['inventory', 'post']} variant="primary" icon={<PackageX size={16} />} onClick={() => openDrawer({ kind: 'ste-new', purpose: 'Damage' })} data-testid="dmg-new">New damage entry</Btn>} />
       <div className="kpis kpis-4">
         <Kpi label="This month" value={fmtAEDShort(mtd)} sub="Charged to the P&L" tone={mtd ? 'amber' : 'green'} icon={<PackageX size={18} />} />
@@ -409,7 +410,7 @@ function DemoMonthlyAgeingPage() {
   const rows: Row[] = r.rows.map(x => ({ _id: x.partyId, name: parties.get(x.partyId)?.name ?? x.partyId, terms: `${parties.get(x.partyId)?.creditDays ?? ''} days`, ...Object.fromEntries(r.cols.map((c, i) => [c, x.byMonth[i]])), older: x.older, total: x.total, overdue: x.overdue, docs: x.docs }))
   return (
     <div>
-      <PageHeader title="Monthly Ageing" subtitle={<><ScopeBadge /> <span className="muted">What is still open, split by the month each {kind === 'customer' ? 'invoice' : 'bill'} was raised, with the overdue part. Click a row for the {kind}'s details and statement.</span></>} />
+      <PageHeader title="Monthly Ageing" subtitle={<><ScopeBadge /> <span className="muted">{tf("What is still open, split by the month each {kind} was raised, with the overdue part. Click a row for the {kind2}'s details and statement.", { kind: tx(kind === 'customer' ? 'invoice' : 'bill'), kind2: tx(kind) })}</span></>} />
       <ReportFilters testid="ma-bar"><div className="toolbar slim">
         <div className="seg" role="tablist">{(['customer', 'supplier'] as const).map(o => <button key={o} role="tab" aria-selected={kind === o} className={kind === o ? 'on' : ''} onClick={() => setKind(o)} data-testid={`ma-${o}`}>{tx(o === 'customer' ? 'Receivables' : 'Payables')}</button>)}</div>
         <label className="tf"><span>{tx('As of')}</span><input type="date" value={asOf} onChange={e => setAsOf(e.target.value)} /></label>
@@ -422,7 +423,7 @@ function DemoMonthlyAgeingPage() {
         <Kpi label={`From ${label(r.cols[0])}`} value={fmtAEDShort(r.totals.byMonth[0])} sub="This month's documents" tone="blue" icon={<CalendarCheck size={18} />} />
         <Kpi label={`Older than ${label(r.cols[r.cols.length - 1])}`} value={fmtAEDShort(r.totals.older)} sub="Chase or provide for these" tone={r.totals.older ? 'red' : 'green'} icon={<AlertTriangle size={18} />} />
       </div>
-      <div className="card table-card" data-testid="ma-table"><DataTable rows={rows} onRowClick={x => openDrawer({ kind: 'party', type: kind === 'customer' ? 'customers' : 'suppliers', id: x._id })} empty={<EmptyState title="Nothing open">Every {kind === 'customer' ? 'invoice' : 'bill'} is settled.</EmptyState>}
+      <div className="card table-card" data-testid="ma-table"><DataTable rows={rows} onRowClick={x => openDrawer({ kind: 'party', type: kind === 'customer' ? 'customers' : 'suppliers', id: x._id })} empty={<EmptyState title="Nothing open">{tf('Every {kind} is settled.', { kind: tx(kind === 'customer' ? 'invoice' : 'bill') })}</EmptyState>}
         cols={[{ key: 'name', label: kind === 'customer' ? 'Customer' : 'Supplier', sticky: true }, { key: 'terms', label: 'Terms' }, ...r.cols.map(c => ({ key: c, label: label(c), type: 'aed' as const, total: true })), { key: 'older', label: 'Older', type: 'aed', total: true }, { key: 'total', label: 'Total', type: 'aed', total: true }, { key: 'overdue', label: 'Of which overdue', type: 'aed', total: true }]} /></div>
     </div>
   )
@@ -461,7 +462,7 @@ export function AmortizationPage() {
   const ccName = f ? d.lists?.values.find(v => v.list === 'cost_centre' && v.code === f.cc)?.name ?? f.cc : ''
   return (
     <div>
-      <PageHeader title="Spread Prepaid Costs (Amortization)" subtitle={<span className="muted">Costs paid in advance (rent, insurance, licences, annual software) sit in {PREPAID_ACC} Prepaid Expenses and are charged to the P&L month by month.</span>}
+      <PageHeader title="Spread Prepaid Costs (Amortization)" subtitle={<span className="muted">{tf('Costs paid in advance (rent, insurance, licences, annual software) sit in {account} Prepaid Expenses and are charged to the P&L month by month.', { account: PREPAID_ACC })}</span>}
         actions={<Btn perm={['finance', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => { setEd(null); setF(amzBlank()) }} data-testid="amz-new">New schedule</Btn>} />
       <div className="kpis kpis-4">
         <Kpi label="Prepaid balance" value={fmtAEDShort(list.reduce((s, a) => s + amortLeft(a), 0))} sub={`In ${PREPAID_ACC} Prepaid Expenses`} icon={<Wallet size={18} />} />
@@ -480,13 +481,13 @@ export function AmortizationPage() {
           <Field label="Cost centre" hint={booked}>{booked ? <input value={ccName} disabled data-testid="amz-cc" /> : server ? <ListSelect list="cost_centre" noun="cost centre" value={f.cc} onChange={cc => setF({ ...f, cc })} testid="amz-cc" /> : <MasterSelect kind="branch" newOnServer value={f.cc} onChange={v => setF({ ...f, cc: v })} testid="amz-cc"><option value="">{tx('Head office')}</option>{d.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</MasterSelect>}</Field>
           {!ed && <Field label="Paid from" hint="Blank if a purchase bill already booked it to Prepaid Expenses"><MasterSelect kind="bank" newOnServer value={f.paidFrom} onChange={v => setF({ ...f, paidFrom: v })} testid="amz-paid"><option value="">{tx('Already booked (from a bill)')}</option>{d.accounts.filter(a => a.bank).map(a => <option key={a.code} value={a.code}>{a.code} {a.name}</option>)}</MasterSelect></Field>}
         </div>
-        {Number(f.amount) > 0 && Number(f.months) > 1 && <p className="small muted">{fmtAED(Number(f.amount) / Number(f.months))} a month from {f.start} to {addMonths(f.start, Number(f.months) - 1)}: debit {f.expenseAccount}, credit {PREPAID_ACC}, on the last day of each month.</p>}
+        {Number(f.amount) > 0 && Number(f.months) > 1 && <p className="small muted">{tf('{months} a month from {start} to {months2}: debit {expenseAccount}, credit {account}, on the last day of each month.', { months: fmtAED(Number(f.amount) / Number(f.months)), start: f.start, months2: addMonths(f.start, Number(f.months) - 1), expenseAccount: f.expenseAccount, account: PREPAID_ACC })}</p>}
         <div className="inline-form"><Btn variant="primary" onClick={create} data-testid="amz-save">{ed ? 'Save changes' : 'Create schedule'}</Btn><FormCtl dirty={JSON.stringify(f) !== JSON.stringify(first())} onReset={() => setF(first())} /><Btn variant="ghost" onClick={close}>Cancel</Btn></div>
       </Section>}
       <div className="toolbar slim">
         <Field label="Month"><input type="month" value={month} onChange={e => setMonth(e.target.value)} data-testid="amz-month" /></Field>
-        <Btn perm={['finance', 'post']} disabled={busy || !due.length || notEnded} onClick={runMonth} data-testid="amz-run">Post amortization for {month}</Btn>
-        {notEnded && due.length > 0 && <span className="muted small" data-testid="amz-not-ended">{month} can be posted once the month has ended.</span>}
+        <Btn perm={['finance', 'post']} disabled={busy || !due.length || notEnded} onClick={runMonth} data-testid="amz-run">{tf('Post amortization for {month}', { month })}</Btn>
+        {notEnded && due.length > 0 && <span className="muted small" data-testid="amz-not-ended">{tf('{month} can be posted once the month has ended.', { month })}</span>}
         {due.length > 0 && <span className="muted small">{due.map(a => `${a.no} ${fmtAED(amortFor(a, month))}`).join(' · ')}</span>}
       </div>
       <div className="card table-card"><DataTable rows={rows} empty={<EmptyState title="No schedules">Add rent, insurance or a licence paid in advance.</EmptyState>}
@@ -514,14 +515,14 @@ export function ChequePrintingPage() {
   const amt = Number(f.amount) || 0
   return (
     <div>
-      <PageHeader title="Cheque Printing" subtitle={<span className="muted">Print the date, payee, amount in words and figures straight onto the bank's cheque leaf, crossed "A/C Payee Only". Choose your bank's layout once; nudge it if your printer is a few millimetres off.</span>} />
+      <PageHeader title="Cheque Printing" subtitle={<span className="muted">{tx("Print the date, payee, amount in words and figures straight onto the bank's cheque leaf, crossed \"A/C Payee Only\". Choose your bank's layout once; nudge it if your printer is a few millimetres off.")}</span>} />
       <div className="ms-two">
         <Section title="Printer and layout" className="card pad">
           <div className="form-grid">
-            <Field label="Cheque book (bank layout)"><WrapSelect value={layout} onChange={e => { setLayout(e.target.value); remember({ layout: e.target.value }) }} data-testid="chq-layout">{CHEQUE_LAYOUTS.map(l => <option key={l.id} value={l.id}>{l.name} · {l.w}×{l.h} mm</option>)}</WrapSelect></Field>
+            <Field label="Cheque book (bank layout)"><WrapSelect value={layout} onChange={e => { setLayout(e.target.value); remember({ layout: e.target.value }) }} data-testid="chq-layout">{CHEQUE_LAYOUTS.map(l => <option key={l.id} value={l.id}>{tf('{name} · {w}×{h} mm', { name: l.name, w: l.w, h: l.h })}</option>)}</WrapSelect></Field>
             <Field label="Move right (mm)"><input type="number" step={0.5} value={nx} onChange={e => { setNx(Number(e.target.value)); remember({ nx: Number(e.target.value) }) }} /></Field>
             <Field label="Move down (mm)"><input type="number" step={0.5} value={ny} onChange={e => { setNy(Number(e.target.value)); remember({ ny: Number(e.target.value) }) }} /></Field>
-            <label className="check-row"><input type="checkbox" checked={guide} onChange={e => setGuide(e.target.checked)} data-testid="chq-guide" /> Test on plain paper (print the leaf outline)</label>
+            <label className="check-row"><input type="checkbox" checked={guide} onChange={e => setGuide(e.target.checked)} data-testid="chq-guide" /> {tx('Test on plain paper (print the leaf outline)')}</label>
           </div>
         </Section>
         <Section title="Write a cheque" className="card pad">
@@ -529,7 +530,7 @@ export function ChequePrintingPage() {
             <Field label="Pay to" wide><NameInput list="chq-payees" value={f.payee} onChange={e => setF({ ...f, payee: e.target.value })} placeholder={tAttr('Supplier or payee name')} data-testid="chq-payee" /><datalist id="chq-payees">{d.suppliers.map(s => <option key={s.id} value={s.name} />)}</datalist></Field>
             <Field label="Amount (AED)"><input type="number" min={0} step={0.01} value={f.amount} onChange={e => setF({ ...f, amount: e.target.value })} data-testid="chq-amount" /></Field>
             <Field label="Cheque date"><input type="date" value={f.date} onChange={e => setF({ ...f, date: e.target.value })} /></Field>
-            <label className="check-row"><input type="checkbox" checked={f.acPayee} onChange={e => setF({ ...f, acPayee: e.target.checked })} /> Cross "A/C Payee Only"</label>
+            <label className="check-row"><input type="checkbox" checked={f.acPayee} onChange={e => setF({ ...f, acPayee: e.target.checked })} /> {tx("Cross \"A/C Payee Only\"")}</label>
           </div>
           {amt > 0 && <p className="chq-words" data-testid="chq-words">{amountInWords(amt)}</p>}
           <Btn variant="primary" icon={<Printer size={16} />} disabled={!f.payee.trim() || !(amt > 0)} onClick={() => print(f.payee.trim(), amt, f.date, undefined, f.acPayee)} data-testid="chq-print">Print cheque</Btn>
@@ -586,7 +587,7 @@ export function ControlsPage() {
       <div className="seg" role="group" aria-label={label}>{options.map(([v, l]) => <button key={String(v)} className={c[k] === v ? 'on' : ''} aria-pressed={c[k] === v} disabled={ro || (server && busy)} onClick={() => { if (c[k] !== v) void set({ [k]: v } as Partial<TradeControls>) }} data-testid={`ctl-${String(k)}-${String(v)}`}>{tx(l)}</button>)}</div></div>)
   return (
     <div>
-      <PageHeader title="Sales & Stock Controls" subtitle={<span className="muted">Company-wide rules checked on every sales order, delivery and stock entry. Changes apply to new documents; documents already posted keep what they were posted with.</span>} />
+      <PageHeader title="Sales & Stock Controls" subtitle={<span className="muted">{tx('Company-wide rules checked on every sales order, delivery and stock entry. Changes apply to new documents; documents already posted keep what they were posted with.')}</span>} />
       <div className="card pad ctl-list">
         {opt({ k: "bottomPrice", label: "Bottom price", hint: "Each item can have a bottom price in the item master. Selling below it (after discounts) is refused, flagged, or not checked.", options: [['block', 'Refuse'], ['warn', 'Warn only'], ['off', 'Off']] })}
         {opt({ k: "negativeStock", label: "Negative stock", hint: server ? "Deliveries for more than is on hand are refused, or allowed so stock goes below zero until the receipt is posted. When allowed, the Owner may do it, and the roles given the right in Users & Roles. Material issues and damage entries are always refused." : "Deliveries, material issues and damage entries for more than is on hand are refused, or allowed so stock goes below zero until the receipt is posted.", options: [['block', 'Refuse'], ['allow', 'Allow']], more: elsewhere('negativeStock') })}

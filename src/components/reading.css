@@ -1,0 +1,18 @@
+/* UAT review, 31 Dec: a figure that is still being read shows … and never a 0 that turns into another number (lib/useReading).
+   The real text keeps its place, so nothing on the page moves when the answer comes in. */
+#main[aria-busy="true"] :is(.kpi-value, .kpi-sub, .tab-count, .chips-count, .mini-stats b, .card-note, .kanban-col h4 .muted, .vat-net b, .dt tfoot td.num, .dt.statement td.num) { position: relative; color: transparent !important; }
+#main[aria-busy="true"] :is(.kpi-value, .kpi-sub, .tab-count, .chips-count, .mini-stats b, .card-note, .kanban-col h4 .muted, .vat-net b, .dt tfoot td.num, .dt.statement td.num) > * { visibility: hidden; }
+#main[aria-busy="true"] :is(.kpi-value, .tab-count, .mini-stats b, .kanban-col h4 .muted, .vat-net b)::after { content: '…'; position: absolute; inset-block-start: 0; inset-inline-start: 0; color: var(--muted); }
+#main[aria-busy="true"] .tab-count::after { inset-inline: 0; text-align: center; }
+/* an empty list says Loading… until it is known to be empty */
+#main[aria-busy="true"] :is(.empty-cell-in, .fc-empty) > * { display: none; }
+#main[aria-busy="true"] :is(.empty-cell-in, .fc-empty) { font-size: 0; }
+#main[aria-busy="true"] :is(.empty-cell-in, .fc-empty)::after { content: var(--reading, '…'); font-size: 13px; color: var(--muted); }
+/* Chart of accounts: the accounts the company added itself */
+.tag-own { display: inline-block; margin-inline-start: 8px; padding: 0 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); font-size: 11.5px; line-height: 18px; white-space: nowrap; }
+/* A price far from the last one, and the note under the lines */
+input.amt-jump { border-color: var(--amber); }
+.line-jump { display: flex; align-items: baseline; gap: 6px; margin: 6px 0 0; }
+.line-jump svg { flex: none; align-self: center; }
+.party-checks { margin: 8px 0; }
+.party-checks p { margin: 4px 0; }

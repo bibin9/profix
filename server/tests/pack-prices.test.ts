@@ -50,3 +50,20 @@ test('new prices for a whole variant family are held to it', async () => {
   await no(req('POST', '/item-templates/PPT/reprice', WH, { price: '4' }), /PPT-R: BOX price.*AED 48\.00 at most/)
   assert.equal(Number((await ok(req('GET', '/items/PPT-R', WH))).salePrice), 5); await ok(req('POST', '/item-templates/PPT/reprice', WH, { price: '6' }))
 })
+test('a pack the wrong way round (31 Dec): one PCS never holds 1,000 CTN, on a new item, an edit or the units list; one saved earlier holds up nothing else', async () => {
+  const cup = (x: object = {}) => ({ ...soap('CUP1', '120', [{ uom: 'PCS', factor: '1000', price: null }]), uom: 'CTN', ...x })
+  await no(req('POST', '/items', WH, cup()), /wrong way round: it says one PCS holds 1000 CTN/)
+  await ok(req('POST', '/items', WH, cup({ units: [] })))
+  const save = async (x: object) => req('PUT', '/items/CUP1', WH, { ...cup(), version: (await ok(req('GET', '/items/CUP1', WH))).version, ...x })
+  await no(save({}), /wrong way round/)
+  await owner.query(`INSERT INTO item_unit (company_id, sku, uom, factor) SELECT company_id, sku, 'PCS', 1000 FROM item WHERE sku='CUP1'`)
+  await ok(save({ name: 'Cup renamed' })); await no(save({ units: [{ uom: 'PCS', factor: '500', price: null }] }), /wrong way round/)
+  await ok(save({ units: [] }))
+})
+test('the chart of accounts says which accounts the company added (31 Dec)', async () => {
+  const list = async () => (await ok(req('GET', '/accounts', OWN))) as unknown as { code: string; name: string; own: boolean }[]
+  const was = await list(), group = (await owner.query(`SELECT group_id FROM account WHERE code='${was.find(a => !a.own)!.code}' AND group_id IS NOT NULL LIMIT 1`)).rows[0]
+  assert.ok(was.some(a => !a.own))
+  await owner.query(`INSERT INTO account (company_id, code, name, type, group_id) SELECT company_id, '9977', 'Sudheesh', type, $1 FROM account WHERE code=$2 LIMIT 1`, [group?.group_id ?? null, was[0]!.code])
+  assert.deepEqual((await list()).filter(a => a.own && !was.some(w => w.code === a.code)).map(a => a.name), ['Sudheesh'])
+})

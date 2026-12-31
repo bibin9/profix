@@ -83,7 +83,7 @@ function DemoLcPage() {
           <div className="inline-form"><Btn variant="primary" disabled={busy || !settle.billId} onClick={doSettle} data-testid="lcs-save">Settle</Btn><Btn onClick={() => setSettle(null)}>Cancel</Btn></div>
         </Section> })()}
 
-      <Section title={<span><Ship size={16} aria-hidden /> Letters of credit</span>}>
+      <Section title={<span><Ship size={16} aria-hidden /> {tx('Letters of credit')}</span>}>
         <DataTable compact cols={[{ key: 'no', label: 'LC' }, { key: 'ref', label: 'Bank ref' }, { key: 'sup', label: 'Supplier' }, { key: 'fx', label: 'Amount' }, { key: 'amount', label: 'AED', type: 'aed', total: true },
           { key: 'margin', label: 'Margin', type: 'aed' }, { key: 'terms', label: 'Terms' }, { key: 'expiry', label: 'Expiry', type: 'date' },
           { key: 'status', label: 'Status', render: r => <Badge tone={tone(r.status as LetterOfCredit['status'])}>{String(r.status)}</Badge> },
@@ -98,15 +98,15 @@ function DemoLcPage() {
           empty="No letters of credit yet." />
       </Section>
 
-      <Section title={<span><FileCheck2 size={16} aria-hidden /> Trust receipts</span>}>
+      <Section title={<span><FileCheck2 size={16} aria-hidden /> {tx('Trust receipts')}</span>}>
         <DataTable compact cols={[{ key: 'no', label: 'TR' }, { key: 'lc', label: 'Under LC' }, { key: 'date', label: 'From', type: 'date' }, { key: 'sup', label: 'Supplier paid' }, { key: 'amount', label: 'Loan', type: 'aed', total: true },
           { key: 'rate', label: 'Rate' }, { key: 'due', label: 'Due', type: 'date' }, { key: 'interest', label: 'Interest', type: 'aed', total: true }, { key: 'status', label: 'Status' },
           { key: 'act', label: '', noSort: true, render: r => { const tr = trs(d).find(x => x.id === r._id)!; return !tr.repaidOn && canPost ? <span onClick={e => e.stopPropagation()}><Btn size="sm" variant="primary" onClick={() => act(dd => repayTr(dd, tr.id, {}, user.id), 'Trust receipt repaid with interest.')} data-testid={`tr-repay-${tr.no}`}>Repay</Btn></span> : null } }]}
           rows={[...trs(d)].reverse().map(x => { const days = daysBetween(x.date, x.repaidOn ?? t); const left = daysBetween(t, x.dueDate)
             return { _id: x.id, no: x.no, lc: lcs(d).find(l => l.id === x.lcId)?.no ?? '', date: x.date, sup: sup(x.supplierId), amount: x.amount, rate: `${x.ratePct}% · ${x.days} days`, due: x.dueDate,
               interest: x.interest ?? trInterest(x, days), status: x.repaidOn ? `Repaid ${fmtDate(x.repaidOn)}` : left < 0 ? `Overdue ${-left} days` : `${left} days left` } })}
-          empty="No trust receipts. Settle an LC with a trust receipt loan to see one here." />
-        <p className="small muted">Postings: opening an LC moves the margin to 1285 LC Margin Deposits and the charges to Bank Charges. Settling clears the supplier's bill; a trust receipt is a loan in 2180 Trust Receipt Loans until repaid, with interest to 6620.</p>
+          empty={tx('No trust receipts. Settle an LC with a trust receipt loan to see one here.')} />
+        <p className="small muted">{tx("Postings: opening an LC moves the margin to 1285 LC Margin Deposits and the charges to Bank Charges. Settling clears the supplier's bill; a trust receipt is a loan in 2180 Trust Receipt Loans until repaid, with interest to 6620.")}</p>
       </Section>
     </div>
   )

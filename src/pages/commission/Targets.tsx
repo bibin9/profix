@@ -1,5 +1,6 @@
 /* Sales Commission Management › Sales Targets: each salesman's target for every month of a year. It is the same target Sales Performance
    and Forecast & Targets show, so it is set once. */
+import { useReading } from '../../lib/useReading'
 import { useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight, Plus, X } from 'lucide-react'
 import { useApp } from '../../lib/store'
@@ -34,6 +35,7 @@ function FiguresPop({ d, userId, name, onClose, onSaved }: { d: FigureMonth; use
 }
 function OwnFigures() {
   const { serverAct, busy } = useApp(), [month, setMonth] = useState(today().slice(0, 7)), [d, again] = useRead(() => com.figureMonth(month), [month]), [open, setOpen] = useState<string | null>(null), [adding, setAdding] = useState(false), who = d?.people.find(p => p.id === open)
+  useReading(d === undefined)
   if (d === null || (d && !d.figures.length && !d.rights.policies)) return null
   return <Section title="Your own figures" actions={<><input type="month" value={month} onChange={e => e.target.value && setMonth(e.target.value)} aria-label={tAttr('Month')} data-testid="cf-month" />{d?.rights.policies && <Btn size="sm" icon={<Plus size={14} />} onClick={() => setAdding(true)} data-testid="cf-new">New figure</Btn>}</>}>
     <p className="small muted">{t('For commission rules of your own: what PROfix does not know, such as a customer rating.')}</p>

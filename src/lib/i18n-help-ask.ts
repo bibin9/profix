@@ -297,4 +297,8 @@ export const HELP_ASK_AR: Record<string, string> = {
   'They fold away so the report fills the window. Click Show the menus, in the corner, or leave the report.': 'تُطوى ليملأ التقرير النافذة. اضغط إظهار القوائم في الزاوية، أو اخرج من التقرير.',
   'Where are the filters and the list of reports?': 'أين عوامل التصفية وقائمة التقارير؟',
   'Click Filters, beside the dates, for the filters. Click Reports, at the start of the bar, for the list.': 'اضغط عوامل التصفية بجانب التواريخ لعرضها. واضغط التقارير في بداية الشريط لعرض القائمة.',
+  'Why does it say the pack is the wrong way round?': 'لماذا يقول إن العبوة معكوسة؟',
+  'One piece was said to hold many cartons, so a piece would sell at the price of all of them. Make the smallest unit the stock unit and the carton its pack.': 'سُجّل أن القطعة الواحدة تحتوي على عدة كراتين، فتُباع القطعة بسعرها كلها. اجعل أصغر وحدة هي وحدة المخزون والكرتون عبوتها.',
+  'Why is there a note about the price under my lines?': 'لماذا تظهر ملاحظة عن السعر تحت الأسطر؟',
+  'The price is three times the last one or more, or a third of it or less. Check the price and the unit. It is a reminder: you can still save.': 'السعر يساوي ثلاثة أضعاف آخر سعر أو أكثر، أو ثلثه أو أقل. راجع السعر والوحدة. هذا تذكير فقط ويمكنك الحفظ.',
 }

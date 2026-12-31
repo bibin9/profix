@@ -1,4 +1,5 @@
 import { useContext } from 'react'
+import { pendingBilling, sosToBill } from '../lib/shownStatus'
 import { DashEmbed } from '../lib/dashEmbed'
 import { t as tr, isRtl } from '../lib/i18n'
 import { useChartMotion } from '../lib/motion'
@@ -126,7 +127,7 @@ export function SalesDash() {
     const toConvert = idx.data.deals.filter(d => d.stage === 'Won' && !d.soId)
     const custs = new Map<string, number>()
     for (const so of idx.data.salesOrders) if (whs.has(so.wh)) { const v = deliveredLines(so).filter(l => l.date >= addDays(t, -(topDays - 1))).reduce((a, l) => a + l.qty * l.price, 0); if (v) custs.set(so.customerId, (custs.get(so.customerId) ?? 0) + v) }
-    return { p, cur, prev, open, stages, late, toConvert, top: [...custs].sort((a, b) => b[1] - a[1]).slice(0, 5), months: monthly(idx, t, 6) }
+    return { p, cur, prev, open, toBill: sosToBill(idx.data, whs), stages, late, toConvert, top: [...custs].sort((a, b) => b[1] - a[1]).slice(0, 5), months: monthly(idx, t, 6) }
   }, [idx, prefs.branch, from, t, pFrom, pTo, topDays])
   const mine = idx.data.deals.filter(d => d.owner === user.name && !['Won', 'Lost'].includes(d.stage)).length
   const pipe = () => navigate({ module: 'crm', page: 'pipeline' })
@@ -144,7 +145,7 @@ export function SalesDash() {
         <Kpi testid="kpi-won" label="Won, last 30 days" value={fmtAEDShort(m.p.won)} sub={`Win rate ${(m.p.winRate * 100).toFixed(0)}% of closed deals`} tone="green" icon={<Trophy size={18} />} onClick={pipe} />
         <Kpi testid="kpi-sales" label="Sales, last 30 days" value={fmtAEDShort(m.cur.revenue)} sub={`${m.cur.orders} deliveries · Sales report`} tone="navy" icon={<ShoppingCart size={18} />} spark={m.months.map(x => x.revenue)}
           delta={<Delta value={change(m.cur.revenue, m.prev.revenue)} />} onClick={() => goReport('sales-margin', { from, to: t })} />
-        <Kpi testid="kpi-so" label="Open sales orders" value={String(m.open.length)} sub={`${fmtAEDShort(m.open.reduce((s, so) => s + so.lines.reduce((a, l) => a + l.qty * l.price, 0), 0))} awaiting delivery`} tone="amber" icon={<CalendarClock size={18} />} onClick={() => navigate({ module: 'sales', page: 'orders' })} />
+        <Kpi testid="kpi-so" label="Open sales orders" value={String(m.open.length)} sub={`${fmtAEDShort(m.open.reduce((s, so) => s + so.lines.reduce((a, l) => a + l.qty * l.price, 0), 0))} awaiting delivery${pendingBilling(m.toBill)}`} tone="amber" icon={<CalendarClock size={18} />} onClick={() => navigate({ module: 'sales', page: 'orders' })} />
       </div>}
       <div className="ov-grid">
         <div className="card">

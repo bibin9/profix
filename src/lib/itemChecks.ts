@@ -1,6 +1,6 @@
 /** Data checks on the item list (UX review 11 Dec, problem 14). They only point at records to look at; nothing is changed. */
 import type { ItemUnit } from './types'
-import { packPriceProblem } from './units'
+import { packInverted, packPriceProblem } from './units'
 
 export interface ItemLike { sku: string; name: string; category?: string; price?: number; kind?: string; inactive?: boolean; uom?: string; uoms?: ItemUnit[] }
 export interface ItemChecks {
@@ -8,6 +8,8 @@ export interface ItemChecks {
   noPrice: string[]
   /** A pack dearer per piece than a smaller unit, or cheaper than one of it (client rule, 27 Dec). */
   packPrices: string[]
+  /** A pack the wrong way round: one PCS "holding" 1,000 CTN (UAT review, 31 Dec). */
+  packsTurned: string[]
   /** Category names that differ only in capitals, e.g. STATIONERY and Stationery. */
   categoryClashes: string[][]
   /** Item names typed all in capitals, worth a second look for spelling (e.g. A4 WHITE PAPAER). */
@@ -33,8 +35,9 @@ function checksOf(items: ItemLike[]): ItemChecks {
   for (const i of live) { const c = (i.category ?? '').trim(); if (!c) continue; const k = c.toLowerCase(); const s = byKey.get(k) ?? new Set(); s.add(c); byKey.set(k, s) }
   const categoryClashes = [...byKey.values()].filter(s => s.size > 1).map(s => [...s].sort())
   const shouting = live.filter(i => allCaps(i.name)).map(i => i.sku)
-  const packPrices = live.filter(i => i.uoms?.length && packPriceProblem(i.uom ?? '', Number(i.price) || 0, i.uoms)).map(i => i.sku)
-  return { noPrice, packPrices, categoryClashes, shouting, oddCategory: oddCategory(live) }
+  const packsTurned = live.filter(i => i.uoms?.length && packInverted(i.uom ?? '', i.uoms)).map(i => i.sku)
+  const packPrices = live.filter(i => !packsTurned.includes(i.sku)).filter(i => i.uoms?.length && packPriceProblem(i.uom ?? '', Number(i.price) || 0, i.uoms)).map(i => i.sku)
+  return { noPrice, packPrices, packsTurned, categoryClashes, shouting, oddCategory: oddCategory(live) }
 }
 const STOP = new Set(['and', 'with', 'for', 'the', 'pcs', 'set', 'pack', 'box', 'new', 'per', 'roll', 'size', 'type', 'mm', 'cm'])
 const words = (s: string) => new Set(s.toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length >= 2 && /[a-z]/.test(w) && !STOP.has(w)))
@@ -84,6 +87,7 @@ export function itemAttention(item: ItemLike, all: ItemLike[]): string[] {
   const c = itemChecks(all)
   const out: string[] = []
   if (c.noPrice.includes(item.sku)) out.push('No list price: new invoice lines start at 0 and the margin cannot be worked out')
+  if (c.packsTurned.includes(item.sku)) out.push(packInverted(item.uom ?? '', item.uoms, undefined, true)?.text ?? '')
   if (c.packPrices.includes(item.sku)) out.push(packPriceProblem(item.uom ?? '', Number(item.price) || 0, item.uoms)?.text ?? '')
   const odd = c.oddCategory.find(o => o.sku === item.sku)
   if (odd) out.push(`Category may be wrong: filed under ${odd.category}, but its name matches items in ${odd.looksLike}`)

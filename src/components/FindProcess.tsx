@@ -138,7 +138,7 @@ function FindPanel({ close }: { close: () => void }) {
           <div className="fp-list" role="listbox" data-testid="find-process-results">
             {found.length ? found.map((x, i) => {
               const nw = x.kind === 'Screen' && x.screen ? newOn(x.screen) : undefined
-              return <div key={x.key} className={cx('fp-row', i === at && 'on')} onMouseEnter={() => setAt(i)}>
+              return <div key={x.key} className={cx('fp-row', i === at && 'on')} onMouseMove={() => { if (i !== at) setAt(i) }}>
                 <button role="option" aria-selected={i === at} className="fp-main" onClick={() => choose(x)} data-testid={`find-process-hit-${x.key}`}>
                   <span className={cx('fp-kind', 'fp-' + x.kind.replace(' ', '').toLowerCase())}>{t(x.kind)}</span>
                   <span className="fp-t"><b>{x.title}</b><small className="muted">{x.sub}</small></span>

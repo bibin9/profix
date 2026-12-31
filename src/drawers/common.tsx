@@ -29,6 +29,7 @@ import { priceRate, useItemRate } from '../lib/priceTax'
 import { CustomerPriceTag, LastPriceTag } from '../components/CustomerPriceTag'
 import { customerPriceOn, customerPriceList } from '../lib/engine'
 import { fmtFx } from '../lib/currency'
+import { jumpText, priceJump } from '../lib/priceJump'
 import { lastPriceFor, lastPriceIn, useLastPrices } from '../lib/lastPrices'
 import type { CatNode, Item } from '../lib/types'
 import { itemFindText } from '../lib/itemFind'
@@ -176,6 +177,14 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaul
   const linePrice = (c: Terms, l: EditLine, it: Item) => { const own = l.mix ? packPrice(c, it) : undefined; return own ? mixPrice(it, l.qty, own) : priceIn(c, it, unitOf(l)) }
   // the customer's default discount % (stationery checklist 2.6) starts each new line; not one at the customer's own fixed price
   // (BR-103), nor at the price they last paid, which has its discount in it already
+  /** UAT 31 Dec: a price far from the last one (or from the cost or selling price, with no last one): said under the lines, never a stop. */
+  const jumpOf = (l: EditLine) => {
+    const it = idx.items.get(l.sku)
+    if (!it || !amountLabel || !defaultAmount || side === 'stock' || !l.qty || fixed(now, l.sku, unitOf(l))) return null
+    const was = lastOf(now, it, unitOf(l)), from = was ? 'last' as const : side === 'buy' ? 'cost' as const : 'price' as const
+    const then = was ?? linePrice(now, l, it), j = priceJump(l.amount, then)
+    return j && { ...j, from, then: then! }
+  }
   const discOf = (c: Terms, it: Item, uom?: string, own = true) => c.disc && c.disc > 0 && !fixed(c, it.sku, uom) && !(own && lastRow(c, it, uom)) ? c.disc : undefined
   const same = (a?: number, b?: number) => a === b || (a != null && b != null && Math.abs(a - b) < 0.00005)
   /** what this form filled in, by item: a line at any other price was typed, or is a saved document's own, and keeps it */
@@ -469,7 +478,7 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaul
                   {it?.uoms?.length ? <small className="qty-tip" role="note" data-testid={`qty-tip-${l.sku}`}>{qtyTip(it, l.qty, l.mix ? { mix: true } : { uom: l.uom })}</small> : null}</span>
                   {lots && <BatchBoxes sku={l.sku} qty={l.qty} lot={l.lot} onChange={lot => setLine(i, { lot })} testid="line" />}
                   {picks && <BatchPick sku={l.sku} qty={l.qty} wh={wh} pick={l.batches} onPick={batches => setLine(i, { batches })} testid="line" />}</td>
-                {amountLabel && <td className="num lc-amt" data-label={`${tr(amountLabel)} (${cur})`}><input type="number" min={0} step={0.01} inputMode="decimal" className="amt" disabled={!!(lk?.all || lk?.price)} value={l.amount != null ? Math.round(l.amount * f / fr * 100) / 100 : ''} aria-label={`${amountLabel} for ${l.sku}`} data-testid={`amt-${l.sku}`}
+                {amountLabel && <td className="num lc-amt" data-label={`${tr(amountLabel)} (${cur})`}><input type="number" min={0} step={0.01} inputMode="decimal" className={jumpOf(l) ? 'amt amt-jump' : 'amt'} disabled={!!(lk?.all || lk?.price)} value={l.amount != null ? Math.round(l.amount * f / fr * 100) / 100 : ''} aria-label={`${amountLabel} for ${l.sku}`} data-testid={`amt-${l.sku}`}
                   onChange={e => setLine(i, { amount: Number(e.target.value) * fr / f })} />{rateTools?.(l.sku)}{priceOf && <CustomerPriceTag customerId={priceOf.customerId} date={priceOf.date} sku={l.sku} uom={l.mix ? undefined : l.uom} amount={l.amount} money={money} />}{it && defaultAmount && same(l.amount, lastOf(now, it, unitOf(l))) && l.amount != null && <LastPriceTag last={lastRow(now, it, unitOf(l))!} sku={l.sku} />}{(f > 1 || l.mix) && <small className="muted uom-eq">{tr('per')} {l.mix ? it?.uom : l.uom}</small>}</td>}
                 {amountLabel && <td className="num lc-incl" data-label={`${tr('With tax')} (${cur})`}><WithTax bare sku={l.sku} excl={l.amount != null ? l.amount * f / fr : undefined} rate={rateFor(l)} disabled={!!(lk?.all || lk?.price)} onExcl={x => setLine(i, { amount: x * fr / f })} /></td>}
                 {withDisc && <td className="num lc-disc" data-label={tr('Disc %')}><input type="number" min={0} max={99} step={0.5} inputMode="decimal" className="amt disc" disabled={!!(lk?.all || lk?.price)} value={l.disc ?? ''} placeholder="0" aria-label={`Discount % for ${l.sku}`} data-testid={`disc-${l.sku}`}
@@ -492,6 +501,7 @@ export function LineEditor({ lines, onChange, amountLabel, defaultAmount, defaul
       {lines.length > 0 && !newLine && <button type="button" className="link line-end" data-line-end="" onClick={startLine} data-testid="line-end"
         onKeyDown={e => { if (isRemoveKey(e)) { e.preventDefault(); const last = lines[lines.length - 1]!; linesBox.current?.querySelector<HTMLElement>(`tr[data-sku="${CSS.escape(last.sku)}"] textarea, tr[data-sku="${CSS.escape(last.sku)}"] input`)?.dispatchEvent(new KeyboardEvent('keydown', { key: 'd', ctrlKey: true, bubbles: true, cancelable: true })) } }}>
         <Plus size={14} aria-hidden /> {tr('New line')} <kbd>Enter</kbd></button>}
+      {lines.map(l => { const j = jumpOf(l), k = fOf(l); return j && <p key={l.sku} className="small warn-text line-jump" role="note" data-testid={`line-jump-${l.sku}`}><AlertTriangle size={13} aria-hidden /> {tfsel(jumpText(j.up, j.from), { sku: l.sku, price: money((l.amount ?? 0) * k), n: j.times.toLocaleString('en-US'), last: money(j.then * k) })} {tr('Check the price and the unit before you save.')}</p> })}
       {lots && server && <LotGapNote gap={lotGap(idx.data, idx.items, lines)} testid="line-lot-gap" />}
     </div>
   )

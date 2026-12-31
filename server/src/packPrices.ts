@@ -32,3 +32,19 @@ export async function checkPackPrices(tx: Tx, companyId: string, sku: string) {
   const bad = packPriceProblem([{ uom: i.uom, factor: 1, price: i.price }, ...us])
   if (bad) throw badRequest(`${sku}: ${bad}`)
 }
+
+/* UAT review, 31 Dec: a pack the wrong way round. An item kept in CTN whose PCS "holds" 1,000 CTN sold one piece for the price of
+   1,000 cartons. The screens say the same while it is typed (src/lib/units.ts, packInverted; the test keeps the two lists alike). */
+const PIECE_UNITS = new Set(['PCS', 'PC', 'PIECE', 'PIECES', 'EA', 'EACH', 'NOS', 'NO', 'UNIT', 'UNITS'])
+const PACK_UNITS = new Set(['BOX', 'BX', 'CTN', 'CARTON', 'PKT', 'PACKET', 'PACK', 'PK', 'DZN', 'DOZ', 'DOZEN', 'SET', 'PLT', 'PALLET', 'CASE', 'CS', 'BDL', 'BUNDLE', 'BAG', 'REAM', 'RM', 'ROLL'])
+/** One `big` said to hold several `small`, where `big` is a single piece and `small` a pack. */
+export const wrongWayRound = (big: string, small: string) => PIECE_UNITS.has(big.trim().toUpperCase()) && PACK_UNITS.has(small.trim().toUpperCase())
+
+/** Refused when a pack of the item is smaller than its stock unit: by the units themselves, or as the company's Units list says. */
+export async function checkPacksRound(tx: Tx, companyId: string, stock: string, units: { uom: string; factor: string | number }[]) {
+  if (!units.length) return
+  const listed = (await tx.query<{ second: string }>('SELECT second FROM uom_compound WHERE company_id=$1 AND first=$2', [companyId, stock])).rows.map(r => r.second)
+  for (const u of units)
+    if (D(u.factor).gt(1) && (wrongWayRound(u.uom, stock) || listed.includes(u.uom)))
+      throw badRequest(`The pack is the wrong way round: it says one ${u.uom} holds ${D(u.factor).toFixed()} ${stock}. The stock unit is the smallest unit, so make ${u.uom} the stock unit and ${stock} the pack that holds ${D(u.factor).toFixed()} ${u.uom}.`)
+}

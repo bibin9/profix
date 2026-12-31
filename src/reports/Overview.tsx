@@ -1,4 +1,5 @@
 import { useContext } from 'react'
+import { pendingBilling, posToBill } from '../lib/shownStatus'
 import { DashEmbed, HomeAttention } from '../lib/dashEmbed'
 import { AiHighlights } from '../pages/AiTools'
 import { t as tr, isRtl, getLang } from '../lib/i18n'
@@ -51,7 +52,7 @@ function OperationsDash({ warehouse }: { warehouse: boolean }) {
       value: val.reduce((s, r) => s + r.value, 0), skus: new Set(val.map(r => r.sku)).size,
       low, lowSkus: new Set(low.map(r => r.sku)).size,
       transit, transitValue: transit.reduce((s, r) => s + r.value, 0), transitDocs: new Set(transit.map(r => r.transfer)).size,
-      po, poCount: new Set(po.map(r => r.po)).size, poValue: po.reduce((s, r) => s + r.outValue, 0), poOverdue: new Set(po.filter(r => r.overdue > 0).map(r => r.po)).size,
+      po, poCount: new Set(po.map(r => r.po)).size, poValue: po.reduce((s, r) => s + r.outValue, 0), poToBill: posToBill(idx.data, whs), poOverdue: new Set(po.filter(r => r.overdue > 0).map(r => r.po)).size,
       pending: idx.data.salesOrders.filter(so => so.status === 'Confirmed' && whInScope(idx, prefs.branch, prefs.warehouse).some(w => w.id === so.wh)),
       overdue, overdueValue: overdue.reduce((s, r) => s + r.balance, 0), arTotal: ar.reduce((s, r) => s + r.balance, 0),
     }
@@ -135,7 +136,7 @@ function OperationsDash({ warehouse }: { warehouse: boolean }) {
         <Kpi rich="violet" testid="kpi-value" label="Inventory value" value={fmtAEDShort(k.value)} sub={`${k.skus} SKUs on hand · Stock Valuation`} icon={<Boxes size={18} />} onClick={() => goReport('stock-valuation')} />
         <Kpi testid="kpi-low" label="Items low on stock" value={String(k.lowSkus)} sub={`${k.low.length} ${tr(k.low.length === 1 ? 'location below reorder' : 'locations below reorder')} · ${tr('Low Stock')}`} tone={k.low.length ? 'red' : 'green'} icon={<AlertTriangle size={18} />} onClick={() => goReport('low-stock')} />
         <Kpi testid="kpi-transit" label="Stock in transit" value={fmtAEDShort(k.transitValue)} sub={`${k.transitDocs} transfer${k.transitDocs === 1 ? '' : 's'} · ${fmtQty(k.transit.reduce((s, r) => s + r.outstanding, 0))} units`} tone="blue" icon={<Truck size={18} />} onClick={() => goReport('in-transit')} />
-        {seePO && <Kpi testid="kpi-po" label={warehouse ? 'POs to receive' : 'Open purchase orders'} value={String(k.poCount)} sub={`${fmtAEDShort(k.poValue)} outstanding${k.poOverdue ? ` · ${k.poOverdue} overdue` : ''}`} tone="navy" icon={<ClipboardList size={18} />} onClick={() => goReport('procurement-status')} />}
+        {seePO && <Kpi testid="kpi-po" label={warehouse ? 'POs to receive' : 'Open purchase orders'} value={String(k.poCount)} sub={`${fmtAEDShort(k.poValue)} outstanding${k.poOverdue ? ` · ${k.poOverdue} overdue` : ''}${warehouse ? '' : pendingBilling(k.poToBill)}`} tone="navy" icon={<ClipboardList size={18} />} onClick={() => goReport('procurement-status')} />}
         {seeAR && !warehouse
           ? <Kpi testid="kpi-ar" label="Overdue receivables" value={fmtAEDShort(k.overdueValue)} sub={`of ${fmtAEDShort(k.arTotal)} unpaid · Ageing`} tone={k.overdueValue ? 'amber' : 'green'} icon={<Wallet size={18} />} onClick={() => goReport('receivables-aging')} />
           : <Kpi testid="kpi-deliver" label="Orders to deliver" value={String(k.pending.length)} sub={`${fmtAEDShort(k.pending.reduce((s, so) => s + so.lines.reduce((a, l) => a + l.qty * l.price, 0), 0))} at selling price · Sales Orders`} tone="amber" icon={<PackageCheck size={18} />} onClick={() => navigate({ module: 'sales', page: 'orders' })} />}

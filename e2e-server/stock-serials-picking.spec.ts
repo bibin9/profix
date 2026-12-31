@@ -30,7 +30,7 @@ test('stock count: the Sharjah storekeeper counts his store; only the difference
   const qa = await onHand(page, a, 'WH-SHJ'), qb = await onHand(page, b, 'WH-SHJ')
   await page.getByTestId(`count-${a}`).fill(String(qa - 1))
   await page.getByTestId(`count-${b}`).fill(String(qb))
-  await expect(page.getByTestId('count-summary')).toContainText('1 differences')
+  await expect(page.getByTestId('count-summary')).toContainText('1 difference')
   await shot(page, '431-stock-count-entered')
   await page.getByTestId('count-post').click()
   await okToast(page, /Count posted as ADJ-.*1 difference booked/)

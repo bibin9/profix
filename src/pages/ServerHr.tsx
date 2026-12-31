@@ -1,3 +1,4 @@
+import { inBrackets, useReading } from '../lib/useReading'
 import { DocNotes } from '../components/DocNotes'
 import { FormHelp } from '../components/FormHelp'
 import { ProgressButton, payrollSteps } from '../drawers/ProgressPanel'
@@ -222,6 +223,7 @@ function StopAccess({ e, onDone }: { e: SEmployeeDetail; onDone: () => void }) {
 export function ServerEmployeesPage() {
   const { idx, prefs, branchesAllowed } = useApp()
   const [data, setData] = useState<SEmployees | null>(null)
+  useReading(data === null)
   const [status, setStatus] = useState<'Active' | 'Left' | 'agents'>('Active')
   const [matching, setMatching] = useState(false), [agent, setAgent] = useState<SAgent | null>(null)
   const [dept, setDept] = useState('All')
@@ -236,7 +238,7 @@ export function ServerEmployeesPage() {
   const alerts = rows.filter(e => e.docs.length)
   return (
     <div>
-      <PageHeader title="Employees" subtitle={<span className="muted">{tf(status !== 'Left' ? '{n} people working. HR adds and edits people; Finance pays advances and final settlements.' : '{n} people who have left. HR adds and edits people; Finance pays advances and final settlements.', { n: rows.length })}</span>}
+      <PageHeader title="Employees" subtitle={<span className="muted">{tf(status !== 'Left' ? '{n} people working. HR adds and edits people; Finance pays advances and final settlements.' : '{n} people who have left. HR adds and edits people; Finance pays advances and final settlements.', { n: data ? rows.length : '…' })}</span>}
         actions={data?.canCreate && !form ? <>{data.toMatch > 0 && <Btn icon={<Users size={16} />} onClick={() => setMatching(true)} data-testid="emp-match">{tf('Match people ({n})', { n: data.toMatch })}</Btn>}<Btn variant="primary" icon={<Plus size={16} />} onClick={() => { setForm({ initial: blankEmp(firstBranch) }); setOpen(null) }} data-testid="emp-new">New employee</Btn></> : undefined} />
       {matching && <MatchPeople onClose={() => setMatching(false)} onChanged={() => void reload()} onRecord={p => { setMatching(false); setForm({ initial: { ...blankEmp(p.branchId || firstBranch), name: p.name, phone: p.phone, email: p.email, userId: p.id } }) }} />}
       {agent && <AgentPopup agent={agent} onClose={() => setAgent(null)} onSaved={() => { setAgent(null); void reload() }} />}
@@ -280,6 +282,7 @@ export function ServerDocumentsPage() {
   const { idx, navigate, busy, serverAct } = useApp()
   const [within, setWithin] = useState(90)
   const [rows, setRows] = useState<SEmployeeRow[] | null>(null)
+  useReading(rows === null)
   const [canEdit, setCanEdit] = useState(false), [again, setAgain] = useState(0)
   // renewing happens here, in a small form above the list: no need to open the whole employee record (full test, 9 Dec)
   const [rn, setRn] = useState<null | { empId: string; name: string; doc: DocName; current: string; expiry: string; number: string }>(null)
@@ -364,6 +367,7 @@ export function ServerAttendancePage() {
   const months = lastMonths(6)
   const [month, setMonth] = useState(months[0]!)
   const [d, setD] = useState<{ month: string; workDays: number; locked: string | null; canEdit: boolean; rows: SAttendanceRow[] } | null>(null)
+  useReading(d === null)
   const reload = () => attendanceOnServer(month).then(setD, () => setD(null))
   useEffect(() => { void reload() }, [month, idx.data])
   const rows = d?.rows ?? []
@@ -389,6 +393,7 @@ export function ServerAttendancePage() {
 export function ServerLeavePage() {
   const { idx, busy, serverAct } = useApp()
   const [d, setD] = useState<{ rows: SLeave[]; canCreate: boolean } | null>(null)
+  useReading(d === null)
   const [tab, setTab] = useState('Requested')
   const [open, setOpen] = useState<string | null>(null)
   const [asking, setAsking] = useState(false)
@@ -421,7 +426,7 @@ export function ServerLeavePage() {
           </div>}
         </div>
       </Section>}
-      <div className="toolbar slim"><div className="seg" role="tablist">{['Requested', 'Approved', 'Rejected', 'All'].map(o => <button key={o} role="tab" aria-selected={tab === o && !drafts.on} className={tab === o && !drafts.on ? 'on' : ''} onClick={() => { drafts.off(); setTab(o) }} data-testid={`lv-tab-${o}`}>{tr(o)}{o === 'Requested' ? ` (${rows.filter(x => x.status === 'Requested').length})` : ''}</button>)}{drafts.tab}</div></div>
+      <div className="toolbar slim"><div className="seg" role="tablist">{['Requested', 'Approved', 'Rejected', 'All'].map(o => <button key={o} role="tab" aria-selected={tab === o && !drafts.on} className={tab === o && !drafts.on ? 'on' : ''} onClick={() => { drafts.off(); setTab(o) }} data-testid={`lv-tab-${o}`}>{tr(o)}{o === 'Requested' ? inBrackets(rows.filter(x => x.status === 'Requested').length, d !== null) : ''}</button>)}{drafts.tab}</div></div>
       {drafts.on ? drafts.table : <div className="card table-card" data-testid="lv-list"><DataTable tools rows={shown.map(x => ({ _id: x.id, no: x.docNo, name: x.name, type: x.type, from: x.from, to: x.to, days: n(x.days), status: x.status, by: x.requestedByName ?? '' }))}
         onRowClick={r => { setOpen(String(r._id)); setAsking(false) }} empty={d ? 'No leave requests here.' : 'Loading…'}
         cols={[{ key: 'no', label: 'Request' }, { key: 'name', label: 'Employee' }, { key: 'type', label: 'Type' }, { key: 'from', label: 'From', type: 'date' }, { key: 'to', label: 'To', type: 'date' }, { key: 'days', label: 'Working days', type: 'num' },
@@ -435,6 +440,7 @@ export function ServerPayrollPage() {
   const { idx, busy, serverAct, toast, prefs, branchesAllowed, navigate } = useApp()
   const banks = useBanks()
   const [d, setD] = useState<{ rows: SPayrollRow[]; next: string | null; canCreate: boolean; wholeCompanyOnly?: boolean } | null>(null)
+  useReading(d === null)
   // with no payroll yet, the empty list says whether employees are on file and lets HR add them here, in a popup (UAT review)
   const [staff, setStaff] = useState<{ count: number; canCreate: boolean } | null>(null)
   const [newEmp, setNewEmp] = useState(false)
@@ -504,6 +510,7 @@ export function ServerGratuityPage() {
   const { idx } = useApp()
   const [asOf, setAsOf] = useState(today())
   const [d, setD] = useState<{ asOf: string; rows: SGratuityRow[]; total: string; accrued: string; ledger: string | null; settled: { docNo: string; date: string; name: string; empNo: string; lastDay: string; reason: string; gratuity: string; leavePay: string; advance: string; net: string }[] } | null>(null)
+  useReading(d === null)
   const [settle, setSettle] = useState<SGratuityRow | null>(null)
   const reload = () => gratuityOnServer(asOf).then(setD, () => setD(null))
   useEffect(() => { void reload() }, [asOf, idx.data])

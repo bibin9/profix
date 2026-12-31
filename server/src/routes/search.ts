@@ -21,6 +21,9 @@ interface Source {
 const PARTY_VIEW = (k: 'sales' | 'procurement') => (p: Principal) => can(p, 'crm', 'view') || can(p, k, 'view')
 const SALES = (p: Principal) => can(p, 'sales', 'view') || can(p, 'finance', 'view')
 const CRM = (p: Principal) => can(p, 'crm', 'view') || can(p, 'sales', 'view')
+/** 31 Dec: how well a name fits what was typed ($5): 0 the same, 1 begins with it, 2 a word in it does, 3 has it, 4 only its
+ *  words. The best fit comes first, before a kind is cut to its few rows (src/lib/searchRank.ts ranks the same way). */
+const RANK = (...cols: string[]) => `LEAST(${cols.map(c => `CASE WHEN lower(${c})=$5 THEN 0 WHEN starts_with(lower(${c}), $5) THEN 1 WHEN position(' ' || $5 IN lower(${c})) > 0 THEN 2 WHEN position($5 IN lower(${c})) > 0 THEN 3 ELSE 4 END`).join(', ')})`
 /** Masters, enquiries and deals belong to no branch: $3 is still bound, so name its type. */
 /** Filled in per person when the query runs: documents by role (16 Dec). */
 /** Filled in the same way: the CRM records this person sees, by branch, team and owner (CRM stage 0). */
@@ -44,18 +47,18 @@ export const SOURCES: Source[] = [
   { type: 'items', label: 'Items', allowed: p => can(p, 'inventory', 'view') || can(p, 'sales', 'view'),
     sql: `SELECT sku AS id, sku || ' · ' || name AS title, concat_ws(' · ', NULLIF(barcode, ''), category, NULLIF(brand, ''), CASE WHEN active THEN NULL ELSE 'inactive' END) AS sub, NULL::date AS date, NULL AS ref
             FROM item WHERE company_id=$1 AND ${ANY_BR} AND (sku ILIKE $2 OR name ILIKE $2 OR barcode ILIKE $2 OR part_number ILIKE $2 OR old_code ILIKE $2 OR EXISTS (SELECT 1 FROM item_barcode b WHERE b.company_id=$1 AND b.sku=item.sku AND b.barcode ILIKE $2))
-           ORDER BY active DESC, sku LIMIT $4` },
+           ORDER BY active DESC, ${RANK('sku', 'name', 'barcode')}, sku LIMIT $4` },
   { type: 'customers', label: 'Customers', allowed: PARTY_VIEW('sales'),
     sql: `SELECT id, name AS title, concat_ws(' · ', code, NULLIF(city, ''), NULLIF(phone, ''), CASE WHEN active THEN NULL ELSE 'inactive' END) AS sub, NULL::date AS date, NULL AS ref
             FROM party WHERE company_id=$1 AND ${ANY_BR} AND kind='customer' AND (name ILIKE $2 OR code ILIKE $2 OR phone ILIKE $2 OR email ILIKE $2 OR trn ILIKE $2 OR contact ILIKE $2)
-           ORDER BY active DESC, name LIMIT $4` },
+           ORDER BY active DESC, ${RANK('name', 'code')}, name LIMIT $4` },
   { type: 'suppliers', label: 'Suppliers', allowed: PARTY_VIEW('procurement'),
     sql: `SELECT id, name AS title, concat_ws(' · ', code, NULLIF(city, ''), NULLIF(phone, ''), CASE WHEN active THEN NULL ELSE 'inactive' END) AS sub, NULL::date AS date, NULL AS ref
             FROM party WHERE company_id=$1 AND ${ANY_BR} AND kind='supplier' AND (name ILIKE $2 OR code ILIKE $2 OR phone ILIKE $2 OR email ILIKE $2 OR trn ILIKE $2 OR contact ILIKE $2)
-           ORDER BY active DESC, name LIMIT $4` },
+           ORDER BY active DESC, ${RANK('name', 'code')}, name LIMIT $4` },
   { type: 'accounts', label: 'Accounts', allowed: p => can(p, 'finance', 'view'),
     sql: `SELECT code AS id, code || ' · ' || name AS title, initcap(type::text) AS sub, NULL::date AS date, NULL AS ref
-            FROM account WHERE company_id=$1 AND ${ANY_BR} AND (code ILIKE $2 OR name ILIKE $2) ORDER BY code LIMIT $4` },
+            FROM account WHERE company_id=$1 AND ${ANY_BR} AND (code ILIKE $2 OR name ILIKE $2) ORDER BY ${RANK('code', 'name')}, code LIMIT $4` },
   { type: 'quotations', label: 'Quotations', allowed: SALES,
     sql: `SELECT d.id, d.doc_no AS title, concat_ws(' · ', c.name, d.status::text) AS sub, d.doc_date AS date, NULL AS ref
             FROM quotation d JOIN party c ON c.company_id=d.company_id AND c.id=d.customer_id
@@ -186,6 +189,7 @@ export async function searchRoutes(app: FastifyInstance) {
     if (q.q.length < 2 && !/^\d+$/.test(q.q)) return { q: q.q, groups: [] as SearchGroup[] }
     // words in between are skipped: "majaz works" finds Al Majaz Electrical Works (UAT 8 Dec: "searching in between")
     const like = `%${q.q.split(/\s+/).filter(Boolean).map(w => w.replace(/[\\%_]/g, c => `\\${c}`)).join('%')}%`
+    const typed = q.q.toLowerCase().split(/\s+/).filter(Boolean).join(' ')
     const branches = p.branches === 'all' ? null : p.branches
     const groups = await withCompany(db, p.companyId, async tx => {
       const out: SearchGroup[] = []
@@ -193,7 +197,10 @@ export async function searchRoutes(app: FastifyInstance) {
         if (!s.allowed(p)) continue
         if (isScreenBased(p.perms) && TYPE_SCREEN[s.type] && !screenCan(p.perms, TYPE_SCREEN[s.type]!, 'view')) continue
         const sql = s.sql.replace(/\/\*ROLE_DOCS:(\w+)\*\//g, (_m, a: string) => roleDocsSql(p, a)).replace(/\/\*CRM:(\w+):(\w+)\*\//g, (_m, a: string, t: string) => crmSql(p, a, t as CrmTable)).replace('/*DRAFT_KINDS*/', draftKinds(p)).replace('/*RETURN_KINDS*/', returnKinds(p))
-        const r = await tx.query<{ id: string; title: string; sub: string | null; date: string | Date | null; ref: string | null }>(sql, [p.companyId, like, branches, q.limit])
+        // documents newest first, but those with this very number, or of the company named in full, before the others
+        const party = /JOIN party (\w+) ON/.exec(sql)?.[1]
+        const ranked = sql.includes('$5') ? sql : sql.replace(/ORDER BY (?=d\.(?:doc_date|doc_no|received_on|updated_at) DESC)/, `ORDER BY (lower(${sql.includes('d.draft_no') ? 'd.draft_no' : 'd.doc_no'})=$5${party ? ` OR lower(${party}.name)=$5` : ''}) DESC, `)
+        const r = await tx.query<{ id: string; title: string; sub: string | null; date: string | Date | null; ref: string | null }>(ranked, [p.companyId, like, branches, q.limit, ...(ranked.includes('$5') ? [typed] : [])])
         if (r.rows.length) out.push({ type: s.type, label: s.label, hits: r.rows.map(x => ({ id: x.id, title: x.title, sub: x.sub ?? '', date: x.date == null ? null : (x.date instanceof Date ? x.date.toISOString() : String(x.date)).slice(0, 10), ref: x.ref })) })
       }
       return out

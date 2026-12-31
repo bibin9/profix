@@ -96,7 +96,7 @@ function ServerWait() {
   const [, tick] = useState(0)
   useEffect(() => { const t = setInterval(() => tick(x => x + 1), 300); return () => clearInterval(t) }, [])
   const { asked, done } = loadStats
-  return <div className="login server-wait" data-testid="server-wait" role="status" aria-live="polite"><span className="spinner" aria-hidden /> Loading your books…
+  return <div className="login server-wait" data-testid="server-wait" role="status" aria-live="polite"><span className="spinner" aria-hidden /> {t('Loading your books…')}
     {asked > 2 && <span className="muted small" data-testid="server-wait-count"> {Math.min(done, asked)} of {asked}</span>}</div>
 }
 /** A screen, or a document, opened while the books are still on their way behind Workflow Studio or My Tasks (24 Dec). */
@@ -204,7 +204,7 @@ function Main({ held }: { held?: boolean } = {}) {
   else if (wrongAddress) page = <NotFoundPage />
   else if (route.page && editionHidesPage(data.company, route.module, route.page)) page = <EmptyState art="lock" title="Not in this edition">This screen is part of the Business edition. You are on {editionName(data.company)}. An Owner can change the edition in Settings › Company Profile › Industry and features.</EmptyState>
   else if (route.page && serverLacksPage(route.module, route.page)) page = SERVER ? <EmptyState art="lock" title="Not on the server yet">This screen cannot save to the server yet, so it is left out of the menus until it can. Nothing here is lost.</EmptyState> : <EmptyState art="lock" title="Only with the server">This screen is part of the server version, so it is left out of the offline demo.</EmptyState>
-  else if (route.page && companyHidesPage(data.company, route.module, route.page)) page = <EmptyState art="lock" title="Switched off for this company">This screen is not used for {industryLabel(data.company)}. An Owner can switch it back on in Settings › Company Profile › Industry and features.</EmptyState>
+  else if (route.page && companyHidesPage(data.company, route.module, route.page)) page = <EmptyState art="lock" title="Switched off for this company">{tf('This screen is not used for {industry}. An Owner can switch it back on in Settings › Company Profile › Industry and features.', { industry: industryLabel(data.company) })}</EmptyState>
   // screen-level access (16 Dec): a screen left out of the role's list says so, whoever typed or shared its address
   else if (route.page && !screenOpen(route.module, route.page)) page = <EmptyState art="lock" title="No access">{tf('The {role} role cannot open this screen. Ask an Owner to add it in Settings › Users & Roles.', { role: t(role.name) })}</EmptyState>
   // a module switched off for the company says so, instead of blaming the role (usability audit UX-026)
@@ -238,7 +238,7 @@ function Main({ held }: { held?: boolean } = {}) {
   drawn.set(here.key, { key: pageKey, page })
   return (
     <div inert={held} aria-hidden={held || undefined} className={cx('app', mobile ? 'mobile-layout' : tabletNav ? 'tablet-nav' : prefs.navLayout === 'top' ? 'top-layout' : (prefs.sidebarCollapsed || prefs.presentation) && 'sb-collapsed', prefs.density === 'compact' && 'dense')}>
-      <a className="skip" href="#main" data-testid="skip-link" onClick={e => { e.preventDefault(); const m = document.getElementById('main'); m?.focus(); m?.scrollIntoView({ block: 'start' }) }}>Skip to content</a>
+      <a className="skip" href="#main" data-testid="skip-link" onClick={e => { e.preventDefault(); const m = document.getElementById('main'); m?.focus(); m?.scrollIntoView({ block: 'start' }) }}>{t('Skip to content')}</a>
       {compactNav ? (menu && <MobileMenuSheet onClose={() => setMenu(false)} />)
         : prefs.navLayout === 'top' ? null : <Sidebar />}
       <div className="workspace" inert={(compactNav && menu) || undefined}>

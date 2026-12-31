@@ -1,3 +1,4 @@
+import { useReading } from '../lib/useReading'
 import { FiltersBtn, ReportFilters } from '../components/ReportFilters'
 import { useEffect, useState } from 'react'
 import { DocWhatsApp } from '../components/WhatsApp'
@@ -39,6 +40,7 @@ export function CurrencyMasterSection({ onAdded }: { onAdded?: (code: string) =>
       c => `${adding.name.trim()} (${c}) added to currencies. Set its rate below.`)
       .then(c => { if (c) { setAdding(null); onAdded?.(c) } }) }
   const [list, setList] = useState<{ base: string; currencies: SCurrency[] } | null>(null)
+  useReading(list === null)
   const [err, setErr] = useState('')
   const [edit, setEdit] = useState<{ code: string; name: string; symbol: string; decimals: string; active: boolean; base: boolean } | null>(null)
   useEffect(() => { currenciesOnServer().then(x => { setList(x); setErr('') }, e => setErr((e as Error).message)) }, [idx.data])

@@ -884,6 +884,10 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Sub-groups can have their own sub-groups, as deep as you need.' },
     ] },
     { title: 'Add an account', clicks: [{ do: 'Click New account, give it a name and choose the group or sub-group it goes under. Its ledger code is given automatically from the group (the next free code after the highest one in it) and its type (asset, liability, equity, income, expense) comes from the group too. Click Save.' }] },
+    { title: 'Find the accounts your company added', clicks: [
+      { do: 'Look for the tag Your own beside the name. The line under the title says how many accounts and groups were added by you.' },
+      { do: 'Accounts that may be the same lists names that look alike, such as Petty Cash New and Petty Cash. Open each, move its use to one account and switch the other off.', see: 'The form of a new account also says when one like it is already in the chart.' },
+    ] },
     { title: 'Move or rename', clicks: [
       { do: 'Click an account to rename it or move it to any group: Under (group) lists them all, with + New group at the top. Click Open ledger to see its postings.', see: 'Its nature follows the group. When it changes, for example from income to expense, the form says so before you save.' },
       { do: 'Click one of your own groups to rename it, move it under any other group (what is in it moves too), or delete it once it is empty. The primary groups (such as Current Assets or Indirect Expenses) are fixed.' },
@@ -1175,7 +1179,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     list('customers', 'New customer'),
     { title: 'Add a customer', clicks: [
       { do: 'Click New customer. Fill in the name, contact, phone, email, city and payment terms. Add the TRN if they are a VAT registered company; an individual needs no tax details.' },
-      { do: 'Set a credit limit if you give credit. Click Save.' },
+      { do: 'Set a credit limit if you give credit. Click Save.', see: 'A note above the address says when details do not agree, such as a phone number that is too short, a city in another emirate or a designated zone with another VAT status. It does not stop the save.' },
     ] },
   ], mistakes: ['Forgetting the customer\'s TRN: business customers need it on their tax invoices.'], terms: ['Credit limit', 'Price list', 'TRN'] },
   'crm:suppliers': { purpose: 'Your supplier list with contacts and payment terms.', steps: [
@@ -1183,7 +1187,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     { title: 'Add a supplier', clicks: [
       { do: 'Click New supplier. Fill in the company name, phone, country, city and address. Fields marked * are required.' },
       { do: 'Under Tax / E-Invoice choose their VAT status and type the TRN and the trade licence with its expiry date.', see: 'Which of these are required depends on the VAT status.' },
-      { do: 'Under Finance set the credit terms (how many days you have to pay) and the billing currency. Click Save.' },
+      { do: 'Under Finance set the credit terms (how many days you have to pay) and the billing currency. Click Save.', see: 'A note above the address says when details do not agree, such as a phone number that is too short, a city in another emirate or a designated zone with another VAT status. It does not stop the save.' },
       { do: 'While you are typing a purchase order or a bill, choose + New supplier in the supplier list instead.', see: 'It opens over your document, and the new supplier is picked when you save it.' },
     ] },
   ], tips: ['Add more people at a supplier in CRM › Contacts.'] },
@@ -1355,6 +1359,11 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Add CTN holding 240 (a carton of 10 boxes). Give each its barcode and, if you like, its own price.', see: 'The item now shows BOX = 24 PCS and CTN = 10 BOX (240 PCS).' },
       { do: 'Choose Buy in CTN and Sell in BOX.', see: 'New purchase orders start in cartons and new sales orders in boxes, at the box price.' },
     ] },
+    { title: 'Correct a pack that is the wrong way round', clicks: [
+      { do: 'The stock unit is the smallest one, such as PCS, and each pack says how many of it it holds: CTN = 1,000 PCS, never PCS = 1,000 CTN. When it is typed the other way, the item form says The pack is the wrong way round and the item is not saved.' },
+      { do: 'On a new item, click Turn it round.', see: 'The small unit becomes the stock unit, the big one becomes its pack, and the cost and price are worked out again per piece.' },
+      { do: 'On an item saved earlier, open it from the check above the item list, click Edit item and remove the row of the small unit. To sell by the piece, create a new item with PCS as the stock unit and CTN as its pack.', see: 'The stock unit of an item with movements cannot change, so its history stays right.' },
+    ] },
     { title: 'Give one unit a second barcode', clicks: [
       { do: 'Open the item and click Edit item. Under the barcode of the piece, box or carton, click + Another barcode.' },
       { do: 'Scan or type the other barcode and press Enter. Click Done, then Save changes.', see: 'The link now reads +1 more. Scanning either barcode picks the same unit of the same item, and stock stays together.' },
@@ -1457,8 +1466,8 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   'sales:cash-collection': report('Every cash sale and how long its money took to come in. A cash sale is due the day it is made; one paid on its own invoice is collected at once. It shows as collected on time, collected late (it took more than the allowed days) or not collected yet, with a summary by salesman so slow payers and slow collectors stand out.', { extra: [{ do: 'Pick the dates. Click Filters to choose one salesman, or a branch on the full screen. Use Show to see only the sales still unpaid past the allowed days, or those collected late.' }, { do: 'Click a row to open the invoice and record the payment.' }, { do: 'An administrator can change the allowed days with Change next to the allowed days.' }], terms: ['Salesman'] }),
   'sales:daily-sales': report('The day\'s sales and collections in one place: every sales invoice of the day, cash and credit apart, and every customer receipt, with totals by salesman and by the account the money went into. A salesperson sees their own sales.', { extra: [{ do: 'The dates start on today. Use the arrows to step a day back or forward (on a phone they are under the dates), or pick From and To for a longer period.' }, { do: 'Click an invoice or a receipt to open it.' }], terms: ['Salesman'] }),
   'sales:pending-deliveries': report('Every confirmed sales order line whose goods have not all gone out yet, oldest first, with the stock on hand in the order\'s warehouse: ready to send, part in stock, waiting for stock, or on credit hold.', { extra: [{ do: 'Pick order dates if you like, and click Filters for one customer. Use the tiles or Show to see only the lines ready to send.' }, { do: 'Click a line to open the sales order and deliver it.' }, { do: 'Lines waiting for stock are sourced (purchase order or transfer) from Inventory › Back Orders.' }] }),
-  'sales:last-rates': report('The last price each customer paid for each item, the price before it and the change. The same rate shows on each new sales order line.', { extra: [{ do: 'Choose a customer and an item to see every rate they paid, newest first.' }] }),
-  'procurement:last-rates': report('The last rate each supplier charged for each item and the change since the time before. A new purchase order fills in this rate.', { extra: [{ do: 'Choose a supplier and an item to see every rate, newest first.' }] }),
+  'sales:last-rates': report('The last price each customer paid for each item, the price before it and the change. The same rate shows on each new sales order line.', { extra: [{ do: 'Choose a customer and an item to see every rate they paid, newest first.' }, { do: 'A warning sign beside the change means the price is three times the one before it or more, or a third of it or less. Check the price and the unit on that document.' }] }),
+  'procurement:last-rates': report('The last rate each supplier charged for each item and the change since the time before. A new purchase order fills in this rate.', { extra: [{ do: 'Choose a supplier and an item to see every rate, newest first.' }, { do: 'A warning sign beside the change means the price is three times the one before it or more, or a third of it or less. Check the price and the unit on that document.' }] }),
   'inventory:opening-stock': { purpose: 'Bring in the stock you hold when you start: the quantity and value of each item in each location, with batch number and expiry for batch-tracked items.', steps: [
     { title: 'Enter opening stock', clicks: [
       { do: 'Set the opening date and the default location.' },

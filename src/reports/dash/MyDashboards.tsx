@@ -11,7 +11,7 @@ import { ArrowDown, ArrowUp, BarChart3, Check, CircleDot, ExternalLink, Filter, 
 import { useApp } from '../../lib/store'
 import { saveUserSetting, useUserSettings } from '../../lib/userSettings'
 import { ls } from '../../lib/tenants'
-import { t, isRtl } from '../../lib/i18n'
+import { getLang, t, tf, isRtl } from '../../lib/i18n'
 import { cx, fmtQty, today } from '../../lib/util'
 import { useSteadyChart } from '../../lib/chartData'
 import { Btn, Modal, PageHeader } from '../../components/ui'
@@ -27,9 +27,16 @@ import { pieSlices } from '../rx/pieSlices'
 import { CustomDates } from '../../components/CustomDates'
 import { customPeriod, isCustomPeriod } from '../../lib/customPeriod'
 import {
-  DASH_KEY, DIMS, MEASURES, PERIODS, TEMPLATES, VIZ, compute, defaultTitle, dimsFor, fromTemplate, measureById, move, normalise, parseStore, periodOf, vizFor,
+  DASH_KEY, DIMS, MEASURES, PERIODS, TEMPLATES, VIZ, compute, defaultTitle, dimsFor, fromTemplate, isPart, measureById, move, normalise, parseStore, periodOf, vizFor,
   type Access, type Cache, type DashCtx, type DashSel, type DashStore, type DimId, type Dashboard, type MeasureDef, type Result, type SizeId, type VizId, type Widget,
 } from './engine'
+
+/** The default title in the language on screen: put together from the measure and the breakdown, so each reads in Arabic too. */
+function shownTitle(w: Widget): string {
+  if (getLang() !== 'ar') return defaultTitle(w)
+  const m = t(measureById(w.measure)!.label), d = t(DIMS.find(x => x.id === w.dim)?.label ?? '')
+  return w.viz === 'kpi' ? m : w.viz === 'trend' ? tf('{m} by month', { m }) : isPart(w.viz) ? tf('{m} share by {d}', { m, d }) : w.viz === 'table' ? tf('Top {d} by {m}', { d, m }) : tf('{m} by {d}', { m, d })
+}
 
 const VIZ_ICON: Record<VizId, typeof Hash> = { kpi: Hash, trend: TrendingUp, bar: BarChart3, donut: CircleDot, pie: PieIcon, table: List }
 const axisNum = (v: number) => { const a = Math.abs(v), sg = v < 0 ? '−' : ''; return a >= 1e6 ? `${sg}${+(a / 1e6).toFixed(1)}M` : a >= 1e3 ? `${sg}${+(a / 1e3).toFixed(a >= 1e4 ? 0 : 1)}K` : `${sg}${Math.round(a * 100) / 100}` }
@@ -177,7 +184,7 @@ function WidgetCard({ w, m, allowed, ctx, cache, editing, first, last, onMove, o
   const live = !editing && !preview && allowed && r?.kind === 'series' && r.data.length > 0
   const th = widgetTheme(w.theme, m.tone)
   const style = { '--w-solid': th.solid, '--w-solid2': th.solid2, '--w-chart': th.chart, '--w-soft': th.soft, '--w-line': th.line } as CSSProperties
-  const title = w.title?.trim() || t(defaultTitle(w))
+  const title = w.title?.trim() || shownTitle(w)
   const per = PERIODS.find(p => p.id === w.period) ?? periodOf(w.period, ctx.today)
   const Ic = VIZ_ICON[w.viz]
   const tid = preview ? 'dash-preview' : `dw-${w.id}`
@@ -350,7 +357,7 @@ function WidgetPanel({ w, isNew, set, onSave, onClose, ok, ctx, cache, ages, onA
                 <span className="sw" style={{ background: `linear-gradient(135deg, ${c.solid}, ${c.solid2})` }} aria-hidden />{t(x.name)}</label>) })}
             <span className="field-hint">{t('Metric colour keeps the same colour as the reports: sales blue, gross profit teal, cost violet.')}</span>
           </fieldset>
-          <label className="field"><FieldLabel text="Title (optional)" id="dashboard-title" /><input value={w.title ?? ''} maxLength={60} placeholder={t(defaultTitle(w))} onChange={e => set({ ...w, title: e.target.value })} data-testid="dp-title" /></label>
+          <label className="field"><FieldLabel text="Title (optional)" id="dashboard-title" /><input value={w.title ?? ''} maxLength={60} placeholder={shownTitle(w)} onChange={e => set({ ...w, title: e.target.value })} data-testid="dp-title" /></label>
           <div className="dp-preview"><span className="field-label">{t('Preview')}</span>
             <div className="dash-grid preview"><WidgetCard w={{ ...w, size: 'l' }} m={m} allowed ctx={ctx} cache={cache} preview ages={ages} onAges={onAges} /></div></div>
         </div>

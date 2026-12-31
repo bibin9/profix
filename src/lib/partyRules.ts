@@ -113,6 +113,25 @@ export function partyProblems(p: Partial<Party>): string[] {
   return out
 }
 
+/** The emirate a UAE city is in, filled in when the city is picked (round 3, 13 Dec). */
+export const EMIRATE_OF_CITY: Record<string, string> = { Dubai: 'Dubai', 'Jebel Ali': 'Dubai', 'Abu Dhabi': 'Abu Dhabi', 'Al Ain': 'Abu Dhabi', Sharjah: 'Sharjah', Ajman: 'Ajman',
+  'Umm Al Quwain': 'Umm Al Quwain', 'Ras Al Khaimah': 'Ras Al Khaimah', Fujairah: 'Fujairah' }
+
+/**
+ * UAT 31 Dec: details on file that do not agree with each other, said on the form and the profile so they can be put right.
+ * They never stop a save, and they change no tax. Each is an English sentence with its values.
+ */
+export interface PartyCheck { key: string; text: string; vars?: Record<string, string> }
+export function partyChecks(p: Partial<Party>, side: 'customers' | 'suppliers'): PartyCheck[] {
+  const out: PartyCheck[] = [], s = vatStatusOf(p), home = p.city ? EMIRATE_OF_CITY[p.city] : undefined
+  if (home && !inUae(p)) out.push({ key: 'country', text: '{city} is in the UAE, but the country on this record is not. Check the country and the VAT status.', vars: { city: p.city! } })
+  else if (home && p.state && p.state !== home) out.push({ key: 'emirate', text: '{city} is in {home}, but the emirate on this record is {state}.', vars: { city: p.city!, home, state: p.state } })
+  if (p.partyZone === 'designated_zone' && s !== 'designated_zone') out.push({ key: 'zone', text: 'The record is marked as a designated zone, but its VAT status is "{status}". Choose the VAT status that is right.', vars: { status: vatStatusLabel(s) } })
+  else if (s === 'designated_zone') out.push({ key: 'zone-vat', text: side === 'customers' ? 'Designated zone: documents still charge 5% VAT. If the goods stay in a designated zone, ask your tax adviser and change the tax code on the line.'
+    : 'Designated zone: bills still carry 5% VAT. If the goods stay in a designated zone, ask your tax adviser and change the tax code on the line.' })
+  return out
+}
+
 /** BRD v1.3 BR-74: a TRN is at most 15 characters; the box stops the 16th (typed or pasted). */
 export const TRN_MAX = 15
 /** BRD v1.3 BR-80: the CT registration number, at most 15 characters until the client confirms its format. */

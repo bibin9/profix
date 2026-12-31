@@ -181,13 +181,13 @@ export function ExecutiveMis() {
     { _id: 'slow', section: `Balance on ${fmtDate(asOf)}`, name: `Slow-moving stock (no issue in ${SLOW_DAYS} days)`, amount: stock.held ? stock.slow : null },
   ]
   const cols: Col[] = useMemo(() => [
-    { key: 'section', label: 'Basis' }, { key: 'name', label: 'Figure', noProfile: true },
+    { key: 'section', label: 'Basis', render: r => r.section === 'Period' ? t('Period') : tf('Balance on {date}', { date: fmtDate(asOf) }) }, { key: 'name', label: 'Figure', noProfile: true, render: r => r._id === 'slow' ? tf('Slow-moving stock (no issue in {n} days)', { n: SLOW_DAYS }) : t(String(r.name)) },
     { key: 'amount', label: 'This period / balance', type: 'aed', value: r => r.amount ?? -1e15, render: r => r.amount == null ? t('Not available') : r.isPct ? pct(r.amount) : money(r.amount) },
     ...(cmp ? [
       { key: 'prev', label: 'Comparison', type: 'aed' as const, value: (r: Row) => r.prev ?? -1e15, render: (r: Row) => r.section !== 'Period' ? '—' : r.prev == null ? t('Not available') : r.isPct ? pct(r.prev) : money(r.prev) },
       { key: 'chg', label: 'Change', type: 'num' as const, noSort: true, render: (r: Row) => { if (r.section !== 'Period' || r.amount == null || r.prev == null) return '—'; if (r.isPct) return pp(pointsChange(r.amount, r.prev)); const c = changeOf(r.amount, r.prev); return `${money(r.amount - r.prev)} (${c == null ? t('n/a') : `${c >= 0 ? '+' : '−'}${Math.abs(c * 100).toFixed(1)}%`})` } },
     ] : []),
-  ], [cmp]) // eslint-disable-line react-hooks/exhaustive-deps
+  ], [cmp, asOf]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const branchName = branch === 'all' ? t('All branches') : idx.branches.get(branch)?.name ?? branch
   const read = (): ShareReport => ({

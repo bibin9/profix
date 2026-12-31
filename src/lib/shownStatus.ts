@@ -7,6 +7,7 @@ import { soProgress } from './soProgress'
 import { quoteApproval } from './quoteStatus'
 import { quoteExpired } from './engine'
 import { today } from './util'
+import { tf } from './i18n'
 
 /**
  * One status for a document wherever it is listed (UAT 28 Dec: an order read Pending Approval or Pending Delivery on its own
@@ -37,3 +38,10 @@ export function statusReader(d: Data): (type: string, id: string) => string | un
     }
   }
 }
+
+/** UAT 31 Dec: the Open purchase orders and Open sales orders cards read 0 while the lists still showed orders waiting to be billed.
+ *  Everything on these has come in or gone out, so they are not "open"; the card says how many wait for their bill or invoice. */
+export const posToBill = (d: Data, whs: ReadonlySet<string>) => d.pos.filter(p => whs.has(p.wh) && poStatusOf(d, p) === 'Pending Billing').length
+export const sosToBill = (d: Data, whs: ReadonlySet<string>) => d.salesOrders.filter(o => whs.has(o.wh) && ['Pending Billing', 'Partially Billed'].includes(soProgress(o, o.serverFlow)?.status ?? '')).length
+/** Added to the line under the card's figure; nothing when none wait. */
+export const pendingBilling = (n: number) => n ? ` · ${tf('{n} pending billing', { n })}` : ''

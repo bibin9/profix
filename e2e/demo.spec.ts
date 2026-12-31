@@ -1295,7 +1295,7 @@ test('stock depth: count with differences, material issue, batches and expiry, s
   const first = page.locator('input[data-testid^="count-"][type="number"]').first()
   const v = Number(await first.inputValue())
   await first.fill(String(Math.max(0, v - 2)))
-  await expect(page.getByTestId('count-summary')).toContainText('1 differences')
+  await expect(page.getByTestId('count-summary')).toContainText('1 difference')
   await shot(page, `105-stock-count-${info.project.name}`)
   await page.getByTestId('count-post').click()
   await expect(page.getByRole('dialog').first()).toContainText(/Stock count/i)

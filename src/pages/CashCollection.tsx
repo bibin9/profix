@@ -1,3 +1,4 @@
+import { useReading } from '../lib/useReading'
 import { NO } from '../lib/noName'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { DateSlicer } from '../components/DateSlicer'
@@ -36,6 +37,7 @@ export function CashCollectionPage() {
   const [show, setShow] = useState<Show>('all')
   const [editDays, setEditDays] = useState<string | null>(null)
   const [srv, setSrv] = useState<SCashCollection | null>(null)
+  useReading(server && srv === null)
   const [err, setErr] = useState('')
   const mineOnly = !can('finance', 'view')
   const canSet = can('settings', 'create')

@@ -1,5 +1,6 @@
+import { DEFAULT_ACCOUNTS } from '../defaults.js'
 import type { FastifyInstance } from 'fastify'
-import { checkPackPrices } from '../packPrices.js'
+import { checkPackPrices, checkPacksRound } from '../packPrices.js'
 import { z } from 'zod'
 import { randomUUID } from 'node:crypto'
 import { withCompany, cq, type Tx } from '../db.js'
@@ -440,6 +441,7 @@ async function trnFree(tx: Tx, companyId: string, kind: string, trn: string | nu
 /** PF8-009: a UAE customer or supplier has a UAE TRN (15 digits starting with 1) however it is saved: on its form, by an import
  *  or through the API. Checked when the number is new or changed, or when the record becomes a UAE one, so a record kept from
  *  before the rule still saves when something else on it changes. A company outside the UAE keeps its own country's numbers. */
+const STANDARD_CODES = new Set(DEFAULT_ACCOUNTS.map(a => a.code))
 export async function uaeTrn(tx: Tx, companyId: string, b: { country: string; trn?: string | null }, before?: { country: string; trn: string | null }) {
   if (!b.trn || b.country !== 'AE') return
   const home = (await tx.query<{ country: string }>('SELECT country FROM company WHERE id=$1', [companyId])).rows[0]?.country
@@ -555,6 +557,7 @@ async function addItem(tx: Tx, p: Principal, body: ItemInT, ip?: string) {
   await itemLists(tx, p.companyId, it)
   await oldCodeFree(tx, p.companyId, it.oldCode)
   await batchRules(tx, p.companyId, it)
+  await checkPacksRound(tx, p.companyId, it.uom, it.units)
   await tx.query(
     `INSERT INTO item (company_id, sku, name, barcode, uom, category, item_group, kind, std_cost, sale_price, min_price, reorder_level, tax_code, hs_code, origin, old_code, batch_tracked, has_expiry)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
@@ -587,6 +590,9 @@ async function saveItem(tx: Tx, p: Principal, s: string, raw: unknown, ip?: stri
   await itemLists(tx, p.companyId, it, before)
   await oldCodeFree(tx, p.companyId, it.oldCode, s)
   await batchRules(tx, p.companyId, it, before)
+  // a pack already saved the wrong way round does not stop other changes; a new or changed one is refused
+  const packsOf = (x: { uom: string; units?: { uom: string; factor: unknown }[] | null }) => JSON.stringify([x.uom, ...(x.units ?? []).map(u => `${u.uom} ${D(String(u.factor)).toFixed(6)}`).sort()])
+  if (packsOf(before as unknown as Parameters<typeof packsOf>[0]) !== packsOf(it)) await checkPacksRound(tx, p.companyId, it.uom, it.units)
   if ((before as { kind?: string }).kind && (before as { kind: string }).kind !== it.kind) {
     const q = (await tx.query<{ qty: string }>('SELECT qty FROM item_cost WHERE company_id=$1 AND sku=$2', [p.companyId, s])).rows[0]?.qty
     if (q && D(q).gt(0)) throw conflict(`${s} has stock. It can change between a stock item, a service and a non-stock item only when it has none.`)
@@ -1150,7 +1156,9 @@ export async function masterRoutes(app: FastifyInstance) {
   app.get('/accounts', async req => {
     const p = me(req)
     requirePerm(p, 'finance', 'view')
-    return (await cq(db, p.companyId, 'SELECT code, name, type, bank, system, purpose, active, version, group_id AS "groupId", item_use AS "itemUse" FROM account WHERE company_id=$1 ORDER BY code', [p.companyId])).rows
+    // own: added by the company, so not one of the accounts every new company starts with (UAT review, 31 Dec)
+    return (await cq<{ code: string; system: boolean }>(db, p.companyId, 'SELECT code, name, type, bank, system, purpose, active, version, group_id AS "groupId", item_use AS "itemUse" FROM account WHERE company_id=$1 ORDER BY code', [p.companyId])).rows
+      .map(a => ({ ...a, own: !a.system && !STANDARD_CODES.has(a.code) }))
   })
 
   app.post('/accounts', async req => {

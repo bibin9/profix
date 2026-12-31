@@ -1,4 +1,5 @@
 /* Sales Commission Management › Commission Reports: every commission report on one screen, with the same filters. A row opens what is behind it. */
+import { useReading } from '../../lib/useReading'
 import { FiltersBtn, ReportFilters } from '../../components/ReportFilters'
 import { useMemo, useState } from 'react'
 import { useApp } from '../../lib/store'
@@ -33,6 +34,7 @@ export function CommissionReports() {
   const onBar = useOnReportBar(), { idx } = useApp()
   const [rep, setRep] = useState<Rep>('salesman'), [span, setSpan] = useState(spanOf('This month')), [who, setWho] = useState(''), [branch, setBranch] = useState(''), [policy, setPolicy] = useState(''), [customer, setCustomer] = useState(''), [drill, setDrill] = useState<{ name: string; rows: Earning[] } | null>(null)
   const [got] = useRead(() => com.reports(span), [span.from, span.to, idx.data]), people = got?.salesmen ?? [], person = who || (rep === 'statement' ? (people.length === 1 ? people[0]!.id : got && !got.rights.all ? got.me : people[0]?.id ?? '') : '')
+  useReading(got === undefined)
   const [dash] = useRead(() => rep === 'target' || rep === 'profit' ? com.dashboard(span.from, span.to) : Promise.resolve(undefined), [rep, span.from, span.to, idx.data]), [fixes] = useRead(() => rep === 'corrections' ? com.corrections(span) : Promise.resolve(undefined), [rep, span.from, span.to, idx.data])
   const [stat] = useRead(() => rep === 'statement' && person ? com.statement(person, span.from, span.to) : Promise.resolve(undefined), [rep, person, span.from, span.to, idx.data])
   const all = got?.rows ?? [], pick = (f: (e: Earning) => [string, string] | null) => [...new Map(all.map(f).filter((x): x is [string, string] => !!x && !!x[0])).entries()].sort((a, b) => a[1].localeCompare(b[1]))

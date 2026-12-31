@@ -1,4 +1,5 @@
-import { t as tx } from '../lib/i18n'
+import { useReading } from '../lib/useReading'
+import { t as tx, tfParts, tf } from '../lib/i18n'
 import { t, tAttr } from '../lib/i18n'
 import { CustomDates } from '../components/CustomDates'
 import { ItemFacts } from '../components/ItemFacts'
@@ -56,7 +57,7 @@ function DemoQualityPage() {
 
   return (
     <div>
-      <PageHeader title="Quality Inspections" subtitle={<span className="muted">Check goods against the template for their category. A sample is drawn from the lot size; rejected units open a non-conformance report with a decision and a fix.</span>} />
+      <PageHeader title="Quality Inspections" subtitle={<span className="muted">{tx('Check goods against the template for their category. A sample is drawn from the lot size; rejected units open a non-conformance report with a decision and a fix.')}</span>} />
       <div className="kpis kpis-4">
         <Kpi icon={<Clock size={18} />} label="Waiting for inspection" value={String(wait.length)} sub="receipts of the last two weeks" testid="qc-waiting" />
         <Kpi icon={<CheckCircle2 size={18} />} label="Pass rate, 30 days" value={`${(passRate * 100).toFixed(1)}%`} sub={`${month.length} inspections`} />
@@ -66,7 +67,7 @@ function DemoQualityPage() {
 
       {canPost && <Section title="Inspect">
         <div className="form-grid" data-testid="qc-form">
-          <Field label="Type"><select value={type} onChange={e => { setType(e.target.value as InspectionType); setVals({}) }} data-testid="qc-type"><option>Incoming</option><option>Outgoing</option><option>In-process</option></select></Field>
+          <Field label="Type"><select value={type} onChange={e => { setType(e.target.value as InspectionType); setVals({}) }} data-testid="qc-type"><option value="Incoming">{tx('Incoming')}</option><option value="Outgoing">{tx('Outgoing')}</option><option value="In-process">{tx('In-process')}</option></select></Field>
           {type === 'Incoming'
             ? <Field label="Goods receipt"><WrapSelect value={pick} onChange={e => { setPick(e.target.value); setVals({}) }} data-testid="qc-receipt" data-long-name=""><option value="">{tx('Choose a receipt…')}</option>{wait.map(x => <option key={x.key} value={x.key}>{x.receiptNo} · {x.sku} × {x.qty} · {sup(d, x.supplierId)}</option>)}</WrapSelect></Field>
             : <><Field label="Item"><MasterSelect kind="item" newOnServer value={out.sku} onChange={v => { setOut({ ...out, sku: v }); setVals({}) }}><ItemOptions items={d.items} value={out.sku} /></MasterSelect>{out.sku && <ItemFacts sku={out.sku} />}</Field>
@@ -74,10 +75,10 @@ function DemoQualityPage() {
               <Field label="Reference"><input value={out.ref} onChange={e => setOut({ ...out, ref: e.target.value })} placeholder={type === 'Outgoing' ? 'e.g. SO or delivery no.' : 'e.g. work order no.'} /></Field></>}
         </div>
         {tpl && lot > 0 && <>
-          <p className="small muted">{tpl.name} · lot {lot}, check a sample of <b data-testid="qc-sample">{sampleSize(lot)}</b></p>
+          <p className="small muted">{tfParts('{name} · lot {lot}, check a sample of {lot2}', { name: tpl.name, lot, lot2: <b key="lot2" data-testid="qc-sample">{sampleSize(lot)}</b> })}</p>
           <div className="form-grid">
             {tpl.params.map(p => p.kind === 'check'
-              ? <Field key={p.name} label={p.name} helpId={`qc:${p.name}`} help={`A check from the inspection template. Tick it only if the sample passes ${p.name.toLowerCase()}.`}><label className="check"><input type="checkbox" checked={vals[p.name] === true} onChange={e => setVals({ ...vals, [p.name]: e.target.checked })} data-testid={`qc-p-${p.name}`} /> Passed</label></Field>
+              ? <Field key={p.name} label={p.name} helpId={`qc:${p.name}`} help={`A check from the inspection template. Tick it only if the sample passes ${p.name.toLowerCase()}.`}><label className="check"><input type="checkbox" checked={vals[p.name] === true} onChange={e => setVals({ ...vals, [p.name]: e.target.checked })} data-testid={`qc-p-${p.name}`} /> {tx('Passed')}</label></Field>
               : <Field key={p.name} label={p.name} helpId={`qc:${p.name}`} help={`A measurement from the inspection template. Type what you measured on the sample${p.unit ? ` in ${p.unit}` : ''}${p.min !== undefined || p.max !== undefined ? `; it passes between ${p.min ?? 'any'} and ${p.max ?? 'any'}` : ''}.`} hint={[p.min !== undefined && `min ${p.min}`, p.max !== undefined && `max ${p.max}`, p.unit].filter(Boolean).join(' · ')}><input value={String(vals[p.name] ?? '')} onChange={e => setVals({ ...vals, [p.name]: e.target.value })} inputMode="decimal" data-testid={`qc-p-${p.name}`} /></Field>)}
             <Field label="Rejected units"><input value={rej} onChange={e => setRej(e.target.value)} inputMode="numeric" data-testid="qc-rejected" /></Field>
             <Field label="Note"><input value={note} onChange={e => setNote(e.target.value)} placeholder={tAttr('What you found')} data-testid="qc-note" /></Field>
@@ -101,7 +102,7 @@ function DemoQualityPage() {
         </div>}
         <div data-testid="ncr-list"><DataTable compact cols={[
           { key: 'no', label: 'NCR' },
-          { key: 'act', label: '', noSort: true, noCsv: true, render: r => !canPost ? null : r.status === 'Open' ? <button className="link small" onClick={() => { setVer(null); setDec({ id: String(r._id), disposition: r.supplierId ? 'Return to supplier' : 'Scrap', rootCause: '', action: '' }) }} data-testid={`ncr-decide-${r.no}`}>Decide</button> : r.status === 'Action taken' ? <button className="link small" onClick={() => { setDec(null); setVer({ id: String(r._id), text: '' }) }} data-testid={`ncr-close-${r.no}`}>Close</button> : null },
+          { key: 'act', label: '', noSort: true, noCsv: true, render: r => !canPost ? null : r.status === 'Open' ? <button className="link small" onClick={() => { setVer(null); setDec({ id: String(r._id), disposition: r.supplierId ? 'Return to supplier' : 'Scrap', rootCause: '', action: '' }) }} data-testid={`ncr-decide-${r.no}`}>{tx('Decide')}</button> : r.status === 'Action taken' ? <button className="link small" onClick={() => { setDec(null); setVer({ id: String(r._id), text: '' }) }} data-testid={`ncr-close-${r.no}`}>{tx('Close')}</button> : null },
           { key: 'date', label: 'Raised', type: 'date' }, { key: 'sku', label: 'Item' }, { key: 'qty', label: 'Units', type: 'qty' }, { key: 'sup', label: 'Supplier' },
           { key: 'problem', label: 'Problem' },
           { key: 'severity', label: 'Severity', render: r => <Badge tone={r.severity === 'Minor' ? 'amber' : 'red'}>{String(r.severity)}</Badge> },
@@ -131,8 +132,8 @@ function DemoScorecardsPage() {
   const avg = (k: 'onTime' | 'fill') => sc.length ? sc.reduce((s, x) => s + x[k], 0) / sc.length : 0
   return (
     <div>
-      <PageHeader title="Supplier Scorecards" subtitle={<span className="muted">Each supplier scored out of 100: on time {W.onTime}, quality {W.quality}, quantity filled {W.fill}, price against standard cost {W.price}. A supplier with no inspections yet is scored on the rest.</span>}
-        actions={<><select value={own ? 'custom' : days} onChange={e => { if (e.target.value === 'custom') setOwn({ from: addDays(today(), -days), to: today() }); else { setOwn(undefined); setDays(Number(e.target.value)) } }} aria-label={tAttr('Period')} data-testid="sc-period"><option value={90}>Last 90 days</option><option value={180}>Last 6 months</option><option value={365}>Last 12 months</option><option value="custom">{t('Custom dates')}</option></select>{own && <CustomDates from={own.from} to={own.to} onChange={(from, to) => setOwn({ from, to })} testid="sc-custom" />}</>} />
+      <PageHeader title="Supplier Scorecards" subtitle={<span className="muted">{tf('Each supplier scored out of 100: on time {onTime}, quality {quality}, quantity filled {fill}, price against standard cost {price}. A supplier with no inspections yet is scored on the rest.', { onTime: W.onTime, quality: W.quality, fill: W.fill, price: W.price })}</span>}
+        actions={<><select value={own ? 'custom' : days} onChange={e => { if (e.target.value === 'custom') setOwn({ from: addDays(today(), -days), to: today() }); else { setOwn(undefined); setDays(Number(e.target.value)) } }} aria-label={tAttr('Period')} data-testid="sc-period"><option value={90}>{tx('Last 90 days')}</option><option value={180}>{tx('Last 6 months')}</option><option value={365}>{tx('Last 12 months')}</option><option value="custom">{t('Custom dates')}</option></select>{own && <CustomDates from={own.from} to={own.to} onChange={(from, to) => setOwn({ from, to })} testid="sc-custom" />}</>} />
       <div className="kpis kpis-4">
         <Kpi icon={<Award size={18} />} label="Grade A suppliers" value={`${sc.filter(s => s.grade === 'A').length} of ${sc.length}`} sub="score 85 or more" />
         <Kpi icon={<Truck size={18} />} label="On time" value={`${(avg('onTime') * 100).toFixed(0)}%`} sub="receipts on or before the expected date" />
@@ -142,12 +143,12 @@ function DemoScorecardsPage() {
       <Section title="Scorecard">
         <div data-testid="sc-table"><DataTable tools cols={[
           { key: 'name', label: 'Supplier' }, { key: 'pos', label: 'POs', type: 'num' }, { key: 'spend', label: 'Spend', type: 'aed' },
-          { key: 'onTime', label: 'On time', type: 'pct' }, { key: 'quality', label: 'Quality', render: r => r.quality === null ? <span className="muted small">Not inspected</span> : `${(Number(r.quality) * 100).toFixed(1)}%`, value: r => r.quality === null ? -1 : Number(r.quality) },
+          { key: 'onTime', label: 'On time', type: 'pct' }, { key: 'quality', label: 'Quality', render: r => r.quality === null ? <span className="muted small">{tx('Not inspected')}</span> : `${(Number(r.quality) * 100).toFixed(1)}%`, value: r => r.quality === null ? -1 : Number(r.quality) },
           { key: 'fill', label: 'Filled', type: 'pct' }, { key: 'priceVar', label: 'Price vs standard', type: 'pct' }, { key: 'ncrs', label: 'NCRs', type: 'num' }, { key: 'returns', label: 'Returns', type: 'num' },
           { key: 'score', label: 'Score', type: 'num' },
           { key: 'grade', label: 'Grade', render: r => <Badge tone={r.grade === 'A' ? 'green' : r.grade === 'B' ? 'blue' : r.grade === 'C' ? 'amber' : 'red'}>{String(r.grade)}</Badge> },
         ]} rows={sc.map(s => ({ _id: s.supplierId, ...s }))} empty="No purchase orders in this period." /></div>
-        <p className="small muted">Use it when awarding supplier quotes: a lower price from a grade C supplier often costs more once late deliveries and rejects are counted.</p>
+        <p className="small muted">{tx('Use it when awarding supplier quotes: a lower price from a grade C supplier often costs more once late deliveries and rejects are counted.')}</p>
       </Section>
     </div>
   )
@@ -159,6 +160,7 @@ function ServerQualityPage() {
   const { idx, busy, serverAct, branchesAllowed, openDrawer } = useApp()
   const d = idx.data
   const [q, setQ] = useState<{ templates: SQcTemplate[]; waiting: SQcWaiting[]; inspections: SInspection[]; ncrs: SNcr[]; canInspect: boolean } | null>(null)
+  useReading(q === null)
   useEffect(() => { qualityOnServer().then(setQ, () => setQ({ templates: [], waiting: [], inspections: [], ncrs: [], canInspect: false })) }, [idx.data])
   const whs = d.warehouses.filter(w => branchesAllowed === 'all' || branchesAllowed.includes(w.branchId))
   const [type, setType] = useState<InspectionType>('Incoming')
@@ -198,7 +200,7 @@ function ServerQualityPage() {
 
   return (
     <div>
-      <PageHeader title="Quality Inspections" subtitle={<span className="muted">Check goods against the template for their category. A sample is drawn from the lot size; rejected units open a non-conformance report with a decision and a fix.</span>} />
+      <PageHeader title="Quality Inspections" subtitle={<span className="muted">{tx('Check goods against the template for their category. A sample is drawn from the lot size; rejected units open a non-conformance report with a decision and a fix.')}</span>} />
       <div className="kpis kpis-4">
         <Kpi icon={<Clock size={18} />} label="Waiting for inspection" value={String(wait.length)} sub="receipts of the last two weeks" testid="qc-waiting" />
         <Kpi icon={<CheckCircle2 size={18} />} label="Pass rate, 30 days" value={`${(passRate * 100).toFixed(1)}%`} sub={`${month.length} inspections`} />
@@ -208,7 +210,7 @@ function ServerQualityPage() {
 
       {q?.canInspect && <Section title="Inspect">
         <div className="form-grid" data-testid="qc-form">
-          <Field label="Type"><select value={type} onChange={e => { setType(e.target.value as InspectionType); setVals({}) }} data-testid="qc-type"><option>Incoming</option><option>Outgoing</option><option>In-process</option></select></Field>
+          <Field label="Type"><select value={type} onChange={e => { setType(e.target.value as InspectionType); setVals({}) }} data-testid="qc-type"><option value="Incoming">{tx('Incoming')}</option><option value="Outgoing">{tx('Outgoing')}</option><option value="In-process">{tx('In-process')}</option></select></Field>
           {type === 'Incoming'
             ? <Field label="Goods receipt"><WrapSelect value={pick} onChange={e => { setPick(e.target.value); setVals({}) }} data-testid="qc-receipt" data-long-name=""><option value="">{tx('Choose a receipt…')}</option>{wait.map(x => <option key={key(x)} value={key(x)}>{x.receiptNo} · {x.sku} × {Number(x.qty)} · {x.supplier}</option>)}</WrapSelect></Field>
             : <><Field label="Item"><MasterSelect kind="item" newOnServer value={out.sku} onChange={v => { setOut({ ...out, sku: v }); setVals({}) }}><ItemOptions items={d.items} value={out.sku} /></MasterSelect>{out.sku && <ItemFacts sku={out.sku} />}</Field>
@@ -217,10 +219,10 @@ function ServerQualityPage() {
               <Field label="Reference"><input value={out.ref} onChange={e => setOut({ ...out, ref: e.target.value })} placeholder={type === 'Outgoing' ? 'e.g. SO or delivery no.' : 'e.g. work order no.'} /></Field></>}
         </div>
         {tpl && lot > 0 && <>
-          <p className="small muted">{tpl.name} · lot {lot}, check a sample of <b data-testid="qc-sample">{sampleSize(lot)}</b></p>
+          <p className="small muted">{tfParts('{name} · lot {lot}, check a sample of {lot2}', { name: tpl.name, lot, lot2: <b key="lot2" data-testid="qc-sample">{sampleSize(lot)}</b> })}</p>
           <div className="form-grid">
             {tpl.params.map(p => p.kind === 'check'
-              ? <Field key={p.name} label={p.name} helpId={`qc:${p.name}`} help={`A check from the inspection template. Tick it only if the sample passes ${p.name.toLowerCase()}.`}><label className="check"><input type="checkbox" checked={vals[p.name] === true} onChange={e => setVals({ ...vals, [p.name]: e.target.checked })} data-testid={`qc-p-${p.name}`} /> Passed</label></Field>
+              ? <Field key={p.name} label={p.name} helpId={`qc:${p.name}`} help={`A check from the inspection template. Tick it only if the sample passes ${p.name.toLowerCase()}.`}><label className="check"><input type="checkbox" checked={vals[p.name] === true} onChange={e => setVals({ ...vals, [p.name]: e.target.checked })} data-testid={`qc-p-${p.name}`} /> {tx('Passed')}</label></Field>
               : <Field key={p.name} label={p.name} helpId={`qc:${p.name}`} help={`A measurement from the inspection template. Type what you measured on the sample${p.unit ? ` in ${p.unit}` : ''}${p.min !== undefined || p.max !== undefined ? `; it passes between ${p.min ?? 'any'} and ${p.max ?? 'any'}` : ''}.`} hint={[p.min !== undefined && `min ${p.min}`, p.max !== undefined && `max ${p.max}`, p.unit].filter(Boolean).join(' · ')}><input value={String(vals[p.name] ?? '')} onChange={e => setVals({ ...vals, [p.name]: e.target.value })} inputMode="decimal" data-testid={`qc-p-${p.name}`} /></Field>)}
             <Field label="Rejected units"><input value={rej} onChange={e => setRej(e.target.value)} inputMode="numeric" data-testid="qc-rejected" /></Field>
             <Field label="Note"><input value={note} onChange={e => setNote(e.target.value)} placeholder={tAttr('What you found')} data-testid="qc-note" /></Field>
@@ -244,7 +246,7 @@ function ServerQualityPage() {
         </div>}
         <div data-testid="ncr-list"><DataTable compact cols={[
           { key: 'no', label: 'NCR' },
-          { key: 'act', label: '', noSort: true, noCsv: true, render: r => { const n = ncrs.find(x => x.id === r._id); const w = waits.find(x => x.sourceIds?.includes(String(r._id))); if (w) return <button className="link small" onClick={() => openDrawer({ kind: 'posting-draft', id: w.id })} data-testid={`ncr-draft-${r.no}`}>{w.draftNo}</button>; return n?.actions.includes('decide') ? <button className="link small" onClick={() => { setVer(null); setDec({ id: n.id, disposition: n.supplierId ? 'Return to supplier' : 'Scrap', rootCause: '', action: '' }) }} data-testid={`ncr-decide-${r.no}`}>Decide</button> : n?.actions.includes('close') ? <button className="link small" onClick={() => { setDec(null); setVer({ id: n.id, text: '' }) }} data-testid={`ncr-close-${r.no}`}>Close</button> : null } },
+          { key: 'act', label: '', noSort: true, noCsv: true, render: r => { const n = ncrs.find(x => x.id === r._id); const w = waits.find(x => x.sourceIds?.includes(String(r._id))); if (w) return <button className="link small" onClick={() => openDrawer({ kind: 'posting-draft', id: w.id })} data-testid={`ncr-draft-${r.no}`}>{w.draftNo}</button>; return n?.actions.includes('decide') ? <button className="link small" onClick={() => { setVer(null); setDec({ id: n.id, disposition: n.supplierId ? 'Return to supplier' : 'Scrap', rootCause: '', action: '' }) }} data-testid={`ncr-decide-${r.no}`}>{tx('Decide')}</button> : n?.actions.includes('close') ? <button className="link small" onClick={() => { setDec(null); setVer({ id: n.id, text: '' }) }} data-testid={`ncr-close-${r.no}`}>{tx('Close')}</button> : null } },
           { key: 'date', label: 'Raised', type: 'date' }, { key: 'sku', label: 'Item' }, { key: 'qty', label: 'Units', type: 'qty' }, { key: 'sup', label: 'Supplier' }, { key: 'wh', label: 'Warehouse' },
           { key: 'problem', label: 'Problem' },
           { key: 'severity', label: 'Severity', render: r => <Badge tone={r.severity === 'Minor' ? 'amber' : 'red'}>{String(r.severity)}</Badge> },

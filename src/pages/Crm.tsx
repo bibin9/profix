@@ -1,3 +1,4 @@
+import { useReading } from '../lib/useReading'
 import { useBranchName } from '../components/CrmFields'
 import { richFormat } from '../lib/richText'
 import { RichView } from '../components/RichText'
@@ -279,6 +280,7 @@ export function ActivitiesPage() {
 function DeclinedQuoteLines() {
   const { server, openDrawer, can, refreshTick } = useApp()
   const [data, setData] = useState<Awaited<ReturnType<typeof quoteDeclinesOnServer>> | null>(null)
+  useReading(server && data === null)
   const sees = server && (can('sales', 'view') || can('finance', 'view'))
   useEffect(() => { if (!sees) return; let live = true; quoteDeclinesOnServer().then(r => { if (live) setData(r) }, () => { if (live) setData(null) }); return () => { live = false } }, [sees, refreshTick])
   if (!sees || !data) return null

@@ -224,10 +224,10 @@ function Reassign({ row, onClose }: { row: TaskRow; onClose: () => void }) {
   const from = sides.find(s => String(s.level) === side)
   useEffect(() => { delegatesOnServer().then(d => setUsers(d.users), e => toast('err', (e as Error).message)) }, [toast])
   return (
-    <Modal title={`Reassign ${row.docNo}`} onClose={onClose} actions={<>
-      <Btn variant="primary" disabled={busy || !to || (sides.length > 0 && !from) || why.trim().length < 3} onClick={() => void serverAct(() => reassignApprovalOnServer(row.id, to, why.trim(), from?.level), r => `${row.docNo} now waits for ${r.waitingFor}. They have been told.`).then(r => { if (r) onClose() })} data-testid="pa-reassign-save">Reassign</Btn>
+    <Modal title={tf('Reassign {no}', { no: row.docNo })} onClose={onClose} actions={<>
+      <Btn variant="primary" disabled={busy || !to || (sides.length > 0 && !from) || why.trim().length < 3} onClick={() => void serverAct(() => reassignApprovalOnServer(row.id, to, why.trim(), from?.level), r => tf('{no} now waits for {who}. They have been told.', { no: row.docNo, who: r.waitingFor ?? '' })).then(r => { if (r) onClose() })} data-testid="pa-reassign-save">Reassign</Btn>
       <Btn onClick={onClose}>Cancel</Btn></>}>
-      <p className="small muted">It waits for {row.waitingFor ?? 'an approver'} now. The person you choose decides {sides.length ? 'that approval' : 'this level'} alone; the next levels stay as they are set up.</p>
+      <p className="small muted">{tf(sides.length ? 'It waits for {who} now. The person you choose decides that approval alone; the next levels stay as they are set up.' : 'It waits for {who} now. The person you choose decides this level alone; the next levels stay as they are set up.', { who: row.waitingFor ? whoName(row.waitingFor) : tx('an approver') })}</p>
       {sides.length > 1 && <Field label="Which approval is moved" required wide hint="The other stays with the people who have it now"><select value={side} onChange={e => setSide(e.target.value)} data-testid="pa-reassign-side"><option value="">{tx('Choose an approval')}</option>{sides.map(s => <option key={s.level} value={s.level}>{s.who}</option>)}</select></Field>}
       <Field label="Who should decide it" required wide><select value={to} onChange={e => setTo(e.target.value)} data-testid="pa-reassign-to"><option value="">{tx('Choose a person')}</option>{users.filter(u => u.name !== row.requestedBy).map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</select></Field>
       <Field label="Why is it moved?" required wide hint="Kept in the audit log"><textarea rows={2} value={why} onChange={e => setWhy(e.target.value)} maxLength={300} data-testid="pa-reassign-why" /></Field>
@@ -250,16 +250,16 @@ function Delegates() {
   const save = () => void serverAct(() => addDelegateOnServer({ ...(f.userId && f.userId !== d.me ? { userId: f.userId } : {}), delegateId: f.delegateId, from: f.from, to: f.to, note: f.note.trim() }), 'Delegate saved. They can decide in your place on those days.').then(r => { if (r) { setAdd(false); setF(blank()); load() } })
   const live = d.rows.filter(r => r.active)
   return (
-    <Section title={<><UserCheck size={15} aria-hidden /> Out of office: who decides for me</>} actions={<Btn size="sm" icon={<Plus size={14} />} onClick={() => setAdd(true)} data-testid="pa-delegate-new">Add delegate</Btn>}>
-      {!live.length ? <p className="small muted" data-testid="pa-delegates-empty">No delegate is set. When you are away, add one so approvals do not wait for you.</p> : (
-        <table className="dt" data-testid="pa-delegates"><thead><tr><th>Approver</th><th>Decides for them</th><th>From</th><th>To</th><th>Note</th><th /></tr></thead>
+    <Section title={<><UserCheck size={15} aria-hidden /> {tx('Out of office: who decides for me')}</>} actions={<Btn size="sm" icon={<Plus size={14} />} onClick={() => setAdd(true)} data-testid="pa-delegate-new">Add delegate</Btn>}>
+      {!live.length ? <p className="small muted" data-testid="pa-delegates-empty">{tx('No delegate is set. When you are away, add one so approvals do not wait for you.')}</p> : (
+        <table className="dt" data-testid="pa-delegates"><thead><tr><th>{tx('Approver')}</th><th>{tx('Decides for them')}</th><th>{tx('From')}</th><th>{tx('To')}</th><th>{tx('Note')}</th><th /></tr></thead>
           <tbody>{live.map((r: Delegate) => <tr key={r.id}><td>{r.userName}</td><td><b>{r.delegateName}</b></td><td>{fmtDate(r.from)}</td><td>{fmtDate(r.to)}</td><td>{r.note}{r.inForce ? <> <Badge tone="green">In force today</Badge></> : null}</td>
             <td className="num">{(d.canSetForOthers || r.userId === d.me) && <Btn size="sm" disabled={busy} onClick={() => void serverAct(() => endDelegateOnServer(r.id), 'Delegate ended.').then(x => { if (x) load() })} data-testid={`pa-delegate-end-${r.delegateName}`}>End</Btn>}</td></tr>)}</tbody></table>)}
       {add && <Modal help="reports:approvals#Let someone decide while you are away" title="Add a delegate" onClose={() => setAdd(false)} actions={<>
         <Btn variant="primary" disabled={busy || !f.delegateId || !f.from || !f.to || f.to < f.from} onClick={save} data-testid="pa-delegate-save">Save delegate</Btn>
         <Btn onClick={() => setAdd(false)}>Cancel</Btn></>}>
         <div className="form-grid">
-          {d.canSetForOthers && <Field label="Approver who is away"><select value={who} onChange={e => setF({ ...f, userId: e.target.value })} data-testid="pa-delegate-user">{d.users.map(u => <option key={u.id} value={u.id}>{u.name}{u.id === d.me ? ' (me)' : ''}</option>)}</select></Field>}
+          {d.canSetForOthers && <Field label="Approver who is away"><select value={who} onChange={e => setF({ ...f, userId: e.target.value })} data-testid="pa-delegate-user">{d.users.map(u => <option key={u.id} value={u.id}>{u.name}{u.id === d.me ? ` (${tx('me')})` : ''}</option>)}</select></Field>}
           <Field label="Who decides for them" required><select value={f.delegateId} onChange={e => setF({ ...f, delegateId: e.target.value })} data-testid="pa-delegate-to"><option value="">{tx('Choose a person')}</option>{d.users.filter(u => u.id !== who).map(u => <option key={u.id} value={u.id}>{u.name}</option>)}</select></Field>
           <Field label="First day" required><input type="date" value={f.from} onChange={e => setF({ ...f, from: e.target.value })} data-testid="pa-delegate-from" /></Field>
           <Field label="Last day" required><input type="date" value={f.to} min={f.from} onChange={e => setF({ ...f, to: e.target.value })} data-testid="pa-delegate-until" /></Field>
