@@ -48,8 +48,8 @@ html .rx-pie-legend .nm { display: block; -webkit-line-clamp: unset; line-clamp:
 html .name-in { display: grid; flex: 1; min-width: 0; width: 100%; }
 html .name-in > * { grid-area: 1 / 1; min-width: 0; width: 100%; box-sizing: border-box; }
 html .name-in-full { align-self: center; pointer-events: none; border: 0 solid transparent; color: var(--text); white-space: normal; overflow-wrap: anywhere; text-align: start; line-height: 1.35 !important; }
-html .name-in-long > input:not(:focus) { color: transparent; -webkit-text-fill-color: transparent; }
-html .name-in-long > input:focus + .name-in-full { visibility: hidden; }
+html .name-in-long:not(.name-in-typing) > input { color: transparent; -webkit-text-fill-color: transparent; }
+html .name-in-typing > .name-in-full { visibility: hidden; }
 /* filter bars: the same box is wide enough for a name in two or three lines */
 @media (min-width: 761px) {
   html .tf select:is([data-rec-kind="customer"], [data-rec-kind="supplier"], [data-rec-kind="item"]) { width: 320px; max-width: 320px; }
@@ -100,3 +100,39 @@ html .aside-block :is(button.link, a.link) { text-align: start; }
   html .doc-main > section.card:has(> table.dt:not(.line-table)) { overflow-x: auto; }
 }
 html .ms-two > * { min-width: 0; }
+
+/* 31 Dec (client): "Customer Impo" in a report's filter box. A filter box takes the width of what is picked in it, up to 320 px;
+   a longer name then takes a second line. A box with a short value keeps its usual width, so the boxes still stand in columns. */
+@media (min-width: 761px) {
+  html :is(.sr-filters, .toolbar, .mis-filter-row) > label:is(.field, .tf, .mis-f):has(> .name-in-need) { flex: 0 1 auto; width: auto; max-width: 100%; }
+  html :is(.sr-filters, .toolbar, .mis-filter-row) > label > .name-in-need { width: clamp(152px, var(--name-need), 320px); }
+  html .sr-filters.rb-read .field:has(> .name-in-need) { max-width: 100%; }
+  @supports (field-sizing: content) {
+    html :is(.sr-filters, .toolbar, .mis-filter-row) > label > select, html .inline-form > label.tf > select { field-sizing: content; width: auto; max-width: 320px; }
+    html :is(.sr-filters, .mis-filter-row) > label > select { min-width: 100%; }
+    html .sr-filters > .field:has(> select) { flex-basis: auto; max-width: 320px; }
+  }
+}
+@media (min-width: 901px) {
+  html .xp-sheet :is(.toolbar, .sr-filters, .mis-filter-row) > :is(label.field, label.tf, label.mis-f):has(> :is(.name-in-need, .ms-pick)) { flex: 0 1 auto; width: auto; min-width: 152px; max-width: 100%; }
+  html .xp-sheet :is(.toolbar, .sr-filters, .mis-filter-row) > label > .name-in-need { width: clamp(152px, var(--name-need), 320px); }
+  html .xp-sheet :is(.toolbar, .sr-filters, .mis-filter-row) > label > .name-in > input { height: auto; min-height: 36px; }
+  html .xp-sheet :is(.toolbar, .sr-filters, .mis-filter-row) > label .name-in-full { padding-block: 5px !important; }
+  /* the name has 320 px, beside the box's own Open link */
+  html .xp-sheet :is(.toolbar, .sr-filters, .mis-filter-row) > label > .ms-pick > .ms-sel.ms-long { flex: 0 1 320px; width: 320px; min-width: 240px; max-width: 320px; }
+  html .xp-sheet :is(.toolbar, .sr-filters, .mis-filter-row) > label > .ms-pick > .ms-sel.ms-long > select { height: auto; min-height: 36px; }
+  html .xp-sheet :is(.toolbar, .sr-filters, .mis-filter-row) > label .ms-sel-text { padding-block: 5px !important; }
+  @supports (field-sizing: content) {
+    html .xp-sheet :is(.toolbar, .sr-filters, .mis-filter-row) > :is(label.field, label.tf, label.mis-f):has(> select) { flex: 0 1 auto; width: auto; min-width: 152px; max-width: 320px; }
+    html .xp-sheet :is(.toolbar, .sr-filters, .mis-filter-row) > label > select { width: auto !important; min-width: 100%; max-width: 320px; field-sizing: content; }
+  }
+}
+/* on a phone two filter boxes stand side by side; the one whose value needs more room takes the row to itself */
+@media (max-width: 760px) {
+  html :is(.sr-filters, .toolbar, .mis-filter-row, .inline-form) > label:is(.field, .tf, .mis-f):has(> .name-in-need) { min-width: min-content; max-width: 100%; }
+  html :is(.sr-filters, .toolbar, .mis-filter-row, .inline-form) > label > .name-in-need { min-width: min(var(--name-need), calc(100vw - 72px)); }
+  @supports (field-sizing: content) {
+    html :is(.sr-filters, .toolbar, .mis-filter-row, .inline-form) > label:is(.field, .tf, .mis-f):has(> select) { min-width: min-content; max-width: 100%; }
+    html :is(.sr-filters, .toolbar, .mis-filter-row, .inline-form) > label:is(.field, .tf, .mis-f) > select { field-sizing: content; width: auto; min-width: 100%; max-width: calc(100vw - 72px); }
+  }
+}
