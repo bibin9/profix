@@ -340,6 +340,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     ] },
     { title: 'Drill down', clicks: [
       { do: 'Click a bar or a row.', see: 'The invoice lines behind it, with the filter kept. Back returns to the report you came from.' },
+      { do: 'In Gross profit heatmap, choose Branches or Categories.', see: 'Gross profit of every month, from the first month with sales to the last. Items with no category are under Not set: click Show these items to find them.' },
       { do: 'Click Export.', see: 'The full filtered result, with the period, filters and definitions.' },
     ] },
   ], mistakes: ['Margin is gross profit ÷ net sales; markup is gross profit ÷ cost. They are different numbers.', 'Lines whose goods have not left stock yet have no cost, so they are kept out of the margin and listed as Not costed yet.'], tips: ['Cost is the cost posted when the goods left stock, never today\'s purchase price.', 'Reports marked needs data show what the books are missing instead of figures.'] },

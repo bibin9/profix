@@ -240,6 +240,14 @@ export function monthsBetween(from: string, to: string): string[] {
   return out
 }
 
+/** 31 Dec: the months a table or chart by month shows: from the first month with a record to the last, so a long period does not
+ *  open on a row of empty months with the figures out of sight. A month in between without any stays, as a gap. With no record
+ *  at all, the last twelve months of the period. */
+export function monthsWithRecords(found: Iterable<string>, from: string, to: string): string[] {
+  const a = from.slice(0, 7), b = to.slice(0, 7), ms = [...found].filter(m => m >= a && m <= b).sort()
+  return ms.length ? monthsBetween(ms[0]!, ms.at(-1)!) : monthsBetween(from, to).slice(-12)
+}
+
 /* ---------- customers: new or returning ---------- */
 /** A customer is new in a period when their first invoice in these books falls inside it; returning when they bought before it. */
 export function firstPurchase(lines: ProfitLine[]): Map<string, string> {

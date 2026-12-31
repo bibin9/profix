@@ -269,6 +269,12 @@ export const SCREENS_AR: Record<string, string> = {
   "Colour": "اللون",
   "GMROI = gross profit ÷ average stock at cost. Average stock is the mean of the stock value on the first day and at each month end in the period, at the cost the books used on each date. Above 1 means each dirham of stock returned more than a dirham of gross profit.": "العائد على المخزون = إجمالي الربح ÷ متوسط المخزون بالتكلفة. متوسط المخزون هو متوسط قيمة المخزون في اليوم الأول وفي نهاية كل شهر من الفترة، بالتكلفة التي استخدمتها الدفاتر في كل تاريخ. أكثر من 1 يعني أن كل درهم من المخزون حقق أكثر من درهم من إجمالي الربح.",
   "Darker = more gross profit. Losses have a dashed red outline and a minus sign. Blank = no sales.": "الأغمق = إجمالي ربح أكبر. الخسائر لها إطار أحمر متقطع وعلامة سالب. الفارغ = لا مبيعات.",
+  "No sales in this period.": "لا توجد مبيعات في هذه الفترة.",
+  "Not set = items with no category. Give each item its category in Items to split them.": "غير محدد = أصناف بلا فئة. حدّد فئة كل صنف في الأصناف لتقسيمها.",
+  "Show these items": "عرض هذه الأصناف",
+  "Amounts in {currency}.": "المبالغ بعملة {currency}.",
+  "The percentage is the gross margin. Blank = no sales.": "النسبة هي هامش الربح الإجمالي. الفارغ = لا مبيعات.",
+  "More gross profit": "إجمالي ربح أكبر",
 }
 
 /** Count words with their Arabic dual and plurals, for tCount in i18n.ts: one (1), two (2), few (3 to 10) and many (11 and up). */
