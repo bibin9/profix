@@ -16,8 +16,9 @@ export interface ScreenHelp { purpose: string; steps: { title: string; clicks: C
 
 const reportSteps = (extra: Click[] = []): ScreenHelp['steps'] => [
   { title: 'Read the report', clicks: [
-    { do: 'Choose Branch and Warehouse at the top to narrow it to one location, or keep "All branches".' },
-    { do: 'Set the date range or "as of" date if the report has one. Period has quick ranges; choose Custom dates for any From and To.' },
+    { do: 'Set the date range or "as of" date at the top, if the report has one.' },
+    { do: 'Click Filters, beside the dates, for everything else you can narrow the report by. Click it again to close them.', see: 'The button shows how many are in use, such as Filters (2). They stay set while closed.' },
+    { do: 'Under Filters, choose Branch and Warehouse for one location. Period has quick ranges; choose Custom dates for any From and To.' },
     { do: 'Click a column heading to sort by it. Click a code (such as LED-12 or INV-0005) to open that record.' },
     ...extra,
   ] },
@@ -26,7 +27,7 @@ const reportSteps = (extra: Click[] = []): ScreenHelp['steps'] => [
     { do: 'Click Save view to keep these filters under a name; it appears in the Reports menu under Saved views.' },
     { do: 'Click Preview, above the page, to see the report on paper. Columns there leaves out the columns you do not need.', see: 'Each record is on one row. Empty columns are left out already, and a wide report turns the page sideways.' },
     { do: 'Click Print to print it, or Export and choose Excel, PDF, CSV or HTML.' },
-    { do: 'Click Full screen to give the report the whole window. Exit full screen, or Esc, brings the menus back.' },
+    { do: 'The menus fold away by themselves when a report opens. Click Show the menus, in the corner, to bring them back.', see: 'Full screen, above the report, uses the whole display. Esc ends it.' },
   ] },
   { title: 'Send it by email', clicks: [
     { do: 'Click Email, above the page.' },
@@ -249,7 +250,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     ] },
     { title: 'Read a report from the library', clicks: [
       { do: 'Open the report from Report Library.', see: 'It opens on its figures, not on the steps.' },
-      { do: 'Set From and To, or type in a box above the figures, such as Customer, Supplier, Item, Brand or Salesman. On a phone, tap Filters first.', see: 'The figures follow. Any part of the name finds it.' },
+      { do: 'Set From and To. For Customer, Supplier, Item, Brand or Salesman, click Filters and type in its box.', see: 'The figures follow. Any part of the name finds it.' },
       { do: 'To change its columns or grouping, click Steps at the side.' },
     ] },
     { title: 'Show the top ones or compare with last year', clicks: [
@@ -269,10 +270,10 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   ] },
   'reports:sales-reports': { purpose: 'Every sales report on one screen, as in the old ERP: all types, cash, card and credit sales (POS and direct), customer, salesman, category, department, item, brand and group wise, month wise reports, customer sales trend, profit and pending enquiries.', steps: [
     { title: 'Run a report', clicks: [
-      { do: 'Pick a report in the list on the left, for example Salesman + Item Wise.' },
+      { do: 'Click Reports, at the start of the bar, and pick one, for example Salesman + Item Wise.', see: 'The list closes and the report takes the page.' },
       { do: 'Choose Summary for totals per group, or Detailed to see every invoice line under its group.' },
       { do: 'Set From and To dates. For a month wise report pick the years and tick the months instead.' },
-      { do: 'Narrow it with Transaction code (POS or SI), Doc no, Customer name, Salesman, Item name, Department, Category or Brand.' },
+      { do: 'Click Filters to narrow it with Transaction code (POS or SI), Doc no, Customer name, Salesman, Item name, Department, Category or Brand.' },
     ] },
     { title: 'Open the invoices behind a total', clicks: [
       { do: 'Click a line, such as a customer or a day, or the total above the table.', see: 'The invoices behind it open full screen, with their total.' },
@@ -298,19 +299,21 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   ], terms: ['Gross margin'] },
   'reports:report-explorer': { purpose: 'Only reports, with no charts or dashboards. The reports are in folders on the left and the chosen report fills the page. Look at it on paper first, then save it as PDF, Excel, CSV or HTML.', steps: [
     { title: 'Open a report', clicks: [
-      { do: 'Click a folder, such as Sales, to open it, then click a report.', see: 'The report on the page, with its filters above it.' },
+      { do: 'Click a folder, such as Sales, to open it, then click a report.', see: 'The report fills the window. The folders and the menus fold away.' },
       { do: 'Or type in Search reports, for example overdue or margin.', see: 'Every report that matches, whatever its folder.' },
-      { do: 'Click Hide the folders to give the report the whole width. Show the folders brings them back.' },
+      { do: 'Click Reports, beside the title, to bring the folders back and pick another.' },
+      { do: 'Click Filters, beside the dates, for everything else you can narrow the report by. Click it again to close them.', see: 'The button shows how many are in use, such as Filters (2). They stay set while closed.' },
       { do: 'On a sales report, such as Item Wise or Salesman Reports, click Sales Profitability beside Preview.', see: 'Gross profit and margin % for the same dates, on the same page. Back returns to the report. Only roles that may see cost have the button.' },
     ] },
     { title: 'Preview and export', clicks: [
-      { do: 'Set the filters, then click Preview.', see: 'The report as it will print, with your company name, the period and the total.' },
+      { do: 'Set the dates and filters, then click Preview.', see: 'The report as it will print, with your company name, the period and the total.' },
       { do: 'Click Columns to leave a column out or bring one back.', see: 'Empty columns are left out already. Your choice is kept for this report, for its PDF and its print.' },
       { do: 'Click PDF, Excel, CSV, HTML or Print at the bottom.', see: 'The file is saved to your device, or the print window opens. A wide report turns the page sideways, one record to a row.' },
       { do: 'Or click Print, or Export and pick a format, without the preview.' },
     ] },
     { title: 'Full screen', clicks: [
-      { do: 'Click Full screen, above the report.', see: 'The menus and the folders fold away and the report takes the whole window. Reports brings the folders back.' },
+      { do: 'Click Show the menus, in the corner, to bring the menus back while you read a report.' },
+      { do: 'Click Full screen, above the report.', see: 'The report takes the whole display.' },
       { do: 'Click Exit full screen, or press Esc, to go back.' },
     ] },
     { title: 'Send it on WhatsApp', clicks: [
@@ -343,8 +346,8 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   ], tips: ['A figure the books cannot support shows Not available, never zero.', 'It needs view access to Finance.'] },
   'reports:profitability': { purpose: 'Every profitability report in one workspace: profit and loss, branch, item, category, brand, customer, salesperson, channel, invoice, discount, returns, below-cost sales, project, inventory economics, concentration, margin erosion, the profit bridge and what-if scenarios.', steps: [
     { title: 'Pick a report and a period', clicks: [
-      { do: 'Choose a report on the left (on a phone, from the Report list).' },
-      { do: 'Set the period, Compare with and branch. Use More filters for customer, salesperson, category, brand, item, channel or customer type.', see: 'Every filter in use is shown as a chip; Reset filters clears them.' },
+      { do: 'Click Reports, at the start of the bar, and choose one (on a phone, from the Report list).' },
+      { do: 'Set the dates. Click Filters for Period, Compare with, branch, customer, salesperson, category, brand, item, channel or customer type.', see: 'Every filter in use is shown as a chip; Reset filters clears them.' },
     ] },
     { title: 'Drill down', clicks: [
       { do: 'Click a bar or a row.', see: 'The invoice lines behind it, with the filter kept. Back returns to the report you came from.' },
@@ -939,7 +942,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   ], mistakes: ['Depositing before the cheque date: the Deposit button stays off until the date arrives.'], flows: ['pdc'], terms: ['PDC', 'Bounced cheque'] },
   'finance:statements': { purpose: 'Everything with one customer or supplier in date order, with a running balance and aging. Send it when chasing payment.', steps: [
     { title: 'Send a statement', clicks: [
-      { do: 'Choose Customers or Suppliers, then click a name.' },
+      { do: 'Choose the customer or supplier at the top. Open balances, beside it, lists who owes.' },
       { do: 'Set the dates and click Preview / PDF, or email it. Customise, on that page, changes the look and the ageing periods.' },
     ] },
   ], terms: ['Statement of account', 'Ageing'] },

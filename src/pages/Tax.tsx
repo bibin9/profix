@@ -4,7 +4,8 @@ import { AgeBucketPicker } from '../components/AgeBucketPicker'
 import { boundsKey, boundsOf } from '../lib/ageBuckets'
 import { DateSlicer } from '../components/DateSlicer'
 import { ageingLabel, companyPaper } from '../lib/paperView'
-import { SlideBar, SlideSide, useSlide } from '../components/Slide'
+import { SlideSide } from '../components/Slide'
+import { FiltersBtn, ReportFilters, useReportList } from '../components/ReportFilters'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { fileVatReturnOnServer, payVatReturnOnServer, vatReturnOnServer, openingBatchesOnServer, openingBalancesOnServer, type SVatReturn, type SOpeningBatch, corporateTaxOnServer, ctSettingsOnServer, bookCtOnServer, type SCorpTax, type SCtSettings } from '../lib/server'
 import { MasterSelect, WrapSelect } from '../components/MasterSelect'
@@ -74,7 +75,7 @@ export function StatementsPage() {
 }
 
 function DemoStatementsPage() {
-  const accounts = useSlide('profix.soa.list')
+  const accounts = useReportList()
   const { idx, openDrawer, can } = useApp()
   const t = today()
   const [kind, setKind] = useState<'customer' | 'supplier'>('customer')
@@ -104,17 +105,17 @@ function DemoStatementsPage() {
           {mail && <a className={cx('btn btn-primary', !party.email && 'btn-denied')} href={mail.href} data-testid="soa-email" onClick={e => { if (!can('finance', 'export')) e.preventDefault() }}><Mail size={16} /> Email to {party.contact}</a>}
           {mayWa && !bar && <WhatsAppButton perm={['finance', 'export']} testid="soa-wa" draft={waDraft} pdf={waPdf} />}</> : undefined} />
       {wa && mayWa && <WhatsAppSend draft={waDraft()} pdf={waPdf} onClose={() => setWa(false)} />}
-      <SlideBar testid="soa-filters"><div className="toolbar slim">
-        <div className="seg" role="tablist">{(['customer', 'supplier'] as const).map(o => <button key={o} role="tab" aria-selected={kind === o} className={kind === o ? 'on' : ''} onClick={() => { setKind(o); setPid('') }}>{o === 'customer' ? 'Customers' : 'Suppliers'}</button>)}</div>
-        <label className="tf"><span>{kind === 'customer' ? 'Customer' : 'Supplier'}</span><WrapSelect value={cur} onChange={e => setPid(e.target.value)} data-testid="soa-party" data-rec-kind={kind}>{parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</WrapSelect></label>
-        <label className="tf"><span>From</span><input type="date" value={from} onChange={e => setFrom(e.target.value)} data-testid="soa-from" /></label>
-        <label className="tf"><span>To</span><input type="date" value={to} onChange={e => setTo(e.target.value)} /></label>
-        <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} />
+      <ReportFilters testid="soa-filters" side={accounts} sideLabel="Open balances" sideTestid="soa-list"><div className="toolbar slim">
+        <label className="tf"><span>{tr(kind === 'customer' ? 'Customer' : 'Supplier')}</span><WrapSelect value={cur} onChange={e => setPid(e.target.value)} data-testid="soa-party" data-rec-kind={kind}>{parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</WrapSelect></label>
+        <label className="tf"><span>{tr('From')}</span><input type="date" value={from} onChange={e => setFrom(e.target.value)} data-testid="soa-from" /></label>
+        <label className="tf"><span>{tr('To')}</span><input type="date" value={to} onChange={e => setTo(e.target.value)} /></label>
+        <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} /><FiltersBtn />
+        <div className="seg" role="tablist">{(['customer', 'supplier'] as const).map(o => <button key={o} role="tab" aria-selected={kind === o} className={kind === o ? 'on' : ''} onClick={() => { setKind(o); setPid('') }}>{tr(o === 'customer' ? 'Customers' : 'Suppliers')}</button>)}</div>
         <AgeBucketPicker key={boundsKey(ages)} value={boundsKey(ages)} onChange={setPicked} testid="soa-age-buckets" />
-      </div></SlideBar>
-      <div className={cx('soa-layout', accounts.off && 'soa-list-off')}>
-        <SlideSide s={accounts} stack={900} label="Open balances" away="Slide the open balances away" back="Slide the open balances back" testid="soa-list"><Section title={`Open balances (${summary.length})`} className="soa-list">
-          {summary.map(x => <button key={x.p.id} className={cx('soa-pick', x.p.id === cur && 'on')} onClick={() => setPid(x.p.id)} data-testid={`soa-pick-${x.p.id}`}><span>{x.p.name}{kind === 'customer' && bouncedCount(idx.data, x.p.id) > 0 ? <small className="bad-text"> · returned cheque</small> : null}</span><b>{fmtAED(x.open)}</b>{x.overdue > 0 && <small className="bad-text">{fmtAED(x.overdue)} overdue</small>}</button>)}
+      </div></ReportFilters>
+      <div className={cx('soa-layout', accounts.off && 'list-away')}>
+        <SlideSide s={accounts} stack={900} label="Open balances" away="Slide the open balances away" back="Slide the open balances back" testid="soa-list" bare><Section title={`Open balances (${summary.length})`} className="soa-list">
+          {summary.map(x => <button key={x.p.id} className={cx('soa-pick', x.p.id === cur && 'on')} onClick={() => { setPid(x.p.id); accounts.picked() }} data-testid={`soa-pick-${x.p.id}`}><span>{x.p.name}{kind === 'customer' && bouncedCount(idx.data, x.p.id) > 0 ? <small className="bad-text"> · returned cheque</small> : null}</span><b>{fmtAED(x.open)}</b>{x.overdue > 0 && <small className="bad-text">{fmtAED(x.overdue)} overdue</small>}</button>)}
         </Section></SlideSide>
         {s && party ? <div>
           <div className="soa-head card">

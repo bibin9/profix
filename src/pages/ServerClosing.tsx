@@ -1,4 +1,5 @@
-import { SlideBar, SlideSide, useSlide } from '../components/Slide'
+import { SlideSide } from '../components/Slide'
+import { FiltersBtn, ReportFilters, useReportList } from '../components/ReportFilters'
 import { DateSlicer } from '../components/DateSlicer'
 import { useEffect, useState } from 'react'
 import { AlertTriangle, Ban, BellRing, CalendarCheck, CheckCircle2, Lock, Mail, MessageCircle, Send, Unlock, Users, Wallet, Eye } from 'lucide-react'
@@ -40,7 +41,7 @@ const lastMonth = () => addDays(`${today().slice(0, 7)}-01`, -1).slice(0, 7)
 
 /* ---------------- statements of account ---------------- */
 export function ServerStatementsPage() {
-  const accounts = useSlide('profix.soa.list')
+  const accounts = useReportList()
   const { idx, can } = useApp()
   const t = today()
   const [kind, setKind] = useState<'customer' | 'supplier'>('customer')
@@ -88,19 +89,19 @@ export function ServerStatementsPage() {
           {mayWa && !bar && <WhatsAppButton perm={['finance', 'export']} testid="soa-wa" draft={waDraft} pdf={waPdf} />}</> : undefined} />
       {wa && mayWa && <WhatsAppSend draft={waDraft()} pdf={waPdf} onClose={() => setWa(false)} />}
       {err && <p className="banner warn small">{err}</p>}
-      <SlideBar testid="soa-filters"><div className="toolbar slim">
-        <div className="seg" role="tablist">{(['customer', 'supplier'] as const).map(o => <button key={o} role="tab" aria-selected={kind === o} className={kind === o ? 'on' : ''} onClick={() => { setKind(o); setPid('') }}>{o === 'customer' ? 'Customers' : 'Suppliers'}</button>)}</div>
-        <label className="tf"><span>{kind === 'customer' ? 'Customer' : 'Supplier'}</span><WrapSelect value={cur} onChange={e => setPid(e.target.value)} data-testid="soa-party" data-rec-kind={kind}>{parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</WrapSelect></label>
-        <label className="tf"><span>From</span><input type="date" value={from} onChange={e => setFrom(e.target.value)} data-testid="soa-from" /></label>
-        <label className="tf"><span>To</span><input type="date" value={to} onChange={e => setTo(e.target.value)} /></label>
-        <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} />
+      <ReportFilters testid="soa-filters" side={accounts} sideLabel="Open balances" sideTestid="soa-list"><div className="toolbar slim">
+        <label className="tf"><span>{tr(kind === 'customer' ? 'Customer' : 'Supplier')}</span><WrapSelect value={cur} onChange={e => setPid(e.target.value)} data-testid="soa-party" data-rec-kind={kind}>{parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</WrapSelect></label>
+        <label className="tf"><span>{tr('From')}</span><input type="date" value={from} onChange={e => setFrom(e.target.value)} data-testid="soa-from" /></label>
+        <label className="tf"><span>{tr('To')}</span><input type="date" value={to} onChange={e => setTo(e.target.value)} /></label>
+        <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} /><FiltersBtn />
+        <div className="seg" role="tablist">{(['customer', 'supplier'] as const).map(o => <button key={o} role="tab" aria-selected={kind === o} className={kind === o ? 'on' : ''} onClick={() => { setKind(o); setPid('') }}>{tr(o === 'customer' ? 'Customers' : 'Suppliers')}</button>)}</div>
         {foreign && <div className="seg" role="tablist" data-testid="soa-view">{(['base', 'currency'] as const).map(o => <button key={o} role="tab" aria-selected={view === o} className={view === o ? 'on' : ''} onClick={() => setView(o)} data-testid={`soa-view-${o}`}>{o === 'base' ? `In ${cst?.base ?? 'base'}` : 'By currency'}</button>)}</div>}
-        {foreign && view === 'currency' && <label className="tf"><span>Currency</span><select value={curF} onChange={e => setCurF(e.target.value)} data-testid="soa-currency"><option value="">{tr('All currencies')}</option>{[...new Set([cst!.base, ...cst!.outstandingByCurrency.map(o => o.currency), ...cst!.entries.map(e => e.currency), ...(curF ? [curF] : [])])].map(c => <option key={c} value={c}>{c}</option>)}</select></label>}
+        {foreign && view === 'currency' && <label className="tf"><span>{tr('Currency')}</span><select value={curF} onChange={e => setCurF(e.target.value)} data-testid="soa-currency"><option value="">{tr('All currencies')}</option>{[...new Set([cst!.base, ...cst!.outstandingByCurrency.map(o => o.currency), ...cst!.entries.map(e => e.currency), ...(curF ? [curF] : [])])].map(c => <option key={c} value={c}>{c}</option>)}</select></label>}
         <AgeBucketPicker key={boundsKey(ages)} value={boundsKey(ages)} onChange={setPicked} testid="soa-age-buckets" />
-      </div></SlideBar>
-      <div className={cx('soa-layout', accounts.off && 'soa-list-off')}>
-        <SlideSide s={accounts} stack={900} label="Open balances" away="Slide the open balances away" back="Slide the open balances back" testid="soa-list"><Section title={`Open balances (${list.length})`} className="soa-list">
-          {list.map(x => <button key={x.partyId} className={cx('soa-pick', x.partyId === cur && 'on')} onClick={() => setPid(x.partyId)} data-testid={`soa-pick-${x.partyId}`}><span>{x.name}</span><b>{fmtAED(n(x.open))}</b>{n(x.overdue) > 0 && <small className="bad-text">{fmtAED(n(x.overdue))} overdue</small>}</button>)}
+      </div></ReportFilters>
+      <div className={cx('soa-layout', accounts.off && 'list-away')}>
+        <SlideSide s={accounts} stack={900} label="Open balances" away="Slide the open balances away" back="Slide the open balances back" testid="soa-list" bare><Section title={`Open balances (${list.length})`} className="soa-list">
+          {list.map(x => <button key={x.partyId} className={cx('soa-pick', x.partyId === cur && 'on')} onClick={() => { setPid(x.partyId); accounts.picked() }} data-testid={`soa-pick-${x.partyId}`}><span>{x.name}</span><b>{fmtAED(n(x.open))}</b>{n(x.overdue) > 0 && <small className="bad-text">{fmtAED(n(x.overdue))} overdue</small>}</button>)}
         </Section></SlideSide>
         {st ? <div>
           <div className="soa-head card">
@@ -138,18 +139,18 @@ export function ServerMonthlyAgeingPage() {
   return (
     <div>
       <PageHeader title="Monthly Ageing" subtitle={<span className="muted">What is still open, split by the month each {kind === 'customer' ? 'invoice' : 'bill'} was raised, with the overdue part. Click a row for the {kind}'s details and statement.</span>} />
+      <ReportFilters testid="ma-bar"><div className="toolbar slim">
+        <div className="seg" role="tablist">{(['customer', 'supplier'] as const).map(o => <button key={o} role="tab" aria-selected={kind === o} className={kind === o ? 'on' : ''} onClick={() => setKind(o)} data-testid={`ma-${o}`}>{tr(o === 'customer' ? 'Receivables' : 'Payables')}</button>)}</div>
+        <label className="tf"><span>{tr('As of')}</span><input type="date" value={asOf} onChange={e => setAsOf(e.target.value)} /></label>
+        <DateSlicer from={asOf} onChange={setAsOf} /><FiltersBtn />
+        <label className="tf"><span>{tr('Months')}</span><select value={months} onChange={e => setMonths(Number(e.target.value))} data-dflt="6" data-testid="ma-months">{[3, 6, 12].map(x => <option key={x} value={x}>{x}</option>)}</select></label>
+      </div></ReportFilters>
       {tot && cols.length > 0 && <div className="kpis kpis-4">
         <Kpi label={kind === 'customer' ? 'Receivable' : 'Payable'} value={fmtAEDShort(n(tot.total))} sub={`${rows.length} ${kind}s with a balance`} icon={<Wallet size={18} />} />
         <Kpi label="Overdue" value={fmtAEDShort(n(tot.overdue))} sub={n(tot.total) ? `${(n(tot.overdue) / n(tot.total) * 100).toFixed(0)}% of the balance` : ''} tone={n(tot.overdue) ? 'amber' : 'green'} icon={<AlertTriangle size={18} />} />
         <Kpi label={`From ${label(cols[0]!)}`} value={fmtAEDShort(n(tot.byMonth[0]))} sub="This month's documents" tone="blue" icon={<CalendarCheck size={18} />} />
         <Kpi label={`Older than ${label(cols[cols.length - 1]!)}`} value={fmtAEDShort(n(tot.older))} sub="Chase or provide for these" tone={n(tot.older) ? 'red' : 'green'} icon={<AlertTriangle size={18} />} />
       </div>}
-      <div className="toolbar slim">
-        <div className="seg" role="tablist">{(['customer', 'supplier'] as const).map(o => <button key={o} role="tab" aria-selected={kind === o} className={kind === o ? 'on' : ''} onClick={() => setKind(o)} data-testid={`ma-${o}`}>{o === 'customer' ? 'Receivables' : 'Payables'}</button>)}</div>
-        <label className="tf"><span>As of</span><input type="date" value={asOf} onChange={e => setAsOf(e.target.value)} /></label>
-        <DateSlicer from={asOf} onChange={setAsOf} />
-        <label className="tf"><span>Months</span><select value={months} onChange={e => setMonths(Number(e.target.value))} data-testid="ma-months">{[3, 6, 12].map(x => <option key={x} value={x}>{x}</option>)}</select></label>
-      </div>
       <div className="card table-card" data-testid="ma-table"><DataTable tools searchScope caption="Monthly Ageing" rows={rows} onRowClick={x => openDrawer({ kind: 'party', type: kind === 'customer' ? 'customers' : 'suppliers', id: String(x._id) })} empty={r === undefined ? 'Loading…' : <EmptyState title="Nothing open">Every {kind === 'customer' ? 'invoice' : 'bill'} is settled.</EmptyState>}
         cols={[{ key: 'name', label: kind === 'customer' ? 'Customer' : 'Supplier', sticky: true }, { key: 'terms', label: 'Terms' }, ...cols.map(c => ({ key: c, label: label(c), type: 'aed' as const, total: true })), { key: 'older', label: 'Older', type: 'aed', total: true }, { key: 'total', label: 'Total', type: 'aed', total: true }, { key: 'overdue', label: 'Of which overdue', type: 'aed', total: true }, { key: 'docs', label: 'Documents', type: 'num' }]} /></div>
     </div>

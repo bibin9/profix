@@ -6,7 +6,7 @@
 import { NO } from '../lib/noName'
 import { costRestricted } from '../lib/costAccess'
 import { emptyAgg, marginOf, profitLines, total as totalProfit, type Agg, type ProfitLine } from '../reports/mis/profit'
-import { SlideBar } from '../components/Slide'
+import { FiltersBtn, ReportFilters } from '../components/ReportFilters'
 import { DateSlicer } from '../components/DateSlicer'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { BookOpen, Printer, Receipt, Scale, TrendingUp, Wallet } from 'lucide-react'
@@ -271,17 +271,10 @@ function RegisterView({ side, type, mine, from, to, setFrom, setTo }: { side: Re
         ? 'Every enquiry, quotation, order, delivery note, invoice, return and receipt in the period on one page, with where each came from and what followed. Click a number to open it; open it in a new tab with the middle button.'
         : 'Every material request, RFQ, order, goods receipt, bill, return, landed cost and payment in the period on one page, with where each came from and what followed. Click a number to open it; open it in a new tab with the middle button.'}</span>}
         actions={exportBtn} />
-      {r && prices && <div className={cx('kpis', profit ? 'reg-kpis-5' : 'kpis-4')} data-testid="reg-kpis">
-        <Kpi label="Documents" value={String(rows.length)} sub={type ? t(typeLabel) : tCount(types.filter(x => x.count).length, 'type', 'types')} icon={<BookOpen size={18} />} />
-        <Kpi label="Net" value={type ? fmtAEDShort(money2('net')) : '—'} sub={type ? t('Before VAT') : t('Pick a type for its totals')} icon={<Receipt size={18} />} />
-        {profit && <Kpi testid="reg-kpi-profit" label="Gross profit" value={fmtAEDShort(all.gp)} sub={marginOf(all) === null ? t('Before VAT') : tf('{pct} margin', { pct: pctText(marginOf(all)) })} tone={all.gp < -0.004 ? 'red' : 'green'} icon={<TrendingUp size={18} />} />}
-        <Kpi label="VAT" value={type ? fmtAEDShort(money2('vat')) : '—'} sub={type ? t('On these documents') : t('Totals by type are below')} icon={<Scale size={18} />} />
-        <Kpi label="Balance" value={type ? fmtAEDShort(money2('balance')) : '—'} sub={type ? (side === 'sales' ? t('Still to receive or apply') : t('Still to pay or apply')) : t('Totals by type are below')} tone={type && money2('balance') ? 'amber' : 'green'} icon={<Wallet size={18} />} />
-      </div>}
-      <SlideBar testid="reg-bar"><div className="toolbar slim" data-testid="reg-filters">
+      <ReportFilters testid="reg-bar"><div className="toolbar slim" data-testid="reg-filters">
         <label className="tf"><span>{t('From')}</span><input type="date" value={from} onChange={e => setFrom(e.target.value || from)} data-testid="reg-from" /></label>
         <label className="tf"><span>{t('To')}</span><input type="date" value={to} onChange={e => setTo(e.target.value || to)} data-testid="reg-to" /></label>
-        <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} />
+        <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} /><FiltersBtn />
         <label className="tf"><span>{t(side === 'sales' ? 'Customer' : 'Supplier')}</span><WrapSelect value={party} onChange={e => setParty(e.target.value)} data-testid="reg-party" data-rec-kind={side === 'sales' ? 'customer' : 'supplier'}><option value="">{side === 'sales' ? t('All customers') : t('All suppliers')}</option>{parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</WrapSelect></label>
         <label className="tf"><span>{t('Branch')}</span><select value={branch} onChange={e => { setBranch(e.target.value); setWh('') }} data-testid="reg-branch"><option value="">{t('All my branches')}</option>{branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
         <label className="tf"><span>{t('Warehouse')}</span><select value={wh} onChange={e => setWh(e.target.value)} data-testid="reg-wh"><option value="">{t('All warehouses')}</option>{whs.filter(w => !branch || w.branchId === branch).map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
@@ -293,7 +286,14 @@ function RegisterView({ side, type, mine, from, to, setFrom, setTo }: { side: Re
         {prices && <label className="tf"><span>{t('Amount to')}</span><input type="number" min="0" inputMode="decimal" value={max} onChange={e => setMax(e.target.value)} style={{ width: 110 }} data-testid="reg-max" /></label>}
         <label className="tf"><span>{t('Search')}</span><input value={text} onChange={e => setText(e.target.value)} placeholder={t('Any part of a number, name or reference')} data-testid="reg-search" /></label>
         <div className="seg" role="tablist">{([[false, 'Summary'], [true, 'By line']] as const).map(([v, l]) => <button key={l} role="tab" aria-selected={detail === v} className={detail === v ? 'on' : ''} onClick={() => setDetail(v)} data-testid={`reg-${v ? 'lines' : 'summary'}`}>{t(l)}</button>)}</div>
-      </div></SlideBar>
+      </div></ReportFilters>
+      {r && prices && <div className={cx('kpis', profit ? 'reg-kpis-5' : 'kpis-4')} data-testid="reg-kpis">
+        <Kpi label="Documents" value={String(rows.length)} sub={type ? t(typeLabel) : tCount(types.filter(x => x.count).length, 'type', 'types')} icon={<BookOpen size={18} />} />
+        <Kpi label="Net" value={type ? fmtAEDShort(money2('net')) : '—'} sub={type ? t('Before VAT') : t('Pick a type for its totals')} icon={<Receipt size={18} />} />
+        {profit && <Kpi testid="reg-kpi-profit" label="Gross profit" value={fmtAEDShort(all.gp)} sub={marginOf(all) === null ? t('Before VAT') : tf('{pct} margin', { pct: pctText(marginOf(all)) })} tone={all.gp < -0.004 ? 'red' : 'green'} icon={<TrendingUp size={18} />} />}
+        <Kpi label="VAT" value={type ? fmtAEDShort(money2('vat')) : '—'} sub={type ? t('On these documents') : t('Totals by type are below')} icon={<Scale size={18} />} />
+        <Kpi label="Balance" value={type ? fmtAEDShort(money2('balance')) : '—'} sub={type ? (side === 'sales' ? t('Still to receive or apply') : t('Still to pay or apply')) : t('Totals by type are below')} tone={type && money2('balance') ? 'amber' : 'green'} icon={<Wallet size={18} />} />
+      </div>}
       {err && <p className="field-error" data-testid="reg-error">{err}</p>}
       {r?.truncated && <p className="muted small" data-testid="reg-truncated">{t('Only the latest 5,000 documents are listed. Narrow the dates or filters to see the rest.')}</p>}
       {profit && later > 0 && <p className="muted small" data-testid="reg-uncosted">{tf('{n} not costed yet: the goods have not gone out, so these sales are left out of gross profit and margin.', { n: tCount(later, 'document', 'documents') })}</p>}

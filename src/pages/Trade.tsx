@@ -1,3 +1,4 @@
+import { FiltersBtn, ReportFilters } from '../components/ReportFilters'
 import { DateSpan } from '../components/DateSpan'
 import { inSpan } from '../lib/customPeriod'
 import { NO } from '../lib/noName'
@@ -227,18 +228,18 @@ export function SalesmanReportsPage() {
     <div>
       <PageHeader title="Salesman Reports" subtitle={<><ScopeBadge /> <span className="muted">Sales, margin, target, collections and overdue by the salesman tagged on each invoice.</span></>}
         actions={<><SalesProfitBtn view="salesman" from={from} to={to} where={sm === 'all' || sm === UNTAGGED ? [] : [{ field: 'salesmanId', value: sm, label: name(sm) }]} />{exportBtn}</>} />
+      <ReportFilters testid="smr-bar"><div className="toolbar slim">
+        <div className="seg" role="tablist">{(['Summary', 'By customer', 'By item', 'By month', 'Invoices'] as SmTab[]).map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)} data-testid={`smr-tab-${o}`}>{tStatus(o)}</button>)}</div>
+        <label className="tf"><span>{tx('From')}</span><input type="date" value={from} onChange={e => setFrom(e.target.value)} /></label>
+        <label className="tf"><span>{tx('To')}</span><input type="date" value={to} onChange={e => setTo(e.target.value)} /></label>
+        <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} /><FiltersBtn />
+        <label className="tf"><span>{tx('Salesman')}</span><select value={sm} onChange={e => setSm(e.target.value)} data-testid="smr-salesman"><option value="all">{tx('All salesmen')}</option>{salesmenOf(d).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}<option value={UNTAGGED}>{t(NO.salesman)}</option></select></label>
+      </div></ReportFilters>
       <div className="kpis kpis-4">
         <Kpi label="Net sales" value={fmtAEDShort(tot.net)} sub={`${fmtRange(from, to)}`} icon={<TrendingUp size={18} />} />
         <Kpi label="Gross margin" testid="smr-margin" value={hidden ? t(RESTRICTED) : tot.net && !tot.costed ? '—' : fmtAEDShort(tot.margin)} sub={hidden ? t('Not shown for your role') : !tot.net ? '' : !tot.costed ? t('Not costed yet') : waiting > 0.005 ? tf('{p}% of costed sales · {a} not costed yet', { p: (tot.margin / tot.costed * 100).toFixed(1), a: fmtAEDShort(waiting) }) : tf('{n}% of sales', { n: (tot.margin / tot.net * 100).toFixed(1) })} tone="blue" icon={<CircleDollarSign size={18} />} />
         <Kpi label="Tagged to a salesman" value={tot.net ? `${(tagged / tot.net * 100).toFixed(0)}%` : '—'} sub={`${fmtAEDShort(tot.net - tagged)} not tagged`} tone="navy" icon={<Users size={18} />} />
         <Kpi label="Overdue on their accounts" value={fmtAEDShort(tot.overdue)} sub="Past due date, still unpaid" tone={tot.overdue ? 'amber' : 'green'} icon={<AlertTriangle size={18} />} />
-      </div>
-      <div className="toolbar slim">
-        <div className="seg" role="tablist">{(['Summary', 'By customer', 'By item', 'By month', 'Invoices'] as SmTab[]).map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)} data-testid={`smr-tab-${o}`}>{tStatus(o)}</button>)}</div>
-        <label className="tf"><span>Salesman</span><select value={sm} onChange={e => setSm(e.target.value)} data-testid="smr-salesman"><option value="all">All salesmen</option>{salesmenOf(d).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}<option value={UNTAGGED}>{t(NO.salesman)}</option></select></label>
-        <label className="tf"><span>From</span><input type="date" value={from} onChange={e => setFrom(e.target.value)} /></label>
-        <label className="tf"><span>To</span><input type="date" value={to} onChange={e => setTo(e.target.value)} /></label>
-        <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} />
       </div>
       {hidden && tab === 'Summary' && <p className="rv-restricted muted" role="note" data-testid="smr-restricted">{t(RESTRICTED)}: {t(RESTRICTED_NOTE)}</p>}
       <div className="card table-card" data-testid="smr-table"><DataTable rows={rows} cols={cols} onRowClick={tab === 'Invoices' ? r => openDrawer({ kind: 'invoice', id: r._id }) : undefined} empty={<EmptyState title="No sales in this period">Widen the dates or choose all salesmen.</EmptyState>} /></div>
@@ -267,13 +268,14 @@ export function LastRatesPage({ kind }: { kind: 'customer' | 'supplier' }) {
   return (
     <div>
       <PageHeader title={kind === 'customer' ? 'Customer Last Rates' : 'Supplier Last Rates'} subtitle={<span className="muted">{kind === 'customer' ? 'The last price each customer paid for each item (net, after discount), the price before that, and today\'s list price. The same rate shows on a new sales order line.' : 'The last rate each supplier charged for each item, the rate before that, and today\'s average cost. The same rate is filled in on a new purchase order.'}</span>} />
-      <div className="toolbar slim">
-        <label className="tf"><span>{kind === 'customer' ? 'Customer' : 'Supplier'}</span><MasterSelect kind={kind} value={party} onChange={setParty} testid="lr-party"><option value="">{tx('All')}</option>{parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</MasterSelect></label>
-        <label className="tf"><span>Item</span><WrapSelect value={sku} onChange={e => setSku(e.target.value)} data-testid="lr-item" data-rec-kind="item"><option value="">{tx('All items')}</option>{d.items.filter(i => !i.hasVariants).map(i => <option key={i.sku} value={i.sku}>{i.sku} · {i.name}</option>)}</WrapSelect></label>
+      <ReportFilters testid="lr-bar"><div className="toolbar slim">
         <DateSpan from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} testid="lr" />
         <label className="list-search"><Search size={15} aria-hidden /><input value={q} onChange={e => setQ(e.target.value)} placeholder={tAttr('Filter…')} aria-label={tAttr('Filter last rates')} /></label>
         <span className="chips-count">{tCount(rows.length, 'rate', 'rates')}</span>
-      </div>
+        <FiltersBtn />
+        <label className="tf"><span>{tx(kind === 'customer' ? 'Customer' : 'Supplier')}</span><MasterSelect kind={kind} value={party} onChange={setParty} testid="lr-party"><option value="">{tx('All')}</option>{parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</MasterSelect></label>
+        <label className="tf"><span>{tx('Item')}</span><WrapSelect value={sku} onChange={e => setSku(e.target.value)} data-testid="lr-item" data-rec-kind="item"><option value="">{tx('All items')}</option>{d.items.filter(i => !i.hasVariants).map(i => <option key={i.sku} value={i.sku}>{i.sku} · {i.name}</option>)}</WrapSelect></label>
+      </div></ReportFilters>
       <div className="card table-card" data-testid="lr-table"><DataTable rows={rows} onRowClick={r => { if (r.docId) openDrawer(kind === 'customer' ? { kind: 'invoice', id: r.docId } : { kind: 'po', id: r.docId }) }}
         cols={[{ key: 'party', label: kind === 'customer' ? 'Customer' : 'Supplier' }, { key: 'sku', label: 'SKU' }, { key: 'item', label: 'Item' }, { key: 'date', label: 'Last date', type: 'date' }, { key: 'rate', label: 'Last rate', type: 'aed' },
           ...(kind === 'customer' ? [{ key: 'disc', label: 'Disc %', type: 'num' as const }] : []), { key: 'qty', label: 'Qty', type: 'qty' }, { key: 'doc', label: kind === 'customer' ? 'Invoice' : 'PO' }, { key: 'prev', label: 'Previous rate', type: 'aed' },
@@ -408,17 +410,17 @@ function DemoMonthlyAgeingPage() {
   return (
     <div>
       <PageHeader title="Monthly Ageing" subtitle={<><ScopeBadge /> <span className="muted">What is still open, split by the month each {kind === 'customer' ? 'invoice' : 'bill'} was raised, with the overdue part. Click a row for the {kind}'s details and statement.</span></>} />
+      <ReportFilters testid="ma-bar"><div className="toolbar slim">
+        <div className="seg" role="tablist">{(['customer', 'supplier'] as const).map(o => <button key={o} role="tab" aria-selected={kind === o} className={kind === o ? 'on' : ''} onClick={() => setKind(o)} data-testid={`ma-${o}`}>{tx(o === 'customer' ? 'Receivables' : 'Payables')}</button>)}</div>
+        <label className="tf"><span>{tx('As of')}</span><input type="date" value={asOf} onChange={e => setAsOf(e.target.value)} /></label>
+        <DateSlicer from={asOf} onChange={setAsOf} /><FiltersBtn />
+        <label className="tf"><span>{tx('Months')}</span><select value={months} onChange={e => setMonths(Number(e.target.value))} data-dflt="6" data-testid="ma-months">{[3, 6, 12].map(n => <option key={n} value={n}>{n}</option>)}</select></label>
+      </div></ReportFilters>
       <div className="kpis kpis-4">
         <Kpi label={kind === 'customer' ? 'Receivable' : 'Payable'} value={fmtAEDShort(r.totals.total)} sub={`${r.rows.length} ${kind}s with a balance`} icon={<Wallet size={18} />} />
         <Kpi label="Overdue" value={fmtAEDShort(r.totals.overdue)} sub={r.totals.total ? `${(r.totals.overdue / r.totals.total * 100).toFixed(0)}% of the balance` : ''} tone={r.totals.overdue ? 'amber' : 'green'} icon={<AlertTriangle size={18} />} />
         <Kpi label={`From ${label(r.cols[0])}`} value={fmtAEDShort(r.totals.byMonth[0])} sub="This month's documents" tone="blue" icon={<CalendarCheck size={18} />} />
         <Kpi label={`Older than ${label(r.cols[r.cols.length - 1])}`} value={fmtAEDShort(r.totals.older)} sub="Chase or provide for these" tone={r.totals.older ? 'red' : 'green'} icon={<AlertTriangle size={18} />} />
-      </div>
-      <div className="toolbar slim">
-        <div className="seg" role="tablist">{(['customer', 'supplier'] as const).map(o => <button key={o} role="tab" aria-selected={kind === o} className={kind === o ? 'on' : ''} onClick={() => setKind(o)} data-testid={`ma-${o}`}>{o === 'customer' ? 'Receivables' : 'Payables'}</button>)}</div>
-        <label className="tf"><span>As of</span><input type="date" value={asOf} onChange={e => setAsOf(e.target.value)} /></label>
-        <DateSlicer from={asOf} onChange={setAsOf} />
-        <label className="tf"><span>Months</span><select value={months} onChange={e => setMonths(Number(e.target.value))} data-testid="ma-months">{[3, 6, 12].map(n => <option key={n} value={n}>{n}</option>)}</select></label>
       </div>
       <div className="card table-card" data-testid="ma-table"><DataTable rows={rows} onRowClick={x => openDrawer({ kind: 'party', type: kind === 'customer' ? 'customers' : 'suppliers', id: x._id })} empty={<EmptyState title="Nothing open">Every {kind === 'customer' ? 'invoice' : 'bill'} is settled.</EmptyState>}
         cols={[{ key: 'name', label: kind === 'customer' ? 'Customer' : 'Supplier', sticky: true }, { key: 'terms', label: 'Terms' }, ...r.cols.map(c => ({ key: c, label: label(c), type: 'aed' as const, total: true })), { key: 'older', label: 'Older', type: 'aed', total: true }, { key: 'total', label: 'Total', type: 'aed', total: true }, { key: 'overdue', label: 'Of which overdue', type: 'aed', total: true }]} /></div>

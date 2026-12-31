@@ -46,8 +46,9 @@ export function SlideTab({ s, label, back, testid, end, flat, stack, onOpen }: {
 
 /** A side panel with its arrow. `end`: the panel is on the far side of the page. `row`: the panel is a row across the page.
  *  `stack`: at this window width and below, the panel lies above or below the page instead of beside it. */
-export function SlideSide({ s, label, away, back, testid, end, row, stack, className, children }: { s: Slide; label: string; away: string; back: string; testid: string; end?: boolean; row?: boolean; stack?: number; className?: string; children: ReactNode }) {
+export function SlideSide({ s, label, away, back, testid, end, row, stack, className, bare, children }: { s: Slide; /** no tab while it is away: another button brings it back */ bare?: boolean; label: string; away: string; back: string; testid: string; end?: boolean; row?: boolean; stack?: number; className?: string; children: ReactNode }) {
   const stacked = useStacked(stack)
+  if (s.off && bare) return null
   if (s.off) return <SlideTab s={s} label={label} back={back} testid={`${testid}-open`} end={end} flat={row} stack={stack} />
   const Ic = end ? ChevronRight : ChevronLeft
   return <div className={cx('slide-side', end && 'slide-side-end', row && 'slide-row', stacked && 'slide-stacked', s.moving && `slide-${s.moving}`, className)}>{children}

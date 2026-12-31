@@ -29,7 +29,9 @@ import { downloadBytes } from '../lib/xlsx'
 import { REPORT_GROUPS, reportGroupLabel } from '../lib/transactions'
 import { PageExport } from '../components/ExportMenu'
 import { useOnReportBar } from '../lib/exportActions'
-import { SlideBar, SlideSide, SlideTab, useSlide } from '../components/Slide'
+import { SlideSide, SlideTab, useSlide } from '../components/Slide'
+import { leaveFull, openFull } from '../components/FullView'
+import { FiltersBtn, ReportFilters } from '../components/ReportFilters'
 import { BuilderStart } from './BuilderStart'
 import { lineH, mostLines, WrapTick } from './charts/WrapTick'
 
@@ -230,6 +232,8 @@ export function ReportBuilder() {
       <span className="rb-step-pm" aria-hidden>{openSteps.includes(n) ? <Minus size={14} /> : <Plus size={14} />}</span>
     </button>)
   const starting = view === 'steps' && stage === 'start', result = stage === 'result'
+  // the finished report opens on the whole window, like every other report
+  useEffect(() => { if (!result) return; openFull(); return leaveFull }, [result])
   const top = () => requestAnimationFrame(() => document.querySelector('.report.builder')?.scrollIntoView({ block: 'start' }))
   /** Run report: the steps slide away and the report takes the whole page. */
   const run = () => { setOpenSteps([]); setStage('result'); top() }
@@ -671,21 +675,19 @@ function ReadFilters({ src, spec, rows, onChange }: { src: Source; spec: Builder
   const fields = READ_BY.map(k => src.fields.find(f => f.key === k)).filter((f): f is Field => !!f)
   const all = useMemo(rows, [src]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!src.dateField && !src.period && !fields.length) return null
-  // on a phone the figures come first; Filters above them opens the boxes
-  const phone = window.matchMedia('(max-width: 760px)').matches
   const mine = (c: Cond, k: string) => c.field === k && c.op === 'contains'
   const put = (k: string, value: string) => onChange({ conds: value ? (spec.conds.some(c => mine(c, k)) ? spec.conds.map(c => (mine(c, k) ? { ...c, value } : c)) : [...spec.conds, { field: k, op: 'contains', value }]) : spec.conds.filter(c => !mine(c, k)) })
   return (
-    <SlideBar testid="rb-read" away={phone}><div className="card sr-filters rb-read no-print" data-testid="rb-read">
+    <ReportFilters testid="rb-bar"><div className="card sr-filters rb-read no-print" data-testid="rb-read">
       {src.period === 'asOf' && <AsOfDay spec={spec} onChange={onChange} testid="rb-r" />}
       {(src.dateField || src.period === 'range') && <>
         <label className="field"><FieldLabel text="From" /><input type="date" value={spec.from ?? ''} max={spec.to} onChange={e => onChange({ from: e.target.value || undefined })} data-testid="rb-r-from" /></label>
         <label className="field"><FieldLabel text="To" /><input type="date" value={spec.to ?? ''} min={spec.from} onChange={e => onChange({ to: e.target.value || undefined })} data-testid="rb-r-to" /></label>
-        <DateSlicer from={spec.from ?? ''} to={spec.to ?? ''} onChange={(a, b) => onChange({ from: a || undefined, to: b || undefined })} /></>}
+        <DateSlicer from={spec.from ?? ''} to={spec.to ?? ''} onChange={(a, b) => onChange({ from: a || undefined, to: b || undefined })} /></>}<FiltersBtn />
       {fields.map(f => <label key={f.key} className="field"><FieldLabel text={f.key === 'items' ? 'Item' : f.key === 'brands' ? 'Brand' : f.label} />
         <NameInput list={`rb-r-list-${f.key}`} value={spec.conds.find(c => mine(c, f.key))?.value ?? ''} placeholder={tAttr('All')} onChange={e => put(f.key, e.target.value)} data-testid={`rb-r-${f.key}`} />
         <datalist id={`rb-r-list-${f.key}`}>{[...new Set(all.flatMap(r => (f.joined ? String(r[f.key] ?? '').split('; ') : [String(r[f.key] ?? '')])).filter(Boolean))].sort().slice(0, 300).map(v => <option key={v} value={v} />)}</datalist></label>)}
-    </div></SlideBar>)
+    </div></ReportFilters>)
 }
 
 /** How many reports each area or group shows before "More". */

@@ -3,7 +3,7 @@
 // branches the user works in. Each report filters, drills to its documents, prints (or saves as PDF) and exports CSV.
 import { t as tx } from '../lib/i18n'
 import { tAttr } from '../lib/i18n'
-import { SlideBar } from '../components/Slide'
+import { FiltersBtn, ReportFilters } from '../components/ReportFilters'
 import { DateSlicer } from '../components/DateSlicer'
 import { useEffect, useMemo, useState } from 'react'
 import { ItemOptions } from '../components/LazyOptions'
@@ -51,9 +51,9 @@ function PartyFilters({ sup, setSup, branch, setBranch, cur, setCur }: { sup: st
   const branches = idx.data.branches.filter(b => !user.branches || user.branches === 'all' || (user.branches as string[]).includes(b.id))
   const currencies = [...new Set(idx.data.suppliers.map(s => s.currency).filter(Boolean) as string[])]
   return <>
-    <label className="tf"><span>Supplier</span><WrapSelect value={sup} onChange={e => setSup(e.target.value)} data-testid="pr-supplier" data-rec-kind="supplier"><option value="">{tx('All suppliers')}</option>{idx.data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</WrapSelect></label>
-    <label className="tf"><span>Branch</span><select value={branch} onChange={e => setBranch(e.target.value)} data-testid="pr-branch"><option value="">{tx('All my branches')}</option>{branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
-    {setCur && <label className="tf"><span>Currency</span><select value={cur} onChange={e => setCur(e.target.value)} data-testid="pr-currency"><option value="">{tx('All currencies')}</option><option value="BASE">Base currency only</option>{currencies.map(c => <option key={c} value={c}>{c}</option>)}</select></label>}
+    <label className="tf"><span>{tx('Supplier')}</span><WrapSelect value={sup} onChange={e => setSup(e.target.value)} data-testid="pr-supplier" data-rec-kind="supplier"><option value="">{tx('All suppliers')}</option>{idx.data.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</WrapSelect></label>
+    <label className="tf"><span>{tx('Branch')}</span><select value={branch} onChange={e => setBranch(e.target.value)} data-testid="pr-branch"><option value="">{tx('All my branches')}</option>{branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>
+    {setCur && <label className="tf"><span>{tx('Currency')}</span><select value={cur} onChange={e => setCur(e.target.value)} data-testid="pr-currency"><option value="">{tx('All currencies')}</option><option value="BASE">{tx('Base currency only')}</option>{currencies.map(c => <option key={c} value={c}>{c}</option>)}</select></label>}
   </>
 }
 
@@ -91,19 +91,19 @@ export function ServerPayablesAgeingPage() {
     <div data-testid="payables-ageing">
       <PageHeader title="Payables Ageing" subtitle={<span className="muted">What the company owes each supplier on a date, by how long past the due date. Click a supplier to see the bills behind the figure; click a bill to open it.</span>}
         actions={exportBtn} />
+      <ReportFilters testid="pa-bar"><div className="toolbar slim">
+        <label className="tf"><span>{tx('As of')}</span><input type="date" value={asOf} max={today()} onChange={e => setAsOf(e.target.value || today())} data-testid="pa-asof" /></label>
+        <DateSlicer from={asOf} onChange={setAsOf} /><FiltersBtn />
+        <PartyFilters sup={sup} setSup={v => { setSup(v); setDrill(null) }} branch={branch} setBranch={setBranch} cur={cur} setCur={setCur} />
+        <AgeBucketPicker key={ageing ?? ''} value={ageing} onChange={k => { keepBounds('ap', k); setAgeing(k); setBucket('') }} testid="pa-age-buckets" />
+        <label className="tf"><span>{tx('Age')}</span><select value={bucket} onChange={e => setBucket(e.target.value)} data-testid="pa-bucket"><option value="">{tx('All')}</option>{buckets.map(b => <option key={b.id} value={b.id}>{b.label}</option>)}</select></label>
+      </div></ReportFilters>
       {r && <div className="kpis kpis-4">
         <Kpi label="Payable" value={fmtAEDShort(totals.total)} sub={`${suppliers.length} suppliers · ${allDocs.length} bills`} icon={<Wallet size={18} />} />
         <Kpi label="Overdue" value={fmtAEDShort(overdue)} sub={totals.total ? `${(overdue / totals.total * 100).toFixed(0)}% of what is owed` : ''} tone={overdue ? 'amber' : 'green'} icon={<AlertTriangle size={18} />} />
         <Kpi label="Over 90 days" value={fmtAEDShort(over90)} sub="Oldest bills" tone={over90 ? 'red' : 'green'} icon={<CalendarClock size={18} />} />
         <Kpi label="Advances paid" value={fmtAEDShort(n(r.advanceTotal))} sub="Kept apart, not netted" tone="blue" icon={<Receipt size={18} />} />
       </div>}
-      <div className="toolbar slim">
-        <label className="tf"><span>As of</span><input type="date" value={asOf} max={today()} onChange={e => setAsOf(e.target.value || today())} data-testid="pa-asof" /></label>
-        <DateSlicer from={asOf} onChange={setAsOf} />
-        <PartyFilters sup={sup} setSup={v => { setSup(v); setDrill(null) }} branch={branch} setBranch={setBranch} cur={cur} setCur={setCur} />
-        <AgeBucketPicker key={ageing ?? ''} value={ageing} onChange={k => { keepBounds('ap', k); setAgeing(k); setBucket('') }} testid="pa-age-buckets" />
-        <label className="tf"><span>Age</span><select value={bucket} onChange={e => setBucket(e.target.value)} data-testid="pa-bucket"><option value="">{tx('All')}</option>{buckets.map(b => <option key={b.id} value={b.id}>{b.label}</option>)}</select></label>
-      </div>
       {err && <p className="field-error" data-testid="pa-error">{err}</p>}
       <div className="card table-card" data-testid="pa-table"><DataTable tools searchScope caption="Payables Ageing" rows={rows} onRowClick={x => setDrill(String(x._id) === drill ? null : String(x._id))} highlight={x => String(x._id) === drill}
         empty={r || err ? <EmptyState title="Nothing owed">No supplier bill is open on this date.</EmptyState> : 'Loading…'}
@@ -163,12 +163,12 @@ export function ServerPayablesDuePage() {
     <div data-testid="payables-due">
       <PageHeader title="Payables Due" subtitle={<span className="muted">Supplier bills to pay: due today and overdue on a date, grouped by supplier with subtotals, ready to print, save as PDF or export.</span>}
         actions={exportBtn} />
-      <div className="toolbar slim">
-        <div className="seg" role="tablist">{([['due', 'Due and overdue'], ['overdue', 'Overdue only'], ['all', 'All open']] as const).map(([k, l]) => <button key={k} role="tab" aria-selected={show === k} className={show === k ? 'on' : ''} onClick={() => setShow(k)} data-testid={`pd-${k}`}>{l}</button>)}</div>
-        <label className="tf"><span>As of</span><input type="date" value={asOf} max={today()} onChange={e => setAsOf(e.target.value || today())} data-testid="pd-asof" /></label>
-        <DateSlicer from={asOf} onChange={setAsOf} />
+      <ReportFilters testid="pd-bar"><div className="toolbar slim">
+        <label className="tf"><span>{tx('As of')}</span><input type="date" value={asOf} max={today()} onChange={e => setAsOf(e.target.value || today())} data-testid="pd-asof" /></label>
+        <DateSlicer from={asOf} onChange={setAsOf} /><FiltersBtn />
+        <div className="seg" role="tablist">{([['due', 'Due and overdue'], ['overdue', 'Overdue only'], ['all', 'All open']] as const).map(([k, l]) => <button key={k} role="tab" aria-selected={show === k} className={show === k ? 'on' : ''} onClick={() => setShow(k)} data-testid={`pd-${k}`}>{tx(l)}</button>)}</div>
         <PartyFilters sup={sup} setSup={setSup} branch={branch} setBranch={setBranch} />
-      </div>
+      </div></ReportFilters>
       {err && <p className="field-error" data-testid="pd-error">{err}</p>}
       {r && <div className="kpis kpis-3">
         <Kpi label="Overdue" value={fmtAEDShort(sum(docs.filter(d => d.status === 'overdue'), d => n(d.outstanding)))} sub="Past the due date" tone="red" icon={<AlertTriangle size={18} />} />
@@ -204,23 +204,23 @@ export function ServerPurchaseRegisterPage() {
     <div data-testid="purchase-register">
       <PageHeader title="Purchase Register" subtitle={<span className="muted">Every supplier bill in the period with its order and goods receipt, gross, discounts, net, VAT and total; purchase returns are shown negative. Click a row to open the document.</span>}
         actions={exportBtn} />
+      <ReportFilters testid="preg-bar"><div className="toolbar slim">
+        <label className="tf"><span>{tx('From')}</span><input type="date" value={from} onChange={e => setFrom(e.target.value || from)} data-testid="preg-from" /></label>
+        <label className="tf"><span>{tx('To')}</span><input type="date" value={to} onChange={e => setTo(e.target.value || to)} data-testid="preg-to" /></label>
+        <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} /><FiltersBtn />
+        <PartyFilters sup={sup} setSup={setSup} branch={branch} setBranch={setBranch} cur={cur} setCur={setCur} />
+        <label className="tf"><span>{tx('Item')}</span><WrapSelect value={sku} onChange={e => setSku(e.target.value)} data-testid="preg-sku" data-rec-kind="item"><option value="">{tx('All items')}</option><ItemOptions items={idx.data.items} value={sku} format="space" /></WrapSelect></label>
+        <label className="tf"><span>{tx('Status')}</span><select value={status} onChange={e => setStatus(e.target.value)} data-testid="preg-status"><option value="">{tx('Any')}</option><option value="unpaid">{tx('Unpaid')}</option><option value="partly_paid">{tx('Partly paid')}</option><option value="paid">{tx('Paid')}</option></select></label>
+        <label className="tf"><span>{tx('Returns')}</span><select value={returns} onChange={e => setReturns(e.target.value)} data-testid="preg-returns"><option value="include">{tx('Include')}</option><option value="exclude">{tx('Leave out')}</option><option value="only">{tx('Only returns')}</option></select></label>
+        <label className="tf"><span>{tx('Invoice no.')}</span><input value={invoice} onChange={e => setInvoice(e.target.value)} placeholder={tAttr('Any part of it')} data-testid="preg-invoice" /></label>
+        <div className="seg" role="tablist">{([[false, 'Summary'], [true, 'Detail by line']] as const).map(([v, l]) => <button key={l} role="tab" aria-selected={detail === v} className={detail === v ? 'on' : ''} onClick={() => setDetail(v)} data-testid={`preg-${v ? 'detail' : 'summary'}`}>{tx(l)}</button>)}</div>
+      </div></ReportFilters>
       {r && <div className="kpis kpis-4">
         <Kpi label="Net purchases" value={fmtAEDShort(n(r.totals.net))} sub={`${r.rows.length} documents`} icon={<Receipt size={18} />} />
         <Kpi label="Input VAT" value={fmtAEDShort(n(r.totals.vat))} sub="On the bills, less returns" icon={<Scale size={18} />} />
         <Kpi label="Discounts received" value={fmtAEDShort(n(r.totals.lineDiscount) + n(r.totals.docDiscount))} sub="Line and bill discounts" tone="green" icon={<Wallet size={18} />} />
         <Kpi label="Still to pay" value={fmtAEDShort(n(r.totals.outstanding))} sub="On these bills" tone={n(r.totals.outstanding) ? 'amber' : 'green'} icon={<AlertTriangle size={18} />} />
       </div>}
-      <SlideBar testid="preg-bar"><div className="toolbar slim">
-        <label className="tf"><span>From</span><input type="date" value={from} onChange={e => setFrom(e.target.value || from)} data-testid="preg-from" /></label>
-        <label className="tf"><span>To</span><input type="date" value={to} onChange={e => setTo(e.target.value || to)} data-testid="preg-to" /></label>
-        <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} />
-        <PartyFilters sup={sup} setSup={setSup} branch={branch} setBranch={setBranch} cur={cur} setCur={setCur} />
-        <label className="tf"><span>Item</span><WrapSelect value={sku} onChange={e => setSku(e.target.value)} data-testid="preg-sku" data-rec-kind="item"><option value="">{tx('All items')}</option><ItemOptions items={idx.data.items} value={sku} format="space" /></WrapSelect></label>
-        <label className="tf"><span>Status</span><select value={status} onChange={e => setStatus(e.target.value)} data-testid="preg-status"><option value="">{tx('Any')}</option><option value="unpaid">Unpaid</option><option value="partly_paid">Partly paid</option><option value="paid">Paid</option></select></label>
-        <label className="tf"><span>Returns</span><select value={returns} onChange={e => setReturns(e.target.value)} data-testid="preg-returns"><option value="include">Include</option><option value="exclude">Leave out</option><option value="only">Only returns</option></select></label>
-        <label className="tf"><span>Invoice no.</span><input value={invoice} onChange={e => setInvoice(e.target.value)} placeholder={tAttr('Any part of it')} data-testid="preg-invoice" /></label>
-        <div className="seg" role="tablist">{([[false, 'Summary'], [true, 'Detail by line']] as const).map(([v, l]) => <button key={l} role="tab" aria-selected={detail === v} className={detail === v ? 'on' : ''} onClick={() => setDetail(v)} data-testid={`preg-${v ? 'detail' : 'summary'}`}>{l}</button>)}</div>
-      </div></SlideBar>
       {err && <p className="field-error" data-testid="preg-error">{err}</p>}
       {!detail ? <div className="card table-card" data-testid="preg-table"><DataTable rows={rows} onRowClick={open} empty={r || err ? <EmptyState title="No purchases">No supplier bill or return in this period for this choice.</EmptyState> : 'Loading…'}
         cols={[{ key: 'no', label: 'Document', sticky: true }, { key: 'date', label: 'Date', type: 'date' }, { key: 'ref', label: 'Supplier invoice' }, { key: 'supplier', label: 'Supplier', noProfile: true }, { key: 'trn', label: 'Supplier TRN', defaultHidden: true }, { key: 'branch', label: 'Branch', defaultHidden: true },
@@ -259,23 +259,23 @@ export function ServerGrnRegisterPage() {
     <div data-testid="grn-register">
       <PageHeader title="Goods Receipt Register" subtitle={<span className="muted">Every goods receipt in the period with the supplier's delivery note, the orders it received, where the goods went, and how much is billed. Goods received and not billed are shown apart from payables.</span>}
         actions={exportBtn} />
+      <ReportFilters testid="greg-bar"><div className="toolbar slim">
+        <label className="tf"><span>{tx('From')}</span><input type="date" value={from} onChange={e => setFrom(e.target.value || from)} data-testid="greg-from" /></label>
+        <label className="tf"><span>{tx('To')}</span><input type="date" value={to} onChange={e => setTo(e.target.value || to)} data-testid="greg-to" /></label>
+        <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} /><FiltersBtn />
+        <PartyFilters sup={sup} setSup={setSup} branch={branch} setBranch={v => { setBranch(v); setWh('') }} />
+        <label className="tf"><span>{tx('Warehouse')}</span><select value={wh} onChange={e => setWh(e.target.value)} data-testid="greg-wh"><option value="">{tx('All')}</option>{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
+        <label className="tf"><span>{tx('Item')}</span><WrapSelect value={sku} onChange={e => setSku(e.target.value)} data-testid="greg-sku" data-rec-kind="item"><option value="">{tx('All items')}</option><ItemOptions items={idx.data.items} value={sku} format="space" /></WrapSelect></label>
+        <label className="tf"><span>{tx('Billing')}</span><select value={billing} onChange={e => setBilling(e.target.value)} data-testid="greg-billing"><option value="">{tx('Any')}</option><option value="unbilled">{tx('Not billed')}</option><option value="partly_billed">{tx('Partly billed')}</option><option value="billed">{tx('Billed')}</option></select></label>
+        <label className="tf"><span>{tx('GRN no.')}</span><input value={grn} onChange={e => setGrn(e.target.value)} placeholder={tAttr('Any part of it')} data-testid="greg-grn" /></label>
+        <label className="tf"><span>{tx('Batch')}</span><input value={batch} onChange={e => setBatch(e.target.value)} placeholder={tAttr('Any part of it')} data-testid="greg-batch" /></label>
+        <div className="seg" role="tablist">{([[false, 'Summary'], [true, 'Detail by line']] as const).map(([v, l]) => <button key={l} role="tab" aria-selected={detail === v} className={detail === v ? 'on' : ''} onClick={() => setDetail(v)} data-testid={`greg-${v ? 'detail' : 'summary'}`}>{tx(l)}</button>)}</div>
+      </div></ReportFilters>
       {r && <div className="kpis kpis-3">
         <Kpi label="Received" value={fmtAEDShort(n(r.totals.value))} sub={`${r.rows.length} receipts`} icon={<PackageCheck size={18} />} />
         <Kpi label="Received, not billed" value={fmtAEDShort(n(r.totals.unbilledValue))} sub="Goods received not invoiced" tone={n(r.totals.unbilledValue) ? 'amber' : 'green'} icon={<Receipt size={18} />} />
         <Kpi label="Against the stock ledger" value={n(r.control.difference) === 0 ? 'Agrees' : `${r.control.difference} off`} sub={`${n(r.control.registerQty)} units in, ${n(r.control.stockLedgerQty)} in the stock ledger`} tone={n(r.control.difference) === 0 ? 'green' : 'red'} icon={<Scale size={18} />} />
       </div>}
-      <SlideBar testid="greg-bar"><div className="toolbar slim">
-        <label className="tf"><span>From</span><input type="date" value={from} onChange={e => setFrom(e.target.value || from)} data-testid="greg-from" /></label>
-        <label className="tf"><span>To</span><input type="date" value={to} onChange={e => setTo(e.target.value || to)} data-testid="greg-to" /></label>
-        <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} />
-        <PartyFilters sup={sup} setSup={setSup} branch={branch} setBranch={v => { setBranch(v); setWh('') }} />
-        <label className="tf"><span>Warehouse</span><select value={wh} onChange={e => setWh(e.target.value)} data-testid="greg-wh"><option value="">{tx('All')}</option>{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
-        <label className="tf"><span>Item</span><WrapSelect value={sku} onChange={e => setSku(e.target.value)} data-testid="greg-sku" data-rec-kind="item"><option value="">{tx('All items')}</option><ItemOptions items={idx.data.items} value={sku} format="space" /></WrapSelect></label>
-        <label className="tf"><span>Billing</span><select value={billing} onChange={e => setBilling(e.target.value)} data-testid="greg-billing"><option value="">{tx('Any')}</option><option value="unbilled">Not billed</option><option value="partly_billed">Partly billed</option><option value="billed">Billed</option></select></label>
-        <label className="tf"><span>GRN no.</span><input value={grn} onChange={e => setGrn(e.target.value)} placeholder={tAttr('Any part of it')} data-testid="greg-grn" /></label>
-        <label className="tf"><span>Batch</span><input value={batch} onChange={e => setBatch(e.target.value)} placeholder={tAttr('Any part of it')} data-testid="greg-batch" /></label>
-        <div className="seg" role="tablist">{([[false, 'Summary'], [true, 'Detail by line']] as const).map(([v, l]) => <button key={l} role="tab" aria-selected={detail === v} className={detail === v ? 'on' : ''} onClick={() => setDetail(v)} data-testid={`greg-${v ? 'detail' : 'summary'}`}>{l}</button>)}</div>
-      </div></SlideBar>
       {err && <p className="field-error" data-testid="greg-error">{err}</p>}
       {!detail ? <div className="card table-card" data-testid="greg-table"><DataTable rows={rows} onRowClick={open} empty={r || err ? <EmptyState title="No receipts">No goods receipt in this period for this choice.</EmptyState> : 'Loading…'}
         cols={[{ key: 'no', label: 'GRN', sticky: true }, { key: 'date', label: 'Date', type: 'date' }, { key: 'supplier', label: 'Supplier', noProfile: true }, { key: 'dn', label: 'Delivery note' }, { key: 'orders', label: 'Purchase orders' }, { key: 'wh', label: 'Warehouse' }, { key: 'branch', label: 'Branch', defaultHidden: true },

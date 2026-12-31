@@ -124,7 +124,7 @@ for (const [size, w, h] of [['desktop', 1440, 900], ['phone', 390, 844]] as cons
   await page.goto('/#/reports/report-explorer/lib-selling-summarized-sales-report')
   const box = page.getByTestId('rb-r-customer')
   await expect(page.getByTestId('rb-read')).toBeAttached()
-  if (!await box.isVisible()) await page.getByTestId('rb-read-open').click()
+  if (!await box.isVisible()) await page.getByTestId('rb-bar-filters').click()
   // picked from the box's own suggestions, as the browser does it
   const pick = (name: string) => box.evaluate((e: HTMLInputElement, v) => {
     e.focus()

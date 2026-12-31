@@ -43,11 +43,11 @@
 
 /* The report's own screen as a plain report: its filters and its tables. Its heading is the Explorer's, and its cards,
    charts, tips and buttons belong to the full screen in the Report Library. */
-.xp-sheet :is(.page-head, .mis-head, .page-header:not(:has(> .fs-tabs-row)), .print-header, .kpis, .rv-kpi-wrap, .rx-kpis, .mis-metrics, .mis-obs, .mis-defs, .mis-view-pick, .mis-chart, .mis-chart-tools, .dt-total-bar, .charts-toggle, .rx-toggle, .first-hint, .chart-card, .rx-viz, .export-menu, .fv-btn, .rv-filters-hide, .hc-tools),
+.xp-sheet :is(.page-head, .mis-head, .page-header:not(:has(> .fs-tabs-row)), .print-header, .kpis, .rv-kpi-wrap, .rx-kpis, .mis-metrics, .mis-obs, .mis-defs, .mis-view-pick, .mis-chart, .mis-chart-tools, .dt-total-bar, .charts-toggle, .rx-toggle, .first-hint, .chart-card, .rx-viz, .export-menu, .fv-btn, .hc-tools),
 .xp-sheet :is(.mis-panel, .card, .mis-grid):has(> .recharts-responsive-container, > * .recharts-responsive-container):not(:has(.table-card)),
 .xp-sheet [data-testid="mis-no-compare"] { display: none !important; }
 .xp-sheet .mis-work { grid-template-columns: minmax(0, 1fr) !important; }
-.xp-sheet .mis-work > :is(.slide-side, .slide-tab), .xp-sheet .rb-side-off > .slide-tab { display: none !important; }
+.xp-sheet .mis-work > .slide-side, .xp-sheet .rf-side, .xp-sheet .rb-side-off > .slide-tab { display: none !important; }
 /* a report in tabs (the statements, the registers) keeps its tabs, without the page's own heading */
 .xp-sheet .page-header:has(> .fs-tabs-row) { display: block !important; margin: 0 0 10px; padding: 0; border: 0; background: none; box-shadow: none; }
 .xp-sheet .fs-page .page-header > :is(div:first-child, .page-actions) { display: none !important; }
@@ -65,16 +65,12 @@
 /* a screen of several reports (Category and brand) has them in a row above, not in a second list beside the folders */
 .xp-sheet .cat-reports .rb { grid-template-columns: minmax(0, 1fr) !important; gap: 10px; }
 .xp-sheet .cat-reports .rb > .slide-side { position: static; }
-.xp-sheet .cat-reports .rb > .slide-side > .slide-arrow, .xp-sheet .cat-reports .rb > .slide-tab, .xp-sheet .cat-reports .rb-side > p, .xp-sheet .cat-reports .rb-head { display: none; }
+.xp-sheet .cat-reports .rb > .slide-side > .slide-arrow, .xp-sheet .cat-reports .rb-side > p, .xp-sheet .cat-reports .rb-head { display: none; }
 .xp-sheet .cat-reports .rb-side { max-height: none; padding: 8px 10px; }
 .xp-sheet .cat-reports .sr-list { display: flex; flex-wrap: wrap; gap: 4px; max-height: none; }
 .xp-sheet .rb.rb-side-off { grid-template-columns: minmax(0, 1fr) !important; }
 /* alignment (30 Dec): every report has the same edges, the same boxes for its filters and the same table */
 @media (min-width: 901px) {
-  /* the filters are as wide as the table under them, with the slide arrow inside their corner */
-  .xp-sheet .slide-bar { padding-inline-end: 0; margin-bottom: 10px; }
-  .xp-sheet .slide-bar > :is(.toolbar, .sr-filters, .mis-filters) { margin: 0; padding-inline-end: 40px; }
-  .xp-sheet .slide-bar > .slide-arrow { inset-inline-end: 8px; top: 50%; height: 44px; box-shadow: none; }
   /* one width for every filter, so they stand in columns however many rows they take */
   .xp-sheet :is(.toolbar, .sr-filters, .mis-filter-row) { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: flex-start; gap: 10px 12px; }
   .xp-sheet :is(.toolbar, .sr-filters, .mis-filter-row) > :is(label.field, label.tf, label.mis-f) { flex: 0 0 152px; width: 152px; min-width: 0; max-width: none; margin: 0; }
@@ -101,17 +97,13 @@
   .xp-sheet [data-tight] .dt td.wrap { min-width: 110px; }
 }
 @media (max-width: 900px) {
-  /* on a phone too the filters have the width of the page, and their arrow has the corner to itself */
-  .xp-sheet .slide-bar { padding-inline-end: 0; }
-  .xp-sheet .slide-bar > .slide-arrow { inset-inline-end: 8px; top: 8px; transform: none; width: 40px; height: 32px; }
-  .xp-sheet .slide-bar > :is(.toolbar, .sr-filters, .mis-filters) { padding-block-start: 46px; }
   .xp-sheet .toolbar > label.tf:only-child { width: 100%; } .xp-sheet .toolbar > label.tf:only-child select { width: 100%; max-width: none; }
   /* a card shows only what it has: no labels beside nothing */
   .xp-sheet .dt-cardable .dt tbody td:empty { display: none; }
 }
 /* the statement of one customer or supplier, picked in the filters: no second list of names beside it */
 .xp-sheet .soa-layout { grid-template-columns: minmax(0, 1fr); }
-.xp-sheet .soa-layout > :is(.slide-side, .slide-tab) { display: none; }
+.xp-sheet .soa-layout > .slide-side { display: none; }
 /* the total is one quiet line on every report, as on the paper */
 .xp-sheet .dt tfoot td { background: var(--surface-3); color: var(--text); border-top: 2px solid var(--line-strong); }
 
@@ -142,7 +134,7 @@
   .xp-show { margin-inline-end: auto; }
   .xp-head { gap: 6px; } .xp-acts { gap: 6px; } .xp-head .btn { padding-inline: 10px; gap: 6px; }
   /* beside Reports and Preview there is room for the pictures of Export and WhatsApp */
-  .xp-acts .export-menu .btn, .xp-acts .btn-wa { font-size: 0; gap: 2px; }
+  .xp-acts .export-menu .btn, .xp-acts :is(.btn-wa, .fv-said) { font-size: 0; gap: 2px; }
   .xp-saves { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); width: 100%; }
   .xp-saves > * { grid-column: span 2; justify-content: center; padding-inline: 6px; }
   .xp-saves > :only-child, .xp-saves > :nth-child(-n + 2):nth-last-child(-n + 2) { grid-column: span 3; }

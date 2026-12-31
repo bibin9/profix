@@ -1,7 +1,8 @@
 import { NO } from '../../lib/noName'
 import { WrapSelect } from '../../components/MasterSelect'
 import { PrintBrand } from '../../components/PrintBrand'
-import { SlideSide, useSlide } from '../../components/Slide'
+import { SlideSide } from '../../components/Slide'
+import { BranchFilter, useReportList } from '../../components/ReportFilters'
 import { tGoods } from '../../lib/goodsWords'
 /* Profitability & Margins: one workspace for every profitability report (families A to I).
    Each view follows the same order: what it is, period and filters, summary figures, chart, observations, detail table
@@ -65,7 +66,7 @@ const DEFS: [string, string][] = [
 ]
 
 export function ProfitabilityPage() {
-  const views = useSlide('profix.profitability.list')
+  const views = useReportList()
   const app = useApp()
   const { idx, prefs, setPrefs, can, openDrawer, navigate, user, toast, branchesAllowed } = app
   // a user limited to some branches never sees or chooses the others
@@ -135,17 +136,18 @@ export function ProfitabilityPage() {
         actions={<>{s.trail.length > 0 && <button className="mis-btn" onClick={back} data-testid="mis-back"><ArrowLeft size={15} aria-hidden /> {t('Back to')} {t(s.trail.at(-1)!.label)}</button>}
           {exportBtn}</>} />
       <PrintBrand className="mis-print-brand">{idx.data.company.legalName} · TRN {idx.data.company.trn}<br />{t('Printed')} {fmtDate(today())} · {t('Values in')} {currencyCode()}, {t('excluding VAT')}</PrintBrand>
-      <PeriodBar p={s.p} set={p => set({ p: { ...s.p, ...p } })} today={today()} more={more} moreCount={s.where.filter(w => ['customerId', 'salesmanId', 'category', 'brand', 'sku', 'channel', 'customerType'].includes(w.field)).length}>
-        {/* Branch: set once, in the Branch picker at the top of the page (UX review 11 Dec, problem 9); the chip below names it */}
+      <PeriodBar side={views} p={s.p} set={p => set({ p: { ...s.p, ...p } })} today={today()} more={more} moreCount={s.where.filter(w => ['customerId', 'salesmanId', 'category', 'brand', 'sku', 'channel', 'customerType'].includes(w.field)).length}>
+        {/* Branch: set once, in the Branch picker at the top of the page (UX review 11 Dec, problem 9); the chip below names it. In full screen that picker is folded away, so it is here */}
+        <BranchFilter />
       </PeriodBar>
       <ActiveFilters chips={chips} onRemove={removeChip} onReset={reset} count={<>{lines.length.toLocaleString('en-GB')} {t('lines')}</>} />
       <div className="mis-view-pick mis-filters"><label className="mis-f" style={{ flex: 1 }}><span>{t('Report')}</span>
         <WrapSelect value={s.view} onChange={e => go(e.target.value)} data-testid="mis-view-select">{FAMILIES.map(f => <optgroup key={f} label={t(f)}>{MIS_VIEWS.filter(v => v.family === f).map(v => <option key={v.id} value={v.id}>{t(v.name)}{v.readiness === 'needs-data' ? ` (${t('needs data')})` : ''}</option>)}</optgroup>)}</WrapSelect></label></div>
-      <div className={cx('mis-work', views.off && 'mis-views-off')}>
-        <SlideSide s={views} label="Reports" away="Slide the report list away" back="Slide the report list back" testid="mis-views"><nav className="mis-views" aria-label={t('Profitability reports')}>
+      <div className={cx('mis-work', views.off && 'list-away')}>
+        <SlideSide s={views} label="Reports" away="Slide the report list away" back="Slide the report list back" testid="mis-views" bare><nav className="mis-views" aria-label={t('Profitability reports')}>
           {FAMILIES.map(f => (
             <div key={f}><h3>{t(f)}</h3><ul>{MIS_VIEWS.filter(v => v.family === f).map(v => (
-              <li key={v.id}><button aria-current={v.id === s.view ? 'page' : undefined} onClick={() => set({ view: v.id, trail: [] })} data-testid={`mis-view-${v.id}`}>
+              <li key={v.id}><button aria-current={v.id === s.view ? 'page' : undefined} onClick={() => { set({ view: v.id, trail: [] }); views.picked() }} data-testid={`mis-view-${v.id}`}>
                 <span>{t(v.name)}</span>{v.readiness === 'needs-data' ? <span className="tag-need">{t('needs data')}</span> : v.readiness === 'limited' ? <span className="tag-need">{t('limited')}</span> : null}</button></li>))}</ul></div>))}
         </nav></SlideSide>
         <div className="mis-main" data-testid={`mis-body-${view.id}`}>

@@ -35,6 +35,13 @@ export const isReportPage = (module: string, page?: string) => module === 'repor
 const DASHBOARDS = new Set(['home', 'insights', 'overview', 'mis', 'my-dashboards', 'dashboards', 'sales', 'purchase', 'inventory', 'finance', 'hr', 'production', 'crm'])
 export const isDashboard = (module: string, page?: string) => page === 'home' || !page || (module === 'reports' && DASHBOARDS.has(page))
 
+/** Reports that open on the whole window (31 Dec). All Reports also points at screens where work is done (stock, bank,
+ *  RFQs, work orders): those keep their menus. */
+const FULL_REPORTS = new Set(['finance:balance-sheet', 'finance:balances', 'finance:cancelled-invoices', 'finance:cash-flow', 'finance:cash-vat', 'finance:corporate-tax', 'finance:cost-centres', 'finance:financial-statements',
+  'finance:ledger', 'finance:monthly-ageing', 'finance:payables-ageing', 'finance:payables-due', 'finance:pnl', 'finance:purchase-register', 'finance:statements', 'finance:trial-balance', 'finance:vat', 'finance:vat-transactions',
+  'procurement:grn-register', 'procurement:last-rates', 'procurement:register', 'sales:daily-sales', 'sales:last-rates', 'sales:register', 'sales:salesman-reports'])
+export const opensFull = (module: string, page?: string) => module === 'reports' ? isReportPage(module, page) && !isDashboard(module, page) && page !== 'builder' : FULL_REPORTS.has(`${module}:${page}`)
+
 /** True where the page already has the Export / WhatsApp bar with Excel, so a separate export or WhatsApp button would repeat it. */
 export function useExcelBar() {
   const { route, can } = useApp()

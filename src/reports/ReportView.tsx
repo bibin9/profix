@@ -1,3 +1,4 @@
+import { BranchFilter, FiltersBtn, ReportFilters } from '../components/ReportFilters'
 import { PrintBrand } from '../components/PrintBrand'
 import { costRestricted, RESTRICTED_NOTE } from '../lib/costAccess'
 import { DateSlicer } from '../components/DateSlicer'
@@ -15,8 +16,7 @@ import { usePageExport } from '../lib/exportActions'
 import { useSteadyChart } from '../lib/chartData'
 import { useCallback, useEffect, useMemo, useRef, useState, useLayoutEffect } from 'react'
 import { Bar, BarChart, CartesianGrid, Cell, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { Columns3, Save, X, Info, Layers, SlidersHorizontal, BarChart3, ChevronLeft, ChevronRight } from 'lucide-react'
-import { reducedMotion } from '../lib/motion'
+import { Columns3, Save, X, Info, Layers, BarChart3 } from 'lucide-react'
 import { useMedia } from '../Shell'
 import { useApp, defaultFilters, type ReportState } from '../lib/store'
 import type { Filters, SavedView } from '../lib/types'
@@ -110,20 +110,6 @@ export function ReportView({ id }: { id: string }) {
   const [saving, setSaving] = useState(false)
   const [colsOpen, setColsOpen] = useState(false)
   const phone = useMedia('(max-width: 760px)')
-  const [filtersOpen, setFiltersOpen] = useState(false)
-  // 20 Dec: on a wider screen the filters fold away too, so the table gets the room (the chips above still name them)
-  const [filtersHidden, setFiltersHidden] = useState(false)
-  // 20 Dec (the ServiceDesk side arrow): the arrow at the end of the filter bar slides it away to the side, and the
-  // small tab left in its place slides it back. It is the same switch as Hide filters, so the two always agree.
-  const [sliding, setSliding] = useState<'in' | 'out' | null>(null)
-  const slideTimer = useRef<number | undefined>(undefined)
-  useEffect(() => () => window.clearTimeout(slideTimer.current), [])
-  const slideFilters = (hide: boolean) => {
-    window.clearTimeout(slideTimer.current)
-    if (reducedMotion()) { setSliding(null); setFiltersHidden(hide); return }
-    if (hide) { setSliding('out'); slideTimer.current = window.setTimeout(() => { setFiltersHidden(true); setSliding(null) }, 200) }
-    else { setFiltersHidden(false); setSliding('in'); slideTimer.current = window.setTimeout(() => setSliding(null), 240) }
-  }
   // SME review P2: on a phone the charts wait behind one button, so the key figures and the records come first
   const [ownRange, setOwnRange] = useState(false)
   const [chartsOpen, setChartsOpen] = useState(false)
@@ -267,18 +253,16 @@ export function ReportView({ id }: { id: string }) {
 
       {!phone && <FirstHint key={id} screen={`reports:${id}`} what="report" />}
       {phone && kpiBlock}
-      {phone && <button type="button" className="btn btn-default filters-toggle" aria-expanded={filtersOpen} onClick={() => setFiltersOpen(o => !o)} data-testid="report-filters-toggle"><SlidersHorizontal size={16} /> {tr(filtersOpen ? 'Hide filters' : 'Filters')}{chips.length ? ` (${chips.length})` : ''}</button>}
       {phone && hasChart && <button type="button" className="btn btn-default charts-toggle" aria-expanded={chartsOpen} aria-controls={`rv-charts-${id}`} onClick={() => setChartsOpen(o => !o)} data-testid="report-charts-toggle"><BarChart3 size={16} aria-hidden /> {tr(chartsOpen ? 'Hide charts' : 'Show charts')}</button>}
-      {!phone && <button type="button" className="btn btn-ghost btn-sm rv-filters-hide" aria-expanded={!filtersHidden} onClick={() => setFiltersHidden(h => !h)} data-testid="report-filters-hide"><SlidersHorizontal size={15} aria-hidden /> {tr(filtersHidden ? 'Show filters' : 'Hide filters')}{filtersHidden && chips.length ? ` (${chips.length})` : ''}</button>}
-      {!phone && filtersHidden && <button type="button" className="rv-slide-tab" aria-expanded={false} aria-label={tAria('Slide the filters back')} title={tr('Slide the filters back')} onClick={() => slideFilters(false)} data-testid="report-filters-slide-open">
-        <ChevronRight size={15} aria-hidden className="rv-slide-ic" /><SlidersHorizontal size={14} aria-hidden />{chips.length > 0 && <span className="rv-slide-n">{chips.length}</span>}</button>}
-      <div className={cx('toolbar', phone && !filtersOpen && 'filters-closed', !phone && filtersHidden && 'rv-filters-off', sliding === 'out' && 'rv-slide-out', sliding === 'in' && 'rv-slide-in')} role="search" aria-label={tAria('Report filters')}>
+      <ReportFilters testid="report" count={chips.filter(c => c.k !== 'asOf' && c.k !== 'range').length}><div className="toolbar" role="search" aria-label={tAria('Report filters')}>
         {def.filters.includes('asOf') && <><label className="tf"><span>{tr('As of')}</span><input type="date" value={f.asOf} max={today()} onChange={e => e.target.value && setF({ asOf: e.target.value })} /></label>
           <DateSlicer from={f.asOf} onChange={v => setF({ asOf: v })} testid="rv-slicer" /></>}
         {def.filters.includes('range') && <>
           <label className="tf"><span>{tr('From')}</span><input type="date" data-testid="rv-from" value={f.from} max={f.to} onChange={e => e.target.value && setF({ from: e.target.value })} /></label>
           <label className="tf"><span>{tr('To')}</span><input type="date" data-testid="rv-to" value={f.to} min={f.from} onChange={e => e.target.value && setF({ to: e.target.value })} /></label>
-          <DateSlicer from={f.from} to={f.to} onChange={(a, b) => setF({ from: a, to: b })} testid="rv-slicer" />
+          <DateSlicer from={f.from} to={f.to} onChange={(a, b) => setF({ from: a, to: b })} testid="rv-slicer" /></>}
+        <FiltersBtn />
+        {def.filters.includes('range') && <>
           <label className="tf"><span>{tr('Period')}</span><select value={quick} data-testid="rv-period" onChange={e => { const p = e.target.value === 'custom' ? undefined : rangePresets(today())[Number(e.target.value)]; setOwnRange(!p); if (p) setF({ from: p.from, to: p.to }); else (e.target.closest('.toolbar')?.querySelector('[data-testid="rv-from"]') as HTMLElement | null)?.focus() }}>
             {rangePresets(today()).map((p, i) => <option key={p.label} value={i}>{tr(p.label)}</option>)}<option value="custom">{tr('Custom dates')}</option></select></label>
         </>}
@@ -308,8 +292,8 @@ export function ReportView({ id }: { id: string }) {
           {colsOpen && <ColumnPicker cols={out.cols} visible={visibleKeys} onChange={v => set(s => ({ ...s, columns: v }))} onClose={() => setColsOpen(false)} onReset={() => set(s => ({ ...s, columns: null }))} />}
         </div>
         <DensityToggle />
-        {!phone && <button type="button" className="rv-slide-handle" aria-expanded={!filtersHidden} aria-label={tAria('Slide the filters away')} title={tr('Slide the filters away')} onClick={() => slideFilters(true)} data-testid="report-filters-slide"><ChevronLeft size={16} aria-hidden className="rv-slide-ic" /></button>}
-      </div>
+        <BranchFilter />
+      </div></ReportFilters>
 
       <div className="chips" role="group" aria-label={tAria('Applied filters')}>
         {chips.map(c => (

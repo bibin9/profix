@@ -23,7 +23,7 @@ type Dev = keyof typeof DEVICES
 
 async function open(browser: Browser, dev: Dev) {
   const ctx = await browser.newContext({ ...DEVICES[dev], baseURL: BASE, timezoneId: 'Asia/Dubai', reducedMotion: 'reduce',
-    storageState: { cookies: [], origins: [{ origin: BASE, localStorage: [{ name: 'profix.e2e.openAfterSave', value: '1' }, { name: 'profix.e2e.submitDrafts', value: '1' }] }] } })
+    storageState: { cookies: [], origins: [{ origin: BASE, localStorage: [{ name: 'profix.e2e.openAfterSave', value: '1' }, { name: 'profix.e2e.reportsOpen', value: '1' }, { name: 'profix.e2e.submitDrafts', value: '1' }] }] } })
   return { ctx, page: await ctx.newPage() }
 }
 async function signIn(page: Page, who: string, lang: 'en' | 'ar') {
@@ -109,21 +109,19 @@ for (const dev of Object.keys(DEVICES) as Dev[]) {
         await expect(page.locator('.topbar')).toBeVisible()
         firstShot = false
       }
-      // reports: Hide filters on a wide screen, Full screen everywhere
+      // reports: the Filters button, Full screen everywhere
       for (const hash of REPORTS) {
         await page.goto('/' + hash)
         const fv = page.getByTestId('share-full')
         if (!(await fv.waitFor({ timeout: 8_000 }).then(() => true, () => false))) continue
-        const bar = page.locator('.report .toolbar[role="search"]')
-        if (!phone) {
+        const bar = page.locator('.report .rf-btn ~ .popover-anchor').first()
+        {
           await expect(bar).toBeVisible()
-          await page.getByTestId('report-filters-hide').click()
+          await page.getByTestId('report-filters').click()
           await expect(bar).toBeHidden()
           await shot(page, `r1-${dev}-${who}-${lang}-${hash.split('/').pop()}-filters-hidden`)
-          await page.getByTestId('report-filters-hide').click()
+          await page.getByTestId('report-filters').click()
           await expect(bar).toBeVisible()
-        } else {
-          await expect(page.getByTestId('report-filters-hide')).toHaveCount(0)
         }
         await fv.click()
         await expect(page.locator('.topbar')).toBeHidden()

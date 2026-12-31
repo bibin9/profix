@@ -13,7 +13,8 @@ import { NewestNote } from '../components/NewestNote'
 import { DataTable, toCsv, type Row } from '../components/DataTable'
 import { usePicturesShown, withPictureCol } from '../components/ItemPicture'
 import { Btn, PageHeader } from '../components/ui'
-import { SlideBar, SlideSide, useSlide } from '../components/Slide'
+import { SlideSide } from '../components/Slide'
+import { FiltersBtn, ReportFilters, useReportList } from '../components/ReportFilters'
 import { cx, downloadText, fmtAED, today } from '../lib/util'
 import { downloadBytes } from '../lib/xlsx'
 import { MONTHS, builderLink, runSpec, sourceFor } from './reportBuilder'
@@ -34,7 +35,7 @@ const firstOfYear = () => today().slice(0, 4) + '-01-01'
 export function SalesReportsPage() {
   const { idx, openDrawer, toast, can } = useApp()
   const [id, setId] = useState('all')
-  const side = useSlide('profix.salesReports.list')
+  const side = useReportList()
   const [f, setF] = useState<SalesFilters>(() => ({ from: firstOfYear(), to: today(), code: '', detail: false }))
   const def = SALES_REPORTS.find(r => r.id === id)!
   const spec = useMemo(() => salesSpec(def, f), [def, f])
@@ -75,44 +76,45 @@ export function SalesReportsPage() {
         <PrintBrand>{idx.data.company.legalName} · TRN {idx.data.company.trn} · prepared in PROfix</PrintBrand>
         <h1>{def.name}</h1><div>{period}</div>
       </div>
-      <div className={cx('rb', side.off && 'rb-side-off')}>
-        <SlideSide s={side} stack={1000} label="Reports" away="Slide the report list away" back="Slide the report list back" testid="sr-list"><aside className="rb-side card" aria-label={tAria('Reports')}>
+      <div className={cx('rb', side.off && 'list-away')}>
+        <SlideSide s={side} stack={1000} label="Reports" away="Slide the report list away" back="Slide the report list back" testid="sr-list" bare><aside className="rb-side card" aria-label={tAria('Reports')}>
           {LIST.map(({ subject: a, entries }) => (
             <div key={a} className="rb-block" data-testid="sr-group">
               <div className="rb-head"><b>{tAria(a)}</b></div>
               <div role="radiogroup" aria-label={tAria(a)}><ul className="sr-list">
                 {entries.map(r => (
                   <li key={r.id}><label className={cx('check', r.id === id && 'on')} title={r.what}>
-                    <input type="radio" name="sr-report" checked={r.id === id} onChange={() => setId(r.id)} data-testid={`sr-${r.id}`} /> {r.name}</label></li>))}
+                    <input type="radio" name="sr-report" checked={r.id === id} onChange={() => { setId(r.id); side.picked() }} data-testid={`sr-${r.id}`} /> {r.name}</label></li>))}
               </ul></div>
             </div>))}
         </aside></SlideSide>
         <section className="rb-main">
-          <SlideBar testid="sr-filters"><div className="card sr-filters" data-testid="sr-filters">
-            {!def.fixed && def.spec.groupBy && <div className="sr-layout" role="radiogroup" aria-label={tAria('Layout')}>
-              <label className="check"><input type="radio" name="sr-layout" checked={!f.detail} onChange={() => set({ detail: false })} data-testid="sr-summary" /> Summary</label>
-              <label className="check"><input type="radio" name="sr-layout" checked={!!f.detail} onChange={() => set({ detail: true })} data-testid="sr-detailed" /> Detailed</label>
-            </div>}
+          <ReportFilters testid="sr-bar" side={side} sideTestid="sr-list"><div className="card sr-filters" data-testid="sr-filters">
             {monthWise ? <>
               <label className="field"><FieldLabel text="From year" />
                 <select value={f.fromYear ?? ''} onChange={e => set({ fromYear: Number(e.target.value) || undefined })} data-testid="sr-from-year"><option value="">{tAria('Any')}</option>{years.map(y => <option key={y}>{y}</option>)}</select></label>
               <label className="field"><FieldLabel text="To year" />
                 <select value={f.toYear ?? ''} onChange={e => set({ toYear: Number(e.target.value) || undefined })} data-testid="sr-to-year"><option value="">{tAria('Any')}</option>{years.map(y => <option key={y}>{y}</option>)}</select></label>
-              <div className="rb-months sr-months" role="group" aria-label={tAria('Months')}>{MONTHS.map((m, i) => {
+              <FiltersBtn />
+              <div className="rb-months sr-months" data-rf={f.months?.length ? 1 : 0} role="group" aria-label={tAria('Months')}>{MONTHS.map((m, i) => {
                 const on = !f.months?.length || f.months.includes(i + 1)
                 return <label key={m} className="check"><input type="checkbox" checked={on} onChange={() => { const cur = f.months?.length ? f.months : MONTHS.map((_, j) => j + 1); const n = on ? cur.filter(x => x !== i + 1) : [...cur, i + 1].sort((a, b) => a - b); set({ months: n.length === 12 ? [] : n }) }} data-testid={`sr-month-${i + 1}`} /> {m}</label>
               })}</div>
             </> : <>
               <label className="field"><FieldLabel text="From" /><input type="date" value={f.from ?? ''} onChange={e => set({ from: e.target.value || undefined })} data-testid="sr-from" /></label>
               <label className="field"><FieldLabel text="To" /><input type="date" value={f.to ?? ''} onChange={e => set({ to: e.target.value || undefined })} data-testid="sr-to" /></label>
-              <DateSlicer from={f.from ?? ''} to={f.to ?? ''} onChange={(a, b) => set({ from: a || undefined, to: b || undefined })} />
+              <DateSlicer from={f.from ?? ''} to={f.to ?? ''} onChange={(a, b) => set({ from: a || undefined, to: b || undefined })} /><FiltersBtn />
             </>}
+            {!def.fixed && def.spec.groupBy && <div className="sr-layout" data-rf={f.detail ? 1 : 0} role="radiogroup" aria-label={tAria('Layout')}>
+              <label className="check"><input type="radio" name="sr-layout" checked={!f.detail} onChange={() => set({ detail: false })} data-testid="sr-summary" /> Summary</label>
+              <label className="check"><input type="radio" name="sr-layout" checked={!!f.detail} onChange={() => set({ detail: true })} data-testid="sr-detailed" /> Detailed</label>
+            </div>}
             {isSales && <label className="field"><FieldLabel text="Transaction code" />
               <select value={f.code ?? ''} onChange={e => set({ code: e.target.value as SalesFilters['code'] })} data-testid="sr-code"><option value="">{tAria('All')}</option><option value="POS">POS (till)</option><option value="SI">SI (direct invoice)</option></select></label>}
             {isTargets ? text('salesman', 'Salesman', 'salesman') : <>{text('docNo', 'Doc no', isSales ? 'invoice' : 'no')}
             {text('customer', 'Customer name', 'customer')}</>}
             {isSales && <>{text('salesman', 'Salesman', 'salesman')}{text('item', 'Item name', 'item')}{text('department', 'Department', 'department')}{text('category', 'Category', 'category')}{text('brand', 'Brand', 'brand')}</>}
-          </div></SlideBar>
+          </div></ReportFilters>
           {src.newest && <NewestNote list={src.newest} held={new Set(out.rows.map(r => r._open?.id)).size} />}
           <div className="chips"><span className="chip">{def.name}</span><span className="chip">{period}</span>
             <span className="chips-count" data-testid="sr-count">{tCount(out.rows.length, 'line', 'lines')}{out.groups ? ` in ${out.groups.length} groups` : ''}</span>

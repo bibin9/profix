@@ -21,7 +21,7 @@ test('the report toolbar, chips and age buckets read in Arabic', () => {
 
 test('the report screen sends its toolbar words, chips and row count through the translation', () => {
   const view = readFileSync('src/reports/ReportView.tsx', 'utf8')
-  assert.match(view, /\{tr\(filtersOpen \? 'Hide filters' : 'Filters'\)\}/)
+  assert.match(readFileSync('src/components/ReportFilters.tsx', 'utf8'), /tf\('Filters \(\{n\}\)', \{ n: b\.n \}\) : t\('Filters'\)/)
   assert.match(view, /label: `\$\{tr\('As of'\)\} \$\{fmtDate\(f\.asOf\)\}`/)
   assert.match(view, /<span className="chips-count">\{tCount\(rows\.length, 'row', 'rows'\)\}<\/span>/)
   assert.doesNotMatch(view, /<span>As of<\/span>|>Clear all<|>No grouping<|Click a bar to filter the table<\/span>/)

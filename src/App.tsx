@@ -85,6 +85,7 @@ import './grid-tools.css'
 // client 27 Dec: Edit and Delete in one place on every record, and large entry popups
 import './edit-delete.css'
 import './components/slide.css'
+import './components/reportFilters.css'
 import './usability-21dec.css'
 import './row-height.css'
 import './classic.css'

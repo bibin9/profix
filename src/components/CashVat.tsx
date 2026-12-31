@@ -2,6 +2,7 @@
 // How a bill will be paid and how a payment was made, a plain warning on both forms when cash is chosen, and one
 // screen with the 12-month cash total, the VAT at risk, the bills not yet sorted, and the settings. Warns only:
 // nothing here blocks a payment or changes a VAT 201 figure. Server books only.
+import { FiltersBtn, ReportFilters } from './ReportFilters'
 import { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, Banknote, ShieldCheck, HelpCircle } from 'lucide-react'
 import { api } from '../lib/server'
@@ -145,11 +146,12 @@ export function CashVatPage() {
       <PageHeader title="Cash Purchases & VAT"
         subtitle={<span className="muted">{t('From 1 Jan 2027 the VAT on a purchase paid in cash may not be reclaimable when the purchase is over AED 100,000, or once cash purchases pass AED 1,000,000 in any 12 months in a row. This shows where you stand. Subject to FTA guidance.')}</span>}
         actions={<>{can('settings', 'create') && <Btn onClick={() => setSettingsOpen(true)} data-testid="cv-settings">{t('Settings')}</Btn>}{exportBtn}</>} />
-      <div className="toolbar slim">
+      <ReportFilters testid="cashvat-rf"><div className="toolbar slim">
+        <label className="tf"><span>{t('12 months to')}</span><input type="date" value={to} onChange={e => setTo(e.target.value || today())} data-testid="cv-to" /></label>
+        <FiltersBtn />
         <div className="seg" role="tablist">{([['all', 'All bills'], ['cash', 'Cash'], ['flagged', 'Needs a look'], ['unknown', 'How paid not known']] as const).map(([k, l]) =>
           <button key={k} role="tab" aria-selected={show === k} className={show === k ? 'on' : ''} onClick={() => { setShow(k); setPicked([]) }} data-testid={`cv-show-${k}`}>{t(l)}</button>)}</div>
-        <label className="tf"><span>{t('12 months to')}</span><input type="date" value={to} onChange={e => setTo(e.target.value || today())} data-testid="cv-to" /></label>
-      </div>
+      </div></ReportFilters>
       {err && <p className="field-error" data-testid="cv-error">{err}</p>}
       {r && r.scope === 'branches' && <p className="small muted" data-testid="cv-scope">{t('The bills listed are only from the branches you work in. Cash in the last 12 months and room left are for the whole company, because the limit is.')}{r.branchCash != null && <> {tf('Your branches: {amount}.', { amount: fmtAED(n(r.branchCash)) })}</>}</p>}
       {r && <div className="kpis kpis-4">

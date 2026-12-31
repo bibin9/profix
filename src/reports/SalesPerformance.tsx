@@ -1,3 +1,4 @@
+import { BranchFilter, FiltersBtn, ReportFilters } from '../components/ReportFilters'
 import { NO } from '../lib/noName'
 import { PrintBrand } from '../components/PrintBrand'
 import { isRtl, t, t as tAria } from '../lib/i18n'
@@ -65,6 +66,7 @@ export function SalesPerformancePage() {
   const [preset, setPreset] = useState<Preset>('30')
   const [custom, setCustom] = useState(() => range('90', t))
   const { from, to } = preset === 'custom' ? custom : range(preset, t)
+  const dates = (a: string, b: string) => { setPreset('custom'); setCustom({ from: a, to: b }) }
   const branch = prefs.branch
   // early in a month the current month says little: open on last month until the 10th
   const [month, setMonth] = useState(() => Number(t.slice(8, 10)) < 10 ? addMonths(t.slice(0, 7), -1) : t.slice(0, 7))
@@ -282,18 +284,19 @@ export function SalesPerformancePage() {
           <Btn icon={<Wand2 size={16} />} variant="primary" onClick={() => builderLink(spec)} data-testid="sp-builder">Open in report builder</Btn>
         </>} />
       <div className="print-header"><PrintBrand>{d.company.legalName} · prepared in PROfix</PrintBrand><h1>Sales Performance: {TABS.find(x => x.id === tab)!.label}</h1><div>{usesPeriod ? periodText : monthLabel(month)}</div></div>
-      <div className="toolbar slim sp-bar">
+      <ReportFilters testid="sp-bar"><div className="toolbar slim sp-bar">
         <div className="seg" role="tablist" aria-label={tAria('Report')}>{TABS.map(x => <button key={x.id} role="tab" aria-selected={tab === x.id} className={cx('seg-btn', tab === x.id && 'on')} onClick={() => setTab(x.id)} data-testid={`sp-tab-${x.id}`}>{x.icon} {x.label}</button>)}</div>
-        <span className="toolbar-spacer" />
         {usesPeriod ? <>
-          <label className="tf"><span>Period</span><select value={preset} onChange={e => setPreset(e.target.value as Preset)} data-testid="sp-period">{PRESETS.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}</select></label>
-          {preset === 'custom' && <><label className="tf"><span>From</span><input type="date" value={custom.from} onChange={e => setCustom(c => ({ ...c, from: e.target.value || c.from }))} data-testid="sp-from" /></label>
-            <label className="tf"><span>To</span><input type="date" value={custom.to} onChange={e => setCustom(c => ({ ...c, to: e.target.value || c.to }))} data-testid="sp-to" /></label>
-            <DateSlicer from={custom.from} to={custom.to} onChange={(a, b) => setCustom({ from: a, to: b })} /></>}
-        </> : <label className="tf"><span>Month</span><select value={month} onChange={e => setMonth(e.target.value)} data-testid="sp-month">{months.map(m => <option key={m} value={m}>{monthLabel(m)}</option>)}</select></label>}
+          <label className="tf"><span>{tAria('From')}</span><input type="date" value={from} max={to} onChange={e => e.target.value && dates(e.target.value, to)} data-testid="sp-from" /></label>
+          <label className="tf"><span>{tAria('To')}</span><input type="date" value={to} min={from} onChange={e => e.target.value && dates(from, e.target.value)} data-testid="sp-to" /></label>
+          <DateSlicer from={from} to={to} onChange={dates} />
+        </> : <label className="tf"><span>{tAria('Month')}</span><select value={month} onChange={e => setMonth(e.target.value)} data-testid="sp-month">{months.map(m => <option key={m} value={m}>{monthLabel(m)}</option>)}</select></label>}
+        <FiltersBtn />
+        {usesPeriod && <label className="tf"><span>{tAria('Period')}</span><select data-rf="0" value={preset} onChange={e => setPreset(e.target.value as Preset)} data-testid="sp-period">{PRESETS.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}</select></label>}
         {tab === 'areas' && <div className="seg" role="group" aria-label={tAria('Level')}>{(['region', 'area'] as const).map(l => <button key={l} className={cx('seg-btn', level === l && 'on')} onClick={() => setLevel(l)} data-testid={`sp-level-${l}`}>{l === 'region' ? 'By region' : 'By area'}</button>)}</div>}
-        {tab === 'customers' && <label className="tf"><span>Group customers by</span><select value={dim} onChange={e => setDim(e.target.value as CustomerDim)} data-testid="sp-dim">{CUSTOMER_DIMS.map(x => <option key={x.id} value={x.id}>{x.label}</option>)}</select></label>}
-      </div>
+        {tab === 'customers' && <label className="tf"><span>{tAria('Group customers by')}</span><select value={dim} onChange={e => setDim(e.target.value as CustomerDim)} data-testid="sp-dim">{CUSTOMER_DIMS.map(x => <option key={x.id} value={x.id}>{x.label}</option>)}</select></label>}
+        <BranchFilter />
+      </div></ReportFilters>
       {body}
       {hidden && ['leaders', 'areas', 'customers'].includes(tab) && <p className="rv-restricted muted" role="note" data-testid="sp-restricted">{tAria(RESTRICTED)}: {tAria(RESTRICTED_NOTE)}</p>}
       <div className="card table-card" data-testid="sp-table">

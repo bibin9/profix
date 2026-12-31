@@ -1,3 +1,4 @@
+import { FiltersBtn, ReportFilters } from '../components/ReportFilters'
 import { WrapSelect } from '../components/MasterSelect'
 import { useDraftTab } from '../drawers/PostingDraft'
 import { DateSlicer } from '../components/DateSlicer'
@@ -55,15 +56,15 @@ export function CostCentresPage() {
     <div>
       <PageHeader title="Profit & Loss by Cost Centre" subtitle={<span className="muted">The same profit by branch, department, project or cost centre. The columns always add up to the total; what has none is under No department, No project or No cost centre.</span>}
         actions={exportBtn ?? undefined} />
+      <ReportFilters testid="cc-bar"><div className="toolbar slim">
+        <Field label="From"><input type="date" value={from} onChange={e => setFrom(e.target.value)} data-testid="cc-from" /></Field>
+        <Field label="To"><input type="date" value={to} onChange={e => setTo(e.target.value)} data-testid="cc-to" /></Field>
+        <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} /><FiltersBtn />
+        {server && <div className="seg cc-views" role="tablist" aria-label={tAttr('Show by')}>{([['branch', 'Branch'], ['department', 'Department'], ['project', 'Project'], ['centre', 'All cost centres']] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={view === k} className={view === k ? 'on' : ''} onClick={() => setView(k)} data-testid={`cc-view-${k}`}>{tx(l)}</button>)}</div>}
+      </div></ReportFilters>
       <div className="kpis kpis-4">
         {top.slice(0, 3).map(c => <Kpi key={c.id} testid={`cc-${c.id}`} label={c.id === NONE ? tx(c.name) : c.name} value={fmtAEDShort(r.profit[c.id])} sub={tf('Income {a} · costs {b}', { a: fmtAEDShort(r.income[c.id]), b: fmtAEDShort(r.expense[c.id]) })} tone={r.profit[c.id] >= 0 ? 'green' : 'red'} icon={<Building2 size={18} />} />)}
         <Kpi testid="cc-best" label={tx('Most profitable')} value={best ? fmtAEDShort(r.profit[best.id]) : '—'} sub={best?.name ?? tx('No profit in this period')} tone="navy" icon={<Target size={18} />} onClick={() => navigate({ module: 'finance', page: 'budgets' })} />
-      </div>
-      <div className="toolbar slim">
-        {server && <div className="seg cc-views" role="tablist" aria-label={tAttr('Show by')}>{([['branch', 'Branch'], ['department', 'Department'], ['project', 'Project'], ['centre', 'All cost centres']] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={view === k} className={view === k ? 'on' : ''} onClick={() => setView(k)} data-testid={`cc-view-${k}`}>{tx(l)}</button>)}</div>}
-        <Field label="From"><input type="date" value={from} onChange={e => setFrom(e.target.value)} data-testid="cc-from" /></Field>
-        <Field label="To"><input type="date" value={to} onChange={e => setTo(e.target.value)} data-testid="cc-to" /></Field>
-        <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} />
       </div>
       <div className="card table-card" data-testid="cc-table"><DataTable tools rows={rows}
         cols={[{ key: 'acc', label: 'Account', render: x => x.acc }, ...r.ccs.map(c => ({ key: c.id, label: c.id === NONE ? tx(c.name) : c.name, type: 'aed' as const })), { key: 'total', label: 'Total', type: 'aed' as const }]} /></div>
