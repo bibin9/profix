@@ -3026,6 +3026,19 @@ html.dark .logo-box:not(.has) { background: var(--surface-2); }
 .fs-tabs button:focus-visible { outline: 2px solid var(--teal, #0f766e); outline-offset: 2px; }
 @media (max-width: 760px) { .fs-tabs-row { width: 100%; max-width: 100%; } .fs-tabs { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; -webkit-overflow-scrolling: touch; } .fs-tabs button { flex: 0 0 auto; } }
 /* 30 Dec: a register's two small views, the usual one above and All below it with the document types beside */
+/* the Sales Register with its gross profit: five figures in one row, as they fit */
+.reg-kpis-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+/* The registers have many columns: headings and names wrap, so the money (and the profit) is on screen without sliding. */
+@media (min-width: 601px) {
+  .reg-fit .dt th { white-space: normal; vertical-align: bottom; padding: 8px 6px; line-height: 1.25; }
+  .reg-fit .dt th .th-btn { white-space: normal; text-align: inherit; } .reg-fit .dt th .th-idle { display: none; }
+  .reg-fit .dt td { padding-inline: 6px; } .reg-fit .dt td.reg-name { white-space: normal; min-width: 132px; }
+}
+/* On a phone card the profit shows without tapping More. */
+@media (max-width: 600px) {
+  .reg-fit .dt-rowcards .dt tbody td.reg-gp[data-card='more'] { display: flex; padding: 2px 0 !important; }
+  .reg-fit .dt-rowcards .dt tbody td.reg-gp[data-card='more']::before { content: attr(data-label); }
+}
 .reg-views { display: grid; gap: 6px; margin-top: 4px; }
 .reg-views .fs-tabs { gap: 6px; margin-top: 0; }
 .reg-views .fs-tabs button { padding: 4px 12px; font-size: 13px; }
