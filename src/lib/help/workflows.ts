@@ -475,7 +475,7 @@ export const WORKFLOWS: Workflow[] = [
     intro: 'The company sets its own commission policies. Commission is worked out from the invoices, released when the policy says so, approved, and paid once.',
     steps: [
       { title: 'Set the policy', screen: 'sales:commission-policies', clicks: [
-        { do: 'Click New policy, choose a template and fill in your rates.', see: 'The policy is saved as a draft.' },
+        { do: 'Click New policy, choose a template and fill in your rates. If no template fits, build the rule in steps under Custom logic.', see: 'The policy is saved as a draft.' },
         { do: 'Click Test it to see what it would have paid, then Activate.' },
       ] },
       { title: 'Set the targets', screen: 'sales:commission-targets', clicks: [

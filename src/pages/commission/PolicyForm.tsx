@@ -1,13 +1,14 @@
 /* The form of a commission policy: one page, and only the fields the chosen method needs. */
-import { useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { useApp } from '../../lib/store'
-import { BASES, com, COM_METRICS, type Component, type Config, FREQUENCIES, type Method, METHODS, newComponent, type PolicyFull, type PolicyIn, type Policy, RELEASES, slabProblems, type Choices, type Slab } from '../../lib/commission'
+import { BASES, blankLogic, BY_STEP, com, COM_METRICS, type Component, type Config, FREQUENCIES, type Logic, logicUsesTarget, type Method, METHODS, newComponent, type PolicyFull, type PolicyIn, type Policy, RELEASES, slabProblems, type Choices, type Slab } from '../../lib/commission'
 import { today } from '../../lib/util'
 import { t, tAttr, tf } from '../../lib/i18n'
 import { Btn, Field, Modal } from '../../components/ui'
 import { CategorySelect } from '../../components/CategorySelect'
 import { ListSelect } from '../../components/ListSelect'
+import { LogicBuilder, LogicRelease } from './LogicBuilder'
 import { ItemSelect, SalesmanSelect, ScopePicks } from './parts'
 
 type Put = (c: Component) => void
@@ -65,7 +66,7 @@ function How({ c, put, k }: { c: Component; put: Put; k: string }) {
 }
 const Part = ({ no, title, children, testid }: { no: number; title: string; children: ReactNode; testid?: string }) => <section className="cm-part" data-testid={testid}><h3><span className="cm-no" aria-hidden>{no}</span>{t(title)}</h3>{children}</section>
 
-export const usesTarget = (c: Config) => c.release.on === 'target' || c.components.some(x => x.method === 'target' || (x.method === 'slab' && x.measure === 'achievement'))
+export const usesTarget = (c: Config) => c.release.on === 'target' || (!!c.logic && logicUsesTarget(c.logic)) || c.components.some(x => x.method === 'target' || (x.method === 'slab' && x.measure === 'achievement'))
 /** What still has to be filled in, in the words of the form. */
 export function formProblems(p: PolicyIn): string[] {
   const out: string[] = [], c = p.config, empty = (v: unknown) => v === '' || v === null || v === undefined
@@ -76,6 +77,7 @@ export function formProblems(p: PolicyIn): string[] {
     if (need) out.push(tf('Fill in the rates of "{method}".', { method: t(METHODS.find(m => m.id === x.method)!.label) }))
     else if (x.method === 'slab') out.push(...slabProblems(x.slabs, x.pay))
   }
+  if (c.release.on === 'logic' && !c.logic?.share) out.push(t('Choose the step that says what share is paid.'))
   if (usesTarget(c) && c.target?.source !== 'targets' && !(Number(c.target?.amount) > 0)) out.push(t('Enter the target.'))
   if (c.sharing.length && c.sharing.reduce((s, x) => s + Number(x.percent || 0), 0) !== 100) out.push(t('The shares must come to 100%.'))
   if (c.sharing.some(x => !x.userId)) out.push(t('Choose the salesman of each share.'))
@@ -90,7 +92,11 @@ export function PolicyForm({ first, cur, choices, onClose, onSaved, onTest }: { 
   const c = p.config, put = (x: Partial<Config>) => setP(o => ({ ...o, config: { ...o.config, ...x } })), cond = (x: Partial<Config['conditions']>) => put({ conditions: { ...c.conditions, ...x } })
   const comp = (i: number, x: Component) => put({ components: c.components.map((y, j) => j === i ? x : y), ...(!c.target && usesTarget({ ...c, components: [x] }) ? { target: { source: 'targets' as const, metric: 'sales' as const, amount: '' } } : {}) })
   const method = (i: number, m: Method) => comp(i, newComponent(m)), target = usesTarget(c), needsTarget = c.target ?? { source: 'targets' as const, metric: 'sales' as const, amount: '' }
-  const wrong = useMemo(() => formProblems(p), [p]), ready = !wrong.length && (!live || reason.trim().length >= 3)
+  const [bad, setBad] = useState<string[]>([]), kept = useRef<{ components: Component[]; logic: Logic | null; release?: Config['release'] }>({ components: [newComponent('sales')], logic: null })
+  // from one way to the other and back: what was set up in each is kept while the form is open
+  const own = (on: boolean) => { if (on === !!c.logic) return; const was = kept.current; kept.current = { components: c.components.length ? c.components : was.components, logic: c.logic ?? was.logic, release: c.release }; setBad([]); put(on ? { components: [], logic: was.logic ?? blankLogic(), conditions: { ...c.conditions, oldInvoices: false }, ...(was.release?.on === 'logic' ? { release: was.release } : {}) } : { components: was.components, logic: null, ...(c.release.on === 'logic' ? { release: was.release ?? { on: 'full', reach: '100' } } : {}) }) }
+  const putLogic = (logic: Logic) => put({ logic, ...(!c.target && logicUsesTarget(logic) ? { target: { source: 'targets' as const, metric: 'sales' as const, amount: '' } } : {}) })
+  const wrong = useMemo(() => [...formProblems(p), ...(p.config.logic ? bad : [])], [p, bad]), ready = !wrong.length && (!live || reason.trim().length >= 3)
   const lim = [c.minMargin, c.minSales, c.maxCommission, ...Object.values(c.conditions)].filter(v => v !== '' && v !== null && v !== false).length
   const save = () => void serverAct(() => com.save(clean(p), cur?.id, live ? { rev: cur!.versionNo, reason: reason.trim(), appliesFrom: applies } : cur ? { rev: cur.versionNo } : {}), r => live ? tf('{name} saved as version {n}.', { name: r.name, n: r.versionNo }) : tf('{name} saved as a draft. Activate it when it is ready.', { name: r.name })).then(r => { if (r) onSaved(r) })
   return <Modal help="sales:commission-policies#Set up a policy" entry title={cur ? tf('Edit {name}', { name: cur.name }) : 'New commission policy'} onClose={onClose} testid="cp-form" actions={<>
@@ -107,11 +113,13 @@ export function PolicyForm({ first, cur, choices, onClose, onSaved, onTest }: { 
       <label className="check"><input type="checkbox" checked={c.allowOthers} onChange={e => put({ allowOthers: e.target.checked })} data-testid="cp-others" /> {t('Another policy may pay on the same sale too')}</label>
     </Part>
     <Part no={2} title="How commission is worked out" testid="cp-how">
+      <div className="seg cl-way" role="tablist" aria-label={tAttr('How commission is worked out')}>{([[false, 'Ready-made methods'], [true, 'Custom logic']] as const).map(([on, label]) => <button key={label} type="button" role="tab" aria-selected={on === !!c.logic} className={on === !!c.logic ? 'on' : ''} onClick={() => own(on)} data-testid={on ? 'cp-custom' : 'cp-ready'}>{t(label)}</button>)}</div>
+      {c.logic && <><p className="small muted">{t('Build your own rule in steps. Each step can use the figures of the period and the steps above it.')}</p><LogicBuilder logic={c.logic} onChange={putLogic} releases={c.release.on === 'logic'} onProblems={setBad} /></>}
       {c.components.map((x, i) => <div key={i} className="cm-method" data-testid={`cp-method-${i}`}>
         <div className="cm-method-head"><Field label="Method" helpId="commission-method"><Pick value={x.method} onChange={m => method(i, m)} list={METHODS} testid={`cp-m${i}`} /></Field>
           {c.components.length > 1 && <Btn size="sm" icon={<Trash2 size={14} />} onClick={() => put({ components: c.components.filter((_, j) => j !== i) })} data-testid={`cp-m${i}-x`}>Remove</Btn>}</div>
         <p className="small muted">{t(METHODS.find(m => m.id === x.method)!.blurb)}</p><How c={x} put={y => comp(i, y)} k={`cp-m${i}`} /></div>)}
-      {c.components.length < 8 && (adding ? <div className="chips" data-testid="cp-add-list">{METHODS.map(m => <Btn key={m.id} size="sm" onClick={() => { setAdding(false); const next = newComponent(m.id); put({ components: [...c.components, next], ...(!c.target && usesTarget({ ...c, components: [next] }) ? { target: { source: 'targets' as const, metric: 'sales' as const, amount: '' } } : {}) }) }} data-testid={`cp-add-${m.id}`}>{m.label}</Btn>)}</div>
+      {!c.logic && c.components.length < 8 && (adding ? <div className="chips" data-testid="cp-add-list">{METHODS.map(m => <Btn key={m.id} size="sm" onClick={() => { setAdding(false); const next = newComponent(m.id); put({ components: [...c.components, next], ...(!c.target && usesTarget({ ...c, components: [next] }) ? { target: { source: 'targets' as const, metric: 'sales' as const, amount: '' } } : {}) }) }} data-testid={`cp-add-${m.id}`}>{m.label}</Btn>)}</div>
         : <Btn size="sm" icon={<Plus size={14} />} onClick={() => setAdding(true)} data-testid="cp-add">Add another method</Btn>)}
       {target && <div className="cm-target" data-testid="cp-target"><h4>{t('The target')}</h4><div className="form-grid">
         <Field label="Target comes from" helpId="commission-target-source"><Pick value={needsTarget.source} onChange={source => put({ target: { ...needsTarget, source } })} list={[{ id: 'targets', label: 'Each salesman\'s own, from Sales Targets' }, { id: 'policy', label: 'One target for everyone, typed here' }]} testid="cp-target-source" /></Field>
@@ -119,7 +127,8 @@ export function PolicyForm({ first, cur, choices, onClose, onSaved, onTest }: { 
         {needsTarget.source === 'policy' && <Field label={needsTarget.metric === 'quantity' ? 'Target quantity' : 'Target amount (AED)'} required helpId="commission-target-amount"><Num value={needsTarget.amount} onChange={amount => put({ target: { ...needsTarget, amount } })} testid="cp-target-amount" /></Field>}</div></div>}
     </Part>
     <Part no={3} title="When it is released">
-      <div className="form-grid"><Field label="Released" helpId="commission-release" hint={RELEASES.find(x => x.id === c.release.on)!.blurb}><Pick value={c.release.on} onChange={on => put({ release: { ...c.release, on } })} list={RELEASES} testid="cp-release" /></Field>
+      <div className="form-grid"><Field label="Released" helpId="commission-release" hint={[...RELEASES, BY_STEP].find(x => x.id === c.release.on)!.blurb}><Pick value={c.release.on} onChange={on => put({ release: { ...c.release, on }, ...(on === 'logic' && c.logic && !c.logic.share ? { logic: { ...c.logic, share: c.logic.steps.filter(s => s.unit === 'percent').at(-1)?.name ?? null } } : {}) })} list={c.logic ? [...RELEASES, BY_STEP] : RELEASES} testid="cp-release" /></Field>
+        {c.logic && c.release.on === 'logic' && <LogicRelease logic={c.logic} onChange={putLogic} />}
         {c.release.on === 'target' && <Field label="Target to reach (%)" required helpId="commission-release-reach"><Num value={c.release.reach} onChange={reach => put({ release: { ...c.release, reach } })} testid="cp-release-reach" /></Field>}</div>
     </Part>
     <Part no={4} title="Who and what it covers"><p className="small muted">{t('Leave a list as it is to cover all of them. Add as many as you need.')}</p><ScopePicks scope={c.scope} onChange={scope => put({ scope })} choices={choices} /></Part>
@@ -134,7 +143,7 @@ export function PolicyForm({ first, cur, choices, onClose, onSaved, onTest }: { 
       </div>
         <label className="check"><input type="checkbox" checked={c.conditions.newCustomers} onChange={e => cond({ newCustomers: e.target.checked })} data-testid="cp-new-customers" /> {t('Only the first invoice of a new customer')}</label>
         <label className="check"><input type="checkbox" checked={c.conditions.till} onChange={e => cond({ till: e.target.checked })} data-testid="cp-till" /> {t('Count sales made at the till')}</label>
-        {c.components.every(x => x.method === 'collection') && <label className="check"><input type="checkbox" checked={c.conditions.oldInvoices} onChange={e => cond({ oldInvoices: e.target.checked })} data-testid="cp-old" /> {t('Count payments on invoices from before the start date')}</label>}</details>
+        {!c.logic && c.components.every(x => x.method === 'collection') && <label className="check"><input type="checkbox" checked={c.conditions.oldInvoices} onChange={e => cond({ oldInvoices: e.target.checked })} data-testid="cp-old" /> {t('Count payments on invoices from before the start date')}</label>}</details>
       <div className="cm-share" data-testid="cp-sharing"><h4>{t('Who gets the commission')}</h4>
         {!c.sharing.length ? <p className="small muted">{t('The salesman on the invoice gets all of it.')}</p> : c.sharing.map((s, i) => <div key={i} className="cm-share-row">
           {s.userId === 'seller' ? <span>{t('The salesman who sold')}</span> : <SalesmanSelect value={s.userId} onChange={userId => put({ sharing: c.sharing.map((y, j) => j === i ? { ...y, userId } : y) })} list={choices?.everyone ?? []} testid={`cp-share-${i}`} />}
