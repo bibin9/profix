@@ -15,7 +15,7 @@ import { PageHeader, Section } from '../../components/ui'
 import { TONE_COLOR } from '../../reports/rx/palette'
 import { n, PeriodPick, spanOf, useRead, waitText } from './parts'
 
-const MONEY = ['sales', 'profit', 'collected', 'target', 'estimated', 'earned', 'pendingApproval', 'pendingCollection', 'pendingTarget', 'approved', 'payable', 'paid'] as const
+const MONEY = ['sales', 'profit', 'collected', 'target', 'estimated', 'earned', 'pendingApproval', 'pendingCollection', 'pendingTarget', 'pendingRule', 'approved', 'payable', 'paid'] as const
 type Sum = Record<typeof MONEY[number], number>
 const total = (rows: DashRow[]) => Object.fromEntries(MONEY.map(k => [k, rows.reduce((s, r) => s + n(r[k]), 0)])) as Sum
 const ax = (v: number) => fmtAxis(v).replace(/^[A-Z]{3} /, '')
@@ -38,7 +38,7 @@ export function CommissionDashboard() {
         <Kpi icon={<BadgePercent size={18} />} label="Estimated commission" value={fmtAED(sum.estimated)} sub="on everything sold so far" testid="cd-estimated" />
         <Kpi icon={<CheckCircle2 size={18} />} label="Earned commission" value={fmtAED(sum.earned)} sub="released under the policy" tone="teal" testid="cd-earned" />
         <Kpi icon={<CalendarClock size={18} />} label="Pending approval" value={fmtAED(sum.pendingApproval)} sub="earned, not approved yet" tone="amber" testid="cd-pending-approval" />
-        <Kpi icon={<Hourglass size={18} />} label="Pending collection" value={fmtAED(sum.pendingCollection)} sub={sum.pendingTarget ? tf('and {amount} waits for a target', { amount: fmtAED(sum.pendingTarget) }) : 'waits for the customer to pay'} tone="amber" testid="cd-pending-collection" />
+        <Kpi icon={<Hourglass size={18} />} label="Pending collection" value={fmtAED(sum.pendingCollection)} sub={[sum.pendingTarget ? tf('and {amount} waits for a target', { amount: fmtAED(sum.pendingTarget) }) : '', sum.pendingRule ? tf('and {amount} is held by custom logic', { amount: fmtAED(sum.pendingRule) }) : ''].filter(Boolean).join(', ') || 'waits for the customer to pay'} tone="amber" testid="cd-pending-collection" />
         <Kpi icon={<BadgeCheck size={18} />} label="Approved, not paid" value={fmtAED(sum.payable)} sub="owed now" tone="blue" testid="cd-payable" />
         <Kpi icon={<Wallet size={18} />} label="Paid commission" value={fmtAED(sum.paid)} sub="with payroll or from the bank" tone="green" testid="cd-paid" /></div>
       <div className="cm-charts">

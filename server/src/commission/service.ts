@@ -77,7 +77,7 @@ export async function book(tx: Tx, who: { companyId: string; userId: string | nu
 /* ---------------- calculation ---------------- */
 const keyOf = (r: { policyId: string; start: string; userId: string; sellerId: string; kind: string; ref: string }) => [r.policyId, r.start, r.userId, r.sellerId, r.kind, r.ref].join('|')
 interface Kept { id: string; policy_id: string; start: string; user_id: string; seller_id: string; kind: string; ref_id: string; version_no: number; calculated: string; released: string; waits: string; approved: string; settled: string; booked: string; used: boolean; hash: string }
-const detailOf = (e: Earned) => ({ parts: e.parts, lines: e.lines, currency: e.currency, rate: e.rate, share: e.share, credit: e.credit, paidPct: e.paidPct })
+const detailOf = (e: Earned) => ({ parts: e.parts, lines: e.lines, currency: e.currency, rate: e.rate, share: e.share, credit: e.credit, paidPct: e.paidPct, ...(e.logic ? { logic: e.logic } : {}) })
 // key order of jsonb is not ours, so what is compared is written the same way on both sides
 const hashOf = (e: Earned) => JSON.stringify([e.no, e.date, e.customerId, e.branchId, e.sales.toFixed(2), e.profit.toFixed(2), e.collected.toFixed(2), detailOf(e)])
 
@@ -96,7 +96,7 @@ export async function runCalculation(tx: Tx, who: { companyId: string; userId: s
     const w = was.get(k), hash = hashOf(e)
     if (w && D(w.calculated).eq(e.calculated) && D(w.released).eq(e.released) && w.waits === e.waits && w.version_no === e.version && w.hash === hash) continue
     put.push({ id: w?.id ?? randomUUID(), policy_id: e.policyId, version_no: e.version, period_start: e.period.start, period_end: e.period.end, user_id: e.userId, seller_id: e.sellerId, kind: e.kind, ref_id: e.ref, doc_no: e.no, doc_date: e.date,
-      customer_id: e.customerId, branch_id: e.branchId, sales: e.sales.toFixed(2), profit: e.profit.toFixed(2), collected: e.collected.toFixed(2), quantity: e.qty.toFixed(4), calculated: e.calculated.toFixed(2), released: e.released.toFixed(2), waits: e.waits, detail: { ...detailOf(e), hash } })
+      customer_id: e.customerId || null, branch_id: e.branchId, sales: e.sales.toFixed(2), profit: e.profit.toFixed(2), collected: e.collected.toFixed(2), quantity: e.qty.toFixed(4), calculated: e.calculated.toFixed(2), released: e.released.toFixed(2), waits: e.waits, detail: { ...detailOf(e), hash } })
   }
   // a sale that no longer earns: its row goes, unless something was approved on it, which is then taken back on the next sheet
   for (const [k, w] of was) if (!rows.has(k)) {

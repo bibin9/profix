@@ -673,10 +673,28 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     { title: 'Set up a policy', clicks: [
       { do: 'Click New policy and choose the template closest to what you pay, or a plan you already have in Sales Commissions.' },
       { do: 'Fill in the name, the start date and your own rates. Only the fields the method needs are shown.' },
-      { do: 'Choose when the commission is released: when invoiced, as the customer pays, when paid in full, when a target is reached, or on approval.' },
+      { do: 'Choose when the commission is released: when invoiced, as the customer pays, when paid in full, when a target is reached, on approval, or by a step of your own logic.' },
       { do: 'Under Who and what it covers, leave a list as it is for all of them, or add the salesmen, teams, branches, customers and products it is for.' },
       { do: 'Click Save.', see: 'The policy is a draft. It pays nothing yet.' },
       { do: 'Open it and click Activate.', see: 'Commission is worked out from its start date.' },
+    ] },
+    { title: 'Build your own rule in steps', clicks: [
+      { do: 'Click New policy and, under Custom logic, choose the rule closest to yours, or Build your own. On a policy that is open for editing, click Custom logic under How commission is worked out.' },
+      { do: 'Give each step a name and choose what it does: Calculate, Read from a table, If, then, otherwise, or Type a formula.', see: 'Each step can use the figures of the period, your own figures, and the steps above it.' },
+      { do: 'Fill in your rates. Under Add a step, add as many steps as the rule needs, up to 20.', see: 'Under each step, its result on example figures. A step that cannot be worked out says why.' },
+      { do: 'Under The commission is, choose the step whose result is paid.' },
+      { do: 'Change the example figures under Try it until the answer is what you expect, then click Save.' },
+      { do: 'Click Test it to see what the rule would have paid on past sales.', see: 'Click a salesman for every figure and every step.' },
+    ] },
+    { title: 'Pay by the share of overdue collected', clicks: [
+      { do: 'Click New policy and choose % of profit, by overdue collected.' },
+      { do: 'Type your percentage in the first step.' },
+      { do: 'Under When it is released, choose what happens to the part that is not paid: held for the next period, or lost.' },
+      { do: 'Click Save, then Test it, then Activate.', see: 'If 70% of the overdue was collected in the month, 70% of the commission is released when the month is over.' },
+    ] },
+    { title: 'Add a figure of your own', clicks: [
+      { do: 'In any list of figures inside a step, choose + New figure of your own.' },
+      { do: 'Give it a name, say what it is, and click Save.', see: 'It is chosen in the step. Enter it for each salesman on Sales Targets.' },
     ] },
     { title: 'Copy or delete a policy', clicks: [
       { do: 'Open the policy and click Copy at the top for a new one filled in from it.' },
@@ -710,6 +728,10 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     ] },
     { title: 'Add another kind of target', clicks: [
       { do: 'Under Targets, click New target for a team, a branch, gross profit, quantity or new customers.' },
+    ] },
+    { title: 'Enter your own figures', clicks: [
+      { do: 'Under Your own figures, choose the month. Click New figure if the figure is not there yet.' },
+      { do: 'Click a salesman, type the figures and click Save.', see: 'Commission that uses them is worked out again.' },
     ] },
   ], flows: ['commission-management'], terms: ['Commission', 'Sales target'], tips: ['A month you have not set uses the standing monthly target from the Salesmen list.'] },
   'sales:commission-processing': { purpose: 'Every sale that earns commission, what it earned and how far it has come.', steps: [

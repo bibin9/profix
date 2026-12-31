@@ -1,5 +1,6 @@
 import { Decimal, D, r2 } from '../money.js'
-import { periodOf, type Basis, type Component, type Config, type Metric, type Period, type Slab } from './policy.js'
+import { compile, needsDues, FIGURES, work as workOut, type Compiled, type OwnFigure, type Unit, type Worked } from './logic.js'
+import { logicOf, periodOf, type Basis, type Component, type Config, type Metric, type Period, type Slab } from './policy.js'
 
 /* The calculation of commission: figures in, figures out. It reads and writes nothing, so the same code works out real commission,
    the simulator's figures and the tests. A sale is given as it stands now (what was returned, what is paid), and commission is
@@ -10,14 +11,19 @@ export interface SaleLine { no: number; sku: string; name: string; category: str
   /** The categories the item is filed under, the closest first: a rate on a main category covers everything below it. */ cats?: string[] }
 export interface Money { date: string; no: string; amount: Decimal }
 export interface Sale {
-  kind: 'invoice' | 'credit'; id: string; no: string; date: string; branchId: string; customerId: string; customer: string; groupId: string | null
+  /** 'period': no sale at all, for commission of a period in which the salesman sold nothing (custom logic only). */
+  kind: 'invoice' | 'credit' | 'period'; id: string; no: string; date: string; branchId: string; customerId: string; customer: string; groupId: string | null
   currency: string; rate: string
   /** The net amount of the whole document before VAT and after returns, and what is left to pay in all (VAT included). */
   net: Decimal; due: Decimal; paid: Decimal; money: Money[]
   discountPct: Decimal; till: boolean; newCustomer: boolean
   sellers: { userId: string; percent: string }[]
   lines: SaleLine[]
+  /** Before discount, the discount, and what came back, all before VAT. */
+  list?: Decimal; cut?: Decimal; returned?: Decimal
 }
+/** An invoice as money to collect, VAT included and after returns, for the overdue figures of custom logic. */
+export interface Due { id: string; date: string; dueDate: string; branchId: string; customerId: string; groupId: string | null; amount: Decimal; money: Money[]; sellers: { userId: string; percent: string }[] }
 export interface PolicyVersion { no: number; appliesFrom: string; effectiveFrom: string; effectiveTo: string | null; priority: number; name: string; config: Config }
 export interface Policy { id: string; code: string; inactiveFrom: string | null; versions: PolicyVersion[]; /** period start → the version it is held to */ pinned: Map<string, number> }
 export interface World {
@@ -29,15 +35,24 @@ export interface World {
   held?: Map<string, Set<number>>
   /** seller|invoice already paid by the monthly plans of Sales Commissions. */
   elsewhere?: Set<string>
+  /* for custom logic */
+  dues?: Due[]; limits?: Map<string, Decimal>; own?: OwnFigure[]
+  /** What was entered for a salesman's own figure; null: nothing yet. */
+  ownOf?: (userId: string, name: string, p: Period) => Decimal | null
+  /** Who has figures entered, and the branch each person belongs to. */
+  ownUsers?: Set<string>; branchOf?: Map<string, string>
+  /** A test: a period that is not over counts as it stands, and nothing after this day is looked at. */
+  until?: string
 }
+export interface LogicDetail { earned: string; share: string; steps: { name: string; unit: Unit; text: string; value: string }[]; figures: { name: string; unit: Unit; value: string }[]; releases: { start: string; end: string; share: string }[]; total: string }
 export interface EarnedLine { no: number; sku: string; name: string; category: string; brand: string; qty: string; sales: string; profit: string; amount: string }
-export interface EarnedPart { method: Component['method']; label: string; base: string; amount: string }
+export interface EarnedPart { method: Component['method'] | 'logic'; label: string; base: string; amount: string }
 export interface Earned {
   policyId: string; version: number; period: Period; userId: string; sellerId: string; kind: Sale['kind']; ref: string; no: string; date: string; customerId: string; branchId: string
   sales: Decimal; profit: Decimal; collected: Decimal; qty: Decimal; calculated: Decimal; released: Decimal; waits: string
-  parts: EarnedPart[]; lines: EarnedLine[]; currency: string; rate: string; share: string; credit: string; paidPct: string
+  parts: EarnedPart[]; lines: EarnedLine[]; currency: string; rate: string; share: string; credit: string; paidPct: string; logic?: LogicDetail
 }
-export interface Summary { policyId: string; version: number; period: Period; sellerId: string; sales: Decimal; profit: Decimal; collected: Decimal; qty: Decimal; target: Decimal | null; achieved: Decimal | null; commission: Decimal; notes: string[] }
+export interface Summary { policyId: string; version: number; period: Period; sellerId: string; sales: Decimal; profit: Decimal; collected: Decimal; qty: Decimal; target: Decimal | null; achieved: Decimal | null; commission: Decimal; notes: string[]; logic?: LogicDetail }
 export interface Skipped { policyId: string; sellerId: string; ref: string; no: string; why: string }
 
 const zero = D(0)
@@ -97,6 +112,108 @@ export function versionFor(p: Policy, period: Period): PolicyVersion {
   return at.filter(v => v.appliesFrom <= period.start).at(-1) ?? at[0]!
 }
 
+type Book = { period: Period; version: PolicyVersion; work: Work[] }
+type Books = Map<string, Map<string, Book>>
+const dayAfter = (d: string, n = 1) => new Date(Date.parse(d) + n * 86400000).toISOString().slice(0, 10)
+const inScope = (c: Config, x: { branchId: string; customerId: string; groupId: string | null }) => has(c.scope.branches, x.branchId) && ((!c.scope.customers.length && !c.scope.customerGroups.length) || c.scope.customers.includes(x.customerId) || (!!x.groupId && c.scope.customerGroups.includes(x.groupId)))
+
+/** Custom logic also pays, and reads what was collected, in a period without a sale: each period since the policy started is there. */
+function addPeriods(w: World, policy: Policy, books: Books) {
+  const last = policy.versions.reduce((a, b) => (b.no > a.no ? b : a)), s = last.config.scope, start = policy.versions.reduce((a, v) => (v.effectiveFrom < a ? v.effectiveFrom : a), last.effectiveFrom)
+  const named = [...s.salesmen, ...s.teams.flatMap(t => [...(w.teams.get(t) ?? [])])], who = new Set(named.length ? named : [...books.keys(), ...(w.ownUsers ?? [])])
+  const until = [w.until ?? w.today, w.today, last.effectiveTo ?? w.today, policy.inactiveFrom ? dayAfter(policy.inactiveFrom, -1) : w.today].sort()[0]!
+  for (const u of who) for (let d = start; d <= until;) {
+    const version = versionFor(policy, periodOf(d, last.config.frequency)), period = periodOf(d, version.config.frequency)
+    let mine = books.get(u); if (!mine) books.set(u, mine = new Map())
+    if (version.config.logic && !mine.has(period.start)) mine.set(period.start, { period, version, work: [] })
+    d = dayAfter(period.end)
+  }
+}
+/** A line of its own for commission earned in a period without a sale to put it on. */
+const noSale = (w: World, policy: Policy, v: PolicyVersion, userId: string, p: Period): Work => ({ weight: D(1), lines: [], sold: false, sales: zero, profit: zero, qty: zero, collected: zero,
+  sale: { kind: 'period', id: p.start, no: policy.code, date: p.end < w.today ? p.end : w.today, branchId: v.config.scope.branches[0] ?? w.branchOf?.get(userId) ?? '', customerId: '', customer: '', groupId: null, currency: '', rate: '1', net: zero, due: zero, paid: zero, money: [], discountPct: zero, till: false, newCustomer: false, sellers: [{ userId, percent: '100' }], lines: [] } })
+
+const byUser = new WeakMap<Due[], Map<string, { due: Due; part: Decimal }[]>>()
+/** What a salesman had to collect in a period, and what came in. An invoice is overdue from the day after its due date. */
+export function duesOf(w: Pick<World, 'dues' | 'limits' | 'today'>, userId: string, p: Period, fits: (d: Due) => boolean = () => true) {
+  const end = p.end < w.today ? p.end : w.today, before = dayAfter(p.start, -1), all = w.dues ?? [], out = { toCollect: zero, collected: zero, left: zero, over30: zero, over60: zero, over90: zero, open: zero, above: zero, days: zero }
+  let lists = byUser.get(all)
+  if (!lists) { byUser.set(all, lists = new Map()); for (const due of all) for (const s of due.sellers) { const at = lists.get(s.userId) ?? []; at.push({ due, part: D(s.percent).div(100) }); lists.set(s.userId, at) } }
+  const leftOn = (d: Due, day: string) => Decimal.max(0, d.amount.minus(sum(d.money.filter(m => m.date <= day), m => m.amount)))
+  const owes = new Map<string, Decimal>(), settled: number[] = [], past = [30, 60, 90].map(n => dayAfter(end, -n)) as [string, string, string]
+  for (const { due: d, part } of lists.get(userId) ?? []) {
+    if (d.date > end || !fits(d)) continue
+    const left = leftOn(d, end), mine = left.mul(part)
+    if (mine.gt(0)) { owes.set(d.customerId, (owes.get(d.customerId) ?? zero).plus(mine)); out.open = out.open.plus(mine) } else {
+      const last = d.money.reduce((a, m) => (m.date <= end && m.date > a ? m.date : a), '')
+      if (last >= p.start) settled.push(Math.max(0, (Date.parse(last) - Date.parse(d.date)) / 86400000))
+    }
+    if (d.dueDate >= end) continue
+    const first = leftOn(d, d.dueDate > before ? d.dueDate : before).mul(part)
+    out.toCollect = out.toCollect.plus(first); out.collected = out.collected.plus(first.minus(mine)); out.left = out.left.plus(mine)
+    if (d.dueDate < past[0]) out.over30 = out.over30.plus(mine)
+    if (d.dueDate < past[1]) out.over60 = out.over60.plus(mine)
+    if (d.dueDate < past[2]) out.over90 = out.over90.plus(mine)
+  }
+  // a customer above the limit: this salesman's part of what is above it
+  const capped = [...owes].filter(([id]) => w.limits?.get(id)?.gt(0)), totals = new Map<string, Decimal>()
+  if (capped.length) { const ids = new Set(capped.map(([id]) => id)); for (const d of all) if (ids.has(d.customerId) && d.date <= end) totals.set(d.customerId, (totals.get(d.customerId) ?? zero).plus(leftOn(d, end))) }
+  for (const [id, mine] of capped) { const whole = totals.get(id)!, lim = w.limits!.get(id)!; if (whole.gt(lim)) out.above = out.above.plus(whole.minus(lim).mul(mine).div(whole)) }
+  return { ...out, days: settled.length ? D(settled.reduce((s, x) => s + x, 0)).div(settled.length) : zero }
+}
+
+function custom(w: World) {
+  const rules = new Map<PolicyVersion, Compiled | null>(), nos = new Map<PolicyVersion, number>(), done = new Map<string, Worked & { figures: { name: string; unit: Unit; value: Decimal }[] }>(), dues = new Map<string, ReturnType<typeof duesOf>>()
+  const logicFor = (v: PolicyVersion) => { let c = rules.get(v); if (c === undefined) rules.set(v, c = compile(logicOf(v.config)!, w.own).ok); return c }
+  const runLogic = (rule: Compiled, v: PolicyVersion, userId: string, p: Period, books: Books) => {
+    if (!nos.has(v)) nos.set(v, nos.size)
+    const key = `${nos.get(v)}|${userId}|${p.start}|${p.end}`, was = done.get(key)
+    if (was) return was
+    const c = v.config, notes: string[] = [], used = new Map<string, Decimal>()
+    const worksOf = (u: string) => [...(books.get(u)?.values() ?? [])].filter(b => b.period.start >= p.start && b.period.start <= p.end).flatMap(b => b.work), mine = worksOf(userId), sold = mine.filter(x => x.sold)
+    const team = () => new Set([...(c.scope.teams.map(t => w.teams.get(t)).find(t => t?.has(userId)) ?? [...w.teams.values()].find(t => t.has(userId)) ?? [userId])])
+    const targetFor = (u: string) => !c.target ? null : c.target.source === 'policy' ? D(c.target.amount) : w.targetOf(u, c.target.metric, p)
+    const target = () => { const t = targetFor(userId); if (!t?.gt(0)) notes.push('No target is set for this period'); return t?.gt(0) ? t : zero }
+    const total = { sales: () => sum(sold, x => x.sales), profit: () => sum(sold, x => x.profit), collection: () => sum(mine, x => x.collected), quantity: () => sum(sold, x => x.qty) }
+    const over = (a: Decimal, b: Decimal) => (b.isZero() ? zero : a.div(b))
+    const owed = () => { let d = dues.get(key); if (!d) dues.set(key, d = duesOf(w, userId, p, x => inScope(c, x))); return d }
+    const read: Record<string, () => Decimal> = {
+      'Sales': total.sales, 'Gross profit': total.profit, 'Margin %': () => over(total.profit(), total.sales()), 'Quantity sold': total.quantity, 'Money collected': total.collection,
+      'Invoices': () => D(sold.filter(x => x.sale.kind === 'invoice').length), 'New customers': () => D(sold.filter(x => x.sale.kind === 'invoice' && x.sale.newCustomer).length),
+      'Discount %': () => over(sum(sold, x => (x.sale.cut ?? zero).mul(x.weight)), sum(sold, x => (x.sale.list ?? zero).mul(x.weight))), 'Returns': () => sum(sold, x => (x.sale.returned ?? zero).mul(x.weight)),
+      'Overdue to collect': () => owed().toCollect, 'Overdue collected': () => owed().collected, 'Overdue collected %': () => (owed().toCollect.isZero() ? D(1) : owed().collected.div(owed().toCollect)), 'Overdue left': () => owed().left,
+      'Overdue over 30 days': () => owed().over30, 'Overdue over 60 days': () => owed().over60, 'Overdue over 90 days': () => owed().over90, 'Open balance': () => owed().open, 'Above credit limit': () => owed().above, 'Average days to pay': () => owed().days,
+      'Target': target, 'Target reached %': () => { const t = target(); return t.isZero() ? zero : total[c.target!.metric]().div(t) },
+      'Team sales': () => sum([...team()], u => sum(worksOf(u), x => x.sales)), 'Team profit': () => sum([...team()], u => sum(worksOf(u), x => x.profit)), 'Team target': () => sum([...team()], u => targetFor(u) ?? zero), 'Team members': () => D(team().size),
+    }
+    const figure = (name: string) => {
+      const have = used.get(name); if (have) return have
+      const own = w.own?.find(o => o.name === name), got = own ? w.ownOf?.(userId, name, p) ?? null : read[name]!()
+      if (got === null) notes.push(`${name} is not entered for this period, counted as 0`)
+      used.set(name, got ?? zero); return got ?? zero
+    }
+    const r = workOut(rule, figure)
+    // what the overdue share is made of is shown beside it, though the rule names only the share
+    if (used.has('Overdue collected %')) { figure('Overdue to collect'); figure('Overdue collected') }
+    const unit = (name: string): Unit => w.own?.find(o => o.name === name)?.unit ?? FIGURES.find(f => f.name === name)!.unit
+    const out = { ...r, notes: [...new Set([...notes, ...r.notes])], figures: [...used].map(([name, value]) => ({ name, unit: unit(name), value })) }
+    done.set(key, out)
+    return out
+  }
+  /** The share released of what a period earned: by its own period once it is over, then by each period after it when what is held is carried on. */
+  const releases = (rule: Compiled, v: PolicyVersion, userId: string, p: Period, books: Books) => {
+    const out: { start: string; end: string; share: Decimal }[] = [], until = w.until && w.until < w.today ? w.until : w.today
+    for (let q = p; q.start <= until && (w.until || q.end < w.today); q = periodOf(dayAfter(q.end), v.config.frequency)) {
+      const share = runLogic(rule, v, userId, q, books).share
+      out.push({ ...q, share })
+      if (rule.held === 'drop' || share.eq(1)) break
+    }
+    return out
+  }
+  return { logicFor, runLogic, releases }
+}
+export const wantsDues = (policies: Policy[], own: OwnFigure[]) => policies.some(p => p.versions.some(v => { const r = v.config.logic && compile(logicOf(v.config)!, own).ok; return !!r && needsDues(r.uses) }))
+
 export function calculate(w: World): { earned: Earned[]; summaries: Summary[]; skipped: Skipped[] } {
   const earned: Earned[] = [], summaries: Summary[] = [], skipped: Skipped[] = [], held = w.held ?? new Map<string, Set<number>>()
   /** Which policies already took a line: seller|document|line → only policies that allow others may join. */
@@ -110,6 +227,7 @@ export function calculate(w: World): { earned: Earned[]; summaries: Summary[]; s
   const placeOf = (p: Policy, date: string) => { const at = versionFor(p, periodOf(date, latest(p).config.frequency)); return { at, period: periodOf(date, at.config.frequency) } }
   const order = [...w.policies].sort((a, b) => latest(a).priority - latest(b).priority || a.code.localeCompare(b.code))
 
+  const { logicFor, runLogic, releases } = custom(w)
   for (const policy of order) {
     /** seller → period start → what they sold (or collected) in it */
     const books = new Map<string, Map<string, { period: Period; version: PolicyVersion; work: Work[] }>>()
@@ -120,7 +238,7 @@ export function calculate(w: World): { earned: Earned[]; summaries: Summary[]; s
       const no = (why: string) => { skipped.push({ policyId: policy.id, sellerId: seller.userId, ref: sale.id, no: sale.no, why }) }
       const c = at.config
       const inTime = sale.date >= at.effectiveFrom && (!at.effectiveTo || sale.date <= at.effectiveTo) && (!policy.inactiveFrom || sale.date < policy.inactiveFrom)
-      const early = sale.date < at.effectiveFrom && c.conditions.oldInvoices && c.components.every(x => x.method === 'collection')
+      const early = sale.date < at.effectiveFrom && c.conditions.oldInvoices && c.components.length > 0 && c.components.every(x => x.method === 'collection')
       if (!keep) {
         if (!inTime && !early) continue
         if (!has(c.scope.branches, sale.branchId)) continue
@@ -170,14 +288,17 @@ export function calculate(w: World): { earned: Earned[]; summaries: Summary[]; s
       }
     }
 
+    if (policy.versions.some(v => v.config.logic)) addPeriods(w, policy, books)
     for (const [sellerId, periods] of books) for (const { period, version, work } of periods.values()) {
-      const c = version.config, notes: string[] = []
+      const c = version.config, notes: string[] = [], rule = c.logic && logicFor(version)
+      const ran = rule ? runLogic(rule, version, sellerId, period, books) : null
+      if (ran?.earned.gt(0) && !work.some(x => x.sales.gt(0) || x.collected.gt(0))) work.push(noSale(w, policy, version, sellerId, period))
       const tot = { sales: sum(work, x => x.sales), profit: sum(work, x => x.profit), collection: sum(work, x => x.collected), quantity: sum(work, x => x.qty) }
       const target = !c.target ? null : c.target.source === 'policy' ? D(c.target.amount) : w.targetOf(sellerId, c.target.metric, period)
       const achieved = target?.gt(0) ? tot[c.target!.metric].div(target).mul(100) : null
       const base = (x: Work, b: Basis) => b === 'sales' ? x.sales : b === 'profit' ? x.profit : x.collected
       const totals: Decimal[] = work.map(() => zero), parts: EarnedPart[][] = work.map(() => []), byLine: Map<number, Decimal>[] = work.map(() => new Map()), fromMoney: Decimal[] = work.map(() => zero)
-      const give = (i: number, method: Component['method'], label: string, b: Decimal, amount: Decimal, basis: Basis, perLine?: Decimal[]) => {
+      const give = (i: number, method: EarnedPart['method'], label: string, b: Decimal, amount: Decimal, basis: Basis, perLine?: Decimal[]) => {
         if (amount.isZero()) return
         if (basis === 'collection') fromMoney[i] = fromMoney[i]!.plus(amount)
         totals[i] = totals[i]!.plus(amount); parts[i]!.push({ method, label, base: r2(b).toFixed(2), amount: amount.toFixed(4) })
@@ -185,7 +306,7 @@ export function calculate(w: World): { earned: Earned[]; summaries: Summary[]; s
         x.lines.forEach((l, k) => byLine[i]!.set(l.no, (byLine[i]!.get(l.no) ?? zero).plus(all.isZero() ? amount.div(x.lines.length) : amount.mul(ws[k]!).div(all))))
       }
       /** An amount for the whole period, given to its sales by what each brought. */
-      const share = (method: Component['method'], label: string, amount: Decimal, basis: Basis, by: (x: Work) => Decimal) => {
+      const share = (method: EarnedPart['method'], label: string, amount: Decimal, basis: Basis, by: (x: Work) => Decimal) => {
         const ws = work.map(by), all = sum(ws, v => v)
         if (all.isZero()) return
         work.forEach((_, i) => give(i, method, label, ws[i]!, amount.mul(ws[i]!).div(all), basis))
@@ -193,6 +314,11 @@ export function calculate(w: World): { earned: Earned[]; summaries: Summary[]; s
       const enough = c.minSales === null || tot.sales.gte(c.minSales)
       if (!enough) notes.push(`Sales of ${r2(tot.sales).toFixed(2)} are below the minimum of ${f(c.minSales!)}`)
       if (c.target && !target?.gt(0)) notes.push('No target is set for this period')
+      if (ran) notes.push(...ran.notes)
+      if (enough && ran) {
+        const by = work.some(x => x.sales.gt(0)) ? (x: Work) => Decimal.max(0, x.sales) : work.some(x => x.collected.gt(0)) ? (x: Work) => x.collected : () => D(1)
+        share('logic', rule!.earned, ran.earned, 'sales', by)
+      }
       if (enough) for (const comp of c.components) switch (comp.method) {
         case 'sales': case 'collection':
           work.forEach((x, i) => { const b = base(x, comp.method as Basis); give(i, comp.method, `${f(comp.rate)}% of ${LABEL[comp.method as Basis]}`, b, b.mul(comp.rate).div(100), comp.method as Basis) }); break
@@ -231,8 +357,11 @@ export function calculate(w: World): { earned: Earned[]; summaries: Summary[]; s
       const all = sum(totals, x => x), cap = c.maxCommission === null ? null : D(c.maxCommission), k = cap && all.gt(cap) ? cap.div(all) : D(1)
       if (cap && all.gt(cap)) notes.push(`Kept to the most of ${f(cap)}; ${r2(all).toFixed(2)} was earned`)
       // what is worked out for the whole period (slabs, targets, the cap) comes to exactly that in fils
-      const whole = k.lt(1) || (all.gt(0) && c.components.some(x => x.method === 'slab' || x.method === 'target'))
+      const whole = k.lt(1) || (all.gt(0) && (!!ran || c.components.some(x => x.method === 'slab' || x.method === 'target')))
       const amounts = whole ? spread(k.lt(1) ? cap! : all, totals) : totals.map(x => r2(x))
+      const after = ran && c.release.on === 'logic' ? releases(rule!, version, sellerId, period, books) : null
+      const kept = after ? after.reduce((s, x) => s.mul(D(1).minus(x.share)), D(1)) : zero
+      const said: LogicDetail | undefined = ran ? { earned: rule!.earned, share: rule!.share ?? '', total: sum(amounts, x => x).toFixed(2), steps: ran.steps.map((s, i) => ({ name: s.name, unit: s.unit, text: rule!.steps[i]!.text, value: s.value.toDecimalPlaces(6).toString() })), figures: ran.figures.map(x => ({ ...x, value: x.value.toDecimalPlaces(6).toString() })), releases: (after ?? []).map(x => ({ start: x.start, end: x.end, share: x.share.toDecimalPlaces(6).toString() })) } : undefined
       const targetReached = achieved !== null && c.release.reach !== null && achieved.gte(c.release.reach)
       // someone named in the shares who also made the sale has one row, with both shares
       const parted = new Map<string, Decimal>()
@@ -244,9 +373,9 @@ export function calculate(w: World): { earned: Earned[]; summaries: Summary[]; s
         const paid = s.due.gt(0) ? Decimal.min(1, Decimal.max(0, s.paid.div(s.due))) : D(1), full = s.paid.gte(s.due.minus('0.005'))
         // money already collected needs no second share for the part that is paid
         const total = totals[i]!, moneyPart = total.isZero() ? zero : fromMoney[i]!.div(total)
-        const ratio = s.kind === 'credit' ? D(1) : c.release.on === 'partial' ? moneyPart.plus(D(1).minus(moneyPart).mul(paid)) : c.release.on === 'full' ? (full ? D(1) : zero) : c.release.on === 'target' ? (targetReached ? D(1) : zero) : D(1)
+        const ratio = after ? D(1).minus(kept) : s.kind === 'credit' || s.kind === 'period' ? D(1) : c.release.on === 'partial' ? moneyPart.plus(D(1).minus(moneyPart).mul(paid)) : c.release.on === 'full' ? (full ? D(1) : zero) : c.release.on === 'target' ? (targetReached ? D(1) : zero) : D(1)
         const window = c.conditions.paidWithin !== null && s.kind === 'invoice' && !full
-        const waits = window || (ratio.lt(1) && (c.release.on === 'partial' || c.release.on === 'full')) ? 'payment' : ratio.lt(1) ? 'target' : c.release.on === 'approval' ? 'approval' : ''
+        const waits = after && !window ? (ratio.lt(1) ? (after.length ? 'rule' : 'period') : '') : window || (ratio.lt(1) && (c.release.on === 'partial' || c.release.on === 'full')) ? 'payment' : ratio.lt(1) ? 'target' : c.release.on === 'approval' ? 'approval' : ''
         const each = spread(amount, people.map(q => q.percent))
         // the lines' own commission adds up to the document's
         const lineAmounts = spread(amount, x.lines.map(l => (byLine[i]!.get(l.no) ?? zero).abs()))
@@ -256,13 +385,13 @@ export function calculate(w: World): { earned: Earned[]; summaries: Summary[]; s
             policyId: policy.id, version: version.no, period, userId: q.userId, sellerId, kind: s.kind, ref: s.id, no: s.no, date: s.date, customerId: s.customerId, branchId: s.branchId,
             // the sale's own figures are the seller's: a share of the commission is not a second sale
             sales: q.userId === sellerId ? r2(x.sales) : zero, profit: q.userId === sellerId ? r2(x.profit) : zero, collected: q.userId === sellerId ? r2(x.collected) : zero, qty: q.userId === sellerId ? x.qty.toDecimalPlaces(4) : zero,
-            calculated: mine, released: window ? zero : r2(mine.mul(ratio)), waits, currency: s.currency, rate: s.rate, share: q.percent.toString(), credit: x.weight.mul(100).toString(), paidPct: paid.mul(100).toFixed(2),
+            calculated: mine, released: window ? zero : r2(mine.mul(ratio)), waits, currency: s.currency, rate: s.rate, share: q.percent.toString(), credit: x.weight.mul(100).toString(), paidPct: paid.mul(100).toFixed(2), ...(said ? { logic: said } : {}),
             parts: parts[i]!.map(z => ({ ...z, amount: D(z.amount).mul(k).mul(part).toFixed(2) })),
             lines: x.lines.map((l, j) => ({ no: l.no, sku: l.sku, name: l.name, category: l.category, brand: l.brand, qty: x.sold ? l.qty.mul(x.weight).toString() : '0', sales: !x.sold ? '0.00' : r2(l.net.mul(x.weight)).toFixed(2), profit: !x.sold ? '0.00' : r2(l.profit.mul(x.weight)).toFixed(2), amount: split[j]!.toFixed(2) })),
           })
         })
       })
-      summaries.push({ policyId: policy.id, version: version.no, period, sellerId, sales: r2(tot.sales), profit: r2(tot.profit), collected: r2(tot.collection), qty: tot.quantity, target: target?.gt(0) ? target : null, achieved, commission: sum(amounts, x => x), notes })
+      summaries.push({ policyId: policy.id, version: version.no, period, sellerId, sales: r2(tot.sales), profit: r2(tot.profit), collected: r2(tot.collection), qty: tot.quantity, target: target?.gt(0) ? target : null, achieved, commission: sum(amounts, x => x), notes, ...(said ? { logic: said } : {}) })
     }
   }
   return { earned, summaries, skipped }

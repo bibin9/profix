@@ -15,6 +15,7 @@ import { ListSelect, listName } from '../../components/ListSelect'
 import { MasterSelect } from '../../components/MasterSelect'
 import { Badge, Btn, Field, KV, Modal } from '../../components/ui'
 import { CustomerGroupForm } from '../CustomerGroups'
+import { LogicSteps } from './LogicBuilder'
 import { NEW_TEAM, TeamPop } from '../crm/TeamPop'
 
 export const n = (v: string | number | null | undefined) => Number(v ?? 0)
@@ -30,7 +31,7 @@ export function useRead<T>(read: () => Promise<T>, deps: unknown[]): [T | null |
 export const waitText = (v: unknown, empty: string) => v === undefined ? 'Loading…' : v === null ? 'This could not be loaded. Check your connection and open the screen again.' : empty
 
 type Tone = 'neutral' | 'teal' | 'amber' | 'red' | 'blue' | 'green' | 'navy'
-const TONES: Record<string, Tone> = { Active: 'green', Draft: 'neutral', Inactive: 'amber', Submitted: 'blue', Approved: 'green', Rejected: 'red', Paid: 'green', Cancelled: 'red', Released: 'green', 'Part released': 'blue', 'Waiting for payment': 'amber', 'Waiting for target': 'amber', 'Released on approval': 'blue',
+const TONES: Record<string, Tone> = { Active: 'green', Draft: 'neutral', Inactive: 'amber', Submitted: 'blue', Approved: 'green', Rejected: 'red', Paid: 'green', Cancelled: 'red', Released: 'green', 'Part released': 'blue', 'Waiting for payment': 'amber', 'Waiting for target': 'amber', 'Held by the rule': 'amber', 'Waiting for the period to end': 'amber', 'Released on approval': 'blue',
   'Ready for approval': 'teal', 'Change to approve': 'teal', 'On a draft sheet': 'neutral', Settled: 'green', 'In payroll': 'blue', 'Part settled': 'blue', 'To recover': 'red', 'Not settled': 'amber', Reversed: 'red', 'Adjusted by hand': 'navy' }
 export const Status = ({ is }: { is: string }) => <Badge tone={TONES[is] ?? 'neutral'}>{is}</Badge>
 
@@ -135,7 +136,8 @@ export function EarningPop({ e, onClose, actions, remove }: { e: Earning; onClos
     <KV items={[['Policy', e.policy ? `${e.policy} (${tf('version {n}', { n: e.versionNo ?? 1 })})` : t('Adjustment')], ['Period', periodName(e.periodStart, e.periodEnd)], ['Date', fmtDate(e.date)], ['Customer', e.customer ?? '—'], ['Branch', e.branch], ...(e.sellerId !== e.userId ? [['Sold by', e.seller] as [string, ReactNode]] : []),
       ['Calculation', <Status is={e.calculation} />], ['Release', <Status is={e.eligibility} />], ['Approval', <>{<Status is={e.approval} />} {e.sheet?.no}</>], ['Payment', <Status is={e.settlement} />],
       ['Commission', aed(e.calculated)], ['Released', aed(e.released)], ['Approved', aed(e.approved)], ['Paid', aed(n(e.settled) - n(e.inPayroll))], ...(d?.currency && n(d.rate) !== 1 ? [['Currency', tf('{currency} at {rate}', { currency: d.currency, rate: String(n(d.rate)) })] as [string, ReactNode]] : []), ...(e.reason ? [['Reason', e.reason] as [string, ReactNode]] : []), ...(d?.refNo ? [['Reference', d.refNo] as [string, ReactNode]] : [])]} />
-    {d && e.kind !== 'adjustment' && <Parts parts={d.parts} lines={d.lines} total={e.calculated} released={e.released} paidPct={e.kind === 'invoice' ? d.paidPct : undefined} share={d.share} credit={d.credit} />}
+    {d && e.kind !== 'adjustment' && <Parts parts={d.parts} lines={d.lines} total={e.calculated} released={e.released} paidPct={e.kind === 'invoice' && !d.logic?.share ? d.paidPct : undefined} share={d.share} credit={d.credit} />}
+    {d?.logic && <LogicSteps d={d.logic} />}
   </Modal>
 }
 export function EarningsTable({ rows, cols, empty, testid, onOpen, extra }: { rows: Earning[]; cols: (keyof typeof EARNING_COLS)[]; empty: string; testid: string; onOpen?: (e: Earning) => void; extra?: Col[] }) {
