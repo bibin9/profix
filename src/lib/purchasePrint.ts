@@ -4,6 +4,7 @@ import { docColour } from './letterhead'
 import { PRINT_TAGLINE } from './brand'
 import { footHtml, isRich, richHtml } from './richText'
 import { ITEM_DETAILS, STYLE, fact, factsPrint, header, esc, aed, dmy, itemNotes, paperParty, paperSeller, printHtml } from './printDoc'
+import { itemPic } from './itemPic'
 import type { Paper } from './customerPaper'
 import { templateFor } from './paperTemplate'
 import { viewHtml } from './paperView'
@@ -53,7 +54,7 @@ export function purchaseOrderPaper(d: Data, po: PurchaseOrder, s?: SPOPrint): Pa
     cols: [{ key: 'no', label: '#', optional: true }, { key: 'item', label: 'Item', ar: 'الصنف' }, col('qty', 'Qty', 'الكمية'), col('price', `Unit price (${cur})`, 'سعر الوحدة'), ...(anyDisc ? [col('discount', 'Line discount', 'الخصم')] : []), col('net', 'Net', 'الصافي', true), col('rate', 'VAT rate', 'نسبة الضريبة', true), col('vat', 'VAT', 'الضريبة', true), col('total', `Total (${cur})`, 'الإجمالي')],
     details: ITEM_DETAILS,
     rows: lines.map((l, i) => { const it = d.items.find(x => x.sku === l.sku)
-      return { line: l.sku, notes: itemNotes(it, l.sku, l.description && l.description !== l.name ? l.description : undefined), cells: { no: String(i + 1), item: l.name || l.sku,
+      return { line: l.sku, ...itemPic(it), notes: itemNotes(it, l.sku, l.description && l.description !== l.name ? l.description : undefined), cells: { no: String(i + 1), item: l.name || l.sku,
         qty: l.mixText ? `${l.mixText}\n${l.qty} ${l.stockUom}` : packed(l) ? `${+(l.qty / l.factor).toFixed(4)} ${l.uom}\n${l.qty} ${l.stockUom} · ${l.factor} ${l.stockUom} per ${l.uom}` : `${l.qty} ${l.uom}`,
         price: amt(l.price) + (packed(l) ? `\n${aed(l.price * l.factor)} per ${l.uom}` : ''), discount: l.discount > 0 ? `−${aed(l.discount)}${l.discPct ? `\n${l.discPct}%` : ''}` : '', net: amt(l.net), rate: `${Math.round(l.rate * 10000) / 100}%`, vat: amt(l.vat), total: amt(l.net + l.vat) } } }),
     totals: [...(anyDisc ? [{ label: 'Gross', value: `${cur} ${aed(lines.reduce((t, l) => t + l.gross, 0))}` }, ...(lineDisc > 0 ? [{ label: 'Line discounts', value: `−${cur} ${aed(lineDisc)}` }] : []), ...(docDiscount > 0 ? [{ label: 'Order discount', value: `−${cur} ${aed(docDiscount)}` }] : [])] : []),

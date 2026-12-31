@@ -162,7 +162,7 @@ export const FIELD_HELP_M_Z: Record<string, string> = {
   'phone-number-id': 'The phone number id from Meta App Dashboard › WhatsApp › API Setup.',
   'plan': 'The subscription plan of the company.',
   'planned-date': 'The date the work is planned for.',
-  'picture': 'A photo of the product (JPG, PNG or WebP). Optional: it never blocks saving. Shown on the item and, if switched on, in reports.',
+  'picture': 'A photo of the product (JPG, PNG or WebP). Optional: it never blocks saving. Shown on the item, beside its documents and on printed quotations and sales orders, and, if switched on, in reports.',
   'po-box': 'The PO Box of the address.',
   'port': 'The mail server\'s port: 587 with STARTTLS, or 465 with SSL. Your email provider gives it.',
   'port-of-discharge': 'The port where the goods are unloaded.',

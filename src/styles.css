@@ -638,7 +638,7 @@ html.presentation .search { max-width: 380px; min-width: 120px; }
   .doc-grid.doc-lines-wide { grid-template-columns: minmax(0, 1fr); row-gap: 0; }
   .doc-lines-wide > .doc-main { display: contents; }
   .doc-lines-wide > .doc-main > * { min-width: 0; }
-  .doc-lines-wide > .doc-main > .doc-lines ~ * { order: 2; }
+  .doc-lines-wide > .doc-main > :is(.doc-lines, .lines-lead) ~ * { order: 2; }
   .doc-lines-wide > .doc-aside { order: 1; position: static; display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; align-items: start; margin-bottom: 14px; }
 }
 /* the forms that receive, deliver or bill what an order still has: the same, so with batch boxes on a line, larger text, the

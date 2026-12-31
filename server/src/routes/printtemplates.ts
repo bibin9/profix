@@ -16,7 +16,7 @@ const Layout = z.object({
   font: z.enum(['plex', 'calibri', 'inter', 'roboto', 'opensans', 'jakarta', 'arial', 'times', 'georgia']),
   size: z.number().min(80).max(130), margin: z.number().min(6).max(30), top: z.number().min(0).max(90), logo: z.number().min(6).max(60), table: z.enum(['colour', 'lines', 'grid', 'stripes']),
   rows: z.array(z.object({ band: z.boolean().optional(), cells: z.array(z.object({ w: z.number().min(1).max(12), items: z.array(Block).min(1).max(30) }).strict()).min(1).max(4) }).strict()).min(1).max(40),
-  off: z.array(key).max(200), offCols: z.array(z.string().regex(/^[a-z]{1,20}$/)).max(60), order: record(z.array(key).max(200), 10),
+  off: z.array(key).max(200), offCols: z.array(z.string().regex(/^[a-z]{1,20}$/)).max(60), pictures: z.boolean().optional(), order: record(z.array(key).max(200), 10),
   labels: record(words(80), 300), widths: record(z.number().min(5).max(150), 60), texts: record(words(1000), 6),
 }).strict()
 const TemplateIn = z.object({

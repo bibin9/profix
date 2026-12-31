@@ -106,7 +106,7 @@ async function paperPdf(doc: Document, f: HTMLIFrameElement, title: string): Pro
   f.style.height = `${total}px`
   const box = (e: Element) => e.getBoundingClientRect()
   // a page never ends just under a heading, or inside a block that is kept together
-  const keep = Array.from(page.querySelectorAll('.pp-end,.pp-age,.pp-foot,.pp-sign,.pp-figs,.pp-cards,.pp-sum,.pp-head,.pt-keep')).map(box)
+  const keep = Array.from(page.querySelectorAll('.pp-end,.pp-age,.pp-foot,.pp-sign,.pp-figs,.pp-cards,.pp-sum,.pp-head,.pp-pics-row,.pt-keep')).map(box)
   const bottoms = [...Array.from(page.querySelectorAll('tbody tr, .pp-letter p')).filter(e => !e.nextElementSibling?.classList.contains('strong')).map(e => box(e).bottom), ...keep.map(b => b.bottom)].filter(y => !keep.some(k => y > k.top + 1 && y < k.bottom - 1)).map(y => y + 1)
   const tables = Array.from(page.querySelectorAll('table')).map(t => { const h = box(t.tHead!); return { head: [Math.floor(h.top), Math.ceil(h.bottom)] as [number, number], end: box(t).bottom } })
   const scale = 2, slices = paperSlices(bottoms, total, tables)

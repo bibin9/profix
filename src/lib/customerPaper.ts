@@ -20,13 +20,16 @@ export interface PaperSettings {
   hideCols: string[]
   /** The company's own closing message; blank keeps the document's own */
   message: string
+  /** Document types that print the items' pictures in a part above the signatures (31 Dec, client): quotations and sales orders until the company chooses.
+   *  A print template may say so for itself (PaperLayout.pictures). */
+  pictures: string[]
   /** Last day of each ageing period on statements: [30, 60, 90] gives 1–30, 31–60, 61–90 and over 90 days */
   ageing: number[]
   /** The print template in use and its page (lib/paperTemplate): the look and the hidden parts above then do not apply. Never saved with the company's own design. */
   template?: string
   layout?: PaperLayout
 }
-export const DEFAULT_PAPER: PaperSettings = { look: 'cards', accent: '#0f5c63', arabic: true, hide: [], hideCols: [], message: '', ageing: [30, 60, 90] }
+export const DEFAULT_PAPER: PaperSettings = { look: 'cards', accent: '#0f5c63', arabic: true, hide: [], hideCols: [], message: '', pictures: ['quotation', 'sales-order'], ageing: [30, 60, 90] }
 export const PAPER_PARTS = [
   ['logo', 'Company logo'], ['summary', 'Amount highlight'], ['figures', 'Account summary'], ['words', 'Amount in words'], ['bank', 'Bank details'],
   ['qr', 'QR code'], ['aging', 'Ageing summary'], ['message', 'Closing message'], ['terms', 'Notes and terms'], ['signature', 'Signatures'],
@@ -44,6 +47,8 @@ export interface PaperRow {
   strong?: boolean
   /** a heading across the table */
   section?: string
+  /** The address of the item's picture, made by itemPic (lib/itemPic) */
+  pic?: string
   /** The item's code, for tests and for whoever reads the HTML file */
   line?: string
   /** test ids by column, on the screen's preview only */
@@ -85,6 +90,23 @@ export const IMAGE = /^(data:image\/(png|jpeg|gif|webp|svg\+xml);base64,|https:\
 export const COLOUR = /^#[0-9a-f]{6}$/i
 const channels = (hex: string) => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16))
 
+/** Does this document print the items' pictures? The template's own choice, else the company's for the document type. */
+export const picturesOn = (s: PaperSettings, kind: string) => s.layout?.pictures ?? s.pictures.includes(kind)
+/** How many item pictures stand side by side on the paper. */
+const PICS_ACROSS = 5
+/** The items' pictures in a part of their own above the signatures, so the items table stays compact (client, 31 Dec). Each item
+ *  is there once, with the number of its line; an item without a picture is left out. */
+export function picturesPart(p: Paper, s: PaperSettings, ids = false): string {
+  if (!picturesOn(s, p.kind)) return ''
+  const seen = new Map<string, { pic: string; name: string; nos: string[] }>()
+  for (const [i, r] of p.rows.entries()) if (r.pic) { const no = r.cells.no ?? String(i + 1), was = seen.get(r.line ?? r.pic); if (was) was.nos.push(no); else seen.set(r.line ?? r.pic, { pic: r.pic, name: (r.cells.item ?? '').split('\n')[0], nos: [no] }) }
+  const all = [...seen.values()]
+  if (!all.length) return ''
+  const rows = Array.from({ length: Math.ceil(all.length / PICS_ACROSS) }, (_, n) => all.slice(n * PICS_ACROSS, (n + 1) * PICS_ACROSS))
+  // the heading stays with the first row of pictures, and a row is never cut by the end of a page
+  return `<section class="pp-pics"${ids ? ' data-testid="paper-pictures"' : ''}>${rows.map((row, n) => `<div class="pp-pics-row">${n ? '' : `<h3 class="pp-h"><span>Item pictures${s.arabic ? ' <span dir="rtl" lang="ar">صور الأصناف</span>' : ''}</span></h3>`}<div class="pp-pics-set">${row.map(x => `<figure><span><img src="${escHtml(x.pic)}" alt=""></span><figcaption>${escHtml(x.nos.join(', '))}. ${escHtml(x.name)}</figcaption></figure>`).join('')}</div></div>`).join('')}</section>`
+}
+
 /** White or near-black, whichever reads better on the colour (a pale brand colour keeps readable text). */
 export function inkOn(hex: string): string {
   const v = channels(hex).map(c => c / 255).map(c => c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
@@ -97,7 +119,7 @@ export const washOf = (hex: string, part: number) => '#' + channels(hex).map(c =
 /** What the company saved, over the standard: anything missing or out of range falls back to the standard. */
 export function paperSettings(saved: Partial<PaperSettings> | undefined, brand?: string): PaperSettings {
   const s = { ...DEFAULT_PAPER, ...(brand && COLOUR.test(brand) ? { accent: brand.toLowerCase() } : {}), ...(saved ?? {}) }
-  return { ...s, look: PAPER_LOOKS.some(([k]) => k === s.look) ? s.look : DEFAULT_PAPER.look, accent: COLOUR.test(s.accent) ? s.accent : DEFAULT_PAPER.accent, ageing: ageingProblem(s.ageing) ? DEFAULT_PAPER.ageing : s.ageing }
+  return { ...s, look: PAPER_LOOKS.some(([k]) => k === s.look) ? s.look : DEFAULT_PAPER.look, accent: COLOUR.test(s.accent) ? s.accent : DEFAULT_PAPER.accent, pictures: Array.isArray(s.pictures) ? s.pictures : DEFAULT_PAPER.pictures, ageing: ageingProblem(s.ageing) ? DEFAULT_PAPER.ageing : s.ageing }
 }
 /** Why these ageing periods cannot be used; blank when they can. */
 export function ageingProblem(days: number[]): string {
@@ -152,6 +174,8 @@ function standardCss(s: PaperSettings): string {
 .pp th [dir=rtl]{display:block;color:var(--mute);font-weight:400;text-align:inherit}
 .pp td{padding:2.1mm 2mm;vertical-align:top;border-bottom:.2mm solid var(--line)}.pp td small{display:block;color:var(--mute);font-size:8.2pt;line-height:1.4}
 .pp .n{text-align:right;white-space:nowrap}.pp .k{white-space:nowrap}.pp th:first-child,.pp td:first-child{padding-left:0}.pp th:last-child,.pp td:last-child{padding-right:0}
+.pp-pics{padding-top:2mm}.pp-pics-row{break-inside:avoid;padding-top:3mm}.pp-pics-row .pp-h{margin-top:0!important}.pp-pics-set{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4mm}
+.pp-pics figure{margin:0;min-width:0}.pp-pics figure>span{display:flex;align-items:center;justify-content:center;height:30mm;padding:1.5mm;border:.25mm solid var(--line);background:#fff}.pp-pics img{display:block;max-width:100%;max-height:27mm}.pp-pics figcaption{margin-top:1mm;font-size:8pt;line-height:1.35;color:var(--mute);overflow-wrap:anywhere}
 .pp table.many{font-size:.8em}.pp table.many th{white-space:normal;vertical-align:bottom}.pp table.many :is(th,td){padding-left:1mm;padding-right:1mm}
 .pp tr.strong td,.pp tr.sec td{font-weight:600}
 .pp-end{display:flex;justify-content:space-between;gap:12mm;padding-top:5mm;break-inside:avoid}
@@ -237,6 +261,7 @@ ${side || p.totals.length ? `<section class="pp-end"><div class="pp-side">${side
 ${p.totals.length ? `<dl class="pp-tot">${p.totals.map(t => `<div${t.strong ? ' class="strong"' : ''}><dt>${esc(t.label)}${ar(t.ar)}</dt><dd><span${id(t.id)}>${esc(t.value)}</span>${t.sub ? `<small>${esc(t.sub)}</small>` : ''}</dd></div>`).join('')}</dl>` : ''}</section>` : ''}
 ${p.aging && on('aging') ? `<section class="pp-age"${id('st-aging')}>${h('Outstanding ageing', p.agingNote)}<div class="pp-bar">${p.aging.filter(x => x.share > 0).map(x => `<i style="flex:${x.share}"${x.late ? ' class="late"' : ''}></i>`).join('')}</div><div class="pp-ages" style="grid-template-columns:repeat(${p.aging.length > 6 ? Math.ceil(p.aging.length / 2) : p.aging.length},1fr)">${p.aging.map((x, i) => `<div class="${x.share > 0 ? `a${Math.min(i, 3)}${x.late ? ' late' : ''}` : ''}"><span class="pp-lab">${esc(x.label)}${ar(x.ar)}</span><b>${esc(x.value)}</b></div>`).join('')}</div></section>` : ''}
 ${notes.length ? `<section class="pp-foot">${notes.map((x, i) => i === notes.length - 1 && notes.length % 2 ? x.replace('<div ', '<div class="wide" ') : x).join('')}</section>` : ''}
+${picturesPart(p, s, ids)}
 ${p.signatures?.length && on('signature') ? `<section class="pp-sign">${p.signatures.map(x => `<div>${x.image && co.signature && IMAGE.test(co.signature) ? `<img src="${esc(co.signature)}" alt="" data-print="signature">` : ''}${esc(x.label)} ${ar(x.ar)}</div>`).join('')}</section>` : ''}
 <div class="pp-thanks foot">${footHtml(co.footer)}${co.tagline ?? ''}</div>
 </div></div>`

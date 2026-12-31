@@ -1,4 +1,5 @@
 import { useReading } from '../lib/useReading'
+import { docPictures } from '../components/ItemPicture'
 import { DocNotes } from '../components/DocNotes'
 import { Packs } from '../components/Packs'
 import { DocWhatsApp } from '../components/WhatsApp'
@@ -124,7 +125,7 @@ export function DNView({ id }: { id: string }) {
         offLines: orders.flatMap(o => (o?.serverFlow?.lines ?? []).filter(l => l.toInvoice > 0 && !fromNote(o!.id).has(l.lineNo)).map(l => `${o!.id}:${l.lineNo}`)) } })
   const link = (r: Ref[] | null, kind: 'so' | 'invoice', testid: string) => r?.length ? <span data-testid={testid}>{r.map((x, i) => <span key={x.id}>{i ? ', ' : ''}<button type="button" className="link" onClick={() => openDrawer({ kind, id: x.id })}>{x.docNo}</button></span>)}</span> : <span className="muted">{t(kind === 'invoice' ? 'Not invoiced yet' : 'Not on an order')}</span>
   return (
-    <Drawer wide del={{ type: 'delivery_note', id: d.id }} title={<>{d.docNo}</>} subtitle={<><ProfileLink type="customers" id={d.customerId} /></>}
+    <Drawer wide linesWide aside={docPictures(idx, d.lines)} del={{ type: 'delivery_note', id: d.id }} title={<>{d.docNo}</>} subtitle={<><ProfileLink type="customers" id={d.customerId} /></>}
       head={<ProgressStrip items={[['Date', fmtDate(d.date)], ['Warehouse', d.whName], ['Status', <span key="st" data-testid="dn-status"><StatusBadge status={d.status} /></span>], ['Sales order', link(d.orders, 'so', 'dn-orders')], ['Invoice', link(d.invoices, 'invoice', 'dn-invoices')],
         ...(d.packages?.length ? [['Package', nos(d.packages)] as [string, string]] : []), ...(d.vehicle ? [['Vehicle', d.vehicle] as [string, string]] : []), ['Delivered by', d.postedBy ?? '']]} of={{ type: 'delivery_note', id: d.id }} testid="dn-progress" />}
       footer={<Actions>{mayInvoice && !inv && <Btn perm={['sales', 'create']} variant="primary" icon={<FileText size={16} />} onClick={createInvoice} data-testid="dn-invoice">{t('Create invoice')}</Btn>}<Btn icon={<Eye size={16} />} onClick={print} data-testid="dn-print">Preview / PDF</Btn>
@@ -135,7 +136,7 @@ export function DNView({ id }: { id: string }) {
         <DocWhatsApp testid="dn-wa" print={print} doc={() => ({ label: 'Delivery note', no: d.docNo, docId: d.id, date: fmtDate(d.date), customerId: d.customerId })} /></Actions>}>
       <DraftsFrom rows={waiting} />
       {inv && mayInvoice && <SOInvoiceEdit soId={soIds[0]!} start={start()} onDone={() => setInv(false)} />}
-      <Section title="Lines">
+      <Section title="Lines" className="lines-lead">
         <div className="dt-scroll"><table className="dt dt-stack" data-testid="dn-lines"><thead><tr><th>{t('Item')}</th><ItemHeads /><th>{t('Sales order')}</th><th className="num">{t('On this note')}</th><th className="num">{t('Ordered')}</th><th className="num">{t('Delivered so far')}</th><th className="num">{t('Left to deliver')}</th></tr></thead>
           <tbody>{d.lines.map((l, i) => <tr key={i}><td className="nm-cell" data-stack-label={t('Item')}><span><b><ItemLink sku={l.sku} /></b> <span className="muted">{l.name}</span></span></td><ItemCols sku={l.sku} desc={l.description} /><td data-stack-label={t('Sales order')}>{l.soNo ?? <span className="muted">{t('Invoice line')}</span>}</td>
             <td className="num" data-stack-label={t('On this note')} data-testid={`dn-qty-${i}`}><span>{fmtQty(Number(l.qty))}<Packs sku={l.sku} qty={Number(l.qty)} /></span><BatchSaid sku={l.sku} batches={l.batches} testid={`dn-batch-${i}`} /></td><td className="num" data-stack-label={t('Ordered')}>{l.ordered == null ? '' : fmtQty(Number(l.ordered))}</td>

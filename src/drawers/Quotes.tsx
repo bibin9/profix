@@ -1,3 +1,4 @@
+import { docPictures } from '../components/ItemPicture'
 import { DocNotes } from '../components/DocNotes'
 import { RelatedDocs } from './Related'
 import { BranchField, firstStore, OwnerField, useBranchName, useMeAsOwner, type BranchPick } from '../components/CrmFields'
@@ -95,7 +96,7 @@ export function EnquiryView({ id }: { id: string }) {
     <Drawer wide del={{ type: 'enquiry', id: e.id }} edit={server && (e.status === 'Draft' || (e.status === 'Open' && !e.quoteId)) && <Btn perm={['sales', 'create']} icon={<Pencil size={15} />} disabled={busy} onClick={() => openDrawer({ kind: 'enquiry-edit', id: e.id })} data-testid="enq-edit">Edit</Btn>} top={<Btn icon={<Eye size={16} />} onClick={() => printEnquiry(idx.data, e)} data-testid="enq-print">Preview / PDF</Btn>} title={<>{e.no} <StatusBadge status={e.status} /></>} subtitle={<>{e.subject} · <ProfileLink type="customers" id={e.customerId} /></>}
       head={<FlowSteps enquiryId={e.id} here="enquiry" facts={[['Received', fmtDate(e.date)], ['Source', tx(e.source)], ['Owner', e.owner], server && ['Branch', branchName(e.branchId)], ['Ship from', idx.whs.get(e.wh)?.name],
         !!e.campaignId && ['From campaign', (idx.data.campaigns ?? []).find(c => c.id === e.campaignId)?.name], !!e.lostReason && ['Lost reason', e.lostReason]]} />}
-      aside={<><PartyBlock title="Customer" id={e.customerId} type="customers" /></>}
+      aside={<><PartyBlock title="Customer" id={e.customerId} type="customers" />{docPictures(idx, e.lines)}</>}
       footer={<Actions>
         {/* BRD 20 Dec (BR-104, BR-105): a draft is changed and submitted; an open enquiry not yet quoted can still be changed */}
         {server && e.status === 'Draft' && <Btn perm={['sales', 'create']} variant="primary" icon={<Send size={15} />} disabled={busy} onClick={() => void serverAct(() => submitEnquiryOnServer(e.id), `Enquiry ${e.no} submitted. It is open, ready to quote.`)} data-testid="enq-submit">Submit</Btn>}
@@ -355,7 +356,7 @@ export function QuoteView({ id }: { id: string }) {
         !!so && ['Sales order', <button key="so" className="link" onClick={() => openDrawer({ kind: 'so', id: so.id })}>{so.no}</button>],
         !!q.sent && ['Sent', <span key="s" data-testid="quote-sent-on">{fmtDate(q.sent.on)} · {tx(viaLabel[q.sent.via] ?? q.sent.via)}{q.sent.to ? ` · ${q.sent.to}` : ''}</span>],
         !!q.accepted?.by && ['Accepted by', <span key="a" data-testid="quote-accepted-by">{q.accepted.by}</span>], !!q.accepted?.on && ['Accepted on', fmtDate(q.accepted.on)], !!q.decidedOn && ['Decided', fmtDate(q.decidedOn)]]} />}
-      aside={<><PartyBlock title="Customer" id={q.customerId} type="customers" /></>}
+      aside={<><PartyBlock title="Customer" id={q.customerId} type="customers" />{docPictures(idx, q.lines)}</>}
       footer={<Actions>
         {server && st === 'Draft' && may('submit') && <Btn perm={['sales', 'create']} variant="primary" icon={<Send size={15} />} disabled={busy} onClick={() => void serverAct(() => submitQuoteOnServer(q.id), `Quotation ${q.no} submitted, valid until ${fmtDate(q.validUntil)}. It is ready to send to the customer.`)} data-testid="quote-submit">Submit</Btn>}
         {/* CRM stage 1: a new version of one the customer has, or that expired; the old one stays readable */}

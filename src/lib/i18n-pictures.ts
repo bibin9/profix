@@ -3,6 +3,8 @@ export const PICTURES_AR: Record<string, string> = {
   'Picture': 'الصورة',
   'Item picture': 'صورة الصنف',
   'Item pictures': 'صور الأصناف',
+  'Pictures': 'الصور',
+  'In a part of their own above the signatures. An item without a picture is left out.': 'في جزء مستقل فوق التوقيعات. الصنف الذي ليس له صورة لا يظهر.',
   'Add picture': 'إضافة صورة',
   'Replace picture': 'استبدال الصورة',
   'Remove picture': 'إزالة الصورة',

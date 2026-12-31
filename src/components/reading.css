@@ -5,9 +5,9 @@
 #main[aria-busy="true"] :is(.kpi-value, .tab-count, .mini-stats b, .kanban-col h4 .muted, .vat-net b)::after { content: '…'; position: absolute; inset-block-start: 0; inset-inline-start: 0; color: var(--muted); }
 #main[aria-busy="true"] .tab-count::after { inset-inline: 0; text-align: center; }
 /* an empty list says Loading… until it is known to be empty; one that shows its own loading lines keeps them */
-#main[aria-busy="true"] :is(.empty-cell-in, .fc-empty):not(:has(.skel-rows)) > * { display: none; }
-#main[aria-busy="true"] :is(.empty-cell-in, .fc-empty):not(:has(.skel-rows)) { font-size: 0; }
-#main[aria-busy="true"] :is(.empty-cell-in, .fc-empty):not(:has(.skel-rows))::after { content: var(--reading, '…'); font-size: 13px; color: var(--muted); }
+#main[aria-busy="true"] :is(.empty-cell-in, .fc-empty):not(.has-skel) > * { display: none; }
+#main[aria-busy="true"] :is(.empty-cell-in, .fc-empty):not(.has-skel) { font-size: 0; }
+#main[aria-busy="true"] :is(.empty-cell-in, .fc-empty):not(.has-skel)::after { content: var(--reading, '…'); font-size: 13px; color: var(--muted); }
 /* Chart of accounts: the accounts the company added itself */
 .tag-own { display: inline-block; margin-inline-start: 8px; padding: 0 7px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); font-size: 11.5px; line-height: 18px; white-space: nowrap; }
 /* A price far from the last one, and the note under the lines */
