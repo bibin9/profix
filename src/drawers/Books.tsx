@@ -576,8 +576,8 @@ export function PaymentView({ id }: { id: string }) {
         const allocated = round2(p.allocations.reduce((t, a) => t + a.amount, 0)), left = round2(p.amount - allocated)
         // the money kept on account is on Customer or Supplier Advances: its panel sets it against invoices or bills
         const held = left > 0.005 && !p.reversed ? heldOnAccount(idx.data, p) : undefined, free = held?.free ?? 0
-        if (held) return <div className="totals" data-testid="pay-split"><span>{tf('Allocated {amt}', { amt: fmtAED(allocated) })}</span><span className={free > 0.005 ? 'warn' : ''}>{tf('On account {amt}', { amt: fmtAED(left) })}</span>
-          {left - free > 0.005 && <span data-testid="pay-split-used">{tf('Used since {amt}', { amt: fmtAED(round2(left - free)) })}</span>}<span className="small muted">{free > 0.005 ? tf('{amt} is still free.', { amt: fmtAED(free) }) : tx('All of it is used.')}</span>
+        if (held) return <div className="totals" data-testid="pay-split"><span>{tf('Allocated {amt}', { amt: fmtAED(allocated) })}</span>{left - free > 0.005 && <span data-testid="pay-split-used">{tf('Used since {amt}', { amt: fmtAED(round2(left - free)) })}</span>}
+          <span className={free > 0.005 ? 'warn' : ''}>{tf('Unallocated {amt}', { amt: fmtAED(free) })}</span>{free <= 0.005 && <span className="small muted">{tx('All of it is used.')}</span>}
           {server && can('finance', 'post') && free > 0.005 && <Btn size="sm" variant="primary" onClick={() => openDrawer({ kind: 'deposit', side: p.kind === 'receipt' ? 'customer' : 'supplier', id: held.id })} data-testid="pay-allocate">{p.kind === 'receipt' ? 'Set against invoices' : 'Set against bills'}</Btn>}</div>
         return <div className="totals" data-testid="pay-split"><span>Allocated {fmtAED(allocated)}</span><span className={left > 0.005 ? 'warn' : ''}>Unallocated {fmtAED(Math.max(0, left))}</span>
           {left > 0.005 && <span className="small muted">{p.kind === 'supplier' ? 'Paid in advance to the supplier: set off against their next bill.' : "Kept on the customer's account as an advance: set off against their next invoice."}</span>}</div>
