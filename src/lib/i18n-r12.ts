@@ -23,8 +23,8 @@ export const R12_AR: Record<string, string> = {
 
   // help shared by every report
   'Read the report': 'قراءة التقرير',
-  'Pick the branch and warehouse in the location picker at the top of the page. The chips under the filters show everything applied: click × on a chip to remove it, or Clear all.':
-    'اختر الفرع والمستودع من محدد الموقع أعلى الصفحة. تعرض الشارات تحت عوامل التصفية كل ما تم تطبيقه: انقر × على شارة لإزالتها، أو مسح الكل.',
+  'Under Filters, pick the branch and warehouse. The chips under the filters show everything applied: click × on a chip to remove it, or Clear all.':
+    'اختر الفرع والمستودع ضمن عوامل التصفية. تعرض الشارات تحت عوامل التصفية كل ما تم تطبيقه: انقر × على شارة لإزالتها، أو مسح الكل.',
   'Change As of to see the figures on any earlier day.': 'غيّر "حتى تاريخ" لرؤية الأرقام في أي يوم سابق.',
   'Set From and To, or pick a Period such as Last 7 days, Last 30 days or This month.':
     'حدد "من" و"إلى"، أو اختر فترة مثل آخر 7 أيام أو آخر 30 يوماً أو هذا الشهر.',

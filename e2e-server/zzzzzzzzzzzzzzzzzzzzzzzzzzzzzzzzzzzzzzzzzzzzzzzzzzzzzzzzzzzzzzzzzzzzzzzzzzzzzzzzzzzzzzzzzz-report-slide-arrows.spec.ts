@@ -16,7 +16,7 @@ const tap = async (page: Page, id: string) => { const b = page.getByTestId(id); 
 const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1)
 
 async function signIn(browser: Browser, dev: Dev, who: string, prefs: Record<string, string>) {
-  const ctx = await browser.newContext({ ...DEVICES[dev], baseURL: BASE, timezoneId: 'Asia/Dubai', reducedMotion: 'reduce', storageState: { cookies: [], origins: [] } })
+  const ctx = await browser.newContext({ ...DEVICES[dev], baseURL: BASE, timezoneId: 'Asia/Dubai', reducedMotion: 'reduce', storageState: { cookies: [], origins: [{ origin: BASE, localStorage: [{ name: 'profix.e2e.reportsOpen', value: '1' }] }] } })
   const page = await ctx.newPage()
   page.setDefaultTimeout(15_000)
   const errors: string[] = []
@@ -50,6 +50,19 @@ async function awayAndBack(page: Page, part: string, inside: string, tag: string
   await expect(page.getByTestId(`${part}-open`)).toHaveCount(0)
 }
 
+/** The Filters button of a report (31 Dec): it closes and opens everything but the dates. */
+async function filtersAndBack(page: Page, bar: string, inside: string, tag: string) {
+  const btn = page.getByTestId(`${bar}-filters`)
+  await expect(page.getByTestId(inside).first()).toBeVisible()
+  await tap(page, `${bar}-filters`)
+  await expect(btn).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.getByTestId(inside).first()).toBeHidden()
+  await fits(page)
+  await shot(page, `slide-${tag}-${bar}-away`)
+  await tap(page, `${bar}-filters`)
+  await expect(page.getByTestId(inside).first()).toBeVisible()
+}
+
 test.beforeAll(async ({ browser }) => { await seedGridDocs(browser) })
 
 for (const dev of Object.keys(DEVICES) as Dev[]) for (const who of ROLES) for (const lang of ['en', 'ar'] as const) {
@@ -75,20 +88,20 @@ for (const dev of Object.keys(DEVICES) as Dev[]) for (const who of ROLES) for (c
       await fits(page)
     }
     // Sales reports and Category reports: the list of reports, and the filters with what was typed in them
-    for (const [route, list, bar, date] of [['sales-reports', 'sr-list', 'sr-filters', 'sr-from'], ['category-brand', 'cr-list', 'cr-filters', 'cr-from']] as const) {
+    for (const [route, list, bar, date, inside] of [['sales-reports', 'sr-list', 'sr-bar', 'sr-from', 'sr-code'], ['category-brand', 'cr-list', 'cr-bar', 'cr-from', 'cr-category']] as const) {
       await page.goto(`/#/reports/${route}`)
       if (!(await page.getByTestId(bar).waitFor({ timeout: 8_000 }).then(() => true, () => false))) { await shot(page, `slide-${tag}-${route}-not-open`); continue }
       opened.push(route)
       await awayAndBack(page, list, `${list}-slide`, tag)
       await page.getByTestId(date).fill('2026-02-01')
-      await awayAndBack(page, bar, date, tag)
+      await filtersAndBack(page, bar, inside, tag)
       await expect(page.getByTestId(date)).toHaveValue('2026-02-01')
     }
     // the MIS report pages share one filter bar
     await page.goto('/#/reports/mis')
     if (await page.getByTestId('mis-preset').waitFor({ timeout: 8_000 }).then(() => true, () => false)) {
       opened.push('mis')
-      await awayAndBack(page, 'mis-filters', 'mis-preset', tag)
+      await filtersAndBack(page, 'mis-bar', 'mis-preset', tag)
     } else await shot(page, `slide-${tag}-mis-not-open`)
     test.info().annotations.push({ type: 'opened', description: `${who}: ${opened.join(', ') || 'none'}` })
     if (who === 'layla') expect(opened).toEqual(['library', 'sales-reports', 'category-brand', 'mis'])
@@ -176,9 +189,8 @@ test('dates in Step 2 narrow the report, and a saved report opens on its steps, 
 /* 24 Dec, the user: "Slide arrows wherever its applicable not only for reports" */
 const PARTS: [route: string, name: string, parts: string[]][] = [
   ['sales/invoices', 'invoices', ['list-filters']], ['procurement/orders', 'purchase-orders', ['list-filters']], ['inventory/items', 'items', ['list-filters']],
-  ['finance/statements', 'statements', ['soa-list', 'soa-filters']], ['finance/purchase-register', 'purchase-register', ['preg-bar']],
-  ['procurement/grn-register', 'grn-register', ['greg-bar']], ['sales/register', 'sales-register', ['reg-bar']], ['settings/audit', 'audit', ['audit-bar']],
-  ['crm/leads', 'leads', ['leads-bar']], ['settings/process', 'studio', ['ps-docs-side']], ['reports/help', 'help', ['help-toc']], ['reports/profitability', 'profitability', ['mis-views']],
+  ['finance/statements', 'statements', ['soa-list']], ['crm/leads', 'leads', ['leads-bar']],
+  ['settings/process', 'studio', ['ps-docs-side']], ['reports/help', 'help', ['help-toc']], ['reports/profitability', 'profitability', ['mis-views']],
 ]
 for (const dev of ['desktop', 'android'] as const) for (const who of ROLES) {
   const lang = dev === 'desktop' ? 'en' : 'ar'
@@ -208,7 +220,7 @@ for (const dev of ['desktop', 'android'] as const) for (const who of ROLES) {
       }
     }
     test.info().annotations.push({ type: 'opened', description: `${who}: ${seen.join(', ')}` })
-    if (who === 'layla' && dev === 'desktop') expect(seen).toEqual(['invoices', 'purchase-orders', 'items', 'soa-list', 'soa-filters', 'preg-bar', 'greg-bar', 'reg-bar', 'audit-bar', 'leads-bar', 'ps-docs-side', 'help-toc', 'mis-views'])
+    if (who === 'layla' && dev === 'desktop') expect(seen).toEqual(['invoices', 'purchase-orders', 'items', 'soa-list', 'leads-bar', 'ps-docs-side', 'help-toc', 'mis-views'])
     expect(errors).toEqual([])
     await ctx.close()
   })

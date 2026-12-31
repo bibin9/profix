@@ -1,3 +1,4 @@
+import { BranchFilter, FiltersBtn, ReportFilters } from '../components/ReportFilters'
 import { DateSpan } from '../components/DateSpan'
 import { inSpan } from '../lib/customPeriod'
 import { NO } from '../lib/noName'
@@ -32,15 +33,16 @@ export function DailySalesPage() {
 
   return (
     <div>
-      <PageHeader title="Daily Sales & Collection" subtitle={<><ScopeBadge /> <span className="muted">What was sold and what money came in, for {day}. Cash and credit sales apart; collections by salesman and by the account the money went into.{mineOnly ? ' You see your own sales.' : ''}</span></>}
-        actions={<>
+      <PageHeader title="Daily Sales & Collection" subtitle={<><ScopeBadge /> <span className="muted">What was sold and what money came in, for {day}. Cash and credit sales apart; collections by salesman and by the account the money went into.{mineOnly ? ' You see your own sales.' : ''}</span></>} />
+      <ReportFilters testid="ds-bar"><div className="toolbar slim ds-bar">
           <button className="btn" onClick={() => shift(-1)} data-testid="ds-prev" aria-label={tAttr('Previous day')}>‹</button>
-          <label className="tf"><span>From</span><input type="date" value={from} max={to} onChange={e => setFrom(e.target.value)} data-testid="ds-from" aria-label={tAttr('From')} /></label>
-          <label className="tf"><span>To</span><input type="date" value={to} min={from} onChange={e => setTo(e.target.value)} data-testid="ds-to" aria-label="To" /></label>
+          <label className="tf"><span>{tAttr('From')}</span><input type="date" value={from} max={to} onChange={e => setFrom(e.target.value)} data-testid="ds-from" aria-label={tAttr('From')} /></label>
+          <label className="tf"><span>{tAttr('To')}</span><input type="date" value={to} min={from} onChange={e => setTo(e.target.value)} data-testid="ds-to" aria-label="To" /></label>
           <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} />
           <button className="btn" onClick={() => shift(1)} data-testid="ds-next" aria-label={tAttr('Next day')}>›</button>
           {(from !== today() || to !== today()) && <button className="btn" onClick={() => { setFrom(today()); setTo(today()) }} data-testid="ds-today">Today</button>}
-        </>} />
+          <FiltersBtn /><BranchFilter />
+      </div></ReportFilters>
       <div className="kpis kpis-4">
         <Kpi icon={<CalendarDays size={18} />} label="Sales" value={fmtAED(r.totals.sales)} sub={`${plural(r.totals.invoices, 'invoice')}, VAT ${fmtAED(r.totals.vat)}`} testid="ds-kpi-sales" />
         <Kpi icon={<Banknote size={18} />} label="Cash sales" value={fmtAED(r.totals.cash)} sub={r.totals.cashUnpaid > 0 ? `${fmtAED(r.totals.cashUnpaid)} not paid yet` : 'all paid'} tone={r.totals.cashUnpaid > 0 ? 'amber' : 'green'} testid="ds-kpi-cash" />

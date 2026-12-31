@@ -1,3 +1,4 @@
+import { BranchFilter, FiltersBtn, ReportFilters } from '../components/ReportFilters'
 import { heldOnAccount } from '../lib/deposits'
 import { ls, ss } from '../lib/tenants'
 import { DateSlicer } from '../components/DateSlicer'
@@ -5,7 +6,7 @@ import { useOnReportBar } from '../lib/exportActions'
 import { useFinancialStatements, useShareDates } from '../components/statementTabs'
 import { usePageExport } from '../lib/exportActions'
 import { t as tr, tAccount, tCount, tf, tMemo, tStatus, tAttr } from '../lib/i18n'
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 // four charts (12 Dec): the balance-over-time chart loads with the chart library only when Bank & Cash opens
 const BankBalanceChart = lazy(() => import('../reports/charts/BankBalanceChart'))
 import { BankMatch } from './AiTools'
@@ -115,7 +116,7 @@ function presetRange(p: Preset, t: string): [string, string] {
   if (p === 'ytd') return [`${y}-01-01`, t]
   return [addDays(t, -364), t]
 }
-function usePeriod(initial: Preset = 'ytd', share = false) {
+function usePeriod(initial: Preset = 'ytd', share = false, /** what the page is about, in front of its dates (the ledger's account) */ lead?: ReactNode) {
   const t = today()
   // Financial Statements: a period picked on another statement tab carries over (share is only set by the statements)
   const fs = useFinancialStatements(), sd = share && fs?.dates.from && fs.dates.to ? fs.dates : undefined
@@ -125,14 +126,16 @@ function usePeriod(initial: Preset = 'ytd', share = false) {
   useShareDates(share ? { preset, from: range[0], to: range[1] } : {})
   const choose = (p: Preset) => { setPreset(p); if (p !== 'custom') setRange(presetRange(p, t)) }
   const bar = (
-    <div className="toolbar slim period-bar" role="search" aria-label={tAttr('Period')}>
-      <label className="tf"><span>{tr('Period')}</span><select value={preset} onChange={e => choose(e.target.value as Preset)} data-testid="fin-period">
-        <option value="month">{tr('This month')}</option><option value="last-month">{tr('Last month')}</option><option value="qtd">{tr('Quarter to date')}</option><option value="ytd">{tr('Year to date')}</option><option value="12m">{tr('Last 12 months')}</option><option value="custom">{tr('Custom')}</option>
-      </select></label>
+    <ReportFilters testid="fin-bar"><div className="toolbar slim period-bar" role="search" aria-label={tAttr('Period')}>
+      {lead}
       <label className="tf"><span>{tr('From')}</span><input type="date" value={range[0]} onChange={e => { setPreset('custom'); setRange([e.target.value, range[1]]) }} /></label>
       <label className="tf"><span>{tr('To')}</span><input type="date" value={range[1]} onChange={e => { setPreset('custom'); setRange([range[0], e.target.value]) }} /></label>
-      <DateSlicer from={range[0]} to={range[1]} onChange={(a, b) => { setPreset('custom'); setRange([a, b]) }} testid="fin-slicer" />
-    </div>
+      <DateSlicer from={range[0]} to={range[1]} onChange={(a, b) => { setPreset('custom'); setRange([a, b]) }} testid="fin-slicer" /><FiltersBtn />
+      <label className="tf"><span>{tr('Period')}</span><select value={preset} onChange={e => choose(e.target.value as Preset)} data-rf="0" data-testid="fin-period">
+        <option value="month">{tr('This month')}</option><option value="last-month">{tr('Last month')}</option><option value="qtd">{tr('Quarter to date')}</option><option value="ytd">{tr('Year to date')}</option><option value="12m">{tr('Last 12 months')}</option><option value="custom">{tr('Custom')}</option>
+      </select></label>
+      <BranchFilter />
+    </div></ReportFilters>
   )
   return { from: range[0], to: range[1], bar }
 }
@@ -230,9 +233,9 @@ export function BalanceSheetPage() {
   return (
     <div>
       <PageHeader title="Balance Sheet" subtitle={<span className="muted">As of {fmtDate(asOf)}<BranchNote /></span>} />
-      <div className="toolbar slim"><label className="tf"><span>As of</span><input type="date" value={asOf} onChange={e => setAsOf(e.target.value || today())} /></label>
+      <ReportFilters testid="bs-bar"><div className="toolbar slim"><label className="tf"><span>As of</span><input type="date" value={asOf} onChange={e => setAsOf(e.target.value || today())} /></label>
       <DateSlicer from={asOf} onChange={setAsOf} />
-        <span className={cx('balance-chip', b.balanced ? 'ok' : 'bad')} data-testid="bs-check">{b.balanced ? <><CheckCircle2 size={15} /> Assets = Liabilities + Equity</> : <><AlertTriangle size={15} /> Out of balance</>}</span><ViewSwitch view={view} setView={setView} /></div>
+        <span className={cx('balance-chip', b.balanced ? 'ok' : 'bad')} data-testid="bs-check">{b.balanced ? <><CheckCircle2 size={15} /> Assets = Liabilities + Equity</> : <><AlertTriangle size={15} /> Out of balance</>}</span><FiltersBtn /><ViewSwitch view={view} setView={setView} /><BranchFilter /></div></ReportFilters>
       {view === 'groups' ? <div className="two-col">
         <Section title="Assets"><GroupStatement testid="bs-assets-groups" parts={[{ title: '', nodes: groupTree(idx.data, ['Asset'], byAcc), total: b.ta, totalLabel: 'Total assets' }]} /></Section>
         <Section title="Liabilities and equity"><GroupStatement testid="bs-le-groups" parts={[
@@ -275,9 +278,9 @@ export function TrialBalancePage() {
     <div>
       <PageHeader title="Trial Balance" subtitle={<span className="muted">Closing balance of every account as of {fmtDate(asOf)}<BranchNote /></span>}
         actions={exportBtn} />
-      <div className="toolbar slim"><label className="tf"><span>As of</span><input type="date" value={asOf} onChange={e => setAsOf(e.target.value || today())} /></label>
+      <ReportFilters testid="tb-bar"><div className="toolbar slim"><label className="tf"><span>As of</span><input type="date" value={asOf} onChange={e => setAsOf(e.target.value || today())} /></label>
       <DateSlicer from={asOf} onChange={setAsOf} />
-        <span className={cx('balance-chip', tb.balanced ? 'ok' : 'bad')} data-testid="tb-check">{tb.balanced ? <><CheckCircle2 size={15} /> Debits equal credits · {fmtAED(tb.dr)}</> : <><AlertTriangle size={15} /> Difference {fmtAED(tb.dr - tb.cr)}</>}</span><ViewSwitch view={view} setView={setView} /><DensityToggle /></div>
+        <span className={cx('balance-chip', tb.balanced ? 'ok' : 'bad')} data-testid="tb-check">{tb.balanced ? <><CheckCircle2 size={15} /> Debits equal credits · {fmtAED(tb.dr)}</> : <><AlertTriangle size={15} /> Difference {fmtAED(tb.dr - tb.cr)}</>}</span><FiltersBtn /><ViewSwitch view={view} setView={setView} /><DensityToggle /><BranchFilter /></div></ReportFilters>
       {view === 'groups' ? <div className="card table-card"><table className="dt statement grp-tree" data-testid="tb-groups">
         <thead><tr><th>Group / account</th><th className="num">Debit</th><th className="num">Credit</th></tr></thead>
         <tbody><GroupRows nodes={roots} mode="drcr" closed={folds.closed} toggle={folds.toggle} onAccount={a => { ss.set('qanat.glAccount', a.code); navigate({ module: 'finance', page: 'ledger' }) }} />
@@ -296,17 +299,14 @@ export function GeneralLedger() {
   const tagged = entries.some(e => e.lines.some(l => l.br))
   const brName = new Map(idx.data.branches.map(b => [b.id, b.name]))
   const [account, setAccount] = useState(() => ss.get('qanat.glAccount') || '1110')
-  const { from, to, bar } = usePeriod('ytd')
+  const { from, to, bar } = usePeriod('ytd', false, <label className="tf"><span>{tr('Account')}</span><select value={account} onChange={e => { setAccount(e.target.value); ss.set('qanat.glAccount', e.target.value) }} data-testid="gl-account">
+    {idx.data.accounts.map(x => <option key={x.code} value={x.code}>{x.code} · {tAccount(x.name)}</option>)}</select></label>)
   const g = ledgerFor(entries, account, from, to)
   const a = idx.data.accounts.find(x => x.code === account)
   const rows: Row[] = g.lines.map(l => ({ _id: l.id, _src: l.source, date: l.date, doc: l.docNo, ref: l.ref, memo: tMemo(l.memo), branch: l.br ? brName.get(l.br) ?? l.br : '', cc: l.cc ?? '', debit: l.debit || null, credit: l.credit || null, balance: l.balance }))
   return (
     <div>
       <PageHeader title="General Ledger" subtitle={<span className="muted">{tr('Every posting to one account with a running balance (debit positive).')}</span>} />
-      <div className="toolbar slim">
-        <label className="tf"><span>{tr('Account')}</span><select value={account} onChange={e => { setAccount(e.target.value); ss.set('qanat.glAccount', e.target.value) }} data-testid="gl-account">
-          {idx.data.accounts.map(x => <option key={x.code} value={x.code}>{x.code} · {tAccount(x.name)}</option>)}</select></label>
-      </div>
       {bar}
       <div className="gl-summary"><span>{tr('Opening')} <b>{fmtAED(g.opening)}</b></span><span>{tr('Debits')} <b>{fmtAED(rows.reduce((s, r) => s + (r.debit ?? 0), 0))}</b></span><span>{tr('Credits')} <b>{fmtAED(rows.reduce((s, r) => s + (r.credit ?? 0), 0))}</b></span><span>{tr('Closing')} <b data-testid="gl-closing">{fmtAED(g.closing)}</b></span><span className="muted">{a?.type ? tr(a.type) : null}</span></div>
       <div className="card table-card"><DataTable tools cols={[{ key: 'date', label: 'Date', type: 'date' }, { key: 'doc', label: 'Document' }, { key: 'ref', label: 'Reference' }, { key: 'memo', label: 'Description' },

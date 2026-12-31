@@ -18,8 +18,9 @@ export function readPage(root: HTMLElement, x: { name: string; /** the period an
       const d = [...root.querySelectorAll<HTMLInputElement>('input[type=date]')].filter(i => i.offsetParent && i.value).slice(0, 2).map(i => i.value)
       // what is picked in the lists above the report (a tax period, a customer), under each list's own name
       const picked = [...root.querySelectorAll<HTMLLabelElement>('.toolbar label')].flatMap(l => {
+        if (l.matches('.rf-branch')) return []
         const s = l.querySelector('select'), name = l.querySelector('span')?.textContent?.trim()
-        return s && s.offsetParent && name && s.value && s.value !== 'all' && s.selectedOptions[0] ? [`${name}: ${s.selectedOptions[0].textContent!.split(' · ')[0]!.trim()}`] : []
+        return s && (s.offsetParent || s.closest('.rf')) && name && s.value && s.value !== 'all' && s.selectedOptions[0] ? [`${name}: ${s.selectedOptions[0].textContent!.split(' · ')[0]!.trim()}`] : []
       })
       line = [d.length === 2 ? fmtRange(d[0]!, d[1]!) : d[0] ? fmtDate(d[0]) : '', ...picked, x.branch].filter(Boolean).join(' · ')
     }

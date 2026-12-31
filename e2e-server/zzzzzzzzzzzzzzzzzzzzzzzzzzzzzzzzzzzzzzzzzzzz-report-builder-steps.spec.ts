@@ -20,7 +20,7 @@ type Dev = keyof typeof DEVICES
 async function open(browser: Browser, dev: Dev) {
   // no saved builder layout: the default must be the steps
   const ctx = await browser.newContext({ ...DEVICES[dev], baseURL: BASE, timezoneId: 'Asia/Dubai', reducedMotion: 'reduce',
-    storageState: { cookies: [], origins: [{ origin: BASE, localStorage: [{ name: 'profix.e2e.openAfterSave', value: '1' }] }] } })
+    storageState: { cookies: [], origins: [{ origin: BASE, localStorage: [{ name: 'profix.e2e.openAfterSave', value: '1' }, { name: 'profix.e2e.reportsOpen', value: '1' }] }] } })
   return { ctx, page: await ctx.newPage() }
 }
 async function signIn(page: Page, who: string, lang: 'en' | 'ar') {
@@ -170,6 +170,8 @@ for (const dev of Object.keys(DEVICES) as Dev[]) {
       const w1 = (await page.locator('#rb-result').boundingBox())!.width
       await tap(page, 'rb-run')
       for (const id of ['rb-steps', 'rb-view-design', 'rb-source']) await expect(page.getByTestId(id)).toHaveCount(0)
+      // these scripts start with the filters open: on a phone they stand above the result until closed
+      if (dev !== 'desktop') await tap(page, 'rb-bar-filters')
       await expect(page.locator('#rb-result')).toBeInViewport({ timeout: 5_000 })
       expect((await page.locator('#rb-result').boundingBox())!.width).toBeGreaterThanOrEqual(w1 - 1)
       await expect(page.getByTestId('rb-save')).toBeVisible()

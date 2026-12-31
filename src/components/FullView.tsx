@@ -3,20 +3,36 @@
    browser full screen (Escape leaves both); where it does not (an iPhone), the menus still fold and the Exit button that
    stays on screen brings them back. Nothing is saved: a reload always opens with the menus shown. */
 import { useSyncExternalStore } from 'react'
-import { Maximize2, Minimize2 } from 'lucide-react'
+import { Maximize2, Menu, Minimize2 } from 'lucide-react'
 import { t } from '../lib/i18n'
 import { useOnReportBar } from '../lib/exportActions'
 
 let on = false
+/** 31 Dec: on because a report opened, not because someone pressed Full screen. It ends when the report is left. */
+let auto = false
 let browserFs = false
 const subs = new Set<() => void>()
 const subscribe = (f: () => void) => { subs.add(f); return () => { subs.delete(f) } }
 const emit = () => subs.forEach(f => f())
 export const isFullView = () => on
 
+/** The scripts that check the older flows open a report with its menus, filters and lists in view, as after one click on each. */
+export const reportsStartOpen = () => { try { return localStorage.getItem('profix.e2e.reportsOpen') === '1' } catch { return false } }
+
+/** 31 Dec, the clients' ask: a report opens on the whole window. Only the menus fold (a browser goes full screen by itself
+ *  for a click alone), and Show the menus, always in the corner, brings them back for as long as the report is open. */
+export function openFull() {
+  if (on || typeof document === 'undefined' || reportsStartOpen()) return
+  on = auto = true
+  document.documentElement.classList.add('full-view')
+  emit()
+}
+/** The report was left: the menus come back, unless Full screen was pressed by hand. */
+export function leaveFull() { if (auto) setFullView(false) }
+
 export function setFullView(v: boolean) {
-  if (on === v || typeof document === 'undefined') return
-  on = v
+  if ((on === v && !(v && auto)) || typeof document === 'undefined') return
+  on = v; auto = false
   document.documentElement.classList.toggle('full-view', v)
   const el = document.documentElement
   try {
@@ -35,11 +51,15 @@ if (typeof document !== 'undefined') {
   document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && browserFs) { browserFs = false; setFullView(false) } })
 }
 
+/** Full screen that a report opened by itself: the Full screen button still offers the whole display. */
+const isAuto = () => auto
 export function useFullView() { return useSyncExternalStore(subscribe, isFullView, () => false) }
+/** Full screen was pressed, not only a report opened. */
+export function useFullByHand() { return useSyncExternalStore(subscribe, () => on && !auto, () => false) }
 
 /** The button on a list's or a report's toolbar. */
 export function FullViewButton({ testid = 'full-view', said }: { testid?: string; /** a report's button, with its name beside the picture; in the bar above a report it looks like the bar's other buttons */ said?: boolean | 'bar' }) {
-  const v = useFullView(), onBar = useOnReportBar()
+  const full = useFullView(), byItself = useSyncExternalStore(subscribe, isAuto, () => false), v = full && !byItself, onBar = useOnReportBar()
   // on a report page the bar above the page has the one Full screen button
   if (!said && onBar) return null
   // in full screen the Exit button in the corner is the way back, always in view however far the report is scrolled
@@ -52,7 +72,8 @@ export function FullViewButton({ testid = 'full-view', said }: { testid?: string
 
 /** While full screen is on, one button stays in the corner, so the menus can always be brought back (phones have no Escape). */
 export function FullViewExit() {
-  const v = useFullView()
+  const v = useFullView(), byItself = useSyncExternalStore(subscribe, isAuto, () => false)
   if (!v) return null
-  return <button type="button" className="fv-exit" onClick={() => setFullView(false)} data-testid="full-view-exit"><Minimize2 size={15} aria-hidden /> {t('Exit full screen')}</button>
+  // a report folded the menus by itself: this brings them back (its Full screen button still offers the whole display)
+  return <button type="button" className="fv-exit" onClick={() => setFullView(false)} data-testid="full-view-exit">{byItself ? <Menu size={15} aria-hidden /> : <Minimize2 size={15} aria-hidden />} {t(byItself ? 'Show the menus' : 'Exit full screen')}</button>
 }

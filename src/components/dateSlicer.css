@@ -34,7 +34,7 @@
   .grid-dates:has(> .date-slicer) > select { flex: 1 1 100%; }
   .grid-dates:has(> .date-slicer) > input { flex: 1 1 0; min-width: 0; }
   /* Daily Sales: the day before and the day after stay on the line of the dates */
-  .page-actions > .date-slicer:has(+ .btn) { order: 1; }
-  .page-actions:has(> .date-slicer + .btn) > label { flex-basis: 110px; }
+  :is(.page-actions, .ds-bar) > .date-slicer:has(+ .btn) { order: 1; }
+  :is(.page-actions, .ds-bar):has(> .date-slicer + .btn) > label { flex-basis: 110px; }
 }
 @media print { .date-slicer { display: none !important; } }

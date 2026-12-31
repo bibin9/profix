@@ -1,3 +1,4 @@
+import { FiltersBtn, ReportFilters } from '../components/ReportFilters'
 import { useEffect, useState } from 'react'
 import { DocWhatsApp } from '../components/WhatsApp'
 import { DateSlicer } from '../components/DateSlicer'
@@ -99,14 +100,15 @@ ${rows.map(x => `<tr><td>${fmtDate(String(x.date))}</td><td>${x.kind}</td><td>${
 <p>Realised ${fmtAED(n(r.realised))} · Unrealised ${fmtAED(n(r.unrealised))} · <b>Net ${fmtAED(n(r.net))}</b></p></body></html>`, 'fx-gain-loss') }
   return (
     <Section title="Exchange gain and loss report">
-      <div className="toolbar slim">
-        <label className="tf"><span>From</span><input type="date" value={from} onChange={e => setFrom(e.target.value)} data-testid="fxr-from" /></label>
-        <label className="tf"><span>To</span><input type="date" value={to} onChange={e => setTo(e.target.value)} data-testid="fxr-to" /></label>
+      <ReportFilters testid="fxr-bar"><div className="toolbar slim">
+        <label className="tf"><span>{tx('From')}</span><input type="date" value={from} onChange={e => setFrom(e.target.value)} data-testid="fxr-from" /></label>
+        <label className="tf"><span>{tx('To')}</span><input type="date" value={to} onChange={e => setTo(e.target.value)} data-testid="fxr-to" /></label>
         <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} />
-        <label className="tf"><span>Currency</span><select value={cur} onChange={e => setCur(e.target.value)} data-testid="fxr-currency"><option value="">{tx('All currencies')}</option>{[...new Set([...currencies, ...(cur ? [cur] : [])])].map(c => <option key={c} value={c}>{c}</option>)}</select></label>
         {r && <span className="btn-pair"><Btn icon={<Printer size={16} />} onClick={print} data-testid="fxr-print">Print</Btn>
           <DocWhatsApp testid="fxr-wa" print={print} doc={() => ({ label: 'Exchange gain and loss report', no: `${fmtDate(from)} to ${fmtDate(to)}`, docId: 'fx-gain-loss', file: `Exchange-gain-loss-${from}-${to}` })} /></span>}
-      </div>
+        <FiltersBtn />
+        <label className="tf"><span>{tx('Currency')}</span><select value={cur} onChange={e => setCur(e.target.value)} data-testid="fxr-currency"><option value="">{tx('All currencies')}</option>{[...new Set([...currencies, ...(cur ? [cur] : [])])].map(c => <option key={c} value={c}>{c}</option>)}</select></label>
+      </div></ReportFilters>
       {err && <p className="banner warn small">{err}</p>}
       {r && <p className="small" data-testid="fxr-totals">Realised <b className={n(r.realised) < 0 ? 'neg' : 'pos'}>{fmtAED(n(r.realised))}</b> (4300) · Unrealised <b className={n(r.unrealised) < 0 ? 'neg' : 'pos'}>{fmtAED(n(r.unrealised))}</b> (4310) · Net <b>{fmtAED(n(r.net))}</b></p>}
       <DataTable tools rows={rows} compact empty={r || err || from > to ? <EmptyState title="No exchange gain or loss in these dates" /> : 'Loading…'}

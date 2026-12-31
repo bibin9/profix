@@ -57,20 +57,23 @@ for (const [w, h] of [[390, 844], [360, 800]] as const) {
       // other screens keep the top bar search
       await go(page, 'sales/invoices')
       await expect(page.getByTestId('global-search')).toBeVisible()
-      // report: filters closed at first, the applied-filter chips still show, the button opens and closes them
+      // report: only the dates at first, the applied-filter chips still show, the button opens and closes them
       await go(page, 'reports/stock-valuation')
-      const toggle = page.getByTestId('report-filters-toggle')
+      const toggle = page.getByTestId('report-filters')
+      const rest = page.locator('.report .rf-btn ~ .popover-anchor').first()
       await expect(toggle).toBeVisible()
       await expect(toggle).toContainText('Filters')
-      await expect(page.getByRole('search', { name: 'Report filters' })).toBeHidden()
+      await toggle.click()
+      await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+      await expect(rest).toBeHidden()
       await expect(page.locator('.chips .chip').first()).toBeVisible()
       if (DIR) await page.screenshot({ path: `${DIR}/m01-report-filters-folded-${w}.png` })
       await toggle.click()
-      await expect(page.getByRole('search', { name: 'Report filters' })).toBeVisible()
-      await expect(toggle).toContainText('Hide filters')
+      await expect(rest).toBeVisible()
+      await expect(toggle).toHaveAttribute('aria-expanded', 'true')
       if (DIR) await page.screenshot({ path: `${DIR}/m02-report-filters-open-${w}.png` })
       await toggle.click()
-      await expect(page.getByRole('search', { name: 'Report filters' })).toBeHidden()
+      await expect(rest).toBeHidden()
 
       // New customer opens inside the screen (it was pushed off the right edge by the lead-stage strip)
       await go(page, 'crm/customers')
@@ -100,9 +103,9 @@ for (const [w, h] of [[390, 844], [360, 800]] as const) {
   })
 }
 
-test('desktop keeps the report filters open, with no fold button', async ({ page }) => {
+test('a desktop has the same Filters button beside the dates', async ({ page }) => {
   await signIn(page, 'layla')
   await go(page, 'reports/stock-valuation')
   await expect(page.getByRole('search', { name: 'Report filters' })).toBeVisible()
-  await expect(page.getByTestId('report-filters-toggle')).toHaveCount(0)
+  await expect(page.getByTestId('report-filters')).toBeVisible()
 })

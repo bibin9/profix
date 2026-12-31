@@ -3,7 +3,7 @@
    screen with its filters, drawn as a plain report (explorer.css leaves out its cards, charts and buttons). Preview shows
    it on paper and saves it as PDF, Excel, CSV or HTML. The folders slide away and come back without closing the report. */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Eye, FileText, MessageCircle, PanelLeftClose, PanelLeftOpen, Printer, Search, X } from 'lucide-react'
+import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Eye, FileText, MessageCircle, Menu, PanelLeftClose, Printer, Search, X } from 'lucide-react'
 import { AtScreen, useApp, type Route } from '../../lib/store'
 import { isRtl, t, tAttr } from '../../lib/i18n'
 import { cx } from '../../lib/util'
@@ -15,10 +15,9 @@ import type { ShareReport } from '../../lib/share'
 import { readPage } from './readPage'
 import { ALL_FORMATS, usePageExportOverride, type ExportFormat } from '../../lib/exportActions'
 import { ExportMenu } from '../../components/ExportMenu'
-import { FullViewButton, useFullView } from '../../components/FullView'
+import { FullViewButton, useFullByHand, leaveFull, openFull, reportsStartOpen } from '../../components/FullView'
 import { Btn, EmptyState } from '../../components/ui'
 import { useMedia } from '../../Shell'
-import { useSlide } from '../../components/Slide'
 import { holdSpec, sourceById } from '../reportBuilder'
 import { holdMisView, noteRecent } from '../mis/catalog'
 import { useReportAccess } from '../mis/access'
@@ -74,14 +73,17 @@ export function ReportExplorer({ draw }: { draw: (route: Route) => ReactNode }) 
   const [open, setOpen] = useState<FolderId[]>(() => report ? [report.folder] : folders.slice(0, 1).map(f => f.id))
   const [q, setQ] = useState('')
   const phone = useMedia('(max-width: 900px)')
-  const side = useSlide('profix.explorer.folders')
   // a phone opens on the folders, and on the report once one is chosen
   const [drawer, setDrawer] = useState(!report)
-  // full screen: the report has the whole window; its Reports button brings the folders back beside it
-  const full = useFullView(), [beside, setBeside] = useState(false)
-  useEffect(() => { if (!full) setBeside(false) }, [full])
-  const away = phone ? !drawer : full && report ? !beside : side.off
-  const hide = () => (phone ? setDrawer(false) : full ? setBeside(false) : side.slide(true)), show = () => (phone ? setDrawer(true) : full ? setBeside(true) : side.slide(false))
+  // 31 Dec: a report has the whole window. The folders step aside once one is picked, and the ☰ Reports button brings them
+  // back beside it; with no report on the page they are always there
+  const [beside, setBeside] = useState(reportsStartOpen)
+  const away = phone ? !drawer : !!report && !beside
+  const hide = () => (phone ? setDrawer(false) : setBeside(false)), show = () => (phone ? setDrawer(true) : setBeside(true))
+  // Full screen, pressed with the folders back beside the report, puts them away again
+  const byHand = useFullByHand()
+  useEffect(() => { if (byHand) setBeside(false) }, [byHand])
+  useEffect(() => { if (!report?.id) return; openFull(); return leaveFull }, [report?.id])
 
   // the report's own screen keeps its tab in the address; here the address stays the Explorer's
   useLayoutEffect(() => holdAddress(HOME), [])
@@ -108,7 +110,7 @@ export function ReportExplorer({ draw }: { draw: (route: Route) => ReactNode }) 
   const pick = (r: XReport) => {
     handed = null
     if (r.entry) noteRecent(user.id, r.id)
-    setId(r.id); setDrawer(false)
+    setId(r.id); setDrawer(false); setBeside(reportsStartOpen())
     replaceScreen(`${HOME}/${encodeURIComponent(r.id)}`)
     window.scrollTo({ top: 0 })
   }
@@ -178,12 +180,12 @@ export function ReportExplorer({ draw }: { draw: (route: Route) => ReactNode }) 
   }
   const formats: ExportFormat[] = can('reports', 'export') ? ALL_FORMATS : ['pdf']
 
-  return <div className={cx('xp', away && 'xp-away', phone && 'xp-phone', side.moving && `xp-${side.moving}`)} data-testid="report-explorer">
+  return <div className={cx('xp', away && 'xp-away', phone && 'xp-phone')} data-testid="report-explorer">
     {phone && drawer && report && <button type="button" className="xp-shade" aria-label={t('Hide the folders')} onClick={hide} />}
     {!away && <aside className="xp-side" aria-label={t('Report folders')} data-testid="xp-side" onKeyDown={e => { if (e.key === 'Escape' && phone && report) hide() }}>
       <div className="xp-side-head"><h2>{t('Reports')} <span className="n">{all.length}</span></h2>
         <button type="button" className="icon-btn" onClick={() => setOpen(allOpen ? [] : folders.map(f => f.id))} disabled={!!s} aria-label={t(allOpen ? 'Close all folders' : 'Open all folders')} title={t(allOpen ? 'Close all folders' : 'Open all folders')} data-testid="xp-all">{allOpen ? <ChevronsDownUp size={16} aria-hidden /> : <ChevronsUpDown size={16} aria-hidden />}</button>
-        {(!phone || report) && <button type="button" className="icon-btn" onClick={hide} aria-label={t('Hide the folders')} title={t('Hide the folders')} data-testid="xp-hide"><PanelLeftClose size={16} aria-hidden className="slide-ic" /></button>}</div>
+        {report && <button type="button" className="icon-btn" onClick={hide} aria-label={t('Hide the folders')} title={t('Hide the folders')} data-testid="xp-hide"><PanelLeftClose size={16} aria-hidden className="slide-ic" /></button>}</div>
       <label className="xp-search"><Search size={15} aria-hidden />
         <input value={q} onChange={e => { setQ(e.target.value); setAt('') }} placeholder={t('Search reports')} aria-label={t('Search reports')} data-testid="xp-search" />
         {q && <button type="button" className="icon-btn" aria-label={t('Clear search')} onClick={() => setQ('')} data-testid="xp-search-clear"><X size={14} aria-hidden /></button>}</label>
@@ -203,7 +205,7 @@ export function ReportExplorer({ draw }: { draw: (route: Route) => ReactNode }) 
 
     <section className="xp-main" aria-label={report ? (report.saved ? report.name : t(report.name)) : t('Report')}>
       {(report || away) && <header className="xp-head">
-        {away && <button type="button" className="btn btn-default xp-show" onClick={show} aria-label={t('Show the folders')} title={t('Show the folders')} data-testid="xp-show"><PanelLeftOpen size={17} aria-hidden className="slide-ic" /><span>{t('Reports')}</span></button>}
+        {away && <button type="button" className="btn btn-default xp-show" onClick={show} aria-label={t('Show the folders')} title={t('Show the folders')} data-testid="xp-show"><Menu size={17} aria-hidden /><span>{t('Reports')}</span></button>}
         {report && <div className="xp-title"><h1 data-testid="xp-title">{report.saved ? report.name : t(report.name)}</h1>{report.what && <p>{t(report.what)}</p>}</div>}
         {report && <span className="xp-own" ref={setBar} data-testid="xp-own" />}
         {report && <div className="xp-acts">

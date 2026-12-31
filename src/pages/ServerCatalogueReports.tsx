@@ -17,7 +17,8 @@ import { useOnReportBar, usePageExport } from '../lib/exportActions'
 import { usePicturesShown, withPictureCol } from '../components/ItemPicture'
 import { Badge, Btn, EmptyState, PageHeader, Section } from '../components/ui'
 import { Kpi } from '../components/Kpi'
-import { SlideBar, SlideSide, useSlide } from '../components/Slide'
+import { SlideSide } from '../components/Slide'
+import { FiltersBtn, ReportFilters, useReportList } from '../components/ReportFilters'
 import { cx, csvEscape, downloadText, fmtAEDShort, fmtDate, fmtQty, rateOut, today } from '../lib/util'
 
 const n = (s: string | number | null | undefined) => Number(s ?? 0)
@@ -70,7 +71,7 @@ export function ServerCatalogueReportsPage() {
   const onBar = useOnReportBar()
   const [fs, setF] = useState<Filters>(START)
   const [group, setGroup] = useState<SCatGroup | null>(null)
-  const side = useSlide('profix.catReports.list')
+  const side = useReportList()
   const [sku, setSku] = useState<SCatItem | null>(null)
   const set = (p: Partial<Filters>) => { setF(x => ({ ...x, ...p })); setGroup(null); setSku(null) }
   const opts = useLoad<SCatOptions>(() => catalogueOptionsOnServer(), [idx.data])
@@ -157,50 +158,50 @@ export function ServerCatalogueReportsPage() {
           {exportBtn}
         </>} />
       {opts.err && <EmptyState art="lock" title="Not for your role">{opts.err}</EmptyState>}
-      {o && <div className={cx('rb', side.off && 'rb-side-off')}>
-        <SlideSide s={side} stack={1000} label="Reports" away="Slide the report list away" back="Slide the report list back" testid="cr-list"><aside className="rb-side card" aria-label={tAttr('Reports')}>
+      {o && <div className={cx('rb', side.off && 'list-away')}>
+        <SlideSide s={side} stack={1000} label="Reports" away="Slide the report list away" back="Slide the report list back" testid="cr-list" bare><aside className="rb-side card" aria-label={tAttr('Reports')}>
           <div className="rb-block"><div className="rb-head"><b>Reports</b></div>
             <div role="radiogroup" aria-label={tAttr('Reports')}><ul className="sr-list">
               {allowed.map(x => <li key={x.id}><label className={cx('check', x.id === f.report && 'on')} title={x.what}>
-                <input type="radio" name="cr-report" checked={x.id === f.report} onChange={() => set({ report: x.id, by: defaultBy(x.id) })} data-testid={`cr-${x.id}`} /> {x.name}</label></li>)}
+                <input type="radio" name="cr-report" checked={x.id === f.report} onChange={() => { set({ report: x.id, by: defaultBy(x.id) }); side.picked() }} data-testid={`cr-${x.id}`} /> {x.name}</label></li>)}
             </ul></div></div>
           <p className="small muted">{def.what}</p>
         </aside></SlideSide>
         <section className="rb-main">
-          <SlideBar testid="cr-filters"><div className="card sr-filters" data-testid="cr-filters">
+          <ReportFilters testid="cr-bar" side={side} sideTestid="cr-list"><div className="card sr-filters" data-testid="cr-filters">
             {def.dated && <>
-              <label className="field"><span className="field-label">From</span><input type="date" value={f.from} max={f.to} onChange={e => set({ from: e.target.value || firstOfYear() })} data-testid="cr-from" /></label>
-              <label className="field"><span className="field-label">To</span><input type="date" value={f.to} min={f.from} onChange={e => set({ to: e.target.value || today() })} data-testid="cr-to" /></label>
+              <label className="field"><span className="field-label">{tx('From')}</span><input type="date" value={f.from} max={f.to} onChange={e => set({ from: e.target.value || firstOfYear() })} data-testid="cr-from" /></label>
+              <label className="field"><span className="field-label">{tx('To')}</span><input type="date" value={f.to} min={f.from} onChange={e => set({ to: e.target.value || today() })} data-testid="cr-to" /></label>
               <DateSlicer from={f.from} to={f.to} onChange={(a, b) => set({ from: a, to: b })} />
-            </>}
-            {def.by && <label className="field"><span className="field-label">Group by</span>
-              <select value={f.by} onChange={e => set({ by: e.target.value as CatDimension, attr: e.target.value === 'attribute' ? f.attr || o.attributes[0]?.name || '' : f.attr })} data-testid="cr-by">
+            </>}<FiltersBtn />
+            {def.by && <label className="field"><span className="field-label">{tx('Group by')}</span>
+              <select data-dflt={defaultBy(f.report)} value={f.by} onChange={e => set({ by: e.target.value as CatDimension, attr: e.target.value === 'attribute' ? f.attr || o.attributes[0]?.name || '' : f.attr })} data-testid="cr-by">
                 {(Object.keys(BY_LABEL) as CatDimension[]).filter(k => k !== 'attribute' || o.attributes.length).map(k => <option key={k} value={k}>{BY_LABEL[k]}</option>)}</select></label>}
-            {def.by && f.by === 'category' && o.maxDepth > 1 && <label className="field"><span className="field-label">Level</span>
+            {def.by && f.by === 'category' && o.maxDepth > 1 && <label className="field"><span className="field-label">{tx('Level')}</span>
               <select value={f.level} onChange={e => set({ level: Number(e.target.value) })} data-testid="cr-level">{Array.from({ length: o.maxDepth }, (_, i) => <option key={i} value={i + 1}>{i === 0 ? 'Top level' : `Level ${i + 1}`}</option>)}</select></label>}
-            {def.by && f.by === 'attribute' && <label className="field"><span className="field-label">Attribute</span>
+            {def.by && f.by === 'attribute' && <label className="field"><span className="field-label">{tx('Attribute')}</span>
               <select value={f.attr} onChange={e => set({ attr: e.target.value })} data-testid="cr-attr">{o.attributes.map(a => <option key={a.name}>{a.name}</option>)}</select></label>}
-            <label className="field"><span className="field-label">Category</span>
+            <label className="field"><span className="field-label">{tx('Category')}</span>
               <select value={f.catId} onChange={e => set({ catId: e.target.value })} data-testid="cr-category"><option value="">{tx('All categories')}</option>
                 {o.categories.map(c => <option key={c.id} value={c.id}>{'  '.repeat(c.depth - 1)}{c.path.split(' › ').at(-1)}{c.active ? '' : ' (off)'}</option>)}<option value={NONE}>No category</option></select></label>
-            <label className="field"><span className="field-label">Brand</span>
+            <label className="field"><span className="field-label">{tx('Brand')}</span>
               <select value={f.brand} onChange={e => set({ brand: e.target.value })} data-testid="cr-brand"><option value="">{tx('All brands')}</option>{o.brands.map(b => <option key={b}>{b}</option>)}<option value={NONE}>No brand</option></select></label>
-            <label className="field"><span className="field-label">Product family</span>
+            <label className="field"><span className="field-label">{tx('Product family')}</span>
               <WrapSelect value={f.family} onChange={e => set({ family: e.target.value })} data-testid="cr-family" data-rec-kind="item"><option value="">{tx('All items')}</option>{o.families.map(x => <option key={x.sku} value={x.sku}>{x.name} ({x.sku})</option>)}<option value={NONE}>Not in a family</option></WrapSelect></label>
             {o.attributes.length > 0 && <>
-              <label className="field"><span className="field-label">Attribute</span>
+              <label className="field"><span className="field-label">{tx('Attribute')}</span>
                 <select value={f.attrName} onChange={e => set({ attrName: e.target.value, attrValue: '' })} data-testid="cr-attr-name"><option value="">{tx('Any')}</option>{o.attributes.map(a => <option key={a.name}>{a.name}</option>)}</select></label>
               {f.attrName && <label className="field"><span className="field-label">{f.attrName}</span>
                 <select value={f.attrValue} onChange={e => set({ attrValue: e.target.value })} data-testid="cr-attr-value"><option value="">{tx('Any value')}</option>{attrVals.map(v => <option key={v}>{v}</option>)}<option value={NONE}>Not set</option></select></label>}
             </>}
-            {o.branches.length > 1 && <label className="field"><span className="field-label">Branch</span>
+            {o.branches.length > 1 && <label className="field"><span className="field-label">{tx('Branch')}</span>
               <select value={f.branchId} onChange={e => set({ branchId: e.target.value, wh: '' })} data-testid="cr-branch"><option value="">{tx('All my branches')}</option>{o.branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></label>}
-            <label className="field"><span className="field-label">Warehouse</span>
+            <label className="field"><span className="field-label">{tx('Warehouse')}</span>
               <select value={f.wh} onChange={e => set({ wh: e.target.value })} data-testid="cr-wh"><option value="">{tx('All warehouses')}</option>{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
-            {f.report === 'movers' && <label className="field"><span className="field-label">Fast movers make up</span>
-              <select value={f.fast} onChange={e => set({ fast: Number(e.target.value) })} data-testid="cr-fast">{[50, 60, 70, 80, 90].map(v => <option key={v} value={v}>{v}% of sales</option>)}</select></label>}
+            {f.report === 'movers' && <label className="field"><span className="field-label">{tx('Fast movers make up')}</span>
+              <select data-dflt="80" value={f.fast} onChange={e => set({ fast: Number(e.target.value) })} data-testid="cr-fast">{[50, 60, 70, 80, 90].map(v => <option key={v} value={v}>{v}% of sales</option>)}</select></label>}
             {(f.catId || f.brand || f.family || f.attrName || f.branchId || f.wh) && <Btn variant="link" onClick={() => set({ catId: '', brand: '', family: '', attrName: '', attrValue: '', branchId: '', wh: '' })} data-testid="cr-clear">Clear filters</Btn>}
-          </div></SlideBar>
+          </div></ReportFilters>
 
           {t && <div className="kpis kpis-4" data-testid="cr-kpis">
             {sales && <Kpi label="Net sales" value={fmtAEDShort(n(t.net))} sub={`${plural(t.invoices ?? 0, 'document')} · ${plural(t.customers ?? 0, 'customer')}`} icon={<BarChart3 size={18} />} testid="cr-kpi-net" />}

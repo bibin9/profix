@@ -178,7 +178,7 @@ for (const [w, h] of [[1440, 900], [390, 844], [360, 740]] as const) test(`every
     await page.goto(`/#/${url}`)
     await expect(page.locator('main h1').first()).toBeVisible()
     if (first) await first(page)
-    const s = page.locator('main .date-slicer').first(), more = page.getByTestId('report-filters-toggle')
+    const s = page.locator('main .date-slicer').first(), more = page.getByTestId('report-filters')
     if (w < 500 && await more.waitFor({ timeout: 700 }).then(() => true, () => false) && await more.getAttribute('aria-expanded') === 'false') await more.click()
     if (!await s.waitFor({ timeout: 4_000 }).then(() => true, () => false)) { bad.push(`${url}: no slider (${page.url().split('#')[1]})`); await shot(page, `missing-${w}-${url.replace('/', '-')}`); continue }
     if (w < 500) { bad.push(...(await crowded(s)).map(x => `${url}: ${x}`)); await s.evaluate(el => el.scrollIntoView({ block: 'center' })) }

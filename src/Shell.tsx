@@ -38,7 +38,8 @@ import { LogoMark, Tagline, Wordmark } from './components/Art'
 import { DemoGuide } from './components/DemoGuide'
 import { HelpButton } from './components/Help'
 import { InstallAppItem, InstallSteps } from './components/InstallApp'
-import { ReportShare, isReportPage } from './components/ReportShare'
+import { ReportShare, isReportPage, opensFull } from './components/ReportShare'
+import { leaveFull, openFull } from './components/FullView'
 import { QuickActions } from './components/QuickActions'
 import { FindProcess } from './components/FindProcess'
 import { useNotFoundShown } from './lib/notFound'
@@ -1246,6 +1247,9 @@ export function Breadcrumbs() {
   const sec = prefs.sections.find(x => x.modules.includes(route.module))
   const m = moduleById(route.module)
   const pid = route.page ?? defaultPage(route.module)
+  // a report opens on the whole window; Show the menus, in the corner, brings them back until another report is opened
+  const whole = opensFull(route.module, pid) && screenOpen(route.module, pid) && (route.module === 'reports' || shown(route.module))
+  useEffect(() => { if (!whole) return; openFull(); return leaveFull }, [whole, route.module, pid])
   const page = pagesOf(route.module).find(p => p.id === pid) ?? m.pages.find(p => p.id === pid)
   const mx = masterOf(route.module, pid)
   const tx = TRANSACTIONS.find(x => x.module === route.module && x.page === pid)

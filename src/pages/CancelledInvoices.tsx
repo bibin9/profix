@@ -1,5 +1,6 @@
 /* 29 Dec (Delmon's required reports): the sales invoices that no longer stand. A posted invoice is never edited away: it is
    deleted with its record kept (Settings › Deleted Documents), or credited in full by credit notes. Both are listed here. */
+import { FiltersBtn, ReportFilters } from '../components/ReportFilters'
 import { useEffect, useMemo, useState } from 'react'
 import { useApp } from '../lib/store'
 import { t } from '../lib/i18n'
@@ -46,12 +47,12 @@ export function CancelledInvoicesPage() {
   return (
     <div className="report" data-testid="cancelled-invoices">
       <PageHeader title="Cancelled Invoices" subtitle={<span className="muted">{t('Sales invoices that were deleted, or credited in full, in the period: when, by whom and why.')}</span>} actions={exportBtn} />
-      <div className="toolbar slim">
+      <ReportFilters testid="ci-bar"><div className="toolbar slim">
         <label className="tf"><span>{t('From')}</span><input type="date" value={from} max={to} onChange={e => setFrom(e.target.value || from)} data-testid="ci-from" /></label>
         <label className="tf"><span>{t('To')}</span><input type="date" value={to} min={from} onChange={e => setTo(e.target.value || to)} data-testid="ci-to" /></label>
-        <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a || from); setTo(b || to) }} />
+        <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a || from); setTo(b || to) }} /><FiltersBtn />
         <div className="seg" role="group" aria-label={t('How')}>{([['', 'All'], ['deleted', 'Deleted'], ['credited', 'Credited in full']] as const).map(([k, l]) => <button key={k} type="button" aria-pressed={how === k} className={how === k ? 'on' : ''} onClick={() => setHow(k)} data-testid={`ci-how-${k || 'all'}`}>{t(l)}</button>)}</div>
-      </div>
+      </div></ReportFilters>
       {gone.err && <p className="field-error" role="alert" data-testid="ci-error">{gone.err}</p>}
       <div className="card table-card" data-testid="ci-table"><DataTable tools caption="Cancelled Invoices" cols={cols} rows={rows} rowName={r => String(r.no)}
         onRowClick={r => { if (r._inv) openDrawer({ kind: 'invoice', id: String(r._inv) }) }}

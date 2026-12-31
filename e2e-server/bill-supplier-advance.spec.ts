@@ -5,7 +5,7 @@ import { completeTax } from './party-helpers'
 /* Client, 26 Dec: on New purchase bill › Match a purchase order the supplier is chosen first and only their orders are
    listed; an advance paid on the order is set off by itself, one on account is tagged on the bill; and the item page's
    stock figures add up (Available, On hand, Committed, Back order, In transit, On order), as on the client's sheet. */
-test.use({ storageState: { cookies: [], origins: [{ origin: 'http://localhost:4100', localStorage: [{ name: 'profix.e2e.openAfterSave', value: '1' }] }] } })
+test.use({ storageState: { cookies: [], origins: [{ origin: 'http://localhost:4100', localStorage: [{ name: 'profix.e2e.openAfterSave', value: '1' }, { name: 'profix.e2e.reportsOpen', value: '1' }] }] } })
 test.describe.configure({ mode: 'serial' })
 const SHOTS = process.env.SHOTS_DIR ?? 'test-results/bill-supplier-advance'
 mkdirSync(SHOTS, { recursive: true })

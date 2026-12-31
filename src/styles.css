@@ -2450,7 +2450,6 @@ b > .profile-link { font-weight: inherit; }
 @media print { .dt-tools { display: none; } }
 
 /* ---------- phones, 8 Dec mobile check: nothing wider than the screen, filters folded away, single-column settings ---------- */
-.filters-toggle { display: none; }
 @media (max-width: 760px) {
   /* grid cards may shrink to the column, so a wide table scrolls inside its card instead of widening the page */
   .ms-two > *, .two-col > *, .settings-grid > *, .ws-body > *, .layout-pick > * { min-width: 0; }
@@ -2471,12 +2470,8 @@ b > .profile-link { font-weight: inherit; }
   .table-wrap .empty-cell, .table-card .empty-cell { text-align: start; white-space: normal; }
   .table-wrap .empty-cell > *, .table-wrap .empty-cell { position: sticky; inset-inline-start: 0; }
   /* report filters: one button, open on demand; the chips under it still show what is applied */
-  .filters-toggle { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 8px; }
-  .toolbar.filters-closed { display: none; }
   /* SME review P2: the charts wait behind one button, so the key figures and the records come first */
   .charts-toggle { display: inline-flex; align-items: center; gap: 6px; margin: 0 8px 8px 0; min-height: 44px; }
-  .filters-toggle { min-height: 44px; }
-  .filters-toggle + .charts-toggle { margin: 0 0 8px; margin-inline-start: 8px; }
   /* SME review P2: report figures on a phone, the exact main figure across the top, the rest two to a row and smaller */
   .rx-kpis.rv-kpis-compact { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 8px; }
   .rx-kpis.rv-kpis-compact > :first-child { grid-column: 1 / -1; }

@@ -9,7 +9,8 @@ import { t } from '../../lib/i18n'
 import { presets, type CompareMode } from './profit'
 import { marginMeaningful, meaningOf, money, moneyShort, pct, pp } from './fmt'
 import { grossProfitBridge, GP_LABEL } from '../../lib/moneyfigures'
-import { SlideBar } from '../../components/Slide'
+import type { Slide } from '../../components/Slide'
+import { FiltersBtn, ReportFilters } from '../../components/ReportFilters'
 import './mis.css'
 
 /* ---------- page frame ---------- */
@@ -34,23 +35,24 @@ export function ReportHead({ title, what, actions, eyebrow, tone = 'teal' }: { t
 
 /* ---------- period, comparison and filters ---------- */
 export interface PeriodState { from: string; to: string; preset: string; compare: CompareMode }
-export function PeriodBar({ p, set, today, children, more, moreCount = 0, asOf }: {
+export function PeriodBar({ p, set, today, children, more, moreCount = 0, asOf, side }: {
+  /** the list of reports beside this one, brought back from here */ side?: Slide
   p: PeriodState; set: (p: Partial<PeriodState>) => void; today: string; children?: ReactNode
   /** Advanced filters, behind "More filters". */ more?: ReactNode; moreCount?: number
   /** Balances: the date they are shown at. */ asOf?: string
 }) {
-  const [open, setOpen] = useState(moreCount > 0)
+  const [open, setOpen] = useState(true)
   const ps = presets(today)
   return (
-    <SlideBar testid="mis-filters"><section className="mis-filters" role="search" aria-label={t('Report period and filters')}>
+    <ReportFilters testid="mis-bar" side={side} sideTestid="mis-views"><section className="mis-filters" role="search" aria-label={t('Report period and filters')}>
       <div className="mis-filter-row">
-        <label className="mis-f"><span>{t('Period')}</span>
-          <select value={p.preset} onChange={e => { const x = ps.find(q => q.id === e.target.value); set(x ? { preset: x.id, from: x.from, to: x.to } : { preset: 'custom' }) }} data-testid="mis-preset">
-            {ps.map(x => <option key={x.id} value={x.id}>{t(x.label)}</option>)}<option value="custom">{t('Custom dates')}</option>
-          </select></label>
         <label className="mis-f"><span>{t('From')}</span><input type="date" value={p.from} max={p.to} onChange={e => e.target.value && set({ from: e.target.value, preset: 'custom' })} data-testid="mis-from" /></label>
         <label className="mis-f"><span>{t('To')}</span><input type="date" value={p.to} min={p.from} onChange={e => e.target.value && set({ to: e.target.value, preset: 'custom' })} data-testid="mis-to" /></label>
-        <DateSlicer from={p.from} to={p.to} onChange={(a, b) => set({ from: a, to: b, preset: 'custom' })} />
+        <DateSlicer from={p.from} to={p.to} onChange={(a, b) => set({ from: a, to: b, preset: 'custom' })} /><FiltersBtn />
+        <label className="mis-f"><span>{t('Period')}</span>
+          <select data-rf="0" value={p.preset} onChange={e => { const x = ps.find(q => q.id === e.target.value); set(x ? { preset: x.id, from: x.from, to: x.to } : { preset: 'custom' }) }} data-testid="mis-preset">
+            {ps.map(x => <option key={x.id} value={x.id}>{t(x.label)}</option>)}<option value="custom">{t('Custom dates')}</option>
+          </select></label>
         <label className="mis-f"><span>{t('Compare with')}</span>
           <select value={p.compare} onChange={e => set({ compare: e.target.value as CompareMode })} data-testid="mis-compare">
             <option value="previous">{t('Previous period')}</option><option value="last-year">{t('Same period last year')}</option><option value="none">{t('No comparison')}</option>
@@ -61,7 +63,7 @@ export function PeriodBar({ p, set, today, children, more, moreCount = 0, asOf }
       </div>
       {more && open && <div className="mis-filter-row mis-filter-more">{more}</div>}
       {asOf && <div className="mis-basis"><Info size={13} aria-hidden /> {t('Period figures cover')} {fmtRange(p.from, p.to)}. {t('Balances are as of')} {fmtDate(asOf)}.</div>}
-    </section></SlideBar>
+    </section></ReportFilters>
   )
 }
 export function Select({ label, value, onChange, options, all = 'All', testid }: { label: string; value: string; onChange: (v: string) => void; options: { id: string; name: string }[]; all?: string; testid?: string }) {

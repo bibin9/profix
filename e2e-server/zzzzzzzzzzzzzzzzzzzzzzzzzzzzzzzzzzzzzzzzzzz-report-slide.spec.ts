@@ -1,10 +1,8 @@
 import { test, expect, devices, type Browser, type Page } from '@playwright/test'
 
-/* The report filter bar's side arrow (20 Dec, from the ServiceDesk screens the user shared). On a wide screen the arrow at
-   the end of the filter bar slides the bar away to the side and leaves a small tab with the number of filters in use;
-   the tab slides it back. It is the same switch as Hide filters, so the two buttons always agree. Phones keep their own
-   Filters button and show no arrow. Every role, in English and Arabic, on a desktop, an Android phone (Pixel 7) and an
-   iPhone-sized screen (iPhone 15). The iPhone size runs on Chromium here, since this machine cannot fetch WebKit. */
+/* A report's Filters button (31 Dec; it took the place of the side arrow and Hide filters of 20 Dec). The dates always
+   stand at the top; the button beside them opens and closes everything else. Every role, in English and Arabic, on a
+   desktop, an Android phone (Pixel 7) and an iPhone-sized screen (iPhone 15), which runs on Chromium here. */
 const PW = 'Profix-e2e-2026'
 const SHOTS = process.env.SHOTS_DIR
 const BASE = 'http://localhost:4100'
@@ -14,9 +12,9 @@ const strip = (d: (typeof devices)[string]) => { const { defaultBrowserType: _, 
 const DEVICES = { desktop: { viewport: { width: 1440, height: 900 } }, android: strip(devices['Pixel 7']), iphone: strip(devices['iPhone 15']) } as const
 type Dev = keyof typeof DEVICES
 
-async function open(browser: Browser, dev: Dev, motion: 'reduce' | 'no-preference' = 'reduce') {
-  const ctx = await browser.newContext({ ...DEVICES[dev], baseURL: BASE, timezoneId: 'Asia/Dubai', reducedMotion: motion,
-    storageState: { cookies: [], origins: [{ origin: BASE, localStorage: [{ name: 'profix.e2e.openAfterSave', value: '1' }] }] } })
+async function open(browser: Browser, dev: Dev) {
+  const ctx = await browser.newContext({ ...DEVICES[dev], baseURL: BASE, timezoneId: 'Asia/Dubai', reducedMotion: 'reduce',
+    storageState: { cookies: [], origins: [{ origin: BASE, localStorage: [{ name: 'profix.e2e.openAfterSave', value: '1' }, { name: 'profix.e2e.reportsOpen', value: '1' }] }] } })
   return { ctx, page: await ctx.newPage() }
 }
 async function signIn(page: Page, who: string, lang: 'en' | 'ar') {
@@ -33,7 +31,7 @@ const shot = async (page: Page, name: string) => { if (SHOTS) await page.screens
 for (const dev of Object.keys(DEVICES) as Dev[]) {
   const phone = dev !== 'desktop'
   for (const who of ROLES) for (const lang of ['en', 'ar'] as const) {
-    test(`report side arrow · ${dev} · ${who} · ${lang}`, async ({ browser }) => {
+    test(`report Filters button · ${dev} · ${who} · ${lang}`, async ({ browser }) => {
       test.setTimeout(180_000)
       const { ctx, page } = await open(browser, dev)
       const errors: string[] = []
@@ -44,46 +42,25 @@ for (const dev of Object.keys(DEVICES) as Dev[]) {
         await page.goto('/' + hash)
         if (!(await page.getByTestId('share-full').waitFor({ timeout: 8_000 }).then(() => true, () => false))) continue
         opened++
-        const bar = page.locator('.report .toolbar[role="search"]')
-        const arrow = page.getByTestId('report-filters-slide'), tab = page.getByTestId('report-filters-slide-open')
-        if (phone) {
-          // phones: the Filters button as before, no side arrow
-          await expect(arrow).toHaveCount(0); await expect(tab).toHaveCount(0)
-          await expect(page.getByTestId('report-filters-toggle')).toBeVisible()
-          if (opened === 1) await shot(page, `slide-${dev}-${who}-${lang}-${hash.split('/').pop()}`)
-          continue
-        }
-        // the arrow sits at the end of the filter bar and is the bar's last control
-        await expect(bar).toBeVisible()
-        await expect(arrow).toBeVisible()
-        await expect(arrow).toHaveAttribute('aria-expanded', 'true')
-        await expect(tab).toHaveCount(0)
-        const barBox = (await bar.boundingBox())!, arrowBox = (await arrow.boundingBox())!
-        if (lang === 'en') expect(arrowBox.x + arrowBox.width).toBeGreaterThan(barBox.x + barBox.width - 60)
-        else expect(arrowBox.x).toBeLessThan(barBox.x + 60)
+        const bar = page.locator('.report .toolbar[role="search"]'), rest = page.locator('.report .rf-btn ~ .popover-anchor').first()
+        const btn = page.getByTestId('report-filters')
+        // these scripts start with the filters open
+        await expect(btn).toHaveAttribute('aria-expanded', 'true')
+        await expect(rest).toBeVisible()
         if (opened === 1) await shot(page, `slide-${dev}-${who}-${lang}-${hash.split('/').pop()}-open`)
-        // slide it away: the bar goes, the tab is left, and Hide filters now reads Show filters
-        await arrow.click()
-        await expect(bar).toBeHidden()
-        await expect(tab).toBeVisible()
-        await expect(page.getByTestId('report-filters-hide')).toHaveAttribute('aria-expanded', 'false')
+        const dates = bar.locator('input[type="date"]:visible'), had = await dates.count()
+        // closed: the dates stay, the rest is gone, and the table with its totals is still there
+        await btn.click()
+        await expect(btn).toHaveAttribute('aria-expanded', 'false')
+        await expect(rest).toBeHidden()
+        await expect(bar).toBeVisible()
+        await expect(dates).toHaveCount(had)
         if (opened === 1) await shot(page, `slide-${dev}-${who}-${lang}-${hash.split('/').pop()}-away`)
-        // the table and its totals are still there
-        await expect(page.locator('.report table').first()).toBeVisible()
-        // slide it back with the tab
-        await tab.click()
-        await expect(bar).toBeVisible()
-        await expect(tab).toHaveCount(0)
-        await expect(page.getByTestId('report-filters-hide')).toHaveAttribute('aria-expanded', 'true')
-        // Hide filters and the arrow are one switch: Hide filters leaves the tab, the tab brings the bar back
-        await page.getByTestId('report-filters-hide').click()
-        await expect(bar).toBeHidden(); await expect(tab).toBeVisible()
-        await tab.click()
-        await expect(bar).toBeVisible()
-        // the keyboard reaches it: Enter on the arrow slides the bar away, Enter on the tab brings it back
-        await arrow.focus(); await page.keyboard.press('Enter')
-        await expect(tab).toBeVisible(); await tab.focus(); await page.keyboard.press('Enter')
-        await expect(bar).toBeVisible()
+        if (!phone) await expect(page.locator('.report table').first()).toBeVisible()
+        // the keyboard reaches it
+        await btn.focus(); await page.keyboard.press('Enter')
+        await expect(rest).toBeVisible()
+        if (phone) await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
       }
       // HR opens none of these standard reports (its reports are payroll screens); every other role opens at least one
       if (who !== 'mariam') expect(opened, `${who} opens at least one report`).toBeGreaterThan(0)
@@ -93,23 +70,7 @@ for (const dev of Object.keys(DEVICES) as Dev[]) {
   }
 }
 
-test('the slide plays when motion is allowed, and ends with the bar away or back', async ({ browser }) => {
-  test.setTimeout(120_000)
-  const { ctx, page } = await open(browser, 'desktop', 'no-preference')
-  await signIn(page, 'layla', 'en')
-  await page.goto('/#/reports/receivables-aging')
-  const bar = page.locator('.report .toolbar[role="search"]')
-  await expect(bar).toBeVisible()
-  await page.getByTestId('report-filters-slide').click()
-  await expect(bar).toHaveClass(/rv-slide-out/)
-  await expect(bar).toBeHidden()
-  await page.getByTestId('report-filters-slide-open').click()
-  await expect(bar).toBeVisible()
-  await expect(bar).not.toHaveClass(/rv-slide-(in|out)/)
-  await ctx.close()
-})
-
-// found in the offline run (20 Dec): with the arrow's room at the end of the bar, a 1280-wide screen wraps the bar so that
+// found in the offline run (20 Dec): a 1280-wide screen wraps the bar so that
 // Columns starts a line; its list must still open fully on the screen, in English and Arabic, at every common laptop width
 for (const lang of ['en', 'ar'] as const) {
   test(`the Columns list stays on the screen when the bar wraps · ${lang}`, async ({ browser }) => {
@@ -120,7 +81,7 @@ for (const lang of ['en', 'ar'] as const) {
       await page.setViewportSize({ width: w, height: 800 })
       for (const r of ['#/reports/stock-valuation', '#/reports/receivables-aging']) {
         await page.goto(`/${r}`)
-        await expect(page.getByTestId('report-filters-slide')).toBeVisible({ timeout: 15_000 })
+        await expect(page.getByTestId('report-filters')).toBeVisible({ timeout: 15_000 })
         await page.locator('.report .toolbar .popover-anchor > button').first().click()
         const pop = page.locator('.report .popover[role="dialog"]')
         await expect(pop).toBeVisible()

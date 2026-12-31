@@ -120,11 +120,11 @@ test('the list page offers column filters and Mine, and Clear filters empties ev
   assert.equal((s.match(/mine=\{r =>/g) ?? []).length, 3, 'Enquiries, Quotations and Purchase Orders')
 })
 
-test('reports keep Hide filters and add the side arrow and its tab, with Arabic for both', () => {
+test('a report has its dates, then one Filters button for the rest, with Arabic for its words', () => {
   const s = src('reports/ReportView.tsx')
-  for (const kept of ['report-filters-hide', 'report-filters-toggle', 'rv-filters-off']) assert.ok(s.includes(kept), `still there: ${kept}`)
-  for (const added of ['report-filters-slide"', 'report-filters-slide-open']) assert.ok(s.includes(added), `added: ${added}`)
-  setLang('ar'); try { for (const k of ['Slide the filters away', 'Slide the filters back']) assert.notEqual(t(k), k, k) } finally { setLang('en') }
+  assert.ok(s.includes('<ReportFilters testid="report"'))
+  assert.ok(s.indexOf('rv-to') < s.indexOf('<FiltersBtn />') && s.indexOf('<FiltersBtn />') < s.indexOf('rv-period'), 'the dates stand before the button')
+  setLang('ar'); try { for (const k of ['Open the filters', 'Close the filters', 'Filters ({n})', 'Show the menus']) assert.notEqual(t(k), k, k) } finally { setLang('en') }
 })
 test('the Report Builder opens step by step, keeps the drag-and-drop layout one click away, and slides its settings panel', () => {
   const s = readFileSync('src/reports/Builder.tsx', 'utf8')

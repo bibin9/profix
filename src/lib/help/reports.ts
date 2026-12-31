@@ -13,7 +13,8 @@ export const REPORT_KEYS: { key: string; label: string }[] = [
   { key: 'Esc', label: 'Close the side panel or this help' },
 ]
 
-const where: Click = { do: 'Pick the branch and warehouse in the location picker at the top of the page. The chips under the filters show everything applied: click × on a chip to remove it, or Clear all.' }
+const filters: Click = { do: 'Click Filters, beside the dates, for everything else you can narrow the report by. Click it again to close them.', see: 'The button shows how many are in use, such as Filters (2). They stay set while closed.' }
+const where: Click = { do: 'Under Filters, pick the branch and warehouse. The chips under the filters show everything applied: click × on a chip to remove it, or Clear all.' }
 export const chart = (title: string, what: string): Click => ({ do: `The ${title} chart shows ${what}. Click a bar or a slice of the Share of total donut to show only those rows in the table.`, see: 'A chip names the filter. Click the bar again, or × on the chip, to show every row.' })
 const heads: Click = { do: 'Point at a column heading with a dotted underline to read what it means. On a phone, press and hold the heading.' }
 const save: ScreenHelp['steps'][number] = { title: 'Save, export or print', clicks: [
@@ -21,10 +22,10 @@ const save: ScreenHelp['steps'][number] = { title: 'Save, export or print', clic
   { do: 'Click Save view to keep these filters under a name; it appears in the Reports menu under Saved views.' },
   { do: 'Click Preview, above the page, to see the report on paper. Columns there leaves out the columns you do not need.', see: 'Each record is on one row. Empty columns are left out already, and a wide report turns the page sideways.' },
   { do: 'Click Print to print it, or Export and choose Excel, PDF, CSV or HTML.' },
-  { do: 'Click Full screen to give the report the whole window. Exit full screen, or Esc, brings the menus back.' },
+  { do: 'The menus fold away by themselves when a report opens. Click Show the menus, in the corner, to bring them back.', see: 'Full screen, above the report, uses the whole display. Esc ends it.' },
 ] }
 export const rep = (purpose: string, read: Click[], o: Partial<ScreenHelp> = {}): ScreenHelp =>
-  ({ purpose, steps: [{ title: 'Read the report', clicks: [where, ...read, heads] }, save], keys: REPORT_KEYS, ...o })
+  ({ purpose, steps: [{ title: 'Read the report', clicks: [filters, where, ...read, heads] }, save], keys: REPORT_KEYS, ...o })
 export const range: Click = { do: 'Set From and To, or pick a Period such as Last 7 days, Last 30 days or This month.' }
 export const asOf: Click = { do: 'Change As of to see the figures on any earlier day.' }
 

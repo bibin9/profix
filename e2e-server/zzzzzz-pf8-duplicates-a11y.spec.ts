@@ -15,7 +15,7 @@ const signIn = async (page: Page, who = 'layla') => {
   const r = await page.request.post('/api/auth/login', { data: { email: `${who}@marwacoast.example`, password: 'Profix-e2e-2026' } }); expect(r.status(), await r.text()).toBe(200)
 }
 const settle = async (page: Page) => { await page.waitForLoadState('networkidle').catch(() => {}); await page.waitForTimeout(250) }
-const go = async (page: Page, to: string) => { await page.goto('about:blank'); await page.goto(`/#/${to}`); await expect(page.getByTestId('user-menu')).toBeVisible({ timeout: 20_000 }); await settle(page) }
+const go = async (page: Page, to: string) => { await page.goto('about:blank'); await page.goto(`/#/${to}`); /* a report opens with the menus folded */ await expect(page.getByTestId('user-menu').or(page.getByTestId('full-view-exit')).filter({ visible: true }).first()).toBeVisible({ timeout: 20_000 }); await settle(page) }
 const prefs = (page: Page, v: object) => page.evaluate(x => localStorage.setItem('qanat.prefs', JSON.stringify({ ...JSON.parse(localStorage.getItem('qanat.prefs') || '{}'), ...x })), v)
 /** What axe finds for these rules, as "rule: element". */
 const axe = async (page: Page, rules: string[], within = 'body') => {
@@ -151,12 +151,14 @@ test('PF8-004: the report list is a radio group over a real list, and the arrows
   await signIn(page)
   for (const [s, id] of [['reports/sales-reports', 'sr-list'], ['reports/category-brand', 'cr-list']] as const) {
     await go(page, s)
+    await page.getByTestId(`${id}-open`).click()
     const list = page.locator('ul.sr-list').first()
     expect(await list.getAttribute('role'), id).toBeNull()
     await expect(page.locator('div[role=radiogroup]:has(> ul.sr-list)').first()).toHaveAttribute('aria-label', /\S/)
     const on = page.locator('.sr-list input:checked'), was = await on.getAttribute('data-testid')
     await on.focus(); await page.keyboard.press('ArrowDown')
     await expect.poll(() => on.getAttribute('data-testid')).not.toBe(was)
+    await expect(list).toBeVisible()
     await shot(page, `pf8-004-${id}`)
   }
 })
