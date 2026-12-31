@@ -1,5 +1,7 @@
 /** Field help, M to Z (see fields.ts). Plain words: what the field is for, what to type, and what it changes. */
 export const FIELD_HELP_M_Z: Record<string, string> = {
+  'template-name': 'The name you choose this print template by. It is not printed. Each template has a name of its own.',
+  'your-own-text': 'Words of your own for this place on the page, such as a delivery instruction. Press a detail below the box to print the value from each document.',
   'new-values': 'More values this attribute takes, separated by commas. Each new value can make new variants in the same family.',
   'provider-name': 'The name of your Accredited Service Provider, as you want to see it on the e-invoicing screens.',
   'provider-system': 'Sandbox is the provider\'s test system: every status is marked as a test. Live sends real tax documents to your customers and the FTA.',

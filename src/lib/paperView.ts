@@ -3,6 +3,7 @@
 import { t as tx, tf } from './i18n'
 import type { CompanyProfile, Data } from './types'
 import { paperHtml, paperSettings, type Paper, type PaperSettings } from './customerPaper'
+import { TEMPLATE_FONTS, templateFor, withTemplate, type TemplateFont } from './paperTemplate'
 import { printHtml } from './printDoc'
 import type { WaDraft } from './whatsapp'
 
@@ -19,22 +20,28 @@ export interface PaperView {
   wa?: ((d: Data) => WaDraft) | null
 }
 export const companyPaper = (c: CompanyProfile) => paperSettings(c.paper, c.brandColor)
-/** The company's design, with the ageing periods chosen for this one document. */
-export const paperFor = (c: CompanyProfile, v?: PaperView | null): PaperSettings => ({ ...companyPaper(c), ...(v?.ageing ? { ageing: v.ageing } : {}) })
-export const viewHtml = (d: Data, v: PaperView, s = paperFor(d.company, v), fonts = paperFonts()) => paperHtml(v.make(d, s), s, fonts)
+/** How a document type is drawn: the print template the company chose for it, or else the company's one design. */
+export const kindPaper = (c: CompanyProfile, kind: string): PaperSettings => { const s = companyPaper(c), t = templateFor(c, kind); return t ? withTemplate(s, t) : s }
+/** The design this document opens with, with the ageing periods chosen for it alone. */
+export function paperFor(c: CompanyProfile, v?: PaperView | null, d?: Data): PaperSettings {
+  const ageing = v?.ageing ? { ageing: v.ageing } : {}, s = { ...companyPaper(c), ...ageing }
+  return v && d && Object.keys(c.paperUse ?? {}).length ? { ...kindPaper(c, v.make(d, s).kind), ...ageing } : s
+}
+export const viewHtml = (d: Data, v: PaperView, s = paperFor(d.company, v, d), fonts = paperFonts(s.layout?.font)) => paperHtml(v.make(d, s), s, fonts)
 
 let open: ((v: PaperView) => void) | null = null
 /** The viewer listens while it is on the screen. */
 export const onShowPaper = (fn: ((v: PaperView) => void) | null) => { open = fn }
 export function showPaper(d: Data, v: PaperView, capturing: boolean) {
-  const s = paperFor(d.company, v)
+  const s = paperFor(d.company, v, d)
   if (!capturing && open) open(v)
   else printHtml(viewHtml(d, v, s), v.make(d, s).kind)
 }
 
-/** The page's typefaces as @font-face rules with full addresses, read from the app's own stylesheets. */
-export function paperFonts(): string {
+/** The page's typefaces as @font-face rules with full addresses, read from the app's own stylesheets. font: the template's own. */
+export function paperFonts(font: TemplateFont = 'plex'): string {
   if (typeof document === 'undefined') return ''
+  const face = TEMPLATE_FONTS.find(f => f.id === font)?.face, mine = new RegExp(`IBM Plex Sans${face && face !== 'IBM Plex Sans' ? `|${face}` : ''}`)
   const out: string[] = []
   for (const sheet of Array.from(document.styleSheets)) {
     let rules: CSSRuleList
@@ -42,7 +49,7 @@ export function paperFonts(): string {
     for (const r of Array.from(rules)) {
       if (!(r instanceof CSSFontFaceRule)) continue
       const css = r.cssText
-      if (!/IBM Plex Sans/.test(css) || /font-style:\s*italic/.test(css) || !/font-weight:\s*(400|500|600)/.test(css)) continue
+      if (!mine.test(css) || /font-style:\s*italic/.test(css) || !(/font-weight:\s*(400|500|600)/.test(css) || (face === 'Carlito' && /Carlito/.test(css)))) continue
       // English and Arabic only: the other alphabets are not on these pages
       if (/unicode-range/i.test(css) && !/U\+(0{1,4}-|6[0-9a-f]{2}|06)/i.test(css)) continue
       out.push(css.replace(/url\("?([^")]+)"?\)/g, (_, u: string) => `url("${new URL(u, sheet.href ?? document.baseURI).href}")`))
@@ -51,8 +58,8 @@ export function paperFonts(): string {
   return out.join('')
 }
 /** The same rules with the typefaces inside, so an HTML file looks right on any computer, offline too. */
-export async function embeddedFonts(): Promise<string> {
-  let css = paperFonts()
+export async function embeddedFonts(font?: TemplateFont): Promise<string> {
+  let css = paperFonts(font)
   for (const u of new Set([...css.matchAll(/url\("(https?:[^"]+\.woff2[^"]*)"\)/g)].map(m => m[1]))) {
     try {
       const b = new Uint8Array(await (await fetch(u)).arrayBuffer())

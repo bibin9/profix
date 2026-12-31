@@ -15,6 +15,7 @@ import { currencyName } from '../fx.js'
 import { creditRuleOf, publishSalesRules, readControls } from '../controls.js'
 import { ensureListValue } from '../lists.js'
 import { checkFields } from '../masterFields.js'
+import { printTemplateRoutes } from './printtemplates.js'
 
 /** A logo is a data URI of an image, or an https URL; anything else is refused, because a printed document
  *  goes outside the business and a src the browser fetches must be one the company chose. About 400 KB at most. */
@@ -222,6 +223,8 @@ export async function companyRoutes(app: FastifyInstance) {
       return { paper }
     })
   })
+
+  await printTemplateRoutes(app)
 
   /** Stock valuation: weighted average (default) or FIFO. Before any stock has moved it can change freely. After that,
    *  only from the start of a financial year (1 January) on which no stock has moved yet; movements dated before that

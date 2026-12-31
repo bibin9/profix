@@ -1,6 +1,10 @@
 /** Arabic for the question box in Help, the ? of the forms and the FAQ (28 Dec). tests/help-ask.test.ts fails when a question
  *  or an answer of lib/help/faq.ts has no Arabic here. */
 export const HELP_ASK_AR: Record<string, string> = {
+  'How do I design our own invoice, quotation or other document?': 'كيف أصمم شكل الفاتورة أو عرض السعر أو أي مستند آخر؟',
+  'An administrator makes a template in Settings › Print Templates: where the logo goes, which details are shown, the font, the colours and the columns. Each document type can have its own.': 'يُنشئ المسؤول قالباً من الإعدادات › قوالب الطباعة: مكان الشعار والبيانات الظاهرة والخط والألوان والأعمدة. ويمكن أن يكون لكل نوع من المستندات قالبه.',
+  'How do I move the logo to the other side of the page?': 'كيف أنقل الشعار إلى الجهة الأخرى من الصفحة؟',
+  'Open the template in Settings › Print Templates and drag the logo to its new place, then click Save template. A new template can start with the logo on the left, on the right or in the centre.': 'افتح القالب من الإعدادات › قوالب الطباعة واسحب الشعار إلى مكانه الجديد ثم اضغط حفظ القالب. ويمكن أن يبدأ القالب الجديد والشعار على اليسار أو اليمين أو في الوسط.',
   'Ask a question': 'اطرح سؤالاً',
   'For example: how do I return goods?': 'مثال: كيف أُرجع البضاعة؟',
   'Clear the question': 'مسح السؤال',

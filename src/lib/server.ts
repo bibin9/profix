@@ -1424,6 +1424,11 @@ export const removeItemPictureOnServer = (sku: string) => api('POST', `/items/${
 /** BR-61: pictures in item lists and reports, for the whole company (an administrator). */
 export const itemPicturesInReportsOnServer = (on: boolean) => api<{ inReports: boolean }>('PUT', '/company/item-pictures', { inReports: on })
 /** The look of customer documents and statements, for the whole company (settings right). */
+/** Settings, Print Templates (31 Dec): one template saved or deleted, and the template each document type uses ('' for the standard design). */
+type SPrintTemplates = { paperTemplates: import('./paperTemplate').PaperTemplate[]; paperUse: Record<string, string> }
+export const printTemplateOnServer = (t: import('./paperTemplate').PaperTemplate, use: string[] = []) => api<SPrintTemplates>('PUT', `/company/print-templates/${encodeURIComponent(t.id)}`, { name: t.name, rev: t.rev ?? 0, accent: t.accent, arabic: t.arabic, message: t.message, layout: t.layout, use })
+export const printTemplateGoneOnServer = (id: string) => api<SPrintTemplates>('DELETE', `/company/print-templates/${encodeURIComponent(id)}`)
+export const printTemplateUseOnServer = (use: Record<string, string>) => api<SPrintTemplates>('PUT', '/company/print-template-use', { use })
 export const paperOnServer = (s: import('./customerPaper').PaperSettings) => api<{ paper: import('./customerPaper').PaperSettings }>('PUT', '/company/paper', s)
 export const batchTrackingOnServer = (on: boolean) => api('PUT', '/settings/batches', { batchTracking: on })
 /** A customer's or supplier's opening balance on the go-live date: an open opening invoice or bill. */

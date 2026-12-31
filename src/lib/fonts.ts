@@ -32,3 +32,6 @@ export function applyFont(id: unknown) {
   void loadFont(id)
   el.dataset.font = id
 }
+
+/** The typefaces print templates use that the app does not always have loaded (lib/paperTemplate has the list). */
+export const loadTemplateFonts = (ids: (string | undefined)[]) => Promise.all([...new Set(ids)].filter(id => id === 'inter' || id === 'roboto' || id === 'opensans').map(id => loadFont(id as FontId)))
