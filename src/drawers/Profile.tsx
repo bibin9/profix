@@ -205,7 +205,7 @@ export function PartyPage({ type, id }: { type: Side; id: string }) {
             {prices && <div data-seg="prices"><Section title="Prices"><CustomerPrices customerId={p.id} /></Section></div>}
             <div className="profile-main" data-seg="files">
               <Attachments docType={side} docId={p.id} canAdd={mayEdit} />
-              <CustomFieldsSection doctype={side} id={p.id} perm={['crm', 'create']} />
+              <CustomFieldsSection doctype={side} id={p.id} perm={own} />
             </div>
           </div>
         </div>

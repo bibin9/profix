@@ -109,3 +109,6 @@ GRANT DELETE ON salesman_profile, salesman_target TO profix_app;
 -- /records/:type/:id only (it checks the role, the branch, the state and what uses it). An asset and an expense claim
 -- stay without the right: delete_open_record (migration 324) deletes one only while nothing is posted for it.
 GRANT DELETE ON crm_lead, crm_activity, crm_campaign, project, project_task, service_call, estimate, job_opening, job_applicant TO profix_app;
+-- 31 Dec: what was made and what went to a subcontractor is added to, never changed; a receipt only learns its bill
+REVOKE UPDATE, DELETE ON production_run, subcontract_sent FROM profix_app;
+REVOKE DELETE ON subcontract_receipt FROM profix_app;

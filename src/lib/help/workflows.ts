@@ -623,7 +623,7 @@ export const WORKFLOWS: Workflow[] = [
     intro: 'Send components to a subcontractor, get the finished goods back, and pay only for their work. The finished goods cost your materials plus their charge.',
     steps: [
       { title: 'Order and send', screen: 'manufacturing:subcontracting', clicks: [
-        { do: 'Create a subcontract order for the item and quantity, with their charge per unit.' },
+        { do: 'Create a subcontract order for the item and quantity, with their charge per unit. Click Save, then Submit.' },
         { do: 'Click Send materials.', see: 'The components move to the subcontractor\'s warehouse.' },
       ] },
       { title: 'Receive', screen: 'manufacturing:subcontracting', clicks: [
@@ -640,11 +640,11 @@ export const WORKFLOWS: Workflow[] = [
         { do: 'Click New BOM, choose the finished item and add each component with its quantity. Click Save BOM.', see: 'The cost of one unit at today\'s stock prices is shown.' },
       ] },
       { title: 'Create a work order', screen: 'manufacturing:work-orders', clicks: [
-        { do: 'Click New work order, choose the item, quantity and date. Click Create work order.', see: 'Missing components are shown in red.' },
+        { do: 'Click New work order, choose the recipe, quantity, warehouse and date. Click Save, then Submit.', see: 'Missing components are shown in red.' },
         { do: 'If something is short, click Request missing materials.' },
       ] },
       { title: 'Book production', screen: 'manufacturing:work-orders', clicks: [
-        { do: 'When made, fill in Book production with the quantity made and the quality check.', see: 'Components go out of stock and finished items come in.' },
+        { do: 'When made, fill in Book production with the quantity made and the quality check. Part now and the rest later is fine.', see: 'Components go out of stock and finished items come in at their cost.' },
       ] },
     ] },
   { id: 'ai-bill', area: 'Money', title: 'Let the AI read a supplier bill', who: 'Finance',

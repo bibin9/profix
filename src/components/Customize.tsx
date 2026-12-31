@@ -4,11 +4,12 @@ import { CheckCircle2, XCircle, Circle, GitBranch } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { Section, Field, Btn, KV } from './ui'
 import { fieldsFor, valuesFor, setCustomValues, showValue, wfStatus, wfAct, missingRequired, type CFDoctype, type WFDoctype } from '../lib/customize'
+import { customValuesSave } from '../lib/extrasServer'
 import { fmtAED, fmtDate, cx } from '../lib/util'
 
 /** Extra fields the company added to this kind of record: shown and edited in place. */
 export function CustomFieldsSection({ doctype, id, perm }: { doctype: CFDoctype; id: string; perm: Parameters<typeof Btn>[0]['perm'] }) {
-  const { idx, act, user, busy, can } = useApp()
+  const { idx, act, user, busy, can, server, serverAct } = useApp()
   const fields = fieldsFor(idx.data, doctype)
   const saved = valuesFor(idx.data, doctype, id)
   const [edit, setEdit] = useState<Record<string, string | number | boolean> | null>(null)
@@ -16,6 +17,10 @@ export function CustomFieldsSection({ doctype, id, perm }: { doctype: CFDoctype;
   const v = edit ?? saved
   const set = (k: string, x: string | boolean) => setEdit({ ...v, [k]: x })
   const missing = missingRequired(idx.data, doctype, id)
+  const save = () => {
+    if (server) void serverAct(() => customValuesSave(doctype, id, v), 'Saved.').then(r => { if (r) setEdit(null) })
+    else if (act(d => setCustomValues(d, doctype, id, v, user.id), 'Saved.')) setEdit(null)
+  }
   return (
     <Section title="More details" actions={edit ? undefined : (perm && can(perm[0], perm[1]) ? <button className="btn btn-sm btn-edit" onClick={() => setEdit({ ...saved })} data-testid="cf-edit">{tx('Edit')}</button> : undefined)}>
       {missing.length > 0 && !edit && <p className="small warn-text">Required but empty: {missing.map(f => f.label).join(', ')}</p>}
@@ -27,7 +32,7 @@ export function CustomFieldsSection({ doctype, id, perm }: { doctype: CFDoctype;
               : <input type={f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text'} value={String(v[f.id] ?? '')} onChange={e => set(f.id, e.target.value)} data-testid={`cf-${f.label}`} />}
           </Field>)}
         </div>
-        <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={() => { if (act(d => setCustomValues(d, doctype, id, v, user.id), 'Saved.')) setEdit(null) }} data-testid="cf-save">Save</Btn><Btn onClick={() => setEdit(null)}>Cancel</Btn></div>
+        <div className="inline-form"><Btn variant="primary" disabled={busy} onClick={save} data-testid="cf-save">Save</Btn><Btn onClick={() => setEdit(null)}>Cancel</Btn></div>
       </> : <div data-testid="cf-values"><KV items={fields.map(f => [f.label, showValue(f, saved[f.id]) || '—'] as [string, string])} /></div>}
     </Section>
   )

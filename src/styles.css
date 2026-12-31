@@ -5098,3 +5098,18 @@ ul.plain.mb-list { margin: 12px 0; padding: 0; list-style: none; }
 .mb-add { display: flex; gap: 8px; margin-bottom: 8px; }
 .mb-add input { flex: 1; min-width: 0; min-height: 40px; }
 @media (max-width: 760px) { .mb-list .icon-btn { margin-inline-end: -14px; } }
+
+/* ---------------- Manufacturing on the server (31 Dec) ---------------- */
+.record-details + .card { margin-top: 14px; }
+[data-testid="sco-detail"] .inline-form { margin-block: 14px; }
+h3.mt { margin-block: 18px 8px; }
+.inline-form.doc-acts { margin-block: 14px; }
+/* the three boxes of an operation fit a phone side by side */
+@media (max-width: 760px) {
+  table.bom-ops { table-layout: fixed; width: 100%; min-width: 0 !important; }
+  table.bom-ops :is(th, td) { padding-inline: 6px !important; min-width: 0 !important; }
+  table.bom-ops :is(th, td):is(:nth-child(2), :nth-child(3)) { width: 78px; }
+  table.bom-ops :is(th, td):nth-child(4) { width: 46px; }
+  table.bom-ops th { white-space: normal; }
+  table.bom-ops td input, table.bom-ops td input.amt { width: 100% !important; min-width: 0 !important; }
+}

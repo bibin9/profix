@@ -112,6 +112,34 @@ async function purchaseTax(tx: Tx, companyId: string, vatTreatment: string, give
   return taxCode(tx, companyId, code)
 }
 
+/** A supplier's bill for work already in the cost of goods received (a subcontractor's charge, manufacturing.ts): Dr Goods
+ *  Received Not Invoiced and VAT, Cr the supplier. It is due, taxed and numbered like every bill. */
+export async function postWorkBill(tx: Tx, p: Principal, b: { supplierId: string; supplierInvoiceNo: string; date: string; branchId: string; notes: string; lines: { description: string; qty: Decimal; unitPrice: Decimal; net: Decimal }[] }, ip?: string) {
+  const s = await supplier(tx, p.companyId, b.supplierId)
+  requireBranch(p, b.branchId)
+  await requireAllowedCurrency(tx, p.companyId, s.id, null)
+  const tax = await purchaseTax(tx, p.companyId, s.vat_treatment, undefined, 'SR')
+  const lines = b.lines.map(l => ({ ...l, vat: r2(l.net.mul(tax.rate)) }))
+  const net = lines.reduce((t, l) => t.plus(l.net), D(0)), vat = lines.reduce((t, l) => t.plus(l.vat), D(0)), reverse = tax.kind === 'reverse'
+  const total = reverse ? net : net.plus(vat)
+  const id = randomUUID(), docNo = await nextDocNo(tx, p.companyId, 'BILL', b.date), terms = await partyTerms(tx, p.companyId, s.id, b.date)
+  const grni = (await tx.query<{ code: string }>(`SELECT code FROM account WHERE company_id=$1 AND purpose='grni'`, [p.companyId])).rows[0]!.code
+  try {
+    await tx.query(`INSERT INTO purchase_bill (company_id, id, doc_no, doc_date, due_date, supplier_id, supplier_invoice_no, branch_id, subtotal, vat, total, notes, posted_by, terms_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+      [p.companyId, id, docNo, b.date, terms?.due ?? addDays(b.date, s.credit_days), s.id, b.supplierInvoiceNo, b.branchId, net.toFixed(2), vat.toFixed(2), total.toFixed(2), b.notes, p.userId, terms?.termsId ?? null])
+  } catch (e) {
+    if ((e as { code?: string }).code === '23505') throw conflict(`Invoice ${b.supplierInvoiceNo} from ${s.name} has already been entered.`)
+    throw e
+  }
+  gatePosting(tx, p, 'bill', id)
+  for (const [i, l] of lines.entries()) await tx.query('INSERT INTO purchase_bill_line (company_id, bill_id, line_no, account, description, qty, unit_price, tax_code, net, vat) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
+    [p.companyId, id, i + 1, grni, l.description, l.qty.toFixed(4), l.unitPrice.toFixed(4), tax.code, l.net.toFixed(2), l.vat.toFixed(2)])
+  await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId: b.branchId, sourceType: 'purchase_bill', sourceId: id, narration: `Bill ${docNo} (${b.supplierInvoiceNo}) from ${s.name}`,
+    lines: [{ purpose: 'grni', debit: net, partyId: s.id }, { purpose: 'vat_in', debit: vat }, ...(reverse ? [{ purpose: 'vat_out', credit: vat }] : []), { purpose: 'ap', credit: total, partyId: s.id }] })
+  await audit(tx, p, 'post', 'purchase_bill', id, null, { docNo, supplierInvoiceNo: b.supplierInvoiceNo, supplierId: s.id, total: total.toFixed(2) }, ip)
+  return { id, docNo, total: total.toFixed(2) }
+}
+
 /**
  * The cost an order line's received units come in at (client answers of 15 Dec). Units billed before they arrived (an
  * import, in Goods in Transit: 3.1) come in at what was billed for them and leave transit; the rest come in at the order's

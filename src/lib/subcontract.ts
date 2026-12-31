@@ -10,8 +10,9 @@ import { addDays, round2, today, uid } from './util'
 
 const fail = (m: string): never => { throw new PostingError(m) }
 
-export type SCOStatus = 'To send' | 'At subcontractor' | 'Partly received' | 'Received' | 'Cancelled'
-export interface SCReceipt { id: string; no: string; date: string; qty: number; material: number; service: number; unitCost: number; billId?: string }
+/** Saved as a draft and submitted (PROfix save concept); nothing is sent on a draft. */
+export type SCOStatus = 'Draft' | 'To send' | 'At subcontractor' | 'Partly received' | 'Received' | 'Cancelled'
+export interface SCReceipt { id: string; no: string; date: string; qty: number; material: number; service: number; unitCost: number; billId?: string; billNo?: string; /** Server books: this role does not see what stock costs */ noCost?: true }
 export interface SubcontractOrder {
   id: string; no: string; date: string; expected: string; supplierId: string; bomId: string; sku: string; qty: number
   /** Subcontractor's charge per finished unit, before VAT. */
@@ -19,7 +20,10 @@ export interface SubcontractOrder {
   /** Our warehouse: materials go out from here and finished goods come back here. */
   wh: string; subWh?: string; status: SCOStatus; by: string
   sent: { sku: string; qty: number }[]; receipts: SCReceipt[]
+  /** Server books: the steps this user may take now, and the components as the server counts them. */
+  srv?: { actions: string[]; version: number; supplier: string; needs: ScoNeed[] }
 }
+export interface ScoNeed { sku: string; need: number; sent: number; left: number; here: number; there: number }
 
 export const scos = (d: Data) => d.subcontractOrders ?? []
 const sco = (d: Data, id: string) => scos(d).find(x => x.id === id) ?? fail('Subcontract order not found.')
@@ -35,6 +39,18 @@ export function toSend(d: Data, o: SubcontractOrder) {
   return needsFor(d, o).map(n => ({ sku: n.sku, qty: Math.max(0, n.qty - (o.sent.find(s => s.sku === n.sku)?.qty ?? 0)) })).filter(n => n.qty > 0)
 }
 
+/** Each component of an order: needed, sent, still to send, free here and held by the subcontractor for it. */
+export const scoNeeds = (d: Data, o: SubcontractOrder): ScoNeed[] => o.srv?.needs ?? needsFor(d, o).map(n => ({ sku: n.sku, need: n.qty, sent: o.sent.find(s => s.sku === n.sku)?.qty ?? 0, left: o.status === 'Cancelled' || o.status === 'Received' ? 0 : toSend(d, o).find(s => s.sku === n.sku)?.qty ?? 0,
+  here: Math.max(0, balance(d, n.sku, o.wh) - reservedQty(d, n.sku, o.wh)), there: o.subWh ? Math.max(0, balance(d, n.sku, o.subWh)) : 0 }))
+/** The steps open on an order now: a button shows only when its step is the valid next one. */
+export function scoActions(d: Data, o: SubcontractOrder): string[] {
+  if (o.srv) return o.srv.actions
+  if (o.status === 'Draft') return ['edit', 'submit']
+  const bill = o.receipts.some(r => !r.billId) ? ['bill'] : []
+  if (o.status === 'To send') return [...(scoNeeds(d, o).every(n => n.here >= n.left) ? ['send'] : []), 'cancel']
+  return o.status === 'At subcontractor' || o.status === 'Partly received' ? ['receive', 'close', ...bill] : bill
+}
+
 /** The subcontractor's warehouse: our stock held at their premises. Made the first time materials go to them. */
 export function subWarehouse(d: Data, supplierId: string, branchId: string): Warehouse {
   const s = d.suppliers.find(x => x.id === supplierId) ?? fail('Choose the subcontractor.')
@@ -45,22 +61,55 @@ export function subWarehouse(d: Data, supplierId: string, branchId: string): War
   return w
 }
 
-export function createSubcontractOrder(d: Data, p: { supplierId: string; bomId: string; qty: number; rate: number; wh: string; expected?: string; date?: string }, by: string): SubcontractOrder {
+export function createSubcontractOrder(d: Data, p: { supplierId: string; bomId: string; qty: number; rate: number; wh: string; expected?: string; date?: string; draft?: boolean }, by: string): SubcontractOrder {
   if (!d.suppliers.some(s => s.id === p.supplierId)) fail('Choose the subcontractor.')
   const b = (d.boms ?? []).find(x => x.id === p.bomId && x.active) ?? fail('Choose an active bill of materials.')
   if (!(p.qty > 0) || !Number.isInteger(p.qty)) fail('Enter a whole quantity to make.')
   if (!(p.rate > 0)) fail("Enter the subcontractor's charge per unit.")
   const wh = d.warehouses.find(w => w.id === p.wh && !w.subcontractor) ?? fail('Choose our warehouse for materials and finished goods.')
   const date = p.date ?? today()
-  const o: SubcontractOrder = { id: uid('sco'), no: nextNo(d, 'SCO'), date, expected: p.expected ?? addDays(date, 10), supplierId: p.supplierId, bomId: b.id, sku: b.sku, qty: p.qty, rate: round2(p.rate), wh: wh.id, status: 'To send', by, sent: [], receipts: [] }
+  const o: SubcontractOrder = { id: uid('sco'), no: nextNo(d, 'SCO'), date, expected: p.expected ?? addDays(date, 10), supplierId: p.supplierId, bomId: b.id, sku: b.sku, qty: p.qty, rate: round2(p.rate), wh: wh.id, status: p.draft ? 'Draft' : 'To send', by, sent: [], receipts: [] }
   ;(d.subcontractOrders ??= []).push(o)
   audit(d, by, o.id, o.no, 'Subcontract order created', `${o.qty} × ${o.sku} at AED ${o.rate.toFixed(2)} each`)
   return o
 }
 
+/** Change an order that is still a draft. */
+export function changeSubcontract(d: Data, id: string, p: { supplierId: string; bomId: string; qty: number; rate: number; wh: string; expected: string }, by: string) {
+  const o = sco(d, id)
+  if (o.status !== 'Draft') fail(`${o.no} is ${o.status.toLowerCase()}. Only a draft can be changed.`)
+  const b = (d.boms ?? []).find(x => x.id === p.bomId && x.active) ?? fail('Choose an active bill of materials.')
+  if (!(p.qty > 0) || !Number.isInteger(p.qty)) fail('Enter a whole quantity to make.')
+  if (!(p.rate > 0)) fail("Enter the subcontractor's charge per unit.")
+  Object.assign(o, { supplierId: p.supplierId, bomId: b.id, sku: b.sku, qty: p.qty, rate: round2(p.rate), wh: p.wh, expected: p.expected })
+  audit(d, by, o.id, o.no, 'Draft changed')
+}
+export function submitSubcontract(d: Data, id: string, by: string) {
+  const o = sco(d, id)
+  if (o.status !== 'Draft') fail(`${o.no} is already submitted (${o.status.toLowerCase()}).`)
+  o.status = 'To send'
+  audit(d, by, o.id, o.no, 'Submitted')
+}
+/** Nothing more comes from them: the components they did not use come back to our store. */
+export function closeSubcontract(d: Data, id: string, by: string, date = today()) {
+  const o = sco(d, id)
+  if (o.status !== 'At subcontractor' && o.status !== 'Partly received') fail(`${o.no} is ${o.status.toLowerCase()}.`)
+  const got = receivedQty(o), no = nextNo(d, 'SCT'), sup = d.suppliers.find(s => s.id === o.supplierId)?.name
+  for (const n of needsFor(d, o, got)) {
+    const back = (o.sent.find(s => s.sku === n.sku)?.qty ?? 0) - n.qty
+    if (!(back > 0)) continue
+    post(d, { date, sku: n.sku, wh: o.subWh!, qty: -back, kind: 'TRANSFER_OUT', docType: 'SCO', docId: o.id, docNo: o.no, refNo: no, party: `Back from ${sup}` })
+    post(d, { date, sku: n.sku, wh: o.wh, qty: back, kind: 'TRANSFER_IN', docType: 'SCO', docId: o.id, docNo: o.no, refNo: no, party: `Back from ${sup}` })
+  }
+  if (got) o.qty = got
+  o.status = got ? 'Received' : 'Cancelled'
+  audit(d, by, o.id, o.no, 'Closed', `${got} received`)
+}
+
 /** Send the components to the subcontractor: stock moves to their warehouse, still ours and still valued. */
 export function sendMaterials(d: Data, id: string, by: string, date = today()) {
   const o = sco(d, id)
+  if (o.status === 'Draft') fail(`${o.no} is a draft. Submit it first.`)
   if (o.status === 'Cancelled' || o.status === 'Received') fail(`${o.no} is ${o.status.toLowerCase()}.`)
   const lines = toSend(d, o)
   if (!lines.length) fail('Every component has already been sent.')
@@ -83,7 +132,7 @@ export function sendMaterials(d: Data, id: string, by: string, date = today()) {
 /** The finished goods come back: their components are used up at the subcontractor and the goods arrive at material plus service cost. */
 export function receiveFinished(d: Data, id: string, qty: number, by: string, date = today()): SCReceipt {
   const o = sco(d, id)
-  if (o.status === 'To send') fail('Send the materials first.')
+  if (o.status === 'Draft' || o.status === 'To send') fail('Send the materials first.')
   if (o.status === 'Cancelled' || o.status === 'Received') fail(`${o.no} is ${o.status.toLowerCase()}.`)
   const left = o.qty - receivedQty(o)
   if (!(qty > 0) || !Number.isInteger(qty)) fail('Enter a whole quantity received.')

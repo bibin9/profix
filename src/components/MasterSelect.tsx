@@ -1,4 +1,4 @@
-import { Children, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject, type SelectHTMLAttributes } from 'react'
+import { Children, isValidElement, cloneElement, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject, type SelectHTMLAttributes } from 'react'
 import { useApp, type DrawerSpec } from '../lib/store'
 import type { AccountType, ModuleId, PermAction } from '../lib/types'
 import { uid } from '../lib/util'
@@ -7,7 +7,7 @@ import { RecordInfo } from './RecordPreview'
 import { newOptionText } from '../lib/masterSave'
 import type { RecKind } from '../lib/preview/records'
 
-export type MasterKind = 'customer' | 'supplier' | 'item' | 'warehouse' | 'account' | 'unit' | 'bank' | 'branch' | 'salesman' | 'campaign' | 'contact'
+export type MasterKind = 'customer' | 'supplier' | 'item' | 'warehouse' | 'account' | 'unit' | 'bank' | 'branch' | 'salesman' | 'campaign' | 'contact' | 'bom'
 const NEW = '__new__'
 /** The kinds whose chosen record has a preview card (13 Dec). */
 const PREVIEW: Partial<Record<MasterKind, RecKind>> = { customer: 'customer', supplier: 'supplier', item: 'item', warehouse: 'warehouse' }
@@ -25,6 +25,7 @@ const KINDS: Record<MasterKind, { label: string; perm: [ModuleId, PermAction]; a
   // a salesman is set up by a sales manager: someone who may both create and post sales (UAT 8 Dec: "add salesman and new salesman")
   contact: { label: 'contact', perm: ['crm', 'create'], make: (pick, _type, partyId) => ({ kind: 'contact-new', pick, partyId: partyId ?? '' }) },
   campaign: { label: 'campaign', perm: ['crm', 'create'], make: pick => ({ kind: 'campaign-new', pick }) },
+  bom: { label: 'bill of materials', perm: ['manufacturing', 'create'], make: pick => ({ kind: 'bom-new', pick }), open: id => ({ kind: 'bom', id }) },
   salesman: { label: 'salesman', perm: ['sales', 'post'], also: ['sales', 'create'], make: pick => ({ kind: 'salesman-new', pick }) },
 }
 
@@ -150,7 +151,7 @@ export function MasterSelect({ kind, value, onChange, children, testid, accountT
         const t = uid('pick'); setToken(t); depth.current = drawers.length + 1; openDrawer({ ...k.make(t, accountType, partyId), ...(groupId ? { groupId } : {}), keep: true, ...(typed ? { typed } : {}) })
       }}>
         {/* "+ New …" right under the blank "Choose …" line, so a long list never buries it (8 Dec) */}
-        {withNewFirst(children, can(k.perm[0], k.perm[1]) ? <option key={NEW} value={NEW}>{newOptionText(k.label)}</option> : null)}
+        {withNewFirst(kind === 'warehouse' ? ownStores(children, data.warehouses, value) : children, can(k.perm[0], k.perm[1]) ? <option key={NEW} value={NEW}>{newOptionText(k.label)}</option> : null)}
       </select>
       {long && <span className="ms-sel-text" aria-hidden="true" style={long.style} data-testid={testid ? `${testid}-full` : undefined}>{long.text}</span>}
       </span>
@@ -158,6 +159,18 @@ export function MasterSelect({ kind, value, onChange, children, testid, accountT
       {value && k.open && !noOpen && !plain && <button type="button" className="link small" onClick={e => { e.preventDefault(); openDrawer({ ...k.open!(value), keep: true }) }} title={`Open this ${k.label}'s record`} data-testid={testid ? `${testid}-open` : undefined}>{tr('Open')}</button>}
     </span>
   )
+}
+
+/** Our stock held at a subcontractor's stays in the reports, but no document can use that store: it is left off the lists they pick from. */
+function ownStores(children: ReactNode, stores: { id: string; subcontractor?: string }[], value: string): ReactNode {
+  const away = new Set(stores.filter(w => w.subcontractor && w.id !== value).map(w => w.id))
+  if (!away.size) return children
+  const keep = (n: ReactNode): ReactNode => Children.toArray(n).flatMap(c => {
+    if (!isValidElement<{ value?: string; children?: ReactNode }>(c)) return [c]
+    if (c.type === 'option') return away.has(String(c.props.value)) ? [] : [c]
+    return c.type === 'optgroup' ? [cloneElement(c, {}, keep(c.props.children))] : [c]
+  })
+  return keep(children)
 }
 
 /** The options with "+ New …" near the top: right after the first option. That first option is the blank "Choose …"

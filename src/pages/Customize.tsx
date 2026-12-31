@@ -1,17 +1,18 @@
-import { tAttr } from '../lib/i18n'
+import { t, tf, tAttr } from '../lib/i18n'
 import { useState } from 'react'
 import { Plus, Trash2, GitBranch, ArrowRight, SlidersHorizontal } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { CF_DOCTYPES, WF_DOCTYPES, addCustomField, removeCustomField, saveWorkflow, wfStatus, type CFDoctype, type CFType, type WFDoctype, type Workflow } from '../lib/customize'
+import { customFieldAdd, customFieldRemove } from '../lib/extrasServer'
 import { DataTable, type Row } from '../components/DataTable'
-import { Btn, PageHeader, Section, EmptyState, Field, Badge } from '../components/ui'
+import { Btn, PageHeader, Section, EmptyState, Field, Badge, Modal } from '../components/ui'
 import { fmtAED, fmtDate, today, cx } from '../lib/util'
 
 const TYPES: { id: CFType; label: string }[] = [{ id: 'text', label: 'Text' }, { id: 'number', label: 'Number' }, { id: 'date', label: 'Date' }, { id: 'select', label: 'Choice list' }, { id: 'check', label: 'Yes / No' }]
 
 /* ---------------- custom fields ---------------- */
 export function CustomFieldsPage() {
-  const { idx, act, user, busy, can } = useApp()
+  const { idx, act, user, busy, can, server, serverAct } = useApp()
   const [doctype, setDoctype] = useState<CFDoctype>('customer')
   const blank = { label: '', type: 'text' as CFType, options: '', required: false, showInList: false, hint: '' }
   const [f, setF] = useState(blank)
@@ -20,7 +21,17 @@ export function CustomFieldsPage() {
   const filled = (id: string) => Object.entries(idx.data.customValues ?? {}).filter(([k, v]) => k.startsWith(`${doctype}:`) && v[id] !== undefined && v[id] !== '').length
   const rows: Row[] = fields.map(x => ({ _id: x.id, label: x.label, type: TYPES.find(t => t.id === x.type)?.label ?? x.type, options: x.options?.join(', ') ?? '', flags: [x.required && 'Required', x.showInList && 'In list'].filter(Boolean).join(' · '), filled: filled(x.id) }))
   const editable = can('settings', 'create')
-  const add = () => { if (act(d => addCustomField(d, { doctype, label: f.label, type: f.type, options: f.options.split(','), required: f.required, showInList: f.showInList, hint: f.hint || undefined }, user.id), `${f.label} added.`)) setF(blank) }
+  const typed = () => ({ doctype, label: f.label, type: f.type, options: f.options.split(','), required: f.required, showInList: f.showInList, hint: f.hint || undefined })
+  const add = () => {
+    if (server) void serverAct(() => customFieldAdd(typed()), tf('{name} added.', { name: f.label.trim() })).then(r => { if (r) setF(blank) })
+    else if (act(d => addCustomField(d, typed(), user.id), `${f.label} added.`)) setF(blank)
+  }
+  // what was filled in goes with the field, so a field in use asks first
+  const [drop, setDrop] = useState<Row | null>(null)
+  const remove = (r: Row) => {
+    if (server) void serverAct(() => customFieldRemove(String(r._id)), 'Field removed.').then(x => { if (x) setDrop(null) })
+    else if (act(d => removeCustomField(d, String(r._id), user.id), 'Field removed.')) setDrop(null)
+  }
   return (
     <div>
       <PageHeader title="Custom Fields" subtitle={<span className="muted">Add your own fields to customers, items, orders and more. No code, no upgrade: they show on the record, can be required, and can appear as a list column.</span>} />
@@ -31,7 +42,7 @@ export function CustomFieldsPage() {
       <Section title={`Fields on ${CF_DOCTYPES.find(t => t.id === doctype)?.label}`}>
         {fields.length ? <DataTable compact cols={[
           { key: 'label', label: 'Field' }, { key: 'type', label: 'Type' }, { key: 'options', label: 'Choices' }, { key: 'flags', label: 'Rules' }, { key: 'filled', label: 'Records filled', type: 'num' },
-          ...(editable ? [{ key: 'x', label: '', noSort: true, noCsv: true, render: (r: Row) => <button className="link small danger-text" onClick={() => act(d => removeCustomField(d, String(r._id), user.id), 'Field removed.')} aria-label={`Remove ${r.label}`} data-testid={`cf-remove-${r.label}`}><Trash2 size={14} aria-hidden /> Remove</button> }] : []),
+          ...(editable ? [{ key: 'x', label: '', noSort: true, noCsv: true, render: (r: Row) => <button className="link small danger-text" onClick={() => server && Number(r.filled) > 0 ? setDrop(r) : remove(r)} aria-label={`Remove ${r.label}`} data-testid={`cf-remove-${r.label}`}><Trash2 size={14} aria-hidden /> Remove</button> }] : []),
         ]} rows={rows} /> : <EmptyState title="No custom fields here yet">Add one below and it appears on every record of this type.</EmptyState>}
       </Section>
       {editable && <Section title="Add a field">
@@ -47,6 +58,9 @@ export function CustomFieldsPage() {
         </div>
         <Btn variant="primary" icon={<Plus size={16} />} disabled={busy} onClick={add} data-testid="cfn-add">Add field</Btn>
       </Section>}
+      {drop && <Modal ask title={tf('Remove {name}?', { name: String(drop.label) })} onClose={() => setDrop(null)} actions={<>
+        <Btn variant="danger" disabled={busy} onClick={() => remove(drop)} data-testid="cf-remove-yes">{t('Remove')}</Btn><Btn onClick={() => setDrop(null)}>Cancel</Btn></>}>
+        <p className="small">{tf('Records filled in: {n}. What was filled in is removed with it.', { n: String(drop.filled) })}</p></Modal>}
     </div>
   )
 }

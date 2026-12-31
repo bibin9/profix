@@ -94,6 +94,12 @@ export const SCREEN_PATHS: Record<string, { screen: string; block: 'all' | 'writ
   'trust-receipts': { screen: 'procurement:lcs', block: 'all' },
   'supplier-advances': { screen: 'procurement:advances', block: 'all' },
   'scorecards': { screen: 'procurement:scorecards', block: 'all' },
+  // Manufacturing (the recipes are read by the work order and subcontracting forms too)
+  'boms': { screen: 'manufacturing:boms', block: 'write' },
+  'work-orders': { screen: 'manufacturing:work-orders', block: 'all' },
+  'subcontract-orders': { screen: 'manufacturing:subcontracting', block: 'all' },
+  // People
+  'shifts': { screen: 'hr:shifts', block: 'all' },
   // Finance
   'purchase-bills': { screen: 'finance:bills', block: 'all' },
   'supplier-payments': { screen: 'finance:supplier-payments', block: 'all' },
@@ -169,6 +175,7 @@ export const SCREEN_PATHS: Record<string, { screen: string; block: 'all' | 'writ
   'low-stock': { screen: 'reports:low-stock', block: 'all' },
   'in-transit': { screen: 'reports:in-transit', block: 'all' },
   // Settings: users, roles and company settings keep their own module rights, and a limited role never changes them
+  'custom-fields': { screen: 'settings:custom-fields', block: 'write' },
   'users': { screen: 'settings:users', block: 'all' },
   'roles': { screen: 'settings:users', block: 'all' },
 }
