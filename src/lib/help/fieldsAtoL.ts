@@ -64,6 +64,7 @@ export const FIELD_HELP_A_L: Record<string, string> = {
   'approver-who-is-away': 'The person who will be away. Their approvals go to the person you choose below for the dates set.',
   'area': 'The area or district of the address, used to group customers by route and region in reports.',
   'area-route': 'The delivery or sales route this customer is on. Used to plan van runs and to report sales by route.',
+  'as-of': 'The report shows how things stood at the end of this day. Today is used when it is not changed.',
   'as-on': 'The date the opening balance is true on, usually your go-live date. Everything after it is entered in this system.',
   'assigned-to': 'The person responsible for this task or call. It appears in their list of work to do.',
   'attachment': 'A file or picture sent with the message, such as the invoice PDF.',

@@ -50,7 +50,7 @@ import { listName } from '../components/ListSelect'
 import { CostCentreField, CostCentreShown, saleCc } from '../components/CostCentreField'
 import type { Data, Item, LineDisc, Movement } from '../lib/types'
 import { useApp, useScope, defaultFilters } from '../lib/store'
-import { recordPayment, unbilledReceipts, billBalance, billStatus } from '../lib/accounting'
+import { recordPayment, receiveFromCustomer, unbilledReceipts, billBalance, billStatus } from '../lib/accounting'
 import { dueOnInvoices, overpaid } from '../lib/payDue'
 import { transferValue } from '../lib/moneyfigures'
 import { costRestricted, RESTRICTED } from '../lib/costAccess'
@@ -71,6 +71,7 @@ import { Btn, LineEditor, Postings, Actions, SaveNeeds, type EditLine, type Line
 import { aheadOf, canBillAhead } from '../lib/imports'
 import { billsFirst, billsOnlyFirst, invoicesFirst, receivableNow, saleStandard } from '../lib/docOrder'
 import { ReviewPost, type ReviewResult } from './ReceiptReview'
+import { useSalePay, type SalePayForm } from './SalePay'
 import { useAdvancePick, type AdvanceForm } from './AdvancePick'
 import { isFullAdmin } from '../lib/access'
 import { SOInvoiceEdit, type InvEditForm, ServerPostings, LinkedPostings, type LinkedDoc } from './AnyStage'
@@ -939,7 +940,7 @@ function PoEmail({ po }: { po: import('../lib/types').PurchaseOrder }) {
 export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines = [], accepted, postingDraft, start }: { /** 28 Dec: what Copy on a saved document starts it with */ start?: Record<string, unknown>; /** who at the customer accepted the quotation, and when */ accepted?: { by?: string; on?: string }; direct?: boolean; customerId?: string; fromQuote?: string; amend?: string; declines?: import('../lib/server').QuoteDeclineIn[]
   /** BR-104 stage 3: a direct sales invoice opened again from its saved draft */ postingDraft?: DraftEdit } = {}) {
   const att = usePendingFiles()
-  const pdf = (postingDraft?.form ?? start ?? {}) as Partial<{ customerId: string; salesmanId: string; invDate: string; saleType: 'credit' | 'cash'; wh: string; lines: EditLine[]; discount: string; roundOff: string; riskReason: string; fxp: FxPick; adv: AdvanceForm; cc: string }>
+  const pdf = (postingDraft?.form ?? start ?? {}) as Partial<{ customerId: string; salesmanId: string; invDate: string; saleType: 'credit' | 'cash'; wh: string; lines: EditLine[]; discount: string; roundOff: string; riskReason: string; fxp: FxPick; adv: AdvanceForm; cc: string; pay: SalePayForm }>
   const { idx, prefs, act, openDrawer, user, can, server, serverAct } = useApp()
   const st = useStock()
   const d = idx.data
@@ -965,8 +966,6 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines
   const [invDate, setInvDate] = useState(pdf.invDate ?? today())
   // client feedback 16 Dec (5b): the customer's own purchase order (LPO) number, optional
   const [lpo, setLpo] = useState(amendSo?.customerRef ?? '')
-  // a cash sale is due the day it is made; Cash Sales Collection then shows how long its money took to come in
-  const [saleType, setSaleType] = useState<'credit' | 'cash'>(pdf.saleType ?? 'credit')
   // round 8: posting with a line at a price of 0 asks to confirm in a popup (free items are allowed, never blocked); the
   // popup says which press it answers: Post sales invoice, or Confirm and create invoice on an order
   const [zeroAsk, setZeroAsk] = useState<'' | 'post' | 'invoice'>('')
@@ -1035,12 +1034,17 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines
   const invTotalForDraft = () => Math.round((net + vatAmt + ro) * 100) / 100
   // client 26 Dec: an advance received on account is tagged on the invoice it is for
   const adv = useAdvancePick({ on: !!direct, customerId, branchId: idx.whs.get(wh)?.branchId ?? '', date: invDate, total: invTotalForDraft(), initial: pdf.adv })
+  // a cash sale is due the day it is made, and is paid here (31 Dec); one not paid yet waits on Cash Sales Collection
+  const sale = useSalePay({ on: !!direct, total: round2(invTotalForDraft() - adv.used), foreign: fxp.currency !== currencyCode(), initial: pdf.pay ?? (pdf.saleType ? { saleType: pdf.saleType } : undefined) })
+  const saleType = sale.saleType
   const lastSold = useLastPrices('sell', customerId || undefined).book
   const cust = d.customers.find(c => c.id === customerId)
-  const late = customerId && ctl.creditDays !== 'off' ? overdueInvoices(d, customerId) : []
+  // a cash sale paid in full here owes nothing, so the credit limit and credit days have no say in it (as the server posts it)
+  const paidNow = !!sale.body && round2(invTotalForDraft() - sale.body.amount) <= 0
+  const late = customerId && !paidNow && ctl.creditDays !== 'off' ? overdueInvoices(d, customerId) : []
   const exposure = customerId ? customerExposure(d, customerId) : 0
   const limit = cust?.creditLimit ?? 0
-  const over = ctl.creditLimit !== 'off' && limit > 0 && exposure + (net + vatAmt + ro) > limit + 0.005
+  const over = !paidNow && ctl.creditLimit !== 'off' && limit > 0 && exposure + (net + vatAmt + ro) > limit + 0.005
   const policy = riskPolicyOf(d)
   const rated = useCustomerRating(policy !== 'off' ? cust?.id : undefined), rating = cust ? rated : undefined
   // 26 Dec: a customer frozen for not paying gets no new order or invoice; a confirmed order may still be changed to the same or less
@@ -1052,7 +1056,7 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines
     const ok = act(dd => {
       const so = createSO(dd, { customerId, wh, salesmanId: salesmanId || null, discount: docDisc || undefined, lines: lines.map(l => ({ sku: l.sku, qty: l.qty, price: l.amount ?? 0, ...(l.disc ? { disc: l.disc } : {}), ...lineUnit(l) })), by: user.id, risk, ...(direct ? { date: invDate } : { customerRef: lpo }), fx: { currency: fxp.currency, rate: Number(fxp.rate) } }); id = so.id; held = so.status === 'On credit hold'
       audit(dd, user.id, so.id, so.no, direct ? 'Created for a direct invoice' : 'Created', salesmanName(dd, so.salesmanId) ? `Salesman ${salesmanName(dd, so.salesmanId)}` : undefined)
-      if (direct && !held) { const inv = deliverSO(dd, so.id, invDate); invId = inv.id; invNo = inv.no; if (saleType === 'cash') { inv.saleType = 'cash'; inv.dueDate = inv.date } audit(dd, user.id, inv.id, inv.no, 'Direct sales invoice', `${so.no} delivered in the same step`) }
+      if (direct && !held) { const inv = deliverSO(dd, so.id, invDate); invId = inv.id; invNo = inv.no; if (saleType === 'cash') { inv.saleType = 'cash'; inv.dueDate = inv.date; if (sale.body) receiveFromCustomer(dd, { customerId, amount: Math.min(sale.body.amount, invoiceBalance(inv)), bankAccount: sale.body.bankAccount, date: invDate, ref: sale.body.reference, invoiceIds: [inv.id], method: sale.body.method }) } audit(dd, user.id, inv.id, inv.no, 'Direct sales invoice', `${so.no} delivered in the same step`) }
     }, () => held ? (direct ? 'Over the credit controls: saved as a sales order on credit hold. Deliver it once Finance releases it.' : 'Sales order saved on credit hold. Finance has been asked to release it.') : direct ? `Sales invoice ${invNo} raised. Stock issued and the sale posted.` : 'Sales order confirmed. Stock is reserved until delivery.')
     if (ok) openDrawer(invId ? { kind: 'invoice', id: invId } : { kind: 'so', id }, true)
   }
@@ -1114,8 +1118,8 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines
       r => r.waiting ? (r.id ? `${quote.no} accepted. Sales order ${r.docNo} saved as draft. ${r.waiting}` : `${quote.no} is not accepted yet. ${r.waiting}`) : r.held ? `${quote.no} accepted. Sales order ${r.docNo} saved on credit hold: ${r.held} Finance or the Owner can release it from the order.` : `${quote.no} accepted. Sales order ${r.docNo} confirmed with the quoted lines${changedFromQuote() ? ', as you changed them' : ''}. The quotation itself is unchanged.`)
       .then(async r => { if (r && !r.id) openDrawer({ kind: 'quote', id: quote.id }, true); else if (r) { await att.uploadTo('sales_order', r.id); openDrawer({ kind: 'so', id: r.id }, true) } })
     // PROfix save concept (BR-104 stage 3): Save keeps the invoice as a draft; Submit posts it (and issues the stock)
-    if (direct) return void serverAct(() => asDraft({ docType: 'invoice', form: { customerId, salesmanId, invDate, saleType, wh, lines, discount, roundOff, riskReason, fxp, cc, adv: adv.form }, summary: { party: d.customers.find(c => c.id === customerId)?.name ?? '', amount: invTotalForDraft(), date: invDate, text: lines.filter(l => l.sku).map(l => `${l.qty} × ${l.sku}`).join(', ') }, edit: postingDraft, files: id => att.uploadTo('posting_draft', id) },
-      () => directInvoiceOnServer({ customerId, wh, date: invDate, lines: serverLines(), docDisc, roundOff: ro, riskReason: reason, salesmanId: salesmanId || undefined, fx: saveFx, saleType, costCentre: cc || undefined, advances: adv.body })), r => r.delivery || !lines.some(l => { const k = idx.items.get(l.sku)?.kind; return k !== 'service' && k !== 'nonstock' }) ? `Sales invoice ${r.docNo} raised. ${r.delivery ? 'Stock issued and the sale posted.' : 'The sale is posted.'}` : `Sales invoice ${r.docNo} raised and the sale posted. The goods are still in the warehouse: the warehouse sends the delivery note when they go out.`)
+    if (direct) return void serverAct(() => asDraft({ docType: 'invoice', form: { customerId, salesmanId, invDate, saleType, wh, lines, discount, roundOff, riskReason, fxp, cc, adv: adv.form, pay: sale.form }, summary: { party: d.customers.find(c => c.id === customerId)?.name ?? '', amount: invTotalForDraft(), date: invDate, text: lines.filter(l => l.sku).map(l => `${l.qty} × ${l.sku}`).join(', ') }, edit: postingDraft, files: id => att.uploadTo('posting_draft', id) },
+      () => directInvoiceOnServer({ customerId, wh, date: invDate, lines: serverLines(), docDisc, roundOff: ro, riskReason: reason, salesmanId: salesmanId || undefined, fx: saveFx, saleType, payment: sale.body, costCentre: cc || undefined, advances: adv.body })), r => r.delivery || !lines.some(l => { const k = idx.items.get(l.sku)?.kind; return k !== 'service' && k !== 'nonstock' }) ? `Sales invoice ${r.docNo} raised. ${r.delivery ? 'Stock issued and the sale posted.' : 'The sale is posted.'}` : `Sales invoice ${r.docNo} raised and the sale posted. The goods are still in the warehouse: the warehouse sends the delivery note when they go out.`)
       .then(async r => { if (r) { await att.uploadTo('sales_invoice', r.id); openDrawer({ kind: 'invoice', id: r.id }, true) } })
     if (draft) return void serverAct(() => salesOrderOnServer({ customerId, wh, date: today(), lines: serverLines(), docDisc, roundOff: ro, salesmanId: salesmanId || undefined, fx: saveFx, customerRef: lpo, costCentre: cc || undefined, draft: true, buyShort: buying.body }),
       r => boughtText(r.bought, draftSaved(r, `Sales order ${r.so.docNo}`, `Sales order ${r.so.docNo} saved as a draft. Submit it from the order when it is ready.`, `Sales order ${r.so.docNo} saved and confirmed.`))).then(async r => { if (r) { if (reason) sessionStorage.setItem(`so-risk-${r.so.id}`, reason); await att.uploadTo('sales_order', r.so.id); openDrawer({ kind: 'so', id: r.so.id }, true) } })
@@ -1166,7 +1170,7 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines
         {!missing.length && !stopped && shortWhy && <span className="small neg save-missing foot-reason" title={shortWhy} data-testid="save-short">{shortWhy} <button type="button" className="link small" onClick={() => jumpToLine(shortLines[0]!.sku)} data-testid="save-short-jump">{tx('Go to the line')}</button></span>}
         {!missing.length && !stopped && !shortWhy && zeroWarn && <span className="small warn-text save-missing foot-reason" role="status" data-testid="save-zero-price">{tf(zeroWarn.key, zeroWarn.vars)}</span>}
         {!missing.length && !stopped && !shortWhy && buying.gap && <span className="small neg save-missing foot-reason" role="status" data-testid="save-buy-gap">{buying.gap}</span>}
-        <Btn perm={postingDraft?.amend ? undefined : ['sales', 'create']} variant="primary" disabled={missing.length > 0 || shortLines.length > 0 || !!adv.gap || !!buying.gap || stopped} title={missing.length ? tf('Add {what} first', { what: missingText }) : stopped ? tx('This customer is frozen. Unlock them first.') : shortWhy || adv.gap || buying.gap || undefined} onClick={post} data-testid={direct ? 'inv-save' : amendSo ? 'so-amend-save' : 'so-save'}>{direct ? (server ? 'Save' : 'Post sales invoice') : amendSo ? (amendSo.status === 'Draft' ? 'Save changes' : 'Save changes and confirm') : server ? 'Save' : 'Confirm sales order'}</Btn>
+        <Btn perm={postingDraft?.amend ? undefined : ['sales', 'create']} variant="primary" disabled={missing.length > 0 || shortLines.length > 0 || !!adv.gap || !!sale.gap || !!buying.gap || stopped} title={missing.length ? tf('Add {what} first', { what: missingText }) : stopped ? tx('This customer is frozen. Unlock them first.') : shortWhy || adv.gap || sale.gap || buying.gap || undefined} onClick={post} data-testid={direct ? 'inv-save' : amendSo ? 'so-amend-save' : 'so-save'}>{direct ? (server ? 'Save' : 'Post sales invoice') : amendSo ? (amendSo.status === 'Draft' ? 'Save changes' : 'Save changes and confirm') : server ? 'Save' : 'Confirm sales order'}</Btn>
         {!server && !direct && !quote && !amendSo && <Btn perm={['sales', 'post']} icon={<FileText size={16} />} disabled={missing.length > 0} onClick={postAndInvoice} data-testid="so-save-invoice">{server ? 'Confirm, deliver and invoice' : 'Confirm and create invoice'}</Btn>}
         <span className="paper-foot-total" aria-hidden>{lines.length ? <>{tx('Total')} <b>{fmtAED((net + vatAmt + ro))}</b></> : null}</span>
       </Actions>}>
@@ -1228,7 +1232,7 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines
               {!direct && <><dt>{tx('Customer LPO no.')}</dt><dd><input value={lpo} maxLength={60} onChange={e => setLpo(e.target.value)} placeholder={tx('Optional')} aria-label={tAttr('Customer LPO number')} title={tAttr("The customer's own purchase order number. It prints on the order and goes on its invoices.")} data-testid="so-lpo" /></dd></>}
               <dt>{tx('Salesman')}</dt><dd><MasterSelect kind="salesman" noOpen value={salesmanId} onChange={setSalesman} testid="so-salesman" aria-label={tAttr('Salesman')} title={tAttr('From the customer; change it if someone else made the sale')}><option value="">{tx('Not tagged')}</option>{salesmenOf(d).filter(s => s.active || s.id === salesmanId).map(s => <option key={s.id} value={s.id}>{s.name}{s.area ? ` · ${s.area}` : ''}</option>)}</MasterSelect></dd>
               {server && <><dt>{tx('Cost centre')}</dt><dd><CostCentreField value={cc} onChange={setCc} fallback={saleCc(d, customerId, salesmanId)} testid="so-cc" items={lines} onItems={setLines} /></dd></>}
-              {direct && <><dt>{tx('Sale type')}</dt><dd><select value={saleType} onChange={e => setSaleType(e.target.value === 'cash' ? 'cash' : 'credit')} data-testid="inv-sale-type" aria-label={tAttr('Sale type')} title={tAttr("Cash: due today, and tracked on Cash Sales Collection until the money is in. Credit: due after the customer's credit days.")}><option value="credit">{cust ? tf('Credit sale ({n} days)', { n: cust.creditDays }) : tx('Credit sale')}</option><option value="cash">{tx('Cash sale (due today)')}</option></select></dd></>}
+              {direct && <><dt>{tx('Sale type')}</dt><dd><select value={saleType} onChange={e => sale.setSaleType(e.target.value === 'cash' ? 'cash' : 'credit')} data-testid="inv-sale-type" aria-label={tAttr('Sale type')} title={tAttr("Cash: due today and paid on this screen. Not paid yet: tracked on Cash Sales Collection until the money is in. Credit: due after the customer's credit days.")}><option value="credit">{cust ? tf('Credit sale ({n} days)', { n: cust.creditDays }) : tx('Credit sale')}</option><option value="cash">{tx('Cash sale (due today)')}</option></select></dd></>}
             </dl>
           </div>
         </div>
@@ -1265,6 +1269,7 @@ export function SONew({ direct, customerId: preCust0, fromQuote, amend, declines
           </div>
         </div>
         {adv.section}
+        {sale.section}
       </div>
     </Drawer>
   )
@@ -1399,7 +1404,7 @@ export function SOView({ id, draft }: { id: string; draft?: DraftEdit }) {
     const going = all ? shown.map(l => ({ lineNo: l.lineNo, qty: l.qty, ...(l.batches ? { batches: l.batches } : {}) })) : byLine && fromBatches(byLine, review)
     const inv: InvEditForm | undefined = withDelivery ? undefined : { qty: Object.fromEntries((flow?.lines ?? []).filter(l => l.toInvoice > 0).map(l => [l.lineNo, String(byLine?.find(x => x.lineNo === l.lineNo)?.qty ?? 0)])) }
     return serverAct(() => asDraft({ docType: 'invoice', form: { ...keepSo, mode: withDelivery ? 'both' : 'inv', review, inv, shown }, summary: sumOf(shown, true), edit: draft, over: !draft },
-      () => invoiceSOOnServer(so.id, today(), going, withDelivery, review?.advances, all)), r => withDelivery
+      () => invoiceSOOnServer(so.id, today(), going, withDelivery, review?.advances, all, review?.terms)), r => withDelivery
       ? (r.delivery ? `Delivered and invoiced: ${r.docNo} with delivery note ${r.delivery.docNo}. Stock issued from ${idx.whs.get(so.wh)?.name}.` : `Tax invoice ${r.docNo} raised.`)
       : invoicedToast(r))
       .then(r => { if (r && !withDelivery) openDrawer({ kind: 'invoice', id: r.id }); return !!r })

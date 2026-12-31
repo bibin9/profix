@@ -19,21 +19,26 @@ import { costRestricted } from '../../lib/costAccess'
 import type { Index } from '../../lib/engine'
 import { t as tr } from '../../lib/i18n'
 import { avgCostAsOf, invoiceBalance, key, lowStock, stockAsOf, whInScope } from '../../lib/engine'
-import { addDays, daysBetween, monthLabel, round2 } from '../../lib/util'
+import { addDays, daysBetween, fmtRange, monthLabel, round2 } from '../../lib/util'
+import { customDates, isCustomPeriod, type CustomPeriod } from '../../lib/customPeriod'
 import { comparePeriod, marginOf, monthsBetween, presets, profitLines, total, type ProfitLine } from '../mis/profit'
 
 /* ---------- periods ---------- */
-export type HomePeriod = '30d' | 'mtd' | 'last-month' | 'qtd' | 'ytd' | '90d' | '12m'
+export type HomePeriod = '30d' | 'mtd' | 'last-month' | 'qtd' | 'ytd' | '90d' | '12m' | CustomPeriod
 export const HOME_PERIODS: { id: HomePeriod; label: string }[] = [
   { id: '30d', label: 'Last 30 days' }, { id: 'mtd', label: 'This month' }, { id: 'last-month', label: 'Last month' }, { id: 'qtd', label: 'This quarter' },
   { id: 'ytd', label: 'Year to date' }, { id: '90d', label: 'Last 90 days' }, { id: '12m', label: 'Last 12 months' },
 ]
 export interface Range { id: HomePeriod; from: string; to: string; label: string }
 export function periodRange(id: HomePeriod, today: string): Range {
+  const own = customDates(id)
+  if (own) return { id, ...own, label: fmtRange(own.from, own.to) }
   if (id === '30d') return { id, from: addDays(today, -29), to: today, label: 'Last 30 days' }
   const p = presets(today).find(x => x.id === id) ?? presets(today).find(x => x.id === 'mtd')!
   return { id, from: p.from, to: p.to, label: HOME_PERIODS.find(x => x.id === id)?.label ?? p.label }
 }
+/** The same period on the MIS reports, which know '30d' and any two dates as custom dates. */
+export const misPreset = (id: HomePeriod) => (id === '30d' || isCustomPeriod(id) ? 'custom' : id)
 /** The comparison: the same number of days just before (as the MIS reports' "previous period"). */
 export const previousRange = (r: Range) => comparePeriod(r, 'previous')!
 

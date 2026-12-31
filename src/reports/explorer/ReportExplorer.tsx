@@ -3,18 +3,19 @@
    screen with its filters, drawn as a plain report (explorer.css leaves out its cards, charts and buttons). Preview shows
    it on paper and saves it as PDF, Excel, CSV or HTML. The folders slide away and come back without closing the report. */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Eye, FileText, MessageCircle, PanelLeftClose, PanelLeftOpen, Search, X } from 'lucide-react'
+import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Eye, FileText, MessageCircle, PanelLeftClose, PanelLeftOpen, Printer, Search, X } from 'lucide-react'
 import { AtScreen, useApp, type Route } from '../../lib/store'
 import { isRtl, t, tAttr } from '../../lib/i18n'
-import { cx, fmtDate, fmtRange } from '../../lib/util'
+import { cx } from '../../lib/util'
 import { ls } from '../../lib/tenants'
 import { holdAddress, replaceScreen } from '../../lib/backTrail'
 import { FS_TAB_KEY, insideOf } from '../../lib/oneHome'
 import { findReports } from '../../lib/reportSearch'
-import { readReport, type ShareReport } from '../../lib/share'
+import type { ShareReport } from '../../lib/share'
+import { readPage } from './readPage'
 import { ALL_FORMATS, usePageExportOverride, type ExportFormat } from '../../lib/exportActions'
 import { ExportMenu } from '../../components/ExportMenu'
-import { FullViewButton } from '../../components/FullView'
+import { FullViewButton, useFullView } from '../../components/FullView'
 import { Btn, EmptyState } from '../../components/ui'
 import { useMedia } from '../../Shell'
 import { useSlide } from '../../components/Slide'
@@ -76,8 +77,11 @@ export function ReportExplorer({ draw }: { draw: (route: Route) => ReactNode }) 
   const side = useSlide('profix.explorer.folders')
   // a phone opens on the folders, and on the report once one is chosen
   const [drawer, setDrawer] = useState(!report)
-  const away = phone ? !drawer : side.off
-  const hide = () => (phone ? setDrawer(false) : side.slide(true)), show = () => (phone ? setDrawer(true) : side.slide(false))
+  // full screen: the report has the whole window; its Reports button brings the folders back beside it
+  const full = useFullView(), [beside, setBeside] = useState(false)
+  useEffect(() => { if (!full) setBeside(false) }, [full])
+  const away = phone ? !drawer : full && report ? !beside : side.off
+  const hide = () => (phone ? setDrawer(false) : full ? setBeside(false) : side.slide(true)), show = () => (phone ? setDrawer(true) : full ? setBeside(true) : side.slide(false))
 
   // the report's own screen keeps its tab in the address; here the address stays the Explorer's
   useLayoutEffect(() => holdAddress(HOME), [])
@@ -161,26 +165,11 @@ export function ReportExplorer({ draw }: { draw: (route: Route) => ReactNode }) 
   }, [report?.id])
   const own = usePageExportOverride()
   const read = useCallback((): ShareReport => {
-    // a list shown 50 rows at a time gives every row, as when it prints
-    window.dispatchEvent(new Event('beforeprint'))
-    try {
-      const root = pane.current!, tab = root.querySelector('.fs-tabs [aria-selected=true]')?.textContent?.trim()
-      // a report in tabs is named with the tab it shows: Financial Statements · Trial Balance
-      const name = [report ? t(report.name) : '', tab && tab !== t('All') ? tab : ''].filter(Boolean).join(' · ')
-      const said = [...root.querySelectorAll('.print-header > div')].map(x => x.textContent?.trim() ?? '')
-      // the report says its own period and filters where it keeps them; otherwise they are read off its dates
-      let line = own?.read?.().subtitle || said.find(x => x && !/^Printed|prepared in PROfix/i.test(x) && !x.includes('TRN ')) || ''
-      line = line.split(' · ').filter(x => !/^printed /i.test(x)).join(' · ')
-      if (!line) {
-        const d = [...root.querySelectorAll<HTMLInputElement>('input[type=date]')].filter(x => x.offsetParent && x.value).slice(0, 2).map(x => x.value)
-        line = [d.length === 2 ? fmtRange(d[0]!, d[1]!) : d[0] ? fmtDate(d[0]) : '', prefs.branch === 'all' ? t('All branches') : idx.branches.get(prefs.branch)?.name ?? ''].filter(Boolean).join(' · ')
-      }
-      const r = readReport(root, name, line, idx.data.company.legalName)
-      return { ...r, tables: r.tables.map((x, i) => i || r.tables.length > 1 ? x : { ...x, caption: name }) }
-    } finally { window.dispatchEvent(new Event('afterprint')) }
+    const r = readPage(pane.current!, { name: report ? t(report.name) : '', said: own?.subtitle || own?.read?.().subtitle, branch: prefs.branch === 'all' ? t('All branches') : idx.branches.get(prefs.branch)?.name ?? '', company: idx.data.company.legalName })
+    return own?.paper?.(r) ?? r
   }, [own, report, prefs.branch, idx])
   const [preview, setPreview] = useState<ShareReport | null>(null)
-  const { save, busy, wa } = useSaveReport()
+  const { save, busy, wa, print } = useSaveReport()
   const [sending, setSending] = useState<WaReport | null>(null)
   const withRows = (go: (r: ShareReport) => void) => {
     const r = read()
@@ -219,15 +208,16 @@ export function ReportExplorer({ draw }: { draw: (route: Route) => ReactNode }) 
         {report && <span className="xp-own" ref={setBar} data-testid="xp-own" />}
         {report && <div className="xp-acts">
           <Btn variant="primary" icon={<Eye size={16} />} onClick={() => withRows(setPreview)} data-testid="xp-preview">{t('Preview')}</Btn>
+          <Btn icon={<Printer size={16} />} onClick={() => withRows(print)} title={tAttr('Print')} aria-label={t('Print')} data-testid="xp-print-now">{t('Print')}</Btn>
           <ExportMenu formats={formats} onPick={f => withRows(r => void save(f, r))} testid="xp-export" />
           {can('reports', 'export') && <Btn className="btn-wa" icon={<MessageCircle size={16} />} onClick={() => withRows(r => setSending(wa(r)))} title={tAttr('Send on WhatsApp')} aria-label="WhatsApp" data-testid="xp-whatsapp">WhatsApp</Btn>}
-          <FullViewButton testid="xp-full" /></div>}
+          <FullViewButton testid="xp-full" said /></div>}
       </header>}
       {busy && <p className="xp-busy" role="status">{t('Making the PDF…')}</p>}
       {report ? <div className="xp-sheet" ref={pane} data-testid="xp-sheet"><ExplorerHostCtx.Provider value={host}><Sheet key={`${report.id}:${turn}`} r={report} draw={draw} asked={handed?.id === report.id ? handed.patch : undefined} /></ExplorerHostCtx.Provider></div>
         : <EmptyState art="search" title={id ? 'No access' : 'Choose a report'}>{t(id ? 'This report is not open to your role, or is no longer there. Choose another from the folders.' : 'Open a folder and choose a report. It fills this side of the page, ready to preview, print or export.')}</EmptyState>}
     </section>
-    {preview && report && <ReportPreview r={preview} formats={formats} onWhatsApp={can('reports', 'export') ? () => setSending(wa(preview)) : undefined} onClose={() => setPreview(null)} />}
+    {preview && report && <ReportPreview r={preview} formats={formats} onWhatsApp={can('reports', 'export') ? r => setSending(wa(r)) : undefined} onClose={() => setPreview(null)} />}
     {sending && <ReportWaPopup of={sending} onClose={() => setSending(null)} />}
   </div>
 }

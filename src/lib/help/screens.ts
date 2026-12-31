@@ -17,14 +17,16 @@ export interface ScreenHelp { purpose: string; steps: { title: string; clicks: C
 const reportSteps = (extra: Click[] = []): ScreenHelp['steps'] => [
   { title: 'Read the report', clicks: [
     { do: 'Choose Branch and Warehouse at the top to narrow it to one location, or keep "All branches".' },
-    { do: 'Set the date range or "as of" date if the report has one.' },
+    { do: 'Set the date range or "as of" date if the report has one. Period has quick ranges; choose Custom dates for any From and To.' },
     { do: 'Click a column heading to sort by it. Click a code (such as LED-12 or INV-0005) to open that record.' },
     ...extra,
   ] },
   { title: 'Save, export or print', clicks: [
     { do: 'Click Columns to choose which columns show.' },
     { do: 'Click Save view to keep these filters under a name; it appears in the Reports menu under Saved views.' },
-    { do: 'Click Export and choose Excel, PDF, CSV or HTML, or Print to print it.' },
+    { do: 'Click Preview, above the page, to see the report on paper. Columns there leaves out the columns you do not need.', see: 'Each record is on one row. Empty columns are left out already, and a wide report turns the page sideways.' },
+    { do: 'Click Print to print it, or Export and choose Excel, PDF, CSV or HTML.' },
+    { do: 'Click Full screen to give the report the whole window. Exit full screen, or Esc, brings the menus back.' },
   ] },
   { title: 'Send it by email', clicks: [
     { do: 'Click Email, above the page.' },
@@ -73,12 +75,12 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     ] },
     { title: 'Apply it to an invoice', clicks: [
       { do: 'Open the advance. The customer\'s unpaid invoices are listed with the amount you can apply.' },
-      { do: 'Change the amount if needed and click Apply.', see: 'The invoice is paid by that much, and the advance shows what is left.' },
+      { do: 'Change the amount if needed and click Allocate.', see: 'The invoice is paid by that much, and the advance shows what is left.' },
     ] },
     { title: 'Refund what is left', clicks: [
       { do: 'If the order is cancelled, open the advance, enter the amount to refund and the bank, and click Refund.', see: 'The bank goes down and the advance is closed.' },
     ] },
-  ], mistakes: ['Booking an advance as a normal receipt against no invoice: it then shows as an unexplained credit. Use this screen so it stays a liability until invoiced.'], terms: ['Customer advance', 'Liability'], flows: [] },
+  ], mistakes: ['Looking for money taken on account under Customer Receipts only: the part no invoice has used is listed here too, and stays a liability until you set it against an invoice.'], terms: ['Customer advance', 'Liability'], flows: [] },
   'finance:bank-rules': { purpose: 'Rules that book repeating bank lines for you. A rule says: when a bank statement line contains these words (for example DEWA or ENOC), and money goes out (or comes in), book it to this account with or without VAT. In Bank & Cash, lines that match a rule show "Book by rule" and are booked with one click, or with all the sure matches at once.', steps: [
     { title: 'Add a rule', clicks: [
       { do: 'Click New rule. Name it, and type the words to look for in the bank narrative, separated by commas (for example DEWA, DUBAI ELECTRICITY).' },
@@ -170,6 +172,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     { title: 'Use Home', clicks: [
       { do: 'Type in the search box to find an item, customer, supplier or document, and pick it to open it.' },
       { do: 'Choose a branch at the top to see just that branch.', see: 'Every number on the board changes to that branch. You only see the branches you are allowed.' },
+      { do: 'Choose the Period beside the branch, or Custom dates and your own From and To.', see: 'Your choice is kept for the next time you sign in.' },
       { do: 'Click a number on the board to open the report or list behind it.' },
       { do: 'Leave it open to watch the day.', see: 'New sales, receipts and stock movements posted by anyone show by themselves within a minute.' },
       { do: 'Click a big button to go straight to that screen. The buttons show only screens your role can open.' },
@@ -178,7 +181,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   ], flows: ['low-stock'] },
   'reports:insights': { purpose: 'The owner\'s view of the business: sales, margin, money owed both ways, stock and what needs attention, compared with the period before.', steps: [
     { title: 'Read the page', clicks: [
-      { do: 'Pick Last 30 days, Last 90 days or Year to date at the top right.', see: 'Every figure and the green or red change against the previous period update.' },
+      { do: 'Pick Last 30 days, Last 90 days, Year to date or Custom dates at the top right.', see: 'Every figure and the green or red change against the previous period update.' },
       { do: 'Read "Needs attention" on the right first: overdue customers, low stock, late purchase orders and more. Click a line to go straight to it.' },
       { do: 'Click any figure, bar or branch to open the report behind it.' },
     ] },
@@ -260,7 +263,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     ] },
     { title: 'Save and share', clicks: [
       { do: 'Click Save, give it a name, and choose Everyone in the company or Only me.', see: 'Report Library opens on Saved reports, with your report in the folder you chose. It is there for everyone, or only in your login.' },
-      { do: 'Click Export and choose Excel, PDF, CSV or HTML, or click Print.' },
+      { do: 'Above the page, click Preview to see it on paper, Print to print it, or Export and choose Excel, PDF, CSV or HTML.' },
       { do: 'Click Email or WhatsApp above the page to send it.' },
     ] },
   ] },
@@ -277,14 +280,14 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Click Back to report.', see: 'The report is as you left it, with the same dates and filters.' },
     ] },
     { title: 'Share or change it', clicks: [
-      { do: 'Click Export and choose Excel, PDF, CSV or HTML, or click Print.' },
+      { do: 'Above the page, click Preview to see it on paper, Print to print it, or Export and choose Excel, PDF, CSV or HTML.' },
       { do: 'Click Customise to open it in the report builder, add columns such as colour, size, substance or customer slab, and save it for the company.' },
     ] },
   ], terms: ['Transaction mode', 'POS'] },
   'reports:my-dashboards': { purpose: 'Your own dashboards. Each widget shows one figure, trend, bar chart, share or top list from the books, for the period and branch you choose. Saved for you, for this company, in this browser.', steps: [
     { title: 'Make a dashboard', clicks: [
       { do: 'Click New dashboard, give it a name and pick a template (Sales overview, Profitability, Cash and receivables, Inventory) or Blank.', see: 'The dashboard opens with the template widgets, or empty.' },
-      { do: 'Click Edit dashboard, then Add widget.', see: 'A side panel with what to show, how to show it, the period, size and colour, and a live preview.' },
+      { do: 'Click Edit dashboard, then Add widget.', see: 'A side panel with what to show, how to show it, the period (or Custom dates), size and colour, and a live preview.' },
       { do: 'Click Add to dashboard.', see: 'The widget is added at the end.' },
     ] },
     { title: 'Arrange and colour', clicks: [
@@ -302,8 +305,13 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     ] },
     { title: 'Preview and export', clicks: [
       { do: 'Set the filters, then click Preview.', see: 'The report as it will print, with your company name, the period and the total.' },
-      { do: 'Click PDF, Excel, CSV, HTML or Print at the bottom.', see: 'The file is saved to your device, or the print window opens.' },
-      { do: 'Or click Export and pick a format, without the preview.' },
+      { do: 'Click Columns to leave a column out or bring one back.', see: 'Empty columns are left out already. Your choice is kept for this report, for its PDF and its print.' },
+      { do: 'Click PDF, Excel, CSV, HTML or Print at the bottom.', see: 'The file is saved to your device, or the print window opens. A wide report turns the page sideways, one record to a row.' },
+      { do: 'Or click Print, or Export and pick a format, without the preview.' },
+    ] },
+    { title: 'Full screen', clicks: [
+      { do: 'Click Full screen, above the report.', see: 'The menus and the folders fold away and the report takes the whole window. Reports brings the folders back.' },
+      { do: 'Click Exit full screen, or press Esc, to go back.' },
     ] },
     { title: 'Send it on WhatsApp', clicks: [
       { do: 'Click WhatsApp, beside Export or in the preview.', see: 'A short message with the report ready as a PDF.' },
@@ -330,7 +338,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     ] },
     { title: 'Go deeper', clicks: [
       { do: 'Click a branch bar, a balance card or an item under Needs attention.', see: 'The report behind it opens, with the same period.' },
-      { do: 'Click Export or Print.', see: 'Every figure, with the period, branch and definitions.' },
+      { do: 'Click Preview, Export or Print, above the page.', see: 'Every figure, with the period, branch and definitions.' },
     ] },
   ], tips: ['A figure the books cannot support shows Not available, never zero.', 'It needs view access to Finance.'] },
   'reports:profitability': { purpose: 'Every profitability report in one workspace: profit and loss, branch, item, category, brand, customer, salesperson, channel, invoice, discount, returns, below-cost sales, project, inventory economics, concentration, margin erosion, the profit bridge and what-if scenarios.', steps: [
@@ -358,7 +366,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Customer base lists every customer as New, Returning, Slipping or Dormant, with their ABC class. Click a customer to open their card.' },
     ] },
     { title: 'Share or change it', clicks: [
-      { do: 'Click Export and choose Excel, PDF, CSV or HTML, or click Print.' },
+      { do: 'Above the page, click Preview to see it on paper, Print to print it, or Export and choose Excel, PDF, CSV or HTML.' },
       { do: 'Click Open in report builder to change the columns, group by something else, add a chart and save it for the company.' },
     ] },
   ], terms: ['Sales target', 'ABC class', 'Gross margin'] },
@@ -564,12 +572,12 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     ] },
     { title: 'Recover it from their bills', clicks: [
       { do: 'When their bill is booked, open the advance. Their open bills are listed with the amount to recover worked out.' },
-      { do: 'Check the amount and click Recover.', see: 'The bill needs that much less cash, and the advance shows what is left to recover.' },
+      { do: 'Check the amount and click Allocate.', see: 'The bill needs that much less cash, and the advance shows what is left to recover.' },
       { do: 'Pay the rest of the bill as usual from Supplier Payments.' },
     ] },
   ], mistakes: ['Paying the full bill before recovering the advance: the supplier is then paid twice. Recover first, then pay what is left.', 'Recovering 100% from a progress bill when the contract says 20%: the subcontractor runs short of cash and the account no longer matches the contract.'], flows: ['advance'], terms: ['Supplier advance', 'Advance recovery'] },
   'procurement:scorecards': { purpose: 'Each supplier scored out of 100: on time 40, quality 30, quantity filled 20 and price 10. Grades A to D help you pick suppliers.', steps: [
-    { title: 'Read the scores', clicks: [{ do: 'Click a supplier to see their late orders, rejected goods and price history.' }] },
+    { title: 'Read the scores', clicks: [{ do: 'Choose the period at the top right, or Custom dates for your own From and To.' }, { do: 'Click a supplier to see their late orders, rejected goods and price history.' }] },
   ], terms: ['Supplier scorecard'] },
   // ---------- Sales ----------
   'sales:home': home('selling', ['quote-to-cash', 'quick-sale']),
@@ -622,6 +630,12 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Scan or type each item, then the quantity, unit price and any discount. Available stock, the last price they paid and the bottom price show under each line.' },
       { do: 'Click Save, then Submit on the draft.', see: 'Stock is issued, the tax invoice is posted with VAT, and it opens ready to print. Behind it a sales order and delivery note are made so every report stays the same.' },
       { do: 'If the customer is over the credit controls, it is saved as a sales order on credit hold instead; deliver it once Finance releases it.' },
+    ] },
+    { title: 'Make a cash sale', clicks: [
+      { do: 'On the new invoice, set Sale type to Cash sale.', see: 'A Payment section shows under the total, filled with the whole amount paid in cash.' },
+      { do: 'Choose Paid by: Cash, Card, Bank transfer or Cheque. Check Received into and the amount, and type a reference if there is one.', see: 'Received into follows how it was paid. A smaller amount leaves the rest to be paid on the invoice.' },
+      { do: 'If the money has not come yet, choose Not paid yet.', see: 'The invoice stays unpaid and is followed up on Cash Sales Collection.' },
+      { do: 'Click Save, then Submit on the draft.', see: 'The invoice and its receipt are recorded together, with the delivery note if you may send goods, and the invoice shows as paid.' },
     ] },
     { title: 'Collect payment', clicks: [
       { do: 'Click Receive payment to record money against one or several invoices of a customer, or open an invoice, click Receive payment, then Save and Submit.' },
@@ -838,7 +852,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     ] },
   ], terms: ['Profit & Loss (P&L)', 'Gross margin'] },
   'finance:financial-statements': { purpose: 'All the financial statements on one page: Trial Balance, Profit & Loss, Balance Sheet, Cash Flow, Profit & Loss by Cost Centre and Budget vs Actual, as tabs under the title.', steps: [
-    { title: 'Read them', clicks: [{ do: 'Click a tab to switch statement. The dates you pick carry over to the next tab, and the branch follows the top bar.' }, { do: 'Click a line to see the entries behind it in the General Ledger. Print or Export works on the tab you are on.' }] },
+    { title: 'Read them', clicks: [{ do: 'Click a tab to switch statement. The dates you pick carry over to the next tab, and the branch follows the top bar.' }, { do: 'Click a line to see the entries behind it in the General Ledger. Preview, Print and Export, above the page, work on the tab you are on.' }] },
   ], terms: ['Trial balance', 'Profit & Loss (P&L)', 'Balance sheet'] },
   'finance:balance-sheet': { purpose: 'What the company owns (assets) and owes (liabilities) on a date, and the owners\' share (equity). Switch Ledgers / Groups to see it by account group, with sub-group totals you can fold open.', steps: [
     { title: 'Read it', clicks: [{ do: 'Choose the date. Click a line to see the entries behind it.' }] },
@@ -883,18 +897,35 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     ] },
     CC_STEPS('the order\'s on a bill for a purchase order, else the item\'s, then the supplier\'s.'),
   ], flows: ['procure-to-pay', 'ai-bill'], terms: ['Purchase bill', 'Payables'] },
-  'finance:supplier-payments': { purpose: 'Payments you made to suppliers, allocated to the bills you tick, or to their oldest open bills first. You can type the amount to pay on each bill.', steps: [
+  'finance:supplier-payments': { purpose: 'Payments you made to suppliers, allocated to the bills you tick or to their oldest open bills first, or kept on account until a bill comes. You can type the amount to pay on each bill.', steps: [
     { title: 'Pay a supplier', clicks: [{ do: 'Click Pay supplier, choose the supplier and bank account, tick the bills (or type the amount for the oldest first) and click Save payment, then Submit on the draft.' }] },
-  ], flows: ['procure-to-pay'] },
+    { title: 'Pay on account, without a bill', clicks: [
+      { do: 'Click Pay supplier and choose the supplier and bank account. Click On account. When the supplier has no open bill, it is chosen for you.', see: 'The open bills are not touched. A note says the whole amount is kept on the supplier\'s account.' },
+      { do: 'Type the amount and the reference, click Save payment, then Submit on the draft.', see: 'The payment shows On account in the list, and the money is listed under Supplier Advances.' },
+    ] },
+    { title: 'Set it against bills later', clicks: [
+      { do: 'Open the payment and click Set against bills. The button shows only while some of the money is free.', see: 'The supplier\'s open bills are listed with the amount that can be used.' },
+      { do: 'Check the amount and click Allocate.', see: 'The bill is paid by that much. The payment shows how much was used and how much is free.' },
+    ] },
+  ], flows: ['procure-to-pay'], terms: ['Supplier advance'] },
   'finance:balances': { purpose: 'How much each customer owes in total and how much is overdue.', steps: [
     { title: 'Use it', clicks: [{ do: 'Sort by Overdue to see who to chase. Click a customer to open their record and invoices.' }] },
   ], terms: ['Receivables'] },
-  'finance:receipts': { purpose: 'Money received from customers against their invoices. One receipt can settle several invoices.', steps: [
+  'finance:receipts': { purpose: 'Money received from customers against their invoices, or on account when it is not for a particular invoice yet. One receipt can settle several invoices.', steps: [
     { title: 'Record a receipt', clicks: [
-      { do: 'Click New receipt.', see: 'The customer list shows only customers who owe money.' },
+      { do: 'Click New receipt.', see: 'Customers who owe money come first in the list.' },
       { do: 'Choose the customer and the bank or cash account it went into.', see: 'Their unpaid invoices are listed, oldest first, with the total owed.' },
       { do: 'Tick the invoices being paid, or leave all unticked to settle the oldest first. Type the amount (empty means everything ticked, or everything owed).' },
       { do: 'Add the transfer reference or cheque number and click Save receipt, then Submit on the draft.', see: 'The receipt (RCT) is posted: bank debited, receivables credited, and each invoice\'s balance drops.' },
+    ] },
+    { title: 'Receive money on account, without an invoice', clicks: [
+      { do: 'Click New receipt, choose the customer and the account it went into. Click On account. When the customer owes nothing, it is chosen for you.', see: 'Their open invoices are not touched. A note says the whole amount is kept on the customer\'s account.' },
+      { do: 'Type the amount and the reference, click Save receipt, then Submit on the draft.', see: 'The receipt shows On account in the list, and the money is listed under Customer Advances.' },
+    ] },
+    { title: 'Set it against invoices later', clicks: [
+      { do: 'Open the receipt and click Set against invoices. The button shows only while some of the money is free.', see: 'The customer\'s unpaid invoices are listed with the amount that can be used.' },
+      { do: 'Check the amount and click Allocate.', see: 'The invoice is paid by that much. The receipt shows how much was used and how much is free.' },
+      { do: 'Or choose it on the customer\'s next invoice, where the money held for them is offered.' },
     ] },
     { title: 'Find money received before the invoice', clicks: [{ do: 'Money taken before an invoice is a customer advance, not a receipt. When there are any, a line above this list says how much; click Open customer advances to see them.' }] },
     { title: 'Other ways in', clicks: [{ do: 'From a customer (Masters › Customers) click Receive payment, or from an invoice click Receive payment. Post-dated cheques go through Post-Dated Cheques.' }] },
@@ -1420,7 +1451,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     ] },
   ], terms: ['Salesman', 'Sales target'] },
   'sales:salesman-reports': report('Sales, gross margin, target achieved, collections, outstanding and overdue by salesman, by customer, by item and by month.', { extra: [{ do: 'Use the tabs for Summary, By customer, By item, By month or the invoice register. Pick one salesman to narrow it.' }], tips: ['Gross margin is net sales less the cost of the goods that went out, before returns. Sales whose goods have not gone out show as Not costed yet and stay out of the margin.'], terms: ['Salesman', 'Sales target'] }),
-  'sales:cash-collection': report('Every cash sale and how long its money took to come in. A cash sale is due the day it is made. It shows as collected on time, collected late (it took more than the allowed days) or not collected yet, with a summary by salesman so slow payers and slow collectors stand out.', { extra: [{ do: 'Pick the dates and, if you like, one salesman. Use Show to see only the sales still unpaid past the allowed days, or those collected late.' }, { do: 'Click a row to open the invoice and record the payment.' }, { do: 'An administrator can change the allowed days with Change next to the allowed days.' }], terms: ['Salesman'] }),
+  'sales:cash-collection': report('Every cash sale and how long its money took to come in. A cash sale is due the day it is made; one paid on its own invoice is collected at once. It shows as collected on time, collected late (it took more than the allowed days) or not collected yet, with a summary by salesman so slow payers and slow collectors stand out.', { extra: [{ do: 'Pick the dates and, if you like, one salesman. Use Show to see only the sales still unpaid past the allowed days, or those collected late.' }, { do: 'Click a row to open the invoice and record the payment.' }, { do: 'An administrator can change the allowed days with Change next to the allowed days.' }], terms: ['Salesman'] }),
   'sales:daily-sales': report('The day\'s sales and collections in one place: every sales invoice of the day, cash and credit apart, and every customer receipt, with totals by salesman and by the account the money went into. A salesperson sees their own sales.', { extra: [{ do: 'The dates start on today. Use the arrows to step a day back or forward, or pick From and To for a longer period.' }, { do: 'Click an invoice or a receipt to open it.' }], terms: ['Salesman'] }),
   'sales:pending-deliveries': report('Every confirmed sales order line whose goods have not all gone out yet, oldest first, with the stock on hand in the order\'s warehouse: ready to send, part in stock, waiting for stock, or on credit hold.', { extra: [{ do: 'Use the tiles or Show to see only the lines ready to send, and Customer for one customer.' }, { do: 'Click a line to open the sales order and deliver it.' }, { do: 'Lines waiting for stock are sourced (purchase order or transfer) from Inventory › Back Orders.' }] }),
   'sales:last-rates': report('The last price each customer paid for each item, the price before it and the change. The same rate shows on each new sales order line.', { extra: [{ do: 'Choose a customer and an item to see every rate they paid, newest first.' }] }),
@@ -1445,7 +1476,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   'finance:payables-ageing': report('What the company owes each supplier on a date, by days past the due date (not due, due today, 1–30, 31–60, 61–90, over 90), with the bills behind each figure.', { extra: [{ do: 'Choose the as-of date, supplier, branch, currency or age. Click a supplier to list its bills, click a bill to open it. Print, save as PDF or export CSV.' }] }),
   'finance:vat-transactions': report('Every document in the VAT figures of a period: output VAT, input VAT, 5% sales, 5% purchases, and credit and debit notes. The totals are the same as the VAT 201 return.', { extra: [{ do: 'Pick a tab: Summary, Output VAT, Input VAT, 5% sales, 5% purchases, Credit and debit notes or All transactions.' }, { do: 'On Summary, click a line to see its documents. On the other tabs, click a line to open the document.' }], tips: ['Reverse charge purchases are in both output and input, as in the return.', 'It needs view access to Finance and to every branch, like the VAT return.'] }),
   'finance:cancelled-invoices': report('Sales invoices that no longer stand: deleted, or credited in full by credit notes. It shows when, by whom and why.', { extra: [{ do: 'Click Deleted or Credited in full to see one kind only.' }, { do: 'Click an invoice credited in full to open it. The record of a deleted one is in Settings › Deleted Documents.' }] }),
-  'finance:payables-due': report('Supplier bills due today and overdue on a date, grouped by supplier with subtotals, ready to print or save as PDF for a payment run.', { extra: [{ do: 'Choose Due and overdue, Overdue only or All open, the date, supplier and branch. Print or PDF, or export CSV.' }] }),
+  'finance:payables-due': report('Supplier bills due today and overdue on a date, grouped by supplier with subtotals, ready to print or save as PDF for a payment run.', { extra: [{ do: 'Choose Due and overdue, Overdue only or All open, the date, supplier and branch. Preview, Print and Export are above the page.' }] }),
   'finance:cash-vat': report('From 1 Jan 2027 the VAT on a purchase paid in cash (or any way a bank cannot verify) may not be reclaimable when the purchase is over AED 100,000, or once cash purchases pass AED 1,000,000 in any 12 months in a row (Ministerial Decision No. 256 of 2026). This shows the cash total for the 12 months, the room left, the VAT at risk and the bills whose way of paying is not known yet. It warns only: VAT 201 figures do not change.', { extra: [{ do: 'Pick All bills, Cash, Needs a look or How paid not known. Click a bill to see how it is paid and set how the rest will be paid or its date of supply. Tick bills to set how they are paid in one go. Administrators change the limits in Settings, subject to FTA guidance.' }] }),
   'finance:purchase-register': report('Every supplier bill in a period with its order and goods receipt, gross, line and bill discounts, net, VAT, total and payment status. Purchase returns are shown negative.', { extra: [{ do: 'Choose the dates and any supplier, branch, currency, item, status or invoice number. Switch to Detail by line for each item, unit, quantity and rate.' }] }),
   'procurement:grn-register': report('Every goods receipt in a period with the supplier delivery note, the orders it received, the warehouse, quantities, value, batches and how much is billed.', { extra: [{ do: 'Choose the dates and any supplier, branch, warehouse, item, billing state, GRN or batch number. Switch to Detail by line for each order line, unit and batch.' }] }),

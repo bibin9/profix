@@ -4,6 +4,7 @@ import { Fragment, isValidElement, useEffect, useMemo, useRef, useState, type Re
 import { Pager, usePrinting } from './Pager'
 import { ArrowDown, ArrowUp, ChevronsUpDown, MoreHorizontal, Search } from 'lucide-react'
 import { DATE_PRESETS, presetRange, type DatePreset } from './dateRange'
+import { CustomDates } from './CustomDates'
 import { cx, isLongName, csvEscape, fmtAED, fmtDate, fmtQty, fmtRate, rateOut, round2 } from '../lib/util'
 import { useApp } from '../lib/store'
 import { ProfileLink } from './ProfileLink'
@@ -124,22 +125,25 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
   const setSort = onSort ?? setOwnSort
   const [q, setQ] = useState('')
   const [preset, setPreset] = useState<DatePreset>('All dates')
+  // 31 Dec: Custom, with its own From and To; it opens on the dates of the choice before it
+  const [own, setOwn] = useState(() => presetRange('This month')!)
+  const pickPreset = (p: DatePreset) => { if (p === 'Custom') setOwn(presetRange(preset) ?? (preset === 'Custom' ? own : presetRange('This month')!)); setPreset(p) }
   const dateCol = tools ? cols.find(c => c.type === 'date')?.key : undefined
   const filtered = useMemo(() => {
     if (!tools) return rows
-    const range = presetRange(preset), matches = rowMatcher(cols, q)
+    const range = preset === 'Custom' ? own : presetRange(preset), matches = rowMatcher(cols, q)
     return rows.filter(r => {
       if (range && dateCol) { const v = String(r[dateCol] ?? '').slice(0, 10); if (!v || v < range.from || v > range.to) return false }
       return matches(r)
     })
-  }, [rows, cols, tools, q, preset, dateCol])
+  }, [rows, cols, tools, q, preset, own, dateCol])
   // round 7: a record just created from a master's New form comes first, on the first page, and flashes once
   const fresh = useJustCreated(rows)
   const sorted = useMemo(() => pinFirst(sortRows(filtered, cols, effSort), fresh), [filtered, cols, effSort, fresh])
   const narrowed = tools && (q.trim() !== '' || preset !== 'All dates')
   // tell the page what the search matched only when that changes (the page re-renders on it, and its columns are rebuilt
   // each render, so the sorted rows are a new array each time even when they hold the same rows)
-  const matchKey = narrowed ? `${q.trim()}|${preset}|${sorted.length}|${sorted.map(r => r._id).join(',')}` : ''
+  const matchKey = narrowed ? `${q.trim()}|${preset === 'Custom' ? `${own.from}~${own.to}` : preset}|${sorted.length}|${sorted.map(r => r._id).join(',')}` : ''
   const lastMatch = useRef<string | null>(null)
   useEffect(() => {
     if (!onMatch || lastMatch.current === matchKey) return
@@ -258,7 +262,8 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
   return (
     <>{tools && <div className="dt-tools" data-testid="dt-tools">
       <label className="list-search"><Search size={15} aria-hidden /><input value={q} onChange={e => setQ(e.target.value)} placeholder={t('Filter this list…')} aria-label={caption ? `${t('Filter')} ${t(caption)}` : t('Filter this list…')} data-testid="dt-search" /></label>
-      {dateCol && <select value={preset} onChange={e => setPreset(e.target.value as DatePreset)} aria-label={t('Date range')} data-testid="dt-date">{DATE_PRESETS.filter(p => p !== 'Custom').map(p => <option key={p} value={p}>{t(p)}</option>)}</select>}
+      {dateCol && <select value={preset} onChange={e => pickPreset(e.target.value as DatePreset)} aria-label={t('Date range')} data-testid="dt-date">{DATE_PRESETS.map(p => <option key={p} value={p}>{t(p)}</option>)}</select>}
+      {dateCol && preset === 'Custom' && <CustomDates from={own.from} to={own.to} onChange={(from, to) => setOwn({ from, to })} testid="dt-custom" />}
       {searchScope ? <span className="muted small" data-testid="dt-scope" aria-live="polite">{narrowed ? `${tCount(sorted.length, 'matching row', 'matching rows')} ${t('of')} ${rows.length} · ${t('Search table only')}` : t('Search table only')}</span>
         : (q || preset !== 'All dates') && <span className="muted small">{sorted.length} {t('of')} {rows.length}</span>}
     </div>}

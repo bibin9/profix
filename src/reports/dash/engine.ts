@@ -8,14 +8,16 @@ import { STD_BOUNDS, lateBand, overdueLabels } from '../../lib/ageBuckets'
 import type { Index } from '../../lib/engine'
 import { invoiceBalance, key, lowStock, stockAsOf, stockLineValue, whInScope } from '../../lib/engine'
 import { cashPosition, entriesForBranch, journalFor, payablesFromBills } from '../../lib/accounting'
-import { addDays, daysBetween, monthLabel, round2, uid } from '../../lib/util'
+import { addDays, daysBetween, fmtRange, monthLabel, round2, uid } from '../../lib/util'
+import { customDates, isCustomPeriod, type CustomPeriod } from '../../lib/customPeriod'
 import { comparePeriod, filterLines, marginOf, presets, profitLines, type ProfitLine } from '../mis/profit'
 import { toneOf, type MetricTone } from '../rx/palette'
 
 export type MeasureId = 'net' | 'gp' | 'cost' | 'margin' | 'qty' | 'invoices' | 'customers' | 'ar' | 'ar-overdue' | 'ap' | 'cash' | 'stock' | 'low-stock'
 export type DimId = 'month' | 'customer' | 'item' | 'category' | 'brand' | 'branch' | 'salesman' | 'channel' | 'region' | 'age' | 'warehouse'
 export type VizId = 'kpi' | 'trend' | 'bar' | 'donut' | 'pie' | 'table'
-export type PeriodId = 'mtd' | 'last-month' | 'qtd' | 'ytd' | '90d' | '12m'
+const customPer = (p: PeriodId) => { const d = customDates(p); return d && { id: 'custom', ...d, label: fmtRange(d.from, d.to) } }
+export type PeriodId = 'mtd' | 'last-month' | 'qtd' | 'ytd' | '90d' | '12m' | CustomPeriod
 export type SizeId = 's' | 'm' | 'l'
 export type Access = 'sales' | 'finance' | 'inventory'
 
@@ -72,7 +74,7 @@ export function normalise(w: Widget): Widget {
   const viz = vizFor(m).includes(w.viz) ? w.viz : 'kpi'
   const dims = dimsFor(m, viz)
   const dim = dims.length ? (w.dim && dims.includes(w.dim) ? w.dim : dims[0]) : undefined
-  return { ...w, measure: m.id, viz, dim, period: PERIODS.some(p => p.id === w.period) ? w.period : 'ytd', size: (['s', 'm', 'l'] as SizeId[]).includes(w.size) ? w.size : viz === 'kpi' ? 's' : 'm', theme: w.theme || 'auto', top: Math.min(20, Math.max(3, w.top ?? 8)) }
+  return { ...w, measure: m.id, viz, dim, period: PERIODS.some(p => p.id === w.period) || isCustomPeriod(w.period) ? w.period : 'ytd', size: (['s', 'm', 'l'] as SizeId[]).includes(w.size) ? w.size : viz === 'kpi' ? 's' : 'm', theme: w.theme || 'auto', top: Math.min(20, Math.max(3, w.top ?? 8)) }
 }
 /** Pie and donut show parts of a whole: they get every group, and the chart groups the small ones as Others. */
 const PART_MAX = 500
@@ -114,7 +116,7 @@ export type Result =
   | { kind: 'series'; data: { name: string; value: number; key?: string }[]; more: number; missing?: string; applied?: Applied }
 export interface Cache { lines?: ProfitLine[]; je?: ReturnType<typeof journalFor> }
 
-export const periodOf = (p: PeriodId, today: string) => presets(today).find(x => x.id === p) ?? presets(today).find(x => x.id === 'ytd')!
+export const periodOf = (p: PeriodId, today: string) => customPer(p) ?? presets(today).find(x => x.id === p) ?? presets(today).find(x => x.id === 'ytd')!
 const monthEnd = (m: string) => { const [y, mo] = m.split('-').map(Number); return new Date(Date.UTC(y, mo, 0)).toISOString().slice(0, 10) }
 // in the reader's language, as every other chart's months (UX review 11 Dec, Arabic)
 const monthName = (m: string) => monthLabel(m)

@@ -581,6 +581,13 @@ export function OverpayBox({ excess, due, checked, onChange, testid }: { excess:
   </div>
 }
 
+/** What a receipt or payment is for: the open invoices or bills, or the party's account, to be set against invoices or bills later. */
+export function AgainstPick({ side, onAccount, onChange, noneOpen, testid }: { side: 'customer' | 'supplier'; onAccount: boolean; onChange: (v: boolean) => void; /** nothing is open: on account is the only choice */ noneOpen: boolean; testid: string }) {
+  const opt = (v: boolean, label: string) => <button type="button" role="radio" aria-checked={onAccount === v} className={onAccount === v ? 'on' : ''} disabled={!v && noneOpen} onClick={() => onChange(v)} data-testid={`${testid}-${v ? 'on-account' : 'against'}`}>{tr(label)}</button>
+  return <div className="against-pick"><div className="seg" role="radiogroup" aria-label={tr(side === 'customer' ? 'What the receipt is for' : 'What the payment is for')}>
+    {opt(false, side === 'customer' ? 'Against invoices' : 'Against bills')}{opt(true, 'On account')}</div></div>
+}
+
 /** An item on a transfer line: its code (it opens the item) and its name beside it, on one line like every other form
  *  (review 11 Dec: transfer lines showed only codes; client 26 Dec: lines get wider, not taller). */
 export function ItemCell({ sku, name }: { sku: string; name?: string }) {

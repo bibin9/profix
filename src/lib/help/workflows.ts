@@ -90,6 +90,7 @@ export const WORKFLOWS: Workflow[] = [
       { title: 'Receive payment', screen: 'finance:receipts', clicks: [
         { do: 'Click New receipt, choose the customer and the bank account.' },
         { do: 'Tick the invoices paid (or none for oldest first), type the amount and reference, and click Save receipt.', see: 'A draft receipt opens.' },
+        { do: 'Money that is not for an invoice yet: click On account. Later open the receipt and click Set against invoices.' },
         { do: 'Click Submit.', see: 'The invoices show Paid or Partly paid.' },
       ] },
     ] },
@@ -185,6 +186,7 @@ export const WORKFLOWS: Workflow[] = [
       { title: 'Pay the supplier', screen: 'finance:supplier-payments', clicks: [
         { do: 'Click Pay supplier, choose the supplier and the bank account.' },
         { do: 'Tick the bills to pay, or type the amount for the oldest first. Click Save payment.', see: 'A draft payment opens.' },
+        { do: 'Paying before a bill comes: click On account. Later open the payment and click Set against bills.' },
         { do: 'Click Submit.', see: 'The bills show Paid or Partly paid. Print the payment voucher.' },
       ] },
     ],
@@ -266,7 +268,8 @@ export const WORKFLOWS: Workflow[] = [
       { title: 'Several orders or delivery notes on one tax invoice (Sales, Finance, Owner)', screen: 'sales:invoices', clicks: [
         { do: 'Click New invoice and choose the customer (Finance: Sales Orders › Invoice several orders).', see: 'The note says how many orders are waiting to be invoiced.' },
         { do: 'Click Invoice pending orders together.', see: 'Each order shows its delivery note numbers and what is ready to invoice.' },
-        { do: 'Tick the orders, check Invoice now (lower it to invoice part), click Save, then Submit on the draft.', see: 'One tax invoice with VAT for all ticked orders.' },
+        { do: 'Tick the orders and check Invoice now (lower it to invoice part).', see: 'The total with VAT shows, with a Payment section under it.' },
+        { do: 'For a cash sale, set Sale type to Cash sale and choose Paid by. Click Save, then Submit on the draft.', see: 'One tax invoice with VAT for all ticked orders, with its receipt if it was paid.' },
       ] },
       { title: 'Bill and deliver in one step: goods not yet sent (Sales, Owner; not Finance)', screen: 'sales:invoices', clicks: [
         { do: 'In the same panel tick Also deliver goods not yet sent.', see: 'Orders with goods still in the warehouse are listed; the lines show "+2 not yet sent".' },
@@ -337,7 +340,7 @@ export const WORKFLOWS: Workflow[] = [
         { do: 'Book the supplier\'s bill as usual when it arrives.' },
       ] },
       { title: 'Recover, then pay the rest', screen: 'procurement:advances', clicks: [
-        { do: 'Open the advance and click Recover on the bill.', see: 'The bill needs that much less cash.' },
+        { do: 'Open the advance and click Allocate beside the bill.', see: 'The bill needs that much less cash.' },
         { do: 'Pay what is left from Supplier Payments.' },
       ] },
     ] },

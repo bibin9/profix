@@ -1,7 +1,7 @@
 import { SlideBar, SlideSide, useSlide } from '../components/Slide'
 import { DateSlicer } from '../components/DateSlicer'
 import { useEffect, useState } from 'react'
-import { AlertTriangle, Ban, BellRing, CalendarCheck, CheckCircle2, Lock, Mail, MessageCircle, Printer, Send, Unlock, Users, Wallet, Eye } from 'lucide-react'
+import { AlertTriangle, Ban, BellRing, CalendarCheck, CheckCircle2, Lock, Mail, MessageCircle, Send, Unlock, Users, Wallet, Eye } from 'lucide-react'
 import { useApp } from '../lib/store'
 import {
   statementsOnServer, statementOnServer, outstandingOnServer, type SOutstanding, currencyStatementOnServer, type SCurStatement, monthlyAgeingOnServer, remindersOnServer, sendReminderOnServer, sendDueRemindersOnServer, liftStopOnServer,
@@ -137,8 +137,7 @@ export function ServerMonthlyAgeingPage() {
   const tot = r?.totals
   return (
     <div>
-      <PageHeader title="Monthly Ageing" subtitle={<span className="muted">What is still open, split by the month each {kind === 'customer' ? 'invoice' : 'bill'} was raised, with the overdue part. Click a row for the {kind}'s details and statement.</span>}
-        actions={<Btn icon={<Printer size={16} />} onClick={() => window.print()}>Print</Btn>} />
+      <PageHeader title="Monthly Ageing" subtitle={<span className="muted">What is still open, split by the month each {kind === 'customer' ? 'invoice' : 'bill'} was raised, with the overdue part. Click a row for the {kind}'s details and statement.</span>} />
       {tot && cols.length > 0 && <div className="kpis kpis-4">
         <Kpi label={kind === 'customer' ? 'Receivable' : 'Payable'} value={fmtAEDShort(n(tot.total))} sub={`${rows.length} ${kind}s with a balance`} icon={<Wallet size={18} />} />
         <Kpi label="Overdue" value={fmtAEDShort(n(tot.overdue))} sub={n(tot.total) ? `${(n(tot.overdue) / n(tot.total) * 100).toFixed(0)}% of the balance` : ''} tone={n(tot.overdue) ? 'amber' : 'green'} icon={<AlertTriangle size={18} />} />

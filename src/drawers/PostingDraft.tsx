@@ -8,6 +8,7 @@ import { Packs } from '../components/Packs'
 import { BatchesShown } from '../components/BatchPanel'
 import { ProgressStrip, type OwnStep } from './ProgressPanel'
 import { useAdvancePick } from './AdvancePick'
+import { DraftSalePay } from './SalePay'
 import { ItemCols, ItemHeads } from '../components/ItemFacts'
 import { useOnRefresh } from '../lib/useOnRefresh'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -208,7 +209,8 @@ function DraftLines({ payload, path = '', shown }: { payload: Record<string, unk
   // everything left on the order, sent without naming its lines: the lines as they were on the screen
   const lines = Array.isArray(shown) ? rowsOf(shown) : Array.isArray(payload.lines) ? rowsOf(payload.lines) : Array.isArray(payload.charges) ? rowsOf(payload.charges) : nested
   const allocs = (Array.isArray(payload.allocations) ? payload.allocations : []) as Record<string, unknown>[]
-  if (!lines.length && !allocs.length) return null
+  // a receipt or payment that settles nothing yet: whoever submits it is told where the money goes
+  if (!lines.length && !allocs.length) return path === '/customer-receipts' || path === '/supplier-payments' ? <Section title={tx('Against')} className="doc-lines"><p data-testid="pdraft-on-account">{tx(path === '/customer-receipts' ? 'On account: kept for the customer and set against their invoices later.' : 'On account: kept with the supplier and set against their bills later.')}</p></Section> : null
   const n = (v: unknown) => Number(v ?? 0)
   const fx = payload.fx as { currency?: string; rate?: string | number } | null | undefined
   if (fx?.currency && fx.currency !== currencyCode() && Number(fx.rate) > 0 && lines.some(l => 'account' in l && ('debit' in l || 'credit' in l))) {
@@ -346,6 +348,7 @@ export function PostingDraftView({ id }: { id: string }) {
         {fx && <FxLine fx={fx} total={Number(d.amount)} own={typed} what={d.docType === 'journal' ? 'journal' : 'document'} />}
         {d.payload && <DraftLines payload={d.payload} path={d.path} shown={d.form?.shown} />}
         {d.docType === 'invoice' && <DraftAdvances d={d} mayEdit={may('edit')} />}
+        {d.docType === 'invoice' && <DraftSalePay payload={d.payload} />}
         {d.docType === 'grn' && <DraftLanded landed={d.payload?.landed} />}
         {d.docType === 'landed_cost' && ((d.payload?.charges ?? []) as object[]).some(c => 'supplierId' in c) && <DraftLanded landed={d.payload} />}
         {/* a claim and a leave request hold no files of their own to carry them to, so none are asked for on the draft */}

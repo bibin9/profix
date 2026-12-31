@@ -19,7 +19,9 @@ const heads: Click = { do: 'Point at a column heading with a dotted underline to
 const save: ScreenHelp['steps'][number] = { title: 'Save, export or print', clicks: [
   { do: 'Click Columns to choose which columns show.' },
   { do: 'Click Save view to keep these filters under a name; it appears in the Reports menu under Saved views.' },
-  { do: 'Click Export and choose Excel, PDF, CSV or HTML, or Print to print it.' },
+  { do: 'Click Preview, above the page, to see the report on paper. Columns there leaves out the columns you do not need.', see: 'Each record is on one row. Empty columns are left out already, and a wide report turns the page sideways.' },
+  { do: 'Click Print to print it, or Export and choose Excel, PDF, CSV or HTML.' },
+  { do: 'Click Full screen to give the report the whole window. Exit full screen, or Esc, brings the menus back.' },
 ] }
 export const rep = (purpose: string, read: Click[], o: Partial<ScreenHelp> = {}): ScreenHelp =>
   ({ purpose, steps: [{ title: 'Read the report', clicks: [where, ...read, heads] }, save], keys: REPORT_KEYS, ...o })

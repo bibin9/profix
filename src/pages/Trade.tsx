@@ -1,3 +1,5 @@
+import { DateSpan } from '../components/DateSpan'
+import { inSpan } from '../lib/customPeriod'
 import { NO } from '../lib/noName'
 import { NameInput } from '../components/NameInput'
 import { SalesProfitBtn } from '../components/SalesProfitBtn'
@@ -224,7 +226,7 @@ export function SalesmanReportsPage() {
   return (
     <div>
       <PageHeader title="Salesman Reports" subtitle={<><ScopeBadge /> <span className="muted">Sales, margin, target, collections and overdue by the salesman tagged on each invoice.</span></>}
-        actions={<><SalesProfitBtn view="salesman" from={from} to={to} where={sm === 'all' || sm === UNTAGGED ? [] : [{ field: 'salesmanId', value: sm, label: name(sm) }]} />{exportBtn}<Btn icon={<Printer size={16} />} onClick={() => window.print()}>Print</Btn></>} />
+        actions={<><SalesProfitBtn view="salesman" from={from} to={to} where={sm === 'all' || sm === UNTAGGED ? [] : [{ field: 'salesmanId', value: sm, label: name(sm) }]} />{exportBtn}</>} />
       <div className="kpis kpis-4">
         <Kpi label="Net sales" value={fmtAEDShort(tot.net)} sub={`${fmtRange(from, to)}`} icon={<TrendingUp size={18} />} />
         <Kpi label="Gross margin" testid="smr-margin" value={hidden ? t(RESTRICTED) : tot.net && !tot.costed ? '—' : fmtAEDShort(tot.margin)} sub={hidden ? t('Not shown for your role') : !tot.net ? '' : !tot.costed ? t('Not costed yet') : waiting > 0.005 ? tf('{p}% of costed sales · {a} not costed yet', { p: (tot.margin / tot.costed * 100).toFixed(1), a: fmtAEDShort(waiting) }) : tf('{n}% of sales', { n: (tot.margin / tot.net * 100).toFixed(1) })} tone="blue" icon={<CircleDollarSign size={18} />} />
@@ -253,20 +255,22 @@ export function LastRatesPage({ kind }: { kind: 'customer' | 'supplier' }) {
   const [sku, setSku] = useState('')
   const [q, setQ] = useState('')
   const parties = kind === 'customer' ? d.customers : d.suppliers
-  const table = useMemo(() => lastRateTable(d, kind), [d, kind])
+  const [from, setFrom] = useState(''), [to, setTo] = useState('')
+  const table = useMemo(() => lastRateTable(d, kind, from, to), [d, kind, from, to])
   const s = q.trim().toLowerCase()
   const rows: Row[] = table.filter(r => (!party || r.partyId === party) && (!sku || r.sku === sku)).map(r => {
     const p = parties.find(x => x.id === r.partyId), it = idx.items.get(r.sku)
     return { _id: `${r.partyId}|${r.sku}`, party: p?.name ?? r.partyId, sku: r.sku, item: it?.name, date: r.last.date, rate: r.last.price, list: r.last.list, disc: r.last.disc, doc: r.last.doc, docId: r.last.docId, qty: r.last.qty, prev: r.prev?.price, change: r.change, times: r.times,
       ref: kind === 'customer' ? it?.price : avgCostAsOf(idx, r.sku, today()), _uom: it?.uom }
   }).filter(r => !s || `${r.party} ${r.sku} ${r.item}`.toLowerCase().includes(s)).sort((a, b) => String(a.party).localeCompare(String(b.party)) || a.sku.localeCompare(b.sku))
-  const history = party && sku ? (kind === 'customer' ? salesHistory(d, party, sku) : purchaseHistory(d, party, sku)) : []
+  const history = party && sku ? (kind === 'customer' ? salesHistory(d, party, sku) : purchaseHistory(d, party, sku)).filter(h => inSpan(h.date, from, to)) : []
   return (
     <div>
       <PageHeader title={kind === 'customer' ? 'Customer Last Rates' : 'Supplier Last Rates'} subtitle={<span className="muted">{kind === 'customer' ? 'The last price each customer paid for each item (net, after discount), the price before that, and today\'s list price. The same rate shows on a new sales order line.' : 'The last rate each supplier charged for each item, the rate before that, and today\'s average cost. The same rate is filled in on a new purchase order.'}</span>} />
       <div className="toolbar slim">
         <label className="tf"><span>{kind === 'customer' ? 'Customer' : 'Supplier'}</span><MasterSelect kind={kind} value={party} onChange={setParty} testid="lr-party"><option value="">{tx('All')}</option>{parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</MasterSelect></label>
         <label className="tf"><span>Item</span><WrapSelect value={sku} onChange={e => setSku(e.target.value)} data-testid="lr-item" data-rec-kind="item"><option value="">{tx('All items')}</option>{d.items.filter(i => !i.hasVariants).map(i => <option key={i.sku} value={i.sku}>{i.sku} · {i.name}</option>)}</WrapSelect></label>
+        <DateSpan from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} testid="lr" />
         <label className="list-search"><Search size={15} aria-hidden /><input value={q} onChange={e => setQ(e.target.value)} placeholder={tAttr('Filter…')} aria-label={tAttr('Filter last rates')} /></label>
         <span className="chips-count">{tCount(rows.length, 'rate', 'rates')}</span>
       </div>
@@ -403,8 +407,7 @@ function DemoMonthlyAgeingPage() {
   const rows: Row[] = r.rows.map(x => ({ _id: x.partyId, name: parties.get(x.partyId)?.name ?? x.partyId, terms: `${parties.get(x.partyId)?.creditDays ?? ''} days`, ...Object.fromEntries(r.cols.map((c, i) => [c, x.byMonth[i]])), older: x.older, total: x.total, overdue: x.overdue, docs: x.docs }))
   return (
     <div>
-      <PageHeader title="Monthly Ageing" subtitle={<><ScopeBadge /> <span className="muted">What is still open, split by the month each {kind === 'customer' ? 'invoice' : 'bill'} was raised, with the overdue part. Click a row for the {kind}'s details and statement.</span></>}
-        actions={<Btn icon={<Printer size={16} />} onClick={() => window.print()}>Print</Btn>} />
+      <PageHeader title="Monthly Ageing" subtitle={<><ScopeBadge /> <span className="muted">What is still open, split by the month each {kind === 'customer' ? 'invoice' : 'bill'} was raised, with the overdue part. Click a row for the {kind}'s details and statement.</span></>} />
       <div className="kpis kpis-4">
         <Kpi label={kind === 'customer' ? 'Receivable' : 'Payable'} value={fmtAEDShort(r.totals.total)} sub={`${r.rows.length} ${kind}s with a balance`} icon={<Wallet size={18} />} />
         <Kpi label="Overdue" value={fmtAEDShort(r.totals.overdue)} sub={r.totals.total ? `${(r.totals.overdue / r.totals.total * 100).toFixed(0)}% of the balance` : ''} tone={r.totals.overdue ? 'amber' : 'green'} icon={<AlertTriangle size={18} />} />

@@ -15,7 +15,7 @@ import { usePageExport } from '../lib/exportActions'
 import { useSteadyChart } from '../lib/chartData'
 import { useCallback, useEffect, useMemo, useRef, useState, useLayoutEffect } from 'react'
 import { Bar, BarChart, CartesianGrid, Cell, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { Columns3, Printer, Save, X, Info, Layers, SlidersHorizontal, BarChart3, ChevronLeft, ChevronRight } from 'lucide-react'
+import { Columns3, Save, X, Info, Layers, SlidersHorizontal, BarChart3, ChevronLeft, ChevronRight } from 'lucide-react'
 import { reducedMotion } from '../lib/motion'
 import { useMedia } from '../Shell'
 import { useApp, defaultFilters, type ReportState } from '../lib/store'
@@ -27,7 +27,6 @@ import { fileStem, readReport, reportHtml, reportXlsx, type ShareReport } from '
 import { downloadBytes } from '../lib/xlsx'
 import { usePicturesShown, withPictureCol } from '../components/ItemPicture'
 import { Btn, Modal, PageHeader, ScopeBadge } from '../components/ui'
-import { FullViewButton } from '../components/FullView'
 import { downloadText, fmtAED, fmtAEDShort, fmtDate, fmtRange, fmtQty, today, uid, cx, addDays } from '../lib/util'
 import { productWording } from '../lib/server'
 import { useLinkedRfqs, useRfqOk } from '../lib/rfqAsk'
@@ -126,6 +125,7 @@ export function ReportView({ id }: { id: string }) {
     else { setFiltersHidden(false); setSliding('in'); slideTimer.current = window.setTimeout(() => setSliding(null), 240) }
   }
   // SME review P2: on a phone the charts wait behind one button, so the key figures and the records come first
+  const [ownRange, setOwnRange] = useState(false)
   const [chartsOpen, setChartsOpen] = useState(false)
   // SME review P3: what the table's own search matches (null: nothing narrows it); totals, print and export say which they cover
   const [match, setMatch] = useState<{ rows: Row[]; q: string } | null>(null)
@@ -153,6 +153,8 @@ export function ReportView({ id }: { id: string }) {
   }
   // round 12: an empty report says what to try next, with the step as a button (UAT 15 Dec)
   const canClear = chips.some(c => c.removable)
+  // 31 Dec: the Period list says which quick range is on, and Custom dates for any other From and To
+  const at = ownRange ? -1 : rangePresets(today()).findIndex(p => p.from === f.from && p.to === f.to), quick = at < 0 ? 'custom' : String(at)
   const wider = def.filters.includes('range') ? rangePresets(today()).find(p => p.label === 'Last 90 days') : undefined
   const widen = wider && (f.from > wider.from || f.to < wider.to) ? wider : undefined
   const emptyNode = out.empty && (canClear || widen) ? <div className="rv-empty" data-testid="rv-empty">
@@ -254,8 +256,6 @@ export function ReportView({ id }: { id: string }) {
         actions={<>
           <Btn icon={<Save size={16} />} onClick={() => setSaving(true)}>Save view</Btn>
           {exportBtn}
-          <Btn perm={['reports', 'export']} icon={<Printer size={16} />} onClick={() => window.print()}>Print</Btn>
-          <FullViewButton testid="report-full-view" />
         </>} />
 
       <div className="print-header">
@@ -276,11 +276,11 @@ export function ReportView({ id }: { id: string }) {
         {def.filters.includes('asOf') && <><label className="tf"><span>{tr('As of')}</span><input type="date" value={f.asOf} max={today()} onChange={e => e.target.value && setF({ asOf: e.target.value })} /></label>
           <DateSlicer from={f.asOf} onChange={v => setF({ asOf: v })} testid="rv-slicer" /></>}
         {def.filters.includes('range') && <>
-          <label className="tf"><span>{tr('From')}</span><input type="date" value={f.from} max={f.to} onChange={e => e.target.value && setF({ from: e.target.value })} /></label>
-          <label className="tf"><span>{tr('To')}</span><input type="date" value={f.to} min={f.from} onChange={e => e.target.value && setF({ to: e.target.value })} /></label>
+          <label className="tf"><span>{tr('From')}</span><input type="date" data-testid="rv-from" value={f.from} max={f.to} onChange={e => e.target.value && setF({ from: e.target.value })} /></label>
+          <label className="tf"><span>{tr('To')}</span><input type="date" data-testid="rv-to" value={f.to} min={f.from} onChange={e => e.target.value && setF({ to: e.target.value })} /></label>
           <DateSlicer from={f.from} to={f.to} onChange={(a, b) => setF({ from: a, to: b })} testid="rv-slicer" />
-          <label className="tf"><span>{tr('Period')}</span><select value="" onChange={e => { const p = rangePresets(today())[Number(e.target.value)]; if (p) setF({ from: p.from, to: p.to }) }}>
-            <option value="">{tr('Quick range…')}</option>{rangePresets(today()).map((p, i) => <option key={p.label} value={i}>{tr(p.label)}</option>)}</select></label>
+          <label className="tf"><span>{tr('Period')}</span><select value={quick} data-testid="rv-period" onChange={e => { const p = e.target.value === 'custom' ? undefined : rangePresets(today())[Number(e.target.value)]; setOwnRange(!p); if (p) setF({ from: p.from, to: p.to }); else (e.target.closest('.toolbar')?.querySelector('[data-testid="rv-from"]') as HTMLElement | null)?.focus() }}>
+            {rangePresets(today()).map((p, i) => <option key={p.label} value={i}>{tr(p.label)}</option>)}<option value="custom">{tr('Custom dates')}</option></select></label>
         </>}
         {/* Branch: set once, in the Branch picker at the top of the page (UX review 11 Dec, problem 9); the filter chips name it */}
         {def.filters.includes('warehouse') && <label className="tf"><span>{tr('Warehouse')}</span><select value={prefs.warehouse} onChange={e => setPrefs(p => ({ ...p, warehouse: e.target.value }))}>
