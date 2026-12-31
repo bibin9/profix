@@ -2,18 +2,15 @@
 // goods receipt register (BR-46). Server books only: each figure is read from the server, in base currency, for the
 // branches the user works in. Each report filters, drills to its documents, prints (or saves as PDF) and exports CSV.
 import { t as tx } from '../lib/i18n'
-import { docColour } from '../lib/letterhead'
 import { tAttr } from '../lib/i18n'
 import { SlideBar } from '../components/Slide'
 import { DateSlicer } from '../components/DateSlicer'
-import { PRINT_TAGLINE } from '../lib/brand'
 import { useEffect, useMemo, useState } from 'react'
 import { ItemOptions } from '../components/LazyOptions'
-import { AlertTriangle, CalendarClock, PackageCheck, Printer, Receipt, Scale, Wallet } from 'lucide-react'
+import { AlertTriangle, CalendarClock, PackageCheck, Receipt, Scale, Wallet } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { useOnReportBar, usePageExport } from '../lib/exportActions'
 import { payablesReportOnServer, purchaseRegisterOnServer, grnRegisterOnServer, type SPayables, type SPayDoc, type SPurchaseRegister, type SGrnRegister, type ApBucketId } from '../lib/server'
-import { printHtml, STYLE, header, esc, aed, dmy } from '../lib/printDoc'
 import { DataTable, type Row } from '../components/DataTable'
 import { Btn, PageHeader, Section, EmptyState, Badge } from '../components/ui'
 import { Kpi } from '../components/Kpi'
@@ -21,7 +18,6 @@ import { AgeBucketPicker } from '../components/AgeBucketPicker'
 import { boundsOf, isStd, keepBounds, lastBounds, overdueIndex, overdueLabels } from '../lib/ageBuckets'
 import { addDays, csvEscape, downloadText, fmtAED, fmtAEDShort, fmtDate, today } from '../lib/util'
 import { WrapSelect } from '../components/MasterSelect'
-import { footHtml } from '../lib/richText'
 
 const n = (s: string | number | null | undefined) => Number(s ?? 0)
 const qs = (o: Record<string, string>) => Object.fromEntries(Object.entries(o).filter(([, v]) => v)) as Record<string, string>
@@ -59,9 +55,6 @@ function PartyFilters({ sup, setSup, branch, setBranch, cur, setCur }: { sup: st
   </>
 }
 
-const printPage = (d: ReturnType<typeof useApp>['idx']['data'], title: [string, string], sub: string, body: string) => printHtml(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(title[0])}</title><style>${STYLE(docColour(d.company))} .sub td{background:#f9fafb;font-weight:600} .grand td{font-weight:700;border-top:2px solid #111827}</style></head><body>
-  ${header(d, title)}<p class="m" style="margin:10px 0">${esc(sub)}</p>${body}<div class="foot">${footHtml(d.company.docFooter)} · Prepared in PROfix · printed ${dmy(today())}${PRINT_TAGLINE}</div></body></html>`, 'report')
-
 /* =================== BR-43: payables ageing =================== */
 export function ServerPayablesAgeingPage() {
   const onBar = useOnReportBar()
@@ -89,15 +82,13 @@ export function ServerPayablesAgeingPage() {
   const overdue = !r ? 0 : custom ? allDocs.filter(d => d.days > 0).reduce((t, d) => t + n(d.outstanding), 0) : n(r.totals.d1_30) + n(r.totals.d31_60) + n(r.totals.d61_90) + n(r.totals.over90)
   const over90 = !r ? 0 : custom ? allDocs.filter(d => d.days > 90).reduce((t, d) => t + n(d.outstanding), 0) : n(r.totals.over90)
   const exportCsv = () => r && csv(`payables-ageing-${asOf}.csv`, ['Supplier', 'Code', ...buckets.map(b => b.label), 'Total', 'Documents'], suppliers.map(s => [s.name, s.code, ...buckets.map(b => (s.by[b.id] ?? 0).toFixed(2)), s.total.toFixed(2), s.docs]))
-  const print = () => r && printPage(idx.data, ['Payables Ageing', 'أعمار الذمم الدائنة'], `As of ${fmtDate(asOf)}${sup ? ` · ${idx.suppliers.get(sup)?.name}` : ''}${branch ? ` · ${idx.branches.get(branch)?.name}` : ''}${custom ? ` · age buckets ${bounds.join(' / ')} days` : ''} · amounts in base currency`,
-    `<table><thead><tr><th>Supplier</th>${buckets.map(b => `<th class="n">${esc(b.label)}</th>`).join('')}<th class="n">Total</th></tr></thead><tbody>${suppliers.map(s => `<tr><td>${esc(s.name)}</td>${buckets.map(b => `<td class="n">${aed(s.by[b.id] ?? 0)}</td>`).join('')}<td class="n"><b>${aed(s.total)}</b></td></tr>`).join('')}
-     <tr class="grand"><td>Total</td>${buckets.map(b => `<td class="n">${aed(totals.by[b.id] ?? 0)}</td>`).join('')}<td class="n">${aed(totals.total)}</td></tr></tbody></table>${n(r.advanceTotal) ? `<p class="note">Advances paid to suppliers, not yet applied: ${aed(n(r.advanceTotal))} (shown apart, not netted).</p>` : ''}`)
+  const sub = `As of ${fmtDate(asOf)}${sup ? ` · ${idx.suppliers.get(sup)?.name}` : ''}${branch ? ` · ${idx.branches.get(branch)?.name}` : ''}${custom ? ` · age buckets ${bounds.join(' / ')} days` : ''} · amounts in base currency`
   // one Export button (9 Dec rule): the report's own CSV sits in the Export menu with Excel, PDF and HTML
-  const exportBtn = usePageExport({ own: { csv: () => { exportCsv() } }, allow: !!r, onBar, testid: 'pa-export', print: r ? print : undefined })
+  const exportBtn = usePageExport({ own: { csv: () => { exportCsv() } }, allow: !!r, onBar, testid: 'pa-export', subtitle: sub })
   return (
     <div data-testid="payables-ageing">
       <PageHeader title="Payables Ageing" subtitle={<span className="muted">What the company owes each supplier on a date, by how long past the due date. Click a supplier to see the bills behind the figure; click a bill to open it.</span>}
-        actions={<><Btn icon={<Printer size={16} />} onClick={print} disabled={!r} data-testid="pa-print">Print or PDF</Btn>{exportBtn}</>} />
+        actions={exportBtn} />
       {r && <div className="kpis kpis-4">
         <Kpi label="Payable" value={fmtAEDShort(totals.total)} sub={`${suppliers.length} suppliers · ${allDocs.length} bills`} icon={<Wallet size={18} />} />
         <Kpi label="Overdue" value={fmtAEDShort(overdue)} sub={totals.total ? `${(overdue / totals.total * 100).toFixed(0)}% of what is owed` : ''} tone={overdue ? 'amber' : 'green'} icon={<AlertTriangle size={18} />} />
@@ -155,20 +146,15 @@ export function ServerPayablesDuePage() {
   }, [docs])
   const sum = (ds: SPayDoc[], f: (d: SPayDoc) => number) => ds.reduce((t, d) => t + f(d), 0)
   const label = show === 'due' ? 'Due and overdue' : show === 'overdue' ? 'Overdue' : 'All open'
-  const print = () => r && printPage(idx.data, ['Payables Due', 'الذمم الدائنة المستحقة'], `${label} supplier bills as of ${fmtDate(asOf)}${branch ? ` · ${idx.branches.get(branch)?.name}` : ''} · amounts in base currency`,
-    `<table data-print="payables-due"><thead><tr><th>Bill</th><th>Supplier invoice</th><th>Date</th><th>Due</th><th class="n">Days past due</th><th>Status</th><th class="n">Bill amount</th><th class="n">Paid</th><th class="n">Outstanding</th></tr></thead><tbody>
-    ${bySup.map(g => `<tr class="sub"><td colspan="9">${esc(g.name)}</td></tr>${g.docs.map(d => `<tr><td>${esc(d.docNo)}</td><td>${esc(d.supplierInvoiceNo)}</td><td>${dmy(d.date)}</td><td>${dmy(d.dueDate)}</td><td class="n">${d.days > 0 ? d.days : ''}</td><td>${STATUS_LABEL[d.status]}</td><td class="n">${aed(n(d.original))}</td><td class="n">${aed(n(d.settled))}</td><td class="n">${aed(n(d.outstanding))}${d.currency ? `<br><span class="m">${esc(d.currency)} ${aed(n(d.outstandingFx))}</span>` : ''}</td></tr>`).join('')}
-      <tr class="sub"><td colspan="6">Subtotal ${esc(g.name)}</td><td class="n">${aed(sum(g.docs, d => n(d.original)))}</td><td class="n">${aed(sum(g.docs, d => n(d.settled)))}</td><td class="n">${aed(sum(g.docs, d => n(d.outstanding)))}</td></tr>`).join('')}
-    <tr class="grand"><td colspan="6">Total</td><td class="n">${aed(sum(docs, d => n(d.original)))}</td><td class="n">${aed(sum(docs, d => n(d.settled)))}</td><td class="n">${aed(sum(docs, d => n(d.outstanding)))}</td></tr></tbody></table>
-    <table class="tot" style="margin-top:12px"><tr><td>Overdue</td><td class="n">${aed(sum(docs.filter(d => d.status === 'overdue'), d => n(d.outstanding)))}</td></tr><tr><td>Due today</td><td class="n">${aed(sum(docs.filter(d => d.status === 'due_today'), d => n(d.outstanding)))}</td></tr>${show === 'all' ? `<tr><td>Not yet due</td><td class="n">${aed(sum(docs.filter(d => d.status === 'not_due'), d => n(d.outstanding)))}</td></tr>` : ''}<tr><td>Total</td><td class="n">${aed(sum(docs, d => n(d.outstanding)))}</td></tr></table>`)
+  const sub = `${label} supplier bills as of ${fmtDate(asOf)}${branch ? ` · ${idx.branches.get(branch)?.name}` : ''} · amounts in base currency`
   const exportCsv = () => csv(`payables-due-${asOf}.csv`, ['Supplier', 'Bill', 'Supplier invoice', 'Date', 'Due', 'Days past due', 'Status', 'Bill amount', 'Paid', 'Outstanding', 'Currency', 'Outstanding in currency'],
     docs.map(d => [d.supplierName, d.docNo, d.supplierInvoiceNo, d.date, d.dueDate, d.days, STATUS_LABEL[d.status], d.original, d.settled, d.outstanding, d.currency ?? '', d.outstandingFx ?? '']))
   // one Export button (9 Dec rule): the report's own CSV sits in the Export menu with Excel, PDF and HTML
-  const exportBtn = usePageExport({ own: { csv: () => { exportCsv() } }, allow: !!r, onBar, testid: 'pd-export', print: r ? print : undefined })
+  const exportBtn = usePageExport({ own: { csv: () => { exportCsv() } }, allow: !!r, onBar, testid: 'pd-export', subtitle: sub })
   return (
     <div data-testid="payables-due">
       <PageHeader title="Payables Due" subtitle={<span className="muted">Supplier bills to pay: due today and overdue on a date, grouped by supplier with subtotals, ready to print, save as PDF or export.</span>}
-        actions={<><Btn icon={<Printer size={16} />} onClick={print} disabled={!r} data-testid="pd-print">Print or PDF</Btn>{exportBtn}</>} />
+        actions={exportBtn} />
       <div className="toolbar slim">
         <div className="seg" role="tablist">{([['due', 'Due and overdue'], ['overdue', 'Overdue only'], ['all', 'All open']] as const).map(([k, l]) => <button key={k} role="tab" aria-selected={show === k} className={show === k ? 'on' : ''} onClick={() => setShow(k)} data-testid={`pd-${k}`}>{l}</button>)}</div>
         <label className="tf"><span>As of</span><input type="date" value={asOf} max={today()} onChange={e => setAsOf(e.target.value || today())} data-testid="pd-asof" /></label>
@@ -203,16 +189,13 @@ export function ServerPurchaseRegisterPage() {
     ? csv(`purchase-register-lines-${from}-${to}.csv`, ['Bill', 'Date', 'Supplier', 'Item or account', 'Category', 'Unit', 'Qty', 'Rate', 'Gross', 'Discount', 'Net', 'VAT', 'GRN', 'PO'], lines.map(l => [l.no, l.date, l.supplier, l.item, l.category, l.unit, l.qty, l.rate, l.gross, l.disc, l.net, l.vat, l.grn, l.po] as (string | number)[]))
     : csv(`purchase-register-${from}-${to}.csv`, ['Document', 'Date', 'Supplier invoice', 'Supplier', 'Supplier TRN', 'Branch', 'PO', 'GRN', 'Gross', 'Line discount', 'Bill discount', 'Net', 'VAT', 'Round off', 'Total', 'Outstanding', 'Status', 'Currency'],
       r.rows.map(x => [x.docNo, x.date, x.supplierRef, x.supplierName, x.supplierTrn ?? '', x.branchName, x.poNo ?? '', x.receiptNos.join(' '), x.gross, x.lineDiscount, x.docDiscount, x.net, x.vat, x.roundOff, x.total, x.outstanding, STATUS_LABEL[x.status] ?? x.status, x.currency ?? ''])))
-  const print = () => r && printPage(idx.data, ['Purchase Register', 'سجل المشتريات'], `${fmtDate(from)} to ${fmtDate(to)}${sup ? ` · ${idx.suppliers.get(sup)?.name}` : ''}${branch ? ` · ${idx.branches.get(branch)?.name}` : ''} · purchase returns shown negative`,
-    `<table><thead><tr><th>Document</th><th>Date</th><th>Supplier invoice</th><th>Supplier</th><th class="n">Gross</th><th class="n">Discounts</th><th class="n">Net</th><th class="n">VAT</th><th class="n">Round off</th><th class="n">Total</th><th>Status</th></tr></thead><tbody>
-    ${r.rows.map(x => `<tr><td>${esc(x.docNo)}</td><td>${dmy(x.date)}</td><td>${esc(x.supplierRef)}</td><td>${esc(x.supplierName)}</td><td class="n">${aed(n(x.gross))}</td><td class="n">${aed(n(x.lineDiscount) + n(x.docDiscount))}</td><td class="n">${aed(n(x.net))}</td><td class="n">${aed(n(x.vat))}</td><td class="n">${aed(n(x.roundOff))}</td><td class="n">${aed(n(x.total))}</td><td>${STATUS_LABEL[x.status] ?? esc(x.status)}</td></tr>`).join('')}
-    <tr class="grand"><td colspan="4">Total</td><td class="n">${aed(n(r.totals.gross))}</td><td class="n">${aed(n(r.totals.lineDiscount) + n(r.totals.docDiscount))}</td><td class="n">${aed(n(r.totals.net))}</td><td class="n">${aed(n(r.totals.vat))}</td><td class="n">${aed(n(r.totals.roundOff))}</td><td class="n">${aed(n(r.totals.total))}</td><td></td></tr></tbody></table>`)
+  const sub = `${fmtDate(from)} to ${fmtDate(to)}${sup ? ` · ${idx.suppliers.get(sup)?.name}` : ''}${branch ? ` · ${idx.branches.get(branch)?.name}` : ''} · purchase returns shown negative`
   // one Export button (9 Dec rule): the report's own CSV sits in the Export menu with Excel, PDF and HTML
-  const exportBtn = usePageExport({ own: { csv: () => { exportCsv() } }, allow: !!r, onBar, testid: 'preg-export', print: r ? print : undefined })
+  const exportBtn = usePageExport({ own: { csv: () => { exportCsv() } }, allow: !!r, onBar, testid: 'preg-export', subtitle: sub })
   return (
     <div data-testid="purchase-register">
       <PageHeader title="Purchase Register" subtitle={<span className="muted">Every supplier bill in the period with its order and goods receipt, gross, discounts, net, VAT and total; purchase returns are shown negative. Click a row to open the document.</span>}
-        actions={<><Btn icon={<Printer size={16} />} onClick={print} disabled={!r} data-testid="preg-print">Print or PDF</Btn>{exportBtn}</>} />
+        actions={exportBtn} />
       {r && <div className="kpis kpis-4">
         <Kpi label="Net purchases" value={fmtAEDShort(n(r.totals.net))} sub={`${r.rows.length} documents`} icon={<Receipt size={18} />} />
         <Kpi label="Input VAT" value={fmtAEDShort(n(r.totals.vat))} sub="On the bills, less returns" icon={<Scale size={18} />} />
@@ -261,16 +244,13 @@ export function ServerGrnRegisterPage() {
   const exportCsv = () => r && (detail
     ? csv(`grn-register-lines-${from}-${to}.csv`, ['GRN', 'Date', 'PO line', 'Item', 'Unit', 'Qty in unit', 'Qty (stock unit)', 'Cost', 'Value', 'Billed', 'To bill', 'Batches'], lines.map(l => [l.no, l.date, l.po, l.item, l.unit, l.uomQty, l.qty, l.cost, l.value, l.billed, l.unbilled, l.batches] as (string | number)[]))
     : csv(`grn-register-${from}-${to}.csv`, ['GRN', 'Date', 'Supplier', 'Delivery note', 'Orders', 'Warehouse', 'Branch', 'Qty', 'Value', 'Billed qty', 'To bill qty', 'To bill value', 'Billing'], rows.map(x => [x.no, x.date, x.supplier, x.dn, x.orders, x.wh, x.branch, x.qty, x.value, x.billed, x.unbilled, x.unbilledValue, STATUS_LABEL[String(x.billing)]] as (string | number)[])))
-  const print = () => r && printPage(idx.data, ['Goods Receipt Register', 'سجل استلام البضائع'], `${fmtDate(from)} to ${fmtDate(to)}${sup ? ` · ${idx.suppliers.get(sup)?.name}` : ''}${branch ? ` · ${idx.branches.get(branch)?.name}` : ''}`,
-    `<table><thead><tr><th>GRN</th><th>Date</th><th>Supplier</th><th>Delivery note</th><th>Orders</th><th>Warehouse</th><th class="n">Qty</th><th class="n">Value</th><th class="n">To bill</th><th>Billing</th></tr></thead><tbody>
-    ${r.rows.map(x => `<tr><td>${esc(x.docNo)}</td><td>${dmy(x.date)}</td><td>${esc(x.supplierName)}</td><td>${esc(x.deliveryNote)}</td><td>${esc(x.orders.map(o => o.docNo).join(', '))}</td><td>${esc(x.whName)}</td><td class="n">${n(x.qty)}</td><td class="n">${aed(n(x.value))}</td><td class="n">${aed(n(x.unbilledValue))}</td><td>${STATUS_LABEL[x.billing]}</td></tr>`).join('')}
-    <tr class="grand"><td colspan="6">Total</td><td class="n">${n(r.totals.qty)}</td><td class="n">${aed(n(r.totals.value))}</td><td class="n">${aed(n(r.totals.unbilledValue))}</td><td></td></tr></tbody></table>`)
+  const sub = `${fmtDate(from)} to ${fmtDate(to)}${sup ? ` · ${idx.suppliers.get(sup)?.name}` : ''}${branch ? ` · ${idx.branches.get(branch)?.name}` : ''}`
   // one Export button (9 Dec rule): the report's own CSV sits in the Export menu with Excel, PDF and HTML
-  const exportBtn = usePageExport({ own: { csv: () => { exportCsv() } }, allow: !!r, onBar, testid: 'greg-export', print: r ? print : undefined })
+  const exportBtn = usePageExport({ own: { csv: () => { exportCsv() } }, allow: !!r, onBar, testid: 'greg-export', subtitle: sub })
   return (
     <div data-testid="grn-register">
       <PageHeader title="Goods Receipt Register" subtitle={<span className="muted">Every goods receipt in the period with the supplier's delivery note, the orders it received, where the goods went, and how much is billed. Goods received and not billed are shown apart from payables.</span>}
-        actions={<><Btn icon={<Printer size={16} />} onClick={print} disabled={!r} data-testid="greg-print">Print or PDF</Btn>{exportBtn}</>} />
+        actions={exportBtn} />
       {r && <div className="kpis kpis-3">
         <Kpi label="Received" value={fmtAEDShort(n(r.totals.value))} sub={`${r.rows.length} receipts`} icon={<PackageCheck size={18} />} />
         <Kpi label="Received, not billed" value={fmtAEDShort(n(r.totals.unbilledValue))} sub="Goods received not invoiced" tone={n(r.totals.unbilledValue) ? 'amber' : 'green'} icon={<Receipt size={18} />} />

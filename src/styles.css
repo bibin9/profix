@@ -2170,6 +2170,20 @@ html.dark .einv-pdf { background: #3a2a0a; border-color: #78350f; color: #fde68a
 .report-share > button:last-of-type { border-inline-end: 0; }
 .report-share > button:hover { background: var(--surface-3); color: var(--text); }
 .report-share > button.wa svg { color: #1f9d55; }
+.report-share > button { white-space: nowrap; border-radius: 0; }
+/* phones: Back, Refresh and Help on one line, the report's buttons across the line below, each picture above its name */
+.mobile-layout nav.crumbs:has(.report-share) { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; }
+.mobile-layout nav.crumbs:has(.report-share) > button:not(.page-back), .mobile-layout nav.crumbs:has(.report-share) > svg, .mobile-layout nav.crumbs:has(.report-share) > span:not(.crumbs-help) { display: none; }
+.mobile-layout nav.crumbs:has(.report-share) > .crumbs-help { display: contents; }
+.mobile-layout nav.crumbs:has(.report-share) .refresh-round { margin-inline-start: auto; }
+.mobile-layout .report-share { order: 3; flex: 1 0 100%; min-width: 0; }
+.mobile-layout .report-share > button, .mobile-layout .report-share > .export-menu { flex: 1 1 0; min-width: 0; }
+.mobile-layout .report-share > button, .mobile-layout .report-share > .export-menu > .export-trigger { flex-direction: column; justify-content: center; gap: 3px; min-height: 48px; width: 100%; padding: 5px 2px; font-size: 11px; line-height: 1.2; }
+.mobile-layout .report-share > .export-menu > .export-trigger > svg:last-child:not(:first-child) { display: none; }
+.against-pick { margin-block: 2px 10px; }
+/* what a receipt or payment left on account, with its button on the same line */
+.totals[data-testid="pay-split"] { align-items: center; }
+.against-pick .seg button:disabled { opacity: .5; cursor: not-allowed; }
 .report-share textarea { width: 100%; font: inherit; border: 1px solid var(--line-strong); border-radius: 7px; padding: 8px; background: var(--card); color: var(--text); }
 main:has(.page-anim .print-header) > .share-print-head { display: none !important; }
 .sp-note { background: var(--amber-soft); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 9px 14px; margin-bottom: 14px; font-size: 13.5px; }

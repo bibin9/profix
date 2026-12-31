@@ -6,7 +6,7 @@ import { tGoods } from '../../lib/goodsWords'
    with totals and drill-down, then definitions. Figures come from posted invoices, credit notes, stock issues and the
    general ledger; nothing is estimated unless the view says so, and nothing is written back. */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ArrowLeft, ArrowRight, Printer, Lock } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Lock } from 'lucide-react'
 import { useApp } from '../../lib/store'
 import { ss } from '../../lib/tenants'
 import { isRtl, t, tf } from '../../lib/i18n'
@@ -131,7 +131,7 @@ export function ProfitabilityPage() {
         crumbs={<><button onClick={() => navigate({ module: 'reports', page: 'report-hub' })}>{t('Reports')}</button><span aria-hidden>›</span><span>{t('Profitability & Margins')}</span><span aria-hidden>›</span><span>{t(view.family)}</span></>}
         what={<>{t(view.what)} <ScopeBadge /></>}
         actions={<>{s.trail.length > 0 && <button className="mis-btn" onClick={back} data-testid="mis-back"><ArrowLeft size={15} aria-hidden /> {t('Back to')} {t(s.trail.at(-1)!.label)}</button>}
-          {exportBtn}<button className="mis-btn" onClick={() => window.print()}><Printer size={15} aria-hidden /> {t('Print')}</button></>} />
+          {exportBtn}</>} />
       <PrintBrand className="mis-print-brand">{idx.data.company.legalName} · TRN {idx.data.company.trn}<br />{t('Printed')} {fmtDate(today())} · {t('Values in')} {currencyCode()}, {t('excluding VAT')}</PrintBrand>
       <PeriodBar p={s.p} set={p => set({ p: { ...s.p, ...p } })} today={today()} more={more} moreCount={s.where.filter(w => ['customerId', 'salesmanId', 'category', 'brand', 'sku', 'channel', 'customerType'].includes(w.field)).length}>
         {/* Branch: set once, in the Branch picker at the top of the page (UX review 11 Dec, problem 9); the chip below names it */}

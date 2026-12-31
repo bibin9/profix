@@ -13,7 +13,7 @@ export const ADV_ACC = '1280'
 
 /* ---------------- supplier advances ---------------- */
 export interface SupplierAdvance {
-  id: string; no: string; date: string; supplierId: string; poId?: string; projectId?: string; amount: number; bankAccount: string
+  id: string; no: string; date: string; supplierId: string; poId?: string; projectId?: string; amount: number; bankAccount: string; /** where it came from, such as "Payment PAY-2026-00012" */ ref?: string
   /** How much of each bill is held back to recover it: 100 = recover in full from the next bills. */
   recoveryPct: number; note: string; by: string
   recoveries: { id: string; billId: string; date: string; amount: number }[]
@@ -71,9 +71,9 @@ export function planAdvances(all: SupplierAdvance[], bill: { supplierId: string;
     /** Sent with the bill: only what the user typed. An order's advance typed as 0 is left alone. */
     body: rows.filter(r => !r.auto && (r.now > 0 || r.own)).map(r => ({ id: r.adv.id, amount: r.now })) }
 }
-/** Bills of the same supplier an advance can be recovered from. */
+/** Bills of the same supplier an advance can be recovered from. Money paid on account can settle an older bill too, as on the customer side. */
 export const recoverableBills = (d: Data, a: SupplierAdvance) =>
-  d.bills.filter(b => b.supplierId === a.supplierId && !b.hold && billLeft(b) > 0 && b.date >= a.date && !recoveredFrom(a, b.id) && (!a.poId || !b.poId || b.poId === a.poId))
+  d.bills.filter(b => b.supplierId === a.supplierId && !b.hold && billLeft(b) > 0 && (!a.poId || b.date >= a.date) && !recoveredFrom(a, b.id) && (!a.poId || !b.poId || b.poId === a.poId))
 
 /** Set part of the advance off against a bill: the bill needs that much less cash (Dr Accounts Payable, Cr Advances to Suppliers). */
 export function recoverAdvance(d: Data, advId: string, billId: string, amount: number | undefined, by: string, on = today()) {

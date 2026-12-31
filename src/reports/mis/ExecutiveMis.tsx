@@ -5,7 +5,7 @@
    never as zero. Nothing here is written back. */
 import { PrintBrand } from '../../components/PrintBrand'
 import { useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, ArrowRight, Banknote, Boxes, HandCoins, Printer, Receipt, ShoppingCart, TrendingUp, Wallet } from 'lucide-react'
+import { AlertTriangle, ArrowRight, Banknote, Boxes, HandCoins, Receipt, ShoppingCart, TrendingUp, Wallet } from 'lucide-react'
 import { useApp } from '../../lib/store'
 import { ss } from '../../lib/tenants'
 import { t, tf } from '../../lib/i18n'
@@ -229,7 +229,7 @@ export function ExecutiveMis() {
       <ReportHead eyebrow="Executive MIS" title="Company performance" tone="teal"
         crumbs={<><button onClick={() => navigate({ module: 'reports', page: 'report-hub' })}>{t('Reports')}</button><span aria-hidden>›</span><span>{t('Executive MIS')}</span></>}
         what={<>{t('Sales, margin, profit and expenses for the period from the general ledger, beside receivables, payables, cash and stock on the end date.')} <ScopeBadge /></>}
-        actions={<>{exportBtn}<button className="mis-btn" onClick={() => window.print()}><Printer size={15} aria-hidden /> {t('Print')}</button>
+        actions={<>{exportBtn}
           <button className="mis-btn primary" onClick={() => navigate({ module: 'reports', page: 'profitability' })} data-testid="exec-open-profit">{t('Profitability & Margins')} <ArrowRight size={15} aria-hidden /></button></>} />
       <PrintBrand className="mis-print-brand">{idx.data.company.legalName} · TRN {idx.data.company.trn}<br />{t('Printed')} {fmtDate(today())}</PrintBrand>
       <PeriodBar p={p} set={x => setP(o => ({ ...o, ...x }))} today={today()} asOf={asOf}>

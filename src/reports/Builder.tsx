@@ -5,7 +5,7 @@ import { FieldLabel } from '../components/FieldHelp'
 import { ss } from '../lib/tenants'
 import { useEffect, useMemo, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { ArrowDown, ArrowRight, ArrowUp, ArrowUpDown, Calendar, CalendarRange, Columns3, Filter, GripVertical, Hash, Rows3, Sigma, Type, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Grid3x3, Minus, Download, Search, Mail, Plus, Printer, Save, X, Wand2 } from 'lucide-react'
+import { ArrowDown, ArrowRight, ArrowUp, ArrowUpDown, Calendar, CalendarRange, Columns3, Filter, GripVertical, Hash, Rows3, Sigma, Type, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Grid3x3, Minus, Download, Search, Mail, Plus, Save, X, Wand2 } from 'lucide-react'
 import { useApp } from '../lib/store'
 import type { Agg, ModuleId, ReportFolder } from '../lib/types'
 import { addReportFolderOnServer, saveCustomReportOnServer } from '../lib/server'
@@ -27,7 +27,6 @@ import { REPORT_GROUPS, reportGroupLabel } from '../lib/transactions'
 import { PageExport } from '../components/ExportMenu'
 import { useOnReportBar } from '../lib/exportActions'
 import { SlideBar, SlideSide, SlideTab, useSlide } from '../components/Slide'
-import { FullViewButton } from '../components/FullView'
 import { BuilderStart } from './BuilderStart'
 import { lineH, mostLines, WrapTick } from './charts/WrapTick'
 
@@ -347,10 +346,8 @@ export function ReportBuilder() {
           <Btn icon={<Plus size={16} />} onClick={() => { if (view === 'steps') { setFresh(true); setStage('start'); top() } else setSpec(() => blank(spec.source)) }} data-testid="rb-new">New</Btn>
           <Btn icon={<Save size={16} />} variant="primary" onClick={() => setSaving(true)} data-testid="rb-save">Save</Btn>
           <PageExport own={files} allow={can('reports', 'export')} onBar={onBar} testid="rb-export" />
-          <Btn perm={['reports', 'export']} icon={<Printer size={16} />} onClick={() => window.print()}>Print</Btn>
           {/* the bar above has Email with the files attached; without the right to export, the summary alone goes as before */}
           {!onBar && <Btn icon={<Mail size={16} />} onClick={email} data-testid="rb-email">Email</Btn>}
-          <FullViewButton testid="rb-full-view" />
         </>} />
       <div className="print-header">
         <PrintBrand>{idx.data.company.legalName} · TRN {idx.data.company.trn} · prepared in PROfix</PrintBrand>

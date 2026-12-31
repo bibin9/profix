@@ -75,6 +75,9 @@ const ADVANCE = (type: string, kind: 'customer' | 'supplier') => `SELECT '${type
       NULL::text, a.amount - a.vat, a.vat, a.amount, COALESCE(u.used,0)
     FROM party_advance a LEFT JOIN (SELECT advance_id, sum(amount) AS used, COALESCE(sum(amount) FILTER (WHERE kind='refund'),0) AS back FROM party_advance_use WHERE company_id=$1 GROUP BY advance_id) u ON u.advance_id=a.id
     WHERE a.company_id=$1 AND a.kind='${kind}' AND a.doc_date BETWEEN $2 AND $3 ${noSku}`
+/** 31 Dec: what a receipt or payment left on account and was set against invoices or bills (or refunded) since: used, like its own advance line says. */
+const USED_SINCE = (kind: 'customer' | 'supplier', word: 'Receipt' | 'Payment', alias: string) => `LEFT JOIN (SELECT a.ref, sum(u.amount) AS used FROM party_advance a JOIN party_advance_use u ON u.company_id=a.company_id AND u.advance_id=a.id
+      WHERE a.company_id=$1 AND a.kind='${kind}' AND a.ref LIKE '${word} %' GROUP BY a.ref) h ON h.ref = '${word} ' || ${alias}.doc_no`
 const COLS = 't, id, doc_no, doc_date, party_id, branch_id, wh, person_id, person_text, ref, status, currency, net, vat, total, settled'
 const TYPE_SQL = (p: Principal): Record<string, string> => ({
   customer_deposit: ADVANCE('customer_deposit', 'customer'),
@@ -93,8 +96,8 @@ const TYPE_SQL = (p: Principal): Record<string, string> => ({
   credit_note: `SELECT 'credit_note', c.id, c.doc_no, c.doc_date, c.customer_id, c.branch_id, c.return_wh, c.posted_by, NULL::text, NULLIF(c.reason,''), 'credit_note', c.currency, -c.subtotal, -c.vat, -c.total, -c.applied
     FROM credit_note c WHERE c.company_id=$1 AND c.doc_date BETWEEN $2 AND $3 ${hasSku('credit_note_line', 'credit_id', 'c')}`,
   customer_receipt: `SELECT 'customer_receipt', r.id, r.doc_no, r.doc_date, r.customer_id, r.branch_id, NULL::text, r.posted_by, NULL::text, NULLIF(r.reference,''), 'received', r.currency, r.amount, NULL::numeric, r.amount,
-      ${sumLines('customer_receipt_allocation', 'receipt_id', 'r', 'l.amount')}
-    FROM customer_receipt r WHERE r.company_id=$1 AND r.doc_date BETWEEN $2 AND $3 ${noSku}`,
+      ${sumLines('customer_receipt_allocation', 'receipt_id', 'r', 'l.amount')} + COALESCE(h.used,0)
+    FROM customer_receipt r ${USED_SINCE('customer', 'Receipt', 'r')} WHERE r.company_id=$1 AND r.doc_date BETWEEN $2 AND $3 ${noSku}`,
   material_request: `SELECT 'material_request', m.id, m.doc_no, m.doc_date, NULL::text, m.branch_id, m.wh, m.requested_by, NULL::text, NULLIF(m.purpose,''), m.status, NULL::text, NULL::numeric, NULL::numeric, NULL::numeric, NULL::numeric
     FROM material_request m WHERE m.company_id=$1 AND m.doc_date BETWEEN $2 AND $3 ${hasSku('material_request_line', 'mr_id', 'm')}`,
   rfq: `SELECT 'rfq', f.id, f.doc_no, f.doc_date, f.award_supplier, f.branch_id, f.wh, f.created_by, NULL::text, NULL::text, f.status, NULL::text, NULL::numeric, NULL::numeric, NULL::numeric, NULL::numeric
@@ -111,8 +114,8 @@ const TYPE_SQL = (p: Principal): Record<string, string> => ({
   landed_voucher: `SELECT 'landed_voucher', lv.id, lv.doc_no, lv.doc_date, lv.supplier_id, g.branch_id, g.wh, lv.created_by, NULL::text, NULLIF(lv.supplier_invoice_no,''), 'posted', NULL::text, lv.total, NULL::numeric, lv.total, NULL::numeric
     FROM landed_voucher lv LEFT JOIN goods_receipt g ON g.company_id=lv.company_id AND g.id=lv.receipt_id WHERE lv.company_id=$1 AND lv.doc_date BETWEEN $2 AND $3 ${noSku}`,
   supplier_payment: `SELECT 'supplier_payment', s.id, s.doc_no, s.doc_date, s.supplier_id, s.branch_id, NULL::text, s.posted_by, NULL::text, NULLIF(s.reference,''), 'paid', s.currency, s.amount, NULL::numeric, s.amount,
-      ${sumLines('supplier_payment_allocation', 'payment_id', 's', 'l.amount')}
-    FROM supplier_payment s WHERE s.company_id=$1 AND s.doc_date BETWEEN $2 AND $3 ${noSku}`,
+      ${sumLines('supplier_payment_allocation', 'payment_id', 's', 'l.amount')} + COALESCE(h.used,0)
+    FROM supplier_payment s ${USED_SINCE('supplier', 'Payment', 's')} WHERE s.company_id=$1 AND s.doc_date BETWEEN $2 AND $3 ${noSku}`,
 })
 
 /** 29 Dec: (document, cost centre) of the documents listed: where its entries went, and what was chosen on it or a line. $1 company, $2 ids. */

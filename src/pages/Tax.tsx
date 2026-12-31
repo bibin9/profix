@@ -8,7 +8,7 @@ import { SlideBar, SlideSide, useSlide } from '../components/Slide'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { fileVatReturnOnServer, payVatReturnOnServer, vatReturnOnServer, openingBatchesOnServer, openingBalancesOnServer, type SVatReturn, type SOpeningBatch, corporateTaxOnServer, ctSettingsOnServer, bookCtOnServer, type SCorpTax, type SCtSettings } from '../lib/server'
 import { MasterSelect, WrapSelect } from '../components/MasterSelect'
-import { Plus, Printer, Download, Mail, CheckCircle2, Lock, Landmark, Wallet, AlertTriangle, CalendarClock, FileText, Eye } from 'lucide-react'
+import { Plus, Download, Mail, CheckCircle2, Lock, Landmark, Wallet, AlertTriangle, CalendarClock, FileText, Eye } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { useDraftTab } from '../drawers/PostingDraft'
 import { ServerStatementsPage } from './ServerClosing'
@@ -172,7 +172,7 @@ export function Vat201Page() {
   return (
     <div>
       <PageHeader title="VAT Return (VAT 201)" subtitle={<span className="muted">{tr("The FTA's VAT 201 boxes, filled from posted invoices, credit notes and bills. Click a figure to see its documents. File it here to lock the period.")}</span>}
-        actions={<><Btn icon={<Download size={16} />} onClick={faf} data-testid="vat-faf">{tr('FTA audit file')}</Btn><Btn icon={<Printer size={16} />} onClick={() => window.print()}>{tr('Print')}</Btn></>} />
+        actions={<><Btn icon={<Download size={16} />} onClick={faf} data-testid="vat-faf">{tr('FTA audit file')}</Btn></>} />
       <div className="toolbar slim"><label className="tf"><span>{tr('Tax period')}</span><select value={pid} onChange={e => setPid(e.target.value)} data-testid="vat-period">{periods.map(x => <option key={x.id} value={x.id}>{x.label}{vatReturnFor(idx.data, x.id) ? ` · ${tr('filed')}` : ''}</option>)}</select></label>
         <StatusBadge status={state} /><span className="muted small">{filed ? filed.paidOn ? tf('Filed {date} as {no}, paid {paid}', { date: fmtDate(filed.filedOn), no: filed.no, paid: fmtDate(filed.paidOn) }) : tf('Filed {date} as {no}', { date: fmtDate(filed.filedOn), no: filed.no })
           : daysBetween(t, due) >= 0 ? tf('Filing and payment due {date} (in {n} days)', { date: fmtDate(due), n: daysBetween(t, due) }) : tf('Filing and payment due {date} ({n} days ago)', { date: fmtDate(due), n: -daysBetween(t, due) })}</span></div>
@@ -259,7 +259,7 @@ function ServerCorporateTaxPage() {
   const toBook = n(c.toBook)
   return (
     <div>
-      <PageHeader title="Corporate Tax" subtitle={<span className="muted">UAE corporate tax estimate for FY {c.year}: 0% on the first AED 375,000 of taxable income and 9% above it.</span>} actions={<Btn icon={<Printer size={16} />} onClick={() => window.print()}>Print</Btn>} />
+      <PageHeader title="Corporate Tax" subtitle={<span className="muted">UAE corporate tax estimate for FY {c.year}: 0% on the first AED 375,000 of taxable income and 9% above it.</span>} />
       <div className="toolbar slim"><label className="tf"><span>Profit up to</span><input type="date" value={to} min={c.from} max={c.end < t ? c.end : t} onChange={e => e.target.value && setTo(e.target.value)} data-testid="ct-to" /></label>
       <DateSlicer from={to} onChange={setTo} min={c.from} max={c.end < t ? c.end : t} />
         <span className="muted small">Tax period {fmtRange(c.from, c.end)} · return and payment due {fmtDate(c.due)}</span></div>
@@ -316,7 +316,7 @@ function DemoCorporateTaxPage() {
     <Field label={label} hint={hint}><input type="number" min={0} value={s[k] || ''} placeholder="0" disabled={!editable} onChange={e => set({ [k]: Number(e.target.value) || 0 })} data-testid={`ct-${k}`} /></Field>
   return (
     <div>
-      <PageHeader title="Corporate Tax" subtitle={<span className="muted">UAE corporate tax estimate for {fy.label}: 0% on the first AED 375,000 of taxable income and 9% above it.</span>} actions={<Btn icon={<Printer size={16} />} onClick={() => window.print()}>Print</Btn>} />
+      <PageHeader title="Corporate Tax" subtitle={<span className="muted">UAE corporate tax estimate for {fy.label}: 0% on the first AED 375,000 of taxable income and 9% above it.</span>} />
       <div className="toolbar slim"><label className="tf"><span>Profit up to</span><input type="date" value={to} min={fy.from} max={fy.to} onChange={e => setTo(e.target.value)} /></label>
       <DateSlicer from={to} onChange={setTo} min={fy.from} max={fy.to} />
         <span className="muted small">Tax period {fmtRange(fy.from, fy.to)} · return and payment due {fmtDate(ct.due)}</span></div>

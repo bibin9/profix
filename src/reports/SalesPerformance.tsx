@@ -8,7 +8,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { useOnReportBar } from '../lib/exportActions'
 import { usePageExport } from '../lib/exportActions'
 import { Bar, BarChart, CartesianGrid, Cell, ComposedChart, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { Award, Building2, CalendarClock, Copy, Crown, Flame, Gauge, Medal, Printer, Repeat, Sparkles, Target, TrendingUp, UserMinus, UserPlus, Users, Wand2 } from 'lucide-react'
+import { Award, Building2, CalendarClock, Copy, Crown, Flame, Gauge, Medal, Repeat, Sparkles, Target, TrendingUp, UserMinus, UserPlus, Users, Wand2 } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { DataTable, toCsv, type Col, type Row } from '../components/DataTable'
 import { SalesProfitBtn } from '../components/SalesProfitBtn'
@@ -278,7 +278,6 @@ export function SalesPerformancePage() {
         actions={<>
           <SalesProfitBtn view="salesman" {...(usesPeriod ? { from, to } : {})} />
           {exportBtn}
-          <Btn icon={<Printer size={16} />} onClick={() => window.print()}>Print</Btn>
           <Btn icon={<Wand2 size={16} />} variant="primary" onClick={() => builderLink(spec)} data-testid="sp-builder">Open in report builder</Btn>
         </>} />
       <div className="print-header"><PrintBrand>{d.company.legalName} · prepared in PROfix</PrintBrand><h1>Sales Performance: {TABS.find(x => x.id === tab)!.label}</h1><div>{usesPeriod ? periodText : monthLabel(month)}</div></div>

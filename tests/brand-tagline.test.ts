@@ -29,6 +29,8 @@ test('no footer that says "Prepared in PROfix" is left without it', () => {
   const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(join(dir, e.name)) : /\.tsx?$/.test(e.name) ? [join(dir, e.name)] : [])
   const feet = walk('src').flatMap(f => readFileSync(f, 'utf8').split('\n').filter(l => /class="foot">.*Prepared in PROfix/.test(l)).map(l => [f, l]))
   // the customer documents share one footer (lib/customerPaper.ts), checked in the test above
-  assert.ok(feet.length >= 5, String(feet.length))
+  // since 31 Dec the registers, payables and category reports print on the reports' one page (explorer/paper.ts) instead of a page each
+  assert.ok(feet.some(([f]) => f.endsWith('explorer/paper.ts')))
+  assert.ok(feet.length >= 3, String(feet.length))
   for (const [f, l] of feet) assert.ok(l.includes('${PRINT_TAGLINE}</div>'), f)
 })

@@ -110,11 +110,14 @@ export async function supplies(tx: Tx, companyId: string, s: CashVatSettings, f:
       WHERE pa.company_id=$1 AND pa.doc_id = ANY($2) AND c.direction='out' AND c.status NOT IN ('Cancelled','Bounced')`, [companyId, ids])).rows
   // advances paid before the bill and set off against it, less what was released again; a credit note held as an advance has
   // no account it was paid from, so it stays "settled another way"
-  const advances = (await tx.query<{ bill_id: string; doc_no: string; date: string; bank_account: string; amount: string; evidence: number }>(
-    `SELECT u.doc_id AS bill_id, a.doc_no, to_char(a.doc_date,'YYYY-MM-DD') AS date, a.bank_account, sum(u.amount) AS amount, 0 AS evidence
+  const advances = (await tx.query<{ bill_id: string; doc_no: string; date: string; bank_account: string; pay_method: Method | null; amount: string; evidence: number }>(
+    `SELECT u.doc_id AS bill_id, a.doc_no, to_char(a.doc_date,'YYYY-MM-DD') AS date, a.bank_account, pm.pay_method, sum(u.amount) AS amount,
+            (SELECT count(*)::int FROM attachment t WHERE t.company_id=$1 AND t.doc_type='supplier_payment' AND t.doc_id=sp.id AND t.removed_at IS NULL) AS evidence
        FROM party_advance_use u JOIN party_advance a ON a.company_id=u.company_id AND a.id=u.advance_id
+       LEFT JOIN supplier_payment sp ON sp.company_id=a.company_id AND a.ref = 'Payment ' || sp.doc_no
+       LEFT JOIN supplier_payment_method pm ON pm.company_id=sp.company_id AND pm.payment_id=sp.id
       WHERE u.company_id=$1 AND u.doc_id = ANY($2) AND u.kind IN ('apply','release') AND a.kind='supplier' AND a.bank_account <> ''
-      GROUP BY u.doc_id, a.doc_no, a.doc_date, a.bank_account HAVING sum(u.amount) > 0
+      GROUP BY u.doc_id, a.doc_no, a.doc_date, a.bank_account, pm.pay_method, sp.id HAVING sum(u.amount) > 0
       ORDER BY a.doc_date, a.doc_no`, [companyId, ids])).rows
   return bills.map(b => {
     const parts: PaymentPart[] = []
@@ -126,9 +129,10 @@ export async function supplies(tx: Tx, companyId: string, s: CashVatSettings, f:
       if (c) cash = cash.plus(x.amount); else if (m) bank = bank.plus(x.amount); else unknown = unknown.plus(x.amount)
     }
     for (const x of advances.filter(x => x.bill_id === b.id)) {
-      const m = acct.get(x.bank_account) ?? null
+      // left on account by a payment: how that payment was made, where it says so
+      const m = x.pay_method ?? acct.get(x.bank_account) ?? null
       const c = isCash(s, m)
-      parts.push({ docNo: x.doc_no, date: x.date, kind: 'advance', method: m, from: 'account', account: x.bank_account, amount: x.amount, cash: c, evidence: x.evidence })
+      parts.push({ docNo: x.doc_no, date: x.date, kind: 'advance', method: m, from: x.pay_method ? 'payment' : 'account', account: x.bank_account, amount: x.amount, cash: c, evidence: x.evidence })
       if (c) cash = cash.plus(x.amount); else if (m) bank = bank.plus(x.amount); else unknown = unknown.plus(x.amount)
     }
     for (const x of cheques.filter(x => x.bill_id === b.id)) {

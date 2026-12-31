@@ -20,6 +20,7 @@ import { tGoods } from '../lib/goodsWords'
 import { PartyBalance } from './Docs'
 import { PartyDetails } from './PartyDetails'
 import { advances } from '../lib/terms'
+import { heldOnAccount } from '../lib/deposits'
 import { ApplyAdvancePanel, advancesTaken, useBillAdvances } from './Advance'
 import { ItemLink, ProfileLink } from '../components/ProfileLink'
 import { api, ApiError, isDraftSaved, submitPostingDraftOnServer, billLinesOnServer, unitIn, type SBillLine, billFromPOOnServer, expenseBillOnServer, itemBillOnServer, journalOnServer, oneJournalOnServer, recurringOnServer, supplierPaymentOnServer, type LandedChargeIn, asDraft, type DraftEdit } from '../lib/server'
@@ -35,7 +36,7 @@ import { ForeignPanel, CurrencyPicker, FxTotal, FxLine, FxAmt, fxPick, pickRate,
 import { allowedCurrencies, fmtFx, inBooks } from '../lib/currency'
 import { useApp } from '../lib/store'
 import { Drawer, Section, StatusBadge, Field, AsideBlock, AsideRow, missingFields, DocFacts } from '../components/ui'
-import { Btn, Postings, Actions, SaveNeeds, LineEditor, QtyShown, lineDesc, type EditLine } from './common'
+import { Btn, Postings, Actions, AgainstPick, SaveNeeds, LineEditor, QtyShown, lineDesc, type EditLine } from './common'
 import { PriceHistoryButton } from '../components/PriceHistory'
 import { billBalance, billStatus, waitingReceipts, createBillFromPO, createExpenseBill, paySupplier, unbilledReceipts, billPoIds, addJournal, ACC, balances, journalFor } from '../lib/accounting'
 import { bankAfterPayment } from '../lib/docFacts'
@@ -450,7 +451,7 @@ export function BillNew({ poId, supplierId, einv, draft, start }: { poId?: strin
 export function SupplierPay({ supplierId, billId, draft, start }: { supplierId?: string; billId?: string; draft?: DraftEdit; /** 28 Dec: what Copy on a saved document starts it with */ start?: Record<string, unknown> }) {
   const { idx, act, openDrawer, server, serverAct, prefs, branchesAllowed } = useApp()
   // BR-104 stage 3: opened again from a saved draft, the form starts with what was saved
-  const df = (draft?.form ?? start ?? {}) as Partial<{ branchId: string; sup: string; ticked: string[]; typed: Record<string, string>; amt: string | null; bank: string; date: string; ref: string; asAdvance: boolean; payM: PayMethod | '' }>
+  const df = (draft?.form ?? start ?? {}) as Partial<{ branchId: string; sup: string; ticked: string[]; typed: Record<string, string>; amt: string | null; bank: string; date: string; ref: string; asAdvance: boolean; payM: PayMethod | ''; onAccount: boolean }>
   const myBranches = idx.data.branches.filter(b => branchesAllowed === 'all' || branchesAllowed.includes(b.id))
   const [branchId, setBranchId] = useState(df.branchId ?? (prefs.branch !== 'all' && myBranches.some(b => b.id === prefs.branch) ? prefs.branch : myBranches[0]?.id ?? ''))
   // one switched off is still paid what is owed
@@ -464,8 +465,11 @@ export function SupplierPay({ supplierId, billId, draft, start }: { supplierId?:
   // nothing ticked or typed pays the bills due first, as before
   const [ticked, setTicked] = useState<string[]>(df.ticked ?? [])
   const [typed, setTyped] = useState<Record<string, string>>(df.typed ?? {})
-  const docs = open.map(b => ({ id: b.id, no: b.no, balance: billBalance(b) }))
-  const due = open.length ? planPicks(docs, ticked, typed, null).needed : openDue
+  // 31 Dec (customer feedback, server): paid on account settles no bill now; it is set against bills later. The only choice with no open bill
+  const [wantAccount, setWantAccount] = useState(df.onAccount ?? false)
+  const onAccount = server && !!sup && !billId && (wantAccount || !open.length)
+  const docs = onAccount ? [] : open.map(b => ({ id: b.id, no: b.no, balance: billBalance(b) }))
+  const due = onAccount ? 0 : open.length ? planPicks(docs, ticked, typed, null).needed : openDue
   // UAT 11 Dec: the amount starts at what is open on the supplier's bills until the user types one
   const [amt, setAmt] = useState<string | null>(df.amt ?? null)
   const shown = amt ?? (due > 0 ? due.toFixed(2) : '')
@@ -480,7 +484,7 @@ export function SupplierPay({ supplierId, billId, draft, start }: { supplierId?:
   // BRD v1.3, BR-79: the transfer advice or cheque copy, attached while paying
   const att = usePendingFiles('books')
   // more than the open bills (UAT review F09): the excess is only paid as an advance the user agrees to
-  const excess = server ? round2(Number(shown || due) - due) : 0
+  const excess = server && !onAccount ? round2(Number(shown || due) - due) : 0
   const [asAdvance, setAsAdvance] = useState(df.asAdvance ?? false)
   // UAT retest (2): a payment that takes the bank or cash account below zero is not blocked (an overdraft can be right), but the
   // panel shows the balance now and after, and the payment is recorded only once the user ticks that it may go overdrawn
@@ -507,12 +511,12 @@ export function SupplierPay({ supplierId, billId, draft, start }: { supplierId?:
     const allocations = plan.rows.map(r => ({ billId: r.id, amount: r.amount }))
     const supName = idx.suppliers.get(sup)?.name ?? ''
     // PROfix save concept (BR-104 stage 3): Save keeps a draft; Submit records the payment
-    void serverAct(() => asDraft({ docType: 'supplier_payment', form: { branchId, sup, ticked, typed, amt: shown, bank, date, ref, asAdvance, payM }, summary: { party: supName, amount: Number(shown || due), date, text: [ref.trim(), plan.rows.map(r => docs.find(x => x.id === r.id)?.no).filter(Boolean).join(', ')].filter(Boolean).join(' · ') }, edit: draft, files: id => att.uploadTo('posting_draft', id) },
-      () => supplierPaymentOnServer({ supplierId: sup, date, bankAccount: bank, amount: Number(shown || due), reference: ref.trim(), allocations, ...(allocations.length ? {} : { branchId }), ...(payM && payM !== acctMethod ? { payMethod: payM } : {}) })), r => `Supplier payment ${r.docNo} recorded.${excess > 0.005 ? ` ${fmtAED(due)} settles the open bills; ${fmtAED(excess)} is kept as an advance to the supplier, set off against their next bill.` : ''}`).then(async r => { if (r) { await att.uploadTo('supplier_payment', r.id); openDrawer({ kind: 'payment', id: r.id }, true) } })
+    void serverAct(() => asDraft({ docType: 'supplier_payment', form: { branchId, sup, ticked, typed, amt: shown, bank, date, ref, asAdvance, payM, onAccount }, summary: { party: supName, amount: Number(shown || due), date, text: [ref.trim(), onAccount ? 'On account' : plan.rows.map(r => docs.find(x => x.id === r.id)?.no).filter(Boolean).join(', ')].filter(Boolean).join(' · ') }, edit: draft, files: id => att.uploadTo('posting_draft', id) },
+      () => supplierPaymentOnServer({ supplierId: sup, date, bankAccount: bank, amount: Number(shown || due), reference: ref.trim(), allocations, ...(allocations.length ? {} : { branchId }), ...(payM && payM !== acctMethod ? { payMethod: payM } : {}) })), r => onAccount ? tf('Supplier payment {no} recorded on account.', { no: r.docNo }) : `Supplier payment ${r.docNo} recorded.${excess > 0.005 ? ` ${fmtAED(due)} settles the open bills; ${fmtAED(excess)} is kept as an advance to the supplier, set off against their next bill.` : ''}`).then(async r => { if (r) { await att.uploadTo('supplier_payment', r.id); openDrawer({ kind: 'payment', id: r.id }, true) } })
   }
   const save = () => { if (server) return saveOnServer(); let id = ''; if (act(d => { id = paySupplier(d, { supplierId: sup, amount: Number(shown || due), bankAccount: bank, date, ref: ref.trim() || undefined, billIds: billId ? [billId] : ticked.length ? ticked : undefined, ...(plan.byRow ? { allocations: plan.rows } : {}) }).id }, 'Supplier payment recorded.')) openDrawer({ kind: 'payment', id }, true) }
   return (
-    <Drawer wide title={draftTitle(draft, 'supplier payment', 'Pay supplier')} subtitle="Allocated to the bills you tick, or to the bills due first." footer={<Actions><Btn perm={draft?.amend ? undefined : ['finance', 'post']} variant="primary" onClick={save} disabled={!sup || !(due || (server && Number(shown) > 0)) || (excess > 0.005 && !asAdvance) || (od.overdrawn && !odOk) || !!plan.error} data-testid="pay-save">{server ? tf('Save payment of {amt}', { amt: fmtAED(Number(shown || due)) }) : <>Record payment of {fmtAED(Number(shown || due))}</>}</Btn></Actions>}>
+    <Drawer wide title={draftTitle(draft, 'supplier payment', 'Pay supplier')} subtitle="Allocated to the bills you tick, to the bills due first, or kept on account." footer={<Actions><Btn perm={draft?.amend ? undefined : ['finance', 'post']} variant="primary" onClick={save} disabled={!sup || !(due || (server && Number(shown) > 0)) || (excess > 0.005 && !asAdvance) || (od.overdrawn && !odOk) || !!plan.error} data-testid="pay-save">{server ? tf('Save payment of {amt}', { amt: fmtAED(Number(shown || due)) }) : <>Record payment of {fmtAED(Number(shown || due))}</>}</Btn></Actions>}>
       <div className="form-grid">
         <Field label="Supplier" required={server} wide><WrapSelect value={sup} onChange={e => { setSup(e.target.value); setTicked([]); setTyped({}); setAmt(null); setAsAdvance(false) }} disabled={!!billId} data-testid="pay-supplier" data-rec-kind="supplier">{!sup && <option value="">{tx('Choose…')}</option>}{withOpen.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
           {noBills.length > 0 && <optgroup label={tAttr('No open bills: pay in advance')}>{noBills.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</optgroup>}</WrapSelect></Field>
@@ -520,34 +524,40 @@ export function SupplierPay({ supplierId, billId, draft, start }: { supplierId?:
         <Field label="Payment date"><input type="date" value={date} {...keptDate(draft)} onChange={e => setDate(e.target.value)} /></Field>
         <Field label="Amount" hint={tf('Open: {amt}', { amt: fmtAED(openDue) })}><input type="number" min={0} step="0.01" value={shown} placeholder={due.toFixed(2)} onChange={e => { setAmt(e.target.value); setAsAdvance(false) }} data-testid="pay-amount" /></Field>
         <Field label="Reference" hint={t('Cheque no. or transfer reference')}><input value={ref} onChange={e => setRef(e.target.value)} maxLength={60} data-testid="pay-ref" /></Field>
+        {onAccount && myBranches.length > 1 && <Field label="Branch"><select value={branchId} onChange={e => setBranchId(e.target.value)} data-testid="pay-branch">{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field>}
         {server && cvs && <Field label="Paid by" hint={payM ? undefined : t('From the account it is paid from')}><PayMethodSelect value={payMethod} onChange={setPayM} blank={acctMethod ? undefined : 'Not known'} testid="pay-method" /></Field>}
       </div>
       {server && payMethod && <CashVatNote date={date} method={payMethod} supplierId={sup} billIds={plan.rows.map(r => r.id)} amount={payAmt} testid="pay-cash-vat" />}
+      {server && sup && !billId && <AgainstPick side="supplier" onAccount={onAccount} noneOpen={!open.length} onChange={v => { setWantAccount(v); setAsAdvance(false) }} testid="pay" />}
       {excess > 0.005 && <div className="approval-box pending" data-testid="pay-excess"><div className="ab-head"><b>{fmtAED(excess)} more than {picking ? 'the bills picked' : 'the open bills'}</b></div>
         <p className="small">{open.length ? <>{fmtAED(due)} settles {pickedN === 1 ? 'the bill' : `the ${pickedN} bills`}. The rest is paid in advance</> : <>The supplier has no open bill, so all of it is paid in advance</>}: it stays on the supplier's account and is set off against their next bill, or refunded by them.</p>
         <label className="check-row"><input type="checkbox" checked={asAdvance} onChange={e => setAsAdvance(e.target.checked)} data-testid="pay-as-advance" /> Pay {fmtAED(excess)} as an advance to the supplier</label>
         {open.length > 0 && <p className="small muted">Or lower the amount to {fmtAED(due)}.</p>}
-        {!open.length && myBranches.length > 1 && <div className="form-grid"><Field label="Branch"><select value={branchId} onChange={e => setBranchId(e.target.value)} data-testid="pay-branch">{myBranches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</select></Field></div>}</div>}
+        </div>}
       {od.overdrawn && <div className="approval-box pending" data-testid="pay-overdraft"><div className="ab-head"><b>{tf('This payment takes {account} below zero', { account: `${bank} · ${idx.data.accounts.find(a => a.code === bank)?.name ?? ''}` })}</b></div>
         <p className="small">{tx('Balance now')}: <b data-testid="pay-overdraft-before">{fmtAED(od.before)}</b> · {tx('After this payment')}: <b className="neg" data-testid="pay-overdraft-after">{fmtAED(od.after)}</b></p>
         {funded && <p className="small"><Btn size="sm" onClick={() => setBank(funded.code)} data-testid="pay-from-funded">{tf('Pay from {account} instead', { account: `${funded.code} · ${tAccount(funded.name)}` })}</Btn> <span className="muted">{tf('It holds {amt}.', { amt: fmtAED(funded.balance) })}</span></p>}
         <label className="check-row"><input type="checkbox" checked={odOk} onChange={e => setOdOkFor(e.target.checked ? `${bank}|${payAmt}` : '')} data-testid="pay-overdraft-ok" /> {tx('Pay it anyway: the account goes overdrawn')}</label>
         <p className="small muted">{tx('Or pay from another account, or lower the amount.')}</p></div>}
-      <Section title={tf('Open bills ({n})', { n: open.length })}>
+      {onAccount && <Section title="On account">
+        <p data-testid="pay-account-note">{!open.length && <>{tx('No open bills.')} </>}{tx('The whole amount is kept on the supplier\'s account. Set it against their bills later: open this payment, or choose it on their next bill.')}</p>
+        {open.length > 0 && <p className="small muted" data-testid="pay-left-open">{tf('Their open bills ({n}, {amt}) stay as they are until then.', { n: open.length, amt: fmtAED(openDue) })}</p>}
+      </Section>}
+      {!onAccount && <Section title={tf('Open bills ({n})', { n: open.length })}>
         <table className="dt" data-testid="pay-bills"><thead><tr><th aria-label={tAttr('Pick')} /><th>{tx('Bill')}</th><th>{tx('Supplier invoice')}</th><th>{tx('Due')}</th><th className="num">{tx('Balance')}</th><th className="num">{tx('Amount to pay')}</th></tr></thead>
           <tbody>{open.map(b => <tr key={b.id}><td><input type="checkbox" checked={ticked.includes(b.id)} onChange={e => tick(b.id, e.target.checked)} aria-label={tf('Pay {no}', { no: b.no })} data-testid={`pay-tick-${b.no}`} /></td><td>{b.no}</td><td>{b.supplierRef}</td><td className={b.dueDate < today() ? 'neg' : ''}>{fmtDate(b.dueDate)}</td><td className="num">{fmtAED(billBalance(b))}{b.fx && <div className="muted small" data-testid={`pay-fx-${b.no}`}>{fmtFx(round2(billBalance(b) / b.fx.rate), b.fx.currency)}</div>}</td>
             <td className="num"><input type="number" min={0} step="0.01" max={billBalance(b)} className="pick-amt" value={typed[b.id] ?? ''} placeholder={plan.byRow ? '' : (plan.rows.find(r => r.id === b.id)?.amount.toFixed(2) ?? '')} onChange={e => typeRow(b.id, e.target.value)} aria-label={`Amount to pay on ${b.no}`} data-testid={`pay-row-amt-${b.no}`} /></td></tr>)}</tbody></table>
         {plan.error && <p className="small bad-text" role="alert" data-testid="pay-pick-error">{plan.error}</p>}
         {open.length > 1 && <p className="small muted">{tx('Tick bills to pay them; leave all unticked to pay the bills due first. Type an amount in a row to pay only that much on it; a ticked row left blank is paid in full.')}</p>}
-      </Section>
-      {open.filter(b => b.fx && !b.hold).map(b => <div key={b.id} data-testid={`pay-foreign-${b.no}`}><p className="small muted">{b.no} is in {b.fx!.currency}: pay it in {b.fx!.currency} at today's rate here, and the exchange difference is posted for you.</p><ForeignPanel kind="bill" id={b.id} /></div>)}
+      </Section>}
+      {!onAccount && open.filter(b => b.fx && !b.hold).map(b => <div key={b.id} data-testid={`pay-foreign-${b.no}`}><p className="small muted">{b.no} is in {b.fx!.currency}: pay it in {b.fx!.currency} at today's rate here, and the exchange difference is posted for you.</p><ForeignPanel kind="bill" id={b.id} /></div>)}
       {att.picker}
     </Drawer>
   )
 }
 
 export function PaymentView({ id }: { id: string }) {
-  const { idx, openDrawer, can } = useApp()
+  const { idx, openDrawer, can, server } = useApp()
   const p = idx.data.payments.find(x => x.id === id)
   if (!p) return <Drawer title="Payment not found"><p>This payment no longer exists.</p></Drawer>
   const acc = idx.data.accounts.find(a => a.code === p.bankAccount)
@@ -564,6 +574,11 @@ export function PaymentView({ id }: { id: string }) {
       {(p.kind === 'receipt' || p.kind === 'supplier') && (() => {
         // what the payment settled and what is left over as an advance (UAT review F09)
         const allocated = round2(p.allocations.reduce((t, a) => t + a.amount, 0)), left = round2(p.amount - allocated)
+        // the money kept on account is on Customer or Supplier Advances: its panel sets it against invoices or bills
+        const held = left > 0.005 && !p.reversed ? heldOnAccount(idx.data, p) : undefined, free = held?.free ?? 0
+        if (held) return <div className="totals" data-testid="pay-split"><span>{tf('Allocated {amt}', { amt: fmtAED(allocated) })}</span><span className={free > 0.005 ? 'warn' : ''}>{tf('On account {amt}', { amt: fmtAED(left) })}</span>
+          {left - free > 0.005 && <span data-testid="pay-split-used">{tf('Used since {amt}', { amt: fmtAED(round2(left - free)) })}</span>}<span className="small muted">{free > 0.005 ? tf('{amt} is still free.', { amt: fmtAED(free) }) : tx('All of it is used.')}</span>
+          {server && can('finance', 'post') && free > 0.005 && <Btn size="sm" variant="primary" onClick={() => openDrawer({ kind: 'deposit', side: p.kind === 'receipt' ? 'customer' : 'supplier', id: held.id })} data-testid="pay-allocate">{p.kind === 'receipt' ? 'Set against invoices' : 'Set against bills'}</Btn>}</div>
         return <div className="totals" data-testid="pay-split"><span>Allocated {fmtAED(allocated)}</span><span className={left > 0.005 ? 'warn' : ''}>Unallocated {fmtAED(Math.max(0, left))}</span>
           {left > 0.005 && <span className="small muted">{p.kind === 'supplier' ? 'Paid in advance to the supplier: set off against their next bill.' : "Kept on the customer's account as an advance: set off against their next invoice."}</span>}</div>
       })()}

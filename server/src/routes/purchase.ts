@@ -28,6 +28,7 @@ import { FxIn, fxCols, tagFx, pricingRate, withPartyCurrency, requireAllowedCurr
 import { checkListValue } from '../lists.js'
 import { BatchInZ } from '../batchz.js'
 import { billAdvances } from './advances.js'
+import { recordHeldCredit } from './settle.js'
 
 const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date as YYYY-MM-DD')
 const docDate = dateStr.optional().transform((v, ctx) => {
@@ -1781,6 +1782,9 @@ export async function purchaseRoutes(app: FastifyInstance) {
       const j = await postJournal(tx, { companyId: p.companyId, userId: p.userId, date: b.date, branchId, sourceType: 'supplier_payment', sourceId: id,
         narration: `Payment ${docNo} to ${s.name}${b.reference ? ` (${b.reference})` : ''}`,
         lines: [{ purpose: 'ap', debit: allocated, partyId: s.id }, { purpose: 'supplier_advance', debit: advance, partyId: s.id }, { account: b.bankAccount, credit: b.amount }] })
+      // paid on account, or above the bills: listed on Supplier Advances like a receipt's on Customer Advances, so it can be set against bills later
+      await recordHeldCredit(tx, p, { kind: 'supplier', partyId: s.id, branchId, date: b.date, amount: advance, bankAccount: b.bankAccount,
+        ref: `Payment ${docNo}`, note: allocated.gt(0) ? `Payment ${docNo} above the bills it settled` : `Payment ${docNo} on account` })
       await audit(tx, p, 'post', 'supplier_payment', id, null, { docNo, supplierId: s.id, amount: b.amount.toFixed(2), allocations: bills.map(a => ({ billId: a.id, amount: a.amount.toFixed(2) })) }, req.ip)
       await recordPaymentMethod(tx, p, id, b.payMethod)
       return { id, docNo, allocated: allocated.toFixed(2), advance: advance.toFixed(2), journal: j?.docNo ?? null }
