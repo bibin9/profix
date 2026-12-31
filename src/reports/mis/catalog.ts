@@ -1,5 +1,6 @@
 /* The report library: every report in eight business categories, with what it answers.
    Existing reports keep their own screens and addresses; this only lists them. */
+import { insideOf } from '../../lib/oneHome'
 import type { ModuleId } from '../../lib/types'
 import { LIBRARY, homeKey, type LibEntry, type LibTarget } from '../reportBuilder'
 import { ss, ls } from '../../lib/tenants'
@@ -132,6 +133,11 @@ export function hubDistinct(list: HubEntry[]): HubEntry[] {
     const k = 'mis' in e.target ? JSON.stringify(e.target) : homeKey(e.target)
     const kept = first.get(k)
     if (!kept) { const copy = { ...e }; first.set(k, copy); out.push(copy); continue }
+    // 31 Dec, the user's ask: the Purchase Register is listed as itself, opening on bills and returns, not as one of its tabs; its id stays, so links and favourites work
+    if ('page' in e.target && 'page' in kept.target && insideOf(kept.target.page[0], kept.target.page[1])?.key && !insideOf(e.target.page[0], e.target.page[1])) {
+      const copy = { ...e, id: kept.id, also: [kept.name, ...(kept.also ?? [])], keywords: `${e.keywords ?? ''} ${kept.keywords ?? ''} ${kept.name}`.trim() }
+      first.set(k, copy); out[out.indexOf(kept)] = copy; continue
+    }
     if (e.name !== kept.name && !kept.also?.includes(e.name)) { kept.also = [...(kept.also ?? []), e.name]; kept.keywords = `${kept.keywords ?? ''} ${e.name}`.trim() }
   }
   return out

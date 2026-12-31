@@ -10,6 +10,7 @@ test.describe.configure({ mode: 'serial', timeout: 120_000 })
 const WH = 'WH-DXB-MAIN', n = uniq(), SKU = `XPR-${n}`, PHONE = { width: 390, height: 844 }, DESK = { width: 1440, height: 900 }, SHOTS = process.env.ACC_SHOTS
 let cust: Row, inv: Row, other: Row, inv2: Row
 const REG = 'lib-selling-sales-register-all-documents'
+const REP = 'lib-selling-customer-wise'
 const btn = (page: Page) => page.getByTestId('sales-profit')
 const xp = async (page: Page, id: string) => { await page.goto('about:blank'); await page.goto(`/#/reports/report-explorer/${id}`); await ready(page); await expect(page.getByTestId('xp-title')).toBeVisible() }
 const pic = async (page: Page, name: string) => {
@@ -34,22 +35,18 @@ test('set up: two customers invoiced', async ({ page }) => {
   ;[cust, inv] = await sell('Explorer Trading', 5); [other, inv2] = await sell('Second Trading', 1)
 })
 
-test('owner: the Sales Register in Report Explorer leads to its profit on the same page, and Back returns', async ({ page }) => {
-  await signIn(page, 'layla'); await xp(page, REG)
+test('owner: a sales report in Report Explorer leads to its profit on the same page, and Back returns', async ({ page }) => {
+  await signIn(page, 'layla'); await xp(page, REP)
   await expect(btn(page)).toHaveCount(1); await expect(btn(page)).toBeVisible(); await expect(page.getByTestId('xp-own')).toContainText('Sales Profitability')
-  await pic(page, '01-register-in-explorer')
-  await page.getByTestId('reg-tab-all').click(); await expect(btn(page)).toBeVisible(); await page.getByTestId('reg-tab-main').click()
-  const from = await page.getByTestId('reg-from').inputValue(), to = await page.getByTestId('reg-to').inputValue()
-  await page.getByTestId('reg-party').selectOption(cust.id); await btn(page).click()
-  await expect(page).toHaveURL(/report-explorer\/mis-invoice$/)
-  const body = page.getByTestId('mis-body-invoice'); await expect(body).toContainText(inv.docNo); await expect(body).not.toContainText(inv2.docNo)
-  await expect(page.getByTestId('mis-from')).toHaveValue(from); await expect(page.getByTestId('mis-to')).toHaveValue(to)
-  await expect(btn(page)).toHaveCount(0); await expect(page.getByTestId('xp-mis-invoice')).toHaveAttribute('aria-selected', 'true')
-  await pic(page, '02-profit-of-one-customer')
-  await page.goBack(); await expect(page.getByTestId('sales-register')).toBeVisible(); await expect(btn(page)).toBeVisible()
-  // chosen from the folders instead, the profit report opens on everyone
-  if (!await page.getByTestId('xp-mis-invoice').isVisible()) await page.getByTestId('xp-folder-profit').click()
-  await page.getByTestId('xp-mis-invoice').click(); await expect(page.getByTestId('mis-body-invoice')).toContainText(inv2.docNo)
+  await pic(page, '01-report-in-explorer'); await btn(page).click()
+  await expect(page).toHaveURL(/report-explorer\/mis-customer$/); await expect(page.getByTestId('mis-body-customer')).toContainText(cust.name)
+  await expect(btn(page)).toHaveCount(0); await expect(page.getByTestId('xp-mis-customer')).toHaveAttribute('aria-selected', 'true')
+  await pic(page, '02-profit-by-customer'); await page.goBack(); await expect(btn(page)).toBeVisible()
+})
+
+test('owner: the Sales Register shows the profit itself, so it has no button', async ({ page }) => {
+  await signIn(page, 'layla'); await xp(page, REG); await expect(page.getByTestId('reg-table').locator('thead')).toContainText('Gross profit'); await expect(btn(page)).toHaveCount(0)
+  await page.getByTestId('reg-tab-all').click(); await expect(page.getByTestId('reg-kpi-profit')).toHaveCount(0); await expect(btn(page)).toHaveCount(0)
 })
 
 test('owner: the other sales reports have it too; a list of what customers owe and the Purchase Register do not', async ({ page }) => {
@@ -64,19 +61,19 @@ test('owner: the other sales reports have it too; a list of what customers owe a
 test('owner: taking Profitability off your own menu does not take the button away', async ({ page }) => {
   await signIn(page, 'layla')
   await page.evaluate(() => { const v = JSON.parse(localStorage.getItem('qanat.prefs') || '{}'); v.hiddenPages = ['reports:profitability']; localStorage.setItem('qanat.prefs', JSON.stringify(v)) })
-  await page.goto('about:blank'); await page.goto('/#/sales/register'); await ready(page); await expect(btn(page)).toBeVisible(); await pic(page, '04-register-screen')
-  await btn(page).click(); await expect(page.getByTestId('mis-body-invoice')).toBeVisible()
-  await xp(page, REG); await expect(btn(page)).toBeVisible()
+  await page.goto('about:blank'); await page.goto('/#/sales/salesman-reports'); await ready(page); await expect(btn(page)).toBeVisible(); await pic(page, '04-register-screen')
+  await btn(page).click(); await expect(page.getByTestId('mis-body-salesman')).toBeVisible()
+  await xp(page, REP); await expect(btn(page)).toBeVisible()
 })
 
 for (const [who, sees] of [['arjun', true], ['aisha', false], ['yousuf', false]] as const) test(`${who}: the button ${sees ? 'shows' : 'does not show'} in Report Explorer`, async ({ page }) => {
-  await signIn(page, who); await xp(page, REG); await expect(page.getByTestId('reg-table')).toBeVisible()
+  await signIn(page, who); await xp(page, sees || who === 'aisha' ? REP : REG); await expect(page.getByTestId('xp-sheet').locator('table').first()).toBeVisible()
   await expect(btn(page)).toHaveCount(sees ? 1 : 0); await pic(page, `05-${who}`)
-  if (sees) { await btn(page).click(); await expect(page.getByTestId('mis-body-invoice')).toContainText(inv.docNo) }
+  if (sees) { await btn(page).click(); await expect(page.getByTestId('mis-body-customer')).toContainText(cust.name) }
 })
 
 test('Arabic', async ({ page }) => {
   await signIn(page, 'layla')
   await page.evaluate(() => { const v = JSON.parse(localStorage.getItem('qanat.prefs') || '{}'); v.lang = 'ar'; localStorage.setItem('qanat.prefs', JSON.stringify(v)) })
-  await xp(page, REG); await expect(btn(page)).toContainText('ربحية المبيعات'); await pic(page, '06-arabic')
+  await xp(page, REP); await expect(btn(page)).toContainText('ربحية المبيعات'); await pic(page, '06-arabic')
 })
