@@ -298,6 +298,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Click a folder, such as Sales, to open it, then click a report.', see: 'The report on the page, with its filters above it.' },
       { do: 'Or type in Search reports, for example overdue or margin.', see: 'Every report that matches, whatever its folder.' },
       { do: 'Click Hide the folders to give the report the whole width. Show the folders brings them back.' },
+      { do: 'On the Sales Register or another sales report, click Sales Profitability beside Preview.', see: 'Gross profit and margin % for the same dates, on the same page. Back returns to the report. Only roles that may see cost have the button.' },
     ] },
     { title: 'Preview and export', clicks: [
       { do: 'Set the filters, then click Preview.', see: 'The report as it will print, with your company name, the period and the total.' },
