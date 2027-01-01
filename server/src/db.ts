@@ -4,6 +4,8 @@ import { randomUUID } from 'node:crypto'
 import { readdir, readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
+import { HttpError } from './access.js'
+import { maintenance, MAINTENANCE_MESSAGE } from './maintenance.js'
 import { noteChanges, reading, ReadLimit, watchQueries } from './changes.js'
 
 // NUMERIC stays a string (exact); money and quantities are handled with decimal.js (money.ts).
@@ -55,6 +57,7 @@ async function withChecks<T>(tx: Tx, fn: (tx: Tx) => Promise<T>): Promise<T> {
 }
 
 async function run<T>(db: Db, setup: (tx: Tx) => string, fn: (tx: Tx) => Promise<T>): Promise<T> {
+  if (maintenance.on) throw new HttpError(503, MAINTENANCE_MESSAGE, 'restoring')
   const reader = reading.getStore(), limit = reader && readLimit.get(db)
   if (reader && limit) await limit.take(reader)
   const tx = await db.connect().catch(e => { if (reader && limit) limit.give(reader); throw e })
@@ -109,15 +112,21 @@ export function withCompany<T>(db: Db, companyId: string, fn: (tx: Tx) => Promis
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 
+/** Every migration, in name order (also used to rebuild the tables when a system backup is restored). */
+export async function migrationFiles(): Promise<{ name: string; sql: () => Promise<string> }[]> {
+  return (await readdir(path.join(ROOT, 'migrations'))).filter(f => f.endsWith('.sql')).sort().map(name => ({ name, sql: () => readFile(path.join(ROOT, 'migrations', name), 'utf8') }))
+}
+export const readGrants = () => readFile(path.join(ROOT, 'db', 'grants.sql'), 'utf8')
+
 /** Apply every migrations/*.sql not yet recorded, in name order, then re-apply db/grants.sql. Needs the owner connection. */
 export async function migrate(owner: Db): Promise<string[]> {
   await owner.query(`CREATE TABLE IF NOT EXISTS schema_migration (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())`)
   const done = new Set((await owner.query<{ name: string }>('SELECT name FROM schema_migration')).rows.map(r => r.name))
-  const files = (await readdir(path.join(ROOT, 'migrations'))).filter(f => f.endsWith('.sql')).sort()
+  const files = await migrationFiles()
   const applied: string[] = []
-  for (const f of files) {
+  for (const { name: f, sql: read } of files) {
     if (done.has(f)) continue
-    const sql = await readFile(path.join(ROOT, 'migrations', f), 'utf8')
+    const sql = await read()
     await withTx(owner, async tx => {
       await tx.query(sql)
       await tx.query('INSERT INTO schema_migration (name) VALUES ($1)', [f])
@@ -125,7 +134,7 @@ export async function migrate(owner: Db): Promise<string[]> {
     applied.push(f)
   }
   await ensureAppRole(owner)
-  await owner.query(await readFile(path.join(ROOT, 'db', 'grants.sql'), 'utf8'))
+  await owner.query(await readGrants())
   await noteChanges(owner)
   return applied
 }

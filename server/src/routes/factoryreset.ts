@@ -44,7 +44,7 @@ const AREAS: [string, RegExp][] = [
   ['Notes', /^document_note$/],
   ['Emails sent', /^mail_log$/],
 ]
-const areaOf = (t: string) => AREAS.find(([, re]) => re.test(t))?.[0] ?? 'Other records'
+export const areaOf = (t: string) => AREAS.find(([, re]) => re.test(t))?.[0] ?? 'Other records'
 
 function ownerOnly(p: Principal) {
   if (p.roleId !== 'owner') throw forbidden('Only an Owner can reset the company.')

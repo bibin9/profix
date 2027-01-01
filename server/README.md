@@ -389,3 +389,20 @@ Tests: `tests/einvoice-provider.test.ts` and `../e2e-server/*-einvoice-provider.
 ## Next
 
 Connect the PROfix screens to this server, then run every business flow end to end for each role with screenshots.
+
+## Backups (Settings › Backups)
+
+- **Company download**: an Owner of every branch downloads their own company's masters and transactions as a zip of CSV files
+  (`src/companyExport.ts`). Passwords, keys and connection settings are left out. Each download is in the audit log.
+- **System backups**: the whole database, for platform admins only (`src/systemBackup.ts`). One a day after 2 AM Dubai time, and
+  **Back up now**. They cannot be downloaded from the screen. Two things switch them on, both on the host:
+
+| Setting | What it does |
+| --- | --- |
+| A volume on the service (Railway gives its path in `RAILWAY_VOLUME_MOUNT_PATH`), or `BACKUP_DIR` | Where backups are kept. Without it there are none, and the screen says so. |
+| `PLATFORM_ADMINS` | Who may see them: `company id:user id`, separated by commas, for example `marwa:u-admin`. Anyone who can reset that user's password can become that user, so keep platform admins in a company only you own. |
+
+A restore rebuilds the tables as they were at the backup, loads the rows and runs the later migrations, in one transaction, after
+keeping a backup of what is there now. It needs `DATABASE_OWNER_URL` to be a superuser (Railway's `postgres` user is). Everybody
+signs in again afterwards. Kept: 14 daily, 10 by hand, 5 from before a restore. The files are not encrypted and sit beside the
+server, so a copy outside the host is still worth having.

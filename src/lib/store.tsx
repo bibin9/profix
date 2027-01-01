@@ -70,7 +70,7 @@ export const MODULES: { id: ModuleId; label: string; optional: boolean; pages: {
   { id: 'transactions', label: 'Transactions', optional: false, pages: [{ id: 'home', label: 'All Transactions' }, ...TX_GROUPS.map(g => ({ id: g.id, label: g.label }))] },
   { id: 'masters', label: 'Masters', optional: false, pages: [{ id: 'home', label: 'All Masters' }, ...MASTER_GROUPS.map(g => ({ id: g.id, label: g.label })), ...MASTERS.map(m => ({ id: m.id, label: m.label }))] },
   { id: 'branches', label: 'Branches', optional: true, pages: [{ id: 'locations', label: 'Branches & Warehouses' }] },
-  { id: 'settings', label: 'Settings', optional: false, pages: [{ id: 'company', label: 'Company Profile' }, { id: 'organization', label: 'Organization & Plan' }, { id: 'users', label: 'Users & Roles' }, { id: 'controls', label: 'Sales & Stock Controls' }, { id: 'import', label: 'Data Import' }, { id: 'navigation', label: 'Navigation' }, { id: 'print-templates', label: 'Print Templates' }, { id: 'custom-fields', label: 'Custom Fields' }, { id: 'workflows', label: 'Workflows' }, { id: 'process', label: 'Workflow Studio' }, { id: 'api', label: 'API & Webhooks' }, { id: 'web-shop', label: 'Web Shop (WooCommerce)' }, { id: 'whatsapp', label: 'WhatsApp' }, { id: 'email', label: 'Email Sending' }, { id: 'assist', label: 'Smart Alerts & AI Ask' }, { id: 'country', label: 'Country & Compliance' }, { id: 'audit', label: 'Audit Log' }, { id: 'deleted', label: 'Deleted Documents' }, { id: 'demo', label: 'Sample Data' }, { id: 'danger', label: 'Danger zone' }] },
+  { id: 'settings', label: 'Settings', optional: false, pages: [{ id: 'company', label: 'Company Profile' }, { id: 'organization', label: 'Organization & Plan' }, { id: 'users', label: 'Users & Roles' }, { id: 'controls', label: 'Sales & Stock Controls' }, { id: 'import', label: 'Data Import' }, { id: 'navigation', label: 'Navigation' }, { id: 'print-templates', label: 'Print Templates' }, { id: 'custom-fields', label: 'Custom Fields' }, { id: 'workflows', label: 'Workflows' }, { id: 'process', label: 'Workflow Studio' }, { id: 'api', label: 'API & Webhooks' }, { id: 'web-shop', label: 'Web Shop (WooCommerce)' }, { id: 'whatsapp', label: 'WhatsApp' }, { id: 'email', label: 'Email Sending' }, { id: 'assist', label: 'Smart Alerts & AI Ask' }, { id: 'country', label: 'Country & Compliance' }, { id: 'audit', label: 'Audit Log' }, { id: 'deleted', label: 'Deleted Documents' }, { id: 'demo', label: 'Sample Data' }, { id: 'backups', label: 'Backups' }, { id: 'danger', label: 'Danger zone' }] },
 ]
 /** A failure that is not the server's own answer, in words an employee understands (usability audit 9 Dec):
  *  a dropped connection reads "Failed to fetch" in the browser, which says nothing to the user. */
@@ -201,7 +201,7 @@ interface Ctx {
   can: (m: ModuleId, a: PermAction) => boolean; user: AppUser; role: Role; branchesAllowed: string[] | 'all'; shown: (m: ModuleId) => boolean
   pagesOf: (m: ModuleId) => { id: string; label: string }[]; defaultPage: (m: ModuleId) => string
   /** Module allowed for this company and role, even if the user hid it from their own menu. */
-  available: (m: ModuleId) => boolean; allPagesOf: (m: ModuleId) => { id: string; label: string }[]
+  available: (m: ModuleId) => boolean; allPagesOf: (m: ModuleId) => { id: string; label: string }[]; /** runs the server: named on the host, not by a role (Settings › Backups) */ platformAdmin: boolean
   /** Screen-level access (16 Dec): may this person's role open the screen? Always true for a role with no screen list. */
   screenOpen: (m: ModuleId | string, page: string) => boolean
   signedIn: boolean; signIn: (userId: string, o?: { noTour?: boolean }) => void; signOut: () => void
@@ -523,6 +523,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const role = roleOf(data, user)
   roleRef.current = role
   // the CRM reports follow the CRM module, in the menu and by their address alike
+  const [platformAdmin, setPlatformAdmin] = useState(false)
   const crmReports = !companyHidesModule(data.company, 'crm') && canFn(data, prefs.currentUser, 'crm', 'view')
   const can = useCallback((m: ModuleId, a: PermAction) => (m === 'masters' ? MASTERS.some(x => canFn(data, prefs.currentUser, x.module, a)) : m === 'transactions' ? TRANSACTIONS.some(x => canFn(data, prefs.currentUser, x.module, a)) : canFn(data, prefs.currentUser, m, a)), [data, prefs.currentUser])
   // a group page (Masters, Transactions, Reports) with nothing in it for the role, and a report for a role with no business
@@ -542,11 +543,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const allPagesOf = useCallback((m: ModuleId) => (m === 'masters' ? [moduleById(m).pages[0], ...MASTER_GROUPS.filter(g => masterList().some(x => x.group === g.id)), ...masterList().map(x => ({ id: x.id, label: x.label }))]
     : m === 'transactions' ? moduleById(m).pages.filter(p => p.id === 'home' || txList().some(x => x.group === p.id))
     // Data tools (Sample Data, Danger zone) are for the Owner only; the Danger zone holds the server's Factory reset (review 11 Dec, batch 6)
-    : moduleById(m).pages.filter(p => !roleHidesPage(role, m, p.id) && !(m === 'settings' && (p.id === 'demo' || p.id === 'danger') && (role.id !== 'owner' || (p.id === 'danger' && !SERVER))) && !(m === 'settings' && p.id === 'assist' && !SERVER) && !(m === 'settings' && p.id === 'email' && !SERVER) && !(m === 'settings' && p.id === 'deleted' && (!SERVER || (role.id !== 'owner' && !can('finance', 'view')))) && !(m === 'sales' && p.id === 'delivery-notes' && !SERVER) && !companyHidesPage(co, m, p.id) && !(m === 'reports' && p.id === 'home' && !SERVER) && !(m === 'reports' && p.id === 'overview' && SERVER) && !(m === 'reports' && p.id === 'insights' && !can('finance', 'view'))
+    : moduleById(m).pages.filter(p => !roleHidesPage(role, m, p.id) && !(m === 'settings' && (p.id === 'demo' || p.id === 'danger') && (role.id !== 'owner' || (p.id === 'danger' && !SERVER))) && !(m === 'settings' && p.id === 'backups' && (!SERVER || (role.id !== 'owner' && !platformAdmin))) && !(m === 'settings' && p.id === 'assist' && !SERVER) && !(m === 'settings' && p.id === 'email' && !SERVER) && !(m === 'settings' && p.id === 'deleted' && (!SERVER || (role.id !== 'owner' && !can('finance', 'view')))) && !(m === 'sales' && p.id === 'delivery-notes' && !SERVER) && !companyHidesPage(co, m, p.id) && !(m === 'reports' && p.id === 'home' && !SERVER) && !(m === 'reports' && p.id === 'overview' && SERVER) && !(m === 'reports' && p.id === 'insights' && !can('finance', 'view'))
       // BR-30: category and brand reports read the server's books, for a role that sees sales or stock
       // Purchase Reports reads supplier bills: for the roles that see them
       && !(m === 'reports' && p.id === 'purchase-reports' && (!can('finance', 'view') || roleHidesPage(role, 'finance', 'bills')))
-      && !(m === 'reports' && p.id === 'category-brand' && (!SERVER || (!can('sales', 'view') && !can('finance', 'view') && !can('inventory', 'view')))) && !(m === 'reports' && p.id.startsWith('crm-') && !crmReports) && !(m === 'reports' && REPORT_GROUP_MODULES[p.id] && !REPORT_GROUP_MODULES[p.id].some(x => x === 'reports' || (!companyHidesModule(co, x) && can(x, 'view')))))), [can, co, masterList, txList, role, crmReports])
+      && !(m === 'reports' && p.id === 'category-brand' && (!SERVER || (!can('sales', 'view') && !can('finance', 'view') && !can('inventory', 'view')))) && !(m === 'reports' && p.id.startsWith('crm-') && !crmReports) && !(m === 'reports' && REPORT_GROUP_MODULES[p.id] && !REPORT_GROUP_MODULES[p.id].some(x => x === 'reports' || (!companyHidesModule(co, x) && can(x, 'view')))))), [can, co, masterList, txList, role, crmReports, platformAdmin])
   const pagesOf = useCallback((m: ModuleId) => allPagesOf(m).filter(p => !(prefs.hiddenPages ?? []).includes(`${m}:${p.id}`)), [allPagesOf, prefs.hiddenPages])
   // on the server everyone starts on Home (8 Dec request); the offline demo keeps Company Insights or the role dashboard
   const defaultPage = useCallback((m: ModuleId) => (m === 'reports' ? (SERVER && pagesOf('reports').some(p => p.id === 'home')) ? 'home' : (role.id === 'owner' && can('finance', 'view') && pagesOf('reports').some(p => p.id === 'insights') ? 'insights' : 'overview') : (pagesOf(m)[0] ?? moduleById(m).pages[0]).id), [role.id, can, pagesOf])
@@ -614,7 +615,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (performance.now() - t0 > 3000) console.info('PROfix: books loaded in', Math.round(performance.now() - t0), 'ms; slowest lists:', slow)
     } catch { /* ignore */ }
     // an older read that finishes after a newer one never puts its records back
-    if (seq > readShown.current) { readShown.current = seq; dataRef.current = d; setData(d); setBooksReady(!few); setBooksFailed(false) }
+    if (seq > readShown.current) { readShown.current = seq; setPlatformAdmin(!!me.platformAdmin); dataRef.current = d; setData(d); setBooksReady(!few); setBooksFailed(false) }
     // a new person in this browser: their own display and saved views. Nothing kept on the server yet: the same person
     // keeps what this browser has (and it is sent up); someone else starts from the standard look, and the previous
     // person's views are put aside in this browser for them, not shown to the next person
@@ -811,7 +812,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const value: Ctx = {
     data, idx, prefs, views, route, navigate, drawers, screens,
     openDrawer, closeDrawer, closeAllDrawers,
-    picked, setPicked, act, setPrefs, setViews, reportState, setReportState, toasts, toast, dismissToast: SERVER ? dismissToast : undefined, resetDemo, demoProgress, markDemo, busy, can, user, role, branchesAllowed, shown, pagesOf, defaultPage, available, allPagesOf, screenOpen,
+    picked, setPicked, act, setPrefs, setViews, reportState, setReportState, toasts, toast, dismissToast: SERVER ? dismissToast : undefined, resetDemo, demoProgress, markDemo, busy, can, user, role, branchesAllowed, shown, pagesOf, defaultPage, available, allPagesOf, platformAdmin, screenOpen,
     signedIn, signIn, signOut, tour, setTour,
     server: SERVER, serverReady, booksReady, booksFailed, sessionHeld: !!heldFor && !signedIn, serverSignIn, serverAct, reload, refresh, refreshTick, refreshing, switchCompany,
   }
