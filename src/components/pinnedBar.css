@@ -1,0 +1,19 @@
+/* The bar above a report stays while the report is scrolled (PinnedBar.tsx sets --pin-top and --pin-bar). It is as wide as
+   the page, so rows pass under it from edge to edge, and it gets its line and shadow only once something is under it. */
+html.has-pinned-bar { --pin-h: calc(var(--pin-top, 0px) + var(--pin-bar, 0px)); scroll-padding-top: calc(var(--pin-h) + 8px); }
+.pinned-bar.pinned-bar { position: sticky; top: var(--pin-top, 0px); z-index: 14; margin: -14px calc(-1 * var(--pin-side, 0px)) 2px; padding: 6px var(--pin-side, 0px); background: var(--rx-bg, var(--bg)); transition: box-shadow .15s ease, top .2s ease; }
+.pinned-bar.is-stuck { box-shadow: 0 1px 0 var(--line), 0 6px 14px -8px rgba(16, 24, 40, .28); }
+.mobile-layout nav.crumbs.pinned-bar.pinned-bar:has(.report-share) { margin: -10px calc(-1 * var(--pin-side, 0px)) 4px; row-gap: 6px; }
+/* reaching a button of the bar with the keyboard does not move the page: the bar is in view already */
+.pinned-bar :is(button, a) { scroll-margin-top: calc(-1 * var(--pin-h) - 8px); }
+/* the Report Explorer has its own bar: the name of the report and its buttons */
+.xp-head.pinned-bar { margin-block: -6px 6px; align-items: center; }
+/* what else sticks to the top of a report stands under the bar */
+html.has-pinned-bar :is(.report, .hub, .soa-layout, .ps-studio, .help-layout, .mis-work, .est-grid) { --slide-top: calc(var(--pin-h) + 10px); }
+html.has-pinned-bar :is(.hd-sec-head.has-sel, .hd-editbar) { top: calc(var(--pin-h) + 6px); }
+/* a long table ends above the edge of the window with the bar in view */
+@media (min-width: 761px) { html.has-pinned-bar .app:not(.mobile-layout) #main.rep-lean .table-wrap { max-height: max(260px, calc(100vh - var(--pin-h) - 20px)); } }
+/* a window too low to spare the room (a phone on its side): the bar scrolls with the page */
+@media (max-height: 460px) { .pinned-bar.pinned-bar { position: static; } html.has-pinned-bar { --pin-h: var(--pin-top, 0px); } }
+@media (prefers-reduced-motion: reduce) { .pinned-bar.pinned-bar { transition: none; } }
+@media print { .pinned-bar.pinned-bar { position: static; } html.has-pinned-bar .table-wrap { max-height: none !important; } }

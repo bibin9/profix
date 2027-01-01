@@ -2,8 +2,9 @@ import { test, expect, type Page } from '@playwright/test'
 import { seedGridDocs } from './grid-seed'
 
 /*
- * 31 Dec, the client: any report opens on the whole window, with only its dates at the top. A Filters button beside the
- * dates opens the rest, the list of other reports steps aside, and one button brings the menus back. The older scripts
+ * 31 Dec, the client: any report opens with only its dates at the top. A Filters button beside the dates opens the rest, and
+ * the list of other reports steps aside. 1 Jan, the user: the top menu is always there, on every report, and the bar with
+ * Back, Preview, Print and Export stays under it while the report is scrolled. The older scripts
  * open reports with everything in view (profix.e2e.reportsOpen); these open them as a person does.
  */
 const SHOTS = process.env.SHOTS_DIR, PW = 'Profix-e2e-2026'
@@ -22,11 +23,36 @@ const fits = async (page: Page, what: string) => expect(await page.evaluate(() =
 /** What stands behind the Filters button and can be seen now. */
 const behind = (page: Page) => page.locator('.rf-btn').first().evaluate(b => { let n = 0; for (let e = b.nextElementSibling; e; e = e.nextElementSibling) if (!e.matches('.rf-break, .toolbar-spacer') && (e as HTMLElement).offsetParent) n++; return n })
 
+/** True for a report this role may open; one it may not says so, or shows another screen. */
+const opens = async (page: Page) => {
+  const closed = page.locator('main .page-anim').getByText(/^(No access|لا توجد صلاحية)$/).filter({ visible: true })
+  const head = page.locator('main.rep-lean .page-anim h1:visible')
+  if (!await head.or(closed).first().waitFor({ timeout: 3_500 }).then(() => true, () => false)) return false
+  return !await closed.count() && !!await page.locator('.report-share').count()
+}
+/** Scrolled to its end and back, the bar rests right under the header, whole, with nothing of the report over it. */
+const stays = async (page: Page, what: string, bar = '.pinned-bar') => {
+  for (const at of ['end', 'middle', 'top'] as const) {
+    await page.evaluate(a => scrollTo(0, a === 'end' ? 1e6 : a === 'middle' ? document.documentElement.scrollHeight / 2 : 0), at); await page.waitForTimeout(350)
+    const m = await page.evaluate(b => {
+      const e = [...document.querySelectorAll<HTMLElement>(b)].filter(x => x.offsetParent), r = e[0]?.getBoundingClientRect()
+      const head = Math.max(0, ...[...document.querySelectorAll<HTMLElement>('.topnav, .topbar')].filter(x => x.offsetParent).map(x => x.getBoundingClientRect().bottom))
+      const over = e[0] ? [...e[0].querySelectorAll<HTMLElement>('button')].filter(x => x.offsetParent).filter(x => { const q = x.getBoundingClientRect(), t = document.elementFromPoint(q.x + q.width / 2, q.y + q.height / 2); return !t || !x.contains(t) }).map(x => x.textContent) : []
+      return { bars: e.length, gap: r ? r.top - head : NaN, left: r?.left, right: r ? innerWidth - r.right : NaN, tall: r?.height ?? 0, over, scrolled: scrollY > 200 }
+    }, bar)
+    expect.soft(m.bars, `${what}: one bar`).toBe(1)
+    expect.soft(m.over, `${what}, ${at}: a button that cannot be pressed`).toEqual([])
+    expect.soft(m.gap, `${what}, ${at}: the bar is under the header`).toBeGreaterThanOrEqual(-1)
+    if (m.scrolled) expect.soft(m.gap, `${what}, ${at}: the bar left the top`).toBeLessThanOrEqual(1)
+    expect.soft(m.tall, `${what}: the bar is slim`).toBeLessThanOrEqual(112)
+  }
+}
+
 const REPORTS = ['reports/stock-valuation', 'reports/ledger', 'reports/receivables-aging', 'reports/sales-margin', 'reports/low-stock', 'reports/procurement-status', 'reports/sales-reports', 'reports/sales-performance',
   'reports/category-brand', 'reports/profitability', 'reports/crm-leads', 'sales/register', 'sales/daily-sales', 'sales/cash-collection', 'sales/pending-deliveries', 'sales/last-rates', 'procurement/register', 'procurement/grn-register', 'procurement/last-rates', 'finance/purchase-register',
   'finance/statements', 'finance/ledger', 'finance/trial-balance', 'finance/pnl', 'finance/balance-sheet', 'finance/payables-ageing', 'finance/payables-due', 'finance/monthly-ageing', 'finance/cost-centres',
   'finance/cancelled-invoices', 'finance/vat-transactions', 'finance/cash-vat']
-for (const phone of [false, true]) for (const who of ['layla', 'arjun', 'yousuf', 'aisha', 'mariam']) test(`every report opens on the whole window with only its dates: ${who}${phone ? ' on a phone, in Arabic' : ''}`, async ({ page }) => {
+for (const phone of [false, true]) for (const who of ['layla', 'arjun', 'yousuf', 'aisha', 'mariam']) test(`every report opens under the menus, with only its dates, and its bar stays: ${who}${phone ? ' on a phone, in Arabic' : ''}`, async ({ page }) => {
   test.setTimeout(240_000)
   if (phone) await page.setViewportSize(PHONE)
   const errors: string[] = []; page.on('pageerror', e => errors.push(String(e)))
@@ -34,11 +60,13 @@ for (const phone of [false, true]) for (const who of ['layla', 'arjun', 'yousuf'
   const opened: string[] = []
   for (const r of REPORTS) {
     await page.goto(`/#/${r}`)
-    // a report this role may not open says so, or shows another screen, with the menus
-    if (!await page.getByTestId('full-view-exit').waitFor({ timeout: 3_500 }).then(() => true, () => false)) { await expect(html(page)).not.toHaveClass(/full-view/); continue }
+    // the menus are there, whether or not this role may open the report
+    await expect(page.locator('.topbar')).toBeVisible(); await expect(page.locator(phone ? '.mob-bar' : '.topnav')).toBeVisible()
+    await expect(html(page)).not.toHaveClass(/full-view/); await expect(page.getByTestId('full-view-exit')).toHaveCount(0)
+    if (!await opens(page)) continue
     opened.push(r)
-    await expect(page.locator('.topbar, .topnav').first()).toBeHidden()
     await page.waitForTimeout(250)
+    await stays(page, r)
     const btn = page.locator('.rf-btn:visible').first()
     if (await btn.count()) {
       await expect(btn).toHaveAttribute('aria-expanded', 'false')
@@ -54,7 +82,6 @@ for (const phone of [false, true]) for (const who of ['layla', 'arjun', 'yousuf'
   test.info().annotations.push({ type: 'opened', description: `${who}: ${opened.join(', ')}` })
   if (who === 'layla') expect(opened).toEqual(REPORTS)
   if (who === 'arjun') expect(opened).toEqual(expect.arrayContaining(['finance/trial-balance', 'finance/statements', 'finance/ledger']))
-  // leaving the reports brings the menus back
   await page.goto('/#/reports/home')
   await expect(html(page)).not.toHaveClass(/full-view/)
   await expect(page.getByTestId('user-menu')).toBeVisible()
@@ -84,14 +111,13 @@ for (const phone of [false, true]) test(`Sales Register${phone ? ' on a phone' :
   await expect(page.frameLocator('[data-testid=xp-paper]').locator('body')).toContainText('Sharjah')
   await page.keyboard.press('Escape')
   await btn.click(); await expect(branch.locator('option:checked')).toContainText('Sharjah')
-  // the menus come back for as long as this report is open, and the next report opens full again
+  // only Full screen folds the menus; the bar stays at the top of the screen, and Exit brings the menus back
+  await page.getByTestId('share-full').click()
+  await expect(page.locator('.topbar')).toBeHidden(); await stays(page, 'full screen')
+  await shot(page, `full-register-${at}-4-full-screen`)
   await page.getByTestId('full-view-exit').click()
-  await expect(html(page)).not.toHaveClass(/full-view/)
+  await expect(html(page)).not.toHaveClass(/full-view/); await expect(page.locator('.topbar')).toBeVisible()
   await expect(btn).toHaveText('Filters (1)')
-  await shot(page, `full-register-${at}-4-menus`)
-  await page.goto('/#/procurement/register')
-  await expect(html(page)).toHaveClass(/full-view/)
-  await expect(page.getByTestId('full-view-exit')).toContainText('Show the menus')
 })
 
 for (const phone of [false, true]) test(`the list of reports steps aside and comes back${phone ? ' on a phone' : ''}`, async ({ page }) => {
@@ -125,7 +151,7 @@ for (const phone of [false, true]) test(`the list of reports steps aside and com
   await shot(page, `full-profitability-${at}-2-list`)
 })
 
-for (const phone of [false, true]) test(`Report Explorer: a picked report takes the window, and Reports brings the folders back${phone ? ' on a phone' : ''}`, async ({ page }) => {
+for (const phone of [false, true]) test(`Report Explorer: a picked report takes the page, and Reports brings the folders back${phone ? ' on a phone' : ''}`, async ({ page }) => {
   const at = phone ? 'phone' : 'desk'
   if (phone) await page.setViewportSize(PHONE)
   await signIn(page, 'layla')
@@ -136,10 +162,11 @@ for (const phone of [false, true]) test(`Report Explorer: a picked report takes 
   await page.getByTestId('xp-search').fill('receivable')
   await page.getByTestId('xp-lib-accounts-accounts-receivable').click()
   await expect(page.getByTestId('xp-side')).toHaveCount(0)
-  await expect(html(page)).toHaveClass(/full-view/)
+  await expect(html(page)).not.toHaveClass(/full-view/); await expect(page.locator('.topbar')).toBeVisible()
   await expect(page.locator('.xp-sheet').getByRole('table').first()).toBeVisible({ timeout: 20_000 })
   await shot(page, `full-explorer-${at}-2-report`)
   await fits(page, 'explorer')
+  await stays(page, 'explorer', '.xp-head.pinned-bar')
   // every button above the report can be reached
   const over = await page.locator('.xp-acts').evaluate(e => [...e.querySelectorAll('button')].filter(b => (b as HTMLElement).offsetParent && (b.getBoundingClientRect().right > innerWidth + 1 || b.getBoundingClientRect().left < -1)).map(b => b.textContent))
   expect(over).toEqual([])
@@ -148,7 +175,7 @@ for (const phone of [false, true]) test(`Report Explorer: a picked report takes 
   await shot(page, `full-explorer-${at}-3-folders-back`)
 })
 
-test('working screens and dashboards keep their menus; a report made in the builder opens full', async ({ page }) => {
+test('working screens, dashboards and a report made in the builder keep their menus', async ({ page }) => {
   await signIn(page, 'layla')
   for (const r of ['sales/invoices', 'inventory/stock', 'finance/home', 'finance/bank', 'reports/home', 'reports/mis', 'reports/report-hub', 'crm/home']) {
     await page.goto(`/#/${r}`); await expect(page.getByTestId('user-menu')).toBeVisible(); await page.waitForTimeout(400)
@@ -161,6 +188,14 @@ test('working screens and dashboards keep their menus; a report made in the buil
   await expect(html(page)).not.toHaveClass(/full-view/)
   await page.getByTestId('rb-run').click()
   await expect(page.getByTestId('rb-table')).toBeVisible()
-  await expect(html(page)).toHaveClass(/full-view/)
+  await expect(html(page)).not.toHaveClass(/full-view/); await stays(page, 'builder')
   await shot(page, 'full-builder-desk')
+  for (const r of ['reports/mis', 'reports/my-dashboards', 'reports/insights']) { await page.goto(`/#/${r}`); await expect(page.locator('.pinned-bar')).toBeVisible(); await page.waitForTimeout(600); await stays(page, r) }
+  // the Export menu opens from the bar while the report is scrolled, and its choices can be pressed
+  await page.goto('/#/reports/stock-valuation'); await expect(page.locator('main table tbody tr').first()).toBeVisible()
+  await page.evaluate(() => scrollTo(0, 500)); await page.waitForTimeout(400)
+  await page.getByTestId('share-preview').focus(); await page.keyboard.press('Tab'); await page.waitForTimeout(300)
+  expect(await page.evaluate(() => scrollY), 'the keyboard on the bar does not move the page').toBe(500)
+  await page.getByTestId('share-export').click()
+  await page.locator('.export-pop .export-item').first().click({ trial: true })
 })

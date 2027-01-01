@@ -39,8 +39,8 @@ import { LogoMark, Tagline, Wordmark } from './components/Art'
 import { DemoGuide } from './components/DemoGuide'
 import { HelpButton } from './components/Help'
 import { InstallAppItem, InstallSteps } from './components/InstallApp'
-import { ReportShare, isReportPage, opensFull } from './components/ReportShare'
-import { leaveFull, openFull } from './components/FullView'
+import { PinnedBar } from './components/PinnedBar'
+import { ReportShare, isReportPage } from './components/ReportShare'
 import { QuickActions } from './components/QuickActions'
 import { FindProcess } from './components/FindProcess'
 import { useNotFoundShown } from './lib/notFound'
@@ -1254,9 +1254,6 @@ export function Breadcrumbs() {
   const sec = prefs.sections.find(x => x.modules.includes(route.module))
   const m = moduleById(route.module)
   const pid = route.page ?? defaultPage(route.module)
-  // a report opens on the whole window; Show the menus, in the corner, brings them back until another report is opened
-  const whole = opensFull(route.module, pid) && screenOpen(route.module, pid) && (route.module === 'reports' || shown(route.module))
-  useEffect(() => { if (!whole) return; openFull(); return leaveFull }, [whole, route.module, pid])
   const page = pagesOf(route.module).find(p => p.id === pid) ?? m.pages.find(p => p.id === pid)
   const mx = masterOf(route.module, pid)
   const tx = TRANSACTIONS.find(x => x.module === route.module && x.page === pid)
@@ -1292,8 +1289,10 @@ export function Breadcrumbs() {
     </nav>
   )
   const reportsHome = route.module === 'reports' && SERVER && pagesOf('reports').some(p => p.id === 'report-hub') ? 'report-hub' : undefined
+  const share = (!pid || screenOpen(route.module, pid)) && isReportPage(route.module, pid) && (route.module === 'reports' || shown(route.module))
   return (
     <nav className="crumbs" aria-label={t('Breadcrumb')} data-testid="breadcrumbs">
+      {share && <PinnedBar />}
       <PageBack />
       <button onClick={() => navigate({ module: 'reports' })} aria-label={t('Home')}><Home size={14} /></button>
       {prefs.menu === 'full' ? fullReport(prefs.menu, route.module, pid) ? <><ChevronRight size={13} aria-hidden /><button data-testid="crumb-reports" onClick={() => navigate({ module: 'reports', page: pagesOf('reports').some(p => p.id === 'report-hub') ? 'report-hub' : undefined })}>{t('Reports')}</button></>
@@ -1311,7 +1310,7 @@ export function Breadcrumbs() {
         : <button onClick={() => navigate({ module: route.module, page: reportsHome })}>{t(m.label)}</button>}</>}
       {page && <><ChevronRight size={13} aria-hidden /><span aria-current="page"><b>{t(page.label)}</b></span></>}
       {/* round 14: a role that cannot open the module sees "No access", so the report's Export and WhatsApp step aside (15 Dec role review) */}
-      <span className="crumbs-help">{(!pid || screenOpen(route.module, pid)) && isReportPage(route.module, pid) && (route.module === 'reports' || shown(route.module)) && <ReportShare />}<RefreshRound testid="screen-refresh" /><HelpButton /></span>
+      <span className="crumbs-help">{share && <ReportShare />}<RefreshRound testid="screen-refresh" /><HelpButton /></span>
     </nav>
   )
 }

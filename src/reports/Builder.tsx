@@ -30,7 +30,6 @@ import { REPORT_GROUPS, reportGroupLabel } from '../lib/transactions'
 import { PageExport } from '../components/ExportMenu'
 import { useOnReportBar } from '../lib/exportActions'
 import { SlideSide, SlideTab, useSlide } from '../components/Slide'
-import { leaveFull, openFull } from '../components/FullView'
 import { FiltersBtn, ReportFilters } from '../components/ReportFilters'
 import { BuilderStart } from './BuilderStart'
 import { lineH, mostLines, WrapTick } from './charts/WrapTick'
@@ -232,8 +231,6 @@ export function ReportBuilder() {
       <span className="rb-step-pm" aria-hidden>{openSteps.includes(n) ? <Minus size={14} /> : <Plus size={14} />}</span>
     </button>)
   const starting = view === 'steps' && stage === 'start', result = stage === 'result'
-  // the finished report opens on the whole window, like every other report
-  useEffect(() => { if (!result) return; openFull(); return leaveFull }, [result])
   const top = () => requestAnimationFrame(() => document.querySelector('.report.builder')?.scrollIntoView({ block: 'start' }))
   /** Run report: the steps slide away and the report takes the whole page. */
   const run = () => { setOpenSteps([]); setStage('result'); top() }

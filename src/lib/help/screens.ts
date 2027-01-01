@@ -28,7 +28,7 @@ const reportSteps = (extra: Click[] = []): ScreenHelp['steps'] => [
     { do: 'Click Preview, above the page, to see the report on paper. Columns there leaves out the columns you do not need.', see: 'Each record is on one row. Empty columns are left out already, and a wide report turns the page sideways.' },
     { do: 'Click Print to print it, or Export and choose Excel, PDF, CSV or HTML.' },
     { do: 'The rows start right under the filters. The totals, such as Net, VAT and Balance, are in one strip after the rows, and so are the charts.', see: 'Click the small i beside the name of the report to read what it shows.' },
-    { do: 'The menus fold away by themselves when a report opens. Click Show the menus, in the corner, to bring them back.', see: 'Full screen, above the report, uses the whole display. Esc ends it.' },
+    { do: 'Click Full screen, above the report, to give it the whole display.', see: 'Until then the menus, and the bar with Preview, Print and Export, stay in view while you scroll. Press Esc to leave full screen.' },
   ] },
   { title: 'Send it by email', clicks: [
     { do: 'Click Email, above the page.' },
@@ -300,7 +300,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   ], terms: ['Gross margin'] },
   'reports:report-explorer': { purpose: 'Only reports, with no charts or dashboards. The reports are in folders on the left and the chosen report fills the page. Look at it on paper first, then save it as PDF, Excel, CSV or HTML.', steps: [
     { title: 'Open a report', clicks: [
-      { do: 'Click a folder, such as Sales, to open it, then click a report.', see: 'The report fills the window. The folders and the menus fold away.' },
+      { do: 'Click a folder, such as Sales, to open it, then click a report.', see: 'The report takes the page and the folders step aside. The menus stay.' },
       { do: 'Or type in Search reports, for example overdue or margin.', see: 'Every report that matches, whatever its folder.' },
       { do: 'Click Reports, beside the title, to bring the folders back and pick another.' },
       { do: 'Click Filters, beside the dates, for everything else you can narrow the report by. Click it again to close them.', see: 'The button shows how many are in use, such as Filters (2). They stay set while closed.' },
@@ -313,7 +313,6 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Or click Print, or Export and pick a format, without the preview.' },
     ] },
     { title: 'Full screen', clicks: [
-      { do: 'Click Show the menus, in the corner, to bring the menus back while you read a report.' },
       { do: 'Click Full screen, above the report.', see: 'The report takes the whole display.' },
       { do: 'Click Exit full screen, or press Esc, to go back.' },
     ] },
