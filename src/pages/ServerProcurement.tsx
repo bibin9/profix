@@ -1,3 +1,4 @@
+import { useReading } from '../lib/useReading'
 import { DocNotes, NotesButton, useNoteCounts } from '../components/DocNotes'
 import { WithTax } from '../components/LinePrice'
 import { useItemRate } from '../lib/priceTax'
@@ -143,6 +144,7 @@ const RFQ_TABS = ['Draft', 'Open', 'Awarded', 'Cancelled', 'All']
 export function ServerMaterialRequestsPage() {
   const { idx } = useApp()
   const [data, setData] = useState<{ rows: SMaterialRequest[]; canCreate: boolean } | null>(null)
+  useReading(data === null)
   const [open, setOpen] = useState<string | null>(null)
   // editId: the draft being changed (20 Dec, client: Save keeps a draft, Edit changes it, Submit sends it for approval)
   const [form, setForm] = useState<MrForm | null>(null)
@@ -273,6 +275,7 @@ export function ServerSupplierQuotesPage() {
   const { idx } = useApp()
   const whs = useWhs()
   const [data, setData] = useState<{ rows: SRfq[]; canCreate: boolean } | null>(null)
+  useReading(data === null)
   const [focus] = useState(takeFocusRfq)
   const [open, setOpen] = useState<string | null>(focus)
   const [form, setForm] = useState<RfqForm | null>(null)
@@ -312,12 +315,13 @@ export function ServerScorecardsPage() {
   const { idx } = useApp()
   const [days, setDays] = useState(365), [own, setOwn] = useState<{ from: string; to: string }>()
   const [r, setR] = useState<{ weights: Record<string, number>; rows: SScorecard[] } | null>(null)
+  useReading(r === null)
   useEffect(() => { let live = true; scorecardsOnServer(days, own).then(x => { if (live) setR(x) }, () => { if (live) setR({ weights: {}, rows: [] }) }); return () => { live = false } }, [days, own, idx.data])
   const sc = r?.rows ?? [], W = r?.weights ?? { onTime: 40, quality: 30, fill: 20, price: 10 }
   const avg = (k: 'onTime' | 'fill') => sc.length ? sc.reduce((s, x) => s + x[k], 0) / sc.length : 0
   return (
     <div>
-      <PageHeader title="Supplier Scorecards" subtitle={<span className="muted">Each supplier scored out of 100: on time {W.onTime}, quality {W.quality}, quantity filled {W.fill}, price against cost {W.price}. A supplier with no inspections yet is scored on the rest.</span>}
+      <PageHeader title="Supplier Scorecards" subtitle={<span className="muted">{tf('Each supplier scored out of 100: on time {onTime}, quality {quality}, quantity filled {fill}, price against cost {price}. A supplier with no inspections yet is scored on the rest.', { onTime: W.onTime, quality: W.quality, fill: W.fill, price: W.price })}</span>}
         actions={<><select value={own ? 'custom' : days} onChange={e => { if (e.target.value === 'custom') setOwn({ from: addDays(today(), -days), to: today() }); else { setOwn(undefined); setDays(Number(e.target.value)) } }} aria-label={tAttr('Period')} data-testid="sc-period"><option value={90}>Last 90 days</option><option value={180}>Last 6 months</option><option value={365}>Last 12 months</option><option value="custom">{tx('Custom dates')}</option></select>{own && <CustomDates from={own.from} to={own.to} onChange={(from, to) => setOwn({ from, to })} testid="sc-custom" />}</>} />
       <div className="kpis kpis-4">
         <Kpi icon={<Award size={18} />} label="Grade A suppliers" value={`${sc.filter(s => s.grade === 'A').length} of ${sc.length}`} sub="score 85 or more" />
@@ -333,7 +337,7 @@ export function ServerScorecardsPage() {
           { key: 'score', label: 'Score', type: 'num' },
           { key: 'grade', label: 'Grade', render: x => <Badge tone={x.grade === 'A' ? 'green' : x.grade === 'B' ? 'blue' : x.grade === 'C' ? 'amber' : 'red'}>{String(x.grade)}</Badge> },
         ]} rows={sc.map(s => ({ _id: s.supplierId, ...s }))} empty="No purchase orders in this period." /></div>
-        <p className="small muted">Use it when awarding supplier quotes: a lower price from a grade C supplier often costs more once late deliveries and rejects are counted.</p>
+        <p className="small muted">{tx('Use it when awarding supplier quotes: a lower price from a grade C supplier often costs more once late deliveries and rejects are counted.')}</p>
       </Section>
     </div>
   )
@@ -347,6 +351,7 @@ export function ServerLcPage() {
   const d = idx.data
   const t = today()
   const [data, setData] = useState<{ lcs: SLc[]; trs: STrustReceipt[]; bills: SLcBill[]; canOpen: boolean } | null>(null)
+  useReading(data === null)
   // usability audit 9 Dec: a role the server refuses saw an empty "No letters of credit yet" page; it now says so
   const [denied, setDenied] = useState(false)
   const reload = () => lcsOnServer().then(r => { setDenied(false); setData(r) }, e => { setDenied(e instanceof ApiError && e.status === 403); setData({ lcs: [], trs: [], bills: [], canOpen: false }) })
@@ -443,7 +448,7 @@ export function ServerLcPage() {
           <Btn variant="danger" disabled={busy || cancel.reason.trim().length < 3} onClick={() => void serverAct(() => cancelLcOnServer(cancel.id, cancel.reason), r => `${r.docNo} cancelled: margin returned to the account.`).then(r => { if (r) { setCancel(null); void reload() } })} data-testid="lc-cancel-save">Cancel the LC</Btn></div>
       </Section>}
 
-      <Section title={<span><Ship size={16} aria-hidden /> Letters of credit</span>}>
+      <Section title={<span><Ship size={16} aria-hidden /> {tx('Letters of credit')}</span>}>
         <div data-testid="lc-list"><DataTable compact cols={[{ key: 'no', label: 'LC' }, { key: 'ref', label: 'Bank ref' }, { key: 'sup', label: 'Supplier' }, { key: 'fx', label: 'Amount' }, { key: 'amount', label: 'AED', type: 'aed', total: true },
           { key: 'margin', label: 'Margin', type: 'aed' }, { key: 'terms', label: 'Terms' }, { key: 'expiry', label: 'Expiry', type: 'date' },
           { key: 'status', label: 'Status', render: r => <Badge tone={lcTone(r.status as SLc['status'])}>{String(r.status)}</Badge> },
@@ -459,14 +464,14 @@ export function ServerLcPage() {
           empty="No letters of credit yet." /></div>
       </Section>
 
-      <Section title={<span><FileCheck2 size={16} aria-hidden /> Trust receipts</span>}>
+      <Section title={<span><FileCheck2 size={16} aria-hidden /> {tx('Trust receipts')}</span>}>
         <div data-testid="tr-list"><DataTable compact cols={[{ key: 'no', label: 'TR' }, { key: 'lc', label: 'Under LC' }, { key: 'date', label: 'From', type: 'date' }, { key: 'sup', label: 'Supplier paid' }, { key: 'amount', label: 'Loan', type: 'aed', total: true },
           { key: 'rate', label: 'Rate' }, { key: 'due', label: 'Due', type: 'date' }, { key: 'interest', label: 'Interest', type: 'aed', total: true }, { key: 'status', label: 'Status' },
           { key: 'act', label: '', noSort: true, noCsv: true, render: r => { const x = trs.find(y => y.id === r._id)!; return x.actions.includes('repay') ? <span onClick={e => e.stopPropagation()}><Btn size="sm" variant="primary" disabled={busy} onClick={() => void serverAct(() => repayTrOnServer(x.id), y => `${y.docNo} repaid with ${fmtAED(n(y.interest))} interest for ${y.days} days.`).then(y => { if (y) void reload() })} data-testid={`tr-repay-${x.docNo}`}>Repay</Btn></span> : null } }]}
           rows={trs.map(x => { const left = daysBetween(t, x.dueDate)
             return { _id: x.id, no: x.docNo, lc: x.lcNo ?? '', date: x.date, sup: x.supplierName, amount: n(x.amount), rate: `${n(x.ratePct)}% · ${x.days} days`, due: x.dueDate, interest: n(x.accrued), status: x.repaidOn ? `Repaid ${fmtDate(x.repaidOn)}` : left < 0 ? `Overdue ${-left} days` : `${left} days left` } })}
-          empty="No trust receipts. Settle an LC with a trust receipt loan to see one here." /></div>
-        <p className="small muted">Postings: opening an LC moves the margin to 1285 LC Margin Deposits and the charges to Bank Charges. Settling clears the supplier's bill; a trust receipt is a loan in 2180 Trust Receipt Loans until repaid, with interest to 6620.</p>
+          empty={tx('No trust receipts. Settle an LC with a trust receipt loan to see one here.')} /></div>
+        <p className="small muted">{tx("Postings: opening an LC moves the margin to 1285 LC Margin Deposits and the charges to Bank Charges. Settling clears the supplier's bill; a trust receipt is a loan in 2180 Trust Receipt Loans until repaid, with interest to 6620.")}</p>
       </Section>
     </div>
   )

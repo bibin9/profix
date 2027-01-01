@@ -630,7 +630,7 @@ export async function loadServerData(me: Me, changes: BookChanges | null = null,
     only(inv, () => keptAs('items', changes, readItems), null),
     only(may('crm') || may('sales'), () => all<SParty>('/customers?active=all', api, PAGE), []),
     only(may('crm') || may('procurement'), () => all<SParty>('/suppliers?active=all', api, PAGE), []),
-    only(fin, () => api<{ code: string; name: string; type: AccountType; bank: boolean; system: boolean; groupId?: string | null; purpose?: string | null; itemUse?: string[] | null }[]>('GET', '/accounts'), []),
+    only(fin, () => api<{ code: string; name: string; type: AccountType; bank: boolean; system: boolean; groupId?: string | null; purpose?: string | null; itemUse?: string[] | null; own?: boolean }[]>('GET', '/accounts'), []),
     only(sets, () => api<{ id: string; email: string | null; username?: string | null; name: string; roleId: string; active: boolean; allBranches: boolean; branches: string[] }[]>('GET', '/users'), []),
     only(sets, () => api<Role[]>('GET', '/roles'), []),
     only(inv, () => keptAs('moves', changes, readMoves), null),
@@ -668,7 +668,7 @@ export async function loadServerData(me: Me, changes: BookChanges | null = null,
   d.inactiveItems = held.inactive
   d.inactiveCustomers = customers.filter(c => !c.active).map(c => ({ ...mapParty(c), inactive: true as const }))
   d.inactiveSuppliers = suppliers.filter(c => !c.active).map(c => ({ ...mapParty(c), inactive: true as const }))
-  if (accounts.length) d.accounts = accounts.map((a): Account => ({ code: a.code, name: a.name, type: a.type, ...(a.bank ? { bank: true } : {}), ...(a.system ? { system: true } : {}), ...(a.groupId ? { groupId: a.groupId } : {}), ...(a.purpose ? { purpose: a.purpose } : {}), ...(a.itemUse?.length ? { itemUse: a.itemUse } : {}) }))
+  if (accounts.length) d.accounts = accounts.map((a): Account => ({ code: a.code, name: a.name, type: a.type, ...(a.bank ? { bank: true } : {}), ...(a.system ? { system: true } : {}), ...(a.groupId ? { groupId: a.groupId } : {}), ...(a.purpose ? { purpose: a.purpose } : {}), ...(a.own ? { own: true } : {}), ...(a.itemUse?.length ? { itemUse: a.itemUse } : {}) }))
   if (roles.length) d.roles = roles.map(r => ({ id: r.id, name: r.name, description: r.description ?? '', locked: r.locked, perms: r.perms, ...(r.roleDocsOnly ? { roleDocsOnly: true } : {}), ...(r.deliverNoStock ? { deliverNoStock: true } : {}), ...(r.showItemCost === false ? { showItemCost: false } : {}), ...(r.crmScope && r.crmScope !== 'all' ? { crmScope: r.crmScope } : {}) }))
   else d.roles = d.roles.map(r => (r.id === me.user.roleId ? { ...r, ...(me.user.roleName ? { name: me.user.roleName } : {}), perms: me.perms, ...(me.user.roleDocsOnly ? { roleDocsOnly: true } : {}) } : r))
   // a role made in this company (not one of the starting roles) is not in the list a user without Settings gets: add it from

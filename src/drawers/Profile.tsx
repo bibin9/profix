@@ -19,7 +19,7 @@ import { PartyStart } from './PartyStart'
 import { Party360 } from './Party360'
 import { StatementButton } from './PartyStatement'
 import { MergeButton, MergedNote, PartyAddresses } from './CustomerMore'
-import { LicenceWarning, PartyFinance } from './PartyFinance'
+import { LicenceWarning, PartyFinance, PartyChecks } from './PartyFinance'
 import { CounterpartSection, CustomerCrm, CustomerRatingSection, SupplierRatingSection } from './PartySections'
 import { FactGroups, PageOutput, Transactions, filled, latestFacts, useTransactions, type FactGroup, type TxRow } from './ProfileParts'
 import { retainers, retApplied, retLeft, retRefunded } from '../lib/books'
@@ -180,6 +180,7 @@ export function PartyPage({ type, id }: { type: Side; id: string }) {
         {cust && !p.inactive && <FrozenBanner id={p.id} page />}
         {cust && <MergedNote p={p} />}
         <LicenceWarning expiry={p.tradeLicenceExpiry} />
+        <PartyChecks p={p} side={type} phone />
         {/* everything on file comes first, as on the item page: the client asked for the complete details to be easy to see (25 Dec) */}
         <div data-seg="details"><Section title="Details"><FactGroups groups={facts} testid="party-details" /></Section></div>
         <div data-seg="money">

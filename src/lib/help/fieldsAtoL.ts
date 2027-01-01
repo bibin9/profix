@@ -363,6 +363,7 @@ export const FIELD_HELP_A_L: Record<string, string> = {
   'item-made': 'The finished item the work order produces.',
   'item-name': 'The item\'s name as it shows on screens and documents. Keep it clear enough to tell it apart from similar items.',
   'item-or-account': 'Pick a stock item to receive it into stock, or an expense account for a service or cost.',
+  'item-or-service': 'The item or service each new invoice of this recurring profile bills.',
   'item-to-make': 'The item the subcontractor makes, and its bill of materials.',
   'item-type': 'Whether the item is stocked, a service or not stocked. Only stocked items have quantities.',
   'items': 'The items on this document.',

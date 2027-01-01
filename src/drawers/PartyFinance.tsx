@@ -6,7 +6,8 @@ import { useApp, type DrawerSpec } from '../lib/store'
 import { Modal } from '../components/ui'
 import { Btn } from './common'
 import { t as tx, tf } from '../lib/i18n'
-import { licenceExpiryNote, licenceExpiryState } from '../lib/partyRules'
+import { licenceExpiryNote, licenceExpiryState, partyChecks, phoneWarning } from '../lib/partyRules'
+import type { Party } from '../lib/types'
 
 import { invoiceBalance } from '../lib/engine'
 import { billBalance } from '../lib/accounting'
@@ -20,6 +21,17 @@ export function LicenceWarning({ expiry }: { expiry?: string }) {
   if (!note) return null
   const st = licenceExpiryState(expiry, today()).state
   return <p className={cx('small party-licence-warn', st === 'expired' ? 'bad-text' : 'warn-text')} role="note" data-testid="party-licence-warn">{tx(note)} {tf('Expiry date: {date}.', { date: fmtDate(expiry!) })}</p>
+}
+
+/** UAT 31 Dec: details that do not agree (city and emirate, zone and VAT status) and, on a saved record, a phone number that cannot be right. */
+export function PartyChecks({ p, side, phone }: { p: Partial<Party>; side: PartySide; phone?: boolean }) {
+  const bad = phone ? phoneWarning(p.phone, p.phoneCode) : ''
+  const notes = partyChecks(p, side)
+  if (!bad && !notes.length) return null
+  return <div className="party-checks" data-testid="party-checks">
+    {bad && <p className="small warn-text" role="note" data-testid="party-check-phone">{tf('Check the phone number {phone}.', { phone: `\u2066${p.phone}\u2069` })} {tx(bad)}</p>}
+    {notes.map(n => <p key={n.key} className={cx('small', n.key === 'zone-vat' ? 'muted' : 'warn-text')} role="note" data-testid={`party-check-${n.key}`}>{tf(n.text, Object.fromEntries(Object.entries(n.vars ?? {}).map(([k, v]) => [k, tx(v)])))}</p>)}
+  </div>
 }
 
 /**

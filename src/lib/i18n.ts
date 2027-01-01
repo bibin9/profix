@@ -44,6 +44,7 @@ import { DEC28_AR, DEC28_COUNT_AR } from './i18n-dec28'
 import { DEC29_AR } from './i18n-dec29'
 import { DEC30_AR } from './i18n-dec30'
 import { DEC31_AR, DEC31_COUNT_AR } from './i18n-dec31'
+import { UAT31_AR, UAT31_COUNT_AR } from './i18n-uat31'
 import { TEMPLATES_AR } from './i18n-templates'
 import { CASH_SALE_AR } from './i18n-cash-sale'
 import { COMMISSION_AR } from './i18n-commission'
@@ -283,6 +284,8 @@ for (const [k, v] of Object.entries(HELP_ASK_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(COPY_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(NOTES_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(COMMISSION_AR)) if (!(k in AR)) AR[k] = v
+for (const [k, v] of Object.entries(UAT31_AR)) if (!(k in AR)) AR[k] = v
+for (const [k, v] of Object.entries(UAT31_COUNT_AR)) if (!(k in COUNT_AR)) COUNT_AR[k] = v
 
 export function t(s: string): string {
   return current === 'ar' ? AR[s] ?? s : s
@@ -340,6 +343,15 @@ export function tfParts<T>(template: string, vals: Record<string, T>): (string |
     const v = vals[m[1]]
     return typeof v === 'string' || typeof v === 'number' ? iso(v) : v
   })
+}
+/** 31 Dec (UAT, Arabic): a short line put together with its figures ("3 instalments past due", "2 invoices of AED 40K owed"), as
+ *  the cards show it. Its figures become {n}, {n2}… and the sentence is looked up that way; one not known stays as it is. */
+export function tNum(s: string): string {
+  if (current !== 'ar' || s in AR) return t(s)
+  const vals: Record<string, string> = {}
+  let i = 0
+  const key = s.replace(/(?:\b[A-Z]{3} )?[-−]?\d[\d.,]*(?:[KMB]\b)?/g, m => { const k = i++ ? `n${i}` : 'n'; vals[k] = m; return `{${k}}` })
+  return i && key in AR ? tf(key, vals) : t(s)
 }
 /** Translate only when the whole child is a plain string. */
 export function tn<T>(v: T): T | string { return typeof v === 'string' ? t(v) : v }

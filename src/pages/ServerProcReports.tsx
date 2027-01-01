@@ -1,6 +1,7 @@
 // BRD v1.2 stream B: payables ageing (BR-43), due and overdue payables printout (BR-44), purchase register (BR-45) and
 // goods receipt register (BR-46). Server books only: each figure is read from the server, in base currency, for the
 // branches the user works in. Each report filters, drills to its documents, prints (or saves as PDF) and exports CSV.
+import { useReading } from '../lib/useReading'
 import { t as tx, tCount, tf } from '../lib/i18n'
 import { tAttr } from '../lib/i18n'
 import { FiltersBtn, ReportFilters } from '../components/ReportFilters'
@@ -69,6 +70,7 @@ export function ServerPayablesAgeingPage() {
   const custom = !isStd(ageing)
   const bounds = boundsOf(ageing)
   const { data: r, err } = useLoad<SPayables>(() => payablesReportOnServer({ asOf, ...qs({ supplierId: sup, branchId: branch, currency: cur, bucket: custom ? '' : bucket }) }), [asOf, sup, branch, cur, custom ? '' : bucket, idx.data])
+  useReading(!r && !err)
   const cbuckets = [{ id: 'not_due', label: 'Not due' }, { id: 'due_today', label: 'Due today' }, ...overdueLabels(bounds).map((label, i) => ({ id: `o${i}`, label }))]
   const docBucket = (d: SPayDoc) => d.days < 0 ? 'not_due' : d.days === 0 ? 'due_today' : `o${overdueIndex(d.days, bounds)}`
   const allDocs = custom ? (r?.docs ?? []).filter(d => !bucket || docBucket(d) === bucket) : (r?.docs ?? [])
@@ -139,6 +141,7 @@ export function ServerPayablesDuePage() {
   const [asOf, setAsOf] = useState(today())
   const [sup, setSup] = useState(''), [branch, setBranch] = useState(''), [show, setShow] = useState<'due' | 'overdue' | 'all'>('due')
   const { data: r, err } = useLoad<SPayables>(() => payablesReportOnServer({ asOf, ...qs({ supplierId: sup, branchId: branch }) }), [asOf, sup, branch, idx.data])
+  useReading(!r && !err)
   // "due" = overdue and due today; "overdue" = past the due date only; "all" adds what is not yet due
   const docs = (r?.docs ?? []).filter(d => show === 'all' || (show === 'overdue' ? d.status === 'overdue' : d.status !== 'not_due'))
   const bySup = useMemo(() => {
@@ -188,6 +191,7 @@ export function ServerPurchaseRegisterPage() {
   const [sup, setSup] = useState(''), [branch, setBranch] = useState(''), [cur, setCur] = useState(''), [status, setStatus] = useState(''), [returns, setReturns] = useState('include'), [invoice, setInvoice] = useState(''), [sku, setSku] = useState('')
   const [detail, setDetail] = useState(false)
   const { data: r, err } = useLoad<SPurchaseRegister>(() => purchaseRegisterOnServer(qs({ from, to, supplierId: sup, branchId: branch, currency: cur, status, returns, invoice: invoice.trim(), sku, detail: detail ? '1' : '' })), [from, to, sup, branch, cur, status, returns, invoice, sku, detail, idx.data])
+  useReading(!r && !err)
   const rows: Row[] = (r?.rows ?? []).map(x => ({ _id: x.id, _kind: x.kind, no: x.docNo, date: x.date, ref: x.supplierRef, supplier: x.supplierName, trn: x.supplierTrn ?? '', branch: x.branchName, po: x.poNo ?? '', grn: x.receiptNos.join(', '),
     gross: n(x.gross), lineDisc: n(x.lineDiscount), docDisc: n(x.docDiscount), net: n(x.net), vat: n(x.vat), ro: n(x.roundOff), total: n(x.total), outstanding: n(x.outstanding), status: x.status, cur: x.currency ?? '' }))
   const lines: Row[] = (r?.lines ?? []).map((l, i) => ({ _id: `${l.billId}:${l.lineNo}:${i}`, _bill: l.billId, no: l.docNo, date: l.date, supplier: l.supplierName, item: l.sku ? `${l.sku} ${l.itemName ?? ''}` : l.accountName ?? l.chargeType ?? l.description, category: l.category ?? '',
@@ -243,6 +247,7 @@ export function ServerGrnRegisterPage() {
   const [sup, setSup] = useState(''), [branch, setBranch] = useState(''), [wh, setWh] = useState(''), [billing, setBilling] = useState(''), [grn, setGrn] = useState(''), [batch, setBatch] = useState(''), [sku, setSku] = useState('')
   const [detail, setDetail] = useState(false)
   const { data: r, err } = useLoad<SGrnRegister>(() => grnRegisterOnServer(qs({ from, to, supplierId: sup, branchId: branch, wh, billing, grn: grn.trim(), batch: batch.trim(), sku, detail: detail ? '1' : '' })), [from, to, sup, branch, wh, billing, grn, batch, sku, detail, idx.data])
+  useReading(!r && !err)
   const rows: Row[] = (r?.rows ?? []).map(x => ({ _id: x.id, no: x.docNo, date: x.date, supplier: x.supplierName, dn: x.deliveryNote, orders: x.orders.map(o => o.docNo).join(', ') || 'Without an order', wh: x.whName, branch: x.branchName,
     qty: n(x.qty), value: n(x.value), billed: n(x.billedQty), unbilled: n(x.unbilledQty), unbilledValue: n(x.unbilledValue), billing: x.billing, by: x.postedBy ?? '' }))
   const lines: Row[] = (r?.lines ?? []).map((l, i) => ({ _id: `${l.receiptId}:${i}`, _grn: l.receiptId, no: l.docNo, date: l.date, po: l.poNo ? `${l.poNo} · ${l.poLineNo}` : 'Not on an order', item: `${l.sku} ${l.name}`, unit: l.uom, uomQty: n(l.uomQty), qty: n(l.qty), stockUom: l.stockUom,

@@ -1,3 +1,4 @@
+import { isOwnAccount, lookAlikes } from '../lib/ownAccounts'
 import { BranchFilter, FiltersBtn, ReportFilters } from '../components/ReportFilters'
 import { heldOnAccount } from '../lib/deposits'
 import { ls, ss } from '../lib/tenants'
@@ -5,8 +6,8 @@ import { DateSlicer } from '../components/DateSlicer'
 import { useOnReportBar } from '../lib/exportActions'
 import { useFinancialStatements, useShareDates } from '../components/statementTabs'
 import { usePageExport } from '../lib/exportActions'
-import { t as tr, tAccount, tCount, tf, tMemo, tStatus, tAttr } from '../lib/i18n'
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { t as tr, tAccount, tCount, tf, tMemo, tStatus, tAttr, plainAttr } from '../lib/i18n'
+import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 // four charts (12 Dec): the balance-over-time chart loads with the chart library only when Bank & Cash opens
 const BankBalanceChart = lazy(() => import('../reports/charts/BankBalanceChart'))
 import { BankMatch } from './AiTools'
@@ -39,9 +40,11 @@ import { askedTab, BILLS_TAB_KEY, clearAskedTab, useStartTab } from '../lib/star
 /* ---------------- account groups (Tally style): one tree, totals rolled up ---------------- */
 const drcr = (n: number) => `${fmtAED(Math.abs(n))} ${n >= 0 ? 'Dr' : 'Cr'}`
 /** Rows of a group tree: a group row with its rolled-up total, then its accounts and sub-groups, folded or open. */
-function GroupRows({ nodes, mode, closed, toggle, onGroup, onAccount, onAddSub, onAddAcc, fresh }: { nodes: GroupNode[]; mode: 'amount' | 'drcr' | 'balance'; closed: Set<string>; toggle: (id: string) => void; onGroup?: (id: string) => void; onAccount: (a: Account) => void; onAddSub?: (id: string) => void; onAddAcc?: (id: string) => void
+function GroupRows({ nodes, mode, closed, toggle, onGroup, onAccount, onAddSub, onAddAcc, fresh, own }: { nodes: GroupNode[]; mode: 'amount' | 'drcr' | 'balance'; closed: Set<string>; toggle: (id: string) => void; onGroup?: (id: string) => void; onAccount: (a: Account) => void; onAddSub?: (id: string) => void; onAddAcc?: (id: string) => void
   /** Round 7: the group id or account code just created from the chart of accounts; its row flashes once. */
-  fresh?: string | null }) {
+  fresh?: string | null
+  /** 31 Dec: marks the accounts the company added itself (chart of accounts) */
+  own?: (a: Account) => boolean }) {
   const cells = (n: number) => mode === 'drcr' ? <><td className="num">{n > 0 ? fmtAED(n) : ''}</td><td className="num">{n < 0 ? fmtAED(-n) : ''}</td></> : <td className="num">{mode === 'balance' ? drcr(n) : fmtAED(n)}</td>
   const walk = (n: GroupNode): React.ReactNode[] => {
     const open = !closed.has(n.group.id)
@@ -50,12 +53,12 @@ function GroupRows({ nodes, mode, closed, toggle, onGroup, onAccount, onAddSub, 
       <tr key={n.group.id} className={cx('grp-row', n.depth === 0 && 'grp-root', fresh === n.group.id && 'row-new')} data-new={fresh === n.group.id || undefined} data-testid={`grp-${n.group.name}`}>
         <td style={pad}><button className="grp-toggle" onClick={() => toggle(n.group.id)} aria-expanded={open} aria-label={`${open ? 'Fold' : 'Open'} ${n.group.name}`}><ChevronRight size={14} className={cx('grp-chev', open && 'open')} /></button>
           {onGroup ? <button className="link grp-name" onClick={() => onGroup(n.group.id)}>{tAccount(n.group.name)}</button> : <b className="grp-name">{tAccount(n.group.name)}</b>}
-          {onAddSub && <button className="grp-add" title={`New sub-group under ${n.group.name}`} aria-label={`New sub-group under ${n.group.name}`} onClick={() => onAddSub(n.group.id)} data-testid={`grp-add-${n.group.name}`}><FolderPlus size={13} /> Sub-group</button>}
-          {onAddAcc && <button className="grp-add" title={`New account under ${n.group.name}`} aria-label={`New account under ${n.group.name}`} onClick={() => onAddAcc(n.group.id)} data-testid={`grp-acc-${n.group.name}`}><Plus size={13} /> Account</button>}</td>
+          {onAddSub && <button className="grp-add" title={plainAttr(tf('New sub-group under {name}', { name: tAccount(n.group.name) }))} aria-label={plainAttr(tf('New sub-group under {name}', { name: tAccount(n.group.name) }))} onClick={() => onAddSub(n.group.id)} data-testid={`grp-add-${n.group.name}`}><FolderPlus size={13} /> {tr('Sub-group')}</button>}
+          {onAddAcc && <button className="grp-add" title={plainAttr(tf('New account under {name}', { name: tAccount(n.group.name) }))} aria-label={plainAttr(tf('New account under {name}', { name: tAccount(n.group.name) }))} onClick={() => onAddAcc(n.group.id)} data-testid={`grp-acc-${n.group.name}`}><Plus size={13} /> {tr('Account')}</button>}</td>
         {cells(n.total)}
       </tr>,
       ...(open ? [
-        ...n.accounts.map(x => <tr key={x.account.code} className={cx('clickable grp-acc', fresh === x.account.code && 'row-new')} data-new={fresh === x.account.code || undefined} onClick={() => onAccount(x.account)} data-testid={`acc-${x.account.code}`}><td style={{ paddingInlineStart: 30 + n.depth * 20 }}><span className="muted">{x.account.code}</span> {tAccount(x.account.name)}</td>{cells(x.amount)}</tr>),
+        ...n.accounts.map(x => <tr key={x.account.code} className={cx('clickable grp-acc', fresh === x.account.code && 'row-new')} data-new={fresh === x.account.code || undefined} onClick={() => onAccount(x.account)} data-testid={`acc-${x.account.code}`}><td style={{ paddingInlineStart: 30 + n.depth * 20 }}><span className="muted">{x.account.code}</span> {tAccount(x.account.name)}{own?.(x.account) && <span className="tag-own" data-testid={`own-${x.account.code}`}>{tr('Your own')}</span>}</td>{cells(x.amount)}</tr>),
         ...n.groups.flatMap(walk),
       ] : []),
     ]
@@ -68,7 +71,7 @@ function useFolds() {
 }
 /** Ledgers / Groups switch shown on the statements. */
 function ViewSwitch({ view, setView }: { view: 'ledgers' | 'groups'; setView: (v: 'ledgers' | 'groups') => void }) {
-  return <div className="seg" role="tablist" aria-label={tAttr('Show by')}>{([['ledgers', 'Ledgers'], ['groups', 'Groups']] as const).map(([v, l]) => <button key={v} role="tab" aria-selected={view === v} className={view === v ? 'on' : ''} onClick={() => setView(v)} data-testid={`view-${v}`}>{l}</button>)}</div>
+  return <div className="seg" role="tablist" aria-label={tAttr('Show by')}>{([['ledgers', 'Ledgers'], ['groups', 'Groups']] as const).map(([v, l]) => <button key={v} role="tab" aria-selected={view === v} className={view === v ? 'on' : ''} onClick={() => setView(v)} data-testid={`view-${v}`}>{tr(l)}</button>)}</div>
 }
 /** A statement drawn by group: sections of group trees, with subtotal and total lines between them. */
 function GroupStatement({ testid, parts }: { testid: string; parts: ({ title: string; nodes: GroupNode[]; total: number; totalLabel: string } | { line: string; amount: number })[] }) {
@@ -77,14 +80,14 @@ function GroupStatement({ testid, parts }: { testid: string; parts: ({ title: st
   const open = (a: Account) => { ss.set('qanat.glAccount', a.code); navigate({ module: 'finance', page: 'ledger' }) }
   return (
     <table className="dt statement grp-tree" data-testid={testid}><tbody>
-      {parts.map((s, i) => 'line' in s ? <tr key={i} className="st-total st-strong"><td>{s.line}</td><td className="num">{fmtAED(s.amount)}</td></tr> : <FragmentGroup key={i} s={s} folds={folds} open={open} />)}
+      {parts.map((s, i) => 'line' in s ? <tr key={i} className="st-total st-strong"><td>{tr(s.line)}</td><td className="num">{fmtAED(s.amount)}</td></tr> : <FragmentGroup key={i} s={s} folds={folds} open={open} />)}
     </tbody></table>
   )
 }
 function FragmentGroup({ s, folds, open }: { s: { title: string; nodes: GroupNode[]; total: number; totalLabel: string }; folds: ReturnType<typeof useFolds>; open: (a: Account) => void }) {
-  return <>{s.title && <tr className="st-head"><td colSpan={2}>{s.title}</td></tr>}
+  return <>{s.title && <tr className="st-head"><td colSpan={2}>{tr(s.title)}</td></tr>}
     <GroupRows nodes={s.nodes} mode="amount" closed={folds.closed} toggle={folds.toggle} onAccount={open} />
-    <tr className="st-total"><td>{s.totalLabel}</td><td className="num">{fmtAED(s.total)}</td></tr></>
+    <tr className="st-total"><td>{tr(s.totalLabel)}</td><td className="num">{fmtAED(s.total)}</td></tr></>
 }
 /** Ledgers or Groups: one choice for the Trial Balance, P&L and Balance Sheet, remembered on this device. */
 function useView() {
@@ -167,9 +170,9 @@ function StatementTable({ sections, testid }: { sections: { title: string; rows:
 function FragmentRows({ s, onAccount }: { s: { title: string; rows: { code: string; name: string; amount: number }[]; total: number; totalLabel: string; strong?: boolean }; onAccount: (c: string) => void }) {
   return (
     <>
-      {s.title && <tr className="st-head"><td colSpan={2}>{s.title}</td></tr>}
+      {s.title && <tr className="st-head"><td colSpan={2}>{tr(s.title)}</td></tr>}
       {s.rows.map(r => <tr key={r.code} className="clickable" onClick={() => onAccount(r.code)}><td><span className="muted">{r.code}</span> {tAccount(r.name)}</td><td className="num">{fmtAED(r.amount)}</td></tr>)}
-      <tr className={cx('st-total', s.strong && 'st-strong')}><td>{s.totalLabel}</td><td className="num">{fmtAED(s.total)}</td></tr>
+      <tr className={cx('st-total', s.strong && 'st-strong')}><td>{tr(s.totalLabel)}</td><td className="num">{fmtAED(s.total)}</td></tr>
     </>
   )
 }
@@ -232,10 +235,10 @@ export function BalanceSheetPage() {
   const byAcc = (a: Account) => amt.get(a.code) ?? 0
   return (
     <div>
-      <PageHeader title="Balance Sheet" subtitle={<span className="muted">As of {fmtDate(asOf)}<BranchNote /></span>} />
-      <ReportFilters testid="bs-bar"><div className="toolbar slim"><label className="tf"><span>As of</span><input type="date" value={asOf} onChange={e => setAsOf(e.target.value || today())} /></label>
+      <PageHeader title="Balance Sheet" subtitle={<span className="muted">{tf('As of {date}', { date: fmtDate(asOf) })}<BranchNote /></span>} />
+      <ReportFilters testid="bs-bar"><div className="toolbar slim"><label className="tf"><span>{tr('As of')}</span><input type="date" value={asOf} onChange={e => setAsOf(e.target.value || today())} /></label>
       <DateSlicer from={asOf} onChange={setAsOf} />
-        <span className={cx('balance-chip', b.balanced ? 'ok' : 'bad')} data-testid="bs-check">{b.balanced ? <><CheckCircle2 size={15} /> Assets = Liabilities + Equity</> : <><AlertTriangle size={15} /> Out of balance</>}</span><FiltersBtn /><ViewSwitch view={view} setView={setView} /><BranchFilter /></div></ReportFilters>
+        <span className={cx('balance-chip', b.balanced ? 'ok' : 'bad')} data-testid="bs-check">{b.balanced ? <><CheckCircle2 size={15} /> {tr('Assets = Liabilities + Equity')}</> : <><AlertTriangle size={15} /> {tr('Out of balance')}</>}</span><FiltersBtn /><ViewSwitch view={view} setView={setView} /><BranchFilter /></div></ReportFilters>
       {view === 'groups' ? <div className="two-col">
         <Section title="Assets"><GroupStatement testid="bs-assets-groups" parts={[{ title: '', nodes: groupTree(idx.data, ['Asset'], byAcc), total: b.ta, totalLabel: 'Total assets' }]} /></Section>
         <Section title="Liabilities and equity"><GroupStatement testid="bs-le-groups" parts={[
@@ -271,21 +274,21 @@ export function TrialBalancePage() {
   const net = new Map(tb.rows.map(r => [r.code, round2(r.debit - r.credit)]))
   const roots = groupTree(idx.data, TYPES, a => net.get(a.code) ?? 0)
   const rows: Row[] = tb.rows.map(r => ({ _id: r.code, ...r, debit: r.debit || null, credit: r.credit || null }))
-  const cols: Col[] = [{ key: 'code', label: 'Code' }, { key: 'name', label: 'Account' }, { key: 'type', label: 'Type' }, { key: 'debit', label: 'Debit', type: 'aed', total: true }, { key: 'credit', label: 'Credit', type: 'aed', total: true }]
+  const cols: Col[] = [{ key: 'code', label: 'Code' }, { key: 'name', label: 'Account', render: r => tAccount(String(r.name)) }, { key: 'type', label: 'Type', render: r => tr(String(r.type)) }, { key: 'debit', label: 'Debit', type: 'aed', total: true }, { key: 'credit', label: 'Credit', type: 'aed', total: true }]
   const { navigate } = useApp()
   const exportBtn = usePageExport({ own: { csv: () => downloadText(`trial-balance-${asOf}.csv`, toCsv(cols, rows)) }, allow: true, onBar, testid: 'tb-export' })
   return (
     <div>
-      <PageHeader title="Trial Balance" subtitle={<span className="muted">Closing balance of every account as of {fmtDate(asOf)}<BranchNote /></span>}
+      <PageHeader title="Trial Balance" subtitle={<span className="muted">{tf('Closing balance of every account as of {date}', { date: fmtDate(asOf) })}<BranchNote /></span>}
         actions={exportBtn} />
-      <ReportFilters testid="tb-bar"><div className="toolbar slim"><label className="tf"><span>As of</span><input type="date" value={asOf} onChange={e => setAsOf(e.target.value || today())} /></label>
+      <ReportFilters testid="tb-bar"><div className="toolbar slim"><label className="tf"><span>{tr('As of')}</span><input type="date" value={asOf} onChange={e => setAsOf(e.target.value || today())} /></label>
       <DateSlicer from={asOf} onChange={setAsOf} />
-        <span className={cx('balance-chip', tb.balanced ? 'ok' : 'bad')} data-testid="tb-check">{tb.balanced ? <><CheckCircle2 size={15} /> Debits equal credits · {fmtAED(tb.dr)}</> : <><AlertTriangle size={15} /> Difference {fmtAED(tb.dr - tb.cr)}</>}</span><FiltersBtn /><ViewSwitch view={view} setView={setView} /><DensityToggle /><BranchFilter /></div></ReportFilters>
+        <span className={cx('balance-chip', tb.balanced ? 'ok' : 'bad')} data-testid="tb-check">{tb.balanced ? <><CheckCircle2 size={15} /> {tf('Debits equal credits · {dr}', { dr: fmtAED(tb.dr) })}</> : <><AlertTriangle size={15} /> {tf('Difference {cr}', { cr: fmtAED(tb.dr - tb.cr) })}</>}</span><FiltersBtn /><ViewSwitch view={view} setView={setView} /><DensityToggle /><BranchFilter /></div></ReportFilters>
       {view === 'groups' ? <div className="card table-card"><table className="dt statement grp-tree" data-testid="tb-groups">
-        <thead><tr><th>Group / account</th><th className="num">Debit</th><th className="num">Credit</th></tr></thead>
+        <thead><tr><th>{tr('Group / account')}</th><th className="num">{tr('Debit')}</th><th className="num">{tr('Credit')}</th></tr></thead>
         <tbody><GroupRows nodes={roots} mode="drcr" closed={folds.closed} toggle={folds.toggle} onAccount={a => { ss.set('qanat.glAccount', a.code); navigate({ module: 'finance', page: 'ledger' }) }} />
           {/* as in Tally, each group shows its net balance, so the totals are of the groups' balances */}
-          <tr className="st-total st-strong"><td>Total</td><td className="num" data-testid="tb-groups-dr">{fmtAED(round2(roots.reduce((s, n) => s + Math.max(0, n.total), 0)))}</td><td className="num" data-testid="tb-groups-cr">{fmtAED(round2(roots.reduce((s, n) => s + Math.max(0, -n.total), 0)))}</td></tr></tbody>
+          <tr className="st-total st-strong"><td>{tr('Total')}</td><td className="num" data-testid="tb-groups-dr">{fmtAED(round2(roots.reduce((s, n) => s + Math.max(0, n.total), 0)))}</td><td className="num" data-testid="tb-groups-cr">{fmtAED(round2(roots.reduce((s, n) => s + Math.max(0, -n.total), 0)))}</td></tr></tbody>
       </table></div> :
       <div className="card table-card"><DataTable tools cols={cols} rows={rows} onRowClick={r => { ss.set('qanat.glAccount', r.code); navigate({ module: 'finance', page: 'ledger' }) }} /></div>}
       <DemoScope />
@@ -335,7 +338,7 @@ export function JournalEntries() {
     .flatMap(e => e.lines.map((l, i) => ({ _id: e.id + i, _src: e.source, date: e.date, doc: e.docNo, ref: e.ref, memo: i === 0 ? tMemo(e.memo) : '', account: `${l.account} ${tAccount(acc.get(l.account))}`, branch: l.br ? brName.get(l.br) ?? l.br : '', cc: l.cc ?? '', debit: l.debit || null, credit: l.credit || null, debitFx: fxOf(e, l, 'debit'), creditFx: fxOf(e, l, 'credit') })))
   return (
     <div>
-      <PageHeader title="Journal Entries" subtitle={<span className="muted">Automatic postings from documents plus manual journals. Click a line to open its source.</span>}
+      <PageHeader title="Journal Entries" subtitle={<span className="muted">{tr('Automatic postings from documents plus manual journals. Click a line to open its source.')}</span>}
         actions={<Btn perm={['finance', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'journal-new' })} data-testid="journal-new">New journal entry</Btn>} />
       {bar}
       <div className="toolbar slim"><div className="seg" role="tablist">{Object.keys(kinds).map(k => <button key={k} role="tab" aria-selected={kind === k && !jDrafts.on} className={kind === k && !jDrafts.on ? 'on' : ''} onClick={() => { jDrafts.off(); setKind(k) }}>{tStatus(k)}</button>)}{jDrafts.tab}</div>
@@ -349,16 +352,18 @@ export function JournalEntries() {
 }
 
 export function ChartOfAccounts() {
-  const { idx, openDrawer, can } = useApp()
+  const { idx, openDrawer, can, server } = useApp()
   const entries = useEntries()
   const tb = trialBalance(idx, entries, today())
   const bal = new Map(tb.rows.map(r => [r.code, r.debit - r.credit]))
   const [sort, setSort] = useState<Sort>(null)
   const d = idx.data
-  const rows: Row[] = d.accounts.map(a => ({ _id: a.code, ...a, group: groupPath(d, groupOf(d, a).id).join(' › '), kind: a.bank ? 'Bank / cash' : a.system ? 'System' : '', balance: bal.get(a.code) ?? 0 }))
+  const rows: Row[] = d.accounts.map(a => ({ _id: a.code, ...a, group: groupPath(d, groupOf(d, a).id).join(' › '), kind: a.bank ? 'Bank / cash' : a.system ? 'System' : '', added: isOwnAccount(a, server) ? 'Your own' : 'Standard', balance: bal.get(a.code) ?? 0 }))
   const [view, setView] = useState<'tree' | 'list'>('tree')
   const folds = useFolds()
   const own = (d.accountGroups ?? []).length
+  // 31 Dec: the accounts the company added are counted too, marked in the chart, and named when two look like the same thing
+  const mine = d.accounts.filter(a => isOwnAccount(a, server)), alike = lookAlikes(d.accounts, a => isOwnAccount(a, server))
   // round 7: a group or account just created here flashes in the tree and is scrolled into view
   const fresh = useJustCreated([...rows, ...(d.accountGroups ?? []).map(g => ({ _id: g.id }))])
   const treeRef = useRef<HTMLTableElement>(null)
@@ -369,21 +374,22 @@ export function ChartOfAccounts() {
   }, [fresh, view])
   return (
     <div>
-      <PageHeader title="Chart of Accounts" subtitle={<span className="muted">{tf('{n} accounts in {g} groups ({own} of your own). Totals of groups and sub-groups roll up from the accounts beneath.', { n: rows.length, g: PRIMARY_COUNT + own, own })}</span>}
+      <PageHeader title="Chart of Accounts" subtitle={<span className="muted">{tf('{n} accounts, {mine} added by you, in {g} groups, {own} added by you. Totals of groups and sub-groups roll up from the accounts beneath.', { n: rows.length, mine: mine.length, g: PRIMARY_COUNT + own, own })}</span>}
         actions={<><Btn perm={['finance', 'create']} icon={<FolderPlus size={16} />} onClick={() => openDrawer({ kind: 'group' })} data-testid="grp-new">New group</Btn><Btn perm={['finance', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'account-new' })} data-testid="acc-new">New account</Btn></>} />
       <div className="toolbar slim"><div className="seg" role="tablist" aria-label={tAttr('Show as')}>
-        <button role="tab" aria-selected={view === 'tree'} className={view === 'tree' ? 'on' : ''} onClick={() => setView('tree')} data-testid="coa-tree"><FolderTree size={14} /> Groups</button>
-        <button role="tab" aria-selected={view === 'list'} className={view === 'list' ? 'on' : ''} onClick={() => setView('list')} data-testid="coa-list"><List size={14} /> List</button></div>
-        <span className="chips-count">Click a group name to add sub-groups or move accounts into it. Click an account to move it to another group.</span></div>
+        <button role="tab" aria-selected={view === 'tree'} className={view === 'tree' ? 'on' : ''} onClick={() => setView('tree')} data-testid="coa-tree"><FolderTree size={14} /> {tr('Groups')}</button>
+        <button role="tab" aria-selected={view === 'list'} className={view === 'list' ? 'on' : ''} onClick={() => setView('list')} data-testid="coa-list"><List size={14} /> {tr('List')}</button></div>
+        <span className="chips-count">{tr('Click a group name to add sub-groups or move accounts into it. Click an account to move it to another group.')}</span></div>
+      {alike.length > 0 && <div className="banner info" data-testid="coa-alike"><b>{tr('Accounts that may be the same')}</b><ul className="item-checks-list">{alike.slice(0, 6).map(([a, b]) => <li key={a.code + b.code}>{[a, b].map((x, i) => <Fragment key={x.code}>{i > 0 && ` ${tr('and')} `}<button type="button" className="link" onClick={() => openDrawer({ kind: 'account', code: x.code })}>{x.code} {tAccount(x.name)}</button></Fragment>)}</li>)}</ul></div>}
       {view === 'tree' ? (
         <div className="card table-card"><table ref={treeRef} className="dt statement grp-tree" data-testid="coa-groups">
-          <thead><tr><th>Group / account</th><th className="num">Balance</th></tr></thead>
-          <tbody>{TYPES.map(t => <GroupRows key={t} nodes={groupTree(d, [t], a => bal.get(a.code) ?? 0, { showEmpty: true, keep: () => true })} mode="balance" closed={folds.closed} toggle={folds.toggle} fresh={fresh}
+          <thead><tr><th>{tr('Group / account')}</th><th className="num">{tr('Balance')}</th></tr></thead>
+          <tbody>{TYPES.map(t => <GroupRows key={t} nodes={groupTree(d, [t], a => bal.get(a.code) ?? 0, { showEmpty: true, keep: () => true })} mode="balance" closed={folds.closed} toggle={folds.toggle} fresh={fresh} own={a => isOwnAccount(a, server)}
             onGroup={id => openDrawer({ kind: 'group', id })} onAccount={a => openDrawer({ kind: 'account', code: a.code })} onAddSub={can('finance', 'create') ? id => openDrawer({ kind: 'group', parentId: id }) : undefined} onAddAcc={can('finance', 'create') ? id => openDrawer({ kind: 'account-new', groupId: id }) : undefined} />)}</tbody>
         </table></div>
       ) : (
       <div className="card table-card"><DataTable tools sort={sort} onSort={setSort} groupBy="type" rows={rows} onRowClick={r => openDrawer({ kind: 'account', code: r.code })}
-        cols={[{ key: 'code', label: 'Code' }, { key: 'name', label: 'Account name' }, { key: 'group', label: 'Group' }, { key: 'type', label: 'Type' }, { key: 'kind', label: 'Use' }, { key: 'balance', label: 'Balance (Dr + / Cr −)', type: 'aed' }]} /></div>)}
+        cols={[{ key: 'code', label: 'Code' }, { key: 'name', label: 'Account name' }, { key: 'group', label: 'Group' }, { key: 'type', label: 'Type' }, { key: 'kind', label: 'Use' }, { key: 'added', label: 'Added by' }, { key: 'balance', label: 'Balance (Dr + / Cr −)', type: 'aed' }]} /></div>)}
     </div>
   )
 }
@@ -433,11 +439,11 @@ export function Bills() {
   const billTrend = lastMonths(6).map(m => idx.data.bills.filter(b => b.date.startsWith(m)).reduce((s, b) => s + b.total, 0))
   return (
     <div>
-      <PageHeader title="Purchase Bills" subtitle={<span className="muted">Supplier invoices matched to goods receipts, plus expense bills.</span>}
+      <PageHeader title="Purchase Bills" subtitle={<span className="muted">{tr('Supplier invoices matched to goods receipts, plus expense bills.')}</span>}
         actions={<><Btn perm={['finance', 'post']} icon={<Wallet size={16} />} onClick={() => openDrawer({ kind: 'supplier-pay' })}>Pay supplier</Btn><Btn perm={['finance', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'bill-new' })} data-testid="bill-new">New bill</Btn></>} />
       <div className="mini-stats fin-stats fin-stats-fit" data-testid="ap-stats">
         <div><small>{tr('Open payables')}</small><b data-testid="ap-total">{fmtAED(ap.total)}</b></div>
-        <div><small>Overdue</small><b className={ap.overdue ? 'neg' : ''}>{fmtAED(ap.overdue)}</b></div>
+        <div><small>{tr('Overdue')}</small><b className={ap.overdue ? 'neg' : ''}>{fmtAED(ap.overdue)}</b></div>
         <div><small>{tr('Due in 14 days')}</small><b>{fmtAED(ap.dueSoon)}</b></div>
         {billTrend.some(v => v > 0) && <div data-testid="ap-billed"><small>{tr('Billed this month')}</small><b>{fmtAED(billTrend[5])}</b><span className="sum-spark" title={tr('Billed, last 6 months')}><Spark values={billTrend} tone="amber" /></span></div>}
         {ap.grni > 0 ? <button type="button" className="mini-stat-link" onClick={() => openDrawer({ kind: 'grni' })} data-testid="ap-grni" title={tAttr('See the goods receipts waiting for a bill')}><small>{tr('Received, not yet billed')}</small><b>{fmtAED(ap.grni)}</b></button>

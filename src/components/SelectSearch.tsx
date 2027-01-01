@@ -1,3 +1,4 @@
+import { searchRank } from '../lib/searchRank'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as RKeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { t, tf } from '../lib/i18n'
@@ -73,6 +74,12 @@ const order = (rows: Row[], q: string) => {
   // a barcode or SKU typed in full (a scanner types it and presses Enter) puts its own row first, so Enter adds that one
   const whole = words.length === 1 ? words[0] : ''
   const exact = whole ? hits.filter(r => r.keys.includes(whole)) : []
+  // 31 Dec: the name typed in full, then names that begin with what was typed, before names that only have it somewhere, so
+  // Enter on "company c" picks Company C and not Best Company Consult; everything else keeps the list's own order
+  if (words.length && !exact.length && !hits[0]?.close) {
+    const fit = new Map(hits.map(r => [r, Math.min(2, searchRank(norm(q), norm(r.label), ...norm(r.label).split(/ · | \(|\)/)))]))
+    hits = [...hits].sort((a, b) => fit.get(a)! - fit.get(b)!)
+  }
   return [...rows.filter(r => r.pinned), ...exact, ...(exact.length ? hits.filter(r => !exact.includes(r)) : hits)]
 }
 const norm = (s: string) => s.toLocaleLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '')

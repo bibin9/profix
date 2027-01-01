@@ -1,3 +1,4 @@
+import { wrongWayRound } from '../packPrices.js'
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { randomUUID } from 'node:crypto'
@@ -140,6 +141,7 @@ export async function coaRoutes(app: FastifyInstance) {
     const b = CompoundIn.parse(body)
     if (!Number.isFinite(b.factor) || b.factor <= 1 || Math.round(b.factor * 1e6) !== b.factor * 1e6) throw badRequest('The conversion must be more than 1, such as 12.')
     if (b.first === b.second) throw badRequest('Pick two different units.')
+    if (wrongWayRound(b.first, b.second)) throw badRequest(`One ${b.first} cannot hold ${b.factor} ${b.second}. Put the bigger unit first: ${b.second} of ${b.factor} ${b.first}.`)
     return { ...b, code: `${b.first} of ${b.factor} ${b.second}` }
   }
   const ownUnits = async (tx: Tx, companyId: string, want: string[]) => {

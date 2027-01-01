@@ -150,7 +150,8 @@ test('a list: Custom dates span the list, and an end not moved stays open', asyn
 /** What is crowded about a slider on a phone: something beside it, From and To on different lines, handles on each other, or a box cut short. */
 const crowded = (s: Locator) => s.evaluate(el => {
   const out: string[] = [], box = (x: Element) => x.getBoundingClientRect(), me = box(el), kids = [...el.parentElement!.children].filter(x => x !== el && box(x).width > 0)
-  for (const k of kids) { const b = box(k); if (b.top < me.bottom - 1 && b.bottom > me.top + 1) out.push(`${(k as HTMLElement).innerText.slice(0, 20) || k.tagName} is on the slider's line`) }
+  for (const k of kids) { const b = box(k); if (/^ds-(prev|next)$/.test((k as HTMLElement).dataset.testid ?? '') && (b.right <= me.left || b.left >= me.right)) continue /* the day arrows of Daily Sales stand at the slider's two ends */
+    if (b.top < me.bottom - 1 && b.bottom > me.top + 1) out.push(`${(k as HTMLElement).innerText.slice(0, 20) || k.tagName} is on the slider's line`) }
   const [a, b] = [...el.querySelectorAll('.ds-handle')].map(box)
   if (a && b && a.left < b.right - 0.5 && b.left < a.right - 0.5) out.push('the handles cover each other')
   for (const h of [a, b]) if (h && (h.left < me.left - 1 || h.right > me.right + 1)) out.push('a handle runs out of the slider')

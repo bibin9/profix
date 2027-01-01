@@ -24,7 +24,7 @@ import { ChevronLeft, Plus, Eye, ArrowLeftRight, ShoppingCart, FileUp, SlidersHo
 import { openImport } from './DataImport'
 import { InlineNumber, DensityToggle } from '../components/TableBits'
 import { useListColumns } from '../components/ColumnChooser'
-import { t, tCount, tf, tStatus, tAttr } from '../lib/i18n'
+import { t, tCount, tf, tStatus, tAttr, tfParts } from '../lib/i18n'
 import { Pager } from '../components/Pager'
 import { LAZY_FROM } from '../lib/lazyList'
 import { updateItem } from '../lib/engine'
@@ -274,12 +274,13 @@ function ItemDataChecks() {
   const { idx, openDrawer } = useApp()
   const c = useMemo(() => itemChecks(idx.data.items), [idx.data.items])
   const [open, setOpen] = useState(false)
-  const n = c.noPrice.length + c.packPrices.length + c.categoryClashes.length + c.shouting.length + c.oddCategory.length
+  const n = c.noPrice.length + c.packPrices.length + c.packsTurned.length + c.categoryClashes.length + c.shouting.length + c.oddCategory.length
   if (!n) return null
   const skus = (xs: string[]) => <>{xs.slice(0, 8).map((k, i) => <Fragment key={k}>{i > 0 && ', '}<button type="button" className="link" onClick={() => openDrawer({ kind: 'item', sku: k })}>{k}</button></Fragment>)}{xs.length > 8 && ` ${t('and')} ${xs.length - 8} ${t('more')}`}</>
   return (
     <div className="banner info item-checks" data-testid="item-checks">
       <div><b>{t('Item data to check')}:</b> {[c.noPrice.length && `${c.noPrice.length} ${t(c.noPrice.length === 1 ? 'stock item has list price 0' : 'stock items have list price 0')}`,
+        c.packsTurned.length && `${c.packsTurned.length} ${t(c.packsTurned.length === 1 ? 'item has a pack the wrong way round' : 'items have a pack the wrong way round')}`,
         c.packPrices.length && `${c.packPrices.length} ${t(c.packPrices.length === 1 ? 'item has a pack price out of step' : 'items have a pack price out of step')}`,
         c.categoryClashes.length && `${c.categoryClashes.length} ${t(c.categoryClashes.length === 1 ? 'category is written two ways' : 'categories are written two ways')}`,
         c.shouting.length && `${c.shouting.length} ${t(c.shouting.length === 1 ? 'name is in capitals' : 'names are in capitals')}`,
@@ -287,6 +288,7 @@ function ItemDataChecks() {
         {' '}<button type="button" className="link" aria-expanded={open} onClick={() => setOpen(o => !o)} data-testid="item-checks-toggle">{t(open ? 'Hide' : 'Show')}</button></div>
       {open && <ul className="item-checks-list">
         {c.noPrice.length > 0 && <li data-testid="item-checks-price">{t('Stock items with list price 0')}: {skus(c.noPrice)}</li>}
+        {c.packsTurned.length > 0 && <li data-testid="item-checks-turned">{t('A single piece is said to hold several packs')}: {skus(c.packsTurned)}</li>}
         {c.packPrices.length > 0 && <li data-testid="item-checks-packs">{t('Pack dearer per piece than a smaller unit, or no dearer than one of it')}: {skus(c.packPrices)}</li>}
         {c.categoryClashes.map(g => <li key={g.join('|')} data-testid="item-checks-category">{t('Same category, different capitals')}: {g.join(', ')}</li>)}
         {c.oddCategory.length > 0 && <li data-testid="item-checks-odd-category">{t('Category may be wrong')}: {c.oddCategory.slice(0, 8).map((o, i) => <Fragment key={o.sku}>{i > 0 && ', '}<button type="button" className="link" onClick={() => openDrawer({ kind: 'item', sku: o.sku })}>{o.sku}</button> ({o.category} → {o.looksLike}?)</Fragment>)}{c.oddCategory.length > 8 && ` ${t('and')} ${c.oddCategory.length - 8} ${t('more')}`}</li>}
@@ -316,18 +318,18 @@ function StockByLocation() {
   return (
     <div>
       <PageHeader title="Stock by Location" subtitle={<ScopeBadge />} info={t('Available quantity per warehouse: on hand less what is reserved for open sales orders. Where some is reserved, the on hand quantity shows under it. Cells with a warning sign are below reorder level. The total sets free stock in one warehouse against orders in another.')}
-        actions={<label className="check-row" style={{ margin: 0 }}><input type="checkbox" checked={packs} onChange={e => setPacks(e.target.checked)} data-testid="stock-packs" /> Show in cartons and boxes</label>} />
+        actions={<label className="check-row" style={{ margin: 0 }}><input type="checkbox" checked={packs} onChange={e => setPacks(e.target.checked)} data-testid="stock-packs" /> {t('Show in cartons and boxes')}</label>} />
       {!whs.length ? <EmptyState title="No warehouses in this branch">Add one under Branches.</EmptyState> : (
         <div className="card table-card stock-matrix">{long && <div className="dt-tools"><label className="list-search"><Search size={15} aria-hidden /><input value={find} onChange={e => { setFind(e.target.value); setPage(0) }} placeholder={t('Filter this list…')} aria-label={tAttr('Filter Stock by location')} data-testid="stock-find" /></label></div>}
           <div className="table-wrap" tabIndex={0} role="region" aria-label={tAttr('Stock by location')}><table className="dt matrix">
-          <thead><tr><th>SKU</th><th>Item</th>{whs.map(w => <th key={w.id} className="num">{w.name.replace(' Warehouse', '')}</th>)}<th className="num">Total</th></tr></thead>
+          <thead><tr><th>{t('SKU')}</th><th>{t('Item')}</th>{whs.map(w => <th key={w.id} className="num">{w.name.replace(' Warehouse', '')}</th>)}<th className="num">{t('Total')}</th></tr></thead>
           <tbody>{shownItems.map(i => {
             // a service on an order holds no stock, so it is never short
             const vals = whs.map(w => { const s = stockShown(idx, i.sku, w.id); return { w, q: s.onHand, a: i.kind ? s.onHand : s.available, res: s.committed, back: i.kind ? 0 : s.backOrder, net: i.kind ? 0 : s.net } })
             return <tr key={i.sku} className="clickable" onClick={() => openDrawer({ kind: 'item', sku: i.sku })}><td className="sbl-sku"><b>{i.sku}</b></td><td className="sbl-name">{i.name}</td>
-              {vals.map(v => <td key={v.w.id} className={cx('num sbl-wh', !stocked.has(key(i.sku, v.w.id)) && 'sbl-none', stocked.has(key(i.sku, v.w.id)) && v.net < i.reorderLevel && 'cell-low')} data-wh={v.w.name.replace(' Warehouse', '')} data-testid={`stock-cell-${i.sku}-${v.w.id}`} title={stocked.has(key(i.sku, v.w.id)) && (v.q !== v.a || v.net < 0) ? `On hand ${fmtQty(v.q)}, committed ${fmtQty(v.res)}, available ${fmtQty(v.a)}${v.back ? `, back order ${fmtQty(v.back)}` : ''}` : undefined}>{stocked.has(key(i.sku, v.w.id)) ? <>{q(i, v.a)}{v.q !== v.a && <div className="muted small" aria-hidden="true" data-testid={`stock-onhand-${i.sku}-${v.w.id}`}>{q(i, v.q)} on hand</div>}<ShortNote net={v.net} testid={`stock-short-${i.sku}-${v.w.id}`} /></> : <span className="muted">—</span>}</td>)}
+              {vals.map(v => <td key={v.w.id} className={cx('num sbl-wh', !stocked.has(key(i.sku, v.w.id)) && 'sbl-none', stocked.has(key(i.sku, v.w.id)) && v.net < i.reorderLevel && 'cell-low')} data-wh={v.w.name.replace(' Warehouse', '')} data-testid={`stock-cell-${i.sku}-${v.w.id}`} title={stocked.has(key(i.sku, v.w.id)) && (v.q !== v.a || v.net < 0) ? `On hand ${fmtQty(v.q)}, committed ${fmtQty(v.res)}, available ${fmtQty(v.a)}${v.back ? `, back order ${fmtQty(v.back)}` : ''}` : undefined}>{stocked.has(key(i.sku, v.w.id)) ? <>{q(i, v.a)}{v.q !== v.a && <div className="muted small" aria-hidden="true" data-testid={`stock-onhand-${i.sku}-${v.w.id}`}>{tf('{q} on hand', { q: q(i, v.q) })}</div>}<ShortNote net={v.net} testid={`stock-short-${i.sku}-${v.w.id}`} /></> : <span className="muted">—</span>}</td>)}
               {(() => { const sum = stockTotal(vals.map(v => ({ onHand: v.q, committed: i.kind ? 0 : v.res }))), onHand = sum.onHand, avail = sum.available
-                return <td className="num sbl-total" data-testid={`stock-total-${i.sku}`}><b>{q(i, avail)}</b>{!(packs && i.uoms?.length) && <> <span className="muted small">{i.uom}</span></>}{!packs && compoundHint(i, avail) && <div className="muted small">{compoundHint(i, avail)}</div>}{onHand !== avail && <div className="muted small" aria-hidden="true" data-testid={`stock-total-onhand-${i.sku}`}>{q(i, onHand)} on hand</div>}<ShortNote net={-sum.backOrder} testid={`stock-total-short-${i.sku}`} /></td> })()}</tr>
+                return <td className="num sbl-total" data-testid={`stock-total-${i.sku}`}><b>{q(i, avail)}</b>{!(packs && i.uoms?.length) && <> <span className="muted small">{i.uom}</span></>}{!packs && compoundHint(i, avail) && <div className="muted small">{compoundHint(i, avail)}</div>}{onHand !== avail && <div className="muted small" aria-hidden="true" data-testid={`stock-total-onhand-${i.sku}`}>{tf('{onHand} on hand', { onHand: q(i, onHand) })}</div>}<ShortNote net={-sum.backOrder} testid={`stock-total-short-${i.sku}`} /></td> })()}</tr>
           })}</tbody></table></div>{long && <Pager total={found.length} size={size} page={at} setSize={n => { setSize(n); setPage(0) }} setPage={setPage} label="Stock by location" />}</div>
       )}
     </div>
@@ -640,7 +642,7 @@ function Parties({ type }: { type: 'customers' | 'suppliers' }) {
       {type === 'customers' && <div className="pipeline" role="group" aria-label={tAttr('Filter by stage')}>{stages.map(s => <button type="button" key={s} className={cx('pipe', stage === s && 'on')} aria-pressed={stage === s} onClick={() => setStage(x => x === s ? null : s)} data-testid={`stage-filter-${s}`}
         title={stage === s ? 'Show every customer again' : `Show only ${s.toLowerCase()} customers`}><span>{tStatus(s)}</span><b>{idx.data.customers.filter(c => stageOf?.get(c.id) === s).length}</b></button>)}</div>}
       <ListPage scope={false} title={type === 'customers' ? 'Customers' : 'Suppliers'} sub={type === 'customers' ? 'Customer master with contacts and a simple lead stage.' : 'Supplier master with contacts and terms.'} rows={shownRows}
-        notice={type === 'customers' && stage ? <p className="small muted" data-testid="stage-filter-note">Showing {stage.toLowerCase()} customers only. <button type="button" className="link" onClick={() => setStage(null)}>Show all</button></p> : undefined}
+        notice={type === 'customers' && stage ? <p className="small muted" data-testid="stage-filter-note">{tfParts('Showing {stage} customers only. {n}', { stage: t(stage).toLowerCase(), n: <button key="n" type="button" className="link" onClick={() => setStage(null)}>{t('Show all')}</button> })}</p> : undefined}
         onRow={r => openDrawer({ kind: 'party', type, id: r._id })}
         actions={<>{can('settings', 'view') && <Btn perm={['crm', 'create']} icon={<FileUp size={16} />} onClick={() => openImport(navigate, type)} data-testid="party-import">Import</Btn>}
           <InactiveList kind={type} />
@@ -650,7 +652,7 @@ function Parties({ type }: { type: 'customers' | 'suppliers' }) {
           ? [{ key: 'code', label: 'Code' }, { key: 'name', label: 'Name', render: (r: Row) => <><ProfileLink type={type} id={r._id}>{r.name}</ProfileLink>{notApproved(r)}</> }, { key: 'stage', label: 'Stage', render: (r: Row) => <StatusBadge status={r.stage} /> }, { key: 'balance', label: 'Balance', type: 'aed' as const, total: true },
             { key: 'city', label: 'City' }, ...cfCols(idx.data, 'customer'), { key: 'contact', label: 'Contact' }, { key: 'phone', label: 'Phone', render: (r: Row) => phoneShown(r.phone, r.phoneCode), value: (r: Row) => phoneShown(r.phone, r.phoneCode) }, { key: 'email', label: 'Email' },
             // empty for every customer, these start hidden (Columns brings them back)
-            { key: 'category', label: 'Business type', render: (r: Row) => r.category || <span className="muted">Not set</span>, value: (r: Row) => r.category ?? '' }, { key: 'customerType', label: 'Customer type' }]
+            { key: 'category', label: 'Business type', render: (r: Row) => r.category || <span className="muted">{t('Not set')}</span>, value: (r: Row) => r.category ?? '' }, { key: 'customerType', label: 'Customer type' }]
           : [{ key: 'code', label: 'Code' }, { key: 'name', label: 'Name', render: (r: Row) => <><ProfileLink type={type} id={r._id}>{r.name}</ProfileLink>{notApproved(r)}</> }, { key: 'balance', label: 'Balance', type: 'aed' as const, total: true }, ...cfCols(idx.data, 'supplier'), { key: 'contact', label: 'Contact' }, { key: 'phone', label: 'Phone', render: (r: Row) => phoneShown(r.phone, r.phoneCode), value: (r: Row) => phoneShown(r.phone, r.phoneCode) }, { key: 'email', label: 'Email' }, { key: 'city', label: 'City' }, { key: 'creditDays', label: 'Terms (days)', type: 'num' as const }]} />
     </>
   )
@@ -669,7 +671,7 @@ function Locations() {
   }, [fresh])
   return (
     <div>
-      <PageHeader title="Branches & Warehouses" subtitle={<span className="muted">Locations that hold stock. Select one to view its stock.</span>}
+      <PageHeader title="Branches & Warehouses" subtitle={<span className="muted">{t('Locations that hold stock. Select one to view its stock.')}</span>}
         actions={<><Btn perm={['branches', 'create']} icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'branch-new' })}>New branch</Btn><Btn perm={['branches', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'warehouse-new' })}>New warehouse</Btn></>} />
       <div ref={gridRef} className="branch-grid">
         {idx.data.branches.map(b => {
@@ -683,7 +685,7 @@ function Locations() {
                 for (const i of idx.data.items) { const q = idx.balance.get(key(i.sku, w.id)) ?? 0; if (q) { skus++; value += stockLineValue(idx, i.sku, q, today()) } }
                 return (
                   <div key={w.id} className={cx('wh-row', fresh === w.id && 'row-new')} data-new={fresh === w.id || undefined}>
-                    <div><b>{w.name}</b><div className="muted small">{w.code} · {skus} SKUs · {fmtAED(value)}</div></div>
+                    <div><b>{w.name}</b><div className="muted small">{tf('{code} · {skus} SKUs · {value}', { code: w.code, skus, value: fmtAED(value) })}</div></div>
                     <Btn size="sm" onClick={() => { setPrefs(p => ({ ...p, branch: b.id, warehouse: w.id })); navigate({ module: 'inventory', page: 'stock' }) }}>View stock</Btn>
                     {server && can('branches', 'create') && <button className="btn btn-sm btn-edit" onClick={() => openDrawer({ kind: 'warehouse-edit', id: w.id })} aria-label={`${t('Edit')} ${w.name}`} data-testid={`warehouse-edit-${w.code}`}>{t('Edit')}</button>}
                     {server && can('branches', 'create') && <DeleteRecord type="warehouse" id={w.id} lazy />}

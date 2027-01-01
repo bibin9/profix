@@ -60,6 +60,7 @@ export function addCompoundUnit(d: Data, c: { first: string; factor: number; sec
   // A duplicate is the same first unit, second unit and conversion. The same pair with another size (BOX of 10 PCS beside BOX of 24 PCS) is a different pack.
   if (unitList(d).some(x => x.code === code || (x.compound && x.compound.first === first.code && x.compound.second === second.code && x.compound.factor === c.factor))) fail(`${code} already exists.`)
   if (resolveFactor(d, second.code, first.code)) fail(`${second.code} is already made of ${first.code}; the conversion cannot go both ways.`)
+  if (wrongWayRound(first.code, second.code)) fail(`One ${first.code} cannot hold ${c.factor} ${second.code}. Put the bigger unit first: ${second.code} of ${c.factor} ${first.code}.`)
   d.units = [...unitList(d), { code, name: `${first.name} of ${c.factor} ${second.name}`, whole: first.whole, compound: { first: first.code, factor: c.factor, second: second.code } }]
   return code
 }
@@ -231,6 +232,35 @@ export function findByCode(items: Item[], code: string): { it: Item; uom: string
   return undefined
 }
 
+/** Units that are always one single piece, and units that always hold more than one of something. */
+const PIECE_UNITS = new Set(['PCS', 'PC', 'PIECE', 'PIECES', 'EA', 'EACH', 'NOS', 'NO', 'UNIT', 'UNITS'])
+const PACK_UNITS = new Set(['BOX', 'BX', 'CTN', 'CARTON', 'PKT', 'PACKET', 'PACK', 'PK', 'DZN', 'DOZ', 'DOZEN', 'SET', 'PLT', 'PALLET', 'CASE', 'CS', 'BDL', 'BUNDLE', 'BAG', 'REAM', 'RM', 'ROLL'])
+/** One `big` said to hold several `small` is the wrong way round when `big` is a single piece and `small` a pack: a piece never
+ *  holds 1,000 cartons. A piece holding metres or kilograms is right (a 6 metre length), so only packs count. */
+export const wrongWayRound = (big: string, small: string) => PIECE_UNITS.has(big.trim().toUpperCase()) && PACK_UNITS.has(small.trim().toUpperCase())
+/** UAT review, 31 Dec: an item kept in CTN with PCS "holding" 1,000 CTN sold one piece for the price of 1,000 cartons. The pack that
+ *  is the wrong way round, by the units themselves or because the Units list already says the stock unit holds it, or null. The
+ *  server refuses the same (server/src/packPrices.ts). locked: the stock unit is fixed, so the text says what to do instead. */
+export function packInverted(stockUom: string, uoms: { uom: string; factor: number }[] | undefined, holds?: (unit: string, of: string) => number | undefined, locked = false): { at: string; factor: number; text: string } | null {
+  for (const u of uoms ?? []) {
+    if (!u.uom || !stockUom || !(u.factor > 1)) continue
+    if (!wrongWayRound(u.uom, stockUom) && !((holds?.(stockUom, u.uom) ?? 0) > 1)) continue
+    return { at: u.uom, factor: u.factor, text: tf(locked
+      ? 'The pack is the wrong way round: it says one {pack} holds {n} {unit}, so one {pack} sells at the price of {n} {unit}. Remove the {pack} row. To sell this item by {pack}, create it as a new item with {pack} as the stock unit and {unit} as the pack.'
+      : 'The pack is the wrong way round: it says one {pack} holds {n} {unit}. The stock unit is the smallest unit, so make {pack} the stock unit and {unit} the pack that holds {n} {pack}.', { pack: u.uom, unit: stockUom, n: fmtQty(u.factor) }) }
+  }
+  return null
+}
+/** The same item the right way round: the small unit is what stock is counted in, and the old stock unit is a pack of it. The
+ *  other packs are dropped into the new unit too, and each unit keeps its own price and barcode. For an item not saved yet. */
+export function turnRound<T extends { uom: string; price: number; cost: number; minPrice?: number; barcode?: string; uoms?: ItemUnit[]; buyUom?: string; sellUom?: string }>(it: T, at: string): T {
+  const u = it.uoms?.find(x => x.uom === at)
+  if (!u) return it
+  const f = u.factor, was: ItemUnit = { uom: it.uom, factor: f, ...(it.barcode ? { barcode: it.barcode } : {}), ...(it.price ? { price: it.price } : {}) }
+  return { ...it, uom: at, barcode: u.barcode ?? '', price: u.price != null && u.price < it.price ? u.price : r4(it.price / f), cost: r4(it.cost / f), ...(it.minPrice ? { minPrice: r4(it.minPrice / f) } : {}),
+    uoms: [was, ...(it.uoms ?? []).filter(x => x.uom !== at).map(x => ({ ...x, factor: x.factor * f }))], buyUom: it.buyUom ?? it.uom, sellUom: it.sellUom ?? it.uom }
+}
+
 /** What is wrong with the packs typed on an item form, if anything (the same rules as saving them): a pack picked with no
  *  size, or a size of 1 or less, is refused instead of being left out of the save without a word. */
 export function packProblem(stockUom: string, uoms: { uom: string; factor: number }[] | undefined): string | null {
@@ -272,6 +302,9 @@ export function saveItemUnits(d: Data, sku: string, units: ItemUnit[], buyUom?: 
     if (!(u.factor > 1) || !Number.isInteger(u.factor)) fail(`${u.uom} must hold a whole number of ${it.uom}, more than 1 (for example 24).`)
     if (u.price != null && u.price < 0) fail('A price cannot be negative.')
   }
+  const had = JSON.stringify((it.uoms ?? []).map(u => [u.uom, u.factor]).sort()), now = JSON.stringify(clean.map(u => [u.uom, u.factor]).sort())
+  const turned = had === now ? null : packInverted(it.uom, clean, (a, b) => resolveFactor(d, a, b))
+  if (turned) fail(turned.text)
   if (new Set(clean.map(u => u.factor)).size < clean.length) fail('Two units hold the same number of pieces. Give each a different size.')
   for (const x of [buyUom, sellUom]) if (x && !codes.has(x)) fail(`${x} is not one of this item's units.`)
   const next = { uom: it.uom, barcode: it.barcode, uoms: clean, moreBarcodes: it.moreBarcodes }

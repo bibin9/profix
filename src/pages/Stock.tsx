@@ -1,6 +1,7 @@
+import { inBrackets, useReading } from '../lib/useReading'
 import { Packs } from '../components/Packs'
 import { NewestNote } from '../components/NewestNote'
-import { t, tStatus, tf } from '../lib/i18n'
+import { t, tStatus, tf, t as say } from '../lib/i18n'
 import { useEffect, useMemo, useState } from 'react'
 import { Plus, Printer, ClipboardCheck, AlertTriangle, Search, PackageMinus, PackagePlus, ShieldCheck } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -27,7 +28,7 @@ export function StockEntries() {
   }).reverse()
   return (
     <div>
-      <PageHeader title="Stock Entries" subtitle={<span className="muted">Stock moved for reasons other than buying, selling or transfers: goods used on a job or for display, goods brought in without an order, and count differences.</span>}
+      <PageHeader title="Stock Entries" subtitle={<span className="muted">{say('Stock moved for reasons other than buying, selling or transfers: goods used on a job or for display, goods brought in without an order, and count differences.')}</span>}
         actions={<><Btn perm={['inventory', 'post']} variant="primary" icon={<PackageMinus size={16} />} onClick={() => openDrawer({ kind: 'ste-new', purpose: 'Material Issue' })} data-testid="ste-new-issue">Material issue</Btn>
           <Btn perm={['inventory', 'post']} icon={<PackagePlus size={16} />} onClick={() => openDrawer({ kind: 'ste-new', purpose: 'Material Receipt' })} data-testid="ste-new-receipt">Material receipt</Btn></>} />
       <div className="toolbar slim"><div className="seg" role="tablist">{['All', 'Material Issue', 'Material Receipt', 'Stock Count'].map(o => <button key={o} role="tab" aria-selected={tab === o && !drafts.on} className={tab === o && !drafts.on ? 'on' : ''} onClick={() => { drafts.off(); setTab(o) }}>{tStatus(o)}</button>)}{drafts.tab}</div></div>
@@ -49,8 +50,8 @@ export function StockCountPage() {
   const last = [...(idx.data.stockEntries ?? [])].reverse().find(e => e.purpose === 'Stock Count' && e.wh === wh)
   return (
     <div>
-      <PageHeader title="Stock Count" subtitle={<span className="muted">Count what is on the shelves; the differences become gains or losses in one posting. {last ? `Last counted ${fmtDate(last.date)} (${last.no}).` : 'Not counted yet.'}</span>}
-        actions={<><Btn icon={<Printer size={16} />} onClick={() => window.print()}>Print count sheet</Btn><PageWhatsApp testid="count-wa" /><Btn perm={['inventory', 'post']} variant="primary" icon={<ClipboardCheck size={16} />} title={c.gap || undefined} disabled={busy || !entered.length || !!c.gap} onClick={server ? c.save : post} data-testid="count-post">{server ? tf('Save ({n} counted)', { n: entered.length }) : <>Post count ({entered.length} counted)</>}</Btn>{Object.keys(counts).length > 0 && <FormCtl onReset={() => { setCounts({}); c.setLots({}) }} />}</>} />
+      <PageHeader title="Stock Count" subtitle={<span className="muted">{tf('Count what is on the shelves; the differences become gains or losses in one posting. {no}', { no: last ? tf('Last counted {date} ({no}).', { date: fmtDate(last.date), no: last.no }) : t('Not counted yet.') })}</span>}
+        actions={<><Btn icon={<Printer size={16} />} onClick={() => window.print()}>Print count sheet</Btn><PageWhatsApp testid="count-wa" /><Btn perm={['inventory', 'post']} variant="primary" icon={<ClipboardCheck size={16} />} title={c.gap || undefined} disabled={busy || !entered.length || !!c.gap} onClick={server ? c.save : post} data-testid="count-post">{server ? tf('Save ({n} counted)', { n: entered.length }) : <>{tf('Post count ({n} counted)', { n: entered.length })}</>}</Btn>{Object.keys(counts).length > 0 && <FormCtl onReset={() => { setCounts({}); c.setLots({}) }} />}</>} />
       {drafts.bar}
       {drafts.on ? drafts.table : <CountSheet c={c} />}
     </div>
@@ -69,6 +70,7 @@ export function BatchesPage() {
 function ServerBatches() {
   const { idx, openDrawer } = useApp()
   const all = useBatchLedger(undefined)
+  useReading(!all)
   const [tab, setTab] = useState('All')
   const status = (b: BatchLedgerRow) => b.onHand <= 0 ? 'Finished' : !b.expiryDate ? 'No expiry' : b.expired ? 'Expired' : b.daysToExpiry! <= 60 ? 'Expiring soon' : 'Good'
   const on = (k: string) => (all ?? []).filter(b => status(b) === k), held = (all ?? []).filter(b => b.onHand > 0)
@@ -106,7 +108,7 @@ function DemoBatches() {
   const tracked = idx.data.items.filter(i => i.batchTracked)
   return (
     <div>
-      <PageHeader title="Batches & Expiry" subtitle={<span className="muted">Lots of batch-tracked items in each warehouse. Deliveries take the lot that expires first, and never an expired lot while a good one is left. Tracked: {tracked.map(i => i.sku).join(', ')}.</span>} />
+      <PageHeader title="Batches & Expiry" subtitle={<span className="muted">{tf('Lots of batch-tracked items in each warehouse. Deliveries take the lot that expires first, and never an expired lot while a good one is left. Tracked: {join}.', { join: tracked.map(i => i.sku).join(', ') })}</span>} />
       <div className="kpis kpis-4">
         <Kpi testid="lot-count" label="Lots in stock" value={String(tr.lots.length)} sub={`${tracked.length} items tracked by batch`} icon={<ShieldCheck size={18} />} onClick={() => setTab('All')} />
         <Kpi testid="lot-soon" label="Expiring within 60 days" value={String(ex.soon.length)} sub={`${ex.soon.reduce((s, l) => s + l.qty, 0)} units to sell first`} tone="amber" icon={<AlertTriangle size={18} />} onClick={() => setTab('Expiring soon')} />
@@ -116,7 +118,7 @@ function DemoBatches() {
       <div className="toolbar slim"><div className="seg" role="tablist">{['All', 'Expiring soon', 'Expired', 'Good', 'No expiry'].map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)}>{tStatus(o)}</button>)}</div></div>
       <div className="card table-card"><DataTable tools rows={rows} onRowClick={r => openDrawer({ kind: 'item', sku: String(r.sku) })} empty={<EmptyState title="No lots here" />}
         cols={[{ key: 'batch', label: 'Batch' }, { key: 'sku', label: 'SKU' }, { key: 'name', label: 'Item' }, { key: 'wh', label: 'Warehouse' }, { key: 'qty', label: 'Qty', type: 'qty', total: true, render: inPacks('qty') }, { key: 'received', label: 'Received', type: 'date' }, { key: 'expiry', label: 'Expires', type: 'date' },
-          { key: 'days', label: 'Days left', render: r => r.days === null ? '' : Number(r.days) < 0 ? <b className="bad-text">{-Number(r.days)} days ago</b> : `${r.days}` }, { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> }, { key: 'source', label: 'From' }]} /></div>
+          { key: 'days', label: 'Days left', render: r => r.days === null ? '' : Number(r.days) < 0 ? <b className="bad-text">{tf('{days} days ago', { days: -Number(r.days) })}</b> : `${r.days}` }, { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> }, { key: 'source', label: 'From' }]} /></div>
     </div>
   )
 }
@@ -127,6 +129,7 @@ export function SerialsPage() {
   const tr = useMemo(() => tracking(idx), [idx])
   // on the server every unit keeps its number for good: read them from there, refreshed when the books change
   const [sv, setSv] = useState<SSerial[] | null>(null)
+  useReading(server && sv === null)
   useEffect(() => { if (server) serialsOnServer().then(setSv, () => setSv([])) }, [server, idx.data])
   const [q, setQ] = useState('')
   const [tab, setTab] = useState('In stock')
@@ -144,14 +147,14 @@ export function SerialsPage() {
   const found = q && rows.length === 1 ? rows[0] : null
   return (
     <div>
-      <PageHeader title="Serial Numbers" subtitle={<span className="muted">Every unit of serial-tracked items ({idx.data.items.filter(i => i.serialTracked).map(i => i.sku).join(', ')}): where it is, who bought it and whether it is still under the 12-month warranty.</span>} />
+      <PageHeader title="Serial Numbers" subtitle={<span className="muted">{tf('Every unit of serial-tracked items ({join}): where it is, who bought it and whether it is still under the 12-month warranty.', { join: idx.data.items.filter(i => i.serialTracked).map(i => i.sku).join(', ') })}</span>} />
       <div className="toolbar slim">
-        <label className="tf serial-search"><span><Search size={13} /> Look up a serial or customer</span><input value={q} onChange={e => setQ(e.target.value)} placeholder="DB12-2608-00001" data-testid="serial-q" /></label>
-        {!q && <div className="seg" role="tablist">{['In stock', 'Sold', 'In transit', 'All'].map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)}>{o} ({units.filter(u => o === 'All' || (o === 'In stock' ? u.wh : o === 'Sold' ? u.out?.kind === 'ISSUE' : u.out?.kind === 'TRANSFER_OUT')).length})</button>)}</div>}
+        <label className="tf serial-search"><span><Search size={13} /> {say('Look up a serial or customer')}</span><input value={q} onChange={e => setQ(e.target.value)} placeholder="DB12-2608-00001" data-testid="serial-q" /></label>
+        {!q && <div className="seg" role="tablist">{['In stock', 'Sold', 'In transit', 'All'].map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)}>{say(o)}{inBrackets(units.filter(u => o === 'All' || (o === 'In stock' ? u.wh : o === 'Sold' ? u.out?.kind === 'ISSUE' : u.out?.kind === 'TRANSFER_OUT')).length, !server || sv !== null)}</button>)}</div>}
       </div>
       {found && <Section title={`Serial ${found.serial}`} className="serial-card"><div className="soa-head" data-testid="serial-found">
-        <div><small>Item</small><b>{found.sku}</b></div><div><small>Status</small><b>{String(found.status)}</b></div><div><small>Received</small><b>{fmtDate(String(found.received))} · {found.source}</b></div>
-        {found.sold ? <><div><small>Sold to</small><b>{found.customer}</b></div><div><small>Delivered</small><b>{fmtDate(String(found.sold))} · {found.doc}</b></div><div><small>Warranty until</small><b className={found.inWarranty === 'Yes' ? 'ok-text' : 'bad-text'}>{fmtDate(String(found.warranty))}</b></div></> : <div><small>Location</small><b>{found.wh}</b></div>}
+        <div><small>{say('Item')}</small><b>{found.sku}</b></div><div><small>{say('Status')}</small><b>{String(found.status)}</b></div><div><small>{say('Received')}</small><b>{fmtDate(String(found.received))} · {found.source}</b></div>
+        {found.sold ? <><div><small>{say('Sold to')}</small><b>{found.customer}</b></div><div><small>{say('Delivered')}</small><b>{fmtDate(String(found.sold))} · {found.doc}</b></div><div><small>{say('Warranty until')}</small><b className={found.inWarranty === 'Yes' ? 'ok-text' : 'bad-text'}>{fmtDate(String(found.warranty))}</b></div></> : <div><small>{say('Location')}</small><b>{found.wh}</b></div>}
       </div></Section>}
       <div className="card table-card"><DataTable tools rows={rows} onRowClick={r => openDrawer({ kind: 'item', sku: String(r.sku) })}
         cols={[{ key: 'serial', label: 'Serial' }, { key: 'sku', label: 'SKU' }, { key: 'status', label: 'Status', render: r => <StatusBadge status={String(r.status)} /> }, { key: 'wh', label: 'Warehouse' }, { key: 'received', label: 'Received', type: 'date' }, { key: 'sold', label: 'Delivered', type: 'date' }, { key: 'customer', label: 'Customer' }, { key: 'doc', label: 'Delivery note' }, { key: 'warranty', label: 'Warranty until', type: 'date' }]} /></div>
@@ -169,9 +172,9 @@ export function LandedCostsPage() {
   const pending = landedReceipts(idx.data).filter(x => idx.suppliers.get(x.supplierId)?.vatTreatment === 'overseas')
   return (
     <div>
-      <PageHeader title="Landed Costs" subtitle={<span className="muted">Freight, customs duty and clearing added to the cost of the goods they brought in, so margins show the true cost.</span>}
+      <PageHeader title="Landed Costs" subtitle={<span className="muted">{say('Freight, customs duty and clearing added to the cost of the goods they brought in, so margins show the true cost.')}</span>}
         actions={<Btn perm={['procurement', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'lcv-new' })} data-testid="lcv-new">Add landed cost</Btn>} />
-      {pending.length > 0 && <p className="banner warn small" data-testid="lcv-pending"><AlertTriangle size={15} aria-hidden /> {pending.length} import receipt{pending.length === 1 ? '' : 's'} from overseas suppliers without landed costs yet ({pending.slice(0, 3).map(x => x.r.no).join(', ')}{pending.length > 3 ? '…' : ''}).</p>}
+      {pending.length > 0 && <p className="banner warn small" data-testid="lcv-pending"><AlertTriangle size={15} aria-hidden /> {tf(pending.length === 1 ? '{n} import receipt from overseas suppliers without landed costs yet ({join}{n3}).' : '{n} import receipts from overseas suppliers without landed costs yet ({join}{n3}).', { n: pending.length, join: pending.slice(0, 3).map(x => x.r.no).join(', '), n3: pending.length > 3 ? '…' : '' })}</p>}
       <div className="kpis kpis-4">
         <Kpi testid="lcv-total" label="Landed costs this year" value={fmtAEDShort(rows.filter(r => String(r.date) >= `${today().slice(0, 4)}-01-01`).reduce((s, r) => s + Number(r.total), 0))} sub={`${rows.length} vouchers`} icon={<PackagePlus size={18} />} onClick={() => {}} />
       </div>

@@ -1,3 +1,4 @@
+import { useReading } from '../lib/useReading'
 import { NO } from '../lib/noName'
 import { listHelpAt } from '../lib/help/formHelp'
 import { t as tx } from '../lib/i18n'
@@ -334,6 +335,7 @@ export function IntercoServerPage() {
   const myBranches = idx.data.branches.filter(b => branchesAllowed === 'all' || branchesAllowed.includes(b.id))
   const defBranch = prefs.branch !== 'all' && myBranches.some(b => b.id === prefs.branch) ? prefs.branch : myBranches[0]?.id ?? ''
   const [v, setV] = useState<{ companies: IntercoPeer[]; charges: IntercoCharge[]; nettings: IntercoNetting[] } | null>(null)
+  useReading(v === null)
   const [err, setErr] = useState('')
   const [ch, setCh] = useState<{ toCompanyId: string; memo: string; net: string; vat: boolean; date: string; branchId?: string } | null>(null)
   const [nt, setNt] = useState<{ peer: IntercoPeer; amount: string; date: string } | null>(null)

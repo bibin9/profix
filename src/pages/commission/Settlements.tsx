@@ -1,4 +1,5 @@
 /* Sales Commission Management › Commission Settlements: pay what was approved, through payroll or by a payment voucher. */
+import { useReading } from '../../lib/useReading'
 import { useState } from 'react'
 import { Pencil, Plus } from 'lucide-react'
 import { useApp } from '../../lib/store'
@@ -48,6 +49,7 @@ function SettlementPop({ id, onClose, onEdit, onChanged }: { id: string; onClose
 }
 export function CommissionSettlements() {
   const onBar = useOnReportBar(), { idx } = useApp(), [got, reload] = useRead(com.settlements, [idx.data]), [open, setOpen] = useState<string | null>(null), [form, setForm] = useState<Settlement | 'new' | null>(null)
+  useReading(got === undefined)
   const r = got?.rights, owed = got?.owed ?? [], rows = got?.rows ?? [], mayPay = owed.filter(o => got?.admin || o.userId !== got?.me), exportBtn = usePageExport({ allow: !!r?.export, onBar, testid: 'cl-export' })
   useNotesWaiting('commission_settlement', setOpen)
   return <div data-testid="cl-page"><PageHeader title="Commission Settlements" subtitle={<span className="muted">{t('Pay approved commission once, with payroll or from the bank.')}</span>} actions={<>{r?.settle && mayPay.some(o => n(o.amount) > 0) && <Btn variant="primary" icon={<Plus size={15} />} onClick={() => setForm('new')} data-testid="cl-new">Pay commission</Btn>}{exportBtn}</>} />

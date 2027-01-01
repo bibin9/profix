@@ -1,5 +1,5 @@
 /* Sales › Packages & Shipments: pack posted deliveries into boxes, hand them to a van or courier, record who received them. */
-import { tAttr } from '../lib/i18n'
+import { t as tr, tf, tAttr } from '../lib/i18n'
 import { useState } from 'react'
 import { Box, CheckCircle2, PackageCheck, Truck, Undo2, AlertTriangle, ExternalLink, Eye } from 'lucide-react'
 import { useApp } from '../lib/store'
@@ -31,19 +31,19 @@ export function PackagesPage() {
 
   return (
     <div>
-      <PageHeader title="Packages & Shipments" subtitle={<span className="muted">After a delivery is posted, pack the goods into boxes, print a package slip, hand them to your own van or a courier with the tracking number, and record who signed for them. Stock and accounts are not touched here: the delivery already moved the stock.</span>} />
+      <PageHeader title="Packages & Shipments" subtitle={<span className="muted">{tr('After a delivery is posted, pack the goods into boxes, print a package slip, hand them to your own van or a courier with the tracking number, and record who signed for them. Stock and accounts are not touched here: the delivery already moved the stock.')}</span>} />
       <div className="kpis kpis-4">
         <Kpi icon={<Box size={18} />} label="Waiting to be packed" value={String(queue.length)} sub="deliveries posted, not packed yet" tone={queue.length ? 'amber' : 'green'} onClick={() => setTab('queue')} testid="pkg-kpi-queue" />
         <Kpi icon={<PackageCheck size={18} />} label="Packed, not shipped" value={String(all.filter(p => p.status === 'Packed').length)} sub="ready at the dispatch bay" onClick={() => setTab('Packed')} />
-        <Kpi icon={<Truck size={18} />} label="On the way" value={String(all.filter(p => p.status === 'Shipped').length)} sub={late.length ? `${late.length} past the expected date` : 'all on time'} tone={late.length ? 'red' : 'teal'} onClick={() => setTab('Shipped')} testid="pkg-kpi-transit" />
-        <Kpi icon={<CheckCircle2 size={18} />} label="Shipping charges this month" value={fmtAED(monthCharges)} sub={`${all.filter(p => p.status === 'Delivered').length} delivered in all`} />
+        <Kpi icon={<Truck size={18} />} label="On the way" value={String(all.filter(p => p.status === 'Shipped').length)} sub={late.length ? tf('{n} past the expected date', { n: late.length }) : 'all on time'} tone={late.length ? 'red' : 'teal'} onClick={() => setTab('Shipped')} testid="pkg-kpi-transit" />
+        <Kpi icon={<CheckCircle2 size={18} />} label="Shipping charges this month" value={fmtAED(monthCharges)} sub={tf('{n} delivered in all', { n: all.filter(p => p.status === 'Delivered').length })} />
       </div>
 
-      {late.length > 0 && <div className="callout warn" data-testid="pkg-late"><AlertTriangle size={16} aria-hidden /> <span><b>{late.length} shipment{late.length > 1 ? 's are' : ' is'} late:</b> {late.map(p => `${p.no} to ${cust(p.customerId)} (expected ${fmtDate(p.shipment!.expected)})`).join(', ')}. Call the carrier or the driver, then mark it delivered when the customer signs.</span></div>}
+      {late.length > 0 && <div className="callout warn" data-testid="pkg-late"><AlertTriangle size={16} aria-hidden /> <span><b>{tf(late.length > 1 ? '{n} shipments are late:' : '{n} shipment is late:', { n: late.length })}</b> {late.map(p => tf('{no} to {name} (expected {date})', { no: p.no, name: cust(p.customerId), date: fmtDate(p.shipment!.expected) })).join(', ')}. {tr('Call the carrier or the driver, then mark it delivered when the customer signs.')}</span></div>}
 
       <div className="toolbar slim">
-        <div className="seg" role="tablist" aria-label={tAttr('Show')}>{([['queue', `To pack (${queue.length})`], ['Packed', 'Packed'], ['Shipped', 'Shipped'], ['Delivered', 'Delivered'], ['all', 'All packages']] as [Tab, string][]).map(([k, l]) =>
-          <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)} data-testid={`pkg-tab-${k}`}>{l}</button>)}</div>
+        <div className="seg" role="tablist" aria-label={tAttr('Show')}>{([['queue', `${tr('To pack')} (${queue.length})`], ['Packed', 'Packed'], ['Shipped', 'Shipped'], ['Delivered', 'Delivered'], ['all', 'All packages']] as [Tab, string][]).map(([k, l]) =>
+          <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)} data-testid={`pkg-tab-${k}`}>{tr(l)}</button>)}</div>
       </div>
 
       {packFor && <PackForm deliveryId={packFor} onClose={() => setPackFor(null)} onSaved={id => { setPackFor(null); setSel(id); setTab('Packed') }} />}
@@ -57,12 +57,12 @@ export function PackagesPage() {
         ]} rows={queue.map(x => ({ _id: x.del.id, del: x.del.no, date: x.del.date, so: x.so.no, soId: x.so.id, customer: cust(x.so.customerId), lines: x.del.lines.length, qty: x.del.lines.reduce((s, l) => s + l.qty, 0) }))}
           empty="Nothing to pack. Every posted delivery has a package." rowName={r => String(r.del)} /></div>
       </Section>
-        : <Section title={tab === 'all' ? 'All packages' : `${tab} packages`}>
+        : <Section title={tab === 'all' ? 'All packages' : tr(`${tab} packages`)}>
           <div data-testid="pkg-list"><DataTable tools cols={[
             { key: 'no', label: 'Package' }, { key: 'date', label: 'Packed', type: 'date' }, { key: 'customer', label: 'Customer' }, { key: 'boxes', label: 'Boxes', type: 'num' }, { key: 'kg', label: 'Weight (kg)', type: 'num' },
             { key: 'carrier', label: 'Carrier' }, { key: 'tracking', label: 'Tracking / driver' }, { key: 'expected', label: 'Expected', render: r => r.expected ? <span className={r.late ? 'neg' : ''}>{fmtDate(String(r.expected))}</span> : <span className="muted">—</span> },
             { key: 'charge', label: 'Charge', type: 'aed', total: true },
-            { key: 'status', label: 'Status', render: r => <Badge tone={stTone(String(r.status), !!r.late)}>{r.late ? 'Late' : String(r.status)}</Badge> },
+            { key: 'status', label: 'Status', render: r => <Badge tone={stTone(String(r.status), !!r.late)}>{tr(r.late ? 'Late' : String(r.status))}</Badge> },
           ]} rows={shown.map(p => ({ _id: p.id, no: p.no, date: p.date, customer: cust(p.customerId), boxes: p.boxes, kg: p.weightKg, carrier: p.shipment?.carrier ?? '', tracking: p.shipment ? (p.shipment.tracking || p.shipment.driver || '') : '', expected: p.shipment?.expected ?? '', charge: p.shipment?.charge ?? 0, status: p.status, late: lateShipment(p, T) }))}
             onRowClick={r => { setSel(String(r._id)); setPackFor(null) }} rowName={r => String(r.no)} empty="No packages here." /></div>
         </Section>}
@@ -107,23 +107,23 @@ function PackageDetail({ pk, onClose }: { pk: Package; onClose: () => void }) {
   const courier = !['Own van', 'Customer collects'].includes(ship.carrier)
   const so = d.salesOrders.find(s => s.id === pk.soId)
   return (
-    <Section title={<>{pk.no} · {d.customers.find(c => c.id === pk.customerId)?.name} <Badge tone={stTone(pk.status, late)}>{late ? 'Late' : pk.status}</Badge></>} actions={<>
+    <Section title={<>{pk.no} · {d.customers.find(c => c.id === pk.customerId)?.name} <Badge tone={stTone(pk.status, late)}>{tr(late ? 'Late' : pk.status)}</Badge></>} actions={<>
       <Btn icon={<Eye size={14} />} onClick={() => printView(d, packageSlipView(pk))} data-testid="pkg-print">Package slip</Btn><Btn onClick={onClose}>Close</Btn></>}>
       <div data-testid="pkg-detail">
-        <div className="stepper" role="group" aria-label={tAttr('Package progress')}>{(['Packed', 'Shipped', 'Delivered'] as const).map(s => <button key={s} disabled className={['Packed', 'Shipped', 'Delivered'].indexOf(s) <= ['Packed', 'Shipped', 'Delivered'].indexOf(pk.status) ? 'on' : ''}>{s}</button>)}</div>
+        <div className="stepper" role="group" aria-label={tAttr('Package progress')}>{(['Packed', 'Shipped', 'Delivered'] as const).map(s => <button key={s} disabled className={['Packed', 'Shipped', 'Delivered'].indexOf(s) <= ['Packed', 'Shipped', 'Delivered'].indexOf(pk.status) ? 'on' : ''}>{tr(s)}</button>)}</div>
         <div className="kv-grid">
-          <div><span className="muted small">Sales order</span><b>{so ? <button className="link" onClick={() => openDrawer({ kind: 'so', id: so.id })}>{so.no}</button> : '—'}</b></div>
-          <div><span className="muted small">Packed</span><b>{fmtDate(pk.date)} · {pk.boxes} box{pk.boxes > 1 ? 'es' : ''} · {pk.weightKg} kg{pk.dims ? ` · ${pk.dims}` : ''}</b></div>
-          {pk.shipment && <div><span className="muted small">Shipment {pk.shipment.no}</span><b>{pk.shipment.carrier} {pk.shipment.tracking || pk.shipment.driver || ''} {url && <a href={url} target="_blank" rel="noreferrer" aria-label={tAttr("Track on the carrier's site")}><ExternalLink size={13} /></a>}</b></div>}
-          {pk.shipment && <div><span className="muted small">Shipped / expected</span><b className={late ? 'neg' : ''}>{fmtDate(pk.shipment.date)} → {fmtDate(pk.shipment.expected)}{pk.shipment.charge ? ` · ${fmtAED(pk.shipment.charge)}` : ''}</b></div>}
-          {pk.delivered && <div><span className="muted small">Delivered</span><b>{fmtDate(pk.delivered.date)}, received by {pk.delivered.receivedBy}</b></div>}
+          <div><span className="muted small">{tr('Sales order')}</span><b>{so ? <button className="link" onClick={() => openDrawer({ kind: 'so', id: so.id })}>{so.no}</button> : '—'}</b></div>
+          <div><span className="muted small">{tr('Packed')}</span><b>{fmtDate(pk.date)} · {tf(pk.boxes > 1 ? '{n} boxes' : '{n} box', { n: pk.boxes })} · {tf('{n} kg', { n: pk.weightKg })}{pk.dims ? ` · ${pk.dims}` : ''}</b></div>
+          {pk.shipment && <div><span className="muted small">{tr('Shipment')} {pk.shipment.no}</span><b>{pk.shipment.carrier} {pk.shipment.tracking || pk.shipment.driver || ''} {url && <a href={url} target="_blank" rel="noreferrer" aria-label={tAttr("Track on the carrier's site")}><ExternalLink size={13} /></a>}</b></div>}
+          {pk.shipment && <div><span className="muted small">{tr('Shipped / expected')}</span><b className={late ? 'neg' : ''}>{fmtDate(pk.shipment.date)} → {fmtDate(pk.shipment.expected)}{pk.shipment.charge ? ` · ${fmtAED(pk.shipment.charge)}` : ''}</b></div>}
+          {pk.delivered && <div><span className="muted small">{tr('Delivered')}</span><b>{fmtDate(pk.delivered.date)}, {tf('received by {name}', { name: pk.delivered.receivedBy })}</b></div>}
         </div>
         <DataTable compact cols={[{ key: 'sku', label: 'Item' }, { key: 'name', label: 'Description' }, { key: 'qty', label: 'Qty', type: 'num', total: true }]}
           rows={pk.lines.map((l, i) => ({ _id: String(i), sku: l.sku, name: d.items.find(it => it.sku === l.sku)?.name ?? '', qty: l.qty }))} />
-        {pk.notes && <p className="small">Note: {pk.notes}</p>}
+        {pk.notes && <p className="small">{tr('Note')}: {pk.notes}</p>}
 
         {canPost && pk.status === 'Packed' && <>
-          <h4>Ship it</h4>
+          <h4>{tr('Ship it')}</h4>
           <div className="form-grid" data-testid="pkg-ship-form">
             <Field label="Carrier"><select value={ship.carrier} onChange={e => setShip({ ...ship, carrier: e.target.value as Carrier })} data-testid="pkg-carrier">{CARRIERS.map(c => <option key={c}>{c}</option>)}</select></Field>
             {courier && <Field label="Tracking (airway bill) number"><input value={ship.tracking} onChange={e => setShip({ ...ship, tracking: e.target.value })} data-testid="pkg-tracking" /></Field>}
@@ -138,7 +138,7 @@ function PackageDetail({ pk, onClose }: { pk: Package; onClose: () => void }) {
           </div>
         </>}
         {canPost && pk.status === 'Shipped' && <>
-          <h4>Mark delivered</h4>
+          <h4>{tr('Mark delivered')}</h4>
           <div className="inline-form" data-testid="pkg-deliver-form">
             <input value={recv.by} onChange={e => setRecv({ ...recv, by: e.target.value })} placeholder={tAttr('Received by, as on the signed note')} aria-label={tAttr('Received by')} data-testid="pkg-received-by" style={{ minWidth: 260 }} />
             <input value={recv.note} onChange={e => setRecv({ ...recv, note: e.target.value })} placeholder={tAttr('Note (optional)')} aria-label={tAttr('Note')} />

@@ -1,4 +1,5 @@
 /* Sales Commission Management › Commission Processing: work commission out, look at every sale behind it, correct it, and send it for approval. */
+import { useReading } from '../../lib/useReading'
 import { useMemo, useState } from 'react'
 import { BadgeCheck, BadgePercent, Calculator, FileCheck2, Hourglass, Plus, SlidersHorizontal, Trash2 } from 'lucide-react'
 import { useApp } from '../../lib/store'
@@ -60,6 +61,7 @@ export function CommissionProcessing() {
   const onBar = useOnReportBar(), { idx, serverAct, busy, navigate } = useApp()
   const [span, setSpan] = useState(spanOf('This month')), [who, setWho] = useState(''), [state, setState] = useState(''), [pop, setPop] = useState<Pop | null>(null)
   const [got, reload] = useRead(() => com.processing({ from: span.from, to: span.to, userId: who }), [span.from, span.to, who, idx.data]), r = got?.rights, all = got?.rows ?? [], rows = all.filter(e => !state || e.approval === state || e.eligibility === state), ready = all.filter(e => READY.includes(e.approval) && (r?.approve || e.userId !== got?.me || got?.admin))
+  useReading(got === undefined)
   const sum = (f: (e: Earning) => number) => aed(all.reduce((s, e) => s + f(e), 0)), done = () => { setPop(null); void reload() }, exportBtn = usePageExport({ allow: !!r?.export, onBar, testid: 'cx-export' }), run = got?.runs[0]
   const states = [...new Set(all.flatMap(e => [e.eligibility, e.approval]))].filter(s => s !== 'Nothing due').sort(), at = typeof pop === 'object' && pop ? pop : null
   return <div data-testid="cx-page"><PageHeader title="Commission Processing" subtitle={<span className="muted">{run ? tf('Last worked out {date} {time}.', { date: fmtDate(run.at.slice(0, 10)), time: new Date(run.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) }) : t('Every sale that earns commission, and how far each has come.')}</span>} actions={<>

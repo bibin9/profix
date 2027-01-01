@@ -18,7 +18,7 @@ import { CustomerPrices } from './CustomerPrices'
 import { useEInvStatuses, einvTone } from '../components/EInvSend'
 import { CustomerGroups } from './CustomerGroups'
 import { customerPriceList } from '../lib/engine'
-import { t, tf, tAttr } from '../lib/i18n'
+import { t, tf, tAttr, tfParts } from '../lib/i18n'
 
 export function SalesReturns() {
   const { idx, openDrawer, prefs, server } = useApp()
@@ -32,7 +32,7 @@ export function SalesReturns() {
   }))
   return (
     <div>
-      <PageHeader title="Sales Returns" subtitle={<span className="muted">Goods customers sent back. Each return puts the stock back and issues a credit note that reverses the sale and its 5% VAT. Start a return with New sales return, or from the invoice.</span>} actions={<>{server && <Btn perm={['finance', 'create']} icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'ret-direct', for: 'srn' })} data-testid="srn-direct">Return without an invoice</Btn>}
+      <PageHeader title="Sales Returns" subtitle={<span className="muted">{t('Goods customers sent back. Each return puts the stock back and issues a credit note that reverses the sale and its 5% VAT. Start a return with New sales return, or from the invoice.')}</span>} actions={<>{server && <Btn perm={['finance', 'create']} icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'ret-direct', for: 'srn' })} data-testid="srn-direct">Return without an invoice</Btn>}
         <Btn perm={server ? ['finance', 'create'] : ['sales', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'doc-pick', for: 'srn' })} data-testid="srn-new">New sales return</Btn></>} />
       {server && <ReturnRequestList kind="sales" />}
       {drafts.bar}
@@ -53,9 +53,9 @@ export function PriceLists() {
   const save = (listId: string, sku: string, v: string) => { const n = Number(v); const cur = lists.find(l => l.id === listId)?.prices[sku]; if (n && n !== cur) { if (server) void serverAct(() => listPriceOnServer(listId, sku, n), `${sku} price updated.`); else act(d => setListPrice(d, listId, sku, n), `${sku} price updated.`) } }
   return (
     <div>
-      <PageHeader title="Price Lists" subtitle={<span className="muted">Standard selling is the item's list price. Give a customer their own list (wholesale, contractor, VIP) and their quotations and orders start from it. Discount approvals are measured against the customer's list.</span>}
+      <PageHeader title="Price Lists" subtitle={<span className="muted">{t("Standard selling is the item's list price. Give a customer their own list (wholesale, contractor, VIP) and their quotations and orders start from it. Discount approvals are measured against the customer's list.")}</span>}
         actions={edit && <Btn variant="primary" icon={<Plus size={16} />} onClick={() => setAdding(true)} data-testid="pl-new">New price list</Btn>} />
-      {server && edit && lists.length > 0 && <p className="small" data-testid="pl-lists">Lists: {lists.map((l, i) => <span key={l.id}>{i ? ' · ' : ''}<b>{l.name}</b> <DeleteRecord lazy type="price_list" id={l.id} /></span>)}</p>}
+      {server && edit && lists.length > 0 && <p className="small" data-testid="pl-lists">{tfParts('Lists: {span}', { span: lists.map((l, i) => <span key={l.id}>{i ? ' · ' : ''}<b>{l.name}</b> <DeleteRecord lazy type="price_list" id={l.id} /></span>) })}</p>}
       <Section title="Prices by list">
         {/* search and sort like every other grid (8 Dec): by item, cost, standard price or any list's price */}
         <div data-testid="pl-grid" className="pl-grid"><DataTable tools caption="Prices by list" rows={idx.data.items.map(it => ({ _id: it.sku, sku: it.sku, name: it.name, ...itemWords(it), cost: it.cost, price: it.price, ...Object.fromEntries(lists.map(l => [`pl_${l.id}`, l.prices[it.sku] ?? it.price])) }))}
@@ -68,7 +68,7 @@ export function PriceLists() {
               {edit ? <ListPriceInput key={p} list={l.name} sku={sku} price={p} rate={rateFor(sku)} onSave={v => save(l.id, sku, v)} /> : fmtAED(p)}
               <span className={`small ${m < 0.12 ? 'neg' : 'muted'}`}> {(m * 100).toFixed(0)}%</span></> } })),
           ]} /></div>
-        <p className="small muted">The percentage is the gross margin at that price. Under 12% shows in red, because quotations below the minimum margin need approval.</p>
+        <p className="small muted">{t('The percentage is the gross margin at that price. Under 12% shows in red, because quotations below the minimum margin need approval.')}</p>
       </Section>
       {/* 22 Dec: customers priced together: a price list and a discount for everyone in the group */}
       {server && <Section title="Customer groups"><CustomerGroups /></Section>}
@@ -78,7 +78,7 @@ export function PriceLists() {
             { key: 'customerName', label: 'Customer', noProfile: true, render: r => <button className="link" onClick={() => openDrawer({ kind: 'party', type: 'customers', id: String(r.id) })}>{r.customerName}</button> },
             { key: 'list', label: 'Price list', render: r => edit ? <select aria-label={`Price list for ${r.customerName}`} value={String(r.priceListId)} onChange={e => { const v = e.target.value, id = String(r.id), msg = `${r.customerName} now buys on ${lists.find(l => l.id === v)?.name ?? 'Standard selling'}.`; if (server) void serverAct(() => customerPriceListOnServer(id, v || undefined), msg); else act(d => assignPriceList(d, id, v || undefined), msg) }} data-testid={`pl-assign-${r.id}`}>
               <option value="">{r.fromGroup ? tf('{list} (from the group)', { list: String(r.fromGroup) }) : t('Standard selling')}</option>{lists.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}</select> : String(r.list) },
-            { key: 'creditLimit', label: 'Credit limit', type: 'aed', render: r => r.creditLimit ? fmtAED(Number(r.creditLimit)) : <span className="muted">No limit</span> },
+            { key: 'creditLimit', label: 'Credit limit', type: 'aed', render: r => r.creditLimit ? fmtAED(Number(r.creditLimit)) : <span className="muted">{t('No limit')}</span> },
           ]} /></div>
       </Section>
       {/* BR-103: one customer's own price for an item, for a period: used on their sales lines before the price list */}

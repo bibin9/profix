@@ -1,4 +1,4 @@
-import { t as tr, tf, tAttr } from '../lib/i18n'
+import { t as tr, tf, tAttr, getLang } from '../lib/i18n'
 import { useMemo, useRef, useState } from 'react'
 import { SERVER } from '../lib/server'
 import type { Data } from '../lib/types'
@@ -101,14 +101,14 @@ export function DocReader({ bills }: { /** Phase 5: supplier bills are read on t
   const finish = (msg: string) => { setDraft(null); setText(''); setNote(msg) }
 
   return (
-    <div id="ai-doc"><Section title={<span><FileScan size={16} aria-hidden /> Read a document <AiBadge /></span>}>
-      <p className="small muted">Upload or snap a supplier tax invoice, a delivery note or an Emirates ID. The fields are filled in for you to check; amber fields need a look. Nothing posts until you press the button.</p>
+    <div id="ai-doc"><Section title={<span><FileScan size={16} aria-hidden /> {tr('Read a document')} <AiBadge /></span>}>
+      <p className="small muted">{tr('Upload or snap a supplier tax invoice, a delivery note or an Emirates ID. The fields are filled in for you to check; amber fields need a look. Nothing posts until you press the button.')}</p>
       {bills && <p><Btn variant="primary" icon={<FileScan size={16} />} onClick={() => openDrawer({ kind: 'bill-new' })} data-testid="doc-supplier-bill">Read a supplier bill</Btn></p>}
       <div className="inline-form">
         {list.map(s => <Btn key={s.id} onClick={() => { setText(s.text); setPreview(null); read(s.text) }} data-testid={`doc-sample-${s.id}`}>{s.label}</Btn>)}
-        <label className="btn"><Upload size={15} aria-hidden /> Upload or take a photo<input type="file" accept="image/*,.pdf,.txt" capture="environment" hidden onChange={e => onFile(e.target.files?.[0])} data-testid="doc-file" /></label>
+        <label className="btn"><Upload size={15} aria-hidden /> {tr('Upload or take a photo')}<input type="file" accept="image/*,.pdf,.txt" capture="environment" hidden onChange={e => onFile(e.target.files?.[0])} data-testid="doc-file" /></label>
       </div>
-      {preview && <img src={preview} alt="Uploaded document" className="doc-preview" />}
+      {preview && <img src={preview} alt={tAttr('Uploaded document')} className="doc-preview" />}
       <div className="doc-read">
         <textarea value={text} onChange={e => setText(e.target.value)} rows={8} placeholder={tAttr('…or paste the document text here')} aria-label={tAttr('Document text')} data-testid="doc-text" />
         <div>
@@ -178,11 +178,11 @@ export function DrawingTakeoff({ estimateId, save }: { estimateId: string; save?
   }, [model, name])
   return (
     <div className="takeoff" data-testid="takeoff">
-      <h4 id="ai-takeoff"><Ruler size={15} aria-hidden /> Take-off from a drawing <AiBadge /></h4>
-      <p className="small muted">Load the plan as DXF (exported from AutoCAD, Revit or any MEP tool). Symbols are counted by block name and cable and conduit runs measured by layer, then added as BOQ lines with material and labour.</p>
+      <h4 id="ai-takeoff"><Ruler size={15} aria-hidden /> {tr('Take-off from a drawing')} <AiBadge /></h4>
+      <p className="small muted">{tr('Load the plan as DXF (exported from AutoCAD, Revit or any MEP tool). Symbols are counted by block name and cable and conduit runs measured by layer, then added as BOQ lines with material and labour.')}</p>
       <div className="inline-form">
         <Btn onClick={() => load(sampleDxf(), 'Villa ground floor, electrical layout E-101')} data-testid="takeoff-sample">Use the sample villa drawing</Btn>
-        <label className="btn"><Upload size={15} aria-hidden /> Load a DXF<input type="file" accept=".dxf,.txt" hidden onChange={async e => { const f = e.target.files?.[0]; if (f) load(await f.text(), f.name) }} /></label>
+        <label className="btn"><Upload size={15} aria-hidden /> {tr('Load a DXF')}<input type="file" accept=".dxf,.txt" hidden onChange={async e => { const f = e.target.files?.[0]; if (f) load(await f.text(), f.name) }} /></label>
       </div>
       {err && <p className="small" style={{ color: 'var(--red, #c0392b)' }}>{err}</p>}
       {model && <div className="takeoff-body">
@@ -192,7 +192,7 @@ export function DrawingTakeoff({ estimateId, save }: { estimateId: string; save?
             rows={rows.map(r => ({ _id: r.key, source: r.source, qty: r.qty, unit: r.rule?.unit ?? (r.by === 'layer' ? 'm' : 'No'), line: r.rule?.description ?? '' }))} />
           <Btn variant="primary" disabled={busy} onClick={() => { const fn = (dd: Data) => addTakeoffToEstimate(dd, estimateId, rows, name, user.id), ok = `${rows.filter(r => r.rule).length} BOQ lines added from the drawing.`
             const done = () => { setModel(null); markDemo('ai:takeoff') }
-            if (save) void save(fn, ok).then(x => { if (x) done() }); else if (act(fn, ok)) done() }} data-testid="takeoff-add">Add {rows.filter(r => r.rule).length} lines to the BOQ</Btn>
+            if (save) void save(fn, ok).then(x => { if (x) done() }); else if (act(fn, ok)) done() }} data-testid="takeoff-add">{tf('Add {n} lines to the BOQ', { n: rows.filter(r => r.rule).length })}</Btn>
         </div>
       </div>}
     </div>
@@ -243,7 +243,7 @@ export function BankMatch({ account = '1110' }: { account?: string }) {
           void run(dd => acceptSure(dd, buildIndex(dd), account, user.id), () => matchFeedOnServer(items), `${sure} sure matches accepted and ticked.`).then(ok => { if (ok) markDemo('ai:bank') }) }} data-testid="bm-accept-sure">{tf('Accept {n} sure matches', { n: sure })}</Btn>}
       </>}>
       {/* one line, with the full explanation folded under "How this works" (UAT 11 Dec: the page was dense with text) */}
-      <p className="small muted" data-testid="bm-summary">{tr('Import the statement your bank gives you (CSV, Excel or PDF): each line is paired with a book entry, and accepting ticks it as cleared above.')}{sample && <> Sample used: <a href={sample.url} download={sample.name} data-testid="bm-sample-download">{sample.name}</a>.</>}</p>
+      <p className="small muted" data-testid="bm-summary">{tr('Import the statement your bank gives you (CSV, Excel or PDF): each line is paired with a book entry, and accepting ticks it as cleared above.')}{sample && <> {tr('Sample used')}: <a href={sample.url} download={sample.name} data-testid="bm-sample-download">{sample.name}</a>.</>}</p>
       <details className="how-toggle" data-testid="bm-how"><summary>{tr('How this works')}</summary>
         <p className="small muted">{tr("Each line from the bank is paired with a book entry by amount, date and the words in the narrative. A line with nothing in the books gets a proposed entry: record the customer's transfer against the invoice it quotes, or book the bank charge. Accepting ticks the entry as cleared in the reconciliation above.")}</p>
         <p className="small muted" data-testid="bm-formats">{tr('Import the statement file your bank gives you: CSV, Excel or PDF. The files banks send between systems are read too (SWIFT MT940 and MT950, ISO 20022 camt).')} {tr(SERVER ? 'PDFs that hold real text are read here; a scanned or photographed PDF cannot be read, so ask the bank for the CSV or Excel version.' : 'PDFs that hold real text are read here; a scanned or photographed PDF needs the AI document reader, which runs in production, not in this demo.')}</p>
@@ -254,7 +254,7 @@ export function BankMatch({ account = '1110' }: { account?: string }) {
         { key: 'score', label: 'How sure', render: r => r.kind ? `${Math.round(Number(r.score) * 100)}%` : '' },
         { key: 'go', label: '', noSort: true, render: r => r.kind && editable ? <button className="link small" disabled={busy} onClick={() => { const x = list.find(l => l.line.id === r._id)!; void run(dd => acceptMatch(dd, x.line.id, x.best!, user.id), () => matchFeedOnServer([{ lineId: x.line.id, s: x.best! }]), x.best!.kind === 'ledger' ? 'Matched and ticked as cleared.' : x.best!.kind === 'receipt' ? 'Receipt recorded and ticked as cleared.' : x.best!.kind === 'rule' ? 'Booked by the rule and ticked as cleared.' : 'Bank charge booked and ticked as cleared.').then(ok => { if (ok) markDemo('ai:bank') }) }} data-testid={`bm-accept-${r.i}`}>{r.kind === 'ledger' ? 'Accept' : 'Record and match'}</button> : null },
       ]} rows={list.map((x, i) => ({ _id: x.line.id, i, date: x.line.date, narrative: x.line.narrative, amount: x.line.amount, kind: x.best?.kind ?? '', doc: x.best?.docNo ?? '', why: x.best?.why ?? '', score: x.best?.score ?? 0 }))} empty={(idx.data.bankFeed ?? []).some(f => (f.account ?? '1110') === account) ? 'Every statement line is matched.' : 'No statement lines yet for this account. Import the bank statement file.'} /></div>
-      {done.length > 0 && <p className="small muted"><CheckCircle2 size={13} aria-hidden /> {done.length} matched: {done.map(f => f.matched!.docNo).join(', ')}</p>}
+      {done.length > 0 && <p className="small muted"><CheckCircle2 size={13} aria-hidden /> {tf('{n} matched', { n: done.length })}: {done.map(f => f.matched!.docNo).join(', ')}</p>}
     </Section>
   )
 }
@@ -264,8 +264,8 @@ export function BankMatchLink() {
   const { idx, navigate } = useApp()
   const n = useMemo(() => suggestMatches(idx).filter(x => x.best).length, [idx])
   return (
-    <Section title={<span id="ai-bank"><Landmark size={16} aria-hidden /> Bank matching <AiBadge /></span>}>
-      <p className="small">{n ? `${n} bank statement line${n > 1 ? 's have' : ' has'} a suggested match or entry waiting.` : 'Every statement line is matched.'} Matching sits with the reconciliation on Finance › Bank &amp; Cash.</p>
+    <Section title={<span id="ai-bank"><Landmark size={16} aria-hidden /> {tr('Bank matching')} <AiBadge /></span>}>
+      <p className="small">{n ? tf(n > 1 ? '{n} bank statement lines have a suggested match or entry waiting.' : '{n} bank statement line has a suggested match or entry waiting.', { n }) : tr('Every statement line is matched.')} {tr('Matching sits with the reconciliation on Finance › Bank & Cash.')}</p>
       <Btn onClick={() => { focusNext('ai-bank'); navigate({ module: 'finance', page: 'bank' }) }} data-testid="assist-bank-link">Open bank reconciliation</Btn>
     </Section>
   )
@@ -282,24 +282,24 @@ export function CashForecast() {
   const yb = (v: number) => H - (v / max) * (H - 20)
   const yl = (v: number) => H - ((v - bot) / (top - bot || 1)) * (H - 20)
   return (
-    <Section title={<span id="ai-cash"><LineChart size={16} aria-hidden /> Cash flow, next 13 weeks <AiBadge /></span>}>
-      <p className="small muted">From {fmtAED(f.opening)} in bank and cash today: customer invoices on the day each customer usually pays, cheques on their dates, supplier bills when due, salaries on the 28th and the VAT return.</p>
+    <Section title={<span id="ai-cash"><LineChart size={16} aria-hidden /> {tr('Cash flow, next 13 weeks')} <AiBadge /></span>}>
+      <p className="small muted">{tf('From {amount} in bank and cash today: customer invoices on the day each customer usually pays, cheques on their dates, supplier bills when due, salaries on the 28th and the VAT return.', { amount: fmtAED(f.opening) })}</p>
       <div className="kpis kpis-4">
-        <div className="cf-k"><span>Money in</span><b>{fmtAEDShort(f.totalIn)}</b></div>
-        <div className="cf-k"><span>Money out</span><b>{fmtAEDShort(f.totalOut)}</b></div>
-        <div className="cf-k"><span>Lowest point</span><b data-testid="cf-low" className={cx(f.low.closing < 0 && 'neg')}>{fmtAEDShort(f.low.closing)}</b><span className="small muted">week of {fmtDate(f.low.start)}</span></div>
-        <div className="cf-k"><span>In 13 weeks</span><b data-testid="cf-end">{fmtAEDShort(f.end)}</b></div>
+        <div className="cf-k"><span>{tr('Money in')}</span><b>{fmtAEDShort(f.totalIn)}</b></div>
+        <div className="cf-k"><span>{tr('Money out')}</span><b>{fmtAEDShort(f.totalOut)}</b></div>
+        <div className="cf-k"><span>{tr('Lowest point')}</span><b data-testid="cf-low" className={cx(f.low.closing < 0 && 'neg')}>{fmtAEDShort(f.low.closing)}</b><span className="small muted">{tf('week of {date}', { date: fmtDate(f.low.start) })}</span></div>
+        <div className="cf-k"><span>{tr('In 13 weeks')}</span><b data-testid="cf-end">{fmtAEDShort(f.end)}</b></div>
       </div>
       <svg viewBox={`0 0 ${W} ${H + 18}`} className="cf-chart" data-testid="cf-chart" role="img" aria-label={tAttr('Weekly money in and out with the running balance')}>
         {f.weeks.map((w, i) => { const x = i * (bw + gap); return <g key={i} onClick={() => setOpen(open === i ? null : i)} style={{ cursor: 'pointer' }}>
-          <rect x={x} y={yb(w.inflow)} width={bw / 2 - 1} height={H - yb(w.inflow)} fill="#0d9488" rx={2}><title>In {fmtAED(w.inflow)}</title></rect>
-          <rect x={x + bw / 2} y={yb(w.outflow)} width={bw / 2 - 1} height={H - yb(w.outflow)} fill="#f59e0b" rx={2}><title>Out {fmtAED(w.outflow)}</title></rect>
+          <rect x={x} y={yb(w.inflow)} width={bw / 2 - 1} height={H - yb(w.inflow)} fill="#0d9488" rx={2}><title>{tr('In')} {fmtAED(w.inflow)}</title></rect>
+          <rect x={x + bw / 2} y={yb(w.outflow)} width={bw / 2 - 1} height={H - yb(w.outflow)} fill="#f59e0b" rx={2}><title>{tr('Out')} {fmtAED(w.outflow)}</title></rect>
           <text x={x + bw / 2} y={H + 13} fontSize="9" textAnchor="middle" fill="currentColor">{fmtDate(w.start).slice(0, 6)}</text></g> })}
         <polyline points={f.weeks.map((w, i) => `${i * (bw + gap) + bw / 2},${yl(w.closing)}`).join(' ')} fill="none" stroke="var(--navy, #1e3a8a)" strokeWidth={2} />
-        {f.weeks.map((w, i) => <circle key={i} cx={i * (bw + gap) + bw / 2} cy={yl(w.closing)} r={3} fill="var(--navy, #1e3a8a)"><title>Balance {fmtAED(w.closing)}</title></circle>)}
+        {f.weeks.map((w, i) => <circle key={i} cx={i * (bw + gap) + bw / 2} cy={yl(w.closing)} r={3} fill="var(--navy, #1e3a8a)"><title>{tr('Balance')} {fmtAED(w.closing)}</title></circle>)}
       </svg>
-      <p className="small muted">Bars: money in (green) and out (amber) each week. Line: the balance. Click a week for what is in it.</p>
-      {open !== null && <div data-testid="cf-week"><DataTable compact cols={[{ key: 'label', label: `Week of ${fmtDate(f.weeks[open].start)}` }, { key: 'in', label: 'In', type: 'aed', total: true }, { key: 'out', label: 'Out', type: 'aed', total: true }]}
+      <p className="small muted">{tr('Bars: money in (green) and out (amber) each week. Line: the balance. Click a week for what is in it.')}</p>
+      {open !== null && <div data-testid="cf-week"><DataTable compact cols={[{ key: 'label', label: tf('Week of {date}', { date: fmtDate(f.weeks[open].start) }) }, { key: 'in', label: 'In', type: 'aed', total: true }, { key: 'out', label: 'Out', type: 'aed', total: true }]}
         rows={f.weeks[open].items.sort((a, b) => b.amount - a.amount).map((x, i) => ({ _id: String(i), label: x.label, in: x.kind === 'in' ? x.amount : 0, out: x.kind === 'out' ? x.amount : 0 }))} /></div>}
     </Section>
   )
@@ -322,9 +322,9 @@ export function AiHighlights() {
   ].filter(x => x.show && (x.page !== 'estimates' || can('projects', 'view')) && (x.page !== 'bank' || can('finance', 'view')))
   return (
     <section className="ai-highlights" data-testid="ai-highlights" aria-label={tAttr('AI highlights')}>
-      <div className="aih-head"><AiBadge label="AI highlights" /><span className="small muted">Built in and chosen for {inds.length ? INDUSTRIES.filter(i => inds.includes(i.id)).map(i => i.name.toLowerCase()).join(' and ') : 'your business'}. Click one to see it.</span></div>
+      <div className="aih-head"><AiBadge label={tr('AI highlights')} /><span className="small muted">{tf('Built in and chosen for {what}. Click one to see it.', { what: inds.length ? INDUSTRIES.filter(i => inds.includes(i.id)).map(i => getLang() === 'ar' ? tr(i.name) : i.name.toLowerCase()).join(getLang() === 'ar' ? '، ' : ' and ') : tr('your business') })}</span></div>
       <div className="aih-list">{all.map(x => <button key={x.id} className="aih-item" onClick={() => { focusNext(x.id); navigate(x.page === 'estimates' ? { module: 'projects', page: 'estimates' } : x.page === 'bank' ? { module: 'finance', page: 'bank' } : { module: 'reports', page: 'assist' }) }} data-testid={`aih-${x.id}`}>
-        <b>{x.title}</b><span className="small muted">{x.sub}</span></button>)}</div>
+        <b>{tr(x.title)}</b><span className="small muted">{tr(x.sub)}</span></button>)}</div>
     </section>
   )
 }

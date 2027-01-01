@@ -2,7 +2,7 @@ import { FiltersBtn, ReportFilters } from '../components/ReportFilters'
 import { WrapSelect } from '../components/MasterSelect'
 import { useDraftTab } from '../drawers/PostingDraft'
 import { DateSlicer } from '../components/DateSlicer'
-import { t as tx, tf, tStatus, tAttr } from '../lib/i18n'
+import { t as tx, tf, tStatus, tAttr, tfParts } from '../lib/i18n'
 import { useMemo, useState } from 'react'
 import { useOnReportBar } from '../lib/exportActions'
 import { usePageExport } from '../lib/exportActions'
@@ -54,7 +54,7 @@ export function CostCentresPage() {
   const exportBtn = usePageExport({ own: { csv }, allow: true, onBar, testid: 'cc-export' })
   return (
     <div>
-      <PageHeader title="Profit & Loss by Cost Centre" subtitle={<span className="muted">The same profit by branch, department, project or cost centre. The columns always add up to the total; what has none is under No department, No project or No cost centre.</span>}
+      <PageHeader title="Profit & Loss by Cost Centre" subtitle={<span className="muted">{tx('The same profit by branch, department, project or cost centre. The columns always add up to the total; what has none is under No department, No project or No cost centre.')}</span>}
         actions={exportBtn ?? undefined} />
       <ReportFilters testid="cc-bar"><div className="toolbar slim">
         <Field label="From"><input type="date" value={from} onChange={e => setFrom(e.target.value)} data-testid="cc-from" /></Field>
@@ -94,7 +94,7 @@ export function BudgetsPage() {
   const dirty = Object.keys(edit).length > 0
   return (
     <div>
-      <PageHeader title={`Budget vs Actual ${year}`} subtitle={<span className="muted">Yearly budgets per account, spread evenly across the year and compared with what was actually spent to date.</span>}
+      <PageHeader title={`Budget vs Actual ${year}`} subtitle={<span className="muted">{tx('Yearly budgets per account, spread evenly across the year and compared with what was actually spent to date.')}</span>}
         actions={can('finance', 'post') && dirty ? <Btn variant="primary" disabled={busy} onClick={save} data-testid="budget-save">Save budgets</Btn> : undefined} />
       <div className="kpis kpis-4">
         <Kpi testid="bud-todate" label="Expense budget to date" value={fmtAEDShort(tBudget)} sub={`of ${fmtAEDShort(exp.reduce((s, r) => s + r.budget, 0))} for the year`} icon={<Target size={18} />} />
@@ -135,7 +135,7 @@ function DemoPeriodClosePage() {
   const history = idx.data.audit.filter(a => a.action === 'Period closed' || a.action === 'Period reopened').slice(0, 8)
   return (
     <div>
-      <PageHeader title="Period Close" subtitle={<span className="muted">Work through the checklist, then lock the books so nothing can be posted on or before that day.</span>} />
+      <PageHeader title="Period Close" subtitle={<span className="muted">{tx('Work through the checklist, then lock the books so nothing can be posted on or before that day.')}</span>} />
       <div className="kpis kpis-4">
         <Kpi testid="close-lock" label="Books closed through" value={lock ? fmtDate(lock) : 'Open'} sub={lock ? 'Nothing can be dated on or before this' : 'No period is locked'} tone={lock ? 'navy' : 'amber'} icon={<Lock size={18} />} />
         <Kpi label="Checks passed" value={`${checks.filter(c => c.ok).length} of ${checks.length}`} sub={hard.length ? `${hard.length} must be fixed first` : 'Ready to close'} tone={hard.length ? 'amber' : 'green'} icon={<CalendarCheck size={18} />} />
@@ -147,18 +147,18 @@ function DemoPeriodClosePage() {
             {checks.map(c => <li key={c.id} className={cx('check-row', c.ok ? 'ok' : c.soft ? 'soft' : 'bad')} data-testid={`close-${c.id}`}>
               {c.ok ? <CheckCircle2 size={16} className="ok-text" aria-hidden /> : <AlertTriangle size={16} className={c.soft ? 'warn-text' : 'neg'} aria-hidden />}
               <span><b>{c.label}</b><br /><span className="muted small">{c.detail}{!c.ok && c.soft ? ' · can be left for next month' : ''}</span></span>
-              {!c.ok && <button className="link small" onClick={() => navigate({ module: c.go[0], page: c.go[1] })}>Open</button>}
+              {!c.ok && <button className="link small" onClick={() => navigate({ module: c.go[0], page: c.go[1] })}>{tx('Open')}</button>}
             </li>)}
           </ul>
           <Btn perm={['finance', 'post']} variant="primary" icon={<Lock size={16} />} disabled={busy || hard.length > 0} title={hard.length ? 'Fix the red items first' : undefined}
-            onClick={() => act(d => lockBooks(d, through, user.id), `Books closed through ${fmtDate(through)}.`)} data-testid="close-lock-btn">Close the books through {fmtDate(through)}</Btn>
+            onClick={() => act(d => lockBooks(d, through, user.id), `Books closed through ${fmtDate(through)}.`)} data-testid="close-lock-btn">{tf('Close the books through {through}', { through: fmtDate(through) })}</Btn>
         </Section>
         <Section title="Reopen">
-          <p className="muted small">Reopening lets people post into a closed period again, for example to correct a missed bill. The reason is kept in the audit log.</p>
+          <p className="muted small">{tx('Reopening lets people post into a closed period again, for example to correct a missed bill. The reason is kept in the audit log.')}</p>
           <Field label="Reason"><input value={reason} onChange={e => setReason(e.target.value)} placeholder={tAttr('Supplier bill for October arrived late')} data-testid="close-reason" /></Field>
           <Btn perm={['finance', 'post']} icon={<Unlock size={16} />} disabled={busy || !lock || !can('finance', 'post')} onClick={() => act(d => reopenBooks(d, lock ? monthEnd(addDays(`${lock.slice(0, 7)}-01`, -1).slice(0, 7)) : undefined, user.id, reason), 'Reopened one month.')} data-testid="close-reopen">Reopen the last month</Btn>
-          <h4 className="mt">History</h4>
-          {history.length === 0 ? <p className="muted small">No closes yet.</p> : history.map(h => <div key={h.id} className="wh-row small"><span>{h.action} · {h.detail}</span><span className="muted">{fmtDate(h.at.slice(0, 10))}</span></div>)}
+          <h4 className="mt">{tx('History')}</h4>
+          {history.length === 0 ? <p className="muted small">{tx('No closes yet.')}</p> : history.map(h => <div key={h.id} className="wh-row small"><span>{h.action} · {h.detail}</span><span className="muted">{fmtDate(h.at.slice(0, 10))}</span></div>)}
         </Section>
       </div>
       <DemoScope>Closing locks the books up to a date, with a period closing checklist in front of it. Filing a VAT return also locks its quarter.</DemoScope>
@@ -183,7 +183,7 @@ export function AssetsPage() {
     bought: a.purchaseDate, cost: a.cost, monthly: monthlyDep(a), acc: accumulated(a), nbv: a.disposed ? 0 : bookValue(a), status: a.disposed ? 'Disposed' : depreciationLeft(a) <= 0 ? 'Fully depreciated' : 'Active' }))
   return (
     <div>
-      <PageHeader title="Fixed Assets" subtitle={<span className="muted">Equipment, furniture and vehicles, depreciated straight-line each month until they reach their salvage value.</span>}
+      <PageHeader title="Fixed Assets" subtitle={<span className="muted">{tx('Equipment, furniture and vehicles, depreciated straight-line each month until they reach their salvage value.')}</span>}
         actions={<Btn perm={['finance', 'post']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'asset-new' })} data-testid="asset-new">Add asset</Btn>} />
       <div className="kpis kpis-4">
         <Kpi testid="asset-cost" label="Cost" value={fmtAEDShort(live.reduce((s, a) => s + a.cost, 0))} sub={`${live.length} assets in use`} icon={<Building2 size={18} />} />
@@ -197,9 +197,9 @@ export function AssetsPage() {
         {/* shown only when there is something to post for a month that has ended (full test, 9 Dec) */}
         {due.length > 0 && !(server && monthEnd(month) > today()) && <Btn perm={['finance', 'post']} disabled={busy} onClick={() => server
           ? void serverAct(() => depreciateOnServer(month), `Depreciation for ${month} posted on ${fmtDate(monthEnd(month))}.`)
-          : act(d => postDepreciation(d, month, user.id), `Depreciation for ${month} posted on ${fmtDate(monthEnd(month))}.`)} data-testid="dep-run">Post depreciation for {month}</Btn>}
-        {due.length === 0 && <span className="muted small" data-testid="dep-none">Nothing to depreciate for {month}.{tooNew && <> Depreciation starts the month after an asset is bought.</>}</span>}
-        {server && due.length > 0 && monthEnd(month) > today() && <span className="muted small" data-testid="dep-not-ended">{month} can be posted once the month has ended.</span>}
+          : act(d => postDepreciation(d, month, user.id), `Depreciation for ${month} posted on ${fmtDate(monthEnd(month))}.`)} data-testid="dep-run">{tf('Post depreciation for {month}', { month })}</Btn>}
+        {due.length === 0 && <span className="muted small" data-testid="dep-none">{tfParts('Nothing to depreciate for {month}.{tooNew}', { month, tooNew: tooNew && <> {tx('Depreciation starts the month after an asset is bought.')}</> })}</span>}
+        {server && due.length > 0 && monthEnd(month) > today() && <span className="muted small" data-testid="dep-not-ended">{tf('{month} can be posted once the month has ended.', { month })}</span>}
       </div>
       <div className="card table-card"><DataTable tools rows={rows} onRowClick={r => openDrawer({ kind: 'asset', id: String(r._id) })} empty={<EmptyState title="No assets">Add an asset with the button above.</EmptyState>}
         cols={[{ key: 'no', label: 'Asset' }, { key: 'name', label: 'Name' }, { key: 'category', label: 'Category' }, { key: 'branch', label: 'Cost centre' }, { key: 'bought', label: 'Bought', type: 'date' },
@@ -225,7 +225,7 @@ export function ClaimsPage() {
   const sum = (s: string) => claims.filter(c => c.status === s).reduce((t, c) => t + claimTotal(c), 0)
   return (
     <div>
-      <PageHeader title="Expense Claims" subtitle={<span className="muted">Staff spend their own money on taxis, parking or small purchases, claim it back, and Finance approves and reimburses.</span>}
+      <PageHeader title="Expense Claims" subtitle={<span className="muted">{tx('Staff spend their own money on taxis, parking or small purchases, claim it back, and Finance approves and reimburses.')}</span>}
         actions={<Btn perm={['hr', 'create']} variant="primary" icon={<Plus size={16} />} onClick={() => openDrawer({ kind: 'claim-new' })} data-testid="claim-new">New claim</Btn>} />
       <div className="kpis kpis-4">
         <Kpi testid="claim-waiting" label="Waiting for approval" value={fmtAEDShort(sum('Submitted'))} sub={`${claims.filter(c => c.status === 'Submitted').length} claims`} tone="amber" icon={<Receipt size={18} />} onClick={() => { drafts.off(); setStatus('Submitted') }} />
@@ -251,14 +251,14 @@ export function CashFlowPage() {
   const entries = useMemo(() => journalFor(idx), [idx])
   const cf = useMemo(() => cashFlow(idx, entries, from, to), [idx, entries, from, to])
   const sec = (s: 'Operating' | 'Investing' | 'Financing', title: string) => <>
-    <tr className="st-head"><td colSpan={2}>{title}</td></tr>
+    <tr className="st-head"><td colSpan={2}>{tx(title)}</td></tr>
     {cf.rows.filter(r => r.section === s).map(r => <tr key={r.label}><td>{r.label}</td><td className={cx('num', r.amount < 0 && 'neg')}>{fmtAED(r.amount)}</td></tr>)}
-    {!cf.rows.some(r => r.section === s) && <tr><td className="muted">Nothing in this period</td><td /></tr>}
-    <tr className="st-total"><td>Net cash from {s.toLowerCase()} activities</td><td className="num">{fmtAED(cf.sections[s])}</td></tr>
+    {!cf.rows.some(r => r.section === s) && <tr><td className="muted">{tx('Nothing in this period')}</td><td /></tr>}
+    <tr className="st-total"><td>{tf('Net cash from {kind} activities', { kind: tx(s.toLowerCase()) })}</td><td className="num">{fmtAED(cf.sections[s])}</td></tr>
   </>
   return (
     <div>
-      <PageHeader title="Cash Flow" subtitle={<span className="muted">Where the money in bank and cash came from and went, grouped into operating, investing and financing.</span>} />
+      <PageHeader title="Cash Flow" subtitle={<span className="muted">{tx('Where the money in bank and cash came from and went, grouped into operating, investing and financing.')}</span>} />
       <div className="kpis kpis-4">
         <Kpi testid="cf-opening" label="Cash at the start" value={fmtAEDShort(cf.opening)} sub={fmtDate(from)} icon={<Wallet size={18} />} />
         <Kpi testid="cf-operating" label="From operations" value={fmtAEDShort(cf.sections.Operating)} sub="Customers, suppliers, staff, taxes" tone={cf.sections.Operating >= 0 ? 'green' : 'red'} icon={<TrendingDown size={18} />} />
@@ -271,12 +271,12 @@ export function CashFlowPage() {
         <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} />
       </div>
       <div className="card statement-card"><table className="dt statement" data-testid="cf-table"><tbody>
-        <tr className="st-total"><td>Cash and bank at {fmtDate(from)}</td><td className="num">{fmtAED(cf.opening)}</td></tr>
+        <tr className="st-total"><td>{tf('Cash and bank at {from}', { from: fmtDate(from) })}</td><td className="num">{fmtAED(cf.opening)}</td></tr>
         {sec('Operating', 'Operating activities')}
         {sec('Investing', 'Investing activities')}
         {sec('Financing', 'Financing activities')}
-        <tr className="st-total"><td>Net change in cash</td><td className="num">{fmtAED(cf.net)}</td></tr>
-        <tr className="st-total st-strong"><td>Cash and bank at {fmtDate(to)}</td><td className="num">{fmtAED(cf.closing)}</td></tr>
+        <tr className="st-total"><td>{tx('Net change in cash')}</td><td className="num">{fmtAED(cf.net)}</td></tr>
+        <tr className="st-total st-strong"><td>{tf('Cash and bank at {to}', { to: fmtDate(to) })}</td><td className="num">{fmtAED(cf.closing)}</td></tr>
       </tbody></table></div>
       <DemoScope>A direct-method cash flow built from every bank and cash movement, grouped by the account on the other side. Transfers between your own bank accounts are left out.</DemoScope>
     </div>

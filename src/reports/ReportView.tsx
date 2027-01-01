@@ -1,3 +1,4 @@
+import { useReading } from '../lib/useReading'
 import { BranchFilter, FiltersBtn, ReportFilters } from '../components/ReportFilters'
 import { PrintBrand } from '../components/PrintBrand'
 import { costRestricted, RESTRICTED_NOTE } from '../lib/costAccess'
@@ -95,6 +96,7 @@ export function ReportView({ id }: { id: string }) {
   links.current = { go: (page, patch) => { setReportState(page, s => ({ ...s, groupBy: '' })); goReport(page, patch) }, openCampaign: cid => { ss.set(CAMPAIGN_KEY, cid); app.navigate({ module: 'crm', page: 'campaigns' }) } }
   const stockData = useStockStatusData(id === 'stock-status')
   const stock = id === 'stock-status' && app.server ? stockData ?? null : undefined
+  useReading(stock === null)
   const out0 = useMemo(() => def.build({ idx, f, open: openDrawer, can: app.can, scoped: app.branchesAllowed !== 'all', rfq: id === 'low-stock' && rfqOk && rfqs ? { open: rfqs.filter(r => r.status === 'Open' || r.status === 'Draft') } : undefined, stock, go: (page, patch) => links.current.go(page, patch), openCampaign: cid => links.current.openCampaign(cid) }), [def, idx, f, openDrawer, app.can, app.branchesAllowed, id, rfqOk, rfqs, stock])
   // BR-60, BR-61: item pictures, after the SKU, on reports whose rows are single items, when the administrator has
   // switched them on for the company (off: no column and no picture is fetched). Totals, filters and grouping are unchanged.

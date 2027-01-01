@@ -45,6 +45,10 @@ const PHRASE: [RegExp, string][] = [
 ]
 const singular = (w: string) => w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w
 
+/** A report that sorts what is owed by its age is an ageing report, whatever its name (UAT review, 31 Dec: "receivables ageing" found
+ *  0 reports, as Accounts Receivable says "unpaid customer invoices by age"). */
+const BY_AGE = /\bby (their )?age\b|\bhow (late|old)\b|\bdays (overdue|late|old)\b|\bage bucket/i
+
 /** The words of a report search that say something, in lower case. A search of filler words only keeps them. */
 export function reportWords(q: string): string[] {
   let s = q.trim().toLowerCase()
@@ -71,7 +75,7 @@ export function findReports<T>(list: T[], q: string, text: (x: T) => { name: str
   const phrase = q.trim().toLowerCase()
   if (!phrase) return list
   const words = reportWords(q)
-  const rows = list.map(x => { const { name, rest } = text(x); return { x, name: hayOf(name), all: hayOf(`${name} ${rest}`) } })
+  const rows = list.map(x => { const { name, rest } = text(x); return { x, name: hayOf(name), all: hayOf(`${name} ${rest}${BY_AGE.test(`${name} ${rest}`) ? ' ageing' : ''}`) } })
   const inOrder = (hit: typeof rows) => {
     const rank = (r: (typeof rows)[number]) => r.name.text.includes(phrase) ? 0 : words.every(w => has(r.name, w)) ? 1 : words.every(w => found(r.name, w)) ? 2 : 3
     return hit.map(r => ({ r, k: rank(r) })).sort((a, b) => a.k - b.k).map(v => v.r.x)

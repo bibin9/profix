@@ -23,6 +23,8 @@ export const monthLabel = (ym: string) => { const [y, m] = ym.split('-'); return
 export const monthYear = (ym: string) => { const [y, m] = ym.split('-'); return `${monthName(Number(m) - 1)} ${y}` }
 /** A chart's month tick: the month alone, with the year ("Jan '26") on the first tick and on every January. */
 export const monthTick = (ym: string, first = false) => { const [y, m] = ym.split('-'); return first || m === '01' ? `${monthName(Number(m) - 1)} \u2019${y.slice(2)}` : monthName(Number(m) - 1) }
+/** A month in full in a sentence: "December 2026", or its Arabic name on an Arabic screen. */
+export const monthInFull = (ym: string) => getLang() === 'ar' ? monthYear(ym) : new Date(`${ym}-01T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })
 export function fmtDate(iso?: string): string {
   if (!iso) return '—'
   const [y, m, d] = iso.split('-').map(Number)

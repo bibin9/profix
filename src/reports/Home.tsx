@@ -1,4 +1,5 @@
 import { DashEmbed, HomeAttention } from '../lib/dashEmbed'
+import { pendingBilling, posToBill, sosToBill } from '../lib/shownStatus'
 import { TransferRequestsWaiting } from '../drawers/TransferRequest'
 import { MyPostingDrafts } from '../drawers/PostingDraft'
 import { lazy, Suspense } from 'react'
@@ -231,7 +232,7 @@ export function HomePage({ search }: { search?: ReactNode }) {
       apTotal, apSoon, apLate,
       cash: seeFin ? cashPosition(idx, journalFor(idx), t) : 0,
       inv,
-      poCount: new Set(po.map(r => r.po)).size, poValue: po.reduce((s, r) => s + r.outValue, 0),
+      poCount: new Set(po.map(r => r.po)).size, poValue: po.reduce((s, r) => s + r.outValue, 0), poToBill: seePO ? posToBill(idx.data, whs) : 0, soToBill: seeSales ? sosToBill(idx.data, whs) : 0,
       openSo: seeSales ? idx.data.salesOrders.filter(so => (so.status === 'Confirmed' || so.status === 'Partly delivered' || so.status === 'On credit hold') && whs.has(so.wh)) : [],
       pipe: seeCrm ? pipeline(idx, from, t) : null,
       emps: emps.length, docs: seeHr ? docAlerts(idx.data, t, 60) : [], away: seeHr ? emps.filter(e => onLeave(idx.data, e.id, t)).length : 0,
@@ -268,9 +269,9 @@ export function HomePage({ search }: { search?: ReactNode }) {
   if (k.inv) cards.push({ key: 'low', label: 'Items low on stock', value: String(k.inv.lowSkus), sub: `${k.inv.low} ${tr(k.inv.low === 1 ? 'location below reorder' : 'locations below reorder')}`, basis: nowBasis, alert: k.inv.low > 0, tone: k.inv.low ? 'red' : 'green', icon: <AlertTriangle size={18} />, onClick: () => goReport('low-stock') })
   if (k.inv) cards.push({ key: 'transit', label: 'Stock in transit', value: costRestricted(idx.data) ? tr('Restricted') : fmtAEDShort(k.inv.transitValue), sub: k.inv.transitByUnit.length ? `${fmtByUnit(k.inv.transitByUnit, fmtQty)} ${tr('dispatched, not yet received')}` : tr('Nothing dispatched and waiting'), basis: nowBasis, tone: 'navy', icon: <PackageSearch size={18} />, onClick: () => goReport('in-transit') })
   if (seePO) cards.push({ key: 'po', label: focus === 'warehouse' ? 'POs to receive' : 'Open purchase orders', value: String(k.poCount), basis: nowBasis,
-    sub: seeFin || can('procurement', 'create') ? `${fmtAEDShort(k.poValue)} ${tr('outstanding')}` : tr('Still to arrive'), tone: 'amber', icon: <ClipboardList size={18} />, onClick: () => goReport('procurement-status') })
+    sub: seeFin || can('procurement', 'create') ? `${fmtAEDShort(k.poValue)} ${tr('outstanding')}${pendingBilling(k.poToBill)}` : tr('Still to arrive'), tone: 'amber', icon: <ClipboardList size={18} />, onClick: () => goReport('procurement-status') })
   if (seeSales) cards.push({ key: 'so', label: focus === 'warehouse' ? 'Orders to deliver' : 'Open sales orders', value: String(k.openSo.length), basis: nowBasis,
-    sub: `${fmtAEDShort(k.openSo.reduce((s, so) => s + so.lines.reduce((a, l) => a + l.qty * l.price, 0), 0))} ${tr('awaiting delivery')}`, tone: 'amber', icon: <CalendarClock size={18} />, onClick: opens('sales', 'orders') ? () => navigate({ module: 'sales', page: 'orders' }) : undefined })
+    sub: `${fmtAEDShort(k.openSo.reduce((s, so) => s + so.lines.reduce((a, l) => a + l.qty * l.price, 0), 0))} ${tr('awaiting delivery')}${focus === 'warehouse' ? '' : pendingBilling(k.soToBill)}`, tone: 'amber', icon: <CalendarClock size={18} />, onClick: opens('sales', 'orders') ? () => navigate({ module: 'sales', page: 'orders' }) : undefined })
   if (k.pipe) cards.push({ key: 'pipe', label: 'Open pipeline', value: fmtAEDShort(k.pipe.open), sub: `${k.pipe.openCount} ${tr('open deals')}`, basis: nowBasis, tone: 'blue', icon: <Target size={18} />, onClick: opens('crm', 'pipeline') ? () => navigate({ module: 'crm', page: 'pipeline' }) : undefined })
   if (seeHr) {
     const wait = SERVER && !hr

@@ -53,6 +53,8 @@ export const NOT_A_FIELD: Record<string, string> = {
   'category-added': 'A message after saving.', 'complaints-changes-not-saved-yet': 'A note beside the Save button.', 'new-category': 'The title of a popup.', 'no-team': 'A choice in a list.', 'there-is-one-with-this-name-already': 'A warning under a name.',
   'tell-the-manager-when-a-complaint-is-past-its-time': 'A tick box that says what it does.',
   'made': 'A column heading: when an automatic task was made.',
+  'batches': 'A column heading: the batches to pick.', 'for-orders': 'A column heading: the orders the picked goods are for.', 'picked': 'A column heading: how many were picked.', 'shelf': 'A column heading: the shelf code.', 'to-pick': 'A column heading: how many to take from the shelf.', 'group-account': 'A column heading: the group or account on the row.',
+  'approver': 'A column heading: whose approvals are passed on.', 'decides-for-them': 'A column heading: who decides while that person is away.', 'goes-to': 'A column heading: the salesperson who gets the leads of that city.',
   'by': 'A column heading: who sent the message.',
   'reviewer': 'A column heading: the score the reviewer gave.',
   'sent': 'A column heading: when the message went out.',

@@ -65,6 +65,8 @@ export interface CatNode { id: string; name: string; parentId: string | null; li
 export interface CatAttr { id: string; catId: string; name: string; unit: string; kind: 'text' | 'number' | 'list'; options: string[]; required: boolean; filterable: boolean; sort: number; active: boolean; version: number }
 export type AccountType = 'Asset' | 'Liability' | 'Equity' | 'Income' | 'Expense'
 export interface Account { code: string; name: string; type: AccountType; bank?: boolean; system?: boolean
+  /** the company added it: not one of the accounts every new company starts with (31 Dec) */
+  own?: boolean
   /** The account group it sits under (Tally style). Blank: a default group from its code and type. */
   groupId?: string
   /** server books: what the system keeps the account for (ar, ap, inventory, vat_in …); client notes 17 Dec, the journal

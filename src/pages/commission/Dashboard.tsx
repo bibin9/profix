@@ -1,4 +1,5 @@
 /* Sales Commission Management › Dashboard: a salesman sees their own figures; a manager sees everyone, and opens one from the table. */
+import { useReading } from '../../lib/useReading'
 import { useMemo, useState } from 'react'
 import { BadgeCheck, BadgePercent, Banknote, CalendarClock, CheckCircle2, Hourglass, Target, TrendingUp, Wallet } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
@@ -22,6 +23,7 @@ const ax = (v: number) => fmtAxis(v).replace(/^[A-Z]{3} /, '')
 export function CommissionDashboard() {
   const onBar = useOnReportBar(), { idx, navigate } = useApp(), [span, setSpan] = useState(spanOf('This month')), [who, setWho] = useState('')
   const [d] = useRead(() => com.dashboard(span.from, span.to), [span.from, span.to, idx.data]), exportBtn = usePageExport({ allow: !!d?.rights.export, onBar, testid: 'cd-export' })
+  useReading(d === undefined)
   const rows = (d?.rows ?? []).filter(r => !who || r.userId === who), sum = total(rows), many = !!d?.all && !who, aimed = total(rows.filter(r => n(r.target))), pct = aimed.target ? aimed.sales / aimed.target : null
   const trend = useMemo(() => (d?.trend ?? []).map(m => { const p = m.people.filter(x => !who || x.userId === who), s = (k: 'sales' | 'profit' | 'collected' | 'commission' | 'paid') => p.reduce((a, x) => a + n(x[k]), 0); return { month: monthLabel(m.month), sales: s('sales'), collected: s('collected'), commission: s('commission'), paid: s('paid') } }), [d, who])
   const people = useMemo(() => [...(d?.rows ?? [])].filter(r => n(r.target) || n(r.sales)).sort((a, b) => n(b.sales) - n(a.sales)).slice(0, 10).map(r => ({ name: r.name, target: n(r.target), sales: n(r.sales) })), [d])

@@ -1,3 +1,4 @@
+import { useReading } from '../lib/useReading'
 import { ProgressStrip, projectSteps } from './ProgressPanel'
 import { ItemCols, ItemHeads } from '../components/ItemFacts'
 import { DateSlicer } from '../components/DateSlicer'
@@ -34,6 +35,7 @@ const pct = (v: number | null) => (v == null ? '—' : `${Math.round(v * 100)}%`
 function useProjects() {
   const { idx } = useApp()
   const [d, setD] = useState<SProjects | null>(null)
+  useReading(d === null)
   useEffect(() => { projectsOnServer().then(setD, () => setD({ rows: [], tasks: [], entries: [], employees: [], materials: [], canCreate: false, canPost: false, seesCost: false })) }, [idx.data])
   return d
 }
@@ -331,6 +333,7 @@ export function ServerTimesheetsPage() {
 function useServiceCalls() {
   const { idx } = useApp()
   const [d, setD] = useState<SServiceCalls | null>(null)
+  useReading(d === null)
   useEffect(() => { serviceCallsOnServer().then(setD, () => setD({ rows: [], employees: [], canCreate: false, canCharge: false })) }, [idx.data])
   return d
 }

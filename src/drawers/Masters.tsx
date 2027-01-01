@@ -1,3 +1,4 @@
+import { similarAccounts } from '../lib/ownAccounts'
 import { MoreBarcodes } from '../components/MoreBarcodes'
 import { PackQty } from '../components/QtyInput'
 import { badQty } from '../lib/units'
@@ -16,7 +17,7 @@ import { useApp } from '../lib/store'
 import { addBranch, addItem, addParty, addWarehouse, updateItem, updateParty } from '../lib/engine'
 import { findPartyDupes } from '../lib/partyDupes'
 import { postOpeningBalances } from '../lib/tax'
-import { addUnit, addCompoundUnit, setUnitUqc, compoundName, compoundUnits, packPriceProblem, packProblem, packSizes, resolveFactor, saveItemUnits, simpleUnits } from '../lib/units'
+import { addUnit, addCompoundUnit, setUnitUqc, compoundName, compoundUnits, packInverted, packPriceProblem, packProblem, packSizes, resolveFactor, saveItemUnits, simpleUnits, turnRound } from '../lib/units'
 import { NameInput } from '../components/NameInput'
 import { MasterSelect } from '../components/MasterSelect'
 import { ListSelect, listValues } from '../components/ListSelect'
@@ -38,7 +39,7 @@ import { ItemLedgerFields, LEDGER_NOTE } from './ItemLedgers'
 import { ledgerChanges, ledgerFieldsFor } from '../lib/itemLedgers'
 import { afterMasterSave, markCreated, nextLine, offersAddAnother } from '../lib/masterSave'
 import { useMasterDone } from '../components/justCreated'
-import { addDays, cx, fmtAED, today } from '../lib/util'
+import { addDays, cx, fmtAED, fmtQty, today } from '../lib/util'
 import { ORIGINS, postOpeningStock, salesmenOf, saveSalesman } from '../lib/trade'
 import { BUSINESS_TYPES } from '../lib/salesperf'
 import { SHEET_SIZES, paperFacts, setPaper, type PaperSpec } from '../lib/paper'
@@ -46,7 +47,8 @@ import { addAccountUnder, childGroups, createGroup, deleteGroup, groupById, grou
 import { CurrencySelect } from '../components/CurrencySelect'
 import { callingCode, followCallingCode } from '../lib/callingCodes'
 import { CT_MAX, MS_PREFIX, TRN_MAX, licenceExpiryNote, licenceExpiryState } from '../lib/partyRules'
-import { VAT_STATUSES, defaultVatStatus, emailProblem, followCurrency, foreignTaxLabel, partyMissing, partyProblems, phoneWarning, trnProblem, vatStatusOf, vatTreatmentFor, type PartyTab } from '../lib/partyRules'
+import { PartyChecks } from './PartyFinance'
+import { EMIRATE_OF_CITY, VAT_STATUSES, defaultVatStatus, emailProblem, followCurrency, foreignTaxLabel, partyMissing, partyProblems, phoneWarning, trnProblem, vatStatusOf, vatTreatmentFor, type PartyTab } from '../lib/partyRules'
 import { allowedAfterBilling, currencyOptions } from '../lib/currency'
 import { AllowedCurrencies } from '../components/AllowedCurrencies'
 import { currencyCode } from '../lib/util'
@@ -56,9 +58,6 @@ import { nationalPhone } from '../lib/phone'
 import { useCompanyFreezeDays, useMayUnlock } from './PartyRating'
 
 type ItemTab = 'basic' | 'units' | 'tracking' | 'opening' | 'ledgers' | 'more'
-/** The emirate a UAE city is in, filled in when the city is picked (round 3, 13 Dec). */
-const EMIRATE_OF_CITY: Record<string, string> = { Dubai: 'Dubai', 'Jebel Ali': 'Dubai', 'Abu Dhabi': 'Abu Dhabi', 'Al Ain': 'Abu Dhabi', Sharjah: 'Sharjah', Ajman: 'Ajman',
-  'Umm Al Quwain': 'Umm Al Quwain', 'Ras Al Khaimah': 'Ras Al Khaimah', Fujairah: 'Fujairah' }
 const EMIRATES = ['Abu Dhabi', 'Dubai', 'Sharjah', 'Ajman', 'Umm Al Quwain', 'Ras Al Khaimah', 'Fujairah'] as const
 interface OsLine { wh: string; qty: string; rate: string; batch: string; expiry: string; mfg?: string }
 export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: string; pick?: string; typed?: string; family?: boolean }) {
@@ -133,7 +132,12 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
   const priceKey = (i: { price: number; uoms?: { uom: string; factor: number; price?: number }[] }) => JSON.stringify([i.price, (i.uoms ?? []).filter(u => u.uom).map(u => [u.uom, u.factor, u.price ?? null])])
   const priceBad = family ? null : packPriceProblem(f.uom, f.price, f.uoms, fmtAED)
   const priceStops = !!priceBad && (!existing || priceKey(existing) !== priceKey(f))
+  // 31 Dec: a pack the wrong way round ("one PCS holds 1,000 CTN") is said while typed. One saved earlier stops only a change of the packs.
+  const packsKey = (i: { uoms?: { uom: string; factor: number }[] }) => JSON.stringify((i.uoms ?? []).filter(u => u.uom).map(u => [u.uom, u.factor]))
+  const turned = family ? null : packInverted(f.uom, f.uoms, (a, b) => resolveFactor(idx.data, a, b), !!existing)
+  const turnedStops = !!turned && (!existing || packsKey(existing) !== packsKey(f))
   const save = (again = false) => {
+    if (turnedStops) { goSeg('units'); toast('err', turned!.text); return }
     if (priceStops) { goSeg('units'); toast('err', priceBad!.text); return }
     if (osNoRate.length) { goSeg('opening'); toast('err', `Enter the opening rate for ${osNoRate.map(l => idx.whs.get(l.wh)?.name ?? l.wh).join(', ')}.`); return }
     if (showOs && os.some(l => badQty(l.qty))) { goSeg('opening'); toast('err', tf('Check the quantity of: {list}.', { list: tx('Opening stock') })); return }
@@ -303,14 +307,15 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
         <tbody>{(f.uoms ?? []).map((u, i) => <tr key={i}>
           <td className="ue-unit" data-label={tAttr('Unit')}><MasterSelect kind="unit" noOpen value={u.uom} onChange={v => setUnit(i, { uom: v, ...(!u.factor && resolveFactor(idx.data, v, f.uom) ? { factor: resolveFactor(idx.data, v, f.uom)! } : {}) })} aria-label={`Unit ${i + 1}`} testid={`iu-uom-${i}`}><option value="">{tx('Choose…')}</option>{simpleUnits(idx.data).filter(x => x.code !== f.uom).map(x => { const ks = packSizes(idx.data, x.code, f.uom); return <option key={x.code} value={x.code}>{x.code} · {x.name}{ks.length ? ` (compound: ${ks.join(' or ')} ${f.uom})` : ''}</option> })}</MasterSelect></td>
           {paged && <td className="ue-uqc" data-label={tAttr('UQC')}><input value={u.uom ? uqcOf(u.uom) : ''} disabled={!u.uom} maxLength={10} placeholder={u.uom ? 'e.g. BX' : ''} onChange={e => setUqcEd(x => ({ ...x, [u.uom]: e.target.value.toUpperCase().slice(0, 10) }))} aria-label={`${u.uom || 'Unit'} UQC`} data-testid={`iu-uqc-${i}`} /></td>}
-          <td className="num ue-holds" data-label={`${tAttr('Holds')} (${f.uom})`}><input type="number" min={2} step={1} value={u.factor || ''} onChange={e => setUnit(i, { factor: Math.floor(Number(e.target.value)) })} aria-label={`${u.uom || 'Unit'} holds`} data-testid={`iu-factor-${i}`} list={u.uom && f.uom && packSizes(idx.data, u.uom, f.uom).length > 1 ? `iu-sizes-${i}` : undefined} />
+          <td className="num ue-holds" data-label={`${tAttr('Holds')} (${f.uom})`}><input type="number" min={2} step={1} value={u.factor || ''} onChange={e => setUnit(i, { factor: Math.floor(Number(e.target.value)) })} className={turned?.at === u.uom ? 'input-bad' : undefined} aria-invalid={turned?.at === u.uom || undefined} aria-label={`${u.uom || 'Unit'} holds`} data-testid={`iu-factor-${i}`} list={u.uom && f.uom && packSizes(idx.data, u.uom, f.uom).length > 1 ? `iu-sizes-${i}` : undefined} />
             {u.uom && f.uom && packSizes(idx.data, u.uom, f.uom).length > 1 && <><datalist id={`iu-sizes-${i}`}>{packSizes(idx.data, u.uom, f.uom).map(k => <option key={k} value={k} />)}</datalist>
               <span className="pack-sizes" data-testid={`iu-sizes-${i}`}>{packSizes(idx.data, u.uom, f.uom).map(k => <button key={k} type="button" className={`link small${u.factor === k ? ' on' : ''}`} aria-pressed={u.factor === k} onClick={() => setUnit(i, { factor: k })} data-testid={`iu-size-${i}-${k}`}>{k}</button>)}</span></>}</td>
           <td className="ue-code" data-label={tAttr('Barcode')}><input value={u.barcode ?? ''} onChange={e => setUnit(i, { barcode: e.target.value })} aria-label={`${u.uom || 'Unit'} barcode`} data-testid={`iu-barcode-${i}`} />{moreCodes(u.uom, `iu-barcode-${i}`)}</td>
           <td className="num ue-price" data-label={tAttr('Price (AED)')}><input type="number" min={0} step={0.01} value={u.price ?? ''} placeholder={u.factor ? String(Math.round(f.price * u.factor * 100) / 100) : ''} className={priceBad?.at === u.uom ? 'input-bad' : undefined} aria-invalid={priceBad?.at === u.uom || undefined} onChange={e => setUnit(i, { price: e.target.value === '' ? undefined : Number(e.target.value) })} aria-label={`${u.uom || 'Unit'} price`} data-testid={`iu-price-${i}`} /><WithTax sku={u.uom || 'Unit'} excl={u.price} rate={taxRate} onExcl={v => setUnit(i, { price: v || undefined })} testid={`iu-price-tax-${i}`} /></td>
           <td className="ue-remove"><button className="icon-btn" aria-label={`Remove ${u.uom || 'unit'}`} onClick={() => setF(x => ({ ...x, uoms: (x.uoms ?? []).filter((_, j) => j !== i), ...movedCodes(x, u.uom, undefined) }))}><Trash2 size={15} /></button></td>
         </tr>)}</tbody></table>
-      {priceBad && <p className="small neg pack-price-bad" role="alert" data-testid="iu-price-bad">{priceBad.text}</p>}
+      {turned && <p className="small neg pack-price-bad" role="alert" data-testid="iu-turned">{turned.text}{!existing && <> <button type="button" className="link small" onClick={() => setF(x => turnRound(x, turned.at))} data-testid="iu-turn">{tf('Turn it round: stock in {pack}, {unit} of {n}', { pack: turned.at, unit: f.uom, n: fmtQty(turned.factor) })}</button></>}</p>}
+      {priceBad && !turned && <p className="small neg pack-price-bad" role="alert" data-testid="iu-price-bad">{priceBad.text}</p>}
       <div className="inline-form"><button className="link small" onClick={() => setF(x => ({ ...x, uoms: [...(x.uoms ?? []), { uom: '', factor: 0 }] }))} data-testid="iu-add">{tx('Add a unit')}</button></div>
       {(f.uoms ?? []).length > 0 && <div className="form-grid">
         <Field label="Buy in" hint="Purchase orders and requests start in this unit"><select value={f.buyUom ?? f.uom} onChange={e => setF(x => ({ ...x, buyUom: e.target.value }))} data-testid="item-buy-uom">{[f.uom, ...(f.uoms ?? []).map(u => u.uom).filter(Boolean)].map(u => <option key={u}>{u}</option>)}</select></Field>
@@ -838,6 +843,7 @@ export function PartyForm({ type, id, pick, typed, trn }: { type: 'customers' | 
           </div>
           {twinNote}
           {dupeNote}
+          <PartyChecks p={f} side={type} />
           {/* BR-78: the whole address right under the name and contact, not a section of its own */}
           <h4 className="form-sub party-addr-head" data-testid="cust-sec-address">{tx('Address')}</h4>
           <div className="form-grid" data-testid="party-address-block">
@@ -1080,8 +1086,16 @@ export function AccountForm({ pick, type, groupId, typed }: { pick?: string; typ
         <Field label="Account name" required={server}><input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} autoFocus data-testid="acc-name" /></Field>
         <Field label="Under (group)" required={server} hint={g ? `${groupPath(data, g.id).join(' › ')} · ${g.type}` : undefined}><GroupSelect opts={opts} value={f.groupId} onChange={v => setF(x => ({ ...x, groupId: v }))} testid="acc-group" canAdd={server && can('finance', 'create')} /></Field>
       </div>
+      <SimilarAccounts name={f.name} type={g?.type} />
     </Drawer>
   )
+}
+
+/** 31 Dec: an account that may already be there under another name (MAKKA and MAKKARU) is named while the name is typed. */
+function SimilarAccounts({ name, type, except }: { name: string; type?: string; except?: string }) {
+  const { data } = useApp()
+  const like = similarAccounts(name, type, data.accounts, except)
+  return like.length ? <p className="small warn-text" role="status" data-testid="acc-similar">{tf('Already in the chart: {list}. Save only if this is a different account.', { list: like.map(x => `${x.code} ${x.name}`).join(', ') })}</p> : null
 }
 
 /** A group picker indented like the tree. */
@@ -1208,6 +1222,7 @@ export function AccountEditForm({ code }: { code: string }) {
         {server && <Field label="Nature" hint="Follows the group it is under."><input value={type} disabled data-testid="acc-edit-type" /></Field>}
         {<Field label="Under (group)" hint="Any group. The nature follows the group you choose."><GroupSelect opts={groupOptions(data)} value={f.groupId} onChange={v => setF(x => ({ ...x, groupId: v }))} testid="acc-edit-group" canAdd={server && can('finance', 'create')} /></Field>}
       </div>
+      {f.name.trim().toLowerCase() !== a.name.trim().toLowerCase() && <SimilarAccounts name={f.name} type={type} except={a.code} />}
       {blocked ? <p className="small bad-text" role="alert" data-testid="acc-move-block">{blocked}</p>
         : type !== a.type && <p className="small warn-text" role="status" data-testid="acc-move-note">{tf('{name} changes from {from} to {to}. Reports for every period, past ones too, will show it there.', { name: a.name, from: tx(a.type), to: tx(type) })}</p>}
     </Drawer>
