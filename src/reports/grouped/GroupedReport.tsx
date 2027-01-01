@@ -18,17 +18,17 @@ import './grouped.css'
 export type Grouped = ReturnType<typeof useGrouped>
 /** The choices of one grouped report. `put` starts another report on its own layout. */
 export function useGrouped(side: Side, start: Layout, startF: Narrow = {}) {
-  const [layout, setLayout] = useState<Layout>(start)
+  const [layout, setLayout] = useState<Layout>(start), /** the layout the report on screen starts with */ [base, setBase] = useState<Layout>(start)
   const [f, setF] = useState<Narrow>(startF)
   const [sort, setSort] = useState<Sort | null>(null)
   const [opened, setOpened] = useState<Record<string, boolean>>({}), [all, setAll] = useState<boolean | null>(null)
   const fold = () => { setOpened({}); setAll(null) }
   return {
-    side, layout, f, sort, opened, all,
+    side, layout, base, f, sort, opened, all,
     /** another way to group or split: the rows start folded as that layout starts */
     lay: (p: Partial<Layout>) => { setLayout(l => { const n = { ...l, ...p }; return n.then === n.by ? { ...n, then: '' } : n }); setSort(null); fold() },
     set: (p: Partial<Narrow>) => setF(x => ({ ...x, ...p })), /** `f`: what the report starts narrowed by */ clear: (f: Narrow = {}) => setF(f),
-    put: (l: Layout) => { setLayout(l); setSort(null); fold() },
+    put: (l: Layout) => { setLayout(l); setBase(l); setSort(null); fold() },
     sortBy: (key: SortKey) => setSort(s => s?.key === key ? (s.dir === 'desc' ? { key, dir: 'asc' } : null) : { key, dir: key === 'name' ? 'asc' : 'desc' }),
     toggle: (id: string, open: boolean) => setOpened(o => ({ ...o, [id]: open })), openAll: (v: boolean) => { setOpened({}); setAll(v) },
   }
@@ -42,10 +42,10 @@ function Box({ label, wide, children }: { label: string; wide?: boolean; childre
 export function GroupedFields({ g }: { g: Grouped }) {
   const { side, layout: l } = g, dims = dimsOf(side)
   return <>
-    <Box label="Group by"><select className="gr-main" value={l.by} onChange={e => g.lay({ by: e.target.value as Dim })} data-testid="gr-by">{dims.map(d => <option key={d} value={d}>{t(dimLabel(side, d))}</option>)}</select></Box>
-    <Box label="Then by"><select value={l.then} onChange={e => g.lay({ then: e.target.value as Dim })} data-testid="gr-then"><option value="">{t('None')}</option>{dims.filter(d => d !== l.by).map(d => <option key={d} value={d}>{t(dimLabel(side, d))}</option>)}</select></Box>
-    <Box label="Columns"><select className="gr-main" value={l.split} onChange={e => g.lay({ split: e.target.value as Split })} data-testid="gr-split">{SPLITS.map(s => <option key={s} value={s}>{t(SPLIT_LABEL(side, s))}</option>)}</select></Box>
-    <Box label="Show"><select value={l.show} onChange={e => g.lay({ show: e.target.value as Show })} data-testid="gr-show">{(Object.keys(SHOW_LABEL) as Show[]).map(s => <option key={s} value={s}>{t(SHOW_LABEL[s])}</option>)}</select></Box>
+    <Box label="Group by"><select className="gr-main" value={l.by} data-dflt={g.base.by} onChange={e => g.lay({ by: e.target.value as Dim })} data-testid="gr-by">{dims.map(d => <option key={d} value={d}>{t(dimLabel(side, d))}</option>)}</select></Box>
+    <Box label="Then by"><select value={l.then} data-dflt={g.base.then} onChange={e => g.lay({ then: e.target.value as Dim })} data-testid="gr-then"><option value="">{t('None')}</option>{dims.filter(d => d !== l.by).map(d => <option key={d} value={d}>{t(dimLabel(side, d))}</option>)}</select></Box>
+    <Box label="Columns"><select className="gr-main" value={l.split} data-dflt={g.base.split} onChange={e => g.lay({ split: e.target.value as Split })} data-testid="gr-split">{SPLITS.map(s => <option key={s} value={s}>{t(SPLIT_LABEL(side, s))}</option>)}</select></Box>
+    <Box label="Show"><select value={l.show} data-dflt={g.base.show} onChange={e => g.lay({ show: e.target.value as Show })} data-testid="gr-show">{(Object.keys(SHOW_LABEL) as Show[]).map(s => <option key={s} value={s}>{t(SHOW_LABEL[s])}</option>)}</select></Box>
   </>
 }
 /** What the report is narrowed by, behind the Filters button. `facts` are the lines before these choices. */

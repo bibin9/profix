@@ -289,7 +289,7 @@ export function ReportView({ id }: { id: string }) {
           <option value="all">{tr('All territories')}</option>{crmCities(idx.data).map(c => <option key={c} value={c}>{tr(c)}</option>)}</select></label>}
         {def.filters.includes('buckets') && <AgeBucketPicker key={f.ageing ?? lastBounds('ar') ?? ''} value={f.ageing ?? lastBounds('ar')} onChange={k => { keepBounds('ar', k); setF({ ageing: k }) }} />}
         <div className="toolbar-spacer" />
-        <label className="tf"><span><Layers size={12} /> {tr('Group by')}</span><select value={rs.groupBy} onChange={e => set(s => ({ ...s, groupBy: e.target.value }))}>
+        <label className="tf"><span><Layers size={12} /> {tr('Group by')}</span><select value={rs.groupBy} data-dflt={def.defaultGroupBy ?? ''} onChange={e => set(s => ({ ...s, groupBy: e.target.value }))}>
           <option value="">{tr('No grouping')}</option>{out.groupable.map(g => <option key={g} value={g}>{tr(out.cols.find(c => c.key === g)?.label ?? g)}</option>)}</select></label>
         <div className="popover-anchor">
           <Btn icon={<Columns3 size={16} />} onClick={() => setColsOpen(o => !o)} aria-expanded={colsOpen}>{tr('Columns')}</Btn>

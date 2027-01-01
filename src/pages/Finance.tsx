@@ -148,7 +148,7 @@ function usePeriod(initial: Preset = 'ytd', share = false, /** what the page is 
       <label className="tf"><span>{tr('From')}</span><input type="date" value={range[0]} onChange={e => { setPreset('custom'); setRange([e.target.value, range[1]]) }} /></label>
       <label className="tf"><span>{tr('To')}</span><input type="date" value={range[1]} onChange={e => { setPreset('custom'); setRange([range[0], e.target.value]) }} /></label>
       <DateSlicer from={range[0]} to={range[1]} onChange={(a, b) => { setPreset('custom'); setRange([a, b]) }} testid="fin-slicer" />{more}<FiltersBtn />
-      <label className="tf"><span>{tr('Period')}</span><select value={preset} onChange={e => choose(e.target.value as Preset)} data-rf="0" data-testid="fin-period">
+      <label className="tf"><span>{tr('Period')}</span><select value={preset} onChange={e => choose(e.target.value as Preset)} data-rf="0" data-dflt={initial} data-testid="fin-period">
         <option value="month">{tr('This month')}</option><option value="last-month">{tr('Last month')}</option><option value="qtd">{tr('Quarter to date')}</option><option value="ytd">{tr('Year to date')}</option><option value="12m">{tr('Last 12 months')}</option><option value="custom">{tr('Custom')}</option>
       </select></label>
       <BranchFilter />
