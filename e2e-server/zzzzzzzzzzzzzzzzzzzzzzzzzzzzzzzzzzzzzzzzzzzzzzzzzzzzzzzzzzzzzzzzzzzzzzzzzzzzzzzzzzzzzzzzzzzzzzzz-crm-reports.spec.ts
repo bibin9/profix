@@ -57,7 +57,7 @@ test('Owner: every CRM report opens from All CRM reports, once each, with its ke
   await page.getByTestId('rg-more').click(); for (const [, title] of REPORTS) await expect(page.getByTestId(`rg-open-${title}`), title).toHaveCount(1)
   await shot(page, 'all-crm-reports')
   await page.getByTestId('rg-open-Lead Conversion').click(); await expect(page.locator('h1').first()).toHaveText('Lead Conversion')
-  for (const [id, title] of REPORTS) { await open(page, id, title); await expect(page.locator('.method')).toBeVisible(); await expect(page.getByTestId('rv-kpis')).toBeVisible(); await expect(page.locator('.scope-wh')).toHaveCount(0); await expect(table(page).locator('tbody tr').first()).toBeVisible(); await shot(page, id) }
+  for (const [id, title] of REPORTS) { await open(page, id, title); await expect(page.locator('.method')).toBeAttached(); await expect(page.getByTestId('page-info')).toBeVisible(); await expect(page.getByTestId('rv-kpis')).toBeVisible(); await expect(page.locator('.scope-wh')).toHaveCount(0); await expect(table(page).locator('tbody tr').first()).toBeVisible(); await shot(page, id) }
 })
 
 test('Lead conversion and sources: the lead, its campaign and what it was worth; a click opens it', async ({ page }) => {
@@ -109,7 +109,7 @@ test('Another branch, Arabic and a phone', async ({ page }) => {
   await signIn(page, 'layla'); await open(page, 'crm-leads', 'Lead Conversion'); await page.getByTestId('branch-select').first().selectOption('BR-SHJ'); await expect(table(page)).not.toContainText(`Rima Fitout ${T}`); await shot(page, 'leads-sharjah')
   const lang = (l: string) => page.evaluate(x => { const v = JSON.parse(localStorage.getItem('qanat.prefs') || '{}'); v.lang = x; localStorage.setItem('qanat.prefs', JSON.stringify(v)) }, l)
   await page.getByTestId('branch-select').first().selectOption('all'); await lang('ar')
-  for (const [id] of [REPORTS[2]!, REPORTS[6]!, REPORTS[10]!]) { await page.goto(`/#/reports/${id}`); await page.reload(); await expect(page.locator('html')).toHaveAttribute('dir', 'rtl'); await expect(page.locator('.method')).toBeVisible(); await shot(page, `arabic-${id}`) }
+  for (const [id] of [REPORTS[2]!, REPORTS[6]!, REPORTS[10]!]) { await page.goto(`/#/reports/${id}`); await page.reload(); await expect(page.locator('html')).toHaveAttribute('dir', 'rtl'); await expect(page.locator('.method')).toBeAttached(); await expect(page.getByTestId('page-info')).toBeVisible(); await shot(page, `arabic-${id}`) }
   await lang('en'); await page.setViewportSize({ width: 390, height: 844 })
   for (const id of ['crm-funnel', 'crm-people']) { await page.goto(`/#/reports/${id}`); await page.reload(); await expect(page.locator('h1').first()).toBeVisible(); expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1); await shot(page, `phone-${id}`) }
 })
