@@ -59,7 +59,7 @@ export function useSalePay({ on = true, withType = false, total, foreign = false
       {cash && !foreign && <Field label="Paid by" helpId="sale-paid-by"><select value={method} onChange={e => { setMethod(e.target.value as PayMethod | ''); setBank('') }} data-testid="sale-pay-method">
         {SALE_METHODS.map(m => <option key={m} value={m}>{tx(PAY_METHOD_LABEL[m])}</option>)}<option value="">{tx('Not paid yet')}</option></select></Field>}
       {paying && <>
-        <Field label="Received into" helpId="sale-received-into" required><MasterSelect kind="bank" newOnServer noOpen value={bank} onChange={setBank} testid="sale-pay-bank">{!bank && <option value="">{tx('Choose…')}</option>}{banks.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</MasterSelect></Field>
+        <Field label="Received into" helpId="sale-received-into" required><MasterSelect kind="bank" newOnServer noOpen value={bank} onChange={setBank} testid="sale-pay-bank"><option value="">{tx('Choose…')}</option>{banks.map(a => <option key={a.code} value={a.code}>{a.code} · {a.name}</option>)}</MasterSelect></Field>
         <Field label="Amount received" required><input type="number" min={0} step={0.01} value={amt ?? due.toFixed(2)} onChange={e => setAmt(e.target.value)} onBlur={() => { if (amt === '' || Number(amt) === due) setAmt(null) }} data-testid="sale-pay-amount" /></Field>
         <Field label="Payment reference"><input value={ref} maxLength={60} onChange={e => setRef(e.target.value)} placeholder={tAttr(refHint)} data-testid="sale-pay-ref" /></Field></>}
     </div>

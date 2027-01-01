@@ -1,4 +1,5 @@
 /* The owner and the branch of a CRM record (CRM stage 0): the same two fields on every lead, deal, activity and enquiry. */
+import { useState } from 'react'
 import { NameInput } from './NameInput'
 import { useApp } from '../lib/store'
 import { t } from '../lib/i18n'
@@ -24,6 +25,8 @@ export function useMeAsOwner(): OwnerPick {
 export function OwnerField({ value, onChange, testid, auto, label = 'Owner' }: { value: OwnerPick; onChange: (v: OwnerPick) => void; testid: string; /** left empty, the assignment rules pick */ auto?: boolean; label?: string }) {
   const { idx, user, server } = useApp()
   const setup = idx.data.crmSetup
+  // 1 Jan: a record that started without an owner can go back to having none after a name was picked
+  const [startedNone] = useState(!value.owner || value.owner === 'Unassigned')
   const hint = auto ? 'Leave empty to assign by the lead assignment rules' : undefined
   if (!server || !setup) {
     const owners = [...new Set([firstName(user.name), ...CRM_OWNERS(idx.data)])]
@@ -34,7 +37,7 @@ export function OwnerField({ value, onChange, testid, auto, label = 'Owner' }: {
   const v = none ? '' : value.ownerId ?? 'typed'
   const pick = (id: string) => onChange(id === 'typed' ? value : id ? { owner: setup.people.find(p => p.id === id)?.name ?? value.owner, ownerId: id } : { owner: '' })
   const options = [
-    ...(setup.scope === 'all' || none ? [<option key="" value="">{t(auto ? 'Auto-assign' : 'Unassigned')}</option>] : []),
+    ...(setup.scope === 'all' || none || startedNone ? [<option key="" value="">{t(auto ? 'Auto-assign' : 'Unassigned')}</option>] : []),
     ...(!none && !listed ? [<option key={v} value={v}>{value.owner}</option>] : []),
     ...setup.people.map(p => <option key={p.id} value={p.id}>{p.name}</option>),
   ]
@@ -48,12 +51,14 @@ export function OwnerField({ value, onChange, testid, auto, label = 'Owner' }: {
 export type BranchPick = string | null | undefined
 export function BranchField({ value, onChange, testid }: { value: BranchPick; onChange: (v: BranchPick) => void; testid: string }) {
   const { idx, branchesAllowed, server } = useApp()
+  // 1 Jan: a record that started on "Set automatically" can go back to it after a branch was picked
+  const [startedAuto] = useState(value === undefined)
   const mine = idx.data.branches.filter(b => branchesAllowed === 'all' || branchesAllowed.includes(b.id))
   if (!server || (mine.length < 2 && branchesAllowed !== 'all')) return null
   const other = value && !mine.some(b => b.id === value) ? idx.data.branches.find(b => b.id === value) : undefined
   return <Field label="Branch" hint={value === undefined ? 'Set from the store, the owner or the branch you work in' : value === null ? 'Users of every branch see this record' : undefined}>
     <MasterSelect kind="branch" noOpen value={value === undefined ? '' : value === null ? 'all' : value} onChange={v => onChange(v === '' ? undefined : v === 'all' ? null : v)} testid={testid}>
-      {value === undefined && <option value="">{t('Set automatically')}</option>}
+      {(value === undefined || startedAuto) && <option value="">{t('Set automatically')}</option>}
       {(branchesAllowed === 'all' || value === null) && <option value="all">{t('All branches')}</option>}
       {other && <option value={other.id}>{other.name}</option>}
       {mine.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}

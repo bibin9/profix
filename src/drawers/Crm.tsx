@@ -149,7 +149,7 @@ export function LeadForm({ id }: { id?: string }) {
         <Field label="Mobile / WhatsApp"><input value={f.phone} onChange={e => set('phone', e.target.value)} data-testid="lead-phone" /></Field>
         <Field label="TRN" hint="15 digits, if they are registered for VAT"><input value={f.trn ?? ''} inputMode="numeric" maxLength={15} onChange={e => set('trn', e.target.value.trim())} data-testid="lead-trn" /></Field>
         <Field label="City / emirate"><input value={f.city} onChange={e => set('city', e.target.value)} /></Field>
-        <Field label="Industry"><select value={f.industry ?? ''} onChange={e => set('industry', e.target.value)}>{LEAD_INDUSTRIES.map(x => <option key={x}>{x}</option>)}</select></Field>
+        <Field label="Industry"><select value={f.industry ?? ''} onChange={e => set('industry', e.target.value)} data-testid="lead-industry"><option value="">{tx('Not set')}</option>{!!f.industry && !LEAD_INDUSTRIES.some(x => x === f.industry) && <option value={f.industry}>{f.industry}</option>}{LEAD_INDUSTRIES.map(x => <option key={x}>{x}</option>)}</select></Field>
         <Field label="Lead source"><select value={f.source} onChange={e => set('source', e.target.value)} data-testid="lead-source">{LEAD_SOURCES.map(x => <option key={x}>{x}</option>)}</select></Field>
         <CampaignPick hint="Tag it to count towards the campaign's results" value={f.campaignId ?? ''} onChange={v => setF(x => ({ ...x, campaignId: v || undefined }))} testid="lead-campaign" list={campaigns(d)} />
         {server && <Field label="Marketing"><label className="check"><input type="checkbox" checked={!!f.optIn} onChange={e => set('optIn', e.target.checked)} data-testid="lead-optin" /> {tx('Agreed to receive offers and news')}</label></Field>}

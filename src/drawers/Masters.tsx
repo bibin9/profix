@@ -494,6 +494,9 @@ export function ItemForm({ sku, pick, typed, family: startFamily }: { sku?: stri
  *  them (the Owner's choice, 26 Dec): GSM and size are attributes now, and reams and pallets are packs in Unit & Pack. */
 function PaperFields({ spec, uom, onChange }: { spec?: PaperSpec; uom: string; onChange: (p?: PaperSpec) => void }) {
   const p = spec
+  // the size the form opened with: "Custom" alone changes nothing, so this is what the size list goes back to (1 Jan)
+  const [first] = useState(spec ?? { widthCm: 70, lengthCm: 100 })
+  const firstSize = SHEET_SIZES.find(z => z.w === first.widthCm && z.l === first.lengthCm)?.name ?? ''
   const set = (k: keyof PaperSpec) => (e: React.ChangeEvent<HTMLInputElement>) => p && onChange({ ...p, [k]: e.target.value === '' ? 0 : Number(e.target.value) })
   const ok = p && p.gsm > 0 && p.widthCm > 0 && p.lengthCm > 0 && p.sheetsPerReam > 0
   const f = ok ? paperFacts(p) : undefined
@@ -502,7 +505,7 @@ function PaperFields({ spec, uom, onChange }: { spec?: PaperSpec; uom: string; o
     <label className="check-row"><input type="checkbox" checked={!!p} onChange={e => onChange(e.target.checked ? { gsm: 80, widthCm: 70, lengthCm: 100, sheetsPerReam: 500 } : undefined)} data-testid="item-paper" /> {tx('Paper or board kept in sheets: convert reams, pallets and kilos by GSM and sheet size')}</label>
     {p && <><div className="form-grid">
       <Field label="Weight (GSM)" hint="Grams per square metre"><input type="number" min={20} step={1} value={p.gsm || ''} onChange={set('gsm')} data-testid="paper-gsm" /></Field>
-      <Field label="Standard size"><select value={SHEET_SIZES.find(z => z.w === p.widthCm && z.l === p.lengthCm)?.name ?? ''} onChange={e => { const z = SHEET_SIZES.find(x => x.name === e.target.value); if (z) onChange({ ...p, widthCm: z.w, lengthCm: z.l }) }} data-testid="paper-size"><option value="">{tx('Custom')}</option>{SHEET_SIZES.map(z => <option key={z.name}>{z.name}</option>)}</select></Field>
+      <Field label="Standard size"><select value={SHEET_SIZES.find(z => z.w === p.widthCm && z.l === p.lengthCm)?.name ?? ''} onChange={e => { const z = SHEET_SIZES.find(x => x.name === e.target.value); if (z) onChange({ ...p, widthCm: z.w, lengthCm: z.l }); else if (!firstSize) onChange({ ...p, widthCm: first.widthCm, lengthCm: first.lengthCm }) }} data-dflt={firstSize} data-testid="paper-size"><option value="">{tx('Custom')}</option>{SHEET_SIZES.map(z => <option key={z.name}>{z.name}</option>)}</select></Field>
       <Field label="Width (cm)"><input type="number" min={1} step={0.1} value={p.widthCm || ''} onChange={set('widthCm')} data-testid="paper-w" /></Field>
       <Field label="Length (cm)"><input type="number" min={1} step={0.1} value={p.lengthCm || ''} onChange={set('lengthCm')} data-testid="paper-l" /></Field>
       <Field label="Sheets in a ream" hint="500 for paper, often 100 or 250 for board"><input type="number" min={1} step={1} value={p.sheetsPerReam || ''} onChange={set('sheetsPerReam')} data-testid="paper-ream" /></Field>

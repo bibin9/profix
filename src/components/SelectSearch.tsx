@@ -1,13 +1,14 @@
 import { searchRank } from '../lib/searchRank'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as RKeyboardEvent } from 'react'
 import { createPortal } from 'react-dom'
+import { RotateCcw } from 'lucide-react'
 import { t, tf } from '../lib/i18n'
 import { LAZY_MARK, lazyListOf } from '../lib/lazyList'
 import { setRowPreview } from '../lib/ssPreview'
 import { batchSlot, rowStores, stockReader, type RowStock } from '../lib/ssStock'
 import { fmtQty } from '../lib/util'
 import { allNear, compact, wordFound } from '../lib/searchWords'
-import { choose, copyKey, isAction, isShortcut } from '../lib/selectKeys'
+import { choose, copyKey, isAction, isBlankLine, isShortcut, wayBack } from '../lib/selectKeys'
 import { isRemoveKey, lineOf } from '../lib/gridKeys'
 import { undoKey } from '../lib/lineUndo'
 
@@ -47,6 +48,14 @@ type CatRow = { id: string; label: string; n: number }
 const searchable = (el: EventTarget | null): el is HTMLSelectElement =>
   el instanceof HTMLSelectElement && !el.disabled && !el.multiple && el.size <= 1 && !el.hasAttribute('data-nosearch')
 
+/** What each dropdown stood on before it was first touched: the way back of a list that has no "All" or blank line (1 Jan). */
+const startOf = new WeakMap<HTMLSelectElement, string>()
+const noteStart = (s: HTMLSelectElement) => {
+  const was = startOf.get(s), now = s.selectedOptions[0]
+  if (now && isAction(now)) return // still loading: only "+ New …" is in the list yet, and that is not a start
+  // a list that was still loading stood on nothing: what it shows once it is filled is the start
+  if (was === undefined || (was !== s.value && !Array.from(s.options).some(o => o.value === was) && !lazyListOf(s)?.some(x => x.value === was))) startOf.set(s, s.value)
+}
 
 function readRows(el: HTMLSelectElement): Row[] {
   // a long list (LazyOptions) keeps only its chosen option in the page: its whole list goes where its marker is
@@ -128,6 +137,7 @@ export function SelectSearch() {
   useLayoutEffect(() => { cur.current = el }, [el])
   const open = useCallback((s: HTMLSelectElement, typed = '') => {
     if (cur.current === s) { setEl(null); return } // a second click on the same field closes its list, as before
+    noteStart(s)
     cur.current = s // at once, so the next keys typed (a scanner's) go into this search, not a second one
     setPhone(window.matchMedia(PHONE).matches)
     setQ(typed)
@@ -185,11 +195,15 @@ export function SelectSearch() {
       // so does a list marked data-type-opens (Add item on a document's lines: a barcode or SKU is typed or scanned into it)
       else if (k.length === 1 && !e.altKey && opensByTyping(e.target)) { e.preventDefault(); open(e.target, k) }
     }
+    // the arrow keys change a closed list without opening it, so its start is noted as the cursor comes to it
+    const onFocus = (e: FocusEvent) => { if (searchable(e.target)) noteStart(e.target) }
+    document.addEventListener('focusin', onFocus, true)
     document.addEventListener('mousedown', onMouseDown, true)
     document.addEventListener('touchstart', onTouchStart, { capture: true, passive: true })
     document.addEventListener('touchend', onTouchEnd, { capture: true, passive: false })
     document.addEventListener('keydown', onKey, true)
     return () => {
+      document.removeEventListener('focusin', onFocus, true)
       document.removeEventListener('mousedown', onMouseDown, true)
       document.removeEventListener('touchstart', onTouchStart, true)
       document.removeEventListener('touchend', onTouchEnd, true)
@@ -268,6 +282,8 @@ export function SelectSearch() {
     s.dispatchEvent(new CustomEvent<string[]>(ADD_MANY_EVENT, { detail: vals, bubbles: true }))
   }
   const newLine = el.hasAttribute('data-new-line')
+  // 1 Jan: one tap back to "All …", to the blank line or to what the list started on, however long the list is or what is typed
+  const back = multi || newLine ? undefined : wayBack(rows, el.value, startOf.get(el), el.dataset.dflt)
   const leave = (way: 'back' | 'next') => { const s = el; close(); s.dispatchEvent(new CustomEvent<string>(LEAVE_EVENT, { detail: way, bubbles: true })) }
   const pick = (r: Row, scan = false) => {
     if (r.disabled) return
@@ -331,6 +347,8 @@ export function SelectSearch() {
           role="combobox" aria-expanded="true" aria-controls="ss-list" aria-autocomplete="list" aria-activedescendant={shown[act] ? id + shown[act].key : undefined}
           data-testid="select-search-input" onKeyDown={onKeyDown}
           onChange={e => { if (!e.target.value) typing.current = 0; else typing.current ||= performance.now(); setQ(e.target.value); const first = order(rows, e.target.value).findIndex(x => !x.disabled && !x.pinned); setActive(Math.max(0, first)) }} />
+        {back && <button type="button" className="ss-back" tabIndex={-1} onMouseDown={e => e.preventDefault()} onClick={() => { choose(el, back.value); close() }} data-testid="select-search-back">
+          <RotateCcw size={14} aria-hidden /><span>{isBlankLine(back) ? t('Clear this choice') : tf('Back to {name}', { name: back.label.trim() })}</span></button>}
         {shown.some(x => x.close) && <div className="ss-close" role="status" data-testid="select-search-close">{t('No exact match for')} “{q}”. {t('Close matches')}:</div>}
         <div className="ss-cols">
         <div ref={list} id="ss-list" className="ss-list" role="listbox">

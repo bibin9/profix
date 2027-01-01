@@ -21,6 +21,20 @@ export function chooseNew(el: HTMLSelectElement) {
   return true
 }
 
+/** 1 Jan (the user: "can we return back to default values, like All"): what a dropdown goes back to, or undefined when it is there
+ *  already or has nothing to go back to. In order: the default the screen names (data-dflt), the list's own first "All …" or
+ *  blank line, and else the choice it had before anyone changed it (`start`). A list of one or two choices needs no way back. */
+export function wayBack<R extends { value: string; disabled: boolean; pinned: boolean }>(rows: R[], now: string, start?: string, dflt?: string): R | undefined {
+  const real = rows.filter(r => !r.pinned)
+  if (real.length < 3) return undefined
+  const first = real.find(r => !r.disabled)
+  const at = (v: string | undefined) => v === undefined ? undefined : real.find(r => !r.disabled && r.value === v)
+  const to = at(dflt) ?? (first && (first.value === '' || first.value.toLowerCase() === 'all') ? first : at(start))
+  return to && to.value !== now ? to : undefined
+}
+/** A blank line ("Choose…", "-") is not a name to go back to: the choice is cleared. */
+export const isBlankLine = (r: { value: string; label: string }) => !r.value && /^$|^[-–—]+$|(…|\.\.\.)$/.test(r.label.trim())
+
 /** Sets the select's value the way a person picking from the list would, so React and any listener see a normal change. */
 export function choose(el: HTMLSelectElement, value: string, typed = '', searched = '') {
   if (typed) el.dataset.typed = typed; else delete el.dataset.typed
