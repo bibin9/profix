@@ -14,6 +14,8 @@ import { journalFor } from '../lib/accounting'
 import { fiscalYear } from '../lib/tax'
 import { NONE, type CcView, pnlByCostCentre, budgetVsActual, setBudget, costCentres, closeChecklist, lockBooks, reopenBooks, postDepreciation, accumulated, bookValue, monthlyDep, depreciationLeft, claimTotal, cashFlow } from '../lib/control'
 import { DataTable, type Row } from '../components/DataTable'
+import { Amounts, FoldAll, SectionHead, Sheet, useFolds, useStmtSplit } from '../components/StatementSheet'
+import { periodCols } from '../lib/statementColumns'
 import { useFinancialStatements, useShareDates } from '../components/statementTabs'
 import { Btn, PageHeader, Section, StatusBadge, EmptyState, Field } from '../components/ui'
 import { Kpi } from '../components/Kpi'
@@ -250,12 +252,20 @@ export function CashFlowPage() {
   useShareDates({ from, to })
   const entries = useMemo(() => journalFor(idx), [idx])
   const cf = useMemo(() => cashFlow(idx, entries, from, to), [idx, entries, from, to])
-  const sec = (s: 'Operating' | 'Investing' | 'Financing', title: string) => <>
-    <tr className="st-head"><td colSpan={2}>{tx(title)}</td></tr>
-    {cf.rows.filter(r => r.section === s).map(r => <tr key={r.label}><td>{r.label}</td><td className={cx('num', r.amount < 0 && 'neg')}>{fmtAED(r.amount)}</td></tr>)}
-    {!cf.rows.some(r => r.section === s) && <tr><td className="muted">{tx('Nothing in this period')}</td><td /></tr>}
-    <tr className="st-total"><td>{tf('Net cash from {kind} activities', { kind: tx(s.toLowerCase()) })}</td><td className="num">{fmtAED(cf.sections[s])}</td></tr>
-  </>
+  // 1 Jan: the same cash flow per month, quarter or year, side by side
+  const [split, box] = useStmtSplit(true), folds = useFolds()
+  const cols = useMemo(() => { const banks = new Set(idx.data.accounts.filter(a => a.bank).map(a => a.code)); return periodCols(idx, entries, split, from, to, c => banks.has(c)) }, [idx, entries, split, from, to])
+  const all = useMemo(() => [...cols.map(c => cashFlow(idx, entries, c.from, c.to)), cf], [idx, entries, cols, cf])
+  const each = (f: (x: typeof cf) => number) => all.map(f)
+  const sec = (s: 'Operating' | 'Investing' | 'Financing', title: string) => {
+    const names = [...new Set([...cf.rows, ...all.flatMap(x => x.rows)].filter(r => r.section === s).map(r => r.label))], on = !folds.closed.has(title), total = each(x => x.sections[s])
+    return <>
+      <SectionHead title={tx(title)} id={title} folds={folds} total={total} />
+      {on && names.map(n => { const v = each(x => x.rows.find(r => r.section === s && r.label === n)?.amount ?? 0); return <tr key={n}><td>{n}</td>{cols.length ? <Amounts v={v} /> : <td className={cx('num', v[0]! < 0 && 'neg')}>{fmtAED(v[0]!)}</td>}</tr> })}
+      {on && !names.length && <tr><td className="muted" colSpan={all.length + 1}>{tx('Nothing in this period')}</td></tr>}
+      {on && <tr className="st-total"><td>{tf('Net cash from {kind} activities', { kind: tx(s.toLowerCase()) })}</td><Amounts v={total} /></tr>}
+    </>
+  }
   return (
     <div>
       <PageHeader title="Cash Flow" subtitle={<span className="muted">{tx('Where the money in bank and cash came from and went, grouped into operating, investing and financing.')}</span>} />
@@ -265,19 +275,19 @@ export function CashFlowPage() {
         <Kpi label="Investing and financing" value={fmtAEDShort(cf.sections.Investing + cf.sections.Financing)} sub="Assets, capital, drawings" tone="navy" icon={<Building2 size={18} />} />
         <Kpi testid="cf-closing" label="Cash at the end" value={fmtAEDShort(cf.closing)} sub={`${cf.net >= 0 ? 'Up' : 'Down'} ${fmtAEDShort(Math.abs(cf.net))} · ${fmtDate(to)}`} tone={cf.net >= 0 ? 'green' : 'amber'} icon={<Wallet size={18} />} />
       </div>
-      <div className="toolbar slim">
+      <ReportFilters testid="cf-bar"><div className="toolbar slim">
         <Field label="From"><input type="date" value={from} onChange={e => setFrom(e.target.value)} /></Field>
         <Field label="To"><input type="date" value={to} onChange={e => setTo(e.target.value)} /></Field>
-        <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} />
-      </div>
-      <div className="card statement-card"><table className="dt statement" data-testid="cf-table"><tbody>
-        <tr className="st-total"><td>{tf('Cash and bank at {from}', { from: fmtDate(from) })}</td><td className="num">{fmtAED(cf.opening)}</td></tr>
+        <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} />{box}<FiltersBtn />
+      </div></ReportFilters>
+      <div className="card statement-card"><div className="st-tools"><FoldAll folds={folds} ids={() => ['Operating activities', 'Investing activities', 'Financing activities']} /></div><Sheet testid="cf-table" name={tx('Cash Flow')} cols={cols}>
+        <tr className="st-total"><td>{cols.length ? tx('Cash and bank at the start') : tf('Cash and bank at {from}', { from: fmtDate(from) })}</td><Amounts v={each(x => x.opening)} /></tr>
         {sec('Operating', 'Operating activities')}
         {sec('Investing', 'Investing activities')}
         {sec('Financing', 'Financing activities')}
-        <tr className="st-total"><td>{tx('Net change in cash')}</td><td className="num">{fmtAED(cf.net)}</td></tr>
-        <tr className="st-total st-strong"><td>{tf('Cash and bank at {to}', { to: fmtDate(to) })}</td><td className="num">{fmtAED(cf.closing)}</td></tr>
-      </tbody></table></div>
+        <tr className="st-total"><td>{tx('Net change in cash')}</td><Amounts v={each(x => x.net)} /></tr>
+        <tr className="st-total st-strong"><td>{cols.length ? tx('Cash and bank at the end') : tf('Cash and bank at {to}', { to: fmtDate(to) })}</td><Amounts v={each(x => x.closing)} /></tr>
+      </Sheet></div>
       <DemoScope>A direct-method cash flow built from every bank and cash movement, grouped by the account on the other side. Transfers between your own bank accounts are left out.</DemoScope>
     </div>
   )

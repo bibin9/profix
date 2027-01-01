@@ -781,7 +781,7 @@ test('accounts: books balance, supplier payment lowers payables, bank reconcilia
   await page.goto('/#/finance/balance-sheet')
   await expect(page.getByTestId('bs-check')).toContainText('Assets = Liabilities + Equity')
   await page.goto('/#/finance/pnl')
-  await expect(page.getByTestId('pnl')).toBeVisible()
+  await expect(page.getByTestId('pnl-groups')).toBeVisible() // since 1 Jan it opens by account group
   await shot(page, `74-pnl-${info.project.name}`)
 
   // pay a supplier

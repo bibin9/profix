@@ -213,7 +213,9 @@ test('the CRM dashboard, the statement popup and the price history popup have it
   await page.goto('/#/masters/customers')
   await page.getByRole('row', { name: /Desert Rose Interiors/ }).first().click()
   await page.getByTestId('party-statement').click()
-  const pop = page.getByTestId('party-statement-popup'), first = await pop.getByTestId('st-from').inputValue()
+  // it starts on 1 January, which on that day is also its last day: an earlier start leaves room to drag whatever the date is
+  const pop = page.getByTestId('party-statement-popup'); await pop.getByTestId('st-from').fill(`${Number((await pop.getByTestId('st-from').inputValue()).slice(0, 4)) - 1}-06-01`)
+  const first = await pop.getByTestId('st-from').inputValue()
   await expect(pop.getByTestId('date-slicer')).toBeVisible()
   await drag(page, await centre(pop.getByTestId('date-slicer-from')), 30)
   expect((await pop.getByTestId('st-from').inputValue()) > first).toBe(true)

@@ -53,7 +53,7 @@ test('Finance: opens Financial Statements from the Reports menu and moves betwee
   await onTab(page, 'pnl')
   await expect(page).toHaveURL(/#\/finance\/financial-statements\/pnl$/)
   await expect(page.locator('h1')).toHaveText('Profit & Loss')
-  await expect(page.getByTestId('pnl')).toBeVisible()
+  await expect(page.getByTestId('pnl-groups')).toBeVisible() // since 1 Jan it opens by account group
   await page.getByTestId('fin-period').selectOption('month')
   const monthStart = `${todayDxb().slice(0, 8)}01`
   await shot(page, 'fs-03-pnl-tab-this-month')
@@ -103,7 +103,7 @@ test('a line on a statement tab opens its ledger, and the separate statement scr
   await expect(page).toHaveURL(/#\/finance\/ledger/)
   await expect(page.getByTestId('gl-account')).toHaveValue('1300')
   // the old addresses (13 Dec, one home per report): each opens Financial Statements at its own tab, with the same content
-  for (const [r, id] of [['trial-balance', 'tb-check'], ['pnl', 'pnl'], ['balance-sheet', 'bs-check'], ['cash-flow', 'cf-table'], ['cost-centres', null], ['budgets', null]] as const) {
+  for (const [r, id] of [['trial-balance', 'tb-check'], ['pnl', 'pnl-groups'], ['balance-sheet', 'bs-check'], ['cash-flow', 'cf-table'], ['cost-centres', null], ['budgets', null]] as const) {
     await page.goto(`/#/finance/${r}`)
     await expect(page).toHaveURL(/#\/finance\/financial-statements/)
     await onTab(page, r)

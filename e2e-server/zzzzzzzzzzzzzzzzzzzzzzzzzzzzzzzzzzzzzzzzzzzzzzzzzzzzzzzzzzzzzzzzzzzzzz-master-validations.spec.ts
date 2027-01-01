@@ -105,6 +105,7 @@ test('contact and lead as Sales', async ({ page }) => {
   await signIn(page, 'aisha'); await openNew(page, 'contacts')
   const phone = page.getByTestId('con-phone'), save = page.getByTestId('con-form').locator('xpath=..').locator('.inline-form .btn-primary').first()
   await page.getByTestId('con-name').fill(`Sara ${n}`)
+  await page.getByTestId('con-party').selectOption('c1') // a contact belongs to a company
   await stops(phone, LONG, '0501234567'); await refuses(phone, '12345', /9 digits/); await refuses(page.getByTestId('con-email'), 'sara@x', /not complete/); await held(page, save, page.getByTestId('con-email')); await shot(page, 'contact-refused')
   await good(page.getByTestId('con-email'), `s${n}@company.ae`); await good(phone, '+966 50 123 4567'); await save.click(); await okToast(page)
   await page.goto('/#/crm/leads'); await page.getByTestId('lead-new').first().click()

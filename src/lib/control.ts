@@ -40,7 +40,7 @@ export type CcView = 'branch' | 'department' | 'project' | 'centre'
 export const NONE = '-'
 const madeFor = (d: Data) => new Map((d.lists?.values ?? []).filter(v => v.list === 'cost_centre').map(v => [v.code, v]))
 /** The columns of a view, and the column a line falls in. */
-function viewOf(d: Data, view: CcView) {
+export function viewOf(d: Data, view: CcView) {
   const id = ccId(d), made = madeFor(d)
   if (view === 'branch') {
     return { ccs: d.branches.map(b => ({ id: b.id, name: b.name })), at: (l: { cc?: string; br?: string }, e: { cc?: string }) => l.br ? id(l.br) : id(lineCc(l, e)) }
@@ -50,6 +50,8 @@ function viewOf(d: Data, view: CcView) {
   const ccs = [...made.values()].filter(v => v.active && shown(v)).map(v => ({ id: v.code, name: v.name })).sort((a, b) => a.name.localeCompare(b.name))
   return { ccs, at: (l: { cc?: string }) => { const v = l.cc ? made.get(l.cc) : undefined; return v ? (shown(v) ? v.code : NONE) : view === 'centre' && l.cc && id(l.cc) === l.cc && !d.branches.some(b => b.id === l.cc) ? l.cc : NONE } }
 }
+/** What the lines without a department, project or cost centre stand under. */
+export const noneName = (view: CcView) => view === 'department' ? NO.department : view === 'project' ? NO.project : NO.costCentre
 /** Income and expenses per branch, department, project or cost centre for a period. */
 export function pnlByCostCentre(idx: Index, entries: JournalEntry[], from: string, to: string, view: CcView = 'branch') {
   const acc = new Map(idx.data.accounts.map(a => [a.code, a]))
@@ -66,7 +68,7 @@ export function pnlByCostCentre(idx: Index, entries: JournalEntry[], from: strin
   // a project can be one of hundreds: only those with amounts have a column. One switched off since still shows its amounts
   const known = madeFor(idx.data), ccs = view === 'project' ? v.ccs.filter(c => used.has(c.id)) : [...v.ccs]
   for (const c of used) if (c !== NONE && !ccs.some(x => x.id === c)) ccs.push({ id: c, name: known.get(c)?.name ?? (c === HO ? 'Head Office' : c) })
-  if (view !== 'branch') ccs.push({ id: NONE, name: view === 'department' ? NO.department : view === 'project' ? NO.project : NO.costCentre })
+  if (view !== 'branch') ccs.push({ id: NONE, name: noneName(view) })
   const lines = [...rows].map(([code, v]) => ({ code, name: acc.get(code)!.name, type: acc.get(code)!.type, by: Object.fromEntries(ccs.map(c => [c.id, round2(v[c.id] ?? 0)])), total: round2(Object.values(v).reduce((s, x) => s + x, 0)) }))
     .sort((a, b) => a.code.localeCompare(b.code))
   const tot = (type: 'Income' | 'Expense') => Object.fromEntries(ccs.map(c => [c.id, round2(lines.filter(l => l.type === type).reduce((s, l) => s + l.by[c.id], 0))]))

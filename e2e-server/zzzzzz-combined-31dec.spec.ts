@@ -27,9 +27,10 @@ for (const [route, bar, filter] of [['sales/cash-collection', 'cc-bar', 'cc-sale
     if (phone) await page.setViewportSize(PHONE)
     await signIn(page, 'layla'); await open(page, route)
     await expect(page.locator('.topbar')).toBeVisible() // 1 Jan: the menus stay, and with them the top bar's Branch
-    await expect(at(page, bar).locator('input[type=date]').first()).toBeVisible()
+    // on a phone the dates are behind the button too, in the bar at the bottom (1 Jan)
+    if (phone) await expect(at(page, bar).locator('input[type=date]').first()).toBeHidden(); else await expect(at(page, bar).locator('input[type=date]').first()).toBeVisible()
     await expect(at(page, filter)).toBeHidden()
-    await at(page, `${bar}-filters`).click(); await expect(at(page, filter)).toBeVisible(); await expect(at(page, 'rf-branch')).toHaveCount(0)
+    await at(page, `${bar}-filters`).click(); await expect(at(page, filter)).toBeVisible(); await expect(at(page, bar).locator('input[type=date]').first()).toBeVisible(); await expect(at(page, 'rf-branch')).toHaveCount(0)
     await fits(page); await shot(page, `gap-${bar}-${phone ? 'phone' : 'desk'}`)
     // the branch chosen on the top bar is the one the report shows
     await at(page, 'branch-select').selectOption('BR-SHJ'); await expect(page.locator('.page-head .scope, .scope').first()).toContainText('Sharjah')
@@ -42,7 +43,7 @@ test('on a phone the branch and the warehouse stand on one line, and the dates o
     const pin = (await s.locator('svg').first().boundingBox())!, wh = (await at(page, 'warehouse-select').first().boundingBox())!
     expect(Math.abs(pin.y + pin.height / 2 - (wh.y + wh.height / 2)), route).toBeLessThan(8)
   }
-  await open(page, 'sales/daily-sales')
+  await open(page, 'sales/daily-sales'); await page.locator('.rf-btn').locator('visible=true').first().click()
   for (const id of ['ds-from', 'ds-to']) expect((await at(page, id).boundingBox())!.width, id).toBeGreaterThan(130)
   const day = await at(page, 'ds-from').inputValue(); await at(page, 'ds-prev').click(); await expect(at(page, 'ds-from')).not.toHaveValue(day)
   await fits(page)

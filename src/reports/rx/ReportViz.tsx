@@ -114,7 +114,7 @@ export function ReportViz({ rows, fields, dateField, groupKey, testid = 'rx-viz'
       </div>
       {charts > 0 && <div className="rx-viz-bar">
         <button type="button" className="rx-toggle" aria-expanded={open} onClick={toggle} data-testid={`${testid}-toggle`}>{open ? <ChevronUp size={15} aria-hidden /> : <ChevronDown size={15} aria-hidden />} {t(open ? 'Hide charts' : 'Show charts')}</button>
-        <span className="rx-viz-note">{t('Worked out from the rows below, after the filters.')}</span>
+        <span className="rx-viz-note">{t('Worked out from the rows of this report, after the filters.')}</span>
       </div>}
       {open && charts > 0 && <div className={cx('rx-charts', `n${charts}`)}>
         {v.trend && <figure className="rx-panel rx-panel-chart" data-testid={`${testid}-trend`}>

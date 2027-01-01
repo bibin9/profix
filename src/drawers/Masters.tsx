@@ -751,7 +751,7 @@ export function PartyForm({ type, id, pick, typed, trn }: { type: 'customers' | 
       <Field label="Email"><input type="email" value={f.email} onChange={s('email')} data-testid="party-email" /></Field>
       {server ? <Field label="Customer type" hint="A business classification, such as Trade or Project"><ListSelect list="customer_type" value={f.customerType ?? ''} onChange={v => setF(x => ({ ...x, customerType: v || undefined }))} testid="party-customerType" /></Field>
         : <Field label="Customer type"><input value={f.customerType ?? ''} onChange={e => setF(x => ({ ...x, customerType: e.target.value.trim() ? e.target.value : undefined }))} data-testid="party-customerType" /></Field>}
-      {([['category', 'Business type', 'Choose or type, e.g. Contractor'], ['slab', 'Customer slab', 'e.g. A']] as const).map(([k, label, ph]) => {
+      {([['category', 'Business type', 'Choose or type, e.g. Contractor'], ['slab', 'Customer slab', 'e.g. A'], ['department', 'Customer department', 'e.g. Projects']] as const).map(([k, label, ph]) => {
         const opts = [...new Set([...(k === 'category' ? BUSINESS_TYPES : []), ...idx.data.customers.map(c => c[k]).filter(Boolean)])] as string[]
         return <Field key={k} label={label}><NameInput list={`party-${k}-list`} value={f[k] ?? ''} placeholder={tAttr(ph)} onChange={e => setF(x => ({ ...x, [k]: e.target.value.trim() ? e.target.value : undefined }))} data-testid={`party-${k}`} /><datalist id={`party-${k}-list`}>{opts.map(o => <option key={o} value={o} />)}</datalist></Field>
       })}
@@ -908,7 +908,7 @@ export function PartyForm({ type, id, pick, typed, trn }: { type: 'customers' | 
           <div className="form-grid" data-testid="party-optional-head">
             {cust ? <>
               <Field label="Customer type" hint="A business classification, such as Trade or Project"><ListSelect list="customer_type" value={f.customerType ?? ''} onChange={v => setF(x => ({ ...x, customerType: v || undefined }))} testid="party-customerType" /></Field>
-              {([['category', 'Business type', 'Choose or type, e.g. Contractor'], ['slab', 'Customer slab', 'e.g. A']] as const).map(([k, l, ph]) => {
+              {([['category', 'Business type', 'Choose or type, e.g. Contractor'], ['slab', 'Customer slab', 'e.g. A'], ['department', 'Customer department', 'e.g. Projects']] as const).map(([k, l, ph]) => {
                 const opts = [...new Set([...(k === 'category' ? BUSINESS_TYPES : []), ...idx.data.customers.map(c => c[k]).filter(Boolean)])] as string[]
                 return <Field key={k} label={l}><NameInput list={`party-${k}-list`} value={f[k] ?? ''} placeholder={tAttr(ph)} onChange={e => setF(x => ({ ...x, [k]: e.target.value.trim() ? e.target.value : undefined }))} data-testid={`party-${k}`} /><datalist id={`party-${k}-list`}>{opts.map(o => <option key={o} value={o} />)}</datalist></Field>
               })}

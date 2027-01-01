@@ -1,0 +1,43 @@
+/* A report's filter bar at the bottom of the window (FilterDock.tsx sets --dock-x, --dock-w, --dock-h and --dock-under) */
+.rf-dock-at.is-docked { order: 0; height: 0; margin: 0 !important; }
+.is-docked > .rf-dock { position: fixed; z-index: 13; bottom: var(--dock-under, 0px); left: var(--dock-x, 0); width: var(--dock-w, 100%); align-items: flex-end; padding: 8px 14px 10px; background: var(--card); border: 1px solid var(--line); border-block-end: 0; border-radius: 12px 12px 0 0; box-shadow: 0 -8px 22px -12px rgba(16, 24, 40, .35); }
+/* inside the bar the filters have no second frame */
+.is-docked .rf > :is(.toolbar, .card, .mis-filters) { margin: 0 !important; padding: 0 !important; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.is-docked .rf-side { margin: 0; align-self: flex-end; min-height: 36px; }
+.is-docked .mis-filters .mis-filter-row { padding: 0; }
+/* the button stands last in the bar's own line while it is shut, and the filters open above the dates */
+@media (min-width: 761px) { .is-docked .rf.rf-open { max-height: min(62vh, 560px); } }
+/* what opens from the bar opens upwards */
+.is-docked .popover { top: auto; bottom: calc(100% + 6px); max-height: min(60vh, 480px); overflow-y: auto; }
+/* the page leaves room for the bar under its last row, and what floats at the bottom of the window stands above it */
+html.has-dock #main::after { content: ''; display: block; height: calc(var(--dock-h, 0px) + 10px); }
+html.has-dock .fv-exit { bottom: calc(var(--dock-h, 0px) + var(--dock-under, 0px) + 12px); }
+html.has-dock .mobile-layout .toasts { bottom: calc(var(--dock-h, 0px) + var(--dock-under, 0px) + 12px); }
+html.has-dock .demo-card { bottom: calc(var(--dock-h, 0px) + 12px); }
+@media (hover: hover) and (pointer: fine) { html.has-dock { scroll-padding-bottom: calc(var(--dock-h, 0px) + 8px); } }
+@media (min-width: 761px) { html.has-dock.has-pinned-bar .app:not(.mobile-layout) #main.rep-lean .table-wrap { max-height: max(240px, calc(100vh - var(--pin-h) - var(--dock-h, 0px) - 24px)); } }
+/* the page's entry slides it up, which would pin the bar to the page instead of the window */
+.page-anim:has(.is-docked) { animation-name: dock-page-in; }
+@keyframes dock-page-in { from { opacity: 0; } to { opacity: 1; } }
+/* a phone: one button, with the dates on it; it opens the dates and every filter above it */
+@media (max-width: 760px) {
+  .is-docked > .rf-dock { left: 0; width: 100%; padding: 7px 12px; flex-wrap: nowrap; border-radius: 0; border-inline: 0; max-height: calc(100dvh - var(--dock-under, 0px) - 96px); overflow-y: auto; }
+  .is-docked > .rf-dock:has(> .rf-open) { flex-wrap: wrap; }
+  .is-docked .rf-line > .rf, .is-docked > .rf-dock > .rf { flex: 1 1 0; }
+  .is-docked > .rf-dock:has(> .rf-open) > .rf { flex: 1 1 100%; }
+  .is-docked .rf:not(.rf-open) > * > :not(.rf-btn, .balance-chip, .mis-filter-row, [role=tablist]), .is-docked .rf:not(.rf-open) .mis-filter-row > :not(.rf-btn, .balance-chip) { display: none !important; }
+  .is-docked .rf:not(.rf-open) > :not(:has(.rf-btn)), .is-docked .rf:not(.rf-open) > :has(.rf-btn) > :not(:has(.rf-btn), .rf-btn, .balance-chip) { display: none !important; }
+  .is-docked .rf .rf-btn, .is-docked .rf .rf-btn[hidden] { display: inline-flex; flex: 1 1 100%; min-height: 44px; order: 99; }
+  .is-docked .rf-open > .mis-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 12px; } .is-docked .rf-open .mis-filter-row { display: contents; }
+  .is-docked .rf-btn[data-when]::after { content: '· ' attr(data-when); font-weight: 400; color: var(--muted); }
+  /* in large text the dates are cut short inside the button, which never runs off the screen */
+  .is-docked > .rf-dock > .rf, .is-docked .rf-line > .rf { min-width: 0; } .is-docked .rf .rf-btn { min-width: 0; max-width: 100%; }
+  .is-docked .rf-btn[data-when]::after { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .is-docked .rf-side { min-height: 44px; }
+  /* the tabs that pick the report (Sales Performance) stay in reach, in a row that scrolls */
+  .is-docked .rf > .toolbar > .seg[role=tablist] { flex: 1 1 100%; flex-wrap: nowrap; overflow-x: auto; } .is-docked .rf > .toolbar > .seg[role=tablist] > button { flex: 0 0 auto; white-space: nowrap; }
+  .is-docked .popover { position: static; width: 100%; max-width: none; margin-block-start: 6px; }
+}
+/* a window too low to spare the room (a phone on its side): the bar stands in the page again */
+@media (max-height: 460px) { .rf-dock-at.is-docked { height: auto; } .is-docked > .rf-dock { position: static; width: auto; border-block-end: 1px solid var(--line); border-radius: 12px; margin-block-end: 8px; } }
+@media print { .rf-dock-at { display: none !important; } html.has-dock #main::after { content: none; } }

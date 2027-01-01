@@ -128,6 +128,8 @@ export interface Party {
   peppol?: 'yes' | 'no'
   /** Customers only, for reports: category (Printer, Packaging, Signage…), type (Trade, Retail, Export…) and slab (A to D by yearly buying). */
   category?: string; customerType?: string; slab?: string
+  /** Customers only (1 Jan): their department, such as Projects or Maintenance; sales reports group and filter by it. */
+  department?: string
   /** Customers only: the area or locality they are in (Al Quoz, Mussafah…). The region (Dubai, Abu Dhabi, Northern Emirates, GCC export) follows from the city. */
   area?: string
   /** BRD BR-02: a company (company and legal name) or an individual (first and last name; `name` is kept as the two together). */

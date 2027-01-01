@@ -32,7 +32,7 @@ export const REPORT_AREAS: ReportArea[] = [
   { id: 'profit', label: 'Profit', cat: 'profit', blurb: 'Gross profit by line, item, customer, salesperson and branch.',
     entries: [pg('reports', 'sales-margin'), mis('item'), mis('customer'), mis('salesman'), mis('branch')], groups: [] },
   { id: 'purchasing', label: 'Purchasing', cat: 'purchasing', blurb: 'Orders, receipts, purchase prices and landed cost.',
-    entries: [pg('procurement', 'register'), pg('reports', 'procurement-status'), mis('ppv'), mis('landed'), mis('write-offs'), pg('procurement', 'last-rates')], groups: ['purchase'] },
+    entries: [pg('procurement', 'register'), pg('reports', 'purchase-reports'), pg('reports', 'procurement-status'), mis('ppv'), mis('landed'), mis('write-offs'), pg('procurement', 'last-rates')], groups: ['purchase'] },
   { id: 'stock', label: 'Stock', cat: 'inventory', blurb: 'Stock on hand and its value, movements, ageing and shortages.',
     entries: [pg('reports', 'stock-valuation'), pg('reports', 'category-brand'), pg('reports', 'low-stock'), pg('reports', 'stock-status'), pg('reports', 'ledger'), pg('reports', 'stock-aging'), pg('reports', 'in-transit')], groups: ['inventory'] },
   // Sales Register and Purchase Register (BR-111) head Sales and customers and Purchasing, one click from the menu (21 Dec, the user's ask)

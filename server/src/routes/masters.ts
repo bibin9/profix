@@ -139,7 +139,7 @@ async function partyFreezeDays(tx: Tx, p: Principal, id: string, want: number | 
   if (!mayUnlock(p)) throw forbidden('Only an administrator or Finance can change when a customer is frozen.')
   await tx.query('UPDATE party SET freeze_days=$3 WHERE company_id=$1 AND id=$2', [p.companyId, id, want])
 }
-async function partyAttrs(tx: Tx, companyId: string, id: string, a: { category?: string; customerType?: string; slab?: string; salesmanId?: string | null }) {
+async function partyAttrs(tx: Tx, companyId: string, id: string, a: { category?: string; customerType?: string; slab?: string; department?: string; salesmanId?: string | null }) {
   // the customer's own salesman: left out = unchanged, null = none; only an active user of this company
   if (a.salesmanId !== undefined) {
     // one already on the customer stays, so a customer of someone who has left can still be edited
@@ -159,9 +159,9 @@ async function partyAttrs(tx: Tx, companyId: string, id: string, a: { category?:
       a.customerType = r.code
     }
   }
-  if ([a.category, a.customerType, a.slab].every(v => v === undefined)) return
-  await tx.query('UPDATE party SET category=COALESCE($3,category), customer_type=COALESCE($4,customer_type), slab=COALESCE($5,slab) WHERE company_id=$1 AND id=$2',
-    [companyId, id, a.category ?? null, a.customerType ?? null, a.slab ?? null])
+  if ([a.category, a.customerType, a.slab, a.department].every(v => v === undefined)) return
+  await tx.query('UPDATE party SET category=COALESCE($3,category), customer_type=COALESCE($4,customer_type), slab=COALESCE($5,slab), department=COALESCE($6,department) WHERE company_id=$1 AND id=$2',
+    [companyId, id, a.category ?? null, a.customerType ?? null, a.slab ?? null, a.department ?? null])
 }
 
 const ItemIn = z.object({
@@ -232,7 +232,7 @@ const PartyIn = z.object({
   allowedCurrencies: z.array(z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/, 'Choose a currency.')).max(200).optional(),
   stage: z.enum(['Lead', 'Qualified', 'Customer', 'Inactive']).nullish(),
   // customers' report attributes: left out = unchanged
-  category: z.string().trim().max(80).optional(), customerType: z.string().trim().max(80).optional(), slab: z.string().trim().max(20).optional(),
+  category: z.string().trim().max(80).optional(), customerType: z.string().trim().max(80).optional(), slab: z.string().trim().max(20).optional(), department: z.string().trim().max(80).optional(),
   salesmanId: z.string().trim().max(60).nullish(),
   // customers' price list (14 Dec): left out = unchanged, null or '' = standard selling prices
   priceListId: z.string().trim().max(60).nullish(),
@@ -413,7 +413,7 @@ function vatFromStatus<T extends { vatStatus?: string; vatTreatment: 'standard' 
 }
 
 const PARTY_COLS = `id, kind, code, name, contact, phone, email, address, address2, area, city, state, po_box AS "poBox", postal_code AS "postalCode", country, trn, credit_days AS "creditDays", credit_limit AS "creditLimit", freeze_days AS "freezeDays",
-  vat_treatment AS "vatTreatment", currency, allowed_currencies AS "allowedCurrencies", stage, active, version, counterpart_id AS "counterpartId", category, customer_type AS "customerType", slab, salesman_id AS "salesmanId", cost_centre AS "costCentre", attrs, price_list_id AS "priceListId", default_discount AS "defaultDiscount", customer_group_id AS "customerGroupId", payment_terms_id AS "paymentTermsId",
+  vat_treatment AS "vatTreatment", currency, allowed_currencies AS "allowedCurrencies", stage, active, version, counterpart_id AS "counterpartId", category, customer_type AS "customerType", slab, department, salesman_id AS "salesmanId", cost_centre AS "costCentre", attrs, price_list_id AS "priceListId", default_discount AS "defaultDiscount", customer_group_id AS "customerGroupId", payment_terms_id AS "paymentTermsId",
   bank_name AS "bankName", bank_account_name AS "bankAccountName", bank_account_no AS "bankAccountNo", iban, swift,
   party_type AS "partyType", first_name AS "firstName", last_name AS "lastName", legal_name AS "legalName", phone_code AS "phoneCode",
   tin, peppol_id AS "peppolId", party_zone AS "partyZone", free_zone_no AS "freeZoneNo", dln_issuer AS "dlnIssuer", dln, din_issuer AS "dinIssuer", din,

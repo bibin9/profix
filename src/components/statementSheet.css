@@ -1,0 +1,23 @@
+/* Financial statements with their amounts side by side (StatementSheet.tsx) */
+.st-folds { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.st-tools { display: flex; justify-content: flex-end; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.statement .st-head .grp-toggle { margin-inline-end: 4px; }
+.statement .st-head td.num { font-size: 1.15em; letter-spacing: 0; }
+.statement-card:has(.st-split) { max-width: none; }
+.two-col:has(.st-split) { grid-template-columns: minmax(0, 1fr); }
+.st-wrap { overflow: auto; max-height: 74vh; }
+.st-split { border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; }
+.st-split :is(th, td) { white-space: nowrap; }
+.st-split td { background: var(--card); }
+.st-split thead th { position: sticky; top: 0; z-index: 2; }
+.statement.st-split :is(td, th):first-child { position: sticky; inset-inline-start: 0; z-index: 1; min-width: 260px; max-width: 380px; white-space: normal; }
+.statement.st-split thead th:first-child { z-index: 3; }
+.st-split .grp-row td { background: var(--soft-row, #f5f8fd); }
+.st-sum :is(td, th).num:last-child { border-inline-start: 1px solid var(--line-strong); font-weight: 700; }
+@media (max-width: 760px) {
+  .mobile-layout .card > table.dt.statement:not(.st-split) { display: table; width: 100%; }
+  .statement.st-split :is(td, th):first-child { min-width: 168px; max-width: 168px; width: 168px; line-height: 1.35; }
+  .statement.st-split td:first-child { overflow-wrap: anywhere; }
+  .st-wrap { max-height: 70vh; } .st-folds .btn { min-height: 40px; }
+}
+@media print { :is(.st-folds, .st-tools) { display: none !important; } .st-wrap { max-height: none; overflow: visible; } .statement.st-split :is(td, th), .statement.st-split thead th { position: static !important; } }

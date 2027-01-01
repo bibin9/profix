@@ -16,7 +16,7 @@ export interface ScreenHelp { purpose: string; steps: { title: string; clicks: C
 
 const reportSteps = (extra: Click[] = []): ScreenHelp['steps'] => [
   { title: 'Read the report', clicks: [
-    { do: 'Set the date range or "as of" date at the top, if the report has one.' },
+    { do: 'Set the date range or "as of" date in the bar at the bottom, if the report has one. On a phone, tap Filters first.', see: 'The bar stays there while the rows scroll.' },
     { do: 'Click Filters, beside the dates, for everything else you can narrow the report by. Click it again to close them.', see: 'The button shows how many are in use, such as Filters (2). They stay set while closed.' },
     { do: 'Under Filters, choose Branch and Warehouse for one location. Period has quick ranges; choose Custom dates for any From and To.' },
     { do: 'Click a column heading to sort by it. Click a code (such as LED-12 or INV-0005) to open that record.' },
@@ -272,9 +272,17 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   'reports:sales-reports': { purpose: 'Every sales report on one screen, as in the old ERP: all types, cash, card and credit sales (POS and direct), customer, salesman, category, department, item, brand and group wise, month wise reports, customer sales trend, profit and pending enquiries.', steps: [
     { title: 'Run a report', clicks: [
       { do: 'Click Reports, at the start of the bar, and pick one, for example Salesman + Item Wise.', see: 'The list closes and the report takes the page.' },
-      { do: 'Choose Summary for totals per group, or Detailed to see every invoice line under its group.' },
-      { do: 'Set From and To dates. For a month wise report pick the years and tick the months instead.' },
+      { do: 'Set From and To dates in the bar at the bottom. For a month wise report pick the years and tick the months instead.', see: 'The bar stays there while the rows scroll. On a phone, tap Filters to open it.' },
+      { do: 'Customer Wise, Sales by Customer Summary, Salesman Wise and Item Wise have their own choices: see Group it and put the amounts side by side. In the others choose Summary for totals per group, or Detailed to see every invoice line under its group.' },
       { do: 'Click Filters to narrow it with Transaction code (POS or SI), Doc no, Customer name, Salesman, Item name, Department, Category or Brand.' },
+    ] },
+    { title: 'Group it and put the amounts side by side', clicks: [
+      { do: 'Pick Customer Wise, Sales by Customer Summary, Salesman Wise or Item Wise.' },
+      { do: 'In the bar at the bottom, choose Group by: customer, customer type, customer department, country, salesman, branch, item category, item, month, quarter or year. Then by adds a second level.', see: 'Each group has its total.' },
+      { do: 'Choose Columns: month, quarter, year, branch or salesman.', see: 'The net sales stand side by side, with a Total at the end. Total only brings back quantity, discount, gross profit and VAT.' },
+      { do: 'In Show, choose Summary for the groups only, Documents for the invoices under each group, or Every line for the item lines.' },
+      { do: 'Click + beside a group to open it and − to fold it, or Open all and Fold all. Click a column heading to sort.' },
+      { do: 'Returns are taken off the sales. Under Filters, Returns leaves them out or shows them alone.' },
     ] },
     { title: 'Open the invoices behind a total', clicks: [
       { do: 'Click a line, such as a customer or a day, or the total above the table.', see: 'The invoices behind it open full screen, with their total.' },
@@ -286,6 +294,18 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Click Customise to open it in the report builder, add columns such as colour, size, substance or customer slab, and save it for the company.' },
     ] },
   ], terms: ['Transaction mode', 'POS'] },
+  'reports:purchase-reports': { purpose: 'What was bought, from supplier bills less purchase returns: by supplier, by item under its category and by buyer, grouped with a total for each and split by month, quarter, year, branch or buyer.', steps: [
+    { title: 'Run a purchase report', clicks: [
+      { do: 'Click Reports, at the start of the bar, and pick Supplier Wise, Purchases by Supplier Summary, Item Wise or Buyer Wise.', see: 'The list closes and the report takes the page.' },
+      { do: 'Set From and To dates in the bar at the bottom. On a phone, tap Filters first.' },
+      { do: 'Choose Group by and Then by for the groups, Columns to put the amounts side by side, and Show for the groups only, their documents or every line.', see: 'Each group has its total, and the Total at the end is the same whichever way you group it.' },
+      { do: 'Click Filters to narrow it by supplier, supplier category, country, buyer, branch, item category, item or returns.' },
+    ] },
+    { title: 'Open the bills behind a total', clicks: [
+      { do: 'Click a line, or the total above the table.', see: 'The bills and returns behind it are listed. Click one to open it.' },
+      { do: 'Above the page, click Print, or Export and choose Excel, PDF, CSV or HTML.' },
+    ] },
+  ], tips: ['The buyer is the person who made the purchase order, or who entered the bill when there was none.', 'Opening balances are not purchases, so they are not in these reports.'] },
   'reports:my-dashboards': { purpose: 'Your own dashboards. Each widget shows one figure, trend, bar chart, share or top list from the books, for the period and branch you choose. Saved for you, for this company, in this browser.', steps: [
     { title: 'Make a dashboard', clicks: [
       { do: 'Click New dashboard, give it a name and pick a template (Sales overview, Profitability, Cash and receivables, Inventory) or Blank.', see: 'The dashboard opens with the template widgets, or empty.' },
@@ -852,21 +872,27 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   ] },
   // ---------- Finance ----------
   'finance:home': home('money', ['month-end', 'pdc', 'procure-to-pay']),
-  'finance:pnl': { purpose: 'Profit & Loss: income minus costs for a period. Did the company make money, and where? Switch Ledgers / Groups to see it by account group, with sub-group totals you can fold open.', steps: [
+  'finance:pnl': { purpose: 'Profit & Loss: income minus costs for a period. Did the company make money, and where? It opens by account group, with a total for each group; switch to Ledgers for a plain list of accounts.', steps: [
     { title: 'Read it', clicks: [
-      { do: 'Set the dates at the top.' },
+      { do: 'Set the dates in the bar at the bottom.' },
       { do: 'Click any line to see the entries behind it in the General Ledger.' },
+      { do: 'Click the arrow beside a group or a section to fold it and see only its total. Fold all and Open all do it for the whole statement.' },
       { do: 'Click Print to print or save as PDF.' },
+    ] },
+    { title: 'Put branches, departments or months side by side', clicks: [
+      { do: 'In the bar at the bottom, choose Columns: branch, department, project, cost centre, month, quarter or year. On a phone, tap Filters first.', see: 'One column for each, with a Total at the end. Amounts with no department, project or cost centre are in a column of their own, so the columns always add up.' },
+      { do: 'The choice stays when you open Balance Sheet, Trial Balance or Cash Flow. Those two lists of balances show the balance at the end of each month, quarter or year, so they have no Total for periods.' },
+      { do: 'Choose Total only to go back to one amount per line.' },
     ] },
   ], terms: ['Profit & Loss (P&L)', 'Gross margin'] },
   'finance:financial-statements': { purpose: 'All the financial statements on one page: Trial Balance, Profit & Loss, Balance Sheet, Cash Flow, Profit & Loss by Cost Centre and Budget vs Actual, as tabs under the title.', steps: [
-    { title: 'Read them', clicks: [{ do: 'Click a tab to switch statement. The dates you pick carry over to the next tab, and the branch follows the top bar.' }, { do: 'Click a line to see the entries behind it in the General Ledger. Preview, Print and Export, above the page, work on the tab you are on.' }] },
+    { title: 'Read them', clicks: [{ do: 'Click a tab to switch statement. The dates you pick carry over to the next tab, and the branch follows the top bar.' }, { do: 'Columns, in the bar at the bottom, puts branches, departments, projects, cost centres or periods side by side. Click a line to see the entries behind it in the General Ledger. Preview, Print and Export, above the page, work on the tab you are on.' }] },
   ], terms: ['Trial balance', 'Profit & Loss (P&L)', 'Balance sheet'] },
   'finance:balance-sheet': { purpose: 'What the company owns (assets) and owes (liabilities) on a date, and the owners\' share (equity). Switch Ledgers / Groups to see it by account group, with sub-group totals you can fold open.', steps: [
-    { title: 'Read it', clicks: [{ do: 'Choose the date. Click a line to see the entries behind it.' }] },
+    { title: 'Read it', clicks: [{ do: 'Choose the date. Click a line to see the entries behind it.' }, { do: 'Choose Columns to see branches, departments, projects or cost centres side by side, or the balances at the end of each month, quarter or year.' }] },
   ], terms: ['Balance sheet'] },
   'finance:trial-balance': { purpose: 'The closing balance of every account on a date. Your accountant uses it to check the books. Switch Ledgers / Groups to see it by account group, with sub-group totals you can fold open.', steps: [
-    { title: 'Use it', clicks: [{ do: 'Choose the date. Click Export and choose a format to send it to your accountant.' }] },
+    { title: 'Use it', clicks: [{ do: 'Choose the date. Click Export and choose a format to send it to your accountant.' }, { do: 'Choose Columns to see the net balance of every account per branch, department, project or cost centre, or at the end of each month, quarter or year.' }] },
   ], terms: ['Trial balance', 'Debit and credit'] },
   'finance:ledger': { purpose: 'Every entry to one account in date order, with the running balance.', steps: [
     { title: 'Look up an account', clicks: [{ do: 'Choose the account and the dates. Click a line to open the document that caused it.' }] },
@@ -1057,7 +1083,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     { title: 'One party at a time', clicks: [{ do: 'When creating a customer or supplier, fill in Opening balance in the same form. It posts in the same way.' }] },
   ], mistakes: ['Entering opening stock here: use Inventory › Opening Stock, so every item has a quantity and value.', 'Entering receivables on the 1200 account line: enter them as customer rows so they can be collected.'], flows: ['go-live'], terms: ['Opening balances'] },
   'finance:cash-flow': { purpose: 'Where the money in bank and cash came from and went: operating, investing and financing.', steps: [
-    { title: 'Read it', clicks: [{ do: 'Set the dates. Click a line to see the entries behind it.' }] },
+    { title: 'Read it', clicks: [{ do: 'Set the dates.' }, { do: 'Choose Columns for months, quarters or years side by side.', see: 'Each column starts with the cash the one before it ended with.' }] },
   ] },
   'finance:cost-centres': { purpose: 'Profit & Loss side by side for each branch, department, project or cost centre.', steps: [
     { title: 'Compare branches', clicks: [{ do: 'Click Branch, Department, Project or All cost centres, and set the dates.', see: 'One column for each. The columns always add up to the Total, and what has none is under No department, No project or No cost centre.' }, { do: 'Click Export, then Excel, to analyse it.' }] },

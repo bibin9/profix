@@ -757,6 +757,7 @@ export const LIBRARY: { area: string; module: ModuleId; reports: LibEntry[] }[] 
   { area: 'Buying', module: 'procurement', reports: [
     // 20 Dec, BR-111: every purchase document type on one page; the bill register (BR-45) and goods receipt register (BR-46) are its tabs
     { name: 'Purchase Register (all documents)', what: 'Every material request, RFQ, order, goods receipt, bill, return, landed cost and payment in a period, with where each came from and what followed, totalled by type.', target: { page: ['procurement', 'register'] } },
+    { name: 'Purchase Reports', erp: 'Purchases by supplier, purchases by item, purchases by buyer', what: 'Purchases by supplier, item and buyer, grouped with a total for each, and split by month, quarter, year or branch. Supplier bills less purchase returns.', target: { page: ['reports', 'purchase-reports'] } },
     { name: 'Supplier Last Rates', what: 'Last price each supplier charged for each item.', target: { page: ['procurement', 'last-rates'] } },
     { name: 'Supplier Scorecards', what: 'On-time, quality and price per supplier.', target: { page: ['procurement', 'scorecards'] } },
     { name: 'Goods Receipt Register', what: 'Each goods receipt with its orders, warehouse, quantities, batches and what is billed.', target: { page: ['procurement', 'grn-register'] } },

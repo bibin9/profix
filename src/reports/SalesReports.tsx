@@ -15,7 +15,7 @@ import { usePicturesShown, withPictureCol } from '../components/ItemPicture'
 import { Btn, PageHeader } from '../components/ui'
 import { SlideSide } from '../components/Slide'
 import { FiltersBtn, ReportFilters, useReportList } from '../components/ReportFilters'
-import { cx, downloadText, fmtAED, today } from '../lib/util'
+import { currencyCode, cx, downloadText, fmtAED, round2, today } from '../lib/util'
 import { downloadBytes } from '../lib/xlsx'
 import { MONTHS, builderLink, runSpec, sourceFor } from './reportBuilder'
 import { DrillPanel, drillOf, soleDoc, type Drill } from './DrillPanel'
@@ -26,10 +26,21 @@ import { usePageExport } from '../lib/exportActions'
 import { ReportViz } from './rx/ReportViz'
 import { RxEmpty } from './rx/RxEmpty'
 import { useOnReportBar } from '../lib/exportActions'
+import { GroupedFields, GroupedNarrow, GroupedTable, groupedFiles, shownFacts, useGrouped } from './grouped/GroupedReport'
+import { salesFacts } from './grouped/facts'
+import type { Dim, Fact } from './grouped/groupRows'
+import { costRestricted } from '../lib/costAccess'
 import { SalesProfitBtn, profitViewOf } from '../components/SalesProfitBtn'
 
 // 29 Dec: under the Report Library's own headings, in its order, so a report is found in the same place in both
 const LIST = sectionsOf(SALES_REPORTS, () => 'Selling')
+/** What a grouped report is narrowed by on top of the boxes every sales report has. */
+const MORE: Exclude<Dim, 'month' | 'quarter' | 'year'>[] = ['type', 'dept', 'country', 'branch']
+const part = (v: string | undefined, of: string) => !v?.trim() || of.toLowerCase().includes(v.trim().toLowerCase())
+/** An invoiced line as the report builder's own record of it, so charts and the list of invoices read both alike. */
+const asRow = (f: Fact): Row => ({ _id: f.id, _open: f.open, invoice: f.doc, date: f.date, month: f.date.slice(0, 7), year: f.date.slice(0, 4), transactionCode: f.channel === 'Point of sale' ? 'POS' : 'SI', customer: f.party, customerType: f.partyType, salesman: f.person, branch: f.branch, sku: f.sku, item: f.item,
+  brand: f.brand, department: f.itemDept, category: f.category, unit: f.uom, qty: f.qty, discount: f.discount, amount: f.net, vat: f.vat, totalWithVat: round2(f.net + f.vat), cost: f.cost ?? 0, margin: f.cost === null ? 0 : round2(f.net - f.cost), marginPct: f.cost !== null && f.net ? (f.net - f.cost) / f.net : 0 })
+const DRILL_SHOWS = ['qty', 'discount', 'amount', 'vat', 'totalWithVat']
 const firstOfYear = () => today().slice(0, 4) + '-01-01'
 
 export function SalesReportsPage() {
@@ -42,6 +53,18 @@ export function SalesReportsPage() {
   const lang = getLang()
   const out = useMemo(() => runSpec(idx, spec), [idx, spec, lang])
   const table = outTable(out, spec)
+  // 1 Jan: customer, item and salesman wise are grouped reports, with their amounts side by side and returns taken off
+  const grouped = !!def.grouped, g = useGrouped('sales', def.grouped ?? { by: 'party', then: '', split: '', show: 'sum' }), cost = !costRestricted(idx.data)
+  const facts = useMemo(() => grouped ? salesFacts(idx).filter(x => (!f.code || (x.channel === 'Point of sale') === (f.code === 'POS')) && part(f.docNo, x.doc) && part(f.customer, x.party) && part(f.salesman, x.person) && part(f.item, x.item) && part(f.department, x.itemDept) && part(f.category, x.category) && part(f.brand, x.brand)) : [], [idx, grouped, f])
+  const shown = shownFacts(facts, g, f.from, f.to)
+  const books = useMemo(() => idx.data.invoices.reduce((a, i) => i.date < a ? i.date : a, today()).slice(0, 4) + '-01-01', [idx])
+  const pick = (next: string) => {
+    const d = SALES_REPORTS.find(r => r.id === next)!
+    if (d.grouped) { g.put(d.grouped); g.clear() }
+    // the yearly summary opens on every year; the others keep the dates that were set
+    setF(x => d.allYears && x.from === firstOfYear() ? { ...x, from: books } : def.allYears && !d.allYears && x.from === books ? { ...x, from: firstOfYear() } : x)
+    setId(next)
+  }
   const src = sourceFor(idx, spec.source)!
   // 29 Dec: from a total to the invoices behind it
   const [drill, setDrill] = useState<Drill | null>(null)
@@ -56,9 +79,12 @@ export function SalesReportsPage() {
   const opts = (k: string) => [...new Set(runSpec(idx, { ...spec, conds: [], groupBy: '', thenBy: [], pivot: null, detail: false }).rows.map(r => String(r[k] ?? '')).filter(Boolean))].sort().slice(0, 300)
   const period = monthWise ? `${f.fromYear ?? years[0] ?? ''} to ${f.toYear ?? years.at(-1) ?? ''}${f.months?.length ? ', ' + f.months.map(m => MONTHS[m - 1]).join(' ') : ''}` : `${f.from ?? '…'} to ${f.to ?? '…'}`
   const file = `${def.name.replace(/[^a-z0-9]+/gi, '-')}-${today()}`
-  const xlsx = () => { downloadBytes(`${file}.xlsx`, tableXlsx(def.name, [`${idx.data.company.legalName} · ${def.name}${def.fixed || !spec.groupBy ? '' : f.detail ? ' (Detailed)' : ' (Summary)'}`, period, `Printed ${today()} · Values in AED`], table)); toast('ok', `Exported ${def.name} to Excel.`) }
-  const csv = () => { downloadText(`${file}.csv`, toCsv(table.cols, table.rows)); toast('ok', `Exported ${def.name} to CSV.`) }
-  const exportBtn = usePageExport({ own: table.rows.length ? { excel: xlsx, csv } : {}, allow: can('reports', 'export'), onBar: useOnReportBar(), testid: 'sr-export' })
+  const files = grouped ? groupedFiles(tr(def.name), file, [`${idx.data.company.legalName} · ${tr(def.name)}`, period, `Printed ${today()} · Values in ${currencyCode()}`], shown, g, cost) : null
+  const xlsx = () => { if (files) { files.excel(); toast('ok', `Exported ${def.name} to Excel.`); return }
+     downloadBytes(`${file}.xlsx`, tableXlsx(def.name, [`${idx.data.company.legalName} · ${def.name}${def.fixed || !spec.groupBy ? '' : f.detail ? ' (Detailed)' : ' (Summary)'}`, period, `Printed ${today()} · Values in AED`], table)); toast('ok', `Exported ${def.name} to Excel.`) }
+  const csv = () => { if (files) { files.csv(); toast('ok', `Exported ${def.name} to CSV.`); return }
+     downloadText(`${file}.csv`, toCsv(table.cols, table.rows)); toast('ok', `Exported ${def.name} to CSV.`) }
+  const exportBtn = usePageExport({ own: (grouped ? shown.length : table.rows.length) ? { excel: xlsx, csv } : {}, allow: can('reports', 'export'), onBar: useOnReportBar(), testid: 'sr-export' })
   const text = (k: keyof SalesFilters, label: string, field: string) => (
     <label className="field"><FieldLabel text={label} id={`report-filter:${k}`} help={filterHelp(label)} />
       <NameInput list={`sr-${k}`} value={String(f[k] ?? '')} onChange={e => set({ [k]: e.target.value })} data-testid={`sr-${k}`} placeholder="All" />
@@ -84,7 +110,7 @@ export function SalesReportsPage() {
               <div role="radiogroup" aria-label={tAria(a)}><ul className="sr-list">
                 {entries.map(r => (
                   <li key={r.id}><label className={cx('check', r.id === id && 'on')} title={tr(r.what)}>
-                    <input type="radio" name="sr-report" checked={r.id === id} onChange={() => { setId(r.id); side.picked() }} data-testid={`sr-${r.id}`} /> {tr(r.name)}</label></li>))}
+                    <input type="radio" name="sr-report" checked={r.id === id} onChange={() => { pick(r.id); side.picked() }} data-testid={`sr-${r.id}`} /> {tr(r.name)}</label></li>))}
               </ul></div>
             </div>))}
         </aside></SlideSide>
@@ -103,9 +129,9 @@ export function SalesReportsPage() {
             </> : <>
               <label className="field"><FieldLabel text="From" /><input type="date" value={f.from ?? ''} onChange={e => set({ from: e.target.value || undefined })} data-testid="sr-from" /></label>
               <label className="field"><FieldLabel text="To" /><input type="date" value={f.to ?? ''} onChange={e => set({ to: e.target.value || undefined })} data-testid="sr-to" /></label>
-              <DateSlicer from={f.from ?? ''} to={f.to ?? ''} onChange={(a, b) => set({ from: a || undefined, to: b || undefined })} /><FiltersBtn />
+              <DateSlicer from={f.from ?? ''} to={f.to ?? ''} onChange={(a, b) => set({ from: a || undefined, to: b || undefined })} />{grouped && <GroupedFields g={g} />}<FiltersBtn />
             </>}
-            {!def.fixed && def.spec.groupBy && <div className="sr-layout" data-rf={f.detail ? 1 : 0} role="radiogroup" aria-label={tAria('Layout')}>
+            {!def.fixed && !grouped && def.spec.groupBy && <div className="sr-layout" data-rf={f.detail ? 1 : 0} role="radiogroup" aria-label={tAria('Layout')}>
               <label className="check"><input type="radio" name="sr-layout" checked={!f.detail} onChange={() => set({ detail: false })} data-testid="sr-summary" /> {tr('Summary')}</label>
               <label className="check"><input type="radio" name="sr-layout" checked={!!f.detail} onChange={() => set({ detail: true })} data-testid="sr-detailed" /> {tr('Detailed')}</label>
             </div>}
@@ -114,22 +140,23 @@ export function SalesReportsPage() {
             {isTargets ? text('salesman', 'Salesman', 'salesman') : <>{text('docNo', 'Doc no', isSales ? 'invoice' : 'no')}
             {text('customer', 'Customer name', 'customer')}</>}
             {isSales && <>{text('salesman', 'Salesman', 'salesman')}{text('item', 'Item name', 'item')}{text('department', 'Department', 'department')}{text('category', 'Category', 'category')}{text('brand', 'Brand', 'brand')}</>}
+            {grouped && <GroupedNarrow g={g} facts={facts} dims={MORE} />}
           </div></ReportFilters>
           {src.newest && <NewestNote list={src.newest} held={new Set(out.rows.map(r => r._open?.id)).size} />}
           <div className="chips"><span className="chip">{tr(def.name)}</span><span className="chip">{period}</span>
-            <span className="chips-count" data-testid="sr-count">{countLine(tCount(out.rows.length, 'line', 'lines'), out.groups?.length)}</span>
-            {main && out.rows.length > 0 && <button type="button" className="link small drill-total" onClick={() => setDrill(drillOf(out, null, def.name, src.dateField))} title={tAria('See the documents behind this total')} data-testid="sr-total">{tAria('Total')} {tAria(main.label)}: <b>{fmtAED(out.totals[main.key] ?? 0)}</b></button>}</div>
-          {!monthWise && <ReportViz rows={out.rows} fields={sourceFor(idx, spec.source)?.fields ?? []} dateField={sourceFor(idx, spec.source)?.dateField} groupKey={spec.groupBy || undefined} testid="sr-viz" />}
-          <div className="card table-card" data-testid="sr-table">
+            <span className="chips-count" data-testid="sr-count">{grouped ? tCount(shown.length, 'line', 'lines') : countLine(tCount(out.rows.length, 'line', 'lines'), out.groups?.length)}</span>
+            {main && (grouped ? shown : out.rows).length > 0 && <button type="button" className="link small drill-total" onClick={() => setDrill(grouped ? { title: def.name, rows: shown.map(asRow) } : drillOf(out, null, def.name, src.dateField))} title={tAria('See the documents behind this total')} data-testid="sr-total">{tAria('Total')} {tAria(main.label)}: <b>{fmtAED(grouped ? round2(shown.reduce((a, x) => a + x.net, 0)) : out.totals[main.key] ?? 0)}</b></button>}</div>
+          {!monthWise && <ReportViz rows={grouped ? shown.map(asRow) : out.rows} fields={sourceFor(idx, spec.source)?.fields ?? []} dateField={sourceFor(idx, spec.source)?.dateField} groupKey={spec.groupBy || undefined} testid="sr-viz" />}
+          {grouped ? <div data-testid="sr-table"><GroupedTable g={g} facts={shown} cost={cost} name={def.name} drill={{ src, row: asRow, show: cost ? [...DRILL_SHOWS, 'margin'] : DRILL_SHOWS }} onClear={() => { g.clear(); setF({ from: def.allYears ? books : firstOfYear(), to: today(), code: '', detail: false }) }} /></div> : <div className="card table-card" data-testid="sr-table">
             <DataTable tools cols={withPictureCol(table.cols, table.kind === 'records' || table.kind === 'levels' ? table.rows : [], picsShown)} rows={table.rows} caption={def.name} highlight={table.bold}
               onRowClick={r => { if (opens(r)) { const d = drillOf(out, r, def.name, src.dateField), one = soleDoc(d); if (one) openDrawer(one); else setDrill(d) } else if (table.clickable(r) && r._open) openDrawer(r._open) }}
               empty={<RxEmpty title="No sales match" testid="sr-empty" action={<Btn onClick={() => setF(x => ({ from: firstOfYear(), to: today(), code: '', detail: x.detail }))} data-testid="sr-reset">Clear filters</Btn>}>{tr('Widen the dates or clear a filter.')}</RxEmpty>} />
-          </div>
-          {table.rows.some(opens) && <p className="small muted" data-testid="sr-drill-hint">{tAria('Click a line, or the total above, to see the invoices behind it.')}</p>}
-          <p className="small muted">{tr(def.what)} {tr('Customise opens it in the report builder, where you can add columns such as colour, size, substance or customer slab, and save it for the company.')}</p>
+          </div>}
+          {!grouped && table.rows.some(opens) && <p className="small muted" data-testid="sr-drill-hint">{tAria('Click a line, or the total above, to see the invoices behind it.')}</p>}
+          <p className="small muted">{grouped && shown.length > 0 && <span data-testid="sr-drill-hint">{tAria('Click a line, or the total above, to see the invoices behind it.')} {tr('Returns are taken off. Gross profit counts only what has been costed.')} </span>}{tr(def.what)} {tr('Customise opens it in the report builder, where you can add columns such as colour, size, substance or customer slab, and save it for the company.')}</p>
         </section>
       </div>
-      {drill && <DrillPanel of={drill} src={src} show={table.kind === 'pivot' ? [def.spec.pivot!.measure] : spec.columns} onClose={() => setDrill(null)} />}
+      {drill && <DrillPanel of={drill} src={src} show={grouped ? DRILL_SHOWS : table.kind === 'pivot' ? [def.spec.pivot!.measure] : spec.columns} onClose={() => setDrill(null)} />}
     </div>
   )
 }
