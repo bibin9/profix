@@ -59,6 +59,9 @@ test('a phone: Clear is beside Filters while the filters are closed, fits, and w
     await check(page, r, bad)
     if (!await bar(page).locator('.rf').evaluate(e => e.classList.contains('rf-open'))) await bar(page).locator('.rf-btn').click()
     if (!await change(page)) { bad.push(`${r}: nothing to change`); continue }
+    const two = await bar(page).locator('input[type=date]').locator('visible=true').evaluateAll(es => es.map(e => Math.round(e.getBoundingClientRect().y))), btn = (await bar(page).locator('.rf-btn').boundingBox())!
+    if (two.length > 1 && two[0] !== two[1]) bad.push(`${r}: From and To are on different lines`); if (two[0]! < btn.y + btn.height) bad.push(`${r}: the dates stand beside Filters`)
+    await shot(page, `open-phone-${r.replace('/', '-')}`)
     await bar(page).locator('.rf-btn').click()
     const b = await clear(page).boundingBox(), f = (await bar(page).locator('.rf-btn').boundingBox())!
     if (!b) { bad.push(`${r}: no Clear while closed`); continue }

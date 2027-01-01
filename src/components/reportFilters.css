@@ -60,6 +60,8 @@
 .rf-clear { align-self: center; flex: 0 0 auto; white-space: nowrap; color: var(--red); }
 @media (max-width: 760px) {
   .rf :has(> .rf-clear) { display: flex; flex-wrap: wrap; gap: 8px; } .rf :has(> .rf-clear) > .rf-btn { flex: 1 1 0; }
+  /* open: the two fill a line of their own, so From and To stay side by side under them */
+  .rf.rf-open :has(> .rf-clear) > .rf-btn { flex-basis: 60%; }
   .rf-clear { min-height: 44px; } .rf.rf-open .rf-clear { order: -1; }
 }
 @media (min-width: 761px) and (max-width: 1500px) { :is(.sr-filters > .rf-clear, .rf .seg:has(~ .rf-btn) ~ .rf-clear) > span { display: none; } }
