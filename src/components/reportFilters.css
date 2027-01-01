@@ -1,6 +1,6 @@
 /* A report's dates, its Filters button and what the button opens (ReportFilters.tsx) */
 .rf { min-width: 0; }
-.rf:not(.rf-open) .rf-btn ~ :not(.seg[data-dflt]), .rf:not(.rf-open) .mis-filter-more { display: none !important; }
+.rf:not(.rf-open) .rf-btn ~ :not(.seg[data-dflt], .rf-clear), .rf:not(.rf-open) .mis-filter-more { display: none !important; }
 /* Summary or By line stays in reach beside Filters; on a phone it is behind the one button with the rest */
 @media (max-width: 760px) { .rf:not(.rf-open) .rf-btn ~ .seg[data-dflt] { display: none !important; } }
 @media (min-width: 761px) { .rf .rf-btn ~ .seg[data-dflt] { align-self: center; } .rf .rf-btn ~ .seg[data-dflt] > button { min-height: 28px; padding-block: 3px; } }
@@ -12,7 +12,7 @@
 .rf-side { margin-block-end: 8px; }
 .rf > .toolbar, .rf > .card { margin-block-end: 10px; }
 .rf > .toolbar { align-items: flex-end; }
-@media (max-width: 760px) { .ds-bar > :is(.rf-btn, .rf-branch) { order: 2; } .rf-btn { min-height: 44px; flex: 1 1 100%; justify-content: center; } .rf-side { min-height: 44px; } .rf .rf-break { display: none; } }
+@media (max-width: 760px) { .ds-bar > :is(.rf-btn, .rf-clear, .rf-branch) { order: 2; } .rf-btn { min-height: 44px; flex: 1 1 100%; justify-content: center; } .rf-side { min-height: 44px; } .rf .rf-break { display: none; } }
 @media print { .rf-btn, .rf-side { display: none !important; } }
 /* the list of reports is away: the report has its room, and ☰ in the bar brings the list back */
 .rb.list-away, .soa-layout.list-away, .mis-work.list-away { grid-template-columns: minmax(0, 1fr) !important; }
@@ -46,8 +46,8 @@
   .rf-line { flex-wrap: nowrap; margin-block-end: 8px; } .rf-line:has(> .rf-open) { flex-wrap: wrap; }
   .rf-line > .rf { flex: 1 1 0; min-width: 0; } .rf-line:has(> .rf-open) > .rf { flex: 1 1 100%; }
   .rf:not(.rf-open) > :is(.toolbar, .card, .mis-filters) { margin: 0 !important; padding: 0 !important; border: 0; border-radius: 0; background: none; box-shadow: none; }
-  .rf:not(.rf-open) > * > :not(.rf-btn, .balance-chip, .mis-filter-row, [role=tablist]), .rf:not(.rf-open) .mis-filter-row > :not(.rf-btn, .balance-chip) { display: none !important; }
-  .rf:not(.rf-open) > :not(:has(.rf-btn)), .rf:not(.rf-open) > :has(.rf-btn) > :not(:has(.rf-btn), .rf-btn, .balance-chip, [role=tablist]) { display: none !important; }
+  .rf:not(.rf-open) > * > :not(.rf-btn, .rf-clear, .balance-chip, .mis-filter-row, [role=tablist]), .rf:not(.rf-open) .mis-filter-row > :not(.rf-btn, .rf-clear, .balance-chip) { display: none !important; }
+  .rf:not(.rf-open) > :not(:has(.rf-btn)), .rf:not(.rf-open) > :has(.rf-btn) > :not(:has(.rf-btn), .rf-btn, .rf-clear, .balance-chip, [role=tablist]) { display: none !important; }
   .rf .rf-btn, .rf .rf-btn[hidden] { display: inline-flex; flex: 1 1 100%; min-width: 0; max-width: 100%; min-height: 44px; }
   .rf.rf-open .rf-btn { order: -1; }
   .rf-open > .mis-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 12px; } .rf-open .mis-filter-row { display: contents; }
@@ -56,3 +56,13 @@
   /* the tabs that pick the report (Sales Performance) stay in reach, in a row that scrolls */
   .rf > .toolbar > .seg[role=tablist] { flex: 1 1 100%; flex-wrap: nowrap; overflow-x: auto; } .rf > .toolbar > .seg[role=tablist] > button { flex: 0 0 auto; white-space: nowrap; }
 }
+/* Clear: beside Filters, only while something is narrowed. On a phone it is the cross at the end of the one button */
+.rf-clear { align-self: center; flex: 0 0 auto; white-space: nowrap; color: var(--red); }
+@media (max-width: 760px) {
+  .rf :has(> .rf-clear) { display: flex; flex-wrap: wrap; gap: 8px; } .rf :has(> .rf-clear) > .rf-btn { flex: 1 1 0; }
+  /* open: the two fill a line of their own, so From and To stay side by side under them */
+  .rf.rf-open :has(> .rf-clear) > .rf-btn { flex-basis: 60%; }
+  .rf-clear { min-height: 44px; } .rf.rf-open .rf-clear { order: -1; }
+}
+@media (min-width: 761px) and (max-width: 1400px) { :is(.sr-filters > .rf-clear, .rf .seg:has(~ .rf-btn) ~ .rf-clear) > span { display: none; } }
+@media print { .rf-clear { display: none !important; } }

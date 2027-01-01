@@ -146,7 +146,7 @@ export function CashVatPage() {
       <PageHeader title="Cash Purchases & VAT"
         subtitle={<span className="muted">{t('From 1 Jan 2027 the VAT on a purchase paid in cash may not be reclaimable when the purchase is over AED 100,000, or once cash purchases pass AED 1,000,000 in any 12 months in a row. This shows where you stand. Subject to FTA guidance.')}</span>}
         actions={<>{can('settings', 'create') && <Btn onClick={() => setSettingsOpen(true)} data-testid="cv-settings">{t('Settings')}</Btn>}{exportBtn}</>} />
-      <ReportFilters testid="cashvat-rf"><div className="toolbar slim">
+      <ReportFilters testid="cashvat-rf" clear={{ to: [today()], go: () => { setTo(today()); setShow('all'); setPicked([]) } }}><div className="toolbar slim">
         <label className="tf"><span>{t('12 months to')}</span><input type="date" value={to} onChange={e => setTo(e.target.value || today())} data-testid="cv-to" /></label>
         <FiltersBtn />
         <div className="seg" role="tablist">{([['all', 'All bills'], ['cash', 'Cash'], ['flagged', 'Needs a look'], ['unknown', 'How paid not known']] as const).map(([k, l]) =>

@@ -102,7 +102,7 @@ ${rows.map(x => `<tr><td>${fmtDate(String(x.date))}</td><td>${x.kind}</td><td>${
 <p>Realised ${fmtAED(n(r.realised))} · Unrealised ${fmtAED(n(r.unrealised))} · <b>Net ${fmtAED(n(r.net))}</b></p></body></html>`, 'fx-gain-loss') }
   return (
     <Section title="Exchange gain and loss report">
-      <ReportFilters testid="fxr-bar"><div className="toolbar slim">
+      <ReportFilters testid="fxr-bar" clear={{ to: [`${t.slice(0, 4)}-01-01`, t], go: () => { setFrom(`${t.slice(0, 4)}-01-01`); setTo(t); setCur('') } }}><div className="toolbar slim">
         <label className="tf"><span>{tx('From')}</span><input type="date" value={from} onChange={e => setFrom(e.target.value)} data-testid="fxr-from" /></label>
         <label className="tf"><span>{tx('To')}</span><input type="date" value={to} onChange={e => setTo(e.target.value)} data-testid="fxr-to" /></label>
         <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} />

@@ -17,7 +17,7 @@ export interface ScreenHelp { purpose: string; steps: { title: string; clicks: C
 const reportSteps = (extra: Click[] = []): ScreenHelp['steps'] => [
   { title: 'Read the report', clicks: [
     { do: 'Set the date range or "as of" date in the row above the report, if the report has one. On a phone, tap Filters first.' },
-    { do: 'Click Filters, beside the dates, for everything else you can narrow the report by. Click it again to close them.', see: 'The button shows how many are in use, such as Filters (2). They stay set while closed.' },
+    { do: 'Click Filters, beside the dates, for everything else you can narrow the report by. Click it again to close them.', see: 'The button shows how many are in use, such as Filters (2). They stay set while closed. Clear, beside Filters, takes them all off and puts the first dates back.' },
     { do: 'Under Filters, choose Branch and Warehouse for one location. Period has quick ranges; choose Custom dates for any From and To.' },
     { do: 'Click a column heading to sort by it. Click a code (such as LED-12 or INV-0005) to open that record.' },
     ...extra,
@@ -323,7 +323,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
       { do: 'Click a folder, such as Sales, to open it, then click a report.', see: 'The report takes the page and the folders step aside. The menus stay.' },
       { do: 'Or type in Search reports, for example overdue or margin.', see: 'Every report that matches, whatever its folder.' },
       { do: 'Click Reports, beside the title, to bring the folders back and pick another.' },
-      { do: 'Click Filters, beside the dates, for everything else you can narrow the report by. Click it again to close them.', see: 'The button shows how many are in use, such as Filters (2). They stay set while closed.' },
+      { do: 'Click Filters, beside the dates, for everything else you can narrow the report by. Click it again to close them.', see: 'The button shows how many are in use, such as Filters (2). They stay set while closed. Clear, beside Filters, takes them all off and puts the first dates back.' },
       { do: 'On a sales report, such as Item Wise or Salesman Reports, click Sales Profitability beside Preview.', see: 'Gross profit and margin % for the same dates, on the same page. Back returns to the report. Only roles that may see cost have the button.' },
     ] },
     { title: 'Preview and export', clicks: [
@@ -367,7 +367,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   'reports:profitability': { purpose: 'Every profitability report in one workspace: profit and loss, branch, item, category, brand, customer, salesperson, channel, invoice, discount, returns, below-cost sales, project, inventory economics, concentration, margin erosion, the profit bridge and what-if scenarios.', steps: [
     { title: 'Pick a report and a period', clicks: [
       { do: 'Click Reports, at the start of the bar, and choose one (on a phone, from the Report list).' },
-      { do: 'Set the dates. Click Filters for Period, Compare with, branch, customer, salesperson, category, brand, item, channel or customer type.', see: 'Every filter in use is shown as a chip; Reset filters clears them.' },
+      { do: 'Set the dates. Click Filters for Period, Compare with, branch, customer, salesperson, category, brand, item, channel or customer type.', see: 'Every filter in use is shown as a chip. Clear, beside Filters, takes them all off and puts the first dates back.' },
     ] },
     { title: 'Drill down', clicks: [
       { do: 'Click a bar or a row.', see: 'The invoice lines behind it, with the filter kept. Back returns to the report you came from.' },

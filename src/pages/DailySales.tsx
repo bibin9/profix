@@ -33,7 +33,7 @@ export function DailySalesPage() {
   return (
     <div>
       <PageHeader title="Daily Sales & Collection" subtitle={<><ScopeBadge /> <span className="muted">{tf('What was sold and what money came in, for {day}. Cash and credit sales apart; collections by salesman and by the account the money went into.', { day })}{mineOnly ? ` ${t('You see your own sales.')}` : ''}</span></>} />
-      <ReportFilters testid="ds-bar"><div className="toolbar slim ds-bar">
+      <ReportFilters testid="ds-bar" clear={{ to: [today(), today()], go: () => { setFrom(today()); setTo(today()) } }}><div className="toolbar slim ds-bar">
           <button className="btn" onClick={() => shift(-1)} data-testid="ds-prev" aria-label={tAttr('Previous day')}>‹</button>
           <label className="tf"><span>{tAttr('From')}</span><input type="date" value={from} max={to} onChange={e => setFrom(e.target.value)} data-testid="ds-from" aria-label={tAttr('From')} /></label>
           <label className="tf"><span>{tAttr('To')}</span><input type="date" value={to} min={from} onChange={e => setTo(e.target.value)} data-testid="ds-to" aria-label={tAttr('To')} /></label>
@@ -113,7 +113,7 @@ export function PendingDeliveriesPage() {
   return (
     <div>
       <PageHeader title="Pending Deliveries" subtitle={<><ScopeBadge /> <span className="muted">{t('Every confirmed sales order line whose goods have not all gone out yet, oldest first, with the stock on hand in the order\'s warehouse. Click a line to open the order and deliver it.')}</span></>} />
-      <ReportFilters testid="pd-bar"><div className="toolbar slim">
+      <ReportFilters testid="pd-bar" clear={{ on: !!(from || to || customer) || undefined, go: () => { setFrom(''); setTo(''); setCustomer(''); setShow('all') } }}><div className="toolbar slim">
           <DateSpan from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} testid="pd" />
           <FiltersBtn /><BranchFilter />
           <label className="tf mis-f"><span>{t('Customer')}</span><WrapSelect value={customer} onChange={e => setCustomer(e.target.value)} aria-label={tAttr('Customer')} data-testid="pd-customer" data-rec-kind="customer"><option value="">{t('All customers')}</option>{custs.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</WrapSelect></label>

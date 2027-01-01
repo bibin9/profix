@@ -163,7 +163,7 @@ test('Audit Log: All rows really shows them all, and a user is found by name', a
   await expect(rows).toHaveCount(50)
   await page.getByTestId('grid-next').click(); await expect(page.getByTestId('grid-pager')).toContainText('51–100')
   await page.getByTestId('grid-size').selectOption('0'); await expect(rows).toHaveCount(total, { timeout: 30_000 })
-  await page.getByTestId('audit-clear').click(); await page.getByTestId('grid-size').selectOption('50').catch(() => undefined)
+  await page.getByTestId('audit-bar-clear').click(); await page.getByTestId('grid-size').selectOption('50').catch(() => undefined)
   await page.getByTestId('audit-search').fill('Falcon 1199'); await expect(rows).toHaveCount(1); await shot(page, 'audit-log')
   sql(`INSERT INTO audit_log(company_id,user_id,action,entity,entity_id,after) VALUES ('marwa','layla','update','user','vu42','{"active":true}')`)
   await page.getByTestId('audit-search').fill('Volume User 42'); await expect(rows).toHaveCount(1)

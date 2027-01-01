@@ -73,7 +73,7 @@ function GroupRows({ nodes, mode, closed, toggle, onGroup, onAccount, onAddSub, 
 }
 /** Ledgers / Groups switch shown on the statements. */
 function ViewSwitch({ view, setView }: { view: 'ledgers' | 'groups'; setView: (v: 'ledgers' | 'groups') => void }) {
-  return <div className="seg" role="tablist" aria-label={tAttr('Show by')}>{([['ledgers', 'Ledgers'], ['groups', 'Groups']] as const).map(([v, l]) => <button key={v} role="tab" aria-selected={view === v} className={view === v ? 'on' : ''} onClick={() => setView(v)} data-testid={`view-${v}`}>{tr(l)}</button>)}</div>
+  return <div className="seg" role="tablist" data-rf="0" aria-label={tAttr('Show by')}>{([['ledgers', 'Ledgers'], ['groups', 'Groups']] as const).map(([v, l]) => <button key={v} role="tab" aria-selected={view === v} className={view === v ? 'on' : ''} onClick={() => setView(v)} data-testid={`view-${v}`}>{tr(l)}</button>)}</div>
 }
 /** One part of a statement: a section with its accounts (by ledger or by group) and its total, or a single line. */
 type Part = { title: string; types: Account['type'][]; roots?: string[]; of: (a: Account) => boolean; total: number[]; totalLabel: string; strong?: boolean; /** lines of the statement that are not an account */ extra?: { code: string; name: string; v: number[] }[] } | { line: string; v: number[] }
@@ -143,7 +143,7 @@ function usePeriod(initial: Preset = 'ytd', share = false, /** what the page is 
   useShareDates(share ? { preset, from: range[0], to: range[1] } : {})
   const choose = (p: Preset) => { setPreset(p); if (p !== 'custom') setRange(presetRange(p, t)) }
   const bar = (
-    <ReportFilters testid="fin-bar"><div className="toolbar slim period-bar" role="search" aria-label={tAttr('Period')}>
+    <ReportFilters testid="fin-bar" clear={{ to: presetRange(initial, t), go: () => choose(initial) }}><div className="toolbar slim period-bar" role="search" aria-label={tAttr('Period')}>
       {lead}
       <label className="tf"><span>{tr('From')}</span><input type="date" value={range[0]} onChange={e => { setPreset('custom'); setRange([e.target.value, range[1]]) }} /></label>
       <label className="tf"><span>{tr('To')}</span><input type="date" value={range[1]} onChange={e => { setPreset('custom'); setRange([range[0], e.target.value]) }} /></label>
@@ -224,7 +224,7 @@ export function BalanceSheetPage() {
   return (
     <div>
       <PageHeader title="Balance Sheet" subtitle={<span className="muted">{tf('As of {date}', { date: fmtDate(asOf) })}<BranchNote /></span>} />
-      <ReportFilters testid="bs-bar"><div className="toolbar slim"><label className="tf"><span>{tr('As of')}</span><input type="date" value={asOf} onChange={e => setAsOf(e.target.value || today())} /></label>
+      <ReportFilters testid="bs-bar" clear={{ to: [today()], go: () => setAsOf(today()) }}><div className="toolbar slim"><label className="tf"><span>{tr('As of')}</span><input type="date" value={asOf} onChange={e => setAsOf(e.target.value || today())} /></label>
       <DateSlicer from={asOf} onChange={setAsOf} />
         <span className={cx('balance-chip', b.balanced ? 'ok' : 'bad')} data-testid="bs-check">{b.balanced ? <><CheckCircle2 size={15} /> {tr('Assets = Liabilities + Equity')}</> : <><AlertTriangle size={15} /> {tr('Out of balance')}</>}</span>{box}<FiltersBtn /><ViewSwitch view={view} setView={setView} /><BranchFilter /></div></ReportFilters>
       <div className="two-col">
@@ -271,7 +271,7 @@ export function TrialBalancePage() {
     <div>
       <PageHeader title="Trial Balance" subtitle={<span className="muted">{tf('Closing balance of every account as of {date}', { date: fmtDate(asOf) })}<BranchNote /></span>}
         actions={exportBtn} />
-      <ReportFilters testid="tb-bar"><div className="toolbar slim"><label className="tf"><span>{tr('As of')}</span><input type="date" value={asOf} onChange={e => setAsOf(e.target.value || today())} /></label>
+      <ReportFilters testid="tb-bar" clear={{ to: [today()], go: () => setAsOf(today()) }}><div className="toolbar slim"><label className="tf"><span>{tr('As of')}</span><input type="date" value={asOf} onChange={e => setAsOf(e.target.value || today())} /></label>
       <DateSlicer from={asOf} onChange={setAsOf} />
         <span className={cx('balance-chip', tb.balanced ? 'ok' : 'bad')} data-testid="tb-check">{tb.balanced ? <><CheckCircle2 size={15} /> {tf('Debits equal credits · {dr}', { dr: fmtAED(tb.dr) })}</> : <><AlertTriangle size={15} /> {tf('Difference {cr}', { cr: fmtAED(tb.dr - tb.cr) })}</>}</span>{box}<FiltersBtn /><ViewSwitch view={view} setView={setView} /><DensityToggle /><BranchFilter /></div></ReportFilters>
       {side.length > 0 ? <div className="card table-card">{foldBar}<Statement testid="tb-columns" name={tr('Trial Balance')} view={view} at={lookUp(all)} cols={side} ends={ends} folds={folds} show={n => `${fmtNum(Math.abs(n))} ${n >= 0 ? 'Dr' : 'Cr'}`} parts={[

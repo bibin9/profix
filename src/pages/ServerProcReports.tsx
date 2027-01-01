@@ -16,7 +16,7 @@ import { DataTable, type Row } from '../components/DataTable'
 import { Btn, PageHeader, Section, EmptyState, Badge } from '../components/ui'
 import { Kpi } from '../components/Kpi'
 import { AgeBucketPicker } from '../components/AgeBucketPicker'
-import { boundsOf, isStd, keepBounds, lastBounds, overdueIndex, overdueLabels } from '../lib/ageBuckets'
+import { boundsKey, boundsOf, isStd, keepBounds, lastBounds, overdueIndex, overdueLabels, STD_BOUNDS } from '../lib/ageBuckets'
 import { addDays, csvEscape, downloadText, fmtAED, fmtAEDShort, fmtDate, today } from '../lib/util'
 import { groupedBy } from '../lib/reportGroups'
 import type { ShareReport } from '../lib/share'
@@ -93,7 +93,7 @@ export function ServerPayablesAgeingPage() {
     <div data-testid="payables-ageing">
       <PageHeader title="Payables Ageing" subtitle={<span className="muted">What the company owes each supplier on a date, by how long past the due date. Click a supplier to see the bills behind the figure; click a bill to open it.</span>}
         actions={exportBtn} />
-      <ReportFilters testid="pa-bar"><div className="toolbar slim">
+      <ReportFilters testid="pa-bar" clear={{ to: [today()], go: () => { setAsOf(today()); setSup(''); setBranch(''); setCur(''); setBucket(''); setDrill(null); keepBounds('ap', boundsKey(STD_BOUNDS)); setAgeing(boundsKey(STD_BOUNDS)) }, on: asOf !== today() || !!(sup || branch || cur || bucket) || !isStd(ageing) }}><div className="toolbar slim">
         <label className="tf"><span>{tx('As of')}</span><input type="date" value={asOf} max={today()} onChange={e => setAsOf(e.target.value || today())} data-testid="pa-asof" /></label>
         <DateSlicer from={asOf} onChange={setAsOf} /><FiltersBtn />
         <PartyFilters sup={sup} setSup={v => { setSup(v); setDrill(null) }} branch={branch} setBranch={setBranch} cur={cur} setCur={setCur} />
@@ -166,7 +166,7 @@ export function ServerPayablesDuePage() {
     <div data-testid="payables-due">
       <PageHeader title="Payables Due" subtitle={<span className="muted">Supplier bills to pay: due today and overdue on a date, grouped by supplier with subtotals, ready to print, save as PDF or export.</span>}
         actions={exportBtn} />
-      <ReportFilters testid="pd-bar"><div className="toolbar slim">
+      <ReportFilters testid="pd-bar" clear={{ to: [today()], go: () => { setAsOf(today()); setSup(''); setBranch(''); setShow('due') } }}><div className="toolbar slim">
         <label className="tf"><span>{tx('As of')}</span><input type="date" value={asOf} max={today()} onChange={e => setAsOf(e.target.value || today())} data-testid="pd-asof" /></label>
         <DateSlicer from={asOf} onChange={setAsOf} /><FiltersBtn />
         <div className="seg" role="tablist">{([['due', 'Due and overdue'], ['overdue', 'Overdue only'], ['all', 'All open']] as const).map(([k, l]) => <button key={k} role="tab" aria-selected={show === k} className={show === k ? 'on' : ''} onClick={() => setShow(k)} data-testid={`pd-${k}`}>{tx(l)}</button>)}</div>
@@ -208,7 +208,7 @@ export function ServerPurchaseRegisterPage() {
     <div data-testid="purchase-register">
       <PageHeader title="Purchase Register" subtitle={<span className="muted">Every supplier bill in the period with its order and goods receipt, gross, discounts, net, VAT and total; purchase returns are shown negative. Click a row to open the document.</span>}
         actions={exportBtn} />
-      <ReportFilters testid="preg-bar"><div className="toolbar slim">
+      <ReportFilters testid="preg-bar" clear={{ to: [addDays(today(), -30), today()], go: () => { setFrom(addDays(today(), -30)); setTo(today()); setSup(''); setBranch(''); setCur(''); setStatus(''); setReturns('include'); setInvoice(''); setSku(''); setDetail(true) } }}><div className="toolbar slim">
         <label className="tf"><span>{tx('From')}</span><input type="date" value={from} onChange={e => setFrom(e.target.value || from)} data-testid="preg-from" /></label>
         <label className="tf"><span>{tx('To')}</span><input type="date" value={to} onChange={e => setTo(e.target.value || to)} data-testid="preg-to" /></label>
         <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} /><FiltersBtn />
@@ -264,7 +264,7 @@ export function ServerGrnRegisterPage() {
     <div data-testid="grn-register">
       <PageHeader title="Goods Receipt Register" subtitle={<span className="muted">Every goods receipt in the period with the supplier's delivery note, the orders it received, where the goods went, and how much is billed. Goods received and not billed are shown apart from payables.</span>}
         actions={exportBtn} />
-      <ReportFilters testid="greg-bar"><div className="toolbar slim">
+      <ReportFilters testid="greg-bar" clear={{ to: [addDays(today(), -30), today()], go: () => { setFrom(addDays(today(), -30)); setTo(today()); setSup(''); setBranch(''); setWh(''); setBilling(''); setGrn(''); setBatch(''); setSku(''); setDetail(true) } }}><div className="toolbar slim">
         <label className="tf"><span>{tx('From')}</span><input type="date" value={from} onChange={e => setFrom(e.target.value || from)} data-testid="greg-from" /></label>
         <label className="tf"><span>{tx('To')}</span><input type="date" value={to} onChange={e => setTo(e.target.value || to)} data-testid="greg-to" /></label>
         <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} /><FiltersBtn />

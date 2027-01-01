@@ -109,10 +109,10 @@ test('Executive MIS: period and balances, comparison, charts with a table, drill
   await page.evaluate(() => window.scrollTo(0, 0))
   await shot(page, 'mis-13-executive-empty-period')
   await page.getByTestId('mis-preset').selectOption('ytd')
-  // one branch: the chip appears and Reset filters brings all branches back
+  // one branch: the chip appears and Clear brings all branches back
   await page.getByTestId('branch-select').selectOption('BR-AUH') // one branch picker per page, at the top (UX review 11 Dec, problem 9)
   await expect(page.locator('.mis-chips')).toContainText('Branch: Abu Dhabi')
-  await page.getByTestId('mis-reset').click()
+  await page.getByTestId('mis-bar-clear').click()
   await expect(page.locator('.mis-chips')).toContainText('Branch: All branches')
   // drill-down from a balance card
   await page.getByTestId('exec-ar').click()
