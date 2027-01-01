@@ -58,6 +58,7 @@ export function PurchaseReportsPage() {
     if (d.allYears && from === firstOfYear()) setFrom(books); else if (def.allYears && !d.allYears && from === books) setFrom(firstOfYear())
     setId(next); side.picked()
   }
+  const start = [def.allYears ? books : firstOfYear(), today()], clear = () => { g.clear(); setFrom(start[0]!); setTo(start[1]!) }
   const [drill, setDrill] = useState<Drill | null>(null)
   const period = `${from || '…'} to ${to || '…'}`, net = round2(shown.reduce((a, f) => a + f.net, 0)), title = `${tr('Purchases')}: ${tr(def.name)}`
   const files = groupedFiles(tr(def.name), `Purchases-${def.name.replace(/[^a-z0-9]+/gi, '-')}-${today()}`, [`${idx.data.company.legalName} · ${title}`, period, `Printed ${today()} · Values in ${currencyCode()}`], shown, g, false)
@@ -71,7 +72,7 @@ export function PurchaseReportsPage() {
           {PURCHASE_REPORTS.map(r => <li key={r.id}><label className={cx('check', r.id === id && 'on')} title={tr(r.what)}><input type="radio" name="pur-report" checked={r.id === id} onChange={() => pick(r.id)} data-testid={`pur-${r.id}`} /> {tr(r.name)}</label></li>)}
         </ul></div></div></aside></SlideSide>
       <section className="rb-main">
-        <ReportFilters testid="pur-bar" side={side} sideTestid="pur-list"><div className="card sr-filters" data-testid="pur-filters">
+        <ReportFilters testid="pur-bar" clear={{ to: start, go: clear }} side={side} sideTestid="pur-list"><div className="card sr-filters" data-testid="pur-filters">
           <label className="field"><FieldLabel text="From" /><input type="date" value={from} onChange={e => setFrom(e.target.value)} data-testid="pur-from" /></label>
           <label className="field"><FieldLabel text="To" /><input type="date" value={to} onChange={e => setTo(e.target.value)} data-testid="pur-to" /></label>
           <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} /><GroupedFields g={g} /><FiltersBtn />
@@ -80,7 +81,7 @@ export function PurchaseReportsPage() {
         <HeadEnd><div className="chips"><span className="chip">{tr(def.name)}</span><span className="chip chip-when">{period}</span><span className="chips-count">{tCount(shown.length, 'line', 'lines')}</span>
           {shown.length > 0 && <button type="button" className="link small drill-total" onClick={() => setDrill({ title: def.name, rows: shown.map(asRow) })} title={tAria('See the documents behind this total')} data-testid="pur-total">{tr('Total')} {tr('Amount')}: <b>{fmtAED(net)}</b></button>}</div></HeadEnd>
         {got.err ? <p className="field-error" role="alert" data-testid="pur-error">{tr(got.err)}</p>
-          : <GroupedTable g={g} facts={shown} cost={false} name={def.name} loading={loading} drill={{ src: SRC, row: asRow, show: SHOWS }} onClear={() => { g.clear(); setFrom(def.allYears ? books : firstOfYear()); setTo(today()) }} />}
+          : <GroupedTable g={g} facts={shown} cost={false} name={def.name} loading={loading} drill={{ src: SRC, row: asRow, show: SHOWS }} onClear={clear} />}
         {shown.length > 0 && <ReportViz rows={shown.map(asRow)} fields={SRC.fields} dateField="date" groupKey={KEY[g.layout.by]} testid="pur-viz" />}
         <p className="small muted rep-about">{tr(def.what)} {tr('Purchase returns are taken off. The buyer is the person who made the purchase order, or who entered the bill when there was none. Opening balances are not purchases and are left out.')}</p>
       </section>

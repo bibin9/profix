@@ -106,12 +106,12 @@ function DemoStatementsPage() {
           {mail && <a className={cx('btn btn-primary', !party.email && 'btn-denied')} href={mail.href} data-testid="soa-email" onClick={e => { if (!can('finance', 'export')) e.preventDefault() }}><Mail size={16} /> {tf('Email to {contact}', { contact: party.contact })}</a>}
           {mayWa && !bar && <WhatsAppButton perm={['finance', 'export']} testid="soa-wa" draft={waDraft} pdf={waPdf} />}</> : undefined} />
       {wa && mayWa && <WhatsAppSend draft={waDraft()} pdf={waPdf} onClose={() => setWa(false)} />}
-      <ReportFilters testid="soa-filters" side={accounts} sideLabel="Open balances" sideTestid="soa-list"><div className="toolbar slim">
+      <ReportFilters testid="soa-filters" clear={{ to: [fiscalYear(idx.data, t).from, t], on: !!picked && picked !== boundsKey(companyPaper(idx.data.company).ageing), go: () => { setPicked(null); setFrom(fiscalYear(idx.data, t).from); setTo(t) } }} side={accounts} sideLabel="Open balances" sideTestid="soa-list"><div className="toolbar slim">
         <label className="tf"><span>{tr(kind === 'customer' ? 'Customer' : 'Supplier')}</span><WrapSelect value={cur} onChange={e => setPid(e.target.value)} data-testid="soa-party" data-rec-kind={kind}>{parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</WrapSelect></label>
         <label className="tf"><span>{tr('From')}</span><input type="date" value={from} onChange={e => setFrom(e.target.value)} data-testid="soa-from" /></label>
         <label className="tf"><span>{tr('To')}</span><input type="date" value={to} onChange={e => setTo(e.target.value)} /></label>
         <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} /><FiltersBtn />
-        <div className="seg" role="tablist">{(['customer', 'supplier'] as const).map(o => <button key={o} role="tab" aria-selected={kind === o} className={kind === o ? 'on' : ''} onClick={() => { setKind(o); setPid('') }}>{tr(o === 'customer' ? 'Customers' : 'Suppliers')}</button>)}</div>
+        <div className="seg" role="tablist" data-rf="0">{(['customer', 'supplier'] as const).map(o => <button key={o} role="tab" aria-selected={kind === o} className={kind === o ? 'on' : ''} onClick={() => { setKind(o); setPid('') }}>{tr(o === 'customer' ? 'Customers' : 'Suppliers')}</button>)}</div>
         <AgeBucketPicker key={boundsKey(ages)} value={boundsKey(ages)} onChange={setPicked} testid="soa-age-buckets" />
       </div></ReportFilters>
       <div className={cx('soa-layout', accounts.off && 'list-away')}>

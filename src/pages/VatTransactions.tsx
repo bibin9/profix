@@ -65,7 +65,7 @@ export function VatTransactionsPage() {
   return (
     <div className="report" data-testid="vat-transactions">
       <PageHeader title="VAT Transaction Details" subtitle={<span className="muted">{t('Every document in the VAT figures of the period. The totals are the same as the VAT 201 return.')}</span>} actions={exportBtn} />
-      <ReportFilters testid="vt-bar"><div className="toolbar slim">
+      <ReportFilters testid="vt-bar" clear={{ to: [`${today().slice(0, 7)}-01`, today()], go: () => { setFrom(`${today().slice(0, 7)}-01`); setTo(today()) } }}><div className="toolbar slim">
         {!got.err && <div className="seg" role="tablist" aria-label={t('VAT lists')}>{TABS.map(([id, l]) => <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)} data-testid={`vt-tab-${id}`}>{t(l)}</button>)}</div>}
         <label className="tf"><span>{t('From')}</span><input type="date" value={from} max={to} onChange={e => setFrom(e.target.value || from)} data-testid="vt-from" /></label>
         <label className="tf"><span>{t('To')}</span><input type="date" value={to} min={from} onChange={e => setTo(e.target.value || to)} data-testid="vt-to" /></label>

@@ -45,6 +45,8 @@ const DIM: Record<string, Dim> = { invoice: 'doc', customer: 'party', customerTy
   department: 'idept', group: 'sgroup', transactionMode: 'mode', date: 'date', week: 'week', month: 'month', year: 'year' }
 const FIELD = Object.fromEntries(Object.entries(DIM).map(([k, d]) => [d, k])) as Partial<Record<Dim, string>>
 const canGroup = (d: SalesReportDef) => !!d.grouped || (d.spec.source === 'sales-items' && !d.fixed && !d.spec.pivot)
+/** The boxes typed in behind Filters. */
+const TEXTS = ['docNo', 'customer', 'salesman', 'item', 'department', 'category', 'brand'] as const
 const startOf = (d: SalesReportDef): Layout => d.grouped ?? { by: DIM[d.spec.groupBy] ?? 'doc', then: DIM[d.spec.thenBy?.[0] ?? ''] ?? '', split: '', show: d.spec.groupBy ? 'sum' : 'line' }
 /** 1 Jan, the user: every report opens by line; the ones named Summary stay a summary. */
 const firstOf = (d: SalesReportDef): Layout => d.grouped ?? { ...startOf(d), show: 'line' }
@@ -82,6 +84,7 @@ export function SalesReportsPage() {
     setF(x => d.allYears && x.from === firstOfYear() ? { ...x, from: books } : def.allYears && !d.allYears && x.from === books ? { ...x, from: firstOfYear() } : x)
     setId(next)
   }
+  const start0 = [def.allYears ? books : firstOfYear(), today()], clear = () => { g.clear(narrowOf(def)); setF({ from: start0[0], to: start0[1], code: '' }) }
   const src = sourceFor(idx, spec.source)!
   // 29 Dec: from a total to the invoices behind it
   const [drill, setDrill] = useState<Drill | null>(null)
@@ -132,7 +135,7 @@ export function SalesReportsPage() {
             </div>))}
         </aside></SlideSide>
         <section className="rb-main">
-          <ReportFilters testid="sr-bar" side={side} sideTestid="sr-list"><div className="card sr-filters" data-testid="sr-filters">
+          <ReportFilters testid="sr-bar" clear={{ to: monthWise ? undefined : start0, on: monthWise ? !!(f.fromYear || f.toYear || f.months?.length || f.code || TEXTS.some(k => f[k])) : undefined, go: clear }} side={side} sideTestid="sr-list"><div className="card sr-filters" data-testid="sr-filters">
             {monthWise ? <>
               <label className="field"><FieldLabel text="From year" />
                 <select value={f.fromYear ?? ''} onChange={e => set({ fromYear: Number(e.target.value) || undefined })} data-testid="sr-from-year"><option value="">{tAria('Any')}</option>{years.map(y => <option key={y}>{y}</option>)}</select></label>
@@ -160,10 +163,10 @@ export function SalesReportsPage() {
             <span className="chips-count" data-testid="sr-count">{grouped ? tCount(shown.length, 'line', 'lines') : countLine(tCount(out.rows.length, 'line', 'lines'), out.groups?.length)}</span>
             {main && (grouped ? shown : out.rows).length > 0 && <button type="button" className="link small drill-total" onClick={() => setDrill(grouped ? { title: def.name, rows: shown.map(asRow) } : drillOf(out, null, def.name, src.dateField))} title={tAria('See the documents behind this total')} data-testid="sr-total">{tAria('Total')} {tAria(main.label)}: <b>{fmtAED(grouped ? round2(shown.reduce((a, x) => a + x.net, 0)) : out.totals[main.key] ?? 0)}</b></button>}</div></HeadEnd>
           {!monthWise && <ReportViz rows={grouped ? shown.map(asRow) : out.rows} fields={sourceFor(idx, spec.source)?.fields ?? []} dateField={sourceFor(idx, spec.source)?.dateField} groupKey={(grouped ? FIELD[g.layout.by] : '') || spec.groupBy || undefined} testid="sr-viz" />}
-          {grouped ? <div data-testid="sr-table"><GroupedTable g={g} facts={shown} cost={cost} name={def.name} drill={{ src, row: asRow, show: cost ? [...DRILL_SHOWS, 'margin'] : DRILL_SHOWS }} onClear={() => { g.clear(narrowOf(def)); setF({ from: def.allYears ? books : firstOfYear(), to: today(), code: '' }) }} /></div> : <div className="card table-card" data-testid="sr-table">
+          {grouped ? <div data-testid="sr-table"><GroupedTable g={g} facts={shown} cost={cost} name={def.name} drill={{ src, row: asRow, show: cost ? [...DRILL_SHOWS, 'margin'] : DRILL_SHOWS }} onClear={clear} /></div> : <div className="card table-card" data-testid="sr-table">
             <DataTable tools cols={withPictureCol(table.cols, table.kind === 'records' || table.kind === 'levels' ? table.rows : [], picsShown)} rows={table.rows} caption={def.name} highlight={table.bold}
               onRowClick={r => { if (opens(r)) { const d = drillOf(out, r, def.name, src.dateField), one = soleDoc(d); if (one) openDrawer(one); else setDrill(d) } else if (table.clickable(r) && r._open) openDrawer(r._open) }}
-              empty={<RxEmpty title="No sales match" testid="sr-empty" action={<Btn onClick={() => setF({ from: firstOfYear(), to: today(), code: '' })} data-testid="sr-reset">Clear filters</Btn>}>{tr('Widen the dates or clear a filter.')}</RxEmpty>} />
+              empty={<RxEmpty title="No sales match" testid="sr-empty" action={<Btn onClick={clear} data-testid="sr-reset">Clear filters</Btn>}>{tr('Widen the dates or clear a filter.')}</RxEmpty>} />
           </div>}
           {!grouped && table.rows.some(opens) && <p className="small muted rep-about" data-testid="sr-drill-hint">{tAria('Click a line, or the total above, to see the invoices behind it.')}</p>}
           <p className="small muted rep-about">{grouped && shown.length > 0 && <span data-testid="sr-drill-hint">{tAria('Click a line, or the total above, to see the invoices behind it.')} {def.grouped && tr('Returns are taken off. Gross profit counts only what has been costed.')} </span>}{tr(def.what)} {tr('Customise opens it in the report builder, where you can add columns such as colour, size, substance or customer slab, and save it for the company.')}</p>

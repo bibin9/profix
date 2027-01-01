@@ -671,11 +671,13 @@ const READ_BY = ['customer', 'supplier', 'party', 'name', 'salesman', 'owner', '
 function ReadFilters({ src, spec, rows, onChange }: { src: Source; spec: BuilderSpec; rows: () => Row[]; onChange: (p: Partial<BuilderSpec>) => void }) {
   const fields = READ_BY.map(k => src.fields.find(f => f.key === k)).filter((f): f is Field => !!f)
   const all = useMemo(rows, [src]) // eslint-disable-line react-hooks/exhaustive-deps
+  // the dates and filters the report opened with, which a finished report may have of its own
+  const [first] = useState(spec), key = (s: BuilderSpec) => JSON.stringify([s.from ?? '', s.to ?? '', s.conds])
   if (!src.dateField && !src.period && !fields.length) return null
   const mine = (c: Cond, k: string) => c.field === k && c.op === 'contains'
   const put = (k: string, value: string) => onChange({ conds: value ? (spec.conds.some(c => mine(c, k)) ? spec.conds.map(c => (mine(c, k) ? { ...c, value } : c)) : [...spec.conds, { field: k, op: 'contains', value }]) : spec.conds.filter(c => !mine(c, k)) })
   return (
-    <ReportFilters testid="rb-bar"><div className="card sr-filters rb-read no-print" data-testid="rb-read">
+    <ReportFilters testid="rb-bar" clear={{ on: key(spec) !== key(first), go: () => onChange({ from: first.from, to: first.to, conds: first.conds }) }}><div className="card sr-filters rb-read no-print" data-testid="rb-read">
       {src.period === 'asOf' && <AsOfDay spec={spec} onChange={onChange} testid="rb-r" />}
       {(src.dateField || src.period === 'range') && <>
         <label className="field"><FieldLabel text="From" /><input type="date" value={spec.from ?? ''} max={spec.to} onChange={e => onChange({ from: e.target.value || undefined })} data-testid="rb-r-from" /></label>

@@ -68,7 +68,7 @@ export function CashCollectionPage() {
   return (
     <div>
       <PageHeader title="Cash Sales Collection" subtitle={<><ScopeBadge /> <span className="muted">{t('A cash sale should be paid the day it is made. This shows how many days each cash sale\'s money actually took to come in, and which are still unpaid, so slow payers and slow collectors stand out.')}{mineOnly ? ` ${t('You see your own sales.')}` : ''}</span></>} />
-      <ReportFilters testid="cc-bar"><div className="toolbar slim">
+      <ReportFilters testid="cc-bar" clear={{ to: [addDays(today(), -90), today()], go: () => { setFrom(addDays(today(), -90)); setTo(today()); setSalesman(''); setShow('all') } }}><div className="toolbar slim">
           <label className="tf"><span>{tAttr('From')}</span><input type="date" value={from} max={to} onChange={e => setFrom(e.target.value)} data-testid="cc-from" aria-label={tAttr('From')} /></label>
           <label className="tf"><span>{tAttr('To')}</span><input type="date" value={to} min={from} onChange={e => setTo(e.target.value)} data-testid="cc-to" aria-label={tAttr('To')} /></label>
           <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} />

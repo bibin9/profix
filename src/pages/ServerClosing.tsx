@@ -90,12 +90,12 @@ export function ServerStatementsPage() {
           {mayWa && !bar && <WhatsAppButton perm={['finance', 'export']} testid="soa-wa" draft={waDraft} pdf={waPdf} />}</> : undefined} />
       {wa && mayWa && <WhatsAppSend draft={waDraft()} pdf={waPdf} onClose={() => setWa(false)} />}
       {err && <p className="banner warn small">{err}</p>}
-      <ReportFilters testid="soa-filters" side={accounts} sideLabel="Open balances" sideTestid="soa-list"><div className="toolbar slim">
+      <ReportFilters testid="soa-filters" clear={{ to: [fiscalYear(idx.data, t).from, t], on: !!picked && picked !== boundsKey(companyPaper(idx.data.company).ageing), go: () => { setPicked(null); setFrom(fiscalYear(idx.data, t).from); setTo(t); setView('base'); setCurF('') } }} side={accounts} sideLabel="Open balances" sideTestid="soa-list"><div className="toolbar slim">
         <label className="tf"><span>{tr(kind === 'customer' ? 'Customer' : 'Supplier')}</span><WrapSelect value={cur} onChange={e => setPid(e.target.value)} data-testid="soa-party" data-rec-kind={kind}>{parties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</WrapSelect></label>
         <label className="tf"><span>{tr('From')}</span><input type="date" value={from} onChange={e => setFrom(e.target.value)} data-testid="soa-from" /></label>
         <label className="tf"><span>{tr('To')}</span><input type="date" value={to} onChange={e => setTo(e.target.value)} /></label>
         <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} /><FiltersBtn />
-        <div className="seg" role="tablist">{(['customer', 'supplier'] as const).map(o => <button key={o} role="tab" aria-selected={kind === o} className={kind === o ? 'on' : ''} onClick={() => { setKind(o); setPid('') }}>{tr(o === 'customer' ? 'Customers' : 'Suppliers')}</button>)}</div>
+        <div className="seg" role="tablist" data-rf="0">{(['customer', 'supplier'] as const).map(o => <button key={o} role="tab" aria-selected={kind === o} className={kind === o ? 'on' : ''} onClick={() => { setKind(o); setPid('') }}>{tr(o === 'customer' ? 'Customers' : 'Suppliers')}</button>)}</div>
         {foreign && <div className="seg" role="tablist" data-testid="soa-view">{(['base', 'currency'] as const).map(o => <button key={o} role="tab" aria-selected={view === o} className={view === o ? 'on' : ''} onClick={() => setView(o)} data-testid={`soa-view-${o}`}>{o === 'base' ? `In ${cst?.base ?? 'base'}` : 'By currency'}</button>)}</div>}
         {foreign && view === 'currency' && <label className="tf"><span>{tr('Currency')}</span><select value={curF} onChange={e => setCurF(e.target.value)} data-testid="soa-currency"><option value="">{tr('All currencies')}</option>{[...new Set([cst!.base, ...cst!.outstandingByCurrency.map(o => o.currency), ...cst!.entries.map(e => e.currency), ...(curF ? [curF] : [])])].map(c => <option key={c} value={c}>{c}</option>)}</select></label>}
         <AgeBucketPicker key={boundsKey(ages)} value={boundsKey(ages)} onChange={setPicked} testid="soa-age-buckets" />
@@ -141,7 +141,7 @@ export function ServerMonthlyAgeingPage() {
   return (
     <div>
       <PageHeader title="Monthly Ageing" subtitle={<span className="muted">{tf("What is still open, split by the month each {kind} was raised, with the overdue part. Click a row for the {kind2}'s details and statement.", { kind: tr(kind === 'customer' ? 'invoice' : 'bill'), kind2: tr(kind) })}</span>} />
-      <ReportFilters testid="ma-bar"><div className="toolbar slim">
+      <ReportFilters testid="ma-bar" clear={{ to: [today()], go: () => { setAsOf(today()); setMonths(6) } }}><div className="toolbar slim">
         <div className="seg" role="tablist">{(['customer', 'supplier'] as const).map(o => <button key={o} role="tab" aria-selected={kind === o} className={kind === o ? 'on' : ''} onClick={() => setKind(o)} data-testid={`ma-${o}`}>{tr(o === 'customer' ? 'Receivables' : 'Payables')}</button>)}</div>
         <label className="tf"><span>{tr('As of')}</span><input type="date" value={asOf} onChange={e => setAsOf(e.target.value)} /></label>
         <DateSlicer from={asOf} onChange={setAsOf} /><FiltersBtn />

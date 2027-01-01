@@ -136,11 +136,11 @@ export function ProfitabilityPage() {
         actions={<>{s.trail.length > 0 && <button className="mis-btn" onClick={back} data-testid="mis-back"><ArrowLeft size={15} aria-hidden /> {t('Back to')} {t(s.trail.at(-1)!.label)}</button>}
           {exportBtn}</>} />
       <PrintBrand className="mis-print-brand">{idx.data.company.legalName} · TRN {idx.data.company.trn}<br />{t('Printed')} {fmtDate(today())} · {t('Values in')} {currencyCode()}, {t('excluding VAT')}</PrintBrand>
-      <PeriodBar side={views} p={s.p} set={p => set({ p: { ...s.p, ...p } })} today={today()} more={more} moreCount={s.where.filter(w => ['customerId', 'salesmanId', 'category', 'brand', 'sku', 'channel', 'customerType'].includes(w.field)).length}>
+      <PeriodBar onClear={reset} side={views} p={s.p} set={p => set({ p: { ...s.p, ...p } })} today={today()} more={more} moreCount={s.where.filter(w => ['customerId', 'salesmanId', 'category', 'brand', 'sku', 'channel', 'customerType'].includes(w.field)).length}>
         {/* Branch: set once, in the Branch picker at the top of the page (UX review 11 Dec, problem 9); the chip below names it. In full screen that picker is folded away, so it is here */}
         <BranchFilter />
       </PeriodBar>
-      <ActiveFilters chips={chips} onRemove={removeChip} onReset={reset} count={<>{lines.length.toLocaleString('en-GB')} {t('lines')}</>} />
+      <ActiveFilters chips={chips} onRemove={removeChip} count={<>{lines.length.toLocaleString('en-GB')} {t('lines')}</>} />
       <div className="mis-view-pick mis-filters"><label className="mis-f" style={{ flex: 1 }}><span>{t('Report')}</span>
         <WrapSelect value={s.view} onChange={e => go(e.target.value)} data-testid="mis-view-select">{FAMILIES.map(f => <optgroup key={f} label={t(f)}>{MIS_VIEWS.filter(v => v.family === f).map(v => <option key={v.id} value={v.id}>{t(v.name)}{v.readiness === 'needs-data' ? ` (${t('needs data')})` : ''}</option>)}</optgroup>)}</WrapSelect></label></div>
       <div className={cx('mis-work', views.off && 'list-away')}>

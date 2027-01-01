@@ -38,16 +38,17 @@ export function ReportHead({ title, what, scope, actions, eyebrow, tone = 'teal'
 
 /* ---------- period, comparison and filters ---------- */
 export interface PeriodState { from: string; to: string; preset: string; compare: CompareMode }
-export function PeriodBar({ p, set, today, children, more, moreCount = 0, asOf, side }: {
+export function PeriodBar({ p, set, today, children, more, moreCount = 0, asOf, side, onClear, start = 'ytd' }: {
+  /** what else the page narrows by, put back by Clear */ onClear: () => void; /** the period the page opens with */ start?: string
   /** the list of reports beside this one, brought back from here */ side?: Slide
   p: PeriodState; set: (p: Partial<PeriodState>) => void; today: string; children?: ReactNode
   /** Advanced filters, behind "More filters". */ more?: ReactNode; moreCount?: number
   /** Balances: the date they are shown at. */ asOf?: string
 }) {
   const [open, setOpen] = useState(true)
-  const ps = presets(today)
+  const ps = presets(today), first = ps.find(x => x.id === start)!
   return (
-    <ReportFilters testid="mis-bar" side={side} sideTestid="mis-views"><section className="mis-filters" role="search" aria-label={t('Report period and filters')}>
+    <ReportFilters testid="mis-bar" clear={{ to: [first.from, first.to], go: () => { onClear(); set({ preset: first.id, from: first.from, to: first.to, compare: 'previous' }) } }} side={side} sideTestid="mis-views"><section className="mis-filters" role="search" aria-label={t('Report period and filters')}>
       <div className="mis-filter-row">
         <label className="mis-f"><span>{t('From')}</span><input type="date" value={p.from} max={p.to} onChange={e => e.target.value && set({ from: e.target.value, preset: 'custom' })} data-testid="mis-from" /></label>
         <label className="mis-f"><span>{t('To')}</span><input type="date" value={p.to} min={p.from} onChange={e => e.target.value && set({ to: e.target.value, preset: 'custom' })} data-testid="mis-to" /></label>
@@ -75,11 +76,10 @@ export function Select({ label, value, onChange, options, all = 'All', testid }:
       <WrapSelect value={value} onChange={e => onChange(e.target.value)} data-testid={testid}><option value="">{t(all)}</option>{options.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}</WrapSelect></label>
   )
 }
-export function ActiveFilters({ chips, onRemove, onReset, count }: { chips: { k: string; label: string; fixed?: boolean }[]; onRemove: (k: string) => void; onReset: () => void; count?: ReactNode }) {
+export function ActiveFilters({ chips, onRemove, count }: { chips: { k: string; label: string; fixed?: boolean }[]; onRemove: (k: string) => void; count?: ReactNode }) {
   return (
     <HeadEnd><div className="mis-chips" role="group" aria-label={t('Applied filters')}>
       {chips.map(c => <span key={c.k} className={cx('mis-chip', c.fixed && 'fixed', c.fixed && ['p', 'period', 'branch'].includes(c.k) && 'chip-when')}>{c.label}{!c.fixed && <button type="button" aria-label={`${t('Remove filter')} ${c.label}`} onClick={() => onRemove(c.k)}><X size={12} aria-hidden /></button>}</span>)}
-      {chips.some(c => !c.fixed) && <button type="button" className="mis-reset" onClick={onReset} data-testid="mis-reset"><RotateCcw size={13} aria-hidden /> {t('Reset filters')}</button>}
       {count && <span className="mis-count">{count}</span>}
     </div></HeadEnd>
   )

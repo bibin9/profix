@@ -47,7 +47,7 @@ export function CancelledInvoicesPage() {
   return (
     <div className="report" data-testid="cancelled-invoices">
       <PageHeader title="Cancelled Invoices" subtitle={<span className="muted">{t('Sales invoices that were deleted, or credited in full, in the period: when, by whom and why.')}</span>} actions={exportBtn} />
-      <ReportFilters testid="ci-bar"><div className="toolbar slim">
+      <ReportFilters testid="ci-bar" clear={{ to: [`${today().slice(0, 4)}-01-01`, today()], go: () => { setFrom(`${today().slice(0, 4)}-01-01`); setTo(today()); setHow('') } }}><div className="toolbar slim">
         <label className="tf"><span>{t('From')}</span><input type="date" value={from} max={to} onChange={e => setFrom(e.target.value || from)} data-testid="ci-from" /></label>
         <label className="tf"><span>{t('To')}</span><input type="date" value={to} min={from} onChange={e => setTo(e.target.value || to)} data-testid="ci-to" /></label>
         <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a || from); setTo(b || to) }} /><FiltersBtn />

@@ -166,6 +166,7 @@ function RegisterView({ side, type, mine, from, to, setFrom, setTo }: { side: Re
   const [r, setR] = useState<SDocRegister | null>(null)
   const [err, setErr] = useState('')
   const sel = useSelection()
+  const clear = () => { setFrom(addDays(today(), -30)); setTo(today()); for (const set of [setParty, setBranch, setWh, setPerson, setCc, setStatus, setSku, setMin, setMax, setText]) set(''); setDetail(true) }
   // a typed search waits for the typing to stop
   const [q, setQ] = useState('')
   useEffect(() => { const h = setTimeout(() => setQ(text.trim()), 300); return () => clearTimeout(h) }, [text])
@@ -281,7 +282,7 @@ function RegisterView({ side, type, mine, from, to, setFrom, setTo }: { side: Re
         ? 'Every enquiry, quotation, order, delivery note, invoice, return and receipt in the period on one page, with where each came from and what followed. Click a number to open it; open it in a new tab with the middle button.'
         : 'Every material request, RFQ, order, goods receipt, bill, return, landed cost and payment in the period on one page, with where each came from and what followed. Click a number to open it; open it in a new tab with the middle button.'}</span>}
         actions={exportBtn} />
-      <ReportFilters testid="reg-bar"><div className="toolbar slim" data-testid="reg-filters">
+      <ReportFilters testid="reg-bar" clear={{ to: [addDays(today(), -30), today()], go: clear }}><div className="toolbar slim" data-testid="reg-filters">
         <label className="tf"><span>{t('From')}</span><input type="date" value={from} onChange={e => setFrom(e.target.value || from)} data-testid="reg-from" /></label>
         <label className="tf"><span>{t('To')}</span><input type="date" value={to} onChange={e => setTo(e.target.value || to)} data-testid="reg-to" /></label>
         <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} /><FiltersBtn />

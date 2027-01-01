@@ -47,4 +47,8 @@ export const JAN1_AR: Record<string, string> = {
   'A backup of what is there now is kept first, so you can go back.': 'تُحفظ أولاً نسخة مما هو موجود الآن لتتمكن من الرجوع.', 'Nobody can use PROfix while it runs, and everybody signs in again afterwards, with the password they had then.': 'لا يمكن لأحد استخدام PROfix أثناء ذلك، ثم يسجّل الجميع الدخول بكلمة المرور التي كانت لديهم حينها.',
   'Type RESTORE to confirm': 'اكتب RESTORE للتأكيد', 'Type RESTORE to confirm.': 'اكتب RESTORE للتأكيد.', 'The password is not right.': 'كلمة المرور غير صحيحة.',
   'Downloaded the company data': 'نزّل بيانات الشركة', 'Started a system backup': 'بدأ نسخاً احتياطياً للنظام', 'Restored a system backup': 'استعاد نسخة احتياطية للنظام', 'Restore refused': 'رُفضت الاستعادة',
+  // Clear, beside Filters, on every report
+  'Clear every filter and go back to the first dates': 'مسح كل عوامل التصفية والعودة إلى التواريخ الأولى',
+  'The button shows how many are in use, such as Filters (2). They stay set while closed. Clear, beside Filters, takes them all off and puts the first dates back.': 'يعرض الزر عدد المستخدم منها، مثل عوامل التصفية (2). وتبقى مطبقة وهي مغلقة. زر مسح بجانب عوامل التصفية يزيلها كلها ويعيد التواريخ الأولى.',
+  'Under Filters, pick the branch and warehouse. The chips above the rows show everything applied: click × on a chip to remove it, or Clear, beside Filters, to remove them all.': 'اختر الفرع والمستودع ضمن عوامل التصفية. تعرض الشارات أعلى الصفوف كل ما تم تطبيقه: انقر × على شارة لإزالتها، أو مسح بجانب عوامل التصفية لإزالتها كلها.',
 }

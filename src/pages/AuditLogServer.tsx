@@ -2,7 +2,7 @@ import { FiltersBtn, ReportFilters } from '../components/ReportFilters'
 import { DateSlicer } from '../components/DateSlicer'
 import { useOnRefresh } from '../lib/useOnRefresh'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { RefreshCw, X } from 'lucide-react'
+import { RefreshCw } from 'lucide-react'
 import { useApp } from '../lib/store'
 import { actionLabel, auditDetail, auditTarget, entityLabel, type AuditEntry, type AuditPage } from '../lib/auditLog'
 import { api } from '../lib/server'
@@ -79,7 +79,7 @@ export function ServerAuditLog() {
     <div>
       <PageHeader title="Audit Log" subtitle={<span className="muted">{t('Who did what and when, with the role they acted in. Each document also shows its own history.')}</span>}
         actions={<>{exportBtn}<RefreshButton testid="audit-refresh" /></>} />
-      <ReportFilters testid="audit-bar"><div className="toolbar slim audit-filters" data-testid="audit-filters">
+      <ReportFilters testid="audit-bar" clear={{ on: filtered || !!q, go: clear }}><div className="toolbar slim audit-filters" data-testid="audit-filters">
         <label className="tf"><span>{t('From')}</span><input type="date" value={f.from} max={f.to || undefined} onChange={e => set('from', e.target.value)} data-testid="audit-from" /></label>
         <label className="tf"><span>{t('To')}</span><input type="date" value={f.to} min={f.from || undefined} onChange={e => set('to', e.target.value)} data-testid="audit-to" /></label>
         <DateSlicer from={f.from} to={f.to} onChange={(a, b) => { setF(x => ({ ...x, from: a, to: b })); setPage(0) }} /><FiltersBtn />
@@ -87,7 +87,6 @@ export function ServerAuditLog() {
         <label className="tf"><span>{t('Record type')}</span><select value={f.entity} onChange={e => set('entity', e.target.value)} data-testid="audit-entity"><option value="">{t('All')}</option>{(data?.entities ?? []).map(x => <option key={x} value={x}>{t(entityLabel(x))}</option>)}</select></label>
         <label className="tf"><span>{t('Action')}</span><select value={f.action} onChange={e => set('action', e.target.value)} data-testid="audit-action"><option value="">{t('All')}</option>{(data?.actions ?? []).map(x => <option key={x} value={x}>{t(actionLabel(x))}</option>)}</select></label>
         <label className="tf"><span>{t('Search')}</span><input type="search" value={q} maxLength={100} placeholder={t('Document number or name')} onChange={e => setQ(e.target.value)} data-testid="audit-search" /></label>
-        {filtered && <button type="button" className="btn btn-ghost btn-sm" onClick={clear} data-testid="audit-clear"><X size={14} />{t('Clear filters')}</button>}
         <span className="chips-count" data-testid="audit-count">{busy ? t('Loading…') : data ? tCount(total, 'entry', 'entries') : ''}</span>
       </div></ReportFilters>
       {err && <div className="notice notice-red" role="alert" data-testid="audit-error">{err}</div>}

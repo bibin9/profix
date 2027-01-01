@@ -229,7 +229,7 @@ export function SalesmanReportsPage() {
     <div>
       <PageHeader title="Salesman Reports" subtitle={<><ScopeBadge /> <span className="muted">{t('Sales, margin, target, collections and overdue by the salesman tagged on each invoice.')}</span></>}
         actions={<><SalesProfitBtn view="salesman" from={from} to={to} where={sm === 'all' || sm === UNTAGGED ? [] : [{ field: 'salesmanId', value: sm, label: name(sm) }]} />{exportBtn}</>} />
-      <ReportFilters testid="smr-bar"><div className="toolbar slim">
+      <ReportFilters testid="smr-bar" clear={{ to: [addDays(today(), -89), today()], go: () => { setFrom(addDays(today(), -89)); setTo(today()); setSm('all') } }}><div className="toolbar slim">
         <div className="seg" role="tablist">{(['Summary', 'By customer', 'By item', 'By month', 'Invoices'] as SmTab[]).map(o => <button key={o} role="tab" aria-selected={tab === o} className={tab === o ? 'on' : ''} onClick={() => setTab(o)} data-testid={`smr-tab-${o}`}>{tStatus(o)}</button>)}</div>
         <label className="tf"><span>{tx('From')}</span><input type="date" value={from} onChange={e => setFrom(e.target.value)} /></label>
         <label className="tf"><span>{tx('To')}</span><input type="date" value={to} onChange={e => setTo(e.target.value)} /></label>
@@ -269,7 +269,7 @@ export function LastRatesPage({ kind }: { kind: 'customer' | 'supplier' }) {
   return (
     <div>
       <PageHeader title={kind === 'customer' ? 'Customer Last Rates' : 'Supplier Last Rates'} subtitle={<span className="muted">{kind === 'customer' ? 'The last price each customer paid for each item (net, after discount), the price before that, and today\'s list price. The same rate shows on a new sales order line.' : 'The last rate each supplier charged for each item, the rate before that, and today\'s average cost. The same rate is filled in on a new purchase order.'}</span>} />
-      <ReportFilters testid="lr-bar"><div className="toolbar slim">
+      <ReportFilters testid="lr-bar" clear={{ on: !!(from || to || q || party || sku), go: () => { setFrom(''); setTo(''); setQ(''); setParty(''); setSku('') } }}><div className="toolbar slim">
         <DateSpan from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} testid="lr" />
         <label className="list-search"><Search size={15} aria-hidden /><input value={q} onChange={e => setQ(e.target.value)} placeholder={tAttr('Filter…')} aria-label={tAttr('Filter last rates')} /></label>
         <span className="chips-count">{tCount(rows.length, 'rate', 'rates')}</span>
@@ -411,7 +411,7 @@ function DemoMonthlyAgeingPage() {
   return (
     <div>
       <PageHeader title="Monthly Ageing" subtitle={<><ScopeBadge /> <span className="muted">{tf("What is still open, split by the month each {kind} was raised, with the overdue part. Click a row for the {kind2}'s details and statement.", { kind: tx(kind === 'customer' ? 'invoice' : 'bill'), kind2: tx(kind) })}</span></>} />
-      <ReportFilters testid="ma-bar"><div className="toolbar slim">
+      <ReportFilters testid="ma-bar" clear={{ to: [today()], go: () => { setAsOf(today()); setMonths(6) } }}><div className="toolbar slim">
         <div className="seg" role="tablist">{(['customer', 'supplier'] as const).map(o => <button key={o} role="tab" aria-selected={kind === o} className={kind === o ? 'on' : ''} onClick={() => setKind(o)} data-testid={`ma-${o}`}>{tx(o === 'customer' ? 'Receivables' : 'Payables')}</button>)}</div>
         <label className="tf"><span>{tx('As of')}</span><input type="date" value={asOf} onChange={e => setAsOf(e.target.value)} /></label>
         <DateSlicer from={asOf} onChange={setAsOf} /><FiltersBtn />

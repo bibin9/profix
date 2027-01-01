@@ -169,7 +169,7 @@ export function ServerCatalogueReportsPage() {
           <p className="small muted">{def.what}</p>
         </aside></SlideSide>
         <section className="rb-main">
-          <ReportFilters testid="cr-bar" side={side} sideTestid="cr-list"><div className="card sr-filters" data-testid="cr-filters">
+          <ReportFilters testid="cr-bar" clear={{ to: def.dated ? [firstOfYear(), today()] : undefined, go: () => set({ ...START, from: firstOfYear(), to: today(), report: f.report, by: defaultBy(f.report) }) }} side={side} sideTestid="cr-list"><div className="card sr-filters" data-testid="cr-filters">
             {def.dated && <>
               <label className="field"><span className="field-label">{tx('From')}</span><input type="date" value={f.from} max={f.to} onChange={e => set({ from: e.target.value || firstOfYear() })} data-testid="cr-from" /></label>
               <label className="field"><span className="field-label">{tx('To')}</span><input type="date" value={f.to} min={f.from} onChange={e => set({ to: e.target.value || today() })} data-testid="cr-to" /></label>
@@ -201,7 +201,6 @@ export function ServerCatalogueReportsPage() {
               <select value={f.wh} onChange={e => set({ wh: e.target.value })} data-testid="cr-wh"><option value="">{tx('All warehouses')}</option>{whs.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
             {f.report === 'movers' && <label className="field"><span className="field-label">{tx('Fast movers make up')}</span>
               <select data-dflt="80" value={f.fast} onChange={e => set({ fast: Number(e.target.value) })} data-testid="cr-fast">{[50, 60, 70, 80, 90].map(v => <option key={v} value={v}>{v}% of sales</option>)}</select></label>}
-            {(f.catId || f.brand || f.family || f.attrName || f.branchId || f.wh) && <Btn variant="link" onClick={() => set({ catId: '', brand: '', family: '', attrName: '', attrValue: '', branchId: '', wh: '' })} data-testid="cr-clear">Clear filters</Btn>}
           </div></ReportFilters>
 
           {t && <div className="kpis kpis-4" data-testid="cr-kpis">

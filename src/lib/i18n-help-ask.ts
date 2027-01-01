@@ -313,4 +313,6 @@ export const HELP_ASK_AR: Record<string, string> = {
   'The Owner opens Settings › Backups and clicks Download my company data. The zip has your masters and transactions, one Excel-ready file for each list.': 'يفتح المالك الإعدادات › النسخ الاحتياطية وينقر على تنزيل بيانات شركتي. يحتوي الملف المضغوط على البيانات الأساسية والمعاملات، ملف لكل قائمة يُفتح في Excel.',
   'How do I show item pictures on a quotation or sales order?': 'كيف أعرض صور الأصناف في عرض السعر أو أمر البيع؟',
   'Add the picture on the item. It then prints by itself under Item pictures, above the signatures, on quotations and sales orders. For another document, open Customise on its preview and tick Item pictures.': 'أضف الصورة إلى الصنف نفسه، فتُطبع تلقائياً تحت صور الأصناف فوق التوقيعات في عروض الأسعار وأوامر البيع. ولمستند آخر افتح تخصيص في معاينته وحدد صور الأصناف.',
+  'How do I clear the filters of a report?': 'كيف أمسح عوامل تصفية التقرير؟',
+  'Click Clear, beside Filters. Every filter comes off and the first dates come back; the way the report is grouped stays. Clear shows only while something is set.': 'انقر مسح بجانب عوامل التصفية. تُزال كل عوامل التصفية وتعود التواريخ الأولى، ويبقى تجميع التقرير كما هو. يظهر زر مسح فقط عندما يكون هناك شيء محدد.',
 }

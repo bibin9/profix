@@ -142,6 +142,7 @@ export function ReportView({ id }: { id: string }) {
   }
   // round 12: an empty report says what to try next, with the step as a button (UAT 15 Dec)
   const canClear = chips.some(c => c.removable)
+  const clearAll = () => { setOwnRange(false); setPrefs(p => ({ ...p, branch: 'all', warehouse: 'all' })); set(s => ({ ...s, filters: def.filters.includes('buckets') ? (keepBounds('ar', boundsKey(STD_BOUNDS)), { ...defaultFilters(), ageing: boundsKey(STD_BOUNDS) }) : startOf(id) })) }
   // 31 Dec: the Period list says which quick range is on, and Custom dates for any other From and To
   const at = ownRange ? -1 : rangePresets(today()).findIndex(p => p.from === f.from && p.to === f.to), quick = at < 0 ? 'custom' : String(at)
   const wider = def.filters.includes('range') ? rangePresets(today()).find(p => p.label === 'Last 90 days') : undefined
@@ -151,7 +152,7 @@ export function ReportView({ id }: { id: string }) {
     <p className="muted small">{tr(canClear && widen ? 'Try a wider date range, or clear the filters.' : canClear ? 'Try clearing the filters.' : 'Try a wider date range.')}</p>
     <div className="rv-empty-acts">
       {widen && <button type="button" className="btn btn-sm" onClick={() => setF({ from: widen.from, to: widen.to })} data-testid="rv-empty-widen">{tr('Show the last 90 days')}</button>}
-      {canClear && <button type="button" className="btn btn-sm" onClick={() => { setPrefs(p => ({ ...p, branch: 'all', warehouse: 'all' })); set(s => ({ ...s, filters: def.filters.includes('buckets') ? (keepBounds('ar', boundsKey(STD_BOUNDS)), { ...defaultFilters(), ageing: boundsKey(STD_BOUNDS) }) : startOf(id) })) }} data-testid="rv-empty-clear">{tr('Clear all filters')}</button>}
+      {canClear && <button type="button" className="btn btn-sm" onClick={clearAll} data-testid="rv-empty-clear">{tr('Clear all filters')}</button>}
     </div></div> : out.empty
   const fileName = (ext: string) => `${fileStem(view?.name ?? def.title, today())}${match ? '-search' : ''}.${ext}`
   const exportCsv = () => {
@@ -257,7 +258,7 @@ export function ReportView({ id }: { id: string }) {
       {!phone && <FirstHint key={id} screen={`reports:${id}`} what="report" />}
       {phone && kpiBlock}
       {phone && hasChart && <button type="button" className="btn btn-default charts-toggle" aria-expanded={chartsOpen} aria-controls={`rv-charts-${id}`} onClick={() => setChartsOpen(o => !o)} data-testid="report-charts-toggle"><BarChart3 size={16} aria-hidden /> {tr(chartsOpen ? 'Hide charts' : 'Show charts')}</button>}
-      <ReportFilters testid="report" count={chips.filter(c => c.k !== 'asOf' && c.k !== 'range').length}><div className="toolbar" role="search" aria-label={tAria('Report filters')}>
+      <ReportFilters testid="report" clear={{ on: chips.some(c => c.removable && (c.k !== 'branch' || app.branchesAllowed === 'all')), go: clearAll }} count={chips.filter(c => c.k !== 'asOf' && c.k !== 'range' && (c.k !== 'branch' || app.branchesAllowed === 'all')).length}><div className="toolbar" role="search" aria-label={tAria('Report filters')}>
         {def.filters.includes('asOf') && <><label className="tf"><span>{tr('As of')}</span><input type="date" value={f.asOf} max={today()} onChange={e => e.target.value && setF({ asOf: e.target.value })} /></label>
           <DateSlicer from={f.asOf} onChange={v => setF({ asOf: v })} testid="rv-slicer" /></>}
         {def.filters.includes('range') && <>
@@ -304,7 +305,6 @@ export function ReportView({ id }: { id: string }) {
             {c.label}{c.removable && <button aria-label={`${tAria('Remove filter')} ${c.label}`} onClick={() => removeChip(c.k)}><X size={13} /></button>}
           </span>
         ))}
-        {chips.some(c => c.removable) && <button className="link small" onClick={() => { setPrefs(p => ({ ...p, branch: 'all', warehouse: 'all' })); set(s => ({ ...s, filters: def.filters.includes('buckets') ? (keepBounds('ar', boundsKey(STD_BOUNDS)), { ...defaultFilters(), ageing: boundsKey(STD_BOUNDS) }) : startOf(id) })) }}>{tr('Clear all')}</button>}
         <span className="chips-count">{tCount(rows.length, 'row', 'rows')}</span>
       </div></HeadEnd>
 
