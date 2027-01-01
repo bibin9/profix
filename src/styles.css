@@ -2549,6 +2549,13 @@ input.auto-code { background: var(--surface-2); color: var(--text-2); cursor: de
 .ss-opt.off { color: var(--muted); cursor: default; background: none; }
 .ss-group { padding: 8px 10px 3px; font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
 .ss-none { padding: 10px; color: var(--muted); font-size: 13px; }
+/* 1 Jan: the way back to "All", the blank line or the starting choice, always in view above the list */
+.ss-back { display: flex; align-items: center; gap: 8px; flex: none; margin: 0 8px 6px; padding: 6px 10px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--bg); color: var(--teal); font: inherit; font-weight: 600; text-align: start; cursor: pointer; }
+.ss-back span { min-width: 0; overflow-wrap: anywhere; }
+.ss-back svg { flex: none; }
+.ss-back:hover { background: var(--teal-soft); }
+.ss-up .ss-back { margin-top: 8px; }
+.ss-sheet .ss-back { margin: 0 12px 8px; padding: 10px 14px; min-height: 44px; }
 .ss-title { padding: 12px 14px 0; font-weight: 700; font-size: 15px; }
 .ss-backdrop { position: fixed; inset: 0; z-index: 1999; background: rgba(15, 23, 42, .35); }
 .ss-sheet { left: 0; right: 0; bottom: 0; top: auto; max-height: 75vh; border-radius: 16px 16px 0 0; padding-bottom: env(safe-area-inset-bottom); font-size: 16px; }

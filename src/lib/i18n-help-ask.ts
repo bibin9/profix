@@ -5,6 +5,8 @@ export const HELP_ASK_AR: Record<string, string> = {
   'An administrator makes a template in Settings › Print Templates: where the logo goes, which details are shown, the font, the colours and the columns. Each document type can have its own.': 'يُنشئ المسؤول قالباً من الإعدادات › قوالب الطباعة: مكان الشعار والبيانات الظاهرة والخط والألوان والأعمدة. ويمكن أن يكون لكل نوع من المستندات قالبه.',
   'How do I move the logo to the other side of the page?': 'كيف أنقل الشعار إلى الجهة الأخرى من الصفحة؟',
   'Open the template in Settings › Print Templates and drag the logo to its new place, then click Save template. A new template can start with the logo on the left, on the right or in the centre.': 'افتح القالب من الإعدادات › قوالب الطباعة واسحب الشعار إلى مكانه الجديد ثم اضغط حفظ القالب. ويمكن أن يبدأ القالب الجديد والشعار على اليسار أو اليمين أو في الوسط.',
+  'How do I put a dropdown back to All or to what it was?': 'كيف أعيد قائمة منسدلة إلى الكل أو إلى ما كانت عليه؟',
+  'Open the dropdown. The line under the search box, such as Back to All branches or Clear this choice, puts it back with one click. The line shows once you have changed the choice, on lists of three or more.': 'افتح القائمة. السطر الذي تحت مربع البحث، مثل العودة إلى كل الفروع أو مسح هذا الاختيار، يعيدها بضغطة واحدة. يظهر السطر بعد أن تغيّر الاختيار، في القوائم التي فيها ثلاثة خيارات أو أكثر.',
   'Ask a question': 'اطرح سؤالاً',
   'For example: how do I return goods?': 'مثال: كيف أُرجع البضاعة؟',
   'Clear the question': 'مسح السؤال',

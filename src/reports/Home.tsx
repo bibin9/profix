@@ -421,7 +421,7 @@ export function HomePage({ search }: { search?: ReactNode }) {
           <div className="hd-context">
             <ScopeBadge branch={false} />
             <label className="hd-period"><span>{tr('Period')}</span>
-              <select value={isCustomPeriod(period) ? 'custom' : period} onChange={e => setPeriod(e.target.value === 'custom' ? customPeriod(range.from, range.to) : e.target.value as HomePeriod)} data-testid="home-period">
+              <select value={isCustomPeriod(period) ? 'custom' : period} onChange={e => setPeriod(e.target.value === 'custom' ? customPeriod(range.from, range.to) : e.target.value as HomePeriod)} data-dflt={starterLayout(focus).period} data-testid="home-period">
                 {HOME_PERIODS.map(p => <option key={p.id} value={p.id}>{tr(p.label)}</option>)}<option value="custom">{tr('Custom dates')}</option>
               </select></label>
             {isCustomPeriod(period) ? <CustomDates className="hd-custom" from={range.from} to={range.to} onChange={(a, b) => setPeriod(customPeriod(a, b))} testid="home-custom" />
