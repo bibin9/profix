@@ -327,10 +327,12 @@ for (const [who, route, button, tag] of [
 test('a button at the end of a line: Space opens it, Enter goes on; Ctrl+I puts an item above; the keys work with an Arabic keyboard on', async ({ page }) => {
   await signIn(page, 'aisha'); await open(page, '/#/sales/orders', /New sales order/)
   await page.getByTestId('line-add-item').last().focus(); await type(page, A); await key(page, 'Enter'); await at(page, `desc-${A}`); await page.waitForTimeout(150)
-  const b = page.getByTestId(`avail-${A}`)
-  // the new line puts the cursor in its description once its price is read: the button is pressed when the cursor has come to rest on it
-  await expect(async () => { await b.focus(); await page.waitForTimeout(300); expect(await on(page)).toBe(`avail-${A}`) }).toPass({ timeout: 8_000 })
-  await key(page, 'Space'); await expect(b).toHaveAttribute('aria-expanded', 'true')
+  // the stock is in Dubai and Sharjah and the order ships from Abu Dhabi: "Backordered" has the room on the line, and the
+  // availability is behind "+1", which is the button the cursor comes to
+  const avail = page.getByTestId(`avail-${A}`), b = page.getByTestId(`line-flags-${A}-more`)
+  await expect(page.getByTestId(`backordered-${A}`)).toBeVisible(); await expect(avail).toBeHidden()
+  await b.focus(); await at(page, `line-flags-${A}-more`)
+  await key(page, 'Space'); await expect(b).toHaveAttribute('aria-expanded', 'true'); await expect(avail).toBeVisible()
   await expect(page.getByTestId('line-new')).toHaveCount(0)
   await key(page, 'Enter'); await cursorOnNewLine(page); await key(page, 'Control+d'); await expect(page.getByTestId('line-new')).toHaveCount(0)
   await page.getByTestId(`qty-${A}`).focus(); await key(page, 'Meta+i'); await expect(page.getByTestId('line-insert-bar')).toBeVisible(); await at(page, 'line-add-item')
