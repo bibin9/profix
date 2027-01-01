@@ -13,6 +13,7 @@ import { sendAllDue } from './process/outbox.js'
 import { sendAllLinks } from './process/links.js'
 import { publishDue } from './process/versions.js'
 import { sweepEInvoices } from './einvWork.js'
+import { dailyTick } from './systemBackup.js'
 import { runCalculation } from './commission/service.js'
 
 // The screens: WEB_DIR when set, otherwise the server build next to this folder when it was built (so a host
@@ -135,6 +136,12 @@ setInterval(async () => {
   invoicing = true
   try { await sweepEInvoices(db) } catch (e) { console.error('e-invoicing failed:', (e as Error).message) } finally { invoicing = false }
 }, 30_000).unref()
+
+// System backups (1 Jan 2027): one a day after 2 AM in Dubai, where storage for them is set up. Looked at every five minutes and at
+// start-up; the backups themselves say when the last one was taken, so a restart loses nothing and repeats nothing.
+const daily = () => { dailyTick().catch(e => console.error('the daily backup failed:', (e as Error).message)) }
+setTimeout(daily, 20_000).unref()
+setInterval(daily, 5 * 60_000).unref()
 
 // The notes of which tables changed (changes.ts) are needed for a day at most: older ones are dropped every hour.
 setInterval(() => { withTx(db, tx => tx.query('SELECT change_log_trim()')).catch(e => console.error('trimming the change notes failed:', (e as Error).message)) }, 60 * 60_000).unref()

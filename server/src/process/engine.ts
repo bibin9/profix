@@ -29,6 +29,9 @@ const key = (tx: Tx, companyId: string) => `${(tx as unknown as { database?: str
 /** Forget the setup kept for a company (after publishing, or in tests). */
 export function forget(tx: Tx, companyId: string) { cache.delete(key(tx, companyId)) }
 
+/** Forget everything kept in memory (after a system backup is restored: the same ids may mean something else). */
+export function forgetSetup() { cache.clear(); snapCache.clear() }
+
 export async function loadCtx(tx: Tx, companyId: string): Promise<Ctx> {
   const k = key(tx, companyId)
   // answered from memory: the list still depends on the setup (changes.ts)

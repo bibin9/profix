@@ -104,6 +104,8 @@ import { companyRoutes } from './routes/company.js'
 import { pricingRoutes } from './routes/pricing.js'
 import { bankingRoutes } from './routes/banking.js'
 import { factoryResetRoutes } from './routes/factoryreset.js'
+import { backupRoutes } from './routes/backups.js'
+import { maintenance, MAINTENANCE_MESSAGE } from './maintenance.js'
 import { recordRoutes } from './routes/records.js'
 import { processRoutes } from './routes/process.js'
 import { registerSaveOnce } from './once.js'
@@ -141,6 +143,11 @@ export async function buildApp(db: Db, opts: { logger?: boolean; webDir?: string
   // by 85-90%, so a slow or distant connection gets them several times faster (UAT "Loading your books…")
   await app.register(compress, { global: true, threshold: 1024, encodings: ['br', 'gzip'], brotliOptions: { params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 4 } } })
   app.decorateRequest('principal', null)
+
+  // a system backup is being restored: nothing is read or written until it is done (health keeps answering, so the host does not restart the server)
+  app.addHook('onRequest', async req => {
+    if (maintenance.on && req.url.startsWith('/api/') && req.url !== '/api/health') throw new HttpError(503, MAINTENANCE_MESSAGE, 'restoring')
+  })
 
   // The caller's address (security review A4, A14, G1). A client can write any X-Forwarded-For, so it is never believed
   // as sent: behind Railway's edge, X-Real-IP is overwritten with the connecting address and is the one source used;
@@ -359,6 +366,7 @@ export async function buildApp(db: Db, opts: { logger?: boolean; webDir?: string
   await app.register(pricingRoutes, { prefix: '/api' })
   await app.register(bankingRoutes, { prefix: '/api' })
   await app.register(factoryResetRoutes, { prefix: '/api' })
+  await app.register(backupRoutes, { prefix: '/api' })
   await app.register(procReportRoutes, { prefix: '/api' })
   await app.register(cashVatRoutes, { prefix: '/api' })
   await app.register(registerRoutes, { prefix: '/api' })

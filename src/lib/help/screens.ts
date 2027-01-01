@@ -1927,9 +1927,14 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   'settings:demo': { purpose: 'The sample company used for demos, stored only in this browser.', steps: [
     { title: 'Start fresh', clicks: [{ do: 'Click Reset demo data to undo everything done in the demo.' }] },
   ] },
+  'settings:backups': { purpose: 'The Owner downloads a copy of the company data. A platform admin, who runs the server, also sees the backups of the whole system here.', steps: [
+    { title: 'Download your company data', clicks: [{ do: 'Click Download my company data. The zip has one file for each list, in folders, and each file opens in Excel.' }, { do: 'Keep the zip in a safe place. Earlier downloads shows who downloaded the data, and when.' }] },
+    { title: 'Back up the whole system', clicks: [{ do: 'For a platform admin: a backup is taken every night at 2 AM. Click Back up now to take one at once, for example before a large import.' }] },
+    { title: 'Restore a backup', clicks: [{ do: 'For a platform admin: click Restore beside the backup, type RESTORE and your password, then click Restore.' }, { do: 'Wait until it is done. Every company is back at that moment, and everybody signs in again.' }] },
+  ], mistakes: ['Restoring to correct one document: a restore takes back the work of every company. Amend or delete the document instead.'] },
   'settings:danger': { purpose: 'Owner only: clear every transaction and master to start the company again. A backup is taken first and can be downloaded here.', steps: [
     { title: 'Clear the company', clicks: [{ do: 'Check the list of what will be cleared, then click Factory reset.' }, { do: 'Type the company name and your password, then click Clear everything.' }] },
-    { title: 'Keep a copy', clicks: [{ do: 'Under the backups, click Download to save a backup taken before a reset.' }] },
+    { title: 'Keep a copy', clicks: [{ do: 'Under the backups, click Download to save a backup taken before a reset. Passwords and connection keys are not in the file.' }] },
   ] },
 }
 

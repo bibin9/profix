@@ -101,7 +101,7 @@ const PAGE_BLURB: Record<string, string> = {
   'settings:custom-fields': 'Your own fields on items, customers and documents.', 'settings:workflows': 'Approval steps and automatic actions.', 'settings:process': 'Steps, approvals and rules of sales, purchase and transfers, per company, branch or department.',
   'settings:api': 'Keys and webhooks for other systems.', 'settings:web-shop': 'Stock and orders with your WooCommerce shop.',
   'settings:whatsapp': 'Send invoices, statements and reminders on WhatsApp.', 'settings:assist': 'Which smart alerts run, and the paid AI Ask with its monthly limit.', 'settings:country': 'VAT, e-invoicing and the rules of your country.',
-  'settings:audit': 'Who changed what, and when.', 'settings:deleted': 'Chains of documents the Owner deleted, and why.', 'settings:demo': 'Load or clear the sample company.', 'settings:danger': 'Factory reset of a test company. Owner only.',
+  'settings:audit': 'Who changed what, and when.', 'settings:deleted': 'Chains of documents the Owner deleted, and why.', 'settings:demo': 'Load or clear the sample company.', 'settings:backups': 'Download a copy of your company data.', 'settings:danger': 'Factory reset of a test company. Owner only.',
 }
 /** Every screen of a module menu has its line too (13 Dec, "every menu the same as the four menus"): the description it has
  *  in Transactions, else the one it has in the Report Library, so the same screen reads the same in every menu. */
@@ -116,7 +116,7 @@ const SETTINGS_GROUPS: { id: string; label: string; pages: string[] }[] = [
   { id: 'set-rules', label: 'Rules & forms', pages: ['controls', 'print-templates', 'custom-fields', 'workflows', 'process', 'assist'] },
   { id: 'set-connect', label: 'Connections & data', pages: ['import', 'api', 'web-shop', 'whatsapp'] },
   // review 11 Dec, batch 6: Sample Data and Factory reset sit apart from everyday settings, Owner only
-  { id: 'set-data', label: 'Data tools', pages: ['demo', 'danger'] },
+  { id: 'set-data', label: 'Data tools', pages: ['demo', 'backups', 'danger'] },
 ]
 const SETTINGS_ICON: Record<string, React.ReactNode> = { 'set-company': <Building2 size={15} aria-hidden />, 'set-people': <Users size={15} aria-hidden />, 'set-rules': <ReceiptText size={15} aria-hidden />, 'set-connect': <ArrowLeftRight size={15} aria-hidden />, 'set-data': <TriangleAlert size={15} aria-hidden />, 'set-more': <Settings size={15} aria-hidden /> }
 type PanelPage = { id: string; label: string }
