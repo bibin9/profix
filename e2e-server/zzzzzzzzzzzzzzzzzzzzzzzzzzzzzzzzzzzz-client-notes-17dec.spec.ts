@@ -226,7 +226,7 @@ test('6.4–6.5 a journal set to repeat monthly for a year: posted now, then the
   await expect(dr.getByTestId('jv-recur-note')).toContainText('in all')
   await shot(page, 'n17-17-journal-make-recurring')
   await dr.getByTestId('jv-save').click()
-  await expect(toast(page)).toContainText(/posted/)
+  await expect(page.locator('.toast').filter({ hasText: /posted/ }).first()).toBeVisible()
   await page.goto('/#/finance/recurring')
   await page.getByRole('row', { name: /Monthly cleaning contract/ }).first().click()
   const sc = page.getByTestId('rec-schedule')

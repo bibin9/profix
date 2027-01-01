@@ -1,3 +1,4 @@
+import { FiltersBtn, ReportFilters } from '../components/ReportFilters'
 import { DateSpan } from '../components/DateSpan'
 import { inSpan } from '../lib/customPeriod'
 import { CommissionDashboard, CommissionPolicies, CommissionTargets, CommissionProcessing, CommissionApprovals, CommissionSettlements, CommissionReports } from './commission'
@@ -615,7 +616,7 @@ function Balances() {
     return { _id: c.id, name: c.name, city: c.city, terms: `${c.creditDays} days`, invoiced: inv.reduce((s, i) => s + i.total, 0), paid: inv.reduce((s, i) => s + i.paid, 0), balance: bal, overdue }
   })
   return <ListPage scope={false} title="Customer Balances" sub="Outstanding balance per customer. See Reports › Receivables Ageing for age buckets." rows={rows} onRow={r => openDrawer({ kind: 'party', type: 'customers', id: r._id })}
-    actions={<DateSpan from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} testid="bal" />}
+    summary={<ReportFilters testid="bal-bar" clear={{ to: ['', ''], go: () => { setFrom(''); setTo('') } }}><div className="toolbar slim"><DateSpan from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} testid="bal" /><FiltersBtn /></div></ReportFilters>}
     notice={(from || to) && <p className="muted small" data-testid="bal-dates-note">{t('Only invoices dated in this period are counted, with what has been paid on them so far.')}</p>}
     cols={[{ key: 'name', label: 'Customer' }, { key: 'city', label: 'City' }, { key: 'terms', label: 'Terms' }, { key: 'invoiced', label: 'Invoiced', type: 'aed', total: true }, { key: 'paid', label: 'Paid', type: 'aed', total: true }, { key: 'balance', label: 'Balance', type: 'aed', total: true }, { key: 'overdue', label: 'Overdue', type: 'aed', total: true }]} />
 }

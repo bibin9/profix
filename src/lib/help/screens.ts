@@ -947,7 +947,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     ] },
   ], flows: ['procure-to-pay'], terms: ['Supplier advance'] },
   'finance:balances': { purpose: 'How much each customer owes in total and how much is overdue.', steps: [
-    { title: 'Use it', clicks: [{ do: 'Sort by Overdue to see who to chase. Click a customer to open their record and invoices.' }] },
+    { title: 'Use it', clicks: [{ do: 'Choose From and To for the invoices of a period, or leave them empty for everything. Clear puts them back.' }, { do: 'Sort by Overdue to see who to chase. Click a customer to open their record and invoices.' }] },
   ], terms: ['Receivables'] },
   'finance:receipts': { purpose: 'Money received from customers against their invoices, or on account when it is not for a particular invoice yet. One receipt can settle several invoices.', steps: [
     { title: 'Record a receipt', clicks: [
@@ -1063,6 +1063,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   flows: ['month-end'], terms: ['E-invoicing', 'ASP', 'Peppol', 'PINT AE', 'FTA', 'TRN'] },
   'finance:corporate-tax': { purpose: 'An estimate of UAE corporate tax for the year: 0% on the first AED 375,000 of taxable income and 9% above.', steps: [
     { title: 'Check and book', clicks: [
+      { do: 'Choose the day under Profit up to. Clear puts it back to today.' },
       { do: 'Review the adjustments (for example entertainment not fully allowed).' },
       { do: 'Book the provision so the tax shows in the accounts.' },
     ] },
@@ -1380,7 +1381,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
     ] },
     { title: 'Add a compound unit', clicks: [
       { do: 'Click New compound unit (or New unit, then Compound unit).' },
-      { do: 'Choose the first (bigger) unit from the list, type how many it holds, and choose the second (smaller) unit, for example BOX, 12, PCS.', see: 'The preview reads BOX of 12 PCS.' },
+      { do: 'Choose the first (bigger) unit from the list, type how many it holds, and choose the second (smaller) unit, for example BOX, 12, PCS. A unit that is not in the list yet is added with + New unit in the same list.', see: 'The preview reads BOX of 12 PCS.' },
       { do: 'Click Create unit.', see: 'It is listed under Compound units. Chains work: PLT of 40 CTN plus CTN of 10 BOX means a pallet is 400 boxes.' },
       { do: 'Click Edit beside a compound unit to correct it. Items keep the packs already saved on them.' },
       { do: 'Now when an item counted in PCS gets a BOX pack, the 12 is filled in for you. You can still change it for that item.' },

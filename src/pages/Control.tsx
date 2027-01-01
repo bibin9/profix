@@ -59,8 +59,8 @@ export function CostCentresPage() {
       <PageHeader title="Profit & Loss by Cost Centre" subtitle={<span className="muted">{tx('The same profit by branch, department, project or cost centre. The columns always add up to the total; what has none is under No department, No project or No cost centre.')}</span>}
         actions={exportBtn ?? undefined} />
       <ReportFilters testid="cc-bar" clear={{ to: [fy.from, t], go: () => { setFrom(fy.from); setTo(t); setView('branch') } }}><div className="toolbar slim">
-        <Field label="From"><input type="date" value={from} onChange={e => setFrom(e.target.value)} data-testid="cc-from" /></Field>
-        <Field label="To"><input type="date" value={to} onChange={e => setTo(e.target.value)} data-testid="cc-to" /></Field>
+        <label className="tf"><span>{tx('From')}</span><input type="date" value={from} onChange={e => setFrom(e.target.value)} data-testid="cc-from" /></label>
+        <label className="tf"><span>{tx('To')}</span><input type="date" value={to} onChange={e => setTo(e.target.value)} data-testid="cc-to" /></label>
         <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} /><FiltersBtn />
         {server && <div className="seg cc-views" role="tablist" aria-label={tAttr('Show by')}>{([['branch', 'Branch'], ['department', 'Department'], ['project', 'Project'], ['centre', 'All cost centres']] as const).map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={view === k} className={view === k ? 'on' : ''} onClick={() => setView(k)} data-testid={`cc-view-${k}`}>{tx(l)}</button>)}</div>}
       </div></ReportFilters>
@@ -276,8 +276,8 @@ export function CashFlowPage() {
         <Kpi testid="cf-closing" label="Cash at the end" value={fmtAEDShort(cf.closing)} sub={`${cf.net >= 0 ? 'Up' : 'Down'} ${fmtAEDShort(Math.abs(cf.net))} · ${fmtDate(to)}`} tone={cf.net >= 0 ? 'green' : 'amber'} icon={<Wallet size={18} />} />
       </div>
       <ReportFilters testid="cf-bar" clear={{ to: [fiscalYear(idx.data, t).from, t], go: () => { setFrom(fiscalYear(idx.data, t).from); setTo(t) } }}><div className="toolbar slim">
-        <Field label="From"><input type="date" value={from} onChange={e => setFrom(e.target.value)} /></Field>
-        <Field label="To"><input type="date" value={to} onChange={e => setTo(e.target.value)} /></Field>
+        <label className="tf"><span>{tx('From')}</span><input type="date" value={from} onChange={e => setFrom(e.target.value)} /></label>
+        <label className="tf"><span>{tx('To')}</span><input type="date" value={to} onChange={e => setTo(e.target.value)} /></label>
         <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} />{box}<FiltersBtn />
       </div></ReportFilters>
       <div className="card statement-card"><div className="st-tools"><FoldAll folds={folds} ids={() => ['Operating activities', 'Investing activities', 'Financing activities']} /></div><Sheet testid="cf-table" name={tx('Cash Flow')} cols={cols}>

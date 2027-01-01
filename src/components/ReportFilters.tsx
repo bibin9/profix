@@ -24,6 +24,9 @@ interface Bar { open: boolean; toggle: () => void; n: number; any: boolean; /** 
 export interface ClearTo { to?: (string | undefined)[]; on?: boolean; go: () => void }
 const BarCtx = createContext<Bar | null>(null)
 
+/** True inside a report's row of filters, which has its own Clear. */
+export const useInReportBar = () => useContext(BarCtx) !== null
+
 /** How many of these controls are set to something else than they start with. A list starts on its first choice, or on the
  *  one its `data-dflt` names; a box starts empty. `data-rf` on an element says its own number (0: it narrows nothing). */
 export function countSet(els: Element[]) {

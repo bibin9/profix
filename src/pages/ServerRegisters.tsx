@@ -3,6 +3,7 @@
 // tabs: the purchase register with discounts and returns (BR-45) is the Purchase bills tab, the goods receipt register
 // (BR-46) the Goods receipts tab. Their old menu entries open this page at that tab (lib/oneHome.ts).
 // Server books only: every figure is read from the server, in base currency, for the branches and documents the role has.
+import { takeTab } from '../lib/oneHome'
 import { NO } from '../lib/noName'
 import { costRestricted } from '../lib/costAccess'
 import { emptyAgg, marginOf, profitLines, total as totalProfit, type Agg, type ProfitLine } from '../reports/mis/profit'
@@ -121,6 +122,8 @@ export function DocRegisterPage({ side }: { side: RegisterSide }) {
   const mine = MAIN_TYPES[side].filter(id => types?.some(x => x.id === id))
   const ok = (id: string) => id === 'all' || !types || (id === MAIN ? mine.length > 0 : types.some(x => x.id === id))
   const shown = ok(tab) ? tab : 'all'
+  // 2 Jan: an old address (#/procurement/grn-register) opened while this page is open already shows its tab
+  useEffect(() => { const h = takeTab(KEY); if (h && h !== tab) { try { ls.remove(KEY) } catch { /* ignore */ } setTab(h); replaceScreen(`${home}/${h}`) } })
   // the handed over tab goes into the address, where Back and Refresh find it
   useEffect(() => { try { if (ls.get(KEY)) { ls.remove(KEY); if (!tabFromHash(side)) replaceScreen(`${home}/${tab}`) } } catch { /* ignore */ } }, []) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {

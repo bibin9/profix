@@ -263,9 +263,9 @@ function ServerCorporateTaxPage() {
   return (
     <div>
       <PageHeader title="Corporate Tax" subtitle={<span className="muted">{tf('UAE corporate tax estimate for FY {year}: 0% on the first AED 375,000 of taxable income and 9% above it.', { year: c.year })}</span>} />
-      <div className="toolbar slim"><label className="tf"><span>{tr('Profit up to')}</span><input type="date" value={to} min={c.from} max={c.end < t ? c.end : t} onChange={e => e.target.value && setTo(e.target.value)} data-testid="ct-to" /></label>
+      <ReportFilters testid="ct-bar" clear={{ to: [t], go: () => setTo(t) }}><div className="toolbar slim"><label className="tf"><span>{tr('Profit up to')}</span><input type="date" value={to} min={c.from} max={c.end < t ? c.end : t} onChange={e => e.target.value && setTo(e.target.value)} data-testid="ct-to" /></label>
       <DateSlicer from={to} onChange={setTo} min={c.from} max={c.end < t ? c.end : t} />
-        <span className="muted small">{tf('Tax period {end} · return and payment due {due}', { end: fmtRange(c.from, c.end), due: fmtDate(c.due) })}</span></div>
+        <span className="muted small">{tf('Tax period {end} · return and payment due {due}', { end: fmtRange(c.from, c.end), due: fmtDate(c.due) })}</span><FiltersBtn /></div></ReportFilters>
       <div className="kpis kpis-4">
         <Kpi testid="ct-revenue" label="Revenue" value={fmtAEDShort(n(c.revenue))} sub={n(c.revenue) <= SBR_REVENUE ? 'Under AED 3m: small business relief possible' : 'Over AED 3m: no small business relief'} icon={<Landmark size={18} />} />
         <Kpi testid="ct-profit" label="Accounting profit" value={fmtAEDShort(n(c.profit))} sub="Before corporate tax" tone="blue" icon={<Wallet size={18} />} />
@@ -320,9 +320,9 @@ function DemoCorporateTaxPage() {
   return (
     <div>
       <PageHeader title="Corporate Tax" subtitle={<span className="muted">{tf('UAE corporate tax estimate for {label}: 0% on the first AED 375,000 of taxable income and 9% above it.', { label: fy.label })}</span>} />
-      <div className="toolbar slim"><label className="tf"><span>{tr('Profit up to')}</span><input type="date" value={to} min={fy.from} max={fy.to} onChange={e => setTo(e.target.value)} /></label>
+      <ReportFilters testid="ct-bar" clear={{ to: [t], go: () => setTo(t) }}><div className="toolbar slim"><label className="tf"><span>{tr('Profit up to')}</span><input type="date" value={to} min={fy.from} max={fy.to} onChange={e => setTo(e.target.value)} /></label>
       <DateSlicer from={to} onChange={setTo} min={fy.from} max={fy.to} />
-        <span className="muted small">{tf('Tax period {to} · return and payment due {due}', { to: fmtRange(fy.from, fy.to), due: fmtDate(ct.due) })}</span></div>
+        <span className="muted small">{tf('Tax period {to} · return and payment due {due}', { to: fmtRange(fy.from, fy.to), due: fmtDate(ct.due) })}</span><FiltersBtn /></div></ReportFilters>
       <div className="kpis kpis-4">
         <Kpi testid="ct-revenue" label="Revenue" value={fmtAEDShort(ct.revenue)} sub={ct.revenue <= SBR_REVENUE ? 'Under AED 3m: small business relief possible' : 'Over AED 3m: no small business relief'} icon={<Landmark size={18} />} onClick={() => {}} />
         <Kpi testid="ct-profit" label="Accounting profit" value={fmtAEDShort(ct.profit)} sub="Before corporate tax" tone="blue" icon={<Wallet size={18} />} onClick={() => {}} />
