@@ -1,3 +1,4 @@
+import { summaryView } from './register-view.ts'
 import { test, expect, type Page } from '@playwright/test'
 import { forgetBranches } from './branch-memory'
 import { post, ready, signIn, uniq, type Row } from './acceptance-helpers'
@@ -43,7 +44,7 @@ test('set up: a good sale, a loss, one part delivered, one not delivered, a retu
 })
 
 for (const [who, where] of [['layla', 'sales/register'], ['arjun', 'sales/register'], ['layla', XP], ['arjun', XP]] as const) test(`${who} · ${where.split('/')[1]}: cost, gross profit and margin % of every invoice and return, with the totals`, async ({ page }) => {
-  await signIn(page, who); await at(page, where); await expect(page.getByTestId('sales-profit')).toHaveCount(0)
+  await signIn(page, who); await at(page, where); await summaryView(page); await expect(page.getByTestId('sales-profit')).toHaveCount(0)
   await page.getByTestId('reg-party').selectOption(cust.id); await expect(table(page)).toContainText(shj.docNo)
   await expect(table(page).locator('tbody tr').filter({ has: page.getByTestId('reg-doc-link') })).toHaveCount(6)
   const row = async (d: Row, cost: string, gp: string, pct: string) => { for (const [h, v] of [['Cost', cost], ['Gross profit', gp], ['Margin %', pct]] as const) if (h !== 'Cost' || v) expect((await under(page, 'reg-table', d.docNo, h)).replace(/^AED /, '').replace('−', '-'), `${d.docNo} ${h}`).toBe(v) }
@@ -60,7 +61,7 @@ for (const [who, where] of [['layla', 'sales/register'], ['arjun', 'sales/regist
   expect(part.docNo).toBeTruthy()
 })
 test('owner: the branch filter and the download carry the profit; All and an order list do not', async ({ page }) => {
-  await signIn(page, 'layla'); await at(page, 'sales/register'); await page.getByTestId('reg-party').selectOption(cust.id); await page.getByTestId('reg-branch').selectOption('BR-SHJ')
+  await signIn(page, 'layla'); await at(page, 'sales/register'); await summaryView(page); await page.getByTestId('reg-party').selectOption(cust.id); await page.getByTestId('reg-branch').selectOption('BR-SHJ')
   await expect(table(page).locator('tbody')).not.toContainText(good.docNo); await expect(table(page)).toContainText(shj.docNo); await expect(page.getByTestId('reg-kpi-profit')).toContainText('40')
   await page.getByTestId('share-export').click(); const [file] = await Promise.all([page.waitForEvent('download'), page.getByTestId('share-export-csv').click()])
   const text = (await import('node:fs')).readFileSync((await file.path())!, 'utf8'); expect(text).toContain('Gross profit'); expect(text).toContain('Margin %')
@@ -71,7 +72,7 @@ test('owner: the branch filter and the download carry the profit; All and an ord
 const printed = (page: Page) => page.getByTestId('print-frame').last().evaluate((f: HTMLIFrameElement) => f.contentDocument!.documentElement.outerHTML)
 test('owner: the printed register, and the printed ticked documents, carry the profit too', async ({ page }) => {
   await page.addInitScript(() => { window.print = () => {} })
-  await signIn(page, 'layla'); await at(page, 'sales/register'); await page.getByTestId('reg-party').selectOption(cust.id); await expect(table(page)).toContainText(shj.docNo)
+  await signIn(page, 'layla'); await at(page, 'sales/register'); await summaryView(page); await page.getByTestId('reg-party').selectOption(cust.id); await expect(table(page)).toContainText(shj.docNo)
   await page.getByTestId('share-print').click()
   await expect.poll(() => printed(page)).toContain(shj.docNo); const all = await printed(page)
   for (const x of ['Cost', 'Gross profit', 'Margin %', '225.00', '42.9%', 'Not costed yet']) expect(all, x).toContain(x)
@@ -82,17 +83,17 @@ test('owner: the printed register, and the printed ticked documents, carry the p
 })
 for (const who of ['aisha', 'yousuf']) test(`${who}: may not see cost, so no profit anywhere on the register`, async ({ page }) => {
   await signIn(page, who)
-  for (const w of ['sales/register', XP]) { await at(page, w); await expect(page.getByTestId('reg-table')).toBeVisible(); await expect(page.getByTestId('sales-register')).not.toContainText(/Gross profit|Margin %|Not costed/); await expect(page.getByTestId('reg-kpi-profit')).toHaveCount(0) }
+  for (const w of ['sales/register', XP]) { await at(page, w); await summaryView(page); await expect(page.getByTestId('reg-table')).toBeVisible(); await expect(page.getByTestId('sales-register')).not.toContainText(/Gross profit|Margin %|Not costed/); await expect(page.getByTestId('reg-kpi-profit')).toHaveCount(0) }
   await pic(page, `${who}-register`)
 })
 for (const who of ['layla', 'arjun', 'yousuf']) test(`${who}: the Purchase Register in the Report Explorer opens on bills and returns`, async ({ page }) => {
   await signIn(page, who); await at(page, 'reports/report-explorer')
   const id = who === 'yousuf' ? 'xp-lib-buying-purchase-register-all-documents' : 'xp-lib-accounts-purchase-register-with-discounts-and-returns'; if (!await page.getByTestId(id).isVisible()) await page.getByTestId('xp-folder-purchase').click()
   await page.getByTestId(id).click(); await expect(page.locator('.fs-page')).toHaveAttribute('data-tab', who === 'yousuf' ? 'all' : 'main')
-  if (who !== 'yousuf') await expect(page.getByTestId('reg-table')).toContainText(bill.docNo)
+  await summaryView(page); if (who !== 'yousuf') await expect(page.getByTestId('reg-table')).toContainText(bill.docNo)
   await expect(page.getByTestId('purchase-register')).not.toContainText('Gross profit'); await pic(page, `${who}-purchase-explorer`)
   if (who === 'layla') { await page.getByTestId('reg-tab-all').click(); await page.getByTestId('reg-tab-purchase_bill').click(); await expect(page.locator('.fs-page')).toHaveAttribute('data-tab', 'purchase_bill') }
 })
 test('Arabic', async ({ page }) => {
-  await signIn(page, 'layla'); await page.getByTestId('lang-toggle').click(); await at(page, 'sales/register'); await expect(page.getByTestId('reg-table')).toContainText('إجمالي الربح'); await expect(page.getByTestId('reg-table')).toContainText('لم تُحتسب تكلفته بعد'); await pic(page, 'arabic')
+  await signIn(page, 'layla'); await page.getByTestId('lang-toggle').click(); await at(page, 'sales/register'); await summaryView(page); await expect(page.getByTestId('reg-table')).toContainText('إجمالي الربح'); await expect(page.getByTestId('reg-table')).toContainText('لم تُحتسب تكلفته بعد'); await pic(page, 'arabic')
 })

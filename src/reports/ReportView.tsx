@@ -1,3 +1,4 @@
+import { HeadEnd } from '../components/HeadEnd'
 import { useReading } from '../lib/useReading'
 import { BranchFilter, FiltersBtn, ReportFilters } from '../components/ReportFilters'
 import { PrintBrand } from '../components/PrintBrand'
@@ -114,7 +115,7 @@ export function ReportView({ id }: { id: string }) {
   const phone = useMedia('(max-width: 760px)')
   // SME review P2: on a phone the charts wait behind one button, so the key figures and the records come first
   const [ownRange, setOwnRange] = useState(false)
-  const [chartsOpen, setChartsOpen] = useState(false)
+  const [chartsOpen, setChartsOpen] = useState(true) // 1 Jan: behind the button under the rows (RepExtras), which opens both
   // SME review P3: what the table's own search matches (null: nothing narrows it); totals, print and export say which they cover
   const [match, setMatch] = useState<{ rows: Row[]; q: string } | null>(null)
   const onMatch = useCallback((m: { rows: Row[]; q: string } | null) => setMatch(m), [])
@@ -297,7 +298,7 @@ export function ReportView({ id }: { id: string }) {
         <BranchFilter />
       </div></ReportFilters>
 
-      <div className="chips" role="group" aria-label={tAria('Applied filters')}>
+      <HeadEnd><div className="chips" role="group" aria-label={tAria('Applied filters')}>
         {chips.map(c => (
           <span key={c.k} className={cx('chip', c.k === 'segment' && 'chip-teal')}>
             {c.label}{c.removable && <button aria-label={`${tAria('Remove filter')} ${c.label}`} onClick={() => removeChip(c.k)}><X size={13} /></button>}
@@ -305,7 +306,7 @@ export function ReportView({ id }: { id: string }) {
         ))}
         {chips.some(c => c.removable) && <button className="link small" onClick={() => { setPrefs(p => ({ ...p, branch: 'all', warehouse: 'all' })); set(s => ({ ...s, filters: def.filters.includes('buckets') ? (keepBounds('ar', boundsKey(STD_BOUNDS)), { ...defaultFilters(), ageing: boundsKey(STD_BOUNDS) }) : startOf(id) })) }}>{tr('Clear all')}</button>}
         <span className="chips-count">{tCount(rows.length, 'row', 'rows')}</span>
-      </div>
+      </div></HeadEnd>
 
       {!phone && kpiBlock}
       {hideCost && <p className="rv-restricted muted" role="note" data-testid="rv-cost-restricted">{tr('Restricted')}: {tr(RESTRICTED_NOTE)}</p>}
@@ -313,7 +314,7 @@ export function ReportView({ id }: { id: string }) {
         <div id={`rv-charts-${id}`} className={cx('report-top', !(chart && chart.data.length) && 'single', pieData && 'with-pie')}>
           {chart && chart.data.length > 0 && (!phone || chartsOpen) && (
             <div className="card chart-card">
-              <div className="card-head"><h3>{tr(chart.title)}</h3><span className="muted small">{tr('Click a bar to filter the table')}</span></div>
+              <div className="card-head"><h3>{tr(chart.title)}</h3><span className="muted small rep-about">{tr('Click a bar to filter the table')}</span></div>
               {outItem && nextMax > 0 && <p className="rv-outlier muted small" data-testid="rv-outlier">
                 {outShown ? <>{rw(outItem.name)}: {fmtV(outItem.value)}. </> : <>{tf('{name} ({value}) is left out of the bars so the other movements can be read.', { name: rw(outItem.name), value: fmtV(outItem.value) })} </>}
                 <button className="link small" data-testid="rv-outlier-toggle" aria-pressed={outShown} onClick={() => setShowOut(!outShown)}>{tr(outShown ? 'Hide it from the bars' : 'Show it')}</button></p>}
@@ -335,7 +336,7 @@ export function ReportView({ id }: { id: string }) {
           )}
           {chart && pieData && (!phone || chartsOpen) && (
             <div className="card chart-card pie-card" data-testid="rv-pie">
-              <div className="card-head"><h3>{tr('Share of total')}</h3><span className="muted small">{tr(chart.title)} · {tr('click a slice to filter the table')}</span></div>
+              <div className="card-head"><h3>{tr('Share of total')}</h3><span className="muted small">{tr(chart.title)}<span className="rep-about"> · {tr('click a slice to filter the table')}</span></span></div>
               <RxPie data={pieData} fmt={fmtV} fmtFull={v => chart.valueType === 'aed' ? fmtAED(v) : fmtQty(v)} label={`${tr(chart.title)}: ${tr('share of total')}`} first={barColor} size={156} testid="rv-pie"
                 centre={chart.valueType === 'aed' ? 'Total' : chart.valueType === 'count' ? 'Count' : 'Quantity'}
                 picked={f.segment?.key === chart.segmentKey ? f.segment.value : null}

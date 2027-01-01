@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import { MODULES } from '../src/lib/store'
 import { LIBRARY, type LibTarget } from '../src/reports/reportBuilder'
 import { CATEGORIES, hubEntries, hubSections, misView, needsSetup, catOf } from '../src/reports/mis/catalog'
-import { REPORT_AREAS, START_HERE, menuTargets, shownAreas, areaOf } from '../src/lib/reportMenu'
+import { REPORT_AREAS, START_HERE, menuTargets, shownAreas, areaOf, entryKey } from '../src/lib/reportMenu'
 import { REPORT_GROUPS, reportGroupLabel } from '../src/lib/transactions'
 
 /** FNV-1a over the UTF-16 code units, so a preset can be frozen in a few characters. */
@@ -164,7 +164,7 @@ test('everything the old Reports menu listed is still in the new menu (Home sits
   const menu = new Set(menuTargets())
   for (const k of BASE_MENU) {
     assert.ok(screens.has(k), `${k} is still a screen`)
-    if (k === 'reports:home' || k === 'reports:library') continue
+    if (k === 'reports:home' || k === 'reports:library' || k === 'reports:assist') continue // 1 Jan: the user took PROfix Assist out of the menu
     assert.ok(menu.has(k), `${k} is in the Reports menu`)
   }
 })
@@ -178,13 +178,16 @@ test('the Reports menu: seven areas named as the Library tabs, four to six repor
     // BR-89, 15 Dec); nothing else left it
     // Sales and customers and Purchasing list six: their register (BR-111) was pinned at the top (21 Dec, the user's ask)
     // Purchasing lists seven: Purchase Reports joined it (1 Jan, the user's pick)
-    assert.ok(a.entries.length >= 4 && a.entries.length <= (a.id === 'stock' || a.id === 'purchasing' ? 7 : a.id === 'sales' ? 6 : 5), `${a.id} lists ${a.entries.length}`)
+    assert.ok(a.entries.length >= 4 && a.entries.length <= (a.id === 'stock' || a.id === 'purchasing' || a.id === 'overview' ? 7 : a.id === 'sales' ? 6 : 5), `${a.id} lists ${a.entries.length}`)
   }
   assert.deepEqual(START_HERE, ['mis', 'profitability', 'my-dashboards'])
   for (const k of menuTargets()) assert.ok(k.startsWith('mis:') ? !!misView(k.slice(4)) : screens.has(k), `${k} opens a real screen`)
   // each area page sits in exactly one area
   for (const g of REPORT_GROUPS) assert.equal(REPORT_AREAS.filter(a => a.groups.includes(g.id)).length, 1, g.id)
   // Financial Statements is under Finance and VAT; the purchasing views moved to Purchasing; CRM is under Sales and customers
+  // 1 Jan, the user: Overview lists the three main reports too, and no AI
+  assert.deepEqual(REPORT_AREAS[0]!.entries.slice(0, 3).map(e => entryKey(e.target)), ['reports:sales-reports', 'reports:purchase-reports', 'finance:financial-statements'])
+  assert.ok(!menuTargets().includes('reports:assist'))
   assert.equal(areaOf('finance', 'financial-statements'), 'finance')
   assert.equal(areaOf('reports', 'category-brand'), 'stock')
   assert.equal(areaOf('reports', 'stock-status'), 'stock')
@@ -199,8 +202,8 @@ test('a user sees only what they may open, and no empty area', () => {
   const none = shownAreas({ page: () => false, mis: () => false, group: () => false })
   assert.equal(none.length, 0)
   const salesOnly = shownAreas({ page: (m, p) => m === 'reports' && ['sales-reports', 'sales-performance'].includes(p), mis: () => false, group: g => g === 'sales' })
-  assert.deepEqual(salesOnly.map(a => a.id), ['sales'])
-  assert.equal(salesOnly[0].entries.length, 2)
+  assert.deepEqual(salesOnly.map(a => a.id), ['overview', 'sales'])
+  assert.equal(salesOnly[1].entries.length, 2)
 })
 
 test('the two Sales entries have different names that say what each is', () => {

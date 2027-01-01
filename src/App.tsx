@@ -13,6 +13,7 @@ import { Drawers } from './drawers/Drawers'
 import { DocumentViewerHost } from './components/DocumentViewer'
 import { Keep } from './components/Keep'
 import { Btn, Toasts, EmptyState, FocusBox } from './components/ui'
+import { DatePopHost } from './components/DatePop'
 import { FullViewExit } from './components/FullView'
 import { t, tf, tAttr } from './lib/i18n'
 // screens with charts load when first opened, so the chart code is not in the first download (redesign 9 Dec)
@@ -93,8 +94,10 @@ import './usability-21dec.css'
 import './row-height.css'
 import './classic.css'
 import './components/reportLean.css'
-import './components/filterDock.css'
+import { RepExtras } from './components/RepExtras'
+import './components/repExtras.css' // after reportLean.css
 import './components/pinnedBar.css'
+import './components/datePop.css'
 
 /** While the books load: how many of the lists have arrived, so a slow connection shows progress rather than a still screen. */
 function ServerWait() {
@@ -250,10 +253,11 @@ function Main({ held }: { held?: boolean } = {}) {
       <div className="workspace" inert={(compactNav && menu) || undefined}>
         {!compactNav && prefs.navLayout === 'top' && <TopNav />}
         <Topbar onMenu={compactNav ? () => setMenu(m => !m) : undefined} hideSearch={homeSearch} />
-        <main id="main" className={cx('content', route.module === 'reports' && (route.page ?? defaultPage('reports')) !== 'home' && 'rx', rowsFirst(route.module, route.page ?? defaultPage(route.module)) && 'rep-lean')} tabIndex={-1}><Breadcrumbs />{!wrongAddress && (!route.page || screenOpen(route.module, route.page)) && (route.module === 'reports' || shown(route.module)) && <ReportPrintHead />}{screens.map(s => <Keep key={s.key} shown={s === here} className="page-anim" page><KeptApp shown={s === here}><AppErrorBoundary inline><Suspense fallback={<div className="page-loading" aria-busy="true" role="progressbar" aria-label={tAttr('Loading')} />}><Fragment key={s === here ? pageKey : drawn.get(s.key)?.key}>{s === here ? page : drawn.get(s.key)?.page}</Fragment></Suspense></AppErrorBoundary></KeptApp></Keep>)}</main>
+        <main id="main" className={cx('content', route.module === 'reports' && (route.page ?? defaultPage('reports')) !== 'home' && 'rx', route.module !== 'reports' && rowsFirst(route.module, route.page ?? defaultPage(route.module)) && 'rx', rowsFirst(route.module, route.page ?? defaultPage(route.module)) && 'rep-lean')} tabIndex={-1}><Breadcrumbs />{!wrongAddress && (!route.page || screenOpen(route.module, route.page)) && (route.module === 'reports' || shown(route.module)) && <ReportPrintHead />}{screens.map(s => <Keep key={s.key} shown={s === here} className="page-anim" page><KeptApp shown={s === here}><AppErrorBoundary inline><Suspense fallback={<div className="page-loading" aria-busy="true" role="progressbar" aria-label={tAttr('Loading')} />}><Fragment key={s === here ? pageKey : drawn.get(s.key)?.key}>{s === here ? page : drawn.get(s.key)?.page}</Fragment></Suspense></AppErrorBoundary></KeptApp></Keep>)}</main>
       </div>
       {mobile && <MobileBar onMenu={() => setMenu(m => !m)} inert={menu} />}
       {booksReady ? screens.map(s => <Keep key={s.key} shown={s === here}><KeptApp shown={s === here}><Drawers /></KeptApp></Keep>) : drawers.length > 0 && <div className="books-wait-over" onClick={closeAllDrawers}><div className="card"><BooksWait /></div></div>}
+      <RepExtras lean={rowsFirst(route.module, route.page ?? defaultPage(route.module))} page={pageKey} />
       <DocumentViewerHost />
       <RecordPreviewHost />
       <SelectSearchPreviewHost />
@@ -265,4 +269,4 @@ function Main({ held }: { held?: boolean } = {}) {
     </div>
   )
 }
-export default function App() { return <TenantRoot>{key => <AppProvider key={key}><Gate /></AppProvider>}</TenantRoot> }
+export default function App() { return <><TenantRoot>{key => <AppProvider key={key}><Gate /></AppProvider>}</TenantRoot><DatePopHost /></> }

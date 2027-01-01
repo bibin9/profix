@@ -1,3 +1,4 @@
+import { HeadEnd } from '../components/HeadEnd'
 import { useReading } from '../lib/useReading'
 import { NO } from '../lib/noName'
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -82,14 +83,14 @@ export function CashCollectionPage() {
         <Kpi icon={<AlarmClock size={18} />} label="Unpaid past allowed days" value={fmtAED(overdueAmt)} sub={`${plural(count('overdue'), 'invoice')}${count('open') ? `; ${tf('{n} more still within the allowed days', { n: count('open') })}` : ''}`} tone="red" onClick={() => pick('overdue')} testid="cc-kpi-overdue" />
       </div>
 
-      <div className="inline-form" data-testid="cc-allowed">
+      <HeadEnd><div className="inline-form" data-testid="cc-allowed">
         <Hourglass size={16} aria-hidden />
         {editDays == null
           ? <><span>{t('A cash sale is late once it stays unpaid for more than')} <b data-testid="cc-allowed-days">{plural(allowed, 'day')}</b>.</span>{canSet && <button className="link small" onClick={() => setEditDays(String(allowed))} data-testid="cc-allowed-change">{t('Change')}</button>}</>
           : <><label className="tf"><span>{t('Allowed days (0 to 30)')}</span><input type="number" min={0} max={30} step={1} value={editDays} onChange={e => setEditDays(e.target.value)} data-testid="cc-allowed-input" /></label>
             <Btn variant="primary" disabled={busy || editDays === '' || !Number.isInteger(Number(editDays)) || Number(editDays) < 0 || Number(editDays) > 30} onClick={saveDays} data-testid="cc-allowed-save">Save</Btn>
             <Btn onClick={() => setEditDays(null)}>Cancel</Btn></>}
-      </div>
+      </div></HeadEnd>
 
       {!mineOnly && <Section title="By salesman">
         <div data-testid="cc-salesmen"><DataTable tools cols={[
@@ -99,7 +100,7 @@ export function CashCollectionPage() {
           { key: 'overdue', label: 'Unpaid past allowed days', type: 'num', total: true }, { key: 'overdueAmount', label: 'Unpaid amount', type: 'aed', total: true },
         ]} rows={bySalesman.map(s => ({ _id: s.salesmanId || '-', sid: s.salesmanId, name: s.salesmanName || t(NO.salesman), cashSales: s.cashSales, amount: n(s.amount), onTime: s.collectedOnTime, late: s.collectedLate, avg: s.avgDaysToCollect == null ? null : n(s.avgDaysToCollect), overdue: s.overdue, overdueAmount: n(s.overdueAmount) }))}
           onRowClick={r => { setSalesman(String(r.sid ?? '')); setShow('slow') }} empty="No cash sales in these dates." /></div>
-        <p className="small muted">{t('Click a salesman to see only their slow cash sales. Sorted with the most unpaid first.')}</p>
+        <p className="small muted rep-about">{t('Click a salesman to see only their slow cash sales. Sorted with the most unpaid first.')}</p>
       </Section>}
 
       <Section title="Cash sales" actions={<select value={show} onChange={e => setShow(e.target.value as Show)} aria-label={tAttr('Show')} data-testid="cc-show">{SHOW.map(([k, l]) => <option key={k} value={k}>{t(l)}</option>)}</select>}>
@@ -111,7 +112,7 @@ export function CashCollectionPage() {
         ]} rows={rows.map(r => ({ _id: r.invoiceId, doc: r.docNo, date: r.date, customer: r.customerName, salesman: r.salesmanName ?? t(NO.salesman), total: n(r.total), outstanding: n(r.outstanding),
           settledOn: r.settledOn ?? '', days: r.settledOn ? n(r.daysToCollect) : n(r.daysOpen), st: r.status, status: STATUS[r.status].label }))}
           onRowClick={r => openDrawer({ kind: 'invoice', id: String(r._id) })} empty={show === 'all' ? 'No cash sales in these dates. Choose Cash sale on a new sales invoice to track it here.' : 'None in these dates.'} /></div>
-        <p className="small muted">{tf(server ? 'Days taken: from the invoice date to the payment or credit note that cleared it, or to today ({date}) while it is unpaid. A cash sale is one marked Cash sale on the invoice.' : 'Days taken: from the invoice date to the payment or credit note that cleared it, or to today ({date}) while it is unpaid. A cash sale is one marked Cash sale on the invoice, or paid in full into a cash account on the day.', { date: fmtDate(today()) })}</p>
+        <p className="small muted rep-about">{tf(server ? 'Days taken: from the invoice date to the payment or credit note that cleared it, or to today ({date}) while it is unpaid. A cash sale is one marked Cash sale on the invoice.' : 'Days taken: from the invoice date to the payment or credit note that cleared it, or to today ({date}) while it is unpaid. A cash sale is one marked Cash sale on the invoice, or paid in full into a cash account on the day.', { date: fmtDate(today()) })}</p>
       </Section>
     </div>
   )

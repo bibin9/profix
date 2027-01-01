@@ -11,6 +11,8 @@ import { pageIcon } from './PageIcon'
 import { BarChart3, Pencil, X, ExternalLink, ChevronLeft, ChevronRight, CheckCircle2, AlertTriangle, Info, MapPin, Check, Clock3, AlertCircle } from 'lucide-react'
 import { useApp, useScope } from '../lib/store'
 import { useLeanReport } from '../lib/exportActions'
+import { AboutBtn } from './AboutNotes'
+import { HeadSlot } from './HeadEnd'
 import { useBackLayer } from '../lib/backLayer'
 import { cx, fmtDate, isLongName } from '../lib/util'
 import { getLang, t, tf, tStatus, tAttr } from '../lib/i18n'
@@ -126,20 +128,21 @@ export function PageHeader({ title, subtitle, actions, info }: { title: string; 
   const [infoOpen, setInfoOpen] = useState(false)
   const fs = useFinancialStatements()
   // on a report the sentence about it waits behind the small info button; what can be picked there (the warehouse) stays
-  const about = useLeanReport() && !!subtitle
+  const about = useLeanReport()
   const lk =`${route.module}:${route.page ?? defaultPage(route.module)}`
   const icon = pageIcon(route.module, route.page ?? defaultPage(route.module))
   const asReport = LIST_SOURCE[lk] && can('reports', 'view') ? <button className="btn btn-ghost" onClick={() => openListAsReport(lk)} title={tAttr('Open this list in the report builder: pick columns, filter, group, chart and save')} data-testid="as-report"><BarChart3 size={16} /> {t('Report view')}</button> : null
   return (
-    <div className={cx('page-header', about && !infoOpen && 'about-shut')}>
+    <div className={cx('page-header', about && 'about-shut')}>
       <div>
         {/* crumbs: no second trail under the page's own breadcrumb (UX review 11 Dec, problem 9) */}
         <div className="page-title-row">{icon && <span className="page-icon" aria-hidden data-testid="page-icon">{icon}</span>}<h1>{t(title)}</h1>
-          {(info || about) && <button type="button" className="page-info-btn" aria-expanded={infoOpen} aria-controls={info ? 'page-info-text' : undefined} onClick={() => setInfoOpen(o => !o)} title={t('About this screen')} aria-label={t('About this screen')} data-testid="page-info"><Info size={15} aria-hidden /></button>}</div>
+          {about && !info && <AboutBtn />}{info && <button type="button" className="page-info-btn" aria-expanded={infoOpen} aria-controls={info ? 'page-info-text' : undefined} onClick={() => setInfoOpen(o => !o)} title={t('About this screen')} aria-label={t('About this screen')} data-testid="page-info"><Info size={15} aria-hidden /></button>}</div>
         {abbrOf(title) && <div className="page-abbr small muted" data-testid="page-abbr">{abbrOf(title)}</div>}
         {subtitle && <div className="page-sub">{about && typeof subtitle === 'string' ? <span className="muted">{subtitleText(subtitle)}</span> : subtitleText(subtitle)}</div>}
         {info && infoOpen && <div className="page-info-text" id="page-info-text" data-testid="page-info-text">{info}</div>}
       </div>
+      {about && <HeadSlot />}
       <div className="page-actions">{asReport}{actions}</div>
       {fs && <div className="fs-tabs-row">{fs.tabs}</div>}
     </div>

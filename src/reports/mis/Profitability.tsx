@@ -124,8 +124,8 @@ export function ProfitabilityPage() {
   const needsFin = view.finance && !canFin
   const ctx: Ctx = { s, set, lines, prevLines, base, all, cmp, idx, branch, drill, go, openDrawer, navigate, setExportRead, toast, canFin, view }
   const body = view.readiness === 'needs-data' ? <DataNeeded title={view.name} needs={view.needs ?? ''}>{view.id === 'customer-net' && <button className="mis-btn" onClick={() => go('customer')}>{t('Open customer gross profit')} <ArrowRight size={14} /></button>}{view.id === 'ebitda' && <button className="mis-btn" onClick={() => go('pnl')}>{t('Open profit and loss')} <ArrowRight size={14} /></button>}</DataNeeded>
-    : !view.finance && costRestricted(idx.data) ? <section className="mis-panel" data-testid="mis-cost-restricted"><h2><Lock size={16} aria-hidden /> {t('Restricted')}</h2><p className="mis-question">{t('Cost, gross profit and margin are not shown for your role. Net sales stay available in the sales reports.')}</p></section>
-    : needsFin ? <section className="mis-panel" data-testid="mis-finance-only"><h2><Lock size={16} aria-hidden /> {t('Finance access needed')}</h2><p className="mis-question">{t('This view reads the general ledger, which your role cannot see. The gross-profit views on the left are open to you.')}</p></section>
+    : !view.finance && costRestricted(idx.data) ? <section className="mis-panel" data-testid="mis-cost-restricted"><h2><Lock size={16} aria-hidden /> {t('Restricted')}</h2><p className="mis-question mis-say">{t('Cost, gross profit and margin are not shown for your role. Net sales stay available in the sales reports.')}</p></section>
+    : needsFin ? <section className="mis-panel" data-testid="mis-finance-only"><h2><Lock size={16} aria-hidden /> {t('Finance access needed')}</h2><p className="mis-question mis-say">{t('This view reads the general ledger, which your role cannot see. The gross-profit views on the left are open to you.')}</p></section>
     : <ViewBody ctx={ctx} />
 
   return (
@@ -297,7 +297,7 @@ function DimensionView({ ctx, spec }: { ctx: Ctx; spec: DimSpec }) {
   return (
     <>
       <GpMetrics cur={cur} prev={prev} cmp={!!cmp} />
-      {!lines.length ? <Notice>{t('No sales in this period and selection. Widen the dates, choose another branch or clear a filter.')}</Notice> : <>
+      {!lines.length ? <Notice stay>{t('No sales in this period and selection. Widen the dates, choose another branch or clear a filter.')}</Notice> : <>
         <div className="mis-grid">
           <ChartPanel title={`${t(s.measure === 'gp' ? 'Gross profit' : s.measure === 'net' ? 'Net sales' : 'Gross margin %')} ${t('by')} ${lowerLabel}`} question={contributeQuestion(label)} testid="mis-chart-dim"
             table={{ head: [label, 'Net sales', 'Gross profit', 'Gross margin %'], rows: shown.map(a => [a.label, money(a.net), money(a.gp), pct(marginOf(a))]), numeric: [false, true, true, true] }}>
@@ -461,7 +461,7 @@ function PnlView({ ctx, expenses }: { ctx: Ctx; expenses?: boolean }) {
       </div>
       <Observations items={obs} />
       {facts.lines > 0 && <GpWhyDiffer ledger={cur} costed={facts} testid="mis-gp-why" />}
-      <Notice testid="mis-reconcile">{t('Reconciliation')}: {t('ledger revenue')} {money(cur.revenue)} {t('against invoice-line net sales')} {money(facts.net)}{Math.abs(diffNet) < 0.01 ? ` — ${t('they agree.')}` : ` — ${t('difference')} ${money(diffNet)}. ${t('Differences come from postings that are not invoice lines (manual journals to sales accounts, early-payment discounts, opening invoices, credit notes without returned goods) and from ledger postings in other periods.')}`}</Notice>
+      <Notice testid="mis-reconcile" stay={Math.abs(diffNet) >= 0.01}>{t('Reconciliation')}: {t('ledger revenue')} {money(cur.revenue)} {t('against invoice-line net sales')} {money(facts.net)}{Math.abs(diffNet) < 0.01 ? ` — ${t('they agree.')}` : ` — ${t('difference')} ${money(diffNet)}. ${t('Differences come from postings that are not invoice lines (manual journals to sales accounts, early-payment discounts, opening invoices, credit notes without returned goods) and from ledger postings in other periods.')}`}</Notice>
       <section className="mis-table" data-testid="mis-table">
         <div className="mis-table-head"><h2>{t(expenses ? 'Expenses by account' : 'Profit and loss by account')}</h2><p className="mis-question">{t('From the general ledger for the period. Open General Ledger in Finance for the postings behind an account.')}</p></div>
         <DataTable tools cols={cols} rows={rows} groupBy={expenses ? undefined : 'section'} caption="Profit and loss" onRowClick={() => ctx.navigate({ module: 'finance', page: 'ledger' })} />
@@ -835,7 +835,7 @@ function ProjectsViewBody({ ctx }: { ctx: Ctx }) {
 }
 function ServiceView({ ctx }: { ctx: Ctx }) {
   const ls = ctx.lines.filter(l => l.channel === 'Service call')
-  return ls.length ? <LineView ctx={ctx} rows={ls} title="Service call billing" /> : <Notice>{t('No service-call invoices in this period.')}</Notice>
+  return ls.length ? <LineView ctx={ctx} rows={ls} title="Service call billing" /> : <Notice stay>{t('No service-call invoices in this period.')}</Notice>
 }
 
 /* ---------- H: inventory and procurement economics ---------- */
@@ -945,7 +945,7 @@ function LandedViewBody({ ctx }: { ctx: Ctx }) {
 
 /* ---------- I: management analysis ---------- */
 function ErosionView({ ctx }: { ctx: Ctx }) {
-  if (!ctx.cmp) return <Notice>{t('Choose a comparison period above to see margin erosion.')}</Notice>
+  if (!ctx.cmp) return <Notice stay>{t('Choose a comparison period above to see margin erosion.')}</Notice>
   return <ErosionViewBody ctx={ctx} />
 }
 function ErosionViewBody({ ctx }: { ctx: Ctx }) {
@@ -970,7 +970,7 @@ function ErosionViewBody({ ctx }: { ctx: Ctx }) {
   )
 }
 function BridgeView({ ctx }: { ctx: Ctx }) {
-  if (!ctx.cmp) return <Notice>{t('Choose a comparison period above to build the profit bridge.')}</Notice>
+  if (!ctx.cmp) return <Notice stay>{t('Choose a comparison period above to build the profit bridge.')}</Notice>
   return <BridgeViewBody ctx={ctx} />
 }
 function BridgeViewBody({ ctx }: { ctx: Ctx }) {
@@ -1038,7 +1038,7 @@ function HeatmapView({ ctx }: { ctx: Ctx }) {
       <section className="mis-panel mis-heat-panel" ref={box} data-testid="mis-heatmap">
         <div className="mis-panel-head mis-heat-head"><div><h2>{t('Gross profit by month')}</h2><p className="mis-question">{tf('Amounts in {currency}.', { currency: currencyCode() })} {t('The percentage is the gross margin. Blank = no sales.')}</p></div>
           <div className="mis-seg" role="group" aria-label={t('Rows')}>{(['branch', 'category'] as const).map(b => <button key={b} type="button" aria-pressed={s.heatBy === b} onClick={() => set({ heatBy: b })} data-testid={`mis-heat-${b}`}>{t(b === 'branch' ? 'Branches' : 'Categories')}</button>)}</div></div>
-        {!names.length ? <p className="mis-question" data-testid="mis-heat-none">{t('No sales in this period.')}</p>
+        {!names.length ? <p className="mis-question mis-say" data-testid="mis-heat-none">{t('No sales in this period.')}</p>
           : sold.map(b => <div key={b.id} className="mis-heat-year"><table className="mis-heat" data-testid="mis-heat-table">{b.id && <caption>{b.id}</caption>}
             <thead><tr><th scope="col">{t(byBranch ? 'Branch' : 'Category')}</th>{b.months.map(m => <th key={m} scope="col" className="m">{monthYear(m)}</th>)}<th scope="col">{t('Total')}</th></tr></thead>
             <tbody>{b.names.map(n => { const all = b.byName.get(n)!; return <tr key={n}><th scope="row">{sysLabel(n)}</th>
@@ -1059,7 +1059,7 @@ function WhatIfView({ ctx }: { ctx: Ctx }) {
   const field = (k: keyof Scenario, label: string) => <label className="mis-f"><span>{t(label)}</span><input type="number" step={0.5} value={sc[k]} onChange={e => set({ scenario: { ...sc, [k]: Number(e.target.value) || 0 } })} data-testid={`mis-wi-${k}`} /></label>
   return (
     <>
-      <Notice tone="warn" testid="mis-whatif-note">{t('Scenario only. These figures are not booked results, are not saved anywhere and change no price, cost or document.')}</Notice>
+      <Notice tone="warn" testid="mis-whatif-note" short="Scenario only">{t('Scenario only. These figures are not booked results, are not saved anywhere and change no price, cost or document.')}</Notice>
       <section className="mis-filters"><div className="mis-filter-row">{field('pricePct', 'Selling price change %')}{field('costPct', 'Unit cost change %')}{field('discountPct', 'Extra discount %')}{field('volumePct', 'Volume change %')}
         <button className="mis-reset" onClick={() => set({ scenario: { pricePct: 0, costPct: 0, discountPct: 0, volumePct: 0 } })}>{t('Reset scenario')}</button></div>
         <p className="mis-question">{t('Applied to the costed lines of the filtered period')} ({money(base.costedNet)} {t('net sales')}). {t('Net sales × (1 + price %) × (1 − extra discount %) × (1 + volume %); cost × (1 + cost %) × (1 + volume %).')}</p></section>

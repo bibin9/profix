@@ -92,7 +92,7 @@ for (const dev of Object.keys(DEVICES) as Dev[]) for (const who of ROLES) for (c
       await page.goto(`/#/reports/${route}`)
       if (!(await page.getByTestId(bar).waitFor({ timeout: 8_000 }).then(() => true, () => false))) { await shot(page, `slide-${tag}-${route}-not-open`); continue }
       opened.push(route)
-      // on a phone the filters open from the bar at the bottom, over the list (1 Jan): shut while the list is used
+      // on a phone the filters open above the list (1 Jan): shut while the list is used
       if (dev === 'android') await tap(page, `${bar}-filters`)
       await awayAndBack(page, list, `${list}-slide`, tag)
       if (dev === 'android') await tap(page, `${bar}-filters`)

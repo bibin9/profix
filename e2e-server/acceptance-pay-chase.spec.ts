@@ -15,7 +15,7 @@ const see = async (page: Page, name: string) => shot(page, name)
 test('QAF-091, 095, 098, 101: overtime from check-in, absence from the muster, a joiner in mid month and the commission are in the pay', async ({ page }) => {
   await signIn(page, 'mariam')
   const emp = (name: string, join: string) => post(page, '/employees', { docsLater: true, name: `${name} ${n}`, designation: 'Technician', department: 'Operations', branchId: 'BR-DXB', joinDate: join, basic: '3000', housing: '0', transport: '0', other: '0', payMethod: 'cash' })
-  const a = await emp('Overtime Person', day(-400)), b = await emp('Absent Person', day(-400)), join = `${month}-11`, c = await emp('New Joiner', join)
+  const a = await emp('Overtime Person', day(-400)), b = await emp('Absent Person', day(-400)), from = Math.min(11, Number(day(0).slice(8))) /* in the first days of a month he joins today: nobody can join on a day to come */, days = new Date(Number(month.slice(0, 4)), Number(month.slice(5)), 0).getDate(), join = `${month}-${String(from).padStart(2, '0')}`, c = await emp('New Joiner', join)
   // 101: the visa and Emirates ID dates on the new joiner
   await go(page, '/#/hr/employees'); await page.getByPlaceholder(/Filter this list|Search/).last().fill(c.name ?? 'New Joiner'); await page.getByText(`New Joiner ${n}`).first().click()
   await page.getByTestId('emp-edit').click(); await page.getByTestId('emp-visa').fill(day(700)); await page.getByTestId('emp-eid-expiry').fill(day(700)); await page.getByTestId('emp-passport-expiry').fill(day(700)); await see(page, 'QAF-101-01-visa-dates'); await page.getByTestId('emp-save').click(); await expect(page.getByTestId('emp-form')).toHaveCount(0)
@@ -45,7 +45,7 @@ test('QAF-091, 095, 098, 101: overtime from check-in, absence from the muster, a
   // the first day of each is today, so the working days before it are not absences: the present one has none, the absent one has today (none on a weekend)
   expect(A.absent).toBe(0); expect(Number(of(a.id).absenceDeduction)).toBe(0)
   expect(B.absent).toBe([0, 6].includes(new Date(`${day(0)}T00:00:00Z`).getUTCDay()) ? 0 : 1); expect(Number(of(b.id).absenceDeduction)).toBeCloseTo(100 * B.absent, 2)
-  expect(Number(of(c.id).basic)).toBeCloseTo(3000 * 21 / 31, 2)
+  expect(Number(of(c.id).basic)).toBeCloseTo(3000 * (days - from + 1) / days, 2)
   if (linked) expect(Number(of(linked.id).commission)).toBeGreaterThan(0)
   await signIn(page, 'arjun'); await go(page, '/#/hr/payroll'); await page.getByTestId('pr-list').getByText(pr.docNo, { exact: true }).click(); await page.getByTestId('pr-approve').click(); await expect(page.getByTestId('pr-approve')).toHaveCount(0); await page.getByTestId('pr-pay').click(); await expect(page.getByTestId('pr-pay')).toHaveCount(0); await see(page, 'QAF-098-02-paid')
 })

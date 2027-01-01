@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 
 /* 1 Jan, the user's asks: the grouped sales and purchase reports (Sales Reports: customer, item and salesman wise, and the yearly
-   customer summary; Purchase Reports: by supplier, item and buyer), and every report's filters in a bar at the bottom of the
+   customer summary; Purchase Reports: by supplier, item and buyer), and every report's filters in a row above the
    window. With invoices over two years, in two branches, a discount, a service line and returns in part, and bills from two
    buyers; as the Owner, Finance, a salesperson of two branches, the storekeeper of one and HR, on a desktop and a phone. */
 const PW = 'Profix-e2e-2026', SHOTS = process.env.SHOTS_DIR
@@ -47,6 +47,7 @@ async function signIn2(page: Page, who: string) { const r = await page.request.p
 test('Owner: Customer Wise is grouped, folds and opens, and agrees with the Sales Register', async ({ page }) => {
   await signIn(page, 'layla'); await open(page, 'reports/sales-reports', 'sr-table')
   await report(page, 'sr', 'sr-customer')
+  await expect(page.getByTestId('gr-show')).toHaveValue('line'); await page.getByTestId('gr-show').selectOption('sum') // by line is the start (1 Jan)
   await expect(page.getByTestId('gr-table')).toBeVisible()
   const from = old('10-01'); await page.getByTestId('sr-from').fill(from)
   const reg = await get(page, `/registers/sales?from=${from}&to=${T}&type=sales_invoice,credit_note`), net = reg.types.reduce((a: number, t: { net: string }) => a + Number(t.net), 0), vat = reg.types.reduce((a: number, t: { vat: string }) => a + Number(t.vat), 0)
@@ -123,7 +124,7 @@ test('Each role: what it may see, and no cost or bills where it may not', async 
     await page.goto('/#/reports/purchase-reports'); await page.waitForTimeout(700); await expect(page.getByTestId('gr-table')).toHaveCount(bills ? 1 : 0)
     expect((await page.request.get(`/api/reports/purchase-lines`)).status(), who).toBe(403)
     if (sales) {
-      await open(page, 'reports/sales-reports', 'sr-table'); await report(page, 'sr', 'sr-customer'); await page.getByTestId('sr-from').fill(old('10-01'))
+      await open(page, 'reports/sales-reports', 'sr-table'); await report(page, 'sr', 'sr-customer'); await page.getByTestId('sr-from').fill(old('10-01')); await page.getByTestId('gr-show').selectOption('sum')
       const heads = (await page.getByTestId('gr-table').locator('thead th').allInnerTexts()).map(x => x.trim()); await shot(page, `10-customer-wise-${who}`)
       // she works in Dubai and Abu Dhabi: the Sharjah invoice of 120 is not hers
       expect(money(await cells(page, C1).nth(heads.indexOf('Net amount')).textContent())).toBe(510)
@@ -171,31 +172,26 @@ test('Profit & Loss, Balance Sheet, Trial Balance and Cash Flow: amounts side by
 })
 
 const ROUTES = process.env.ROUTES?.split(',') ?? ['reports/sales-reports', 'reports/purchase-reports', 'sales/register', 'procurement/register', 'finance/pnl', 'finance/balance-sheet', 'finance/trial-balance', 'finance/cash-flow', 'finance/cost-centres', 'finance/ledger', 'finance/statements', 'reports/stock-valuation', 'reports/ledger', 'reports/receivables-aging', 'reports/sales-performance', 'reports/profitability', 'reports/category-brand', 'sales/daily-sales', 'sales/cash-collection', 'sales/last-rates', 'finance/payables-ageing', 'finance/vat-transactions', 'finance/cancelled-invoices', 'reports/mis']
-for (const [name, width, height] of [['desktop', 1440, 900], ['phone', 390, 844]] as const) test(`the filter bar is at the bottom of every report: ${name}`, async ({ browser }) => {
+for (const [name, width, height] of [['desktop', 1440, 900], ['phone', 390, 844]] as const) test(`the filters stand above the rows of every report, and open inside the screen: ${name}`, async ({ browser }) => {
   test.setTimeout(300_000)
   const c = await browser.newContext({ viewport: { width, height }, baseURL: 'http://localhost:4100', timezoneId: 'Asia/Dubai', reducedMotion: 'reduce', ...(name === 'phone' ? { hasTouch: true, isMobile: true } : {}) }), page = await c.newPage()
   await signIn2(page, 'layla'); let bars = 0
   for (const r of ROUTES) {
-    await page.goto('/#/' + r); await page.waitForTimeout(1100)
-    const bar = page.locator('.is-docked > .rf-dock').locator('visible=true').first()
+    await page.goto('/#/' + r); const bar = page.locator('.rf-line').locator('visible=true').first(); await bar.waitFor({ timeout: 4_000 }).catch(() => {}); await page.waitForTimeout(300)
     if (!await bar.count()) { console.log(name, r, 'no bar'); continue }
     bars++
-    const under = name === 'phone' ? await page.locator('.mob-bar').evaluate(e => (e as HTMLElement).offsetHeight) : 0
-    for (const y of [0, 99_999]) {
-      await page.evaluate(v => scrollTo(0, v), y); await page.waitForTimeout(120)
-      const b = (await bar.boundingBox())!; expect(Math.round(b.y + b.height), `${r} at ${y}`).toBe(height - under); expect(b.height, r).toBeLessThan(name === 'phone' ? 100 : 130); expect(b.x, r).toBeGreaterThanOrEqual(0); expect(b.x + b.width, r).toBeLessThanOrEqual(width + 1)
-    }
-    // the last thing on the page clears the bar
-    const over = await page.evaluate(() => { const m = document.getElementById('main')!, a = m.querySelector('.page-anim:not([hidden])') ?? m, bar = [...document.querySelectorAll('.rf-dock')].find(e => (e as HTMLElement).offsetParent !== null || getComputedStyle(e).position === 'fixed')!; const scrolls = (e: Element | null): boolean => !!e && e !== a && (/auto|scroll/.test(getComputedStyle(e).overflowY) || scrolls(e.parentElement)) /* rows of a list that scrolls by itself */; const last = [...a.querySelectorAll('p, td, .kpi, button')].filter(e => !e.closest('.rf-dock') && !scrolls(e.parentElement) && (e as HTMLElement).offsetParent).reduce((x, e) => Math.max(x, e.getBoundingClientRect().bottom), 0); return last - bar.getBoundingClientRect().top })
-    expect(over, `${r}: the end of the page is under the bar`).toBeLessThanOrEqual(0)
-    await fits(page); await shot(page, `20-${name}-${r.replace('/', '-')}`)
+    const shut = (await bar.boundingBox())!; expect(shut.y + shut.height, r).toBeLessThan(height * 0.62); expect(shut.x, r).toBeGreaterThanOrEqual(0); expect(shut.x + shut.width, r).toBeLessThanOrEqual(width + 1); await fits(page)
+    // on a desktop the row stays under the buttons while the page is scrolled; opened, it scrolls with the page
+    await page.evaluate(() => scrollTo(0, 99_999)); await page.waitForTimeout(150); const y = await page.evaluate(() => scrollY), at = (await bar.boundingBox())!
+    if (name === 'desktop' && y > 60 && r !== 'reports/mis' /* a dashboard, not a report */) expect(at.y, `${r} scrolled ${y}`).toBeGreaterThan(100)
+    await page.evaluate(() => scrollTo(0, 0))
     const btn = bar.locator('.rf-btn').locator('visible=true').first()
-    if (await btn.count()) { await btn.click(); const b = (await bar.boundingBox())!; expect(Math.round(b.y + b.height), `${r} open`).toBe(height - under); expect(b.y, `${r} open`).toBeGreaterThan(0); await fits(page); await shot(page, `21-${name}-${r.replace('/', '-')}-open`); await btn.click() }
+    if (await btn.count()) { await btn.click(); await page.waitForTimeout(100); const open = (await bar.boundingBox())!; expect(open.height, r).toBeGreaterThanOrEqual(shut.height); await fits(page); await shot(page, `21-${name}-${r.replace('/', '-')}-open`); await btn.click() }
   }
   expect(bars).toBeGreaterThanOrEqual(Math.min(18, ROUTES.length)); await c.close()
 })
 
-test('menus opened from the top lie over the bar at the bottom, in large text too', async ({ page }) => {
+test('menus opened from the top lie over the buttons and the filters, in large text too', async ({ page }) => {
   await signIn2(page, 'layla'); await open(page, 'reports/sales-reports', 'sr-table')
   await page.getByTestId('user-menu').click(); await page.getByTestId('text-size-larger').click(); await shot(page, '35-layla-user-menu-over-bar')
   await page.getByTestId('dark-toggle').click(); await expect(page.locator('html')).toHaveClass(/dark/)
@@ -212,5 +208,5 @@ test('phone: the grouped reports fit, fold and open', async ({ browser }) => {
   await open(page, 'reports/purchase-reports', 'gr-table'); await fits(page); await shot(page, '33-phone-purchases')
   // the largest text: the Filters button still ends inside the screen
   await page.evaluate(() => document.documentElement.classList.add('ts-larger'))
-  const b = (await page.getByTestId('pr-bar-filters').or(page.locator('.is-docked .rf-btn')).locator('visible=true').first().boundingBox())!; expect(b.x + b.width).toBeLessThanOrEqual(390); await shot(page, '36-phone-largest-text'); await c.close()
+  const b = (await page.getByTestId('pr-bar-filters').or(page.locator('.rf-btn')).locator('visible=true').first().boundingBox())!; expect(b.x + b.width).toBeLessThanOrEqual(390); await shot(page, '36-phone-largest-text'); await c.close()
 })

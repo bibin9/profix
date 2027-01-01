@@ -114,7 +114,7 @@ export function inventoryRoundingDiff(idx: Index, f: Filters, rows: Row[]): numb
 function inventoryRounding(idx: Index, f: Filters, rows: Row[]): ReactNode {
   const d = inventoryRoundingDiff(idx, f, rows)
   // round 15: how a value is worked out, said on the page (not only in a tip), so 300,000 × 0.024 = 7,200 can be checked
-  const how = rows.length > 0 && <p className="muted small" data-testid="stock-rate-note">{rw('Avg cost shows up to 4 decimals. Each Value is the quantity on hand × the full average cost, rounded to the fils once.')}</p>
+  const how = rows.length > 0 && <p className="muted small rep-about" data-testid="stock-rate-note">{rw('Avg cost shows up to 4 decimals. Each Value is the quantity on hand × the full average cost, rounded to the fils once.')}</p>
   // the ledger posts each receipt and issue rounded to the fils, the valuation rounds each location's value: a few fils
   // apart is rounding. One dirham or more is not rounding and is shown as a difference to check, never hidden (round 15).
   const diff = d === null || Math.abs(d) < 0.005 ? null

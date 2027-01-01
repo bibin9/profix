@@ -183,9 +183,9 @@ test('dark mode, Arabic and phone keep the pies readable', async ({ page }) => {
   await page.goto('/#/reports/stock-valuation'); await page.reload()
   // on a phone the charts wait behind Show charts, so the figures and records come first (SME brief P2, 14 Dec)
   const pie = page.getByTestId('rv-pie').first()
-  await expect(pie).toHaveCount(0)
-  await page.getByTestId('report-charts-toggle').click()
-  await expect(pie).toBeVisible()
+  // since 1 Jan that is the one button under the rows, as on a computer; these tests start with it open
+  await page.getByTestId('rep-extras').click(); await expect(pie).toBeHidden()
+  await page.getByTestId('rep-extras').click(); await expect(pie).toBeVisible()
   const box = await pie.boundingBox()
   expect(box!.width).toBeLessThanOrEqual(390)
   await pie.scrollIntoViewIfNeeded()

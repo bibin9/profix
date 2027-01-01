@@ -130,6 +130,7 @@ const clicks = (name: string, s: BuilderSpec) => {
     const what = `${name}: ${String(r._path ?? r.group ?? r.name)}`
     if (!d?.rows.length) { bad.push(`${what} opens blank`); continue }
     if (tab.kind === 'groups' && !r.count) continue
+    if (r._kind === 'head') continue // the heading of a group carries no figure: its total line below is the one checked
     const k = tab.kind === 'pivot' ? s.pivot!.measure : tab.kind === 'matrix' ? '' : out.sumFields.find(f => f.type === 'aed' && !f.totalOf && !s.aggs?.[f.key])?.key
     if (k && Math.abs(sum(d.rows, k) - round2(Number(tab.kind === 'pivot' ? r.total : r[k]) || 0)) > 0.05) bad.push(`${what}: ${sum(d.rows, k)} is not ${tab.kind === 'pivot' ? r.total : r[k]}`)
   }

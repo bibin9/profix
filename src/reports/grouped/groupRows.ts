@@ -4,7 +4,8 @@
    item lines when they are asked for, and a total after each open group. No React here: tests/grouped-reports.test.ts reads it. */
 import { NO, totalName } from '../../lib/noName'
 import { getLang, t } from '../../lib/i18n'
-import { round2 } from '../../lib/util'
+import { weekStart } from '../../lib/calendar'
+import { fmtDate, round2 } from '../../lib/util'
 import type { DrawerSpec } from '../../lib/store'
 
 export type Side = 'sales' | 'purchase'
@@ -14,8 +15,11 @@ export interface Fact {
   partyId: string; party: string; partyType: string; partyDept: string; country: string; personId: string; person: string; branchId: string; branch: string
   sku: string; item: string; category: string; itemDept: string; brand: string; uom: string; channel: string
   qty: number; discount: number; net: number; vat: number; /** null: not costed yet, or not for this role */ cost: number | null
+  /** what else a sale is told apart by */ x?: Record<Extra, string>
 }
-export type Dim = 'party' | 'type' | 'dept' | 'country' | 'person' | 'branch' | 'category' | 'item' | 'month' | 'quarter' | 'year'
+/** 1 Jan: what the other sales reports are listed by, so Group by is on each of them. */
+export type Extra = 'segment' | 'slab' | 'region' | 'area' | 'sgroup' | 'mode'
+export type Dim = 'party' | 'type' | 'dept' | 'country' | 'person' | 'branch' | 'category' | 'item' | 'month' | 'quarter' | 'year' | 'doc' | 'date' | 'week' | 'brand' | 'idept' | Extra
 export type Split = '' | 'month' | 'quarter' | 'year' | 'branch' | 'person'
 export type Show = 'sum' | 'doc' | 'line'
 export interface Layout { by: Dim; then: Dim | ''; split: Split; show: Show }
@@ -23,11 +27,14 @@ export interface Layout { by: Dim; then: Dim | ''; split: Split; show: Show }
 /** What each thing is called, by side. */
 export const dimLabel = (side: Side, d: Dim): string => ({
   party: side === 'sales' ? 'Customer' : 'Supplier', type: side === 'sales' ? 'Customer type' : 'Supplier category', dept: 'Customer department', country: 'Country',
-  person: side === 'sales' ? 'Salesman' : 'Buyer', branch: 'Branch', category: 'Item category', item: 'Item', month: 'Month', quarter: 'Quarter', year: 'Year' }[d])
-export const dimsOf = (side: Side): Dim[] => ['party', 'type', ...(side === 'sales' ? ['dept' as Dim] : []), 'country', 'person', 'branch', 'category', 'item', 'month', 'quarter', 'year']
+  person: side === 'sales' ? 'Salesman' : 'Buyer', branch: 'Branch', category: 'Item category', item: 'Item', month: 'Month', quarter: 'Quarter', year: 'Year',
+  doc: side === 'sales' ? 'Invoice' : 'Bill', date: 'Date', week: 'Week starting', brand: 'Brand', idept: 'Item department', segment: 'Business type', slab: 'Customer slab', region: 'Region', area: 'Customer area', sgroup: 'Stock group', mode: 'Transaction mode' }[d])
+export const dimsOf = (side: Side): Dim[] => side === 'sales'
+  ? ['party', 'type', 'dept', 'segment', 'slab', 'region', 'area', 'country', 'person', 'branch', 'category', 'item', 'brand', 'idept', 'sgroup', 'doc', 'mode', 'date', 'week', 'month', 'quarter', 'year']
+  : ['party', 'type', 'country', 'person', 'branch', 'category', 'item', 'brand', 'doc', 'date', 'week', 'month', 'quarter', 'year']
 export const SPLITS: Split[] = ['', 'month', 'quarter', 'year', 'branch', 'person']
 
-const TIME = new Set<string>(['month', 'quarter', 'year'])
+const TIME = new Set<string>(['date', 'week', 'month', 'quarter', 'year'])
 export const quarter = (d: string) => `${d.slice(0, 4)}-Q${Math.ceil(Number(d.slice(5, 7)) / 3)}`
 export function keyOf(f: Fact, d: Dim): string {
   switch (d) {
@@ -42,12 +49,18 @@ export function keyOf(f: Fact, d: Dim): string {
     case 'month': return f.date.slice(0, 7)
     case 'quarter': return quarter(f.date)
     case 'year': return f.date.slice(0, 4)
+    case 'doc': return f.docId
+    case 'date': return f.date
+    case 'week': return weekStart(f.date)
+    case 'brand': return f.brand
+    case 'idept': return f.itemDept
+    default: return f.x?.[d] ?? ''
   }
 }
 const monthName = (m: string) => new Date(`${m}-01T00:00:00Z`).toLocaleDateString(getLang() === 'ar' ? 'ar-AE-u-nu-latn' : 'en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' })
 export const timeName = (k: string) => k.includes('Q') ? `Q${k.slice(-1)} ${k.slice(0, 4)}` : k.length === 7 ? monthName(k) : k
 /** Names from the books stay as entered; the ones a report makes itself ("No salesman") are said in the screen's language. */
-const OWN = new Set<string>([...Object.values(NO), 'No country', 'No buyer', 'No supplier category', 'No customer department', 'Services', 'Expenses and charges', 'Walk-in customer'])
+const OWN = new Set<string>([...Object.values(NO), 'No country', 'No buyer', 'No supplier category', 'No customer department', 'Services', 'Expenses and charges', 'Walk-in customer', 'Counter sales', 'GCC & export', 'Northern Emirates', 'Cash', 'Credit', 'Credit card', 'Cash + card'])
 const said = (s: string) => (OWN.has(s) ? t(s) : s)
 export function nameOf(f: Fact, d: Dim): string {
   switch (d) {
@@ -59,7 +72,10 @@ export function nameOf(f: Fact, d: Dim): string {
     case 'branch': return said(f.branch)
     case 'category': return said(f.category)
     case 'item': return f.sku ? `${f.item} (${f.sku})` : said(f.item)
-    default: return timeName(keyOf(f, d))
+    case 'doc': return f.doc
+    case 'date': case 'week': return fmtDate(keyOf(f, d))
+    case 'month': case 'quarter': case 'year': return timeName(keyOf(f, d))
+    default: return said(keyOf(f, d))
   }
 }
 
@@ -122,10 +138,12 @@ export interface RowsAsk extends Layout { sort?: Sort | null; /** rows opened or
 /** The rows to show. Unless someone opened or folded them: the first level is open when there is a second one; with documents, its first two groups are. */
 export function rowsOf(fs: readonly Fact[], a: RowsAsk): OutRow[] {
   const levels = [a.by, ...(a.then && a.then !== a.by ? [a.then] : [])] as Dim[], out: OutRow[] = []
+  // 1 Jan, the user: reports open by line, so every line is there to see; a very long report opens its first groups
+  const every = a.show === 'line' && fs.length <= 1500
   const walk = (x: readonly Fact[], level: number, path: string) => {
     groupsOf(x, levels[level]!, a.sort, a.split).forEach((g, i) => {
       const id = `${path}|${g.key}`, more = level + 1 < levels.length, kids = more || a.show !== 'sum'
-      const open = kids && (a.opened?.[id] ?? a.all ?? (level === 0 && (a.show === 'sum' || i < 2)))
+      const open = kids && (a.opened?.[id] ?? a.all ?? (level === 0 && (a.show === 'sum' || i < 2) || every))
       out.push({ id, kind: 'group', level, label: g.label, facts: g.facts, kids, open })
       if (!open) return
       if (more) walk(g.facts, level + 1, id)
@@ -145,6 +163,8 @@ const byDate = (a: Fact, b: Fact) => a.date.localeCompare(b.date) || a.doc.local
 
 /** What the rows are narrowed by; an empty choice narrows nothing. */
 export interface Narrow { from?: string; to?: string; party?: string; type?: string; dept?: string; country?: string; person?: string; branch?: string; category?: string; item?: string; returns?: '' | 'out' | 'only'; find?: string }
+/** What a report can be narrowed by with a list of its own. */
+export type Pick1 = (typeof DIMS)[number]
 const DIMS = ['party', 'type', 'dept', 'country', 'person', 'branch', 'category', 'item'] as const
 export function narrow(fs: readonly Fact[], f: Narrow, levels: Dim[] = []): Fact[] {
   const find = f.find?.trim().toLowerCase()

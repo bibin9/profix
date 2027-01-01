@@ -22,7 +22,7 @@ for (const who of ['layla', 'arjun']) test(`${who}: the menus open while the led
   await page.goto('/#/finance/trial-balance'); await expect(waiting(page)).toBeVisible() // no figure shows before the books are in
   go()
   await expect(waiting(page)).toHaveCount(0)
-  await expect(page.getByText(/Total/).first()).toBeVisible(); await shot(page, `sign-in-${who}-books-in`)
+  await expect(page.getByText(/^Total/).locator('visible=true').first()).toBeVisible(); await shot(page, `sign-in-${who}-books-in`)
 })
 
 test('small books open whole, as before: Sales never sees the waiting page', async ({ page }) => {

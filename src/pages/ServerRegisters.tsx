@@ -42,6 +42,8 @@ const MAIN_TYPES: Record<RegisterSide, string[]> = { sales: ['sales_invoice', 'c
 const MAIN_LABEL: Record<RegisterSide, string> = { sales: 'Sales invoices and returns', purchase: 'Purchase bills and returns' }
 const TITLE: Record<RegisterSide, [string, string]> = { sales: ['Sales Register', 'سجل المبيعات'], purchase: ['Purchase Register', 'سجل المشتريات'] }
 const PAGE: Record<RegisterSide, [string, string]> = { sales: ['sales', 'register'], purchase: ['procurement', 'register'] }
+/** Documents of money, which have no item lines: by line, each stands as one row with its amount. */
+const NO_LINES = ['customer_receipt', 'customer_deposit', 'supplier_payment', 'supplier_advance']
 /** The purchase tabs that are the existing detailed registers (BR-45, BR-46), shown as they were. */
 const OWN_TAB: Record<string, () => React.JSX.Element> = { purchase_bill: () => <ServerPurchaseRegisterPage />, goods_receipt: () => <ServerGrnRegisterPage /> }
 
@@ -157,7 +159,9 @@ function RegisterView({ side, type, mine, from, to, setFrom, setTo }: { side: Re
   // statuses differ by type (a quotation's are not an invoice's): each tab keeps its own status choice
   const [statusBy, setStatusBy] = useState<Record<string, string>>({})
   const status = statusBy[type] ?? '', setStatus = (v: string) => setStatusBy(m => ({ ...m, [type]: v }))
-  const [sku, setSku] = useState(''), [min, setMin] = useState(''), [max, setMax] = useState(''), [text, setText] = useState(''), [detail, setDetail] = useState(false)
+  const [sku, setSku] = useState(''), [min, setMin] = useState(''), [max, setMax] = useState(''), [text, setText] = useState(''), [byLine, setDetail] = useState(true)
+  // a tab of receipts or payments has nothing to show by line: it lists its documents, and has no choice
+  const lineless = NO_LINES.includes(type), detail = byLine && !lineless
   const main = type === MAIN, asked = main ? mine.join(',') : type, many = !type || (main && mine.length > 1)
   const [r, setR] = useState<SDocRegister | null>(null)
   const [err, setErr] = useState('')
@@ -204,8 +208,14 @@ function RegisterView({ side, type, mine, from, to, setFrom, setTo }: { side: Re
     if (hit) used.add(hit.id)
     return profitCells(hit && totalProfit([hit]))
   }
-  const lines: Row[] = (r?.lines ?? []).filter(l => !kept || kept.has(`${l.type}:${l.id}`)).map((l, i) => ({ ...(profit ? profitOfLine(l) : {}), _id: `${l.type}:${l.id}:${l.lineNo}:${i}`, _type: l.type, _docId: l.id, type: t(TYPE_NAME[l.type] ?? l.type), no: l.docNo, date: l.date, party: l.partyName, branch: l.branchName, cc: l.costCentre ?? '',
+  const itemLines: Row[] = (r?.lines ?? []).filter(l => !kept || kept.has(`${l.type}:${l.id}`)).map((l, i) => ({ ...(profit ? profitOfLine(l) : {}), _id: `${l.type}:${l.id}:${l.lineNo}:${i}`, _type: l.type, _docId: l.id, type: t(TYPE_NAME[l.type] ?? l.type), no: l.docNo, date: l.date, party: l.partyName, branch: l.branchName, cc: l.costCentre ?? '',
     sku: l.sku, item: l.item, qty: l.qty === null ? null : n(l.qty), uom: l.uom, rate: l.rate === null ? null : n(l.rate), discount: l.discount === null ? null : n(l.discount), net: l.net === null ? null : n(l.net) }))
+  // on All, a receipt or payment stands by line too, as one row in its place, so that the first view leaves no document out
+  const lines: Row[] = detail && docs.some(x => NO_LINES.includes(x.type)) ? (() => {
+    const of = new Map<string, Row[]>(); for (const l of itemLines) { const k = `${l._type}:${l._docId}`, a = of.get(k); if (a) a.push(l); else of.set(k, [l]) }
+    return docs.flatMap((x): Row[] => NO_LINES.includes(x.type) ? [{ _id: `${x.type}:${x.id}`, _type: x.type, _docId: x.id, type: t(TYPE_NAME[x.type] ?? x.type), no: x.docNo, date: x.date, party: x.partyName, branch: x.branchName, cc: x.costCentre ?? '', sku: '', item: x.ref ?? '', qty: null, uom: '', rate: null, discount: null,
+      net: x.net !== null ? n(x.net) : x.total === null ? null : n(x.total) }] : of.get(`${x.type}:${x.id}`) ?? [])
+  })() : itemLines
   const href = (x: SDocRegRow) => { const s = panelOf(x.type, x.id, x); return s && typeof location !== 'undefined' ? panelHref(s as never, { href: location.href, hash: location.hash }) : null }
   const money = (c: Col): Col => ({ ...c, type: 'aed', total: !!type })
   const profitCols: Col[] = profit ? [
@@ -285,7 +295,7 @@ function RegisterView({ side, type, mine, from, to, setFrom, setTo }: { side: Re
         {prices && <label className="tf"><span>{t('Amount from')}</span><input type="number" min="0" inputMode="decimal" value={min} onChange={e => setMin(e.target.value)} style={{ width: 110 }} data-testid="reg-min" /></label>}
         {prices && <label className="tf"><span>{t('Amount to')}</span><input type="number" min="0" inputMode="decimal" value={max} onChange={e => setMax(e.target.value)} style={{ width: 110 }} data-testid="reg-max" /></label>}
         <label className="tf"><span>{t('Search')}</span><input value={text} onChange={e => setText(e.target.value)} placeholder={t('Any part of a number, name or reference')} data-testid="reg-search" /></label>
-        <div className="seg" role="tablist">{([[false, 'Summary'], [true, 'By line']] as const).map(([v, l]) => <button key={l} role="tab" aria-selected={detail === v} className={detail === v ? 'on' : ''} onClick={() => setDetail(v)} data-testid={`reg-${v ? 'lines' : 'summary'}`}>{t(l)}</button>)}</div>
+        {!lineless && <div className="seg" role="tablist" data-dflt="1">{([[false, 'Summary'], [true, 'By line']] as const).map(([v, l]) => <button key={l} role="tab" aria-selected={detail === v} className={detail === v ? 'on' : ''} onClick={() => setDetail(v)} data-testid={`reg-${v ? 'lines' : 'summary'}`}>{t(l)}</button>)}</div>}
       </div></ReportFilters>
       {r && prices && <div className={cx('kpis', profit ? 'reg-kpis-5' : 'kpis-4')} data-testid="reg-kpis">
         <Kpi label="Documents" value={String(rows.length)} sub={type ? t(typeLabel) : tCount(types.filter(x => x.count).length, 'type', 'types')} icon={<BookOpen size={18} />} />
@@ -311,7 +321,7 @@ function RegisterView({ side, type, mine, from, to, setFrom, setTo }: { side: Re
         <DataTable rows={types.map(x => ({ ...(profit ? (a => ({ cost: a.cost, gp: a.gp, margin: marginOf(a) }))(sumAgg(rows.filter(y => y._type === x.id))) : {}), _id: x.id, type: t(x.label), count: x.count, net: x.net === null ? null : n(x.net), vat: x.vat === null ? null : n(x.vat), total: x.total === null ? null : n(x.total), settled: x.settled === null ? null : n(x.settled), balance: x.balance === null ? null : n(x.balance) }))}
           cols={[{ key: 'type', label: 'Type' }, { key: 'count', label: 'Documents', type: 'num' }, { key: 'net', label: 'Net (before VAT)', type: 'aed' }, ...(profit ? [{ key: 'cost', label: 'Cost', type: 'aed' }, { key: 'gp', label: 'Gross profit', type: 'aed' }, { key: 'margin', label: 'Margin %', type: 'pct' }] as Col[] : []), { key: 'vat', label: 'VAT', type: 'aed' }, { key: 'total', label: 'Total incl. VAT', type: 'aed' },
             { key: 'settled', label: side === 'sales' ? 'Received or settled' : 'Paid or settled', type: 'aed' }, { key: 'balance', label: 'Balance', type: 'aed' }]} compact />
-        <p className="muted small card-note">{t(main ? 'Returns are negative, so the totals are net of what came back.' : 'Each type is totalled on its own: an order and the invoice made from it are the same sale, so the types are not added together. Returns and credit notes are negative.')} {t(side === 'sales' ? 'Received or settled on an invoice counts receipts, customer advances set against it and credit notes.' : 'Paid or settled on a bill counts payments and supplier advances set against it.')}</p>
+        <p className="muted small card-note rep-about">{t(main ? 'Returns are negative, so the totals are net of what came back.' : 'Each type is totalled on its own: an order and the invoice made from it are the same sale, so the types are not added together. Returns and credit notes are negative.')} {t(side === 'sales' ? 'Received or settled on an invoice counts receipts, customer advances set against it and credit notes.' : 'Paid or settled on a bill counts payments and supplier advances set against it.')}</p>
       </div>}
     </div>
   )

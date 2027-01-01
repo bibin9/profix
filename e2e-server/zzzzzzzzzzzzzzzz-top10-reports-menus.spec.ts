@@ -44,7 +44,7 @@ test('Reports menu: seven areas, each with its most-used reports and More in thi
     // Stock lists seven: Category & Brand Reports joined it (14 Dec, the user's pick), then Item Stock Status (BR-89, 15 Dec)
     // Sales and customers and Purchasing list six: their register (BR-111) was pinned at the top (21 Dec, the user's ask)
     // Purchasing lists seven since Purchase Reports joined it (1 Jan)
-    expect(n).toBeLessThanOrEqual(id === 'stock' || id === 'purchasing' ? 7 : id === 'sales' ? 6 : 5)
+    expect(n).toBeLessThanOrEqual(id === 'stock' || id === 'purchasing' || id === 'overview' ? 7 : id === 'sales' ? 6 : 5)
     await expect(page.getByTestId(`rmore-${id}`)).toBeVisible()
   }
   await shot(page, 't10-01-reports-menu-areas', false)

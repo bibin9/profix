@@ -1,6 +1,9 @@
 /* A report's dates, its Filters button and what the button opens (ReportFilters.tsx) */
 .rf { min-width: 0; }
-.rf:not(.rf-open) .rf-btn ~ *, .rf:not(.rf-open) .mis-filter-more { display: none !important; }
+.rf:not(.rf-open) .rf-btn ~ :not(.seg[data-dflt]), .rf:not(.rf-open) .mis-filter-more { display: none !important; }
+/* Summary or By line stays in reach beside Filters; on a phone it is behind the one button with the rest */
+@media (max-width: 760px) { .rf:not(.rf-open) .rf-btn ~ .seg[data-dflt] { display: none !important; } }
+@media (min-width: 761px) { .rf .rf-btn ~ .seg[data-dflt] { align-self: center; } .rf .rf-btn ~ .seg[data-dflt] > button { min-height: 28px; padding-block: 3px; } }
 .rf-btn[hidden] { display: none; }
 .rf-btn { align-self: flex-end; min-height: 36px; white-space: nowrap; }
 .rf-btn.rf-on { border-color: var(--teal); color: var(--teal); font-weight: 600; }
@@ -20,3 +23,36 @@
 /* a phone has the profitability reports in one list above the figures */
 @media (max-width: 900px) { .mis-profit .rf-side { display: none; } }
 @media (min-width: 761px) { .rf .sr-filters > .field { max-width: 240px; } }
+
+/* 1 Jan, the user: "use space properly". One slim row: the name of a box stands beside it, and the date slider waits behind Filters */
+.rf:not(.rf-open) .date-slicer { display: none; }
+.rf.rf-open .date-slicer { order: 1; }
+@media (min-width: 761px) {
+  .rf > :is(.toolbar, .card, .mis-filters), .rf .mis-filter-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+  .rf > :is(.toolbar, .card, .mis-filters) { padding: 6px 12px !important; margin-block: 0 8px !important; }
+  .rf .mis-filter-row { padding: 0 !important; }
+  .rf label:is(.tf, .field, .mis-f):has(~ .rf-btn):not(:has(input[type=checkbox])) { display: flex; flex-flow: row nowrap; flex: 0 0 auto; width: auto; align-items: center; gap: 6px; margin: 0; }
+  .rf label:is(.tf, .field, .mis-f):has(~ .rf-btn) > span { margin: 0; white-space: nowrap; text-transform: none; }
+  .rf label:has(~ .rf-btn) :is(input[type=date], input[type=month]) { width: 134px; }
+  .rf label:has(~ .rf-btn) select { width: auto; max-width: 190px; min-height: 34px; }
+  .rf .rf-btn { align-self: center; }
+  .rf-line > .rf-side { min-height: 36px; margin: 6px 0 0; }
+}
+/* six boxes on a laptop: the help marks give way, so the row stays one line */
+@media (min-width: 761px) and (max-width: 1500px) { .rf .sr-filters > label:has(~ .rf-btn) { gap: 5px; } .rf .sr-filters > label:has(~ .rf-btn) .fh { display: none; } .rf .sr-filters > label:has(~ .rf-btn) select { max-width: 124px; } .rf > .sr-filters { gap: 6px 9px; } }
+@media (min-width: 761px) and (max-width: 1400px) { .rf .sr-filters > label:has(~ .rf-btn) select { max-width: 98px; } .rf .sr-filters > label:has(~ .rf-btn) input[type=date] { width: 124px; padding-inline: 6px; } .rf > .sr-filters { gap: 6px; } }
+/* a phone: one button, with the dates on it; it opens the dates and every filter */
+@media (max-width: 760px) {
+  .rf-line { flex-wrap: nowrap; margin-block-end: 8px; } .rf-line:has(> .rf-open) { flex-wrap: wrap; }
+  .rf-line > .rf { flex: 1 1 0; min-width: 0; } .rf-line:has(> .rf-open) > .rf { flex: 1 1 100%; }
+  .rf:not(.rf-open) > :is(.toolbar, .card, .mis-filters) { margin: 0 !important; padding: 0 !important; border: 0; border-radius: 0; background: none; box-shadow: none; }
+  .rf:not(.rf-open) > * > :not(.rf-btn, .balance-chip, .mis-filter-row, [role=tablist]), .rf:not(.rf-open) .mis-filter-row > :not(.rf-btn, .balance-chip) { display: none !important; }
+  .rf:not(.rf-open) > :not(:has(.rf-btn)), .rf:not(.rf-open) > :has(.rf-btn) > :not(:has(.rf-btn), .rf-btn, .balance-chip, [role=tablist]) { display: none !important; }
+  .rf .rf-btn, .rf .rf-btn[hidden] { display: inline-flex; flex: 1 1 100%; min-width: 0; max-width: 100%; min-height: 44px; }
+  .rf.rf-open .rf-btn { order: -1; }
+  .rf-open > .mis-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 12px; } .rf-open .mis-filter-row { display: contents; }
+  /* in large text the dates are cut short inside the button, which never runs off the screen */
+  .rf-btn[data-when]::after { content: '· ' attr(data-when); font-weight: 400; color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  /* the tabs that pick the report (Sales Performance) stay in reach, in a row that scrolls */
+  .rf > .toolbar > .seg[role=tablist] { flex: 1 1 100%; flex-wrap: nowrap; overflow-x: auto; } .rf > .toolbar > .seg[role=tablist] > button { flex: 0 0 auto; white-space: nowrap; }
+}

@@ -25,8 +25,10 @@ const mis = (id: string): ReportMenuEntry => ({ target: { mis: id } })
 export const START_HERE: string[] = ['mis', 'profitability', 'my-dashboards']
 
 export const REPORT_AREAS: ReportArea[] = [
-  { id: 'overview', label: 'Overview', cat: 'executive', blurb: 'The library of every report, company insights and your own reports.',
-    entries: [pg('reports', 'report-hub'), pg('reports', 'report-explorer'), pg('reports', 'insights'), pg('reports', 'builder'), pg('reports', 'assist')], groups: ['dashboards'] },
+  // 1 Jan, the user: the three main reports stand in Overview too, besides their own area (the same screens), and PROfix Assist (AI) left it. Assist opens
+  // from the Alerts bell, the question box in Help and Quick actions
+  { id: 'overview', label: 'Overview', cat: 'executive', blurb: 'The main reports, the library of every report, company insights and your own reports.',
+    entries: [pg('reports', 'sales-reports'), pg('reports', 'purchase-reports'), pg('finance', 'financial-statements'), pg('reports', 'report-hub'), pg('reports', 'report-explorer'), pg('reports', 'insights'), pg('reports', 'builder')], groups: ['dashboards'] },
   { id: 'sales', label: 'Sales and customers', cat: 'sales', blurb: 'What sold, to whom, by whom, and the CRM pipeline.',
     entries: [pg('sales', 'register'), pg('reports', 'sales-reports'), pg('reports', 'sales-performance'), pg('sales', 'salesman-reports'), pg('crm', 'reports'), pg('sales', 'last-rates')], groups: ['sales', 'crm'] },
   { id: 'profit', label: 'Profit', cat: 'profit', blurb: 'Gross profit by line, item, customer, salesperson and branch.',
@@ -59,7 +61,8 @@ export const entryKey = (t: ReportMenuTarget) => ('mis' in t ? `mis:${t.mis}` : 
 
 /** The area a screen belongs to, so the menu opens there; null when it is in none. */
 export function areaOf(module: ModuleId, page: string): string | null {
-  for (const a of REPORT_AREAS) {
+  // a main report opens the menu at its own area, not at Overview, which lists it too
+  for (const a of [...REPORT_AREAS.slice(1), REPORT_AREAS[0]!]) {
     if (module === 'reports' && a.groups.includes(page)) return a.id
     if (a.entries.some(e => entryKey(e.target) === `${module}:${page}`)) return a.id
   }

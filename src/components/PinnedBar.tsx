@@ -17,15 +17,20 @@ export function PinnedBar() {
   useLayoutEffect(() => {
     const bar = at.current?.parentElement, root = document.documentElement
     if (!bar) return
-    let frame = 0, head = -1, tall = -1
+    let frame = 0, head = -1, tall = -1, row = -1
     const place = () => {
       frame = 0
       if (!bar.offsetParent) return // another screen is shown; this one is kept behind it
       const h = headHeight(), b = bar.offsetHeight
       // as wide as the page: over the page's own margin on each side
       bar.style.setProperty('--pin-side', bar.parentElement?.id === 'main' ? getComputedStyle(bar.parentElement).paddingInlineStart : '6px')
+      // it stands at the top of the page's own margin, and never higher: a bar that starts under the top bar would cover what follows it
+      if (bar.parentElement?.id === 'main') bar.style.setProperty('--pin-up', px(Math.min(22, parseFloat(getComputedStyle(bar.parentElement).paddingTop) || 0)))
       if (h !== head) root.style.setProperty('--pin-top', px(head = h))
       if (b !== tall) root.style.setProperty('--pin-bar', px(tall = b))
+      // the row of filters stays too, right under the bar, while it is one line (on a phone it scrolls with the page)
+      const rf = [...document.querySelectorAll<HTMLElement>('#main.rep-lean .rf-line')].find(e => e.offsetParent), f = rf && getComputedStyle(rf).position === 'sticky' ? rf.offsetHeight : 0
+      if (f !== row) root.style.setProperty('--pin-rf', px(row = f))
       bar.classList.toggle('is-stuck', scrollY > 0 && bar.getBoundingClientRect().top <= h + 1)
     }
     const soon = () => { frame ||= requestAnimationFrame(place) }
@@ -38,7 +43,7 @@ export function PinnedBar() {
     addEventListener('scroll', soon, { passive: true }); addEventListener('resize', soon)
     return () => {
       cancelAnimationFrame(frame); sizes.disconnect(); slid.disconnect(); removeEventListener('scroll', soon); removeEventListener('resize', soon)
-      bar.classList.remove('pinned-bar', 'is-stuck'); bar.style.removeProperty('--pin-side'); root.classList.remove('has-pinned-bar'); root.style.removeProperty('--pin-top'); root.style.removeProperty('--pin-bar')
+      bar.classList.remove('pinned-bar', 'is-stuck'); bar.style.removeProperty('--pin-side'); bar.style.removeProperty('--pin-up'); root.classList.remove('has-pinned-bar'); root.style.removeProperty('--pin-top'); root.style.removeProperty('--pin-bar'); root.style.removeProperty('--pin-rf')
     }
   }, [])
   return <span ref={at} hidden />

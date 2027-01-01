@@ -138,7 +138,7 @@ export function SalesPerformancePage() {
           <table className="sp-hits"><thead><tr><th>Salesman</th>{months.slice(0, 6).map(m => <th key={m}>{monthLabel(m).slice(0, 3)}</th>)}</tr></thead>
             <tbody>{history.map(h => <tr key={h.id}><th>{h.name}</th>{h.months.slice(0, 6).map(m => <td key={m.month} title={`${fmtAED(m.actual)} of ${fmtAED(m.target)}`}>
               {h.months.some(x => x.actual && x.month <= m.month) ? <span className={cx('sp-dot', m.pct == null ? '' : m.pct >= 1 ? 'ok' : m.month === t.slice(0, 7) ? '' : m.pct >= 0.7 ? 'mid' : 'low', m.month === t.slice(0, 7) && 'now')}>{pct(m.pct)}</span> : <span className="muted">—</span>}</td>)}</tr>)}</tbody></table>
-          <p className="small muted">Green: target met. Amber: 70% or more. Red: under 70%. The current month, still running, is outlined.</p>
+          <p className="small muted rep-about">Green: target met. Amber: 70% or more. Red: under 70%. The current month, still running, is outlined.</p>
         </div>
       </div>
       <TargetGrid months={months} history={history} editable={editable} onSet={(id, m, v) => SERVER ? void serverAct(() => salesTargetOnServer(id, m, v), 'Target saved.') : act(dd => setSalesmanTarget(dd, id, m, v, user.id), 'Target saved.', { quiet: true })}
@@ -266,7 +266,7 @@ export function SalesPerformancePage() {
       </div>
       <div className="toolbar slim"><div className="seg" role="tablist" aria-label={tAria('Status')}>{(['all', 'New', 'Returning', 'Slipping', 'Dormant'] as const).map(s =>
         <button key={s} className={cx('seg-btn', status === s && 'on')} onClick={() => setStatus(s)} data-testid={`sp-status-${s}`}>{s === 'all' ? 'All customers' : s} <span className="muted">{s === 'all' ? base.length : base.filter(r => r.status === s).length}</span></button>)}</div>
-        <span className="small muted">New: first sale in the period. Slipping: bought in the previous period, not in this one. Dormant: nothing in either. ABC on this period's sales: A make the first 80%.</span></div>
+        <span className="small muted rep-about">New: first sale in the period. Slipping: bought in the previous period, not in this one. Dormant: nothing in either. ABC on this period's sales: A make the first 80%.</span></div>
     </>
   }
 
@@ -304,7 +304,7 @@ export function SalesPerformancePage() {
           onRowClick={tab === 'base' ? r => openDrawer({ kind: 'party', type: 'customers', id: r._id }) : undefined}
           empty={<EmptyState title="No sales in this period">Choose a longer period, or check the branch at the top.</EmptyState>} />
       </div>
-      <p className="small muted">Sales are credited to the salesman on each invoice. Region follows the customer's city: Dubai, Abu Dhabi (with Al Ain), the Northern Emirates, and GCC and export. Set each customer's area, type, segment and slab on the customer card, and each salesman's monthly target on the Targets tab. Group-company sales are left out. {usesPeriod ? `Compared with the ${Math.round((Date.parse(to) - Date.parse(from)) / 86400000) + 1} days before.` : ''}</p>
+      <p className="small muted rep-about">Sales are credited to the salesman on each invoice. Region follows the customer's city: Dubai, Abu Dhabi (with Al Ain), the Northern Emirates, and GCC and export. Set each customer's area, type, segment and slab on the customer card, and each salesman's monthly target on the Targets tab. Group-company sales are left out. {usesPeriod ? `Compared with the ${Math.round((Date.parse(to) - Date.parse(from)) / 86400000) + 1} days before.` : ''}</p>
     </div>
   )
 }
@@ -332,7 +332,7 @@ function TargetGrid({ months, history, editable, onSet, onCopy }: { months: stri
           <div className={cx('sp-tsub', m.pct != null && (m.pct >= 1 ? 'ok' : m.pct >= 0.7 ? 'mid' : 'low'))}>{m.actual ? `${fmtAEDShort(m.actual)} · ${pct(m.pct)}` : '—'}</div></td>)}</tr>)}
           <tr className="sp-ttot"><th>Team</th><td />{totals.map((v, i) => <td key={months[i]}>{fmtAEDShort(v)}</td>)}</tr></tbody>
       </table></div>
-      <p className="small muted">Targets are net sales before VAT. A month you have not set uses the salesman's standing monthly target from the Salesmen list. Below each target: sold so far and how much of the target that is.</p>
+      <p className="small muted rep-about">Targets are net sales before VAT. A month you have not set uses the salesman's standing monthly target from the Salesmen list. Below each target: sold so far and how much of the target that is.</p>
     </div>
   )
 }

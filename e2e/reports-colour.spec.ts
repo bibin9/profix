@@ -55,6 +55,7 @@ test('Sales Reports: KPI widgets and charts come from the report rows; an empty 
   await as(page, 'u1')
   await page.goto('/#/reports/sales-reports')
   await expect(page.getByTestId('sr-viz')).toBeVisible()
+  await page.getByTestId('gr-show').selectOption('sum') // by line first (1 Jan)
   // invoices widget = the number of invoice groups in the summary
   const count = await page.getByTestId('sr-count').innerText()
   const groups = count.match(/in (\d+) groups/)![1]

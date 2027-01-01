@@ -1,3 +1,4 @@
+import { summaryView } from './register-view.ts'
 import { test, expect, type Page } from '@playwright/test'
 import { get, list, post, ready, signIn, today, uniq, type Row } from './acceptance-helpers'
 import { addItem } from './add-item'
@@ -150,7 +151,7 @@ test('the registers filter by salesperson and cost centre; Arabic', async ({ pag
   await enter(page, 'layla')
   for (const [menu, name] of [['sales', '20-sales-register'], ['procurement', '21-purchase-register']] as const) {
     await page.goto(`/#/${menu}/register/all`); await page.reload(); await ready(page)
-    await page.getByTestId('reg-cc').selectOption(CC.FAIR)
+    await summaryView(page); await page.getByTestId('reg-cc').selectOption(CC.FAIR)
     // the filtered answer comes from the server: the rows shown before it are still there for a moment
     const shown = () => page.getByTestId('reg-table').locator('tbody tr:has(td:nth-child(3))').allInnerTexts()
     await expect.poll(async () => { const r = await shown(); return r.length > 0 && r.every(x => x.includes('Trade fair')) }).toBe(true)

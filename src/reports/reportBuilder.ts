@@ -573,7 +573,7 @@ export function runSpec(idx: Index, spec: BuilderSpec): BuilderOut {
       for (const [name, sub] of ordered(f, bucket(rs, f))) {
         const p = [...path, name]
         const last = depth === levels.length - 1
-        if (spec.detail) flat!.push({ _id: 'h' + p.join('|'), _kind: 'head', _level: depth, _label: `${f.label}: ${name}` })
+        if (spec.detail) flat!.push({ _id: 'h' + p.join('|'), _kind: 'head', _level: depth, _path: p, _label: `${f.label}: ${name}` })
         if (!last) walk(sub, depth + 1, p)
         else if (spec.detail) for (const r of sub) flat!.push({ ...r, _kind: 'row', _level: depth + 1 })
         const leaf = last && !spec.detail

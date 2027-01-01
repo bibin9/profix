@@ -182,7 +182,7 @@ test('Owner: in every two-level sales report, a line and a total line open their
     for (const i of [...new Set([0, 1, n - 1])].filter(x => x < n)) {
       await rows.nth(i).locator('td').last().click()
       const panel = page.getByTestId('drill-panel'), doc = page.locator('.drawer')
-      await expect(panel.or(doc).first()).toBeVisible()
+      await expect(panel.or(doc).first(), `${name}, row ${i + 1} of ${n}`).toBeVisible()
       if (await panel.count()) {
         await expect(page.getByTestId('drill-count'), `${name}, line ${i + 1}`).not.toContainText(/^0 /)
         if (name === 'Customer + Item Wise') await shot(page, `14-customer-item-line-${i + 1}`)
@@ -278,7 +278,7 @@ test('Sales (Dubai and Abu Dhabi): a drill shows no Sharjah invoice', async ({ p
   await shot(page, '11-sales-role-drill')
 })
 
-/** On a phone the filters open from the bar at the bottom, over the rows (1 Jan): shut again before the rows are used. */
+/** On a phone the filters open above the rows (1 Jan): shut again before the rows are used. */
 const shut = async (page: Page) => { const b = page.locator('.rf-btn[aria-expanded=true]').locator('visible=true').first(); if (await b.count()) await b.click() }
 test('Phone: the library, a report, its invoices, VAT and cancelled invoices fit the screen', async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, baseURL: test.info().project.use.baseURL, timezoneId: 'Asia/Dubai' })

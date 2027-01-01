@@ -6,7 +6,8 @@ import { DateSlicer } from '../../components/DateSlicer'
 import { BarChart3, ChevronDown, ChevronUp, CircleHelp, Info, RotateCcw, Table2, X, AlertTriangle, Lightbulb, Database } from 'lucide-react'
 import { cx, fmtDate, fmtRange, fmtQty } from '../../lib/util'
 import { t } from '../../lib/i18n'
-import { useLeanReport } from '../../lib/exportActions'
+import { AboutBtn } from '../../components/AboutNotes'
+import { HeadEnd, HeadSlot, TipNote } from '../../components/HeadEnd'
 import { presets, type CompareMode } from './profit'
 import { marginMeaningful, meaningOf, money, moneyShort, pct, pp } from './fmt'
 import { grossProfitBridge, GP_LABEL } from '../../lib/moneyfigures'
@@ -19,16 +20,15 @@ export function MisPage({ children, className, testid }: { children: ReactNode; 
   return <div className={cx('mis', className)} data-testid={testid}>{children}</div>
 }
 export function ReportHead({ title, what, scope, actions, eyebrow, tone = 'teal' }: { title: string; what: ReactNode; /** what the report covers (its branch and warehouse), always in view */ scope?: ReactNode; crumbs?: ReactNode; actions?: ReactNode; eyebrow?: string; tone?: 'teal' | 'violet' | 'blue' | 'amber' }) {
-  const [open, setOpen] = useState(false), about = useLeanReport()
   return (
-    <header className={cx('mis-head', `tone-${tone}`, about && !open && 'about-shut')}>
+    <header className={cx('mis-head', `tone-${tone}`, 'about-shut')}>
       {/* crumbs: the page's breadcrumb above already shows the trail, so it is not repeated here (UX review 11 Dec, problem 9) */}
       <div className="mis-head-row">
         <div className="mis-head-text">
           {eyebrow && <div className="mis-eyebrow">{t(eyebrow)}</div>}
           <div className="mis-title-row"><h1>{t(title)}</h1>
-            {about && <button type="button" className="page-info-btn" aria-expanded={open} onClick={() => setOpen(o => !o)} title={t('About this screen')} aria-label={t('About this screen')} data-testid="page-info"><Info size={15} aria-hidden /></button>}</div>
-          <p className="mis-what">{typeof what === 'string' ? t(what) : what}</p>{scope}
+            <AboutBtn /></div>
+          <p className="mis-what">{typeof what === 'string' ? t(what) : what}</p>{scope}<HeadSlot />
         </div>
         {actions && <div className="mis-head-actions">{actions}</div>}
       </div>
@@ -65,7 +65,7 @@ export function PeriodBar({ p, set, today, children, more, moreCount = 0, asOf, 
           {open ? <ChevronUp size={15} aria-hidden /> : <ChevronDown size={15} aria-hidden />} {t(open ? 'Fewer filters' : 'More filters')}{moreCount ? ` (${moreCount})` : ''}</button>}
       </div>
       {more && open && <div className="mis-filter-row mis-filter-more">{more}</div>}
-      {asOf && <div className="mis-basis"><Info size={13} aria-hidden /> {t('Period figures cover')} {fmtRange(p.from, p.to)}. {t('Balances are as of')} {fmtDate(asOf)}.</div>}
+      {asOf && <div className="mis-basis rep-about"><Info size={13} aria-hidden /> {t('Period figures cover')} {fmtRange(p.from, p.to)}. {t('Balances are as of')} {fmtDate(asOf)}.</div>}
     </section></ReportFilters>
   )
 }
@@ -77,11 +77,11 @@ export function Select({ label, value, onChange, options, all = 'All', testid }:
 }
 export function ActiveFilters({ chips, onRemove, onReset, count }: { chips: { k: string; label: string; fixed?: boolean }[]; onRemove: (k: string) => void; onReset: () => void; count?: ReactNode }) {
   return (
-    <div className="mis-chips" role="group" aria-label={t('Applied filters')}>
-      {chips.map(c => <span key={c.k} className={cx('mis-chip', c.fixed && 'fixed')}>{c.label}{!c.fixed && <button type="button" aria-label={`${t('Remove filter')} ${c.label}`} onClick={() => onRemove(c.k)}><X size={12} aria-hidden /></button>}</span>)}
+    <HeadEnd><div className="mis-chips" role="group" aria-label={t('Applied filters')}>
+      {chips.map(c => <span key={c.k} className={cx('mis-chip', c.fixed && 'fixed', c.fixed && ['p', 'period', 'branch'].includes(c.k) && 'chip-when')}>{c.label}{!c.fixed && <button type="button" aria-label={`${t('Remove filter')} ${c.label}`} onClick={() => onRemove(c.k)}><X size={12} aria-hidden /></button>}</span>)}
       {chips.some(c => !c.fixed) && <button type="button" className="mis-reset" onClick={onReset} data-testid="mis-reset"><RotateCcw size={13} aria-hidden /> {t('Reset filters')}</button>}
       {count && <span className="mis-count">{count}</span>}
-    </div>
+    </div></HeadEnd>
   )
 }
 
@@ -134,7 +134,7 @@ export function ChartPanel({ title, question, children, tools, table, selection,
   return (
     <section className={cx('mis-panel mis-chart', wide && 'wide')} data-testid={testid}>
       <div className="mis-panel-head">
-        <div><h2>{t(title)}</h2>{question && <p className="mis-question">{t(question)}</p>}</div>
+        <div><h2>{t(title)}{question && <span className="mis-tip mis-tip-q" tabIndex={0} role="note" aria-label={t(question)} data-tip={t(question)}><CircleHelp size={14} aria-hidden /></span>}</h2>{question && <p className="mis-question">{t(question)}</p>}</div>
         <div className="mis-seg" role="group" aria-label={t('Show as')}>
           <button type="button" aria-pressed={!asTable} onClick={() => setAsTable(false)}><BarChart3 size={14} aria-hidden /> {t('Chart')}</button>
           <button type="button" aria-pressed={asTable} onClick={() => setAsTable(true)} data-testid={testid ? `${testid}-table` : undefined}><Table2 size={14} aria-hidden /> {t('Table')}</button>
@@ -193,7 +193,10 @@ export function DataNeeded({ title, needs, children }: { title: string; needs: s
     </section>
   )
 }
-export function Notice({ tone = 'info', children, testid }: { tone?: 'info' | 'warn'; children: ReactNode; testid?: string }) {
+/** What is good to know about the figures: an icon beside the report's name, read on mouse over. `short` is said beside it, for what must be seen
+ *  without asking; `stay` is for a page that has nothing else to show, and keeps its line. */
+export function Notice({ tone = 'info', children, testid, short, stay }: { tone?: 'info' | 'warn'; children: ReactNode; testid?: string; short?: string; stay?: boolean }) {
+  if (!stay) return <HeadEnd><TipNote tone={tone} short={short && t(short)} testid={testid}>{children}</TipNote></HeadEnd>
   return <div className={cx('mis-notice', tone)} role={tone === 'warn' ? 'status' : undefined} data-testid={testid}>{tone === 'warn' ? <AlertTriangle size={15} aria-hidden /> : <Info size={15} aria-hidden />}<div>{children}</div></div>
 }
 

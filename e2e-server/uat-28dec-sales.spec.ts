@@ -1,3 +1,4 @@
+import { summaryView } from './register-view.ts'
 import { test, expect, type Locator, type Page } from '@playwright/test'
 import { addItem } from './add-item'
 import { forgetBranches } from './branch-memory'
@@ -30,7 +31,7 @@ const pic = async (page: Page, name: string, at?: string) => {
 const panel = async (page: Page, spec: object, at = 'sales/orders') => { await page.goto('about:blank'); await page.goto(`/?panel=${encodeURIComponent(JSON.stringify(spec))}#/${at}`); await ready(page); await expect(page.locator('.drawer-head').last()).toBeVisible() }
 const screen = async (page: Page, at: string) => { await page.goto('about:blank'); await page.goto(`/#/${at}`); await ready(page) }
 const inRegister = async (page: Page, side: string, type: string, no: string) => {
-  await screen(page, `${side}/register/all`); await page.getByTestId(`reg-tab-${type}`).click()
+  await screen(page, `${side}/register/all`); await page.getByTestId(`reg-tab-${type}`).click(); if (await page.getByTestId('reg-summary').count()) await summaryView(page)
   const row = page.getByTestId('reg-table').getByRole('row', { name: new RegExp(no) }).first(); await expect(row).toBeVisible(); return row
 }
 test.beforeEach(() => forgetBranches())
@@ -167,7 +168,7 @@ test('in Arabic the notes, the item page and the registers have no English left'
   await panel(page, { kind: 'item', sku: PART }, 'inventory/items')
   const head = await page.getByTestId('item-head').innerText(); expect(head.replace(/AED|PCS|BOX/g, '')).not.toMatch(/[A-Za-z]{3,}/)
   await pic(page, '7-arabic-item')
-  await screen(page, 'procurement/register'); await expect(page.getByTestId('reg-table')).toBeVisible()
+  await screen(page, 'procurement/register'); await summaryView(page); await expect(page.getByTestId('reg-table')).toBeVisible()
   expect((await page.getByTestId('reg-table').locator('thead').innerText()).replace(/GRN|PO|VAT/g, '')).not.toMatch(/[A-Za-z]{3,}/)
   await pic(page, '7-arabic-register')
 })

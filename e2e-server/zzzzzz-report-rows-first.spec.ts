@@ -60,10 +60,10 @@ test('the small i opens what the report says about itself, and closes it', async
   await signIn(page, 'layla', 'en')
   for (const [r, words] of [['sales/register', 'returns negative'], ['reports/profitability', 'gross profit'], ['finance/ledger', '']] as const) {
     await page.goto(`/#/${r}`)
-    const i = page.getByTestId('page-info').filter({ visible: true }), text = page.locator('main .page-anim :is(.page-sub > .muted, .mis-what)').first()
+    const i = page.getByTestId('page-info').filter({ visible: true }), text = page.getByTestId('about-notes')
     await expect(i).toHaveAttribute('aria-expanded', 'false'); await expect(text).toBeHidden()
     await i.click(); await expect(text).toBeVisible(); if (words) await expect(text).toContainText(words)
-    await i.click(); await expect(text).toBeHidden()
+    await i.click(); await page.mouse.move(2, 2); await expect(text).toBeHidden()
   }
   // a working screen keeps its sentence in view
   await page.goto('/#/sales/customers'); await expect(page.locator('main')).not.toHaveClass(/rep-lean/)

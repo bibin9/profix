@@ -1873,7 +1873,8 @@ test('AI highlights: badge in the menu, highlights strip on home jumps to each f
   await expect(page.locator('#ai-bank')).toBeInViewport()
   await page.getByTestId('topnav-insights').click()
   await page.getByTestId('rarea-overview').click()
-  await expect(page.locator('.tn-menu').getByRole('button', { name: /PROfix Assist/ }).locator('.ai-badge')).toBeVisible()
+  // 1 Jan, owner: no AI entry in Overview; Sales Reports, Purchase Reports and Financial Statements stand there instead
+  await expect(page.locator('.tn-menu')).toContainText('Sales Reports'); await expect(page.locator('.tn-menu').getByRole('button', { name: /PROfix Assist/ })).toHaveCount(0)
   await shot(page, `155-ai-badge-menu-${info.project.name}`)
   await page.keyboard.press('Escape')
   await page.goto('/#/reports/insights')

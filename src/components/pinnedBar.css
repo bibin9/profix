@@ -1,9 +1,14 @@
 /* The bar above a report stays while the report is scrolled (PinnedBar.tsx sets --pin-top and --pin-bar). It is as wide as
    the page, so rows pass under it from edge to edge, and it gets its line and shadow only once something is under it. */
-html.has-pinned-bar { --pin-h: calc(var(--pin-top, 0px) + var(--pin-bar, 0px)); }
+html.has-pinned-bar { --pin-h: calc(var(--pin-top, 0px) + var(--pin-bar, 0px) + var(--pin-rf, 0px)); }
+/* 1 Jan, the user: the filters stay in view too, under the buttons. Opened to all its boxes, the row scrolls with the page, so it never covers the rows */
+@media (min-width: 761px) and (min-height: 461px) {
+  html.has-pinned-bar #main.rep-lean .rf-line:not(:has(> .rf-open)) { position: sticky; top: calc(var(--pin-top, 0px) + var(--pin-bar, 0px) - 1px); z-index: 12; padding-block-end: 6px; background: var(--rx-bg, var(--bg)); }
+  html.has-pinned-bar #main.rep-lean .rf-line:not(:has(> .rf-open)) > .rf > :is(.toolbar, .card, .mis-filters) { margin-block-end: 0 !important; }
+}
 /* the keyboard never stops on something hidden under the bar. On a touch screen the page must not shift under a second tap */
 @media (hover: hover) and (pointer: fine) { html.has-pinned-bar { scroll-padding-top: calc(var(--pin-h) + 8px); } }
-.pinned-bar.pinned-bar { position: sticky; top: var(--pin-top, 0px); z-index: 14; margin: -14px calc(-1 * var(--pin-side, 0px)) 2px; padding: 6px var(--pin-side, 0px); background: var(--rx-bg, var(--bg)); transition: box-shadow .15s ease, top .2s ease; }
+.pinned-bar.pinned-bar { position: sticky; top: var(--pin-top, 0px); z-index: 14; margin: calc(-1 * var(--pin-up, 14px)) calc(-1 * var(--pin-side, 0px)) 0; padding: 4px var(--pin-side, 0px); background: var(--rx-bg, var(--bg)); transition: box-shadow .15s ease, top .2s ease; }
 .pinned-bar.is-stuck { box-shadow: 0 1px 0 var(--line), 0 6px 14px -8px rgba(16, 24, 40, .28); }
 .mobile-layout nav.crumbs.pinned-bar.pinned-bar:has(.report-share) { margin: -10px calc(-1 * var(--pin-side, 0px)) 4px; row-gap: 6px; }
 /* reaching a button of the bar with the keyboard does not move the page: the bar is in view already */
