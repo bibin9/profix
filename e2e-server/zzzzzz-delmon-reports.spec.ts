@@ -176,7 +176,8 @@ test('Owner: in every two-level sales report, a line and a total line open their
   await page.getByTestId('drill-close').click()
   for (const name of ['Customer + Item Wise', 'Salesman + Item Wise', 'Customer Type + Category Wise', 'Business Type + Customer Wise', 'Customer Slab Wise (ABC)', 'Customer Wise', 'Item Wise', 'Brand Wise', 'Customer Month Wise']) {
     await page.locator('.sr-list label').filter({ hasText: new RegExp(`^\\s*${name.replace(/[+()]/g, '\\$&')}\\s*$`) }).click()
-    const rows = page.getByTestId('sr-table').locator('tbody tr'), n = await rows.count()
+    // since 1 Jan a click on an open group folds it (its total line opens the invoices), so the lines that open something are read
+    const rows = page.getByTestId('sr-table').locator('tbody tr:not(.gr-opened)'), n = await rows.count()
     expect(n, name).toBeGreaterThan(0)
     for (const i of [...new Set([0, 1, n - 1])].filter(x => x < n)) {
       await rows.nth(i).locator('td').last().click()
@@ -277,6 +278,8 @@ test('Sales (Dubai and Abu Dhabi): a drill shows no Sharjah invoice', async ({ p
   await shot(page, '11-sales-role-drill')
 })
 
+/** On a phone the filters open from the bar at the bottom, over the rows (1 Jan): shut again before the rows are used. */
+const shut = async (page: Page) => { const b = page.locator('.rf-btn[aria-expanded=true]').locator('visible=true').first(); if (await b.count()) await b.click() }
 test('Phone: the library, a report, its invoices, VAT and cancelled invoices fit the screen', async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, baseURL: test.info().project.use.baseURL, timezoneId: 'Asia/Dubai' })
   const page = await ctx.newPage()
@@ -284,7 +287,7 @@ test('Phone: the library, a report, its invoices, VAT and cancelled invoices fit
   await page.goto('/#/reports/report-hub'); await expect(page.getByTestId('hub-accordion')).toBeVisible(); await fits(page); await shot(page, 'p1-library')
   await page.getByTestId('hub-accordion').locator('summary', { hasText: 'Sales and customers' }).click(); await fits(page); await shot(page, 'p2-library-sales')
   await page.goto('/#/reports/sales-reports'); await expect(page.getByTestId('sr-total')).toBeVisible(); await fits(page); await shot(page, 'p3-sales-report')
-  await page.getByTestId('sr-total').click(); await expect(page.getByTestId('drill-panel')).toBeVisible(); await fits(page); await shot(page, 'p4-invoices-behind-the-total')
+  await shut(page); await page.getByTestId('sr-total').click(); await expect(page.getByTestId('drill-panel')).toBeVisible(); await fits(page); await shot(page, 'p4-invoices-behind-the-total')
   await page.getByTestId('drill-close').click()
   await page.getByTestId('share-email').click(); await expect(page.getByTestId('email-with-pdf')).toBeVisible(); await fits(page); await shot(page, 'p5-email')
   await page.goto('/#/finance/vat-transactions'); await page.reload(); await expect(page.getByTestId('vt-table')).toBeVisible(); await fits(page); await shot(page, 'p6-vat')
@@ -292,8 +295,8 @@ test('Phone: the library, a report, its invoices, VAT and cancelled invoices fit
   await (await find(page, 'Year-on-Year Comparison')).first().click()
   await page.getByTestId('rb-bar-filters').click(); await expect(page.getByTestId('rb-compare-chip')).toBeInViewport(); await fits(page); await shot(page, 'p8-year-on-year')
   if (!await page.getByTestId('rb-r-items').isVisible()) await page.getByTestId('rb-bar-filters').click(); await expect(page.getByTestId('rb-r-from')).toBeVisible(); await expect(page.getByTestId('rb-r-items')).toBeVisible(); await fits(page); await shot(page, 'p9-filters')
-  await page.goto('/#/reports/sales-reports'); await page.locator('.sr-list label').filter({ hasText: /^\s*Customer \+ Item Wise\s*$/ }).click()
-  await page.getByTestId('sr-table').locator('tbody tr').filter({ hasText: / total/ }).first().click(); await expect(page.getByTestId('drill-count')).not.toContainText(/^0 /); await fits(page); await shot(page, 'p10-customer-total-line')
+  await page.goto('/#/reports/sales-reports'); await expect(page.getByTestId('sr-total')).toBeVisible(); await shut(page); await page.locator('.sr-list label').filter({ hasText: /^\s*Customer \+ Item Wise\s*$/ }).click()
+  await shut(page); await page.getByTestId('sr-table').locator('tbody tr').filter({ hasText: / total/ }).first().click(); await expect(page.getByTestId('drill-count')).not.toContainText(/^0 /); await fits(page); await shot(page, 'p10-customer-total-line')
   await ctx.close()
 })
 

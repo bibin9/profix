@@ -13,8 +13,8 @@ export const REPORT_KEYS: { key: string; label: string }[] = [
   { key: 'Esc', label: 'Close the side panel or this help' },
 ]
 
-const filters: Click = { do: 'Click Filters, beside the dates, for everything else you can narrow the report by. Click it again to close them.', see: 'The button shows how many are in use, such as Filters (2). They stay set while closed.' }
-const where: Click = { do: 'Under Filters, pick the branch and warehouse. The chips under the filters show everything applied: click × on a chip to remove it, or Clear all.' }
+const filters: Click = { do: 'The dates are in the bar at the bottom, which stays there while the rows scroll. Click Filters, beside the dates, for everything else you can narrow the report by. Click it again to close them.', see: 'The button shows how many are in use, such as Filters (2). They stay set while closed.' }
+const where: Click = { do: 'Under Filters, pick the branch and warehouse. The chips above the rows show everything applied: click × on a chip to remove it, or Clear all.' }
 export const chart = (title: string, what: string): Click => ({ do: `The ${title} chart shows ${what}. Click a bar or a slice of the Share of total donut to show only those rows in the table.`, see: 'A chip names the filter. Click the bar again, or × on the chip, to show every row.' })
 const heads: Click = { do: 'Point at a column heading with a dotted underline to read what it means. On a phone, press and hold the heading.' }
 const save: ScreenHelp['steps'][number] = { title: 'Save, export or print', clicks: [

@@ -139,7 +139,7 @@ test('neat: filters and table share their edges, headings stand over their figur
     await expect(page.locator('.xp-sheet').getByRole('table').first()).toBeVisible({ timeout: 20_000 })
     await expect.poll(() => page.evaluate(() => {
       const sheet = document.querySelector('.xp-sheet')!, b = sheet.getBoundingClientRect(), bad: string[] = []
-      for (const e of sheet.querySelectorAll('.toolbar, .sr-filters, .mis-filters, .table-card')) { const r = e.getBoundingClientRect(); if (r.width && (Math.abs(r.left - b.left) > 1 || Math.abs(r.right - b.right) > 1)) bad.push(e.className) }
+      for (const x of sheet.querySelectorAll('.toolbar, .sr-filters, .mis-filters, .table-card')) { const e = x.closest('.is-docked > .rf-dock') ?? x /* since 1 Jan the filters are in the bar at the bottom, as wide as the report */, r = e.getBoundingClientRect(); if (r.width && (Math.abs(r.left - b.left) > 1 || Math.abs(r.right - b.right) > 1)) bad.push(e.className) }
       for (const w of sheet.querySelectorAll('.table-wrap')) {
         if (w.scrollWidth > w.clientWidth + 2) bad.push(`cut ${w.scrollWidth - w.clientWidth}`)
         const t = w.querySelector('table')!, row = t.tBodies[0]?.rows[0], head = t.tHead?.rows[0]

@@ -1,0 +1,25 @@
+/** Arabic for the filter bar at the bottom, the grouped sales and purchase reports and the split statements (1 Jan). */
+export const JAN1_AR: Record<string, string> = {
+  'Sales by Customer Summary': 'ملخص المبيعات حسب العميل', 'Each customer with their type, department and country, and the net sales of every year side by side.': 'كل عميل مع نوعه وقسمه وبلده، وصافي مبيعات كل سنة جنباً إلى جنب.',
+  'Purchase Reports': 'تقارير المشتريات', 'Purchases by supplier, item and buyer, with totals for each group.': 'المشتريات حسب المورّد والصنف والمشتري، مع إجمالي لكل مجموعة.',
+  'Purchases by supplier, item and buyer, grouped with a total for each, and split by month, quarter, year or branch. Supplier bills less purchase returns.': 'المشتريات حسب المورّد والصنف والمشتري، مجمّعة مع إجمالي لكل منها، ومقسّمة حسب الشهر أو الربع أو السنة أو الفرع. فواتير المورّدين ناقص مرتجعات المشتريات.',
+  'Every purchase report in one place, from supplier bills less purchase returns. Pick one, then group it, split it into columns and filter it in the bar at the bottom.': 'كل تقارير المشتريات في مكان واحد، من فواتير المورّدين ناقص مرتجعات المشتريات. اختر تقريراً، ثم جمّعه وقسّمه إلى أعمدة وصفّه من الشريط بالأسفل.',
+  'Purchase returns are taken off. The buyer is the person who made the purchase order, or who entered the bill when there was none. Opening balances are not purchases and are left out.': 'تُخصم مرتجعات المشتريات. المشتري هو من أنشأ أمر الشراء، أو من أدخل الفاتورة إن لم يوجد أمر. الأرصدة الافتتاحية ليست مشتريات ولا تدخل هنا.',
+  'Supplier Wise': 'حسب المورّد', 'Purchases per supplier.': 'المشتريات لكل مورّد.', 'Purchases by Supplier Summary': 'ملخص المشتريات حسب المورّد',
+  'Each supplier with their category and country, and the net purchases of every year side by side.': 'كل مورّد مع فئته وبلده، وصافي مشتريات كل سنة جنباً إلى جنب.',
+  'Quantity and value bought per item, under its category.': 'الكمية والقيمة المشتراة لكل صنف تحت فئته.', 'Buyer Wise': 'حسب المشتري', 'What each buyer bought, by supplier.': 'ما اشتراه كل مشترٍ حسب المورّد.',
+  'Purchase lines': 'أسطر المشتريات', 'Returns are taken off. Gross profit counts only what has been costed.': 'تُخصم المرتجعات. يُحسب مجمل الربح لما له تكلفة فقط.',
+  'Group by': 'التجميع حسب', 'Then by': 'ثم حسب', 'Columns': 'الأعمدة', 'Show': 'العرض', 'Returns': 'المرتجعات', 'Include': 'تضمين', 'Leave out': 'استبعاد', 'Only returns': 'المرتجعات فقط',
+  'Total only': 'الإجمالي فقط', 'Documents': 'المستندات', 'Every line': 'كل سطر', 'Open all': 'فتح الكل', 'Fold all': 'طي الكل', 'Sort': 'ترتيب', 'Amounts in {currency}': 'المبالغ بعملة {currency}', 'before VAT': 'قبل ضريبة القيمة المضافة',
+  'No purchases match': 'لا توجد مشتريات مطابقة', 'Fold {name}': 'طي {name}', 'Open {name}': 'فتح {name}', 'Filter this list…': 'تصفية هذه القائمة…',
+  'Customer department': 'قسم العميل', 'Supplier category': 'فئة المورّد', 'Buyer': 'المشتري', 'Quarter': 'الربع', 'Cost centre': 'مركز التكلفة', 'Head Office': 'المكتب الرئيسي',
+  'No customer department': 'بدون قسم عميل', 'No country': 'بدون بلد', 'No supplier category': 'بدون فئة مورّد', 'No buyer': 'بدون مشترٍ', 'Expenses and charges': 'المصاريف والرسوم',
+  // the statements
+  'Assets': 'الأصول', 'Liabilities': 'الالتزامات', 'Liabilities and equity': 'الالتزامات وحقوق الملكية', 'Total assets': 'إجمالي الأصول', 'Total liabilities': 'إجمالي الالتزامات', 'Total equity': 'إجمالي حقوق الملكية', 'Capital and reserves': 'رأس المال والاحتياطيات',
+  'Current period earnings': 'أرباح الفترة الحالية', 'Total liabilities and equity': 'إجمالي الالتزامات وحقوق الملكية', 'Total other income': 'إجمالي الإيرادات الأخرى', 'Other income': 'إيرادات أخرى', 'Total income': 'إجمالي الإيرادات', 'Total expenses': 'إجمالي المصروفات',
+  'Debits less credits': 'المدين ناقص الدائن', 'Cash and bank at the start': 'النقد والبنك في البداية', 'Cash and bank at the end': 'النقد والبنك في النهاية',
+  'Your role does not see supplier bills.': 'دورك لا يرى فواتير المورّدين.',
+  'e.g. Projects': 'مثلاً: المشاريع',
+  'The dates are in the bar at the bottom, which stays there while the rows scroll. Click Filters, beside the dates, for everything else you can narrow the report by. Click it again to close them.': 'التواريخ في الشريط بالأسفل، ويبقى ظاهراً أثناء تمرير الصفوف. اضغط عوامل التصفية بجانب التواريخ لكل ما يمكن تضييق التقرير به. اضغطها مرة أخرى لإغلاقها.',
+  'Under Filters, pick the branch and warehouse. The chips above the rows show everything applied: click × on a chip to remove it, or Clear all.': 'اختر الفرع والمستودع ضمن عوامل التصفية. تعرض الشارات أعلى الصفوف كل ما تم تطبيقه: انقر × على شارة لإزالتها، أو مسح الكل.',
+}

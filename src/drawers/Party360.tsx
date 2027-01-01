@@ -216,7 +216,7 @@ function Buying({ id }: { id: string }) {
   const c = idx.customers.get(id)!, invs = d.invoices.filter(i => i.customerId === id)
   const h = buyingHabit(invs.map(i => i.date), asOf)
   const lastInv = h.last ? invs.filter(i => i.date === h.last).at(-1) : undefined
-  const classed = [c.category, c.customerType, c.slab && tf('Slab {slab}', { slab: c.slab }), customerGroupOf(d, id)?.name].filter(Boolean) as string[]
+  const classed = [c.category, c.customerType, c.slab && tf('Slab {slab}', { slab: c.slab }), c.department, customerGroupOf(d, id)?.name].filter(Boolean) as string[]
   return <div className="p360-part" data-testid="p360-buying">
     <h4>{tx('Buying pattern')}</h4>
     <div className="p360-tags" data-testid="p360-class"><CustomerGrade id={id} />{classed.map(x => <span key={x} className="pchip">{tx(x)}</span>)}</div>

@@ -82,7 +82,7 @@ function partyFacts(d: Data, p: Party, side: Side, mayEdit: boolean, server: boo
     ['Company', filled([
       ['Code', p.code], ['Registered as', p.partyType === 'individual' ? 'Individual' : p.partyType === 'company' ? 'Company' : ''],
       ['Legal name', p.legalName && p.legalName !== p.name ? p.legalName : ''],
-      ...(cust ? [['Business type', p.category], ['Customer type', p.customerType], ['Customer slab', p.slab]] as [string, string | undefined][] : []),
+      ...(cust ? [['Business type', p.category], ['Customer type', p.customerType], ['Customer slab', p.slab], ['Customer department', p.department]] as [string, string | undefined][] : []),
       ['Cost centre', list('cost_centre', p.costCentre)],
       ...(cust ? [['Salesperson', p.salesRep ? d.employees.find(e => e.id === p.salesRep)?.name : '']] as [string, string | undefined][] : []),
       ['Group company', p.internal && 'Yes'], ['Merged on', p.mergedOn && fmtDate(p.mergedOn)],

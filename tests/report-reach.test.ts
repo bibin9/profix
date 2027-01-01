@@ -177,7 +177,8 @@ test('the Reports menu: seven areas named as the Library tabs, four to six repor
     // Stock lists seven: Category & Brand Reports joined it (14 Dec, the user's pick), then Item Stock Status (BRD v1.3,
     // BR-89, 15 Dec); nothing else left it
     // Sales and customers and Purchasing list six: their register (BR-111) was pinned at the top (21 Dec, the user's ask)
-    assert.ok(a.entries.length >= 4 && a.entries.length <= (a.id === 'stock' ? 7 : a.id === 'sales' || a.id === 'purchasing' ? 6 : 5), `${a.id} lists ${a.entries.length}`)
+    // Purchasing lists seven: Purchase Reports joined it (1 Jan, the user's pick)
+    assert.ok(a.entries.length >= 4 && a.entries.length <= (a.id === 'stock' || a.id === 'purchasing' ? 7 : a.id === 'sales' ? 6 : 5), `${a.id} lists ${a.entries.length}`)
   }
   assert.deepEqual(START_HERE, ['mis', 'profitability', 'my-dashboards'])
   for (const k of menuTargets()) assert.ok(k.startsWith('mis:') ? !!misView(k.slice(4)) : screens.has(k), `${k} opens a real screen`)

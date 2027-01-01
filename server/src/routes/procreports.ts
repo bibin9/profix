@@ -2,7 +2,8 @@ import type { FastifyInstance } from 'fastify'
 import { plainOf } from '../../../src/lib/richText.js'
 import { z } from 'zod'
 import { withCompany, type Tx } from '../db.js'
-import { requirePerm, canBranch, badRequest, type Principal } from '../access.js'
+import { requirePerm, canBranch, badRequest, forbidden, roleDocsSql, type Principal } from '../access.js'
+import { registerTypes } from './registers.js'
 import { D, Decimal } from '../money.js'
 import { today } from '../stock.js'
 import { me } from '../app.js'
@@ -248,6 +249,43 @@ export async function procReportRoutes(app: FastifyInstance) {
       }
       return { from: q.from, to: q.to, rows, totals, lines,
         control: { bills: f2(billTotal), postedAp: f2(posted), difference: f2(posted.minus(billTotal)) } }
+    })
+  })
+
+  /**
+   * 1 Jan, Purchase Reports (by supplier, item, buyer): every line of the supplier bills of a period, and of the purchase
+   * returns as negative ones. For the roles that see supplier bills, and only those bills and branches they see. Opening
+   * balances are not purchases and are left out. The buyer is who made the order a line was bought on, else who entered the bill.
+   */
+  app.get('/reports/purchase-lines', async req => {
+    const p = me(req)
+    requirePerm(p, 'finance', 'view')
+    const may = registerTypes(p, 'purchase').map(t => t.id)
+    if (!may.includes('purchase_bill')) throw forbidden('Your role does not see supplier bills.')
+    const q = z.object({ from: dateStr.optional(), to: dateStr.optional() }).parse(req.query)
+    if (q.from && q.to && q.to < q.from) throw badRequest('The end date is before the start date.')
+    return withCompany(db, p.companyId, async tx => {
+      const args = [p.companyId, q.from ?? null, q.to ?? null, branchesOf(p)]
+      const party = `s.id AS "supplierId", s.name AS "supplierName", s.category AS "supplierCategory", s.country`
+      const bills = (await tx.query(
+        `SELECT 'bill' AS kind, b.id AS "docId", b.doc_no AS "docNo", to_char(b.doc_date,'YYYY-MM-DD') AS date, ${party}, b.branch_id AS "branchId", br.name AS "branchName",
+                COALESCE(o.created_by, b.posted_by) AS "buyerId", u.name AS "buyerName", l.line_no AS "lineNo", l.sku, COALESCE(i.name, NULLIF(l.description,''), ct.name, a.name, l.charge_type, '') AS "itemName", i.category, i.brand, i.uom,
+                l.qty, l.line_discount + l.doc_discount AS discount, l.net, l.vat
+           FROM purchase_bill b JOIN purchase_bill_line l ON l.company_id=b.company_id AND l.bill_id=b.id JOIN party s ON s.company_id=b.company_id AND s.id=b.supplier_id JOIN branch br ON br.company_id=b.company_id AND br.id=b.branch_id
+           LEFT JOIN purchase_order o ON o.company_id=b.company_id AND o.id=COALESCE(l.po_id, b.po_id) LEFT JOIN app_user u ON u.company_id=b.company_id AND u.id=COALESCE(o.created_by, b.posted_by)
+           LEFT JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku LEFT JOIN account a ON a.company_id=l.company_id AND a.code=l.account LEFT JOIN list_value ct ON ct.company_id=l.company_id AND ct.list='landed_charge' AND ct.code=l.charge_type
+          WHERE b.company_id=$1 AND NOT b.opening AND ($2::date IS NULL OR b.doc_date >= $2) AND ($3::date IS NULL OR b.doc_date <= $3) AND ($4::text[] IS NULL OR b.branch_id = ANY($4))${roleDocsSql(p, 'b')}
+          ORDER BY b.doc_date, b.doc_no, l.line_no`, args)).rows
+      const returns = may.includes('purchase_return') ? (await tx.query(
+        `SELECT 'return' AS kind, r.id AS "docId", r.doc_no AS "docNo", to_char(r.doc_date,'YYYY-MM-DD') AS date, ${party}, r.branch_id AS "branchId", br.name AS "branchName",
+                COALESCE(o.created_by, r.posted_by) AS "buyerId", u.name AS "buyerName", COALESCE(l.line_no, l.po_line_no) AS "lineNo", l.sku, COALESCE(i.name, l.description) AS "itemName", i.category, i.brand, i.uom,
+                -l.qty AS qty, -l.doc_discount AS discount, -l.net AS net, -l.vat AS vat
+           FROM purchase_return r JOIN purchase_return_line l ON l.company_id=r.company_id AND l.return_id=r.id JOIN party s ON s.company_id=r.company_id AND s.id=r.supplier_id JOIN branch br ON br.company_id=r.company_id AND br.id=r.branch_id
+           LEFT JOIN purchase_order o ON o.company_id=r.company_id AND o.id=r.po_id LEFT JOIN app_user u ON u.company_id=r.company_id AND u.id=COALESCE(o.created_by, r.posted_by)
+           LEFT JOIN item i ON i.company_id=l.company_id AND i.sku=l.sku
+          WHERE r.company_id=$1 AND ($2::date IS NULL OR r.doc_date >= $2) AND ($3::date IS NULL OR r.doc_date <= $3) AND ($4::text[] IS NULL OR r.branch_id = ANY($4))
+          ORDER BY r.doc_date, r.doc_no, 10`, args)).rows : []
+      return { rows: [...bills, ...returns].map(l => ({ ...l, itemName: plainOf(l.itemName as string | null) })) }
     })
   })
 

@@ -25,6 +25,7 @@ const ReportBuilder = lazy(() => import('./reports/Builder').then(m => ({ defaul
 const ReportGroupPage = lazy(() => import('./reports/Builder').then(m => ({ default: m.ReportGroupPage })))
 import { isReportGroup } from './lib/transactions'
 import { SalesReportsPage } from './reports/SalesReports'
+import { PurchaseReportsPage } from './reports/PurchaseReports'
 import { ServerCatalogueReportsPage } from './pages/ServerCatalogueReports'
 import { ServerOnlyNote } from './pages/ServerProcReports'
 import { MisBoundary, MisLoading } from './reports/mis/shell'
@@ -91,6 +92,7 @@ import './usability-21dec.css'
 import './row-height.css'
 import './classic.css'
 import './components/reportLean.css'
+import './components/filterDock.css'
 import './components/pinnedBar.css'
 
 /** While the books load: how many of the lists have arrived, so a slow connection shows progress rather than a still screen. */
@@ -129,7 +131,7 @@ function DemoGate({ signedIn }: { signedIn: boolean }) {
   return picked ? <><Login onChangeIndustry={() => { ss.remove(INDUSTRY_PICKED); setPicked(false) }} /><Toasts /></> : <><IndustryPick onDone={() => setPicked(true)} /><Toasts /></>
 }
 /** A report's own screen, by its page name; undefined when the page is not one report. The page itself and the Report Explorer draw the same one. */
-const reportScreen = (rp: string) => rp === 'builder' ? <ReportBuilder /> : rp === 'sales-reports' ? <SalesReportsPage /> : rp === 'sales-performance' ? <SalesPerformancePage /> : rp === 'category-brand' ? (SERVER ? <ServerCatalogueReportsPage /> : <ServerOnlyNote what="Category & Brand Reports" />)
+const reportScreen = (rp: string) => rp === 'builder' ? <ReportBuilder /> : rp === 'sales-reports' ? <SalesReportsPage /> : rp === 'purchase-reports' ? <PurchaseReportsPage /> : rp === 'sales-performance' ? <SalesPerformancePage /> : rp === 'category-brand' ? (SERVER ? <ServerCatalogueReportsPage /> : <ServerOnlyNote what="Category & Brand Reports" />)
   : rp === 'profitability' ? <MisBoundary><Suspense fallback={<MisLoading />}><ProfitabilityPage /></Suspense></MisBoundary> : reportById(rp) ? <ReportView key={rp} id={rp} /> : undefined
 const drawReport = (r: Route) => <Suspense fallback={<MisLoading />}>{r.module === 'reports' ? reportScreen(r.page ?? '') : <ModulePage route={r} />}</Suspense>
 
@@ -214,7 +216,7 @@ function Main({ held }: { held?: boolean } = {}) {
   else if (!shown(route.module) && route.module !== 'reports') page = <EmptyState art="lock" title="No access">The {role.name} role cannot open this module, or it is switched off. Ask an Owner to change it in Settings › Users & Roles.</EmptyState>
   else if (route.module === 'reports') {
     const rp = route.page ?? defaultPage('reports')
-    const landing = rp === 'insights' || rp === 'overview' || (!reportById(rp) && !isReportGroup(rp) && !['approvals', 'assist', 'help', 'library', 'builder', 'sales-reports', 'sales-performance', 'category-brand', 'report-hub', 'report-explorer', 'mis', 'profitability', 'my-dashboards'].includes(rp))
+    const landing = rp === 'insights' || rp === 'overview' || (!reportById(rp) && !isReportGroup(rp) && !['approvals', 'assist', 'help', 'library', 'builder', 'sales-reports', 'purchase-reports', 'sales-performance', 'category-brand', 'report-hub', 'report-explorer', 'mis', 'profitability', 'my-dashboards'].includes(rp))
     page = rp === 'insights' ? (can('finance', 'view') ? <Insights /> : <EmptyState art="lock" title="No access">Company Insights includes receivables, payables and margin, so it needs view access to Finance. Your role ({role.name}) has its own dashboard under Reports.</EmptyState>)
       : rp === 'approvals' ? <ApprovalsPage /> : rp === 'assist' ? <AssistPage /> : rp === 'help' ? <HelpPage /> : rp === 'report-explorer' ? <MisBoundary><Suspense fallback={<MisLoading />}><ReportExplorer draw={drawReport} /></Suspense></MisBoundary>
       : reportScreen(rp) ? reportScreen(rp)

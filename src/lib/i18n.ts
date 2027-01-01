@@ -44,6 +44,7 @@ import { DEC28_AR, DEC28_COUNT_AR } from './i18n-dec28'
 import { DEC29_AR } from './i18n-dec29'
 import { DEC30_AR } from './i18n-dec30'
 import { DEC31_AR, DEC31_COUNT_AR } from './i18n-dec31'
+import { JAN1_AR } from './i18n-jan1'
 import { UAT31_AR, UAT31_COUNT_AR } from './i18n-uat31'
 import { TEMPLATES_AR } from './i18n-templates'
 import { CASH_SALE_AR } from './i18n-cash-sale'
@@ -192,7 +193,7 @@ const DASH_AR: Record<string, string> = {
   'This dashboard has no widgets yet': 'لا توجد عناصر في هذه اللوحة بعد', 'No figures for your role yet': 'لا توجد أرقام لدورك بعد', 'Delete this dashboard?': 'حذف هذه اللوحة؟',
   'Cost of goods sold': 'تكلفة البضاعة المباعة', 'Quantity sold': 'الكمية المباعة', 'Invoices': 'الفواتير', 'Customers buying': 'العملاء المشترون', 'Overdue receivables': 'الذمم المدينة المتأخرة', 'Payables': 'الذمم الدائنة', 'Locations below reorder': 'مواقع تحت حد إعادة الطلب',
   'Month': 'الشهر', 'Salesman': 'المندوب', 'Region': 'المنطقة', 'Days overdue': 'أيام التأخير', 'Warehouse': 'المستودع', 'vs previous period': 'مقابل الفترة السابقة', 'more not shown': 'أخرى غير معروضة',
-  'Key figures': 'الأرقام الرئيسية', 'Hide charts': 'إخفاء الرسوم', 'Show charts': 'إظهار الرسوم', 'Worked out from the rows below, after the filters.': 'محسوبة من الصفوف أدناه بعد المرشحات.',
+  'Key figures': 'الأرقام الرئيسية', 'Hide charts': 'إخفاء الرسوم', 'Show charts': 'إظهار الرسوم', 'Worked out from the rows of this report, after the filters.': 'محسوبة من صفوف هذا التقرير بعد المرشحات.',
   'over time': 'عبر الزمن', 'Top': 'أعلى', 'by': 'حسب', 'Share by': 'الحصة حسب', 'more in the table': 'أخرى في الجدول', 'Records': 'السجلات', 'Rows': 'الصفوف', 'average': 'المتوسط',
   'Pie chart': 'رسم دائري', 'Others': 'أخرى', 'Total': 'الإجمالي', 'Count': 'العدد', 'Quantity': 'الكمية', 'legend': 'مفتاح الرسم', 'Share of total': 'الحصة من الإجمالي', 'share of total': 'الحصة من الإجمالي',
   'click a slice to filter the table': 'انقر على شريحة لتصفية الجدول', 'Share of': 'حصة', 'gross profit': 'إجمالي الربح', 'net sales': 'صافي المبيعات', 'Share of net sales': 'حصة صافي المبيعات',
@@ -258,6 +259,7 @@ for (const [k, v] of Object.entries(DEC28_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(DEC29_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(DEC30_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(DEC31_AR)) if (!(k in AR)) AR[k] = v
+for (const [k, v] of Object.entries(JAN1_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(DEC31_COUNT_AR)) if (!(k in COUNT_AR)) COUNT_AR[k] = v
 for (const [k, v] of Object.entries(TEMPLATES_AR)) if (!(k in AR)) AR[k] = v
 for (const [k, v] of Object.entries(CASH_SALE_AR)) if (!(k in AR)) AR[k] = v

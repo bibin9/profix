@@ -3,7 +3,7 @@ import { createContext, useContext, useEffect, type ReactNode } from 'react'
 /** Financial Statements (one page, 10 Dec request, as in SuperFix): the statement screens are shown one at a time under one menu
  *  entry, with tabs to switch. Inside that page the screens' own header draws the tabs just below the title, and the dates
  *  picked on one statement carry over to the next. Outside it (the separate menu entries) nothing changes. */
-export interface FsDates { preset?: string; from?: string; to?: string; asOf?: string }
+export interface FsDates { preset?: string; from?: string; to?: string; asOf?: string; /** the Columns choice */ split?: string }
 export interface FsCtx { tabs: ReactNode; dates: FsDates; setDates: (p: FsDates) => void }
 export const FinancialStatementsCtx = createContext<FsCtx | null>(null)
 export const useFinancialStatements = () => useContext(FinancialStatementsCtx)

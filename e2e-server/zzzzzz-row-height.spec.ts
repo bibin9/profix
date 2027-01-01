@@ -11,7 +11,16 @@ async function signIn(page: Page, who = 'layla') {
   await page.getByTestId('login-submit').click()
   await expect(page.locator('.content')).toBeVisible({ timeout: 40_000 })
 }
-const heights = (page: Page) => page.locator('.content table.dt').first().evaluate(t => [...t.querySelectorAll(':scope > tbody > tr:not(.group-row)')].filter(r => !r.querySelector('.empty-cell')).map(r => Math.round(r.getBoundingClientRect().height)))
+const heights = (page: Page) => page.locator('.content table.dt').first().evaluate(t => [...t.querySelectorAll(':scope > tbody > tr:not(.group-row)')].filter(r => !r.querySelector('.empty-cell')).map(r => {
+  // 30 Dec (client): a long customer, supplier, item or warehouse name takes more lines in its own column. Those extra lines are counted off.
+  const extra = [...r.querySelectorAll('td.col-name, td.reg-name')].map(c => {
+    const g = document.createRange(); g.selectNodeContents(c)
+    const tops = [...g.getClientRects()].filter(b => b.width > 1 && b.height > 1).map(b => b.top).sort((a, b) => a - b)
+    const lines = tops.filter((t, k) => k === 0 || t - tops[k - 1] > 12).length
+    return Math.max(0, lines - 1) * parseFloat(getComputedStyle(c).lineHeight)
+  })
+  return Math.round(r.getBoundingClientRect().height - Math.max(0, ...extra))
+}))
 const LISTS = ['sales/enquiries', 'sales/quotations', 'sales/invoices', 'sales/register', 'procurement/orders', 'procurement/register', 'inventory/items', 'inventory/transfers', 'inventory/units',
   'crm/customers', 'crm/suppliers', 'finance/bills', 'finance/receipts', 'finance/payment-terms', 'finance/currencies', 'sales/price-lists', 'hr/employees', 'settings/users']
 

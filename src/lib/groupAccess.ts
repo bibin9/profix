@@ -14,6 +14,8 @@ export function groupClosed(m: ModuleId | string, page: string, view: (m: Module
   if (m === 'transactions') return TX_GROUPS.some(g => g.id === page) && !TRANSACTIONS.some(x => x.group === page && view(x.module) && open(x.module, x.page))
   // Deleted Documents names customers and amounts: Finance and the Owner only, as its menu entry already is
   if (m === 'settings' && page === 'deleted') return !view('finance')
+  // Purchase Reports reads supplier bills: for the roles that see them
+  if (m === 'reports' && page === 'purchase-reports') return !view('finance') || !open('finance', 'bills')
   // Category & Brand Reports has its own words for a role it is not for
   if (m !== 'reports' || page === 'category-brand' || FOR_EVERYONE.has(page)) return false
   if (!RECORD_MODULES.some(view)) return true

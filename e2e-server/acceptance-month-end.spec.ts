@@ -67,6 +67,8 @@ test('5 Revaluation at the month end', async ({ page }) => {
 test('6 VAT: the quarter that ended is filed and paid', async ({ page }) => {
   await signIn(page, 'arjun'); await go(page, '/#/finance/vat')
   const v = await page.getByTestId('vat-period').locator('option').evaluateAll(o => o.map(x => (x as HTMLOptionElement).value)); const q = `${quarterMid.slice(0, 4)}Q${Math.floor((Number(quarterMid.slice(5, 7)) - 1) / 3) + 1}`; expect(v).toContain(q)
+  // a month that ends a quarter (December) closes only when that quarter is filed too
+  if (Number(END.slice(5, 7)) % 3 === 0) { await page.getByTestId('vat-period').selectOption(`${END.slice(0, 4)}Q${Number(END.slice(5, 7)) / 3}`); await page.getByTestId('vat-file').click(); await said(page, /filed/); await expect(page.getByTestId('vat-file')).toHaveCount(0) }
   await page.getByTestId('vat-period').selectOption(q); await shot(page, 'QAF-007-10-vat'); await page.getByTestId('vat-file').click(); await said(page, /filed/); await expect(page.getByTestId('vat-file')).toHaveCount(0)
   await page.getByTestId('vat-pay').click(); await said(page, /paid to the FTA/); await expect(page.getByTestId('vat-pay')).toHaveCount(0); await shot(page, 'QAF-007-11-vat-filed-paid')
 })

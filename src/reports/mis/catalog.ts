@@ -175,7 +175,7 @@ export const SECTIONS: Partial<Record<CatId, [string, string[]][]>> = {
   sales: [
     ['Sales summary', ['Sales Reports', 'Sales Register (all documents)', 'Sales Performance', 'Daily Sales & Collection', 'Sales Report All Type', 'Summarized Sales Report']],
     ['By day, week, month and year', ['By Invoice Date', 'By Week', 'Sales Analytics', 'Sales Month Wise', 'By Year']],
-    ['By customer', ['Customer-wise Sales', 'Customer Wise', 'Customer + Item Wise', 'Customer Month Wise', 'Customer Sales Trend', 'Customer Last Rates', 'Customer Credit Balance', 'Customer Slab Wise (ABC)', 'Customer Retention', 'Customer Lifetime Value', 'Inactive Customers']],
+    ['By customer', ['Customer-wise Sales', 'Sales by Customer Summary', 'Customer Wise', 'Customer + Item Wise', 'Customer Month Wise', 'Customer Sales Trend', 'Customer Last Rates', 'Customer Credit Balance', 'Customer Slab Wise (ABC)', 'Customer Retention', 'Customer Lifetime Value', 'Inactive Customers']],
     ['By customer type and business type', ['Customer Type Wise', 'Customer Type + Category Wise', 'Customer Type Month Wise', 'Business Type Wise', 'Business Type + Customer Wise', 'Business Type + Category Wise', 'Business Type + Item Wise', 'Business Type Month Wise']],
     ['By item and brand', ['Item-wise Sales History', 'Item Wise', 'Item Wise Sales with Date', 'Brand Wise', 'Category Wise', 'Category & Brand Reports', 'Group Wise', 'Department Wise', 'Item Month Wise (Qty)', 'Item Month Wise (Price)', 'Division Month Wise']],
     ['By salesman', ['Salesman Reports', 'Salesman Wise', 'Salesman + Date Wise', 'Salesman + Item Wise', 'Salesman by month', 'Salesman Target vs Achievement', 'Region + Salesman Wise', 'Area + Salesman Wise', 'Business Type + Salesman Wise', 'Salesperson Performance']],
@@ -188,7 +188,7 @@ export const SECTIONS: Partial<Record<CatId, [string, string[]][]>> = {
     ['Leads and CRM', ['CRM dashboard', 'CRM Reports', 'Sales Forecast vs Target', 'Sales Pipeline Analytics', 'Sales Funnel', 'Lead Conversion', 'Lead Source Effectiveness', 'Open Deals Ageing', 'Lost Deals', 'Follow-up Effectiveness', 'Campaign Return (ROI)', 'Complaints and Response']],
   ],
   purchasing: [
-    ['Purchase summary', ['Purchase Register with Discounts and Returns', 'Purchase Register (all documents)', 'Daily Purchases', 'Purchase Analytics']],
+    ['Purchase summary', ['Purchase Reports', 'Purchase Register with Discounts and Returns', 'Purchase Register (all documents)', 'Daily Purchases', 'Purchase Analytics']],
     ['By supplier', ['Supplier-wise Purchases', 'Supplier-wise Purchase History', 'Supplier Scorecards']],
     ['By item and brand', ['Item-wise Purchase History', 'Brand-wise Purchases']],
     ['Prices and costs', ['Supplier Last Rates', 'Purchase Price Comparison', 'Supplier Quotation Comparison', 'Purchase price trend and variance', 'Landed Cost Report', 'Landed cost impact']],
