@@ -309,6 +309,8 @@ export const HELP_ASK_AR: Record<string, string> = {
   'One piece was said to hold many cartons, so a piece would sell at the price of all of them. Make the smallest unit the stock unit and the carton its pack.': 'سُجّل أن القطعة الواحدة تحتوي على عدة كراتين، فتُباع القطعة بسعرها كلها. اجعل أصغر وحدة هي وحدة المخزون والكرتون عبوتها.',
   'Why is there a note about the price under my lines?': 'لماذا تظهر ملاحظة عن السعر تحت الأسطر؟',
   'The price is three times the last one or more, or a third of it or less. Check the price and the unit. It is a reminder: you can still save.': 'السعر يساوي ثلاثة أضعاف آخر سعر أو أكثر، أو ثلثه أو أقل. راجع السعر والوحدة. هذا تذكير فقط ويمكنك الحفظ.',
+  'How do I download or back up my company data?': 'كيف أنزّل بيانات شركتي أو آخذ نسخة احتياطية منها؟',
+  'The Owner opens Settings › Backups and clicks Download my company data. The zip has your masters and transactions, one Excel-ready file for each list.': 'يفتح المالك الإعدادات › النسخ الاحتياطية وينقر على تنزيل بيانات شركتي. يحتوي الملف المضغوط على البيانات الأساسية والمعاملات، ملف لكل قائمة يُفتح في Excel.',
   'How do I show item pictures on a quotation or sales order?': 'كيف أعرض صور الأصناف في عرض السعر أو أمر البيع؟',
   'Add the picture on the item. It then prints by itself under Item pictures, above the signatures, on quotations and sales orders. For another document, open Customise on its preview and tick Item pictures.': 'أضف الصورة إلى الصنف نفسه، فتُطبع تلقائياً تحت صور الأصناف فوق التوقيعات في عروض الأسعار وأوامر البيع. ولمستند آخر افتح تخصيص في معاينته وحدد صور الأصناف.',
 }

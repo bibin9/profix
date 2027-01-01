@@ -1,0 +1,14 @@
+/* Settings › Backups (1 Jan 2027) */
+.backups > .card + .card { margin-top: 16px; }
+.backups-list { margin-top: 18px; }
+.backups-list h4 { margin: 0 0 8px; font-size: 13.5px; }
+.backups-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 12px 0; }
+.backups-facts > div { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; min-width: 0; }
+.backups-facts dt { color: var(--muted); font-size: 12px; }
+.backups-facts dd { margin: 2px 0 0; font-weight: 600; overflow-wrap: anywhere; }
+@media (max-width: 640px) { .backups-facts { grid-template-columns: 1fr; gap: 8px; } .backups-facts > div { display: flex; justify-content: space-between; gap: 12px; } .backups-facts dd { margin: 0; text-align: end; } }
+@media (max-width: 640px) {
+  .backups table.dt[data-phone="stack"] tbody tr { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .backups table.dt[data-phone="stack"] tbody tr td { grid-column: auto; grid-row: auto; text-align: start; }
+  .backups table.dt[data-phone="stack"] tbody tr td.st-text::before { content: attr(data-label); display: block; color: var(--muted); font-size: 12px; font-weight: 400; }
+}

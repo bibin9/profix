@@ -14,6 +14,7 @@ const ACTION: Record<string, string> = {
   deliver: 'Delivered', receive: 'Received', pay: 'Paid', submit: 'Submitted', close: 'Closed', reopen: 'Reopened', void: 'Voided',
   login: 'Signed in', logout: 'Signed out', login_failed: 'Sign-in failed', change_password: 'Changed password', reset_password: 'Password reset',
   switch_company: 'Switched company', attach: 'Attached a file', detach: 'Removed a file', decide: 'Decided', award: 'Awarded', add_supplier: 'Supplier added', open: 'Opened',
+  company_data_download: 'Downloaded the company data', system_backup: 'Started a system backup', system_restore: 'Restored a system backup', system_restore_refused: 'Restore refused',
   note: 'Wrote a note', note_remove: 'Removed a note',
 }
 /** Words for record types; anything else is shown with its underscores as spaces, first letter capital. */

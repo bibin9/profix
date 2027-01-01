@@ -13,6 +13,8 @@ export ANTHROPIC_BASE_URL=${E2E_ANTHROPIC_BASE_URL:-http://127.0.0.1:4199}
 export PROFIX_LINKS_LOCAL=1
 # WhatsApp always goes to the stand-in the crm-messages spec starts on this port, never to Meta
 export PROFIX_WA_LOCAL=http://127.0.0.1:4196
+# Settings › Backups: the sample company's admin runs this server, and backups go to a folder of this run
+export PLATFORM_ADMINS=${PLATFORM_ADMINS-marwa:u-admin} BACKUP_DIR=${BACKUP_DIR-$(mktemp -d)}
 export DATABASE_OWNER_URL="${ADMIN%/*}/$DB" APP_DB_PASSWORD=${APP_DB_PASSWORD:-profix_app} SEED_PASSWORD=Profix-e2e-2026
 (cd server && npx tsx src/migrate.ts >/dev/null && npx tsx src/seed.ts >/dev/null)
 [ "${SKIP_BUILD:-}" = 1 ] || npm run -s build:server >/dev/null

@@ -385,6 +385,7 @@ export const FIELD_HELP_M_Z: Record<string, string> = {
   'type': 'What kind of record this is. It decides which fields and rules apply.',
   'type-of-party': 'Whether the party is an individual or a company.',
   'type-the-company-name-to-confirm': 'Type the company name exactly as shown, to confirm you mean to wipe its data.',
+  'type-restore-to-confirm': 'Type RESTORE in capital letters, to confirm that every company goes back to that backup.',
   'under': 'The group this sits under. Leave as Top level for a new main group.',
   'unit': 'The unit of measure, as printed on documents, such as PCS, CTN or KG.',
   'unit-cost': 'The cost of one unit. On a purchase it starts at the last price you paid this supplier; you can change it.',
