@@ -1,4 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
+import { midMonth } from './mid-month'
+
+test.beforeEach(midMonth)
 
 /* Report library, Executive MIS and Profitability & Margins, as every role, on desktop and phone, in English and
    Arabic, light and dark, with the empty, loading and error states. Screenshots go to SHOTS_DIR when it is set. */

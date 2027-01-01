@@ -22,6 +22,7 @@ const save: ScreenHelp['steps'][number] = { title: 'Save, export or print', clic
   { do: 'Click Save view to keep these filters under a name; it appears in the Reports menu under Saved views.' },
   { do: 'Click Preview, above the page, to see the report on paper. Columns there leaves out the columns you do not need.', see: 'Each record is on one row. Empty columns are left out already, and a wide report turns the page sideways.' },
   { do: 'Click Print to print it, or Export and choose Excel, PDF, CSV or HTML.' },
+  { do: 'The rows start right under the filters. The totals, such as Net, VAT and Balance, are in one strip after the rows, and so are the charts.', see: 'Click the small i beside the name of the report to read what it shows.' },
   { do: 'The menus fold away by themselves when a report opens. Click Show the menus, in the corner, to bring them back.', see: 'Full screen, above the report, uses the whole display. Esc ends it.' },
 ] }
 export const rep = (purpose: string, read: Click[], o: Partial<ScreenHelp> = {}): ScreenHelp =>

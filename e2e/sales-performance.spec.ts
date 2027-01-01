@@ -1,4 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
+import { midMonth } from './mid-month'
+
+test.beforeEach(midMonth)
 
 const SHOTS = process.env.SHOTS_DIR
 const shot = async (page: Page, name: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: false }) }

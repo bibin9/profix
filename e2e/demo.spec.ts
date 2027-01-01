@@ -1,7 +1,11 @@
 import { test, expect, type Page } from '@playwright/test'
+import { midMonth } from './mid-month'
 import { readFileSync } from 'node:fs'
 import { strFromU8, unzipSync } from 'fflate'
 import { addItem } from './add-item'
+
+// clocking in is about today itself (and is not offered on a Sunday), so that one keeps the real day
+test.beforeEach(async ({ page }, info) => { if (!info.title.startsWith('check-in')) await midMonth({ page }) })
 
 // the Report Builder opens step by step since 20 Dec; these checks drive the drag-and-drop layout, so they open that one
 test.beforeEach(async ({ page }) => { await page.addInitScript(() => { try { localStorage.setItem('profix.builder.view', 'design') } catch { /* ignore */ } }) })

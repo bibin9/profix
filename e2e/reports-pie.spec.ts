@@ -1,4 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
+import { midMonth } from './mid-month'
+
+test.beforeEach(midMonth)
 
 /* Colourful pie charts (10 Dec): one shared pie/donut (total in the centre, a legend with value and share, small slices
    grouped as Others, slices you can point at or pick) on standard reports, Sales Reports, Sales Performance, the
@@ -150,6 +153,7 @@ test('warehouse and finance roles', async ({ browser }) => {
   for (const [u, path, testid, name] of [['u3', 'stock-valuation', 'rv-pie', 'warehouse'], ['u2', 'mis', 'exec-mix-category-pie', 'finance']] as const) {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })
     const page = await ctx.newPage()
+    await midMonth({ page })
     await as(page, u)
     await page.goto(`/#/reports/${path}`)
     await checkPie(page, testid)

@@ -136,7 +136,7 @@ export const REPORTS_AR: Record<string, string> = {
   'Customer receipts': 'إيصالات العملاء', 'Material requests': 'طلبات المواد', 'RFQs': 'طلبات عروض الأسعار', 'Purchase orders': 'أوامر الشراء', 'Goods receipts': 'استلامات البضائع',
   'Purchase bills': 'فواتير المشتريات', 'Purchase returns / debit notes': 'مرتجعات المشتريات / إشعارات مدينة', 'Landed costs': 'التكاليف الواصلة', 'Supplier payments': 'مدفوعات الموردين',
   'Totals by type': 'المجاميع حسب النوع', 'By line': 'حسب السطر', 'Salesperson': 'مندوب المبيعات', 'Buyer': 'المشتري', 'Next documents': 'المستندات التالية',
-  'Received or settled': 'المقبوض أو المسوّى', 'Paid or settled': 'المدفوع أو المسوّى', 'Pick a type for its totals': 'اختر نوعاً لعرض مجاميعه', 'Totals by type are below': 'المجاميع حسب النوع أدناه',
+  'Received or settled': 'المقبوض أو المسوّى', 'Paid or settled': 'المدفوع أو المسوّى', 'Pick a type for its totals': 'اختر نوعاً لعرض مجاميعه', 'See Totals by type': 'راجع المجاميع حسب النوع',
   'Any part of a number, name or reference': 'أي جزء من رقم أو اسم أو مرجع', 'Print or PDF selected': 'طباعة المحدد أو حفظه PDF',
   'Each type is totalled on its own: an order and the invoice made from it are the same sale, so the types are not added together. Returns and credit notes are negative.': 'يُجمع كل نوع على حدة: الأمر والفاتورة الصادرة منه بيع واحد، فلا تُجمع الأنواع معاً. المرتجعات والإشعارات الدائنة بالسالب.',
   'Only the latest 5,000 documents are listed. Narrow the dates or filters to see the rest.': 'تُعرض أحدث 5,000 مستند فقط. ضيّق التواريخ أو عوامل التصفية لرؤية الباقي.',

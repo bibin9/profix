@@ -9,7 +9,8 @@ import { pieSlices } from '../src/reports/rx/pieSlices'
 import { PIE_COLORS, PIE_OTHERS } from '../src/reports/rx/palette'
 import { MEASURES, TEMPLATES, compute, dimsFor, fromTemplate, move, normalise, parseStore, periodOf, vizFor, type Widget } from '../src/reports/dash/engine'
 
-const T = today()
+// the sample sales are of the last weeks: early in a year they stand in the year just ended, so that year is read
+const NOW = today(), T = NOW.slice(5) < '03-01' ? `${Number(NOW.slice(0, 4)) - 1}-12-31` : NOW
 const idx = buildIndex(seedData())
 const ctx = { idx, today: T, branch: 'all', branches: 'all' as const }
 const W = (o: Partial<Widget>): Widget => normalise({ id: 'w', viz: 'kpi', measure: 'net', period: 'ytd', size: 's', theme: 'auto', ...o })
