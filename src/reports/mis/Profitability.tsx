@@ -136,7 +136,7 @@ export function ProfitabilityPage() {
         actions={<>{s.trail.length > 0 && <button className="mis-btn" onClick={back} data-testid="mis-back"><ArrowLeft size={15} aria-hidden /> {t('Back to')} {t(s.trail.at(-1)!.label)}</button>}
           {exportBtn}</>} />
       <PrintBrand className="mis-print-brand">{idx.data.company.legalName} · TRN {idx.data.company.trn}<br />{t('Printed')} {fmtDate(today())} · {t('Values in')} {currencyCode()}, {t('excluding VAT')}</PrintBrand>
-      <PeriodBar onClear={reset} side={views} p={s.p} set={p => set({ p: { ...s.p, ...p } })} today={today()} more={more} moreCount={s.where.filter(w => ['customerId', 'salesmanId', 'category', 'brand', 'sku', 'channel', 'customerType'].includes(w.field)).length}>
+      <PeriodBar onClear={reset} narrowed={chips.some(c => !('fixed' in c && c.fixed))} side={views} p={s.p} set={p => set({ p: { ...s.p, ...p } })} today={today()} more={more} moreCount={s.where.filter(w => ['customerId', 'salesmanId', 'category', 'brand', 'sku', 'channel', 'customerType'].includes(w.field)).length}>
         {/* Branch: set once, in the Branch picker at the top of the page (UX review 11 Dec, problem 9); the chip below names it. In full screen that picker is folded away, so it is here */}
         <BranchFilter />
       </PeriodBar>

@@ -147,7 +147,7 @@ test('4.1 Receivables Ageing: choose 15/30/45/60/90 or type custom limits; table
   // kept for the next visit, and Clear all goes back to the standard set
   await page.goto('/#/reports/low-stock'); await page.goto('/#/reports/receivables-aging')
   await expect(page.locator('.chips')).toContainText('7 / 14 / 21 days')
-  await page.locator('.chips').getByRole('button', { name: 'Clear all' }).click()
+  await page.getByTestId('report-clear').click()
   await expect(page.getByTestId('age-buckets')).toHaveValue('30,60,90')
 })
 

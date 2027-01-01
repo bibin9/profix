@@ -81,6 +81,13 @@ for (const width of [1440, 1280]) test(`the row stays one line with Clear in it:
   }
   expect(bad).toEqual([])
 })
+test('the branch picked at the top of the page alone: Clear takes it off on the reports that did so before', async ({ page }) => {
+  await signIn(page, 'layla'); const top = page.getByTestId('branch-select')
+  for (const r of ['reports/mis', 'reports/profitability', 'reports/stock-valuation', 'reports/receivables-aging']) {
+    await page.goto('/#/' + r); await expect(bar(page)).toBeVisible(); await expect(clear(page)).toHaveCount(0); await top.selectOption({ label: 'Sharjah' }).catch(() => top.selectOption({ index: 1 })); await expect(clear(page), r).toBeVisible()
+    await clear(page).click(); await expect(top).toHaveValue('all'); await expect(clear(page)).toHaveCount(0)
+  }
+})
 test('a report from the library, in the Report Explorer: its own filters come back, and Clear takes off only what was added', async ({ page }) => {
   await signIn(page, 'layla'); await page.goto('/#/reports/report-explorer'); await page.getByTestId('xp-search').fill('outstanding'); const ids = await page.locator('.xp-item').evaluateAll(es => es.map(e => (e as HTMLElement).dataset.testid!)), bad: string[] = []; let n = 0
   expect(ids.length).toBeGreaterThan(2)
@@ -93,4 +100,16 @@ test('the figures come back, the grouping stays, and it is in Arabic', async ({ 
   await page.getByTestId('sr-bar-filters').click(); await page.getByTestId('sr-customer').fill('zzz'); await expect(t).not.toHaveText(rows)
   await page.getByTestId('sr-bar-clear').click(); await expect.poll(() => t.innerText()).toBe(rows); await expect(page.getByTestId('gr-by')).toHaveValue('party'); await expect(page.getByTestId('sr-customer')).toHaveValue('')
   await page.getByTestId('sr-customer').fill('a'); await page.getByRole('button', { name: 'Switch to Arabic' }).click(); await expect(page.getByTestId('sr-bar-clear')).toHaveText('مسح'); await shot(page, 'clear-arabic')
+})
+test('with sales in the books: before, filtered and cleared', async ({ page, browser }) => {
+  await signIn(page, 'layla'); const post = async (url: string, data: object) => { const r = await page.request.post('/api' + url, { data }); expect(r.status(), await r.text()).toBe(200); return r.json() }
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dubai' })
+  const ids = await Promise.all(['Al Noor Contracting LLC', 'Palm Hotels LLC'].map(async name => (await post('/customers', { name, phone: '+971501112233', creditDays: 30, creditLimit: '0', country: 'AE', city: 'Dubai' })).id))
+  for (const [i, sku, qty, unitPrice] of [[0, 'LED-12', 12, '40'], [1, 'SWT-1G', 20, '12'], [0, 'SWT-1G', 6, '12'], [1, 'LED-12', 4, '42']] as const) await post('/sales-invoices', { customerId: ids[i], wh: 'WH-DXB-MAIN', date: today, deliver: true, riskReason: 'Regular customer', lines: [{ sku, qty, unitPrice }] })
+  const c = await browser.newContext({ viewport: { width: 1440, height: 800 }, deviceScaleFactor: 2, baseURL: 'http://localhost:4100', timezoneId: 'Asia/Dubai', storageState: await page.context().storageState() }), p = await c.newPage(), rows = p.locator('main table tbody tr:visible')
+  await p.goto('/#/sales/register'); await expect(rows.filter({ hasText: 'Palm Hotels' }).first()).toBeVisible(); await p.waitForTimeout(500); const all = await rows.count(); expect(await clear(p).count()).toBe(0); await shot(p, 'show-1-opened')
+  await p.getByTestId('reg-bar-filters').click(); await p.getByTestId('reg-party').selectOption({ label: 'Palm Hotels LLC' }); await p.getByTestId('reg-sku').selectOption('LED-12'); await expect.poll(() => rows.count()).toBeLessThan(all); await shot(p, 'show-2-filtered')
+  await p.getByTestId('reg-bar-clear').click(); await expect.poll(() => rows.count()).toBe(all); await expect(p.getByTestId('reg-party')).toHaveValue(''); await p.getByTestId('reg-bar-filters').click(); await shot(p, 'show-3-cleared')
+  await p.goto('/#/reports/sales-reports'); await p.getByTestId('gr-by').selectOption('party'); await p.getByTestId('sr-bar-filters').click(); await p.getByTestId('sr-customer').fill('Al Noor'); await p.keyboard.press('Escape'); await shot(p, 'show-4-sales-reports')
+  await p.setViewportSize({ width: 390, height: 844 }); await p.goto('/#/sales/register'); await p.getByTestId('reg-bar-filters').click(); await p.getByTestId('reg-party').selectOption({ label: 'Palm Hotels LLC' }); await p.getByTestId('reg-bar-filters').click(); await p.waitForTimeout(500); await shot(p, 'show-5-phone'); await c.close()
 })

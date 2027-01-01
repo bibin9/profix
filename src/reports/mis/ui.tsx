@@ -38,7 +38,8 @@ export function ReportHead({ title, what, scope, actions, eyebrow, tone = 'teal'
 
 /* ---------- period, comparison and filters ---------- */
 export interface PeriodState { from: string; to: string; preset: string; compare: CompareMode }
-export function PeriodBar({ p, set, today, children, more, moreCount = 0, asOf, side, onClear, start = 'ytd' }: {
+export function PeriodBar({ p, set, today, children, more, moreCount = 0, asOf, side, onClear, narrowed, start = 'ytd' }: {
+  /** narrowed by what has no box here: the branch at the top of the page, or a row that was opened */ narrowed: boolean
   /** what else the page narrows by, put back by Clear */ onClear: () => void; /** the period the page opens with */ start?: string
   /** the list of reports beside this one, brought back from here */ side?: Slide
   p: PeriodState; set: (p: Partial<PeriodState>) => void; today: string; children?: ReactNode
@@ -48,7 +49,7 @@ export function PeriodBar({ p, set, today, children, more, moreCount = 0, asOf, 
   const [open, setOpen] = useState(true)
   const ps = presets(today), first = ps.find(x => x.id === start)!
   return (
-    <ReportFilters testid="mis-bar" clear={{ to: [first.from, first.to], go: () => { onClear(); set({ preset: first.id, from: first.from, to: first.to, compare: 'previous' }) } }} side={side} sideTestid="mis-views"><section className="mis-filters" role="search" aria-label={t('Report period and filters')}>
+    <ReportFilters testid="mis-bar" clear={{ to: [first.from, first.to], on: narrowed, go: () => { onClear(); set({ preset: first.id, from: first.from, to: first.to, compare: 'previous' }) } }} side={side} sideTestid="mis-views"><section className="mis-filters" role="search" aria-label={t('Report period and filters')}>
       <div className="mis-filter-row">
         <label className="mis-f"><span>{t('From')}</span><input type="date" value={p.from} max={p.to} onChange={e => e.target.value && set({ from: e.target.value, preset: 'custom' })} data-testid="mis-from" /></label>
         <label className="mis-f"><span>{t('To')}</span><input type="date" value={p.to} min={p.from} onChange={e => e.target.value && set({ to: e.target.value, preset: 'custom' })} data-testid="mis-to" /></label>

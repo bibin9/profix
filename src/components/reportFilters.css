@@ -64,5 +64,5 @@
   .rf.rf-open :has(> .rf-clear) > .rf-btn { flex-basis: 60%; }
   .rf-clear { min-height: 44px; } .rf.rf-open .rf-clear { order: -1; }
 }
-@media (min-width: 761px) and (max-width: 1500px) { :is(.sr-filters > .rf-clear, .rf .seg:has(~ .rf-btn) ~ .rf-clear) > span { display: none; } }
+@media (min-width: 761px) and (max-width: 1400px) { :is(.sr-filters > .rf-clear, .rf .seg:has(~ .rf-btn) ~ .rf-clear) > span { display: none; } }
 @media print { .rf-clear { display: none !important; } }

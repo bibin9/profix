@@ -233,7 +233,7 @@ export function ExecutiveMis() {
         actions={<>{exportBtn}
           <button className="mis-btn primary" onClick={() => navigate({ module: 'reports', page: 'profitability' })} data-testid="exec-open-profit">{t('Profitability & Margins')} <ArrowRight size={15} aria-hidden /></button></>} />
       <PrintBrand className="mis-print-brand">{idx.data.company.legalName} · TRN {idx.data.company.trn}<br />{t('Printed')} {fmtDate(today())}</PrintBrand>
-      <PeriodBar onClear={() => setPrefs(o => ({ ...o, branch: allBranch, warehouse: 'all' }))} p={p} set={x => setP(o => ({ ...o, ...x }))} today={today()} asOf={asOf}>
+      <PeriodBar onClear={() => setPrefs(o => ({ ...o, branch: allBranch, warehouse: 'all' }))} narrowed={branch !== allBranch} p={p} set={x => setP(o => ({ ...o, ...x }))} today={today()} asOf={asOf}>
         {/* Branch: set once, in the Branch picker at the top of the page (UX review 11 Dec, problem 9); the chip below names it */}
       </PeriodBar>
       <ActiveFilters chips={[{ k: 'p', label: `${fmtRange(p.from, p.to)}`, fixed: true }, { k: 'branch', label: `${t('Branch')}: ${branchName}`, fixed: branch === allBranch }, ...(cmp ? [{ k: 'c', label: `${t('Compared with')} ${fmtRange(cmp.from, cmp.to)}`, fixed: true }] : [])]}
