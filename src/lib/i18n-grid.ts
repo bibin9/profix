@@ -198,7 +198,6 @@ export const GRID_AR: Record<string, string> = {
   'Slide the item details back': 'إعادة تفاصيل الصنف',
   'Open the filters': 'فتح عوامل التصفية',
   'Close the filters': 'إغلاق عوامل التصفية',
-  'Show the menus': 'إظهار القوائم',
   'Show the list': 'إظهار القائمة',
   'All open': 'كل المفتوحة',
   'Base currency only': 'العملة الأساسية فقط',

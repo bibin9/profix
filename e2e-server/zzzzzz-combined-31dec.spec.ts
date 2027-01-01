@@ -23,16 +23,16 @@ const open = async (page: Page, route: string) => { await page.goto('/#/' + rout
 const fits = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1)
 
 for (const [route, bar, filter] of [['sales/cash-collection', 'cc-bar', 'cc-salesman'], ['sales/pending-deliveries', 'pd-bar', 'pd-customer']] as const) for (const phone of [false, true])
-  test(`${route} opens like the other reports${phone ? ' on a phone' : ''}: whole window, dates, and the rest behind Filters`, async ({ page }) => {
+  test(`${route} opens like the other reports${phone ? ' on a phone' : ''}: dates, and the rest behind Filters`, async ({ page }) => {
     if (phone) await page.setViewportSize(PHONE)
     await signIn(page, 'layla'); await open(page, route)
-    await expect(at(page, 'full-view-exit')).toBeVisible()
+    await expect(page.locator('.topbar')).toBeVisible() // 1 Jan: the menus stay, and with them the top bar's Branch
     await expect(at(page, bar).locator('input[type=date]').first()).toBeVisible()
     await expect(at(page, filter)).toBeHidden()
-    await at(page, `${bar}-filters`).click(); await expect(at(page, filter)).toBeVisible(); await expect(at(page, 'rf-branch')).toBeVisible()
+    await at(page, `${bar}-filters`).click(); await expect(at(page, filter)).toBeVisible(); await expect(at(page, 'rf-branch')).toHaveCount(0)
     await fits(page); await shot(page, `gap-${bar}-${phone ? 'phone' : 'desk'}`)
-    // the branch chosen on the bar is the one the report shows
-    await at(page, 'rf-branch').selectOption('BR-SHJ'); await expect(page.locator('.page-head .scope, .scope').first()).toContainText('Sharjah')
+    // the branch chosen on the top bar is the one the report shows
+    await at(page, 'branch-select').selectOption('BR-SHJ'); await expect(page.locator('.page-head .scope, .scope').first()).toContainText('Sharjah')
   })
 
 test('on a phone the branch and the warehouse stand on one line, and the dates of Daily Sales have room', async ({ page }) => {
@@ -103,8 +103,8 @@ test('one cash sale part paid, one of a service in Sharjah and a receipt on acco
   await expect(at(page, 'cc-kpi-all')).toContainText('262.50'); await expect(at(page, 'cc-kpi-overdue')).toContainText('65.00'); await expect(at(page, 'cc-kpi-ontime')).toContainText('1')
   await shot(page, 'flow-cash-collection')
   // Sharjah alone, by the bar's own Branch
-  await at(page, 'cc-bar-filters').click(); await at(page, 'rf-branch').selectOption('BR-SHJ'); await expect(at(page, 'cc-kpi-all')).toContainText('157.50'); await expect(at(page, 'cc-rows')).not.toContainText(part.docNo)
-  await at(page, 'rf-branch').selectOption('all')
+  await at(page, 'cc-bar-filters').click(); await at(page, 'branch-select').selectOption('BR-SHJ'); await expect(at(page, 'cc-kpi-all')).toContainText('157.50'); await expect(at(page, 'cc-rows')).not.toContainText(part.docNo)
+  await at(page, 'branch-select').selectOption('all')
   await open(page, 'sales/register'); await at(page, 'reg-from').fill(day); await at(page, 'reg-to').fill(day)
   for (const n of [part.docNo, service.docNo]) await expect(page.locator('main')).toContainText(n)
   await expect(page.locator('main')).toContainText('262.50'); await shot(page, 'flow-sales-register')

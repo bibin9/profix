@@ -37,7 +37,7 @@ const ProfitabilityPage = lazy(() => import('./reports/mis/Profitability'))
 const PrintTemplatesPage = lazy(() => import('./pages/PrintTemplates').then(m => ({ default: m.PrintTemplatesPage })))
 const MyDashboards = lazy(() => import('./reports/dash/MyDashboards'))
 const SalesPerformancePage = lazy(() => import('./reports/SalesPerformance').then(m => ({ default: m.SalesPerformancePage })))
-import { ReportPrintHead, opensFull } from './components/ReportShare'
+import { ReportPrintHead, rowsFirst } from './components/ReportShare'
 import { WORKSPACE_MODULES } from './pages/workspaceModules'
 const Workspace = lazy(() => import('./pages/Workspace').then(m => ({ default: m.Workspace })))
 import { ApprovalsPage, AuditLog } from './pages/Approvals'
@@ -91,6 +91,7 @@ import './usability-21dec.css'
 import './row-height.css'
 import './classic.css'
 import './components/reportLean.css'
+import './components/pinnedBar.css'
 
 /** While the books load: how many of the lists have arrived, so a slow connection shows progress rather than a still screen. */
 function ServerWait() {
@@ -245,7 +246,7 @@ function Main({ held }: { held?: boolean } = {}) {
       <div className="workspace" inert={(compactNav && menu) || undefined}>
         {!compactNav && prefs.navLayout === 'top' && <TopNav />}
         <Topbar onMenu={compactNav ? () => setMenu(m => !m) : undefined} hideSearch={homeSearch} />
-        <main id="main" className={cx('content', route.module === 'reports' && (route.page ?? defaultPage('reports')) !== 'home' && 'rx', opensFull(route.module, route.page ?? defaultPage(route.module)) && 'rep-lean')} tabIndex={-1}><Breadcrumbs />{!wrongAddress && (!route.page || screenOpen(route.module, route.page)) && (route.module === 'reports' || shown(route.module)) && <ReportPrintHead />}{screens.map(s => <Keep key={s.key} shown={s === here} className="page-anim" page><KeptApp shown={s === here}><AppErrorBoundary inline><Suspense fallback={<div className="page-loading" aria-busy="true" role="progressbar" aria-label={tAttr('Loading')} />}><Fragment key={s === here ? pageKey : drawn.get(s.key)?.key}>{s === here ? page : drawn.get(s.key)?.page}</Fragment></Suspense></AppErrorBoundary></KeptApp></Keep>)}</main>
+        <main id="main" className={cx('content', route.module === 'reports' && (route.page ?? defaultPage('reports')) !== 'home' && 'rx', rowsFirst(route.module, route.page ?? defaultPage(route.module)) && 'rep-lean')} tabIndex={-1}><Breadcrumbs />{!wrongAddress && (!route.page || screenOpen(route.module, route.page)) && (route.module === 'reports' || shown(route.module)) && <ReportPrintHead />}{screens.map(s => <Keep key={s.key} shown={s === here} className="page-anim" page><KeptApp shown={s === here}><AppErrorBoundary inline><Suspense fallback={<div className="page-loading" aria-busy="true" role="progressbar" aria-label={tAttr('Loading')} />}><Fragment key={s === here ? pageKey : drawn.get(s.key)?.key}>{s === here ? page : drawn.get(s.key)?.page}</Fragment></Suspense></AppErrorBoundary></KeptApp></Keep>)}</main>
       </div>
       {mobile && <MobileBar onMenu={() => setMenu(m => !m)} inert={menu} />}
       {booksReady ? screens.map(s => <Keep key={s.key} shown={s === here}><KeptApp shown={s === here}><Drawers /></KeptApp></Keep>) : drawers.length > 0 && <div className="books-wait-over" onClick={closeAllDrawers}><div className="card"><BooksWait /></div></div>}

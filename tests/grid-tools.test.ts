@@ -124,7 +124,7 @@ test('a report has its dates, then one Filters button for the rest, with Arabic 
   const s = src('reports/ReportView.tsx')
   assert.ok(s.includes('<ReportFilters testid="report"'))
   assert.ok(s.indexOf('rv-to') < s.indexOf('<FiltersBtn />') && s.indexOf('<FiltersBtn />') < s.indexOf('rv-period'), 'the dates stand before the button')
-  setLang('ar'); try { for (const k of ['Open the filters', 'Close the filters', 'Filters ({n})', 'Show the menus']) assert.notEqual(t(k), k, k) } finally { setLang('en') }
+  setLang('ar'); try { for (const k of ['Open the filters', 'Close the filters', 'Filters ({n})']) assert.notEqual(t(k), k, k) } finally { setLang('en') }
 })
 test('the Report Builder opens step by step, keeps the drag-and-drop layout one click away, and slides its settings panel', () => {
   const s = readFileSync('src/reports/Builder.tsx', 'utf8')

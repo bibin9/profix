@@ -15,7 +15,9 @@ const shell = read('../src/Shell.tsx'), app = read('../src/App.tsx'), server = r
 const defs = read('../src/reports/defs.tsx'), fs = read('../src/pages/FinancialStatements.tsx'), css = read('../src/styles.css')
 
 test('a No access page shows no report Export or print header', () => {
-  assert.match(shell, /isReportPage\(route\.module, pid\) && \(route\.module === 'reports' \|\| shown\(route\.module\)\) && <ReportShare \/>/)
+  assert.match(shell, /const share = \(!pid \|\| screenOpen\(route\.module, pid\)\) && isReportPage\(route\.module, pid\) && \(route\.module === 'reports' \|\| shown\(route\.module\)\)\n/)
+  assert.match(shell, /\{share && <ReportShare \/>\}/)
+  assert.equal(shell.split('<ReportShare />').length, 2)
   assert.match(app, /&& \(route\.module === 'reports' \|\| shown\(route\.module\)\) && <ReportPrintHead \/>/)
 })
 

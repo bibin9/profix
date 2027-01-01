@@ -33,7 +33,7 @@
 .xp-head { display: flex; align-items: flex-start; gap: 12px; margin-block-end: 12px; }
 .xp-title { flex: 1; min-width: 0; }
 .xp-title h1 { margin: 0; font-size: 21px; line-height: 1.25; overflow-wrap: anywhere; }
-.xp-title p { margin: 2px 0 0; color: var(--muted); font-size: 13.5px; }
+.xp-what { margin: 0 0 12px; color: var(--muted); font-size: 13.5px; }
 .xp-acts { display: flex; align-items: center; gap: 8px; flex: none; }
 /* a button of the report itself that stays here (Sales Profitability); on a phone it has a line of its own under the name */
 .xp-own { display: flex; flex: none; gap: 8px; } .xp-own:empty { display: none; }
@@ -132,6 +132,9 @@
   .xp-title { order: 3; flex: 1 0 100%; } .xp-title h1 { font-size: 19px; }
   .xp-own { order: 4; flex: 1 0 100%; }
   .xp-show { margin-inline-end: auto; }
+  /* the bar that stays takes two lines: Reports with the name of the report, and the buttons */
+  .xp-head.pinned-bar > .xp-title { order: 0; flex: 1 1 0; } .xp-head.pinned-bar > .xp-show { margin-inline-end: 4px; }
+  .xp-head.pinned-bar > .xp-acts { order: 3; flex: 1 0 100%; }
   .xp-head { gap: 6px; } .xp-acts { gap: 6px; } .xp-head .btn { padding-inline: 10px; gap: 6px; }
   /* beside Reports and Preview there is room for the pictures of Export and WhatsApp */
   .xp-acts .export-menu .btn, .xp-acts :is(.btn-wa, .fv-said) { font-size: 0; gap: 2px; }

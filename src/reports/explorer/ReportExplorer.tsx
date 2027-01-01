@@ -15,7 +15,8 @@ import type { ShareReport } from '../../lib/share'
 import { readPage } from './readPage'
 import { ALL_FORMATS, usePageExportOverride, type ExportFormat } from '../../lib/exportActions'
 import { ExportMenu } from '../../components/ExportMenu'
-import { FullViewButton, useFullByHand, leaveFull, openFull, reportsStartOpen } from '../../components/FullView'
+import { PinnedBar } from '../../components/PinnedBar'
+import { FullViewButton, useFullView, reportsStartOpen } from '../../components/FullView'
 import { Btn, EmptyState } from '../../components/ui'
 import { useMedia } from '../../Shell'
 import { holdSpec, sourceById } from '../reportBuilder'
@@ -81,9 +82,8 @@ export function ReportExplorer({ draw }: { draw: (route: Route) => ReactNode }) 
   const away = phone ? !drawer : !!report && !beside
   const hide = () => (phone ? setDrawer(false) : setBeside(false)), show = () => (phone ? setDrawer(true) : setBeside(true))
   // Full screen, pressed with the folders back beside the report, puts them away again
-  const byHand = useFullByHand()
+  const byHand = useFullView()
   useEffect(() => { if (byHand) setBeside(false) }, [byHand])
-  useEffect(() => { if (!report?.id) return; openFull(); return leaveFull }, [report?.id])
 
   // the report's own screen keeps its tab in the address; here the address stays the Explorer's
   useLayoutEffect(() => holdAddress(HOME), [])
@@ -204,9 +204,9 @@ export function ReportExplorer({ draw }: { draw: (route: Route) => ReactNode }) 
     </aside>}
 
     <section className="xp-main" aria-label={report ? (report.saved ? report.name : t(report.name)) : t('Report')}>
-      {(report || away) && <header className="xp-head">
+      {(report || away) && <header className="xp-head" key={report ? 'report' : 'none'}>{report && <PinnedBar />}
         {away && <button type="button" className="btn btn-default xp-show" onClick={show} aria-label={t('Show the folders')} title={t('Show the folders')} data-testid="xp-show"><Menu size={17} aria-hidden /><span>{t('Reports')}</span></button>}
-        {report && <div className="xp-title"><h1 data-testid="xp-title">{report.saved ? report.name : t(report.name)}</h1>{report.what && <p>{t(report.what)}</p>}</div>}
+        {report && <div className="xp-title"><h1 data-testid="xp-title">{report.saved ? report.name : t(report.name)}</h1></div>}
         {report && <span className="xp-own" ref={setBar} data-testid="xp-own" />}
         {report && <div className="xp-acts">
           <Btn variant="primary" icon={<Eye size={16} />} onClick={() => withRows(setPreview)} data-testid="xp-preview">{t('Preview')}</Btn>
@@ -215,6 +215,7 @@ export function ReportExplorer({ draw }: { draw: (route: Route) => ReactNode }) 
           {can('reports', 'export') && <Btn className="btn-wa" icon={<MessageCircle size={16} />} onClick={() => withRows(r => setSending(wa(r)))} title={tAttr('Send on WhatsApp')} aria-label="WhatsApp" data-testid="xp-whatsapp">WhatsApp</Btn>}
           <FullViewButton testid="xp-full" said /></div>}
       </header>}
+      {report?.what && <p className="xp-what">{t(report.what)}</p>}
       {busy && <p className="xp-busy" role="status">{t('Making the PDF…')}</p>}
       {report ? <div className="xp-sheet" ref={pane} data-testid="xp-sheet"><ExplorerHostCtx.Provider value={host}><Sheet key={`${report.id}:${turn}`} r={report} draw={draw} asked={handed?.id === report.id ? handed.patch : undefined} /></ExplorerHostCtx.Provider></div>
         : <EmptyState art="search" title={id ? 'No access' : 'Choose a report'}>{t(id ? 'This report is not open to your role, or is no longer there. Choose another from the folders.' : 'Open a folder and choose a report. It fills this side of the page, ready to preview, print or export.')}</EmptyState>}

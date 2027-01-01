@@ -9,7 +9,7 @@ import { fileStem, readReport, reportCsv, reportHtml, reportXlsx, type ShareRepo
 import { downloadBytes } from './xlsx'
 import { downloadText, fmtDate, today } from './util'
 import { ExportMenu } from '../components/ExportMenu'
-import { isReportPage, opensFull } from '../components/ReportShare'
+import { isReportPage, rowsFirst } from '../components/ReportShare'
 
 export type ExportFormat = 'excel' | 'pdf' | 'csv' | 'html'
 export const ALL_FORMATS: ExportFormat[] = ['excel', 'pdf', 'csv', 'html']
@@ -25,7 +25,7 @@ export function useOnReportBar() {
  *  totals and charts come after the rows (components/reportLean.css). Dashboards and working screens keep their own look. */
 export function useLeanReport() {
   const { route, defaultPage } = useApp()
-  return opensFull(route.module, route.page ?? defaultPage(route.module))
+  return rowsFirst(route.module, route.page ?? defaultPage(route.module))
 }
 
 /** Reads the open screen (its title and every table on the page, not menus or side panels) into a report. */

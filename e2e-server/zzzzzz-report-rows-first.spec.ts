@@ -28,7 +28,7 @@ for (const phone of [false, true]) for (const who of ['layla', 'arjun', 'yousuf'
   const opened: string[] = []
   for (const r of list) {
     await page.goto(`/#/${r}`)
-    if (!await page.getByTestId('full-view-exit').waitFor({ timeout: 3_500 }).then(() => true, () => false)) continue
+    if (!await page.locator('main.rep-lean .page-anim h1:visible').or(page.locator('main .page-anim').getByText(/^(No access|لا توجد صلاحية)$/).filter({ visible: true })).first().waitFor({ timeout: 3_500 }).then(() => true, () => false)) continue
     // a report kept from this role says so, with no report under it
     const closed = page.locator('main .page-anim').getByText(/^(No access|لا توجد صلاحية)$/).filter({ visible: true })
     await expect(page.locator('main .page-anim h1:visible').or(closed).first(), r).toBeVisible()

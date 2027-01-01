@@ -1,7 +1,7 @@
 /* 1 Jan, the user's ask, for every report: the rows are what a report is for. Its name, tabs and buttons take one slim line,
    the rows start right under the filters, and the totals come last, in the size of the rows, in one strip at the
-   end (a long table keeps its own total row in view while it is scrolled). Charts and notes come after the rows. `rep-lean` is on <main> for every report that opens on the
-   whole window (opensFull in ReportShare.tsx); dashboards keep their cards on top. */
+   end (a long table keeps its own total row in view while it is scrolled). Charts and notes come after the rows. `rep-lean` is on <main> for every report
+   (rowsFirst in ReportShare.tsx); dashboards keep their cards on top. */
 
 /* the heading: one line */
 #main.rep-lean .page-header { flex-wrap: wrap; flex-direction: row; align-items: center; gap: 6px 14px; margin-bottom: 8px; min-height: 0; }
