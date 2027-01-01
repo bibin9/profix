@@ -21,7 +21,7 @@ const signIn = async (page: Page, who: string, lang = 'en') => {
 const html = (page: Page) => page.locator('html')
 const fits = async (page: Page, what: string) => expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${what}: runs off the side`).toBeLessThanOrEqual(1)
 /** What stands behind the Filters button and can be seen now. */
-const behind = (page: Page) => page.locator('.rf-btn').first().evaluate(b => { let n = 0; for (let e = b.nextElementSibling; e; e = e.nextElementSibling) if (!e.matches('.rf-break, .toolbar-spacer') && (e as HTMLElement).offsetParent) n++; return n })
+const behind = (page: Page) => page.locator('.rf-btn').first().evaluate(b => { let n = 0; for (let e = b.nextElementSibling; e; e = e.nextElementSibling) if (!e.matches('.rf-break, .toolbar-spacer, .seg[data-dflt]' /* Summary or By line stays in reach (1 Jan) */) && (e as HTMLElement).offsetParent) n++; return n })
 
 /** True for a report this role may open; one it may not says so, or shows another screen. */
 const opens = async (page: Page) => {
@@ -195,8 +195,9 @@ test('working screens, dashboards and a report made in the builder keep their me
   // the Export menu opens from the bar while the report is scrolled, and its choices can be pressed
   await page.goto('/#/reports/stock-valuation'); await expect(page.locator('main table tbody tr').first()).toBeVisible()
   await page.evaluate(() => scrollTo(0, 500)); await page.waitForTimeout(400)
+  const y = await page.evaluate(() => scrollY); expect(y).toBeGreaterThan(60) // the cards are hidden since 1 Jan, so this page is shorter
   await page.getByTestId('share-preview').focus(); await page.keyboard.press('Tab'); await page.waitForTimeout(300)
-  expect(await page.evaluate(() => scrollY), 'the keyboard on the bar does not move the page').toBe(500)
+  expect(await page.evaluate(() => scrollY), 'the keyboard on the bar does not move the page').toBe(y)
   await page.getByTestId('share-export').click()
   await page.locator('.export-pop .export-item').first().click({ trial: true })
 })
