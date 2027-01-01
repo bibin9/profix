@@ -2539,7 +2539,7 @@ export const MORE_AR: Record<string, string> = {
   'The ledger figure further down': 'رقم دفتر الأستاذ أدناه',
   'The period is shown but could not be saved for next time.': 'تُعرض الفترة لكن تعذر حفظها للمرة القادمة.',
   'The report lists all.': 'يسرد التقرير الكل.',
-  'The table below has every row; totals always include all of them.': 'يحتوي الجدول أدناه على جميع الصفوف؛ وتشملها الإجماليات دائمًا.',
+  'The table has every row; totals always include all of them.': 'يحتوي الجدول على جميع الصفوف؛ وتشملها الإجماليات دائمًا.',
   'The top 5 of': 'أعلى 5 من',
   'Their charge': 'رسومهم',
   'Theme and brand colour': 'المظهر ولون العلامة التجارية',

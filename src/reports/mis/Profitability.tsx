@@ -132,7 +132,7 @@ export function ProfitabilityPage() {
     <MisPage className="mis-profit" testid="mis-profitability">
       <ReportHead eyebrow="Profitability & Margins" title={view.name} tone="teal"
         crumbs={<><button onClick={() => navigate({ module: 'reports', page: 'report-hub' })}>{t('Reports')}</button><span aria-hidden>›</span><span>{t('Profitability & Margins')}</span><span aria-hidden>›</span><span>{t(view.family)}</span></>}
-        what={<>{t(view.what)} <ScopeBadge /></>}
+        what={view.what} scope={<ScopeBadge />}
         actions={<>{s.trail.length > 0 && <button className="mis-btn" onClick={back} data-testid="mis-back"><ArrowLeft size={15} aria-hidden /> {t('Back to')} {t(s.trail.at(-1)!.label)}</button>}
           {exportBtn}</>} />
       <PrintBrand className="mis-print-brand">{idx.data.company.legalName} · TRN {idx.data.company.trn}<br />{t('Printed')} {fmtDate(today())} · {t('Values in')} {currencyCode()}, {t('excluding VAT')}</PrintBrand>
@@ -305,7 +305,7 @@ function DimensionView({ ctx, spec }: { ctx: Ctx; spec: DimSpec }) {
               {spec.second && <label className="mis-inline"><input type="checkbox" checked={pair} onChange={e => setPair(e.target.checked)} data-testid="mis-pair" /> {t('Split by')} {t(spec.second.label.toLowerCase())}</label>}</div>
             <SortedBars data={shown.map(a => ({ name: a.label, id: a.key, value: val(a) }))} measure={s.measure === 'margin' ? 'pct' : 'aed'} color={s.measure === 'net' ? MEASURE.net : MEASURE.gp} label={s.measure === 'gp' ? 'Gross profit' : s.measure === 'net' ? 'Net sales' : 'Gross margin'}
               onPick={d => open({ _id: d.id ?? d.name, key: d.id ?? d.name, label: d.name })} height={Math.max(200, 30 * shown.length + 40)} />
-            {rest > 0 && <p className="mis-question">{t('Showing the top 12 of')} {sorted.length}. {t('The table below has every row; totals always include all of them.')}</p>}
+            {rest > 0 && <p className="mis-question">{t('Showing the top 12 of')} {sorted.length}. {t('The table has every row; totals always include all of them.')}</p>}
           </ChartPanel>
           {s.measure !== 'margin' && !two && spec.field !== 'invoiceId' && pieSlices(rows.map(a => ({ name: a.label, value: val(a) }))).slices.length >= 2 && <ChartPanel title={`${t('Share of')} ${t(s.measure === 'gp' ? 'gross profit' : 'net sales')} ${t('by')} ${lowerLabel}`} question="How the total splits; small shares are grouped as Others. Click a slice to see its transactions." testid="mis-chart-share"
             table={{ head: [label, s.measure === 'gp' ? 'Gross profit' : 'Net sales', 'Share'], rows: sorted.map(a => [a.label, money(val(a)), pct(shareOf(val(a), s.measure === 'gp' ? cur.gp : cur.net))]), numeric: [false, true, true] }}>

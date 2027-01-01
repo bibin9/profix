@@ -292,6 +292,8 @@ export const HELP_ASK_AR: Record<string, string> = {
   'How do I choose which columns are printed on a report?': 'كيف أختار الأعمدة التي تُطبع في التقرير؟',
   'Click Preview, then Columns, and untick what you do not need. Empty columns are left out by themselves.': 'اضغط معاينة ثم الأعمدة وألغِ تحديد ما لا تحتاجه. الأعمدة الفارغة تُستبعد وحدها.',
   'How do I see a report full screen?': 'كيف أعرض التقرير بملء الشاشة؟',
+  'Where are the totals and charts of a report?': 'أين إجماليات التقرير ورسومه البيانية؟',
+  'After the rows. The totals are in one strip at the end of the report, and the charts stand between the rows and that strip.': 'بعد الصفوف. الإجماليات في شريط واحد في نهاية التقرير، والرسوم البيانية بين الصفوف وذلك الشريط.',
   'A report opens on the whole window by itself. Click Full screen, above it, to use the whole display; Esc ends it.': 'يفتح التقرير على النافذة كاملة تلقائياً. اضغط ملء الشاشة أعلاه لاستخدام الشاشة كاملة، ومفتاح Esc ينهيه.',
   'Where did the menus go when I opened a report?': 'أين ذهبت القوائم عندما فتحت تقريراً؟',
   'They fold away so the report fills the window. Click Show the menus, in the corner, or leave the report.': 'تُطوى ليملأ التقرير النافذة. اضغط إظهار القوائم في الزاوية، أو اخرج من التقرير.',

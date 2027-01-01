@@ -286,13 +286,14 @@ test('stock depth: material issue and receipt, count differences, landed cost ra
 })
 
 test('financial control: cost centres, budgets, period lock, assets with depreciation and disposal, expense claims; books balance', async () => {
-  const { pnlByCostCentre, budgetVsActual, lockBooks, reopenBooks, addAsset, postDepreciation, disposeAsset, bookValue, accumulated, submitClaim, decideClaim, payClaim, claimTotal, closeChecklist, HO } = await import('../src/lib/control')
+  const { pnlByCostCentre, budgetVsActual, setBudget, lockBooks, reopenBooks, addAsset, postDepreciation, disposeAsset, bookValue, accumulated, submitClaim, decideClaim, payClaim, claimTotal, closeChecklist, HO } = await import('../src/lib/control')
   const { journalFor, trialBalance, addJournal, balances } = await import('../src/lib/accounting')
   const { addDays } = await import('../src/lib/util')
   const d = seedData(), t = today()
   let idx = buildIndex(d), entries = journalFor(idx)
   // cost centres: per-branch profits add up to the company P&L
-  const fy = t.slice(0, 4) + '-01-01'
+  // early in a year the sample sales still stand in the year before
+  const fy = t.slice(5) < '03-01' ? addDays(t, -60) : t.slice(0, 4) + '-01-01'
   const cc = pnlByCostCentre(idx, entries, fy, t)
   const b = balances(idx, entries, fy, t)
   const companyProfit = d.accounts.filter(a => a.type === 'Income').reduce((s, a) => s - (b.get(a.code)?.net ?? 0), 0) - d.accounts.filter(a => a.type === 'Expense').reduce((s, a) => s + (b.get(a.code)?.net ?? 0), 0)
@@ -300,6 +301,8 @@ test('financial control: cost centres, budgets, period lock, assets with depreci
   assert.ok(cc.ccs.some(c => c.id === HO) && cc.ccs.length === d.branches.length + 1)
   assert.ok(Object.entries(cc.income).filter(([k, v]) => k !== HO && v > 0).length >= 2, 'sales land on more than one branch')
   // budgets: seeded freight is over budget
+  // (in the first weeks of a year nothing is spent yet: a freight entry of today takes it over its days' share)
+  if (t.slice(5) < '03-01') { setBudget(d, { year: t.slice(0, 4), account: '6200', cc: 'all', amount: 12000 }); addJournal(d, { date: t, memo: 'Freight', lines: [{ account: '6200', debit: 100000, credit: 0 }, { account: '1110', debit: 0, credit: 100000 }] }); idx = buildIndex(d); entries = journalFor(idx) }
   const bva = budgetVsActual(idx, entries, t.slice(0, 4), 'all', t)
   assert.ok(bva.find(r => r.code === '6200')?.over, 'freight flagged over budget')
   // seeded assets have depreciation to last month; posting again for the same month is refused
@@ -336,7 +339,7 @@ test('cash flow: opening plus net movement equals the bank and cash balance', as
   const { cashFlow } = await import('../src/lib/control')
   const { journalFor, balances } = await import('../src/lib/accounting')
   const d = seedData(), t = today(), idx = buildIndex(d), entries = journalFor(idx)
-  const cf = cashFlow(idx, entries, t.slice(0, 4) + '-01-01', t)
+  const cf = cashFlow(idx, entries, t.slice(5) < '03-01' ? `${Number(t.slice(0, 4)) - 1}-10-01` : t.slice(0, 4) + '-01-01', t)
   const b = balances(idx, entries, null, t)
   const cash = d.accounts.filter(a => a.bank).reduce((s, a) => s + (b.get(a.code)?.net ?? 0), 0)
   assert.ok(Math.abs(cf.closing - cash) < 0.05, `closing ${cf.closing} vs ledger ${cash}`)

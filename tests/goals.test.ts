@@ -8,7 +8,8 @@ import { salesFacts } from '../src/lib/salesperf'
 import { round2, today } from '../src/lib/util'
 
 /* CRM stage 2b: targets by person, team, branch and company. */
-const T = today(), Y = `${T.slice(0, 4)}-01`
+// the sample sales are of the last weeks: early in a year, its first days hold none of them, so the year just ended is measured
+const NOW = today(), T = NOW.slice(5) < '03-01' ? `${Number(NOW.slice(0, 4)) - 1}-12-31` : NOW, Y = `${T.slice(0, 4)}-01`
 const goal = (x: Partial<GoalIn>): GoalIn => ({ scope: 'company', scopeId: '', metric: 'revenue', period: 'year', starts: Y, sku: '', category: '', amount: 1000, ...x })
 const total = (xs: { amount: number }[]) => round2(xs.reduce((s, x) => s + x.amount, 0))
 

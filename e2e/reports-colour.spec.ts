@@ -1,4 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
+import { midMonth } from './mid-month'
+
+test.beforeEach(midMonth)
 
 /* Colourful report workspace (10 Dec): the blue-gray workspace and tinted panels on every report screen, KPI widgets
    and charts on Sales Reports worked out from its own rows, the illustrated empty state, and My dashboards (templates,
@@ -35,11 +38,13 @@ test('every report screen sits on the blue-gray workspace with tinted filter, ch
   expect(await bg('.table-card')).toBe('rgb(232, 239, 249)')
   expect(await bg('.table-card th')).toBe('rgb(211, 224, 243)')
   expect(await bg('.table-card tbody tr:nth-child(2) td')).toBe('rgb(243, 246, 252)')
-  // the KPI widgets add up the table's own columns: one solid headline with white text, the rest quiet (round 8)
+  // the KPI widgets add up the table's own columns; since 1 Jan they close the report in the size and colour of its rows
   await expect(page.getByTestId('rv-kpis')).toBeVisible()
   await expect(page.locator('[data-testid="rv-kpis"] .rx-kpi.rich')).toHaveCount(1)
   const rich = page.locator('[data-testid="rv-kpis"] .rx-kpi.rich').first()
-  expect(await rich.evaluate(e => getComputedStyle(e).color)).toBe('rgb(255, 255, 255)')
+  expect(await rich.evaluate(e => getComputedStyle(e).color)).toBe(await page.locator('main#main').evaluate(e => getComputedStyle(e).color))
+  expect(await rich.locator('.rx-kpi-value').evaluate(e => getComputedStyle(e).fontSize)).toBe('14px')
+  expect((await rich.boundingBox())!.y).toBeGreaterThan((await page.locator('.table-card').first().boundingBox())!.y)
   await shot(page, 'rc-01-standard-report')
   // other screens keep the plain workspace
   await page.goto('/#/sales/invoices')

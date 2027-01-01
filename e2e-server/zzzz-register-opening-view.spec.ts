@@ -54,9 +54,9 @@ test('owner: the Sales Register opens on invoices and returns; All lists the res
   const net = r.rows.reduce((a: number, x: Row) => a + Number(x.net), 0)
   expect(r.rows.length).toBe(2); expect(net).toBeCloseTo(Number(inv.subtotal) - 200, 2)
   expect(num(await page.getByTestId('reg-kpis').locator('.kpi').nth(1).locator('.kpi-value').innerText())).toBeCloseTo(net, 0)
-  // All sits below the first button
+  // All stands beside the first button, in the one slim line of the heading (1 Jan)
   const a = (await page.getByTestId('reg-tab-main').boundingBox())!, b = (await page.getByTestId('reg-tab-all').boundingBox())!
-  expect(b.y).toBeGreaterThanOrEqual(a.y + a.height)
+  expect(b.x).toBeGreaterThanOrEqual(a.x + a.width); expect(Math.abs(b.y - a.y)).toBeLessThan(4)
   await page.getByTestId('reg-party').selectOption(''); await pic(page, '01-sales-register-opens')
   await page.getByTestId('reg-lines').click(); await expect(page.getByTestId('reg-lines').last()).toContainText('RV-'); await pic(page, '02-sales-by-line'); await page.getByTestId('reg-summary').click()
   await page.getByTestId('reg-tab-all').click(); await expect(table(page)).toContainText(so.docNo)

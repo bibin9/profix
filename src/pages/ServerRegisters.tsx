@@ -29,7 +29,7 @@ import { ItemOptions } from '../components/LazyOptions'
 import { WrapSelect } from '../components/MasterSelect'
 import { SelectBar, useSelection, exportSelectedCsv } from '../components/Selection'
 import { FinancialStatementsCtx, type FsDates } from '../components/statementTabs'
-import { addDays, csvEscape, cx, downloadText, fmtAED, fmtAEDShort, fmtDate, round2, today } from '../lib/util'
+import { addDays, csvEscape, cx, downloadText, fmtAED, fmtDate, round2, today } from '../lib/util'
 import { ServerPurchaseRegisterPage, ServerGrnRegisterPage } from './ServerProcReports'
 
 export type RegisterSide = 'sales' | 'purchase'
@@ -289,10 +289,10 @@ function RegisterView({ side, type, mine, from, to, setFrom, setTo }: { side: Re
       </div></ReportFilters>
       {r && prices && <div className={cx('kpis', profit ? 'reg-kpis-5' : 'kpis-4')} data-testid="reg-kpis">
         <Kpi label="Documents" value={String(rows.length)} sub={type ? t(typeLabel) : tCount(types.filter(x => x.count).length, 'type', 'types')} icon={<BookOpen size={18} />} />
-        <Kpi label="Net" value={type ? fmtAEDShort(money2('net')) : '—'} sub={type ? t('Before VAT') : t('Pick a type for its totals')} icon={<Receipt size={18} />} />
-        {profit && <Kpi testid="reg-kpi-profit" label="Gross profit" value={fmtAEDShort(all.gp)} sub={marginOf(all) === null ? t('Before VAT') : tf('{pct} margin', { pct: pctText(marginOf(all)) })} tone={all.gp < -0.004 ? 'red' : 'green'} icon={<TrendingUp size={18} />} />}
-        <Kpi label="VAT" value={type ? fmtAEDShort(money2('vat')) : '—'} sub={type ? t('On these documents') : t('Totals by type are below')} icon={<Scale size={18} />} />
-        <Kpi label="Balance" value={type ? fmtAEDShort(money2('balance')) : '—'} sub={type ? (side === 'sales' ? t('Still to receive or apply') : t('Still to pay or apply')) : t('Totals by type are below')} tone={type && money2('balance') ? 'amber' : 'green'} icon={<Wallet size={18} />} />
+        <Kpi label="Net" value={type ? fmtAED(money2('net')) : '—'} sub={type ? t('Before VAT') : t('Pick a type for its totals')} icon={<Receipt size={18} />} />
+        {profit && <Kpi testid="reg-kpi-profit" label="Gross profit" value={fmtAED(all.gp)} sub={marginOf(all) === null ? t('Before VAT') : tf('{pct} margin', { pct: pctText(marginOf(all)) })} tone={all.gp < -0.004 ? 'red' : 'green'} icon={<TrendingUp size={18} />} />}
+        <Kpi label="VAT" value={type ? fmtAED(money2('vat')) : '—'} sub={type ? t('On these documents') : t('See Totals by type')} icon={<Scale size={18} />} />
+        <Kpi label="Balance" value={type ? fmtAED(money2('balance')) : '—'} sub={type ? (side === 'sales' ? t('Still to receive or apply') : t('Still to pay or apply')) : t('See Totals by type')} tone={type && money2('balance') ? 'amber' : 'green'} icon={<Wallet size={18} />} />
       </div>}
       {err && <p className="field-error" data-testid="reg-error">{err}</p>}
       {r?.truncated && <p className="muted small" data-testid="reg-truncated">{t('Only the latest 5,000 documents are listed. Narrow the dates or filters to see the rest.')}</p>}
@@ -311,7 +311,7 @@ function RegisterView({ side, type, mine, from, to, setFrom, setTo }: { side: Re
         <DataTable rows={types.map(x => ({ ...(profit ? (a => ({ cost: a.cost, gp: a.gp, margin: marginOf(a) }))(sumAgg(rows.filter(y => y._type === x.id))) : {}), _id: x.id, type: t(x.label), count: x.count, net: x.net === null ? null : n(x.net), vat: x.vat === null ? null : n(x.vat), total: x.total === null ? null : n(x.total), settled: x.settled === null ? null : n(x.settled), balance: x.balance === null ? null : n(x.balance) }))}
           cols={[{ key: 'type', label: 'Type' }, { key: 'count', label: 'Documents', type: 'num' }, { key: 'net', label: 'Net (before VAT)', type: 'aed' }, ...(profit ? [{ key: 'cost', label: 'Cost', type: 'aed' }, { key: 'gp', label: 'Gross profit', type: 'aed' }, { key: 'margin', label: 'Margin %', type: 'pct' }] as Col[] : []), { key: 'vat', label: 'VAT', type: 'aed' }, { key: 'total', label: 'Total incl. VAT', type: 'aed' },
             { key: 'settled', label: side === 'sales' ? 'Received or settled' : 'Paid or settled', type: 'aed' }, { key: 'balance', label: 'Balance', type: 'aed' }]} compact />
-        <p className="muted small card-note">{t(main ? 'Returns are negative, so the figures at the top are net of what came back.' : 'Each type is totalled on its own: an order and the invoice made from it are the same sale, so the types are not added together. Returns and credit notes are negative.')} {t(side === 'sales' ? 'Received or settled on an invoice counts receipts, customer advances set against it and credit notes.' : 'Paid or settled on a bill counts payments and supplier advances set against it.')}</p>
+        <p className="muted small card-note">{t(main ? 'Returns are negative, so the totals are net of what came back.' : 'Each type is totalled on its own: an order and the invoice made from it are the same sale, so the types are not added together. Returns and credit notes are negative.')} {t(side === 'sales' ? 'Received or settled on an invoice counts receipts, customer advances set against it and credit notes.' : 'Paid or settled on a bill counts payments and supplier advances set against it.')}</p>
       </div>}
     </div>
   )

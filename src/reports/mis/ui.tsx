@@ -6,6 +6,7 @@ import { DateSlicer } from '../../components/DateSlicer'
 import { BarChart3, ChevronDown, ChevronUp, CircleHelp, Info, RotateCcw, Table2, X, AlertTriangle, Lightbulb, Database } from 'lucide-react'
 import { cx, fmtDate, fmtRange, fmtQty } from '../../lib/util'
 import { t } from '../../lib/i18n'
+import { useLeanReport } from '../../lib/exportActions'
 import { presets, type CompareMode } from './profit'
 import { marginMeaningful, meaningOf, money, moneyShort, pct, pp } from './fmt'
 import { grossProfitBridge, GP_LABEL } from '../../lib/moneyfigures'
@@ -17,15 +18,17 @@ import './mis.css'
 export function MisPage({ children, className, testid }: { children: ReactNode; className?: string; testid?: string }) {
   return <div className={cx('mis', className)} data-testid={testid}>{children}</div>
 }
-export function ReportHead({ title, what, actions, eyebrow, tone = 'teal' }: { title: string; what: ReactNode; crumbs?: ReactNode; actions?: ReactNode; eyebrow?: string; tone?: 'teal' | 'violet' | 'blue' | 'amber' }) {
+export function ReportHead({ title, what, scope, actions, eyebrow, tone = 'teal' }: { title: string; what: ReactNode; /** what the report covers (its branch and warehouse), always in view */ scope?: ReactNode; crumbs?: ReactNode; actions?: ReactNode; eyebrow?: string; tone?: 'teal' | 'violet' | 'blue' | 'amber' }) {
+  const [open, setOpen] = useState(false), about = useLeanReport()
   return (
-    <header className={cx('mis-head', `tone-${tone}`)}>
+    <header className={cx('mis-head', `tone-${tone}`, about && !open && 'about-shut')}>
       {/* crumbs: the page's breadcrumb above already shows the trail, so it is not repeated here (UX review 11 Dec, problem 9) */}
       <div className="mis-head-row">
         <div className="mis-head-text">
           {eyebrow && <div className="mis-eyebrow">{t(eyebrow)}</div>}
-          <h1>{t(title)}</h1>
-          <p className="mis-what">{typeof what === 'string' ? t(what) : what}</p>
+          <div className="mis-title-row"><h1>{t(title)}</h1>
+            {about && <button type="button" className="page-info-btn" aria-expanded={open} onClick={() => setOpen(o => !o)} title={t('About this screen')} aria-label={t('About this screen')} data-testid="page-info"><Info size={15} aria-hidden /></button>}</div>
+          <p className="mis-what">{typeof what === 'string' ? t(what) : what}</p>{scope}
         </div>
         {actions && <div className="mis-head-actions">{actions}</div>}
       </div>
