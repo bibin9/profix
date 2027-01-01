@@ -1,5 +1,6 @@
 /* 1 Jan, the user's ask ("like group by reports in NetSuite, for main sales and purchase reports"): every purchase report on one
    screen, laid out like Sales Reports. Supplier bills line by line, purchase returns taken off. */
+import { HeadEnd } from '../components/HeadEnd'
 import { useEffect, useMemo, useState } from 'react'
 import { PrintBrand } from '../components/PrintBrand'
 import { DateSlicer } from '../components/DateSlicer'
@@ -18,16 +19,16 @@ import { DrillPanel, type Drill } from './DrillPanel'
 import type { Field, Row, Source } from './reportBuilder'
 import { GroupedFields, GroupedNarrow, GroupedTable, groupedFiles, shownFacts, useGrouped } from './grouped/GroupedReport'
 import { demoPurchases, purchaseFacts } from './grouped/facts'
-import type { Dim, Fact, Layout } from './grouped/groupRows'
+import type { Dim, Fact, Layout, Pick1 } from './grouped/groupRows'
 
 export interface PurchaseReportDef { id: string; name: string; what: string; layout: Layout; allYears?: boolean }
 export const PURCHASE_REPORTS: PurchaseReportDef[] = [
-  { id: 'supplier', name: 'Supplier Wise', what: 'Purchases per supplier.', layout: { by: 'party', then: '', split: '', show: 'sum' } },
+  { id: 'supplier', name: 'Supplier Wise', what: 'Purchases per supplier.', layout: { by: 'party', then: '', split: '', show: 'line' } },
   { id: 'supplier-summary', name: 'Purchases by Supplier Summary', what: 'Each supplier with their category and country, and the net purchases of every year side by side.', layout: { by: 'party', then: '', split: 'year', show: 'sum' }, allYears: true },
-  { id: 'item', name: 'Item Wise', what: 'Quantity and value bought per item, under its category.', layout: { by: 'category', then: 'item', split: 'branch', show: 'sum' } },
-  { id: 'buyer', name: 'Buyer Wise', what: 'What each buyer bought, by supplier.', layout: { by: 'person', then: 'party', split: 'quarter', show: 'sum' } },
+  { id: 'item', name: 'Item Wise', what: 'Quantity and value bought per item, under its category.', layout: { by: 'category', then: 'item', split: 'branch', show: 'line' } },
+  { id: 'buyer', name: 'Buyer Wise', what: 'What each buyer bought, by supplier.', layout: { by: 'person', then: 'party', split: 'quarter', show: 'line' } },
 ]
-const NARROW: Exclude<Dim, 'month' | 'quarter' | 'year'>[] = ['party', 'type', 'country', 'person', 'branch', 'category', 'item']
+const NARROW: Pick1[] = ['party', 'type', 'country', 'person', 'branch', 'category', 'item']
 const F = (key: string, label: string, type?: Field['type']): Field => ({ key, label, ...(type ? { type } : {}) })
 const SRC: Source = { id: 'purchase-lines', label: 'Purchase lines', module: 'finance', doc: 'Purchase Invoice', dateField: 'date', defaults: [], rows: () => [],
   fields: [F('no', 'Bill'), F('date', 'Date', 'date'), F('month', 'Month'), F('supplier', 'Supplier'), F('buyer', 'Buyer'), F('branch', 'Branch'), F('item', 'Item'), F('category', 'Category'), F('qty', 'Qty', 'qty'), F('discount', 'Discount', 'aed'), F('amount', 'Amount', 'aed'), F('vat', 'VAT', 'aed'), F('totalWithVat', 'Total with VAT', 'aed')] }
@@ -62,7 +63,7 @@ export function PurchaseReportsPage() {
   const files = groupedFiles(tr(def.name), `Purchases-${def.name.replace(/[^a-z0-9]+/gi, '-')}-${today()}`, [`${idx.data.company.legalName} · ${title}`, period, `Printed ${today()} · Values in ${currencyCode()}`], shown, g, false)
   const exportBtn = usePageExport({ own: shown.length ? { excel: () => { files.excel(); toast('ok', `Exported ${def.name} to Excel.`) }, csv: () => { files.csv(); toast('ok', `Exported ${def.name} to CSV.`) } } : {}, allow: can('reports', 'export'), onBar: useOnReportBar(), testid: 'pur-export' })
   return <div className="report sales-reports" data-testid="purchase-reports">
-    <PageHeader title="Purchase Reports" subtitle={<span className="muted">{tr('Every purchase report in one place, from supplier bills less purchase returns. Pick one, then group it, split it into columns and filter it in the bar at the bottom.')}</span>} actions={exportBtn} />
+    <PageHeader title="Purchase Reports" subtitle={<span className="muted">{tr('Every purchase report in one place, from supplier bills less purchase returns. Pick one, then group it, split it into columns and filter it in the row above the report.')}</span>} actions={exportBtn} />
     <div className="print-header"><PrintBrand>{idx.data.company.legalName} · TRN {idx.data.company.trn} · prepared in PROfix</PrintBrand><h1>{title}</h1><div>{period}</div></div>
     <div className={cx('rb', side.off && 'list-away')}>
       <SlideSide s={side} stack={1000} label="Reports" away="Slide the report list away" back="Slide the report list back" testid="pur-list" bare><aside className="rb-side card" aria-label={tAria('Reports')}>
@@ -76,12 +77,12 @@ export function PurchaseReportsPage() {
           <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a); setTo(b) }} /><GroupedFields g={g} /><FiltersBtn />
           <GroupedNarrow g={g} facts={facts} dims={NARROW} />
         </div></ReportFilters>
-        <div className="chips"><span className="chip">{tr(def.name)}</span><span className="chip">{period}</span><span className="chips-count">{tCount(shown.length, 'line', 'lines')}</span>
-          {shown.length > 0 && <button type="button" className="link small drill-total" onClick={() => setDrill({ title: def.name, rows: shown.map(asRow) })} title={tAria('See the documents behind this total')} data-testid="pur-total">{tr('Total')} {tr('Amount')}: <b>{fmtAED(net)}</b></button>}</div>
+        <HeadEnd><div className="chips"><span className="chip">{tr(def.name)}</span><span className="chip chip-when">{period}</span><span className="chips-count">{tCount(shown.length, 'line', 'lines')}</span>
+          {shown.length > 0 && <button type="button" className="link small drill-total" onClick={() => setDrill({ title: def.name, rows: shown.map(asRow) })} title={tAria('See the documents behind this total')} data-testid="pur-total">{tr('Total')} {tr('Amount')}: <b>{fmtAED(net)}</b></button>}</div></HeadEnd>
         {got.err ? <p className="field-error" role="alert" data-testid="pur-error">{tr(got.err)}</p>
           : <GroupedTable g={g} facts={shown} cost={false} name={def.name} loading={loading} drill={{ src: SRC, row: asRow, show: SHOWS }} onClear={() => { g.clear(); setFrom(def.allYears ? books : firstOfYear()); setTo(today()) }} />}
         {shown.length > 0 && <ReportViz rows={shown.map(asRow)} fields={SRC.fields} dateField="date" groupKey={KEY[g.layout.by]} testid="pur-viz" />}
-        <p className="small muted">{tr(def.what)} {tr('Purchase returns are taken off. The buyer is the person who made the purchase order, or who entered the bill when there was none. Opening balances are not purchases and are left out.')}</p>
+        <p className="small muted rep-about">{tr(def.what)} {tr('Purchase returns are taken off. The buyer is the person who made the purchase order, or who entered the bill when there was none. Opening balances are not purchases and are left out.')}</p>
       </section>
     </div>
     {drill && <DrillPanel of={drill} src={SRC} show={SHOWS} onClose={() => setDrill(null)} />}

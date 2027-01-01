@@ -6,6 +6,8 @@ import { countryName } from '../../lib/trade'
 import { round2 } from '../../lib/util'
 import type { SPurchaseLine } from '../../lib/server'
 import { profitLines } from '../mis/profit'
+import { areaOf, regionOf } from '../../lib/salesperf'
+import { salesCtx } from '../reportBuilder'
 import type { Fact } from './groupRows'
 
 /** The name of a country kept by its code. One left blank is the UAE, as the customer and supplier forms show it. */
@@ -16,12 +18,15 @@ const kept = new WeakMap<Index, Fact[]>()
 export function salesFacts(idx: Index): Fact[] {
   const had = kept.get(idx); if (had) return had
   const inv = new Map(idx.data.invoices.map(i => [i.id, i])), ret = new Map((idx.data.salesReturns ?? []).map(r => [r.id, r]))
+  // how each invoice was paid; a return is under what it brings back
+  const ctx = salesCtx(idx), modes = new Map<string, string>(), mode = (id: string) => { const i = inv.get(id); if (i && !modes.has(id)) modes.set(id, ctx.head(i).transactionMode); return modes.get(id) ?? 'Credit' }
   const out = profitLines(idx).map((l): Fact & { n: number } => {
     const [docId, n] = [l.id.slice(0, l.id.lastIndexOf('#')), Number(l.id.slice(l.id.lastIndexOf('#') + 1).replace('s', ''))], c = idx.customers.get(l.customerId)
     return { id: l.id, n, docId, doc: l.doc, open: l.kind === 'sale' ? { kind: 'invoice', id: docId } : { kind: 'srn', id: docId }, ret: l.kind === 'return', kind: l.kind === 'sale' ? 'Sales invoice' : 'Sales return', date: l.date,
       partyId: l.customerId, party: l.customer, partyType: l.customerType, partyDept: c?.department || 'No customer department', country: c ? land(idx, c.country) : 'No country', personId: l.salesmanId, person: l.salesman, branchId: l.branchId, branch: l.branch,
       sku: l.sku, item: l.item, category: l.category, itemDept: l.department, brand: l.brand, uom: idx.items.get(l.sku)?.uom ?? '', channel: l.channel,
-      qty: l.qty, discount: l.discount, net: l.net, vat: 0, cost: l.cost }
+      qty: l.qty, discount: l.discount, net: l.net, vat: 0, cost: l.cost,
+      x: { segment: c?.category || NO.businessType, slab: c?.slab || NO.slab, region: regionOf(c), area: areaOf(c), sgroup: idx.items.get(l.sku)?.group || NO.group, mode: mode(l.kind === 'sale' ? docId : ret.get(docId)?.invoiceId ?? '') } }
   })
   // each line's own VAT where the books give it; otherwise the document's VAT shared over its lines, to the last fils
   const docs = new Map<string, (Fact & { n: number })[]>()

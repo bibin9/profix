@@ -10,18 +10,18 @@
 #main.rep-lean .page-header > .fs-tabs-row { flex: 0 1 auto; width: auto; min-width: 0; max-width: 100%; margin: 0; }
 #main.rep-lean .page-header .fs-tabs { margin: 0; gap: 6px; padding-bottom: 0; }
 #main.rep-lean .reg-views { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
-#main.rep-lean .page-title-row, #main.rep-lean .mis-title-row { display: flex; align-items: center; gap: 8px; }
-#main.rep-lean :is(.page-header, .mis-head) h1 { margin: 0; font-size: 1.2em; line-height: 1.3; }
+#main.rep-lean .page-title-row, #main .mis-title-row { display: flex; align-items: center; gap: 8px; }
+#main.rep-lean .page-header h1, #main .mis-head h1 { margin: 0; font-size: 1.2em; line-height: 1.3; }
 #main.rep-lean .page-icon { width: 26px; height: 26px; } #main.rep-lean .page-icon svg { width: 16px; height: 16px; }
 #main.rep-lean :is(.page-sub, .page-abbr) { margin: 0; }
 /* the sentence about the report opens from the small info button */
 #main.rep-lean .page-header.about-shut .page-sub > .muted:not([data-testid]) { display: none; }
 #main.rep-lean .page-header.about-shut .page-sub:not(:has(> :not(.muted), > [data-testid])) { display: none; }
 #main.rep-lean .page-header:not(.about-shut) .page-sub { flex-basis: 100%; }
-#main.rep-lean .mis-head { padding: 0 0 8px !important; } #main.rep-lean .mis-head::before, #main.rep-lean .mis-eyebrow { display: none; }
-#main.rep-lean .mis-head-text { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; } #main.rep-lean .mis-what { margin: 0; }
+#main .mis-head { padding: 0 0 8px !important; } #main .mis-head::before, #main .mis-eyebrow { display: none; }
+#main .mis-head-text { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; } #main .mis-what { margin: 0; }
 #main.rep-lean .mis-head.about-shut .mis-what { display: none; }
-#main.rep-lean .mis-head:not(.about-shut) .mis-what { flex-basis: 100%; order: 2; }
+#main .mis-head:not(.about-shut) .mis-what { flex-basis: 100%; order: 2; }
 #main.rep-lean .rf > :is(.toolbar, .card) { padding-block: 8px; margin-block-end: 8px; }
 
 /* rows first, then the charts and notes, then the totals */
@@ -29,7 +29,69 @@
 #main.rep-lean .rx-viz { display: contents; }
 #main.rep-lean .charts-toggle { order: 69; margin-block: 12px 0; }
 #main.rep-lean :is(.report-top, .rx-viz-bar, .rx-charts, .sp-grid, .mis-grid, .mis-obs) { order: 70; margin-block-start: 12px; }
-#main.rep-lean :is(.first-hint, .cashvat-bar, .mis-defs, .method, .demo-note) { order: 75; margin-block-start: 12px; }
+/* 1 Jan, the user: "no need such writings". What explains the report is not on the page; the small info button shows it (AboutNotes.tsx) */
+:is(#main.rep-lean, #main .mis) :is(.rep-about, .first-hint, .method, .mis-question:not(.mis-heat-note, .mis-say)), #main .mis-head.about-shut .mis-what { display: none !important; }
+/* the dates are in the filter row already; on paper they are still said */
+@media screen { :is(#main.rep-lean, #main .mis) .chip-when { display: none; } }
+#main.rep-lean .rb-main { gap: 8px; } #main.rep-lean .rb-main > .chips { min-height: 0; }
+
+/* 1 Jan, the user: "too many spaces", "move this writing to mouse over". The info button opens a card over the report, which does not move */
+.about-at, .tip-note { position: relative; display: inline-flex; }
+#main :is(.about-notes, .tip-note-text) { position: absolute; z-index: 13; inset-block-start: calc(100% + 6px); inset-inline-start: 0; translate: var(--nudge, 0) 0; width: max-content; max-width: min(420px, calc(100vw - 48px)); margin: 0; padding: 10px 14px; background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 28px rgba(16, 24, 40, .18); font-size: 13px; font-weight: 400; line-height: 1.5; text-align: start; white-space: normal; }
+#main .about-notes { max-height: 60vh; overflow: auto; padding-inline-start: 28px; } .about-notes li + li { margin-block-start: 4px; }
+/* between the icon and its card the mouse stays on it */
+.about-at:has(.about-notes)::after, .tip-note:hover::after { content: ''; position: absolute; inset: 100% -12px -8px; }
+.tip-note { align-items: center; gap: 5px; flex: none; min-height: 26px; padding: 2px 6px; border: 1px solid var(--line-strong); border-radius: 13px; background: var(--card); color: var(--text-2); cursor: help; font-size: 12.5px; }
+.tip-note.warn { border-color: #d9a441; } .tip-note svg { color: #9a6700; }
+#main .tip-note-text { display: none; } #main .tip-note:is(:hover, :focus):not(.is-shut) > .tip-note-text { display: block; }
+/* beside the name: the chips, the count, the total and the notices */
+.head-end { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; } .head-end:empty { display: none; }
+#main.rep-lean .page-header > .head-end { flex: 1 1 0; min-width: min(100%, 260px); } #main .mis-head .head-end { flex: 0 1 auto; }
+#main .head-end :is(.chips, .mis-chips) { min-height: 0; margin: 0; gap: 4px 6px; } #main .head-end .inline-form { margin: 0; padding: 0; border: 0; background: none; } #main .head-end :is(.chips-count, .mis-count) { margin-inline: 2px; }
+#main.rep-lean .dt-scope-idle { display: none; }
+/* less air between the lines above the rows */
+#main.rep-lean .page-header { margin-bottom: 6px; min-height: 34px; }
+#main .mis-head { padding: 0 0 6px !important; } #main .mis-head-row { gap: 6px 14px; align-items: center; }
+#main .mis-work { margin-block-start: 0; } .mis-tip-q { margin-inline-start: 6px; vertical-align: -2px; font-weight: 400; }
+@media (min-width: 761px) {
+  /* the heading of a list, its search and its Columns button: one line */
+  #main.rep-lean :is(.mis-table, .card):has(> .dt-tools):has(> :is(.mis-table-head, .card-head)) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; }
+  #main.rep-lean :is(.mis-table, .card):has(> .dt-tools):has(> :is(.mis-table-head, .card-head)) > :is(div, p, nav, section, footer, button) { grid-column: 1 / -1; min-width: 0; }
+  #main.rep-lean .mis-table:has(> .dt-tools) > .mis-table-head.mis-table-head { display: contents; }
+  #main.rep-lean .mis-table:has(> .dt-tools) > .mis-table-head > h2 { grid-area: 1 / 1; margin: 0; padding-inline-start: 16px; } #main.rep-lean .mis-table:has(> .dt-tools) > .mis-table-head > .col-chooser { grid-area: 1 / 3; margin-inline-end: 12px; }
+  #main.rep-lean .card:has(> .dt-tools) > .card-head.card-head { grid-area: 1 / 1; margin: 0; padding-block: 0; }
+  #main.rep-lean :is(.mis-table, .card):has(> :is(.mis-table-head, .card-head)) > .dt-tools.dt-tools { grid-area: 1 / 2; padding-block: 6px; border: 0; }
+}
+/* 1 Jan, the user: "all the buttons in all the reports in the same format, size, everything the same style". The look of Preview, Print and Export */
+@media (min-width: 761px) {
+  #main.rx .report-share > button, #main.rx .report-share > .export-menu > .export-trigger { min-height: 30px; }
+  #main.rx :is(:is(.page-header .page-actions, .mis-head-actions, .xp-acts, .rep-extras, .gr-folds, .col-chooser) :is(.btn, .mis-btn), .fs-tabs button, .reg-views button, .rf-btn, .rf-side) { min-height: 32px; height: auto; padding: 4px 10px; gap: 5px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--text-2); font-size: 12.5px; font-weight: 600; line-height: 1.5; box-shadow: none; }
+  #main.rx :is(:is(.page-header .page-actions, .mis-head-actions, .xp-acts, .rep-extras, .gr-folds, .col-chooser) :is(.btn, .mis-btn), .fs-tabs button, .reg-views button, .rf-btn, .rf-side):hover:not(:disabled, .on, [aria-selected=true], [aria-pressed=true], [aria-current]) { background: var(--surface-3); color: var(--text); }
+  #main#main.rx :is(.fs-tabs button, .reg-views button):is(.on, [aria-selected=true], [aria-pressed=true], [aria-current]) { background: #111b32; color: #fff; border-color: transparent; }
+  #main#main.rx .rf-btn.rf-on { border-color: var(--teal); color: var(--teal); }
+  #main.rx :is(.page-header .page-actions, .mis-head-actions, .xp-acts, .rf-line) svg { width: 15px; height: 15px; }
+  #main.rep-lean .page-header .page-actions { gap: 6px; }
+  /* the boxes beside them, and the search of a list */
+  #main.rep-lean :is(.rf label:has(~ .rf-btn) :is(input, select), .dt-tools :is(input, select), .gr-tools input) { min-height: 32px; height: 32px; font-size: 13.5px; }
+  #main.rep-lean .rf > :is(.toolbar, .card, .mis-filters) { padding-block: 4px !important; } #main.rep-lean :is(.dt-tools, .gr-tools) { padding-block: 5px; }
+  #main.rep-lean .rf-line > .rf-side { margin-block: 5px 0; }
+  /* room for the rows: nearly the whole width of the window */
+  #main.rx { padding-inline: 16px; }
+  #main.rep-lean .card:has(> .card-head):has(> div > .dt-tools) { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; padding-block-start: 6px; }
+  #main.rep-lean .card:has(> .card-head) > div:has(> .dt-tools) { display: contents; }
+  #main.rep-lean .card:has(> div > .dt-tools) > .card-head.card-head { grid-area: 1 / 1; margin: 0; padding-block: 0; } #main.rep-lean .card:has(> .card-head) > div > .dt-tools { grid-area: 1 / 2; border: 0; }
+  #main.rep-lean .card:has(> .card-head):has(> div > .dt-tools) :is(.table-wrap, .pager, p) { grid-column: 1 / -1; min-width: 0; }
+}
+#main.rx .mis { margin: 0; padding: 0 0 20px; border-radius: 0; } #main.rx .mis .mis-work { margin-block-start: 0; gap: 12px; }
+@media (max-width: 760px) {
+  /* what stands beside the name is small on a phone, and a heading row of a group does not list its empty boxes */
+  #main.rep-lean .head-end, #main .mis-head .head-end { gap: 2px 6px; font-size: 12px; } #main .head-end :is(.chip, .mis-chip) { min-height: 26px; padding: 2px 8px; font-size: 12px; } #main .head-end :is(.chips-count, .mis-count, .link) { font-size: 12px; min-height: 26px; }
+  #main .head-end .inline-form { gap: 4px; align-items: center; font-size: 12.5px; } #main .head-end .inline-form > svg { display: none; }
+  #main.rep-lean .table-wrap tr:is(.row-hl, .group-row) > td:empty { display: none; }
+}
+/* on paper the chips are still said */
+@media print { #main.rep-lean .page-header:has(> .head-end > .chips) { display: block !important; } #main.rep-lean .page-header:has(> .head-end > .chips) > :is(div:not(.head-end)) { display: none !important; } .tip-note, .about-at { display: none !important; } }
+#main.rep-lean :is(.cashvat-bar, .mis-defs, .demo-note) { order: 75; margin-block-start: 12px; }
 #main.rep-lean :is(.kpis, .rv-kpi-wrap, .rx-viz > .rx-kpis, .mis-metrics, .gl-summary, .soa-head, .aging-strip) { order: 80; margin-block: 12px; }
 #main.rep-lean .soa-head { padding-block: 8px; } #main.rep-lean .soa-head b { font-size: 14px; }
 
@@ -42,6 +104,10 @@
 #main.rep-lean :is(.kpi-label, .rx-kpi-label, .mis-metric-label) { font-size: 13px; font-weight: 500; color: var(--text-2) !important; opacity: 1; }
 #main.rep-lean :is(.kpi-value, .rx-kpi-value, .mis-metric-value) { margin: 0; font-size: 14px !important; font-weight: 700; letter-spacing: 0; line-height: 1.4; animation: none; }
 #main.rep-lean :is(.kpi, .rx-kpi, .mis-metric):not(.kpi-red, .kpi-is-loss, .kpi-is-zero, .is-bad, .is-warn, .is-zero, .is-loss) :is(.kpi-value, .rx-kpi-value, .mis-metric-value) { color: var(--text) !important; }
+/* the cards are plain here, so a figure written in white for a coloured card would not be seen */
+#main.rep-lean :is(.kpi-red, .kpi-is-loss, .is-bad, .is-loss) :is(.kpi-value, .rx-kpi-value, .mis-metric-value) { color: var(--red) !important; }
+#main.rep-lean :is(.kpi-is-zero, .is-zero) :is(.kpi-value, .rx-kpi-value, .mis-metric-value) { color: var(--text-2) !important; }
+#main.rep-lean .is-warn :is(.kpi-value, .rx-kpi-value, .mis-metric-value) { color: var(--amber) !important; }
 #main.rep-lean :is(.kpi-sub, .rx-kpi-note, .mis-metric-note, .kpi-delta) { flex-basis: 100%; margin: 0; font-size: 12px; color: var(--muted) !important; opacity: 1 !important; }
 #main.rep-lean .rv-kpi-wrap > .rx-kpis { margin: 0; }
 

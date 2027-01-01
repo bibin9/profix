@@ -57,7 +57,7 @@ export function CancelledInvoicesPage() {
       <div className="card table-card" data-testid="ci-table"><DataTable tools caption="Cancelled Invoices" cols={cols} rows={rows} rowName={r => String(r.no)}
         onRowClick={r => { if (r._inv) openDrawer({ kind: 'invoice', id: String(r._inv) }) }}
         empty={gone.rows || gone.err ? <EmptyState title="No cancelled invoices">{t('No invoice was deleted or credited in full in this period.')}</EmptyState> : t('Loading…')} /></div>
-      <p className="small muted">{t('Click an invoice credited in full to open it. A deleted invoice is no longer in the books; its record is in Settings › Deleted Documents.')}</p>
+      <p className="small muted rep-about">{t('Click an invoice credited in full to open it. A deleted invoice is no longer in the books; its record is in Settings › Deleted Documents.')}</p>
     </div>
   )
 }

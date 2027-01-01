@@ -229,7 +229,7 @@ export function ExecutiveMis() {
     <MisPage className="mis-exec" testid="executive-mis">
       <ReportHead eyebrow="Executive MIS" title="Company performance" tone="teal"
         crumbs={<><button onClick={() => navigate({ module: 'reports', page: 'report-hub' })}>{t('Reports')}</button><span aria-hidden>›</span><span>{t('Executive MIS')}</span></>}
-        what={<>{t('Sales, margin, profit and expenses for the period from the general ledger, beside receivables, payables, cash and stock on the end date.')} <ScopeBadge /></>}
+        what={<>{t('Sales, margin, profit and expenses for the period from the general ledger, beside receivables, payables, cash and stock on the end date.')}</>} scope={<ScopeBadge />}
         actions={<>{exportBtn}
           <button className="mis-btn primary" onClick={() => navigate({ module: 'reports', page: 'profitability' })} data-testid="exec-open-profit">{t('Profitability & Margins')} <ArrowRight size={15} aria-hidden /></button></>} />
       <PrintBrand className="mis-print-brand">{idx.data.company.legalName} · TRN {idx.data.company.trn}<br />{t('Printed')} {fmtDate(today())}</PrintBrand>
@@ -238,7 +238,7 @@ export function ExecutiveMis() {
       </PeriodBar>
       <ActiveFilters chips={[{ k: 'p', label: `${fmtRange(p.from, p.to)}`, fixed: true }, { k: 'branch', label: `${t('Branch')}: ${branchName}`, fixed: branch === allBranch }, ...(cmp ? [{ k: 'c', label: `${t('Compared with')} ${fmtRange(cmp.from, cmp.to)}`, fixed: true }] : [])]}
         onRemove={() => setPrefs(o => ({ ...o, branch: allBranch, warehouse: 'all' }))} onReset={() => setPrefs(o => ({ ...o, branch: allBranch, warehouse: 'all' }))} />
-      {!posted && <Notice tone="warn" testid="exec-no-postings">{t('Nothing is posted in the ledger for this period and branch, so period figures show as not available rather than zero.')}</Notice>}
+      {!posted && <Notice tone="warn" testid="exec-no-postings" short="Nothing posted">{t('Nothing is posted in the ledger for this period and branch, so period figures show as not available rather than zero.')}</Notice>}
       {cmp && posted && !prevPosted && <Notice testid="exec-no-compare">{t('The comparison period has no postings, so no comparison is shown.')}</Notice>}
 
       <h2 className="mis-section">{t('Performance in the period')}</h2>
@@ -296,7 +296,7 @@ export function ExecutiveMis() {
             onPick={() => openMisView('category', { p: { ...p } })} />
         </ChartPanel>}
       </div>
-      {lineTotal.uncostedLines > 0 && <Notice>{lineTotal.uncostedLines} {t('invoice lines worth')} {money(lineTotal.uncostedNet)} {t('are not costed yet, so gross profit, gross margin and the branch margins leave them out. The ledger counts them in full, which is why gross profit (ledger) is higher.')}</Notice>}
+      {lineTotal.uncostedLines > 0 && <Notice short="Not all costed">{lineTotal.uncostedLines} {t('invoice lines worth')} {money(lineTotal.uncostedNet)} {t('are not costed yet, so gross profit, gross margin and the branch margins leave them out. The ledger counts them in full, which is why gross profit (ledger) is higher.')}</Notice>}
 
       <section className="mis-panel mis-exceptions" data-testid="exec-exceptions">
         <div className="mis-panel-head"><div><h2><AlertTriangle size={16} aria-hidden /> {t('Needs attention')}</h2><p className="mis-question">{t('Counted on the end date, or in the period for invoice lines.')}</p></div></div>

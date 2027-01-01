@@ -668,7 +668,7 @@ export const WORKFLOWS: Workflow[] = [
     intro: 'Smart alerts check your books every time you open PROfix Assist, with no AI and no cost, and list only what needs attention.',
     steps: [
       { title: 'See what needs attention', screen: 'reports:assist', clicks: [
-        { do: 'Open Reports › PROfix Assist, or click an alert in the Alerts bell.', see: 'Smart alerts list the worst first.' },
+        { do: 'Click an alert in the Alerts bell, or click Quick actions at the top and type Assist.', see: 'Smart alerts list the worst first.' },
         { do: 'Click a line to open the invoice, bill, item or customer in a side panel and act on it there.' },
       ] },
       { title: 'Tune the alerts', screen: 'settings:assist', clicks: [{ do: 'An administrator switches alerts on or off and changes their limits, then clicks Save.' }] },

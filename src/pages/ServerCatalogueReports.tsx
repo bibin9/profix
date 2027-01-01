@@ -3,6 +3,7 @@
 // click a group to see its items and an item to see the invoices, credit notes and stock behind its figures; a document
 // opens in its own panel on top. Figures come from the server (posted documents and the stock ledger) for the branches
 // the user works in. Each item is counted once and quantities are only added within one unit.
+import { HeadEnd } from '../components/HeadEnd'
 import { WrapSelect } from '../components/MasterSelect'
 import { t as tx, tCount } from '../lib/i18n'
 import { tAttr } from '../lib/i18n'
@@ -213,12 +214,12 @@ export function ServerCatalogueReportsPage() {
             {f.report === 'customers' && <Kpi label="Customers" value={String(t.customers ?? 0)} sub={`${r!.groups.length} customer and group rows`} tone="blue" icon={<Users size={18} />} testid="cr-kpi-customers" />}
           </div>}
 
-          <nav className="chips cr-trail" aria-label={tAttr('Drill-down')} data-testid="cr-trail">
+          <HeadEnd><nav className="chips cr-trail" aria-label={tAttr('Drill-down')} data-testid="cr-trail">
             <button type="button" className={cx('chip', level === 'groups' && 'on')} onClick={() => { setGroup(null); setSku(null) }} data-testid="cr-trail-all">{flat ? 'All items' : (f.report === 'customers' ? 'All customers' : ALL_LABEL[grouping])}</button>
             {group && <><ChevronRight size={14} aria-hidden /><button type="button" className={cx('chip', level === 'items' && 'on')} onClick={() => setSku(null)} data-testid="cr-trail-group">{group.customer ? `${group.customer} · ` : ''}{group.label}</button></>}
             {sku && <><ChevronRight size={14} aria-hidden /><span className="chip on" data-testid="cr-trail-item">{sku.name} ({sku.sku})</span></>}
             <span className="chips-count" data-testid="cr-count">{rep.busy ? 'Reading…' : level === 'groups' ? `${tCount(groupRows.length, 'group', 'groups')} · ${tCount(t?.items ?? 0, 'item', 'items')}` : level === 'items' ? tCount(itemRows.length, 'item', 'items') : ''}</span>
-          </nav>
+          </nav></HeadEnd>
           {rep.err && <p className="field-error" data-testid="cr-error">{rep.err}</p>}
 
           {level !== 'item' && <div className="card table-card" data-testid="cr-table">
@@ -246,7 +247,7 @@ export function ServerCatalogueReportsPage() {
             <Btn variant="link" onClick={() => setSku(null)} data-testid="cr-back-items">Back to {flat ? 'all items' : group?.label ?? 'the items'}</Btn>
           </div>}
 
-          {r && <div className="small muted cr-notes" data-testid="cr-notes">{r.notes.map(x => <p key={x}>{x}</p>)}</div>}
+          {r && <div className="small muted cr-notes" data-testid="cr-notes">{r.notes.map(x => <p key={x} className="rep-about">{x}</p>)}</div>}
         </section>
       </div>}
     </div>

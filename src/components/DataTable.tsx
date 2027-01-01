@@ -262,10 +262,10 @@ export function DataTable({ cols, rows, sort, onSort, groupBy, onRowClick, empty
   )
   return (
     <>{tools && <div className="dt-tools" data-testid="dt-tools">
-      <label className="list-search"><Search size={15} aria-hidden /><input value={q} onChange={e => setQ(e.target.value)} placeholder={t('Filter this list…')} aria-label={caption ? `${t('Filter')} ${t(caption)}` : t('Filter this list…')} data-testid="dt-search" /></label>
+      <label className="list-search"><Search size={15} aria-hidden /><input value={q} onChange={e => setQ(e.target.value)} placeholder={t('Filter this list…')} aria-label={caption ? `${t('Filter')} ${t(caption)}` : t('Filter this list…')} title={searchScope ? t('Search table only') : undefined} data-testid="dt-search" /></label>
       {dateCol && <select value={preset} onChange={e => pickPreset(e.target.value as DatePreset)} aria-label={t('Date range')} data-testid="dt-date">{DATE_PRESETS.map(p => <option key={p} value={p}>{t(p)}</option>)}</select>}
       {dateCol && preset === 'Custom' && <CustomDates from={own.from} to={own.to} onChange={(from, to) => setOwn({ from, to })} testid="dt-custom" />}
-      {searchScope ? <span className="muted small" data-testid="dt-scope" aria-live="polite">{narrowed ? `${tCount(sorted.length, 'matching row', 'matching rows')} ${t('of')} ${rows.length} · ${t('Search table only')}` : t('Search table only')}</span>
+      {searchScope ? <span className={cx('muted small', !narrowed && 'dt-scope-idle')} data-testid="dt-scope" aria-live="polite">{narrowed ? `${tCount(sorted.length, 'matching row', 'matching rows')} ${t('of')} ${rows.length} · ${t('Search table only')}` : t('Search table only')}</span>
         : (q || preset !== 'All dates') && <span className="muted small">{sorted.length} {t('of')} {rows.length}</span>}
     </div>}
     <div ref={wrapRef} className={cx('table-wrap', compact && 'compact', onRowClick && !groupBy && !phoneStack && 'dt-cardable', rowCards && 'dt-rowcards')}>

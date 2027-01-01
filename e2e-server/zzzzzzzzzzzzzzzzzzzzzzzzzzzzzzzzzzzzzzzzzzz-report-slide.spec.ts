@@ -54,7 +54,7 @@ for (const dev of Object.keys(DEVICES) as Dev[]) {
         await expect(btn).toHaveAttribute('aria-expanded', 'false')
         await expect(rest).toBeHidden()
         await expect(bar).toBeVisible()
-        // on a phone the dates fold away too, and the button says them (1 Jan, the bar at the bottom)
+        // on a phone the dates fold away too, and the button says them (1 Jan)
         await expect(dates).toHaveCount(phone ? 0 : had); if (phone && had) await expect(btn).toHaveAttribute('data-when', /\d{4}/)
         if (opened === 1) await shot(page, `slide-${dev}-${who}-${lang}-${hash.split('/').pop()}-away`)
         if (!phone) await expect(page.locator('.report table').first()).toBeVisible()

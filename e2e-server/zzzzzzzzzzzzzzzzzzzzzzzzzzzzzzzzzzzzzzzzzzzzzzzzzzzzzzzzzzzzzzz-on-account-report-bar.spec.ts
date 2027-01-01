@@ -1,3 +1,4 @@
+import { summaryView } from './register-view.ts'
 import { test, expect, type Browser, type Page } from '@playwright/test'
 
 /*
@@ -138,7 +139,7 @@ test('the sales register on its page: one row a document, "+2 more", no empty co
   const so = await deliveries(browser)
   await signIn(page, 'layla')
   await page.goto('/#/sales/register')
-  await page.getByTestId('reg-tab-all').click()
+  await page.getByTestId('reg-tab-all').click(); await summaryView(page)
   await expect(page.getByTestId('reg-table')).toContainText(so.docNo)
   await expect(page.getByTestId('reg-print')).toHaveCount(0) // one Print, in the bar
   await shot(page, 'desk-10-register-bar')
@@ -157,7 +158,7 @@ test('the sales register on its page: one row a document, "+2 more", no empty co
   await shot(page, 'desk-12-register-columns')
   await page.keyboard.press('Escape'); await page.keyboard.press('Escape')
   await expect(page.getByTestId('xp-preview-box')).toHaveCount(0)
-  await page.reload()
+  await page.reload(); await summaryView(page)
   await expect(page.getByTestId('reg-table')).toBeVisible({ timeout: 20_000 })
   await page.getByTestId('share-print').click()
   const html = await printed(page)

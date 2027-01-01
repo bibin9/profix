@@ -1,3 +1,4 @@
+import { summaryView } from './register-view.ts'
 import { test, expect, type Page } from '@playwright/test'
 import { seedGridDocs } from './grid-seed'
 import { completeTax } from './party-helpers'
@@ -27,7 +28,7 @@ for (const [route, bar, filter] of [['sales/cash-collection', 'cc-bar', 'cc-sale
     if (phone) await page.setViewportSize(PHONE)
     await signIn(page, 'layla'); await open(page, route)
     await expect(page.locator('.topbar')).toBeVisible() // 1 Jan: the menus stay, and with them the top bar's Branch
-    // on a phone the dates are behind the button too, in the bar at the bottom (1 Jan)
+    // on a phone the dates are behind the button too (1 Jan)
     if (phone) await expect(at(page, bar).locator('input[type=date]').first()).toBeHidden(); else await expect(at(page, bar).locator('input[type=date]').first()).toBeVisible()
     await expect(at(page, filter)).toBeHidden()
     await at(page, `${bar}-filters`).click(); await expect(at(page, filter)).toBeVisible(); await expect(at(page, bar).locator('input[type=date]').first()).toBeVisible(); await expect(at(page, 'rf-branch')).toHaveCount(0)
@@ -107,6 +108,10 @@ test('one cash sale part paid, one of a service in Sharjah and a receipt on acco
   await at(page, 'cc-bar-filters').click(); await at(page, 'branch-select').selectOption('BR-SHJ'); await expect(at(page, 'cc-kpi-all')).toContainText('157.50'); await expect(at(page, 'cc-rows')).not.toContainText(part.docNo)
   await at(page, 'branch-select').selectOption('all')
   await open(page, 'sales/register'); await at(page, 'reg-from').fill(day); await at(page, 'reg-to').fill(day)
+  // All opens by line too, and no receipt is left out of it; the receipts alone are a list of documents, with no choice
+  await at(page, 'reg-tab-all').click(); await expect(page.getByTestId('reg-lines').last()).toContainText('Customer receipt'); await shot(page, 'flow-sales-register-all')
+  await at(page, 'reg-tab-customer_receipt').click(); await expect(at(page, 'reg-table').locator('tbody tr').first()).toContainText(/\d/); await expect(at(page, 'reg-summary')).toHaveCount(0)
+  await at(page, 'reg-tab-main').click(); await summaryView(page)
   for (const n of [part.docNo, service.docNo]) await expect(page.locator('main')).toContainText(n)
   await expect(page.locator('main')).toContainText('262.50'); await shot(page, 'flow-sales-register')
 })

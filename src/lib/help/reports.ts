@@ -13,7 +13,7 @@ export const REPORT_KEYS: { key: string; label: string }[] = [
   { key: 'Esc', label: 'Close the side panel or this help' },
 ]
 
-const filters: Click = { do: 'The dates are in the bar at the bottom, which stays there while the rows scroll. Click Filters, beside the dates, for everything else you can narrow the report by. Click it again to close them.', see: 'The button shows how many are in use, such as Filters (2). They stay set while closed.' }
+const filters: Click = { do: 'The dates are in the row above the report. Click Filters, beside the dates, for the date slider and everything else you can narrow the report by. Click it again to close them.', see: 'The button shows how many are in use, such as Filters (2). They stay set while closed.' }
 const where: Click = { do: 'Under Filters, pick the branch and warehouse. The chips above the rows show everything applied: click × on a chip to remove it, or Clear all.' }
 export const chart = (title: string, what: string): Click => ({ do: `The ${title} chart shows ${what}. Click a bar or a slice of the Share of total donut to show only those rows in the table.`, see: 'A chip names the filter. Click the bar again, or × on the chip, to show every row.' })
 const heads: Click = { do: 'Point at a column heading with a dotted underline to read what it means. On a phone, press and hold the heading.' }
@@ -22,7 +22,7 @@ const save: ScreenHelp['steps'][number] = { title: 'Save, export or print', clic
   { do: 'Click Save view to keep these filters under a name; it appears in the Reports menu under Saved views.' },
   { do: 'Click Preview, above the page, to see the report on paper. Columns there leaves out the columns you do not need.', see: 'Each record is on one row. Empty columns are left out already, and a wide report turns the page sideways.' },
   { do: 'Click Print to print it, or Export and choose Excel, PDF, CSV or HTML.' },
-  { do: 'The rows start right under the filters. The totals, such as Net, VAT and Balance, are in one strip after the rows, and so are the charts.', see: 'Click the small i beside the name of the report to read what it shows.' },
+  { do: 'The rows start right under the filters. Click Show cards and charts, under the rows, for the totals in one strip and the charts. Hide cards and charts puts them away.', see: 'Move the mouse over the small i beside the name of the report to read what it shows. On a phone, tap it.' },
   { do: 'Click Full screen, above the report, to give it the whole display.', see: 'Until then the menus, and the bar with Preview, Print and Export, stay in view while you scroll. Press Esc to leave full screen.' },
 ] }
 export const rep = (purpose: string, read: Click[], o: Partial<ScreenHelp> = {}): ScreenHelp =>

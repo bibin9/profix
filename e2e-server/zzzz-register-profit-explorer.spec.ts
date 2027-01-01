@@ -1,3 +1,4 @@
+import { summaryView } from './register-view.ts'
 import { test, expect, type Page } from '@playwright/test'
 import { forgetBranches } from './branch-memory'
 import { post, ready, signIn, uniq, type Row } from './acceptance-helpers'
@@ -45,7 +46,7 @@ test('owner: a sales report in Report Explorer leads to its profit on the same p
 })
 
 test('owner: the Sales Register shows the profit itself, so it has no button', async ({ page }) => {
-  await signIn(page, 'layla'); await xp(page, REG); await expect(page.getByTestId('reg-table').locator('thead')).toContainText('Gross profit'); await expect(btn(page)).toHaveCount(0)
+  await signIn(page, 'layla'); await xp(page, REG); await expect(page.getByTestId('reg-lines').last().locator('thead')).toContainText('Gross profit'); await summaryView(page); await expect(page.getByTestId('reg-table').locator('thead')).toContainText('Gross profit'); await expect(btn(page)).toHaveCount(0)
   await page.getByTestId('reg-tab-all').click(); await expect(page.getByTestId('reg-kpi-profit')).toHaveCount(0); await expect(btn(page)).toHaveCount(0)
 })
 

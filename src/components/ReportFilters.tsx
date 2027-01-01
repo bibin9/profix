@@ -1,8 +1,8 @@
 /* 31 Dec, the clients' ask: a report opens with only its dates at the top, and a Filters button beside them. The button
    opens everything else the report can be narrowed by, on the line below, and closes it again; what was set stays set, and
    the button says how many are in use. One piece for every report, on a desktop and a phone.
-   1 Jan, the user (as in NetSuite): this bar is docked at the bottom of the window, so it stays in reach while the rows scroll,
-   and its filters open upwards. On a phone it is one Filters button, with the dates on it, above the quick tabs (FilterDock.tsx).
+   1 Jan, the user: one slim row at the top, right above the rows, each name beside its box. The date slider opens with the
+   filters. On a phone the row is one Filters button, with the dates on it.
 
    <ReportFilters testid="reg-bar"><div className="toolbar slim">…dates… <FiltersBtn /> …everything else…</div></ReportFilters> */
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
@@ -13,7 +13,6 @@ import { useApp } from '../lib/store'
 import { reportsStartOpen, useFullView } from './FullView'
 import { useSlide, type Slide } from './Slide'
 import { useExplorerHost } from '../reports/explorer/host'
-import { useDock } from './FilterDock'
 import { fmtDate } from '../lib/util'
 
 interface Bar { open: boolean; toggle: () => void; n: number; any: boolean; /** the dates of the report, said on a phone's button */ when: string; testid: string }
@@ -28,7 +27,7 @@ export function countSet(els: Element[]) {
     if (own !== null) { n += Number(own) || 0; return }
     if (el instanceof HTMLSelectElement) { if (el.options.length && el.value !== (el.dataset.dflt ?? el.options[0]!.value)) n++; return }
     if (el instanceof HTMLInputElement) { if (!['checkbox', 'radio', 'date'].includes(el.type) && el.value.trim() !== (el.dataset.dflt ?? '')) n++; return }
-    if (el.classList.contains('seg')) { const at = [...el.children].findIndex(b => b.getAttribute('aria-selected') === 'true' || b.getAttribute('aria-pressed') === 'true'); if (at > 0) n++; return }
+    if (el.classList.contains('seg')) { const at = [...el.children].findIndex(b => b.getAttribute('aria-selected') === 'true' || b.getAttribute('aria-pressed') === 'true'); if (at > -1 && at !== Number((el as HTMLElement).dataset.dflt ?? 0)) n++; return }
     for (const c of el.children) look(c)
   }
   els.forEach(look)
@@ -47,10 +46,9 @@ export function ReportFilters({ testid, count, side, sideLabel = 'Reports', side
     const rest: Element[] = []
     for (let e = btn.nextElementSibling; e; e = e.nextElementSibling) if (!e.matches('.rf-break, .toolbar-spacer')) rest.push(e)
     const days = [...box.current!.querySelectorAll<HTMLInputElement>('input[type=date]')].filter(e => !rest.some(r => r.contains(e))).slice(0, 2).map(e => e.value).filter(Boolean).map(v => fmtDate(v))
-    const next = { n: countSet(rest), any: rest.length > 0, when: days.join(' – ') }
+    const next = { n: countSet(rest), any: rest.length > 0 || !!box.current!.querySelector('.date-slicer'), when: days.join(' – ') }
     setSeen(s => s.n === next.n && s.any === next.any && s.when === next.when ? s : next)
   }
-  const at = useDock()
   // the boxes are read after every change of the page, and after a change inside the bar the page does not redraw for
   useLayoutEffect(read)
   useEffect(() => {
@@ -58,9 +56,9 @@ export function ReportFilters({ testid, count, side, sideLabel = 'Reports', side
     const seen = new MutationObserver(read); seen.observe(el, { childList: true, subtree: true })
     return () => seen.disconnect()
   }, [])
-  return <BarCtx.Provider value={{ open, toggle: () => setOpen(o => !o), n: count ?? seen.n, any: seen.any, when: seen.when, testid }}><div className="rf-dock-at" ref={at}><div className="rf-line rf-dock">
+  return <BarCtx.Provider value={{ open, toggle: () => setOpen(o => !o), n: count ?? seen.n, any: seen.any, when: seen.when, testid }}><div className="rf-line">
     {side?.off && <button type="button" className="btn btn-default btn-sm rf-side" aria-expanded={false} onClick={() => side.slide(false)} title={t('Show the list')} data-testid={`${sideTestid}-open`}><Menu size={16} aria-hidden /> {t(sideLabel)}</button>}
-    <div className={cx('rf', open && 'rf-open')} ref={box} data-testid={testid}>{children}</div></div></div>
+    <div className={cx('rf', open && 'rf-open')} ref={box} data-testid={testid}>{children}</div></div>
   </BarCtx.Provider>
 }
 

@@ -1,3 +1,4 @@
+import { summaryView } from './register-view.ts'
 import { test, expect, type Page } from '@playwright/test'
 import { forgetBranches } from './branch-memory'
 import { addItem } from './add-item'
@@ -228,7 +229,7 @@ test('finance: payables ageing with drill-down to the bills, and the due and ove
 
 test('finance: purchase register, summary and by line, with gross, discounts, net, VAT and the ledger check', async ({ page }) => {
   await signIn(page, 'arjun')
-  await page.goto('/#/finance/purchase-register')
+  await page.goto('/#/finance/purchase-register'); await summaryView(page)
   await expect(page.getByTestId('preg-table')).toContainText('NSW-INV-BRD-1')
   await expect(page.getByTestId('preg-control')).toContainText('difference AED 0.00')
   await page.getByTestId('preg-invoice').fill('brd-1')
@@ -242,7 +243,7 @@ test('finance: purchase register, summary and by line, with gross, discounts, ne
 
 test('warehouse, Sharjah: goods receipt register shows both orders on one receipt, billed and still to bill, and agrees with the stock ledger', async ({ page }) => {
   await signIn(page, 'yousuf')
-  await page.goto('/#/procurement/grn-register')
+  await page.goto('/#/procurement/grn-register'); await summaryView(page)
   await expect(page.getByTestId('greg-table')).toContainText('NSW-DN-MULTI')
   await expect(page.getByTestId('greg-table')).toContainText(`${po2.docNo}`)
   await expect(page.getByTestId('grn-register')).toContainText('Agrees')

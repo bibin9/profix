@@ -12,9 +12,10 @@ test('Sales Reports: pick a report, Summary and Detailed, filter, export to Exce
   await page.getByTestId('sr-from').fill('')
   await page.getByTestId('sr-salesman-item').check()
   const table = page.getByTestId('sr-table')
+  await page.getByTestId('gr-show').selectOption('sum') // a report opens by line since 1 Jan
   await expect(table.locator('tbody tr.row-hl').first()).toContainText('total')
   await shot(page, `190-sales-reports-summary-${info.project.name}`)
-  await page.getByTestId('sr-detailed').check()
+  await page.getByTestId('gr-show').selectOption('line') // since 1 Jan Summary and Detailed are in the Show box
   await expect(table.locator('tbody tr').first()).toContainText('Salesman:')
   await page.getByTestId('sr-code').selectOption('POS')
   await expect(page.getByTestId('sr-count')).toContainText('line')
@@ -67,7 +68,8 @@ test('Masters are grouped as Accounts, Inventory, HR & Payroll and CRM, opening 
   await expect(page.getByTestId('rmenu-start').getByRole('button')).toHaveCount(3)
   await expect(page.locator('.tn-menu [data-testid^="rarea-"]')).toHaveCount(7)
   const rows = page.locator('.tn-menu .tn-grid .tn-page')
-  await expect(rows.first()).toContainText('Report Library')
+  await expect(rows.first()).toContainText('Sales Reports') // the three main reports lead Overview (1 Jan)
+  await expect(page.locator('.tn-menu .tn-grid')).toContainText('Report Library')
   await shot(page, `193-reports-menu-${info.project.name}`)
   await page.getByTestId('rarea-sales').click()
   await expect(page.getByTestId('rmore-sales')).toBeVisible()

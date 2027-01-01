@@ -1,3 +1,4 @@
+import { summaryView } from './register-view.ts'
 import { test, expect, type Page } from '@playwright/test'
 
 /* One document made from several sources (15 Dec): a bill over several purchase orders, a goods receipt over several orders,
@@ -102,10 +103,10 @@ test('purchase (owner): a bill over two orders is one row naming both, and every
   await expect(page.getByRole('columnheader', { name: 'Items' })).toHaveCount(0)
   await shot(page, 'ms-07-purchase-returns-no-lines')
   // the registers: one row each, both orders named
-  await fresh(page, '/#/finance/purchase-register')
+  await fresh(page, '/#/finance/purchase-register'); await summaryView(page) // one row a document
   await expect(row(page, s.bill.docNo)).toHaveCount(1); await expect(row(page, s.bill.docNo)).toContainText(`${s.p1.docNo}, ${s.p2.docNo}`)
   await shot(page, 'ms-08-purchase-register-one-row')
-  await fresh(page, '/#/procurement/grn-register')
+  await fresh(page, '/#/procurement/grn-register'); await summaryView(page) // one row a document
   await expect(row(page, s.grn.docNo)).toHaveCount(1); await expect(row(page, s.grn.docNo)).toContainText(`${s.p1.docNo}, ${s.p2.docNo}`)
   await shot(page, 'ms-09-grn-register-one-row')
   await fresh(page, '/#/finance/payables-ageing'); await shot(page, 'ms-10-payables-ageing')

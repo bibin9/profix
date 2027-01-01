@@ -1,5 +1,5 @@
 /* 1 Jan: the grouped sales and purchase reports (groupRows.ts) on the screen. Three pieces a report page puts together:
-   useGrouped holds the choices, GroupedFields and GroupedNarrow are its boxes in the filter bar at the bottom, and GroupedTable
+   useGrouped holds the choices, GroupedFields and GroupedNarrow are its boxes in the row of filters, and GroupedTable
    is the report: groups with + and −, a total for each, the amounts side by side, and every figure opening to its documents. */
 import { useMemo, useState, type ReactNode } from 'react'
 import { ChevronsDownUp, ChevronsUpDown, Minus, Plus } from 'lucide-react'
@@ -12,14 +12,14 @@ import { downloadBytes, writeSheet, type XCell } from '../../lib/xlsx'
 import { useApp } from '../../lib/store'
 import type { Row, Source } from '../reportBuilder'
 import { DrillPanel, soleDoc, type Drill } from '../DrillPanel'
-import { SPLITS, choices, dimLabel, dimsOf, margin, measure, narrow, rowsOf, splitCols, splitNet, type Dim, type Fact, type Layout, type Narrow, type OutRow, type Show, type Side, type Sort, type SortKey, type Split } from './groupRows'
+import { SPLITS, choices, dimLabel, dimsOf, margin, measure, narrow, rowsOf, splitCols, splitNet, type Dim, type Fact, type Layout, type Narrow, type OutRow, type Show, type Side, type Sort, type SortKey, type Split, type Pick1 } from './groupRows'
 import './grouped.css'
 
 export type Grouped = ReturnType<typeof useGrouped>
 /** The choices of one grouped report. `put` starts another report on its own layout. */
-export function useGrouped(side: Side, start: Layout) {
+export function useGrouped(side: Side, start: Layout, startF: Narrow = {}) {
   const [layout, setLayout] = useState<Layout>(start)
-  const [f, setF] = useState<Narrow>({})
+  const [f, setF] = useState<Narrow>(startF)
   const [sort, setSort] = useState<Sort | null>(null)
   const [opened, setOpened] = useState<Record<string, boolean>>({}), [all, setAll] = useState<boolean | null>(null)
   const fold = () => { setOpened({}); setAll(null) }
@@ -27,7 +27,7 @@ export function useGrouped(side: Side, start: Layout) {
     side, layout, f, sort, opened, all,
     /** another way to group or split: the rows start folded as that layout starts */
     lay: (p: Partial<Layout>) => { setLayout(l => { const n = { ...l, ...p }; return n.then === n.by ? { ...n, then: '' } : n }); setSort(null); fold() },
-    set: (p: Partial<Narrow>) => setF(x => ({ ...x, ...p })), clear: () => setF({}),
+    set: (p: Partial<Narrow>) => setF(x => ({ ...x, ...p })), /** `f`: what the report starts narrowed by */ clear: (f: Narrow = {}) => setF(f),
     put: (l: Layout) => { setLayout(l); setSort(null); fold() },
     sortBy: (key: SortKey) => setSort(s => s?.key === key ? (s.dir === 'desc' ? { key, dir: 'asc' } : null) : { key, dir: key === 'name' ? 'asc' : 'desc' }),
     toggle: (id: string, open: boolean) => setOpened(o => ({ ...o, [id]: open })), openAll: (v: boolean) => { setOpened({}); setAll(v) },
@@ -49,12 +49,12 @@ export function GroupedFields({ g }: { g: Grouped }) {
   </>
 }
 /** What the report is narrowed by, behind the Filters button. `facts` are the lines before these choices. */
-export function GroupedNarrow({ g, facts, dims }: { g: Grouped; facts: readonly Fact[]; dims: readonly Exclude<Dim, 'month' | 'quarter' | 'year'>[] }) {
+export function GroupedNarrow({ g, facts, dims, returns = '' }: { g: Grouped; /** what the report does with returns unless told otherwise */ returns?: '' | 'out'; facts: readonly Fact[]; dims: readonly Pick1[] }) {
   const lists = useMemo(() => dims.map(d => [d, choices(facts, d)] as const), [facts, dims, getLang()]) // eslint-disable-line react-hooks/exhaustive-deps
   return <>
     {lists.map(([d, list]) => <Box key={d} label={dimLabel(g.side, d)}>
       <select value={g.f[d] ?? ''} onChange={e => g.set({ [d]: e.target.value })} data-testid={`gr-f-${d}`}><option value="">{t('All')}</option>{list.map(([k, n]) => <option key={k} value={k}>{n}</option>)}{g.f[d] && !list.some(x => x[0] === g.f[d]) && <option value={g.f[d]}>{g.f[d]}</option>}</select></Box>)}
-    <Box label="Returns"><select value={g.f.returns ?? ''} onChange={e => g.set({ returns: e.target.value as Narrow['returns'] })} data-testid="gr-f-returns"><option value="">{t('Include')}</option><option value="out">{t('Leave out')}</option><option value="only">{t('Only returns')}</option></select></Box>
+    <Box label="Returns"><select value={g.f.returns ?? ''} data-dflt={returns} onChange={e => g.set({ returns: e.target.value as Narrow['returns'] })} data-testid="gr-f-returns"><option value="">{t('Include')}</option><option value="out">{t('Leave out')}</option><option value="only">{t('Only returns')}</option></select></Box>
   </>
 }
 

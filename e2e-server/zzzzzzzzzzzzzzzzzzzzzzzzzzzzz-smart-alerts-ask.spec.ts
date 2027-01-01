@@ -3,7 +3,7 @@ import { test, expect, type Page } from '@playwright/test'
 import http from 'node:http'
 
 /* Smart alerts (phase 1, free, no AI) and AI Ask (phase 2, paid add-on, off by default), 15 Dec.
-   - Reports › PROfix Assist: Smart alerts for the user's role and branches; a line opens a side panel; Open the report
+   - PROfix Assist: Smart alerts for the user's role and branches; a line opens a side panel; Open the report
      only when the user can open it; the Alerts bell lists the new kinds and brings you to the card.
    - Settings › Smart Alerts & AI Ask (once in the menu): Save shows only after a change; On stays off until a key exists;
      the key is never shown again; the monthly cap stops questions.
@@ -71,7 +71,10 @@ test('setup (owner): an invoice 100 days overdue (Dubai), one sold below cost (D
   const qStart = (() => { const t = today(); const m = Math.floor((Number(t.slice(5, 7)) - 1) / 3) * 3 + 1; return `${t.slice(0, 4)}-${String(m).padStart(2, '0')}-01` })()
   const oldDate = daysAgo(100) < qStart ? qStart : daysAgo(100)
   const late = await post(page, '/customers', { name: `Smart Alerts Late Payer ${RUN}`, tradeLicenceExpiry: '2099-06-30', city: 'Dubai', country: 'AE', vatTreatment: 'standard', creditDays: 0 })
-  S.old = await post(page, '/sales-invoices', { customerId: late.id, wh: 'WH-DXB-MAIN', date: oldDate, lines: [{ sku: 'LED-12', qty: 2, unitPrice: '60' }], deliver: true })
+  // on the first day of a quarter nothing of this quarter is overdue yet: 100 days ago is tried first, and this quarter only where the books are locked
+  const old = (date: string) => ({ customerId: late.id, wh: 'WH-DXB-MAIN', date, lines: [{ sku: 'LED-12', qty: 2, unitPrice: '60' }], deliver: true })
+  const tried = oldDate === today() ? await page.request.post('/api/sales-invoices', { data: old(daysAgo(100)) }) : null
+  S.old = tried?.ok() ? await tried.json() : await post(page, '/sales-invoices', old(oldDate))
   S.low = await post(page, '/sales-invoices', { customerId: 'c1', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: 3, unitPrice: '1' }], deliver: true })
   // a second customer, so the sales answer has more than one bar to draw
   S.c2 = await post(page, '/sales-invoices', { customerId: 'c2', wh: 'WH-DXB-MAIN', lines: [{ sku: 'LED-12', qty: 4, unitPrice: '60' }], deliver: true })

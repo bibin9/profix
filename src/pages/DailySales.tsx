@@ -56,7 +56,7 @@ export function DailySalesPage() {
           { key: 'total', label: 'Total sales', type: 'aed', total: true }, { key: 'collected', label: 'Collected', type: 'aed', total: true },
         ]} rows={r.bySalesman.map(s => ({ _id: s.salesmanId || '-', name: s.salesman || t(NO.salesman), invoices: s.invoices, cash: s.cash, credit: s.credit, total: s.total, collected: s.collected }))}
           empty="No sales or collections on these dates." /></div>
-        <p className="small muted">{t('Collected: money received on these dates against the salesman\'s invoices (of any date). Money not set against an invoice shows as No salesman.')}</p>
+        <p className="small muted rep-about">{t('Collected: money received on these dates against the salesman\'s invoices (of any date). Money not set against an invoice shows as No salesman.')}</p>
       </Section>
 
       <Section title="Sales">

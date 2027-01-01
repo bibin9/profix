@@ -1,3 +1,4 @@
+import { summaryView } from './register-view.ts'
 import { test, expect, type Page } from '@playwright/test'
 import { forgetBranches } from './branch-memory'
 import { get, post, ready, signIn, uniq, type Row } from './acceptance-helpers'
@@ -43,7 +44,8 @@ test('set up: 10 sold and part returned, an order not invoiced, a service, 20 bo
 
 test('owner: the Sales Register opens on invoices and returns; All lists the rest and each type; the menu opens the usual view again', async ({ page }) => {
   await signIn(page, 'layla'); await at(page, 'sales/register')
-  await expect(page.getByTestId('reg-tab-main')).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByTestId('reg-lines').last()).toContainText('RV-') // by line first (1 Jan)
+  await summaryView(page); await expect(page.getByTestId('reg-tab-main')).toHaveAttribute('aria-selected', 'true')
   expect(await pills(page, 'sales')).toEqual(['Sales invoices and returns', 'All'])
   await expect(table(page)).toContainText(inv.docNo); await expect(table(page)).toContainText(crn.docNo)
   expect(await table(page).locator('tbody').getByTestId('reg-doc-link').allInnerTexts()).not.toContain(so.docNo)
@@ -70,7 +72,7 @@ test('owner: the Sales Register opens on invoices and returns; All lists the res
 })
 
 test('owner: the Purchase Register opens on bills and returns; All, each type and the old addresses still work', async ({ page }) => {
-  await signIn(page, 'layla'); await at(page, 'procurement/register')
+  await signIn(page, 'layla'); await at(page, 'procurement/register'); await summaryView(page)
   expect(await pills(page, 'purchase')).toEqual(['Purchase bills and returns', 'All'])
   await expect(page.getByTestId('sales-profit')).toHaveCount(0)
   await expect(table(page)).toContainText(bill.docNo); await expect(table(page)).toContainText(prn.docNo)
@@ -104,7 +106,7 @@ test('owner: Sales Profitability splits four ways, and the other sales reports o
 
 for (const [who, main, purchase] of [['arjun', true, true], ['aisha', true, false], ['yousuf', false, true]] as const) {
   test(`${who}: the register opens on what this role may see, and profit shows only with cost`, async ({ page }) => {
-    await signIn(page, who); await at(page, 'sales/register')
+    await signIn(page, who); await at(page, 'sales/register'); await summaryView(page)
     await expect(page.getByTestId('sales-register')).toHaveAttribute('data-tab', main ? 'main' : 'all')
     await expect(page.getByTestId('reg-tab-main')).toHaveCount(main ? 1 : 0)
     await expect(table(page)).toBeVisible()
@@ -118,6 +120,6 @@ test('mariam (HR) has neither register; Arabic', async ({ page }) => {
   await signIn(page, 'mariam'); await at(page, 'sales/register'); await expect(page.getByTestId('sales-reg-tabs')).toHaveCount(0)
   await signIn(page, 'layla')
   await page.evaluate(() => { const v = JSON.parse(localStorage.getItem('qanat.prefs') || '{}'); v.lang = 'ar'; localStorage.setItem('qanat.prefs', JSON.stringify(v)) })
-  await at(page, 'sales/register'); await expect(page.getByTestId('reg-tab-main')).toHaveText('فواتير المبيعات والمرتجعات'); await expect(table(page)).toContainText('إجمالي الربح')
+  await at(page, 'sales/register'); await expect(page.getByTestId('reg-tab-main')).toHaveText('فواتير المبيعات والمرتجعات'); await summaryView(page); await expect(table(page)).toContainText('إجمالي الربح')
   await pic(page, '11-arabic')
 })

@@ -7,6 +7,7 @@ import { useApp } from '../lib/store'
 import { t, tf } from '../lib/i18n'
 import { vatTransactionsOnServer, type VatTxn } from '../lib/server'
 import { useOnReportBar, usePageExport } from '../lib/exportActions'
+import { FiltersBtn, ReportFilters } from '../components/ReportFilters'
 import { DateSlicer } from '../components/DateSlicer'
 import { DataTable, toCsv, type Col, type Row } from '../components/DataTable'
 import { EmptyState, PageHeader } from '../components/ui'
@@ -64,22 +65,23 @@ export function VatTransactionsPage() {
   return (
     <div className="report" data-testid="vat-transactions">
       <PageHeader title="VAT Transaction Details" subtitle={<span className="muted">{t('Every document in the VAT figures of the period. The totals are the same as the VAT 201 return.')}</span>} actions={exportBtn} />
-      <div className="toolbar slim">
+      <ReportFilters testid="vt-bar"><div className="toolbar slim">
+        {!got.err && <div className="seg" role="tablist" aria-label={t('VAT lists')}>{TABS.map(([id, l]) => <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)} data-testid={`vt-tab-${id}`}>{t(l)}</button>)}</div>}
         <label className="tf"><span>{t('From')}</span><input type="date" value={from} max={to} onChange={e => setFrom(e.target.value || from)} data-testid="vt-from" /></label>
         <label className="tf"><span>{t('To')}</span><input type="date" value={to} min={from} onChange={e => setTo(e.target.value || to)} data-testid="vt-to" /></label>
-        <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a || from); setTo(b || to) }} />
-      </div>
+        <DateSlicer from={from} to={to} onChange={(a, b) => { setFrom(a || from); setTo(b || to) }} /><FiltersBtn />
+        
+      </div></ReportFilters>
       {got.err && <p className="field-error" role="alert" data-testid="vt-error">{got.err}</p>}
       {got.rows && <div className="kpis kpis-3">
         <Kpi label="Output VAT" value={fmtAEDShort(sum(out, 'vat'))} sub={tf('On {n}', { n: fmtAED(sum(out, 'amount')) })} icon={<ArrowUpRight size={18} />} />
         <Kpi label="Input VAT" value={fmtAEDShort(sum(inp, 'vat'))} sub={tf('On {n}', { n: fmtAED(sum(inp, 'amount')) })} icon={<ArrowDownLeft size={18} />} />
         <Kpi label={due < 0 ? 'VAT to claim back' : 'VAT to pay'} value={fmtAEDShort(Math.abs(due))} sub={fmtRange(from, to)} tone={due > 0 ? 'amber' : 'green'} icon={<Scale size={18} />} />
       </div>}
-      {!got.err && <div className="toolbar slim vt-tabs"><div className="seg" role="tablist" aria-label={t('VAT lists')}>{TABS.map(([id, l]) => <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)} data-testid={`vt-tab-${id}`}>{t(l)}</button>)}</div></div>}
       {!got.err && <div className="card table-card" data-testid="vt-table"><DataTable key={tab} tools={tab !== 'summary'} caption={label} cols={cols} rows={rows} rowName={r => String(r.no ?? r.what)}
         onRowClick={r => { if (r._tab) setTab(r._tab as Tab); else { const o = vatDocOpens(r._txn as VatTxn); if (o) openDrawer(o) } }}
         empty={got.rows ? <EmptyState title="No VAT documents">{t('Nothing with VAT in this period. Widen the dates.')}</EmptyState> : t('Loading…')} /></div>}
-      {rows.length > 0 && <p className="small muted">{t(tab === 'summary' ? 'Click a line to see its documents.' : 'Click a line to open the document.')}</p>}
+      {rows.length > 0 && <p className="small muted rep-about">{t(tab === 'summary' ? 'Click a line to see its documents.' : 'Click a line to open the document.')}</p>}
     </div>
   )
 }

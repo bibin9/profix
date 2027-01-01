@@ -1,9 +1,9 @@
-/** Arabic for the filter bar at the bottom, the grouped sales and purchase reports and the split statements (1 Jan). */
+/** Arabic for the filter bar above the rows, the grouped sales and purchase reports and the split statements (1 Jan). */
 export const JAN1_AR: Record<string, string> = {
   'Sales by Customer Summary': 'ملخص المبيعات حسب العميل', 'Each customer with their type, department and country, and the net sales of every year side by side.': 'كل عميل مع نوعه وقسمه وبلده، وصافي مبيعات كل سنة جنباً إلى جنب.',
   'Purchase Reports': 'تقارير المشتريات', 'Purchases by supplier, item and buyer, with totals for each group.': 'المشتريات حسب المورّد والصنف والمشتري، مع إجمالي لكل مجموعة.',
   'Purchases by supplier, item and buyer, grouped with a total for each, and split by month, quarter, year or branch. Supplier bills less purchase returns.': 'المشتريات حسب المورّد والصنف والمشتري، مجمّعة مع إجمالي لكل منها، ومقسّمة حسب الشهر أو الربع أو السنة أو الفرع. فواتير المورّدين ناقص مرتجعات المشتريات.',
-  'Every purchase report in one place, from supplier bills less purchase returns. Pick one, then group it, split it into columns and filter it in the bar at the bottom.': 'كل تقارير المشتريات في مكان واحد، من فواتير المورّدين ناقص مرتجعات المشتريات. اختر تقريراً، ثم جمّعه وقسّمه إلى أعمدة وصفّه من الشريط بالأسفل.',
+  'Every purchase report in one place, from supplier bills less purchase returns. Pick one, then group it, split it into columns and filter it in the row above the report.': 'كل تقارير المشتريات في مكان واحد، من فواتير المورّدين ناقص مرتجعات المشتريات. اختر تقريراً، ثم جمّعه وقسّمه إلى أعمدة وصفّه من السطر أعلى التقرير.',
   'Purchase returns are taken off. The buyer is the person who made the purchase order, or who entered the bill when there was none. Opening balances are not purchases and are left out.': 'تُخصم مرتجعات المشتريات. المشتري هو من أنشأ أمر الشراء، أو من أدخل الفاتورة إن لم يوجد أمر. الأرصدة الافتتاحية ليست مشتريات ولا تدخل هنا.',
   'Supplier Wise': 'حسب المورّد', 'Purchases per supplier.': 'المشتريات لكل مورّد.', 'Purchases by Supplier Summary': 'ملخص المشتريات حسب المورّد',
   'Each supplier with their category and country, and the net purchases of every year side by side.': 'كل مورّد مع فئته وبلده، وصافي مشتريات كل سنة جنباً إلى جنب.',
@@ -20,6 +20,14 @@ export const JAN1_AR: Record<string, string> = {
   'Debits less credits': 'المدين ناقص الدائن', 'Cash and bank at the start': 'النقد والبنك في البداية', 'Cash and bank at the end': 'النقد والبنك في النهاية',
   'Your role does not see supplier bills.': 'دورك لا يرى فواتير المورّدين.',
   'e.g. Projects': 'مثلاً: المشاريع',
-  'The dates are in the bar at the bottom, which stays there while the rows scroll. Click Filters, beside the dates, for everything else you can narrow the report by. Click it again to close them.': 'التواريخ في الشريط بالأسفل، ويبقى ظاهراً أثناء تمرير الصفوف. اضغط عوامل التصفية بجانب التواريخ لكل ما يمكن تضييق التقرير به. اضغطها مرة أخرى لإغلاقها.',
+  'The dates are in the row above the report. Click Filters, beside the dates, for the date slider and everything else you can narrow the report by. Click it again to close them.': 'التواريخ في السطر أعلى التقرير. اضغط عوامل التصفية بجانب التواريخ لشريط التواريخ ولكل ما يمكن تضييق التقرير به. اضغطها مرة أخرى لإغلاقها.',
   'Under Filters, pick the branch and warehouse. The chips above the rows show everything applied: click × on a chip to remove it, or Clear all.': 'اختر الفرع والمستودع ضمن عوامل التصفية. تعرض الشارات أعلى الصفوف كل ما تم تطبيقه: انقر × على شارة لإزالتها، أو مسح الكل.',
+  'Clear': 'مسح', 'Previous year': 'السنة السابقة', 'Next year': 'السنة التالية',
+  'Item department': 'قسم الصنف', 'Customer area': 'منطقة العميل', 'Transaction mode': 'طريقة الدفع', 'Cash + card': 'نقد وبطاقة', 'Credit card': 'بطاقة ائتمان',
+  'Every sales report in one place. Pick one, then group it, split it into columns and filter it.': 'كل تقارير المبيعات في مكان واحد. اختر تقريراً، ثم جمّعه وقسّمه إلى أعمدة وصفّه.',
+  'Show cards and charts': 'إظهار البطاقات والرسوم', 'Hide cards and charts': 'إخفاء البطاقات والرسوم', 'Show cards': 'إظهار البطاقات', 'Hide cards': 'إخفاء البطاقات', 'Scenario only': 'سيناريو فقط', 'Nothing posted': 'لا قيود مرحّلة', 'Not all costed': 'التكلفة غير مكتملة',
+  'The rows start right under the filters. Click Show cards and charts, under the rows, for the totals in one strip and the charts. Hide cards and charts puts them away.': 'تبدأ الصفوف مباشرة تحت عوامل التصفية. انقر إظهار البطاقات والرسوم أسفل الصفوف لرؤية الإجماليات في شريط واحد والرسوم. ويخفيها إخفاء البطاقات والرسوم.',
+  'Move the mouse over the small i beside the name of the report to read what it shows. On a phone, tap it.': 'مرّر الفأرة فوق الحرف i الصغير بجانب اسم التقرير لقراءة ما يعرضه. وعلى الهاتف انقر عليه.',
+  'Click an alert in the Alerts bell, or click Quick actions at the top and type Assist.': 'انقر تنبيهاً في جرس التنبيهات، أو انقر إجراءات سريعة بالأعلى واكتب Assist.',
+  'The main reports, the library of every report, company insights and your own reports.': 'التقارير الرئيسية ومكتبة كل التقارير ورؤى الشركة وتقاريرك الخاصة.',
 }

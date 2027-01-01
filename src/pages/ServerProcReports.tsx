@@ -118,7 +118,7 @@ export function ServerPayablesAgeingPage() {
         {r.byCurrency.length > 0 && <p className="small" data-testid="pa-fx">Owed in foreign currency (never added to another currency): {r.byCurrency.map(c => `${c.currency} ${fmtAED(n(c.amount)).replace(/^[A-Z]{3}\s?/, '')} (${fmtAED(n(c.base))} in base)`).join(' · ')}</p>}
         {r.control && <p className="small" data-testid="pa-control">{tf('Open bills {a} · Accounts Payable ledger on {date} {b} · difference {c}', { a: fmtAED(n(r.control.documents)), date: fmtDate(asOf), b: fmtAED(n(r.control.ledger)), c: fmtAED(n(r.control.difference)) })}{n(r.control.difference) !== 0 ? ` ${tx('(opening balances, manual journals or supplier debit notes not yet set against a bill)')}` : ''}</p>}
         {r.advances.length > 0 && <p className="small" data-testid="pa-advances">Advances paid and not applied: {r.advances.map(a => `${a.name} ${fmtAED(n(a.amount))}`).join(' · ')}</p>}
-        {r.notes.map(x => <p key={x} className="muted small">{x}</p>)}
+        {r.notes.map(x => <p key={x} className="muted small rep-about">{x}</p>)}
       </Section>}
     </div>
   )
@@ -189,7 +189,7 @@ export function ServerPurchaseRegisterPage() {
   const { idx, openDrawer } = useApp()
   const [from, setFrom] = useState(addDays(today(), -30)), [to, setTo] = useState(today())
   const [sup, setSup] = useState(''), [branch, setBranch] = useState(''), [cur, setCur] = useState(''), [status, setStatus] = useState(''), [returns, setReturns] = useState('include'), [invoice, setInvoice] = useState(''), [sku, setSku] = useState('')
-  const [detail, setDetail] = useState(false)
+  const [detail, setDetail] = useState(true)
   const { data: r, err } = useLoad<SPurchaseRegister>(() => purchaseRegisterOnServer(qs({ from, to, supplierId: sup, branchId: branch, currency: cur, status, returns, invoice: invoice.trim(), sku, detail: detail ? '1' : '' })), [from, to, sup, branch, cur, status, returns, invoice, sku, detail, idx.data])
   useReading(!r && !err)
   const rows: Row[] = (r?.rows ?? []).map(x => ({ _id: x.id, _kind: x.kind, no: x.docNo, date: x.date, ref: x.supplierRef, supplier: x.supplierName, trn: x.supplierTrn ?? '', branch: x.branchName, po: x.poNo ?? '', grn: x.receiptNos.join(', '),
@@ -217,7 +217,7 @@ export function ServerPurchaseRegisterPage() {
         <label className="tf"><span>{tx('Status')}</span><select value={status} onChange={e => setStatus(e.target.value)} data-testid="preg-status"><option value="">{tx('Any')}</option><option value="unpaid">{tx('Unpaid')}</option><option value="partly_paid">{tx('Partly paid')}</option><option value="paid">{tx('Paid')}</option></select></label>
         <label className="tf"><span>{tx('Returns')}</span><select value={returns} onChange={e => setReturns(e.target.value)} data-testid="preg-returns"><option value="include">{tx('Include')}</option><option value="exclude">{tx('Leave out')}</option><option value="only">{tx('Only returns')}</option></select></label>
         <label className="tf"><span>{tx('Invoice no.')}</span><input value={invoice} onChange={e => setInvoice(e.target.value)} placeholder={tAttr('Any part of it')} data-testid="preg-invoice" /></label>
-        <div className="seg" role="tablist">{([[false, 'Summary'], [true, 'Detail by line']] as const).map(([v, l]) => <button key={l} role="tab" aria-selected={detail === v} className={detail === v ? 'on' : ''} onClick={() => setDetail(v)} data-testid={`preg-${v ? 'detail' : 'summary'}`}>{tx(l)}</button>)}</div>
+        <div className="seg" role="tablist" data-dflt="1">{([[false, 'Summary'], [true, 'Detail by line']] as const).map(([v, l]) => <button key={l} role="tab" aria-selected={detail === v} className={detail === v ? 'on' : ''} onClick={() => setDetail(v)} data-testid={`preg-${v ? 'detail' : 'summary'}`}>{tx(l)}</button>)}</div>
       </div></ReportFilters>
       {r && <div className="kpis kpis-4">
         <Kpi label="Net purchases" value={fmtAEDShort(n(r.totals.net))} sub={`${r.rows.length} documents`} icon={<Receipt size={18} />} />
@@ -245,7 +245,7 @@ export function ServerGrnRegisterPage() {
   const { idx, openDrawer } = useApp()
   const [from, setFrom] = useState(addDays(today(), -30)), [to, setTo] = useState(today())
   const [sup, setSup] = useState(''), [branch, setBranch] = useState(''), [wh, setWh] = useState(''), [billing, setBilling] = useState(''), [grn, setGrn] = useState(''), [batch, setBatch] = useState(''), [sku, setSku] = useState('')
-  const [detail, setDetail] = useState(false)
+  const [detail, setDetail] = useState(true)
   const { data: r, err } = useLoad<SGrnRegister>(() => grnRegisterOnServer(qs({ from, to, supplierId: sup, branchId: branch, wh, billing, grn: grn.trim(), batch: batch.trim(), sku, detail: detail ? '1' : '' })), [from, to, sup, branch, wh, billing, grn, batch, sku, detail, idx.data])
   useReading(!r && !err)
   const rows: Row[] = (r?.rows ?? []).map(x => ({ _id: x.id, no: x.docNo, date: x.date, supplier: x.supplierName, dn: x.deliveryNote, orders: x.orders.map(o => o.docNo).join(', ') || 'Without an order', wh: x.whName, branch: x.branchName,
@@ -274,7 +274,7 @@ export function ServerGrnRegisterPage() {
         <label className="tf"><span>{tx('Billing')}</span><select value={billing} onChange={e => setBilling(e.target.value)} data-testid="greg-billing"><option value="">{tx('Any')}</option><option value="unbilled">{tx('Not billed')}</option><option value="partly_billed">{tx('Partly billed')}</option><option value="billed">{tx('Billed')}</option></select></label>
         <label className="tf"><span>{tx('GRN no.')}</span><input value={grn} onChange={e => setGrn(e.target.value)} placeholder={tAttr('Any part of it')} data-testid="greg-grn" /></label>
         <label className="tf"><span>{tx('Batch')}</span><input value={batch} onChange={e => setBatch(e.target.value)} placeholder={tAttr('Any part of it')} data-testid="greg-batch" /></label>
-        <div className="seg" role="tablist">{([[false, 'Summary'], [true, 'Detail by line']] as const).map(([v, l]) => <button key={l} role="tab" aria-selected={detail === v} className={detail === v ? 'on' : ''} onClick={() => setDetail(v)} data-testid={`greg-${v ? 'detail' : 'summary'}`}>{tx(l)}</button>)}</div>
+        <div className="seg" role="tablist" data-dflt="1">{([[false, 'Summary'], [true, 'Detail by line']] as const).map(([v, l]) => <button key={l} role="tab" aria-selected={detail === v} className={detail === v ? 'on' : ''} onClick={() => setDetail(v)} data-testid={`greg-${v ? 'detail' : 'summary'}`}>{tx(l)}</button>)}</div>
       </div></ReportFilters>
       {r && <div className="kpis kpis-3">
         <Kpi label="Received" value={fmtAEDShort(n(r.totals.value))} sub={tCount(r.rows.length, 'goods receipt', 'goods receipts')} icon={<PackageCheck size={18} />} />
