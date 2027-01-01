@@ -62,7 +62,7 @@ import { MASTERS, masterById } from './lib/masters'
 import { routeAlias } from './lib/routeAlias'
 import { isWrongAddress, isWrongPage } from './lib/notFound'
 import { NotFoundPage } from './components/NotFound'
-import { FS_TAB_KEY, insideOf } from './lib/oneHome'
+import { FS_TAB_KEY, handTab, insideOf } from './lib/oneHome'
 import { NavigationSettings, DemoSettings, CompanySettings, DangerZonePage } from './pages/Settings'
 import { UsersRoles } from './pages/Users'
 import { cx } from './lib/util'
@@ -183,7 +183,7 @@ function Main({ held }: { held?: boolean } = {}) {
   useEffect(() => {
     if (!insideTo) return
     let done = false
-    const go = () => { if (done) return; done = true; window.removeEventListener('hashchange', go); clearTimeout(timer); try { ls.set(insideTo.key ?? FS_TAB_KEY, insideTo.tab) } catch { /* ignore */ } redirect({ module: insideTo.module, page: insideTo.page }) }
+    const go = () => { if (done) return; done = true; window.removeEventListener('hashchange', go); clearTimeout(timer); try { ls.set(insideTo.key ?? FS_TAB_KEY, insideTo.tab) } catch { /* ignore */ } handTab(insideTo.key ?? FS_TAB_KEY, insideTo.tab); redirect({ module: insideTo.module, page: insideTo.page }) }
     const timer = setTimeout(go, 60)
     window.addEventListener('hashchange', go)
     return () => { done = true; window.removeEventListener('hashchange', go); clearTimeout(timer) }

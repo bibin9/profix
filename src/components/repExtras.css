@@ -1,6 +1,6 @@
 /* The cards and charts of a report wait behind one button under its rows (RepExtras.tsx) */
 .rep-extras { order: 69; margin-block: 10px 0; display: flex; }
-@media screen { html.rep-extras-shut #main.rep-lean :is(.kpis, .rv-kpi-wrap, .rx-viz, .mis-metrics, .gl-summary, .soa-head, .aging-strip, .report-top, .mis-grid, .mis-obs, .mis-defs, .sp-grid, .chart-card, .charts-toggle) { display: none !important; } }
+@media screen { html.rep-extras-shut #main.rep-lean :is(.kpis, .rv-kpi-wrap, .rx-viz, .mis-metrics, .gl-summary, .soa-head, .aging-strip, .report-top, .mis-grid, .mis-obs, .mis-defs, .sp-grid, .chart-card, .fc, .cashvat-bar, .charts-toggle) { display: none !important; } }
 /* one click is enough: a phone's own button for the chart is not asked for again */
 #main:has(.rep-extras) .charts-toggle { display: none; }
 @media (max-width: 760px) { .rep-extras > .btn { flex: 1 1 100%; min-height: 44px; justify-content: center; } }

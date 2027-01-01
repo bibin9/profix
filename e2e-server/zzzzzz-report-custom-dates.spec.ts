@@ -28,7 +28,7 @@ test('Owner: the dates of Daily Sales, Cash Sales Collection and Supplier Scorec
   await report(page, 'lib-selling-customer-last-rates')
   await at(page, 'lr-from').fill(back(25)); await at(page, 'lr-to').fill(back(15))
   await expect(at(page, 'lr-table')).toContainText(old.docNo); await expect(at(page, 'lr-table')).not.toContainText(now.docNo)
-  await shot(page, '23-customer-last-rates-dates'); await at(page, 'lr-all').click(); await expect(at(page, 'lr-table')).toContainText(now.docNo)
+  await shot(page, '23-customer-last-rates-dates'); await page.locator('.rf-clear').locator('visible=true').click(); await expect(at(page, 'lr-table')).toContainText(now.docNo)
   await report(page, 'lib-buying-supplier-last-rates'); await expect(at(page, 'lr-from')).toBeVisible()
   await report(page, 'lib-accounts-customer-balances')
   await at(page, 'bal-from').fill(back(25)); await at(page, 'bal-to').fill(back(15))

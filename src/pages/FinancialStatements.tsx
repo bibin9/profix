@@ -3,7 +3,7 @@ import { useApp } from '../lib/store'
 import { replaceScreen } from '../lib/backTrail'
 import { ls } from '../lib/tenants'
 import { t } from '../lib/i18n'
-import { FS_PAGE, FS_TAB_KEY } from '../lib/oneHome'
+import { FS_PAGE, FS_TAB_KEY, takeTab } from '../lib/oneHome'
 import { FinancialStatementsCtx, STATEMENT_TABS, type FsDates } from '../components/statementTabs'
 import { ProfitLoss, BalanceSheetPage, TrialBalancePage } from './Finance'
 import { CashFlowPage, CostCentresPage, BudgetsPage } from './Control'
@@ -33,6 +33,8 @@ export function FinancialStatementsPage() {
     window.addEventListener('hashchange', on)
     return () => window.removeEventListener('hashchange', on)
   })
+  // 2 Jan: a link to a statement's old address (search, Insights, a bookmark) while this page is open already shows that statement
+  useEffect(() => { const h = takeTab(KEY); if (h && tabs.some(x => x.id === h)) choose(h as TabId) })
   // the last tab opened, however it was opened (a tab, a link), is where the page opens next time on this device
   useEffect(() => { try { ls.set(KEY, tab) } catch { /* ignore */ } }, [tab])
   const choose = (id: TabId) => {

@@ -7,8 +7,8 @@ import { ChevronDown, ChevronUp } from 'lucide-react'
 import { t } from '../lib/i18n'
 import { reportsStartOpen } from './FullView'
 
-export const EXTRAS = '.kpis, .rv-kpi-wrap, .rx-viz, .mis-metrics, .gl-summary, .soa-head, .aging-strip, .report-top, .mis-grid, .mis-obs, .mis-defs, .sp-grid, .chart-card'
-const CHARTS = '.rx-charts, .rx-viz-bar, .report-top, .mis-grid, .sp-grid, .chart-card, svg.recharts-surface'
+export const EXTRAS = '.kpis, .rv-kpi-wrap, .rx-viz, .mis-metrics, .gl-summary, .soa-head, .aging-strip, .report-top, .mis-grid, .mis-obs, .mis-defs, .sp-grid, .chart-card, .fc, .cashvat-bar'
+const CHARTS = '.rx-charts, .rx-viz-bar, .report-top, .mis-grid, .sp-grid, .chart-card, .fc, svg.recharts-surface'
 
 export function RepExtras({ lean, page }: { lean: boolean; page: string }) {
   const [open, setOpen] = useState(reportsStartOpen)
