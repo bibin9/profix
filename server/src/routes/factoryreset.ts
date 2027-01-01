@@ -7,6 +7,7 @@ import { HttpError, forbidden, notFound, badRequest, type Principal } from '../a
 import { me } from '../app.js'
 import { sha256, verifyPassword } from '../password.js'
 import { SESSION_COOKIE } from '../session.js'
+import { SECRET_COLUMN } from '../companyExport.js'
 
 /**
  * Factory reset: an Owner clears every transaction of their company and the masters that go with them (customers,
@@ -45,6 +46,14 @@ const AREAS: [string, RegExp][] = [
   ['Emails sent', /^mail_log$/],
 ]
 export const areaOf = (t: string) => AREAS.find(([, re]) => re.test(t))?.[0] ?? 'Other records'
+
+/** Names that look like a secret but are not one: the fingerprints of documents, and a limit. */
+const NOT_SECRET = new Set(['content_hash', 'xml_hash', 'hash', 'monthly_token_cap'])
+/** The rows of a backup without passwords, keys and tokens, for its download (1 Jan 2027). Done here, so backups taken earlier are covered too. */
+export function withoutSecrets(data: Record<string, Record<string, unknown>[]>) {
+  return Object.fromEntries(Object.entries(data).map(([t, rows]) => [t, rows.map(r =>
+    Object.fromEntries(Object.entries(r).filter(([c]) => NOT_SECRET.has(c) || !SECRET_COLUMN.test(c))))]))
+}
 
 function ownerOnly(p: Principal) {
   if (p.roleId !== 'owner') throw forbidden('Only an Owner can reset the company.')
@@ -111,16 +120,16 @@ export async function factoryResetRoutes(app: FastifyInstance) {
     }
   })
 
-  /** Download a backup as JSON (every row the company had, by table). Owner only. */
+  /** Download a backup as JSON (every row the company had, by table, without passwords and keys). Owner only. */
   app.get<{ Params: { id: string } }>('/company/backups/:id', async (req, reply) => {
     const p = me(req)
     if (p.roleId !== 'owner') throw forbidden('Only an Owner can download a backup.')
-    const r = await withCompany(db, p.companyId, tx => tx.query<{ id: string; taken_at: Date; row_counts: unknown; data: unknown }>(
+    const r = await withCompany(db, p.companyId, tx => tx.query<{ id: string; taken_at: Date; row_counts: unknown; data: Record<string, Record<string, unknown>[]> }>(
       'SELECT id, taken_at, row_counts, data FROM company_backup WHERE id=$1', [req.params.id]))
     const row = r.rows[0]
     if (!row) throw notFound('Backup')
     reply.header('content-type', 'application/json; charset=utf-8')
     reply.header('content-disposition', `attachment; filename="${p.companyId}-${row.id}.json"`)
-    return JSON.stringify({ company: p.companyId, backup: row.id, takenAt: row.taken_at, rowCounts: row.row_counts, data: row.data })
+    return JSON.stringify({ company: p.companyId, backup: row.id, takenAt: row.taken_at, rowCounts: row.row_counts, data: withoutSecrets(row.data) })
   })
 }

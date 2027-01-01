@@ -1934,7 +1934,7 @@ export const SCREEN_HELP: Record<string, ScreenHelp> = {
   ], mistakes: ['Restoring to correct one document: a restore takes back the work of every company. Amend or delete the document instead.'] },
   'settings:danger': { purpose: 'Owner only: clear every transaction and master to start the company again. A backup is taken first and can be downloaded here.', steps: [
     { title: 'Clear the company', clicks: [{ do: 'Check the list of what will be cleared, then click Factory reset.' }, { do: 'Type the company name and your password, then click Clear everything.' }] },
-    { title: 'Keep a copy', clicks: [{ do: 'Under the backups, click Download to save a backup taken before a reset.' }] },
+    { title: 'Keep a copy', clicks: [{ do: 'Under the backups, click Download to save a backup taken before a reset. Passwords and connection keys are not in the file.' }] },
   ] },
 }
 
