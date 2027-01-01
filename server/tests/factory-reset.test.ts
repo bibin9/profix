@@ -4,7 +4,7 @@ import type { FastifyInstance } from 'fastify'
 import { setup, login, PW } from './helpers.js'
 import type { Db } from '../src/db.js'
 import { DEFAULT_LIST_VALUES } from '../src/lists.js'
-import { factoryResetEnabled } from '../src/routes/factoryreset.js'
+import { factoryResetEnabled, withoutSecrets } from '../src/routes/factoryreset.js'
 
 let app: FastifyInstance, teardown: () => Promise<void>, owner: Db
 const OWNER = 'layla@marwacoast.example', FIN = 'arjun@marwacoast.example', SALES = 'aisha@marwacoast.example', WH = 'yousuf@marwacoast.example', HR = 'mariam@marwacoast.example'
@@ -21,6 +21,15 @@ test('switched on by FACTORY_RESET=on, off by FACTORY_RESET=off, and without the
   assert.equal(factoryResetEnabled({ FACTORY_RESET: 'off', SEED_PASSWORD: 'x' }), false)
   assert.equal(factoryResetEnabled({ SEED_PASSWORD: 'Profix-demo-2026' }), true)
   assert.equal(factoryResetEnabled({}), false)
+})
+
+test('a backup download leaves out passwords, keys and tokens, and nothing else', () => {
+  assert.deepEqual(withoutSecrets({
+    app_user: [{ id: 'u', email: 'a@b.c', password_hash: 'x', must_change_pw: false }], mail_settings: [{ host: 'h', password_enc: 'x', pass_hint: 'x' }],
+    wa_settings: [{ phone: '1', token_enc: 'x', secret_enc: 'x', verify_token: 'x' }], tally_feed_key: [{ id: 'k', token_hash: 'x' }], outside_link: [{ host: 'h', url_enc: 'x', key_enc: 'x' }],
+    ai_settings: [{ api_key_enc: 'x', monthly_token_cap: 5 }], approval_request: [{ content_hash: 'c' }], einv_doc: [{ xml_hash: 'd' }], process_snapshot: [{ hash: 'e' }] }),
+  { app_user: [{ id: 'u', email: 'a@b.c', must_change_pw: false }], mail_settings: [{ host: 'h' }], wa_settings: [{ phone: '1' }], tally_feed_key: [{ id: 'k' }], outside_link: [{ host: 'h' }],
+    ai_settings: [{ monthly_token_cap: 5 }], approval_request: [{ content_hash: 'c' }], einv_doc: [{ xml_hash: 'd' }], process_snapshot: [{ hash: 'e' }] })
 })
 
 test('factory reset: Owner only, password and company name checked, backup kept, transactions and masters cleared, setup kept', async () => {
@@ -151,6 +160,11 @@ test('factory reset: Owner only, password and company name checked, backup kept,
   const bk = dl.json()
   assert.equal(bk.data.sales_invoice.length, pv.tables.sales_invoice); assert.equal(bk.data.party.length, pv.tables.party)
   assert.equal(bk.data.app_user.length, before.users)
+  // no passwords or keys in the file, though the kept backup was taken with them
+  const kept = (await owner.query(`SELECT data FROM company_backup WHERE id=$1`, [list[0].id])).rows[0].data
+  const hashes = kept.app_user.map((u: { password_hash: string }) => u.password_hash)
+  assert.ok(hashes.length > 0 && hashes.every((h: string) => h && !dl.body.includes(h)))
+  assert.ok(!dl.body.includes('password_hash')); assert.ok(bk.data.app_user.every((u: { email: string; name: string }) => 'email' in u && u.name))
   assert.equal(bk.data.company[0].name, 'Marwa Coast Trading LLC')
 
   assert.ok(bk.data.list_value.some((v: { list: string; code: string }) => v.list === 'item_category' && v.code === 'Reset Fasteners'), 'the backup holds the categories')
